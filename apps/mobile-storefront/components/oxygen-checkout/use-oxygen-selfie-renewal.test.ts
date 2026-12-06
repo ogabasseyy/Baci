@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react-native';
 import { AppState } from 'react-native';
 import type { OxygenClient } from '@/services/oxygen/client';
 import type { OxygenWorkflowController } from '@/services/oxygen/workflow';
+import { recordOxygenSelfieDiagnostic } from './oxygen-selfie-diagnostics';
 import { useOxygenSelfieRenewal } from './use-oxygen-selfie-renewal';
 
 jest.mock('./oxygen-selfie-diagnostics', () => ({
@@ -33,6 +34,7 @@ function setup(
 }
 beforeEach(() => {
   AppState.currentState = 'active';
+  jest.mocked(recordOxygenSelfieDiagnostic).mockClear();
 });
 it('checks completion then automatically renews only the existing selfie link once', async () => {
   const s = setup();
@@ -57,6 +59,7 @@ it('never renews when Oxygen already confirms the selfie', async () => {
   await act(async () => {});
   expect(s.execute).toHaveBeenCalledWith({ action: 'refresh_kyc' });
   expect(s.execute).not.toHaveBeenCalledWith({ action: 'selfie_link' });
+  expect(recordOxygenSelfieDiagnostic).toHaveBeenCalledWith('confirmed');
 });
 it('does not repeat the expired URL or loop when renewal fails', async () => {
   const s = setup(false, url);
@@ -167,8 +170,11 @@ it('does not renew a different application if scope changes during the status re
   expect(s.execute).not.toHaveBeenCalled();
 });
 
-it('skips duplicate refresh_kyc when snapshot already reflects confirmed selfie', async () => {
-  const s = setup(true);
+it.each([
+  true,
+  false,
+])('records confirmation when KYC is already DONE, with status confirmed=%p', async (confirmed) => {
+  const s = setup(confirmed);
   jest.mocked(s.options.controller.getState).mockReturnValue({
     busy: false,
     error: null,
@@ -200,5 +206,11 @@ it('skips duplicate refresh_kyc when snapshot already reflects confirmed selfie'
   renderHook(() => useOxygenSelfieRenewal(s.options));
   await act(async () => {});
   expect(s.selfieStatus).toHaveBeenCalledWith('workflow');
-  expect(s.execute).not.toHaveBeenCalled();
+  expect(s.execute.mock.calls).toEqual(
+    confirmed ? [] : [[{ action: 'selfie_link' }]]
+  );
+  expect(recordOxygenSelfieDiagnostic).toHaveBeenCalledWith('confirmed');
+  expect(recordOxygenSelfieDiagnostic).not.toHaveBeenCalledWith(
+    'renewal_failed'
+  );
 });

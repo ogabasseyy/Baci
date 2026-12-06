@@ -22,9 +22,11 @@ import {
   isInsufficientWalletError,
   isPastSavingsStartDateError,
 } from './start-savings-controller.utils';
+import { startSetupBriefly } from './start-savings-wallet-setup';
 import type { ContributionRail } from './stored-contribution-operation';
 
 export { PLAN_CREATED_HEAD_START_PENDING } from './hand-off-to-wallet';
+export { GOAL_WALLET_SETUP_WAIT_MS } from './start-savings-wallet-setup';
 
 export type FundingAccount = {
   account_number: string;
@@ -34,6 +36,7 @@ export type UseStartSavingsSubmitInput = {
   activeMerchantId?: string;
   activeMerchantSlug?: string;
   contributionValue: number;
+  santaTargetPercent?: number;
   createdGoalId?: string | null;
   deferInitialContribution?: boolean;
   /**
@@ -96,37 +99,6 @@ type ValidatedSavingsInput = {
   selectedProduct: SavingsProductChoice;
 };
 
-/** How long plan creation waits for setup before moving on. */
-export const GOAL_WALLET_SETUP_WAIT_MS = 8000;
-
-/**
- * Kicks off the savings wallet setup and waits a short while for it, so a
- * quick provider answer lands before the customer sees the plan. A slow or
- * failed start never blocks the plan: the wallet keeps checking afterwards.
- * A start still running after the wait is left to finish, never cancelled:
- * the server holds one setup per goal under a claim, and the automatic retry
- * only runs once that claim has expired (setup_retryable), so the two never
- * overlap.
- */
-async function startSetupBriefly(
-  start: (goalId: string) => Promise<unknown>,
-  goalId: string
-) {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    await Promise.race([
-      Promise.resolve()
-        .then(() => start(goalId))
-        .catch(() => undefined),
-      new Promise((resolve) => {
-        timer = setTimeout(resolve, GOAL_WALLET_SETUP_WAIT_MS);
-      }),
-    ]);
-  } finally {
-    if (timer) clearTimeout(timer);
-  }
-}
-
 /**
  * Runs the savings goal creation flow for `useStartSavingsSubmit`. Lives at
  * module scope (outside the hook render) so its try/throw control flow does
@@ -164,6 +136,12 @@ export async function runSavingsGoalSubmission(
       initialContributionAmount: requestInitialContribution,
       initialContributionIdempotencyKey: requestIdempotencyKey,
       maturityDate: input.maturityDate,
+      ...(input.santaTargetPercent
+        ? {
+            metadata: { santaSavingsTargetPercent: input.santaTargetPercent },
+            preferredDebitTime: input.preferredDebitTime,
+          }
+        : {}),
       merchantId: input.activeMerchantId,
       merchantSlug: input.activeMerchantSlug,
       nonWithdrawableAccepted: true,
@@ -282,7 +260,13 @@ export async function runSavingsGoalSubmission(
       input.setFormError(error.message);
       return;
     }
-    if (isInsufficientWalletError(error) && input.fundingAccount) {
+    if (
+      isInsufficientWalletError(error) &&
+      (input.fundingAccount || input.santaTargetPercent)
+    ) {
+      input.setShowFundingModal(false);
+      input.setShowPreviewModal(false);
+      input.setFormError(null);
       input.setShowTransferModal(true);
       return;
     }

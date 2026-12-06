@@ -49,8 +49,8 @@ export const CORE_IMEI_SERVICE_TIERS = {
   },
   blacklist: {
     providerServiceId: '54',
-    name: 'Stolen Check',
-    tagline: 'Is it reported stolen?',
+    name: 'IMEI Blacklist Check',
+    tagline: 'Reported lost or stolen?',
     description: 'Is this phone reported stolen?',
     detail: 'Checks worldwide lost/stolen blacklist records before you pay.',
     price: 700,
@@ -80,11 +80,10 @@ export const CORE_IMEI_SERVICE_TIERS = {
   },
   carrier: {
     providerServiceId: '103',
-    name: 'Network Check',
-    tagline: 'Will my SIM work?',
+    name: 'iPhone Carrier Check',
+    tagline: 'Find the original carrier',
     description: 'iPhone carrier and network info',
-    detail:
-      'Shows the iPhone carrier/network so you know what network it belongs to.',
+    detail: 'Identifies the original carrier associated with the iPhone.',
     price: 600,
     costUsd: 0.06,
     features: ['Original Carrier', 'Network Info', 'Device Model'],
@@ -96,11 +95,10 @@ export const CORE_IMEI_SERVICE_TIERS = {
   },
   simLock: {
     providerServiceId: '8',
-    name: 'SIM Lock',
-    tagline: 'Can it use any SIM?',
+    name: 'iPhone SIM Lock Check',
+    tagline: 'Locked to one carrier?',
     description: 'Check if the iPhone is locked to one carrier',
-    detail:
-      'Checks whether the iPhone is locked to one carrier or open for other SIM cards.',
+    detail: 'Checks the iPhone’s carrier lock status.',
     price: 500,
     costUsd: 0.025,
     features: ['SIM Lock Status', 'Carrier Lock Risk', 'Device Model'],
@@ -112,7 +110,7 @@ export const CORE_IMEI_SERVICE_TIERS = {
   },
   icloud: {
     providerServiceId: '3',
-    name: 'Find My Check',
+    name: 'iCloud / Find My Check',
     tagline: 'Is Find My on?',
     description: 'Find My iPhone status',
     detail:
@@ -144,7 +142,7 @@ export const CORE_IMEI_SERVICE_TIERS = {
   },
   basic: {
     providerServiceId: '203',
-    name: 'Quick ID',
+    name: 'Phone Model Check',
     tagline: 'What phone is this?',
     description: 'Identify brand and model from IMEI or serial',
     detail: 'Identifies the brand and model from an IMEI or serial number.',

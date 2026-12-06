@@ -260,7 +260,7 @@ export function OxygenWorkflowBody({
           url={url}
           kind={hosted}
           capabilities={capabilities}
-          active
+          active={focused && snapshot.executionEnabled && !snapshot.pending}
           handlesForeground={hostedHandlesForeground}
           onRefresh={refresh}
           onExit={close}

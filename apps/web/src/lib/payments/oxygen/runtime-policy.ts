@@ -7,6 +7,7 @@ import type {
 import type { OxygenWorkflowStage } from '@/schemas/oxygen-workflow';
 import { bookedPlanIsOffered } from './booked-plan-offer';
 import { oxygenEligibilityPrerequisites } from './eligibility-prerequisites';
+import { OxygenUntrustedHostedLinkError } from './untrusted-hosted-link-error';
 export function requireValue<T>(value: T | undefined | null): T {
   if (value === undefined || value === null)
     throw new Error('Required workflow data unavailable');
@@ -21,7 +22,7 @@ export function hosted(value: unknown, hosts: ReadonlySet<string>): string {
     url.port ||
     !hosts.has(url.hostname)
   )
-    throw new Error('Untrusted hosted link');
+    throw new OxygenUntrustedHostedLinkError();
   return url.href;
 }
 export function preBookingKyc(s: OxygenProviderState): boolean {

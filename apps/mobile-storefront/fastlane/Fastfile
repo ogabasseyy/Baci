@@ -17,6 +17,7 @@ NOTES
 # used here: fastlane evaluates the Fastfile through `eval`, which leaves Ruby
 # with no basepath to resolve against).
 import("asc_version_slot.rb")
+import("app_attest_profile.rb")
 
 def record_github_app_store_submission(status)
   output_path = ENV["GITHUB_OUTPUT"].to_s
@@ -131,6 +132,11 @@ end
 platform :ios do
   before_all do
     setup_ci if ENV["CI"]
+  end
+
+  desc "Refresh Ogabassey's App Store profile in a local staging clone"
+  lane :refresh_app_attest_profile do
+    refresh_storefront_app_attest_profile!
   end
 
   desc "Build signed IPA and upload to TestFlight (no review submission)"

@@ -1,8 +1,12 @@
 import { describe, expect, it, jest } from '@jest/globals';
+import * as SecureStore from 'expo-secure-store';
 import type { FetchImplementation } from '@/types/fetch';
+import { saveQuizEdgeAttemptSession } from './quiz-edge-session';
 
 const mockFetch = jest.fn<FetchImplementation>();
-global.fetch = mockFetch;
+jest.mock('expo/fetch', () => ({
+  fetch: (...args: Parameters<typeof fetch>) => global.fetch(...args),
+}));
 jest.mock('@/lib/supabase', () => ({
   supabase: {
     auth: {
@@ -38,7 +42,11 @@ const activeAttempt = {
 };
 
 describe('quiz v2 attempt service', () => {
-  beforeEach(() => mockFetch.mockReset());
+  beforeEach(() => {
+    mockFetch.mockReset();
+    // Importing the native Expo module installs fetch globals first.
+    global.fetch = mockFetch;
+  });
 
   it('sends contract 2, literal acceptance, app metadata, and a stable request id', async () => {
     mockFetch.mockResolvedValueOnce(
@@ -152,4 +160,68 @@ describe('quiz v2 attempt service', () => {
       })
     ).rejects.toMatchObject({ code: 'QUIZ_INVALID_RESPONSE', status: 502 });
   });
+});
+
+it.each([
+  [
+    'expired-edge-attempt',
+    '2026-08-04T12:06:01.000Z',
+    false,
+    409,
+    'QUIZ_EDGE_SESSION_MISSING',
+  ],
+  [
+    'restored-player-pass-attempt',
+    '2026-08-04T12:04:00.000Z',
+    true,
+    503,
+    'QUIZ_EDGE_URL_MISMATCH',
+  ],
+])('blocks unsafe answers without an origin fallback (%s)', async (attemptId, time, requiresPin, status, code) => {
+  const configured = process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+  delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+  jest.spyOn(Date, 'now').mockReturnValue(Date.parse(time));
+  mockFetch.mockReset().mockResolvedValueOnce(Response.json(activeAttempt));
+  global.fetch = mockFetch;
+  try {
+    const session = {
+      admissionId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      eventId: activeAttempt.eventId,
+      merchantId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      roomId: 'room-1',
+      roomIndex: 0,
+      leaderboardUsername: 'Ada',
+      maxAttempts: 1,
+      startsAt: '2026-08-04T12:00:00.000Z',
+      endsAt: activeAttempt.eventEndsAt,
+      rulesVersion: 'v2',
+      reused: false,
+      backendMode: 'edge_rooms' as const,
+      edgeBaseUrl: 'https://edge.example',
+      ticket: 'bqt1.payload.sig',
+      expectedUserId: 'user-1',
+    };
+    if (requiresPin) {
+      jest
+        .spyOn(SecureStore, 'getItemAsync')
+        .mockResolvedValueOnce(
+          JSON.stringify({ ...session, requiresWorkerPin: true })
+        );
+    } else {
+      await saveQuizEdgeAttemptSession(attemptId, session);
+    }
+    await expect(
+      submitQuizAnswerV2({
+        attemptId,
+        questionId: 'question-1',
+        answer: 'option-1',
+        expectedUserId: 'user-1',
+      })
+    ).rejects.toMatchObject({ code, status });
+    expect(mockFetch).not.toHaveBeenCalled();
+  } finally {
+    jest.restoreAllMocks();
+    if (configured === undefined) delete process.env.EXPO_PUBLIC_QUIZ_EDGE_URL;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_URL = configured;
+  }
 });

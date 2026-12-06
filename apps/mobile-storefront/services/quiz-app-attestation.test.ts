@@ -41,3 +41,30 @@ describe('getQuizAttestationHeaders', () => {
     expect(mockRequest).not.toHaveBeenCalled();
   });
 });
+
+it('uses the linked native limited-use provider when the release flag is enabled', async () => {
+  const old = process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
+  process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = 'true';
+  const mint = jest.fn(async () => 'limited-use-token');
+  jest.doMock('expo', () => ({
+    requireOptionalNativeModule: (name: string) =>
+      name === 'BaciQuizAppCheck' ? { getLimitedUseToken: mint } : null,
+  }));
+  try {
+    let getToken: (() => Promise<string | null>) | undefined;
+    jest.isolateModules(() => {
+      getToken = (
+        jest.requireActual(
+          './quiz-app-attestation'
+        ) as typeof import('./quiz-app-attestation')
+      ).getQuizLimitedUseToken;
+    });
+    expect(await getToken?.()).toBe('limited-use-token');
+    expect(mint).toHaveBeenCalledTimes(1);
+  } finally {
+    jest.dontMock('expo');
+    if (old === undefined)
+      delete process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = old;
+  }
+});

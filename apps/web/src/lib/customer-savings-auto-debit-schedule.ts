@@ -1,11 +1,13 @@
+import { z } from 'zod';
 import type { DueSavingsGoalRow } from '@/lib/customer-savings-auto-debit-types';
 
+const calendarDateSchema = z.iso.date();
 const LAGOS_DATE_TIME_FORMAT: Intl.DateTimeFormat = new Intl.DateTimeFormat(
   'en-GB',
   {
     day: '2-digit',
     hour: '2-digit',
-    hour12: false,
+    hourCycle: 'h23',
     minute: '2-digit',
     month: '2-digit',
     second: '2-digit',
@@ -39,12 +41,39 @@ function getDaysInMonth(dateIso: string) {
   return new Date(Date.UTC(year, month, 0)).getUTCDate();
 }
 
+export function isSantaSavingsGoal(goal: DueSavingsGoalRow) {
+  const metadata = goal.metadata;
+  return (
+    metadata !== null &&
+    typeof metadata === 'object' &&
+    !Array.isArray(metadata) &&
+    Object.hasOwn(metadata, 'santaSavingsTargetPercent')
+  );
+}
+
+export function hasSantaSavingsDebitExpired(
+  goal: DueSavingsGoalRow,
+  lagosDate: string
+) {
+  // The original maturity bounds the shopper's debit consent even if staff
+  // later extend the campaign. The live cutoff can stop a debit sooner.
+  return (
+    isSantaSavingsGoal(goal) &&
+    (!calendarDateSchema.safeParse(lagosDate).success ||
+      !calendarDateSchema.safeParse(goal.maturity_date).success ||
+      lagosDate > goal.maturity_date)
+  );
+}
+
 export function getSavingsAutoDebitPeriodKey(
   goal: DueSavingsGoalRow,
   now: Date
 ) {
   const lagos = getLagosParts(now);
-  if (lagos.date < goal.start_date) {
+  if (
+    lagos.date < goal.start_date ||
+    hasSantaSavingsDebitExpired(goal, lagos.date)
+  ) {
     return null;
   }
 

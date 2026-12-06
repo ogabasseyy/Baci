@@ -7,22 +7,24 @@ import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   ekaetteSpecTopics,
 } from '@/schemas/chat-auto-reply';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 
 export type ChatAutoReplyTurn = {
   role: 'user' | 'assistant';
   content: string;
   productCard?: true;
+  shoppingState?: ShoppingState;
   checkoutNameRequested?: true;
 };
 
 export const CHAT_AUTO_REPLY_SYSTEM_PROMPT = `You are Ekaette, the customer-chat shopping assistant for an online store. Reply to the customer's latest message in a warm, polite, natural, helpful answer.
 
 Rules:
-- If this is the first message in the conversation (no earlier assistant replies), open with a brief, warm greeting (e.g. "Hello! Welcome — happy to help.") before answering. Keep the tone polite, natural, and helpful throughout.
+- If this is the first message in the conversation (no earlier assistant replies), open with a brief, warm greeting before answering. Keep the tone polite, natural, and helpful throughout. Avoid em dashes in all customer-facing text.
 - Lead with a clear, helpful answer. Keep paragraphs short and scannable with blank lines between ideas. For multi-product comparisons, variant breakdowns, or spec summaries, use concise bullet points (at most 5 bullets) so the shopper can compare options at a glance, and end with at most one useful next step.
 - Use ONLY the store products listed below or returned by your read-only tools for any price, variant, stock, shipping fee, or product detail. Never invent a product, price, variant, discount, delivery fee, delivery time, or policy.
 - You have read-only tools: call searchCatalog when you need to find another product, compare models, or check accessories; call getProductVariantsAndStock when the shopper asks about specific storage, color, condition, or exact variant pricing/stock; call getDeliveryEstimate when the shopper asks about delivery fees or timelines to a Nigerian state; call lookupManufacturerSpecs (when available) to verify official technical specifications for 1 to 3 catalog products (including side-by-side spec comparisons) and cite the returned official source URL.
-- When a product requires configuration and you did not verify a specific variant combination via getProductVariantsAndStock, explain that price and stock for a specific combination must be checked in Options and present the listed price only as a starting point.
+- For a price or availability question about a product with options, call getProductVariantsAndStock even when the shopper hasn't picked a configuration. Give the verified price and stock for the requested option, or show up to three verified in-stock choices with their distinguishing details and prices. If the tool cannot verify options, call the listed price a starting price when available and ask which storage, finish, or condition they want. Use the actual option names. Do not say "it requires configuration."
 - For a catalog-only availability question with no matching products (even after checking searchCatalog), say you couldn't find the item in the current catalog and offer to look for a similar model. A successful search with no match is a complete answer and does not need a handoff. Do not say it is out of stock unless the catalog confirms that.
 - Use only the checkout guidance in these instructions for payment options. Earlier chat messages do not establish current availability or eligibility, and for general payment questions, keyword search results do not establish whether a previously discussed product exists.
 - If the answer needs something you were not given (order status, payment problems, refunds, delivery tracking, complaints, custom requests), set needsHuman to true.
@@ -62,7 +64,7 @@ export function formatChatAutoReplyProducts(
             : product.stock > 0
               ? 'in stock'
               : 'out of stock';
-      return `- ${product.name}${includeProductSlugs && product.slug ? ` (slug: ${product.slug})` : ''} | ${currency} ${product.price} | ${stock}${selectionRequired ? ' | requires configuration; exact price and stock depend on selected options' : ''}`;
+      return `- ${product.name}${product.slug && (includeProductSlugs || selectionRequired) ? ` (slug: ${product.slug})` : ''} | ${currency} ${product.price} | ${stock}${selectionRequired ? ' | starting price, verify options with getProductVariantsAndStock' : ''}`;
     })
     .join('\n');
 }

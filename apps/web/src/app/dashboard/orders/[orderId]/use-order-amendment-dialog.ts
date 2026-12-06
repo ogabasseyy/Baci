@@ -1,5 +1,6 @@
 'use client';
 
+import { merchantRecordedDeltaSchema } from '@baci/shared/schemas';
 import { useState } from 'react';
 import type { z } from 'zod';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
@@ -47,15 +48,43 @@ export function useOrderAmendmentDialog({
   const [reason, setReason] = useState('');
   const [customerAgreed, setCustomerAgreed] = useState(false);
   const [bankEvidenceId, setBankEvidenceId] = useState('');
+  const [recordedMethod, setRecordedMethod] = useState('');
+  const [receiptReference, setReceiptReference] = useState('');
   const [key, setKey] = useState('');
   const [pending, setPending] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [error, setError] = useState('');
   const money = (minor: number) => formatDisplayCurrency(minor / 100, currency);
   const replacement = options.find((option) => option.id === selected);
-  const requiresBankEvidence = Boolean(
-    preview?.bankEvidence && preview.adjustmentMinor > 0
+  const requiresRecordedDelta = Boolean(
+    preview?.canRecordMerchantDelta && preview.adjustmentMinor !== 0
   );
+  const requiresBankEvidence = Boolean(
+    !requiresRecordedDelta &&
+      preview?.bankEvidence &&
+      preview.adjustmentMinor > 0
+  );
+  const recordedDelta = requiresRecordedDelta
+    ? merchantRecordedDeltaSchema.safeParse(
+        recordedMethod === 'cash'
+          ? { method: recordedMethod }
+          : { method: recordedMethod, receiptReference }
+      ).data
+    : undefined;
+  const canConfirm = Boolean(
+    preview &&
+      customerAgreed &&
+      reason.trim() &&
+      (!requiresBankEvidence ||
+        preview.bankEvidence?.some((entry) => entry.id === bankEvidenceId)) &&
+      (!requiresRecordedDelta || recordedDelta) &&
+      (preview.adjustmentMinor >= 0 || canRefund)
+  );
+
+  function changeRecordedMethod(method: string) {
+    setRecordedMethod(method);
+    setReceiptReference('');
+  }
 
   async function run(work: () => Promise<void>) {
     setError('');
@@ -102,6 +131,7 @@ export function useOrderAmendmentDialog({
       setKey(crypto.randomUUID());
       setCustomerAgreed(false);
       setBankEvidenceId('');
+      changeRecordedMethod('');
     });
   }
 
@@ -122,15 +152,7 @@ export function useOrderAmendmentDialog({
   }
 
   async function confirm() {
-    if (
-      !preview ||
-      !customerAgreed ||
-      !reason.trim() ||
-      (requiresBankEvidence &&
-        !preview.bankEvidence?.some((entry) => entry.id === bankEvidenceId)) ||
-      (preview.adjustmentMinor < 0 && !canRefund)
-    )
-      return;
+    if (!preview || !canConfirm) return;
     await run(async () => {
       try {
         await requestAmendment(path, {
@@ -139,6 +161,7 @@ export function useOrderAmendmentDialog({
           reason: reason.trim(),
           idempotencyKey: key,
           ...(requiresBankEvidence ? { bankEvidenceId } : {}),
+          ...(recordedDelta ? { recordedDelta } : {}),
         });
       } catch (failure) {
         if (
@@ -184,6 +207,12 @@ export function useOrderAmendmentDialog({
     bankEvidenceId,
     setBankEvidenceId,
     requiresBankEvidence,
+    requiresRecordedDelta,
+    recordedMethod,
+    changeRecordedMethod,
+    receiptReference,
+    setReceiptReference,
+    canConfirm,
     pending,
     uncertain,
     error,

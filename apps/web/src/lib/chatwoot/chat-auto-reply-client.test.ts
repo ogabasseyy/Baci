@@ -26,7 +26,7 @@ describe('chat auto-reply provider client', () => {
     const fetchMock = stubFetch(() => ({ body: {} }));
     const ok = await postAssistantMessage(binding, {
       conversationId: 7,
-      content: 'Hello',
+      content: 'Hello — happy to help.',
     });
     const [url, init] = fetchMock.mock.calls[0];
     expect(ok).toBe(true);
@@ -35,7 +35,7 @@ describe('chat auto-reply provider client', () => {
     );
     expect(header(init)).toBe('synthetic-bot-token-bbbb');
     expect(JSON.parse(String((init as RequestInit).body))).toEqual({
-      content: 'Hello',
+      content: 'Hello - happy to help.',
       message_type: 'outgoing',
       private: false,
     });

@@ -6,6 +6,14 @@
   first paint does not block on chrome that cannot appear before hydration.
 */
 @layer components {
+  /* The festive launcher uses the same Chatwoot conversation and leaves the
+     SDK close button and open chat intact. */
+  :root:has([data-holiday-chatwoot-launcher])
+    .woot--bubble-holder
+    .woot-widget-bubble:not(.woot--close):not(:focus) {
+    visibility: hidden;
+  }
+
   .ogabassey-chat-anchor {
     align-items: flex-end;
     bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);

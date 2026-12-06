@@ -28,9 +28,13 @@ vi.mock('react-native', () => ({
   ),
   Text: ({ children }: { children: ReactNode }) => <span>{children}</span>,
   View: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  TextInput: ({ accessibilityLabel }: { accessibilityLabel: string }) => (
-    <input aria-label={accessibilityLabel} />
-  ),
+  TextInput: ({
+    accessibilityLabel,
+    value,
+  }: {
+    accessibilityLabel: string;
+    value: string;
+  }) => <input aria-label={accessibilityLabel} value={value} readOnly />,
 }));
 
 function previewProps(): Parameters<typeof PaidOrderChangePreview>[0] {
@@ -129,6 +133,24 @@ it('shows the quoted increase and keeps receipt entry tied to the POS choice', (
     screen.getByText(
       /Finance must verify the incoming payment before this change can be confirmed/
     )
+  ).toBeTruthy();
+});
+
+it('explains why a pasted bank reference is too long without trimming it', () => {
+  const props = previewProps();
+  props.preview.canRecordMerchantDelta = true;
+  props.staffPayment.method = 'bank_transfer';
+  props.staffPayment.receiptReference = 'A'.repeat(101);
+  render(<PaidOrderChangePreview {...props} />);
+  fireEvent.click(screen.getByRole('button', { name: /payment method/i }));
+  fireEvent.click(screen.getByRole('button', { name: 'Bank transfer' }));
+
+  const reference = screen.getByRole('textbox', {
+    name: 'Bank transfer reference',
+  }) as HTMLInputElement;
+  expect(reference.value).toBe(props.staffPayment.receiptReference);
+  expect(
+    screen.getByText('The reference must be 100 characters or fewer.')
   ).toBeTruthy();
 });
 

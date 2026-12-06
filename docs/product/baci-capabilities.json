@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-04T12:55:00+00:00",
-  "source_revision": "61498d612f7b887cfc39e1e14be81c227d3b3397",
-  "evidence_digest": "0d3699f720ee0003835835c6bbc6381d4eb3938f52e6f68b1c6e426548a064df",
-  "claims_digest": "25ed6f8007ace2c505dad1427deb694829cc99f059bd226f71cb7b6372c8a6b9",
-  "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after converting the route to an async Server Component that preloads settings and active brands in parallel, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-06T09:52:00Z",
+  "source_revision": "2d1b3706b12e2806b07aa531bb921af057eca875",
+  "evidence_digest": "7a0596283927536258c5ae8802dd25555084e07d41d7343b2c91dd35621c7707",
+  "claims_digest": "432569bc05273c3f8cb15ee98e0839d62b0a8fbc86fa3b7db364292b50613719",
+  "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after converting to an async Server Component with parallel settings/brands preload, guard preservation, and background revalidation, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
@@ -89,6 +89,33 @@
         "apps/web/src/app/dashboard/orders/[orderId]/use-order-cancellation.ts",
         "apps/web/src/app/dashboard/orders/[orderId]/cancel-order-dialog.tsx",
         "apps/mobile-admin/hooks/createOrderDetailsStatusActions.ts"
+      ]
+    },
+    {
+      "id": "paid-order-item-changes",
+      "title": "Change items on paid orders",
+      "status": "code_evidenced",
+      "claim": "Baci implements replacement of items on eligible paid orders in the mobile admin and web dashboard. The merchant-recorded path uses the order ledger across original payment methods, keeps the original payment and records the price difference as cash, bank transfer or POS.",
+      "limitations": "Requires an enabled merchant scenario, settled NGN ledger, reproducible pricing, eligible inventory and staff permission. Refund recording requires refund permission and records money the merchant has already sent. Bank transfer and POS require a reference. A merchant configuration cannot mix merchant-recorded and legacy settlement scenarios. Orders with immutable bank-card offer, RedVault, fiscalized FIRS identifiers or static invoice PDFs are ineligible. Full-order cancellation after a merchant-recorded difference requires separate handling. Staging rehearsal does not establish availability in production.",
+      "source_refs": [
+        "apps/mobile-admin/components/orders/PaidOrderChangeItemsSheet.tsx",
+        "apps/web/src/app/dashboard/orders/[orderId]/order-amendment-dialog.tsx",
+        "apps/web/src/app/api/orders/[id]/amendments/command.ts",
+        "apps/web/src/app/api/orders/[id]/invoice/route.ts",
+        "supabase/migrations/20261205203520_merchant_recorded_order_delta_ledger.sql",
+        "supabase/migrations/20261205203648_confirm_merchant_recorded_order_deltas.sql",
+        "supabase/migrations/20261205203650_guard_merchant_recorded_order_deltas.sql",
+        "supabase/migrations/20261205211506_show_merchant_recorded_refunds_on_revised_invoices.sql",
+        "supabase/migrations/20261205212215_allow_journaled_refunds_on_surcharged_order_changes.sql",
+        "apps/web/src/schemas/order-amendment-document.ts",
+        "supabase/migrations/20261205214000_preserve_immutable_financing_and_invoice_tax_bases.sql",
+        "supabase/migrations/20261205215000_guard_merchant_recorded_settlement_and_bank_references.sql",
+        "supabase/migrations/20261205221600_reject_inconsistent_paid_order_amendment_vat.sql",
+        "supabase/migrations/20261205224000_preserve_exemption_reasons_in_pinned_amendment_tax.sql",
+        "supabase/migrations/20261205233500_harden_merchant_recorded_amendment_guards.sql",
+        "supabase/migrations/20261205233600_harden_merchant_recorded_amendment_vat_and_documents.sql",
+        "supabase/migrations/20261206005000_restore_paystack_fee_guard_in_amendment_replacements.sql",
+        "supabase/migrations/20261206005100_harden_ambiguous_tax_basis_and_paid_document_reads.sql"
       ]
     },
     {

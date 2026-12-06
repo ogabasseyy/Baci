@@ -36,8 +36,8 @@ BEGIN
       'fixture-capture@example.invalid',now(),now());
   INSERT INTO public.merchants(id,user_id,email,business_name,slug)
     VALUES (v_merchant,v_owner,'fixture-capture@example.invalid','Amendment Capture Fixture','fixture-amendment-capture');
-  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,paystack_integration_id)
-    VALUES (v_merchant,1,true,987);
+  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,paystack_integration_id,checkout_capture_enabled)
+    VALUES (v_merchant,1,true,987,true);
   INSERT INTO public.orders(id,merchant_id,order_number,source,currency,payment_method,
     payment_status,shipping_status,total,subtotal,amount_paid,tracking_token,customer_email)
   VALUES (v_order,v_merchant,'FIXTURE-EARLY','online_store','NGN','card','unpaid','pending',
@@ -81,7 +81,7 @@ BEGIN
       RAISE EXCEPTION 'early capture did not seed exactly one settlement step';
     END IF;
   END IF;
-  IF public.create_payment_transaction(v_merchant,v_order,300000,'NGN','paystack',
+  IF public.create_payment_transaction(v_merchant,v_order,300000,' ngn ','paystack',
     v_ref,1000,298750,'fixture-shopper@example.invalid','Synthetic shopper') IS DISTINCT FROM v_txn THEN
     RAISE EXCEPTION 'initializer resume did not reuse the materialized payment';
   END IF;
@@ -104,6 +104,13 @@ BEGIN
     RAISE EXCEPTION 'amendment bypassed a pre-provider claim without a transaction';
   EXCEPTION WHEN raise_exception THEN
     IF SQLERRM <> 'amendment_payment_open' THEN RAISE; END IF;
+  END;
+  BEGIN
+    PERFORM public.create_payment_transaction(v_merchant,v_stale,300000,'NGN','paystack',
+      v_stale_ref,1000,299000,'fixture-shopper@example.invalid','Synthetic shopper');
+    RAISE EXCEPTION 'initializer created a pending payment on a paid order before reconciliation';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'paid_order_capture_requires_reconciliation' THEN RAISE; END IF;
   END;
   v_capture := v_capture || jsonb_build_object('reference',v_stale_ref,'id',346);
   FOR i IN 1..2 LOOP

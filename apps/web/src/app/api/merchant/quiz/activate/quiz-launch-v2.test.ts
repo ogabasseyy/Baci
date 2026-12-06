@@ -427,7 +427,7 @@ describe('launchMerchantQuizDraftV2', () => {
     });
   });
 
-  it('rolls back draft backend_mode when live launch RPC fails after edge provisioning', async () => {
+  it('retains the prepared draft when the live launch RPC fails after edge provisioning', async () => {
     mockIsQuizEdgeConfigured.mockReturnValue(true);
     mockProvisionQuizEdgeRooms.mockResolvedValueOnce({
       ok: true,
@@ -464,11 +464,7 @@ describe('launchMerchantQuizDraftV2', () => {
       code: 'QUIZ_PRIZE_INVENTORY_UNAVAILABLE',
       ok: false,
     });
-    expect(mockRollbackQuizEdgeDraft).toHaveBeenCalledWith({
-      eventId: baseInput.eventId,
-      merchantId: 'merchant-1',
-      supabase: { rpc },
-    });
+    expect(mockRollbackQuizEdgeDraft).not.toHaveBeenCalled();
   });
 
   it('returns QUIZ_BACKEND_MODE_LOCKED on late QZ046 fallback when a racing launch won on postgres', async () => {

@@ -179,7 +179,9 @@ BEGIN
     RAISE EXCEPTION 'ineligible instrument moved stock or money';
   END IF;
 
-  UPDATE private.paid_order_amendment_config SET enabled = false,version = version+1 WHERE merchant_id = merchant;
+  UPDATE private.paid_order_amendment_config
+  SET enabled = false,version = version+1,checkout_capture_enabled = true
+  WHERE merchant_id = merchant;
   INSERT INTO public.orders(id,merchant_id,order_number,source,currency,payment_status,shipping_status,total,subtotal,tracking_token)
   VALUES (fresh_order,merchant,fresh_order::text,'online_store','NGN','pending','pending',300000,300000,proof);
   PERFORM set_config('request.jwt.claim.role','anon',true);

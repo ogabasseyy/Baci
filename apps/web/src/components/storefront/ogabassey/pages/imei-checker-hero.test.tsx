@@ -20,7 +20,8 @@ describe('ImeiCheckerHero', () => {
     ).not.toMatch(/Verify First/);
     expect(screen.getByText('Instant Results')).toBeTruthy();
     expect(screen.getByText('Official Database')).toBeTruthy();
-    expect(screen.getByText('100% Accurate')).toBeTruthy();
+    expect(screen.getByText('Check-specific reports')).toBeTruthy();
+    expect(screen.queryByText('100% Accurate')).not.toBeInTheDocument();
     expect(
       screen.getByText(/stolen, iCloud locked, or refurbished/)
     ).not.toHaveClass('sr-only');

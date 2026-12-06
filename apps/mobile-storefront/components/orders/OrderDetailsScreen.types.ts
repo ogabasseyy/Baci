@@ -27,6 +27,7 @@ export interface OrderDetails {
   payment_status: string;
   created_at: string;
   updated_at: string;
+  cancelled_at?: string | null;
   shipping_address: {
     name: string;
     phone: string;

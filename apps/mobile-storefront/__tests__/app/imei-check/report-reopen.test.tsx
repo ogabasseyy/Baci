@@ -150,7 +150,7 @@ it('reopens an existing SIM Lock report and completes the blacklist upsell with 
   fireEvent.press(screen.getByRole('button', { name: 'My completed reports' }));
   fireEvent.press(
     await screen.findByRole('button', {
-      name: 'Open SIM Lock report for iPhone 13 Pro',
+      name: 'Open iPhone SIM Lock Check report for iPhone 13 Pro',
     })
   );
   await screen.findByText('iPhone 13 Pro');
@@ -198,14 +198,14 @@ it('hides old history immediately if session changes before customer hydration',
   const view = render(<ImeiCheckerScreen />);
   fireEvent.press(screen.getByRole('button', { name: 'My completed reports' }));
   await screen.findByRole('button', {
-    name: 'Open SIM Lock report for iPhone 13 Pro',
+    name: 'Open iPhone SIM Lock Check report for iPhone 13 Pro',
   });
   jest.mocked(fetch).mockImplementation(() => new Promise(() => {}));
   mockUserId = 'user-b';
   view.rerender(<ImeiCheckerScreen />);
   expect(
     screen.queryByRole('button', {
-      name: 'Open SIM Lock report for iPhone 13 Pro',
+      name: 'Open iPhone SIM Lock Check report for iPhone 13 Pro',
     })
   ).toBeNull();
 });
@@ -251,7 +251,7 @@ it('hardware back cannot clear a retained report or pending paid follow-up', asy
   fireEvent.press(screen.getByRole('button', { name: 'My completed reports' }));
   fireEvent.press(
     await screen.findByRole('button', {
-      name: 'Open SIM Lock report for iPhone 13 Pro',
+      name: 'Open iPhone SIM Lock Check report for iPhone 13 Pro',
     })
   );
   const followUp = await screen.findByRole('button', {

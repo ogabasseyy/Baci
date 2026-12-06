@@ -35,7 +35,13 @@ export function useOxygenSelfieHandoff(
   const opened = useRef('');
   const synced = useRef('');
   useEffect(() => {
-    if (!snapshot || !active || busy) return;
+    if (!active) {
+      // The application also becomes inactive while the hosted camera is open.
+      // Only a full close should let the same link open on the next visit.
+      if (!hostedOpen) opened.current = '';
+      return;
+    }
+    if (!snapshot || busy) return;
     const { state, workflowId } = snapshot;
     if (confirmed === workflowId) {
       if (
@@ -80,6 +86,7 @@ export function useOxygenSelfieHandoff(
     refresh,
     register,
     dismissed,
+    hostedOpen,
   ]);
   return Boolean(snapshot && confirmed === snapshot.workflowId);
 }

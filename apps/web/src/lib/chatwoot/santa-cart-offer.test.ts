@@ -55,7 +55,7 @@ afterEach(() => {
 });
 
 describe('findSantaCartOffer', () => {
-  it('returns the assistant’s offer after re-checking it against today’s price', async () => {
+  it('honours a previously issued offer before December 25 after rechecking today’s price', async () => {
     expect(await findSantaCartOffer(input)).toEqual(offer);
     expect(mocks.get).toHaveBeenCalledWith(
       { inboxId: 1 },
@@ -140,6 +140,7 @@ describe('findSantaCartOffer', () => {
     ['a staff reply', { sender: { type: 'user' } }],
     ['a private note', { private: true }],
     ['an offer older than a day', { created_at: NOW.getTime() / 1000 - 90000 }],
+    ['a future-dated offer', { created_at: NOW.getTime() / 1000 + 60 }],
     [
       'an offer for another product',
       {
@@ -219,6 +220,41 @@ describe('findSantaCartOffer', () => {
     rows(row({ created_at: Date.parse('2026-12-31T21:00:00Z') / 1000 }));
 
     expect(await findSantaCartOffer({ ...input, now })).toEqual(offer);
+  });
+
+  it('does not honour an offer sent after the Lagos season ended', async () => {
+    const now = new Date('2027-01-01T00:30:00Z');
+    rows(row({ created_at: Date.parse('2026-12-31T23:00:00Z') / 1000 }));
+
+    expect(await findSantaCartOffer({ ...input, now })).toBeNull();
+    expect(mocks.terms).not.toHaveBeenCalled();
+  });
+
+  it('preserves a valid December offer when the chat also contains a cheaper January offer', async () => {
+    const now = new Date('2027-01-01T00:30:00Z');
+    const decemberOffer = { ...offer, grantedPrice: 99000 };
+    rows(
+      row({ id: 11, created_at: Date.parse('2026-12-31T23:00:00Z') / 1000 }),
+      row({
+        created_at: Date.parse('2026-12-31T22:59:59Z') / 1000,
+        content_attributes: { baci_santa_offers: [decemberOffer] },
+      })
+    );
+
+    expect(await findSantaCartOffer({ ...input, now })).toEqual(decemberOffer);
+  });
+
+  it('honours the full 24-hour offer lifetime and no longer', async () => {
+    const issued = Date.parse('2026-12-31T21:00:00Z');
+    const expires = Date.parse('2027-01-01T21:00:00Z');
+    rows(row({ created_at: issued / 1000 }));
+
+    expect(
+      await findSantaCartOffer({ ...input, now: new Date(expires) })
+    ).toEqual(offer);
+    expect(
+      await findSantaCartOffer({ ...input, now: new Date(expires + 1) })
+    ).toBeNull();
   });
 
   it('reads nothing once every December offer has expired', async () => {

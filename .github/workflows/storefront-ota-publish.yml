@@ -16,7 +16,7 @@ on:
         type: choice
         options: ['ios', 'android']
       runtime_version:
-        description: Target native runtimeVersion (e.g. 2.1.663-ios-sdk58-rn0880-splashmotion1)
+        description: Exact runtimeVersion embedded in the target native build
         required: true
         type: string
       channel:
@@ -111,8 +111,6 @@ jobs:
         if: inputs.action == 'publish'
         env:
           SOURCE_SHA: ${{ inputs.source_sha }}
-          PLATFORM: ${{ inputs.platform }}
-          RUNTIME_VERSION: ${{ inputs.runtime_version }}
         run: |
           set -euo pipefail
           [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ ]]
@@ -120,19 +118,6 @@ jobs:
           if ! git grep -q -F 'process.env.EXPO_PUBLIC_BUILD_SHA' "$SOURCE_SHA" -- apps/mobile-storefront; then
             echo 'Selected source does not embed the build SHA. Create a reviewed forward revert instead of exporting this older revision.' >&2
             exit 1
-          fi
-          if [[ "$PLATFORM" == "ios" ]]; then
-            if ! [[ "$RUNTIME_VERSION" =~ ^([0-9]+\.[0-9]+\.([0-9]+))(-ios-sdk[0-9]+-rn[0-9]+(-splashmotion[0-9]+)?)?$ ]]; then
-              echo "::error::Invalid iOS runtime_version: $RUNTIME_VERSION" >&2
-              exit 1
-            fi
-            echo "IOS_APP_VERSION=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
-            echo "IOS_BUILD_NUMBER=${BASH_REMATCH[2]}" >> "$GITHUB_ENV"
-          else
-            if ! [[ "$RUNTIME_VERSION" =~ ^([0-9]+\.[0-9]+\.[0-9]+)(-android-sdk[0-9]+-rn[0-9]+(-splashmotion[0-9]+)?)?$ ]]; then
-              echo "::error::Invalid Android runtime_version: $RUNTIME_VERSION" >&2
-              exit 1
-            fi
           fi
           cp .github/scripts/storefront-ota-secret-scan.mjs "$RUNNER_TEMP/"
           cp .github/scripts/storefront-ota-public-config.mjs "$RUNNER_TEMP/"
@@ -149,6 +134,53 @@ jobs:
           cp apps/ota-server/scripts/publish-ota-sanitize.mjs "$RUNNER_TEMP/"
           cp apps/ota-server/scripts/publish-ota.mjs "$RUNNER_TEMP/"
           git checkout --detach "$SOURCE_SHA"
+
+      - name: Select storefront OTA runtime
+        if: inputs.action == 'publish'
+        id: runtime
+        env:
+          PLATFORM: ${{ inputs.platform }}
+          RUNTIME_VERSION: ${{ inputs.runtime_version }}
+          QUIZ_EDGE_ADMISSION_ENABLED: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED }}
+        run: |
+          set -euo pipefail
+          legacy_runtime=''
+          quiz_edge_admission_enabled=false
+          ios_app_version=''
+          ios_build_number=''
+          case "$PLATFORM/$RUNTIME_VERSION" in
+            ios/2.1.699-ios-sdk58-rn0880-splashmotion1)
+              # Pin the exact App Store binary. It predates the Quiz App Check bridge.
+              legacy_runtime="$RUNTIME_VERSION"
+              ios_app_version='2.1.699'
+              ios_build_number='699'
+              ;;
+            android/2.0.1-android-sdk58-rn0880-splashmotion1)
+              # This Play Store runtime also lacks the App Check bridge.
+              legacy_runtime="$RUNTIME_VERSION"
+              ;;
+            *)
+              # Preserve historical runtime syntax. Export verification requires
+              # an exact match with the reviewed source before publishing.
+              if [[ "$PLATFORM" != 'ios' && "$PLATFORM" != 'android' ]] ||
+                ! [[ "$RUNTIME_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-${PLATFORM}-sdk[0-9]+-rn[0-9]+(-splashmotion[0-9]+)?(-appcheck[1-9][0-9]*)?)?$ ]]; then
+                echo "::error::Invalid runtime_version for the selected storefront platform." >&2
+                exit 1
+              fi
+              if [[ "$QUIZ_EDGE_ADMISSION_ENABLED" == 'true' ]]; then
+                quiz_edge_admission_enabled=true
+              fi
+              if [[ "$PLATFORM" == 'ios' ]]; then
+                ios_app_version="${RUNTIME_VERSION%%-*}"
+                ios_build_number="${ios_app_version##*.}"
+              fi
+              ;;
+          esac
+          printf '%s\n' \
+            "ios_app_version=$ios_app_version" \
+            "ios_build_number=$ios_build_number" \
+            "legacy_runtime=$legacy_runtime" \
+            "quiz_edge_admission_enabled=$quiz_edge_admission_enabled" >> "$GITHUB_OUTPUT"
 
       - name: Setup pnpm
         if: inputs.action == 'publish'
@@ -278,8 +310,9 @@ jobs:
           EXPO_NO_DOTENV: '1'
           EXPO_UPDATE_CHANNEL: ${{ inputs.channel }}
           RUNTIME_VERSION: ${{ inputs.runtime_version }}
-          IOS_APP_VERSION: ${{ env.IOS_APP_VERSION }}
-          IOS_BUILD_NUMBER: ${{ env.IOS_BUILD_NUMBER }}
+          IOS_APP_VERSION: ${{ steps.runtime.outputs.ios_app_version }}
+          IOS_BUILD_NUMBER: ${{ steps.runtime.outputs.ios_build_number }}
+          BACI_STOREFRONT_LEGACY_OTA_RUNTIME: ${{ steps.runtime.outputs.legacy_runtime }}
           IOS_TIKTOK_CONFIGURED: ${{ inputs.ios_tiktok_configured }}
           EXPO_PUBLIC_BUILD_SHA: ${{ inputs.source_sha }}
           EXPO_PUBLIC_CHECKOUT_REPLAY_ENABLED: ${{ vars.STOREFRONT_CHECKOUT_REPLAY_ENABLED }}
@@ -292,6 +325,7 @@ jobs:
           EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
           EXPO_PUBLIC_API_URL: https://usebaci.com
           EXPO_PUBLIC_QUIZ_EDGE_URL: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_URL || 'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev' }}
+          EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED: ${{ steps.runtime.outputs.quiz_edge_admission_enabled }}
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY }}
           EXPO_PUBLIC_POSTHOG_API_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_API_KEY }}
           EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}

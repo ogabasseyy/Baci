@@ -1,4 +1,8 @@
+import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
+import { isIndependentTopic } from './is-ogabassey-independent-topic';
+import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
+import { resolvePhoneIntent } from './ogabassey-phone-intent';
 
 export interface CatalogBudgetLimit {
   amount: number;
@@ -15,6 +19,7 @@ const BUDGET_OVERRIDE_CUE =
 
 const CONTINUATION_FOLLOW_UP_CUE =
   /\b(?:it|this|that|these|those|one|ones|same|still|instead|cheaper|less|more|better|over-ear|wireless|options?|another|what\s+about|how\s+about)\b/i;
+const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
 
 function detectProductTopicGroup(text: string): string | undefined {
   if (
@@ -73,7 +78,8 @@ export function hasInvalidLatestBudget(
 
 export function resolveConversationBudgetLimit(
   messages: CatalogChatMessage[],
-  currencyCode: string
+  currencyCode: string,
+  knownTopicGroup?: string
 ): CatalogBudgetLimit | undefined {
   const userMessages = messages.filter((message) => message.role === 'user');
   const latestUser = userMessages.at(-1);
@@ -89,11 +95,15 @@ export function resolveConversationBudgetLimit(
       : undefined;
   }
 
-  if (BUDGET_OVERRIDE_CUE.test(latestUser.content)) {
+  if (
+    BUDGET_OVERRIDE_CUE.test(latestUser.content) ||
+    CLEAR_SHOPPING_BUDGET.test(latestUser.content)
+  ) {
     return undefined;
   }
 
-  const latestGroup = detectProductTopicGroup(latestUser.content);
+  const latestGroup =
+    knownTopicGroup ?? detectProductTopicGroup(latestUser.content);
   const hasContinuationCue = CONTINUATION_FOLLOW_UP_CUE.test(
     latestUser.content
   );
@@ -101,14 +111,29 @@ export function resolveConversationBudgetLimit(
   let activeGroup = latestGroup;
   for (let i = userMessages.length - 2; i >= 0; i -= 1) {
     const priorContent = userMessages[i].content;
-    const priorGroup = detectProductTopicGroup(priorContent);
+    if (knownTopicGroup && isIndependentTopic(priorContent)) return undefined;
+    const detectedGroup =
+      detectProductTopicGroup(priorContent) ??
+      (knownTopicGroup === 'phone' &&
+      matchOgabasseyPhoneModels(priorContent).length
+        ? 'phone'
+        : undefined);
+    const priorGroup =
+      knownTopicGroup === 'phone' &&
+      detectedGroup === 'camera' &&
+      CONTINUATION_FOLLOW_UP_CUE.test(priorContent)
+        ? knownTopicGroup
+        : detectedGroup;
     if (activeGroup && priorGroup && activeGroup !== priorGroup) {
       return undefined;
     }
     if (!activeGroup && priorGroup) {
       activeGroup = priorGroup;
     }
-    if (BUDGET_OVERRIDE_CUE.test(priorContent)) {
+    if (
+      BUDGET_OVERRIDE_CUE.test(priorContent) ||
+      CLEAR_SHOPPING_BUDGET.test(priorContent)
+    ) {
       const overrideTurnBudget = analyzeFastCatalogBudget(
         priorContent,
         currencyCode
@@ -123,7 +148,16 @@ export function resolveConversationBudgetLimit(
     }
 
     const budget = analyzeFastCatalogBudget(priorContent, currencyCode);
-    if (!budget.hasBudget) continue;
+    if (!budget.hasBudget) {
+      if (
+        knownTopicGroup === 'phone' &&
+        !priorGroup &&
+        !COURTESY.test(priorContent.trim()) &&
+        !resolvePhoneIntent(userMessages.slice(0, i + 1))?.targets.length
+      )
+        return undefined;
+      continue;
+    }
     if (budget.invalid || !budget.price) return undefined;
 
     if (hasContinuationCue || (latestGroup && latestGroup === priorGroup)) {

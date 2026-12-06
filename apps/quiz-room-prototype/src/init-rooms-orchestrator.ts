@@ -1,5 +1,6 @@
 import { type QuizEventConfig, QuizRoomError } from './contracts';
 import { sha256Hex } from './crypto';
+import { usesEdgeAdmissions } from './uses-edge-admissions';
 
 export interface InitRoomsFetchStub {
   fetch(input: string, init?: RequestInit): Promise<Response>;
@@ -183,6 +184,9 @@ export async function orchestrateInitRooms(
           eventId: config.eventId,
           endsAtMs: config.endsAtMs,
           expectedRoomIds: roomIds,
+          ...(usesEdgeAdmissions(config)
+            ? { sourceControlRequired: true }
+            : {}),
           configDigest,
           attemptId,
           nowMs: now(),

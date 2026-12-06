@@ -25,6 +25,10 @@ const conflicts: ReadonlyMap<string, string> = new Map([
     'This staff-recorded payment conflicts with an existing payment entry.',
   ],
   [
+    'amendment_delta_receipt_used',
+    'This reference was already used. Check the payment or refund and enter its reference.',
+  ],
+  [
     'bank_evidence_required',
     'Select a verified bank transfer, cash, or POS receipt for this change.',
   ],

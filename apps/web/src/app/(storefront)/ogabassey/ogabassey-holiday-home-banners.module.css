@@ -1,0 +1,90 @@
+.banners {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 23rem), 1fr));
+  gap: 1rem;
+  max-inline-size: 80rem;
+  margin: 1.25rem auto;
+  padding-inline: clamp(1rem, 3vw, 1.5rem);
+}
+
+.banner {
+  display: flex;
+  min-block-size: 9.5rem;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: clamp(1rem, 3vw, 1.75rem);
+  border: 1px solid;
+  border-radius: 1rem;
+  color: var(--store-holiday-banner-foreground);
+}
+
+.banner:focus-visible {
+  outline: 2px solid var(--store-primary, var(--store-holiday-banner-focus));
+  outline-offset: 3px;
+}
+
+.banner img {
+  inline-size: clamp(3.75rem, 19vw, 7rem);
+  block-size: auto;
+  flex-shrink: 0;
+}
+
+.wishes {
+  background: radial-gradient(
+    ellipse at 100% 20%,
+    var(--store-holiday-wishes-glow),
+    var(--store-holiday-wishes-background)
+  );
+  border-color: var(--store-holiday-wishes-border);
+}
+
+.savings {
+  background: radial-gradient(
+    ellipse at 100% 20%,
+    var(--store-holiday-savings-glow),
+    var(--store-holiday-savings-background)
+  );
+  border-color: var(--store-holiday-savings-border);
+}
+
+.savingsDetailsHero {
+  background-color: var(--store-holiday-savings-panel-background);
+  color: var(--store-holiday-banner-foreground);
+}
+
+.savingsDetailsSchedule {
+  color: var(--store-holiday-savings-panel-accent);
+}
+
+.copy {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.copy h2 {
+  font-size: clamp(1.2rem, 2.8vw, 1.8rem);
+  font-weight: 800;
+  line-height: 1.12;
+  letter-spacing: -0.025em;
+}
+
+.copy p,
+.action {
+  font-size: 0.875rem;
+}
+
+.action {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 700;
+}
+
+.action svg {
+  flex-shrink: 0;
+}
+
+.banner:hover .action {
+  text-decoration: underline;
+}

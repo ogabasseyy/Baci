@@ -132,7 +132,11 @@ export function useQuizResultPolling({
       let shouldContinue = false;
       let nextDelayMs = QUIZ_RESULT_POLL_INTERVAL_MS;
       try {
-        const result = await fetchQuizResult({ attemptId, expectedUserId });
+        const result = await fetchQuizResult({
+          attemptId,
+          eventId,
+          expectedUserId,
+        });
         consecutiveFailures = 0;
         const isPendingEdgeMaterialization =
           backendMode === 'edge_rooms' &&
@@ -211,5 +215,5 @@ export function useQuizResultPolling({
       if (timeoutId) clearTimeout(timeoutId);
       subscription.remove();
     };
-  }, [attemptId, backendMode, enabled, expectedUserId, onResult]);
+  }, [attemptId, backendMode, enabled, eventId, expectedUserId, onResult]);
 }

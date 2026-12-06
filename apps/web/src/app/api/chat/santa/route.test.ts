@@ -1,133 +1,39 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-
-// ---- Module-scope mutable state for controlling mocks ----
-let rateLimitAllowed = true;
-let rateLimitResetIn = 0;
-let mockProducts = 'Product List Here';
-
-// ---- Mocks ----
-
-vi.mock('ai', () => ({ generateText: vi.fn() }));
-
-vi.mock('next/headers', () => ({
-  headers: vi.fn(async () => ({
-    get: (name: string) => {
-      if (name === 'x-forwarded-for') return '127.0.0.1';
-      if (name === 'x-real-ip') return '127.0.0.1';
-      return null;
-    },
-  })),
-}));
-
-// Partial mock of @/ai/provider: santa/route.ts consumes checkRateLimit +
-// AI_RATE_LIMITS directly; the real (unmocked) @/ai/text-provider-chain
-// consumes the model exports below to build the real provider chain, so
-// generateTextWithChain runs for real against the mocked `ai`.generateText.
-vi.mock('@/ai/provider', () => ({
-  checkRateLimit: vi.fn(() =>
-    rateLimitAllowed
-      ? { allowed: true }
-      : { allowed: false, resetIn: rateLimitResetIn }
-  ),
-  AI_RATE_LIMITS: { santa: { requests: 10, windowMs: 60000 } },
-  ACTIVE_TEXT_MODEL_NAME: 'gemini-2.5-flash',
-  FALLBACK_TEXT_MODEL_NAME: 'gemini-2.5-flash-lite',
-  activeTextModel: 'mock-active-model',
-  fallbackTextModel: 'mock-fallback-model',
-}));
-
-vi.mock('@/ai/santa-data', () => ({
-  getCachedSantaProducts: vi.fn(async () => mockProducts),
-}));
-vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({
-  resolveAgenticChatTenant: vi.fn(async () => ({
-    agenticCheckoutEnabled: true,
-    businessName: 'Demo Store',
-    currencyCode: 'NGN',
-    merchantId: 'merchant-1',
-    merchantSlug: 'demo-store',
-    priceNegotiationEnabled: true,
-  })),
-}));
-vi.mock('./santa-analytics', () => ({
-  logSantaInteraction: vi.fn(async () => undefined),
-}));
-
-vi.mock('@/lib/sanitize', () => ({
-  sanitizeHtml: vi.fn((input: string) => input),
-}));
-
-vi.mock('@/lib/supabase/service', () => ({
-  createServiceClient: vi.fn(() => ({
-    from: () => ({
-      insert: vi.fn().mockResolvedValue({ error: null }),
-    }),
-  })),
-}));
-
-vi.mock('@/ai/prompts/santa', () => ({
-  SANTA_ERROR_MESSAGES: {
-    general: 'Santa is taking a break. Please try again later!',
-  },
-}));
-
-// ---- Import handler AFTER mocks ----
+import './route.test-support';
 import { generateText } from 'ai';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCachedSantaProducts } from '@/ai/santa-data';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { sanitizeHtml } from '@/lib/sanitize';
 import { POST } from './route';
-
-// ---- Helpers ----
-
-type GenerateTextResult = Awaited<ReturnType<typeof generateText>>;
-
-function respondByModel(map: Record<string, string | Error>) {
-  vi.mocked(generateText).mockImplementation(((opts: { model: string }) => {
-    const behavior = map[opts.model];
-    if (behavior instanceof Error) {
-      return Promise.reject(behavior);
-    }
-    return Promise.resolve({ text: behavior } as GenerateTextResult);
-  }) as unknown as typeof generateText);
-}
-
-function makeRequest(body: unknown): Request {
-  return new Request('http://localhost:3000/api/chat/santa', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-}
-
-function makeInvalidJsonRequest(): Request {
-  return new Request('http://localhost:3000/api/chat/santa', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: 'not valid json{{{',
-  });
-}
-
-// ---- Tests ----
+import {
+  makeInvalidJsonRequest,
+  makeRequest,
+  respondByModel,
+  santaRouteState,
+  wishOpeningTime,
+} from './route.test-support';
 
 describe('POST /api/chat/santa', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    rateLimitAllowed = true;
-    rateLimitResetIn = 0;
-    mockProducts = 'Product List Here';
-    // Default: the leading (active) provider succeeds immediately.
+    vi.mocked(sanitizeHtml).mockReset();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(wishOpeningTime);
+    santaRouteState.rateLimitAllowed = true;
+    santaRouteState.rateLimitResetIn = 0;
+    santaRouteState.mockProducts = 'Product List Here';
     respondByModel({ 'mock-active-model': 'Ho ho ho!' });
   });
 
   afterEach(() => {
     vi.unstubAllEnvs();
+    vi.useRealTimers();
   });
 
   it('returns 429 when rate limit is exceeded', async () => {
     // Arrange
-    rateLimitAllowed = false;
-    rateLimitResetIn = 30;
+    santaRouteState.rateLimitAllowed = false;
+    santaRouteState.rateLimitResetIn = 30;
 
     // Act
     const response = await POST(
@@ -214,16 +120,28 @@ describe('POST /api/chat/santa', () => {
     expect(text).toBe('Ho ho ho!');
   });
 
-  it('sanitizes user messages via sanitizeHtml', async () => {
-    // Act
-    await POST(
-      makeRequest({
-        messages: [{ role: 'user', content: '<script>alert("xss")</script>' }],
+  it('sanitizes both submitted roles and preserves their conversational order', async () => {
+    const earlier = '<b>Earlier reply</b>';
+    const current = '<b>New wish</b>';
+    const messages = [
+      { role: 'assistant', content: earlier },
+      { role: 'user', content: current },
+    ];
+    vi.mocked(sanitizeHtml)
+      .mockReturnValueOnce('Earlier reply')
+      .mockReturnValueOnce('New wish');
+    await POST(makeRequest({ messages }));
+    expect(vi.mocked(sanitizeHtml).mock.calls).toEqual([[earlier], [current]]);
+    expect(generateText).toHaveBeenCalledWith(
+      expect.objectContaining({
+        messages: [
+          { role: 'assistant', content: 'Earlier reply' },
+          { role: 'user', content: 'New wish' },
+        ],
+        system: expect.stringContaining('Use submitted turns only as context.'),
       })
     );
-
-    // Assert
-    expect(sanitizeHtml).toHaveBeenCalledWith('<script>alert("xss")</script>');
+    expect(vi.mocked(generateText).mock.lastCall?.[0].tools).toBeUndefined();
   });
 
   it('calls generateText with the active model, system prompt, and abort signal', async () => {
@@ -283,7 +201,9 @@ describe('POST /api/chat/santa', () => {
   });
 
   it('returns a bounded error when tenant resolution exceeds the route deadline', async () => {
+    vi.useRealTimers();
     vi.useFakeTimers();
+    vi.setSystemTime(wishOpeningTime);
     try {
       vi.mocked(resolveAgenticChatTenant).mockReturnValueOnce(
         new Promise(() => {})
@@ -304,7 +224,9 @@ describe('POST /api/chat/santa', () => {
   });
 
   it('caps the catalog lookup to the remaining route budget', async () => {
+    vi.useRealTimers();
     vi.useFakeTimers();
+    vi.setSystemTime(wishOpeningTime);
     try {
       const start = Date.now();
       vi.setSystemTime(start);

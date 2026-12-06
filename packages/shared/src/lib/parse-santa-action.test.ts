@@ -190,4 +190,18 @@ describe('stripSantaActions', () => {
       'Just a friendly reply'
     );
   });
+
+  it('preserves comparison paragraphs when removing a directive', () => {
+    expect(
+      stripSantaActions(
+        'First phone in stock. ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:12000\n\nSecond phone is out of stock.',
+        { preserveLineBreaks: true }
+      )
+    ).toBe('First phone in stock.\n\nSecond phone is out of stock.');
+  });
+
+  it('leaves shopping text intact when it only mentions the marker', () => {
+    const reply = 'ACTION:ADD_TO_CART is a label.  No item was added.';
+    expect(stripSantaActions(reply, { preserveLineBreaks: true })).toBe(reply);
+  });
 });

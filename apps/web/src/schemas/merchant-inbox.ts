@@ -4,6 +4,7 @@ import {
   merchantInboxCustomerBadgeSchema,
 } from '@baci/shared';
 import { z } from 'zod';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import {
   type ChatComparisonCard,
   type ChatDeliveryQuote,
@@ -120,6 +121,7 @@ export type MerchantInboxMessage = {
   text: string;
   createdAt: string;
   checkoutNameRequested?: true;
+  shoppingState?: ShoppingState;
   comparisonCard?: ChatComparisonCard;
   specHighlights?: ChatSpecHighlight[];
   deliveryQuote?: ChatDeliveryQuote;

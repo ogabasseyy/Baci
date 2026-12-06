@@ -49,6 +49,7 @@ interface AgenticChatProviderResult extends ChainTextResult {
 export async function runChatProviderChain({
   abortSignal,
   agenticCheckoutEnabled,
+  cartCardsEnabled = true,
   currency,
   merchantName,
   messages,
@@ -57,6 +58,7 @@ export async function runChatProviderChain({
 }: {
   abortSignal: AbortSignal;
   agenticCheckoutEnabled: boolean;
+  cartCardsEnabled?: boolean;
   currency: CurrencyConfig;
   merchantName: string;
   messages: ModelMessage[];
@@ -75,7 +77,7 @@ export async function runChatProviderChain({
     const collector = createChatPresentationEventCollector();
     presentationCollector = collector;
     presentationProviderName = providerName;
-    return createAiSdkAgenticChatTools(sessionId, {
+    const tools = createAiSdkAgenticChatTools(sessionId, {
       agenticCheckoutEnabled,
       onSideEffect: () => {
         sideEffectExecuted = true;
@@ -84,6 +86,9 @@ export async function runChatProviderChain({
         collector.capture(toolName, toolResult, context);
       },
     });
+    if (cartCardsEnabled) return tools;
+    const { addToCart: _addToCart, ...catalogTools } = tools;
+    return catalogTools;
   };
 
   const providerChain = getTextProviderChain();
@@ -157,6 +162,7 @@ export async function runChatProviderChain({
           MAX_AGENTIC_CHAT_STEPS) satisfies StopCondition<ToolSet>,
       system: buildAgenticSystemPrompt(merchantName, {
         checkoutEnabled: agenticCheckoutEnabled,
+        cartCardsEnabled,
         currency,
       }),
       createToolsForAttempt,

@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "0644d4f764da3db3c66555437862d40a58b063d0",
+  "originMainSha": "60423b5eef0d2ab2ff4890e806ef96b6370a7ae9",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "b23a73fb4c8f9ef8122109125d19dc4788d77256513d1eea5ae1da7a618df861",
-  "routingProxyInputSha256": "b3f74c05db8c197d1f09817657f7bb53ff060c326461f8921bd3bf6b634a36a6",
+  "routeTreeSha256": "fa5d16c1faf2dbede2cd0ab19c1d3cecafd36eef651fdcba5255a532e0e7b4f5",
+  "routingProxyInputSha256": "0d9e7959220bb35177b435ef1a5d3a9a71e9eb8bc40738a3fc32f7b51bd46480",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -1783,6 +1783,20 @@
       "routePattern": "/api/storefront/customer/savings/primary-transfer/pending",
       "sourceKind": "api_route",
       "sourcePath": "apps/web/src/app/api/storefront/customer/savings/primary-transfer/pending/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "api-route:storefront/customer/savings/santa/route.ts",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS",
+        "POST"
+      ],
+      "reason": "exact_storefront_api_route",
+      "routePattern": "/api/storefront/customer/savings/santa",
+      "sourceKind": "api_route",
+      "sourcePath": "apps/web/src/app/api/storefront/customer/savings/santa/route.ts"
     },
     {
       "decision": "origin_dynamic",
@@ -6502,6 +6516,18 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(utility)/imei-check/[serviceSlug]/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/imei-check/{serviceSlug}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(utility)/imei-check/[serviceSlug]/page.tsx"
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(utility)/repairs/[deviceSlug]/page.tsx",
       "methods": [
         "GET",
@@ -7519,6 +7545,18 @@
     {
       "decision": "origin_dynamic",
       "reason": "request_state_or_origin_action_required",
+      "id": "storefront:santa-savings/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/santa-savings",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/santa-savings/page.tsx"
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
       "id": "storefront:(customer)/account/orders/[orderId]/insurance/page.tsx:slug-prefixed",
       "methods": [
         "GET",
@@ -8230,6 +8268,22 @@
       "routePattern": "/{storefrontIdentifier}/products/{productSlug}",
       "sourceKind": "storefront_entrypoint",
       "sourcePath": "apps/web/src/app/(storefront)/[slug]/(catalog)/(pdp)/products/[productSlug]/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(utility)/imei-check/[serviceSlug]/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/imei-check/{serviceSlug}",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(utility)/imei-check/[serviceSlug]/page.tsx",
       "hostCondition": {
         "hostKind": "platform_root_domain",
         "precedence": "before_path_decision"
@@ -9089,6 +9143,22 @@
     },
     {
       "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:santa-savings/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/santa-savings",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/santa-savings/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "request-override:query-dependent-blog-root-slug-prefixed",
       "methods": [
         "GET",
@@ -9625,5 +9695,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "b4e933b3aabfef637410a465b579f381ae1558399cbbf8dff22c2d6c80869130"
+  "inventorySha256": "e84b359ff2e8ccd4ad9d386276c4366c2cdd658f520d14cb94768e77529b31fc"
 }

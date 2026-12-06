@@ -54,6 +54,20 @@ describe('checkRateLimit for the quiz app API', () => {
     expect(key).not.toContain('203.0.113.7');
   });
 
+  it.each([
+    'check-in',
+    'player-pass',
+  ])('charges authenticated event %s to the existing per-token events budget', async (action) => {
+    await checkRateLimit(
+      request(`/api/quiz/events/event-id/${action}`, `Bearer ${TOKEN}`)
+    );
+
+    expect(mockRatelimit.fixedWindow).toHaveBeenCalledWith(60, '60 s');
+    expect(mockLimiterLimit.mock.calls[0]?.[0]).toMatch(
+      /^quiz-player:[a-f0-9]{64}:\/api\/quiz\/events$/
+    );
+  });
+
   it('keeps a browser session on the per-address sliding window', async () => {
     await checkRateLimit(request('/api/quiz/leaderboard/live'));
 

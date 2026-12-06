@@ -891,7 +891,21 @@ importers:
         specifier: 4.115.0
         version: 4.115.0(@types/node@26.5.1)
 
-  apps/quiz-room-prototype: {}
+  apps/quiz-room-prototype:
+    dependencies:
+      jose:
+        specifier: ^5.10.0
+        version: 5.10.0
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71)
+    devDependencies:
+      esbuild:
+        specifier: ^0.28.1
+        version: 0.28.1
+      miniflare:
+        specifier: 4.20260722.1
+        version: 4.20260722.1(@types/node@24.13.4)
 
   apps/storefront-compiler:
     dependencies:

@@ -4,6 +4,7 @@ import { KeyboardController } from 'react-native-keyboard-controller';
 import AppKeyboardAwareScrollView from '@/components/ui/AppKeyboardAwareScrollView';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
+import type { SantaPlanSetup } from '@/lib/santa-savings';
 import { PiggyvestSlowdownNotice } from '../PiggyvestSlowdownNotice';
 import { StartSavingsForm } from './StartSavingsForm';
 import { StartSavingsModals } from './StartSavingsModals';
@@ -11,10 +12,14 @@ import { startSavingsStyles as styles } from './start-savings.styles';
 import { useStartSavingsController } from './use-start-savings-controller';
 import { WalletPinSheet } from './WalletPinSheet';
 
-export function LegacyStartSavingsScreen() {
+export function LegacyStartSavingsScreen({
+  santa,
+}: {
+  santa?: SantaPlanSetup;
+} = {}) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-  const controller = useStartSavingsController();
+  const controller = useStartSavingsController(santa);
   const [searchFocused, setSearchFocused] = useState(false);
   const [selectingProduct, setSelectingProduct] = useState(false);
   const mounted = useRef(true);

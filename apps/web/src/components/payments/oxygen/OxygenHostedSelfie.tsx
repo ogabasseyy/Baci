@@ -9,6 +9,8 @@ import { selfieLinkExpired } from './selfie-link-expired';
 import { useOxygenHostedSelfieRenewal } from './use-oxygen-hosted-selfie-renewal';
 import { useOxygenSelfieStatus } from './use-oxygen-selfie-status';
 
+const SELFIE_FRAME_WAIT_MS = 12_000;
+
 export function isOxygenSelfieUrl(
   url: string,
   origins: readonly string[] = []
@@ -52,10 +54,12 @@ export function OxygenHostedSelfie({
   const [external, setExternal] = useState(false);
   const [expiredAtClick, setExpiredAtClick] = useState(false);
   const [loaded, setLoaded] = useState(false);
+  const [slowUrl, setSlowUrl] = useState<string>();
   const [confirming, setConfirming] = useState(false);
   useEffect(() => {
     void url; // A different link starts a new capture/loading session.
     setLoaded(false);
+    setSlowUrl(undefined);
     setConfirming(false);
     setExternal(false);
     setExpiredAtClick(false);
@@ -75,14 +79,14 @@ export function OxygenHostedSelfie({
   );
   const retryFromHint = useEffectEvent(() => status.retry());
   useEffect(() => {
-    if (!external) return;
+    if (!external || !workflowId) return;
     function onVisibilityChange() {
       if (document.visibilityState === 'visible') retryFromHint();
     }
     document.addEventListener('visibilitychange', onVisibilityChange);
     return () =>
       document.removeEventListener('visibilitychange', onVisibilityChange);
-  }, [external]);
+  }, [external, workflowId]);
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
       if (
@@ -101,6 +105,23 @@ export function OxygenHostedSelfie({
     window.addEventListener('message', onMessage);
     return () => window.removeEventListener('message', onMessage);
   }, [trustedOrigin, workflowId]);
+  const canOpenExternal = Boolean(
+    trustedOrigin &&
+      !phone &&
+      !external &&
+      !expiredAtClick &&
+      !renewal.expired &&
+      !renewal.renewing
+  );
+  useEffect(() => {
+    if (!canOpenExternal || loaded) return;
+    const timer = window.setTimeout(
+      () => setSlowUrl(url),
+      SELFIE_FRAME_WAIT_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [canOpenExternal, loaded, url]);
+  const slow = !loaded && slowUrl === url;
   const showConfirming = confirming && !status.paused;
   return (
     <section
@@ -126,7 +147,7 @@ export function OxygenHostedSelfie({
         />
       ) : external ? (
         <OxygenExternalSelfieWait
-          onCheck={status.retry}
+          onCheck={workflowId ? status.retry : undefined}
           onBack={() => setExternal(false)}
         />
       ) : trustedOrigin &&
@@ -139,7 +160,7 @@ export function OxygenHostedSelfie({
       ) : trustedOrigin ? (
         <div className="relative min-h-0 flex-1 bg-white">
           {(!loaded || showConfirming) && (
-            <OxygenSelfieLoading confirming={showConfirming} />
+            <OxygenSelfieLoading confirming={showConfirming} slow={slow} />
           )}
           <iframe
             ref={frame}
@@ -147,6 +168,7 @@ export function OxygenHostedSelfie({
             title="Oxygen selfie verification"
             src={url}
             allow="camera"
+            aria-busy={!loaded}
             referrerPolicy="no-referrer"
             onLoad={() => setLoaded(true)}
             className={`h-full w-full border-0 bg-white ${!loaded || showConfirming ? 'invisible' : ''}`}
@@ -157,49 +179,49 @@ export function OxygenHostedSelfie({
           This verification link cannot be opened here.
         </p>
       )}
-      {workflowId && !phone && (
+      {!phone && (workflowId || canOpenExternal) && (
         <footer className="shrink-0 border-t border-gray-100 bg-white p-3">
-          {trustedOrigin &&
-            !external &&
-            !expiredAtClick &&
-            !renewal.expired &&
-            !renewal.renewing && (
-              <a
-                href={url}
-                data-ph-block
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(event) => {
-                  if (selfieLinkExpired(url)) {
-                    event.preventDefault();
-                    setExpiredAtClick(true);
-                    renewal.retry();
-                    return;
-                  }
-                  setExternal(true);
+          {canOpenExternal && (
+            <a
+              href={url}
+              data-ph-block
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(event) => {
+                if (selfieLinkExpired(url)) {
+                  event.preventDefault();
+                  setExpiredAtClick(true);
+                  renewal.retry();
+                  return;
+                }
+                setExternal(true);
+                setConfirming(false);
+                if (workflowId) status.retry();
+              }}
+              className="mb-3 flex min-h-11 items-center justify-center rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-900"
+            >
+              Open camera in a new tab
+            </a>
+          )}
+          {workflowId && (
+            <>
+              <button
+                type="button"
+                onClick={() => {
+                  setPhone(true);
                   setConfirming(false);
                   status.retry();
                 }}
-                className="mb-3 flex min-h-11 items-center justify-center rounded-xl border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-900"
+                className="flex min-h-14 w-full items-center justify-center gap-3 rounded-xl bg-store-primary px-4 py-3 text-sm font-semibold text-store-primary-text"
               >
-                Open camera in a new tab
-              </a>
-            )}
-          <button
-            type="button"
-            onClick={() => {
-              setPhone(true);
-              setConfirming(false);
-              status.retry();
-            }}
-            className="flex min-h-14 w-full items-center justify-center gap-3 rounded-xl bg-store-primary px-4 py-3 text-sm font-semibold text-store-primary-text"
-          >
-            <Smartphone className="size-5" aria-hidden="true" />
-            Continue on your phone
-          </button>
-          <p className="mt-2 text-center text-xs text-gray-500">
-            Scan a QR code to use your phone’s camera.
-          </p>
+                <Smartphone className="size-5" aria-hidden="true" />
+                Continue on your phone
+              </button>
+              <p className="mt-2 text-center text-xs text-gray-500">
+                Scan a QR code to use your phone’s camera.
+              </p>
+            </>
+          )}
         </footer>
       )}
       {status.paused && (

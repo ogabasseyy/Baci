@@ -1,4 +1,7 @@
-import { staffTopUpSchema } from '@baci/shared/schemas';
+import {
+  merchantRecordedDeltaSchema,
+  staffTopUpSchema,
+} from '@baci/shared/schemas';
 import { z } from 'zod';
 import { paidOrderAmendmentStatusSchema } from './order-amendment-document';
 
@@ -26,10 +29,14 @@ export const amendmentConfirmSchema = z
     idempotencyKey: z.string().trim().min(8).max(128),
     previewId: z.uuid(),
     reason: z.string().trim().min(1).max(500),
+    recordedDelta: merchantRecordedDeltaSchema.optional(),
     supportReference: z.string().trim().min(1).max(200).optional(),
     staffTopUp: staffTopUpSchema.optional(),
   })
-  .refine((value) => !(value.bankEvidenceId && value.staffTopUp));
+  .refine(
+    ({ bankEvidenceId, recordedDelta, staffTopUp }) =>
+      [bankEvidenceId, recordedDelta, staffTopUp].filter(Boolean).length <= 1
+  );
 
 export const amendmentActionParams = amendmentOrderParams.extend({
   amendmentId: z.uuid(),
@@ -146,6 +153,7 @@ export const amendmentPreviewResult = z.object({
   beforeTotalMinor: z.number().int(),
   afterTotalMinor: z.number().int(),
   adjustmentMinor: z.number().int(),
+  canRecordMerchantDelta: z.boolean().optional(),
   canRecordStaffTopUp: z.boolean().optional(),
   bankEvidence: z
     .array(

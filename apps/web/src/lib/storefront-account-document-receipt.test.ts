@@ -374,4 +374,67 @@ describe('storefront account receipt builders', () => {
     // fallback.
     expect(result.virtual_account).toBeNull();
   });
+
+  it('infers inclusive tax_basis for legacy merchant-recorded mixed-VAT receipts when tax_basis is null', () => {
+    const result = buildReceiptOrder({
+      order: {
+        id: 'order-inclusive-legacy',
+        order_number: 'ORD-INC-1',
+        created_at: '2026-03-22T10:00:00.000Z',
+        updated_at: null,
+        payment_status: 'paid',
+        shipping_status: 'pending',
+        currency: 'NGN',
+        total: 215,
+        subtotal: 215,
+        shipping_fee: 0,
+        gift_wrapping_fee: 0,
+        tax_amount: 7.5,
+        tax_basis: null,
+        discount_amount: 0,
+        amount_paid: 215,
+        shipping_address: null,
+        customer_name: null,
+        customer_email: null,
+        customer_phone: null,
+        payment_method: 'cash',
+        is_credit_order: false,
+        tracking_number: null,
+        shipping_provider: null,
+        notes: null,
+        invoice_type_code: null,
+        invoice_issue_date: null,
+        tax_point_date: null,
+        payment_due_date: null,
+        buyer_reference: null,
+        purchase_order_reference: null,
+        tax_exclusive_amount: 207.5,
+        tax_inclusive_amount: 215,
+        invoice_note: null,
+        firs_irn: null,
+        firs_csid: null,
+        firs_qr_code: null,
+        payment_terms: null,
+      },
+      merchantRecordedPricing: true,
+      orderItems: [],
+      transactions: [],
+      paymentAccount: null,
+      paymentStatus: 'paid',
+      shippingAddress: null,
+      currency: 'NGN',
+      total: 215,
+      subtotal: 215,
+      shippingFee: 0,
+      taxAmount: 7.5,
+      discountAmount: 0,
+      amountPaid: 215,
+      balance: 0,
+      customerName: 'Ada Buyer',
+      customerEmail: 'ada@example.com',
+      customerPhone: null,
+    });
+
+    expect(result.tax_basis).toBe('inclusive');
+  });
 });

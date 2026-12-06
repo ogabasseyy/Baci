@@ -3,6 +3,7 @@ import {
   generateQuizQuestionsWithGemma,
   QuizQuestionGenerationUnavailableError,
 } from '@/lib/quiz/gemma-question-generator';
+import { hasUnsupportedQuizQuestionClaim } from '@/lib/quiz/quiz-question-claim-check';
 import {
   type GeneratedQuizQuestion,
   merchantQuizGenerationRequestSchema,
@@ -64,6 +65,18 @@ async function handleGeneration(
     return NextResponse.json(
       { error: 'Failed to generate quiz questions' },
       { status: 502 }
+    );
+  }
+
+  // Check after the provider chain finishes so content rejection never retries it.
+  if (hasUnsupportedQuizQuestionClaim(questions)) {
+    return NextResponse.json(
+      {
+        code: 'UNSUPPORTED_QUIZ_QUESTION_CLAIM',
+        error:
+          'The generated questions included an unsupported popularity or recency claim. Generate again or choose topics about how products work.',
+      },
+      { status: 422 }
     );
   }
 

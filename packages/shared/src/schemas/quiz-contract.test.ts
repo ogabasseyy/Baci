@@ -12,8 +12,8 @@ const EVENT_ID = '11111111-1111-4111-8111-111111111111';
 const ATTEMPT_ID = 'attempt-1';
 const TIME = '2026-08-04T12:00:00.000Z';
 const ENTRY_MODE = 'free-v1' as const;
-
 const event = {
+  edgeAdmissionEnabled: true,
   contractVersion: 2,
   endsAt: '2026-08-04T12:05:00.000Z',
   id: 'event-1',
@@ -42,6 +42,8 @@ const event = {
 describe('quiz v2 wire contracts', () => {
   it('requires mode, timing, rules, and full prize identity on v2 events', () => {
     expect(quizV2EventSchema.parse(event)).toEqual(event);
+    const invalidFlag = { ...event, edgeAdmissionEnabled: 'true' };
+    expect(quizV2EventSchema.safeParse(invalidFlag).success).toBe(false);
     expect(
       quizV2EventSchema.safeParse({
         ...event,

@@ -2,6 +2,7 @@ import {
   resolveAndroidVersionCode,
   resolveAppVersion,
   resolveIosBuildNumber,
+  storeVersionMatchesBuildNumber,
 } from './resolve-app-versions';
 
 describe('resolveAndroidVersionCode', () => {
@@ -15,6 +16,13 @@ describe('resolveAndroidVersionCode', () => {
     expect(resolveAndroidVersionCode('-1')).toBeUndefined();
     expect(resolveAndroidVersionCode('2100000001')).toBeUndefined();
   });
+});
+
+it('matches the public version patch to the native build number', () => {
+  expect(storeVersionMatchesBuildNumber('2.1.639', '639')).toBe(true);
+  expect(storeVersionMatchesBuildNumber('2.1.639', '640')).toBe(false);
+  expect(storeVersionMatchesBuildNumber('2.1.639', '0639')).toBe(false);
+  expect(storeVersionMatchesBuildNumber('2.639', '639')).toBe(false);
 });
 
 describe('resolveIosBuildNumber', () => {

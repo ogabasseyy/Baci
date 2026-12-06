@@ -10,6 +10,8 @@ import { getDirectWorkerPreflightProblems } from './preflight-direct-web-workers
 const commonEnv = {
   BACI_REPO_DIR: fileURLToPath(new URL('../..', import.meta.url)),
   BACI_WEB_BASE_URL: 'https://usebaci.com',
+  CRON_SECRET: 'test-cron-secret',
+  NEXT_PUBLIC_APP_URL: 'https://usebaci.com',
   GIGL_BASE_URL: 'https://gigl.example.com',
   GIGL_EMAIL: 'worker@example.com',
   GIGL_PASSWORD: 'provider-password',
@@ -41,6 +43,34 @@ function token(role, alg = 'ES256', exp = 4_102_444_800) {
 }
 
 describe('direct worker environment preflight', () => {
+  it('requires the canonical quiz Web origin and cron credential before worker activation', () => {
+    assert.deepEqual(
+      getDirectWorkerPreflightProblems({
+        ...commonEnv,
+        CRON_SECRET: '',
+        NEXT_PUBLIC_APP_URL: 'https://usebaci.com.evil.invalid',
+      }),
+      [
+        'CRON_SECRET is required',
+        'NEXT_PUBLIC_APP_URL must be https://usebaci.com for quiz publication',
+      ]
+    );
+    assert.deepEqual(
+      getDirectWorkerPreflightProblems({
+        ...commonEnv,
+        NEXT_PUBLIC_APP_URL: '',
+      }),
+      ['NEXT_PUBLIC_APP_URL is required']
+    );
+    assert.deepEqual(
+      getDirectWorkerPreflightProblems({
+        ...commonEnv,
+        NEXT_PUBLIC_APP_URL: 'https://usebaci.com/',
+      }),
+      []
+    );
+  });
+
   it('requires the request-context cache expiry credential', () => {
     assert.deepEqual(
       getDirectWorkerPreflightProblems({

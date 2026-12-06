@@ -1,6 +1,10 @@
 // Step-level rules of the storefront release gate. Each one reads a single job
 // block, so a guard moved into another job (which would no longer hold back
 // the job that ships) fails the gate.
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { isDeepStrictEqual } from 'node:util';
+import YAML from 'yaml';
 import { readJob, readJobIds, readStep, readStepNames } from './storefront-release-gate-workflows.mjs';
 
 export const OTA_GUARD_STEP = 'Refuse sources held by the storefront release gate';
@@ -137,14 +141,81 @@ function keepsReleaseRefusal(run) {
   return lines[0] === 'set -euo pipefail' && lines[1] === RELEASE_REFUSAL_IF && refusesInBlock(lines, 1) && lines.length === lines.indexOf('fi') + 1;
 }
 
+const SANTA_VALIDATOR = 'validate-santa-ota-only';
+const HOLIDAY_VALIDATOR = 'validate-santa-holiday-native-hold';
+const HOLIDAY_VALIDATOR_WORKFLOW = '.github/workflows/santa-holiday-native-hold.yml';
+const HOLIDAY_VALIDATOR_SHA256 = 'bc4c794e0e2a8434e674f2909a01037008d867f7b8f94f6aa0e5d97d7217419b';
+const HOLIDAY_CALL_CONDITION_SHA256 = '9118fec53c1f6913cef4bd2c6fd8eed711db23b86c8aca025d036a8a181984e1';
+const SANTA_CLASSIFIER_SHA256 = '2b354fdc885f8581ab7bfd9f0dce035150c88bf10881c605dcc5862c995943b9';
+const SANTA_VALIDATOR_WORKFLOWS = new Map([
+  ['.github/workflows/ios-storefront-release.yml', 'build-and-submit'],
+  ['.github/workflows/android-storefront-release.yml', 'build-and-deploy'],
+]);
+
+const sha256 = (source) => createHash('sha256').update(source).digest('hex');
+const readReleaseFile = (file) => readFileSync(new URL(`../../${file}`, import.meta.url));
+
+function permitsSantaValidators(workflow, text, jobId, jobs, readFile) {
+  if (SANTA_VALIDATOR_WORKFLOWS.get(workflow) !== jobId) return false;
+
+  try {
+    const parsedJobs = YAML.parse(text).jobs;
+    const otherJobs = jobs.filter((id) => id !== HOLIDAY_VALIDATOR);
+    if (jobs.includes(HOLIDAY_VALIDATOR)) {
+      const { if: condition, ...call } = parsedJobs[HOLIDAY_VALIDATOR];
+      if (typeof condition !== 'string' || sha256(condition) !== HOLIDAY_CALL_CONDITION_SHA256 || !isDeepStrictEqual(call, {
+        uses: `./${HOLIDAY_VALIDATOR_WORKFLOW}`,
+        permissions: { contents: 'read', 'pull-requests': 'read' },
+      })) return false;
+      // Local reusable workflows run from the caller's commit, so check their
+      // complete bytes in this checkout rather than trusting the uses path.
+      const reusable = readFile(HOLIDAY_VALIDATOR_WORKFLOW);
+      if (reusable === undefined || sha256(reusable) !== HOLIDAY_VALIDATOR_SHA256) return false;
+    }
+    if (otherJobs.length === 1) return otherJobs[0] === jobId;
+    if (otherJobs.length !== 2 || !otherJobs.includes(SANTA_VALIDATOR)) return false;
+
+    const { if: condition, ...validator } = parsedJobs[SANTA_VALIDATOR];
+    const [{ run }] = validator.steps;
+    // Pin the one approved API read and reject any extra executable step or credential.
+    return typeof condition === 'string' && typeof run === 'string' &&
+      sha256(run) === SANTA_CLASSIFIER_SHA256 &&
+      isDeepStrictEqual(validator, {
+      name: 'Classify the Santa OTA-only push',
+      'runs-on': 'ubuntu-24.04',
+      permissions: { 'pull-requests': 'read' },
+      'timeout-minutes': 2,
+      outputs: { skip: '${{ steps.classify.outputs.skip }}' },
+      steps: [{
+        name: 'Match the merged Santa pull request',
+        id: 'classify',
+        shell: 'bash',
+        env: {
+          GH_TOKEN: '${{ github.token }}',
+          SANTA_OTA_ONLY_APPROVAL: '${{ vars.STOREFRONT_OTA_ONLY_APPROVAL }}',
+          PUSH_BEFORE: '${{ github.event.before }}',
+          PUSH_AFTER: '${{ github.event.after }}',
+          PUSH_HEAD: '${{ github.event.head_commit.id }}',
+          PUSH_FIRST_COMMIT: '${{ github.event.commits[0].id }}',
+          PUSH_HAS_SECOND_COMMIT: '${{ github.event.commits[1] != null }}',
+        },
+        run,
+      }],
+    });
+  } catch {
+    return false;
+  }
+}
+
 /**
  * A store release must refuse a commit that is not on main before it does
  * anything else, so a tag or a manual run can never ship unmerged code.
  */
-export function releaseGuardFailures(workflow, text, jobId) {
+export function releaseGuardFailures(workflow, text, jobId, readFile = readReleaseFile) {
   const job = readJob(text, jobId);
   if (job === undefined) return [`${workflow} has no ${jobId} job`];
-  if (readJobIds(text).length !== 1) {
+  const jobs = readJobIds(text);
+  if (jobs.length !== 1 && !permitsSantaValidators(workflow, text, jobId, jobs, readFile)) {
     return [`${workflow} must keep ${jobId} as its only job: the on-main guard covers a single job`];
   }
   const names = readStepNames(job);

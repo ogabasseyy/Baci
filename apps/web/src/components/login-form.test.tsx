@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  sendMerchantPasswordlessLoginAction,
+  verifyMerchantPasswordlessLoginAction,
+} from '@/app/actions/auth';
 
 const mockSignInWithOAuth = vi.fn(async () => ({ error: null }));
 const mockSignInWithPasskey = vi.fn<
@@ -143,6 +147,93 @@ describe('LoginForm', () => {
       'name',
       'redirectTo'
     );
+  });
+
+  it('sends the code to the email edited on the password form', async () => {
+    const email = 'current@example.com';
+    const sendCode = vi.mocked(sendMerchantPasswordlessLoginAction);
+    sendCode.mockResolvedValueOnce({ email, success: true, error: null });
+
+    render(
+      <LoginForm defaultEmail="previous@example.com" redirectTo="/admin" />
+    );
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: email },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /email me a code/i }));
+    expect(screen.getByLabelText('Email')).toHaveValue(email);
+
+    fireEvent.click(screen.getByRole('button', { name: /send sign-in code/i }));
+    await screen.findByRole('heading', { name: 'Verify Code' });
+    expect(sendCode.mock.calls[0][1].get('email')).toBe(email);
+  });
+
+  it('returns to code verification after sending another code to the same email', async () => {
+    const email = 'admin@example.com';
+    const sendCode = vi.mocked(sendMerchantPasswordlessLoginAction);
+    sendCode
+      .mockResolvedValueOnce({ email, success: true, error: null })
+      .mockResolvedValueOnce({ email, success: true, error: null });
+
+    render(<LoginForm defaultEmail={email} redirectTo="/admin" />);
+    fireEvent.click(screen.getByRole('button', { name: /email me a code/i }));
+    fireEvent.click(screen.getByRole('button', { name: /send sign-in code/i }));
+    await screen.findByRole('heading', { name: 'Verify Code' });
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /use a different email/i })
+    );
+    expect(screen.getByLabelText('Email')).toHaveValue(email);
+    fireEvent.click(screen.getByRole('button', { name: /send sign-in code/i }));
+
+    expect(
+      await screen.findByRole('heading', { name: 'Verify Code' })
+    ).toBeDefined();
+    expect(sendCode).toHaveBeenCalledTimes(2);
+  });
+
+  it('verifies against the latest email after a failed attempt for a different address', async () => {
+    const firstEmail = 'first@example.com';
+    const nextEmail = 'next@example.com';
+    vi.mocked(sendMerchantPasswordlessLoginAction)
+      .mockResolvedValueOnce({ email: firstEmail, success: true, error: null })
+      .mockResolvedValueOnce({ email: nextEmail, success: true, error: null });
+    const verifyCode = vi.mocked(verifyMerchantPasswordlessLoginAction);
+    verifyCode
+      .mockResolvedValueOnce({
+        email: firstEmail,
+        success: false,
+        error: 'Try again',
+      })
+      .mockResolvedValueOnce({ success: true, error: null });
+
+    render(<LoginForm defaultEmail={firstEmail} redirectTo="/admin" />);
+    fireEvent.click(screen.getByRole('button', { name: /email me a code/i }));
+    fireEvent.click(screen.getByRole('button', { name: /send sign-in code/i }));
+    fireEvent.change(await screen.findByLabelText('Code'), {
+      target: { value: '123456' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify Code' }));
+    await waitFor(() =>
+      expect(mockToast).toHaveBeenCalledWith(
+        expect.objectContaining({ title: 'Code Verification Failed' })
+      )
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /use a different email/i })
+    );
+    fireEvent.change(screen.getByLabelText('Email'), {
+      target: { value: nextEmail },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /send sign-in code/i }));
+    fireEvent.change(await screen.findByLabelText('Code'), {
+      target: { value: '654321' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Verify Code' }));
+
+    await waitFor(() => expect(verifyCode).toHaveBeenCalledTimes(2));
+    expect(verifyCode.mock.calls[1][1].get('email')).toBe(nextEmail);
   });
 
   it('starts passkey sign-in only when the passkey feature flag is enabled', async () => {

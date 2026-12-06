@@ -3,10 +3,10 @@ import { Check, ShieldCheck } from 'lucide-react';
 const TRUST_ROW_ITEMS = [
   'Instant Results',
   'Official Database',
-  '100% Accurate',
+  'Check-specific reports',
 ] as const;
 
-/** Static hero/trust-pill copy block. Verbatim from the original entry.tsx — preserved for SEO/conversion. */
+/** Static hero and trust indicators for the IMEI checker. */
 export function ImeiCheckerHero() {
   return (
     <div data-imei-lcp-hero="">

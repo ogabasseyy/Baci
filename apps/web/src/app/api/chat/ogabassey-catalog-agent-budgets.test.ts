@@ -16,9 +16,12 @@ import { runOgabasseyCatalogAgent } from './ogabassey-catalog-agent';
 const baseOptions = () => ({
   abortSignal: new AbortController().signal,
   chatProvider: 'auto' as const,
-  currencyCode: 'NGN',
-  merchantName: 'Ogabassey',
-  merchantSlug: 'ogabassey',
+  tenant: {
+    currencyCode: 'NGN',
+    businessName: 'Ogabassey',
+    merchantSlug: 'ogabassey',
+    merchantId: 'merchant-a',
+  },
   messages: [
     {
       role: 'user' as const,
@@ -123,22 +126,23 @@ describe('runOgabasseyCatalogAgent budgets', () => {
       }
     );
 
+    const attemptSignal = new AbortController().signal;
     let toolReturnToModel: unknown;
     mocks.generateText.mockImplementationOnce(
       async (options: {
         tools?: {
           searchProducts?: {
-            execute?: (params: {
-              query: string;
-              maxPrice?: number;
-            }) => Promise<string>;
+            execute?: (
+              params: { query: string; maxPrice?: number },
+              execution: { abortSignal: AbortSignal }
+            ) => Promise<string>;
           };
         };
       }) => {
-        const serialized = await options.tools?.searchProducts?.execute?.({
-          query: 'MacBook',
-          maxPrice: 3_000_000,
-        });
+        const serialized = await options.tools?.searchProducts?.execute?.(
+          { query: 'MacBook', maxPrice: 3_000_000 },
+          { abortSignal: attemptSignal }
+        );
         toolReturnToModel = serialized ? JSON.parse(serialized) : undefined;
         return { text: 'Apple MacBook Air M2 is ₦1,450,000.' };
       }
@@ -146,7 +150,8 @@ describe('runOgabasseyCatalogAgent budgets', () => {
 
     const exclusiveResult = await runOgabasseyCatalogAgent(baseOptions());
     expect(rawSearchExecute).toHaveBeenCalledWith(
-      expect.objectContaining({ maxPrice: 2_000_000, query: 'MacBook' })
+      expect.objectContaining({ maxPrice: 2_000_000, query: 'MacBook' }),
+      { abortSignal: attemptSignal }
     );
     expect(toolReturnToModel).toEqual({
       products: [sampleProduct],

@@ -227,7 +227,7 @@ describe('bugfix: picking another check wiped a typed IMEI (Fable walk 15)', () 
       screen.getByPlaceholderText('Enter 15-digit IMEI'),
       '356938035643809'
     );
-    fireEvent.press(screen.getByText('Quick ID'));
+    fireEvent.press(screen.getByText('Phone Model Check'));
     expect(
       screen.getByPlaceholderText('Enter IMEI or serial').props.value
     ).toBe('356938035643809');
@@ -235,7 +235,7 @@ describe('bugfix: picking another check wiped a typed IMEI (Fable walk 15)', () 
 
   it('still clears a serial the next check can not take', () => {
     render(<ImeiCheckDevicePage {...baseProps} device="smartphone" />);
-    fireEvent.press(screen.getByText('Quick ID'));
+    fireEvent.press(screen.getByText('Phone Model Check'));
     fireEvent.changeText(
       screen.getByPlaceholderText('Enter IMEI or serial'),
       'C02XL0ABJGH5'

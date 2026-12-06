@@ -1,11 +1,14 @@
 import { OgabasseyImeiChecker } from '@/components/storefront/ogabassey/pages/imei-checker';
+import { IMEI_SERVICE_PAGES } from '@/config/imei-service-pages';
 import { UtilitySponsoredBreak } from '../UtilitySponsoredBreak';
 
 export function ImeiCheckPageContent({
   merchantSlug,
   omitHero = true,
+  servicePageBaseUrl,
 }: {
   merchantSlug?: string;
+  servicePageBaseUrl?: string;
   omitHero?: boolean;
 }) {
   return (
@@ -17,6 +20,22 @@ export function ImeiCheckPageContent({
         placementKey="BLOG_SIDEBAR"
         slotInstance="imei-checker"
       />
+      {servicePageBaseUrl && (
+        <nav aria-label="IMEI check services" className="mb-8">
+          <ul className="flex flex-wrap gap-x-6 gap-y-3">
+            {IMEI_SERVICE_PAGES.map(({ slug, title }) => (
+              <li key={slug}>
+                <a
+                  className="underline underline-offset-4"
+                  href={`${servicePageBaseUrl}/imei-check/${slug}`}
+                >
+                  {title}
+                </a>
+              </li>
+            ))}
+          </ul>
+        </nav>
+      )}
       <section className="pb-20">
         <div className="rounded-2xl border border-store-border bg-store-background-text/5 p-6 shadow-sm md:p-8">
           <h2 className="text-xl font-bold text-store-background-text">

@@ -103,6 +103,7 @@ EXCLUDED=(
   # Paid-order amendment replacement search is covered by its amendment SQL
   # suites and is not part of the disposable storefront search function chain.
   20261130090300_limit_eligible_amendment_search_results.sql
+  20261205203647_search_merchant_recorded_order_deltas.sql
   # Shared-cart terminal purge: matched the registration pattern only via
   # "search_path"; no disposable search suite calls the purge function
   # (covered by the commerce_cart_terminal_purge replay suite instead).

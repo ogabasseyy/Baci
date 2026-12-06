@@ -20,6 +20,7 @@ type PendingConfirmationState =
 
 const definitiveReplayConflicts = new Set([
   'already_amended',
+  'amendment_delta_receipt_used',
   'amendment_fulfillment_open',
   'amendment_ineligible',
   'amendment_payment_open',

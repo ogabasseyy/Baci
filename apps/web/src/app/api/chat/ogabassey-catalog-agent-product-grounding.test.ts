@@ -16,9 +16,12 @@ import { runOgabasseyCatalogAgent } from './ogabassey-catalog-agent';
 const baseOptions = () => ({
   abortSignal: new AbortController().signal,
   chatProvider: 'auto' as const,
-  currencyCode: 'NGN',
-  merchantName: 'Ogabassey',
-  merchantSlug: 'ogabassey',
+  tenant: {
+    currencyCode: 'NGN',
+    businessName: 'Ogabassey',
+    merchantSlug: 'ogabassey',
+    merchantId: 'merchant-a',
+  },
   messages: [
     {
       role: 'user' as const,

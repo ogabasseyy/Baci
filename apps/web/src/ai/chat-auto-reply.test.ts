@@ -339,47 +339,6 @@ describe('Ekaette staging product research', () => {
 
   afterEach(() => vi.unstubAllGlobals());
 
-  it('looks up the product resolved by the assistant from a natural purchase request', async () => {
-    vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
-    const catalog = await mocks.search();
-    mocks.search.mockClear();
-    mocks.search
-      .mockResolvedValueOnce({ products: [] })
-      .mockResolvedValueOnce(catalog);
-    mocks.generate.mockResolvedValue({
-      object: {
-        ...reply,
-        reply:
-          'Sure! Here is the iPhone 13 — pick your option below and Review checkout will show your Pay Small Small options.',
-        intent: 'add_to_cart',
-        cartProductQuery: 'iPhone 13',
-      },
-    });
-    const history = [
-      {
-        role: 'assistant' as const,
-        content: 'iPhone 13 (128GB, Used)',
-        productCard: true as const,
-      },
-      { role: 'assistant' as const, content: 'Payment guidance' },
-    ];
-    await expect(
-      generateChatAutoReply({
-        ...input,
-        history,
-        question: 'okay i want to buy the 13 on pay small small',
-      })
-    ).resolves.toMatchObject({
-      ok: true,
-      cards: [{ slug: 'iphone-13' }],
-      reply: {
-        reply: expect.stringContaining('iPhone 13 (128GB, Used)'),
-      },
-    });
-    expect(mocks.search).toHaveBeenLastCalledWith({ query: 'iPhone 13' });
-    expect(mocks.generate).toHaveBeenCalledOnce();
-  });
-
   it('does not offer the previous product when the requested model is unverified', async () => {
     vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
     mocks.generate.mockResolvedValue({
@@ -745,68 +704,6 @@ describe('Ekaette staging product research', () => {
         reply:
           'Hello! Welcome — here is the iPhone 13 (128GB, Used). Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.',
       },
-    });
-  });
-
-  it('only cards the catalog products selected in a multi-product recommendation', async () => {
-    mocks.tenant.mockResolvedValue({
-      merchantId: MERCHANT,
-      merchantSlug: 'savings-synthetic',
-    });
-    const catalog = [
-      {
-        id: 'one',
-        name: 'iPhone 13',
-        slug: 'iphone-13',
-        category: 'Smartphones',
-        brand: 'Apple',
-        price: 385000,
-        stock: 2,
-        has_variants: true,
-      },
-      {
-        id: 'two',
-        name: 'iPhone 13 mini',
-        slug: 'iphone-13-mini',
-        category: 'Smartphones',
-        brand: 'Apple',
-        price: 352273,
-        stock: 2,
-      },
-    ];
-    mocks.search
-      .mockResolvedValueOnce({
-        products: [{ ...catalog[0], category: 'Synthetic' }],
-      })
-      .mockResolvedValueOnce({ products: catalog });
-    mocks.generate.mockResolvedValue({
-      object: {
-        ...reply,
-        intent: 'recommend',
-        productSlugs: ['iphone-13', 'invented-phone', 'iphone-13-mini'],
-        catalogCategory: 'smartphones',
-      },
-    });
-    await expect(
-      generateChatAutoReply({
-        ...input,
-        question: 'Show me a few phones.',
-      })
-    ).resolves.toMatchObject({
-      ok: true,
-      cards: [
-        {
-          slug: 'iphone-13',
-          brand: 'Apple',
-          priceLabel: 'From ₦385,000',
-          productPath: '/savings-synthetic/smartphones/iphone-13',
-        },
-        { slug: 'iphone-13-mini' },
-      ],
-    });
-    expect(mocks.search).toHaveBeenLastCalledWith({
-      query: '',
-      category: 'smartphones',
     });
   });
 

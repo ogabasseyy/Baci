@@ -1,6 +1,9 @@
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
-import { syncMerchantQuizEventsSnapshotToEdge } from '@/lib/quiz/quiz-edge-events-snapshot';
+import { confirmQuizAdmissionLaunch } from '@/lib/quiz/confirm-quiz-admission-launch';
+import { publishMerchantQuizEventsSnapshot } from '@/lib/quiz/publish-merchant-quiz-events-snapshot';
+import { quizArchiveLaunchApprovalRequired } from '@/lib/quiz/quiz-archive-launch-approval';
+import { pendingEdgeProvisioning } from '@/lib/quiz/quiz-edge-provision-response';
 import {
   merchantQuizActivationRequestSchema,
   merchantQuizActivationV2RequestSchema,
@@ -38,20 +41,26 @@ export async function POST(request: NextRequest) {
   const parsedV2 = merchantQuizActivationV2RequestSchema.safeParse(body);
   if (parsedV2.success) {
     const scheduleEdgeSnapshotSync = () => {
-      const syncEdgeSnapshot = () =>
-        syncMerchantQuizEventsSnapshotToEdge(
-          context.supabase,
-          context.merchantId,
-          { timeoutMs: 2_000 }
-        ).catch((error) => {
-          logger.warn({
-            error: error instanceof Error ? error.message : 'unknown',
-            event: 'quiz_edge_events_snapshot_activate_error',
-            merchantId: context.merchantId,
-            message:
-              'Best-effort edge events snapshot sync failed on activation',
-          });
+      const syncEdgeSnapshot = async () => {
+        let reason: string | undefined;
+        try {
+          const outcome = await publishMerchantQuizEventsSnapshot(
+            context.supabase,
+            context.merchantId,
+            { timeoutMs: 2_000 }
+          );
+          if (outcome.pushed) return;
+          reason = outcome.reason;
+        } catch {
+          reason = 'unexpected_error';
+        }
+        logger.warn({
+          event: 'quiz_edge_events_snapshot_activate_error',
+          message: 'Best-effort edge events snapshot sync failed on activation',
+          merchantId: context.merchantId,
+          reason: reason ?? 'unknown_failure',
         });
+      };
       try {
         after(syncEdgeSnapshot);
       } catch {
@@ -71,6 +80,7 @@ export async function POST(request: NextRequest) {
         supabase: context.supabase,
       });
       if (alreadyLaunched) {
+        await confirmQuizAdmissionLaunch(parsedV2.data);
         scheduleEdgeSnapshotSync();
         return NextResponse.json({ event: alreadyLaunched }, { status: 200 });
       }
@@ -88,9 +98,26 @@ export async function POST(request: NextRequest) {
       supabase: context.supabase,
     });
     if (!launched.ok) {
+      if (launched.code === pendingEdgeProvisioning.code) {
+        return NextResponse.json(
+          { code: launched.code, error: launched.message },
+          {
+            status: 503,
+            headers: {
+              'Cache-Control': 'no-store',
+              'Retry-After': launched.retryAfter ?? '5',
+            },
+          }
+        );
+      }
       return NextResponse.json(
         { code: launched.code, error: launched.message },
-        { status: 400 }
+        {
+          status:
+            launched.code === quizArchiveLaunchApprovalRequired.failure.code
+              ? 403
+              : 400,
+        }
       );
     }
     scheduleEdgeSnapshotSync();

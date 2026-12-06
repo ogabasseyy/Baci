@@ -1,30 +1,46 @@
-import { staffTopUpSchema } from '@baci/shared';
+import { merchantRecordedDeltaSchema, staffTopUpSchema } from '@baci/shared';
 import { useState } from 'react';
-import type { AmendmentPreview } from '@/lib/paid-order-amendment-api';
+import type {
+  AmendmentConfirmation,
+  AmendmentPreview,
+} from '@/lib/paid-order-amendment-api';
+
+type RecordedMethod = NonNullable<
+  AmendmentConfirmation['recordedDelta']
+>['method'];
 
 export function usePaidOrderAmendmentPayment(preview: AmendmentPreview | null) {
   const [evidenceId, setEvidenceId] = useState('');
-  const [staffMethod, setStaffMethod] = useState<'cash' | 'pos' | null>(null);
+  const [staffMethod, setStaffMethod] = useState<RecordedMethod | null>(null);
   const [receiptReference, setReceiptReference] = useState('');
+  const adjustmentMinor = preview?.adjustmentMinor ?? 0;
+  const canRecordMerchantDelta =
+    preview?.canRecordMerchantDelta === true && adjustmentMinor !== 0;
   const canRecordStaffTopUp = preview?.canRecordStaffTopUp === true;
-  const requiresPayment = (preview?.adjustmentMinor ?? 0) > 0;
+  const requiresPayment = adjustmentMinor > 0;
   const requiresEvidence =
     preview !== null &&
     preview.adjustmentMinor > 0 &&
     preview.bankEvidence !== undefined;
-  const staffTopUp = staffTopUpSchema.safeParse(
-    staffMethod === 'pos'
-      ? { method: staffMethod, receiptReference }
-      : { method: staffMethod }
-  ).data;
-  const paymentReady =
-    !requiresPayment ||
-    (!requiresEvidence && !canRecordStaffTopUp) ||
-    Boolean(
-      (requiresEvidence && evidenceId) || (canRecordStaffTopUp && staffTopUp)
-    );
-  const paymentFields =
-    requiresPayment && requiresEvidence && evidenceId
+  const manualPayment =
+    staffMethod === 'cash'
+      ? { method: staffMethod }
+      : { method: staffMethod, receiptReference };
+  const staffTopUp = staffTopUpSchema.safeParse(manualPayment).data;
+  const recordedDelta =
+    merchantRecordedDeltaSchema.safeParse(manualPayment).data;
+  const paymentReady = canRecordMerchantDelta
+    ? Boolean(recordedDelta)
+    : !requiresPayment ||
+      (!requiresEvidence && !canRecordStaffTopUp) ||
+      Boolean(
+        (requiresEvidence && evidenceId) || (canRecordStaffTopUp && staffTopUp)
+      );
+  const paymentFields = canRecordMerchantDelta
+    ? recordedDelta
+      ? { recordedDelta }
+      : {}
+    : requiresPayment && requiresEvidence && evidenceId
       ? { bankEvidenceId: evidenceId }
       : requiresPayment && canRecordStaffTopUp && staffTopUp
         ? { staffTopUp }
@@ -36,7 +52,7 @@ export function usePaidOrderAmendmentPayment(preview: AmendmentPreview | null) {
     setEvidenceId(id);
   }
 
-  function selectStaffMethod(method: 'cash' | 'pos') {
+  function selectStaffMethod(method: RecordedMethod) {
     setEvidenceId('');
     setReceiptReference('');
     setStaffMethod(method);
@@ -49,6 +65,7 @@ export function usePaidOrderAmendmentPayment(preview: AmendmentPreview | null) {
   }
 
   return {
+    canRecordMerchantDelta,
     canRecordStaffTopUp,
     evidenceId,
     paymentFields,

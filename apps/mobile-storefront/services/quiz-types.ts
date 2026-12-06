@@ -10,6 +10,7 @@ export type QuizEventStatus =
 export type QuizEventBackendMode = 'postgres' | 'edge_rooms';
 
 export interface QuizEvent {
+  edgeAdmissionEnabled?: boolean;
   backendMode?: QuizEventBackendMode;
   contractVersion?: 1 | 2;
   id: string;
@@ -152,6 +153,7 @@ export interface StartQuizAttemptInput extends QuizServiceOptions {
 }
 
 export interface StartQuizAttemptV2Input extends QuizServiceOptions {
+  edgeAdmissionEnabled?: boolean;
   acceptedRulesVersion: string;
   backendMode?: QuizEventBackendMode;
   deviceFingerprint?: string | null;

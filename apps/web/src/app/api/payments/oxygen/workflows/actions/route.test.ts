@@ -22,6 +22,8 @@ vi.mock('@/lib/payments/oxygen/runtime-service', () => ({
   readOxygenSnapshot: vi.fn(),
 }));
 
+import { OxygenActionExecutionError } from '@/lib/payments/oxygen/action-execution-error';
+import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
 import { OxygenPaymentOriginUnverifiedError } from '@/lib/payments/oxygen/payment-origin-error';
 import { maxDuration, POST } from './route';
 
@@ -128,6 +130,95 @@ it('rejects activation as unsupported input', async () => {
   );
   expect(result.status).toBe(400);
   expect(m.connect).not.toHaveBeenCalled();
+});
+
+it('logs safe structured metadata when an action fails without leaking payloads', async () => {
+  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    m.auth.mockResolvedValue({ user: { id: 'user' }, supabase: {} });
+    m.connect.mockReturnValue({
+      worker: vi.fn(),
+      provider: {},
+      partnerReference: 'partner',
+      hosts: new Set(),
+    });
+    m.perform.mockRejectedValue(
+      new OxygenActionExecutionError('Untrusted hosted link', {
+        outcome: 'failed',
+        errorKind: 'untrusted_hosted_link',
+        operation: 'selfie_link',
+        httpStatus: 200,
+      })
+    );
+    const response = await POST(
+      new NextRequest(
+        'http://localhost/api/payments/oxygen/workflows/actions',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            workflowId: '60000000-0000-4000-8000-000000000001',
+            idempotencyKey: '60000000-0000-4000-8000-000000000002',
+            version: 1,
+            command: { action: 'selfie_link' },
+          }),
+        }
+      )
+    );
+    expect(response.status).toBe(409);
+    expect(errorSpy).toHaveBeenCalledWith('oxygen_workflow_action_failed', {
+      action: 'selfie_link',
+      workflowId: '60000000-0000-4000-8000-000000000001',
+      errorKind: 'untrusted_hosted_link',
+      outcome: 'failed',
+      operation: 'selfie_link',
+      httpStatus: 200,
+    });
+  } finally {
+    errorSpy.mockRestore();
+  }
+});
+
+it('logs preflight_rejected when preflight blocks an action', async () => {
+  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    m.auth.mockResolvedValue({ user: { id: 'user' }, supabase: {} });
+    m.connect.mockReturnValue({
+      worker: vi.fn(),
+      provider: {},
+      partnerReference: 'partner',
+      hosts: new Set(),
+    });
+    m.perform.mockRejectedValue(
+      new OxygenActionPreflightError('Refresh required before continuing')
+    );
+    const response = await POST(
+      new NextRequest(
+        'http://localhost/api/payments/oxygen/workflows/actions',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            workflowId: '60000000-0000-4000-8000-000000000001',
+            idempotencyKey: '60000000-0000-4000-8000-000000000002',
+            version: 1,
+            command: { action: 'selfie_link' },
+          }),
+        }
+      )
+    );
+    expect(response.status).toBe(409);
+    expect(errorSpy).toHaveBeenCalledWith(
+      'oxygen_workflow_action_preflight_rejected',
+      {
+        action: 'selfie_link',
+        workflowId: '60000000-0000-4000-8000-000000000001',
+        code: 'OXYGEN_ACTION_NOT_DISPATCHED',
+      }
+    );
+  } finally {
+    errorSpy.mockRestore();
+  }
 });
 
 it('allows a multi-step checkout budget while keeping each operation limited', async () => {

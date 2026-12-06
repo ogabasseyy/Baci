@@ -47,7 +47,7 @@ const SHOPPING_REQUEST =
   /^\s*pixels\s*[?!.]*\s*$|\b(?:recommend|recommendation|suggest|looking for|buy|shop|do\s+you\s+(?:(?:currently|still)\s+)?(?:have|sell|carry|stock)|have\s+you\s+got|price|cost|how much|phone|phones|smartphone|smartphones|iphones?|pixel(?!\s+(?:density|resolution|count|size|dimensions?|pitch|ratio|per\s+inch|ppi|art|shader)\b)|google\s+pixels?|pixels\s+(?:under|below|within|less\s+than|up\s+to|at\s+most|for|at|around|from|in\s+stock|available)|(?:show|find|recommend|suggest|buy|shop|sell|carry|have|stock|cheap\w*|affordable)\s+(?:\w+\s+){0,2}pixels(?!\s+(?:density|resolution|count|size|dimensions?|pitch|ratio|per\s+inch|ppi|art|shader)\b)|laptop|laptops|macbooks?|notebooks?|tablet|tablets|ipads?|galaxy\s+(?:[samf]\s*\d+|z\s*(?:fold|flip)\s*\d+))\b/i;
 const FOLLOW_UP =
   /\b(?:under|below|budget|within|up\s+to|at\s+most|maximum|max|cheaper|cheapest|less|more|instead|wifi|wi-fi|used|new|gaming|camera|battery)\b/i;
-const { PHONE_SIGNAL, LAPTOP_SIGNAL, TABLET_SIGNAL, ACCESSORY_SIGNAL } =
+const { PHONE_SIGNAL, LAPTOP_SIGNAL, TABLET_SIGNAL, hasAccessorySignal } =
   catalogLanguage;
 function searchText(text: string): string {
   const catalogText = catalogLanguage.stripCatalogAvailabilityPhrases(
@@ -131,16 +131,14 @@ export function interpretFastCatalogIntent(
     },
   });
   const isShoppingRequest = (value: string) =>
-    SHOPPING_REQUEST.test(value) || ACCESSORY_SIGNAL.test(value);
+    SHOPPING_REQUEST.test(value) || hasAccessorySignal(value);
   const isRefinement = (value: string) =>
     FOLLOW_UP.test(value) || analyzeFastCatalogBudget(value).hasBudget;
   const context = resolveCatalogContext(userMessages, {
     isShopping: (value) =>
       isShoppingRequest(value) &&
       (!isRefinement(value) ||
-        [PHONE_SIGNAL, LAPTOP_SIGNAL, TABLET_SIGNAL, ACCESSORY_SIGNAL].some(
-          (signal) => signal.test(value)
-        ) ||
+        catalogLanguage.hasCatalogProductCue(value) ||
         Boolean(searchText(value))),
     isPriceFollowUp: (value) => CONTEXTUAL_PRICE.test(value),
     isRefinement,
@@ -230,13 +228,7 @@ export function interpretFastCatalogIntent(
           .trim()
       : searchText(searchInput);
   if (priceFollowUp && !query) return { kind: 'clarify', reason: 'product' };
-  if (
-    !category &&
-    !query &&
-    ![PHONE_SIGNAL, LAPTOP_SIGNAL, TABLET_SIGNAL, ACCESSORY_SIGNAL].some(
-      (signal) => signal.test(text)
-    )
-  )
+  if (!category && !query && !catalogLanguage.hasCatalogProductCue(text))
     return null;
   if (
     (!category && !query) ||
@@ -287,7 +279,7 @@ export function interpretFastCatalogIntent(
         }),
     wifiOnly,
     isPhoneCategory: !!category && phoneCategoryIds.includes(category.id),
-    ...(ACCESSORY_SIGNAL.test(text) ? { isAccessory: true } : {}),
+    ...(hasAccessorySignal(text) ? { isAccessory: true } : {}),
     ...(wirelessEarbudsOnly ? { wirelessEarbudsOnly: true } : {}),
     ...(/\b(?:cases?|screen[\s-]*protectors?)\b/i.test(text) &&
     PHONE_SIGNAL.test(text)

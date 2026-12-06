@@ -35,6 +35,35 @@ it('lost create response resumes same owned order', async () => {
   expect(controller.getState().error).toBeNull();
   expect(client.action).not.toHaveBeenCalled();
 });
+it('reads the same saved payment and does not replay a payment command in reconciliation', async () => {
+  const { controller, client } = setup();
+  const awaitingPayment = {
+    ...snapshot,
+    stage: 'payment_required' as const,
+    state: {
+      bookingReference: id,
+      paymentUrl: 'https://oxygen.example/pay/saved-reference',
+    },
+  };
+  client.snapshot.mockResolvedValue(awaitingPayment);
+  await controller.initialize();
+  expect(client.createOrResume).toHaveBeenCalledWith(scope.orderId);
+  expect(controller.getState().snapshot).toEqual(awaitingPayment);
+  expect(client.action).not.toHaveBeenCalled();
+
+  const reconciliation = {
+    ...awaitingPayment,
+    version: awaitingPayment.version + 1,
+    stage: 'reconciliation_required' as const,
+  };
+  client.snapshot.mockResolvedValue(reconciliation);
+  await controller.refresh();
+  await controller.execute({ action: 'refresh_payment_setup' });
+  expect(controller.getState().snapshot).toEqual(reconciliation);
+  expect(controller.getState().error?.code).toBe('recovery');
+  expect(client.createOrResume).toHaveBeenCalledTimes(1);
+  expect(client.action).not.toHaveBeenCalled();
+});
 it('serializes duplicate handlers and finishes journal before dispatch', async () => {
   const { controller, client, storage } = setup();
   await controller.initialize();

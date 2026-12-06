@@ -11,7 +11,6 @@ import {
   resetQuizEdgeSweepStateForTests,
   runBestEffortQuizEdgeSync,
 } from './quiz-edge-sweep-runner';
-
 import {
   addStepPayload,
   emptySummary,
@@ -30,12 +29,16 @@ import {
   withoutBoundarySnapshots,
 } from './quiz-sweep-boundary-state';
 import { resolveQuizSweepWatermarks } from './quiz-sweep-watermarks';
+import {
+  resetQuizEdgeWebPublisher,
+  runQuizEdgeWebPublisher,
+} from './run-quiz-edge-web-publisher';
 
 type QuizFinalizationClient = SupabaseClient<Database>;
 
 const MISSING_RPC_CODES = new Set(['PGRST202']);
 
-type DeadlineMode = 'database-clock' | 'fallback';
+type DeadlineMode = 'database-clock' | 'fallback' | 'vps-failover';
 
 const activeSweepRuns = new Map<
   DeadlineMode,
@@ -46,13 +49,11 @@ export function resetQuizSweepStateForTests() {
   activeSweepRuns.clear();
   resetQuizSweepBaselineForTests();
   resetQuizEdgeSweepStateForTests();
+  resetQuizEdgeWebPublisher();
 }
 
 function logRpcFailure(name: FinalizationStep['name'], error: PostgrestError) {
-  // PostgREST's message, details, and hint may embed a rejected value. Do not
-  // log any of them: finalization is a privileged worker and its errors can
-  // include shopper PII or provider credentials. The stable RPC name and
-  // database code are sufficient for operators to correlate the failure.
+  // Log only the RPC name and code. PostgREST errors can contain private data.
   logger.error({
     code: error.code || 'UNKNOWN',
     error: '[REDACTED]',
@@ -93,9 +94,7 @@ export function finalizeDueQuizEvents({
   if (activeSweepRun) {
     return activeSweepRun;
   }
-  // Serialize different modes too, since both advance the cache baseline.
-  const previousRun =
-    activeSweepRuns.get('fallback') ?? activeSweepRuns.get('database-clock');
+  const previousRun = [...activeSweepRuns.values()].at(-1);
   const runSweep = () => runFinalizeDueQuizEvents(deadlineMode);
   const run = (
     previousRun ? previousRun.then(runSweep, runSweep) : runSweep()
@@ -106,6 +105,17 @@ export function finalizeDueQuizEvents({
   });
   activeSweepRuns.set(deadlineMode, run);
   return run;
+}
+
+export function publishQuizEdgeUpdates(
+  force: boolean,
+  keepAlive: (completion: Promise<unknown>) => void
+) {
+  return runBestEffortQuizEdgeSync(createAdminClient(), undefined, {
+    reuseSnapshots: true,
+    force,
+    keepAlive,
+  });
 }
 
 async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
@@ -119,9 +129,8 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
   const phaseIsProduction = getQuizPhaseEnv() === 'production';
   const productionApproved = getQuizProductionApprovedEnv();
 
-  // Capture pre-RPC sweep floors and boundary row snapshots before any RPC
-  // runs so idle ticks skip post-RPC sweeps completely and real mutations at
-  // the boundary timestamp are never missed.
+  // Capture pre-RPC floors and boundary rows so idle ticks can skip the
+  // post-RPC cache sweep while retaining boundary mutations.
   const sweepWatermarks = await resolveQuizSweepWatermarks(
     client,
     cacheInvalidationStartedAt
@@ -161,7 +170,7 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     logRpcFailure(runtimeGateStep.name, runtimeGateResult.error);
     summary.failed += 1;
   } else if (
-    deadlineMode === 'fallback' ||
+    deadlineMode !== 'database-clock' ||
     !(await isQuizDeadlineClockHealthy(client))
   ) {
     const deadlineResult = await runStep(client, deadlineStep);
@@ -210,8 +219,9 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
   const lastObservedWatermarks = baseline?.watermarks ?? null;
   const hasPendingRecoverySweep = baseline?.hasPendingRecoverySweep ?? false;
 
+  const hasLocalMutation = hasQuizMutations(summary, mutationState);
   const hasLocalMutationOrFailure =
-    hasQuizMutations(summary, mutationState) ||
+    hasLocalMutation ||
     mutationState.hasUnknownMutationResult ||
     summary.failed > 0 ||
     sweepWatermarks.hasProbeFailure;
@@ -261,7 +271,19 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
     });
   }
 
-  await runBestEffortQuizEdgeSync(client);
+  if (deadlineMode === 'fallback') {
+    await runBestEffortQuizEdgeSync(client);
+  } else {
+    const publication = runQuizEdgeWebPublisher(
+      client,
+      hasLocalMutation,
+      sweepWatermarks,
+      deadlineMode === 'vps-failover'
+    ).catch(() =>
+      logger.warn({ message: 'Quiz Edge web publisher task failed' })
+    );
+    if (deadlineMode === 'vps-failover') await publication;
+  }
 
   if (summary.failed > 0) {
     return {

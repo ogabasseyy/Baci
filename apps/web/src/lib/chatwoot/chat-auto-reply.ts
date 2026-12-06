@@ -7,8 +7,8 @@ import {
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
   type ChatAutoReply,
 } from '@/schemas/chat-auto-reply';
-import { CHAT_SANTA_OFFERS_KEY } from '@/schemas/chat-santa-offer';
 import type { ChatWebhookMessageCreated } from '@/schemas/chat-webhook';
+import { buildAssistantReplyAttributes } from './build-assistant-reply-attributes';
 import {
   getConversationSnapshot,
   postAssistantMessage,
@@ -35,7 +35,6 @@ import {
   normalizeChatEventText,
 } from './chat-event-intake';
 import { alertMerchantOfHandover } from './chat-handover-alert';
-
 import { prepareChatwootProductCards } from './prepare-product-cards';
 
 const HANDOVER_MESSAGE =
@@ -49,6 +48,7 @@ export type ChatAutoReplyOutcome =
 
 const HISTORY_DEADLINE_MS = 6_000;
 const WORK_DEADLINE_MS = 30_000;
+const LATEST_MESSAGE_RESERVE_MS = 2_000;
 // The merchant alert starts at the queue move and runs alongside the customer
 // message and the labels, so this only bounds what is left of it afterwards: a
 // hung alert must not hold the webhook run (and invite a redelivery).
@@ -179,6 +179,8 @@ export async function runChatAutoReply(
   const question = (event.content ?? '')
     .trim()
     .slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH);
+  const generationDeadline =
+    Date.now() + WORK_DEADLINE_MS - LATEST_MESSAGE_RESERVE_MS;
   const work = await withDeadline(
     (async () => {
       const history = await withDeadline(
@@ -191,6 +193,7 @@ export async function runChatAutoReply(
         conversationId,
         question,
         history,
+        deadlineMs: generationDeadline,
       });
       const latest = await isLatestChatMessage(
         binding,
@@ -219,9 +222,7 @@ export async function runChatAutoReply(
   const sent = await postAssistantMessage(binding, {
     conversationId,
     content: result.reply.reply,
-    contentAttributes: result.santaOffers?.length
-      ? { [CHAT_SANTA_OFFERS_KEY]: result.santaOffers }
-      : undefined,
+    contentAttributes: buildAssistantReplyAttributes(result),
     checkoutName: result.checkoutName
       ? { for_message_id: event.id, ...result.checkoutName }
       : undefined,
@@ -247,6 +248,7 @@ export async function runChatAutoReply(
       const cardSent = await postAssistantMessage(binding, {
         conversationId,
         content: cards.map((card) => card.name).join(', '),
+        contentAttributes: { ekaette_shopping_state: result.shoppingState },
         cards,
         cartAction: result.cartAction
           ? { for_message_id: event.id, ...result.cartAction }

@@ -12,6 +12,7 @@ export interface SnapshotQuizEventRow {
   mode: string;
   status: string;
   backend_mode?: string | null;
+  edge_admission_enabled?: boolean | null;
   compliance_verified?: boolean | null;
   regulatory_basis?: string | null;
   regulatory_jurisdiction?: string | null;
@@ -71,6 +72,7 @@ export function projectRowToPublicV2Event(
     ...(row.backend_mode === 'edge_rooms' || row.backend_mode === 'postgres'
       ? { backendMode: row.backend_mode }
       : {}),
+    ...(row.edge_admission_enabled ? { edgeAdmissionEnabled: true } : {}),
     contractVersion: 2,
     endsAt: row.ends_at,
     id: row.id,

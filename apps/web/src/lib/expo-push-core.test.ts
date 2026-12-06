@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { notifyMerchantWithStore } from './expo-push-core';
+import {
+  notifyCustomerWithStore,
+  notifyMerchantWithStore,
+} from './expo-push-core';
 import { createLazyExpoGetter } from './expo-push-lazy-client';
 import { activateProtectionMessage } from './expo-push-messages';
 import type { PushDelivery } from './expo-push-types';
@@ -33,6 +36,38 @@ describe('activateProtectionMessage', () => {
       body: expect.stringContaining('#A-1'),
       data: { orderId: 'o1', orderNumber: 'A-1', type: 'insurance_activation' },
     });
+  });
+});
+
+describe('notifyCustomerWithStore delivery outcome', () => {
+  it.each([
+    ['insertTickets', { sent: 0, deliveryOutcome: 'unknown' }],
+    ['insertAttempt', { sent: 1 }],
+  ] as const)('preserves delivery information if %s throws after dispatch', async (phase, outcome) => {
+    const expo = {
+      chunkPushNotifications: (messages: unknown[]) => [messages],
+      sendPushNotificationsAsync: vi.fn(async () => [
+        { status: 'ok', id: 'ticket-1' },
+      ]),
+    };
+    const store = delivery({
+      fetchCustomerTokens: vi.fn(async () => ({
+        data: [{ token: 'ExponentPushToken[abcdefghijklmnop]' }],
+        error: null,
+      })),
+      getExpo: () => expo as unknown as ReturnType<PushDelivery['getExpo']>,
+      [phase]: vi.fn().mockRejectedValueOnce(new Error('Storage unavailable')),
+    });
+
+    const result = await notifyCustomerWithStore(
+      store,
+      'customer-1',
+      'Offer',
+      'New price'
+    );
+
+    expect(expo.sendPushNotificationsAsync).toHaveBeenCalledTimes(1);
+    expect(result).toMatchObject(outcome);
   });
 });
 

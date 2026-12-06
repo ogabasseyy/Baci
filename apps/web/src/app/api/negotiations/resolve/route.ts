@@ -8,14 +8,13 @@ import {
 } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { notifyNegotiationResponseWithFallback } from '@/lib/negotiation-response-notifier';
+import { resolvePayoutOnlyCurrencyConfig } from '@/lib/resolve-merchant-currency';
+import { negotiationCounterAmount } from '@/schemas/negotiation-counter-amount';
 
-const bodySchema = z.object({
-  negotiationId: z.uuid(),
-  status: z.enum(['accepted', 'rejected']),
-});
+import { negotiationResolveSchema } from '@/schemas/negotiation-resolve';
 
 const NEGOTIATION_RESPONSE_SELECT =
-  'id, merchant_id, customer_id, customer_email, customer_phone, type, item_info, offered_price, status';
+  'id, merchant_id, customer_id, customer_email, customer_phone, type, item_info, offered_price, counter_offer, status, merchant:merchants(payout_currency)';
 
 type ResolvedNegotiation = {
   customer_email: string | null;
@@ -24,7 +23,9 @@ type ResolvedNegotiation = {
   id: string;
   item_info: { name?: string | null; product_slug?: string | null } | null;
   merchant_id: string;
+  merchant?: { payout_currency: string | null } | null;
   offered_price: number | null;
+  counter_offer: number | null;
   status: string;
   type: string;
 };
@@ -32,6 +33,8 @@ type ResolvedNegotiation = {
 function jsonError(error: string, status: number, code?: string) {
   return NextResponse.json({ error, ...(code ? { code } : {}) }, { status });
 }
+
+class InvalidSavedNegotiationError extends Error {}
 
 function notifyResolvedNegotiation({
   accessMerchantId,
@@ -41,26 +44,48 @@ function notifyResolvedNegotiation({
   negotiation: ResolvedNegotiation;
 }) {
   const negotiationStatus = negotiation.status;
-  if (negotiationStatus !== 'accepted' && negotiationStatus !== 'rejected') {
-    throw new Error('Negotiation has not been resolved yet');
+  if (
+    negotiationStatus !== 'accepted' &&
+    negotiationStatus !== 'rejected' &&
+    negotiationStatus !== 'countered'
+  ) {
+    throw new InvalidSavedNegotiationError(
+      'Negotiation has not been resolved yet'
+    );
   }
-  const resolvedStatus: 'accepted' | 'rejected' = negotiationStatus;
+  const resolvedStatus: 'accepted' | 'rejected' | 'countered' =
+    negotiationStatus;
 
   const negotiationType = negotiation.type;
   if (negotiationType !== 'single' && negotiationType !== 'total') {
-    throw new Error('Invalid negotiation type');
+    throw new InvalidSavedNegotiationError('Invalid negotiation type');
   }
   const resolvedType: 'single' | 'total' = negotiationType;
 
+  const savedCounterAmount = Number(negotiation.counter_offer);
+  if (
+    negotiationStatus === 'countered' &&
+    !negotiationCounterAmount.safeParse(savedCounterAmount).success
+  ) {
+    throw new InvalidSavedNegotiationError(
+      'Missing or invalid saved counter offer amount'
+    );
+  }
   const itemName = negotiation.item_info?.name ?? null;
+  const savedOfferedPrice = Number(negotiation.offered_price);
   const acceptedPrice =
-    negotiationStatus === 'accepted' && negotiation.offered_price != null
-      ? Number(negotiation.offered_price)
-      : null;
+    negotiationStatus === 'accepted' &&
+    negotiation.offered_price != null &&
+    Number.isFinite(savedOfferedPrice)
+      ? savedOfferedPrice
+      : negotiationStatus === 'countered'
+        ? savedCounterAmount
+        : null;
   const productSlug = negotiation.item_info?.product_slug ?? null;
 
   return notifyNegotiationResponseWithFallback({
     acceptedPrice,
+    currency: resolvePayoutOnlyCurrencyConfig(negotiation.merchant ?? {}).code,
     customerEmail: negotiation.customer_email,
     customerId: negotiation.customer_id,
     itemName,
@@ -103,7 +128,7 @@ export async function POST(request: NextRequest) {
     return jsonError('Invalid JSON payload', 400);
   }
 
-  const parsed = bodySchema.safeParse(body);
+  const parsed = negotiationResolveSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
       { error: 'Invalid request', details: z.flattenError(parsed.error) },
@@ -111,13 +136,51 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { negotiationId, status } = parsed.data;
-  const { data: negotiation, error: updateError } = await supabase
+  const { negotiationId, status, counterOffer } = parsed.data;
+  let previousCounterOffer: number | null = null;
+  if (status === 'countered') {
+    const { data: pending, error } = await supabase
+      .from('negotiation_requests')
+      .select('counter_offer')
+      .eq('id', negotiationId)
+      .eq('merchant_id', access.merchantId)
+      .eq('status', 'pending')
+      .maybeSingle<{ counter_offer: number | null }>();
+    if (error) {
+      return jsonError(
+        'Failed to resolve. Please try again.',
+        502,
+        'update_failed'
+      );
+    }
+    if (!pending) {
+      return jsonError(
+        'This request was already handled. Pull to refresh.',
+        409,
+        'already_resolved'
+      );
+    }
+    previousCounterOffer = pending.counter_offer;
+  }
+
+  // A counter closes this request. A new round starts with a new customer offer.
+  const update = supabase
     .from('negotiation_requests')
-    .update({ status })
+    .update({
+      status,
+      ...(status === 'countered' ? { counter_offer: counterOffer } : {}),
+    })
     .eq('id', negotiationId)
     .eq('merchant_id', access.merchantId)
-    .eq('status', 'pending')
+    .eq('status', 'pending');
+  if (status === 'countered') {
+    if (previousCounterOffer === null) {
+      update.is('counter_offer', null);
+    } else {
+      update.eq('counter_offer', previousCounterOffer);
+    }
+  }
+  const { data: negotiation, error: updateError } = await update
     .select(NEGOTIATION_RESPONSE_SELECT)
     .single<ResolvedNegotiation>();
 
@@ -149,12 +212,25 @@ export async function POST(request: NextRequest) {
       ...(hasManualContact ? { manualContactAvailable: true } : {}),
     });
   } catch (error) {
-    const { data: rolledBack, error: rollbackError } = await supabase
+    const rollback = supabase
       .from('negotiation_requests')
-      .update({ status: 'pending' })
+      .update({
+        status: 'pending',
+        ...(status === 'countered'
+          ? { counter_offer: previousCounterOffer }
+          : {}),
+      })
       .eq('id', negotiationId)
       .eq('merchant_id', access.merchantId)
-      .eq('status', status)
+      .eq('status', status);
+    if (status === 'countered') {
+      if (negotiation.counter_offer == null) {
+        rollback.is('counter_offer', null);
+      } else {
+        rollback.eq('counter_offer', negotiation.counter_offer);
+      }
+    }
+    const { data: rolledBack, error: rollbackError } = await rollback
       .select('id')
       .maybeSingle<{ id: string }>();
 
@@ -172,6 +248,14 @@ export async function POST(request: NextRequest) {
         'Failed to notify the customer and restore request state. Please refresh before retrying.',
         500,
         'rollback_failed'
+      );
+    }
+
+    if (error instanceof InvalidSavedNegotiationError) {
+      return jsonError(
+        'The saved negotiation data was invalid. Please refresh the request.',
+        422,
+        'invalid_saved_negotiation'
       );
     }
 

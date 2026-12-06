@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, ScrollView, View } from 'react-native';
 import type { PurchasesPackage } from 'react-native-purchases';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -16,6 +16,8 @@ import {
   DEFAULT_CLOSE_TOP,
   DEFAULT_HEADER_PADDING,
   getDefaultPackage,
+  getPricedPackages,
+  hasPackagePrice,
   SAFE_AREA_CLOSE_OFFSET,
   SAFE_AREA_FOOTER_OFFSET,
   SAFE_AREA_HEADER_OFFSET,
@@ -43,10 +45,9 @@ export default function Paywall({ onClose }: PaywallProps) {
   const hasProSubscription = isPro || hasServerProSubscription;
   const isMerchantEntitlementLoading = !isPro && isMerchantLoading;
   const isServerManagedProSubscription = hasServerProSubscription && !isPro;
+  const pricedPackages = getPricedPackages(currentOffering?.availablePackages);
   const [selectedPackage, setSelectedPackage] =
-    useState<PurchasesPackage | null>(() =>
-      getDefaultPackage(currentOffering?.availablePackages)
-    );
+    useState<PurchasesPackage | null>(() => getDefaultPackage(pricedPackages));
   const [prevOffering, setPrevOffering] = useState(currentOffering);
 
   // Re-derive the default selection inline during render when the offering
@@ -54,8 +55,11 @@ export default function Paywall({ onClose }: PaywallProps) {
   // stale frame first).
   if (currentOffering !== prevOffering) {
     setPrevOffering(currentOffering);
-    setSelectedPackage(getDefaultPackage(currentOffering?.availablePackages));
+    setSelectedPackage(getDefaultPackage(pricedPackages));
   }
+  const activeSelectedPackage = hasPackagePrice(selectedPackage)
+    ? selectedPackage
+    : null;
 
   const headerPaddingTop = Math.max(
     DEFAULT_HEADER_PADDING,
@@ -70,21 +74,36 @@ export default function Paywall({ onClose }: PaywallProps) {
     insets.bottom + SAFE_AREA_FOOTER_OFFSET
   );
 
+  const hasAutoReloadedRef = useRef(false);
+
   useEffect(() => {
-    if (!error) return;
-    Alert.alert('Configuration Note', error);
-  }, [error]);
+    if (
+      !hasAutoReloadedRef.current &&
+      !isLoading &&
+      !hasProSubscription &&
+      !activeSelectedPackage &&
+      error
+    ) {
+      hasAutoReloadedRef.current = true;
+      void reload();
+    }
+  }, [activeSelectedPackage, error, hasProSubscription, isLoading, reload]);
 
   const onPurchase = async () => {
-    if (!selectedPackage) return;
+    if (!activeSelectedPackage) return;
 
     try {
-      const purchaseResult = await purchasePackage(selectedPackage);
+      const purchaseResult = await purchasePackage(activeSelectedPackage);
       if (purchaseResult.status === 'cancelled') {
         return;
       }
 
       if (purchaseResult.status === 'error') {
+        Alert.alert(
+          'Purchase Failed',
+          purchaseResult.error ||
+            "We couldn't complete your purchase right now. Please try again."
+        );
         return;
       }
 
@@ -165,8 +184,8 @@ export default function Paywall({ onClose }: PaywallProps) {
           <PaywallFeatureList colors={colors} />
           <PaywallPackageList
             colors={colors}
-            packages={currentOffering?.availablePackages ?? []}
-            selectedPackage={selectedPackage}
+            packages={pricedPackages}
+            selectedPackage={activeSelectedPackage}
             setSelectedPackage={setSelectedPackage}
           />
         </View>
@@ -181,7 +200,7 @@ export default function Paywall({ onClose }: PaywallProps) {
         onPurchase={onPurchase}
         onReload={reload}
         onRestore={onRestore}
-        selectedPackage={selectedPackage}
+        selectedPackage={activeSelectedPackage}
         stickyFooterPaddingBottom={stickyFooterPaddingBottom}
       />
     </View>

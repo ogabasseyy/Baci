@@ -79,15 +79,27 @@ export async function pickAgentPhoto(
   }
 
   const mediaType = normalizeImageMediaType(asset.mimeType);
+  const base64MediaType = detectBase64ImageMediaType(asset.base64, mediaType);
   const fileName =
     asset.fileName || `snap-${Date.now()}.${extensionForMediaType(mediaType)}`;
 
   return {
     uri: asset.uri,
     mediaType,
-    dataUrl: `data:${mediaType};base64,${asset.base64}`,
+    dataUrl: `data:${base64MediaType};base64,${asset.base64}`,
     fileName,
   };
+}
+
+export function detectBase64ImageMediaType(
+  base64: string,
+  fallback: string
+): string {
+  const head = base64.trimStart();
+  if (head.startsWith('/9j/')) return 'image/jpeg';
+  if (head.startsWith('iVBOR')) return 'image/png';
+  if (head.startsWith('UklGR')) return 'image/webp';
+  return fallback;
 }
 
 /**

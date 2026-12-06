@@ -226,10 +226,22 @@ export async function createMerchantAgentProduct(
   );
 
   if (error) {
+    const code = error.code ?? '';
+    const status =
+      code === '42501'
+        ? 403
+        : code === '23505'
+          ? 409
+          : code.startsWith('22') ||
+              code === '23502' ||
+              code === '23503' ||
+              code === '23514'
+            ? 400
+            : 503;
     return {
       ok: false,
-      status: error.code === '42501' ? 403 : 400,
-      code: error.code || 'PRODUCT_CREATE_FAILED',
+      status,
+      code: code || 'PRODUCT_CREATE_FAILED',
       error: error.message,
     };
   }

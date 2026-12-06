@@ -1,3 +1,4 @@
+@layer ui-sdk;
 @import 'tailwindcss';
 @import './(storefront)/storefront-theme-tokens.css';
 
@@ -28,6 +29,21 @@
   --color-store-accent-text: var(--store-accent-text, #ffffff);
   --color-store-background: var(--store-background, #ffffff);
   --color-store-background-text: var(--store-background-text, #111827);
+  --color-store-menu-surface: color-mix(
+    in srgb,
+    var(--store-background, #ffffff) 97%,
+    #c78257
+  );
+  --color-store-menu-header: color-mix(
+    in srgb,
+    var(--store-background, #ffffff) 90%,
+    #f5ac79
+  );
+  --color-store-menu-sustainability: color-mix(
+    in srgb,
+    #27804b 60%,
+    var(--store-background-text, #111827)
+  );
   --color-store-foreground: var(--store-foreground, #111827);
   --color-store-border: var(--store-border, #e5e7eb);
   --color-store-rating: var(--store-rating, #facc15);
@@ -37,6 +53,20 @@
 :root {
   --store-checkout-button-bg: #000;
   --store-checkout-button-text: #fff;
+  --store-hero-accent-tint: #f5ac79;
+  --store-hero-service-slot-tint: #2b1416;
+  --store-hero-tone-amber: #b86214;
+  --store-hero-tone-green: #27804b;
+  --store-hero-tone-blue: #2f64bd;
+  --store-planet-accent-tint: #27804b;
+  --store-planet-ring-tint: #66b98c;
+  --store-surface-paper-default: #faf8f5;
+  --store-surface-ink-default: #231f1c;
+  --store-swap-paper-default: #fffaf6;
+  --store-swap-ink-default: #2b211c;
+  --store-swap-primary-default: #c82b30;
+  --store-swap-primary-text-default: #ffffff;
+  --store-swap-sustainability-tint: #27804b;
 }
 
 /*

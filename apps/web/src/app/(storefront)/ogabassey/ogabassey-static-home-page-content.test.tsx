@@ -63,7 +63,7 @@ vi.mock('next/image', () => ({
 }));
 
 const mockCriticalHero = vi.hoisted(() => vi.fn());
-vi.mock('@/components/storefront/ogabassey/components/Hero', () => ({
+vi.mock('@/components/storefront/ogabassey/redesign/access-home-hero', () => ({
   Hero: (props: { slides: unknown[] }) => {
     mockCriticalHero(props);
     return (
@@ -136,7 +136,11 @@ describe('OgabasseyStaticHomePageContent', () => {
         '[data-ogabassey-publication-safe-hero-fallback="true"]'
       )
     ).not.toBeInTheDocument();
-    expect(mockPreloadHeroResources).toHaveBeenCalledWith(SHELL_SLIDE.imageUrl);
+    expect(mockPreloadHeroResources).toHaveBeenCalledWith(
+      SHELL_SLIDE.imageUrl,
+      'low',
+      900
+    );
     expect(mockCriticalHero).not.toHaveBeenCalled();
     expect(mockResolveHeroShell).toHaveBeenCalledWith();
   });

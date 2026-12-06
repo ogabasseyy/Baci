@@ -56,7 +56,7 @@ describe('WalletFundedTransferModal', () => {
 
     expect(screen.getByText('1234567890')).toBeDefined();
     expect(screen.getByText('Wema Bank')).toBeDefined();
-    expect(screen.getByText('NGN 5000.00')).toBeDefined();
+    expect(screen.getByText('NGN 5000.00')).toHaveClass('text-store-background-text');
     expect(screen.getByText('Waiting for your transfer')).toBeDefined();
   });
 

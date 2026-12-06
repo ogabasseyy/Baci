@@ -27,10 +27,10 @@ export function ImeiCheckerPending({
         </p>
         <p className="mt-1">
           {!canResume
-            ? `${paused ? '' : 'This is usually under a minute. '}Keep this page open until your check finishes so you can receive the result here.`
+            ? 'Keep this page open until your check finishes so you can receive the result here.'
             : paused
               ? "You can close this page and check back later. We'll keep processing it safely."
-              : 'This is usually under a minute. You can leave this page and return without paying again.'}
+              : 'You can leave this page and return without paying again.'}
         </p>
       </div>
     </div>

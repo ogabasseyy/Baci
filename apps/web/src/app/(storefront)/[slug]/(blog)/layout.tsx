@@ -1,5 +1,6 @@
 import '@/app/(storefront)/storefront-core.css';
 import '@/app/(storefront)/storefront-blog.css';
+import '@/app/(storefront)/storefront-blog-theme.css';
 import { type ReactNode, Suspense } from 'react';
 
 // Match utility routes: the parent [slug] request boundary otherwise hides

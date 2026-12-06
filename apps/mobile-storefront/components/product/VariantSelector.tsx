@@ -7,8 +7,12 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { useColorScheme } from '@/components/useColorScheme';
-import Colors, { BRAND, palette, withAlpha } from '@/constants/Colors';
+import Colors, { BRAND, palette } from '@/constants/Colors';
 import { formatVariantAxisLabel, type ProductVariant } from '@/types/product';
+import {
+  getProductOptionChipColors,
+  productOptionChipStyles,
+} from './ProductOptionChip.styles';
 import { normalizeVariantOptions } from './VariantSelector.options';
 import { getVariantColorSwatchShadowStyle } from './VariantSelector.shadows';
 import { variantSelectorStyles as styles } from './VariantSelector.styles';
@@ -170,22 +174,16 @@ export function VariantSelector({
             <View style={styles.storageGrid}>
               {values.map((value) => {
                 const isSelected = selectedValue === value;
+                const chipColors = getProductOptionChipColors(
+                  themeColors,
+                  isSelected
+                );
 
                 return (
                   <Pressable
                     key={`${axis}-${value}`}
                     onPress={() => onSelectAttribute(axis, value)}
-                    style={[
-                      styles.storageChip,
-                      {
-                        backgroundColor: isSelected
-                          ? withAlpha(BRAND.primary, 0.08)
-                          : themeColors.card,
-                        borderColor: isSelected
-                          ? BRAND.primary
-                          : themeColors.border,
-                      },
-                    ]}
+                    style={[productOptionChipStyles.chip, chipColors.surface]}
                     accessibilityRole="radio"
                     accessibilityLabel={`${axisLabel}: ${value}`}
                     accessibilityState={{ checked: isSelected }}
@@ -194,7 +192,7 @@ export function VariantSelector({
                       style={[
                         styles.storageValue,
                         {
-                          color: isSelected ? BRAND.primary : themeColors.text,
+                          color: chipColors.label,
                         },
                       ]}
                     >
@@ -217,6 +215,10 @@ export function VariantSelector({
           <View style={styles.storageGrid}>
             {normalizedStorage.map((option) => {
               const isSelected = selectedStorage === option.value;
+              const chipColors = getProductOptionChipColors(
+                themeColors,
+                isSelected
+              );
               const isOutOfStock =
                 usesManagedStock &&
                 option.stock !== undefined &&
@@ -233,16 +235,9 @@ export function VariantSelector({
                   onPress={() => !isOutOfStock && onSelectStorage(option.value)}
                   disabled={isOutOfStock}
                   style={[
-                    styles.storageChip,
-                    {
-                      backgroundColor: isSelected
-                        ? withAlpha(BRAND.primary, 0.08)
-                        : themeColors.card,
-                      borderColor: isSelected
-                        ? BRAND.primary
-                        : themeColors.border,
-                      opacity: isOutOfStock ? 0.5 : 1,
-                    },
+                    productOptionChipStyles.chip,
+                    chipColors.surface,
+                    { opacity: isOutOfStock ? 0.5 : 1 },
                   ]}
                   accessibilityRole="radio"
                   accessibilityLabel={`${option.value}${isOutOfStock ? ', out of stock' : isLowStock ? `, ${option.stock} left` : ''}`}
@@ -255,7 +250,7 @@ export function VariantSelector({
                     style={[
                       styles.storageValue,
                       {
-                        color: isSelected ? BRAND.primary : themeColors.text,
+                        color: chipColors.label,
                       },
                     ]}
                   >

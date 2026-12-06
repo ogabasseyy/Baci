@@ -102,6 +102,10 @@ describe('ComparePageContent', () => {
       })
     );
     expect(container.querySelectorAll('tbody')).toHaveLength(1);
+    expect(screen.getAllByRole('columnheader')).toHaveLength(3);
+    for (const header of screen.getAllByRole('columnheader')) {
+      expect(header).toHaveAttribute('scope', 'col');
+    }
   });
 
   it('renders each comparison row group in its own table body', async () => {

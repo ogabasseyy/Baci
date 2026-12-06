@@ -5,6 +5,7 @@ import tailwind from '@tailwindcss/postcss';
 import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
 import { readStorefrontFile } from './storefront-css-partition-read';
+import { STOREFRONT_PDP_SEMANTIC_CSS } from './storefront-pdp-semantic-css';
 
 describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
   it('overrides Tailwind prose variables on .prose.ogabassey-pdp-tabs__rich-text outside @layer via storefront-pdp-tabs-contrast.css', async () => {
@@ -87,10 +88,13 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
     const summaryCss = readStorefrontFile(
       'storefront-pdp-critical-summary.css'
     );
+    const commerceCss = readStorefrontFile(
+      'storefront-pdp-critical-commerce.css'
+    );
     const summaryDarkCss = readStorefrontFile(
       'storefront-pdp-critical-summary-dark.css'
     );
-    const semanticCss = readStorefrontFile('storefront-pdp-semantic.css');
+    const semanticCss = STOREFRONT_PDP_SEMANTIC_CSS;
     const tabsContrastCss = readStorefrontFile(
       'storefront-pdp-tabs-contrast.css'
     );
@@ -98,6 +102,7 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
       '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx'
     );
 
+    expect(pdpPage).not.toContain('storefront-pdp-semantic.css');
     expect(pdpPage).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary\.css['"];\s*import\s+['"]@\/app\/\(storefront\)\/storefront-pdp-critical-summary-dark\.css['"];/
     );
@@ -114,7 +119,10 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-eyebrow\][\s\S]*\[data-ogabassey-pdp-commerce-variant-label\] strong[\s\S]*\[data-ogabassey-pdp-commerce-quantity\] button:not\(:disabled\)[\s\S]*\[data-ogabassey-pdp-commerce-blocker\]\[data-attention="true"\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
     expect(summaryDarkCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-variant-option\]\[data-selected="true"\][\s\S]*\[data-ogabassey-pdp-commerce-secondary-action\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
+      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-secondary-action\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
+    );
+    expect(summaryDarkCss).toMatch(
+      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-variant-option\]\[data-selected="true"\][\s\S]*background:\s*var\(\s*--storefront-dark-foreground,[\s\S]*color:\s*var\(\s*--storefront-dark-background,/
     );
     expect(summaryDarkCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-variant-option\]:focus-visible\s*\{[\s\S]*border-color:\s*var\(\s*--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\s*\);[\s\S]*box-shadow:[\s\S]*0 0 0 4px var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
@@ -132,11 +140,15 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\.ogabassey-pdp-tabs__tab\[data-active="true"\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
 
-    // Filled primary CTA and condition badge keep solid primary fill with white text.
+    // The redesign badge uses the current theme surface and its paired text color.
     expect(criticalCss).toMatch(
-      /\[data-ogabassey-pdp-condition\]\s*\{[\s\S]*?background:\s*var\(--store-primary,\s*#d62027\);[\s\S]*?color:\s*var\(--store-primary-text,\s*#ffffff\);/
+      /\[data-ogabassey-pdp-condition\]\s*\{[^}]*background:\s*var\(--store-background,\s*#fff\);[^}]*color:\s*var\(--store-background-text,\s*#171717\);/
     );
-    expect(summaryCss).toMatch(
+    // The filled CTA still uses the primary fill and matching text token.
+    expect(summaryCss).toContain(
+      '@import "./storefront-pdp-critical-commerce.css";'
+    );
+    expect(commerceCss).toMatch(
       /\[data-ogabassey-pdp-commerce-primary-action\]\s*\{[\s\S]*?background:\s*var\(--store-primary,\s*#d62027\);[\s\S]*?color:\s*var\(--store-on-primary,\s*#ffffff\);/
     );
   });
@@ -166,6 +178,15 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
     expect(productRailPrice).toContain('text-store-primary');
     expect(darkUtilitiesCss).toMatch(
       /\.storefront-variant-ogabassey\.storefront-mode-system\s+\.ogabassey-storefront-shell\s+:is\([\s\S]*?\.text-store-primary[\s\S]*?\)\s*\{\s*color:\s*var\(--storefront-dark-accent\);/
+    );
+  });
+
+  it('adds mobile bottom scroll clearance for PDP purchase controls above the floating launcher', () => {
+    const commerceCss = readStorefrontFile(
+      'storefront-pdp-critical-commerce.css'
+    );
+    expect(commerceCss).toMatch(
+      /@media \(max-width:\s*767\.98px\)\s*\{\s*\[data-ogabassey-pdp-commerce-controls\]\s*\{\s*scroll-margin-bottom:\s*6rem;\s*\}\s*\}/
     );
   });
 });

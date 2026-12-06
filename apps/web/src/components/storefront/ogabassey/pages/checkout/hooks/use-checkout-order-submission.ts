@@ -3,7 +3,7 @@
 import {
   prepareSharedCartCheckout,
   reviewedCheckoutItems,
-} from '@/hooks/cart/shared-cart-client';
+} from '@/hooks/cart/shared-cart-checkout-client';
 import { isSharedCartCheckoutDeadlineExpired } from '@/hooks/cart/shared-cart-checkout-deadline';
 import { toast } from '@/hooks/use-toast';
 import { buildCheckoutOrderItems } from '@/lib/checkout/build-order-items';

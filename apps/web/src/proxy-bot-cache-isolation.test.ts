@@ -15,6 +15,7 @@ vi.mock('@/lib/domain-cache-simple', () => ({
 }));
 
 vi.mock('@/lib/reverse-domain-cache', () => ({
+  isRecentlyConfirmedDomainSlug: vi.fn().mockReturnValue(false),
   isRecentlyUnmappedCustomDomain: vi.fn().mockReturnValue(false),
 }));
 

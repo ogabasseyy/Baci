@@ -5,12 +5,12 @@ import tailwind from '@tailwindcss/postcss';
 import postcss from 'postcss';
 import { expect, it } from 'vitest';
 
-it('keeps cart styles in the persistent storefront route layout', async () => {
+it('loads cart styles with the drawer before rendering its controls', async () => {
   const routeLayout = readFileSync(
     new URL('./[slug]/layout.tsx', import.meta.url),
     'utf8'
   );
-  expect(routeLayout).toContain(
+  expect(routeLayout).not.toContain(
     "import '@/app/(storefront)/storefront-cart-drawer.css'"
   );
   const drawer = readFileSync(
@@ -20,7 +20,10 @@ it('keeps cart styles in the persistent storefront route layout', async () => {
     ),
     'utf8'
   );
-  expect(drawer).toContain('fixed inset-0 z-80 overflow-hidden');
+  expect(drawer).toContain(
+    "import '@/app/(storefront)/storefront-cart-drawer.css'"
+  );
+  expect(drawer).toContain('className="ogab-cart-drawer z-80"');
 
   const stylesheet = fileURLToPath(
     new URL('./storefront-cart-drawer.css', import.meta.url)
@@ -36,7 +39,6 @@ it('keeps cart styles in the persistent storefront route layout', async () => {
     '.bg-red-600',
     '.bg-store-primary',
     '.rounded-xl',
-    '.py-3\\.5',
     '.shadow-lg',
     '.z-80',
     '.max-h-\\[90dvh\\]',

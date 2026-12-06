@@ -1,6 +1,11 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { usePathname } = vi.hoisted(() => ({ usePathname: vi.fn() }));
+vi.mock('next/navigation', () => ({ usePathname }));
+
+beforeEach(() => usePathname.mockReturnValue('/test-store/pages/rewards'));
 
 vi.mock('next/link', () => ({
   default: ({ children, href }: { children: ReactNode; href: string }) => (
@@ -22,6 +27,14 @@ describe('RewardsSignInPrompt', () => {
     expect(screen.getByText('Redeem Rewards')).not.toBeNull();
     expect(screen.getByText('Unlock Tiers')).not.toBeNull();
     expect(screen.getByText('Exclusive Access')).not.toBeNull();
+  });
+
+  it('keeps custom-domain sign-in and return URLs at the domain root', () => {
+    usePathname.mockReturnValue('/pages/rewards');
+    render(<RewardsSignInPrompt slug="ogabassey.com" />);
+    expect(
+      screen.getByRole('link', { name: 'Sign In to Continue' })
+    ).toHaveAttribute('href', '/account/login?redirect=/pages/rewards');
   });
 
   it('links to the merchant-scoped login with a rewards redirect', () => {

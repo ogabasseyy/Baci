@@ -1,3 +1,4 @@
+import './account-editorial.css';
 import type { Metadata } from 'next';
 import type { ReactNode } from 'react';
 import CustomerAuthLayout from '@/app/(storefront)/[slug]/customer-auth-layout';
@@ -13,7 +14,21 @@ export default async function AccountLayout({
   children: ReactNode;
   params: Promise<{ slug: string }>;
 }) {
+  const resolvedParams = await params;
+  const slug = resolvedParams.slug.toLowerCase();
+  const isOgabassey = [
+    'ogabassey',
+    'ogabassey.com',
+    'www.ogabassey.com',
+  ].includes(slug);
+
   return (
-    <CustomerAuthLayout params={await params}>{children}</CustomerAuthLayout>
+    <CustomerAuthLayout params={resolvedParams}>
+      {isOgabassey ? (
+        <div className="ogabassey-account">{children}</div>
+      ) : (
+        children
+      )}
+    </CustomerAuthLayout>
   );
 }

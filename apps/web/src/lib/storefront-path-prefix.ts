@@ -64,7 +64,20 @@ export function getStorefrontPathPrefix(
     merchantCustomDomain !== null &&
     requestCustomDomain === merchantCustomDomain &&
     (requestHostApex === null || requestHostApex === merchantCustomDomain);
-  const servedAtDomainRoot = servedAtSubdomainRoot || servedAtCustomDomainRoot;
+  // A rewritten domain route can retain only the forwarded host. For public
+  // links, require the route itself to name the configured domain as well.
+  // A host alone must never remove a normal merchant's path prefix.
+  const servedAtRewrittenDomainRoot =
+    merchantCustomDomain?.includes('.') &&
+    stripWwwPrefix(normalizedMerchantSlug) === merchantCustomDomain &&
+    requestHostApex === merchantCustomDomain &&
+    headersList.get('x-custom-domain') === null &&
+    headersList.get('x-merchant-slug') === null &&
+    headersList.get('x-merchant-domain') === null;
+  const servedAtDomainRoot =
+    servedAtSubdomainRoot ||
+    servedAtCustomDomainRoot ||
+    servedAtRewrittenDomainRoot;
 
   return servedAtDomainRoot ? '' : `/${merchantSlug}`;
 }

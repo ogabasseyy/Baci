@@ -13,7 +13,7 @@ export function RepairPickupPaymentReady({
   ticketNumber,
 }: RepairPickupPaymentReadyProps) {
   return (
-    <div className="mx-auto max-w-md px-4 py-12 text-center text-store-background-text">
+    <div className="repair-wizard-state mx-auto max-w-lg rounded-3xl px-5 py-12 text-center sm:px-10 text-store-background-text">
       <div className="mx-auto mb-6 flex size-20 items-center justify-center rounded-full bg-store-primary/10 text-store-primary">
         <CreditCard className="size-10" aria-hidden="true" />
       </div>
@@ -27,7 +27,7 @@ export function RepairPickupPaymentReady({
         Your pickup is booked only after Paystack confirms payment. Tracking
         will then appear on your repair status page.
       </p>
-      <Button asChild className="mt-8 w-full">
+      <Button asChild className="mt-8 min-h-11 w-full">
         <a href={authorizationUrl}>Pay securely with Paystack</a>
       </Button>
     </div>

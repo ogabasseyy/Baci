@@ -1,15 +1,30 @@
 import { Sparkles, X } from 'lucide-react';
 import Image from 'next/image';
+import type { RefObject } from 'react';
 
 export function ChatLauncherButton({
+  ariaBusy,
+  ariaControls,
+  ariaDisabled,
+  ariaExpanded,
+  ariaHaspopup,
+  buttonRef,
   className,
+  dataChatLoading,
   isFestive,
   isOpen = false,
   isLoading = false,
   label,
   onClick,
 }: {
+  ariaBusy?: boolean;
+  ariaControls?: string;
+  ariaDisabled?: boolean;
+  ariaExpanded?: boolean;
+  ariaHaspopup?: 'dialog';
+  buttonRef?: RefObject<HTMLButtonElement | null>;
   className: string;
+  dataChatLoading?: boolean;
   isFestive: boolean;
   isOpen?: boolean;
   isLoading?: boolean;
@@ -18,11 +33,21 @@ export function ChatLauncherButton({
 }) {
   return (
     <button
+      ref={buttonRef}
       type="button"
       className={className}
       aria-label={label}
-      disabled={isLoading}
-      onClick={onClick}
+      aria-busy={ariaBusy}
+      aria-controls={ariaControls}
+      aria-disabled={ariaDisabled}
+      aria-expanded={ariaExpanded}
+      aria-haspopup={ariaHaspopup}
+      data-chat-loading={dataChatLoading ? 'true' : undefined}
+      disabled={ariaDisabled === undefined ? isLoading : false}
+      onClick={() => {
+        if (isLoading || ariaDisabled) return;
+        onClick();
+      }}
     >
       {isOpen ? (
         <X size={28} aria-hidden="true" />

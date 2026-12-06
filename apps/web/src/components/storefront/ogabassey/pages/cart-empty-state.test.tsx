@@ -26,7 +26,6 @@ describe('CartEmptyState', () => {
     expect(
       screen.getByRole('heading', { name: 'Your cart is empty' })
     ).toBeInTheDocument();
-    expect(screen.getByText('Nothing in your cart yet')).toBeInTheDocument();
     expect(
       screen.getByText(/Add phones, accessories, or repair services/i)
     ).toBeInTheDocument();

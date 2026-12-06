@@ -1,3 +1,5 @@
+import { normalizeHexColor } from './normalize-hex-color';
+
 function relativeLuminance(channel: number): number {
   const srgb = channel / 255;
   return srgb <= 0.04045
@@ -30,12 +32,8 @@ export function resolveCartColorChipStyle(
   name: string,
   explicitValue?: string
 ): { backgroundColor: string; color: string; borderColor: string } {
-  const trimmed = explicitValue?.trim();
-  if (trimmed && /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(trimmed)) {
-    const hex =
-      trimmed.length === 4
-        ? `#${trimmed[1]}${trimmed[1]}${trimmed[2]}${trimmed[2]}${trimmed[3]}${trimmed[3]}`
-        : trimmed;
+  const hex = normalizeHexColor(explicitValue);
+  if (hex) {
     const r = Number.parseInt(hex.slice(1, 3), 16);
     const g = Number.parseInt(hex.slice(3, 5), 16);
     const b = Number.parseInt(hex.slice(5, 7), 16);

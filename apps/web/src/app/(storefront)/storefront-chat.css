@@ -22,16 +22,24 @@
     gap: 1rem;
     position: fixed;
     right: 1rem;
-    z-index: 90;
+    z-index: 45;
   }
 
-  /* Keep consent actions above the floating assistant while the prompt is open. */
-  :root:has([data-storefront-cookie-consent], [data-storefront-filter-drawer])
-    .ogabassey-chat-anchor {
+  /* Keep the floating assistant out of the way while filters are open. */
+  :root:has([data-storefront-filter-drawer]) .ogabassey-chat-anchor {
     visibility: hidden;
   }
 
-  .ogabassey-chat-anchor--hidden {
+  .ogabassey-chat-anchor--hidden,
+  body:has(
+      [aria-modal="true"]:not(
+          [data-state="closed"],
+          [hidden],
+          [aria-hidden="true"]
+        ),
+      dialog[open]
+    )
+    .ogabassey-chat-anchor {
     display: none;
   }
 
@@ -45,6 +53,46 @@
 
   .ogabassey-chat-anchor[data-mobile-offset="product"] {
     bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
+  }
+
+  .ogabassey-chat-panel {
+    background: var(--ogabassey-surface, #fff);
+    block-size: 25rem;
+    border: 1px solid var(--store-border, #d4d4d4);
+    border-radius: 1rem;
+    color: var(--ogabassey-surface-text, #171717);
+    display: flex;
+    flex-direction: column;
+    inline-size: min(calc(100vw - 2rem), 25rem);
+    max-block-size: min(70dvh, calc(100dvh - 7rem));
+    overflow: hidden;
+  }
+
+  .ogabassey-chat-conversation {
+    flex: 1;
+    min-block-size: 0;
+    overflow: auto;
+    overscroll-behavior: contain;
+    scroll-behavior: smooth;
+  }
+
+  .ogabassey-chat-anchor[data-mobile-offset="cart"] .ogabassey-chat-panel {
+    max-block-size: min(70dvh, calc(100dvh - 12.75rem));
+  }
+
+  .ogabassey-chat-anchor :is(button, input, a):focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: 2px;
+  }
+
+  .ogabassey-chat-load-error {
+    background: var(--ogabassey-surface, white);
+    border: 1px solid var(--store-border, #d4d4d4);
+    border-radius: 0.75rem;
+    color: var(--ogabassey-surface-text, #171717);
+    font-size: 0.875rem;
+    margin: 0;
+    padding: 0.75rem 1rem;
   }
 
   .ogabassey-chat-button {
@@ -153,12 +201,31 @@
     }
   }
 
+  @media (prefers-reduced-motion: reduce) {
+    .ogabassey-chat-anchor *,
+    .ogabassey-chat-anchor *::before,
+    .ogabassey-chat-anchor *::after {
+      animation: none;
+      scroll-behavior: auto;
+      transition: none;
+    }
+
+    .ogabassey-chat-badge__ping {
+      display: none;
+    }
+  }
+
   @media (min-width: 768px) {
     .ogabassey-chat-anchor,
     .ogabassey-chat-anchor[data-mobile-offset="cart"],
     .ogabassey-chat-anchor[data-mobile-offset="product"] {
       bottom: 1rem;
       right: 1rem;
+    }
+
+    .ogabassey-chat-anchor[data-mobile-offset] .ogabassey-chat-panel {
+      block-size: 31.25rem;
+      max-block-size: min(70dvh, calc(100dvh - 8rem));
     }
 
     .ogabassey-chat-button {

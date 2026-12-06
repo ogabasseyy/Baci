@@ -83,7 +83,7 @@ export function OgabasseyImeiResults({
 
   return (
     <div
-      className="mx-auto mb-16 max-w-2xl animate-in slide-in-from-bottom-8 duration-700 outline-none"
+      className="imei-checker-report mx-auto mb-16 max-w-2xl animate-in slide-in-from-bottom-8 duration-700 outline-none"
       data-imei-result=""
       ref={rootRef}
       tabIndex={-1}
@@ -147,7 +147,7 @@ export function OgabasseyImeiResults({
                 </>
               )}
               <p className="mt-1 font-mono text-sm text-[var(--store-muted-text,#6b7280)]">
-                IMEI: {result.imei}
+                Device identifier: {result.imei}
               </p>
               {result.modelNumber ? (
                 <p className="mt-0.5 text-xs text-[var(--store-muted-text,#9ca3af)]">

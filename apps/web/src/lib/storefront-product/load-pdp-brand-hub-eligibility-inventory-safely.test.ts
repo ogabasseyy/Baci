@@ -121,6 +121,8 @@ describe('PDP hub eligibility adapter', () => {
       })),
     });
     expect((await load(input))[0].product_key_specs).toMatchObject({
+      battery_mah: null,
+      has_ois: null,
       chipset: 'A18',
     });
   });

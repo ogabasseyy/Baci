@@ -107,11 +107,14 @@ describe('Ogabassey header SSR search availability', () => {
       </StorefrontMerchantProvider>
     );
 
-    const blogSearchInput = screen.getByRole('searchbox', {
-      name: 'Search blog posts',
+    // The persistent header searches the catalogue even on articles. The
+    // custom-domain form must drop the previous path-based store prefix.
+    const articleHeader = screen.getByRole('searchbox', {
+      name: 'Search products',
     });
-    expect(blogSearchInput).toHaveAttribute('name', 'search');
-    expect(blogSearchInput.closest('form')).toHaveAttribute('action', '/blog');
+    expect(articleHeader).toHaveAttribute('name', 'q');
+    expect(articleHeader.closest('form')).toHaveAttribute('method', 'get');
+    expect(articleHeader.closest('form')).toHaveAttribute('action', '/search');
   });
 
   it('retains outer navigation categories after client bridge hydration', async () => {
@@ -144,8 +147,9 @@ describe('Ogabassey header SSR search availability', () => {
     );
 
     await user.click(screen.getByRole('button', { name: /shop by category/i }));
-    expect(
-      await screen.findByRole('link', { name: 'Phones' })
-    ).toHaveAttribute('href', '/ogabassey/smartphones');
+    expect(await screen.findByRole('link', { name: 'Phones' })).toHaveAttribute(
+      'href',
+      '/ogabassey/smartphones'
+    );
   });
 });

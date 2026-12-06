@@ -6,12 +6,14 @@ import { CustomerOrderActions } from '@/app/(storefront)/[slug]/(customer)/accou
 import { CustomerOrderPaymentHistory } from '@/app/(storefront)/[slug]/(customer)/account/orders/[orderId]/customer-order-payment-history';
 import { PaidOrderAmendmentNotice } from '@/components/paid-order-amendment-notice';
 import { OxygenOrderPlan } from '@/components/payments/oxygen/OxygenOrderPlan';
+import { OrderItemThumbnail } from '@/components/storefront/ogabassey/pages/order-item-thumbnail';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Card, CardContent, CardHeader } from '@/components/ui/card';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
 import { asRoute } from '@/lib/routes';
 import type { StorefrontOrder } from '@/types/storefront-order';
 import { formatOrderStatus as formatStatusLabel } from './format-order-status';
+import '../account-orders-editorial.css';
 
 interface CustomerOrderDetailsContentProps {
   order: StorefrontOrder;
@@ -85,8 +87,8 @@ export function CustomerOrderDetailsContent({
 
   return (
     <div className="min-h-screen bg-linear-to-b from-background to-muted/20">
-      <div className="container mx-auto max-w-5xl px-4 py-8">
-        <div className="mb-6 flex items-center gap-3">
+      <div className="oga-account-orders-wrap container mx-auto max-w-5xl px-4 py-8">
+        <header className="oga-account-orders-heading mb-6 flex items-center gap-3">
           <Button asChild size="icon" variant="ghost">
             <Link
               aria-label="Back to orders"
@@ -101,9 +103,9 @@ export function CustomerOrderDetailsContent({
               Placed on {formatAccountDate(order.created_at)}
             </p>
           </div>
-        </div>
+        </header>
 
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
+        <div className="oga-account-order-detail-grid grid gap-6 lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
           <div className="space-y-6">
             {order.amendment && (
               <>
@@ -133,7 +135,9 @@ export function CustomerOrderDetailsContent({
             )}
             <Card>
               <CardHeader>
-                <CardTitle>Items</CardTitle>
+                <h2 className="oga-account-detail-title text-xl font-semibold">
+                  Items
+                </h2>
               </CardHeader>
               <CardContent className="space-y-4">
                 {order.items.map((item) => {
@@ -145,9 +149,14 @@ export function CustomerOrderDetailsContent({
                   return (
                     <div
                       key={item.id}
-                      className="flex items-start justify-between gap-4 border-b pb-4 last:border-b-0 last:pb-0"
+                      className="oga-account-detail-item flex items-start justify-between gap-4 border-b pb-4 last:border-b-0 last:pb-0"
                     >
-                      <div>
+                      {merchantSlug === 'ogabassey' && (
+                        <OrderItemThumbnail
+                          src={item.image_url || item.product_images?.[0]}
+                        />
+                      )}
+                      <div className="oga-account-order-item-info">
                         {item.product_id ? (
                           <Link
                             href={asRoute(
@@ -183,7 +192,7 @@ export function CustomerOrderDetailsContent({
             {order.items.some((item) => item.has_assurance) && (
               <Link
                 href={asRoute(getHref(`/account/orders/${order.id}/insurance`))}
-                className="flex items-center gap-2 rounded-md border p-4 text-sm font-medium hover:bg-muted/40"
+                className="oga-account-insurance-link flex items-center gap-2 rounded-md border p-4 text-sm font-medium hover:bg-muted/40"
               >
                 <ShieldCheck className="size-5 text-green-600" />
                 View Insurance Policy
@@ -192,7 +201,9 @@ export function CustomerOrderDetailsContent({
 
             <Card>
               <CardHeader>
-                <CardTitle>Delivery & Payment</CardTitle>
+                <h2 className="oga-account-detail-title text-xl font-semibold">
+                  Delivery & Payment
+                </h2>
               </CardHeader>
               <CardContent className="space-y-5">
                 <div className="flex gap-3">
@@ -249,7 +260,9 @@ export function CustomerOrderDetailsContent({
           <div className="space-y-6">
             <Card>
               <CardHeader>
-                <CardTitle>Order Summary</CardTitle>
+                <h2 className="oga-account-detail-title text-xl font-semibold">
+                  Order Summary
+                </h2>
               </CardHeader>
               <CardContent className="space-y-3 text-sm">
                 <div className="flex justify-between">

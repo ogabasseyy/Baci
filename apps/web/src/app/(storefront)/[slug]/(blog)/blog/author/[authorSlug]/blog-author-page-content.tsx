@@ -6,12 +6,9 @@ import { resolveBlogCatchAllOutcome } from '@/app/(storefront)/[slug]/(blog)/blo
 import { JsonLd } from '@/components/seo/json-ld';
 import { DeferredAdUnit } from '@/components/storefront/ogabassey/components/deferred-ad-unit';
 import { getBlogAuthorBySlug } from '@/lib/blog-authors';
-import { BLOG_LISTING_PAGE_SIZE } from '@/lib/blog-listing-page-size';
-import { buildBlogOrganizationId } from '@/lib/blog-organization-id';
 import { getCachedBlogAuthor } from '@/lib/cached-data';
 import { asRoute } from '@/lib/routes';
 import { sanitizeSchemaUrl } from '@/lib/sanitize-json-ld';
-import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { isOgabasseyBlogStaticTenant } from '../../blog-category-routing';
@@ -20,24 +17,15 @@ import {
   type BlogSearchParamValue,
   toSingleBlogSearchParam,
 } from '../../blog-search-params';
+import {
+  buildBlogAuthorSchemas,
+  labelForProfileUrl,
+} from './blog-author-helpers';
 import { BlogAuthorPagination } from './blog-author-pagination';
 
 interface BlogAuthorPageContentProps {
   params: Promise<{ slug: string; authorSlug: string }>;
   searchParams?: Promise<{ page?: BlogSearchParamValue }>;
-}
-
-function labelForProfileUrl(url: string): string {
-  if (url.includes('instagram.com')) return 'Instagram';
-  if (url.includes('linkedin.com')) return 'LinkedIn';
-  if (url.includes('x.com') || url.includes('twitter.com')) return 'X';
-  if (url.includes('youtube.com')) return 'YouTube';
-  if (url.includes('tiktok.com')) return 'TikTok';
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return 'Profile';
-  }
 }
 
 export async function BlogAuthorPageContent({
@@ -80,6 +68,7 @@ export async function BlogAuthorPageContent({
   if (isStorefrontUnpublished(merchant)) {
     return null;
   }
+  const isOgabassey = isOgabasseyBlogStaticTenant(merchant.slug);
   const baseUrl = buildStoreUrl(merchant);
   // Keep interactive navigation relative to the current storefront origin.
   // This avoids request-header dynamic APIs while preserving custom-domain,
@@ -98,7 +87,6 @@ export async function BlogAuthorPageContent({
     redirect(asRoute(buildAuthorPageHref(totalPages)));
   }
 
-  const personId = `${baseUrl}#author-${normalizedAuthorSlug}`;
   const personImageUrl = author.imageUrl
     ? sanitizeSchemaUrl(author.imageUrl)
     : '';
@@ -118,51 +106,19 @@ export async function BlogAuthorPageContent({
     </>
   );
 
-  const profilePageSchema = {
-    '@context': 'https://schema.org',
-    '@type': 'ProfilePage',
-    '@id': authorPageUrl,
-    url: authorPageUrl,
-    mainEntity: {
-      '@type': 'Person',
-      '@id': personId,
-      name: author.name,
-      url: authorPageUrl,
-      ...(author.title ? { jobTitle: author.title } : {}),
-      ...(author.bio ? { description: author.bio } : {}),
-      ...(personImageUrl ? { image: personImageUrl } : {}),
-      ...(sameAs.length > 0 ? { sameAs } : {}),
-      worksFor: {
-        '@type': 'Organization',
-        '@id': buildBlogOrganizationId(baseUrl),
-        name: merchant.business_name,
-        url: baseUrl,
-      },
-    },
-  };
-
-  const breadcrumbSchema = generateBreadcrumbSchema([
-    { name: merchant.business_name, url: baseUrl },
-    { name: 'Blog', url: `${baseUrl}/blog` },
-    { name: author.name, url: authorPageUrl },
-  ]);
-
-  const itemListStartPosition = (currentPage - 1) * BLOG_LISTING_PAGE_SIZE;
-  const itemListSchema =
-    posts.length > 0
-      ? {
-          '@context': 'https://schema.org',
-          '@type': 'ItemList',
-          name: `Articles by ${author.name}`,
-          numberOfItems: totalPosts,
-          itemListElement: posts.map((post, index) => ({
-            '@type': 'ListItem',
-            position: itemListStartPosition + index + 1,
-            url: `${baseUrl}/blog/${post.slug}`,
-            name: post.title,
-          })),
-        }
-      : null;
+  const { breadcrumbSchema, itemListSchema, profilePageSchema } =
+    buildBlogAuthorSchemas({
+      author,
+      authorPageUrl,
+      baseUrl,
+      currentPage,
+      merchantBusinessName: merchant.business_name,
+      normalizedAuthorSlug,
+      personImageUrl,
+      posts,
+      sameAs,
+      totalPosts,
+    });
 
   return (
     <>
@@ -171,33 +127,41 @@ export async function BlogAuthorPageContent({
       <JsonLd data={breadcrumbSchema} />
       {itemListSchema && <JsonLd data={itemListSchema} />}
 
-      <div className="min-h-screen bg-background">
-        <div className="border-b bg-card">
-          <div className="container mx-auto px-4 py-4">
+      <div
+        className={
+          isOgabassey
+            ? 'min-h-screen bg-store-background text-store-background-text'
+            : 'min-h-screen bg-background'
+        }
+      >
+        <div className="border-border border-b">
+          <div className="mx-auto max-w-5xl px-4 py-3 md:px-6">
             <Link
               href={asRoute(blogRouteHref)}
-              className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-foreground"
+              className="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
             >
-              <ArrowLeft className="size-4" />
+              <ArrowLeft aria-hidden="true" className="size-4" />
               Back to Blog
             </Link>
           </div>
         </div>
 
-        <main className="container mx-auto max-w-4xl px-4 py-10">
-          <header className="mb-10 flex flex-col items-center gap-4 text-center">
+        <main className="mx-auto max-w-5xl px-4 py-8 md:px-6 md:py-12">
+          <header className="mb-10 flex flex-col items-center gap-5 rounded-3xl border border-border bg-card p-6 text-center text-card-foreground md:flex-row md:flex-wrap md:items-start md:gap-x-6 md:text-left">
             {author.imageUrl && (
               <Image
                 src={author.imageUrl}
-                alt={author.name}
+                alt=""
                 width={120}
                 height={120}
-                className="size-30 rounded-full object-cover"
-                sizes="120px"
+                className="size-24 shrink-0 rounded-full object-cover"
+                sizes="96px"
               />
             )}
-            <div>
-              <h1 className="text-3xl font-bold">{author.name}</h1>
+            <div className="min-w-0 md:flex-1">
+              <h1 className="text-4xl font-bold tracking-tight md:text-5xl">
+                {author.name}
+              </h1>
               {author.title && (
                 <p className="mt-1 text-muted-foreground">
                   {author.title} at {merchant.business_name}
@@ -205,17 +169,19 @@ export async function BlogAuthorPageContent({
               )}
             </div>
             {author.bio && (
-              <p className="max-w-2xl text-muted-foreground">{author.bio}</p>
+              <p className="max-w-2xl leading-relaxed text-muted-foreground md:basis-full">
+                {author.bio}
+              </p>
             )}
             {sameAs.length > 0 && (
-              <ul className="flex flex-wrap items-center justify-center gap-3">
+              <ul className="flex flex-wrap items-center justify-center gap-2 md:justify-start">
                 {sameAs.map((url) => (
                   <li key={url}>
                     <a
                       href={url}
                       target="_blank"
                       rel="me noopener noreferrer"
-                      className="rounded-full border border-border px-3 py-1 text-sm font-medium text-foreground transition-colors hover:bg-muted"
+                      className="inline-flex min-h-11 items-center rounded-full border border-border px-4 text-sm font-medium text-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
                     >
                       {labelForProfileUrl(url)}
                     </a>
@@ -225,7 +191,7 @@ export async function BlogAuthorPageContent({
             )}
           </header>
 
-          {isOgabasseyBlogStaticTenant(merchant.slug) ? (
+          {isOgabassey ? (
             <div className="-mx-4 mb-10 hidden justify-center min-[300px]:flex sm:mx-0">
               <DeferredAdUnit
                 activateOnInteraction
@@ -239,7 +205,7 @@ export async function BlogAuthorPageContent({
             </div>
           ) : null}
 
-          <h2 className="mb-4 text-xl font-semibold">
+          <h2 className="mb-4 text-2xl font-semibold tracking-tight">
             Latest articles by {author.name}
           </h2>
           <ul className="grid gap-4 sm:grid-cols-2">
@@ -247,7 +213,7 @@ export async function BlogAuthorPageContent({
               <li key={post.id}>
                 <Link
                   href={asRoute(`../${post.slug}`)}
-                  className="block h-full rounded-xl border border-border p-4 transition-colors hover:bg-muted"
+                  className="block h-full rounded-2xl border border-border bg-card p-4 text-card-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
                 >
                   {post.featured_image_url && (
                     <div className="mb-3 aspect-video overflow-hidden rounded-lg bg-muted">

@@ -75,9 +75,7 @@ describe('RepairStatusLookup', () => {
     render(<RepairStatusLookup slug="acme" />);
     submitLookup();
 
-    expect(
-      await screen.findByText(/couldn't find a repair matching/i)
-    ).toBeInTheDocument();
+    expect(await screen.findByRole('status')).toBeInTheDocument();
   });
 
   it('surfaces a friendly error when rate limited', async () => {
@@ -86,7 +84,20 @@ describe('RepairStatusLookup', () => {
     render(<RepairStatusLookup slug="acme" />);
     submitLookup();
 
-    expect(await screen.findByText(/Too many lookups/i)).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /Too many lookups/i
+    );
+  });
+
+  it('announces temporary service failures without reporting a missing repair', async () => {
+    mocks.fetchWithCsrf.mockResolvedValueOnce(jsonResponse(503, {}));
+    render(<RepairStatusLookup slug="acme" />);
+    submitLookup();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Repair status is temporarily unavailable. Please try again shortly.'
+    );
+    expect(screen.queryByText(/couldn't find a repair matching/i)).toBeNull();
+    expect(screen.getByLabelText('Ticket number')).toHaveValue('1042');
   });
 
   it('surfaces a generic error on failure', async () => {

@@ -20,14 +20,165 @@ vi.mock('@/hooks/use-merchant-client', () => ({
 }));
 
 import { OgabasseyV2Swap } from './swap';
+import { swapPageStyles } from './swap-page-styles';
 
 describe('OgabasseyV2Swap', () => {
   beforeEach(() => {
+    vi.restoreAllMocks();
     mocks.fetchWithCsrf.mockReset();
     // jsdom cannot decode video; the small test clip is then sent as-is.
     mocks.extractVideoFrames.mockReset();
     mocks.extractVideoFrames.mockRejectedValue(new Error('unsupported'));
     mocks.useMerchantSafe.mockReturnValue({ merchant: null });
+  });
+
+  it('provides a named modal and closes it with Escape', async () => {
+    render(<OgabasseyV2Swap />);
+    fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
+    const dialog = screen.getByRole('dialog', { name: /trade-in estimate/i });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    );
+  });
+
+  it('clears an earlier valid video when the replacement exceeds the upload limit', () => {
+    render(<OgabasseyV2Swap />);
+    fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
+    const input = screen.getByLabelText(/upload a video/i);
+    fireEvent.change(input, {
+      target: {
+        files: [new File(['video'], 'device.mp4', { type: 'video/mp4' })],
+      },
+    });
+    const oversized = new File(['large'], 'large.mp4', { type: 'video/mp4' });
+    Object.defineProperty(oversized, 'size', { value: 51 * 1024 * 1024 });
+    fireEvent.change(input, { target: { files: [oversized] } });
+    expect(
+      screen.getByRole('button', { name: /analyze device/i })
+    ).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(/too large/i);
+  });
+
+  it('returns focus to the start button and resets the selected file after closing', async () => {
+    render(<OgabasseyV2Swap />);
+    const start = screen.getByRole('button', { name: /start ai trade-in/i });
+    fireEvent.click(start);
+    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+      target: {
+        files: [new File(['video'], 'device.mp4', { type: 'video/mp4' })],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(start).toHaveFocus());
+    fireEvent.click(start);
+    expect(
+      screen.getByRole('button', { name: /analyze device/i })
+    ).toBeDisabled();
+  });
+
+  it('does not restore a closed analysis result when its response arrives late', async () => {
+    let resolveResponse: (value: unknown) => void = () => undefined;
+    mocks.fetchWithCsrf.mockReturnValue(
+      new Promise((resolve) => {
+        resolveResponse = resolve;
+      })
+    );
+    render(<OgabasseyV2Swap />);
+    fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
+    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+      target: {
+        files: [new File(['video'], 'device.mp4', { type: 'video/mp4' })],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /analyze device/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    resolveResponse({
+      ok: true,
+      json: async () => ({
+        data: {
+          model: 'Old device',
+          grade: 'Good',
+          observations: [],
+          estimatedValue: 100,
+        },
+      }),
+    });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    );
+    fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
+    expect(
+      screen.getByRole('button', { name: /analyze device/i })
+    ).toBeDisabled();
+    expect(screen.queryByText('Old device')).not.toBeInTheDocument();
+  });
+
+  it('rejects unsupported video formats before sending an assessment request', () => {
+    render(<OgabasseyV2Swap />);
+    fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
+    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+      target: {
+        files: [new File(['video'], 'device.avi', { type: 'video/x-msvideo' })],
+      },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(/MP4, MOV or WebM/);
+    expect(
+      screen.getByRole('button', { name: /analyze device/i })
+    ).toBeDisabled();
+    expect(mocks.fetchWithCsrf).not.toHaveBeenCalled();
+  });
+
+  it('rejects an empty video before analysis', () => {
+    render(<OgabasseyV2Swap />);
+    fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
+    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+      target: { files: [new File([], 'empty.mp4', { type: 'video/mp4' })] },
+    });
+    expect(screen.getByRole('alert')).toHaveTextContent(/empty/i);
+    expect(
+      screen.getByRole('button', { name: /analyze device/i })
+    ).toBeDisabled();
+    expect(mocks.fetchWithCsrf).not.toHaveBeenCalled();
+  });
+
+  it('opens WhatsApp for team assessment when no price matched', async () => {
+    const openWindow = vi.spyOn(window, 'open').mockReturnValue(null);
+    mocks.useMerchantSafe.mockReturnValue({
+      merchant: { support_phone: '+234 800 123 4567', slug: 'ogabassey' },
+    });
+    mocks.fetchWithCsrf.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        data: {
+          model: 'iPhone 14',
+          grade: 'Good',
+          observations: ['Light wear'],
+          basePrice: 0,
+          estimatedValue: 0,
+        },
+      }),
+    });
+    render(<OgabasseyV2Swap />);
+    fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
+    fireEvent.change(screen.getByLabelText(/upload a video/i), {
+      target: {
+        files: [new File(['video'], 'device.mp4', { type: 'video/mp4' })],
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /analyze device/i }));
+    expect(
+      await screen.findByText('Confirmed in chat')
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: /get my value in chat/i })
+    );
+    const href = String(openWindow.mock.calls[0]?.[0]);
+    expect(href).toContain('wa.me/2348001234567');
+    expect(decodeURIComponent(href)).not.toContain('Estimate:');
+    expect(decodeURIComponent(href)).not.toContain('₦0');
+    const request = mocks.fetchWithCsrf.mock.calls[0]?.[1] as RequestInit;
+    expect((request.body as FormData).get('merchantSlug')).toBe('ogabassey');
   });
 
   it('sends the selected device video through the CSRF-aware grading request', async () => {
@@ -163,5 +314,30 @@ describe('OgabasseyV2Swap', () => {
     render(<OgabasseyV2Swap />);
 
     expect(screen.queryByText(/gemini/i)).not.toBeInTheDocument();
+  });
+
+  it('derives swap surface, text, and button colors from storefront tokens', () => {
+    expect(swapPageStyles).toContain(
+      '--swap-paper: var(--store-background, var(--store-swap-paper-default, #fffaf6))'
+    );
+    expect(swapPageStyles).toContain(
+      '--swap-ink: var(--store-background-text, var(--store-swap-ink-default, #2b211c))'
+    );
+    expect(swapPageStyles).toContain(
+      '--swap-primary: var(--store-primary, var(--store-swap-primary-default, #c82b30))'
+    );
+    expect(swapPageStyles).toContain(
+      '--swap-primary-text: var(--store-primary-text, var(--store-swap-primary-text-default, #ffffff))'
+    );
+    expect(swapPageStyles).toContain(
+      '--swap-line: var(--store-border, color-mix(in srgb, var(--swap-ink) 16%, var(--swap-paper)))'
+    );
+    expect(swapPageStyles).toContain(
+      '.swap-button--primary { background:var(--swap-primary); color:var(--swap-primary-text); }'
+    );
+    expect(swapPageStyles).toContain(
+      '.swap-page-mark { display:grid; place-items:center; width:50px; height:50px; border-radius:16px; background:var(--swap-primary); color:var(--swap-primary-text); flex-shrink:0; }'
+    );
+    expect(swapPageStyles).not.toContain('light-dark(');
   });
 });

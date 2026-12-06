@@ -34,6 +34,7 @@ import { SearchPageSuggestions } from './search-page-suggestions';
 import { formatSearchSummary } from './search-page-summary';
 import { searchPageTotalPages } from './search-page-total-pages';
 import { SearchResultsGrid } from './search-results-grid';
+import '../ogabassey-index.css';
 
 export interface SearchPageProps {
   params: Promise<{ slug: string }>;
@@ -153,11 +154,16 @@ export async function SearchPageContent({
               }
             />
           )}
-          <div className="min-h-screen bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-8 pt-6">
-            <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+          <div
+            data-ogabassey-index={
+              merchant.slug === 'ogabassey' ? 'search' : undefined
+            }
+            className="min-h-screen bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-8 pt-6"
+          >
+            <div className="oga-index-wrap mx-auto max-w-[1400px] px-4 md:px-6">
               <SearchPageBreadcrumb pathPrefix={pathPrefix} />
 
-              <div className="mt-6 space-y-2">
+              <div className="oga-index-heading mt-6 space-y-2">
                 <h1 className="text-3xl font-bold text-store-background-text md:text-4xl">
                   Search Results
                 </h1>
@@ -167,7 +173,7 @@ export async function SearchPageContent({
               </div>
 
               <SearchPageForm
-                key={query}
+                key={`form:${query}`}
                 action={searchBasePath}
                 defaultQuery={query}
                 pathPrefix={pathPrefix}
@@ -206,7 +212,7 @@ export async function SearchPageContent({
               {query && (
                 <SearchRefinementControls
                   currency={merchantCurrency}
-                  key={query}
+                  key={`refinements:${query}`}
                   query={query}
                   basePath={searchBasePath}
                   criteria={refinements}

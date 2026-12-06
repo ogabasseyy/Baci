@@ -1,5 +1,6 @@
 import { headers } from 'next/headers';
 import { Suspense } from 'react';
+import { StorefrontPdpSemanticStyle } from '@/app/(storefront)/storefront-pdp-semantic-style';
 import { JsonLd } from '@/components/seo/json-ld';
 import { ExperienceServerBoundary } from '@/components/storefront/experience/experience-server-boundary';
 import { ProductSemanticSections } from '@/components/storefront/ogabassey/seo/product-semantic-sections';
@@ -257,6 +258,7 @@ export async function ProductPageBelowFold({
   return (
     <>
       {reviewEnhancementSchema && <JsonLd data={reviewEnhancementSchema} />}
+      <StorefrontPdpSemanticStyle />
       <ProductSemanticSections
         model={{
           ...semanticModel,

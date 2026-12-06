@@ -2,34 +2,22 @@ import {
   hasActiveSearchRefinements,
   type SearchRefinements,
 } from '@baci/shared/lib';
-import Ionicons, {
-  type IoniconsIconName,
-} from '@react-native-vector-icons/ionicons';
+import Ionicons from '@react-native-vector-icons/ionicons';
 import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   Pressable,
-  ScrollView,
   Text,
   View,
 } from 'react-native';
 import type Colors from '@/constants/Colors';
 import type { Category, Product } from '@/types/product';
+import { SearchDiscovery } from './SearchDiscovery';
 import SearchLoadingCards from './SearchLoadingCards';
 import SearchResultsEmptyState from './SearchResultsEmptyState';
 import SearchResultsErrorState from './SearchResultsErrorState';
 import SearchResultsList from './SearchResultsList';
 import styles from './search-screen.styles';
-
-const CATEGORY_ICONS: Record<string, IoniconsIconName> = {
-  phones: 'phone-portrait-outline',
-  gaming: 'game-controller-outline',
-  accessories: 'headset-outline',
-  laptops: 'laptop-outline',
-  audio: 'musical-notes-outline',
-  tablets: 'tablet-portrait-outline',
-  smartwatches: 'watch-outline',
-};
 
 interface SearchScreenBodyProps {
   bottomSpace: number;
@@ -48,6 +36,7 @@ interface SearchScreenBodyProps {
   isRetrying: boolean;
   keyboardHeight: number;
   onCategoryPress: (slug: string) => void;
+  onClearRecentSearches?: () => void;
   onEndReached: () => void;
   onProductPress: (product: Product) => void;
   onRecentSearch: (query: string) => void;
@@ -79,6 +68,7 @@ export default function SearchScreenBody({
   isRetrying,
   keyboardHeight,
   onCategoryPress,
+  onClearRecentSearches,
   onEndReached,
   onProductPress,
   onRecentSearch,
@@ -92,73 +82,20 @@ export default function SearchScreenBody({
   searchError,
   totalCount,
 }: SearchScreenBodyProps) {
+  const contentBottomSpace = isKeyboardVisible
+    ? keyboardHeight + Math.max(100, bottomSpace)
+    : Math.max(100 + insetsBottom, bottomSpace);
   if (!hasSearchQuery) {
-    // Idle suggestions scroll with the same dock clearance as the results
-    // list: a full history or enlarged text would otherwise render behind
-    // the bottom-docked search field with no way to reach it.
     return (
-      <ScrollView
-        style={styles.suggestionsContainer}
-        contentContainerStyle={{
-          paddingBottom: isKeyboardVisible
-            ? keyboardHeight + Math.max(100, bottomSpace)
-            : Math.max(100 + insetsBottom, bottomSpace),
-        }}
-        keyboardShouldPersistTaps="handled"
-      >
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            Recent Searches
-          </Text>
-          <View style={styles.recentList}>
-            {recentSearches.map((search) => (
-              <Pressable
-                key={`${search}-${search.toLowerCase()}`}
-                style={[
-                  styles.recentItem,
-                  { borderBottomColor: colors.border },
-                ]}
-                onPress={() => onRecentSearch(search)}
-                accessibilityRole="button"
-                accessibilityLabel={`Recent search: ${search}`}
-              >
-                <Ionicons name="time-outline" size={16} color={colors.icon} />
-                <Text style={[styles.recentText, { color: colors.text }]}>
-                  {search}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-        <View style={styles.section}>
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            Popular Categories
-          </Text>
-          <View style={styles.categoriesGrid}>
-            {categories.slice(0, 4).map((category) => (
-              <Pressable
-                key={category.slug}
-                style={[
-                  styles.categoryCard,
-                  { backgroundColor: colors.card, borderColor: colors.border },
-                ]}
-                onPress={() => onCategoryPress(category.slug)}
-                accessibilityRole="button"
-                accessibilityLabel={`Category: ${category.name}`}
-              >
-                <Ionicons
-                  name={CATEGORY_ICONS[category.slug] || 'cube-outline'}
-                  size={24}
-                  color={colors.primary}
-                />
-                <Text style={[styles.categoryName, { color: colors.text }]}>
-                  {category.name}
-                </Text>
-              </Pressable>
-            ))}
-          </View>
-        </View>
-      </ScrollView>
+      <SearchDiscovery
+        bottomSpace={contentBottomSpace}
+        categories={categories}
+        colors={colors}
+        onCategoryPress={onCategoryPress}
+        onClearRecentSearches={onClearRecentSearches}
+        onRecentSearch={onRecentSearch}
+        recentSearches={recentSearches}
+      />
     );
   }
   if (invalidFilters)
@@ -264,11 +201,7 @@ export default function SearchScreenBody({
 
   return (
     <SearchResultsList
-      bottomSpace={
-        isKeyboardVisible
-          ? keyboardHeight + Math.max(100, bottomSpace)
-          : Math.max(100 + insetsBottom, bottomSpace)
-      }
+      bottomSpace={contentBottomSpace}
       colors={colors}
       committedQuery={committedQuery}
       isLoadingMore={isLoadingMore}

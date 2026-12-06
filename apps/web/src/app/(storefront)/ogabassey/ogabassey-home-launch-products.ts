@@ -5,6 +5,7 @@ import {
   OGABASSEY_PINNED_LAUNCH_SLUGS,
   selectLaunchProducts,
 } from '@baci/shared/storefront';
+import { cache } from 'react';
 import { mapHomeProductsToTemplateProducts } from '@/app/(storefront)/ogabassey/ogabassey-home-product-adapter';
 import { mapStorefrontProductsToOgabasseyProducts } from '@/components/storefront/ogabassey/home-product-feed';
 import type { Product } from '@/components/storefront/ogabassey/types';
@@ -82,10 +83,7 @@ export function selectOgabasseyLaunchProducts({
  * Hero falls back to its empty geometry — and never take down the awaiting hero
  * section or homepage. Both legs are caught so this function never rejects.
  */
-export async function loadOgabasseyLaunchProducts(
-  merchantId: string,
-  currency?: CurrencyConfig
-): Promise<Product[]> {
+export const loadOgabasseyLaunchRows = cache(async (merchantId: string) => {
   const [launchCandidateRows, pinnedProductRows] = await Promise.all([
     getCachedStorefrontLaunchProducts(merchantId).catch((error) => {
       console.error('Failed to load launch candidate products', { error });
@@ -100,9 +98,16 @@ export async function loadOgabasseyLaunchProducts(
     }),
   ]);
 
-  return selectOgabasseyLaunchProducts({
+  return {
     launchCandidateRows: launchCandidateRows || [],
     pinnedProductRows: pinnedProductRows || [],
-    currency,
-  });
+  };
+});
+
+export async function loadOgabasseyLaunchProducts(
+  merchantId: string,
+  currency?: CurrencyConfig
+): Promise<Product[]> {
+  const rows = await loadOgabasseyLaunchRows(merchantId);
+  return selectOgabasseyLaunchProducts({ ...rows, currency });
 }

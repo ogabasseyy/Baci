@@ -1,0 +1,159 @@
+.ogabassey-wallet,
+.wallet-savings {
+  --wallet-paper: var(--store-background, hsl(var(--background)));
+  --wallet-ink: var(--store-background-text, hsl(var(--foreground)));
+  --wallet-card: color-mix(in srgb, var(--wallet-paper) 96%, var(--wallet-ink));
+  --wallet-muted: color-mix(
+    in srgb,
+    var(--wallet-ink) 75%,
+    var(--wallet-paper)
+  );
+  --wallet-line: var(--store-border, hsl(var(--border)));
+  --wallet-soft: var(--store-secondary, hsl(var(--secondary)));
+  --wallet-on-soft: var(
+    --store-secondary-text,
+    hsl(var(--secondary-foreground))
+  );
+  --wallet-primary: var(--store-primary, hsl(var(--primary)));
+  --wallet-accent: var(--store-accent, var(--wallet-primary));
+  --wallet-on-primary: var(
+    --store-primary-text,
+    hsl(var(--primary-foreground))
+  );
+  background: var(--wallet-paper);
+  color: var(--wallet-ink);
+}
+
+.ogabassey-wallet .wallet-heading,
+.wallet-savings > h2 {
+  font-size: clamp(1.6rem, 3vw, 2.5rem);
+  line-height: 1.15;
+  letter-spacing: -0.035em;
+}
+
+.ogabassey-wallet .wallet-balance {
+  background: var(--wallet-soft);
+  color: var(--wallet-on-soft);
+  border: 1px solid var(--wallet-line);
+}
+
+.wallet-balance .wallet-balance-label {
+  color: var(--wallet-on-soft);
+}
+
+.wallet-balance .wallet-balance-amount {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.035em;
+  overflow-wrap: anywhere;
+}
+
+.ogabassey-wallet .wallet-fund {
+  background: var(--wallet-primary);
+  color: var(--wallet-on-primary);
+  min-height: 48px;
+}
+
+.ogabassey-wallet .wallet-fund:hover {
+  background: color-mix(
+    in srgb,
+    var(--wallet-primary) 85%,
+    var(--wallet-paper)
+  );
+}
+
+.ogabassey-wallet :is(.bg-white, .bg-card),
+.wallet-savings-local .bg-store-background,
+.wallet-savings section > .bg-store-background,
+.wallet-savings > div > .bg-store-background {
+  background: var(--wallet-card);
+  color: var(--wallet-ink);
+}
+
+.ogabassey-wallet :is(.bg-gray-50, .bg-gray-100),
+.ogabassey-wallet .wallet-transaction:hover {
+  background: var(--wallet-soft);
+}
+
+.ogabassey-wallet :is(.text-gray-900, .text-gray-800) {
+  color: var(--wallet-ink);
+}
+
+.ogabassey-wallet
+  :is(.text-gray-400, .text-gray-500, .text-gray-600, .text-gray-700) {
+  color: var(--wallet-muted);
+}
+
+.ogabassey-wallet :is(.border-gray-100, .border-gray-200),
+.wallet-savings :is(.border, .border-b) {
+  border-color: var(--wallet-line);
+}
+
+.ogabassey-wallet .wallet-heading .text-red-600 {
+  color: var(--wallet-accent);
+}
+
+.ogabassey-wallet .wallet-panel {
+  border-color: var(--ogabassey-ticket-border, var(--wallet-line));
+  border-radius: var(--ogabassey-ticket-radius, 1.25rem);
+  box-shadow: none;
+}
+
+.ogabassey-wallet .wallet-transaction :is(.bg-green-100, .bg-red-100) {
+  background: var(--wallet-soft);
+}
+
+.ogabassey-wallet .wallet-transaction .text-green-600 {
+  color: var(--store-success-text, var(--wallet-ink));
+}
+
+.ogabassey-wallet .wallet-transaction .text-red-600 {
+  color: var(--wallet-accent);
+}
+
+.wallet-savings {
+  padding: clamp(16px, 3vw, 32px);
+}
+
+.wallet-savings :is(section, fieldset) > .bg-store-background {
+  border: 1px solid var(--wallet-line);
+  border-radius: 20px;
+}
+
+.wallet-savings :is(.bg-store-background, .text-store-background-text) {
+  color: var(--wallet-ink);
+}
+
+.wallet-savings :is(input:not([type="checkbox"], [type="radio"]), select) {
+  background: var(--wallet-card);
+  color: var(--wallet-ink);
+  border-color: var(--wallet-line);
+}
+
+:is(.ogabassey-wallet, .wallet-savings)
+  :is(button, a, input, select):focus-visible {
+  outline: 2px solid var(--wallet-accent);
+  outline-offset: 3px;
+}
+
+.ogabassey-wallet .wallet-funding > div {
+  background: var(--wallet-card);
+  border-color: var(--wallet-line);
+  border-radius: 20px;
+}
+
+.ogabassey-wallet .wallet-funding .text-store-primary {
+  color: var(--wallet-accent);
+}
+
+.wallet-savings [aria-label="Customer savings"] dl:last-of-type {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
+  gap: 12px;
+}
+
+.wallet-savings [aria-label="Customer savings"] dl:last-of-type > div {
+  margin: 0;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--wallet-soft);
+}

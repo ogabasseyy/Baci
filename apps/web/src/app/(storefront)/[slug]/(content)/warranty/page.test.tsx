@@ -89,6 +89,26 @@ describe('warranty page', () => {
     });
   });
 
+  it('renders the approved Ogabassey warranty content from the actual route', async () => {
+    vi.mocked(getRequestScopedMerchant).mockResolvedValue(trustMerchant);
+    const { WarrantyPageContent } = await import('./warranty-page-content');
+    render(
+      await WarrantyPageContent({
+        params: Promise.resolve({ slug: 'ogabassey' }),
+      })
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'How warranty support works' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/one-year Ogabassey store warranty/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/damage caused by a power surge/i)
+    ).toBeInTheDocument();
+  });
+
   it('returns canonical metadata for a merchant with warranty coverage', async () => {
     vi.mocked(getRequestScopedMerchant).mockResolvedValue(trustMerchant);
     const { generateMetadata } = await import('./page');

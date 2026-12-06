@@ -44,11 +44,11 @@ vi.mock('./storefront-deferred-overlay-chrome', () => ({
   StorefrontDeferredOverlayChrome: () => null,
 }));
 
-import { OgabasseyLayoutChrome } from './storefront-layout-chrome';
+import { StorefrontChromeRuntime } from './storefront-chrome-runtime';
 
-describe('OgabasseyLayoutChrome fallback footer touch targets', () => {
+describe('StorefrontChromeRuntime fallback footer touch targets', () => {
   it('gives semantic fallback footer links at least 24x24px target classes', () => {
-    render(<OgabasseyLayoutChrome basePath="" section="footer" />);
+    render(<StorefrontChromeRuntime basePath="" section="footer" />);
 
     for (const name of ['About Us', 'Blog', 'FAQ']) {
       expect(screen.getByRole('link', { name })).toHaveClass(

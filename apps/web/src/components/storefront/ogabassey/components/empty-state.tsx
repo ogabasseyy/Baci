@@ -43,7 +43,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full"
       >
-        <circle cx="100" cy="100" r="90" fill="#F9FAFB" />
+        <circle cx="100" cy="100" r="90" fill="var(--store-secondary, #F9FAFB)" />
         <path
           d="M65 65H135L128 115H72L65 65Z"
           stroke="#E5E7EB"
@@ -91,7 +91,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full"
       >
-        <circle cx="100" cy="100" r="90" fill="#F9FAFB" />
+        <circle cx="100" cy="100" r="90" fill="var(--store-secondary, #F9FAFB)" />
         {/* Wishlist Board */}
         <rect
           x="60"
@@ -153,7 +153,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full"
       >
-        <circle cx="100" cy="100" r="90" fill="#F9FAFB" />
+        <circle cx="100" cy="100" r="90" fill="var(--store-secondary, #F9FAFB)" />
         <circle cx="90" cy="90" r="35" stroke="#E5E7EB" strokeWidth="4" />
         <path
           d="M115 115L145 145"
@@ -186,7 +186,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full"
       >
-        <circle cx="100" cy="100" r="90" fill="#F9FAFB" />
+        <circle cx="100" cy="100" r="90" fill="var(--store-secondary, #F9FAFB)" />
         <rect
           x="55"
           y="70"
@@ -229,7 +229,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full"
       >
-        <circle cx="100" cy="100" r="90" fill="#F9FAFB" />
+        <circle cx="100" cy="100" r="90" fill="var(--store-secondary, #F9FAFB)" />
         {/* Package Box */}
         <path
           d="M50 80L100 105L150 80L100 55L50 80Z"
@@ -283,7 +283,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full"
       >
-        <circle cx="100" cy="100" r="90" fill="#F9FAFB" />
+        <circle cx="100" cy="100" r="90" fill="var(--store-secondary, #F9FAFB)" />
         <circle cx="100" cy="100" r="40" stroke="#E5E7EB" strokeWidth="4" />
         <path
           d="M100 75V100L115 115"
@@ -310,7 +310,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full"
       >
-        <circle cx="100" cy="100" r="90" fill="#F9FAFB" />
+        <circle cx="100" cy="100" r="90" fill="var(--store-secondary, #F9FAFB)" />
         <path
           d="M100 60L112 85H140L118 102L126 128L100 112L74 128L82 102L60 85H88L100 60Z"
           stroke="#E5E7EB"
@@ -343,7 +343,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full"
       >
-        <circle cx="100" cy="100" r="90" fill="#F9FAFB" />
+        <circle cx="100" cy="100" r="90" fill="var(--store-secondary, #F9FAFB)" />
         <path
           d="M100 150C100 150 135 115 135 85C135 65.67 119.33 50 100 50C80.67 50 65 65.67 65 85C65 115 100 150 100 150Z"
           fill="white"
@@ -375,7 +375,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full"
       >
-        <circle cx="100" cy="100" r="90" fill="#F9FAFB" />
+        <circle cx="100" cy="100" r="90" fill="var(--store-secondary, #F9FAFB)" />
         <path
           d="M100 50V40M100 150C100 155.523 95.523 160 90 160H110C104.477 160 100 155.523 100 150ZM65 130V90C65 70.67 80.67 55 100 55C119.33 55 135 70.67 135 90V130L145 140H55L65 130Z"
           fill="white"
@@ -407,7 +407,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         xmlns="http://www.w3.org/2000/svg"
         className="w-full h-full"
       >
-        <circle cx="100" cy="100" r="90" fill="#F9FAFB" />
+        <circle cx="100" cy="100" r="90" fill="var(--store-secondary, #F9FAFB)" />
         <rect
           x="65"
           y="70"

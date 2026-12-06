@@ -1,10 +1,7 @@
 // @vitest-environment jsdom
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import {
-  OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
-  OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
-} from '@/components/storefront/ogabassey/config/product-media';
+import { OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH } from '@/components/storefront/ogabassey/config/product-media';
 
 vi.mock('server-only', () => ({}));
 
@@ -28,26 +25,11 @@ vi.mock('react-dom', async (importOriginal) => {
   };
 });
 
-import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
+import { OgabasseyPdpCriticalProductImage } from '@/components/storefront/ogabassey/pdp/critical-product-image';
 import { preloadOgabasseyPdpProductResources } from './ogabassey-pdp-product-resource-hints';
 
 const CDN_PRODUCT_IMAGE =
   'https://cdn.ogabassey.com/core-assets/products/z-fold-7.avif';
-
-/** Case-insensitive extraction of the AVIF `<source>`'s srcset from markup. */
-function extractAvifSourceSrcSet(markup: string): string {
-  const match = markup.match(
-    /<source[^>]*type="image\/avif"[^>]*\ssrcset="([^"]*)"/i
-  );
-  // React may serialize the attributes in either order — try the reverse too.
-  if (match?.[1]) {
-    return match[1];
-  }
-  const reverse = markup.match(
-    /<source[^>]*\ssrcset="([^"]*)"[^>]*type="image\/avif"/i
-  );
-  return reverse?.[1] ?? '';
-}
 
 describe('OgaBassey PDP image preload-vs-render parity', () => {
   beforeEach(() => {
@@ -57,30 +39,52 @@ describe('OgaBassey PDP image preload-vs-render parity', () => {
   it('renders and preloads a byte-identical AVIF srcSet through the shared builders', () => {
     // RENDER side: what the PDP hero <picture> paints for AVIF-capable browsers.
     const markup = renderToStaticMarkup(
-      <CdnFormatImage
-        alt=""
-        fill
-        quality={OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY}
-        sizes={OGABASSEY_PDP_PRIMARY_IMAGE_SIZES}
-        src={CDN_PRODUCT_IMAGE}
+      <OgabasseyPdpCriticalProductImage
+        alt="Galaxy"
+        fallbackImage={CDN_PRODUCT_IMAGE}
       />
     );
-    const renderedAvifSrcSet = extractAvifSourceSrcSet(markup);
 
     // PRELOAD side: the resource-hint the shell emits for the same image.
     preloadOgabasseyPdpProductResources({ src: CDN_PRODUCT_IMAGE });
     expect(preloadMock).toHaveBeenCalledTimes(1);
-    const [, options] = preloadMock.mock.calls[0] as [
+    const [href, options] = preloadMock.mock.calls[0] as [
       string,
-      { imageSrcSet?: string; type?: string },
+      { imageSizes?: string; imageSrcSet?: string; type?: string },
     ];
     const preloadedAvifSrcSet = options.imageSrcSet ?? '';
 
     // Both sides must be non-empty explicit AVIF, and byte-identical.
-    expect(renderedAvifSrcSet).not.toBe('');
+    // A storefront-relative photo would route cache misses through a function.
+    const picture = new DOMParser().parseFromString(markup, 'text/html');
+    const source = picture.querySelector('source[type="image/avif"]');
+    const renderedAvifSrcSet = source?.getAttribute('srcset') ?? '';
+    const fallback = picture.querySelector('img');
+    expect(source?.getAttribute('sizes')).toBe(options.imageSizes);
+    const cdn = new URL(CDN_PRODUCT_IMAGE).origin;
+    expect(new URL(href).origin).toBe(cdn);
+    expect(new URL(fallback?.getAttribute('src') ?? '').origin).toBe(cdn);
+    for (const set of [
+      renderedAvifSrcSet,
+      fallback?.getAttribute('srcset') ?? '',
+    ]) {
+      for (const candidate of set.split(/,\s+/)) {
+        const [url] = candidate.trim().split(/\s+/);
+        expect(new URL(url).origin).toBe(cdn);
+      }
+    }
     expect(renderedAvifSrcSet).toContain('format=avif');
     expect(options.type).toBe('image/avif');
     expect(preloadedAvifSrcSet).toBe(renderedAvifSrcSet);
+    const widths = Array.from(
+      renderedAvifSrcSet.matchAll(/ (\d+)w(?:,|$)/g),
+      ([, width]) => Number(width)
+    );
+    expect(Math.min(...widths)).toBeGreaterThanOrEqual(
+      OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH
+    );
+    expect(widths).toContain(640);
+    expect(Math.max(...widths)).toBeGreaterThan(1080);
 
     // Neither side may reintroduce the poisonable auto/jpeg cache keys.
     for (const srcSet of [renderedAvifSrcSet, preloadedAvifSrcSet]) {

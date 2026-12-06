@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -21,7 +21,7 @@ const commerce = vi.hoisted(
   () => ({ value: null }) as { value: { productForCart: { image: string } } | null }
 );
 
-vi.mock('./critical-commerce-state.client', () => ({
+vi.mock('./critical-commerce-state-context.client', () => ({
   useOptionalOgabasseyPdpCriticalCommerce: () => commerce.value,
   useOgabasseyPdpCriticalCommerce: () => commerce.value,
   OgabasseyPdpCriticalCommerceProvider: ({
@@ -31,7 +31,7 @@ vi.mock('./critical-commerce-state.client', () => ({
   }) => children,
 }));
 
-import { OgabasseyPdpCriticalProductImage } from './critical-commerce.client';
+import { OgabasseyPdpCriticalProductImage } from './critical-product-image';
 
 const VARIANT_IMAGE = 'https://cdn.ogabassey.com/variant.avif';
 const BASE_IMAGE = 'https://cdn.ogabassey.com/base.avif';
@@ -44,6 +44,7 @@ describe('OgabasseyPdpCriticalProductImage', () => {
       <OgabasseyPdpCriticalProductImage
         alt="Test phone"
         fallbackImage={BASE_IMAGE}
+        initialImage={VARIANT_IMAGE}
       />
     );
 
@@ -53,33 +54,33 @@ describe('OgabasseyPdpCriticalProductImage', () => {
     );
   });
 
-  it('removes the image instead of reusing a known-broken source when all candidates fail', () => {
+  it('removes the image instead of reusing a known-broken source when all candidates fail', async () => {
     commerce.value = { productForCart: { image: VARIANT_IMAGE } };
 
     render(
       <OgabasseyPdpCriticalProductImage
         alt="Test phone"
         fallbackImage={BASE_IMAGE}
+        initialImage={VARIANT_IMAGE}
       />
     );
 
     act(() => {
       fireEvent.error(screen.getByAltText('Test phone'));
     });
-    act(() => {
-      fireEvent.error(screen.getByAltText('Test phone'));
-    });
+    fireEvent.error(await screen.findByAltText('Test phone'));
 
     expect(screen.queryByAltText('Test phone')).not.toBeInTheDocument();
   });
 
-  it('falls back to the base image when the above-the-fold image 404s', () => {
+  it('falls back to the base image when the above-the-fold image 404s', async () => {
     commerce.value = { productForCart: { image: VARIANT_IMAGE } };
 
     render(
       <OgabasseyPdpCriticalProductImage
         alt="Test phone"
         fallbackImage={BASE_IMAGE}
+        initialImage={VARIANT_IMAGE}
       />
     );
 
@@ -92,9 +93,76 @@ describe('OgabasseyPdpCriticalProductImage', () => {
       fireEvent.error(image);
     });
 
-    expect(screen.getByAltText('Test phone')).toHaveAttribute(
-      'src',
-      BASE_IMAGE
-    );
+    await waitFor(() => {
+      expect(screen.getByAltText('Test phone')).toHaveAttribute('src', BASE_IMAGE);
+    });
+  });
+
+  it('renders an inline non-AVIF fallback img when AVIF initial image fails and variant chunk import rejects', async () => {
+    const cdnVariant =
+      'https://cdn.ogabassey.com/core-assets/products/pixel-9-pro-variant.avif';
+    const cdnFallback =
+      'https://cdn.ogabassey.com/core-assets/products/pixel-9-pro-base.avif';
+    commerce.value = { productForCart: { image: cdnVariant } };
+
+    vi.resetModules();
+    vi.doMock('./critical-product-image-variant.client', () => {
+      throw new Error('ChunkLoadError: failed to load variant image chunk');
+    });
+
+    try {
+      const { OgabasseyPdpCriticalProductImage: IsolatedProductImage } =
+        await import('./critical-product-image');
+
+      render(
+        <IsolatedProductImage
+          alt="Pixel 9 Pro"
+          fallbackImage={cdnFallback}
+          initialImage={cdnVariant}
+        />
+      );
+
+      const initial = screen.getByAltText('Pixel 9 Pro');
+      Object.defineProperty(initial, 'currentSrc', {
+        configurable: true,
+        value:
+          'https://cdn.ogabassey.com/image/width=640,quality=35,format=avif/core-assets/products/pixel-9-pro-variant.avif',
+      });
+
+      act(() => {
+        fireEvent.error(initial);
+      });
+
+      const inlineFallback = await screen.findByAltText('Pixel 9 Pro');
+      expect(inlineFallback).toHaveAttribute(
+        'src',
+        'https://cdn.ogabassey.com/image/width=750,quality=35,format=jpeg/core-assets/products/pixel-9-pro-variant.avif'
+      );
+      expect(inlineFallback.closest('picture')).toBeNull();
+      expect(inlineFallback).toHaveStyle({
+        position: 'absolute',
+        width: '100%',
+        height: '100%',
+      });
+
+      act(() => {
+        fireEvent.error(inlineFallback);
+      });
+
+      const baseFallback = await screen.findByAltText('Pixel 9 Pro');
+      expect(baseFallback).toHaveAttribute(
+        'src',
+        'https://cdn.ogabassey.com/image/width=750,quality=35,format=jpeg/core-assets/products/pixel-9-pro-base.avif'
+      );
+
+      act(() => {
+        fireEvent.error(baseFallback);
+      });
+
+      expect(screen.queryByAltText('Pixel 9 Pro')).not.toBeInTheDocument();
+    } finally {
+      vi.doUnmock('./critical-product-image-variant.client');
+      vi.resetModules();
+    }
   });
 });

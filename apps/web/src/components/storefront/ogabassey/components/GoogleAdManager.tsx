@@ -4,11 +4,11 @@ import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { useCookieConsent } from '@/components/storefront/use-cookie-consent';
 import { useDeferredActivation } from './deferred-shell-feature';
-import { setGoogleAdManagerPath } from './google-ad-bootstrap';
+import { setGoogleAdManagerPath } from './gpt-tag-configuration';
 import { observeGptPageLifecycle } from './gpt-page-lifecycle';
 import { isEditorialOutOfPageRoute } from './is-editorial-out-of-page-route';
 import { isOgabasseyAdTenant } from './is-ogabassey-ad-tenant';
-import { mountEditorialOutOfPageAds } from './mount-editorial-out-of-page-ads';
+import type { MountEditorialOutOfPageAdsOptions } from './mount-editorial-out-of-page-ads';
 
 // Matches `useCookieConsentController`'s 200ms close animation + 50ms buffer so
 // the bottom anchor never overlaps a closing consent dialog.
@@ -16,6 +16,24 @@ const COOKIE_CONSENT_CLOSE_SETTLE_MS = 250;
 
 interface GoogleAdManagerProps {
   merchantSlug?: string | null;
+}
+
+function mountDeferredEditorialAds(options: MountEditorialOutOfPageAdsOptions) {
+  let disposed = false;
+  let cleanup: (() => void) | undefined;
+
+  void import('./mount-editorial-out-of-page-ads')
+    .then(({ mountEditorialOutOfPageAds }) => {
+      if (!disposed) cleanup = mountEditorialOutOfPageAds(options);
+    })
+    .catch(() => {
+      // Editorial ads are optional when the chunk is unavailable.
+    });
+
+  return () => {
+    disposed = true;
+    cleanup?.();
+  };
 }
 
 export const GoogleAdManager = ({ merchantSlug }: GoogleAdManagerProps) => {
@@ -45,7 +63,7 @@ export const GoogleAdManager = ({ merchantSlug }: GoogleAdManagerProps) => {
       return;
     }
 
-    return mountEditorialOutOfPageAds({
+    return mountDeferredEditorialAds({
       includeAnchor: false,
       includeInterstitial: true,
     });
@@ -62,7 +80,7 @@ export const GoogleAdManager = ({ merchantSlug }: GoogleAdManagerProps) => {
 
     let cleanupAnchor: (() => void) | undefined;
     const timer = window.setTimeout(() => {
-      cleanupAnchor = mountEditorialOutOfPageAds({
+      cleanupAnchor = mountDeferredEditorialAds({
         includeAnchor: true,
         includeInterstitial: false,
       });

@@ -2,7 +2,6 @@ import '@/app/(storefront)/storefront-pdp-critical.css';
 import '@/app/(storefront)/storefront-pdp-critical-summary.css';
 import '@/app/(storefront)/storefront-pdp-critical-summary-dark.css';
 import '@/app/(storefront)/storefront-pdp-description-critical.css';
-import '@/app/(storefront)/storefront-pdp-semantic.css';
 import type { Metadata } from 'next';
 import { notFound, permanentRedirect } from 'next/navigation';
 import { type ReactNode, Suspense } from 'react';
@@ -10,6 +9,7 @@ import { StorefrontRouteNotFoundContent } from '@/app/(storefront)/[slug]/storef
 import { getStorefrontShellSnapshotBase } from '@/app/(storefront)/[slug]/storefront-shell-snapshot';
 import { OgabasseyPdpProductLcpSkeleton } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-lcp-skeleton';
 import { preloadOgabasseyPdpProductResources } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-resource-hints';
+import { StorefrontPdpSemanticStyle } from '@/app/(storefront)/storefront-pdp-semantic-style';
 import { JsonLd } from '@/components/seo/json-ld';
 import { ExperienceServerBoundary } from '@/components/storefront/experience/experience-server-boundary';
 import { OgabasseyPdpBelowFoldIsland } from '@/components/storefront/ogabassey/pdp/client-islands';
@@ -448,6 +448,7 @@ async function CategoryProductPageContent({
 
   return (
     <>
+      <StorefrontPdpSemanticStyle />
       <JsonLd data={productSchema} />
       <JsonLd data={breadcrumbSchema} />
       {genericRouteSummary}
@@ -695,6 +696,7 @@ export default async function CategoryProductPage({
             basePathPromise={criticalBasePathPromise}
             currency={criticalCurrency ?? undefined}
             fallbackImage={criticalFallbackProductImage}
+            initialImage={pagePreloadProductImage}
             product={criticalCommerceContext.product}
             summaryCommerce={<OgabasseyPdpCriticalCommerceSummary />}
           >

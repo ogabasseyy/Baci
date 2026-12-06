@@ -1,13 +1,23 @@
 import { type ReactNode, Suspense } from 'react';
-
-type CategoryProductLayoutProps = {
-  children: ReactNode;
-};
+import {
+  type ProductParams,
+  ResponsiveProductImageHint,
+} from './responsive-product-image-hint';
 
 export default function CategoryProductLayout({
   children,
-}: CategoryProductLayoutProps) {
-  // The document preflight can return an HTTP 308 before the App Router.
-  // Router requests and preflight misses still resolve their destination here.
-  return <Suspense fallback={null}>{children}</Suspense>;
+  params,
+}: {
+  children: ReactNode;
+  params: ProductParams;
+}) {
+  return (
+    <>
+      <Suspense fallback={null}>
+        <ResponsiveProductImageHint params={params} />
+      </Suspense>
+      {/* Cold routes and preflight misses can suspend before the page's own boundary. */}
+      <Suspense fallback={null}>{children}</Suspense>
+    </>
+  );
 }

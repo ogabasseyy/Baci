@@ -1,3 +1,5 @@
+import { LIVENESS_TTL } from './slug-liveness-ttl';
+
 /**
  * Reverse domain cache ownership (domain -> slug, including cached misses).
  * Split out of domain-cache-simple so that module stays under the 300-line
@@ -16,6 +18,18 @@ interface ReverseCacheEntry {
 
 /** Shared with domain-cache-simple; exported so tests can seed entries. */
 export const reverseDomainCache = new Map<string, ReverseCacheEntry>();
+
+/**
+ * The reverse database RPC joins the current merchant row. Reuse that proof
+ * only within the existing slug liveness window. Edge Config never populates
+ * this map, and domain changes and slug renames invalidate its records.
+ */
+export function isRecentlyConfirmedDomainSlug(domain: string, slug: string) {
+  const entry = reverseDomainCache.get(normalizeDomain(domain));
+  if (!entry || entry.slug !== slug) return false;
+  const age = Date.now() - entry.timestamp;
+  return age >= 0 && age < LIVENESS_TTL;
+}
 
 /**
  * Synchronous check for a recently observed unmapped custom domain.

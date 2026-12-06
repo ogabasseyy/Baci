@@ -191,7 +191,7 @@ describe('storefront layout experience runtime bridge', () => {
         await Promise.resolve();
       });
 
-      expect(screen.getByTestId('experience-shell')).toBeInTheDocument();
+      expect(await screen.findByTestId('experience-shell')).toBeInTheDocument();
 
       await waitFor(() => {
         expect(screen.getByTestId('experience-shell')).toHaveAttribute(

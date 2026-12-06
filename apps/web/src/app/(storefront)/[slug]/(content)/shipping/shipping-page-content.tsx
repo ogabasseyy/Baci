@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { JsonLd } from '@/components/seo/json-ld';
 import { TrustPolicyPageClient } from '@/components/storefront/trust/trust-policy-page-client';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { getContactHref, getTrustRouteContext } from '../trust-route-context';
 
@@ -53,6 +54,7 @@ export async function ShippingPageContent({ params }: PageProps) {
       <JsonLd data={jsonLd} />
       <TrustPolicyPageClient
         kind="shipping"
+        ogabasseyLayout={context.merchant.template_id === OGABASSEY_TEMPLATE_ID}
         merchantName={context.merchant.business_name}
         contactHref={getContactHref(context.merchant, context.baseUrl)}
         trustProfile={context.trustProfile}

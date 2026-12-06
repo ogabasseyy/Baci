@@ -15,15 +15,14 @@ interface UseHomeSearchControlsInput {
 }
 
 /**
- * Owns the home search overlay state and the submit path to `/search`.
- * Short queries stay in the input with a minimum-length hint; valid
- * submissions close the dropdown, release input focus, and navigate once.
+ * Opens the keyboard-aware search screen directly from Home. The overlay
+ * remains available as an explicit build-time fallback.
  */
 export function useHomeSearchControls({
   isFocused,
   onSearchOpen,
-  useSearchComposer = process.env.EXPO_PUBLIC_SEARCH_COMPOSER_ENABLED ===
-    'true',
+  useSearchComposer = process.env.EXPO_PUBLIC_SEARCH_COMPOSER_ENABLED !==
+    'false',
 }: UseHomeSearchControlsInput) {
   const searchVisibleShared = useSharedValue(false);
   const [searchVisible, setSearchVisible] = useState(false);

@@ -49,7 +49,7 @@ export function CategoryHubSections({
   return (
     <section
       aria-label="Category hub sections"
-      className="max-w-[1400px] mx-auto px-4 md:px-6 mt-16 border-t border-store-background-text/10 pt-16 content-auto [contain-intrinsic-size:1400px_900px]"
+      className="max-w-[1400px] mx-auto px-4 md:px-6 mt-16 border-t border-store-background-text/10 pt-16"
     >
       <div className="space-y-8">
         {hasIntro ? (

@@ -1,0 +1,154 @@
+.oga-legal-policy {
+  --policy-anchor-offset: 9rem;
+}
+
+.oga-legal-hero .oga-legal-subtitle {
+  margin-top: 0.75rem;
+  font-weight: 650;
+}
+
+.oga-legal-hero .oga-legal-intro {
+  margin-top: 1.25rem;
+  line-height: 1.7;
+}
+
+.oga-legal-layout {
+  display: grid;
+  gap: clamp(1rem, 2vw, 1.5rem);
+  margin-top: clamp(1rem, 2vw, 1.5rem);
+}
+
+.oga-legal-nav,
+.oga-legal-section {
+  min-width: 0;
+  padding: clamp(1rem, 2vw, 1.75rem);
+  border: 1px solid var(--policy-line);
+  border-radius: 1.25rem;
+  background: var(--policy-card);
+  overflow-wrap: anywhere;
+}
+
+.oga-legal-nav p {
+  margin-bottom: 0.5rem;
+  font-weight: 750;
+}
+
+.oga-legal-nav ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+  column-gap: 0.5rem;
+}
+
+.oga-legal-nav a {
+  display: flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0.375rem 0.625rem;
+  border-radius: 0.5rem;
+  color: var(--policy-muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.oga-legal-nav a:hover {
+  color: var(--policy-accent);
+  background: var(--policy-soft);
+}
+
+.oga-legal-content {
+  display: grid;
+  gap: clamp(0.875rem, 2vw, 1.25rem);
+  min-width: 0;
+}
+
+.oga-legal-section {
+  color: var(--policy-muted);
+  line-height: 1.7;
+}
+
+.oga-legal-section[data-tone="highlight"] {
+  background: var(--policy-soft);
+}
+
+.oga-legal-section > h2 {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+  scroll-margin-top: var(--policy-anchor-offset);
+}
+
+.oga-legal-section > h2:target {
+  color: var(--policy-accent);
+}
+
+.oga-legal-section-icon {
+  display: grid;
+  flex: 0 0 2.5rem;
+  height: 2.5rem;
+  place-items: center;
+  border: 1px solid var(--policy-line);
+  border-radius: 0.75rem;
+  background: var(--policy-soft);
+  color: var(--policy-accent);
+}
+
+.oga-legal-section :is(p, ul, ol) {
+  max-width: 76ch;
+}
+
+.oga-legal-section strong {
+  color: var(--policy-ink);
+}
+
+.oga-legal-section a {
+  color: var(--policy-accent);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+}
+
+.oga-legal-section :is(ul, ol) {
+  padding-inline-start: 1.3rem;
+}
+
+.oga-legal-section ul {
+  list-style: disc;
+}
+
+.oga-legal-section ol {
+  list-style: decimal;
+}
+
+.oga-legal-contact {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1.25rem;
+  margin-top: 0.75rem;
+}
+
+.oga-legal-custom {
+  --tw-prose-body: var(--policy-muted);
+  --tw-prose-headings: var(--policy-ink);
+  --tw-prose-bold: var(--policy-ink);
+  --tw-prose-links: var(--policy-accent);
+  --tw-prose-bullets: var(--policy-muted);
+  --tw-prose-counters: var(--policy-muted);
+}
+
+@media (min-width: 60rem) {
+  .oga-legal-layout:has(.oga-legal-nav) {
+    grid-template-columns: minmax(14rem, 1fr) minmax(0, 3.25fr);
+    align-items: start;
+  }
+
+  .oga-legal-nav {
+    position: sticky;
+    top: var(--policy-anchor-offset);
+    max-height: calc(100dvh - var(--policy-anchor-offset) - 1rem);
+    overflow: auto;
+  }
+
+  .oga-legal-nav ul {
+    grid-template-columns: 1fr;
+  }
+}

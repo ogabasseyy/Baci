@@ -197,3 +197,24 @@ it('accepts provider JSON fences while rejecting any extra action', async () => 
     .map((l) => JSON.parse(l));
   expect(frames[1].event.kind).toBe('proposal');
 });
+
+it('streams a follow-up refinement scoped to the submitted catalogue query', async () => {
+  const query = 'iphone 14';
+  const question = 'Which ones are under ₦500,000?';
+  const response = await POST(request({ ...input, query, question }));
+  expect(response.status).toBe(200);
+  const frames = (await response.text())
+    .trim()
+    .split('\n')
+    .map((line) => JSON.parse(line));
+  expect(frames.map((frame) => frame.event.kind)).toEqual([
+    'status',
+    'proposal',
+    'done',
+  ]);
+  expect(frames[1].event.proposal.query).toBe(query);
+  expect(JSON.parse(mocks.generate.mock.calls[0][0].prompt)).toEqual({
+    query,
+    question,
+  });
+});

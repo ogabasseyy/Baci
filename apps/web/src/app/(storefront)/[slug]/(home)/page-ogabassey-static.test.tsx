@@ -77,17 +77,30 @@ vi.mock('@/lib/cached-data', () => ({
   getRequestScopedMerchant: vi.fn(),
 }));
 
+type AsyncRouteElement = {
+  type: (props: { params: Promise<{ slug: string }> }) => Promise<ReactNode>;
+  props: { params: Promise<{ slug: string }> };
+};
+
 async function renderStorefrontPage(slug: string) {
   const { default: StorefrontPage } = await import('./page');
   const ui = StorefrontPage({
     params: Promise.resolve({ slug }),
   });
-  const routeElement = ui.props.children[1].props.children as {
-    type: (props: { params: Promise<{ slug: string }> }) => Promise<unknown>;
-    props: { params: Promise<{ slug: string }> };
-  };
+  const route = ui.props.children[1] as AsyncRouteElement;
+  const content = await route.type(route.props);
 
-  render((await routeElement.type(routeElement.props)) as ReactNode);
+  if (slug === 'another-shop') {
+    expect(content).toMatchObject({
+      type: Suspense,
+      props: { fallback: null },
+    });
+    const generic = (content as { props: { children: AsyncRouteElement } })
+      .props.children;
+    render(await generic.type(generic.props));
+  } else {
+    render(content);
+  }
 }
 
 describe('OgaBassey dynamic homepage routing', () => {
@@ -156,7 +169,7 @@ describe('OgaBassey dynamic homepage routing', () => {
     expect(screen.getByText('OgaBassey static home root')).toBeInTheDocument();
   });
 
-  it('does not await params in the page — children behind Suspense do', async () => {
+  it('keeps the homepage route outside the generic storefront Suspense boundary', async () => {
     const { default: StorefrontPage } = await import('./page');
     const { OgabasseyHomeCommittedLcp } = await import(
       './ogabassey-home-committed-lcp'
@@ -166,12 +179,12 @@ describe('OgaBassey dynamic homepage routing', () => {
     });
     const params = { then } as unknown as Promise<{ slug: string }>;
     const ui = StorefrontPage({ params });
-    const [committedLcp, routeBoundary] = ui.props.children;
+    const [committedLcp, route] = ui.props.children;
 
     expect(ui.type).toBe(Fragment);
     expect(committedLcp.type).toBe(OgabasseyHomeCommittedLcp);
-    expect(routeBoundary.type).toBe(Suspense);
-    expect(routeBoundary.props.fallback).toBeNull();
+    expect(route.type).not.toBe(Suspense);
+    expect(route.props.params).toBe(params);
     expect(then).not.toHaveBeenCalled();
   });
 });

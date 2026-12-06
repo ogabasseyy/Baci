@@ -58,14 +58,20 @@ describe('storefront CSS partitioning (route sheets)', () => {
     }
   });
 
-  it('loads OgaBassey below-fold PDP styles through the deferred PDP stylesheet', () => {
+  it('ships semantic styles with the below-fold server markup and keeps interactive styles deferred', () => {
     const deferredPdpCss = readStorefrontFile(
       'storefront-ogabassey-pdp-deferred.css'
     );
 
-    expect(deferredPdpCss).toMatch(
-      /@import\s+['"]\.\/storefront-pdp-semantic\.css['"];?/
-    );
+    expect(deferredPdpCss).not.toContain('storefront-pdp-semantic.css');
+    for (const file of [
+      '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx',
+      '[slug]/(catalog)/(pdp)/products/[productSlug]/product-page-runtime.tsx',
+    ]) {
+      expect(readStorefrontFile(file)).toContain(
+        '<StorefrontPdpSemanticStyle />'
+      );
+    }
     expect(deferredPdpCss).toMatch(
       /@import\s+['"]\.\/storefront-pdp-tabs\.css['"];?/
     );
@@ -74,7 +80,7 @@ describe('storefront CSS partitioning (route sheets)', () => {
     );
   });
 
-  it('validates OgaBassey category PDP route imports critical CSS in page, excludes PDP loading boundary, and keeps full PDP CSS on fallback renderer only', () => {
+  it('validates OgaBassey category PDP route imports critical CSS in page, excludes PDP loading boundary, and keeps full PDP CSS on the generic client implementation', () => {
     const categoryPdpPage = readStorefrontFile(
       '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx'
     );
@@ -113,7 +119,12 @@ describe('storefront CSS partitioning (route sheets)', () => {
         )
       )
     ).toBe(false);
-    expect(defaultRenderer).toMatch(
+    const genericProductDetail = readStorefrontFile(
+      '[slug]/(catalog)/(pdp)/products/[productSlug]/product-detail-client.tsx'
+    );
+    expect(categoryPdpPage).not.toMatch(/storefront-pdp\.css/);
+    expect(defaultRenderer).not.toMatch(/storefront-pdp\.css/);
+    expect(genericProductDetail).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp\.css['"];?/
     );
     expect(defaultDetailClient).not.toMatch(/storefront-pdp\.css/);
@@ -147,6 +158,7 @@ describe('storefront CSS partitioning (route sheets)', () => {
     expect(homeCss).toMatch(
       /@source\s+["'][^"']*hero-mobile-carousel\.tsx["']/
     );
+    expect(homeCss).toMatch(/@source\s+["'][^"']*hero-big-image\.tsx["']/);
     expect(homeCss).toMatch(/@source\s+["'][^"']*hero-desktop-grid\.tsx["']/);
   });
 

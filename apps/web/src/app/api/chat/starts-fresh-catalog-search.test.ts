@@ -6,10 +6,14 @@ it.each([
   ['Which projectors could we buy?', true],
   ['Do you carry printers?', true],
   ['Find me more laptops', true],
+  ['How about printers?', true],
   ['Which other models can I get?', false],
   ['What else can I get?', false],
   ['Show me more options', false],
   ['Do you have it?', false],
+  ['How about the second one?', false],
+  ['What about 256 GB?', false],
+  ['How about a cheaper one?', false],
 ])('identifies whether %s starts a new catalog search', (question, fresh) => {
   expect(startsFreshCatalogSearch(question)).toBe(fresh);
 });

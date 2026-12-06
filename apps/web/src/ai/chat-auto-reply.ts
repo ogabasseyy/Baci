@@ -87,7 +87,7 @@ export async function generateChatAutoReply(input: {
     // store (or none) the assistant has no catalog to ground on, and "no
     // matching products" would be a false claim: hand over instead.
     const tenant = await budget.lookup(resolveAgenticChatTenant());
-    if (tenant?.merchantId !== input.merchantId) {
+    if (!tenant?.merchantSlug || tenant.merchantId !== input.merchantId) {
       return { ok: false, reason: 'unavailable' };
     }
     const isStaging = isOxygenStorefrontStagingEnabled();
@@ -265,7 +265,7 @@ export async function generateChatAutoReply(input: {
       object,
       search,
       namedProduct,
-      merchantSlug: tenant.merchantSlug ?? '',
+      merchantSlug: tenant.merchantSlug,
       currency: currency?.currency,
       history: input.history,
       shoppingEnabled,

@@ -9,6 +9,7 @@ describe('catalog budget conversation topics', () => {
     'What printers can I get within my budget?',
     'Which projectors could we buy within our budget?',
     'Show me printers within my budget',
+    'How about printers within my budget?',
   ])('does not apply the previous phone budget to %s', (question) => {
     expect(
       hasInvalidLatestBudget(
@@ -27,6 +28,8 @@ describe('catalog budget conversation topics', () => {
     'Which other models can I get within my budget?',
     'What else can I get within my budget?',
     'Show me options within my budget',
+    'What about 256 GB within my budget?',
+    'How about a cheaper one within my budget?',
   ])('retains the phone budget for a referential follow-up: %s', (question) => {
     expect(
       resolveConversationBudgetLimit(

@@ -57,6 +57,18 @@ describe('ogabassey-catalog-agent-budget', () => {
     expect(hasInvalidLatestBudget([reference], 'NGN')).toBe(true);
     expect(hasInvalidLatestBudget([first, reference], 'NGN')).toBe(false);
     expect(
+      resolveConversationBudgetLimit(
+        [
+          first,
+          {
+            role: 'user',
+            content: 'What phones are available within budget?',
+          },
+        ],
+        'NGN'
+      )
+    ).toEqual({ amount: 400_000, exclusive: true });
+    expect(
       hasInvalidLatestBudget(
         [first, { role: 'user', content: 'Where is my order?' }, reference],
         'NGN'

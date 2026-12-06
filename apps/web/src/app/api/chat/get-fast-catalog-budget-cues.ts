@@ -10,8 +10,11 @@ const BUDGET_CUE = new RegExp(
 );
 const NON_MONETARY_LIMIT =
   /^\s*\d+(?:\.\d+)?\s*(?:%|percent\b|(?:[gt]i?b|gigabytes?|terabytes?|mah|mp|megapixels?|hz|watts?|(?:battery\s+)?cycles?)\b)/i;
-const EXISTING_BUDGET_REFERENCE =
-  /\b(?:for|within|under|below|in|about|with|on|using|given|fits?|meets?)\s+(?:my|our|your|that|this|the(?:\s+same)?)\s+budget(?:\s+(?:limit|cap|ceiling))?\b/gi;
+const BUDGET_DETERMINER = String.raw`(?:my|our|your|that|this|the(?:\s+same)?)\s+`;
+const EXISTING_BUDGET_REFERENCE = new RegExp(
+  String.raw`\b(?:(?:within|under|below|in|fits?|meets?)\s+(?:${BUDGET_DETERMINER})?|(?:for|about|with|on|using|given)\s+${BUDGET_DETERMINER})budget(?:\s+(?:limit|cap|ceiling))?\b`,
+  'gi'
+);
 const LEADING_BUDGET_INTRO = new RegExp(`^${BUDGET_AMOUNT_INTRO}`, 'iu');
 const APPOSITIVE_SEPARATOR = /^\s*[,–—(-]$/u;
 

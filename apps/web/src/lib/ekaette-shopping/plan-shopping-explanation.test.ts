@@ -34,6 +34,19 @@ it('reuses the previous buying criterion for a short why follow-up', () => {
 });
 
 it.each([
+  'Why do you recommend it for photography?',
+  'Why would you choose it?',
+])('recognizes %s as a request for the earlier rationale', (question) => {
+  expect(
+    planShoppingExplanation(
+      question,
+      'Which phone would you recommend for photography?',
+      selected
+    )
+  ).toMatchObject({ priority: 'camera' });
+});
+
+it.each([
   'Should I get the iPhone 15 for photography?',
   'Is the iPhone 15 best for photography?',
 ])('reuses the criterion from direct buying advice in %s', (previous) => {

@@ -19,6 +19,7 @@ export interface RawCartLine {
   negotiationInvalidated: boolean;
   voucherToken: string | null;
   voucherAwardId: string | null;
+  isSantaOffer?: boolean;
   hasAssurance: boolean;
   assuranceRate: number | null;
   unitPriceMinor: number;
@@ -142,6 +143,7 @@ export function parseLine(value: unknown): RawCartLine | null {
     condition: typeof value.condition === 'string' ? value.condition : null,
     hasAssurance: value.hasAssurance === true,
     id: value.id,
+    ...(value.isSantaOffer === true ? { isSantaOffer: true } : {}),
     manageStock: value.manageStock !== false,
     negotiatedUnitPriceMinor:
       typeof value.negotiatedUnitPriceMinor === 'number' &&

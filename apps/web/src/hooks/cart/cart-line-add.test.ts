@@ -22,6 +22,41 @@ const assurance = {
 const openCaps = { cappedOfferAllocation: undefined, strictPool: undefined };
 
 describe('applyStorefrontCartLineAdd', () => {
+  it('checks the cart currency when committing a Santa line', () => {
+    const santaProduct = {
+      ...product,
+      slug: 'phone',
+      max_discount_percentage: 2,
+    };
+    const previousCart: CartItem[] = [];
+    const input = {
+      previousCart,
+      product: santaProduct,
+      productForCart: santaProduct,
+      normalizedOptions: {
+        santaOffer: {
+          productId: santaProduct.id,
+          slug: santaProduct.slug,
+          name: santaProduct.name,
+          catalogPrice: 100,
+          grantedPrice: 98,
+          currency: 'NGN',
+          expiresAt: new Date(Date.now() + 60_000).toISOString(),
+        },
+      },
+      quantity: 1,
+      caps: openCaps,
+      assurance,
+    };
+    expect(applyStorefrontCartLineAdd(input)).toBe(previousCart);
+    expect(applyStorefrontCartLineAdd({ ...input, currency: 'USD' })).toBe(
+      previousCart
+    );
+    expect(
+      applyStorefrontCartLineAdd({ ...input, currency: 'NGN' })
+    ).toMatchObject([{ negotiatedPrice: 98, negotiationStatus: 'accepted' }]);
+  });
+
   it('appends a fresh line with the default-on assurance choice', () => {
     const result = applyStorefrontCartLineAdd({
       previousCart: [],

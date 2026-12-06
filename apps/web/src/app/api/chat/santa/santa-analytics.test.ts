@@ -3,15 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   createAgenticScopedSupabaseClient: vi.fn(),
   from: vi.fn(),
-  getCachedSantaProductList: vi.fn(),
   insert: vi.fn(),
 }));
 
 vi.mock('@/lib/agentic/scoped-supabase', () => ({
   createAgenticScopedSupabaseClient: mocks.createAgenticScopedSupabaseClient,
-}));
-vi.mock('@/ai/santa-data', () => ({
-  getCachedSantaProductList: mocks.getCachedSantaProductList,
 }));
 
 import { logSantaInteraction } from './santa-analytics';
@@ -33,9 +29,6 @@ describe('logSantaInteraction', () => {
     mocks.createAgenticScopedSupabaseClient.mockReturnValue({
       from: mocks.from,
     });
-    mocks.getCachedSantaProductList.mockResolvedValue([
-      { name: 'Phone', price: 500000 },
-    ]);
   });
 
   it('records analytics even when agentic checkout is disabled', async () => {
@@ -57,9 +50,14 @@ describe('logSantaInteraction', () => {
   it('records a wish_granted interaction with bounded fields', async () => {
     await logSantaInteraction({
       clientIp: '9'.repeat(100),
-      response: 'Granted! ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000',
+      response: "Santa's price for Phone is ₦450,000.",
       tenant,
       userMessage: 'Please sell it for 500000',
+      verifiedOffer: {
+        catalogPrice: 500000,
+        grantedPrice: 450000,
+        name: 'Phone',
+      },
     });
 
     expect(mocks.createAgenticScopedSupabaseClient).toHaveBeenCalledWith({
@@ -89,9 +87,14 @@ describe('logSantaInteraction', () => {
   it('measures the discount against catalog price, not customer budget', async () => {
     await logSantaInteraction({
       clientIp: '1.2.3.4',
-      response: 'Deal! ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:500000',
+      response: "Santa's price for Phone is ₦500,000.",
       tenant,
       userMessage: 'I offer 1000000',
+      verifiedOffer: {
+        catalogPrice: 500000,
+        grantedPrice: 500000,
+        name: 'Phone',
+      },
     });
 
     expect(mocks.insert).toHaveBeenCalledWith(
@@ -103,18 +106,21 @@ describe('logSantaInteraction', () => {
     );
   });
 
-  it('records no discount when the granted product is outside the catalog', async () => {
-    mocks.getCachedSantaProductList.mockResolvedValue([]);
-
+  it('does not count a model directive without a verified offer', async () => {
     await logSantaInteraction({
       clientIp: '1.2.3.4',
-      response: 'Deal! ACTION:ADD_TO_CART|PRODUCT:Ghost|PRICE:100',
+      response: 'Deal! ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:100',
       tenant,
       userMessage: 'I offer 1000000',
     });
 
     expect(mocks.insert).toHaveBeenCalledWith(
-      expect.objectContaining({ discount_percentage: null })
+      expect.objectContaining({
+        approved_price: null,
+        discount_percentage: null,
+        interaction_type: 'chat',
+        product_name: null,
+      })
     );
   });
 

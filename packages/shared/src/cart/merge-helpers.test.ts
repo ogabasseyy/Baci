@@ -4,6 +4,7 @@ import {
   attachmentsOf,
   conflictAttachmentsOf,
   hasVoucher,
+  isQuantityPinned,
   planHandoffReferenceMerge,
 } from './merge-helpers';
 import type { CartLine, CartSnapshot } from './types';
@@ -53,6 +54,8 @@ describe('merge-helpers', () => {
     expect(hasVoucher(redacted)).toBe(false);
     expect(attachmentsEqual(full, { ...full })).toBe(true);
     expect(attachmentsEqual(full, redacted)).toBe(false);
+    expect(isQuantityPinned({ isSantaOffer: true })).toBe(true);
+    expect(attachmentsEqual({ isSantaOffer: true }, {})).toBe(false);
   });
 
   it('plans handoff reference merges and rejects duplicate conflicting line IDs', () => {

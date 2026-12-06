@@ -1,7 +1,15 @@
 import { parseSantaWishWindowNotice } from '@baci/shared/lib/santa-holiday';
+import {
+  SANTA_WISH_OFFER_MEDIA_TYPE,
+  type SantaWishOffer,
+  santaWishOfferReplySchema,
+} from '@baci/shared/lib/santa-wish-offer';
 import type { Dispatch, SetStateAction } from 'react';
 import { readSantaMerchantSlug } from './read-santa-merchant-slug';
-import { parseSantaActions } from './types';
+import { stripSantaActions } from './types';
+
+const UNSUPPORTED_OFFER_NOTICE =
+  'Santa couldn’t verify an offer just now. Please try again in a moment.';
 
 export interface SantaDialogMessage {
   id: string;
@@ -13,12 +21,10 @@ export interface SantaDialogMessage {
 export interface StreamSantaReplyOptions {
   updatedMessages: SantaDialogMessage[];
   abortControllerRef: { current: AbortController | null };
-  processedActionsRef: { current: Set<string> };
   setMessages: Dispatch<SetStateAction<SantaDialogMessage[]>>;
   onCartAction: (
-    productName: string,
-    price: number,
-    replyMerchantSlug: string | null
+    offer: SantaWishOffer,
+    replyMerchantSlug: string
   ) => Promise<void>;
   expectedMerchantSlug?: string | null;
   onMerchantSlug: (merchantSlug: string) => void;
@@ -40,7 +46,6 @@ export class SantaChatAvailabilityError extends Error {
 export async function streamSantaReply({
   updatedMessages,
   abortControllerRef,
-  processedActionsRef,
   setMessages,
   onCartAction,
   expectedMerchantSlug,
@@ -54,6 +59,7 @@ export async function streamSantaReply({
   const response = await fetch('/api/chat/santa', {
     method: 'POST',
     headers: {
+      Accept: SANTA_WISH_OFFER_MEDIA_TYPE,
       'Content-Type': 'application/json',
       ...(expectedMerchantSlug
         ? { 'x-baci-storefront-slug': expectedMerchantSlug }
@@ -82,62 +88,44 @@ export async function streamSantaReply({
     throw new Error('Failed to get response from Santa');
   }
 
-  // Adopt only the server-attested tenant; cart actions below refuse to run
-  // against a different storefront.
+  const contentType = response.headers.get('Content-Type')?.split(';', 1)[0];
   const merchantSlug = readSantaMerchantSlug(response);
-  if (merchantSlug) {
+  if (
+    merchantSlug &&
+    expectedMerchantSlug &&
+    merchantSlug !== expectedMerchantSlug
+  ) {
+    throw new Error('Santa answered for a different storefront');
+  }
+
+  // During a rollback an older server can still return text with a
+  // proposed price. A structured response is required to present an offer.
+  const { reply, offers } =
+    contentType === SANTA_WISH_OFFER_MEDIA_TYPE
+      ? santaWishOfferReplySchema.parse(await response.json())
+      : { reply: UNSUPPORTED_OFFER_NOTICE, offers: [] };
+  if (controller.signal.aborted) return;
+  if (!merchantSlug && offers.length) {
+    throw new Error('Santa offer has no storefront');
+  }
+  if (merchantSlug && contentType === SANTA_WISH_OFFER_MEDIA_TYPE) {
     onMerchantSlug(merchantSlug);
   }
-
-  // Handle streaming response
-  const reader = response.body?.getReader();
-  const decoder = new TextDecoder();
-  let assistantContent = '';
-  const assistantId = `assistant-${Date.now()}`;
-
-  // Add empty assistant message
-  setMessages((prev) => [
-    ...prev,
-    { id: assistantId, role: 'assistant', content: '' },
+  const content =
+    stripSantaActions(reply) || 'Please tell Santa what you are looking for.';
+  setMessages((previous) => [
+    ...previous,
+    { id: `assistant-${Date.now()}`, role: 'assistant', content },
   ]);
+  if (!merchantSlug) return;
 
-  if (reader) {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value, { stream: true });
-      // toTextStreamResponse() returns raw UTF-8 text chunks
-      assistantContent += chunk;
-
-      setMessages((prev) =>
-        prev.map((m) =>
-          m.id === assistantId ? { ...m, content: assistantContent } : m
-        )
-      );
-    }
-
-    // After streaming completes, check for cart actions. Process every
-    // directive once so display stripping cannot hide unfulfilled wishes.
-    const actions = parseSantaActions(assistantContent);
-    if (actions.length > 0 && !processedActionsRef.current.has(assistantId)) {
-      processedActionsRef.current.add(assistantId);
-      const actionResults = await Promise.allSettled(
-        actions.map((action) =>
-          onCartAction(action.productName, action.price, merchantSlug)
-        )
-      );
-
-      actionResults.forEach((result, index) => {
-        if (result.status === 'rejected') {
-          const action = actions[index];
-          console.error('[Santa Cart] Action failed:', {
-            productName: action?.productName,
-            price: action?.price,
-            reason: result.reason,
-          });
-        }
-      });
-    }
+  const processedProducts = new Set<string>();
+  const pendingActions: Promise<void>[] = [];
+  for (const offer of offers) {
+    if (controller.signal.aborted) return;
+    if (processedProducts.has(offer.productId)) continue;
+    processedProducts.add(offer.productId);
+    pendingActions.push(onCartAction(offer, merchantSlug));
   }
+  await Promise.allSettled(pendingActions);
 }

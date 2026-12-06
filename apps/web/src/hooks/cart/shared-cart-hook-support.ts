@@ -14,6 +14,7 @@ import type {
   SharedCartImportStatus,
   SharedCartSyncStatus,
 } from './cart-types';
+import { canSendQueuedSantaAdd } from './santa-offer-add';
 import type { ExperienceCartHostPort } from './shared-cart-experience-runtime';
 
 import {
@@ -46,6 +47,8 @@ export interface UseSharedCartResult {
    */
   ownCart?: SharedCartDisplayItem[];
   cartId: string | null;
+  /** From this tab's snapshot or the bound merchant while provisioning. */
+  cartCurrency?: string | null;
   version: number | null;
   isTerminal: boolean;
   cartCount: number;
@@ -215,6 +218,7 @@ export function buildCommand(
     return { type: 'replace', lines: intent.lines };
   if (intent.kind === 'clear') return { type: 'clear' };
   if (intent.kind === 'add') {
+    if (!canSendQueuedSantaAdd(intent, state.confirmed)) return null;
     if (intent.input) {
       return {
         ...(intent.input.negotiatedUnitPriceMinor != null
@@ -231,6 +235,7 @@ export function buildCommand(
         ...(intent.input.voucherAwardId
           ? { voucherAwardId: intent.input.voucherAwardId }
           : {}),
+        ...(intent.input.isSantaOffer ? { isSantaOffer: true } : {}),
         item: intent.input.item,
         quantity: intent.quantity,
         type: 'add',
@@ -268,6 +273,9 @@ export function buildCommand(
             voucherAwardId: (intent.attachments?.voucherAwardId ??
               intent.options?.quizAwardId) as string,
           }
+        : {}),
+      ...(intent.attachments?.isSantaOffer || intent.options?.santaOffer
+        ? { isSantaOffer: true }
         : {}),
       item,
       quantity: intent.quantity,

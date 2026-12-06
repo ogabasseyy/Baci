@@ -3,7 +3,7 @@ import {
   attachmentsEqual,
   attachmentsOf,
   conflictAttachmentsOf,
-  hasVoucher,
+  isQuantityPinned,
   planHandoffReferenceMerge,
 } from './merge-helpers';
 import type {
@@ -89,6 +89,7 @@ export function planCartMerge(
       line.voucherAwardId ?? null,
       line.negotiatedUnitPriceMinor ?? null,
       line.negotiationStatus ?? null,
+      Boolean(line.isSantaOffer),
     ]);
   };
   for (const snapshot of [existing, incoming]) {
@@ -148,7 +149,7 @@ export function planCartMerge(
         ...attachments,
         ...(source.hasAssurance ? { hasAssurance: true } : null),
         item: source.item,
-        quantity: hasVoucher(attachments) ? 1 : source.quantity,
+        quantity: isQuantityPinned(attachments) ? 1 : source.quantity,
       });
       continue;
     }
@@ -161,7 +162,7 @@ export function planCartMerge(
           ? { hasAssurance: true }
           : null),
         item: existingLine.item,
-        quantity: hasVoucher(existingAttachments)
+        quantity: isQuantityPinned(existingAttachments)
           ? 1
           : Math.max(existingLine.quantity, incomingLine.quantity),
       });
@@ -196,7 +197,7 @@ export function planCartMerge(
       item: existingLine.item,
       // The shopper chose this side as presented, quantity included;
       // the max rule only applies to the equal-attachments branch.
-      quantity: hasVoucher(chosen) ? 1 : chosenLine.quantity,
+      quantity: isQuantityPinned(chosen) ? 1 : chosenLine.quantity,
     });
   }
 

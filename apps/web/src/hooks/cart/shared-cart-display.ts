@@ -98,12 +98,17 @@ export function confirmedLineToDisplay(
     variantId: line.item.variantId,
   };
   // Unconditional resets: the cached product shell may carry stale
-  // negotiated or assurance fields that the server snapshot refutes.
+  // negotiated, catalog, or assurance fields that the server snapshot refutes.
+  display.catalogPrice =
+    line.catalogUnitPriceMinor != null
+      ? minorToMajor(line.catalogUnitPriceMinor)
+      : undefined;
   display.negotiatedPrice =
     line.negotiatedUnitPriceMinor != null
       ? minorToMajor(line.negotiatedUnitPriceMinor)
       : undefined;
   display.negotiationStatus = line.negotiationStatus ?? 'none';
+  display.isSantaOffer = line.isSantaOffer ? true : undefined;
   display.hasAssurance = line.hasAssurance ?? false;
   display.assuranceRate = line.assuranceRate ?? undefined;
   return display;
@@ -156,6 +161,8 @@ export function optimisticAddLine(
     condition: isCartCondition(options?.condition)
       ? options?.condition
       : undefined,
+    isSantaOffer:
+      options?.santaOffer || attachments?.isSantaOffer ? true : undefined,
     negotiatedPrice:
       attachments?.negotiatedUnitPriceMinor != null
         ? minorToMajor(attachments.negotiatedUnitPriceMinor)
@@ -200,6 +207,8 @@ export function applyIntent(
           negotiationStatus:
             intent.input?.negotiationStatus ??
             intent.attachments?.negotiationStatus,
+          isSantaOffer:
+            intent.input?.isSantaOffer ?? intent.attachments?.isSantaOffer,
         })
     );
     if (index === -1) {

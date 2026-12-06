@@ -1,8 +1,10 @@
 'use client';
 
 import { useRef } from 'react';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { applyCartPeerPreview } from './cart-peer-preview';
+import { resolveSantaMerchantCurrency } from './santa-offer-add';
 import { createCartActions } from './shared-cart-actions';
 import { createExperiencePortForCart } from './shared-cart-experience-runtime';
 import {
@@ -29,6 +31,10 @@ export type {
 export function useSharedCart(
   options: UseSharedCartOptions
 ): UseSharedCartResult {
+  const merchantCurrency = resolveSantaMerchantCurrency(
+    useMerchantSafe()?.merchant,
+    options.merchantSlug
+  );
   const runtime = useSharedCartRuntime(options);
   const { state, enabled, bindingPending, hydrated } = runtime;
   const snapshots = createCartSnapshotActions(runtime);
@@ -82,7 +88,7 @@ export function useSharedCart(
   // Actions always work from this tab's own state. A sibling's preview is
   // a display hint only: commands and capacity checks built on it could be
   // rejected or reordered against the save it anticipates.
-  const actions = createCartActions(runtime);
+  const actions = createCartActions(runtime, merchantCurrency);
   const recovery = createCartRecovery({
     ...runtime,
     ...snapshots,
@@ -169,6 +175,7 @@ export function useSharedCart(
     experienceCommandPort: createExperiencePortForCart(runtime),
     addToCart,
     cart: visible,
+    cartCurrency: state.confirmed?.currency ?? merchantCurrency,
     ownCart: state.display,
     cartCount,
     cartId: state.cartId,

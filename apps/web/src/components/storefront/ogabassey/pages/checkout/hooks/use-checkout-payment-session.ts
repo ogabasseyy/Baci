@@ -19,6 +19,7 @@ interface UseCheckoutPaymentSessionOptions {
   baseTotal: number;
   clearPendingCheckoutOrder: () => void;
   currencyCode: string;
+  discountCodeAllowed?: boolean;
   discountSubtotal: number;
   hasAuthenticatedUser: boolean;
   hasCheckoutCartItems: boolean;
@@ -38,6 +39,7 @@ export function useCheckoutPaymentSession({
   baseTotal,
   clearPendingCheckoutOrder,
   currencyCode,
+  discountCodeAllowed = true,
   discountSubtotal,
   hasAuthenticatedUser,
   hasCheckoutCartItems,
@@ -198,7 +200,7 @@ export function useCheckoutPaymentSession({
   const resumedOrderSuppliesPaymentBase =
     Boolean(resumeOrderId) && !hasCheckoutCartItems;
   const discountAmount =
-    appliedDiscount && !resumedOrderSuppliesPaymentBase
+    appliedDiscount && discountCodeAllowed && !resumedOrderSuppliesPaymentBase
       ? (appliedDiscount.discount_amount ??
         (appliedDiscount.discount_type === 'percentage'
           ? Math.round(
@@ -209,7 +211,7 @@ export function useCheckoutPaymentSession({
   const checkoutValues = getRedvaultCompatibleCheckoutValues({
     baseTotal,
     discountAmount,
-    discountCode: appliedDiscount?.code,
+    discountCode: discountCodeAllowed ? appliedDiscount?.code : null,
     paymentMethod: method,
     payWithWallet: walletRedemptionAllowed && payWithWallet,
     walletBalance,
@@ -241,7 +243,7 @@ export function useCheckoutPaymentSession({
       remainingAmount: checkoutValues.total - checkoutValues.walletAmountUsed,
     },
     discount: {
-      applied: appliedDiscount,
+      applied: discountCodeAllowed ? appliedDiscount : null,
       setApplied: setAppliedDiscount,
       amount: checkoutValues.discountAmount,
       code: checkoutValues.discountCode,

@@ -62,7 +62,7 @@ export async function loadSantaProductTerms(
   const query = supabase
     .from('products')
     .select(
-      'id, name, slug, price, has_variants, has_condition_offers, variant_model, available_conditions'
+      'id, name, slug, price, has_variants, has_condition_offers, variant_model, available_conditions, minimum_order_quantity'
     )
     .eq('merchant_id', input.merchantId)
     .eq('status', 'active');
@@ -73,8 +73,13 @@ export async function loadSantaProductTerms(
   // A failed read throws: it is not the same as a refused price.
   if (error) throw new Error('Santa product lookup failed');
   if (!product) return null;
-  // A product requiring variant or condition selection cannot be expressed by a chat wish.
-  if (requiresProductSelection(product)) return null;
+  // A chat offer is for one unit of a product that needs no SKU selection.
+  if (
+    requiresProductSelection(product) ||
+    (product.minimum_order_quantity ?? 1) > 1
+  ) {
+    return null;
+  }
   const slug = product.slug?.trim() ?? '';
   // A price nobody can add from the chat is not granted.
   if (!CHAT_SANTA_CARD_SLUG_PATTERN.test(slug)) return null;
@@ -144,7 +149,12 @@ export async function verifySantaAnswer(input: {
   if (actions.length === 0) {
     return { reply: visible, offers: [], dropped: false };
   }
-  if (actions.length > CHAT_SANTA_MAX_OFFERS) return refused;
+  if (
+    actions.length > CHAT_SANTA_MAX_OFFERS ||
+    (input.timeoutMs !== undefined && input.timeoutMs <= 0)
+  ) {
+    return refused;
+  }
   try {
     const verifyAll = Promise.all(
       actions.map((action) =>
@@ -157,13 +167,14 @@ export async function verifySantaAnswer(input: {
         })
       )
     );
-    const checked = input.timeoutMs
-      ? await withTimeout(
-          verifyAll,
-          input.timeoutMs,
-          'Santa offer verification timed out'
-        )
-      : await verifyAll;
+    const checked =
+      input.timeoutMs === undefined
+        ? await verifyAll
+        : await withTimeout(
+            verifyAll,
+            input.timeoutMs,
+            'Santa offer verification timed out'
+          );
     const offers = checked.filter(
       (offer): offer is ChatSantaOffer => offer !== null
     );

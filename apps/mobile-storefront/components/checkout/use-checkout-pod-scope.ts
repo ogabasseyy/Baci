@@ -5,6 +5,7 @@ import {
   payOnDeliveryReasonCopy,
   selectCheckoutGroupItems,
 } from '@baci/shared/contracts';
+import { hasNegotiatedCheckoutItem } from '@baci/shared/lib/negotiation-policy';
 import type { Href } from 'expo-router';
 import { useMerchantPaymentSettings } from '@/hooks/useMerchantPaymentSettings';
 import { usePayOnDeliveryEligibility } from '@/hooks/usePayOnDeliveryEligibility';
@@ -102,6 +103,10 @@ export function useCheckoutPodScope({
                 podMasterEnabled
               );
 
+  const effectiveDiscountAmount = hasNegotiatedCheckoutItem(scopedItems)
+    ? 0
+    : appliedDiscountAmount;
+
   const scopedGroupEmpty =
     scopedGroupNeedsResolution &&
     !unresolvedScopedGroup &&
@@ -148,7 +153,7 @@ export function useCheckoutPodScope({
     podMasterEnabled &&
     checkoutGroup !== 'prepaid' &&
     fullPod.hasEvaluableItems &&
-    appliedDiscountAmount > 0 &&
+    effectiveDiscountAmount > 0 &&
     scopedItems.length > 0;
 
   const discountedPod = usePayOnDeliveryEligibility({
@@ -156,7 +161,7 @@ export function useCheckoutPodScope({
     merchantSlug,
     podMasterEnabled: needsDiscountReeval,
     currency,
-    discountAmount: appliedDiscountAmount,
+    discountAmount: effectiveDiscountAmount,
     items: needsDiscountReeval ? scopedItems : [],
   });
 

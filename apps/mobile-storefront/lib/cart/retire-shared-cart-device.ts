@@ -1,10 +1,10 @@
 import { NativeCartError } from './native-cart-error';
-import type { pendingCartRequest } from './pending-request';
+import type { PendingCartReceiptStore } from './pending-request';
 
 /** Revokes this device's cart session, then drops any receipt that could replay old intent. */
 export async function retireSharedCartDevice(
   retireDevice: (() => Promise<void>) | undefined,
-  receipts: typeof pendingCartRequest,
+  receipts: PendingCartReceiptStore,
   merchantId: string
 ): Promise<void> {
   if (!retireDevice) return;

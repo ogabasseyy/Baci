@@ -1,9 +1,11 @@
 import { act, renderHook, waitFor } from '@testing-library/react-native';
+import { SANTA_MERCHANT_SLUG_HEADER } from './constants';
 import { chatHookFixture } from './use-chat.test-support';
 
 const {
   state: mockChatState,
   makeMockResponse,
+  mockFulfilSantaCartActions,
   mockRouterPush,
   useChat,
 } = chatHookFixture;
@@ -122,5 +124,175 @@ describe('useChat state and suggestions', () => {
 
     // Assert: fetch was not called
     expect(mockFetch).not.toHaveBeenCalled();
+  });
+
+  it('renders the server quote and passes only verified offers to the cart', async () => {
+    const offer = {
+      productId: '0c91a204-3305-4397-80a8-e5d9e28a703f',
+      slug: 'phone',
+      name: 'Phone',
+      catalogPrice: 100_000,
+      grantedPrice: 98_000,
+      currency: 'NGN',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+    const response = {
+      reply: "Santa's price for Phone: ₦98,000.",
+      offers: [offer],
+    };
+    const fetchMock = jest.fn().mockResolvedValue({
+      ...makeMockResponse(JSON.stringify(response), true, {
+        'content-type': 'application/vnd.baci.santa-offer+json; charset=utf-8',
+        [SANTA_MERCHANT_SLUG_HEADER]: 'ogabassey',
+      }),
+      json: async () => response,
+    });
+    global.fetch = fetchMock;
+    mockChatState.isChatOpen = true;
+    const { result } = renderHook(() => useChat(true));
+
+    await act(async () => result.current.handleSend('Add the phone'));
+
+    await waitFor(() =>
+      expect(result.current.messages.at(-1)?.text).toBe(response.reply)
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/api/chat/santa'),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Accept: 'application/vnd.baci.santa-offer+json',
+        }),
+      })
+    );
+    expect(mockFulfilSantaCartActions).toHaveBeenCalledWith({
+      expectedMerchantSlug: 'ogabassey',
+      resolvedMerchantSlug: 'ogabassey',
+      offers: [offer],
+      signal: expect.any(AbortSignal),
+    });
+  });
+
+  it('shows a safe retry when a legacy server sends a plain-text wish price', async () => {
+    global.fetch = jest.fn().mockResolvedValue(
+      makeMockResponse(
+        'I can offer you ₦98,000. ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:98000.',
+        true,
+        {
+          'content-type': 'text/plain',
+          [SANTA_MERCHANT_SLUG_HEADER]: 'ogabassey',
+        }
+      )
+    );
+    mockChatState.isChatOpen = true;
+    const { result } = renderHook(() => useChat(true));
+
+    await act(async () => result.current.handleSend('Add the phone'));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages.at(-1)?.text).toBe(
+      'Santa couldn’t confirm an offer. Please try your wish again.'
+    );
+    expect(mockFulfilSantaCartActions).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['missing storefront', undefined, true],
+    ['different storefront with offers', 'winter-store', true],
+    ['different storefront without offers', 'winter-store', false],
+  ] as const)('hides a successful wish reply from a %s', async (_label, merchantSlug, hasOffer) => {
+    const offer = {
+      productId: '0c91a204-3305-4397-80a8-e5d9e28a703f',
+      slug: 'phone',
+      name: 'Phone',
+      catalogPrice: 100_000,
+      grantedPrice: 98_000,
+      currency: 'NGN',
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+    const response = {
+      reply: "Santa's price for Phone: ₦98,000.",
+      offers: hasOffer ? [offer] : [],
+    };
+    global.fetch = jest.fn().mockResolvedValue({
+      ...makeMockResponse(JSON.stringify(response), true, {
+        'content-type': 'application/vnd.baci.santa-offer+json',
+        ...(merchantSlug ? { [SANTA_MERCHANT_SLUG_HEADER]: merchantSlug } : {}),
+      }),
+      json: async () => response,
+    });
+    mockChatState.isChatOpen = true;
+    const { result } = renderHook(() => useChat(true));
+
+    await act(async () => result.current.handleSend('Add the phone'));
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.messages.at(-1)?.text).toBe(
+      'Santa couldn’t confirm an offer. Please try your wish again.'
+    );
+    expect(mockFulfilSantaCartActions).not.toHaveBeenCalled();
+  });
+
+  it('refuses an invalid structured offer without executing legacy directives', async () => {
+    const response = {
+      reply: 'ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:0',
+      offers: [{ grantedPrice: 0 }],
+    };
+    global.fetch = jest.fn().mockResolvedValue({
+      ...makeMockResponse(JSON.stringify(response), true, {
+        'content-type': 'application/vnd.baci.santa-offer+json',
+        [SANTA_MERCHANT_SLUG_HEADER]: 'ogabassey',
+      }),
+      json: async () => response,
+    });
+    mockChatState.isChatOpen = true;
+    const { result } = renderHook(() => useChat(true));
+
+    await act(async () => result.current.handleSend('Add the phone'));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages.at(-1)?.text).toBe(
+      'Santa couldn’t confirm an offer. Please try your wish again.'
+    );
+    expect(mockFulfilSantaCartActions).not.toHaveBeenCalled();
+  });
+
+  it('shows a safe retry when a matching storefront returns malformed Santa JSON', async () => {
+    global.fetch = jest.fn().mockResolvedValue(
+      makeMockResponse('{', true, {
+        'content-type': 'application/vnd.baci.santa-offer+json',
+        [SANTA_MERCHANT_SLUG_HEADER]: 'ogabassey',
+      })
+    );
+    mockChatState.isChatOpen = true;
+    const { result } = renderHook(() => useChat(true));
+
+    await act(async () => result.current.handleSend('Add the phone'));
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    expect(result.current.messages.at(-1)?.text).toBe(
+      'Santa couldn’t confirm an offer. Please try your wish again.'
+    );
+    expect(mockFulfilSantaCartActions).not.toHaveBeenCalled();
+  });
+
+  it('sets isLoading to false after successful response', async () => {
+    // Arrange
+    global.fetch = jest.fn().mockResolvedValue(makeMockResponse('Done'));
+    mockChatState.isChatOpen = true;
+    const { result } = renderHook(() => useChat(false));
+
+    await waitFor(() => {
+      expect(result.current.messages).toHaveLength(1);
+    });
+
+    // Act
+    await act(async () => {
+      result.current.handleSend('Hello');
+    });
+
+    // Assert: isLoading is false after completion
+    await waitFor(() => {
+      expect(result.current.isLoading).toBe(false);
+    });
   });
 });

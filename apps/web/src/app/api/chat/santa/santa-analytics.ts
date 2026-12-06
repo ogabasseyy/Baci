@@ -1,8 +1,7 @@
 import crypto from 'node:crypto';
-import { parseSantaAction } from '@baci/shared/lib';
-import { getCachedSantaProductList } from '@/ai/santa-data';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { createAgenticScopedSupabaseClient } from '@/lib/agentic/scoped-supabase';
+import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 
 const MAX_CLIENT_IP_LENGTH = 64;
 const MAX_PRODUCT_NAME_LENGTH = 200;
@@ -29,20 +28,11 @@ function getRequestedPrice(message: string | undefined): number | null {
   return Number.isFinite(amount) && amount >= 0 ? amount : null;
 }
 
-function getInteractionType(response: string): {
-  approvedPrice: number | null;
-  productName: string | null;
-  type: SantaInteractionType;
-} {
-  const action = parseSantaAction(response);
-  if (action) {
-    return {
-      approvedPrice: action.price,
-      productName: action.productName.slice(0, MAX_PRODUCT_NAME_LENGTH),
-      type: 'wish_granted',
-    };
-  }
-
+function getInteractionType(
+  response: string,
+  verifiedOffer: VerifiedOffer | undefined
+): SantaInteractionType {
+  if (verifiedOffer) return 'wish_granted';
   const denied =
     /budget.*below/i.test(response) ||
     /can(?:not|'t).*approve/i.test(response) ||
@@ -51,12 +41,13 @@ function getInteractionType(response: string): {
     /save up/i.test(response) ||
     /payment plan/i.test(response);
 
-  return {
-    approvedPrice: null,
-    productName: null,
-    type: denied ? 'wish_denied' : 'chat',
-  };
+  return denied ? 'wish_denied' : 'chat';
 }
+
+type VerifiedOffer = Pick<
+  ChatSantaOffer,
+  'catalogPrice' | 'grantedPrice' | 'name'
+>;
 
 /**
  * Records a bounded campaign event using a short-lived signed RLS client.
@@ -68,35 +59,26 @@ export async function logSantaInteraction({
   response,
   tenant,
   userMessage,
+  verifiedOffer,
 }: {
   clientIp: string;
   response: string;
   tenant: AgenticChatTenant;
   userMessage: string | undefined;
+  verifiedOffer?: VerifiedOffer;
 }): Promise<void> {
-  const interaction = getInteractionType(response);
+  const interactionType = getInteractionType(response, verifiedOffer);
   const requestedPrice = getRequestedPrice(userMessage);
-  // Discounts are measured against the catalog price, never the customer's
-  // stated budget: an over-budget full-price grant is a 0% discount, not a
-  // windfall. Unknown catalog prices record no discount rather than a
-  // budget-derived fiction.
-  const catalogPrice = interaction.productName
-    ? (
-        await getCachedSantaProductList(
-          tenant.merchantId,
-          tenant.priceNegotiationEnabled
-        )
-      ).find((product) => product.name === interaction.productName)?.price
-    : undefined;
-  const discountPercentage =
-    interaction.approvedPrice !== null &&
-    catalogPrice !== undefined &&
-    catalogPrice > 0
-      ? Math.max(
-          ((catalogPrice - interaction.approvedPrice) / catalogPrice) * 100,
-          0
-        )
-      : null;
+  // Use the catalog price checked when the offer was issued. The shopper's
+  // budget and later catalog changes do not affect the recorded discount.
+  const discountPercentage = verifiedOffer
+    ? Math.max(
+        ((verifiedOffer.catalogPrice - verifiedOffer.grantedPrice) /
+          verifiedOffer.catalogPrice) *
+          100,
+        0
+      )
+    : null;
   const sessionId = createSantaSessionId(clientIp);
   const supabase = createAgenticScopedSupabaseClient({
     merchantId: tenant.merchantId,
@@ -105,12 +87,12 @@ export async function logSantaInteraction({
   });
 
   const { error } = await supabase.from('santa_interactions').insert({
-    approved_price: interaction.approvedPrice,
+    approved_price: verifiedOffer?.grantedPrice ?? null,
     client_ip: clientIp.slice(0, MAX_CLIENT_IP_LENGTH),
     discount_percentage: discountPercentage,
-    interaction_type: interaction.type,
+    interaction_type: interactionType,
     merchant_id: tenant.merchantId,
-    product_name: interaction.productName,
+    product_name: verifiedOffer?.name.slice(0, MAX_PRODUCT_NAME_LENGTH) ?? null,
     requested_price: requestedPrice,
     santa_response: response.slice(0, MAX_RESPONSE_LENGTH),
     session_id: sessionId,

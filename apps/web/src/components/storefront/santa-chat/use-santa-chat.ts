@@ -1,12 +1,13 @@
 'use client';
 
-import { isSantaGrantedPriceWithinCeiling } from '@baci/shared/lib';
+import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import { useEffect, useRef, useState } from 'react';
 import { SANTA_GREETING } from '@/ai/prompts/santa';
-import { findMergingCartLineIndex } from '@/hooks/cart/find-merging-cart-line';
 import { getMerchantCartState } from '@/hooks/cart/merchant-cart-storage';
+import { canAddSantaOffer } from '@/hooks/cart/santa-offer-add';
 import { useCart } from '@/hooks/use-cart';
-import type { Product } from '@/lib/products';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { santaProductLookupResponseSchema } from '@/schemas/santa-product-lookup';
 import { readSantaMerchantSlug } from './read-santa-merchant-slug';
 import {
   SantaChatAvailabilityError,
@@ -16,7 +17,7 @@ import {
 import type { ChatMessage as ChatMessageType } from './types';
 
 /**
- * Owns Santa dialog orchestration: streaming replies, server-attested
+ * Owns Santa dialog orchestration: chat replies, server-attested
  * tenant adoption, and tenant-scoped cart wishes. The dialog component
  * renders from this state.
  */
@@ -27,15 +28,22 @@ export function useSantaChat(storefrontSlug?: string) {
   const [error, setError] = useState<string | null>(null);
   const [cartNotification, setCartNotification] = useState<string | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
-  const processedActionsRef = useRef<Set<string>>(new Set());
+  const isMountedRef = useRef(true);
   const abortControllerRef = useRef<AbortController | null>(null);
   const notificationTimerRef = useRef<ReturnType<typeof setTimeout> | null>(
     null
   );
+  const merchant = useMerchantSafe()?.merchant;
 
   // Cart integration
-  const { addToCart, cartCount, applyNegotiatedPrice, setMerchantSlug } =
-    useCart();
+  const {
+    addToCart,
+    cart,
+    cartCount,
+    merchantSlug: cartMerchantSlug,
+    setMerchantSlug,
+    sharedCartEnabled,
+  } = useCart();
 
   // Server-attested tenant, adopted from Santa response headers. Nothing is
   // assumed on mount: cart actions wait for the first attested reply.
@@ -43,7 +51,9 @@ export function useSantaChat(storefrontSlug?: string) {
 
   // Cleanup abort/timers on unmount
   useEffect(() => {
+    isMountedRef.current = true;
     return () => {
+      isMountedRef.current = false;
       abortControllerRef.current?.abort();
       if (notificationTimerRef.current)
         clearTimeout(notificationTimerRef.current);
@@ -65,22 +75,19 @@ export function useSantaChat(storefrontSlug?: string) {
     );
   };
 
-  /**
-   * Fetch product by name and add to cart with negotiated price.
-   *
-   * The wish is only fulfillable against the tenant that attested the reply
-   * it came from — the reply slug is threaded through from the stream
-   * response because the `merchantSlug` state closure is stale on the first
-   * turn (still null when the reply adopts the tenant) and lags by a render
-   * whenever the reply tenant changes.
-   */
   const handleAddToCart = async (
-    productName: string,
-    negotiatedPrice: number,
-    replyMerchantSlug: string | null
+    offer: SantaWishOffer,
+    replyMerchantSlug: string
   ) => {
-    if (!replyMerchantSlug) {
-      console.error('[Santa Cart] Missing resolved merchant slug');
+    const changedNotice =
+      'Santa’s offer is no longer available. Ask Santa for a fresh price.';
+    if (
+      Date.parse(offer.expiresAt) <= Date.now() ||
+      (merchant?.slug === replyMerchantSlug &&
+        merchant.payout_currency &&
+        merchant.payout_currency !== offer.currency)
+    ) {
+      showNotification(changedNotice);
       return;
     }
     try {
@@ -90,12 +97,13 @@ export function useSantaChat(storefrontSlug?: string) {
           'Content-Type': 'application/json',
           'x-baci-storefront-slug': replyMerchantSlug,
         },
-        body: JSON.stringify({ name: productName }),
+        body: JSON.stringify({ name: offer.name, productId: offer.productId }),
         signal: AbortSignal.timeout(8000),
       });
 
+      if (!isMountedRef.current) return;
       if (!response.ok) {
-        console.error('[Santa Cart] Failed to fetch product');
+        showNotification(changedNotice);
         return;
       }
 
@@ -111,57 +119,68 @@ export function useSantaChat(storefrontSlug?: string) {
         return;
       }
 
-      handleMerchantSlug(resolvedMerchantSlug);
-
-      const { product } = (await response.json()) as {
-        product: (Product & { max_discount_percentage?: number }) | null;
-      };
-
-      if (!product) {
-        console.error('[Santa Cart] Product not found:', productName);
-        showNotification(`Could not find "${productName}" in catalog`);
+      const parsedPayload = santaProductLookupResponseSchema.safeParse(
+        await response.json()
+      );
+      if (!isMountedRef.current) return;
+      if (!parsedPayload.success) {
+        showNotification(changedNotice);
+        return;
+      }
+      const { currency, product } = parsedPayload.data;
+      if (
+        !product ||
+        product.id !== offer.productId ||
+        product.slug !== offer.slug ||
+        currency !== offer.currency
+      ) {
+        showNotification(changedNotice);
         return;
       }
       if (product.manage_stock && (product.stock ?? 0) <= 0) {
-        showNotification(`"${productName}" is out of stock`);
+        showNotification(`"${offer.name}" is out of stock`);
         return;
       }
 
-      // addToCart merges into an existing line for the same product, and the
-      // negotiated unit price would then reprice previously added units too.
-      // Only negotiate fresh lines so the grant covers exactly the added unit.
-      // Existence uses the shared merge matcher against the adopted
-      // merchant's saved cart — the exact cart setMerchantSlug loaded above
-      // and addToCart merges into — never the hook's `cart` snapshot, which
-      // still holds the pre-switch cart.
-      const lineAlreadyExists =
-        findMergingCartLineIndex(
-          getMerchantCartState(resolvedMerchantSlug).cart,
-          product
-        ) >= 0;
-      const outcome = addToCart(product, 1);
-      if (outcome === 'rejected') {
-        showNotification(`"${product.name}" is out of stock`);
-        return;
-      }
-
-      const cartItemId = product.id;
+      const currentCart =
+        cartMerchantSlug === resolvedMerchantSlug
+          ? cart
+          : getMerchantCartState(resolvedMerchantSlug).cart;
       if (
-        applyNegotiatedPrice &&
-        !lineAlreadyExists &&
-        negotiatedPrice < product.price &&
-        isSantaGrantedPriceWithinCeiling(
-          product.price,
-          negotiatedPrice,
-          product.max_discount_percentage ?? 0
+        currentCart.some(
+          (line) =>
+            line.id === offer.productId || line.cartItemId === offer.productId
         )
       ) {
-        applyNegotiatedPrice(cartItemId, negotiatedPrice);
+        showNotification(
+          `"${offer.name}" is already in your cart. Remove it before asking Santa to add the offer.`
+        );
+        return;
+      }
+      if (!canAddSantaOffer(offer, product, 1, false, currency)) {
+        showNotification(changedNotice);
+        return;
       }
 
-      showNotification(`${product.name} added to cart!`);
+      const onSettled = (outcome: 'applied' | 'rejected') => {
+        if (!isMountedRef.current) return;
+        showNotification(
+          outcome === 'applied'
+            ? `Check your cart for Santa’s price on ${offer.name}.`
+            : `Could not add Santa’s offer for ${offer.name}. Check your cart before trying again.`
+        );
+      };
+      if (sharedCartEnabled)
+        showNotification('Checking Santa’s price in your cart…');
+      const outcome = addToCart(product, 1, {
+        santaOffer: sharedCartEnabled ? { ...offer, onSettled } : offer,
+      });
+      if (!sharedCartEnabled || outcome === 'rejected') onSettled(outcome);
     } catch (err) {
-      console.error('[Santa Cart] Error adding to cart:', err);
+      if (isMountedRef.current) {
+        console.error('[Santa Cart] Error adding to cart:', err);
+        showNotification(changedNotice);
+      }
     }
   };
 
@@ -202,13 +221,13 @@ export function useSantaChat(storefrontSlug?: string) {
     streamSantaReply({
       updatedMessages,
       abortControllerRef,
-      processedActionsRef,
       setMessages,
       onCartAction: handleAddToCart,
       expectedMerchantSlug: storefrontSlug ?? merchantSlug,
       onMerchantSlug: handleMerchantSlug,
     })
       .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
         console.error('Santa chat error:', err);
         setError(
           err instanceof SantaChatAvailabilityError

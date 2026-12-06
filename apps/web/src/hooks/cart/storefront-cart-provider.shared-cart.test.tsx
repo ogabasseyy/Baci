@@ -1,6 +1,8 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { MerchantContext } from '@/hooks/merchant/merchant-context';
+import type { MerchantContextType } from '@/hooks/merchant/types';
 import { useCart } from './cart-context';
 import { clearCartStorage } from './cart-persistence';
 import {
@@ -61,6 +63,11 @@ function delegatedWrapper(extra: Record<string, unknown> = {}) {
   };
 }
 
+const localMerchant = {
+  merchant: { slug: SLUG, payout_currency: 'NGN' },
+  loading: false,
+} as MerchantContextType;
+
 function validateCalls(): string[] {
   return vi
     .mocked(global.fetch)
@@ -103,6 +110,269 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
     expect(sendSharedCartCommand).not.toHaveBeenCalled();
     expect(bootstrapSharedCart).not.toHaveBeenCalled();
     expect(createSharedCart).not.toHaveBeenCalled();
+  });
+
+  function santaOffer() {
+    return {
+      productId: 'prod-1',
+      slug: 'phone',
+      name: 'Test Product',
+      currency: 'NGN',
+      catalogPrice: 100,
+      grantedPrice: 98,
+      expiresAt: new Date(Date.now() + 60_000).toISOString(),
+    };
+  }
+
+  const santaProduct = () => ({ ...product(), max_discount_percentage: 2 });
+
+  it('rejects a Santa offer when the local cart has no merchant currency', async () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <StorefrontCartProvider merchantSlug={SLUG}>
+        {children}
+      </StorefrontCartProvider>
+    );
+    const { result } = renderHook(() => useCart(), { wrapper });
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+    act(() => {
+      expect(
+        result.current.addToCart(santaProduct(), 1, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+    });
+    expect(result.current.cart).toEqual([]);
+  });
+
+  it('rejects a Santa offer in a delegated cart with a different currency', async () => {
+    mockAdopted([], 3);
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValue({
+      ok: true,
+      warnings: [],
+      snapshot: snapshot({ currency: 'USD', version: 3 }),
+    });
+    const Provider = delegatedWrapper();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <MerchantContext.Provider value={localMerchant}>
+        <Provider>{children}</Provider>
+      </MerchantContext.Provider>
+    );
+    const { result } = renderHook(() => useCart(), { wrapper });
+    await waitFor(() => expect(result.current.sharedCartRef?.version).toBe(3));
+    act(() => {
+      expect(
+        result.current.addToCart(santaProduct(), 1, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+    });
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+  });
+
+  it('adds one Santa unit at the offered price in the local cart', async () => {
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <MerchantContext.Provider value={localMerchant}>
+        <StorefrontCartProvider merchantSlug={SLUG}>
+          {children}
+        </StorefrontCartProvider>
+      </MerchantContext.Provider>
+    );
+    const { result } = renderHook(() => useCart(), { wrapper });
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+
+    act(() => {
+      expect(
+        result.current.addToCart(santaProduct(), 2, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+      expect(
+        result.current.addToCart(santaProduct(), 1, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('applied');
+    });
+    expect(result.current.cart).toMatchObject([
+      { quantity: 1, negotiatedPrice: 98, negotiationStatus: 'accepted' },
+    ]);
+
+    act(() => {
+      expect(
+        result.current.addToCart(santaProduct(), 1, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+    });
+    expect(result.current.cart[0]?.quantity).toBe(1);
+  });
+
+  it('carries Santa’s price on the same delegated add command', async () => {
+    mockAdopted([], 3);
+    vi.mocked(fetchSharedCartProducts).mockResolvedValue(
+      new Map([['prod-1', product()]])
+    );
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      snapshot: snapshot({
+        lines: [
+          cartLine({
+            lineTotalMinor: 9800,
+            catalogUnitPriceMinor: 10000,
+            unitPriceMinor: 9800,
+            negotiatedUnitPriceMinor: 9800,
+            negotiationStatus: 'accepted',
+            isSantaOffer: true,
+          }),
+        ],
+        version: 4,
+      }),
+      warnings: [],
+    });
+    const { result } = renderHook(() => useCart(), {
+      wrapper: delegatedWrapper(),
+    });
+    await waitFor(() => expect(result.current.isHydrated).toBe(true));
+
+    act(() => {
+      expect(
+        result.current.addToCart(santaProduct(), 2, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+      expect(
+        result.current.addToCart(santaProduct(), 1, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('applied');
+    });
+
+    await waitFor(() => expect(sendSharedCartCommand).toHaveBeenCalledTimes(1));
+    expect(vi.mocked(sendSharedCartCommand).mock.calls[0]?.[0]).toMatchObject({
+      command: {
+        item: { productId: 'prod-1' },
+        quantity: 1,
+        isSantaOffer: true,
+        negotiatedUnitPriceMinor: 9800,
+        negotiationStatus: 'accepted',
+        type: 'add',
+      },
+    });
+    await waitFor(() =>
+      expect(result.current.cart[0]?.negotiatedPrice).toBe(98)
+    );
+    await waitFor(() => expect(result.current.sharedCartRef?.version).toBe(4));
+    act(() => {
+      expect(
+        result.current.addToCart(santaProduct(), 1, {
+          santaOffer: santaOffer(),
+        })
+      ).toBe('rejected');
+    });
+    expect(sendSharedCartCommand).toHaveBeenCalledOnce();
+    expect(result.current.cart[0]?.quantity).toBe(1);
+  });
+
+  it.each([
+    false,
+    true,
+  ])('removes only the rejected Santa line at its new version (concurrent edit %s)', async (concurrentEdit) => {
+    const otherLine = cartLine({
+      id: 'original-line',
+      item: { productId: 'other' },
+    });
+    const rejectedLine = cartLine({
+      id: 'new-santa-line',
+      negotiatedUnitPriceMinor: 9800,
+      negotiationStatus: 'pending',
+    });
+    mockAdopted([otherLine], 3);
+    vi.mocked(fetchSharedCartProducts).mockResolvedValue(
+      new Map([
+        ['prod-1', product()],
+        ['other', product({ id: 'other' })],
+      ])
+    );
+    vi.mocked(sendSharedCartCommand)
+      .mockResolvedValueOnce({
+        ok: true,
+        replayed: false,
+        snapshot: snapshot({ lines: [otherLine, rejectedLine], version: 4 }),
+        warnings: [],
+      })
+      .mockResolvedValueOnce(
+        concurrentEdit
+          ? {
+              ok: false,
+              code: 'version_conflict',
+              retryable: false,
+              snapshot: snapshot({
+                lines: [
+                  otherLine,
+                  { ...rejectedLine, quantity: 2, lineTotalMinor: 20000 },
+                ],
+                version: 5,
+              }),
+            }
+          : {
+              ok: true,
+              replayed: false,
+              snapshot: snapshot({ lines: [otherLine], version: 5 }),
+              warnings: [],
+            }
+      );
+    const { result } = renderHook(() => useCart(), {
+      wrapper: delegatedWrapper(),
+    });
+    await waitFor(() => expect(result.current.sharedCartRef?.version).toBe(3));
+    const onSettled = vi.fn();
+
+    act(() => {
+      result.current.addToCart(santaProduct(), 1, {
+        santaOffer: { ...santaOffer(), onSettled },
+      });
+    });
+
+    await waitFor(() => expect(result.current.sharedCartRef?.version).toBe(5));
+    expect(vi.mocked(sendSharedCartCommand).mock.calls[1]?.[0]).toMatchObject({
+      expectedVersion: 4,
+      command: { type: 'remove', lineId: 'new-santa-line' },
+    });
+    expect(sendSharedCartCommand).toHaveBeenCalledTimes(2);
+    expect(result.current.cart.map((line) => line.id)).toEqual(
+      concurrentEdit ? ['other', 'prod-1'] : ['other']
+    );
+    expect(onSettled).toHaveBeenCalledOnce();
+    expect(onSettled).toHaveBeenCalledWith('rejected');
+  });
+
+  it.each([
+    'invalid_item',
+    'version_conflict',
+  ] as const)('tells Santa chat when a delegated add is rejected (%s)', async (code) => {
+    mockAdopted([], 3);
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      ok: false,
+      code,
+      retryable: false,
+      snapshot:
+        code === 'version_conflict'
+          ? snapshot({ lines: [cartLine()], version: 4 })
+          : null,
+    });
+    const { result } = renderHook(() => useCart(), {
+      wrapper: delegatedWrapper(),
+    });
+    await waitFor(() => expect(result.current.sharedCartRef?.version).toBe(3));
+    const onSettled = vi.fn();
+    act(() => {
+      result.current.addToCart(santaProduct(), 1, {
+        santaOffer: { ...santaOffer(), onSettled },
+      });
+    });
+    await waitFor(() => expect(onSettled).toHaveBeenCalledWith('rejected'));
+    expect(onSettled).toHaveBeenCalledOnce();
+    expect(sendSharedCartCommand).toHaveBeenCalledOnce();
   });
 
   it('stays legacy when the enrollment flag is missing', async () => {

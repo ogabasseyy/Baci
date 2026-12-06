@@ -125,7 +125,15 @@ export function sharedCartReducer(
               (entry.intent.kind === 'add'
                 ? (entry.intent.input?.voucherAwardId ??
                   entry.intent.attachments?.voucherAwardId)
-                : undefined)
+                : undefined) &&
+            Boolean(line.isSantaOffer) ===
+              Boolean(
+                entry.intent.kind === 'add'
+                  ? (entry.intent.input?.isSantaOffer ??
+                      entry.intent.attachments?.isSantaOffer ??
+                      entry.intent.options?.santaOffer)
+                  : false
+              )
         );
         const before = queue.length;
         queue = resolveTempDependents(
@@ -161,11 +169,11 @@ export function sharedCartReducer(
           syncError: 'version_conflict',
         });
       }
-      const queue = adopted.queue.map((candidate) =>
-        candidate.operationId === action.operationId
-          ? { ...candidate, attempts, state: 'queued' as const }
-          : candidate
-      );
+      const queue = adopted.queue.map((candidate) => {
+        if (candidate.operationId !== action.operationId) return candidate;
+        const { santaSent: _sent, ...rest } = candidate;
+        return { ...rest, attempts, state: 'queued' as const };
+      });
       return withDisplay({ ...adopted, queue });
     }
     case 'command/failed': {
@@ -184,11 +192,20 @@ export function sharedCartReducer(
           syncError: action.code,
         });
       }
-      const queue = state.queue.map((entry) =>
-        entry.operationId === action.operationId
-          ? { ...entry, attempts: entry.attempts + 1, state: 'failed' as const }
-          : entry
-      );
+      const queue = state.queue.map((entry) => {
+        if (entry.operationId !== action.operationId) return entry;
+        const { santaSent: _sent, ...rest } = entry;
+        return {
+          ...rest,
+          ...(action.santaCleanup
+            ? { santaCleanup: action.santaCleanup, silent: true }
+            : action.santaSent
+              ? { santaSent: action.santaSent }
+              : {}),
+          attempts: entry.attempts + 1,
+          state: 'failed' as const,
+        };
+      });
       return withDisplay({ ...state, queue, syncError: action.code });
     }
     case 'command/retry': {

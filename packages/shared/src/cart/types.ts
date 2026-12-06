@@ -54,14 +54,17 @@ export interface CartLine {
   id: string;
   item: CartItemIdentity;
   quantity: number;
-  /** Catalog unit price in currency minor units. */
+  /** Effective unit price in currency minor units. */
   unitPriceMinor: number;
+  /** Catalog unit price before discounts. Older snapshots can omit it. */
+  catalogUnitPriceMinor?: number;
   /** quantity * effective unit price in currency minor units. */
   lineTotalMinor: number;
   negotiatedUnitPriceMinor?: number;
   negotiationStatus?: CartNegotiationStatus;
   voucherToken?: string;
   voucherAwardId?: string;
+  isSantaOffer?: boolean;
   hasAssurance?: boolean;
   assuranceRate?: number;
 }
@@ -71,6 +74,7 @@ export interface CartLineAttachments {
   voucherAwardId?: string;
   negotiatedUnitPriceMinor?: number;
   negotiationStatus?: CartNegotiationStatus;
+  isSantaOffer?: boolean;
 }
 
 export type CartCommand =

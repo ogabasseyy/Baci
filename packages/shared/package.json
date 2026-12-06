@@ -30,6 +30,7 @@
     "./lib/product-inventory": "./src/lib/product-inventory.ts",
     "./lib/product-selection-required": "./src/lib/product-selection-required.ts",
     "./lib/santa-holiday": "./src/lib/santa-holiday.ts",
+    "./lib/santa-wish-offer": "./src/lib/santa-wish-offer.ts",
     "./lib/string-values": "./src/lib/string-values.ts",
     "./piggyvest": "./src/piggyvest/index.ts",
     "./schemas": "./src/schemas/index.ts",

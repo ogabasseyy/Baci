@@ -1,13 +1,20 @@
 'use client';
 
+import type { CartErrorCode, CartSnapshot } from '@baci/shared/cart';
 import { useEffect } from 'react';
 import { reportCartCookieStorageFailure } from './cart-cookie-storage-failure';
 import { isCartCookieEpochCurrent } from './cart-cross-tab-lock';
 import { createExperienceQueueObserver } from './experience-queue-observer';
 import {
+  reconcileSharedCartCommand,
+  resumeSantaCartCleanup,
+} from './reconcile-shared-cart-command';
+import { createSentSantaRecovery } from './santa-offer-add';
+import {
   fetchSharedCartSnapshot,
   sendSharedCartCommand,
 } from './shared-cart-client';
+import { MAX_CONFLICT_ATTEMPTS } from './shared-cart-display';
 import {
   backoffMs,
   buildCommand,
@@ -16,7 +23,7 @@ import {
   RETRY_BASE_MS,
 } from './shared-cart-hook-support';
 import type { createCartProvisioning } from './shared-cart-provisioning';
-import { isTerminalCart } from './shared-cart-queue';
+import { isTerminalCart, settleDroppedImportOps } from './shared-cart-queue';
 import type { createCartSnapshotActions } from './shared-cart-snapshots';
 import { useCartDisplayCache } from './use-cart-display-cache';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
@@ -40,35 +47,16 @@ export function useCartSendQueue(
     generationRef,
     importOpIdsRef,
     optionsRef,
-    hydrateMissing,
     ensureCart,
     finishImportOp,
     experienceEntriesRef,
   } = context;
-  // One per-cart send queue: strict head-of-line order, one in flight.
   // biome-ignore lint/correctness/useExhaustiveDependencies: ensureCart and finishImportOp close over refs and stable dispatch only; the queue state drives re-runs.
   useEffect(() => {
     if (!enabled || bindingPending || linkPhase !== 'ready') return;
     const generation = sessionGeneration;
     // Settle import operations already removed by the reducer.
-    if (importOpIdsRef.current.size > 0) {
-      const queued = new Set(state.queue.map((entry) => entry.operationId));
-      for (const operationId of [...importOpIdsRef.current]) {
-        if (!queued.has(operationId)) {
-          importOpIdsRef.current.delete(operationId);
-        }
-      }
-      if (
-        importOpIdsRef.current.size === 0 &&
-        state.importStatus === 'pending'
-      ) {
-        dispatch({
-          code: state.syncError ?? 'version_conflict',
-          generation,
-          type: 'import/failed',
-        });
-      }
-    }
+    settleDroppedImportOps(importOpIdsRef.current, state, generation, dispatch);
     const head = state.queue[0];
     if (head?.state !== 'queued' || head?.blockedOnTempId) return;
     const cookieEpoch = context.cookieEpochRef.current?.value;
@@ -90,6 +78,46 @@ export function useCartSendQueue(
         (entry) => entry.operationId === head.operationId
       );
       if (pending?.state !== 'queued') return;
+      const cleanup = resumeSantaCartCleanup(context, generation, pending);
+      if (cleanup) return cleanup;
+      const fetchSnapshot = () =>
+        fetchSharedCartSnapshot(undefined, optionsRef.current.merchantSlug);
+      const santa = createSentSantaRecovery({
+        cookieEpoch,
+        dispatch,
+        entry: pending,
+        fetchSnapshot,
+        generation,
+        generationRef,
+        merchantSlug: context.merchantSlug,
+      });
+      const failCommand = (
+        code: CartErrorCode,
+        retryable: boolean,
+        santaSent?: ReturnType<typeof santa.getSent>
+      ) => {
+        dispatch({
+          code,
+          generation,
+          operationId: pending.operationId,
+          retryable,
+          santaSent,
+          type: 'command/failed',
+        });
+        if (!retryable) {
+          santa.reject();
+          finishImportOp(pending.operationId, { code, ok: false });
+        }
+      };
+      const recordConflict = (snapshot: CartSnapshot) => {
+        dispatch({
+          generation,
+          operationId: pending.operationId,
+          snapshot,
+          type: 'command/conflict',
+        });
+        if (pending.attempts + 1 > MAX_CONFLICT_ATTEMPTS) santa.reject();
+      };
       const experience = experienceEntriesRef?.current.get(pending.operationId);
       const observer = createExperienceQueueObserver(experience, {
         generation,
@@ -98,7 +126,6 @@ export function useCartSendQueue(
         dispatch,
       });
       if (!observer.admit()) return;
-
       if (
         !current.cartId ||
         !current.confirmed ||
@@ -108,7 +135,10 @@ export function useCartSendQueue(
         if (!observer.admit()) return;
         if (generationRef.current !== generation || ensured === null) return;
         if (!ensured.ok) {
-          if (!ensured.retryable) experience?.deny();
+          if (!ensured.retryable) {
+            experience?.deny();
+            santa.reject();
+          }
           dispatch({
             code: ensured.code,
             generation,
@@ -121,8 +151,11 @@ export function useCartSendQueue(
         return;
       }
       if (experience && !(await observer.prepare(current.confirmed))) return;
+      const sentSanta = santa.getSent(current.confirmed);
       const command =
-        experience?.envelope?.command ?? buildCommand(pending.intent, current);
+        sentSanta?.envelope.command ??
+        experience?.envelope?.command ??
+        buildCommand(pending.intent, current);
       if (!command) {
         if (
           (pending.intent.kind === 'set_quantity' ||
@@ -132,14 +165,7 @@ export function useCartSendQueue(
         ) {
           return;
         }
-        dispatch({
-          code: 'not_found',
-          generation,
-          operationId: pending.operationId,
-          retryable: false,
-          type: 'command/failed',
-        });
-        finishImportOp(pending.operationId, { code: 'not_found', ok: false });
+        failCommand('not_found', false);
         return;
       }
       const adoptIfTerminal = async (): Promise<boolean> => {
@@ -161,22 +187,28 @@ export function useCartSendQueue(
         operationId: pending.operationId,
         type: 'command/sending',
       });
-      // Checkout commits completion before cleanup runs. Refresh while holding
-      // the queue head so a completed cart adopts without mutating, while later
-      // user actions remain queued behind this clear barrier.
+      // Keep the barrier ahead of completion cleanup so finished carts adopt.
       if (pending.intent.kind === 'clear' && (await adoptIfTerminal())) return;
       if (!isCartCookieEpochCurrent(cookieEpoch, context.merchantSlug)) {
         if (experience) observer.cancel?.();
         return;
       }
-      const envelope = experience?.envelope ?? {
-        command,
-        expectedVersion:
-          pending.intent.kind === 'replace'
-            ? pending.intent.expectedVersion
-            : current.confirmed.version,
-        operationId: pending.operationId,
-      };
+      if (
+        sentSanta &&
+        !(await santa.prepareReplay(sentSanta, current.confirmed, failCommand))
+      )
+        return;
+      const before = sentSanta?.before ?? current.confirmed;
+      const envelope = sentSanta?.envelope ??
+        experience?.envelope ?? {
+          command,
+          expectedVersion:
+            pending.intent.kind === 'replace'
+              ? pending.intent.expectedVersion
+              : current.confirmed.version,
+          operationId: pending.operationId,
+        };
+      santa.beforeSend(before, envelope, Boolean(experience));
       const result = await (experience
         ? sendSharedCartCommand(
             envelope,
@@ -187,17 +219,14 @@ export function useCartSendQueue(
       if (!observer.finish(result)) return;
       if (generationRef.current !== generation) return;
       if (result.ok) {
-        dispatch({
+        await reconcileSharedCartCommand(
+          context,
           generation,
-          operationId: pending.operationId,
-          snapshot: result.snapshot,
-          type: 'command/reconciled',
-        });
-        finishImportOp(pending.operationId, {
-          ok: true,
-          snapshot: result.snapshot,
-        });
-        void hydrateMissing(result.snapshot);
+          cookieEpoch,
+          pending,
+          before,
+          result.snapshot
+        );
         return;
       }
       if (result.code === 'cart_locked' && (await adoptIfTerminal())) return;
@@ -209,26 +238,11 @@ export function useCartSendQueue(
               snapshot: result.snapshot,
               type: 'snapshot/polled',
             });
-          dispatch({
-            generation,
-            operationId: pending.operationId,
-            code: 'refresh_required',
-            retryable: false,
-            type: 'command/failed',
-          });
-          finishImportOp(pending.operationId, {
-            ok: false,
-            code: 'refresh_required',
-          });
+          failCommand('refresh_required', false);
           return;
         }
         if (result.snapshot) {
-          dispatch({
-            generation,
-            operationId: pending.operationId,
-            snapshot: result.snapshot,
-            type: 'command/conflict',
-          });
+          recordConflict(result.snapshot);
           return;
         }
         const fresh = await fetchSharedCartSnapshot(
@@ -236,33 +250,18 @@ export function useCartSendQueue(
           optionsRef.current.merchantSlug
         );
         if (generationRef.current !== generation) return;
-        dispatch(
-          fresh.ok
-            ? {
-                generation,
-                operationId: pending.operationId,
-                snapshot: fresh.snapshot,
-                type: 'command/conflict',
-              }
-            : {
-                code: fresh.code,
-                generation,
-                operationId: pending.operationId,
-                retryable: fresh.retryable,
-                type: 'command/failed',
-              }
-        );
+        if (fresh.ok) {
+          recordConflict(fresh.snapshot);
+        } else {
+          failCommand(fresh.code, fresh.retryable);
+        }
         return;
       }
-      dispatch({
-        code: result.code,
-        generation,
-        operationId: pending.operationId,
-        retryable: result.retryable,
-        type: 'command/failed',
-      });
-      if (!result.retryable)
-        finishImportOp(pending.operationId, { code: result.code, ok: false });
+      failCommand(
+        result.code,
+        result.retryable,
+        santa.retain(before, envelope, result.retryable, Boolean(experience))
+      );
     }
     void send();
   }, [bindingPending, enabled, linkPhase, sessionGeneration, state]);
@@ -296,5 +295,4 @@ export function useCartSendQueue(
   ]);
 
   useCartDisplayCache(context);
-  return {};
 }

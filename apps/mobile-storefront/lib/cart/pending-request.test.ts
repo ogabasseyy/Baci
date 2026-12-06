@@ -63,3 +63,32 @@ it('propagates secure read outages instead of inventing an empty receipt', async
     'Cart request storage unavailable'
   );
 });
+
+it('atomically replaces a pending receipt across double-buffered slots and preserves prior on write failure', async () => {
+  await pendingCartRequest.save(merchant, request);
+  const replacement = {
+    actor: 'guest-principal',
+    operationId: 'operation-2',
+    body: { operationId: 'operation-2', action: 'cleanup' },
+  };
+  await pendingCartRequest.replace(merchant, 'operation-1', replacement);
+  expect(await pendingCartRequest.read(merchant)).toEqual(replacement);
+
+  await expect(
+    pendingCartRequest.replace(merchant, 'wrong-op', replacement)
+  ).rejects.toThrow();
+
+  const third = {
+    actor: 'guest-principal',
+    operationId: 'operation-3',
+    body: {
+      operationId: 'operation-3',
+      lines: [{ name: '充電器'.repeat(800) }],
+    },
+  };
+  secure.setItemAsync.mockRejectedValueOnce(new Error('disk full'));
+  await expect(
+    pendingCartRequest.replace(merchant, 'operation-2', third)
+  ).rejects.toThrow('Cart request storage unavailable');
+  expect(await pendingCartRequest.read(merchant)).toEqual(replacement);
+});

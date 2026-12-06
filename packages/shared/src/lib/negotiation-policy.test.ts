@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   COUNTER_NEGOTIATION_DISCOUNT_STEPS,
   computeNegotiationCounterOffer,
+  hasNegotiatedCheckoutItem,
+  isNegotiatedCheckoutItem,
   isProductNegotiable,
   MAX_AUTO_NEGOTIATION_DISCOUNT_RATE,
 } from './negotiation-policy';
@@ -65,5 +67,55 @@ describe('negotiation policy', () => {
     expect(
       isProductNegotiable({ brand: 'Samsung', name: 'Galaxy A16-5G' })
     ).toBe(false);
+  });
+});
+
+describe('checkout negotiation predicates', () => {
+  it('detects accepted shared-cart items even when price equals negotiatedPrice', () => {
+    const item = {
+      price: 85_000,
+      negotiatedPrice: 85_000,
+      negotiationStatus: 'accepted',
+    };
+    expect(isNegotiatedCheckoutItem(item)).toBe(true);
+    expect(hasNegotiatedCheckoutItem([item])).toBe(true);
+  });
+
+  it('detects legacy negotiated items with a discounted or differing negotiatedPrice', () => {
+    const item = {
+      price: 100_000,
+      negotiatedPrice: 85_000,
+    };
+    expect(isNegotiatedCheckoutItem(item)).toBe(true);
+    expect(hasNegotiatedCheckoutItem([item])).toBe(true);
+  });
+
+  it('ignores pending, rejected, missing, or matching non-accepted prices', () => {
+    const items = [
+      {
+        price: 100_000,
+        negotiatedPrice: 85_000,
+        negotiationStatus: 'pending',
+      },
+      {
+        price: 100_000,
+        negotiatedPrice: 85_000,
+        negotiationStatus: 'rejected',
+      },
+      {
+        price: 100_000,
+        negotiatedPrice: undefined,
+        negotiationStatus: 'none',
+      },
+      {
+        price: 100_000,
+        negotiatedPrice: 100_000,
+        negotiationStatus: 'none',
+      },
+    ];
+    for (const item of items) {
+      expect(isNegotiatedCheckoutItem(item)).toBe(false);
+    }
+    expect(hasNegotiatedCheckoutItem(items)).toBe(false);
   });
 });

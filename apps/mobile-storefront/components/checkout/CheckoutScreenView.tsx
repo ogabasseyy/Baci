@@ -80,15 +80,7 @@ export function CheckoutScreenView({
     subtotal,
     user,
   });
-  const {
-    accountPassword,
-    form,
-    saveDetails,
-    savedAddresses: savedAddressState,
-    shipping,
-    watchedCity,
-    watchedState,
-  } = addressState;
+  const { form, savedAddresses: savedAddressState, shipping } = addressState;
   const {
     currentShippingQuoteContextKey,
     deliveryFee,
@@ -108,6 +100,7 @@ export function CheckoutScreenView({
     assuranceFee,
     availablePaymentMethods,
     displayTotal,
+    hasNegotiatedItems,
     orderTotals,
     paymentController,
     paymentSettings,
@@ -125,7 +118,7 @@ export function CheckoutScreenView({
     customerPhone: customer?.phone,
     deliveryFee,
     deliveryMethod,
-    deliveryState: watchedState,
+    deliveryState: addressState.watchedState,
     isAuthenticated,
     items,
     merchant,
@@ -144,12 +137,13 @@ export function CheckoutScreenView({
   });
   const compatibleDiscount = getRedvaultCompatibleDiscount(
     selectedPayment,
-    appliedDiscount
+    appliedDiscount,
+    hasNegotiatedItems
   );
   const { handleContinue, handlePlaceOrder } = useCheckoutStepActions({
     onRedvaultOrder: redvault.openRedvaultReview,
     invalidateShippingQuote: shipping.invalidateShippingQuote,
-    accountPassword,
+    accountPassword: addressState.accountPassword,
     appliedDiscountCode: compatibleDiscount?.code ?? null,
     billingCompanyName: paymentController.billingCompanyName,
     availablePaymentMethods,
@@ -175,7 +169,7 @@ export function CheckoutScreenView({
     requiresShippingQuote,
     resetPaymentSelection,
     saveAsDefaultAddress: savedAddressState.saveAsDefaultAddress,
-    saveDetails,
+    saveDetails: addressState.saveDetails,
     checkoutGroup: podScope.checkoutGroup,
     scopedGroupBlocked: podScope.scopedGroupBlocked,
     scopedItemIds: podScope.scopedItemIds,
@@ -248,7 +242,8 @@ export function CheckoutScreenView({
             visible={
               step === 'payment' &&
               !prizeSimulation &&
-              selectedPayment !== 'uba_redvault'
+              selectedPayment !== 'uba_redvault' &&
+              !hasNegotiatedItems
             }
             subtotal={subtotal}
             productIds={items.map((item) => item.product_id)}
@@ -288,8 +283,8 @@ export function CheckoutScreenView({
         colors={colors}
         isDark={isDark}
         shipping={shipping}
-        watchedCity={watchedCity}
-        watchedState={watchedState}
+        watchedCity={addressState.watchedCity}
+        watchedState={addressState.watchedState}
         crypto={crypto}
         clearCart={clearCart}
         isProcessing={isProcessing}

@@ -34,6 +34,7 @@ const verifiedLine = makeProviderCartLine({
   lineTotalMinor: 9800,
   negotiatedUnitPriceMinor: 9800,
   negotiationStatus: 'accepted',
+  isSantaOffer: true,
 });
 const normalizedLine = makeProviderCartLine({
   catalogUnitPriceMinor: 10_000,
@@ -41,6 +42,7 @@ const normalizedLine = makeProviderCartLine({
   lineTotalMinor: 10_000,
   negotiatedUnitPriceMinor: 9800,
   negotiationStatus: 'pending',
+  isSantaOffer: true,
 });
 
 describe('reconcilePersistedWebSantaRecoveries', () => {
@@ -212,5 +214,116 @@ describe('reconcilePersistedWebSantaRecoveries', () => {
     );
     expect(second).toBe(cleaned);
     expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+  });
+
+  it('cleans up a normalized Santa line found after another tab advanced the cart to n+2', async () => {
+    saveSent();
+    const otherLine = makeProviderCartLine({
+      id: 'other-line',
+      item: { productId: 'prod-2' },
+    });
+    const advancedNormalized = makeProviderSnapshot({
+      cartId,
+      version: 5,
+      lines: [otherLine, normalizedLine],
+    });
+    const cleaned = makeProviderSnapshot({
+      cartId,
+      version: 6,
+      lines: [otherLine],
+    });
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      snapshot: cleaned,
+      warnings: [],
+    });
+
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      advancedNormalized,
+      () => true,
+      null
+    );
+    expect(result).toBe(cleaned);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+    expect(sendSharedCartCommand).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedVersion: 5,
+        command: { type: 'remove', lineId: normalizedLine.id },
+      }),
+      PROVIDER_SLUG
+    );
+  });
+
+  it('settles a verified Santa line after another tab advanced the cart to n+2', async () => {
+    saveSent();
+    const otherLine = makeProviderCartLine({
+      id: 'other-line',
+      item: { productId: 'prod-2' },
+    });
+    const advancedVerified = makeProviderSnapshot({
+      cartId,
+      version: 5,
+      lines: [otherLine, verifiedLine],
+    });
+
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      advancedVerified,
+      () => true,
+      null
+    );
+    expect(result).toBe(advancedVerified);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+    expect(isPinnedSantaLine(PROVIDER_SLUG, cartId, verifiedLine.id)).toBe(
+      true
+    );
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+  });
+
+  it('clears sent recovery without deleting an unrelated non-Santa line added at n+2', async () => {
+    saveSent();
+    const otherLine = makeProviderCartLine({
+      id: 'other-line',
+      item: { productId: 'prod-2' },
+    });
+    const unrelatedShopperLine = makeProviderCartLine({
+      id: 'ordinary-prod-1',
+      item: { productId: 'prod-1' },
+      catalogUnitPriceMinor: 10_000,
+      unitPriceMinor: 10_000,
+      lineTotalMinor: 10_000,
+    });
+    const advancedUnrelated = makeProviderSnapshot({
+      cartId,
+      version: 5,
+      lines: [otherLine, unrelatedShopperLine],
+    });
+
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      advancedUnrelated,
+      () => true,
+      null
+    );
+    expect(result).toBe(advancedUnrelated);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+  });
+
+  it('retains sent recovery when reload receives a stale snapshot older than the before fence', async () => {
+    saveSent();
+    const stale = makeProviderSnapshot({ cartId, version: 2, lines: [] });
+
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      stale,
+      () => true,
+      null
+    );
+    expect(result).toBe(stale);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(true);
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
   });
 });

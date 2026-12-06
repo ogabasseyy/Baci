@@ -32,7 +32,8 @@ export function findUnchangedCartLine(
     line.voucherToken !== original.voucherToken ||
     line.voucherAwardId !== original.voucherAwardId ||
     line.hasAssurance !== original.hasAssurance ||
-    line.assuranceRate !== original.assuranceRate
+    line.assuranceRate !== original.assuranceRate ||
+    Boolean(line.isSantaOffer) !== Boolean(original.isSantaOffer)
   ) {
     return undefined;
   }

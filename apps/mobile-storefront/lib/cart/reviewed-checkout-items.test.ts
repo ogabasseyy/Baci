@@ -155,3 +155,15 @@ it.each([
   });
   expect(partial.lines[0]).toMatchObject({ voucherToken, voucherAwardId });
 });
+
+it('preserves canonical isSantaOffer one-unit bounds on reviewed checkout items', () => {
+  const santaReview = {
+    ...review,
+    lines: [{ ...review.lines[0], quantity: 1, isSantaOffer: true }],
+  };
+  expect(reviewedCheckoutItems(cached, santaReview)[0]).toMatchObject({
+    isSantaOffer: true,
+    max_quantity: 1,
+    quantity: 1,
+  });
+});

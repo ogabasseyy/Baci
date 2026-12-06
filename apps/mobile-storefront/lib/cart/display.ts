@@ -34,9 +34,13 @@ export function nativeCartInput(line: Omit<CartItem, 'id'>): CartInputLine {
     ...(line.hasAssurance !== undefined
       ? { hasAssurance: line.hasAssurance }
       : {}),
-    quantity: line.voucher_token && line.voucher_award_id ? 1 : line.quantity,
+    quantity:
+      (line.voucher_token && line.voucher_award_id) || line.isSantaOffer
+        ? 1
+        : line.quantity,
     ...(line.voucher_token ? { voucherToken: line.voucher_token } : {}),
     ...(line.voucher_award_id ? { voucherAwardId: line.voucher_award_id } : {}),
+    ...(line.isSantaOffer ? { isSantaOffer: true } : {}),
     ...(line.negotiatedPrice !== undefined
       ? { negotiatedUnitPriceMinor: Math.round(line.negotiatedPrice * 100) }
       : {}),
@@ -71,7 +75,8 @@ export async function hydrateNativeCart(
             cartLineIdentity(nativeCartInput(item).item) ===
               cartLineIdentity(line.item) &&
             item.voucher_award_id === line.voucherAwardId &&
-            item.voucher_token === line.voucherToken
+            item.voucher_token === line.voucherToken &&
+            Boolean(item.isSantaOffer) === Boolean(line.isSantaOffer)
           );
         } catch {
           return false;
@@ -89,7 +94,8 @@ export async function hydrateNativeCart(
           : null;
       if (!product) metadataReady = false;
       const isSantaLine = Boolean(
-        pinnedSantaLineIds?.has(line.id) ||
+        line.isSantaOffer ||
+          pinnedSantaLineIds?.has(line.id) ||
           (previous?.id === line.id && previous.isSantaOffer)
       );
       return {

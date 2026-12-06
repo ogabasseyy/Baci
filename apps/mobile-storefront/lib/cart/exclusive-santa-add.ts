@@ -11,6 +11,7 @@ import {
   type ExclusiveSantaAddOffer,
   type ExclusiveSantaBeforeFence,
   type PersistedSantaCleanup,
+  receiptMatchesExclusiveMeta,
 } from './exclusive-santa-recovery';
 import { NativeCartError } from './shared-cart-client';
 
@@ -45,46 +46,6 @@ export function isTransientCleanupError(error: unknown): boolean {
       error.code === 'temporarily_unavailable' ||
       error.code === 'rate_limited')
   );
-}
-
-function receiptMatchesExclusiveMeta(
-  next: CartSnapshot,
-  meta: ExclusiveOfferRecoveryMeta,
-  before: ExclusiveSantaBeforeFence
-) {
-  const matching = next.lines.filter(
-    (line) => line.item.productId === meta.productId
-  );
-  const added = matching[0];
-  if (
-    next.cartId !== before.cartId ||
-    next.merchantId !== before.merchantId ||
-    next.currency !== meta.currency ||
-    next.version !== before.version + 1 ||
-    before.hasProduct ||
-    matching.length !== 1 ||
-    !added ||
-    before.lineIds.includes(added.id) ||
-    next.lines.some((line) => line !== added && line.id === added.id)
-  ) {
-    return { added: null, ownAdd: false, priceOk: false };
-  }
-  const receiptCatalogMinor =
-    added.catalogUnitPriceMinor ??
-    (meta.discounted ? undefined : added.unitPriceMinor);
-  const priceOk =
-    added.quantity === 1 &&
-    receiptCatalogMinor === meta.catalogUnitPriceMinor &&
-    added.unitPriceMinor === meta.offeredUnitPriceMinor &&
-    added.lineTotalMinor === meta.offeredUnitPriceMinor &&
-    !added.voucherToken &&
-    !added.voucherAwardId &&
-    (meta.discounted
-      ? added.negotiationStatus === 'accepted' &&
-        added.negotiatedUnitPriceMinor === meta.offeredUnitPriceMinor
-      : added.negotiationStatus === undefined &&
-        added.negotiatedUnitPriceMinor === undefined);
-  return { added, ownAdd: true, priceOk };
 }
 
 async function runSantaCleanupLoop(
@@ -202,10 +163,18 @@ export async function reconcileExpiredExclusiveAdd(
     latest = deps.getSnapshot();
   }
   if (!latest) throw new NativeCartError('temporarily_unavailable');
+  if (
+    latest.cartId === before.cartId &&
+    latest.merchantId === before.merchantId &&
+    latest.version < before.version
+  ) {
+    throw new NativeCartError('temporarily_unavailable');
+  }
   const { added, ownAdd, priceOk } = receiptMatchesExclusiveMeta(
     latest,
     meta,
-    before
+    before,
+    true
   );
   if (ownAdd && priceOk && added) {
     deps.pinSantaLine?.(added.id);

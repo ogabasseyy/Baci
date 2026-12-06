@@ -66,6 +66,63 @@ export function createExclusiveAddTracker() {
   };
 }
 
+export function receiptMatchesExclusiveMeta(
+  next: CartSnapshot,
+  meta: ExclusiveOfferRecoveryMeta,
+  before: ExclusiveSantaBeforeFence,
+  allowAdvancedVersion = false
+) {
+  const matching = next.lines.filter(
+    (line) => line.item.productId === meta.productId
+  );
+  const added = matching[0];
+  const versionMatches = allowAdvancedVersion
+    ? next.version > before.version
+    : next.version === before.version + 1;
+  const provenAtAdvancedVersion =
+    next.version === before.version + 1 ||
+    added?.isSantaOffer === true ||
+    Boolean(
+      meta.discounted &&
+        added &&
+        added.quantity === 1 &&
+        !added.voucherToken &&
+        !added.voucherAwardId &&
+        added.negotiatedUnitPriceMinor === meta.offeredUnitPriceMinor
+    );
+  if (
+    next.cartId !== before.cartId ||
+    next.merchantId !== before.merchantId ||
+    next.currency !== meta.currency ||
+    !versionMatches ||
+    before.hasProduct ||
+    matching.length !== 1 ||
+    !added ||
+    !provenAtAdvancedVersion ||
+    before.lineIds.includes(added.id) ||
+    next.lines.some((line) => line !== added && line.id === added.id)
+  ) {
+    return { added: null, ownAdd: false, priceOk: false };
+  }
+  const receiptCatalogMinor =
+    added.catalogUnitPriceMinor ??
+    (meta.discounted ? undefined : added.unitPriceMinor);
+  const priceOk =
+    added.isSantaOffer === true &&
+    added.quantity === 1 &&
+    receiptCatalogMinor === meta.catalogUnitPriceMinor &&
+    added.unitPriceMinor === meta.offeredUnitPriceMinor &&
+    added.lineTotalMinor === meta.offeredUnitPriceMinor &&
+    !added.voucherToken &&
+    !added.voucherAwardId &&
+    (meta.discounted
+      ? added.negotiationStatus === 'accepted' &&
+        added.negotiatedUnitPriceMinor === meta.offeredUnitPriceMinor
+      : added.negotiationStatus === undefined &&
+        added.negotiatedUnitPriceMinor === undefined);
+  return { added, ownAdd: true, priceOk };
+}
+
 /** Builds durable recovery metadata persisted alongside an exclusive Santa add command. */
 export function buildExclusiveOfferRecoveryMeta(
   offer: ExclusiveSantaAddOffer,

@@ -67,6 +67,7 @@ describe('findUnchangedCartLine', () => {
     { voucherAwardId: 'award-a' },
     { hasAssurance: true },
     { assuranceRate: 0.05 },
+    { isSantaOffer: true },
   ])('preserves an edited line (%o)', (patch) => {
     expect(
       findUnchangedCartLine(

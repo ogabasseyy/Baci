@@ -49,12 +49,14 @@ const acceptedLine = makeProviderCartLine({
   negotiatedUnitPriceMinor: 9800,
   negotiationStatus: 'accepted',
   unitPriceMinor: 9800,
+  isSantaOffer: true,
 });
 
 const rejectedLine = makeProviderCartLine({
   catalogUnitPriceMinor: 10_000,
   negotiatedUnitPriceMinor: 9800,
   negotiationStatus: 'pending',
+  isSantaOffer: true,
 });
 
 const offer = () => {
@@ -171,4 +173,56 @@ it('pins a confirmed Santa line across reload so updateQuantity cannot raise qua
     reloaded.result.current.updateQuantity(acceptedLine.id, 4);
   });
   expect(vi.mocked(sendSharedCartCommand)).toHaveBeenCalledTimes(1);
+});
+
+it('recovers and cleans up a normalized Santa add on reload even after another tab advances the cart version', async () => {
+  mockAdoptedProviderCart([]);
+  vi.mocked(sendSharedCartCommand).mockImplementationOnce(
+    () => new Promise(() => undefined)
+  );
+
+  const firstMount = renderHook(() => useCart(), { wrapper });
+  await waitFor(() => expect(firstMount.result.current.isHydrated).toBe(true));
+
+  const added = offer();
+  act(() => {
+    firstMount.result.current.addToCart(added.product, 1, added.options);
+  });
+  await waitFor(() =>
+    expect(vi.mocked(sendSharedCartCommand)).toHaveBeenCalledTimes(1)
+  );
+  firstMount.unmount();
+
+  const otherLine = makeProviderCartLine({
+    id: 'other-tab-line',
+    item: { productId: 'prod-2' },
+  });
+  const advancedV5 = makeProviderSnapshot({
+    version: 5,
+    lines: [otherLine, rejectedLine],
+  });
+  const cleanedV6 = makeProviderSnapshot({ version: 6, lines: [otherLine] });
+  vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce({
+    ok: true,
+    snapshot: advancedV5,
+    warnings: [],
+  });
+  vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+    ok: true,
+    replayed: false,
+    snapshot: cleanedV6,
+    warnings: [],
+  });
+
+  const reloaded = renderHook(() => useCart(), { wrapper });
+  await waitFor(() =>
+    expect(vi.mocked(sendSharedCartCommand)).toHaveBeenCalledTimes(2)
+  );
+  expect(vi.mocked(sendSharedCartCommand).mock.calls[1]?.[0]).toMatchObject({
+    expectedVersion: 5,
+    command: { type: 'remove', lineId: rejectedLine.id },
+  });
+  await waitFor(() =>
+    expect(reloaded.result.current.cart.map((i) => i.id)).toEqual(['prod-2'])
+  );
 });

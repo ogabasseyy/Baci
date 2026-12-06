@@ -163,6 +163,7 @@ it('adopts a verified exclusive Santa add recovered after cold-start restart', a
         lineTotalMinor: 9_800_000,
         negotiatedUnitPriceMinor: 9_800_000,
         negotiationStatus: 'accepted' as const,
+        isSantaOffer: true,
       },
     ],
   };
@@ -412,6 +413,7 @@ it('adopts a pre-committed verified exclusive Santa add even if the add window e
         lineTotalMinor: 9_800_000,
         negotiatedUnitPriceMinor: 9_800_000,
         negotiationStatus: 'accepted' as const,
+        isSantaOffer: true,
       },
     ],
   };
@@ -526,6 +528,67 @@ it('retains an expired recovery receipt across a transient read failure and clea
     cleanedSnapshot,
     expect.objectContaining({
       items: [expect.objectContaining({ id: 'line-1' })],
+    })
+  );
+});
+
+it('removes an expired pre-committed normalized Santa line even after another device advanced version to n+2', async () => {
+  const otherLine = {
+    id: 'other-line',
+    item: { productId: '55555555-5555-4555-8555-555555555555' },
+    quantity: 1,
+    catalogUnitPriceMinor: 100_000,
+    unitPriceMinor: 100_000,
+    lineTotalMinor: 100_000,
+  };
+  const advancedNormalized = {
+    ...baseSnapshot,
+    version: 5,
+    lines: [
+      baseLine,
+      otherLine,
+      {
+        id: 'offer-line',
+        item: { productId: offeredProductId },
+        quantity: 1,
+        catalogUnitPriceMinor: 10_000_000,
+        unitPriceMinor: 10_000_000,
+        lineTotalMinor: 10_000_000,
+        negotiatedUnitPriceMinor: 9_800_000,
+        negotiationStatus: 'pending' as const,
+        isSantaOffer: true,
+      },
+    ],
+  };
+  const cleanedSnapshot = {
+    ...baseSnapshot,
+    version: 6,
+    lines: [baseLine, otherLine],
+  };
+  const { client, controller, publish } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody('2020-01-01T00:00:00.000Z'),
+  });
+  client.read.mockResolvedValueOnce({ cart: advancedNormalized });
+  client.command.mockResolvedValueOnce({ cart: cleanedSnapshot });
+
+  await expect(controller.refresh()).rejects.toMatchObject({
+    code: 'invalid_item',
+  });
+
+  expect(client.command).toHaveBeenCalledTimes(1);
+  expect(client.command.mock.calls[0]?.[0]).toMatchObject({
+    expectedVersion: 5,
+    command: { type: 'remove', lineId: 'offer-line' },
+  });
+  expect(publish).toHaveBeenLastCalledWith(
+    cleanedSnapshot,
+    expect.objectContaining({
+      items: [
+        expect.objectContaining({ id: 'line-1' }),
+        expect.objectContaining({ id: 'other-line' }),
+      ],
     })
   );
 });

@@ -235,6 +235,7 @@ export function buildCommand(
         ...(intent.input.voucherAwardId
           ? { voucherAwardId: intent.input.voucherAwardId }
           : {}),
+        ...(intent.input.isSantaOffer ? { isSantaOffer: true } : {}),
         item: intent.input.item,
         quantity: intent.quantity,
         type: 'add',
@@ -272,6 +273,9 @@ export function buildCommand(
             voucherAwardId: (intent.attachments?.voucherAwardId ??
               intent.options?.quizAwardId) as string,
           }
+        : {}),
+      ...(intent.attachments?.isSantaOffer || intent.options?.santaOffer
+        ? { isSantaOffer: true }
         : {}),
       item,
       quantity: intent.quantity,

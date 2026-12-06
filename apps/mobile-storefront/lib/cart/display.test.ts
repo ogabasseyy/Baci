@@ -164,3 +164,44 @@ it('preserves explicit assurance choices when importing native items', () => {
     false
   );
 });
+
+it('hydrates isSantaOffer and max_quantity 1 from canonical server lines without local pins', async () => {
+  const { items } = await hydrateNativeCart(
+    {
+      merchantId: 'merchant-a',
+      cartId: 'cart',
+      version: 1,
+      state: 'active',
+      currency: 'NGN',
+      subtotalMinor: 9800,
+      totalMinor: 9800,
+      estimatedTotals: false,
+      expiresAt: '2099-01-01T00:00:00Z',
+      lines: [
+        {
+          id: 'santa-server-line',
+          item: nativeCartInput(item).item,
+          quantity: 1,
+          unitPriceMinor: 9800,
+          catalogUnitPriceMinor: 10000,
+          lineTotalMinor: 9800,
+          isSantaOffer: true,
+        },
+      ],
+    },
+    [],
+    async () => ({ id: item.product_id, slug: item.slug, name: item.name }),
+    new Set()
+  );
+  expect(items[0]).toMatchObject({
+    id: 'santa-server-line',
+    isSantaOffer: true,
+    max_quantity: 1,
+  });
+  expect(
+    nativeCartInput({ ...item, isSantaOffer: true, quantity: 3 })
+  ).toMatchObject({
+    isSantaOffer: true,
+    quantity: 1,
+  });
+});

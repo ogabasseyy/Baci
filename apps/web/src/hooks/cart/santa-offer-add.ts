@@ -109,7 +109,8 @@ export function confirmedSantaPrice(
   return (
     snapshot.currency === offer.currency &&
     catalogMinor === santaMinorUnits(offer.catalogPrice) &&
-    line?.quantity === 1 &&
+    line?.isSantaOffer === true &&
+    line.quantity === 1 &&
     line.voucherToken === undefined &&
     line.voucherAwardId === undefined &&
     line.unitPriceMinor === offeredMinor &&

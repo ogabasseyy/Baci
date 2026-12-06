@@ -242,3 +242,14 @@ it.each([
   expect(snapshot.lines[0].unitPriceMinor).toBe(2500);
   expect(snapshot.totalMinor).toBe(5000);
 });
+
+it('preserves authoritative isSantaOffer markers only when true', () => {
+  const { snapshot } = buildCartSnapshot(
+    raw([
+      line({ id: 'santa', quantity: 1, isSantaOffer: true }),
+      line({ id: 'plain', quantity: 2 }),
+    ])
+  );
+  expect(snapshot.lines[0]?.isSantaOffer).toBe(true);
+  expect(snapshot.lines[1]?.isSantaOffer).toBeUndefined();
+});

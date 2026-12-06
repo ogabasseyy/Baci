@@ -34,6 +34,7 @@ export const nativeCartSnapshotSchema = z.object({
           .optional(),
         voucherToken: z.string().optional(),
         voucherAwardId: z.string().optional(),
+        isSantaOffer: z.boolean().optional(),
         hasAssurance: z.boolean().optional(),
         assuranceRate: z.number().nonnegative().optional(),
       })

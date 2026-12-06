@@ -222,6 +222,7 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
             unitPriceMinor: 9800,
             negotiatedUnitPriceMinor: 9800,
             negotiationStatus: 'accepted',
+            isSantaOffer: true,
           }),
         ],
         version: 4,
@@ -251,6 +252,7 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
       command: {
         item: { productId: 'prod-1' },
         quantity: 1,
+        isSantaOffer: true,
         negotiatedUnitPriceMinor: 9800,
         negotiationStatus: 'accepted',
         type: 'add',

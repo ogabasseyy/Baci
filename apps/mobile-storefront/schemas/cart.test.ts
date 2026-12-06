@@ -35,6 +35,7 @@ it('keeps the catalog amount distinct from the effective amount in command repli
     catalogUnitPriceMinor: 100,
     unitPriceMinor: 98,
     lineTotalMinor: 98,
+    isSantaOffer: true,
   };
   const parsed = nativeCartReplySchema.parse({
     cart: { ...cart, lines: [pricedLine] },

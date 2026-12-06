@@ -64,6 +64,7 @@ export interface CartLine {
   negotiationStatus?: CartNegotiationStatus;
   voucherToken?: string;
   voucherAwardId?: string;
+  isSantaOffer?: boolean;
   hasAssurance?: boolean;
   assuranceRate?: number;
 }
@@ -73,6 +74,7 @@ export interface CartLineAttachments {
   voucherAwardId?: string;
   negotiatedUnitPriceMinor?: number;
   negotiationStatus?: CartNegotiationStatus;
+  isSantaOffer?: boolean;
 }
 
 export type CartCommand =

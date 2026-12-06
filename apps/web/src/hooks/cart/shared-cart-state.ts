@@ -27,6 +27,7 @@ export interface SharedCartAddAttachments {
   negotiationStatus?: 'pending' | 'accepted' | 'rejected';
   voucherToken?: string;
   voucherAwardId?: string;
+  isSantaOffer?: boolean;
 }
 
 export type SharedCartIntent =

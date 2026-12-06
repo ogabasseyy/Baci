@@ -96,6 +96,7 @@ describe('reconcileExpiredExclusiveAdd', () => {
           lineTotalMinor: 9_800_000,
           negotiatedUnitPriceMinor: 9_800_000,
           negotiationStatus: 'accepted',
+          isSantaOffer: true,
         },
       ],
     } as unknown as CartSnapshot;
@@ -153,6 +154,189 @@ describe('reconcileExpiredExclusiveAdd', () => {
     expect(clearPending).toHaveBeenCalledWith('op-exp');
     expect(deps.coordinator.command).not.toHaveBeenCalled();
   });
+
+  it('cleans up a committed normalized Santa line on expiry even after another device advanced version to n+2', async () => {
+    const clearPending = jest.fn(async () => {});
+    const otherLine = {
+      id: 'other-line',
+      item: { productId: 'other-product' },
+      quantity: 1,
+    };
+    const advancedNormalized = {
+      ...before,
+      version: 5,
+      lines: [
+        ...before.lines,
+        otherLine,
+        {
+          id: 'offer-line',
+          item: { productId: 'offered' },
+          quantity: 1,
+          catalogUnitPriceMinor: 10_000_000,
+          unitPriceMinor: 10_000_000,
+          lineTotalMinor: 10_000_000,
+          negotiatedUnitPriceMinor: 9_800_000,
+          negotiationStatus: 'pending',
+          isSantaOffer: true,
+        },
+      ],
+    } as unknown as CartSnapshot;
+    const cleaned = {
+      ...before,
+      version: 6,
+      lines: [...before.lines, otherLine],
+    } as unknown as CartSnapshot;
+    const command = jest.fn(async () => cleaned);
+    const deps = makeDeps({
+      coordinator: {
+        command,
+        recover: jest.fn(async () => null),
+        clearPending,
+      },
+      readLatest: jest.fn(async () => advancedNormalized),
+    });
+
+    await expect(
+      reconcileExpiredExclusiveAdd(deps as never, 'op-exp', meta, fence)
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(clearPending).toHaveBeenCalledWith('op-exp');
+    expect(command).toHaveBeenCalledWith(
+      'cart-1',
+      expect.objectContaining({
+        expectedVersion: 5,
+        command: { type: 'remove', lineId: 'offer-line' },
+      })
+    );
+    expect(deps.accept).toHaveBeenCalledWith(cleaned);
+  });
+
+  it('adopts a verified committed Santa line on expiry even after another device advanced version to n+2', async () => {
+    const clearPending = jest.fn(async () => {});
+    const pinSantaLine = jest.fn();
+    const otherLine = {
+      id: 'other-line',
+      item: { productId: 'other-product' },
+      quantity: 1,
+    };
+    const advancedAccepted = {
+      ...before,
+      version: 5,
+      lines: [
+        ...before.lines,
+        otherLine,
+        {
+          id: 'offer-line',
+          item: { productId: 'offered' },
+          quantity: 1,
+          catalogUnitPriceMinor: 10_000_000,
+          unitPriceMinor: 9_800_000,
+          lineTotalMinor: 9_800_000,
+          negotiatedUnitPriceMinor: 9_800_000,
+          negotiationStatus: 'accepted',
+          isSantaOffer: true,
+        },
+      ],
+    } as unknown as CartSnapshot;
+    const deps = makeDeps({
+      coordinator: {
+        command: jest.fn(),
+        recover: jest.fn(async () => null),
+        clearPending,
+      },
+      pinSantaLine,
+      readLatest: jest.fn(async () => advancedAccepted),
+    });
+
+    await expect(
+      reconcileExpiredExclusiveAdd(deps as never, 'op-exp', meta, fence)
+    ).resolves.toBe(true);
+    expect(clearPending).toHaveBeenCalledWith('op-exp');
+    expect(pinSantaLine).toHaveBeenCalledWith('offer-line');
+    expect(deps.coordinator.command).not.toHaveBeenCalled();
+  });
+
+  it('does not delete an unrelated non-Santa line added at n+2 and retains stale receipts below before version', async () => {
+    const clearPending = jest.fn(async () => {});
+    const unrelatedAdvance = {
+      ...before,
+      version: 5,
+      lines: [
+        ...before.lines,
+        {
+          id: 'other-line',
+          item: { productId: 'other-product' },
+          quantity: 1,
+        },
+        {
+          id: 'shopper-ordinary-offered',
+          item: { productId: 'offered' },
+          quantity: 1,
+          catalogUnitPriceMinor: 10_000_000,
+          unitPriceMinor: 10_000_000,
+          lineTotalMinor: 10_000_000,
+        },
+      ],
+    } as unknown as CartSnapshot;
+    const command = jest.fn();
+    const deps = makeDeps({
+      coordinator: {
+        command,
+        recover: jest.fn(async () => null),
+        clearPending,
+      },
+      readLatest: jest
+        .fn()
+        .mockResolvedValueOnce({ ...before, version: 2 })
+        .mockResolvedValueOnce(unrelatedAdvance),
+    });
+
+    await expect(
+      reconcileExpiredExclusiveAdd(deps as never, 'op-exp', meta, fence)
+    ).rejects.toMatchObject({ code: 'temporarily_unavailable' });
+    expect(clearPending).not.toHaveBeenCalled();
+
+    await expect(
+      reconcileExpiredExclusiveAdd(deps as never, 'op-exp', meta, fence)
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(clearPending).toHaveBeenCalledWith('op-exp');
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it('rejects and removes a server line missing the authoritative isSantaOffer marker', async () => {
+    const unpinnedLineSnapshot = {
+      ...before,
+      version: 4,
+      lines: [
+        ...before.lines,
+        {
+          id: 'offer-line',
+          item: { productId: 'offered' },
+          quantity: 1,
+          catalogUnitPriceMinor: 10_000_000,
+          unitPriceMinor: 9_800_000,
+          lineTotalMinor: 9_800_000,
+          negotiatedUnitPriceMinor: 9_800_000,
+          negotiationStatus: 'accepted',
+        },
+      ],
+    } as unknown as CartSnapshot;
+    const restored = { ...before, version: 5 };
+    const deps = makeDeps({
+      coordinator: {
+        command: jest.fn(async () => restored),
+        recover: jest.fn(async () => null),
+      },
+    });
+    await expect(
+      acceptExclusiveSantaAdd(
+        deps as never,
+        offer,
+        before,
+        unpinnedLineSnapshot
+      )
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(deps.coordinator.command).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('acceptExclusiveSantaAdd', () => {
@@ -171,6 +355,7 @@ describe('acceptExclusiveSantaAdd', () => {
           lineTotalMinor: 9_800_000,
           negotiatedUnitPriceMinor: 9_800_000,
           negotiationStatus: 'accepted',
+          isSantaOffer: true,
         },
       ],
     } as unknown as CartSnapshot;

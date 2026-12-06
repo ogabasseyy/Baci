@@ -106,11 +106,15 @@ export function createCartActions(
           // A fresh add carries no negotiation attachments, so only
           // the ordinary lane counts toward its per-line cap; a
           // negotiated sibling is a separate server line.
-          displayLineMatchesAddLane(line, { voucherToken, voucherAwardId })
+          displayLineMatchesAddLane(line, {
+            voucherToken,
+            voucherAwardId,
+            isSantaOffer: Boolean(santaOffer),
+          })
       )
       .reduce((sum, line) => sum + line.quantity, 0);
     let sendQuantity = Math.max(1, Math.floor(quantity));
-    if (isVoucherProduct) sendQuantity = 1;
+    if (isVoucherProduct || santaOffer) sendQuantity = 1;
     sendQuantity = Math.min(
       sendQuantity,
       SHARED_CART_MAX_QUANTITY_PER_LINE - existing
@@ -129,13 +133,18 @@ export function createCartActions(
       product,
       quantity: sendQuantity,
       tempId,
-      ...(santaOffer && santaOffer.grantedPrice < product.price
+      ...(santaOffer
         ? {
             attachments: {
-              negotiatedUnitPriceMinor: santaMinorUnits(
-                santaOffer.grantedPrice
-              ),
-              negotiationStatus: 'accepted' as const,
+              isSantaOffer: true,
+              ...(santaOffer.grantedPrice < product.price
+                ? {
+                    negotiatedUnitPriceMinor: santaMinorUnits(
+                      santaOffer.grantedPrice
+                    ),
+                    negotiationStatus: 'accepted' as const,
+                  }
+                : {}),
             },
           }
         : {}),

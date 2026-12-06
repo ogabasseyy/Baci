@@ -29,7 +29,9 @@ export function displayLineToInputLine(item: CartItem): CartInputLine {
   if (item.hasAssurance !== undefined) line.hasAssurance = item.hasAssurance;
   if (item.quizVoucherToken) line.voucherToken = item.quizVoucherToken;
   if (item.quizAwardId) line.voucherAwardId = item.quizAwardId;
-  if (line.voucherToken && line.voucherAwardId) line.quantity = 1;
+  if (item.isSantaOffer) line.isSantaOffer = true;
+  if ((line.voucherToken && line.voucherAwardId) || line.isSantaOffer)
+    line.quantity = 1;
   if (
     item.negotiationStatus === 'pending' ||
     item.negotiationStatus === 'accepted' ||
@@ -113,6 +115,7 @@ export function syntheticIncoming(lines: CartInputLine[]): CartSnapshot {
           unitPriceMinor: 0,
           voucherAwardId: line.voucherAwardId,
           voucherToken: line.voucherToken,
+          ...(line.isSantaOffer ? { isSantaOffer: true } : {}),
         }) as CartLine
     ),
     merchantId: 'import-incoming',
@@ -196,6 +199,7 @@ export function planLegacyImport(
       line.voucherAwardId ?? null,
       line.negotiatedUnitPriceMinor ?? null,
       line.negotiationStatus ?? null,
+      Boolean(line.isSantaOffer),
     ]);
   const keyOf = (line: CartInputLine | CartLine): string =>
     siblingBases.has(cartLineIdentity(line.item))

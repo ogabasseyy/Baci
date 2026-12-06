@@ -33,6 +33,7 @@ function queuedSantaAdd(expiresAt: string) {
     product: { ...makeProviderProduct(), max_discount_percentage: 2 },
     tempId: 'santa-1',
     attachments: {
+      isSantaOffer: true,
       negotiatedUnitPriceMinor: 9800,
       negotiationStatus: 'accepted' as const,
     },
@@ -60,6 +61,7 @@ it('drops a queued Santa add if a fresh snapshot has that product or a different
   expect(buildCommand(intent, state)).toMatchObject({
     type: 'add',
     quantity: 1,
+    isSantaOffer: true,
     negotiatedUnitPriceMinor: 9800,
   });
   expect(

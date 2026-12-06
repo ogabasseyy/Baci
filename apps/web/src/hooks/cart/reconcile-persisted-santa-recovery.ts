@@ -3,6 +3,7 @@ import {
   type CartSnapshot,
   findUnchangedCartLine,
 } from '@baci/shared/cart';
+import { santaMinorUnits } from '@baci/shared/lib';
 import { isCartCookieEpochCurrent } from './cart-cross-tab-lock';
 import { confirmedSantaPrice } from './santa-offer-add';
 import {
@@ -10,6 +11,7 @@ import {
   clearPersistedWebSantaRecovery,
   loadPersistedWebSantaRecoveries,
   type PersistedWebSantaCleanup,
+  type PersistedWebSantaSent,
   prunePinnedSantaLines,
   savePersistedWebSantaCleanup,
   settlePersistedWebSantaOffer,
@@ -142,6 +144,24 @@ function findOwnAddedLine(
   return added;
 }
 
+function isProvenSentSantaLine(
+  snapshot: CartSnapshot,
+  added: CartLine,
+  record: PersistedWebSantaSent
+): boolean {
+  if (snapshot.version === record.before.version + 1) return true;
+  if (added.isSantaOffer === true) return true;
+  const isDiscounted = record.offer.grantedPrice < record.offer.catalogPrice;
+  return (
+    isDiscounted &&
+    added.quantity === 1 &&
+    added.voucherToken === undefined &&
+    added.voucherAwardId === undefined &&
+    added.negotiatedUnitPriceMinor ===
+      santaMinorUnits(record.offer.grantedPrice)
+  );
+}
+
 /** Resumes persisted Santa verification/cleanup after reload or refresh. */
 export async function reconcilePersistedWebSantaRecoveries(
   merchantSlug: string | null,
@@ -170,7 +190,8 @@ export async function reconcilePersistedWebSantaRecoveries(
       continue;
     }
     if (record.kind === 'sent') {
-      if (current.version !== record.before.version + 1) {
+      if (current.version < record.before.version) continue;
+      if (current.version === record.before.version) {
         clearPersistedWebSantaRecovery(merchantSlug, record.operationId);
         continue;
       }
@@ -180,7 +201,7 @@ export async function reconcilePersistedWebSantaRecoveries(
         record.before.lineIds,
         record.before.hasProduct
       );
-      if (!added) {
+      if (!added || !isProvenSentSantaLine(current, added, record)) {
         clearPersistedWebSantaRecovery(merchantSlug, record.operationId);
         continue;
       }

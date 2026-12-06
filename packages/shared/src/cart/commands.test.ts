@@ -160,6 +160,32 @@ describe('validateCartCommand', () => {
     });
     expect(badPrice?.code).toBe('invalid_item');
   });
+
+  it('allows quantity 1 for isSantaOffer lines and rejects quantities above 1', () => {
+    const item = { productId: '11111111-1111-4111-8111-111111111111' };
+    expect(
+      validateCartCommand({
+        item,
+        quantity: 1,
+        type: 'add',
+        isSantaOffer: true,
+      })
+    ).toBeNull();
+    expect(
+      validateCartCommand({
+        item,
+        quantity: 2,
+        type: 'add',
+        isSantaOffer: true,
+      })?.code
+    ).toBe('invalid_item');
+    expect(
+      validateCartCommand({
+        lines: [{ item, quantity: 2, isSantaOffer: true }],
+        type: 'replace',
+      })?.code
+    ).toBe('invalid_item');
+  });
 });
 
 describe('cart command validation boundaries', () => {

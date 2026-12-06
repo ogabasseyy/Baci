@@ -30,6 +30,7 @@ const acceptedLine = makeProviderCartLine({
   negotiatedUnitPriceMinor: 9800,
   lineTotalMinor: 9800,
   unitPriceMinor: 9800,
+  isSantaOffer: true,
 });
 
 function setup(grantedPrice = 98) {
@@ -78,7 +79,7 @@ describe('reconcileSharedCartCommand', () => {
 
   it.each([
     { grantedPrice: 98, line: acceptedLine },
-    { grantedPrice: 100, line: makeProviderCartLine() },
+    { grantedPrice: 100, line: makeProviderCartLine({ isSantaOffer: true }) },
   ])('confirms the exact price for the single new unit (%o)', async ({
     grantedPrice,
     line,
@@ -108,6 +109,8 @@ describe('reconcileSharedCartCommand', () => {
   it.each([
     [98, undefined, {}],
     [98, 12_000, {}],
+    [98, 10_000, { isSantaOffer: undefined }],
+    [100, 10_000, { isSantaOffer: undefined }],
     [100, 10_000, { voucherToken: 'voucher' }],
     [100, 10_000, { negotiatedUnitPriceMinor: 10_000 }],
   ] as const)('rejects an unverified catalog price or unrelated attachment (%s %s %o)', async (grantedPrice, catalogUnitPriceMinor, attachment) => {
@@ -118,7 +121,10 @@ describe('reconcileSharedCartCommand', () => {
       warnings: [],
       snapshot: makeProviderSnapshot({ lines: [], version: 5 }),
     });
-    const base = grantedPrice === 98 ? acceptedLine : makeProviderCartLine();
+    const base =
+      grantedPrice === 98
+        ? acceptedLine
+        : makeProviderCartLine({ isSantaOffer: true });
     const line = { ...base, catalogUnitPriceMinor, ...attachment };
 
     await reconcileSharedCartCommand(context, 1, 'epoch', entry, before, {

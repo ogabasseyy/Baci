@@ -433,6 +433,7 @@ describe('createNativeCartWrite', () => {
           lineTotalMinor: 9_800_001,
           negotiatedUnitPriceMinor: 9_800_001,
           negotiationStatus: 'accepted',
+          isSantaOffer: true,
         },
       ],
     };
@@ -467,6 +468,7 @@ describe('createNativeCartWrite', () => {
           type: 'add',
           item: { productId: 'p-1' },
           quantity: 1,
+          isSantaOffer: true,
           negotiatedUnitPriceMinor: 9_800_001,
           negotiationStatus: 'accepted',
         },
@@ -503,6 +505,7 @@ describe('createNativeCartWrite', () => {
           lineTotalMinor: 10_000_000,
           negotiatedUnitPriceMinor: negotiated ? 10_000_000 : undefined,
           negotiationStatus: negotiated ? 'accepted' : undefined,
+          isSantaOffer: true,
         },
       ],
     };
@@ -881,6 +884,7 @@ describe('createNativeCartWrite', () => {
           lineTotalMinor: 9_800_000,
           negotiatedUnitPriceMinor: 9_800_000,
           negotiationStatus: 'accepted' as const,
+          isSantaOffer: true,
         },
       ],
     };

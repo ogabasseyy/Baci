@@ -108,6 +108,7 @@ export function confirmedLineToDisplay(
       ? minorToMajor(line.negotiatedUnitPriceMinor)
       : undefined;
   display.negotiationStatus = line.negotiationStatus ?? 'none';
+  display.isSantaOffer = line.isSantaOffer ? true : undefined;
   display.hasAssurance = line.hasAssurance ?? false;
   display.assuranceRate = line.assuranceRate ?? undefined;
   return display;
@@ -160,7 +161,8 @@ export function optimisticAddLine(
     condition: isCartCondition(options?.condition)
       ? options?.condition
       : undefined,
-    isSantaOffer: options?.santaOffer ? true : undefined,
+    isSantaOffer:
+      options?.santaOffer || attachments?.isSantaOffer ? true : undefined,
     negotiatedPrice:
       attachments?.negotiatedUnitPriceMinor != null
         ? minorToMajor(attachments.negotiatedUnitPriceMinor)
@@ -205,6 +207,8 @@ export function applyIntent(
           negotiationStatus:
             intent.input?.negotiationStatus ??
             intent.attachments?.negotiationStatus,
+          isSantaOffer:
+            intent.input?.isSantaOffer ?? intent.attachments?.isSantaOffer,
         })
     );
     if (index === -1) {

@@ -11,6 +11,7 @@ const attachments = {
   voucherAwardId: z.string().optional(),
   negotiatedUnitPriceMinor: z.number().int().nonnegative().optional(),
   negotiationStatus: z.enum(['pending', 'accepted', 'rejected']).optional(),
+  isSantaOffer: z.boolean().optional(),
 };
 const line = z.object({
   item,
@@ -126,6 +127,7 @@ const santaCleanupLineSchema = z.object({
   negotiationStatus: z.enum(['pending', 'accepted', 'rejected']).optional(),
   voucherToken: z.string().optional(),
   voucherAwardId: z.string().optional(),
+  isSantaOffer: z.boolean().optional(),
   hasAssurance: z.boolean().optional(),
   assuranceRate: z.number().optional(),
 });

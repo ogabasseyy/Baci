@@ -193,6 +193,7 @@ describe('exclusiveOffer add admission checks', () => {
       type: 'add',
       item: { productId: 'prod-2' },
       quantity: 1,
+      isSantaOffer: true,
       negotiatedUnitPriceMinor: 9843,
       negotiationStatus: 'accepted',
     });
@@ -214,6 +215,7 @@ describe('exclusiveOffer add admission checks', () => {
       type: 'add',
       item: { productId: 'prod-2' },
       quantity: 1,
+      isSantaOffer: true,
     });
   });
 
@@ -299,5 +301,12 @@ describe('exclusiveOffer add admission checks', () => {
         pinned
       )
     ).toEqual({ type: 'remove', lineId: 'line-1' });
+    expect(
+      nativeWriteCommand(
+        { type: 'quantity', id: 'line-1', quantity: 2 },
+        snapshot([line({ isSantaOffer: true, quantity: 1 })]),
+        new Set()
+      )
+    ).toBeNull();
   });
 });

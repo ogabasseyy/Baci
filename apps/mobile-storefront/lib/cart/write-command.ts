@@ -13,6 +13,7 @@ export function snapshotInputLines(snapshot: CartSnapshot): CartInputLine[] {
     quantity: line.quantity,
     voucherToken: line.voucherToken,
     voucherAwardId: line.voucherAwardId,
+    ...(line.isSantaOffer ? { isSantaOffer: true } : {}),
     negotiatedUnitPriceMinor: line.negotiatedUnitPriceMinor,
     negotiationStatus: line.negotiationStatus,
     hasAssurance: line.hasAssurance,
@@ -40,7 +41,9 @@ export function nativeWriteCommand(
       throw new NativeCartError('invalid_item');
     }
     const line = nativeCartInput(action.item);
-    return { type: 'add', ...line };
+    return offer
+      ? { type: 'add', ...line, isSantaOffer: true }
+      : { type: 'add', ...line };
   }
   if (action.type === 'clear') return { type: 'clear' };
   if (action.type === 'assurance') {
@@ -53,10 +56,15 @@ export function nativeWriteCommand(
     };
   }
   if (action.type === 'remove' || action.type === 'quantity') {
-    if (!snapshot.lines.some((line) => line.id === action.id)) return null;
+    const existingLine = snapshot.lines.find((line) => line.id === action.id);
+    if (!existingLine) return null;
     if (action.type === 'remove' || action.quantity <= 0)
       return { type: 'remove', lineId: action.id };
-    if (action.quantity > 1 && pinnedSantaLineIds?.has(action.id)) return null;
+    if (
+      action.quantity > 1 &&
+      (existingLine.isSantaOffer || pinnedSantaLineIds?.has(action.id))
+    )
+      return null;
     return {
       type: 'set_quantity',
       lineId: action.id,

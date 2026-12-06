@@ -48,6 +48,7 @@ export const cartItemIdentitySchema = z.strictObject({
 });
 
 const cartLineAttachmentsSchema = z.strictObject({
+  isSantaOffer: z.boolean().optional(),
   negotiatedUnitPriceMinor: z.number().int().nonnegative().optional(),
   negotiationStatus: z.enum(['pending', 'accepted', 'rejected']).optional(),
   voucherAwardId: z.string().trim().min(1).max(128).optional(),

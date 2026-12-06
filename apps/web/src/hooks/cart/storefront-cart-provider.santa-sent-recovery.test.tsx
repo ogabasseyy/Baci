@@ -55,6 +55,7 @@ const acceptedLine = makeProviderCartLine({
   negotiatedUnitPriceMinor: 9800,
   negotiationStatus: 'accepted',
   unitPriceMinor: 9800,
+  isSantaOffer: true,
 });
 
 const rejectedLine = makeProviderCartLine({

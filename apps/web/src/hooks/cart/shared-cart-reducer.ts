@@ -125,7 +125,15 @@ export function sharedCartReducer(
               (entry.intent.kind === 'add'
                 ? (entry.intent.input?.voucherAwardId ??
                   entry.intent.attachments?.voucherAwardId)
-                : undefined)
+                : undefined) &&
+            Boolean(line.isSantaOffer) ===
+              Boolean(
+                entry.intent.kind === 'add'
+                  ? (entry.intent.input?.isSantaOffer ??
+                      entry.intent.attachments?.isSantaOffer ??
+                      entry.intent.options?.santaOffer)
+                  : false
+              )
         );
         const before = queue.length;
         queue = resolveTempDependents(

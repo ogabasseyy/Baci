@@ -79,7 +79,7 @@ export async function notifyNegotiationResponseWithFallback({
       currency
     );
 
-    deliveryUncertain = pushResult.deliveryUncertain === true;
+    deliveryUncertain = pushResult.deliveryOutcome === 'unknown';
     if (pushResult.sent > 0) {
       return { notified: true };
     }

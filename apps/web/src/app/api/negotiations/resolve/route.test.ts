@@ -234,7 +234,7 @@ describe('POST /api/negotiations/resolve', () => {
       sent: 0,
       failed: 1,
       errors: [],
-      deliveryUncertain: true,
+      deliveryOutcome: 'unknown',
     });
     mockNotifyGuestNegotiationResponseByEmail.mockRejectedValueOnce(
       new Error('Email failed')

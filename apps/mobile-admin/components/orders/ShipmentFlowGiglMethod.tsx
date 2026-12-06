@@ -60,13 +60,23 @@ export function ShipmentFlowGiglMethod({
         ? selectToEdit
         : undefined
     : undefined;
-  // Held wallet charges must not refresh or replace the bound quote, and active
-  // edits skip requestQuote until saved to avoid a silent no-op.
+  const isFundingInFlight =
+    shipping.state === 'funding' ||
+    shipping.state === 'funding_pending' ||
+    shipping.state === 'polling';
+  const canRefreshSelectedQuote =
+    selected &&
+    (shipping.state === 'ready' ||
+      (shipping.state === 'loading' && Boolean(shipping.quote)));
+  // Held wallet charges must not refresh or replace the bound quote, active
+  // edits skip requestQuote until saved, and funding flows keep their status UI.
   const refreshQuote =
-    shipping.wallet?.boundChargeRecovery || shipping.isEditingAddress
+    shipping.wallet?.boundChargeRecovery ||
+    shipping.isEditingAddress ||
+    isFundingInFlight
       ? undefined
       : (shipping.refreshSavedAddressQuote ??
-        (selected ? shipping.requestQuote : undefined));
+        (canRefreshSelectedQuote ? shipping.requestQuote : undefined));
 
   return (
     <ShipmentFlowGiglPanel

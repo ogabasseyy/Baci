@@ -185,4 +185,74 @@ describe('ShipmentFlowGiglMethod', () => {
     );
     expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
   });
+
+  it.each([
+    'funding',
+    'funding_pending',
+    'polling',
+    'idle',
+    'missing_address',
+    'error',
+  ] as const)('hides quote refresh while state is %s', (state) => {
+    render(
+      <ShipmentFlowGiglMethod
+        shipping={{ ...fixture(), state }}
+        selected
+        onSelect={() => true}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+  });
+
+  it('keeps quote refresh mounted while loading when a quote is present, and hides it when absent', () => {
+    const withQuote = render(
+      <ShipmentFlowGiglMethod
+        shipping={{ ...fixture(), state: 'loading' }}
+        selected
+        onSelect={() => true}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Refresh' })).toBeDefined();
+    withQuote.unmount();
+
+    render(
+      <ShipmentFlowGiglMethod
+        shipping={{ ...fixture(), quote: null, state: 'loading' }}
+        selected
+        onSelect={() => true}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+  });
+
+  it('keeps saved-address preview refresh enabled when missing_address, and hides it when funding_pending', () => {
+    const refreshSavedAddressQuote = vi.fn();
+    const preview = render(
+      <ShipmentFlowGiglMethod
+        shipping={{
+          ...fixture(),
+          refreshSavedAddressQuote,
+          state: 'missing_address',
+        }}
+        selected
+        onSelect={() => true}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    expect(refreshSavedAddressQuote).toHaveBeenCalledOnce();
+    preview.unmount();
+
+    render(
+      <ShipmentFlowGiglMethod
+        shipping={{
+          ...fixture(),
+          refreshSavedAddressQuote,
+          state: 'funding_pending',
+        }}
+        selected
+        onSelect={() => true}
+      />
+    );
+    expect(screen.queryByRole('button', { name: 'Refresh' })).toBeNull();
+  });
 });

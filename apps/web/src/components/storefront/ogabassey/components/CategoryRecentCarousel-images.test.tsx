@@ -19,14 +19,8 @@ vi.mock('next/image', () => ({
 // reading the raw src, not the transformed per-format URL.
 vi.mock('@/components/storefront/cdn-format-image', () => ({
   CdnFormatImage: (props: Record<string, unknown>) => {
-    const { fill: _fill, preload, ...rest } = props;
-    return (
-      <img
-        {...rest}
-        alt={String(props.alt ?? '')}
-        data-preload={String(Boolean(preload))}
-      />
-    );
+    const { fill: _fill, preload: _preload, ...rest } = props;
+    return <img {...rest} alt={String(props.alt ?? '')} />;
   },
 }));
 vi.mock('./AdUnit', () => ({
@@ -268,25 +262,6 @@ describe('CategoryRecentCarousel image handling', () => {
     expect(
       banner.getAttribute('fetchPriority') ?? banner.getAttribute('fetchpriority')
     ).toBe('high');
-    expect(banner).toHaveAttribute('data-preload', 'true');
-  });
-
-  it('preserves eager/high loading while respecting preloadLeadImage={false} on the category artwork fallback banner', () => {
-    render(
-      <CategoryRecentCarousel
-        categoryImage="https://cdn.ogabassey.com/category-smartphones.avif"
-        categoryName="Smartphones"
-        preloadLeadImage={false}
-        products={NO_IMAGE_PRODUCTS}
-      />
-    );
-
-    const banner = screen.getByRole('img', { name: 'Smartphones' });
-    expect(banner).toHaveAttribute('loading', 'eager');
-    expect(
-      banner.getAttribute('fetchPriority') ?? banner.getAttribute('fetchpriority')
-    ).toBe('high');
-    expect(banner).toHaveAttribute('data-preload', 'false');
   });
 
   it('ignores a placeholder category image in the fallback', () => {

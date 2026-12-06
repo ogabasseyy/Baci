@@ -51,6 +51,67 @@ it('drops the shared ceiling when the shopper names a different phone', () => {
   ).toMatchObject({ budget: null, targets: [{ budget: undefined }] });
 });
 
+it.each([
+  ['Show me Samsung S24 within my budget', false],
+  ['Show me Samsung S24 under my budget', true],
+  ['Is it still available below my budget?', true],
+] as const)('honors a saved ceiling for %s', (question, exclusive) => {
+  const inclusiveBudget = { ...budget, exclusive: false };
+  const prior = { version: 1 as const, targets, budget: inclusiveBudget };
+  const nextPlan = question.includes('Samsung')
+    ? { ...plan, targets: [{ ...targets[0], model: 'galaxy s24' }] }
+    : plan;
+
+  expect(
+    preserveShoppingBudgets(nextPlan, question, 'NGN', undefined, prior)?.budget
+  ).toEqual({ ...inclusiveBudget, exclusive });
+});
+
+it('uses the verified original rule when an earlier turn used a stricter comparison', () => {
+  const prior = { version: 1 as const, targets, budget };
+  expect(
+    preserveShoppingBudgets(
+      plan,
+      'Show it within my budget',
+      'NGN',
+      undefined,
+      prior,
+      { amount: budget.amount, exclusive: false }
+    )?.budget
+  ).toEqual({ ...budget, exclusive: false });
+});
+
+it('keeps an ordinal ceiling on its phone and never promotes another target’s transcript budget', () => {
+  const first = { ...targets[0], budget: { ...budget, amount: 400_000 } };
+  const second = {
+    ...targets[0],
+    model: 'Galaxy S24',
+    budget: { ...budget, amount: 700_000 },
+  };
+  const prior = { version: 1 as const, targets: [first, second], budget: null };
+  const followUp = preserveShoppingBudgets(
+    { ...plan, targets: [{ ...first, reference: 0 }] },
+    'Does the first one fit within my budget?',
+    'NGN',
+    undefined,
+    prior,
+    { amount: 700_000, exclusive: true }
+  );
+  expect(followUp).toMatchObject({ budget: null, targets: [{ reference: 0 }] });
+
+  const next = { ...targets[0], model: 'iPhone 14', budget: undefined };
+  expect(
+    preserveShoppingBudgets(
+      { ...plan, targets: [next] },
+      'Show iPhone 14 within my budget',
+      'NGN',
+      undefined,
+      { ...prior, targets: [first] },
+      { amount: 700_000, exclusive: true }
+    )?.budget
+  ).toBeNull();
+});
+
 it('keeps the old ceiling on the retained phone when a comparison adds a model', () => {
   const existing = { ...targets[0], model: 'iphone 15', budget: undefined };
   const galaxy = { ...targets[0], model: 'Galaxy S24', budget: undefined };

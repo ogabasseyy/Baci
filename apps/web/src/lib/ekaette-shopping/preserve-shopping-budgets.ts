@@ -69,6 +69,7 @@ export function preserveShoppingBudgets(
   transcriptBudget?: { amount: number; exclusive: boolean }
 ) {
   if (!explicitBudget) {
+    const budgetReference = analyzeFastCatalogBudget(text, currency);
     const removal = CLEAR_SHOPPING_BUDGET.exec(text);
     const scope = removal ? budgetRemovalScope(text, removal) : null;
     const keepPair =
@@ -86,31 +87,53 @@ export function preserveShoppingBudgets(
               matchOgabasseyPhoneModels(target.model)[0]?.model === model
           )
       );
-    const priorBudget = prior
-      ? prior.budget?.currency === currency
+    const canUseTranscriptBudget =
+      !prior ||
+      (budgetReference.referencesPriorBudget &&
+        !prior.targets.some((target) => target.budget));
+    const priorBudget =
+      prior?.budget?.currency === currency
         ? prior.budget
-        : null
-      : transcriptBudget
-        ? { ...transcriptBudget, currency }
-        : null;
+        : transcriptBudget && canUseTranscriptBudget
+          ? { ...transcriptBudget, currency }
+          : null;
     const expandsComparison =
       targets.length === 2 &&
       (prior?.targets.length ?? 1) === 1 &&
       namedModels.length === 1 &&
       !!getReferencedPhoneComparisonClauses(text);
     const sharedBudget =
-      switchedModel || expandsComparison ? null : priorBudget;
+      (switchedModel || expandsComparison) &&
+      !budgetReference.referencesPriorBudget
+        ? null
+        : priorBudget;
+    const originalComparison =
+      budgetReference.priorBudgetComparison === 'original' &&
+      transcriptBudget?.amount === sharedBudget?.amount
+        ? transcriptBudget?.exclusive
+        : undefined;
     return {
       ...plan,
       intent: keepPair ? 'compare' : plan.intent,
-      budget: removal ? null : sharedBudget,
+      budget:
+        removal || !sharedBudget
+          ? null
+          : {
+              ...sharedBudget,
+              exclusive:
+                originalComparison ??
+                (sharedBudget.exclusive ||
+                  budgetReference.priorBudgetComparison === 'strict'),
+            },
       targets: targets.map((target, index) => ({
         ...target,
         budget:
           removal &&
           (!scope || appliesToBudgetTarget(scope, target, index, prior))
             ? null
-            : expandsComparison && index === 0
+            : expandsComparison &&
+                !budgetReference.referencesPriorBudget &&
+                index === 0
               ? (prior?.targets[0]?.budget ?? priorBudget ?? undefined)
               : scope && sharedBudget
                 ? (prior?.targets[target.reference ?? index]?.budget ??

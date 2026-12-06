@@ -1,5 +1,8 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
-import { hasCatalogProductCue } from './fast-catalog-language';
+import {
+  hasCatalogProductCue,
+  isShortProductType,
+} from './fast-catalog-language';
 
 /** Recognize only complete requests for another set of catalog options. */
 export function isCatalogMoreOptionsRequest(text: string): boolean {
@@ -83,10 +86,17 @@ export function parseCatalogContinuation(
   const startsPreference = /^(?:for|with)\s+(?:gaming|camera|battery)\b/i.test(
     refinement
   );
+  const budget = analyzeFastCatalogBudget(refinement);
+  const productType = budget.searchText.replace(/[,;:.!?]+/g, ' ').trim();
+  if (
+    budget.referencesPriorBudget &&
+    !budget.hasBudget &&
+    (isShortProductType(productType) ||
+      /^(?:laptops?|macbooks?|notebooks?|tablets?|ipads?)$/i.test(productType))
+  )
+    return { kind: 'more-results' };
   if (startsBudget || startsPreference) {
-    const remainder = analyzeFastCatalogBudget(refinement)
-      .searchText.replace(/[?!.]+/g, ' ')
-      .trim();
+    const remainder = budget.searchText.replace(/[?!.]+/g, ' ').trim();
     if (
       !remainder ||
       /^(?:for|with)\s+(?:gaming|camera|battery(?:\s+life)?)$/i.test(remainder)

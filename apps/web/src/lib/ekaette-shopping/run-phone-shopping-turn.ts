@@ -4,7 +4,6 @@ import {
   handleGetProductDetails,
   handleSearchProducts,
 } from '@/ai/chat-catalog-handlers';
-import { researchEkaetteProductSpecs } from '@/ai/ekaette-product-research';
 import type { OgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
@@ -12,10 +11,7 @@ import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shoppi
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { resolveConversationBudgetLimit } from '@/app/api/chat/ogabassey-catalog-agent-budget';
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
-import {
-  OGABASSEY_NEGOTIATION,
-  OGABASSEY_OPENAI_MODEL_ID,
-} from '@/app/api/chat/ogabassey-model-providers';
+import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import { resolvePhoneIntent } from '@/app/api/chat/ogabassey-phone-intent';
 import { answerPhoneShopping } from '@/app/api/chat/ogabassey-phone-shopping';
 import { requestsPhoneListingFacts } from '@/app/api/chat/requests-phone-listing-facts';
@@ -32,14 +28,17 @@ import { admitPaidPhoneShopping } from './admit-paid-phone-shopping';
 import { attachShoppingProductIds } from './attach-shopping-product-ids';
 import { buildCatalogShoppingState } from './build-catalog-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
+import { createPhoneShoppingResearch } from './create-phone-shopping-research';
 import { groundPhoneShoppingPlan } from './ground-phone-shopping-plan';
 import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
+import { planShoppingExplanation } from './plan-shopping-explanation';
 import { planShoppingFallback } from './plan-shopping-fallback';
 import { planShoppingTurn } from './plan-shopping-turn';
 import { preserveShoppingBudgets } from './preserve-shopping-budgets';
 import { rankPhoneSpecs } from './rank-phone-specs';
 import { readUsedIphoneBatteryGuidance } from './read-used-iphone-battery-guidance';
+import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
 import { stripShoppingBudgetRemoval } from './strip-shopping-budget-removal';
 
 export async function runPhoneShoppingTurn(input: {
@@ -104,17 +103,37 @@ export async function runPhoneShoppingTurn(input: {
         role === 'user' && matchOgabasseyPhoneModels(content).length > 0
     );
   if (!hasContext && !input.legacyFallback) return null;
+  const previousQuestion = messages
+    .slice(0, -1)
+    .findLast(
+      ({ role, content }) => role === 'user' && !isPhoneShoppingRetry(content)
+    )?.content;
+  const explanationPlan =
+    prior && budgetChange === undefined
+      ? planShoppingExplanation(latest.content, previousQuestion, prior)
+      : null;
   if (
     hasContext &&
     !latestModels.length &&
     !localBudget.price &&
     withoutBudgetRemoval === latest.content &&
+    !explanationPlan &&
     !hasPhoneShoppingFollowUp(latest.content)
   )
     return null;
-  const paidBudget = hasContext
-    ? await admitPaidPhoneShopping(tenant.merchantId)
-    : false;
+  const lookupPlan =
+    prior &&
+    budgetChange === undefined &&
+    !latestModels.length &&
+    rechecksCurrentPhoneChoice(latest.content)
+      ? planShoppingFallback(latest.content, prior, previousQuestion)
+      : null;
+  const selectedPlan = explanationPlan ?? lookupPlan;
+  const paidBudget = Boolean(
+    hasContext &&
+      !selectedPlan &&
+      (await admitPaidPhoneShopping(tenant.merchantId))
+  );
   if (signal.aborted) return null;
   const providerPlan = paidBudget
     ? await planShoppingTurn({
@@ -129,24 +148,15 @@ export async function runPhoneShoppingTurn(input: {
       })
     : null;
   const plan =
+    selectedPlan ??
     providerPlan ??
     (prior && !latestModels.length
-      ? planShoppingFallback(
-          latest.content,
-          prior,
-          messages
-            .slice(0, -1)
-            .findLast(
-              ({ role, content }) =>
-                role === 'user' && !isPhoneShoppingRetry(content)
-            )?.content
-        )
+      ? planShoppingFallback(latest.content, prior, previousQuestion)
       : null);
-  const historyIntent = plan
-    ? (resolvePhoneIntent(messages) ?? undefined)
-    : undefined;
+  const historyIntent = (plan && resolvePhoneIntent(messages)) ?? undefined;
   const transcriptBudget =
-    !prior && !localBudget.price && historyIntent?.inheritedRequests.length
+    localBudget.referencesPriorBudget ||
+    (!prior && historyIntent?.inheritedRequests.length)
       ? resolveConversationBudgetLimit(messages, tenant.currencyCode, 'phone')
       : undefined;
   const validatedPlan =
@@ -194,6 +204,7 @@ export async function runPhoneShoppingTurn(input: {
   if (!plannedIntent && !input.legacyFallback && paidBudget) return null;
   if (
     !paidBudget &&
+    !explanationPlan &&
     getOgabasseyPhoneSpecTopic(latest.content) &&
     !requestsPhoneListingFacts(latest.content) &&
     !prior?.budget &&
@@ -219,8 +230,6 @@ export async function runPhoneShoppingTurn(input: {
       if (signal.aborted) return null;
       const client = createPublicClient({
         clientInfo: 'baci-chat-phone-facts',
-        // The snapshot reader retries transient failures. Bound each fetch
-        // while keeping the parent deadline across both attempts.
         timeoutMs: 2500,
         signal,
       });
@@ -262,15 +271,10 @@ export async function runPhoneShoppingTurn(input: {
             Math.min(2000, input.deadlineMs - Date.now() - 250)
           )
       : undefined,
-    research: paidBudget
-      ? (product, topic) =>
-          researchEkaetteProductSpecs({
-            model: OGABASSEY_OPENAI_MODEL_ID,
-            product,
-            topic,
-            abortSignal: AbortSignal.any([signal, AbortSignal.timeout(6000)]),
-          })
-      : undefined,
+    research:
+      paidBudget || explanationPlan
+        ? createPhoneShoppingResearch(tenant.merchantId, signal, paidBudget)
+        : undefined,
   });
   if (!reply) return null;
   const state =

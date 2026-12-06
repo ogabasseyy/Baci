@@ -1,6 +1,9 @@
 import { requiresProductSelection } from '@baci/shared/lib';
 import type { ChatProductResult } from '@/ai/chat-product-result';
+import { isStorefrontProductSlugSegment } from '@/lib/serialize-storefront-product-path-segment';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
+import { isValidMerchantSlug } from '@/lib/validation';
+import { chatwootProductSlugSchema } from '@/schemas/chatwoot-product-slug';
 import type { ChatAutoReplyProduct } from './chat-auto-reply';
 
 export function projectChatProductCard(
@@ -9,7 +12,9 @@ export function projectChatProductCard(
   currency: string
 ): ChatAutoReplyProduct | null {
   const { slug, image_url, brand } = product;
-  if (!slug || !/^[a-z0-9_]+(?:-[a-z0-9_]+)*$/i.test(slug)) return null;
+  if (!slug || !isStorefrontProductSlugSegment(slug)) return null;
+  // Keep a working product-page link when the inline lookup cannot accept the slug.
+  const inlineSlug = chatwootProductSlugSchema.safeParse(slug).success;
   const price = new Intl.NumberFormat('en-NG', {
     style: 'currency',
     currency,
@@ -24,8 +29,9 @@ export function projectChatProductCard(
     ...(image_url && URL.parse(image_url)?.protocol === 'https:'
       ? { imageUrl: image_url }
       : {}),
-    ...(/^[a-z0-9]+(?:-[a-z0-9]+)*$/i.test(storeSlug)
+    ...(isValidMerchantSlug(storeSlug)
       ? {
+          storeSlug,
           productPath: getStorefrontProductHref(
             {
               id: product.id,
@@ -38,7 +44,9 @@ export function projectChatProductCard(
         }
       : {}),
     ...(brand ? { brand } : {}),
-    ...(product.has_condition_offers ? { storefrontOnly: true } : {}),
+    ...(product.has_condition_offers || !inlineSlug
+      ? { storefrontOnly: true }
+      : {}),
     ...(Number.isFinite(product.price)
       ? { priceLabel: options ? `From ${price}` : price }
       : {}),

@@ -43,10 +43,10 @@ vi.mock('@/lib/redis', () => ({ getRedis: mockGetRedis }));
 import { fetchDestinationCart } from '@/components/storefront/cart/cart-handoff-destination';
 import { postHandoffRedeem } from '@/components/storefront/cart/cart-handoff-redeem';
 import { bootstrapSharedCart } from '@/hooks/cart/shared-cart-bootstrap-client';
+import { prepareSharedCartCheckout } from '@/hooks/cart/shared-cart-checkout-client';
 import {
   createSharedCart,
   fetchSharedCartSnapshot,
-  prepareSharedCartCheckout,
   sendSharedCartCommand,
 } from '@/hooks/cart/shared-cart-client';
 import { checkCsrfProtection } from '@/lib/csrf';

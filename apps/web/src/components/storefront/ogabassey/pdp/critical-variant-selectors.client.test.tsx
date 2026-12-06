@@ -272,4 +272,47 @@ describe('OgabasseyPdpCriticalVariantSelectors', () => {
 
     expect(container).toBeEmptyDOMElement();
   });
+
+  it('renders decorative color swatch dots inside color pills while preserving button names', () => {
+    render(
+      <OgabasseyPdpCriticalVariantSelectors
+        onAttributeSelection={vi.fn()}
+        renderableVariantAxes={['color']}
+        selectedAttributes={{ color: 'Midnight' }}
+        variants={[
+          {
+            attributes: { color: 'Midnight' },
+            id: 'variant-midnight',
+            merchant_id: 'merchant-1',
+            product_id: 'product-1',
+            stock_quantity: 4,
+          },
+          {
+            attributes: { color: 'Custom', color_hex: '#123456' },
+            id: 'variant-custom',
+            merchant_id: 'merchant-1',
+            product_id: 'product-1',
+            stock_quantity: 4,
+          },
+        ]}
+      />
+    );
+
+    const midnightBtn = screen.getByRole('button', {
+      name: /select midnight color/i,
+    });
+    const customBtn = screen.getByRole('button', {
+      name: /select custom color/i,
+    });
+    const midnightSwatch = midnightBtn.querySelector(
+      '[data-ogabassey-pdp-color-swatch]'
+    );
+    const customSwatch = customBtn.querySelector(
+      '[data-ogabassey-pdp-color-swatch]'
+    );
+
+    expect(midnightSwatch).toHaveAttribute('aria-hidden', 'true');
+    expect(midnightSwatch).toHaveStyle({ backgroundColor: '#1e293b' });
+    expect(customSwatch).toHaveStyle({ backgroundColor: '#123456' });
+  });
 });

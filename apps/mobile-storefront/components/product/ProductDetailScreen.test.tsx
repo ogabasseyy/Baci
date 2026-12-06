@@ -184,6 +184,7 @@ function setupLoadedRoute() {
     headerAnimatedStyle: {},
     headerHeight: 320,
     imageAnimatedStyle: {},
+    isHeaderSolid: false,
     onScroll: jest.fn(),
   });
   mockUseProductDetailCartState.mockReturnValue(cartState);

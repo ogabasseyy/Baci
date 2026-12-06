@@ -1,19 +1,36 @@
 [data-ogabassey-index] {
-  --index-paper: light-dark(#faf8f5, #141414);
-  --index-card: light-dark(#fff, #1e1e1e);
-  --index-image: light-dark(#f4efea, #292623);
-  --index-ink: light-dark(#231f1c, #f8f4ef);
-  --index-muted: light-dark(#625a53, #c9c0b9);
-  --index-line: light-dark(#e7ded7, #48403a);
-  --index-accent: light-dark(#a12127, #ffaaa5);
-  --index-active: light-dark(#f9e7e5, #392425);
+  --index-paper: var(--store-background, light-dark(#faf8f5, #141414));
+  --index-card: var(--store-surface, light-dark(#fff, #1e1e1e));
+  --index-image: color-mix(
+    in srgb,
+    var(--index-card) 82%,
+    var(--store-secondary, light-dark(#f4efea, #292623))
+  );
+  --index-ink: var(--store-background-text, light-dark(#231f1c, #f8f4ef));
+  --index-muted: color-mix(in srgb, var(--index-ink) 72%, var(--index-paper));
+  --index-line: var(--store-border, light-dark(#e7ded7, #48403a));
+  --index-accent: var(--store-primary, light-dark(#a12127, #ffaaa5));
+  --index-active: color-mix(
+    in srgb,
+    var(--index-accent) 12%,
+    var(--index-card)
+  );
   background: var(--index-paper);
   color: var(--index-ink);
   padding-block: clamp(1.25rem, 3vw, 2.75rem) clamp(3rem, 6vw, 6rem);
 }
 
-.dark [data-ogabassey-index] {
+.dark [data-ogabassey-index],
+.storefront-dark [data-ogabassey-index] {
   color-scheme: dark;
+  --index-accent: var(--store-accent, var(--storefront-dark-accent, #ffaaa5));
+}
+
+@media (prefers-color-scheme: dark) {
+  .storefront-variant-ogabassey.storefront-mode-system [data-ogabassey-index] {
+    color-scheme: dark;
+    --index-accent: var(--storefront-dark-accent, var(--store-accent, #ffaaa5));
+  }
 }
 
 [data-ogabassey-index] .oga-index-wrap {

@@ -54,6 +54,7 @@
     body:has([data-ogabassey-home-hero-reserve-fallback]),
     body:has([data-ogabassey-pdp-critical-shell]),
     body:has([data-blog-lcp-hero]),
+    body:has([data-ogabassey-index]),
     .storefront-ppr-static-shell:has(
         .storefront-variant-ogabassey.storefront-mode-system
       ),
@@ -63,11 +64,13 @@
       ),
     .storefront-ppr-static-shell:has([data-ogabassey-pdp-critical-shell]),
     .storefront-ppr-static-shell:has([data-blog-lcp-hero]),
+    .storefront-ppr-static-shell:has([data-ogabassey-index]),
     .storefront-ppr-static-shell:has(
         [data-ogabassey-home-lcp-shell],
         [data-ogabassey-home-hero-reserve-fallback],
         [data-ogabassey-pdp-critical-shell],
-        [data-blog-lcp-hero]
+        [data-blog-lcp-hero],
+        [data-ogabassey-index]
       )
       .storefront-light {
       background-color: #0a0a0a;

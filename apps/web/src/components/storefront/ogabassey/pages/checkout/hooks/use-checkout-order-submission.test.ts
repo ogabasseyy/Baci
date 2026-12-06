@@ -1,6 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { prepareSharedCartCheckout } from '@/hooks/cart/shared-cart-client';
+import { prepareSharedCartCheckout } from '@/hooks/cart/shared-cart-checkout-client';
 import { toast } from '@/hooks/use-toast';
 import { executeResumedDirectPayment } from '../handlers/direct-payment';
 import { submitPreparedCheckout } from '../handlers/submit-prepared-checkout';
@@ -15,9 +15,9 @@ import type { CheckoutOrderSubmissionContext } from './checkout-order-submission
 import { useCheckoutOrderSubmission } from './use-checkout-order-submission';
 
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn() }));
-vi.mock('@/hooks/cart/shared-cart-client', async (importOriginal) => {
+vi.mock('@/hooks/cart/shared-cart-checkout-client', async (importOriginal) => {
   const actual =
-    await importOriginal<typeof import('@/hooks/cart/shared-cart-client')>();
+    await importOriginal<typeof import('@/hooks/cart/shared-cart-checkout-client')>();
   return { ...actual, prepareSharedCartCheckout: vi.fn() };
 });
 vi.mock('../handlers/direct-payment', () => ({

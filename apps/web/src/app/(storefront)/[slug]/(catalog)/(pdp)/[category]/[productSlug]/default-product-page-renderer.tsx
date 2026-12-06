@@ -1,8 +1,7 @@
 import type { ReactNode } from 'react';
-import { StorefrontMerchantProvider } from '@/hooks/merchant/storefront-merchant-provider';
 import type { MerchantData, RoutingMode } from '@/hooks/merchant/types';
 import type { Product } from '@/lib/products';
-import { DefaultProductDetailClient } from './default-product-detail-client';
+import { DefaultProductPageClientEntry } from './default-product-page-client-entry';
 
 interface DefaultProductPageRendererProps {
   merchant?: MerchantData;
@@ -13,9 +12,9 @@ interface DefaultProductPageRendererProps {
 }
 
 /**
- * Renders the default product PDP client and semantic sections inside a
- * server-seeded merchant provider so SSR currency formatting stays aligned
- * with the resolved store even before layout bridge hydration runs.
+ * Renders the default product PDP client and semantic sections inside a lazy
+ * client boundary so SSR semantic sections stay intact without adding
+ * non-Ogabassey client providers to shared initial PDP bundles.
  */
 export function DefaultProductPageRenderer({
   merchant,
@@ -24,24 +23,13 @@ export function DefaultProductPageRenderer({
   semanticSections,
   storeSlug = '',
 }: DefaultProductPageRendererProps) {
-  const content = (
-    <>
-      <DefaultProductDetailClient product={product} />
-      {semanticSections}
-    </>
-  );
-
-  if (!merchant) {
-    return content;
-  }
-
   return (
-    <StorefrontMerchantProvider
-      initialMerchant={merchant}
-      initialRoutingMode={routingMode}
-      slug={merchant.slug || storeSlug}
-    >
-      {content}
-    </StorefrontMerchantProvider>
+    <DefaultProductPageClientEntry
+      merchant={merchant}
+      product={product}
+      routingMode={routingMode}
+      semanticSections={semanticSections}
+      storeSlug={storeSlug}
+    />
   );
 }

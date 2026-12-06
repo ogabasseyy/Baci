@@ -1,5 +1,7 @@
 'use client';
 
+import { canonicalizeCommerceVariantAxis } from '@baci/shared/lib/commerce-variant-axis';
+import { resolveProductColorSwatchHex } from '@/components/storefront/ogabassey/components/resolve-product-color-swatch';
 import type { CriticalCartVariantInput } from './critical-cart-product';
 import {
   formatVariantAxisLabel,
@@ -13,6 +15,22 @@ interface OgabasseyPdpCriticalVariantSelectorsProps {
   selectedAttributes: Record<string, string>;
   variantAxisOptions?: Record<string, string[]>;
   variants: CriticalCartVariantInput[] | undefined;
+}
+
+function findExplicitColorHex(
+  variants: CriticalCartVariantInput[] | undefined,
+  colorValue: string
+): string | undefined {
+  const normalizedTarget = colorValue.trim().toLowerCase();
+  for (const variant of variants || []) {
+    const attrs = variant.attributes;
+    if (!attrs) continue;
+    const variantColor = (attrs.color ?? attrs.colour)?.trim().toLowerCase();
+    if (variantColor === normalizedTarget) {
+      return attrs.color_hex ?? attrs.colorHex;
+    }
+  }
+  return undefined;
 }
 
 export function OgabasseyPdpCriticalVariantSelectors({
@@ -55,6 +73,14 @@ export function OgabasseyPdpCriticalVariantSelectors({
                   {options.map((value) => {
                     const isSelected = selectedAttributes[axis] === value;
                     const optionLabel = formatVariantOptionLabel(axis, value);
+                    const isColorAxis =
+                      canonicalizeCommerceVariantAxis(axis) === 'color';
+                    const swatchHex = isColorAxis
+                      ? resolveProductColorSwatchHex(
+                          optionLabel,
+                          findExplicitColorHex(variants, value)
+                        )
+                      : null;
 
                     return (
                       <button
@@ -66,6 +92,13 @@ export function OgabasseyPdpCriticalVariantSelectors({
                         onClick={() => onAttributeSelection(axis, value)}
                         type="button"
                       >
+                        {swatchHex && (
+                          <span
+                            aria-hidden="true"
+                            data-ogabassey-pdp-color-swatch
+                            style={{ backgroundColor: swatchHex }}
+                          />
+                        )}
                         {optionLabel}
                       </button>
                     );

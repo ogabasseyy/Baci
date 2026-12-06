@@ -92,8 +92,8 @@ describe('StickyBottomActions', () => {
     expect(screen.getByText('Out of Stock')).toBeTruthy();
   });
 
-  it('keeps add-to-cart copy readable in dark mode on the branded CTA background', () => {
-    render(
+  it('keeps add-to-cart and view-cart copy readable in dark mode on the branded CTA background', () => {
+    const { rerender } = render(
       <StickyBottomActions
         {...defaultProps}
         colors={Colors.dark}
@@ -104,7 +104,22 @@ describe('StickyBottomActions', () => {
     expect(
       StyleSheet.flatten(screen.getByText('Add to Cart').props.style)
     ).toMatchObject({
-      color: Colors.dark.white,
+      color: Colors.dark.primaryForeground,
+    });
+
+    rerender(
+      <StickyBottomActions
+        {...defaultProps}
+        colors={Colors.dark}
+        quantityInCart={1}
+        localQty="1"
+      />
+    );
+
+    expect(
+      StyleSheet.flatten(screen.getByText('View Cart').props.style)
+    ).toMatchObject({
+      color: Colors.dark.primaryForeground,
     });
   });
 

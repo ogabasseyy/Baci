@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchWithCsrf } from '@/lib/api-client';
 
+import { prepareSharedCartCheckout } from './shared-cart-checkout-client';
 import {
   createSharedCart,
   fetchSharedCartSnapshot,
-  prepareSharedCartCheckout,
   sendSharedCartCommand,
 } from './shared-cart-client';
 import {

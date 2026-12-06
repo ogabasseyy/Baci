@@ -11,8 +11,8 @@ import {
 import {
   prepareSharedCartCheckout,
   reviewedCheckoutItems,
-} from '@/hooks/cart/shared-cart-client';
-import type { SharedCartCheckoutReview } from '@/hooks/cart/shared-cart-client';
+  type SharedCartCheckoutReview,
+} from '@/hooks/cart/shared-cart-checkout-client';
 import type { SharedCartSyncStatus } from '@/hooks/cart/cart-types';
 import { useChatCartCheckoutReviewExpiry } from './use-chat-cart-checkout-review-expiry';
 

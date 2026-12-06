@@ -119,7 +119,10 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-eyebrow\][\s\S]*\[data-ogabassey-pdp-commerce-variant-label\] strong[\s\S]*\[data-ogabassey-pdp-commerce-quantity\] button:not\(:disabled\)[\s\S]*\[data-ogabassey-pdp-commerce-blocker\]\[data-attention="true"\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
     );
     expect(summaryDarkCss).toMatch(
-      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-variant-option\]\[data-selected="true"\][\s\S]*\[data-ogabassey-pdp-commerce-secondary-action\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
+      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system[\s\S]*\[data-ogabassey-pdp-commerce-secondary-action\][\s\S]*color:\s*var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
+    );
+    expect(summaryDarkCss).toMatch(
+      /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-variant-option\]\[data-selected="true"\][\s\S]*background:\s*var\(\s*--storefront-dark-foreground,[\s\S]*color:\s*var\(\s*--storefront-dark-background,/
     );
     expect(summaryDarkCss).toMatch(
       /@media \(prefers-color-scheme: dark\)[\s\S]*\.storefront-variant-ogabassey\.storefront-mode-system\s+\[data-ogabassey-pdp-commerce-variant-option\]:focus-visible\s*\{[\s\S]*border-color:\s*var\(\s*--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\s*\);[\s\S]*box-shadow:[\s\S]*0 0 0 4px var\(--storefront-dark-accent,\s*var\(--store-primary,\s*#d62027\)\);/
@@ -175,6 +178,15 @@ describe('OgaBassey PDP dark-mode CSS partition wiring', () => {
     expect(productRailPrice).toContain('text-store-primary');
     expect(darkUtilitiesCss).toMatch(
       /\.storefront-variant-ogabassey\.storefront-mode-system\s+\.ogabassey-storefront-shell\s+:is\([\s\S]*?\.text-store-primary[\s\S]*?\)\s*\{\s*color:\s*var\(--storefront-dark-accent\);/
+    );
+  });
+
+  it('adds mobile bottom scroll clearance for PDP purchase controls above the floating launcher', () => {
+    const commerceCss = readStorefrontFile(
+      'storefront-pdp-critical-commerce.css'
+    );
+    expect(commerceCss).toMatch(
+      /@media \(max-width:\s*767\.98px\)\s*\{\s*\[data-ogabassey-pdp-commerce-controls\]\s*\{\s*scroll-margin-bottom:\s*6rem;\s*\}\s*\}/
     );
   });
 });

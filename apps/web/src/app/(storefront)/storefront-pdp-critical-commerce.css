@@ -107,6 +107,7 @@
   }
 
   [data-ogabassey-pdp-commerce-variant-option] {
+    align-items: center;
     background: color-mix(
       in srgb,
       var(--store-background, #fff) 94%,
@@ -116,10 +117,21 @@
       color-mix(in srgb, var(--store-background-text, #111827) 20%, transparent);
     border-radius: 999px;
     color: var(--store-background-text, #111827);
+    display: inline-flex;
     font-size: 0.875rem;
     font-weight: 650;
+    gap: 0.45rem;
+    justify-content: center;
     min-height: 2.75rem;
     padding: 0 0.875rem;
+  }
+
+  [data-ogabassey-pdp-color-swatch] {
+    border: 1px solid color-mix(in srgb, currentColor 28%, transparent);
+    border-radius: 999px;
+    flex-shrink: 0;
+    height: 0.75rem;
+    width: 0.75rem;
   }
 
   @media (hover: hover) {
@@ -300,6 +312,12 @@
       var(--store-primary, #d62027) 8%,
       transparent
     );
+  }
+
+  @media (max-width: 767.98px) {
+    [data-ogabassey-pdp-commerce-controls] {
+      scroll-margin-bottom: 6rem;
+    }
   }
 
   @media (min-width: 1024px) {

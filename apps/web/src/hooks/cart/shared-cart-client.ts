@@ -258,5 +258,4 @@ async function requestSharedCartCommand(
   return failureOf(body, response.status);
 }
 
-export * from './shared-cart-checkout-client';
 export * from './shared-cart-products';

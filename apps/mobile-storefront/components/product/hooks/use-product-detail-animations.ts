@@ -1,12 +1,15 @@
+import { useState } from 'react';
 import { Dimensions } from 'react-native';
 import {
   Extrapolate,
   interpolate,
+  useAnimatedReaction,
   useAnimatedScrollHandler,
   useAnimatedStyle,
   useSharedValue,
   withTiming,
 } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 import type Colors from '@/constants/Colors';
 
 type ColorsScheme = (typeof Colors)['light'];
@@ -14,6 +17,18 @@ type ColorsScheme = (typeof Colors)['light'];
 export function useProductDetailAnimations(colors: ColorsScheme) {
   const headerHeight = Dimensions.get('window').width;
   const scrollY = useSharedValue(0);
+  const [isHeaderSolid, setIsHeaderSolid] = useState(false);
+
+  useAnimatedReaction(
+    () => scrollY.get() > headerHeight * 0.7,
+    (solid, prev) => {
+      if (solid !== prev) {
+        scheduleOnRN(setIsHeaderSolid, solid);
+      }
+    },
+    [headerHeight]
+  );
+
   const onScroll = useAnimatedScrollHandler({
     onScroll: (event) => {
       scrollY.set(event.contentOffset.y);
@@ -55,6 +70,7 @@ export function useProductDetailAnimations(colors: ColorsScheme) {
     headerAnimatedStyle,
     headerHeight,
     imageAnimatedStyle,
+    isHeaderSolid,
     onScroll,
   };
 }

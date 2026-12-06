@@ -36,6 +36,7 @@ interface ProductDetailLoadedViewProps {
   galleryProps: ProductImageGalleryProps;
   headerAnimatedStyle: ComponentProps<typeof Animated.View>['style'];
   insets: EdgeInsets;
+  isHeaderSolid?: boolean;
   isSaved: boolean;
   onScroll: ComponentProps<typeof Animated.ScrollView>['onScroll'];
   onShare: () => void;
@@ -54,6 +55,7 @@ export function ProductDetailLoadedView({
   galleryProps,
   headerAnimatedStyle,
   insets,
+  isHeaderSolid = false,
   isSaved,
   onScroll,
   onShare,
@@ -67,6 +69,8 @@ export function ProductDetailLoadedView({
     isModalActive: isImageZoomActive,
     onModalDismiss: onImageZoomDismiss,
   } = useModalDismissed(galleryProps.showImageZoom);
+
+  const headerIconColor = isHeaderSolid ? colors.text : '#FFF';
 
   return (
     <View style={[styles.container, { backgroundColor: colors.background }]}>
@@ -94,6 +98,7 @@ export function ProductDetailLoadedView({
         <HeaderIcon
           accessibilityLabel="Go back"
           animatedStyle={backButtonAnimatedStyle}
+          color={headerIconColor}
           icon="arrow-back"
           onPress={() =>
             router.canGoBack() ? router.back() : router.replace('/')
@@ -107,13 +112,14 @@ export function ProductDetailLoadedView({
                 : `Save ${product.name} for later`
             }
             animatedStyle={backButtonAnimatedStyle}
-            color={isSaved ? '#EF4444' : '#FFF'}
+            color={isSaved ? '#EF4444' : headerIconColor}
             icon={isSaved ? 'heart' : 'heart-outline'}
             onPress={onWishlistPress}
           />
           <HeaderIcon
             accessibilityLabel="Share this product"
             animatedStyle={backButtonAnimatedStyle}
+            color={headerIconColor}
             icon="share-social-outline"
             onPress={onShare}
           />

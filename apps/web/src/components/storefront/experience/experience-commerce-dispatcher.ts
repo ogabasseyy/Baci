@@ -3,7 +3,7 @@ import type {
   BridgeResult,
   CartBridgeResult,
 } from '@baci/shared/experience';
-import { prepareSharedCartCheckout } from '@/hooks/cart/shared-cart-client';
+import { prepareSharedCartCheckout } from '@/hooks/cart/shared-cart-checkout-client';
 import {
   createExperienceCheckout,
   waitForExperienceCart,

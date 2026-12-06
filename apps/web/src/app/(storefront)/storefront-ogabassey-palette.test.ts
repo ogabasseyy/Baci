@@ -55,4 +55,43 @@ describe('storefront palettes', () => {
     expect(colors.get('background')).toBe(`var(--${prefix}-${actionColor})`);
     expect(colors.get('color')).toBe(`var(--${prefix}-${actionColor}-ink)`);
   });
+
+  it('derives index tokens from merchant theme tokens and wires pre-hydration system dark canvas', () => {
+    const indexCss = postcss.parse(
+      readFileSync(
+        new URL(
+          './[slug]/(catalog)/(listing)/ogabassey-index.css',
+          import.meta.url
+        ),
+        'utf8'
+      )
+    );
+    const indexVars = new Map<string, string>();
+    indexCss.walkRules('[data-ogabassey-index]', (rule) => {
+      rule.walkDecls(/^--index-/, (decl) => {
+        if (!indexVars.has(decl.prop)) {
+          indexVars.set(decl.prop, decl.value);
+        }
+      });
+    });
+
+    expect(indexVars.get('--index-paper')).toMatch(
+      /var\(--store-background[,)]/
+    );
+    expect(indexVars.get('--index-card')).toMatch(/var\(--store-surface[,)]/);
+    expect(indexVars.get('--index-ink')).toMatch(
+      /var\(--store-background-text[,)]/
+    );
+    expect(indexVars.get('--index-line')).toMatch(/var\(--store-border[,)]/);
+    expect(indexVars.get('--index-accent')).toMatch(/var\(--store-primary[,)]/);
+
+    const darkTokens = readFileSync(
+      new URL('./storefront-ogabassey-dark-mode-tokens.css', import.meta.url),
+      'utf8'
+    );
+    expect(darkTokens).toContain('body:has([data-ogabassey-index])');
+    expect(darkTokens).toContain(
+      '.storefront-ppr-static-shell:has([data-ogabassey-index])'
+    );
+  });
 });

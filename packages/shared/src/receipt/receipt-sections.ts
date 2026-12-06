@@ -4,6 +4,7 @@ import {
   reconcileAssuranceTaxSubtotals,
   sumAssuranceFeeTotals,
 } from './receipt-assurance';
+import { formatReceiptPaymentMethod } from './receipt-document';
 import {
   getReceiptDisplaySubtotal,
   type MoneyFormatter,
@@ -129,11 +130,16 @@ export function renderPaymentHistoryHtml(
               year: 'numeric',
               timeZone: 'Africa/Lagos',
             });
+      const recordedMethod = canonicalizeTransactionPaymentMethod(
+        tx.metadata?.payment_method
+      );
       const method =
-        canonicalizeTransactionPaymentMethod(tx.metadata?.payment_method) ||
-        tx.description ||
-        'Payment';
-      return `<tr><td>${txDate}</td><td>${escapeHtml(method)}</td><td style="text-align:right;font-weight:600;color:#059669;">${formatMoney(tx.amount)}</td></tr>`;
+        recordedMethod &&
+        ['bank_transfer', 'cash', 'pos'].includes(recordedMethod)
+          ? formatReceiptPaymentMethod(recordedMethod, true)
+          : recordedMethod || tx.description || 'Payment';
+      const refund = tx.transaction_type === 'refund';
+      return `<tr><td>${txDate}</td><td>${escapeHtml(refund ? `Refund · ${method}` : method)}</td><td style="text-align:right;font-weight:600;color:${refund ? '#b91c1c' : '#059669'};">${formatMoney(refund ? -tx.amount : tx.amount)}</td></tr>`;
     })
     .join('');
 

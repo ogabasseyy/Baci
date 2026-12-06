@@ -108,14 +108,11 @@ export async function getStorefrontAccountDocumentData({
     );
   }
 
-  const document =
-    order.source === 'online_store' || version
-      ? await loadPaidOrderDocument(
-          supabase,
-          orderId,
-          view ? 'live' : (version ?? 'original')
-        )
-      : { data: null, error: null };
+  const document = await loadPaidOrderDocument(
+    supabase,
+    orderId,
+    view ? 'live' : (version ?? 'original')
+  );
   if (document.error) {
     throw new StorefrontAccountDocumentError(
       'Unable to load order revision',
@@ -151,9 +148,12 @@ export async function getStorefrontAccountDocumentData({
             'id, product_id, variant_id, condition, variant_name, name, item_description, quantity, price, assurance_fee, line_extension_amount, line_id, unit_code, vat_category_code, vat_rate, vat_amount, sellers_item_id, fulfillment_data'
           )
           .eq('order_id', orderId),
-    amendment && (document.data?.inputs.payments || view !== 'order')
-      ? { data: document.data?.inputs.payments ?? [], error: null }
-      : loadStorefrontCustomerTransactions(supabase, [orderId]),
+    document.data?.inputs.payments &&
+    (amendment || document.data.inputs.merchantRecordedPricing)
+      ? { data: document.data.inputs.payments, error: null }
+      : amendment && view !== 'order'
+        ? { data: [], error: null }
+        : loadStorefrontCustomerTransactions(supabase, [orderId]),
     // Keep the archived payment instructions out of an amended order.
     // Existing payment evidence comes from the pinned document or live history.
     amendment
@@ -277,6 +277,7 @@ export async function getStorefrontAccountDocumentData({
     ),
     taxRows: (taxResult.data ||
       []) as StorefrontAccountDocumentTaxSubtotalRow[],
+    merchantRecordedPricing: document.data?.inputs.merchantRecordedPricing,
     deriveRevisedTax: Boolean(
       amendment &&
         (view || (version && version !== 'original')) &&

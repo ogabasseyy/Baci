@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T09:56:00Z",
-  "source_revision": "6e8c5b22b80fff58e0e442c053af340094a794b8",
-  "evidence_digest": "342987237f1dd9186968c55e43b6f221dfda728912127107986c6b565e7677c0",
-  "claims_digest": "f5685bf45bcfdf39815effe9601397c52d0ec006529239fc84f0b4e3cc7069b6",
-  "review_scope": "Source evidence only. Re-reviewed Pay on Delivery dashboard settings (apps/web/src/app/dashboard/settings/payments/pay-on-delivery/) after converting to an async Server Component with parallel settings/brands preload, guard preservation, and background revalidation, preserving prior main evidence. Code-evidenced only; no production capability promotion.",
+  "reviewed_at": "2026-12-06T11:11:21Z",
+  "source_revision": "4574804c77531db5d7651af13319a079e4e98f04",
+  "evidence_digest": "7d63f69db5f76c1545c588e4129573427e2f4993cd28e9bda1f76325766470e3",
+  "claims_digest": "1c6b3de9b0a3c43f27cc3eb859d288702cd6dfefe555d71e1e20ec3570965772",
+  "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after default merchant-recorded enablement and Pay on Delivery server preload sync. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
@@ -96,7 +96,7 @@
       "title": "Change items on paid orders",
       "status": "code_evidenced",
       "claim": "Baci implements replacement of items on eligible paid orders in the mobile admin and web dashboard. The merchant-recorded path uses the order ledger across original payment methods, keeps the original payment and records the price difference as cash, bank transfer or POS.",
-      "limitations": "Requires an enabled merchant scenario, settled NGN ledger, reproducible pricing, eligible inventory and staff permission. Refund recording requires refund permission and records money the merchant has already sent. Bank transfer and POS require a reference. A merchant configuration cannot mix merchant-recorded and legacy settlement scenarios. Orders with immutable bank-card offer, RedVault, fiscalized FIRS identifiers or static invoice PDFs are ineligible. Full-order cancellation after a merchant-recorded difference requires separate handling. Staging rehearsal does not establish availability in production.",
+      "limitations": "Enabled by default for merchant-recorded scenarios across all merchants unless explicitly paused or overridden in paid_order_amendment_config. Requires a settled NGN ledger, reproducible pricing, eligible inventory and staff permission. Refund recording requires refund permission and records money the merchant has already sent. Bank transfer and POS require a reference. A merchant configuration cannot mix merchant-recorded and legacy settlement scenarios. Orders with immutable bank-card offer, RedVault, fiscalized FIRS identifiers or static invoice PDFs are ineligible. Full-order cancellation after a merchant-recorded difference requires separate handling. Staging rehearsal does not establish availability in production.",
       "source_refs": [
         "apps/mobile-admin/components/orders/PaidOrderChangeItemsSheet.tsx",
         "apps/web/src/app/dashboard/orders/[orderId]/order-amendment-dialog.tsx",
@@ -115,7 +115,9 @@
         "supabase/migrations/20261205233500_harden_merchant_recorded_amendment_guards.sql",
         "supabase/migrations/20261205233600_harden_merchant_recorded_amendment_vat_and_documents.sql",
         "supabase/migrations/20261206005000_restore_paystack_fee_guard_in_amendment_replacements.sql",
-        "supabase/migrations/20261206005100_harden_ambiguous_tax_basis_and_paid_document_reads.sql"
+        "supabase/migrations/20261206005100_harden_ambiguous_tax_basis_and_paid_document_reads.sql",
+        "supabase/migrations/20261206073000_default_merchant_recorded_amendment_config.sql",
+        "supabase/migrations/20261206073500_default_merchant_recorded_amendment_confirm.sql"
       ]
     },
     {

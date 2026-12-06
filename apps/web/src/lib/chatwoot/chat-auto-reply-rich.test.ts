@@ -26,8 +26,8 @@ vi.mock('./chat-auto-reply-client', () => ({
   setConversationLabels: mocks.labels,
   getConversationSnapshot: mocks.snapshot,
 }));
-vi.mock('./prepare-product-cards', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./prepare-product-cards')>()),
+vi.mock(import('./prepare-product-cards'), async (importOriginal) => ({
+  ...(await importOriginal()),
   prepareChatwootProductCards: mocks.prepareCards,
 }));
 

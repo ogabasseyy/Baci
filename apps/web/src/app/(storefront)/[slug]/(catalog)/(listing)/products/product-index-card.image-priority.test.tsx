@@ -57,7 +57,7 @@ describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
       String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
     );
     expect(PRODUCT_INDEX_CARD_IMAGE_SIZES).toBe(
-      '(max-width: 1279px) calc(50vw - 24px), 280px'
+      '(max-width: 767px) calc(50vw - 24px), (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 280px'
     );
     expect(img).toHaveAttribute('sizes', PRODUCT_INDEX_CARD_IMAGE_SIZES);
 

@@ -32,6 +32,7 @@ interface ProductCardProps {
   /** First-screen category candidates must not wait for lazy-load layout. */
   imagePriority?: boolean;
   imageLoading?: "eager" | "lazy";
+  preloadImage?: boolean;
 }
 
 /** Renders the OgaBassey storefront product card in grid or list view. */
@@ -44,6 +45,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   contentVisibilityClassName,
   imagePriority = false,
   imageLoading,
+  preloadImage = false,
 }) => {
   const category = appearance === 'category';
   const contentVisibilityClasses =
@@ -103,6 +105,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
         }
         handleCartClick={handleCartClick}
         imagePriority={imagePriority}
+        preloadImage={preloadImage}
         isAdded={isAdded}
         isComparing={isComparing}
         isLiked={isLiked}
@@ -151,6 +154,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
           sizes={STOREFRONT_PRODUCT_CARD_IMAGE_SIZES}
           imagePriority={imagePriority}
           imageLoading={imageLoading}
+          preloadImage={preloadImage}
           className={
             category
               ? categoryStyles.photo

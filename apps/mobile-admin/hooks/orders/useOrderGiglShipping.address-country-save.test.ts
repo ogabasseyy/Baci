@@ -181,4 +181,42 @@ describe('useOrderGiglShipping country and postal save handling', () => {
     });
     expect(result.current.state).toBe('ready');
   });
+
+  it('canonicalizes snake-case postal_code and country_code before automatic bound quotes', async () => {
+    const { result } = renderBoundQuote({
+      source: 'physical',
+      customer_name: 'Ada',
+      customer_phone: '08012345678',
+      shipping_address: {
+        address: '10 Downing St',
+        city: 'London',
+        country: 'United Kingdom',
+        country_code: 'gb',
+        name: 'Ada',
+        phone: '08012345678',
+        postal_code: 'SW1A 2AA',
+        state: 'Greater London',
+      },
+    });
+    await flushPromises();
+
+    expect(server.patch).toHaveBeenCalledWith({
+      shipping_address: {
+        address: '10 Downing St',
+        city: 'London',
+        country: 'United Kingdom',
+        countryCode: 'GB',
+        name: 'Ada',
+        phone: '08012345678',
+        postalCode: 'SW1A 2AA',
+        state: 'Greater London',
+      },
+    });
+    expect(server.getQuote).toHaveBeenCalledWith(
+      'order-1',
+      undefined,
+      expect.any(AbortSignal)
+    );
+    expect(result.current.state).toBe('ready');
+  });
 });

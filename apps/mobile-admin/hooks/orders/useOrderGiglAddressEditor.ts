@@ -5,6 +5,7 @@ import {
 } from '@/lib/apply-address-country';
 import { getOrderGiglAddressSaveError } from '@/lib/get-order-gigl-address-save-error';
 import { getOrderGiglReceiverPin } from '@/lib/get-order-gigl-receiver-pin';
+import { hasConflictingOrderGiglCountry } from '@/lib/has-conflicting-order-gigl-country';
 import { hasExplicitForeignCountry } from '@/lib/has-explicit-foreign-country';
 import { isNigerianState } from '@/lib/is-nigerian-state';
 import {
@@ -13,11 +14,7 @@ import {
   type DraftEdit,
   type OrderGiglEditableField,
 } from '@/lib/order-gigl-address-draft';
-import {
-  hasConflictingOrderGiglCountry,
-  needsOrderGiglCountryConfirmation,
-  ORDER_GIGL_COUNTRY_ERROR,
-} from '@/lib/order-gigl-country-confirmation';
+import { getOrderGiglCountryError } from '@/lib/order-gigl-country-confirmation';
 import type {
   OrderGiglMissingField,
   OrderGiglReceiver,
@@ -78,7 +75,7 @@ export function useOrderGiglAddressEditor({
     editingAddressRef.current = true;
     invalidateQuote();
     setMissingFields(DELIVERY_FIELDS);
-    if (needsOrderGiglCountryConfirmation(addressRef.current)) {
+    if (getOrderGiglCountryError(addressRef.current)) {
       setUnconfirmedCountry(true);
     }
   };
@@ -180,12 +177,10 @@ export function useOrderGiglAddressEditor({
     countryUnconfirmedRef,
     editingAddressRef,
     getCountryError: () =>
-      needsOrderGiglCountryConfirmation(
+      getOrderGiglCountryError(
         addressRef.current,
         countryUnconfirmedRef.current
-      )
-        ? ORDER_GIGL_COUNTRY_ERROR
-        : null,
+      ),
     getSaveError: () =>
       getOrderGiglAddressSaveError(
         addressRef.current,

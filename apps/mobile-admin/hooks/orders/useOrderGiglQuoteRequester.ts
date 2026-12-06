@@ -33,7 +33,7 @@ function trimmedString(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-function needsCanonicalStreetSave(
+function needsCanonicalStoredAddressSave(
   order?: OrderGiglStoredAddressSource
 ): boolean {
   if (!order || !canEditOrderGiglAddress(order)) return false;
@@ -41,9 +41,19 @@ function needsCanonicalStreetSave(
   if (typeof raw === 'string') return Boolean(raw.trim());
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return false;
   const record = raw as Record<string, unknown>;
-  if (trimmedString(record.address)) return false;
-  return Boolean(
-    trimmedString(record.street) || trimmedString(record.address_line1)
+  const needsCanonicalStreet =
+    !trimmedString(record.address) &&
+    Boolean(
+      trimmedString(record.street) || trimmedString(record.address_line1)
+    );
+  const needsCanonicalPostal =
+    Boolean(trimmedString(record.postal_code)) &&
+    !trimmedString(record.postalCode);
+  const needsCanonicalCountryCode =
+    Boolean(trimmedString(record.country_code)) &&
+    !trimmedString(record.countryCode);
+  return (
+    needsCanonicalStreet || needsCanonicalPostal || needsCanonicalCountryCode
   );
 }
 
@@ -106,7 +116,7 @@ export function useOrderGiglQuoteRequester({
         draft:
           preview || saveAddress
             ? addressRef.current
-            : needsCanonicalStreetSave(order)
+            : needsCanonicalStoredAddressSave(order)
               ? toOrderGiglAddressDraft(
                   getOrderGiglInitialAddress({
                     customer_phone: order?.customer_phone,

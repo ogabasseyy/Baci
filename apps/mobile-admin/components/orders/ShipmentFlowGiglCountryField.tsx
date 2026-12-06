@@ -5,7 +5,7 @@ import { CountryPickerModal } from '@/components/ui/CountryPickerModal';
 import { COUNTRIES } from '@/constants/countries';
 import { useTheme } from '@/hooks/useTheme';
 import type { OrderGiglSelectedCountry } from '@/lib/apply-address-country';
-import { hasConflictingOrderGiglCountry } from '@/lib/order-gigl-country-confirmation';
+import { hasConflictingOrderGiglCountry } from '@/lib/has-conflicting-order-gigl-country';
 
 interface Props {
   country?: string;

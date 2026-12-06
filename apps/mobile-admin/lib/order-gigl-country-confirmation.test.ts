@@ -1,84 +1,40 @@
 import { describe, expect, it } from 'vitest';
-import {
-  hasConflictingOrderGiglCountry,
-  needsOrderGiglCountryConfirmation,
-} from './order-gigl-country-confirmation';
+import { getOrderGiglCountryError } from './order-gigl-country-confirmation';
 
-describe('order-gigl-country-confirmation', () => {
-  it('flags mismatched domestic/foreign country and countryCode pairs', () => {
-    expect(
-      hasConflictingOrderGiglCountry({
-        country: 'Nigeria',
-        countryCode: 'GB',
-      })
-    ).toBe(true);
-    expect(
-      hasConflictingOrderGiglCountry({
-        country: 'United Kingdom',
-        countryCode: 'NG',
-      })
-    ).toBe(true);
-    expect(
-      hasConflictingOrderGiglCountry({
-        country: 'Canada',
-        countryCode: 'US',
-      })
-    ).toBe(true);
-  });
+const EXPECTED_ERROR =
+  'Select a shipping country or pick a place with a country to get a quote.';
 
-  it('accepts consistent country names, ISO codes, and common aliases', () => {
+describe('getOrderGiglCountryError', () => {
+  it('returns the confirmation error for conflicting country pairs or countryless non-Nigerian states', () => {
     expect(
-      hasConflictingOrderGiglCountry({
-        country: 'Nigeria',
-        countryCode: 'NG',
-      })
-    ).toBe(false);
-    expect(
-      hasConflictingOrderGiglCountry({
-        country: 'United Kingdom',
-        countryCode: 'UK',
-      })
-    ).toBe(false);
-    expect(
-      hasConflictingOrderGiglCountry({
-        country: 'USA',
-        countryCode: 'US',
-      })
-    ).toBe(false);
-    expect(
-      hasConflictingOrderGiglCountry({
-        country: 'Nigeria',
-      })
-    ).toBe(false);
-  });
-
-  it('requires confirmation for conflicting pairs and countryless non-Nigerian states', () => {
-    expect(
-      needsOrderGiglCountryConfirmation({
+      getOrderGiglCountryError({
         country: 'Nigeria',
         countryCode: 'GB',
         state: 'London',
       })
-    ).toBe(true);
+    ).toBe(EXPECTED_ERROR);
     expect(
-      needsOrderGiglCountryConfirmation({
+      getOrderGiglCountryError({
         state: 'California',
       })
-    ).toBe(true);
+    ).toBe(EXPECTED_ERROR);
+    expect(getOrderGiglCountryError({ state: 'Lagos' }, true)).toBe(
+      EXPECTED_ERROR
+    );
     expect(
-      needsOrderGiglCountryConfirmation({
+      getOrderGiglCountryError({
         state: 'Lagos',
       })
-    ).toBe(false);
+    ).toBeNull();
   });
 
   it('ignores malformed non-string country and state runtime fields without throwing', () => {
     expect(
-      needsOrderGiglCountryConfirmation({
+      getOrderGiglCountryError({
         country: 44,
         countryCode: { code: 'GB' },
         state: { name: 'Lagos' },
       } as never)
-    ).toBe(false);
+    ).toBeNull();
   });
 });

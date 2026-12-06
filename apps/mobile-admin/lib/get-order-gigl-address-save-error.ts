@@ -1,7 +1,4 @@
-import {
-  needsOrderGiglCountryConfirmation,
-  ORDER_GIGL_COUNTRY_ERROR,
-} from './order-gigl-country-confirmation';
+import { getOrderGiglCountryError } from './order-gigl-country-confirmation';
 import type { OrderGiglReceiver } from './order-gigl-shipping';
 import { toCompleteOrderGiglReceiver } from './order-gigl-shipping-state';
 import { sanitizeDeliveryPhone } from './sanitize';
@@ -10,8 +7,9 @@ export function getOrderGiglAddressSaveError(
   draft: Partial<OrderGiglReceiver>,
   countryUnconfirmed = false
 ) {
-  if (needsOrderGiglCountryConfirmation(draft, countryUnconfirmed)) {
-    return ORDER_GIGL_COUNTRY_ERROR;
+  const countryError = getOrderGiglCountryError(draft, countryUnconfirmed);
+  if (countryError) {
+    return countryError;
   }
   if (toCompleteOrderGiglReceiver(draft)) return null;
 

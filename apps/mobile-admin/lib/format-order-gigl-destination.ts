@@ -1,5 +1,5 @@
 import { COUNTRIES } from '@/constants/countries';
-import { hasConflictingOrderGiglCountry } from './order-gigl-country-confirmation';
+import { hasConflictingOrderGiglCountry } from './has-conflicting-order-gigl-country';
 import type { OrderGiglReceiver } from './order-gigl-shipping';
 
 function normalizeAddressPhrase(value: string) {

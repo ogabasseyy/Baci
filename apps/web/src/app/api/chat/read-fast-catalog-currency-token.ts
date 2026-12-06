@@ -85,13 +85,14 @@ export function readFastCatalogCurrencySuffix(text: string): {
       break;
     }
     const prefix =
-      /^(?:\s{0,64})(?:[-,;:/–—]{1,3}\s{0,64})?(?:in\s{1,64})?(?:([([])\s{0,64})?/iu.exec(
+      /^(?:\s{0,64})(?:[-,;:./–—]{1,3}\s{0,64})?(?:in\s{1,64})?(?:([([])\s{0,64})?/iu.exec(
         tail
       );
     if (!prefix) break;
+    const crossesSentence = prefix[0].includes('.');
     const rest = tail.slice(prefix[0].length);
     if (/^\s/u.test(rest)) {
-      tokens.push({ length: 0, ambiguous: true });
+      if (!crossesSentence) tokens.push({ length: 0, ambiguous: true });
       break;
     }
     const qualifiedDollar =
@@ -101,7 +102,7 @@ export function readFastCatalogCurrencySuffix(text: string): {
     const token = qualifiedDollar
       ? { length: qualifiedDollar[0].length }
       : readFastCatalogCurrencyToken(rest, true);
-    if (!token) break;
+    if (!token || (crossesSentence && token.ambiguous)) break;
     if (count === 4) {
       tokens.push({ length: 0, ambiguous: true });
       break;
@@ -116,6 +117,12 @@ export function readFastCatalogCurrencySuffix(text: string): {
       }
       consumed += closing[0].length;
     }
+    // A standalone denomination can correct an amount across a full stop.
+    if (
+      crossesSentence &&
+      !/^\s*(?:only\s*)?[.!?'"”’)\]]*$/iu.test(tail.slice(consumed))
+    )
+      break;
     tokens.push(token);
     length += consumed;
     boundaries.push(length);

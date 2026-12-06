@@ -85,9 +85,13 @@ describe('fast catalog budget analysis', () => {
     });
   });
 
-  it('retains the budget when the next sentence begins with a currency-like word', () => {
+  it.each([
+    'Try Samsung models',
+    'TRY Samsung models',
+    'CAD laptop features',
+  ])('retains the budget before a separate sentence: %s', (sentence) => {
     const result = analyzeFastCatalogBudget(
-      'Show phones under ₦400,000. Try Samsung models',
+      `Show phones under ₦400,000. ${sentence}`,
       'NGN'
     );
     expect(result).toMatchObject({
@@ -95,7 +99,7 @@ describe('fast catalog budget analysis', () => {
       ambiguousCurrency: false,
       invalid: false,
     });
-    expect(result.searchText).toContain('. Try Samsung models');
+    expect(result.searchText).toContain(`. ${sentence}`);
   });
 
   it('keeps AMD Ryzen as a laptop preference after an explicit naira budget', () => {

@@ -188,6 +188,17 @@ BEGIN
     OR (projected->>'taxInclusiveAmount')::numeric IS DISTINCT FROM 1075 THEN
     RAISE EXCEPTION 'inclusive zero-VAT to S replacement failed overlapping tax-header resolution: %', projected;
   END IF;
+
+  -- When tax_basis is NULL on a zero-VAT order, reject a replacement whose
+  -- inclusive and exclusive rounded VAT diverge (0.05 at 10% -> 0.00 vs 0.01),
+  -- while still accepting a replacement where both round to 0.00 (0.04 at 10%).
+  UPDATE public.orders SET tax_basis = NULL WHERE id = inclusive_order_id;
+  IF private.merchant_recorded_amendment_totals(inclusive_order_id, inclusive_zero_line_id, 0.05, ten_pct_product_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'ambiguous tax_basis accepted replacement where exclusive (0.01) and inclusive (0.00) VAT disagree';
+  END IF;
+  IF private.merchant_recorded_amendment_totals(inclusive_order_id, inclusive_zero_line_id, 0.04, ten_pct_product_id) IS NULL THEN
+    RAISE EXCEPTION 'ambiguous tax_basis rejected replacement where exclusive and inclusive VAT both round to 0.00';
+  END IF;
 END;
 $$;
 

@@ -23,10 +23,8 @@ import type {
 import { resolveInvoicePaymentAccount } from '@/lib/invoice-payment-account';
 import { deriveTaxSubtotalsFromInvoiceItems } from '@/lib/invoice-tax-subtotals';
 import { ORDER_COLUMNS } from '@/lib/order-queries';
-import {
-  loadPaidOrderDocument,
-  resolvePinnedReceiptTaxBasis,
-} from '@/lib/orders/paid-order-amendment-document';
+import { loadPaidOrderDocument } from '@/lib/orders/paid-order-amendment-document';
+import { resolvePinnedReceiptTaxBasis } from '@/lib/orders/resolve-pinned-receipt-tax-basis';
 import { checkRateLimit } from '@/lib/rate-limiter';
 import { receiptPdfUnavailableResponse } from '@/lib/receipt-html-to-pdf';
 import { resolveInvoiceTypeCode } from '@/lib/resolve-invoice-type-code';

@@ -3,7 +3,7 @@ import {
   type ReceiptOrder,
   showMerchantBankDetails,
 } from '@baci/shared';
-import { resolvePinnedReceiptTaxBasis } from '@/lib/orders/paid-order-amendment-document';
+import { resolvePinnedReceiptTaxBasis } from '@/lib/orders/resolve-pinned-receipt-tax-basis';
 import type {
   StorefrontAccountDocumentMerchantRow,
   StorefrontAccountDocumentOrderRow,

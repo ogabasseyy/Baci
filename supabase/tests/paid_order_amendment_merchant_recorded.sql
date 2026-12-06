@@ -592,6 +592,13 @@ BEGIN
     IF SQLERRM <> 'order_item_condition_offer_mismatch' THEN RAISE; END IF;
   END;
 
+  -- Seed a legacy mixed row bypassing the write trigger (within this rolled-back
+  -- test transaction) so the search predicate line.variant_id IS NULL is directly exercised.
+  ALTER TABLE public.order_items DISABLE TRIGGER enforce_order_item_product_offer;
+  UPDATE public.order_items SET product_offer_id = source_offer,condition = 'used'
+  WHERE id = v_variant_line_id;
+  ALTER TABLE public.order_items ENABLE TRIGGER enforce_order_item_product_offer;
+
   -- Positive-control line: offer-only (variant_id IS NULL) on the same order.
   INSERT INTO public.order_items(id,order_id,product_id,variant_id,product_offer_id,condition,name,price,quantity,vat_rate,vat_amount)
   VALUES (v_offer_line_id,v_order_id,source_product,NULL,source_offer,'used','Tecno Pop 10',v_line_price,1,0,0);
@@ -611,7 +618,18 @@ BEGIN
     RAISE EXCEPTION 'Offer-only positive control line did not find condition_offer replacement';
   END IF;
   IF public.search_paid_order_amendment_replacements(v_order_id,v_variant_line_id,'Condition Offer Mixed') <> '[]'::jsonb THEN
-    RAISE EXCEPTION 'Search returned condition_offer replacements for a variant line';
+    RAISE EXCEPTION 'Search returned condition_offer replacements for a stored mixed variant+offer line';
+  END IF;
+
+  -- Unamended paid mobile_app order returns an atomic snapshot even when
+  -- paid_order_amendment_config is disabled.
+  PERFORM set_config('request.jwt.claim.role','service_role',true);
+  UPDATE public.orders SET source = 'mobile_app' WHERE id = v_order_id;
+  UPDATE private.paid_order_amendment_config SET enabled = false WHERE merchant_id = v_merchant_id;
+  PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  IF public.read_paid_order_amendment_document(v_order_id,'original') IS NULL THEN
+    RAISE EXCEPTION 'Disabled-config paid mobile_app order did not return an atomic original snapshot';
   END IF;
 END;
 $$;

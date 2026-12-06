@@ -174,3 +174,65 @@ it('requires country confirmation for a countryless Nigerian-state place when fo
     countryCode: 'NG',
   });
 });
+
+it('requires country selection when entering a manual non-Nigerian state on a countryless draft', () => {
+  const { result } = renderHook(() =>
+    useOrderGiglAddressEditor({
+      initialAddress: {
+        address: '1 Market St',
+        city: 'San Francisco',
+        phone: '08012345678',
+      },
+      orderId: 'order-1',
+      preview: false,
+      invalidateQuote: vi.fn(),
+    })
+  );
+
+  act(() => {
+    result.current.begin();
+    result.current.updateAddressField('state', 'California');
+  });
+  expect(result.current.countryUnconfirmed).toBe(true);
+  expect(result.current.getSaveError()).toBe(
+    'Select a shipping country or pick a place with a country to get a quote.'
+  );
+
+  act(() => result.current.updateAddressField('state', 'Lagos'));
+  expect(result.current.countryUnconfirmed).toBe(false);
+  expect(result.current.getSaveError()).toBeNull();
+
+  act(() => result.current.updateAddressField('state', 'California'));
+  expect(result.current.countryUnconfirmed).toBe(true);
+
+  act(() =>
+    result.current.selectAddressCountry({ code: 'US', name: 'United States' })
+  );
+  expect(result.current.countryUnconfirmed).toBe(false);
+  act(() => result.current.updateAddressField('state', 'California'));
+  expect(result.current.countryUnconfirmed).toBe(false);
+  expect(result.current.getSaveError()).toBeNull();
+});
+
+it('flags an existing countryless non-Nigerian state when begin() opens editing', () => {
+  const { result } = renderHook(() =>
+    useOrderGiglAddressEditor({
+      initialAddress: {
+        address: '1 Market St',
+        city: 'San Francisco',
+        state: 'California',
+        phone: '08012345678',
+      },
+      orderId: 'order-1',
+      preview: false,
+      invalidateQuote: vi.fn(),
+    })
+  );
+
+  expect(result.current.countryUnconfirmed).toBe(false);
+  act(() => result.current.begin());
+  expect(result.current.countryUnconfirmed).toBe(true);
+  expect(result.current.getSaveError()).toBe(
+    'Select a shipping country or pick a place with a country to get a quote.'
+  );
+});

@@ -82,4 +82,57 @@ describe('useOrderGiglShipping country and postal save handling', () => {
     });
     expect(result.current.state).toBe('ready');
   });
+
+  it('blocks saving a manually entered non-Nigerian state on a countryless order until country is selected', async () => {
+    const { result } = renderBoundQuote({
+      source: 'physical',
+      customer_name: 'Ada',
+      customer_phone: '08012345678',
+      shipping_address: {
+        address: '1 Allen',
+        city: 'Ikeja',
+        state: 'Lagos',
+        name: 'Ada',
+        phone: '08012345678',
+      },
+    });
+    await flushPromises();
+    const initialQuotes = server.getQuote.mock.calls.length;
+
+    act(() => {
+      result.current.beginAddressEdit?.();
+      result.current.updateAddressField('address', '1 Market St');
+      result.current.updateAddressField('city', 'San Francisco');
+      result.current.updateAddressField('state', 'California');
+    });
+    await act(() => result.current.saveAddressAndRequestQuote());
+
+    expect(result.current.countryUnconfirmed).toBe(true);
+    expect(result.current.error).toBe(
+      'Select a shipping country or pick a place with a country to get a quote.'
+    );
+    expect(server.patch).not.toHaveBeenCalled();
+    expect(server.getQuote).toHaveBeenCalledTimes(initialQuotes);
+
+    act(() => {
+      result.current.selectAddressCountry({
+        code: 'US',
+        name: 'United States',
+      });
+    });
+    await act(() => result.current.saveAddressAndRequestQuote());
+
+    expect(server.patch).toHaveBeenCalledWith({
+      shipping_address: {
+        address: '1 Market St',
+        city: 'San Francisco',
+        country: 'United States',
+        countryCode: 'US',
+        name: 'Ada',
+        phone: '08012345678',
+        state: 'California',
+      },
+    });
+    expect(result.current.state).toBe('ready');
+  });
 });

@@ -68,4 +68,26 @@ describe('getOrderGiglAddressSaveError', () => {
       'Select a shipping country or pick a place with a country to get a quote.'
     );
   });
+
+  it('requires country metadata when a non-Nigerian state is entered without a country', () => {
+    expect(
+      getOrderGiglAddressSaveError({
+        address: '1 Market St',
+        city: 'San Francisco',
+        state: 'California',
+        phone: '08012345678',
+      })
+    ).toBe(
+      'Select a shipping country or pick a place with a country to get a quote.'
+    );
+    expect(
+      getOrderGiglAddressSaveError({
+        address: '1 Market St',
+        city: 'San Francisco',
+        state: 'California',
+        countryCode: 'US',
+        phone: '08012345678',
+      })
+    ).toBeNull();
+  });
 });

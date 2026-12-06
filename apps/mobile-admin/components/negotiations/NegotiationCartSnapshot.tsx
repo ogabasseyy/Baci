@@ -1,7 +1,7 @@
 import type { NegotiationCartLine } from '@baci/shared';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, Text, View } from 'react-native';
-import { formatCurrencyNoDecimals as formatPrice } from '@/utils/format';
+import { formatCurrency } from '@/lib/utils';
 import { formatNegotiationItemMeta } from './format-negotiation-item-meta';
 import { negotiationCardStyles as styles } from './NegotiationCard.styles';
 import { NegotiationItemMetaChips } from './NegotiationItemMetaChips';
@@ -77,6 +77,7 @@ export function NegotiationCartSnapshot({
       {expanded ? (
         <View style={[styles.cartItems, { borderTopColor: colors.border }]}>
           {cartSnapshot.map((line, index) => {
+            const lineTotal = line.price * line.quantity;
             const lineMeta = formatCartLineMeta(line);
             const lineVariantKey =
               line.variant_id ?? line.variant_name ?? 'base';
@@ -104,7 +105,15 @@ export function NegotiationCartSnapshot({
                   ) : null}
                 </View>
                 <Text style={[styles.cartLinePrice, { color: colors.text }]}>
-                  {formatPrice(line.price * line.quantity, currency)}
+                  {formatCurrency(
+                    lineTotal,
+                    {
+                      minimumFractionDigits: Number.isInteger(lineTotal)
+                        ? 0
+                        : 2,
+                    },
+                    currency
+                  )}
                 </Text>
               </View>
             );

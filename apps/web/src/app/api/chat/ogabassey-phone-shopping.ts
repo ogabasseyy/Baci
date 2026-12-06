@@ -52,7 +52,7 @@ export async function answerPhoneShopping(input: {
   if (intent.compareWithMissingReference || !intent.targets.length) {
     return {
       events: [],
-      text: 'Which phone do you mean? Send the model name, or say first or second if we just compared two.',
+      text: 'Which phone do you mean? Tell me which model, or say first or second if we just compared two.',
     };
   }
   const parsedBudget = analyzeFastCatalogBudget(intent.latest, input.currency);

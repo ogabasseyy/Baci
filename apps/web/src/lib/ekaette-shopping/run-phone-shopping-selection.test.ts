@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { phoneShoppingFixture } from './run-phone-shopping-history.test-support';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
+import { tryChatwootPhoneShopping } from './try-chatwoot-phone-shopping';
 
 const { item, mock, options, plan, user } = phoneShoppingFixture;
 
@@ -78,27 +80,7 @@ it.each([
   ['The first one, is the 128GB in stock?', true],
 ] as const)('rechecks the verified phone and requested storage when asked %s', async (latest, comparison) => {
   mock.plan.mockResolvedValue({ ...plan, intent: 'clarify', targets: [] });
-  mock.snapshot.mockResolvedValue({
-    status: 'found',
-    value: {
-      kind: 'product',
-      product: {
-        ...item,
-        has_variants: true,
-        product_variants: [
-          {
-            id: '33333333-3333-4333-8333-333333333333',
-            product_id: item.id,
-            attributes: { storage: '128GB', color: 'Blue' },
-            condition: 'used',
-            price_override: 420000,
-            stock_quantity: 2,
-            in_stock: true,
-          },
-        ],
-      },
-    },
-  });
+  mock128GbInStock();
   const turn = await runPhoneShoppingTurn({
     ...options(),
     prior: {
@@ -123,3 +105,80 @@ it.each([
   expect(mock.admit).not.toHaveBeenCalled();
   expect(mock.plan).not.toHaveBeenCalled();
 });
+
+it('resumes a verified Chatwoot comparison after asking which phone the shopper means', async () => {
+  const shoppingState: ShoppingState = {
+    version: 1,
+    targets: [
+      { ...plan.targets[0], model: 'iphone 15', storage: [256] },
+      { ...plan.targets[0], model: 'galaxy s22 ultra', storage: [256] },
+    ],
+    budget: null,
+  };
+  const history = [
+    user('Compare iPhone 15 256GB and Samsung Galaxy S22 Ultra 256GB'),
+    {
+      role: 'assistant' as const,
+      content: 'iPhone 15 and Galaxy S22 Ultra',
+      productCard: true,
+      shoppingState,
+    },
+  ];
+  const ambiguous = 'How much is it?';
+  const clarification = await tryChatwootPhoneShopping({
+    ...options(),
+    history,
+    question: ambiguous,
+  });
+  expect(clarification).toMatchObject({ ok: true, shoppingState });
+  if (!clarification?.ok) throw new Error('Expected a clarification reply');
+  expect(clarification.reply.reply).toMatch(/which phone/i);
+
+  mock128GbInStock();
+  const outcome = await tryChatwootPhoneShopping({
+    ...options(),
+    history: [
+      ...history,
+      user(ambiguous),
+      {
+        role: 'assistant',
+        content: clarification.reply.reply,
+        shoppingState: clarification.shoppingState,
+      },
+    ],
+    question: 'The first one, is the 128GB in stock?',
+  });
+  expect(outcome).toMatchObject({
+    ok: true,
+    reply: {
+      reply: expect.stringMatching(/iPhone 15 \(128 GB\).*in stock.*₦420,000/i),
+    },
+    cards: [{ slug: item.slug }],
+    shoppingState: { targets: [{ model: 'iphone 15', storage: [128] }] },
+  });
+  expect(mock.plan).not.toHaveBeenCalled();
+});
+
+function mock128GbInStock() {
+  mock.snapshot.mockResolvedValue({
+    status: 'found',
+    value: {
+      kind: 'product',
+      product: {
+        ...item,
+        has_variants: true,
+        product_variants: [
+          {
+            id: '33333333-3333-4333-8333-333333333333',
+            product_id: item.id,
+            attributes: { storage: '128GB', color: 'Blue' },
+            condition: 'used',
+            price_override: 420000,
+            stock_quantity: 2,
+            in_stock: true,
+          },
+        ],
+      },
+    },
+  });
+}

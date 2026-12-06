@@ -217,9 +217,10 @@ export async function provisionOgabasseyPiggyvestInvoiceAccount({
   if (!isOgabasseyCheckoutPiggyvestInvoiceEnabled() || isPiggyvestKilled()) {
     const existing = await readAccountStatus(supabase, orderId, trackingToken);
     if (existing?.status === 'active') return toActiveResult(existing);
-    if (existing?.status === 'pending') return { outcome: 'pending' };
     if (existing?.status === 'received') return { outcome: 'payment_received' };
-    return { outcome: 'fallback' };
+    return existing?.status === 'none'
+      ? { outcome: 'fallback' }
+      : { outcome: 'pending' };
   }
   const config = getPiggyvestApiConfig();
   const requestProof = config

@@ -89,6 +89,11 @@ describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
       .fn()
       .mockResolvedValue({ data: { status: 'received' }, error: null });
     expect(await call(rpcReceived)).toEqual({ outcome: 'payment_received' });
+
+    const rpcError = vi
+      .fn()
+      .mockResolvedValue({ data: null, error: { message: 'boom' } });
+    expect(await call(rpcError)).toEqual({ outcome: 'pending' });
   });
 
   it('falls back immediately for non-Ogabassey merchants without calling RPC', async () => {

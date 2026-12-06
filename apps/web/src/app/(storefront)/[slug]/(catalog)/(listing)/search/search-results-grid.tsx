@@ -2,6 +2,13 @@ import type { StorefrontSearchProductsPage } from '@/lib/storefront-search';
 import { ProductIndexCard } from '../products/product-index-card';
 import { SearchCompareButton } from './search-compare-button';
 
+/**
+ * Calibrated for `SearchResultsGrid` (`grid-cols-2 xl:grid-cols-3`), which
+ * stays two columns wide up to the `xl` (`1280px`) breakpoint.
+ */
+export const SEARCH_RESULTS_CARD_IMAGE_SIZES =
+  '(max-width: 1279px) calc(50vw - 24px), 280px';
+
 interface SearchResultsGridProps {
   merchantSlug: string;
   pathPrefix: string;
@@ -36,6 +43,7 @@ export function SearchResultsGrid({
               imageLoading={
                 merchantSlug === 'ogabassey' && index < 4 ? 'eager' : 'lazy'
               }
+              imageSizes={SEARCH_RESULTS_CARD_IMAGE_SIZES}
               modern
               footer={
                 <SearchCompareButton

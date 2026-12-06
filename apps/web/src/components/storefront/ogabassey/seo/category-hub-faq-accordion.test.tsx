@@ -87,6 +87,20 @@ describe('CategoryHubFaqAccordion', () => {
     expect(detailsAfter[1].open).toBe(true);
   });
 
+  it('scopes the native details group name when groupName is provided', () => {
+    const { container } = render(
+      <CategoryHubFaqAccordion
+        groupName="deferred-category-hub-faq"
+        items={buildItems()}
+      />
+    );
+
+    const details = container.querySelectorAll(
+      'details[name="deferred-category-hub-faq"]'
+    );
+    expect(details).toHaveLength(2);
+  });
+
   it('disables color transitions on disclosure summaries so dark-mode tokens resolve immediately inside content-auto sections', () => {
     const { container } = render(
       <CategoryHubFaqAccordion items={buildItems()} />

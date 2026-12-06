@@ -23,15 +23,18 @@ export interface CategoryHubFaqAccordionItem {
 
 interface CategoryHubFaqAccordionProps {
   items: CategoryHubFaqAccordionItem[];
+  /** Scopes `<details name>` per FAQ section when multiple hubs share a page. */
+  groupName?: string;
 }
 
 /**
  * Server-rendered disclosure list for category-hub FAQs using native
- * `<details name="category-hub-faq">` (zero client accordion JS; exclusive
- * open/close on Chrome/Edge 120+, Firefox 130+, Safari 17.2+).
+ * `<details name>` (zero client accordion JS; exclusive open/close on
+ * Chrome/Edge 120+, Firefox 130+, Safari 17.2+).
  */
 export function CategoryHubFaqAccordion({
   items,
+  groupName = 'category-hub-faq',
 }: CategoryHubFaqAccordionProps) {
   if (items.length === 0) {
     return null;
@@ -42,7 +45,7 @@ export function CategoryHubFaqAccordion({
       {items.map((item) => (
         <details
           key={item.reactKey}
-          name="category-hub-faq"
+          name={groupName}
           className="group border-b border-store-background-text/10"
         >
           {/* Disable color transitions so system dark-mode token updates apply

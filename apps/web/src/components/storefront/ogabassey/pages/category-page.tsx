@@ -242,7 +242,7 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
               categoryImage={categoryImage}
               categoryName={displayTitle}
               key={categorySlug}
-              prioritizeLeadImage
+              prioritizeLeadImage={prioritizeFirstRowImages}
               products={products}
             />
           ) : null}

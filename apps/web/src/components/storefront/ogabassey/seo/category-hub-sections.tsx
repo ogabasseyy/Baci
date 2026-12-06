@@ -188,6 +188,11 @@ export function CategoryHubSections({
               Frequently Asked Questions
             </h2>
             <CategoryHubFaqAccordion
+              groupName={
+                headingIdPrefix
+                  ? `${headingIdPrefix}-category-hub-faq`
+                  : 'category-hub-faq'
+              }
               items={hub.faqItems.map((faq, index) => ({
                 // Content-derived key (not index) so reordering duplicate-question
                 // items does not reuse a Radix item's open/closed state.

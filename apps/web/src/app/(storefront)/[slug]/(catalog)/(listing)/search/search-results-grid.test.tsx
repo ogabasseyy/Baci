@@ -1,22 +1,28 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { SearchResultsGrid } from './search-results-grid';
+import {
+  SEARCH_RESULTS_CARD_IMAGE_SIZES,
+  SearchResultsGrid,
+} from './search-results-grid';
 
 vi.mock('../products/product-index-card', () => ({
   ProductIndexCard: ({
     formattedPrice,
     imageLoading,
     imagePriority,
+    imageSizes,
     product,
   }: {
     formattedPrice: string;
     imageLoading?: 'eager' | 'lazy';
     imagePriority?: boolean;
+    imageSizes?: string;
     product: { name: string };
   }) => (
     <article
       data-loading={imageLoading ?? 'lazy'}
       data-priority={String(Boolean(imagePriority))}
+      data-sizes={imageSizes}
       data-price={formattedPrice}
     >
       {product.name}
@@ -59,6 +65,10 @@ describe('SearchResultsGrid', () => {
     expect(cards).toHaveLength(5);
     expect(cards[0]).toHaveAttribute('data-priority', 'true');
     expect(cards[0]).toHaveAttribute('data-loading', 'eager');
+    expect(cards[0]).toHaveAttribute(
+      'data-sizes',
+      SEARCH_RESULTS_CARD_IMAGE_SIZES
+    );
     expect(cards[1]).toHaveAttribute('data-priority', 'false');
     expect(cards[1]).toHaveAttribute('data-loading', 'eager');
     expect(cards[1]).toHaveAttribute('data-price', 'Price unavailable');

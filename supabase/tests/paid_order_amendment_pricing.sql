@@ -89,6 +89,11 @@ BEGIN
     RAISE EXCEPTION 'recorded invoice-total convention was lost: %', projected;
   END IF;
 
+  UPDATE public.orders o SET total = 2730,
+    tax_exclusive_amount = 2500, tax_inclusive_amount = 2650 WHERE o.id = order_id;
+  IF private.merchant_recorded_amendment_totals(order_id, original_line_id, 1200, replacement_id) IS DISTINCT FROM expected THEN
+    RAISE EXCEPTION 'line-based headers failed to quote at the reconciled total';
+  END IF;
   UPDATE public.orders o SET total = 2730.01 WHERE o.id = order_id;
   IF private.merchant_recorded_amendment_totals(order_id, original_line_id, 1200, replacement_id) IS NOT NULL THEN
     RAISE EXCEPTION 'an order with irreconcilable original charges received a quote';
@@ -104,6 +109,84 @@ BEGIN
   UPDATE public.orders o SET tax_basis = NULL WHERE o.id = order_id;
   IF private.merchant_recorded_amendment_totals(order_id, original_line_id, 1200, replacement_id) IS NOT NULL THEN
     RAISE EXCEPTION 'a zero-tax order with an unknown basis received a VAT-changing quote';
+  END IF;
+END;
+$$;
+
+DO $$
+DECLARE
+  owner_id uuid := gen_random_uuid();
+  merchant uuid := gen_random_uuid();
+  exclusive_order_id uuid := gen_random_uuid();
+  inclusive_order_id uuid := gen_random_uuid();
+  zero_vat_s_product_id uuid := gen_random_uuid();
+  ten_pct_product_id uuid := gen_random_uuid();
+  zero_rated_product_id uuid := gen_random_uuid();
+  std_inclusive_product_id uuid := gen_random_uuid();
+  zero_vat_s_line_id uuid := gen_random_uuid();
+  inclusive_zero_line_id uuid := gen_random_uuid();
+  projected jsonb;
+BEGIN
+  PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+  INSERT INTO auth.users(id, instance_id, aud, role, email, created_at, updated_at)
+  VALUES (owner_id, '00000000-0000-0000-0000-000000000000', 'authenticated', 'authenticated',
+    'amendment-pricing-edge@example.invalid', now(), now());
+  INSERT INTO public.merchants(id, user_id, email, business_name, slug, vat_registration_status, vat_rate)
+  VALUES (merchant, owner_id, 'amendment-pricing-edge@example.invalid', 'Amendment pricing edge',
+    'amendment-pricing-edge', 'registered', 7.5);
+  INSERT INTO public.products(id, merchant_id, name, price, status, taxable, vat_category_code, vat_rate)
+  VALUES
+    (zero_vat_s_product_id, merchant, 'Rounding-zero S item', 0.05, 'active', true, 'S', 7.5),
+    (ten_pct_product_id, merchant, 'Ten-percent S replacement', 10, 'active', true, 'S', 10),
+    (zero_rated_product_id, merchant, 'Zero-rated item', 1000, 'active', false, 'Z', 0),
+    (std_inclusive_product_id, merchant, 'Inclusive S replacement', 1075, 'active', true, 'S', 7.5);
+
+  -- Exclusive-basis order with a zero-VAT standard (S) line preserves its stored 7.5% rate.
+  INSERT INTO public.orders(id, merchant_id, order_number, source, currency, payment_method, payment_status,
+    shipping_status, subtotal, shipping_fee, discount_amount, gift_wrapping_fee, tax_basis,
+    tax_amount, tax_exclusive_amount, tax_inclusive_amount, total, amount_paid, customer_email)
+  VALUES (exclusive_order_id, merchant, 'AMENDMENT-ZERO-VAT-S', 'online_store', 'NGN', 'cash', 'paid',
+    'pending', 0.05, 0, 0, 0, 'exclusive', 0, 0.05, 0.05, 0.05, 0.05, 'edge-shopper@example.invalid');
+  INSERT INTO public.order_items(id, order_id, product_id, name, price, quantity, vat_category_code, vat_rate, vat_amount)
+  VALUES (zero_vat_s_line_id, exclusive_order_id, zero_vat_s_product_id, 'Rounding-zero S item', 0.05, 1, 'S', 7.5, 0);
+  UPDATE public.order_items SET vat_category_code = 'S', vat_rate = 7.5, vat_amount = 0 WHERE id = zero_vat_s_line_id;
+  UPDATE public.orders SET tax_amount = 0, tax_exclusive_amount = 0.05, tax_inclusive_amount = 0.05, total = 0.05
+  WHERE id = exclusive_order_id;
+
+  projected := private.merchant_recorded_amendment_totals(exclusive_order_id, zero_vat_s_line_id, 10, ten_pct_product_id);
+  IF projected IS NULL
+    OR (projected->>'vatRate')::numeric IS DISTINCT FROM 7.5
+    OR (projected->>'vatAmount')::numeric IS DISTINCT FROM 0.75
+    OR (projected->>'total')::numeric IS DISTINCT FROM 10.75 THEN
+    RAISE EXCEPTION 'zero-VAT standard line did not retain its stored 7.5%% rate: %', projected;
+  END IF;
+
+  -- A standard-rated (S) line without a valid stored rate is rejected rather than guessing.
+  UPDATE public.order_items SET vat_rate = 0, vat_amount = 0 WHERE id = zero_vat_s_line_id;
+  IF private.merchant_recorded_amendment_totals(exclusive_order_id, zero_vat_s_line_id, 10, ten_pct_product_id) IS NOT NULL THEN
+    RAISE EXCEPTION 'standard-rated line with zero stored rate received a quote';
+  END IF;
+
+  -- Inclusive zero-VAT order where line and payable tax headers overlap accepts
+  -- a standard-rated replacement under the payable convention (tax excluded from BT-109).
+  INSERT INTO public.orders(id, merchant_id, order_number, source, currency, payment_method, payment_status,
+    shipping_status, subtotal, shipping_fee, discount_amount, gift_wrapping_fee, tax_basis,
+    tax_amount, tax_exclusive_amount, tax_inclusive_amount, total, amount_paid, customer_email)
+  VALUES (inclusive_order_id, merchant, 'AMENDMENT-INCLUSIVE-ZERO', 'online_store', 'NGN', 'cash', 'paid',
+    'pending', 1000, 0, 0, 0, 'inclusive', 0, 1000, 1000, 1000, 1000, 'edge-shopper@example.invalid');
+  INSERT INTO public.order_items(id, order_id, product_id, name, price, quantity, vat_category_code, vat_rate, vat_amount)
+  VALUES (inclusive_zero_line_id, inclusive_order_id, zero_rated_product_id, 'Zero-rated item', 1000, 1, 'Z', 0, 0);
+  UPDATE public.order_items SET vat_category_code = 'Z', vat_rate = 0, vat_amount = 0 WHERE id = inclusive_zero_line_id;
+  UPDATE public.orders SET tax_amount = 0, tax_exclusive_amount = 1000, tax_inclusive_amount = 1000, total = 1000
+  WHERE id = inclusive_order_id;
+
+  projected := private.merchant_recorded_amendment_totals(inclusive_order_id, inclusive_zero_line_id, 1075, std_inclusive_product_id);
+  IF projected IS NULL
+    OR (projected->>'total')::numeric IS DISTINCT FROM 1075
+    OR (projected->>'taxAmount')::numeric IS DISTINCT FROM 75
+    OR (projected->>'taxExclusiveAmount')::numeric IS DISTINCT FROM 1000
+    OR (projected->>'taxInclusiveAmount')::numeric IS DISTINCT FROM 1075 THEN
+    RAISE EXCEPTION 'inclusive zero-VAT to S replacement failed overlapping tax-header resolution: %', projected;
   END IF;
 END;
 $$;

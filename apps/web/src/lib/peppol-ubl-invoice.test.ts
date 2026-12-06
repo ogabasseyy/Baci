@@ -308,6 +308,70 @@ describe('generatePeppolInvoiceXml', () => {
     ).toThrow('gift wrapping cannot be combined with other VAT categories');
   });
 
+  it('does not fabricate a gift-wrap exemption reason for merchant-recorded pricing', () => {
+    const baseInvoice = createInvoiceData();
+    const oItems = baseInvoice.items.map((item) => ({
+      ...item,
+      vat_category_code: 'O',
+      vat_rate: 0,
+      vat_amount: 0,
+    }));
+
+    expect(() =>
+      generatePeppolInvoiceXml(
+        createInvoiceData({
+          merchantRecordedPricing: true,
+          gift_wrapping_fee: 500,
+          shipping_fee: 0,
+          discount_amount: 0,
+          subtotal: 500000,
+          tax_amount: 0,
+          tax_exclusive_amount: 500500,
+          tax_inclusive_amount: 500500,
+          total: 500500,
+          items: oItems,
+          tax_subtotals: [
+            {
+              vat_category_code: 'O',
+              vat_rate: 0,
+              taxable_amount: 500500,
+              tax_amount: 0,
+            },
+          ],
+        })
+      )
+    ).toThrow(
+      'Pinned exempt tax breakdown is missing a Peppol exemption reason'
+    );
+
+    const xml = generatePeppolInvoiceXml(
+      createInvoiceData({
+        merchantRecordedPricing: true,
+        gift_wrapping_fee: 500,
+        shipping_fee: 0,
+        discount_amount: 0,
+        subtotal: 500000,
+        tax_amount: 0,
+        tax_exclusive_amount: 500500,
+        tax_inclusive_amount: 500500,
+        total: 500500,
+        items: oItems,
+        tax_subtotals: [
+          {
+            vat_category_code: 'O',
+            vat_rate: 0,
+            taxable_amount: 500500,
+            tax_amount: 0,
+            exemption_reason: 'Outside scope of VAT',
+          },
+        ],
+      })
+    );
+    expect(xml).toContain(
+      '<cbc:TaxExemptionReason>Outside scope of VAT</cbc:TaxExemptionReason>'
+    );
+  });
+
   it('emits prepaid amounts and leaves only the outstanding balance payable', () => {
     const xml = generatePeppolInvoiceXml(
       createInvoiceData({

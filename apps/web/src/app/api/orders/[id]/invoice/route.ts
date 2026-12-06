@@ -23,7 +23,10 @@ import type {
 import { resolveInvoicePaymentAccount } from '@/lib/invoice-payment-account';
 import { deriveTaxSubtotalsFromInvoiceItems } from '@/lib/invoice-tax-subtotals';
 import { ORDER_COLUMNS } from '@/lib/order-queries';
-import { loadPaidOrderDocument } from '@/lib/orders/paid-order-amendment-document';
+import {
+  loadPaidOrderDocument,
+  resolvePinnedReceiptTaxBasis,
+} from '@/lib/orders/paid-order-amendment-document';
 import { checkRateLimit } from '@/lib/rate-limiter';
 import { receiptPdfUnavailableResponse } from '@/lib/receipt-html-to-pdf';
 import { resolveInvoiceTypeCode } from '@/lib/resolve-invoice-type-code';
@@ -274,7 +277,15 @@ export async function GET(
       ? (projection.data?.inputs.order.gift_wrapping_fee ?? 0)
       : 0;
     const taxBasis = merchantRecordedPricing
-      ? projection.data?.inputs.order.tax_basis
+      ? resolvePinnedReceiptTaxBasis({
+          taxBasis: projection.data?.inputs.order.tax_basis,
+          total: Number(order.total || 0),
+          subtotal: Number(order.subtotal || 0),
+          shippingFee: Number(order.shipping_fee || 0),
+          giftWrappingFee,
+          discountAmount: Number(order.discount_amount || 0),
+          taxAmount: Number(order.tax_amount || 0),
+        })
       : undefined;
     if (sellerTax) {
       merchant.vat_registration_status = sellerTax.registrationStatus;

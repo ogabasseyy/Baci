@@ -518,8 +518,9 @@ function withGiftWrappingTaxSubtotal(data: InvoiceData): InvoiceData {
           data.shipping_fee +
           giftWrappingFee -
           data.discount_amount,
-        exemption_reason:
-          data.tax_subtotals[0]?.exemption_reason || 'Not subject to VAT',
+        exemption_reason: data.merchantRecordedPricing
+          ? data.tax_subtotals[0]?.exemption_reason
+          : data.tax_subtotals[0]?.exemption_reason || 'Not subject to VAT',
       },
     ],
   };

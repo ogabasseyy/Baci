@@ -149,6 +149,104 @@ describe('storefront account document data fetching', () => {
     expect(data.receiptOrder.items[0]?.product_name).toBe('Original phone');
   });
 
+  it('uses pinned payments for unamended merchant-recorded documents instead of live transactions', async () => {
+    const { supabase } = createStorefrontDocumentSupabaseMock({
+      orderPatch: {
+        source: 'mobile_app',
+        payment_status: 'paid',
+        total: 120_000,
+        amount_paid: 120_000,
+      },
+      amendmentDocument: {
+        amendment: null,
+        documentNumber: null,
+        inputs: {
+          merchantRecordedPricing: true,
+          payments: [
+            {
+              amount: 100_000,
+              created_at: '2026-12-01T12:00:00Z',
+              gateway: 'credit_direct',
+              status: 'completed',
+              transaction_type: 'payment',
+            },
+          ],
+          order: {
+            total: 100_000,
+            subtotal: 100_000,
+            shipping_fee: 0,
+            tax_amount: 0,
+            amount_paid: 100_000,
+            tax_exclusive_amount: 100_000,
+            tax_inclusive_amount: 100_000,
+            payment_status: 'paid',
+          },
+          items: [
+            {
+              id: 'original',
+              name: 'Original phone',
+              price: 100_000,
+              quantity: 1,
+            },
+          ],
+          taxSubtotals: [],
+        },
+      },
+    });
+    vi.mocked(loadStorefrontCustomerTransactions)
+      .mockReset()
+      .mockResolvedValue({
+        data: [
+          {
+            id: 'txn-1',
+            order_id: 'order-1',
+            amount: 100_000,
+            created_at: '2026-12-01T12:00:00Z',
+            description: 'Original payment',
+            metadata: null,
+            gateway: 'credit_direct',
+            status: 'completed',
+            transaction_type: 'payment',
+            payment_method: null,
+          },
+          {
+            id: 'txn-2',
+            order_id: 'order-1',
+            amount: 20_000,
+            created_at: '2026-12-05T12:00:00Z',
+            description: 'Surcharge recorded concurrently',
+            metadata: null,
+            gateway: 'manual',
+            status: 'completed',
+            transaction_type: 'payment',
+            payment_method: 'bank_transfer',
+          },
+        ],
+        error: null,
+      });
+    vi.mocked(loadStorefrontCustomerPaymentAccounts).mockResolvedValue({
+      data: [],
+      error: null,
+    });
+    vi.mocked(loadStorefrontCustomerTaxSubtotals).mockResolvedValue({
+      data: [],
+      error: null,
+    });
+
+    const data = await getStorefrontAccountDocumentData({
+      supabase,
+      userId: 'user-1',
+      merchantSlug: 'ogabassey',
+      orderId: 'order-1',
+    });
+
+    expect(loadStorefrontCustomerTransactions).not.toHaveBeenCalled();
+    expect(data.receiptOrder.total).toBe(100_000);
+    expect(data.receiptOrder.transactions).toEqual([
+      expect.objectContaining({ amount: 100_000 }),
+    ]);
+  });
+
   it('throws a store-specific not-found error when the merchant lookup fails', async () => {
     await expect(
       getStorefrontAccountDocumentData({

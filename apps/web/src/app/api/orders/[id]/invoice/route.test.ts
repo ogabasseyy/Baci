@@ -217,69 +217,103 @@ describe('GET /api/orders/[id]/invoice', () => {
       status: 'completed',
       transaction_type: 'payment',
     };
-    const rpc = vi.fn(async (_name: string, args: { p_version: string }) => ({
-      error: null,
-      data: {
-        amendment: {
-          state: 'settled',
-          holdFulfillment: false,
-          balanceDueMinor: 0,
-          refundOwedMinor: 0,
-          documentId: null,
-          documentNumber: 1,
-        },
-        documentNumber: 1,
-        inputs: {
-          merchantRecordedPricing: true,
-          revisedTaxPinned: true,
-          payments:
-            args.p_version === 'original'
-              ? [originalPayment]
-              : [originalPayment, topUp],
-          order: {
-            total: 172.5,
-            subtotal: 150,
-            shipping_fee: 20,
-            gift_wrapping_fee: 5,
-            discount_amount: 10,
-            amount_paid: 172.5,
-            tax_amount: 7.5,
-            tax_exclusive_amount: 150,
-            tax_inclusive_amount: 157.5,
-            tax_basis: 'exclusive',
+    const rpc = vi.fn(async (_name: string, args: { p_version: string }) => {
+      const isOriginal = args.p_version === 'original';
+      return {
+        error: null,
+        data: {
+          amendment: {
+            state: 'settled',
+            holdFulfillment: false,
+            balanceDueMinor: 0,
+            refundOwedMinor: 0,
+            documentId: null,
+            documentNumber: 1,
           },
-          items: [
-            {
-              id: 'rounding',
-              name: 'Rounded line',
-              quantity: 1,
-              price: 50,
-              vat_category_code: 'S',
-              vat_rate: 7.5,
-              vat_amount: 0,
-            },
-            {
-              id: 'taxed',
-              name: 'Taxed line',
-              quantity: 1,
-              price: 100,
-              vat_category_code: 'S',
-              vat_rate: 7.5,
-              vat_amount: 7.5,
-            },
-          ],
-          taxSubtotals: [
-            {
-              vat_category_code: 'S',
-              vat_rate: 7.5,
-              taxable_amount: 150,
-              tax_amount: 7.5,
-              exemption_reason: null,
-            },
-          ],
+          documentNumber: isOriginal ? null : 1,
+          inputs: {
+            merchantRecordedPricing: true,
+            revisedTaxPinned: !isOriginal,
+            payments: isOriginal ? [originalPayment] : [originalPayment, topUp],
+            order: isOriginal
+              ? {
+                  total: 151,
+                  subtotal: 130,
+                  shipping_fee: 20,
+                  gift_wrapping_fee: 5,
+                  discount_amount: 10,
+                  amount_paid: 151,
+                  tax_amount: 6,
+                  tax_exclusive_amount: 130,
+                  tax_inclusive_amount: 136,
+                  tax_basis: 'exclusive',
+                }
+              : {
+                  total: 172.5,
+                  subtotal: 150,
+                  shipping_fee: 20,
+                  gift_wrapping_fee: 5,
+                  discount_amount: 10,
+                  amount_paid: 172.5,
+                  tax_amount: 7.5,
+                  tax_exclusive_amount: 150,
+                  tax_inclusive_amount: 157.5,
+                  tax_basis: 'exclusive',
+                },
+            items: isOriginal
+              ? [
+                  {
+                    id: 'rounding',
+                    name: 'Rounded line',
+                    quantity: 1,
+                    price: 50,
+                    vat_category_code: 'S',
+                    vat_rate: 7.5,
+                    vat_amount: 0,
+                  },
+                  {
+                    id: 'taxed-original',
+                    name: 'Original taxed line',
+                    quantity: 1,
+                    price: 80,
+                    vat_category_code: 'S',
+                    vat_rate: 7.5,
+                    vat_amount: 6,
+                  },
+                ]
+              : [
+                  {
+                    id: 'rounding',
+                    name: 'Rounded line',
+                    quantity: 1,
+                    price: 50,
+                    vat_category_code: 'S',
+                    vat_rate: 7.5,
+                    vat_amount: 0,
+                  },
+                  {
+                    id: 'taxed',
+                    name: 'Taxed line',
+                    quantity: 1,
+                    price: 100,
+                    vat_category_code: 'S',
+                    vat_rate: 7.5,
+                    vat_amount: 7.5,
+                  },
+                ],
+            taxSubtotals: [
+              {
+                vat_category_code: 'S',
+                vat_rate: 7.5,
+                taxable_amount: isOriginal ? 130 : 150,
+                tax_amount: isOriginal ? 6 : 7.5,
+                exemption_reason: null,
+              },
+            ],
+          },
         },
-      },
-    }));
+      };
+    });
     vi.mocked(createClient).mockReturnValue({
       ...createSupabaseMock(),
       rpc,
@@ -334,7 +368,106 @@ describe('GET /api/orders/[id]/invoice', () => {
     expect(original.status).toBe(200);
     expect(generateReceiptBlob).toHaveBeenLastCalledWith(
       expect.objectContaining({
+        order_number: 'ORD-1001',
+        total: 151,
+        amount_paid: 151,
         transactions: [expect.objectContaining({ amount: 151 })],
+      }),
+      expect.anything(),
+      expect.objectContaining({
+        invoiceNotes: 'Archived copy of the original order',
+      })
+    );
+  });
+
+  it('infers inclusive tax_basis on legacy merchant-recorded mixed-VAT invoices when tax_basis is null', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      error: null,
+      data: {
+        amendment: null,
+        documentNumber: null,
+        inputs: {
+          merchantRecordedPricing: true,
+          revisedTaxPinned: true,
+          payments: [
+            {
+              amount: 215,
+              created_at: '2026-12-01T12:00:00Z',
+              description: 'Original payment',
+              gateway: 'cash',
+              status: 'completed',
+              transaction_type: 'payment',
+            },
+          ],
+          order: {
+            total: 215,
+            subtotal: 215,
+            shipping_fee: 0,
+            gift_wrapping_fee: 0,
+            discount_amount: 0,
+            amount_paid: 215,
+            tax_amount: 7.5,
+            tax_exclusive_amount: 207.5,
+            tax_inclusive_amount: 215,
+            tax_basis: null,
+          },
+          items: [
+            {
+              id: 'std',
+              name: 'Taxable item',
+              quantity: 1,
+              price: 107.5,
+              line_extension_amount: 107.5,
+              vat_category_code: 'S',
+              vat_rate: 7.5,
+              vat_amount: 7.5,
+            },
+            {
+              id: 'zero',
+              name: 'Zero-rated item',
+              quantity: 1,
+              price: 107.5,
+              line_extension_amount: 107.5,
+              vat_category_code: 'Z',
+              vat_rate: 0,
+              vat_amount: 0,
+            },
+          ],
+          taxSubtotals: [
+            {
+              vat_category_code: 'S',
+              vat_rate: 7.5,
+              taxable_amount: 100,
+              tax_amount: 7.5,
+              exemption_reason: null,
+            },
+            {
+              vat_category_code: 'Z',
+              vat_rate: 0,
+              taxable_amount: 107.5,
+              tax_amount: 0,
+              exemption_reason: null,
+            },
+          ],
+        },
+      },
+    });
+    vi.mocked(createClient).mockReturnValue({
+      ...createSupabaseMock(),
+      rpc,
+    } as unknown as ReturnType<typeof createClient>);
+
+    const response = await GET(
+      new NextRequest(`http://localhost/api/orders/${ORDER_ID}/invoice`),
+      { params: Promise.resolve({ id: ORDER_ID }) }
+    );
+
+    expect(response.status).toBe(200);
+    expect(generateReceiptBlob).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        total: 215,
+        tax_amount: 7.5,
+        tax_basis: 'inclusive',
       }),
       expect.anything(),
       expect.anything()

@@ -137,6 +137,7 @@ DECLARE
   quote jsonb;
   payload jsonb;
   change jsonb;
+  retry_change jsonb;
   invoice jsonb;
   original_invoice jsonb;
   method text;
@@ -178,8 +179,9 @@ BEGIN
     payload := payload || jsonb_build_object('recordedDelta',jsonb_build_object(
       'method',method,'receiptReference',' STAGE-RECEIPT-001 '));
     change := public.confirm_paid_order_amendment(v_order_id,payload);
+    retry_change := public.confirm_paid_order_amendment(v_order_id,payload);
     IF change->>'state' IS DISTINCT FROM 'settled'
-       OR change IS DISTINCT FROM public.confirm_paid_order_amendment(v_order_id,payload)
+       OR change IS DISTINCT FROM retry_change
        OR original_payment IS DISTINCT FROM (SELECT to_jsonb(t) FROM public.transactions t
          WHERE t.id = (original_payment->>'id')::uuid)
        OR (SELECT count(*) FROM public.transactions t WHERE t.order_id = v_order_id) <> 2
@@ -218,17 +220,60 @@ DECLARE
   f jsonb := pg_temp.verified_funding_fixture('credit_direct',false,0);
   o uuid := (f->>'order')::uuid;
   m uuid := (f->>'merchant')::uuid;
+  quote jsonb;
+  advisory_lock_key bigint := pg_catalog.hashtextextended('baci_order_payment:' || o::text, 0);
+  advisory_locks_before bigint;
+  advisory_locks_after bigint;
 BEGIN
+  IF has_function_privilege('anon', 'private.lock_order_payment_for_refund_review()', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'private.lock_order_payment_for_refund_review()', 'EXECUTE')
+    OR has_function_privilege('service_role', 'private.lock_order_payment_for_refund_review()', 'EXECUTE') THEN
+    RAISE EXCEPTION 'refund review lock trigger helper is directly callable by a runtime role';
+  END IF;
   DELETE FROM private.paid_order_verified_funding WHERE order_id = o;
   UPDATE private.paid_order_amendment_config SET scenarios = ARRAY['merchant_recorded:serialized_variant:equal']
     WHERE merchant_id = m;
+  PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  quote := public.preview_paid_order_amendment(o,jsonb_build_object('lineId',f->>'line',
+    'replacement',jsonb_build_object('kind','variant','id',f->>'variant')));
+
+  SELECT count(*) INTO advisory_locks_before
+  FROM pg_catalog.pg_locks
+  WHERE pid = pg_catalog.pg_backend_pid()
+    AND locktype = 'advisory'
+    AND objsubid = 1
+    AND ((classid::bigint << 32) | objid::bigint) = advisory_lock_key;
+
+  PERFORM set_config('request.jwt.claim.role','service_role',true);
   INSERT INTO public.reconciliation_review(issue_type,order_id,merchant_id,reason)
   VALUES ('provider_refund_outside_cancellation',o,m,'Synthetic unresolved provider refund');
+
+  SELECT count(*) INTO advisory_locks_after
+  FROM pg_catalog.pg_locks
+  WHERE pid = pg_catalog.pg_backend_pid()
+    AND locktype = 'advisory'
+    AND objsubid = 1
+    AND ((classid::bigint << 32) | objid::bigint) = advisory_lock_key;
+
+  IF advisory_locks_before <> 0 OR advisory_locks_after < 1 THEN
+    RAISE EXCEPTION 'Inserting provider refund review did not acquire baci_order_payment advisory lock (before=%, after=%)',
+      advisory_locks_before, advisory_locks_after;
+  END IF;
+
   PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   IF public.read_paid_order_amendment_workspace(o)->>'canStart' IS DISTINCT FROM 'false' THEN
     RAISE EXCEPTION 'Unresolved provider refund remained eligible';
   END IF;
+  BEGIN
+    PERFORM public.confirm_paid_order_amendment(o,jsonb_build_object(
+      'previewId',quote->>'previewId','customerAgreed',true,
+      'idempotencyKey','refund-review-blocked','reason','Synthetic review race test'));
+    RAISE EXCEPTION 'Confirmation accepted pending preview after unresolved provider refund review';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+  END;
 END;
 $$;
 
@@ -425,6 +470,148 @@ BEGIN
     OR NOT COALESCE(live_doc#>'{inputs,taxSubtotals}' @> '[{"vat_category_code":"E","exemption_reason":"Statutory educational exemption"}]'::jsonb,false) THEN
     RAISE EXCEPTION 'Amended documents dropped frozen E exemption_reason (original=%, revised=%, live=%)',
       original_doc#>'{inputs,taxSubtotals}',revised_doc#>'{inputs,taxSubtotals}',live_doc#>'{inputs,taxSubtotals}';
+  END IF;
+END;
+$$;
+
+DO $$
+DECLARE
+  fiscal_field text;
+  fixture jsonb;
+  v_order_id uuid;
+  v_merchant_id uuid;
+  quote jsonb;
+BEGIN
+  FOREACH fiscal_field IN ARRAY ARRAY['firs_irn','firs_csid','firs_qr_code','invoice_pdf_url'] LOOP
+    fixture := pg_temp.verified_funding_fixture('paystack',true,0);
+    v_order_id := (fixture->>'order')::uuid;
+    v_merchant_id := (fixture->>'merchant')::uuid;
+    DELETE FROM private.paid_order_verified_funding f WHERE f.order_id = v_order_id;
+    UPDATE private.paid_order_amendment_config c
+      SET scenarios = ARRAY['merchant_recorded:serialized_variant:equal']
+      WHERE c.merchant_id = v_merchant_id;
+
+    PERFORM set_config('request.jwt.claim.role','authenticated',true);
+    PERFORM set_config('request.jwt.claim.sub',fixture->>'actor',true);
+    quote := public.preview_paid_order_amendment(v_order_id,jsonb_build_object(
+      'lineId',fixture->>'line',
+      'replacement',jsonb_build_object('kind','variant','id',fixture->>'variant')
+    ));
+
+    EXECUTE format('UPDATE public.orders SET %I = %L WHERE id = $1', fiscal_field, 'SYNTHETIC-' || fiscal_field)
+      USING v_order_id;
+
+    IF public.read_paid_order_amendment_workspace(v_order_id)->'canStart'
+        IS DISTINCT FROM 'false'::jsonb THEN
+      RAISE EXCEPTION 'Workspace offered replacement on fiscalized/static-PDF order (%)', fiscal_field;
+    END IF;
+    BEGIN
+      PERFORM public.confirm_paid_order_amendment(v_order_id,jsonb_build_object(
+        'previewId',quote->>'previewId','customerAgreed',true,
+        'idempotencyKey','fiscalized-' || fiscal_field,'reason','Synthetic fiscalized guard test'));
+      RAISE EXCEPTION 'Confirmation accepted pending preview on fiscalized/static-PDF order (%)', fiscal_field;
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'amendment_ineligible' THEN RAISE; END IF;
+    END;
+  END LOOP;
+END;
+$$;
+
+DO $$
+DECLARE
+  f jsonb := pg_temp.verified_funding_fixture('cash',false,0);
+  v_order_id uuid := (f->>'order')::uuid;
+  v_merchant_id uuid := (f->>'merchant')::uuid;
+  v_line_id uuid := (f->>'line')::uuid;
+  historical_doc jsonb;
+BEGIN
+  -- Historical unamended order with null line vat_amount keeps stored
+  -- order_tax_subtotals instead of overwriting them with zero-VAT subtotals.
+  DELETE FROM private.paid_order_verified_funding WHERE order_id = v_order_id;
+  -- Set null line vat_amount while merchant is unregistered so the order_items
+  -- trigger does not rebuild order_tax_subtotals, reproducing pre-backfill rows.
+  UPDATE public.order_items SET vat_category_code = 'S',vat_rate = 7.5,vat_amount = NULL WHERE id = v_line_id;
+  UPDATE public.merchants SET vat_registration_status = 'registered',vat_rate = 7.5 WHERE id = v_merchant_id;
+  UPDATE public.orders SET tax_amount = 750,tax_basis = 'exclusive' WHERE id = v_order_id;
+  INSERT INTO public.order_tax_subtotals(order_id,vat_category_code,vat_rate,taxable_amount,tax_amount,exemption_reason)
+  VALUES (v_order_id,'S',7.5,10000,750,NULL)
+  ON CONFLICT (order_id,vat_category_code,vat_rate) DO UPDATE
+    SET taxable_amount = EXCLUDED.taxable_amount,
+        tax_amount = EXCLUDED.tax_amount,
+        exemption_reason = EXCLUDED.exemption_reason;
+  UPDATE private.paid_order_amendment_config SET scenarios = ARRAY[
+    'merchant_recorded:serialized_variant:equal','merchant_recorded:condition_offer:equal'
+  ] WHERE merchant_id = v_merchant_id;
+
+  PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  historical_doc := public.read_paid_order_amendment_document(v_order_id,'original');
+  IF historical_doc#>'{inputs,merchantRecordedPricing}' IS NOT NULL
+    OR NOT COALESCE(historical_doc#>'{inputs,taxSubtotals}' @> '[{"vat_category_code":"S","vat_rate":7.5,"tax_amount":750}]'::jsonb,false) THEN
+    RAISE EXCEPTION 'Historical order with null line vat_amount lost stored tax subtotal: %', historical_doc;
+  END IF;
+END;
+$$;
+
+DO $$
+DECLARE
+  f jsonb := pg_temp.verified_funding_fixture('cash',false,0);
+  v_order_id uuid := (f->>'order')::uuid;
+  v_merchant_id uuid := (f->>'merchant')::uuid;
+  v_variant_line_id uuid := (f->>'line')::uuid;
+  v_offer_line_id uuid := gen_random_uuid();
+  source_product uuid;
+  replacement_product uuid := gen_random_uuid();
+  source_offer uuid := gen_random_uuid();
+  replacement_offer uuid := gen_random_uuid();
+  v_line_price numeric := 129867.50;
+BEGIN
+  -- Verify enforce_order_item_product_offer rejects mixed variant+offer lines
+  -- and search_paid_order_amendment_replacements returns condition_offer hits
+  -- for offer-only lines while keeping variant lines isolated.
+  DELETE FROM private.paid_order_verified_funding WHERE order_id = v_order_id;
+  UPDATE private.paid_order_amendment_config SET scenarios = ARRAY[
+    'merchant_recorded:condition_offer:equal'
+  ] WHERE merchant_id = v_merchant_id;
+
+  SELECT product_id INTO STRICT source_product FROM public.order_items WHERE id = v_variant_line_id;
+  UPDATE public.products SET has_condition_offers = true,manage_stock = true,has_variants = false,
+    inventory_tracking_policy = 'off' WHERE id = source_product;
+  INSERT INTO public.products(id,merchant_id,name,price,status,taxable,vat_rate,has_condition_offers,manage_stock,has_variants,inventory_tracking_policy)
+  VALUES (replacement_product,v_merchant_id,'Condition Offer Mixed Replacement',v_line_price,'active',false,0,true,true,false,'off');
+  INSERT INTO public.product_offers(id,product_id,merchant_id,condition,price,stock_quantity,status)
+  VALUES (source_offer,source_product,v_merchant_id,'used',v_line_price,5,'active'),
+    (replacement_offer,replacement_product,v_merchant_id,'used',v_line_price,5,'active');
+
+  -- Mixed variant_id + product_offer_id line is rejected at write time by trigger.
+  BEGIN
+    UPDATE public.order_items SET product_offer_id = source_offer,condition = 'used'
+    WHERE id = v_variant_line_id;
+    RAISE EXCEPTION 'Mixed variant_id + product_offer_id order line was unexpectedly accepted';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'order_item_condition_offer_mismatch' THEN RAISE; END IF;
+  END;
+
+  -- Positive-control line: offer-only (variant_id IS NULL) on the same order.
+  INSERT INTO public.order_items(id,order_id,product_id,variant_id,product_offer_id,condition,name,price,quantity,vat_rate,vat_amount)
+  VALUES (v_offer_line_id,v_order_id,source_product,NULL,source_offer,'used','Tecno Pop 10',v_line_price,1,0,0);
+  UPDATE public.orders SET subtotal = subtotal + v_line_price,total = total + v_line_price,
+    amount_paid = amount_paid + v_line_price,tax_amount = 0,
+    tax_exclusive_amount = subtotal + v_line_price,tax_inclusive_amount = total + v_line_price
+  WHERE id = v_order_id;
+  UPDATE public.transactions SET amount = amount + v_line_price WHERE order_id = v_order_id;
+
+  PERFORM set_config('request.jwt.claim.sub',f->>'actor',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+  IF public.read_paid_order_amendment_workspace(v_order_id)->>'canStart' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'Workspace was unexpectedly ineligible during condition_offer search regression test';
+  END IF;
+  IF NOT public.search_paid_order_amendment_replacements(v_order_id,v_offer_line_id,'Condition Offer Mixed')
+    @> jsonb_build_array(jsonb_build_object('id',replacement_offer)) THEN
+    RAISE EXCEPTION 'Offer-only positive control line did not find condition_offer replacement';
+  END IF;
+  IF public.search_paid_order_amendment_replacements(v_order_id,v_variant_line_id,'Condition Offer Mixed') <> '[]'::jsonb THEN
+    RAISE EXCEPTION 'Search returned condition_offer replacements for a variant line';
   END IF;
 END;
 $$;

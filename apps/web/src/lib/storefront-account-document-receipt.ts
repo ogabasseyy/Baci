@@ -3,6 +3,7 @@ import {
   type ReceiptOrder,
   showMerchantBankDetails,
 } from '@baci/shared';
+import { resolvePinnedReceiptTaxBasis } from '@/lib/orders/paid-order-amendment-document';
 import type {
   StorefrontAccountDocumentMerchantRow,
   StorefrontAccountDocumentOrderRow,
@@ -92,7 +93,15 @@ export function buildReceiptOrder(input: BuildReceiptOrderInput): ReceiptOrder {
     subtotal: input.subtotal,
     shipping_fee: input.shippingFee,
     ...(input.merchantRecordedPricing && {
-      tax_basis: input.order.tax_basis ?? undefined,
+      tax_basis: resolvePinnedReceiptTaxBasis({
+        taxBasis: input.order.tax_basis,
+        total: input.total,
+        subtotal: input.subtotal,
+        shippingFee: input.shippingFee,
+        giftWrappingFee: asNumber(input.order.gift_wrapping_fee),
+        discountAmount: input.discountAmount,
+        taxAmount: input.taxAmount,
+      }),
       gift_wrapping_fee: asNumber(input.order.gift_wrapping_fee),
     }),
     tax_amount: input.taxAmount,

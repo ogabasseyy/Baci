@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { PiggyvestApiError } from '@/lib/piggyvest/client';
 
@@ -29,9 +29,14 @@ const CONFIG = { apiKey: 'pk_test', baseUrl: 'https://api.piggyvest.test' };
 describe('provisionOgabasseyPiggyvestInvoiceAccount reservation failures', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('OGABASSEY_CHECKOUT_PIGGYVEST_INVOICE_ENABLED', 'true');
     mocks.isPiggyvestKilled.mockReturnValue(false);
     mocks.getPiggyvestApiConfig.mockReturnValue(CONFIG);
     mocks.getSupabaseServiceRoleKey.mockReturnValue('test-service-role-secret');
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('marks request failed with worker proof on definite refusal, keeps pending if closure fails, and keeps pending on network error', async () => {

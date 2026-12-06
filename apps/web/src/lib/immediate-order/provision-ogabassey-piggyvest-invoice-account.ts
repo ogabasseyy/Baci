@@ -190,6 +190,12 @@ async function pollForWebhookAttachment(
   return { outcome: 'pending' };
 }
 
+export function isOgabasseyCheckoutPiggyvestInvoiceEnabled(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  return env.OGABASSEY_CHECKOUT_PIGGYVEST_INVOICE_ENABLED === 'true';
+}
+
 /**
  * Reserves a 72h PiggyVest (Pocket) one-time account for Ogabassey storefront
  * proforma invoice orders and briefly waits for the signed webhook to attach
@@ -206,6 +212,7 @@ export async function provisionOgabasseyPiggyvestInvoiceAccount({
   sleep = defaultSleep,
 }: ProvisionOgabasseyPiggyvestInvoiceInput): Promise<OgabasseyPiggyvestInvoiceProvisionResult> {
   if (
+    !isOgabasseyCheckoutPiggyvestInvoiceEnabled() ||
     merchantId !== OGABASSEY_MERCHANT_ID ||
     !trackingToken?.trim() ||
     isPiggyvestKilled()

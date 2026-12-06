@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 
 const mocks = vi.hoisted(() => ({
@@ -28,6 +28,7 @@ const CONFIG = { apiKey: 'pk_test', baseUrl: 'https://api.piggyvest.test' };
 describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.stubEnv('OGABASSEY_CHECKOUT_PIGGYVEST_INVOICE_ENABLED', 'true');
     mocks.isPiggyvestKilled.mockReturnValue(false);
     mocks.getPiggyvestApiConfig.mockReturnValue(CONFIG);
     mocks.getSupabaseServiceRoleKey.mockReturnValue('test-service-role-secret');
@@ -39,6 +40,24 @@ describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
         bank_name: 'Pocket',
       },
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it('falls back to Paystack DVA by default when opt-in flag is not enabled', async () => {
+    vi.stubEnv('OGABASSEY_CHECKOUT_PIGGYVEST_INVOICE_ENABLED', '');
+    const rpc = vi.fn();
+    const result = await provisionOgabasseyPiggyvestInvoiceAccount({
+      supabase: { rpc },
+      merchantId: OGABASSEY_MERCHANT_ID,
+      orderId: ORDER_ID,
+      trackingToken: TOKEN,
+    });
+
+    expect(result).toEqual({ outcome: 'fallback' });
+    expect(rpc).not.toHaveBeenCalled();
   });
 
   it('falls back immediately for non-Ogabassey merchants without calling RPC', async () => {

@@ -28,6 +28,16 @@ it('reuses the previous buying criterion for a short why follow-up', () => {
   ).toMatchObject({ priority: 'camera', budget: selected.budget });
 });
 
+it('does not assume a price lookup was a recommendation', () => {
+  expect(
+    planShoppingExplanation(
+      'Why did you recommend it for photography?',
+      'How much is the iPhone 15?',
+      selected
+    )
+  ).toBeNull();
+});
+
 it('defers a singular reference if two phones are still active', () => {
   expect(
     planShoppingExplanation(

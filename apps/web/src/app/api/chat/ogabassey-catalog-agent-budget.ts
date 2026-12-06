@@ -1,5 +1,6 @@
 import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
+import { isCatalogBoundary } from './fast-catalog-language';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 import { resolvePhoneIntent } from './ogabassey-phone-intent';
@@ -115,8 +116,9 @@ export function resolveConversationBudgetLimit(
   for (let i = userMessages.length - 2; i >= 0; i -= 1) {
     const priorContent = userMessages[i].content;
     if (
-      (knownTopicGroup || latestBudget.referencesPriorBudget) &&
-      isIndependentTopic(priorContent)
+      ((knownTopicGroup || latestBudget.referencesPriorBudget) &&
+        isIndependentTopic(priorContent)) ||
+      (latestBudget.referencesPriorBudget && isCatalogBoundary(priorContent))
     )
       return undefined;
     const detectedGroup =

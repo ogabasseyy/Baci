@@ -103,6 +103,9 @@ it.each([
   'Does it fit within my budget, which is ₦400,000?',
   'Does it fit within my budget ceiling; that is ₦400,000?',
   'Does it fit within my budget which is ₦400,000?',
+  'Does it fit within my budget at ₦400,000?',
+  'Does it fit within my budget: ₦400,000?',
+  'Does it fit within my budget=NGN400,000?',
 ])('reads the new limit in a budget restatement: %s', (question) => {
   expect(analyzeFastCatalogBudget(question, 'NGN')).toMatchObject({
     hasBudget: true,

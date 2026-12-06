@@ -1,12 +1,14 @@
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
+import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
-import { hasPhoneShoppingFollowUp } from './has-phone-shopping-follow-up';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
 
 const ASK_FOR_REASON =
   /^why(?:\s+(?:is that|so)|\s+did\s+you\s+(?:recommend|pick|suggest|choose|favou?r)\b[^.!?]*)?[.!?\s]*$/i;
+const ASKS_FOR_BUYING_ADVICE =
+  /\b(?:recommend|suggest)\b|\b(?:which|what)\b[^.!?]{0,80}\b(?:should i|would you)\s+(?:buy|pick|choose|get)\b/i;
 
 export function planShoppingExplanation(
   current: string,
@@ -16,7 +18,11 @@ export function planShoppingExplanation(
   if (
     !ASK_FOR_REASON.test(current.trim()) ||
     !previousQuestion ||
-    !hasPhoneShoppingFollowUp(previousQuestion)
+    !ASKS_FOR_BUYING_ADVICE.test(previousQuestion) ||
+    shouldDeferPhoneIntent(
+      previousQuestion,
+      matchOgabasseyPhoneModels(previousQuestion).length > 0
+    )
   )
     return null;
 

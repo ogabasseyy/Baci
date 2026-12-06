@@ -23,6 +23,12 @@ describe('ogabassey-catalog-agent-budget', () => {
     expect(hasInvalidLatestBudget([first, reference], 'NGN')).toBe(false);
     expect(
       hasInvalidLatestBudget(
+        [first, { role: 'user', content: 'Where is my order?' }, reference],
+        'NGN'
+      )
+    ).toBe(true);
+    expect(
+      hasInvalidLatestBudget(
         [first, { role: 'user', content: 'Tell me a joke' }, reference],
         'NGN'
       )

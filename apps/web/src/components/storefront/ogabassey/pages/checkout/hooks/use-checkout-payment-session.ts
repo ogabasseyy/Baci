@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  DEFAULT_PROFORMA_INVOICE_DUE_DAYS,
+  type ProformaInvoiceDueDays,
+} from '@baci/shared';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { DiscountResult } from '@/components/storefront/checkout/discount-code-input';
 import { getCartCookieEpoch } from '@/hooks/cart/cart-cross-tab-lock';
@@ -70,6 +74,9 @@ export function useCheckoutPaymentSession({
     note: '',
   });
   const [billingCompanyName, setBillingCompanyName] = useState('');
+  const [invoiceDueDays, setInvoiceDueDays] = useState<ProformaInvoiceDueDays>(
+    DEFAULT_PROFORMA_INVOICE_DUE_DAYS
+  );
 
   useEffect(() => {
     const fence = pendingCheckoutOrder?.redvaultReview?.recoveryFence;
@@ -257,6 +264,8 @@ export function useCheckoutPaymentSession({
     invoice: {
       companyName: billingCompanyName,
       setCompanyName: setBillingCompanyName,
+      dueDays: invoiceDueDays,
+      setDueDays: setInvoiceDueDays,
     },
     checkoutValues,
     total: checkoutValues.total,

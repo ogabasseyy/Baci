@@ -1,3 +1,4 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared';
 import type { PaymentMethod, PaymentTab } from '../types';
 import type { FeatureSettings } from './payment-step-availability';
 import type { RedvaultPaymentStatus, RedvaultQuoteSummary } from './redvault/RedvaultPaymentOption';
@@ -24,4 +25,6 @@ export interface PaymentOptionsPanelProps {
   podReasonMessage?: string | null;
   billingCompanyName?: string;
   setBillingCompanyName?: (v: string) => void;
+  invoiceDueDays?: ProformaInvoiceDueDays;
+  setInvoiceDueDays?: (v: ProformaInvoiceDueDays) => void;
 }

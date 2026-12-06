@@ -1,4 +1,5 @@
 import {
+  ONE_TIME_ORDER_ACCOUNT_PROVIDER,
   type ReceiptOrder,
   selectPreferredOrderPaymentAccount,
 } from '@baci/shared';
@@ -54,6 +55,7 @@ interface TrackingOrderRow {
   payment_method?: string | null;
   customer_name?: string | null;
   billing_company_name?: string | null;
+  payment_due_date?: string | null;
   customer_email?: string | null;
   customer_phone?: string | null;
   shipping_address?: ReceiptOrder['shipping_address'];
@@ -189,10 +191,16 @@ export async function GET(
         mapTrackingPaymentAccounts(order.payment_accounts),
         new Date()
       ) || null;
+    const isOneTimeAccount =
+      virtualAccount?.provider === ONE_TIME_ORDER_ACCOUNT_PROVIDER ||
+      virtualAccount?.provider === 'piggyvest';
     const dueDate =
+      (isOneTimeAccount ? virtualAccount?.expires_at : null) ||
+      order.payment_due_date ||
       virtualAccount?.expires_at ||
       getImmediateInvoiceDueDate({
         created_at: order.created_at,
+        payment_due_date: order.payment_due_date,
       }).toISOString();
 
     const receiptOrder: ReceiptOrder = {
@@ -210,6 +218,7 @@ export async function GET(
       payment_status: order.payment_status || 'unpaid',
       payment_method: order.payment_method || 'invoice',
       billing_company_name: order.billing_company_name ?? null,
+      payment_due_date: order.payment_due_date ?? null,
       customer_name: order.customer_name || 'Customer',
       customer_email: order.customer_email || '',
       customer_phone: order.customer_phone ?? null,

@@ -45,6 +45,8 @@ export const paymentSession: CheckoutScreenModelInput['sessions']['financial']['
     invoice: Object.freeze({
       companyName: '',
       setCompanyName: vi.fn(),
+      dueDays: 14 as const,
+      setDueDays: vi.fn(),
     }),
     payForMe: Object.freeze({
       isValid: true,

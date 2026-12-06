@@ -7,6 +7,7 @@ import {
 } from '@/lib/sanitize-core';
 import { billingCompanyNameSchema } from './billing-company-name';
 import { orderDeliveryMetadataSchema } from './checkout-delivery-metadata';
+import { invoiceDueDaysSchema } from './invoice-due-days';
 import { optionalVariantNameSchema } from './optional-variant-name-schema';
 import { optionalVoucherTokenSchema } from './optional-voucher-token-schema';
 import {
@@ -188,6 +189,7 @@ const orderCreateSchemaBase = z
       .optional()
       .transform((val) => (val ? sanitizeText(val) : val)),
     billing_company_name: billingCompanyNameSchema,
+    invoice_due_days: invoiceDueDaysSchema,
     ad_tracking: z
       .looseObject({
         fbp: z.string().optional(),

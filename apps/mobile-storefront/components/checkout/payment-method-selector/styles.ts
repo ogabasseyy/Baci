@@ -153,6 +153,9 @@ export const paymentMethodSelectorStyles = StyleSheet.create({
     alignItems: 'center',
     flexShrink: 0,
   },
+  invoiceFieldsGroup: {
+    gap: SPACING.sm,
+  },
   invoiceCompanyContainer: {
     marginTop: SPACING.xs,
     gap: 6,
@@ -174,6 +177,29 @@ export const paymentMethodSelectorStyles = StyleSheet.create({
   invoiceCompanyHint: {
     fontSize: 12,
     lineHeight: 16,
+  },
+  invoiceDueDateContainer: {
+    gap: 6,
+  },
+  invoiceDueChipRow: {
+    flexDirection: 'row',
+    gap: SPACING.xs,
+  },
+  invoiceDueChip: {
+    flex: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderRadius: RADIUS.md,
+    paddingVertical: 9,
+    paddingHorizontal: 6,
+  },
+  invoiceDueChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  invoiceDueDateStrong: {
+    fontWeight: '600',
   },
 });
 

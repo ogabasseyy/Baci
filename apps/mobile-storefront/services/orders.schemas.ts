@@ -1,3 +1,4 @@
+import { PROFORMA_INVOICE_DUE_DAY_OPTIONS } from '@baci/shared/lib';
 import { z } from 'zod';
 import { cartCheckoutBindingSchema } from '@/schemas/cart-checkout-binding';
 import {
@@ -47,6 +48,14 @@ const createOrderRequestSchemaBase = z.object({
   customer_name: z.string().min(1, 'Name is required'),
   customer_phone: z.string().min(10, 'Valid phone number required'),
   billing_company_name: z.string().trim().max(200).optional(),
+  invoice_due_days: z
+    .union([
+      z.literal(PROFORMA_INVOICE_DUE_DAY_OPTIONS[0]),
+      z.literal(PROFORMA_INVOICE_DUE_DAY_OPTIONS[1]),
+      z.literal(PROFORMA_INVOICE_DUE_DAY_OPTIONS[2]),
+      z.literal(PROFORMA_INVOICE_DUE_DAY_OPTIONS[3]),
+    ])
+    .optional(),
   idempotency_key: z.string().trim().min(1).max(128).optional(),
   items: z.array(OrderItemSchema).min(1, 'At least one item required'),
   subtotal: z.number().min(0),

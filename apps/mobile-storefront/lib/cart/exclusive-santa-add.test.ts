@@ -303,6 +303,91 @@ describe('reconcileExpiredExclusiveAdd', () => {
     expect(command).not.toHaveBeenCalled();
   });
 
+  it('retains a recently expired active same-version receipt during the in-flight grace window until commit or non-active state', async () => {
+    const clearPending = jest.fn(async () => {});
+    const recentMeta = {
+      ...meta,
+      expiresAt: new Date(Date.now() - 5_000).toISOString(),
+    };
+    const lateNormalized = {
+      ...before,
+      version: 4,
+      lines: [
+        ...before.lines,
+        {
+          id: 'offer-line',
+          item: { productId: 'offered' },
+          quantity: 1,
+          catalogUnitPriceMinor: 10_000_000,
+          unitPriceMinor: 10_000_000,
+          lineTotalMinor: 10_000_000,
+          negotiatedUnitPriceMinor: 9_800_000,
+          negotiationStatus: 'pending',
+          isSantaOffer: true,
+        },
+      ],
+    } as unknown as CartSnapshot;
+    const cleaned = {
+      ...before,
+      version: 5,
+      lines: [...before.lines],
+    } as unknown as CartSnapshot;
+    const command = jest.fn(async () => cleaned);
+    const deps = makeDeps({
+      coordinator: {
+        command,
+        recover: jest.fn(async () => null),
+        clearPending,
+      },
+      readLatest: jest
+        .fn()
+        .mockResolvedValueOnce(before)
+        .mockResolvedValueOnce(lateNormalized),
+    });
+
+    await expect(
+      reconcileExpiredExclusiveAdd(deps as never, 'op-exp', recentMeta, fence)
+    ).rejects.toMatchObject({ code: 'temporarily_unavailable' });
+    expect(clearPending).not.toHaveBeenCalled();
+    expect(deps.accept).not.toHaveBeenCalled();
+
+    await expect(
+      reconcileExpiredExclusiveAdd(deps as never, 'op-exp', recentMeta, fence)
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(clearPending).not.toHaveBeenCalled();
+    expect(command).toHaveBeenCalledWith(
+      'cart-1',
+      expect.objectContaining({
+        expectedVersion: 4,
+        command: { type: 'remove', lineId: 'offer-line' },
+      }),
+      { replaceOperationId: 'op-exp' }
+    );
+    expect(deps.accept).toHaveBeenCalledWith(cleaned);
+
+    const terminalClear = jest.fn(async () => {});
+    const terminalDeps = makeDeps({
+      coordinator: {
+        command: jest.fn(),
+        recover: jest.fn(async () => null),
+        clearPending: terminalClear,
+      },
+      readLatest: jest.fn(async () => ({
+        ...before,
+        state: 'converted' as const,
+      })),
+    });
+    await expect(
+      reconcileExpiredExclusiveAdd(
+        terminalDeps as never,
+        'op-exp',
+        recentMeta,
+        fence
+      )
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(terminalClear).toHaveBeenCalledWith('op-exp');
+  });
+
   it('rejects and removes a server line missing the authoritative isSantaOffer marker', async () => {
     const unpinnedLineSnapshot = {
       ...before,

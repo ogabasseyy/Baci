@@ -10,6 +10,7 @@ import {
   buildSantaCleanupRecoveryMeta,
   type ExclusiveSantaAddOffer,
   type ExclusiveSantaBeforeFence,
+  isExpiredOfferInFlightGrace,
   type PersistedSantaCleanup,
   receiptMatchesExclusiveMeta,
 } from './exclusive-santa-recovery';
@@ -18,19 +19,12 @@ import { NativeCartError } from './shared-cart-client';
 export type { ExclusiveSantaAddOffer };
 export const MAX_TRANSIENT_CLEANUP_RETRIES = 2;
 export const MAX_CLEANUP_CONFLICT_RETRIES = 3;
+type Coordinator = ReturnType<typeof createCartCommandCoordinator>;
 
 export interface ExclusiveSantaAddDeps {
   accept(next: CartSnapshot): Promise<void>;
-  coordinator: Pick<
-    ReturnType<typeof createCartCommandCoordinator>,
-    'command' | 'recover'
-  > &
-    Partial<
-      Pick<
-        ReturnType<typeof createCartCommandCoordinator>,
-        'clearPending' | 'stageCommand'
-      >
-    >;
+  coordinator: Pick<Coordinator, 'command' | 'recover'> &
+    Partial<Pick<Coordinator, 'clearPending' | 'stageCommand'>>;
   getSnapshot(): CartSnapshot | null;
   newOperationId(): string;
   pinSantaLine?(lineId: string): void;
@@ -175,7 +169,10 @@ export async function reconcileExpiredExclusiveAdd(
   if (
     latest.cartId === before.cartId &&
     latest.merchantId === before.merchantId &&
-    latest.version < before.version
+    (latest.version < before.version ||
+      (latest.state === 'active' &&
+        latest.version === before.version &&
+        isExpiredOfferInFlightGrace(meta.expiresAt)))
   ) {
     throw new NativeCartError('temporarily_unavailable');
   }

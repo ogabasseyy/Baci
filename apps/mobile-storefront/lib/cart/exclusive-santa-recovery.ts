@@ -29,11 +29,24 @@ export interface PersistedSantaCleanup {
   line: CartLine;
 }
 
+export const EXCLUSIVE_OFFER_IN_FLIGHT_GRACE_MS = 60_000;
+
 export function isExclusiveOfferExpired(
   expiresAt: string,
   now = Date.now()
 ): boolean {
   return !(Date.parse(expiresAt) > now);
+}
+
+export function isExpiredOfferInFlightGrace(
+  expiresAt: string,
+  now = Date.now()
+): boolean {
+  const expiresMs = Date.parse(expiresAt);
+  return (
+    Number.isFinite(expiresMs) &&
+    now < expiresMs + EXCLUSIVE_OFFER_IN_FLIGHT_GRACE_MS
+  );
 }
 
 /** Tracks in-flight exclusive Santa adds so deferred recovery still enforces offer terms. */

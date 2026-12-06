@@ -650,3 +650,60 @@ it('recovers and cleans up an acknowledged exclusive Santa add that crashed befo
     })
   );
 });
+
+it('retains a recently expired cold-start receipt across pre-send version during grace window and cleans up a late commit', async () => {
+  const normalizedSnapshot = {
+    ...baseSnapshot,
+    version: 4,
+    lines: [
+      baseLine,
+      {
+        id: 'offer-line',
+        item: { productId: offeredProductId },
+        quantity: 1,
+        catalogUnitPriceMinor: 10_000_000,
+        unitPriceMinor: 10_000_000,
+        lineTotalMinor: 10_000_000,
+        negotiatedUnitPriceMinor: 9_800_000,
+        negotiationStatus: 'pending' as const,
+        isSantaOffer: true,
+      },
+    ],
+  };
+  const cleanedSnapshot = { ...baseSnapshot, version: 5, lines: [baseLine] };
+  const { client, controller, publish, receipts } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody(new Date(Date.now() - 5_000).toISOString()),
+  });
+  client.read
+    .mockResolvedValueOnce({ cart: baseSnapshot })
+    .mockResolvedValueOnce({ cart: normalizedSnapshot });
+  client.command.mockResolvedValueOnce({ cart: cleanedSnapshot });
+
+  await expect(controller.refresh()).rejects.toMatchObject({
+    code: 'temporarily_unavailable',
+  });
+  expect(receipts.clear).not.toHaveBeenCalled();
+  expect(client.command).not.toHaveBeenCalled();
+
+  await expect(controller.refresh()).rejects.toMatchObject({
+    code: 'invalid_item',
+  });
+  expect(receipts.replace).toHaveBeenCalledWith(
+    merchant,
+    'cold-santa-add',
+    expect.objectContaining({ operationId: 'next-op-1' })
+  );
+  expect(client.command).toHaveBeenCalledTimes(1);
+  expect(client.command.mock.calls[0]?.[0]).toMatchObject({
+    expectedVersion: 4,
+    command: { type: 'remove', lineId: 'offer-line' },
+  });
+  expect(publish).toHaveBeenLastCalledWith(
+    cleanedSnapshot,
+    expect.objectContaining({
+      items: [expect.objectContaining({ id: 'line-1' })],
+    })
+  );
+});

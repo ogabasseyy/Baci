@@ -90,6 +90,25 @@ describe('ogabassey-catalog-agent-budget', () => {
     ).toBe(true);
   });
 
+  it.each([
+    'printers',
+    'projectors',
+  ])('stops at a fresh request for %s outside the detected groups', (productType) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show me phones under ₦400,000' },
+          { role: 'user', content: `Show me ${productType}` },
+          {
+            role: 'user',
+            content: `What ${productType} can I get within my budget?`,
+          },
+        ],
+        'NGN'
+      )
+    ).toBeUndefined();
+  });
+
   it('resolves active conversation budgets, handles follow-up overrides safely, and isolates category shifts', () => {
     expect(
       resolveConversationBudgetLimit(

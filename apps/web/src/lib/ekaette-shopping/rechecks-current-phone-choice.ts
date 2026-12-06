@@ -14,7 +14,7 @@ const CURRENT_STATUS = new RegExp(
 const CHOICE_WITH_OPTIONS =
   '(?:it|(?:this|that)(?: (?:one|phone))?) (?:in|with)';
 const OPTION_QUESTION_WORDS =
-  'a|an|the|of|in|with|and|or|only|storage|capacity|colou?rs?|condition|version|variant|finish|please|in stock|available';
+  'a|an|any|the|of|in|with|and|or|only|storage|capacity|colou?rs?|conditions?|version|variant|finish|please|in stock|available';
 const CONFIGURED_STATUS = new RegExp(
   `^(?:(?:do you (?:have|stock)|can i (?:get|buy)|is|are) ${CHOICE_WITH_OPTIONS}|(?:the )?(?:first|second|former|latter) (?:one|phone|model|option)(?:[,:]\\s*|\\s+)(?:is|are))\\b(?:[\\s,/:+/-]*\\b(?:${OPTION_QUESTION_WORDS})\\b)*[.!?\\s]*$`,
   'i'
@@ -30,6 +30,9 @@ export function rechecksCurrentPhoneChoice(text: string): boolean {
     shouldDeferPhoneIntent(question, false)
   )
     return false;
-  const { storage, conditions, colors } = parseRequestedPhoneOptions(question);
-  return Boolean(storage.length || conditions.length || colors.length);
+  const { storage, conditions, colors, cleared } =
+    parseRequestedPhoneOptions(question);
+  return Boolean(
+    storage.length || conditions.length || colors.length || cleared?.length
+  );
 }

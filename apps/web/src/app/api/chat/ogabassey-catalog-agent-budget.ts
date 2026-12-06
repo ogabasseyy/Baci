@@ -1,5 +1,6 @@
 import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
+import { parseCatalogContinuation } from './fast-catalog-continuation';
 import { isCatalogBoundary } from './fast-catalog-language';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
@@ -24,6 +25,8 @@ const CONTINUATION_FOLLOW_UP_CUE =
 const CONTEXTUAL_CAMERA_QUESTION =
   /\b(?:its|their)\s+(?:[\p{L}-]+\s+){0,2}cameras?\b|^\s*(?:(?:how|what|which|does|is|can)\b[^.!?]{0,80}\bthe\s+(?:(?:front|rear|main|selfie)\s+)?|which\s+(?:(?:one|phone|model)\s+)?has\s+(?:the\s+)?(?:better|best)\s+)cameras?\b(?!\s+(?:from|by)\b)/iu;
 const COURTESY = /^(?:thanks|thank you|okay|ok|great|cool)[.!\s]*$/i;
+const STARTS_CATALOG_SEARCH =
+  /^\s*(?:please\s+)?(?:show|find|suggest|recommend|i\s+(?:need|want)|(?:i(?:'m|\s+am)\s+)?looking\s+for)\b/i;
 
 function detectProductTopicGroup(text: string): string | undefined {
   if (
@@ -161,6 +164,14 @@ export function resolveConversationBudgetLimit(
 
     const budget = analyzeFastCatalogBudget(priorContent, currencyCode);
     if (!budget.hasBudget) {
+      if (
+        !priorGroup &&
+        latestBudget.referencesPriorBudget &&
+        STARTS_CATALOG_SEARCH.test(priorContent)
+      ) {
+        const continuation = parseCatalogContinuation(priorContent);
+        if (!continuation || continuation.requiresFreshSearch) return undefined;
+      }
       if (
         knownTopicGroup === 'phone' &&
         !priorGroup &&

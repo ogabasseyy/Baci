@@ -34,7 +34,8 @@ export function ShipmentFlowGiglMethod({
   const beginAddressEdit = shipping.beginAddressEdit;
   useEffect(() => {
     if (!editOnSelection) return;
-    // Consume this edit with the mode update from the same tap.
+    // Consume immediately with the same tap's selection update so a later,
+    // unrelated mode switch never opens a stale pending address edit.
     setEditOnSelection(false);
     if (selected) beginAddressEdit?.();
   }, [selected, editOnSelection, beginAddressEdit]);

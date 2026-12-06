@@ -1,5 +1,5 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { useContext } from 'react';
+import { useContext, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import { useTheme } from '@/hooks/useTheme';
@@ -56,6 +56,7 @@ export function ShipmentFlowGiglAddress({
   selected,
   showDestination,
 }: Props) {
+  const [showFullDestination, setShowFullDestination] = useState(false);
   const { colors } = useTheme();
   const Input = useContext(KeyboardSheetInputContext) ?? TextInput;
   const showPlacesSearch =
@@ -92,6 +93,9 @@ export function ShipmentFlowGiglAddress({
     .filter(Boolean)
     .join(', ');
   const fullDestination = [address, city, state].filter(Boolean).join(', ');
+  const displayedDestination = showFullDestination
+    ? fullDestination
+    : destination;
   const showSummary =
     (selected || showDestination) && missingFields.length === 0 && address;
   const showEdit =
@@ -112,17 +116,14 @@ export function ShipmentFlowGiglAddress({
                 size={18}
               />
               <Text
-                accessibilityHint={
-                  fullDestination !== destination
-                    ? `Full address: ${fullDestination}`
-                    : undefined
-                }
-                accessibilityLabel={`Deliver to ${destination}`}
+                accessibilityHint="Tap to expand or collapse the full destination address"
+                accessibilityLabel={`Deliver to ${displayedDestination}`}
                 ellipsizeMode="tail"
-                numberOfLines={1}
+                numberOfLines={showFullDestination ? undefined : 1}
+                onPress={() => setShowFullDestination((current) => !current)}
                 style={[panelStyles.destinationText, { color: colors.text }]}
               >
-                {destination}
+                {displayedDestination}
               </Text>
             </View>
           ) : null}

@@ -112,6 +112,9 @@ export function useOrderDetailsGiglShipping({
     merchantId: merchant?.id,
     userId,
   });
+  // Legacy saved addresses often omit `phone`, while GIGL requires a contact
+  // phone for pricing; initialAddress?.phone is used only as a fallback when
+  // savedAddress.phone is missing and never overrides a saved recipient phone.
   const suggestedReceiver = savedAddress
     ? toCompleteOrderGiglReceiver({
         ...savedAddress,

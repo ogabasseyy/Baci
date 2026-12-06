@@ -40,6 +40,7 @@ export function CheckoutRecoveryAddressInput({
       fetchDetails
       keyboardShouldPersistTaps="handled"
       enablePoweredByContainer={false}
+      // GIGL destination lookup is scoped to domestic Nigeria addresses (`country:NG`).
       query={{ key, language: 'en', components: 'country:NG' }}
       listViewDisplayed={disabled ? false : 'auto'}
       textInputProps={{

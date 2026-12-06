@@ -55,32 +55,6 @@ vi.mock('react-native-google-places-autocomplete', () => ({
       >
         Pick place
       </button>
-      <button
-        type="button"
-        onClick={() =>
-          onPress(
-            { description: '10 Oxford St, Accra' },
-            {
-              address_components: [
-                {
-                  long_name: 'Accra',
-                  short_name: 'Accra',
-                  types: ['locality'],
-                },
-                {
-                  long_name: 'Greater Accra',
-                  short_name: 'AA',
-                  types: ['administrative_area_level_1'],
-                },
-                { long_name: 'Ghana', short_name: 'GH', types: ['country'] },
-              ],
-              geometry: { location: { lat: 5.56, lng: -0.18 } },
-            }
-          )
-        }
-      >
-        Pick foreign place
-      </button>
     </>
   ),
 }));
@@ -346,24 +320,23 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     expect(screen.queryByText('Pick place')).toBeNull();
   });
 
-  it('preserves non-Nigerian country metadata selected from Places', () => {
+  it('scopes Places queries to Nigeria and forwards parsed country metadata', () => {
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
     render(<ShipmentFlowGiglPanel {...props} />);
-    fireEvent.click(screen.getByText('Pick foreign place'));
+    expect(screen.getByRole('status').textContent).toBe('country:NG');
+    fireEvent.click(screen.getByText('Pick place'));
     expect(props.onPlaceSelect).toHaveBeenCalledWith({
-      address: '10 Oxford St, Accra',
-      city: 'Accra',
-      state: 'Greater Accra',
-      country: 'Ghana',
-      countryCode: 'GH',
-      latitude: 5.56,
-      longitude: -0.18,
+      address: '12 Allen Ave, Ikeja',
+      city: 'Ikeja',
+      state: 'Lagos',
+      country: 'Nigeria',
+      countryCode: 'NG',
+      latitude: 6.6,
+      longitude: 3.35,
     });
   });
 
-  it('renders deduplicated destination row with the accessibilityHint branch without throwing', () => {
-    // RNW drops accessibilityHint from DOM attributes in JSDOM; rendering both
-    // the deduplicated and un-deduplicated paths verifies both hint branches.
+  it('expands the truncated destination row on tap to reveal hidden locality details', () => {
     render(
       <ShipmentFlowGiglPanel
         {...props}
@@ -377,6 +350,15 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       />
     );
 
+    const collapsed = screen.getByLabelText(
+      'Deliver to 12 Lagos Street, Lagos, Ikeja'
+    );
+    fireEvent.click(collapsed);
+    const expanded = screen.getByLabelText(
+      'Deliver to 12 Lagos Street, Lagos, Ikeja, Lagos'
+    );
+    expect(expanded.textContent).toBe('12 Lagos Street, Lagos, Ikeja, Lagos');
+    fireEvent.click(expanded);
     expect(
       screen.getByLabelText('Deliver to 12 Lagos Street, Lagos, Ikeja')
     ).toBeTruthy();

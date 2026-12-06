@@ -52,6 +52,7 @@ export interface BuildInvoiceContentInput {
   itemRows: StorefrontAccountDocumentItemRow[];
   taxRows: StorefrontAccountDocumentTaxSubtotalRow[];
   deriveRevisedTax?: boolean;
+  merchantRecordedPricing?: boolean;
   taxAmount: number;
   subtotal: number;
   shippingFee: number;
@@ -75,6 +76,7 @@ export function buildInvoiceContent({
   itemRows,
   taxRows,
   deriveRevisedTax = false,
+  merchantRecordedPricing = false,
   taxAmount,
   subtotal,
   shippingFee,
@@ -111,6 +113,7 @@ export function buildInvoiceContent({
           ? 0
           : null;
   const shouldAllocateFallbackVat =
+    !merchantRecordedPricing &&
     fallbackLineVatCategoryCode != null &&
     fallbackLineVatRate != null &&
     taxAmount > 0 &&
@@ -255,20 +258,15 @@ export function buildInvoiceContent({
     alignSingleZeroTaxSubtotalWithDocumentTotal(taxSubtotals, preTaxTotal);
   }
 
-  // Ogabassey Assurance was never itemized — surface it as a single
-  // zero-rated line so the document reconciles.
-  // Document tax-exclusive (BT-109) / tax-inclusive (BT-112) totals. For
-  // assurance orders, derive BT-109 from `subtotal` (which includes the VAT-free
-  // premium on BOTH order-creation paths) + shipping - discount, rather than the
-  // stored tax totals: storefront RPC orders persist tax_exclusive_amount as a
-  // product-only line sum that excludes the premium, so reusing it would leave
-  // the itemized assurance line + tax subtotal exceeding BT-109 by the premium.
-  const documentTaxExclusive =
-    assuranceTotal > 0
+  // Merchant-recorded snapshots pin the payable total and VAT. For legacy
+  // Assurance orders, the stored tax base may exclude the VAT-free premium.
+  const documentTaxExclusive = merchantRecordedPricing
+    ? roundCurrency(preTaxTotal)
+    : assuranceTotal > 0
       ? Number((subtotal + shippingFee - discountAmount).toFixed(2))
       : resolveMoneyValue(order.tax_exclusive_amount, preTaxTotal);
   const documentTaxInclusive =
-    assuranceTotal > 0
+    !merchantRecordedPricing && assuranceTotal > 0
       ? Number((documentTaxExclusive + taxAmount).toFixed(2))
       : taxInclusiveAmount;
 

@@ -114,6 +114,7 @@ function createSupabaseMock(
       getUser: vi.fn().mockResolvedValue({ data: { user: { id: 'user-1' } } }),
     },
     from,
+    rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
     paymentAccountsQuery,
   };
 }

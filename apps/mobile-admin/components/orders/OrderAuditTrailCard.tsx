@@ -69,9 +69,12 @@ export function OrderAuditTrailCard({
     })),
     ...amendmentRefunds.map((refund) => ({
       id: `refund:${refund.id}`,
-      title: 'Refund completed',
+      title: refund.merchantRecorded ? 'Refund recorded' : 'Refund completed',
       timestamp: refund.recordedAt,
-      detail: refund.method ? 'Verified refund' : 'Item change refund',
+      detail:
+        refund.method && !refund.merchantRecorded
+          ? 'Verified refund'
+          : 'Item change refund',
       amount: -refund.amount,
       transactionDetails: [
         { label: 'Status', value: 'Completed' },

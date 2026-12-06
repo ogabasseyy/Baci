@@ -5,6 +5,7 @@ import { loadStorefrontCustomerPaymentAccounts } from '@/lib/storefront-customer
 import { loadStorefrontCustomerTaxSubtotals } from '@/lib/storefront-customer-tax-subtotals';
 import { loadStorefrontCustomerTransactions } from '@/lib/storefront-customer-transactions';
 import { resolveReceiptPolicyLinks } from '@/lib/storefront-trust/receipt-policy-links';
+import { createStorefrontDocumentSupabaseMock } from './storefront-account-document-data.test-support';
 
 vi.mock('@/lib/storefront-trust/receipt-policy-links', () => ({
   resolveReceiptPolicyLinks: vi.fn(),
@@ -62,6 +63,190 @@ function createSupabaseMock(options?: {
 }
 
 describe('storefront account document data fetching', () => {
+  it('loads the original invoice snapshot for an amended mobile app order', async () => {
+    const documentId = '11111111-1111-4111-8111-111111111111';
+    const { supabase, rpc } = createStorefrontDocumentSupabaseMock({
+      orderPatch: {
+        source: 'mobile_app',
+        total: 120_000,
+        amount_paid: 120_000,
+      },
+      amendmentDocument: {
+        amendment: {
+          state: 'settled',
+          holdFulfillment: false,
+          balanceDueMinor: 0,
+          refundOwedMinor: 0,
+          documentId,
+          documentNumber: 1,
+        },
+        documentNumber: null,
+        inputs: {
+          merchantRecordedPricing: true,
+          payments: [
+            {
+              amount: 100_000,
+              created_at: '2026-12-01T12:00:00Z',
+              gateway: 'credit_direct',
+              status: 'completed',
+              transaction_type: 'payment',
+            },
+          ],
+          order: {
+            total: 100_000,
+            subtotal: 90_000,
+            shipping_fee: 8_000,
+            gift_wrapping_fee: 2_000,
+            tax_basis: 'inclusive',
+            tax_amount: 2_000,
+            amount_paid: 100_000,
+            tax_exclusive_amount: 90_000,
+            tax_inclusive_amount: 92_000,
+            payment_status: 'paid',
+          },
+          items: [
+            {
+              id: 'original',
+              name: 'Original phone',
+              price: 90_000,
+              quantity: 1,
+            },
+          ],
+        },
+      },
+    });
+    vi.mocked(loadStorefrontCustomerTransactions).mockResolvedValue({
+      data: [],
+      error: null,
+    });
+    vi.mocked(loadStorefrontCustomerPaymentAccounts).mockResolvedValue({
+      data: [],
+      error: null,
+    });
+    vi.mocked(loadStorefrontCustomerTaxSubtotals).mockResolvedValue({
+      data: [],
+      error: null,
+    });
+    const data = await getStorefrontAccountDocumentData({
+      supabase,
+      userId: 'user-1',
+      merchantSlug: 'ogabassey',
+      orderId: 'order-1',
+    });
+    expect(rpc).toHaveBeenCalledWith('read_paid_order_amendment_document', {
+      p_order_id: 'order-1',
+      p_version: 'original',
+    });
+    expect(data.order.total).toBe(100_000);
+    expect(data.invoiceData.merchantRecordedPricing).toBe(true);
+    expect(data.invoiceData.tax_exclusive_amount).toBe(98_000);
+    expect(data.invoiceData.tax_inclusive_amount).toBe(100_000);
+    expect(data.receiptOrder.gift_wrapping_fee).toBe(2_000);
+    expect(data.receiptOrder.transactions).toEqual([
+      expect.objectContaining({ amount: 100_000 }),
+    ]);
+    expect(data.receiptOrder.tax_basis).toBe('inclusive');
+    expect(data.receiptOrder.items[0]?.product_name).toBe('Original phone');
+  });
+
+  it('uses pinned payments for unamended merchant-recorded documents instead of live transactions', async () => {
+    const { supabase } = createStorefrontDocumentSupabaseMock({
+      orderPatch: {
+        source: 'mobile_app',
+        payment_status: 'paid',
+        total: 120_000,
+        amount_paid: 120_000,
+      },
+      amendmentDocument: {
+        amendment: null,
+        documentNumber: null,
+        inputs: {
+          merchantRecordedPricing: true,
+          payments: [
+            {
+              amount: 100_000,
+              created_at: '2026-12-01T12:00:00Z',
+              gateway: 'credit_direct',
+              status: 'completed',
+              transaction_type: 'payment',
+            },
+          ],
+          order: {
+            total: 100_000,
+            subtotal: 100_000,
+            shipping_fee: 0,
+            tax_amount: 0,
+            amount_paid: 100_000,
+            tax_exclusive_amount: 100_000,
+            tax_inclusive_amount: 100_000,
+            payment_status: 'paid',
+          },
+          items: [
+            {
+              id: 'original',
+              name: 'Original phone',
+              price: 100_000,
+              quantity: 1,
+            },
+          ],
+          taxSubtotals: [],
+        },
+      },
+    });
+    vi.mocked(loadStorefrontCustomerTransactions)
+      .mockReset()
+      .mockResolvedValue({
+        data: [
+          {
+            id: 'txn-1',
+            order_id: 'order-1',
+            amount: 100_000,
+            created_at: '2026-12-01T12:00:00Z',
+            description: 'Original payment',
+            metadata: null,
+            gateway: 'credit_direct',
+            status: 'completed',
+            transaction_type: 'payment',
+            payment_method: null,
+          },
+          {
+            id: 'txn-2',
+            order_id: 'order-1',
+            amount: 20_000,
+            created_at: '2026-12-05T12:00:00Z',
+            description: 'Surcharge recorded concurrently',
+            metadata: null,
+            gateway: 'manual',
+            status: 'completed',
+            transaction_type: 'payment',
+            payment_method: 'bank_transfer',
+          },
+        ],
+        error: null,
+      });
+    vi.mocked(loadStorefrontCustomerPaymentAccounts).mockResolvedValue({
+      data: [],
+      error: null,
+    });
+    vi.mocked(loadStorefrontCustomerTaxSubtotals).mockResolvedValue({
+      data: [],
+      error: null,
+    });
+
+    const data = await getStorefrontAccountDocumentData({
+      supabase,
+      userId: 'user-1',
+      merchantSlug: 'ogabassey',
+      orderId: 'order-1',
+    });
+
+    expect(loadStorefrontCustomerTransactions).not.toHaveBeenCalled();
+    expect(data.receiptOrder.total).toBe(100_000);
+    expect(data.receiptOrder.transactions).toEqual([
+      expect.objectContaining({ amount: 100_000 }),
+    ]);
+  });
+
   it('throws a store-specific not-found error when the merchant lookup fails', async () => {
     await expect(
       getStorefrontAccountDocumentData({
@@ -153,7 +338,10 @@ describe('storefront account document data fetching', () => {
         if (table === 'order_items') return queryFor(items);
         throw new Error(`Unexpected table: ${table}`);
       },
-      rpc: async () => ({ data: false, error: null }),
+      rpc: async (name: string) => ({
+        data: name === 'read_paid_order_amendment_document' ? null : false,
+        error: null,
+      }),
     };
     vi.mocked(loadStorefrontCustomerTransactions).mockResolvedValue({
       data: [

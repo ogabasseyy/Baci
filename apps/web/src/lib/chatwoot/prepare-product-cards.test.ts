@@ -70,7 +70,11 @@ describe('prepareChatwootProductCards', () => {
       },
       { name: 'Mystery', slug: 'mystery' },
     ];
-    const result = await prepareChatwootProductCards('merchant-1', cards);
+    const result = await prepareChatwootProductCards(
+      'merchant-1',
+      cards,
+      'example'
+    );
     expect(result).toEqual(cards);
     expect(mocks.readSnapshot).not.toHaveBeenCalled();
   });
@@ -82,6 +86,19 @@ describe('prepareChatwootProductCards', () => {
         { name: 'Other product', slug: 'other-product' },
       ])
     ).toEqual([{ name: 'Other product', slug: 'other-product' }]);
+    expect(mocks.readSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('omits storefront-only cards with a matching path to a different store', async () => {
+    const foreignCard = {
+      ...baseCard,
+      storefrontOnly: true,
+      storeSlug: 'other-shop',
+      productPath: '/other-shop/smartphones/iphone-13',
+    };
+    expect(
+      await prepareChatwootProductCards('merchant-1', [foreignCard], 'example')
+    ).toEqual([]);
     expect(mocks.readSnapshot).not.toHaveBeenCalled();
   });
 
@@ -99,9 +116,9 @@ describe('prepareChatwootProductCards', () => {
       storeSlug: 'example',
       productPath: '/example/smartphones/iphone-13',
     };
-    expect(await prepareChatwootProductCards('merchant-1', [card])).toEqual([
-      { ...card, storefrontOnly: true },
-    ]);
+    expect(
+      await prepareChatwootProductCards('merchant-1', [card], 'example')
+    ).toEqual([{ ...card, storefrontOnly: true }]);
   });
 
   it('omits a storefront-only card with an unverified path discovered during preparation', async () => {
@@ -118,7 +135,9 @@ describe('prepareChatwootProductCards', () => {
       storeSlug: 'example',
       productPath: '/another-shop/smartphones/iphone-13',
     };
-    expect(await prepareChatwootProductCards('merchant-1', [card])).toEqual([]);
+    expect(
+      await prepareChatwootProductCards('merchant-1', [card], 'example')
+    ).toEqual([]);
   });
 
   it('falls back to the original card on missing, non-product, or rejected snapshots', async () => {

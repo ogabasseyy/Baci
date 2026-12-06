@@ -9,7 +9,7 @@ const phone = {
 };
 
 it('opens supported product options inline', () => {
-  expect(buildChatwootProductCardActions(phone, null)).toEqual([
+  expect(buildChatwootProductCardActions(phone)).toEqual([
     {
       type: 'link',
       text: 'View product',
@@ -22,42 +22,24 @@ it('opens supported product options inline', () => {
 
 it('preserves the inline Options action without publishing an unverified product path', () => {
   expect(
-    buildChatwootProductCardActions(
-      { ...phone, productPath: '/another-store/smartphones/iphone-13' },
-      'https://store.example.test'
-    )
+    buildChatwootProductCardActions({
+      ...phone,
+      productPath: '/another-store/smartphones/iphone-13',
+    })
   ).toEqual([
     { type: 'postback', text: 'Options', payload: 'product:iphone-13' },
   ]);
 });
 
-it.each([
-  [
-    'https://store.example.test',
-    'https://store.example.test/smartphones/iphone-13',
-  ],
-  [
-    'https://sample-store.usebaci.com',
-    'https://sample-store.usebaci.com/smartphones/iphone-13',
-  ],
-  [
-    'https://usebaci.com',
-    'https://usebaci.com/sample-store/smartphones/iphone-13',
-  ],
-  [
-    'https://www.usebaci.com',
-    'https://www.usebaci.com/sample-store/smartphones/iphone-13',
-  ],
-  [null, 'https://usebaci.com/sample-store/smartphones/iphone-13'],
-  [
-    'https://store.example.test/unexpected-path',
-    'https://usebaci.com/sample-store/smartphones/iphone-13',
-  ],
-])('opens the product page for a storefront-only card using %s', (origin, uri) => {
+it('opens the store-scoped product page for a storefront-only card', () => {
   expect(
-    buildChatwootProductCardActions({ ...phone, storefrontOnly: true }, origin)
+    buildChatwootProductCardActions({ ...phone, storefrontOnly: true })
   ).toMatchObject([
     { payload: 'baci-storefront-product' },
-    { type: 'link', text: 'Options', uri },
+    {
+      type: 'link',
+      text: 'Options',
+      uri: `https://usebaci.com${phone.productPath}`,
+    },
   ]);
 });

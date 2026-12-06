@@ -69,6 +69,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
     const shoppingState = { version: 1, targets: [], budget: null };
     mocks.generate.mockResolvedValueOnce({
       ok: true,
+      storeSlug: 'ogabassey',
       reply: {
         reply: 'The available option is the iPhone 13.',
         confidence: 0.9,
@@ -79,6 +80,11 @@ describe('runChatAutoReply rich payload forwarding', () => {
     });
     mocks.prepareCards.mockResolvedValueOnce([]);
     expect(await runChatAutoReply(binding, event)).toBe('replied');
+    expect(mocks.prepareCards).toHaveBeenCalledWith(
+      binding.merchantId,
+      expect.any(Array),
+      'ogabassey'
+    );
     expect(mocks.post).toHaveBeenCalledExactlyOnceWith(
       binding,
       expect.objectContaining({

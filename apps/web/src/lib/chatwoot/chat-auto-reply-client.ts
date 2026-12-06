@@ -11,10 +11,6 @@ import type {
 } from '@/schemas/chat-auto-reply';
 import type { ChatAutoReplyBinding } from './chat-auto-reply-config';
 import { buildChatwootProductCardActions } from './chatwoot-product-card-actions';
-import {
-  ChatwootCommerceContextError,
-  getChatwootTenantBinding,
-} from './commerce-context-config';
 
 const REQUEST_TIMEOUT_MS = 5_000;
 
@@ -71,18 +67,6 @@ async function providerPost(
   return isOk(await providerPostStatus(binding, path, token, body));
 }
 
-function getCardStorefrontOrigin(binding: ChatAutoReplyBinding) {
-  try {
-    const tenant = getChatwootTenantBinding(binding.merchantId);
-    return tenant.inboxId === binding.inboxId ? tenant.origin : null;
-  } catch (error) {
-    if (!(error instanceof ChatwootCommerceContextError)) {
-      console.error('[chat-auto-reply] card storefront origin lookup failed');
-    }
-    return null;
-  }
-}
-
 /** Posts as the assistant bot: a public reply, or a private staff note. */
 export function postAssistantMessage(
   binding: ChatAutoReplyBinding,
@@ -108,11 +92,6 @@ export function postAssistantMessage(
     deliveryQuote?: ChatDeliveryQuote;
   }
 ): Promise<boolean> {
-  const storefrontOrigin = input.cards?.some(
-    ({ storefrontOnly }) => storefrontOnly
-  )
-    ? getCardStorefrontOrigin(binding)
-    : null;
   return providerPost(
     binding,
     `/conversations/${input.conversationId}/messages`,
@@ -168,10 +147,7 @@ export function postAssistantMessage(
                     ...(card.highlight ? [card.highlight] : []),
                   ].join('\n')
                 ),
-                actions: buildChatwootProductCardActions(
-                  card,
-                  storefrontOrigin
-                ),
+                actions: buildChatwootProductCardActions(card),
               })),
             },
           }

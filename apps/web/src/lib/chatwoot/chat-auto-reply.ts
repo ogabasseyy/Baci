@@ -216,7 +216,6 @@ export async function runChatAutoReply(
     return handOver(binding, event, 'the assistant was unavailable');
   const reason = needsHandover(result.reply);
   if (reason) return handOver(binding, event, reason);
-
   // Recheck right before sending in case a person replied meanwhile.
   if (!(await isStillPending(binding, conversationId))) return 'skipped';
   const sent = await postAssistantMessage(binding, {
@@ -242,7 +241,8 @@ export async function runChatAutoReply(
   if (result.cards?.length) {
     const cards = await prepareChatwootProductCards(
       binding.merchantId,
-      result.cards
+      result.cards,
+      result.storeSlug
     );
     if (cards.length && (await isStillPending(binding, conversationId))) {
       const cardSent = await postAssistantMessage(binding, {

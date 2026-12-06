@@ -12,12 +12,14 @@ const MAX_SNAPSHOT_BYTES = 24_000;
 /** Only the same public fields exposed by the existing product picker. */
 export async function prepareChatwootProductCards(
   merchantId: string,
-  cards: readonly ChatAutoReplyProduct[]
+  cards: readonly ChatAutoReplyProduct[],
+  verifiedStoreSlug?: string
 ): Promise<ChatAutoReplyProduct[]> {
   const renderableCards = cards.filter(
     (card) =>
-      !card.storefrontOnly ||
-      resolveChatwootProductDestination(card)?.publicOptionsUrl
+      (!card.storeSlug ||
+        card.storeSlug.toLowerCase() === verifiedStoreSlug?.toLowerCase()) &&
+      (!card.storefrontOnly || resolveChatwootProductDestination(card))
   );
   try {
     const client = createPublicClient({

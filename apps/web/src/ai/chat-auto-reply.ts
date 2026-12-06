@@ -130,7 +130,11 @@ export async function generateChatAutoReply(input: {
         deadlineMs: budget.phoneDeadline,
         viewOnly: !shoppingEnabled,
       });
-      if (phone) return phone;
+      if (phone) {
+        return phone.ok && phone.cards?.length
+          ? { ...phone, storeSlug: tenant.merchantSlug }
+          : phone;
+      }
     }
     if (!openAIProvider) return { ok: false, reason: 'unavailable' };
     // A failed or stalled search throws: an outage must never reach the model
@@ -257,7 +261,7 @@ export async function generateChatAutoReply(input: {
         };
       }
     }
-    return await buildShoppingAutoReplyOutcome({
+    const outcome = await buildShoppingAutoReplyOutcome({
       object,
       search,
       namedProduct,
@@ -273,6 +277,9 @@ export async function generateChatAutoReply(input: {
           handleSearchProducts(params, tenant, signal)
         ),
     });
+    return outcome.cards?.length
+      ? { ...outcome, storeSlug: tenant.merchantSlug }
+      : outcome;
   } catch {
     console.error('[chat-auto-reply] model failed', {
       merchantId: input.merchantId,

@@ -55,23 +55,33 @@ function parseColorMixAlpha(value: string): number {
 }
 
 describe('OgaBassey PDP dark-mode WCAG AA contrast math', () => {
-  it('pairs selected variant accent text with a dark surface', () => {
+  it('inverts selected variant pills on dark surfaces with AA contrast', () => {
     const root = postcss.parse(
       readStorefrontFile('storefront-pdp-critical-summary-dark.css')
     );
     const backgrounds: string[] = [];
+    const colors: string[] = [];
     root.walkRules((rule) => {
       if (rule.selector.includes('[data-selected="true"]')) {
         rule.walkDecls('background', (decl) => {
           backgrounds.push(decl.value);
         });
+        rule.walkDecls('color', (decl) => {
+          colors.push(decl.value);
+        });
       }
     });
     expect(backgrounds).toContain(
-      'var(--storefront-dark-muted, var(--store-surface))'
+      'var(\n        --storefront-dark-foreground,\n        var(--store-background-text, #f9fafb)\n      )'
+    );
+    expect(colors).toContain(
+      'var(\n        --storefront-dark-background,\n        var(--store-background, #0a0a0a)\n      )'
     );
     expect(
-      contrastRatio(OGABASSEY_DARK_TOKENS.accent, OGABASSEY_DARK_TOKENS.muted)
+      contrastRatio(
+        OGABASSEY_DARK_TOKENS.background,
+        OGABASSEY_DARK_TOKENS.foreground
+      )
     ).toBeGreaterThanOrEqual(4.5);
   });
 

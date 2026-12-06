@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Loader2, LogOut, Mail, Phone, User } from 'lucide-react';
+import { ArrowLeft, Loader2, Mail, Phone, User } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -19,6 +19,7 @@ import { useCurrency } from '@/hooks/use-currency';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
 import { asRoute, joinRouteBasePath } from '@/lib/routes';
+import { AccountSettingsSidebar } from './account-settings-sidebar';
 import './settings-editorial.css';
 
 export default function CustomerSettingsPage() {
@@ -233,107 +234,13 @@ export default function CustomerSettingsPage() {
             </CardContent>
           </Card>
 
-          <aside
-            className="oga-settings-side space-y-6"
-            aria-label="Account summary and actions"
-          >
-            <Card>
-              <CardHeader>
-                <h2 className="text-lg font-semibold">Account Summary</h2>
-              </CardHeader>
-              <CardContent>
-                <dl className="oga-settings-stats grid grid-cols-2 gap-4">
-                  <div>
-                    <dt className="text-sm text-muted-foreground">
-                      Member Since
-                    </dt>
-                    <dd className="text-lg font-medium">
-                      {customer.created_at
-                        ? new Date(customer.created_at).toLocaleDateString(
-                            undefined,
-                            {
-                              month: 'long',
-                              year: 'numeric',
-                            }
-                          )
-                        : 'N/A'}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-muted-foreground">
-                      Total Orders
-                    </dt>
-                    <dd className="text-lg font-medium">
-                      {customer.total_orders || 0}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-muted-foreground">
-                      Total Spent
-                    </dt>
-                    <dd className="text-lg font-medium">
-                      {currencySymbol}
-                      {(customer.total_spent || 0).toLocaleString()}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt className="text-sm text-muted-foreground">
-                      Store Credit
-                    </dt>
-                    <dd className="text-lg font-medium">
-                      {currencySymbol}
-                      {(customer.store_credit || 0).toLocaleString()}
-                    </dd>
-                  </div>
-                </dl>
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <h2 className="text-lg font-semibold">Sign Out</h2>
-                <CardDescription>
-                  Sign out of your account on this device
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                <Button
-                  variant="outline"
-                  className="oga-settings-sign-out"
-                  onClick={handleLogout}
-                >
-                  <LogOut className="size-4 mr-2" />
-                  Sign Out
-                </Button>
-              </CardContent>
-            </Card>
-            {merchant?.slug === 'ogabassey' && (
-              <Card>
-                <CardHeader>
-                  <h2 className="text-lg font-semibold">Account Deletion</h2>
-                  <CardDescription>
-                    Learn how to request account deletion and what happens to
-                    your data.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent>
-                  <Button
-                    variant="outline"
-                    className="oga-settings-sign-out"
-                    asChild
-                  >
-                    <Link
-                      href={asRoute(
-                        joinRouteBasePath(basePath, '/delete-account')
-                      )}
-                    >
-                      View deletion instructions
-                    </Link>
-                  </Button>
-                </CardContent>
-              </Card>
-            )}
-          </aside>
+          <AccountSettingsSidebar
+            basePath={basePath}
+            currencySymbol={currencySymbol}
+            customer={customer}
+            isOgabassey={merchant?.slug === 'ogabassey'}
+            onLogout={handleLogout}
+          />
         </div>
       </div>
     </div>

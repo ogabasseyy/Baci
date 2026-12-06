@@ -3,7 +3,6 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { getOgabasseyStaticParams } from '@/app/(storefront)/[slug]/ogabassey-static-params';
-import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import {
   getCachedCategoryPageData,
   getRequestScopedMerchant,
@@ -15,7 +14,6 @@ import {
   getIndexableRobotsMetadata,
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
-import { canonicalizeCategorySlug } from '@/lib/storefront-canonical-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import {
@@ -31,77 +29,17 @@ import { CompareHubIntroDescription } from './compare-hub-intro-description';
 import { buildCompareIndexSections } from './compare-index-discovery';
 import { CompareIndexFallback } from './compare-index-fallback';
 import { ComparePageContent } from './compare-page-content';
+import {
+  buildCompareCategoryPageProps,
+  buildCompareNotFoundMetadata,
+  type CompareIndexPageProps,
+  hasActiveCompareCategory,
+  hasCompareHubSearchParams,
+} from './compare-page-helpers';
 import { CompareRouteStyles } from './compare-route-styles';
-
-interface CompareIndexPageProps {
-  params: Promise<{ slug: string }>;
-  searchParams?: Promise<Record<string, string | string[] | undefined>>;
-}
-
-const COMPARE_CATEGORY_SLUG = 'compare';
 
 export function generateStaticParams(): Array<{ slug: string }> {
   return getOgabasseyStaticParams();
-}
-
-const COMPARE_HUB_IGNORED_SEARCH_PARAM_KEYS = new Set([
-  STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM,
-]);
-
-function hasActiveCompareCategory(
-  categories: {
-    is_active?: boolean | null;
-    slug: string | null | undefined;
-  }[]
-) {
-  return categories.some(
-    (category) =>
-      category.is_active !== false &&
-      canonicalizeCategorySlug(category.slug) === COMPARE_CATEGORY_SLUG
-  );
-}
-
-function buildCompareCategoryPageProps(
-  slug: string,
-  searchParams: CompareIndexPageProps['searchParams'] = Promise.resolve({})
-) {
-  return {
-    params: Promise.resolve({
-      slug,
-      category: COMPARE_CATEGORY_SLUG,
-    }),
-    searchParams,
-  };
-}
-
-async function hasCompareHubSearchParams(
-  searchParams: CompareIndexPageProps['searchParams']
-) {
-  const resolvedSearchParams = await (searchParams ?? Promise.resolve({}));
-  return Object.keys(resolvedSearchParams).some(
-    (key) => !COMPARE_HUB_IGNORED_SEARCH_PARAM_KEYS.has(key)
-  );
-}
-
-function buildCompareNotFoundMetadata(): Metadata {
-  const title = 'Compare products page not found';
-  const description = 'This compare products page is unavailable or has moved.';
-
-  return {
-    title,
-    description,
-    alternates: null,
-    robots: { index: false, follow: true },
-    openGraph: {
-      title,
-      description,
-    },
-    twitter: {
-      card: 'summary',
-      title,
-      description,
-    },
-  };
 }
 
 export async function generateMetadata({

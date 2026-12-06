@@ -62,6 +62,10 @@ vi.mock('@/components/storefront/webmcp-storefront-tools', () => ({
   WebMcpStorefrontTools: () => null,
 }));
 
+vi.mock('@/components/storefront/deferred-cookie-consent', () => ({
+  DeferredCookieConsent: () => null,
+}));
+
 vi.mock('@/components/storefront/deferred-page-view-tracker', () => ({
   DeferredPageViewTracker: () => null,
 }));
@@ -86,6 +90,10 @@ const shellSnapshot = {
 } satisfies StorefrontShellSnapshot;
 
 describe('StorefrontShellFrame', () => {
+  beforeEach(() => {
+    waitForPaint.mockClear();
+  });
+
   it('renders children inside the merchant shell', () => {
     render(
       <StorefrontShellFrame

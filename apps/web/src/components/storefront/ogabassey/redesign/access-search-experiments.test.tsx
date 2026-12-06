@@ -2,6 +2,7 @@ import { render, screen, within } from '@testing-library/react';
 import type { AnchorHTMLAttributes } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AccessHeroSearch } from './access-hero-search';
+import { AccessHeroStyle } from './access-hero-style';
 import { Hero } from './access-home-hero';
 import { AccessServiceNav } from './access-service-nav';
 
@@ -18,6 +19,7 @@ describe('hero search experiments', () => {
   it('keeps the navbar search hidden while the inert homepage reserve is visible', () => {
     render(
       <>
+        <AccessHeroStyle />
         <div
           className="ogabassey-navbar__search-wrap"
           data-testid="navbar-search"
@@ -35,6 +37,7 @@ describe('hero search experiments', () => {
   it('keeps navbar search available when the hero is omitted on mobile', () => {
     render(
       <>
+        <AccessHeroStyle />
         <div
           className="ogabassey-navbar__search-wrap"
           data-testid="navbar-search"
@@ -118,12 +121,15 @@ describe('hero search experiments', () => {
 
   it('reserves the search geometry without exposing an interactive field before publication', () => {
     const { container } = render(
-      <Hero
-        slides={[]}
-        reserve
-        omitDocumentHeading
-        searchPlacement="below-description"
-      />
+      <>
+        <AccessHeroStyle />
+        <Hero
+          slides={[]}
+          reserve
+          omitDocumentHeading
+          searchPlacement="below-description"
+        />
+      </>
     );
     const slot = container.querySelector('.oa-search-slot');
     expect(slot?.querySelector('.oa-hero-search-reserve')).not.toBeNull();

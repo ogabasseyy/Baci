@@ -2,7 +2,7 @@
 import { AlertTriangle, Loader2, ReceiptText, Smartphone } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { type MouseEvent, useEffect, useRef, useState } from 'react';
+import { type MouseEvent, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -13,16 +13,14 @@ import {
 } from '@/components/ui/card';
 import { useCustomerAuth } from '@/contexts/customer-auth-context';
 import { useMerchant } from '@/hooks/use-merchant-client';
-import { fetchWithCsrf } from '@/lib/api-client';
-import { rememberReceiptClaimAppDownloadToken } from '@/lib/import-notifications/receipt-claim-app-download-storage';
 import type { ReceiptClaimPreview } from '@/lib/import-notifications/receipt-claim-preview';
 import { asRoute } from '@/lib/routes';
 import ReceiptClaimAppLinks from './receipt-claim-app-links';
 import {
   createDeviceListItems,
   joinBasePath,
-  withReceiptClaimedSearchParam,
 } from './receipt-claim-page-utils';
+import { useReceiptClaimRedemption } from './use-receipt-claim-redemption';
 import { waitForReceiptClaimLoginStartedTrackingWindow } from './wait-for-receipt-claim-login-started-tracking';
 import '@/components/storefront/ogabassey/pages/post-purchase.css';
 
@@ -44,10 +42,7 @@ export default function ReceiptClaimPageClient({
   const [canSwitchAccount, setCanSwitchAccount] = useState(false);
   const [isSwitchingAccount, setIsSwitchingAccount] = useState(false);
   const [switchError, setSwitchError] = useState(false);
-  const [isRedeeming, setIsRedeeming] = useState(false);
-  const [redeemedToken, setRedeemedToken] = useState<string | null>(null);
   const loginNavigationInFlight = useRef(false);
-  const redemptionInFlightToken = useRef<string | null>(null);
   const preview = initialClaim;
   // Legacy claims predate documentKind: label them kind-neutrally instead
   // of mislabeling a possible invoice as a receipt.
@@ -59,82 +54,18 @@ export default function ReceiptClaimPageClient({
         : preview?.documentKind === 'receipt'
           ? 'receipt'
           : 'document';
-  useEffect(() => {
-    if (
-      !token ||
-      !preview ||
-      preview.claimed ||
-      error ||
-      authLoading ||
-      merchantLoading ||
-      !isAuthenticated ||
-      redemptionInFlightToken.current === token ||
-      redeemedToken === token
-    ) {
-      return;
-    }
-    let cancelled = false;
-    async function redeemClaim() {
-      redemptionInFlightToken.current = token;
-      setIsRedeeming(true);
-      try {
-        const response = await fetchWithCsrf(
-          `/api/storefront/receipts/claims/${encodeURIComponent(token)}`,
-          { method: 'POST' }
-        );
-        const data = (await response.json()) as {
-          code?: string;
-          error?: string;
-          redirectPath?: string;
-          success?: boolean;
-        };
-        if (cancelled) {
-          return;
-        }
-        if (!response.ok || !data.success) {
-          setCanSwitchAccount(data.code === 'EMAIL_MISMATCH');
-          setError(data.error || `Unable to claim ${documentLabel}`);
-          return;
-        }
-        setRedeemedToken(token);
-        rememberReceiptClaimAppDownloadToken(token);
-        router.push(
-          asRoute(
-            joinBasePath(
-              basePath,
-              withReceiptClaimedSearchParam(data.redirectPath || '/receipts')
-            )
-          )
-        );
-      } catch {
-        if (!cancelled) {
-          setError(`Unable to claim ${documentLabel}`);
-        }
-      } finally {
-        if (redemptionInFlightToken.current === token) {
-          redemptionInFlightToken.current = null;
-        }
-        if (!cancelled) {
-          setIsRedeeming(false);
-        }
-      }
-    }
-    void redeemClaim();
-    return () => {
-      cancelled = true;
-    };
-  }, [
+  const { isRedeeming } = useReceiptClaimRedemption({
     authLoading,
     basePath,
     documentLabel,
     error,
     isAuthenticated,
     merchantLoading,
+    onEmailMismatch: () => setCanSwitchAccount(true),
+    onError: setError,
     preview,
-    redeemedToken,
-    router,
     token,
-  ]);
+  });
   const loginRedirectPath = joinBasePath(
     basePath,
     `/receipts/claim/${encodeURIComponent(token)}`

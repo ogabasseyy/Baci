@@ -6,12 +6,9 @@ import { resolveBlogCatchAllOutcome } from '@/app/(storefront)/[slug]/(blog)/blo
 import { JsonLd } from '@/components/seo/json-ld';
 import { DeferredAdUnit } from '@/components/storefront/ogabassey/components/deferred-ad-unit';
 import { getBlogAuthorBySlug } from '@/lib/blog-authors';
-import { BLOG_LISTING_PAGE_SIZE } from '@/lib/blog-listing-page-size';
-import { buildBlogOrganizationId } from '@/lib/blog-organization-id';
 import { getCachedBlogAuthor } from '@/lib/cached-data';
 import { asRoute } from '@/lib/routes';
 import { sanitizeSchemaUrl } from '@/lib/sanitize-json-ld';
-import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { isOgabasseyBlogStaticTenant } from '../../blog-category-routing';
@@ -20,24 +17,15 @@ import {
   type BlogSearchParamValue,
   toSingleBlogSearchParam,
 } from '../../blog-search-params';
+import {
+  buildBlogAuthorSchemas,
+  labelForProfileUrl,
+} from './blog-author-helpers';
 import { BlogAuthorPagination } from './blog-author-pagination';
 
 interface BlogAuthorPageContentProps {
   params: Promise<{ slug: string; authorSlug: string }>;
   searchParams?: Promise<{ page?: BlogSearchParamValue }>;
-}
-
-function labelForProfileUrl(url: string): string {
-  if (url.includes('instagram.com')) return 'Instagram';
-  if (url.includes('linkedin.com')) return 'LinkedIn';
-  if (url.includes('x.com') || url.includes('twitter.com')) return 'X';
-  if (url.includes('youtube.com')) return 'YouTube';
-  if (url.includes('tiktok.com')) return 'TikTok';
-  try {
-    return new URL(url).hostname.replace(/^www\./, '');
-  } catch {
-    return 'Profile';
-  }
 }
 
 export async function BlogAuthorPageContent({
@@ -99,7 +87,6 @@ export async function BlogAuthorPageContent({
     redirect(asRoute(buildAuthorPageHref(totalPages)));
   }
 
-  const personId = `${baseUrl}#author-${normalizedAuthorSlug}`;
   const personImageUrl = author.imageUrl
     ? sanitizeSchemaUrl(author.imageUrl)
     : '';
@@ -119,51 +106,19 @@ export async function BlogAuthorPageContent({
     </>
   );
 
-  const profilePageSchema = {
-    '@context': 'https://schema.org',
-    '@type': 'ProfilePage',
-    '@id': authorPageUrl,
-    url: authorPageUrl,
-    mainEntity: {
-      '@type': 'Person',
-      '@id': personId,
-      name: author.name,
-      url: authorPageUrl,
-      ...(author.title ? { jobTitle: author.title } : {}),
-      ...(author.bio ? { description: author.bio } : {}),
-      ...(personImageUrl ? { image: personImageUrl } : {}),
-      ...(sameAs.length > 0 ? { sameAs } : {}),
-      worksFor: {
-        '@type': 'Organization',
-        '@id': buildBlogOrganizationId(baseUrl),
-        name: merchant.business_name,
-        url: baseUrl,
-      },
-    },
-  };
-
-  const breadcrumbSchema = generateBreadcrumbSchema([
-    { name: merchant.business_name, url: baseUrl },
-    { name: 'Blog', url: `${baseUrl}/blog` },
-    { name: author.name, url: authorPageUrl },
-  ]);
-
-  const itemListStartPosition = (currentPage - 1) * BLOG_LISTING_PAGE_SIZE;
-  const itemListSchema =
-    posts.length > 0
-      ? {
-          '@context': 'https://schema.org',
-          '@type': 'ItemList',
-          name: `Articles by ${author.name}`,
-          numberOfItems: totalPosts,
-          itemListElement: posts.map((post, index) => ({
-            '@type': 'ListItem',
-            position: itemListStartPosition + index + 1,
-            url: `${baseUrl}/blog/${post.slug}`,
-            name: post.title,
-          })),
-        }
-      : null;
+  const { breadcrumbSchema, itemListSchema, profilePageSchema } =
+    buildBlogAuthorSchemas({
+      author,
+      authorPageUrl,
+      baseUrl,
+      currentPage,
+      merchantBusinessName: merchant.business_name,
+      normalizedAuthorSlug,
+      personImageUrl,
+      posts,
+      sameAs,
+      totalPosts,
+    });
 
   return (
     <>

@@ -56,8 +56,7 @@ it('anchors sticky header actions on mobile without emitting mobile bottom-foote
   expect(iconLinkValues.width).toBe('2.75rem');
   expect(iconLinkValues.height).toBe('2.75rem');
   expect(desktopActionValues.gap).toBe('1.25rem');
-  expect(desktopIconLinkValues.width).toBe('auto');
-  expect(desktopIconLinkValues.height).toBe('auto');
+  expect(desktopIconLinkValues).toEqual({});
   expect(hasMobileFooterRule).toBe(false);
 });
 

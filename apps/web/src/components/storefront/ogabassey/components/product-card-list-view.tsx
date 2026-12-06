@@ -179,7 +179,7 @@ export const ProductCardListView: React.FC<ProductCardListViewProps> = ({
               <button
                 type="button"
                 onClick={handleCartClick}
-                aria-label={isAdded ? `Add another ${product.name} to cart` : `Add ${product.name} to cart`}
+                aria-label={isAdded ? `Added to cart. Add another ${product.name} to cart` : `Add ${product.name} to cart`}
                 className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-colors active:scale-95 relative overflow-visible ${isAdded ? 'bg-primary text-white' : category ? categoryStyles.cart : 'bg-gray-900 text-white md:hover:bg-primary'}`}
               >
                 {showPlusOne && (

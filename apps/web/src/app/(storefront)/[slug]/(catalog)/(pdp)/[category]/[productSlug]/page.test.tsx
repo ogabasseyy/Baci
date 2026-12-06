@@ -4386,6 +4386,7 @@ describe('[category]/[productSlug] page render', () => {
       )
     );
 
+    await waitFor(() => expect(mockProductDetailClient).toHaveBeenCalled());
     const lastProductDetailProps = mockProductDetailClient.mock.calls.at(-1);
 
     expect(lastProductDetailProps?.[0]).toEqual(
@@ -4459,6 +4460,7 @@ describe('[category]/[productSlug] page render', () => {
       )
     );
 
+    await waitFor(() => expect(mockProductDetailClient).toHaveBeenCalled());
     expect(mockProductDetailClient.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
         product: expect.objectContaining({

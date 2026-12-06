@@ -3,70 +3,23 @@
 import {
   formatImeiUsdtPrice,
   getImeiTierPriceUsdt,
-  type ImeiBrandFilter,
-  type ImeiDeviceCategory,
-  type ImeiIdentifierType,
-  type ImeiPaymentCurrency,
-  type ImeiServiceTierKey,
   isValidDeviceIdentifier,
 } from '@baci/shared/imei';
 import { Loader2, Sparkles } from 'lucide-react';
-import type React from 'react';
 import { useEffect, useId, useRef } from 'react';
 import { ImeiCheckerBrandChips } from './imei-checker-brand-chips';
 import { ImeiCheckerCurrencyToggle } from './imei-checker-currency-toggle';
 import { ImeiCheckerDeviceSearch } from './imei-checker-device-search';
 import { ImeiCheckerDeviceTabs } from './imei-checker-device-tabs';
+import type { OgabasseyImeiEntryProps } from './imei-checker-entry-types';
 import { ImeiCheckerError } from './imei-checker-error';
 import { ImeiCheckerFindImei } from './imei-checker-find-imei';
 import { ImeiCheckerHero } from './imei-checker-hero';
 import { ImeiCheckerIdentifierInput } from './imei-checker-identifier-input';
 import { ImeiCheckerPending } from './imei-checker-pending';
-import { IMEI_CHECKER_PROOF_ITEMS } from './imei-checker-proof-items';
+import { ImeiCheckerProofSection } from './imei-checker-proof-section';
 import { ImeiCheckerTierSelector } from './imei-checker-tier-selector';
 import { getDisplayTier } from './imei-checker-tiers';
-import type { ProductSuggestion } from './imei-checker-types';
-
-interface OgabasseyImeiEntryProps {
-  brand: ImeiBrandFilter;
-  canToggleServices: boolean;
-  deviceQuery: string;
-  device: ImeiDeviceCategory;
-  displayedTierKeys: readonly ImeiServiceTierKey[];
-  error: string | null;
-  fundingCurrency?: ImeiPaymentCurrency;
-  identifier: ImeiIdentifierType;
-  imei: string;
-  isLoading: boolean;
-  isPending: boolean;
-  needsSignIn?: boolean;
-  needsWalletFunding: boolean;
-  /** Set when the parent already committed the IMEI LCP hero. */
-  omitHero?: boolean;
-  onCheck: (event: React.FormEvent) => void;
-  onDeviceQueryChange: (value: string) => void;
-  onDeviceSearchFocus: () => void;
-  onImeiChange: (value: string) => void;
-  onSelectBrand: (brand: ImeiBrandFilter) => void;
-  onSelectDevice: (device: ImeiDeviceCategory) => void;
-  onSelectDeviceSuggestion: (device: ProductSuggestion) => void;
-  onSelectTier: (tier: ImeiServiceTierKey) => void;
-  onToggleServices: () => void;
-  paymentCurrency?: ImeiPaymentCurrency;
-  onSelectPaymentCurrency?: (currency: ImeiPaymentCurrency) => void;
-  usdtWalletEnabled?: boolean;
-  pendingPaused: boolean;
-  pendingCanResume?: boolean;
-  searchLoading: boolean;
-  selectedDeviceSuggestion: ProductSuggestion | null;
-  selectedTier: ImeiServiceTierKey | null;
-  availabilityFailed?: boolean;
-  availabilityLoading?: boolean;
-  onRetryAvailability?: () => void;
-  showAllServices: boolean;
-  showSuggestions: boolean;
-  suggestions: ProductSuggestion[];
-}
 
 export const OgabasseyImeiEntry = ({
   availabilityFailed = false,
@@ -277,25 +230,7 @@ export const OgabasseyImeiEntry = ({
 
       </div>
 
-      <div className="imei-checker-proof mx-auto mt-16 max-w-4xl">
-        <h2 className="mb-8 text-center text-xl font-bold text-gray-900">
-          Why Smart Buyers Always Verify
-        </h2>
-        <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-          {IMEI_CHECKER_PROOF_ITEMS.map(({ body, icon: Icon, title }) => (
-            <div
-              className="rounded-2xl border border-gray-100 bg-white p-6 shadow-sm"
-              key={title}
-            >
-              <div className="mb-4 flex size-12 items-center justify-center rounded-xl bg-[var(--store-primary)]/5 text-store-primary">
-                <Icon size={24} />
-              </div>
-              <h3 className="mb-2 font-bold text-gray-900">{title}</h3>
-              <p className="text-sm text-gray-500">{body}</p>
-            </div>
-          ))}
-        </div>
-      </div>
+      <ImeiCheckerProofSection />
     </div>
   );
 };

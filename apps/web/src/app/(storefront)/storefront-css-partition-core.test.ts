@@ -80,12 +80,16 @@ describe('storefront CSS partitioning (core chrome sheets)', () => {
 
   it('does not statically import storefront-core.css from the shared slug layout', () => {
     const layout = readStorefrontFile('[slug]/layout.tsx');
+    const dynamicBridge = readStorefrontFile(
+      '[slug]/storefront-layout-dynamic-bridge.tsx'
+    );
 
     expect(layout).not.toMatch(/storefront-core\.css/);
     expect(layout).not.toMatch(/storefront-lcp-copy\.css/);
     expect(layout).toContain('StorefrontLcpCopyStyle');
     expect(layout).not.toMatch(/store-not-published/);
-    expect(layout).toMatch(/unpublished-storefront/);
+    expect(dynamicBridge).not.toMatch(/store-not-published/);
+    expect(dynamicBridge).toMatch(/unpublished-storefront/);
   });
 
   it('restores storefront-core.css on commerce, content, customer, and PDP layouts', () => {

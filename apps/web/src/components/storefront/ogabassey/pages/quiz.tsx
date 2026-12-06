@@ -1,6 +1,6 @@
 'use client';
 
-import { Clock3, Gift, Trophy } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -12,11 +12,10 @@ import type {
   QuizResultResponse,
 } from '@/schemas/quiz';
 import { QUIZ_AGE_RESTRICTED_MESSAGE } from '@/schemas/quiz-age-gate-message';
-import { formatQuizDateRange } from './format-quiz-date-range';
 import { getQuizErrorMessage } from './get-quiz-error-message';
 import { QuizAgeGateModal } from './quiz-age-gate-modal';
+import { QuizEventsSection } from './quiz-events-section';
 import { QuizPlayInAppPanel } from './quiz-play-in-app-panel';
-import { getQuizStartButtonText } from './get-quiz-start-button-text';
 import {
   loadQuizEvents,
   QUIZ_FORFEIT_ANSWER,
@@ -248,62 +247,12 @@ export function OgabasseyV2Quiz({ merchantSlug }: OgabasseyV2QuizProps) {
         ) : null}
 
         {isAuthenticated &&
-        (status === 'ready' || status === 'starting') &&
-        events.length === 0 ? (
-          <section className={panel}>
-            <h2 className="text-lg font-semibold">No quiz events available.</h2>
-          </section>
-        ) : null}
-
-        {isAuthenticated &&
-        (status === 'ready' || status === 'starting') &&
-        events.length > 0 ? (
-          <section
-            aria-label="Available quiz events"
-            className="grid gap-4 md:grid-cols-2"
-          >
-            {events.map((event) => {
-              const disabled = status === 'starting' || event.status !== 'open';
-              return (
-                <article key={event.id} className={panel}>
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h2 className="text-lg font-semibold">{event.title}</h2>
-                      <p className="mt-2 flex items-center gap-2 text-sm font-medium text-store-background-text/85">
-                        <Gift
-                          aria-hidden="true"
-                          className="size-4 shrink-0 text-store-primary"
-                        />
-                        {event.prizeName}
-                      </p>
-                    </div>
-                    <span className="rounded-full bg-store-primary/10 px-3 py-1 text-xs font-semibold capitalize text-store-primary">
-                      {event.status}
-                    </span>
-                  </div>
-                  <p className="mt-4 flex items-start gap-2 text-sm leading-6 text-store-background-text/75">
-                    <Clock3
-                      aria-hidden="true"
-                      className="mt-1 size-4 shrink-0"
-                    />
-                    <span>
-                      {event.questionCount} questions.{' '}
-                      {formatQuizDateRange(event)}.
-                    </span>
-                  </p>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-label={`${getQuizStartButtonText(event, status === 'starting')} for ${event.title}`}
-                    onClick={() => void handleStart(event)}
-                    className={`mt-5 w-full ${primaryButton}`}
-                  >
-                    {getQuizStartButtonText(event, status === 'starting')}
-                  </button>
-                </article>
-              );
-            })}
-          </section>
+        (status === 'ready' || status === 'starting') ? (
+          <QuizEventsSection
+            events={events}
+            isStarting={status === 'starting'}
+            onStart={(event) => void handleStart(event)}
+          />
         ) : null}
 
         {(status === 'question' || status === 'submitting') && attempt ? (

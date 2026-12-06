@@ -1,6 +1,5 @@
 import { afterAll, afterEach, beforeEach, jest } from '@jest/globals';
 import type { Href } from 'expo-router';
-import type { ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import type { MobileTemplateConfig } from '@/lib/templates';
 
@@ -44,7 +43,7 @@ const originalRequestIdleCallback = idleGlobal.requestIdleCallback;
 type MockBlock = { props?: { id?: string }; type: string };
 
 type MockHomeFeedListProps = {
-  intro?: ReactNode;
+  nextDrop?: boolean;
   blocks: MockBlock[];
   contentBottomPadding?: number;
   onScroll?: (event: unknown) => void;

@@ -109,7 +109,7 @@ export async function placeBankTransferOrder() {
   const continueButton = screen.getByRole('button', { name: /continue to payment/i });
   await waitFor(() => expect(continueButton).toBeEnabled());
   fireEvent.click(continueButton);
-  fireEvent.click(await screen.findByText(/^Bank Transfer$/));
+  fireEvent.click(await screen.findByText(/^Pay with Bank Transfer$/));
 
   const placeOrderButton = screen
     .getAllByRole('button', { name: /place order/i })

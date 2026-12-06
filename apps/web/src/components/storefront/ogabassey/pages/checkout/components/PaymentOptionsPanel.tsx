@@ -94,8 +94,8 @@ export function PaymentOptionsPanel({
                 method="paystack"
                 paymentMethod={bankOfferModel?.selectedId || bankOfferModel?.recovery?.active ? '' : paymentMethod}
                 setPaymentMethod={setPaymentMethod}
-                title="Paystack"
-                description="Card, Bank Transfer, USSD"
+                title="Pay with Card"
+                description="Visa, Mastercard, Verve via Paystack"
                 badge={{
                   label: 'Popular',
                   className: 'bg-store-primary/10 text-store-primary',
@@ -108,8 +108,8 @@ export function PaymentOptionsPanel({
                 method="bank_transfer"
                 paymentMethod={paymentMethod}
                 setPaymentMethod={setPaymentMethod}
-                title="Bank Transfer"
-                description="Pay to a unique virtual account"
+                title="Pay with Bank Transfer"
+                description="Pay to a dedicated virtual account"
                 badge={{
                   label: 'Automatic',
                   className: 'bg-store-primary/10 text-store-primary',

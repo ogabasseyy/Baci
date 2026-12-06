@@ -1,6 +1,7 @@
 import type { ChatAutoReplyProduct } from '@/ai/chat-auto-reply';
 
-const PRODUCT_ROUTE = /^\/[a-z0-9_-]+(\/[a-z0-9_-]+\/[a-z0-9_-]+)$/i;
+const PRODUCT_ROUTE =
+  /^(\/(?:[a-z0-9_-]+\/){1,3}[a-z0-9_-]+)(?:\?arm=(?:pilot|control))?$/i;
 
 export function buildChatwootProductCardActions(
   card: ChatAutoReplyProduct,
@@ -14,7 +15,7 @@ export function buildChatwootProductCardActions(
         {
           type: 'link',
           text: 'View product',
-          uri: path[0],
+          uri: path[1],
           payload: 'baci-storefront-product',
         },
       ]
@@ -28,7 +29,7 @@ export function buildChatwootProductCardActions(
   return path && storefrontOrigin
     ? [
         ...details,
-        { type: 'link', text: 'Options', uri: `${storefrontOrigin}${path[1]}` },
+        { type: 'link', text: 'Options', uri: `${storefrontOrigin}${path[0]}` },
       ]
     : details;
 }

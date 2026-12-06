@@ -206,8 +206,8 @@ it('keeps the selected configuration on a transient price check failure', async 
   ).resolves.toBeNull();
 });
 
-it('keeps active phone references out of unrelated generic search when lookup yields no answer', async () => {
-  mock.run.mockResolvedValueOnce(null);
+it('keeps an active phone choice when the catalog is explicitly unavailable', async () => {
+  mock.run.mockResolvedValueOnce({ reply: { catalogChecked: false } });
   await expect(
     tryChatwootPhoneShopping({
       tenant,
@@ -266,7 +266,10 @@ it('skips the engine when the deadline expired or the shop is outside the rollou
   expect(mock.run).not.toHaveBeenCalled();
 });
 
-it('hands a mixed phone and accessory request back to general shopping', async () => {
+it.each([
+  'Can I get that with 128GB and a charger?',
+  'Do you have that in 128GB under $100?',
+])('preserves general handling when shopping defers %s', async (question) => {
   mock.run.mockResolvedValueOnce(null);
   await expect(
     tryChatwootPhoneShopping({
@@ -278,7 +281,7 @@ it('hands a mixed phone and accessory request back to general shopping', async (
           shoppingState: state,
         },
       ],
-      question: 'Can I get that with 128GB and a charger?',
+      question,
       deadlineMs: Date.now() + 15_000,
     })
   ).resolves.toBeNull();

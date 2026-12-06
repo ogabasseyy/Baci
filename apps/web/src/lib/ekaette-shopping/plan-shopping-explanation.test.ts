@@ -53,3 +53,13 @@ it('defers a comparison with a newly named phone to the planner', () => {
     )
   ).toBeNull();
 });
+
+it('leaves mixed criteria to the planner even when there was a previous priority', () => {
+  expect(
+    planShoppingExplanation(
+      'Why did you choose iPhone 15 for its camera and display?',
+      'Which phone do you recommend for photography?',
+      selected
+    )
+  ).toBeNull();
+});

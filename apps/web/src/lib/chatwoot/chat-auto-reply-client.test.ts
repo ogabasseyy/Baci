@@ -150,20 +150,27 @@ describe('chat auto-reply provider client', () => {
 
   it.each([
     [20, '/savings-synthetic/smartphones/iphone-13', true],
+    [20, '/smartphones/iphone-13', true],
+    [20, '/savings-synthetic/smartphones/apple/iphone-13?arm=pilot', true],
     [99, '/savings-synthetic/smartphones/iphone-13', false],
+    [null, '/savings-synthetic/smartphones/iphone-13', false],
     [20, '//unexpected.example/iphone-13', false],
   ] as const)('shows a first-party Options link for storefront-only cards (inbox %s, path %s)', async (inboxId, productPath, showLink) => {
     vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
     vi.stubEnv(
       'EKAETTE_CHATWOOT_CONTEXT_BINDINGS',
-      JSON.stringify([
-        {
-          merchantId: binding.merchantId,
-          inboxId,
-          origin: 'https://store.example.test',
-          websiteToken: 'synthetic-website-token',
-        },
-      ])
+      JSON.stringify(
+        inboxId === null
+          ? []
+          : [
+              {
+                merchantId: binding.merchantId,
+                inboxId,
+                origin: 'https://store.example.test',
+                websiteToken: 'synthetic-website-token',
+              },
+            ]
+      )
     );
     const fetchMock = stubFetch(() => ({ body: {} }));
     await postAssistantMessage(binding, {
@@ -192,7 +199,7 @@ describe('chat auto-reply provider client', () => {
             {
               type: 'link',
               text: 'Options',
-              uri: 'https://store.example.test/smartphones/iphone-13',
+              uri: `https://store.example.test${productPath}`,
             },
           ]
         : []

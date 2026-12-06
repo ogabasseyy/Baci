@@ -70,7 +70,7 @@ export async function tryChatwootPhoneShopping(input: {
   } catch {
     return failure;
   }
-  if (!turn) return failure;
+  if (!turn) return signal.aborted ? failure : null;
   if (turn.reply.catalogChecked === false)
     return failure ?? { ok: false, reason: 'unavailable' };
   const cards = turn.reply.events

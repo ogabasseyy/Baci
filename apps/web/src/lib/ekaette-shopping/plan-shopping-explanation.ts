@@ -29,6 +29,8 @@ export function planShoppingExplanation(
   if (selected.length !== 1) return null;
 
   const currentTopic = getOgabasseyPhoneSpecTopic(current);
+  // A mixed or excluded topic must go through the planner. A short follow-up
+  // with no stated topic can reuse the prior criterion.
   if (currentTopic === null) return null;
   const topic = currentTopic ?? getOgabasseyPhoneSpecTopic(previousQuestion);
   const priority = (

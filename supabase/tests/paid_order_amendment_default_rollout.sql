@@ -32,7 +32,9 @@ BEGIN
   IF has_function_privilege('authenticated', 'private.default_merchant_recorded_amendment_scenarios()', 'EXECUTE')
     OR has_function_privilege('service_role', 'private.default_merchant_recorded_amendment_scenarios()', 'EXECUTE')
     OR has_function_privilege('authenticated', 'private.effective_paid_order_amendment_config(uuid)', 'EXECUTE')
-    OR has_function_privilege('service_role', 'private.effective_paid_order_amendment_config(uuid)', 'EXECUTE') THEN
+    OR has_function_privilege('service_role', 'private.effective_paid_order_amendment_config(uuid)', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'private.upgrade_active_legacy_paid_order_amendment_configs()', 'EXECUTE')
+    OR has_function_privilege('service_role', 'private.upgrade_active_legacy_paid_order_amendment_configs()', 'EXECUTE') THEN
     RAISE EXCEPTION 'private default amendment config helpers are over-exposed';
   END IF;
 
@@ -127,6 +129,12 @@ BEGIN
       SELECT 1 FROM private.paid_order_amendment_config c
       WHERE c.merchant_id = v_merchant_a AND c.enabled AND c.version = 1
         AND cardinality(c.scenarios) = 9
+        AND NOT c.checkout_capture_enabled
+        AND NOT c.integration_wallet_checkout
+        AND NOT c.automated_paystack_refunds
+        AND NOT c.verified_cash_pos_enabled
+        AND NOT c.staff_tender_enabled
+        AND NOT c.verified_credit_direct_refunds_enabled
     ) THEN
     RAISE EXCEPTION 'confirm did not settle or materialize default config row: %', v_summary_a;
   END IF;
@@ -181,13 +189,37 @@ BEGIN
     RAISE EXCEPTION 'disabled merchant B original document returned unexpected pricing marker';
   END IF;
 
-  -- 4. Explicit legacy override row takes precedence over the default.
-  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios)
-  VALUES (v_merchant_c,1,true,ARRAY['paystack_integration_wallet:product_scalar:equal']);
+  -- 4. Explicit legacy override row takes precedence over the default, and the
+  --    backfill helper preserves idle enabled=false kill-switch rows (merchant B)
+  --    while upgrading idle active legacy rows (merchant C).
+  INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios,checkout_capture_enabled)
+  VALUES (v_merchant_c,1,true,ARRAY['paystack_integration_wallet:product_scalar:equal'],true);
 
   PERFORM set_config('request.jwt.claim.sub',v_owner_c::text,true);
   IF public.read_paid_order_amendment_workspace(v_order_c)->>'canStart' IS DISTINCT FROM 'false' THEN
     RAISE EXCEPTION 'explicit legacy config row fell back to merchant_recorded default';
+  END IF;
+
+  PERFORM private.upgrade_active_legacy_paid_order_amendment_configs();
+
+  IF NOT EXISTS (
+    SELECT 1 FROM private.paid_order_amendment_config c
+    WHERE c.merchant_id = v_merchant_b AND NOT c.enabled AND c.version = 1
+      AND cardinality(c.scenarios) = 0
+  ) THEN
+    RAISE EXCEPTION 'upgrade helper modified an explicit enabled=false kill-switch row';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM private.paid_order_amendment_config c
+    WHERE c.merchant_id = v_merchant_c AND c.enabled AND c.version = 2
+      AND cardinality(c.scenarios) = 9
+      AND private.merchant_recorded_amendments_enabled(c.scenarios)
+      AND NOT c.checkout_capture_enabled AND NOT c.integration_wallet_checkout
+  ) THEN
+    RAISE EXCEPTION 'upgrade helper did not migrate idle active legacy row to merchant_recorded';
+  END IF;
+  IF public.read_paid_order_amendment_workspace(v_order_c)->>'canStart' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'upgraded legacy merchant C did not advertise canStart=true';
   END IF;
 END;
 $$;

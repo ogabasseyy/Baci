@@ -52,42 +52,52 @@ $$;
 REVOKE ALL ON FUNCTION private.effective_paid_order_amendment_config(uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 
--- Upgrade any existing paused or legacy-pilot merchant config row that has no
+-- Upgrade any existing active legacy-pilot merchant config row that has no
 -- open legacy amendment, checkout claim, capture exception, unallocated bank
--- evidence, or pending offline disbursement.
-UPDATE private.paid_order_amendment_config c
-SET enabled = true,
-    version = c.version + 1,
-    scenarios = private.default_merchant_recorded_amendment_scenarios(),
-    checkout_capture_enabled = false,
-    integration_wallet_checkout = false
-WHERE (NOT c.enabled OR NOT private.merchant_recorded_amendments_enabled(c.scenarios))
-  AND NOT EXISTS (
-    SELECT 1 FROM private.paid_order_amendments a
-    WHERE a.merchant_id = c.merchant_id
-      AND a.settlement_route <> 'merchant_recorded'
-      AND (a.state IN ('awaiting_payment', 'awaiting_refund') OR a.hold_fulfillment)
-  )
-  AND NOT EXISTS (
-    SELECT 1 FROM private.paid_order_checkout_claims cl
-    JOIN public.orders o ON o.id = cl.order_id
-    WHERE o.merchant_id = c.merchant_id
-  )
-  AND NOT EXISTS (
-    SELECT 1 FROM private.paid_order_checkout_capture_exceptions ex
-    JOIN public.orders o ON o.id = ex.order_id
-    WHERE o.merchant_id = c.merchant_id AND ex.returned_at IS NULL
-  )
-  AND NOT EXISTS (
-    SELECT 1 FROM private.paid_order_bank_evidence e
-    WHERE e.merchant_id = c.merchant_id
-      AND (e.allocation IS NULL OR e.allocation = 'unapplied')
-  )
-  AND NOT EXISTS (
-    SELECT 1 FROM private.paid_order_offline_disbursements d
-    JOIN public.orders o ON o.id = d.order_id
-    WHERE o.merchant_id = c.merchant_id AND d.evidence_id IS NULL
-  );
+-- evidence, or pending offline disbursement. Explicit enabled = false kill-switch
+-- overrides and empty-scenario capture-only rows are preserved untouched.
+CREATE FUNCTION private.upgrade_active_legacy_paid_order_amendment_configs()
+RETURNS void LANGUAGE sql SET search_path = '' AS $$
+  UPDATE private.paid_order_amendment_config c
+  SET enabled = true,
+      version = c.version + 1,
+      scenarios = private.default_merchant_recorded_amendment_scenarios(),
+      checkout_capture_enabled = false,
+      integration_wallet_checkout = false
+  WHERE c.enabled
+    AND cardinality(c.scenarios) > 0
+    AND NOT private.merchant_recorded_amendments_enabled(c.scenarios)
+    AND NOT EXISTS (
+      SELECT 1 FROM private.paid_order_amendments a
+      WHERE a.merchant_id = c.merchant_id
+        AND a.settlement_route <> 'merchant_recorded'
+        AND (a.state IN ('awaiting_payment', 'awaiting_refund') OR a.hold_fulfillment)
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM private.paid_order_checkout_claims cl
+      JOIN public.orders o ON o.id = cl.order_id
+      WHERE o.merchant_id = c.merchant_id
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM private.paid_order_checkout_capture_exceptions ex
+      JOIN public.orders o ON o.id = ex.order_id
+      WHERE o.merchant_id = c.merchant_id AND ex.returned_at IS NULL
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM private.paid_order_bank_evidence e
+      WHERE e.merchant_id = c.merchant_id
+        AND (e.allocation IS NULL OR e.allocation = 'unapplied')
+    )
+    AND NOT EXISTS (
+      SELECT 1 FROM private.paid_order_offline_disbursements d
+      JOIN public.orders o ON o.id = d.order_id
+      WHERE o.merchant_id = c.merchant_id AND d.evidence_id IS NULL
+    );
+$$;
+REVOKE ALL ON FUNCTION private.upgrade_active_legacy_paid_order_amendment_configs()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+SELECT private.upgrade_active_legacy_paid_order_amendment_configs();
 
 CREATE OR REPLACE FUNCTION private.guard_verified_funding_amendment_transactions()
 RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = '' AS $$
@@ -101,12 +111,15 @@ BEGIN
     (to_jsonb(NEW) - 'updated_at') = (to_jsonb(OLD) - 'updated_at') THEN RETURN NEW; END IF;
   IF TG_OP <> 'INSERT' THEN prior_order := OLD.order_id; END IF;
   IF TG_OP <> 'DELETE' THEN next_order := NEW.order_id; END IF;
-  -- Serialize paid-order ledger writes with confirmation, including direct writers
-  -- and merchants operating on the default merchant-recorded config.
+  -- Serialize amendable paid-order ledger writes with confirmation (acyclic
+  -- lock order: confirm takes config FOR SHARE -> advisory -> orders FOR UPDATE;
+  -- this trigger takes orders FOR UPDATE only and reads config without locking).
   PERFORM 1 FROM public.orders o WHERE o.id IN (prior_order,next_order) AND (
     EXISTS (SELECT 1 FROM private.paid_order_verified_funding f WHERE f.order_id = o.id)
     OR (
       o.payment_status = 'paid'
+      AND o.cancelled_at IS NULL
+      AND o.shipping_status IN ('pending', 'processing')
       AND EXISTS (
         SELECT 1
         FROM (SELECT (private.effective_paid_order_amendment_config(o.merchant_id)).*) c

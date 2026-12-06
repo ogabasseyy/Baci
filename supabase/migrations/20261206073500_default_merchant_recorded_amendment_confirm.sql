@@ -63,8 +63,15 @@ BEGIN
   IF NOT FOUND OR NOT private.can_access_paid_order_amendment(o.merchant_id, 'edit') THEN
     RAISE EXCEPTION 'order_not_found' USING ERRCODE = 'P0002';
   END IF;
-  INSERT INTO private.paid_order_amendment_config(merchant_id, version, enabled, scenarios)
-  VALUES (o.merchant_id, 1, true, private.default_merchant_recorded_amendment_scenarios())
+  INSERT INTO private.paid_order_amendment_config(
+    merchant_id, version, enabled, scenarios,
+    checkout_capture_enabled, integration_wallet_checkout, automated_paystack_refunds,
+    verified_cash_pos_enabled, staff_tender_enabled, verified_credit_direct_refunds_enabled
+  )
+  VALUES (
+    o.merchant_id, 1, true, private.default_merchant_recorded_amendment_scenarios(),
+    false, false, false, false, false, false
+  )
   ON CONFLICT (merchant_id) DO NOTHING;
   SELECT version, enabled INTO v_config_version, v_config_enabled
     FROM private.paid_order_amendment_config WHERE merchant_id = o.merchant_id FOR SHARE;

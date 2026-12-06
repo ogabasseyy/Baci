@@ -26,7 +26,8 @@ vi.mock('./chat-auto-reply-client', () => ({
   setConversationLabels: mocks.labels,
   getConversationSnapshot: mocks.snapshot,
 }));
-vi.mock('./prepare-product-cards', () => ({
+vi.mock('./prepare-product-cards', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./prepare-product-cards')>()),
   prepareChatwootProductCards: mocks.prepareCards,
 }));
 
@@ -188,7 +189,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
       const cards = [{ name: 'iPhone 13', slug: 'iphone-13' }];
       mocks.generate.mockImplementationOnce(async ({ deadlineMs }) => {
         await new Promise((resolve) =>
-          setTimeout(resolve, deadlineMs - Date.now())
+          setTimeout(resolve, deadlineMs - Date.now() - 20)
         );
         return {
           ok: true,
@@ -202,15 +203,15 @@ describe('runChatAutoReply rich payload forwarding', () => {
         };
       });
       mocks.prepareCards.mockImplementationOnce(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 2_800));
+        await new Promise((resolve) => setTimeout(resolve, 2_990));
         return cards;
       });
       mocks.latest.mockImplementationOnce(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        await new Promise((resolve) => setTimeout(resolve, 15_990));
         return true;
       });
       const outcome = runChatAutoReply(binding, event);
-      await vi.advanceTimersByTimeAsync(30_000);
+      await vi.advanceTimersByTimeAsync(45_000);
       expect(await outcome).toBe('replied');
       expect(mocks.post).toHaveBeenNthCalledWith(
         2,

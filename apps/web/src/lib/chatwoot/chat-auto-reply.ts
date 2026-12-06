@@ -35,7 +35,11 @@ import {
   normalizeChatEventText,
 } from './chat-event-intake';
 import { alertMerchantOfHandover } from './chat-handover-alert';
-import { prepareChatwootProductCards } from './prepare-product-cards';
+import { MERCHANT_INBOX_REQUEST_TIMEOUT_MS } from './merchant-inbox-provider-read';
+import {
+  PRODUCT_CARD_READ_BUDGET_MS,
+  prepareChatwootProductCards,
+} from './prepare-product-cards';
 
 const HANDOVER_MESSAGE =
   "Thanks for your message. I'm passing this to our team, and someone will reply here shortly.";
@@ -47,12 +51,12 @@ export type ChatAutoReplyOutcome =
   | 'failed';
 
 const HISTORY_DEADLINE_MS = 6_000;
-const WORK_DEADLINE_MS = 30_000;
-const POST_GENERATION_RESERVE_MS = 5_000; // 3s for cards and 2s to reread the conversation.
-// Bound the wait for the parallel merchant alert after moving the conversation.
+const GENERATION_WINDOW_MS = 25_000;
+// The freshness check reads conversation ownership, then the current messages.
+const POST_GENERATION_WINDOW_MS =
+  PRODUCT_CARD_READ_BUDGET_MS + 2 * MERCHANT_INBOX_REQUEST_TIMEOUT_MS + 500;
 const HANDOVER_ALERT_DEADLINE_MS = 5_000;
 
-/** Labels are merged against the live list, never the webhook's old copy. */
 async function updateLabels(
   binding: ChatAutoReplyBinding,
   conversationId: number,
@@ -63,8 +67,6 @@ async function updateLabels(
   // The provider replaces the whole list, so without a live read a write
   // could silently drop someone else's label: skip it instead.
   if (!live) return false;
-  // A person who took over meanwhile (their reply moved it out of pending)
-  // keeps the conversation and its label.
   if (options.onlyIfAssistantOwns && live.status !== 'pending') return true;
   return setConversationLabels(binding, {
     conversationId,
@@ -72,7 +74,6 @@ async function updateLabels(
   });
 }
 
-/** True only while the conversation is still the assistant's (pending). */
 async function isStillPending(
   binding: ChatAutoReplyBinding,
   conversationId: number
@@ -148,11 +149,7 @@ function needsHandover(draft: ChatAutoReply): string | null {
   return null;
 }
 
-/**
- * Answers one customer message as the store's assistant, or hands the
- * conversation to a person. Never throws: the webhook has already been
- * acknowledged, so a failure here only means the customer waits for a person.
- */
+/** Replies in a pending conversation or hands it over to staff. */
 export async function runChatAutoReply(
   binding: ChatAutoReplyBinding,
   event: ChatWebhookMessageCreated
@@ -177,8 +174,7 @@ export async function runChatAutoReply(
   const question = (event.content ?? '')
     .trim()
     .slice(0, CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH);
-  const generationDeadline =
-    Date.now() + WORK_DEADLINE_MS - POST_GENERATION_RESERVE_MS;
+  const generationDeadline = Date.now() + GENERATION_WINDOW_MS;
   const work = await withDeadline(
     (async () => {
       const history = await withDeadline(
@@ -186,13 +182,18 @@ export async function runChatAutoReply(
         HISTORY_DEADLINE_MS,
         []
       );
-      const generated = await generateChatAutoReply({
-        merchantId: binding.merchantId,
-        conversationId,
-        question,
-        history,
-        deadlineMs: generationDeadline,
-      });
+      const generated = await withDeadline(
+        generateChatAutoReply({
+          merchantId: binding.merchantId,
+          conversationId,
+          question,
+          history,
+          deadlineMs: generationDeadline,
+        }),
+        Math.max(0, generationDeadline - Date.now()),
+        null
+      );
+      if (!generated) return null;
       const cards =
         generated.ok && generated.storeSlug && generated.cards?.length
           ? await prepareChatwootProductCards(
@@ -208,7 +209,7 @@ export async function runChatAutoReply(
       );
       return { generated, latest, cards };
     })().catch(() => null),
-    WORK_DEADLINE_MS,
+    GENERATION_WINDOW_MS + POST_GENERATION_WINDOW_MS,
     null
   );
   if (!work) return handOver(binding, event, 'the assistant took too long');

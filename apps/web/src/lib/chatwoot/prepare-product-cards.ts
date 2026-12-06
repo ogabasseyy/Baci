@@ -6,7 +6,7 @@ import { createPublicClient } from '@/lib/supabase/public';
 import { projectChatwootProductCard } from './product-card-projection';
 import { resolveChatwootProductDestination } from './resolve-chatwoot-product-destination';
 
-const PUBLIC_READ_BUDGET_MS = 3_000;
+export const PRODUCT_CARD_READ_BUDGET_MS = 3_000;
 const MAX_SNAPSHOT_BYTES = 24_000;
 
 /** Only the same public fields exposed by the existing product picker. */
@@ -25,7 +25,7 @@ export async function prepareChatwootProductCards(
   try {
     const client = createPublicClient({
       clientInfo: 'baci-chatwoot-product-card',
-      signal: AbortSignal.timeout(PUBLIC_READ_BUDGET_MS),
+      signal: AbortSignal.timeout(PRODUCT_CARD_READ_BUDGET_MS),
     });
 
     const prepared = await Promise.all(

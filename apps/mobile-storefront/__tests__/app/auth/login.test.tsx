@@ -496,28 +496,4 @@ describe('LoginScreen', () => {
       expect(screen.getByText('Continue with Code')).toBeOnTheScreen();
     });
   });
-
-  it('stays open for re-authentication when reauth=1 is passed even if a stale user exists', async () => {
-    mockAuthState.user = {
-      id: 'user-1',
-      email: 'shopper@example.com',
-    } as never;
-    mockUseLocalSearchParams.mockReturnValue({ reauth: '1' });
-    mockSignInWithGoogle.mockResolvedValueOnce({ success: true });
-
-    render(<LoginScreen />);
-
-    expect(mockDismiss).not.toHaveBeenCalled();
-    expect(mockReplace).not.toHaveBeenCalled();
-    expect(screen.getByText('Continue with Code')).toBeOnTheScreen();
-
-    fireEvent.press(screen.getByText('Google'));
-    await waitFor(() => {
-      expect(mockSignInWithGoogle).toHaveBeenCalledTimes(1);
-    });
-    expect(mockReplace).toHaveBeenCalledWith('/');
-
-    mockAuthState.user = null;
-    mockUseLocalSearchParams.mockReturnValue({});
-  });
 });

@@ -10,6 +10,31 @@ import {
 } from './ogabassey-catalog-agent-budget';
 
 describe('ogabassey-catalog-agent-budget', () => {
+  it('requires a known ceiling for references and stops at a topic change', () => {
+    const first = {
+      role: 'user',
+      content: 'Show me phones under ₦400,000',
+    } as const;
+    const reference = {
+      role: 'user',
+      content: 'Show me a phone within my budget',
+    } as const;
+    expect(hasInvalidLatestBudget([reference], 'NGN')).toBe(true);
+    expect(hasInvalidLatestBudget([first, reference], 'NGN')).toBe(false);
+    expect(
+      hasInvalidLatestBudget(
+        [first, { role: 'user', content: 'Tell me a joke' }, reference],
+        'NGN'
+      )
+    ).toBe(true);
+    expect(
+      hasInvalidLatestBudget(
+        [first, { role: 'user', content: 'Show me a laptop within my budget' }],
+        'NGN'
+      )
+    ).toBe(true);
+  });
+
   it('resolves active conversation budgets, handles follow-up overrides safely, and isolates category shifts', () => {
     expect(
       resolveConversationBudgetLimit(

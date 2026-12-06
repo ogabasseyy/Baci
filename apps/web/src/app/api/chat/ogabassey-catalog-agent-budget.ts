@@ -73,7 +73,10 @@ export function hasInvalidLatestBudget(
     .at(-1);
   if (!latestUser) return false;
   const parsed = analyzeFastCatalogBudget(latestUser.content, currencyCode);
-  return parsed.hasBudget && (parsed.invalid || !parsed.price);
+  return parsed.hasBudget
+    ? parsed.invalid || !parsed.price
+    : parsed.referencesPriorBudget &&
+        !resolveConversationBudgetLimit(messages, currencyCode);
 }
 
 export function resolveConversationBudgetLimit(
@@ -104,14 +107,18 @@ export function resolveConversationBudgetLimit(
 
   const latestGroup =
     knownTopicGroup ?? detectProductTopicGroup(latestUser.content);
-  const hasContinuationCue = CONTINUATION_FOLLOW_UP_CUE.test(
-    latestUser.content
-  );
+  const hasContinuationCue =
+    CONTINUATION_FOLLOW_UP_CUE.test(latestUser.content) ||
+    latestBudget.referencesPriorBudget;
 
   let activeGroup = latestGroup;
   for (let i = userMessages.length - 2; i >= 0; i -= 1) {
     const priorContent = userMessages[i].content;
-    if (knownTopicGroup && isIndependentTopic(priorContent)) return undefined;
+    if (
+      (knownTopicGroup || latestBudget.referencesPriorBudget) &&
+      isIndependentTopic(priorContent)
+    )
+      return undefined;
     const detectedGroup =
       detectProductTopicGroup(priorContent) ??
       (knownTopicGroup === 'phone' &&

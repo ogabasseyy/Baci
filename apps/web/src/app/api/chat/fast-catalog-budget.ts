@@ -164,12 +164,14 @@ export function analyzeFastCatalogBudget(
   price?: { amount: number; exclusive: boolean };
   searchText: string;
   hasBudget: boolean;
+  referencesPriorBudget: boolean;
   invalid: boolean;
   ambiguousMax: boolean;
   ambiguousCurrency: boolean;
   unsupportedCurrency: boolean;
 } {
-  const spans: Array<{ start: number; end: number }> = [];
+  const { cues, referenceSpans } = getFastCatalogBudgetCues(text);
+  const spans = [...referenceSpans];
   let price: { amount: number; exclusive: boolean } | undefined;
   let hasBudget = false;
   let invalid = false;
@@ -178,7 +180,7 @@ export function analyzeFastCatalogBudget(
   let ambiguousCurrency = false;
   let unsupportedCurrency = false;
 
-  for (const { amountSpan, phrase, start } of getFastCatalogBudgetCues(text)) {
+  for (const { amountSpan, phrase, start } of cues) {
     const tail = text.slice(start + phrase.length);
     const prefixCurrency = currencyToken(tail);
     const amountTail = tail.slice(prefixCurrency?.length ?? 0);
@@ -222,8 +224,7 @@ export function analyzeFastCatalogBudget(
       continue;
     }
     hasBudget = true;
-    // A later explicit budget supersedes an earlier invalid one, including
-    // when the customer answers a clarification in a subsequent message.
+    // A later stated amount supersedes an incomplete budget.
     price = undefined;
     invalid = false;
     unsupportedCurrency = false;
@@ -281,7 +282,7 @@ export function analyzeFastCatalogBudget(
 
   const fragments: string[] = [];
   let end = 0;
-  for (const span of spans) {
+  for (const span of spans.sort((left, right) => left.start - right.start)) {
     fragments.push(text.slice(end, span.start), ' ');
     end = span.end;
   }
@@ -290,6 +291,7 @@ export function analyzeFastCatalogBudget(
     price,
     searchText: fragments.join(''),
     hasBudget,
+    referencesPriorBudget: referenceSpans.length > 0,
     invalid: invalid || hasRange,
     ambiguousMax,
     ambiguousCurrency,

@@ -6,6 +6,7 @@ import {
   parseCatalogContinuation,
 } from './fast-catalog-continuation';
 import * as catalogLanguage from './fast-catalog-language';
+import { resolveConversationBudgetLimit } from './ogabassey-catalog-agent-budget';
 
 export interface FastCatalogCategory {
   id: string;
@@ -76,7 +77,6 @@ function searchText(text: string): string {
     .trim()
     .slice(0, 120);
 }
-
 export function interpretFastCatalogIntent(
   userMessages: string[],
   categories: FastCatalogCategory[],
@@ -188,11 +188,10 @@ export function interpretFastCatalogIntent(
   if (latestBudget.invalid || contextualBudget.invalid)
     return { kind: 'clarify' };
   if (
-    catalogLanguage.isRelativePriceRequest(latest) &&
-    latestBudget.price === undefined
+    (latestBudget.hasBudget ||
+      catalogLanguage.isRelativePriceRequest(latest)) &&
+    !latestBudget.price
   )
-    return { kind: 'clarify' };
-  if (latestBudget.hasBudget && latestBudget.price === undefined)
     return { kind: 'clarify' };
   if (contextualBudget.ambiguousMax)
     return { kind: 'clarify', reason: 'max-budget' };
@@ -205,7 +204,17 @@ export function interpretFastCatalogIntent(
     catalogLanguage.hasCompoundPlusModel(text)
   )
     return { kind: 'clarify', reason: 'product-type' };
-  const priceLimit = latestBudget.price ?? contextualBudget.price;
+  const priceLimit =
+    latestBudget.price ??
+    contextualBudget.price ??
+    (contextualBudget.referencesPriorBudget
+      ? resolveConversationBudgetLimit(
+          userMessages.map((content) => ({ role: 'user', content })),
+          currencyCode ?? 'NGN'
+        )
+      : undefined);
+  if (contextualBudget.referencesPriorBudget && !priceLimit)
+    return { kind: 'clarify' };
   const wirelessEarbudsOnly =
     category?.slug.toLowerCase() === 'earbuds' &&
     /\b(?:wireless|bluetooth)\b/i.test(text);

@@ -26,6 +26,16 @@ const cheaperPhone = {
   price: 450000,
 };
 
+it('asks for the ceiling before looking up a phone within an unknown budget', async () => {
+  const reply = await answerPhoneShopping({
+    messages: [user('Show me an iPhone 16 within my budget')],
+    currency: 'NGN',
+    search: async () => [expensivePhone],
+    inspect: async () => null,
+  });
+  expect(reply).toEqual({ events: [], text: 'What is your maximum budget?' });
+});
+
 it.each([
   'Which has the better camera?',
   'Which is in stock?',

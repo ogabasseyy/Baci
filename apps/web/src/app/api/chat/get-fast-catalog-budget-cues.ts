@@ -16,27 +16,30 @@ const BUDGET_RESTATEMENT = new RegExp(
 
 export function getFastCatalogBudgetCues(text: string) {
   if (isStandaloneNairaBudget(text)) {
-    return [
-      {
-        phrase: '',
-        start: 0,
-        amountSpan: () => ({ start: 0, end: text.length }),
-      },
-    ];
+    return {
+      referenceSpans: [],
+      cues: [
+        {
+          phrase: '',
+          start: 0,
+          amountSpan: () => ({ start: 0, end: text.length }),
+        },
+      ],
+    };
   }
-  const references = [...text.matchAll(EXISTING_BUDGET_REFERENCE)].filter(
-    ({ 0: reference, index }) =>
-      !BUDGET_RESTATEMENT.test(text.slice(index + reference.length))
+  const referenceSpans = [...text.matchAll(EXISTING_BUDGET_REFERENCE)].flatMap(
+    ({ 0: reference, index: start }) => {
+      const end = start + reference.length;
+      return BUDGET_RESTATEMENT.test(text.slice(end)) ? [] : [{ start, end }];
+    }
   );
-  return [...text.matchAll(BUDGET_CUE)].flatMap((match) => {
+  const cues = [...text.matchAll(BUDGET_CUE)].flatMap((match) => {
     const [phrase] = match;
     const start = match.index;
     const amountStart = start + phrase.length;
     if (
-      references.some(
-        (reference) =>
-          start >= reference.index &&
-          start < reference.index + reference[0].length
+      referenceSpans.some(
+        (reference) => start >= reference.start && start < reference.end
       )
     )
       return [];
@@ -55,4 +58,5 @@ export function getFastCatalogBudgetCues(text: string) {
       },
     ];
   });
+  return { cues, referenceSpans };
 }

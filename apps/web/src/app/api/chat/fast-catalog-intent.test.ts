@@ -117,6 +117,15 @@ describe('interpretFastCatalogIntent', () => {
     ).toMatchObject({ kind: 'clarify' });
   });
 
+  it('uses the earlier ceiling when a shopper refers to their budget', () => {
+    expect(
+      interpretFastCatalogIntent(
+        ['Show me phones under ₦400,000', 'Show me a phone within my budget'],
+        categories
+      )
+    ).toMatchObject({ kind: 'search', query: '', maxPrice: 400_000 });
+  });
+
   it('uses the previous shopping request when a customer follows up with a budget', () => {
     expect(
       interpretFastCatalogIntent(['Show me laptops', 'Under 500k'], categories)

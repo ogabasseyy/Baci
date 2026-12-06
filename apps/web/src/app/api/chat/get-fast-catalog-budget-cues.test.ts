@@ -58,6 +58,9 @@ it.each([
   'Show me phones within my budget Pixel 8',
   'Show me phones within my budget S24',
   'Show me phones within my budget, S24',
+  'Show laptops within my budget 14-inch',
+  'Show laptops within my budget 14 inch',
+  'Show laptops within my budget 14”',
 ])('retains the existing budget across additional wording: %s', (question) => {
   expect(getFastCatalogBudgetCues(question)).toMatchObject({
     cues: [],

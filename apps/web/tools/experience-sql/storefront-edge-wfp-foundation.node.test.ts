@@ -1,0 +1,159 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { experienceSqlFixture } from './fixture.ts';
+
+const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
+
+test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* audit_logs and resolves edge routing under anon', async () => {
+  assert.equal(
+    process.env.BACI_BUILDER_LOCAL_PG,
+    '1',
+    'BACI_BUILDER_LOCAL_PG must be 1'
+  );
+  const f = await experienceSqlFixture();
+  try {
+    await f.pool.query(
+      readFileSync(
+        join(
+          REPO_ROOT,
+          'supabase/migrations/20261024072905_experience_private_foundation.sql'
+        ),
+        'utf8'
+      )
+    );
+    await f.pool.query(`
+      ALTER TABLE public.merchants ADD COLUMN IF NOT EXISTS slug text;
+      CREATE TABLE IF NOT EXISTS public.domains (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        merchant_id uuid NOT NULL REFERENCES public.merchants(id),
+        domain text NOT NULL,
+        domain_type text NOT NULL,
+        status text NOT NULL DEFAULT 'active',
+        is_primary boolean DEFAULT false
+      );
+      CREATE TABLE IF NOT EXISTS public.audit_logs (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        "timestamp" timestamptz NOT NULL DEFAULT now(),
+        user_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+        merchant_id uuid REFERENCES public.merchants(id),
+        action text NOT NULL,
+        resource_type text NOT NULL,
+        resource_id text NOT NULL,
+        changes jsonb,
+        status text NOT NULL,
+        error_message text
+      );
+    `);
+
+    await f.pool.query(
+      readFileSync(
+        join(
+          REPO_ROOT,
+          'supabase/migrations/20261206211500_storefront_edge_wfp_foundation.sql'
+        ),
+        'utf8'
+      )
+    );
+
+    const ownerId = '11111111-1111-4111-8111-111111111111';
+    const merchantId = '22222222-2222-4222-8222-222222222222';
+    const unpubMerchantId = '33333333-3333-4333-8333-333333333333';
+    const pendingDomainMerchantId = '44444444-4444-4444-8444-444444444444';
+    const switchedIso = '2026-12-06T12:00:00.000Z';
+    await f.pool.query(
+      `INSERT INTO auth.users (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`,
+      [ownerId]
+    );
+    await f.pool.query(
+      `INSERT INTO public.merchants (id, slug, is_published, custom_storefront_edge_enabled)
+       VALUES
+         ($1, 'orbit-gadgets', true, true),
+         ($2, 'draft-store', false, true),
+         ($3, 'pending-domain-store', true, true)`,
+      [merchantId, unpubMerchantId, pendingDomainMerchantId]
+    );
+    await f.pool.query(
+      `INSERT INTO public.domains (merchant_id, domain, domain_type, status, is_primary, edge_switched_at)
+       VALUES
+         ($1, 'orbit.example', 'custom', 'active', true, $2),
+         ($3, 'pending.example', 'custom', 'pending', true, $2)`,
+      [merchantId, switchedIso, pendingDomainMerchantId]
+    );
+
+    // 1. anon role resolves scalar routing projection and filters unpublished / inactive domains
+    const client = await f.pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SET LOCAL ROLE anon');
+      const resolved = await client.query(
+        `SELECT custom_domain, edge_enabled, edge_switched_at
+           FROM public.resolve_storefront_edge_routing('orbit-gadgets')`
+      );
+      const unpublished = await client.query(
+        `SELECT custom_domain, edge_enabled, edge_switched_at
+           FROM public.resolve_storefront_edge_routing('draft-store')`
+      );
+      const pendingDomain = await client.query(
+        `SELECT custom_domain, edge_enabled, edge_switched_at
+           FROM public.resolve_storefront_edge_routing('pending-domain-store')`
+      );
+      await client.query('COMMIT');
+      assert.equal(resolved.rows.length, 1);
+      assert.equal(resolved.rows[0].custom_domain, 'orbit.example');
+      assert.equal(resolved.rows[0].edge_enabled, true);
+      assert.ok(resolved.rows[0].edge_switched_at);
+      assert.equal(unpublished.rows.length, 0);
+      assert.equal(pendingDomain.rows.length, 1);
+      assert.equal(pendingDomain.rows[0].custom_domain, null);
+    } finally {
+      client.release();
+    }
+
+    // 2. storefront_worker_* audit_logs rows are strictly append-only (UPDATE and DELETE rejected)
+    const inserted = await f.pool.query(
+      `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, status)
+       VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_test_1', 'success')
+       RETURNING id`,
+      [ownerId, merchantId]
+    );
+    const workerAuditId = inserted.rows[0].id as string;
+
+    await assert.rejects(
+      () =>
+        f.pool.query(
+          `UPDATE public.audit_logs SET status = 'tampered' WHERE id = $1`,
+          [workerAuditId]
+        ),
+      /append-only/
+    );
+    await assert.rejects(
+      () =>
+        f.pool.query(`DELETE FROM public.audit_logs WHERE id = $1`, [
+          workerAuditId,
+        ]),
+      /append-only/
+    );
+
+    // 3. Unrelated audit_logs rows cannot be mutated into storefront_worker_* records
+    const otherInserted = await f.pool.query(
+      `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, status)
+       VALUES ($1, $2, 'other_action', 'other_resource', 'r1', 'success')
+       RETURNING id`,
+      [ownerId, merchantId]
+    );
+    const otherId = otherInserted.rows[0].id as string;
+    await assert.rejects(
+      () =>
+        f.pool.query(
+          `UPDATE public.audit_logs SET action = 'storefront_worker_rollback' WHERE id = $1`,
+          [otherId]
+        ),
+      /append-only/
+    );
+  } finally {
+    await f.close();
+  }
+});

@@ -2,6 +2,10 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { getCustomDomainForSlug } from '@/lib/domain-cache-simple';
 import { buildSubdomainApiResponse } from '@/lib/proxy/api-alias';
 import {
+  buildReversibleEdgeStorefrontRedirect,
+  getEdgeStorefrontRoutingForSlug,
+} from '@/lib/proxy/edge-storefront-routing';
+import {
   extractLocalhostSubdomain,
   extractSubdomain,
   isLocalhost,
@@ -150,19 +154,30 @@ async function runSubdomainRoutingInternal(
     !isTrustedPlatformCommercePath(pathname) &&
     (request.method === 'GET' || request.method === 'HEAD')
   ) {
-    const customDomain = await getCustomDomainForSlug(subdomain);
+    const [customDomain, edgeRouting] = await Promise.all([
+      getCustomDomainForSlug(subdomain),
+      getEdgeStorefrontRoutingForSlug(subdomain),
+    ]);
+    const effectiveDomain = customDomain ?? edgeRouting.customDomain;
     const terms = buildLegacyTermsAliasRedirectResponse(
       request,
       pathname,
-      customDomain ?? undefined
+      effectiveDomain ?? undefined
     );
     if (terms) return terms;
-    if (customDomain) {
-      return NextResponse.redirect(
-        `https://${customDomain}${pathname}${request.nextUrl.search}`,
-        301
-      );
-    }
+    const edgeOrDomainRedirect = buildReversibleEdgeStorefrontRedirect({
+      request,
+      subdomain,
+      pathname,
+      customDomain: effectiveDomain,
+      edgeEnabled: edgeRouting.edgeEnabled,
+      lookupFailed: edgeRouting.lookupFailed,
+      isMachineOrSitemapPath:
+        isPublicMachineReadablePath(pathname) ||
+        pathname === STOREFRONT_ROOT_SITEMAP_PATH ||
+        pathname.endsWith('.md'),
+    });
+    if (edgeOrDomainRedirect) return edgeOrDomainRedirect;
   } else {
     const terms = buildLegacyTermsAliasRedirectResponse(request, pathname);
     if (terms) return terms;

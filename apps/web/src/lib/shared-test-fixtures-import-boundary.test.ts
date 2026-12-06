@@ -26,6 +26,7 @@ const allScanRoots = [
   join(repoRoot, 'packages/shared/src'),
   join(repoRoot, 'packages/tiktok-business'),
   join(repoRoot, 'apps/cloudflare-evidence-qualification-worker'),
+  join(repoRoot, 'apps/storefront-edge-platform'),
 ];
 const scanRoots = allScanRoots;
 // Missing roots must fail loudly, not silently shrink the scan.

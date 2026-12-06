@@ -1,0 +1,68 @@
+import { describe, expect, it } from 'vitest';
+import {
+  parseIncomingStorefrontHost,
+  validateTenantEdgeDescriptor,
+} from './tenant-routing';
+
+const DOMAINS = {
+  isolatedStoreDomain: 'mybaci.store',
+  previewDomain: 'baci-preview.com',
+};
+
+describe('tenant-routing', () => {
+  it('parses isolated, preview, and custom-domain hosts while rejecting apex and multi-level subdomains', () => {
+    expect(
+      parseIncomingStorefrontHost('orbit-gadgets.mybaci.store:443', DOMAINS)
+    ).toEqual({ hostKind: 'isolated', slug: 'orbit-gadgets' });
+
+    expect(
+      parseIncomingStorefrontHost(
+        'orbit-gadgets--a1b2c3d4.baci-preview.com',
+        DOMAINS
+      )
+    ).toEqual({
+      hostKind: 'preview',
+      slug: 'orbit-gadgets',
+      previewBuildPrefix: 'a1b2c3d4',
+    });
+
+    expect(parseIncomingStorefrontHost('ogabassey.com', DOMAINS)).toEqual({
+      hostKind: 'custom-domain',
+      hostname: 'ogabassey.com',
+    });
+
+    expect(parseIncomingStorefrontHost('mybaci.store', DOMAINS)).toBeNull();
+    expect(parseIncomingStorefrontHost('a.b.mybaci.store', DOMAINS)).toBeNull();
+  });
+
+  it('validates tenant descriptors fail-closed against malformed UUIDs, digests, or script names', () => {
+    const valid = validateTenantEdgeDescriptor({
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantSlug: 'orbit-gadgets',
+      scriptName: 'storefront_orbit_1',
+      buildDigest: 'a'.repeat(64),
+      claimedRoutes: ['/', '/products/:slug'],
+      edgeSwitchedAt: '2026-12-06T00:00:00Z',
+    });
+    expect(valid?.merchantSlug).toBe('orbit-gadgets');
+    expect(typeof valid?.edgeSwitchedAtMs).toBe('number');
+
+    expect(
+      validateTenantEdgeDescriptor({
+        merchantId: 'not-a-uuid',
+        merchantSlug: 'orbit-gadgets',
+        scriptName: 'storefront_orbit_1',
+        buildDigest: 'a'.repeat(64),
+      })
+    ).toBeNull();
+
+    expect(
+      validateTenantEdgeDescriptor({
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        merchantSlug: 'orbit-gadgets',
+        scriptName: '../escape',
+        buildDigest: 'a'.repeat(64),
+      })
+    ).toBeNull();
+  });
+});

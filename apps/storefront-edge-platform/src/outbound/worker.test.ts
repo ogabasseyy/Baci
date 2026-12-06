@@ -1,0 +1,186 @@
+import { createServer } from 'node:http';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
+import { Miniflare } from 'miniflare';
+import { describe, expect, it } from 'vitest';
+
+const here = dirname(fileURLToPath(import.meta.url));
+const MERCHANT_A = '11111111-1111-4111-8111-111111111111';
+const PRODUCT_1 = '22222222-2222-4222-8222-222222222222';
+const VARIANT_1 = '33333333-3333-4333-8333-333333333333';
+
+async function bundleOutboundWorker(): Promise<string> {
+  const result = await build({
+    entryPoints: [join(here, 'worker.ts')],
+    bundle: true,
+    format: 'esm',
+    platform: 'neutral',
+    target: 'es2023',
+    write: false,
+  });
+  return result.outputFiles[0]?.text ?? '';
+}
+
+describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
+  it('blocks external SSRF egress, pins p_merchant_id to env.merchantId, and runs Strategy B MISS -> HIT -> OVERLAY', async () => {
+    let availabilityGen = 1;
+    let inStockState = true;
+    const rpcCalls: Array<{ rpc: string; body: Record<string, unknown> }> = [];
+
+    const mockSupabase = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const c of req) chunks.push(Buffer.from(c));
+      const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<
+        string,
+        unknown
+      >;
+      const rpc = (req.url ?? '').replace('/rest/v1/rpc/', '');
+      rpcCalls.push({ rpc, body });
+
+      if (rpc === 'get_edge_storefront_availability') {
+        const ids = Array.isArray(body.p_product_ids) ? body.p_product_ids : [];
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            merchantId: body.p_merchant_id,
+            generation: 1,
+            availabilityGeneration: availabilityGen,
+            products:
+              ids.length === 0
+                ? []
+                : [
+                    {
+                      id: PRODUCT_1,
+                      inStock: inStockState,
+                      available: inStockState,
+                      has_variants: true,
+                      requiresVariant: true,
+                      variants: [
+                        {
+                          id: VARIANT_1,
+                          inStock: inStockState,
+                          available: inStockState,
+                        },
+                      ],
+                    },
+                  ],
+          })
+        );
+        return;
+      }
+
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(
+        JSON.stringify({
+          merchantId: body.p_merchant_id,
+          generation: 1,
+          availabilityGeneration: availabilityGen,
+          products: [
+            {
+              id: PRODUCT_1,
+              slug: 'orbit-pro',
+              name: 'Orbit Pro',
+              price: 900_000,
+              priceNgn: 900_000,
+              cost_price: 600_000,
+              inStock: true,
+              available: true,
+              has_variants: true,
+              requiresVariant: true,
+              variants: [
+                {
+                  id: VARIANT_1,
+                  label: '256GB',
+                  price: 900_000,
+                  priceNgn: 900_000,
+                  cost_price: 590_000,
+                  inStock: true,
+                  available: true,
+                },
+              ],
+            },
+          ],
+          facets: { brands: [], conditions: [], totalMatches: 1 },
+        })
+      );
+    });
+
+    await new Promise<void>((resolve) =>
+      mockSupabase.listen(0, '127.0.0.1', resolve)
+    );
+    let mf: Miniflare | undefined;
+
+    try {
+      const addr = mockSupabase.address();
+      const port = typeof addr === 'object' && addr ? addr.port : 0;
+
+      mf = new Miniflare({
+        modules: [
+          {
+            type: 'ESModule',
+            path: 'worker.mjs',
+            contents: await bundleOutboundWorker(),
+          },
+        ],
+        compatibilityDate: '2026-07-29',
+        bindings: {
+          SUPABASE_URL: `http://127.0.0.1:${port}`,
+          SUPABASE_ANON_KEY: 'anon-public-key',
+          merchantId: MERCHANT_A,
+          merchantSlug: 'orbit-gadgets',
+        },
+      });
+
+      // 1. External egress is blocked fail-closed (403)
+      const ssrf = await mf.dispatchFetch('https://evil.example.com/exfil');
+      expect(ssrf.status).toBe(403);
+
+      // 2. First catalog request: MISS + spoofed ?merchantId= ignored + cost_price stripped
+      const missRes = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/search?q=orbit&merchantId=99999999-9999-4999-8999-999999999999'
+      );
+      expect(missRes.status).toBe(200);
+      expect(missRes.headers.get('x-baci-edge-cache')).toBe('MISS');
+      const missBody = await missRes.text();
+      expect(missBody).not.toContain('cost_price');
+      expect(rpcCalls.every((c) => c.body.p_merchant_id === MERCHANT_A)).toBe(
+        true
+      );
+
+      // 3. Second request at unchanged generation: HIT (no search RPC call)
+      const beforeHitCalls = rpcCalls.filter(
+        (c) => c.rpc === 'search_edge_storefront_catalog'
+      ).length;
+      const hitRes = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/search?q=orbit'
+      );
+      expect(hitRes.headers.get('x-baci-edge-cache')).toBe('HIT');
+      expect(
+        rpcCalls.filter((c) => c.rpc === 'search_edge_storefront_catalog')
+          .length
+      ).toBe(beforeHitCalls);
+
+      // 4. Stock write increments availabilityGeneration -> OVERLAY updates stock without structural re-fetch
+      availabilityGen = 2;
+      inStockState = false;
+      const overlayRes = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/search?q=orbit'
+      );
+      expect(overlayRes.headers.get('x-baci-edge-cache')).toBe('OVERLAY');
+      const overlayJson = (await overlayRes.json()) as {
+        availabilityGeneration: number;
+        products: Array<{ available: boolean }>;
+      };
+      expect(overlayJson.availabilityGeneration).toBe(2);
+      expect(overlayJson.products[0]?.available).toBe(false);
+      expect(
+        rpcCalls.filter((c) => c.rpc === 'search_edge_storefront_catalog')
+          .length
+      ).toBe(beforeHitCalls);
+    } finally {
+      if (mf) await mf.dispose();
+      await new Promise<void>((resolve) => mockSupabase.close(() => resolve()));
+    }
+  });
+});

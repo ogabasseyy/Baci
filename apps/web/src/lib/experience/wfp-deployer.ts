@@ -1,0 +1,235 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  type VerifiedWorkerRelease,
+  verifyCompiledWorkerRelease,
+} from './verify-worker-release';
+
+export type WfpDeployEnvironment = 'preview' | 'production';
+
+export const WFP_NAMESPACE_BY_ENV: Readonly<
+  Record<WfpDeployEnvironment, string>
+> = Object.freeze({
+  preview: 'baci-storefront-preview',
+  production: 'baci-storefront-prod',
+});
+
+export interface WfpWorkerUploadMetadata {
+  readonly main_module: 'worker.mjs';
+  readonly compatibility_date: '2026-07-29';
+  readonly compatibility_flags: readonly [];
+  readonly bindings: readonly [];
+  readonly limits: {
+    readonly cpu_ms: 50;
+    readonly subrequests: 8;
+  };
+  readonly tags: readonly string[];
+}
+
+export interface WfpDeployRequest {
+  accountId: string;
+  environment: WfpDeployEnvironment;
+  action?: 'deploy' | 'rollback';
+  actorUserId: string;
+  merchantId: string;
+  merchantSlug: string;
+  release: VerifiedWorkerRelease;
+  previewToken?: string;
+  prodToken?: string;
+  supabase: SupabaseClient;
+  fetchImpl?: typeof fetch;
+  uploadReleaseAsset?: (
+    key: string,
+    bytes: Uint8Array,
+    contentType: string
+  ) => Promise<void>;
+}
+
+export interface WfpDeployResult {
+  namespace: string;
+  scriptName: string;
+  buildDigest: string;
+  environment: WfpDeployEnvironment;
+}
+
+const ACCOUNT_ID_RE = /^[a-f0-9]{32}$/i;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+
+export function deriveWfpScriptName(
+  merchantId: string,
+  buildDigest: string
+): string {
+  const cleanMerchant = merchantId.replace(/-/g, '').toLowerCase().slice(0, 12);
+  const cleanDigest = buildDigest.toLowerCase().slice(0, 16);
+  const name = `sf_${cleanMerchant}_${cleanDigest}`;
+  if (!/^[a-z0-9_][a-z0-9-_]{0,62}$/.test(name)) {
+    throw new Error('WFP_INVALID_SCRIPT_NAME');
+  }
+  return name;
+}
+
+export function buildZeroBindingWfpMetadata(
+  merchantId: string,
+  buildDigest: string
+): WfpWorkerUploadMetadata {
+  const metadata: WfpWorkerUploadMetadata = Object.freeze({
+    main_module: 'worker.mjs',
+    compatibility_date: '2026-07-29',
+    compatibility_flags: Object.freeze([] as const),
+    bindings: Object.freeze([] as const),
+    limits: Object.freeze({ cpu_ms: 50, subrequests: 8 }),
+    tags: Object.freeze([
+      `merchant:${merchantId.toLowerCase()}`,
+      `digest:${buildDigest.toLowerCase().slice(0, 16)}`,
+    ]),
+  });
+
+  if (
+    !Array.isArray(metadata.bindings) ||
+    metadata.bindings.length !== 0 ||
+    'keep_bindings' in metadata ||
+    metadata.compatibility_flags.length !== 0
+  ) {
+    throw new Error('WFP_NON_ZERO_BINDINGS_FORBIDDEN');
+  }
+  return metadata;
+}
+
+function selectScopedWfpToken(
+  environment: WfpDeployEnvironment,
+  previewToken?: string,
+  prodToken?: string
+): string {
+  const prev = previewToken?.trim() ?? '';
+  const prod = prodToken?.trim() ?? '';
+  if (prev && prod && prev === prod) {
+    throw new Error('WFP_TOKEN_REUSE_FORBIDDEN');
+  }
+  const chosen = environment === 'preview' ? prev : prod;
+  if (!chosen) {
+    throw new Error(
+      environment === 'preview'
+        ? 'MISSING_CF_WFP_PREVIEW_TOKEN'
+        : 'MISSING_CF_WFP_PROD_TOKEN'
+    );
+  }
+  return chosen;
+}
+
+export async function deployStorefrontWorkerToWfp(
+  input: WfpDeployRequest
+): Promise<WfpDeployResult> {
+  if (!ACCOUNT_ID_RE.test(input.accountId)) {
+    throw new Error('WFP_INVALID_ACCOUNT_ID');
+  }
+  if (!UUID_RE.test(input.merchantId) || !UUID_RE.test(input.actorUserId)) {
+    throw new Error('WFP_INVALID_IDENTITY');
+  }
+  if (!SLUG_RE.test(input.merchantSlug)) {
+    throw new Error('WFP_INVALID_MERCHANT_SLUG');
+  }
+
+  const token = selectScopedWfpToken(
+    input.environment,
+    input.previewToken,
+    input.prodToken
+  );
+  const verified = verifyCompiledWorkerRelease(input.release);
+  const namespace = WFP_NAMESPACE_BY_ENV[input.environment];
+  const scriptName = deriveWfpScriptName(
+    input.merchantId,
+    verified.buildDigest
+  );
+  const metadata = buildZeroBindingWfpMetadata(
+    input.merchantId,
+    verified.buildDigest
+  );
+
+  if (input.uploadReleaseAsset) {
+    const enc = new TextEncoder();
+    await input.uploadReleaseAsset(
+      `releases/${input.merchantId}/${verified.buildDigest}/assets/client.js`,
+      enc.encode(verified.clientCode),
+      'application/javascript; charset=utf-8'
+    );
+    if (verified.cssCode) {
+      await input.uploadReleaseAsset(
+        `releases/${input.merchantId}/${verified.buildDigest}/assets/styles.css`,
+        enc.encode(verified.cssCode),
+        'text/css; charset=utf-8'
+      );
+    }
+  }
+
+  const form = new FormData();
+  form.append(
+    'metadata',
+    new Blob([JSON.stringify(metadata)], { type: 'application/json' })
+  );
+  form.append(
+    'worker.mjs',
+    new Blob([verified.workerCode], {
+      type: 'application/javascript+module',
+    }),
+    'worker.mjs'
+  );
+
+  const fetchFn = input.fetchImpl ?? fetch;
+  const uploadUrl = `https://api.cloudflare.com/client/v4/accounts/${input.accountId}/workers/dispatch/namespaces/${encodeURIComponent(namespace)}/scripts/${encodeURIComponent(scriptName)}`;
+  const cfRes = await fetchFn(uploadUrl, {
+    method: 'PUT',
+    headers: { authorization: `Bearer ${token}` },
+    body: form,
+  });
+
+  const auditAction =
+    input.action === 'rollback'
+      ? 'storefront_worker_rollback'
+      : input.environment === 'production'
+        ? 'storefront_worker_prod_deploy'
+        : 'storefront_worker_preview_deploy';
+
+  if (!cfRes.ok) {
+    await input.supabase.from('audit_logs').insert({
+      user_id: input.actorUserId,
+      merchant_id: input.merchantId,
+      action: auditAction,
+      resource_type: 'storefront_worker',
+      resource_id: scriptName,
+      changes: {
+        environment: input.environment,
+        namespace,
+        buildDigest: verified.buildDigest,
+      },
+      status: 'failure',
+      error_message: `Cloudflare WfP upload failed with HTTP ${cfRes.status}`,
+    });
+    throw new Error(`WFP_UPLOAD_FAILED_${cfRes.status}`);
+  }
+
+  const auditInsert = await input.supabase.from('audit_logs').insert({
+    user_id: input.actorUserId,
+    merchant_id: input.merchantId,
+    action: auditAction,
+    resource_type: 'storefront_worker',
+    resource_id: scriptName,
+    changes: {
+      environment: input.environment,
+      namespace,
+      buildDigest: verified.buildDigest,
+      merchantSlug: input.merchantSlug,
+    },
+    status: 'success',
+  });
+  if (auditInsert.error) {
+    throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
+  }
+
+  return {
+    namespace,
+    scriptName,
+    buildDigest: verified.buildDigest,
+    environment: input.environment,
+  };
+}

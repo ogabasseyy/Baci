@@ -9,6 +9,7 @@ export function experienceSqlCommands(requested = []) {
           'jobs',
           'publication',
           'edge-catalog-containment',
+          'storefront-edge-wfp-foundation',
         ].includes(v)
     )
   )
@@ -30,6 +31,7 @@ export function experienceSqlCommands(requested = []) {
         'fixture',
         'draft-approval',
         'edge-catalog-containment',
+        'storefront-edge-wfp-foundation',
       ];
   return [
     [

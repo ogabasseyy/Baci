@@ -1,0 +1,44 @@
+{
+  "name": "baci-storefront-dispatch",
+  "main": "src/dispatch/worker.ts",
+  "compatibility_date": "2026-07-29",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "dispatch_namespaces": [
+    {
+      "binding": "STOREFRONT_PROD",
+      "namespace": "baci-storefront-prod",
+      "outbound": {
+        "service": "baci-storefront-outbound",
+        "parameters": ["merchantId", "merchantSlug"]
+      }
+    },
+    {
+      "binding": "STOREFRONT_PREVIEW",
+      "namespace": "baci-storefront-preview",
+      "outbound": {
+        "service": "baci-storefront-outbound",
+        "parameters": ["merchantId", "merchantSlug"]
+      }
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "RELEASE_ASSETS",
+      "bucket_name": "baci-storefront-releases"
+    }
+  ],
+  "vars": {
+    "BACI_ORIGIN_URL": "https://usebaci.com",
+    "BACI_PLATFORM_ROOT_DOMAIN": "usebaci.com",
+    "BACI_ISOLATED_STORE_DOMAIN": "mybaci.store",
+    "BACI_PREVIEW_DOMAIN": "baci-preview.com",
+    "SUPABASE_URL": "https://placeholder.supabase.co"
+  }
+}

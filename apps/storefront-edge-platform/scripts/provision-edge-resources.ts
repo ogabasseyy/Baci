@@ -1,0 +1,123 @@
+export const BACI_WFP_NAMESPACES = [
+  'baci-storefront-preview',
+  'baci-storefront-prod',
+] as const;
+
+export const BACI_RELEASES_R2_BUCKET = 'baci-storefront-releases';
+
+export interface ProvisionCloudflareResult {
+  accountId: string;
+  r2Bucket: 'exists' | 'created';
+  namespaces: Record<
+    (typeof BACI_WFP_NAMESPACES)[number],
+    'exists' | 'created'
+  >;
+}
+
+interface CfEnvelope<T> {
+  success: boolean;
+  errors?: Array<{ code: number; message: string }>;
+  result?: T;
+}
+
+export async function provisionStorefrontEdgeResources(options: {
+  accountId: string;
+  apiToken: string;
+  fetchImpl?: typeof fetch;
+}): Promise<ProvisionCloudflareResult> {
+  const { accountId, apiToken, fetchImpl = fetch } = options;
+  if (!/^[a-f0-9]{32}$/i.test(accountId)) {
+    throw new Error('Invalid 32-char hex Cloudflare accountId');
+  }
+  if (!apiToken.trim()) {
+    throw new Error('Missing CLOUDFLARE_API_TOKEN');
+  }
+
+  const cfRequest = async <T>(
+    method: 'GET' | 'POST',
+    path: string,
+    body?: unknown
+  ): Promise<T> => {
+    const res = await fetchImpl(`https://api.cloudflare.com/client/v4${path}`, {
+      method,
+      headers: {
+        authorization: `Bearer ${apiToken}`,
+        ...(body !== undefined ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+    });
+    const parsed = (await res.json()) as CfEnvelope<T>;
+    if (!res.ok || !parsed.success) {
+      const firstErr = parsed.errors?.[0];
+      if (firstErr?.code === 10121) {
+        throw new Error(
+          `[WFP_SUBSCRIPTION_REQUIRED] Enable Workers for Platforms on account ${accountId}: https://dash.cloudflare.com/${accountId}/workers-for-platforms`
+        );
+      }
+      throw new Error(
+        `Cloudflare API ${method} ${path} failed (${res.status}): ${firstErr?.message ?? 'unknown error'}`
+      );
+    }
+    return parsed.result as T;
+  };
+
+  const checkBucketExists = async (): Promise<boolean> => {
+    const bucketPath = `/accounts/${accountId}/r2/buckets/${BACI_RELEASES_R2_BUCKET}`;
+    const res = await fetchImpl(
+      `https://api.cloudflare.com/client/v4${bucketPath}`,
+      { headers: { authorization: `Bearer ${apiToken}` } }
+    );
+    const parsed = (await res.json()) as CfEnvelope<unknown>;
+    if (res.ok && parsed.success) return true;
+    const firstErr = parsed.errors?.[0];
+    if (res.status === 404 && firstErr?.code === 10006) return false;
+    throw new Error(
+      `Cloudflare API GET ${bucketPath} failed (${res.status}): ${firstErr?.message ?? 'unknown error'}`
+    );
+  };
+
+  const hasBucket = await checkBucketExists();
+  if (!hasBucket) {
+    await cfRequest('POST', `/accounts/${accountId}/r2/buckets`, {
+      name: BACI_RELEASES_R2_BUCKET,
+      storageClass: 'Standard',
+    });
+  }
+
+  const existingNs = await cfRequest<
+    Array<{ namespace_name?: string; name?: string }>
+  >('GET', `/accounts/${accountId}/workers/dispatch/namespaces`);
+  const existingNames = new Set(
+    (existingNs ?? []).flatMap((n) => {
+      const resolved = n.namespace_name ?? n.name;
+      return typeof resolved === 'string' ? [resolved] : [];
+    })
+  );
+
+  const namespaces = {} as Record<
+    (typeof BACI_WFP_NAMESPACES)[number],
+    'exists' | 'created'
+  >;
+  for (const nsName of BACI_WFP_NAMESPACES) {
+    if (existingNames.has(nsName)) {
+      namespaces[nsName] = 'exists';
+    } else {
+      // Untrusted execution mode isolates Cache API and hides request.cf across tenant Workers.
+      await cfRequest(
+        'POST',
+        `/accounts/${accountId}/workers/dispatch/namespaces`,
+        {
+          name: nsName,
+          trusted_workers: false,
+        }
+      );
+      namespaces[nsName] = 'created';
+    }
+  }
+
+  return {
+    accountId,
+    r2Bucket: hasBucket ? 'exists' : 'created',
+    namespaces,
+  };
+}

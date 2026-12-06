@@ -1,0 +1,16 @@
+{
+  "name": "baci-storefront-outbound",
+  "main": "src/outbound/worker.ts",
+  "compatibility_date": "2026-07-29",
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "vars": {
+    "SUPABASE_URL": "https://placeholder.supabase.co"
+  }
+}

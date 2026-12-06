@@ -1,0 +1,121 @@
+// @vitest-environment node
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  createOrbitExperienceManifest,
+  createOrbitInitialAppSource,
+} from '../../../tools/experience-runner/milestone1-orbit-fixture';
+import { compileExperienceWorkerRelease } from '../../../tools/experience-runner/storefront-compiler-bridge';
+import {
+  buildZeroBindingWfpMetadata,
+  deployStorefrontWorkerToWfp,
+} from './wfp-deployer';
+
+const ACCOUNT_ID = '17f9bcc57406cccc35f867a0545fa5ed';
+const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
+const ACTOR_ID = '22222222-2222-4222-8222-222222222222';
+
+describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () => {
+  it('enforces bindings: [] in multipart metadata, rejects preview/prod token reuse, and records storefront_worker_* audit logs', async () => {
+    const metadata = buildZeroBindingWfpMetadata(MERCHANT_ID, 'b'.repeat(64));
+    expect(metadata.bindings).toEqual([]);
+    expect('keep_bindings' in metadata).toBe(false);
+    expect(metadata.compatibility_flags).toEqual([]);
+
+    const release = await compileExperienceWorkerRelease({
+      manifest: createOrbitExperienceManifest(createOrbitInitialAppSource()),
+      merchantSlug: 'orbit-gadgets',
+      mode: 'full-code',
+      hostOrigin: 'https://orbit-gadgets.mybaci.store',
+    });
+
+    const auditRows: Record<string, unknown>[] = [];
+    const mockSupabase = {
+      from: (table: string) => {
+        expect(table).toBe('audit_logs');
+        return {
+          insert: async (row: Record<string, unknown>) => {
+            auditRows.push(row);
+            return { error: null };
+          },
+        };
+      },
+    } as unknown as SupabaseClient;
+
+    // Identical preview and prod tokens must fail closed
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'same-token',
+        prodToken: 'same-token',
+        supabase: mockSupabase,
+      })
+    ).rejects.toThrow('WFP_TOKEN_REUSE_FORBIDDEN');
+
+    let capturedUrl = '';
+    let capturedAuth = '';
+    let capturedMetadataJson = '';
+    const uploadedAssets: string[] = [];
+
+    const mockFetch = vi.fn(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        capturedUrl = String(input);
+        capturedAuth =
+          (init?.headers as Record<string, string> | undefined)
+            ?.authorization ?? '';
+        const form = init?.body as FormData;
+        const metaPart = form.get('metadata');
+        if (metaPart instanceof Blob) {
+          capturedMetadataJson = await metaPart.text();
+        }
+        return Response.json({ success: true, result: {} });
+      }
+    );
+
+    const deployed = await deployStorefrontWorkerToWfp({
+      accountId: ACCOUNT_ID,
+      environment: 'production',
+      actorUserId: ACTOR_ID,
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      release,
+      previewToken: 'cf-preview-scoped-token',
+      prodToken: 'cf-prod-scoped-token',
+      supabase: mockSupabase,
+      fetchImpl: mockFetch as typeof fetch,
+      uploadReleaseAsset: async (key) => {
+        uploadedAssets.push(key);
+      },
+    });
+
+    expect(deployed.namespace).toBe('baci-storefront-prod');
+    expect(capturedAuth).toBe('Bearer cf-prod-scoped-token');
+    expect(capturedUrl).toContain(
+      '/workers/dispatch/namespaces/baci-storefront-prod/scripts/sf_'
+    );
+    const parsedMeta = JSON.parse(capturedMetadataJson) as {
+      bindings: unknown[];
+      compatibility_flags: unknown[];
+      main_module: string;
+    };
+    expect(parsedMeta.bindings).toEqual([]);
+    expect(parsedMeta.compatibility_flags).toEqual([]);
+    expect(parsedMeta.main_module).toBe('worker.mjs');
+    expect(uploadedAssets.some((k) => k.endsWith('/assets/client.js'))).toBe(
+      true
+    );
+    expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]).toMatchObject({
+      user_id: ACTOR_ID,
+      merchant_id: MERCHANT_ID,
+      action: 'storefront_worker_prod_deploy',
+      resource_type: 'storefront_worker',
+      status: 'success',
+    });
+  });
+});

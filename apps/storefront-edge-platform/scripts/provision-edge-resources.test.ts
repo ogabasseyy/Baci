@@ -1,0 +1,96 @@
+import { describe, expect, it, vi } from 'vitest';
+import { provisionStorefrontEdgeResources } from './provision-edge-resources';
+
+const ACCOUNT_ID = '17f9bcc57406cccc35f867a0545fa5ed';
+
+describe('provisionStorefrontEdgeResources', () => {
+  it('creates missing R2 bucket and untrusted WfP dispatch namespaces idempotently', async () => {
+    const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+    const mockFetch = vi.fn(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ method, url, body });
+
+        if (
+          method === 'GET' &&
+          url.endsWith('/r2/buckets/baci-storefront-releases')
+        ) {
+          return Response.json(
+            {
+              success: false,
+              errors: [{ code: 10006, message: 'The specified bucket does not exist.' }],
+            },
+            { status: 404 }
+          );
+        }
+        if (method === 'POST' && url.endsWith('/r2/buckets')) {
+          return Response.json({ success: true, result: { name: body.name } });
+        }
+        if (method === 'GET' && url.endsWith('/workers/dispatch/namespaces')) {
+          return Response.json({
+            success: true,
+            result: [{ namespace_name: 'baci-storefront-preview' }],
+          });
+        }
+        if (method === 'POST' && url.endsWith('/workers/dispatch/namespaces')) {
+          return Response.json({
+            success: true,
+            result: { namespace_name: body.name },
+          });
+        }
+        return Response.json({ success: false }, { status: 404 });
+      }
+    );
+
+    const result = await provisionStorefrontEdgeResources({
+      accountId: ACCOUNT_ID,
+      apiToken: 'cf-test-token',
+      fetchImpl: mockFetch as typeof fetch,
+    });
+
+    expect(result).toEqual({
+      accountId: ACCOUNT_ID,
+      r2Bucket: 'created',
+      namespaces: {
+        'baci-storefront-preview': 'exists',
+        'baci-storefront-prod': 'created',
+      },
+    });
+    const nsPostCall = calls.find(
+      (c) => c.method === 'POST' && c.url.endsWith('/workers/dispatch/namespaces')
+    );
+    expect(nsPostCall?.body).toEqual({
+      name: 'baci-storefront-prod',
+      trusted_workers: false,
+    });
+  });
+
+  it('surfaces actionable WFP_SUBSCRIPTION_REQUIRED error on Cloudflare code 10121', async () => {
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/r2/buckets/baci-storefront-releases')) {
+        return Response.json({
+          success: true,
+          result: { name: 'baci-storefront-releases' },
+        });
+      }
+      return Response.json(
+        {
+          success: false,
+          errors: [{ code: 10121, message: 'No access to dispatch namespaces' }],
+        },
+        { status: 403 }
+      );
+    });
+
+    await expect(
+      provisionStorefrontEdgeResources({
+        accountId: ACCOUNT_ID,
+        apiToken: 'cf-test-token',
+        fetchImpl: mockFetch as typeof fetch,
+      })
+    ).rejects.toThrow(/WFP_SUBSCRIPTION_REQUIRED/);
+  });
+});

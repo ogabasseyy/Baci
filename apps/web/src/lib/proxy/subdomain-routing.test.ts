@@ -146,4 +146,32 @@ describe('subdomain routing', () => {
       )
     ).resolves.toBeNull();
   });
+
+  it('emits a reversible 307 redirect when custom_storefront_edge_enabled is active', async () => {
+    vi.mocked(getCustomDomainForSlug).mockResolvedValue('shop.example');
+    const edgeMod = await import('./edge-storefront-routing');
+    const spy = vi
+      .spyOn(edgeMod, 'getEdgeStorefrontRoutingForSlug')
+      .mockResolvedValue({
+        edgeEnabled: true,
+        customDomain: 'shop.example',
+        edgeSwitchedAt: '2026-12-06T00:00:00Z',
+      });
+    try {
+      const response = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/products/phone?ref=edge'),
+        '/products/phone',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(response?.status).toBe(307);
+      expect(response?.headers.get('cache-control')).toBe('private, no-store');
+      expect(response?.headers.get('location')).toBe(
+        'https://shop.example/products/phone?ref=edge'
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

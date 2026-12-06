@@ -905,7 +905,7 @@ importers:
         version: 0.28.1
       miniflare:
         specifier: 4.20260722.1
-        version: 4.20260722.1(@types/node@24.13.4)
+        version: 4.20260722.1(@types/node@26.5.1)
 
   apps/storefront-compiler:
     dependencies:
@@ -964,6 +964,37 @@ importers:
       workerd:
         specifier: 1.20260722.1
         version: 1.20260722.1
+
+  apps/storefront-edge-platform:
+    dependencies:
+      zod:
+        specifier: 4.6.6
+        version: 4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71)
+    devDependencies:
+      '@biomejs/biome':
+        specifier: ^2.5.0
+        version: 2.5.0
+      '@types/node':
+        specifier: ^24.13.2
+        version: 24.13.4
+      esbuild:
+        specifier: ^0.28.1
+        version: 0.28.1
+      miniflare:
+        specifier: 4.20260722.1
+        version: 4.20260722.1(@types/node@24.13.4)
+      typescript:
+        specifier: ~7.0.2
+        version: 7.0.2
+      vitest:
+        specifier: 4.1.12
+        version: 4.1.12(@opentelemetry/api@1.9.1)(@types/node@24.13.4)(happy-dom@21.0.4)(jsdom@29.1.1(@noble/hashes@2.4.0))(vite@8.1.6(@types/node@24.13.4)(esbuild@0.28.1)(jiti@2.7.0)(terser@5.51.2)(tsx@4.22.4)(yaml@2.9.0))
+      workerd:
+        specifier: 1.20260722.1
+        version: 1.20260722.1
+      wrangler:
+        specifier: 4.115.0
+        version: 4.115.0(@types/node@24.13.4)
 
   apps/web:
     dependencies:
@@ -28804,6 +28835,23 @@ snapshots:
       '@cloudflare/workerd-linux-64': 1.20260722.1
       '@cloudflare/workerd-linux-arm64': 1.20260722.1
       '@cloudflare/workerd-windows-64': 1.20260722.1
+
+  wrangler@4.115.0(@types/node@24.13.4):
+    dependencies:
+      '@cloudflare/kv-asset-handler': 0.5.0
+      '@cloudflare/unenv-preset': 2.16.1(unenv@2.0.0-rc.24)(workerd@1.20260722.1)
+      blake3-wasm: 2.1.5
+      esbuild: 0.28.1
+      miniflare: 4.20260722.1(@types/node@24.13.4)
+      path-to-regexp: 8.4.2
+      unenv: 2.0.0-rc.24
+      workerd: 1.20260722.1
+    optionalDependencies:
+      fsevents: 2.3.3
+    transitivePeerDependencies:
+      - '@types/node'
+      - bufferutil
+      - utf-8-validate
 
   wrangler@4.115.0(@types/node@26.5.1):
     dependencies:

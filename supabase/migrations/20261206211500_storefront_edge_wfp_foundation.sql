@@ -1,0 +1,100 @@
+-- PR 5: Cloudflare Workers for Platforms edge routing columns, scalar resolver,
+-- and append-only audit_logs guard for storefront_worker_* deployment records.
+
+ALTER TABLE public.merchants
+  ADD COLUMN IF NOT EXISTS custom_storefront_edge_enabled boolean NOT NULL DEFAULT false;
+
+ALTER TABLE public.domains
+  ADD COLUMN IF NOT EXISTS edge_switched_at timestamptz;
+
+CREATE OR REPLACE FUNCTION public.prevent_storefront_worker_audit_log_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $$
+BEGIN
+  IF OLD.resource_type = 'storefront_worker'
+     OR OLD.action LIKE 'storefront_worker_%'
+     OR (TG_OP = 'UPDATE' AND (
+       NEW.resource_type = 'storefront_worker'
+       OR NEW.action LIKE 'storefront_worker_%'
+     )) THEN
+    RAISE EXCEPTION 'storefront_worker audit_logs records are append-only and cannot be modified or deleted'
+      USING ERRCODE = '55000';
+  END IF;
+
+  IF TG_OP = 'DELETE' THEN
+    RETURN OLD;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_audit_logs_storefront_worker_append_only ON public.audit_logs;
+CREATE TRIGGER trg_audit_logs_storefront_worker_append_only
+  BEFORE UPDATE OR DELETE ON public.audit_logs
+  FOR EACH ROW
+  EXECUTE FUNCTION public.prevent_storefront_worker_audit_log_mutation();
+
+CREATE OR REPLACE FUNCTION public.resolve_storefront_edge_routing(
+  p_slug text
+)
+RETURNS TABLE(
+  custom_domain text,
+  edge_enabled boolean,
+  edge_switched_at timestamptz
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $$
+  WITH normalized_input AS (
+    SELECT pg_catalog.lower(pg_catalog.btrim(p_slug)) AS slug
+    WHERE p_slug IS NOT NULL
+      AND pg_catalog.octet_length(p_slug) <= 254
+      AND pg_catalog.btrim(p_slug) <> ''
+  ),
+  target_merchant AS (
+    SELECT
+      m.id,
+      COALESCE(m.custom_storefront_edge_enabled, false) AS edge_enabled
+    FROM public.merchants AS m
+    CROSS JOIN normalized_input AS input
+    WHERE m.slug = input.slug
+      AND m.is_published IS TRUE
+    LIMIT 1
+  ),
+  eligible_domains AS (
+    SELECT
+      d.domain::text AS domain,
+      d.edge_switched_at,
+      COALESCE(d.is_primary, false) AS is_primary,
+      pg_catalog.count(*) OVER () AS eligible_count
+    FROM target_merchant AS tm
+    JOIN public.domains AS d
+      ON d.merchant_id = tm.id
+    WHERE d.status = 'active'
+      AND d.domain_type IN ('custom', 'purchased')
+  ),
+  chosen_domain AS (
+    SELECT ed.domain, ed.edge_switched_at
+    FROM eligible_domains AS ed
+    WHERE ed.is_primary
+       OR ed.eligible_count = 1
+    LIMIT 1
+  )
+  SELECT
+    cd.domain AS custom_domain,
+    tm.edge_enabled,
+    cd.edge_switched_at
+  FROM target_merchant AS tm
+  LEFT JOIN chosen_domain AS cd ON true;
+$$;
+
+COMMENT ON FUNCTION public.resolve_storefront_edge_routing(text) IS
+  'Anonymous-safe scalar routing lookup returning active custom domain, custom_storefront_edge_enabled flag, and 7-day edge_switched_at timestamp.';
+
+REVOKE ALL ON FUNCTION public.resolve_storefront_edge_routing(text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.resolve_storefront_edge_routing(text)
+  TO anon, authenticated;

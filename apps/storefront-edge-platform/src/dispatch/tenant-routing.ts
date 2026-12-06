@@ -1,0 +1,153 @@
+import type { EdgeCspAllowlist } from './csp-policy';
+import type { HostKind } from './route-waterfall';
+
+const SLUG_PATTERN = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
+const SCRIPT_NAME_PATTERN = /^[a-z0-9_][a-z0-9-_]{0,62}$/;
+const BUILD_DIGEST_PATTERN = /^[a-f0-9]{64}$/;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export interface TenantEdgeDescriptor {
+  merchantId: string;
+  merchantSlug: string;
+  scriptName: string;
+  buildDigest: string;
+  claimedRoutes: readonly string[];
+  cspAllowlist?: EdgeCspAllowlist;
+  edgeSwitchedAtMs: number | null;
+}
+
+export interface ResolvedTenantHost extends TenantEdgeDescriptor {
+  hostKind: HostKind;
+}
+
+export function parseIncomingStorefrontHost(
+  rawHost: string,
+  domains: {
+    isolatedStoreDomain: string;
+    previewDomain: string;
+  }
+):
+  | { hostKind: 'isolated'; slug: string }
+  | { hostKind: 'preview'; slug: string; previewBuildPrefix: string | null }
+  | { hostKind: 'custom-domain'; hostname: string }
+  | null {
+  const host = rawHost.trim().toLowerCase().replace(/:\d+$/, '');
+  if (!host || host.length > 253) return null;
+
+  const isoSuffix = `.${domains.isolatedStoreDomain.toLowerCase()}`;
+  if (host.endsWith(isoSuffix)) {
+    const label = host.slice(0, -isoSuffix.length);
+    if (!label || label.includes('.') || !SLUG_PATTERN.test(label)) return null;
+    return { hostKind: 'isolated', slug: label };
+  }
+
+  const prevSuffix = `.${domains.previewDomain.toLowerCase()}`;
+  if (host.endsWith(prevSuffix)) {
+    const label = host.slice(0, -prevSuffix.length);
+    if (!label || label.includes('.')) return null;
+    const sepIdx = label.indexOf('--');
+    if (sepIdx !== -1) {
+      const slug = label.slice(0, sepIdx);
+      const prefix = label.slice(sepIdx + 2);
+      if (!SLUG_PATTERN.test(slug) || !/^[a-f0-9]{8,64}$/.test(prefix)) {
+        return null;
+      }
+      return { hostKind: 'preview', slug, previewBuildPrefix: prefix };
+    }
+    if (!SLUG_PATTERN.test(label)) return null;
+    return { hostKind: 'preview', slug: label, previewBuildPrefix: null };
+  }
+
+  if (
+    host === domains.isolatedStoreDomain.toLowerCase() ||
+    host === domains.previewDomain.toLowerCase() ||
+    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(
+      host
+    )
+  ) {
+    return null;
+  }
+  return { hostKind: 'custom-domain', hostname: host };
+}
+
+export function validateTenantEdgeDescriptor(
+  raw: unknown
+): TenantEdgeDescriptor | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const rec = raw as Record<string, unknown>;
+  const merchantId =
+    typeof rec.merchantId === 'string' ? rec.merchantId.trim() : '';
+  const merchantSlug =
+    typeof rec.merchantSlug === 'string'
+      ? rec.merchantSlug.trim().toLowerCase()
+      : '';
+  const scriptName =
+    typeof rec.scriptName === 'string' ? rec.scriptName.trim() : '';
+  const buildDigest =
+    typeof rec.buildDigest === 'string'
+      ? rec.buildDigest.trim().toLowerCase()
+      : '';
+
+  if (
+    !UUID_PATTERN.test(merchantId) ||
+    !SLUG_PATTERN.test(merchantSlug) ||
+    !SCRIPT_NAME_PATTERN.test(scriptName) ||
+    !BUILD_DIGEST_PATTERN.test(buildDigest)
+  ) {
+    return null;
+  }
+
+  const claimedRoutes = Array.isArray(rec.claimedRoutes)
+    ? rec.claimedRoutes.filter(
+        (r): r is string => typeof r === 'string' && r.startsWith('/')
+      )
+    : [];
+
+  const rawSwitched = rec.edgeSwitchedAt;
+  let edgeSwitchedAtMs: number | null = null;
+  if (typeof rawSwitched === 'number' && Number.isFinite(rawSwitched)) {
+    edgeSwitchedAtMs = rawSwitched;
+  } else if (typeof rawSwitched === 'string' && rawSwitched.trim()) {
+    const parsed = Date.parse(rawSwitched);
+    if (Number.isFinite(parsed)) edgeSwitchedAtMs = parsed;
+  }
+
+  const rawCsp = rec.cspAllowlist;
+  const cspAllowlist: EdgeCspAllowlist | undefined =
+    rawCsp && typeof rawCsp === 'object' && !Array.isArray(rawCsp)
+      ? {
+          scriptOrigins: Array.isArray(
+            (rawCsp as Record<string, unknown>).scriptOrigins
+          )
+            ? (
+                (rawCsp as Record<string, unknown>).scriptOrigins as unknown[]
+              ).filter((x): x is string => typeof x === 'string')
+            : undefined,
+          connectOrigins: Array.isArray(
+            (rawCsp as Record<string, unknown>).connectOrigins
+          )
+            ? (
+                (rawCsp as Record<string, unknown>).connectOrigins as unknown[]
+              ).filter((x): x is string => typeof x === 'string')
+            : undefined,
+          imgOrigins: Array.isArray(
+            (rawCsp as Record<string, unknown>).imgOrigins
+          )
+            ? (
+                (rawCsp as Record<string, unknown>).imgOrigins as unknown[]
+              ).filter((x): x is string => typeof x === 'string')
+            : undefined,
+        }
+      : undefined;
+
+  return {
+    merchantId,
+    merchantSlug,
+    scriptName,
+    buildDigest,
+    claimedRoutes,
+    cspAllowlist,
+    edgeSwitchedAtMs,
+  };
+}

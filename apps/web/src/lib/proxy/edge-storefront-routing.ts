@@ -1,0 +1,154 @@
+import { type NextRequest, NextResponse } from 'next/server';
+import { SingleFlight } from '@/lib/single-flight';
+import { createPublicClient } from '@/lib/supabase/public';
+
+export interface EdgeStorefrontRoutingState {
+  edgeEnabled: boolean;
+  customDomain: string | null;
+  edgeSwitchedAt: string | null;
+  lookupFailed?: boolean;
+}
+
+interface RoutingCacheEntry {
+  value: EdgeStorefrontRoutingState;
+  expiresAt: number;
+}
+
+const EDGE_ROUTING_CACHE_TTL_MS = 60_000;
+const MAX_EDGE_ROUTING_CACHE = 1000;
+const ISOLATED_STORE_ROOT =
+  process.env.NEXT_PUBLIC_ISOLATED_STORE_DOMAIN || 'mybaci.store';
+
+const edgeRoutingCache = new Map<string, RoutingCacheEntry>();
+const edgeRoutingInFlight = new SingleFlight<EdgeStorefrontRoutingState>();
+
+const DEFAULT_DISABLED_STATE: EdgeStorefrontRoutingState = Object.freeze({
+  edgeEnabled: false,
+  customDomain: null,
+  edgeSwitchedAt: null,
+});
+
+const LOOKUP_FAILED_STATE: EdgeStorefrontRoutingState = Object.freeze({
+  edgeEnabled: false,
+  customDomain: null,
+  edgeSwitchedAt: null,
+  lookupFailed: true,
+});
+
+export function resetEdgeStorefrontRoutingCacheForTests(): void {
+  edgeRoutingCache.clear();
+}
+
+export async function getEdgeStorefrontRoutingForSlug(
+  merchantSlug: string
+): Promise<EdgeStorefrontRoutingState> {
+  if (process.env.STOREFRONT_EDGE_ROUTING_ENABLED !== 'true') {
+    return DEFAULT_DISABLED_STATE;
+  }
+  const slug = merchantSlug.trim().toLowerCase();
+  if (!slug) return DEFAULT_DISABLED_STATE;
+
+  const now = Date.now();
+  const cached = edgeRoutingCache.get(slug);
+  if (cached && cached.expiresAt > now) {
+    return cached.value;
+  }
+
+  return await edgeRoutingInFlight.run(slug, async () => {
+    try {
+      const { data, error } = await createPublicClient({
+        clientInfo: 'baci-edge-routing-resolver',
+      }).rpc('resolve_storefront_edge_routing', { p_slug: slug });
+
+      if (error) {
+        return LOOKUP_FAILED_STATE;
+      }
+
+      const row = Array.isArray(data) ? data[0] : data;
+      const value: EdgeStorefrontRoutingState =
+        row && typeof row === 'object'
+          ? {
+              edgeEnabled: Boolean(
+                (row as { edge_enabled?: unknown }).edge_enabled
+              ),
+              customDomain:
+                typeof (row as { custom_domain?: unknown }).custom_domain ===
+                'string'
+                  ? (row as { custom_domain: string }).custom_domain
+                  : null,
+              edgeSwitchedAt:
+                typeof (row as { edge_switched_at?: unknown })
+                  .edge_switched_at === 'string'
+                  ? (row as { edge_switched_at: string }).edge_switched_at
+                  : null,
+            }
+          : DEFAULT_DISABLED_STATE;
+
+      if (edgeRoutingCache.size >= MAX_EDGE_ROUTING_CACHE) {
+        const oldest = edgeRoutingCache.keys().next().value;
+        if (oldest !== undefined) edgeRoutingCache.delete(oldest);
+      }
+      edgeRoutingCache.set(slug, {
+        value,
+        expiresAt: Date.now() + EDGE_ROUTING_CACHE_TTL_MS,
+      });
+      return value;
+    } catch {
+      return LOOKUP_FAILED_STATE;
+    }
+  });
+}
+
+export function buildReversibleEdgeStorefrontRedirect(options: {
+  request: NextRequest;
+  subdomain: string;
+  pathname: string;
+  customDomain: string | null;
+  edgeEnabled: boolean;
+  lookupFailed?: boolean;
+  isMachineOrSitemapPath: boolean;
+}): NextResponse | null {
+  const {
+    request,
+    subdomain,
+    pathname,
+    customDomain,
+    edgeEnabled,
+    lookupFailed = false,
+    isMachineOrSitemapPath,
+  } = options;
+
+  if (!edgeEnabled && !lookupFailed) {
+    if (!customDomain) return null;
+    return NextResponse.redirect(
+      `https://${customDomain}${pathname}${request.nextUrl.search}`,
+      301
+    );
+  }
+
+  // Never redirect Dispatch Worker proxy-forwarded or machine-readable requests into a loop.
+  if (
+    isMachineOrSitemapPath ||
+    request.headers.get('x-baci-edge-proxy') === '1'
+  ) {
+    return null;
+  }
+
+  if (!edgeEnabled) {
+    if (!customDomain) return null;
+    const unknownStatusRedirect = NextResponse.redirect(
+      `https://${customDomain}${pathname}${request.nextUrl.search}`,
+      307
+    );
+    unknownStatusRedirect.headers.set('cache-control', 'private, no-store');
+    return unknownStatusRedirect;
+  }
+
+  const targetHost = customDomain || `${subdomain}.${ISOLATED_STORE_ROOT}`;
+  const response = NextResponse.redirect(
+    `https://${targetHost}${pathname}${request.nextUrl.search}`,
+    307
+  );
+  response.headers.set('cache-control', 'private, no-store');
+  return response;
+}

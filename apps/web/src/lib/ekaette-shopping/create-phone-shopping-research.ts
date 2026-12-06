@@ -15,11 +15,10 @@ export function createPhoneShoppingResearch(
     product: ChatProductResult,
     topic: EkaetteProductSpecResult['topic']
   ) => {
-    if (
-      signal.aborted ||
-      (!alreadyAdmitted && !(await admitPaidPhoneShopping(merchantId)))
-    )
-      return null;
+    if (signal.aborted) return null;
+    const admitted =
+      alreadyAdmitted || (await admitPaidPhoneShopping(merchantId));
+    if (!admitted || signal.aborted) return null;
     return researchEkaetteProductSpecs({
       model: OGABASSEY_OPENAI_MODEL_ID,
       product,

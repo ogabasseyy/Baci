@@ -1,3 +1,4 @@
+import { analyzeFastCatalogBudget } from '@/app/api/chat/fast-catalog-budget';
 import { getOgabasseyPhoneSpecTopic } from '@/app/api/chat/get-ogabassey-phone-spec-topic';
 import { hasInheritedPhoneSelectionConstraint } from '@/app/api/chat/has-inherited-phone-selection-constraint';
 import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-phone-selection';
@@ -103,7 +104,17 @@ export function compileShoppingIntent(
       ...(unverifiedRequirements
         ? { unverifiedRequirements: true as const }
         : {}),
-      ...(budget?.currency === currency ? { budget } : {}),
+      ...(budget?.currency === currency
+        ? {
+            budget: {
+              ...budget,
+              exclusive:
+                budget.exclusive ||
+                analyzeFastCatalogBudget(clause, currency)
+                  .priorBudgetComparison === 'strict',
+            },
+          }
+        : {}),
     };
   });
   const targets = selected.filter((item) => item !== null);

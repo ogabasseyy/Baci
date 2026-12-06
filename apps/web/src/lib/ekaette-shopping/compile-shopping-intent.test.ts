@@ -54,6 +54,39 @@ it('rejects a model-generated budget in a currency the storefront does not use',
   ).toBeNull();
 });
 
+it('applies a strict budget reference only to the selected phone', () => {
+  const first = { currency: 'NGN', amount: 400_000, exclusive: false };
+  const second = { ...first, amount: 700_000 };
+  const comparison = {
+    version: 1 as const,
+    targets: [
+      { ...plan.targets[0], model: 'iphone 15', budget: first },
+      { ...plan.targets[1], model: 'galaxy s24', budget: second },
+    ],
+    budget: null,
+  };
+  const intent = compileShoppingIntent(
+    {
+      ...plan,
+      intent: 'compare',
+      budget: null,
+      targets: plan.targets.map((target, reference) => ({
+        ...target,
+        reference,
+      })),
+    },
+    'NGN',
+    comparison,
+    'Compare them and keep the first one under my budget'
+  );
+  expect(intent?.selectionFor('iphone 15', 0).budget).toEqual({
+    ...first,
+    exclusive: true,
+  });
+  expect(intent?.selectionFor('galaxy s24', 1).budget).toEqual(second);
+  expect(intent?.state.targets[0]?.budget?.exclusive).toBe(true);
+});
+
 it('does not block the second phone when only the first has an unverified requirement', () => {
   const intent = compileShoppingIntent(
     { ...plan, intent: 'compare', priority: 'price' },

@@ -1,9 +1,11 @@
 import {
+  DEFAULT_PROFORMA_INVOICE_DUE_DAYS,
   formatCanonicalProductConditionLabel,
   formatOrderItemDisplayName,
   normalizeReceiptFulfillmentDetails,
   type ReceiptFulfillmentDetails,
   type ReceiptOrder,
+  resolveProformaInvoiceDueAtFromCalendarDate,
 } from '@baci/shared';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { formatVariantAttributesLabel } from '@/lib/format-variant-attributes-label';
@@ -12,7 +14,7 @@ import type { OrderCreateInput } from '@/schemas/orders';
 export type OrderCreateItem = OrderCreateInput['items'][number];
 
 export const SERVER_ASSURANCE_RATE = DEFAULT_ASSURANCE_RATE;
-const IMMEDIATE_INVOICE_DUE_DAYS = 14;
+const IMMEDIATE_INVOICE_DUE_DAYS = DEFAULT_PROFORMA_INVOICE_DUE_DAYS;
 
 export function getOrderItemProductId(
   item: OrderCreateItem
@@ -143,6 +145,15 @@ export function getImmediateInvoiceIssueDate(order: Record<string, unknown>) {
 
 export function getImmediateInvoiceDueDate(order: Record<string, unknown>) {
   const issueDate = getImmediateInvoiceIssueDate(order);
+  const storedPaymentDueDate =
+    typeof order.payment_due_date === 'string' ? order.payment_due_date : null;
+  const resolvedDueAt = resolveProformaInvoiceDueAtFromCalendarDate(
+    issueDate,
+    storedPaymentDueDate
+  );
+  if (resolvedDueAt) {
+    return resolvedDueAt;
+  }
 
   return new Date(
     issueDate.getTime() + IMMEDIATE_INVOICE_DUE_DAYS * 24 * 60 * 60 * 1000

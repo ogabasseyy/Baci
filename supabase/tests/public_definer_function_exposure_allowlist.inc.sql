@@ -266,6 +266,8 @@ SELECT * FROM (VALUES
    'public storefront/feed read; anon-safe POD catalog eligibility projection'),
   ('public.set_storefront_order_billing_company(uuid,uuid,text,text)',
    'guest or bearer flow; tracking token verified in the body, 10-minute invoice creation window'),
+  ('public.set_storefront_order_payment_due_date(uuid,uuid,text,integer)',
+   'guest or bearer flow; tracking token verified in the body, 10-minute invoice creation window'),
   ('public.request_storefront_piggyvest_invoice_account(uuid,text,jsonb)',
    'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body'),
   ('public.get_storefront_piggyvest_invoice_account_status(uuid,text,text)',

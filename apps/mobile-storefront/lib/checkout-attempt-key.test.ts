@@ -159,6 +159,7 @@ it.each([
   { items: [{ product_id: 'buds3', price: 85000, quantity: 1 }] },
   { items: [{ product_id: 'buds2', price: 85000, quantity: 2 }] },
   { shipping_address: { address: 'Different address' } },
+  { invoice_due_days: 3 },
 ])('does not reuse a key for a changed identity or request: %j', async (change) => {
   const { getCheckoutAttemptKey } = loadKeyGenerator();
   const first = await getCheckoutAttemptKey(payload, 'cart-one');

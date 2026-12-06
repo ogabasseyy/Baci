@@ -4,6 +4,7 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { palette } from '@/constants/Colors';
 import { formatPrice } from '@/stores/cart-store';
 import { resolvePaymentSelectorSavingsSummary } from './checkout-store-credit';
+import { buildCreditToggleHandlers } from './payment-method-selector/credit-toggle-handlers';
 import { InstrumentRows } from './payment-method-selector/InstrumentRows';
 import { PaymentIntentAccordion } from './payment-method-selector/PaymentIntentAccordion';
 import { PaymentMethodStatusPanels } from './payment-method-selector/PaymentMethodStatusPanels';
@@ -61,6 +62,8 @@ export function PaymentMethodSelector({
   initiallyCollapsed = false,
   billingCompanyName = '',
   onBillingCompanyNameChange,
+  invoiceDueDays,
+  onInvoiceDueDaysChange,
 }: PaymentMethodSelectorProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -207,6 +210,18 @@ export function PaymentMethodSelector({
     walletStatusShouldRender ||
     savingsShouldRender;
 
+  const { handleSavingsToggle, handleWalletToggle } = buildCreditToggleHandlers(
+    {
+      onSavingsToggle,
+      onWalletToggle,
+      savingsGoalId,
+      savingsIsActive,
+      savingsPortion,
+      walletIsActive,
+      walletPortion,
+    }
+  );
+
   return (
     <View style={styles.container}>
       <PaymentIntentAccordion
@@ -228,8 +243,10 @@ export function PaymentMethodSelector({
                 billingCompanyName={billingCompanyName}
                 colors={colors}
                 hasValidTotal={hasValidTotal}
+                invoiceDueDays={invoiceDueDays}
                 isBNPLEligible={isBNPLEligible}
                 onBillingCompanyNameChange={onBillingCompanyNameChange}
+                onInvoiceDueDaysChange={onInvoiceDueDaysChange}
                 orderTotal={orderTotal}
                 selectedMethod={selectedMethod}
                 selectedTab={selectedTab}
@@ -242,30 +259,8 @@ export function PaymentMethodSelector({
               {showCreditSection ? (
                 <PaymentMethodStoreCreditRows
                   colors={colors}
-                  onSavingsToggle={
-                    onSavingsToggle
-                      ? () =>
-                          onSavingsToggle(
-                            savingsIsActive
-                              ? { use: false, goalId: null, amount: 0 }
-                              : {
-                                  use: true,
-                                  goalId: savingsGoalId ?? null,
-                                  amount: savingsPortion,
-                                }
-                          )
-                      : undefined
-                  }
-                  onWalletToggle={
-                    onWalletToggle
-                      ? () =>
-                          onWalletToggle(
-                            walletIsActive
-                              ? { use: false, amount: 0 }
-                              : { use: true, amount: walletPortion }
-                          )
-                      : undefined
-                  }
+                  onSavingsToggle={handleSavingsToggle}
+                  onWalletToggle={handleWalletToggle}
                   savingsAccessibilityLabel={savingsAccessibilityLabel}
                   savingsCoversFully={savingsCoversFully}
                   savingsGoalDisplayName={savingsGoalDisplayName}

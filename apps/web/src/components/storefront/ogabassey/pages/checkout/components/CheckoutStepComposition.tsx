@@ -228,6 +228,8 @@ export function CheckoutStepComposition({
         setPayForMeDetails={paymentSession.payForMe.setDetails}
         billingCompanyName={paymentSession.invoice?.companyName}
         setBillingCompanyName={paymentSession.invoice?.setCompanyName}
+        invoiceDueDays={paymentSession.invoice?.dueDays}
+        setInvoiceDueDays={paymentSession.invoice?.setDueDays}
         dva={{ isInitializingDva: payment.isInitializingDva }}
         newsletterOptIn={payment.newsletterOptIn}
         setNewsletterOptIn={payment.setNewsletterOptIn}

@@ -63,9 +63,9 @@ export interface PendingCheckoutFingerprintInput {
   // Applied discount code identity: changing/removing it must produce a
   // different fingerprint so a reused pending order can't drop the discount.
   discountCode?: string | null;
-  // Gift wrapping fee: toggling wrapping must not reuse a prior pending order
-  // with a different amountDueToGateway / wrapping choice.
+  // Gift wrapping fee: toggling wrapping must not reuse a prior pending order.
   giftWrappingCost?: number;
+  invoiceDueDays?: number;
 }
 
 export interface PendingCheckoutOrderSnapshot {
@@ -161,7 +161,6 @@ export interface ResolvePendingCheckoutOrderResult {
 function normalizeText(value: string | null | undefined): string {
   return (value || '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
-
 
 export async function resolvePendingCheckoutOrder({
   pendingOrder,

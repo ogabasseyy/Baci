@@ -3,8 +3,6 @@ import { DEFAULT_ROOT_DOMAIN } from '@/lib/default-root-domain';
 import { isPlatformHost, ROOT_DOMAIN } from '@/lib/proxy/host';
 import { normalizeHttpsOrigin } from './commerce-context-bindings';
 
-const PRODUCT_ROUTE =
-  /^\/(?:[a-z0-9_-]+\/){1,3}[a-z0-9_-]+(?:\?arm=(?:pilot|control))?$/i;
 const STORE_ROUTE =
   /^\/([a-z0-9]+(?:-[a-z0-9]+)*)(\/[a-z0-9_-]+\/[a-z0-9_-]+(?:\?arm=(?:pilot|control))?)$/i;
 const PLATFORM_ORIGIN =
@@ -19,19 +17,16 @@ export function resolveChatwootProductDestination(
   }: Pick<ChatAutoReplyProduct, 'productPath' | 'storeSlug'>,
   storefrontOrigin: string | null = null
 ) {
-  if (!path || !PRODUCT_ROUTE.test(path)) return null;
+  if (!path || !storeSlug) return null;
   const [, routeSlug, domainRootPath] = STORE_ROUTE.exec(path) ?? [];
-  if (
-    !domainRootPath ||
-    !storeSlug ||
-    routeSlug?.toLowerCase() !== storeSlug.toLowerCase()
-  ) {
-    return { path, publicOptionsUrl: null };
-  }
-  const origin = storefrontOrigin ? URL.parse(storefrontOrigin) : null;
-  if (origin?.protocol !== 'https:') {
+  if (!domainRootPath || routeSlug?.toLowerCase() !== storeSlug.toLowerCase())
+    return null;
+  const origin = normalizeHttpsOrigin(storefrontOrigin);
+  if (!origin) {
     return { path, publicOptionsUrl: `${PLATFORM_ORIGIN}${path}` };
   }
-  const optionsPath = isPlatformHost(origin.hostname) ? path : domainRootPath;
-  return { path, publicOptionsUrl: `${origin.origin}${optionsPath}` };
+  const optionsPath = isPlatformHost(new URL(origin).hostname)
+    ? path
+    : domainRootPath;
+  return { path, publicOptionsUrl: `${origin}${optionsPath}` };
 }

@@ -26,7 +26,7 @@ export function buildChatwootProductCardActions(
       { type: 'postback', text: 'Options', payload: `product:${card.slug}` },
     ];
   }
-  if (!product?.publicOptionsUrl) return details;
+  if (!product) return details;
   return [
     ...details,
     { type: 'link', text: 'Options', uri: product.publicOptionsUrl },

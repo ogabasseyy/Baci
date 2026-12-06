@@ -114,6 +114,7 @@ describe('chat auto-reply provider client', () => {
           name: 'iPhone 13',
           slug: 'iphone-13',
           imageUrl: 'https://cdn.example.test/phone.avif',
+          storeSlug: 'savings-synthetic',
           productPath: '/savings-synthetic/smartphones/iphone-13',
           priceLabel: 'From ₦385,000',
         },

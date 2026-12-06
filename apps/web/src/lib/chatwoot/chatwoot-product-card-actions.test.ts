@@ -20,6 +20,17 @@ it('opens supported product options inline', () => {
   ]);
 });
 
+it('preserves the inline Options action without publishing an unverified product path', () => {
+  expect(
+    buildChatwootProductCardActions(
+      { ...phone, productPath: '/another-store/smartphones/iphone-13' },
+      'https://store.example.test'
+    )
+  ).toEqual([
+    { type: 'postback', text: 'Options', payload: 'product:iphone-13' },
+  ]);
+});
+
 it.each([
   [
     'https://store.example.test',
@@ -38,6 +49,10 @@ it.each([
     'https://www.usebaci.com/sample-store/smartphones/iphone-13',
   ],
   [null, 'https://usebaci.com/sample-store/smartphones/iphone-13'],
+  [
+    'https://store.example.test/unexpected-path',
+    'https://usebaci.com/sample-store/smartphones/iphone-13',
+  ],
 ])('opens the product page for a storefront-only card using %s', (origin, uri) => {
   expect(
     buildChatwootProductCardActions({ ...phone, storefrontOnly: true }, origin)

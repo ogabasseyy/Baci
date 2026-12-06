@@ -26,11 +26,9 @@ export function buildChatwootProductCardActions(
       { type: 'postback', text: 'Options', payload: `product:${card.slug}` },
     ];
   }
-  const destination =
-    path && storefrontOrigin
-      ? `${storefrontOrigin}${path}`
-      : product?.publicOptionsUrl;
-  return destination
-    ? [...details, { type: 'link', text: 'Options', uri: destination }]
-    : details;
+  if (!product?.publicOptionsUrl) return details;
+  const uri = storefrontOrigin
+    ? `${storefrontOrigin}${product.path}`
+    : product.publicOptionsUrl;
+  return [...details, { type: 'link', text: 'Options', uri }];
 }

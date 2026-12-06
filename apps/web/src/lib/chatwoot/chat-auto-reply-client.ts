@@ -76,8 +76,10 @@ function getCardStorefrontOrigin(binding: ChatAutoReplyBinding) {
     const tenant = getChatwootTenantBinding(binding.merchantId);
     return tenant.inboxId === binding.inboxId ? tenant.origin : null;
   } catch (error) {
-    if (error instanceof ChatwootCommerceContextError) return null;
-    throw error;
+    if (!(error instanceof ChatwootCommerceContextError)) {
+      console.error('[chat-auto-reply] card storefront origin lookup failed');
+    }
+    return null;
   }
 }
 

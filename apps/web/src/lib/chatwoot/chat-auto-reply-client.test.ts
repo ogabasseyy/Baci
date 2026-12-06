@@ -5,6 +5,7 @@ import {
   setConversationLabels,
   setConversationStatus,
 } from './chat-auto-reply-client';
+import * as commerceContextConfig from './commerce-context-config';
 import { stubFetch } from './merchant-inbox-client.test-support';
 
 const binding = {
@@ -17,6 +18,7 @@ const binding = {
 };
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
 });
@@ -150,7 +152,8 @@ describe('chat auto-reply provider client', () => {
 
   it.each([
     [20, '/savings-synthetic/smartphones/iphone-13', true],
-    [20, '/smartphones/iphone-13', true],
+    [20, '/smartphones/iphone-13', false],
+    [20, '/other-shop/smartphones/iphone-13', false],
     [20, '/savings-synthetic/smartphones/apple/iphone-13?arm=pilot', true],
     [99, '/savings-synthetic/smartphones/iphone-13', true],
     [null, '/savings-synthetic/smartphones/iphone-13', true],
@@ -213,6 +216,50 @@ describe('chat auto-reply provider client', () => {
           ]
         : []
     );
+  });
+
+  it('posts the reply and public Options link if the widget binding lookup throws unexpectedly', async () => {
+    vi.spyOn(
+      commerceContextConfig,
+      'getChatwootTenantBinding'
+    ).mockImplementation(() => {
+      throw new Error('Synthetic lookup failure');
+    });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const fetchMock = stubFetch(() => ({ body: {} }));
+    const result = await postAssistantMessage(binding, {
+      conversationId: 7,
+      content: 'iPhone 13',
+      cards: [
+        {
+          name: 'iPhone 13',
+          slug: 'iphone-13',
+          storeSlug: 'savings-synthetic',
+          productPath: '/savings-synthetic/smartphones/iphone-13',
+          storefrontOnly: true,
+        },
+      ],
+    });
+
+    expect(result).toBe(true);
+    expect(
+      JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    ).toMatchObject({
+      content: 'iPhone 13',
+      content_attributes: {
+        items: [
+          {
+            actions: [
+              { payload: 'baci-storefront-product' },
+              {
+                text: 'Options',
+                uri: 'https://usebaci.com/savings-synthetic/smartphones/iphone-13',
+              },
+            ],
+          },
+        ],
+      },
+    });
   });
 
   it('posts a private note when asked', async () => {

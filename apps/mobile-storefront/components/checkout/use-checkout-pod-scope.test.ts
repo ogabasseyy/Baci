@@ -1,4 +1,4 @@
-import { renderHook, waitFor } from '@testing-library/react-native';
+import { act, renderHook, waitFor } from '@testing-library/react-native';
 import { useMerchantPaymentSettings } from '@/hooks/useMerchantPaymentSettings';
 import type { CartItem } from '@/stores/cart-store';
 import { useCheckoutPodScope } from './use-checkout-pod-scope';
@@ -486,28 +486,37 @@ describe('useCheckoutPodScope (mobile-storefront)', () => {
       }),
     });
 
-    const { result } = renderHook(() =>
-      useCheckoutPodScope({
-        allItems: negotiatedPodItems,
-        allSubtotal: 180000,
-        groupParam: 'pod',
-        appliedDiscountAmount: 15000,
-        clearCart: jest.fn(),
-        merchantId: MERCHANT_ID,
-        merchantSlug: 'ogabassey',
-      })
-    );
+    jest.useFakeTimers();
+    try {
+      const { result } = renderHook(() =>
+        useCheckoutPodScope({
+          allItems: negotiatedPodItems,
+          allSubtotal: 180000,
+          groupParam: 'pod',
+          appliedDiscountAmount: 15000,
+          clearCart: jest.fn(),
+          merchantId: MERCHANT_ID,
+          merchantSlug: 'ogabassey',
+        })
+      );
 
-    await waitFor(() => {
+      await act(async () => {
+        await jest.runOnlyPendingTimersAsync();
+      });
+
       expect(result.current.scopedGroupBlocked).toBe(false);
       expect(result.current.podLoading).toBe(false);
-    });
+      expect(global.fetch).toHaveBeenCalledTimes(1);
 
-    // Wait past the 120ms usePayOnDeliveryEligibility debounce to confirm no discounted re-eval fires.
-    await new Promise((resolve) => setTimeout(resolve, 160));
+      await act(async () => {
+        await jest.runAllTimersAsync();
+      });
 
-    expect(global.fetch).toHaveBeenCalledTimes(1);
-    expect(result.current.items).toHaveLength(1);
-    expect(result.current.podEligible).toBe(true);
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      expect(result.current.items).toHaveLength(1);
+      expect(result.current.podEligible).toBe(true);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 });

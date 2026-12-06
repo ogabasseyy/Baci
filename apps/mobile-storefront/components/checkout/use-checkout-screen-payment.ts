@@ -1,4 +1,5 @@
 import { payOnDeliveryReasonCopy } from '@baci/shared/contracts';
+import { hasNegotiatedCheckoutItem } from '@baci/shared/lib/negotiation-policy';
 import type { CheckoutStep } from '@/components/checkout/CheckoutStepper';
 import { usePayOnDeliveryEligibility } from '@/hooks/usePayOnDeliveryEligibility';
 import type { useCartStore } from '@/stores/cart-store';
@@ -11,7 +12,6 @@ import {
   getPickupStationMode,
   isProviderStationPickupQuote,
 } from './checkout-station-pickup';
-import { hasNegotiatedCheckoutItem } from './has-negotiated-checkout-item';
 import type { ShippingQuote } from './types';
 import { useCheckoutPaymentController } from './use-checkout-payment-controller';
 

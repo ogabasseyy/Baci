@@ -1,3 +1,4 @@
+import { isNegotiatedCheckoutItem } from '@baci/shared/lib/negotiation-policy';
 import type { CartItem } from '@/hooks/cart';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 
@@ -45,13 +46,7 @@ export function hasNegotiatedCheckoutItem(
   >[]
 ): boolean {
   return items.some(
-    (item) =>
-      !isQuizVoucherCartItem(item) &&
-      (item.negotiationStatus === 'accepted' ||
-        (item.negotiatedPrice != null &&
-          item.negotiationStatus !== 'pending' &&
-          item.negotiationStatus !== 'rejected' &&
-          item.negotiatedPrice !== item.price))
+    (item) => !isQuizVoucherCartItem(item) && isNegotiatedCheckoutItem(item)
   );
 }
 

@@ -5,13 +5,13 @@ import {
   payOnDeliveryReasonCopy,
   selectCheckoutGroupItems,
 } from '@baci/shared/contracts';
+import { hasNegotiatedCheckoutItem } from '@baci/shared/lib/negotiation-policy';
 import type { Href } from 'expo-router';
 import { useMerchantPaymentSettings } from '@/hooks/useMerchantPaymentSettings';
 import { usePayOnDeliveryEligibility } from '@/hooks/usePayOnDeliveryEligibility';
 import { getCartItemEffectivePrice } from '@/lib/cart-pricing';
 import type { CartItem } from '@/stores/cart-store';
 import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
-import { hasNegotiatedCheckoutItem } from './has-negotiated-checkout-item';
 
 export function getCheckoutLoginHref(
   checkoutGroup: PayOnDeliveryCheckoutGroup = 'all'

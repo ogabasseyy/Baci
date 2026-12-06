@@ -178,6 +178,9 @@ it.each([
   'Who played in the new season?',
   'Is the stock market open?',
   'What is a blue whale?',
+  'Do they deliver?',
+  'Do it now',
+  'Does it arrive today?',
 ])('does not spend the shopping quota on %s after a phone discussion', async (latest) => {
   const turn = await runPhoneShoppingTurn({
     ...options(),

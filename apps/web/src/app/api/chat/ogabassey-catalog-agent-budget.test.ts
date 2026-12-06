@@ -91,6 +91,40 @@ describe('ogabassey-catalog-agent-budget', () => {
   });
 
   it.each([
+    'What printers can I get within my budget?',
+    'Which projectors could we buy within our budget?',
+    'Show me printers within my budget',
+  ])('does not apply the previous phone budget to %s', (question) => {
+    expect(
+      hasInvalidLatestBudget(
+        [
+          { role: 'user', content: 'Show phones under ₦400,000' },
+          { role: 'user', content: question },
+        ],
+        'NGN'
+      )
+    ).toBe(true);
+  });
+
+  it.each([
+    'What can I get within my budget?',
+    'Which ones can I get within my budget?',
+    'Which other models can I get within my budget?',
+    'What else can I get within my budget?',
+    'Show me options within my budget',
+  ])('retains the phone budget for a referential follow-up: %s', (question) => {
+    expect(
+      resolveConversationBudgetLimit(
+        [
+          { role: 'user', content: 'Show phones under ₦400,000' },
+          { role: 'user', content: question },
+        ],
+        'NGN'
+      )
+    ).toEqual({ amount: 400_000, exclusive: true });
+  });
+
+  it.each([
     'printers',
     'projectors',
   ])('stops at a fresh request for %s outside the detected groups', (productType) => {

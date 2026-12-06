@@ -8,7 +8,9 @@ const SHOPPING_CUE =
 const SHORT_REFERENCE =
   /^(?:why(?: (?:is that|so))?|(?:the )?(?:first|second|former|latter)(?: (?:one|phone|model|option))?|both|either|which(?: one)?|what about (?:it|them|the other one))[.!?\s]*$/i;
 const REFERENTIAL_QUESTION =
-  /^(?:and\s+)?(?:can|could|do(?:es)?|is|are|will|would|should|how\s+(?:long|many|much)|what\s+about)\s+(?:(?:you|i|we)\s+(?:get|have|buy|prefer|pick|sell|recommend)\s+)?(?:it|they|them|both|either|that (?:phone|one)|this (?:phone|one)|the (?:other|first|second))\b/i;
+  /^(?:and\s+)?(?:can|could|is|are|will|would|should|how\s+(?:long|many|much)|what\s+about)\s+(?:(?:you|i|we)\s+(?:get|have|buy|prefer|pick|sell|recommend)\s+)?(?:it|they|them|both|either|that (?:phone|one)|this (?:phone|one)|the (?:other|first|second))\b/i;
+const DO_SHOPPING_QUESTION =
+  /^(?:and\s+)?(?:do\s+(?:you|i|we|they)\s+(?:get|have|buy|prefer|pick|sell|recommend)\s+(?:it|them|both|either|that|this|the (?:other|first|second))|do(?:es)?\s+(?:it|they|both|either|(?:that|this) (?:phone|one)|the (?:other|first|second)(?: one)?)\s+(?:have|support|come\s+(?:in|with)|work\s+with))\b/i;
 
 export function hasPhoneShoppingFollowUp(text: string) {
   const question = text.trim();
@@ -17,6 +19,7 @@ export function hasPhoneShoppingFollowUp(text: string) {
     SHORT_REFERENCE.test(question) ||
     isPhoneShoppingRetry(question) ||
     REFERENTIAL_QUESTION.test(question) ||
+    DO_SHOPPING_QUESTION.test(question) ||
     getOgabasseyPhoneSpecTopic(question) ||
     readBatteryHealthIntent(question) === 'requirement'
   )

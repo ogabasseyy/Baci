@@ -248,7 +248,7 @@ describe('PayOnDeliveryLocationsCard', () => {
   it('disables mode switching and saving while busy', () => {
     const onSaveLocations = vi.fn().mockResolvedValue(undefined);
 
-    render(
+    const { rerender } = render(
       <PayOnDeliveryLocationsCard
         locationMode="all"
         locations={[]}
@@ -262,6 +262,33 @@ describe('PayOnDeliveryLocationsCard', () => {
 
     fireEvent.click(screen.getByText('Specific areas'));
     expect(screen.queryByText('Save Locations')).toBeNull();
+
+    rerender(
+      <PayOnDeliveryLocationsCard
+        locationMode="all"
+        locations={[]}
+        shippingZones={ZONES}
+        merchantCountryCode="NG"
+        settingsVersion={1}
+        busy={false}
+        onSaveLocations={onSaveLocations}
+      />
+    );
+    fireEvent.click(screen.getByText('Specific areas'));
+    expect(screen.getByText('Save Locations')).toBeTruthy();
+
+    rerender(
+      <PayOnDeliveryLocationsCard
+        locationMode="all"
+        locations={[]}
+        shippingZones={ZONES}
+        merchantCountryCode="NG"
+        settingsVersion={1}
+        busy={true}
+        onSaveLocations={onSaveLocations}
+      />
+    );
+    fireEvent.click(screen.getByText('Save Locations'));
 
     expect(onSaveLocations).not.toHaveBeenCalled();
   });

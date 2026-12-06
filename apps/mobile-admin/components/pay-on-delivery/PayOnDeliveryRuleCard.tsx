@@ -16,9 +16,12 @@ function describeRuleEffect(rule: PayOnDeliveryRule): string {
     rule.minimumProductSubtotal || rule.maximumProductSubtotal
   );
   if (rule.targetType === 'all') {
-    return isAllow
-      ? 'Allows all products unless excluded by a more specific rule.'
-      : 'Blocks other products unless allowed by a brand, category, or product rule.';
+    if (!isAllow) {
+      return 'Blocks other products unless allowed by a brand, category, or product rule.';
+    }
+    return hasLimits
+      ? 'Allows all products within custom order limits unless excluded by a more specific rule.'
+      : 'Allows all products unless excluded by a more specific rule.';
   }
   if (!isAllow) {
     if (rule.targetType === 'product') {

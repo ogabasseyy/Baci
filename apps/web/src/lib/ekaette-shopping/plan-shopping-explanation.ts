@@ -21,14 +21,16 @@ export function planShoppingExplanation(
     return null;
 
   const named = matchOgabasseyPhoneModels(current);
+  if (named.length > 1 || (!named.length && prior.targets.length !== 1))
+    return null;
   const selected = prior.targets
     .map((target, reference) => ({ ...target, reference }))
-    .filter((target) =>
-      named.length ? named.some(({ model }) => model === target.model) : true
-    );
-  if (!selected.length || (named.length && selected.length !== 1)) return null;
+    .filter((target) => !named.length || target.model === named[0].model);
+  if (selected.length !== 1) return null;
 
-  const topic = getOgabasseyPhoneSpecTopic(previousQuestion);
+  const currentTopic = getOgabasseyPhoneSpecTopic(current);
+  if (currentTopic === null) return null;
+  const topic = currentTopic ?? getOgabasseyPhoneSpecTopic(previousQuestion);
   const priority = (
     Object.keys(
       phoneShoppingSpecTopics

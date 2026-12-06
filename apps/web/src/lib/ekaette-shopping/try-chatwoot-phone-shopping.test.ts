@@ -265,3 +265,21 @@ it('skips the engine when the deadline expired or the shop is outside the rollou
   ).resolves.toBeNull();
   expect(mock.run).not.toHaveBeenCalled();
 });
+
+it('hands a mixed phone and accessory request back to general shopping', async () => {
+  mock.run.mockResolvedValueOnce(null);
+  await expect(
+    tryChatwootPhoneShopping({
+      tenant,
+      history: [
+        {
+          role: 'assistant',
+          content: 'Here is the iPhone 15.',
+          shoppingState: state,
+        },
+      ],
+      question: 'Can I get that with 128GB and a charger?',
+      deadlineMs: Date.now() + 15_000,
+    })
+  ).resolves.toBeNull();
+});

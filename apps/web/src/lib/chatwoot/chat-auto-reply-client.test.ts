@@ -16,7 +16,10 @@ const binding = {
   apiOrigin: 'https://chat.example.test',
 };
 
-afterEach(() => vi.unstubAllGlobals());
+afterEach(() => {
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+});
 
 const header = (init: unknown) =>
   ((init as RequestInit).headers as Record<string, string>).api_access_token;
@@ -143,6 +146,57 @@ describe('chat auto-reply provider client', () => {
         ],
       },
     });
+  });
+
+  it.each([
+    [20, '/savings-synthetic/smartphones/iphone-13', true],
+    [99, '/savings-synthetic/smartphones/iphone-13', false],
+    [20, '//unexpected.example/iphone-13', false],
+  ] as const)('shows a first-party Options link for storefront-only cards (inbox %s, path %s)', async (inboxId, productPath, showLink) => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
+    vi.stubEnv(
+      'EKAETTE_CHATWOOT_CONTEXT_BINDINGS',
+      JSON.stringify([
+        {
+          merchantId: binding.merchantId,
+          inboxId,
+          origin: 'https://store.example.test',
+          websiteToken: 'synthetic-website-token',
+        },
+      ])
+    );
+    const fetchMock = stubFetch(() => ({ body: {} }));
+    await postAssistantMessage(binding, {
+      conversationId: 7,
+      content: 'iPhone 13',
+      cards: [
+        {
+          name: 'iPhone 13',
+          slug: 'iphone-13',
+          productPath,
+          priceLabel: '₦385,000',
+          storefrontOnly: true,
+        },
+      ],
+    });
+    const [item] = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+      .content_attributes.items;
+    expect(
+      item.actions.filter(
+        (action: { payload?: string }) =>
+          action.payload !== 'baci-storefront-product'
+      )
+    ).toEqual(
+      showLink
+        ? [
+            {
+              type: 'link',
+              text: 'Options',
+              uri: 'https://store.example.test/smartphones/iphone-13',
+            },
+          ]
+        : []
+    );
   });
 
   it('posts a private note when asked', async () => {

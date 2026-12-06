@@ -70,6 +70,21 @@ describe('prepareChatwootProductCards', () => {
     expect(mocks.readSnapshot).not.toHaveBeenCalled();
   });
 
+  it('offers a product page when condition-specific options require the storefront', async () => {
+    mocks.readSnapshot.mockResolvedValueOnce({
+      status: 'found',
+      value: { kind: 'product', product: { id: 'p-1' } },
+    });
+    mocks.projectCard.mockReturnValueOnce({
+      ok: false,
+      code: 'unsupported_condition_offers',
+    });
+    const card = { ...baseCard, productPath: '/example/smartphones/iphone-13' };
+    expect(await prepareChatwootProductCards('merchant-1', [card])).toEqual([
+      { ...card, storefrontOnly: true },
+    ]);
+  });
+
   it('falls back to the original card on missing, non-product, or rejected snapshots', async () => {
     mocks.readSnapshot
       .mockResolvedValueOnce({ status: 'not_found' })

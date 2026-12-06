@@ -33,6 +33,7 @@ it.each([
 
 it.each([
   ['Do you have that in 128GB?', false],
+  ['Is that in 128GB in stock?', false],
   ['The first one, is the 128GB in stock?', true],
 ] as const)('rechecks the verified phone and requested storage when asked %s', async (latest, comparison) => {
   mock.plan.mockResolvedValue({ ...plan, intent: 'clarify', targets: [] });

@@ -37,7 +37,12 @@ export async function prepareChatwootProductCards(
             product: snapshot.value.product,
             requestedSlug: card.slug,
           });
-          if (!projected.ok) return card;
+          if (!projected.ok) {
+            return projected.code === 'unsupported_condition_offers' &&
+              card.productPath
+              ? { ...card, storefrontOnly: true }
+              : card;
+          }
 
           const product = projected.product;
           return {

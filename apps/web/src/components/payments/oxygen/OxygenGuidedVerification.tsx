@@ -1,5 +1,6 @@
 'use client';
 
+import { isOxygenBankLinkingPending } from '@baci/shared/oxygen';
 import { Camera, CloudSun } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
 import { oxygenEligibilityPrerequisites } from '@/lib/payments/oxygen/eligibility-prerequisites';
@@ -14,6 +15,7 @@ import { OxygenSelfieButton } from './OxygenSelfieButton';
 import { OxygenVerificationActivity } from './OxygenVerificationActivity';
 import type { SubmitOxygenForm } from './OxygenVerificationForms';
 import { pendingReadRecovery } from './oxygen-read-recovery';
+import { oxygenVerificationDescription } from './oxygen-verification-description';
 import { oxygenVerificationHeading } from './oxygen-verification-heading';
 import { useOxygenSelfieExpiration } from './use-oxygen-selfie-expiration';
 
@@ -184,6 +186,18 @@ export function OxygenGuidedVerification({
   const recoverable =
     !selfie &&
     (eligibilityFailed || review || ninRetry || retryStatus || queuedNin);
+  const eligibilityProgress =
+    state.eligibilityStatus === 'pending'
+      ? state.eligibilityProgress
+      : undefined;
+  const bankStatementEmailPending = isOxygenBankLinkingPending({
+    identityComplete,
+    eligible: state.eligible,
+    eligibilityStatus: state.eligibilityStatus,
+    eligibilityProgress,
+    bankStatus: state.kyc?.bank_status,
+  });
+  const checking = busy || retrying;
   async function retryCheck() {
     if (busy || retryLock.current || (snapshot.pending && !queuedNin)) return;
     retryLock.current = true;
@@ -223,48 +237,31 @@ export function OxygenGuidedVerification({
             ninPending,
             retryStatus,
             bankPending,
+            bankStatementEmailPending,
             review,
-            checking: busy || retrying,
+            checking,
             identityComplete,
             bvnDone: state.kyc?.bvn_status === 'DONE',
             eligibilityFailed,
-            eligibilityProgress:
-              state.eligibilityStatus === 'pending'
-                ? state.eligibilityProgress
-                : undefined,
+            eligibilityProgress,
           })}
         </h3>
         <p className="text-sm leading-relaxed text-gray-500">
-          {selfie
-            ? 'Opening Oxygen’s secure camera check. We’ll continue automatically when your selfie is confirmed.'
-            : queuedNin
-              ? 'Continue your saved identity check. If it has already started, we’ll check its status.'
-              : retryStatus
-                ? 'We couldn’t confirm your saved status. Check for an update to continue.'
-                : ninPending
-                  ? 'Your eligibility check is complete. We’re finishing your identity verification before showing your payment plans.'
-                  : bankPending
-                    ? 'Your identity checks are complete. Oxygen has not confirmed your bank account yet. Your progress is saved.'
-                    : busy || retrying
-                      ? identityComplete
-                        ? 'We’re checking your available payment options with Oxygen.'
-                        : selfieConfirmed
-                          ? 'Your selfie is confirmed. We’re updating your identity checks with Oxygen.'
-                          : state.kyc?.bvn_status === 'DONE'
-                            ? 'Getting Oxygen’s secure camera check ready for you.'
-                            : 'We’re confirming your BVN with Oxygen.'
-                      : eligibilityFailed
-                        ? state.eligibilityFailureReason ===
-                          'financial_details_mismatch'
-                          ? 'Oxygen says your financial details do not match. Please contact your bank to check and update your details, or contact support for help. Then try again.'
-                          : 'Oxygen couldn’t complete the check. Try again, or contact support for help. Your progress is saved.'
-                        : review
-                          ? 'Oxygen is still processing your check. Your details are saved, and you can check again when you’re ready.'
-                          : selfieConfirmed
-                            ? 'Your selfie is confirmed. We’re updating your identity checks with Oxygen.'
-                            : state.kyc?.bvn_status === 'DONE'
-                              ? 'Getting Oxygen’s secure camera check ready for you.'
-                              : 'We’re confirming your BVN with Oxygen.'}
+          {oxygenVerificationDescription({
+            selfie: Boolean(selfie),
+            queuedNin,
+            retryStatus,
+            ninPending,
+            bankPending,
+            checking,
+            identityComplete,
+            selfieConfirmed,
+            bvnDone: state.kyc?.bvn_status === 'DONE',
+            eligibilityFailed,
+            eligibilityFailureReason: state.eligibilityFailureReason,
+            bankStatementEmailPending,
+            review,
+          })}
         </p>
       </div>
       {selfie ? (

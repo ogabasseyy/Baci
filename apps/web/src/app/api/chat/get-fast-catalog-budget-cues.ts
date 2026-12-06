@@ -9,7 +9,7 @@ const BUDGET_CUE = new RegExp(
 const NON_MONETARY_LIMIT =
   /^\s*\d+(?:\.\d+)?\s*(?:%|percent\b|(?:[gt]i?b|gigabytes?|terabytes?|(?:battery\s+)?cycles?)\b)/i;
 const EXISTING_BUDGET_REFERENCE =
-  /\b(?:for|within|under|below|in|about|fits?|meets?)\s+(?:my|our|your|that|this|the(?:\s+same)?)\s+budget(?:\s+(?:limit|cap|ceiling))?\b/gi;
+  /\b(?:for|within|under|below|in|about|with|on|using|given|fits?|meets?)\s+(?:my|our|your|that|this|the(?:\s+same)?)\s+budget(?:\s+(?:limit|cap|ceiling))?\b/gi;
 const BUDGET_RESTATEMENT = new RegExp(
   String.raw`^(?:${BUDGET_AMOUNT_INTRO}|\s*(?:\p{Sc}|(?:(?!(?:and|or|but|for|with)\b)[a-z]{1,5}\s*)?\d))`,
   'iu'

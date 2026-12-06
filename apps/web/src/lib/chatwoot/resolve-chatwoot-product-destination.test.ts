@@ -1,4 +1,4 @@
-import { expect, it } from 'vitest';
+import { expect, it, vi } from 'vitest';
 import { resolveChatwootProductDestination } from './resolve-chatwoot-product-destination';
 
 const storeSlug = 'sample-store';
@@ -24,4 +24,20 @@ it('preserves a valid path when the store slug differs in case', () => {
     resolveChatwootProductDestination({ storeSlug, productPath })
       ?.publicOptionsUrl ?? null
   ).toBe(`https://usebaci.com${productPath}`);
+});
+
+it('uses the same platform domain as storefront routing for fallback links', async () => {
+  vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'platform.example.test');
+  vi.resetModules();
+  try {
+    const { resolveChatwootProductDestination: resolveDestination } =
+      await import('./resolve-chatwoot-product-destination');
+    const productPath = '/sample-store/smartphones/iphone-13';
+    expect(
+      resolveDestination({ storeSlug, productPath })?.publicOptionsUrl
+    ).toBe(`https://platform.example.test${productPath}`);
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
 });

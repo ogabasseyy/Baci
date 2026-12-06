@@ -282,7 +282,7 @@ export function analyzeFastCatalogBudget(
 
   const fragments: string[] = [];
   let end = 0;
-  for (const span of spans.sort((left, right) => left.start - right.start)) {
+  for (const span of spans.toSorted((a, b) => a.start - b.start)) {
     fragments.push(text.slice(end, span.start), ' ');
     end = span.end;
   }

@@ -117,10 +117,13 @@ describe('interpretFastCatalogIntent', () => {
     ).toMatchObject({ kind: 'clarify' });
   });
 
-  it('uses the earlier ceiling when a shopper refers to their budget', () => {
+  it.each([
+    'Show me a phone within my budget',
+    'What phones can I get with my budget?',
+  ])('uses the earlier ceiling for %s', (followUp) => {
     expect(
       interpretFastCatalogIntent(
-        ['Show me phones under ₦400,000', 'Show me a phone within my budget'],
+        ['Show me phones under ₦400,000', followUp],
         categories
       )
     ).toMatchObject({ kind: 'search', query: '', maxPrice: 400_000 });

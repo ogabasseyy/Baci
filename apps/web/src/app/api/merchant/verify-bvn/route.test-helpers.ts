@@ -38,10 +38,16 @@ export const noMatchResponse = {
   },
 };
 
+export interface SupabaseMockOptions {
+  bvnVerified?: boolean;
+  flagsError?: unknown;
+}
+
 export function makeSupabaseMock(
   rpcError: unknown = null,
   merchantPhone: string | null = '08012345678',
-  country = 'NG'
+  country = 'NG',
+  options?: SupabaseMockOptions
 ) {
   const merchantMaybeSingle = vi.fn().mockResolvedValue({
     data: { country, phone: merchantPhone },
@@ -57,7 +63,22 @@ export function makeSupabaseMock(
       })),
     })),
     merchantMaybeSingle,
-    rpc: vi.fn().mockResolvedValue({ error: rpcError }),
+    rpc: vi.fn((functionName: string) => {
+      if (functionName === 'get_merchant_verification_flags') {
+        if (options?.flagsError) {
+          return Promise.resolve({ data: null, error: options.flagsError });
+        }
+        return Promise.resolve({
+          data: {
+            nin_verified: false,
+            bvn_verified: options?.bvnVerified ?? false,
+            cac_verified: false,
+          },
+          error: null,
+        });
+      }
+      return Promise.resolve({ error: rpcError });
+    }),
   };
 }
 

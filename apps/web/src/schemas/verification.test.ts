@@ -210,4 +210,44 @@ describe('bvnVerifySchema', () => {
     });
     expect(result.success).toBe(false);
   });
+
+  it('accepts optional middleName and trims whitespace', () => {
+    const result = bvnVerifySchema.safeParse({
+      ...validBVN,
+      middleName: '  Emeka  ',
+    });
+
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.middleName).toBe('Emeka');
+    }
+  });
+
+  it('treats empty or whitespace-only middleName as omitted', () => {
+    const emptyResult = bvnVerifySchema.safeParse({
+      ...validBVN,
+      middleName: '',
+    });
+    const whitespaceResult = bvnVerifySchema.safeParse({
+      ...validBVN,
+      middleName: '   ',
+    });
+
+    expect(emptyResult.success).toBe(true);
+    if (emptyResult.success) {
+      expect(emptyResult.data.middleName).toBeUndefined();
+    }
+    expect(whitespaceResult.success).toBe(true);
+    if (whitespaceResult.success) {
+      expect(whitespaceResult.data.middleName).toBeUndefined();
+    }
+  });
+
+  it('rejects middleName exceeding 100 chars', () => {
+    const result = bvnVerifySchema.safeParse({
+      ...validBVN,
+      middleName: 'A'.repeat(101),
+    });
+    expect(result.success).toBe(false);
+  });
 });

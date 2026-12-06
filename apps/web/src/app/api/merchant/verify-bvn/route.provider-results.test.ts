@@ -162,6 +162,156 @@ describe('POST /api/merchant/verify-bvn provider results', () => {
 
     expect(res.status).toBe(200);
     await expect(res.json()).resolves.toEqual({ verified: true });
-    expect(supabaseMock.rpc).toHaveBeenCalledOnce();
+    expect(supabaseMock.rpc).toHaveBeenCalledWith(
+      'record_bvn_verification',
+      expect.objectContaining({
+        p_merchant_id: validBvnBody.merchantId,
+      })
+    );
+  });
+
+  it('accepts PARTIAL_MATCH on name at >= 60% when DOB and mobile are FULL_MATCH', async () => {
+    const supabaseMock = makeSupabaseMock();
+    vi.mocked(authenticateApiRequest).mockResolvedValue({
+      user: { id: 'user-1' },
+      error: null,
+      supabase: supabaseMock,
+    } as unknown as Awaited<ReturnType<typeof authenticateApiRequest>>);
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        requestSuccessful: true,
+        responseBody: {
+          name: { matchStatus: 'PARTIAL_MATCH', matchPercentage: 67 },
+          dateOfBirth: 'FULL_MATCH',
+          mobileNo: 'FULL_MATCH',
+        },
+      }),
+    } as Response);
+
+    const res = await POST(makeRequest(validBvnBody));
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({ verified: true });
+    expect(supabaseMock.rpc).toHaveBeenCalledWith(
+      'record_bvn_verification',
+      expect.objectContaining({
+        p_merchant_id: validBvnBody.merchantId,
+        p_bvn: validBvnBody.bvn,
+      })
+    );
+  });
+
+  it('includes optional middleName in the Monnify verification payload', async () => {
+    const fetchSpy = vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => fullMatchResponse,
+    } as Response);
+
+    const res = await POST(
+      makeRequest({ ...validBvnBody, middleName: 'Emeka' })
+    );
+
+    expect(res.status).toBe(200);
+    expect(fetchSpy).toHaveBeenCalledWith(
+      expect.stringContaining('/api/v1/vas/bvn-details-match'),
+      expect.objectContaining({
+        body: expect.stringContaining('"name":"John Emeka Doe"'),
+      })
+    );
+  });
+
+  it('short-circuits without calling Monnify or consuming provider quota when BVN is already verified', async () => {
+    const supabaseMock = makeSupabaseMock(null, '08012345678', 'NG', {
+      bvnVerified: true,
+    });
+    vi.mocked(authenticateApiRequest).mockResolvedValue({
+      user: { id: 'user-1' },
+      error: null,
+      supabase: supabaseMock,
+    } as unknown as Awaited<ReturnType<typeof authenticateApiRequest>>);
+    const fetchSpy = vi.spyOn(global, 'fetch');
+
+    const res = await POST(makeRequest(validBvnBody));
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      verified: true,
+      alreadyVerified: true,
+    });
+    expect(getMonnifyToken).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(checkRateLimit).toHaveBeenCalledTimes(1);
+    expect(checkRateLimit).toHaveBeenCalledWith(
+      supabaseMock,
+      'user-1',
+      'verify-bvn-preflight',
+      30,
+      1
+    );
+  });
+
+  it('fails closed with 500 when loading verification flags fails', async () => {
+    const supabaseMock = makeSupabaseMock(null, '08012345678', 'NG', {
+      flagsError: { message: 'db unavailable' },
+    });
+    vi.mocked(authenticateApiRequest).mockResolvedValue({
+      user: { id: 'user-1' },
+      error: null,
+      supabase: supabaseMock,
+    } as unknown as Awaited<ReturnType<typeof authenticateApiRequest>>);
+    const fetchSpy = vi.spyOn(global, 'fetch');
+
+    const res = await POST(makeRequest(validBvnBody));
+
+    expect(res.status).toBe(500);
+    await expect(res.json()).resolves.toEqual({
+      error: 'Unable to check BVN verification status',
+    });
+    expect(getMonnifyToken).not.toHaveBeenCalled();
+    expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('logs non-PII mismatch diagnostics without exposing them in the response', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    vi.spyOn(global, 'fetch').mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        requestSuccessful: true,
+        responseBody: {
+          name: {
+            matchStatus: 'PARTIAL_MATCH',
+            matchPercentage: 50,
+            firstName: 'Provider First',
+          },
+          dateOfBirth: 'FULL_MATCH',
+          mobileNo: 'NO_MATCH',
+        },
+      }),
+    } as Response);
+
+    const res = await POST(makeRequest(validBvnBody));
+
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body).toEqual({
+      verified: false,
+      mismatchFields: ['name', 'mobile_number'],
+    });
+    expect(body).not.toHaveProperty('diagnostics');
+    expect(warnSpy).toHaveBeenCalledWith('verify-bvn: provider mismatch', {
+      merchantId: validBvnBody.merchantId,
+      mismatchFields: ['name', 'mobile_number'],
+      nameStatus: 'PARTIAL_MATCH',
+      nameMatchPercentage: 50,
+      dateOfBirthStatus: 'FULL_MATCH',
+      mobileNumberStatus: 'NO_MATCH',
+    });
+    const serializedWarning = JSON.stringify(warnSpy.mock.calls);
+    expect(serializedWarning).not.toContain(validBvnBody.bvn);
+    expect(serializedWarning).not.toContain(validBvnBody.firstName);
+    expect(serializedWarning).not.toContain(validBvnBody.lastName);
+    expect(serializedWarning).not.toContain(validBvnBody.dateOfBirth);
+    expect(serializedWarning).not.toContain(validBvnBody.mobileNo);
   });
 });

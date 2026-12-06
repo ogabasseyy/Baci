@@ -1,7 +1,8 @@
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
-import { CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
@@ -21,6 +22,7 @@ import { fetchWithCsrf } from '@/lib/api-client';
 const bvnFormSchema = z.object({
   bvn: z.string().regex(/^\d{11}$/, 'BVN must be exactly 11 digits'),
   firstName: z.string().trim().min(1, 'First name is required'),
+  middleName: z.string().trim().max(100, 'Middle name is too long').optional(),
   lastName: z.string().trim().min(1, 'Last name is required'),
   dateOfBirth: z
     .string()
@@ -53,6 +55,58 @@ const bvnFormSchema = z.object({
 
 type BvnFormValues = z.input<typeof bvnFormSchema>;
 
+const MISMATCH_FIELD_LABELS: Record<string, string> = {
+  name: 'name',
+  date_of_birth: 'date of birth',
+  mobile_number: 'mobile number',
+};
+
+function joinListWithAnd(items: string[]): string {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
+function formatBvnMismatchMessage(mismatchFields?: string[]): string {
+  if (mismatchFields?.length === 1) {
+    if (mismatchFields[0] === 'name') {
+      return "Your name doesn't match BVN records. Include your middle name if it appears on your BVN.";
+    }
+    if (mismatchFields[0] === 'date_of_birth') {
+      return "Your date of birth doesn't match BVN records. Please check and try again.";
+    }
+    if (mismatchFields[0] === 'mobile_number') {
+      return "Your mobile number doesn't match the phone number linked to your BVN.";
+    }
+  }
+
+  const labels = (mismatchFields ?? [])
+    .map((field) => MISMATCH_FIELD_LABELS[field])
+    .filter((label): label is string => Boolean(label));
+
+  if (labels.length > 1) {
+    return `Your ${joinListWithAnd(labels)} don't match BVN records. Double-check your BVN details (including middle name and BVN-linked phone) before trying again.`;
+  }
+
+  return "The details don't match BVN records. Please check and try again.";
+}
+
+function buildSubmissionSignature(
+  merchantId: string,
+  values: BvnFormValues
+): string {
+  return JSON.stringify([
+    merchantId,
+    values.bvn.trim(),
+    values.firstName.trim(),
+    values.middleName?.trim() ?? '',
+    values.lastName.trim(),
+    values.dateOfBirth.trim(),
+    values.mobileNo.trim(),
+  ]);
+}
+
 interface BvnVerificationProps {
   merchantId: string;
   verified: boolean;
@@ -75,6 +129,10 @@ export function BvnVerification({
   onVerified,
 }: BvnVerificationProps) {
   const { toast } = useToast();
+  const [mismatchError, setMismatchError] = useState<string | null>(null);
+  const [lastFailedSignature, setLastFailedSignature] = useState<string | null>(
+    null
+  );
   // Use local date (not UTC) so the DOB max matches the user's current day.
   const todayIso = new Date().toLocaleDateString('en-CA');
 
@@ -83,6 +141,7 @@ export function BvnVerification({
     defaultValues: {
       bvn: prefillBvn ?? '',
       firstName: prefillFirstName ?? '',
+      middleName: '',
       lastName: prefillLastName ?? '',
       dateOfBirth: prefillDateOfBirth ?? '',
       mobileNo: prefillPhone ?? '',
@@ -100,22 +159,44 @@ export function BvnVerification({
   }
 
   const onSubmit = async (values: BvnFormValues) => {
+    const signature = buildSubmissionSignature(merchantId, values);
+    if (lastFailedSignature !== null && signature === lastFailedSignature) {
+      toast({
+        variant: 'destructive',
+        title: 'Update your details',
+        description: 'Update the mismatched details before trying again.',
+      });
+      return;
+    }
+
     try {
+      const trimmedMiddleName = values.middleName?.trim() || undefined;
       const res = await fetchWithCsrf('/api/merchant/verify-bvn', {
         method: 'POST',
-        body: JSON.stringify({ ...values, merchantId }),
+        body: JSON.stringify({
+          ...values,
+          middleName: trimmedMiddleName,
+          merchantId,
+        }),
       });
 
       if (res.status === 429) {
         toast({
           variant: 'destructive',
           title: 'Rate limit exceeded',
-          description: 'Please wait a moment and try again.',
+          description:
+            'Too many BVN verification attempts. Please double-check your BVN details and try again later.',
         });
         return;
       }
 
-      const data = await res.json().catch(() => ({ error: 'Request failed' }));
+      const data = (await res
+        .json()
+        .catch(() => ({ error: 'Request failed' }))) as {
+        error?: string;
+        mismatchFields?: string[];
+        verified?: boolean;
+      };
 
       if (!res.ok) {
         toast({
@@ -127,14 +208,18 @@ export function BvnVerification({
       }
 
       if (data.verified) {
+        setMismatchError(null);
+        setLastFailedSignature(null);
         toast({ title: 'Success', description: 'BVN verified successfully.' });
         onVerified();
       } else {
+        const message = formatBvnMismatchMessage(data.mismatchFields);
+        setMismatchError(message);
+        setLastFailedSignature(signature);
         toast({
           variant: 'destructive',
           title: 'Verification failed',
-          description:
-            "The details don't match BVN records. Please check and try again.",
+          description: message,
         });
       }
     } catch {
@@ -180,6 +265,23 @@ export function BvnVerification({
                 <FormLabel>First Name</FormLabel>
                 <FormControl>
                   <Input placeholder="First name" {...field} />
+                </FormControl>
+                <FormMessage />
+              </FormItem>
+            )}
+          />
+
+          <FormField
+            control={form.control}
+            name="middleName"
+            render={({ field }) => (
+              <FormItem>
+                <FormLabel>Middle Name (Optional)</FormLabel>
+                <FormControl>
+                  <Input
+                    placeholder="Middle name (if on your BVN)"
+                    {...field}
+                  />
                 </FormControl>
                 <FormMessage />
               </FormItem>
@@ -235,6 +337,14 @@ export function BvnVerification({
               </FormItem>
             )}
           />
+
+          {mismatchError && (
+            <Alert variant="destructive">
+              <AlertCircle className="size-4" />
+              <AlertTitle>Verification failed</AlertTitle>
+              <AlertDescription>{mismatchError}</AlertDescription>
+            </Alert>
+          )}
 
           <Button
             type="submit"

@@ -45,7 +45,7 @@ describe('showBvnVerificationError', () => {
     expect(Alert.alert).toHaveBeenNthCalledWith(
       1,
       'Rate Limited',
-      'Rate limit exceeded. Please wait a minute and try again.'
+      'Too many BVN verification attempts. Please double-check your BVN details and try again later.'
     );
     expect(Alert.alert).toHaveBeenNthCalledWith(
       2,

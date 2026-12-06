@@ -40,20 +40,66 @@ interface BvnVerificationResponse {
   verified: boolean;
 }
 
+interface BvnSubmissionVariables {
+  middleName?: string;
+  signature: string;
+}
+
+const MISMATCH_FIELD_LABELS: Record<BvnMismatchField, string> = {
+  name: 'name',
+  date_of_birth: 'date of birth',
+  mobile_number: 'mobile number',
+};
+
+function joinListWithAnd(items: string[]): string {
+  if (items.length === 0) return '';
+  if (items.length === 1) return items[0];
+  if (items.length === 2) return `${items[0]} and ${items[1]}`;
+  return `${items.slice(0, -1).join(', ')}, and ${items[items.length - 1]}`;
+}
+
 function getMismatchMessage(mismatchFields?: BvnMismatchField[]): string {
   if (mismatchFields?.length === 1) {
     if (mismatchFields[0] === 'mobile_number') {
-      return 'The mobile number does not match your BVN records.';
+      return 'The mobile number does not match the phone number linked to your BVN.';
     }
     if (mismatchFields[0] === 'date_of_birth') {
       return 'The date of birth does not match your BVN records.';
     }
     if (mismatchFields[0] === 'name') {
-      return 'The name does not match your BVN records.';
+      return 'The name does not match your BVN records. Try adding your middle name if it appears on your BVN.';
     }
   }
 
+  const labels = (mismatchFields ?? [])
+    .map((field) => MISMATCH_FIELD_LABELS[field])
+    .filter(Boolean);
+
+  if (labels.length > 1) {
+    return `The ${joinListWithAnd(labels)} do not match your BVN records.`;
+  }
+
   return "The details you provided don't match BVN records.";
+}
+
+function buildSubmissionSignature(params: {
+  merchantId?: string | null;
+  bvn: string;
+  firstName: string;
+  middleName: string;
+  lastName: string;
+  dateOfBirth: string;
+  mobileNo: string;
+}): string {
+  return JSON.stringify([
+    params.merchantId ?? '',
+    params.bvn,
+    params.firstName.trim(),
+    params.middleName.trim(),
+    params.lastName.trim(),
+    params.dateOfBirth,
+    params.mobileNo.trim(),
+  ]);
 }
 
 export default function BvnVerificationCard({
@@ -70,7 +116,11 @@ export default function BvnVerificationCard({
 }: BvnVerificationCardProps) {
   const { colors } = useTheme();
   const [bvn, setBvn] = useState(prefillBvn ?? '');
+  const [middleName, setMiddleName] = useState('');
   const [isDirty, setIsDirty] = useState(false);
+  const [lastFailedSignature, setLastFailedSignature] = useState<string | null>(
+    null
+  );
   const inputColors = {
     color: colors.text,
     backgroundColor: colors.inputBg,
@@ -81,30 +131,39 @@ export default function BvnVerificationCard({
   const [prevPrefillSync, setPrevPrefillSync] = useState({
     prefillBvn,
     shouldSyncPrefill,
+    verified,
+    merchantId,
   });
   if (
     prevPrefillSync.prefillBvn !== prefillBvn ||
-    prevPrefillSync.shouldSyncPrefill !== shouldSyncPrefill
+    prevPrefillSync.shouldSyncPrefill !== shouldSyncPrefill ||
+    prevPrefillSync.verified !== verified ||
+    prevPrefillSync.merchantId !== merchantId
   ) {
-    setPrevPrefillSync({ prefillBvn, shouldSyncPrefill });
+    const merchantChanged = prevPrefillSync.merchantId !== merchantId;
+    setPrevPrefillSync({ prefillBvn, shouldSyncPrefill, verified, merchantId });
     if (shouldSyncPrefill) setBvn(prefillBvn ?? '');
+    if (verified || merchantChanged) setLastFailedSignature(null);
+    if (merchantChanged) setMiddleName('');
   }
 
   const mutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (submission?: BvnSubmissionVariables) =>
       apiClient<BvnVerificationResponse>('/api/merchant/verify-bvn', {
         method: 'POST',
         body: JSON.stringify({
           merchantId,
           bvn,
           firstName: firstName.trim(),
+          middleName: submission?.middleName,
           lastName: lastName.trim(),
           dateOfBirth,
           mobileNo: mobileNo.trim(),
         }),
       }),
-    onSuccess: async (data) => {
+    onSuccess: async (data, submission) => {
       if (data.verified) {
+        setLastFailedSignature(null);
         const readinessRefreshed = await tryRefreshStoreReadiness(onVerified);
         if (!isActive()) return;
 
@@ -114,11 +173,16 @@ export default function BvnVerificationCard({
             ? 'Your BVN has been verified successfully.'
             : 'Your BVN has been verified successfully. Your setup status will refresh shortly.'
         );
-      } else if (!data.verified && isActive()) {
-        Alert.alert(
-          'Verification Failed',
-          getMismatchMessage(data.mismatchFields)
-        );
+      } else {
+        if (submission?.signature) {
+          setLastFailedSignature(submission.signature);
+        }
+        if (isActive()) {
+          Alert.alert(
+            'Verification Failed',
+            getMismatchMessage(data.mismatchFields)
+          );
+        }
       }
     },
     onError: (error: unknown) => {
@@ -154,7 +218,26 @@ export default function BvnVerificationCard({
       );
       return;
     }
-    mutation.mutate();
+    const signature = buildSubmissionSignature({
+      merchantId,
+      bvn,
+      firstName,
+      middleName,
+      lastName,
+      dateOfBirth,
+      mobileNo,
+    });
+    if (lastFailedSignature !== null && signature === lastFailedSignature) {
+      Alert.alert(
+        'No Changes Made',
+        'Please update the mismatched details before trying again.'
+      );
+      return;
+    }
+    mutation.mutate({
+      middleName: middleName.trim() || undefined,
+      signature,
+    });
   };
 
   return (
@@ -188,6 +271,20 @@ export default function BvnVerificationCard({
             keyboardType="number-pad"
             maxLength={11}
             accessibilityLabel="BVN input"
+          />
+
+          <Text style={[styles.label, { color: colors.textSecondary }]}>
+            Middle Name (Optional)
+          </Text>
+          <TextInput
+            style={[styles.input, inputColors]}
+            placeholder="Middle name (optional)"
+            placeholderTextColor={colors.textMuted}
+            value={middleName}
+            onChangeText={setMiddleName}
+            editable={!mutation.isPending}
+            maxLength={100}
+            accessibilityLabel="Middle name input"
           />
 
           <BvnMobileNumberField

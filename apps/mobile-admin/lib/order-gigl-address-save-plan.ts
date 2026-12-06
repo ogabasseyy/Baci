@@ -129,19 +129,20 @@ export function planOrderGiglAddressSave(
     next.country = country;
     changed = true;
   }
+  const storedCountryCode = trimmed(
+    stored.countryCode ?? stored.country_code
+  ).toUpperCase();
   const nextCountryCode = sanitizeText(
     receiver.countryCode ?? '',
     10
   ).toUpperCase();
   if (
     nextCountryCode &&
-    (nextCountryCode !==
-      trimmed(stored.countryCode ?? stored.country_code).toUpperCase() ||
-      'country_code' in next)
+    (nextCountryCode !== storedCountryCode || 'country_code' in next)
   ) {
     next.countryCode = nextCountryCode;
     delete next.country_code;
-    if (!country) delete next.country;
+    if (!country && nextCountryCode !== storedCountryCode) delete next.country;
     changed = true;
   }
   const destinationChanged = (['address', 'city', 'state'] as const).some(

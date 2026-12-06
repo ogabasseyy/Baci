@@ -423,4 +423,26 @@ describe('planOrderGiglAddressSave', () => {
       shippingAddress: expected,
     });
   });
+
+  it('preserves stored country when normalizing a matching legacy country_code without an incoming country name', () => {
+    expect(
+      planOrderGiglAddressSave(
+        {
+          shipping_address: {
+            ...storedAddress,
+            country: 'Ghana',
+            country_code: 'gh',
+          },
+        },
+        { ...receiver, countryCode: 'GH' }
+      )
+    ).toEqual({
+      kind: 'save',
+      shippingAddress: {
+        ...storedAddress,
+        country: 'Ghana',
+        countryCode: 'GH',
+      },
+    });
+  });
 });

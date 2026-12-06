@@ -3,7 +3,6 @@ import { useContext, useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { KeyboardSheetInputContext } from '@/components/ui/KeyboardSheetInputContext';
 import { useTheme } from '@/hooks/useTheme';
-import { hasExplicitForeignCountry } from '@/lib/order-gigl-address-save-plan';
 import type {
   OrderGiglMissingField,
   OrderGiglReceiver,
@@ -167,10 +166,9 @@ export function ShipmentFlowGiglAddress({
           <CheckoutRecoveryAddressInput
             accessibilityLabel="Search or enter shipping address"
             address={addressDraft.address ?? ''}
-            countryCode={addressDraft.countryCode}
             disabled={loading}
             onSearchChange={(text) => onAddressFieldChange('address', text)}
-            restrictToNigeria={!hasExplicitForeignCountry(addressDraft)}
+            restrictToNigeria={false}
             onSelect={(place) => {
               const latitude = Number.parseFloat(place.latitude);
               const longitude = Number.parseFloat(place.longitude);

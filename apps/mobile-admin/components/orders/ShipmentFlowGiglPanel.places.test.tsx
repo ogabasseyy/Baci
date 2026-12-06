@@ -225,7 +225,7 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
       />
     );
     expect(screen.getByDisplayValue('Saved street')).toBeTruthy();
-    expect(screen.getByRole('status').textContent).toBe('country:NG');
+    expect(screen.getByRole('status').textContent).toBe('');
     expect(screen.queryByLabelText('Shipping address')).toBeNull();
     fireEvent.click(screen.getByText('Pick place'));
     expect(props.onPlaceSelect).toHaveBeenCalledWith({
@@ -334,10 +334,10 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     expect(screen.queryByText('Pick place')).toBeNull();
   });
 
-  it('scopes Places queries to Nigeria by default, to a selected foreign countryCode, or globally for explicit foreign country names', () => {
+  it('keeps GIGL Places search unrestricted across domestic and foreign drafts and forwards parsed country metadata', () => {
     vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
     const { rerender } = render(<ShipmentFlowGiglPanel {...props} />);
-    expect(screen.getByRole('status').textContent).toBe('country:NG');
+    expect(screen.getByRole('status').textContent).toBe('');
     fireEvent.click(screen.getByText('Pick place'));
     expect(props.onPlaceSelect).toHaveBeenCalledWith({
       address: '12 Allen Ave, Ikeja',
@@ -350,12 +350,15 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
     });
 
     rerender(
-      <ShipmentFlowGiglPanel {...props} addressDraft={{ countryCode: 'GH' }} />
+      <ShipmentFlowGiglPanel {...props} addressDraft={{ countryCode: 'GB' }} />
     );
-    expect(screen.getByRole('status').textContent).toBe('country:gh');
+    expect(screen.getByRole('status').textContent).toBe('');
 
     rerender(
-      <ShipmentFlowGiglPanel {...props} addressDraft={{ country: 'Ghana' }} />
+      <ShipmentFlowGiglPanel
+        {...props}
+        addressDraft={{ country: 'Nigeria', countryCode: 'NG' }}
+      />
     );
     expect(screen.getByRole('status').textContent).toBe('');
   });

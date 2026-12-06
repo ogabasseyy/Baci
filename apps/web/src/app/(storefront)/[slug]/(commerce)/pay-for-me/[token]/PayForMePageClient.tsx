@@ -11,17 +11,20 @@ import { usePayForMePayment } from './use-pay-for-me-payment';
 interface PayForMePageClientProps {
   initialData: PayForMeRequestPayload;
   initialReference: string | null;
+  initialMethod?: 'credit_direct' | null;
 }
 
 export function PayForMePageClient({
   initialData,
   initialReference,
+  initialMethod = null,
 }: PayForMePageClientProps) {
   const merchantCtx = useMerchantSafe();
   const basePath = merchantCtx?.basePath ?? '';
   const state = usePayForMePayment({
     initialData,
     initialReference,
+    initialMethod,
     basePath,
   });
   const { data } = state;

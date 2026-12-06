@@ -3,6 +3,10 @@ import { fetchWithCsrf } from '@/lib/api-client';
 import { loadCreditDirectScript } from '@/lib/credit-direct-client';
 import { prepareCreditDirectAmounts } from '@/lib/credit-direct-products';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
+import type {
+  ActiveCryptoState,
+  ActiveDvaState,
+} from './PayForMeTransferDetails';
 
 export type PayForMeSchedule = 'full' | 'installments';
 export type PayForMeFullMethod =
@@ -104,17 +108,30 @@ export function resolvePayForMeOptions(
   return { fullMethods, installmentMethods, oxygenBlockedReason };
 }
 
-export function getInitialPayForMeMethod(
+export function getInitialPayForMeSelection(
   data: PayForMeRequestPayload,
-  options: PayForMeAvailableOptions
-): PayForMeMethod | '' {
+  options: PayForMeAvailableOptions,
+  initialMethod?: 'credit_direct' | null
+): { schedule: PayForMeSchedule; method: PayForMeMethod | '' } {
   if (data.virtual_account && options.fullMethods.includes('bank_transfer')) {
-    return 'bank_transfer';
+    return { schedule: 'full', method: 'bank_transfer' };
   }
   if (data.pending_crypto_payment && options.fullMethods.includes('juicyway')) {
-    return 'juicyway';
+    return { schedule: 'full', method: 'juicyway' };
   }
-  return options.fullMethods[0] ?? options.installmentMethods[0] ?? '';
+  if (
+    initialMethod === 'credit_direct' &&
+    options.installmentMethods.includes('credit_direct')
+  ) {
+    return { schedule: 'installments', method: 'credit_direct' };
+  }
+  if (options.fullMethods.length > 0) {
+    return { schedule: 'full', method: options.fullMethods[0] };
+  }
+  return {
+    schedule: 'installments',
+    method: options.installmentMethods[0] ?? '',
+  };
 }
 
 async function recordPayForMeCreditDirectClientCompletion(params: {
@@ -144,6 +161,34 @@ async function recordPayForMeCreditDirectClientCompletion(params: {
   }
 }
 
+export interface PayForMeInitializeResult {
+  error?: string;
+  authorization_url?: string;
+  checkout_url?: string;
+  dva?: ActiveDvaState;
+  crypto_payment?: Omit<ActiveCryptoState, 'reference'>;
+  reference?: string;
+}
+
+export async function postPayForMeInitialize(params: {
+  token: string;
+  body: Record<string, unknown>;
+}): Promise<PayForMeInitializeResult> {
+  const res = await fetch(
+    `/api/storefront/pay-for-me/${encodeURIComponent(params.token)}/initialize`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(params.body),
+    }
+  );
+  const json = (await res
+    .json()
+    .catch(() => null)) as PayForMeInitializeResult | null;
+  if (!res.ok) throw new Error(json?.error || 'Could not initialize payment.');
+  return json ?? {};
+}
+
 export async function openPayForMeCreditDirectPopup(params: {
   token: string;
   merchantSlug: string;
@@ -156,7 +201,7 @@ export async function openPayForMeCreditDirectPopup(params: {
   onError: (message: string) => void;
 }): Promise<void> {
   try {
-    const signRes = await fetch(
+    const signRes = await fetchWithCsrf(
       `/api/storefront/pay-for-me/${encodeURIComponent(params.token)}/credit-direct/sign`,
       {
         method: 'POST',

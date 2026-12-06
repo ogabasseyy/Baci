@@ -153,6 +153,20 @@ describe('PayForMePageClient', () => {
     vi.unstubAllGlobals();
   });
 
+  it('preselects Credit Direct installments when opened with initialMethod="credit_direct"', () => {
+    render(
+      <PayForMePageClient
+        initialData={sampleData}
+        initialReference={null}
+        initialMethod="credit_direct"
+      />
+    );
+
+    expect(
+      screen.getByRole('button', { name: /Continue with Credit Direct/i })
+    ).toBeInTheDocument();
+  });
+
   it('renders paid, cancelled, and expired terminal states cleanly', () => {
     const first = render(
       <PayForMePageClient

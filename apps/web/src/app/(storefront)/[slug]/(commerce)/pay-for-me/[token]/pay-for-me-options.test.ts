@@ -198,14 +198,13 @@ describe('openPayForMeCreditDirectPopup', () => {
     mockFetchWithCsrf.mockResolvedValue({ ok: true, status: 202 });
   });
 
-  it('signs session, opens Connect widget, records client-completion evidence, and triggers onSuccess', async () => {
+  it('signs session via fetchWithCsrf, opens Connect widget, records client-completion evidence, and triggers onSuccess', async () => {
     const setup = vi.fn();
     const open = vi.fn();
     let capturedConfig: Record<string, unknown> | undefined;
 
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
+    mockFetchWithCsrf
+      .mockResolvedValueOnce({
         ok: true,
         json: async () => ({
           signature: 'sig_123',
@@ -216,7 +215,7 @@ describe('openPayForMeCreditDirectPopup', () => {
           orderId: 'order-1',
         }),
       })
-    );
+      .mockResolvedValueOnce({ ok: true, status: 202 });
 
     class FakeConnect {
       constructor(config: Record<string, unknown>) {
@@ -270,13 +269,10 @@ describe('openPayForMeCreditDirectPopup', () => {
   });
 
   it('reports error when signing endpoint returns an error', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue({
-        ok: false,
-        json: async () => ({ error: 'Amount outside Credit Direct range' }),
-      })
-    );
+    mockFetchWithCsrf.mockResolvedValueOnce({
+      ok: false,
+      json: async () => ({ error: 'Amount outside Credit Direct range' }),
+    });
     const onError = vi.fn();
 
     await openPayForMeCreditDirectPopup({

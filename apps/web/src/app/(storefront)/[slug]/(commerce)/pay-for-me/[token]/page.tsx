@@ -40,7 +40,11 @@ export default async function PayForMePage({
   searchParams,
 }: {
   params: Promise<{ slug: string; token: string }>;
-  searchParams: Promise<{ reference?: string; gateway?: string }>;
+  searchParams: Promise<{
+    reference?: string;
+    gateway?: string;
+    method?: string;
+  }>;
 }) {
   const { slug, token } = await params;
   const query = await searchParams;
@@ -64,6 +68,7 @@ export default async function PayForMePage({
           ? query.reference.trim()
           : null
       }
+      initialMethod={query.method === 'credit_direct' ? 'credit_direct' : null}
     />
   );
 }

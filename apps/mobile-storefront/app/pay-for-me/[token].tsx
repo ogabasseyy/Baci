@@ -1,6 +1,6 @@
 import { isValidPayForMeToken } from '@baci/shared/lib';
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -30,6 +30,7 @@ export default function PayForMeScreen() {
     (typeof slug === 'string' && slug.trim()) ||
     undefined;
   const [data, setData] = useState<MobilePayForMeRequest | null>(null);
+  const hasDataRef = useRef(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
@@ -39,12 +40,17 @@ export default function PayForMeScreen() {
     const load = async () => {
       if (reloadNonce < 0) return;
       if (!isValidPayForMeToken(token)) {
+        hasDataRef.current = false;
         setData(null);
         setError('This payment request link is invalid.');
         setLoading(false);
         return;
       }
-      setLoading(true);
+      // Keep PayForMePayerView mounted during background refreshes so active
+      // Credit Direct / verification polling state is preserved.
+      if (!hasDataRef.current) {
+        setLoading(true);
+      }
       setError(null);
       try {
         const {
@@ -55,13 +61,18 @@ export default function PayForMeScreen() {
           accessToken: session?.access_token ?? null,
         });
         if (!active) return;
+        hasDataRef.current = Boolean(result);
         setData(result);
         if (!result) setError('Payment request not found.');
       } catch (err) {
         if (!active) return;
-        setError(
-          err instanceof Error ? err.message : 'Unable to load payment request.'
-        );
+        if (!hasDataRef.current) {
+          setError(
+            err instanceof Error
+              ? err.message
+              : 'Unable to load payment request.'
+          );
+        }
       } finally {
         if (active) setLoading(false);
       }
@@ -75,7 +86,7 @@ export default function PayForMeScreen() {
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
       <Stack.Screen options={{ title: 'Pay for Me' }} />
-      {loading ? (
+      {loading && !data ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={BRAND.primary} />
         </View>

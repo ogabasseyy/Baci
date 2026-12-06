@@ -96,6 +96,7 @@ export function PayForMePayerView({
       (Boolean(activeDva) ||
         Boolean(activeCrypto) ||
         pollAfterCreditDirect ||
+        liveData.payment_status === 'bnpl_pending' ||
         isVerifyingPayment),
     verifyingReference,
     onUpdate: (next) => {

@@ -7,6 +7,7 @@ import {
   isLiveMode,
   signTransaction,
 } from '@/lib/credit-direct';
+import { checkCsrfProtection } from '@/lib/csrf';
 import { resolveCreditDirectRpcError } from '@/lib/payments/credit-direct-checkout-token';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createClient } from '@/lib/supabase/server';
@@ -27,6 +28,19 @@ export async function POST(
   { params }: { params: Promise<{ token: string }> }
 ) {
   try {
+    const csrf = await checkCsrfProtection(request);
+    if (!csrf.valid) {
+      return NextResponse.json(
+        {
+          error: csrf.response
+            ? 'Invalid CSRF token'
+            : 'CSRF validation failed',
+          code: 'CSRF_VALIDATION_FAILED',
+        },
+        { status: 403 }
+      );
+    }
+
     const { token: rawToken } = await params;
     const parsedToken = payForMeTokenParamSchema.safeParse(rawToken);
     if (!parsedToken.success) {

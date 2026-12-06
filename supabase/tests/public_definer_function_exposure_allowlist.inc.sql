@@ -274,8 +274,6 @@ SELECT * FROM (VALUES
    'guest or bearer flow; Ogabassey invoice tracking token verified in the body'),
   ('public.fail_storefront_piggyvest_invoice_account_request(uuid,text,text,jsonb)',
    'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body'),
-  ('public.can_select_storefront_order(uuid,uuid,uuid)',
-   'orders_select_policy RLS helper; blocks third-party Pay-for-Me Oxygen borrowers from reading requester PII while preserving merchant, requester, and normal customer access'),
   ('public.create_storefront_pay_for_me_link(uuid,uuid,text,text,text,text)',
    'guest or bearer flow; order tracking token verified in the body, 10-minute payforme creation window'),
   ('public.get_storefront_pay_for_me_request(text,text)',
@@ -293,6 +291,8 @@ SELECT * FROM (VALUES
   ('public.flag_pay_for_me_payment_provider_confirmed(text,text,jsonb)',
    'Pay for Me verification wedge-sweep marker; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.issue_pay_for_me_credit_direct_token(text,text,text)',
-   'Pay for Me Credit Direct capability token issuer; opaque link token verified in the body, server-derived net payable')
+   'Pay for Me Credit Direct capability token issuer; opaque link token verified in the body, server-derived net payable'),
+  ('public.record_pay_for_me_credit_direct_client_completion(text,text,text,text)',
+   'Pay for Me Credit Direct SDK client-completion handoff; opaque link token and active session verified in the body')
 ) AS allowlist(signature, reason);
 ALTER TABLE definer_exposure_allowlist ADD PRIMARY KEY (signature);

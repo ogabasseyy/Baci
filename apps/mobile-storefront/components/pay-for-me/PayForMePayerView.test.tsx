@@ -141,13 +141,13 @@ describe('PayForMePayerView', () => {
       });
     });
 
-    // Credit Direct opens the web checkout flow and refreshes on return.
+    // Credit Direct opens the web checkout flow with ?method=credit_direct and refreshes on return.
     fireEvent.press(screen.getByText('Credit Direct'));
     fireEvent.press(screen.getByTestId('pfm-submit-button'));
     await waitFor(() => {
       expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
         expect.stringContaining(
-          '/pay-for-me/pfm_0123456789abcdef0123456789abcdef'
+          '/pay-for-me/pfm_0123456789abcdef0123456789abcdef?method=credit_direct'
         )
       );
       expect(onRefresh).toHaveBeenCalled();
@@ -344,5 +344,33 @@ describe('PayForMePayerView', () => {
     expect(
       screen.getByTestId('pfm-submit-button').props.accessibilityState?.disabled
     ).toBe(true);
+  });
+
+  it('passes an encoded Pay-for-Me returnTo path when an unauthenticated guest chooses Oxygen', async () => {
+    jest.mocked(supabase.auth.getSession).mockResolvedValueOnce({
+      data: { session: null },
+    } as never);
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={sampleData}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    fireEvent.press(screen.getByTestId('pfm-schedule-installments'));
+    fireEvent.press(screen.getByTestId('pfm-submit-button'));
+
+    await waitFor(() => {
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: '/auth/login',
+        params: {
+          returnTo: encodeURIComponent(
+            '/pay-for-me/pfm_0123456789abcdef0123456789abcdef?merchant_slug=ogabassey'
+          ),
+        },
+      });
+    });
   });
 });

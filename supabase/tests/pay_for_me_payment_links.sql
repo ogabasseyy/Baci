@@ -33,6 +33,9 @@ DECLARE
   v_link_cancelled record;
   v_rls_count integer;
   v_rls_link_count integer;
+  v_rls_wf_count integer;
+  v_preserved_customer_id uuid;
+  v_oxy_wf jsonb;
   v_req record;
   v_ctx record;
   v_tx_id uuid;
@@ -451,7 +454,7 @@ BEGIN
         || E'\n' || 'juicyway' || E'\n' || 'BAC-PFM-CRYPTO-001'
         || E'\n' || '160000.00' || E'\n' || 'NGN'
         || E'\n' || '2000.00' || E'\n' || '158000.00'
-        || E'\n' || '' || E'\n' || '' || E'\n' || v_issued_at,
+        || E'\n' || '10000' || E'\n' || 'USDT' || E'\n' || v_issued_at,
         v_secret,
         'sha256'
       ),
@@ -467,6 +470,8 @@ BEGIN
       v_slug, v_link_crypto.token, 160000, 'NGN', 'juicyway', 'BAC-PFM-CRYPTO-001',
       2000, 158000, 'sola@pfm.test', 'Sola', 'jw_sess_1',
       jsonb_build_object(
+        'juicyway_expected_amount', 10000,
+        'juicyway_expected_currency', 'USDT',
         'crypto_address', 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
         'crypto_chain', 'TRX',
         'crypto_currency', 'USDT',
@@ -715,18 +720,36 @@ BEGIN
     RAISE EXCEPTION 'Expected idempotent Oxygen claim for same borrower';
   END IF;
 
-  -- Borrower context RPC returns PII-free projection (zero requester email/phone/address).
+  -- Borrower context RPC returns PII-free projection with borrower customer_id
+  -- while orders.customer_id remains permanently bound to the original requester.
+  SELECT o.customer_id INTO v_preserved_customer_id
+  FROM public.orders o WHERE o.id = v_order_oxygen_id;
+  IF v_preserved_customer_id IS DISTINCT FROM v_requester_customer_id THEN
+    RAISE EXCEPTION 'Oxygen claim overwrote requester orders.customer_id (% vs %)',
+      v_preserved_customer_id, v_requester_customer_id;
+  END IF;
+
   SELECT * INTO v_oxy_ctx FROM public.get_pay_for_me_oxygen_context(v_order_oxygen_id);
   IF v_oxy_ctx.is_pay_for_me IS NOT TRUE
      OR v_oxy_ctx.requester_display_name <> 'Bassey O.'
      OR v_oxy_ctx.order_id <> v_order_oxygen_id
+     OR v_oxy_ctx.customer_id IS NULL
+     OR v_oxy_ctx.customer_id = v_requester_customer_id
      OR v_oxy_ctx.total <> 200000 THEN
     RAISE EXCEPTION 'Unexpected Oxygen Pay for Me context';
   END IF;
 
+  -- Borrower can start an Oxygen workflow against the Pay-for-Me order without owning orders.customer_id.
+  v_oxy_wf := public.oxygen_start_workflow(v_order_oxygen_id, 'web');
+  IF COALESCE(v_oxy_wf->>'order_id', '') <> v_order_oxygen_id::text THEN
+    RAISE EXCEPTION 'Borrower oxygen_start_workflow failed for Pay for Me order: %', v_oxy_wf;
+  END IF;
+
   -- True PostgreSQL RLS check: third-party borrower CANNOT directly select public.orders
-  -- OR public.pay_for_me_links (protecting intended-payer PII), while the original requester
-  -- STILL retains RLS visibility to both.
+  -- OR public.pay_for_me_links (protecting requester & intended-payer PII), CAN read
+  -- their own public.oxygen_workflows row, while the original requester STILL retains
+  -- full RLS ownership of public.orders and public.pay_for_me_links (and cannot read
+  -- the borrower's private oxygen_workflows row).
   SET LOCAL ROLE authenticated;
   PERFORM set_config('request.jwt.claim.sub', v_borrower_user::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_borrower_user::text, 'role', 'authenticated')::text, true);
@@ -738,6 +761,10 @@ BEGIN
   IF v_rls_link_count <> 0 THEN
     RAISE EXCEPTION 'Third-party Oxygen borrower read pay_for_me_links PII via RLS (% rows)', v_rls_link_count;
   END IF;
+  SELECT count(*) INTO v_rls_wf_count FROM public.oxygen_workflows WHERE order_id = v_order_oxygen_id;
+  IF v_rls_wf_count <> 1 THEN
+    RAISE EXCEPTION 'Third-party Oxygen borrower could not read own oxygen_workflows via RLS (% rows)', v_rls_wf_count;
+  END IF;
 
   PERFORM set_config('request.jwt.claim.sub', v_requester_user::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_requester_user::text, 'role', 'authenticated')::text, true);
@@ -748,6 +775,10 @@ BEGIN
   SELECT count(*) INTO v_rls_link_count FROM public.pay_for_me_links WHERE order_id = v_order_oxygen_id;
   IF v_rls_link_count <> 1 THEN
     RAISE EXCEPTION 'Original requester lost RLS visibility to their pay_for_me_links row (% rows)', v_rls_link_count;
+  END IF;
+  SELECT count(*) INTO v_rls_wf_count FROM public.oxygen_workflows WHERE order_id = v_order_oxygen_id;
+  IF v_rls_wf_count <> 0 THEN
+    RAISE EXCEPTION 'Original requester read third-party borrower oxygen_workflows via RLS (% rows)', v_rls_wf_count;
   END IF;
   RESET ROLE;
 

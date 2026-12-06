@@ -8,10 +8,11 @@ import type {
   ActiveDvaState,
 } from './PayForMeTransferDetails';
 import {
-  getInitialPayForMeMethod,
+  getInitialPayForMeSelection,
   openPayForMeCreditDirectPopup,
   type PayForMeMethod,
   type PayForMeSchedule,
+  postPayForMeInitialize,
   resolvePayForMeOptions,
 } from './pay-for-me-options';
 import { usePayForMePolling } from './use-pay-for-me-polling';
@@ -19,19 +20,24 @@ import { usePayForMePolling } from './use-pay-for-me-polling';
 export function usePayForMePayment({
   initialData,
   initialReference,
+  initialMethod = null,
   basePath,
 }: {
   initialData: PayForMeRequestPayload;
   initialReference: string | null;
+  initialMethod?: 'credit_direct' | null;
   basePath: string;
 }) {
   const [data, setData] = useState(initialData);
   const options = resolvePayForMeOptions(data);
-  const [schedule, setSchedule] = useState<PayForMeSchedule>(
-    options.fullMethods.length > 0 ? 'full' : 'installments'
+  const initial = getInitialPayForMeSelection(
+    initialData,
+    options,
+    initialMethod
   );
+  const [schedule, setSchedule] = useState<PayForMeSchedule>(initial.schedule);
   const [selectedMethod, setSelectedMethod] = useState<PayForMeMethod | ''>(
-    () => getInitialPayForMeMethod(initialData, options)
+    initial.method
   );
   const [payerName, setPayerName] = useState(initialData.payer_name ?? '');
   const [payerEmail, setPayerEmail] = useState('');
@@ -131,23 +137,25 @@ export function usePayForMePayment({
           body: JSON.stringify({ merchant_slug: data.merchant.slug }),
         }
       );
-      const json = (await res.json().catch(() => null)) as {
-        orderId?: string;
-        code?: string;
-        error?: string;
-      } | null;
+      const json = (await res.json().catch(() => null)) as Record<
+        string,
+        unknown
+      > | null;
+      const orderId = typeof json?.orderId === 'string' ? json.orderId : null;
+      const code = typeof json?.code === 'string' ? json.code : null;
+      const errText = typeof json?.error === 'string' ? json.error : null;
 
-      if (res.status === 401 || json?.code === 'AUTH_REQUIRED') {
+      if (res.status === 401 || code === 'AUTH_REQUIRED') {
         setShowOxygenSignIn(true);
         setIsSubmitting(false);
         return;
       }
-      if (!res.ok || !json?.orderId) {
-        throw new Error(json?.error || 'Could not start Oxygen financing.');
+      if (!res.ok || !orderId) {
+        throw new Error(errText || 'Could not start Oxygen financing.');
       }
       const prefix = basePath && basePath !== '/' ? basePath : '';
       window.location.assign(
-        `${prefix}/checkout?oxygenOrderId=${encodeURIComponent(json.orderId)}`
+        `${prefix}/checkout?oxygenOrderId=${encodeURIComponent(orderId)}`
       );
     } catch (error) {
       setErrorMessage(
@@ -207,43 +215,27 @@ export function usePayForMePayment({
     }
 
     try {
-      const res = await fetch(
-        `/api/storefront/pay-for-me/${encodeURIComponent(data.token)}/initialize`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            merchant_slug: data.merchant.slug,
-            payer_name: payerName.trim(),
-            payer_email: payerEmail.trim(),
-            payer_phone: payerPhone.trim(),
-            ...(selectedMethod === 'bank_transfer'
-              ? { gateway: 'paystack', payment_type: 'dva' }
-              : { gateway: selectedMethod }),
-            ...(selectedMethod === 'juicyway'
-              ? { crypto_currency: cryptoCurrency, crypto_chain: cryptoChain }
-              : {}),
-          }),
-        }
-      );
-      const json = (await res.json().catch(() => null)) as {
-        error?: string;
-        authorization_url?: string;
-        checkout_url?: string;
-        dva?: ActiveDvaState;
-        crypto_payment?: Omit<ActiveCryptoState, 'reference'>;
-        reference?: string;
-      } | null;
-
-      if (!res.ok) {
-        throw new Error(json?.error || 'Could not initialize payment.');
-      }
-      if (json?.dva) {
+      const json = await postPayForMeInitialize({
+        token: data.token,
+        body: {
+          merchant_slug: data.merchant.slug,
+          payer_name: payerName.trim(),
+          payer_email: payerEmail.trim(),
+          payer_phone: payerPhone.trim(),
+          ...(selectedMethod === 'bank_transfer'
+            ? { gateway: 'paystack', payment_type: 'dva' }
+            : { gateway: selectedMethod }),
+          ...(selectedMethod === 'juicyway'
+            ? { crypto_currency: cryptoCurrency, crypto_chain: cryptoChain }
+            : {}),
+        },
+      });
+      if (json.dva) {
         setActiveDva(json.dva);
         setIsSubmitting(false);
         return;
       }
-      if (json?.crypto_payment?.address) {
+      if (json.crypto_payment?.address) {
         setActiveCrypto({
           ...json.crypto_payment,
           reference: json.reference ?? '',
@@ -251,7 +243,7 @@ export function usePayForMePayment({
         setIsSubmitting(false);
         return;
       }
-      const redirectUrl = json?.authorization_url || json?.checkout_url;
+      const redirectUrl = json.authorization_url || json.checkout_url;
       if (redirectUrl) {
         window.location.assign(redirectUrl);
         return;

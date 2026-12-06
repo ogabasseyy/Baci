@@ -43,7 +43,11 @@ export async function executeMobilePayForMeSubmit(params: {
       data: { session },
     } = await supabase.auth.getSession();
     if (!session?.access_token) {
-      router.push('/auth/login');
+      const returnPath = `/pay-for-me/${encodeURIComponent(data.token)}?merchant_slug=${encodeURIComponent(data.merchant.slug)}`;
+      router.push({
+        pathname: '/auth/login',
+        params: { returnTo: encodeURIComponent(returnPath) },
+      });
       return {
         kind: 'error',
         message:
@@ -63,11 +67,11 @@ export async function executeMobilePayForMeSubmit(params: {
   }
 
   if (selectedMethod === 'credit_direct') {
-    const url = buildPayForMeUrl({
+    const baseUrl = buildPayForMeUrl({
       token: data.token,
       origin: resolveMobileStorefrontOrigin(),
     });
-    await WebBrowser.openBrowserAsync(url);
+    await WebBrowser.openBrowserAsync(`${baseUrl}?method=credit_direct`);
     onRefresh();
     return { kind: 'refreshed' };
   }

@@ -98,3 +98,15 @@ describe('fast catalog budget analysis', () => {
     expect(result.searchText.trim()).toBe('');
   }, 10_000);
 });
+
+it.each([
+  'Does it fit within my budget, which is ₦400,000?',
+  'Does it fit within my budget ceiling; that is ₦400,000?',
+  'Does it fit within my budget which is ₦400,000?',
+])('reads the new limit in a budget restatement: %s', (question) => {
+  expect(analyzeFastCatalogBudget(question, 'NGN')).toMatchObject({
+    hasBudget: true,
+    invalid: false,
+    price: { amount: 400000, exclusive: false },
+  });
+});

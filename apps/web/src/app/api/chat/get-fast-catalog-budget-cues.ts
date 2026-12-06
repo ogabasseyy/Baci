@@ -1,13 +1,18 @@
 import { isStandaloneNairaBudget } from './is-standalone-naira-budget';
 
-const BUDGET_CUE =
-  /\b(?:under|below|budget(?:\s+(?:limit|cap|ceiling))?(?:\s+(?:of|is))?|within|less\s+than|(?:no|not)\s+more\s+than|up\s+to|at\s+most|maximum|max|between)(?=\s|[^\p{L}_]|$)|\b(?:will|would|can|could)(?:\s+(?:my|our))?(?=\s+(?:(?:\p{Sc}|[a-z]{1,3})\s*)?\d[\d,.]*(?:\s*(?:million|thousand|[km]))?(?:\s*(?:naira|[a-z]{3}))?\s+cover\b)/giu;
+const RELATIVE_BUDGET_AMOUNT = String.raw`(?:\s*[,;]\s*|\s+)(?:which|that)\s+is\b`;
+const BUDGET_CUE = new RegExp(
+  String.raw`\b(?:under|below|budget(?:\s+(?:limit|cap|ceiling))?(?:\s+(?:of|is)|${RELATIVE_BUDGET_AMOUNT})?|within|less\s+than|(?:no|not)\s+more\s+than|up\s+to|at\s+most|maximum|max|between)(?=\s|[^\p{L}_]|$)|\b(?:will|would|can|could)(?:\s+(?:my|our))?(?=\s+(?:(?:\p{Sc}|[a-z]{1,3})\s*)?\d[\d,.]*(?:\s*(?:million|thousand|[km]))?(?:\s*(?:naira|[a-z]{3}))?\s+cover\b)`,
+  'giu'
+);
 const NON_MONETARY_LIMIT =
   /^\s*\d+(?:\.\d+)?\s*(?:%|percent\b|(?:[gt]i?b|gigabytes?|terabytes?|(?:battery\s+)?cycles?)\b)/i;
 const EXISTING_BUDGET_REFERENCE =
   /\b(?:for|within|under|below|in|about|fits?|meets?)\s+(?:my|our|your|that|this|the(?:\s+same)?)\s+budget(?:\s+(?:limit|cap|ceiling))?\b/gi;
-const BUDGET_RESTATEMENT =
-  /^\s*(?:of\b|is\b|at\b|(?:which|that)\s+is\b|[:=]|\p{Sc}|(?:(?!(?:and|or|but|for|with)\b)[a-z]{1,5}\s*)?\d)/iu;
+const BUDGET_RESTATEMENT = new RegExp(
+  String.raw`^(?:${RELATIVE_BUDGET_AMOUNT}|\s*(?:of\b|is\b|at\b|[:=]|\p{Sc}|(?:(?!(?:and|or|but|for|with)\b)[a-z]{1,5}\s*)?\d))`,
+  'iu'
+);
 
 export function getFastCatalogBudgetCues(text: string) {
   if (isStandaloneNairaBudget(text)) {

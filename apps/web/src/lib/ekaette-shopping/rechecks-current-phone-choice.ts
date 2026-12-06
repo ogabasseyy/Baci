@@ -1,4 +1,5 @@
 import { hasOgabasseyTransactionalIntent } from '@/app/api/chat/has-ogabassey-transactional-intent';
+import { omitPhoneOptions } from '@/app/api/chat/omit-phone-options';
 import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
 import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent';
 import { isPhoneShoppingRetry } from './is-phone-shopping-retry';
@@ -12,8 +13,10 @@ const CURRENT_STATUS = new RegExp(
 
 const CHOICE_WITH_OPTIONS =
   '(?:it|(?:this|that)(?: (?:one|phone))?) (?:in|with)';
+const OPTION_QUESTION_WORDS =
+  'a|an|the|of|in|with|and|or|only|storage|capacity|colou?rs?|condition|version|variant|finish|please|in stock|available';
 const CONFIGURED_STATUS = new RegExp(
-  `^(?:(?:do you (?:have|stock)|can i (?:get|buy)) ${CHOICE_WITH_OPTIONS}\\b|(?:is|are) ${CHOICE_WITH_OPTIONS} .+ (?:in stock|available)[.!?]*$|(?:the )?(?:first|second|former|latter) (?:one|phone|model|option)[,:]\\s*(?:is|are) .+ (?:in stock|available)[.!?]*$)`,
+  `^(?:(?:do you (?:have|stock)|can i (?:get|buy)|is|are) ${CHOICE_WITH_OPTIONS}|(?:the )?(?:first|second|former|latter) (?:one|phone|model|option)[,:]\\s*(?:is|are))\\b(?:[\\s,/:+/-]*\\b(?:${OPTION_QUESTION_WORDS})\\b)*[.!?\\s]*$`,
   'i'
 );
 
@@ -22,7 +25,7 @@ export function rechecksCurrentPhoneChoice(text: string): boolean {
   if (isPhoneShoppingRetry(question) || CURRENT_STATUS.test(question))
     return true;
   if (
-    !CONFIGURED_STATUS.test(question) ||
+    !CONFIGURED_STATUS.test(omitPhoneOptions(question)) ||
     hasOgabasseyTransactionalIntent(question) ||
     shouldDeferPhoneIntent(question, false)
   )

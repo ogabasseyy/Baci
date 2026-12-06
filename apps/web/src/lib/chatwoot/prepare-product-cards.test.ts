@@ -62,11 +62,26 @@ describe('prepareChatwootProductCards', () => {
 
   it('skips storefrontOnly or missing-currency cards without querying snapshots', async () => {
     const cards: ChatAutoReplyProduct[] = [
-      { ...baseCard, storefrontOnly: true },
+      {
+        ...baseCard,
+        storefrontOnly: true,
+        storeSlug: 'example',
+        productPath: '/example/smartphones/iphone-13',
+      },
       { name: 'Mystery', slug: 'mystery' },
     ];
     const result = await prepareChatwootProductCards('merchant-1', cards);
     expect(result).toEqual(cards);
+    expect(mocks.readSnapshot).not.toHaveBeenCalled();
+  });
+
+  it('omits an already storefront-only card when it has no verified product page', async () => {
+    expect(
+      await prepareChatwootProductCards('merchant-1', [
+        { ...baseCard, storefrontOnly: true },
+        { name: 'Other product', slug: 'other-product' },
+      ])
+    ).toEqual([{ name: 'Other product', slug: 'other-product' }]);
     expect(mocks.readSnapshot).not.toHaveBeenCalled();
   });
 
@@ -89,7 +104,7 @@ describe('prepareChatwootProductCards', () => {
     ]);
   });
 
-  it('retains the action when the product has no verified storefront destination', async () => {
+  it('omits a storefront-only card with an unverified path discovered during preparation', async () => {
     mocks.readSnapshot.mockResolvedValueOnce({
       status: 'found',
       value: { kind: 'product', product: { id: 'p-1' } },
@@ -103,9 +118,7 @@ describe('prepareChatwootProductCards', () => {
       storeSlug: 'example',
       productPath: '/another-shop/smartphones/iphone-13',
     };
-    expect(await prepareChatwootProductCards('merchant-1', [card])).toEqual([
-      card,
-    ]);
+    expect(await prepareChatwootProductCards('merchant-1', [card])).toEqual([]);
   });
 
   it('falls back to the original card on missing, non-product, or rejected snapshots', async () => {

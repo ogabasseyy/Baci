@@ -9,6 +9,8 @@ it.each([
   ['Do you have that in 128GB, and is its camera and battery good?', false],
   ['The first one, is the 128GB with a charger in stock?', false],
   ['The first one, is the 128GB in stock?', true],
+  ['The first one is the 128GB in stock?', true],
+  ['The first one is the 128GB in stock and can you deliver to Lagos?', false],
   ['Do you have that external drive in 128GB?', false],
   ['Do you have that in a bundle with a red case?', false],
   ['Do you have that in 128GB and can you deliver to Lagos?', false],

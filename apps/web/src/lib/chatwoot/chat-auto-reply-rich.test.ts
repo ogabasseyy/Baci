@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   status: vi.fn(),
   labels: vi.fn(),
   snapshot: vi.fn(),
+  prepareCards: vi.fn(),
 }));
 vi.mock('./chat-handover-alert', () => ({
   alertMerchantOfHandover: vi.fn().mockResolvedValue('notified'),
@@ -26,8 +27,7 @@ vi.mock('./chat-auto-reply-client', () => ({
   getConversationSnapshot: mocks.snapshot,
 }));
 vi.mock('./prepare-product-cards', () => ({
-  prepareChatwootProductCards: (_merchantId: string, cards: unknown) =>
-    Promise.resolve(cards),
+  prepareChatwootProductCards: mocks.prepareCards,
 }));
 
 import { runChatAutoReply } from './chat-auto-reply';
@@ -61,9 +61,33 @@ beforeEach(() => {
   mocks.status.mockResolvedValue(true);
   mocks.labels.mockResolvedValue(true);
   mocks.snapshot.mockResolvedValue({ status: 'pending', labels: ['vip'] });
+  mocks.prepareCards.mockImplementation(async (_merchantId, cards) => cards);
 });
 
 describe('runChatAutoReply rich payload forwarding', () => {
+  it('keeps the reply and shopping state when no card has a usable action', async () => {
+    const shoppingState = { version: 1, targets: [], budget: null };
+    mocks.generate.mockResolvedValueOnce({
+      ok: true,
+      reply: {
+        reply: 'The available option is the iPhone 13.',
+        confidence: 0.9,
+        needsHuman: false,
+      },
+      shoppingState,
+      cards: [{ name: 'iPhone 13', slug: 'iphone-13', storefrontOnly: true }],
+    });
+    mocks.prepareCards.mockResolvedValueOnce([]);
+    expect(await runChatAutoReply(binding, event)).toBe('replied');
+    expect(mocks.post).toHaveBeenCalledExactlyOnceWith(
+      binding,
+      expect.objectContaining({
+        content: 'The available option is the iPhone 13.',
+        contentAttributes: { ekaette_shopping_state: shoppingState },
+      })
+    );
+  });
+
   it('forwards rich comparisonCard, specHighlights, and deliveryQuote payloads to Chatwoot', async () => {
     const comparisonCard = {
       title: 'Compare options',

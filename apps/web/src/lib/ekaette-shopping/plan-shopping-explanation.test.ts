@@ -8,10 +8,15 @@ const selected: ShoppingState = {
   budget: { amount: 500000, currency: 'NGN', exclusive: true },
 };
 
-it('uses an explicit buying criterion from the explanation request', () => {
+it.each([
+  'recommend',
+  'favour',
+  'favourite',
+  'favorite',
+])('uses an explicit buying criterion from a %s explanation request', (verb) => {
   expect(
     planShoppingExplanation(
-      'Why did you recommend the iPhone 15 for photography?',
+      `Why did you ${verb} the iPhone 15 for photography?`,
       'Which phone do you recommend?',
       selected
     )

@@ -244,7 +244,7 @@ export async function runChatAutoReply(
       binding.merchantId,
       result.cards
     );
-    if (await isStillPending(binding, conversationId)) {
+    if (cards.length && (await isStillPending(binding, conversationId))) {
       const cardSent = await postAssistantMessage(binding, {
         conversationId,
         content: cards.map((card) => card.name).join(', '),

@@ -14,14 +14,19 @@ export async function prepareChatwootProductCards(
   merchantId: string,
   cards: readonly ChatAutoReplyProduct[]
 ): Promise<ChatAutoReplyProduct[]> {
+  const renderableCards = cards.filter(
+    (card) =>
+      !card.storefrontOnly ||
+      resolveChatwootProductDestination(card)?.publicOptionsUrl
+  );
   try {
     const client = createPublicClient({
       clientInfo: 'baci-chatwoot-product-card',
       signal: AbortSignal.timeout(PUBLIC_READ_BUDGET_MS),
     });
 
-    return await Promise.all(
-      cards.map(async (card) => {
+    const prepared = await Promise.all(
+      renderableCards.map(async (card) => {
         if (card.storefrontOnly || !card.currency || card.initialProduct) {
           return card;
         }
@@ -39,10 +44,10 @@ export async function prepareChatwootProductCards(
             requestedSlug: card.slug,
           });
           if (!projected.ok) {
-            return projected.code === 'unsupported_condition_offers' &&
-              resolveChatwootProductDestination(card)?.publicOptionsUrl
+            if (projected.code !== 'unsupported_condition_offers') return card;
+            return resolveChatwootProductDestination(card)?.publicOptionsUrl
               ? { ...card, storefrontOnly: true }
-              : card;
+              : null;
           }
 
           const product = projected.product;
@@ -58,7 +63,8 @@ export async function prepareChatwootProductCards(
         }
       })
     );
+    return prepared.filter((card) => card !== null);
   } catch {
-    return [...cards];
+    return renderableCards;
   }
 }

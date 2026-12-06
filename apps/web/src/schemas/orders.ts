@@ -160,13 +160,9 @@ const orderCreateSchemaBase = z
     // the server-recomputed `orders.total` and rejects mismatches.
     tax_basis: z.enum(['exclusive', 'inclusive']).default('exclusive'),
     gift_wrapping_fee: z.coerce.number().nonnegative().prefault(0),
-    // Use a non-coercing schema for parity-check fields. `z.coerce` runs
-    // `Number(value)`, and `Number(null)` is `0` — so a client sending
-    // `expected_total: null` would silently become `0`, and the RPC's
-    // parity check would compare server total to 0 → guaranteed
-    // `order_total_mismatch` 400 even though the client just meant
-    // "no expected total". `.nullable()` keeps null distinct from
-    // missing, and the API treats both as "skip the parity check".
+    // Non-coercing parity-check fields: `z.coerce` turns `null` into `0`,
+    // which would falsely trip `order_total_mismatch`. `.nullable()` keeps
+    // null distinct from missing so both skip the parity check.
     expected_total: z.number().nonnegative().nullable().optional(),
     client_total: z.number().nonnegative().nullable().optional(),
     payment_method: z

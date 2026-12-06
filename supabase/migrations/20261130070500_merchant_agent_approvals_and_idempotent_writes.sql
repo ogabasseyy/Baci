@@ -2370,6 +2370,11 @@ DECLARE
   v_order_id uuid;
   v_order_number text;
   v_response jsonb;
+  v_stock_item record;
+  v_prod record;
+  v_variant record;
+  v_variant_stock_sum integer;
+  v_post_tax_amount numeric;
 BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
@@ -2571,6 +2576,83 @@ BEGIN
   )
   RETURNING id INTO v_order_id;
 
+  -- Atomically validate and deduct catalog stock for count-tracked linked items
+  -- in deterministic (product_id, variant_id) order to prevent deadlocks.
+  FOR v_stock_item IN
+    SELECT
+      NULLIF(elem->>'product_id', '')::uuid AS product_id,
+      NULLIF(elem->>'variant_id', '')::uuid AS variant_id,
+      SUM((elem->>'quantity')::integer)::integer AS total_qty
+    FROM pg_catalog.jsonb_array_elements(p_items) AS elem
+    WHERE NULLIF(elem->>'product_id', '') IS NOT NULL
+    GROUP BY 1, 2
+    ORDER BY 1 ASC, 2 ASC NULLS FIRST
+  LOOP
+    SELECT p.id, p.manage_stock, p.stock_quantity, p.stock, p.inventory_tracking_policy
+    INTO v_prod
+    FROM public.products AS p
+    WHERE p.id = v_stock_item.product_id
+      AND p.merchant_id = p_merchant_id
+    FOR UPDATE;
+
+    IF NOT FOUND THEN
+      RAISE EXCEPTION 'product_not_owned' USING ERRCODE = '42501';
+    END IF;
+
+    IF COALESCE(v_prod.manage_stock, true) IS TRUE
+       AND COALESCE(v_prod.inventory_tracking_policy, 'off') = 'off' THEN
+      IF v_stock_item.variant_id IS NOT NULL THEN
+        SELECT pv.id, pv.stock_quantity
+        INTO v_variant
+        FROM public.product_variants AS pv
+        WHERE pv.id = v_stock_item.variant_id
+          AND pv.product_id = v_stock_item.product_id
+          AND pv.merchant_id = p_merchant_id
+          AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+        FOR UPDATE;
+
+        IF NOT FOUND THEN
+          RAISE EXCEPTION 'variant_not_owned' USING ERRCODE = '42501';
+        END IF;
+
+        IF COALESCE(v_variant.stock_quantity, 0) < v_stock_item.total_qty THEN
+          RAISE EXCEPTION 'insufficient_stock' USING ERRCODE = '22023';
+        END IF;
+
+        UPDATE public.product_variants
+        SET stock_quantity = COALESCE(stock_quantity, 0) - v_stock_item.total_qty,
+            updated_at = pg_catalog.now()
+        WHERE id = v_variant.id
+          AND merchant_id = p_merchant_id;
+
+        SELECT COALESCE(SUM(COALESCE(pv.stock_quantity, 0)), 0)::integer
+        INTO v_variant_stock_sum
+        FROM public.product_variants AS pv
+        WHERE pv.product_id = v_prod.id
+          AND pv.merchant_id = p_merchant_id
+          AND COALESCE(pv.is_inventory_anchor, false) IS FALSE;
+
+        UPDATE public.products
+        SET stock_quantity = v_variant_stock_sum,
+            stock = v_variant_stock_sum,
+            updated_at = pg_catalog.now()
+        WHERE id = v_prod.id
+          AND merchant_id = p_merchant_id;
+      ELSE
+        IF COALESCE(v_prod.stock_quantity, v_prod.stock, 0) < v_stock_item.total_qty THEN
+          RAISE EXCEPTION 'insufficient_stock' USING ERRCODE = '22023';
+        END IF;
+
+        UPDATE public.products
+        SET stock_quantity = COALESCE(stock_quantity, stock, 0) - v_stock_item.total_qty,
+            stock = COALESCE(stock_quantity, stock, 0) - v_stock_item.total_qty,
+            updated_at = pg_catalog.now()
+        WHERE id = v_prod.id
+          AND merchant_id = p_merchant_id;
+      END IF;
+    END IF;
+  END LOOP;
+
   INSERT INTO public.order_items (
     order_id,
     product_id,
@@ -2600,6 +2682,36 @@ BEGIN
       ELSE 'linked'
     END
   FROM pg_catalog.jsonb_array_elements(p_items) AS elem;
+
+  -- Reconcile post-trigger tax_amount (updated by populate_order_item_tax /
+  -- update_order_tax_totals) with final total, amount_paid, and replay receipt.
+  SELECT COALESCE(o.tax_amount, 0)
+  INTO v_post_tax_amount
+  FROM public.orders AS o
+  WHERE o.id = v_order_id
+    AND o.merchant_id = p_merchant_id;
+
+  IF v_post_tax_amount IS DISTINCT FROM v_tax_amount THEN
+    v_tax_amount := v_post_tax_amount;
+    v_total := GREATEST(0, pg_catalog.round(v_subtotal - v_discount + v_shipping_fee + v_tax_amount, 2));
+    IF v_payment_status = 'paid' THEN
+      v_amount_paid := v_total;
+    ELSIF v_payment_status = 'partially_paid' THEN
+      IF v_partial_amount <= 0 OR v_partial_amount >= v_total THEN
+        RAISE EXCEPTION 'invalid_partial_amount' USING ERRCODE = '22023';
+      END IF;
+      v_amount_paid := pg_catalog.round(v_partial_amount, 2);
+    ELSE
+      v_amount_paid := 0;
+    END IF;
+
+    UPDATE public.orders
+    SET total = v_total,
+        amount_paid = v_amount_paid,
+        updated_at = pg_catalog.now()
+    WHERE id = v_order_id
+      AND merchant_id = p_merchant_id;
+  END IF;
 
   v_response := pg_catalog.jsonb_build_object(
     'orderId', v_order_id,

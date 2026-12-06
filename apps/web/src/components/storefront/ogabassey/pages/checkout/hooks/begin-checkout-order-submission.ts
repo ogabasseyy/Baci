@@ -6,8 +6,8 @@ import type { CheckoutOrderSubmissionContext } from './checkout-order-submission
 import {
   CheckoutChunkLoadError,
   loadCheckoutModule,
-  notifyCheckoutChunkLoadError,
 } from './load-checkout-module';
+import { notifyCheckoutChunkLoadError } from './notify-checkout-chunk-load-error';
 
 /** Enter fresh submission only after identity, resumed-payment and delivery checks. */
 export async function beginCheckoutOrderSubmission(
@@ -139,6 +139,7 @@ export async function beginCheckoutOrderSubmission(
         notifyCheckoutChunkLoadError(error, processing.releaseSubmission, 'Failed to resume direct payment chunk:');
         return;
       }
+      processing.releaseSubmission();
       throw error;
     } finally {
       processing.isOrderInFlightRef.current = false;

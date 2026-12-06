@@ -1,17 +1,17 @@
 import { useState } from 'react';
-import {
-  beforeAll,
-  beforeEach,
-  describe,
-  expect,
-  it,
-  vi,
-} from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { captureClientEvent } from '@/lib/posthog/capture-client-event';
+import { PaymentOptionsPanel } from './PaymentOptionsPanel';
 import { PaymentStep } from './PaymentStep';
 import type { PaymentMethod, PaymentTab } from '../types';
+
+vi.mock('./DeferredPaymentOptionsPanel', () => ({
+  DeferredPaymentOptionsPanel: (
+    props: Parameters<typeof PaymentOptionsPanel>[0]
+  ) => <PaymentOptionsPanel {...props} />,
+}));
 
 vi.mock('@/lib/posthog/capture-client-event', () => ({
   captureClientEvent: vi.fn(),
@@ -74,17 +74,6 @@ describe('PaymentStep', () => {
     redvaultSummary: null,
     redvaultOrderReady: false,
   };
-
-  beforeAll(async () => {
-    await import('./PaymentOptionsPanel');
-    const view = render(<PaymentStep {...defaultProps} />);
-    await screen.findByRole(
-      'group',
-      { name: 'Payment schedule' },
-      { timeout: 5000 }
-    );
-    view.unmount();
-  });
 
   beforeEach(() => {
     vi.clearAllMocks();

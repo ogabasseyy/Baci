@@ -1,5 +1,6 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { captureOxygenCheckoutSnapshot } from '@/components/payments/oxygen/oxygen-checkout-snapshot';
 import { toast } from '@/hooks/use-toast';
 import { dispatchCheckoutPayment } from '../handlers/dispatch-checkout-payment';
 import type { CheckoutPaymentDispatchContext } from '../handlers/checkout-payment-dispatch-context';
@@ -7,6 +8,14 @@ import { createContext } from './checkout-order-submission.test-support';
 import * as loadCheckoutModuleNs from './load-checkout-module';
 import { useCheckoutOrderSubmission } from './use-checkout-order-submission';
 
+vi.mock('@/components/payments/oxygen/oxygen-checkout-snapshot', () => ({
+  captureOxygenCheckoutSnapshot: vi.fn(),
+}));
+const executeResumedDirectPaymentMock = vi.fn();
+vi.mock('../handlers/direct-payment', () => ({
+  executeResumedDirectPayment: (...args: unknown[]) =>
+    executeResumedDirectPaymentMock(...args),
+}));
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn() }));
 vi.mock('../prepare-checkout-order-submission', () => ({
   prepareCheckoutOrderSubmission: vi.fn(() => ({
@@ -134,5 +143,45 @@ describe('useCheckoutOrderSubmission chunk-load recovery', () => {
     await expect(dispatchCheckoutPayment(dispatchContext)).rejects.toThrow(
       'Could not load checkout payment handler. Please check your connection and try again.'
     );
+  });
+
+  it('releases processing state cleanly when resumed direct-payment operation rejects', async () => {
+    const context = createContext();
+    executeResumedDirectPaymentMock.mockRejectedValueOnce(
+      new Error('Gateway declined')
+    );
+
+    const { result } = renderHook(() => useCheckoutOrderSubmission(context));
+    await expect(
+      act(async () => result.current.handlePlaceOrder())
+    ).rejects.toThrow('Gateway declined');
+
+    expect(context.processing.releaseSubmission).toHaveBeenCalledOnce();
+    expect(context.processing.isOrderInFlightRef.current).toBe(false);
+  });
+
+  it('captures the Oxygen snapshot before deferred chunks load on fresh orders', async () => {
+    vi.spyOn(loadCheckoutModuleNs, 'loadCheckoutModule').mockRejectedValueOnce(
+      new loadCheckoutModuleNs.CheckoutChunkLoadError(
+        new Error('Chunk fetch failed')
+      )
+    );
+
+    const dispatchContext = {
+      merchant: { id: 'merchant-1', slug: 'ogabassey' },
+      order: { id: 'order-1', payment_method: 'oxygen' },
+      paymentMethod: 'oxygen',
+      freshOrder: true,
+      checkoutCart: [{ id: 'p1', quantity: 1 }],
+      orderItems: [],
+      setIsProcessing: vi.fn(),
+      isOrderInFlightRef: { current: true },
+      navigate: vi.fn(),
+    } as unknown as CheckoutPaymentDispatchContext;
+
+    await expect(dispatchCheckoutPayment(dispatchContext)).rejects.toThrow(
+      'Could not load checkout payment handler. Please check your connection and try again.'
+    );
+    expect(captureOxygenCheckoutSnapshot).toHaveBeenCalledOnce();
   });
 });

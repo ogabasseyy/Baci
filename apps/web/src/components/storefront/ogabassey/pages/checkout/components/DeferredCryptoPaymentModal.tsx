@@ -1,37 +1,32 @@
 'use client';
 
-import { type ComponentProps, lazy, useState } from 'react';
+import type { ComponentProps } from 'react';
 import { CheckoutDeferredChunkBoundary } from './CheckoutDeferredChunkBoundary';
 import { CheckoutDeferredModalLoadingFallback } from './CheckoutDeferredModalLoadingFallback';
 import type { CryptoPaymentModal } from './CryptoPaymentModal';
+import { createDeferredSlot } from './create-deferred-slot';
 
-function createLazyCryptoModal() {
-  return lazy(() =>
-    import('./CryptoPaymentModal').then((module) => ({
-      default: module.CryptoPaymentModal,
-    }))
-  );
-}
-
-const InitialLazyModal = createLazyCryptoModal();
+const useCryptoPaymentModal = createDeferredSlot(() =>
+  import('./CryptoPaymentModal').then((module) => module.CryptoPaymentModal)
+);
 
 /** Lazily loads the crypto payment verification modal on demand with retryable chunk recovery. */
 export function DeferredCryptoPaymentModal(
   props: ComponentProps<typeof CryptoPaymentModal>
 ) {
-  const [LazyModal, setLazyModal] = useState(() => InitialLazyModal);
+  const { Component, retry } = useCryptoPaymentModal();
 
   return (
     <CheckoutDeferredChunkBoundary
       modal
       errorTitle="Unable to load crypto payment details"
-      onDismiss={props.onClose}
-      onRetry={() => setLazyModal(() => createLazyCryptoModal())}
+      onDismiss={props.onCloseConfirm}
+      onRetry={retry}
       loadingFallback={
         <CheckoutDeferredModalLoadingFallback label="Loading crypto payment details…" />
       }
     >
-      <LazyModal {...props} />
+      <Component {...props} />
     </CheckoutDeferredChunkBoundary>
   );
 }

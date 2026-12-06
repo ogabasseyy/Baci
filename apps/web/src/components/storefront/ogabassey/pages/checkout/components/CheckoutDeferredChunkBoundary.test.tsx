@@ -2,13 +2,14 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { lazy, useState } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CheckoutDeferredChunkBoundary } from './CheckoutDeferredChunkBoundary';
+import { createDeferredSlot } from './create-deferred-slot';
 
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe('CheckoutDeferredChunkBoundary', () => {
-  it('renders an actionable modal recovery card when a lazy chunk rejects and recovers on retry', async () => {
+  it('focuses Try again, supports Escape dismissal, and recovers on retry', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     const onDismiss = vi.fn();
     let shouldFail = true;
@@ -16,9 +17,7 @@ describe('CheckoutDeferredChunkBoundary', () => {
     function TestHarness() {
       const [LazyChild, setLazyChild] = useState(() =>
         lazy(async () => {
-          if (shouldFail) {
-            throw new Error('ChunkLoadError');
-          }
+          if (shouldFail) throw new Error('ChunkLoadError');
           return {
             default: () => <button type="button">Loaded payment modal</button>,
           };
@@ -54,13 +53,49 @@ describe('CheckoutDeferredChunkBoundary', () => {
         name: 'Unable to load crypto payment details',
       })
     ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Try again' })).toHaveFocus();
 
+    fireEvent.keyDown(document, { key: 'Escape' });
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
-    expect(onDismiss).toHaveBeenCalledOnce();
+    expect(onDismiss).toHaveBeenCalledTimes(2);
 
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
     expect(
       await screen.findByRole('button', { name: 'Loaded payment modal' })
+    ).toBeInTheDocument();
+  });
+
+  it('does not poison future mounts when unmounted after a chunk failure without retrying', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let shouldFail = true;
+    const useSlot = createDeferredSlot(async () => {
+      if (shouldFail) throw new Error('Network down');
+      return () => <button type="button">Recovered panel</button>;
+    });
+
+    function SlotHarness() {
+      const { Component, retry } = useSlot();
+      return (
+        <CheckoutDeferredChunkBoundary
+          errorTitle="Unable to load payment options"
+          onRetry={retry}
+          loadingFallback={<span>Loading…</span>}
+        >
+          <Component />
+        </CheckoutDeferredChunkBoundary>
+      );
+    }
+
+    const first = render(<SlotHarness />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unable to load payment options'
+    );
+    first.unmount();
+
+    shouldFail = false;
+    render(<SlotHarness />);
+    expect(
+      await screen.findByRole('button', { name: 'Recovered panel' })
     ).toBeInTheDocument();
   });
 

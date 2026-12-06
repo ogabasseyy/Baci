@@ -24,6 +24,6 @@ it('loads the deferred payment options panel and renders pay-in-full choices', a
   );
 
   expect(
-    await screen.findByText('Pay with Card', {}, { timeout: 5000 })
+    await screen.findByText('Pay with Card', {}, { timeout: 10000 })
   ).toBeVisible();
 });

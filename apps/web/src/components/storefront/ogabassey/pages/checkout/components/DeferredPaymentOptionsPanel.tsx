@@ -1,16 +1,13 @@
 'use client';
 
-import { type ComponentProps, lazy, useState } from 'react';
+import type { ComponentProps } from 'react';
 import { CheckoutDeferredChunkBoundary } from './CheckoutDeferredChunkBoundary';
+import { createDeferredSlot } from './create-deferred-slot';
 import type { PaymentOptionsPanel } from './PaymentOptionsPanel';
 
-function createLazyPaymentOptionsPanel() {
-  return lazy(() =>
-    import('./PaymentOptionsPanel').then((module) => ({
-      default: module.PaymentOptionsPanel,
-    }))
-  );
-}
+const usePaymentOptionsPanel = createDeferredSlot(() =>
+  import('./PaymentOptionsPanel').then((module) => module.PaymentOptionsPanel)
+);
 
 function PaymentOptionsPanelSkeleton() {
   return (
@@ -19,30 +16,35 @@ function PaymentOptionsPanelSkeleton() {
       aria-label="Loading payment options"
       className="space-y-3"
     >
-      <div className="h-16 rounded-xl border border-store-border bg-store-background-text/5 animate-pulse" />
-      <div className="h-16 rounded-xl border border-store-border bg-store-background-text/5 animate-pulse" />
-      <div className="h-16 rounded-xl border border-store-border bg-store-background-text/5 animate-pulse" />
+      <div
+        aria-hidden="true"
+        className="h-16 rounded-xl border border-store-border bg-store-background-text/5 animate-pulse"
+      />
+      <div
+        aria-hidden="true"
+        className="h-16 rounded-xl border border-store-border bg-store-background-text/5 animate-pulse"
+      />
+      <div
+        aria-hidden="true"
+        className="h-16 rounded-xl border border-store-border bg-store-background-text/5 animate-pulse"
+      />
     </div>
   );
 }
-
-const InitialLazyPaymentOptionsPanel = createLazyPaymentOptionsPanel();
 
 /** Lazily loads the payment-method selector chunk once Step 3 opens, with retryable chunk recovery. */
 export function DeferredPaymentOptionsPanel(
   props: ComponentProps<typeof PaymentOptionsPanel>
 ) {
-  const [LazyPanel, setLazyPanel] = useState(
-    () => InitialLazyPaymentOptionsPanel
-  );
+  const { Component, retry } = usePaymentOptionsPanel();
 
   return (
     <CheckoutDeferredChunkBoundary
       errorTitle="Unable to load payment options"
-      onRetry={() => setLazyPanel(() => createLazyPaymentOptionsPanel())}
+      onRetry={retry}
       loadingFallback={<PaymentOptionsPanelSkeleton />}
     >
-      <LazyPanel {...props} />
+      <Component {...props} />
     </CheckoutDeferredChunkBoundary>
   );
 }

@@ -1,15 +1,35 @@
 'use client';
 
-import { type ComponentProps, lazy, Suspense } from 'react';
+import type { ComponentProps } from 'react';
+import type { CheckoutAuthModal } from '@/components/storefront/checkout-auth-modal';
+import { CheckoutDeferredChunkBoundary } from './CheckoutDeferredChunkBoundary';
+import { CheckoutDeferredModalLoadingFallback } from './CheckoutDeferredModalLoadingFallback';
+import { createDeferredSlot } from './create-deferred-slot';
 
-const LazyModal = lazy(() =>
-  import('@/components/storefront/checkout-auth-modal').then((module) => ({ default: module.CheckoutAuthModal }))
+const useCheckoutAuthModal = createDeferredSlot(() =>
+  import('@/components/storefront/checkout-auth-modal').then(
+    (module) => module.CheckoutAuthModal
+  )
 );
 
-export function DeferredCheckoutAuthModal(props: ComponentProps<typeof LazyModal>) {
+export function DeferredCheckoutAuthModal(
+  props: ComponentProps<typeof CheckoutAuthModal>
+) {
+  const { Component, retry } = useCheckoutAuthModal();
+
   return (
-    <Suspense fallback={<span role="status">Loading dialog…</span>}>
-      <LazyModal {...props} />
-    </Suspense>
+    <CheckoutDeferredChunkBoundary
+      modal={props.isOpen}
+      errorTitle="Unable to load sign-in dialog"
+      onDismiss={() => props.onOpenChange(false)}
+      onRetry={retry}
+      loadingFallback={
+        props.isOpen ? (
+          <CheckoutDeferredModalLoadingFallback label="Loading sign-in dialog…" />
+        ) : null
+      }
+    >
+      <Component {...props} />
+    </CheckoutDeferredChunkBoundary>
   );
 }

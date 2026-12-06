@@ -1,3 +1,4 @@
+import { captureOxygenCheckoutSnapshot } from '@/components/payments/oxygen/oxygen-checkout-snapshot';
 import { toast } from '@/hooks/use-toast';
 import { loadCheckoutModule } from '../hooks/load-checkout-module';
 import type { CheckoutPaymentDispatchContext } from './checkout-payment-dispatch-context';
@@ -51,9 +52,6 @@ export async function dispatchCheckoutPayment(
       context.freshOrder === true &&
       !orderItems.some((item) => item.cart_line_id)
     ) {
-      const { captureOxygenCheckoutSnapshot } = await loadCheckoutModule(
-        () => import('@/components/payments/oxygen/oxygen-checkout-snapshot')
-      );
       captureOxygenCheckoutSnapshot(order.id, merchant.id, checkoutCart);
     }
     const { oxygenLocalAttempt } = await loadCheckoutModule(
@@ -259,7 +257,7 @@ export async function dispatchCheckoutPayment(
             'CredPal payment is not available at this time. Please select a different payment method.',
           variant: 'destructive',
         });
-        setIsProcessing(false);
+        releaseLock();
       },
       onError: (error) => {
         console.error('CredPal error:', error);
@@ -269,7 +267,7 @@ export async function dispatchCheckoutPayment(
             error.message || 'CredPal checkout failed. Please try again.',
           variant: 'destructive',
         });
-        setIsProcessing(false);
+        releaseLock();
       },
       releaseSubmitLock: releaseLock,
     });

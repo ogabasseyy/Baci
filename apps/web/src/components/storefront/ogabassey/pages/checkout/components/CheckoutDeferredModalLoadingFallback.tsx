@@ -9,7 +9,7 @@ export function CheckoutDeferredModalLoadingFallback({
       role="dialog"
       aria-modal="true"
       aria-busy="true"
-      aria-label="Loading checkout dialog"
+      aria-label={label}
       className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[var(--store-overlay)]/50"
     >
       <span

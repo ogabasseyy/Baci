@@ -12,8 +12,8 @@ import { podCheckoutGuards } from './guard-pod-checkout-subset';
 import {
   CheckoutChunkLoadError,
   loadCheckoutModule,
-  notifyCheckoutChunkLoadError,
 } from './load-checkout-module';
+import { notifyCheckoutChunkLoadError } from './notify-checkout-chunk-load-error';
 
 const UNAVAILABLE_GATEWAY_MESSAGES: Partial<Record<string, string>> = {
   'bank-transfer-unavailable': 'Bank transfer is not available for this store yet. Please choose a different payment method.',

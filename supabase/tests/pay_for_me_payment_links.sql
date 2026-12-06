@@ -36,6 +36,8 @@ DECLARE
   v_rls_wf_count integer;
   v_preserved_customer_id uuid;
   v_oxy_wf jsonb;
+  v_oxy_status jsonb;
+  v_runtime_def text;
   v_req record;
   v_ctx record;
   v_tx_id uuid;
@@ -122,13 +124,26 @@ BEGIN
     credit_direct_max_amount = EXCLUDED.credit_direct_max_amount,
     oxygen_enabled = EXCLUDED.oxygen_enabled;
 
-  INSERT INTO oxygen_private.runtime_bindings (merchant_id, environment, enabled)
-  VALUES (v_merchant_id, 'production', true)
-  ON CONFLICT (merchant_id) DO UPDATE SET environment = 'production', enabled = true;
+  INSERT INTO oxygen_private.partner_workers (partner_reference, worker_user_id)
+  VALUES ('pfm-oxygen-fixture', v_merchant_owner)
+  ON CONFLICT (partner_reference, worker_user_id) DO NOTHING;
 
-  INSERT INTO oxygen_private.production_admission_policy (merchant_id, mode)
-  VALUES (v_merchant_id, 'open')
-  ON CONFLICT (merchant_id) DO UPDATE SET mode = 'open';
+  INSERT INTO oxygen_private.runtime_bindings (
+    merchant_id, worker_user_id, partner_reference, environment, enabled
+  ) VALUES (
+    v_merchant_id, v_merchant_owner, 'pfm-oxygen-fixture', 'production', true
+  )
+  ON CONFLICT (merchant_id) DO UPDATE SET
+    worker_user_id = EXCLUDED.worker_user_id,
+    partner_reference = EXCLUDED.partner_reference,
+    environment = 'production',
+    enabled = true;
+
+  IF pg_catalog.to_regclass('oxygen_private.production_admission_policy') IS NOT NULL THEN
+    INSERT INTO oxygen_private.production_admission_policy (merchant_id, mode)
+    VALUES (v_merchant_id, 'open')
+    ON CONFLICT (merchant_id) DO UPDATE SET mode = 'open';
+  END IF;
 
   INSERT INTO public.customers (id, merchant_id, user_id, first_name, last_name, email)
   VALUES (v_requester_customer_id, v_merchant_id, v_requester_user, 'Bassey', 'Okon', 'requester@pfm.test');
@@ -739,10 +754,40 @@ BEGIN
     RAISE EXCEPTION 'Unexpected Oxygen Pay for Me context';
   END IF;
 
-  -- Borrower can start an Oxygen workflow against the Pay-for-Me order without owning orders.customer_id.
+  -- Populate sensitive requester shipping_address to verify runtime redacts it for borrowers.
+  UPDATE public.orders
+  SET shipping_address = '{"street":"12 Secret Requester Ave","city":"Lagos","state":"Lagos","address":"12 Secret Requester Ave"}'::jsonb
+  WHERE id = v_order_oxygen_id;
+
+  -- Borrower can start an Oxygen workflow against the Pay-for-Me order without owning orders.customer_id,
+  -- and public.oxygen_runtime('status', ...) MUST redact requester phone & shipping_address for borrowers
+  -- while preserving accumulated production runtime migrations.
+  SET LOCAL ROLE authenticated;
+  PERFORM set_config('request.jwt.claim.sub', v_borrower_user::text, true);
+  PERFORM set_config('request.jwt.claims', json_build_object('sub', v_borrower_user::text, 'role', 'authenticated')::text, true);
+
   v_oxy_wf := public.oxygen_start_workflow(v_order_oxygen_id, 'web');
-  IF COALESCE(v_oxy_wf->>'order_id', '') <> v_order_oxygen_id::text THEN
+  IF COALESCE(v_oxy_wf->>'order_id', '') <> v_order_oxygen_id::text
+     OR COALESCE(v_oxy_wf->>'environment', '') <> 'production' THEN
     RAISE EXCEPTION 'Borrower oxygen_start_workflow failed for Pay for Me order: %', v_oxy_wf;
+  END IF;
+
+  v_oxy_status := public.oxygen_runtime('status', (v_oxy_wf->>'id')::uuid);
+  IF v_oxy_status::text LIKE '%8011111111%'
+     OR v_oxy_status::text LIKE '%Secret Requester%'
+     OR v_oxy_status::text LIKE '%requester@pfm.test%'
+     OR COALESCE(v_oxy_status->>'checkoutPhone', '') <> ''
+     OR COALESCE(v_oxy_status->'checkoutAddress'->>'street', '') <> ''
+     OR COALESCE(v_oxy_status->'checkoutAddress'->>'city', '') <> ''
+     OR COALESCE(v_oxy_status->'checkoutAddress'->>'state', '') <> '' THEN
+    RAISE EXCEPTION 'oxygen_runtime leaked requester contact data to third-party borrower: %', v_oxy_status;
+  END IF;
+
+  RESET ROLE;
+  v_runtime_def := pg_catalog.pg_get_functiondef('oxygen_private.runtime(text,uuid,jsonb)'::regprocedure);
+  IF position('b.environment<>''staging''' in v_runtime_def) > 0
+     OR position('''offers''' in v_runtime_def) = 0 THEN
+    RAISE EXCEPTION 'oxygen_private.runtime lost accumulated production/offers migrations';
   END IF;
 
   -- True PostgreSQL RLS check: third-party borrower CANNOT directly select public.orders

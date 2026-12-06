@@ -51,12 +51,8 @@ export function resolvePayForMeOptions(
     ) {
       fullMethods.push('bank_transfer');
     }
-    if (capabilities.korapay_enabled) {
-      fullMethods.push('korapay');
-    }
-    if (isNgn && capabilities.juicyway_enabled) {
-      fullMethods.push('juicyway');
-    }
+    if (capabilities.korapay_enabled) fullMethods.push('korapay');
+    if (isNgn && capabilities.juicyway_enabled) fullMethods.push('juicyway');
   }
 
   const installmentMethods: PayForMeInstallmentMethod[] = [];
@@ -101,9 +97,7 @@ export function resolvePayForMeOptions(
     !data.virtual_account &&
     !data.pending_crypto_payment;
 
-  if (creditDirectEligible) {
-    installmentMethods.push('credit_direct');
-  }
+  if (creditDirectEligible) installmentMethods.push('credit_direct');
 
   return { fullMethods, installmentMethods, oxygenBlockedReason };
 }
@@ -174,7 +168,7 @@ export async function postPayForMeInitialize(params: {
   token: string;
   body: Record<string, unknown>;
 }): Promise<PayForMeInitializeResult> {
-  const res = await fetch(
+  const res = await fetchWithCsrf(
     `/api/storefront/pay-for-me/${encodeURIComponent(params.token)}/initialize`,
     {
       method: 'POST',

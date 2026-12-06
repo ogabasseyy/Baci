@@ -2,6 +2,7 @@ import { customAlphabet } from 'nanoid';
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServiceRoleKey } from '@/env';
+import { checkCsrfProtection } from '@/lib/csrf';
 import { generatePaymentReference as generateJuicywayReference } from '@/lib/juicyway';
 import { logger } from '@/lib/logger';
 import { createPayForMeTxProof } from '@/lib/payments/pay-for-me-tx-proof';
@@ -52,6 +53,15 @@ export async function POST(
   { params }: { params: Promise<{ token: string }> }
 ) {
   try {
+    const csrf = await checkCsrfProtection(request);
+    if (!csrf.valid) {
+      return errorJson(
+        csrf.response ? 'Invalid CSRF token' : 'CSRF validation failed',
+        'CSRF_VALIDATION_FAILED',
+        403
+      );
+    }
+
     const { token: rawToken } = await params;
     const parsedToken = payForMeTokenParamSchema.safeParse(rawToken);
     if (!parsedToken.success) {

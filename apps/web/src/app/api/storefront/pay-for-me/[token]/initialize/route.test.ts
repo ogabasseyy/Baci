@@ -1,10 +1,14 @@
 import { NextRequest } from 'next/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
+const mockCheckCsrfProtection = vi.fn();
 const rpcMock = vi.fn();
 const paystackMock = vi.fn();
 vi.mock('next/headers', () => ({
   cookies: vi.fn().mockResolvedValue({}),
+}));
+vi.mock('@/lib/csrf', () => ({
+  checkCsrfProtection: (...args: unknown[]) => mockCheckCsrfProtection(...args),
 }));
 vi.mock('@/env', () => ({
   getSupabaseServiceRoleKey: () => 'test-secret-0123456789abcdef',
@@ -28,6 +32,33 @@ import { POST } from './route';
 const VALID_TOKEN = 'pfm_0123456789abcdef0123456789abcdef';
 
 describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockCheckCsrfProtection.mockResolvedValue({ valid: true });
+  });
+
+  it('rejects requests failing CSRF protection with 403', async () => {
+    mockCheckCsrfProtection.mockResolvedValueOnce({ valid: false });
+    const req = new NextRequest(
+      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          merchant_slug: 'ogabassey',
+          payer_name: 'Tunde',
+          payer_email: 'tunde@example.com',
+          payer_phone: '+2348012345678',
+          gateway: 'paystack',
+        }),
+      }
+    );
+    const res = await POST(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(403);
+    expect(rpcMock).not.toHaveBeenCalled();
+  });
+
   it('returns 410 when Pay for Me link is expired', async () => {
     rpcMock.mockResolvedValueOnce({
       data: [

@@ -84,6 +84,10 @@ export async function executeMobilePayForMeSubmit(params: {
     };
   }
 
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+
   const res = await initializeMobilePayForMePayment({
     token: data.token,
     merchantSlug: data.merchant.slug,
@@ -91,6 +95,7 @@ export async function executeMobilePayForMeSubmit(params: {
     payerEmail: payerEmail.trim(),
     payerPhone: payerPhone.trim(),
     method: selectedMethod,
+    accessToken: session?.access_token ?? null,
   });
 
   if (res.dva) {

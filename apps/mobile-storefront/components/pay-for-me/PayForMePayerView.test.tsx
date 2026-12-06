@@ -225,6 +225,14 @@ describe('PayForMePayerView', () => {
     expect(submitButton.props.accessibilityState?.disabled).toBe(true);
     fireEvent.press(submitButton);
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/initialize'),
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Authorization: 'Bearer borrower-jwt-123',
+        }),
+      })
+    );
 
     await act(async () => {
       jest.advanceTimersByTime(5000);
@@ -372,5 +380,68 @@ describe('PayForMePayerView', () => {
         },
       });
     });
+  });
+
+  it('fetches /api/csrf and sends x-csrf-token when an unauthenticated guest initializes payment', async () => {
+    jest.mocked(supabase.auth.getSession).mockResolvedValueOnce({
+      data: { session: null },
+    } as never);
+
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ token: 'guest-csrf-token-123' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          dva: {
+            bank_name: 'Wema Bank',
+            account_number: '9988776655',
+            account_name: 'Ogabassey / Tunde',
+          },
+        }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={sampleData}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    fireEvent.press(screen.getByTestId('pfm-method-bank_transfer'));
+    fireEvent.changeText(
+      screen.getByTestId('pfm-payer-email'),
+      'guest@example.com'
+    );
+    fireEvent.changeText(screen.getByTestId('pfm-payer-phone'), '08012345678');
+    fireEvent.press(screen.getByTestId('pfm-submit-button'));
+
+    await waitFor(() => {
+      expect(screen.getByText('9988776655')).toBeTruthy();
+    });
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('/api/csrf'),
+      expect.objectContaining({ credentials: 'include' })
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining(
+        '/api/storefront/pay-for-me/pfm_0123456789abcdef0123456789abcdef/initialize'
+      ),
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        headers: expect.objectContaining({
+          'x-csrf-token': 'guest-csrf-token-123',
+        }),
+      })
+    );
   });
 });

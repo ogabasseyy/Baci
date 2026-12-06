@@ -1,3 +1,4 @@
+import { SEARCH_RESULTS_CARD_IMAGE_SIZES } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 import type { StorefrontSearchProductsPage } from '@/lib/storefront-search';
 import { ProductIndexCard } from '../products/product-index-card';
 import { SearchCompareButton } from './search-compare-button';
@@ -36,6 +37,7 @@ export function SearchResultsGrid({
               imageLoading={
                 merchantSlug === 'ogabassey' && index < 4 ? 'eager' : 'lazy'
               }
+              imageSizes={SEARCH_RESULTS_CARD_IMAGE_SIZES}
               modern
               footer={
                 <SearchCompareButton

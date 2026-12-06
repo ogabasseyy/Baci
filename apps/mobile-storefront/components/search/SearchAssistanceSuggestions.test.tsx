@@ -174,3 +174,33 @@ it('strips an ignored non-positive maxPrice when applying other filters', () => 
   });
   expect(dismiss).toHaveBeenCalledTimes(1);
 });
+
+it('strips an ignored non-positive minPrice symmetrically when applying other filters', () => {
+  const onApply = jest.fn();
+  const dismiss = jest.fn();
+  render(
+    <SearchAssistanceSuggestions
+      {...props}
+      currency={undefined}
+      onApply={onApply}
+      assistance={{
+        ...assistance,
+        dismiss,
+        proposal: {
+          ...proposal,
+          filters: { brands: ['Apple'], minPrice: 0 },
+        },
+      }}
+    />
+  );
+
+  fireEvent.press(
+    screen.getByRole('button', { name: 'Apply search suggestions' })
+  );
+
+  expect(onApply).toHaveBeenCalledWith({
+    ...proposal,
+    filters: { brands: ['Apple'] },
+  });
+  expect(dismiss).toHaveBeenCalledTimes(1);
+});

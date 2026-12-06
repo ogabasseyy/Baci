@@ -32,16 +32,15 @@ export default function SearchAssistanceSuggestions({
   const { colors } = props;
   const proposal = assistance.proposal;
   const filters = proposal?.filters;
+  const minPrice = filters?.minPrice;
+  const hasMinPrice = minPrice !== undefined && minPrice > 0;
   const hasOtherFilters = Boolean(
-    filters?.brands?.length ||
-      filters?.condition ||
-      filters?.minPrice !== undefined
+    filters?.brands?.length || filters?.condition || hasMinPrice
   );
   const budget = filters?.maxPrice;
   const hasBudget = budget !== undefined && budget > 0;
   const currency = resolveSearchAssistanceCurrency(props.currency);
-  const needsCurrency =
-    !currency && (hasBudget || filters?.minPrice !== undefined);
+  const needsCurrency = !currency && (hasBudget || hasMinPrice);
   const canApply =
     !needsCurrency &&
     (hasOtherFilters ||
@@ -54,9 +53,22 @@ export default function SearchAssistanceSuggestions({
       ? `Apply ${formatMoney(budget, currency, { minimumFractionDigits: 0 })} limit`
       : 'Apply search suggestions';
   const sanitizedProposal = (() => {
-    if (!proposal || !filters || hasBudget) return proposal;
-    const { maxPrice: _ignoredMaxPrice, ...remainingFilters } = filters;
-    return { ...proposal, filters: remainingFilters };
+    if (!proposal || !filters || (hasBudget && hasMinPrice)) return proposal;
+    const {
+      maxPrice: currentMaxPrice,
+      minPrice: currentMinPrice,
+      ...restFilters
+    } = filters;
+    const normalizedFilters = {
+      ...restFilters,
+      ...(hasBudget && currentMaxPrice !== undefined
+        ? { maxPrice: currentMaxPrice }
+        : {}),
+      ...(hasMinPrice && currentMinPrice !== undefined
+        ? { minPrice: currentMinPrice }
+        : {}),
+    };
+    return { ...proposal, filters: normalizedFilters };
   })();
   return (
     <View>

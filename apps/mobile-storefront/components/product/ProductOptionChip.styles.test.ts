@@ -41,12 +41,14 @@ describe('getProductOptionChipColors', () => {
 
     const unselected = getProductOptionChipColors(theme, false);
     expect(unselected.surface.borderColor).toBe(theme.border);
-    const compositedBackground = compositeRgbaOverHex(
-      unselected.surface.backgroundColor,
-      theme.background
-    );
-    expect(
-      contrastRatio(unselected.label, compositedBackground)
-    ).toBeGreaterThanOrEqual(4.5);
+    for (const backdrop of [theme.background, theme.card]) {
+      const compositedSurface = compositeRgbaOverHex(
+        unselected.surface.backgroundColor,
+        backdrop
+      );
+      expect(
+        contrastRatio(unselected.label, compositedSurface)
+      ).toBeGreaterThanOrEqual(4.5);
+    }
   });
 });

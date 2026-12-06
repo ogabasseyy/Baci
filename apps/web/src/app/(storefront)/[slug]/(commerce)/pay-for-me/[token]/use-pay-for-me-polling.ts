@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
 import type {
   ActiveCryptoState,
@@ -24,12 +24,18 @@ export function usePayForMePolling({
   onRefresh: (next: PayForMeRequestPayload) => void;
   onVerificationFailed: (message: string) => void;
 }) {
+  const onRefreshRef = useRef(onRefresh);
+  onRefreshRef.current = onRefresh;
+  const onVerificationFailedRef = useRef(onVerificationFailed);
+  onVerificationFailedRef.current = onVerificationFailed;
+
+  const hasActiveDva = Boolean(activeDva);
+  const hasActiveCrypto = Boolean(activeCrypto);
+
   useEffect(() => {
     if (data.is_paid || data.is_cancelled || data.is_expired) return;
     const shouldPoll =
-      verifyingStatus === 'verifying' ||
-      Boolean(activeDva) ||
-      Boolean(activeCrypto);
+      verifyingStatus === 'verifying' || hasActiveDva || hasActiveCrypto;
     if (!shouldPoll) return;
 
     let cancelled = false;
@@ -47,7 +53,7 @@ export function usePayForMePolling({
             status?: string;
           } | null;
           if (!cancelled && verifyJson?.status === 'failed') {
-            onVerificationFailed(
+            onVerificationFailedRef.current(
               'That payment did not go through. You can try again below.'
             );
             return;
@@ -61,7 +67,7 @@ export function usePayForMePolling({
             .json()
             .catch(() => null)) as PayForMeRequestPayload | null;
           if (next && typeof next.currency === 'string' && next.capabilities) {
-            onRefresh(next);
+            onRefreshRef.current(next);
           }
         }
       } catch {
@@ -69,23 +75,23 @@ export function usePayForMePolling({
       }
     }
 
-    void poll();
+    if (verifyingStatus === 'verifying') {
+      void poll();
+    }
     const timer = setInterval(() => void poll(), 5000);
     return () => {
       cancelled = true;
       clearInterval(timer);
     };
   }, [
-    activeCrypto,
-    activeDva,
     data.is_cancelled,
     data.is_expired,
     data.is_paid,
     data.merchant.slug,
     data.token,
+    hasActiveCrypto,
+    hasActiveDva,
     initialReference,
-    onRefresh,
-    onVerificationFailed,
     verifyingStatus,
   ]);
 }

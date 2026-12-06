@@ -4,7 +4,9 @@ import {
   getVerifiedAmount,
   verifyGatewayPayment,
 } from '@/app/api/payments/verify/verify-gateway-payment';
+import { getSupabaseServiceRoleKey } from '@/env';
 import { logger } from '@/lib/logger';
+import { createPayForMeConfirmProof } from '@/lib/payments/pay-for-me-tx-proof';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {
   payForMeTokenParamSchema,
@@ -153,11 +155,31 @@ export async function GET(
     }
   }
 
-  // Flag verified-pending transaction so the wedge sweep heals if webhook lags.
-  await anon.rpc('flag_pay_for_me_payment_provider_confirmed', {
-    p_token: token,
-    p_gateway_reference: snapshot.gatewayReference,
-  });
+  // Flag verified-pending transaction using a short-lived server HMAC proof so
+  // direct anon PostgREST callers cannot plant provider confirmation without
+  // server-side gateway verification.
+  const confirmProof = createPayForMeConfirmProof(
+    {
+      token,
+      gatewayReference: snapshot.gatewayReference,
+    },
+    { secret: getSupabaseServiceRoleKey() }
+  );
+  const { error: flagError } = await anon.rpc(
+    'flag_pay_for_me_payment_provider_confirmed',
+    {
+      p_token: token,
+      p_gateway_reference: snapshot.gatewayReference,
+      p_proof: confirmProof,
+    }
+  );
+  if (flagError) {
+    logger.warn({
+      message: 'Failed to flag Pay for Me payment provider confirmation',
+      reference: snapshot.gatewayReference,
+      error: flagError.message,
+    });
+  }
 
   return NextResponse.json(
     { success: false, status: 'pending', orderNumber },

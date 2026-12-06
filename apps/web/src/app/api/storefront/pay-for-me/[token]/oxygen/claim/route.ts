@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { checkCsrfProtection } from '@/lib/csrf';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { getAuthenticatedUser } from '@/lib/supabase/mobile-auth';
 import {
@@ -72,6 +73,17 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
 ) {
+  const csrf = await checkCsrfProtection(request);
+  if (!csrf.valid) {
+    return (
+      csrf.response ??
+      NextResponse.json(
+        { error: 'Invalid CSRF token', code: 'INVALID_CSRF' },
+        { status: 403 }
+      )
+    );
+  }
+
   const { token: rawToken } = await params;
   const parsedToken = payForMeTokenParamSchema.safeParse(rawToken);
   if (!parsedToken.success) {

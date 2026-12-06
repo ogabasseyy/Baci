@@ -2,6 +2,12 @@
 import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
+
+vi.mock('@/lib/api-client', () => ({
+  fetchWithCsrf: (url: string, init?: RequestInit) =>
+    globalThis.fetch(url, init),
+}));
+
 import { usePayForMePayment } from './use-pay-for-me-payment';
 
 const baseData: PayForMeRequestPayload = {
@@ -184,7 +190,15 @@ describe('usePayForMePayment', () => {
       })
       .mockResolvedValue({
         ok: true,
-        json: async () => baseData,
+        json: async () => ({
+          ...baseData,
+          virtual_account: {
+            bank_name: 'Wema Bank',
+            account_number: '1122334455',
+            account_name: 'Ogabassey',
+            expires_at: '2026-12-20T12:00:00.000Z',
+          },
+        }),
       });
     vi.stubGlobal('fetch', fetchMock);
 
@@ -210,5 +224,88 @@ describe('usePayForMePayment', () => {
     });
 
     expect(result.current.activeDva?.account_number).toBe('1122334455');
+  });
+
+  it('clears expired activeDva on refresh and keeps polling bounded at 24 attempts across rerenders', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          ...baseData,
+          virtual_account: {
+            bank_name: 'Wema Bank',
+            account_number: '1122334455',
+            account_name: 'Ogabassey',
+            expires_at: '2026-12-20T12:00:00.000Z',
+          },
+        }),
+      })
+      .mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...baseData,
+          virtual_account: {
+            bank_name: 'Wema Bank',
+            account_number: '1122334455',
+            account_name: 'Ogabassey',
+            expires_at: '2026-12-20T12:00:00.000Z',
+          },
+        }),
+      });
+    vi.stubGlobal('fetch', fetchMock);
+
+    renderHook(() =>
+      usePayForMePayment({
+        initialData: {
+          ...baseData,
+          virtual_account: {
+            bank_name: 'Wema Bank',
+            account_number: '1122334455',
+            account_name: 'Ogabassey',
+            expires_at: '2026-12-20T12:00:00.000Z',
+          },
+        },
+        initialReference: null,
+        basePath: '',
+      })
+    );
+
+    // Advance well past 24 * 5s = 120s and verify attempts cap at 24 despite rerenders.
+    for (let i = 0; i < 30; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+    }
+    expect(fetchMock).toHaveBeenCalledTimes(24);
+
+    // Verify expired DVA (virtual_account: null) clears activeDva cleanly.
+    const expiredFetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ ...baseData, virtual_account: null }),
+    });
+    vi.stubGlobal('fetch', expiredFetch);
+
+    const { result: expiredResult } = renderHook(() =>
+      usePayForMePayment({
+        initialData: {
+          ...baseData,
+          virtual_account: {
+            bank_name: 'Wema Bank',
+            account_number: '9988776655',
+            account_name: 'Ogabassey',
+            expires_at: '2026-12-20T12:00:00.000Z',
+          },
+        },
+        initialReference: null,
+        basePath: '',
+      })
+    );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+    expect(expiredResult.current.activeDva).toBeNull();
+    vi.useRealTimers();
   });
 });

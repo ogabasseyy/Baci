@@ -1,8 +1,11 @@
 import {
+  claimMobilePayForMeOxygenOrder,
   fetchMobilePayForMeRequest,
+  formatPayForMeAmount,
   initializeMobilePayForMePayment,
   type MobilePayForMeRequest,
   resolveMobilePayForMeOptions,
+  verifyMobilePayForMePayment,
 } from './pay-for-me-api';
 
 function makeRequest(
@@ -134,5 +137,56 @@ describe('pay-for-me-api', () => {
     });
 
     expect(result.dva?.account_number).toBe('0011223344');
+  });
+
+  it('formats non-NGN amounts using order currency and forwards explicit merchantSlug', async () => {
+    expect(formatPayForMeAmount(250, 'USD')).toBe('$250.00');
+    const fetchMock = jest.fn().mockResolvedValue({
+      status: 200,
+      ok: true,
+      json: async () => makeRequest(),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    await fetchMobilePayForMeRequest('pfm_0123456789abcdef0123456789abcdef', {
+      merchantSlug: 'custom-store',
+      accessToken: 'jwt-abc',
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('merchant_slug=custom-store'),
+      { headers: { Authorization: 'Bearer jwt-abc' } }
+    );
+  });
+
+  it('claims Oxygen with Bearer token and verifies payment references', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          orderId: 'ord-oxy-1',
+          merchantId: 'mer-1',
+          alreadyClaimed: false,
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, status: 'success' }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    const claimed = await claimMobilePayForMeOxygenOrder({
+      token: 'pfm_0123456789abcdef0123456789abcdef',
+      merchantSlug: 'ogabassey',
+      accessToken: 'jwt-123',
+    });
+    expect(claimed.orderId).toBe('ord-oxy-1');
+
+    const verified = await verifyMobilePayForMePayment(
+      'pfm_0123456789abcdef0123456789abcdef',
+      'BAC-REF-1'
+    );
+    expect(verified).toEqual({ success: true, status: 'success' });
   });
 });

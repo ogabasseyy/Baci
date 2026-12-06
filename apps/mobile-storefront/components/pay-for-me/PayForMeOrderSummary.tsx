@@ -2,8 +2,10 @@ import Ionicons from '@react-native-vector-icons/ionicons';
 import { Text, View } from 'react-native';
 import type Colors from '@/constants/Colors';
 import { BRAND } from '@/constants/Colors';
-import { formatPrice } from '@/stores/cart-store';
-import type { MobilePayForMeRequest } from './pay-for-me-api';
+import {
+  formatPayForMeAmount,
+  type MobilePayForMeRequest,
+} from './pay-for-me-api';
 import { payForMePayerStyles as styles } from './pay-for-me-payer.styles';
 
 type ThemeColors = (typeof Colors)['light'];
@@ -61,7 +63,7 @@ export function PayForMeOrderSummary({
               </Text>
             </View>
             <Text style={[styles.itemPrice, { color: colors.text }]}>
-              {formatPrice(item.price * item.quantity)}
+              {formatPayForMeAmount(item.price * item.quantity, data.currency)}
             </Text>
           </View>
         ))}

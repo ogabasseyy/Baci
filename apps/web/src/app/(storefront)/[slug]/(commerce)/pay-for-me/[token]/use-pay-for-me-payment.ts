@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { fetchWithCsrf } from '@/lib/api-client';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
 import type {
   ActiveCryptoState,
@@ -60,7 +61,7 @@ export function usePayForMePayment({
     activeCrypto,
     onRefresh: (next) => {
       setData(next);
-      if (next.virtual_account) setActiveDva(next.virtual_account);
+      setActiveDva(next.virtual_account);
       if (next.is_paid) setVerifyingStatus('idle');
     },
     onVerificationFailed: (message) => {
@@ -101,7 +102,7 @@ export function usePayForMePayment({
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
-      const res = await fetch(
+      const res = await fetchWithCsrf(
         `/api/storefront/pay-for-me/${encodeURIComponent(data.token)}/oxygen/claim`,
         {
           method: 'POST',

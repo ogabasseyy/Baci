@@ -1,8 +1,13 @@
+import { randomBytes } from 'node:crypto';
 import { NextRequest } from 'next/server';
 import { describe, expect, it, vi } from 'vitest';
 
+const TEST_PROOF_SECRET = randomBytes(16).toString('hex');
 const rpcMock = vi.fn();
 const verifyGatewayMock = vi.fn();
+vi.mock('@/env', () => ({
+  getSupabaseServiceRoleKey: () => TEST_PROOF_SECRET,
+}));
 vi.mock('@/lib/supabase/anon', () => ({
   createAnonClient: () => ({ rpc: rpcMock }),
 }));
@@ -104,7 +109,15 @@ describe('GET /api/storefront/pay-for-me/[token]/verify', () => {
     });
     expect(rpcMock).toHaveBeenCalledWith(
       'flag_pay_for_me_payment_provider_confirmed',
-      { p_token: VALID_TOKEN, p_gateway_reference: 'BAC-999999' }
+      {
+        p_token: VALID_TOKEN,
+        p_gateway_reference: 'BAC-999999',
+        p_proof: expect.objectContaining({
+          version: 'pay-for-me-confirm:v1',
+          scope: 'pay_for_me_provider_confirm',
+          signature: expect.stringMatching(/^[0-9a-f]{64}$/),
+        }),
+      }
     );
   });
 });

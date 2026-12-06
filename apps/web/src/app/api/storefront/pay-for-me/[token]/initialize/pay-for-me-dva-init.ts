@@ -1,8 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
 import { getSupabaseServiceRoleKey } from '@/env';
 import { createDedicatedVirtualAccount } from '@/lib/agentic/paystack';
 import { logger } from '@/lib/logger';
+import { createPayForMeDvaClaimProof } from '@/lib/payments/pay-for-me-tx-proof';
 import { createPaystackDvaReservationProof } from '@/lib/payments/paystack-dva-reservation-proof';
 import type { PayForMeInitializeInput } from '@/schemas/pay-for-me';
 import {
@@ -10,14 +12,74 @@ import {
   parsePayerName,
 } from './pay-for-me-gateway-init';
 
+interface DvaClaimRow {
+  status?: string;
+  account_number?: string | null;
+  bank_name?: string | null;
+  account_name?: string | null;
+  expires_at?: string | null;
+}
+
 function errorJson(error: string, code: string, status = 400) {
   return NextResponse.json({ error, code }, { status });
 }
 
+function dvaSuccessJson(
+  dva: {
+    bank_name: string | null;
+    account_number: string;
+    account_name: string | null;
+    expires_at: string | null;
+  },
+  context: PayForMePaymentContext
+) {
+  return NextResponse.json(
+    {
+      success: true,
+      gateway: 'paystack',
+      dva,
+      amount: context.outstanding_balance,
+      currency: context.currency,
+    },
+    { headers: { 'Cache-Control': 'private, no-store' } }
+  );
+}
+
+async function callDvaClaimRpc(params: {
+  supabase: Pick<SupabaseClient, 'rpc'>;
+  merchantSlug: string;
+  token: string;
+  claimId: string;
+  release: boolean;
+  secret: string;
+}): Promise<{ row: DvaClaimRow | null; error: { message?: string } | null }> {
+  const proof = createPayForMeDvaClaimProof(
+    {
+      token: params.token,
+      claimId: params.claimId,
+      release: params.release,
+    },
+    { secret: params.secret }
+  );
+  const { data, error } = await params.supabase.rpc(
+    'claim_pay_for_me_dva_provisioning',
+    {
+      p_merchant_slug: params.merchantSlug,
+      p_token: params.token,
+      p_claim_id: params.claimId,
+      p_release: params.release,
+      p_proof: proof,
+    }
+  );
+  const row = (Array.isArray(data) ? data[0] : data) as DvaClaimRow | null;
+  return { row, error };
+}
+
 /**
  * Provisions (or reuses an existing active) Paystack Dedicated Virtual Account
- * on demand when a Pay-for-Me payer selects Bank Transfer. Uses proof-bound
- * reservation via the caller's Supabase client (never `service_role`).
+ * on demand when a Pay-for-Me payer selects Bank Transfer. Serializes
+ * provisioning per order via `claim_pay_for_me_dva_provisioning` before calling
+ * Paystack so concurrent requests never create duplicate live accounts.
  */
 export async function handlePayForMeDvaInitialization(params: {
   supabase: Pick<SupabaseClient, 'rpc'>;
@@ -25,20 +87,19 @@ export async function handlePayForMeDvaInitialization(params: {
   token: string;
   context: PayForMePaymentContext;
   input: PayForMeInitializeInput;
+  pollDelayMs?: number;
 }): Promise<NextResponse> {
-  const { supabase, merchantSlug, token, context, input } = params;
+  const {
+    supabase,
+    merchantSlug,
+    token,
+    context,
+    input,
+    pollDelayMs = 600,
+  } = params;
 
   if (context.existing_dva) {
-    return NextResponse.json(
-      {
-        success: true,
-        gateway: 'paystack',
-        dva: context.existing_dva,
-        amount: context.outstanding_balance,
-        currency: context.currency,
-      },
-      { headers: { 'Cache-Control': 'private, no-store' } }
-    );
+    return dvaSuccessJson(context.existing_dva, context);
   }
 
   if (
@@ -55,16 +116,97 @@ export async function handlePayForMeDvaInitialization(params: {
     );
   }
 
-  const { firstName, lastName } = parsePayerName(input.payer_name);
-  const dvaResult = await createDedicatedVirtualAccount(
-    {
-      email: input.payer_email,
-      first_name: firstName,
-      last_name: lastName,
-      phone: input.payer_phone,
-    },
-    { subaccount: context.paystack_subaccount_code }
-  );
+  const secret = getSupabaseServiceRoleKey();
+  const claimId = randomUUID();
+  let claimRow: DvaClaimRow | null = null;
+
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { row, error } = await callDvaClaimRpc({
+      supabase,
+      merchantSlug,
+      token,
+      claimId,
+      release: false,
+      secret,
+    });
+    if (error || !row?.status) {
+      logger.warn({
+        message: 'Pay for Me DVA provisioning claim failed',
+        orderId: context.order_id,
+        error: error?.message,
+      });
+      return errorJson(
+        'Unable to prepare a bank transfer account right now. Please try Card payment.',
+        'DVA_CLAIM_FAILED',
+        503
+      );
+    }
+    claimRow = row;
+    if (row.status === 'existing' && row.account_number) {
+      return dvaSuccessJson(
+        {
+          bank_name: row.bank_name ?? null,
+          account_number: row.account_number,
+          account_name: row.account_name ?? null,
+          expires_at: row.expires_at ?? null,
+        },
+        context
+      );
+    }
+    if (row.status === 'ineligible') {
+      return errorJson(
+        'Bank transfer is not available for this order. Please choose card payment.',
+        'DVA_UNAVAILABLE',
+        400
+      );
+    }
+    if (row.status === 'claimed') {
+      break;
+    }
+    if (row.status === 'in_progress' && attempt < 3) {
+      await new Promise((resolve) => setTimeout(resolve, pollDelayMs));
+    }
+  }
+
+  if (claimRow?.status !== 'claimed') {
+    return errorJson(
+      'Bank transfer account is being prepared. Please try again in a moment.',
+      'DVA_PROVISIONING_IN_PROGRESS',
+      409
+    );
+  }
+
+  const releaseClaim = async () => {
+    try {
+      await callDvaClaimRpc({
+        supabase,
+        merchantSlug,
+        token,
+        claimId,
+        release: true,
+        secret,
+      });
+    } catch {
+      // Short lease expires automatically if release fails.
+    }
+  };
+
+  let dvaResult: Awaited<ReturnType<typeof createDedicatedVirtualAccount>>;
+  try {
+    const { firstName, lastName } = parsePayerName(input.payer_name);
+    dvaResult = await createDedicatedVirtualAccount(
+      {
+        email: input.payer_email,
+        first_name: firstName,
+        last_name: lastName,
+        phone: input.payer_phone,
+      },
+      { subaccount: context.paystack_subaccount_code }
+    );
+  } catch (err) {
+    await releaseClaim();
+    throw err;
+  }
 
   const assignedAt = new Date().toISOString();
   const expiresAt = new Date(Date.now() + 90 * 60 * 1000).toISOString();
@@ -78,7 +220,7 @@ export async function handlePayForMeDvaInitialization(params: {
       expiresAt,
       orderId: context.order_id,
     },
-    { secret: getSupabaseServiceRoleKey() }
+    { secret }
   );
 
   const { data: reserveStatus, error: reserveError } = await supabase.rpc(
@@ -96,10 +238,33 @@ export async function handlePayForMeDvaInitialization(params: {
     }
   );
 
+  if (!reserveError && reserveStatus === 'existing_other') {
+    const { row } = await callDvaClaimRpc({
+      supabase,
+      merchantSlug,
+      token,
+      claimId,
+      release: false,
+      secret,
+    });
+    if (row?.status === 'existing' && row.account_number) {
+      return dvaSuccessJson(
+        {
+          bank_name: row.bank_name ?? null,
+          account_number: row.account_number,
+          account_name: row.account_name ?? null,
+          expires_at: row.expires_at ?? null,
+        },
+        context
+      );
+    }
+  }
+
   if (
     reserveError ||
     (reserveStatus !== 'inserted' && reserveStatus !== 'existing')
   ) {
+    await releaseClaim();
     logger.warn({
       message: 'Pay for Me DVA reservation failed',
       orderId: context.order_id,
@@ -117,19 +282,13 @@ export async function handlePayForMeDvaInitialization(params: {
     );
   }
 
-  return NextResponse.json(
+  return dvaSuccessJson(
     {
-      success: true,
-      gateway: 'paystack',
-      dva: {
-        bank_name: dvaResult.bank_name,
-        account_number: dvaResult.account_number,
-        account_name: dvaResult.account_name,
-        expires_at: expiresAt,
-      },
-      amount: context.outstanding_balance,
-      currency: context.currency,
+      bank_name: dvaResult.bank_name,
+      account_number: dvaResult.account_number,
+      account_name: dvaResult.account_name,
+      expires_at: expiresAt,
     },
-    { headers: { 'Cache-Control': 'private, no-store' } }
+    context
   );
 }

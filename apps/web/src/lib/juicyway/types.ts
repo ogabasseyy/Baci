@@ -77,7 +77,8 @@ export const CustomerSchema = z.object({
     .string()
     .regex(
       /^(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)$/
-    ),
+    )
+    .optional(),
 });
 
 export const PaymentMethodSchema = z.object({

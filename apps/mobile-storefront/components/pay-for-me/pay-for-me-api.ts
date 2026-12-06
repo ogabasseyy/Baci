@@ -139,14 +139,84 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
   return { fullMethods, installmentMethods, oxygenBlockedReason };
 }
 
+export function formatPayForMeAmount(amount: number, currency: string): string {
+  const safeCurrency = (currency || 'NGN').trim().toUpperCase();
+  const safeAmount = Number.isFinite(amount) ? amount : 0;
+  try {
+    return new Intl.NumberFormat(safeCurrency === 'NGN' ? 'en-NG' : 'en-US', {
+      style: 'currency',
+      currency: safeCurrency,
+      minimumFractionDigits: safeCurrency === 'NGN' ? 0 : 2,
+      maximumFractionDigits: 2,
+    }).format(safeAmount);
+  } catch {
+    return `${safeCurrency} ${safeAmount.toLocaleString()}`;
+  }
+}
+
 export async function fetchMobilePayForMeRequest(
-  token: string
+  token: string,
+  options?: { merchantSlug?: string; accessToken?: string | null }
 ): Promise<MobilePayForMeRequest | null> {
-  const url = `${TRACK_ORDER_API_BASE_URL}/api/storefront/pay-for-me/${encodeURIComponent(token)}?merchant_slug=${encodeURIComponent(TRACK_ORDER_MERCHANT_SLUG)}`;
-  const res = await fetch(url);
+  const slug = options?.merchantSlug?.trim() || TRACK_ORDER_MERCHANT_SLUG;
+  const url = `${TRACK_ORDER_API_BASE_URL}/api/storefront/pay-for-me/${encodeURIComponent(token)}?merchant_slug=${encodeURIComponent(slug)}`;
+  const headers: Record<string, string> = {};
+  if (options?.accessToken) {
+    headers.Authorization = `Bearer ${options.accessToken}`;
+  }
+  const res = await fetch(
+    url,
+    Object.keys(headers).length > 0 ? { headers } : undefined
+  );
   if (res.status === 404) return null;
   if (!res.ok) throw new Error('Unable to load payment request.');
   return (await res.json()) as MobilePayForMeRequest;
+}
+
+export async function claimMobilePayForMeOxygenOrder(params: {
+  token: string;
+  merchantSlug: string;
+  accessToken: string;
+}): Promise<{ orderId: string; merchantId: string; alreadyClaimed: boolean }> {
+  const url = `${TRACK_ORDER_API_BASE_URL}/api/storefront/pay-for-me/${encodeURIComponent(params.token)}/oxygen/claim`;
+  const res = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${params.accessToken}`,
+    },
+    body: JSON.stringify({ merchant_slug: params.merchantSlug }),
+  });
+  const json = (await res.json().catch(() => null)) as {
+    orderId?: string;
+    merchantId?: string;
+    alreadyClaimed?: boolean;
+    error?: string;
+  } | null;
+  if (!res.ok || !json?.orderId) {
+    throw new Error(json?.error || 'Could not start Oxygen financing.');
+  }
+  return {
+    orderId: json.orderId,
+    merchantId: String(json.merchantId ?? ''),
+    alreadyClaimed: json.alreadyClaimed === true,
+  };
+}
+
+export async function verifyMobilePayForMePayment(
+  token: string,
+  reference: string
+): Promise<{ success: boolean; status: string }> {
+  const url = `${TRACK_ORDER_API_BASE_URL}/api/storefront/pay-for-me/${encodeURIComponent(token)}/verify?reference=${encodeURIComponent(reference)}`;
+  const res = await fetch(url);
+  const json = (await res.json().catch(() => null)) as {
+    success?: boolean;
+    status?: string;
+  } | null;
+  return {
+    success: json?.success === true,
+    status: typeof json?.status === 'string' ? json.status : 'pending',
+  };
 }
 
 export async function initializeMobilePayForMePayment(params: {
@@ -157,6 +227,7 @@ export async function initializeMobilePayForMePayment(params: {
   payerPhone: string;
   method: 'paystack' | 'bank_transfer' | 'korapay' | 'juicyway';
 }): Promise<{
+  reference?: string;
   authorization_url?: string;
   checkout_url?: string;
   dva?: MobilePayForMeVirtualAccount;

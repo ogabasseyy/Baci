@@ -3,6 +3,10 @@ import { createHmac } from 'node:crypto';
 
 export const PAY_FOR_ME_TX_PROOF_VERSION = 'pay-for-me-tx:v1';
 export const PAY_FOR_ME_TX_PROOF_SCOPE = 'pay_for_me_transaction';
+export const PAY_FOR_ME_CONFIRM_PROOF_VERSION = 'pay-for-me-confirm:v1';
+export const PAY_FOR_ME_CONFIRM_PROOF_SCOPE = 'pay_for_me_provider_confirm';
+export const PAY_FOR_ME_DVA_CLAIM_PROOF_VERSION = 'pay-for-me-dva-claim:v1';
+export const PAY_FOR_ME_DVA_CLAIM_PROOF_SCOPE = 'pay_for_me_dva_claim';
 
 export interface PayForMeTxProofPayload {
   orderId: string;
@@ -75,6 +79,100 @@ export function createPayForMeTxProof(
   return {
     version: PAY_FOR_ME_TX_PROOF_VERSION,
     scope: PAY_FOR_ME_TX_PROOF_SCOPE,
+    issued_at: issuedAt,
+    signature,
+  };
+}
+
+export interface PayForMeConfirmProof {
+  version: typeof PAY_FOR_ME_CONFIRM_PROOF_VERSION;
+  scope: typeof PAY_FOR_ME_CONFIRM_PROOF_SCOPE;
+  issued_at: string;
+  signature: string;
+}
+
+/**
+ * Signs a short-lived server-only HMAC proof verified inside
+ * `private.pay_for_me_confirm_proof_valid` so only server-verified gateway
+ * callbacks can mark a Pay-for-Me payment as `guest_provider_confirmed`.
+ */
+export function createPayForMeConfirmProof(
+  payload: {
+    token: string;
+    gatewayReference: string;
+    issuedAt?: string;
+  },
+  options: { secret: string }
+): PayForMeConfirmProof {
+  const secret = options.secret.trim();
+  if (!secret) {
+    throw new Error('Missing Pay for Me confirmation proof secret');
+  }
+
+  const issuedAt = payload.issuedAt ?? new Date().toISOString();
+  const canonical = [
+    PAY_FOR_ME_CONFIRM_PROOF_VERSION,
+    PAY_FOR_ME_CONFIRM_PROOF_SCOPE,
+    payload.token.trim(),
+    payload.gatewayReference.trim(),
+    issuedAt,
+  ].join('\n');
+
+  const signature = createHmac('sha256', secret)
+    .update(canonical)
+    .digest('hex');
+
+  return {
+    version: PAY_FOR_ME_CONFIRM_PROOF_VERSION,
+    scope: PAY_FOR_ME_CONFIRM_PROOF_SCOPE,
+    issued_at: issuedAt,
+    signature,
+  };
+}
+
+export interface PayForMeDvaClaimProof {
+  version: typeof PAY_FOR_ME_DVA_CLAIM_PROOF_VERSION;
+  scope: typeof PAY_FOR_ME_DVA_CLAIM_PROOF_SCOPE;
+  issued_at: string;
+  signature: string;
+}
+
+/**
+ * Signs a short-lived server-only HMAC proof verified inside
+ * `private.pay_for_me_dva_claim_proof_valid` to serialize order-level Paystack
+ * DVA provisioning across concurrent Pay-for-Me requests.
+ */
+export function createPayForMeDvaClaimProof(
+  payload: {
+    token: string;
+    claimId: string;
+    release?: boolean;
+    issuedAt?: string;
+  },
+  options: { secret: string }
+): PayForMeDvaClaimProof {
+  const secret = options.secret.trim();
+  if (!secret) {
+    throw new Error('Missing Pay for Me DVA claim proof secret');
+  }
+
+  const issuedAt = payload.issuedAt ?? new Date().toISOString();
+  const canonical = [
+    PAY_FOR_ME_DVA_CLAIM_PROOF_VERSION,
+    PAY_FOR_ME_DVA_CLAIM_PROOF_SCOPE,
+    payload.token.trim(),
+    payload.claimId.trim(),
+    payload.release === true ? 'true' : 'false',
+    issuedAt,
+  ].join('\n');
+
+  const signature = createHmac('sha256', secret)
+    .update(canonical)
+    .digest('hex');
+
+  return {
+    version: PAY_FOR_ME_DVA_CLAIM_PROOF_VERSION,
+    scope: PAY_FOR_ME_DVA_CLAIM_PROOF_SCOPE,
     issued_at: issuedAt,
     signature,
   };

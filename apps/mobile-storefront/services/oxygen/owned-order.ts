@@ -47,6 +47,7 @@ export async function readOwnedOxygenOrder(
     { data, error },
     { data: walletLedgerRows, error: walletLedgerError },
     { data: savingsLedgerRows, error: savingsLedgerError },
+    { data: payForMeContext, error: payForMeContextError },
   ] = await Promise.all([
     supabase
       .from('orders')
@@ -69,11 +70,18 @@ export async function readOwnedOxygenOrder(
       .eq('order_id', orderId)
       .eq('customer_id', customerId)
       .eq('merchant_id', merchantId),
+    supabase.rpc('get_pay_for_me_oxygen_context', {
+      p_order_id: orderId,
+    }),
   ]);
-  if (error || walletLedgerError || savingsLedgerError)
+  if (error || walletLedgerError || savingsLedgerError || payForMeContextError)
     throw new Error(
       'Your saved order is unavailable. Check your account and connection.'
     );
+  const payForMeRow = Array.isArray(payForMeContext)
+    ? (payForMeContext[0] as { is_pay_for_me?: boolean } | undefined)
+    : (payForMeContext as { is_pay_for_me?: boolean } | null);
+  const isPayForMeOrder = payForMeRow?.is_pay_for_me === true;
   const order = orderSchema.parse(data);
   if (order.payment_method !== 'oxygen')
     throw new Error(
@@ -120,9 +128,13 @@ export async function readOwnedOxygenOrder(
       : payableTotal;
   return {
     ...order,
+    ...(isPayForMeOrder
+      ? { customer_email: undefined, shipping_address: undefined }
+      : {}),
     // Settled orders have 0 remaining payable balance; preserve financedPrincipal separately.
     payableTotal: isPreGateway ? payableTotal : 0,
     financedPrincipal: isPreGateway ? payableTotal : settledFinancedPrincipal,
-    prefill: oxygenOrderPrefill(order),
+    // Never prefill requester PII into a third-party borrower's Oxygen form.
+    prefill: isPayForMeOrder ? {} : oxygenOrderPrefill(order),
   };
 }

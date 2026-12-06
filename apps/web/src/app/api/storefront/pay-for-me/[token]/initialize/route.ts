@@ -21,7 +21,10 @@ import {
   type PayForMeGatewayResult,
   parsePaymentContext,
 } from './pay-for-me-gateway-init';
-import { initializePayForMeJuicyway } from './pay-for-me-juicyway-init';
+import {
+  initializePayForMeJuicyway,
+  resolvePublicClientIp,
+} from './pay-for-me-juicyway-init';
 
 const nanoidUppercase = customAlphabet(
   'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789',
@@ -30,22 +33,6 @@ const nanoidUppercase = customAlphabet(
 
 function errorJson(error: string, code: string, status = 400) {
   return NextResponse.json({ error, code }, { status });
-}
-
-function getClientIp(request: NextRequest): string {
-  const ip =
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request.headers.get('x-real-ip')?.trim();
-  if (
-    ip &&
-    !ip.startsWith('127.') &&
-    !ip.startsWith('10.') &&
-    !ip.startsWith('192.168.') &&
-    !ip.startsWith('::')
-  ) {
-    return ip;
-  }
-  return '41.217.100.1';
 }
 
 /**
@@ -199,7 +186,7 @@ export async function POST(
         input,
         callbackUrl,
         reference,
-        clientIp: getClientIp(request),
+        clientIp: resolvePublicClientIp(request),
       });
     } else {
       result = await initializePayForMeKorapay({

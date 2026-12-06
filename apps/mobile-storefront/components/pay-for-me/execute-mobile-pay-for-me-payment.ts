@@ -1,0 +1,113 @@
+import { buildPayForMeUrl } from '@baci/shared/lib';
+import { router } from 'expo-router';
+import * as WebBrowser from 'expo-web-browser';
+import { resolveMobileStorefrontOrigin } from '@/components/orders/OrderSuccessPayForMeCard';
+import { supabase } from '@/lib/supabase';
+import {
+  claimMobilePayForMeOxygenOrder,
+  initializeMobilePayForMePayment,
+  type MobilePayForMeMethod,
+  type MobilePayForMeRequest,
+  type MobilePayForMeVirtualAccount,
+  verifyMobilePayForMePayment,
+} from './pay-for-me-api';
+
+export interface ActiveMobileCrypto {
+  address: string;
+  chain: string;
+  currency: string;
+  crypto_amount: string;
+}
+
+export type MobilePayForMeSubmitOutcome =
+  | { kind: 'navigated' }
+  | { kind: 'dva'; dva: MobilePayForMeVirtualAccount }
+  | { kind: 'crypto'; crypto: ActiveMobileCrypto }
+  | { kind: 'refreshed' }
+  | { kind: 'error'; message: string };
+
+export async function executeMobilePayForMeSubmit(params: {
+  data: MobilePayForMeRequest;
+  selectedMethod: MobilePayForMeMethod;
+  payerName: string;
+  payerEmail: string;
+  payerPhone: string;
+  onRefresh: () => void;
+}): Promise<MobilePayForMeSubmitOutcome> {
+  const { data, selectedMethod, payerName, payerEmail, payerPhone, onRefresh } =
+    params;
+
+  if (selectedMethod === 'oxygen') {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    if (!session?.access_token) {
+      router.push('/auth/login');
+      return {
+        kind: 'error',
+        message:
+          'Sign in to your account to continue with Oxygen installments.',
+      };
+    }
+    const claimed = await claimMobilePayForMeOxygenOrder({
+      token: data.token,
+      merchantSlug: data.merchant.slug,
+      accessToken: session.access_token,
+    });
+    router.push({
+      pathname: '/oxygen-checkout',
+      params: { orderId: claimed.orderId },
+    });
+    return { kind: 'navigated' };
+  }
+
+  if (selectedMethod === 'credit_direct') {
+    const url = buildPayForMeUrl({
+      token: data.token,
+      origin: resolveMobileStorefrontOrigin(),
+    });
+    await WebBrowser.openBrowserAsync(url);
+    onRefresh();
+    return { kind: 'refreshed' };
+  }
+
+  if (!payerName.trim() || !payerEmail.trim() || !payerPhone.trim()) {
+    return {
+      kind: 'error',
+      message:
+        'Enter your name, email address, and phone number for your payment receipt.',
+    };
+  }
+
+  const res = await initializeMobilePayForMePayment({
+    token: data.token,
+    merchantSlug: data.merchant.slug,
+    payerName: payerName.trim(),
+    payerEmail: payerEmail.trim(),
+    payerPhone: payerPhone.trim(),
+    method: selectedMethod,
+  });
+
+  if (res.dva) {
+    return { kind: 'dva', dva: res.dva };
+  }
+  if (res.crypto_payment) {
+    return { kind: 'crypto', crypto: res.crypto_payment };
+  }
+
+  const redirectUrl = res.authorization_url || res.checkout_url;
+  if (!redirectUrl) {
+    throw new Error('Payment provider did not return a checkout link.');
+  }
+
+  await WebBrowser.openBrowserAsync(redirectUrl);
+  if (res.reference) {
+    try {
+      await verifyMobilePayForMePayment(data.token, res.reference);
+    } catch {
+      // Verification refresh still proceeds via onRefresh below.
+    }
+  }
+  onRefresh();
+  return { kind: 'refreshed' };
+}

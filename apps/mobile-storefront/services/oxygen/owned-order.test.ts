@@ -1,7 +1,15 @@
 import { supabase } from '@/lib/supabase';
 import { readOwnedOxygenOrder } from './owned-order';
 
-jest.mock('@/lib/supabase', () => ({ supabase: { from: jest.fn() } }));
+jest.mock('@/lib/supabase', () => ({
+  supabase: {
+    from: jest.fn(),
+    rpc: jest.fn().mockResolvedValue({
+      data: [{ is_pay_for_me: false }],
+      error: null,
+    }),
+  },
+}));
 
 const orderId = 'aebdc237-5363-4e2b-b0ee-5be12ea9edab';
 const customerId = 'c434e49c-8a56-4a4f-82f7-2f4d0e165546';
@@ -425,4 +433,45 @@ it('subtracts partial pre-gateway amount_paid on pending orders and ignores reve
   await expect(
     readOwnedOxygenOrder(orderId, customerId, merchantId)
   ).rejects.toThrow('This order is closed');
+});
+
+it('strips requester email and shipping address from prefill for Pay for Me orders and fails closed on RPC errors', async () => {
+  mockOrderQuery({
+    id: orderId,
+    total: 198000,
+    payment_method: 'oxygen',
+    payment_status: 'unpaid',
+    shipping_status: 'pending',
+    customer_email: 'requester@example.com',
+    shipping_address: {
+      firstName: 'Requester',
+      lastName: 'Private',
+      address: '123 Secret Street',
+    },
+  });
+  jest.mocked(supabase.rpc).mockResolvedValueOnce({
+    data: [{ is_pay_for_me: true }],
+    error: null,
+  } as never);
+
+  const result = await readOwnedOxygenOrder(orderId, customerId, merchantId);
+  expect(result.prefill).toEqual({});
+  expect(result.customer_email).toBeUndefined();
+  expect(result.shipping_address).toBeUndefined();
+
+  mockOrderQuery({
+    id: orderId,
+    total: 198000,
+    payment_method: 'oxygen',
+    payment_status: 'unpaid',
+    shipping_status: 'pending',
+  });
+  jest.mocked(supabase.rpc).mockResolvedValueOnce({
+    data: null,
+    error: { message: 'rpc failed' },
+  } as never);
+
+  await expect(
+    readOwnedOxygenOrder(orderId, customerId, merchantId)
+  ).rejects.toThrow('Your saved order is unavailable');
 });

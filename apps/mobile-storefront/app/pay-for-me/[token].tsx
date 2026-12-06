@@ -15,11 +15,20 @@ import {
 } from '@/components/pay-for-me/pay-for-me-api';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
+import { supabase } from '@/lib/supabase';
 
 export default function PayForMeScreen() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-  const { token } = useLocalSearchParams<{ token?: string }>();
+  const { token, slug, merchant_slug } = useLocalSearchParams<{
+    token?: string;
+    slug?: string;
+    merchant_slug?: string;
+  }>();
+  const resolvedMerchantSlug =
+    (typeof merchant_slug === 'string' && merchant_slug.trim()) ||
+    (typeof slug === 'string' && slug.trim()) ||
+    undefined;
   const [data, setData] = useState<MobilePayForMeRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -38,7 +47,13 @@ export default function PayForMeScreen() {
       setLoading(true);
       setError(null);
       try {
-        const result = await fetchMobilePayForMeRequest(token.trim());
+        const {
+          data: { session },
+        } = await supabase.auth.getSession();
+        const result = await fetchMobilePayForMeRequest(token.trim(), {
+          merchantSlug: resolvedMerchantSlug,
+          accessToken: session?.access_token ?? null,
+        });
         if (!active) return;
         setData(result);
         if (!result) setError('Payment request not found.');
@@ -55,7 +70,7 @@ export default function PayForMeScreen() {
     return () => {
       active = false;
     };
-  }, [token, reloadNonce]);
+  }, [token, resolvedMerchantSlug, reloadNonce]);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>

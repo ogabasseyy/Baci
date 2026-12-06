@@ -24,6 +24,8 @@ CREATE TABLE IF NOT EXISTS public.pay_for_me_links (
   claimed_by_user_id uuid,
   claimed_by_customer_id uuid REFERENCES public.customers(id) ON DELETE SET NULL,
   claimed_for_oxygen_at timestamptz,
+  dva_provisioning_started_at timestamptz,
+  dva_provisioning_claim_id uuid,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT pay_for_me_links_token_format CHECK (token ~ '^[A-Za-z0-9_-]{24,128}$')
@@ -185,6 +187,145 @@ $$;
 
 REVOKE ALL ON FUNCTION private.pay_for_me_tx_proof_valid(
   jsonb, uuid, uuid, text, text, numeric, text, numeric, numeric, text, text
+) FROM PUBLIC, anon, authenticated, service_role;
+
+-- Server-only HMAC verifier for Pay for Me provider-confirmed wedge-sweep markers.
+-- Prevents direct anon PostgREST callers holding a shared link from planting
+-- guest_provider_confirmed without server-side gateway verification.
+CREATE OR REPLACE FUNCTION private.pay_for_me_confirm_proof_valid(
+  p_proof jsonb,
+  p_token text,
+  p_gateway_reference text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_version text := COALESCE(p_proof->>'version', '');
+  v_scope text := COALESCE(p_proof->>'scope', '');
+  v_issued_at text := COALESCE(p_proof->>'issued_at', '');
+  v_signature text := COALESCE(p_proof->>'signature', '');
+  v_issued_at_ts timestamptz;
+  v_secret text;
+  v_canonical text;
+  v_expected_signature text;
+BEGIN
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    EXECUTE 'SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1 LIMIT 1'
+      INTO v_secret
+      USING 'service_role_key';
+  END IF;
+
+  IF p_proof IS NULL
+    OR v_version <> 'pay-for-me-confirm:v1'
+    OR v_scope <> 'pay_for_me_provider_confirm'
+    OR v_signature !~ '^[0-9a-f]{64}$'
+    OR v_issued_at = ''
+    OR v_secret IS NULL THEN
+    RETURN false;
+  END IF;
+
+  BEGIN
+    v_issued_at_ts := v_issued_at::timestamptz;
+  EXCEPTION WHEN others THEN
+    RETURN false;
+  END;
+
+  IF v_issued_at_ts < pg_catalog.now() - INTERVAL '5 minutes'
+    OR v_issued_at_ts > pg_catalog.now() + INTERVAL '30 seconds' THEN
+    RETURN false;
+  END IF;
+
+  v_canonical := v_version
+    || E'\n' || v_scope
+    || E'\n' || pg_catalog.btrim(COALESCE(p_token, ''))
+    || E'\n' || pg_catalog.btrim(COALESCE(p_gateway_reference, ''))
+    || E'\n' || v_issued_at;
+
+  v_expected_signature := pg_catalog.encode(
+    extensions.hmac(v_canonical, v_secret, 'sha256'),
+    'hex'
+  );
+
+  RETURN extensions.digest(v_signature, 'sha256') =
+    extensions.digest(v_expected_signature, 'sha256');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.pay_for_me_confirm_proof_valid(
+  jsonb, text, text
+) FROM PUBLIC, anon, authenticated, service_role;
+
+-- Server-only HMAC verifier for Pay for Me order-level DVA provisioning leases.
+CREATE OR REPLACE FUNCTION private.pay_for_me_dva_claim_proof_valid(
+  p_proof jsonb,
+  p_token text,
+  p_claim_id uuid,
+  p_release boolean
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_version text := COALESCE(p_proof->>'version', '');
+  v_scope text := COALESCE(p_proof->>'scope', '');
+  v_issued_at text := COALESCE(p_proof->>'issued_at', '');
+  v_signature text := COALESCE(p_proof->>'signature', '');
+  v_issued_at_ts timestamptz;
+  v_secret text;
+  v_canonical text;
+  v_expected_signature text;
+BEGIN
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    EXECUTE 'SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1 LIMIT 1'
+      INTO v_secret
+      USING 'service_role_key';
+  END IF;
+
+  IF p_proof IS NULL
+    OR p_claim_id IS NULL
+    OR v_version <> 'pay-for-me-dva-claim:v1'
+    OR v_scope <> 'pay_for_me_dva_claim'
+    OR v_signature !~ '^[0-9a-f]{64}$'
+    OR v_issued_at = ''
+    OR v_secret IS NULL THEN
+    RETURN false;
+  END IF;
+
+  BEGIN
+    v_issued_at_ts := v_issued_at::timestamptz;
+  EXCEPTION WHEN others THEN
+    RETURN false;
+  END;
+
+  IF v_issued_at_ts < pg_catalog.now() - INTERVAL '5 minutes'
+    OR v_issued_at_ts > pg_catalog.now() + INTERVAL '30 seconds' THEN
+    RETURN false;
+  END IF;
+
+  v_canonical := v_version
+    || E'\n' || v_scope
+    || E'\n' || pg_catalog.btrim(COALESCE(p_token, ''))
+    || E'\n' || p_claim_id::text
+    || E'\n' || CASE WHEN COALESCE(p_release, false) THEN 'true' ELSE 'false' END
+    || E'\n' || v_issued_at;
+
+  v_expected_signature := pg_catalog.encode(
+    extensions.hmac(v_canonical, v_secret, 'sha256'),
+    'hex'
+  );
+
+  RETURN extensions.digest(v_signature, 'sha256') =
+    extensions.digest(v_expected_signature, 'sha256');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.pay_for_me_dva_claim_proof_valid(
+  jsonb, text, uuid, boolean
 ) FROM PUBLIC, anon, authenticated, service_role;
 
 -- 1. Create or idempotently fetch a Pay for Me link right after order creation.
@@ -892,7 +1033,146 @@ GRANT EXECUTE ON FUNCTION public.create_pay_for_me_payment_transaction(
   text, text, numeric, text, text, text, numeric, numeric, text, text, text, jsonb, jsonb
 ) TO anon, authenticated;
 
--- 5. Proof-bound on-demand Paystack DVA reservation for Pay for Me bank transfer.
+-- 5a. Order-level DVA provisioning lease so concurrent Pay-for-Me requests never
+-- create duplicate live Paystack virtual accounts for the same order.
+CREATE OR REPLACE FUNCTION public.claim_pay_for_me_dva_provisioning(
+  p_merchant_slug text,
+  p_token text,
+  p_claim_id uuid,
+  p_release boolean,
+  p_proof jsonb
+)
+RETURNS TABLE (
+  status text,
+  account_number text,
+  bank_name text,
+  account_name text,
+  expires_at timestamptz
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
+  v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+  v_link record;
+  v_dva record;
+BEGIN
+  IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' OR p_claim_id IS NULL THEN
+    RAISE EXCEPTION 'pay_for_me_not_found';
+  END IF;
+
+  IF NOT private.pay_for_me_dva_claim_proof_valid(
+    p_proof,
+    v_token,
+    p_claim_id,
+    COALESCE(p_release, false)
+  ) THEN
+    RAISE EXCEPTION 'invalid_dva_claim_proof' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT
+    l.id,
+    l.order_id,
+    l.expires_at,
+    l.claimed_for_oxygen_at,
+    l.dva_provisioning_started_at,
+    l.dva_provisioning_claim_id,
+    o.payment_method,
+    o.payment_status,
+    o.shipping_status,
+    o.cancelled_at,
+    o.currency
+  INTO v_link
+  FROM public.pay_for_me_links l
+  JOIN public.orders o ON o.id = l.order_id
+  JOIN public.merchants m ON m.id = l.merchant_id
+  WHERE l.token = v_token
+    AND pg_catalog.lower(m.slug) = v_slug
+  LIMIT 1
+  FOR UPDATE OF l, o;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'pay_for_me_not_found';
+  END IF;
+
+  IF COALESCE(p_release, false) THEN
+    UPDATE public.pay_for_me_links l
+    SET
+      dva_provisioning_started_at = NULL,
+      dva_provisioning_claim_id = NULL,
+      updated_at = pg_catalog.now()
+    WHERE l.id = v_link.id
+      AND l.dva_provisioning_claim_id = p_claim_id;
+
+    status := 'released';
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
+  SELECT
+    p.account_number,
+    p.bank_name,
+    p.account_name,
+    p.expires_at
+  INTO v_dva
+  FROM public.paystack_order_payment_accounts p
+  WHERE p.order_id = v_link.order_id
+    AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now())
+  ORDER BY p.assigned_at DESC
+  LIMIT 1;
+
+  IF FOUND THEN
+    status := 'existing';
+    account_number := v_dva.account_number;
+    bank_name := v_dva.bank_name;
+    account_name := v_dva.account_name;
+    expires_at := v_dva.expires_at;
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
+  IF v_link.expires_at <= pg_catalog.now()
+     OR v_link.payment_method = 'oxygen'
+     OR v_link.claimed_for_oxygen_at IS NOT NULL
+     OR v_link.cancelled_at IS NOT NULL
+     OR v_link.shipping_status IN ('cancelled', 'canceled', 'refunded')
+     OR v_link.payment_status IN ('paid', 'refunded', 'bnpl_approved')
+     OR COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_link.currency)), ''), 'NGN') <> 'NGN' THEN
+    status := 'ineligible';
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
+  IF v_link.dva_provisioning_started_at IS NOT NULL
+     AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '30 seconds'
+     AND v_link.dva_provisioning_claim_id IS DISTINCT FROM p_claim_id THEN
+    status := 'in_progress';
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
+  UPDATE public.pay_for_me_links l
+  SET
+    dva_provisioning_started_at = pg_catalog.now(),
+    dva_provisioning_claim_id = p_claim_id,
+    updated_at = pg_catalog.now()
+  WHERE l.id = v_link.id;
+
+  status := 'claimed';
+  RETURN NEXT;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.claim_pay_for_me_dva_provisioning(
+  text, text, uuid, boolean, jsonb
+) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.claim_pay_for_me_dva_provisioning(
+  text, text, uuid, boolean, jsonb
+) TO anon, authenticated;
+
+-- 5b. Proof-bound on-demand Paystack DVA reservation for Pay for Me bank transfer.
 CREATE OR REPLACE FUNCTION public.reserve_pay_for_me_paystack_dva(
   p_merchant_slug text,
   p_token text,
@@ -913,19 +1193,22 @@ DECLARE
   v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
   v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
   v_link record;
+  v_existing_account text;
+  v_result text;
 BEGIN
   IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
     RAISE EXCEPTION 'pay_for_me_not_found';
   END IF;
 
-  SELECT l.order_id, l.expires_at, l.claimed_for_oxygen_at, o.payment_method, o.currency
+  SELECT l.id, l.order_id, l.expires_at, l.claimed_for_oxygen_at, o.payment_method, o.currency
   INTO v_link
   FROM public.pay_for_me_links l
   JOIN public.orders o ON o.id = l.order_id
   JOIN public.merchants m ON m.id = l.merchant_id
   WHERE l.token = v_token
     AND pg_catalog.lower(m.slug) = v_slug
-  LIMIT 1;
+  LIMIT 1
+  FOR UPDATE OF l, o;
 
   IF NOT FOUND THEN
     RAISE EXCEPTION 'pay_for_me_not_found';
@@ -956,9 +1239,29 @@ BEGIN
     RAISE EXCEPTION 'invalid_provisioning_proof' USING ERRCODE = '42501';
   END IF;
 
+  -- Never persist a second distinct active DVA for the same order.
+  SELECT p.account_number
+  INTO v_existing_account
+  FROM public.paystack_order_payment_accounts p
+  WHERE p.order_id = v_link.order_id
+    AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now())
+  ORDER BY p.assigned_at DESC
+  LIMIT 1;
+
+  IF v_existing_account IS NOT NULL
+     AND v_existing_account IS DISTINCT FROM pg_catalog.btrim(COALESCE(p_account_number, '')) THEN
+    UPDATE public.pay_for_me_links l
+    SET
+      dva_provisioning_started_at = NULL,
+      dva_provisioning_claim_id = NULL,
+      updated_at = pg_catalog.now()
+    WHERE l.id = v_link.id;
+    RETURN 'existing_other';
+  END IF;
+
   PERFORM pg_catalog.set_config('baci.paystack_dva_reservation_verified', 'on', true);
 
-  RETURN public.reserve_paystack_order_payment_account(
+  v_result := public.reserve_paystack_order_payment_account(
     v_link.order_id,
     p_account_number,
     p_bank_name,
@@ -966,6 +1269,15 @@ BEGIN
     p_assigned_at,
     p_expires_at
   );
+
+  UPDATE public.pay_for_me_links l
+  SET
+    dva_provisioning_started_at = NULL,
+    dva_provisioning_claim_id = NULL,
+    updated_at = pg_catalog.now()
+  WHERE l.id = v_link.id;
+
+  RETURN v_result;
 END;
 $$;
 
@@ -1062,10 +1374,11 @@ REVOKE ALL ON FUNCTION public.get_pay_for_me_payment_reference_snapshot(text, te
 GRANT EXECUTE ON FUNCTION public.get_pay_for_me_payment_reference_snapshot(text, text)
   TO anon, authenticated;
 
--- 7. Wedge-sweep confirmation marker bound to pay_for_me_links.token.
+-- 7. Wedge-sweep confirmation marker bound to pay_for_me_links.token + server HMAC proof.
 CREATE OR REPLACE FUNCTION public.flag_pay_for_me_payment_provider_confirmed(
   p_token text,
-  p_gateway_reference text
+  p_gateway_reference text,
+  p_proof jsonb
 )
 RETURNS boolean
 LANGUAGE plpgsql
@@ -1079,6 +1392,14 @@ BEGIN
   IF NULLIF(pg_catalog.btrim(COALESCE(p_token, '')), '') IS NULL
      OR NULLIF(pg_catalog.btrim(COALESCE(p_gateway_reference, '')), '') IS NULL THEN
     RETURN false;
+  END IF;
+
+  IF NOT private.pay_for_me_confirm_proof_valid(
+    p_proof,
+    p_token,
+    p_gateway_reference
+  ) THEN
+    RAISE EXCEPTION 'invalid_confirmation_proof' USING ERRCODE = '42501';
   END IF;
 
   SELECT l.order_id INTO v_order_id
@@ -1108,9 +1429,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.flag_pay_for_me_payment_provider_confirmed(text, text)
+REVOKE ALL ON FUNCTION public.flag_pay_for_me_payment_provider_confirmed(text, text, jsonb)
   FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.flag_pay_for_me_payment_provider_confirmed(text, text)
+GRANT EXECUTE ON FUNCTION public.flag_pay_for_me_payment_provider_confirmed(text, text, jsonb)
   TO anon, authenticated;
 
 -- 8. Single-use Credit Direct capability token issuer bound to pay_for_me_links.token.

@@ -1,3 +1,4 @@
+import type { NextRequest } from 'next/server';
 import { resolveJuicywaySessionAmount } from '@/app/api/payments/initialize/resolve-juicyway-session-amount';
 import {
   capturePaymentWithCrypto,
@@ -18,12 +19,42 @@ import {
   parsePayerName,
 } from './pay-for-me-gateway-init';
 
+const PUBLIC_IPV4_REGEX =
+  /^(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)$/;
+
+function isPrivateOrReservedIpv4(ip: string): boolean {
+  const octets = ip.split('.').map(Number);
+  if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n))) {
+    return true;
+  }
+  const [a, b] = octets;
+  if (a === 0 || a === 10 || a === 127) return true;
+  if (a === 169 && b === 254) return true;
+  if (a === 172 && b >= 16 && b <= 31) return true;
+  if (a === 192 && b === 168) return true;
+  if (a === 100 && b >= 64 && b <= 127) return true;
+  return false;
+}
+
+export function resolvePublicClientIp(request: NextRequest): string | null {
+  const candidates = [
+    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim(),
+    request.headers.get('x-real-ip')?.trim(),
+  ];
+  for (const ip of candidates) {
+    if (ip && PUBLIC_IPV4_REGEX.test(ip) && !isPrivateOrReservedIpv4(ip)) {
+      return ip;
+    }
+  }
+  return null;
+}
+
 export async function initializePayForMeJuicyway(params: {
   context: PayForMePaymentContext;
   input: PayForMeInitializeInput;
   callbackUrl: string;
   reference: string;
-  clientIp: string;
+  clientIp: string | null;
 }): Promise<PayForMeGatewayResult> {
   const { context, input, callbackUrl, reference, clientIp } = params;
   if (!process.env.JUICYWAY_SECRET_KEY) {
@@ -61,7 +92,7 @@ export async function initializePayForMeJuicyway(params: {
         country: input.billing_address?.country || 'NG',
         zip_code: input.billing_address?.zip_code || '100001',
       },
-      ip_address: clientIp,
+      ...(clientIp ? { ip_address: clientIp } : {}),
     },
     description:
       `Crypto Pay for Me payment to ${context.merchant_business_name}`.slice(

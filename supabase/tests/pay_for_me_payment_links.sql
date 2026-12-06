@@ -32,6 +32,13 @@ DECLARE
   v_expires_at_text text := to_char(v_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_tx_sig text;
   v_tx_proof jsonb;
+  v_confirm_sig text;
+  v_confirm_proof jsonb;
+  v_dva_claim_id_1 uuid := 'c9000000-0000-4000-8000-000000000091';
+  v_dva_claim_id_2 uuid := 'c9000000-0000-4000-8000-000000000092';
+  v_dva_claim_sig text;
+  v_dva_claim_proof jsonb;
+  v_dva_claim_res record;
   v_dva_sig text;
   v_dva_proof jsonb;
   v_dva_status text;
@@ -217,8 +224,96 @@ BEGIN
       RAISE EXCEPTION 'Pay for Me reference snapshot mismatch';
     END IF;
 
-    IF public.flag_pay_for_me_payment_provider_confirmed(v_link_full.token, 'BAC-PFM-VALID-001') IS NOT TRUE THEN
+    -- Direct anon caller without valid server confirmation proof is rejected.
+    BEGIN
+      PERFORM public.flag_pay_for_me_payment_provider_confirmed(
+        v_link_full.token, 'BAC-PFM-VALID-001', '{}'::jsonb
+      );
+      RAISE EXCEPTION 'Forged confirmation proof was accepted';
+    EXCEPTION WHEN insufficient_privilege THEN
+      IF SQLERRM <> 'invalid_confirmation_proof' THEN RAISE; END IF;
+    END;
+
+    -- Valid server confirmation proof sets guest_provider_confirmed once.
+    v_confirm_sig := encode(
+      extensions.hmac(
+        'pay-for-me-confirm:v1' || E'\n' || 'pay_for_me_provider_confirm'
+        || E'\n' || v_link_full.token || E'\n' || 'BAC-PFM-VALID-001'
+        || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_confirm_proof := jsonb_build_object(
+      'version', 'pay-for-me-confirm:v1',
+      'scope', 'pay_for_me_provider_confirm',
+      'issued_at', v_issued_at,
+      'signature', v_confirm_sig
+    );
+    IF public.flag_pay_for_me_payment_provider_confirmed(
+      v_link_full.token, 'BAC-PFM-VALID-001', v_confirm_proof
+    ) IS NOT TRUE THEN
       RAISE EXCEPTION 'Expected first confirmation flag to return true';
+    END IF;
+
+    -- DVA provisioning claim rejects forged proof, serializes concurrent claims, and returns existing DVA after insert.
+    BEGIN
+      PERFORM * FROM public.claim_pay_for_me_dva_provisioning(
+        v_slug, v_link_full.token, v_dva_claim_id_1, false, '{}'::jsonb
+      );
+      RAISE EXCEPTION 'Forged DVA claim proof was accepted';
+    EXCEPTION WHEN insufficient_privilege THEN
+      IF SQLERRM <> 'invalid_dva_claim_proof' THEN RAISE; END IF;
+    END;
+
+    v_dva_claim_sig := encode(
+      extensions.hmac(
+        'pay-for-me-dva-claim:v1' || E'\n' || 'pay_for_me_dva_claim'
+        || E'\n' || v_link_full.token || E'\n' || v_dva_claim_id_1::text
+        || E'\n' || 'false' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_dva_claim_proof := jsonb_build_object(
+      'version', 'pay-for-me-dva-claim:v1',
+      'scope', 'pay_for_me_dva_claim',
+      'issued_at', v_issued_at,
+      'signature', v_dva_claim_sig
+    );
+    SELECT * INTO v_dva_claim_res
+    FROM public.claim_pay_for_me_dva_provisioning(
+      v_slug, v_link_full.token, v_dva_claim_id_1, false, v_dva_claim_proof
+    );
+    IF v_dva_claim_res.status <> 'claimed' THEN
+      RAISE EXCEPTION 'Expected claimed DVA lease, got %', v_dva_claim_res.status;
+    END IF;
+
+    -- Concurrent second caller gets in_progress while lease is active.
+    v_dva_claim_sig := encode(
+      extensions.hmac(
+        'pay-for-me-dva-claim:v1' || E'\n' || 'pay_for_me_dva_claim'
+        || E'\n' || v_link_full.token || E'\n' || v_dva_claim_id_2::text
+        || E'\n' || 'false' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_dva_claim_proof := jsonb_build_object(
+      'version', 'pay-for-me-dva-claim:v1',
+      'scope', 'pay_for_me_dva_claim',
+      'issued_at', v_issued_at,
+      'signature', v_dva_claim_sig
+    );
+    SELECT * INTO v_dva_claim_res
+    FROM public.claim_pay_for_me_dva_provisioning(
+      v_slug, v_link_full.token, v_dva_claim_id_2, false, v_dva_claim_proof
+    );
+    IF v_dva_claim_res.status <> 'in_progress' THEN
+      RAISE EXCEPTION 'Expected in_progress DVA lease for concurrent caller, got %', v_dva_claim_res.status;
     END IF;
 
     -- Valid DVA proof reserves paystack DVA.
@@ -253,6 +348,49 @@ BEGIN
     );
     IF v_dva_status <> 'inserted' THEN
       RAISE EXCEPTION 'Expected inserted DVA reservation, got %', v_dva_status;
+    END IF;
+
+    -- Subsequent claim immediately returns the single persisted account.
+    SELECT * INTO v_dva_claim_res
+    FROM public.claim_pay_for_me_dva_provisioning(
+      v_slug, v_link_full.token, v_dva_claim_id_2, false, v_dva_claim_proof
+    );
+    IF v_dva_claim_res.status <> 'existing' OR v_dva_claim_res.account_number <> '9900112233' THEN
+      RAISE EXCEPTION 'Expected existing DVA account 9900112233, got % / %', v_dva_claim_res.status, v_dva_claim_res.account_number;
+    END IF;
+
+    -- Attempting to reserve a second distinct account for the same order returns existing_other.
+    v_dva_sig := encode(
+      extensions.hmac(
+        'paystack-dva-reservation:v1' || E'\n' || 'paystack_dva_reservation'
+        || E'\n' || v_order_full_id::text || E'\n' || 'payer2@pfm.test'
+        || E'\n' || '8877665544' || E'\n' || 'Wema Bank'
+        || E'\n' || 'PFM Test / Second' || E'\n' || v_assigned_at_text
+        || E'\n' || v_expires_at_text || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_dva_proof := jsonb_build_object(
+      'version', 'paystack-dva-reservation:v1',
+      'scope', 'paystack_dva_reservation',
+      'order_id', v_order_full_id::text,
+      'customer_email', 'payer2@pfm.test',
+      'account_number', '8877665544',
+      'bank_name', 'Wema Bank',
+      'account_name', 'PFM Test / Second',
+      'assigned_at', v_assigned_at_text,
+      'expires_at', v_expires_at_text,
+      'issued_at', v_issued_at,
+      'signature', v_dva_sig
+    );
+    v_dva_status := public.reserve_pay_for_me_paystack_dva(
+      v_slug, v_link_full.token, 'payer2@pfm.test', '8877665544', 'Wema Bank',
+      'PFM Test / Second', v_assigned_at, v_expires_at, v_dva_proof
+    );
+    IF v_dva_status <> 'existing_other' THEN
+      RAISE EXCEPTION 'Expected existing_other for duplicate order DVA, got %', v_dva_status;
     END IF;
   END IF;
 

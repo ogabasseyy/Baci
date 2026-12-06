@@ -1,7 +1,5 @@
-import { buildPayForMeUrl } from '@baci/shared/lib';
 import * as Clipboard from 'expo-clipboard';
-import * as WebBrowser from 'expo-web-browser';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -9,16 +7,18 @@ import {
   Text,
   View,
 } from 'react-native';
-import { resolveMobileStorefrontOrigin } from '@/components/orders/OrderSuccessPayForMeCard';
 import Colors, { BRAND } from '@/constants/Colors';
-import { formatPrice } from '@/stores/cart-store';
+import {
+  type ActiveMobileCrypto,
+  executeMobilePayForMeSubmit,
+} from './execute-mobile-pay-for-me-payment';
 import { PayForMeOrderSummary } from './PayForMeOrderSummary';
 import {
   PayForMePayerInputsAndTransfers,
   PayForMeScheduleAndMethods,
 } from './PayForMePaymentCard';
 import {
-  initializeMobilePayForMePayment,
+  formatPayForMeAmount,
   type MobilePayForMeMethod,
   type MobilePayForMeRequest,
   type MobilePayForMeSchedule,
@@ -26,6 +26,7 @@ import {
   resolveMobilePayForMeOptions,
 } from './pay-for-me-api';
 import { payForMePayerStyles as styles } from './pay-for-me-payer.styles';
+import { useMobilePayForMePolling } from './use-pay-for-me-polling';
 
 type ThemeColors = (typeof Colors)['light'];
 
@@ -40,30 +41,51 @@ export function PayForMePayerView({
   data,
   onRefresh,
 }: PayForMePayerViewProps) {
-  const options = resolveMobilePayForMeOptions(data);
+  const [liveData, setLiveData] = useState(data);
+  const [activeDva, setActiveDva] =
+    useState<MobilePayForMeVirtualAccount | null>(data.virtual_account);
+  const [activeCrypto, setActiveCrypto] = useState<ActiveMobileCrypto | null>(
+    null
+  );
+
+  useEffect(() => {
+    setLiveData(data);
+    setActiveDva(data.virtual_account);
+  }, [data]);
+
+  const options = resolveMobilePayForMeOptions(liveData);
   const [schedule, setSchedule] = useState<MobilePayForMeSchedule>(
     options.fullMethods.length > 0 ? 'full' : 'installments'
   );
   const [selectedMethod, setSelectedMethod] = useState<
     MobilePayForMeMethod | ''
   >(options.fullMethods[0] ?? options.installmentMethods[0] ?? '');
-  const [payerName, setPayerName] = useState(data.payer_name ?? '');
+  const [payerName, setPayerName] = useState(liveData.payer_name ?? '');
   const [payerEmail, setPayerEmail] = useState('');
   const [payerPhone, setPayerPhone] = useState('');
-  const [activeDva, setActiveDva] =
-    useState<MobilePayForMeVirtualAccount | null>(data.virtual_account);
-  const [activeCrypto, setActiveCrypto] = useState<{
-    address: string;
-    chain: string;
-    currency: string;
-    crypto_amount: string;
-  } | null>(null);
   const [copied, setCopied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
-  const amountText = formatPrice(data.outstanding_balance);
-  const isActionable = !data.is_paid && !data.is_cancelled && !data.is_expired;
+  const amountText = formatPayForMeAmount(
+    liveData.outstanding_balance,
+    liveData.currency
+  );
+  const isActionable =
+    !liveData.is_paid && !liveData.is_cancelled && !liveData.is_expired;
+  const hasTransferInstructions =
+    (selectedMethod === 'bank_transfer' && Boolean(activeDva)) ||
+    (selectedMethod === 'juicyway' && Boolean(activeCrypto));
+
+  useMobilePayForMePolling({
+    token: liveData.token,
+    merchantSlug: liveData.merchant.slug,
+    enabled: isActionable && (Boolean(activeDva) || Boolean(activeCrypto)),
+    onUpdate: (next) => {
+      setLiveData(next);
+      setActiveDva(next.virtual_account);
+    },
+  });
 
   const handleSelectSchedule = (next: MobilePayForMeSchedule) => {
     setSchedule(next);
@@ -87,49 +109,25 @@ export function PayForMePayerView({
 
   const handleContinue = async () => {
     setErrorMessage(null);
-    if (!selectedMethod) return;
-
-    if (selectedMethod === 'oxygen' || selectedMethod === 'credit_direct') {
-      const url = buildPayForMeUrl({
-        token: data.token,
-        origin: resolveMobileStorefrontOrigin(),
-      });
-      await WebBrowser.openBrowserAsync(url);
-      onRefresh();
-      return;
-    }
-
-    if (!payerName.trim() || !payerEmail.trim() || !payerPhone.trim()) {
-      setErrorMessage(
-        'Enter your name, email address, and phone number for your payment receipt.'
-      );
-      return;
-    }
+    if (!selectedMethod || hasTransferInstructions) return;
 
     setSubmitting(true);
     try {
-      const res = await initializeMobilePayForMePayment({
-        token: data.token,
-        merchantSlug: data.merchant.slug,
-        payerName: payerName.trim(),
-        payerEmail: payerEmail.trim(),
-        payerPhone: payerPhone.trim(),
-        method: selectedMethod,
+      const outcome = await executeMobilePayForMeSubmit({
+        data: liveData,
+        selectedMethod,
+        payerName,
+        payerEmail,
+        payerPhone,
+        onRefresh,
       });
-      if (res.dva) {
-        setActiveDva(res.dva);
-        return;
+      if (outcome.kind === 'dva') {
+        setActiveDva(outcome.dva);
+      } else if (outcome.kind === 'crypto') {
+        setActiveCrypto(outcome.crypto);
+      } else if (outcome.kind === 'error') {
+        setErrorMessage(outcome.message);
       }
-      if (res.crypto_payment) {
-        setActiveCrypto(res.crypto_payment);
-        return;
-      }
-      const redirectUrl = res.authorization_url || res.checkout_url;
-      if (!redirectUrl) {
-        throw new Error('Payment provider did not return a checkout link.');
-      }
-      await WebBrowser.openBrowserAsync(redirectUrl);
-      onRefresh();
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Unable to start payment.'
@@ -148,6 +146,8 @@ export function PayForMePayerView({
           ? 'Get Bank Transfer Account'
           : `Pay ${amountText} Now`;
 
+  const isDisabled = submitting || !selectedMethod || hasTransferInstructions;
+
   return (
     <ScrollView
       contentContainerStyle={styles.container}
@@ -155,7 +155,7 @@ export function PayForMePayerView({
     >
       <PayForMeOrderSummary
         colors={colors}
-        data={data}
+        data={liveData}
         amountText={amountText}
       />
 
@@ -204,13 +204,13 @@ export function PayForMePayerView({
           ) : null}
           <Pressable
             accessibilityRole="button"
-            disabled={submitting || !selectedMethod}
+            disabled={isDisabled}
             onPress={() => void handleContinue()}
             style={[
               styles.ctaButton,
               {
                 backgroundColor: BRAND.primary,
-                opacity: submitting || !selectedMethod ? 0.6 : 1,
+                opacity: isDisabled ? 0.6 : 1,
               },
             ]}
             testID="pfm-submit-button"
@@ -218,7 +218,9 @@ export function PayForMePayerView({
             {submitting ? (
               <ActivityIndicator color={Colors.light.white} />
             ) : (
-              <Text style={styles.ctaText}>{ctaText}</Text>
+              <Text style={styles.ctaText}>
+                {hasTransferInstructions ? 'Waiting for transfer...' : ctaText}
+              </Text>
             )}
           </Pressable>
         </View>

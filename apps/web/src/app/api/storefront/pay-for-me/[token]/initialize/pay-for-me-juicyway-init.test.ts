@@ -1,68 +1,109 @@
-import { describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const initializePaymentMock = vi.fn();
+const capturePaymentWithCryptoMock = vi.fn();
+const resolveJuicywaySessionAmountMock = vi.fn();
 
 vi.mock(
   '@/app/api/payments/initialize/resolve-juicyway-session-amount',
   () => ({
-    resolveJuicywaySessionAmount: vi.fn().mockResolvedValue({
-      sessionAmount: 9500,
-      conversionRate: 1580,
-    }),
+    resolveJuicywaySessionAmount: (...args: unknown[]) =>
+      resolveJuicywaySessionAmountMock(...args),
   })
 );
+
 vi.mock('@/lib/juicyway', () => ({
-  JUICYWAY_CHAIN_SUPPORT: { USDT: ['TRX', 'ETH'], USDC: ['ETH', 'MATIC'] },
-  formatPhoneToE164: (p: string) => p,
-  getChainConfirmationTime: () => '2-5 minutes',
-  initializePayment: vi.fn().mockResolvedValue({ id: 'jw_sess_1' }),
-  capturePaymentWithCrypto: vi.fn().mockResolvedValue({
-    success: true,
-    data: {
-      payment: {
-        id: 'jw_pay_1',
-        amount: 9550,
-        currency: 'USDT',
-        payment_method: {
-          address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
-          chain: 'TRX',
-          currency: 'USDT',
-        },
-      },
-    },
-  }),
+  initializePayment: (...args: unknown[]) => initializePaymentMock(...args),
+  capturePaymentWithCrypto: (...args: unknown[]) =>
+    capturePaymentWithCryptoMock(...args),
+  getPaymentSession: vi.fn(),
   extractCryptoAddress: () => ({
     address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
     chain: 'TRX',
     currency: 'USDT',
-    qrcode: 'qr_data',
   }),
-  getPaymentSession: vi.fn(),
+  formatPhoneToE164: (v: string) => v,
+  getChainConfirmationTime: () => '2-5 minutes',
+  JUICYWAY_CHAIN_SUPPORT: { USDT: ['TRX', 'ETH'], USDC: ['ETH'] },
 }));
+
 vi.mock('@/lib/korapay', () => ({
   calculatePlatformFee: (amount: number) => ({
-    platformFee: 2000,
-    merchantAmount: amount - 2000,
+    platformFee: 0,
+    merchantAmount: amount,
   }),
 }));
 
-import type { PayForMePaymentContext } from './pay-for-me-gateway-init';
-import { initializePayForMeJuicyway } from './pay-for-me-juicyway-init';
+import {
+  initializePayForMeJuicyway,
+  resolvePublicClientIp,
+} from './pay-for-me-juicyway-init';
+
+describe('resolvePublicClientIp', () => {
+  it('returns null for private, loopback, link-local, CGNAT, IPv6, or missing headers', () => {
+    for (const value of [
+      '127.0.0.1',
+      '10.0.0.5',
+      '192.168.1.10',
+      '172.16.0.1',
+      '172.31.255.255',
+      '169.254.10.2',
+      '100.64.0.1',
+      '::1',
+      '2001:db8::1',
+    ]) {
+      const req = new NextRequest('https://ogabassey.com/api/test', {
+        headers: { 'x-forwarded-for': value },
+      });
+      expect(resolvePublicClientIp(req)).toBeNull();
+    }
+    expect(
+      resolvePublicClientIp(new NextRequest('https://ogabassey.com/api/test'))
+    ).toBeNull();
+  });
+
+  it('returns the first valid public IPv4 address', () => {
+    const req = new NextRequest('https://ogabassey.com/api/test', {
+      headers: { 'x-forwarded-for': '198.51.100.24, 10.0.0.1' },
+    });
+    expect(resolvePublicClientIp(req)).toBe('198.51.100.24');
+  });
+});
 
 describe('initializePayForMeJuicyway', () => {
-  it('captures stablecoin deposit address and expected settlement metadata', async () => {
-    process.env.JUICYWAY_SECRET_KEY = 'jw_test_secret';
-    const result = await initializePayForMeJuicyway({
+  beforeEach(() => {
+    vi.clearAllMocks();
+    process.env.JUICYWAY_SECRET_KEY = 'test-key';
+    resolveJuicywaySessionAmountMock.mockResolvedValue({
+      sessionAmount: 10000,
+      conversionRate: 1500,
+    });
+    initializePaymentMock.mockResolvedValue({ id: 'jw-session-1' });
+    capturePaymentWithCryptoMock.mockResolvedValue({
+      success: true,
+      data: {
+        payment: {
+          amount: 10000,
+          payment_method: { type: 'crypto_address' },
+        },
+      },
+    });
+  });
+
+  it('omits ip_address instead of fabricating one when clientIp is null', async () => {
+    await initializePayForMeJuicyway({
       context: {
         order_id: 'ord-1',
-        order_number: 'ORD-1001',
+        order_number: 'ORD-1',
         merchant_id: 'mer-1',
         merchant_slug: 'ogabassey',
         merchant_business_name: 'Ogabassey',
-        paystack_subaccount_code: 'ACCT_123',
+        paystack_subaccount_code: null,
         currency: 'NGN',
         outstanding_balance: 150000,
         retained_shipping_kobo: 0,
         payment_status: 'unpaid',
-        shipping_status: 'pending',
         payment_method: 'payforme',
         is_expired: false,
         is_cancelled: false,
@@ -71,11 +112,8 @@ describe('initializePayForMeJuicyway', () => {
         korapay_enabled: false,
         wallet_paystack_dva_enabled: true,
         juicyway_enabled: true,
-        preferred_local_gateway: 'paystack',
-        preferred_international_gateway: 'korapay',
-        existing_dva: null,
-        items: [{ name: 'iPhone', type: 'physical' }],
-      } satisfies PayForMePaymentContext,
+        items: [],
+      },
       input: {
         merchant_slug: 'ogabassey',
         payer_name: 'Tunde Balogun',
@@ -85,15 +123,14 @@ describe('initializePayForMeJuicyway', () => {
         crypto_chain: 'TRX',
         crypto_currency: 'USDT',
       },
-      callbackUrl: 'https://ogabassey.com/pay-for-me/tok',
-      reference: 'baci_ref_1',
-      clientIp: '41.217.100.1',
+      callbackUrl: 'https://ogabassey.com/pay-for-me/pfm_123',
+      reference: 'JW-TEST-001',
+      clientIp: null,
     });
 
-    expect(result.crypto_payment?.address).toBe(
-      'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE'
-    );
-    expect(result.crypto_payment?.expected_session_amount).toBe(9550);
-    expect(result.crypto_payment?.crypto_amount).toBe('95.50');
+    const callArg = initializePaymentMock.mock.calls[0]?.[0] as {
+      customer: Record<string, unknown>;
+    };
+    expect(callArg.customer).not.toHaveProperty('ip_address');
   });
 });

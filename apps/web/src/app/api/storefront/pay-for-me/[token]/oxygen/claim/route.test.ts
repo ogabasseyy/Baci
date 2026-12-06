@@ -12,24 +12,51 @@ vi.mock('@/lib/slug-alias-cache', () => ({
 import { POST } from './route';
 
 const VALID_TOKEN = 'pfm_0123456789abcdef0123456789abcdef';
+const CSRF_TOKEN = 'csrf-token-value-1234567890';
+
+function createClaimRequest(options?: {
+  withCsrf?: boolean;
+  bearerToken?: string;
+}) {
+  const headers: Record<string, string> = {
+    'content-type': 'application/json',
+  };
+  if (options?.bearerToken) {
+    headers.authorization = `Bearer ${options.bearerToken}`;
+  } else if (options?.withCsrf !== false) {
+    headers['x-csrf-token'] = CSRF_TOKEN;
+    headers.cookie = `csrf-token=${CSRF_TOKEN}`;
+  }
+  return new NextRequest(
+    `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/oxygen/claim`,
+    {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({ merchant_slug: 'ogabassey' }),
+    }
+  );
+}
 
 describe('POST /api/storefront/pay-for-me/[token]/oxygen/claim', () => {
+  it('rejects cookie-authenticated requests without a valid CSRF token with 403', async () => {
+    const req = createClaimRequest({ withCsrf: false });
+    const res = await POST(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(403);
+    expect(authMock).not.toHaveBeenCalled();
+  });
+
   it('returns 401 when payer is not signed in', async () => {
     authMock.mockResolvedValueOnce(null);
-    const req = new NextRequest(
-      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/oxygen/claim`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ merchant_slug: 'ogabassey' }),
-      }
-    );
+    const req = createClaimRequest();
     const res = await POST(req, {
       params: Promise.resolve({ token: VALID_TOKEN }),
     });
     expect(res.status).toBe(401);
   });
 
-  it('claims order for authenticated borrower and returns orderId', async () => {
+  it('claims order for cookie-authenticated borrower with valid CSRF and returns orderId', async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: [
         { order_id: 'ord-1', merchant_id: 'mer-1', already_claimed: false },
@@ -41,19 +68,37 @@ describe('POST /api/storefront/pay-for-me/[token]/oxygen/claim', () => {
       supabase: { rpc },
     });
 
-    const req = new NextRequest(
-      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/oxygen/claim`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ merchant_slug: 'ogabassey' }),
-      }
-    );
+    const req = createClaimRequest();
     const res = await POST(req, {
       params: Promise.resolve({ token: VALID_TOKEN }),
     });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({
       orderId: 'ord-1',
+      merchantId: 'mer-1',
+      alreadyClaimed: false,
+    });
+  });
+
+  it('allows mobile Bearer-authenticated requests without browser CSRF cookies', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: [
+        { order_id: 'ord-2', merchant_id: 'mer-1', already_claimed: false },
+      ],
+      error: null,
+    });
+    authMock.mockResolvedValueOnce({
+      user: { id: 'user-mobile' },
+      supabase: { rpc },
+    });
+
+    const req = createClaimRequest({ bearerToken: 'mobile-jwt-token' });
+    const res = await POST(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      orderId: 'ord-2',
       merchantId: 'mer-1',
       alreadyClaimed: false,
     });
@@ -69,13 +114,7 @@ describe('POST /api/storefront/pay-for-me/[token]/oxygen/claim', () => {
       supabase: { rpc },
     });
 
-    const req = new NextRequest(
-      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/oxygen/claim`,
-      {
-        method: 'POST',
-        body: JSON.stringify({ merchant_slug: 'ogabassey' }),
-      }
-    );
+    const req = createClaimRequest();
     const res = await POST(req, {
       params: Promise.resolve({ token: VALID_TOKEN }),
     });

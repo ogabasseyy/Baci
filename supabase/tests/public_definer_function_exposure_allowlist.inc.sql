@@ -282,12 +282,14 @@ SELECT * FROM (VALUES
    'Pay for Me server route payment initialization context; opaque token verified in the body, PII-free projection'),
   ('public.create_pay_for_me_payment_transaction(text,text,numeric,text,text,text,numeric,numeric,text,text,text,jsonb,jsonb)',
    'Pay for Me payment initialization; opaque token + short-lived server HMAC proof verified in the body, no service role'),
+  ('public.claim_pay_for_me_dva_provisioning(text,text,uuid,boolean,jsonb)',
+   'Pay for Me order-level DVA provisioning lease; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.reserve_pay_for_me_paystack_dva(text,text,text,text,text,text,timestamp with time zone,timestamp with time zone,jsonb)',
    'Pay for Me DVA reservation; opaque token + short-lived Paystack DVA HMAC proof verified in the body, no service role'),
   ('public.get_pay_for_me_payment_reference_snapshot(text,text)',
    'Pay for Me verification snapshot; opaque link token + gateway reference verified in the body, read-only PII-free projection'),
-  ('public.flag_pay_for_me_payment_provider_confirmed(text,text)',
-   'Pay for Me verification wedge-sweep marker; opaque link token + gateway reference verified in the body'),
+  ('public.flag_pay_for_me_payment_provider_confirmed(text,text,jsonb)',
+   'Pay for Me verification wedge-sweep marker; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.issue_pay_for_me_credit_direct_token(text,text,text)',
    'Pay for Me Credit Direct capability token issuer; opaque link token verified in the body, server-derived net payable')
 ) AS allowlist(signature, reason);

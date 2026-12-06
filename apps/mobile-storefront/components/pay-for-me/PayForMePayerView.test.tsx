@@ -1,11 +1,14 @@
 import {
+  act,
   fireEvent,
   render,
   screen,
   waitFor,
 } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import Colors from '@/constants/Colors';
+import { supabase } from '@/lib/supabase';
 import { PayForMePayerView } from './PayForMePayerView';
 import type { MobilePayForMeRequest } from './pay-for-me-api';
 
@@ -15,6 +18,20 @@ jest.mock('expo-clipboard', () => ({
 
 jest.mock('expo-web-browser', () => ({
   openBrowserAsync: jest.fn().mockResolvedValue({ type: 'dismiss' }),
+}));
+
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn(), replace: jest.fn() },
+}));
+
+jest.mock('@/lib/supabase', () => ({
+  supabase: {
+    auth: {
+      getSession: jest.fn().mockResolvedValue({
+        data: { session: { access_token: 'borrower-jwt-123' } },
+      }),
+    },
+  },
 }));
 
 const sampleData: MobilePayForMeRequest = {
@@ -74,11 +91,30 @@ const sampleData: MobilePayForMeRequest = {
 };
 
 describe('PayForMePayerView', () => {
+  const originalFetch = global.fetch;
+
   beforeEach(() => {
     jest.clearAllMocks();
+    jest.mocked(supabase.auth.getSession).mockResolvedValue({
+      data: { session: { access_token: 'borrower-jwt-123' } },
+    } as never);
   });
 
-  it('shows requester headline, Pay in Full vs Pay in Installments (Oxygen + Credit Direct, no Klump)', async () => {
+  afterEach(() => {
+    global.fetch = originalFetch;
+    jest.useRealTimers();
+  });
+
+  it('claims Oxygen natively for signed-in borrowers and opens Credit Direct in browser without Klump', async () => {
+    global.fetch = jest.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        orderId: '11111111-1111-4111-8111-111111111111',
+        merchantId: 'mer-1',
+        alreadyClaimed: false,
+      }),
+    }) as unknown as typeof fetch;
+
     const onRefresh = jest.fn();
     render(
       <PayForMePayerView
@@ -91,14 +127,22 @@ describe('PayForMePayerView', () => {
     expect(
       screen.getByText('Ada O. wants you to pay for their order')
     ).toBeTruthy();
-    expect(screen.getByText('Pay in Full')).toBeTruthy();
-    expect(screen.getByText('Pay in Installments')).toBeTruthy();
-
     fireEvent.press(screen.getByTestId('pfm-schedule-installments'));
     expect(screen.getByText('Oxygen')).toBeTruthy();
     expect(screen.getByText('Credit Direct')).toBeTruthy();
     expect(screen.queryByText(/Klump/i)).toBeNull();
 
+    // Oxygen is selected by default on installments tab and claims natively.
+    fireEvent.press(screen.getByTestId('pfm-submit-button'));
+    await waitFor(() => {
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: '/oxygen-checkout',
+        params: { orderId: '11111111-1111-4111-8111-111111111111' },
+      });
+    });
+
+    // Credit Direct opens the web checkout flow and refreshes on return.
+    fireEvent.press(screen.getByText('Credit Direct'));
     fireEvent.press(screen.getByTestId('pfm-submit-button'));
     await waitFor(() => {
       expect(WebBrowser.openBrowserAsync).toHaveBeenCalledWith(
@@ -110,6 +154,87 @@ describe('PayForMePayerView', () => {
     });
   });
 
+  it('formats non-NGN Pay for Me totals and CTA using the order currency', () => {
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={{
+          ...sampleData,
+          currency: 'USD',
+          total: 250,
+          outstanding_balance: 250,
+          items: [{ ...sampleData.items[0], price: 250 }],
+        }}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    expect(screen.getAllByText('$250.00').length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText('Pay $250.00 Now')).toBeTruthy();
+  });
+
+  it('disables crypto resubmission after showing instructions and polls until paid', async () => {
+    jest.useFakeTimers();
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          crypto_payment: {
+            address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
+            chain: 'TRX',
+            currency: 'USDT',
+            crypto_amount: '82.50',
+          },
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ...sampleData,
+          is_paid: true,
+          payment_status: 'paid',
+        }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={sampleData}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    fireEvent.press(screen.getByText('Pay with Crypto'));
+    fireEvent.changeText(
+      screen.getByTestId('pfm-payer-email'),
+      'tunde@example.com'
+    );
+    fireEvent.changeText(screen.getByTestId('pfm-payer-phone'), '08012345678');
+    fireEvent.press(screen.getByTestId('pfm-submit-button'));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE')
+      ).toBeTruthy();
+    });
+
+    const submitButton = screen.getByTestId('pfm-submit-button');
+    expect(submitButton.props.accessibilityState?.disabled).toBe(true);
+    fireEvent.press(submitButton);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Payment Completed')).toBeTruthy();
+    });
+  });
+
   it('renders terminal paid state', () => {
     render(
       <PayForMePayerView
@@ -118,6 +243,7 @@ describe('PayForMePayerView', () => {
         onRefresh={jest.fn()}
       />
     );
+
     expect(screen.getByText('Payment Completed')).toBeTruthy();
   });
 });

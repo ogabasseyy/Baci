@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { buildPayerHandoff } from './order-success-payer-handoff';
 import { OrderSuccessPayerHandoff } from './order-success-payer-handoff-view';
 
-function baseOrder() {
+function baseOrder(overrides: Record<string, unknown> = {}) {
   return {
     id: 'order-1',
     order_number: 'BAC-001',
@@ -18,6 +18,7 @@ function baseOrder() {
       account_name: 'BACI Test',
       account_number: '0123456789',
     },
+    ...overrides,
   } as never;
 }
 
@@ -87,10 +88,9 @@ describe('OrderSuccessPayerHandoff', () => {
     const writeText = vi.fn().mockResolvedValue(undefined);
     Object.assign(window.navigator, { clipboard: { writeText } });
     const onCopied = vi.fn();
-    const orderWithLink = {
-      ...baseOrder(),
+    const orderWithLink = baseOrder({
       pay_for_me_token: 'pfm_0123456789abcdef0123456789abcdef',
-    } as never;
+    });
     const handoff = buildPayerHandoff({
       order: orderWithLink,
       payerNameParam: 'Tunde',
@@ -133,10 +133,9 @@ describe('OrderSuccessPayerHandoff', () => {
     });
     try {
       const onCopied = vi.fn();
-      const orderWithLink = {
-        ...baseOrder(),
+      const orderWithLink = baseOrder({
         pay_for_me_token: 'pfm_0123456789abcdef0123456789abcdef',
-      } as never;
+      });
       const handoff = buildPayerHandoff({
         order: orderWithLink,
         payerNameParam: 'Tunde',

@@ -212,6 +212,7 @@ export function PayForMePageClient({
                     type="submit"
                     disabled={
                       state.isSubmitting ||
+                      state.verifyingStatus === 'verifying' ||
                       !state.selectedMethod ||
                       (state.selectedMethod === 'bank_transfer' &&
                         Boolean(state.activeDva)) ||
@@ -227,6 +228,14 @@ export function PayForMePageClient({
                           aria-hidden="true"
                         />
                         Processing…
+                      </>
+                    ) : state.verifyingStatus === 'verifying' ? (
+                      <>
+                        <Loader2
+                          className="size-5 animate-spin"
+                          aria-hidden="true"
+                        />
+                        Confirming payment…
                       </>
                     ) : (
                       <>

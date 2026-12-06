@@ -300,15 +300,24 @@ describe('PayForMePayerView', () => {
     });
   });
 
-  it('renders terminal paid state', () => {
+  it('renders terminal paid state with the original order total when outstanding_balance is zero', () => {
     render(
       <PayForMePayerView
         colors={Colors.light}
-        data={{ ...sampleData, is_paid: true }}
+        data={{
+          ...sampleData,
+          is_paid: true,
+          payment_status: 'paid',
+          amount_paid: 125000,
+          outstanding_balance: 0,
+        }}
         onRefresh={jest.fn()}
       />
     );
 
     expect(screen.getByText('Payment Completed')).toBeTruthy();
+    expect(screen.getByText('Total Paid')).toBeTruthy();
+    expect(screen.getByText('₦125,000')).toBeTruthy();
+    expect(screen.queryByText('₦0')).toBeNull();
   });
 });

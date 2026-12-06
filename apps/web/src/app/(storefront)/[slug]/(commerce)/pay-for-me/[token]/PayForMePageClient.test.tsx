@@ -100,6 +100,25 @@ describe('PayForMePageClient', () => {
     ).toBeInTheDocument();
   });
 
+  it('disables the submit CTA while verifying a returned gateway payment reference', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockReturnValue(new Promise(() => undefined))
+    );
+    render(
+      <PayForMePageClient
+        initialData={sampleData}
+        initialReference="BAC-PENDING-123"
+      />
+    );
+
+    const submitButton = screen.getByRole('button', {
+      name: /Confirming payment/i,
+    });
+    expect(submitButton).toBeDisabled();
+    vi.unstubAllGlobals();
+  });
+
   it('renders paid, cancelled, and expired terminal states cleanly', () => {
     const first = render(
       <PayForMePageClient

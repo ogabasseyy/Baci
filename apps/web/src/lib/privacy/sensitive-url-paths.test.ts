@@ -17,6 +17,15 @@ describe('redactPathTokens', () => {
     ['/receipts/claim/secret#frag', '/receipts/claim/[redacted]#frag'],
     ['/Receipts/Claim/secret', '/Receipts/Claim/[redacted]'],
     ['/receipts/claim/[redacted]', '/receipts/claim/[redacted]'],
+    ['/pay-for-me/pfm_secret123', '/pay-for-me/[redacted]'],
+    [
+      'https://ogabassey.com/pay-for-me/pfm_secret123?reference=ref_1',
+      'https://ogabassey.com/pay-for-me/[redacted]?reference=ref_1',
+    ],
+    [
+      'https://shop.example/ogabassey/pay-for-me/pfm_secret123#top',
+      'https://shop.example/ogabassey/pay-for-me/[redacted]#top',
+    ],
   ])('redacts the token segment of %s', (input, expected) => {
     expect(redactPathTokens(input)).toBe(expected);
   });
@@ -39,11 +48,15 @@ describe('redactPathTokens', () => {
 });
 
 describe('path token policy', () => {
-  it('lists the receipt claim prefix and a regex source covering it', () => {
+  it('lists the receipt claim and pay-for-me prefixes and a regex source covering them', () => {
     expect(SENSITIVE_PATH_PREFIXES).toContain('/receipts/claim/');
+    expect(SENSITIVE_PATH_PREFIXES).toContain('/pay-for-me/');
     expect(PATH_TOKEN_PLACEHOLDER).toBe('[redacted]');
     expect(
       new RegExp(SENSITIVE_PATH_REGEX_SOURCE, 'i').test('/receipts/claim/x')
+    ).toBe(true);
+    expect(
+      new RegExp(SENSITIVE_PATH_REGEX_SOURCE, 'i').test('/pay-for-me/pfm_x')
     ).toBe(true);
   });
 

@@ -62,10 +62,29 @@ export function usePayForMePayment({
     onRefresh: (next) => {
       setData(next);
       setActiveDva(next.virtual_account);
-      if (next.is_paid) setVerifyingStatus('idle');
+      if (next.is_paid || next.is_cancelled || next.is_expired) {
+        setVerifyingStatus('idle');
+      }
+      const nextOptions = resolvePayForMeOptions(next);
+      const allNextMethods: PayForMeMethod[] = [
+        ...nextOptions.fullMethods,
+        ...nextOptions.installmentMethods,
+      ];
+      if (!selectedMethod || !allNextMethods.includes(selectedMethod)) {
+        const nextSchedule: PayForMeSchedule =
+          nextOptions.fullMethods.length > 0 ? 'full' : 'installments';
+        setSchedule(nextSchedule);
+        setSelectedMethod(
+          nextOptions.fullMethods[0] ?? nextOptions.installmentMethods[0] ?? ''
+        );
+      }
     },
     onVerificationFailed: (message) => {
       setVerifyingStatus('failed');
+      setErrorMessage(message);
+    },
+    onVerificationTimeout: (message) => {
+      setVerifyingStatus('idle');
       setErrorMessage(message);
     },
   });
@@ -138,6 +157,7 @@ export function usePayForMePayment({
 
   const submitPayment = async (event: React.FormEvent) => {
     event.preventDefault();
+    if (verifyingStatus === 'verifying' || isSubmitting) return;
     setErrorMessage(null);
 
     if (!selectedMethod) {

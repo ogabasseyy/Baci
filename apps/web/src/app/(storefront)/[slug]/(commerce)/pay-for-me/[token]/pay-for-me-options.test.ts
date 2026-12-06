@@ -4,6 +4,11 @@ import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
 
 const mockLoadCreditDirectScript = vi.fn();
 const mockIsOxygenStaging = vi.fn(() => false);
+const mockFetchWithCsrf = vi.fn();
+
+vi.mock('@/lib/api-client', () => ({
+  fetchWithCsrf: (...args: unknown[]) => mockFetchWithCsrf(...args),
+}));
 
 vi.mock('@/lib/credit-direct-client', () => ({
   loadCreditDirectScript: () => mockLoadCreditDirectScript(),
@@ -190,9 +195,10 @@ describe('openPayForMeCreditDirectPopup', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockLoadCreditDirectScript.mockResolvedValue(undefined);
+    mockFetchWithCsrf.mockResolvedValue({ ok: true, status: 202 });
   });
 
-  it('signs session, opens Connect widget, and triggers onSuccess', async () => {
+  it('signs session, opens Connect widget, records client-completion evidence, and triggers onSuccess', async () => {
     const setup = vi.fn();
     const open = vi.fn();
     let capturedConfig: Record<string, unknown> | undefined;
@@ -241,10 +247,26 @@ describe('openPayForMeCreditDirectPopup', () => {
     expect(open).toHaveBeenCalledTimes(1);
     expect(onError).not.toHaveBeenCalled();
 
-    (capturedConfig?.onSuccess as () => void)();
+    (
+      capturedConfig?.onSuccess as (payload?: {
+        checkoutTransactionId?: string;
+      }) => void
+    )({ checkoutTransactionId: 'cd_tx_555' });
     (capturedConfig?.onClose as () => void)();
     expect(onSuccess).toHaveBeenCalledTimes(1);
     expect(onClose).not.toHaveBeenCalled();
+    expect(mockFetchWithCsrf).toHaveBeenCalledWith(
+      '/api/storefront/pay-for-me/pfm_0123456789abcdef0123456789abcdef/credit-direct/client-completion',
+      expect.objectContaining({
+        method: 'POST',
+        keepalive: true,
+        body: JSON.stringify({
+          merchant_slug: 'ogabassey',
+          sessionId: 'cd_session_1',
+          checkoutTransactionId: 'cd_tx_555',
+        }),
+      })
+    );
   });
 
   it('reports error when signing endpoint returns an error', async () => {

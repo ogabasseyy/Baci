@@ -98,8 +98,25 @@ export function PayForMePayerView({
       if (next.is_paid || next.is_cancelled || next.is_expired) {
         setVerifyingReference(null);
       }
+      const nextOptions = resolveMobilePayForMeOptions(next);
+      const nextMethods: MobilePayForMeMethod[] = [
+        ...nextOptions.fullMethods,
+        ...nextOptions.installmentMethods,
+      ];
+      if (!selectedMethod || !nextMethods.includes(selectedMethod)) {
+        setSchedule(
+          nextOptions.fullMethods.length > 0 ? 'full' : 'installments'
+        );
+        setSelectedMethod(
+          nextOptions.fullMethods[0] ?? nextOptions.installmentMethods[0] ?? ''
+        );
+      }
     },
     onVerificationFailed: (message) => {
+      setVerifyingReference(null);
+      setErrorMessage(message);
+    },
+    onVerificationTimeout: (message) => {
       setVerifyingReference(null);
       setErrorMessage(message);
     },

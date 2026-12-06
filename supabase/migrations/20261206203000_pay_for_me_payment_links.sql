@@ -1172,15 +1172,20 @@ BEGIN
   END IF;
 
   SELECT
-    p.account_number,
-    p.bank_name,
-    p.account_name,
-    p.expires_at
+    opa.account_number,
+    opa.bank_name,
+    opa.account_name,
+    opa.expires_at
   INTO v_dva
-  FROM public.paystack_order_payment_accounts p
-  WHERE p.order_id = v_link.order_id
-    AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now())
-  ORDER BY p.assigned_at DESC
+  FROM public.order_payment_accounts opa
+  WHERE opa.order_id = v_link.order_id
+    AND opa.provider = 'paystack'
+    AND COALESCE(
+      opa.expires_at,
+      opa.assigned_at + INTERVAL '90 minutes',
+      opa.created_at + INTERVAL '90 minutes'
+    ) > pg_catalog.now()
+  ORDER BY opa.assigned_at DESC NULLS LAST, opa.created_at DESC NULLS LAST
   LIMIT 1;
 
   IF FOUND THEN
@@ -1309,12 +1314,17 @@ BEGIN
   END IF;
 
   -- Never persist a second distinct active DVA for the same order.
-  SELECT p.account_number
+  SELECT opa.account_number
   INTO v_existing_account
-  FROM public.paystack_order_payment_accounts p
-  WHERE p.order_id = v_link.order_id
-    AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now())
-  ORDER BY p.assigned_at DESC
+  FROM public.order_payment_accounts opa
+  WHERE opa.order_id = v_link.order_id
+    AND opa.provider = 'paystack'
+    AND COALESCE(
+      opa.expires_at,
+      opa.assigned_at + INTERVAL '90 minutes',
+      opa.created_at + INTERVAL '90 minutes'
+    ) > pg_catalog.now()
+  ORDER BY opa.assigned_at DESC NULLS LAST, opa.created_at DESC NULLS LAST
   LIMIT 1;
 
   IF v_existing_account IS NOT NULL
@@ -1595,9 +1605,14 @@ BEGIN
       AND t.status IN ('pending', 'completed')
   ) OR EXISTS (
     SELECT 1
-    FROM public.paystack_order_payment_accounts p
-    WHERE p.order_id = v_order.id
-      AND (p.expires_at IS NULL OR p.expires_at > pg_catalog.now())
+    FROM public.order_payment_accounts opa
+    WHERE opa.order_id = v_order.id
+      AND opa.provider = 'paystack'
+      AND COALESCE(
+        opa.expires_at,
+        opa.assigned_at + INTERVAL '90 minutes',
+        opa.created_at + INTERVAL '90 minutes'
+      ) > pg_catalog.now()
   ) THEN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
@@ -1666,6 +1681,62 @@ $$;
 REVOKE ALL ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text)
   FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text)
+  TO anon, authenticated;
+
+-- 8b. Token-bound Credit Direct SDK client-completion handoff for Pay for Me.
+-- Records untrusted SDK completion evidence into orders.notes and reconciliation_review
+-- via record_credit_direct_client_completion without exposing tracking_token to the payer.
+CREATE OR REPLACE FUNCTION public.record_pay_for_me_credit_direct_client_completion(
+  p_merchant_slug text,
+  p_token text,
+  p_checkout_transaction_id text DEFAULT NULL::text,
+  p_session_id text DEFAULT NULL::text
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
+  v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+  v_link record;
+BEGIN
+  IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
+    RAISE EXCEPTION 'order_not_found';
+  END IF;
+
+  SELECT l.order_id, o.tracking_token
+  INTO v_link
+  FROM public.pay_for_me_links l
+  JOIN public.orders o ON o.id = l.order_id
+  JOIN public.merchants m ON m.id = l.merchant_id
+  WHERE l.token = v_token
+    AND pg_catalog.lower(m.slug) = v_slug
+  LIMIT 1
+  FOR UPDATE OF l, o;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'order_not_found';
+  END IF;
+
+  IF v_link.tracking_token IS NULL OR pg_catalog.btrim(v_link.tracking_token) = '' THEN
+    RAISE EXCEPTION 'unauthorized';
+  END IF;
+
+  RETURN public.record_credit_direct_client_completion(
+    v_link.order_id,
+    p_checkout_transaction_id,
+    p_session_id,
+    v_link.tracking_token,
+    NULL
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.record_pay_for_me_credit_direct_client_completion(text, text, text, text)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.record_pay_for_me_credit_direct_client_completion(text, text, text, text)
   TO anon, authenticated;
 
 -- 9. Extend Oxygen payment-rail entry guard ONLY for the fenced Pay-for-Me claim.

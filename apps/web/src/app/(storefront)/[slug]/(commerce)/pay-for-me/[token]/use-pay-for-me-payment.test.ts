@@ -308,4 +308,56 @@ describe('usePayForMePayment', () => {
     expect(expiredResult.current.activeDva).toBeNull();
     vi.useRealTimers();
   });
+
+  it('blocks duplicate submission while verifying and releases CTA after 24 bounded pending attempts', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/verify')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ status: 'pending' }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => baseData,
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const { result } = renderHook(() =>
+      usePayForMePayment({
+        initialData: baseData,
+        initialReference: 'BAC-STUCK-123',
+        basePath: '',
+      })
+    );
+
+    expect(result.current.verifyingStatus).toBe('verifying');
+
+    // Attempt 1 fired immediately on mount; submitPayment must no-op while verifying.
+    act(() => {
+      result.current.setPayerName('Tunde');
+      result.current.setPayerEmail('tunde@example.com');
+      result.current.setPayerPhone('08012345678');
+    });
+    await act(async () => {
+      await result.current.submitPayment({
+        preventDefault: vi.fn(),
+      } as unknown as React.FormEvent);
+    });
+    expect(
+      fetchMock.mock.calls.some(([url]) => String(url).includes('/initialize'))
+    ).toBe(false);
+
+    for (let i = 0; i < 24; i++) {
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+    }
+
+    expect(result.current.verifyingStatus).toBe('idle');
+    expect(result.current.errorMessage).toMatch(/taking longer than expected/i);
+    vi.useRealTimers();
+  });
 });

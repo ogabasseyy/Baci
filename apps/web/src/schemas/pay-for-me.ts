@@ -106,6 +106,25 @@ export type PayForMeCreditDirectSignInput = z.infer<
   typeof payForMeCreditDirectSignSchema
 >;
 
+export const payForMeCreditDirectClientCompletionSchema = z
+  .object({
+    merchant_slug: payForMeMerchantSlugSchema,
+    checkoutTransactionId: z.string().trim().min(1).max(200).optional(),
+    sessionId: z.string().trim().min(1).max(200).optional(),
+  })
+  .strict()
+  .refine(
+    ({ checkoutTransactionId, sessionId }) =>
+      Boolean(checkoutTransactionId || sessionId),
+    {
+      message: 'A Credit Direct transaction or session reference is required',
+    }
+  );
+
+export type PayForMeCreditDirectClientCompletionInput = z.infer<
+  typeof payForMeCreditDirectClientCompletionSchema
+>;
+
 export const payForMeOxygenClaimSchema = z.object({
   merchant_slug: payForMeMerchantSlugSchema,
 });

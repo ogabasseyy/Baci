@@ -15,6 +15,7 @@ export function usePayForMePolling({
   activeCrypto,
   onRefresh,
   onVerificationFailed,
+  onVerificationTimeout,
 }: {
   data: PayForMeRequestPayload;
   initialReference: string | null;
@@ -23,11 +24,14 @@ export function usePayForMePolling({
   activeCrypto: ActiveCryptoState | null;
   onRefresh: (next: PayForMeRequestPayload) => void;
   onVerificationFailed: (message: string) => void;
+  onVerificationTimeout?: (message: string) => void;
 }) {
   const onRefreshRef = useRef(onRefresh);
   onRefreshRef.current = onRefresh;
   const onVerificationFailedRef = useRef(onVerificationFailed);
   onVerificationFailedRef.current = onVerificationFailed;
+  const onVerificationTimeoutRef = useRef(onVerificationTimeout);
+  onVerificationTimeoutRef.current = onVerificationTimeout;
 
   const hasActiveDva = Boolean(activeDva);
   const hasActiveCrypto = Boolean(activeCrypto);
@@ -44,6 +48,7 @@ export function usePayForMePolling({
     async function poll() {
       if (cancelled || attempts >= 24) return;
       attempts++;
+      let settled = false;
       try {
         if (initialReference && verifyingStatus === 'verifying') {
           const verifyRes = await fetch(
@@ -53,6 +58,7 @@ export function usePayForMePolling({
             status?: string;
           } | null;
           if (!cancelled && verifyJson?.status === 'failed') {
+            clearInterval(timer);
             onVerificationFailedRef.current(
               'That payment did not go through. You can try again below.'
             );
@@ -67,18 +73,27 @@ export function usePayForMePolling({
             .json()
             .catch(() => null)) as PayForMeRequestPayload | null;
           if (next && typeof next.currency === 'string' && next.capabilities) {
+            settled = next.is_paid || next.is_cancelled || next.is_expired;
             onRefreshRef.current(next);
           }
         }
       } catch {
         // Retry on next interval.
       }
+      if (!cancelled && attempts >= 24) {
+        clearInterval(timer);
+        if (verifyingStatus === 'verifying' && !settled) {
+          onVerificationTimeoutRef.current?.(
+            'Payment confirmation is taking longer than expected. Refresh this page or check your bank/card before trying again.'
+          );
+        }
+      }
     }
 
+    const timer = setInterval(() => void poll(), 5000);
     if (verifyingStatus === 'verifying') {
       void poll();
     }
-    const timer = setInterval(() => void poll(), 5000);
     return () => {
       cancelled = true;
       clearInterval(timer);

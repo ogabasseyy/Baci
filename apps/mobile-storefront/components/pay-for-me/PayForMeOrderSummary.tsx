@@ -72,7 +72,9 @@ export function PayForMeOrderSummary({
             {data.is_paid ? 'Total Paid' : 'Amount to Pay'}
           </Text>
           <Text style={[styles.totalValue, { color: colors.text }]}>
-            {amountText}
+            {data.is_paid
+              ? formatPayForMeAmount(data.total, data.currency)
+              : amountText}
           </Text>
         </View>
       </View>

@@ -1,4 +1,5 @@
 import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
+import { fetchWithCsrf } from '@/lib/api-client';
 import { loadCreditDirectScript } from '@/lib/credit-direct-client';
 import { prepareCreditDirectAmounts } from '@/lib/credit-direct-products';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
@@ -100,6 +101,33 @@ export function resolvePayForMeOptions(
   return { fullMethods, installmentMethods, oxygenBlockedReason };
 }
 
+async function recordPayForMeCreditDirectClientCompletion(params: {
+  token: string;
+  merchantSlug: string;
+  sessionId: string;
+  checkoutTransactionId: string | null;
+}): Promise<void> {
+  try {
+    await fetchWithCsrf(
+      `/api/storefront/pay-for-me/${encodeURIComponent(params.token)}/credit-direct/client-completion`,
+      {
+        method: 'POST',
+        keepalive: true,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          merchant_slug: params.merchantSlug,
+          sessionId: params.sessionId,
+          ...(params.checkoutTransactionId
+            ? { checkoutTransactionId: params.checkoutTransactionId }
+            : {}),
+        }),
+      }
+    );
+  } catch {
+    // Best-effort reconciliation handoff; polling and signed webhook remain authoritative.
+  }
+}
+
 export async function openPayForMeCreditDirectPopup(params: {
   token: string;
   merchantSlug: string;
@@ -178,8 +206,19 @@ export async function openPayForMeCreditDirectPopup(params: {
         metaData: signData.orderId,
         products,
       },
-      onSuccess: () => {
+      onSuccess: (response) => {
         completed = true;
+        const checkoutTransactionId =
+          typeof response?.checkoutTransactionId === 'string' &&
+          response.checkoutTransactionId.trim().length > 0
+            ? response.checkoutTransactionId.trim()
+            : null;
+        void recordPayForMeCreditDirectClientCompletion({
+          token: params.token,
+          merchantSlug: params.merchantSlug,
+          sessionId: signData.sessionId ?? '',
+          checkoutTransactionId,
+        });
         params.onSuccess();
       },
       onClose: () => {

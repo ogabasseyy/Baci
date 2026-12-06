@@ -49,6 +49,8 @@ DECLARE
   v_snap record;
   v_cd_token record;
   v_cd_ok boolean;
+  v_cd_completion jsonb;
+  v_reconciliation_count integer;
   v_claim record;
   v_claim_again record;
   v_oxy_ctx record;
@@ -427,6 +429,23 @@ BEGIN
   );
   IF v_cd_ok IS NOT TRUE THEN
     RAISE EXCEPTION 'set_credit_direct_session failed for Pay for Me capability token';
+  END IF;
+
+  -- Recording Credit Direct SDK client-completion evidence via Pay-for-Me token populates reconciliation_review.
+  v_cd_completion := public.record_pay_for_me_credit_direct_client_completion(
+    v_slug, v_link_cd.token, 'cd_tx_pfm_999', 'cd_pfm_sess_001'
+  );
+  IF COALESCE(v_cd_completion->>'status', '') <> 'pending_confirmation' THEN
+    RAISE EXCEPTION 'Expected pending_confirmation from Pay for Me Credit Direct completion, got %', v_cd_completion;
+  END IF;
+  SELECT count(*) INTO v_reconciliation_count
+  FROM public.reconciliation_review rr
+  WHERE rr.order_id = v_order_cd_id
+    AND rr.issue_type = 'credit_direct_confirmation_missing'
+    AND rr.paystack_ref = 'cd_tx_pfm_999'
+    AND rr.resolved_at IS NULL;
+  IF v_reconciliation_count <> 1 THEN
+    RAISE EXCEPTION 'Expected reconciliation_review recovery row for Pay for Me Credit Direct completion, found %', v_reconciliation_count;
   END IF;
 
   -- Once Credit Direct starts (bnpl_pending), Pay in Full gateway + DVA MUST be rejected.

@@ -1,13 +1,16 @@
 import type { ChatAutoReplyProduct } from '@/ai/chat-auto-reply';
 
 const PRODUCT_ROUTE =
-  /^(\/(?:[a-z0-9_-]+\/){1,3}[a-z0-9_-]+)(?:\?arm=(?:pilot|control))?$/i;
+  /^\/(?:[a-z0-9_-]+\/){1,3}[a-z0-9_-]+(?:\?arm=(?:pilot|control))?$/i;
 
 export function buildChatwootProductCardActions(
   card: ChatAutoReplyProduct,
   storefrontOrigin: string | null
 ) {
-  const path = card.productPath?.match(PRODUCT_ROUTE);
+  const path =
+    card.productPath && PRODUCT_ROUTE.test(card.productPath)
+      ? card.productPath
+      : null;
   // The marked link formats the card's display fields. Chatwoot hides that
   // action, so storefront-only cards need a standard HTTPS link as well.
   const details = path
@@ -15,7 +18,7 @@ export function buildChatwootProductCardActions(
         {
           type: 'link',
           text: 'View product',
-          uri: path[1],
+          uri: path,
           payload: 'baci-storefront-product',
         },
       ]
@@ -29,7 +32,7 @@ export function buildChatwootProductCardActions(
   return path && storefrontOrigin
     ? [
         ...details,
-        { type: 'link', text: 'Options', uri: `${storefrontOrigin}${path[0]}` },
+        { type: 'link', text: 'Options', uri: `${storefrontOrigin}${path}` },
       ]
     : details;
 }

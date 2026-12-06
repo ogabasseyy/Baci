@@ -188,6 +188,12 @@ describe('chat auto-reply provider client', () => {
     });
     const [item] = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
       .content_attributes.items;
+    if (showLink) {
+      expect(item.actions[0]).toMatchObject({
+        payload: 'baci-storefront-product',
+        uri: productPath,
+      });
+    }
     expect(
       item.actions.filter(
         (action: { payload?: string }) =>

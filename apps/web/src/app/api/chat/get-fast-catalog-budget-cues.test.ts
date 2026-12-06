@@ -42,6 +42,17 @@ it('still reads a new amount after a reference to a previous budget', () => {
 it.each([
   'Why did you recommend that within my budget for photography?',
   'Which would you choose for my budget please?',
+  'Which fits within my budget limit?',
+  'Which fits under my budget ceiling and has a good camera?',
+  'Which fits under my budget cap and 128GB is in stock?',
 ])('retains the existing budget across additional wording: %s', (question) => {
   expect(getFastCatalogBudgetCues(question)).toEqual([]);
+});
+
+it('reads a new budget limit after a reference to a prior budget ceiling', () => {
+  const text =
+    'It fit under my budget ceiling, but my budget limit is ₦400,000.';
+  const [cue] = getFastCatalogBudgetCues(text);
+  expect(cue.phrase).toBe('budget limit is');
+  expect(text.slice(cue.amountSpan(' ₦400,000'.length).end)).toBe('.');
 });

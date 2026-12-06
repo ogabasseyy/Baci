@@ -1,15 +1,53 @@
 import '@testing-library/jest-dom/vitest';
-import { render, screen } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { act, render, screen } from '@testing-library/react';
+import type { ComponentProps, ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { AppKeyboardSheet } from './AppKeyboardSheet';
 
 const keyboard = vi.hoisted(() => ({ shown: false, isIos: true }));
+const layoutEvents = vi.hoisted(
+  () =>
+    new Map<
+      string,
+      (event: { nativeEvent: { layout: { height: number } } }) => void
+    >()
+);
+vi.mock('react-native', async () => {
+  const actual =
+    await vi.importActual<typeof import('react-native')>('react-native');
+  return {
+    ...actual,
+    View: (props: ComponentProps<typeof actual.View>) => {
+      if (props.testID && props.onLayout) {
+        layoutEvents.set(
+          props.testID,
+          props.onLayout as (event: {
+            nativeEvent: { layout: { height: number } };
+          }) => void
+        );
+      }
+      return <actual.View {...props} />;
+    },
+  };
+});
 vi.mock('@/config/runtime-platform', () => ({
   isRuntimePlatform: (platform: string) => platform === 'ios' && keyboard.isIos,
 }));
 vi.mock('./KeyboardSheetScroll', () => ({
-  KeyboardSheetScroll: ({ children }: { children: ReactNode }) => children,
+  KeyboardSheetScroll: ({
+    children,
+    footerHeight,
+  }: {
+    children: ReactNode;
+    footerHeight: number;
+  }) => (
+    <div
+      data-footer-height={String(footerHeight)}
+      data-testid="keyboard-sheet-scroll"
+    >
+      {children}
+    </div>
+  ),
 }));
 vi.mock('@/hooks/useKeyboardShown', () => ({
   useKeyboardShown: () => keyboard.shown,
@@ -112,5 +150,28 @@ describe('AppKeyboardSheet', () => {
     expect(
       screen.queryByRole('region', { name: 'Keyboard controls' })
     ).toBeNull();
+  });
+
+  it('zeros scroll footerHeight while the iOS keyboardAccessory replaces the footer', () => {
+    keyboard.shown = false;
+    const { rerender } = render(<Layout isIos />);
+    act(() =>
+      layoutEvents.get('keyboard-sheet-footer-content')?.({
+        nativeEvent: { layout: { height: 96 } },
+      })
+    );
+    expect(
+      screen
+        .getByTestId('keyboard-sheet-scroll')
+        .getAttribute('data-footer-height')
+    ).toBe('96');
+
+    keyboard.shown = true;
+    rerender(<Layout isIos />);
+    expect(
+      screen
+        .getByTestId('keyboard-sheet-scroll')
+        .getAttribute('data-footer-height')
+    ).toBe('0');
   });
 });

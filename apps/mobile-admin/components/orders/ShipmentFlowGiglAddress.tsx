@@ -168,6 +168,7 @@ export function ShipmentFlowGiglAddress({
             address={addressDraft.address ?? ''}
             disabled={loading}
             onSearchChange={(text) => onAddressFieldChange('address', text)}
+            // Backend quote builder (build-order-gigl-quote-request.ts on main) handles domestic vs international classification.
             restrictToNigeria={false}
             onSelect={(place) => {
               const latitude = Number.parseFloat(place.latitude);

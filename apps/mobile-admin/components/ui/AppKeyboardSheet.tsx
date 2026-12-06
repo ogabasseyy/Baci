@@ -94,6 +94,9 @@ export function AppKeyboardSheet({
     (!header || headerHeight > 0) &&
     contentHeight > 0 &&
     (!footer || footerHeight > 0);
+  const keyboardShown = useKeyboardShown();
+  const isKeyboardFooterActive = Boolean(keyboardFooter && keyboardShown);
+  const activeFooterHeight = isKeyboardFooterActive ? 0 : footerHeight;
   const snapPoints = fitContent
     ? measurementsReady && availableHeight > MIN_DRAG_RANGE
       ? getContentSnapPoints(
@@ -101,12 +104,11 @@ export function AppKeyboardSheet({
           HANDLE_HEIGHT +
             headerHeight +
             contentHeight +
-            footerHeight +
+            activeFooterHeight +
             insets.bottom
         )
       : INITIAL_FIT_SNAP_POINTS
     : fixedSnapPoints;
-  const keyboardShown = useKeyboardShown();
   const snapAnimation = useBottomSheetTimingConfigs({ duration: 240 });
   const { colors } = useTheme();
 
@@ -116,7 +118,7 @@ export function AppKeyboardSheet({
         <View style={StyleSheet.absoluteFill}>{backdrop}</View>
         <FooterContentContext.Provider
           value={{
-            footer: keyboardFooter && keyboardShown ? null : footer,
+            footer: isKeyboardFooterActive ? null : footer,
             setHeight: setFooterHeight,
           }}
         >
@@ -168,7 +170,7 @@ export function AppKeyboardSheet({
                 ) : null}
                 <KeyboardSheetScroll
                   mode={fitContent ? 'fit-content' : 'sheet'}
-                  footerHeight={footerHeight}
+                  footerHeight={activeFooterHeight}
                   onContentHeight={setContentHeight}
                 >
                   {children}

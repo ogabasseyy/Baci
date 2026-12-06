@@ -116,6 +116,15 @@ describe('provisionStorefrontEdgeResources', () => {
         if (method === 'GET' && url.endsWith('/workers/dispatch/namespaces')) {
           return Response.json({ success: true, result: [] });
         }
+        if (
+          method === 'GET' &&
+          url.includes('/workers/dispatch/namespaces/baci-storefront-')
+        ) {
+          return Response.json({
+            success: true,
+            result: { trusted_workers: false },
+          });
+        }
         if (method === 'GET' && url.includes('/zones?')) {
           const z = new URL(url).searchParams.get('name') ?? '';
           return Response.json({
@@ -139,5 +148,34 @@ describe('provisionStorefrontEdgeResources', () => {
       'baci-storefront-preview': 'exists',
       'baci-storefront-prod': 'exists',
     });
+  });
+
+  it('rejects pre-existing dispatch namespaces configured with trusted_workers=true', async () => {
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/r2/buckets/baci-storefront-releases')) {
+        return Response.json({
+          success: true,
+          result: { name: 'baci-storefront-releases' },
+        });
+      }
+      return Response.json({
+        success: true,
+        result: [
+          {
+            namespace_name: 'baci-storefront-preview',
+            trusted_workers: true,
+          },
+        ],
+      });
+    });
+
+    await expect(
+      provisionStorefrontEdgeResources({
+        accountId: ACCOUNT_ID,
+        apiToken: 'cf-test-token',
+        fetchImpl: mockFetch as typeof fetch,
+      })
+    ).rejects.toThrow(/WFP_TRUSTED_NAMESPACE_FORBIDDEN/);
   });
 });

@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { serveR2StaticAsset, terminalResponse } from './r2-static-assets';
+import {
+  readBoundedRequestBody,
+  serveR2StaticAsset,
+  terminalResponse,
+} from './r2-static-assets';
 import type { TenantEdgeDescriptor } from './tenant-routing';
 
 const DIGEST = 'a'.repeat(64);
@@ -116,5 +120,33 @@ describe('r2-static-assets', () => {
     );
     expect(postRes.status).toBe(405);
     expect(postRes.headers.get('allow')).toBe('GET, HEAD');
+
+    // Incremental stream reader accepts exact limit and cancels oversized stream early
+    const exactReq = new Request('https://orbit.example/api/forms/submit', {
+      method: 'POST',
+      body: new Uint8Array(1024),
+    });
+    const exactRead = await readBoundedRequestBody(exactReq, 1024);
+    expect(exactRead.ok).toBe(true);
+
+    let cancelled = false;
+    const hugeStream = new ReadableStream<Uint8Array>({
+      pull(controller) {
+        controller.enqueue(new Uint8Array(600));
+      },
+      cancel() {
+        cancelled = true;
+      },
+    });
+    const overRead = await readBoundedRequestBody(
+      new Request('https://orbit.example/api/forms/submit', {
+        method: 'POST',
+        body: hugeStream,
+        duplex: 'half',
+      } as RequestInit),
+      1024
+    );
+    expect(overRead.ok).toBe(false);
+    expect(cancelled).toBe(true);
   });
 });

@@ -21,6 +21,8 @@ async function bundleDispatchHarness(): Promise<string> {
             return Response.json(
               {
                 proxiedUrl: req.url,
+                method: req.method,
+                bodyText: req.method === 'POST' ? await req.text() : null,
                 cookie: req.headers.get('cookie'),
                 auth: req.headers.get('authorization'),
                 proxyToken: req.headers.get('x-baci-edge-proxy-token'),
@@ -272,10 +274,22 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       };
       expect(blogJson).toEqual({
         proxiedUrl: 'https://orbit-gadgets.usebaci.com/blog/iphone-17',
+        method: 'GET',
+        bodyText: null,
         cookie: null,
         auth: null,
         proxyToken: 's'.repeat(32),
       });
+
+      // Row 6 POST proxy-origin forwards bounded body cleanly in workerd without duplex error
+      const formRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/api/forms/submit',
+        { method: 'POST', body: JSON.stringify({ email: 'a@b.com' }) }
+      );
+      expect(formRes.status).toBe(200);
+      expect(((await formRes.json()) as { bodyText: string }).bodyText).toBe(
+        '{"email":"a@b.com"}'
+      );
     } finally {
       await mf.dispose();
     }

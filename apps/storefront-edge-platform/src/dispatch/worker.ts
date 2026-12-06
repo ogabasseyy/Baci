@@ -2,12 +2,17 @@ import {
   applyGovernedWorkerResponseHeaders,
   buildEdgeStorefrontCsp,
 } from './csp-policy';
-import { serveR2StaticAsset, terminalResponse } from './r2-static-assets';
+import {
+  readBoundedRequestBody,
+  serveR2StaticAsset,
+  terminalResponse,
+} from './r2-static-assets';
 import { classifyDispatchWaterfall } from './route-waterfall';
 import {
   parseIncomingStorefrontHost,
   type TenantEdgeDescriptor,
   validateTenantEdgeDescriptor,
+  verifyDescriptorMatchesHost,
 } from './tenant-routing';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -35,36 +40,6 @@ async function readDescriptorKey(
   }
 }
 
-function matchesHostBinding(
-  desc: TenantEdgeDescriptor | null,
-  lookup:
-    | { hostKind: 'isolated'; slug: string }
-    | {
-        hostKind: 'preview';
-        slug: string;
-        previewBuildPrefix: string | null;
-        previewHostLabel: string;
-      }
-    | { hostKind: 'custom-domain'; hostname: string }
-): TenantEdgeDescriptor | null {
-  if (!desc) return null;
-  if (lookup.hostKind === 'isolated') {
-    return desc.merchantSlug === lookup.slug ? desc : null;
-  }
-  if (lookup.hostKind === 'preview') {
-    if (lookup.previewBuildPrefix) {
-      return desc.buildDigest.startsWith(lookup.previewBuildPrefix)
-        ? desc
-        : null;
-    }
-    return desc.merchantSlug === lookup.slug ? desc : null;
-  }
-  if (desc.customDomain && desc.customDomain !== lookup.hostname) {
-    return null;
-  }
-  return desc;
-}
-
 async function resolveTenantDescriptor(
   env: DispatchExtendedEnv,
   lookup:
@@ -85,7 +60,7 @@ async function resolveTenantDescriptor(
       >;
       const key =
         lookup.hostKind === 'custom-domain' ? lookup.hostname : lookup.slug;
-      return matchesHostBinding(
+      return verifyDescriptorMatchesHost(
         validateTenantEdgeDescriptor(parsed[key]),
         lookup
       );
@@ -99,8 +74,8 @@ async function resolveTenantDescriptor(
       env.RELEASE_ASSETS,
       `routing/previews/hosts/${lookup.previewHostLabel}.json`
     );
-    if (byHost) return matchesHostBinding(byHost, lookup);
-    return matchesHostBinding(
+    if (byHost) return verifyDescriptorMatchesHost(byHost, lookup);
+    return verifyDescriptorMatchesHost(
       await readDescriptorKey(
         env.RELEASE_ASSETS,
         `routing/previews/${lookup.slug}/${lookup.previewBuildPrefix}.json`
@@ -114,7 +89,7 @@ async function resolveTenantDescriptor(
       : lookup.hostKind === 'preview'
         ? `routing/previews/${lookup.slug}/latest.json`
         : `routing/slugs/${lookup.slug}.json`;
-  return matchesHostBinding(
+  return verifyDescriptorMatchesHost(
     await readDescriptorKey(env.RELEASE_ASSETS, r2Key),
     lookup
   );
@@ -222,14 +197,21 @@ export default {
         fwdHeaders.set('x-baci-edge-proxy-token', env.EDGE_PROXY_SHARED_SECRET);
       }
       fwdHeaders.set('x-forwarded-host', url.hostname);
+      const isBodyless =
+        request.method === 'GET' ||
+        request.method === 'HEAD' ||
+        request.method === 'OPTIONS';
+      const bodyResult = isBodyless
+        ? ({ ok: true, bytes: null } as const)
+        : await readBoundedRequestBody(request, 262_144);
+      if (!bodyResult.ok) {
+        return terminalResponse(413, isPreview);
+      }
       const originRes = await fetch(
         new Request(targetUrl.toString(), {
           method: request.method,
           headers: fwdHeaders,
-          body:
-            request.method === 'GET' || request.method === 'HEAD'
-              ? null
-              : request.body,
+          body: bodyResult.bytes ? bodyResult.bytes.slice().buffer : null,
           redirect: 'manual',
         })
       );

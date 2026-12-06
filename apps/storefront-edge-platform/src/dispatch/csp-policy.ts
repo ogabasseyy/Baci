@@ -110,7 +110,7 @@ export function buildEdgeStorefrontCsp(options: {
     `img-src ${imgSrc}`,
     "font-src 'self'",
     `connect-src ${connectSrc}`,
-    `form-action 'self' https://*.${options.platformRootDomain}`,
+    "form-action 'none'",
     `frame-ancestors ${frameAncestors}`,
     "worker-src 'none'",
     "object-src 'none'",

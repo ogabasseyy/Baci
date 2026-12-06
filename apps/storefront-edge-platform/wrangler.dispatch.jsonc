@@ -3,9 +3,11 @@
   "main": "src/dispatch/worker.ts",
   "compatibility_date": "2026-07-29",
   "workers_dev": false,
+  // Per Cloudflare Workers for Platforms hostname-routing docs, "*/*" on the SaaS fallback zone (mybaci.store)
+  // routes both *.mybaci.store subdomains and Cloudflare for SaaS Custom Hostnames (DNS-only or proxied CNAMEs).
   "routes": [
-    { "pattern": "*.mybaci.store/*", "zone_name": "mybaci.store" },
     { "pattern": "*/*", "zone_name": "mybaci.store" },
+    { "pattern": "*.mybaci.store/*", "zone_name": "mybaci.store" },
     { "pattern": "*.baci-preview.com/*", "zone_name": "baci-preview.com" }
   ],
   "observability": {

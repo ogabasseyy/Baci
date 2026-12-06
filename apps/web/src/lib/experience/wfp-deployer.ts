@@ -56,6 +56,16 @@ export interface WfpDeployResult {
   environment: WfpDeployEnvironment;
 }
 
+const SAFE_DECLARED_ASSET_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'font/woff2',
+  'font/woff',
+  'text/css',
+]);
 const ACCOUNT_ID_RE = /^[a-f0-9]{32}$/i;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -176,10 +186,15 @@ export async function deployStorefrontWorkerToWfp(
         if (!/^[a-z0-9-]{1,80}$/.test(item.assetId)) {
           throw new Error('WFP_INVALID_ASSET_ID');
         }
+        const baseMime =
+          item.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+        if (!SAFE_DECLARED_ASSET_MIMES.has(baseMime)) {
+          throw new Error('WFP_UNSAFE_ASSET_CONTENT_TYPE');
+        }
         await input.uploadReleaseAsset(
           `releases/${input.merchantId}/${verified.buildDigest}/assets/declared/${item.assetId}`,
           item.bytes,
-          item.contentType
+          baseMime
         );
       }
     }

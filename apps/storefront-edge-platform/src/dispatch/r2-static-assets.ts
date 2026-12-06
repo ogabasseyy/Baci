@@ -17,8 +17,29 @@ export interface AssetBucketLike {
 const ASSET_KEY_PATTERN =
   /^(?:([a-f0-9]{64})\/)?([a-z0-9][a-z0-9._/-]{0,120})$/i;
 
+const SAFE_ASSET_CONTENT_TYPES = new Set([
+  'application/javascript',
+  'text/javascript',
+  'text/css',
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'font/woff2',
+  'font/woff',
+]);
+
+function sanitizeAssetContentType(raw?: string): string {
+  const base = raw?.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (!SAFE_ASSET_CONTENT_TYPES.has(base)) return 'application/octet-stream';
+  return base.startsWith('text/') || base === 'application/javascript'
+    ? `${base}; charset=utf-8`
+    : base;
+}
+
 export function terminalResponse(
-  status: 404 | 405 | 500,
+  status: 404 | 405 | 413 | 500,
   isPreview: boolean,
   allow?: string
 ): Response {
@@ -33,10 +54,47 @@ export function terminalResponse(
   const body =
     status === 405
       ? 'Method Not Allowed'
-      : status === 500
-        ? 'Internal Server Error'
-        : 'Not Found';
+      : status === 413
+        ? 'Payload Too Large'
+        : status === 500
+          ? 'Internal Server Error'
+          : 'Not Found';
   return new Response(body, { status, headers });
+}
+
+export async function readBoundedRequestBody(
+  request: Request,
+  maxBytes = 262_144
+): Promise<{ ok: true; bytes: Uint8Array | null } | { ok: false }> {
+  const declared = Number(request.headers.get('content-length') ?? '0');
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    return { ok: false };
+  }
+  if (!request.body) return { ok: true, bytes: null };
+  const reader = request.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel();
+        return { ok: false };
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes: merged };
 }
 
 export async function serveR2StaticAsset(
@@ -82,7 +140,7 @@ export async function serveR2StaticAsset(
       'x-content-type-options': 'nosniff',
     });
     if (size !== undefined) h.set('content-length', String(size));
-    if (meta?.contentType) h.set('content-type', meta.contentType);
+    h.set('content-type', sanitizeAssetContentType(meta?.contentType));
     if (isPreview) h.set('x-robots-tag', 'noindex, nofollow');
     return h;
   };

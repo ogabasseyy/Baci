@@ -92,28 +92,32 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
     customDomain: string | null;
     edgeSwitchedAt: string | null;
   }> => {
-    let r2Context: {
+    let r2Ctx: {
       customDomain: string | null;
       edgeSwitchedAt: string | null;
     } | null = null;
     if (deps.getR2Object) {
-      const existingBytes = await deps.getR2Object(slugKey);
-      if (existingBytes) {
+      const bytes = await deps.getR2Object(slugKey);
+      if (bytes === null) {
+        r2Ctx = { customDomain: null, edgeSwitchedAt: null };
+      } else {
+        let root: unknown;
         try {
-          const parsed = JSON.parse(dec.decode(existingBytes)) as {
-            customDomain?: unknown;
-            edgeSwitchedAt?: unknown;
-          };
-          r2Context = {
-            customDomain:
-              typeof parsed.customDomain === 'string' && parsed.customDomain
-                ? parsed.customDomain.trim().toLowerCase()
-                : null,
-            edgeSwitchedAt: normalizeIsoTimestamp(parsed.edgeSwitchedAt),
-          };
+          root = JSON.parse(dec.decode(bytes));
         } catch {
-          // Fall through to Supabase lookup
+          throw new Error('WFP_CORRUPT_R2_ROUTING_DESCRIPTOR');
         }
+        if (!root || typeof root !== 'object' || Array.isArray(root)) {
+          throw new Error('WFP_CORRUPT_R2_ROUTING_DESCRIPTOR');
+        }
+        const rec = root as Record<string, unknown>;
+        r2Ctx = {
+          customDomain:
+            typeof rec.customDomain === 'string' && rec.customDomain
+              ? rec.customDomain.trim().toLowerCase()
+              : null,
+          edgeSwitchedAt: normalizeIsoTimestamp(rec.edgeSwitchedAt),
+        };
       }
     }
     if (typeof supabase.rpc === 'function') {
@@ -121,28 +125,23 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         'resolve_storefront_edge_routing',
         { p_slug: merchantSlug }
       );
-      if (error) {
-        throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
-      }
-      const row = Array.isArray(data) ? data[0] : data;
-      const dom =
-        row && typeof row === 'object'
-          ? (row as { custom_domain?: unknown }).custom_domain
-          : null;
-      const switched =
-        row && typeof row === 'object'
-          ? (row as { edge_switched_at?: unknown }).edge_switched_at
-          : null;
+      if (error) throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
+      const row = (Array.isArray(data) ? data[0] : data) as Record<
+        string,
+        unknown
+      > | null;
       return {
         customDomain:
-          typeof dom === 'string' && dom.trim()
-            ? dom.trim().toLowerCase()
-            : (r2Context?.customDomain ?? null),
+          typeof row?.custom_domain === 'string' && row.custom_domain.trim()
+            ? row.custom_domain.trim().toLowerCase()
+            : (r2Ctx?.customDomain ?? null),
         edgeSwitchedAt:
-          normalizeIsoTimestamp(switched) ?? r2Context?.edgeSwitchedAt ?? null,
+          normalizeIsoTimestamp(row?.edge_switched_at) ??
+          r2Ctx?.edgeSwitchedAt ??
+          null,
       };
     }
-    if (r2Context) return r2Context;
+    if (r2Ctx) return r2Ctx;
     throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_UNAVAILABLE');
   };
 
@@ -220,10 +219,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
               slugKey,
               input.merchantSlug,
               input.supabase
-            ).catch((err) => {
-              if (input.customDomain === undefined) throw err;
-              return { customDomain: null, edgeSwitchedAt: null };
-            })
+            )
           : { customDomain: null, edgeSwitchedAt: null };
       const effectiveDomain =
         input.customDomain !== undefined

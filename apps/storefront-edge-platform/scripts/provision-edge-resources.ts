@@ -91,21 +91,38 @@ export async function provisionStorefrontEdgeResources(options: {
   }
 
   const existingNs = await cfRequest<
-    Array<{ namespace_name?: string; name?: string }>
+    Array<{
+      namespace_name?: string;
+      name?: string;
+      trusted_workers?: boolean;
+    }>
   >('GET', `/accounts/${accountId}/workers/dispatch/namespaces`);
-  const existingNames = new Set(
-    (existingNs ?? []).flatMap((n) => {
-      const resolved = n.namespace_name ?? n.name;
-      return typeof resolved === 'string' ? [resolved] : [];
-    })
-  );
+  const existingByName = new Map<string, { trusted_workers?: boolean }>();
+  for (const n of existingNs ?? []) {
+    const resolved = n.namespace_name ?? n.name;
+    if (typeof resolved === 'string') {
+      existingByName.set(resolved, n);
+    }
+  }
+
+  const assertUntrustedNamespace = (
+    nsName: string,
+    meta: { trusted_workers?: boolean } | undefined
+  ) => {
+    if (meta?.trusted_workers === true) {
+      throw new Error(
+        `[WFP_TRUSTED_NAMESPACE_FORBIDDEN] Dispatch namespace "${nsName}" has trusted_workers=true; merchant Workers require untrusted isolation (trusted_workers: false)`
+      );
+    }
+  };
 
   const namespaces = {} as Record<
     (typeof BACI_WFP_NAMESPACES)[number],
     'exists' | 'created'
   >;
   for (const nsName of BACI_WFP_NAMESPACES) {
-    if (existingNames.has(nsName)) {
+    if (existingByName.has(nsName)) {
+      assertUntrustedNamespace(nsName, existingByName.get(nsName));
       namespaces[nsName] = 'exists';
     } else {
       // Untrusted execution mode isolates Cache API and hides request.cf across tenant Workers.
@@ -121,8 +138,15 @@ export async function provisionStorefrontEdgeResources(options: {
           body: JSON.stringify({ name: nsName, trusted_workers: false }),
         }
       );
-      const nsParsed = (await nsRes.json()) as CfEnvelope<unknown>;
+      const nsParsed = (await nsRes.json()) as CfEnvelope<{
+        trusted_workers?: boolean;
+      }>;
       if (nsRes.status === 409) {
+        const fetched = await cfRequest<{ trusted_workers?: boolean }>(
+          'GET',
+          `/accounts/${accountId}/workers/dispatch/namespaces/${encodeURIComponent(nsName)}`
+        );
+        assertUntrustedNamespace(nsName, fetched);
         namespaces[nsName] = 'exists';
       } else if (!nsRes.ok || !nsParsed.success) {
         const firstErr = nsParsed.errors?.[0];

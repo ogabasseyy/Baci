@@ -28,7 +28,7 @@ describe('csp-policy and unconditional header sanitization', () => {
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain('frame-ancestors https://usebaci.com');
-    expect(csp).toContain("form-action 'self' https://*.usebaci.com");
+    expect(csp).toContain("form-action 'none'");
   });
 
   it('unconditionally overwrites CSP and strips Set-Cookie and Service-Worker-Allowed on 2xx/4xx/5xx', () => {

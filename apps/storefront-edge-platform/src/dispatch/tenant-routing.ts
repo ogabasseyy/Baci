@@ -176,3 +176,40 @@ export function validateTenantEdgeDescriptor(
     edgeSwitchedAtMs,
   };
 }
+
+export function verifyDescriptorMatchesHost(
+  desc: TenantEdgeDescriptor | null,
+  lookup:
+    | { hostKind: 'isolated'; slug: string }
+    | {
+        hostKind: 'preview';
+        slug: string;
+        previewBuildPrefix: string | null;
+        previewHostLabel: string;
+      }
+    | { hostKind: 'custom-domain'; hostname: string }
+): TenantEdgeDescriptor | null {
+  if (!desc) return null;
+  if (lookup.hostKind === 'isolated') {
+    return desc.merchantSlug === lookup.slug ? desc : null;
+  }
+  if (lookup.hostKind === 'preview') {
+    if (lookup.previewBuildPrefix) {
+      const slugMatches =
+        desc.merchantSlug.length <= 49
+          ? desc.merchantSlug === lookup.slug
+          : lookup.slug.startsWith(
+              desc.merchantSlug.slice(0, 39).replace(/-+$/, '') || 'store'
+            );
+      return slugMatches &&
+        desc.buildDigest.startsWith(lookup.previewBuildPrefix)
+        ? desc
+        : null;
+    }
+    return desc.merchantSlug === lookup.slug ? desc : null;
+  }
+  if (desc.customDomain && desc.customDomain !== lookup.hostname) {
+    return null;
+  }
+  return desc;
+}

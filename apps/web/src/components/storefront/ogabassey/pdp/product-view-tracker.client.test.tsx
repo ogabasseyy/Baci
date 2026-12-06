@@ -290,7 +290,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
           resolveLcp = resolve;
         })
     );
-    const sendBeacon = vi.fn(() => true);
+    const sendBeacon = vi.fn<Navigator['sendBeacon']>(() => true);
     vi.stubGlobal('navigator', {
       ...window.navigator,
       sendBeacon,

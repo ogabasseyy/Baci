@@ -141,7 +141,7 @@ describe('PayOnDeliverySettingsPage (Server Component)', () => {
     });
 
     const element = await PayOnDeliverySettingsPage();
-    expect(element.props).toEqual({
+    expect(element?.props).toEqual({
       merchantId: 'merchant-1',
       initialState: null,
       initialError: 'Forbidden',
@@ -152,7 +152,7 @@ describe('PayOnDeliverySettingsPage (Server Component)', () => {
   it('preloads settings and active brands in parallel on the server', async () => {
     const element = await PayOnDeliverySettingsPage();
 
-    expect(element.props).toEqual({
+    expect(element?.props).toEqual({
       merchantId: 'merchant-1',
       initialState: SAMPLE_STATE,
       initialBrands: [
@@ -177,7 +177,7 @@ describe('PayOnDeliverySettingsPage (Server Component)', () => {
 
     const element = await PayOnDeliverySettingsPage();
 
-    expect(element.props).toEqual({
+    expect(element?.props).toEqual({
       merchantId: 'merchant-1',
       initialState: SAMPLE_STATE,
       initialBrands: undefined,
@@ -193,7 +193,7 @@ describe('PayOnDeliverySettingsPage (Server Component)', () => {
 
     const element = await PayOnDeliverySettingsPage();
 
-    expect(element.props).toEqual({
+    expect(element?.props).toEqual({
       merchantId: 'merchant-1',
       initialState: null,
       initialBrands: undefined,

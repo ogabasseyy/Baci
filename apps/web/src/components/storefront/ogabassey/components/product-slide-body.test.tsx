@@ -71,4 +71,13 @@ describe('ProductSlideBody', () => {
     expect(image).toHaveAttribute('fetchpriority', 'high');
     expect(image).toHaveAttribute('data-preload', 'true');
   });
+
+  it('keeps eager/high priority while suppressing preload when preload={false}', () => {
+    render(<ProductSlideBody priority preload={false} slide={PRODUCT} />);
+
+    const image = screen.getByRole('img', { name: 'Galaxy A27 5G — Samsung' });
+    expect(image).toHaveAttribute('loading', 'eager');
+    expect(image).toHaveAttribute('fetchpriority', 'high');
+    expect(image).toHaveAttribute('data-preload', 'false');
+  });
 });

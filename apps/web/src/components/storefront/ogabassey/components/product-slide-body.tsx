@@ -13,9 +13,11 @@ import {
 export function ProductSlideBody({
   slide,
   priority = false,
+  preload = priority,
 }: {
   slide: LaunchProductSlide;
   priority?: boolean;
+  preload?: boolean;
 }) {
   return (
     <div className="grid h-full grid-cols-5 bg-store-background">
@@ -46,7 +48,7 @@ export function ProductSlideBody({
           className="h-full w-full object-contain p-2"
           loading={priority ? 'eager' : 'lazy'}
           fetchPriority={priority ? 'high' : 'low'}
-          preload={priority}
+          preload={preload}
         />
       </div>
     </div>

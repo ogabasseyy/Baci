@@ -271,17 +271,21 @@ describe('CategoryRecentCarousel image handling', () => {
     expect(banner).toHaveAttribute('data-preload', 'true');
   });
 
-  it('respects prioritizeLeadImage={false} on the category artwork fallback banner', () => {
+  it('preserves eager/high loading while respecting preloadLeadImage={false} on the category artwork fallback banner', () => {
     render(
       <CategoryRecentCarousel
         categoryImage="https://cdn.ogabassey.com/category-smartphones.avif"
         categoryName="Smartphones"
-        prioritizeLeadImage={false}
+        preloadLeadImage={false}
         products={NO_IMAGE_PRODUCTS}
       />
     );
 
     const banner = screen.getByRole('img', { name: 'Smartphones' });
+    expect(banner).toHaveAttribute('loading', 'eager');
+    expect(
+      banner.getAttribute('fetchPriority') ?? banner.getAttribute('fetchpriority')
+    ).toBe('high');
     expect(banner).toHaveAttribute('data-preload', 'false');
   });
 

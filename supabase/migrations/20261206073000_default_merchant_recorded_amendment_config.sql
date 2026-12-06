@@ -162,6 +162,33 @@ BEGIN
             SELECT 1 FROM public.order_items i
             WHERE i.order_id = o.id AND btrim(i.vat_category_code) IS DISTINCT FROM 'O'
           )
+        )
+        AND (
+          COALESCE(o.tax_amount, 0) = 0
+          OR (
+            COALESCE(o.tax_basis, '') <> 'inclusive'
+            AND NOT (
+              o.tax_basis IS NULL
+              AND o.total = round(
+                o.subtotal + COALESCE(o.shipping_fee, 0)
+                  + COALESCE(o.gift_wrapping_fee, 0)
+                  - COALESCE(o.discount_amount, 0),
+                2
+              )
+            )
+          )
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM public.order_items i
+          WHERE i.order_id = o.id
+            AND btrim(i.vat_category_code) IN ('E', 'AE', 'K', 'G')
+            AND NOT EXISTS (
+              SELECT 1 FROM public.order_tax_subtotals s
+              WHERE s.order_id = o.id
+                AND btrim(s.vat_category_code) = btrim(i.vat_category_code)
+                AND COALESCE(s.vat_rate, 0) = COALESCE(i.vat_rate, 0)
+                AND NULLIF(btrim(s.exemption_reason), '') IS NOT NULL
+            )
         ) THEN
         RETURN jsonb_build_object('inputs',private.pin_merchant_recorded_amendment_document(
           private.paid_order_invoice_snapshot(p_order_id,true)), 'amendment',NULL,'documentNumber',NULL);

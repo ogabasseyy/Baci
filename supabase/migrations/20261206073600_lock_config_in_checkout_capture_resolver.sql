@@ -197,6 +197,16 @@ BEGIN
       WHERE o.merchant_id = c.merchant_id
     )
     AND NOT EXISTS (
+      SELECT 1
+      FROM private.paid_order_checkout_capture_bindings b
+      JOIN public.transactions t
+        ON t.order_id = b.order_id AND t.gateway_reference = b.reference
+      WHERE t.merchant_id = c.merchant_id
+        AND t.transaction_type = 'payment'
+        AND t.gateway = 'paystack'
+        AND t.status IN ('pending', 'processing')
+    )
+    AND NOT EXISTS (
       SELECT 1 FROM private.paid_order_checkout_capture_exceptions ex
       JOIN public.orders o ON o.id = ex.order_id
       WHERE o.merchant_id = c.merchant_id AND ex.returned_at IS NULL

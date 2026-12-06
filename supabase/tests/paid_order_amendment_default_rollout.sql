@@ -3,42 +3,24 @@ BEGIN;
 
 DO $$
 DECLARE
-  v_owner_a uuid := gen_random_uuid();
-  v_merchant_a uuid := gen_random_uuid();
-  v_order_a uuid := gen_random_uuid();
-  v_unpaid_a uuid := gen_random_uuid();
-  v_line_a uuid := gen_random_uuid();
-  v_prod_old_a uuid := gen_random_uuid();
-  v_prod_new_a uuid := gen_random_uuid();
-  v_preview_a jsonb;
-  v_summary_a jsonb;
-
-  v_owner_b uuid := gen_random_uuid();
-  v_merchant_b uuid := gen_random_uuid();
-  v_order_b uuid := gen_random_uuid();
-  v_line_b uuid := gen_random_uuid();
-  v_prod_old_b uuid := gen_random_uuid();
-  v_prod_new_b uuid := gen_random_uuid();
-  v_preview_b jsonb;
-
-  v_owner_c uuid := gen_random_uuid();
-  v_merchant_c uuid := gen_random_uuid();
-  v_order_c uuid := gen_random_uuid();
-  v_line_c uuid := gen_random_uuid();
-  v_prod_old_c uuid := gen_random_uuid();
-  v_prod_new_c uuid := gen_random_uuid();
-
-  v_owner_d uuid := gen_random_uuid();
-  v_merchant_d uuid := gen_random_uuid();
-  v_owner_e uuid := gen_random_uuid();
-  v_merchant_e uuid := gen_random_uuid();
-
-  v_vat_ship_order uuid := gen_random_uuid();
-  v_nonvat_ship_order uuid := gen_random_uuid();
-  v_vat_ship_doc jsonb;
-  v_nonvat_ship_doc jsonb;
+  v_owner_a uuid := gen_random_uuid(); v_merchant_a uuid := gen_random_uuid();
+  v_order_a uuid := gen_random_uuid(); v_unpaid_a uuid := gen_random_uuid();
+  v_line_a uuid := gen_random_uuid(); v_prod_old_a uuid := gen_random_uuid();
+  v_prod_new_a uuid := gen_random_uuid(); v_preview_a jsonb; v_summary_a jsonb;
+  v_owner_b uuid := gen_random_uuid(); v_merchant_b uuid := gen_random_uuid();
+  v_order_b uuid := gen_random_uuid(); v_line_b uuid := gen_random_uuid();
+  v_prod_old_b uuid := gen_random_uuid(); v_prod_new_b uuid := gen_random_uuid(); v_preview_b jsonb;
+  v_owner_c uuid := gen_random_uuid(); v_merchant_c uuid := gen_random_uuid();
+  v_order_c uuid := gen_random_uuid(); v_line_c uuid := gen_random_uuid();
+  v_prod_old_c uuid := gen_random_uuid(); v_prod_new_c uuid := gen_random_uuid();
+  v_owner_d uuid := gen_random_uuid(); v_merchant_d uuid := gen_random_uuid();
+  v_owner_e uuid := gen_random_uuid(); v_merchant_e uuid := gen_random_uuid();
+  v_owner_f uuid := gen_random_uuid(); v_merchant_f uuid := gen_random_uuid();
+  v_vat_ship_order uuid := gen_random_uuid(); v_vat_incl_order uuid := gen_random_uuid();
+  v_nonvat_ship_order uuid := gen_random_uuid(); v_bound_pending_order uuid := gen_random_uuid();
+  v_vat_ship_doc jsonb; v_vat_incl_doc jsonb; v_nonvat_ship_doc jsonb;
 BEGIN
-  -- 1. New private helpers and resolver grants must match security boundaries.
+  -- 1. New private helpers and resolver/refund grants must match security boundaries.
   IF has_function_privilege('authenticated', 'private.default_merchant_recorded_amendment_scenarios()', 'EXECUTE')
     OR has_function_privilege('service_role', 'private.default_merchant_recorded_amendment_scenarios()', 'EXECUTE')
     OR has_function_privilege('authenticated', 'private.effective_paid_order_amendment_config(uuid)', 'EXECUTE')
@@ -46,8 +28,10 @@ BEGIN
     OR has_function_privilege('authenticated', 'private.upgrade_active_legacy_paid_order_amendment_configs()', 'EXECUTE')
     OR has_function_privilege('service_role', 'private.upgrade_active_legacy_paid_order_amendment_configs()', 'EXECUTE')
     OR has_function_privilege('authenticated', 'public.resolve_paid_order_checkout_capture(text,jsonb,bigint)', 'EXECUTE')
-    OR NOT has_function_privilege('service_role', 'public.resolve_paid_order_checkout_capture(text,jsonb,bigint)', 'EXECUTE') THEN
-    RAISE EXCEPTION 'private default amendment config helpers or capture resolver are misconfigured';
+    OR NOT has_function_privilege('service_role', 'public.resolve_paid_order_checkout_capture(text,jsonb,bigint)', 'EXECUTE')
+    OR has_function_privilege('authenticated', 'public.record_verified_paystack_cancellation_refund_v1(uuid,text,numeric,bigint,text)', 'EXECUTE')
+    OR NOT has_function_privilege('service_role', 'public.record_verified_paystack_cancellation_refund_v1(uuid,text,numeric,bigint,text)', 'EXECUTE') THEN
+    RAISE EXCEPTION 'private default amendment config helpers or service RPC grants are misconfigured';
   END IF;
 
   -- 2. Unconfigured merchant A (NO row in private.paid_order_amendment_config)
@@ -59,7 +43,8 @@ BEGIN
     (v_owner_b,'00000000-0000-0000-0000-000000000000','authenticated','authenticated','default-rollout-b@example.invalid',now(),now()),
     (v_owner_c,'00000000-0000-0000-0000-000000000000','authenticated','authenticated','default-rollout-c@example.invalid',now(),now()),
     (v_owner_d,'00000000-0000-0000-0000-000000000000','authenticated','authenticated','default-rollout-d@example.invalid',now(),now()),
-    (v_owner_e,'00000000-0000-0000-0000-000000000000','authenticated','authenticated','default-rollout-e@example.invalid',now(),now());
+    (v_owner_e,'00000000-0000-0000-0000-000000000000','authenticated','authenticated','default-rollout-e@example.invalid',now(),now()),
+    (v_owner_f,'00000000-0000-0000-0000-000000000000','authenticated','authenticated','default-rollout-f@example.invalid',now(),now());
 
   INSERT INTO public.merchants(id,user_id,email,business_name,slug,vat_registration_status,vat_rate)
   VALUES
@@ -67,7 +52,8 @@ BEGIN
     (v_merchant_b,v_owner_b,'default-rollout-b@example.invalid','Default Rollout B','default-rollout-b','unregistered',0),
     (v_merchant_c,v_owner_c,'default-rollout-c@example.invalid','Default Rollout C','default-rollout-c','unregistered',0),
     (v_merchant_d,v_owner_d,'default-rollout-d@example.invalid','Default Rollout D','default-rollout-d','registered',7.5),
-    (v_merchant_e,v_owner_e,'default-rollout-e@example.invalid','Default Rollout E','default-rollout-e','unregistered',0);
+    (v_merchant_e,v_owner_e,'default-rollout-e@example.invalid','Default Rollout E','default-rollout-e','unregistered',0),
+    (v_merchant_f,v_owner_f,'default-rollout-f@example.invalid','Default Rollout F','default-rollout-f','unregistered',0);
 
   IF EXISTS (SELECT 1 FROM private.paid_order_amendment_config WHERE merchant_id IN (v_merchant_a, v_merchant_b, v_merchant_c)) THEN
     RAISE EXCEPTION 'fresh merchants unexpectedly received eager config rows';
@@ -100,7 +86,7 @@ BEGIN
   VALUES
     (v_merchant_a,v_order_a,'payment',100000,'NGN','completed','credit_direct','cd-def-a-001'),
     (v_merchant_b,v_order_b,'payment',100000,'NGN','completed','manual','bank-def-b-001'),
-    (v_merchant_c,v_order_c,'payment',100000,'NGN','completed','manual','bank-def-c-001');
+    (v_merchant_c,v_order_c,'payment',100000,'NGN','completed','paystack','BAC-DEFBINDC0001');
 
   -- Ordinary checkout remains untracked under default config.
   PERFORM set_config('request.jwt.claim.role','anon',true);
@@ -176,7 +162,7 @@ BEGIN
     SET enabled = false, version = private.paid_order_amendment_config.version + 1;
 
   IF public.read_paid_order_amendment_workspace(v_order_b)->>'canStart' IS DISTINCT FROM 'false'
-    OR public.search_paid_order_amendment_replacements(v_order_b,v_line_b,'Replacement B') <> '[]'::jsonb THEN
+    OR public.search_paid_order_amendment_replacements(v_order_b,v_line_b,'Replacement B') IS DISTINCT FROM '[]'::jsonb THEN
     RAISE EXCEPTION 'kill switch did not suppress workspace or search for merchant B';
   END IF;
   BEGIN
@@ -205,27 +191,38 @@ BEGIN
     RAISE EXCEPTION 'disabled merchant B original document returned unexpected pricing marker';
   END IF;
 
-  -- 4. Unamended VAT-registered orders with shipping stay unpinned to preserve
-  --    stored tax subtotals and Peppol compliance notes, while all-outside-VAT
-  --    orders with shipping pin cleanly with shipping included in the O bucket.
+  -- 4. Unamended VAT orders with shipping or inclusive VAT stay unpinned to
+  --    preserve stored tax subtotals and Peppol compliance, while all-O orders
+  --    with shipping pin cleanly with shipping in the O bucket.
   PERFORM set_config('request.jwt.claim.role','service_role',true);
   INSERT INTO public.orders(id,merchant_id,order_number,source,currency,payment_method,payment_status,
     shipping_status,total,subtotal,amount_paid,tax_amount,shipping_fee,discount_amount,tax_basis,tracking_token)
   VALUES
     (v_vat_ship_order,v_merchant_d,'ORD-DEF-D-VAT-SHIP','online_store','NGN','card','paid','pending',117500,100000,117500,7500,10000,0,'exclusive','proof-def-d-ship'),
-    (v_nonvat_ship_order,v_merchant_e,'ORD-DEF-E-O-SHIP','online_store','NGN','card','paid','pending',110000,100000,110000,0,10000,0,'exclusive','proof-def-e-ship');
+    (v_vat_incl_order,v_merchant_d,'ORD-DEF-D-VAT-INCL','online_store','NGN','card','paid','pending',10750,10750,10750,750,0,0,'inclusive','proof-def-d-incl'),
+    (v_nonvat_ship_order,v_merchant_e,'ORD-DEF-E-O-SHIP','online_store','NGN','card','paid','pending',110000,100000,110000,0,10000,0,'exclusive','proof-def-e-ship'),
+    (v_bound_pending_order,v_merchant_f,'ORD-DEF-F-BIND','online_store','NGN','card','pending','pending',100000,100000,0,0,0,0,'exclusive','proof-def-f-bind');
   INSERT INTO public.order_items(order_id,product_id,name,price,quantity,line_extension_amount,vat_category_code,vat_rate,vat_amount)
   VALUES
     (v_vat_ship_order,NULL,'VAT Shipped Item',100000,1,100000,'S',7.5,7500),
+    (v_vat_incl_order,NULL,'VAT Inclusive Item',10750,1,10750,'S',7.5,750),
     (v_nonvat_ship_order,NULL,'Outside-VAT Shipped Item',100000,1,100000,'O',0,0);
+  UPDATE public.order_items SET vat_amount = 750 WHERE order_id = v_vat_incl_order;
+  UPDATE public.orders SET tax_amount = 750, tax_exclusive_amount = 10000, tax_inclusive_amount = 10750 WHERE id = v_vat_incl_order;
   INSERT INTO public.order_tax_subtotals(order_id,vat_category_code,vat_rate,taxable_amount,tax_amount,exemption_reason)
-  VALUES (v_vat_ship_order,'S',7.5,100000,7500,NULL)
+  VALUES (v_vat_ship_order,'S',7.5,100000,7500,NULL), (v_vat_incl_order,'S',7.5,10000,750,NULL)
   ON CONFLICT (order_id,vat_category_code,vat_rate) DO UPDATE
     SET taxable_amount = EXCLUDED.taxable_amount, tax_amount = EXCLUDED.tax_amount;
   INSERT INTO public.transactions(merchant_id,order_id,transaction_type,amount,currency,status,gateway,gateway_reference)
   VALUES
     (v_merchant_d,v_vat_ship_order,'payment',117500,'NGN','completed','paystack','ps-def-d-ship-001'),
-    (v_merchant_e,v_nonvat_ship_order,'payment',110000,'NGN','completed','paystack','ps-def-e-ship-001');
+    (v_merchant_d,v_vat_incl_order,'payment',10750,'NGN','completed','paystack','ps-def-d-incl-001'),
+    (v_merchant_e,v_nonvat_ship_order,'payment',110000,'NGN','completed','paystack','ps-def-e-ship-001'),
+    (v_merchant_f,v_bound_pending_order,'payment',100000,'NGN','pending','paystack','BAC-DEFBIND00001');
+  INSERT INTO private.paid_order_checkout_capture_bindings(reference,order_id,expected_amount_minor,currency,provider_integration_id,order_fingerprint)
+  VALUES
+    ('BAC-DEFBINDC0001',v_order_c,10000000,'NGN',1,'fp-def-c-bind'),
+    ('BAC-DEFBIND00001',v_bound_pending_order,10000000,'NGN',1,'fp-def-f-bind');
   IF public.resolve_paid_order_checkout_capture('ps-def-d-ship-001','{}'::jsonb,0) IS NOT NULL THEN
     RAISE EXCEPTION 'capture resolver unexpectedly claimed an unbound unamended payment';
   END IF;
@@ -233,9 +230,12 @@ BEGIN
   PERFORM set_config('request.jwt.claim.role','authenticated',true);
   PERFORM set_config('request.jwt.claim.sub',v_owner_d::text,true);
   v_vat_ship_doc := public.read_paid_order_amendment_document(v_vat_ship_order,'original');
+  v_vat_incl_doc := public.read_paid_order_amendment_document(v_vat_incl_order,'original');
   IF v_vat_ship_doc#>'{inputs,merchantRecordedPricing}' IS NOT NULL
-    OR NOT COALESCE(v_vat_ship_doc#>'{inputs,taxSubtotals}' @> '[{"vat_category_code":"S","vat_rate":7.5,"tax_amount":7500}]'::jsonb,false) THEN
-    RAISE EXCEPTION 'unamended VAT order with shipping unexpectedly pinned: %', v_vat_ship_doc;
+    OR NOT COALESCE(v_vat_ship_doc#>'{inputs,taxSubtotals}' @> '[{"vat_category_code":"S","vat_rate":7.5,"tax_amount":7500}]'::jsonb,false)
+    OR v_vat_incl_doc#>'{inputs,merchantRecordedPricing}' IS NOT NULL
+    OR NOT COALESCE(v_vat_incl_doc#>'{inputs,taxSubtotals}' @> '[{"vat_category_code":"S","vat_rate":7.5,"tax_amount":750}]'::jsonb,false) THEN
+    RAISE EXCEPTION 'unamended VAT shipped/inclusive order unexpectedly pinned: ship=%, incl=%', v_vat_ship_doc, v_vat_incl_doc;
   END IF;
   PERFORM set_config('request.jwt.claim.sub',v_owner_e::text,true);
   v_nonvat_ship_doc := public.read_paid_order_amendment_document(v_nonvat_ship_order,'original');
@@ -244,15 +244,15 @@ BEGIN
     RAISE EXCEPTION 'unamended outside-VAT order with shipping did not pin O subtotal with shipping: %', v_nonvat_ship_doc;
   END IF;
 
-  -- 5. Explicit legacy overrides take precedence, and the upgrade helper
-  --    preserves each exclusion predicate independently: disabled+empty (B),
-  --    disabled+nonempty legacy (D), and enabled+empty capture-only (E), while
-  --    upgrading idle active legacy rows (C).
+  -- 5. Legacy overrides take precedence, and upgrade preserves disabled+empty (B),
+  --    disabled+nonempty (D), enabled+empty (E), and bound pending payment (F),
+  --    while upgrading idle active legacy rows (C).
   INSERT INTO private.paid_order_amendment_config(merchant_id,version,enabled,scenarios,checkout_capture_enabled,integration_wallet_checkout)
   VALUES
     (v_merchant_c,1,true,ARRAY['paystack_integration_wallet:product_scalar:equal'],true,true),
     (v_merchant_d,1,false,ARRAY['paystack_integration_wallet:product_scalar:equal'],true,true),
-    (v_merchant_e,1,true,'{}',true,true);
+    (v_merchant_e,1,true,'{}',true,true),
+    (v_merchant_f,1,true,ARRAY['paystack_integration_wallet:product_scalar:equal'],true,true);
 
   PERFORM set_config('request.jwt.claim.sub',v_owner_c::text,true);
   IF public.read_paid_order_amendment_workspace(v_order_c)->>'canStart' IS DISTINCT FROM 'false' THEN
@@ -263,20 +263,21 @@ BEGIN
 
   IF NOT EXISTS (
     SELECT 1 FROM private.paid_order_amendment_config c
-    WHERE c.merchant_id = v_merchant_b AND NOT c.enabled AND c.version = 1
-      AND cardinality(c.scenarios) = 0
+    WHERE c.merchant_id = v_merchant_b AND NOT c.enabled AND c.version = 1 AND cardinality(c.scenarios) = 0
   ) OR NOT EXISTS (
     SELECT 1 FROM private.paid_order_amendment_config c
     WHERE c.merchant_id = v_merchant_d AND NOT c.enabled AND c.version = 1
-      AND c.scenarios = ARRAY['paystack_integration_wallet:product_scalar:equal']
-      AND c.checkout_capture_enabled AND c.integration_wallet_checkout
+      AND c.scenarios = ARRAY['paystack_integration_wallet:product_scalar:equal'] AND c.checkout_capture_enabled AND c.integration_wallet_checkout
   ) OR NOT EXISTS (
     SELECT 1 FROM private.paid_order_amendment_config c
     WHERE c.merchant_id = v_merchant_e AND c.enabled AND c.version = 1
-      AND cardinality(c.scenarios) = 0
-      AND c.checkout_capture_enabled AND c.integration_wallet_checkout
+      AND cardinality(c.scenarios) = 0 AND c.checkout_capture_enabled AND c.integration_wallet_checkout
+  ) OR NOT EXISTS (
+    SELECT 1 FROM private.paid_order_amendment_config c
+    WHERE c.merchant_id = v_merchant_f AND c.enabled AND c.version = 1
+      AND c.scenarios = ARRAY['paystack_integration_wallet:product_scalar:equal'] AND c.checkout_capture_enabled AND c.integration_wallet_checkout
   ) THEN
-    RAISE EXCEPTION 'upgrade helper modified a preserved kill-switch or capture-only row';
+    RAISE EXCEPTION 'upgrade helper modified a preserved kill-switch, capture-only, or pending-binding row';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM private.paid_order_amendment_config c

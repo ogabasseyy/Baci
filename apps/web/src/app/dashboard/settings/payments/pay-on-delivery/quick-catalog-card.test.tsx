@@ -168,4 +168,47 @@ describe('PodQuickCatalogCard', () => {
       await screen.findByRole('button', { name: 'Samsung' })
     ).toBeInTheDocument();
   });
+
+  it('uses server-preloaded initialBrands on mount and clears search errors when filter is cleared', async () => {
+    const nineBrands = Array.from({ length: 9 }, (_, i) => ({
+      id: `brand-${i}`,
+      label: i === 0 ? 'Tecno' : `Brand ${i}`,
+      subtitle: null,
+      isActive: true,
+    }));
+    mocks.searchPodTargets.mockRejectedValueOnce(new Error('network error'));
+
+    render(
+      <PodQuickCatalogCard
+        merchantId="merchant-1"
+        state={BASE_STATE}
+        initialBrands={nineBrands}
+        busy={false}
+        onAllowAllProducts={vi.fn()}
+        onSwitchToSelectedOnly={vi.fn()}
+        onToggleBrandAllow={vi.fn()}
+        onAddException={vi.fn()}
+        onOpenRuleEditor={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole('button', { name: 'Tecno' })).toBeInTheDocument();
+    expect(mocks.searchPodTargets).not.toHaveBeenCalled();
+
+    const searchInput = screen.getByRole('searchbox', {
+      name: /filter brands/i,
+    });
+    fireEvent.change(searchInput, { target: { value: 'xyz' } });
+    expect(
+      await screen.findByText(/couldn't load brands/i)
+    ).toBeInTheDocument();
+
+    fireEvent.change(searchInput, { target: { value: '' } });
+    await waitFor(() => {
+      expect(
+        screen.queryByText(/couldn't load brands/i)
+      ).not.toBeInTheDocument();
+    });
+    expect(screen.getByRole('button', { name: 'Tecno' })).toBeInTheDocument();
+  });
 });

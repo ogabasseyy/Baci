@@ -5,37 +5,16 @@ import { useGiglSavedDeliveryAddress } from '@/hooks/orders/useGiglSavedDelivery
 import { useOrderGiglPreviewPrefetch } from '@/hooks/orders/useOrderGiglPreviewPrefetch';
 import { useOrderGiglShipping } from '@/hooks/orders/useOrderGiglShipping';
 import type { Merchant } from '@/hooks/useMerchant';
-import { canEditOrderGiglAddress } from '@/lib/order-gigl-address-save-plan';
+import {
+  canEditOrderGiglAddress,
+  hasExplicitForeignCountry,
+} from '@/lib/order-gigl-address-save-plan';
 import { toCompleteOrderGiglReceiver } from '@/lib/order-gigl-shipping-state';
 import { getOrderGiglShippingVisibility } from '@/lib/order-gigl-shipping-visibility';
 import {
   getOrderGiglInitialAddress,
   type ShipmentCompletionMode,
 } from '@/lib/order-shipment';
-
-function hasExplicitForeignShippingCountry(shippingAddress: unknown) {
-  if (
-    !shippingAddress ||
-    typeof shippingAddress !== 'object' ||
-    Array.isArray(shippingAddress)
-  ) {
-    return false;
-  }
-  const address = shippingAddress as {
-    country?: unknown;
-    countryCode?: unknown;
-    country_code?: unknown;
-  };
-  return [address.country, address.countryCode, address.country_code].some(
-    (value) => {
-      const normalized =
-        typeof value === 'string' ? value.trim().toLowerCase() : '';
-      return (
-        Boolean(normalized) && !['ng', 'nga', 'nigeria'].includes(normalized)
-      );
-    }
-  );
-}
 
 interface UseOrderDetailsGiglShippingParams {
   giglEligible: boolean;
@@ -128,7 +107,7 @@ export function useOrderDetailsGiglShipping({
   // mutates the order; confirmation saves the destination first.
   const previewReceiver =
     suggestedReceiver &&
-    !hasExplicitForeignShippingCountry(order?.shipping_address) &&
+    !hasExplicitForeignCountry(order?.shipping_address) &&
     (!countryNeedsReview || isValidNigerianPhone(savedAddress?.phone ?? ''))
       ? suggestedReceiver
       : undefined;

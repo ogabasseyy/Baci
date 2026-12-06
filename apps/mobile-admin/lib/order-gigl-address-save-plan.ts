@@ -46,10 +46,14 @@ function trimmed(value: unknown) {
   return typeof value === 'string' ? value.trim() : '';
 }
 
-export function hasExplicitForeignCountry(record: Record<string, unknown>) {
+export function hasExplicitForeignCountry(value: unknown) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return false;
+  }
+  const record = value as Record<string, unknown>;
   return [record.country, record.countryCode, record.country_code].some(
-    (value) => {
-      const normalized = trimmed(value).toLowerCase();
+    (entry) => {
+      const normalized = trimmed(entry).toLowerCase();
       return (
         Boolean(normalized) && !['ng', 'nga', 'nigeria'].includes(normalized)
       );

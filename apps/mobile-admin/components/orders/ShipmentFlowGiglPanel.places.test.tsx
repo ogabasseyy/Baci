@@ -55,6 +55,20 @@ vi.mock('react-native-google-places-autocomplete', () => ({
       >
         Pick place
       </button>
+      <button
+        type="button"
+        onClick={() =>
+          onPress(
+            { description: '5 Broad Street' },
+            {
+              address_components: undefined,
+              geometry: { location: { lat: Number.NaN, lng: 'bad' } },
+            }
+          )
+        }
+      >
+        Pick place with malformed details
+      </button>
     </>
   ),
 }));
@@ -375,5 +389,18 @@ describe('ShipmentFlowGiglPanel places autocomplete', () => {
         name: 'Deliver to 12 Lagos Street, Lagos, Ikeja',
       })
     ).toBeTruthy();
+  });
+
+  it('handles malformed Places details without forwarding invalid coordinates', () => {
+    vi.stubEnv('EXPO_PUBLIC_GOOGLE_MAPS_API_KEY', 'key');
+    render(<ShipmentFlowGiglPanel {...props} />);
+    fireEvent.click(screen.getByText('Pick place with malformed details'));
+    expect(props.onPlaceSelect).toHaveBeenCalledWith({
+      address: '5 Broad Street',
+      city: '',
+      state: '',
+      latitude: undefined,
+      longitude: undefined,
+    });
   });
 });

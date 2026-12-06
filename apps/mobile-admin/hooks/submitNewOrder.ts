@@ -15,7 +15,10 @@ import type {
 import { getManualOrderDocumentDates } from '@/lib/manual-order-document-dates';
 import { generateOrderNumber } from '@/lib/manual-order-number';
 import { createManualOrderWithItems } from '@/lib/manual-order-persistence';
-import { validateOrderDate } from '@/lib/manual-order-validation';
+import {
+  sanitizeCoordinates,
+  validateOrderDate,
+} from '@/lib/manual-order-validation';
 import { normalizeMerchantCurrency } from '@/lib/merchant-currency';
 import {
   sanitizeAddress,
@@ -143,8 +146,7 @@ export async function submitNewOrder({
           country: sanitizeText(customer.country ?? '', 100),
           countryCode: sanitizeText(customer.countryCode ?? '', 10),
           postalCode: sanitizeText(customer.postalCode ?? '', 30),
-          latitude: customer.latitude,
-          longitude: customer.longitude,
+          ...sanitizeCoordinates(customer.latitude, customer.longitude),
         }
       : {
           address: sanitizeAddress(deliveryInfo.address),
@@ -155,8 +157,7 @@ export async function submitNewOrder({
           country: sanitizeText(deliveryInfo.country ?? '', 100),
           countryCode: sanitizeText(deliveryInfo.countryCode ?? '', 10),
           postalCode: sanitizeText(deliveryInfo.postalCode ?? '', 30),
-          latitude: deliveryInfo.latitude,
-          longitude: deliveryInfo.longitude,
+          ...sanitizeCoordinates(deliveryInfo.latitude, deliveryInfo.longitude),
         };
     const validatedBranchId = await validateSelectedBranch(
       selectedBranchId,

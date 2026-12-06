@@ -170,11 +170,7 @@ export function ShipmentFlowGiglAddress({
             countryCode={addressDraft.countryCode}
             disabled={loading}
             onSearchChange={(text) => onAddressFieldChange('address', text)}
-            restrictToNigeria={
-              !hasExplicitForeignCountry(
-                addressDraft as Record<string, unknown>
-              )
-            }
+            restrictToNigeria={!hasExplicitForeignCountry(addressDraft)}
             onSelect={(place) => {
               const latitude = Number.parseFloat(place.latitude);
               const longitude = Number.parseFloat(place.longitude);

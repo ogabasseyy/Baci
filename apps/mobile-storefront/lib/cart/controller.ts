@@ -141,7 +141,7 @@ export function createNativeCartController(
     if (pending) {
       const recovered = await coordinator.recover();
       if (recovered) {
-        await acceptRecovered(pending.operationId, recovered, accept);
+        await acceptRecovered(pending, recovered, accept);
         // Idempotency receipts can describe an older version than another device now sees.
         const current = await options.client.context();
         assertCurrent();
@@ -243,6 +243,7 @@ export function createNativeCartController(
       incoming = next;
     },
     getLegacy: options.getLegacy,
+    merchantId: options.merchantId,
     newOperationId: options.newOperationId,
     onMergeConflicts: options.onMergeConflicts,
     refresh,

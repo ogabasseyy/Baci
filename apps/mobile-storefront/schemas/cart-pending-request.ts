@@ -100,6 +100,17 @@ const accountLink = z.object({
     .max(20)
     .optional(),
 });
+export const exclusiveOfferRecoverySchema = z.object({
+  productId: z.uuid(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  catalogUnitPriceMinor: z.number().int().nonnegative(),
+  offeredUnitPriceMinor: z.number().int().nonnegative(),
+  discounted: z.boolean(),
+  beforeLineIds: z.array(z.string().min(1)).max(40),
+});
+export type ExclusiveOfferRecoveryMeta = z.infer<
+  typeof exclusiveOfferRecoverySchema
+>;
 export const pendingCartBodySchema = z.discriminatedUnion('kind', [
   z.object({
     kind: z.literal('account'),
@@ -126,6 +137,7 @@ export const pendingCartBodySchema = z.discriminatedUnion('kind', [
       expectedVersion: z.number().int().min(1),
       command,
     }),
+    exclusiveOffer: exclusiveOfferRecoverySchema.optional(),
   }),
 ]);
 export type PendingCartBody = z.infer<typeof pendingCartBodySchema>;

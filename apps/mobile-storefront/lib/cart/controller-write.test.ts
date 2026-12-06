@@ -470,7 +470,15 @@ describe('createNativeCartWrite', () => {
           negotiatedUnitPriceMinor: 9_800_001,
           negotiationStatus: 'accepted',
         },
-      })
+      }),
+      {
+        productId: 'p-1',
+        currency: 'NGN',
+        catalogUnitPriceMinor: 10_000_000,
+        offeredUnitPriceMinor: 9_800_001,
+        discounted: true,
+        beforeLineIds: [],
+      }
     );
   });
 
@@ -833,5 +841,95 @@ describe('createNativeCartWrite', () => {
 
     await write.acceptRecovered('unrelated-op', before, fallbackAccept);
     expect(fallbackAccept).toHaveBeenCalledWith(before);
+  });
+
+  it('validates cold-start persisted exclusive metadata in acceptRecovered when tracker is empty', async () => {
+    const cartUuid = '22222222-2222-4222-8222-222222222222';
+    const productUuid = '44444444-4444-4444-8444-444444444444';
+    const base = { ...snapshot, cartId: cartUuid, currency: 'NGN' };
+    const normalized = {
+      ...base,
+      version: 4,
+      lines: [
+        ...base.lines,
+        {
+          id: 'offer-line',
+          item: { productId: productUuid },
+          quantity: 1,
+          catalogUnitPriceMinor: 10_000_000,
+          unitPriceMinor: 10_000_000,
+          lineTotalMinor: 10_000_000,
+          negotiatedUnitPriceMinor: 9_800_000,
+          negotiationStatus: 'pending' as const,
+        },
+      ],
+    };
+    const accepted = {
+      ...base,
+      version: 4,
+      lines: [
+        ...base.lines,
+        {
+          id: 'offer-line',
+          item: { productId: productUuid },
+          quantity: 1,
+          catalogUnitPriceMinor: 10_000_000,
+          unitPriceMinor: 9_800_000,
+          lineTotalMinor: 9_800_000,
+          negotiatedUnitPriceMinor: 9_800_000,
+          negotiationStatus: 'accepted' as const,
+        },
+      ],
+    };
+    const restored = { ...base, version: 5 };
+    const command = jest.fn(async () => restored);
+    const fallbackAccept = jest.fn(async () => {});
+    const { deps, write } = makeWrite({
+      merchantId: base.merchantId,
+      coordinator: { command },
+    });
+    const pending = {
+      operationId: 'cold-op',
+      body: {
+        kind: 'command',
+        cartId: cartUuid,
+        input: {
+          operationId: 'cold-op',
+          expectedVersion: 3,
+          command: {
+            type: 'add',
+            item: { productId: productUuid },
+            quantity: 1,
+            negotiatedUnitPriceMinor: 9_800_000,
+            negotiationStatus: 'accepted',
+          },
+        },
+        exclusiveOffer: {
+          productId: productUuid,
+          currency: 'NGN',
+          catalogUnitPriceMinor: 10_000_000,
+          offeredUnitPriceMinor: 9_800_000,
+          discounted: true,
+          beforeLineIds: ['line-1'],
+        },
+      },
+    };
+
+    await expect(
+      write.acceptRecovered(pending, normalized as never, fallbackAccept)
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(command).toHaveBeenCalledWith(
+      cartUuid,
+      expect.objectContaining({
+        expectedVersion: 4,
+        command: { type: 'remove', lineId: 'offer-line' },
+      })
+    );
+    expect(deps.accept).toHaveBeenCalledWith(restored);
+    expect(fallbackAccept).not.toHaveBeenCalled();
+
+    await write.acceptRecovered(pending, accepted as never, fallbackAccept);
+    expect(deps.accept).toHaveBeenCalledWith(accepted);
+    expect(fallbackAccept).not.toHaveBeenCalled();
   });
 });

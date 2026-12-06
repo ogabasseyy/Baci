@@ -5,6 +5,7 @@ import {
   fetchSharedCartSnapshot,
   sendSharedCartCommand,
 } from './shared-cart-client';
+import { MAX_CONFLICT_ATTEMPTS } from './shared-cart-display';
 import type { createCartProvisioning } from './shared-cart-provisioning';
 import type { createCartSnapshotActions } from './shared-cart-snapshots';
 import type {
@@ -92,7 +93,8 @@ async function cleanUpSantaAdd(
   context: ReconcileContext,
   generation: number,
   entry: SharedCartPendingEntry,
-  cleanup: SharedCartSantaCleanup
+  cleanup: SharedCartSantaCleanup,
+  refenceCount = 0
 ): Promise<void> {
   const { receipt, line, cookieEpoch } = cleanup;
   const { merchantSlug } = context;
@@ -110,10 +112,11 @@ async function cleanUpSantaAdd(
           !ownsCleanupLine(latest, cleanup)))
     );
   };
-  const refenceCleanup = (snapshot: CartSnapshot | null) => {
+  const refenceCleanup = (
+    snapshot: CartSnapshot | null
+  ): Promise<void> | null => {
     const latest = context.stateRef.current.confirmed;
     if (
-      cleanup.refenced ||
       !snapshot ||
       !sameCart(snapshot, receipt) ||
       snapshot.state !== 'active' ||
@@ -124,13 +127,30 @@ async function cleanUpSantaAdd(
       return null;
     const unchanged = findUnchangedCartLine(snapshot, receipt, line);
     if (!unchanged) return null;
-    return cleanUpSantaAdd(context, generation, entry, {
+    const nextCleanup: SharedCartSantaCleanup = {
       ...cleanup,
       line: unchanged,
       operationId: crypto.randomUUID(),
       receipt: snapshot,
-      refenced: true,
-    });
+    };
+    if (refenceCount >= MAX_CONFLICT_ATTEMPTS) {
+      rejectSantaAdd(
+        context,
+        generation,
+        entry,
+        snapshot,
+        snapshot,
+        nextCleanup
+      );
+      return Promise.resolve();
+    }
+    return cleanUpSantaAdd(
+      context,
+      generation,
+      entry,
+      nextCleanup,
+      refenceCount + 1
+    );
   };
   const finish = (current: CartSnapshot | null, retryable = false) =>
     rejectSantaAdd(

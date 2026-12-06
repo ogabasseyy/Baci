@@ -1,5 +1,9 @@
 import { type CartSnapshot, findUnchangedCartLine } from '@baci/shared/cart';
 import { exactSantaMinorUnits } from '@baci/shared/lib';
+import {
+  type ExclusiveOfferRecoveryMeta,
+  pendingCartBodySchema,
+} from '@/schemas/cart-pending-request';
 import type { CartItem } from '@/stores/cart-store.types';
 import type { createCartCommandCoordinator } from './command-coordinator';
 import { NativeCartError } from './shared-cart-client';
@@ -9,6 +13,14 @@ export const MAX_TRANSIENT_CLEANUP_RETRIES = 2;
 export interface ExclusiveSantaAddOffer {
   item: Omit<CartItem, 'id'>;
   currency: string;
+}
+
+export interface ExclusiveSantaBeforeFence {
+  cartId: string;
+  merchantId: string;
+  version: number;
+  lineIds: readonly string[];
+  hasProduct: boolean;
 }
 
 export interface ExclusiveSantaAddDeps {
@@ -27,6 +39,56 @@ export function isTransientCleanupError(error: unknown): boolean {
       error.code === 'temporarily_unavailable' ||
       error.code === 'rate_limited')
   );
+}
+
+/** Builds durable recovery metadata persisted alongside an exclusive Santa add command. */
+export function buildExclusiveOfferRecoveryMeta(
+  offer: ExclusiveSantaAddOffer,
+  before: CartSnapshot
+): ExclusiveOfferRecoveryMeta | null {
+  const catalogUnitPriceMinor = exactSantaMinorUnits(offer.item.price);
+  const offeredUnitPriceMinor = exactSantaMinorUnits(
+    offer.item.negotiatedPrice ?? offer.item.price
+  );
+  if (catalogUnitPriceMinor === null || offeredUnitPriceMinor === null) {
+    return null;
+  }
+  return {
+    productId: offer.item.product_id,
+    currency: offer.currency,
+    catalogUnitPriceMinor,
+    offeredUnitPriceMinor,
+    discounted: offer.item.negotiatedPrice !== undefined,
+    beforeLineIds: before.lines.map((line) => line.id),
+  };
+}
+
+/** Extracts durable exclusive-add metadata and before-fence from a persisted pending body. */
+export function extractPersistedExclusiveAdd(
+  pendingBody: unknown,
+  merchantId: string
+): {
+  meta: ExclusiveOfferRecoveryMeta;
+  before: ExclusiveSantaBeforeFence;
+} | null {
+  const parsed = pendingCartBodySchema.safeParse(pendingBody);
+  if (
+    !parsed.success ||
+    parsed.data.kind !== 'command' ||
+    !parsed.data.exclusiveOffer
+  ) {
+    return null;
+  }
+  return {
+    meta: parsed.data.exclusiveOffer,
+    before: {
+      cartId: parsed.data.cartId,
+      merchantId,
+      version: parsed.data.input.expectedVersion,
+      lineIds: parsed.data.exclusiveOffer.beforeLineIds,
+      hasProduct: false,
+    },
+  };
 }
 
 /** Tracks in-flight exclusive Santa adds so deferred recovery still enforces offer terms. */
@@ -59,55 +121,63 @@ export function createExclusiveAddTracker() {
   };
 }
 
-/** Verifies an exclusive Santa add receipt against offer terms or runs compensating removal. */
-export async function acceptExclusiveSantaAdd(
-  deps: ExclusiveSantaAddDeps,
-  offer: ExclusiveSantaAddOffer,
-  before: CartSnapshot,
-  next: CartSnapshot
-): Promise<void> {
-  const { item, currency } = offer;
+function receiptMatchesExclusiveMeta(
+  next: CartSnapshot,
+  meta: ExclusiveOfferRecoveryMeta,
+  before: ExclusiveSantaBeforeFence
+) {
   const matching = next.lines.filter(
-    (line) => line.item.productId === item.product_id
+    (line) => line.item.productId === meta.productId
   );
   const added = matching[0];
-  // Only the next version of the same cart can prove that this add
-  // created the line. Refresh through the active session if in doubt.
   if (
     next.cartId !== before.cartId ||
     next.merchantId !== before.merchantId ||
-    next.currency !== currency ||
+    next.currency !== meta.currency ||
     next.version !== before.version + 1 ||
+    before.hasProduct ||
     matching.length !== 1 ||
     !added ||
-    before.lines.some(
-      (line) => line.id === added.id || line.item.productId === item.product_id
-    ) ||
+    before.lineIds.includes(added.id) ||
     next.lines.some((line) => line !== added && line.id === added.id)
   ) {
+    return { added: null, ownAdd: false, priceOk: false };
+  }
+  const receiptCatalogMinor =
+    added.catalogUnitPriceMinor ??
+    (meta.discounted ? undefined : added.unitPriceMinor);
+  const priceOk =
+    added.quantity === 1 &&
+    receiptCatalogMinor === meta.catalogUnitPriceMinor &&
+    added.unitPriceMinor === meta.offeredUnitPriceMinor &&
+    added.lineTotalMinor === meta.offeredUnitPriceMinor &&
+    !added.voucherToken &&
+    !added.voucherAwardId &&
+    (meta.discounted
+      ? added.negotiationStatus === 'accepted' &&
+        added.negotiatedUnitPriceMinor === meta.offeredUnitPriceMinor
+      : added.negotiationStatus === undefined &&
+        added.negotiatedUnitPriceMinor === undefined);
+  return { added, ownAdd: true, priceOk };
+}
+
+/** Verifies an exclusive Santa add receipt against durable or in-memory offer terms. */
+export async function acceptExclusiveSantaReceipt(
+  deps: ExclusiveSantaAddDeps,
+  meta: ExclusiveOfferRecoveryMeta,
+  before: ExclusiveSantaBeforeFence,
+  next: CartSnapshot
+): Promise<void> {
+  const { added, ownAdd, priceOk } = receiptMatchesExclusiveMeta(
+    next,
+    meta,
+    before
+  );
+  if (!ownAdd || !added) {
     await deps.refresh();
     throw new NativeCartError('invalid_item');
   }
-
-  const offeredMinor = exactSantaMinorUnits(item.negotiatedPrice ?? item.price);
-  const discounted = item.negotiatedPrice !== undefined;
-  const receiptCatalogMinor =
-    added.catalogUnitPriceMinor ??
-    (discounted ? undefined : added.unitPriceMinor);
-  if (
-    added.quantity === 1 &&
-    offeredMinor !== null &&
-    receiptCatalogMinor === exactSantaMinorUnits(item.price) &&
-    added.unitPriceMinor === offeredMinor &&
-    added.lineTotalMinor === offeredMinor &&
-    !added.voucherToken &&
-    !added.voucherAwardId &&
-    (discounted
-      ? added.negotiationStatus === 'accepted' &&
-        added.negotiatedUnitPriceMinor === offeredMinor
-      : added.negotiationStatus === undefined &&
-        added.negotiatedUnitPriceMinor === undefined)
-  ) {
+  if (priceOk) {
     await deps.accept(next);
     return;
   }
@@ -167,4 +237,32 @@ export async function acceptExclusiveSantaAdd(
     }
     throw new NativeCartError('invalid_item');
   }
+}
+
+/** Verifies an exclusive Santa add receipt against offer terms or runs compensating removal. */
+export async function acceptExclusiveSantaAdd(
+  deps: ExclusiveSantaAddDeps,
+  offer: ExclusiveSantaAddOffer,
+  before: CartSnapshot,
+  next: CartSnapshot
+): Promise<void> {
+  const meta = buildExclusiveOfferRecoveryMeta(offer, before);
+  if (!meta) {
+    await deps.refresh();
+    throw new NativeCartError('invalid_item');
+  }
+  return acceptExclusiveSantaReceipt(
+    deps,
+    meta,
+    {
+      cartId: before.cartId,
+      merchantId: before.merchantId,
+      version: before.version,
+      lineIds: before.lines.map((line) => line.id),
+      hasProduct: before.lines.some(
+        (line) => line.item.productId === offer.item.product_id
+      ),
+    },
+    next
+  );
 }

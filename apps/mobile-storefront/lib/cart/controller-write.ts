@@ -8,11 +8,15 @@ import type { SharedCartWrite } from '@/stores/shared-cart-writer';
 import type { createCartCommandCoordinator } from './command-coordinator';
 import {
   acceptExclusiveSantaAdd,
+  acceptExclusiveSantaReceipt,
+  buildExclusiveOfferRecoveryMeta,
   createExclusiveAddTracker,
+  extractPersistedExclusiveAdd,
   isTransientCleanupError,
   MAX_TRANSIENT_CLEANUP_RETRIES,
 } from './exclusive-santa-add';
 import { planNativeLegacyMerge } from './legacy-merge';
+import type { PendingCartRequest } from './pending-request';
 import { NativeCartError } from './shared-cart-client';
 import { nativeWriteCommand } from './write-command';
 
@@ -25,6 +29,7 @@ export interface NativeCartWriteDeps {
   getIncoming(): CartSnapshot | null;
   setIncoming(next: CartSnapshot | null): void;
   getLegacy(): { items: CartItem[] };
+  merchantId?: string;
   newOperationId(): string;
   onMergeConflicts?(items: CartItemIdentity[], reason?: string): void;
   refresh(): Promise<void>;
@@ -36,10 +41,16 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
   const exclusiveAddTracker = createExclusiveAddTracker();
 
   async function acceptRecovered(
-    operationId: string,
+    pendingOrOperationId:
+      | string
+      | Pick<PendingCartRequest, 'operationId' | 'body'>,
     recovered: CartSnapshot,
     fallbackAccept: (next: CartSnapshot) => Promise<void>
   ): Promise<void> {
+    const operationId =
+      typeof pendingOrOperationId === 'string'
+        ? pendingOrOperationId
+        : pendingOrOperationId.operationId;
     const tracked = exclusiveAddTracker.consume(operationId);
     if (tracked) {
       await acceptExclusiveSantaAdd(
@@ -49,6 +60,21 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         recovered
       );
       return;
+    }
+    if (typeof pendingOrOperationId !== 'string') {
+      const persisted = extractPersistedExclusiveAdd(
+        pendingOrOperationId.body,
+        deps.merchantId ?? recovered.merchantId
+      );
+      if (persisted) {
+        await acceptExclusiveSantaReceipt(
+          deps,
+          persisted.meta,
+          persisted.before,
+          recovered
+        );
+        return;
+      }
     }
     await fallbackAccept(recovered);
   }
@@ -130,11 +156,21 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
             activeOpId = operationId;
             exclusiveAddTracker.track(operationId, exclusiveAdd, current);
           }
-          next = await deps.coordinator.command(current.cartId, {
+          const recoveryMeta = exclusiveAdd
+            ? buildExclusiveOfferRecoveryMeta(exclusiveAdd, current)
+            : null;
+          const payload = {
             operationId,
             expectedVersion: current.version,
             command: nextCommand,
-          });
+          };
+          next = recoveryMeta
+            ? await deps.coordinator.command(
+                current.cartId,
+                payload,
+                recoveryMeta
+              )
+            : await deps.coordinator.command(current.cartId, payload);
           if (!exclusiveAdd) await deps.accept(next);
         }
       } catch (error) {

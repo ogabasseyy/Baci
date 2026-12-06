@@ -1,8 +1,10 @@
 import type { CartSnapshot } from '@baci/shared/cart';
 import {
   acceptExclusiveSantaAdd,
+  buildExclusiveOfferRecoveryMeta,
   createExclusiveAddTracker,
   type ExclusiveSantaAddOffer,
+  extractPersistedExclusiveAdd,
   isTransientCleanupError,
 } from './exclusive-santa-add';
 import { NativeCartError } from './shared-cart-client';
@@ -140,5 +142,71 @@ describe('acceptExclusiveSantaAdd', () => {
     ).rejects.toMatchObject({ code: 'invalid_item' });
 
     expect(deps.accept).toHaveBeenCalledWith(restored);
+  });
+});
+
+describe('persisted exclusive recovery metadata helpers', () => {
+  const validCartId = '22222222-2222-4222-8222-222222222222';
+  const validProductId = '44444444-4444-4444-8444-444444444444';
+
+  it('builds recovery metadata and extracts a validated cold-start fence', () => {
+    const meta = buildExclusiveOfferRecoveryMeta(
+      { ...offer, item: { ...offer.item, product_id: validProductId } },
+      before
+    );
+    expect(meta).toEqual({
+      productId: validProductId,
+      currency: 'NGN',
+      catalogUnitPriceMinor: 10_000_000,
+      offeredUnitPriceMinor: 9_800_000,
+      discounted: true,
+      beforeLineIds: ['line-1'],
+    });
+    expect(
+      extractPersistedExclusiveAdd(
+        {
+          kind: 'command',
+          cartId: validCartId,
+          input: {
+            operationId: 'op-1',
+            expectedVersion: 3,
+            command: {
+              type: 'add',
+              item: { productId: validProductId },
+              quantity: 1,
+            },
+          },
+          exclusiveOffer: meta,
+        },
+        'merchant-1'
+      )
+    ).toEqual({
+      meta,
+      before: {
+        cartId: validCartId,
+        merchantId: 'merchant-1',
+        version: 3,
+        lineIds: ['line-1'],
+        hasProduct: false,
+      },
+    });
+  });
+
+  it('returns null for non-exclusive or malformed pending bodies', () => {
+    expect(extractPersistedExclusiveAdd(null, 'merchant-1')).toBeNull();
+    expect(
+      extractPersistedExclusiveAdd(
+        {
+          kind: 'command',
+          cartId: validCartId,
+          input: {
+            operationId: 'op-1',
+            expectedVersion: 3,
+            command: { type: 'clear' },
+          },
+        },
+        'merchant-1'
+      )
+    ).toBeNull();
   });
 });

@@ -4,6 +4,7 @@ import type {
   CreateCartInput,
 } from '@baci/shared/cart';
 import {
+  type ExclusiveOfferRecoveryMeta,
   type PendingCartBody,
   pendingCartBodySchema,
 } from '@/schemas/cart-pending-request';
@@ -231,8 +232,19 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
   return {
     create: (input: CreateCartInput) =>
       serial(() => executeCart({ kind: 'create', input })),
-    command: (cartId: string, input: CartMutationInput) =>
-      serial(() => executeCart({ kind: 'command', cartId, input })),
+    command: (
+      cartId: string,
+      input: CartMutationInput,
+      exclusiveOffer?: ExclusiveOfferRecoveryMeta
+    ) =>
+      serial(() =>
+        executeCart({
+          kind: 'command',
+          cartId,
+          input,
+          ...(exclusiveOffer ? { exclusiveOffer } : {}),
+        })
+      ),
     redeem: (input: Extract<PendingCartBody, { kind: 'handoff' }>['input']) =>
       serial(() => execute({ kind: 'handoff', input })),
     linkAccount: (

@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T11:48:00Z",
-  "source_revision": "1d75019c62",
-  "evidence_digest": "placeholder",
-  "claims_digest": "placeholder",
-  "review_scope": "Source evidence only. Re-reviewed the mobile Admin shipping flow and its carrier and completion rules after keeping saved delivery recipient names and phones separate from buyer contact fields, clearing saved recipient overrides on locality/country/postal/pin edits, forwarding and cleaning postal codes across Places, draft, preview, and save paths, supporting manual country selection, and supporting imported address_line1/street fallbacks. Order identifiers can be saved in Step 1 before shipment and are available to the receipt flow. Preserves paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after default merchant-recorded enablement, Pay on Delivery dashboard server-component preload, and storefront auth/receipt updates from main. Existing capability claims and evidence levels are retained. Create Order waits for the selected customer's saved-address lookup when the order uses that address, while Edit Order skips automatic saved-address replacement so existing destination metadata is not partially overwritten. Failed lookups are visible and separately entered delivery addresses remain available.",
+  "reviewed_at": "2026-12-06T11:50:00Z",
+  "source_revision": "8f1964b5c80c5b56dbd6b7ed667d7a488faa9d83",
+  "evidence_digest": "fbf9c502431fabdb248dc8bde93291f3c751f4945dbbd5705c9741e052254520",
+  "claims_digest": "18d6f2462b7359547a3f22cb61c444cda839d723a891aca2f3a54bb23595c932",
+  "review_scope": "Source evidence only. Re-reviewed mobile Admin shipping and completion rules: kept saved recipient names/phones separate from buyer contacts, cleared stale recipient overrides and stale pins/postcodes on edits, preserved and normalized postal codes and manual country selection, and kept imported street fallbacks and Step 1 receipt identifiers. Preserves paid-order item changes after default enablement, invoice/receipt rendering, Pay on Delivery preload, and storefront auth/receipt updates from main. Existing capability claims retained. Create Order awaits saved-address lookup when used; Edit Order skips automatic replacement; failed lookups leave manual entry available.",
   "capabilities": [
     {
       "id": "payments",

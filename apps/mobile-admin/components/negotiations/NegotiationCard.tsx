@@ -2,8 +2,8 @@ import type { NegotiationCartLine, NegotiationItemInfo } from '@baci/shared';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, Text, View } from 'react-native';
 import { palette } from '@/constants/Colors';
-import { formatCurrency } from '@/lib/utils';
 import { formatNegotiationItemMeta } from './format-negotiation-item-meta';
+import { formatNegotiationPrice } from './format-negotiation-price';
 import { negotiationCardStyles as styles } from './NegotiationCard.styles';
 import { NegotiationCartSnapshot } from './NegotiationCartSnapshot';
 import { NegotiationContactActions } from './NegotiationContactActions';
@@ -61,16 +61,6 @@ interface NegotiationCardProps {
   onOpenEvidence: (evidenceUrl: string) => void | Promise<void>;
   onOpenExternalUrl: (url: string) => void | Promise<void>;
   onToggleCart: (id: string) => void;
-}
-
-function formatNegotiationPrice(amount: number, currency: string): string {
-  return formatCurrency(
-    amount,
-    {
-      minimumFractionDigits: Number.isInteger(amount) ? 0 : 2,
-    },
-    currency
-  );
 }
 
 export function NegotiationCard({

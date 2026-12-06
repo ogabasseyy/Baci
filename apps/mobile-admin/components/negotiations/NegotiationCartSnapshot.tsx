@@ -1,8 +1,8 @@
 import type { NegotiationCartLine } from '@baci/shared';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, Text, View } from 'react-native';
-import { formatCurrency } from '@/lib/utils';
 import { formatNegotiationItemMeta } from './format-negotiation-item-meta';
+import { formatNegotiationPrice } from './format-negotiation-price';
 import { negotiationCardStyles as styles } from './NegotiationCard.styles';
 import { NegotiationItemMetaChips } from './NegotiationItemMetaChips';
 
@@ -105,15 +105,7 @@ export function NegotiationCartSnapshot({
                   ) : null}
                 </View>
                 <Text style={[styles.cartLinePrice, { color: colors.text }]}>
-                  {formatCurrency(
-                    lineTotal,
-                    {
-                      minimumFractionDigits: Number.isInteger(lineTotal)
-                        ? 0
-                        : 2,
-                    },
-                    currency
-                  )}
+                  {formatNegotiationPrice(lineTotal, currency)}
                 </Text>
               </View>
             );

@@ -7,6 +7,8 @@ const CUSTOMER_LOOKUP_BATCH_SIZE = 20;
 
 async function loadCustomerBatches<T>(
   keys: string[],
+  merchantId: string,
+  lookupType: 'profile' | 'guest',
   lookup: (batch: string[]) => PromiseLike<{ data: T[] | null; error: unknown }>
 ) {
   const customers: T[] = [];
@@ -30,9 +32,22 @@ async function loadCustomerBatches<T>(
         }
       )
     );
-    for (const result of results) {
-      if (result.status === 'fulfilled') customers.push(...result.value);
-      else console.warn('Some negotiation customer names could not be loaded.');
+    for (const [index, result] of results.entries()) {
+      if (result.status === 'fulfilled') {
+        customers.push(...result.value);
+      } else {
+        const code: unknown = result.reason?.code;
+        console.warn('Some negotiation customer names could not be loaded.', {
+          merchantId,
+          lookupType,
+          batchIndex: i / CUSTOMER_LOOKUP_BATCH_SIZE + index,
+          errorCode:
+            typeof code === 'string' &&
+            /^(?:[0-9A-Z]{5}|PGRST[0-9]{3})$/.test(code)
+              ? code
+              : undefined,
+        });
+      }
     }
   }
   return customers;
@@ -77,14 +92,14 @@ export async function loadNegotiationRequests(
     ),
   ];
   const [profiles, guests] = await Promise.all([
-    loadCustomerBatches(userIds, (batch) =>
+    loadCustomerBatches(userIds, merchantId, 'profile', (batch) =>
       supabase
         .from('customers')
         .select('user_id, full_name, first_name, last_name')
         .eq('merchant_id', merchantId)
         .in('user_id', batch)
     ),
-    loadCustomerBatches(guestEmails, (batch) =>
+    loadCustomerBatches(guestEmails, merchantId, 'guest', (batch) =>
       supabase
         .from('customers')
         .select('email, full_name, first_name, last_name')

@@ -211,12 +211,14 @@ export async function provisionOgabasseyPiggyvestInvoiceAccount({
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   sleep = defaultSleep,
 }: ProvisionOgabasseyPiggyvestInvoiceInput): Promise<OgabasseyPiggyvestInvoiceProvisionResult> {
-  if (
-    !isOgabasseyCheckoutPiggyvestInvoiceEnabled() ||
-    merchantId !== OGABASSEY_MERCHANT_ID ||
-    !trackingToken?.trim() ||
-    isPiggyvestKilled()
-  ) {
+  if (merchantId !== OGABASSEY_MERCHANT_ID || !trackingToken?.trim()) {
+    return { outcome: 'fallback' };
+  }
+  if (!isOgabasseyCheckoutPiggyvestInvoiceEnabled() || isPiggyvestKilled()) {
+    const existing = await readAccountStatus(supabase, orderId, trackingToken);
+    if (existing?.status === 'active') return toActiveResult(existing);
+    if (existing?.status === 'pending') return { outcome: 'pending' };
+    if (existing?.status === 'received') return { outcome: 'payment_received' };
     return { outcome: 'fallback' };
   }
   const config = getPiggyvestApiConfig();

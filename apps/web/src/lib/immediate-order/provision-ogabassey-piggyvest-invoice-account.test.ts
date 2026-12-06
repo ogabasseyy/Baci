@@ -46,18 +46,50 @@ describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
     vi.unstubAllEnvs();
   });
 
-  it('falls back to Paystack DVA by default when opt-in flag is not enabled', async () => {
+  it('falls back to Paystack DVA when opt-in flag is off and no PiggyVest account exists, but preserves an existing active account', async () => {
     vi.stubEnv('OGABASSEY_CHECKOUT_PIGGYVEST_INVOICE_ENABLED', '');
-    const rpc = vi.fn();
-    const result = await provisionOgabasseyPiggyvestInvoiceAccount({
-      supabase: { rpc },
-      merchantId: OGABASSEY_MERCHANT_ID,
-      orderId: ORDER_ID,
-      trackingToken: TOKEN,
-    });
+    const rpcNone = vi
+      .fn()
+      .mockResolvedValue({ data: { status: 'none' }, error: null });
+    expect(
+      await provisionOgabasseyPiggyvestInvoiceAccount({
+        supabase: { rpc: rpcNone },
+        merchantId: OGABASSEY_MERCHANT_ID,
+        orderId: ORDER_ID,
+        trackingToken: TOKEN,
+      })
+    ).toEqual({ outcome: 'fallback' });
+    expect(rpcNone).toHaveBeenCalledExactlyOnceWith(
+      'get_storefront_piggyvest_invoice_account_status',
+      { p_order_id: ORDER_ID, p_tracking_token: TOKEN }
+    );
 
-    expect(result).toEqual({ outcome: 'fallback' });
-    expect(rpc).not.toHaveBeenCalled();
+    const rpcActive = vi.fn().mockResolvedValue({
+      data: {
+        status: 'active',
+        account_number: '8012345678',
+        bank_name: 'Pocket',
+        account_name: 'Ogabassey Services/Ogabassey',
+        expires_at: '2026-12-06T03:00:00.000Z',
+      },
+      error: null,
+    });
+    expect(
+      await provisionOgabasseyPiggyvestInvoiceAccount({
+        supabase: { rpc: rpcActive },
+        merchantId: OGABASSEY_MERCHANT_ID,
+        orderId: ORDER_ID,
+        trackingToken: TOKEN,
+      })
+    ).toEqual({
+      outcome: 'active',
+      virtualAccount: {
+        account_number: '8012345678',
+        bank_name: 'Pocket',
+        account_name: 'Ogabassey Services/Ogabassey',
+      },
+      expiresAt: '2026-12-06T03:00:00.000Z',
+    });
   });
 
   it('falls back immediately for non-Ogabassey merchants without calling RPC', async () => {
@@ -73,8 +105,10 @@ describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('falls back when kill switch is active or config is missing', async () => {
-    const rpc = vi.fn();
+  it('falls back when kill switch is active or config is missing without requesting a new account', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValue({ data: { status: 'none' }, error: null });
     mocks.isPiggyvestKilled.mockReturnValueOnce(true);
     expect(
       await provisionOgabasseyPiggyvestInvoiceAccount({
@@ -94,7 +128,10 @@ describe('provisionOgabasseyPiggyvestInvoiceAccount', () => {
         trackingToken: TOKEN,
       })
     ).toEqual({ outcome: 'fallback' });
-    expect(rpc).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalledWith(
+      'request_storefront_piggyvest_invoice_account',
+      expect.anything()
+    );
   });
 
   it('falls back when order is ineligible (e.g. prepaid GIGL shipping)', async () => {

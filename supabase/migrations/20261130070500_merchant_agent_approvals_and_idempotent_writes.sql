@@ -2599,39 +2599,31 @@ BEGIN
       RAISE EXCEPTION 'product_not_owned' USING ERRCODE = '42501';
     END IF;
 
-    -- Fail closed on serialized inventory lines until IMEI unit selection is supported
+    -- Fail closed on serialized inventory lines (parent, selected variant, or hidden anchor)
+    -- until IMEI unit selection is supported in the assistant flow.
     IF COALESCE(v_prod.inventory_tracking_policy, 'off') <> 'off' THEN
       RAISE EXCEPTION 'serialized_item_requires_manual_order_screen' USING ERRCODE = '22023';
     END IF;
 
-    IF v_stock_item.variant_id IS NULL AND (
-      COALESCE(v_prod.has_variants, false) IS TRUE
-      OR EXISTS (
-        SELECT 1
-        FROM public.product_variants AS pv
-        WHERE pv.product_id = v_prod.id
-          AND pv.merchant_id = p_merchant_id
-          AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
-      )
-    ) THEN
-      RAISE EXCEPTION 'variant_required_for_product' USING ERRCODE = '22023';
-    END IF;
+    IF v_stock_item.variant_id IS NOT NULL THEN
+      SELECT pv.id, pv.stock_quantity, pv.inventory_tracking_policy
+      INTO v_variant
+      FROM public.product_variants AS pv
+      WHERE pv.id = v_stock_item.variant_id
+        AND pv.product_id = v_stock_item.product_id
+        AND pv.merchant_id = p_merchant_id
+        AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+      FOR UPDATE;
 
-    IF COALESCE(v_prod.manage_stock, true) IS TRUE THEN
-      IF v_stock_item.variant_id IS NOT NULL THEN
-        SELECT pv.id, pv.stock_quantity
-        INTO v_variant
-        FROM public.product_variants AS pv
-        WHERE pv.id = v_stock_item.variant_id
-          AND pv.product_id = v_stock_item.product_id
-          AND pv.merchant_id = p_merchant_id
-          AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
-        FOR UPDATE;
+      IF NOT FOUND THEN
+        RAISE EXCEPTION 'variant_not_owned' USING ERRCODE = '42501';
+      END IF;
 
-        IF NOT FOUND THEN
-          RAISE EXCEPTION 'variant_not_owned' USING ERRCODE = '42501';
-        END IF;
+      IF COALESCE(v_variant.inventory_tracking_policy, 'off') <> 'off' THEN
+        RAISE EXCEPTION 'serialized_item_requires_manual_order_screen' USING ERRCODE = '22023';
+      END IF;
 
+      IF COALESCE(v_prod.manage_stock, true) IS TRUE THEN
         IF COALESCE(v_variant.stock_quantity, 0) < v_stock_item.total_qty THEN
           RAISE EXCEPTION 'insufficient_stock' USING ERRCODE = '22023';
         END IF;
@@ -2655,7 +2647,32 @@ BEGIN
             updated_at = pg_catalog.now()
         WHERE id = v_prod.id
           AND merchant_id = p_merchant_id;
-      ELSE
+      END IF;
+    ELSE
+      IF COALESCE(v_prod.has_variants, false) IS TRUE
+         OR EXISTS (
+           SELECT 1
+           FROM public.product_variants AS pv
+           WHERE pv.product_id = v_prod.id
+             AND pv.merchant_id = p_merchant_id
+             AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+         ) THEN
+        RAISE EXCEPTION 'variant_required_for_product' USING ERRCODE = '22023';
+      END IF;
+
+      SELECT pv.id, pv.inventory_tracking_policy
+      INTO v_variant
+      FROM public.product_variants AS pv
+      WHERE pv.product_id = v_prod.id
+        AND pv.merchant_id = p_merchant_id
+        AND COALESCE(pv.is_inventory_anchor, false) IS TRUE
+      FOR UPDATE;
+
+      IF FOUND AND COALESCE(v_variant.inventory_tracking_policy, 'off') <> 'off' THEN
+        RAISE EXCEPTION 'serialized_item_requires_manual_order_screen' USING ERRCODE = '22023';
+      END IF;
+
+      IF COALESCE(v_prod.manage_stock, true) IS TRUE THEN
         IF COALESCE(v_prod.stock_quantity, v_prod.stock, 0) < v_stock_item.total_qty THEN
           RAISE EXCEPTION 'insufficient_stock' USING ERRCODE = '22023';
         END IF;

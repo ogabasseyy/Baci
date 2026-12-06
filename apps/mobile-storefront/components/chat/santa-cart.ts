@@ -134,8 +134,8 @@ function buildSantaCartItem(
     price: product.price,
     quantity: 1,
     image_url: product.image ?? undefined,
-    max_quantity:
-      product.manage_stock === false ? undefined : (product.stock ?? undefined),
+    max_quantity: 1,
+    isSantaOffer: true,
     negotiatedPrice: hasDiscount ? offer.grantedPrice : undefined,
     negotiationStatus: hasDiscount ? 'accepted' : undefined,
   };

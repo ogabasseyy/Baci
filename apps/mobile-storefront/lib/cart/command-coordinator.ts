@@ -42,11 +42,7 @@ interface CoordinatorOptions {
   };
 }
 // Definitive rejections prove this exact request did not commit, so its
-// key is released; uncertain outcomes keep the same request/key. Every
-// shared server rejection code except the two transient ones
-// (temporarily_unavailable, rate_limited) is non-retryable for the
-// identical request — replaying it would be rejected again and would
-// strand every later write behind pending_operation.
+// key is released; transient/indeterminate outcomes retain it.
 const definitiveServerCodes: ReadonlySet<string> = new Set<string>([
   'unauthorized',
   'merchant_unavailable',
@@ -60,10 +56,8 @@ const definitiveServerCodes: ReadonlySet<string> = new Set<string>([
   'merge_conflict',
   'too_many_lines',
   'handoff_consumed',
-  // Route-boundary proof failures are equally definitive for the
-  // identical request: the proof is gone or revoked, so replaying the
-  // saved receipt can only fail the same way and would strand every
-  // later write behind pending_operation.
+  // Only incomplete/indeterminate outcomes retain the receipt. Every other
+  // shared server or route-boundary proof error is definitive for this key.
   'missing_proof',
   'expired_proof',
   'invalid_proof',
@@ -112,7 +106,6 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
       body.exclusiveOffer &&
       !(Date.parse(body.exclusiveOffer.expiresAt) > Date.now())
     ) {
-      await receipts.clear(options.merchantId, request.operationId);
       throw new NativeCartError('invalid_item');
     }
     let result: Awaited<ReturnType<NativeCartClient['command']>> | undefined;
@@ -288,6 +281,13 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
         const ownerSubject = options.getOwnerSubject?.();
         if (!ownerSubject) throw new NativeCartError('unauthorized');
         return executeCart({ kind: 'account', ownerSubject, input });
+      }),
+    clearPending: (operationId: string) =>
+      serial(async () => {
+        const pending = await receipts.read(options.merchantId);
+        if (pending?.operationId !== operationId) return;
+        await assertActor(pending.actor);
+        await receipts.clear(options.merchantId, operationId);
       }),
     recover: () =>
       serial(async () => {

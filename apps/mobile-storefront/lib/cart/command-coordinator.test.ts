@@ -547,6 +547,9 @@ it('refuses to transmit an expired exclusiveOffer command on recover and enforce
     createCartCommandCoordinator(s.options).recover()
   ).rejects.toMatchObject({ code: 'invalid_item' });
   expect(s.client.command).not.toHaveBeenCalled();
+  expect(s.receipts.clear).not.toHaveBeenCalled();
+
+  await createCartCommandCoordinator(s.options).clearPending('expired-santa');
   expect(s.receipts.clear).toHaveBeenCalledWith(merchantId, 'expired-santa');
 
   s.receipts.clear.mockClear();

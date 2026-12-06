@@ -354,4 +354,41 @@ describe('canonical writer fencing', () => {
       release();
     }
   });
+
+  it('keeps local Santa offer lines pinned to one unit across quantity increases and subsequent ordinary adds', async () => {
+    useCartStore.setState({ items: [] });
+    const store = useCartStore.getState();
+    const added = store.addItem(
+      {
+        product_id: 'product-santa',
+        slug: 'phone',
+        name: 'Phone',
+        price: 100_000,
+        quantity: 1,
+        max_quantity: 1,
+        isSantaOffer: true,
+        negotiatedPrice: 98_000,
+        negotiationStatus: 'accepted',
+      },
+      { returnLocalLine: true }
+    );
+    if (!added) throw new Error('Expected added Santa item');
+    await store.updateQuantity(added.id, 4);
+    store.addItem({
+      product_id: 'product-santa',
+      slug: 'phone',
+      name: 'Phone',
+      price: 100_000,
+      quantity: 2,
+    });
+    const lines = useCartStore.getState().items;
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toMatchObject({
+      isSantaOffer: true,
+      quantity: 1,
+      negotiatedPrice: 98_000,
+    });
+    expect(lines[1]).toMatchObject({ quantity: 2 });
+    expect(lines[1]?.negotiatedPrice).toBeUndefined();
+  });
 });

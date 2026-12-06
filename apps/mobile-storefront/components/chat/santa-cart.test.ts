@@ -126,7 +126,8 @@ describe('Santa wish offer redemption', () => {
         quantity: 1,
         price: 950_000,
         image_url: 'https://img/iphone.jpg',
-        max_quantity: 5,
+        max_quantity: 1,
+        isSantaOffer: true,
         negotiatedPrice: 931_000,
         negotiationStatus: 'accepted',
       }),
@@ -297,7 +298,7 @@ describe('Santa wish offer redemption', () => {
 
     expect(await addSantaWishToCart(currentOffer())).toBe(true);
     expect(mockAddItem).toHaveBeenCalledWith(
-      expect.objectContaining({ max_quantity: undefined }),
+      expect.objectContaining({ isSantaOffer: true, max_quantity: 1 }),
       { returnLocalLine: true }
     );
   });

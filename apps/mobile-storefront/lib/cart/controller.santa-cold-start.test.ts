@@ -479,3 +479,53 @@ it('removes a pre-committed normalized Santa line without re-sending add when ex
     })
   );
 });
+
+it('retains an expired recovery receipt across a transient read failure and cleans up on retry', async () => {
+  const normalizedSnapshot = {
+    ...baseSnapshot,
+    version: 4,
+    lines: [
+      baseLine,
+      {
+        id: 'offer-line',
+        item: { productId: offeredProductId },
+        quantity: 1,
+        catalogUnitPriceMinor: 10_000_000,
+        unitPriceMinor: 10_000_000,
+        lineTotalMinor: 10_000_000,
+        negotiatedUnitPriceMinor: 9_800_000,
+        negotiationStatus: 'pending' as const,
+      },
+    ],
+  };
+  const cleanedSnapshot = { ...baseSnapshot, version: 5, lines: [baseLine] };
+  const { client, controller, publish, receipts } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody('2020-01-01T00:00:00.000Z'),
+  });
+  client.read
+    .mockRejectedValueOnce(new NativeCartError('temporarily_unavailable'))
+    .mockResolvedValueOnce({ cart: normalizedSnapshot });
+  client.command.mockResolvedValueOnce({ cart: cleanedSnapshot });
+
+  await expect(controller.refresh()).rejects.toMatchObject({
+    code: 'temporarily_unavailable',
+  });
+  expect(receipts.clear).not.toHaveBeenCalled();
+
+  await expect(controller.refresh()).rejects.toMatchObject({
+    code: 'invalid_item',
+  });
+  expect(client.command).toHaveBeenCalledTimes(1);
+  expect(client.command.mock.calls[0]?.[0]).toMatchObject({
+    expectedVersion: 4,
+    command: { type: 'remove', lineId: 'offer-line' },
+  });
+  expect(publish).toHaveBeenLastCalledWith(
+    cleanedSnapshot,
+    expect.objectContaining({
+      items: [expect.objectContaining({ id: 'line-1' })],
+    })
+  );
+});

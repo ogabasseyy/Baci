@@ -83,4 +83,37 @@ describe('cart-quantity-edit', () => {
     expect(next[0].quantity).toBe(3);
     expect(next[0].negotiatedPrice).toBeUndefined();
   });
+
+  it('pins Santa offer lines to one unit on quantity increases while permitting removal', () => {
+    const santaLine = {
+      ...line,
+      isSantaOffer: true,
+      quantity: 1,
+      negotiatedPrice: 98,
+      negotiationStatus: 'accepted',
+    } as CartItem;
+    expect(
+      probeQuantityEditApplied({
+        cart: [santaLine],
+        cartItemIdOrProductId: 'line-1',
+        quantity: 2,
+      })
+    ).toBe(false);
+    const unchanged = applyStorefrontCartQuantityEdit({
+      previousCart: [santaLine],
+      cartItemIdOrProductId: 'line-1',
+      quantity: 3,
+      wasGroupActive: false,
+    });
+    expect(unchanged[0]?.quantity).toBe(1);
+    expect(unchanged[0]?.negotiatedPrice).toBe(98);
+
+    const removed = applyStorefrontCartQuantityEdit({
+      previousCart: [santaLine],
+      cartItemIdOrProductId: 'line-1',
+      quantity: 0,
+      wasGroupActive: false,
+    });
+    expect(removed).toEqual([]);
+  });
 });

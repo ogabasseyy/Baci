@@ -56,6 +56,9 @@ export function probeQuantityEditApplied({
   const probeItem = cart[probeIndex];
   const probeMinimum = probeItem.minimum_order_quantity || 1;
   const probeQuantity = quantity < probeMinimum ? probeMinimum : quantity;
+  if (probeItem.isSantaOffer && probeQuantity > 1) {
+    return false;
+  }
   return !(
     'keepPrevious' in
     capUpdatedSimpleLineQuantity({
@@ -113,6 +116,9 @@ export function applyStorefrontCartQuantityEdit({
   const minimumOrderQuantity = item.minimum_order_quantity || 1;
   let nextQuantity =
     quantity < minimumOrderQuantity ? minimumOrderQuantity : quantity;
+  if (item.isSantaOffer && nextQuantity > 1) {
+    return previousCart;
+  }
   // Update-path caps (offer allocation + strict pool) live in
   // cart-stock-caps with the add-path rules.
   const capped = capUpdatedSimpleLineQuantity({

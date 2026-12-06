@@ -138,10 +138,15 @@ export function applyStorefrontCartLineAdd({
       offerId: normalizedOptions?.offerId,
       quizAwardId: normalizedOptions?.quizAwardId,
       quizVoucherToken: normalizedOptions?.quizVoucherToken,
-      ...(santaOffer && santaOffer.grantedPrice < productForCart.price
+      ...(santaOffer
         ? {
-            negotiatedPrice: santaOffer.grantedPrice,
-            negotiationStatus: 'accepted' as const,
+            isSantaOffer: true,
+            ...(santaOffer.grantedPrice < productForCart.price
+              ? {
+                  negotiatedPrice: santaOffer.grantedPrice,
+                  negotiationStatus: 'accepted' as const,
+                }
+              : { negotiationStatus: 'none' as const }),
           }
         : { negotiationStatus: 'none' as const }),
       hasAssurance: resolveAddedLineAssurance(

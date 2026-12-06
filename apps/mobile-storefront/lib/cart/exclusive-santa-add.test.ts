@@ -99,20 +99,58 @@ describe('reconcileExpiredExclusiveAdd', () => {
         },
       ],
     } as unknown as CartSnapshot;
-    const deps = makeDeps({ getSnapshot: () => accepted });
+    const clearPending = jest.fn(async () => {});
+    const pinSantaLine = jest.fn();
+    const deps = makeDeps({
+      coordinator: {
+        command: jest.fn(async () => before),
+        recover: jest.fn(async () => null),
+        clearPending,
+      },
+      pinSantaLine,
+      readLatest: jest.fn(async () => accepted),
+    });
     await expect(
-      reconcileExpiredExclusiveAdd(deps as never, meta, fence)
+      reconcileExpiredExclusiveAdd(deps as never, 'op-exp', meta, fence)
     ).resolves.toBe(true);
-    expect(deps.refresh).toHaveBeenCalledTimes(1);
+    expect(deps.accept).toHaveBeenCalledWith(accepted);
+    expect(clearPending).toHaveBeenCalledWith('op-exp');
+    expect(pinSantaLine).toHaveBeenCalledWith('offer-line');
     expect(deps.coordinator.command).not.toHaveBeenCalled();
   });
 
-  it('rejects with invalid_item when uncommitted on expiry', async () => {
-    const deps = makeDeps({ getSnapshot: () => before });
+  it('retains receipt without clearing when readLatest fails transiently', async () => {
+    const clearPending = jest.fn(async () => {});
+    const deps = makeDeps({
+      coordinator: {
+        command: jest.fn(async () => before),
+        recover: jest.fn(async () => null),
+        clearPending,
+      },
+      readLatest: jest.fn(async () => {
+        throw new NativeCartError('temporarily_unavailable');
+      }),
+    });
     await expect(
-      reconcileExpiredExclusiveAdd(deps as never, meta, fence)
+      reconcileExpiredExclusiveAdd(deps as never, 'op-exp', meta, fence)
+    ).rejects.toMatchObject({ code: 'temporarily_unavailable' });
+    expect(clearPending).not.toHaveBeenCalled();
+  });
+
+  it('rejects with invalid_item and clears pending when uncommitted on expiry', async () => {
+    const clearPending = jest.fn(async () => {});
+    const deps = makeDeps({
+      coordinator: {
+        command: jest.fn(async () => before),
+        recover: jest.fn(async () => null),
+        clearPending,
+      },
+      readLatest: jest.fn(async () => before),
+    });
+    await expect(
+      reconcileExpiredExclusiveAdd(deps as never, 'op-exp', meta, fence)
     ).rejects.toMatchObject({ code: 'invalid_item' });
-    expect(deps.refresh).toHaveBeenCalledTimes(1);
+    expect(clearPending).toHaveBeenCalledWith('op-exp');
     expect(deps.coordinator.command).not.toHaveBeenCalled();
   });
 });

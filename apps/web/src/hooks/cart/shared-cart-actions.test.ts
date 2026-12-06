@@ -857,3 +857,58 @@ it('preserves queue order when an item is added while the pre-clear snapshot che
     'prod-after-clear',
   ]);
 });
+
+it('pins Santa offer lines to one unit on updateQuantity while permitting removal', async () => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+  vi.mocked(fetchSharedCartSnapshot).mockResolvedValue({
+    ok: true,
+    warnings: [],
+    snapshot: snapshot({
+      lines: [
+        cartLine({
+          id: 'santa-line',
+          negotiatedUnitPriceMinor: 9800,
+          negotiationStatus: 'accepted',
+          quantity: 1,
+          unitPriceMinor: 9800,
+        }),
+      ],
+      version: 3,
+    }),
+  });
+  const { recordPinnedSantaLine } = await import('./santa-recovery-storage');
+  recordPinnedSantaLine(SLUG, CART_ID, 'santa-line');
+  const { result } = renderHook(() =>
+    useSharedCart({
+      merchantId: MERCHANT_ID,
+      merchantSlug: SLUG,
+      sessionGeneration: 1,
+    })
+  );
+  await waitFor(() => expect(result.current.cart).toHaveLength(1));
+
+  await act(async () => {
+    result.current.updateQuantity('santa-line', 3);
+  });
+  expect(sendSharedCartCommand).not.toHaveBeenCalled();
+
+  vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+    ok: true,
+    replayed: false,
+    snapshot: snapshot({ lines: [], version: 4 }),
+    warnings: [],
+  });
+  await act(async () => {
+    result.current.updateQuantity('santa-line', 0);
+  });
+  await waitFor(() =>
+    expect(vi.mocked(sendSharedCartCommand)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        command: { lineId: 'santa-line', type: 'remove' },
+      }),
+      SLUG
+    )
+  );
+  window.localStorage.clear();
+});

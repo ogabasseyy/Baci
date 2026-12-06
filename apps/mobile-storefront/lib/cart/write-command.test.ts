@@ -275,4 +275,29 @@ describe('exclusiveOffer add admission checks', () => {
       )
     ).toThrow(expect.objectContaining({ code: 'invalid_item' }));
   });
+
+  it('pins Santa offer lines to one unit on quantity edits while permitting removal', () => {
+    const pinned = new Set(['line-1']);
+    expect(
+      nativeWriteCommand(
+        { type: 'quantity', id: 'line-1', quantity: 2 },
+        snapshot(),
+        pinned
+      )
+    ).toBeNull();
+    expect(
+      nativeWriteCommand(
+        { type: 'quantity', id: 'line-1', quantity: 1 },
+        snapshot(),
+        pinned
+      )
+    ).toEqual({ type: 'set_quantity', lineId: 'line-1', quantity: 1 });
+    expect(
+      nativeWriteCommand(
+        { type: 'quantity', id: 'line-1', quantity: 0 },
+        snapshot(),
+        pinned
+      )
+    ).toEqual({ type: 'remove', lineId: 'line-1' });
+  });
 });

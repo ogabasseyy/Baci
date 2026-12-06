@@ -160,6 +160,7 @@ export function optimisticAddLine(
     condition: isCartCondition(options?.condition)
       ? options?.condition
       : undefined,
+    isSantaOffer: options?.santaOffer ? true : undefined,
     negotiatedPrice:
       attachments?.negotiatedUnitPriceMinor != null
         ? minorToMajor(attachments.negotiatedUnitPriceMinor)

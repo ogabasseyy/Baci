@@ -9,16 +9,18 @@ import type { createCartCommandCoordinator } from './command-coordinator';
 import {
   acceptExclusiveSantaAdd,
   acceptExclusiveSantaReceipt,
-  buildExclusiveOfferRecoveryMeta,
-  createExclusiveAddTracker,
-  extractPersistedExclusiveAdd,
-  extractPersistedSantaCleanup,
-  isExclusiveOfferExpired,
   isTransientCleanupError,
   MAX_TRANSIENT_CLEANUP_RETRIES,
   reconcileExpiredExclusiveAdd,
   resumeSantaCleanupAfterConflict,
 } from './exclusive-santa-add';
+import {
+  buildExclusiveOfferRecoveryMeta,
+  createExclusiveAddTracker,
+  extractPersistedExclusiveAdd,
+  extractPersistedSantaCleanup,
+  isExclusiveOfferExpired,
+} from './exclusive-santa-recovery';
 import { planNativeLegacyMerge } from './legacy-merge';
 import type { PendingCartRequest } from './pending-request';
 import { NativeCartError } from './shared-cart-client';
@@ -36,6 +38,9 @@ export interface NativeCartWriteDeps {
   merchantId?: string;
   newOperationId(): string;
   onMergeConflicts?(items: CartItemIdentity[], reason?: string): void;
+  pinSantaLine?(lineId: string): void;
+  pinnedSantaLineIds?: ReadonlySet<string>;
+  readLatest?(): Promise<CartSnapshot>;
   refresh(): Promise<void>;
   status(status: 'pending' | 'ready'): void;
 }
@@ -111,6 +116,7 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
           exclusiveAddTracker.clear(pending.operationId);
           return !(await reconcileExpiredExclusiveAdd(
             deps,
+            pending.operationId,
             add.meta,
             add.before
           ));
@@ -129,7 +135,11 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
     }
     let current = await deps.ensureCart();
     deps.status('pending');
-    const command = nativeWriteCommand(action, current);
+    const command = nativeWriteCommand(
+      action,
+      current,
+      deps.pinnedSantaLineIds
+    );
     if (!command) {
       deps.status('ready');
       return;
@@ -146,8 +156,6 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
           );
           return;
         } catch (error) {
-          // Cart-locked on clear may follow a just-completed order or an active
-          // checkout hold; swallow only once refreshed state confirms terminal.
           if (
             error instanceof NativeCartError &&
             error.code === 'cart_locked'
@@ -156,9 +164,6 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
             if (deps.getTerminal()) return;
             throw error;
           }
-          // Clear is idempotent against the current version, so a
-          // concurrent update is safely retried once after refresh,
-          // like every other native write.
           if (
             attempt > 0 ||
             !(error instanceof NativeCartError) ||
@@ -183,17 +188,16 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
     let recoveringPending = false;
     let activeOpId: string | null = null;
     const clearTracked = () => {
-      if (activeOpId) {
-        exclusiveAddTracker.clear(activeOpId);
-        activeOpId = null;
-      }
+      if (!activeOpId) return;
+      exclusiveAddTracker.clear(activeOpId);
+      activeOpId = null;
     };
     for (;;) {
       let next: CartSnapshot | null | undefined;
       try {
         const nextCommand = recoveringPending
           ? null
-          : nativeWriteCommand(action, current);
+          : nativeWriteCommand(action, current, deps.pinnedSantaLineIds);
         if (recoveringPending) {
           next = await deps.coordinator.recover();
         } else if (nextCommand) {
@@ -244,8 +248,7 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         continue;
       }
       clearTracked();
-      // Cleanup has its own version fence. A cleanup failure must never
-      // retry the original add.
+      // Cleanup uses its own version fence; never retry the add.
       if (exclusiveAdd) {
         if (next) {
           await acceptExclusiveSantaAdd(deps, exclusiveAdd, current, next);
@@ -283,11 +286,10 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         );
       throw new NativeCartError(plan.code);
     }
-    const lines = plan.lines;
     const result = await deps.coordinator.command(incoming.cartId, {
       operationId: deps.newOperationId(),
       expectedVersion: incoming.version,
-      command: { type: 'replace', lines },
+      command: { type: 'replace', lines: plan.lines },
     });
     deps.setIncoming(null);
     await deps.accept(result);

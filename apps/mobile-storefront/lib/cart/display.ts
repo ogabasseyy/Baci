@@ -58,7 +58,8 @@ export async function hydrateNativeCart(
   load: (
     merchantId: string,
     productId: string
-  ) => Promise<CartProductShell | null>
+  ) => Promise<CartProductShell | null>,
+  pinnedSantaLineIds?: ReadonlySet<string>
 ): Promise<{ items: CartItem[]; metadataReady: boolean }> {
   let metadataReady = true;
   const products = new Map<string, Promise<CartProductShell | null>>();
@@ -87,6 +88,10 @@ export async function hydrateNativeCart(
           ? loaded
           : null;
       if (!product) metadataReady = false;
+      const isSantaLine = Boolean(
+        pinnedSantaLineIds?.has(line.id) ||
+          (previous?.id === line.id && previous.isSantaOffer)
+      );
       return {
         id: line.id,
         product_id: line.item.productId,
@@ -105,6 +110,7 @@ export async function hydrateNativeCart(
             ? undefined
             : line.catalogUnitPriceMinor / 100,
         quantity: line.quantity,
+        ...(isSantaLine ? { isSantaOffer: true, max_quantity: 1 } : {}),
         negotiatedPrice:
           line.negotiatedUnitPriceMinor === undefined
             ? undefined

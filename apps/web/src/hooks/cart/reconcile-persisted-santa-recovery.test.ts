@@ -1,0 +1,216 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { reconcilePersistedWebSantaRecoveries } from './reconcile-persisted-santa-recovery';
+import {
+  hasPersistedWebSantaRecovery,
+  isPinnedSantaLine,
+  loadPersistedWebSantaRecoveries,
+  persistSantaCleanupState,
+  savePersistedWebSantaSent,
+} from './santa-recovery-storage';
+import {
+  fetchSharedCartSnapshot,
+  sendSharedCartCommand,
+} from './shared-cart-client';
+import {
+  createLocalStorageMock,
+  makeProviderCartLine,
+  makeProviderSnapshot,
+  PROVIDER_MERCHANT_ID,
+  PROVIDER_SLUG,
+} from './storefront-cart-provider.test-support';
+
+vi.mock('./shared-cart-client', () => ({
+  fetchSharedCartSnapshot: vi.fn(),
+  sendSharedCartCommand: vi.fn(),
+}));
+
+const storage = createLocalStorageMock();
+Object.defineProperty(window, 'localStorage', { value: storage });
+
+const cartId = 'cart-1';
+const verifiedLine = makeProviderCartLine({
+  catalogUnitPriceMinor: 10_000,
+  unitPriceMinor: 9800,
+  lineTotalMinor: 9800,
+  negotiatedUnitPriceMinor: 9800,
+  negotiationStatus: 'accepted',
+});
+const normalizedLine = makeProviderCartLine({
+  catalogUnitPriceMinor: 10_000,
+  unitPriceMinor: 10_000,
+  lineTotalMinor: 10_000,
+  negotiatedUnitPriceMinor: 9800,
+  negotiationStatus: 'pending',
+});
+
+describe('reconcilePersistedWebSantaRecoveries', () => {
+  beforeEach(() => {
+    storage.clear();
+    vi.clearAllMocks();
+  });
+
+  function saveSent() {
+    savePersistedWebSantaSent(PROVIDER_SLUG, {
+      kind: 'sent',
+      merchantId: PROVIDER_MERCHANT_ID,
+      cartId,
+      cookieEpoch: null,
+      operationId: 'op-sent',
+      before: {
+        cartId,
+        merchantId: PROVIDER_MERCHANT_ID,
+        currency: 'NGN',
+        version: 3,
+        lineIds: [],
+        hasProduct: false,
+      },
+      offer: {
+        productId: 'prod-1',
+        slug: 'phone',
+        name: 'Phone',
+        currency: 'NGN',
+        catalogPrice: 100,
+        grantedPrice: 98,
+        expiresAt: '2099-01-01T00:00:00.000Z',
+      },
+    });
+  }
+
+  it('pins the line and clears sent recovery when reload sees a verified Santa add', async () => {
+    saveSent();
+    const committed = makeProviderSnapshot({
+      cartId,
+      version: 4,
+      lines: [verifiedLine],
+    });
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      committed,
+      () => true,
+      null
+    );
+    expect(result).toBe(committed);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+    expect(isPinnedSantaLine(PROVIDER_SLUG, cartId, verifiedLine.id)).toBe(
+      true
+    );
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+  });
+
+  it('clears sent recovery without mutating when reload sees no commit', async () => {
+    saveSent();
+    const unchanged = makeProviderSnapshot({ cartId, version: 3, lines: [] });
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      unchanged,
+      () => true,
+      null
+    );
+    expect(result).toBe(unchanged);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+  });
+
+  it('removes a normalized Santa line found on reload after an interrupted add', async () => {
+    saveSent();
+    const committed = makeProviderSnapshot({
+      cartId,
+      version: 4,
+      lines: [normalizedLine],
+    });
+    const cleaned = makeProviderSnapshot({ cartId, version: 5, lines: [] });
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      snapshot: cleaned,
+      warnings: [],
+    });
+
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      committed,
+      () => true,
+      null
+    );
+    expect(result).toBe(cleaned);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+    expect(sendSharedCartCommand).toHaveBeenCalledWith(
+      expect.objectContaining({
+        expectedVersion: 4,
+        command: { type: 'remove', lineId: normalizedLine.id },
+      }),
+      PROVIDER_SLUG
+    );
+  });
+
+  it('re-fences persisted cleanup after an unrelated conflict and retains on transient failure', async () => {
+    const receipt = makeProviderSnapshot({
+      cartId,
+      version: 4,
+      lines: [normalizedLine],
+    });
+    const advanced = makeProviderSnapshot({
+      cartId,
+      version: 5,
+      lines: [
+        makeProviderCartLine({ id: 'other-line', item: { productId: 'p-2' } }),
+        normalizedLine,
+      ],
+    });
+    const cleaned = makeProviderSnapshot({
+      cartId,
+      version: 6,
+      lines: [
+        makeProviderCartLine({ id: 'other-line', item: { productId: 'p-2' } }),
+      ],
+    });
+    persistSantaCleanupState(PROVIDER_SLUG, {
+      operationId: 'op-clean-1',
+      cookieEpoch: null,
+      receipt,
+      line: normalizedLine,
+    });
+
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      code: 'temporarily_unavailable',
+      ok: false,
+      retryable: true,
+      snapshot: null,
+    });
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce({
+      code: 'temporarily_unavailable',
+      ok: false,
+      retryable: true,
+      snapshot: null,
+    });
+
+    const first = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      advanced,
+      () => true,
+      null
+    );
+    expect(first).toBe(advanced);
+    const retained = loadPersistedWebSantaRecoveries(PROVIDER_SLUG);
+    expect(retained).toHaveLength(1);
+    expect(retained[0]).toMatchObject({
+      kind: 'cleanup',
+      receipt: { version: 5 },
+    });
+
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      snapshot: cleaned,
+      warnings: [],
+    });
+    const second = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      advanced,
+      () => true,
+      null
+    );
+    expect(second).toBe(cleaned);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+  });
+});

@@ -20,7 +20,8 @@ export function snapshotInputLines(snapshot: CartSnapshot): CartInputLine[] {
 }
 export function nativeWriteCommand(
   action: SharedCartWrite,
-  snapshot: CartSnapshot
+  snapshot: CartSnapshot,
+  pinnedSantaLineIds?: ReadonlySet<string>
 ): CartCommand | null {
   if (action.type === 'add') {
     const offer = action.exclusiveOffer;
@@ -55,6 +56,7 @@ export function nativeWriteCommand(
     if (!snapshot.lines.some((line) => line.id === action.id)) return null;
     if (action.type === 'remove' || action.quantity <= 0)
       return { type: 'remove', lineId: action.id };
+    if (action.quantity > 1 && pinnedSantaLineIds?.has(action.id)) return null;
     return {
       type: 'set_quantity',
       lineId: action.id,

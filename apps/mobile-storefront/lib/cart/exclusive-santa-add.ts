@@ -8,28 +8,13 @@ import type { createCartCommandCoordinator } from './command-coordinator';
 import {
   buildExclusiveOfferRecoveryMeta,
   buildSantaCleanupRecoveryMeta,
-  createExclusiveAddTracker,
   type ExclusiveSantaAddOffer,
   type ExclusiveSantaBeforeFence,
-  extractPersistedExclusiveAdd,
-  extractPersistedSantaCleanup,
-  isExclusiveOfferExpired,
   type PersistedSantaCleanup,
 } from './exclusive-santa-recovery';
 import { NativeCartError } from './shared-cart-client';
 
-export {
-  buildExclusiveOfferRecoveryMeta,
-  buildSantaCleanupRecoveryMeta,
-  createExclusiveAddTracker,
-  type ExclusiveSantaAddOffer,
-  type ExclusiveSantaBeforeFence,
-  extractPersistedExclusiveAdd,
-  extractPersistedSantaCleanup,
-  isExclusiveOfferExpired,
-  type PersistedSantaCleanup,
-};
-
+export type { ExclusiveSantaAddOffer };
 export const MAX_TRANSIENT_CLEANUP_RETRIES = 2;
 export const MAX_CLEANUP_CONFLICT_RETRIES = 3;
 
@@ -40,10 +25,15 @@ export interface ExclusiveSantaAddDeps {
     'command' | 'recover'
   > &
     Partial<
-      Pick<ReturnType<typeof createCartCommandCoordinator>, 'stageCommand'>
+      Pick<
+        ReturnType<typeof createCartCommandCoordinator>,
+        'clearPending' | 'stageCommand'
+      >
     >;
   getSnapshot(): CartSnapshot | null;
   newOperationId(): string;
+  pinSantaLine?(lineId: string): void;
+  readLatest?(): Promise<CartSnapshot>;
   refresh(): Promise<void>;
 }
 
@@ -200,24 +190,34 @@ async function runSantaCleanupLoop(
 /** Reconciles an expired persisted exclusive Santa add without re-transmitting it. */
 export async function reconcileExpiredExclusiveAdd(
   deps: ExclusiveSantaAddDeps,
+  operationId: string,
   meta: ExclusiveOfferRecoveryMeta,
   before: ExclusiveSantaBeforeFence
 ): Promise<boolean> {
-  await deps.refresh();
-  const latest = deps.getSnapshot();
-  if (latest) {
-    const { added, ownAdd, priceOk } = receiptMatchesExclusiveMeta(
-      latest,
-      meta,
-      before
-    );
-    if (ownAdd && priceOk) {
-      return true;
-    }
-    if (ownAdd && !priceOk && added) {
-      await runSantaCleanupLoop(deps, before.cartId, latest, added, true);
-    }
+  let latest: CartSnapshot | null;
+  if (deps.readLatest) {
+    latest = await deps.readLatest();
+  } else {
+    await deps.refresh();
+    latest = deps.getSnapshot();
   }
+  if (!latest) throw new NativeCartError('temporarily_unavailable');
+  const { added, ownAdd, priceOk } = receiptMatchesExclusiveMeta(
+    latest,
+    meta,
+    before
+  );
+  if (ownAdd && priceOk && added) {
+    deps.pinSantaLine?.(added.id);
+    await deps.accept(latest);
+    await deps.coordinator.clearPending?.(operationId);
+    return true;
+  }
+  await deps.coordinator.clearPending?.(operationId);
+  if (ownAdd && !priceOk && added) {
+    await runSantaCleanupLoop(deps, before.cartId, latest, added, true);
+  }
+  await deps.accept(latest);
   throw new NativeCartError('invalid_item');
 }
 
@@ -260,6 +260,7 @@ export async function acceptExclusiveSantaReceipt(
     throw new NativeCartError('invalid_item');
   }
   if (priceOk) {
+    deps.pinSantaLine?.(added.id);
     await deps.accept(next);
     return;
   }

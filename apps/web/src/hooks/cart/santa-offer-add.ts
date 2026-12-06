@@ -6,16 +6,20 @@ import {
 } from '@baci/shared/lib';
 import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import type { Product } from '@/lib/products';
-import { isCartCookieEpochCurrent } from './cart-cross-tab-lock';
 import type { AddToCartOptions } from './cart-types';
+import {
+  createSentSantaRecovery,
+  prepareSentSantaReplay,
+} from './santa-sent-recovery';
 import type { SharedCartFetchResult } from './shared-cart-client-types';
 import { isTerminalCart } from './shared-cart-queue';
 import type {
-  SharedCartAction,
   SharedCartIntent,
   SharedCartPendingEntry,
   SharedCartSantaSent,
 } from './shared-cart-state';
+
+export { createSentSantaRecovery, prepareSentSantaReplay };
 
 export function resolveSantaMerchantCurrency(
   merchant:
@@ -204,93 +208,4 @@ export function rejectSantaOffer(
 ): void {
   if (entry.intent.kind === 'add' && isCurrent())
     entry.intent.options?.santaOffer?.onSettled?.('rejected');
-}
-
-export async function prepareSentSantaReplay(
-  sent: SharedCartSantaSent,
-  entry: SharedCartPendingEntry,
-  confirmed: CartSnapshot,
-  generation: number,
-  isCurrent: () => boolean,
-  dispatch: (action: SharedCartAction) => void,
-  failCommand: (
-    code: CartErrorCode,
-    retryable: boolean,
-    santaSent?: SharedCartSantaSent
-  ) => void,
-  fetchSnapshot: () => Promise<SharedCartFetchResult>
-): Promise<boolean> {
-  const replay = await verifySentSantaReplay(sent, entry, confirmed, {
-    fetchSnapshot,
-    isCurrent,
-  });
-  if (replay.kind === 'aborted') return false;
-  if (replay.kind === 'fail') {
-    failCommand(replay.code, replay.retryable, replay.sent);
-    return false;
-  }
-  if (replay.kind === 'drop') {
-    if (replay.snapshot) {
-      dispatch({
-        generation,
-        snapshot: replay.snapshot,
-        type: 'snapshot/polled',
-      });
-    }
-    failCommand('not_found', false);
-    return false;
-  }
-  return true;
-}
-
-export function createSentSantaRecovery(args: {
-  cookieEpoch: string | null | undefined;
-  dispatch: (action: SharedCartAction) => void;
-  entry: SharedCartPendingEntry;
-  fetchSnapshot: () => Promise<SharedCartFetchResult>;
-  generation: number;
-  generationRef: { current: number };
-  merchantSlug: string | null;
-}) {
-  const isCurrent = () =>
-    args.generationRef.current === args.generation &&
-    isCartCookieEpochCurrent(args.cookieEpoch, args.merchantSlug);
-  const reject = () => rejectSantaOffer(args.entry, isCurrent);
-  return {
-    getSent: (confirmed: CartSnapshot) =>
-      getSentSantaAdd(args.entry, confirmed),
-    prepareReplay: (
-      sent: SharedCartSantaSent,
-      confirmed: CartSnapshot,
-      fail: (
-        code: CartErrorCode,
-        retryable: boolean,
-        santaSent?: SharedCartSantaSent
-      ) => void
-    ) =>
-      prepareSentSantaReplay(
-        sent,
-        args.entry,
-        confirmed,
-        args.generation,
-        isCurrent,
-        args.dispatch,
-        fail,
-        args.fetchSnapshot
-      ),
-    reject,
-    retain: (
-      before: CartSnapshot,
-      envelope: SharedCartSantaSent['envelope'],
-      retryable: boolean,
-      hasExperience: boolean
-    ) =>
-      retainSentSantaAdd(
-        args.entry,
-        before,
-        envelope,
-        retryable,
-        hasExperience
-      ),
-  };
 }

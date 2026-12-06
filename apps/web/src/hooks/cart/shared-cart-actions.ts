@@ -9,6 +9,7 @@ import type { Product } from '@/lib/products';
 
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
 import { canAddSantaOffer } from './santa-offer-add';
+import { isPinnedSantaLine } from './santa-recovery-storage';
 import {
   findMatchingLineIndex,
   targetForLine,
@@ -182,6 +183,17 @@ export function createCartActions(
       SHARED_CART_MAX_QUANTITY_PER_LINE,
       Math.max(minimum, Math.floor(quantity))
     );
+    if (
+      clamped > 1 &&
+      (line.isSantaOffer ||
+        isPinnedSantaLine(
+          context.merchantSlug,
+          current.cartId,
+          line.serverLineId
+        ))
+    ) {
+      return;
+    }
     enqueueIntent({
       kind: 'set_quantity',
       quantity: clamped,

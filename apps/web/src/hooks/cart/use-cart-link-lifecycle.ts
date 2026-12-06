@@ -4,6 +4,8 @@ import { useEffect, useRef } from 'react';
 import { shouldSkipEmptyGuestCartFetch } from './cart-hydration-gate';
 import { getCartFromStorage, getSharedCartImportReceipt } from './cart-storage';
 import { createCartVisibilityWaiter } from './cart-visibility-waiter';
+import { reconcilePersistedWebSantaRecoveries } from './reconcile-persisted-santa-recovery';
+import { hasPersistedWebSantaRecovery } from './santa-recovery-storage';
 import { fetchSharedCartSnapshot } from './shared-cart-client';
 import {
   ADOPT_RETRY_BASE_MS,
@@ -146,8 +148,9 @@ export function useCartLinkLifecycle(
     }
 
     async function adopt(attempt: number, run: number): Promise<void> {
-      if (cancelled || generationRef.current !== generation || run !== adoptRun)
-        return;
+      const isLive = () =>
+        !cancelled && generationRef.current === generation && run === adoptRun;
+      if (!isLive()) return;
       if (document.hidden) {
         visibility.wait(() => void adopt(attempt, run));
         return;
@@ -157,19 +160,14 @@ export function useCartLinkLifecycle(
           optionsRef.current.merchantSlug
         )) === false
       ) {
-        if (
-          cancelled ||
-          generationRef.current !== generation ||
-          run !== adoptRun
-        )
-          return;
+        if (!isLive()) return;
         retryAdopt(attempt, run);
         return;
       }
-      if (cancelled || generationRef.current !== generation || run !== adoptRun)
-        return;
+      if (!isLive()) return;
       if (
         !sessionTransitioned &&
+        !hasPersistedWebSantaRecovery(merchantSlug) &&
         shouldSkipEmptyGuestCartFetch({
           merchantId,
           merchantSlug,
@@ -187,46 +185,45 @@ export function useCartLinkLifecycle(
         undefined,
         optionsRef.current.merchantSlug
       );
-      if (cancelled || generationRef.current !== generation || run !== adoptRun)
-        return;
-      if (result.ok && isTerminalCart(result.snapshot)) {
-        const adoption = adoptTerminalSnapshotCache(
-          merchantSlug,
-          result.snapshot
-        );
-        cached = adoption.cached;
-        if (adoption.kind === 'retry') {
-          retryAdopt(attempt, run);
-          return;
-        }
-        if (adoption.kind === 'provision') {
-          adoptOutcomeRef.current = 'expired';
-          await provision(attempt, run);
-          return;
-        }
-        syncCartSessionMarkers({ merchantId, merchantSlug, active: false });
-      }
+      if (!isLive()) return;
       if (result.ok) {
+        const snapshot = await reconcilePersistedWebSantaRecoveries(
+          optionsRef.current.merchantSlug,
+          result.snapshot,
+          isLive,
+          context.cookieEpochRef.current?.value
+        );
+        if (!isLive()) return;
+        if (isTerminalCart(snapshot)) {
+          const adoption = adoptTerminalSnapshotCache(merchantSlug, snapshot);
+          cached = adoption.cached;
+          if (adoption.kind === 'retry') {
+            retryAdopt(attempt, run);
+            return;
+          }
+          if (adoption.kind === 'provision') {
+            adoptOutcomeRef.current = 'expired';
+            await provision(attempt, run);
+            return;
+          }
+          syncCartSessionMarkers({ merchantId, merchantSlug, active: false });
+        }
         adoptOutcomeRef.current = 'session';
         lastFetchRef.current = Date.now();
-        if (!isTerminalCart(result.snapshot)) {
+        if (!isTerminalCart(snapshot)) {
           syncCartSessionMarkers({
             merchantId,
             merchantSlug,
-            active: result.snapshot.lines.length > 0,
+            active: snapshot.lines.length > 0,
           });
         }
-        dispatch({
-          generation,
-          snapshot: result.snapshot,
-          type: 'link/snapshot',
-        });
+        dispatch({ generation, snapshot, type: 'link/snapshot' });
         setLinkPhase('ready');
-        void hydrateMissing(result.snapshot);
-        if (!isTerminalCart(result.snapshot))
+        void hydrateMissing(snapshot);
+        if (!isTerminalCart(snapshot))
           importInitialDeviceCart(
             context,
-            result.snapshot,
+            snapshot,
             cached,
             generation,
             () => !cancelled && run === adoptRun

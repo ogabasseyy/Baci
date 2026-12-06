@@ -29,6 +29,7 @@ export interface CartItem {
    */
   assurancePendingSetting?: boolean;
   assuranceRate?: number;
+  isSantaOffer?: boolean;
   voucher_token?: string;
   voucher_award_id?: string;
 }

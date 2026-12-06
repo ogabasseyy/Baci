@@ -184,6 +184,7 @@ export const useCartStore = create<CartState>()(
 
         const items = state.items.map((item) => {
           if (item.id !== id) return item;
+          if (item.isSantaOffer && quantity > 1) return item;
           const newQuantity = item.max_quantity
             ? Math.min(quantity, item.max_quantity)
             : quantity;

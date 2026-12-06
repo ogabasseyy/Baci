@@ -51,6 +51,7 @@ export interface CartItem extends Product {
   quizVoucherToken?: string;
   hasAssurance?: boolean;
   assuranceRate?: number;
+  isSantaOffer?: boolean;
 }
 
 type SantaCartOffer = SantaWishOffer & {

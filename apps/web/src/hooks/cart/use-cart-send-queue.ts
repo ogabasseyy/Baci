@@ -187,9 +187,7 @@ export function useCartSendQueue(
         operationId: pending.operationId,
         type: 'command/sending',
       });
-      // Checkout commits completion before cleanup runs. Refresh while holding
-      // the queue head so a completed cart adopts without mutating, while later
-      // user actions remain queued behind this clear barrier.
+      // Keep the barrier ahead of completion cleanup so finished carts adopt.
       if (pending.intent.kind === 'clear' && (await adoptIfTerminal())) return;
       if (!isCartCookieEpochCurrent(cookieEpoch, context.merchantSlug)) {
         if (experience) observer.cancel?.();
@@ -210,6 +208,7 @@ export function useCartSendQueue(
               : current.confirmed.version,
           operationId: pending.operationId,
         };
+      santa.beforeSend(before, envelope, Boolean(experience));
       const result = await (experience
         ? sendSharedCartCommand(
             envelope,

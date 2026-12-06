@@ -97,6 +97,7 @@ export const getCartFromStorage = (
             typeof entry.serverLineId === 'string'
               ? entry.serverLineId
               : undefined,
+          isSantaOffer: entry.isSantaOffer === true ? true : undefined,
         } as SharedCartDisplayItem;
       });
   } catch (error) {

@@ -83,6 +83,48 @@ const comparisonCard = {
 };
 
 describe('runChatAutoReply rich payload forwarding', () => {
+  it('hands over without sending product content when card attribution is missing', async () => {
+    const productReply = 'Look at these product cards.';
+    mocks.generate.mockResolvedValueOnce({
+      ok: true,
+      reply: { reply: productReply, confidence: 0.9, needsHuman: false },
+      cards: [{ name: 'iPhone 13', slug: 'iphone-13', currency: 'NGN' }],
+    });
+
+    expect(await runChatAutoReply(binding, event)).toBe('handed_over');
+    expect(mocks.post).not.toHaveBeenCalledWith(
+      binding,
+      expect.objectContaining({ content: productReply })
+    );
+    expect(mocks.prepareCards).not.toHaveBeenCalled();
+  });
+
+  it('hands over when the verified card fails to post after the text reply', async () => {
+    const cards = [{ name: 'iPhone 13', slug: 'iphone-13', currency: 'NGN' }];
+    mocks.generate.mockResolvedValueOnce({
+      ok: true,
+      storeSlug: 'ogabassey',
+      reply: {
+        reply: 'Yes, it is in stock.',
+        confidence: 0.9,
+        needsHuman: false,
+      },
+      cards,
+    });
+    mocks.post.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+
+    expect(await runChatAutoReply(binding, event)).toBe('handed_over');
+    expect(mocks.post).toHaveBeenNthCalledWith(
+      2,
+      binding,
+      expect.objectContaining({ cards })
+    );
+    expect(mocks.status).toHaveBeenCalledWith(binding, {
+      conversationId: 7,
+      status: 'open',
+    });
+  });
+
   it('keeps the reply and shopping state when no card has a usable action', async () => {
     const shoppingState = { version: 1, targets: [], budget: null };
     mocks.generate.mockResolvedValueOnce({
@@ -139,6 +181,7 @@ describe('runChatAutoReply rich payload forwarding', () => {
     const shoppingState = { version: 1, targets: [], budget: null };
     mocks.generate.mockResolvedValueOnce({
       ok: true,
+      storeSlug: 'ogabassey',
       reply: {
         reply: 'Here is how they compare.',
         confidence: 0.9,

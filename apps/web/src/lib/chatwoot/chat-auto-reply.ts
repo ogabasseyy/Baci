@@ -212,7 +212,7 @@ export async function runChatAutoReply(
   // If history could not be read, hand over rather than leaving them pending.
   if (latest === null)
     return handOver(binding, event, 'the chat could not be read');
-  if (!result.ok)
+  if (!result.ok || (result.cards?.length && !result.storeSlug))
     return handOver(binding, event, 'the assistant was unavailable');
   const reason = needsHandover(result.reply);
   if (reason) return handOver(binding, event, reason);

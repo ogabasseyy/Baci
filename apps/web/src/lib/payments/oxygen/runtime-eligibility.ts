@@ -75,10 +75,12 @@ export async function refreshOxygenEligibility(
     if (response.status === 'FAILED') {
       console.warn('oxygen_eligibility_failure_unclassified', {
         workflowId: context.workflowId,
-        reason: redactOxygenDiagnosticText(response.message, undefined).slice(
-          0,
-          MAX_LOGGED_PROVIDER_MESSAGE_LENGTH
-        ),
+        reason: redactOxygenDiagnosticText(response.message, {
+          partnerReference: context.partnerReference,
+          orderPhone: context.orderPhone,
+          address: context.address,
+          phone: state.phone,
+        }).slice(0, MAX_LOGGED_PROVIDER_MESSAGE_LENGTH),
       });
     }
   }

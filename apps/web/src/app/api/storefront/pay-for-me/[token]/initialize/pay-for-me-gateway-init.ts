@@ -11,6 +11,10 @@ import {
   initializePayment as initializeKorapayPayment,
 } from '@/lib/korapay';
 import {
+  type PayForMePendingCrypto,
+  parsePendingCryptoPayment,
+} from '@/lib/payments/pay-for-me-request';
+import {
   calculatePlatformFee as calculatePaystackFee,
   initializeTransaction as initializePaystackPayment,
   isPaystackConfigured,
@@ -45,6 +49,7 @@ export interface PayForMePaymentContext {
     account_name: string | null;
     expires_at: string | null;
   } | null;
+  pending_crypto_payment?: PayForMePendingCrypto | null;
   items: Array<{ name: string; type: 'physical' | 'digital' }>;
 }
 
@@ -94,6 +99,7 @@ export function parsePaymentContext(
     r.existing_dva && typeof r.existing_dva === 'object'
       ? (r.existing_dva as PayForMePaymentContext['existing_dva'])
       : null;
+  const pendingCrypto = parsePendingCryptoPayment(r.pending_crypto_payment);
   return {
     order_id: r.order_id,
     order_number: String(r.order_number ?? ''),
@@ -130,6 +136,7 @@ export function parsePaymentContext(
       r.preferred_international_gateway ?? 'korapay'
     ),
     existing_dva: existingDva?.account_number ? existingDva : null,
+    pending_crypto_payment: pendingCrypto,
     items: Array.isArray(r.items)
       ? (r.items as Array<{ name: string; type: 'physical' | 'digital' }>)
       : [],

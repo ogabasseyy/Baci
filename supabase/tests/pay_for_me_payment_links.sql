@@ -17,15 +17,22 @@ DECLARE
   v_order_oxygen_id uuid := 'c9000000-0000-4000-8000-000000000031';
   v_order_non_pfm_id uuid := 'c9000000-0000-4000-8000-000000000032';
   v_order_cd_id uuid := 'c9000000-0000-4000-8000-000000000033';
+  v_order_crypto_id uuid := 'c9000000-0000-4000-8000-000000000034';
+  v_order_cancelled_dva_id uuid := 'c9000000-0000-4000-8000-000000000035';
   v_slug text := 'pfm-test-store';
   v_tracking_full text := 'trk_pfm_full_000000000000000001';
   v_tracking_oxygen text := 'trk_pfm_oxy_000000000000000002';
   v_tracking_cd text := 'trk_pfm_cd_0000000000000000003';
+  v_tracking_crypto text := 'trk_pfm_cry_00000000000000004';
+  v_tracking_cancelled text := 'trk_pfm_can_00000000000000005';
   v_link_full record;
   v_link_replay record;
   v_link_oxygen record;
   v_link_cd record;
+  v_link_crypto record;
+  v_link_cancelled record;
   v_rls_count integer;
+  v_rls_link_count integer;
   v_req record;
   v_ctx record;
   v_tx_id uuid;
@@ -131,7 +138,9 @@ BEGIN
     (v_order_full_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-001', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 150000, 0, 150000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_full),
     (v_order_oxygen_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-002', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 200000, 0, 200000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_oxygen),
     (v_order_non_pfm_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-003', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 50000, 0, 50000, 'NGN', 'unpaid', 'pending', 'paystack', 'trk_non_pfm_00000000000003'),
-    (v_order_cd_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-004', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 180000, 0, 180000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cd);
+    (v_order_cd_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-004', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 180000, 0, 180000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cd),
+    (v_order_crypto_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-005', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 160000, 0, 160000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_crypto),
+    (v_order_cancelled_dva_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-006', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 140000, 0, 140000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cancelled);
 
   -- 1. Creating link for non-payforme order returns no rows.
   IF EXISTS (
@@ -399,6 +408,181 @@ BEGIN
     IF v_dva_status <> 'existing_other' THEN
       RAISE EXCEPTION 'Expected existing_other for duplicate order DVA, got %', v_dva_status;
     END IF;
+
+    -- Active DVA blocks starting a new card/crypto transaction on the same order.
+    v_tx_sig := encode(
+      extensions.hmac(
+        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
+        || E'\n' || v_order_full_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || 'paystack' || E'\n' || 'BAC-PFM-DVA-BLOCK-001'
+        || E'\n' || '150000.00' || E'\n' || 'NGN'
+        || E'\n' || '2050.00' || E'\n' || '147950.00'
+        || E'\n' || '' || E'\n' || '' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_tx_proof := jsonb_build_object(
+      'version', 'pay-for-me-tx:v1',
+      'scope', 'pay_for_me_transaction',
+      'issued_at', v_issued_at,
+      'signature', v_tx_sig
+    );
+    BEGIN
+      PERFORM public.create_pay_for_me_payment_transaction(
+        v_slug, v_link_full.token, 150000, 'NGN', 'paystack', 'BAC-PFM-DVA-BLOCK-001',
+        2050, 147950, 'payer@pfm.test', 'Tunde', NULL, '{}'::jsonb, v_tx_proof
+      );
+      RAISE EXCEPTION 'Card transaction was accepted while an active DVA existed';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'transfer_instructions_active' THEN RAISE; END IF;
+    END;
+
+    -- Pending Juicyway crypto instructions survive reload and block other rails (card + DVA).
+    SELECT * INTO v_link_crypto
+    FROM public.create_storefront_pay_for_me_link(
+      v_order_crypto_id, v_merchant_id, v_tracking_crypto, 'Sola', NULL, NULL
+    );
+    v_tx_sig := encode(
+      extensions.hmac(
+        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
+        || E'\n' || v_order_crypto_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || 'juicyway' || E'\n' || 'BAC-PFM-CRYPTO-001'
+        || E'\n' || '160000.00' || E'\n' || 'NGN'
+        || E'\n' || '2000.00' || E'\n' || '158000.00'
+        || E'\n' || '' || E'\n' || '' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_tx_proof := jsonb_build_object(
+      'version', 'pay-for-me-tx:v1',
+      'scope', 'pay_for_me_transaction',
+      'issued_at', v_issued_at,
+      'signature', v_tx_sig
+    );
+    PERFORM public.create_pay_for_me_payment_transaction(
+      v_slug, v_link_crypto.token, 160000, 'NGN', 'juicyway', 'BAC-PFM-CRYPTO-001',
+      2000, 158000, 'sola@pfm.test', 'Sola', 'jw_sess_1',
+      jsonb_build_object(
+        'crypto_address', 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
+        'crypto_chain', 'TRX',
+        'crypto_currency', 'USDT',
+        'crypto_amount', '100.00',
+        'crypto_confirmation_time', '1-3 minutes'
+      ),
+      v_tx_proof
+    );
+
+    SELECT * INTO v_req
+    FROM public.get_storefront_pay_for_me_request(v_slug, v_link_crypto.token);
+    IF COALESCE(v_req.pending_crypto_payment->>'address', '') <> 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE' THEN
+      RAISE EXCEPTION 'Public Pay for Me request did not recover pending_crypto_payment: %', v_req.pending_crypto_payment;
+    END IF;
+
+    SELECT * INTO v_ctx
+    FROM public.get_pay_for_me_payment_context(v_slug, v_link_crypto.token);
+    IF COALESCE(v_ctx.pending_crypto_payment->>'reference', '') <> 'BAC-PFM-CRYPTO-001' THEN
+      RAISE EXCEPTION 'Payment context did not recover pending_crypto_payment: %', v_ctx.pending_crypto_payment;
+    END IF;
+
+    -- Pending crypto blocks creating a new Paystack card tx on the same order.
+    v_tx_sig := encode(
+      extensions.hmac(
+        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
+        || E'\n' || v_order_crypto_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || 'paystack' || E'\n' || 'BAC-PFM-CRYPTO-BLOCK-001'
+        || E'\n' || '160000.00' || E'\n' || 'NGN'
+        || E'\n' || '2000.00' || E'\n' || '158000.00'
+        || E'\n' || '' || E'\n' || '' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_tx_proof := jsonb_build_object(
+      'version', 'pay-for-me-tx:v1',
+      'scope', 'pay_for_me_transaction',
+      'issued_at', v_issued_at,
+      'signature', v_tx_sig
+    );
+    BEGIN
+      PERFORM public.create_pay_for_me_payment_transaction(
+        v_slug, v_link_crypto.token, 160000, 'NGN', 'paystack', 'BAC-PFM-CRYPTO-BLOCK-001',
+        2000, 158000, 'sola@pfm.test', 'Sola', NULL, '{}'::jsonb, v_tx_proof
+      );
+      RAISE EXCEPTION 'Card transaction was accepted while pending crypto address existed';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'transfer_instructions_active' THEN RAISE; END IF;
+    END;
+
+    -- Pending crypto also blocks DVA claim on the same order.
+    v_dva_claim_sig := encode(
+      extensions.hmac(
+        'pay-for-me-dva-claim:v1' || E'\n' || 'pay_for_me_dva_claim'
+        || E'\n' || v_link_crypto.token || E'\n' || v_dva_claim_id_1::text
+        || E'\n' || 'false' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_dva_claim_proof := jsonb_build_object(
+      'version', 'pay-for-me-dva-claim:v1',
+      'scope', 'pay_for_me_dva_claim',
+      'issued_at', v_issued_at,
+      'signature', v_dva_claim_sig
+    );
+    SELECT * INTO v_dva_claim_res
+    FROM public.claim_pay_for_me_dva_provisioning(
+      v_slug, v_link_crypto.token, v_dva_claim_id_1, false, v_dva_claim_proof
+    );
+    IF v_dva_claim_res.status <> 'ineligible' THEN
+      RAISE EXCEPTION 'Expected ineligible DVA claim while pending crypto existed, got %', v_dva_claim_res.status;
+    END IF;
+
+    -- Order cancelled while external Paystack DVA call is in flight returns ineligible on reserve.
+    SELECT * INTO v_link_cancelled
+    FROM public.create_storefront_pay_for_me_link(
+      v_order_cancelled_dva_id, v_merchant_id, v_tracking_cancelled, 'CancelTest', NULL, NULL
+    );
+    UPDATE public.orders
+    SET cancelled_at = now(), shipping_status = 'cancelled'
+    WHERE id = v_order_cancelled_dva_id;
+    v_dva_sig := encode(
+      extensions.hmac(
+        'paystack-dva-reservation:v1' || E'\n' || 'paystack_dva_reservation'
+        || E'\n' || v_order_cancelled_dva_id::text || E'\n' || 'cancel@pfm.test'
+        || E'\n' || '7766554433' || E'\n' || 'Wema Bank'
+        || E'\n' || 'PFM Test / Cancel' || E'\n' || v_assigned_at_text
+        || E'\n' || v_expires_at_text || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_dva_proof := jsonb_build_object(
+      'version', 'paystack-dva-reservation:v1',
+      'scope', 'paystack_dva_reservation',
+      'order_id', v_order_cancelled_dva_id::text,
+      'customer_email', 'cancel@pfm.test',
+      'account_number', '7766554433',
+      'bank_name', 'Wema Bank',
+      'account_name', 'PFM Test / Cancel',
+      'assigned_at', v_assigned_at_text,
+      'expires_at', v_expires_at_text,
+      'issued_at', v_issued_at,
+      'signature', v_dva_sig
+    );
+    v_dva_status := public.reserve_pay_for_me_paystack_dva(
+      v_slug, v_link_cancelled.token, 'cancel@pfm.test', '7766554433', 'Wema Bank',
+      'PFM Test / Cancel', v_assigned_at, v_expires_at, v_dva_proof
+    );
+    IF v_dva_status <> 'ineligible' THEN
+      RAISE EXCEPTION 'Expected ineligible when reserving DVA for cancelled order, got %', v_dva_status;
+    END IF;
   END IF;
 
   -- 7. Bidirectional mutual exclusion between Pay in Full and Credit Direct.
@@ -540,8 +724,9 @@ BEGIN
     RAISE EXCEPTION 'Unexpected Oxygen Pay for Me context';
   END IF;
 
-  -- True PostgreSQL RLS check: third-party borrower CANNOT directly select public.orders,
-  -- while the original requester STILL can see their own order.
+  -- True PostgreSQL RLS check: third-party borrower CANNOT directly select public.orders
+  -- OR public.pay_for_me_links (protecting intended-payer PII), while the original requester
+  -- STILL retains RLS visibility to both.
   SET LOCAL ROLE authenticated;
   PERFORM set_config('request.jwt.claim.sub', v_borrower_user::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_borrower_user::text, 'role', 'authenticated')::text, true);
@@ -549,12 +734,20 @@ BEGIN
   IF v_rls_count <> 0 THEN
     RAISE EXCEPTION 'Third-party Oxygen borrower read requester order via RLS (% rows)', v_rls_count;
   END IF;
+  SELECT count(*) INTO v_rls_link_count FROM public.pay_for_me_links WHERE order_id = v_order_oxygen_id;
+  IF v_rls_link_count <> 0 THEN
+    RAISE EXCEPTION 'Third-party Oxygen borrower read pay_for_me_links PII via RLS (% rows)', v_rls_link_count;
+  END IF;
 
   PERFORM set_config('request.jwt.claim.sub', v_requester_user::text, true);
   PERFORM set_config('request.jwt.claims', json_build_object('sub', v_requester_user::text, 'role', 'authenticated')::text, true);
   SELECT count(*) INTO v_rls_count FROM public.orders WHERE id = v_order_oxygen_id;
   IF v_rls_count <> 1 THEN
     RAISE EXCEPTION 'Original requester lost RLS visibility to their Pay for Me order (% rows)', v_rls_count;
+  END IF;
+  SELECT count(*) INTO v_rls_link_count FROM public.pay_for_me_links WHERE order_id = v_order_oxygen_id;
+  IF v_rls_link_count <> 1 THEN
+    RAISE EXCEPTION 'Original requester lost RLS visibility to their pay_for_me_links row (% rows)', v_rls_link_count;
   END IF;
   RESET ROLE;
 

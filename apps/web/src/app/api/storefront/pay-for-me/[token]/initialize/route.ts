@@ -4,7 +4,6 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { getSupabaseServiceRoleKey } from '@/env';
 import { generatePaymentReference as generateJuicywayReference } from '@/lib/juicyway';
 import { logger } from '@/lib/logger';
-import { initializeTransactionMetadata } from '@/lib/payments/initialize-transaction-metadata';
 import { createPayForMeTxProof } from '@/lib/payments/pay-for-me-tx-proof';
 import { resolveChargeCurrency } from '@/lib/payments/resolve-charge-currency';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
@@ -21,6 +20,11 @@ import {
   type PayForMeGatewayResult,
   parsePaymentContext,
 } from './pay-for-me-gateway-init';
+import {
+  buildPayForMeTxMetadata,
+  checkPayForMePreProviderGuards,
+  mapPayForMeTxError,
+} from './pay-for-me-init-guards';
 import {
   initializePayForMeJuicyway,
   PayForMeCryptoAddressPendingError,
@@ -93,39 +97,21 @@ export async function POST(
       return errorJson('Payment request not found', 'NOT_FOUND', 404);
     }
 
-    if (context.is_expired) {
-      return errorJson('This payment link has expired', 'LINK_EXPIRED', 410);
-    }
-    const normalizedStatus = context.payment_status.trim().toLowerCase();
-    if (
-      context.is_cancelled ||
-      normalizedStatus === 'paid' ||
-      normalizedStatus === 'bnpl_approved' ||
-      context.outstanding_balance <= 0
-    ) {
-      return errorJson(
-        'This order is already settled or closed and can no longer be paid',
-        'ORDER_NOT_PAYABLE',
-        409
-      );
-    }
-    if (context.oxygen_claimed || context.payment_method === 'oxygen') {
-      return errorJson(
-        'An Oxygen installment plan is already active for this order',
-        'OXYGEN_IN_PROGRESS',
-        409
-      );
-    }
+    const gateway =
+      input.gateway ??
+      (context.currency === 'NGN'
+        ? context.paystack_enabled && context.paystack_subaccount_code
+          ? 'paystack'
+          : 'korapay'
+        : 'korapay');
 
-    if (
-      context.payment_method === 'credit_direct' ||
-      context.payment_status === 'bnpl_pending'
-    ) {
-      return errorJson(
-        'A Credit Direct installment application is already in progress for this order.',
-        'CREDIT_DIRECT_IN_PROGRESS',
-        409
-      );
+    const guardResponse = checkPayForMePreProviderGuards(
+      context,
+      input,
+      gateway
+    );
+    if (guardResponse) {
+      return guardResponse;
     }
 
     if (input.payment_type === 'dva') {
@@ -137,14 +123,6 @@ export async function POST(
         input,
       });
     }
-
-    const gateway =
-      input.gateway ??
-      (context.currency === 'NGN'
-        ? context.paystack_enabled && context.paystack_subaccount_code
-          ? 'paystack'
-          : 'korapay'
-        : 'korapay');
 
     const currencyCheck = resolveChargeCurrency({
       orderCurrency: context.currency,
@@ -210,10 +188,7 @@ export async function POST(
       });
     }
 
-    const txMetadata = initializeTransactionMetadata({
-      gateway,
-      cryptoPayment: result.crypto_payment,
-    });
+    const txMetadata = buildPayForMeTxMetadata(gateway, result.crypto_payment);
     const txProof = createPayForMeTxProof(
       {
         orderId: context.order_id,
@@ -257,19 +232,7 @@ export async function POST(
         gateway,
         error: txError.message,
       });
-      const isConflict =
-        txError.message?.includes('order_not_payable') ||
-        txError.message?.includes('oxygen_payment_in_progress') ||
-        txError.message?.includes('credit_direct_payment_in_progress');
-      return errorJson(
-        txError.message?.includes('credit_direct_payment_in_progress')
-          ? 'A Credit Direct installment application is already in progress for this order.'
-          : 'Failed to initialize payment. Please try again.',
-        txError.message?.includes('credit_direct_payment_in_progress')
-          ? 'CREDIT_DIRECT_IN_PROGRESS'
-          : 'TRANSACTION_CREATE_FAILED',
-        isConflict ? 409 : 500
-      );
+      return mapPayForMeTxError(txError.message);
     }
 
     return NextResponse.json(

@@ -76,7 +76,9 @@ export function resolvePayForMeOptions(
         'Oxygen cannot be combined with store credit on this order.';
     } else if (
       !data.oxygen_claimed_by_me &&
-      (data.has_gateway_attempt || Boolean(data.virtual_account))
+      (data.has_gateway_attempt ||
+        Boolean(data.virtual_account) ||
+        Boolean(data.pending_crypto_payment))
     ) {
       oxygenBlockedReason =
         'Oxygen is unavailable after a bank transfer or card payment attempt has started.';
@@ -92,13 +94,27 @@ export function resolvePayForMeOptions(
     amount <= capabilities.credit_direct_max_amount &&
     !data.oxygen_claimed &&
     !data.has_gateway_attempt &&
-    !data.virtual_account;
+    !data.virtual_account &&
+    !data.pending_crypto_payment;
 
   if (creditDirectEligible) {
     installmentMethods.push('credit_direct');
   }
 
   return { fullMethods, installmentMethods, oxygenBlockedReason };
+}
+
+export function getInitialPayForMeMethod(
+  data: PayForMeRequestPayload,
+  options: PayForMeAvailableOptions
+): PayForMeMethod | '' {
+  if (data.virtual_account && options.fullMethods.includes('bank_transfer')) {
+    return 'bank_transfer';
+  }
+  if (data.pending_crypto_payment && options.fullMethods.includes('juicyway')) {
+    return 'juicyway';
+  }
+  return options.fullMethods[0] ?? options.installmentMethods[0] ?? '';
 }
 
 async function recordPayForMeCreditDirectClientCompletion(params: {

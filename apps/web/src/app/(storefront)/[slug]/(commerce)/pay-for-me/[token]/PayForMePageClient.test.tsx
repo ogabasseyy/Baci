@@ -119,6 +119,40 @@ describe('PayForMePageClient', () => {
     vi.unstubAllGlobals();
   });
 
+  it('restores pending crypto instructions on reload and keeps CTA disabled even after switching rails', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockReturnValue(new Promise(() => undefined))
+    );
+    render(
+      <PayForMePageClient
+        initialData={{
+          ...sampleData,
+          pending_crypto_payment: {
+            address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
+            chain: 'TRX',
+            currency: 'USDT',
+            crypto_amount: '82.50',
+            confirmation_time: '1-3 minutes',
+            reference: 'baci_crypto_reload',
+          },
+        }}
+        initialReference={null}
+      />
+    );
+
+    expect(
+      screen.getByText('TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE')
+    ).toBeInTheDocument();
+    // Switch to Pay with Card — CTA must STILL stay disabled while crypto transfer is active.
+    fireEvent.click(screen.getByText('Pay with Card'));
+    const submitButton = screen.getByRole('button', {
+      name: /Crypto Address Ready Above/i,
+    });
+    expect(submitButton).toBeDisabled();
+    vi.unstubAllGlobals();
+  });
+
   it('renders paid, cancelled, and expired terminal states cleanly', () => {
     const first = render(
       <PayForMePageClient

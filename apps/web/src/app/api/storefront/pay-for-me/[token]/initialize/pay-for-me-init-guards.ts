@@ -1,0 +1,134 @@
+import { NextResponse } from 'next/server';
+import { initializeTransactionMetadata } from '@/lib/payments/initialize-transaction-metadata';
+import type { PayForMeInitializeInput } from '@/schemas/pay-for-me';
+import type {
+  PayForMeGatewayResult,
+  PayForMePaymentContext,
+} from './pay-for-me-gateway-init';
+
+function errorJson(error: string, code: string, status = 400) {
+  return NextResponse.json({ error, code }, { status });
+}
+
+export function checkPayForMePreProviderGuards(
+  context: PayForMePaymentContext,
+  input: PayForMeInitializeInput,
+  gateway?: 'paystack' | 'korapay' | 'juicyway'
+): NextResponse | null {
+  if (context.is_expired) {
+    return errorJson('This payment link has expired', 'LINK_EXPIRED', 410);
+  }
+  const normalizedStatus = context.payment_status.trim().toLowerCase();
+  if (
+    context.is_cancelled ||
+    normalizedStatus === 'paid' ||
+    normalizedStatus === 'bnpl_approved' ||
+    context.outstanding_balance <= 0
+  ) {
+    return errorJson(
+      'This order is already settled or closed and can no longer be paid',
+      'ORDER_NOT_PAYABLE',
+      409
+    );
+  }
+  if (context.oxygen_claimed || context.payment_method === 'oxygen') {
+    return errorJson(
+      'An Oxygen installment plan is already active for this order',
+      'OXYGEN_IN_PROGRESS',
+      409
+    );
+  }
+  if (
+    context.payment_method === 'credit_direct' ||
+    normalizedStatus === 'bnpl_pending'
+  ) {
+    return errorJson(
+      'A Credit Direct installment application is already in progress for this order.',
+      'CREDIT_DIRECT_IN_PROGRESS',
+      409
+    );
+  }
+
+  if (input.payment_type === 'dva') {
+    if (context.pending_crypto_payment) {
+      return errorJson(
+        'A crypto transfer is already active for this order. Complete it before choosing another payment method.',
+        'TRANSFER_INSTRUCTIONS_ACTIVE',
+        409
+      );
+    }
+    return null;
+  }
+
+  if (context.existing_dva) {
+    return errorJson(
+      'A bank transfer account is already active for this order. Complete the transfer or wait for it to expire before choosing another payment method.',
+      'TRANSFER_INSTRUCTIONS_ACTIVE',
+      409
+    );
+  }
+
+  if (context.pending_crypto_payment) {
+    if (gateway === 'juicyway') {
+      return NextResponse.json(
+        {
+          success: true,
+          gateway: 'juicyway',
+          reference: context.pending_crypto_payment.reference,
+          authorization_url: '',
+          checkout_url: '',
+          crypto_payment: context.pending_crypto_payment,
+        },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      );
+    }
+    return errorJson(
+      'A crypto transfer is already active for this order. Complete it before choosing another payment method.',
+      'TRANSFER_INSTRUCTIONS_ACTIVE',
+      409
+    );
+  }
+
+  return null;
+}
+
+export function buildPayForMeTxMetadata(
+  gateway: 'paystack' | 'korapay' | 'juicyway',
+  cryptoPayment?: PayForMeGatewayResult['crypto_payment']
+): Record<string, unknown> {
+  return {
+    ...initializeTransactionMetadata({ gateway, cryptoPayment }),
+    ...(gateway === 'juicyway' && cryptoPayment?.address
+      ? {
+          crypto_address: cryptoPayment.address,
+          crypto_chain: cryptoPayment.chain,
+          crypto_currency: cryptoPayment.currency,
+          crypto_amount: cryptoPayment.crypto_amount,
+          crypto_confirmation_time: cryptoPayment.confirmation_time,
+        }
+      : {}),
+  };
+}
+
+export function mapPayForMeTxError(message?: string): NextResponse {
+  const isTransferActive = message?.includes('transfer_instructions_active');
+  const isCreditDirect = message?.includes('credit_direct_payment_in_progress');
+  const isConflict =
+    isTransferActive ||
+    isCreditDirect ||
+    message?.includes('order_not_payable') ||
+    message?.includes('oxygen_payment_in_progress');
+  return errorJson(
+    isTransferActive
+      ? 'A bank or crypto transfer is already active for this order. Complete it before starting another payment.'
+      : isCreditDirect
+        ? 'A Credit Direct installment application is already in progress for this order.'
+        : 'Failed to initialize payment. Please try again.',
+    isTransferActive
+      ? 'TRANSFER_INSTRUCTIONS_ACTIVE'
+      : isCreditDirect
+        ? 'CREDIT_DIRECT_IN_PROGRESS'
+        : 'TRANSACTION_CREATE_FAILED',
+    isConflict ? 409 : 500
+  );
+}

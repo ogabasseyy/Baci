@@ -45,7 +45,7 @@ export function PayForMePayerView({
   const [activeDva, setActiveDva] =
     useState<MobilePayForMeVirtualAccount | null>(data.virtual_account);
   const [activeCrypto, setActiveCrypto] = useState<ActiveMobileCrypto | null>(
-    null
+    data.pending_crypto_payment ?? null
   );
   const [pollAfterCreditDirect, setPollAfterCreditDirect] = useState(false);
   const [verifyingReference, setVerifyingReference] = useState<string | null>(
@@ -55,6 +55,7 @@ export function PayForMePayerView({
   useEffect(() => {
     setLiveData(data);
     setActiveDva(data.virtual_account);
+    setActiveCrypto(data.pending_crypto_payment ?? null);
   }, [data]);
 
   const options = resolveMobilePayForMeOptions(liveData);
@@ -63,7 +64,14 @@ export function PayForMePayerView({
   );
   const [selectedMethod, setSelectedMethod] = useState<
     MobilePayForMeMethod | ''
-  >(options.fullMethods[0] ?? options.installmentMethods[0] ?? '');
+  >(
+    liveData.virtual_account && options.fullMethods.includes('bank_transfer')
+      ? 'bank_transfer'
+      : liveData.pending_crypto_payment &&
+          options.fullMethods.includes('juicyway')
+        ? 'juicyway'
+        : (options.fullMethods[0] ?? options.installmentMethods[0] ?? '')
+  );
   const [payerName, setPayerName] = useState(liveData.payer_name ?? '');
   const [payerEmail, setPayerEmail] = useState('');
   const [payerPhone, setPayerPhone] = useState('');
@@ -77,9 +85,7 @@ export function PayForMePayerView({
   );
   const isActionable =
     !liveData.is_paid && !liveData.is_cancelled && !liveData.is_expired;
-  const hasTransferInstructions =
-    (selectedMethod === 'bank_transfer' && Boolean(activeDva)) ||
-    (selectedMethod === 'juicyway' && Boolean(activeCrypto));
+  const hasTransferInstructions = Boolean(activeDva || activeCrypto);
   const isVerifyingPayment = Boolean(verifyingReference);
 
   useMobilePayForMePolling({
@@ -95,6 +101,9 @@ export function PayForMePayerView({
     onUpdate: (next) => {
       setLiveData(next);
       setActiveDva(next.virtual_account);
+      if ('pending_crypto_payment' in next) {
+        setActiveCrypto(next.pending_crypto_payment ?? null);
+      }
       if (next.is_paid || next.is_cancelled || next.is_expired) {
         setVerifyingReference(null);
       }

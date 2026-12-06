@@ -125,4 +125,31 @@ describe('handlePayForMeDvaInitialization', () => {
       expect.objectContaining({ p_release: true })
     );
   });
+
+  it('returns 409 ORDER_NOT_PAYABLE without exposing DVA when order cancels before reserve', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [{ status: 'claimed' }], error: null })
+      .mockResolvedValueOnce({ data: 'ineligible', error: null })
+      .mockResolvedValueOnce({ data: [{ status: 'released' }], error: null });
+    createDedicatedVirtualAccountMock.mockResolvedValueOnce({
+      account_number: '9911223344',
+      bank_name: 'Wema Bank',
+      account_name: 'Ogabassey / Tunde',
+    });
+
+    const res = await handlePayForMeDvaInitialization({
+      supabase: { rpc },
+      merchantSlug: 'ogabassey',
+      token: VALID_TOKEN,
+      context: baseContext,
+      input: baseInput,
+      pollDelayMs: 1,
+    });
+
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body).toMatchObject({ code: 'ORDER_NOT_PAYABLE' });
+    expect(body.dva).toBeUndefined();
+  });
 });

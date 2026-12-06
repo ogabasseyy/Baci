@@ -25,12 +25,7 @@ function errorJson(error: string, code: string, status = 400) {
 }
 
 function dvaSuccessJson(
-  dva: {
-    bank_name: string | null;
-    account_number: string;
-    account_name: string | null;
-    expires_at: string | null;
-  },
+  dva: NonNullable<PayForMePaymentContext['existing_dva']>,
   context: PayForMePaymentContext
 ) {
   return NextResponse.json(
@@ -271,6 +266,13 @@ export async function handlePayForMeDvaInitialization(params: {
       reserveStatus,
       error: reserveError?.message,
     });
+    if (reserveStatus === 'ineligible') {
+      return errorJson(
+        'This order is no longer eligible for bank transfer payment.',
+        'ORDER_NOT_PAYABLE',
+        409
+      );
+    }
     const isConflict =
       reserveStatus === 'conflict' || reserveStatus === 'wallet_conflict';
     return errorJson(

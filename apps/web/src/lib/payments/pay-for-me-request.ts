@@ -19,6 +19,15 @@ export interface PayForMeVirtualAccount {
   expires_at: string | null;
 }
 
+export interface PayForMePendingCrypto {
+  address: string;
+  chain: string;
+  currency: string;
+  crypto_amount: string;
+  confirmation_time: string;
+  reference: string;
+}
+
 export interface PayForMeRequestPayload {
   token: string;
   order_id: string;
@@ -70,6 +79,7 @@ export interface PayForMeRequestPayload {
   };
   items: PayForMeOrderItem[];
   virtual_account: PayForMeVirtualAccount | null;
+  pending_crypto_payment?: PayForMePendingCrypto | null;
 }
 
 function toNum(value: unknown, fallback = 0): number {
@@ -110,6 +120,34 @@ function parseVirtualAccount(raw: unknown): PayForMeVirtualAccount | null {
     account_name:
       typeof rec.account_name === 'string' ? rec.account_name : null,
     expires_at: typeof rec.expires_at === 'string' ? rec.expires_at : null,
+  };
+}
+
+export function parsePendingCryptoPayment(
+  raw: unknown
+): PayForMePendingCrypto | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const rec = raw as Record<string, unknown>;
+  if (typeof rec.address !== 'string' || !rec.address.trim()) {
+    return null;
+  }
+  return {
+    address: rec.address.trim(),
+    chain:
+      typeof rec.chain === 'string' && rec.chain.trim()
+        ? rec.chain.trim()
+        : 'TRX',
+    currency:
+      typeof rec.currency === 'string' && rec.currency.trim()
+        ? rec.currency.trim()
+        : 'USDT',
+    crypto_amount:
+      typeof rec.crypto_amount === 'string' ? rec.crypto_amount.trim() : '',
+    confirmation_time:
+      typeof rec.confirmation_time === 'string'
+        ? rec.confirmation_time.trim()
+        : '',
+    reference: typeof rec.reference === 'string' ? rec.reference.trim() : '',
   };
 }
 
@@ -228,5 +266,8 @@ export async function loadStorefrontPayForMeRequest(params: {
     },
     items: parseItems(row.items),
     virtual_account: parseVirtualAccount(row.virtual_account),
+    pending_crypto_payment: parsePendingCryptoPayment(
+      row.pending_crypto_payment
+    ),
   };
 }

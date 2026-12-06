@@ -37,17 +37,18 @@ export function PayForMePageClient({
     state.options.fullMethods.length > 0 ||
     state.options.installmentMethods.length > 0;
 
-  const ctaLabel =
-    state.selectedMethod === 'oxygen'
-      ? 'Continue with Oxygen'
-      : state.selectedMethod === 'credit_direct'
-        ? 'Continue with Credit Direct'
-        : state.selectedMethod === 'bank_transfer'
-          ? state.activeDva
-            ? 'Bank Account Ready Above'
-            : 'Get Bank Transfer Account'
-          : state.selectedMethod === 'juicyway' && state.activeCrypto
-            ? 'Crypto Address Ready Above'
+  const hasActiveTransfer = Boolean(state.activeDva || state.activeCrypto);
+
+  const ctaLabel = state.activeDva
+    ? 'Bank Account Ready Above'
+    : state.activeCrypto
+      ? 'Crypto Address Ready Above'
+      : state.selectedMethod === 'oxygen'
+        ? 'Continue with Oxygen'
+        : state.selectedMethod === 'credit_direct'
+          ? 'Continue with Credit Direct'
+          : state.selectedMethod === 'bank_transfer'
+            ? 'Get Bank Transfer Account'
             : `Pay ${amountText} Now`;
 
   return (
@@ -214,10 +215,7 @@ export function PayForMePageClient({
                       state.isSubmitting ||
                       state.verifyingStatus === 'verifying' ||
                       !state.selectedMethod ||
-                      (state.selectedMethod === 'bank_transfer' &&
-                        Boolean(state.activeDva)) ||
-                      (state.selectedMethod === 'juicyway' &&
-                        Boolean(state.activeCrypto))
+                      hasActiveTransfer
                     }
                     className="flex w-full items-center justify-center gap-2 rounded-xl bg-store-primary px-6 py-4 text-base font-bold text-store-primary-text shadow-sm transition-all hover:bg-store-primary/90 disabled:cursor-not-allowed disabled:opacity-60 active:scale-[0.99]"
                   >

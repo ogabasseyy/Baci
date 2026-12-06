@@ -53,7 +53,6 @@ CREATE POLICY "pay_for_me_links_select_policy"
   TO authenticated
   USING (
     public.has_merchant_access(merchant_id)
-    OR claimed_by_user_id = (SELECT auth.uid())
     OR requester_customer_id IN (
       SELECT c.id
       FROM public.customers c
@@ -560,7 +559,8 @@ RETURNS TABLE (
   oxygen_enabled boolean,
   oxygen_available boolean,
   items jsonb,
-  virtual_account jsonb
+  virtual_account jsonb,
+  pending_crypto_payment jsonb
 )
 LANGUAGE plpgsql
 STABLE
@@ -705,7 +705,32 @@ BEGIN
         ) > pg_catalog.now()
       ORDER BY opa.created_at DESC NULLS LAST
       LIMIT 1
-    ) AS virtual_account
+    ) AS virtual_account,
+    (
+      SELECT pg_catalog.jsonb_build_object(
+        'address', t.metadata->>'crypto_address',
+        'chain', COALESCE(NULLIF(t.metadata->>'crypto_chain', ''), 'TRX'),
+        'currency', COALESCE(NULLIF(t.metadata->>'crypto_currency', ''), 'USDT'),
+        'crypto_amount', COALESCE(
+          NULLIF(t.metadata->>'crypto_amount', ''),
+          CASE
+            WHEN COALESCE(t.metadata->>'juicyway_expected_amount', '') ~ '^[0-9]+$'
+            THEN pg_catalog.to_char((t.metadata->>'juicyway_expected_amount')::numeric / 100.0, 'FM999999990.00')
+            ELSE ''
+          END
+        ),
+        'confirmation_time', COALESCE(t.metadata->>'crypto_confirmation_time', ''),
+        'reference', t.gateway_reference
+      )
+      FROM public.transactions t
+      WHERE t.order_id = o.id
+        AND t.transaction_type = 'payment'
+        AND t.gateway = 'juicyway'
+        AND t.status = 'pending'
+        AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NOT NULL
+      ORDER BY t.created_at DESC
+      LIMIT 1
+    ) AS pending_crypto_payment
   FROM public.pay_for_me_links l
   JOIN public.orders o ON o.id = l.order_id
   JOIN public.merchants m ON m.id = l.merchant_id
@@ -749,6 +774,7 @@ RETURNS TABLE (
   preferred_local_gateway text,
   preferred_international_gateway text,
   existing_dva jsonb,
+  pending_crypto_payment jsonb,
   items jsonb
 )
 LANGUAGE plpgsql
@@ -824,6 +850,31 @@ BEGIN
       ORDER BY opa.created_at DESC NULLS LAST
       LIMIT 1
     ) AS existing_dva,
+    (
+      SELECT pg_catalog.jsonb_build_object(
+        'address', t.metadata->>'crypto_address',
+        'chain', COALESCE(NULLIF(t.metadata->>'crypto_chain', ''), 'TRX'),
+        'currency', COALESCE(NULLIF(t.metadata->>'crypto_currency', ''), 'USDT'),
+        'crypto_amount', COALESCE(
+          NULLIF(t.metadata->>'crypto_amount', ''),
+          CASE
+            WHEN COALESCE(t.metadata->>'juicyway_expected_amount', '') ~ '^[0-9]+$'
+            THEN pg_catalog.to_char((t.metadata->>'juicyway_expected_amount')::numeric / 100.0, 'FM999999990.00')
+            ELSE ''
+          END
+        ),
+        'confirmation_time', COALESCE(t.metadata->>'crypto_confirmation_time', ''),
+        'reference', t.gateway_reference
+      )
+      FROM public.transactions t
+      WHERE t.order_id = o.id
+        AND t.transaction_type = 'payment'
+        AND t.gateway = 'juicyway'
+        AND t.status = 'pending'
+        AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NOT NULL
+      ORDER BY t.created_at DESC
+      LIMIT 1
+    ) AS pending_crypto_payment,
     COALESCE(
       (
         SELECT pg_catalog.jsonb_agg(
@@ -984,6 +1035,31 @@ BEGIN
 
   IF v_order.payment_method IS DISTINCT FROM 'payforme' THEN
     RAISE EXCEPTION 'order_not_payable';
+  END IF;
+
+  -- Block any new payment rail while a live bank-transfer DVA or pending
+  -- crypto deposit address is active on this order.
+  IF EXISTS (
+    SELECT 1
+    FROM public.order_payment_accounts opa
+    WHERE opa.order_id = v_order.id
+      AND opa.provider = 'paystack'
+      AND COALESCE(
+        opa.expires_at,
+        opa.assigned_at + INTERVAL '90 minutes',
+        opa.created_at + INTERVAL '90 minutes'
+      ) > pg_catalog.now()
+  ) OR EXISTS (
+    SELECT 1
+    FROM public.transactions t
+    WHERE t.order_id = v_order.id
+      AND t.transaction_type = 'payment'
+      AND t.gateway = 'juicyway'
+      AND t.status = 'pending'
+      AND t.gateway_reference IS DISTINCT FROM v_reference
+      AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'transfer_instructions_active';
   END IF;
 
   IF EXISTS (
@@ -1171,6 +1247,27 @@ BEGIN
     RETURN;
   END IF;
 
+  IF v_link.expires_at <= pg_catalog.now()
+     OR v_link.payment_method IS DISTINCT FROM 'payforme'
+     OR v_link.claimed_for_oxygen_at IS NOT NULL
+     OR v_link.cancelled_at IS NOT NULL
+     OR pg_catalog.lower(COALESCE(v_link.shipping_status, '')) IN ('cancelled', 'canceled', 'refunded')
+     OR pg_catalog.lower(COALESCE(v_link.payment_status, 'unpaid')) IN ('paid', 'cancelled', 'canceled', 'refunded', 'bnpl_pending', 'bnpl_approved')
+     OR COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_link.currency)), ''), 'NGN') <> 'NGN'
+     OR EXISTS (
+       SELECT 1
+       FROM public.transactions t
+       WHERE t.order_id = v_link.order_id
+         AND t.transaction_type = 'payment'
+         AND t.gateway = 'juicyway'
+         AND t.status = 'pending'
+         AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NOT NULL
+     ) THEN
+    status := 'ineligible';
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
   SELECT
     opa.account_number,
     opa.bank_name,
@@ -1194,18 +1291,6 @@ BEGIN
     bank_name := v_dva.bank_name;
     account_name := v_dva.account_name;
     expires_at := v_dva.expires_at;
-    RETURN NEXT;
-    RETURN;
-  END IF;
-
-  IF v_link.expires_at <= pg_catalog.now()
-     OR v_link.payment_method IS DISTINCT FROM 'payforme'
-     OR v_link.claimed_for_oxygen_at IS NOT NULL
-     OR v_link.cancelled_at IS NOT NULL
-     OR v_link.shipping_status IN ('cancelled', 'canceled', 'refunded')
-     OR v_link.payment_status IN ('paid', 'refunded', 'bnpl_pending', 'bnpl_approved')
-     OR COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_link.currency)), ''), 'NGN') <> 'NGN' THEN
-    status := 'ineligible';
     RETURN NEXT;
     RETURN;
   END IF;
@@ -1272,6 +1357,8 @@ BEGIN
     l.claimed_for_oxygen_at,
     o.payment_method,
     o.payment_status,
+    o.shipping_status,
+    o.cancelled_at,
     o.currency
   INTO v_link
   FROM public.pay_for_me_links l
@@ -1286,17 +1373,28 @@ BEGIN
     RAISE EXCEPTION 'pay_for_me_not_found';
   END IF;
 
-  IF v_link.expires_at <= pg_catalog.now() THEN
-    RETURN 'ineligible';
-  END IF;
-
-  IF v_link.payment_method IS DISTINCT FROM 'payforme'
+  IF v_link.expires_at <= pg_catalog.now()
+     OR v_link.payment_method IS DISTINCT FROM 'payforme'
      OR v_link.claimed_for_oxygen_at IS NOT NULL
-     OR pg_catalog.lower(COALESCE(v_link.payment_status, 'unpaid')) IN ('paid', 'refunded', 'bnpl_pending', 'bnpl_approved') THEN
-    RETURN 'ineligible';
-  END IF;
-
-  IF COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_link.currency)), ''), 'NGN') <> 'NGN' THEN
+     OR v_link.cancelled_at IS NOT NULL
+     OR pg_catalog.lower(COALESCE(v_link.shipping_status, '')) IN ('cancelled', 'canceled', 'refunded')
+     OR pg_catalog.lower(COALESCE(v_link.payment_status, 'unpaid')) IN ('paid', 'cancelled', 'canceled', 'refunded', 'bnpl_pending', 'bnpl_approved')
+     OR COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_link.currency)), ''), 'NGN') <> 'NGN'
+     OR EXISTS (
+       SELECT 1
+       FROM public.transactions t
+       WHERE t.order_id = v_link.order_id
+         AND t.transaction_type = 'payment'
+         AND t.gateway = 'juicyway'
+         AND t.status = 'pending'
+         AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NOT NULL
+     ) THEN
+    UPDATE public.pay_for_me_links l
+    SET
+      dva_provisioning_started_at = NULL,
+      dva_provisioning_claim_id = NULL,
+      updated_at = pg_catalog.now()
+    WHERE l.id = v_link.id;
     RETURN 'ineligible';
   END IF;
 

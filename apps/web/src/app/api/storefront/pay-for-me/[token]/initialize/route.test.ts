@@ -190,4 +190,141 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       code: 'CREDIT_DIRECT_IN_PROGRESS',
     });
   });
+
+  it('blocks card initialization with 409 when an active DVA already exists', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          order_id: 'ord-1',
+          order_number: 'ORD-1001',
+          merchant_id: 'mer-1',
+          merchant_slug: 'ogabassey',
+          merchant_business_name: 'Ogabassey',
+          paystack_subaccount_code: 'ACCT_123',
+          currency: 'NGN',
+          outstanding_balance: 150000,
+          retained_shipping_kobo: 0,
+          payment_status: 'unpaid',
+          shipping_status: 'pending',
+          payment_method: 'payforme',
+          is_expired: false,
+          is_cancelled: false,
+          oxygen_claimed: false,
+          paystack_enabled: true,
+          korapay_enabled: false,
+          wallet_paystack_dva_enabled: true,
+          juicyway_enabled: true,
+          existing_dva: {
+            account_number: '9911223344',
+            bank_name: 'Wema Bank',
+            account_name: 'Ogabassey',
+            expires_at: '2026-12-20T12:00:00.000Z',
+          },
+          items: [],
+        },
+      ],
+      error: null,
+    });
+
+    const req = new NextRequest(
+      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          merchant_slug: 'ogabassey',
+          payer_name: 'Tunde Balogun',
+          payer_email: 'tunde@example.com',
+          payer_phone: '+2348012345678',
+          gateway: 'paystack',
+        }),
+      }
+    );
+    const res = await POST(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      code: 'TRANSFER_INSTRUCTIONS_ACTIVE',
+    });
+  });
+
+  it('reuses pending crypto instructions on juicyway retry and blocks card rail with 409', async () => {
+    const cryptoContext = {
+      order_id: 'ord-1',
+      order_number: 'ORD-1001',
+      merchant_id: 'mer-1',
+      merchant_slug: 'ogabassey',
+      merchant_business_name: 'Ogabassey',
+      paystack_subaccount_code: 'ACCT_123',
+      currency: 'NGN',
+      outstanding_balance: 150000,
+      retained_shipping_kobo: 0,
+      payment_status: 'pending',
+      shipping_status: 'pending',
+      payment_method: 'payforme',
+      is_expired: false,
+      is_cancelled: false,
+      oxygen_claimed: false,
+      paystack_enabled: true,
+      korapay_enabled: false,
+      wallet_paystack_dva_enabled: true,
+      juicyway_enabled: true,
+      pending_crypto_payment: {
+        address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
+        chain: 'TRX',
+        currency: 'USDT',
+        crypto_amount: '95.00',
+        confirmation_time: '1-3 minutes',
+        reference: 'baci_crypto_1',
+      },
+      items: [],
+    };
+    rpcMock
+      .mockResolvedValueOnce({ data: [cryptoContext], error: null })
+      .mockResolvedValueOnce({ data: [cryptoContext], error: null });
+
+    const juicyRes = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Tunde Balogun',
+            payer_email: 'tunde@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'juicyway',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(juicyRes.status).toBe(200);
+    expect(await juicyRes.json()).toMatchObject({
+      success: true,
+      reference: 'baci_crypto_1',
+      crypto_payment: { address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE' },
+    });
+
+    const cardRes = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Tunde Balogun',
+            payer_email: 'tunde@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(cardRes.status).toBe(409);
+    expect(await cardRes.json()).toMatchObject({
+      code: 'TRANSFER_INSTRUCTIONS_ACTIVE',
+    });
+  });
 });

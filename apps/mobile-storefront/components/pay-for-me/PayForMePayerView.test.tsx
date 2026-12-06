@@ -320,4 +320,29 @@ describe('PayForMePayerView', () => {
     expect(screen.getByText('₦125,000')).toBeTruthy();
     expect(screen.queryByText('₦0')).toBeNull();
   });
+
+  it('restores pending crypto instructions on reopen and keeps CTA disabled when switching to Card', () => {
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={{
+          ...sampleData,
+          pending_crypto_payment: {
+            address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
+            chain: 'TRX',
+            currency: 'USDT',
+            crypto_amount: '82.50',
+            reference: 'baci_crypto_reopen',
+          },
+        }}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE')).toBeTruthy();
+    fireEvent.press(screen.getByTestId('pfm-method-paystack'));
+    expect(
+      screen.getByTestId('pfm-submit-button').props.accessibilityState?.disabled
+    ).toBe(true);
+  });
 });

@@ -10,6 +10,15 @@ export interface MobilePayForMeVirtualAccount {
   expires_at?: string | null;
 }
 
+export interface MobilePayForMePendingCrypto {
+  address: string;
+  chain: string;
+  currency: string;
+  crypto_amount: string;
+  confirmation_time?: string;
+  reference?: string;
+}
+
 export interface MobilePayForMeRequest {
   token: string;
   order_number: string;
@@ -37,6 +46,7 @@ export interface MobilePayForMeRequest {
   has_gateway_attempt: boolean;
   has_local_credit: boolean;
   virtual_account: MobilePayForMeVirtualAccount | null;
+  pending_crypto_payment?: MobilePayForMePendingCrypto | null;
   items: Array<{
     id: string;
     name: string;
@@ -125,7 +135,9 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
         'Oxygen cannot be combined with store credit on this order.';
     } else if (
       !data.oxygen_claimed_by_me &&
-      (data.has_gateway_attempt || Boolean(data.virtual_account))
+      (data.has_gateway_attempt ||
+        Boolean(data.virtual_account) ||
+        Boolean(data.pending_crypto_payment))
     ) {
       oxygenBlockedReason =
         'Oxygen is unavailable after a bank transfer or card payment attempt has started.';
@@ -140,7 +152,8 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
     amount <= capabilities.credit_direct_max_amount &&
     !data.oxygen_claimed &&
     !data.has_gateway_attempt &&
-    !data.virtual_account
+    !data.virtual_account &&
+    !data.pending_crypto_payment
   ) {
     installmentMethods.push('credit_direct');
   }

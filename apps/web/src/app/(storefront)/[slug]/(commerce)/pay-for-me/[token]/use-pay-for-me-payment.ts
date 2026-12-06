@@ -8,6 +8,7 @@ import type {
   ActiveDvaState,
 } from './PayForMeTransferDetails';
 import {
+  getInitialPayForMeMethod,
   openPayForMeCreditDirectPopup,
   type PayForMeMethod,
   type PayForMeSchedule,
@@ -30,7 +31,7 @@ export function usePayForMePayment({
     options.fullMethods.length > 0 ? 'full' : 'installments'
   );
   const [selectedMethod, setSelectedMethod] = useState<PayForMeMethod | ''>(
-    options.fullMethods[0] ?? options.installmentMethods[0] ?? ''
+    () => getInitialPayForMeMethod(initialData, options)
   );
   const [payerName, setPayerName] = useState(initialData.payer_name ?? '');
   const [payerEmail, setPayerEmail] = useState('');
@@ -43,7 +44,7 @@ export function usePayForMePayment({
     initialData.virtual_account
   );
   const [activeCrypto, setActiveCrypto] = useState<ActiveCryptoState | null>(
-    null
+    initialData.pending_crypto_payment ?? null
   );
   const [showOxygenSignIn, setShowOxygenSignIn] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -62,20 +63,21 @@ export function usePayForMePayment({
     onRefresh: (next) => {
       setData(next);
       setActiveDva(next.virtual_account);
+      if ('pending_crypto_payment' in next) {
+        setActiveCrypto(next.pending_crypto_payment ?? null);
+      }
       if (next.is_paid || next.is_cancelled || next.is_expired) {
         setVerifyingStatus('idle');
       }
-      const nextOptions = resolvePayForMeOptions(next);
-      const allNextMethods: PayForMeMethod[] = [
-        ...nextOptions.fullMethods,
-        ...nextOptions.installmentMethods,
+      const nextOpts = resolvePayForMeOptions(next);
+      const validNext: PayForMeMethod[] = [
+        ...nextOpts.fullMethods,
+        ...nextOpts.installmentMethods,
       ];
-      if (!selectedMethod || !allNextMethods.includes(selectedMethod)) {
-        const nextSchedule: PayForMeSchedule =
-          nextOptions.fullMethods.length > 0 ? 'full' : 'installments';
-        setSchedule(nextSchedule);
+      if (!selectedMethod || !validNext.includes(selectedMethod)) {
+        setSchedule(nextOpts.fullMethods.length > 0 ? 'full' : 'installments');
         setSelectedMethod(
-          nextOptions.fullMethods[0] ?? nextOptions.installmentMethods[0] ?? ''
+          nextOpts.fullMethods[0] ?? nextOpts.installmentMethods[0] ?? ''
         );
       }
     },
@@ -157,7 +159,14 @@ export function usePayForMePayment({
 
   const submitPayment = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (verifyingStatus === 'verifying' || isSubmitting) return;
+    if (
+      verifyingStatus === 'verifying' ||
+      isSubmitting ||
+      activeDva ||
+      activeCrypto
+    ) {
+      return;
+    }
     setErrorMessage(null);
 
     if (!selectedMethod) {

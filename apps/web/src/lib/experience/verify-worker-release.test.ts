@@ -1,6 +1,9 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
-import { verifyCompiledWorkerRelease } from './verify-worker-release';
+import {
+  extractVerifiedReleaseIdentity,
+  verifyCompiledWorkerRelease,
+} from './verify-worker-release';
 import { buildValidSyntheticWorkerRelease } from './verify-worker-release.test-support';
 
 describe('verifyCompiledWorkerRelease', () => {
@@ -120,5 +123,14 @@ describe('verifyCompiledWorkerRelease', () => {
       },
     });
     expect(verified.buildDigest).toBe(buildDigest);
+
+    // Greedy single-line banner capture preserves embedded `}*/` inside JSON string fields
+    const embeddedCloseBanner =
+      '/*@baci-release:{"merchantSlug":"orbit","mode":"full-code","claimedRoutes":["/","/note}*/test"],"frameAncestorOrigins":["https://usebaci.com"],"cspAllowlist":{"scriptOrigins":[],"connectOrigins":[],"imgOrigins":[]},"assetHashes":{}}*/\n';
+    const identity = extractVerifiedReleaseIdentity({
+      ...verified,
+      workerCode: `${embeddedCloseBanner}export default {};`,
+    });
+    expect(identity?.claimedRoutes).toEqual(['/', '/note}*/test']);
   });
 });

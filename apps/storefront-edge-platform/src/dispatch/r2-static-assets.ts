@@ -155,7 +155,16 @@ export async function serveR2StaticAsset(
   const isHashedBundle = /^(?:client|styles)\.[a-f0-9]{12}\.(?:js|css)$/i.test(
     relPath
   );
-  const isContentAddressed = explicitDigest !== undefined || isHashedBundle;
+  // Compiler emits 12-hex content hashes on `client.<hash>.js` and `styles.<hash>.css`,
+  // plus 64-hex build-digest prefixes on declared assets; generalize immutable cache
+  // classification to any 8..64-hex content-hashed static asset filename while keeping
+  // unhashed relative aliases (`client.js`, `logo.png`) on `max-age=0, must-revalidate`.
+  const isContentHashedFilename =
+    /(?:^|\/)[a-z0-9_-]+\.[a-f0-9]{8,64}\.(?:js|mjs|css|woff2?|png|jpe?g|webp|avif|svg)$/i.test(
+      relPath
+    );
+  const isContentAddressed =
+    explicitDigest !== undefined || isHashedBundle || isContentHashedFilename;
   // Explicitly 64-hex versioned URLs and content-hashed client/CSS bundles
   // remain addressable under the same tenant's R2 prefix on production hosts so
   // tabs open across a release promotion do not 404 on immutable assets.

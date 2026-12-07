@@ -50,12 +50,22 @@ export async function verifyProductionEdgeServingState(options: {
 
   let rows: unknown = null;
   let hasCachedRows = false;
+  const ttlMs = EDGE_SERVING_CACHE_TTL_SECONDS * 1_000;
   if (cache) {
     try {
       const cached = await cache.match(cacheReq);
       if (cached) {
-        rows = await cached.json();
-        hasCachedRows = true;
+        const parsed = (await cached.json()) as unknown;
+        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+          const rec = parsed as Record<string, unknown>;
+          if (typeof rec.cachedAtMs === 'number' && 'rows' in rec) {
+            const ageMs = Date.now() - rec.cachedAtMs;
+            if (ageMs >= 0 && ageMs <= ttlMs) {
+              rows = rec.rows;
+              hasCachedRows = true;
+            }
+          }
+        }
       }
     } catch {
       // Corrupt cache entry or transient Cache API error falls through to live RPC check.
@@ -85,7 +95,7 @@ export async function verifyProductionEdgeServingState(options: {
       if (cache) {
         const putPromise = cache.put(
           cacheReq,
-          new Response(JSON.stringify(rows), {
+          new Response(JSON.stringify({ cachedAtMs: Date.now(), rows }), {
             status: 200,
             headers: {
               'content-type': 'application/json; charset=utf-8',

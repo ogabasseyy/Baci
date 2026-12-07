@@ -158,4 +158,69 @@ describe('verifyProductionEdgeServingState', () => {
       })
     ).toEqual({ state: 'unpublished' });
   });
+
+  it('enforces the 5s serving-state TTL in code even if Cache API retains expired entries across unpublish', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-07T12:00:00.000Z'));
+      let cachedEntry: Response | undefined;
+      vi.stubGlobal('caches', {
+        default: {
+          match: async () => cachedEntry?.clone(),
+          put: async (_req: Request, res: Response) => {
+            cachedEntry = res.clone();
+          },
+        },
+      });
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(
+          Response.json([
+            { custom_domain: 'orbit.example', edge_enabled: true },
+          ])
+        )
+        .mockResolvedValueOnce(Response.json([]));
+
+      // T=0s: populates cache with active state
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: TENANT,
+          lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'active' });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // T=3s (within 5s TTL): serves cached active state without extra RPC
+      vi.setSystemTime(new Date('2026-12-07T12:00:03.000Z'));
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: TENANT,
+          lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'active' });
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+
+      // T=6s (past 5s TTL) after merchant unpublishes: treats non-evicted Cache API entry as stale and returns unpublished (404)
+      vi.setSystemTime(new Date('2026-12-07T12:00:06.000Z'));
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: TENANT,
+          lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'unpublished' });
+      expect(fetchSpy).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
+  });
 });

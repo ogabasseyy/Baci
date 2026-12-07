@@ -22,7 +22,7 @@ export interface VerifiedWorkerReleaseIdentity {
   assetHashes: Readonly<Record<string, string>>;
 }
 
-const RELEASE_BANNER_RE = /^\/\*@baci-release:(\{[^\n]*?\})\*\/\n/;
+const RELEASE_BANNER_RE = /^\/\*@baci-release:(\{[^\n]*\})\*\/\n/;
 
 export function extractVerifiedReleaseIdentity(
   release: VerifiedWorkerRelease

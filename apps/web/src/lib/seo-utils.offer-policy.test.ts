@@ -226,6 +226,72 @@ describe('generateProductSchema - offer policy schemas', () => {
       returnFees: 'https://schema.org/FreeReturn',
     });
   });
+
+  it('emits OfferShippingDetails without shippingRate for calculated shipping with valid timings', () => {
+    const schema = generateProductSchema(
+      makeProduct({ stock_quantity: 5 }),
+      'Ogabassey',
+      'NGN',
+      'NG',
+      undefined,
+      makeTrustProfile({
+        returnPolicy: {
+          summary: '14-day return for defects.',
+          windowDays: 14,
+          returnMethod: 'in_store',
+          returnFees: 'free',
+          localRoute: '/returns',
+        },
+        shippingPolicy: {
+          summary: 'Delivery is handled by GIG Logistics.',
+          regions: ['NG'],
+          handlingDaysMin: 0,
+          handlingDaysMax: 1,
+          transitDaysMin: 1,
+          transitDaysMax: 5,
+          shippingFeeType: 'calculated',
+          localRoute: '/shipping',
+        },
+      })
+    );
+
+    const offer = schema.offers as Record<string, unknown>;
+    const shipping = offer.shippingDetails as Record<string, unknown>;
+    const returnPolicy = offer.hasMerchantReturnPolicy as Record<
+      string,
+      unknown
+    >;
+
+    expect(shipping).toEqual({
+      '@type': 'OfferShippingDetails',
+      shippingDestination: {
+        '@type': 'DefinedRegion',
+        addressCountry: 'NG',
+      },
+      deliveryTime: {
+        '@type': 'ShippingDeliveryTime',
+        handlingTime: {
+          '@type': 'QuantitativeValue',
+          minValue: 0,
+          maxValue: 1,
+          unitCode: 'DAY',
+        },
+        transitTime: {
+          '@type': 'QuantitativeValue',
+          minValue: 1,
+          maxValue: 5,
+          unitCode: 'DAY',
+        },
+      },
+    });
+    expect(shipping).not.toHaveProperty('shippingRate');
+    expect(returnPolicy).toMatchObject({
+      '@type': 'MerchantReturnPolicy',
+      merchantReturnDays: 14,
+      returnMethod: 'https://schema.org/ReturnInStore',
+      returnFees: 'https://schema.org/FreeReturn',
+    });
+  });
 });
 
 describe('generateOrganizationSchema - return policy', () => {

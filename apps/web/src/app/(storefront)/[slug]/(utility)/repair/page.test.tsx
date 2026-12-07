@@ -310,10 +310,16 @@ describe('RepairPage', () => {
 
     const metadata = await callGenerateMetadata('ogabassey');
 
-    // Absolute so the platform `%s | Baci` template never applies, and
-    // distinct from the /repairs landing-page title.
-    expect(metadata.title).toEqual({ absolute: 'Book a Repair - Ogabassey' });
+    // Absolute so the platform `%s | Baci` template never applies, uses the
+    // consistent `|` separator, and is distinct from /repairs Repair Lab quotes.
+    expect(metadata.title).toEqual({
+      absolute: 'Book a Device Repair | Ogabassey',
+    });
     expect(metadata.description).toContain('phone, laptop, console');
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Book a Device Repair | Ogabassey',
+    });
     expect(metadata.alternates?.canonical).toBe(
       'https://ogabassey.usebaci.com/repair'
     );

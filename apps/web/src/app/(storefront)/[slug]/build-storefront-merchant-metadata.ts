@@ -4,6 +4,7 @@ import type { getRequestScopedMerchant } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
 import { mergeStorefrontSmartAppBannerOther } from '@/lib/storefront-smart-app-banner-metadata';
 import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import { getStorefrontSeoDescription } from './seo-helpers';
 
 const OGABASSEY_ADSENSE_ACCOUNT = 'ca-pub-9332275663101466';
@@ -70,8 +71,13 @@ export function buildStorefrontMerchantMetadata(
           }
         : undefined;
 
+  const titleText = merchant.site_title || merchant.business_name;
   const description = getStorefrontSeoDescription(merchant);
   const baseUrl = buildStoreUrl(merchant);
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
   let metadataBase: URL | undefined;
 
   try {
@@ -117,16 +123,26 @@ export function buildStorefrontMerchantMetadata(
         : {}),
     },
     openGraph: {
-      title: merchant.site_title || merchant.business_name,
+      title: titleText,
       description,
       type: 'website',
       siteName: merchant.business_name,
       images: getStorefrontOpenGraphImages(
         baseUrl,
-        merchant.site_title || merchant.business_name,
+        titleText,
         merchant.logo_url
       ),
     },
+    // Explicitly replace the root layout's `@usebaci` Twitter Card metadata so
+    // child routes without page-level Twitter config never leak Baci branding.
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
+      description,
+      images: [merchant.logo_url],
+      socialMedia,
+      title: titleText,
+    }),
     // Apple Smart App Banner — prompts iOS Safari users to open/install the app
     ...(other ? { other } : {}),
     // Disable platform manifest for merchant stores to prevent Baci branding leakage

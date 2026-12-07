@@ -84,4 +84,46 @@ describe('buildOrganizationGraphSchema', () => {
 
     expect(localBusiness2?.telephone).toBe('+2348011111111');
   });
+
+  it('prefers support_email over personal account email on OnlineStore and emits structured PostalAddress on Store', () => {
+    const schema = buildOrganizationGraphSchema(
+      merchantWith({
+        email: 'owner@yahoo.co.uk',
+        support_email: 'support@ogabassey.com',
+        registered_address: {
+          street: '2 Olaide Tomori St',
+          city: 'Ikeja',
+          state: 'Lagos',
+          postal_code: '100271',
+          country: 'Nigeria',
+        },
+        business_address: 'Old Address',
+      })
+    );
+
+    const orgNode = schema['@graph'].find(
+      (node): node is Record<string, unknown> =>
+        typeof node === 'object' &&
+        node !== null &&
+        '@type' in node &&
+        node['@type'] === 'OnlineStore'
+    );
+    const storeNode = schema['@graph'].find(
+      (node): node is Record<string, unknown> =>
+        typeof node === 'object' &&
+        node !== null &&
+        '@type' in node &&
+        node['@type'] === 'Store'
+    );
+
+    expect(orgNode?.email).toBe('support@ogabassey.com');
+    expect(storeNode?.address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '2 Olaide Tomori St',
+      addressLocality: 'Ikeja',
+      addressRegion: 'Lagos',
+      postalCode: '100271',
+      addressCountry: 'NG',
+    });
+  });
 });

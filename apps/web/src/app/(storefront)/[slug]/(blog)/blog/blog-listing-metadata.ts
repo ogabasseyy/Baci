@@ -8,10 +8,8 @@ import {
   clampBlogSearchQuery,
   evaluateStorefrontSlugSafety,
 } from '@/lib/storefront-slug-safety';
-import {
-  getStorefrontOpenGraphImages,
-  getStorefrontTwitterImages,
-} from '@/lib/storefront-social-images';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import {
   buildBlogCategorySchemaUrl,
   findBlogCategoryLabelBySlug,
@@ -157,6 +155,9 @@ export async function buildBlogListingMetadata({
     data.posts[0]?.featured_image_url,
     merchant.logo_url,
   ];
+  const defaultBlogTitle = isOgabasseyBlog
+    ? 'Tech Buying Guides & News'
+    : 'Buying Guides & Articles';
   const pageSuffix = currentPage > 1 ? ` | Page ${currentPage}` : '';
   const metadataTitleBase = normalizedSearch
     ? `Search: ${normalizedSearch}${pageSuffix}`
@@ -164,33 +165,37 @@ export async function buildBlogListingMetadata({
       ? `${knownCategoryLabel} Articles${pageSuffix}`
       : normalizedCategory
         ? `${categoryLabel} Articles${pageSuffix}`
-        : `Blog${pageSuffix}`;
+        : `${defaultBlogTitle}${pageSuffix}`;
   const { metadataTitle, title: metadataTitleText } =
     buildStorefrontMetadataTitle({
       title: metadataTitleBase,
       suffix: merchant.business_name,
-      fallback: 'Blog',
+      fallback: defaultBlogTitle,
     });
   const baseDescription = normalizedSearch
-    ? `Search results for "${normalizedSearch}" on ${merchant.business_name}'s blog.`
+    ? `Search results for "${normalizedSearch}" on ${merchant.business_name}'s blog. Explore matching guides, comparisons, and updates.`
     : knownCategoryLabel
-      ? `Read articles and updates about ${knownCategoryLabel.toLowerCase()} from ${merchant.business_name}.`
+      ? `Read ${knownCategoryLabel.toLowerCase()} buying guides, comparisons, and updates from ${merchant.business_name} to choose with confidence.`
       : normalizedCategory
-        ? `Read ${categoryLabel.toLowerCase()} articles and updates from ${merchant.business_name}.`
+        ? `Read ${categoryLabel.toLowerCase()} buying guides, articles, and updates from ${merchant.business_name}.`
         : isOgabasseyBlog
-          ? `Read the latest tech news, smartphone and laptop reviews, buying guides, and insights from ${merchant.business_name} Blog.`
-          : `Read the latest articles, guides, and updates from ${merchant.business_name}.`;
+          ? `Read the latest tech news, smartphone and laptop reviews, buying guides, and tips from ${merchant.business_name}.`
+          : `Read the latest articles, guides, and updates from ${merchant.business_name}. Explore tips and helpful stories curated by our team.`;
   const pageAwareDescription =
     currentPage > 1
       ? `Page ${currentPage}: ${baseDescription}`
       : baseDescription;
   const fallback = isOgabasseyBlog
-    ? `Explore expert tips, product comparisons, and maintenance guides curated by the ${merchant.business_name} team.`
+    ? `Explore product comparisons, buying guides, and device tips from ${merchant.business_name}.`
     : `Explore articles, guides, and updates curated by the ${merchant.business_name} team.`;
   const description = generateMetaDescription(pageAwareDescription, 160, {
     minLength: 110,
     fallback,
   });
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: metadataTitle,
@@ -207,12 +212,14 @@ export async function buildBlogListingMetadata({
         ...socialImageCandidates
       ),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title: metadataTitleText,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: data.merchant.business_name,
       description,
-      images: getStorefrontTwitterImages(baseUrl, ...socialImageCandidates),
-    },
+      images: socialImageCandidates,
+      socialMedia,
+      title: metadataTitleText,
+    }),
     alternates: {
       canonical: canonicalUrl,
       types: {

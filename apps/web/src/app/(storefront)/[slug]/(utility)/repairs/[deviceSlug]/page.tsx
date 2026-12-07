@@ -17,10 +17,8 @@ import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { buildRepairsDeviceSchema } from '@/lib/storefront-repairs/repairs-schema';
-import {
-  getStorefrontOpenGraphImages,
-  getStorefrontTwitterImages,
-} from '@/lib/storefront-social-images';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -81,24 +79,66 @@ async function resolveRepairDevicePage(slug: string, deviceSlug: string) {
   return { detail, merchant };
 }
 
+const VOWEL_LETTER_CONSONANT_SOUND =
+  /^(?:one|uni(?:t|v|q|f|c|s)|use|euro|uk\b|usb\b)/i;
+const CONSONANT_LETTER_VOWEL_SOUND =
+  /^(?:honest|honor|hour|htc\b|lg\b|msi\b|xbox\b)/i;
+
+function getIndefiniteArticle(phrase: string): 'a' | 'an' {
+  const trimmed = phrase.trim();
+  if (!trimmed) {
+    return 'a';
+  }
+  if (VOWEL_LETTER_CONSONANT_SOUND.test(trimmed)) {
+    return 'a';
+  }
+  if (CONSONANT_LETTER_VOWEL_SOUND.test(trimmed)) {
+    return 'an';
+  }
+  return /^[aeiou]/i.test(trimmed) ? 'an' : 'a';
+}
+
 function buildDeviceMetaTitle(
   detail: NonNullable<Awaited<ReturnType<typeof resolveRepairDevicePage>>>
 ): { title: string; description: string } {
   const { detail: deviceDetail, merchant } = detail;
   const deviceLabel =
     `${deviceDetail.device.brand} ${deviceDetail.device.model}`.trim();
-  const topServices = Array.from(
-    new Set(deviceDetail.quotes.map((quote) => quote.serviceTypeName))
-  ).slice(0, 3);
-  const servicesText = topServices.join(', ');
+  const uniqueServices = Array.from(
+    new Set(
+      deviceDetail.quotes
+        .map((quote) => quote.serviceTypeName.trim())
+        .filter(Boolean)
+    )
+  );
+  const businessName = merchant.business_name?.trim() || '';
+  const suffixLength = businessName ? businessName.length + 3 : 0;
+  const maxBaseLength = Math.max(20, 60 - suffixLength);
+
+  let baseTitle = `Fix ${deviceLabel}`;
+  if (uniqueServices.length >= 2) {
+    const twoServicesTitle = `Fix ${deviceLabel} — ${uniqueServices[0]} & ${uniqueServices[1]}`;
+    const oneServiceTitle = `Fix ${deviceLabel} — ${uniqueServices[0]}`;
+    if (twoServicesTitle.length <= maxBaseLength) {
+      baseTitle = twoServicesTitle;
+    } else if (oneServiceTitle.length <= maxBaseLength) {
+      baseTitle = oneServiceTitle;
+    }
+  } else if (uniqueServices.length === 1) {
+    const oneServiceTitle = `Fix ${deviceLabel} — ${uniqueServices[0]}`;
+    if (oneServiceTitle.length <= maxBaseLength) {
+      baseTitle = oneServiceTitle;
+    }
+  }
+
+  const descriptionServices = uniqueServices.slice(0, 3).join(', ');
+  const article = getIndefiniteArticle(deviceLabel);
 
   return {
-    title: servicesText
-      ? `Fix ${deviceLabel} — ${servicesText} | ${merchant.business_name}`
-      : `Fix ${deviceLabel} | ${merchant.business_name}`,
-    description: servicesText
-      ? `Book a ${deviceLabel} repair with ${merchant.business_name}. Choose from ${servicesText} with transparent, up-front pricing.`
-      : `Book a ${deviceLabel} repair with ${merchant.business_name}.`,
+    title: baseTitle,
+    description: descriptionServices
+      ? `Book ${article} ${deviceLabel} repair with ${merchant.business_name}. Choose from ${descriptionServices} with transparent, up-front pricing.`
+      : `Book ${article} ${deviceLabel} repair with ${merchant.business_name}.`,
   };
 }
 
@@ -116,12 +156,17 @@ export async function generateMetadata({
   const canonicalUrl = `${baseUrl}/repairs/${resolved.detail.device.slug}`;
   const { metadataTitle, title: resolvedTitle } = buildStorefrontMetadataTitle({
     fallback: `Fix ${resolved.detail.device.brand} ${resolved.detail.device.model}`,
+    suffix: resolved.merchant.business_name,
     title,
   });
   const imageCandidates = [
     resolved.detail.device.imageUrl,
     resolved.merchant.logo_url,
   ];
+  const socialMedia = resolved.merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: metadataTitle,
@@ -141,12 +186,14 @@ export async function generateMetadata({
         ...imageCandidates
       ),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title: resolvedTitle,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: resolved.merchant.business_name,
       description,
-      images: getStorefrontTwitterImages(baseUrl, ...imageCandidates),
-    },
+      images: imageCandidates,
+      socialMedia,
+      title: resolvedTitle,
+    }),
   };
 }
 

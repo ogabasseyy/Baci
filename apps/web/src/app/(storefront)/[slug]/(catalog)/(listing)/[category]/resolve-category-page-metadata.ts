@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
+import { getStorefrontCountryDisplayName } from '@/app/(storefront)/[slug]/seo-helpers';
 import {
   getCachedMerchant,
   getCachedMerchantByDomain,
@@ -21,10 +22,8 @@ import {
 import { buildCategorySeoDecision } from '@/lib/storefront-seo/build-category-seo-decision';
 import { buildFactualStorefrontDescription } from '@/lib/storefront-seo/build-factual-storefront-description';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
-import {
-  getStorefrontOpenGraphImages,
-  getStorefrontTwitterImages,
-} from '@/lib/storefront-social-images';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import { isDomainIdentifier } from '@/lib/validation';
 import {
   buildCategoryPageHubModel,
@@ -193,13 +192,19 @@ export async function resolveCategoryPageMetadata({
     suffix: merchant.business_name,
     fallback: categoryName,
   });
-  const fallbackDescription = buildFactualStorefrontDescription({
+  const countryDisplayName = getStorefrontCountryDisplayName(merchant.country);
+  const locationPhrase = countryDisplayName ? ` in ${countryDisplayName}` : '';
+  const factualFallback = buildFactualStorefrontDescription({
     businessName: merchant.business_name,
     siteDescription: null,
     siteTagline: null,
     categoryName,
     country: merchant.country,
   });
+  const fallbackDescription =
+    merchant.business_name?.trim() && categoryName.trim()
+      ? `Shop ${categoryName.toLowerCase()} at ${merchant.business_name}${locationPhrase}. Compare available models, specifications, and current prices before you buy.`
+      : factualFallback;
   const baseDescription =
     hubContent.intro.description.trim() || fallbackDescription;
   const pageAwareDescription =
@@ -216,6 +221,10 @@ export async function resolveCategoryPageMetadata({
   });
   const firstProductImage = paginatedProducts[0]?.image || null;
   const socialImageCandidates = [firstProductImage, merchant.logo_url];
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
   const categoryQueryFailed =
     'categoryQueryFailed' in data && data.categoryQueryFailed === true;
   const existingRobots = getIndexableRobotsMetadata(resolvedSearchParams);
@@ -260,11 +269,13 @@ export async function resolveCategoryPageMetadata({
         ...socialImageCandidates
       ),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
       description,
-      images: getStorefrontTwitterImages(baseUrl, ...socialImageCandidates),
-    },
+      images: socialImageCandidates,
+      socialMedia,
+      title,
+    }),
   };
 }

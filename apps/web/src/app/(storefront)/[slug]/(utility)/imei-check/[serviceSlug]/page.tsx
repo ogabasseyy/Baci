@@ -11,6 +11,9 @@ import {
 } from '@/lib/cached-data';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -49,17 +52,37 @@ async function resolveServicePage({ params }: PageProps) {
 }
 
 export async function generateMetadata(props: PageProps): Promise<Metadata> {
-  const { service, url } = await resolveServicePage(props);
+  const { merchant, service, storeUrl, url } = await resolveServicePage(props);
+  const { metadataTitle, title } = buildStorefrontMetadataTitle({
+    title: service.title,
+    suffix: merchant.business_name,
+    fallback: service.title,
+  });
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
+
   return {
-    title: { absolute: service.title },
+    title: metadataTitle,
     description: service.description,
     alternates: { canonical: url },
     openGraph: {
-      title: service.title,
+      title,
       description: service.description,
       url,
       type: 'website',
+      siteName: merchant.business_name,
+      images: getStorefrontOpenGraphImages(storeUrl, title, merchant.logo_url),
     },
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl: storeUrl,
+      businessName: merchant.business_name,
+      description: service.description,
+      images: [merchant.logo_url],
+      socialMedia,
+      title,
+    }),
   };
 }
 

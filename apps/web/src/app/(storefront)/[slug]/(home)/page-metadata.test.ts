@@ -13,9 +13,19 @@ import { getRequestScopedMerchant } from '@/lib/cached-data';
 const mockResolveOgabasseyHomeHeroShell = vi.hoisted(() =>
   vi.fn(() => Promise.resolve(null))
 );
+const mockGetStorefrontNavigationCategories = vi.hoisted(() =>
+  vi.fn(
+    async (_merchantId: string) => [] as Array<{ name: string; slug: string }>
+  )
+);
 
 vi.mock('@/lib/cached-data', () => ({
   getRequestScopedMerchant: vi.fn(),
+}));
+
+vi.mock('@/lib/cached-categories', () => ({
+  getStorefrontNavigationCategories: (merchantId: string) =>
+    mockGetStorefrontNavigationCategories(merchantId),
 }));
 
 vi.mock('@/app/(storefront)/ogabassey/ogabassey-home-hero-shell-data', () => ({
@@ -46,6 +56,8 @@ const { generateMetadata } = await import('./page');
 describe('storefront homepage metadata', () => {
   beforeEach(() => {
     mockResolveOgabasseyHomeHeroShell.mockClear();
+    mockGetStorefrontNavigationCategories.mockReset();
+    mockGetStorefrontNavigationCategories.mockResolvedValue([]);
     vi.mocked(getRequestScopedMerchant).mockReset();
     vi.mocked(getRequestScopedMerchant).mockResolvedValue(
       baseMerchant as unknown as Awaited<
@@ -63,8 +75,8 @@ describe('storefront homepage metadata', () => {
     expect(metadata.robots).toEqual({ index: true, follow: true });
     expect(metadata.title).toEqual({ absolute: OGABASSEY_TITLE });
     expect(metadata.description).toBe(OGABASSEY_DESCRIPTION);
-    expect(metadata.applicationName).toBe('OgaBassey');
-    expect(metadata.authors).toEqual([{ name: 'OgaBassey' }]);
+    expect(metadata.applicationName).toBe('Ogabassey');
+    expect(metadata.authors).toEqual([{ name: 'Ogabassey' }]);
     expect(metadata.keywords).toEqual([
       'Buy Smartphones in Nigeria',
       'Buy Laptops in Nigeria',
@@ -73,7 +85,7 @@ describe('storefront homepage metadata', () => {
       'PlayStation 5 Nigeria',
       'MacBook Nigeria',
       'Gadget Store Lagos',
-      'OgaBassey',
+      'Ogabassey',
       'Swap Phones Lagos',
     ]);
     expect(metadata.alternates).toEqual({
@@ -85,9 +97,10 @@ describe('storefront homepage metadata', () => {
     });
     expect(metadata.openGraph).toEqual(
       expect.objectContaining({
+        siteName: 'Ogabassey',
         images: [
           {
-            alt: 'OgaBassey storefront preview',
+            alt: 'Ogabassey storefront preview',
             height: 900,
             url: OGABASSEY_SOCIAL_IMAGE_URL,
             width: 1440,
@@ -99,6 +112,7 @@ describe('storefront homepage metadata', () => {
       expect.objectContaining({
         images: [OGABASSEY_SOCIAL_IMAGE_URL],
         site: OGABASSEY_TWITTER_HANDLE,
+        creator: OGABASSEY_TWITTER_HANDLE,
       })
     );
     expect(metadata.icons).toEqual({
@@ -238,5 +252,76 @@ describe('storefront homepage metadata', () => {
         params: Promise.resolve({ slug: 'ogabassey.com' }),
       })
     ).rejects.toThrow('NEXT_PRERENDER_INTERRUPTED');
+  });
+
+  it('prefers authored DB site_title and site_description for Ogabassey when present', async () => {
+    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce({
+      ...baseMerchant,
+      site_title: 'Ogabassey — Phones, Laptops & Gaming',
+      site_description:
+        'Shop tested iPhones, Samsung phones, laptops, and consoles with nationwide GIGL delivery.',
+    } as unknown as Awaited<ReturnType<typeof getRequestScopedMerchant>>);
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+
+    expect(metadata.title).toEqual({
+      absolute: 'Ogabassey — Phones, Laptops & Gaming',
+    });
+    expect(metadata.description).toBe(
+      'Shop tested iPhones, Samsung phones, laptops, and consoles with nationwide GIGL delivery.'
+    );
+    expect(metadata.openGraph?.title).toBe(
+      'Ogabassey — Phones, Laptops & Gaming'
+    );
+    expect(metadata.twitter?.title).toBe(
+      'Ogabassey — Phones, Laptops & Gaming'
+    );
+  });
+
+  it('uses site_tagline and top categories instead of generic Official Online Store fallback', async () => {
+    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce({
+      ...baseMerchant,
+      business_name: 'Ada Tech',
+      custom_domain: 'adatech.example.com',
+      site_title: '',
+      site_tagline: 'Phones, Laptops & Swaps',
+      slug: 'ada-tech',
+    } as unknown as Awaited<ReturnType<typeof getRequestScopedMerchant>>);
+
+    const taglineMetadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'ada-tech' }),
+    });
+
+    expect(taglineMetadata.title).toEqual({
+      absolute: 'Ada Tech — Phones, Laptops & Swaps',
+    });
+
+    mockGetStorefrontNavigationCategories.mockResolvedValueOnce([
+      { name: 'Smartphones', slug: 'smartphones' },
+      { name: 'Laptops', slug: 'laptops' },
+      { name: 'Gaming', slug: 'gaming' },
+    ]);
+    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce({
+      ...baseMerchant,
+      id: 'merchant-ada',
+      business_name: 'Ada Tech',
+      custom_domain: 'adatech.example.com',
+      site_title: 'Ada Tech - Official Online Store',
+      site_tagline: '',
+      slug: 'ada-tech',
+    } as unknown as Awaited<ReturnType<typeof getRequestScopedMerchant>>);
+
+    const categoryMetadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'ada-tech' }),
+    });
+
+    expect(categoryMetadata.title).toEqual({
+      absolute: 'Ada Tech — Shop Smartphones, Laptops & Gaming',
+    });
+    expect(categoryMetadata.openGraph?.title).not.toContain(
+      'Official Online Store'
+    );
   });
 });

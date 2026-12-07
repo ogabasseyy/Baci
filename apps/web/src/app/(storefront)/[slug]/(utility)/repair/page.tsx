@@ -13,10 +13,8 @@ import { getStoreRepairProduct } from '@/lib/repairs/store-repair-products';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
-import {
-  getStorefrontOpenGraphImages,
-  getStorefrontTwitterImages,
-} from '@/lib/storefront-social-images';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -114,10 +112,15 @@ export async function generateMetadata({
   const baseUrl = buildStoreUrl(merchant);
   const canonicalUrl = `${baseUrl}/repair`;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
-    title: `Book a Repair - ${merchant.business_name}`,
-    fallback: 'Book a Repair',
+    title: 'Book a Device Repair',
+    suffix: merchant.business_name,
+    fallback: 'Book a Device Repair',
   });
-  const description = `Book phone, laptop, console and gadget repairs with ${merchant.business_name}. Check diagnosis, fault details, service expectations and support before submitting a repair request.`;
+  const description = `Book phone, laptop, console and gadget repairs with ${merchant.business_name}. Submit fault details, choose drop-off or pickup, and track your repair booking.`;
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: metadataTitle,
@@ -133,12 +136,14 @@ export async function generateMetadata({
       siteName: merchant.business_name,
       images: getStorefrontOpenGraphImages(baseUrl, title, merchant.logo_url),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
       description,
-      images: getStorefrontTwitterImages(baseUrl, merchant.logo_url),
-    },
+      images: [merchant.logo_url],
+      socialMedia,
+      title,
+    }),
   };
 }
 

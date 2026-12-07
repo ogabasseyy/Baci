@@ -9,6 +9,7 @@ import {
   generateBlogPostSchema,
   generateBreadcrumbSchema,
   generateCollectionPageSchema,
+  generateLocalBusinessSchema,
   generateMetaTitle,
   generateOrganizationSchema,
   generateProductSchema,
@@ -999,7 +1000,9 @@ describe('generateProductSchema - ProductGroup for variant products', () => {
     const variants = schema.hasVariant as Record<string, unknown>[];
 
     expect(variants).toHaveLength(30);
-    expect(schema.description).toBe(`${longDescription.slice(0, 497)}...`);
+    expect(schema.description).toBe(
+      'Flagship smartphone with titanium chassis. '.repeat(11).trim()
+    );
     expect(variants.every((variant) => !('description' in variant))).toBe(true);
     expect(serialized.match(/"@type":"Organization"/g)).toHaveLength(1);
     expect(serialized.match(/"@type":"OfferShippingDetails"/g)).toHaveLength(1);
@@ -1502,6 +1505,167 @@ describe('generateOrganizationSchema', () => {
         'https://twitter.com/teststore',
       ])
     );
+  });
+
+  it('prefers trustProfile supportEmail over personal account email and emits verified aggregateRating', () => {
+    const schema = generateOrganizationSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      email: 'owner@yahoo.co.uk',
+      trustProfile: makeTrustProfile({
+        supportEmail: 'support@ogabassey.com',
+        merchantReviewAuthority: {
+          attributionLabel: 'Google Maps',
+          placeId: 'ChIJ1234',
+          rating: 4.84,
+          reviewsSortedBy: 'relevance',
+          source: 'google_maps',
+          totalReviews: 1240,
+        },
+      }),
+    });
+
+    expect(schema.email).toBe('support@ogabassey.com');
+    expect(schema.aggregateRating).toEqual({
+      '@type': 'AggregateRating',
+      ratingValue: 4.8,
+      reviewCount: 1240,
+      bestRating: 5,
+      worstRating: 1,
+    });
+  });
+
+  it('omits aggregateRating on OnlineStore when review count or rating is zero or invalid', () => {
+    const schema = generateOrganizationSchema({
+      name: 'Test Store',
+      url: 'https://test.example',
+      rating: { ratingValue: 0, reviewCount: 0 },
+    });
+
+    expect(schema).not.toHaveProperty('aggregateRating');
+  });
+
+  it('preserves ampersands in organization description without double-escaping to &amp;', () => {
+    const description =
+      'Shop new, open-box & tested UK-used iPhones, Samsung, laptops & gaming in Nigeria.';
+    const schema = generateOrganizationSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      description,
+    });
+
+    expect(schema.description).toBe(description);
+    const serialized = safeJsonLdStringify(schema);
+    expect(serialized).not.toContain('&amp;');
+    expect(JSON.parse(serialized).description).toBe(description);
+  });
+});
+
+describe('generateLocalBusinessSchema', () => {
+  it('emits structured PostalAddress from registeredAddress and verified aggregateRating', () => {
+    const schema = generateLocalBusinessSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      email: 'owner@gmail.com',
+      trustProfile: makeTrustProfile({
+        supportEmail: 'support@ogabassey.com',
+        registeredAddress: {
+          street: '2 Olaide Tomori St',
+          city: 'Ikeja',
+          state: 'Lagos',
+          postal_code: '100271',
+          country: 'Nigeria',
+        },
+        merchantReviewAuthority: {
+          attributionLabel: 'Google Maps',
+          placeId: 'ChIJ1234',
+          rating: 4.9,
+          reviewsSortedBy: 'relevance',
+          source: 'google_maps',
+          totalReviews: 850,
+        },
+      }),
+    });
+
+    expect(schema.email).toBe('support@ogabassey.com');
+    expect(schema.address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '2 Olaide Tomori St',
+      addressLocality: 'Ikeja',
+      addressRegion: 'Lagos',
+      postalCode: '100271',
+      addressCountry: 'NG',
+    });
+    expect(schema.aggregateRating).toEqual({
+      '@type': 'AggregateRating',
+      ratingValue: 4.9,
+      reviewCount: 850,
+      bestRating: 5,
+      worstRating: 1,
+    });
+  });
+
+  it('parses comma-separated business address into structured PostalAddress fields', () => {
+    const schema = generateLocalBusinessSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      address: {
+        street: '2 Olaide Tomori St, Ikeja, Lagos 100271, Nigeria',
+      },
+    });
+
+    expect(schema.address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '2 Olaide Tomori St',
+      addressLocality: 'Ikeja',
+      addressRegion: 'Lagos',
+      postalCode: '100271',
+      addressCountry: 'NG',
+    });
+  });
+});
+
+describe('generateProductSchema - currency rounding', () => {
+  it('rounds fractional NGN offer prices to whole naira while preserving USD decimals', () => {
+    const ngnSchema = generateProductSchema(
+      makeProduct({
+        price: 443181.82,
+        compare_at_price: 500000,
+        variants: [
+          {
+            id: 'v1',
+            product_id: 'test-123',
+            merchant_id: 'm1',
+            attributes: { storage: '256GB' },
+            price_override: 443181.82,
+            stock_quantity: 5,
+          },
+        ],
+      }),
+      'Ogabassey',
+      'NGN',
+      'NG'
+    );
+    const ngnVariantOffer = (
+      ngnSchema.hasVariant as Array<{ offers: { price: number } }>
+    )[0]?.offers;
+    expect(ngnVariantOffer?.price).toBe(443182);
+
+    const singleNgnSchema = generateProductSchema(
+      makeProduct({ price: 443181.82 }),
+      'Ogabassey',
+      'NGN',
+      'NG'
+    );
+    expect((singleNgnSchema.offers as { price: number }).price).toBe(443182);
+
+    const usdSchema = generateProductSchema(
+      makeProduct({ price: 199.99 }),
+      'US Store',
+      'USD',
+      'US'
+    );
+    expect((usdSchema.offers as { price: number }).price).toBe(199.99);
   });
 });
 

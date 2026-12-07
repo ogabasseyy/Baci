@@ -1277,10 +1277,6 @@ BEGIN
     RETURN;
   END IF;
 
-  IF NOT private.pay_for_me_context_proof_valid(p_server_proof, v_slug, v_token) THEN
-    RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
-  END IF;
-
   RETURN QUERY
   SELECT
     o.id AS order_id,
@@ -2746,6 +2742,7 @@ AS $$
     JOIN public.orders AS o ON o.id = l.order_id
     JOIN public.transactions AS t ON t.order_id = o.id
    WHERE l.token = pg_catalog.btrim(COALESCE(p_token, ''))
+     AND t.transaction_type = 'payment'
      AND t.gateway_reference = pg_catalog.btrim(COALESCE(p_gateway_reference, ''));
 $$;
 

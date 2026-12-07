@@ -1,11 +1,11 @@
 'use client';
 import {
   emptySearchRefinements,
-  parseSearchRefinements,
   type RefinementParams,
   type SearchRefinements,
 } from '@baci/shared/lib';
 import { useEffect, useEffectEvent, useState } from 'react';
+import { parseSearchRefinementsClient } from './parse-search-refinements-client';
 import { createRefinementDraft } from './search-refinement-draft';
 export function useDesktopRefinementDraft(
   criteria: SearchRefinements,
@@ -37,7 +37,7 @@ export function useDesktopRefinementDraft(
         const values = search.getAll(key);
         params[key] = values.length > 1 ? values : values[0];
       }
-      const parsed = parseSearchRefinements(params);
+      const parsed = parseSearchRefinementsClient(params);
       setDesktopDraft(
         createRefinementDraft(
           parsed.success ? parsed.data : emptySearchRefinements()

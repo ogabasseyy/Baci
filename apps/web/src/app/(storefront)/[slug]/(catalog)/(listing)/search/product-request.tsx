@@ -1,8 +1,5 @@
 'use client';
-import {
-  ProductRequestSubmitError,
-  submitProductRequest,
-} from '@baci/shared/lib';
+import type { ProductRequestSubmitError as ProductRequestSubmitErrorType } from '@baci/shared/lib';
 import { useRef, useState } from 'react';
 import { initializeCsrfToken } from '@/lib/api-client';
 import { getClientCsrfToken } from '@/lib/csrf';
@@ -68,6 +65,7 @@ export function ProductRequest({
     sending.current = true;
     setPending(true);
     setError('');
+    let SubmitError: typeof ProductRequestSubmitErrorType | undefined;
     try {
       // Id creation runs inside the guarded region: a throw here must
       // clear pending via finally rather than wedge the form.
@@ -85,6 +83,10 @@ export function ProductRequest({
       // cookie token, minting one first for cold sessions that never
       // issued a state-changing call before this form.
       const csrfToken = getClientCsrfToken() ?? (await initializeCsrfToken());
+      const { ProductRequestSubmitError, submitProductRequest } = await import(
+        '@baci/shared/lib'
+      );
+      SubmitError = ProductRequestSubmitError;
       await submitProductRequest(
         '/api/storefront/product-requests',
         {
@@ -106,9 +108,9 @@ export function ProductRequest({
       request.current = { key: '', id: '' };
     } catch (error) {
       setError(
-        error instanceof ProductRequestSubmitError && error.status === 429
+        SubmitError && error instanceof SubmitError && error.status === 429
           ? 'Too many requests. Please try again later.'
-          : error instanceof ProductRequestSubmitError && error.status === 409
+          : SubmitError && error instanceof SubmitError && error.status === 409
             ? 'This request conflicts with an earlier one. Please edit and resend.'
             : 'Couldn’t send. Check the product name and email or phone number, then try again.'
       );

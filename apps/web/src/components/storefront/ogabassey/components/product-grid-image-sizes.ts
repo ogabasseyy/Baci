@@ -31,12 +31,13 @@ export const STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH = 750;
 
 /**
  * Calibrated for `SearchResultsGrid` (`grid-cols-2 xl:grid-cols-3`):
- * - `<1024px`: full-width 2-col grid (`calc(50vw - 24px)`)
+ * - `<= 480px`: 32vw matches `STOREFRONT_PRODUCT_CARD_IMAGE_SIZES` so high-DPR phones select `384w` instead of `640w`
+ * - `481–1023px`: full-width 2-col grid (`calc(50vw - 24px)`)
  * - `1024–1279px` (`lg`): 2-col results beside the 256px desktop filter sidebar (`calc((100vw - 344px) / 2)`)
  * - `1280px+` (`xl`): 3-col results (~344px per column at 1400px max width)
  */
 export const SEARCH_RESULTS_CARD_IMAGE_SIZES =
-  '(max-width: 1023px) calc(50vw - 24px), (max-width: 1279px) calc((100vw - 344px) / 2), 344px';
+  '(max-width: 480px) 32vw, (max-width: 1023px) calc(50vw - 24px), (max-width: 1279px) calc((100vw - 344px) / 2), 344px';
 
 /**
  * Responsive sizing, intrinsic dimensions (`col-span-2` of 5 up to 1400px

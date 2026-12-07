@@ -65,7 +65,7 @@ describe('storefront CSS partitioning (route layouts and delta sheets)', () => {
     expect(compareLayout).toContain('StorefrontEagerListingCssLayout');
     expect(categoryLayout).toContain('StorefrontEagerListingCssLayout');
     expect(productsLayout).toContain('StorefrontEagerListingCssLayout');
-    expect(searchLayout).toContain('StorefrontEagerListingCssLayout');
+    expect(searchLayout).toContain('StorefrontEagerSearchCssLayout');
     expect(contentLayout).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-content\.css['"]/
     );

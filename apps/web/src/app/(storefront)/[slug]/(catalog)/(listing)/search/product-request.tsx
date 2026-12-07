@@ -83,9 +83,16 @@ export function ProductRequest({
       // cookie token, minting one first for cold sessions that never
       // issued a state-changing call before this form.
       const csrfToken = getClientCsrfToken() ?? (await initializeCsrfToken());
-      const { ProductRequestSubmitError, submitProductRequest } = await import(
-        '@baci/shared/lib/product-request-client'
-      );
+      let clientModule: typeof import('@baci/shared/lib/product-request-client');
+      try {
+        clientModule = await import('@baci/shared/lib/product-request-client');
+      } catch {
+        setError(
+          'Couldn’t reach the server to send your request. Check your connection and try again.'
+        );
+        return;
+      }
+      const { ProductRequestSubmitError, submitProductRequest } = clientModule;
       SubmitError = ProductRequestSubmitError;
       await submitProductRequest(
         '/api/storefront/product-requests',

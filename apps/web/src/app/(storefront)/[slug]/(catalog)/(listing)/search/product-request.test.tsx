@@ -360,3 +360,33 @@ it('keeps the draft when the query changes mid-edit', async () => {
     'iPhone 20 Pro Max'
   );
 });
+
+it('shows a connection retry message instead of validation copy if loading the submit module fails', async () => {
+  vi.resetModules();
+  vi.doMock('@baci/shared/lib/product-request-client', () => {
+    throw new Error('chunk load failed');
+  });
+  try {
+    const { ProductRequest: FreshProductRequest } = await import(
+      './product-request'
+    );
+    render(<FreshProductRequest query="iPhone 20" merchantSlug="ogabassey" />);
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Request this product' })
+    );
+    fireEvent.change(screen.getByLabelText('Email or phone number'), {
+      target: { value: 'shopper@example.com' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send request' }));
+
+    await waitFor(() => {
+      const alertText = screen.getByRole('alert').textContent ?? '';
+      expect(alertText).toContain('Check your connection and try again.');
+      expect(alertText).not.toContain('Check the product name');
+    });
+    expect(screen.queryByRole('status')).toBeNull();
+  } finally {
+    vi.doUnmock('@baci/shared/lib/product-request-client');
+    vi.resetModules();
+  }
+});

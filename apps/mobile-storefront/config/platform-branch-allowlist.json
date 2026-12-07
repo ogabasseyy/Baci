@@ -340,6 +340,10 @@
     {
       "path": "services/oxygen/multipart.ts",
       "justification": "Multipart transport boundary: React Native Blob rejects typed-array parts and requires a transient URI file descriptor; browser FormData requires Blob and otherwise stringifies that descriptor. iOS and Android share the same native path; both serialization contracts have focused tests."
+    },
+    {
+      "path": "lib/open-in-app-browser.ts",
+      "justification": "Android-only Custom Tabs package selection and BrowserProxyActivity bypass (`useProxyActivity: false`) that fails closed when no verified Custom Tabs browser can launch, preventing native SecurityException crashes from unexported third-party HTTPS activities; iOS and web call openBrowserAsync directly."
     }
   ],
   "knownForbiddenPatterns": []

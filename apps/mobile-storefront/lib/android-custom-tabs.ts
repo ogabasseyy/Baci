@@ -19,6 +19,7 @@ export function selectCustomTabsBrowser(
     browsers.preferredBrowserPackage,
     browsers.defaultBrowserPackage,
     ...servicePackages,
+    ...browserPackages,
   ];
   const candidatePackages: string[] = [];
   for (const candidate of rawCandidates) {

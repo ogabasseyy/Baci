@@ -31,22 +31,25 @@ describe('android-custom-tabs', () => {
       })
     ).toEqual({
       browserPackage: 'com.android.chrome',
-      candidatePackages: ['com.android.chrome'],
+      candidatePackages: [
+        'com.android.chrome',
+        'com.loan.cash.credit.easemoni.nigeria',
+      ],
       hasSupportingBrowser: true,
     });
   });
 
-  it('leaves browserPackage undefined while keeping hasSupportingBrowser true when browserPackages has no verified candidate', () => {
+  it('includes browserPackages-only browsers after preferred, default, and service packages', () => {
     expect(
       selectCustomTabsBrowser({
-        browserPackages: ['com.loan.cash.credit.easemoni.nigeria'],
+        browserPackages: ['org.mozilla.firefox'],
         servicePackages: [],
         preferredBrowserPackage: undefined,
         defaultBrowserPackage: undefined,
       })
     ).toEqual({
-      browserPackage: undefined,
-      candidatePackages: [],
+      browserPackage: 'org.mozilla.firefox',
+      candidatePackages: ['org.mozilla.firefox'],
       hasSupportingBrowser: true,
     });
   });

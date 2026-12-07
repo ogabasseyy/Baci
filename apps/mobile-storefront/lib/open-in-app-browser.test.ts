@@ -140,14 +140,20 @@ describe('openInAppBrowser', () => {
     });
   });
 
-  it('uses a direct useProxyActivity:false launch when Android reports a supporting browser without a pinnable candidate', async () => {
+  it('recovers to a browserPackages-only browser when preferred package throws SecurityException', async () => {
     const { webBrowser } = createMocks({
-      browserPackages: ['org.mozilla.firefox'],
+      browserPackages: ['com.broken.browser', 'org.mozilla.firefox'],
       servicePackages: [],
-      preferredBrowserPackage: undefined,
+      preferredBrowserPackage: 'com.broken.browser',
       defaultBrowserPackage: undefined,
     });
-    webBrowser.openBrowserAsync.mockResolvedValueOnce(OPENED);
+    webBrowser.openBrowserAsync
+      .mockRejectedValueOnce(
+        new Error(
+          'java.lang.SecurityException: Permission Denial: starting Intent not exported'
+        )
+      )
+      .mockResolvedValueOnce(OPENED);
 
     const result = await openInAppBrowser(URL, undefined, {
       platform: 'android',
@@ -155,10 +161,17 @@ describe('openInAppBrowser', () => {
     });
 
     expect(result).toEqual(OPENED);
-    expect(webBrowser.openBrowserAsync).toHaveBeenCalledWith(URL, {
+    expect(webBrowser.openBrowserAsync).toHaveBeenNthCalledWith(1, URL, {
       createTask: true,
       showInRecents: false,
       useProxyActivity: false,
+      browserPackage: 'com.broken.browser',
+    });
+    expect(webBrowser.openBrowserAsync).toHaveBeenNthCalledWith(2, URL, {
+      createTask: true,
+      showInRecents: false,
+      useProxyActivity: false,
+      browserPackage: 'org.mozilla.firefox',
     });
   });
 

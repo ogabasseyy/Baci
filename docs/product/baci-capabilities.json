@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-07T20:58:56Z",
-  "source_revision": "38ef06e21872a0d443fb62d50aadedccb9b9f32b",
-  "evidence_digest": "6e437e2d1e0905a9d3e914a227564e904f1f67bf4afebede3c251fe51dd77a03",
-  "claims_digest": "26221bd63efeacf8680401cabd8fed159de095b07c4d46e6b3da7285c004be10",
+  "reviewed_at": "2026-12-07T21:17:01Z",
+  "source_revision": "4d88ad63149ee3786e30ae08a9e3c4f92355b912",
+  "evidence_digest": "1f90d5e308fd8b4bd3b8ccaa0ee366314e82354e24a985e2a2e56792a8d909c2",
+  "claims_digest": "0ff442c7a39495359ab536794fe8893b761acf840485eec5e7c36c40b9e32984",
   "review_scope": "Source evidence only. Re-reviewed storefront ACP and UCP discovery routes after gating on published storefronts and merchant storefront_brand_settings.allow_agent_discovery opt-out alongside existing paid-order, invoice, receipt, and Pay on Delivery evidence. No production capability promotion.",
   "capabilities": [
     {

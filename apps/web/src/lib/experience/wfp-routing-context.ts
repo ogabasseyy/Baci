@@ -17,12 +17,15 @@ export function normalizeBrokerIsoTimestamp(val: unknown): string | null {
 
 /**
  * Resolves existing R2 + database custom-domain routing state, enforces
- * authoritative `merchantId <-> merchantSlug` ownership against `public.merchants`
- * (and any prior R2 descriptor), retains `previousR2Domain` separately from `rpcDom`,
- * and enforces custom-domain ownership before writing or deleting any routing key.
+ * authoritative `actorUserId -> merchantId <-> merchantSlug` ownership against
+ * the caller's RLS-scoped Supabase session + `public.merchants` (and any prior R2
+ * descriptor), retains `previousR2Domain` separately from `rpcDom`, and enforces
+ * custom-domain ownership before writing or deleting any routing key.
+ * Callers MUST pass the authenticated actor's RLS-scoped Supabase client (never `service_role`).
  */
 export async function resolveAndVerifyBrokerRoutingContext(options: {
   slugKey: string;
+  actorUserId?: string;
   merchantId: string;
   merchantSlug: string;
   requestedDomain: string | null | undefined;
@@ -32,22 +35,52 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
 }): Promise<ResolvedBrokerRoutingContext> {
   const normalizedMerchantId = options.merchantId.trim().toLowerCase();
   const normalizedSlug = options.merchantSlug.trim().toLowerCase();
+  const normalizedActorId = options.actorUserId?.trim().toLowerCase() ?? null;
 
-  // Authoritative merchantId <-> merchantSlug ownership gate on RLS-scoped client
+  if (
+    normalizedActorId &&
+    typeof options.supabase.auth?.getUser === 'function'
+  ) {
+    const authRes = await options.supabase.auth.getUser();
+    const sessionUserId = authRes.data?.user?.id?.trim().toLowerCase() ?? '';
+    if (
+      authRes.error ||
+      !sessionUserId ||
+      sessionUserId !== normalizedActorId
+    ) {
+      throw new Error('WFP_ACTOR_SESSION_MISMATCH');
+    }
+  }
+
+  // Authoritative actorUserId -> merchantId <-> merchantSlug ownership gate
   const merchantRes = await options.supabase
     .from('merchants')
-    .select('id, slug')
+    .select('id, slug, user_id')
     .eq('id', options.merchantId)
     .maybeSingle();
   if (merchantRes.error || !merchantRes.data) {
     throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
   }
-  const ownedRow = merchantRes.data as { id?: unknown; slug?: unknown };
+  const ownedRow = merchantRes.data as {
+    id?: unknown;
+    slug?: unknown;
+    user_id?: unknown;
+  };
   const ownedId =
     typeof ownedRow.id === 'string' ? ownedRow.id.trim().toLowerCase() : '';
   const ownedSlug =
     typeof ownedRow.slug === 'string' ? ownedRow.slug.trim().toLowerCase() : '';
-  if (ownedId !== normalizedMerchantId || ownedSlug !== normalizedSlug) {
+  const ownedUserId =
+    typeof ownedRow.user_id === 'string'
+      ? ownedRow.user_id.trim().toLowerCase()
+      : null;
+  if (
+    ownedId !== normalizedMerchantId ||
+    ownedSlug !== normalizedSlug ||
+    (normalizedActorId &&
+      ownedUserId !== null &&
+      ownedUserId !== normalizedActorId)
+  ) {
     throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
   }
 

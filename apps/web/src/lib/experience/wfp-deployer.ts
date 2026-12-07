@@ -11,7 +11,6 @@ import {
 } from './wfp-release-assets';
 
 export type WfpDeployEnvironment = 'preview' | 'production';
-
 export const WFP_NAMESPACE_BY_ENV: Readonly<
   Record<WfpDeployEnvironment, string>
 > = Object.freeze({
@@ -135,16 +134,12 @@ function selectScopedWfpToken(
 export async function deployStorefrontWorkerToWfp(
   input: WfpDeployRequest
 ): Promise<WfpDeployResult> {
-  if (!ACCOUNT_ID_RE.test(input.accountId)) {
+  if (!ACCOUNT_ID_RE.test(input.accountId))
     throw new Error('WFP_INVALID_ACCOUNT_ID');
-  }
-  if (!UUID_RE.test(input.merchantId) || !UUID_RE.test(input.actorUserId)) {
+  if (!UUID_RE.test(input.merchantId) || !UUID_RE.test(input.actorUserId))
     throw new Error('WFP_INVALID_IDENTITY');
-  }
-  if (!SLUG_RE.test(input.merchantSlug)) {
+  if (!SLUG_RE.test(input.merchantSlug))
     throw new Error('WFP_INVALID_MERCHANT_SLUG');
-  }
-
   const token = selectScopedWfpToken(
     input.environment,
     input.previewToken,
@@ -159,12 +154,10 @@ export async function deployStorefrontWorkerToWfp(
   ) {
     throw new Error('WFP_RELEASE_TENANT_MISMATCH');
   }
-  if (!releaseIdentity.cspAllowlist) {
+  if (!releaseIdentity.cspAllowlist)
     throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
-  }
-  if (typeof input.uploadReleaseAsset !== 'function') {
+  if (typeof input.uploadReleaseAsset !== 'function')
     throw new Error('WFP_RELEASE_ASSET_UPLOADER_REQUIRED');
-  }
   const validatedDeclaredAssets = validateDeclaredReleaseAssets(
     input.declaredAssets,
     releaseIdentity.assetHashes
@@ -186,7 +179,11 @@ export async function deployStorefrontWorkerToWfp(
         ? 'storefront_worker_prod_deploy'
         : 'storefront_worker_preview_deploy';
 
-  const writeAudit = (status: 'success' | 'failure', errorMessage?: string) =>
+  const writeAudit = (
+    status: 'success' | 'failure',
+    errorMessage?: string,
+    extraChanges?: Record<string, unknown>
+  ) =>
     input.supabase.from('audit_logs').insert({
       user_id: input.actorUserId,
       merchant_id: input.merchantId,
@@ -198,10 +195,21 @@ export async function deployStorefrontWorkerToWfp(
         namespace,
         buildDigest: verified.buildDigest,
         ...(status === 'success' ? { merchantSlug: input.merchantSlug } : {}),
+        ...extraChanges,
       },
       status,
       ...(errorMessage ? { error_message: errorMessage } : {}),
     });
+
+  const failWithAudit = async (
+    message: string,
+    primaryCode: string,
+    combinedCode: string,
+    extraChanges?: Record<string, unknown>
+  ): Promise<never> => {
+    const res = await writeAudit('failure', message, extraChanges);
+    throw new Error(res.error ? combinedCode : primaryCode);
+  };
 
   // Upload content-addressed R2 release assets BEFORE the WfP namespace PUT so an asset write
   // failure never leaves a reachable script without its JS/CSS/declared assets in R2.
@@ -214,14 +222,11 @@ export async function deployStorefrontWorkerToWfp(
       uploadReleaseAsset: input.uploadReleaseAsset,
     });
   } catch {
-    const assetFailAudit = await writeAudit(
-      'failure',
-      'R2 release asset upload failed before Cloudflare WfP upload'
+    return failWithAudit(
+      'R2 release asset upload failed before Cloudflare WfP upload',
+      'WFP_ASSET_UPLOAD_FAILED',
+      'WFP_ASSET_UPLOAD_AND_AUDIT_FAILED'
     );
-    if (assetFailAudit.error) {
-      throw new Error('WFP_ASSET_UPLOAD_AND_AUDIT_FAILED');
-    }
-    throw new Error('WFP_ASSET_UPLOAD_FAILED');
   }
 
   const form = new FormData();
@@ -247,25 +252,19 @@ export async function deployStorefrontWorkerToWfp(
       body: form,
     });
   } catch {
-    const netAudit = await writeAudit(
-      'failure',
-      'Cloudflare WfP upload network request failed'
+    return failWithAudit(
+      'Cloudflare WfP upload network request failed',
+      'WFP_UPLOAD_NETWORK_FAILED',
+      'WFP_UPLOAD_AND_AUDIT_FAILED_NETWORK'
     );
-    if (netAudit.error) {
-      throw new Error('WFP_UPLOAD_AND_AUDIT_FAILED_NETWORK');
-    }
-    throw new Error('WFP_UPLOAD_NETWORK_FAILED');
   }
 
   if (!cfRes.ok) {
-    const failAudit = await writeAudit(
-      'failure',
-      `Cloudflare WfP upload failed with HTTP ${cfRes.status}`
+    return failWithAudit(
+      `Cloudflare WfP upload failed with HTTP ${cfRes.status}`,
+      `WFP_UPLOAD_FAILED_${cfRes.status}`,
+      `WFP_UPLOAD_AND_AUDIT_FAILED_${cfRes.status}`
     );
-    if (failAudit.error) {
-      throw new Error(`WFP_UPLOAD_AND_AUDIT_FAILED_${cfRes.status}`);
-    }
-    throw new Error(`WFP_UPLOAD_FAILED_${cfRes.status}`);
   }
 
   const deployResult: WfpDeployResult = {
@@ -279,14 +278,19 @@ export async function deployStorefrontWorkerToWfp(
     try {
       await input.afterUploadBeforeAudit(deployResult);
     } catch {
-      const routingFailAudit = await writeAudit(
-        'failure',
-        'R2 routing descriptor activation failed after Cloudflare WfP upload'
+      // Content-addressed script names (`sf_<merchant>_<digest>`) may already be
+      // referenced by an active R2 routing descriptor during idempotent retries or
+      // domain updates; record `unactivatedScriptName` for janitor reconciliation
+      // rather than deleting a potentially live namespace script.
+      return failWithAudit(
+        'R2 routing descriptor activation failed after Cloudflare WfP upload',
+        'WFP_ROUTING_WRITE_FAILED',
+        'WFP_ROUTING_WRITE_AND_AUDIT_FAILED',
+        {
+          unactivatedScriptName: scriptName,
+          requiresJanitorReconciliation: true,
+        }
       );
-      if (routingFailAudit.error) {
-        throw new Error('WFP_ROUTING_WRITE_AND_AUDIT_FAILED');
-      }
-      throw new Error('WFP_ROUTING_WRITE_FAILED');
     }
   }
 

@@ -187,5 +187,40 @@ describe('resolveAndVerifyBrokerRoutingContext', () => {
         supabase: noRpcSupabase,
       })
     ).rejects.toThrow('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
+
+    // Explicit actorUserId vs merchants.user_id check blocks non-owner even if caller bypassed RLS
+    const bypassedRlsSupabase = {
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: MERCHANT_B } },
+          error: null,
+        }),
+      },
+      from: () => {
+        const q = {
+          select: () => q,
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: { id: MERCHANT_A, slug: 'orbit', user_id: MERCHANT_A },
+              error: null,
+            }),
+          }),
+        };
+        return q;
+      },
+      rpc: multiDomainSupabase.rpc,
+    } as never as SupabaseClient;
+    await expect(
+      resolveAndVerifyBrokerRoutingContext({
+        slugKey: 'routing/slugs/orbit.json',
+        actorUserId: MERCHANT_B,
+        merchantId: MERCHANT_A,
+        merchantSlug: 'orbit',
+        requestedDomain: undefined,
+        requestedSwitchedAt: undefined,
+        getR2Object: async () => null,
+        supabase: bypassedRlsSupabase,
+      })
+    ).rejects.toThrow('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
   });
 });

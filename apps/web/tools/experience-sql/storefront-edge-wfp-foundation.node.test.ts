@@ -59,21 +59,22 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
     );
 
     const ownerId = '11111111-1111-4111-8111-111111111111';
+    const otherUserId = '55555555-5555-4555-8555-555555555555';
     const merchantId = '22222222-2222-4222-8222-222222222222';
     const unpubMerchantId = '33333333-3333-4333-8333-333333333333';
     const pendingDomainMerchantId = '44444444-4444-4444-8444-444444444444';
     const switchedIso = '2026-12-06T12:00:00.000Z';
     await f.pool.query(
-      `INSERT INTO auth.users (id) VALUES ($1) ON CONFLICT (id) DO NOTHING`,
-      [ownerId]
+      `INSERT INTO auth.users (id) VALUES ($1), ($2) ON CONFLICT (id) DO NOTHING`,
+      [ownerId, otherUserId]
     );
     await f.pool.query(
-      `INSERT INTO public.merchants (id, slug, is_published, custom_storefront_edge_enabled)
+      `INSERT INTO public.merchants (id, user_id, slug, is_published, custom_storefront_edge_enabled)
        VALUES
-         ($1, 'orbit-gadgets', true, true),
-         ($2, 'draft-store', false, true),
-         ($3, 'pending-domain-store', true, true)`,
-      [merchantId, unpubMerchantId, pendingDomainMerchantId]
+         ($1, $4, 'orbit-gadgets', true, true),
+         ($2, NULL, 'draft-store', false, true),
+         ($3, NULL, 'pending-domain-store', true, true)`,
+      [merchantId, unpubMerchantId, pendingDomainMerchantId, ownerId]
     );
     await f.pool.query(
       `INSERT INTO public.domains (merchant_id, domain, domain_type, status, is_primary, edge_switched_at)
@@ -130,7 +131,16 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
     assert.equal(renamedCheck.rows[0].edge_enabled, false);
     assert.equal(renamedCheck.rows[0].custom_domain, 'orbit.example');
 
-    // 2. storefront_worker_* audit_logs rows are strictly append-only (UPDATE and DELETE rejected)
+    // 2. storefront_worker_* audit_logs rows block forged non-owner INSERTs and are strictly append-only (UPDATE and DELETE rejected)
+    await assert.rejects(
+      () =>
+        f.pool.query(
+          `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, status)
+           VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_forged', 'success')`,
+          [otherUserId, merchantId]
+        ),
+      /does not own merchant/
+    );
     const inserted = await f.pool.query(
       `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, status)
        VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_test_1', 'success')

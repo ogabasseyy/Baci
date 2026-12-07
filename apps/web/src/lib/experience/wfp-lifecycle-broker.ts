@@ -102,6 +102,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       }
       await resolveAndVerifyBrokerRoutingContext({
         slugKey: `routing/slugs/${input.merchantSlug}.json`,
+        actorUserId: input.actorUserId,
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
         requestedDomain: undefined,
@@ -185,6 +186,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         effectiveSwitchedAt,
       } = await resolveAndVerifyBrokerRoutingContext({
         slugKey,
+        actorUserId: input.actorUserId,
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
         requestedDomain: input.customDomain,
@@ -266,6 +268,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       const { previousR2Domain, previousR2Domains, pendingSupersededDomains } =
         await resolveAndVerifyBrokerRoutingContext({
           slugKey,
+          actorUserId: input.actorUserId,
           merchantId: input.merchantId,
           merchantSlug: input.merchantSlug,
           requestedDomain: undefined,

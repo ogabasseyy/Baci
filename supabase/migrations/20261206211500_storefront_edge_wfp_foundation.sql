@@ -32,6 +32,51 @@ CREATE TRIGGER trg_merchants_disable_edge_on_slug_rename
   WHEN (OLD.slug IS DISTINCT FROM NEW.slug)
   EXECUTE FUNCTION public.disable_storefront_edge_on_slug_rename();
 
+CREATE OR REPLACE FUNCTION public.validate_storefront_worker_audit_log_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $$
+BEGIN
+  IF NEW.resource_type = 'storefront_worker'
+     OR pg_catalog.starts_with(NEW.action, 'storefront_worker_') THEN
+    IF NEW.merchant_id IS NULL
+       OR NEW.user_id IS NULL
+       OR NEW.resource_type <> 'storefront_worker'
+       OR NEW.action NOT IN (
+         'storefront_worker_preview_deploy',
+         'storefront_worker_prod_deploy',
+         'storefront_worker_rollback',
+         'storefront_worker_unpublish'
+       ) THEN
+      RAISE EXCEPTION 'invalid storefront_worker audit_logs record'
+        USING ERRCODE = '42501';
+    END IF;
+
+    IF (auth.uid() IS NOT NULL AND NEW.user_id <> auth.uid())
+       OR NOT EXISTS (
+         SELECT 1
+         FROM public.merchants AS m
+         WHERE m.id = NEW.merchant_id
+           AND m.user_id = NEW.user_id
+       ) THEN
+      RAISE EXCEPTION 'actor does not own merchant for storefront_worker audit_logs insert'
+        USING ERRCODE = '42501';
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_audit_logs_storefront_worker_insert_guard ON public.audit_logs;
+CREATE TRIGGER trg_audit_logs_storefront_worker_insert_guard
+  BEFORE INSERT ON public.audit_logs
+  FOR EACH ROW
+  EXECUTE FUNCTION public.validate_storefront_worker_audit_log_insert();
+
+REVOKE INSERT, UPDATE, DELETE ON TABLE public.audit_logs FROM PUBLIC, anon;
+
 CREATE OR REPLACE FUNCTION public.prevent_storefront_worker_audit_log_mutation()
 RETURNS trigger
 LANGUAGE plpgsql

@@ -249,5 +249,37 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       resource_type: 'storefront_worker',
       status: 'success',
     });
+
+    // Preserves content-addressed WfP script (never DELETEs a potentially live script) and logs janitor marker when routing activation fails
+    const methodsSeen: string[] = [];
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: mockSupabase,
+        fetchImpl: (async (_url, init) => {
+          methodsSeen.push(init?.method ?? 'GET');
+          return Response.json({ success: true, result: {} });
+        }) as typeof fetch,
+        uploadReleaseAsset: async () => {},
+        afterUploadBeforeAudit: async () => {
+          throw new Error('R2 routing write failed');
+        },
+      })
+    ).rejects.toThrow('WFP_ROUTING_WRITE_FAILED');
+    expect(methodsSeen).toEqual(['PUT']);
+    expect(auditRows[auditRows.length - 1]).toMatchObject({
+      status: 'failure',
+      changes: expect.objectContaining({
+        unactivatedScriptName: deployed.scriptName,
+        requiresJanitorReconciliation: true,
+      }),
+    });
   });
 });

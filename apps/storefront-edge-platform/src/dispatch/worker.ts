@@ -73,14 +73,19 @@ export default {
     }
     if (!tenant) return terminalResponse(404, isPreview);
 
-    const serving = await verifyProductionEdgeServingState({
-      supabaseUrl: env.SUPABASE_URL,
-      supabaseAnonKey: env.SUPABASE_ANON_KEY,
-      tenant,
-      lookup: hostParsed,
-      signal: request.signal,
-      ctx,
-    });
+    let serving: Awaited<ReturnType<typeof verifyProductionEdgeServingState>>;
+    try {
+      serving = await verifyProductionEdgeServingState({
+        supabaseUrl: env.SUPABASE_URL,
+        supabaseAnonKey: env.SUPABASE_ANON_KEY,
+        tenant,
+        lookup: hostParsed,
+        signal: request.signal,
+        ctx,
+      });
+    } catch {
+      return terminalResponse(502, isPreview);
+    }
     if (serving.state === 'unpublished')
       return terminalResponse(404, isPreview);
     if (serving.state === 'unavailable')

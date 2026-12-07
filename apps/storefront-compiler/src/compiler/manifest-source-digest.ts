@@ -1,5 +1,12 @@
 import { createHash } from 'node:crypto';
-import type { WorkerStorefrontManifest } from '../schemas/worker-manifest';
+import { gzipSync } from 'node:zlib';
+import {
+  type CspGovernanceSummary,
+  WORKER_COMPILER_LIMITS,
+  type WorkerStorefrontManifest,
+} from '../schemas/worker-manifest';
+import { StorefrontCompilerError } from './closed-graph-plugin';
+import { rewriteCssDeclaredAssetUrls } from './css-asset-rewriter';
 
 export function sha256Hex(chunks: readonly string[]): string {
   const hash = createHash('sha256');
@@ -90,4 +97,106 @@ export function computeManifestSourceDigest(
       .map((f) => ({ path: f.path, content: f.content })),
   };
   return sha256Hex([JSON.stringify(canonicalManifest)]);
+}
+
+export function finalizeCompiledStorefrontArtifacts(options: {
+  manifest: WorkerStorefrontManifest;
+  compiledCssText: string;
+  declaredAssetIds: ReadonlySet<string>;
+  hasDeclaredAssets: boolean;
+  digestPrefixPlaceholder: string;
+  clientPathPlaceholder: string;
+  cssPathPlaceholder: string;
+  provisionalClientPath: string;
+  clientTemplateCode: string;
+  workerTemplateBody: string;
+  cspGovernance: CspGovernanceSummary;
+}) {
+  const workerTemplateCode = `${formatReleaseIdentityBanner(options.manifest)}${options.workerTemplateBody}`;
+  const sourceDigest = computeManifestSourceDigest(options.manifest);
+  const cssTemplate = rewriteCssDeclaredAssetUrls(
+    options.compiledCssText,
+    options.digestPrefixPlaceholder,
+    options.declaredAssetIds
+  );
+  const buildDigest = sha256Hex([
+    sourceDigest,
+    workerTemplateCode,
+    options.clientTemplateCode,
+    cssTemplate,
+  ]);
+  const assetPlaceholderPrefix = `${options.digestPrefixPlaceholder}/assets/`;
+  const assetResolvedPrefix = `/published/${options.manifest.merchantSlug}/${buildDigest}/assets/`;
+  const clientCode = options.hasDeclaredAssets
+    ? options.clientTemplateCode.replaceAll(
+        assetPlaceholderPrefix,
+        assetResolvedPrefix
+      )
+    : options.clientTemplateCode;
+  const clientRawBytes = Buffer.byteLength(clientCode, 'utf8');
+  const clientGzipBytes = gzipSync(Buffer.from(clientCode, 'utf8')).byteLength;
+  if (
+    !clientCode ||
+    clientGzipBytes > WORKER_COMPILER_LIMITS.maxClientGzipBytes
+  ) {
+    throw new StorefrontCompilerError(
+      'BUDGET_EXCEEDED',
+      `Client JS bundle (${clientGzipBytes} gzipped bytes) exceeds 150 KiB budget`
+    );
+  }
+  const clientAssetPath = options.hasDeclaredAssets
+    ? `/_baci/assets/client.${sha256Hex([clientCode]).slice(0, 12)}.js`
+    : options.provisionalClientPath;
+  const cssCode = rewriteCssDeclaredAssetUrls(
+    options.compiledCssText,
+    `/published/${options.manifest.merchantSlug}/${buildDigest}`,
+    options.declaredAssetIds
+  );
+  const cssRawBytes = Buffer.byteLength(cssCode, 'utf8');
+  const cssGzipBytes = gzipSync(Buffer.from(cssCode, 'utf8')).byteLength;
+  if (
+    cssRawBytes > WORKER_COMPILER_LIMITS.maxCssRawBytes ||
+    cssGzipBytes > WORKER_COMPILER_LIMITS.maxCssGzipBytes
+  ) {
+    throw new StorefrontCompilerError(
+      'BUDGET_EXCEEDED',
+      `Compiled CSS (${cssRawBytes} raw / ${cssGzipBytes} gzipped bytes) exceeds stylesheet budget`
+    );
+  }
+  const cssAssetPath = `/_baci/assets/styles.${sha256Hex([cssCode]).slice(0, 12)}.css`;
+  const workerWithAssets = options.hasDeclaredAssets
+    ? workerTemplateCode.replaceAll(assetPlaceholderPrefix, assetResolvedPrefix)
+    : workerTemplateCode;
+  const workerCode = workerWithAssets
+    .replaceAll(options.clientPathPlaceholder, clientAssetPath)
+    .replaceAll(options.cssPathPlaceholder, cssAssetPath);
+  const workerRawBytes = Buffer.byteLength(workerCode, 'utf8');
+  const workerGzipBytes = gzipSync(Buffer.from(workerCode, 'utf8')).byteLength;
+  if (
+    !workerCode ||
+    workerGzipBytes > WORKER_COMPILER_LIMITS.maxWorkerGzipBytes
+  ) {
+    throw new StorefrontCompilerError(
+      'BUDGET_EXCEEDED',
+      `Worker SSR bundle (${workerGzipBytes} gzipped bytes) exceeds 1 MiB budget`
+    );
+  }
+  return {
+    buildDigest,
+    sourceDigest,
+    workerCode,
+    clientCode,
+    cssCode,
+    assets: { clientAssetPath, cssAssetPath },
+    metrics: {
+      workerRawBytes,
+      workerGzipBytes,
+      clientRawBytes,
+      clientGzipBytes,
+      cssRawBytes,
+      cssGzipBytes,
+    },
+    bindings: [] as const,
+    cspGovernance: options.cspGovernance,
+  };
 }

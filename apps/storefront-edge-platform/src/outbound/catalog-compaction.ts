@@ -81,3 +81,63 @@ export function compactCatalogEnvelopeWithinBudget(
 
   throw new Error('OUTBOUND_RESPONSE_OVERSIZE');
 }
+
+export function overlayRevealsOmittedPurchasableVariant(
+  envelope: Record<string, unknown>,
+  overlayPayload: unknown
+): boolean {
+  if (
+    !overlayPayload ||
+    typeof overlayPayload !== 'object' ||
+    Array.isArray(overlayPayload)
+  ) {
+    return false;
+  }
+  const rawItems = (overlayPayload as { products?: unknown }).products;
+  if (!Array.isArray(rawItems) || rawItems.length === 0) return false;
+  const liveById = new Map<
+    string,
+    ReadonlyArray<{ id?: unknown; inStock?: unknown; available?: unknown }>
+  >();
+  for (const item of rawItems) {
+    if (!item || typeof item !== 'object' || Array.isArray(item)) continue;
+    const rec = item as { id?: unknown; variants?: unknown };
+    if (typeof rec.id === 'string' && Array.isArray(rec.variants)) {
+      liveById.set(rec.id, rec.variants);
+    }
+  }
+  if (liveById.size === 0) return false;
+
+  const hasMissingPurchasable = (prod: unknown): boolean => {
+    if (!prod || typeof prod !== 'object' || Array.isArray(prod)) return false;
+    const p = prod as { id?: unknown; variants?: unknown };
+    if (typeof p.id !== 'string' || !Array.isArray(p.variants)) return false;
+    const liveVars = liveById.get(p.id);
+    if (!liveVars) return false;
+    const retainedIds = new Set(
+      p.variants
+        .map((v) =>
+          v && typeof v === 'object' && !Array.isArray(v)
+            ? (v as { id?: unknown }).id
+            : undefined
+        )
+        .filter((id): id is string => typeof id === 'string')
+    );
+    return liveVars.some(
+      (lv) =>
+        lv &&
+        typeof lv === 'object' &&
+        typeof lv.id === 'string' &&
+        Boolean(lv.available ?? lv.inStock) &&
+        !retainedIds.has(lv.id)
+    );
+  };
+
+  if (
+    Array.isArray(envelope.products) &&
+    envelope.products.some(hasMissingPurchasable)
+  ) {
+    return true;
+  }
+  return hasMissingPurchasable(envelope.product);
+}

@@ -1,3 +1,4 @@
+import { overlayRevealsOmittedPurchasableVariant } from './catalog-compaction';
 import {
   applyAvailabilityOverlayToEnvelope,
   sanitizePublicCatalogEnvelope,
@@ -189,7 +190,8 @@ export default {
               : -1;
           if (
             overlayStructGen === cachedStructGen &&
-            overlayAvailGen >= liveAvailGen
+            overlayAvailGen >= liveAvailGen &&
+            !overlayRevealsOmittedPurchasableVariant(cachedEnvelope, overlayRaw)
           ) {
             const overlaid = sanitizePublicCatalogEnvelope(
               applyAvailabilityOverlayToEnvelope(cachedEnvelope, overlayRaw),

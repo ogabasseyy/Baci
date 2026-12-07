@@ -45,10 +45,19 @@ export async function verifyProductionEdgeServingState(options: {
   );
 
   let rows: unknown = null;
-  const cached = cache ? await cache.match(cacheReq) : undefined;
-  if (cached) {
-    rows = await cached.json();
-  } else {
+  let hasCachedRows = false;
+  if (cache) {
+    try {
+      const cached = await cache.match(cacheReq);
+      if (cached) {
+        rows = await cached.json();
+        hasCachedRows = true;
+      }
+    } catch {
+      // Corrupt cache entry or transient Cache API error falls through to live RPC check.
+    }
+  }
+  if (!hasCachedRows) {
     try {
       const rpcUrl = new URL(
         '/rest/v1/rpc/resolve_storefront_edge_routing',

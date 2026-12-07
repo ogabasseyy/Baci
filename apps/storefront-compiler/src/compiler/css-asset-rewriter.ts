@@ -93,3 +93,19 @@ export function rewriteCssDeclaredAssetUrls(
   rebuilt += out.slice(cursor);
   return rebuilt;
 }
+
+export function rewriteJsDeclaredAssetUrls(
+  jsCode: string,
+  assetBasePrefix: string,
+  declaredAssetIds: ReadonlySet<string>
+): string {
+  if (declaredAssetIds.size === 0) return jsCode;
+  const normalizedBase = assetBasePrefix.replace(/\/+$/, '');
+  return jsCode.replace(
+    /(?<!\\)(["'`])\/assets\/([a-z0-9-]{1,80})\1/g,
+    (full, quote: string, assetId: string) =>
+      declaredAssetIds.has(assetId)
+        ? `${quote}${normalizedBase}/assets/${assetId}${quote}`
+        : full
+  );
+}

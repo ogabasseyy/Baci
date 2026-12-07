@@ -261,7 +261,8 @@ export async function resolveTenantDescriptor(
       return null;
     }
   }
-  if (lookup.hostKind === 'preview' && lookup.previewBuildPrefix) {
+  if (lookup.hostKind === 'preview') {
+    if (!lookup.previewBuildPrefix) return null;
     return verifyDescriptorMatchesHost(
       await readDescriptorKey(
         env.RELEASE_ASSETS,
@@ -273,9 +274,7 @@ export async function resolveTenantDescriptor(
   const r2Key =
     lookup.hostKind === 'custom-domain'
       ? `routing/domains/${lookup.hostname}.json`
-      : lookup.hostKind === 'preview'
-        ? `routing/previews/${lookup.slug}/latest.json`
-        : `routing/slugs/${lookup.slug}.json`;
+      : `routing/slugs/${lookup.slug}.json`;
   return verifyDescriptorMatchesHost(
     await readDescriptorKey(env.RELEASE_ASSETS, r2Key),
     lookup

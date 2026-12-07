@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   extractVerifiedReleaseIdentity,
@@ -67,9 +68,12 @@ export function deriveWfpScriptName(
   merchantId: string,
   buildDigest: string
 ): string {
-  const cleanMerchant = merchantId.replace(/-/g, '').toLowerCase().slice(0, 12);
+  const merchantHash = createHash('sha256')
+    .update(merchantId.trim().toLowerCase())
+    .digest('hex')
+    .slice(0, 12);
   const cleanDigest = buildDigest.toLowerCase().slice(0, 32);
-  const name = `sf_${cleanMerchant}_${cleanDigest}`;
+  const name = `sf_${merchantHash}_${cleanDigest}`;
   if (!/^[a-z0-9_][a-z0-9-_]{0,62}$/.test(name)) {
     throw new Error('WFP_INVALID_SCRIPT_NAME');
   }
@@ -198,39 +202,35 @@ export async function deployStorefrontWorkerToWfp(
     const enc = new TextEncoder();
     const clientBytes = enc.encode(verified.clientCode);
     const cssBytes = enc.encode(verified.cssCode);
-    const clientRel = verified.assets.clientAssetPath.slice(
-      '/_baci/assets/'.length
-    );
-    const cssRel = verified.assets.cssAssetPath.slice('/_baci/assets/'.length);
-    await input.uploadReleaseAsset(
-      `releases/${input.merchantId}/${verified.buildDigest}/assets/${clientRel}`,
-      clientBytes,
-      'application/javascript; charset=utf-8'
-    );
-    await input.uploadReleaseAsset(
-      `releases/${input.merchantId}/${verified.buildDigest}/assets/${cssRel}`,
-      cssBytes,
-      'text/css; charset=utf-8'
-    );
-    if (input.environment === 'production') {
-      await input.uploadReleaseAsset(
-        `releases/${input.merchantId}/bundles/${clientRel}`,
-        clientBytes,
-        'application/javascript; charset=utf-8'
-      );
-      await input.uploadReleaseAsset(
-        `releases/${input.merchantId}/bundles/${cssRel}`,
-        cssBytes,
-        'text/css; charset=utf-8'
-      );
-    }
-    for (const item of validatedDeclaredAssets) {
-      await input.uploadReleaseAsset(
-        `releases/${input.merchantId}/${verified.buildDigest}/assets/declared/${item.assetId}`,
+    const clientRel = verified.assets.clientAssetPath.slice(14);
+    const cssRel = verified.assets.cssAssetPath.slice(14);
+    const jsType = 'application/javascript; charset=utf-8';
+    const cssType = 'text/css; charset=utf-8';
+    const base = `releases/${input.merchantId}/${verified.buildDigest}/assets`;
+    const r2Jobs: [string, Uint8Array, string][] = [
+      [`${base}/${clientRel}`, clientBytes, jsType],
+      [`${base}/${cssRel}`, cssBytes, cssType],
+      ...(input.environment === 'production'
+        ? ([
+            [
+              `releases/${input.merchantId}/bundles/${clientRel}`,
+              clientBytes,
+              jsType,
+            ],
+            [
+              `releases/${input.merchantId}/bundles/${cssRel}`,
+              cssBytes,
+              cssType,
+            ],
+          ] as [string, Uint8Array, string][])
+        : []),
+      ...validatedDeclaredAssets.map((item): [string, Uint8Array, string] => [
+        `${base}/declared/${item.assetId}`,
         item.bytes,
-        item.baseMime
-      );
-    }
+        item.baseMime,
+      ]),
+    ];
+    for (const [k, b, ct] of r2Jobs) await input.uploadReleaseAsset(k, b, ct);
   } catch {
     const assetFailAudit = await writeAudit(
       'failure',

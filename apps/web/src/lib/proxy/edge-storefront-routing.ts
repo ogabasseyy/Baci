@@ -178,10 +178,14 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
 
   if (!edgeEnabled && !lookupFailed) {
     if (!customDomain) return null;
-    return NextResponse.redirect(
+    const legacyRedirect = NextResponse.redirect(
       `https://${customDomain}${pathname}${request.nextUrl.search}`,
       301
     );
+    if (process.env.STOREFRONT_EDGE_ROUTING_ENABLED === 'true') {
+      legacyRedirect.headers.set('cache-control', 'private, no-store');
+    }
+    return legacyRedirect;
   }
 
   // Never redirect Row 4 platform-delegated paths or machine-readable endpoints into a loop.

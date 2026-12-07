@@ -69,5 +69,58 @@ describe('verifyProductionEdgeServingState', () => {
       })
     ).toEqual({ state: 'active' });
     expect(fetchSpy).toHaveBeenCalledTimes(3);
+
+    // Corrupt or throwing Cache API reads recover via live RPC and fail closed if RPC also rejects
+    vi.stubGlobal('caches', {
+      default: {
+        match: async () => new Response('{corrupt-json', { status: 200 }),
+        put: async () => undefined,
+      },
+    });
+    fetchSpy.mockResolvedValueOnce(
+      Response.json([{ custom_domain: 'orbit.example', edge_enabled: true }])
+    );
+    expect(
+      await verifyProductionEdgeServingState({
+        supabaseUrl: 'https://example.supabase.co',
+        supabaseAnonKey: 'anon-key',
+        tenant: TENANT,
+        lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
+        signal: new AbortController().signal,
+      })
+    ).toEqual({ state: 'active' });
+
+    vi.stubGlobal('caches', {
+      default: {
+        match: async () => {
+          throw new Error('cache match failed');
+        },
+        put: async () => undefined,
+      },
+    });
+    fetchSpy
+      .mockResolvedValueOnce(
+        Response.json([{ custom_domain: 'orbit.example', edge_enabled: true }])
+      )
+      .mockRejectedValueOnce(new Error('supabase down'));
+    expect(
+      await verifyProductionEdgeServingState({
+        supabaseUrl: 'https://example.supabase.co',
+        supabaseAnonKey: 'anon-key',
+        tenant: TENANT,
+        lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
+        signal: new AbortController().signal,
+      })
+    ).toEqual({ state: 'active' });
+    expect(
+      await verifyProductionEdgeServingState({
+        supabaseUrl: 'https://example.supabase.co',
+        supabaseAnonKey: 'anon-key',
+        tenant: TENANT,
+        lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
+        signal: new AbortController().signal,
+      })
+    ).toEqual({ state: 'unavailable' });
+    vi.unstubAllGlobals();
   });
 });

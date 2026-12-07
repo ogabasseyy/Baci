@@ -174,6 +174,7 @@ function sha256Chunks(chunks: readonly string[]): string {
   return hash.digest('hex');
 }
 
+const CLIENT_PATH_PLACEHOLDER = '/_baci/assets/client.__CLIHASH12_.js';
 const CSS_PATH_PLACEHOLDER = '/_baci/assets/styles.__CSSHASH12_.css';
 
 /**
@@ -224,26 +225,36 @@ export function verifyCompiledWorkerRelease(
     release.assets.cssAssetPath !== expectedCssPath ||
     !release.workerCode.includes(expectedClientPath) ||
     !release.workerCode.includes(expectedCssPath) ||
+    release.workerCode.includes(CLIENT_PATH_PLACEHOLDER) ||
     release.workerCode.includes(CSS_PATH_PLACEHOLDER)
   ) {
     throw new Error('BUILD_FAILED');
   }
 
-  const workerTemplateCode = release.workerCode.replaceAll(
-    release.assets.cssAssetPath,
-    CSS_PATH_PLACEHOLDER
-  );
-  const cssTemplate = release.cssCode.replace(
-    /\/published\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/([a-f0-9]{64})\/assets\//g,
-    (full, slug: string, dig: string) =>
-      dig === release.buildDigest
-        ? `/published/${slug}/__BACI_BUILD_DIGEST__/assets/`
-        : full
-  );
+  const toDigestTemplate = (code: string) =>
+    code.replace(
+      /\/published\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/([a-f0-9]{64})\/assets\//g,
+      (full, slug: string, dig: string) =>
+        dig === release.buildDigest
+          ? `/published/${slug}/__BACI_BUILD_DIGEST__/assets/`
+          : full
+    );
+  const clientTemplateCode = toDigestTemplate(release.clientCode);
+  const workerWithCssPlaceholder = toDigestTemplate(
+    release.workerCode
+  ).replaceAll(release.assets.cssAssetPath, CSS_PATH_PLACEHOLDER);
+  const workerTemplateCode =
+    clientTemplateCode !== release.clientCode
+      ? workerWithCssPlaceholder.replaceAll(
+          release.assets.clientAssetPath,
+          CLIENT_PATH_PLACEHOLDER
+        )
+      : workerWithCssPlaceholder;
+  const cssTemplate = toDigestTemplate(release.cssCode);
   const recomputedBuildDigest = sha256Chunks([
     release.sourceDigest,
     workerTemplateCode,
-    release.clientCode,
+    clientTemplateCode,
     cssTemplate,
   ]);
   if (recomputedBuildDigest !== release.buildDigest) {

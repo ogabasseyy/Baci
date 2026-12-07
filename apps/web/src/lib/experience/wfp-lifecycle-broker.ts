@@ -127,10 +127,6 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       };
       const routingKey = `routing/previews/hosts/${previewLabel}.json`;
       await writeJsonObject(routingKey, descriptor);
-      await writeJsonObject(
-        `routing/previews/${input.merchantSlug}/latest.json`,
-        descriptor
-      );
 
       return {
         ...deployed,

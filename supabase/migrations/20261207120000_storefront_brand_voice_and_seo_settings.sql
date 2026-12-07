@@ -104,7 +104,7 @@ DECLARE
     $n$'trust_profile', resolved.merchant_data->'trust_profile',$n$;
   v_snapshot_replacement CONSTANT text :=
     $r$'trust_profile', resolved.merchant_data->'trust_profile',
-          'storefront_brand_settings', CASE WHEN resolved.is_published AND pg_catalog.jsonb_typeof(resolved.merchant_data->'storefront_brand_settings') = 'object' THEN resolved.merchant_data->'storefront_brand_settings' ELSE '{}'::jsonb END,$r$;
+          'storefront_brand_settings', CASE WHEN pg_catalog.jsonb_typeof(resolved.merchant_data->'storefront_brand_settings') = 'object' THEN resolved.merchant_data->'storefront_brand_settings' ELSE '{}'::jsonb END,$r$;
   v_context_needle CONSTANT text := $n$m.trust_profile,$n$;
   v_context_replacement CONSTANT text :=
     $r$m.trust_profile,
@@ -137,8 +137,10 @@ BEGIN
   END IF;
   IF pg_catalog.strpos(v_def, 'storefront_brand_settings') = 0 THEN
     IF (pg_catalog.length(v_def) - pg_catalog.length(pg_catalog.replace(v_def, v_snapshot_needle, '')))
-         / pg_catalog.length(v_snapshot_needle) <> 1 THEN
-      RAISE EXCEPTION 'resolve_storefront_public_snapshot_v2 anchor drift';
+         / pg_catalog.length(v_snapshot_needle) <> 1
+      OR pg_catalog.strpos(v_def, v_snapshot_needle) <= pg_catalog.strpos(v_def, 'WHEN resolved.is_published THEN')
+      OR pg_catalog.strpos(v_def, v_snapshot_needle) >= pg_catalog.strpos(v_def, 'ELSE pg_catalog.jsonb_build_object') THEN
+      RAISE EXCEPTION 'resolve_storefront_public_snapshot_v2 published-branch anchor drift';
     END IF;
     EXECUTE pg_catalog.replace(v_def, v_snapshot_needle, v_snapshot_replacement);
   END IF;

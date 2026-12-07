@@ -21,6 +21,33 @@ interface SaveBrandColorsInput {
   toast: ToastFn;
 }
 
+export interface BrandColorHandlersInput
+  extends Omit<SaveBrandColorsInput, 'colors'> {
+  brandColors: BrandColors | null | undefined;
+}
+
+export function createBrandColorHandlers({
+  brandColors,
+  ...saveContext
+}: BrandColorHandlersInput) {
+  const handleColorChange = (role: keyof BrandColors, newColor: string) => {
+    if (!brandColors) return;
+    void saveBrandColors({
+      ...saveContext,
+      colors: { ...brandColors, [role]: newColor },
+    });
+  };
+  const handleShuffleColors = () => {
+    if (!brandColors) return;
+    const { primary, background, accent } = brandColors;
+    void saveBrandColors({
+      ...saveContext,
+      colors: { primary: accent, background: primary, accent: background },
+    });
+  };
+  return { handleColorChange, handleShuffleColors };
+}
+
 export async function saveBrandColors({
   colors,
   merchantId,

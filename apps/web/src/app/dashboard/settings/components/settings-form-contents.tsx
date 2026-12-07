@@ -20,26 +20,19 @@ import { Form } from '@/components/ui/form';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
 import type { CachedMerchant, HeroSlide } from '@/lib/cached-data';
-import type { BrandColors } from '@/types';
 import { BrandVoiceAgentFields } from './brand-voice-agent-fields';
 import { BrandingCard } from './branding-card';
 import { HeroCarouselCard } from './hero-carousel-card';
-import { saveBrandColors } from './save-brand-colors';
+import { createBrandColorHandlers } from './save-brand-colors';
 import { saveSettings } from './save-settings';
 import { uploadLogoWithColors } from './settings-logo-upload';
-import {
-  buildNextSocialMediaSyncState,
-  buildSocialMediaDraft,
-} from './settings-social-media-draft';
+import { buildSocialMediaDraft } from './settings-social-media-draft';
 import {
   createSettingsSchema,
   type SettingsFormValues,
   type settingsSchema,
 } from './settings-utils';
-import {
-  SocialMediaCard,
-  type SocialMediaSyncState,
-} from './social-media-card';
+import { SocialMediaCard } from './social-media-card';
 import { StoreFeaturesCard } from './store-features-card';
 import { StorefrontProfileFields } from './storefront-profile-fields';
 import {
@@ -47,6 +40,7 @@ import {
   getStorefrontProfileValues,
 } from './storefront-profile-values';
 import { useBrandSettingsDraft } from './use-brand-settings-draft';
+import { useSocialMediaDraftSync } from './use-social-media-draft-sync';
 import {
   type StorefrontProfileBaseline,
   useStorefrontProfileBaselineRefresh,
@@ -68,11 +62,6 @@ export function SettingsFormContents({
   const [isSaving, setIsSaving] = useState(false);
   const saveGenerationRef = useRef(0);
   const profileDraftRevisionRef = useRef(0);
-  const socialDraftRevisionRef = useRef(0);
-  const socialTwitterDraftRevisionRef = useRef(0);
-  const lastSocialTwitterValueRef = useRef(
-    buildSocialMediaDraft(initialMerchant).twitter
-  );
   const heroDraftRevisionRef = useRef(0);
   const profileBaselineMerchantIdRef = useRef(initialMerchant.id);
   const [isUploading, setIsUploading] = useState(false);
@@ -84,13 +73,7 @@ export function SettingsFormContents({
   const brandDraft = useBrandSettingsDraft(
     initialMerchant.storefront_brand_settings
   );
-  const [socialMediaEdits, setSocialMediaEdits] = useState<Record<
-    string,
-    string
-  > | null>(null);
-  const [socialMediaSyncState, setSocialMediaSyncState] = useState<
-    SocialMediaSyncState | undefined
-  >(undefined);
+  const socialSync = useSocialMediaDraftSync(initialMerchant);
   const profileBaselineRef = useRef<StorefrontProfileBaseline>({
     ...getStorefrontProfileValues(initialMerchant),
     storefront_brand_settings: normalizeStorefrontBrandSettings(
@@ -132,7 +115,7 @@ export function SettingsFormContents({
   const hasUnsavedDraftEdits =
     isDirty ||
     form.formState.isDirty ||
-    socialMediaEdits !== null ||
+    socialSync.edits !== null ||
     heroSlidesEdited ||
     brandDraft.edited;
   const [prevInitialMerchant, setPrevInitialMerchant] =
@@ -150,17 +133,8 @@ export function SettingsFormContents({
     const nextBrandSettings = brandDraft.reset(
       initialMerchant.storefront_brand_settings
     );
-    setSocialMediaEdits(null);
-    setSocialMediaSyncState((prev) => ({
-      mode: 'replace',
-      values: buildSocialMediaDraft(initialMerchant),
-      version: (prev?.version ?? 0) + 1,
-    }));
+    socialSync.resetForMerchant(initialMerchant);
     profileDraftRevisionRef.current = 0;
-    socialDraftRevisionRef.current = 0;
-    socialTwitterDraftRevisionRef.current = 0;
-    lastSocialTwitterValueRef.current =
-      buildSocialMediaDraft(initialMerchant).twitter;
     heroDraftRevisionRef.current = 0;
     profileBaselineMerchantIdRef.current = initialMerchant.id;
     profileBaselineRef.current = {
@@ -189,36 +163,21 @@ export function SettingsFormContents({
     };
     reader.readAsDataURL(file);
   };
-  const saveColors = (colors: BrandColors) =>
-    saveBrandColors({
-      colors,
-      merchantId: initialMerchant.id,
-      updateMerchant,
-      refreshProfileBaseline,
-      setMerchantState,
-      setIsDirty,
-      startTransition,
-      toast,
-    });
-  const handleColorChange = (role: keyof BrandColors, newColor: string) => {
-    if (!merchantState.brand_colors) return;
-    void saveColors({ ...merchantState.brand_colors, [role]: newColor });
-  };
-  const handleShuffleColors = () => {
-    if (!merchantState.brand_colors) return;
-    const { primary, background, accent } = merchantState.brand_colors;
-    void saveColors({
-      primary: accent,
-      background: primary,
-      accent: background,
-    });
-  };
+  const { handleColorChange, handleShuffleColors } = createBrandColorHandlers({
+    brandColors: merchantState.brand_colors,
+    merchantId: initialMerchant.id,
+    updateMerchant,
+    refreshProfileBaseline,
+    setMerchantState,
+    setIsDirty,
+    startTransition,
+    toast,
+  });
   async function onSubmit(data: SettingsFormValues) {
     if (!brandDraft.validateForSubmit()) return;
     const saveGeneration = ++saveGenerationRef.current;
     const profileDraftRevision = profileDraftRevisionRef.current;
-    const socialDraftRevision = socialDraftRevisionRef.current;
-    const socialTwitterDraftRevision = socialTwitterDraftRevisionRef.current;
+    const socialRevisions = socialSync.captureRevisions();
     const heroDraftRevision = heroDraftRevisionRef.current;
     const brandDraftRevision = brandDraft.getRevision();
     const result = await saveSettings({
@@ -229,7 +188,7 @@ export function SettingsFormContents({
       heroSlidesEdited,
       merchantId: initialMerchant.id,
       profileBaseline: profileBaselineRef.current,
-      socialMedia: socialMediaEdits,
+      socialMedia: socialSync.edits,
       updateMerchant,
       reloadMerchant,
       isCurrentSave: () => saveGeneration === saveGenerationRef.current,
@@ -253,28 +212,10 @@ export function SettingsFormContents({
         );
       }
       if (result.socialSaved) {
-        const socialUnchangedDuringSave =
-          socialDraftRevision === socialDraftRevisionRef.current;
-        const twitterUnchangedDuringSave =
-          socialTwitterDraftRevision === socialTwitterDraftRevisionRef.current;
-        if (socialUnchangedDuringSave) {
-          setSocialMediaEdits(null);
-        }
-        if (socialUnchangedDuringSave || twitterUnchangedDuringSave) {
-          lastSocialTwitterValueRef.current =
-            savedSnapshot.social_media_twitter ??
-            savedSnapshot.social_media?.twitter ??
-            lastSocialTwitterValueRef.current;
-        }
-        setSocialMediaSyncState(
-          (prev) =>
-            buildNextSocialMediaSyncState({
-              previousVersion: prev?.version ?? 0,
-              savedSocialMedia: savedSnapshot.social_media,
-              savedTwitter: savedSnapshot.social_media_twitter,
-              socialUnchangedDuringSave,
-              twitterUnchangedDuringSave,
-            }) ?? prev
+        socialSync.adoptSavedSocial(
+          socialRevisions,
+          savedSnapshot.social_media,
+          savedSnapshot.social_media_twitter
         );
       }
       if (profileDraftRevision === profileDraftRevisionRef.current) {
@@ -341,20 +282,8 @@ export function SettingsFormContents({
           initialSocialMedia={buildSocialMediaDraft(initialMerchant)}
           merchantId={initialMerchant.id}
           onMerchantMutationSaved={refreshProfileBaseline}
-          onSocialMediaChange={(socialMedia, changedField) => {
-            socialDraftRevisionRef.current += 1;
-            const nextTwitter = socialMedia.twitter ?? '';
-            if (
-              changedField === 'twitter' ||
-              (changedField === undefined &&
-                nextTwitter !== lastSocialTwitterValueRef.current)
-            ) {
-              socialTwitterDraftRevisionRef.current += 1;
-            }
-            lastSocialTwitterValueRef.current = nextTwitter;
-            setSocialMediaEdits(socialMedia);
-          }}
-          syncState={socialMediaSyncState}
+          onSocialMediaChange={socialSync.handleSocialMediaChange}
+          syncState={socialSync.syncState}
         />
         <div className="flex justify-end">
           <Button type="submit" disabled={isSaving}>

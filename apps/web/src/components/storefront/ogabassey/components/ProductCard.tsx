@@ -1,9 +1,6 @@
 'use client';
 
-import {
-  formatProductConditionDisplayLabel,
-  type ProductConditionLabelPreset,
-} from '@baci/shared/lib/product-condition';
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import { ArrowRightLeft, Heart, Star } from 'lucide-react';
 import Link from 'next/link';
 import React, { useState } from 'react';
@@ -20,6 +17,7 @@ import { ProductCardImage } from './product-card-image';
 import { ProductCardListView } from './product-card-list-view';
 import { ProductCardQuickAdd } from './product-card-quick-add';
 import {
+  buildFallbackProductSnippet,
   hasVisibleRating,
   resolveProductCardBadge,
   stripHtml,
@@ -39,27 +37,6 @@ interface ProductCardProps {
   imagePriority?: boolean;
   imageLoading?: "eager" | "lazy";
   preloadImage?: boolean;
-}
-
-function buildFallbackProductSnippet(
-  product: Product,
-  conditionPreset?: ProductConditionLabelPreset
-): string {
-  const conditionLabel = conditionPreset
-    ? (formatProductConditionDisplayLabel(product.condition, conditionPreset) ??
-      product.condition?.trim())
-    : product.condition?.trim();
-  const brand = product.brand?.trim();
-  const categoryName =
-    product.categories?.name?.trim() || product.category?.trim();
-  const displayCategory =
-    categoryName && categoryName.toLowerCase() !== 'general'
-      ? categoryName
-      : undefined;
-
-  return [conditionLabel, brand, displayCategory]
-    .filter((part): part is string => Boolean(part))
-    .join(' · ');
 }
 
 /** Renders the Ogabassey storefront product card in grid or list view. */

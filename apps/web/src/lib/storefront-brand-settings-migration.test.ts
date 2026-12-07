@@ -183,8 +183,29 @@ describe('storefront brand voice and SEO settings migration', () => {
       'public.resolve_storefront_public_snapshot_v2(text)'
     );
     expect(MIGRATION_SOURCE).toContain(
-      "CASE WHEN resolved.is_published AND pg_catalog.jsonb_typeof(resolved.merchant_data->'storefront_brand_settings') = 'object'"
+      "CASE WHEN pg_catalog.jsonb_typeof(resolved.merchant_data->'storefront_brand_settings') = 'object'"
     );
+    expect(MIGRATION_SOURCE).toContain(
+      'resolve_storefront_public_snapshot_v2 published-branch anchor drift'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'get_user_merchant_context anchor drift'
+    );
+    const publicSnapshotSql = readMigration(
+      '20261020042734_storefront_shared_cart_public_hints.sql'
+    );
+    const publishedBranchPos = publicSnapshotSql.indexOf(
+      'WHEN resolved.is_published THEN'
+    );
+    const trustProfilePos = publicSnapshotSql.indexOf(
+      "'trust_profile', resolved.merchant_data->'trust_profile',"
+    );
+    const unpublishedElsePos = publicSnapshotSql.indexOf(
+      'ELSE pg_catalog.jsonb_build_object('
+    );
+    expect(publishedBranchPos).toBeGreaterThan(-1);
+    expect(trustProfilePos).toBeGreaterThan(publishedBranchPos);
+    expect(trustProfilePos).toBeLessThan(unpublishedElsePos);
     expect(MIGRATION_SOURCE).not.toContain(
       "COALESCE(resolved.merchant_data->'storefront_brand_settings', '{}'::jsonb)"
     );

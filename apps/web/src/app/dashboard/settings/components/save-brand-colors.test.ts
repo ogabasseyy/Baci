@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { CachedMerchant } from '@/lib/cached-data';
-import { saveBrandColors } from './save-brand-colors';
+import { createBrandColorHandlers, saveBrandColors } from './save-brand-colors';
 
 vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), info: vi.fn() },
@@ -79,5 +79,72 @@ describe('saveBrandColors', () => {
         variant: 'destructive',
       })
     );
+  });
+});
+
+describe('createBrandColorHandlers', () => {
+  it('updates a single role and shuffles colors when brandColors exist', async () => {
+    const updateMerchant = vi.fn().mockResolvedValue(undefined);
+    const refreshProfileBaseline = vi.fn().mockResolvedValue(undefined);
+    const handlers = createBrandColorHandlers({
+      brandColors: {
+        primary: '#111111',
+        background: '#ffffff',
+        accent: '#ff0000',
+      },
+      merchantId: 'merchant-1',
+      updateMerchant,
+      refreshProfileBaseline,
+      setMerchantState: vi.fn(),
+      setIsDirty: vi.fn(),
+      startTransition: (fn) => fn(),
+      toast: vi.fn(),
+    });
+
+    handlers.handleColorChange('accent', '#00ff00');
+    handlers.handleShuffleColors();
+    await Promise.resolve();
+
+    expect(updateMerchant).toHaveBeenNthCalledWith(
+      1,
+      {
+        brand_colors: {
+          primary: '#111111',
+          background: '#ffffff',
+          accent: '#00ff00',
+        },
+      },
+      { merchantId: 'merchant-1', skipReload: true }
+    );
+    expect(updateMerchant).toHaveBeenNthCalledWith(
+      2,
+      {
+        brand_colors: {
+          primary: '#ff0000',
+          background: '#111111',
+          accent: '#ffffff',
+        },
+      },
+      { merchantId: 'merchant-1', skipReload: true }
+    );
+  });
+
+  it('no-ops when brandColors are absent', () => {
+    const updateMerchant = vi.fn();
+    const handlers = createBrandColorHandlers({
+      brandColors: null,
+      merchantId: 'merchant-1',
+      updateMerchant,
+      refreshProfileBaseline: vi.fn(),
+      setMerchantState: vi.fn(),
+      setIsDirty: vi.fn(),
+      startTransition: (fn) => fn(),
+      toast: vi.fn(),
+    });
+
+    handlers.handleColorChange('primary', '#123456');
+    handlers.handleShuffleColors();
+
+    expect(updateMerchant).not.toHaveBeenCalled();
   });
 });

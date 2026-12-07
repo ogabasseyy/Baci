@@ -232,7 +232,6 @@ export default async function SettingsPage() {
           </CardContent>
         </Card>
 
-        {/* Team Management Card */}
         <Card className="glass">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -258,7 +257,6 @@ export default async function SettingsPage() {
           </CardContent>
         </Card>
 
-        {/* Account Security Card */}
         <Card className="glass">
           <CardHeader>
             <CardTitle className="flex items-center gap-2">
@@ -283,7 +281,6 @@ export default async function SettingsPage() {
           </CardContent>
         </Card>
 
-        {/* Support & Legal */}
         <div className="mt-8 pt-8 border-t">
           <h2 className="text-lg font-semibold mb-4">Support & Legal</h2>
           <div className="grid gap-4">

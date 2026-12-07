@@ -64,3 +64,25 @@ export function resolveProductCardBadge(
       : 'ogabassey-product-card-badge--condition';
   return { colorClass, label };
 }
+
+/** Builds a concise metadata snippet when a product has no authored description. */
+export function buildFallbackProductSnippet(
+  product: Product,
+  conditionPreset?: ProductConditionLabelPreset
+): string {
+  const conditionLabel = conditionPreset
+    ? (formatProductConditionDisplayLabel(product.condition, conditionPreset) ??
+      product.condition?.trim())
+    : product.condition?.trim();
+  const brand = product.brand?.trim();
+  const categoryName =
+    product.categories?.name?.trim() || product.category?.trim();
+  const displayCategory =
+    categoryName && categoryName.toLowerCase() !== 'general'
+      ? categoryName
+      : undefined;
+
+  return [conditionLabel, brand, displayCategory]
+    .filter((part): part is string => Boolean(part))
+    .join(' · ');
+}

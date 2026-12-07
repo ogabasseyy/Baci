@@ -85,9 +85,7 @@ function hasAdvertisableStock(
   product: ProductPriceSeoProduct,
   stockQuantity: number | null | undefined
 ) {
-  // Unlimited semantics are reserved for an explicit `false` policy. Legacy
-  // null is managed inventory (PDP parity: a depleted null-policy product is
-  // unavailable, so its price must not be advertised).
+  // Unlimited semantics require explicit `false`; legacy null is managed stock.
   if (product.manage_stock === false) {
     return true;
   }

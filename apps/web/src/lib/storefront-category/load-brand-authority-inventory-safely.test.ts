@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExpectedBrandAuthorityInventoryRejectionError } from '@/lib/storefront-category/brand-authority-inventory-rejection';
 import { getCachedBrandAuthorityInventory } from '@/lib/storefront-category/get-cached-brand-authority-inventory';
-import { loadBrandAuthorityInventorySafely } from './load-brand-authority-inventory-safely';
+import {
+  articleBrandAuthorityReadCooldown,
+  loadBrandAuthorityInventorySafely,
+} from './load-brand-authority-inventory-safely';
 
 type GetCachedBrandAuthorityInventoryModule =
   typeof import('@/lib/storefront-category/get-cached-brand-authority-inventory');
@@ -25,10 +28,12 @@ const entry = { brandKey: 'apple' } as never;
 describe('loadBrandAuthorityInventorySafely', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    articleBrandAuthorityReadCooldown.reset();
   });
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.restoreAllMocks();
   });
 
   it('returns the destination inventory on success without passing timeoutMs into the shared cache key', async () => {
@@ -51,7 +56,66 @@ describe('loadBrandAuthorityInventorySafely', () => {
     });
   });
 
-  it('races the caller timeout outside the shared cache reader and cleans up without unhandled rejections', async () => {
+  it('races the caller timeout quietly with cooldown and clears cooldown when warmup completes', async () => {
+    vi.useFakeTimers();
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    let resolveLate: (
+      value: Awaited<ReturnType<typeof getCachedBrandAuthorityInventory>>
+    ) => void = () => {};
+    mockGet.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveLate = resolve;
+        })
+    );
+    const pending = loadBrandAuthorityInventorySafely({
+      merchantId: 'merchant-1',
+      categorySlug: 'smartphones',
+      entry,
+      timeoutMs: 10,
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(pending).resolves.toBeNull();
+    expect(mockGet).toHaveBeenLastCalledWith(
+      'merchant-1',
+      'smartphones',
+      entry,
+      { maxProducts: 300 }
+    );
+    expect(warnSpy).not.toHaveBeenCalled();
+
+    // Cooldown skips repeated reads inside the 30s window.
+    await expect(
+      loadBrandAuthorityInventorySafely({
+        merchantId: 'merchant-1',
+        categorySlug: 'smartphones',
+        entry,
+      })
+    ).resolves.toBeNull();
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    // Late warmup fulfillment clears cooldown for the next caller.
+    const warmedInventory = {
+      latestUpdatedAt: null,
+      productCount: 5,
+      productCountIsLowerBound: false,
+      products: [],
+    };
+    resolveLate(warmedInventory);
+    await vi.advanceTimersByTimeAsync(1);
+    mockGet.mockResolvedValueOnce(warmedInventory as never);
+    await expect(
+      loadBrandAuthorityInventorySafely({
+        merchantId: 'merchant-1',
+        categorySlug: 'smartphones',
+        entry,
+      })
+    ).resolves.toEqual(warmedInventory);
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    warnSpy.mockRestore();
+  });
+
+  it('handles late TimeoutError rejections cleanly without warning and respects cooldown', async () => {
     vi.useFakeTimers();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
     let rejectLate: (error: unknown) => void = () => {};
@@ -69,28 +133,11 @@ describe('loadBrandAuthorityInventorySafely', () => {
     });
     await vi.advanceTimersByTimeAsync(10);
     await expect(pending).resolves.toBeNull();
-    expect(mockGet).toHaveBeenLastCalledWith(
-      'merchant-1',
-      'smartphones',
-      entry,
-      { maxProducts: 300 }
-    );
-    expect(warnSpy).toHaveBeenCalledWith(
-      'Failed to load brand authority inventory for hub check',
-      expect.objectContaining({
-        categorySlug: 'smartphones',
-        merchantId: 'merchant-1',
-      })
-    );
-    // Late rejection after outer race must not leak as an unhandled rejection.
+
     rejectLate(new DOMException('timed out', 'TimeoutError'));
     await Promise.resolve();
-    warnSpy.mockRestore();
-  });
+    expect(warnSpy).not.toHaveBeenCalled();
 
-  it('returns null instead of throwing on failure', async () => {
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    mockGet.mockRejectedValue(new Error('scan ceiling'));
     await expect(
       loadBrandAuthorityInventorySafely({
         merchantId: 'merchant-1',
@@ -98,13 +145,58 @@ describe('loadBrandAuthorityInventorySafely', () => {
         entry,
       })
     ).resolves.toBeNull();
-    expect(warnSpy).toHaveBeenCalledTimes(1);
+    expect(mockGet).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    mockGet.mockResolvedValueOnce({
+      latestUpdatedAt: null,
+      productCount: 1,
+      productCountIsLowerBound: false,
+      products: [],
+    } as never);
+    await expect(
+      loadBrandAuthorityInventorySafely({
+        merchantId: 'merchant-1',
+        categorySlug: 'smartphones',
+        entry,
+      })
+    ).resolves.toMatchObject({ productCount: 1 });
+    expect(mockGet).toHaveBeenCalledTimes(2);
     warnSpy.mockRestore();
   });
 
-  it('suppresses console.warn on expected fail-closed verdicts', async () => {
+  it('warns at most once per 30s cooldown window on unexpected failures', async () => {
+    vi.useFakeTimers();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    mockGet.mockRejectedValue(
+    mockGet.mockRejectedValue(new Error('scan ceiling'));
+    for (let i = 0; i < 4; i++) {
+      await expect(
+        loadBrandAuthorityInventorySafely({
+          merchantId: 'merchant-1',
+          categorySlug: 'smartphones',
+          entry,
+        })
+      ).resolves.toBeNull();
+    }
+    expect(mockGet).toHaveBeenCalledTimes(1);
+    expect(warnSpy).toHaveBeenCalledTimes(1);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    await expect(
+      loadBrandAuthorityInventorySafely({
+        merchantId: 'merchant-1',
+        categorySlug: 'smartphones',
+        entry,
+      })
+    ).resolves.toBeNull();
+    expect(mockGet).toHaveBeenCalledTimes(2);
+    expect(warnSpy).toHaveBeenCalledTimes(2);
+    warnSpy.mockRestore();
+  });
+
+  it('suppresses console.warn and skips cooldown on expected fail-closed verdicts', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    mockGet.mockRejectedValueOnce(
       new ExpectedBrandAuthorityInventoryRejectionError(
         'Brand authority category unavailable'
       )
@@ -116,6 +208,19 @@ describe('loadBrandAuthorityInventorySafely', () => {
         entry,
       })
     ).resolves.toBeNull();
+    mockGet.mockResolvedValueOnce({
+      latestUpdatedAt: null,
+      productCount: 2,
+      productCountIsLowerBound: false,
+      products: [],
+    } as never);
+    await expect(
+      loadBrandAuthorityInventorySafely({
+        merchantId: 'merchant-1',
+        categorySlug: 'smartphones',
+        entry,
+      })
+    ).resolves.toMatchObject({ productCount: 2 });
     expect(warnSpy).not.toHaveBeenCalled();
     warnSpy.mockRestore();
   });

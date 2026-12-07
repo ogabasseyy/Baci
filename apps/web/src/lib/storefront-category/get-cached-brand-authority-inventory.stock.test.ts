@@ -102,4 +102,32 @@ describe('brand authority inventory stock projection', () => {
       ['strict', 'unlimited']
     );
   });
+
+  it('preserves root stock for variant-bearing products even when product-level policy is serialized_strict', async () => {
+    readRpc.mockResolvedValueOnce(
+      rpcPoolResponse([
+        {
+          ...rows[0],
+          id: 'variant-strict',
+          has_variants: true,
+          stock: 6,
+          stock_quantity: 6,
+          manage_stock: true,
+          inventory_tracking_policy: 'serialized_strict',
+          serialized_stock_hydrated: true,
+        },
+      ])
+    );
+
+    const result = await load();
+    expect(result.products).toEqual([
+      expect.objectContaining({
+        id: 'variant-strict',
+        stock: 6,
+        stock_quantity: 6,
+        manage_stock: true,
+      }),
+    ]);
+    expect(counts).not.toHaveBeenCalled();
+  });
 });

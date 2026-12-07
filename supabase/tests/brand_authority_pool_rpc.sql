@@ -1,5 +1,7 @@
 -- Rollback-only regression & containment suite for
--- 20261207065600_brand_authority_pool_index_and_rpc.sql.
+-- 20261207065600_brand_authority_pool_index.sql,
+-- 20261207065700_brand_authority_pool_helpers.sql, and
+-- 20261207065800_brand_authority_pool_rpc.sql.
 BEGIN;
 
 SELECT pg_catalog.set_config('app.audit_actor_user_id', '00000000-0000-4000-8000-0000000ba101', true);
@@ -8,28 +10,34 @@ SELECT pg_catalog.set_config('request.jwt.claims', '{"role":"service_role"}', tr
 
 DO $$
 DECLARE
-  v_proc regprocedure := 'public.get_storefront_brand_authority_pool_v1(uuid,text,text[],integer)'::regprocedure;
+  v_proc regprocedure;
   v_prosecdef boolean;
   v_proconfig text[];
   v_idx_valid boolean;
   v_idx_ready boolean;
 BEGIN
-  SELECT prosecdef, proconfig INTO v_prosecdef, v_proconfig
-  FROM pg_catalog.pg_proc
-  WHERE oid = v_proc;
+  FOREACH v_proc IN ARRAY ARRAY[
+    'public.normalize_brand_authority_slug_v1(text)'::regprocedure,
+    'public.serialize_brand_authority_key_specs_v1(public.product_key_specs)'::regprocedure,
+    'public.get_storefront_brand_authority_pool_v1(uuid,text,text[],integer)'::regprocedure
+  ] LOOP
+    SELECT prosecdef, proconfig INTO v_prosecdef, v_proconfig
+    FROM pg_catalog.pg_proc
+    WHERE oid = v_proc;
 
-  IF v_prosecdef IS NOT FALSE THEN
-    RAISE EXCEPTION 'get_storefront_brand_authority_pool_v1 must be SECURITY INVOKER';
-  END IF;
-  IF v_proconfig IS NULL OR NOT ('search_path=""' = ANY(v_proconfig) OR 'search_path=' = ANY(v_proconfig)) THEN
-    RAISE EXCEPTION 'get_storefront_brand_authority_pool_v1 must set search_path = '''' (got %)', v_proconfig;
-  END IF;
-  IF NOT has_function_privilege('anon', v_proc, 'EXECUTE') THEN
-    RAISE EXCEPTION 'anon must execute get_storefront_brand_authority_pool_v1';
-  END IF;
-  IF NOT has_function_privilege('authenticated', v_proc, 'EXECUTE') THEN
-    RAISE EXCEPTION 'authenticated must execute get_storefront_brand_authority_pool_v1';
-  END IF;
+    IF v_prosecdef IS NOT FALSE THEN
+      RAISE EXCEPTION '% must be SECURITY INVOKER', v_proc;
+    END IF;
+    IF v_proconfig IS NULL OR NOT ('search_path=""' = ANY(v_proconfig) OR 'search_path=' = ANY(v_proconfig)) THEN
+      RAISE EXCEPTION '% must set search_path = '''' (got %)', v_proc, v_proconfig;
+    END IF;
+    IF NOT has_function_privilege('anon', v_proc, 'EXECUTE') THEN
+      RAISE EXCEPTION 'anon must execute %', v_proc;
+    END IF;
+    IF NOT has_function_privilege('authenticated', v_proc, 'EXECUTE') THEN
+      RAISE EXCEPTION 'authenticated must execute %', v_proc;
+    END IF;
+  END LOOP;
 
   SELECT indisvalid, indisready INTO v_idx_valid, v_idx_ready
   FROM pg_catalog.pg_index
@@ -70,6 +78,7 @@ DECLARE
   v_p_legacy uuid := '00000000-0000-4000-8000-0000000ba203';
   v_p_serialized uuid := '00000000-0000-4000-8000-0000000ba204';
   v_p_unlimited uuid := '00000000-0000-4000-8000-0000000ba205';
+  v_p_variant_strict uuid := '00000000-0000-4000-8000-0000000ba210';
   v_p_child_variant uuid := '00000000-0000-4000-8000-0000000ba206';
   v_p_draft uuid := '00000000-0000-4000-8000-0000000ba207';
   v_p_other_cat uuid := '00000000-0000-4000-8000-0000000ba208';
@@ -103,6 +112,8 @@ BEGIN
      NULL, v_cat_active, false, true, 0, 0, 'off', false, NULL, 'active', now() - interval '4 minutes'),
     (v_p_unlimited, v_pub_merchant, 'iPhone 13 Unlimited', 'iphone-13-unlim', 600000, 500000, 'Apple', 'new',
      NULL, v_cat_active, false, true, 0, 0, 'serialized_then_unlimited', false, NULL, 'active', now() - interval '5 minutes'),
+    (v_p_variant_strict, v_pub_merchant, 'iPhone 16 Pro Variant Serialized', 'iphone-16-pro-var-ser', 1750000, 1400000, 'Apple', 'new',
+     NULL, v_cat_active, true, true, 7, 7, 'serialized_strict', true, NULL, 'active', now() - interval '6 minutes'),
     (v_p_child_variant, v_pub_merchant, 'iPhone 16 Variant Row', 'iphone-16-var', 1250000, 900000, 'Apple', 'new',
      NULL, v_cat_active, false, true, 5, 5, 'off', false, v_p_direct, 'active', now()),
     (v_p_draft, v_pub_merchant, 'iPhone Draft', 'iphone-draft', 990000, 700000, 'Apple', 'new',
@@ -162,9 +173,10 @@ DECLARE
   v_over jsonb;
   v_ser jsonb;
   v_unlim jsonb;
+  v_var_strict jsonb;
   v_direct jsonb;
 BEGIN
-  -- 1. Published merchant + active category returns all 5 category/brand-matched rows (never child variants, drafts, wrong category, or cost_price).
+  -- 1. Published merchant + active category returns all 6 category/brand-matched rows (never child variants, drafts, wrong category, or cost_price).
   v_res := public.get_storefront_brand_authority_pool_v1(
     v_pub_merchant,
     'smartphones',
@@ -173,10 +185,10 @@ BEGIN
   );
   IF (v_res->>'categoryAvailable')::boolean IS NOT TRUE
      OR (v_res->>'truncated')::boolean IS NOT FALSE
-     OR jsonb_array_length(v_res->'products') <> 5 THEN
+     OR jsonb_array_length(v_res->'products') <> 6 THEN
     RAISE EXCEPTION 'Unexpected brand pool result: %', v_res;
   END IF;
-  IF v_res::text ~* 'cost_?price|999999|888888|666666|1500000|500000' THEN
+  IF v_res::text ~* 'cost_?price|999999|888888|666666|1500000|1400000|500000' THEN
     RAISE EXCEPTION 'Brand pool RPC leaked cost_price data: %', v_res;
   END IF;
 
@@ -190,6 +202,18 @@ BEGIN
      OR v_ser->>'inventory_tracking_policy' <> 'serialized_strict'
      OR (v_ser->>'serialized_stock_hydrated')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Serialized strict hydration mismatch: %', v_ser;
+  END IF;
+
+  -- Verify variant-bearing product with product-level serialized_strict policy preserves root stock.
+  SELECT elem INTO v_var_strict
+  FROM jsonb_array_elements(v_res->'products') elem
+  WHERE elem->>'id' = '00000000-0000-4000-8000-0000000ba210';
+  IF (v_var_strict->>'stock')::integer <> 7
+     OR (v_var_strict->>'stock_quantity')::integer <> 7
+     OR (v_var_strict->>'manage_stock')::boolean IS NOT TRUE
+     OR v_var_strict ? 'quantity'
+     OR v_var_strict ? 'track_quantity' THEN
+    RAISE EXCEPTION 'Variant-bearing serialized_strict product must preserve root stock: %', v_var_strict;
   END IF;
 
   -- Verify serialized_then_unlimited product with 0 units gets 9999 and manage_stock=false.

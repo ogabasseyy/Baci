@@ -1,15 +1,13 @@
-import { createStorefrontReadDeadline } from '@/lib/create-storefront-read-deadline';
 import { PRODUCT_KEY_SPEC_COLUMNS } from '@/lib/product-key-spec-columns';
 import { getEffectiveProductStock } from '@/lib/product-stock';
 import { authorityHubEligibility } from '@/lib/storefront-category/authority-hub-eligibility';
-import { isExpectedBrandAuthorityInventoryRejection } from '@/lib/storefront-category/brand-authority-inventory-rejection';
 import { brandAuthorityTaxonomy } from '@/lib/storefront-category/brand-authority-taxonomy';
 import {
   getCachedBrandAuthorityInventory,
   OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS,
 } from '@/lib/storefront-category/get-cached-brand-authority-inventory';
+import { runBrandAuthorityReadWithCooldown } from '@/lib/storefront-category/run-brand-authority-read-with-cooldown';
 import type { EligibleHubProductInput } from '@/lib/storefront-content/eligible-hub-destinations';
-import { isStorefrontPdpSemanticTimeout } from './is-storefront-pdp-semantic-timeout';
 import { createStorefrontPdpSemanticReadCooldown } from './storefront-pdp-semantic-read-cooldown-store';
 
 export interface LoadPdpBrandHubEligibilityInventorySafelyInput {
@@ -36,9 +34,6 @@ export async function loadPdpBrandHubEligibilityInventorySafely(
   const rawBrand = input.productBrand?.trim() ?? '';
   if (!rawBrand) return [];
 
-  let scope: string | null = null;
-  let deadline: ReturnType<typeof createStorefrontReadDeadline> | null = null;
-
   try {
     const entry = brandAuthorityTaxonomy
       .getEntries(input.categorySlug)
@@ -47,38 +42,27 @@ export async function loadPdpBrandHubEligibilityInventorySafely(
       );
     if (!entry) return [];
 
-    scope = `${input.merchantId.trim()}:${input.categorySlug.trim().toLowerCase()}:${entry.brandKey}`;
-    if (pdpBrandHubReadCooldown.isCoolingDown(scope)) {
-      return [];
-    }
-
-    const effectiveTimeoutMs =
-      input.timeoutMs ?? PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS;
-    if (!Number.isFinite(effectiveTimeoutMs) || effectiveTimeoutMs <= 0) {
-      return [];
-    }
-
-    const activeScope = scope;
-    const inventoryPromise = getCachedBrandAuthorityInventory(
-      input.merchantId,
-      input.categorySlug,
-      entry,
-      { maxProducts: OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS }
-    );
-    // Clear the cooldown if a slow cold read finishes warming `'use cache'`
-    // after the outer PDP deadline returns `[]`, and prevent unhandled rejections.
-    inventoryPromise.then(
-      () => {
-        pdpBrandHubReadCooldown.clear(activeScope);
+    const scope = `${input.merchantId.trim()}:${input.categorySlug.trim().toLowerCase()}:${entry.brandKey}`;
+    const inventory = await runBrandAuthorityReadWithCooldown({
+      cooldown: pdpBrandHubReadCooldown,
+      scope,
+      timeoutMs:
+        input.timeoutMs ?? PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
+      readInventory: () =>
+        getCachedBrandAuthorityInventory(
+          input.merchantId,
+          input.categorySlug,
+          entry,
+          { maxProducts: OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS }
+        ),
+      warningMessage: 'Failed to load PDP brand hub eligibility inventory',
+      warningContext: {
+        merchantId: input.merchantId,
+        categorySlug: input.categorySlug,
+        productBrand: rawBrand,
       },
-      () => {
-        // Prevent unhandled rejections if the outer PDP deadline settles first.
-      }
-    );
-
-    deadline = createStorefrontReadDeadline(effectiveTimeoutMs);
-    const inventory = await Promise.race([inventoryPromise, deadline.promise]);
-    pdpBrandHubReadCooldown.clear(activeScope);
+    });
+    if (!inventory) return [];
 
     const eligibility =
       authorityHubEligibility.resolveAvailableBrandAuthorityEligibility(
@@ -86,6 +70,7 @@ export async function loadPdpBrandHubEligibilityInventorySafely(
         entry
       );
     if (!eligibility.eligible) return [];
+
     return eligibility.products.map((product) => ({
       slug: product.slug,
       name: product.name,
@@ -112,22 +97,12 @@ export async function loadPdpBrandHubEligibilityInventorySafely(
           : null,
     }));
   } catch (error) {
-    if (isExpectedBrandAuthorityInventoryRejection(error)) {
-      return [];
-    }
-    if (scope) {
-      pdpBrandHubReadCooldown.markFailure(scope);
-    }
-    if (!isStorefrontPdpSemanticTimeout(error)) {
-      console.warn('Failed to load PDP brand hub eligibility inventory', {
-        merchantId: input.merchantId,
-        categorySlug: input.categorySlug,
-        productBrand: rawBrand,
-        error,
-      });
-    }
+    console.warn('Failed to resolve PDP brand hub eligibility', {
+      merchantId: input.merchantId,
+      categorySlug: input.categorySlug,
+      productBrand: rawBrand,
+      error,
+    });
     return [];
-  } finally {
-    deadline?.cleanup();
   }
 }

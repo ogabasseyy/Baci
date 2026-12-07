@@ -41,9 +41,10 @@ const serializedRow = {
 describe('shared brand inventory work budget', () => {
   setupBrandInventoryTest();
 
-  it('removes timeoutMs from the use cache key and never uses AbortError inside use cache', () => {
+  it('removes timeoutMs from the use cache key, never uses AbortError inside use cache, and stays within 300 lines', () => {
     expect(source).toContain("'use cache';");
     expect(source).not.toContain("'use cache: remote';");
+    expect(source.split(/\r?\n/).length).toBeLessThanOrEqual(300);
     const useCacheFnMatch = source.match(
       /async function readCachedBrandAuthorityInventory\(([\s\S]*?)\)\s*\{/
     );

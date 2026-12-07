@@ -1,5 +1,4 @@
 import { cacheLife, cacheTag } from 'next/cache';
-import { createStorefrontReadDeadline } from '@/lib/create-storefront-read-deadline';
 import { hydrateAndSanitizePublicProducts } from '@/lib/hydrate-public-products';
 import { getMerchantPublicationIdCacheTag } from '@/lib/merchant-publication-data-cache-tags';
 import { normalizeMerchantId } from '@/lib/normalize-merchant-id';
@@ -14,6 +13,10 @@ import type { BrandAuthorityEntry } from '@/lib/storefront-category/category-hub
 import { buildBrandAuthorityProductFilter } from './build-brand-authority-product-filter';
 import { hydrateProjectedBrandAuthorityStock } from './projected-brand-authority-stock';
 import { readBrandAuthorityEligibilityPool } from './read-brand-authority-eligibility-pool';
+import {
+  BRAND_AUTHORITY_CACHE_TIMEOUT_MS,
+  runBoundedBrandAuthorityCacheRead,
+} from './run-bounded-brand-authority-cache-read';
 
 export { BRAND_AUTHORITY_PRODUCT_LIMIT } from '@/lib/storefront-category/brand-authority-product-limit';
 export const BRAND_AUTHORITY_MAX_QUERY_PAGES = 20;
@@ -76,7 +79,7 @@ export function matchesBrandAuthorityCategory(
   return false;
 }
 
-export const BRAND_AUTHORITY_CACHE_TIMEOUT_MS = 4_500;
+export { BRAND_AUTHORITY_CACHE_TIMEOUT_MS };
 
 /** Optional enrichment must prove a complete pool within a fixed work budget. */
 export interface BrandAuthorityInventoryBudget {
@@ -112,33 +115,11 @@ async function readCachedBrandAuthorityInventory(
     // Unit tests run without Cache Components enabled.
   }
 
-  const deadline =
-    maxProducts !== undefined
-      ? createStorefrontReadDeadline(BRAND_AUTHORITY_CACHE_TIMEOUT_MS)
-      : null;
-  try {
-    if (!deadline) {
-      return await readInventory(merchantId, categorySlug, entry, maxProducts);
-    }
-    const inventoryPromise = readInventory(
-      merchantId,
-      categorySlug,
-      entry,
-      maxProducts,
-      deadline.signal
-    );
-    inventoryPromise.catch(() => {
-      // Prevent unhandled rejections if the inner deadline rejects first.
-    });
-    return await Promise.race([inventoryPromise, deadline.promise]);
-  } catch (error) {
-    if (deadline?.signal.aborted) {
-      throw deadline.signal.reason;
-    }
-    throw error;
-  } finally {
-    deadline?.cleanup();
-  }
+  return await runBoundedBrandAuthorityCacheRead(
+    maxProducts !== undefined,
+    (signal) =>
+      readInventory(merchantId, categorySlug, entry, maxProducts, signal)
+  );
 }
 
 async function readInventory(

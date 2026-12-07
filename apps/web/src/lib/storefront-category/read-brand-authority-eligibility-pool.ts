@@ -6,6 +6,7 @@ import {
 } from './projected-brand-authority-stock';
 
 const POOL_RELATION = 'store.pool';
+const BRAND_AUTHORITY_RPC_MAX_BRANDS = 25;
 // Use the active category as the root so PostgREST reads its published
 // merchant's brand pool only when the category exists. Product category
 // membership may come from a legacy label or either of the category joins.
@@ -72,8 +73,14 @@ export async function readBrandAuthorityEligibilityPool(
 ): Promise<BrandAuthorityEligibilityRow[] | null> {
   buildBrandAuthorityProductFilter(brandValues);
   const normalizedBrands = brandValues.map((brand) => brand.trim());
+  const uniqueNormalizedBrandCount = new Set(
+    normalizedBrands.map((brand) => brand.toLowerCase())
+  ).size;
 
-  if (typeof client.rpc !== 'function') {
+  if (
+    typeof client.rpc !== 'function' ||
+    uniqueNormalizedBrandCount > BRAND_AUTHORITY_RPC_MAX_BRANDS
+  ) {
     return readBrandAuthorityEligibilityPoolFallback(
       client,
       merchantId,

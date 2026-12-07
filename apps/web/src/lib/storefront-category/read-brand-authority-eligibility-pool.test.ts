@@ -307,6 +307,35 @@ describe('bounded brand authority inventory transport', () => {
     expect(gateway).not.toHaveBeenCalled();
   });
 
+  it('rejects a category whose merchant is unavailable to anonymous reads through the fallback path when > 25 brands are requested', async () => {
+    const brands = Array.from({ length: 26 }, (_, i) => `Brand${i + 1}`);
+    const gateway = stubGateway((url) => {
+      if (
+        url.pathname.endsWith('/rpc/get_storefront_brand_authority_pool_v1')
+      ) {
+        throw new Error('RPC should be skipped when > 25 normalized brands');
+      }
+      if (url.searchParams.get('select')?.includes('store:merchants')) {
+        return [{ id: 'category-1', store: { pool: [product] } }];
+      }
+      throw new Error(`Unexpected call: ${url.pathname}`);
+    });
+    const client = createPublicClient({ clientInfo: 'test-brand-authority' });
+
+    await expect(
+      readBrandAuthorityEligibilityPool(
+        client,
+        merchantId,
+        'smartphones',
+        brands,
+        300
+      )
+    ).resolves.toHaveLength(1);
+    expect(gateway).toHaveBeenCalledTimes(1);
+    const fallbackUrl = new URL(String(gateway.mock.calls[0]?.[0]));
+    expect(fallbackUrl.pathname).toBe('/rest/v1/categories');
+  });
+
   it('preserves category and stock eligibility when nullable fields are absent', async () => {
     const sparseProduct = {
       id: product.id,

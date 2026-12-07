@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BRAND_AUTHORITY_CACHE_TIMEOUT_MS } from '@/lib/storefront-category/get-cached-brand-authority-inventory';
+import { articleBrandAuthorityReadCooldown } from '@/lib/storefront-category/load-brand-authority-inventory-safely';
 import { verifyEligibleHubsAgainstDestination as verify } from './verify-eligible-hubs-against-destination';
 
 const readPool = vi.fn();
@@ -64,6 +65,7 @@ const poolResponse = (pool: typeof products) => ({
 describe('article verification cancellation through the shared inventory reader', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    articleBrandAuthorityReadCooldown.reset();
     signal = undefined;
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     for (const name of [

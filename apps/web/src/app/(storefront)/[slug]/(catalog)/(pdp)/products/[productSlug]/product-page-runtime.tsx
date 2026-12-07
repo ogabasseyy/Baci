@@ -153,11 +153,13 @@ export async function ProductPageBelowFold({
       .trim()
       .toLowerCase() as (typeof STOREFRONT_SPECIAL_COLLECTION_SLUGS)[number]
   );
-  // The repair-device link and hub eligibility scan are independent of the
-  // semantic inventory read, so they run inside the same Promise.all batch
-  // (skipping hub eligibility only when the category slug is already a known
-  // special collection, and still discarding it if scopedInventory reports
-  // a collection).
+  // getCachedCategoryPageShellData only sets `isCollection: true` for
+  // STOREFRONT_SPECIAL_COLLECTION_SLUGS (`isSpecialCollection`), and
+  // loadPdpBrandHubEligibilityInventorySafely also exits synchronously with
+  // zero I/O when `categorySlug` has no brandAuthorityTaxonomy entry. Running
+  // it inside the main Promise.all therefore eliminates the serial waterfall
+  // without speculative collection DB reads; keeping `scopedInventory.isCollection`
+  // below acts as an invariant guard.
   // Awaited directly (not rendered as `<PdpRepairDeviceLink />`) because this
   // is an async component: React's client renderer (used by
   // @testing-library/react in tests) cannot invoke async components as JSX,

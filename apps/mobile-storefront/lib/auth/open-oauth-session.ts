@@ -5,6 +5,11 @@ import type {
   WebBrowserResultType,
 } from 'expo-web-browser';
 import { AppState, Linking, Platform } from 'react-native';
+import {
+  type CustomTabsSelection,
+  isBrowserLaunchFailure,
+  selectCustomTabsBrowser,
+} from '@/lib/android-custom-tabs';
 
 type UrlEvent = { url: string };
 type UrlSubscription = { remove: () => void };
@@ -50,41 +55,6 @@ function matchesRedirectUrl(callbackUrl: string, redirectUrl: string): boolean {
   } catch {
     return false;
   }
-}
-
-interface CustomTabsSelection {
-  browserPackage?: string;
-  hasSupportingBrowser: boolean;
-}
-
-function selectCustomTabsBrowser(
-  browsers: WebBrowserCustomTabsResults
-): CustomTabsSelection {
-  const browserPackages = Array.isArray(browsers.browserPackages)
-    ? browsers.browserPackages
-    : [];
-  const candidates = [
-    browsers.preferredBrowserPackage,
-    browsers.defaultBrowserPackage,
-  ];
-  const browserPackage = candidates.find(
-    (candidate): candidate is string =>
-      typeof candidate === 'string' && browserPackages.includes(candidate)
-  );
-
-  return {
-    browserPackage,
-    hasSupportingBrowser: browserPackages.length > 0,
-  };
-}
-
-function isBrowserLaunchFailure(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const record = error as { name?: unknown; message?: unknown };
-  const text = `${String(record.name || '')} ${String(record.message || '')}`;
-  return /activitynotfound|no matching browser activity found|nomatchingactivity|securityexception|custom tabs/i.test(
-    text
-  );
 }
 
 function openExternalAuthSession({
@@ -197,6 +167,7 @@ export async function openOAuthSession({
   }
 
   let selection: CustomTabsSelection = {
+    candidatePackages: [],
     hasSupportingBrowser: true,
   };
   if (typeof webBrowser.getCustomTabsSupportingBrowsersAsync === 'function') {
@@ -205,23 +176,28 @@ export async function openOAuthSession({
         await webBrowser.getCustomTabsSupportingBrowsersAsync()
       );
     } catch {
-      selection = { hasSupportingBrowser: false };
+      selection = { candidatePackages: [], hasSupportingBrowser: false };
     }
   }
 
   if (selection.hasSupportingBrowser) {
-    try {
-      const options: AuthSessionOpenOptions = {
-        createTask: false,
-        showInRecents: false,
-        useProxyActivity: false,
-        ...(selection.browserPackage
-          ? { browserPackage: selection.browserPackage }
-          : {}),
-      };
-      return await webBrowser.openAuthSessionAsync(url, redirectUrl, options);
-    } catch (error) {
-      if (!isBrowserLaunchFailure(error)) throw error;
+    const packagesToTry: Array<string | undefined> =
+      selection.candidatePackages.length > 0
+        ? selection.candidatePackages
+        : [undefined];
+
+    for (const browserPackage of packagesToTry) {
+      try {
+        const options: AuthSessionOpenOptions = {
+          createTask: false,
+          showInRecents: false,
+          useProxyActivity: false,
+          ...(browserPackage ? { browserPackage } : {}),
+        };
+        return await webBrowser.openAuthSessionAsync(url, redirectUrl, options);
+      } catch (error) {
+        if (!isBrowserLaunchFailure(error)) throw error;
+      }
     }
   }
 

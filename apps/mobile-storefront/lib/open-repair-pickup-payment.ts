@@ -1,4 +1,4 @@
-import * as WebBrowser from 'expo-web-browser';
+import { openInAppBrowser } from '@/lib/open-in-app-browser';
 
 export async function openRepairPickupPayment(url: string | undefined) {
   if (!url) throw new Error('Payment link unavailable. Please retry.');
@@ -12,5 +12,5 @@ export async function openRepairPickupPayment(url: string | undefined) {
   ) {
     throw new Error('Invalid payment link. Contact support with your ticket.');
   }
-  await WebBrowser.openBrowserAsync(url);
+  await openInAppBrowser(url);
 }

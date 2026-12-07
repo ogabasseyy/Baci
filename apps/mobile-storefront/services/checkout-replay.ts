@@ -9,7 +9,12 @@ export function startCheckoutReplay(): (() => void) | undefined {
   const client = getPostHog();
   if (!client) return;
 
-  const id = client.getSessionId();
+  let id: string;
+  try {
+    id = client.getSessionId();
+  } catch {
+    return;
+  }
   if (sampledSession?.id !== id) {
     sampledSession = { id, eligible: Math.random() < 0.01 };
   }
@@ -26,7 +31,14 @@ export function startCheckoutReplay(): (() => void) | undefined {
   return () => {
     if (currentOwner !== owner) return;
     currentOwner = undefined;
-    const stopping = client.stopSessionRecording().catch(() => undefined);
+    let stopping: Promise<unknown>;
+    try {
+      stopping = Promise.resolve(client.stopSessionRecording()).catch(
+        () => undefined
+      );
+    } catch {
+      stopping = Promise.resolve();
+    }
     // A pending native start can finish after the first stop request.
     // Serialize the final stop before a later checkout can start.
     transition = transition

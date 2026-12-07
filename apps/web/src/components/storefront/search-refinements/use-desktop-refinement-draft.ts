@@ -1,9 +1,6 @@
 'use client';
-import {
-  emptySearchRefinements,
-  type RefinementParams,
-  type SearchRefinements,
-} from '@baci/shared/lib';
+import type { RefinementParams, SearchRefinements } from '@baci/shared/lib';
+import { emptySearchRefinements } from '@baci/shared/lib/empty-search-refinements';
 import { useEffect, useEffectEvent, useState } from 'react';
 import { parseSearchRefinementsClient } from './parse-search-refinements-client';
 import { createRefinementDraft } from './search-refinement-draft';

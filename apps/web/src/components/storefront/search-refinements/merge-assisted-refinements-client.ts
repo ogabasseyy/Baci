@@ -1,8 +1,8 @@
-import {
-  resetRefinementsForQuery,
-  type SearchAssistanceProposal,
-  type SearchRefinements,
+import type {
+  SearchAssistanceProposal,
+  SearchRefinements,
 } from '@baci/shared/lib';
+import { resetRefinementsForQuery } from '@baci/shared/lib/reset-refinements-for-query';
 import { parseSearchRefinementsClient } from './parse-search-refinements-client';
 
 export function mergeAssistedRefinementsClient(

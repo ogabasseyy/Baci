@@ -56,14 +56,11 @@ export function CartPageCard({
     isQuizGift,
   };
   const showAssuranceControl =
-    !isAccessoryOrGiftItem(assuranceInput) &&
-    (Boolean(item.hasAssurance) ||
-      (Boolean(shippingInsuranceEnabled) &&
-        isAssuranceEligibleItem(assuranceInput)));
-  const assuranceCost =
-    item.hasAssurance && !isAccessoryOrGiftItem(assuranceInput)
-      ? itemTotal * assuranceRate
-      : 0;
+    Boolean(item.hasAssurance) ||
+    (Boolean(shippingInsuranceEnabled) &&
+      !isAccessoryOrGiftItem(assuranceInput) &&
+      isAssuranceEligibleItem(assuranceInput));
+  const assuranceCost = item.hasAssurance ? itemTotal * assuranceRate : 0;
   const conditionBadge = getCartItemConditionBadge(item);
   const showAssuranceRow = cartMerchantContextMatches && showAssuranceControl;
 

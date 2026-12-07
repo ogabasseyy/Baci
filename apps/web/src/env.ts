@@ -287,6 +287,7 @@ const serverSchema = z
     MYCOVER_WEBHOOK_SECRET: z.string().optional(),
     MYCOVER_GADGET_PRODUCT_ID: z.string().optional(),
     MYCOVER_LAPTOP_PRODUCT_ID: z.string().optional(),
+    MYCOVER_AUTHORIZED_MERCHANT_ID: z.string().optional(),
     PIGGYVEST_SECRET_KEY: z.string().optional(),
     CRON_SECRET: z.string().optional(),
     INTERNAL_API_SECRET: z.string().optional(),
@@ -783,6 +784,8 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
         MYCOVER_WEBHOOK_SECRET: process.env.MYCOVER_WEBHOOK_SECRET,
         MYCOVER_GADGET_PRODUCT_ID: process.env.MYCOVER_GADGET_PRODUCT_ID,
         MYCOVER_LAPTOP_PRODUCT_ID: process.env.MYCOVER_LAPTOP_PRODUCT_ID,
+        MYCOVER_AUTHORIZED_MERCHANT_ID:
+          process.env.MYCOVER_AUTHORIZED_MERCHANT_ID,
         PIGGYVEST_SECRET_KEY: process.env.PIGGYVEST_SECRET_KEY,
         CRON_SECRET: process.env.CRON_SECRET,
         ASC_API_KEY_ID: process.env.ASC_API_KEY_ID,
@@ -1616,6 +1619,18 @@ export const getMyCoverLaptopProductId = (): string =>
     ? process.env.MYCOVER_LAPTOP_PRODUCT_ID?.trim() ||
       env?.MYCOVER_LAPTOP_PRODUCT_ID?.trim()
     : undefined) || '5776bfc5-a387-4980-8ca4-708c0f083314';
+
+export const getMyCoverAuthorizedMerchantId = (): string | undefined => {
+  if (typeof window !== 'undefined')
+    throw new Error(
+      'MYCOVER_AUTHORIZED_MERCHANT_ID cannot be accessed on the client'
+    );
+  return (
+    process.env.MYCOVER_AUTHORIZED_MERCHANT_ID?.trim() ||
+    env?.MYCOVER_AUTHORIZED_MERCHANT_ID?.trim() ||
+    undefined
+  );
+};
 
 export const isMyCoverTestMode = (): boolean => {
   const publicKey = getMyCoverPublicKey();

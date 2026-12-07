@@ -11,6 +11,12 @@ vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
+vi.mock('@/env', () => ({
+  getMyCoverGadgetProductId: () => 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+  getMyCoverLaptopProductId: () => '5776bfc5-a387-4980-8ca4-708c0f083314',
+  getSupabaseServiceRoleKey: () => 'test-service-secret',
+}));
+
 vi.mock('@/lib/phone', () => ({
   formatPhoneForMyCover: vi.fn((phone: string) => phone),
 }));
@@ -267,7 +273,12 @@ describe('activateOrderInsuranceForCustomer', () => {
       expect.objectContaining({
         p_policy_id: POLICY_ID,
         p_status: 'active',
+        p_reference_id: `baci-act-${ORDER_ID}-${ITEM_ID}`,
         p_mycover_policy_id: 'mc_pol_1',
+        p_server_proof: expect.objectContaining({
+          issued_at: expect.any(String),
+          signature: expect.any(String),
+        }),
       })
     );
     expect(result).toEqual({
@@ -439,5 +450,114 @@ describe('activateOrderInsuranceForCustomer', () => {
     expect(mockInitiateGadgetPurchase).not.toHaveBeenCalled();
     expect(res.alreadyExisted).toBe(true);
     expect(res.status).toBe('active');
+  });
+
+  it('uses retry mycover_reference_id returned by claim RPC on retry after failed attempt', async () => {
+    const retryRef = `baci-act-${ORDER_ID}-${ITEM_ID}-r1`;
+    const { supabase } = createSupabaseMock({
+      order: deliveredOrder,
+      product: {
+        id: PRODUCT_ID,
+        name: 'iPhone 16 Pro Max',
+        brand: 'Apple',
+        category: 'Smartphones',
+        color: 'Black',
+        images: [],
+      },
+      claimResult: {
+        already_exists: false,
+        policy_id: POLICY_ID,
+        status: 'processing',
+        mycover_reference_id: retryRef,
+        mycover_request_id: null,
+        inspection_link: null,
+        claim_link: null,
+      },
+    });
+
+    mockInitiateGadgetPurchase.mockResolvedValue({
+      request_id: 'req_retry_1',
+      status: 'processing',
+    });
+    mockGetRequestStatus.mockResolvedValue({ status: 'processing' });
+
+    const res = await activateOrderInsuranceForCustomer({
+      supabase,
+      input: {
+        orderId: ORDER_ID,
+        orderItemId: ITEM_ID,
+        gender: 'Male',
+        dateOfBirth: '1995-05-10',
+      },
+      uploadedPhoto: {
+        blob: new Blob([validJpegBytes], { type: 'image/jpeg' }),
+        filename: 'phone.jpg',
+      },
+      pollIntervalsMs: [0],
+    });
+
+    expect(mockInitiateGadgetPurchase).toHaveBeenCalledWith(
+      expect.any(Object),
+      retryRef
+    );
+    expect(res.status).toBe('processing');
+  });
+
+  it('throws FINALIZE_FAILED instead of stranding mycover_request_id when processing finalization fails', async () => {
+    const { supabase } = createSupabaseMock({
+      order: deliveredOrder,
+      product: {
+        id: PRODUCT_ID,
+        name: 'iPhone 16 Pro Max',
+        brand: 'Apple',
+        category: 'Smartphones',
+        color: 'Black',
+        images: [],
+      },
+    });
+
+    (
+      supabase as unknown as {
+        rpc: ReturnType<typeof vi.fn>;
+      }
+    ).rpc = vi.fn(async (fnName: string) => {
+      if (fnName === 'claim_customer_insurance_activation') {
+        return {
+          data: {
+            already_exists: false,
+            policy_id: POLICY_ID,
+            status: 'processing',
+            mycover_reference_id: `baci-act-${ORDER_ID}-${ITEM_ID}`,
+            mycover_request_id: null,
+            inspection_link: null,
+            claim_link: null,
+          },
+          error: null,
+        };
+      }
+      return { data: null, error: { message: 'proof rejected' } };
+    });
+
+    mockInitiateGadgetPurchase.mockResolvedValue({
+      request_id: 'req_strand_check',
+      status: 'processing',
+    });
+
+    await expect(
+      activateOrderInsuranceForCustomer({
+        supabase,
+        input: {
+          orderId: ORDER_ID,
+          orderItemId: ITEM_ID,
+          gender: 'Male',
+          dateOfBirth: '1995-05-10',
+        },
+        uploadedPhoto: {
+          blob: new Blob([validJpegBytes], { type: 'image/jpeg' }),
+          filename: 'phone.jpg',
+        },
+        pollIntervalsMs: [0],
+      })
+    ).rejects.toMatchObject({ code: 'FINALIZE_FAILED' });
   });
 });

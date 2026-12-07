@@ -6,12 +6,13 @@ import {
   type EligibleOrderForActivation,
   type InsurancePolicyDbRow,
   isOrderDeliveredStatus,
+  loadProductAssuranceMetadata,
   mapPolicyToCustomerDto,
 } from '@/lib/insurance/customer-insurance-data';
 import { logger } from '@/lib/logger';
 
 const POLICY_SELECT_COLUMNS =
-  'id, order_id, order_item_id, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, activation_failure_reason';
+  'id, order_id, order_item_id, created_at, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, activation_failure_reason';
 
 export async function GET(request: NextRequest) {
   try {
@@ -96,23 +97,33 @@ export async function GET(request: NextRequest) {
       .map((order) => order.id)
       .filter((id): id is string => typeof id === 'string' && id.length > 0);
 
-    let policiesQuery = supabase
-      .from('order_insurance_policies')
-      .select(POLICY_SELECT_COLUMNS)
-      .order('created_at', { ascending: false });
+    const fetchPoliciesByColumn = (
+      column: 'customer_id' | 'order_id',
+      ids: string[]
+    ) => {
+      let query = supabase
+        .from('order_insurance_policies')
+        .select(POLICY_SELECT_COLUMNS)
+        .in(column, ids)
+        .order('created_at', { ascending: false });
 
-    policiesQuery =
-      orderIds.length > 0
-        ? policiesQuery.or(
-            `customer_id.in.(${customerIds.join(',')}),order_id.in.(${orderIds.join(',')})`
-          )
-        : policiesQuery.in('customer_id', customerIds);
+      if (merchantId) {
+        query = query.eq('merchant_id', merchantId);
+      }
 
-    if (merchantId) {
-      policiesQuery = policiesQuery.eq('merchant_id', merchantId);
-    }
+      return query;
+    };
 
-    const { data: policyRows, error: policiesError } = await policiesQuery;
+    const [byCustomerResult, byOrderResult, productMetaById] =
+      await Promise.all([
+        fetchPoliciesByColumn('customer_id', customerIds),
+        orderIds.length > 0
+          ? fetchPoliciesByColumn('order_id', orderIds)
+          : Promise.resolve({ data: [], error: null }),
+        loadProductAssuranceMetadata(supabase, typedOrders),
+      ]);
+
+    const policiesError = byCustomerResult.error || byOrderResult.error;
 
     if (policiesError) {
       return NextResponse.json(
@@ -121,8 +132,24 @@ export async function GET(request: NextRequest) {
       );
     }
 
-    const typedPolicies = (policyRows ??
-      []) as unknown as InsurancePolicyDbRow[];
+    const dedupedPoliciesById = new Map<string, InsurancePolicyDbRow>();
+    for (const row of [
+      ...((byCustomerResult.data ?? []) as unknown as InsurancePolicyDbRow[]),
+      ...((byOrderResult.data ?? []) as unknown as InsurancePolicyDbRow[]),
+    ]) {
+      if (row.id && !dedupedPoliciesById.has(row.id)) {
+        dedupedPoliciesById.set(row.id, row);
+      }
+    }
+    const typedPolicies = Array.from(dedupedPoliciesById.values()).sort(
+      (a, b) => {
+        const aTime = a.created_at ? Date.parse(a.created_at) : 0;
+        const bTime = b.created_at ? Date.parse(b.created_at) : 0;
+        return (
+          (Number.isNaN(bTime) ? 0 : bTime) - (Number.isNaN(aTime) ? 0 : aTime)
+        );
+      }
+    );
 
     const orderMetaById = new Map<
       string,
@@ -149,7 +176,8 @@ export async function GET(request: NextRequest) {
 
     const activatableItems = buildActivatableAssuranceItems(
       typedOrders,
-      typedPolicies
+      typedPolicies,
+      productMetaById
     );
 
     return NextResponse.json({

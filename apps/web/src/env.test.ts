@@ -608,6 +608,22 @@ describe('env validation', () => {
     expect(isMyCoverTestMode()).toBe(false);
   });
 
+  it('resolves MYCOVER_AUTHORIZED_MERCHANT_ID only on the server', async () => {
+    vi.stubEnv('MYCOVER_AUTHORIZED_MERCHANT_ID', '  merch-ogabassey  ');
+    const { getMyCoverAuthorizedMerchantId } = await loadEnvModule();
+
+    expect(getMyCoverAuthorizedMerchantId()).toBe('merch-ogabassey');
+
+    vi.stubGlobal('window', {});
+    try {
+      expect(() => getMyCoverAuthorizedMerchantId()).toThrow(
+        /cannot be accessed on the client/
+      );
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('allows overriding the terminal idempotency record window', async () => {
     vi.stubEnv('TERMINAL_IDEMPOTENCY_RECORD_WINDOW_MS', '3600000');
     const { getTerminalIdempotencyRecordWindowMs } = await loadEnvModule();

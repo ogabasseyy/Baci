@@ -5,8 +5,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockListPolicies = vi.fn();
 const mockCreateMyCoverClient = vi.fn();
-const mockSendEmail = vi.fn();
-const mockNotifyCustomer = vi.fn();
+const mockGetMyCoverAuthorizedMerchantId = vi.fn();
+
+vi.mock('@/env', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/env')>();
+  return {
+    ...actual,
+    getMyCoverAuthorizedMerchantId: () => mockGetMyCoverAuthorizedMerchantId(),
+  };
+});
 
 vi.mock('@/lib/mycover', () => ({
   createMyCoverClient: () => mockCreateMyCoverClient(),
@@ -19,26 +26,19 @@ vi.mock('@/lib/mycover', () => ({
   },
 }));
 
-vi.mock('@/lib/zeptomail', () => ({
-  sendEmail: (...args: unknown[]) => mockSendEmail(...args),
-}));
-
-vi.mock('@/lib/expo-push', () => ({
-  notifyCustomer: (...args: unknown[]) => mockNotifyCustomer(...args),
-}));
-
 vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
 import {
-  notifyLegacyPolicyholders,
+  LegacySyncUnauthorizedError,
   syncLegacyMyCoverPolicies,
 } from './insurance-legacy-sync';
 
 describe('insurance-legacy-sync service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockGetMyCoverAuthorizedMerchantId.mockReturnValue(undefined);
     mockCreateMyCoverClient.mockReturnValue({
       listPolicies: mockListPolicies,
     });
@@ -91,6 +91,18 @@ describe('insurance-legacy-sync service', () => {
 
     const supabase = {
       from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: 'merch-1', slug: 'ogabassey' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
         if (table === 'order_insurance_policies') {
           return {
             select: () => ({
@@ -196,6 +208,18 @@ describe('insurance-legacy-sync service', () => {
 
     const supabase = {
       from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: 'merch-1', slug: 'ogabassey' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
         if (table === 'order_insurance_policies') {
           return {
             select: () => ({
@@ -246,86 +270,56 @@ describe('insurance-legacy-sync service', () => {
     });
   });
 
-  it('emails + pushes unnotified active legacy policyholders and stamps legacy_linked_notified_at', async () => {
-    const stampedIds: string[] = [];
-    mockSendEmail.mockResolvedValue({ success: true });
-    mockNotifyCustomer.mockResolvedValue({ sent: 1, failed: 0, errors: [] });
+  it('rejects unauthorized merchants before calling MyCover listPolicies', async () => {
+    const supabase = {
+      from: vi.fn(() => ({
+        select: () => ({
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: { id: 'merch-other', slug: 'other-store' },
+              error: null,
+            }),
+          }),
+        }),
+      })),
+    } as unknown as SupabaseClient;
+
+    await expect(
+      syncLegacyMyCoverPolicies(supabase, 'merch-other')
+    ).rejects.toBeInstanceOf(LegacySyncUnauthorizedError);
+    expect(mockListPolicies).not.toHaveBeenCalled();
+  });
+
+  it('authorizes configured MYCOVER_AUTHORIZED_MERCHANT_ID even when slug is not ogabassey', async () => {
+    mockGetMyCoverAuthorizedMerchantId.mockReturnValue('merch-configured');
+    mockListPolicies.mockResolvedValueOnce({ total_result: 0, policies: [] });
 
     const supabase = {
       from: vi.fn((table: string) => {
-        if (table === 'order_insurance_policies') {
+        if (table === 'merchants') {
           return {
             select: () => ({
               eq: () => ({
-                eq: () => ({
-                  eq: () => ({
-                    is: () => ({
-                      not: async () => ({
-                        data: [
-                          {
-                            id: 'pol-row-1',
-                            customer_id: 'cust-1',
-                            customer_name: 'Ada Okafor',
-                            customer_email: 'ada@example.com',
-                            mycover_policy_number: 'MCA-LEG-1',
-                            policy_expiry_date: '2027-09-01T00:00:00Z',
-                            items_insured: { product_name: 'iPhone 15' },
-                          },
-                        ],
-                        error: null,
-                      }),
-                    }),
-                  }),
+                maybeSingle: async () => ({
+                  data: { id: 'merch-configured', slug: 'custom-slug' },
+                  error: null,
                 }),
               }),
-            }),
-            update: () => ({
-              eq: async (_col: string, id: string) => {
-                stampedIds.push(id);
-                return { error: null };
-              },
             }),
           };
         }
         return {
           select: () => ({
-            in: async () => ({
-              data: [{ id: 'cust-1', user_id: 'user-ada' }],
-              error: null,
+            eq: () => ({
+              not: async () => ({ data: [], error: null }),
             }),
           }),
         };
       }),
     } as unknown as SupabaseClient;
 
-    const summary = await notifyLegacyPolicyholders({
-      supabase,
-      merchantId: 'merch-1',
-      storeUrl: 'https://ogabassey.com',
-      merchantName: 'Ogabassey',
-      supportEmail: 'support@ogabassey.com',
-    });
-
-    expect(summary).toEqual({
-      candidates: 1,
-      emailed: 1,
-      pushed: 1,
-      failed: 0,
-    });
-    expect(mockSendEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: 'ada@example.com',
-        merchantId: 'merch-1',
-      })
-    );
-    expect(mockNotifyCustomer).toHaveBeenCalledWith(
-      'user-ada',
-      'Your Ogabassey Assurance is Active',
-      expect.stringContaining('MCA-LEG-1'),
-      expect.objectContaining({ screen: 'assurance' }),
-      'orders',
-      { merchantId: 'merch-1' }
-    );
-    expect(stampedIds).toEqual(['pol-row-1']);
+    await expect(
+      syncLegacyMyCoverPolicies(supabase, 'merch-configured')
+    ).resolves.toMatchObject({ fetched: 0, imported: 0 });
   });
 });

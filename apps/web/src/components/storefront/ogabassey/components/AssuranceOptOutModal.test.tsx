@@ -35,6 +35,12 @@ describe('selectProtectiveAccessories', () => {
         stock: 0,
       }),
       buildProduct({
+        id: 'variant-guard',
+        name: 'Variant Tempered Glass',
+        price: 12_000,
+        has_variants: true,
+      }),
+      buildProduct({
         id: 'glass',
         name: 'iPhone 16 Pro Tempered Glass Screen Protector',
         price: 12_000,

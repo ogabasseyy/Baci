@@ -3,6 +3,7 @@ import { getMerchantSafe } from '@/lib/cached-data';
 import {
   buildActivatableAssuranceItems,
   type EligibleOrderForActivation,
+  loadProductAssuranceMetadata,
 } from '@/lib/insurance/customer-insurance-data';
 import { createClient } from '@/lib/supabase/server';
 import { insuranceOrderIdParamSchema } from '@/schemas/insurance-route-params';
@@ -171,11 +172,13 @@ async function fetchPolicyForOrder(
         .eq('id', scopedOrderId)
         .maybeSingle();
 
-      const activatableItems = orderForActivation
-        ? buildActivatableAssuranceItems(
-            [orderForActivation as unknown as EligibleOrderForActivation],
-            []
-          )
+      const typedOrder =
+        orderForActivation as unknown as EligibleOrderForActivation | null;
+      const productMetaById = typedOrder
+        ? await loadProductAssuranceMetadata(supabase, [typedOrder])
+        : undefined;
+      const activatableItems = typedOrder
+        ? buildActivatableAssuranceItems([typedOrder], [], productMetaById)
         : [];
 
       if (activatableItems.length > 0) {

@@ -91,10 +91,37 @@ describe('insurance-expiry-reminders service', () => {
               }),
             }),
             update: (patch: Record<string, unknown>) => ({
-              eq: async (_col: string, id: string) => {
-                updates.push({ id, patch });
-                return { error: null };
-              },
+              eq: (_col: string, id: string) => ({
+                eq: () => ({
+                  eq: (_c3: string, _v3: unknown) => ({
+                    // biome-ignore lint/suspicious/noThenProperty: Supabase update builder is awaitable on the 3-eq release path and chainable on the claim path.
+                    then: (
+                      onFulfilled?: (val: { error: null }) => unknown,
+                      onRejected?: (err: unknown) => unknown
+                    ) => {
+                      updates.push({ id, patch });
+                      return Promise.resolve({ error: null }).then(
+                        onFulfilled,
+                        onRejected
+                      );
+                    },
+                    eq: () => ({
+                      gte: () => ({
+                        lte: () => ({
+                          is: () => ({
+                            select: () => ({
+                              maybeSingle: async () => {
+                                updates.push({ id, patch });
+                                return { data: { id }, error: null };
+                              },
+                            }),
+                          }),
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
             }),
           };
         }
@@ -149,5 +176,125 @@ describe('insurance-expiry-reminders service', () => {
     expect(updates[0].patch.expiry_reminder_sent_at).toEqual(
       expect.any(String)
     );
+  });
+
+  it('skips concurrently claimed rows and releases expiry_reminder_sent_at if email send fails', async () => {
+    const releaseUpdates: Array<{
+      id: string;
+      patch: Record<string, unknown>;
+    }> = [];
+    const tenDaysFromNow = new Date(
+      Date.now() + 10 * 24 * 60 * 60 * 1000
+    ).toISOString();
+
+    mockSendEmail.mockResolvedValueOnce({ success: false });
+
+    const supabase = {
+      from: (table: string) => {
+        if (table === 'order_insurance_policies') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  gte: () => ({
+                    lte: () => ({
+                      is: () => ({
+                        limit: async () => ({
+                          data: [
+                            {
+                              id: 'pol-already-claimed',
+                              customer_id: 'cust-1',
+                              customer_name: 'Ada',
+                              customer_email: 'ada@example.com',
+                              mycover_policy_number: 'MCA-1',
+                              policy_expiry_date: tenDaysFromNow,
+                              items_insured: { product_name: 'iPhone 15' },
+                            },
+                            {
+                              id: 'pol-email-fails',
+                              customer_id: 'cust-2',
+                              customer_name: 'Tunde',
+                              customer_email: 'tunde@example.com',
+                              mycover_policy_number: 'MCA-2',
+                              policy_expiry_date: tenDaysFromNow,
+                              items_insured: { product_name: 'MacBook Pro' },
+                            },
+                          ],
+                          error: null,
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+            update: (patch: Record<string, unknown>) => ({
+              eq: (_col: string, id: string) => ({
+                eq: () => ({
+                  eq: () => ({
+                    // biome-ignore lint/suspicious/noThenProperty: Supabase update builder is awaitable on the 3-eq release path and chainable on the claim path.
+                    then: (
+                      onFulfilled?: (val: { error: null }) => unknown,
+                      onRejected?: (err: unknown) => unknown
+                    ) => {
+                      releaseUpdates.push({ id, patch });
+                      return Promise.resolve({ error: null }).then(
+                        onFulfilled,
+                        onRejected
+                      );
+                    },
+                    eq: () => ({
+                      gte: () => ({
+                        lte: () => ({
+                          is: () => ({
+                            select: () => ({
+                              maybeSingle: async () => ({
+                                data:
+                                  id === 'pol-email-fails'
+                                    ? { id: 'pol-email-fails' }
+                                    : null,
+                                error: null,
+                              }),
+                            }),
+                          }),
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => ({
+              in: async () => ({ data: [], error: null }),
+            }),
+          }),
+        };
+      },
+    } as unknown as SupabaseClient;
+
+    const summary = await sendExpiringAssuranceReminders({
+      supabase,
+      merchantId: 'merch-1',
+      storeUrl: 'https://ogabassey.com',
+      merchantName: 'Ogabassey',
+    });
+
+    expect(summary).toEqual({
+      candidates: 2,
+      emailed: 0,
+      pushed: 0,
+      failed: 1,
+    });
+    expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    expect(releaseUpdates).toEqual([
+      {
+        id: 'pol-email-fails',
+        patch: { expiry_reminder_sent_at: null },
+      },
+    ]);
   });
 });

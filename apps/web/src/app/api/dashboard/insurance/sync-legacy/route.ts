@@ -5,7 +5,10 @@ import {
 } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { logger } from '@/lib/logger';
-import { syncLegacyMyCoverPolicies } from '@/services/insurance-legacy-sync';
+import {
+  LegacySyncUnauthorizedError,
+  syncLegacyMyCoverPolicies,
+} from '@/services/insurance-legacy-sync';
 
 export async function POST(request: NextRequest) {
   try {
@@ -30,6 +33,9 @@ export async function POST(request: NextRequest) {
     const summary = await syncLegacyMyCoverPolicies(auth.supabase, merchantId);
     return NextResponse.json({ success: true, summary });
   } catch (error) {
+    if (error instanceof LegacySyncUnauthorizedError) {
+      return NextResponse.json({ error: error.message }, { status: 403 });
+    }
     logger.error({
       message: 'Failed to sync legacy MyCover policies',
       error,

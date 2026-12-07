@@ -23,7 +23,20 @@ vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
+const { MockLegacySyncUnauthorizedError } = vi.hoisted(() => {
+  class MockLegacySyncUnauthorizedError extends Error {
+    constructor(
+      message = 'Forbidden: merchant is not authorized for MyCover legacy policy imports'
+    ) {
+      super(message);
+      this.name = 'LegacySyncUnauthorizedError';
+    }
+  }
+  return { MockLegacySyncUnauthorizedError };
+});
+
 vi.mock('@/services/insurance-legacy-sync', () => ({
+  LegacySyncUnauthorizedError: MockLegacySyncUnauthorizedError,
   syncLegacyMyCoverPolicies: (...args: unknown[]) =>
     mockSyncLegacyMyCoverPolicies(...args),
 }));
@@ -81,5 +94,19 @@ describe('POST /api/dashboard/insurance/sync-legacy', () => {
       expect.any(Object),
       'merch-1'
     );
+  });
+
+  it('returns 403 when merchant is not authorized for legacy sync', async () => {
+    mockSyncLegacyMyCoverPolicies.mockRejectedValueOnce(
+      new MockLegacySyncUnauthorizedError()
+    );
+
+    const req = new Request(
+      'http://localhost/api/dashboard/insurance/sync-legacy',
+      { method: 'POST' }
+    ) as unknown as NextRequest;
+
+    const res = await POST(req);
+    expect(res.status).toBe(403);
   });
 });

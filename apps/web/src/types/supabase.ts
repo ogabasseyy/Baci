@@ -16603,6 +16603,8 @@ export type Database = {
           p_policy_id: string;
           p_policy_start_date?: string;
           p_premium_amount?: number;
+          p_reference_id?: string;
+          p_server_proof?: Json;
           p_status: string;
         };
         Returns: boolean;

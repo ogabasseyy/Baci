@@ -6,6 +6,7 @@ import {
   type EligibleOrderForActivation,
   type InsurancePolicyDbRow,
   isOrderDeliveredStatus,
+  loadProductAssuranceMetadata,
   mapPolicyToCustomerDto,
 } from '@/lib/insurance/customer-insurance-data';
 import { orderPolicyRouteParamsSchema } from '@/schemas/insurance-route-params';
@@ -101,9 +102,13 @@ export async function GET(
     const typedOrder = order as unknown as EligibleOrderForActivation;
     const typedPolicies = (policies ?? []) as unknown as InsurancePolicyDbRow[];
     const orderDelivered = isOrderDeliveredStatus(typedOrder.shipping_status);
+    const productMetaById = await loadProductAssuranceMetadata(supabase, [
+      typedOrder,
+    ]);
     const activatableItems = buildActivatableAssuranceItems(
       [typedOrder],
-      typedPolicies
+      typedPolicies,
+      productMetaById
     );
 
     if (typedPolicies.length === 0 && activatableItems.length === 0) {

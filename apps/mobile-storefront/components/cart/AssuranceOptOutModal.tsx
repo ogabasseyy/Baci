@@ -12,64 +12,15 @@ import {
 import type Colors from '@/constants/Colors';
 import { withAlpha } from '@/constants/Colors';
 import { resolveApiBaseUrl } from '@/lib/api-url';
+import {
+  type StorefrontAccessoryProduct,
+  selectProtectiveAccessories,
+} from './assurance-opt-out-helpers';
 import styles from './styles';
-
-const PROTECTIVE_ACCESSORY_PATTERN =
-  /screen\s*(?:guard|protector)|tempered\s*glass|\b(?:case|pouch|cover|sleeve)\b/i;
 
 const API_URL = resolveApiBaseUrl(
   process.env.EXPO_PUBLIC_API_URL || Constants.expoConfig?.extra?.apiUrl
 );
-
-const MERCHANT_ID =
-  Constants.expoConfig?.extra?.merchantId ||
-  '6b5cb8a4-5575-456c-b936-8cdfae30db74';
-
-export interface StorefrontAccessoryProduct {
-  id: string;
-  slug?: string;
-  name: string;
-  brand?: string;
-  category?: string;
-  category_slug?: string;
-  description?: string;
-  price: number;
-  manage_stock?: boolean;
-  stock?: number;
-  image?: string;
-  imageLarge?: string;
-}
-
-export function selectProtectiveAccessories(
-  products: readonly StorefrontAccessoryProduct[]
-): StorefrontAccessoryProduct[] {
-  const inStock = products.filter(
-    (product) =>
-      Number(product.price) > 0 &&
-      (!product.manage_stock || Number(product.stock ?? 1) > 0)
-  );
-  const protective = inStock.filter((product) =>
-    PROTECTIVE_ACCESSORY_PATTERN.test(
-      `${product.name} ${product.category ?? ''} ${product.description ?? ''}`
-    )
-  );
-  const others = inStock.filter((product) => !protective.includes(product));
-  return [...protective, ...others].slice(0, 3);
-}
-
-export function toAccessoryCartItem(product: StorefrontAccessoryProduct) {
-  return {
-    product_id: product.id,
-    slug: product.slug || product.id,
-    name: product.name,
-    brand: product.brand,
-    category: product.category,
-    category_slug: product.category_slug,
-    price: Number(product.price),
-    quantity: 1,
-    image_url: product.image || product.imageLarge,
-  };
-}
 
 interface AssuranceOptOutModalProps {
   visible: boolean;
@@ -96,9 +47,17 @@ export default function AssuranceOptOutModal({
     []
   );
   const [loading, setLoading] = useState(false);
+  const merchantId =
+    typeof Constants.expoConfig?.extra?.merchantId === 'string'
+      ? Constants.expoConfig.extra.merchantId.trim()
+      : '';
 
   useEffect(() => {
     if (!visible) return;
+    if (!merchantId) {
+      setAccessories([]);
+      return;
+    }
 
     const controller = new AbortController();
     let active = true;
@@ -107,7 +66,7 @@ export default function AssuranceOptOutModal({
       setLoading(true);
       try {
         const res = await fetch(
-          `${API_URL}/api/storefront/products?merchant_id=${encodeURIComponent(MERCHANT_ID)}&category=accessories&limit=12`,
+          `${API_URL}/api/storefront/products?merchant_id=${encodeURIComponent(merchantId)}&category=accessories&limit=12`,
           { signal: controller.signal }
         );
         const payload = res.ok
@@ -130,7 +89,7 @@ export default function AssuranceOptOutModal({
       active = false;
       controller.abort();
     };
-  }, [visible]);
+  }, [visible, merchantId]);
 
   return (
     <Modal

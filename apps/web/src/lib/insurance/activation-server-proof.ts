@@ -1,0 +1,77 @@
+import { createHmac } from 'node:crypto';
+import { getSupabaseServiceRoleKey } from '@/env';
+
+export const INSURANCE_ACTIVATION_SERVER_PROOF_VERSION =
+  'insurance-activation-finalize:v1';
+
+export interface InsuranceActivationServerProofInput {
+  policyId: string;
+  status: 'processing' | 'active' | 'failed';
+  referenceId: string;
+  mycoverRequestId?: string;
+  mycoverPolicyId?: string;
+  mycoverPolicyNumber?: string;
+  mycoverPurchaseId?: string;
+  mycoverCustomerId?: string;
+  premiumAmount?: number;
+  policyStartDate?: string;
+  policyExpiryDate?: string;
+  certificateUrl?: string;
+  failureReason?: string;
+  issuedAt?: string;
+  secret?: string;
+}
+
+function normalizeUtcIsoSecond(value?: string): string {
+  const trimmed = value?.trim();
+  if (!trimmed) return '';
+  const date = new Date(trimmed);
+  if (Number.isNaN(date.getTime())) return '';
+  return date.toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function formatCanonicalPremium(value?: number): string {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value === 0) {
+    return '';
+  }
+  return value.toFixed(2);
+}
+
+/**
+ * Signs Option B activation finalization payloads using `SUPABASE_SERVICE_ROLE_KEY`
+ * so `finalize_customer_insurance_activation` refuses unattested customer RPC calls.
+ */
+export function createInsuranceActivationServerProof(
+  input: InsuranceActivationServerProofInput
+): Record<string, string> {
+  const secret = input.secret ?? getSupabaseServiceRoleKey();
+  const issuedAt = input.issuedAt ?? new Date().toISOString();
+
+  const canonical = [
+    INSURANCE_ACTIVATION_SERVER_PROOF_VERSION,
+    input.policyId,
+    input.status,
+    input.referenceId.trim(),
+    input.mycoverRequestId?.trim() ?? '',
+    input.mycoverPolicyId?.trim() ?? '',
+    input.mycoverPolicyNumber?.trim() ?? '',
+    input.mycoverPurchaseId?.trim() ?? '',
+    input.mycoverCustomerId?.trim() ?? '',
+    formatCanonicalPremium(input.premiumAmount),
+    normalizeUtcIsoSecond(input.policyStartDate),
+    normalizeUtcIsoSecond(input.policyExpiryDate),
+    input.certificateUrl?.trim() ?? '',
+    input.failureReason?.trim() ?? '',
+    issuedAt,
+  ].join('\n');
+
+  const signature = createHmac('sha256', secret)
+    .update(canonical)
+    .digest('hex');
+
+  return {
+    version: INSURANCE_ACTIVATION_SERVER_PROOF_VERSION,
+    issued_at: issuedAt,
+    signature,
+  };
+}

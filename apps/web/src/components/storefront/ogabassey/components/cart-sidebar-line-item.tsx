@@ -67,10 +67,10 @@ export function CartSidebarLineItem({
     isQuizGift,
   };
   const showAssuranceControl =
-    !isAccessoryOrGiftItem(assuranceInput) &&
-    (Boolean(item.hasAssurance) ||
-      (Boolean(shippingInsuranceEnabled) &&
-        isAssuranceEligibleItem(assuranceInput)));
+    Boolean(item.hasAssurance) ||
+    (Boolean(shippingInsuranceEnabled) &&
+      !isAccessoryOrGiftItem(assuranceInput) &&
+      isAssuranceEligibleItem(assuranceInput));
 
   const conditionBadge = getCartItemConditionBadge(item);
 

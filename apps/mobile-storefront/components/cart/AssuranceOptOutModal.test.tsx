@@ -5,11 +5,24 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react-native';
+import Constants from 'expo-constants';
 import Colors from '@/constants/Colors';
-import AssuranceOptOutModal, {
+import AssuranceOptOutModal from './AssuranceOptOutModal';
+import {
   type StorefrontAccessoryProduct,
   selectProtectiveAccessories,
-} from './AssuranceOptOutModal';
+} from './assurance-opt-out-helpers';
+
+const mockExtra = { merchantId: 'merchant-ogabassey' };
+
+jest.mock('expo-constants', () => ({
+  __esModule: true,
+  default: {
+    get expoConfig() {
+      return { extra: mockExtra };
+    },
+  },
+}));
 
 const formatPrice = (amount: number) =>
   `₦${new Intl.NumberFormat('en-NG').format(amount)}`;
@@ -24,6 +37,12 @@ describe('selectProtectiveAccessories', () => {
         price: 10_000,
         manage_stock: true,
         stock: 0,
+      },
+      {
+        id: 'variant-guard',
+        name: 'Variant Screen Protector',
+        price: 12_000,
+        has_variants: true,
       },
       { id: 'glass', name: 'Tempered Glass Guard', price: 11_000 },
       { id: 'case', name: 'Clear Protective Case', price: 15_000 },
@@ -41,6 +60,7 @@ describe('selectProtectiveAccessories', () => {
 describe('AssuranceOptOutModal', () => {
   beforeEach(() => {
     jest.restoreAllMocks();
+    mockExtra.merchantId = 'merchant-ogabassey';
   });
 
   it('warns about losing screen & liquid damage protection, offers accessories, and wires actions', async () => {
@@ -94,5 +114,27 @@ describe('AssuranceOptOutModal', () => {
       screen.getByRole('button', { name: 'Remove Protection Anyway' })
     );
     expect(onConfirmOptOut).toHaveBeenCalledTimes(1);
+    expect(Constants.expoConfig?.extra?.merchantId).toBe('merchant-ogabassey');
+  });
+
+  it('skips accessory fetch when merchantId config is missing', () => {
+    mockExtra.merchantId = '';
+    const fetchSpy = jest.fn();
+    globalThis.fetch = fetchSpy as unknown as typeof fetch;
+
+    render(
+      <AssuranceOptOutModal
+        visible
+        itemName="iPhone 16 Pro"
+        existingCartProductIds={[]}
+        formatPrice={formatPrice}
+        onKeepAssurance={jest.fn()}
+        onConfirmOptOut={jest.fn()}
+        onAddAccessory={jest.fn()}
+        colors={Colors.light}
+      />
+    );
+
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 });

@@ -72,10 +72,10 @@ export default function CartItemCard({
     isQuizGift: Boolean(isVoucherLine),
   };
   const showAssuranceToggle =
-    !isAccessoryOrGiftItem(assuranceInput) &&
-    (item.hasAssurance === true ||
-      (paymentSettings?.shipping_insurance_enabled === true &&
-        isAssuranceEligibleItem(assuranceInput)));
+    item.hasAssurance === true ||
+    (paymentSettings?.shipping_insurance_enabled === true &&
+      !isAccessoryOrGiftItem(assuranceInput) &&
+      isAssuranceEligibleItem(assuranceInput));
   const itemTotal = priceToUse * item.quantity;
   const assuranceCost = item.hasAssurance
     ? Math.round(itemTotal * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE))

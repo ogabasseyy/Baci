@@ -206,3 +206,22 @@ it('omits the empty extras area when protection and negotiation are unavailable'
     screen.queryByRole('group', { name: 'Product extras' })
   ).not.toBeInTheDocument();
 });
+
+it('preserves opt-out for already-assured accessories while hiding new opt-ins', () => {
+  renderLineItem({
+    name: 'MagSafe Case',
+    category: 'Accessories',
+    price: 150000,
+    hasAssurance: true,
+  });
+  expect(screen.getByRole('checkbox')).toBeChecked();
+
+  renderLineItem({
+    cartItemId: 'ci-acc-off',
+    name: 'MagSafe Case',
+    category: 'Accessories',
+    price: 150000,
+    hasAssurance: false,
+  });
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
+});

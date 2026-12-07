@@ -117,7 +117,10 @@ describe('MyCover policy webhook handlers', () => {
         'policy.activated'
       );
 
-      expect(calls.update).toMatchObject({ status: 'active' });
+      expect(calls.update).toMatchObject({
+        status: 'active',
+        expiry_reminder_sent_at: null,
+      });
       expect(calls.eq).toEqual(['mycover_policy_id', 'pol-1']);
     });
 
@@ -163,7 +166,10 @@ describe('MyCover policy webhook handlers', () => {
         'cfg-secret'
       );
 
-      expect(calls.update).toMatchObject({ status: 'active' });
+      expect(calls.update).toMatchObject({
+        status: 'active',
+        expiry_reminder_sent_at: null,
+      });
       expect(calls.eq).toEqual(['mycover_policy_id', 'pol-1']);
     });
 
@@ -186,10 +192,12 @@ describe('MyCover policy webhook handlers', () => {
       await handlePolicyUpdated(supabase, {
         policy_id: 'pol-1',
         certificate_url: 'https://mycover.ai/cert.pdf',
+        expiration_date: '2028-01-01',
       });
 
       expect(calls.update).toMatchObject({
         certificate_url: 'https://mycover.ai/cert.pdf',
+        expiry_reminder_sent_at: null,
       });
     });
 

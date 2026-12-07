@@ -176,6 +176,34 @@ export async function sendExpiringAssuranceReminders(options: {
       continue;
     }
 
+    // Atomically claim the row before sending while verifying it is still active and
+    // unrenewed within the current window so concurrent workers or renewals cannot collide.
+    const claimTimestamp = new Date().toISOString();
+    const { data: claimedRow, error: claimError } = await supabase
+      .from('order_insurance_policies')
+      .update({ expiry_reminder_sent_at: claimTimestamp })
+      .eq('id', row.id)
+      .eq('merchant_id', merchantId)
+      .eq('status', 'active')
+      .eq('policy_expiry_date', row.policy_expiry_date)
+      .gte('policy_expiry_date', nowIso)
+      .lte('policy_expiry_date', cutoffIso)
+      .is('expiry_reminder_sent_at', null)
+      .select('id')
+      .maybeSingle();
+
+    if (claimError || !claimedRow) {
+      if (claimError) {
+        logger.warn({
+          message: 'Failed claiming expiring policy reminder row',
+          error: claimError,
+          policyId: row.id,
+        });
+        summary.failed++;
+      }
+      continue;
+    }
+
     const emailData = {
       customerName: row.customer_name?.trim() || 'Valued Customer',
       policyNumber: row.mycover_policy_number || 'Active Policy',
@@ -199,6 +227,12 @@ export async function sendExpiringAssuranceReminders(options: {
     });
 
     if (!emailResult.success) {
+      await supabase
+        .from('order_insurance_policies')
+        .update({ expiry_reminder_sent_at: null })
+        .eq('id', row.id)
+        .eq('merchant_id', merchantId)
+        .eq('expiry_reminder_sent_at', claimTimestamp);
       summary.failed++;
       continue;
     }
@@ -233,11 +267,6 @@ export async function sendExpiringAssuranceReminders(options: {
         });
       }
     }
-
-    await supabase
-      .from('order_insurance_policies')
-      .update({ expiry_reminder_sent_at: new Date().toISOString() })
-      .eq('id', row.id);
   }
 
   return summary;

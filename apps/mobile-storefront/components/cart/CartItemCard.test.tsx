@@ -281,6 +281,18 @@ describe('CartItemCard', () => {
       expectedLabel: 'Toggle Ogabassey Assurance for iPhone 13 Pro Case',
     },
     {
+      label: 'opt-out for an already-assured accessory',
+      data: { shipping_insurance_enabled: true },
+      overrides: {
+        hasAssurance: true,
+        name: 'iPhone 13 Pro Case',
+        category: 'Accessories',
+        price: 150_000,
+      },
+      shown: true,
+      expectedLabel: 'Toggle Ogabassey Assurance for iPhone 13 Pro Case',
+    },
+    {
       label: 'no opt-in for sub-threshold phones',
       data: { shipping_insurance_enabled: true },
       overrides: { hasAssurance: false, price: 50_000 },

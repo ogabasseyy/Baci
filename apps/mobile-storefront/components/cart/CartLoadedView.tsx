@@ -6,9 +6,8 @@ import { PatternedBackground } from '@/components/storefront/PatternedBackground
 import { palette, SPACING } from '@/constants/Colors';
 import type { ThemeColors } from '@/hooks/useTheme';
 import { type CartItem, useCartStore } from '@/stores/cart-store';
-import AssuranceOptOutModal, {
-  toAccessoryCartItem,
-} from './AssuranceOptOutModal';
+import AssuranceOptOutModal from './AssuranceOptOutModal';
+import { toAccessoryCartItem } from './assurance-opt-out-helpers';
 import CartCheckoutFooter from './CartCheckoutFooter';
 import CartItemCard from './CartItemCard';
 import { CartPodSplitView, CartRemovedOnlineNotice } from './CartPodSplitView';

@@ -1,3 +1,4 @@
+import { normalizeInsuranceFlowUrl } from '@baci/shared';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useState } from 'react';
 import {
@@ -32,7 +33,8 @@ export function AssuranceFlowWebViewModal({
   const colors = Colors[colorScheme ?? 'light'];
   const [loading, setLoading] = useState(true);
 
-  if (!url) return null;
+  const safeUrl = normalizeInsuranceFlowUrl(url);
+  if (!safeUrl) return null;
 
   const handleMessage = (event: WebViewMessageEvent) => {
     try {
@@ -76,7 +78,7 @@ export function AssuranceFlowWebViewModal({
         </View>
         <View style={styles.webWrap}>
           <WebView
-            source={{ uri: url }}
+            source={{ uri: safeUrl }}
             onLoadStart={() => setLoading(true)}
             onLoadEnd={() => setLoading(false)}
             onMessage={handleMessage}

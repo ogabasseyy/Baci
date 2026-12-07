@@ -2,107 +2,28 @@ import {
   getAssuranceMinOrderValue,
   inferDeviceMakeFromItem,
   inferDeviceTypeFromItem,
-  isAssuranceEligibleItem,
   isLaptopAssuranceItem,
   normalizeReceiptFulfillmentDetails,
   resolveAssuranceMyCoverProductId,
   resolveReceiptItemFulfillmentDetails,
 } from '@baci/shared';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { getMyCoverGadgetProductId, getMyCoverLaptopProductId } from '@/env';
+import type {
+  ActivatableAssuranceItemDto,
+  CustomerInsurancePolicyDto,
+  EligibleOrderForActivation,
+  InsurancePolicyDbRow,
+  ProductAssuranceMetadata,
+} from './customer-insurance-types';
 
-export interface InsurancePolicyDbRow {
-  id: string;
-  order_id?: string | null;
-  order_item_id?: string | null;
-  mycover_policy_number: string | null;
-  mycover_product_id?: string | null;
-  status: string | null;
-  source?: string | null;
-  policy_start_date: string | null;
-  policy_expiry_date: string | null;
-  premium_amount: number;
-  coverage_amount: number;
-  items_insured: unknown;
-  claim_status: string | null;
-  claim_stage?: string | null;
-  claim_progress?: string | null;
-  claim_comment?: string | null;
-  certificate_url: string | null;
-  provider_name: string | null;
-  policy_type: string | null;
-  claim_link?: string | null;
-  inspection_link?: string | null;
-  inspection_status?: string | null;
-  activation_failure_reason?: string | null;
-}
-
-export interface CustomerInsurancePolicyDto {
-  id: string;
-  orderId: string | null;
-  orderItemId: string | null;
-  orderNumber: string | null;
-  policyType: string;
-  mycoverProductId: string | null;
-  policyNumber: string | null;
-  provider: string;
-  status: string | null;
-  source: string;
-  startDate: string | null;
-  expiryDate: string | null;
-  premium: number;
-  coverage: number;
-  itemsInsured: unknown;
-  claimStatus: string;
-  claimStage: string | null;
-  claimProgress: string | null;
-  claimComment: string | null;
-  certificateUrl: string | null;
-  claimLink: string | null;
-  inspectionLink: string | null;
-  inspectionStatus: string | null;
-  activationFailureReason: string | null;
-  orderDelivered: boolean;
-}
-
-export interface ActivatableAssuranceItemDto {
-  orderId: string;
-  orderNumber: string | null;
-  orderItemId: string;
-  productId: string | null;
-  name: string;
-  price: number;
-  assuranceFee: number;
-  deviceType: 'Phone' | 'Laptop' | 'Others';
-  deviceMake: string;
-  deviceModel: string;
-  deviceColor: string | null;
-  imei: string | null;
-  serialNumber: string | null;
-  imageUrl: string | null;
-  deliveredAt: string | null;
-  mycoverProductId: string;
-}
-
-export interface EligibleOrderForActivation {
-  id: string;
-  order_number?: string | null;
-  payment_status?: string | null;
-  shipping_status?: string | null;
-  delivered_at?: string | null;
-  created_at?: string | null;
-  fulfillment_details?: unknown;
-  order_items?: Array<{
-    id: string;
-    product_id?: string | null;
-    name: string;
-    variant_name?: string | null;
-    price: number;
-    has_assurance?: boolean | null;
-    assurance_fee?: number | null;
-    image_url?: string | null;
-    fulfillment_data?: Record<string, unknown> | null;
-  }>;
-}
+export type {
+  ActivatableAssuranceItemDto,
+  CustomerInsurancePolicyDto,
+  EligibleOrderForActivation,
+  InsurancePolicyDbRow,
+  ProductAssuranceMetadata,
+} from './customer-insurance-types';
 
 const DELIVERED_STATUSES = new Set(['delivered', 'completed']);
 
@@ -159,13 +80,61 @@ function readItemString(
   return null;
 }
 
+export async function loadProductAssuranceMetadata(
+  supabase: SupabaseClient,
+  orders: EligibleOrderForActivation[]
+): Promise<Map<string, ProductAssuranceMetadata>> {
+  const productIds = Array.from(
+    new Set(
+      orders.flatMap((order) =>
+        (order.order_items ?? [])
+          .filter((item) => item.has_assurance === true)
+          .map((item) => item.product_id)
+          .filter(
+            (id): id is string => typeof id === 'string' && id.trim().length > 0
+          )
+      )
+    )
+  );
+
+  const metaById = new Map<string, ProductAssuranceMetadata>();
+  if (productIds.length === 0) {
+    return metaById;
+  }
+
+  const { data, error } = await supabase
+    .from('products')
+    .select('id, category, brand')
+    .in('id', productIds);
+
+  if (error || !Array.isArray(data)) {
+    return metaById;
+  }
+
+  for (const row of data as Array<{
+    id: string;
+    category?: string | null;
+    brand?: string | null;
+  }>) {
+    if (row.id) {
+      metaById.set(row.id, {
+        category: row.category ?? null,
+        brand: row.brand ?? null,
+      });
+    }
+  }
+
+  return metaById;
+}
+
 export function buildActivatableAssuranceItems(
   orders: EligibleOrderForActivation[],
   existingPolicies: Array<{
     order_id?: string | null;
     order_item_id?: string | null;
     status?: string | null;
-  }>
+  }>,
+  productMetaById?: Map<string, ProductAssuranceMetadata>
 ): ActivatableAssuranceItemDto[] {
   const coveredItemIds = new Set<string>();
   const legacyOrderIdsWithPolicy = new Set<string>();
@@ -205,18 +174,19 @@ export function buildActivatableAssuranceItems(
         continue;
       }
 
-      const minVal = getAssuranceMinOrderValue({ name: item.name });
-      if (
-        !isAssuranceEligibleItem({
-          name: item.name,
-          price: item.price,
-          minOrderValue: minVal,
-        })
-      ) {
+      const productMeta = item.product_id
+        ? productMetaById?.get(item.product_id)
+        : undefined;
+      const category = productMeta?.category ?? null;
+      const brand = productMeta?.brand ?? null;
+
+      const insuredValue = Number(item.price);
+      const minVal = getAssuranceMinOrderValue({ name: item.name, category });
+      if (!Number.isFinite(insuredValue) || insuredValue < minVal) {
         continue;
       }
 
-      const isLaptop = isLaptopAssuranceItem({ name: item.name });
+      const isLaptop = isLaptopAssuranceItem({ name: item.name, category });
       const itemFulfillment = orderFulfillment
         ? resolveReceiptItemFulfillmentDetails(orderFulfillment, item)
         : null;
@@ -234,7 +204,7 @@ export function buildActivatableAssuranceItems(
         orderFulfillment?.serialNumber ||
         null;
 
-      const deviceType = inferDeviceTypeFromItem({ name: item.name });
+      const deviceType = inferDeviceTypeFromItem({ name: item.name, category });
       const fee =
         Number(item.assurance_fee) > 0
           ? Number(item.assurance_fee)
@@ -254,7 +224,7 @@ export function buildActivatableAssuranceItems(
             : deviceType === 'Phone'
               ? 'Phone'
               : 'Others',
-        deviceMake: inferDeviceMakeFromItem({ name: item.name }),
+        deviceMake: inferDeviceMakeFromItem({ name: item.name, brand }),
         deviceModel: item.name,
         deviceColor: item.variant_name ?? null,
         imei,

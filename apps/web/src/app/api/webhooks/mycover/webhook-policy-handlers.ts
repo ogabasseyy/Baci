@@ -69,6 +69,7 @@ export async function handlePolicyPurchased(
       certificate_url: getCertificateUrl(data),
       status: 'active',
       activation_failure_reason: null,
+      expiry_reminder_sent_at: null,
       updated_at: new Date().toISOString(),
       // Hosted flows for filing a claim / completing a device inspection.
       ...hostedFlowUpdateColumns(hostedFlowLinks, currentInspectionState),
@@ -144,6 +145,7 @@ export async function handlePolicyRenewed(
     .update({
       policy_expiry_date: getPolicyExpiryDate(data),
       status: 'active',
+      expiry_reminder_sent_at: null,
       updated_at: new Date().toISOString(),
       ...hostedFlowUpdateColumns(hostedFlowLinks, currentInspectionState),
     })
@@ -189,7 +191,10 @@ export async function handlePolicyUpdated(
   const expiryDate = getPolicyExpiryDate(data);
   if (certificateUrl) update.certificate_url = certificateUrl;
   if (policyNumber) update.mycover_policy_number = policyNumber;
-  if (expiryDate) update.policy_expiry_date = expiryDate;
+  if (expiryDate) {
+    update.policy_expiry_date = expiryDate;
+    update.expiry_reminder_sent_at = null;
+  }
 
   const { data: updatedPolicy, error } = await supabase
     .from('order_insurance_policies')

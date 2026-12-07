@@ -13,6 +13,7 @@ export function selectProtectiveAccessories(
   const inStock = products.filter(
     (product) =>
       Number(product.price) > 0 &&
+      !product.has_variants &&
       (!product.manage_stock || Number(product.stock ?? 1) > 0)
   );
   const protective = inStock.filter((product) =>

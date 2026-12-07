@@ -804,8 +804,31 @@ BEGIN
       RAISE EXCEPTION 'Public Pay for Me request did not recover pending_crypto_payment: %', v_req.pending_crypto_payment;
     END IF;
 
+    BEGIN
+      PERFORM *
+      FROM public.get_pay_for_me_payment_context(v_slug, v_link_crypto.token, NULL);
+      RAISE EXCEPTION 'get_pay_for_me_payment_context succeeded without server proof';
+    EXCEPTION WHEN insufficient_privilege THEN
+      IF SQLERRM <> 'invalid_server_proof' THEN RAISE; END IF;
+    END;
+
     SELECT * INTO v_ctx
-    FROM public.get_pay_for_me_payment_context(v_slug, v_link_crypto.token);
+    FROM public.get_pay_for_me_payment_context(
+      v_slug,
+      v_link_crypto.token,
+      jsonb_build_object(
+        'version', 'pay-for-me-context:v1',
+        'scope', 'pay_for_me_payment_context',
+        'issued_at', v_issued_at,
+        'signature', encode(
+          extensions.hmac(
+            'pay-for-me-context:v1' || E'\n' || 'pay_for_me_payment_context'
+            || E'\n' || v_slug || E'\n' || v_link_crypto.token || E'\n' || v_issued_at,
+            v_secret, 'sha256'
+          ), 'hex'
+        )
+      )
+    );
     IF COALESCE(v_ctx.pending_crypto_payment->>'reference', '') <> 'BAC-PFM-CRYPTO-001' THEN
       RAISE EXCEPTION 'Payment context did not recover pending_crypto_payment: %', v_ctx.pending_crypto_payment;
     END IF;
@@ -1475,7 +1498,22 @@ BEGIN
     WHERE order_id = v_order_exp_dva_id;
 
     SELECT * INTO v_exp_ctx
-    FROM public.get_pay_for_me_payment_context(v_slug, v_link_exp_dva.token);
+    FROM public.get_pay_for_me_payment_context(
+      v_slug,
+      v_link_exp_dva.token,
+      jsonb_build_object(
+        'version', 'pay-for-me-context:v1',
+        'scope', 'pay_for_me_payment_context',
+        'issued_at', v_issued_at,
+        'signature', encode(
+          extensions.hmac(
+            'pay-for-me-context:v1' || E'\n' || 'pay_for_me_payment_context'
+            || E'\n' || v_slug || E'\n' || v_link_exp_dva.token || E'\n' || v_issued_at,
+            v_secret, 'sha256'
+          ), 'hex'
+        )
+      )
+    );
     IF NOT v_exp_ctx.is_expired OR NOT v_exp_ctx.has_dva_provisioning_fence THEN
       RAISE EXCEPTION 'Expected expired context to expose has_dva_provisioning_fence = true';
     END IF;
@@ -1539,7 +1577,22 @@ BEGIN
     END IF;
 
     SELECT * INTO v_exp_ctx
-    FROM public.get_pay_for_me_payment_context(v_slug, v_link_exp_dva.token);
+    FROM public.get_pay_for_me_payment_context(
+      v_slug,
+      v_link_exp_dva.token,
+      jsonb_build_object(
+        'version', 'pay-for-me-context:v1',
+        'scope', 'pay_for_me_payment_context',
+        'issued_at', v_issued_at,
+        'signature', encode(
+          extensions.hmac(
+            'pay-for-me-context:v1' || E'\n' || 'pay_for_me_payment_context'
+            || E'\n' || v_slug || E'\n' || v_link_exp_dva.token || E'\n' || v_issued_at,
+            v_secret, 'sha256'
+          ), 'hex'
+        )
+      )
+    );
     IF v_exp_ctx.has_dva_provisioning_fence OR v_exp_ctx.existing_dva->>'account_number' <> '9988001122' THEN
       RAISE EXCEPTION 'Expected post-expiry DVA recovery to clear fence and expose existing_dva';
     END IF;

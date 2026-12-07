@@ -1277,6 +1277,10 @@ BEGIN
     RETURN;
   END IF;
 
+  IF NOT private.pay_for_me_context_proof_valid(p_server_proof, v_slug, v_token) THEN
+    RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
+  END IF;
+
   RETURN QUERY
   SELECT
     o.id AS order_id,
@@ -1452,9 +1456,77 @@ GRANT EXECUTE ON FUNCTION public.get_storefront_pay_for_me_request(text, text)
   TO anon, authenticated;
 
 -- 3. Server-route payment initialization context (no service_role needed, no PII).
-CREATE OR REPLACE FUNCTION public.get_pay_for_me_payment_context(
+-- Proof-bound via Vault HMAC so direct anon/authenticated PostgREST callers
+-- cannot read merchant paystack_subaccount_code or pending checkout URLs.
+CREATE OR REPLACE FUNCTION private.pay_for_me_context_proof_valid(
+  p_proof jsonb,
   p_merchant_slug text,
   p_token text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_secret text;
+  v_version text := COALESCE(p_proof->>'version', '');
+  v_scope text := COALESCE(p_proof->>'scope', '');
+  v_issued_at text := COALESCE(p_proof->>'issued_at', '');
+  v_signature text := COALESCE(p_proof->>'signature', '');
+  v_issued_at_ts timestamptz;
+  v_canonical text;
+  v_expected_signature text;
+BEGIN
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    EXECUTE 'SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1 LIMIT 1'
+      INTO v_secret
+      USING 'service_role_key';
+  END IF;
+
+  IF p_proof IS NULL
+     OR v_secret IS NULL
+     OR v_version <> 'pay-for-me-context:v1'
+     OR v_scope <> 'pay_for_me_payment_context'
+     OR v_signature !~ '^[0-9a-f]{64}$'
+     OR v_issued_at = '' THEN
+    RETURN false;
+  END IF;
+
+  BEGIN
+    v_issued_at_ts := v_issued_at::timestamptz;
+  EXCEPTION WHEN others THEN
+    RETURN false;
+  END;
+
+  IF v_issued_at_ts < pg_catalog.now() - INTERVAL '5 minutes'
+     OR v_issued_at_ts > pg_catalog.now() + INTERVAL '30 seconds' THEN
+    RETURN false;
+  END IF;
+
+  v_canonical := v_version || E'\n' || v_scope
+    || E'\n' || pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')))
+    || E'\n' || pg_catalog.btrim(COALESCE(p_token, ''))
+    || E'\n' || v_issued_at;
+
+  v_expected_signature := pg_catalog.encode(
+    extensions.hmac(v_canonical, v_secret, 'sha256'),
+    'hex'
+  );
+
+  RETURN extensions.digest(v_signature, 'sha256') =
+    extensions.digest(v_expected_signature, 'sha256');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.pay_for_me_context_proof_valid(jsonb, text, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE OR REPLACE FUNCTION public.get_pay_for_me_payment_context(
+  p_merchant_slug text,
+  p_token text,
+  p_server_proof jsonb
 )
 RETURNS TABLE (
   order_id uuid,
@@ -1497,6 +1569,10 @@ DECLARE
 BEGIN
   IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
     RETURN;
+  END IF;
+
+  IF NOT private.pay_for_me_context_proof_valid(p_server_proof, v_slug, v_token) THEN
+    RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
   END IF;
 
   RETURN QUERY
@@ -1658,9 +1734,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.get_pay_for_me_payment_context(text, text)
+REVOKE ALL ON FUNCTION public.get_pay_for_me_payment_context(text, text, jsonb)
   FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.get_pay_for_me_payment_context(text, text)
+GRANT EXECUTE ON FUNCTION public.get_pay_for_me_payment_context(text, text, jsonb)
   TO anon, authenticated;
 
 -- 4. Proof-bound transaction writer for Pay for Me Pay in Full payments.
@@ -3241,6 +3317,7 @@ DECLARE
   v_order record;
   v_borrower_customer_id uuid;
   v_auth_email text;
+  v_auth_email_confirmed_at timestamptz;
   v_auth_meta jsonb;
   v_first_name text;
   v_last_name text;
@@ -3421,26 +3498,32 @@ BEGIN
   LIMIT 1;
 
   IF v_borrower_customer_id IS NULL THEN
-    SELECT u.email, COALESCE(u.raw_user_meta_data, '{}'::jsonb)
-    INTO v_auth_email, v_auth_meta
+    SELECT u.email, u.email_confirmed_at, COALESCE(u.raw_user_meta_data, '{}'::jsonb)
+    INTO v_auth_email, v_auth_email_confirmed_at, v_auth_meta
     FROM auth.users u
     WHERE u.id = v_user_id
     LIMIT 1;
 
-    IF v_auth_email IS NOT NULL AND pg_catalog.btrim(v_auth_email) <> '' THEN
-      SELECT c.id INTO v_borrower_customer_id
+    -- Only adopt a pre-existing unlinked guest customer row when the caller's
+    -- email is confirmed AND there is a single deterministic unlinked match
+    -- for this merchant; otherwise create a fresh borrower customer row.
+    IF v_auth_email IS NOT NULL
+       AND pg_catalog.btrim(v_auth_email) <> ''
+       AND v_auth_email_confirmed_at IS NOT NULL THEN
+      SELECT
+        CASE WHEN pg_catalog.count(*) = 1 THEN (pg_catalog.array_agg(c.id))[1] ELSE NULL END
+      INTO v_borrower_customer_id
       FROM public.customers c
       WHERE c.merchant_id = v_order.merchant_id
         AND pg_catalog.lower(COALESCE(c.email, '')) = pg_catalog.lower(pg_catalog.btrim(v_auth_email))
         AND c.user_id IS NULL
-        AND c.deleted_at IS NULL
-      LIMIT 1
-      FOR UPDATE;
+        AND c.deleted_at IS NULL;
 
       IF v_borrower_customer_id IS NOT NULL THEN
         UPDATE public.customers
         SET user_id = v_user_id, updated_at = pg_catalog.now()
-        WHERE id = v_borrower_customer_id;
+        WHERE id = v_borrower_customer_id
+          AND user_id IS NULL;
       END IF;
     END IF;
   END IF;

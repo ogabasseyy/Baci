@@ -16,6 +16,12 @@ function isValidShippingDayRange(
   );
 }
 
+const SUPPORTED_SHIPPING_FEE_TYPES = new Set([
+  'free',
+  'calculated',
+  'flat_rate',
+]);
+
 export function buildOfferShippingDetails(
   country: string,
   currency: string,
@@ -29,7 +35,8 @@ export function buildOfferShippingDetails(
 
   const shippingPolicy = trustProfile?.shippingPolicy;
   if (
-    shippingPolicy?.shippingFeeType !== 'free' ||
+    !shippingPolicy?.shippingFeeType ||
+    !SUPPORTED_SHIPPING_FEE_TYPES.has(shippingPolicy.shippingFeeType) ||
     !shippingPolicy.regions.some(
       (region) => normalizeCountryCode(region) === normalizedCountry
     )
@@ -53,11 +60,15 @@ export function buildOfferShippingDetails(
 
   return {
     '@type': 'OfferShippingDetails',
-    shippingRate: {
-      '@type': 'MonetaryAmount',
-      value: 0,
-      currency: normalizedCurrency,
-    },
+    ...(shippingPolicy.shippingFeeType === 'free'
+      ? {
+          shippingRate: {
+            '@type': 'MonetaryAmount',
+            value: 0,
+            currency: normalizedCurrency,
+          },
+        }
+      : {}),
     shippingDestination: {
       '@type': 'DefinedRegion',
       addressCountry: normalizedCountry,

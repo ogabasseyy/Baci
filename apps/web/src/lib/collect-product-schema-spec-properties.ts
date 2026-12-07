@@ -1,8 +1,41 @@
+import { normalizeProductSchemaSpecLabel } from './normalize-product-schema-spec-label';
 import { createProductSchemaAdditionalPropertyCollector } from './product-schema-additional-properties';
 import { getProductSchemaSpecKeyForLabel } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
 import type { Product } from './products';
 import { hasSupportedCardSlotType } from './storefront-specs/has-supported-card-slot-type';
+
+const SPEC_CONCEPT_ALIASES: Record<string, string> = {
+  battery: 'battery_mah',
+  'battery capacity': 'battery_mah',
+  'battery life': 'battery_mah',
+  display: 'display_type',
+  'display type': 'display_type',
+  durability: 'ip_rating',
+  'dust and water resistance': 'ip_rating',
+  'ingress protection': 'ip_rating',
+  'ip rating': 'ip_rating',
+  loudspeaker: 'has_stereo_speakers',
+  panel: 'display_type',
+  'panel type': 'display_type',
+  protection: 'ip_rating',
+  'screen type': 'display_type',
+  video: 'rear_camera_video',
+  'water and dust resistance': 'ip_rating',
+  'water resistance': 'ip_rating',
+  'wi fi': 'wifi_bands',
+  wlan: 'wifi_bands',
+};
+
+function resolveSpecConcept(label: string, sectionName?: string): string {
+  const canonicalKey = getProductSchemaSpecKeyForLabel(label, sectionName);
+  if (canonicalKey) {
+    return canonicalKey;
+  }
+
+  const normalizedLabel = normalizeProductSchemaSpecLabel(label);
+  return SPEC_CONCEPT_ALIASES[normalizedLabel] ?? normalizedLabel;
+}
 
 interface SpecMapping {
   key: string;
@@ -210,11 +243,8 @@ export function collectProductSchemaSpecProperties(product: Product) {
           continue;
         }
 
-        const canonicalKey = getProductSchemaSpecKeyForLabel(
-          label,
-          sectionName
-        );
-        if (canonicalKey && populatedSpecKeys.has(canonicalKey)) {
+        const specConcept = resolveSpecConcept(label, sectionName);
+        if (specConcept && populatedSpecKeys.has(specConcept)) {
           continue;
         }
 
@@ -225,7 +255,11 @@ export function collectProductSchemaSpecProperties(product: Product) {
             value: item.value,
           })
         ) {
+          const previousCount = collector.getProperties().length;
           collector.add(label, item.value);
+          if (specConcept && collector.getProperties().length > previousCount) {
+            populatedSpecKeys.add(specConcept);
+          }
         }
       }
     }

@@ -111,6 +111,11 @@ describe('resolveCategoryPageMetadata', () => {
     expect(metadata.description).toBeTruthy();
     expect(typeof metadata.description).toBe('string');
     expect((metadata.description as string).length).toBeGreaterThanOrEqual(110);
+    expect((metadata.description as string).endsWith('...')).toBe(false);
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      description: metadata.description,
+    });
     expect(metadata.alternates).toEqual({
       canonical: 'https://ogabassey.com/smartphones',
     });

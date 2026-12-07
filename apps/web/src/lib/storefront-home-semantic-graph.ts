@@ -205,6 +205,60 @@ function buildProductSignificantLinks(input: StorefrontHomeSemanticGraphInput) {
     .map((product) => storeUrl(input.baseUrl, getProductUrl(product)));
 }
 
+function isOutOfStockListItem(entry: unknown): boolean {
+  if (!isRecord(entry) || !isRecord(entry.item)) {
+    return false;
+  }
+
+  const offers = entry.item.offers;
+  if (Array.isArray(offers)) {
+    return (
+      offers.length > 0 &&
+      offers.every(
+        (offer) =>
+          isRecord(offer) &&
+          offer.availability === 'https://schema.org/OutOfStock'
+      )
+    );
+  }
+
+  return (
+    isRecord(offers) && offers.availability === 'https://schema.org/OutOfStock'
+  );
+}
+
+function prioritizeInStockFeaturedList(
+  mainEntity: Record<string, unknown>
+): Record<string, unknown> {
+  const items = mainEntity.itemListElement;
+  if (!Array.isArray(items) || items.length < 2) {
+    return mainEntity;
+  }
+
+  const inStock: unknown[] = [];
+  const outOfStock: unknown[] = [];
+  for (const item of items) {
+    if (isOutOfStockListItem(item)) {
+      outOfStock.push(item);
+    } else {
+      inStock.push(item);
+    }
+  }
+
+  if (inStock.length === 0 || outOfStock.length === 0) {
+    return mainEntity;
+  }
+
+  const ordered = [...inStock, ...outOfStock].map((entry, index) =>
+    isRecord(entry) ? { ...entry, position: index + 1 } : entry
+  );
+
+  return {
+    ...mainEntity,
+    itemListElement: ordered,
+  };
+}
+
 function buildCollectionNode(
   input: StorefrontHomeSemanticGraphInput,
   categories: CategoryNavItem[],
@@ -240,7 +294,7 @@ function buildCollectionNode(
     about: buildAboutTopics(input),
     ...(isRecord(mainEntity) && {
       mainEntity: {
-        ...mainEntity,
+        ...prioritizeInStockFeaturedList(mainEntity),
         '@id': schemaId(input.baseUrl, 'featured-products'),
         name: `${input.merchantName} featured products`,
       },

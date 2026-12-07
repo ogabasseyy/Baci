@@ -1,3 +1,4 @@
+import { getProductStockBucket } from '@baci/shared/lib/product-inventory';
 import { selectLaunchProducts } from '@baci/shared/storefront';
 import Link from 'next/link';
 import { mapHomeProductsToTemplateProducts } from '@/app/(storefront)/ogabassey/ogabassey-home-product-adapter';
@@ -77,11 +78,42 @@ export async function OgabasseyHomeDiscoverySection({
       .map((product) => [product.slug, product] as const)
   );
   // Schema product list: prepend the visible launch items (deduped) so every
-  // carousel slide is represented even when it falls outside the top-8 window.
-  const schemaProducts = selectLaunchProducts(
+  // carousel slide is represented, then prioritize in-stock products ahead of
+  // out-of-stock products so #featured-products positions 1-5 aren't sold-out.
+  const dedupedSchemaCandidates = selectLaunchProducts(
     [...launchProducts, ...merchantProducts],
-    { limit: OGABASSEY_HOME_SCHEMA_PRODUCT_LIMIT }
+    { limit: launchProducts.length + merchantProducts.length }
+  ).map((product) => {
+    const inventory = product.slug
+      ? merchantInventoryBySlug.get(product.slug)
+      : undefined;
+    const fallbackManageStock =
+      'manage_stock' in product ? product.manage_stock : undefined;
+    const fallbackStock = 'stock' in product ? product.stock : undefined;
+
+    return {
+      ...product,
+      id: String(product.id),
+      price:
+        typeof product.price === 'number'
+          ? product.price
+          : 'rawPrice' in product && typeof product.rawPrice === 'number'
+            ? product.rawPrice
+            : 0,
+      manage_stock: inventory?.manage_stock ?? fallbackManageStock,
+      stock: inventory?.stock ?? fallbackStock,
+    };
+  });
+  const inStockSchemaProducts = dedupedSchemaCandidates.filter(
+    (product) => getProductStockBucket(product) !== 'out_of_stock'
   );
+  const outOfStockSchemaProducts = dedupedSchemaCandidates.filter(
+    (product) => getProductStockBucket(product) === 'out_of_stock'
+  );
+  const schemaProducts = [
+    ...inStockSchemaProducts,
+    ...outOfStockSchemaProducts,
+  ].slice(0, OGABASSEY_HOME_SCHEMA_PRODUCT_LIMIT);
   const baseUrl = buildStoreUrl(merchant);
   const merchantCurrency = resolveMerchantCurrencyConfig(merchant);
   const homeDescription = generateMetaDescription(
@@ -95,29 +127,7 @@ export async function OgabasseyHomeDiscoverySection({
           name: `${merchant.business_name} featured products`,
           description: homeDescription,
           url: baseUrl,
-          // The launch items are display-shaped (price as a formatted string);
-          // the schema needs a numeric price + string id, so normalize both
-          // union members before building the JSON-LD product list. Restore
-          // inventory from the template row so availability is correct even when
-          // a display-shaped launch copy won the slug dedupe.
-          products: schemaProducts.map((product) => {
-            const inventory = product.slug
-              ? merchantInventoryBySlug.get(product.slug)
-              : undefined;
-            return {
-              ...product,
-              id: String(product.id),
-              price:
-                typeof product.price === 'number'
-                  ? product.price
-                  : 'rawPrice' in product &&
-                      typeof product.rawPrice === 'number'
-                    ? product.rawPrice
-                    : 0,
-              manage_stock: inventory?.manage_stock,
-              stock: inventory?.stock,
-            };
-          }),
+          products: schemaProducts,
           merchantName: merchant.business_name,
           currency: merchantCurrency.code,
         })

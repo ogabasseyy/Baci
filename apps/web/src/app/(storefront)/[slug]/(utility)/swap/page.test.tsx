@@ -81,10 +81,12 @@ describe('SwapPage', () => {
     });
   });
 
-  it('uses custom domain for canonical when available', async () => {
+  it('uses custom domain for canonical and applies consistent | BusinessName branding across title, OG, and Twitter', async () => {
     vi.mocked(getCachedMerchant).mockResolvedValue({
+      business_name: 'Ogabassey',
       slug: 'ogabassey',
       custom_domain: 'ogabassey.com',
+      social_media: { twitter: '@ogabasseyy' },
       template_id: OGABASSEY_TEMPLATE_ID,
     } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
 
@@ -92,23 +94,29 @@ describe('SwapPage', () => {
       params: Promise.resolve({ slug: 'ogabassey' }),
     });
 
+    expect(metadata.title).toEqual({
+      absolute: 'Swap Your Device | Ogabassey',
+    });
     expect(metadata.alternates).toEqual({
       canonical: 'https://ogabassey.com/swap',
     });
     expect(metadata.openGraph).toMatchObject({
-      title: 'Swap Your Device',
+      title: 'Swap Your Device | Ogabassey',
       url: 'https://ogabassey.com/swap',
       type: 'website',
       images: [
         {
           url: 'https://ogabassey.com/opengraph-image',
-          alt: 'Swap Your Device',
+          alt: 'Swap Your Device | Ogabassey',
         },
       ],
     });
     expect(metadata.twitter).toMatchObject({
       card: 'summary_large_image',
+      title: 'Swap Your Device | Ogabassey',
       images: ['https://ogabassey.com/opengraph-image'],
+      site: '@ogabasseyy',
+      creator: '@ogabasseyy',
     });
   });
 

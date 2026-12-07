@@ -14,13 +14,14 @@ import {
 } from '@/app/(storefront)/ogabassey/ogabassey-home-settled-state';
 import { OGABASSEY_URL } from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
-import { getBrandMatchedTwitterHandle } from '@/lib/brand-matched-twitter-handle';
+import { getStorefrontNavigationCategories } from '@/lib/cached-categories';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { buildFactualStorefrontDescription } from '@/lib/storefront-seo/build-factual-storefront-description';
 import { buildHomeSeoDecision } from '@/lib/storefront-seo/build-home-seo-decision';
 import { toNextRobotsMetadata } from '@/lib/storefront-seo/to-next-robots-metadata';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import { isValidMerchantIdentifier } from '@/lib/validation';
 import {
   getOgabasseyHomePathPrefix,
@@ -33,7 +34,11 @@ import { OgabasseyHomeCommittedLcp } from './ogabassey-home-committed-lcp';
 // renderOgabasseyStaticHomePage returns a synchronous RSC element during
 // RenderStage.Static; GenericStorefrontHomePage remains dynamically imported.
 import { OgabasseyStaticHomePage } from './ogabassey-static-home-page';
-import { buildOgabasseyStaticHomeMetadata } from './page-metadata';
+import {
+  buildGenericStorefrontHomeTitle,
+  buildOgabasseyStaticHomeMetadata,
+  isGenericOfficialStoreTitle,
+} from './page-metadata';
 
 function buildStorefrontLanguageAlternates(
   baseUrl: string,
@@ -122,7 +127,7 @@ export async function generateMetadata({
       })
     );
 
-    return buildOgabasseyStaticHomeMetadata(robots);
+    return buildOgabasseyStaticHomeMetadata(robots, merchant);
   }
 
   // Skip database query for invalid identifiers (like static asset requests)
@@ -143,13 +148,22 @@ export async function generateMetadata({
     };
   }
 
+  const hasCustomSiteTitle =
+    Boolean(merchant.site_title?.trim()) &&
+    !isGenericOfficialStoreTitle(merchant.site_title);
+  const categories =
+    !hasCustomSiteTitle && !merchant.site_tagline?.trim() && merchant.id
+      ? await getStorefrontNavigationCategories(merchant.id)
+      : [];
+  const rawHomeTitle = buildGenericStorefrontHomeTitle({
+    businessName: merchant.business_name,
+    categories,
+    siteTagline: merchant.site_tagline,
+    siteTitle: merchant.site_title,
+  });
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
-    title:
-      merchant.site_title?.trim() ||
-      (merchant.business_name
-        ? `${merchant.business_name} - Official Online Store`
-        : 'Official Online Store'),
-    fallback: 'Official Online Store',
+    title: rawHomeTitle,
+    fallback: merchant.business_name?.trim() || 'Online Store',
   });
   const baseUrl = buildStoreUrl(merchant);
   const description = buildFactualStorefrontDescription({
@@ -167,11 +181,10 @@ export async function generateMetadata({
     })
   );
 
-  const socialMedia = merchant.social_media as Record<string, string> | null;
-  const twitterHandle = getBrandMatchedTwitterHandle(
-    merchant.business_name,
-    socialMedia?.twitter
-  );
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     metadataBase: new URL(baseUrl),
@@ -194,15 +207,14 @@ export async function generateMetadata({
         ],
       }),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title: title,
-      description: description,
-      ...(merchant.logo_url && { images: [merchant.logo_url] }),
-      ...(twitterHandle && {
-        site: twitterHandle,
-      }),
-    },
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
+      description,
+      images: merchant.logo_url ? [merchant.logo_url] : [],
+      socialMedia,
+      title,
+    }),
     // Dynamic Favicon Support
     icons: {
       icon:

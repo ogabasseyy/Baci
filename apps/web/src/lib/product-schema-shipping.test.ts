@@ -81,13 +81,53 @@ describe('shipping', () => {
     expect(buildOfferShippingDetails('NG', '', profile)).toBeUndefined();
     expect(buildOfferShippingDetails('NG', 'NAIRA', profile)).toBeUndefined();
   });
-  it('omits unquoted calculated rates and restricted regional coverage', () => {
+  it('emits shippingDestination and deliveryTime without a zero shippingRate for calculated and flat_rate shipping', () => {
+    for (const shippingFeeType of ['calculated', 'flat_rate'] as const) {
+      const details = buildOfferShippingDetails('NG', 'NGN', {
+        ...profile,
+        shippingPolicy: {
+          ...profile.shippingPolicy,
+          shippingFeeType,
+          handlingDaysMin: 0,
+          handlingDaysMax: 1,
+          transitDaysMin: 1,
+          transitDaysMax: 5,
+        },
+      });
+
+      expect(details).toEqual({
+        '@type': 'OfferShippingDetails',
+        shippingDestination: {
+          '@type': 'DefinedRegion',
+          addressCountry: 'NG',
+        },
+        deliveryTime: {
+          '@type': 'ShippingDeliveryTime',
+          handlingTime: {
+            '@type': 'QuantitativeValue',
+            minValue: 0,
+            maxValue: 1,
+            unitCode: 'DAY',
+          },
+          transitTime: {
+            '@type': 'QuantitativeValue',
+            minValue: 1,
+            maxValue: 5,
+            unitCode: 'DAY',
+          },
+        },
+      });
+      expect(details).not.toHaveProperty('shippingRate');
+    }
+  });
+
+  it('omits unconfigured shipping fee types and restricted regional coverage', () => {
     expect(
       buildOfferShippingDetails('NG', 'NGN', {
         ...profile,
         shippingPolicy: {
           ...profile.shippingPolicy,
-          shippingFeeType: 'calculated',
+          shippingFeeType: undefined,
         },
       })
     ).toBeUndefined();

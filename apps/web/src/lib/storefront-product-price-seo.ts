@@ -183,6 +183,40 @@ export function getProductPriceRange(
   };
 }
 
+const WHOLE_UNIT_DISPLAY_CURRENCIES = new Set([
+  'JPY',
+  'KRW',
+  'NGN',
+  'RWF',
+  'TZS',
+  'UGX',
+  'XAF',
+  'XOF',
+]);
+
+export function shouldRoundCurrencyToWholeUnits(
+  currency: string | null | undefined
+): boolean {
+  const normalized = currency?.trim().toUpperCase();
+  return Boolean(normalized && WHOLE_UNIT_DISPLAY_CURRENCIES.has(normalized));
+}
+
+export function normalizeSeoCurrencyPrice(
+  price: number,
+  currency: string | null | undefined
+): number {
+  if (!Number.isFinite(price)) {
+    return price;
+  }
+
+  if (!shouldRoundCurrencyToWholeUnits(currency)) {
+    return price;
+  }
+
+  const rounded = Math.round(price);
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
 const _productPriceFormatterCache = new Map<string, Intl.NumberFormat>();
 function getProductPriceFormatter(
   locale: string,
@@ -213,11 +247,14 @@ function formatProductPrice(
   currency: string,
   locale = getStorefrontLocale()
 ): string {
-  return getProductPriceFormatter(
-    locale,
-    currency,
-    Number.isInteger(price)
-  ).format(price);
+  const normalizedPrice = normalizeSeoCurrencyPrice(price, currency);
+  const useWholeUnits =
+    shouldRoundCurrencyToWholeUnits(currency) ||
+    Number.isInteger(normalizedPrice);
+
+  return getProductPriceFormatter(locale, currency, useWholeUnits).format(
+    normalizedPrice
+  );
 }
 
 export function formatProductPriceRange(
@@ -235,7 +272,8 @@ export function formatProductPriceRange(
     return min;
   }
 
-  return `${min} - ${formatProductPrice(range.max, currency, locale)}`;
+  const max = formatProductPrice(range.max, currency, locale);
+  return min === max ? min : `${min} - ${max}`;
 }
 
 export function buildProductPriceSeoCopy({
@@ -271,13 +309,15 @@ export function buildProductPriceSeoCopy({
     const minPrice = formatProductPrice(range.min, currency, locale);
     const maxPrice = formatProductPrice(range.max, currency, locale);
 
-    return {
-      title,
-      description: `${pricePhrase} starts from ${minPrice} on ${merchantDisplayName}. Compare variants, condition, warranty, delivery, and payment options before you buy.`,
-      answer: `The ${pricePhrase} on ${merchantDisplayName} starts from ${minPrice} and goes up to ${maxPrice}, depending on storage, color, condition, and availability.`,
-      priceText,
-      range,
-    };
+    if (minPrice !== maxPrice) {
+      return {
+        title,
+        description: `${pricePhrase} starts from ${minPrice} on ${merchantDisplayName}. Compare variants, condition, warranty, delivery, and payment options before you buy.`,
+        answer: `The ${pricePhrase} on ${merchantDisplayName} starts from ${minPrice} and goes up to ${maxPrice}, depending on storage, color, condition, and availability.`,
+        priceText,
+        range,
+      };
+    }
   }
 
   return {

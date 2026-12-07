@@ -184,4 +184,73 @@ describe('collectProductSchemaSpecProperties', () => {
 
     expect(collector.getProperties()).toEqual([]);
   });
+
+  it('deduplicates overlapping display, protection/durability, and battery concepts across keyed and legacy specs', () => {
+    const collector = collectProductSchemaSpecProperties(
+      makeSeoProduct({
+        category: 'Smartphones',
+        product_key_specs: {
+          display_type: 'LTPO AMOLED',
+          ip_rating: 'IP68',
+          battery_mah: 5000,
+        },
+        specifications: [
+          {
+            category: 'Display',
+            items: [
+              { label: 'Display', value: '6.8-inch AMOLED' },
+              { label: 'Display Type', value: 'Dynamic AMOLED 2X' },
+            ],
+          },
+          {
+            category: 'Body',
+            items: [
+              { label: 'Protection', value: 'IP68 dust and water resistant' },
+              { label: 'Durability', value: 'IP68 rated' },
+            ],
+          },
+          {
+            category: 'Battery',
+            items: [
+              { label: 'Battery life', value: 'Up to 2 days' },
+              { label: 'Battery Capacity', value: '5000mAh' },
+            ],
+          },
+        ],
+      })
+    );
+
+    expect(collector.getProperties()).toEqual([
+      { '@type': 'PropertyValue', name: 'IP Rating', value: 'IP68' },
+      { '@type': 'PropertyValue', name: 'Display Type', value: 'LTPO AMOLED' },
+      { '@type': 'PropertyValue', name: 'Battery Capacity', value: '5000mAh' },
+    ]);
+  });
+
+  it('deduplicates overlapping concepts within legacy specifications when keyed specs are absent', () => {
+    const collector = collectProductSchemaSpecProperties(
+      makeSeoProduct({
+        category: 'Smartphones',
+        specifications: [
+          {
+            category: 'General',
+            items: [
+              { label: 'Display', value: 'AMOLED' },
+              { label: 'Display Type', value: 'AMOLED 120Hz' },
+              { label: 'Protection', value: 'IP68' },
+              { label: 'Durability', value: 'IP68 water resistant' },
+              { label: 'Battery Capacity', value: '5500mAh' },
+              { label: 'Battery life', value: '24 hours video playback' },
+            ],
+          },
+        ],
+      })
+    );
+
+    expect(collector.getProperties()).toEqual([
+      { '@type': 'PropertyValue', name: 'Display', value: 'AMOLED' },
+      { '@type': 'PropertyValue', name: 'Protection', value: 'IP68' },
+      { '@type': 'PropertyValue', name: 'Battery Capacity', value: '5500mAh' },
+    ]);
+  });
 });

@@ -9,6 +9,7 @@ import { normalizeOgabasseyCdnImageUrl } from './ogabassey-cdn-image-url';
 import { getProductUrl } from './product-url';
 import { escapeHtml } from './sanitize-core';
 import { buildCollectionPageEntityIdentity } from './storefront-entity-id';
+import { normalizeSeoCurrencyPrice } from './storefront-product-price-seo';
 import type { MerchantTrustProfile } from './storefront-trust/merchant-trust-profile-types';
 import { productManufacturerIdentifiers } from './variant-product-identifiers';
 
@@ -154,7 +155,7 @@ export function generateCollectionPageSchema(
             ...(identifiers.mpn && { mpn: escapeHtml(identifiers.mpn) }),
             offers: {
               '@type': 'Offer',
-              price: product.price,
+              price: normalizeSeoCurrencyPrice(product.price, currency),
               priceCurrency: currency,
               availability: getCollectionProductAvailability(product),
               url: productUrl || undefined,

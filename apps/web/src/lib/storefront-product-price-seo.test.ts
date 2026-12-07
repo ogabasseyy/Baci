@@ -149,6 +149,23 @@ describe('formatProductPriceRange', () => {
       )
     ).toBe('$199.99 - $249.50');
   });
+
+  it('rounds fractional NGN prices to whole naira to match PDP display pricing', () => {
+    expect(
+      formatProductPriceRange(
+        { min: 443181.82, max: 443181.82, hasRange: false },
+        'NGN',
+        'en-NG'
+      )
+    ).toBe('₦443,182');
+    expect(
+      formatProductPriceRange(
+        { min: 443181.82, max: 520499.4, hasRange: true },
+        'NGN',
+        'en-NG'
+      )
+    ).toBe('₦443,182 - ₦520,499');
+  });
 });
 
 describe('buildProductPriceSeoCopy', () => {

@@ -9,22 +9,140 @@ import {
   OGABASSEY_URL,
 } from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import { getBrandMatchedTwitterHandle } from '@/lib/brand-matched-twitter-handle';
+import type { CategoryNavItem } from '@/lib/cached-categories';
+import { generateMetaDescription } from '@/lib/meta-description';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { mergeStorefrontSmartAppBannerOther } from '@/lib/storefront-smart-app-banner-metadata';
 
+const GENERIC_OFFICIAL_STORE_TITLE_PATTERN =
+  /^(?:.+\s*(?:-|\||—|–)\s*)?official online store$/i;
+
+const GENERIC_CATEGORY_NAMES = new Set([
+  'all',
+  'all products',
+  'general',
+  'other',
+  'products',
+  'uncategorized',
+]);
+
+const STOREFRONT_HOME_TITLE_MAX_LENGTH = 60;
+
+export function isGenericOfficialStoreTitle(
+  value: string | null | undefined
+): boolean {
+  const trimmed = value?.trim();
+  return Boolean(trimmed && GENERIC_OFFICIAL_STORE_TITLE_PATTERN.test(trimmed));
+}
+
+function formatCategoryList(names: string[]): string {
+  if (names.length <= 1) {
+    return names[0] ?? '';
+  }
+  if (names.length === 2) {
+    return `${names[0]} & ${names[1]}`;
+  }
+  return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
+}
+
+/**
+ * Resolves a non-generic multi-tenant storefront homepage title:
+ * 1. Authored `site_title` (excluding legacy `"Official Online Store"` boilerplate)
+ * 2. `${businessName} — ${siteTagline}`
+ * 3. `${businessName} — Shop ${topCategories}` (60-char aware)
+ * 4. `${businessName}` (or `'Online Store'` if blank)
+ */
+export function buildGenericStorefrontHomeTitle(input: {
+  businessName?: string | null;
+  categories?: readonly Pick<CategoryNavItem, 'name'>[];
+  siteTagline?: string | null;
+  siteTitle?: string | null;
+}): string {
+  const customTitle = input.siteTitle?.trim();
+  if (customTitle && !isGenericOfficialStoreTitle(customTitle)) {
+    return customTitle;
+  }
+
+  const businessName = input.businessName?.trim() || '';
+  const tagline = input.siteTagline?.trim() || '';
+
+  if (tagline) {
+    if (!businessName) {
+      return tagline;
+    }
+    return tagline.toLowerCase().startsWith(businessName.toLowerCase())
+      ? tagline
+      : `${businessName} — ${tagline}`;
+  }
+
+  const seenCategories = new Set<string>();
+  const topCategories: string[] = [];
+  for (const category of input.categories ?? []) {
+    const trimmed = category.name.trim();
+    const normalized = trimmed.toLowerCase();
+    if (
+      !trimmed ||
+      GENERIC_CATEGORY_NAMES.has(normalized) ||
+      seenCategories.has(normalized)
+    ) {
+      continue;
+    }
+    seenCategories.add(normalized);
+    topCategories.push(trimmed);
+    if (topCategories.length === 3) {
+      break;
+    }
+  }
+
+  if (businessName && topCategories.length > 0) {
+    for (let count = topCategories.length; count >= 1; count -= 1) {
+      const candidate = `${businessName} — Shop ${formatCategoryList(topCategories.slice(0, count))}`;
+      if (candidate.length <= STOREFRONT_HOME_TITLE_MAX_LENGTH) {
+        return candidate;
+      }
+    }
+    return `${businessName} — Shop ${topCategories[0]}`;
+  }
+
+  return businessName || 'Online Store';
+}
+
+export interface OgabasseyStaticHomeMetadataMerchant {
+  site_description?: string | null;
+  site_title?: string | null;
+  social_media?: Record<string, string | null | undefined> | null;
+}
+
 export function buildOgabasseyStaticHomeMetadata(
-  robots: Metadata['robots']
+  robots: Metadata['robots'],
+  merchant?: OgabasseyStaticHomeMetadataMerchant | null
 ): Metadata {
   const other = mergeStorefrontSmartAppBannerOther(OGABASSEY_TEMPLATE_ID);
+  const customSiteTitle = merchant?.site_title?.trim();
+  const preferredTitle =
+    customSiteTitle && !isGenericOfficialStoreTitle(customSiteTitle)
+      ? customSiteTitle
+      : OGABASSEY_TITLE;
+  const customSiteDescription = merchant?.site_description?.trim();
+  const description = customSiteDescription
+    ? generateMetaDescription(customSiteDescription) || OGABASSEY_DESCRIPTION
+    : OGABASSEY_DESCRIPTION;
+  const twitterHandle =
+    getBrandMatchedTwitterHandle(
+      'Ogabassey',
+      merchant?.social_media?.twitter
+    ) ?? OGABASSEY_TWITTER_HANDLE;
+
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
-    fallback: 'OgaBassey',
-    title: OGABASSEY_TITLE,
+    fallback: 'Ogabassey',
+    title: preferredTitle,
   });
 
   return {
     metadataBase: new URL(OGABASSEY_URL),
     title: metadataTitle,
-    description: OGABASSEY_DESCRIPTION,
+    description,
     robots,
     keywords: [
       'Buy Smartphones in Nigeria',
@@ -34,11 +152,11 @@ export function buildOgabasseyStaticHomeMetadata(
       'PlayStation 5 Nigeria',
       'MacBook Nigeria',
       'Gadget Store Lagos',
-      'OgaBassey',
+      'Ogabassey',
       'Swap Phones Lagos',
     ],
-    applicationName: 'OgaBassey',
-    authors: [{ name: 'OgaBassey' }],
+    applicationName: 'Ogabassey',
+    authors: [{ name: 'Ogabassey' }],
     alternates: {
       canonical: OGABASSEY_URL,
       languages: {
@@ -48,25 +166,26 @@ export function buildOgabasseyStaticHomeMetadata(
     },
     openGraph: {
       title,
-      description: OGABASSEY_DESCRIPTION,
+      description,
       url: OGABASSEY_URL,
       type: 'website',
-      siteName: 'OgaBassey',
+      siteName: 'Ogabassey',
       images: [
         {
           url: OGABASSEY_SOCIAL_IMAGE_URL,
           width: 1440,
           height: 900,
-          alt: 'OgaBassey storefront preview',
+          alt: 'Ogabassey storefront preview',
         },
       ],
     },
     twitter: {
       card: 'summary_large_image',
       title,
-      description: OGABASSEY_DESCRIPTION,
+      description,
       images: [OGABASSEY_SOCIAL_IMAGE_URL],
-      site: OGABASSEY_TWITTER_HANDLE,
+      site: twitterHandle,
+      creator: twitterHandle,
     },
     icons: {
       icon: OGABASSEY_FAVICON_URL,

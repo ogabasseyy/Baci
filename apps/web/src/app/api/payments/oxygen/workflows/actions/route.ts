@@ -1,6 +1,7 @@
 import {
   oxygenEligibilityProgressHeader,
   oxygenRuntimeUnavailableCode,
+  oxygenSelfieBlockHeader,
 } from '@baci/shared/oxygen';
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
@@ -20,6 +21,11 @@ import {
   oxygenEligibilityReasonHeader,
   oxygenSnapshotForClient,
 } from '@/lib/payments/oxygen/eligibility-reason-contract';
+import {
+  OxygenExistingBvnPreflightError,
+  oxygenExistingBvnCode,
+  oxygenExistingBvnMessage,
+} from '@/lib/payments/oxygen/existing-bvn';
 import { readOxygenNinRetryStatus } from '@/lib/payments/oxygen/nin-retry-status';
 import {
   oxygenInvalidOtpCode,
@@ -96,7 +102,8 @@ export async function GET(request: NextRequest) {
         ...oxygenSnapshotForClient(
           snapshot,
           request.headers.get(oxygenEligibilityReasonHeader) === '1',
-          request.headers.get(oxygenEligibilityProgressHeader) === '1'
+          request.headers.get(oxygenEligibilityProgressHeader) === '1',
+          request.headers.get(oxygenSelfieBlockHeader) === '1'
         ),
         pending,
         ninAttemptStatus: await readOxygenNinRetryStatus(
@@ -216,7 +223,8 @@ export async function POST(request: NextRequest) {
         ...oxygenSnapshotForClient(
           snapshot,
           request.headers.get(oxygenEligibilityReasonHeader) === '1',
-          request.headers.get(oxygenEligibilityProgressHeader) === '1'
+          request.headers.get(oxygenEligibilityProgressHeader) === '1',
+          request.headers.get(oxygenSelfieBlockHeader) === '1'
         ),
         ninAttemptStatus: await readOxygenNinRetryStatus(userClient, snapshot),
       },
@@ -273,6 +281,20 @@ export async function POST(request: NextRequest) {
         {
           error: oxygenStatementRequiredMessage,
           code: oxygenStatementRequiredCode,
+        },
+        { status: 409, headers }
+      );
+    if (
+      input.submission.command.action === 'selfie_link' &&
+      (failure instanceof OxygenExistingBvnPreflightError ||
+        (failure instanceof OxygenProviderFailure &&
+          failure.outcome === 'rejected' &&
+          failure.code === oxygenExistingBvnCode))
+    )
+      return NextResponse.json(
+        {
+          error: oxygenExistingBvnMessage,
+          code: oxygenExistingBvnCode,
         },
         { status: 409, headers }
       );

@@ -647,4 +647,63 @@ describe('useCheckoutOrderSubmission', () => {
       expect(context.processing.isOrderInFlightRef.current).toBe(false);
     });
   });
+
+  it('switches payment method on a resumed empty-cart order via reuse instead of failing delivery prep', async () => {
+    document.cookie = 'csrf-token=test-csrf';
+    const fetchSpy = vi.fn().mockImplementation(async (url: string) => {
+      if (String(url).includes('/api/orders/reuse')) {
+        return Response.json({
+          order: {
+            id: 'order-1',
+            order_number: 'ORD-1',
+            total: 1000,
+            currency: 'NGN',
+            payment_method: 'paystack',
+            tracking_token: 'tracking-token',
+          },
+        });
+      }
+      if (String(url).includes('/api/payments/initialize')) {
+        return Response.json({
+          success: true,
+          authorization_url: 'https://paystack.example/pay',
+          reference: 'ref-1',
+        });
+      }
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const assign = vi.fn();
+    const originalLocation = window.location;
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: { ...originalLocation, assign },
+    });
+    try {
+      const context = createContext();
+      context.cart.checkoutCart = [];
+      context.resumed.preferredGateway = null;
+      context.resumed.order = {
+        ...resumedOrder,
+        tracking_token: 'tracking-token',
+      };
+      context.payment.session.method = 'paystack';
+
+      const { result } = renderHook(() => useCheckoutOrderSubmission(context));
+      await act(async () => result.current.handlePlaceOrder());
+
+      expect(prepareCheckoutOrderSubmission).not.toHaveBeenCalled();
+      expect(executeResumedDirectPayment).not.toHaveBeenCalled();
+      expect(fetchSpy).toHaveBeenCalledWith(
+        '/api/orders/reuse',
+        expect.objectContaining({ method: 'POST' })
+      );
+      expect(assign).toHaveBeenCalledWith('https://paystack.example/pay');
+    } finally {
+      Object.defineProperty(window, 'location', {
+        configurable: true,
+        value: originalLocation,
+      });
+    }
+  });
 });

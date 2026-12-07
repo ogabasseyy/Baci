@@ -272,3 +272,23 @@ it('auto-resumes without rendering the closed application launcher', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Continue application' }));
   expect(screen.queryByText(/Oxygen selected/)).not.toBeInTheDocument();
 });
+
+it('shows Choose another payment method in the closed fallback when enabled and hides it when blocked', () => {
+  const onChooseAnotherPaymentMethod = vi.fn();
+  const view = render(
+    <OxygenApplicationDialog
+      hostedOrigins={['https://payment.hydrogenpay.com']}
+      orderId="order-1"
+      merchantSlug="shop"
+      selfieOrigins={['https://staging.d1l1k5yxed9cvn.amplifyapp.com']}
+      onChooseAnotherPaymentMethod={onChooseAnotherPaymentMethod}
+    />
+  );
+
+  fireEvent.click(screen.getByRole('button', { name: 'Close application' }));
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Choose another payment method' })
+  );
+  expect(onChooseAnotherPaymentMethod).toHaveBeenCalledTimes(1);
+  view.unmount();
+});

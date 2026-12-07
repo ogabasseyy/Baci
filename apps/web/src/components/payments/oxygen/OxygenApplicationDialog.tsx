@@ -2,6 +2,8 @@
 
 import { X } from 'lucide-react';
 import { useContext, useEffect, useRef, useState } from 'react';
+import { checkoutStyles } from '@/components/storefront/shared/checkout-theme';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import {
   type OxygenJourneyStage,
   trackOxygenJourney,
@@ -40,6 +42,8 @@ export function OxygenApplicationDialog({
   hostedOrigins = [],
   embedded = false,
   onCompleted,
+  allowChooseAnotherPaymentMethod = false,
+  onChooseAnotherPaymentMethod,
 }: {
   orderId: string;
   merchantSlug?: string;
@@ -51,7 +55,27 @@ export function OxygenApplicationDialog({
   hostedOrigins?: readonly string[];
   embedded?: boolean;
   onCompleted?: () => void;
+  allowChooseAnotherPaymentMethod?: boolean;
+  onChooseAnotherPaymentMethod?: () => void;
 }) {
+  const merchant = useMerchantSafe();
+  const [canChooseFromSnapshot, setCanChooseFromSnapshot] = useState<
+    boolean | null
+  >(null);
+  const basePath =
+    merchant?.basePath ??
+    (merchantSlug ? `/${encodeURIComponent(merchantSlug)}` : '');
+  const checkoutReturnHref = orderId
+    ? `${basePath}/checkout?orderId=${encodeURIComponent(orderId)}`
+    : undefined;
+  const chooseAnotherPaymentMethod =
+    onChooseAnotherPaymentMethod ??
+    (allowChooseAnotherPaymentMethod && checkoutReturnHref
+      ? () => window.location.assign(checkoutReturnHref)
+      : undefined);
+  const canExitFromClosedFallback = Boolean(
+    chooseAnotherPaymentMethod && canChooseFromSnapshot !== false
+  );
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<OxygenJourneyStage>('loading');
   const inheritedOnCompleted = useContext(OxygenOrderConfirmationContext);
@@ -133,6 +157,15 @@ export function OxygenApplicationDialog({
           >
             Continue application
           </button>
+          {canExitFromClosedFallback && chooseAnotherPaymentMethod && (
+            <button
+              type="button"
+              className={`min-h-11 w-full rounded-lg border px-4 py-2 text-sm font-semibold ${checkoutStyles.outlineButton}`}
+              onClick={chooseAnotherPaymentMethod}
+            >
+              Choose another payment method
+            </button>
+          )}
         </div>
       )}
       <dialog
@@ -229,6 +262,12 @@ export function OxygenApplicationDialog({
                                 productAmount={productAmount}
                                 products={products}
                                 currency={currency}
+                                onChooseAnotherPaymentMethod={
+                                  chooseAnotherPaymentMethod
+                                }
+                                onCanChooseAnotherPaymentMethodChange={
+                                  setCanChooseFromSnapshot
+                                }
                                 onProgress={(value) => {
                                   stage.current = value;
                                   if (embedded) setChatStage(value);

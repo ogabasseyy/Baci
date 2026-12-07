@@ -7,14 +7,22 @@ export function OxygenWorkflowError({
   busy,
   capabilityUnavailable,
   statementLinkSent,
+  existingBvn = false,
   rateLimited = false,
   onRefresh,
+  onChooseAnotherPaymentMethod,
+  onViewOrders,
+  onContactSupport,
 }: {
   busy: boolean;
   capabilityUnavailable: boolean;
   statementLinkSent: boolean;
+  existingBvn?: boolean;
   rateLimited?: boolean;
   onRefresh: () => void;
+  onChooseAnotherPaymentMethod?: () => void;
+  onViewOrders?: () => void;
+  onContactSupport?: () => void;
 }) {
   const colors = useOxygenColors();
   return (
@@ -32,13 +40,15 @@ export function OxygenWorkflowError({
           textAlign: 'center',
         }}
       >
-        {statementLinkSent
-          ? 'Check your email'
-          : rateLimited
-            ? 'Please wait a moment'
-            : capabilityUnavailable
-              ? 'Oxygen is temporarily unavailable'
-              : 'We couldn’t confirm this step'}
+        {existingBvn
+          ? 'Verification can’t be completed here'
+          : statementLinkSent
+            ? 'Check your email'
+            : rateLimited
+              ? 'Please wait a moment'
+              : capabilityUnavailable
+                ? 'Oxygen is temporarily unavailable'
+                : 'We couldn’t confirm this step'}
       </Text>
       <Text
         style={{
@@ -48,18 +58,45 @@ export function OxygenWorkflowError({
           textAlign: 'center',
         }}
       >
-        {statementLinkSent
-          ? 'Oxygen emailed you instructions for bank-statement linking. Complete those steps, then return here to check your payment options.'
-          : rateLimited
-            ? 'You’ve checked several times in a row. Wait a minute before checking your saved progress again.'
-            : 'Check your saved progress before trying again. You don’t need to restart your application.'}
+        {existingBvn
+          ? 'Oxygen found an existing BVN profile that cannot finish selfie verification on this application. Choose another payment method or contact support.'
+          : statementLinkSent
+            ? 'Oxygen emailed you instructions for bank-statement linking. Complete those steps, then return here to check your payment options.'
+            : rateLimited
+              ? 'You’ve checked several times in a row. Wait a minute before checking your saved progress again.'
+              : 'Check your saved progress before trying again. You don’t need to restart your application.'}
       </Text>
       <OxygenActionFooter>
-        <OxygenButton
-          title={busy ? 'Checking your progress…' : 'Check for an update'}
-          loading={busy}
-          onPress={onRefresh}
-        />
+        {existingBvn ? (
+          <>
+            {onChooseAnotherPaymentMethod ? (
+              <OxygenButton
+                title="Choose another payment method"
+                onPress={onChooseAnotherPaymentMethod}
+              />
+            ) : null}
+            {onViewOrders ? (
+              <OxygenButton
+                title="View my orders"
+                secondary
+                onPress={onViewOrders}
+              />
+            ) : null}
+            {onContactSupport ? (
+              <OxygenButton
+                title="Contact support"
+                secondary
+                onPress={onContactSupport}
+              />
+            ) : null}
+          </>
+        ) : (
+          <OxygenButton
+            title={busy ? 'Checking your progress…' : 'Check for an update'}
+            loading={busy}
+            onPress={onRefresh}
+          />
+        )}
       </OxygenActionFooter>
     </View>
   );

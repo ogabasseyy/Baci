@@ -26,12 +26,21 @@ const kyc = {
   address_status: 'NOT_DONE',
 } as const;
 
-it('guides the customer to check email and spam/junk for bank-statement linking when eligibility is pending with bank_status NOT_DONE', async () => {
+it('guides the customer to check email and spam/junk for bank-statement linking when eligibility becomes pending with bank_status NOT_DONE', async () => {
   vi.useFakeTimers();
   try {
     const submit = vi.fn().mockResolvedValue(true);
+    const initialBankSnapshot: OxygenRuntimeSnapshot = {
+      ...base,
+      state: {
+        ...base.state,
+        kyc: { ...kyc, selfie_status: 'DONE', bank_status: 'NOT_DONE' },
+        eligibilityStatus: undefined,
+      },
+    };
     const pendingBankSnapshot: OxygenRuntimeSnapshot = {
       ...base,
+      version: base.version + 1,
       state: {
         ...base.state,
         kyc: { ...kyc, selfie_status: 'DONE', bank_status: 'NOT_DONE' },
@@ -39,6 +48,16 @@ it('guides the customer to check email and spam/junk for bank-statement linking 
       },
     };
     const view = render(
+      <OxygenGuidedVerification
+        snapshot={initialBankSnapshot}
+        busy={false}
+        error=""
+        submit={submit}
+      />
+    );
+    await vi.advanceTimersByTimeAsync(0);
+    expect(submit).toHaveBeenCalledTimes(1);
+    view.rerender(
       <OxygenGuidedVerification
         snapshot={pendingBankSnapshot}
         busy={false}
@@ -53,9 +72,8 @@ it('guides the customer to check email and spam/junk for bank-statement linking 
     expect(
       screen.getByText(/bank-statement linking instructions/i)
     ).toBeVisible();
-    await vi.advanceTimersByTimeAsync(0);
-    expect(submit).toHaveBeenCalledTimes(1);
     for (let i = 0; i < 2; i += 1) {
+      await vi.advanceTimersByTimeAsync(20_000);
       view.rerender(
         <OxygenGuidedVerification
           snapshot={{
@@ -68,20 +86,7 @@ it('guides the customer to check email and spam/junk for bank-statement linking 
           submit={submit}
         />
       );
-      await vi.advanceTimersByTimeAsync(20_000);
     }
-    view.rerender(
-      <OxygenGuidedVerification
-        snapshot={{
-          ...pendingBankSnapshot,
-          version: pendingBankSnapshot.version + 3,
-          state: { ...pendingBankSnapshot.state },
-        }}
-        busy={false}
-        error=""
-        submit={submit}
-      />
-    );
     expect(submit).toHaveBeenCalledTimes(3);
     expect(
       screen.getByRole('heading', { name: 'Check your email from Oxygen' })
@@ -91,6 +96,22 @@ it('guides the customer to check email and spam/junk for bank-statement linking 
       screen.getByRole('button', { name: 'Check for an update' })
     ).toBeVisible();
     expect(screen.queryByText('This is taking a little longer')).toBeNull();
+
+    submit.mockClear();
+    view.unmount();
+    render(
+      <OxygenGuidedVerification
+        snapshot={pendingBankSnapshot}
+        busy={false}
+        error=""
+        submit={submit}
+      />
+    );
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(submit).not.toHaveBeenCalled();
+    expect(
+      screen.getByRole('button', { name: 'Check for an update' })
+    ).toBeVisible();
   } finally {
     vi.useRealTimers();
   }

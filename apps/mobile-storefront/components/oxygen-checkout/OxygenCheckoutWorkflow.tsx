@@ -51,8 +51,13 @@ export function OxygenCheckoutWorkflow({
   const [selfieRetryAttempt, setSelfieRetryAttempt] = useState(0);
   const capabilityUnavailable =
     Boolean(workflow.controller) && !capabilities && !workflow.busy;
+  const existingBvn =
+    workflow.error?.code === 'existing_bvn' ||
+    (workflow.snapshot?.selfieBlock === 'existing_bvn' &&
+      workflow.snapshot.state.kyc?.selfie_status !== 'DONE');
   const showRecovery =
     Boolean(workflow.error) ||
+    existingBvn ||
     capabilityUnavailable ||
     refreshing === 'recovery';
   const statementLinkSent = workflow.error?.code === 'statement_link_sent';
@@ -147,6 +152,7 @@ export function OxygenCheckoutWorkflow({
           : undefined;
       const canRetrySelfieLink =
         showRecovery &&
+        !existingBvn &&
         previousErrorStatus !== 409 &&
         previousErrorStatus !== 429 &&
         Boolean(state?.capabilities) &&
@@ -190,11 +196,15 @@ export function OxygenCheckoutWorkflow({
             busy={workflow.busy || Boolean(refreshing)}
             capabilityUnavailable={capabilityUnavailable}
             statementLinkSent={statementLinkSent}
+            existingBvn={existingBvn}
             rateLimited={
               workflow.error instanceof OxygenClientError &&
               workflow.error.status === 429
             }
             onRefresh={() => void refresh()}
+            onChooseAnotherPaymentMethod={() => router.replace('/checkout')}
+            onViewOrders={() => router.push('/orders')}
+            onContactSupport={() => router.push('/faq')}
           />
         ) : null}
         {completion ? (

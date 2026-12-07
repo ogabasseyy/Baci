@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { oxygenExistingBvnMessage } from '@/lib/payments/oxygen/existing-bvn';
 import { trackOxygenJourney } from '@/lib/payments/oxygen/journey-events';
 import { OxygenPaymentOriginUnverifiedError } from '@/lib/payments/oxygen/payment-origin-error';
 import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
@@ -109,6 +110,15 @@ export function useOxygenProvider(orderId: string) {
       !canReplaceQueuedAddress(snapshot)
     )
       return false;
+    if (
+      command.action === 'selfie_link' &&
+      snapshot.selfieBlock === 'existing_bvn'
+    ) {
+      setSafeSelfieRetry(false);
+      setErrorAction('selfie_link');
+      setError(oxygenExistingBvnMessage);
+      return false;
+    }
     if (oxygenPendingActionBlocked(snapshot, command.action)) {
       setError('Complete the previous step first.');
       return false;
@@ -228,7 +238,7 @@ export function useOxygenProvider(orderId: string) {
       if (alive.current && requestScope === scope.current) {
         setSafeSelfieRetry(
           command.action === 'selfie_link' &&
-            mayRetryFailedSelfie(snapshot, recovered)
+            mayRetryFailedSelfie(snapshot, recovered, failure)
         );
         setErrorAction(command.action);
         setError(oxygenSubmitErrorMessage(failure, command.action, recovered));

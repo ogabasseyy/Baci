@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -809,4 +809,45 @@ it('does not render OxygenApplicationDialog for already-settled paid orders with
   render(checkout);
   expect(screen.queryByText(/Plan amount:/i)).toBeNull();
   expect(screen.getByText(/already been completed/i)).toBeVisible();
+});
+
+it('navigates back to storefront checkout with orderId from the dialog-closed fallback', async () => {
+  const assign = vi.fn();
+  const originalLocation = window.location;
+  const originalShowModal = HTMLDialogElement.prototype.showModal;
+  const originalClose = HTMLDialogElement.prototype.close;
+  HTMLDialogElement.prototype.showModal = function () {
+    this.setAttribute('open', '');
+  };
+  HTMLDialogElement.prototype.close = function () {
+    this.removeAttribute('open');
+    this.dispatchEvent(new Event('close'));
+  };
+  Object.defineProperty(window, 'location', {
+    configurable: true,
+    value: { ...originalLocation, assign },
+  });
+  try {
+    const checkout = await OxygenStorefrontCheckout({
+      orderId: id,
+      merchantId: 'merchant',
+      merchantSlug: 'shop',
+    });
+    render(checkout);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close application' }));
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Choose another payment method' })
+    );
+    expect(assign).toHaveBeenCalledWith(
+      `/shop/checkout?orderId=${encodeURIComponent(id)}`
+    );
+  } finally {
+    Object.defineProperty(window, 'location', {
+      configurable: true,
+      value: originalLocation,
+    });
+    HTMLDialogElement.prototype.showModal = originalShowModal;
+    HTMLDialogElement.prototype.close = originalClose;
+  }
 });

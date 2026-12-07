@@ -287,3 +287,24 @@ it.each([
   });
   expect(fetcher).toHaveBeenCalledTimes(1);
 });
+
+it.each([
+  ['selfie', 400, 'BVN already exists', 'OXYGEN_EXISTING_BVN'],
+  ['selfie', 400, '  bvn   already exists! ', 'OXYGEN_EXISTING_BVN'],
+  ['kyc', 400, 'BVN already exists', undefined],
+  ['selfie', 500, 'BVN already exists', undefined],
+] as const)('classifies %s HTTP %s "%s" with code %s', async (operation, status, message, expectedCode) => {
+  const fetcher = vi
+    .fn()
+    .mockResolvedValue(Response.json({ message }, { status }));
+  const provider = createOxygenProvider({
+    environment: 'staging',
+    token: async () => 'private',
+    fetch: fetcher,
+  });
+  await expect(provider.call(operation, {})).rejects.toMatchObject({
+    outcome: status >= 500 ? 'indeterminate' : 'rejected',
+    code: expectedCode,
+  });
+  expect(fetcher).toHaveBeenCalledTimes(1);
+});

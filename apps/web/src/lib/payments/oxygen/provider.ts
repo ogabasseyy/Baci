@@ -4,6 +4,10 @@ import {
   oxygenActiveLoanCode,
   oxygenStatementRequiredCode,
 } from './booking-rejection';
+import {
+  oxygenExistingBvnCode,
+  oxygenExistingBvnRejection,
+} from './existing-bvn';
 import { oxygenInvalidOtpCode } from './otp-rejection';
 import {
   oxygenDiagnostic,
@@ -15,7 +19,10 @@ import {
   oxygenProviderOrigins,
 } from './runtime-configuration';
 import type { OxygenRuntimeRpc } from './runtime-service';
-import { oxygenStatementLinkSentCode } from './statement-linking';
+import {
+  oxygenStatementLinkSentCode,
+  oxygenStatementLinkSentRejection,
+} from './statement-linking';
 import { OxygenTransportError } from './transport';
 
 const paths = {
@@ -48,7 +55,8 @@ export class OxygenProviderFailure extends Error {
       | typeof oxygenActiveLoanCode
       | typeof oxygenStatementRequiredCode
       | typeof oxygenStatementLinkSentCode
-      | typeof oxygenInvalidOtpCode,
+      | typeof oxygenInvalidOtpCode
+      | typeof oxygenExistingBvnCode,
     public readonly diagnostic?: OxygenProviderDiagnostic
   ) {
     super('Oxygen request could not be confirmed');
@@ -194,16 +202,14 @@ export function createOxygenProvider(deps: {
             diagnostic.outcome === 'rejected' &&
             diagnostic.providerMessage ===
               'User does not have a valid statement and user has option to add another bank';
-          const statementLinkSent =
-            operation === 'eligibility' &&
-            diagnostic.httpStatus === 400 &&
-            diagnostic.outcome === 'rejected' &&
-            diagnostic.providerMessage
-              ?.trim()
-              .replace(/\s+/g, ' ')
-              .replace(/[.!?]+$/, '')
-              .toLowerCase() ===
-              'we have sent the account linking details to link your account to your email';
+          const statementLinkSent = oxygenStatementLinkSentRejection({
+            ...diagnostic,
+            operation,
+          });
+          const existingBvn = oxygenExistingBvnRejection({
+            ...diagnostic,
+            operation,
+          });
           const activeLoan =
             operation === 'book' &&
             diagnostic.httpStatus === 400 &&
@@ -226,7 +232,9 @@ export function createOxygenProvider(deps: {
                   ? oxygenStatementLinkSentCode
                   : invalidOtp
                     ? oxygenInvalidOtpCode
-                    : undefined,
+                    : existingBvn
+                      ? oxygenExistingBvnCode
+                      : undefined,
             diagnostic
           );
         }

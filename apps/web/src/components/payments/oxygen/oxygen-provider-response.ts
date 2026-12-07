@@ -5,6 +5,10 @@ import {
   oxygenStatementRequiredMessage,
 } from '@/lib/payments/oxygen/booking-rejection';
 import {
+  oxygenExistingBvnCode,
+  oxygenExistingBvnMessage,
+} from '@/lib/payments/oxygen/existing-bvn';
+import {
   oxygenInvalidOtpCode,
   oxygenInvalidOtpMessage,
 } from '@/lib/payments/oxygen/otp-rejection';
@@ -20,6 +24,7 @@ import {
 export class SignInRequired extends Error {}
 export class OxygenRateLimitError extends Error {}
 export class OxygenInvalidOtpError extends Error {}
+export class OxygenExistingBvnError extends Error {}
 export const oxygenRateLimitMessage =
   'Please wait a moment before trying again.';
 export async function decodeOxygenResponse(
@@ -58,6 +63,13 @@ export async function decodeOxygenResponse(
       body.code === oxygenStatementRequiredCode
     )
       throw new Error(oxygenStatementRequiredMessage);
+    if (
+      typeof body === 'object' &&
+      body !== null &&
+      'code' in body &&
+      body.code === oxygenExistingBvnCode
+    )
+      throw new OxygenExistingBvnError(oxygenExistingBvnMessage);
     if (
       typeof body === 'object' &&
       body !== null &&

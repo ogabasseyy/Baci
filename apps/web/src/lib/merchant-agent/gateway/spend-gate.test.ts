@@ -127,5 +127,48 @@ describe('spend-gate', () => {
       allowed: false,
       code: 'SPEND_CHECK_UNAVAILABLE',
     });
+
+    const rpcReplay = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          allowed: false,
+          reservation_id: 'res-1',
+          billing_policy: 'baci_funded',
+          reason: 'already_executed',
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          allowed: false,
+          reservation_id: 'res-2',
+          billing_policy: 'baci_funded',
+          reason: 'in_progress',
+        },
+        error: null,
+      });
+    expect(
+      await reserveMerchantAgentSpend(makeCtx(rpcReplay), {
+        checkpoint: 'capability',
+        estimatedCostMicros: 1_000,
+        idempotencyKey: 'k1',
+      })
+    ).toMatchObject({
+      allowed: false,
+      code: 'IDEMPOTENT_REPLAY_ALREADY_EXECUTED',
+      reservationId: 'res-1',
+    });
+    expect(
+      await reserveMerchantAgentSpend(makeCtx(rpcReplay), {
+        checkpoint: 'capability',
+        estimatedCostMicros: 1_000,
+        idempotencyKey: 'k2',
+      })
+    ).toMatchObject({
+      allowed: false,
+      code: 'IDEMPOTENT_REPLAY_IN_PROGRESS',
+      reservationId: 'res-2',
+    });
   });
 });

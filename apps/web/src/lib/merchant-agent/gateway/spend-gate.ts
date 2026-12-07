@@ -25,8 +25,11 @@ export type SpendReservationResult =
         | 'BUDGET_EXCEEDED'
         | 'EMERGENCY_KILL_SWITCH'
         | 'BYOK_KEY_REQUIRED'
+        | 'IDEMPOTENT_REPLAY_ALREADY_EXECUTED'
+        | 'IDEMPOTENT_REPLAY_IN_PROGRESS'
         | 'SPEND_CHECK_UNAVAILABLE';
       billingPolicy?: BillingPolicy;
+      reservationId?: string;
       message: string;
     };
 
@@ -164,18 +167,27 @@ export async function reserveMerchantAgentSpend(
       ? 'EMERGENCY_KILL_SWITCH'
       : row.reason === 'byok_required'
         ? 'BYOK_KEY_REQUIRED'
-        : 'BUDGET_EXCEEDED';
+        : row.reason === 'already_executed'
+          ? 'IDEMPOTENT_REPLAY_ALREADY_EXECUTED'
+          : row.reason === 'in_progress'
+            ? 'IDEMPOTENT_REPLAY_IN_PROGRESS'
+            : 'BUDGET_EXCEEDED';
 
   return {
     allowed: false,
     code,
     billingPolicy: row.billing_policy,
+    ...(row.reservation_id ? { reservationId: row.reservation_id } : {}),
     message:
       code === 'EMERGENCY_KILL_SWITCH'
         ? 'Merchant AI assistant is temporarily paused by platform controls.'
         : code === 'BYOK_KEY_REQUIRED'
           ? 'Merchant-funded policy requires a valid BYOK provider key.'
-          : 'Monthly AI budget limit reached for this store.',
+          : code === 'IDEMPOTENT_REPLAY_ALREADY_EXECUTED'
+            ? 'This idempotency key was already executed and cannot be re-run.'
+            : code === 'IDEMPOTENT_REPLAY_IN_PROGRESS'
+              ? 'An execution with this idempotency key is already in progress.'
+              : 'Monthly AI budget limit reached for this store.',
   };
 }
 

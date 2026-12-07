@@ -43,8 +43,8 @@ ALTER TABLE private.merchant_agent_spend_reservations ENABLE ROW LEVEL SECURITY;
 CREATE INDEX IF NOT EXISTS idx_merchant_agent_spend_res_merchant_status
   ON private.merchant_agent_spend_reservations (merchant_id, status, expires_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_merchant_agent_spend_res_idem
-  ON private.merchant_agent_spend_reservations (merchant_id, checkpoint, idempotency_key)
-  WHERE idempotency_key IS NOT NULL;
+  ON private.merchant_agent_spend_reservations (merchant_id, user_id, checkpoint, idempotency_key)
+  WHERE idempotency_key IS NOT NULL AND status <> 'released';
 
 -- 4. Foundational Transactional Domain Event Outbox
 CREATE TABLE IF NOT EXISTS private.merchant_agent_domain_outbox (
@@ -124,7 +124,7 @@ DECLARE
   v_policy private.merchant_agent_spend_policies%ROWTYPE;
   v_month_start date := date_trunc('month', pg_catalog.now())::date;
   v_expired_micros bigint := 0;
-  v_existing_id uuid;
+  v_existing private.merchant_agent_spend_reservations%ROWTYPE;
   v_new_id uuid;
   v_remaining bigint;
 BEGIN
@@ -153,27 +153,6 @@ BEGIN
   FROM private.merchant_agent_spend_policies
   WHERE merchant_id = p_merchant_id
   FOR UPDATE;
-
-  IF p_idempotency_key IS NOT NULL THEN
-    SELECT r.id
-    INTO v_existing_id
-    FROM private.merchant_agent_spend_reservations AS r
-    WHERE r.merchant_id = p_merchant_id
-      AND r.checkpoint = p_checkpoint
-      AND r.idempotency_key = p_idempotency_key
-      AND r.user_id = v_actor;
-    IF v_existing_id IS NOT NULL THEN
-      RETURN pg_catalog.jsonb_build_object(
-        'allowed', true,
-        'reservation_id', v_existing_id,
-        'billing_policy', v_policy.billing_policy,
-        'remaining_micros', GREATEST(
-          v_policy.monthly_budget_micros - v_policy.monthly_spent_micros - v_policy.monthly_reserved_micros,
-          0
-        )
-      );
-    END IF;
-  END IF;
 
   -- Roll over monthly counters when entering a new calendar month.
   IF v_policy.period_start < v_month_start THEN
@@ -215,12 +194,36 @@ BEGIN
     );
   END IF;
 
-  IF p_checkpoint = 'inference' AND v_policy.billing_policy = 'merchant_funded' THEN
+  IF v_policy.billing_policy = 'merchant_funded'
+     AND (p_checkpoint = 'inference' OR p_estimated_micros > 0) THEN
     RETURN pg_catalog.jsonb_build_object(
       'allowed', false,
       'billing_policy', v_policy.billing_policy,
       'reason', 'byok_required'
     );
+  END IF;
+
+  IF p_idempotency_key IS NOT NULL THEN
+    SELECT *
+    INTO v_existing
+    FROM private.merchant_agent_spend_reservations AS r
+    WHERE r.merchant_id = p_merchant_id
+      AND r.user_id = v_actor
+      AND r.checkpoint = p_checkpoint
+      AND r.idempotency_key = p_idempotency_key
+      AND r.status <> 'released'
+    LIMIT 1;
+    IF FOUND THEN
+      RETURN pg_catalog.jsonb_build_object(
+        'allowed', false,
+        'reservation_id', v_existing.id,
+        'billing_policy', v_policy.billing_policy,
+        'reason', CASE
+          WHEN v_existing.status = 'reconciled' THEN 'already_executed'
+          ELSE 'in_progress'
+        END
+      );
+    END IF;
   END IF;
 
   IF v_policy.monthly_spent_micros + v_policy.monthly_reserved_micros + p_estimated_micros > v_policy.monthly_budget_micros THEN
@@ -319,6 +322,10 @@ BEGIN
     RETURN pg_catalog.jsonb_build_object('reconciled', true, 'already_finalized', true);
   END IF;
 
+  IF NOT p_release AND p_actual_micros > v_res.reserved_micros THEN
+    RAISE EXCEPTION 'actual_exceeds_reserved' USING ERRCODE = '22023';
+  END IF;
+
   UPDATE private.merchant_agent_spend_reservations
   SET status = CASE WHEN p_release THEN 'released' ELSE 'reconciled' END,
       actual_micros = CASE WHEN p_release THEN 0 ELSE p_actual_micros END,
@@ -415,4 +422,69 @@ ALTER FUNCTION public.emit_merchant_agent_outbox_event(uuid, uuid, text, integer
 REVOKE ALL ON FUNCTION public.emit_merchant_agent_outbox_event(uuid, uuid, text, integer, text, text, text, integer, text, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.emit_merchant_agent_outbox_event(uuid, uuid, text, integer, text, text, text, integer, text, jsonb)
+  TO authenticated;
+
+-- 8. RPC: Server-side approval & capability_version verification for gateway executions
+CREATE OR REPLACE FUNCTION public.verify_merchant_agent_approval_for_gateway(
+  p_merchant_id uuid,
+  p_approval_id uuid,
+  p_capability_id text,
+  p_expected_version integer
+) RETURNS jsonb
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_actor uuid := (SELECT auth.uid());
+  v_row private.merchant_agent_approvals%ROWTYPE;
+BEGIN
+  IF v_actor IS NULL THEN
+    RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
+  END IF;
+  IF p_merchant_id IS NULL OR p_approval_id IS NULL OR p_capability_id IS NULL THEN
+    RAISE EXCEPTION 'invalid_arguments' USING ERRCODE = '22023';
+  END IF;
+  IF NOT private.is_merchant_agent_actor_authorized(v_actor, p_merchant_id) THEN
+    RAISE EXCEPTION 'insufficient_privilege' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT *
+  INTO v_row
+  FROM private.merchant_agent_approvals
+  WHERE id = p_approval_id
+    AND merchant_id = p_merchant_id;
+
+  IF NOT FOUND THEN
+    RETURN pg_catalog.jsonb_build_object('valid', false, 'reason', 'not_found');
+  END IF;
+  IF v_row.tool_name IS DISTINCT FROM p_capability_id THEN
+    RETURN pg_catalog.jsonb_build_object('valid', false, 'reason', 'capability_mismatch');
+  END IF;
+  IF v_row.capability_version IS DISTINCT FROM p_expected_version THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'valid', false,
+      'reason', 'version_mismatch',
+      'bound_version', v_row.capability_version
+    );
+  END IF;
+  IF v_row.status <> 'pending' THEN
+    RETURN pg_catalog.jsonb_build_object('valid', false, 'reason', 'invalid_status');
+  END IF;
+  IF v_row.expires_at <= pg_catalog.clock_timestamp() THEN
+    RETURN pg_catalog.jsonb_build_object('valid', false, 'reason', 'expired');
+  END IF;
+
+  RETURN pg_catalog.jsonb_build_object(
+    'valid', true,
+    'approval_id', v_row.id,
+    'capability_version', v_row.capability_version
+  );
+END;
+$$;
+ALTER FUNCTION public.verify_merchant_agent_approval_for_gateway(uuid, uuid, text, integer) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.verify_merchant_agent_approval_for_gateway(uuid, uuid, text, integer)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.verify_merchant_agent_approval_for_gateway(uuid, uuid, text, integer)
   TO authenticated;

@@ -84,6 +84,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       capabilityVersion: 1,
       outputPolicy: 'full',
       spendReconciled: true,
+      outboxEmitted: true,
       data: { approvalId: 'ap-1' },
     });
     expect(onSideEffectStarted).toHaveBeenCalledTimes(1);
@@ -182,7 +183,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     );
   });
 
-  it('returns OUTBOX_EMISSION_FAILED instead of ok:true when outbox emission fails and flags spendReconciled:false on reconcile error', async () => {
+  it('surfaces outboxEmitted:false without returning ok:false (preventing duplicate retries) and reconciles metered actual cost', async () => {
     const rpcOutboxFail = vi
       .fn()
       .mockResolvedValueOnce({
@@ -200,6 +201,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     const outboxFailRes = await executeCapability(makeCtx(rpcOutboxFail), {
       capabilityId: 'proposePaymentReminder',
       surface: 'admin_assistant',
+      resolveActualCostMicros: () => 400,
       outboxEvent: {
         eventType: 'merchant_agent.approval.proposed',
         aggregateType: 'order',
@@ -209,9 +211,20 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       execute: async () => ({ approvalId: 'ap-3' }),
     });
     expect(outboxFailRes).toMatchObject({
-      ok: false,
-      code: 'OUTBOX_EMISSION_FAILED',
+      ok: true,
+      spendReconciled: true,
+      outboxEmitted: false,
+      outboxError: 'outbox down',
     });
+    expect(rpcOutboxFail).toHaveBeenNthCalledWith(
+      2,
+      'reconcile_merchant_agent_spend',
+      expect.objectContaining({
+        p_reservation_id: 'res-cap-3',
+        p_actual_micros: 400,
+        p_release: false,
+      })
+    );
 
     const rpcReconcileFail = vi
       .fn()
@@ -240,6 +253,67 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     expect(reconcileFailRes).toMatchObject({
       ok: true,
       spendReconciled: false,
+      outboxEmitted: true,
     });
+  });
+
+  it('rejects undeclared outbox event types, forged approvals, and already_executed idempotency replays before execute runs', async () => {
+    const rpc = vi.fn();
+    const execute = vi.fn();
+
+    const undeclared = await executeCapability(makeCtx(rpc), {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      outboxEvent: {
+        eventType: 'finance.payout_bank.changed',
+        aggregateType: 'order',
+        resolveAggregateId: () => 'ap-1',
+        resolvePayload: () => ({}),
+      },
+      execute,
+    });
+    expect(undeclared).toMatchObject({
+      ok: false,
+      code: 'UNDECLARED_OUTBOX_EVENT',
+    });
+    expect(execute).not.toHaveBeenCalled();
+
+    const rpcForged = vi.fn().mockResolvedValueOnce({
+      data: { valid: false, reason: 'not_found' },
+      error: null,
+    });
+    const forged = await executeCapability(makeCtx(rpcForged), {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      approvalId: '99999999-9999-4999-8999-999999999999',
+      approvedCapabilityVersion: 1,
+      execute,
+    });
+    expect(forged).toMatchObject({
+      ok: false,
+      code: 'APPROVAL_VERIFICATION_FAILED',
+    });
+    expect(execute).not.toHaveBeenCalled();
+
+    const rpcReplay = vi.fn().mockResolvedValueOnce({
+      data: {
+        allowed: false,
+        reservation_id: 'res-old',
+        billing_policy: 'baci_funded',
+        reason: 'already_executed',
+      },
+      error: null,
+    });
+    const replay = await executeCapability(makeCtx(rpcReplay), {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      idempotencyKey: 'idem-1',
+      execute,
+    });
+    expect(replay).toMatchObject({
+      ok: false,
+      code: 'IDEMPOTENT_REPLAY_ALREADY_EXECUTED',
+    });
+    expect(execute).not.toHaveBeenCalled();
   });
 });

@@ -19,12 +19,18 @@ export interface GatewayExecutionRequest<TResult> {
   branchId?: string | null;
   stepUpVerifiedAtMs?: number | null;
   scopedOAuthVerified?: boolean;
-  /** Approval record ID when executing an approval-gated capability. */
+  /** Server-sealed approval ID verified against private.merchant_agent_approvals before execution. */
   approvalId?: string | null;
   approvedCapabilityVersion?: number;
   idempotencyKey?: string;
   onSideEffectStarted?: () => void;
-  /** Optional outbox event metadata emitted after successful execution. */
+  /** Optional actual metered cost resolver (clamped to [0, descriptor.estimatedCostMicros]). */
+  resolveActualCostMicros?: (result: TResult) => number;
+  /**
+   * Optional post-commit outbox event metadata (must match descriptor.emitsEvents).
+   * Note: for strict single-transaction atomicity, SQL RPCs should insert directly
+   * into private.merchant_agent_domain_outbox within their own DB transaction.
+   */
   outboxEvent?: {
     eventType: string;
     aggregateType: string;
@@ -41,6 +47,8 @@ export type GatewayExecutionResult<TResult> =
       capabilityVersion: number;
       outputPolicy: DataExposurePolicy;
       spendReconciled: boolean;
+      outboxEmitted: boolean;
+      outboxError?: string;
       data: TResult;
     }
   | {
@@ -52,23 +60,69 @@ export type GatewayExecutionResult<TResult> =
         | 'STEP_UP_AUTH_REQUIRED'
         | 'SCOPED_OAUTH_REQUIRED'
         | 'APPROVAL_REQUIRED'
+        | 'APPROVAL_VERIFICATION_FAILED'
         | 'CAPABILITY_VERSION_REQUIRED'
         | 'CAPABILITY_VERSION_MISMATCH'
+        | 'UNDECLARED_OUTBOX_EVENT'
         | 'BUDGET_EXCEEDED'
         | 'EMERGENCY_KILL_SWITCH'
         | 'BYOK_KEY_REQUIRED'
-        | 'SPEND_CHECK_UNAVAILABLE'
-        | 'OUTBOX_EMISSION_FAILED';
+        | 'IDEMPOTENT_REPLAY_ALREADY_EXECUTED'
+        | 'IDEMPOTENT_REPLAY_IN_PROGRESS'
+        | 'SPEND_CHECK_UNAVAILABLE';
       message: string;
       deepLinkPath?: string;
     };
 
+async function verifyApprovalServerSide(
+  ctx: MerchantAgentAuthContext,
+  approvalId: string,
+  capability: CapabilityDescriptor
+): Promise<
+  | { valid: true }
+  | {
+      valid: false;
+      code: 'APPROVAL_VERIFICATION_FAILED' | 'CAPABILITY_VERSION_MISMATCH';
+      message: string;
+    }
+> {
+  const { data, error } = await ctx.supabase.rpc(
+    'verify_merchant_agent_approval_for_gateway',
+    {
+      p_merchant_id: ctx.merchantId,
+      p_approval_id: approvalId,
+      p_capability_id: capability.id,
+      p_expected_version: capability.version,
+    }
+  );
+  if (error) {
+    return {
+      valid: false,
+      code: 'APPROVAL_VERIFICATION_FAILED',
+      message: 'Could not verify approval record server-side.',
+    };
+  }
+  const row = (data ?? {}) as { valid?: boolean; reason?: string };
+  if (row.valid === true) return { valid: true };
+  if (row.reason === 'version_mismatch') {
+    return {
+      valid: false,
+      code: 'CAPABILITY_VERSION_MISMATCH',
+      message: `Stored approval version does not match capability "${capability.id}" v${capability.version}.`,
+    };
+  }
+  return {
+    valid: false,
+    code: 'APPROVAL_VERIFICATION_FAILED',
+    message: `Approval "${approvalId}" failed server-side verification (${row.reason ?? 'invalid'}).`,
+  };
+}
+
 /**
  * Universal Capability Execution Gateway.
- * Enforces identical per-surface permissions, step-up auth, capability version
- * binding, Checkpoint 2 spend limits, side-effect signaling, and outbox events
- * across all Baci surfaces (admin_interactive, admin_assistant, external_mcp,
- * voice_assistant, automation).
+ * Enforces per-surface permissions, step-up auth, DB-backed approval & capability
+ * version verification, Checkpoint 2 spend/idempotency gates, metered cost
+ * reconciliation, and declared post-commit outbox emission.
  */
 export async function executeCapability<TResult>(
   ctx: MerchantAgentAuthContext,
@@ -80,6 +134,17 @@ export async function executeCapability<TResult>(
       ok: false,
       code: 'UNKNOWN_CAPABILITY',
       message: `Unknown capability "${request.capabilityId}".`,
+    };
+  }
+
+  if (
+    request.outboxEvent &&
+    !descriptor.emitsEvents.includes(request.outboxEvent.eventType)
+  ) {
+    return {
+      ok: false,
+      code: 'UNDECLARED_OUTBOX_EVENT',
+      message: `Event "${request.outboxEvent.eventType}" is not declared in "${descriptor.id}.emitsEvents".`,
     };
   }
 
@@ -100,6 +165,21 @@ export async function executeCapability<TResult>(
       message: decision.message,
       ...(decision.deepLinkPath ? { deepLinkPath: decision.deepLinkPath } : {}),
     };
+  }
+
+  if (typeof request.approvalId === 'string' && request.approvalId.trim()) {
+    const verified = await verifyApprovalServerSide(
+      ctx,
+      request.approvalId.trim(),
+      descriptor
+    );
+    if (!verified.valid) {
+      return {
+        ok: false,
+        code: verified.code,
+        message: verified.message,
+      };
+    }
   }
 
   const isMutatingOrProposal =
@@ -151,9 +231,16 @@ export async function executeCapability<TResult>(
 
   let spendReconciled = true;
   if (reservationId !== 'zero-cost') {
+    const rawActual = request.resolveActualCostMicros
+      ? request.resolveActualCostMicros(data)
+      : descriptor.estimatedCostMicros;
+    const boundedActual = Math.min(
+      descriptor.estimatedCostMicros,
+      Math.max(0, Math.trunc(Number.isFinite(rawActual) ? rawActual : 0))
+    );
     spendReconciled = await reconcileMerchantAgentSpend(ctx, {
       reservationId,
-      actualCostMicros: descriptor.estimatedCostMicros,
+      actualCostMicros: boundedActual,
     });
     if (!spendReconciled) {
       logger.warn({
@@ -165,6 +252,8 @@ export async function executeCapability<TResult>(
     }
   }
 
+  let outboxEmitted = true;
+  let outboxError: string | undefined;
   if (request.outboxEvent) {
     const outboxResult = await emitMerchantAgentOutboxEvent(ctx, {
       eventType: request.outboxEvent.eventType,
@@ -178,19 +267,15 @@ export async function executeCapability<TResult>(
       payload: request.outboxEvent.resolvePayload(data),
     });
     if (!outboxResult.emitted) {
+      outboxEmitted = false;
+      outboxError = outboxResult.error;
       logger.error({
-        message: 'Merchant agent domain outbox emission failed',
+        message: 'Post-commit merchant agent domain outbox emission failed',
         merchantId: ctx.merchantId,
         capabilityId: descriptor.id,
         eventType: request.outboxEvent.eventType,
         error: outboxResult.error,
       });
-      return {
-        ok: false,
-        code: 'OUTBOX_EMISSION_FAILED',
-        message:
-          'Action completed locally but domain event recording failed. Please verify state before retrying.',
-      };
     }
   }
 
@@ -200,6 +285,8 @@ export async function executeCapability<TResult>(
     capabilityVersion: descriptor.version,
     outputPolicy: decision.policy.outputPolicy,
     spendReconciled,
+    outboxEmitted,
+    ...(outboxError ? { outboxError } : {}),
     data,
   };
 }

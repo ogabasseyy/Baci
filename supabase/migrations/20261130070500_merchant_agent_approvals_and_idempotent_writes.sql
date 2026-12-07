@@ -429,6 +429,26 @@ ALTER FUNCTION private.merchant_agent_tool_permitted(uuid, uuid, text, jsonb)
 REVOKE ALL ON FUNCTION private.merchant_agent_tool_permitted(uuid, uuid, text, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION private.resolve_merchant_agent_effective_parent_stock(
+  p_stock_quantity integer,
+  p_legacy_stock integer
+) RETURNS integer
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT CASE
+    WHEN p_stock_quantity IS NULL THEN GREATEST(COALESCE(p_legacy_stock, 0), 0)
+    WHEN GREATEST(p_stock_quantity, 0) = 0
+      AND GREATEST(COALESCE(p_legacy_stock, 0), 0) > 0
+      THEN GREATEST(COALESCE(p_legacy_stock, 0), 0)
+    ELSE GREATEST(p_stock_quantity, 0)
+  END;
+$$;
+ALTER FUNCTION private.resolve_merchant_agent_effective_parent_stock(integer, integer) OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.resolve_merchant_agent_effective_parent_stock(integer, integer)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION private.resolve_merchant_agent_effective_tracking(
   p_product_policy text,
   p_target_or_anchor_policy text,
@@ -1521,7 +1541,7 @@ BEGIN
     END IF;
 
     IF v_product.price IS DISTINCT FROM (v_approval.expected_state_json->>'price')::numeric
-       OR COALESCE(v_product.stock_quantity, v_product.stock, 0) IS DISTINCT FROM COALESCE((v_approval.expected_state_json->>'stock_quantity')::integer, 0)
+       OR private.resolve_merchant_agent_effective_parent_stock(v_product.stock_quantity, v_product.stock) IS DISTINCT FROM COALESCE((v_approval.expected_state_json->>'stock_quantity')::integer, 0)
        OR COALESCE(v_product.manage_stock, true) IS DISTINCT FROM COALESCE((v_approval.expected_state_json->>'manage_stock')::boolean, true)
        OR COALESCE(v_product.inventory_tracking_policy, 'off') IS DISTINCT FROM COALESCE(v_approval.expected_state_json->>'inventory_tracking_policy', 'off')
        OR v_product.updated_at IS DISTINCT FROM (v_approval.expected_state_json->>'updated_at')::timestamptz THEN
@@ -1655,8 +1675,8 @@ BEGIN
       'trackingMode', v_tracking_mode,
       'previousPrice', v_product.price,
       'newPrice', COALESCE(v_new_price, v_product.price),
-      'previousStock', COALESCE(v_product.stock_quantity, v_product.stock, 0),
-      'newStock', COALESCE(v_new_stock, v_product.stock_quantity, v_product.stock, 0)
+      'previousStock', private.resolve_merchant_agent_effective_parent_stock(v_product.stock_quantity, v_product.stock),
+      'newStock', COALESCE(v_new_stock, private.resolve_merchant_agent_effective_parent_stock(v_product.stock_quantity, v_product.stock))
     );
 
     UPDATE private.merchant_agent_approvals

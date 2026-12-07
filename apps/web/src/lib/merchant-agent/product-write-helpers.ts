@@ -1,3 +1,4 @@
+import { getEffectiveProductStock } from '@baci/shared';
 import {
   type AdjustProductStockOrPriceInput,
   type ApprovalProposalOutput,
@@ -72,20 +73,19 @@ export async function proposeProductStockOrPriceAdjustment(
     if (
       inv.trackingMode === 'serialized_strict' ||
       inv.trackingMode === 'serialized_then_unlimited'
-    ) {
+    )
       throw new Error('SERIALIZED_INVENTORY_REQUIRES_UNIT_RESTOCK');
-    }
-    if (inv.trackingMode === 'unmanaged') {
+    if (inv.trackingMode === 'unmanaged')
       throw new Error('STOCK_TRACKING_DISABLED');
-    }
   }
-
-  if (await hasActiveConditionOffer(ctx, input.productId)) {
+  if (await hasActiveConditionOffer(ctx, input.productId))
     throw new Error('CONDITION_OFFER_REQUIRES_PRODUCT_EDITOR');
-  }
 
   const currentPrice = Number(inv.price);
-  const currentStock = Number(inv.stockQuantity ?? inv.stock ?? 0);
+  const currentStock = getEffectiveProductStock({
+    stock: inv.stock,
+    stock_quantity: inv.stockQuantity,
+  });
   const resolvedNewStock =
     input.stockDelta !== undefined
       ? Math.max(0, currentStock + input.stockDelta)

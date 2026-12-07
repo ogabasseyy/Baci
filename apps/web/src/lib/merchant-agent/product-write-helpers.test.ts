@@ -111,6 +111,42 @@ describe('product-write-helpers', () => {
     fetchInventoryMock.mockResolvedValueOnce(
       new Map([
         [
+          'p-legacy',
+          {
+            productId: 'p-legacy',
+            name: 'Legacy Stock Cable',
+            price: 2500,
+            stock: 10,
+            stockQuantity: 0,
+            manageStock: true,
+            hasVariants: false,
+            variantModel: 'legacy',
+            inventoryTrackingPolicy: 'off',
+            trackingMode: 'count',
+            updatedAt: '2026-05-01T00:00:00Z',
+          },
+        ],
+      ])
+    );
+
+    await proposeProductStockOrPriceAdjustment(makeCtx(), {
+      productId: 'p-legacy',
+      stockDelta: 5,
+    });
+    expect(createApprovalMock).toHaveBeenLastCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        args: { productId: 'p-legacy', newStock: 15 },
+        expectedState: expect.objectContaining({ stock_quantity: 10 }),
+        displayedDiff: [
+          { label: 'Stock', before: '10 units', after: '15 units' },
+        ],
+      })
+    );
+
+    fetchInventoryMock.mockResolvedValueOnce(
+      new Map([
+        [
           'p-offer',
           {
             productId: 'p-offer',

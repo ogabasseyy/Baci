@@ -70,6 +70,25 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         customDomain: 'renamed.example',
         edgeSwitchedAt: null,
       },
+      'routing/slugs/unpublished-custom.json': {
+        merchantId: '44444444-4444-4444-8444-444444444444',
+        merchantSlug: 'unpublished-custom',
+        scriptName: 'storefront_unpublished_prod',
+        buildDigest: DIGEST,
+        claimedRoutes: ['/'],
+        customDomain: 'unpublished.example',
+        activeDomains: ['unpublished.example'],
+        edgeSwitchedAt: null,
+      },
+      'routing/domains/unpublished.example.json': {
+        merchantId: '44444444-4444-4444-8444-444444444444',
+        merchantSlug: 'unpublished-custom',
+        scriptName: 'storefront_unpublished_prod',
+        buildDigest: DIGEST,
+        claimedRoutes: ['/'],
+        customDomain: 'unpublished.example',
+        edgeSwitchedAt: null,
+      },
     };
 
     const mf = new Miniflare({
@@ -110,11 +129,29 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(swRes.headers.get('cache-control')).toBe('no-store');
       expect(await swRes.text()).toContain('self.registration.unregister()');
 
-      // Unknown or unmapped hosts return 404 on /sw.js rather than serving executable SW unregistration JS
-      const unknownSwRes = await mf.dispatchFetch(
-        'https://unknown-store.mybaci.store/sw.js'
+      // Retired/missing-descriptor first-party mybaci.store and unpublished mapped custom domains still receive SW unregister tombstones, while unmapped third-party SaaS custom domains return 404
+      const retiredIsolatedSw = await mf.dispatchFetch(
+        'https://retired-store.mybaci.store/sw.js'
       );
-      expect(unknownSwRes.status).toBe(404);
+      expect(retiredIsolatedSw.status).toBe(200);
+      expect(await retiredIsolatedSw.text()).toContain(
+        'self.registration.unregister()'
+      );
+      const unpublishedCustomSw = await mf.dispatchFetch(
+        'https://unpublished.example/sw.js'
+      );
+      expect(unpublishedCustomSw.status).toBe(200);
+      expect(await unpublishedCustomSw.text()).toContain(
+        'self.registration.unregister()'
+      );
+      const unpublishedCustomPage = await mf.dispatchFetch(
+        'https://unpublished.example/'
+      );
+      expect(unpublishedCustomPage.status).toBe(404);
+      const unmappedSaasCustomSw = await mf.dispatchFetch(
+        'https://unmapped-saas.example/sw.js'
+      );
+      expect(unmappedSaasCustomSw.status).toBe(404);
 
       // Non-versioned preview hosts fail closed with 404; versioned preview hosts serve the SW unregister tombstone on /sw.js
       const unversionedPreviewRes = await mf.dispatchFetch(

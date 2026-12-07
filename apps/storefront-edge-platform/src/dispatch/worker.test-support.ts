@@ -20,6 +20,9 @@ export async function bundleDispatchHarness(): Promise<string> {
             if (reqJson?.p_slug === 'disabled-custom') {
               return Response.json([{ custom_domain: 'disabled.example', edge_enabled: false }]);
             }
+            if (reqJson?.p_slug === 'unpublished-custom') {
+              return Response.json([]);
+            }
             if (reqJson?.p_merchant_id === '33333333-3333-4333-8333-333333333333') {
               return Response.json([{
                 custom_domain: 'renamed.example',

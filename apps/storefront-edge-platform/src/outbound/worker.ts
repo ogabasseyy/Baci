@@ -75,23 +75,60 @@ export default {
     );
 
     const catIdParam = normalizedParams.get('categoryId');
-    if (catIdParam && !isValidTenantUuid(catIdParam)) {
+    const prodIdParam = normalizedParams.get('productId');
+    if (
+      (catIdParam && !isValidTenantUuid(catIdParam)) ||
+      (!isSearch && prodIdParam && !isValidTenantUuid(prodIdParam))
+    ) {
       return jsonResponse(
         method,
         emptyCatalogFallback(trustedMerchantId, isSearch),
         200
       );
     }
-    const prodIdParam = normalizedParams.get('productId');
-    if (!isSearch && prodIdParam && !isValidTenantUuid(prodIdParam)) {
-      return jsonResponse(
-        method,
-        emptyCatalogFallback(trustedMerchantId, false),
-        200
-      );
-    }
 
     try {
+      const limitNum = Number(normalizedParams.get('limit') ?? '24');
+      const pageNum = Number(normalizedParams.get('page') ?? '1');
+      if (isSearch && Number.isFinite(pageNum) && Math.trunc(pageNum) > 200) {
+        return jsonResponse(
+          method,
+          {
+            merchantId: trustedMerchantId,
+            generation: 1,
+            availabilityGeneration: 1,
+            products: [],
+            facets: { brands: [], conditions: [], totalMatches: 0 },
+          },
+          200
+        );
+      }
+      const envelopeKind = isSearch ? 'search' : 'product';
+      const sanitizeOpts = {
+        expectedMerchantId: trustedMerchantId,
+        preferredSku: normalizedParams.get('sku'),
+        preferredVariantId: normalizedParams.get('variantId'),
+      };
+      if (isPreviewMode) {
+        const stagedPreview = await queryStagedPreviewCatalogFromR2({
+          bucket: env.RELEASE_ASSETS,
+          merchantId: trustedMerchantId,
+          buildDigest: trustedBuildDigest,
+          isSearch,
+          normalizedParams,
+        });
+        if (stagedPreview) {
+          const cleanPreview = sanitizePublicCatalogEnvelope(
+            stagedPreview,
+            envelopeKind,
+            sanitizeOpts
+          );
+          return jsonResponse(method, cleanPreview, 200, {
+            'x-baci-edge-cache': 'PREVIEW-R2',
+          });
+        }
+      }
+
       const rpc = (fn: string, args: Record<string, unknown>) =>
         callAnonSupabaseRpc(
           env.SUPABASE_URL,
@@ -100,23 +137,20 @@ export default {
           args,
           request.signal
         );
-
       const genRaw = (await rpc('get_edge_storefront_availability', {
         p_merchant_id: trustedMerchantId,
         p_product_ids: [],
       })) as { generation?: unknown; availabilityGeneration?: unknown } | null;
-
       const rawStructGen =
         typeof genRaw?.generation === 'number' ? genRaw.generation : 1;
+      if (isPreviewMode && rawStructGen <= 0)
+        throw new Error('PREVIEW_CATALOG_SNAPSHOT_UNAVAILABLE');
       const structureGen = rawStructGen > 0 ? rawStructGen : 1;
       const liveAvailGen =
         typeof genRaw?.availabilityGeneration === 'number' &&
         genRaw.availabilityGeneration > 0
           ? genRaw.availabilityGeneration
           : 1;
-
-      // Bypass Cache API for preview requests so same-digest preview catalog refreshes in R2
-      // are immediately visible without stale generation=1 Cache API HITs.
       const cache = caches.default;
       const cacheKeyUrl = `https://cache.baci.internal/prod/catalog/${trustedMerchantId}/s/${structureGen}${url.pathname}?${normalizedParams.toString()}`;
       const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });
@@ -189,70 +223,34 @@ export default {
         }
       }
 
-      const limitNum = Number(normalizedParams.get('limit') ?? '24');
-      const pageNum = Number(normalizedParams.get('page') ?? '1');
-      if (isSearch && Number.isFinite(pageNum) && Math.trunc(pageNum) > 200) {
-        return jsonResponse(
-          method,
-          {
-            merchantId: trustedMerchantId,
-            generation: structureGen,
-            availabilityGeneration: liveAvailGen,
-            products: [],
-            facets: { brands: [], conditions: [], totalMatches: 0 },
-          },
-          200
-        );
-      }
-      const stagedPreview = isPreviewMode
-        ? await queryStagedPreviewCatalogFromR2({
-            bucket: env.RELEASE_ASSETS,
-            merchantId: trustedMerchantId,
-            buildDigest: trustedBuildDigest,
-            isSearch,
-            normalizedParams,
+      const rpcData = isSearch
+        ? await rpc('search_edge_storefront_catalog', {
+            p_merchant_id: trustedMerchantId,
+            p_query: normalizedParams.get('q') ?? null,
+            p_category_slug: normalizedParams.get('category') ?? null,
+            p_category_id: catIdParam ?? null,
+            p_brand: normalizedParams.get('brand') ?? null,
+            p_condition: normalizedParams.get('condition') ?? null,
+            p_limit: Number.isFinite(limitNum)
+              ? Math.min(Math.max(Math.trunc(limitNum), 1), 48)
+              : 24,
+            p_page: Number.isFinite(pageNum)
+              ? Math.min(Math.max(Math.trunc(pageNum), 1), 200)
+              : 1,
           })
-        : null;
-      if (isPreviewMode && rawStructGen <= 0 && !stagedPreview) {
-        throw new Error('PREVIEW_CATALOG_SNAPSHOT_UNAVAILABLE');
-      }
+        : await rpc('get_edge_storefront_product', {
+            p_merchant_id: trustedMerchantId,
+            p_product_slug: normalizedParams.get('productSlug') ?? null,
+            p_product_id: prodIdParam ?? null,
+            p_sku: normalizedParams.get('sku') ?? null,
+            p_category_slug: normalizedParams.get('category') ?? null,
+            p_category_id: catIdParam ?? null,
+          });
 
-      const rpcData =
-        stagedPreview ??
-        (isSearch
-          ? await rpc('search_edge_storefront_catalog', {
-              p_merchant_id: trustedMerchantId,
-              p_query: normalizedParams.get('q') ?? null,
-              p_category_slug: normalizedParams.get('category') ?? null,
-              p_category_id: catIdParam ?? null,
-              p_brand: normalizedParams.get('brand') ?? null,
-              p_condition: normalizedParams.get('condition') ?? null,
-              p_limit: Number.isFinite(limitNum)
-                ? Math.min(Math.max(Math.trunc(limitNum), 1), 48)
-                : 24,
-              p_page: Number.isFinite(pageNum)
-                ? Math.min(Math.max(Math.trunc(pageNum), 1), 200)
-                : 1,
-            })
-          : await rpc('get_edge_storefront_product', {
-              p_merchant_id: trustedMerchantId,
-              p_product_slug: normalizedParams.get('productSlug') ?? null,
-              p_product_id: prodIdParam ?? null,
-              p_sku: normalizedParams.get('sku') ?? null,
-              p_category_slug: normalizedParams.get('category') ?? null,
-              p_category_id: catIdParam ?? null,
-            }));
-
-      const preferredSku = normalizedParams.get('sku');
-      const preferredVariantId = normalizedParams.get('variantId');
       const cleanEnvelope = sanitizePublicCatalogEnvelope(
         rpcData,
-        isSearch ? 'search' : 'product',
-        {
-          expectedMerchantId: trustedMerchantId,
-          preferredSku,
-          preferredVariantId,
-        }
+        envelopeKind,
+        sanitizeOpts
       );
       if (!isPreviewMode) {
         const writeGen =

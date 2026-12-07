@@ -82,9 +82,15 @@ async function bundlePreviewHarness(port: number): Promise<string> {
 
 describe('baci-storefront-outbound unpublished preview catalog & cache isolation', () => {
   it('serves unpublished merchant catalog to preview Workers while keeping production Workers empty and cache-isolated', async () => {
+    let simulateSupabase500 = false;
     const mockUnpublishedSupabase = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const c of req) chunks.push(Buffer.from(c));
+      if (simulateSupabase500) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        res.end(JSON.stringify({ message: 'supabase outage' }));
+        return;
+      }
       const body = JSON.parse(Buffer.concat(chunks).toString('utf8')) as Record<
         string,
         unknown
@@ -175,6 +181,21 @@ describe('baci-storefront-outbound unpublished preview catalog & cache isolation
       );
       const prodJson = (await prodRes.json()) as { products: unknown[] };
       expect(prodJson.products).toEqual([]);
+
+      // Preview R2 snapshot remains reachable even when live Supabase availability RPC returns HTTP 500
+      simulateSupabase500 = true;
+      const outagePreviewRes = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/search?q=unpublished',
+        { headers: { 'x-test-preview': '1' } }
+      );
+      expect(outagePreviewRes.status).toBe(200);
+      expect(outagePreviewRes.headers.get('x-baci-edge-cache')).toBe(
+        'PREVIEW-R2'
+      );
+      const outageProdRes = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/search?q=unpublished'
+      );
+      expect(outageProdRes.status).toBe(502);
     } finally {
       if (mf) await mf.dispose();
       await new Promise<void>((resolve) =>

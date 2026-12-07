@@ -56,6 +56,18 @@ export default {
     });
     if (!hostParsed) return terminalResponse(404, false);
     const isPreview = hostParsed.hostKind === 'preview';
+    // First-party Baci zones serve SW tombstones ahead of descriptor/publication checks; SaaS custom domains require a known descriptor first.
+    if (
+      hostParsed.hostKind === 'isolated' ||
+      (isPreview && hostParsed.previewBuildPrefix !== null)
+    ) {
+      const sw = maybeServeEarlySwTombstone(
+        url.pathname,
+        request.method,
+        isPreview
+      );
+      if (sw) return sw;
+    }
 
     let tenant: TenantEdgeDescriptor | null;
     try {
@@ -71,6 +83,13 @@ export default {
       return terminalResponse(502, isPreview);
     }
     if (!tenant) return terminalResponse(404, isPreview);
+
+    const customDomainSw = maybeServeEarlySwTombstone(
+      url.pathname,
+      request.method,
+      isPreview
+    );
+    if (customDomainSw) return customDomainSw;
 
     let serving: Awaited<ReturnType<typeof verifyProductionEdgeServingState>>;
     try {
@@ -89,13 +108,6 @@ export default {
       return terminalResponse(404, isPreview);
     if (serving.state === 'unavailable')
       return terminalResponse(502, isPreview);
-
-    const earlyTombstone = maybeServeEarlySwTombstone(
-      url.pathname,
-      request.method,
-      isPreview
-    );
-    if (earlyTombstone) return earlyTombstone;
 
     const effectiveTenant =
       serving.state === 'disabled' &&
@@ -180,9 +192,8 @@ export default {
       });
     }
 
-    if (decision.action === 'sw-tombstone') {
+    if (decision.action === 'sw-tombstone')
       return terminalResponse(404, isPreview);
-    }
 
     if (decision.action === 'r2-asset') {
       try {
@@ -235,9 +246,7 @@ export default {
     const workerBody = isBodylessMethod(request.method)
       ? ({ ok: true, bytes: null } as const)
       : await readBoundedRequestBody(request, MAX_DISPATCH_BODY_BYTES);
-    if (!workerBody.ok) {
-      return terminalResponse(413, isPreview);
-    }
+    if (!workerBody.ok) return terminalResponse(413, isPreview);
     const cleanHeaders = new Headers(request.headers);
     cleanHeaders.delete('cookie');
     cleanHeaders.delete('authorization');

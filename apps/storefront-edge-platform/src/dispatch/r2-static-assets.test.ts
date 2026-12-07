@@ -59,6 +59,15 @@ describe('r2-static-assets', () => {
             httpMetadata: { contentType: 'application/javascript' },
           };
         }
+        if (
+          key ===
+          `releases/${TENANT.merchantId}/${DIGEST}/assets/declared/brand-mark`
+        ) {
+          return {
+            body: '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+            httpMetadata: { contentType: 'image/svg+xml' },
+          };
+        }
         return null;
       },
     };
@@ -78,7 +87,20 @@ describe('r2-static-assets', () => {
       'public, max-age=31536000, immutable'
     );
     expect(getRes.headers.get('content-security-policy')).toBe(
-      "default-src 'none'; frame-ancestors 'none'"
+      "default-src 'none'; sandbox; frame-ancestors 'none'"
+    );
+    const svgRes = await serveR2StaticAsset(
+      bucket,
+      TENANT,
+      `${DIGEST}/declared/brand-mark`,
+      'orbit-gadgets',
+      'GET',
+      false
+    );
+    expect(svgRes.status).toBe(200);
+    expect(svgRes.headers.get('content-type')).toBe('image/svg+xml');
+    expect(svgRes.headers.get('content-security-policy')).toBe(
+      "default-src 'none'; sandbox; frame-ancestors 'none'"
     );
     expect(seenKeys[0]).toBe(
       `GET:releases/${TENANT.merchantId}/${DIGEST}/assets/client.a1b2c3d4e5f6.js`

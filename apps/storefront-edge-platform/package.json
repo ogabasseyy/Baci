@@ -13,9 +13,6 @@
     "dry-run:deploy": "wrangler deploy --dry-run --outdir .edge-dist/outbound --config wrangler.outbound.jsonc && wrangler deploy --dry-run --outdir .edge-dist/dispatch --config wrangler.dispatch.jsonc",
     "provision:edge": "node --experimental-strip-types scripts/run-provision.ts"
   },
-  "dependencies": {
-    "zod": "4.6.6"
-  },
   "devDependencies": {
     "@biomejs/biome": "^2.5.0",
     "@types/node": "^24.13.2",

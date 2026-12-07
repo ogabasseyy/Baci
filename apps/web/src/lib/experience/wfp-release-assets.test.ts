@@ -24,6 +24,44 @@ describe('wfp-release-assets', () => {
       )
     ).toThrow('WFP_UNSAFE_ASSET_CONTENT_TYPE');
 
+    const safeSvg = new TextEncoder().encode(
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>'
+    );
+    const safeSvgSha = createHash('sha256').update(safeSvg).digest('hex');
+    expect(
+      validateDeclaredReleaseAssets(
+        [
+          {
+            assetId: 'brand-mark',
+            bytes: safeSvg,
+            contentType: 'image/svg+xml',
+          },
+        ],
+        { 'brand-mark': safeSvgSha }
+      )
+    ).toHaveLength(1);
+
+    for (const unsafeMarkup of [
+      '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject></foreignObject></svg>',
+    ]) {
+      const unsafeSvg = new TextEncoder().encode(unsafeMarkup);
+      const unsafeSha = createHash('sha256').update(unsafeSvg).digest('hex');
+      expect(() =>
+        validateDeclaredReleaseAssets(
+          [
+            {
+              assetId: 'brand-mark',
+              bytes: unsafeSvg,
+              contentType: 'image/svg+xml',
+            },
+          ],
+          { 'brand-mark': unsafeSha }
+        )
+      ).toThrow('WFP_UNSAFE_SVG_ASSET_CONTENT');
+    }
+
     const badRelease = {
       ...buildValidSyntheticWorkerRelease('bad-path'),
       assets: {

@@ -984,10 +984,6 @@ importers:
         version: 1.20260722.1
 
   apps/storefront-edge-platform:
-    dependencies:
-      zod:
-        specifier: 4.6.6
-        version: 4.6.6(patch_hash=4bb1f6c5a2bcbbdad206490141554b7407a4dd950e1c97ee84d9d5025665bd71)
     devDependencies:
       '@biomejs/biome':
         specifier: ^2.5.0

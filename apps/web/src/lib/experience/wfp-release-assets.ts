@@ -7,10 +7,23 @@ const SAFE_DECLARED_ASSET_MIMES = new Set([
   'image/webp',
   'image/avif',
   'image/gif',
+  'image/svg+xml',
   'font/woff2',
   'font/woff',
   'text/css',
 ]);
+
+function assertSafeDeclaredSvgBytes(bytes: Uint8Array): void {
+  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  if (
+    !/<svg[\s>]/i.test(text) ||
+    /<\s*(?:script|foreignobject)\b/i.test(text) ||
+    /\bon[a-z]+\s*=/i.test(text) ||
+    /javascript\s*:/i.test(text)
+  ) {
+    throw new Error('WFP_UNSAFE_SVG_ASSET_CONTENT');
+  }
+}
 
 export interface ValidatedDeclaredAsset {
   assetId: string;
@@ -80,6 +93,9 @@ export function validateDeclaredReleaseAssets(
     const baseMime = item.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
     if (!SAFE_DECLARED_ASSET_MIMES.has(baseMime)) {
       throw new Error('WFP_UNSAFE_ASSET_CONTENT_TYPE');
+    }
+    if (baseMime === 'image/svg+xml') {
+      assertSafeDeclaredSvgBytes(item.bytes);
     }
     const actualSha = createHash('sha256').update(item.bytes).digest('hex');
     if (expectedAssetHashes[item.assetId] !== actualSha) {

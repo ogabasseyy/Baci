@@ -26,6 +26,7 @@ const SAFE_ASSET_CONTENT_TYPES = new Set([
   'image/webp',
   'image/avif',
   'image/gif',
+  'image/svg+xml',
   'font/woff2',
   'font/woff',
 ]);
@@ -204,7 +205,8 @@ export async function serveR2StaticAsset(
     const h = new Headers({
       'access-control-allow-origin': '*',
       'cache-control': cacheControl,
-      'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+      'content-security-policy':
+        "default-src 'none'; sandbox; frame-ancestors 'none'",
       'x-content-type-options': 'nosniff',
     });
     if (size !== undefined) h.set('content-length', String(size));

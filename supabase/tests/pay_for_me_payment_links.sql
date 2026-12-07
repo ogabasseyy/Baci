@@ -1544,6 +1544,168 @@ BEGIN
       RAISE EXCEPTION 'Expected post-expiry DVA recovery to clear fence and expose existing_dva';
     END IF;
   END;
+
+  -- Regression 1: create_pay_for_me_payment_transaction MUST reject final
+  -- persistence for an already-retired ('failed'/'abandoned') reference so a
+  -- slow initializer cannot return a live checkout URL after retirement.
+  DECLARE
+    v_retired_order_id uuid := 'c9000000-0000-4000-8000-0000000000a1';
+    v_retired_tracking text := 'trk_pfm_retired_0000000000000a1';
+    v_retired_link record;
+    v_retired_ref text := 'BAC-PFM-RETIRED-FENCE-001';
+    v_retired_tx_sig text;
+    v_retired_tx_proof jsonb;
+    v_retired_fail_sig text;
+    v_retired_fail_proof jsonb;
+  BEGIN
+    INSERT INTO public.orders (
+      id, merchant_id, customer_id, order_number, customer_name, customer_email,
+      customer_phone, subtotal, total, currency, payment_method, payment_status,
+      shipping_status, tracking_token
+    ) VALUES (
+      v_retired_order_id, v_merchant_id, v_requester_customer_id,
+      'ORD-PFM-RETIRED', 'Bassey Okon', 'requester@pfm.test', '+2348011112222',
+      50000, 50000, 'NGN', 'payforme', 'unpaid', 'pending', v_retired_tracking
+    );
+
+    SELECT * INTO v_retired_link
+    FROM public.create_storefront_pay_for_me_link(
+      v_retired_order_id, v_merchant_id, v_retired_tracking, 'FenceFriend', NULL, NULL
+    );
+
+    v_retired_tx_sig := encode(
+      extensions.hmac(
+        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_tx'
+        || E'\n' || v_retired_order_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || 'paystack' || E'\n' || v_retired_ref
+        || E'\n' || '50000.00' || E'\n' || 'NGN'
+        || E'\n' || '1000.00' || E'\n' || '49000.00'
+        || E'\n' || '' || E'\n' || ''
+        || E'\n' || v_issued_at,
+        v_secret, 'sha256'
+      ), 'hex'
+    );
+    v_retired_tx_proof := jsonb_build_object(
+      'version', 'pay-for-me-tx:v1',
+      'scope', 'pay_for_me_tx',
+      'order_id', v_retired_order_id::text,
+      'merchant_id', v_merchant_id::text,
+      'gateway', 'paystack',
+      'reference', v_retired_ref,
+      'amount', '50000.00',
+      'currency', 'NGN',
+      'platform_fee', '1000.00',
+      'merchant_amount', '49000.00',
+      'expected_session_amount', '',
+      'expected_session_currency', '',
+      'issued_at', v_issued_at,
+      'signature', v_retired_tx_sig
+    );
+
+    PERFORM public.create_pay_for_me_payment_transaction(
+      v_slug, v_retired_link.token, 50000, 'NGN', 'paystack', v_retired_ref,
+      1000, 49000, 'fence@pfm.test', 'Fence Friend', NULL, '{}'::jsonb, v_retired_tx_proof
+    );
+
+    v_retired_fail_sig := encode(
+      extensions.hmac(
+        'pay-for-me-fail:v1' || E'\n' || 'pay_for_me_fail'
+        || E'\n' || v_retired_link.token || E'\n' || v_retired_ref
+        || E'\n' || 'abandoned' || E'\n' || v_issued_at,
+        v_secret, 'sha256'
+      ), 'hex'
+    );
+    v_retired_fail_proof := jsonb_build_object(
+      'version', 'pay-for-me-fail:v1',
+      'scope', 'pay_for_me_fail',
+      'token', v_retired_link.token,
+      'gateway_reference', v_retired_ref,
+      'terminal_status', 'abandoned',
+      'issued_at', v_issued_at,
+      'signature', v_retired_fail_sig
+    );
+
+    IF NOT public.mark_pay_for_me_payment_failed(
+      v_retired_link.token, v_retired_ref, 'abandoned', v_retired_fail_proof
+    ) THEN
+      RAISE EXCEPTION 'Expected mark_pay_for_me_payment_failed to retire reserved attempt';
+    END IF;
+
+    BEGIN
+      PERFORM public.create_pay_for_me_payment_transaction(
+        v_slug, v_retired_link.token, 50000, 'NGN', 'paystack', v_retired_ref,
+        1000, 49000, 'fence@pfm.test', 'Fence Friend', NULL,
+        jsonb_build_object('pay_for_me_authorization_url', 'https://checkout.paystack.com/late'),
+        v_retired_tx_proof
+      );
+      RAISE EXCEPTION 'create_pay_for_me_payment_transaction returned retired transaction instead of fencing';
+    EXCEPTION WHEN others THEN
+      IF SQLERRM <> 'payment_attempt_in_progress' THEN RAISE; END IF;
+    END;
+  END;
+
+  -- Regression 2: private.create_storefront_order_with_savings defers the
+  -- pre-redemption Pay-for-Me rail guard so savings-adjusted orders within
+  -- Credit Direct limits succeed while still rejecting out-of-range net totals.
+  DECLARE
+    v_savings_fn_def text;
+    v_cd_only_order_id uuid := 'c9000000-0000-4000-8000-0000000000a2';
+    v_cd_only_tracking text := 'trk_pfm_cdsave_00000000000000a2';
+  BEGIN
+    SELECT pg_catalog.pg_get_functiondef(p.oid)
+    INTO v_savings_fn_def
+    FROM pg_catalog.pg_proc p
+    JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+    WHERE n.nspname = 'private'
+      AND p.proname = 'create_storefront_order_with_savings'
+    LIMIT 1;
+
+    IF v_savings_fn_def IS NULL
+       OR strpos(v_savings_fn_def, 'baci.pay_for_me_defer_rail_guard') = 0
+       OR strpos(v_savings_fn_def, 'assert_pay_for_me_order_has_eligible_rail') = 0 THEN
+      RAISE EXCEPTION 'private.create_storefront_order_with_savings missing deferred Pay-for-Me rail guard patch';
+    END IF;
+
+    UPDATE public.merchant_feature_settings
+    SET
+      paystack_enabled = false,
+      korapay_enabled = false,
+      wallet_paystack_dva_enabled = false,
+      juicyway_enabled = false,
+      oxygen_enabled = false,
+      credit_direct_enabled = true,
+      credit_direct_min_amount = 10000,
+      credit_direct_max_amount = 100000
+    WHERE merchant_id = v_merchant_id;
+
+    -- Deferred insert of 120k order (above 100k Credit Direct max) succeeds
+    -- while baci.pay_for_me_defer_rail_guard = 'on', then fails post-insert
+    -- assertion until net payable drops within 100k.
+    PERFORM pg_catalog.set_config('baci.pay_for_me_defer_rail_guard', 'on', true);
+    INSERT INTO public.orders (
+      id, merchant_id, customer_id, order_number, customer_name, customer_email,
+      customer_phone, subtotal, total, currency, payment_method, payment_status,
+      shipping_status, tracking_token
+    ) VALUES (
+      v_cd_only_order_id, v_merchant_id, v_requester_customer_id,
+      'ORD-PFM-CDSAVE', 'Bassey Okon', 'requester@pfm.test', '+2348011112222',
+      120000, 120000, 'NGN', 'payforme', 'unpaid', 'pending', v_cd_only_tracking
+    );
+    PERFORM pg_catalog.set_config('baci.pay_for_me_defer_rail_guard', '', true);
+
+    BEGIN
+      PERFORM private.assert_pay_for_me_order_has_eligible_rail(v_cd_only_order_id, true);
+      RAISE EXCEPTION 'Expected 120k order above 100k Credit Direct max to fail rail assertion';
+    EXCEPTION WHEN invalid_parameter_value THEN
+      IF SQLERRM <> 'pay_for_me_no_available_rail' THEN RAISE; END IF;
+    END;
+
+    -- Reducing net payable to 90k (within 100k max) passes assertion.
+    UPDATE public.orders
+    SET amount_paid = 30000
+    WHERE id = v_cd_only_order_id;
+    PERFORM private.assert_pay_for_me_order_has_eligible_rail(v_cd_only_order_id, true);
+  END;
 END $$;
 
 ROLLBACK;

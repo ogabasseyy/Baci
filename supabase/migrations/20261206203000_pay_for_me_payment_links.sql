@@ -338,6 +338,13 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  -- private.create_storefront_order_with_savings sets this transaction-local
+  -- flag around private.create_storefront_order so savings redemption can
+  -- reduce the order's net payable before rail eligibility is asserted.
+  IF COALESCE(pg_catalog.current_setting('baci.pay_for_me_defer_rail_guard', true), '') = 'on' THEN
+    RETURN NEW;
+  END IF;
+
   v_net_payable := GREATEST(
     COALESCE(NEW.total, 0) - COALESCE(NEW.amount_paid, 0) - COALESCE(NEW.wallet_amount_used, 0),
     0
@@ -380,38 +387,24 @@ CREATE TRIGGER trg_guard_pay_for_me_order_insert
   WHEN (NEW.payment_method = 'payforme')
   EXECUTE FUNCTION private.guard_pay_for_me_order_insert();
 
--- Re-validate downstream payer rail eligibility atomically when savings or wallet
--- credit is attached after orders INSERT (e.g. create_storefront_order_with_savings)
--- so an Oxygen-only merchant cannot commit an unpayable Pay-for-Me order or burn
--- customer savings before create_storefront_pay_for_me_link rejects it.
-CREATE OR REPLACE FUNCTION private.guard_pay_for_me_local_credit_insert()
-RETURNS trigger
+-- Shared post-insert assertion used by both local-credit triggers and
+-- private.create_storefront_order_with_savings to verify downstream payer
+-- rail availability against the final post-redemption net payable.
+CREATE OR REPLACE FUNCTION private.assert_pay_for_me_order_has_eligible_rail(
+  p_order_id uuid,
+  p_has_local_credit boolean DEFAULT NULL
+)
+RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = ''
 AS $$
 DECLARE
-  v_order_id uuid;
   v_order record;
   v_net_payable numeric;
   v_retained_shipping_kobo bigint;
+  v_has_local_credit boolean;
 BEGIN
-  IF TG_TABLE_NAME = 'customer_savings_redemptions' THEN
-    IF NEW.order_id IS NULL OR NEW.metadata ->> 'reversed_at' IS NOT NULL THEN
-      RETURN NEW;
-    END IF;
-    v_order_id := NEW.order_id;
-  ELSIF TG_TABLE_NAME = 'customer_wallet_transactions' THEN
-    IF NEW.source_type IS DISTINCT FROM 'order_redemption'
-       OR NEW.status IS DISTINCT FROM 'completed'
-       OR NEW.source_id IS NULL THEN
-      RETURN NEW;
-    END IF;
-    v_order_id := NEW.source_id;
-  ELSE
-    RETURN NEW;
-  END IF;
-
   SELECT
     o.id,
     o.merchant_id,
@@ -423,12 +416,12 @@ BEGIN
     o.payment_status
   INTO v_order
   FROM public.orders o
-  WHERE o.id = v_order_id
+  WHERE o.id = p_order_id
   LIMIT 1;
 
   IF NOT FOUND
      OR pg_catalog.lower(pg_catalog.btrim(COALESCE(v_order.payment_method, ''))) <> 'payforme' THEN
-    RETURN NEW;
+    RETURN;
   END IF;
 
   v_net_payable := GREATEST(
@@ -448,23 +441,67 @@ BEGIN
 
   -- If local credit covers the entire order, no downstream payer rail is needed.
   IF v_net_payable <= 0 THEN
-    RETURN NEW;
+    RETURN;
   END IF;
 
   v_retained_shipping_kobo := pg_catalog.round(
     COALESCE(private.gigl_order_remaining_retained_shipping(v_order.id, v_order.merchant_id), 0) * 100
   )::bigint;
 
+  v_has_local_credit := COALESCE(
+    p_has_local_credit,
+    private.pay_for_me_has_active_local_credit(
+      v_order.id,
+      v_order.merchant_id,
+      v_order.wallet_amount_used
+    )
+  );
+
   IF NOT private.pay_for_me_merchant_has_eligible_rail(
     v_order.merchant_id,
     v_order.currency,
     v_net_payable,
-    true,
+    v_has_local_credit,
     v_retained_shipping_kobo
   ) THEN
     RAISE EXCEPTION 'pay_for_me_no_available_rail' USING ERRCODE = '22023';
   END IF;
+END;
+$$;
 
+REVOKE ALL ON FUNCTION private.assert_pay_for_me_order_has_eligible_rail(uuid, boolean)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- Re-validate downstream payer rail eligibility atomically when savings or wallet
+-- credit is attached after orders INSERT (e.g. create_storefront_order_with_savings)
+-- so an Oxygen-only merchant cannot commit an unpayable Pay-for-Me order or burn
+-- customer savings before create_storefront_pay_for_me_link rejects it.
+CREATE OR REPLACE FUNCTION private.guard_pay_for_me_local_credit_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_order_id uuid;
+BEGIN
+  IF TG_TABLE_NAME = 'customer_savings_redemptions' THEN
+    IF NEW.order_id IS NULL OR NEW.metadata ->> 'reversed_at' IS NOT NULL THEN
+      RETURN NEW;
+    END IF;
+    v_order_id := NEW.order_id;
+  ELSIF TG_TABLE_NAME = 'customer_wallet_transactions' THEN
+    IF NEW.source_type IS DISTINCT FROM 'order_redemption'
+       OR NEW.status IS DISTINCT FROM 'completed'
+       OR NEW.source_id IS NULL THEN
+      RETURN NEW;
+    END IF;
+    v_order_id := NEW.source_id;
+  ELSE
+    RETURN NEW;
+  END IF;
+
+  PERFORM private.assert_pay_for_me_order_has_eligible_rail(v_order_id, true);
   RETURN NEW;
 END;
 $$;
@@ -484,6 +521,66 @@ CREATE TRIGGER trg_guard_pay_for_me_wallet_redemption
   FOR EACH ROW
   WHEN (NEW.source_type = 'order_redemption' AND NEW.status = 'completed')
   EXECUTE FUNCTION private.guard_pay_for_me_local_credit_insert();
+
+-- Defer the pre-redemption Pay-for-Me rail guard inside
+-- private.create_storefront_order_with_savings so savings-adjusted orders
+-- (e.g. bringing a Credit-Direct-only order within credit_direct_max_amount)
+-- are validated against the final post-redemption net payable.
+DO $$
+DECLARE
+  v_fn_oid oid;
+  v_def text;
+  v_start_anchor text := E'  SELECT\n    created.id,';
+  v_after_create_anchor text := E'  IF v_order.id IS NULL THEN';
+  v_after_redeem_anchor text := E'  IF v_savings.success IS NOT TRUE THEN\n    RAISE EXCEPTION ''savings_redemption_failed''\n      USING ERRCODE = ''P0001'';\n  END IF;';
+  v_patched text;
+BEGIN
+  SELECT p.oid
+  INTO v_fn_oid
+  FROM pg_catalog.pg_proc p
+  JOIN pg_catalog.pg_namespace n ON n.oid = p.pronamespace
+  WHERE n.nspname = 'private'
+    AND p.proname = 'create_storefront_order_with_savings'
+  LIMIT 1;
+
+  IF v_fn_oid IS NULL THEN
+    RAISE EXCEPTION 'private.create_storefront_order_with_savings not found';
+  END IF;
+
+  v_def := pg_catalog.pg_get_functiondef(v_fn_oid);
+  IF pg_catalog.strpos(v_def, 'baci.pay_for_me_defer_rail_guard') = 0 THEN
+    IF pg_catalog.strpos(v_def, v_start_anchor) = 0
+       OR pg_catalog.strpos(v_def, v_after_create_anchor) = 0
+       OR pg_catalog.strpos(v_def, v_after_redeem_anchor) = 0 THEN
+      RAISE EXCEPTION 'private.create_storefront_order_with_savings body changed; update Pay for Me savings rail guard patch';
+    END IF;
+
+    v_patched := pg_catalog.replace(
+      v_def,
+      v_start_anchor,
+      E'  IF pg_catalog.lower(pg_catalog.btrim(COALESCE(p_payment_method, ''''))) = ''payforme'' THEN\n'
+      || E'    PERFORM pg_catalog.set_config(''baci.pay_for_me_defer_rail_guard'', ''on'', true);\n'
+      || E'  END IF;\n\n'
+      || v_start_anchor
+    );
+    v_patched := pg_catalog.replace(
+      v_patched,
+      v_after_create_anchor,
+      E'  PERFORM pg_catalog.set_config(''baci.pay_for_me_defer_rail_guard'', '''', true);\n\n'
+      || v_after_create_anchor
+    );
+    v_patched := pg_catalog.replace(
+      v_patched,
+      v_after_redeem_anchor,
+      v_after_redeem_anchor
+      || E'\n\n  IF pg_catalog.lower(pg_catalog.btrim(COALESCE(v_order.payment_method, ''''))) = ''payforme'' THEN\n'
+      || E'    PERFORM private.assert_pay_for_me_order_has_eligible_rail(v_order.id, true);\n'
+      || E'  END IF;'
+    );
+    EXECUTE v_patched;
+  END IF;
+END;
+$$;
 
 -- Server-only HMAC verifier for Pay for Me payment transaction writes.
 -- Mirrors paystack_dva_reservation_proof_valid using the Vault service_role_key
@@ -1816,6 +1913,12 @@ BEGIN
     IF v_existing_order_id IS DISTINCT FROM v_order.id
        OR v_existing_merchant_id IS DISTINCT FROM v_order.merchant_id THEN
       RAISE EXCEPTION 'reference_in_use';
+    END IF;
+    -- Fence slow/retried initializers: if this reservation was already retired
+    -- to a terminal non-paid status, reject final persistence instead of
+    -- returning the retired row ID and allowing a live checkout URL to leak.
+    IF v_existing_status IN ('failed', 'abandoned', 'reversed', 'cancelled', 'expired') THEN
+      RAISE EXCEPTION 'payment_attempt_in_progress';
     END IF;
     IF v_gateway = 'juicyway'
        AND v_existing_status = 'pending'

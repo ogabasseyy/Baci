@@ -109,20 +109,20 @@ export async function reconcilePendingCheckoutAttempt(params: {
       );
 
     // If a server crash left a URL-less reservation (never delivered to any
-    // payer browser) and the provider cannot supply a checkout URL after the
-    // 2-minute worker-flight grace window, retire the unpaid reservation so
-    // the payer is never deadlocked.
-    const isUnmaterializedUnrecoverable =
+    // payer browser) and the provider confirms the session was abandoned with
+    // no recoverable checkout URL after the 2-minute worker-flight grace
+    // window, retire it so the payer is never deadlocked. Do NOT retire while
+    // the provider still reports pending/ongoing (the original worker may
+    // still be in flight or the provider session may still be live).
+    const isUnmaterializedAbandoned =
       isUnmaterializedStale &&
       !resolvedCheckoutUrl &&
       verification.success &&
-      (verification.status === 'abandoned' ||
-        verification.status === 'pending' ||
-        verification.status === 'ongoing');
+      verification.status === 'abandoned';
 
     const canRetire =
       isUnmaterializedNotFound ||
-      isUnmaterializedUnrecoverable ||
+      isUnmaterializedAbandoned ||
       (verification.success &&
         (verification.status === 'failed' ||
           verification.status === 'reversed' ||

@@ -74,6 +74,7 @@ export async function openPayForMeCreditDirectPopup(params: {
   onError: (message: string) => void;
 }): Promise<void> {
   try {
+    const normalizedPayerEmail = params.payerEmail.trim().toLowerCase();
     const signRes = await fetchWithCsrf(
       `/api/storefront/pay-for-me/${encodeURIComponent(params.token)}/credit-direct/sign`,
       {
@@ -81,7 +82,7 @@ export async function openPayForMeCreditDirectPopup(params: {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           merchant_slug: params.merchantSlug,
-          payer_email: params.payerEmail,
+          payer_email: normalizedPayerEmail,
           payer_name: params.payerName,
           payer_phone: params.payerPhone,
         }),
@@ -95,6 +96,7 @@ export async function openPayForMeCreditDirectPopup(params: {
       isLive?: boolean;
       amount?: number;
       orderId?: string;
+      payerEmail?: string;
       error?: string;
     } | null;
 
@@ -134,7 +136,7 @@ export async function openPayForMeCreditDirectPopup(params: {
       isLive: Boolean(signData.isLive),
       transaction: {
         totalAmount,
-        customerEmail: params.payerEmail,
+        customerEmail: signData.payerEmail ?? normalizedPayerEmail,
         customerPhone: params.payerPhone,
         sessionId: signData.sessionId,
         metaData: signData.orderId,

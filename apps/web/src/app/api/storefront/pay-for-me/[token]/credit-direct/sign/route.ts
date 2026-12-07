@@ -167,6 +167,7 @@ export async function POST(
         isLive: isLiveMode(),
         amount: signedAmount,
         orderId: issued.order_id,
+        payerEmail,
         ...(isResumed ? { resumed: true } : {}),
       },
       { headers: { 'Cache-Control': 'private, no-store' } }

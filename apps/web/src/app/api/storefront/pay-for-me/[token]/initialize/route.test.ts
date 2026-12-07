@@ -1197,8 +1197,59 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       authorization_url: 'https://checkout.paystack.com/acc_recover_12345',
     });
 
-    // Case 2: Stale (> 2 min) URL-less reservation with no recoverable URL retires cleanly and allows retry.
+    // Case 2a: Stale (> 2 min) URL-less reservation that provider still reports as
+    // pending MUST NOT be retired so a slow original initializer cannot race a retry.
     vi.clearAllMocks();
+    mockCheckCsrfProtection.mockResolvedValue({ valid: true });
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          ...baseCtx,
+          pending_checkout_attempt: {
+            gateway: 'paystack',
+            reference: 'BAC-URL-LESS-LIVE',
+            authorization_url: null,
+            created_at: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+          },
+        },
+      ],
+      error: null,
+    });
+    verifyGatewayPaymentMock.mockResolvedValueOnce({
+      success: true,
+      status: 'pending',
+      gatewayResponse: {},
+    });
+
+    const stillPending = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(stillPending.status).toBe(409);
+    expect(await stillPending.json()).toMatchObject({
+      code: 'PAYMENT_ATTEMPT_IN_PROGRESS',
+    });
+    expect(rpcMock).not.toHaveBeenCalledWith(
+      'mark_pay_for_me_payment_failed',
+      expect.anything()
+    );
+
+    // Case 2b: Stale (> 2 min) URL-less reservation confirmed abandoned by the
+    // provider with no recoverable URL retires cleanly and allows retry.
+    vi.clearAllMocks();
+    mockCheckCsrfProtection.mockResolvedValue({ valid: true });
     rpcMock
       .mockResolvedValueOnce({
         data: [
@@ -1218,7 +1269,7 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       .mockResolvedValueOnce({ data: 'tx-fresh', error: null });
     verifyGatewayPaymentMock.mockResolvedValueOnce({
       success: true,
-      status: 'pending',
+      status: 'abandoned',
       gatewayResponse: {},
     });
     paystackMock.mockResolvedValueOnce({

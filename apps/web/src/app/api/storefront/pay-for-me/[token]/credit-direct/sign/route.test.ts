@@ -119,6 +119,7 @@ describe('POST /api/storefront/pay-for-me/[token]/credit-direct/sign', () => {
       isLive: true,
       amount: 150000,
       orderId: 'ord-1',
+      payerEmail: 'friend@example.com',
     });
     expect(rpcMock).toHaveBeenCalledTimes(1);
     expect(rpcMock).toHaveBeenCalledWith(
@@ -175,6 +176,7 @@ describe('POST /api/storefront/pay-for-me/[token]/credit-direct/sign', () => {
       isLive: true,
       amount: 150000,
       orderId: 'ord-1',
+      payerEmail: 'friend@example.com',
       resumed: true,
     });
     expect(rpcMock).toHaveBeenCalledTimes(1);

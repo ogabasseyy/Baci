@@ -123,9 +123,10 @@ export async function reconcilePendingCheckoutAttempt(params: {
           verification.status === 'reversed' ||
           (verification.status === 'abandoned' && isStaleAbandoned)));
     if (canRetire) {
-      const terminalStatus = isUnmaterializedNotFound
-        ? 'failed'
-        : (verification.status as 'failed' | 'abandoned' | 'reversed');
+      const terminalStatus: 'failed' | 'abandoned' | 'reversed' =
+        !verification.success
+          ? 'failed'
+          : (verification.status as 'failed' | 'abandoned' | 'reversed');
       const failProof = createPayForMeFailProof(
         {
           token: params.token,

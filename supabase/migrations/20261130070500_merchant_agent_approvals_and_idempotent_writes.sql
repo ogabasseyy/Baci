@@ -2725,13 +2725,22 @@ BEGIN
       END IF;
 
       IF COALESCE(v_prod.manage_stock, true) IS TRUE THEN
-        IF COALESCE(v_prod.stock_quantity, v_prod.stock, 0) < v_stock_item.total_qty THEN
+        IF private.resolve_merchant_agent_effective_parent_stock(
+          v_prod.stock_quantity,
+          v_prod.stock
+        ) < v_stock_item.total_qty THEN
           RAISE EXCEPTION 'insufficient_stock' USING ERRCODE = '22023';
         END IF;
 
         UPDATE public.products
-        SET stock_quantity = COALESCE(stock_quantity, stock, 0) - v_stock_item.total_qty,
-            stock = COALESCE(stock_quantity, stock, 0) - v_stock_item.total_qty,
+        SET stock_quantity = private.resolve_merchant_agent_effective_parent_stock(
+              stock_quantity,
+              stock
+            ) - v_stock_item.total_qty,
+            stock = private.resolve_merchant_agent_effective_parent_stock(
+              stock_quantity,
+              stock
+            ) - v_stock_item.total_qty,
             updated_at = pg_catalog.now()
         WHERE id = v_prod.id
           AND merchant_id = p_merchant_id;

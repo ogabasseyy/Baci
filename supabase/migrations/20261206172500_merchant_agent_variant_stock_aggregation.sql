@@ -826,9 +826,13 @@ BEGIN
             END
           WHEN tm.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
           THEN COALESCE(uc.scoped_units, 0)
-          WHEN COALESCE(os.active_offer_count, 0) > 0
-          THEN COALESCE(os.offer_stock, 0)
-          ELSE COALESCE(c.stock_quantity, c.stock, 0)
+          ELSE COALESCE(os.offer_stock, 0) + CASE
+            WHEN COALESCE(os.covers_base_condition, false) THEN 0
+            ELSE private.resolve_merchant_agent_effective_parent_stock(
+              c.stock_quantity,
+              c.stock
+            )
+          END
         END
       ) <= c.low_stock_threshold
   ),

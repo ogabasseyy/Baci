@@ -91,6 +91,58 @@ describe('useCheckoutStepActions — address continue', () => {
     expect(invalidateShippingQuote).toHaveBeenCalledTimes(1);
   });
 
+  it('stops auto-requoting on repeated consecutive rejections for the same quote context and resets when context changes', () => {
+    const setStep = jest.fn();
+    const setIsDeliveryCollapsed = jest.fn();
+    const invalidateShippingQuote = jest.fn();
+    const baseParams = {
+      currentShippingQuoteContextKey: 'Lagos|Ikeja|1|addr-1',
+      deliveryMethod: 'door' as const,
+      handleSubmit: jest.fn(() => jest.fn()),
+      invalidateShippingQuote,
+      isOrderInFlight: { current: false },
+      merchantPickupLocation: undefined,
+      resetPaymentSelection: jest.fn(),
+      selectedPayment: 'paystack',
+      setIsContactCollapsed: jest.fn(),
+      setIsDeliveryCollapsed,
+      setStep,
+      setValue: jest.fn(),
+      step: 'review' as const,
+      requiresShippingQuote: true,
+      selectedQuote: undefined,
+    } as unknown as Params;
+
+    const { rerender } = renderHook(
+      (props: Params) => useCheckoutStepActions(props),
+      { initialProps: baseParams }
+    );
+
+    const firstOptions = mockUseCheckoutSubmit.mock.calls.at(-1)?.[0] as {
+      onShippingQuoteRejected: () => boolean | undefined;
+    };
+    expect(firstOptions.onShippingQuoteRejected()).toBe(true);
+    expect(invalidateShippingQuote).toHaveBeenCalledTimes(1);
+    expect(setStep).toHaveBeenCalledTimes(1);
+
+    // Second consecutive rejection on the exact same context must break the loop.
+    expect(firstOptions.onShippingQuoteRejected()).toBe(false);
+    expect(invalidateShippingQuote).toHaveBeenCalledTimes(1);
+    expect(setStep).toHaveBeenCalledTimes(1);
+
+    // Updating address/context resets the loop guard.
+    rerender({
+      ...baseParams,
+      currentShippingQuoteContextKey: 'Lagos|Lekki|1|addr-2',
+    });
+    const updatedOptions = mockUseCheckoutSubmit.mock.calls.at(-1)?.[0] as {
+      onShippingQuoteRejected: () => boolean | undefined;
+    };
+    expect(updatedOptions.onShippingQuoteRejected()).toBe(true);
+    expect(invalidateShippingQuote).toHaveBeenCalledTimes(2);
+    expect(setStep).toHaveBeenCalledTimes(2);
+  });
+
   it('clears payment selection before entering the payment step', () => {
     const { resetPaymentSelection, result } = renderStepActions({});
 

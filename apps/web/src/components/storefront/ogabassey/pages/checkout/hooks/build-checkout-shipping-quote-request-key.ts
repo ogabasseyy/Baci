@@ -1,3 +1,9 @@
+import {
+  type QuoteCartItemSource,
+  resolveQuoteItemProductId,
+  resolveQuoteItemValue,
+} from '@/lib/shipping/quote-item-payload';
+
 interface QuoteRequestReceiver {
   address: string;
   city: string;
@@ -12,12 +18,7 @@ interface QuoteRequestReceiver {
   countryCode: string;
 }
 
-interface QuoteRequestItem {
-  name: string;
-  quantity: number;
-  price: number;
-  negotiatedPrice?: number;
-}
+type QuoteRequestItem = QuoteCartItemSource;
 
 /** Bind quote reuse and visible readiness to the same destination and economics. */
 export function buildCheckoutShippingQuoteRequestKey(
@@ -35,9 +36,10 @@ export function buildCheckoutShippingQuoteRequestKey(
     ...(receiver.merchantRatesOnly ? { merchantRatesOnly: true } : {}),
     merchantId: receiver.merchantId ?? null,
     items: cart.map((item) => [
+      resolveQuoteItemProductId(item) ?? '',
       item.name,
       item.quantity,
-      item.negotiatedPrice ?? item.price,
+      resolveQuoteItemValue(item),
     ]),
     state: receiver.state.trim().toLowerCase(),
     latitude: receiver.latitude,

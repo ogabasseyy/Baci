@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
+import {
+  type ClientQuoteItemPayload,
+  type QuoteCartItemSource,
+  toClientQuoteItemPayload,
+} from '@/lib/shipping/quote-item-payload';
 import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
 import type { ShippingQuote } from '@/types/shipping-quote';
 import { requestShippingOptions } from './shipping-options-quote-request';
 
-interface QuoteItemPayload {
-  name: string;
-  quantity: number;
-  weight: number;
-  value: number;
-}
+type QuoteItemPayload = ClientQuoteItemPayload;
 
 interface UseShippingQuoteRefreshParams {
   merchantId: string;
@@ -17,11 +17,10 @@ interface UseShippingQuoteRefreshParams {
   receiverAddress: string;
   receiverPhone: string;
   receiverName: string;
-  cartItems: {
-    name: string;
-    quantity: number;
-    price: number;
-  }[];
+  cartItems: Pick<
+    QuoteCartItemSource,
+    'id' | 'product_id' | 'name' | 'quantity' | 'price'
+  >[];
   /** Canonical checkout subtotal, including assurance fees when selected. */
   cartSubtotal: number;
   onSelect: (quote: ShippingQuote | null, sessionId: string) => void;
@@ -72,12 +71,7 @@ export function useShippingQuoteRefresh({
   // Serialize the request items so the fetch effect only re-runs when cart
   // content actually changes (not when the array identity changes).
   const serializedCartItems = JSON.stringify(
-    cartItems.map((item) => ({
-      name: item.name,
-      quantity: item.quantity,
-      weight: 1, // Default weight 1kg per item
-      value: item.price,
-    }))
+    cartItems.map(toClientQuoteItemPayload)
   );
 
   // Monotonic sequence so a superseded (slower, older) response can never

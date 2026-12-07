@@ -15,6 +15,15 @@ import type { CartItem } from '@/stores/cart-store';
 import { CHECKOUT_MERCHANT_ID } from './checkout-screen.constants';
 import type { ShippingQuote, ShippingQuoteDeliveryPreference } from './types';
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function readValidProductUuid(productId: unknown): string | undefined {
+  if (typeof productId !== 'string') return undefined;
+  const trimmed = productId.trim();
+  return trimmed && UUID_REGEX.test(trimmed) ? trimmed : undefined;
+}
+
 function getQuoteMerchantId(): string | undefined {
   const configuredMerchantId =
     typeof CONFIG.MERCHANT_ID === 'string' ? CONFIG.MERCHANT_ID.trim() : '';
@@ -198,14 +207,18 @@ export const fetchShippingQuotes = async ({
             ? { latitude, longitude }
             : {}),
         },
-        items: items.map((item) => ({
-          name: item.name,
-          quantity: item.quantity,
-          value: getCartItemEffectivePrice(item),
-          // Cart lines do not currently persist package weight; backend quotes
-          // expect a numeric value, so we keep the existing conservative default.
-          weight: 1,
-        })),
+        items: items.map((item) => {
+          const productId = readValidProductUuid(item.product_id);
+          return {
+            ...(productId ? { product_id: productId } : {}),
+            name: item.name,
+            quantity: item.quantity,
+            value: getCartItemEffectivePrice(item),
+            // Cart lines do not currently persist package weight; backend quotes
+            // expect a numeric value, so we keep the existing conservative default.
+            weight: 1,
+          };
+        }),
       }),
       signal,
     });

@@ -289,7 +289,7 @@ export function useCheckoutSubmit({
       }
       const orderId = orderIdentity.createdOrderId;
       const onReject = () =>
-        isMountedRef.current && onShippingQuoteRejected?.();
+        isMountedRef.current ? onShippingQuoteRejected?.() : false;
       handleCheckoutSubmitError(error, selectedPayment, orderId, onReject);
     } finally {
       setIsProcessing(false);

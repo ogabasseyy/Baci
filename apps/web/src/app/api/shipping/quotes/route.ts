@@ -7,6 +7,7 @@ import {
   quoteReadCookieName,
   readQuoteRequestCapability,
 } from '@/lib/shipping/quote-session-capability';
+import { resolveQuoteCatalogItems } from '@/lib/shipping/resolve-quote-catalog-items';
 import {
   assertStorefrontQuoteStorage,
   persistStorefrontShippingQuote,
@@ -173,6 +174,14 @@ export async function POST(request: NextRequest) {
       data.sessionId,
       requestedCapability
     );
+    const hydratedItems =
+      !data.merchant_rates_only && merchantContext.merchantId
+        ? await resolveQuoteCatalogItems(
+            supabase,
+            merchantContext.merchantId,
+            data.items
+          )
+        : data.items;
     const quoteRequest: QuoteRequest = {
       merchantId: merchantContext.merchantId,
       sender: senderResult.sender,
@@ -182,7 +191,7 @@ export async function POST(request: NextRequest) {
         country: data.receiver.country,
         countryCode: data.receiver.countryCode,
       },
-      items: data.items,
+      items: hydratedItems,
       sessionId: quoteSession,
       shipmentType: data.shipmentType,
       deliveryPreference: data.deliveryPreference,

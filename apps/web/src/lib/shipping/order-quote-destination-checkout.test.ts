@@ -147,6 +147,78 @@ describe('validateQuoteCheckoutContext', () => {
       })
     );
   });
+
+  it('accepts floating-point rounding drift within 0.001 on shippingFee and item value', () => {
+    expect(() =>
+      validateQuoteCheckoutContext(
+        { price: 12_500, provider: 'GIGL' },
+        makeQuoteRequest(),
+        {
+          merchantId: 'merchant-1',
+          shippingProvider: 'GIGL',
+          shippingFee: 12_500.0005,
+          items: [
+            {
+              name: 'Phone',
+              quantity: 1,
+              price: 99_999.9994,
+              weight: 1,
+              length: 10,
+              width: 8,
+              height: 4,
+              hsCode: '851712',
+            },
+          ],
+        }
+      )
+    ).not.toThrow();
+  });
+
+  it('rejects shippingFee or item value drift exceeding 0.001', () => {
+    expect(() =>
+      validateQuoteCheckoutContext(
+        { price: 12_500, provider: 'GIGL' },
+        makeQuoteRequest(),
+        {
+          merchantId: 'merchant-1',
+          shippingProvider: 'GIGL',
+          shippingFee: 12_500.002,
+        }
+      )
+    ).toThrow(
+      expect.objectContaining({
+        code: 'INTERNATIONAL_QUOTE_ORDER_MISMATCH',
+      })
+    );
+
+    expect(() =>
+      validateQuoteCheckoutContext(
+        { price: 12_500, provider: 'GIGL' },
+        makeQuoteRequest(),
+        {
+          merchantId: 'merchant-1',
+          shippingProvider: 'GIGL',
+          shippingFee: 12_500,
+          items: [
+            {
+              name: 'Phone',
+              quantity: 1,
+              price: 100_000.01,
+              weight: 1,
+              length: 10,
+              width: 8,
+              height: 4,
+              hsCode: '851712',
+            },
+          ],
+        }
+      )
+    ).toThrow(
+      expect.objectContaining({
+        code: 'INTERNATIONAL_QUOTE_ORDER_MISMATCH',
+      })
+    );
+  });
 });
 
 describe('throwOrderQuoteMismatch', () => {

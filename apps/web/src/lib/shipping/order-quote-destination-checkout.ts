@@ -79,6 +79,14 @@ function numbersMatch(
   return Math.abs(left - right) <= 0.001;
 }
 
+function floatsMatch(left: number, right: number): boolean {
+  return (
+    Number.isFinite(left) &&
+    Number.isFinite(right) &&
+    Math.abs(left - right) <= 0.001
+  );
+}
+
 function hasDimensions(
   item: Pick<PhysicalQuoteMetadata, 'height' | 'length' | 'width'>
 ): boolean {
@@ -123,7 +131,7 @@ function matchesQuoteItem(
     normalizeText(checkoutItem.name) === normalizeText(quoteItem.name) &&
     checkoutItem.quantity === quoteItem.quantity &&
     (!hasComparableItemValue(checkoutItem) ||
-      readComparableItemValue(checkoutItem) === quoteItem.value) &&
+      floatsMatch(readComparableItemValue(checkoutItem), quoteItem.value)) &&
     matchesQuotePhysicalMetadata(checkoutItem, quoteItem)
   );
 }
@@ -152,7 +160,7 @@ export function validateQuoteCheckoutContext(
   if (
     typeof context.shippingFee === 'number' &&
     Number.isFinite(quotePrice) &&
-    context.shippingFee !== quotePrice
+    !floatsMatch(context.shippingFee, quotePrice)
   ) {
     throwQuoteMismatch('INTERNATIONAL_QUOTE_ORDER_MISMATCH');
   }

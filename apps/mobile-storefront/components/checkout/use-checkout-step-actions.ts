@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { type Dispatch, type SetStateAction, useRef } from 'react';
 import type {
   FieldErrors,
   UseFormHandleSubmit,
@@ -49,12 +49,31 @@ export function useCheckoutStepActions({
   step,
   ...submitParams
 }: UseCheckoutStepActionsParams) {
+  const quoteRejectionStateRef = useRef<{
+    contextKey: string;
+    count: number;
+  } | null>(null);
+  const quoteRejectionContextKey = `${submitParams.currentShippingQuoteContextKey}::${submitParams.deliveryMethod}`;
+
   const onCheckoutSubmit = useCheckoutSubmit({
     ...submitParams,
     onShippingQuoteRejected: () => {
+      const previous = quoteRejectionStateRef.current;
+      const nextCount =
+        previous && previous.contextKey === quoteRejectionContextKey
+          ? previous.count + 1
+          : 1;
+      quoteRejectionStateRef.current = {
+        contextKey: quoteRejectionContextKey,
+        count: nextCount,
+      };
+      if (nextCount > 1) {
+        return false;
+      }
       setIsDeliveryCollapsed(false);
       setStep('address');
       invalidateShippingQuote();
+      return true;
     },
     selectedPayment,
     setStep,

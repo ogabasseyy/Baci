@@ -1,4 +1,5 @@
 import type { CartItem } from '@/hooks/cart';
+import { resolveQuoteItemProductId } from '@/lib/shipping/quote-item-payload';
 import type { ChatwootCommerceMessage } from '@/schemas/chatwoot-commerce-message';
 import { resolveChatwootCheckoutDelivery } from './chatwoot-checkout-delivery';
 import type { ChatwootCheckoutMerchant } from './chatwoot-checkout-merchant';
@@ -44,12 +45,16 @@ export async function resolveChatwootPlaceDelivery(input: {
     customer: request.customer,
     address: request.address,
     choice: request.delivery,
-    quoteItems: display.map((item) => ({
-      name: item.name,
-      quantity: item.quantity,
-      price: item.price,
-      negotiatedPrice: item.negotiatedPrice,
-    })),
+    quoteItems: display.map((item) => {
+      const productId = resolveQuoteItemProductId(item);
+      return {
+        ...(productId ? { product_id: productId } : {}),
+        name: item.name,
+        quantity: item.quantity,
+        price: item.price,
+        negotiatedPrice: item.negotiatedPrice,
+      };
+    }),
     cartSubtotal: itemsSubtotalMinor / 100,
   });
 }

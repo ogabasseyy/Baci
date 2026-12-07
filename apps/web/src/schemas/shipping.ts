@@ -60,6 +60,10 @@ const AddressSchema = z
  */
 const ShippingItemSchema = z
   .object({
+    product_id: z
+      .string()
+      .refine(isValidUuid, { message: 'Invalid product ID' })
+      .optional(),
     name: z.string().min(1),
     quantity: z.number().int().positive(),
     weight: z.number().positive(),

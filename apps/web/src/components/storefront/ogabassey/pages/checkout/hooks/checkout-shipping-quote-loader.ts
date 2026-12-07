@@ -1,5 +1,9 @@
 import { isNigeriaRecoveryPin } from '@/lib/shipping/is-nigeria-recovery-pin';
 import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
+import {
+  type QuoteCartItemSource,
+  toClientQuoteItemPayload,
+} from '@/lib/shipping/quote-item-payload';
 import { findQuoteByStableIdentity } from '../find-quote-by-stable-identity';
 import { isCheckoutDeliveryAddressReady } from '../is-checkout-delivery-address-ready';
 import { shouldFetchCheckoutShippingQuotes } from '../should-fetch-checkout-shipping-quotes';
@@ -9,12 +13,7 @@ import { buildCheckoutShippingQuoteRequestKey } from './build-checkout-shipping-
 
 export const CHECKOUT_QUOTE_TIMEOUT_MS = 15_000;
 
-interface QuoteCartItem {
-  name: string;
-  quantity: number;
-  price: number;
-  negotiatedPrice?: number;
-}
+type QuoteCartItem = QuoteCartItemSource;
 
 interface QuoteReceiver {
   address: string;
@@ -171,12 +170,7 @@ export async function loadCheckoutShippingQuotes(
               }
             : {}),
         },
-        items: cart.map((item) => ({
-          name: item.name,
-          quantity: item.quantity,
-          weight: 1,
-          value: item.negotiatedPrice ?? item.price,
-        })),
+        items: cart.map(toClientQuoteItemPayload),
         // Catalog subtotal lets the route evaluate merchant free-over /
         // price-tier rate conditions at quote time (advisory; order creation
         // re-derives the fee server-side).

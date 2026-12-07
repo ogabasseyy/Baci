@@ -33,6 +33,8 @@ export const ORDER_CREATE_VALIDATION_MESSAGES: Record<string, string> = {
     'This prize voucher has already been used or is no longer valid.',
   quiz_voucher_user_required:
     'Please sign in to redeem your quiz prize voucher.',
+  shipping_quote_required:
+    'Your delivery quote changed or expired — please select a fresh shipping option and try again.',
 };
 
 const DEFAULT_ORDER_CREATE_ERROR = 'Failed to create order';

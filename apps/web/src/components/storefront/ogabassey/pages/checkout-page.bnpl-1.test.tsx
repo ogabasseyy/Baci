@@ -8,6 +8,7 @@ import {
   useMerchantSafe,
   usePersistedForm,
   vi,
+  waitFor,
 } from './checkout-page-test-support';
 
 it('shows Klump in installment checkout when the merchant enables it', async () => {
@@ -63,7 +64,9 @@ it('shows Klump in installment checkout when the merchant enables it', async () 
 
   renderCheckoutWithStoreRates();
 
-  fireEvent.click(screen.getByRole('button', { name: /pay small small/i }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: /pay small small/i })
+  );
 
   expect(await screen.findByText('Klump')).toBeInTheDocument();
   fetchMock.mockRestore();
@@ -121,6 +124,16 @@ it('hides Klump in installment checkout when the merchant disables it', async ()
   } as Response);
 
   renderCheckoutWithStoreRates();
+
+  await waitFor(() =>
+    expect(
+      screen.queryByRole('status', { name: /loading payment options/i })
+    ).toBeNull()
+  );
+
+  expect(
+    screen.queryByText('Unable to load payment options')
+  ).not.toBeInTheDocument();
 
   expect(
     screen.queryByRole('button', { name: /pay small small/i })

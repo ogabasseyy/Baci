@@ -4,7 +4,7 @@ import { PaymentStep } from './PaymentStep';
 import { hasAnyInstallmentOption, isPaymentMethodAvailable } from './payment-step-availability';
 
 afterEach(() => vi.unstubAllEnvs());
-it('offers Oxygen to an admitted production pilot and hides it after admission is removed', () => {
+it('offers Oxygen to an admitted production pilot and hides it after admission is removed', async () => {
   vi.stubEnv('NODE_ENV', 'production');
   const props = {
     currentStep: 'payment' as const, completedSteps: { contact: true, delivery: true },
@@ -17,7 +17,9 @@ it('offers Oxygen to an admitted production pilot and hides it after admission i
     redvaultStatus: 'idle' as const, redvaultSummary: null, redvaultOrderReady: false,
   };
   const view = render(<PaymentStep {...props} oxygenAllowed />);
-  expect(screen.getByRole('radio', { name: /oxygen/i })).toBeVisible();
+  expect(
+    await screen.findByRole('radio', { name: /oxygen/i }, { timeout: 5000 })
+  ).toBeVisible();
   view.rerender(<PaymentStep {...props} oxygenAllowed={false} />);
   expect(screen.queryByRole('radio', { name: /oxygen/i })).toBeNull();
 });

@@ -1243,6 +1243,10 @@ BEGIN
       CASE WHEN v_is_owner OR v_can_settings
         THEN m.tax_identification_number END AS tax_identification_number,
       m.trust_profile,
+      -- Read parity with legal/address settings: owners and settings:view/edit
+      -- staff may read storefront brand/SEO fields; all writes remain strictly
+      -- gated on settings:edit + OCC via update_merchant_identity_settings and
+      -- private.guard_storefront_brand_settings_update().
       CASE WHEN v_is_owner OR v_can_settings
         THEN m.storefront_brand_settings END AS storefront_brand_settings,
       CASE WHEN v_is_owner OR v_can_settings

@@ -24,25 +24,9 @@ export function formatLlmsLinkList(
 
 function isOgabasseyFallbackRequest(
   hostname: string,
-  requestHeaders?: Headers
+  _requestHeaders?: Headers
 ): boolean {
-  if (isOgabasseyAgentHostname(hostname)) {
-    return true;
-  }
-
-  const headerSlug = requestHeaders
-    ?.get('x-merchant-slug')
-    ?.trim()
-    .toLowerCase();
-  if (headerSlug === 'ogabassey') {
-    return true;
-  }
-
-  const headerDomain = requestHeaders
-    ?.get('x-custom-domain')
-    ?.trim()
-    .toLowerCase();
-  return headerDomain ? isOgabasseyAgentHostname(headerDomain) : false;
+  return isOgabasseyAgentHostname(hostname);
 }
 
 function isRepairsEnabledForMerchant(

@@ -53,12 +53,15 @@ describe('detectLlmsSurface()', () => {
     );
   });
 
-  it('prefers proxy merchant headers over hostname heuristics', () => {
-    const headers = new Headers({ 'x-merchant-slug': 'ogabassey' });
+  it('resolves strictly from Host and ignores spoofed merchant headers on preview hosts', () => {
+    const headers = new Headers({
+      'x-merchant-slug': 'ogabassey',
+      'x-custom-domain': 'ogabassey.com',
+    });
 
     expect(
       detectLlmsSurface('preview.vercel.app', 'usebaci.com', headers)
-    ).toBe('merchant-storefront');
+    ).toBe('platform-admin');
   });
 });
 

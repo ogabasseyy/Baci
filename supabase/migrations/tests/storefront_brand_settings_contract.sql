@@ -65,6 +65,19 @@ INSERT INTO auth.users (
     now(),
     '{}'::jsonb,
     '{}'::jsonb
+  ),
+  (
+    '9b9b9b9b-0000-4000-8000-0000000000a5',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'brand-view-staff@example.com',
+    'test',
+    now(),
+    now(),
+    now(),
+    '{}'::jsonb,
+    '{}'::jsonb
   );
 
 INSERT INTO public.merchants (
@@ -111,9 +124,17 @@ INSERT INTO public.staff_members (
     '9b9b9b9b-0000-4000-8000-000000000001',
     '9b9b9b9b-0000-4000-8000-0000000000a4',
     'brand-settings-staff@example.com',
-    'administrator',
+    'admin',
     'active',
     '{"settings":{"view":true,"edit":true}}'::jsonb
+  ),
+  (
+    '9b9b9b9b-0000-4000-8000-000000000001',
+    '9b9b9b9b-0000-4000-8000-0000000000a5',
+    'brand-view-staff@example.com',
+    'manager',
+    'active',
+    '{"settings":{"view":true,"edit":false}}'::jsonb
   );
 
 -- 2. Verify the CHECK constraint rejects unknown keys, oversized text, bad enums, and wrong types
@@ -397,6 +418,52 @@ BEGIN
     NULL;
   END;
 END $staff_settings_gating_test$;
+
+-- Verify settings:view-only staff (manager) CAN read storefront brand/SEO
+-- settings via get_user_merchant_context() (matching v_can_settings read parity)
+-- while both direct UPDATE and guarded settings:edit RPC writes are denied.
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+SELECT set_config('request.jwt.claim.sub', '9b9b9b9b-0000-4000-8000-0000000000a5', true);
+
+DO $settings_view_only_staff_test$
+DECLARE
+  v_view_ctx jsonb;
+  v_updated_at timestamptz;
+BEGIN
+  v_view_ctx := public.get_user_merchant_context();
+  IF v_view_ctx IS NULL
+    OR v_view_ctx -> 'merchant' -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola'
+    OR v_view_ctx -> 'merchant' ->> 'site_title' IS DISTINCT FROM 'Brand Published Title'
+    OR v_view_ctx -> 'merchant' ->> 'site_tagline' IS DISTINCT FROM 'Fast nationwide delivery'
+    OR v_view_ctx -> 'merchant' ->> 'site_description' IS DISTINCT FROM 'Authored store SEO description' THEN
+    RAISE EXCEPTION 'settings:view-only staff should read brand and SEO settings via v_can_settings: %', v_view_ctx;
+  END IF;
+
+  BEGIN
+    UPDATE public.merchants
+       SET storefront_brand_settings = '{"allow_agent_discovery":true}'::jsonb
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'settings:view-only staff direct UPDATE should have failed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM <> 'storefront_brand_settings_update_not_authorized' THEN
+      RAISE;
+    END IF;
+  END;
+
+  v_updated_at := (v_view_ctx -> 'merchant' ->> 'updated_at')::timestamptz;
+  BEGIN
+    PERFORM public.update_merchant_identity_settings(
+      '9b9b9b9b-0000-4000-8000-000000000001',
+      '{"storefront_brand_settings":{"allow_agent_discovery":true}}'::jsonb,
+      v_updated_at
+    );
+    RAISE EXCEPTION 'settings:view-only staff must be denied settings:edit RPC update';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $settings_view_only_staff_test$;
 
 -- Verify settings:edit-authorized staff CAN update storefront_brand_settings via the guarded RPC.
 RESET ROLE;

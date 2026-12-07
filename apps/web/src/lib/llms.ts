@@ -27,11 +27,9 @@ const VERCEL_CDN_CACHE_CONTROL =
 export function detectLlmsSurface(
   hostname: string,
   rootDomain: string,
-  requestHeaders?: Headers
+  _requestHeaders?: Headers
 ): LlmsSurface {
-  return isPlatformAgentHost(hostname, rootDomain, requestHeaders, {
-    trustProxyHeaders: true,
-  })
+  return isPlatformAgentHost(hostname, rootDomain)
     ? 'platform-admin'
     : 'merchant-storefront';
 }
@@ -133,9 +131,7 @@ export async function createLlmsResponse(
 
   let merchant: CachedMerchant | null = null;
   if (surface === 'merchant-storefront') {
-    const resolved = await resolveStorefrontAgentMerchant(request, {
-      trustProxyHeaders: true,
-    });
+    const resolved = await resolveStorefrontAgentMerchant(request);
     if (shouldBlockStorefrontAgentDiscovery(resolved)) {
       return buildAgentDiscoveryDisabledResponse({
         contentType: 'text/markdown',

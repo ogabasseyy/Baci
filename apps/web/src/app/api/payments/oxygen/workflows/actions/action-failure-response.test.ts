@@ -30,12 +30,7 @@ describe('mapOxygenActionFailureResponse', () => {
     const response = mapOxygenActionFailureResponse({
       action: 'selfie_link',
       workflowId: 'wf-1',
-      failure: new OxygenProviderFailure('rejected', oxygenExistingBvnCode, {
-        operation: 'selfie',
-        httpStatus: 400,
-        outcome: 'rejected',
-        providerMessage: 'BVN already exists',
-      }),
+      failure: new OxygenProviderFailure('rejected', oxygenExistingBvnCode),
       headers,
     });
 
@@ -55,7 +50,7 @@ describe('mapOxygenActionFailureResponse', () => {
     const response = mapOxygenActionFailureResponse({
       action: 'selfie_link',
       workflowId: 'wf-1',
-      failure: new OxygenExistingBvnPreflightError('not_dispatched'),
+      failure: new OxygenExistingBvnPreflightError(),
       headers,
     });
 

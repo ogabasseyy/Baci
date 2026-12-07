@@ -10,9 +10,9 @@ describe('normalizedOxygenProviderMessage', () => {
     ).toBe('bvn already exists');
   });
 
-  it('returns undefined when providerMessage is absent', () => {
+  it('returns undefined when providerMessage is null', () => {
     expect(
-      normalizedOxygenProviderMessage({ providerMessage: undefined })
+      normalizedOxygenProviderMessage({ providerMessage: null })
     ).toBeUndefined();
   });
 });

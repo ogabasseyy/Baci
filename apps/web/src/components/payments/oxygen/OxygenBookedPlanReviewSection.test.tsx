@@ -34,7 +34,9 @@ describe('OxygenBookedPlanReviewSection', () => {
             state: { bookingReference: 'BK-9' },
           } as OxygenRuntimeSnapshot
         }
-        products={[{ name: 'Laptop', price: 100000, quantity: 1 }]}
+        products={[
+          { id: 'prod-1', name: 'Laptop', price: 100000, quantity: 1 },
+        ]}
         currency="NGN"
         error="Could not confirm"
         activeLoanError={false}

@@ -94,6 +94,9 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         input.claimedRoutes
       );
       const identity = extractVerifiedReleaseIdentity(input.release);
+      if (!identity?.cspAllowlist) {
+        throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
+      }
       const deployed = await deployStorefrontWorkerToWfp({
         accountId: deps.accountId,
         environment: 'preview',
@@ -122,8 +125,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         buildDigest: deployed.buildDigest,
         claimedRoutes,
         frameAncestorOrigins: identity?.frameAncestorOrigins,
-        cspAllowlist:
-          identity?.cspAllowlist ?? input.release.cspGovernance.allowlist,
+        cspAllowlist: identity.cspAllowlist,
         edgeSwitchedAt: null,
       };
       const routingKey = `routing/previews/hosts/${previewLabel}.json`;
@@ -153,6 +155,9 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         input.claimedRoutes
       );
       const identity = extractVerifiedReleaseIdentity(input.release);
+      if (!identity?.cspAllowlist) {
+        throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
+      }
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
       const { effectiveDomain, previousR2Domain, effectiveSwitchedAt } =
         await resolveAndVerifyBrokerRoutingContext({
@@ -197,8 +202,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         claimedRoutes,
         customDomain: effectiveDomain,
         frameAncestorOrigins: identity?.frameAncestorOrigins,
-        cspAllowlist:
-          identity?.cspAllowlist ?? input.release.cspGovernance.allowlist,
+        cspAllowlist: identity.cspAllowlist,
         edgeSwitchedAt: effectiveSwitchedAt,
       };
 
@@ -247,22 +251,41 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         supabase: input.supabase,
       });
       const retiredKeys: string[] = [];
-      if (previousR2Domain) {
-        const domainKey = `routing/domains/${previousR2Domain}.json`;
-        await deps.deleteR2Object(domainKey);
-        retiredKeys.push(domainKey);
+      const writeUnpublishAudit = (
+        status: 'success' | 'failure',
+        errorMessage?: string
+      ) =>
+        input.supabase.from('audit_logs').insert({
+          user_id: input.actorUserId,
+          merchant_id: input.merchantId,
+          action: 'storefront_worker_unpublish',
+          resource_type: 'storefront_worker',
+          resource_id: input.merchantSlug,
+          changes: { retiredKeys, merchantSlug: input.merchantSlug },
+          status,
+          ...(errorMessage ? { error_message: errorMessage } : {}),
+        });
+      // Delete custom-domain descriptor BEFORE slug descriptor so `previousR2Domain` on
+      // `slugKey` stays discoverable for retry if domain deletion fails mid-flight.
+      try {
+        if (previousR2Domain) {
+          const domainKey = `routing/domains/${previousR2Domain}.json`;
+          await deps.deleteR2Object(domainKey);
+          retiredKeys.push(domainKey);
+        }
+        await deps.deleteR2Object(slugKey);
+        retiredKeys.push(slugKey);
+      } catch {
+        const failAudit = await writeUnpublishAudit(
+          'failure',
+          'R2 routing descriptor deletion failed during storefront unpublish'
+        );
+        if (failAudit.error) {
+          throw new Error('WFP_UNPUBLISH_AND_AUDIT_FAILED');
+        }
+        throw new Error('WFP_UNPUBLISH_FAILED');
       }
-      await deps.deleteR2Object(slugKey);
-      retiredKeys.push(slugKey);
-      const auditInsert = await input.supabase.from('audit_logs').insert({
-        user_id: input.actorUserId,
-        merchant_id: input.merchantId,
-        action: 'storefront_worker_unpublish',
-        resource_type: 'storefront_worker',
-        resource_id: input.merchantSlug,
-        changes: { retiredKeys, merchantSlug: input.merchantSlug },
-        status: 'success',
-      });
+      const auditInsert = await writeUnpublishAudit('success');
       if (auditInsert.error) {
         throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
       }

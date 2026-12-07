@@ -121,9 +121,12 @@ export function buildEdgeStorefrontCsp(options: {
     ])
   ).join(' ');
 
-  // style-src 'unsafe-inline' is intentionally aligned with @baci/storefront-compiler
-  // (apps/storefront-compiler/src/compiler/csp-header.ts) so merchant CSS custom-property
-  // tokens (var(--theme-primary), etc.) render safely while script-src/worker-src stay locked.
+  // Composable-mode documents run as opaque-origin iframes (`sandbox allow-scripts` without
+  // `allow-same-origin`) inside the `<slug>.usebaci.com` shell and perform catalog/cart/nav
+  // solely over `@baci/experience-sdk` MessageChannel `postMessage`; `localStorage` edge-cart
+  // tokens apply only to `full-code` mode where `sandbox` is omitted.
+  // `webrtc 'block'` is emitted for defense-in-depth parity with `@baci/storefront-compiler`
+  // while `connect-src` and zero-binding Worker isolation are the enforced egress controls.
   return [
     "default-src 'none'",
     ...(options.mode === 'composable' ? ['sandbox allow-scripts'] : []),

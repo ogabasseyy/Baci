@@ -170,27 +170,29 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     isMachineOrSitemapPath,
   } = options;
 
-  // Verified edge-origin proxy requests must never redirect back to customDomain or <slug>.mybaci.store,
-  // including when custom_storefront_edge_enabled=false during custom-domain rollback.
-  if (hasVerifiedEdgeProxyToken(request)) {
+  // Verified edge-origin proxy requests, Row 4 platform-delegated paths (/quiz, /repairs,
+  // /imei-check, /santa-savings, /swap, /checkout, etc.), and machine-readable endpoints
+  // must never redirect back to customDomain or <slug>.mybaci.store, even when edgeEnabled=false.
+  if (
+    hasVerifiedEdgeProxyToken(request) ||
+    isEdgeDelegatedPlatformPath(pathname) ||
+    isMachineOrSitemapPath
+  ) {
     return null;
   }
 
   if (!edgeEnabled && !lookupFailed) {
     if (!customDomain) return null;
+    const isReversibleEdgePlatform =
+      process.env.STOREFRONT_EDGE_ROUTING_ENABLED === 'true';
     const legacyRedirect = NextResponse.redirect(
       `https://${customDomain}${pathname}${request.nextUrl.search}`,
-      301
+      isReversibleEdgePlatform ? 307 : 301
     );
-    if (process.env.STOREFRONT_EDGE_ROUTING_ENABLED === 'true') {
+    if (isReversibleEdgePlatform) {
       legacyRedirect.headers.set('cache-control', 'private, no-store');
     }
     return legacyRedirect;
-  }
-
-  // Never redirect Row 4 platform-delegated paths or machine-readable endpoints into a loop.
-  if (isEdgeDelegatedPlatformPath(pathname) || isMachineOrSitemapPath) {
-    return null;
   }
 
   if (!edgeEnabled) {

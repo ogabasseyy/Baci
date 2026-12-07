@@ -63,7 +63,7 @@ export function parseIncomingStorefrontHost(
     const label = host.slice(0, -prevSuffix.length);
     if (!label || label.length > 63 || label.includes('.')) return null;
     const versioned =
-      /^([a-z0-9](?:[a-z0-9-]{0,47}[a-z0-9])?)--([a-f0-9]{8,16})$/.exec(label);
+      /^([a-z0-9](?:[a-z0-9-]{0,47}[a-z0-9])?)--([a-f0-9]{12,16})$/.exec(label);
     if (versioned) {
       return {
         hostKind: 'preview',

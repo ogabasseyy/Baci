@@ -158,6 +158,9 @@ export async function deployStorefrontWorkerToWfp(
   ) {
     throw new Error('WFP_RELEASE_TENANT_MISMATCH');
   }
+  if (!releaseIdentity.cspAllowlist) {
+    throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
+  }
   if (typeof input.uploadReleaseAsset !== 'function') {
     throw new Error('WFP_RELEASE_ASSET_UPLOADER_REQUIRED');
   }

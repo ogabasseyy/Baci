@@ -1,0 +1,191 @@
+// @vitest-environment node
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it } from 'vitest';
+import {
+  createOrbitExperienceManifest,
+  createOrbitInitialAppSource,
+} from '../../../tools/experience-runner/milestone1-orbit-fixture';
+import { compileExperienceWorkerRelease } from '../../../tools/experience-runner/storefront-compiler-bridge';
+import { createWfpExperienceBroker } from './wfp-lifecycle-broker';
+
+const ACCOUNT_ID = '17f9bcc57406cccc35f867a0545fa5ed';
+const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
+const ACTOR_ID = '22222222-2222-4222-8222-222222222222';
+
+describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
+  it('audits R2 unpublish deletion failures, rejects failed custom-domain RPCs, and rejects unsigned CSP banners', async () => {
+    const manifest = createOrbitExperienceManifest(
+      createOrbitInitialAppSource()
+    );
+    manifest.routes = [{ path: '/', view: 'home' }];
+    const homeOnlyRelease = await compileExperienceWorkerRelease({
+      manifest,
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      mode: 'full-code',
+      hostOrigin: 'https://orbit-gadgets.mybaci.store',
+    });
+
+    const auditRows: Array<{ action: string; status: string }> = [];
+    const makeSupabase = (rpcError: boolean) =>
+      ({
+        rpc: async () =>
+          rpcError
+            ? { data: null, error: { message: 'rpc down' } }
+            : {
+                data: [
+                  {
+                    custom_domain: null,
+                    edge_enabled: true,
+                    edge_switched_at: null,
+                  },
+                ],
+                error: null,
+              },
+        from: (table: string) => {
+          if (table === 'merchants') {
+            const q = {
+              select: () => q,
+              eq: () => q,
+              maybeSingle: async () => ({
+                data: { id: MERCHANT_ID, slug: 'orbit-gadgets' },
+                error: null,
+              }),
+            };
+            return q;
+          }
+          return {
+            insert: async (row: { action: string; status: string }) => {
+              auditRows.push(row);
+              return { error: null };
+            },
+          };
+        },
+      }) as never as SupabaseClient;
+
+    const r2Store = new Map<string, Uint8Array>([
+      [
+        'routing/slugs/orbit-gadgets.json',
+        new TextEncoder().encode(
+          JSON.stringify({
+            merchantId: MERCHANT_ID,
+            merchantSlug: 'orbit-gadgets',
+            customDomain: 'shop.orbit.example',
+          })
+        ),
+      ],
+      [
+        'routing/domains/shop.orbit.example.json',
+        new TextEncoder().encode(JSON.stringify({ merchantId: MERCHANT_ID })),
+      ],
+    ]);
+    let failFirstDomainDelete = true;
+    let failFirstSlugDelete = true;
+    const retryableBroker = createWfpExperienceBroker({
+      accountId: ACCOUNT_ID,
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      fetchImpl: (async () =>
+        Response.json({ success: true, result: {} })) as typeof fetch,
+      putR2Object: async (k, v) => {
+        r2Store.set(k, v);
+      },
+      getR2Object: async (k) => r2Store.get(k) ?? null,
+      deleteR2Object: async (k) => {
+        if (failFirstDomainDelete && k.startsWith('routing/domains/')) {
+          failFirstDomainDelete = false;
+          throw new Error('R2 domain delete failed');
+        }
+        if (failFirstSlugDelete && k.startsWith('routing/slugs/')) {
+          failFirstSlugDelete = false;
+          throw new Error('R2 slug delete failed');
+        }
+        r2Store.delete(k);
+      },
+    });
+    await expect(
+      retryableBroker.unpublishProductionRelease({
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        supabase: makeSupabase(false),
+      })
+    ).rejects.toThrow('WFP_UNPUBLISH_FAILED');
+    expect(r2Store.has('routing/slugs/orbit-gadgets.json')).toBe(true);
+    expect(r2Store.has('routing/domains/shop.orbit.example.json')).toBe(true);
+    expect(auditRows).toContainEqual(
+      expect.objectContaining({
+        action: 'storefront_worker_unpublish',
+        status: 'failure',
+      })
+    );
+
+    // Second attempt: domain delete succeeds, slug delete fails -> failure audit records partial retirement, slug stays for final retry
+    await expect(
+      retryableBroker.unpublishProductionRelease({
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        supabase: makeSupabase(false),
+      })
+    ).rejects.toThrow('WFP_UNPUBLISH_FAILED');
+    expect(r2Store.has('routing/domains/shop.orbit.example.json')).toBe(false);
+    expect(r2Store.has('routing/slugs/orbit-gadgets.json')).toBe(true);
+    expect(auditRows).toHaveLength(2);
+
+    const retryResult = await retryableBroker.unpublishProductionRelease({
+      actorUserId: ACTOR_ID,
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      supabase: makeSupabase(false),
+    });
+    expect(retryResult.retiredKeys).toEqual([
+      'routing/domains/shop.orbit.example.json',
+      'routing/slugs/orbit-gadgets.json',
+    ]);
+    expect(r2Store.size).toBe(0);
+
+    const unsignedBannerRelease = {
+      ...homeOnlyRelease,
+      workerCode: homeOnlyRelease.workerCode.replace(
+        /^\/\*@baci-release:(\{[^\n]*?\})\*\/\n/,
+        (_full, json: string) => {
+          const parsed = JSON.parse(json) as Record<string, unknown>;
+          delete parsed.cspAllowlist;
+          return `/*@baci-release:${JSON.stringify(parsed)}*/\n`;
+        }
+      ),
+    };
+    await expect(
+      retryableBroker.promoteConfirmedRelease({
+        action: 'publish',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release: unsignedBannerRelease,
+        claimedRoutes: ['/'],
+        supabase: makeSupabase(false),
+      })
+    ).rejects.toThrow('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
+
+    const brokerWithoutR2Read = createWfpExperienceBroker({
+      accountId: ACCOUNT_ID,
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      fetchImpl: (async () =>
+        Response.json({ success: true, result: {} })) as typeof fetch,
+      putR2Object: async () => {},
+    });
+    await expect(
+      brokerWithoutR2Read.promoteConfirmedRelease({
+        action: 'rollback',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release: homeOnlyRelease,
+        claimedRoutes: ['/'],
+        supabase: makeSupabase(true),
+      })
+    ).rejects.toThrow('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
+  });
+});

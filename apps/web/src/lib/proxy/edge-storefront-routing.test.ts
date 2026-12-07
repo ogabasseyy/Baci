@@ -139,6 +139,16 @@ describe('edge-storefront-routing', () => {
           isMachineOrSitemapPath: false,
         })
       ).toBeNull();
+      expect(
+        buildReversibleEdgeStorefrontRedirect({
+          request: utilReq,
+          subdomain: 'orbit',
+          pathname: utilityPath,
+          customDomain: 'orbit.example',
+          edgeEnabled: false,
+          isMachineOrSitemapPath: false,
+        })
+      ).toBeNull();
     }
 
     expect(

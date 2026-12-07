@@ -258,42 +258,5 @@ describe('createWfpExperienceBroker', () => {
     expect(r2Objects.has('routing/domains/orbit-next.example.json')).toBe(
       false
     );
-
-    // Failed custom-domain lookup aborts rollback before mutating routing descriptors
-    const brokerWithoutR2Read = createWfpExperienceBroker({
-      accountId: ACCOUNT_ID,
-      previewToken: 'preview-ns-placeholder',
-      prodToken: 'prod-ns-placeholder',
-      fetchImpl: mockFetch as typeof fetch,
-      putR2Object: async () => {},
-    });
-    const failingRpcSupabase = {
-      rpc: async () => ({ data: null, error: { message: 'rpc down' } }),
-      from: (table: string) => {
-        if (table === 'merchants') {
-          const q = {
-            select: () => q,
-            eq: () => q,
-            maybeSingle: async () => ({
-              data: { id: MERCHANT_ID, slug: 'orbit-gadgets' },
-              error: null,
-            }),
-          };
-          return q;
-        }
-        return { insert: async () => ({ error: null }) };
-      },
-    } as never as SupabaseClient;
-    await expect(
-      brokerWithoutR2Read.promoteConfirmedRelease({
-        action: 'rollback',
-        actorUserId: ACTOR_ID,
-        merchantId: MERCHANT_ID,
-        merchantSlug: 'orbit-gadgets',
-        release: homeOnlyRelease,
-        claimedRoutes: ['/'],
-        supabase: failingRpcSupabase,
-      })
-    ).rejects.toThrow('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
   });
 });

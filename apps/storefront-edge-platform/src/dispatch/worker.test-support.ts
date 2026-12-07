@@ -103,6 +103,7 @@ export async function bundleDispatchHarness(): Promise<string> {
                     return new Response(
                       JSON.stringify({
                         scriptName,
+                        limits: dispatchOpts?.limits,
                         outbound: dispatchOpts?.outbound,
                         cookieHeader: workerReq.headers.get('cookie'),
                         supabaseAuthHeader: workerReq.headers.get('x-supabase-auth-token'),

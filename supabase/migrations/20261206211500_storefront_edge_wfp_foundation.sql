@@ -36,39 +36,57 @@ CREATE SCHEMA IF NOT EXISTS private;
 
 CREATE TABLE IF NOT EXISTS private.storefront_worker_audit_secret (
   id boolean PRIMARY KEY DEFAULT true CHECK (id),
-  secret_sha256 text NOT NULL CHECK (pg_catalog.char_length(secret_sha256) = 64)
+  secret_sha256 text NOT NULL CHECK (pg_catalog.char_length(secret_sha256) = 64),
+  previous_secret_sha256 text CHECK (
+    previous_secret_sha256 IS NULL
+    OR pg_catalog.char_length(previous_secret_sha256) = 64
+  )
 );
 
 REVOKE ALL ON TABLE private.storefront_worker_audit_secret
   FROM PUBLIC, anon, authenticated, service_role;
 
+DROP FUNCTION IF EXISTS private.set_storefront_worker_audit_secret(text);
 CREATE OR REPLACE FUNCTION private.set_storefront_worker_audit_secret(
-  p_token text
+  p_token text,
+  p_retain_previous boolean DEFAULT true
 )
 RETURNS void
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path TO ''
 AS $$
+DECLARE
+  v_new_sha256 text;
 BEGIN
   IF p_token IS NULL OR pg_catalog.octet_length(pg_catalog.btrim(p_token)) < 32 THEN
     RAISE EXCEPTION 'storefront_worker audit broker token must be at least 32 bytes'
       USING ERRCODE = '22023';
   END IF;
-  INSERT INTO private.storefront_worker_audit_secret (id, secret_sha256)
-  VALUES (
-    true,
-    pg_catalog.encode(
-      pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.btrim(p_token), 'UTF8')),
-      'hex'
-    )
+  v_new_sha256 := pg_catalog.encode(
+    pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.btrim(p_token), 'UTF8')),
+    'hex'
+  );
+  INSERT INTO private.storefront_worker_audit_secret (
+    id,
+    secret_sha256,
+    previous_secret_sha256
   )
+  VALUES (true, v_new_sha256, NULL)
   ON CONFLICT (id) DO UPDATE
-    SET secret_sha256 = EXCLUDED.secret_sha256;
+    SET previous_secret_sha256 = CASE
+          WHEN p_retain_previous IS TRUE
+            AND private.storefront_worker_audit_secret.secret_sha256 <> EXCLUDED.secret_sha256
+          THEN private.storefront_worker_audit_secret.secret_sha256
+          WHEN p_retain_previous IS TRUE
+          THEN private.storefront_worker_audit_secret.previous_secret_sha256
+          ELSE NULL
+        END,
+        secret_sha256 = EXCLUDED.secret_sha256;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION private.set_storefront_worker_audit_secret(text)
+REVOKE ALL ON FUNCTION private.set_storefront_worker_audit_secret(text, boolean)
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.validate_storefront_worker_audit_log_insert()
@@ -79,7 +97,9 @@ SET search_path TO ''
 AS $$
 DECLARE
   v_expected_sha256 text;
+  v_previous_sha256 text;
   v_supplied_token text;
+  v_supplied_sha256 text;
 BEGIN
   IF NEW.resource_type = 'storefront_worker'
      OR pg_catalog.starts_with(NEW.action, 'storefront_worker_') THEN
@@ -108,20 +128,27 @@ BEGIN
     END IF;
 
     -- Fail closed against direct PostgREST merchant-owner forgery: require the server
-    -- broker's secret token (verified by SHA-256 against private.storefront_worker_audit_secret)
-    -- and strip `brokerToken` in BEFORE INSERT so the secret is never persisted on disk.
-    SELECT s.secret_sha256
-    INTO v_expected_sha256
+    -- broker's secret token (verified by SHA-256 against active or previous rotation hash
+    -- in private.storefront_worker_audit_secret) and strip `brokerToken` before tuple storage.
+    SELECT s.secret_sha256, s.previous_secret_sha256
+    INTO v_expected_sha256, v_previous_sha256
     FROM private.storefront_worker_audit_secret AS s
     WHERE s.id IS TRUE;
 
     v_supplied_token := pg_catalog.btrim(COALESCE(NEW.changes->>'brokerToken', ''));
-    IF v_expected_sha256 IS NULL
-       OR v_supplied_token = ''
-       OR pg_catalog.encode(
-            pg_catalog.sha256(pg_catalog.convert_to(v_supplied_token, 'UTF8')),
-            'hex'
-          ) <> pg_catalog.lower(v_expected_sha256) THEN
+    IF v_expected_sha256 IS NULL OR v_supplied_token = '' THEN
+      RAISE EXCEPTION 'missing or invalid broker attestation for storefront_worker audit_logs insert'
+        USING ERRCODE = '42501';
+    END IF;
+    v_supplied_sha256 := pg_catalog.encode(
+      pg_catalog.sha256(pg_catalog.convert_to(v_supplied_token, 'UTF8')),
+      'hex'
+    );
+    IF v_supplied_sha256 <> pg_catalog.lower(v_expected_sha256)
+       AND (
+         v_previous_sha256 IS NULL
+         OR v_supplied_sha256 <> pg_catalog.lower(v_previous_sha256)
+       ) THEN
       RAISE EXCEPTION 'missing or invalid broker attestation for storefront_worker audit_logs insert'
         USING ERRCODE = '42501';
     END IF;

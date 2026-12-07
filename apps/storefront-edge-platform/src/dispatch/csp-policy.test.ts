@@ -156,5 +156,49 @@ describe('csp-policy and unconditional header sanitization', () => {
       /script-src 'self' 'nonce-[A-Za-z0-9+/=]{16,64}'/
     );
     expect(noncedCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+
+    // Extracts nonce from script-src-elem and mints nonce when only default-src 'unsafe-inline' was present
+    const elemNonceCsp =
+      applyGovernedOriginResponseHeaders(
+        new Response('<!doctype html><script nonce="elem1">1</script>', {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-security-policy':
+              "default-src 'self'; script-src-elem 'self' 'nonce-elem1'",
+          },
+        }),
+        {
+          cspHeader: "default-src 'none'",
+          merchantSlug: 'ogabassey',
+          platformRootDomain: 'usebaci.com',
+          isolatedStoreDomain: 'mybaci.store',
+          previewDomain: 'baci-preview.com',
+          isPreview: false,
+        }
+      ).headers.get('content-security-policy') ?? '';
+    expect(elemNonceCsp).toContain("script-src 'self' 'nonce-elem1'");
+
+    const defaultOnlyCsp =
+      applyGovernedOriginResponseHeaders(
+        new Response('<!doctype html><script>1</script>', {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-security-policy': "default-src 'self' 'unsafe-inline'",
+          },
+        }),
+        {
+          cspHeader: "default-src 'none'",
+          merchantSlug: 'ogabassey',
+          platformRootDomain: 'usebaci.com',
+          isolatedStoreDomain: 'mybaci.store',
+          previewDomain: 'baci-preview.com',
+          isPreview: false,
+        }
+      ).headers.get('content-security-policy') ?? '';
+    expect(defaultOnlyCsp).toMatch(
+      /script-src 'self' 'nonce-[A-Za-z0-9+/=]{16,64}'/
+    );
   });
 });

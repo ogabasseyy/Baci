@@ -193,11 +193,14 @@ export function applyGovernedOriginResponseHeaders(
   }
   const upstreamCsp =
     originResponse.headers.get('content-security-policy') ?? '';
+  const directives = upstreamCsp.split(';').map((d) => d.trim());
+  const findDir = (prefix: string) =>
+    directives.find((d) => d.toLowerCase().startsWith(prefix));
   const scriptDirective =
-    upstreamCsp
-      .split(';')
-      .map((d) => d.trim())
-      .find((d) => d.toLowerCase().startsWith('script-src ')) ?? '';
+    findDir('script-src-elem ') ??
+    findDir('script-src ') ??
+    findDir('default-src ') ??
+    '';
   const nonces = Array.from(
     new Set(scriptDirective.match(NONCE_TOKEN_RE) ?? [])
   );

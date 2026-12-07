@@ -174,6 +174,10 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         'https://www.googletagmanager.com'
       );
       const payload = (await homeRes.json()) as {
+        limits?: {
+          cpuMs: number;
+          subRequests: number;
+        };
         outbound: {
           merchantId: string;
           merchantSlug: string;
@@ -184,6 +188,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         supabaseAuthHeader: string | null;
         proxyAuthHeader: string | null;
       };
+      expect(payload.limits).toEqual({ cpuMs: 50, subRequests: 8 });
       expect(payload.outbound).toEqual({
         merchantId: MERCHANT_ID,
         merchantSlug: 'orbit-gadgets',

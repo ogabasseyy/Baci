@@ -48,7 +48,11 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
               select: () => q,
               eq: () => q,
               maybeSingle: async () => ({
-                data: { id: MERCHANT_ID, slug: 'orbit-gadgets' },
+                data: {
+                  id: MERCHANT_ID,
+                  slug: 'orbit-gadgets',
+                  user_id: ACTOR_ID,
+                },
                 error: null,
               }),
             };
@@ -202,7 +206,11 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
             select: () => q,
             eq: () => q,
             maybeSingle: async () => ({
-              data: { id: MERCHANT_ID, slug: 'orbit-gadgets' },
+              data: {
+                id: MERCHANT_ID,
+                slug: 'orbit-gadgets',
+                user_id: ACTOR_ID,
+              },
               error: null,
             }),
           };

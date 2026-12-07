@@ -186,4 +186,62 @@ describe('stageWfpPreviewCatalogSnapshot', () => {
     }
     expect(collectedIds).toEqual(largeProducts.map((p) => p.id));
   });
+
+  it('fails closed instead of staging a silently truncated preview catalog when products exceed 512', async () => {
+    const oversizedProducts = Array.from({ length: 520 }, (_, idx) => ({
+      id: `22222222-2222-4222-8222-${String(idx).padStart(12, '0')}`,
+      name: `Oversized Product ${idx}`,
+      slug: `oversized-product-${idx}`,
+      sku: `OVR-${idx}`,
+      brand: 'Orbit',
+      condition: 'new',
+      price: 50_000 + idx,
+      images: [],
+      stock: 2,
+      stock_quantity: 2,
+      manage_stock: true,
+      has_variants: false,
+      category_id: null,
+      is_parent: true,
+    }));
+
+    const mockSupabase = {
+      from: (table: string) => {
+        if (table === 'products') {
+          const q = {
+            select: () => q,
+            eq: () => q,
+            order: () => q,
+            range: async (from: number, to: number) => ({
+              data: oversizedProducts.slice(from, to + 1),
+              error: null,
+            }),
+          };
+          return q;
+        }
+        const empty = {
+          select: () => empty,
+          eq: async () => ({ data: [], error: null }),
+          in: () => empty,
+          order: () => empty,
+          range: async () => ({ data: [], error: null }),
+        };
+        return empty;
+      },
+      rpc: async () => ({ data: [], error: null }),
+    } as never as SupabaseClient;
+
+    const writtenKeys: string[] = [];
+    await expect(
+      stageWfpPreviewCatalogSnapshot({
+        merchantId: MERCHANT_ID,
+        buildDigest: 'd'.repeat(64),
+        supabase: mockSupabase,
+        putR2Object: async (k) => {
+          writtenKeys.push(k);
+        },
+      })
+    ).rejects.toThrow('WFP_PREVIEW_CATALOG_EXCEEDS_MAX_PRODUCTS');
+    expect(writtenKeys).toEqual([]);
+  });
 });

@@ -185,6 +185,36 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
     assert.equal(storedChanges.brokerToken, undefined);
     assert.equal(storedChanges.brokerAttested, true);
 
+    // Zero-downtime secret rotation: p_retain_previous=true accepts both new and previous tokens; p_retain_previous=false retires previous token
+    const rotatedSecret = 'r'.repeat(32);
+    await f.pool.query(
+      `SELECT private.set_storefront_worker_audit_secret($1, true)`,
+      [rotatedSecret]
+    );
+    await f.pool.query(
+      `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, changes, status)
+       VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_rot_prev', jsonb_build_object('brokerToken', $3::text), 'success')`,
+      [ownerId, merchantId, brokerSecret]
+    );
+    await f.pool.query(
+      `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, changes, status)
+       VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_rot_new', jsonb_build_object('brokerToken', $3::text), 'success')`,
+      [ownerId, merchantId, rotatedSecret]
+    );
+    await f.pool.query(
+      `SELECT private.set_storefront_worker_audit_secret($1, false)`,
+      [rotatedSecret]
+    );
+    await assert.rejects(
+      () =>
+        f.pool.query(
+          `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, changes, status)
+           VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_rot_expired', jsonb_build_object('brokerToken', $3::text), 'success')`,
+          [ownerId, merchantId, brokerSecret]
+        ),
+      /broker attestation/
+    );
+
     await assert.rejects(
       () =>
         f.pool.query(

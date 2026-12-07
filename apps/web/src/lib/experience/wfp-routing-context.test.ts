@@ -223,6 +223,35 @@ describe('resolveAndVerifyBrokerRoutingContext', () => {
       })
     ).rejects.toThrow('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
 
+    // Missing or null merchants.user_id also fails closed when actorUserId verification is active
+    const nullOwnerSupabase = {
+      from: () => {
+        const q = {
+          select: () => q,
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: { id: MERCHANT_A, slug: 'orbit', user_id: null },
+              error: null,
+            }),
+          }),
+        };
+        return q;
+      },
+      rpc: multiDomainSupabase.rpc,
+    } as never as SupabaseClient;
+    await expect(
+      resolveAndVerifyBrokerRoutingContext({
+        slugKey: 'routing/slugs/orbit.json',
+        actorUserId: MERCHANT_A,
+        merchantId: MERCHANT_A,
+        merchantSlug: 'orbit',
+        requestedDomain: undefined,
+        requestedSwitchedAt: undefined,
+        getR2Object: async () => null,
+        supabase: nullOwnerSupabase,
+      })
+    ).rejects.toThrow('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
+
     // Unpublished store (0 rows from resolve_storefront_edge_routing) resolves active custom domains from RLS-scoped public.domains
     const unpublishedStoreSupabase = {
       from: (table: string) => {

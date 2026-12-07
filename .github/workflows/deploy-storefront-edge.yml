@@ -55,6 +55,25 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: pnpm --filter @baci/storefront-edge-platform run provision:edge
+      - name: Bootstrap Supabase broker audit attestation secret
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          WFP_BROKER_AUDIT_TOKEN: ${{ secrets.WFP_BROKER_AUDIT_TOKEN }}
+        run: |
+          if [ -z "${SUPABASE_DB_URL}" ] || [ "${#WFP_BROKER_AUDIT_TOKEN}" -lt 32 ]; then
+            echo "Missing SUPABASE_DB_URL or >=32-char WFP_BROKER_AUDIT_TOKEN in production-storefront-edge environment" >&2
+            exit 1
+          fi
+          umask 077
+          BROKER_SQL_FILE="${RUNNER_TEMP}/bootstrap-wfp-audit-secret.sql"
+          trap 'rm -f "${BROKER_SQL_FILE}"' EXIT
+          node -e '
+            const fs = require("node:fs");
+            const token = process.env.WFP_BROKER_AUDIT_TOKEN || "";
+            const literal = "\x27" + token.replace(/\x27/g, "\x27\x27") + "\x27";
+            fs.writeFileSync(process.argv[1], "SELECT private.set_storefront_worker_audit_secret(" + literal + ", true);\n");
+          ' "${BROKER_SQL_FILE}"
+          psql "${SUPABASE_DB_URL}" -X -v ON_ERROR_STOP=1 -f "${BROKER_SQL_FILE}"
       - name: Deploy Outbound and Dispatch Workers
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

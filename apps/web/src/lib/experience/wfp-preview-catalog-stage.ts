@@ -136,8 +136,12 @@ export async function stageWfpPreviewCatalogSnapshot(
     supabase: options.supabase,
     deadlineAt,
   });
-  if (hasProductsQuery && !draftRes.complete && byId.size < 512) {
-    throw new Error('WFP_PREVIEW_CATALOG_STAGE_FAILED');
+  if (hasProductsQuery && !draftRes.complete) {
+    throw new Error(
+      byId.size >= 512
+        ? 'WFP_PREVIEW_CATALOG_EXCEEDS_MAX_PRODUCTS'
+        : 'WFP_PREVIEW_CATALOG_STAGE_FAILED'
+    );
   }
 
   const categoriesById = new Map<string, { slug: string; name: string }>();

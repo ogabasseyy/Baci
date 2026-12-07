@@ -76,8 +76,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
     ownedId !== normalizedMerchantId ||
     ownedSlug !== normalizedSlug ||
     (normalizedActorId &&
-      ownedUserId !== null &&
-      ownedUserId !== normalizedActorId)
+      (ownedUserId === null || ownedUserId !== normalizedActorId))
   ) {
     throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
   }

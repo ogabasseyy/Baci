@@ -261,6 +261,7 @@ export default {
         tenant.scriptName,
         {},
         {
+          limits: { cpuMs: 50, subRequests: 8 },
           outbound: {
             merchantId: tenant.merchantId,
             merchantSlug: tenant.merchantSlug,

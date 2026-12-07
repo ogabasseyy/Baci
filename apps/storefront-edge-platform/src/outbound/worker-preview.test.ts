@@ -27,6 +27,7 @@ async function bundlePreviewHarness(port: number): Promise<string> {
           async fetch(request, env, ctx) {
             const u = new URL(request.url);
             if (u.pathname === '/__seed_preview_catalog') {
+              const slugOverride = u.searchParams.get('slug') || 'unpublished-orbit';
               await env.RELEASE_ASSETS.put(
                 'releases/${MERCHANT_A}/previews/${DIGEST}/catalog.json',
                 JSON.stringify({
@@ -36,7 +37,7 @@ async function bundlePreviewHarness(port: number): Promise<string> {
                   products: [
                     {
                       id: '22222222-2222-4222-8222-222222222222',
-                      slug: 'unpublished-orbit',
+                      slug: slugOverride,
                       name: 'Unpublished Orbit Pro',
                       price: 750000,
                       priceNgn: 750000,
@@ -152,6 +153,21 @@ describe('baci-storefront-outbound unpublished preview catalog & cache isolation
       expect(
         ((await strPreviewRes.json()) as { products: unknown[] }).products
       ).toHaveLength(1);
+
+      // Same-digest preview catalog refresh in R2 is reflected immediately without stale Cache API HITs
+      await mf.dispatchFetch(
+        'https://catalog.baci.internal/__seed_preview_catalog?slug=unpublished-orbit-v2'
+      );
+      const refreshedPreviewRes = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/search?q=unpublished',
+        { headers: { 'x-test-preview': '1' } }
+      );
+      const refreshedPreviewJson = (await refreshedPreviewRes.json()) as {
+        products: Array<{ slug: string }>;
+      };
+      expect(refreshedPreviewJson.products[0]?.slug).toBe(
+        'unpublished-orbit-v2'
+      );
 
       // Production mode on the exact same cache + query must NOT read the preview cache namespace or R2 preview catalog
       const prodRes = await mf.dispatchFetch(

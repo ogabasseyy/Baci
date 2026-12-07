@@ -105,6 +105,17 @@ describe('edge-storefront-routing', () => {
         isMachineOrSitemapPath: false,
       })
     ).toBeNull();
+    // Custom-domain rollback (edgeEnabled=false) with verified edge proxy token must NOT 301-redirect back to customDomain
+    expect(
+      buildReversibleEdgeStorefrontRedirect({
+        request: verifiedProxyReq,
+        subdomain: 'orbit',
+        pathname: '/products/pro',
+        customDomain: 'orbit.example',
+        edgeEnabled: false,
+        isMachineOrSitemapPath: false,
+      })
+    ).toBeNull();
     // Edge-delegated Row 4 utility/commerce paths (/quiz, /repairs, /imei-check, /santa-savings) never loop back to edge
     expect([...EDGE_DELEGATED_PLATFORM_SEGMENTS].sort()).toEqual(
       [...ROW4_COMMERCE_SEGMENTS].sort()

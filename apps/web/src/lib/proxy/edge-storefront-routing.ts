@@ -62,6 +62,9 @@ const DEFAULT_DISABLED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   edgeSwitchedAt: null,
 });
 
+// subdomain-routing.ts merges getCustomDomainForSlug(subdomain) with this state:
+// when customDomain is known on transient RPC failure, buildReversibleEdgeStorefrontRedirect
+// emits a temporary 307; when customDomain is null, <slug>.usebaci.com serves directly.
 const LOOKUP_FAILED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   edgeEnabled: false,
   customDomain: null,
@@ -167,6 +170,12 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     isMachineOrSitemapPath,
   } = options;
 
+  // Verified edge-origin proxy requests must never redirect back to customDomain or <slug>.mybaci.store,
+  // including when custom_storefront_edge_enabled=false during custom-domain rollback.
+  if (hasVerifiedEdgeProxyToken(request)) {
+    return null;
+  }
+
   if (!edgeEnabled && !lookupFailed) {
     if (!customDomain) return null;
     return NextResponse.redirect(
@@ -175,12 +184,8 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     );
   }
 
-  // Never redirect Row 4 platform-delegated paths, machine-readable endpoints, or verified edge proxies into a loop.
-  if (
-    isEdgeDelegatedPlatformPath(pathname) ||
-    isMachineOrSitemapPath ||
-    hasVerifiedEdgeProxyToken(request)
-  ) {
+  // Never redirect Row 4 platform-delegated paths or machine-readable endpoints into a loop.
+  if (isEdgeDelegatedPlatformPath(pathname) || isMachineOrSitemapPath) {
     return null;
   }
 

@@ -1,6 +1,7 @@
 import type { ExperienceManifest } from '@baci/shared/experience';
 import { sourceDigest } from '@baci/shared/experience';
 import { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import { loadOfflineAssets } from './asset-service';
 import {
   type ExperienceContext,
   requireExperienceOwner,
@@ -133,10 +134,18 @@ export async function recoverEvictedWorkerPreviewRelease(
           artifacts: workerArtifacts,
         };
       }
+      const offlineAssets =
+        input.manifest.assets.length > 0
+          ? await loadOfflineAssets(
+              ctx,
+              input.manifest.assets.map((a) => a.assetId)
+            )
+          : [];
       const recovered = await compileVerifiedWorkerCandidate(
         prerender.execute ?? runLocalQualification,
         input.manifest,
-        compilerSettings
+        compilerSettings,
+        { merchantId: ctx.merchantId, offlineAssets }
       );
       if (recovered.release.buildDigest !== recorded) {
         throw new Error('BUILD_FAILED');

@@ -18,7 +18,17 @@ afterEach(() => {
 });
 
 describe('verifyProductionEdgeServingState', () => {
-  it('blocks unpublished merchants (404), flags disabled edge routing (307), and admits active published merchants', async () => {
+  it('fails closed when SUPABASE_ANON_KEY or SUPABASE_URL is missing, blocks unpublished merchants, and surfaces activeCustomDomain on disabled rollback', async () => {
+    expect(
+      await verifyProductionEdgeServingState({
+        supabaseUrl: 'https://example.supabase.co',
+        supabaseAnonKey: undefined,
+        tenant: TENANT,
+        lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
+        signal: new AbortController().signal,
+      })
+    ).toEqual({ state: 'unavailable' });
+
     const fetchSpy = vi
       .spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json([]))
@@ -33,34 +43,31 @@ describe('verifyProductionEdgeServingState', () => {
       await verifyProductionEdgeServingState({
         supabaseUrl: 'https://example.supabase.co',
         supabaseAnonKey: 'anon-key',
-        hasInlineManifest: false,
         tenant: TENANT,
         lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
         signal: new AbortController().signal,
       })
-    ).toBe('unpublished');
+    ).toEqual({ state: 'unpublished' });
 
     expect(
       await verifyProductionEdgeServingState({
         supabaseUrl: 'https://example.supabase.co',
         supabaseAnonKey: 'anon-key',
-        hasInlineManifest: false,
         tenant: TENANT,
         lookup: { hostKind: 'custom-domain', hostname: 'orbit.example' },
         signal: new AbortController().signal,
       })
-    ).toBe('disabled');
+    ).toEqual({ state: 'disabled', activeCustomDomain: 'orbit.example' });
 
     expect(
       await verifyProductionEdgeServingState({
         supabaseUrl: 'https://example.supabase.co',
         supabaseAnonKey: 'anon-key',
-        hasInlineManifest: false,
         tenant: TENANT,
         lookup: { hostKind: 'custom-domain', hostname: 'orbit.example' },
         signal: new AbortController().signal,
       })
-    ).toBe('active');
+    ).toEqual({ state: 'active' });
     expect(fetchSpy).toHaveBeenCalledTimes(3);
   });
 });

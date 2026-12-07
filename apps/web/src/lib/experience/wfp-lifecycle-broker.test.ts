@@ -61,6 +61,7 @@ describe('createWfpExperienceBroker', () => {
     });
 
     const r2Objects = new Map<string, string>();
+    const writeLog: string[] = [];
     const auditActions: string[] = [];
 
     let activeCustomDomain: string | null = 'orbit.example';
@@ -94,6 +95,7 @@ describe('createWfpExperienceBroker', () => {
       prodToken: 'prod-ns-placeholder',
       fetchImpl: mockFetch as typeof fetch,
       putR2Object: async (key, bytes) => {
+        writeLog.push(key);
         r2Objects.set(key, new TextDecoder().decode(bytes));
       },
       getR2Object: async (key) => {
@@ -144,9 +146,12 @@ describe('createWfpExperienceBroker', () => {
     });
     expect(published.namespace).toBe('baci-storefront-prod');
     expect(published.routingKeys).toEqual([
-      'routing/slugs/orbit-gadgets.json',
       'routing/domains/orbit.example.json',
+      'routing/slugs/orbit-gadgets.json',
     ]);
+    expect(writeLog.indexOf('routing/domains/orbit.example.json')).toBeLessThan(
+      writeLog.indexOf('routing/slugs/orbit-gadgets.json')
+    );
 
     const rolledBack = await broker.promoteConfirmedRelease({
       action: 'rollback',
@@ -158,8 +163,8 @@ describe('createWfpExperienceBroker', () => {
       supabase: mockSupabase,
     });
     expect(rolledBack.routingKeys).toEqual([
-      'routing/slugs/orbit-gadgets.json',
       'routing/domains/orbit.example.json',
+      'routing/slugs/orbit-gadgets.json',
     ]);
     const domainDescriptor = JSON.parse(
       r2Objects.get('routing/domains/orbit.example.json') ?? '{}'

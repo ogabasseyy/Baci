@@ -55,6 +55,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         previewToken: 'same-token',
         prodToken: 'same-token',
         supabase: mockSupabase,
+        uploadReleaseAsset: async () => {},
       })
     ).rejects.toThrow('WFP_TOKEN_REUSE_FORBIDDEN');
 
@@ -70,6 +71,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         previewToken: 'preview-ns-placeholder',
         prodToken: 'prod-ns-placeholder',
         supabase: mockSupabase,
+        uploadReleaseAsset: async () => {},
       })
     ).rejects.toThrow('WFP_RELEASE_TENANT_MISMATCH');
     await expect(
@@ -83,8 +85,23 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         previewToken: 'preview-ns-placeholder',
         prodToken: 'prod-ns-placeholder',
         supabase: mockSupabase,
+        uploadReleaseAsset: async () => {},
       })
     ).rejects.toThrow('WFP_RELEASE_TENANT_MISMATCH');
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: mockSupabase,
+        uploadReleaseAsset: undefined as never,
+      })
+    ).rejects.toThrow('WFP_RELEASE_ASSET_UPLOADER_REQUIRED');
 
     let capturedUrl = '';
     let capturedAuth = '';
@@ -176,10 +193,14 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         supabase: failingAuditSupabase,
         fetchImpl: (async () =>
           new Response('upstream fail', { status: 503 })) as typeof fetch,
+        uploadReleaseAsset: async () => {},
       })
     ).rejects.toThrow('WFP_UPLOAD_AND_AUDIT_FAILED_503');
 
-    // Records failure audit row when R2 release-asset upload rejects after WfP upload succeeds
+    // Records failure audit row and skips WfP namespace PUT when R2 release-asset upload rejects
+    const unusedWfpFetch = vi.fn(async () =>
+      Response.json({ success: true, result: {} })
+    );
     await expect(
       deployStorefrontWorkerToWfp({
         accountId: ACCOUNT_ID,
@@ -191,12 +212,13 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         previewToken: 'preview-ns-placeholder',
         prodToken: 'prod-ns-placeholder',
         supabase: mockSupabase,
-        fetchImpl: mockFetch as typeof fetch,
+        fetchImpl: unusedWfpFetch as typeof fetch,
         uploadReleaseAsset: async () => {
           throw new Error('R2 network error');
         },
       })
     ).rejects.toThrow('WFP_ASSET_UPLOAD_FAILED');
+    expect(unusedWfpFetch).not.toHaveBeenCalled();
     expect(auditRows[auditRows.length - 1]).toMatchObject({
       status: 'failure',
       action: 'storefront_worker_prod_deploy',

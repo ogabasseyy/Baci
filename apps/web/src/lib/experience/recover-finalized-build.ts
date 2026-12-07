@@ -7,6 +7,7 @@ import {
   unpackPrerenderBuild,
 } from '../../../tools/experience-runner/prerender-artifacts';
 import { packPrivateBuild } from '../../../tools/experience-runner/private-build-payload';
+import { loadOfflineAssets } from './asset-service';
 import {
   type ExperienceContext,
   requireExperienceOwner,
@@ -161,12 +162,24 @@ export async function recoverFinalizedBuild(
             throw Error('BUILD_FAILED');
           recoveredRenderer = first.renderer;
         }
+        const offlineAssets =
+          workerMissing && manifest.assets.length > 0
+            ? await loadOfflineAssets(
+                ctx,
+                manifest.assets.map((a) => a.assetId)
+              )
+            : [];
         const recoveredWorker =
           workerMissing && workerCompiler
             ? await compileVerifiedWorkerCandidate(
                 execute,
                 manifest,
-                workerCompiler
+                workerCompiler,
+                {
+                  merchantId: ctx.merchantId,
+                  offlineAssets,
+                  requireUuid: deps.profile === 'production',
+                }
               )
             : undefined;
         if (

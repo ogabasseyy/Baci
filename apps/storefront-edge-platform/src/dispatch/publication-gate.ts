@@ -3,11 +3,11 @@ import type {
   TenantEdgeDescriptor,
 } from './tenant-routing';
 
-export type EdgeServingAuthorityState =
-  | 'active'
-  | 'unpublished'
-  | 'disabled'
-  | 'unavailable';
+export type EdgeServingAuthorityResult =
+  | { state: 'active' }
+  | { state: 'unpublished' }
+  | { state: 'unavailable' }
+  | { state: 'disabled'; activeCustomDomain: string | null };
 
 interface RoutingRpcRow {
   custom_domain?: unknown;
@@ -19,28 +19,21 @@ interface RoutingRpcRow {
  * requests so unpublishing a store via `/api/merchant/publish` or toggling off
  * `custom_storefront_edge_enabled` takes effect on `<slug>.mybaci.store` and
  * custom domains without relying solely on R2 descriptor deletion.
+ * Always fails closed (`unavailable` -> HTTP 502) if Supabase config is absent.
  */
 export async function verifyProductionEdgeServingState(options: {
   supabaseUrl?: string;
   supabaseAnonKey?: string;
-  hasInlineManifest: boolean;
   tenant: TenantEdgeDescriptor;
   lookup: StorefrontHostLookup;
   signal: AbortSignal;
   ctx?: { waitUntil(promise: Promise<unknown>): void };
-}): Promise<EdgeServingAuthorityState> {
-  const {
-    supabaseUrl,
-    supabaseAnonKey,
-    hasInlineManifest,
-    tenant,
-    lookup,
-    signal,
-    ctx,
-  } = options;
-  if (lookup.hostKind === 'preview') return 'active';
-  if (hasInlineManifest && !supabaseAnonKey) return 'active';
-  if (!supabaseUrl || !supabaseAnonKey) return 'unavailable';
+}): Promise<EdgeServingAuthorityResult> {
+  const { supabaseUrl, supabaseAnonKey, tenant, lookup, signal, ctx } = options;
+  if (lookup.hostKind === 'preview') return { state: 'active' };
+  if (!supabaseUrl?.trim() || !supabaseAnonKey?.trim()) {
+    return { state: 'unavailable' };
+  }
 
   const cache =
     typeof caches !== 'undefined' && 'default' in caches
@@ -73,7 +66,7 @@ export async function verifyProductionEdgeServingState(options: {
       });
       if (!res.ok) {
         await res.body?.cancel();
-        return 'unavailable';
+        return { state: 'unavailable' };
       }
       rows = await res.json();
       if (cache) {
@@ -91,7 +84,7 @@ export async function verifyProductionEdgeServingState(options: {
         else await putPromise;
       }
     } catch {
-      return 'unavailable';
+      return { state: 'unavailable' };
     }
   }
 
@@ -99,16 +92,19 @@ export async function verifyProductionEdgeServingState(options: {
     | RoutingRpcRow
     | undefined;
   if (!row || typeof row !== 'object') {
-    return 'unpublished';
+    return { state: 'unpublished' };
   }
-  if (lookup.hostKind === 'custom-domain') {
-    const activeDom =
-      typeof row.custom_domain === 'string'
-        ? row.custom_domain.trim().toLowerCase()
-        : '';
-    if (activeDom !== lookup.hostname) {
-      return 'unpublished';
-    }
+  const activeCustomDomain =
+    typeof row.custom_domain === 'string' && row.custom_domain.trim().length > 0
+      ? row.custom_domain.trim().toLowerCase()
+      : null;
+  if (
+    lookup.hostKind === 'custom-domain' &&
+    activeCustomDomain !== lookup.hostname
+  ) {
+    return { state: 'unpublished' };
   }
-  return row.edge_enabled === true ? 'active' : 'disabled';
+  return row.edge_enabled === true
+    ? { state: 'active' }
+    : { state: 'disabled', activeCustomDomain };
 }

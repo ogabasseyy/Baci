@@ -9,5 +9,5 @@
     "types": ["./.edge-dist/types/outbound.d.ts"]
   },
   "include": ["src/outbound/**/*.ts"],
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts", "src/**/*.test-support.ts"]
 }

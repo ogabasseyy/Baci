@@ -9,5 +9,5 @@
     "types": ["./.edge-dist/types/dispatch.d.ts"]
   },
   "include": ["src/dispatch/**/*.ts"],
-  "exclude": ["src/**/*.test.ts"]
+  "exclude": ["src/**/*.test.ts", "src/**/*.test-support.ts"]
 }

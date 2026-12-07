@@ -19,8 +19,9 @@ import { retainBuildPerformanceReport } from './build-performance-retention';
 import { verifyCompiledCandidate } from './build-service';
 import { assertCandidatePerformanceBudget } from './candidate-performance-budget';
 import {
-  compileVerifiedWorkerCandidate,
+  compileOptionalWorkerCandidate,
   retainVerifiedWorkerCandidate,
+  workerEvidenceMetadata,
   workerReceiptMetadata,
 } from './compile-worker-release-step';
 import { finalizeExperienceBuild } from './finalize-build';
@@ -161,13 +162,16 @@ export async function runExperienceBuild(
         assets: [],
       });
     }
-    const verifiedWorker = deps.workerCompiler
-      ? await compileVerifiedWorkerCandidate(
-          execute,
-          manifest,
-          deps.workerCompiler
-        )
-      : undefined;
+    const verifiedWorker = await compileOptionalWorkerCandidate(
+      execute,
+      manifest,
+      deps.workerCompiler,
+      {
+        merchantId: ctx.merchantId,
+        offlineAssets: assets,
+        requireUuid: deps.profile === 'production',
+      }
+    );
     const performance = deps.performanceMeasurement
       ? await deps.performanceMeasurement({
           ctx,
@@ -240,9 +244,7 @@ export async function runExperienceBuild(
       buildDigest: candidate.digest,
       receiptDigest,
       hostOrigin,
-      ...(verifiedWorker
-        ? { workerBuildDigest: verifiedWorker.release.buildDigest }
-        : {}),
+      ...workerEvidenceMetadata(verifiedWorker),
     });
     const result = await finalizeExperienceBuild(ctx, input, {
       jobId: job.id,

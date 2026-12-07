@@ -67,19 +67,13 @@ jobs:
             echo "Missing NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, or >=32-char STOREFRONT_EDGE_PROXY_SECRET in production-storefront-edge environment" >&2
             exit 1
           fi
-          # Stage secrets prior to code rollout so steady-state deploys never expose a no-secret live version;
-          # on first-time Worker creation (before the script exists), populate the secret immediately after creation.
-          OUTBOUND_BOOTSTRAP=0
-          printf '%s' "${SUPABASE_ANON_KEY}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put SUPABASE_ANON_KEY --config wrangler.outbound.jsonc || OUTBOUND_BOOTSTRAP=1
-          pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.outbound.jsonc --var "SUPABASE_URL:${SUPABASE_URL}"
-          if [ "${OUTBOUND_BOOTSTRAP}" -eq 1 ]; then
-            printf '%s' "${SUPABASE_ANON_KEY}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put SUPABASE_ANON_KEY --config wrangler.outbound.jsonc
-          fi
-          DISPATCH_BOOTSTRAP=0
-          printf '%s' "${STOREFRONT_EDGE_PROXY_SECRET}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put EDGE_PROXY_SHARED_SECRET --config wrangler.dispatch.jsonc || DISPATCH_BOOTSTRAP=1
-          printf '%s' "${SUPABASE_ANON_KEY}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put SUPABASE_ANON_KEY --config wrangler.dispatch.jsonc || DISPATCH_BOOTSTRAP=1
-          pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.dispatch.jsonc --var "SUPABASE_URL:${SUPABASE_URL}"
-          if [ "${DISPATCH_BOOTSTRAP}" -eq 1 ]; then
-            printf '%s' "${STOREFRONT_EDGE_PROXY_SECRET}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put EDGE_PROXY_SHARED_SECRET --config wrangler.dispatch.jsonc
-            printf '%s' "${SUPABASE_ANON_KEY}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put SUPABASE_ANON_KEY --config wrangler.dispatch.jsonc
-          fi
+          # Bundle secrets atomically inside wrangler deploy via --secrets-file so neither first-time
+          # Worker creation nor steady-state rollouts ever expose a live version without secrets.
+          umask 077
+          OUTBOUND_SECRETS_FILE="${RUNNER_TEMP}/outbound-secrets.json"
+          DISPATCH_SECRETS_FILE="${RUNNER_TEMP}/dispatch-secrets.json"
+          trap 'rm -f "${OUTBOUND_SECRETS_FILE}" "${DISPATCH_SECRETS_FILE}"' EXIT
+          node -e 'const fs = require("node:fs"); fs.writeFileSync(process.argv[1], JSON.stringify({ SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY }));' "${OUTBOUND_SECRETS_FILE}"
+          node -e 'const fs = require("node:fs"); fs.writeFileSync(process.argv[1], JSON.stringify({ EDGE_PROXY_SHARED_SECRET: process.env.STOREFRONT_EDGE_PROXY_SECRET, SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY }));' "${DISPATCH_SECRETS_FILE}"
+          pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.outbound.jsonc --var "SUPABASE_URL:${SUPABASE_URL}" --secrets-file "${OUTBOUND_SECRETS_FILE}"
+          pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.dispatch.jsonc --var "SUPABASE_URL:${SUPABASE_URL}" --secrets-file "${DISPATCH_SECRETS_FILE}"

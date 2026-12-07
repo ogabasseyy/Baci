@@ -203,13 +203,16 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         edgeSwitchedAt: effectiveSwitchedAt,
       };
 
-      const routingKeys = [slugKey];
-      await writeJsonObject(slugKey, descriptor);
+      // Write replacement custom-domain descriptor BEFORE advancing slug descriptor so a failed
+      // domain write during domain switches never leaves slug advanced without the new domain key.
+      const routingKeys: string[] = [];
       if (effectiveDomain) {
         const domainKey = `routing/domains/${effectiveDomain}.json`;
         await writeJsonObject(domainKey, descriptor);
         routingKeys.push(domainKey);
       }
+      await writeJsonObject(slugKey, descriptor);
+      routingKeys.push(slugKey);
       if (
         previousR2Domain &&
         previousR2Domain !== effectiveDomain &&

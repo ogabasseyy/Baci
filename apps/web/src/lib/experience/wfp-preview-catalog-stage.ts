@@ -17,17 +17,26 @@ export interface StageWfpPreviewCatalogOptions {
  * caller's RLS-scoped Supabase session (never service_role) into private R2 so
  * unpublished WfP preview Workers can serve `/v1/search` and `/v1/product`.
  */
+interface PreviewCategoriesTableLike {
+  select?: (cols: string) => {
+    eq: (
+      col: string,
+      val: string
+    ) => PromiseLike<{ data: unknown; error: unknown }>;
+  };
+}
+
+interface PreviewSupabaseLike {
+  from: (table: string) => PreviewCategoriesTableLike;
+}
+
 export async function stageWfpPreviewCatalogSnapshot(
   options: StageWfpPreviewCatalogOptions
 ): Promise<string> {
   const byId = new Map<string, Record<string, unknown>>();
   const deadlineAt = Date.now() + 8_000;
-  const hasProductsQuery =
-    typeof (
-      options.supabase.from('products') as {
-        select?: unknown;
-      }
-    )?.select === 'function';
+  const db = options.supabase as unknown as PreviewSupabaseLike;
+  const hasProductsQuery = typeof db.from('products')?.select === 'function';
 
   const draftRes = await enrichUnpublishedOwnerDraftProducts({
     merchantId: options.merchantId,
@@ -40,14 +49,7 @@ export async function stageWfpPreviewCatalogSnapshot(
   }
 
   const categoriesById = new Map<string, { slug: string; name: string }>();
-  const rawCategoriesTable = options.supabase.from('categories') as {
-    select?: (cols: string) => {
-      eq: (
-        col: string,
-        val: string
-      ) => PromiseLike<{ data: unknown; error: unknown }>;
-    };
-  };
+  const rawCategoriesTable = db.from('categories');
   if (typeof rawCategoriesTable?.select === 'function') {
     const catRes = await rawCategoriesTable
       .select('id, slug, name, is_active')

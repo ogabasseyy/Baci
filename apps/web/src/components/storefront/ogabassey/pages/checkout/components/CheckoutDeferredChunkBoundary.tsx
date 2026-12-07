@@ -2,6 +2,7 @@
 
 import { type ReactNode, Suspense, useRef } from 'react';
 import { CheckoutDeferredModalFocusHost } from './CheckoutDeferredModalFocusHost';
+import { CheckoutDeferredOpenerRestore } from './CheckoutDeferredOpenerRestore';
 import {
   DeferredChunkErrorBoundary,
   type DeferredChunkErrorBoundaryProps,
@@ -23,8 +24,8 @@ export function CheckoutDeferredChunkBoundary({
 }: CheckoutDeferredChunkBoundaryProps) {
   const openerRef = useRef<HTMLElement | null>(null);
 
-  const content =
-    boundaryProps.modal && manageResolvedFocus ? (
+  const content = boundaryProps.modal ? (
+    manageResolvedFocus ? (
       <CheckoutDeferredModalFocusHost
         onDismiss={boundaryProps.onDismiss}
         openerRef={openerRef}
@@ -32,8 +33,13 @@ export function CheckoutDeferredChunkBoundary({
         {children}
       </CheckoutDeferredModalFocusHost>
     ) : (
-      children
-    );
+      <CheckoutDeferredOpenerRestore openerRef={openerRef}>
+        {children}
+      </CheckoutDeferredOpenerRestore>
+    )
+  ) : (
+    children
+  );
 
   return (
     <DeferredChunkErrorBoundary

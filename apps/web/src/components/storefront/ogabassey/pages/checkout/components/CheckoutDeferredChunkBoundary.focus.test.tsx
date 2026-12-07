@@ -186,4 +186,76 @@ describe('CheckoutDeferredChunkBoundary modal focus transitions', () => {
     fireEvent.click(cancel);
     expect(trigger).toHaveFocus();
   });
+
+  it('restores opener focus after cold-loading a self-managed dialog and closing it', async () => {
+    const { CheckoutDeferredModalLoadingFallback } = await import(
+      './CheckoutDeferredModalLoadingFallback'
+    );
+    let resolveChunk!: (mod: {
+      default: (props: { onClose: () => void }) => React.JSX.Element;
+    }) => void;
+
+    function SelfManagedFixture() {
+      const [open, setOpen] = useState(false);
+      const [LazyDialog] = useState(() =>
+        lazy(
+          () =>
+            new Promise<{
+              default: (props: { onClose: () => void }) => React.JSX.Element;
+            }>((resolve) => {
+              resolveChunk = resolve;
+            })
+        )
+      );
+
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open auth modal
+          </button>
+          {open ? (
+            <CheckoutDeferredChunkBoundary
+              modal
+              errorTitle="Auth failed"
+              onDismiss={() => setOpen(false)}
+              onRetry={vi.fn()}
+              loadingFallback={
+                <CheckoutDeferredModalLoadingFallback
+                  label="Loading…"
+                  onDismiss={() => setOpen(false)}
+                />
+              }
+            >
+              <LazyDialog onClose={() => setOpen(false)} />
+            </CheckoutDeferredChunkBoundary>
+          ) : null}
+        </>
+      );
+    }
+
+    render(<SelfManagedFixture />);
+    const trigger = screen.getByRole('button', { name: 'Open auth modal' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    resolveChunk({
+      default: ({ onClose }) => (
+        <div role="dialog" aria-label="Sign in">
+          <button type="button" onClick={onClose}>
+            Close self-managed
+          </button>
+        </div>
+      ),
+    });
+
+    const closeBtn = await screen.findByRole('button', {
+      name: 'Close self-managed',
+    });
+    closeBtn.focus();
+    expect(closeBtn).toHaveFocus();
+
+    fireEvent.click(closeBtn);
+    expect(trigger).toHaveFocus();
+  });
 });

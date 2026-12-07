@@ -88,6 +88,72 @@ const CASES: Array<{ name: string; input: RefinementParams }> = [
       brand: Array.from({ length: 51 }, (_, index) => `Brand-${index}`),
     },
   },
+  {
+    name: 'accepts zero-valued numeric prices and rating',
+    input: {
+      minPrice: 0,
+      maxPrice: 0,
+      minRating: 0,
+    } as unknown as RefinementParams,
+  },
+  {
+    name: 'accepts positive numeric prices and rating',
+    input: {
+      minPrice: 100.5,
+      maxPrice: 999.99,
+      minRating: 4.5,
+    } as unknown as RefinementParams,
+  },
+  {
+    name: 'rejects negative numeric minPrice',
+    input: { minPrice: -1 } as unknown as RefinementParams,
+  },
+  {
+    name: 'rejects NaN maxPrice',
+    input: { maxPrice: Number.NaN } as unknown as RefinementParams,
+  },
+  {
+    name: 'rejects numeric rating above 5',
+    input: { minRating: 6 } as unknown as RefinementParams,
+  },
+  {
+    name: 'rejects non-string numeric brand element',
+    input: { brand: [123, 'Apple'] } as unknown as RefinementParams,
+  },
+  {
+    name: 'rejects null brand element',
+    input: { brand: [null] } as unknown as RefinementParams,
+  },
+  {
+    name: 'rejects array category value',
+    input: {
+      category: ['123e4567-e89b-12d3-a456-426614174000'],
+    } as unknown as RefinementParams,
+  },
+  {
+    name: 'rejects truthy boolean condition',
+    input: { condition: true } as unknown as RefinementParams,
+  },
+  {
+    name: 'treats falsy non-string optional fields consistently with zod',
+    input: {
+      condition: false,
+      category: 0,
+      processor: false,
+    } as unknown as RefinementParams,
+  },
+  {
+    name: 'rejects non-zero numeric category',
+    input: { category: 123 } as unknown as RefinementParams,
+  },
+  {
+    name: 'rejects boolean minPrice',
+    input: { minPrice: true } as unknown as RefinementParams,
+  },
+  {
+    name: 'rejects boolean sort',
+    input: { sort: false } as unknown as RefinementParams,
+  },
 ];
 
 describe('parseSearchRefinementsClient parity with parseSearchRefinements', () => {

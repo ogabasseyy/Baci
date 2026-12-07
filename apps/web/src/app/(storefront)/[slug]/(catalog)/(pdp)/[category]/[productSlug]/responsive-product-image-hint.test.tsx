@@ -14,14 +14,17 @@ vi.mock(
     OgabasseyPdpProductResourceHints: ({
       src,
       fetchPriority,
+      omitCdnPreconnect,
     }: {
       src: string;
       fetchPriority?: string;
+      omitCdnPreconnect?: boolean;
     }) => (
       <div
         data-testid="pdp-resource-hints"
         data-src={src}
         data-fetch-priority={fetchPriority}
+        data-omit-cdn-preconnect={String(Boolean(omitCdnPreconnect))}
       />
     ),
   })
@@ -100,6 +103,26 @@ describe('ResponsiveProductImageHint', () => {
     expect(screen.getByTestId('pdp-resource-hints')).toHaveAttribute(
       'data-fetch-priority',
       'low'
+    );
+    expect(screen.getByTestId('pdp-resource-hints')).toHaveAttribute(
+      'data-omit-cdn-preconnect',
+      'true'
+    );
+  });
+
+  it('retains runtime preconnect for dotted product slugs outside edge header matcher', async () => {
+    const element = await ResponsiveProductImageHint({
+      params: Promise.resolve({
+        slug: OGABASSEY_DOMAIN,
+        category: 'phones',
+        productSlug: 'iphone-v1.2',
+      }),
+    });
+
+    const { getByTestId } = render(element);
+    expect(getByTestId('pdp-resource-hints')).toHaveAttribute(
+      'data-omit-cdn-preconnect',
+      'false'
     );
   });
 

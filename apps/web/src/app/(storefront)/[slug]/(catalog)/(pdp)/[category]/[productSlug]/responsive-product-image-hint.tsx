@@ -1,3 +1,4 @@
+import { hasStaticOgabasseyPdpCdnPreconnect } from '@/app/(storefront)/ogabassey/ogabassey-pdp-edge-link-header';
 import { OgabasseyPdpProductResourceHints } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-resource-hints';
 import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
 import { OGABASSEY_DOMAIN } from '@/config/ogabassey';
@@ -41,5 +42,16 @@ export async function ResponsiveProductImageHint({
   // The request-scoped page still owns the selected variant's high-priority
   // hint. The default guess can start before the query is available and yields
   // priority if the selected variant needs another image.
-  return <OgabasseyPdpProductResourceHints src={src} fetchPriority="low" />;
+  const omitCdnPreconnect = hasStaticOgabasseyPdpCdnPreconnect({
+    slug,
+    productSlug,
+  });
+
+  return (
+    <OgabasseyPdpProductResourceHints
+      fetchPriority="low"
+      src={src}
+      {...(omitCdnPreconnect ? { omitCdnPreconnect: true } : {})}
+    />
+  );
 }

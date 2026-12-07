@@ -19,6 +19,7 @@ type ProductResourceHintInput = {
   src: string | null | undefined;
   fetchPriority?: 'high' | 'low';
   media?: string;
+  omitCdnPreconnect?: boolean;
 };
 
 /**
@@ -99,14 +100,17 @@ export function preloadOgabasseyPdpProductResources({
   src,
   fetchPriority = 'high',
   media,
+  omitCdnPreconnect = false,
 }: ProductResourceHintInput): void {
   if (!src) {
     return;
   }
 
-  // The prerendered response may contain only React's Link headers. Preserve
-  // the connection hint even when this document is served without edge 103s.
-  if (isOgabasseyCdnImageUrl(src)) {
+  // `next.config.ts` (`OGABASSEY_PDP_LINK_HEADER_VALUE`) already emits the CDN
+  // preconnect HTTP `Link` header on `(www.)?ogabassey.com` for canonical PDP
+  // slugs. Retain the runtime preconnect outside those edge-covered routes so
+  // other merchant hosts, path tenants, and dotted slugs keep an early hint.
+  if (!omitCdnPreconnect && isOgabasseyCdnImageUrl(src)) {
     preconnect(OGABASSEY_CDN_ORIGIN);
   }
 

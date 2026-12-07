@@ -1,4 +1,5 @@
 import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
+import { hasStaticOgabasseyPdpCdnPreconnect } from '@/app/(storefront)/ogabassey/ogabassey-pdp-edge-link-header';
 import { preloadOgabasseyPdpProductResources } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-resource-hints';
 import { OgabasseyPdpCriticalQuerySync } from '@/components/storefront/ogabassey/pdp/critical-commerce.client';
 import type { InitialCriticalVariantSelection } from '@/components/storefront/ogabassey/pdp/critical-commerce-selection';
@@ -56,7 +57,14 @@ export async function CategoryProductQuerySynchronizer({
   );
 
   if (queryVariantImage && queryVariantImage !== basePreloadImage) {
-    preloadOgabasseyPdpProductResources({ src: queryVariantImage });
+    const omitCdnPreconnect = hasStaticOgabasseyPdpCdnPreconnect({
+      slug,
+      productSlug: commerceProduct.slug,
+    });
+    preloadOgabasseyPdpProductResources({
+      src: queryVariantImage,
+      ...(omitCdnPreconnect ? { omitCdnPreconnect: true } : {}),
+    });
   }
 
   // Static OgaBassey tenants keep generateMetadata searchParams-free so

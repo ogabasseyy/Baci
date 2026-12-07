@@ -152,4 +152,36 @@ describe('handlePayForMeDvaInitialization', () => {
     expect(body).toMatchObject({ code: 'ORDER_NOT_PAYABLE' });
     expect(body.dva).toBeUndefined();
   });
+
+  it('bounds Paystack DVA provisioning with an AbortSignal and keeps the lease locked on timeout', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [{ status: 'claimed' }], error: null });
+    createDedicatedVirtualAccountMock.mockImplementationOnce(
+      (_customer: unknown, options: { signal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        })
+    );
+
+    await expect(
+      handlePayForMeDvaInitialization({
+        supabase: { rpc },
+        merchantSlug: 'ogabassey',
+        token: VALID_TOKEN,
+        context: baseContext,
+        input: baseInput,
+        pollDelayMs: 1,
+        provisionTimeoutMs: 15,
+      })
+    ).rejects.toThrow();
+
+    expect(createDedicatedVirtualAccountMock).toHaveBeenCalledWith(
+      expect.any(Object),
+      expect.objectContaining({ signal: expect.any(AbortSignal) })
+    );
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
 });

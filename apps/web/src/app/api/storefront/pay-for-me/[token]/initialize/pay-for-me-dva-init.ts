@@ -76,6 +76,10 @@ async function callDvaClaimRpc(params: {
  * provisioning per order via `claim_pay_for_me_dva_provisioning` before calling
  * Paystack so concurrent requests never create duplicate live accounts.
  */
+// Strictly shorter than the 90-second DB provisioning lease so an in-flight
+// Paystack DVA request can never outlive its claim and overlap another caller.
+const DVA_PROVISIONING_TIMEOUT_MS = 45_000;
+
 export async function handlePayForMeDvaInitialization(params: {
   supabase: Pick<SupabaseClient, 'rpc'>;
   merchantSlug: string;
@@ -83,6 +87,7 @@ export async function handlePayForMeDvaInitialization(params: {
   context: PayForMePaymentContext;
   input: PayForMeInitializeInput;
   pollDelayMs?: number;
+  provisionTimeoutMs?: number;
 }): Promise<NextResponse> {
   const {
     supabase,
@@ -91,6 +96,7 @@ export async function handlePayForMeDvaInitialization(params: {
     context,
     input,
     pollDelayMs = 600,
+    provisionTimeoutMs = DVA_PROVISIONING_TIMEOUT_MS,
   } = params;
 
   if (context.existing_dva) {
@@ -187,6 +193,11 @@ export async function handlePayForMeDvaInitialization(params: {
   };
 
   let dvaResult: Awaited<ReturnType<typeof createDedicatedVirtualAccount>>;
+  const provisionController = new AbortController();
+  const provisionTimer = setTimeout(
+    () => provisionController.abort(),
+    provisionTimeoutMs
+  );
   try {
     const { firstName, lastName } = parsePayerName(input.payer_name);
     dvaResult = await createDedicatedVirtualAccount(
@@ -196,11 +207,21 @@ export async function handlePayForMeDvaInitialization(params: {
         last_name: lastName,
         phone: input.payer_phone,
       },
-      { subaccount: context.paystack_subaccount_code }
+      {
+        subaccount: context.paystack_subaccount_code,
+        signal: provisionController.signal,
+      }
     );
   } catch (err) {
-    await releaseClaim();
+    // Only release immediately on a definitive provider error; if aborted due
+    // to timeout, let the 90s lease expire so a concurrent caller cannot mint a
+    // second live DVA while Paystack may still be committing the first one.
+    if (!provisionController.signal.aborted) {
+      await releaseClaim();
+    }
     throw err;
+  } finally {
+    clearTimeout(provisionTimer);
   }
 
   const assignedAt = new Date().toISOString();

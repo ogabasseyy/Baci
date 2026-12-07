@@ -4,11 +4,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mockCheckCsrfProtection = vi.fn();
 const rpcMock = vi.fn();
 const paystackMock = vi.fn();
+const verifyGatewayPaymentMock = vi.fn();
 vi.mock('next/headers', () => ({
   cookies: vi.fn().mockResolvedValue({}),
 }));
 vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: (...args: unknown[]) => mockCheckCsrfProtection(...args),
+}));
+vi.mock('@/app/api/payments/verify/verify-gateway-payment', () => ({
+  verifyGatewayPayment: (...args: unknown[]) =>
+    verifyGatewayPaymentMock(...args),
 }));
 vi.mock('@/env', () => ({
   getSupabaseServiceRoleKey: () => 'test-secret-0123456789abcdef',
@@ -585,5 +590,157 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
     const json = await res.json();
     expect(json).toMatchObject({ code: 'PAYMENT_ATTEMPT_IN_PROGRESS' });
     expect(json.authorization_url).toBeUndefined();
+  });
+
+  it('resumes a live pending Paystack checkout attempt on same-gateway retry instead of returning 409', async () => {
+    verifyGatewayPaymentMock.mockResolvedValueOnce({
+      success: true,
+      status: 'abandoned',
+    });
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          order_id: 'ord-1',
+          order_number: 'ORD-1001',
+          merchant_id: 'mer-1',
+          merchant_slug: 'ogabassey',
+          merchant_business_name: 'Ogabassey',
+          paystack_subaccount_code: 'ACCT_123',
+          currency: 'NGN',
+          outstanding_balance: 150000,
+          retained_shipping_kobo: 0,
+          payment_status: 'pending',
+          shipping_status: 'pending',
+          payment_method: 'payforme',
+          is_expired: false,
+          is_cancelled: false,
+          oxygen_claimed: false,
+          has_gateway_attempt: true,
+          pending_checkout_attempt: {
+            gateway: 'paystack',
+            reference: 'BAC-EXISTING1',
+            authorization_url: 'https://checkout.paystack.com/existing-url',
+            created_at: new Date().toISOString(),
+          },
+          paystack_enabled: true,
+          korapay_enabled: false,
+          wallet_paystack_dva_enabled: true,
+          juicyway_enabled: false,
+          items: [],
+        },
+      ],
+      error: null,
+    });
+
+    const res = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      success: true,
+      gateway: 'paystack',
+      reference: 'BAC-EXISTING1',
+      authorization_url: 'https://checkout.paystack.com/existing-url',
+      resumed: true,
+    });
+    expect(paystackMock).not.toHaveBeenCalled();
+  });
+
+  it('retires a failed pending checkout attempt and initializes a fresh payment cleanly', async () => {
+    verifyGatewayPaymentMock.mockResolvedValueOnce({
+      success: true,
+      status: 'failed',
+    });
+    rpcMock
+      .mockResolvedValueOnce({
+        data: [
+          {
+            order_id: 'ord-1',
+            order_number: 'ORD-1001',
+            merchant_id: 'mer-1',
+            merchant_slug: 'ogabassey',
+            merchant_business_name: 'Ogabassey',
+            paystack_subaccount_code: 'ACCT_123',
+            currency: 'NGN',
+            outstanding_balance: 150000,
+            retained_shipping_kobo: 0,
+            payment_status: 'pending',
+            shipping_status: 'pending',
+            payment_method: 'payforme',
+            is_expired: false,
+            is_cancelled: false,
+            oxygen_claimed: false,
+            has_gateway_attempt: true,
+            pending_checkout_attempt: {
+              gateway: 'paystack',
+              reference: 'BAC-DEAD1',
+              authorization_url: 'https://checkout.paystack.com/dead-url',
+              created_at: new Date().toISOString(),
+            },
+            paystack_enabled: true,
+            korapay_enabled: false,
+            wallet_paystack_dva_enabled: true,
+            juicyway_enabled: false,
+            items: [],
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({ data: 'tx-fresh-1', error: null });
+
+    paystackMock.mockResolvedValueOnce({
+      authorization_url: 'https://checkout.paystack.com/fresh-url',
+      checkout_url: 'https://checkout.paystack.com/fresh-url',
+      reference: 'BAC-FRESH1',
+      platformFee: 2050,
+      merchantAmount: 147950,
+    });
+
+    const res = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      success: true,
+      reference: 'BAC-FRESH1',
+      authorization_url: 'https://checkout.paystack.com/fresh-url',
+    });
+    expect(rpcMock).toHaveBeenCalledWith(
+      'mark_pay_for_me_payment_failed',
+      expect.objectContaining({
+        p_token: VALID_TOKEN,
+        p_gateway_reference: 'BAC-DEAD1',
+        p_terminal_status: 'failed',
+      })
+    );
   });
 });

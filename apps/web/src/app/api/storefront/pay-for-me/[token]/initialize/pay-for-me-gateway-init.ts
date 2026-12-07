@@ -21,6 +21,25 @@ import {
 } from '@/lib/paystack';
 import type { PayForMeInitializeInput } from '@/schemas/pay-for-me';
 
+export interface PayForMePendingCheckoutAttempt {
+  gateway: 'paystack' | 'korapay';
+  reference: string;
+  authorization_url: string;
+  created_at: string | null;
+}
+
+export interface PayForMePendingJuicywaySession {
+  reference: string;
+  session_id: string;
+  chain: JuicywayCryptoChain;
+  currency: JuicywayStablecoin;
+  expected_session_amount: number | null;
+  expected_session_currency: string;
+  conversion_rate?: number;
+  platform_fee: number;
+  merchant_amount: number;
+}
+
 export interface PayForMePaymentContext {
   order_id: string;
   order_number: string;
@@ -51,6 +70,8 @@ export interface PayForMePaymentContext {
     expires_at: string | null;
   } | null;
   pending_crypto_payment?: PayForMePendingCrypto | null;
+  pending_checkout_attempt?: PayForMePendingCheckoutAttempt | null;
+  pending_juicyway_session?: PayForMePendingJuicywaySession | null;
   items: Array<{ name: string; type: 'physical' | 'digital' }>;
 }
 
@@ -88,6 +109,71 @@ export function parsePayerName(fullName: string): {
   };
 }
 
+function parsePendingCheckoutAttempt(
+  raw: unknown
+): PayForMePendingCheckoutAttempt | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const gw =
+    typeof r.gateway === 'string' ? r.gateway.trim().toLowerCase() : '';
+  const ref = typeof r.reference === 'string' ? r.reference.trim() : '';
+  const url =
+    typeof r.authorization_url === 'string' ? r.authorization_url.trim() : '';
+  if (
+    (gw !== 'paystack' && gw !== 'korapay') ||
+    !ref ||
+    !/^https:\/\//i.test(url)
+  ) {
+    return null;
+  }
+  return {
+    gateway: gw,
+    reference: ref,
+    authorization_url: url,
+    created_at: typeof r.created_at === 'string' ? r.created_at : null,
+  };
+}
+
+function parsePendingJuicywaySession(
+  raw: unknown
+): PayForMePendingJuicywaySession | null {
+  if (!raw || typeof raw !== 'object') return null;
+  const r = raw as Record<string, unknown>;
+  const ref = typeof r.reference === 'string' ? r.reference.trim() : '';
+  const sessionId = typeof r.session_id === 'string' ? r.session_id.trim() : '';
+  if (!ref || !sessionId) return null;
+  const chainRaw =
+    typeof r.chain === 'string' ? r.chain.trim().toUpperCase() : 'TRX';
+  const currencyRaw =
+    typeof r.currency === 'string' ? r.currency.trim().toUpperCase() : 'USDT';
+  const expectedAmount = Number(r.expected_session_amount);
+  const convRate = Number(r.conversion_rate);
+  return {
+    reference: ref,
+    session_id: sessionId,
+    chain: (['TRX', 'ETH', 'MATIC', 'AVAXC'].includes(chainRaw)
+      ? chainRaw
+      : 'TRX') as JuicywayCryptoChain,
+    currency: (currencyRaw === 'USDC' ? 'USDC' : 'USDT') as JuicywayStablecoin,
+    expected_session_amount:
+      Number.isFinite(expectedAmount) && expectedAmount > 0
+        ? Math.round(expectedAmount)
+        : null,
+    expected_session_currency:
+      typeof r.expected_session_currency === 'string' &&
+      r.expected_session_currency.trim()
+        ? r.expected_session_currency.trim().toUpperCase()
+        : currencyRaw === 'USDC'
+          ? 'USDC'
+          : 'USDT',
+    ...(Number.isFinite(convRate) && convRate > 0
+      ? { conversion_rate: convRate }
+      : {}),
+    platform_fee: Math.max(0, Number(r.platform_fee ?? 0)),
+    merchant_amount: Math.max(0, Number(r.merchant_amount ?? 0)),
+  };
+}
+
 export function parsePaymentContext(
   raw: unknown
 ): PayForMePaymentContext | null {
@@ -101,6 +187,12 @@ export function parsePaymentContext(
       ? (r.existing_dva as PayForMePaymentContext['existing_dva'])
       : null;
   const pendingCrypto = parsePendingCryptoPayment(r.pending_crypto_payment);
+  const pendingCheckoutAttempt = parsePendingCheckoutAttempt(
+    r.pending_checkout_attempt
+  );
+  const pendingJuicywaySession = parsePendingJuicywaySession(
+    r.pending_juicyway_session
+  );
   return {
     order_id: r.order_id,
     order_number: String(r.order_number ?? ''),
@@ -139,6 +231,8 @@ export function parsePaymentContext(
     ),
     existing_dva: existingDva?.account_number ? existingDva : null,
     pending_crypto_payment: pendingCrypto,
+    pending_checkout_attempt: pendingCheckoutAttempt,
+    pending_juicyway_session: pendingJuicywaySession,
     items: Array.isArray(r.items)
       ? (r.items as Array<{ name: string; type: 'physical' | 'digital' }>)
       : [],

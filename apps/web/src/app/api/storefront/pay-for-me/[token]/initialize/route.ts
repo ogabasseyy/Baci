@@ -23,8 +23,10 @@ import {
 } from './pay-for-me-gateway-init';
 import {
   buildPayForMeTxMetadata,
+  checkPayForMeOrderPlayabilityGuards,
   checkPayForMePreProviderGuards,
   mapPayForMeTxError,
+  reconcilePendingCheckoutAttempt,
 } from './pay-for-me-init-guards';
 import {
   initializePayForMeJuicyway,
@@ -115,6 +117,26 @@ export async function POST(
           : 'korapay'
         : 'korapay');
 
+    const playabilityGuard = checkPayForMeOrderPlayabilityGuards(context);
+    if (playabilityGuard) {
+      return playabilityGuard;
+    }
+
+    const reconciled = await reconcilePendingCheckoutAttempt({
+      supabase,
+      token: parsedToken.data,
+      context,
+      input,
+      gateway,
+    });
+    if (reconciled.kind === 'respond') {
+      return reconciled.response;
+    }
+    if (reconciled.kind === 'retired') {
+      context.has_gateway_attempt = false;
+      context.pending_checkout_attempt = null;
+    }
+
     const guardResponse = checkPayForMePreProviderGuards(
       context,
       input,
@@ -172,6 +194,52 @@ export async function POST(
     const proto = process.env.NODE_ENV === 'production' ? 'https' : 'http';
     const notificationUrl = `${proto}://${rootDomain}/api/payments/webhook`;
 
+    const persistPayForMeTransaction = async (
+      txResult: PayForMeGatewayResult
+    ): Promise<{ message?: string } | null> => {
+      const txMetadata = buildPayForMeTxMetadata(
+        gateway,
+        txResult.crypto_payment,
+        txResult.checkout_url ?? txResult.authorization_url
+      );
+      const txProof = createPayForMeTxProof(
+        {
+          orderId: context.order_id,
+          merchantId: context.merchant_id,
+          gateway,
+          reference: txResult.reference,
+          amount: context.outstanding_balance,
+          currency: currencyCheck.currency,
+          platformFee: txResult.platformFee,
+          merchantAmount: txResult.merchantAmount,
+          expectedSessionAmount:
+            txResult.crypto_payment?.expected_session_amount,
+          expectedSessionCurrency:
+            txResult.crypto_payment?.expected_session_currency,
+        },
+        { secret: getSupabaseServiceRoleKey() }
+      );
+      const { error } = await supabase.rpc(
+        'create_pay_for_me_payment_transaction',
+        {
+          p_merchant_slug: merchantSlug,
+          p_token: parsedToken.data,
+          p_amount: context.outstanding_balance,
+          p_currency: currencyCheck.currency,
+          p_gateway: gateway,
+          p_reference: txResult.reference,
+          p_platform_fee: txResult.platformFee,
+          p_merchant_amount: txResult.merchantAmount,
+          p_payer_email: input.payer_email,
+          p_payer_name: input.payer_name,
+          p_session_id: txResult.sessionId ?? null,
+          p_metadata: txMetadata,
+          p_server_proof: txProof,
+        }
+      );
+      return error;
+    };
+
     let result: PayForMeGatewayResult;
     if (gateway === 'paystack') {
       result = await initializePayForMePaystack({
@@ -181,13 +249,34 @@ export async function POST(
         reference,
       });
     } else if (gateway === 'juicyway') {
-      result = await initializePayForMeJuicyway({
-        context,
-        input,
-        callbackUrl,
-        reference,
-        clientIp: resolvePublicClientIp(request),
-      });
+      let earlyTxError: { message?: string } | null = null;
+      try {
+        result = await initializePayForMeJuicyway({
+          context,
+          input,
+          callbackUrl,
+          reference,
+          clientIp: resolvePublicClientIp(request),
+          onSessionCaptured: async (pendingResult) => {
+            const err = await persistPayForMeTransaction(pendingResult);
+            if (err) {
+              earlyTxError = err;
+              throw new Error(err.message || 'early_tx_error');
+            }
+          },
+        });
+      } catch (err) {
+        if (earlyTxError) {
+          logger.error({
+            message: 'Failed to record pending Juicyway Pay for Me session',
+            orderId: context.order_id,
+            gateway,
+            error: earlyTxError.message,
+          });
+          return mapPayForMeTxError(earlyTxError.message);
+        }
+        throw err;
+      }
     } else {
       result = await initializePayForMeKorapay({
         context,
@@ -198,42 +287,7 @@ export async function POST(
       });
     }
 
-    const txMetadata = buildPayForMeTxMetadata(gateway, result.crypto_payment);
-    const txProof = createPayForMeTxProof(
-      {
-        orderId: context.order_id,
-        merchantId: context.merchant_id,
-        gateway,
-        reference: result.reference,
-        amount: context.outstanding_balance,
-        currency: currencyCheck.currency,
-        platformFee: result.platformFee,
-        merchantAmount: result.merchantAmount,
-        expectedSessionAmount: result.crypto_payment?.expected_session_amount,
-        expectedSessionCurrency:
-          result.crypto_payment?.expected_session_currency,
-      },
-      { secret: getSupabaseServiceRoleKey() }
-    );
-
-    const { error: txError } = await supabase.rpc(
-      'create_pay_for_me_payment_transaction',
-      {
-        p_merchant_slug: merchantSlug,
-        p_token: parsedToken.data,
-        p_amount: context.outstanding_balance,
-        p_currency: currencyCheck.currency,
-        p_gateway: gateway,
-        p_reference: result.reference,
-        p_platform_fee: result.platformFee,
-        p_merchant_amount: result.merchantAmount,
-        p_payer_email: input.payer_email,
-        p_payer_name: input.payer_name,
-        p_session_id: result.sessionId ?? null,
-        p_metadata: txMetadata,
-        p_server_proof: txProof,
-      }
-    );
+    const txError = await persistPayForMeTransaction(result);
 
     if (txError) {
       logger.error({

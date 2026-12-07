@@ -604,6 +604,17 @@ BEGIN
       payment_method = 'payforme',
       updated_at = pg_catalog.now()
     WHERE id = v_order.id;
+
+    UPDATE public.commerce_cart_checkout_sessions
+    SET result = pg_catalog.jsonb_set(
+      result,
+      '{order,payment_method}',
+      '"payforme"'::jsonb,
+      false
+    )
+    WHERE order_id = v_order.id
+      AND result IS NOT NULL
+      AND result ? 'order';
   END IF;
 
   v_display_name := private.format_pay_for_me_display_name(v_order.customer_name);
@@ -917,6 +928,8 @@ RETURNS TABLE (
   preferred_international_gateway text,
   existing_dva jsonb,
   pending_crypto_payment jsonb,
+  pending_checkout_attempt jsonb,
+  pending_juicyway_session jsonb,
   items jsonb
 )
 LANGUAGE plpgsql
@@ -1019,6 +1032,44 @@ BEGIN
       ORDER BY t.created_at DESC
       LIMIT 1
     ) AS pending_crypto_payment,
+    (
+      SELECT pg_catalog.jsonb_build_object(
+        'gateway', t.gateway,
+        'reference', t.gateway_reference,
+        'authorization_url', t.metadata->>'pay_for_me_authorization_url',
+        'created_at', t.created_at
+      )
+      FROM public.transactions t
+      WHERE t.order_id = o.id
+        AND t.transaction_type = 'payment'
+        AND t.gateway IN ('paystack', 'korapay')
+        AND t.status = 'pending'
+        AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'pay_for_me_authorization_url', '')), '') IS NOT NULL
+      ORDER BY t.created_at DESC
+      LIMIT 1
+    ) AS pending_checkout_attempt,
+    (
+      SELECT pg_catalog.jsonb_build_object(
+        'reference', t.gateway_reference,
+        'session_id', t.metadata->>'session_id',
+        'chain', COALESCE(NULLIF(t.metadata->>'crypto_chain', ''), 'TRX'),
+        'currency', COALESCE(NULLIF(t.metadata->>'crypto_currency', ''), 'USDT'),
+        'expected_session_amount', t.metadata->>'juicyway_expected_amount',
+        'expected_session_currency', COALESCE(NULLIF(t.metadata->>'juicyway_expected_currency', ''), COALESCE(NULLIF(t.metadata->>'crypto_currency', ''), 'USDT')),
+        'conversion_rate', t.metadata->>'juicyway_fx_rate',
+        'platform_fee', COALESCE(t.platform_fee, 0),
+        'merchant_amount', COALESCE(t.merchant_amount, t.amount)
+      )
+      FROM public.transactions t
+      WHERE t.order_id = o.id
+        AND t.transaction_type = 'payment'
+        AND t.gateway = 'juicyway'
+        AND t.status = 'pending'
+        AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NULL
+        AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'session_id', '')), '') IS NOT NULL
+      ORDER BY t.created_at DESC
+      LIMIT 1
+    ) AS pending_juicyway_session,
     COALESCE(
       (
         SELECT pg_catalog.jsonb_agg(
@@ -1081,6 +1132,7 @@ DECLARE
   v_existing_id uuid;
   v_existing_order_id uuid;
   v_existing_merchant_id uuid;
+  v_existing_status text;
   v_expected_session_amount text;
   v_expected_session_currency text;
 BEGIN
@@ -1206,7 +1258,7 @@ BEGIN
   -- also reject starting a Juicyway crypto session while any card payment is pending.
   IF (
     v_link.dva_provisioning_started_at IS NOT NULL
-    AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '30 seconds'
+    AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '90 seconds'
   ) OR EXISTS (
     SELECT 1
     FROM public.order_payment_accounts opa
@@ -1288,8 +1340,8 @@ BEGIN
 
   PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended(v_reference, 0));
 
-  SELECT t.id, t.order_id, t.merchant_id
-  INTO v_existing_id, v_existing_order_id, v_existing_merchant_id
+  SELECT t.id, t.order_id, t.merchant_id, t.status
+  INTO v_existing_id, v_existing_order_id, v_existing_merchant_id, v_existing_status
   FROM public.transactions t
   WHERE t.gateway_reference = v_reference
   LIMIT 1;
@@ -1298,6 +1350,15 @@ BEGIN
     IF v_existing_order_id IS DISTINCT FROM v_order.id
        OR v_existing_merchant_id IS DISTINCT FROM v_order.merchant_id THEN
       RAISE EXCEPTION 'reference_in_use';
+    END IF;
+    IF v_gateway = 'juicyway'
+       AND v_existing_status = 'pending'
+       AND NULLIF(pg_catalog.btrim(COALESCE(p_metadata->>'crypto_address', '')), '') IS NOT NULL THEN
+      UPDATE public.transactions
+      SET
+        metadata = COALESCE(metadata, '{}'::jsonb) || pg_catalog.jsonb_strip_nulls(COALESCE(p_metadata, '{}'::jsonb)),
+        updated_at = pg_catalog.now()
+      WHERE id = v_existing_id;
     END IF;
     RETURN v_existing_id;
   END IF;
@@ -1492,7 +1553,7 @@ BEGIN
   END IF;
 
   IF v_link.dva_provisioning_started_at IS NOT NULL
-     AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '30 seconds'
+     AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '90 seconds'
      AND v_link.dva_provisioning_claim_id IS DISTINCT FROM p_claim_id THEN
     status := 'in_progress';
     RETURN NEXT;
@@ -2011,7 +2072,7 @@ BEGIN
      OR v_link.claimed_for_oxygen_at IS NOT NULL
      OR (
        v_link.dva_provisioning_started_at IS NOT NULL
-       AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '30 seconds'
+       AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '90 seconds'
      ) THEN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
@@ -3084,7 +3145,7 @@ BEGIN
           OR pfm_l.claimed_for_oxygen_at IS NOT NULL
           OR (
             pfm_l.dva_provisioning_started_at IS NOT NULL
-            AND pfm_l.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '30 seconds'
+            AND pfm_l.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '90 seconds'
           )
           OR pfm_o.payment_method NOT IN ('payforme', 'credit_direct')
           OR pfm_o.cancelled_at IS NOT NULL

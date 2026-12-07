@@ -1,19 +1,26 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
+import { verifyGatewayPayment } from '@/app/api/payments/verify/verify-gateway-payment';
+import { getSupabaseServiceRoleKey } from '@/env';
 import { initializeTransactionMetadata } from '@/lib/payments/initialize-transaction-metadata';
+import {
+  createPayForMeConfirmProof,
+  createPayForMeFailProof,
+} from '@/lib/payments/pay-for-me-tx-proof';
 import type { PayForMeInitializeInput } from '@/schemas/pay-for-me';
 import type {
   PayForMeGatewayResult,
   PayForMePaymentContext,
 } from './pay-for-me-gateway-init';
 
+const ABANDONED_RETRY_GRACE_MS = 15 * 60 * 1000;
+
 function errorJson(error: string, code: string, status = 400) {
   return NextResponse.json({ error, code }, { status });
 }
 
-export function checkPayForMePreProviderGuards(
-  context: PayForMePaymentContext,
-  input: PayForMeInitializeInput,
-  gateway?: 'paystack' | 'korapay' | 'juicyway'
+export function checkPayForMeOrderPlayabilityGuards(
+  context: PayForMePaymentContext
 ): NextResponse | null {
   if (context.is_expired) {
     return errorJson('This payment link has expired', 'LINK_EXPIRED', 410);
@@ -47,6 +54,122 @@ export function checkPayForMePreProviderGuards(
       'CREDIT_DIRECT_IN_PROGRESS',
       409
     );
+  }
+  return null;
+}
+
+export async function reconcilePendingCheckoutAttempt(params: {
+  supabase: Pick<SupabaseClient, 'rpc'>;
+  token: string;
+  context: PayForMePaymentContext;
+  input: PayForMeInitializeInput;
+  gateway: 'paystack' | 'korapay' | 'juicyway';
+}): Promise<
+  | { kind: 'none' }
+  | { kind: 'retired' }
+  | { kind: 'respond'; response: NextResponse }
+> {
+  const pending = params.context.pending_checkout_attempt;
+  if (!pending) return { kind: 'none' };
+
+  const createdMs = pending.created_at
+    ? Date.parse(pending.created_at)
+    : Number.NaN;
+  const isStaleAbandoned =
+    Number.isFinite(createdMs) &&
+    Date.now() - createdMs >= ABANDONED_RETRY_GRACE_MS;
+
+  try {
+    const verification = await verifyGatewayPayment(
+      pending.gateway,
+      pending.reference
+    );
+    if (verification.success && verification.status === 'success') {
+      const proof = createPayForMeConfirmProof(
+        { token: params.token, gatewayReference: pending.reference },
+        { secret: getSupabaseServiceRoleKey() }
+      );
+      await params.supabase.rpc('flag_pay_for_me_payment_provider_confirmed', {
+        p_token: params.token,
+        p_gateway_reference: pending.reference,
+        p_proof: proof,
+      });
+      return {
+        kind: 'respond',
+        response: errorJson(
+          'A payment has already been received for this order and is being confirmed.',
+          'ORDER_NOT_PAYABLE',
+          409
+        ),
+      };
+    }
+
+    const canRetire =
+      verification.success &&
+      (verification.status === 'failed' ||
+        verification.status === 'reversed' ||
+        (verification.status === 'abandoned' && isStaleAbandoned));
+    if (canRetire) {
+      const terminalStatus = verification.status as
+        | 'failed'
+        | 'abandoned'
+        | 'reversed';
+      const failProof = createPayForMeFailProof(
+        {
+          token: params.token,
+          gatewayReference: pending.reference,
+          terminalStatus,
+        },
+        { secret: getSupabaseServiceRoleKey() }
+      );
+      const { data: retired, error: failError } = await params.supabase.rpc(
+        'mark_pay_for_me_payment_failed',
+        {
+          p_token: params.token,
+          p_gateway_reference: pending.reference,
+          p_terminal_status: terminalStatus,
+          p_proof: failProof,
+        }
+      );
+      if (!failError && retired === true) {
+        return { kind: 'retired' };
+      }
+    }
+  } catch {
+    // Provider verification failed; fall back to resuming same-gateway checkout.
+  }
+
+  if (
+    params.input.payment_type !== 'dva' &&
+    params.gateway === pending.gateway
+  ) {
+    return {
+      kind: 'respond',
+      response: NextResponse.json(
+        {
+          success: true,
+          gateway: pending.gateway,
+          reference: pending.reference,
+          authorization_url: pending.authorization_url,
+          checkout_url: pending.authorization_url,
+          resumed: true,
+        },
+        { headers: { 'Cache-Control': 'private, no-store' } }
+      ),
+    };
+  }
+
+  return { kind: 'none' };
+}
+
+export function checkPayForMePreProviderGuards(
+  context: PayForMePaymentContext,
+  input: PayForMeInitializeInput,
+  gateway?: 'paystack' | 'korapay' | 'juicyway'
+): NextResponse | null {
+  const playabilityGuard = checkPayForMeOrderPlayabilityGuards(context);
+  if (playabilityGuard) {
+    return playabilityGuard;
   }
 
   if (input.payment_type === 'dva') {
@@ -96,6 +219,10 @@ export function checkPayForMePreProviderGuards(
     );
   }
 
+  if (gateway === 'juicyway' && context.pending_juicyway_session) {
+    return null;
+  }
+
   if (gateway === 'juicyway' && context.has_gateway_attempt) {
     return errorJson(
       'A card payment attempt is already in progress for this order. Complete it instead of starting a crypto transfer.',
@@ -117,17 +244,27 @@ export function checkPayForMePreProviderGuards(
 
 export function buildPayForMeTxMetadata(
   gateway: 'paystack' | 'korapay' | 'juicyway',
-  cryptoPayment?: PayForMeGatewayResult['crypto_payment']
+  cryptoPayment?: PayForMeGatewayResult['crypto_payment'],
+  authorizationUrl?: string
 ): Record<string, unknown> {
   return {
     ...initializeTransactionMetadata({ gateway, cryptoPayment }),
-    ...(gateway === 'juicyway' && cryptoPayment?.address
+    ...((gateway === 'paystack' || gateway === 'korapay') &&
+    authorizationUrl &&
+    /^https:\/\//i.test(authorizationUrl)
+      ? { pay_for_me_authorization_url: authorizationUrl }
+      : {}),
+    ...(gateway === 'juicyway' && cryptoPayment
       ? {
-          crypto_address: cryptoPayment.address,
           crypto_chain: cryptoPayment.chain,
           crypto_currency: cryptoPayment.currency,
-          crypto_amount: cryptoPayment.crypto_amount,
-          crypto_confirmation_time: cryptoPayment.confirmation_time,
+          ...(cryptoPayment.address
+            ? {
+                crypto_address: cryptoPayment.address,
+                crypto_amount: cryptoPayment.crypto_amount,
+                crypto_confirmation_time: cryptoPayment.confirmation_time,
+              }
+            : {}),
         }
       : {}),
   };

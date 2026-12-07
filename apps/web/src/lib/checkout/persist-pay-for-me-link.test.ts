@@ -123,4 +123,22 @@ describe('persistPayForMeLink', () => {
     });
     expect(rpc).toHaveBeenCalledTimes(1);
   });
+
+  it('rejects reverse method-change replays that leave an existing Pay for Me order active', async () => {
+    const rpc = vi.fn();
+    await expect(
+      persistPayForMeLink({
+        supabase: { rpc } as never,
+        orderId: 'order-1',
+        merchantId: 'merchant-1',
+        trackingToken: 'trk_123',
+        effectivePaymentMethod: 'paystack',
+        storedPaymentMethod: 'payforme',
+      })
+    ).rejects.toMatchObject({
+      name: 'PayForMeLinkPersistenceError',
+      code: 'PAYMENT_RAIL_LOCKED',
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
 });

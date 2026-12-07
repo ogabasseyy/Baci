@@ -2740,6 +2740,10 @@ export async function POST(request: NextRequest) {
             ? order.tracking_token
             : null,
         effectivePaymentMethod,
+        storedPaymentMethod:
+          typeof order.payment_method === 'string'
+            ? order.payment_method
+            : null,
         details: pay_for_me,
       });
     } catch (error) {
@@ -2748,6 +2752,7 @@ export async function POST(request: NextRequest) {
           return NextResponse.json(
             {
               error:
+                error.message ||
                 'An active payment is already in progress for this order. Complete it or start a fresh checkout.',
               code: 'PAYMENT_METHOD_LOCKED',
             },

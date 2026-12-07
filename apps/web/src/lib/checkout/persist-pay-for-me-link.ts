@@ -38,12 +38,19 @@ export async function persistPayForMeLink(params: {
   merchantId: string;
   trackingToken: string | null | undefined;
   effectivePaymentMethod: string;
+  storedPaymentMethod?: string | null;
   details?: PayForMeOrderDetailsInput;
 }): Promise<PersistedPayForMeLink | null> {
-  if (
-    params.effectivePaymentMethod !== 'payforme' ||
-    !params.trackingToken?.trim()
-  ) {
+  if (params.effectivePaymentMethod !== 'payforme') {
+    if (params.storedPaymentMethod?.trim().toLowerCase() === 'payforme') {
+      throw new PayForMeLinkPersistenceError(
+        'This order already has an active Pay for Me link. Share that link or start a fresh checkout.',
+        'PAYMENT_RAIL_LOCKED'
+      );
+    }
+    return null;
+  }
+  if (!params.trackingToken?.trim()) {
     return null;
   }
 

@@ -65,6 +65,7 @@ export async function initializePayForMeJuicyway(params: {
   reference: string;
   clientIp: string | null;
   pollDelayMs?: number;
+  onSessionCaptured?: (pending: PayForMeGatewayResult) => Promise<void>;
 }): Promise<PayForMeGatewayResult> {
   const {
     context,
@@ -73,90 +74,168 @@ export async function initializePayForMeJuicyway(params: {
     reference,
     clientIp,
     pollDelayMs = 1500,
+    onSessionCaptured,
   } = params;
   if (!process.env.JUICYWAY_SECRET_KEY) {
     throw new Error('Crypto payments are not configured');
   }
 
-  const cryptoChain = (input.crypto_chain ?? 'TRX') as JuicywayCryptoChain;
-  const cryptoCurrency = (input.crypto_currency ??
-    'USDT') as JuicywayStablecoin;
-  const supportedChains = JUICYWAY_CHAIN_SUPPORT[cryptoCurrency];
-  if (!supportedChains.includes(cryptoChain)) {
-    throw new Error(`${cryptoCurrency} is not supported on ${cryptoChain}`);
-  }
-
   const amountMinor = Math.round(context.outstanding_balance * 100);
-  const fees = calculateKorapayFee(context.outstanding_balance);
-  const { firstName, lastName } = parsePayerName(input.payer_name);
-  const { sessionAmount, conversionRate } = await resolveJuicywaySessionAmount({
-    isCryptoPayment: true,
-    amountInMinor: amountMinor,
-    cryptoCurrency,
-  });
+  const existingSession = context.pending_juicyway_session ?? null;
 
-  const session = await initializeJuicywayPayment({
-    amount: sessionAmount,
-    currency: cryptoCurrency,
-    customer: {
-      first_name: firstName,
-      last_name: lastName,
-      email: input.payer_email,
-      phone_number: formatPhoneToE164(input.payer_phone),
-      billing_address: {
-        line1: input.billing_address?.line1 || 'Lagos, Nigeria',
-        city: input.billing_address?.city || 'Lagos',
-        country: input.billing_address?.country || 'NG',
-        zip_code: input.billing_address?.zip_code || '100001',
+  let activeReference = reference;
+  let sessionId: string;
+  let cryptoChain: JuicywayCryptoChain;
+  let cryptoCurrency: JuicywayStablecoin;
+  let sessionAmount: number;
+  let conversionRate: number | undefined;
+  let platformFee: number;
+  let merchantAmount: number;
+  let payment:
+    | {
+        id?: string;
+        amount?: number;
+        currency?: string;
+        payment_method?: unknown;
+      }
+    | undefined;
+  let extracted: ReturnType<typeof extractCryptoAddress> = null;
+
+  if (existingSession) {
+    activeReference = existingSession.reference;
+    sessionId = existingSession.session_id;
+    cryptoChain = existingSession.chain;
+    cryptoCurrency = existingSession.currency;
+    sessionAmount = existingSession.expected_session_amount ?? amountMinor;
+    conversionRate = existingSession.conversion_rate;
+    platformFee = existingSession.platform_fee;
+    merchantAmount = existingSession.merchant_amount;
+
+    // Poll immediately on retry in case Juicyway already assigned the address.
+    const immediate = await getPaymentSession(sessionId);
+    if (immediate.success) {
+      payment = immediate.data.payment;
+      extracted = extractCryptoAddress(payment?.payment_method);
+    }
+  } else {
+    cryptoChain = (input.crypto_chain ?? 'TRX') as JuicywayCryptoChain;
+    cryptoCurrency = (input.crypto_currency ?? 'USDT') as JuicywayStablecoin;
+    const supportedChains = JUICYWAY_CHAIN_SUPPORT[cryptoCurrency];
+    if (!supportedChains.includes(cryptoChain)) {
+      throw new Error(`${cryptoCurrency} is not supported on ${cryptoChain}`);
+    }
+
+    const fees = calculateKorapayFee(context.outstanding_balance);
+    platformFee = fees.platformFee;
+    merchantAmount = fees.merchantAmount;
+    const { firstName, lastName } = parsePayerName(input.payer_name);
+    const resolved = await resolveJuicywaySessionAmount({
+      isCryptoPayment: true,
+      amountInMinor: amountMinor,
+      cryptoCurrency,
+    });
+    sessionAmount = resolved.sessionAmount;
+    conversionRate = resolved.conversionRate;
+
+    const session = await initializeJuicywayPayment({
+      amount: sessionAmount,
+      currency: cryptoCurrency,
+      customer: {
+        first_name: firstName,
+        last_name: lastName,
+        email: input.payer_email,
+        phone_number: formatPhoneToE164(input.payer_phone),
+        billing_address: {
+          line1: input.billing_address?.line1 || 'Lagos, Nigeria',
+          city: input.billing_address?.city || 'Lagos',
+          country: input.billing_address?.country || 'NG',
+          zip_code: input.billing_address?.zip_code || '100001',
+        },
+        ...(clientIp ? { ip_address: clientIp } : {}),
       },
-      ...(clientIp ? { ip_address: clientIp } : {}),
-    },
-    description:
-      `Crypto Pay for Me payment to ${context.merchant_business_name}`.slice(
-        0,
-        200
-      ),
-    reference,
-    payment_method: { type: 'crypto_address' },
-    order: {
-      identifier: context.order_id,
-      items:
-        context.items.length > 0
-          ? context.items
-          : [{ name: 'Order Payment', type: 'digital' }],
-    },
-    redirect_url: callbackUrl,
-    direction: 'incoming',
-    metadata: {
-      merchant_id: context.merchant_id,
-      order_id: context.order_id,
-      pay_for_me: true,
-      platform_fee: fees.platformFee,
-      merchant_amount: fees.merchantAmount,
-      payment_type: 'crypto',
-      original_ngn_amount: amountMinor,
-    },
-  });
+      description:
+        `Crypto Pay for Me payment to ${context.merchant_business_name}`.slice(
+          0,
+          200
+        ),
+      reference: activeReference,
+      payment_method: { type: 'crypto_address' },
+      order: {
+        identifier: context.order_id,
+        items:
+          context.items.length > 0
+            ? context.items
+            : [{ name: 'Order Payment', type: 'digital' }],
+      },
+      redirect_url: callbackUrl,
+      direction: 'incoming',
+      metadata: {
+        merchant_id: context.merchant_id,
+        order_id: context.order_id,
+        pay_for_me: true,
+        platform_fee: platformFee,
+        merchant_amount: merchantAmount,
+        payment_type: 'crypto',
+        original_ngn_amount: amountMinor,
+      },
+    });
 
-  if (!session.id) {
-    throw new Error('No Juicyway session ID returned');
+    if (!session.id) {
+      throw new Error('No Juicyway session ID returned');
+    }
+    sessionId = session.id;
+
+    const capture = await capturePaymentWithCrypto(
+      sessionId,
+      cryptoChain,
+      cryptoCurrency
+    );
+    if (!capture.success) {
+      throw new Error(capture.error || 'Failed to initiate crypto capture');
+    }
+
+    payment = capture.data.payment;
+    extracted = extractCryptoAddress(payment?.payment_method);
+
+    // Persist the captured session BEFORE polling so a slow address timeout
+    // leaves a resumable transaction instead of creating an orphan session.
+    if (!extracted?.address && onSessionCaptured) {
+      const pendingAmount =
+        typeof payment?.amount === 'number' && payment.amount > 0
+          ? payment.amount
+          : sessionAmount;
+      const pendingCurrency =
+        typeof payment?.currency === 'string' && payment.currency.trim()
+          ? payment.currency.trim().toUpperCase()
+          : cryptoCurrency;
+      await onSessionCaptured({
+        authorization_url: '',
+        reference: activeReference,
+        platformFee,
+        merchantAmount,
+        sessionId,
+        crypto_address_pending: true,
+        crypto_payment: {
+          address: '',
+          chain: cryptoChain,
+          currency: cryptoCurrency,
+          amount: amountMinor,
+          crypto_amount: (pendingAmount / 100).toFixed(2),
+          expected_session_amount: pendingAmount,
+          expected_session_currency: pendingCurrency,
+          conversion_rate: conversionRate,
+          confirmation_time: getChainConfirmationTime(cryptoChain),
+          payment_id: payment?.id,
+        },
+      });
+    }
   }
 
-  const capture = await capturePaymentWithCrypto(
-    session.id,
-    cryptoChain,
-    cryptoCurrency
-  );
-  if (!capture.success) {
-    throw new Error(capture.error || 'Failed to initiate crypto capture');
-  }
-
-  let payment = capture.data.payment;
-  let extracted = extractCryptoAddress(payment?.payment_method);
   if (!extracted?.address) {
-    for (let attempt = 0; attempt < 5; attempt++) {
+    const maxPolls = existingSession ? 4 : 5;
+    for (let attempt = 0; attempt < maxPolls; attempt++) {
       await new Promise((resolve) => setTimeout(resolve, pollDelayMs));
-      const polled = await getPaymentSession(session.id);
+      const polled = await getPaymentSession(sessionId);
       if (polled.success) {
         payment = polled.data.payment;
         extracted = extractCryptoAddress(payment?.payment_method);
@@ -177,17 +256,16 @@ export async function initializePayForMeJuicyway(params: {
     typeof payment?.currency === 'string' && payment.currency.trim()
       ? payment.currency.trim().toUpperCase()
       : cryptoCurrency;
-  const chain = (extracted?.chain ?? cryptoChain) as JuicywayCryptoChain;
+  const chain = (extracted.chain ?? cryptoChain) as JuicywayCryptoChain;
 
   return {
     authorization_url: '',
-    reference,
-    platformFee: fees.platformFee,
-    merchantAmount: fees.merchantAmount,
-    sessionId: session.id,
-    ...(extracted ? {} : { crypto_address_pending: true }),
+    reference: activeReference,
+    platformFee,
+    merchantAmount,
+    sessionId,
     crypto_payment: {
-      address: extracted?.address ?? '',
+      address: extracted.address,
       chain,
       currency: cryptoCurrency,
       amount: amountMinor,
@@ -196,7 +274,7 @@ export async function initializePayForMeJuicyway(params: {
       expected_session_currency: expectedCurrency,
       conversion_rate: conversionRate,
       confirmation_time: getChainConfirmationTime(chain),
-      qrcode: extracted?.qrcode,
+      qrcode: extracted.qrcode,
       payment_id: payment?.id,
     },
   };

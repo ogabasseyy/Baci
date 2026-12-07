@@ -30,6 +30,98 @@ interface PreviewSupabaseLike {
   from: (table: string) => PreviewCategoriesTableLike;
 }
 
+const MAX_PREVIEW_CATALOG_OBJECT_BYTES = 1_500_000;
+const MAX_PREVIEW_CATALOG_SHARDS = 64;
+
+function compactOversizePreviewProduct(
+  prod: Record<string, unknown>,
+  aggressive = false
+): Record<string, unknown> {
+  const next = { ...prod };
+  const descMax = aggressive ? 2_048 : 16_384;
+  const specsMax = aggressive ? 256 : 1_024;
+  const varMax = aggressive ? 32 : 100;
+  if (
+    typeof next.description === 'string' &&
+    next.description.length > descMax
+  ) {
+    next.description = `${next.description.slice(0, descMax)}…`;
+  }
+  if (
+    typeof next.shortSpecs === 'string' &&
+    next.shortSpecs.length > specsMax
+  ) {
+    next.shortSpecs = `${next.shortSpecs.slice(0, specsMax)}…`;
+  }
+  if (Array.isArray(next.variants) && next.variants.length > varMax) {
+    next.variants = next.variants.slice(0, varMax);
+  }
+  return next;
+}
+
+function partitionPreviewProductsIntoShards(
+  merchantId: string,
+  items: readonly Record<string, unknown>[],
+  enc: TextEncoder
+): Uint8Array[] {
+  const shards: Uint8Array[] = [];
+  let bucket: Record<string, unknown>[] = [];
+
+  const flushBucket = () => {
+    if (bucket.length === 0) return;
+    shards.push(
+      enc.encode(
+        JSON.stringify({
+          merchantId,
+          shardIndex: shards.length,
+          products: bucket,
+        })
+      )
+    );
+    bucket = [];
+  };
+
+  for (const rawItem of items) {
+    let item = compactOversizePreviewProduct(rawItem, false);
+    if (
+      enc.encode(
+        JSON.stringify({ merchantId, shardIndex: 0, products: [item] })
+      ).byteLength > MAX_PREVIEW_CATALOG_OBJECT_BYTES
+    ) {
+      item = compactOversizePreviewProduct(rawItem, true);
+    }
+    const candidate = [...bucket, item];
+    const candidateBytes = enc.encode(
+      JSON.stringify({
+        merchantId,
+        shardIndex: shards.length,
+        products: candidate,
+      })
+    );
+    if (candidateBytes.byteLength <= MAX_PREVIEW_CATALOG_OBJECT_BYTES) {
+      bucket = candidate;
+      continue;
+    }
+    if (bucket.length === 0) {
+      throw new Error('WFP_PREVIEW_CATALOG_STAGE_OVERSIZE');
+    }
+    flushBucket();
+    const singleBytes = enc.encode(
+      JSON.stringify({
+        merchantId,
+        shardIndex: shards.length,
+        products: [item],
+      })
+    );
+    if (singleBytes.byteLength > MAX_PREVIEW_CATALOG_OBJECT_BYTES) {
+      throw new Error('WFP_PREVIEW_CATALOG_STAGE_OVERSIZE');
+    }
+    bucket = [item];
+  }
+  flushBucket();
+  return shards;
+}
+
 export async function stageWfpPreviewCatalogSnapshot(
   options: StageWfpPreviewCatalogOptions
 ): Promise<string> {
@@ -91,16 +183,64 @@ export async function stageWfpPreviewCatalogSnapshot(
     });
   }
 
-  const key = `releases/${options.merchantId.toLowerCase()}/previews/${options.buildDigest.toLowerCase()}/catalog.json`;
-  const payload = {
-    merchantId: options.merchantId.toLowerCase(),
-    generation: 1,
-    availabilityGeneration: 1,
+  const normalizedMerchantId = options.merchantId.toLowerCase();
+  const normalizedDigest = options.buildDigest.toLowerCase();
+  const basePrefix = `releases/${normalizedMerchantId}/previews/${normalizedDigest}`;
+  const key = `${basePrefix}/catalog.json`;
+  const enc = new TextEncoder();
+  const inlineBytes = enc.encode(
+    JSON.stringify({
+      merchantId: normalizedMerchantId,
+      generation: 1,
+      availabilityGeneration: 1,
+      products,
+    })
+  );
+
+  if (inlineBytes.byteLength <= MAX_PREVIEW_CATALOG_OBJECT_BYTES) {
+    await options.putR2Object(
+      key,
+      inlineBytes,
+      'application/json; charset=utf-8'
+    );
+    return key;
+  }
+
+  let shards = partitionPreviewProductsIntoShards(
+    normalizedMerchantId,
     products,
-  };
+    enc
+  );
+  if (shards.length > MAX_PREVIEW_CATALOG_SHARDS) {
+    shards = partitionPreviewProductsIntoShards(
+      normalizedMerchantId,
+      products.map((p) => compactOversizePreviewProduct(p, true)),
+      enc
+    );
+  }
+  if (shards.length > MAX_PREVIEW_CATALOG_SHARDS) {
+    throw new Error('WFP_PREVIEW_CATALOG_STAGE_OVERSIZE');
+  }
+
+  for (let idx = 0; idx < shards.length; idx++) {
+    const shardBytes = shards[idx];
+    if (!shardBytes) continue;
+    await options.putR2Object(
+      `${basePrefix}/shards/shard-${idx}.json`,
+      shardBytes,
+      'application/json; charset=utf-8'
+    );
+  }
   await options.putR2Object(
     key,
-    new TextEncoder().encode(JSON.stringify(payload)),
+    enc.encode(
+      JSON.stringify({
+        merchantId: normalizedMerchantId,
+        generation: 1,
+        availabilityGeneration: 1,
+        shardCount: shards.length,
+      })
+    ),
     'application/json; charset=utf-8'
   );
   return key;

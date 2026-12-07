@@ -86,13 +86,16 @@ REVOKE TRUNCATE ON TABLE public.audit_logs FROM PUBLIC, anon, authenticated;
 COMMENT ON FUNCTION public.prevent_storefront_worker_audit_log_truncate() IS
   'Blocks TRUNCATE on public.audit_logs across all roles (including service_role and owner) so append-only storefront_worker_* evidence cannot be wiped without an audited owner migration.';
 
+DROP FUNCTION IF EXISTS public.resolve_storefront_edge_routing(text);
+
 CREATE OR REPLACE FUNCTION public.resolve_storefront_edge_routing(
   p_slug text
 )
 RETURNS TABLE(
   custom_domain text,
   edge_enabled boolean,
-  edge_switched_at timestamptz
+  edge_switched_at timestamptz,
+  active_domains text[]
 )
 LANGUAGE sql
 STABLE
@@ -117,34 +120,49 @@ AS $$
   ),
   eligible_domains AS (
     SELECT
-      d.domain::text AS domain,
+      pg_catalog.lower(pg_catalog.btrim(d.domain::text)) AS domain,
       d.edge_switched_at,
-      COALESCE(d.is_primary, false) AS is_primary,
-      pg_catalog.count(*) OVER () AS eligible_count
+      COALESCE(d.is_primary, false) AS is_primary
     FROM target_merchant AS tm
     JOIN public.domains AS d
       ON d.merchant_id = tm.id
     WHERE d.status = 'active'
       AND d.domain_type IN ('custom', 'purchased')
+      AND pg_catalog.btrim(d.domain::text) <> ''
+  ),
+  deduped_domains AS (
+    SELECT DISTINCT ON (ed.domain)
+      ed.domain,
+      ed.edge_switched_at,
+      ed.is_primary
+    FROM eligible_domains AS ed
+    ORDER BY ed.domain ASC, ed.is_primary DESC, ed.edge_switched_at DESC NULLS LAST
   ),
   chosen_domain AS (
-    SELECT ed.domain, ed.edge_switched_at
-    FROM eligible_domains AS ed
-    WHERE ed.is_primary
-       OR ed.eligible_count = 1
-    ORDER BY ed.is_primary DESC, ed.domain ASC
+    SELECT dd.domain, dd.edge_switched_at
+    FROM deduped_domains AS dd
+    ORDER BY dd.is_primary DESC, dd.domain ASC
     LIMIT 1
+  ),
+  all_active_domains AS (
+    SELECT COALESCE(
+      pg_catalog.array_agg(dd.domain ORDER BY dd.is_primary DESC, dd.domain ASC),
+      ARRAY[]::text[]
+    ) AS domains
+    FROM deduped_domains AS dd
   )
   SELECT
     cd.domain AS custom_domain,
     tm.edge_enabled,
-    cd.edge_switched_at
+    cd.edge_switched_at,
+    aad.domains AS active_domains
   FROM target_merchant AS tm
+  CROSS JOIN all_active_domains AS aad
   LEFT JOIN chosen_domain AS cd ON true;
 $$;
 
 COMMENT ON FUNCTION public.resolve_storefront_edge_routing(text) IS
-  'Anonymous-safe scalar routing lookup returning active custom domain, custom_storefront_edge_enabled flag, and 7-day edge_switched_at timestamp.';
+  'Anonymous-safe scalar routing lookup returning canonical primary custom domain, all active custom/purchased domains, custom_storefront_edge_enabled flag, and 7-day edge_switched_at timestamp.';
 
 REVOKE ALL ON FUNCTION public.resolve_storefront_edge_routing(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.resolve_storefront_edge_routing(text)

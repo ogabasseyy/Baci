@@ -64,7 +64,9 @@ describe('resolveAndVerifyBrokerRoutingContext', () => {
     });
     expect(resolved).toEqual({
       effectiveDomain: 'new-orbit.example',
+      effectiveDomains: ['new-orbit.example'],
       previousR2Domain: 'old-orbit.example',
+      previousR2Domains: ['old-orbit.example'],
       pendingSupersededDomains: [],
       effectiveSwitchedAt: '2026-12-10T00:00:00.000Z',
     });
@@ -119,5 +121,48 @@ describe('resolveAndVerifyBrokerRoutingContext', () => {
         supabase: supabaseWithNewDomain,
       })
     ).rejects.toThrow('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
+  });
+
+  it('preserves primary and secondary active custom domains from active_domains RPC array', async () => {
+    const multiDomainSupabase = {
+      from: () => {
+        const q = {
+          select: () => q,
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: { id: MERCHANT_A, slug: 'orbit' },
+              error: null,
+            }),
+          }),
+        };
+        return q;
+      },
+      rpc: async () => ({
+        data: [
+          {
+            custom_domain: 'orbit.example',
+            active_domains: ['orbit.example', 'shop.orbit.example'],
+            edge_enabled: true,
+            edge_switched_at: '2026-12-10T00:00:00Z',
+          },
+        ],
+        error: null,
+      }),
+    } as never as SupabaseClient;
+
+    const multi = await resolveAndVerifyBrokerRoutingContext({
+      slugKey: 'routing/slugs/orbit.json',
+      merchantId: MERCHANT_A,
+      merchantSlug: 'orbit',
+      requestedDomain: undefined,
+      requestedSwitchedAt: undefined,
+      getR2Object: async () => null,
+      supabase: multiDomainSupabase,
+    });
+    expect(multi.effectiveDomain).toBe('orbit.example');
+    expect(multi.effectiveDomains).toEqual([
+      'orbit.example',
+      'shop.orbit.example',
+    ]);
   });
 });

@@ -8,7 +8,10 @@ interface StagedPreviewCatalogPayload {
   generation?: unknown;
   availabilityGeneration?: unknown;
   products?: unknown;
+  shardCount?: unknown;
 }
+
+const MAX_PREVIEW_CATALOG_SHARDS = 64;
 
 function matchesProductQualifiers(
   item: Record<string, unknown>,
@@ -61,7 +64,10 @@ export async function queryStagedPreviewCatalogFromR2(options: {
   const { bucket, merchantId, buildDigest, isSearch, normalizedParams } =
     options;
   if (!bucket || !/^[a-f0-9]{64}$/i.test(buildDigest)) return null;
-  const key = `releases/${merchantId.toLowerCase()}/previews/${buildDigest.toLowerCase()}/catalog.json`;
+  const normalizedMerchantId = merchantId.toLowerCase();
+  const normalizedDigest = buildDigest.toLowerCase();
+  const basePrefix = `releases/${normalizedMerchantId}/previews/${normalizedDigest}`;
+  const key = `${basePrefix}/catalog.json`;
   const obj = await bucket.get(key);
   if (!obj?.body) return null;
 
@@ -73,16 +79,52 @@ export async function queryStagedPreviewCatalogFromR2(options: {
     !raw ||
     typeof raw !== 'object' ||
     typeof raw.merchantId !== 'string' ||
-    raw.merchantId.toLowerCase() !== merchantId.toLowerCase() ||
-    !Array.isArray(raw.products)
+    raw.merchantId.toLowerCase() !== normalizedMerchantId
   ) {
     return null;
   }
 
-  const items = raw.products.filter(
-    (p): p is Record<string, unknown> =>
-      Boolean(p) && typeof p === 'object' && !Array.isArray(p)
-  );
+  const toProductRecords = (arr: unknown): Record<string, unknown>[] =>
+    Array.isArray(arr)
+      ? arr.filter(
+          (p): p is Record<string, unknown> =>
+            Boolean(p) && typeof p === 'object' && !Array.isArray(p)
+        )
+      : [];
+
+  let items: Record<string, unknown>[];
+  if (Array.isArray(raw.products)) {
+    items = toProductRecords(raw.products);
+  } else if (
+    typeof raw.shardCount === 'number' &&
+    Number.isInteger(raw.shardCount) &&
+    raw.shardCount >= 0 &&
+    raw.shardCount <= MAX_PREVIEW_CATALOG_SHARDS
+  ) {
+    items = [];
+    for (let idx = 0; idx < raw.shardCount; idx++) {
+      const shardObj = await bucket.get(
+        `${basePrefix}/shards/shard-${idx}.json`
+      );
+      if (!shardObj?.body) return null;
+      const shardRaw = (await readBoundedResponseJson(
+        new Response(shardObj.body),
+        MAX_OUTBOUND_RPC_RAW_BYTES
+      )) as StagedPreviewCatalogPayload | null;
+      if (
+        !shardRaw ||
+        typeof shardRaw !== 'object' ||
+        typeof shardRaw.merchantId !== 'string' ||
+        shardRaw.merchantId.toLowerCase() !== normalizedMerchantId ||
+        !Array.isArray(shardRaw.products)
+      ) {
+        return null;
+      }
+      items.push(...toProductRecords(shardRaw.products));
+    }
+  } else {
+    return null;
+  }
   const catSlug = normalizedParams.get('category')?.toLowerCase() ?? null;
   const catId = normalizedParams.get('categoryId') ?? null;
   const brand = normalizedParams.get('brand')?.toLowerCase() ?? null;

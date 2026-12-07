@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { verifyCompiledWorkerRelease } from './verify-worker-release';
 import { buildValidSyntheticWorkerRelease } from './verify-worker-release.test-support';
@@ -56,5 +57,68 @@ describe('verifyCompiledWorkerRelease', () => {
     expect(
       verifyCompiledWorkerRelease(understatedMetrics).metrics.workerGzipBytes
     ).toBeGreaterThan(10);
+  });
+
+  it('verifies CSS-only declared-asset releases where compiler hashed CLIENT_PATH_PLACEHOLDER without client-bundle asset URLs', () => {
+    const clientPlaceholder = '/_baci/assets/client.__CLIHASH12_.js';
+    const cssPlaceholder = '/_baci/assets/styles.__CSSHASH12_.css';
+    const banner =
+      '/*@baci-release:{"merchantSlug":"orbit","mode":"full-code","claimedRoutes":["/"],"frameAncestorOrigins":["https://usebaci.com"],"cspAllowlist":{"scriptOrigins":[],"connectOrigins":[],"imgOrigins":[]},"hasDeclaredAssets":true,"assetHashes":{}}*/\n';
+    const sourceDigest = 'a'.repeat(64);
+    const clientCode = 'console.log("css-only-asset-build");';
+    const cssTemplate =
+      '.hero{background:url("/published/orbit/__BACI_BUILD_DIGEST__/assets/hero")}';
+    const workerTemplate = `${banner}export default { fetch(){ return "${clientPlaceholder}:${cssPlaceholder}"; } };`;
+
+    // Match compiler sha256Chunks([sourceDigest, workerTemplate, clientTemplateCode, cssTemplate])
+    const sha256Chunks = (chunks: readonly string[]) => {
+      const h = createHash('sha256');
+      for (const c of chunks) h.update(c).update('\0');
+      return h.digest('hex');
+    };
+    const buildDigest = sha256Chunks([
+      sourceDigest,
+      workerTemplate,
+      clientCode,
+      cssTemplate,
+    ]);
+    const cssCode = cssTemplate.replaceAll(
+      '__BACI_BUILD_DIGEST__',
+      buildDigest
+    );
+    const clientAssetPath = `/_baci/assets/client.${sha256Chunks([clientCode]).slice(0, 12)}.js`;
+    const cssAssetPath = `/_baci/assets/styles.${sha256Chunks([cssCode]).slice(0, 12)}.css`;
+    const workerCode = workerTemplate
+      .replaceAll(clientPlaceholder, clientAssetPath)
+      .replaceAll(cssPlaceholder, cssAssetPath);
+
+    const verified = verifyCompiledWorkerRelease({
+      buildDigest,
+      sourceDigest,
+      workerCode,
+      clientCode,
+      cssCode,
+      assets: { clientAssetPath, cssAssetPath },
+      metrics: {
+        workerRawBytes: Buffer.byteLength(workerCode, 'utf8'),
+        workerGzipBytes: 64,
+        clientRawBytes: Buffer.byteLength(clientCode, 'utf8'),
+        clientGzipBytes: 32,
+        cssRawBytes: Buffer.byteLength(cssCode, 'utf8'),
+        cssGzipBytes: 32,
+      },
+      bindings: [] as const,
+      cspGovernance: {
+        allowlist: { scriptOrigins: [], connectOrigins: [], imgOrigins: [] },
+        vettedOrigins: [],
+        unvettedOrigins: [],
+        unvettedByDirective: {
+          scriptOrigins: [],
+          connectOrigins: [],
+          imgOrigins: [],
+        },
+      },
+    });
+    expect(verified.buildDigest).toBe(buildDigest);
   });
 });

@@ -123,4 +123,39 @@ describe('verifyProductionEdgeServingState', () => {
     ).toEqual({ state: 'unavailable' });
     vi.unstubAllGlobals();
   });
+
+  it('authorizes active secondary custom domains returned in active_domains while rejecting deactivated domains', async () => {
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+      Response.json([
+        {
+          custom_domain: 'orbit.example',
+          active_domains: ['orbit.example', 'shop.orbit.example'],
+          edge_enabled: true,
+        },
+      ])
+    );
+
+    expect(
+      await verifyProductionEdgeServingState({
+        supabaseUrl: 'https://example.supabase.co',
+        supabaseAnonKey: 'anon-key',
+        tenant: { ...TENANT, customDomain: 'shop.orbit.example' },
+        lookup: { hostKind: 'custom-domain', hostname: 'shop.orbit.example' },
+        signal: new AbortController().signal,
+      })
+    ).toEqual({ state: 'active' });
+
+    expect(
+      await verifyProductionEdgeServingState({
+        supabaseUrl: 'https://example.supabase.co',
+        supabaseAnonKey: 'anon-key',
+        tenant: { ...TENANT, customDomain: 'retired.orbit.example' },
+        lookup: {
+          hostKind: 'custom-domain',
+          hostname: 'retired.orbit.example',
+        },
+        signal: new AbortController().signal,
+      })
+    ).toEqual({ state: 'unpublished' });
+  });
 });

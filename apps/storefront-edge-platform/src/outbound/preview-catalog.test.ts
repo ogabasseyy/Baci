@@ -65,4 +65,81 @@ describe('queryStagedPreviewCatalogFromR2', () => {
     });
     expect(mismatch).toBeNull();
   });
+
+  it('evaluates search and PDP across sharded >2 MiB preview snapshots where each shard fits MAX_OUTBOUND_RPC_RAW_BYTES', async () => {
+    const base = `releases/${MERCHANT_ID}/previews/${DIGEST}`;
+    const objects = new Map<string, string>([
+      [
+        `${base}/catalog.json`,
+        JSON.stringify({
+          merchantId: MERCHANT_ID,
+          generation: 1,
+          availabilityGeneration: 1,
+          shardCount: 2,
+        }),
+      ],
+      [
+        `${base}/shards/shard-0.json`,
+        JSON.stringify({
+          merchantId: MERCHANT_ID,
+          shardIndex: 0,
+          products: [
+            {
+              id: '22222222-2222-4222-8222-000000000001',
+              slug: 'shard-zero-phone',
+              name: 'Shard Zero Phone',
+              brand: 'Orbit',
+              condition: 'new',
+              categorySlug: 'phones',
+              price: 400_000,
+            },
+          ],
+        }),
+      ],
+      [
+        `${base}/shards/shard-1.json`,
+        JSON.stringify({
+          merchantId: MERCHANT_ID,
+          shardIndex: 1,
+          products: [
+            {
+              id: '22222222-2222-4222-8222-000000000002',
+              slug: 'shard-one-laptop',
+              name: 'Shard One Laptop',
+              brand: 'Nova',
+              condition: 'new',
+              categorySlug: 'laptops',
+              price: 900_000,
+            },
+          ],
+        }),
+      ],
+    ]);
+    const shardedBucket: PreviewCatalogBucketLike = {
+      get: async (key) => {
+        const val = objects.get(key);
+        return val ? { body: new Response(val).body } : null;
+      },
+    };
+
+    const searchAll = await queryStagedPreviewCatalogFromR2({
+      bucket: shardedBucket,
+      merchantId: MERCHANT_ID,
+      buildDigest: DIGEST,
+      isSearch: true,
+      normalizedParams: new URLSearchParams(),
+    });
+    expect((searchAll?.products as unknown[])?.length).toBe(2);
+
+    const pdpSecondShard = await queryStagedPreviewCatalogFromR2({
+      bucket: shardedBucket,
+      merchantId: MERCHANT_ID,
+      buildDigest: DIGEST,
+      isSearch: false,
+      normalizedParams: new URLSearchParams('productSlug=shard-one-laptop'),
+    });
+    expect((pdpSecondShard?.product as { slug?: string })?.slug).toBe(
+      'shard-one-laptop'
+    );
+  });
 });

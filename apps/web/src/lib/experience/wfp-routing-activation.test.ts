@@ -110,5 +110,35 @@ describe('activatePromotedRoutingDescriptors', () => {
       dec.decode(store.get('routing/slugs/orbit.json'))
     ) as Record<string, unknown>;
     expect(cleanedSlug.pendingSupersededDomains).toBeUndefined();
+
+    // 4. Multi-domain promotion writes descriptors for both primary and secondary domains with host-matching customDomain
+    const multiKeys = await activatePromotedRoutingDescriptors({
+      slugKey: 'routing/slugs/orbit.json',
+      effectiveDomain: 'orbit.example',
+      effectiveDomains: ['orbit.example', 'shop.orbit.example'],
+      previousR2Domain: 'b.orbit.example',
+      descriptor: { customDomain: 'orbit.example', buildDigest: 'v3' },
+      getR2Object: async (k) => store.get(k) ?? null,
+      putR2Object: async (k, v) => {
+        store.set(k, v);
+      },
+      deleteR2Object: async (k) => {
+        store.delete(k);
+      },
+      writeJsonObject: async (k, v) => {
+        store.set(k, enc.encode(JSON.stringify(v)));
+      },
+    });
+    expect(multiKeys).toEqual([
+      'routing/domains/orbit.example.json',
+      'routing/domains/shop.orbit.example.json',
+      'routing/slugs/orbit.json',
+    ]);
+    expect(store.has('routing/domains/b.orbit.example.json')).toBe(false);
+    expect(
+      JSON.parse(
+        dec.decode(store.get('routing/domains/shop.orbit.example.json'))
+      )
+    ).toMatchObject({ customDomain: 'shop.orbit.example', buildDigest: 'v3' });
   });
 });

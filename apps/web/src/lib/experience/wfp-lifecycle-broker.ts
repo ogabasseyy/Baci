@@ -178,7 +178,9 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
       const {
         effectiveDomain,
+        effectiveDomains,
         previousR2Domain,
+        previousR2Domains,
         pendingSupersededDomains,
         effectiveSwitchedAt,
       } = await resolveAndVerifyBrokerRoutingContext({
@@ -190,11 +192,13 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         getR2Object: deps.getR2Object,
         supabase: input.supabase,
       });
-      if (
-        ((previousR2Domain && previousR2Domain !== effectiveDomain) ||
-          pendingSupersededDomains.some((d) => d !== effectiveDomain)) &&
-        !deps.deleteR2Object
-      ) {
+      const effectiveSet = new Set(effectiveDomains);
+      const hasSupersededDomain = [
+        ...(previousR2Domain ? [previousR2Domain] : []),
+        ...previousR2Domains,
+        ...pendingSupersededDomains,
+      ].some((d) => Boolean(d) && !effectiveSet.has(d));
+      if (hasSupersededDomain && !deps.deleteR2Object) {
         throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
       }
 
@@ -217,7 +221,9 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
           const placed = await activatePromotedRoutingDescriptors({
             slugKey,
             effectiveDomain,
+            effectiveDomains,
             previousR2Domain,
+            previousR2Domains,
             pendingSupersededDomains,
             descriptor: {
               merchantId: input.merchantId,
@@ -257,7 +263,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
       }
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
-      const { previousR2Domain, pendingSupersededDomains } =
+      const { previousR2Domain, previousR2Domains, pendingSupersededDomains } =
         await resolveAndVerifyBrokerRoutingContext({
           slugKey,
           merchantId: input.merchantId,
@@ -275,6 +281,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         domainsToRetire: Array.from(
           new Set([
             ...(previousR2Domain ? [previousR2Domain] : []),
+            ...previousR2Domains,
             ...pendingSupersededDomains,
           ])
         ),

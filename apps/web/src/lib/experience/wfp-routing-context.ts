@@ -2,7 +2,9 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 
 export interface ResolvedBrokerRoutingContext {
   effectiveDomain: string | null;
+  effectiveDomains: readonly string[];
   previousR2Domain: string | null;
+  previousR2Domains: readonly string[];
   pendingSupersededDomains: readonly string[];
   effectiveSwitchedAt: string | null;
 }
@@ -52,6 +54,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
   const dec = new TextDecoder();
   let r2Ctx: {
     customDomain: string | null;
+    activeDomains: string[];
     pendingSupersededDomains: string[];
     edgeSwitchedAt: string | null;
   } | null = null;
@@ -61,6 +64,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
     if (bytes === null) {
       r2Ctx = {
         customDomain: null,
+        activeDomains: [],
         pendingSupersededDomains: [],
         edgeSwitchedAt: null,
       };
@@ -85,6 +89,12 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         typeof rec.customDomain === 'string'
           ? rec.customDomain.trim().toLowerCase()
           : '';
+      const rawActive = Array.isArray(rec.activeDomains)
+        ? rec.activeDomains
+            .filter((x): x is string => typeof x === 'string')
+            .map((x) => x.trim().toLowerCase())
+            .filter(Boolean)
+        : [];
       const rawPending = Array.isArray(rec.pendingSupersededDomains)
         ? rec.pendingSupersededDomains
             .filter((x): x is string => typeof x === 'string')
@@ -93,6 +103,9 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         : [];
       r2Ctx = {
         customDomain: rawDom || null,
+        activeDomains: Array.from(
+          new Set([...(rawDom ? [rawDom] : []), ...rawActive])
+        ),
         pendingSupersededDomains: rawPending,
         edgeSwitchedAt: normalizeBrokerIsoTimestamp(rec.edgeSwitchedAt),
       };
@@ -105,6 +118,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
       : undefined;
 
   let rpcDom: string | null = null;
+  let rpcDomains: string[] = [];
   let rpcSwitchedAt: string | null = null;
   let hasRpc = false;
 
@@ -124,6 +138,18 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         ? row.custom_domain.trim().toLowerCase()
         : '';
     rpcDom = rawRpcDom || null;
+    const rawRpcActive = Array.isArray(row?.active_domains)
+      ? row.active_domains
+          .filter((x): x is string => typeof x === 'string')
+          .map((x) => x.trim().toLowerCase())
+          .filter(Boolean)
+      : [];
+    rpcDomains = Array.from(
+      new Set([...(rpcDom ? [rpcDom] : []), ...rawRpcActive])
+    );
+    if (!rpcDom && rpcDomains.length > 0) {
+      rpcDom = rpcDomains[0] ?? null;
+    }
     rpcSwitchedAt = normalizeBrokerIsoTimestamp(row?.edge_switched_at);
   } else if (!r2Ctx) {
     throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_UNAVAILABLE');
@@ -137,12 +163,22 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         : (r2Ctx?.customDomain ?? null);
 
   if (hasRpc) {
-    if (effectiveDomain !== rpcDom) {
+    if (effectiveDomain === null) {
+      if (rpcDomains.length > 0) {
+        throw new Error('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
+      }
+    } else if (!rpcDomains.includes(effectiveDomain)) {
       throw new Error('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
     }
   } else if (effectiveDomain !== null) {
     throw new Error('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
   }
+
+  const effectiveDomains = hasRpc
+    ? Array.from(
+        new Set([...(effectiveDomain ? [effectiveDomain] : []), ...rpcDomains])
+      )
+    : [];
 
   const effectiveSwitchedAt =
     options.requestedSwitchedAt !== undefined
@@ -151,7 +187,9 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
 
   return {
     effectiveDomain,
+    effectiveDomains,
     previousR2Domain: r2Ctx?.customDomain ?? null,
+    previousR2Domains: r2Ctx?.activeDomains ?? [],
     pendingSupersededDomains: r2Ctx?.pendingSupersededDomains ?? [],
     effectiveSwitchedAt,
   };

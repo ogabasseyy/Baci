@@ -18,6 +18,7 @@ export interface VerifiedWorkerReleaseIdentity {
     connectOrigins: readonly string[];
     imgOrigins: readonly string[];
   };
+  hasDeclaredAssets?: boolean;
   assetHashes: Readonly<Record<string, string>>;
 }
 
@@ -36,6 +37,7 @@ export function extractVerifiedReleaseIdentity(
       claimedRoutes?: unknown;
       frameAncestorOrigins?: unknown;
       cspAllowlist?: unknown;
+      hasDeclaredAssets?: unknown;
       assetHashes?: unknown;
     };
     if (
@@ -90,6 +92,9 @@ export function extractVerifiedReleaseIdentity(
       claimedRoutes: parsed.claimedRoutes,
       frameAncestorOrigins,
       ...(cspAllowlist ? { cspAllowlist } : {}),
+      ...(typeof parsed.hasDeclaredAssets === 'boolean'
+        ? { hasDeclaredAssets: parsed.hasDeclaredAssets }
+        : {}),
       assetHashes,
     };
   } catch {
@@ -214,28 +219,36 @@ export function verifyCompiledWorkerRelease(
           ? `/published/${slug}/__BACI_BUILD_DIGEST__/assets/`
           : full
     );
+  const bannerIdentity = extractVerifiedReleaseIdentity(release);
   const clientTemplateCode = toDigestTemplate(release.clientCode);
   const workerWithCssPlaceholder = toDigestTemplate(
     release.workerCode
   ).replaceAll(release.assets.cssAssetPath, CSS_PATH_PLACEHOLDER);
-  const workerTemplateCode =
-    clientTemplateCode !== release.clientCode
-      ? workerWithCssPlaceholder.replaceAll(
-          release.assets.clientAssetPath,
-          CLIENT_PATH_PLACEHOLDER
-        )
-      : workerWithCssPlaceholder;
+  const workerWithClientPlaceholder = workerWithCssPlaceholder.replaceAll(
+    release.assets.clientAssetPath,
+    CLIENT_PATH_PLACEHOLDER
+  );
   const cssTemplate = toDigestTemplate(release.cssCode);
-  const recomputedBuildDigest = sha256Chunks([
-    release.sourceDigest,
-    workerTemplateCode,
-    clientTemplateCode,
-    cssTemplate,
-  ]);
-  if (recomputedBuildDigest !== release.buildDigest) {
+  const matchesBuildDigest = (workerTemplateCandidate: string) =>
+    sha256Chunks([
+      release.sourceDigest,
+      workerTemplateCandidate,
+      clientTemplateCode,
+      cssTemplate,
+    ]) === release.buildDigest;
+  const hasSignedAssetFlag =
+    typeof bannerIdentity?.hasDeclaredAssets === 'boolean';
+  const digestVerified = hasSignedAssetFlag
+    ? matchesBuildDigest(
+        bannerIdentity.hasDeclaredAssets
+          ? workerWithClientPlaceholder
+          : workerWithCssPlaceholder
+      )
+    : matchesBuildDigest(workerWithClientPlaceholder) ||
+      matchesBuildDigest(workerWithCssPlaceholder);
+  if (!digestVerified) {
     throw new Error('BUILD_FAILED');
   }
-  const bannerIdentity = extractVerifiedReleaseIdentity(release);
   if (bannerIdentity?.cspAllowlist) {
     const actual = release.cspGovernance.allowlist;
     const sameList = (a: readonly string[], b: readonly string[]) =>

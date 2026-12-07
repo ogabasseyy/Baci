@@ -79,35 +79,41 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
       `INSERT INTO public.domains (merchant_id, domain, domain_type, status, is_primary, edge_switched_at)
        VALUES
          ($1, 'orbit.example', 'custom', 'active', true, $2),
+         ($1, 'shop.orbit.example', 'purchased', 'active', false, $2),
          ($3, 'pending.example', 'custom', 'pending', true, $2)`,
       [merchantId, switchedIso, pendingDomainMerchantId]
     );
 
-    // 1. anon role resolves scalar routing projection and filters unpublished / inactive domains
+    // 1. anon role resolves scalar routing projection + all active domains and filters unpublished / inactive domains
     const client = await f.pool.connect();
     try {
       await client.query('BEGIN');
       await client.query('SET LOCAL ROLE anon');
       const resolved = await client.query(
-        `SELECT custom_domain, edge_enabled, edge_switched_at
+        `SELECT custom_domain, edge_enabled, edge_switched_at, active_domains
            FROM public.resolve_storefront_edge_routing('orbit-gadgets')`
       );
       const unpublished = await client.query(
-        `SELECT custom_domain, edge_enabled, edge_switched_at
+        `SELECT custom_domain, edge_enabled, edge_switched_at, active_domains
            FROM public.resolve_storefront_edge_routing('draft-store')`
       );
       const pendingDomain = await client.query(
-        `SELECT custom_domain, edge_enabled, edge_switched_at
+        `SELECT custom_domain, edge_enabled, edge_switched_at, active_domains
            FROM public.resolve_storefront_edge_routing('pending-domain-store')`
       );
       await client.query('COMMIT');
       assert.equal(resolved.rows.length, 1);
       assert.equal(resolved.rows[0].custom_domain, 'orbit.example');
+      assert.deepEqual(resolved.rows[0].active_domains, [
+        'orbit.example',
+        'shop.orbit.example',
+      ]);
       assert.equal(resolved.rows[0].edge_enabled, true);
       assert.ok(resolved.rows[0].edge_switched_at);
       assert.equal(unpublished.rows.length, 0);
       assert.equal(pendingDomain.rows.length, 1);
       assert.equal(pendingDomain.rows[0].custom_domain, null);
+      assert.deepEqual(pendingDomain.rows[0].active_domains, []);
     } finally {
       client.release();
     }

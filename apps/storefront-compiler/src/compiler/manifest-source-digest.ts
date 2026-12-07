@@ -57,6 +57,7 @@ export function formatReleaseIdentityBanner(
       connectOrigins: [...manifest.cspAllowlist.connectOrigins].sort(),
       imgOrigins: [...manifest.cspAllowlist.imgOrigins].sort(),
     },
+    ...(manifest.assets.length > 0 ? { hasDeclaredAssets: true } : {}),
     assetHashes,
   });
   return `/*@baci-release:${meta}*/\n`;

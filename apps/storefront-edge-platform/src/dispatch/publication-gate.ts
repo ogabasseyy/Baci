@@ -12,6 +12,7 @@ export type EdgeServingAuthorityResult =
 interface RoutingRpcRow {
   custom_domain?: unknown;
   edge_enabled?: unknown;
+  active_domains?: unknown;
 }
 
 /**
@@ -107,9 +108,18 @@ export async function verifyProductionEdgeServingState(options: {
     typeof row.custom_domain === 'string' && row.custom_domain.trim().length > 0
       ? row.custom_domain.trim().toLowerCase()
       : null;
+  const activeDomains = Array.isArray(row.active_domains)
+    ? row.active_domains
+        .filter(
+          (d): d is string => typeof d === 'string' && d.trim().length > 0
+        )
+        .map((d) => d.trim().toLowerCase())
+    : activeCustomDomain
+      ? [activeCustomDomain]
+      : [];
   if (
     lookup.hostKind === 'custom-domain' &&
-    activeCustomDomain !== lookup.hostname
+    !activeDomains.includes(lookup.hostname)
   ) {
     return { state: 'unpublished' };
   }

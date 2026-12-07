@@ -53,7 +53,10 @@ export async function persistPayForMeLink(params: {
     return null;
   }
   if (!params.trackingToken?.trim()) {
-    return null;
+    throw new PayForMeLinkPersistenceError(
+      'Order tracking token is unavailable for Pay for Me link creation',
+      'LINK_UNAVAILABLE'
+    );
   }
 
   let lastFailure: string | null = null;

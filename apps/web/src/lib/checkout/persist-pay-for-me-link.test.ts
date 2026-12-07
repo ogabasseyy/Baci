@@ -189,4 +189,21 @@ describe('persistPayForMeLink', () => {
       nowSpy.mockRestore();
     }
   });
+
+  it('fails closed with LINK_UNAVAILABLE when trackingToken is missing for a payforme order', async () => {
+    const rpc = vi.fn();
+    await expect(
+      persistPayForMeLink({
+        supabase: { rpc } as never,
+        orderId: 'order-1',
+        merchantId: 'merchant-1',
+        trackingToken: '   ',
+        effectivePaymentMethod: 'payforme',
+      })
+    ).rejects.toMatchObject({
+      name: 'PayForMeLinkPersistenceError',
+      code: 'LINK_UNAVAILABLE',
+    });
+    expect(rpc).not.toHaveBeenCalled();
+  });
 });

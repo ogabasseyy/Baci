@@ -58,7 +58,6 @@ export function resolveMobileStorefrontOrigin(): string {
 export function OrderSuccessPayForMeCard({
   colors,
   isDark,
-  orderNumber,
   payForMeToken,
 }: OrderSuccessPayForMeCardProps) {
   const [copied, setCopied] = useState(false);

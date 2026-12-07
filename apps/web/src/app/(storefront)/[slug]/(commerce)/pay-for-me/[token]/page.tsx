@@ -1,11 +1,22 @@
 import type { Metadata } from 'next';
 import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
+import { cache } from 'react';
 import { loadStorefrontPayForMeRequest } from '@/lib/payments/pay-for-me-request';
 import { createClient } from '@/lib/supabase/server';
 import { PayForMePageClient } from './PayForMePageClient';
 
 export const dynamic = 'force-dynamic';
+
+const getCachedPayForMeRequest = cache(async (slug: string, token: string) => {
+  const cookieStore = await cookies();
+  const supabase = createClient(cookieStore);
+  return await loadStorefrontPayForMeRequest({
+    supabase,
+    merchantSlug: slug,
+    token,
+  });
+});
 
 export async function generateMetadata({
   params,
@@ -13,13 +24,7 @@ export async function generateMetadata({
   params: Promise<{ slug: string; token: string }>;
 }): Promise<Metadata> {
   const { slug, token } = await params;
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
-  const request = await loadStorefrontPayForMeRequest({
-    supabase,
-    merchantSlug: slug,
-    token,
-  });
+  const request = await getCachedPayForMeRequest(slug, token);
 
   if (!request) {
     return {
@@ -48,13 +53,7 @@ export default async function PayForMePage({
 }) {
   const { slug, token } = await params;
   const query = await searchParams;
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
-  const initialData = await loadStorefrontPayForMeRequest({
-    supabase,
-    merchantSlug: slug,
-    token,
-  });
+  const initialData = await getCachedPayForMeRequest(slug, token);
 
   if (!initialData) {
     notFound();

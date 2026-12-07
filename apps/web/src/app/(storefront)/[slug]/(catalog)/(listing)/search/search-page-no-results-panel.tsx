@@ -17,8 +17,30 @@ interface SearchPageNoResultsPanelProps {
   body?: string;
 }
 
-function interpolateSearchQuery(template: string, query: string): string {
-  return template.replaceAll('{query}', query);
+const MAX_DISPLAY_SEARCH_QUERY_LENGTH = 80;
+const MAX_INTERPOLATED_HEADING_LENGTH = 160;
+const MAX_INTERPOLATED_BODY_LENGTH = 360;
+
+function truncateDisplayText(value: string, maxLength: number): string {
+  const chars = Array.from(value);
+  if (chars.length <= maxLength) {
+    return value;
+  }
+  return `${chars
+    .slice(0, maxLength - 1)
+    .join('')
+    .trimEnd()}…`;
+}
+
+function interpolateSearchQuery(
+  template: string,
+  displayQuery: string,
+  maxLength: number
+): string {
+  return truncateDisplayText(
+    template.replaceAll('{query}', displayQuery),
+    maxLength
+  );
 }
 
 export function SearchPageNoResultsPanel({
@@ -40,13 +62,25 @@ export function SearchPageNoResultsPanel({
     productRequestSchema.shape.query.safeParse(searchQuery).success;
   const isOgabassey = merchantSlug?.trim().toLowerCase() === 'ogabassey';
   const trimmedMerchantName = merchantName?.trim();
+  const displayQuery = truncateDisplayText(
+    searchQuery.trim(),
+    MAX_DISPLAY_SEARCH_QUERY_LENGTH
+  );
   const resolvedHeading = heading?.trim()
-    ? interpolateSearchQuery(heading.trim(), searchQuery)
+    ? interpolateSearchQuery(
+        heading.trim(),
+        displayQuery,
+        MAX_INTERPOLATED_HEADING_LENGTH
+      )
     : isOgabassey
-      ? `We didn't spot “${searchQuery}” in stock right now`
-      : `We couldn't find “${searchQuery}” right now`;
+      ? `We didn't spot “${displayQuery}” in stock right now`
+      : `We couldn't find “${displayQuery}” right now`;
   const resolvedBody = body?.trim()
-    ? interpolateSearchQuery(body.trim(), searchQuery)
+    ? interpolateSearchQuery(
+        body.trim(),
+        displayQuery,
+        MAX_INTERPOLATED_BODY_LENGTH
+      )
     : isOgabassey
       ? hasActiveRefinements
         ? 'Try clearing a filter, browse ready-to-ship phones and laptops, or reach out to swap or source a device.'

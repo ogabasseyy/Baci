@@ -26,6 +26,10 @@ BEGIN
 END
 $constraint$;
 
+-- SECURITY: `storefront_brand_settings` is intentionally public-read for
+-- storefront display copy, SEO formatting, and public AI discovery flags only.
+-- Future JSONB keys must remain strictly non-sensitive (never store secrets,
+-- PII, API keys, or private tokens in this column).
 GRANT SELECT (storefront_brand_settings) ON TABLE public.merchants
   TO anon, authenticated;
 

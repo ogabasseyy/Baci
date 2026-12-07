@@ -21,6 +21,15 @@ export function validateBrandSettingsDraft(
   return errors;
 }
 
+/**
+ * Builds the validated, normalized `storefront_brand_settings` payload for save.
+ *
+ * Contract: `brandSettings` MUST be the complete editable draft owned by
+ * `useBrandSettingsDraft` so fields intentionally cleared by the merchant stay
+ * omitted and are not resurrected from `baselineSettings`. Only non-UI keys
+ * (`negotiation_processing_copy`, `negotiation_non_negotiable_copy`) are
+ * carried forward from `baselineSettings` when not explicitly provided.
+ */
 export function buildNormalizedBrandSettingsPatch(
   brandSettings: StorefrontBrandSettings | undefined,
   baselineSettings: StorefrontBrandSettings | undefined

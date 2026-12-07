@@ -9,6 +9,16 @@ export const CONDITION_LABEL_PRESETS = [
 ] as const;
 export type ConditionLabelPreset = (typeof CONDITION_LABEL_PRESETS)[number];
 
+/**
+ * Public-facing storefront brand voice, SERP separator, and AI discovery
+ * settings stored in `public.merchants.storefront_brand_settings`.
+ *
+ * SECURITY: `merchants.storefront_brand_settings` is intentionally a
+ * public-read column (`GRANT SELECT` to `anon, authenticated`) and projected
+ * into public storefront snapshots. Future keys added to this schema MUST
+ * remain strictly non-sensitive display copy or public feature flags — NEVER
+ * store secrets, PII, API keys, or private tokens here.
+ */
 export const StorefrontBrandSettingsSchema = z.object({
   seo_title_separator: z.enum(SEO_TITLE_SEPARATORS).optional(),
   condition_label_preset: z.enum(CONDITION_LABEL_PRESETS).optional(),
@@ -39,10 +49,10 @@ const TEXT_SETTING_KEYS = [
 ] as const;
 
 /**
- * Safely parses and normalizes a raw `storefront_brand_settings` JSONB object.
- * Drops unknown keys and blank text values so cleared fields fall back cleanly
- * to tenant or platform defaults while preserving explicit enum and boolean
- * choices (such as `allow_agent_discovery: false`).
+ * Safely parses and normalizes a raw `storefront_brand_settings` JSONB object
+ * using per-field validation. Drops unknown, invalid, and blank text fields
+ * individually so one malformed key never wipes valid settings (such as
+ * `allow_agent_discovery: false`).
  */
 export function normalizeStorefrontBrandSettings(
   input: unknown
@@ -51,30 +61,36 @@ export function normalizeStorefrontBrandSettings(
     return {};
   }
 
-  const parsed = StorefrontBrandSettingsSchema.safeParse(input);
-  if (!parsed.success) {
-    return {};
-  }
-
+  const record = input as Record<string, unknown>;
+  const shape = StorefrontBrandSettingsSchema.shape;
   const normalized: StorefrontBrandSettings = {};
 
-  if (parsed.data.seo_title_separator !== undefined) {
-    normalized.seo_title_separator = parsed.data.seo_title_separator;
+  const separator = shape.seo_title_separator.safeParse(
+    record.seo_title_separator
+  );
+  if (separator.success && separator.data !== undefined) {
+    normalized.seo_title_separator = separator.data;
   }
 
-  if (parsed.data.condition_label_preset !== undefined) {
-    normalized.condition_label_preset = parsed.data.condition_label_preset;
+  const preset = shape.condition_label_preset.safeParse(
+    record.condition_label_preset
+  );
+  if (preset.success && preset.data !== undefined) {
+    normalized.condition_label_preset = preset.data;
   }
 
   for (const key of TEXT_SETTING_KEYS) {
-    const value = parsed.data[key];
-    if (value !== undefined && value.length > 0) {
-      normalized[key] = value;
+    const parsed = shape[key].safeParse(record[key]);
+    if (parsed.success && parsed.data !== undefined && parsed.data.length > 0) {
+      normalized[key] = parsed.data;
     }
   }
 
-  if (parsed.data.allow_agent_discovery !== undefined) {
-    normalized.allow_agent_discovery = parsed.data.allow_agent_discovery;
+  const allowDiscovery = shape.allow_agent_discovery.safeParse(
+    record.allow_agent_discovery
+  );
+  if (allowDiscovery.success && allowDiscovery.data !== undefined) {
+    normalized.allow_agent_discovery = allowDiscovery.data;
   }
 
   return normalized;

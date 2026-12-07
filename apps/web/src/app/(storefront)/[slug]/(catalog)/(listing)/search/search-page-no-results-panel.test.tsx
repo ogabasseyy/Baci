@@ -150,4 +150,46 @@ describe('SearchPageNoResultsPanel', () => {
       screen.getByRole('button', { name: /request this product/i })
     ).toBeInTheDocument();
   });
+
+  it('truncates long queries cleanly in default headings', () => {
+    const longQuery = 'x'.repeat(200);
+    render(
+      <SearchPageNoResultsPanel
+        allProductsHref="/acme/products"
+        contactHref="/acme/contact"
+        merchantName="Acme Gadgets"
+        searchQuery={longQuery}
+      />
+    );
+
+    const heading = screen.getByRole('heading', { level: 2 });
+    expect(heading.textContent).toContain(`${'x'.repeat(79)}…`);
+    expect(heading.textContent).not.toContain('x'.repeat(81));
+  });
+
+  it('bounds repeated {query} interpolations in custom heading and body copy', () => {
+    const longQuery = 'y'.repeat(180);
+    render(
+      <SearchPageNoResultsPanel
+        allProductsHref="/shop/products"
+        body="Checked {query}, {query}, {query}, {query}, {query}, {query}."
+        contactHref="/shop/contact"
+        heading="No {query} or {query} or {query}"
+        merchantSlug="shop"
+        searchQuery={longQuery}
+      />
+    );
+
+    const heading = screen.getByRole('heading', { level: 2 });
+    expect(Array.from(heading.textContent ?? '').length).toBeLessThanOrEqual(
+      160
+    );
+    expect(heading.textContent?.endsWith('…')).toBe(true);
+
+    const bodyParagraph = heading.nextElementSibling;
+    expect(
+      Array.from(bodyParagraph?.textContent ?? '').length
+    ).toBeLessThanOrEqual(360);
+    expect(bodyParagraph?.textContent?.endsWith('…')).toBe(true);
+  });
 });

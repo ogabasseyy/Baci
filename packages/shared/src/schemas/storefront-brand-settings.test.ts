@@ -152,4 +152,24 @@ describe('normalizeStorefrontBrandSettings', () => {
       normalizeStorefrontBrandSettings({ seo_title_separator: 'bad' })
     ).toEqual({});
   });
+
+  it('preserves valid fields including allow_agent_discovery: false when another field is invalid', () => {
+    expect(
+      normalizeStorefrontBrandSettings({
+        seo_title_separator: '::',
+        condition_label_preset: 'nigerian_electronics',
+        assistant_name: 'a'.repeat(41),
+        chat_greeting: '  Welcome back!  ',
+        zero_result_heading: '   ',
+        llms_summary: 'Trusted electronics storefront.',
+        allow_agent_discovery: false,
+        unknown_key: 'dropped',
+      })
+    ).toEqual({
+      condition_label_preset: 'nigerian_electronics',
+      chat_greeting: 'Welcome back!',
+      llms_summary: 'Trusted electronics storefront.',
+      allow_agent_discovery: false,
+    });
+  });
 });

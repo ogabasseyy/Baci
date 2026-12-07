@@ -79,6 +79,7 @@ const defaultMockPaymentSettings = {
   korapay_enabled: false,
   pay_on_delivery_enabled: false,
   paystack_enabled: true,
+  paystack_subaccount_configured: true,
   shipping_insurance_enabled: false,
   vat_rate: 7.5,
   vat_registration_status: 'unregistered',

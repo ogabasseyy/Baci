@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import { emitMerchantAgentOutboxEvent } from './outbox-emitter';
 
@@ -27,7 +27,14 @@ function makeCtx(rpc: ReturnType<typeof vi.fn>): MerchantAgentAuthContext {
 }
 
 describe('emitMerchantAgentOutboxEvent', () => {
-  it('emits a validated outbox event via authenticated RPC', async () => {
+  beforeEach(() => {
+    vi.stubEnv(
+      'MERCHANT_AGENT_RPC_SECRET',
+      'merchant_agent_test_secret_0123456789abcdef0123456789abcdef'
+    );
+  });
+
+  it('emits a validated outbox event via server-proof-verified authenticated RPC', async () => {
     const rpc = vi.fn().mockResolvedValue({
       data: { event_id: 'evt-123' },
       error: null,

@@ -5,6 +5,10 @@ import type {
 } from '@baci/shared/contracts';
 import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
+import {
+  claimGatewayApproval,
+  finalizeGatewayApproval,
+} from './approval-claim';
 import { getCapabilityDescriptor } from './capability-registry';
 import { emitMerchantAgentOutboxEvent } from './outbox-emitter';
 import { evaluateCapabilityPolicy } from './policy-evaluator';
@@ -19,18 +23,17 @@ export interface GatewayExecutionRequest<TResult> {
   branchId?: string | null;
   stepUpVerifiedAtMs?: number | null;
   scopedOAuthVerified?: boolean;
-  /** Server-sealed approval ID verified against private.merchant_agent_approvals before execution. */
+  /** Server-sealed approval ID atomically claimed (`pending` -> `executing`) before execution. */
   approvalId?: string | null;
   approvedCapabilityVersion?: number;
+  /** Required whenever `descriptor.idempotency === 'client_key'`. */
   idempotencyKey?: string;
+  /** True only when the server verified a healthy merchant BYOK key. */
+  byokVerified?: boolean;
   onSideEffectStarted?: () => void;
   /** Optional actual metered cost resolver (clamped to [0, descriptor.estimatedCostMicros]). */
   resolveActualCostMicros?: (result: TResult) => number;
-  /**
-   * Optional post-commit outbox event metadata (must match descriptor.emitsEvents).
-   * Note: for strict single-transaction atomicity, SQL RPCs should insert directly
-   * into private.merchant_agent_domain_outbox within their own DB transaction.
-   */
+  /** Required when `descriptor.emitsEvents.length > 0`; must declare a registered eventType. */
   outboxEvent?: {
     eventType: string;
     aggregateType: string;
@@ -63,6 +66,8 @@ export type GatewayExecutionResult<TResult> =
         | 'APPROVAL_VERIFICATION_FAILED'
         | 'CAPABILITY_VERSION_REQUIRED'
         | 'CAPABILITY_VERSION_MISMATCH'
+        | 'IDEMPOTENCY_KEY_REQUIRED'
+        | 'MISSING_REQUIRED_OUTBOX_EVENT'
         | 'UNDECLARED_OUTBOX_EVENT'
         | 'BUDGET_EXCEEDED'
         | 'EMERGENCY_KILL_SWITCH'
@@ -74,55 +79,11 @@ export type GatewayExecutionResult<TResult> =
       deepLinkPath?: string;
     };
 
-async function verifyApprovalServerSide(
-  ctx: MerchantAgentAuthContext,
-  approvalId: string,
-  capability: CapabilityDescriptor
-): Promise<
-  | { valid: true }
-  | {
-      valid: false;
-      code: 'APPROVAL_VERIFICATION_FAILED' | 'CAPABILITY_VERSION_MISMATCH';
-      message: string;
-    }
-> {
-  const { data, error } = await ctx.supabase.rpc(
-    'verify_merchant_agent_approval_for_gateway',
-    {
-      p_merchant_id: ctx.merchantId,
-      p_approval_id: approvalId,
-      p_capability_id: capability.id,
-      p_expected_version: capability.version,
-    }
-  );
-  if (error) {
-    return {
-      valid: false,
-      code: 'APPROVAL_VERIFICATION_FAILED',
-      message: 'Could not verify approval record server-side.',
-    };
-  }
-  const row = (data ?? {}) as { valid?: boolean; reason?: string };
-  if (row.valid === true) return { valid: true };
-  if (row.reason === 'version_mismatch') {
-    return {
-      valid: false,
-      code: 'CAPABILITY_VERSION_MISMATCH',
-      message: `Stored approval version does not match capability "${capability.id}" v${capability.version}.`,
-    };
-  }
-  return {
-    valid: false,
-    code: 'APPROVAL_VERIFICATION_FAILED',
-    message: `Approval "${approvalId}" failed server-side verification (${row.reason ?? 'invalid'}).`,
-  };
-}
-
 /**
  * Universal Capability Execution Gateway.
- * Enforces per-surface permissions, step-up auth, DB-backed approval & capability
- * version verification, Checkpoint 2 spend/idempotency gates, metered cost
- * reconciliation, and declared post-commit outbox emission.
+ * Enforces per-surface permissions, step-up auth, mandatory client-key
+ * idempotency, atomic DB approval claiming, Checkpoint 2 spend/BYOK controls,
+ * metered cost reconciliation, and server-proof-gated post-commit outbox events.
  */
 export async function executeCapability<TResult>(
   ctx: MerchantAgentAuthContext,
@@ -134,6 +95,23 @@ export async function executeCapability<TResult>(
       ok: false,
       code: 'UNKNOWN_CAPABILITY',
       message: `Unknown capability "${request.capabilityId}".`,
+    };
+  }
+
+  const trimmedIdemKey = request.idempotencyKey?.trim() || undefined;
+  if (descriptor.idempotency === 'client_key' && !trimmedIdemKey) {
+    return {
+      ok: false,
+      code: 'IDEMPOTENCY_KEY_REQUIRED',
+      message: `Capability "${descriptor.id}" requires a non-empty idempotencyKey.`,
+    };
+  }
+
+  if (descriptor.emitsEvents.length > 0 && !request.outboxEvent) {
+    return {
+      ok: false,
+      code: 'MISSING_REQUIRED_OUTBOX_EVENT',
+      message: `Capability "${descriptor.id}" declares required outbox events and must supply outboxEvent metadata.`,
     };
   }
 
@@ -167,17 +145,18 @@ export async function executeCapability<TResult>(
     };
   }
 
-  if (typeof request.approvalId === 'string' && request.approvalId.trim()) {
-    const verified = await verifyApprovalServerSide(
+  const claimedApprovalId = request.approvalId?.trim() || null;
+  if (claimedApprovalId) {
+    const claim = await claimGatewayApproval(
       ctx,
-      request.approvalId.trim(),
+      claimedApprovalId,
       descriptor
     );
-    if (!verified.valid) {
+    if (!claim.claimed) {
       return {
         ok: false,
-        code: verified.code,
-        message: verified.message,
+        code: claim.code,
+        message: claim.message,
       };
     }
   }
@@ -190,10 +169,14 @@ export async function executeCapability<TResult>(
       checkpoint: 'capability',
       capabilityId: descriptor.id,
       estimatedCostMicros: descriptor.estimatedCostMicros,
-      idempotencyKey: request.idempotencyKey,
+      idempotencyKey: trimmedIdemKey,
       alwaysEnforcePolicy: isMutatingOrProposal,
+      byokVerified: request.byokVerified,
     });
     if (!spend.allowed) {
+      if (claimedApprovalId) {
+        await finalizeGatewayApproval(ctx, claimedApprovalId, 'failed');
+      }
       return {
         ok: false,
         code: spend.code,
@@ -211,6 +194,9 @@ export async function executeCapability<TResult>(
   try {
     data = await request.execute(descriptor);
   } catch (err) {
+    if (claimedApprovalId) {
+      await finalizeGatewayApproval(ctx, claimedApprovalId, 'failed');
+    }
     if (reservationId !== 'zero-cost') {
       const released = await reconcileMerchantAgentSpend(ctx, {
         reservationId,
@@ -227,6 +213,10 @@ export async function executeCapability<TResult>(
       }
     }
     throw err;
+  }
+
+  if (claimedApprovalId) {
+    await finalizeGatewayApproval(ctx, claimedApprovalId, 'consumed');
   }
 
   let spendReconciled = true;
@@ -252,7 +242,7 @@ export async function executeCapability<TResult>(
     }
   }
 
-  let outboxEmitted = true;
+  let outboxEmitted = false;
   let outboxError: string | undefined;
   if (request.outboxEvent) {
     const outboxResult = await emitMerchantAgentOutboxEvent(ctx, {
@@ -266,8 +256,8 @@ export async function executeCapability<TResult>(
       branchId: request.branchId ?? null,
       payload: request.outboxEvent.resolvePayload(data),
     });
+    outboxEmitted = outboxResult.emitted;
     if (!outboxResult.emitted) {
-      outboxEmitted = false;
       outboxError = outboxResult.error;
       logger.error({
         message: 'Post-commit merchant agent domain outbox emission failed',

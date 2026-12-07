@@ -1,5 +1,6 @@
 import type { BillingPolicy } from '@baci/shared/contracts';
 import type { MerchantAgentAuthContext } from '../auth-context';
+import { signMerchantAgentServerProof } from '../server-proof';
 
 export const DEFAULT_INFERENCE_RESERVATION_MICROS = 5_000; // $0.005 pre-call reservation
 
@@ -10,6 +11,8 @@ export interface SpendReservationInput {
   idempotencyKey?: string;
   /** When true, always invoke the spend RPC even at 0 micros to enforce emergency_disabled and policy checks. */
   alwaysEnforcePolicy?: boolean;
+  /** True only when the server has verified an active, healthy merchant BYOK credential. */
+  byokVerified?: boolean;
 }
 
 export type SpendReservationResult =
@@ -126,14 +129,34 @@ export async function reserveMerchantAgentSpend(
     };
   }
 
+  const estimatedMicros = Math.max(0, Math.trunc(input.estimatedCostMicros));
+  const byokVerified = input.byokVerified === true;
+  const serverProof = byokVerified
+    ? signMerchantAgentServerProof({
+        action: 'gateway_reserve_spend',
+        merchantId: ctx.merchantId,
+        userId: ctx.userId,
+        payload: {
+          byok_verified: true,
+          capability_id: input.capabilityId ?? null,
+          checkpoint: input.checkpoint,
+          estimated_micros: estimatedMicros,
+          idempotency_key: input.idempotencyKey ?? null,
+          merchant_id: ctx.merchantId,
+        },
+      })
+    : null;
+
   const { data, error } = await ctx.supabase.rpc(
     'reserve_merchant_agent_spend',
     {
       p_merchant_id: ctx.merchantId,
       p_checkpoint: input.checkpoint,
       p_capability_id: input.capabilityId ?? null,
-      p_estimated_micros: Math.max(0, Math.trunc(input.estimatedCostMicros)),
+      p_estimated_micros: estimatedMicros,
       p_idempotency_key: input.idempotencyKey ?? null,
+      p_byok_verified: byokVerified,
+      p_server_proof: serverProof,
     }
   );
 
@@ -207,12 +230,16 @@ export async function reconcileMerchantAgentSpend(
     return true;
   }
 
-  const { error } = await ctx.supabase.rpc('reconcile_merchant_agent_spend', {
-    p_merchant_id: ctx.merchantId,
-    p_reservation_id: input.reservationId,
-    p_actual_micros: Math.max(0, Math.trunc(input.actualCostMicros)),
-    p_release: input.release === true,
-  });
+  const { data, error } = await ctx.supabase.rpc(
+    'reconcile_merchant_agent_spend',
+    {
+      p_merchant_id: ctx.merchantId,
+      p_reservation_id: input.reservationId,
+      p_actual_micros: Math.max(0, Math.trunc(input.actualCostMicros)),
+      p_release: input.release === true,
+    }
+  );
 
-  return !error;
+  if (error) return false;
+  return (data as { reconciled?: boolean } | null)?.reconciled === true;
 }

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import {
   reconcileMerchantAgentSpend,
@@ -33,6 +33,13 @@ function makeCtx(rpcMock: ReturnType<typeof vi.fn>): MerchantAgentAuthContext {
 }
 
 describe('spend-gate', () => {
+  beforeEach(() => {
+    vi.stubEnv(
+      'MERCHANT_AGENT_RPC_SECRET',
+      'merchant_agent_test_secret_0123456789abcdef0123456789abcdef'
+    );
+  });
+
   it('enforces merchant_funded fail-closed policy with zero platform fallback', () => {
     expect(
       resolveBillingProviderEligibility({
@@ -170,5 +177,16 @@ describe('spend-gate', () => {
       code: 'IDEMPOTENT_REPLAY_IN_PROGRESS',
       reservationId: 'res-2',
     });
+
+    const rpcNotFound = vi.fn().mockResolvedValueOnce({
+      data: { reconciled: false, reason: 'not_found' },
+      error: null,
+    });
+    expect(
+      await reconcileMerchantAgentSpend(makeCtx(rpcNotFound), {
+        reservationId: 'res-missing',
+        actualCostMicros: 500,
+      })
+    ).toBe(false);
   });
 });

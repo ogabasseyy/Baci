@@ -3,6 +3,7 @@ import {
   domainOutboxEventSchema,
 } from '@baci/shared/contracts';
 import type { MerchantAgentAuthContext } from '../auth-context';
+import { signMerchantAgentServerProof } from '../server-proof';
 
 export interface OutboxEmitResult {
   emitted: boolean;
@@ -11,8 +12,8 @@ export interface OutboxEmitResult {
 }
 
 /**
- * Emits a validated, versioned domain event into the transactional
- * `private.merchant_agent_domain_outbox` via the authenticated SQL RPC.
+ * Emits a validated, versioned domain event into `private.merchant_agent_domain_outbox`
+ * via the server-proof-verified authenticated SQL RPC (preventing direct client forgery).
  */
 export async function emitMerchantAgentOutboxEvent(
   ctx: MerchantAgentAuthContext,
@@ -27,6 +28,23 @@ export async function emitMerchantAgentOutboxEvent(
   }
 
   const e = parsed.data;
+  const serverProof = signMerchantAgentServerProof({
+    action: 'gateway_emit_outbox',
+    merchantId: ctx.merchantId,
+    userId: ctx.userId,
+    payload: {
+      aggregate_id: e.aggregateId,
+      aggregate_type: e.aggregateType,
+      branch_id: e.branchId ?? null,
+      capability_id: e.capabilityId,
+      capability_version: e.capabilityVersion,
+      event_type: e.eventType,
+      event_version: e.eventVersion,
+      merchant_id: ctx.merchantId,
+      surface: e.surface,
+    },
+  });
+
   const { data, error } = await ctx.supabase.rpc(
     'emit_merchant_agent_outbox_event',
     {
@@ -40,6 +58,7 @@ export async function emitMerchantAgentOutboxEvent(
       p_capability_version: e.capabilityVersion,
       p_surface: e.surface,
       p_payload: e.payload,
+      p_server_proof: serverProof,
     }
   );
 

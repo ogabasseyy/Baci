@@ -124,7 +124,7 @@ export function isStorefrontAgentDiscoveryAllowed(
     'is_published' | 'storefront_brand_settings'
   > | null
 ): boolean {
-  if (merchant?.is_published === false || merchant?.is_published === null) {
+  if (merchant?.is_published !== true) {
     return false;
   }
 

@@ -65,6 +65,7 @@ const baseMerchant = {
   id: 'm1',
   business_name: 'Ogabassey',
   slug: 'ogabassey',
+  is_published: true,
   payout_currency: 'NGN',
   about_page: null as string | null,
   pages: null as Record<string, string> | null,

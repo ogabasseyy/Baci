@@ -342,4 +342,39 @@ describe('custom-domain routing', () => {
       'x-baci-metadata-cache-bucket'
     );
   });
+
+  it('rewrites direct .md and negotiated text/markdown identically when domainMerchantSlug is unresolved', async () => {
+    const unresolvedContext = {
+      domain: 'acme-custom.example',
+      domainMerchantSlug: null,
+      normalizedRequestHost: 'acme-custom.example',
+      requestHostHadWww: false,
+      domainPathSegments: ['about.md'],
+    };
+
+    const directMdRes = await runCustomDomainRouting(
+      new NextRequest('https://acme-custom.example/about.md'),
+      '/about.md',
+      'acme-custom.example',
+      'is-agentic/1.0',
+      unresolvedContext
+    );
+    expect(directMdRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://acme-custom.example/api/llm/acme-custom.example/about'
+    );
+
+    const negotiatedRes = await runCustomDomainRouting(
+      new NextRequest('https://acme-custom.example/about', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/about',
+      'acme-custom.example',
+      'is-agentic/1.0',
+      { ...unresolvedContext, domainPathSegments: ['about'] }
+    );
+    expect(negotiatedRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://acme-custom.example/api/llm/acme-custom.example/about'
+    );
+    expect(negotiatedRes.headers.get('Vary')).toContain('Accept');
+  });
 });

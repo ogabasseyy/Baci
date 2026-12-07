@@ -274,34 +274,36 @@ describe('cross-pillar storefront_brand_settings integration', () => {
         headers: { host: 'kanotech.example' },
       });
 
-    // Unpublished merchants have storefront_brand_settings redacted to null by
-    // snapshot normalization — they must still be blocked across all discovery routes.
-    vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
-      hostname: 'kanotech.example',
-      isOgabasseyHost: false,
-      isStorefrontHost: true,
-      lookupFailed: false,
-      merchant: createMerchant({
-        is_published: false,
-        storefront_brand_settings: null,
-      }),
-    });
+    // Unpublished merchants (or merchants missing an explicit `is_published: true`)
+    // must fail closed across all discovery routes.
+    for (const unpublishedState of [false, undefined] as const) {
+      vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
+        hostname: 'kanotech.example',
+        isOgabasseyHost: false,
+        isStorefrontHost: true,
+        lookupFailed: false,
+        merchant: createMerchant({
+          is_published: unpublishedState as unknown as boolean,
+          storefront_brand_settings: null,
+        }),
+      });
 
-    for (const response of [
-      await createLlmsResponse(req('/llms.txt'), false),
-      await getOpenApi(req('/openapi.json')),
-      await getAuthMd(req('/auth.md')),
-      await getMcpServerCard(req('/.well-known/mcp/server-card.json')),
-      await getAgentSkillsIndex(req('/.well-known/agent-skills/index.json')),
-      await getAgentSkillMarkdown(
-        req('/.well-known/agent-skills/baci-storefront/SKILL.md')
-      ),
-      await getOAuthProtectedResource(
-        req('/.well-known/oauth-protected-resource')
-      ),
-    ]) {
-      expect(response.status).toBe(404);
-      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      for (const response of [
+        await createLlmsResponse(req('/llms.txt'), false),
+        await getOpenApi(req('/openapi.json')),
+        await getAuthMd(req('/auth.md')),
+        await getMcpServerCard(req('/.well-known/mcp/server-card.json')),
+        await getAgentSkillsIndex(req('/.well-known/agent-skills/index.json')),
+        await getAgentSkillMarkdown(
+          req('/.well-known/agent-skills/baci-storefront/SKILL.md')
+        ),
+        await getOAuthProtectedResource(
+          req('/.well-known/oauth-protected-resource')
+        ),
+      ]) {
+        expect(response.status).toBe(404);
+        expect(response.headers.get('Cache-Control')).toBe('no-store');
+      }
     }
 
     // Published, opted-in storefronts must never be publicly CDN-cached so

@@ -7,15 +7,17 @@ import {
 describe('storefront-currency-price', () => {
   describe('shouldRoundCurrencyToWholeUnits', () => {
     it('identifies zero-decimal ISO currencies case-insensitively', () => {
-      for (const code of ['JPY', 'krw', ' RWF ', 'TZS', 'ugx', 'XAF', 'XOF']) {
+      for (const code of ['JPY', 'krw', ' RWF ', 'ugx', 'XAF', 'XOF']) {
         expect(shouldRoundCurrencyToWholeUnits(code)).toBe(true);
       }
     });
 
-    it('treats decimal currencies including NGN, USD, GBP, and EUR as fractional', () => {
+    it('treats decimal currencies including NGN, TZS, USD, GBP, and EUR as fractional', () => {
       for (const code of [
         'NGN',
         'ngn',
+        'TZS',
+        'tzs',
         'USD',
         'GBP',
         'EUR',
@@ -29,8 +31,9 @@ describe('storefront-currency-price', () => {
   });
 
   describe('normalizeSeoCurrencyPrice', () => {
-    it('preserves up to two decimal places for fractional currencies like NGN and USD', () => {
+    it('preserves up to two decimal places for fractional currencies like NGN, TZS, and USD', () => {
       expect(normalizeSeoCurrencyPrice(1499.99, 'NGN')).toBe(1499.99);
+      expect(normalizeSeoCurrencyPrice(99.5, 'TZS')).toBe(99.5);
       expect(normalizeSeoCurrencyPrice(19.996, 'USD')).toBe(20);
       expect(normalizeSeoCurrencyPrice(19.994, 'USD')).toBe(19.99);
       expect(normalizeSeoCurrencyPrice(-0.001, 'NGN')).toBe(0);

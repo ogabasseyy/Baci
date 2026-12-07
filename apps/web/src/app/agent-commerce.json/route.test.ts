@@ -36,6 +36,7 @@ beforeEach(() => {
 
   mockGetMerchantByIdentifier.mockResolvedValue({
     id: 'merchant-1',
+    is_published: true,
     paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
     slug: 'ogabassey',
     business_name: 'Ogabassey',
@@ -117,6 +118,7 @@ describe('GET /agent-commerce.json', () => {
       if (identifier === 'ogabassey.com') {
         return Promise.resolve({
           id: 'merchant-1',
+          is_published: true,
           paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
           slug: 'ogabassey',
           business_name: 'Ogabassey',
@@ -159,6 +161,7 @@ describe('GET /agent-commerce.json', () => {
       if (identifier === 'www.ogabassey.com') {
         return Promise.resolve({
           id: 'merchant-1',
+          is_published: true,
           paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
           slug: 'ogabassey',
           business_name: 'Ogabassey',

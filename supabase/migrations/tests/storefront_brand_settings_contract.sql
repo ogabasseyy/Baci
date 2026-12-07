@@ -8,12 +8,44 @@ BEGIN ISOLATION LEVEL REPEATABLE READ;
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claim.role', 'service_role', true);
 
--- 1. Seed one published and one unpublished merchant with distinct brand settings.
+-- 1. Seed two distinct auth owners plus one published and one unpublished merchant.
+INSERT INTO auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  created_at, updated_at, raw_app_meta_data, raw_user_meta_data
+) VALUES
+  (
+    '9b9b9b9b-0000-4000-8000-0000000000a1',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'brand-owner-a@example.com',
+    'test',
+    now(),
+    now(),
+    now(),
+    '{}'::jsonb,
+    '{}'::jsonb
+  ),
+  (
+    '9b9b9b9b-0000-4000-8000-0000000000a2',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'brand-owner-b@example.com',
+    'test',
+    now(),
+    now(),
+    now(),
+    '{}'::jsonb,
+    '{}'::jsonb
+  );
+
 INSERT INTO public.merchants (
-  id, email, business_name, slug, is_published, storefront_brand_settings
+  id, user_id, email, business_name, slug, is_published, storefront_brand_settings
 ) VALUES
   (
     '9b9b9b9b-0000-4000-8000-000000000001',
+    '9b9b9b9b-0000-4000-8000-0000000000a1',
     'brand-published@example.com',
     'Brand Published Store',
     'brand-settings-published-test',
@@ -22,6 +54,7 @@ INSERT INTO public.merchants (
   ),
   (
     '9b9b9b9b-0000-4000-8000-000000000002',
+    '9b9b9b9b-0000-4000-8000-0000000000a2',
     'brand-unpublished@example.com',
     'Brand Unpublished Store',
     'brand-settings-unpublished-test',
@@ -118,19 +151,18 @@ BEGIN
   END IF;
 END $cached_rpc_redaction_test$;
 
--- 4. Verify authenticated role holds direct SELECT + UPDATE on storefront_brand_settings
---    without granting any extra privileges inside the test, and that CHECK holds on writes.
-CREATE POLICY zz_test_brand_settings_authed_update ON public.merchants
-  FOR ALL TO authenticated
-  USING (id = '9b9b9b9b-0000-4000-8000-000000000001')
-  WITH CHECK (id = '9b9b9b9b-0000-4000-8000-000000000001');
-
+-- 4. Verify authenticated role under REAL production RLS (no test-created policy):
+--    - holds direct SELECT + UPDATE column privilege on storefront_brand_settings
+--    - owner A can update own merchant A and CHECK constraint holds
+--    - owner A cannot update another tenant's merchant B (0 rows affected)
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+SELECT set_config('request.jwt.claim.sub', '9b9b9b9b-0000-4000-8000-0000000000a1', true);
 
-DO $authenticated_update_tests$
+DO $authenticated_rls_update_tests$
 DECLARE
   v_updated jsonb;
+  v_row_count integer;
 BEGIN
   IF NOT has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT')
     OR NOT has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE') THEN
@@ -140,6 +172,10 @@ BEGIN
   UPDATE public.merchants
      SET storefront_brand_settings = '{"seo_title_separator":"-","assistant_name":"Bola","allow_agent_discovery":false}'::jsonb
    WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 1 THEN
+    RAISE EXCEPTION 'expected owner A to update 1 own merchant row under production RLS, got %', v_row_count;
+  END IF;
 
   SELECT storefront_brand_settings INTO v_updated
     FROM public.merchants
@@ -150,6 +186,15 @@ BEGIN
     RAISE EXCEPTION 'authenticated UPDATE did not persist storefront_brand_settings: %', v_updated;
   END IF;
 
+  -- Cross-tenant write attempt by owner A against merchant B must affect 0 rows.
+  UPDATE public.merchants
+     SET storefront_brand_settings = '{"assistant_name":"Hijacked"}'::jsonb
+   WHERE id = '9b9b9b9b-0000-4000-8000-000000000002';
+  GET DIAGNOSTICS v_row_count = ROW_COUNT;
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'cross-tenant UPDATE on merchant B must be denied by RLS, affected % rows', v_row_count;
+  END IF;
+
   BEGIN
     UPDATE public.merchants
        SET storefront_brand_settings = '{"unknown_key":"bad"}'::jsonb
@@ -158,9 +203,21 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
-END $authenticated_update_tests$;
+END $authenticated_rls_update_tests$;
 
 SET LOCAL ROLE service_role;
-DROP POLICY zz_test_brand_settings_authed_update ON public.merchants;
+SELECT set_config('request.jwt.claim.role', 'service_role', true);
+
+DO $cross_tenant_integrity_check$
+DECLARE
+  v_merchant_b jsonb;
+BEGIN
+  SELECT storefront_brand_settings INTO v_merchant_b
+    FROM public.merchants
+   WHERE id = '9b9b9b9b-0000-4000-8000-000000000002';
+  IF v_merchant_b ->> 'assistant_name' IS DISTINCT FROM 'Secret Draft Helper' THEN
+    RAISE EXCEPTION 'merchant B storefront_brand_settings was unexpectedly modified: %', v_merchant_b;
+  END IF;
+END $cross_tenant_integrity_check$;
 
 ROLLBACK;

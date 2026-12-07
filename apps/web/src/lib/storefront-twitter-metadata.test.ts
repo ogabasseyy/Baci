@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module';
 import { describe, expect, it } from 'vitest';
 import { buildStorefrontTwitterMetadata } from './storefront-twitter-metadata';
 
@@ -42,32 +43,95 @@ describe('buildStorefrontTwitterMetadata', () => {
     expect(twitter).not.toHaveProperty('creator');
   });
 
-  it('resolves omitted site and creator to null in Next.js resolveTwitter so root layout @usebaci never leaks', async () => {
-    const { resolveTwitter } = await import(
-      'next/dist/lib/metadata/resolvers/resolve-opengraph'
-    );
+  it('clears parent root layout @usebaci creator/site through installed Next.js mergeMetadata when no handle matches', async () => {
+    const nodeRequire = createRequire(import.meta.url);
+    const serverOnlyPath = nodeRequire.resolve('server-only');
+    const previousServerOnly = nodeRequire.cache[serverOnlyPath];
+    nodeRequire.cache[serverOnlyPath] = {
+      id: serverOnlyPath,
+      filename: serverOnlyPath,
+      loaded: true,
+      exports: {},
+    } as NodeModule;
 
-    const childTwitter = buildStorefrontTwitterMetadata({
-      baseUrl: 'https://ada-fashion.example.com',
-      businessName: 'Ada Fashion',
-      title: 'Ada Fashion Blog',
-      description: 'Style updates from Ada Fashion.',
-      images: [null],
-      socialMedia: { twitter: null },
-    });
+    try {
+      const { createDefaultMetadata } = nodeRequire(
+        'next/dist/lib/metadata/default-metadata'
+      ) as typeof import('next/dist/lib/metadata/default-metadata');
+      const { mergeMetadata } = nodeRequire(
+        'next/dist/lib/metadata/metadata-resolution-primitives'
+      ) as typeof import('next/dist/lib/metadata/metadata-resolution-primitives');
 
-    // Next.js `mergeMetadata` replaces `resolvedMetadata.twitter` with the
-    // return value of `resolveTwitter(metadata.twitter, ...)` whenever a child
-    // layout/page returns a `twitter` object, clearing parent creator/site.
-    const resolved = resolveTwitter(
-      childTwitter,
-      new URL('https://ada-fashion.example.com'),
-      { trailingSlash: false, isStaticMetadataRouteFile: false },
-      null
-    );
+      const titleTemplates = { title: null, twitter: null, openGraph: null };
+      const metadataContext = {
+        trailingSlash: false,
+        isStaticMetadataRouteFile: false,
+      };
+      const buildState = { warnings: new Set<string>() };
+      const leafSegmentStaticIcons = { icon: [], apple: [] };
 
-    expect(resolved?.card).toBe('summary_large_image');
-    expect(resolved?.creator).toBeNull();
-    expect(resolved?.site).toBeNull();
+      // 1. Merge root layout metadata carrying `@usebaci` creator/site.
+      const rootResolved = await mergeMetadata('/', Promise.resolve('/'), {
+        metadata: {
+          metadataBase: new URL('https://usebaci.com'),
+          twitter: {
+            card: 'summary_large_image',
+            title: 'Baci - AI Ecommerce Store Builder',
+            description: 'Build your online store with AI.',
+            site: '@usebaci',
+            creator: '@usebaci',
+            images: ['/opengraph-image'],
+          },
+        },
+        resolvedMetadata: createDefaultMetadata(),
+        staticFilesMetadata: null,
+        titleTemplates,
+        metadataContext,
+        buildState,
+        leafSegmentStaticIcons,
+      });
+
+      expect(rootResolved.twitter?.site).toBe('@usebaci');
+      expect(rootResolved.twitter?.creator).toBe('@usebaci');
+
+      // 2. Merge handle-less merchant segment metadata built by
+      //    `buildStorefrontTwitterMetadata` on top of the root layout.
+      const childTwitter = buildStorefrontTwitterMetadata({
+        baseUrl: 'https://ada-fashion.example.com',
+        businessName: 'Ada Fashion',
+        title: 'Ada Fashion Blog',
+        description: 'Style updates from Ada Fashion.',
+        images: [null],
+        socialMedia: { twitter: null },
+      });
+
+      const merged = await mergeMetadata(
+        '/ada-fashion/blog',
+        Promise.resolve('/blog'),
+        {
+          metadata: {
+            metadataBase: new URL('https://ada-fashion.example.com'),
+            twitter: childTwitter,
+          },
+          resolvedMetadata: rootResolved,
+          staticFilesMetadata: null,
+          titleTemplates,
+          metadataContext,
+          buildState,
+          leafSegmentStaticIcons,
+        }
+      );
+
+      expect(merged.twitter?.card).toBe('summary_large_image');
+      expect(merged.twitter?.title?.absolute).toBe('Ada Fashion Blog');
+      expect(merged.twitter?.site).toBeNull();
+      expect(merged.twitter?.creator).toBeNull();
+    } finally {
+      if (previousServerOnly) {
+        nodeRequire.cache[serverOnlyPath] = previousServerOnly;
+      } else {
+        delete nodeRequire.cache[serverOnlyPath];
+      }
+    }
   });
 });

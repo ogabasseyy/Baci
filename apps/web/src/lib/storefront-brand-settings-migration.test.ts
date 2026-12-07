@@ -112,6 +112,9 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(contractSql).toContain(
       "has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE')"
     );
+    expect(contractSql).toContain('INSERT INTO auth.users');
+    expect(contractSql).toContain('cross-tenant UPDATE on merchant B');
+    expect(contractSql).not.toContain('CREATE POLICY');
   });
 
   it('classifies storefront_brand_settings in both fail-closed merchant audit guards across full history', () => {

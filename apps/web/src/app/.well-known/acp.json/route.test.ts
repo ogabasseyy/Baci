@@ -29,6 +29,7 @@ function stubMerchant(overrides: Record<string, unknown> = {}) {
     business_name: 'Ogabassey',
     custom_domain: 'ogabassey.com',
     id: 'merchant-1',
+    is_published: true,
     paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
     slug: 'ogabassey',
     ...overrides,

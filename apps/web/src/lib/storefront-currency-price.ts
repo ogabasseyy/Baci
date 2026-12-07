@@ -2,7 +2,6 @@ const WHOLE_UNIT_DISPLAY_CURRENCIES = new Set([
   'JPY',
   'KRW',
   'RWF',
-  'TZS',
   'UGX',
   'XAF',
   'XOF',

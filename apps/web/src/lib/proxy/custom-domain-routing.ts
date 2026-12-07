@@ -170,10 +170,7 @@ async function runCustomDomainRoutingInternal(
   const negotiatesMarkdown =
     isMarkdownNegotiableRequest(request, pathname) &&
     isStorefrontMarkdownNegotiablePath(pathname, request.nextUrl.searchParams);
-  if (
-    (pathname.endsWith('.md') || negotiatesMarkdown) &&
-    (domainMerchantSlug || negotiatesMarkdown)
-  ) {
+  if (pathname.endsWith('.md') || negotiatesMarkdown) {
     const aliasResponse = await runCustomDomainAliasRouting(
       request,
       pathname,

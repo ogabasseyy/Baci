@@ -6,27 +6,29 @@ import {
   poolResponse,
   query,
   readPool,
+  readRpc,
   rows,
+  rpcPoolResponse,
   setupBrandInventoryTest,
 } from './brand-authority-inventory-budget.test-support';
 
 describe('brand authority inventory stock projection', () => {
   setupBrandInventoryTest();
 
-  it('completes an ordinary brand read without the additional stock hydration round trips', async () => {
+  it('completes a single-round-trip RPC brand read without extra stock hydration calls', async () => {
     vi.useFakeTimers();
-    readPool.mockImplementationOnce(
+    readRpc.mockImplementationOnce(
       () =>
         new Promise((resolve) =>
           setTimeout(
             () =>
               resolve(
-                poolResponse([
+                rpcPoolResponse([
                   {
                     ...rows[0],
                     has_variants: false,
-                    inventory_tracking_policy: 'off',
-                    inventory_anchor: [],
+                    inventory_tracking_policy: 'serialized_strict',
+                    serialized_stock_hydrated: true,
                   },
                 ])
               ),
@@ -37,14 +39,25 @@ describe('brand authority inventory stock projection', () => {
     hydrate.mockImplementationOnce(() => new Promise(() => {}));
 
     await Promise.all([
-      expect(load()).resolves.toMatchObject({ products: rows }),
+      expect(load()).resolves.toMatchObject({
+        products: [
+          expect.objectContaining({
+            id: rows[0].id,
+            inventory_tracking_policy: 'serialized_strict',
+          }),
+        ],
+      }),
       vi.advanceTimersByTimeAsync(1000),
     ]);
     expect(hydrate).not.toHaveBeenCalled();
     expect(counts).not.toHaveBeenCalled();
   });
 
-  it('hydrates simple serialized products from their projected anchors', async () => {
+  it('hydrates simple serialized products from their projected anchors in fallback mode', async () => {
+    readRpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PGRST202', message: 'missing function' },
+    });
     const strict = {
       ...rows[0],
       id: 'strict',

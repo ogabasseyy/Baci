@@ -24,6 +24,7 @@ export const BRAND_AUTHORITY_ELIGIBILITY_SELECT = `
 export interface BrandAuthorityEligibilityRow extends RawDbProduct {
   inventory_tracking_policy?: string | null;
   inventory_anchor?: { inventory_tracking_policy?: string | null }[];
+  serialized_stock_hydrated?: boolean;
 }
 
 /** Eligibility only consumes stock at the product level, so variant products
@@ -33,16 +34,18 @@ export async function hydrateProjectedBrandAuthorityStock(
   merchantId: string,
   products: BrandAuthorityEligibilityRow[]
 ): Promise<RawDbProduct[]> {
-  const rows = products.map(({ inventory_anchor, ...product }) => ({
-    product,
-    policy:
-      product.has_variants === true
-        ? ('off' as const)
-        : getEffectiveInventoryTrackingPolicy(
-            product.inventory_tracking_policy ?? 'off',
-            inventory_anchor?.[0]?.inventory_tracking_policy
-          ),
-  }));
+  const rows = products.map(
+    ({ inventory_anchor, serialized_stock_hydrated, ...product }) => ({
+      product,
+      policy:
+        serialized_stock_hydrated === true || product.has_variants === true
+          ? ('off' as const)
+          : getEffectiveInventoryTrackingPolicy(
+              product.inventory_tracking_policy ?? 'off',
+              inventory_anchor?.[0]?.inventory_tracking_policy
+            ),
+    })
+  );
   const ids = rows
     .filter(({ policy }) => policy !== 'off')
     .map(({ product }) => product.id);

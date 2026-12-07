@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ExpectedBrandAuthorityInventoryRejectionError } from '@/lib/storefront-category/brand-authority-inventory-rejection';
 import { getCachedBrandAuthorityInventory } from '@/lib/storefront-category/get-cached-brand-authority-inventory';
 import { loadBrandAuthorityInventorySafely } from './load-brand-authority-inventory-safely';
@@ -27,7 +27,11 @@ describe('loadBrandAuthorityInventorySafely', () => {
     vi.clearAllMocks();
   });
 
-  it('returns the destination inventory on success', async () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('returns the destination inventory on success without passing timeoutMs into the shared cache key', async () => {
     const inventory = {
       latestUpdatedAt: null,
       productCount: 5,
@@ -42,26 +46,34 @@ describe('loadBrandAuthorityInventorySafely', () => {
         entry,
       })
     ).resolves.toEqual(inventory);
+    expect(mockGet).toHaveBeenCalledWith('merchant-1', 'smartphones', entry, {
+      maxProducts: 300,
+    });
   });
 
-  it('passes a work budget to the shared reader instead of racing a background scan', async () => {
+  it('races the caller timeout outside the shared cache reader and cleans up without unhandled rejections', async () => {
+    vi.useFakeTimers();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    mockGet.mockRejectedValueOnce(
-      new DOMException('timed out', 'TimeoutError')
+    let rejectLate: (error: unknown) => void = () => {};
+    mockGet.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectLate = reject;
+        })
     );
-    await expect(
-      loadBrandAuthorityInventorySafely({
-        merchantId: 'merchant-1',
-        categorySlug: 'smartphones',
-        entry,
-        timeoutMs: 10,
-      })
-    ).resolves.toBeNull();
+    const pending = loadBrandAuthorityInventorySafely({
+      merchantId: 'merchant-1',
+      categorySlug: 'smartphones',
+      entry,
+      timeoutMs: 10,
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(pending).resolves.toBeNull();
     expect(mockGet).toHaveBeenLastCalledWith(
       'merchant-1',
       'smartphones',
       entry,
-      { maxProducts: 300, timeoutMs: 10 }
+      { maxProducts: 300 }
     );
     expect(warnSpy).toHaveBeenCalledWith(
       'Failed to load brand authority inventory for hub check',
@@ -70,6 +82,9 @@ describe('loadBrandAuthorityInventorySafely', () => {
         merchantId: 'merchant-1',
       })
     );
+    // Late rejection after outer race must not leak as an unhandled rejection.
+    rejectLate(new DOMException('timed out', 'TimeoutError'));
+    await Promise.resolve();
     warnSpy.mockRestore();
   });
 

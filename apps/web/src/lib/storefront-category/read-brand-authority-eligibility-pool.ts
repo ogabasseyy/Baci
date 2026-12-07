@@ -19,7 +19,13 @@ interface BrandAuthorityCategoryPoolRow {
   store?: { pool: BrandAuthorityEligibilityRow[] } | null;
 }
 
-export async function readBrandAuthorityEligibilityPool(
+function isMissingBrandAuthorityPoolRpcError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const code = Reflect.get(error, 'code');
+  return code === 'PGRST202' || code === '42883';
+}
+
+async function readBrandAuthorityEligibilityPoolFallback(
   client: SupabaseClient,
   merchantId: string,
   categorySlug: string,
@@ -55,4 +61,62 @@ export async function readBrandAuthorityEligibilityPool(
   const { data, error } = await poolQuery.stripNulls().retry(false);
   if (error) throw error;
   return data?.store?.pool ?? null;
+}
+
+export async function readBrandAuthorityEligibilityPool(
+  client: SupabaseClient,
+  merchantId: string,
+  categorySlug: string,
+  brandValues: readonly string[],
+  maxProducts: number
+): Promise<BrandAuthorityEligibilityRow[] | null> {
+  buildBrandAuthorityProductFilter(brandValues);
+  const normalizedBrands = brandValues.map((brand) => brand.trim());
+
+  if (typeof client.rpc !== 'function') {
+    return readBrandAuthorityEligibilityPoolFallback(
+      client,
+      merchantId,
+      categorySlug,
+      brandValues,
+      maxProducts
+    );
+  }
+
+  const rpcQuery = client.rpc('get_storefront_brand_authority_pool_v1', {
+    p_merchant_id: merchantId,
+    p_category_slug: categorySlug,
+    p_brands: normalizedBrands,
+    p_max_products: maxProducts,
+  });
+  const singleAttemptQuery =
+    typeof rpcQuery.retry === 'function' ? rpcQuery.retry(false) : rpcQuery;
+  const { data, error } = await singleAttemptQuery;
+
+  if (error) {
+    if (isMissingBrandAuthorityPoolRpcError(error)) {
+      return readBrandAuthorityEligibilityPoolFallback(
+        client,
+        merchantId,
+        categorySlug,
+        brandValues,
+        maxProducts
+      );
+    }
+    throw error;
+  }
+
+  if (!data || typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Invalid brand authority pool response');
+  }
+  const categoryAvailable = Reflect.get(data, 'categoryAvailable');
+  const products = Reflect.get(data, 'products');
+  if (categoryAvailable === false) {
+    return null;
+  }
+  if (categoryAvailable !== true || !Array.isArray(products)) {
+    throw new Error('Invalid brand authority pool response');
+  }
+
+  return products as BrandAuthorityEligibilityRow[];
 }

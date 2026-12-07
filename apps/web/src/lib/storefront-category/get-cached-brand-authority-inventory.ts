@@ -76,10 +76,11 @@ export function matchesBrandAuthorityCategory(
   return false;
 }
 
+export const BRAND_AUTHORITY_CACHE_TIMEOUT_MS = 4_500;
+
 /** Optional enrichment must prove a complete pool within a fixed work budget. */
 export interface BrandAuthorityInventoryBudget {
   maxProducts: number;
-  timeoutMs: number;
 }
 
 async function readCachedBrandAuthorityInventory(
@@ -87,12 +88,12 @@ async function readCachedBrandAuthorityInventory(
   publicationTag: string,
   categorySlug: string,
   entry: BrandAuthorityEntry,
-  budget?: BrandAuthorityInventoryBudget
+  maxProducts?: number
 ) {
   'use cache';
 
   try {
-    if (budget) {
+    if (maxProducts !== undefined) {
       // The bounded pool joins the published merchant, so publish and
       // unpublish must expire both available and unavailable results.
       cacheLife('storefront-page');
@@ -111,22 +112,30 @@ async function readCachedBrandAuthorityInventory(
     // Unit tests run without Cache Components enabled.
   }
 
-  const deadline = budget
-    ? createStorefrontReadDeadline(budget.timeoutMs)
-    : null;
+  const deadline =
+    maxProducts !== undefined
+      ? createStorefrontReadDeadline(BRAND_AUTHORITY_CACHE_TIMEOUT_MS)
+      : null;
   try {
-    return await (deadline
-      ? Promise.race([
-          readInventory(
-            merchantId,
-            categorySlug,
-            entry,
-            budget,
-            deadline.signal
-          ),
-          deadline.promise,
-        ])
-      : readInventory(merchantId, categorySlug, entry));
+    if (!deadline) {
+      return await readInventory(merchantId, categorySlug, entry, maxProducts);
+    }
+    const inventoryPromise = readInventory(
+      merchantId,
+      categorySlug,
+      entry,
+      maxProducts,
+      deadline.signal
+    );
+    inventoryPromise.catch(() => {
+      // Prevent unhandled rejections if the inner deadline rejects first.
+    });
+    return await Promise.race([inventoryPromise, deadline.promise]);
+  } catch (error) {
+    if (deadline?.signal.aborted) {
+      throw deadline.signal.reason;
+    }
+    throw error;
   } finally {
     deadline?.cleanup();
   }
@@ -136,29 +145,27 @@ async function readInventory(
   merchantId: string,
   categorySlug: string,
   entry: BrandAuthorityEntry,
-  budget?: BrandAuthorityInventoryBudget,
+  maxProducts?: number,
   signal?: AbortSignal
 ) {
   if (
-    budget &&
-    (!Number.isInteger(budget.maxProducts) ||
-      budget.maxProducts < 1 ||
-      budget.maxProducts > OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS ||
-      !Number.isFinite(budget.timeoutMs) ||
-      budget.timeoutMs <= 0)
+    maxProducts !== undefined &&
+    (!Number.isInteger(maxProducts) ||
+      maxProducts < 1 ||
+      maxProducts > OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS)
   ) {
     throw new Error('Invalid brand authority inventory budget');
   }
   const supabase = brandAuthorityPublicData.createClient(signal);
   const brandValues = brandAuthorityTaxonomy.getBrandQueryValues(entry);
 
-  if (budget) {
+  if (maxProducts !== undefined) {
     const rows = await readBrandAuthorityEligibilityPool(
       supabase,
       merchantId,
       categorySlug,
       brandValues,
-      budget.maxProducts
+      maxProducts
     );
     signal?.throwIfAborted();
     if (rows === null) {
@@ -167,7 +174,7 @@ async function readInventory(
         errorMessage: 'Brand authority category unavailable',
       };
     }
-    if (rows.length > budget.maxProducts) {
+    if (rows.length > maxProducts) {
       return {
         ok: false as const,
         errorMessage: 'Brand authority inventory exceeds complete-pool budget',
@@ -287,7 +294,7 @@ export async function getCachedBrandAuthorityInventory(
     publicationTag,
     categorySlug,
     entry,
-    budget
+    budget?.maxProducts
   );
   if (!result.ok) {
     throw new ExpectedBrandAuthorityInventoryRejectionError(

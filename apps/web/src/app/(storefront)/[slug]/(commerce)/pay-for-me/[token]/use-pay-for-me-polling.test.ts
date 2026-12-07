@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { renderHook, waitFor } from '@testing-library/react';
+import { act, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
 import { usePayForMePolling } from './use-pay-for-me-polling';
@@ -16,6 +16,7 @@ const sampleData = {
 
 describe('usePayForMePolling', () => {
   afterEach(() => {
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
@@ -49,6 +50,7 @@ describe('usePayForMePolling', () => {
   });
 
   it('calls onRefresh when activeDva triggers polling', async () => {
+    vi.useFakeTimers();
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -74,10 +76,72 @@ describe('usePayForMePolling', () => {
       })
     );
 
-    await waitFor(() => {
-      expect(onRefresh).toHaveBeenCalledWith(
-        expect.objectContaining({ is_paid: true })
-      );
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
     });
+
+    expect(onRefresh).toHaveBeenCalledWith(
+      expect.objectContaining({ is_paid: true })
+    );
+  });
+
+  it('does not declare payment complete while verify is pending inventory confirmation', async () => {
+    vi.useFakeTimers();
+    let verifyCalls = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation((url: string) => {
+        if (url.includes('/verify')) {
+          verifyCalls += 1;
+          return Promise.resolve({
+            ok: true,
+            json: async () =>
+              verifyCalls === 1
+                ? { success: false, status: 'pending' }
+                : { success: true, status: 'success' },
+          });
+        }
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            ...sampleData,
+            is_paid: true,
+            payment_status: 'paid',
+          }),
+        });
+      })
+    );
+    const onRefresh = vi.fn();
+
+    renderHook(() =>
+      usePayForMePolling({
+        data: sampleData,
+        initialReference: 'REF-SERIALIZED',
+        verifyingStatus: 'verifying',
+        activeDva: null,
+        activeCrypto: null,
+        onRefresh,
+        onVerificationFailed: vi.fn(),
+      })
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(onRefresh).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({ is_paid: false, payment_status: 'pending' })
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+
+    expect(onRefresh).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ is_paid: true, payment_status: 'paid' })
+    );
   });
 });

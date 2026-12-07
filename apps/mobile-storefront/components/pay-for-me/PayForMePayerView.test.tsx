@@ -444,4 +444,86 @@ describe('PayForMePayerView', () => {
       })
     );
   });
+
+  it('does not declare payment complete while verify is pending inventory confirmation even if refresh returns is_paid', async () => {
+    jest.useFakeTimers();
+    const fetchMock = jest
+      .fn()
+      // 1. Initialize card redirect
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          authorization_url: 'https://checkout.paystack.com/pay-serial',
+          reference: 'BAC-SERIAL-PEND',
+        }),
+      })
+      // 2. Post-browser verify returns pending
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: false, status: 'pending' }),
+      })
+      // 3. Poll tick 1: verify still pending (inventory unconfirmed)
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: false, status: 'pending' }),
+      })
+      // 4. Poll tick 1: request refresh already reads is_paid: true
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ...sampleData,
+          is_paid: true,
+          payment_status: 'paid',
+        }),
+      })
+      // 5. Poll tick 2: verify confirms inventory & payment
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, status: 'success' }),
+      })
+      // 6. Poll tick 2: request refresh returns paid
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ...sampleData,
+          is_paid: true,
+          payment_status: 'paid',
+        }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={sampleData}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    fireEvent.changeText(
+      screen.getByTestId('pfm-payer-email'),
+      'tunde@example.com'
+    );
+    fireEvent.changeText(screen.getByTestId('pfm-payer-phone'), '08012345678');
+    fireEvent.press(screen.getByTestId('pfm-submit-button'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Confirming payment...')).toBeTruthy();
+    });
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    expect(screen.queryByText('Payment Completed')).toBeNull();
+    expect(screen.getByText('Confirming payment...')).toBeTruthy();
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+    await waitFor(() => {
+      expect(screen.getByText('Payment Completed')).toBeTruthy();
+    });
+  });
 });

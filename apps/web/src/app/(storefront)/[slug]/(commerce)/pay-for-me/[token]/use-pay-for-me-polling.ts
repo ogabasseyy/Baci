@@ -67,12 +67,14 @@ export function usePayForMePolling({
       if (cancelled || attempts >= 24) return;
       attempts++;
       let settled = false;
+      let verifyPending = false;
       try {
         if (initialReference && verifyingStatus === 'verifying') {
           const verifyRes = await fetch(
             `/api/storefront/pay-for-me/${encodeURIComponent(data.token)}/verify?reference=${encodeURIComponent(initialReference)}`
           );
           const verifyJson = (await verifyRes.json().catch(() => null)) as {
+            success?: boolean;
             status?: string;
           } | null;
           if (!cancelled && verifyJson?.status === 'failed') {
@@ -82,6 +84,11 @@ export function usePayForMePolling({
             );
             return;
           }
+          verifyPending = !(
+            verifyRes.ok &&
+            verifyJson?.success === true &&
+            verifyJson?.status === 'success'
+          );
         }
         const refreshRes = await fetch(
           `/api/storefront/pay-for-me/${encodeURIComponent(data.token)}?merchant_slug=${encodeURIComponent(data.merchant.slug)}`
@@ -91,8 +98,15 @@ export function usePayForMePolling({
             .json()
             .catch(() => null)) as PayForMeRequestPayload | null;
           if (next && typeof next.currency === 'string' && next.capabilities) {
-            settled = next.is_paid || next.is_cancelled || next.is_expired;
-            onRefreshRef.current(next);
+            const effectiveNext =
+              verifyPending && next.is_paid
+                ? { ...next, is_paid: false, payment_status: 'pending' }
+                : next;
+            settled =
+              effectiveNext.is_paid ||
+              effectiveNext.is_cancelled ||
+              effectiveNext.is_expired;
+            onRefreshRef.current(effectiveNext);
           }
         }
       } catch {

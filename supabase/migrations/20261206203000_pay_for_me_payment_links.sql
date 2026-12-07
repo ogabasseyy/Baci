@@ -2289,7 +2289,8 @@ RETURNS TABLE (
   total numeric,
   amount_paid numeric,
   wallet_amount_used numeric,
-  items jsonb
+  items jsonb,
+  pay_for_me_token text
 )
 LANGUAGE sql
 STABLE
@@ -2338,7 +2339,8 @@ AS $$
         WHERE oi.order_id = o.id
       ),
       '[]'::jsonb
-    ) AS items
+    ) AS items,
+    l.token AS pay_for_me_token
   FROM public.pay_for_me_links l
   JOIN public.orders o ON o.id = l.order_id
   WHERE l.order_id = p_order_id

@@ -18,6 +18,7 @@ import {
 import { oxygenCustomerPrefillSchema } from '@/schemas/oxygen-customer-prefill';
 import { OxygenApplicationDialog } from './OxygenApplicationDialog';
 import { OxygenMobileOrderSummary } from './OxygenMobileOrderSummary';
+import { OxygenOrderConfirmationRedirect } from './OxygenOrderConfirmationRedirect';
 import { OxygenRecoverySignIn } from './OxygenRecoverySignIn';
 import { OxygenSavedOrderSummary } from './OxygenSavedOrderSummary';
 import {
@@ -216,6 +217,21 @@ export async function OxygenStorefrontCheckout({
   const stepOneSummary = isPayForMeClaimedOrder
     ? `Paying for ${payForMeRequesterName || 'Friend'}${borrowerEmail ? ` · ${borrowerEmail}` : ''}`
     : `${order.customer_name ?? ''} · ${order.customer_email ?? ''}`;
+  const applicationDialog = (
+    <OxygenApplicationDialog
+      orderId={orderId}
+      merchantSlug={merchantSlug}
+      selfieOrigins={selfieOrigins}
+      hostedOrigins={hostedOrigins}
+      prefill={contact}
+      productAmount={netPayable}
+      products={order.order_items.map((item) => ({
+        ...item,
+        imageUrl: oxygenOrderItemImage(item),
+      }))}
+      currency={order.currency}
+    />
+  );
   return (
     <CheckoutPage
       verifiedOxygenOrderId={order.id}
@@ -244,20 +260,17 @@ export async function OxygenStorefrontCheckout({
                 This order is fully covered by store credit. No financing or
                 additional payment is required.
               </p>
-            ) : (
-              <OxygenApplicationDialog
-                orderId={orderId}
+            ) : isPayForMeClaimedOrder && pfmData?.pay_for_me_token ? (
+              <OxygenOrderConfirmationRedirect
+                orderId={order.id}
+                merchantId={merchantId}
                 merchantSlug={merchantSlug}
-                selfieOrigins={selfieOrigins}
-                hostedOrigins={hostedOrigins}
-                prefill={contact}
-                productAmount={netPayable}
-                products={order.order_items.map((item) => ({
-                  ...item,
-                  imageUrl: oxygenOrderItemImage(item),
-                }))}
-                currency={order.currency}
-              />
+                payForMeToken={pfmData.pay_for_me_token}
+              >
+                {applicationDialog}
+              </OxygenOrderConfirmationRedirect>
+            ) : (
+              applicationDialog
             )}
           </CheckoutStepCard>
         </>

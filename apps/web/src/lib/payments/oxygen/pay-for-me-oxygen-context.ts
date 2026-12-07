@@ -29,6 +29,7 @@ const payForMeOxygenContextRowSchema = z.object({
   amount_paid: z.coerce.number().optional(),
   wallet_amount_used: z.coerce.number().optional(),
   items: z.array(payForMeOxygenItemSchema).optional(),
+  pay_for_me_token: z.string().min(1).nullable().optional(),
 });
 
 export type PayForMeOxygenContext = z.infer<

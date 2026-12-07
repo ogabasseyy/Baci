@@ -960,7 +960,8 @@ BEGIN
      OR v_oxy_ctx.order_id <> v_order_oxygen_id
      OR v_oxy_ctx.customer_id IS NULL
      OR v_oxy_ctx.customer_id = v_requester_customer_id
-     OR v_oxy_ctx.total <> 200000 THEN
+     OR v_oxy_ctx.total <> 200000
+     OR v_oxy_ctx.pay_for_me_token IS DISTINCT FROM v_link_oxygen.token THEN
     RAISE EXCEPTION 'Unexpected Oxygen Pay for Me context';
   END IF;
 

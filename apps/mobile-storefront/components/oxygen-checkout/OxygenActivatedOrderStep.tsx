@@ -6,9 +6,11 @@ import Colors from '@/constants/Colors';
 export function OxygenActivatedOrderStep({
   orderId,
   orderNumber,
+  payForMeToken,
 }: {
   orderId: string;
   orderNumber?: string;
+  payForMeToken?: string;
 }) {
   const scheme = useColorScheme();
   return (
@@ -22,7 +24,12 @@ export function OxygenActivatedOrderStep({
       onPermissionGrant={() => undefined}
       onContinueShopping={() => router.replace('/')}
       onViewOrders={() =>
-        router.push({ pathname: '/orders/[id]', params: { id: orderId } })
+        payForMeToken
+          ? router.replace({
+              pathname: '/pay-for-me/[token]',
+              params: { token: payForMeToken },
+            })
+          : router.push({ pathname: '/orders/[id]', params: { id: orderId } })
       }
     />
   );

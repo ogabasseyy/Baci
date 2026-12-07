@@ -13,11 +13,13 @@ export function OxygenOrderConfirmationRedirect({
   orderId,
   merchantId,
   merchantSlug,
+  payForMeToken,
   children,
 }: {
   orderId: string;
   merchantId?: string;
   merchantSlug: string;
+  payForMeToken?: string | null;
   children: ReactNode;
 }) {
   const router = useRouter();
@@ -33,18 +35,25 @@ export function OxygenOrderConfirmationRedirect({
   });
   function complete() {
     if (navigated.current === orderId) return;
-    if (cart && !cart.isHydrated) {
+    if (!payForMeToken && cart && !cart.isHydrated) {
       waitingForCart.current = true;
       return;
     }
     navigated.current = orderId;
-    if (merchantId)
+    if (!payForMeToken && merchantId)
       void cleanupOxygenCompletedCheckout(orderId, merchantId, {
         merchantSlug,
         cart,
       });
-    const basePath =
+    const rawBasePath =
       merchant?.basePath ?? `/${encodeURIComponent(merchantSlug)}`;
+    const basePath = rawBasePath === '/' ? '' : rawBasePath;
+    if (payForMeToken) {
+      router.replace(
+        asRoute(`${basePath}/pay-for-me/${encodeURIComponent(payForMeToken)}`)
+      );
+      return;
+    }
     const query = new URLSearchParams({ orderId, type: 'oxygen' });
     router.replace(asRoute(`${basePath}/order-success?${query.toString()}`));
   }

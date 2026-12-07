@@ -69,6 +69,7 @@ function CheckoutSession({
     payableTotal?: number;
     orderNumber?: string;
     orderPaymentStatus: string;
+    payForMeToken?: string;
     prefill?: OxygenFields;
   } | null>(null);
   const [zeroDueOrder, setZeroDueOrder] = useState<{
@@ -107,6 +108,7 @@ function CheckoutSession({
           payableTotal: order.payableTotal,
           orderNumber: order.order_number ?? undefined,
           orderPaymentStatus: order.payment_status,
+          payForMeToken: order.payForMeToken,
           prefill: oxygenLinkedCustomerPrefill(
             useAuthStore.getState().customer,
             {

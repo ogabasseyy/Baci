@@ -57,6 +57,7 @@ export function useMobilePayForMePolling(params: {
       if (cancelled || attempts >= MAX_POLL_ATTEMPTS) return;
       attempts += 1;
       let settled = false;
+      let verifyPending = false;
       try {
         if (verifyingReference) {
           const verified = await verifyMobilePayForMePayment(
@@ -70,11 +71,19 @@ export function useMobilePayForMePolling(params: {
             );
             return;
           }
+          verifyPending = !(verified.success && verified.status === 'success');
         }
         const next = await fetchMobilePayForMeRequest(token, { merchantSlug });
         if (!cancelled && next && typeof next.currency === 'string') {
-          settled = next.is_paid || next.is_cancelled || next.is_expired;
-          onUpdateRef.current(next);
+          const effectiveNext =
+            verifyPending && next.is_paid
+              ? { ...next, is_paid: false, payment_status: 'pending' }
+              : next;
+          settled =
+            effectiveNext.is_paid ||
+            effectiveNext.is_cancelled ||
+            effectiveNext.is_expired;
+          onUpdateRef.current(effectiveNext);
         }
       } catch {
         // Retry on next interval.

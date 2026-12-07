@@ -463,6 +463,7 @@ it('loads Pay for Me Oxygen order from PII-free RPC without reading orders table
         payment_status: 'unpaid',
         shipping_status: 'pending',
         cancelled_at: null,
+        pay_for_me_token: 'pfm_0123456789abcdef0123456789abcdef',
       },
     ],
     error: null,
@@ -473,6 +474,7 @@ it('loads Pay for Me Oxygen order from PII-free RPC without reading orders table
   expect(result.prefill).toEqual({});
   expect(result.customer_email).toBeUndefined();
   expect(result.shipping_address).toBeUndefined();
+  expect(result.payForMeToken).toBe('pfm_0123456789abcdef0123456789abcdef');
 
   mockOrderQuery({
     id: orderId,

@@ -55,6 +55,12 @@ export async function readOwnedOxygenOrder(
     ? (payForMeContext[0] as Record<string, unknown> | undefined)
     : (payForMeContext as Record<string, unknown> | null);
   const isPayForMeOrder = payForMeRow?.is_pay_for_me === true;
+  const payForMeToken =
+    isPayForMeOrder &&
+    typeof payForMeRow?.pay_for_me_token === 'string' &&
+    payForMeRow.pay_for_me_token.trim().length > 0
+      ? payForMeRow.pay_for_me_token.trim()
+      : undefined;
 
   const [
     orderResult,
@@ -156,7 +162,11 @@ export async function readOwnedOxygenOrder(
   return {
     ...order,
     ...(isPayForMeOrder
-      ? { customer_email: undefined, shipping_address: undefined }
+      ? {
+          customer_email: undefined,
+          shipping_address: undefined,
+          payForMeToken,
+        }
       : {}),
     // Settled orders have 0 remaining payable balance; preserve financedPrincipal separately.
     payableTotal: isPreGateway ? payableTotal : 0,

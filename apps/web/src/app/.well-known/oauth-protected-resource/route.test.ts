@@ -29,6 +29,7 @@ const thirdPartyMerchant = {
 describe('GET /.well-known/oauth-protected-resource', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.resetModules();
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.supabase.co');
@@ -50,7 +51,8 @@ describe('GET /.well-known/oauth-protected-resource', () => {
     vi.unstubAllEnvs();
   });
 
-  it('publishes protected resource metadata for the current tenant host', async () => {
+  it('publishes protected resource metadata for a storefront served by the configured agentic handler', async () => {
+    vi.stubEnv('BACI_AGENTIC_MERCHANT_SLUG', 'acme');
     const { GET } = await import('./route');
     const response = await GET(
       new Request(
@@ -160,5 +162,43 @@ describe('GET /.well-known/oauth-protected-resource', () => {
     expect(failedResponse.headers.get('vercel-cdn-cache-control')).toBe(
       'no-store'
     );
+  });
+
+  it('withholds OAuth metadata with 404 on platform root and non-agentic hosts', async () => {
+    const { GET } = await import('./route');
+
+    const platformResponse = await GET(
+      new Request('https://usebaci.com/.well-known/oauth-protected-resource', {
+        headers: { host: 'usebaci.com' },
+      })
+    );
+    expect(platformResponse.status).toBe(404);
+    expect(platformResponse.headers.get('content-type')).toContain(
+      'application/json'
+    );
+    expect(platformResponse.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(platformResponse.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(platformResponse.headers.get('vercel-cdn-cache-control')).toBe(
+      'no-store'
+    );
+    expect(platformResponse.headers.get('x-robots-tag')).toBe(
+      'noindex, noarchive'
+    );
+
+    const thirdPartyResponse = await GET(
+      new Request(
+        'https://merchant.example/.well-known/oauth-protected-resource',
+        { headers: { host: 'merchant.example' } }
+      )
+    );
+    expect(thirdPartyResponse.status).toBe(404);
+    expect(thirdPartyResponse.headers.get('cdn-cache-control')).toBe(
+      'no-store'
+    );
+    expect(await thirdPartyResponse.json()).toEqual({
+      error: 'OAuth protected resource metadata is not enabled for this host',
+    });
   });
 });

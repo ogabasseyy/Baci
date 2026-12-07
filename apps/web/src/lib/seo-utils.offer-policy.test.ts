@@ -256,35 +256,14 @@ describe('generateProductSchema - offer policy schemas', () => {
     );
 
     const offer = schema.offers as Record<string, unknown>;
-    const shipping = offer.shippingDetails as Record<string, unknown>;
     const returnPolicy = offer.hasMerchantReturnPolicy as Record<
       string,
       unknown
     >;
 
-    expect(shipping).toEqual({
-      '@type': 'OfferShippingDetails',
-      shippingDestination: {
-        '@type': 'DefinedRegion',
-        addressCountry: 'NG',
-      },
-      deliveryTime: {
-        '@type': 'ShippingDeliveryTime',
-        handlingTime: {
-          '@type': 'QuantitativeValue',
-          minValue: 0,
-          maxValue: 1,
-          unitCode: 'DAY',
-        },
-        transitTime: {
-          '@type': 'QuantitativeValue',
-          minValue: 1,
-          maxValue: 5,
-          unitCode: 'DAY',
-        },
-      },
-    });
-    expect(shipping).not.toHaveProperty('shippingRate');
+    // Calculated shipping omits OfferShippingDetails until a concrete
+    // shippingRate MonetaryAmount can be expressed per Google's requirement.
+    expect(offer).not.toHaveProperty('shippingDetails');
     expect(returnPolicy).toMatchObject({
       '@type': 'MerchantReturnPolicy',
       merchantReturnDays: 14,

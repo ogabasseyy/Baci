@@ -1185,7 +1185,8 @@ BEGIN
       CASE WHEN v_is_owner OR v_can_settings
         THEN m.tax_identification_number END AS tax_identification_number,
       m.trust_profile,
-      m.storefront_brand_settings,
+      CASE WHEN v_is_owner OR v_can_settings
+        THEN m.storefront_brand_settings END AS storefront_brand_settings,
       m.site_title,
       m.site_tagline,
       m.site_description,

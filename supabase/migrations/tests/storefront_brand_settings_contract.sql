@@ -39,6 +39,19 @@ INSERT INTO auth.users (
     now(),
     '{}'::jsonb,
     '{}'::jsonb
+  ),
+  (
+    '9b9b9b9b-0000-4000-8000-0000000000a3',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'brand-inventory-staff@example.com',
+    'test',
+    now(),
+    now(),
+    now(),
+    '{}'::jsonb,
+    '{}'::jsonb
   );
 
 INSERT INTO public.merchants (
@@ -62,6 +75,17 @@ INSERT INTO public.merchants (
     false,
     '{"assistant_name":"Secret Draft Helper","allow_agent_discovery":false}'::jsonb
   );
+
+INSERT INTO public.staff_members (
+  merchant_id, user_id, email, role, status, permissions
+) VALUES (
+  '9b9b9b9b-0000-4000-8000-000000000001',
+  '9b9b9b9b-0000-4000-8000-0000000000a3',
+  'brand-inventory-staff@example.com',
+  'inventory',
+  'active',
+  '{"products":{"view":true},"settings":{"view":false,"edit":false}}'::jsonb
+);
 
 -- 2. Verify the CHECK constraint rejects unknown keys, oversized text, bad enums, and wrong types.
 DO $constraint_tests$
@@ -221,6 +245,23 @@ BEGIN
     NULL;
   END;
 END $authenticated_rls_update_tests$;
+
+-- Verify products-only staff without settings permission receive NULL for storefront_brand_settings.
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+SELECT set_config('request.jwt.claim.sub', '9b9b9b9b-0000-4000-8000-0000000000a3', true);
+
+DO $staff_settings_gating_test$
+DECLARE
+  v_staff_ctx jsonb;
+BEGIN
+  v_staff_ctx := public.get_user_merchant_context();
+  IF v_staff_ctx IS NULL
+    OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'storefront_brand_settings') IS DISTINCT FROM 'null' THEN
+    RAISE EXCEPTION 'products-only staff without settings permission must not receive storefront_brand_settings: %', v_staff_ctx;
+  END IF;
+END $staff_settings_gating_test$;
 
 RESET ROLE;
 SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);

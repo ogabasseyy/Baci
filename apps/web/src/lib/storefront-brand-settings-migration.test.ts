@@ -201,7 +201,10 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(brandPos).toBeGreaterThan(publishedPos);
     expect(brandPos).toBeLessThan(unpublishedElsePos);
 
-    // New identity RPC fields & caps are present.
+    // New identity RPC fields & caps and settings-gated staff projection are present.
+    expect(MIGRATION_SOURCE).toContain(
+      'CASE WHEN v_is_owner OR v_can_settings\n        THEN m.storefront_brand_settings END AS storefront_brand_settings,'
+    );
     expect(MIGRATION_SOURCE).toContain('invalid_site_title');
     expect(MIGRATION_SOURCE).toContain('invalid_site_tagline');
     expect(MIGRATION_SOURCE).toContain('> 60 THEN');

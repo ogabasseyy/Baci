@@ -16,12 +16,6 @@ function isValidShippingDayRange(
   );
 }
 
-const SUPPORTED_SHIPPING_FEE_TYPES = new Set([
-  'free',
-  'calculated',
-  'flat_rate',
-]);
-
 export function buildOfferShippingDetails(
   country: string,
   currency: string,
@@ -33,10 +27,12 @@ export function buildOfferShippingDetails(
     return undefined;
   }
 
+  // Google Merchant Listing structured data requires `shippingRate` whenever
+  // `OfferShippingDetails` is emitted; omit shippingDetails for calculated or
+  // flat_rate policies until a concrete monetary rate can be expressed.
   const shippingPolicy = trustProfile?.shippingPolicy;
   if (
-    !shippingPolicy?.shippingFeeType ||
-    !SUPPORTED_SHIPPING_FEE_TYPES.has(shippingPolicy.shippingFeeType) ||
+    shippingPolicy?.shippingFeeType !== 'free' ||
     !shippingPolicy.regions.some(
       (region) => normalizeCountryCode(region) === normalizedCountry
     )
@@ -60,15 +56,11 @@ export function buildOfferShippingDetails(
 
   return {
     '@type': 'OfferShippingDetails',
-    ...(shippingPolicy.shippingFeeType === 'free'
-      ? {
-          shippingRate: {
-            '@type': 'MonetaryAmount',
-            value: 0,
-            currency: normalizedCurrency,
-          },
-        }
-      : {}),
+    shippingRate: {
+      '@type': 'MonetaryAmount',
+      value: 0,
+      currency: normalizedCurrency,
+    },
     shippingDestination: {
       '@type': 'DefinedRegion',
       addressCountry: normalizedCountry,

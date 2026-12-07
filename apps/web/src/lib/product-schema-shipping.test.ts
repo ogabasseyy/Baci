@@ -81,7 +81,7 @@ describe('shipping', () => {
     expect(buildOfferShippingDetails('NG', '', profile)).toBeUndefined();
     expect(buildOfferShippingDetails('NG', 'NAIRA', profile)).toBeUndefined();
   });
-  it('emits shippingDestination and deliveryTime without a zero shippingRate for calculated and flat_rate shipping', () => {
+  it('omits OfferShippingDetails for calculated and flat_rate shipping when no concrete shippingRate exists', () => {
     for (const shippingFeeType of ['calculated', 'flat_rate'] as const) {
       const details = buildOfferShippingDetails('NG', 'NGN', {
         ...profile,
@@ -95,29 +95,7 @@ describe('shipping', () => {
         },
       });
 
-      expect(details).toEqual({
-        '@type': 'OfferShippingDetails',
-        shippingDestination: {
-          '@type': 'DefinedRegion',
-          addressCountry: 'NG',
-        },
-        deliveryTime: {
-          '@type': 'ShippingDeliveryTime',
-          handlingTime: {
-            '@type': 'QuantitativeValue',
-            minValue: 0,
-            maxValue: 1,
-            unitCode: 'DAY',
-          },
-          transitTime: {
-            '@type': 'QuantitativeValue',
-            minValue: 1,
-            maxValue: 5,
-            unitCode: 'DAY',
-          },
-        },
-      });
-      expect(details).not.toHaveProperty('shippingRate');
+      expect(details).toBeUndefined();
     }
   });
 

@@ -140,50 +140,17 @@ describe('openInAppBrowser', () => {
     });
   });
 
-  it('recovers to a browserPackages-only browser when preferred package throws SecurityException', async () => {
-    const { webBrowser } = createMocks({
-      browserPackages: ['com.broken.browser', 'org.mozilla.firefox'],
-      servicePackages: [],
-      preferredBrowserPackage: 'com.broken.browser',
-      defaultBrowserPackage: undefined,
-    });
-    webBrowser.openBrowserAsync
-      .mockRejectedValueOnce(
-        new Error(
-          'java.lang.SecurityException: Permission Denial: starting Intent not exported'
-        )
-      )
-      .mockResolvedValueOnce(OPENED);
-
-    const result = await openInAppBrowser(URL, undefined, {
-      platform: 'android',
-      webBrowser,
-    });
-
-    expect(result).toEqual(OPENED);
-    expect(webBrowser.openBrowserAsync).toHaveBeenNthCalledWith(1, URL, {
-      createTask: true,
-      showInRecents: false,
-      useProxyActivity: false,
-      browserPackage: 'com.broken.browser',
-    });
-    expect(webBrowser.openBrowserAsync).toHaveBeenNthCalledWith(2, URL, {
-      createTask: true,
-      showInRecents: false,
-      useProxyActivity: false,
-      browserPackage: 'org.mozilla.firefox',
-    });
-  });
-
-  it('fails closed on Android when no Custom Tabs browser is available or discovery fails', async () => {
-    const openBrowserAsync = jest.fn<InAppBrowserModule['openBrowserAsync']>();
+  it('falls back to a direct unpinned useProxyActivity:false launch when discovery is empty, unavailable, or rejects', async () => {
+    const openBrowserAsync = jest
+      .fn<InAppBrowserModule['openBrowserAsync']>()
+      .mockResolvedValue(OPENED);
 
     await expect(
       openInAppBrowser(URL, undefined, {
         platform: 'android',
         webBrowser: { openBrowserAsync },
       })
-    ).rejects.toThrow('No Android Custom Tabs browser found');
+    ).resolves.toEqual(OPENED);
 
     await expect(
       openInAppBrowser(URL, undefined, {
@@ -198,7 +165,7 @@ describe('openInAppBrowser', () => {
           })),
         },
       })
-    ).rejects.toThrow('No Android Custom Tabs browser found');
+    ).resolves.toEqual(OPENED);
 
     await expect(
       openInAppBrowser(URL, undefined, {
@@ -210,9 +177,36 @@ describe('openInAppBrowser', () => {
           }),
         },
       })
-    ).rejects.toThrow('No Android Custom Tabs browser found');
+    ).resolves.toEqual(OPENED);
 
-    expect(openBrowserAsync).not.toHaveBeenCalled();
+    expect(openBrowserAsync).toHaveBeenCalledTimes(3);
+    expect(openBrowserAsync).toHaveBeenNthCalledWith(1, URL, {
+      createTask: true,
+      showInRecents: false,
+      useProxyActivity: false,
+    });
+  });
+
+  it('does not pin non-browser VIEW resolvers when no verified Custom Tabs candidate matches', async () => {
+    const { webBrowser } = createMocks({
+      browserPackages: ['com.loan.cash.credit.easemoni.nigeria'],
+      servicePackages: [],
+      preferredBrowserPackage: undefined,
+      defaultBrowserPackage: undefined,
+    });
+    webBrowser.openBrowserAsync.mockResolvedValueOnce(OPENED);
+
+    const result = await openInAppBrowser(URL, undefined, {
+      platform: 'android',
+      webBrowser,
+    });
+
+    expect(result).toEqual(OPENED);
+    expect(webBrowser.openBrowserAsync).toHaveBeenCalledWith(URL, {
+      createTask: true,
+      showInRecents: false,
+      useProxyActivity: false,
+    });
   });
 
   it('surfaces Android SecurityException when all Custom Tabs candidates fail', async () => {

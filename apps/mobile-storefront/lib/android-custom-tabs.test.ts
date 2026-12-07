@@ -31,25 +31,22 @@ describe('android-custom-tabs', () => {
       })
     ).toEqual({
       browserPackage: 'com.android.chrome',
-      candidatePackages: [
-        'com.android.chrome',
-        'com.loan.cash.credit.easemoni.nigeria',
-      ],
+      candidatePackages: ['com.android.chrome'],
       hasSupportingBrowser: true,
     });
   });
 
-  it('includes browserPackages-only browsers after preferred, default, and service packages', () => {
+  it('does not pin browserPackages-only resolvers that do not advertise Custom Tabs support', () => {
     expect(
       selectCustomTabsBrowser({
-        browserPackages: ['org.mozilla.firefox'],
+        browserPackages: ['com.loan.cash.credit.easemoni.nigeria'],
         servicePackages: [],
         preferredBrowserPackage: undefined,
         defaultBrowserPackage: undefined,
       })
     ).toEqual({
-      browserPackage: 'org.mozilla.firefox',
-      candidatePackages: ['org.mozilla.firefox'],
+      browserPackage: undefined,
+      candidatePackages: [],
       hasSupportingBrowser: true,
     });
   });
@@ -83,5 +80,8 @@ describe('android-custom-tabs', () => {
     expect(isBrowserLaunchFailure(new Error('Unexpected bridge error'))).toBe(
       false
     );
+    expect(
+      isBrowserLaunchFailure(new Error('Custom Tabs session already locked'))
+    ).toBe(false);
   });
 });

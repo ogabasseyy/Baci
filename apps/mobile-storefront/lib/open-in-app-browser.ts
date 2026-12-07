@@ -61,10 +61,6 @@ export async function openInAppBrowser(
     }
   }
 
-  if (!selection.hasSupportingBrowser) {
-    throw new Error('No Android Custom Tabs browser found');
-  }
-
   const showInRecents = options?.showInRecents ?? false;
   const createTask = options?.createTask ?? true;
   const baseAndroidOptions: WebBrowserOpenOptions = {

@@ -19,7 +19,6 @@ export function selectCustomTabsBrowser(
     browsers.preferredBrowserPackage,
     browsers.defaultBrowserPackage,
     ...servicePackages,
-    ...browserPackages,
   ];
   const candidatePackages: string[] = [];
   for (const candidate of rawCandidates) {
@@ -43,7 +42,7 @@ export function isBrowserLaunchFailure(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const record = error as { name?: unknown; message?: unknown };
   const text = `${String(record.name || '')} ${String(record.message || '')}`;
-  return /activitynotfound|no matching browser activity found|nomatchingactivity|securityexception|permission denial|not exported|custom tabs/i.test(
+  return /activitynotfound|no matching browser activity found|nomatchingactivity|securityexception|permission denial|not exported/i.test(
     text
   );
 }

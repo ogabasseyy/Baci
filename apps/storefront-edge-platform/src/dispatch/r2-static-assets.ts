@@ -39,7 +39,7 @@ function sanitizeAssetContentType(raw?: string): string {
 }
 
 export function terminalResponse(
-  status: 404 | 405 | 413 | 500,
+  status: 404 | 405 | 413 | 500 | 502,
   isPreview: boolean,
   allow?: string
 ): Response {
@@ -58,7 +58,9 @@ export function terminalResponse(
         ? 'Payload Too Large'
         : status === 500
           ? 'Internal Server Error'
-          : 'Not Found';
+          : status === 502
+            ? 'Bad Gateway'
+            : 'Not Found';
   return new Response(body, { status, headers });
 }
 
@@ -119,13 +121,13 @@ export async function serveR2StaticAsset(
   if (!match) return terminalResponse(404, isPreview);
   const relPath = match[2] ?? '';
   const explicitDigest = match[1]?.toLowerCase();
-  const isContentAddressed =
-    explicitDigest !== undefined ||
-    /^(?:client|styles)\.[a-f0-9]{12}\.(?:js|css)$/i.test(relPath);
-  // Explicitly 64-hex versioned URLs (/_baci/assets/<digest>/... and
-  // /published/<slug>/<digest>/assets/<id>) remain addressable under the same
-  // tenant's R2 prefix on production hosts so tabs open across a release
-  // promotion do not 404 on immutable assets; preview hosts stay pinned.
+  const isHashedBundle = /^(?:client|styles)\.[a-f0-9]{12}\.(?:js|css)$/i.test(
+    relPath
+  );
+  const isContentAddressed = explicitDigest !== undefined || isHashedBundle;
+  // Explicitly 64-hex versioned URLs and content-hashed client/CSS bundles
+  // remain addressable under the same tenant's R2 prefix on production hosts so
+  // tabs open across a release promotion do not 404 on immutable assets.
   const digest = explicitDigest ?? tenant.buildDigest;
   if (isPreview && digest !== tenant.buildDigest) {
     return terminalResponse(404, isPreview);
@@ -136,6 +138,10 @@ export async function serveR2StaticAsset(
       ? 'public, max-age=31536000, immutable'
       : 'public, max-age=0, must-revalidate';
   const r2Key = `releases/${tenant.merchantId}/${digest}/assets/${relPath}`;
+  const bundleFallbackKey =
+    !isPreview && explicitDigest === undefined && isHashedBundle
+      ? `releases/${tenant.merchantId}/bundles/${relPath}`
+      : null;
   const makeAssetHeaders = (
     meta?: AssetHttpMetadata,
     size?: number
@@ -151,7 +157,9 @@ export async function serveR2StaticAsset(
     return h;
   };
   if (method === 'HEAD') {
-    const head = await bucket.head(r2Key);
+    const head =
+      (await bucket.head(r2Key)) ??
+      (bundleFallbackKey ? await bucket.head(bundleFallbackKey) : null);
     return head
       ? new Response(null, {
           status: 200,
@@ -159,7 +167,9 @@ export async function serveR2StaticAsset(
         })
       : terminalResponse(404, isPreview);
   }
-  const obj = await bucket.get(r2Key);
+  const obj =
+    (await bucket.get(r2Key)) ??
+    (bundleFallbackKey ? await bucket.get(bundleFallbackKey) : null);
   return obj
     ? new Response(obj.body, {
         status: 200,

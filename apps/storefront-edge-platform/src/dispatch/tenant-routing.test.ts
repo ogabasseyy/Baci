@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseIncomingStorefrontHost,
+  resolveTenantDescriptor,
   validateTenantEdgeDescriptor,
   verifyDescriptorMatchesHost,
 } from './tenant-routing';
@@ -88,5 +89,18 @@ describe('tenant-routing', () => {
         buildDigest: 'a'.repeat(64),
       })
     ).toBeNull();
+    // Propagates R2 descriptor store failure so dispatch worker converts it into a governed 502
+    await expect(
+      resolveTenantDescriptor(
+        {
+          RELEASE_ASSETS: {
+            async get() {
+              throw new Error('R2 outage');
+            },
+          },
+        },
+        { hostKind: 'isolated', slug: 'orbit-gadgets' }
+      )
+    ).rejects.toThrow('R2 outage');
   });
 });

@@ -150,7 +150,34 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     expect(uploadedAssets.some((k) => k.endsWith(expectedCssSuffix))).toBe(
       true
     );
+    expect(
+      uploadedAssets.some((k) =>
+        k.startsWith(`releases/${MERCHANT_ID}/bundles/client.`)
+      )
+    ).toBe(true);
     expect(auditRows).toHaveLength(1);
+
+    // Restores combined failure error when both WfP upload and failure audit insert fail
+    const failingAuditSupabase = {
+      from: () => ({
+        insert: async () => ({ error: { message: 'rls denied' } }),
+      }),
+    } as never as SupabaseClient;
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: failingAuditSupabase,
+        fetchImpl: (async () =>
+          new Response('upstream fail', { status: 503 })) as typeof fetch,
+      })
+    ).rejects.toThrow('WFP_UPLOAD_AND_AUDIT_FAILED_503');
     expect(auditRows[0]).toMatchObject({
       user_id: ACTOR_ID,
       merchant_id: MERCHANT_ID,

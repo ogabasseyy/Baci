@@ -194,7 +194,7 @@ export async function deployStorefrontWorkerToWfp(
         : 'storefront_worker_preview_deploy';
 
   if (!cfRes.ok) {
-    await input.supabase.from('audit_logs').insert({
+    const failAudit = await input.supabase.from('audit_logs').insert({
       user_id: input.actorUserId,
       merchant_id: input.merchantId,
       action: auditAction,
@@ -208,12 +208,17 @@ export async function deployStorefrontWorkerToWfp(
       status: 'failure',
       error_message: `Cloudflare WfP upload failed with HTTP ${cfRes.status}`,
     });
+    if (failAudit.error) {
+      throw new Error(`WFP_UPLOAD_AND_AUDIT_FAILED_${cfRes.status}`);
+    }
     throw new Error(`WFP_UPLOAD_FAILED_${cfRes.status}`);
   }
 
-  // Upload R2 release assets only after Cloudflare WfP script upload succeeds so failed uploads leave no R2 orphans.
+  // Upload R2 release assets (plus content-addressed bundles/ index for production promotions) only after WfP upload succeeds.
   if (input.uploadReleaseAsset) {
     const enc = new TextEncoder();
+    const clientBytes = enc.encode(verified.clientCode);
+    const cssBytes = enc.encode(verified.cssCode);
     const clientRel = verified.assets.clientAssetPath.replace(
       /^\/_baci\/assets\//,
       ''
@@ -224,14 +229,26 @@ export async function deployStorefrontWorkerToWfp(
     );
     await input.uploadReleaseAsset(
       `releases/${input.merchantId}/${verified.buildDigest}/assets/${clientRel}`,
-      enc.encode(verified.clientCode),
+      clientBytes,
       'application/javascript; charset=utf-8'
     );
     await input.uploadReleaseAsset(
       `releases/${input.merchantId}/${verified.buildDigest}/assets/${cssRel}`,
-      enc.encode(verified.cssCode),
+      cssBytes,
       'text/css; charset=utf-8'
     );
+    if (input.environment === 'production') {
+      await input.uploadReleaseAsset(
+        `releases/${input.merchantId}/bundles/${clientRel}`,
+        clientBytes,
+        'application/javascript; charset=utf-8'
+      );
+      await input.uploadReleaseAsset(
+        `releases/${input.merchantId}/bundles/${cssRel}`,
+        cssBytes,
+        'text/css; charset=utf-8'
+      );
+    }
     for (const item of validatedDeclaredAssets) {
       await input.uploadReleaseAsset(
         `releases/${input.merchantId}/${verified.buildDigest}/assets/declared/${item.assetId}`,

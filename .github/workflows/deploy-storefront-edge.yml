@@ -67,7 +67,17 @@ jobs:
             echo "Missing NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, or >=32-char STOREFRONT_EDGE_PROXY_SECRET in production-storefront-edge environment" >&2
             exit 1
           fi
+          # Stage secrets prior to code rollout so steady-state deploys never expose a no-secret live version;
+          # on first-time Worker creation (before the script exists), populate the secret immediately after creation.
+          OUTBOUND_BOOTSTRAP=0
+          printf '%s' "${SUPABASE_ANON_KEY}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put SUPABASE_ANON_KEY --config wrangler.outbound.jsonc || OUTBOUND_BOOTSTRAP=1
           pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.outbound.jsonc --var "SUPABASE_URL:${SUPABASE_URL}"
-          printf '%s' "${SUPABASE_ANON_KEY}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put SUPABASE_ANON_KEY --config wrangler.outbound.jsonc
+          if [ "${OUTBOUND_BOOTSTRAP}" -eq 1 ]; then
+            printf '%s' "${SUPABASE_ANON_KEY}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put SUPABASE_ANON_KEY --config wrangler.outbound.jsonc
+          fi
+          DISPATCH_BOOTSTRAP=0
+          printf '%s' "${STOREFRONT_EDGE_PROXY_SECRET}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put EDGE_PROXY_SHARED_SECRET --config wrangler.dispatch.jsonc || DISPATCH_BOOTSTRAP=1
           pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.dispatch.jsonc
-          printf '%s' "${STOREFRONT_EDGE_PROXY_SECRET}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put EDGE_PROXY_SHARED_SECRET --config wrangler.dispatch.jsonc
+          if [ "${DISPATCH_BOOTSTRAP}" -eq 1 ]; then
+            printf '%s' "${STOREFRONT_EDGE_PROXY_SECRET}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put EDGE_PROXY_SHARED_SECRET --config wrangler.dispatch.jsonc
+          fi

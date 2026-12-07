@@ -50,6 +50,14 @@ describe('r2-static-assets', () => {
             httpMetadata: { contentType: 'image/webp' },
           };
         }
+        if (
+          key === `releases/${TENANT.merchantId}/bundles/client.001122334455.js`
+        ) {
+          return {
+            body: 'console.log("prior-release-bundle")',
+            httpMetadata: { contentType: 'application/javascript' },
+          };
+        }
         return null;
       },
     };
@@ -97,6 +105,19 @@ describe('r2-static-assets', () => {
     );
     expect(supersededProd.status).toBe(200);
     expect(supersededProd.headers.get('cache-control')).toBe(
+      'public, max-age=31536000, immutable'
+    );
+    // Content-hashed client.<12hex>.js from an in-flight prior release resolves via tenant bundles/ index across promotions
+    const priorBundle = await serveR2StaticAsset(
+      bucket,
+      TENANT,
+      'client.001122334455.js',
+      undefined,
+      'GET',
+      false
+    );
+    expect(priorBundle.status).toBe(200);
+    expect(priorBundle.headers.get('cache-control')).toBe(
       'public, max-age=31536000, immutable'
     );
 

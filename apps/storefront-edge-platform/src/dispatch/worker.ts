@@ -11,10 +11,8 @@ import {
 import { classifyDispatchWaterfall } from './route-waterfall';
 import {
   parseIncomingStorefrontHost,
-  type StorefrontHostLookup,
+  resolveTenantDescriptor,
   type TenantEdgeDescriptor,
-  validateTenantEdgeDescriptor,
-  verifyDescriptorMatchesHost,
 } from './tenant-routing';
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -42,66 +40,6 @@ function governedBadGatewayResponse(
   );
 }
 
-async function readDescriptorKey(
-  bucket: R2Bucket,
-  key: string
-): Promise<TenantEdgeDescriptor | null> {
-  const obj = await bucket.get(key);
-  if (!obj || obj.size > 65_536) return null;
-  try {
-    return validateTenantEdgeDescriptor(await obj.json());
-  } catch {
-    return null;
-  }
-}
-
-async function resolveTenantDescriptor(
-  env: DispatchExtendedEnv,
-  lookup: StorefrontHostLookup
-): Promise<TenantEdgeDescriptor | null> {
-  if (env.TENANT_MANIFEST_JSON) {
-    try {
-      const parsed = JSON.parse(env.TENANT_MANIFEST_JSON) as Record<
-        string,
-        unknown
-      >;
-      const key =
-        lookup.hostKind === 'custom-domain' ? lookup.hostname : lookup.slug;
-      return verifyDescriptorMatchesHost(
-        validateTenantEdgeDescriptor(parsed[key]),
-        lookup
-      );
-    } catch {
-      return null;
-    }
-  }
-
-  if (lookup.hostKind === 'preview' && lookup.previewBuildPrefix) {
-    const byHost = await readDescriptorKey(
-      env.RELEASE_ASSETS,
-      `routing/previews/hosts/${lookup.previewHostLabel}.json`
-    );
-    if (byHost) return verifyDescriptorMatchesHost(byHost, lookup);
-    return verifyDescriptorMatchesHost(
-      await readDescriptorKey(
-        env.RELEASE_ASSETS,
-        `routing/previews/${lookup.slug}/${lookup.previewBuildPrefix}.json`
-      ),
-      lookup
-    );
-  }
-  const r2Key =
-    lookup.hostKind === 'custom-domain'
-      ? `routing/domains/${lookup.hostname}.json`
-      : lookup.hostKind === 'preview'
-        ? `routing/previews/${lookup.slug}/latest.json`
-        : `routing/slugs/${lookup.slug}.json`;
-  return verifyDescriptorMatchesHost(
-    await readDescriptorKey(env.RELEASE_ASSETS, r2Key),
-    lookup
-  );
-}
-
 export default {
   async fetch(
     request: Request,
@@ -124,7 +62,19 @@ export default {
     if (!hostParsed) return terminalResponse(404, false);
     const isPreview = hostParsed.hostKind === 'preview';
 
-    const tenant = await resolveTenantDescriptor(env, hostParsed);
+    let tenant: TenantEdgeDescriptor | null;
+    try {
+      tenant = await resolveTenantDescriptor(env, hostParsed);
+    } catch (err) {
+      console.error(
+        JSON.stringify({
+          event: 'r2_descriptor_read_failed',
+          hostname: url.hostname,
+          error: err instanceof Error ? err.message : 'unknown_error',
+        })
+      );
+      return terminalResponse(502, isPreview);
+    }
     if (!tenant) return terminalResponse(404, isPreview);
 
     const decision = classifyDispatchWaterfall({
@@ -151,14 +101,25 @@ export default {
     }
 
     if (decision.action === 'r2-asset') {
-      return serveR2StaticAsset(
-        env.RELEASE_ASSETS,
-        tenant,
-        decision.assetSubpath,
-        decision.expectedSlug,
-        request.method.toUpperCase(),
-        isPreview
-      );
+      try {
+        return await serveR2StaticAsset(
+          env.RELEASE_ASSETS,
+          tenant,
+          decision.assetSubpath,
+          decision.expectedSlug,
+          request.method.toUpperCase(),
+          isPreview
+        );
+      } catch (err) {
+        console.error(
+          JSON.stringify({
+            event: 'r2_asset_read_failed',
+            merchantId: tenant.merchantId,
+            error: err instanceof Error ? err.message : 'unknown_error',
+          })
+        );
+        return terminalResponse(502, isPreview);
+      }
     }
 
     if (decision.action === 'redirect-platform') {

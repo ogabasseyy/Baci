@@ -146,7 +146,8 @@ export async function provisionStorefrontEdgeResources(options: {
       const nsParsed = (await nsRes.json()) as CfEnvelope<{
         trusted_workers?: boolean;
       }>;
-      if (nsRes.status === 409) {
+      const firstErr = nsParsed.errors?.[0];
+      if (nsRes.status === 409 || firstErr?.code === 10026) {
         const fetched = await cfRequest<{ trusted_workers?: boolean }>(
           'GET',
           `/accounts/${accountId}/workers/dispatch/namespaces/${encodeURIComponent(nsName)}`
@@ -154,7 +155,6 @@ export async function provisionStorefrontEdgeResources(options: {
         assertUntrustedNamespace(nsName, fetched);
         namespaces[nsName] = 'exists';
       } else if (!nsRes.ok || !nsParsed.success) {
-        const firstErr = nsParsed.errors?.[0];
         if (firstErr?.code === 10121) {
           throw new Error(
             `[WFP_SUBSCRIPTION_REQUIRED] Enable Workers for Platforms on account ${accountId}: https://dash.cloudflare.com/${accountId}/workers-for-platforms`

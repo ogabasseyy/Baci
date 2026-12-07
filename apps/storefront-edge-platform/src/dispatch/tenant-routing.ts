@@ -211,3 +211,64 @@ export async function verifyDescriptorMatchesHost(
   }
   return desc.customDomain === lookup.hostname ? desc : null;
 }
+
+export interface DescriptorBucketLike {
+  get(key: string): Promise<{ size: number; json(): Promise<unknown> } | null>;
+}
+
+async function readDescriptorKey(
+  bucket: DescriptorBucketLike,
+  key: string
+): Promise<TenantEdgeDescriptor | null> {
+  const obj = await bucket.get(key);
+  if (!obj || obj.size > 65_536) return null;
+  try {
+    return validateTenantEdgeDescriptor(await obj.json());
+  } catch {
+    return null;
+  }
+}
+
+export async function resolveTenantDescriptor(
+  env: {
+    RELEASE_ASSETS: DescriptorBucketLike;
+    TENANT_MANIFEST_JSON?: string;
+  },
+  lookup: StorefrontHostLookup
+): Promise<TenantEdgeDescriptor | null> {
+  if (env.TENANT_MANIFEST_JSON) {
+    try {
+      const parsed = JSON.parse(env.TENANT_MANIFEST_JSON) as Record<
+        string,
+        unknown
+      >;
+      const key =
+        lookup.hostKind === 'custom-domain' ? lookup.hostname : lookup.slug;
+      return verifyDescriptorMatchesHost(
+        validateTenantEdgeDescriptor(parsed[key]),
+        lookup
+      );
+    } catch {
+      return null;
+    }
+  }
+  if (lookup.hostKind === 'preview' && lookup.previewBuildPrefix) {
+    return verifyDescriptorMatchesHost(
+      await readDescriptorKey(
+        env.RELEASE_ASSETS,
+        `routing/previews/hosts/${lookup.previewHostLabel}.json`
+      ),
+      lookup
+    );
+  }
+  const r2Key =
+    lookup.hostKind === 'custom-domain'
+      ? `routing/domains/${lookup.hostname}.json`
+      : lookup.hostKind === 'preview'
+        ? `routing/previews/${lookup.slug}/latest.json`
+        : `routing/slugs/${lookup.slug}.json`;
+  return verifyDescriptorMatchesHost(
+    await readDescriptorKey(env.RELEASE_ASSETS, r2Key),
+    lookup
+  );
+}

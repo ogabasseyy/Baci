@@ -57,7 +57,7 @@ export function formatReleaseIdentityBanner(
       connectOrigins: [...manifest.cspAllowlist.connectOrigins].sort(),
       imgOrigins: [...manifest.cspAllowlist.imgOrigins].sort(),
     },
-    ...(manifest.assets.length > 0 ? { hasDeclaredAssets: true } : {}),
+    hasDeclaredAssets: manifest.assets.length > 0,
     assetHashes,
   });
   return `/*@baci-release:${meta}*/\n`;
@@ -75,6 +75,7 @@ export function computeManifestSourceDigest(
       : {}),
     merchantSlug: manifest.merchantSlug,
     entry: manifest.entry,
+    // Route declaration order is intentionally preserved because dynamic route matching order is semantically significant.
     routes: manifest.routes.map((r) => ({ path: r.path, view: r.view })),
     packages: [...manifest.packages].sort((a, b) => cmpStr(a.name, b.name)),
     assets: [...manifest.assets]

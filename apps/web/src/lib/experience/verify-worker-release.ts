@@ -236,16 +236,14 @@ export function verifyCompiledWorkerRelease(
       clientTemplateCode,
       cssTemplate,
     ]) === release.buildDigest;
-  const hasSignedAssetFlag =
-    typeof bannerIdentity?.hasDeclaredAssets === 'boolean';
-  const digestVerified = hasSignedAssetFlag
-    ? matchesBuildDigest(
-        bannerIdentity.hasDeclaredAssets
-          ? workerWithClientPlaceholder
-          : workerWithCssPlaceholder
-      )
-    : matchesBuildDigest(workerWithClientPlaceholder) ||
-      matchesBuildDigest(workerWithCssPlaceholder);
+  const digestVerified =
+    bannerIdentity !== null
+      ? matchesBuildDigest(
+          bannerIdentity.hasDeclaredAssets === true
+            ? workerWithClientPlaceholder
+            : workerWithCssPlaceholder
+        )
+      : matchesBuildDigest(workerWithCssPlaceholder);
   if (!digestVerified) {
     throw new Error('BUILD_FAILED');
   }

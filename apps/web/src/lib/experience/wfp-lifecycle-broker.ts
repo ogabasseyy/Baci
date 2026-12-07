@@ -245,8 +245,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         slugKey,
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
-        requestedDomain: null,
-        requestedSwitchedAt: null,
+        requestedDomain: undefined,
+        requestedSwitchedAt: undefined,
         getR2Object: deps.getR2Object,
         supabase: input.supabase,
       });

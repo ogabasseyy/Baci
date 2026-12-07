@@ -242,8 +242,7 @@ describe('createWfpExperienceBroker', () => {
       'storefront_worker_prod_deploy',
     ]);
 
-    // Unpublish retires both slug and custom-domain R2 descriptors and writes storefront_worker_unpublish audit
-    activeCustomDomain = null;
+    // Unpublish retires both slug and custom-domain R2 descriptors even while custom domain remains configured in Supabase
     const unpublished = await broker.unpublishProductionRelease({
       actorUserId: ACTOR_ID,
       merchantId: MERCHANT_ID,

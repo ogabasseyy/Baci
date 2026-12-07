@@ -3,7 +3,6 @@ import {
   buildEdgeStorefrontCsp,
 } from './csp-policy';
 import {
-  extractNextDraftModeCookieHeader,
   governedBadGatewayResponse,
   isBodylessMethod,
   MAX_DISPATCH_BODY_BYTES,
@@ -16,6 +15,10 @@ import {
   serveR2StaticAsset,
   terminalResponse,
 } from './r2-static-assets';
+import {
+  extractOriginForwardedCredentials,
+  shouldOverrideUserWorkerToOrigin,
+} from './request-overrides';
 import { classifyDispatchWaterfall } from './route-waterfall';
 import {
   parseIncomingStorefrontHost,
@@ -107,12 +110,29 @@ export default {
       pathname: url.pathname,
       hostKind: hostParsed.hostKind,
       claimedRoutes: tenant.claimedRoutes,
+      searchParams: url.searchParams,
+      hasNextActionHeader: request.headers.has('next-action'),
     });
 
-    const draftCookieHeader =
+    const normPath =
+      !url.pathname || url.pathname === '/'
+        ? '/'
+        : url.pathname.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/';
+    const pathSegments = normPath === '/' ? [] : normPath.slice(1).split('/');
+    const forwardedCredentials =
       !isPreview && (request.method === 'GET' || request.method === 'HEAD')
-        ? extractNextDraftModeCookieHeader(request.headers.get('cookie'))
+        ? extractOriginForwardedCredentials(request.headers)
         : null;
+    const overrideToOrigin =
+      forwardedCredentials !== null &&
+      shouldOverrideUserWorkerToOrigin({
+        method: request.method,
+        normPath,
+        segments: pathSegments,
+        headers: request.headers,
+        isPreview,
+        credentials: forwardedCredentials,
+      });
 
     if (serving.state === 'disabled') {
       if (hostParsed.hostKind === 'custom-domain') {
@@ -138,7 +158,7 @@ export default {
           env,
           cspHeader,
           false,
-          draftCookieHeader
+          forwardedCredentials
         );
       }
       const fallbackHost =
@@ -203,7 +223,7 @@ export default {
 
     if (
       decision.action === 'proxy-origin' ||
-      (draftCookieHeader !== null && decision.action === 'user-worker')
+      (overrideToOrigin && decision.action === 'user-worker')
     ) {
       return proxyPlatformOriginRequest(
         request,
@@ -212,7 +232,7 @@ export default {
         env,
         cspHeader,
         isPreview,
-        draftCookieHeader
+        forwardedCredentials
       );
     }
 

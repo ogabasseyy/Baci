@@ -1,5 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { hasStorefrontAuthSessionHint } from '@/lib/proxy/request-classification';
 import { SingleFlight } from '@/lib/single-flight';
+import { isStorefrontDocumentNavigation } from '@/lib/storefront-document-navigation';
 import { createPublicClient } from '@/lib/supabase/public';
 import { hasVerifiedEdgeProxyToken } from './edge-proxy-auth';
 
@@ -149,6 +151,12 @@ export async function getEdgeStorefrontRoutingForSlug(
   });
 }
 
+function hasNextDraftModeCookie(request: NextRequest): boolean {
+  const bypass = request.cookies.get('__prerender_bypass')?.value;
+  const preview = request.cookies.get('__next_preview_data')?.value;
+  return Boolean(bypass?.length || preview?.length);
+}
+
 export function buildReversibleEdgeStorefrontRedirect(options: {
   request: NextRequest;
   subdomain: string;
@@ -170,13 +178,27 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     isMachineOrSitemapPath,
   } = options;
 
-  // Verified edge-origin proxy requests, Row 4 platform-delegated paths (/quiz, /repairs,
-  // /imei-check, /santa-savings, /swap, /checkout, etc.), and machine-readable endpoints
-  // must never redirect back to customDomain or <slug>.mybaci.store, even when edgeEnabled=false.
+  // Verified edge-origin proxy requests, Next.js draft-mode sessions (whose host-scoped
+  // `__prerender_bypass`/`__next_preview_data` cookies would be dropped across origins),
+  // Row 4 platform-delegated paths, and machine-readable endpoints stay on `<slug>.usebaci.com`.
   if (
     hasVerifiedEdgeProxyToken(request) ||
+    hasNextDraftModeCookie(request) ||
     isEdgeDelegatedPlatformPath(pathname) ||
     isMachineOrSitemapPath
+  ) {
+    return null;
+  }
+
+  // When edge routing is active, authenticated shopper sessions, Next router-data prefetches,
+  // and `Accept: text/markdown` content negotiation stay on `<slug>.usebaci.com` directly.
+  if (
+    edgeEnabled &&
+    (hasStorefrontAuthSessionHint(request) ||
+      !isStorefrontDocumentNavigation(request.method, request.headers) ||
+      Boolean(
+        request.headers.get('accept')?.toLowerCase().includes('text/markdown')
+      ))
   ) {
     return null;
   }

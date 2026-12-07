@@ -30,11 +30,35 @@ export const ROW6_API_METHODS: Readonly<Record<string, readonly string[]>> = {
   '/api/storefront/social-proof': ['GET', 'HEAD', 'OPTIONS'],
 };
 
+export const ROW3_EXACT_MACHINE_PATHS = new Set([
+  '/0751d5c882ab3d7c013ecbfe9e624d71.txt',
+  '/ads.txt',
+  '/agent-commerce.json',
+  '/agent-trust.json',
+  '/app-ads.txt',
+  '/apple-app-site-association',
+  '/auth.md',
+  '/auth/confirm',
+  '/blog/feed.xml',
+  '/blog/news-sitemap.xml',
+  '/blog/rss.xml',
+  '/blog/sitemap.xml',
+  '/favicon.ico',
+  '/llms-full.txt',
+  '/llms.txt',
+  '/manifest.webmanifest',
+  '/news-sitemap.xml',
+  '/openapi.json',
+  '/robots.txt',
+  '/sitemap.xml',
+]);
+
 export const ROW7_EXACT_PATHS = new Set([
   '/about',
   '/contact',
   '/faq',
   '/returns',
+  '/search',
   '/shipping',
   '/warranty',
   '/black-friday',
@@ -77,4 +101,54 @@ export function isOriginNextAssetPath(normPath: string): boolean {
     (normPath.startsWith('/_next/static/') &&
       normPath.length > '/_next/static/'.length)
   );
+}
+
+export function isRow3MachineOrMetadataPath(pathname: string): boolean {
+  const lower = pathname.toLowerCase();
+  if (
+    ROW3_EXACT_MACHINE_PATHS.has(lower) ||
+    lower.endsWith('.md') ||
+    METADATA_ICON_PATTERN.test(pathname)
+  ) {
+    return true;
+  }
+  return (
+    lower.startsWith('/.well-known/') ||
+    lower === '/.well-known' ||
+    lower.startsWith('/opengraph-image') ||
+    lower.startsWith('/feeds/') ||
+    lower === '/feeds' ||
+    lower === '/sitemap' ||
+    lower.startsWith('/sitemap/')
+  );
+}
+
+export function isRow7AuthorityOrContentPath(
+  segments: readonly string[]
+): boolean {
+  if (segments.length === 0) return false;
+  const first = (segments[0] ?? '').toLowerCase();
+  const joined = `/${segments.map((s) => s.toLowerCase()).join('/')}`;
+  if (ROW7_EXACT_PATHS.has(joined)) return true;
+  if (
+    first === 'blog' ||
+    first === 'compare' ||
+    first.startsWith('privacy') ||
+    first.startsWith('terms')
+  ) {
+    return true;
+  }
+  if (segments.length >= 2) {
+    const second = (segments[1] ?? '').toLowerCase();
+    if (ROW7_CATEGORY_HUB_SEGMENTS.has(second)) return true;
+  }
+  return false;
+}
+
+export function isRow8StorefrontPath(segments: readonly string[]): boolean {
+  if (segments.length === 0) return true;
+  const first = (segments[0] ?? '').toLowerCase();
+  if (first === 'api' || first.startsWith('_')) return false;
+  if (segments.length === 1 || segments.length === 2) return true;
+  return ROW8_MULTI_SEGMENT_PREFIXES.has(first);
 }

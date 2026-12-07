@@ -105,5 +105,18 @@ describe('resolveAndVerifyBrokerRoutingContext', () => {
         supabase: supabaseWithNewDomain,
       })
     ).rejects.toThrow('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
+
+    // Explicit customDomain: null override also fails closed when authoritative RPC still reports an active domain
+    await expect(
+      resolveAndVerifyBrokerRoutingContext({
+        slugKey: 'routing/slugs/orbit.json',
+        merchantId: MERCHANT_A,
+        merchantSlug: 'orbit',
+        requestedDomain: null,
+        requestedSwitchedAt: undefined,
+        getR2Object: async () => r2Bytes,
+        supabase: supabaseWithNewDomain,
+      })
+    ).rejects.toThrow('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
   });
 });

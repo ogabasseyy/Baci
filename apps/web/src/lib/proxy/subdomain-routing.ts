@@ -148,6 +148,8 @@ async function runSubdomainRoutingInternal(
     });
   if (matchesMainAppRoute(pathname))
     return NextResponse.redirect(new URL(pathname, `https://${ROOT_DOMAIN}`));
+  // Edge storefront Workers serve stateless read-only GET/HEAD routes; state-changing
+  // mutations (POST/PUT/PATCH/DELETE) intentionally stay on `<slug>.usebaci.com` by design.
   if (
     !isLocalhost(hostname) &&
     !pathname.startsWith('/api') &&

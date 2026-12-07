@@ -161,6 +161,47 @@ describe('edge-storefront-routing', () => {
         isMachineOrSitemapPath: true,
       })
     ).toBeNull();
+
+    // Next.js draft-mode cookies, authenticated sessions, RSC router-data, and Markdown negotiation stay on <slug>.usebaci.com
+    const draftReq = new NextRequest('https://orbit.usebaci.com/blog/post', {
+      headers: { cookie: '__prerender_bypass=draft-token' },
+    });
+    expect(
+      buildReversibleEdgeStorefrontRedirect({
+        request: draftReq,
+        subdomain: 'orbit',
+        pathname: '/blog/post',
+        customDomain: 'orbit.example',
+        edgeEnabled: true,
+        isMachineOrSitemapPath: false,
+      })
+    ).toBeNull();
+    const rscReq = new NextRequest('https://orbit.usebaci.com/products/pro', {
+      headers: { rsc: '1' },
+    });
+    expect(
+      buildReversibleEdgeStorefrontRedirect({
+        request: rscReq,
+        subdomain: 'orbit',
+        pathname: '/products/pro',
+        customDomain: null,
+        edgeEnabled: true,
+        isMachineOrSitemapPath: false,
+      })
+    ).toBeNull();
+    const authReq = new NextRequest('https://orbit.usebaci.com/products/pro', {
+      headers: { cookie: 'sb-proj-auth-token=jwt123' },
+    });
+    expect(
+      buildReversibleEdgeStorefrontRedirect({
+        request: authReq,
+        subdomain: 'orbit',
+        pathname: '/products/pro',
+        customDomain: null,
+        edgeEnabled: true,
+        isMachineOrSitemapPath: false,
+      })
+    ).toBeNull();
   });
 
   it('resolves and caches resolve_storefront_edge_routing only when STOREFRONT_EDGE_ROUTING_ENABLED=true', async () => {

@@ -215,6 +215,33 @@ describe('classifyDispatchWaterfall (9-row edge waterfall)', () => {
       action: 'user-worker',
     });
 
+    // Nested blog machine routes, *.md mirrors, and query-dependent listings stay on origin even when claimed
+    expect(
+      cw('GET', '/blog/news-sitemap.xml', 'custom-domain', ['/blog/:postSlug'])
+    ).toEqual({ row: 3, action: 'proxy-origin' });
+    expect(cw('GET', '/about.md', 'custom-domain', ['/about'])).toEqual({
+      row: 3,
+      action: 'proxy-origin',
+    });
+    expect(
+      classifyDispatchWaterfall({
+        method: 'GET',
+        pathname: '/products',
+        hostKind: 'custom-domain',
+        claimedRoutes: ['/products'],
+        searchParams: new URLSearchParams('minPrice=100&maxPrice=200'),
+      })
+    ).toEqual({ row: 7, action: 'proxy-origin' });
+    expect(
+      classifyDispatchWaterfall({
+        method: 'POST',
+        pathname: '/repair',
+        hostKind: 'custom-domain',
+        claimedRoutes: [],
+        hasNextActionHeader: true,
+      })
+    ).toEqual({ row: 7, action: 'proxy-origin' });
+
     // Row 8 & Row 9: Storefront routes vs unknown deep routes
     expect(
       classifyDispatchWaterfall({

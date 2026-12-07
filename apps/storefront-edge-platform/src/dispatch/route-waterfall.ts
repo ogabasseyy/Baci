@@ -1,14 +1,14 @@
+import { isQueryDependentOriginOverride } from './request-overrides';
 import {
   DECLARED_ROOT_ASSET_RE,
   FRAME_ERROR_ASSET_RE,
   isOriginNextAssetPath,
-  METADATA_ICON_PATTERN,
+  isRow3MachineOrMetadataPath,
+  isRow7AuthorityOrContentPath,
+  isRow8StorefrontPath,
   PUBLISHED_DECLARED_ASSET_RE,
   ROW4_COMMERCE_SEGMENTS,
   ROW6_API_METHODS,
-  ROW7_CATEGORY_HUB_SEGMENTS,
-  ROW7_EXACT_PATHS,
-  ROW8_MULTI_SEGMENT_PREFIXES,
 } from './waterfall-patterns';
 
 export type HostKind = 'isolated' | 'preview' | 'custom-domain';
@@ -70,57 +70,6 @@ export function doesManifestClaimPath(
   return false;
 }
 
-function isRow3MachineOrMetadataPath(pathname: string): boolean {
-  if (
-    pathname === '/apple-app-site-association' ||
-    pathname === '/favicon.ico' ||
-    pathname === '/manifest.webmanifest' ||
-    pathname === '/robots.txt' ||
-    pathname === '/sitemap.xml' ||
-    pathname === '/news-sitemap.xml' ||
-    METADATA_ICON_PATTERN.test(pathname)
-  ) {
-    return true;
-  }
-  return (
-    pathname.startsWith('/.well-known/') ||
-    pathname === '/.well-known' ||
-    pathname.startsWith('/opengraph-image') ||
-    pathname.startsWith('/feeds/') ||
-    pathname === '/feeds' ||
-    pathname === '/sitemap' ||
-    pathname.startsWith('/sitemap/')
-  );
-}
-
-function isRow7AuthorityOrContentPath(segments: readonly string[]): boolean {
-  if (segments.length === 0) return false;
-  const first = (segments[0] ?? '').toLowerCase();
-  const joined = `/${segments.map((s) => s.toLowerCase()).join('/')}`;
-  if (ROW7_EXACT_PATHS.has(joined)) return true;
-  if (
-    first === 'blog' ||
-    first === 'compare' ||
-    first.startsWith('privacy') ||
-    first.startsWith('terms')
-  ) {
-    return true;
-  }
-  if (segments.length >= 2) {
-    const second = (segments[1] ?? '').toLowerCase();
-    if (ROW7_CATEGORY_HUB_SEGMENTS.has(second)) return true;
-  }
-  return false;
-}
-
-function isRow8StorefrontPath(segments: readonly string[]): boolean {
-  if (segments.length === 0) return true;
-  const first = (segments[0] ?? '').toLowerCase();
-  if (first === 'api' || first.startsWith('_')) return false;
-  if (segments.length === 1 || segments.length === 2) return true;
-  return ROW8_MULTI_SEGMENT_PREFIXES.has(first);
-}
-
 function classifyGovernedBridgeOrAsset(
   normPath: string,
   method: string,
@@ -168,6 +117,8 @@ export function classifyDispatchWaterfall(input: {
   pathname: string;
   hostKind: HostKind;
   claimedRoutes: readonly string[];
+  searchParams?: URLSearchParams;
+  hasNextActionHeader?: boolean;
 }): WaterfallDecision {
   const method = input.method.toUpperCase();
   const isReadMethod = method === 'GET' || method === 'HEAD';
@@ -236,6 +187,14 @@ export function classifyDispatchWaterfall(input: {
   }
 
   // Row 4: Commerce, account, repair, swap, quiz, wallet -> 307 to <slug>.usebaci.com
+  // (except explicit Next.js Server Action POST /repair which proxies directly to origin)
+  if (
+    input.hasNextActionHeader &&
+    method === 'POST' &&
+    normPath === '/repair'
+  ) {
+    return { row: 7, action: 'proxy-origin' };
+  }
   if (firstSegLower && ROW4_COMMERCE_SEGMENTS.has(firstSegLower)) {
     return { row: 4, action: 'redirect-platform', targetPath: normPath };
   }
@@ -266,7 +225,18 @@ export function classifyDispatchWaterfall(input: {
         };
   }
 
-  // Row 7: Next.js static chunks/images needed by unclaimed origin fallback pages + blog/legal/authority hubs
+  // Row 7: Next.js static chunks/images, MCP/server-action rewrites, and blog/legal/authority hubs
+  if (
+    normPath === '/mcp/sse' ||
+    normPath === '/mcp/messages' ||
+    (normPath === '/analytics/conversion' && method === 'POST') ||
+    (input.hasNextActionHeader &&
+      method === 'POST' &&
+      segments.length === 2 &&
+      firstSegLower === 'blog')
+  ) {
+    return { row: 7, action: 'proxy-origin' };
+  }
   if (isOriginNextAssetPath(normPath)) {
     return isReadMethod
       ? { row: 7, action: 'proxy-origin' }
@@ -276,9 +246,13 @@ export function classifyDispatchWaterfall(input: {
     if (!isReadMethod) {
       return { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
     }
-    return doesManifestClaimPath(normPath, input.claimedRoutes)
-      ? { row: 7, action: 'user-worker' }
-      : { row: 7, action: 'proxy-origin' };
+    if (
+      doesManifestClaimPath(normPath, input.claimedRoutes) &&
+      !isQueryDependentOriginOverride(normPath, segments, input.searchParams)
+    ) {
+      return { row: 7, action: 'user-worker' };
+    }
+    return { row: 7, action: 'proxy-origin' };
   }
 
   // Row 8: Merchant User Worker storefront routes
@@ -286,9 +260,15 @@ export function classifyDispatchWaterfall(input: {
     doesManifestClaimPath(normPath, input.claimedRoutes) ||
     isRow8StorefrontPath(segments)
   ) {
-    return isReadMethod
-      ? { row: 8, action: 'user-worker' }
-      : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
+    if (!isReadMethod) {
+      return { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
+    }
+    if (
+      isQueryDependentOriginOverride(normPath, segments, input.searchParams)
+    ) {
+      return { row: 7, action: 'proxy-origin' };
+    }
+    return { row: 8, action: 'user-worker' };
   }
 
   // Row 9: Terminal 404

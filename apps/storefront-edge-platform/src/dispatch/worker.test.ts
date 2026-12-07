@@ -15,7 +15,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         merchantSlug: 'orbit-gadgets',
         scriptName: 'storefront_orbit_prod',
         buildDigest: DIGEST,
-        claimedRoutes: ['/', '/products/:slug'],
+        claimedRoutes: ['/', '/products/:slug', '/blog/:postSlug'],
         cspAllowlist: {
           scriptOrigins: ['https://www.googletagmanager.com'],
         },
@@ -105,7 +105,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
 
       const homeRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/',
-        { headers: { cookie: 'sb-auth-token=secret' } }
+        { headers: { cookie: 'tracking_session=secret' } }
       );
       expect(homeRes.status).toBe(200);
       expect(homeRes.headers.get('set-cookie')).toBeNull();
@@ -155,7 +155,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         {
           headers: {
             cookie: 'session=secret',
-            authorization: 'Bearer caller-token',
+            'accept-language': 'fr-FR',
             'cf-connecting-ip': '203.0.113.42',
             'x-baci-edge-visitor-ip': '198.51.100.99',
           },
@@ -192,13 +192,12 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         "default-src 'none'"
       );
 
-      // Next.js draft-mode cookie (__prerender_bypass) overrides User Worker and forwards ONLY draft cookies to origin
+      // Next.js draft-mode, Supabase auth sessions, and RSC router-data override User Worker to origin
       const draftRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/',
         {
           headers: {
-            cookie:
-              'sb-auth-token=secret; __prerender_bypass=draft-tok; other=1',
+            cookie: '__prerender_bypass=draft-tok; other=1',
           },
         }
       );
@@ -207,6 +206,30 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(await draftRes.json()).toMatchObject({
         proxiedUrl: 'https://orbit-gadgets.usebaci.com/',
         cookie: '__prerender_bypass=draft-tok',
+      });
+      const authShopperRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/products/orbit-pro',
+        {
+          headers: {
+            cookie: 'sb-proj-auth-token=jwt-tok; tracking=1',
+            authorization: 'Bearer supa-jwt',
+          },
+        }
+      );
+      expect(authShopperRes.headers.get('cache-control')).toBe(
+        'private, no-store'
+      );
+      expect(await authShopperRes.json()).toMatchObject({
+        proxiedUrl: 'https://orbit-gadgets.usebaci.com/products/orbit-pro',
+        cookie: 'sb-proj-auth-token=jwt-tok',
+        auth: 'Bearer supa-jwt',
+      });
+      const rscFlightRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/products/orbit-pro',
+        { headers: { rsc: '1' } }
+      );
+      expect(await rscFlightRes.json()).toMatchObject({
+        proxiedUrl: 'https://orbit-gadgets.usebaci.com/products/orbit-pro',
       });
       const disabledCustomRes = await mf.dispatchFetch(
         'https://disabled.example/products/x',

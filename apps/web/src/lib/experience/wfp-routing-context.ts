@@ -123,7 +123,11 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         ? rpcDom
         : (r2Ctx?.customDomain ?? null);
 
-  if (effectiveDomain !== null && (!hasRpc || rpcDom !== effectiveDomain)) {
+  if (hasRpc) {
+    if (effectiveDomain !== rpcDom) {
+      throw new Error('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
+    }
+  } else if (effectiveDomain !== null) {
     throw new Error('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
   }
 

@@ -125,8 +125,8 @@ export function buildEdgeStorefrontCsp(options: {
   // `allow-same-origin`) inside the `<slug>.usebaci.com` shell and perform catalog/cart/nav
   // solely over `@baci/experience-sdk` MessageChannel `postMessage`; `localStorage` edge-cart
   // tokens apply only to `full-code` mode where `sandbox` is omitted.
-  // `webrtc 'block'` is emitted for defense-in-depth parity with `@baci/storefront-compiler`
-  // while `connect-src` and zero-binding Worker isolation are the enforced egress controls.
+  // Non-standard `webrtc` CSP directives are intentionally omitted; `connect-src` and
+  // zero-binding Worker isolation are the enforced network egress controls.
   return [
     "default-src 'none'",
     ...(options.mode === 'composable' ? ['sandbox allow-scripts'] : []),
@@ -139,7 +139,6 @@ export function buildEdgeStorefrontCsp(options: {
     `frame-ancestors ${frameAncestors}`,
     "frame-src 'none'",
     "worker-src 'none'",
-    "webrtc 'block'",
     "object-src 'none'",
     "base-uri 'none'",
   ].join('; ');

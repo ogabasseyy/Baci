@@ -1,0 +1,230 @@
+const DRAFT_COOKIE_NAMES = new Set([
+  '__prerender_bypass',
+  '__next_preview_data',
+]);
+
+const FILTER_QUERY_KEYS = new Set([
+  'brand',
+  'brands',
+  'color',
+  'colors',
+  'condition',
+  'category',
+  'displaySize',
+  'displayType',
+  'maxPrice',
+  'minPrice',
+  'page',
+  'q',
+  'query',
+  'ram',
+  'search',
+  'simType',
+  'storage',
+  'variantId',
+  'variant_id',
+]);
+
+const MARKDOWN_EXCLUDED_FIRST_SEGMENTS = new Set([
+  'auth.md',
+  'openapi.json',
+  'agent-commerce.json',
+  'agent-trust.json',
+  'llms.txt',
+  'llms-full.txt',
+  'robots.txt',
+  'api',
+  '_next',
+  '_baci',
+  'assets',
+  'published',
+  '.well-known',
+]);
+
+export function isSupabaseAuthCookieName(cookieName: string): boolean {
+  const normalized = cookieName.toLowerCase();
+  return (
+    normalized === 'supabase-auth-token' ||
+    normalized.startsWith('supabase-auth-token.') ||
+    (normalized.startsWith('sb-') &&
+      normalized.includes('auth-token') &&
+      !normalized.endsWith('-code-verifier'))
+  );
+}
+
+export interface OriginForwardedCredentials {
+  cookieHeader: string | null;
+  authorizationHeader: string | null;
+  supabaseAuthTokenHeader: string | null;
+  hasDraftCookie: boolean;
+  hasAuthSession: boolean;
+}
+
+function sanitizeSingleHeaderValue(raw: string | null): string | null {
+  if (!raw || raw.length > 8_192 || /[\r\n\0]/.test(raw)) return null;
+  const trimmed = raw.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+export function extractOriginForwardedCredentials(
+  headers: Headers
+): OriginForwardedCredentials {
+  const rawCookie = headers.get('cookie');
+  const pairs: string[] = [];
+  let hasDraftCookie = false;
+  let hasAuthCookie = false;
+
+  if (rawCookie && rawCookie.length <= 8_192) {
+    for (const part of rawCookie.split(';')) {
+      const trimmed = part.trim();
+      const eq = trimmed.indexOf('=');
+      if (eq <= 0) continue;
+      const name = trimmed.slice(0, eq).trim();
+      const val = trimmed.slice(eq + 1).trim();
+      if (!val || /[\r\n\0]/.test(val)) continue;
+      if (DRAFT_COOKIE_NAMES.has(name)) {
+        hasDraftCookie = true;
+        pairs.push(`${name}=${val}`);
+      } else if (isSupabaseAuthCookieName(name)) {
+        hasAuthCookie = true;
+        pairs.push(`${name}=${val}`);
+      }
+    }
+  }
+
+  const authorizationHeader = sanitizeSingleHeaderValue(
+    headers.get('authorization')
+  );
+  const supabaseAuthTokenHeader = sanitizeSingleHeaderValue(
+    headers.get('x-supabase-auth-token')
+  );
+
+  return {
+    cookieHeader: pairs.length > 0 ? pairs.join('; ') : null,
+    authorizationHeader,
+    supabaseAuthTokenHeader,
+    hasDraftCookie,
+    hasAuthSession:
+      hasAuthCookie ||
+      authorizationHeader !== null ||
+      supabaseAuthTokenHeader !== null,
+  };
+}
+
+export function isQueryDependentOriginOverride(
+  normPath: string,
+  segments: readonly string[],
+  searchParams?: URLSearchParams
+): boolean {
+  if (!searchParams || searchParams.size === 0) return false;
+  let hasNonBucketQuery = false;
+  let hasFilterQuery = false;
+  for (const key of searchParams.keys()) {
+    if (key !== '__baci_metadata_cache_bucket') {
+      hasNonBucketQuery = true;
+    }
+    if (FILTER_QUERY_KEYS.has(key)) {
+      hasFilterQuery = true;
+    }
+  }
+  if (!hasNonBucketQuery) return false;
+
+  const first = (segments[0] ?? '').toLowerCase();
+  const second = (segments[1] ?? '').toLowerCase();
+
+  // Compare hubs and PDPs proxy to origin on any query parameter except internal cache bucket
+  if (
+    normPath === '/compare' ||
+    (segments.length === 2 && second === 'compare') ||
+    (segments.length === 2 && first === 'products' && Boolean(second)) ||
+    (segments.length === 2 &&
+      first !== 'blog' &&
+      first !== 'pages' &&
+      Boolean(first) &&
+      Boolean(second))
+  ) {
+    return true;
+  }
+
+  // Blog, search, products root, and 1-segment category listings proxy on filter query keys
+  if (
+    normPath === '/blog' ||
+    (segments.length === 3 &&
+      first === 'blog' &&
+      (second === 'author' || second === 'category')) ||
+    normPath === '/products' ||
+    normPath === '/search' ||
+    (segments.length === 1 &&
+      Boolean(first) &&
+      first !== 'about' &&
+      first !== 'contact' &&
+      first !== 'faq' &&
+      first !== 'returns' &&
+      first !== 'shipping' &&
+      first !== 'warranty' &&
+      !first.startsWith('privacy') &&
+      !first.startsWith('terms'))
+  ) {
+    return hasFilterQuery;
+  }
+
+  return false;
+}
+
+export function shouldOverrideUserWorkerToOrigin(input: {
+  method: string;
+  normPath: string;
+  segments: readonly string[];
+  headers: Headers;
+  isPreview: boolean;
+  credentials: OriginForwardedCredentials;
+}): boolean {
+  const upper = input.method.toUpperCase();
+  if (input.isPreview || (upper !== 'GET' && upper !== 'HEAD')) {
+    return false;
+  }
+  if (
+    input.normPath === '/_baci/catalog' ||
+    input.normPath.startsWith('/_baci/assets/')
+  ) {
+    return false;
+  }
+
+  if (input.credentials.hasDraftCookie || input.credentials.hasAuthSession) {
+    return true;
+  }
+
+  // Next.js App Router Flight / prefetch requests expect RSC payload from origin
+  if (
+    input.headers.get('rsc') === '1' ||
+    input.headers.has('next-router-prefetch') ||
+    input.headers.has('next-router-state-tree')
+  ) {
+    return true;
+  }
+
+  // Markdown content negotiation (Accept: text/markdown)
+  const firstLower = (input.segments[0] ?? '').toLowerCase();
+  if (
+    (input.normPath === '/' ||
+      !MARKDOWN_EXCLUDED_FIRST_SEGMENTS.has(firstLower)) &&
+    input.headers.get('accept')?.toLowerCase().includes('text/markdown')
+  ) {
+    return true;
+  }
+
+  // Locale-sensitive blog post rendering (/blog/:postSlug with Accept-Language)
+  const secondLower = (input.segments[1] ?? '').toLowerCase();
+  if (
+    input.segments.length === 2 &&
+    firstLower === 'blog' &&
+    secondLower &&
+    secondLower !== 'author' &&
+    secondLower !== 'category' &&
+    input.headers.get('accept-language')?.trim()
+  ) {
+    return true;
+  }
+
+  return false;
+}

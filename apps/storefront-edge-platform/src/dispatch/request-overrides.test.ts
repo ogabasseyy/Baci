@@ -1,0 +1,123 @@
+import { describe, expect, it } from 'vitest';
+import {
+  extractOriginForwardedCredentials,
+  isQueryDependentOriginOverride,
+  isSupabaseAuthCookieName,
+  shouldOverrideUserWorkerToOrigin,
+} from './request-overrides';
+
+describe('request-overrides (frozen inventory request & query parity)', () => {
+  it('recognizes Supabase auth session cookies while ignoring PKCE code-verifier and unrelated cookies', () => {
+    expect(isSupabaseAuthCookieName('supabase-auth-token')).toBe(true);
+    expect(isSupabaseAuthCookieName('sb-projectref-auth-token.0')).toBe(true);
+    expect(
+      isSupabaseAuthCookieName('sb-projectref-auth-token-code-verifier')
+    ).toBe(false);
+    expect(isSupabaseAuthCookieName('_ga')).toBe(false);
+
+    const creds = extractOriginForwardedCredentials(
+      new Headers({
+        cookie:
+          '_ga=1; sb-proj-auth-token=jwt123; __prerender_bypass=draft1; sb-proj-auth-token-code-verifier=pkce',
+      })
+    );
+    expect(creds.hasDraftCookie).toBe(true);
+    expect(creds.hasAuthSession).toBe(true);
+    expect(creds.cookieHeader).toBe(
+      'sb-proj-auth-token=jwt123; __prerender_bypass=draft1'
+    );
+  });
+
+  it('overrides User Worker for router-data, auth hints, Accept: text/markdown, and localized /blog/:postSlug', () => {
+    const emptyCreds = extractOriginForwardedCredentials(new Headers());
+    expect(
+      shouldOverrideUserWorkerToOrigin({
+        method: 'GET',
+        normPath: '/products/phone',
+        segments: ['products', 'phone'],
+        headers: new Headers({ rsc: '1' }),
+        isPreview: false,
+        credentials: emptyCreds,
+      })
+    ).toBe(true);
+
+    expect(
+      shouldOverrideUserWorkerToOrigin({
+        method: 'GET',
+        normPath: '/products/phone',
+        segments: ['products', 'phone'],
+        headers: new Headers({ accept: 'text/markdown, text/html;q=0.8' }),
+        isPreview: false,
+        credentials: emptyCreds,
+      })
+    ).toBe(true);
+
+    expect(
+      shouldOverrideUserWorkerToOrigin({
+        method: 'GET',
+        normPath: '/blog/launch-notes',
+        segments: ['blog', 'launch-notes'],
+        headers: new Headers({ 'accept-language': 'fr-FR,fr;q=0.9' }),
+        isPreview: false,
+        credentials: emptyCreds,
+      })
+    ).toBe(true);
+
+    const authHeaderCreds = extractOriginForwardedCredentials(
+      new Headers({ authorization: 'Bearer supa-jwt' })
+    );
+    expect(
+      shouldOverrideUserWorkerToOrigin({
+        method: 'GET',
+        normPath: '/',
+        segments: [],
+        headers: new Headers({ authorization: 'Bearer supa-jwt' }),
+        isPreview: false,
+        credentials: authHeaderCreds,
+      })
+    ).toBe(true);
+
+    // Never overrides internal /_baci/catalog or preview hosts
+    expect(
+      shouldOverrideUserWorkerToOrigin({
+        method: 'GET',
+        normPath: '/_baci/catalog',
+        segments: ['_baci', 'catalog'],
+        headers: new Headers({ rsc: '1', 'accept-language': 'en-US' }),
+        isPreview: false,
+        credentials: authHeaderCreds,
+      })
+    ).toBe(false);
+  });
+
+  it('detects query-dependent listing filters and PDP/compare query parameters', () => {
+    expect(
+      isQueryDependentOriginOverride(
+        '/products',
+        ['products'],
+        new URLSearchParams('minPrice=100&maxPrice=200')
+      )
+    ).toBe(true);
+    expect(
+      isQueryDependentOriginOverride(
+        '/products',
+        ['products'],
+        new URLSearchParams('utm_source=ig')
+      )
+    ).toBe(false);
+    expect(
+      isQueryDependentOriginOverride(
+        '/products/iphone-17',
+        ['products', 'iphone-17'],
+        new URLSearchParams('variantId=v1')
+      )
+    ).toBe(true);
+    expect(
+      isQueryDependentOriginOverride(
+        '/products/iphone-17',
+        ['products', 'iphone-17'],
+        new URLSearchParams('__baci_metadata_cache_bucket=1')
+      )
+    ).toBe(false);
+  });
+});

@@ -263,7 +263,11 @@ describe('cross-pillar storefront_brand_settings integration', () => {
       ),
     ]) {
       expect(response.status).toBe(404);
-      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Cache-Control')).toBe(
+        'no-store, max-age=0, must-revalidate'
+      );
+      expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
       expect(response.headers.get('Vary')).toBe('Accept');
     }
   });
@@ -302,7 +306,13 @@ describe('cross-pillar storefront_brand_settings integration', () => {
         ),
       ]) {
         expect(response.status).toBe(404);
-        expect(response.headers.get('Cache-Control')).toBe('no-store');
+        expect(response.headers.get('Cache-Control')).toBe(
+          'no-store, max-age=0, must-revalidate'
+        );
+        expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
+        expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe(
+          'no-store'
+        );
       }
     }
 
@@ -326,9 +336,6 @@ describe('cross-pillar storefront_brand_settings integration', () => {
       await getAgentSkillMarkdown(
         req('/.well-known/agent-skills/baci-storefront/SKILL.md')
       ),
-      await getOAuthProtectedResource(
-        req('/.well-known/oauth-protected-resource')
-      ),
     ]) {
       expect(response.status).toBe(200);
       expect(response.headers.get('Cache-Control')).toContain('no-store');
@@ -336,6 +343,47 @@ describe('cross-pillar storefront_brand_settings integration', () => {
       expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
       expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
     }
+
+    const nonAgenticOAuth = await getOAuthProtectedResource(
+      req('/.well-known/oauth-protected-resource')
+    );
+    expect(nonAgenticOAuth.status).toBe(404);
+    expect(nonAgenticOAuth.headers.get('Cache-Control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(nonAgenticOAuth.headers.get('CDN-Cache-Control')).toBe('no-store');
+    expect(nonAgenticOAuth.headers.get('Vercel-CDN-Cache-Control')).toBe(
+      'no-store'
+    );
+
+    vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
+      hostname: 'ogabassey.com',
+      isOgabasseyHost: true,
+      isStorefrontHost: true,
+      lookupFailed: false,
+      merchant: createMerchant({
+        slug: 'ogabassey',
+        business_name: 'Ogabassey',
+        is_published: true,
+        storefront_brand_settings: { allow_agent_discovery: true },
+      }),
+    });
+    const agenticOAuth = await getOAuthProtectedResource(
+      new Request(
+        'https://ogabassey.com/.well-known/oauth-protected-resource',
+        {
+          headers: { host: 'ogabassey.com' },
+        }
+      )
+    );
+    expect(agenticOAuth.status).toBe(200);
+    expect(agenticOAuth.headers.get('Cache-Control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(agenticOAuth.headers.get('CDN-Cache-Control')).toBe('no-store');
+    expect(agenticOAuth.headers.get('Vercel-CDN-Cache-Control')).toBe(
+      'no-store'
+    );
   });
 
   it('does not leak Lagos address onto third-party merchants using the Ogabassey template', () => {

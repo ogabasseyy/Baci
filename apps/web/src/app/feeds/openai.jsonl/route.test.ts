@@ -80,8 +80,9 @@ describe('GET /feeds/openai.jsonl', () => {
       'public, s-maxage=300, stale-while-revalidate=3600'
     );
     expect(response.headers.get('ratelimit-limit')).toBe('100');
-    expect(response.headers.get('ratelimit-remaining')).toBe('99');
-    expect(response.headers.get('ratelimit-reset')).toBe('60');
+    expect(response.headers.get('ratelimit-policy')).toBe('100;w=60');
+    expect(response.headers.get('ratelimit-remaining')).toBeNull();
+    expect(response.headers.get('ratelimit-reset')).toBeNull();
     expect(mockResolveStorefrontMerchantFromRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         rootDomain: 'usebaci.com',

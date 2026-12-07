@@ -27,7 +27,15 @@ export async function GET(request: Request) {
 
     return NextResponse.json(
       { error: merchantResolution.error },
-      { status: merchantResolution.status }
+      {
+        status: merchantResolution.status,
+        headers: {
+          ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+          ...(merchantResolution.status === 404
+            ? { 'X-Robots-Tag': 'noindex, noarchive' }
+            : {}),
+        },
+      }
     );
   }
 
@@ -46,7 +54,13 @@ export async function GET(request: Request) {
   if (!hasAcpServices(profile)) {
     return NextResponse.json(
       { error: 'ACP discovery is not enabled for this storefront' },
-      { status: 404 }
+      {
+        status: 404,
+        headers: {
+          ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+          'X-Robots-Tag': 'noindex, noarchive',
+        },
+      }
     );
   }
 

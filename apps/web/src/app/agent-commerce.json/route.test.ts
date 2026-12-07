@@ -297,6 +297,12 @@ describe('GET /agent-commerce.json', () => {
     const body = await response.json();
 
     expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive');
     expect(body.error).toBe(
       'Agent commerce manifest is only available on storefront hosts'
     );
@@ -312,6 +318,11 @@ describe('GET /agent-commerce.json', () => {
     const body = await response.json();
 
     expect(response.status).toBe(400);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(body.error).toBe('Invalid storefront host');
     expect(mockGetMerchantByIdentifier).not.toHaveBeenCalled();
   });
@@ -332,6 +343,12 @@ describe('GET /agent-commerce.json', () => {
       const body = await response.json();
 
       expect(response.status).toBe(500);
+      expect(response.headers.get('cache-control')).toBe(
+        'no-store, max-age=0, must-revalidate'
+      );
+      expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+      expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+      expect(response.headers.get('x-robots-tag')).toBeNull();
       expect(body.error).toBe('Failed to build agent commerce manifest');
     } finally {
       errorSpy.mockRestore();

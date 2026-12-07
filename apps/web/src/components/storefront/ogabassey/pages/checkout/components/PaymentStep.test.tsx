@@ -12,7 +12,7 @@ import type { PaymentMethod, PaymentTab } from '../types';
 
 vi.mock('./DeferredPaymentOptionsPanel', async () => {
   const { DeferredPaymentOptionsPanel } = await import(
-    './PaymentStep.test-support'
+    './DeferredPaymentOptionsPanel.test-support'
   );
   return { DeferredPaymentOptionsPanel };
 });

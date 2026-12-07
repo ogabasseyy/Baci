@@ -1,7 +1,5 @@
-import type { ComponentProps } from 'react';
 import { vi } from 'vitest';
 import type { PaymentMethod, PaymentTab } from '../types';
-import { PaymentOptionsPanel } from './PaymentOptionsPanel';
 
 export type StepName = 'contact' | 'delivery' | 'payment';
 
@@ -21,13 +19,6 @@ export interface FeatureSettings {
   klump_min_amount?: number | string | null;
   klump_max_amount?: number | string | null;
   wallet_paystack_dva_enabled?: boolean;
-}
-
-/** Synchronous stand-in for `DeferredPaymentOptionsPanel` used by `PaymentStep` tests. */
-export function DeferredPaymentOptionsPanel(
-  props: ComponentProps<typeof PaymentOptionsPanel>
-) {
-  return <PaymentOptionsPanel {...props} />;
 }
 
 /** Builds fresh default `PaymentStep` props for each suite instance. */

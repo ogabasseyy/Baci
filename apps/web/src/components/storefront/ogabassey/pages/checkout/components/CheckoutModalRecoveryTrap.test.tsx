@@ -60,9 +60,10 @@ describe('CheckoutModalRecoveryTrap', () => {
     expect(onDismiss).toHaveBeenCalledOnce();
   });
 
-  it('prevents Tab escape even when no focusable controls exist inside', () => {
+  it('prevents Tab escape and moves focus into the container when no focusable controls exist inside', () => {
     render(<TrapHarness empty />);
     const outside = screen.getByRole('button', { name: 'Outside control' });
+    const dialog = screen.getByRole('dialog', { name: 'Trap' });
     outside.focus();
     const tabEvent = new KeyboardEvent('keydown', {
       key: 'Tab',
@@ -70,6 +71,7 @@ describe('CheckoutModalRecoveryTrap', () => {
     });
     document.dispatchEvent(tabEvent);
     expect(tabEvent.defaultPrevented).toBe(true);
+    expect(dialog).toHaveFocus();
   });
 
   it('moves Shift+Tab from a focused modal container to the last focusable control', () => {

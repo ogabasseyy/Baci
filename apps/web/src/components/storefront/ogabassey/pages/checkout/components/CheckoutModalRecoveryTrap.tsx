@@ -32,6 +32,9 @@ export function CheckoutModalRecoveryTrap({
       );
       if (focusable.length === 0) {
         event.preventDefault();
+        if (!container.contains(document.activeElement)) {
+          container.focus();
+        }
         return;
       }
 

@@ -1,6 +1,6 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { createRef, useState } from 'react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ModalOpenerFocusContext } from './modal-opener-focus-context';
 import { useDeferredModalLoadingLifecycle } from './use-deferred-modal-loading-lifecycle';
 
@@ -43,5 +43,35 @@ describe('useDeferredModalLoadingLifecycle', () => {
     expect(opener).toHaveFocus();
 
     opener.remove();
+  });
+
+  it('restores opener focus when parent unmounts the loading fallback asynchronously after dismiss', () => {
+    vi.useFakeTimers();
+    try {
+      const opener = document.createElement('button');
+      document.body.append(opener);
+      opener.focus();
+
+      function DelayedDismissContainer() {
+        const [open, setOpen] = useState(true);
+        const handleDismiss = () => {
+          window.setTimeout(() => setOpen(false), 10);
+        };
+        return open ? <LifecycleHarness onDismiss={handleDismiss} /> : null;
+      }
+
+      render(<DelayedDismissContainer />);
+      expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+      act(() => {
+        vi.advanceTimersByTime(10);
+      });
+      expect(opener).toHaveFocus();
+
+      opener.remove();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

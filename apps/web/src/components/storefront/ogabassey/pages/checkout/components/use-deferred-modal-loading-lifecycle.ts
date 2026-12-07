@@ -11,7 +11,6 @@ export function useDeferredModalLoadingLifecycle(onDismiss?: () => void) {
   const sharedOpenerRef = useContext(ModalOpenerFocusContext);
   const capturedOpenerRef = useRef(false);
   const dismissRequestedRef = useRef(false);
-  const dismissResetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!capturedOpenerRef.current) {
@@ -30,10 +29,6 @@ export function useDeferredModalLoadingLifecycle(onDismiss?: () => void) {
     }
     (cancelButtonRef.current ?? dialogRef.current)?.focus();
     return () => {
-      if (dismissResetTimerRef.current !== null) {
-        window.clearTimeout(dismissResetTimerRef.current);
-        dismissResetTimerRef.current = null;
-      }
       const opener = sharedOpenerRef?.current?.isConnected
         ? sharedOpenerRef.current
         : previousFocusRef.current;
@@ -46,13 +41,6 @@ export function useDeferredModalLoadingLifecycle(onDismiss?: () => void) {
   const handleDismiss = onDismiss
     ? () => {
         dismissRequestedRef.current = true;
-        if (dismissResetTimerRef.current !== null) {
-          window.clearTimeout(dismissResetTimerRef.current);
-        }
-        dismissResetTimerRef.current = window.setTimeout(() => {
-          dismissResetTimerRef.current = null;
-          dismissRequestedRef.current = false;
-        }, 0);
         onDismiss();
       }
     : undefined;

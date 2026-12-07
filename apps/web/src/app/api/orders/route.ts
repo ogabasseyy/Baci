@@ -2744,6 +2744,16 @@ export async function POST(request: NextRequest) {
       });
     } catch (error) {
       if (error instanceof PayForMeLinkPersistenceError) {
+        if (error.code === 'PAYMENT_RAIL_LOCKED') {
+          return NextResponse.json(
+            {
+              error:
+                'An active payment is already in progress for this order. Complete it or start a fresh checkout.',
+              code: 'PAYMENT_METHOD_LOCKED',
+            },
+            { status: 409 }
+          );
+        }
         return NextResponse.json(
           {
             error:
@@ -3538,7 +3548,10 @@ export async function POST(request: NextRequest) {
             ...order,
             currency: orderCurrency,
             ...(persistedPayForMeLink
-              ? { pay_for_me_token: persistedPayForMeLink.token }
+              ? {
+                  payment_method: 'payforme',
+                  pay_for_me_token: persistedPayForMeLink.token,
+                }
               : {}),
           };
 

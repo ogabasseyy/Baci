@@ -94,6 +94,20 @@ export function PayForMePageClient({
                   This order has been cancelled and no longer requires payment.
                 </p>
               </div>
+            ) : data.is_expired && state.verifyingStatus === 'verifying' ? (
+              <div role="status" className="py-10 text-center space-y-3">
+                <Loader2
+                  className="mx-auto size-10 animate-spin text-store-primary"
+                  aria-hidden="true"
+                />
+                <h2 className="text-xl font-bold text-store-background-text">
+                  Confirming Your Payment
+                </h2>
+                <p className="text-sm text-store-background-text/70">
+                  Checking the status of your submitted payment. Please keep
+                  this page open for a moment.
+                </p>
+              </div>
             ) : data.is_expired ? (
               <div className="py-10 text-center space-y-3">
                 <AlertCircle
@@ -107,6 +121,14 @@ export function PayForMePageClient({
                   This link has expired. Ask {data.requester_display_name} to
                   create a new Pay for Me request.
                 </p>
+                {state.errorMessage && (
+                  <p
+                    role="alert"
+                    className="mx-auto max-w-md rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+                  >
+                    {state.errorMessage}
+                  </p>
+                )}
               </div>
             ) : (
               <form onSubmit={state.submitPayment} className="space-y-6">

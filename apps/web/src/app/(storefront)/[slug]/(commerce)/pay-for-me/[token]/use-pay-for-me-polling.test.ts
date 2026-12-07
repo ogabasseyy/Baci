@@ -144,4 +144,51 @@ describe('usePayForMePolling', () => {
       expect.objectContaining({ is_paid: true, payment_status: 'paid' })
     );
   });
+
+  it('continues verifying an existing reference even after the share link has expired', async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/verify')) {
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({ success: true, status: 'success' }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: async () => ({
+          ...sampleData,
+          is_expired: true,
+          is_paid: true,
+          payment_status: 'paid',
+        }),
+      });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    const onRefresh = vi.fn();
+
+    renderHook(() =>
+      usePayForMePolling({
+        data: { ...sampleData, is_expired: true },
+        initialReference: 'REF-POST-EXPIRY',
+        verifyingStatus: 'verifying',
+        activeDva: null,
+        activeCrypto: null,
+        onRefresh,
+        onVerificationFailed: vi.fn(),
+      })
+    );
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining('/verify?reference=REF-POST-EXPIRY')
+    );
+    expect(onRefresh).toHaveBeenCalledWith(
+      expect.objectContaining({ is_paid: true, payment_status: 'paid' })
+    );
+  });
 });

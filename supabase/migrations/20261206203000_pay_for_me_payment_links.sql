@@ -499,6 +499,10 @@ BEGIN
     RETURN;
   END IF;
 
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('baci_order_payment:' || p_order_id::text, 0)
+  );
+
   SELECT
     o.id,
     o.merchant_id,
@@ -557,18 +561,49 @@ BEGIN
     RETURN;
   END IF;
 
-  IF pg_catalog.lower(pg_catalog.btrim(COALESCE(v_order.payment_method, ''))) <> 'payforme'
-     OR v_order.cancelled_at IS NOT NULL
+  IF v_order.cancelled_at IS NOT NULL
      OR pg_catalog.lower(COALESCE(v_order.shipping_status, '')) IN ('cancelled', 'canceled')
-     OR pg_catalog.lower(COALESCE(v_order.payment_status, 'unpaid')) IN (
-       'paid',
-       'bnpl_approved',
-       'refunded',
-       'cancelled',
-       'canceled'
-     )
+     OR pg_catalog.lower(COALESCE(v_order.payment_status, 'unpaid')) NOT IN ('unpaid', 'pending')
      OR v_order.created_at < pg_catalog.now() - INTERVAL '10 minutes' THEN
     RETURN;
+  END IF;
+
+  -- Allow an idempotent checkout replay that switched from another untouched
+  -- payment method to Pay for Me within the 10-minute creation window, while
+  -- rejecting orders that already started another payment rail.
+  IF pg_catalog.lower(pg_catalog.btrim(COALESCE(v_order.payment_method, ''))) <> 'payforme' THEN
+    IF pg_catalog.lower(pg_catalog.btrim(COALESCE(v_order.payment_method, ''))) IN ('oxygen', 'credit_direct')
+       OR EXISTS (
+         SELECT 1
+         FROM public.transactions t
+         WHERE t.order_id = v_order.id
+           AND t.transaction_type = 'payment'
+           AND t.status IN ('pending', 'completed')
+       )
+       OR EXISTS (
+         SELECT 1
+         FROM public.order_payment_accounts opa
+         WHERE opa.order_id = v_order.id
+       )
+       OR EXISTS (
+         SELECT 1
+         FROM public.oxygen_workflows w
+         WHERE w.order_id = v_order.id
+       )
+       OR EXISTS (
+         SELECT 1
+         FROM public.credit_direct_checkout_tokens cd
+         WHERE cd.order_id = v_order.id
+           AND cd.consumed_at IS NOT NULL
+       ) THEN
+      RAISE EXCEPTION 'order_payment_rail_locked';
+    END IF;
+
+    UPDATE public.orders
+    SET
+      payment_method = 'payforme',
+      updated_at = pg_catalog.now()
+    WHERE id = v_order.id;
   END IF;
 
   v_display_name := private.format_pay_for_me_display_name(v_order.customer_name);
@@ -2908,7 +2943,15 @@ BEGIN
     IF v_updated = v_def THEN
       RAISE EXCEPTION 'Expected borrower customer_id predicate replacement in %', v_fn;
     END IF;
-    IF v_updated ~ '\mo1?\.customer_id\M' THEN
+    IF pg_catalog.replace(
+      pg_catalog.replace(
+        v_updated,
+        'oxygen_private.order_borrower_customer_id(o1.id, o1.customer_id)',
+        ''
+      ),
+      'oxygen_private.order_borrower_customer_id(o.id, o.customer_id)',
+      ''
+    ) ~ '\mo1?\.customer_id\M' THEN
       RAISE EXCEPTION 'Unexpected non-predicate o.customer_id reference in %', v_fn;
     END IF;
     EXECUTE v_updated;

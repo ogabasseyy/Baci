@@ -21,6 +21,7 @@ DECLARE
   v_order_cancelled_dva_id uuid := 'c9000000-0000-4000-8000-000000000035';
   v_order_cd_race_id uuid := 'c9000000-0000-4000-8000-000000000036';
   v_order_dva_id uuid := 'c9000000-0000-4000-8000-000000000037';
+  v_order_switch_id uuid := 'c9000000-0000-4000-8000-000000000038';
   v_slug text := 'pfm-test-store';
   v_tracking_full text := 'trk_pfm_full_000000000000000001';
   v_tracking_oxygen text := 'trk_pfm_oxy_000000000000000002';
@@ -37,6 +38,8 @@ DECLARE
   v_link_cancelled record;
   v_link_cd_race record;
   v_link_dva record;
+  v_link_switched record;
+  v_switched_method text;
   v_cd_race_token record;
   v_race_method text;
   v_rls_count integer;
@@ -174,15 +177,39 @@ BEGIN
     (v_order_crypto_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-005', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 160000, 0, 160000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_crypto),
     (v_order_cancelled_dva_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-006', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 140000, 0, 140000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cancelled),
     (v_order_cd_race_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-007', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 175000, 0, 175000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_cd_race),
-    (v_order_dva_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-008', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 150000, 0, 150000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_dva);
+    (v_order_dva_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-008', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 150000, 0, 150000, 'NGN', 'unpaid', 'pending', 'payforme', v_tracking_dva),
+    (v_order_switch_id, v_merchant_id, v_requester_customer_id, 'ORD-PFM-009', 'Bassey Okon', 'requester@pfm.test', '+2348011111111', 80000, 0, 80000, 'NGN', 'unpaid', 'pending', 'paystack', 'trk_pfm_switch_clean_0000000009');
 
-  -- 1. Creating link for non-payforme order returns no rows.
-  IF EXISTS (
-    SELECT 1 FROM public.create_storefront_pay_for_me_link(
+  -- Attach a pending transaction to v_order_non_pfm_id to prove an order with an
+  -- active competing payment rail cannot switch to Pay for Me on replay.
+  INSERT INTO public.transactions (
+    merchant_id, order_id, transaction_type, amount, currency, status,
+    gateway, gateway_reference
+  ) VALUES (
+    v_merchant_id, v_order_non_pfm_id, 'payment', 50000, 'NGN', 'pending',
+    'paystack', 'BAC-PFM-NON-PFM-LOCK-001'
+  );
+
+  -- 1. Creating link for a non-payforme order with an active payment rail raises order_payment_rail_locked,
+  -- while an untouched unpaid order replayed with Pay for Me transitions cleanly to payforme.
+  BEGIN
+    PERFORM * FROM public.create_storefront_pay_for_me_link(
       v_order_non_pfm_id, v_merchant_id, 'trk_non_pfm_00000000000003', 'Friend', 'f@pfm.test', 'Note'
-    )
-  ) THEN
-    RAISE EXCEPTION 'Non-payforme order created a Pay for Me link';
+    );
+    RAISE EXCEPTION 'Locked non-payforme order created a Pay for Me link';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'order_payment_rail_locked' THEN RAISE; END IF;
+  END;
+
+  SELECT * INTO v_link_switched
+  FROM public.create_storefront_pay_for_me_link(
+    v_order_switch_id, v_merchant_id, 'trk_pfm_switch_clean_0000000009', 'Friend', NULL, NULL
+  );
+  SELECT o.payment_method INTO v_switched_method
+  FROM public.orders o WHERE o.id = v_order_switch_id;
+  IF v_link_switched.token IS NULL OR v_switched_method <> 'payforme' THEN
+    RAISE EXCEPTION 'Expected untouched replayed order to transition to payforme (method=%, token=%)',
+      v_switched_method, v_link_switched.token;
   END IF;
 
   -- 2. Create Pay for Me link + verify idempotent replay returns same token.

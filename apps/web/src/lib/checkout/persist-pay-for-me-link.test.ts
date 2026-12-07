@@ -103,4 +103,24 @@ describe('persistPayForMeLink', () => {
     expect(rpc).toHaveBeenCalledTimes(2);
     expect(result?.token).toBe('pfm_abcdef0123456789abcdef0123456789');
   });
+
+  it('fails fast with PAYMENT_RAIL_LOCKED without retrying when a replayed order already started another payment rail', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: { message: 'order_payment_rail_locked' },
+    });
+    await expect(
+      persistPayForMeLink({
+        supabase: { rpc } as never,
+        orderId: 'order-1',
+        merchantId: 'merchant-1',
+        trackingToken: 'trk_123',
+        effectivePaymentMethod: 'payforme',
+      })
+    ).rejects.toMatchObject({
+      name: 'PayForMeLinkPersistenceError',
+      code: 'PAYMENT_RAIL_LOCKED',
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
 });

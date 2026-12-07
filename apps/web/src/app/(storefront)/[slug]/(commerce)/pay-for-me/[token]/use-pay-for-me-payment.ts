@@ -59,7 +59,11 @@ export function usePayForMePayment({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [verifyingStatus, setVerifyingStatus] = useState<
     'idle' | 'verifying' | 'failed'
-  >(initialReference && !initialData.is_paid ? 'verifying' : 'idle');
+  >(
+    initialReference && !initialData.is_paid && !initialData.is_cancelled
+      ? 'verifying'
+      : 'idle'
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
   const [pollingPaused, setPollingPaused] = useState(false);
@@ -71,7 +75,12 @@ export function usePayForMePayment({
     if ('pending_crypto_payment' in next) {
       setActiveCrypto(next.pending_crypto_payment ?? null);
     }
-    if (next.is_paid || next.is_cancelled || next.is_expired) {
+    if (
+      next.is_paid ||
+      next.is_cancelled ||
+      (next.is_expired &&
+        !(initialReference && verifyingStatus === 'verifying'))
+    ) {
       setVerifyingStatus('idle');
       setPollingPaused(false);
     }

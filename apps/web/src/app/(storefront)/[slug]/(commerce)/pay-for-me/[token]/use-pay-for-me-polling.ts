@@ -97,7 +97,11 @@ export function usePayForMePolling({
   const dvaExpiresAt = activeDva?.expires_at ?? null;
 
   useEffect(() => {
-    if (data.is_paid || data.is_cancelled || data.is_expired) return;
+    const verifyingReturn = Boolean(
+      initialReference && verifyingStatus === 'verifying'
+    );
+    if (data.is_paid || data.is_cancelled) return;
+    if (data.is_expired && !verifyingReturn) return;
     const shouldPoll =
       verifyingStatus === 'verifying' ||
       hasActiveDva ||
@@ -154,7 +158,7 @@ export function usePayForMePolling({
           settled =
             effectiveNext.is_paid ||
             effectiveNext.is_cancelled ||
-            effectiveNext.is_expired;
+            (effectiveNext.is_expired && !verifyingReturn);
           onRefreshRef.current(effectiveNext);
         }
       } catch {

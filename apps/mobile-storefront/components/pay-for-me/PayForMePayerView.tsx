@@ -56,7 +56,7 @@ export function PayForMePayerView({
   );
   const [pollAfterCreditDirect, setPollAfterCreditDirect] = useState(false);
   const [verifyingReference, setVerifyingReference] = useState<string | null>(
-    initialReference && !data.is_paid && !data.is_cancelled && !data.is_expired
+    initialReference && !data.is_paid && !data.is_cancelled
       ? initialReference
       : null
   );
@@ -76,12 +76,7 @@ export function PayForMePayerView({
     setActiveCrypto(data.pending_crypto_payment ?? null);
     if (initialReference !== lastInitialRef.current) {
       lastInitialRef.current = initialReference;
-      if (
-        initialReference &&
-        !data.is_paid &&
-        !data.is_cancelled &&
-        !data.is_expired
-      ) {
+      if (initialReference && !data.is_paid && !data.is_cancelled) {
         setVerifyingReference(initialReference);
       }
     }
@@ -114,12 +109,12 @@ export function PayForMePayerView({
     token: liveData.token,
     merchantSlug: liveData.merchant.slug,
     enabled:
-      isActionable &&
-      (Boolean(activeDva) ||
-        Boolean(activeCrypto) ||
-        pollAfterCreditDirect ||
-        liveData.payment_status === 'bnpl_pending' ||
-        isVerifyingPayment),
+      (!liveData.is_paid && !liveData.is_cancelled && isVerifyingPayment) ||
+      (isActionable &&
+        (Boolean(activeDva) ||
+          Boolean(activeCrypto) ||
+          pollAfterCreditDirect ||
+          liveData.payment_status === 'bnpl_pending')),
     verifyingReference,
     dvaExpiresAt: activeDva?.expires_at ?? null,
     pollCycle,
@@ -132,7 +127,11 @@ export function PayForMePayerView({
       if ('pending_crypto_payment' in next) {
         setActiveCrypto(next.pending_crypto_payment ?? null);
       }
-      if (next.is_paid || next.is_cancelled || next.is_expired) {
+      if (
+        next.is_paid ||
+        next.is_cancelled ||
+        (next.is_expired && !verifyingReference)
+      ) {
         setVerifyingReference(null);
         setPollingPaused(false);
       }
@@ -229,6 +228,8 @@ export function PayForMePayerView({
         colors={colors}
         data={liveData}
         amountText={amountText}
+        verifyingPayment={isVerifyingPayment}
+        errorMessage={errorMessage}
       />
 
       {isActionable ? (

@@ -114,7 +114,7 @@ export function useMobilePayForMePolling(params: {
           settled =
             effectiveNext.is_paid ||
             effectiveNext.is_cancelled ||
-            effectiveNext.is_expired;
+            (effectiveNext.is_expired && !verifyingReference);
           onUpdateRef.current(effectiveNext);
         }
       } catch {

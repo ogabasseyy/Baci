@@ -650,4 +650,40 @@ describe('PayForMePayerView', () => {
     });
     expect(useAuthStore.getState().customer?.id).toBe('cust-new-1');
   });
+
+  it('keeps verifying a callback reference even when the share link has already expired', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ success: true, status: 'success' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => ({
+          ...sampleData,
+          is_expired: true,
+          is_paid: true,
+          payment_status: 'paid',
+        }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={{ ...sampleData, is_expired: true }}
+        initialReference="BAC-EXPIRED-CB"
+        onRefresh={jest.fn()}
+      />
+    );
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining('/verify?reference=BAC-EXPIRED-CB')
+      );
+      expect(screen.getByText('Payment Completed')).toBeTruthy();
+    });
+  });
 });

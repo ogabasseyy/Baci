@@ -14,10 +14,14 @@ export function PayForMeOrderSummary({
   colors,
   data,
   amountText,
+  verifyingPayment = false,
+  errorMessage = null,
 }: {
   colors: ThemeColors;
   data: MobilePayForMeRequest;
   amountText: string;
+  verifyingPayment?: boolean;
+  errorMessage?: string | null;
 }) {
   return (
     <>
@@ -96,6 +100,22 @@ export function PayForMeOrderSummary({
             already been paid.
           </Text>
         </View>
+      ) : data.is_expired && verifyingPayment ? (
+        <View
+          style={[
+            styles.card,
+            styles.centerCard,
+            { backgroundColor: colors.card, borderColor: colors.border },
+          ]}
+        >
+          <Ionicons name="time-outline" size={44} color={BRAND.primary} />
+          <Text style={[styles.heading, { color: colors.text }]}>
+            Confirming Your Payment
+          </Text>
+          <Text style={[styles.centerText, { color: colors.textSecondary }]}>
+            Checking the status of your submitted payment. Please wait a moment.
+          </Text>
+        </View>
       ) : data.is_cancelled || data.is_expired ? (
         <View
           style={[
@@ -113,6 +133,14 @@ export function PayForMeOrderSummary({
               ? 'This order has been cancelled and no longer requires payment.'
               : `This link has expired. Ask ${data.requester_display_name} to send a new Pay for Me link.`}
           </Text>
+          {!data.is_cancelled && errorMessage ? (
+            <Text
+              accessibilityRole="alert"
+              style={[styles.centerText, { color: colors.error, marginTop: 4 }]}
+            >
+              {errorMessage}
+            </Text>
+          ) : null}
         </View>
       ) : null}
     </>

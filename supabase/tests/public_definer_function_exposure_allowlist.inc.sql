@@ -290,6 +290,8 @@ SELECT * FROM (VALUES
    'Pay for Me verification snapshot; opaque link token + gateway reference verified in the body, read-only PII-free projection'),
   ('public.flag_pay_for_me_payment_provider_confirmed(text,text,jsonb)',
    'Pay for Me verification wedge-sweep marker; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
+  ('public.mark_pay_for_me_payment_failed(text,text,text,jsonb)',
+   'Pay for Me terminal failed-attempt retirement; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.issue_pay_for_me_credit_direct_token(text,text,text)',
    'Pay for Me Credit Direct capability token issuer; opaque link token verified in the body, server-derived net payable'),
   ('public.record_pay_for_me_credit_direct_client_completion(text,text,text,text)',

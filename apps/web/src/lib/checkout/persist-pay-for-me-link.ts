@@ -2,10 +2,20 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import type { PayForMeOrderDetailsInput } from '@/schemas/pay-for-me';
 
+export type PayForMeLinkPersistenceErrorCode =
+  | 'LINK_UNAVAILABLE'
+  | 'PAYMENT_RAIL_LOCKED';
+
 export class PayForMeLinkPersistenceError extends Error {
-  constructor(message = 'Failed to persist Pay for Me payment link') {
+  readonly code: PayForMeLinkPersistenceErrorCode;
+
+  constructor(
+    message = 'Failed to persist Pay for Me payment link',
+    code: PayForMeLinkPersistenceErrorCode = 'LINK_UNAVAILABLE'
+  ) {
     super(message);
     this.name = 'PayForMeLinkPersistenceError';
+    this.code = code;
   }
 }
 
@@ -53,6 +63,12 @@ export async function persistPayForMeLink(params: {
       );
 
       if (error) {
+        if (error.message?.includes('order_payment_rail_locked')) {
+          throw new PayForMeLinkPersistenceError(
+            error.message,
+            'PAYMENT_RAIL_LOCKED'
+          );
+        }
         lastFailure = error.message;
         logger.error({
           message: 'Failed to create Pay for Me link',
@@ -102,6 +118,9 @@ export async function persistPayForMeLink(params: {
         note: typeof typed.note === 'string' ? typed.note : null,
       };
     } catch (error) {
+      if (error instanceof PayForMeLinkPersistenceError) {
+        throw error;
+      }
       lastFailure = error instanceof Error ? error.message : String(error);
       logger.error({
         message: 'Unexpected error creating Pay for Me link',

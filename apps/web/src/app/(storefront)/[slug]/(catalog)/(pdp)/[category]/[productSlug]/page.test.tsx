@@ -134,7 +134,10 @@ const {
     (...args: unknown[]) => Record<string, unknown>[]
   >(() => []),
   mockOgabasseyPdpProductResourceHints: vi.fn<
-    (props: { src: string | null | undefined }) => null
+    (props: {
+      src: string | null | undefined;
+      omitCdnPreconnect?: boolean;
+    }) => null
   >(() => null),
   mockOgabasseyPdpSemanticSections: vi.fn<(props: unknown) => void>(),
   mockOgabasseyPdpStaticResourceHints: vi.fn<() => void>(),
@@ -397,9 +400,11 @@ vi.mock(
   () => ({
     OgabasseyPdpProductResourceHints: (props: {
       src: string | null | undefined;
+      omitCdnPreconnect?: boolean;
     }) => mockOgabasseyPdpProductResourceHints(props),
     preloadOgabasseyPdpProductResources: (props: {
       src: string | null | undefined;
+      omitCdnPreconnect?: boolean;
     }) => mockOgabasseyPdpProductResourceHints(props),
   })
 );
@@ -2303,6 +2308,7 @@ describe('[category]/[productSlug] page render', () => {
     expect(productImageElement).not.toHaveAttribute('priority');
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
       src: productImage,
+      omitCdnPreconnect: true,
     });
   });
 
@@ -3162,6 +3168,7 @@ describe('[category]/[productSlug] page render', () => {
     ]);
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
       src: variantProductImage,
+      omitCdnPreconnect: true,
     });
 
     resolveMerchant?.(ogabasseyMerchant);
@@ -3169,6 +3176,7 @@ describe('[category]/[productSlug] page render', () => {
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
       src: variantProductImage,
+      omitCdnPreconnect: true,
     });
     expect(routeEvents).toEqual([
       `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
@@ -3430,6 +3438,7 @@ describe('[category]/[productSlug] page render', () => {
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
       src: delayedProductImage,
+      omitCdnPreconnect: true,
     });
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledTimes(1);
     expect(routeEvents).toEqual([

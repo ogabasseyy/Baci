@@ -46,6 +46,7 @@
     "BACI_ORIGIN_URL": "https://usebaci.com",
     "BACI_PLATFORM_ROOT_DOMAIN": "usebaci.com",
     "BACI_ISOLATED_STORE_DOMAIN": "mybaci.store",
-    "BACI_PREVIEW_DOMAIN": "baci-preview.com"
+    "BACI_PREVIEW_DOMAIN": "baci-preview.com",
+    "SUPABASE_URL": "https://placeholder.supabase.co"
   }
 }

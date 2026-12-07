@@ -178,6 +178,29 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
           new Response('upstream fail', { status: 503 })) as typeof fetch,
       })
     ).rejects.toThrow('WFP_UPLOAD_AND_AUDIT_FAILED_503');
+
+    // Records failure audit row when R2 release-asset upload rejects after WfP upload succeeds
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: mockSupabase,
+        fetchImpl: mockFetch as typeof fetch,
+        uploadReleaseAsset: async () => {
+          throw new Error('R2 network error');
+        },
+      })
+    ).rejects.toThrow('WFP_ASSET_UPLOAD_FAILED');
+    expect(auditRows[auditRows.length - 1]).toMatchObject({
+      status: 'failure',
+      action: 'storefront_worker_prod_deploy',
+    });
     expect(auditRows[0]).toMatchObject({
       user_id: ACTOR_ID,
       merchant_id: MERCHANT_ID,

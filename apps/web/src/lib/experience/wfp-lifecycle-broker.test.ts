@@ -63,7 +63,19 @@ describe('createWfpExperienceBroker', () => {
     const r2Objects = new Map<string, string>();
     const auditActions: string[] = [];
 
+    let activeCustomDomain: string | null = 'orbit.example';
+    let activeSwitchedAt: string | null = '2026-12-06T00:00:00Z';
     const mockSupabase = {
+      rpc: async () => ({
+        data: [
+          {
+            custom_domain: activeCustomDomain,
+            edge_enabled: true,
+            edge_switched_at: activeSwitchedAt,
+          },
+        ],
+        error: null,
+      }),
       from: () => ({
         insert: async (row: { action: string }) => {
           auditActions.push(row.action);
@@ -155,14 +167,14 @@ describe('createWfpExperienceBroker', () => {
     expect(domainDescriptor.claimedRoutes).toEqual(['/']);
     expect(domainDescriptor.edgeSwitchedAt).toBe('2026-12-06T00:00:00.000Z');
 
-    // Switching custom domain deletes the superseded domain descriptor and honors renewed edgeSwitchedAt
+    // Switching custom domain (already updated in Supabase before promotion) deletes the superseded R2 domain descriptor
+    activeCustomDomain = 'orbit-next.example';
+    activeSwitchedAt = '2026-12-15T00:00:00Z';
     await broker.promoteConfirmedRelease({
       action: 'publish',
       actorUserId: ACTOR_ID,
       merchantId: MERCHANT_ID,
       merchantSlug: 'orbit-gadgets',
-      customDomain: 'orbit-next.example',
-      edgeSwitchedAt: '2026-12-15T00:00:00Z',
       declaredAssets: [
         {
           assetId: 'hero-banner',
@@ -211,6 +223,23 @@ describe('createWfpExperienceBroker', () => {
       'storefront_worker_rollback',
       'storefront_worker_prod_deploy',
     ]);
+
+    // Unpublish retires both slug and custom-domain R2 descriptors and writes storefront_worker_unpublish audit
+    activeCustomDomain = null;
+    const unpublished = await broker.unpublishProductionRelease({
+      actorUserId: ACTOR_ID,
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      supabase: mockSupabase,
+    });
+    expect(unpublished.retiredKeys).toEqual([
+      'routing/domains/orbit-next.example.json',
+      'routing/slugs/orbit-gadgets.json',
+    ]);
+    expect(r2Objects.has('routing/slugs/orbit-gadgets.json')).toBe(false);
+    expect(r2Objects.has('routing/domains/orbit-next.example.json')).toBe(
+      false
+    );
 
     // Failed custom-domain lookup aborts rollback before mutating routing descriptors
     const brokerWithoutR2Read = createWfpExperienceBroker({

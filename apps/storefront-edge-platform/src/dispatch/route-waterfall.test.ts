@@ -200,14 +200,20 @@ describe('classifyDispatchWaterfall (9-row edge waterfall)', () => {
         claimedRoutes: [],
       })
     ).toEqual({ row: 7, action: 'proxy-origin' });
+    expect(cw('GET', '/about', 'custom-domain', ['/about'])).toEqual({
+      row: 7,
+      action: 'user-worker',
+    });
+    expect(cw('GET', '/pages/about', 'custom-domain')).toEqual({
+      row: 7,
+      action: 'proxy-origin',
+    });
     expect(
-      classifyDispatchWaterfall({
-        method: 'GET',
-        pathname: '/about',
-        hostKind: 'custom-domain',
-        claimedRoutes: ['/about'],
-      })
-    ).toEqual({ row: 7, action: 'user-worker' });
+      cw('GET', '/pages/about', 'custom-domain', ['/pages/about'])
+    ).toEqual({
+      row: 7,
+      action: 'user-worker',
+    });
 
     // Row 8 & Row 9: Storefront routes vs unknown deep routes
     expect(

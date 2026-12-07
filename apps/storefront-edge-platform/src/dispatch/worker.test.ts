@@ -184,7 +184,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         'https://orbit-gadgets.usebaci.com/checkout?step=shipping'
       );
       expect(checkoutRes.headers.get('clear-site-data')).toBe(
-        '"storage", "executionContexts"'
+        '"cache", "executionContexts"'
       );
 
       // Row 5: Unclaimed /cart -> 307 to <slug>.usebaci.com/cart

@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  extractVerifiedReleaseIdentity,
   resolveVerifiedClaimedRoutes,
   type VerifiedWorkerRelease,
 } from './verify-worker-release';
@@ -9,14 +10,17 @@ import {
   type WfpDeployRequest,
   type WfpDeployResult,
 } from './wfp-deployer';
+import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 
 export interface WfpTenantDescriptorPayload {
   merchantId: string;
   merchantSlug: string;
+  mode?: 'composable' | 'full-code';
   scriptName: string;
   buildDigest: string;
   claimedRoutes: readonly string[];
   customDomain?: string | null;
+  frameAncestorOrigins?: readonly string[];
   cspAllowlist?: {
     scriptOrigins: readonly string[];
     connectOrigins: readonly string[];
@@ -68,81 +72,12 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
   const previewDomain = deps.previewDomain ?? 'baci-preview.com';
   const isolatedStoreDomain = deps.isolatedStoreDomain ?? 'mybaci.store';
   const enc = new TextEncoder();
-  const dec = new TextDecoder();
   const writeJsonObject = (key: string, value: unknown) =>
     deps.putR2Object(
       key,
       enc.encode(JSON.stringify(value)),
       'application/json; charset=utf-8'
     );
-
-  const normalizeIsoTimestamp = (val: unknown): string | null => {
-    if (typeof val !== 'string' || !val.trim()) return null;
-    const ms = Date.parse(val);
-    return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
-  };
-  const resolveExistingRoutingContext = async (
-    slugKey: string,
-    merchantSlug: string,
-    supabase: SupabaseClient
-  ): Promise<{
-    customDomain: string | null;
-    edgeSwitchedAt: string | null;
-  }> => {
-    let r2Ctx: {
-      customDomain: string | null;
-      edgeSwitchedAt: string | null;
-    } | null = null;
-    if (deps.getR2Object) {
-      const bytes = await deps.getR2Object(slugKey);
-      if (bytes === null) {
-        r2Ctx = { customDomain: null, edgeSwitchedAt: null };
-      } else {
-        let root: unknown;
-        try {
-          root = JSON.parse(dec.decode(bytes));
-        } catch {
-          throw new Error('WFP_CORRUPT_R2_ROUTING_DESCRIPTOR');
-        }
-        if (!root || typeof root !== 'object' || Array.isArray(root)) {
-          throw new Error('WFP_CORRUPT_R2_ROUTING_DESCRIPTOR');
-        }
-        const rec = root as Record<string, unknown>;
-        const rawDom =
-          typeof rec.customDomain === 'string'
-            ? rec.customDomain.trim().toLowerCase()
-            : '';
-        r2Ctx = {
-          customDomain: rawDom || null,
-          edgeSwitchedAt: normalizeIsoTimestamp(rec.edgeSwitchedAt),
-        };
-      }
-    }
-    if (typeof supabase.rpc === 'function') {
-      const { data, error } = await supabase.rpc(
-        'resolve_storefront_edge_routing',
-        { p_slug: merchantSlug }
-      );
-      if (error) throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
-      const row = (Array.isArray(data) ? data[0] : data) as Record<
-        string,
-        unknown
-      > | null;
-      const rpcDom =
-        typeof row?.custom_domain === 'string'
-          ? row.custom_domain.trim().toLowerCase()
-          : '';
-      return {
-        customDomain: rpcDom || r2Ctx?.customDomain || null,
-        edgeSwitchedAt:
-          normalizeIsoTimestamp(row?.edge_switched_at) ??
-          r2Ctx?.edgeSwitchedAt ??
-          null,
-      };
-    }
-    if (r2Ctx) return r2Ctx;
-    throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_UNAVAILABLE');
-  };
 
   return {
     async deployPreviewBuild(input: {
@@ -158,6 +93,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         input.release,
         input.claimedRoutes
       );
+      const identity = extractVerifiedReleaseIdentity(input.release);
       const deployed = await deployStorefrontWorkerToWfp({
         accountId: deps.accountId,
         environment: 'preview',
@@ -181,9 +117,11 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       const descriptor: WfpTenantDescriptorPayload = {
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
+        mode: identity?.mode ?? 'full-code',
         scriptName: deployed.scriptName,
         buildDigest: deployed.buildDigest,
         claimedRoutes,
+        frameAncestorOrigins: identity?.frameAncestorOrigins,
         cspAllowlist: input.release.cspGovernance.allowlist,
         edgeSwitchedAt: null,
       };
@@ -217,32 +155,24 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         input.release,
         input.claimedRoutes
       );
+      const identity = extractVerifiedReleaseIdentity(input.release);
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
-      const existingCtx =
-        input.customDomain === undefined ||
-        typeof input.supabase.rpc === 'function' ||
-        deps.getR2Object
-          ? await resolveExistingRoutingContext(
-              slugKey,
-              input.merchantSlug,
-              input.supabase
-            )
-          : { customDomain: null, edgeSwitchedAt: null };
-      const effectiveDomain =
-        input.customDomain !== undefined
-          ? input.customDomain?.trim().toLowerCase() || null
-          : existingCtx.customDomain;
+      const { effectiveDomain, previousR2Domain, effectiveSwitchedAt } =
+        await resolveAndVerifyBrokerRoutingContext({
+          slugKey,
+          merchantSlug: input.merchantSlug,
+          requestedDomain: input.customDomain,
+          requestedSwitchedAt: input.edgeSwitchedAt,
+          getR2Object: deps.getR2Object,
+          supabase: input.supabase,
+        });
       if (
-        existingCtx.customDomain &&
-        existingCtx.customDomain !== effectiveDomain &&
+        previousR2Domain &&
+        previousR2Domain !== effectiveDomain &&
         !deps.deleteR2Object
       ) {
         throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
       }
-      const effectiveSwitchedAt =
-        input.edgeSwitchedAt !== undefined
-          ? normalizeIsoTimestamp(input.edgeSwitchedAt)
-          : existingCtx.edgeSwitchedAt;
 
       const deployed = await deployStorefrontWorkerToWfp({
         accountId: deps.accountId,
@@ -263,30 +193,29 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       const descriptor: WfpTenantDescriptorPayload = {
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
+        mode: identity?.mode ?? 'full-code',
         scriptName: deployed.scriptName,
         buildDigest: deployed.buildDigest,
         claimedRoutes,
         customDomain: effectiveDomain,
+        frameAncestorOrigins: identity?.frameAncestorOrigins,
         cspAllowlist: input.release.cspGovernance.allowlist,
         edgeSwitchedAt: effectiveSwitchedAt,
       };
 
       const routingKeys = [slugKey];
       await writeJsonObject(slugKey, descriptor);
-
       if (effectiveDomain) {
         const domainKey = `routing/domains/${effectiveDomain}.json`;
         await writeJsonObject(domainKey, descriptor);
         routingKeys.push(domainKey);
       }
       if (
-        existingCtx.customDomain &&
-        existingCtx.customDomain !== effectiveDomain &&
+        previousR2Domain &&
+        previousR2Domain !== effectiveDomain &&
         deps.deleteR2Object
       ) {
-        await deps.deleteR2Object(
-          `routing/domains/${existingCtx.customDomain}.json`
-        );
+        await deps.deleteR2Object(`routing/domains/${previousR2Domain}.json`);
       }
 
       return {
@@ -294,6 +223,47 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         isolatedOrigin: `https://${input.merchantSlug}.${isolatedStoreDomain}`,
         routingKeys,
       };
+    },
+
+    async unpublishProductionRelease(input: {
+      actorUserId: string;
+      merchantId: string;
+      merchantSlug: string;
+      supabase: SupabaseClient;
+    }): Promise<{ retiredKeys: string[] }> {
+      if (!deps.deleteR2Object || !deps.getR2Object) {
+        throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
+      }
+      const slugKey = `routing/slugs/${input.merchantSlug}.json`;
+      const { previousR2Domain } = await resolveAndVerifyBrokerRoutingContext({
+        slugKey,
+        merchantSlug: input.merchantSlug,
+        requestedDomain: null,
+        requestedSwitchedAt: null,
+        getR2Object: deps.getR2Object,
+        supabase: input.supabase,
+      });
+      const retiredKeys: string[] = [];
+      if (previousR2Domain) {
+        const domainKey = `routing/domains/${previousR2Domain}.json`;
+        await deps.deleteR2Object(domainKey);
+        retiredKeys.push(domainKey);
+      }
+      await deps.deleteR2Object(slugKey);
+      retiredKeys.push(slugKey);
+      const auditInsert = await input.supabase.from('audit_logs').insert({
+        user_id: input.actorUserId,
+        merchant_id: input.merchantId,
+        action: 'storefront_worker_unpublish',
+        resource_type: 'storefront_worker',
+        resource_id: input.merchantSlug,
+        changes: { retiredKeys, merchantSlug: input.merchantSlug },
+        status: 'success',
+      });
+      if (auditInsert.error) {
+        throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
+      }
+      return { retiredKeys };
     },
   };
 }

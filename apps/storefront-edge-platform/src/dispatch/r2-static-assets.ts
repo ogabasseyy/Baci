@@ -64,6 +64,37 @@ export function terminalResponse(
   return new Response(body, { status, headers });
 }
 
+const SW_TOMBSTONE_JS =
+  "self.addEventListener('install',()=>self.skipWaiting());\n" +
+  "self.addEventListener('activate',(e)=>e.waitUntil(self.registration.unregister()" +
+  ".then(()=>self.clients.matchAll({type:'window'})).then((cs)=>{for(const c of cs)c.navigate(c.url);})));";
+
+export function maybeServeEarlySwTombstone(
+  pathname: string,
+  method: string,
+  isPreview: boolean
+): Response | null {
+  if (isPreview) return null;
+  const norm =
+    pathname.length > 1 && pathname.endsWith('/')
+      ? pathname.replace(/\/{2,}/g, '/').slice(0, -1)
+      : pathname.replace(/\/{2,}/g, '/') || '/';
+  if (norm !== '/sw.js' && norm !== '/service-worker.js') return null;
+  const upper = method.toUpperCase();
+  if (upper !== 'GET' && upper !== 'HEAD') {
+    return terminalResponse(405, false, 'GET, HEAD');
+  }
+  return new Response(upper === 'HEAD' ? null : SW_TOMBSTONE_JS, {
+    status: 200,
+    headers: {
+      'content-type': 'application/javascript; charset=utf-8',
+      'cache-control': 'no-store',
+      'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+      'x-content-type-options': 'nosniff',
+    },
+  });
+}
+
 export async function readBoundedRequestBody(
   request: Request,
   maxBytes = 262_144

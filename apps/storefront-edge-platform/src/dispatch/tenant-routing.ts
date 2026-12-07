@@ -10,10 +10,12 @@ const UUID_PATTERN =
 export interface TenantEdgeDescriptor {
   merchantId: string;
   merchantSlug: string;
+  mode?: 'composable' | 'full-code';
   scriptName: string;
   buildDigest: string;
   claimedRoutes: readonly string[];
   customDomain?: string | null;
+  frameAncestorOrigins?: readonly string[];
   cspAllowlist?: EdgeCspAllowlist;
   edgeSwitchedAtMs: number | null;
 }
@@ -165,14 +167,21 @@ export function validateTenantEdgeDescriptor(
     typeof rec.customDomain === 'string' && rec.customDomain.trim()
       ? rec.customDomain.trim().toLowerCase()
       : null;
+  const frameAncestorOrigins = Array.isArray(rec.frameAncestorOrigins)
+    ? rec.frameAncestorOrigins.filter(
+        (x): x is string => typeof x === 'string' && x.startsWith('https://')
+      )
+    : undefined;
 
   return {
     merchantId,
     merchantSlug,
+    mode: rec.mode === 'composable' ? 'composable' : 'full-code',
     scriptName,
     buildDigest,
     claimedRoutes,
     customDomain,
+    frameAncestorOrigins,
     cspAllowlist,
     edgeSwitchedAtMs,
   };

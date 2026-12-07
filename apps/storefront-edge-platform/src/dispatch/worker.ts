@@ -3,7 +3,9 @@ import {
   applyGovernedWorkerResponseHeaders,
   buildEdgeStorefrontCsp,
 } from './csp-policy';
+import { verifyProductionEdgeServingState } from './publication-gate';
 import {
+  maybeServeEarlySwTombstone,
   readBoundedRequestBody,
   serveR2StaticAsset,
   terminalResponse,
@@ -17,14 +19,10 @@ import {
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
-const SW_TOMBSTONE_JS =
-  "self.addEventListener('install',()=>self.skipWaiting());\n" +
-  "self.addEventListener('activate',(e)=>e.waitUntil(self.registration.unregister()" +
-  ".then(()=>self.clients.matchAll({type:'window'})).then((cs)=>{for(const c of cs)c.navigate(c.url);})));";
-
 export interface DispatchExtendedEnv extends Env {
   TENANT_MANIFEST_JSON?: string;
   EDGE_PROXY_SHARED_SECRET?: string;
+  SUPABASE_ANON_KEY?: string;
 }
 
 function governedBadGatewayResponse(
@@ -44,7 +42,7 @@ export default {
   async fetch(
     request: Request,
     env: DispatchExtendedEnv,
-    _ctx: ExecutionContext
+    ctx: ExecutionContext
   ): Promise<Response> {
     if (
       !env.BACI_ORIGIN_URL ||
@@ -61,6 +59,14 @@ export default {
     });
     if (!hostParsed) return terminalResponse(404, false);
     const isPreview = hostParsed.hostKind === 'preview';
+    // Serve Service Worker tombstones ahead of descriptor/publication checks so disabled/unpublished
+    // hosts still unregister stale SWs instead of failing SW script update redirects.
+    const earlyTombstone = maybeServeEarlySwTombstone(
+      url.pathname,
+      request.method,
+      isPreview
+    );
+    if (earlyTombstone) return earlyTombstone;
 
     let tenant: TenantEdgeDescriptor | null;
     try {
@@ -77,6 +83,34 @@ export default {
     }
     if (!tenant) return terminalResponse(404, isPreview);
 
+    const servingState = await verifyProductionEdgeServingState({
+      supabaseUrl: env.SUPABASE_URL,
+      supabaseAnonKey: env.SUPABASE_ANON_KEY,
+      hasInlineManifest: Boolean(env.TENANT_MANIFEST_JSON),
+      tenant,
+      lookup: hostParsed,
+      signal: request.signal,
+      ctx,
+    });
+    if (servingState === 'unpublished') {
+      return terminalResponse(404, false);
+    }
+    if (servingState === 'unavailable') {
+      return terminalResponse(502, false);
+    }
+    if (servingState === 'disabled') {
+      return new Response(null, {
+        status: 307,
+        headers: {
+          location: `https://${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${url.pathname}${url.search}`,
+          'cache-control': 'private, no-store',
+          'content-security-policy':
+            "default-src 'none'; frame-ancestors 'none'",
+          'x-content-type-options': 'nosniff',
+        },
+      });
+    }
+
     const decision = classifyDispatchWaterfall({
       method: request.method,
       pathname: url.pathname,
@@ -85,19 +119,7 @@ export default {
     });
 
     if (decision.action === 'sw-tombstone') {
-      return new Response(
-        request.method.toUpperCase() === 'HEAD' ? null : SW_TOMBSTONE_JS,
-        {
-          status: 200,
-          headers: {
-            'content-type': 'application/javascript; charset=utf-8',
-            'cache-control': 'no-store',
-            'content-security-policy':
-              "default-src 'none'; frame-ancestors 'none'",
-            'x-content-type-options': 'nosniff',
-          },
-        }
-      );
+      return terminalResponse(404, isPreview);
     }
 
     if (decision.action === 'r2-asset') {
@@ -131,22 +153,26 @@ export default {
         'x-content-type-options': 'nosniff',
       });
       const nowMs = Date.now();
+      // Omit "storage" on active edge origins because full-code storefronts persist
+      // their bearer cart session in localStorage (packages/experience-sdk/src/edge-cart-storage.ts).
       if (
         tenant.edgeSwitchedAtMs !== null &&
         nowMs >= tenant.edgeSwitchedAtMs &&
         nowMs < tenant.edgeSwitchedAtMs + SEVEN_DAYS_MS
       ) {
-        headers.set('clear-site-data', '"storage", "executionContexts"');
+        headers.set('clear-site-data', '"cache", "executionContexts"');
       }
       return new Response(null, { status: 307, headers });
     }
 
     const cspHeader = buildEdgeStorefrontCsp({
       merchantSlug: tenant.merchantSlug,
+      mode: tenant.mode,
       platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
       isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
       requestOrigin: url.origin,
       cspAllowlist: tenant.cspAllowlist,
+      frameAncestorOrigins: tenant.frameAncestorOrigins,
     });
 
     if (decision.action === 'proxy-origin') {
@@ -194,6 +220,10 @@ export default {
         );
         return applyGovernedOriginResponseHeaders(originRes, {
           cspHeader,
+          merchantSlug: tenant.merchantSlug,
+          platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
+          isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
+          previewDomain: env.BACI_PREVIEW_DOMAIN,
           isPreview,
         });
       } catch (err) {

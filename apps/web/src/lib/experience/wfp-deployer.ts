@@ -193,8 +193,8 @@ export async function deployStorefrontWorkerToWfp(
         ? 'storefront_worker_prod_deploy'
         : 'storefront_worker_preview_deploy';
 
-  if (!cfRes.ok) {
-    const failAudit = await input.supabase.from('audit_logs').insert({
+  const writeAudit = (status: 'success' | 'failure', errorMessage?: string) =>
+    input.supabase.from('audit_logs').insert({
       user_id: input.actorUserId,
       merchant_id: input.merchantId,
       action: auditAction,
@@ -204,10 +204,17 @@ export async function deployStorefrontWorkerToWfp(
         environment: input.environment,
         namespace,
         buildDigest: verified.buildDigest,
+        ...(status === 'success' ? { merchantSlug: input.merchantSlug } : {}),
       },
-      status: 'failure',
-      error_message: `Cloudflare WfP upload failed with HTTP ${cfRes.status}`,
+      status,
+      ...(errorMessage ? { error_message: errorMessage } : {}),
     });
+
+  if (!cfRes.ok) {
+    const failAudit = await writeAudit(
+      'failure',
+      `Cloudflare WfP upload failed with HTTP ${cfRes.status}`
+    );
     if (failAudit.error) {
       throw new Error(`WFP_UPLOAD_AND_AUDIT_FAILED_${cfRes.status}`);
     }
@@ -216,62 +223,58 @@ export async function deployStorefrontWorkerToWfp(
 
   // Upload R2 release assets (plus content-addressed bundles/ index for production promotions) only after WfP upload succeeds.
   if (input.uploadReleaseAsset) {
-    const enc = new TextEncoder();
-    const clientBytes = enc.encode(verified.clientCode);
-    const cssBytes = enc.encode(verified.cssCode);
-    const clientRel = verified.assets.clientAssetPath.replace(
-      /^\/_baci\/assets\//,
-      ''
-    );
-    const cssRel = verified.assets.cssAssetPath.replace(
-      /^\/_baci\/assets\//,
-      ''
-    );
-    await input.uploadReleaseAsset(
-      `releases/${input.merchantId}/${verified.buildDigest}/assets/${clientRel}`,
-      clientBytes,
-      'application/javascript; charset=utf-8'
-    );
-    await input.uploadReleaseAsset(
-      `releases/${input.merchantId}/${verified.buildDigest}/assets/${cssRel}`,
-      cssBytes,
-      'text/css; charset=utf-8'
-    );
-    if (input.environment === 'production') {
+    try {
+      const enc = new TextEncoder();
+      const clientBytes = enc.encode(verified.clientCode);
+      const cssBytes = enc.encode(verified.cssCode);
+      const clientRel = verified.assets.clientAssetPath.slice(
+        '/_baci/assets/'.length
+      );
+      const cssRel = verified.assets.cssAssetPath.slice(
+        '/_baci/assets/'.length
+      );
       await input.uploadReleaseAsset(
-        `releases/${input.merchantId}/bundles/${clientRel}`,
+        `releases/${input.merchantId}/${verified.buildDigest}/assets/${clientRel}`,
         clientBytes,
         'application/javascript; charset=utf-8'
       );
       await input.uploadReleaseAsset(
-        `releases/${input.merchantId}/bundles/${cssRel}`,
+        `releases/${input.merchantId}/${verified.buildDigest}/assets/${cssRel}`,
         cssBytes,
         'text/css; charset=utf-8'
       );
-    }
-    for (const item of validatedDeclaredAssets) {
-      await input.uploadReleaseAsset(
-        `releases/${input.merchantId}/${verified.buildDigest}/assets/declared/${item.assetId}`,
-        item.bytes,
-        item.baseMime
+      if (input.environment === 'production') {
+        await input.uploadReleaseAsset(
+          `releases/${input.merchantId}/bundles/${clientRel}`,
+          clientBytes,
+          'application/javascript; charset=utf-8'
+        );
+        await input.uploadReleaseAsset(
+          `releases/${input.merchantId}/bundles/${cssRel}`,
+          cssBytes,
+          'text/css; charset=utf-8'
+        );
+      }
+      for (const item of validatedDeclaredAssets) {
+        await input.uploadReleaseAsset(
+          `releases/${input.merchantId}/${verified.buildDigest}/assets/declared/${item.assetId}`,
+          item.bytes,
+          item.baseMime
+        );
+      }
+    } catch {
+      const assetFailAudit = await writeAudit(
+        'failure',
+        'R2 release asset upload failed after Cloudflare WfP upload'
       );
+      if (assetFailAudit.error) {
+        throw new Error('WFP_ASSET_UPLOAD_AND_AUDIT_FAILED');
+      }
+      throw new Error('WFP_ASSET_UPLOAD_FAILED');
     }
   }
 
-  const auditInsert = await input.supabase.from('audit_logs').insert({
-    user_id: input.actorUserId,
-    merchant_id: input.merchantId,
-    action: auditAction,
-    resource_type: 'storefront_worker',
-    resource_id: scriptName,
-    changes: {
-      environment: input.environment,
-      namespace,
-      buildDigest: verified.buildDigest,
-      merchantSlug: input.merchantSlug,
-    },
-    status: 'success',
-  });
+  const auditInsert = await writeAudit('success');
   if (auditInsert.error) {
     throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
   }

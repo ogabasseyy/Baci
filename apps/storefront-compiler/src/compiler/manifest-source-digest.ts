@@ -16,12 +16,35 @@ export function formatReleaseIdentityBanner(
   )) {
     if (a.sha256) assetHashes[a.assetId] = a.sha256.toLowerCase();
   }
+  const isolatedOrigin = `https://${manifest.merchantSlug}.mybaci.store`;
+  const shellOrigin = `https://${manifest.merchantSlug}.usebaci.com`;
+  const canonicalHost =
+    manifest.hostOrigin ??
+    (manifest.mode === 'full-code' ? isolatedOrigin : shellOrigin);
+  const frameAncestorOrigins = Array.from(
+    new Set(
+      manifest.mode === 'composable'
+        ? [
+            'https://usebaci.com',
+            ...(manifest.previewOrigin ? [manifest.previewOrigin] : []),
+            shellOrigin,
+            isolatedOrigin,
+            canonicalHost,
+          ]
+        : [
+            'https://usebaci.com',
+            ...(manifest.previewOrigin ? [manifest.previewOrigin] : []),
+          ]
+    )
+  );
   const meta = JSON.stringify({
     ...(manifest.merchantId
       ? { merchantId: manifest.merchantId.toLowerCase() }
       : {}),
     merchantSlug: manifest.merchantSlug,
+    mode: manifest.mode,
     claimedRoutes: manifest.routes.map((r) => r.path),
+    frameAncestorOrigins,
     assetHashes,
   });
   return `/*@baci-release:${meta}*/\n`;

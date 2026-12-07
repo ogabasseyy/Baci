@@ -154,7 +154,8 @@ export default {
       if (cachedRes) {
         const cachedEnvelope = sanitizePublicCatalogEnvelope(
           await readBoundedResponseJson(cachedRes),
-          isSearch ? 'search' : 'product'
+          isSearch ? 'search' : 'product',
+          { expectedMerchantId: trustedMerchantId }
         );
         const cachedAvailGen =
           typeof cachedEnvelope.availabilityGeneration === 'number'
@@ -182,7 +183,8 @@ export default {
           if (overlayStructGen === cachedStructGen) {
             const overlaid = sanitizePublicCatalogEnvelope(
               applyAvailabilityOverlayToEnvelope(cachedEnvelope, overlayRaw),
-              isSearch ? 'search' : 'product'
+              isSearch ? 'search' : 'product',
+              { expectedMerchantId: trustedMerchantId }
             );
             return jsonResponse(method, overlaid, 200, {
               'x-baci-edge-cache': 'OVERLAY',
@@ -235,7 +237,11 @@ export default {
       const cleanEnvelope = sanitizePublicCatalogEnvelope(
         rpcData,
         isSearch ? 'search' : 'product',
-        { preferredSku, preferredVariantId }
+        {
+          expectedMerchantId: trustedMerchantId,
+          preferredSku,
+          preferredVariantId,
+        }
       );
       const writeGen =
         typeof cleanEnvelope.generation === 'number'

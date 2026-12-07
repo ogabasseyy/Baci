@@ -77,7 +77,9 @@ jobs:
           fi
           DISPATCH_BOOTSTRAP=0
           printf '%s' "${STOREFRONT_EDGE_PROXY_SECRET}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put EDGE_PROXY_SHARED_SECRET --config wrangler.dispatch.jsonc || DISPATCH_BOOTSTRAP=1
-          pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.dispatch.jsonc
+          printf '%s' "${SUPABASE_ANON_KEY}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put SUPABASE_ANON_KEY --config wrangler.dispatch.jsonc || DISPATCH_BOOTSTRAP=1
+          pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.dispatch.jsonc --var "SUPABASE_URL:${SUPABASE_URL}"
           if [ "${DISPATCH_BOOTSTRAP}" -eq 1 ]; then
             printf '%s' "${STOREFRONT_EDGE_PROXY_SECRET}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put EDGE_PROXY_SHARED_SECRET --config wrangler.dispatch.jsonc
+            printf '%s' "${SUPABASE_ANON_KEY}" | pnpm --filter @baci/storefront-edge-platform exec wrangler secret put SUPABASE_ANON_KEY --config wrangler.dispatch.jsonc
           fi

@@ -10,26 +10,23 @@ export {
   readBoundedResponseJson,
 };
 
-const ALLOWED_SEARCH_ENVELOPE_KEYS = new Set([
+const SHARED_ENVELOPE_KEYS = [
   'merchantId',
   'generation',
   'availabilityGeneration',
   'catalogRevision',
   'hostCatalogRevision',
   'snapshotRevision',
+] as const;
+const ALLOWED_SEARCH_ENVELOPE_KEYS = new Set<string>([
+  ...SHARED_ENVELOPE_KEYS,
   'title',
   'categoryExists',
   'products',
   'facets',
 ]);
-
-const ALLOWED_PRODUCT_ENVELOPE_KEYS = new Set([
-  'merchantId',
-  'generation',
-  'availabilityGeneration',
-  'catalogRevision',
-  'hostCatalogRevision',
-  'snapshotRevision',
+const ALLOWED_PRODUCT_ENVELOPE_KEYS = new Set<string>([
+  ...SHARED_ENVELOPE_KEYS,
   'product',
 ]);
 
@@ -63,18 +60,11 @@ const ALLOWED_PUBLIC_PRODUCT_KEYS = new Set([
   'variants',
 ]);
 
-const ALLOWED_PUBLIC_VARIANT_KEYS = new Set([
-  'id',
-  'sku',
-  'label',
-  'priceNgn',
-  'price',
-  'inStock',
-  'available',
-  'storage',
-  'color',
-  'condition',
-]);
+const ALLOWED_PUBLIC_VARIANT_KEYS = new Set(
+  'id,sku,label,priceNgn,price,inStock,available,storage,color,condition'.split(
+    ','
+  )
+);
 
 function sanitizeVariantRecord(raw: unknown): Record<string, unknown> | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -150,12 +140,24 @@ function sanitizeProductRecord(
 export function sanitizePublicCatalogEnvelope(
   raw: unknown,
   kind: 'search' | 'product',
-  options?: { preferredSku?: string | null; preferredVariantId?: string | null }
+  options?: {
+    expectedMerchantId?: string;
+    preferredSku?: string | null;
+    preferredVariantId?: string | null;
+  }
 ): Record<string, unknown> {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
     throw new Error('INVALID_CATALOG_ENVELOPE');
   }
   const rec = raw as Record<string, unknown>;
+  if (
+    options?.expectedMerchantId &&
+    typeof rec.merchantId === 'string' &&
+    rec.merchantId.trim().toLowerCase() !==
+      options.expectedMerchantId.trim().toLowerCase()
+  ) {
+    throw new Error('CROSS_TENANT_ENVELOPE_MISMATCH');
+  }
   const allowedKeys =
     kind === 'search'
       ? ALLOWED_SEARCH_ENVELOPE_KEYS
@@ -197,14 +199,14 @@ export function sanitizePublicCatalogEnvelope(
         conditions: pickBuckets(f.conditions),
         totalMatches: typeof f.totalMatches === 'number' ? f.totalMatches : 0,
       };
-    } else {
-      out[key] = rec[key];
-    }
+    } else out[key] = rec[key];
   }
-  const encoded = new TextEncoder().encode(JSON.stringify(out));
-  if (encoded.byteLength > MAX_OUTBOUND_RESPONSE_BYTES) {
+  if (options?.expectedMerchantId) out.merchantId = options.expectedMerchantId;
+  if (
+    new TextEncoder().encode(JSON.stringify(out)).byteLength >
+    MAX_OUTBOUND_RESPONSE_BYTES
+  )
     throw new Error('OUTBOUND_RESPONSE_OVERSIZE');
-  }
   return out;
 }
 

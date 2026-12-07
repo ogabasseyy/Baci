@@ -38,6 +38,13 @@ export const ROW7_EXACT_PATHS = new Set([
   '/shipping',
   '/warranty',
   '/black-friday',
+  '/pages/about',
+  '/pages/blog',
+  '/pages/contact',
+  '/pages/faq',
+  '/pages/privacy',
+  '/pages/rewards',
+  '/pages/terms',
 ]);
 
 export const ROW7_CATEGORY_HUB_SEGMENTS = new Set([

@@ -55,6 +55,7 @@ function filterVettedOrigins(
 
 export function buildEdgeStorefrontCsp(options: {
   merchantSlug: string;
+  mode?: 'composable' | 'full-code';
   platformRootDomain: string;
   isolatedStoreDomain: string;
   requestOrigin: string;
@@ -78,25 +79,41 @@ export function buildEdgeStorefrontCsp(options: {
   const imgSrc = Array.from(
     new Set(["'self'", 'https://cdn.usebaci.com', 'data:', ...imgAllowed])
   ).join(' ');
-  const isolatedCatalog = `https://${options.merchantSlug}.${options.isolatedStoreDomain}/_baci/catalog`;
-  const reqOriginCatalog = `${new URL(options.requestOrigin).origin}/_baci/catalog`;
+  const isolatedOrigin = `https://${options.merchantSlug}.${options.isolatedStoreDomain}`;
+  const shellOrigin = `https://${options.merchantSlug}.${options.platformRootDomain}`;
+  const reqOrigin = new URL(options.requestOrigin).origin;
   const connectSrc = Array.from(
     new Set([
       "'self'",
       `https://api.${options.platformRootDomain}`,
-      isolatedCatalog,
-      reqOriginCatalog,
+      `${isolatedOrigin}/_baci/catalog`,
+      ...(options.mode === 'composable'
+        ? [`${shellOrigin}/_baci/catalog`]
+        : []),
+      `${reqOrigin}/_baci/catalog`,
       ...connectAllowed,
     ])
   ).join(' ');
 
+  const composableAncestors =
+    options.mode === 'composable'
+      ? [shellOrigin, isolatedOrigin, reqOrigin]
+      : [];
   const frameAncestors = Array.from(
     new Set([
       `https://${options.platformRootDomain}`,
+      ...composableAncestors,
       ...(options.frameAncestorOrigins ?? []).flatMap((raw) => {
         try {
           const u = new URL(raw);
-          return u.protocol === 'https:' ? [u.origin.toLowerCase()] : [];
+          return u.protocol === 'https:' &&
+            !u.username &&
+            !u.password &&
+            u.pathname === '/' &&
+            !u.search &&
+            !u.hash
+            ? [u.origin.toLowerCase()]
+            : [];
         } catch {
           return [];
         }
@@ -109,42 +126,81 @@ export function buildEdgeStorefrontCsp(options: {
   // tokens (var(--theme-primary), etc.) render safely while script-src/worker-src stay locked.
   return [
     "default-src 'none'",
+    ...(options.mode === 'composable' ? ['sandbox allow-scripts'] : []),
     `script-src ${scriptSrc}`,
     "style-src 'self' 'unsafe-inline'",
     `img-src ${imgSrc}`,
-    "font-src 'self'",
+    "font-src 'self' data:",
     `connect-src ${connectSrc}`,
     "form-action 'none'",
     `frame-ancestors ${frameAncestors}`,
+    "frame-src 'none'",
     "worker-src 'none'",
     "object-src 'none'",
     "base-uri 'none'",
   ].join('; ');
 }
 
+const NONCE_TOKEN_RE = /'nonce-[A-Za-z0-9+/=_-]{2,128}'/g;
+
+/**
+ * Overwrites CSP on proxied platform-origin responses with a governed policy:
+ * non-HTML responses receive `cspHeader`, while Next.js HTML documents receive
+ * a strict governed document policy that extracts ONLY upstream `'nonce-...'`
+ * tokens (or `'unsafe-inline'` when Next emitted inline RSC bootstrap without a
+ * nonce) and never passes through wildcards (`*`) or unvetted upstream origins.
+ */
 export function applyGovernedOriginResponseHeaders(
   originResponse: Response,
   options: {
     cspHeader: string;
+    merchantSlug: string;
+    platformRootDomain: string;
+    isolatedStoreDomain: string;
+    previewDomain: string;
     isPreview: boolean;
   }
 ): Response {
   const isHtml = (originResponse.headers.get('content-type') ?? '')
     .toLowerCase()
     .startsWith('text/html');
+  if (!isHtml) {
+    return applyGovernedWorkerResponseHeaders(originResponse, {
+      cspHeader: options.cspHeader,
+      isPreview: options.isPreview,
+    });
+  }
   const upstreamCsp =
-    originResponse.headers.get('content-security-policy')?.trim() ?? '';
-  const hasSafeOriginHtmlCsp =
-    isHtml &&
-    upstreamCsp.length > 0 &&
-    !/default-src\s+\*|'unsafe-eval'/i.test(upstreamCsp);
-  const effectiveCsp = hasSafeOriginHtmlCsp
-    ? /\bworker-src\b/i.test(upstreamCsp)
-      ? upstreamCsp
-      : `${upstreamCsp}; worker-src 'none'`
-    : options.cspHeader;
+    originResponse.headers.get('content-security-policy') ?? '';
+  const scriptDirective =
+    upstreamCsp
+      .split(';')
+      .map((d) => d.trim())
+      .find((d) => d.toLowerCase().startsWith('script-src ')) ?? '';
+  const nonces = Array.from(
+    new Set(scriptDirective.match(NONCE_TOKEN_RE) ?? [])
+  );
+  const inlineTokens =
+    nonces.length > 0
+      ? nonces
+      : scriptDirective.includes("'unsafe-inline'")
+        ? ["'unsafe-inline'"]
+        : [];
+  const governedHtmlCsp = [
+    "default-src 'self'",
+    `script-src ${["'self'", ...inlineTokens, ...VETTED_SCRIPT_ORIGINS].join(' ')}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    "img-src 'self' data: blob: https://cdn.usebaci.com https://images.unsplash.com",
+    "font-src 'self' data: https://fonts.gstatic.com",
+    `connect-src 'self' https://api.${options.platformRootDomain} ${Array.from(VETTED_CONNECT_ORIGINS).join(' ')}`,
+    `frame-src 'self' https://${options.merchantSlug}.${options.isolatedStoreDomain} https://*.${options.previewDomain}`,
+    `frame-ancestors 'self' https://${options.platformRootDomain}`,
+    "worker-src 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join('; ');
   return applyGovernedWorkerResponseHeaders(originResponse, {
-    cspHeader: effectiveCsp,
+    cspHeader: governedHtmlCsp,
     isPreview: options.isPreview,
   });
 }

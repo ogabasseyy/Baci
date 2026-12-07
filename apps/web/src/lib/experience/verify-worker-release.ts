@@ -10,7 +10,9 @@ export type { VerifiedWorkerRelease };
 export interface VerifiedWorkerReleaseIdentity {
   merchantId?: string;
   merchantSlug: string;
+  mode: 'composable' | 'full-code';
   claimedRoutes: readonly string[];
+  frameAncestorOrigins: readonly string[];
   assetHashes: Readonly<Record<string, string>>;
 }
 
@@ -25,7 +27,9 @@ export function extractVerifiedReleaseIdentity(
     const parsed = JSON.parse(match[1]) as {
       merchantId?: unknown;
       merchantSlug?: unknown;
+      mode?: unknown;
       claimedRoutes?: unknown;
+      frameAncestorOrigins?: unknown;
       assetHashes?: unknown;
     };
     if (
@@ -49,12 +53,19 @@ export function extractVerifiedReleaseIdentity(
         }
       }
     }
+    const frameAncestorOrigins = Array.isArray(parsed.frameAncestorOrigins)
+      ? parsed.frameAncestorOrigins.filter(
+          (x): x is string => typeof x === 'string' && x.startsWith('https://')
+        )
+      : ['https://usebaci.com'];
     return {
       ...(typeof parsed.merchantId === 'string'
         ? { merchantId: parsed.merchantId.toLowerCase() }
         : {}),
       merchantSlug: parsed.merchantSlug,
+      mode: parsed.mode === 'composable' ? 'composable' : 'full-code',
       claimedRoutes: parsed.claimedRoutes,
+      frameAncestorOrigins,
       assetHashes,
     };
   } catch {

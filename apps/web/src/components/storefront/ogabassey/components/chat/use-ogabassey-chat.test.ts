@@ -121,7 +121,74 @@ describe('useOgabasseyChat - welcome message on open', () => {
     });
 
     expect(result.current.messages[0].role).toBe('model');
-    expect(result.current.messages[0].text).toBe('Hello! How can I help you today?');
+    expect(result.current.messages[0].text).toBe(
+      "Hi! I'm Ekaette, your Ogabassey gadget assistant. Looking for a phone, laptop, swap estimate, or Pay Small Small plan?"
+    );
+  });
+
+  it('uses tenant-neutral greeting for non-Ogabassey storefronts and respects merchant overrides', async () => {
+    const { result: neutralResult } = renderHook(() =>
+      useOgabasseyChat({
+        isSanta: false,
+        merchantName: 'Kola Tech',
+        storefrontSlug: 'kola-tech',
+      })
+    );
+
+    act(() => {
+      neutralResult.current.setIsOpen(true);
+    });
+
+    await waitFor(() => {
+      expect(neutralResult.current.messages.length).toBeGreaterThan(0);
+    });
+
+    expect(neutralResult.current.messages[0].text).toBe(
+      'Hi! Welcome to Kola Tech. How can I help you find what you need today?'
+    );
+    expect(neutralResult.current.messages[0].text).not.toContain('Ekaette');
+    expect(neutralResult.current.messages[0].text).not.toContain('Ogabassey');
+
+    const { result: namedResult } = renderHook(() =>
+      useOgabasseyChat({
+        assistantName: 'Ada',
+        isSanta: false,
+        merchantName: 'Kola Tech',
+        storefrontSlug: 'kola-tech',
+      })
+    );
+
+    act(() => {
+      namedResult.current.setIsOpen(true);
+    });
+
+    await waitFor(() => {
+      expect(namedResult.current.messages.length).toBeGreaterThan(0);
+    });
+
+    expect(namedResult.current.messages[0].text).toBe(
+      "Hi! I'm Ada, your Kola Tech shopping assistant. How can I help you today?"
+    );
+
+    const { result: customGreetingResult } = renderHook(() =>
+      useOgabasseyChat({
+        greeting: 'Welcome! Ask me about any device.',
+        isSanta: false,
+        storefrontSlug: 'ogabassey',
+      })
+    );
+
+    act(() => {
+      customGreetingResult.current.setIsOpen(true);
+    });
+
+    await waitFor(() => {
+      expect(customGreetingResult.current.messages.length).toBeGreaterThan(0);
+    });
+
+    expect(customGreetingResult.current.messages[0].text).toBe(
+      'Welcome! Ask me about any device.'
+    );
   });
 
   it('adds a santa welcome message when chat is opened in santa mode', async () => {
@@ -318,7 +385,29 @@ describe('useOgabasseyChat - handleSend', () => {
     const modelMessages = result.current.messages.filter((m) => m.role === 'model');
     expect(modelMessages.length).toBeGreaterThan(0);
     expect(modelMessages[modelMessages.length - 1].text).toContain(
-      "I'm having trouble connecting right now"
+      'quick network hiccup'
+    );
+  });
+
+  it('uses custom errorFallback copy when provided', async () => {
+    (global.fetch as ReturnType<typeof vi.fn>).mockRejectedValueOnce(
+      new Error('Network error')
+    );
+
+    const { result } = renderHook(() =>
+      useOgabasseyChat({
+        errorFallback: 'Message us on WhatsApp while we reconnect.',
+        isSanta: false,
+      })
+    );
+
+    await act(async () => {
+      await result.current.handleSend('Hello');
+    });
+
+    const modelMessages = result.current.messages.filter((m) => m.role === 'model');
+    expect(modelMessages[modelMessages.length - 1]?.text).toBe(
+      'Message us on WhatsApp while we reconnect.'
     );
   });
 
@@ -353,7 +442,7 @@ describe('useOgabasseyChat - handleSend', () => {
 
     const modelMessages = result.current.messages.filter((m) => m.role === 'model');
     expect(modelMessages[modelMessages.length - 1].text).toContain(
-      "I'm having trouble connecting right now"
+      'quick network hiccup'
     );
   });
 

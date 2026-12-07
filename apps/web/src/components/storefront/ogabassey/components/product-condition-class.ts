@@ -13,7 +13,7 @@ export function getProductConditionClass(
     .toLowerCase()
     .replace(/[\s_]+/g, ' ');
 
-  if (normalizedCondition === 'new') {
+  if (normalizedCondition === 'new' || normalizedCondition === 'brand new') {
     return 'ogabassey-home-product-card__condition--new';
   }
 

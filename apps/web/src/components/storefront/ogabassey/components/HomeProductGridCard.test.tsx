@@ -120,7 +120,7 @@ describe('HomeProductGridCard', () => {
     );
   });
 
-  it('maps canonical condition values to critical badge modifier classes', () => {
+  it('maps canonical condition values to critical badge modifier classes and formatted display labels', () => {
     render(
       <HomeProductGridCard
         product={{
@@ -130,8 +130,39 @@ describe('HomeProductGridCard', () => {
       />
     );
 
-    expect(screen.getByText('open_box')).toHaveClass(
+    expect(screen.getByText('Open Box')).toHaveClass(
       'ogabassey-home-product-card__condition--open-box'
+    );
+    expect(screen.queryByText('open_box')).not.toBeInTheDocument();
+  });
+
+  it('uses Check Price CTA and Nigerian electronics condition labels by default while honoring merchant overrides', () => {
+    const { rerender } = render(
+      <HomeProductGridCard
+        product={{
+          ...baseProduct,
+          condition: 'used',
+        }}
+      />
+    );
+
+    expect(screen.getByText('Check Price')).toBeInTheDocument();
+    expect(screen.getByText('Tested UK Used')).toBeInTheDocument();
+
+    rerender(
+      <HomeProductGridCard
+        conditionPreset="standard"
+        ctaLabel="View Item"
+        product={{
+          ...baseProduct,
+          condition: 'new',
+        }}
+      />
+    );
+
+    expect(screen.getByText('View Item')).toBeInTheDocument();
+    expect(screen.getByText('New')).toHaveClass(
+      'ogabassey-home-product-card__condition--new'
     );
   });
 

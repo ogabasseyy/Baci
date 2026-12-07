@@ -14,6 +14,7 @@ import { ZodError } from 'zod';
 import { formatMerchantCurrency } from '@/lib/resolve-merchant-currency';
 import { createClient } from '@/lib/supabase/server';
 import { storefrontNegotiationSchema } from '@/schemas/storefront-negotiation';
+import { resolveNonNegotiablePriceMessage } from './negotiation-copy';
 
 // Counter-offer discount tiers — capped by the shared 2% auto-negotiation policy
 const DISCOUNT_TIERS = {
@@ -129,7 +130,7 @@ export async function POST(request: NextRequest) {
         status: 'final',
         originalPrice,
         offeredPrice,
-        message: 'This is already the best price.',
+        message: resolveNonNegotiablePriceMessage(),
         attemptNumber,
         canContinue: false,
       };

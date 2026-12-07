@@ -109,6 +109,8 @@ interface EngineProductGridProps {
   templateProducts?: Product[];
   categories?: { name: string; slug: string }[];
   title?: string;
+  emptyHeading?: string;
+  emptyBody?: string;
   showViewAll?: boolean;
   limit?: number;
   initialDisplayCount?: number;
@@ -124,6 +126,8 @@ export const EngineProductGrid: React.FC<EngineProductGridProps> = ({
   templateProducts,
   categories: externalCategories,
   title = 'Featured Products',
+  emptyHeading,
+  emptyBody,
   showViewAll = true,
   limit,
   initialDisplayCount,
@@ -430,7 +434,14 @@ export const EngineProductGrid: React.FC<EngineProductGridProps> = ({
 
         {filteredProducts.length === 0 ? (
           <div className="text-center py-20 bg-gray-50 rounded-2xl border border-gray-100">
-            <p className="text-gray-500 text-lg">No products found matching your filters.</p>
+            <p className="text-gray-700 font-semibold text-lg">
+              {emptyHeading?.trim() ||
+                "We didn't find items matching those filters."}
+            </p>
+            <p className="mt-2 text-sm text-gray-500">
+              {emptyBody?.trim() ||
+                'Try clearing a filter or broadening your price range to see more options.'}
+            </p>
             <button onClick={handleResetFilters} className="mt-4 text-red-600 font-semibold hover:underline" type="button">
               Reset Filters
             </button>

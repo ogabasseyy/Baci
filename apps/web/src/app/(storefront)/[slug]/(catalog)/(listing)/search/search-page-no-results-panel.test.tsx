@@ -20,25 +20,71 @@ vi.mock('next/link', () => ({
 }));
 
 describe('SearchPageNoResultsPanel', () => {
-  it('names the submitted query with recovery links', () => {
+  it('names the submitted query with multi-tenant defaults and recovery links', () => {
     render(
       <SearchPageNoResultsPanel
-        allProductsHref="/ogabassey/products"
-        contactHref="/ogabassey/contact"
+        allProductsHref="/acme/products"
+        contactHref="/acme/contact"
+        merchantName="Acme Gadgets"
         searchQuery="iphon"
       />
     );
 
     expect(
-      screen.getByRole('heading', { name: /no products found/i })
+      screen.getByRole('heading', {
+        name: /we couldn't find “iphon” right now/i,
+      })
     ).toBeInTheDocument();
-    expect(screen.getByText(/“iphon”/)).toBeInTheDocument();
+    expect(
+      screen.getByText(/browse all products from Acme Gadgets/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Ogabassey/i)).not.toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /view all products/i })
-    ).toHaveAttribute('href', '/ogabassey/products');
+    ).toHaveAttribute('href', '/acme/products');
     expect(
       screen.getByRole('link', { name: /contact support/i })
-    ).toHaveAttribute('href', '/ogabassey/contact');
+    ).toHaveAttribute('href', '/acme/contact');
+  });
+
+  it('uses Ogabassey sourcing and swap copy for the ogabassey tenant', () => {
+    render(
+      <SearchPageNoResultsPanel
+        allProductsHref="/ogabassey/products"
+        contactHref="/ogabassey/contact"
+        merchantSlug="ogabassey"
+        searchQuery="Pixel 10"
+      />
+    );
+
+    expect(
+      screen.getByRole('heading', {
+        name: /we didn't spot “Pixel 10” in stock right now/i,
+      })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/sourcing request.*Ogabassey Swap/i)
+    ).toBeInTheDocument();
+  });
+
+  it('supports custom heading and body overrides with query interpolation', () => {
+    render(
+      <SearchPageNoResultsPanel
+        allProductsHref="/shop/products"
+        body="Tell us if you need {query} sourced."
+        contactHref="/shop/contact"
+        heading="Nothing matched “{query}”"
+        merchantSlug="shop"
+        searchQuery="MacBook M5"
+      />
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Nothing matched “MacBook M5”' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText('Tell us if you need MacBook M5 sourced.')
+    ).toBeInTheDocument();
   });
 
   it('offers intake for a searchable query without refinements', () => {

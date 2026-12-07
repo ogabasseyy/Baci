@@ -1,5 +1,6 @@
 'use client';
 
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import dynamic from 'next/dynamic';
 import type { Route } from 'next';
 import Link from 'next/link';
@@ -34,11 +35,17 @@ const DeferredFloatingParticles = dynamic(
   { loading: () => null }
 );
 
+export const DEFAULT_HOME_GRID_EMPTY_MESSAGE =
+  'Fresh stock is on the way. Browse all products or check back shortly.';
+
 interface HomeProductGridProps {
   basePath?: string;
   merchantId?: string;
   storeSlug?: string;
   currency?: CurrencyConfig;
+  conditionPreset?: ProductConditionLabelPreset;
+  ctaLabel?: string;
+  emptyMessage?: string;
   products?: Product[];
   totalProductCount?: number;
   remainingProductIds?: readonly string[];
@@ -66,6 +73,9 @@ export function HomeProductGrid({
   merchantId,
   storeSlug,
   currency,
+  conditionPreset,
+  ctaLabel,
+  emptyMessage,
   products,
   totalProductCount,
   remainingProductIds,
@@ -199,7 +209,9 @@ export function HomeProductGrid({
 
       {featuredProducts.length === 0 ? (
         <div className="ogabassey-home-products__empty">
-          <p className="ogabassey-home-products__empty-text">No products found.</p>
+          <p className="ogabassey-home-products__empty-text">
+            {emptyMessage?.trim() || DEFAULT_HOME_GRID_EMPTY_MESSAGE}
+          </p>
         </div>
       ) : (
         <div className="ogabassey-home-products__grid">
@@ -208,6 +220,8 @@ export function HomeProductGrid({
               {deferInteractiveChrome || !InteractiveCard ? (
                 <HomeProductGridCard
                   basePath={basePath}
+                  conditionPreset={conditionPreset}
+                  ctaLabel={ctaLabel}
                   product={product}
                   deferImageLoading={index >= FALLBACK_RENDERED_IMAGE_COUNT}
                   disableAvifTier={isFallbackTierIndex(index)}
@@ -215,6 +229,8 @@ export function HomeProductGrid({
               ) : (
                 <InteractiveCard
                   basePath={basePath}
+                  conditionPreset={conditionPreset}
+                  ctaLabel={ctaLabel}
                   product={product}
                   onAddToCart={(event, selectedProduct) =>
                     bindings.onAddToCart(event, selectedProduct)

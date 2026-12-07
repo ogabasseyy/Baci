@@ -12,6 +12,13 @@ interface SearchPageNoResultsPanelProps {
   searchQuery: string;
   hasActiveRefinements?: boolean;
   merchantSlug?: string;
+  merchantName?: string;
+  heading?: string;
+  body?: string;
+}
+
+function interpolateSearchQuery(template: string, query: string): string {
+  return template.replaceAll('{query}', query);
 }
 
 export function SearchPageNoResultsPanel({
@@ -20,6 +27,9 @@ export function SearchPageNoResultsPanel({
   searchQuery,
   hasActiveRefinements = false,
   merchantSlug,
+  merchantName,
+  heading,
+  body,
 }: SearchPageNoResultsPanelProps) {
   // The intake schema bounds queries at 2–120 trimmed chars plus a letter
   // or number, while storefront queries allow 1–200 chars — so gate the
@@ -28,13 +38,30 @@ export function SearchPageNoResultsPanel({
   const hasSearchableQuery =
     buildProductSearchQuery(searchQuery).normalized !== '' &&
     productRequestSchema.shape.query.safeParse(searchQuery).success;
+  const isOgabassey = merchantSlug?.trim().toLowerCase() === 'ogabassey';
+  const trimmedMerchantName = merchantName?.trim();
+  const resolvedHeading = heading?.trim()
+    ? interpolateSearchQuery(heading.trim(), searchQuery)
+    : isOgabassey
+      ? `We didn't spot “${searchQuery}” in stock right now`
+      : `We couldn't find “${searchQuery}” right now`;
+  const resolvedBody = body?.trim()
+    ? interpolateSearchQuery(body.trim(), searchQuery)
+    : isOgabassey
+      ? hasActiveRefinements
+        ? 'Try clearing a filter, browse ready-to-ship phones and laptops, or reach out to swap or source a device.'
+        : 'Send a quick sourcing request below so our team can check stock, or browse ready-to-ship gadgets and trade in with Ogabassey Swap.'
+      : trimmedMerchantName
+        ? `Try a different keyword or filter, browse all products from ${trimmedMerchantName}, or contact support and we will help you find it.`
+        : 'Try a different keyword or filter, browse all products, or contact support and we will help you find it.';
+
   return (
     <div className="oga-index-empty mt-10 rounded-3xl border border-store-background-text/10 bg-store-background px-6 py-16 text-center shadow-sm">
       <h2 className="text-xl font-semibold text-store-background-text">
-        No products found
+        {resolvedHeading}
       </h2>
       <p className="mt-2 text-sm text-store-background-text/55">
-        We could not find any products matching “{searchQuery}”.
+        {resolvedBody}
       </p>
       {merchantSlug && !hasActiveRefinements && hasSearchableQuery && (
         <ProductRequest

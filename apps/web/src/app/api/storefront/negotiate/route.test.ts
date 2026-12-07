@@ -1,5 +1,9 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  DEFAULT_NON_NEGOTIABLE_PRICE_MESSAGE,
+  resolveNonNegotiablePriceMessage,
+} from './negotiation-copy';
 import { POST } from './route';
 import { callNegotiate, MERCHANT_ID, PRODUCT_ID } from './route.test-support';
 
@@ -23,9 +27,24 @@ describe('POST /api/storefront/negotiate', () => {
     );
     expect(body.status).toBe('final');
     expect(body.canContinue).toBe(false);
+    expect(body.message).toBe(DEFAULT_NON_NEGOTIABLE_PRICE_MESSAGE);
     // The non-negotiable short-circuit must still write negotiation_logs.
     expect(insert).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'final' })
+    );
+  });
+
+  it('supports merchant overrides for non-negotiable price copy', () => {
+    expect(resolveNonNegotiablePriceMessage()).toBe(
+      'This item is already at our lowest price, though Pay Small Small or flexible checkout options may still be available.'
+    );
+    expect(
+      resolveNonNegotiablePriceMessage(
+        'Already at our floor price, ask about installment plans.'
+      )
+    ).toBe('Already at our floor price, ask about installment plans.');
+    expect(resolveNonNegotiablePriceMessage('   ')).toBe(
+      DEFAULT_NON_NEGOTIABLE_PRICE_MESSAGE
     );
   });
 

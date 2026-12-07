@@ -38,6 +38,8 @@ interface CheckoutPaymentStepViewProps {
   onSelectPaymentTab: PaymentMethodSelectorProps['onSelectTab'];
   billingCompanyName?: string;
   onBillingCompanyNameChange?: (value: string) => void;
+  invoiceDueDays?: PaymentMethodSelectorProps['invoiceDueDays'];
+  onInvoiceDueDaysChange?: PaymentMethodSelectorProps['onInvoiceDueDaysChange'];
   onWalletToggle: NonNullable<PaymentMethodSelectorProps['onWalletToggle']>;
   redvaultAvailable: boolean;
   paymentTab: PaymentMethodSelectorProps['selectedTab'];
@@ -72,6 +74,8 @@ export function CheckoutPaymentStepView({
   onSelectPaymentTab,
   billingCompanyName,
   onBillingCompanyNameChange,
+  invoiceDueDays,
+  onInvoiceDueDaysChange,
   onWalletToggle,
   redvaultAvailable,
   paymentTab,
@@ -133,6 +137,8 @@ export function CheckoutPaymentStepView({
         onSelectTab={onSelectPaymentTab}
         billingCompanyName={billingCompanyName}
         onBillingCompanyNameChange={onBillingCompanyNameChange}
+        invoiceDueDays={invoiceDueDays}
+        onInvoiceDueDaysChange={onInvoiceDueDaysChange}
         orderTotal={total}
         enabledMethods={availablePaymentMethods}
         hiddenMethods={hiddenPaymentMethods}

@@ -1,10 +1,11 @@
 import { render, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { setTestCookie } from '@/test-support/set-test-cookie';
 import { CsrfInitializer } from './csrf-initializer';
 
 function clearCsrfCookies() {
-  document.cookie = 'csrf-token=; Path=/; Max-Age=0';
-  document.cookie = '__Host-csrf-token=; Path=/; Max-Age=0';
+  setTestCookie('csrf-token=; Path=/; Max-Age=0');
+  setTestCookie('__Host-csrf-token=; Path=/; Max-Age=0; Secure');
 }
 
 describe('CsrfInitializer', () => {
@@ -15,7 +16,7 @@ describe('CsrfInitializer', () => {
   });
 
   it('skips GET /api/csrf on mount when a CSRF cookie is already readable', () => {
-    document.cookie = 'csrf-token=existing-token; Path=/';
+    setTestCookie('csrf-token=existing-token; Path=/');
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
 

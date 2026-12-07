@@ -140,6 +140,20 @@ describe('useComparisonProductSearch', () => {
     expect(result.current.loading).toBe(false);
   });
 
+  it('clears previous selectable results immediately while a different valid query is debounced', async () => {
+    mockFetchComparisonProductSearchResults.mockResolvedValue([createSearchResult()]);
+    const { result } = renderSearchHook();
+
+    act(() => result.current.handleQueryChange('ipad'));
+    await waitFor(() => expect(result.current.results).toHaveLength(1));
+
+    act(() => result.current.handleQueryChange('galaxy'));
+
+    expect(result.current.results).toEqual([]);
+    expect(result.current.loading).toBe(true);
+    expect(result.current.searchError).toBeNull();
+  });
+
   it('resets the query, results, error, and loading state on resetSearch', async () => {
     mockFetchComparisonProductSearchResults.mockResolvedValue([
       createSearchResult(),

@@ -180,4 +180,25 @@ describe('prepareCheckoutOrderSubmission', () => {
     expect(result.identity.normalizedPaymentMethod).toBe('card');
     expect(result.identity.checkoutFingerprint).toContain('merchant-1');
   });
+
+  it('produces distinct fingerprints when proforma invoice due days change', () => {
+    const base = input();
+    const threeDays = prepareCheckoutOrderSubmission({
+      ...base,
+      payment: { ...base.payment, method: 'invoice' },
+      identity: { ...base.identity, invoiceDueDays: 3 },
+    });
+    const fourteenDays = prepareCheckoutOrderSubmission({
+      ...base,
+      payment: { ...base.payment, method: 'invoice' },
+      identity: { ...base.identity, invoiceDueDays: 14 },
+    });
+
+    expect(threeDays.kind).toBe('ready');
+    expect(fourteenDays.kind).toBe('ready');
+    if (threeDays.kind !== 'ready' || fourteenDays.kind !== 'ready') return;
+    expect(threeDays.identity.checkoutFingerprint).not.toBe(
+      fourteenDays.identity.checkoutFingerprint
+    );
+  });
 });

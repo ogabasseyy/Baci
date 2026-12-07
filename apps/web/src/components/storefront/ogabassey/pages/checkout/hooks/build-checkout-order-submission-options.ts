@@ -46,6 +46,10 @@ export function buildCheckoutOrderSubmissionOptions(
       walletAmountUsed: session.wallet.amountUsed,
       discountCode: session.checkoutValues.discountCode,
       giftWrappingCost: delivery.giftWrappingCost,
+      ...(session.method === 'invoice' &&
+      session.invoice?.dueDays !== undefined
+        ? { invoiceDueDays: session.invoice.dueDays }
+        : {}),
     },
   };
 }

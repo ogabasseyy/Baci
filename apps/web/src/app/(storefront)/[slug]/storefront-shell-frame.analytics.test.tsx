@@ -120,7 +120,7 @@ describe('StorefrontShellFrame Google Analytics & pixel deduplication', () => {
     );
   });
 
-  it('deduplicates GoogleAnalytics and advertising pixels when child routes also render AnalyticsPixelProvider', () => {
+  it('deduplicates GoogleAnalytics and advertising pixels when child routes also render AnalyticsPixelProvider', async () => {
     const settings = {
       google_analytics_id: 'G-SHELL1234',
       facebook_pixel_id: 'facebook-one',
@@ -153,6 +153,7 @@ describe('StorefrontShellFrame Google Analytics & pixel deduplication', () => {
       </StorefrontShellFrame>
     );
 
+    await screen.findByTestId('facebook-pixel');
     for (const id of [
       'google-analytics',
       'facebook-pixel',

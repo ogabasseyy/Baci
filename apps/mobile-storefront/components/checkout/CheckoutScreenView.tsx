@@ -128,7 +128,6 @@ export function CheckoutScreenView({
     subtotal,
     userId: user?.id,
   });
-  const { getLiveSavingsSelection } = savings;
   const redvault = useRedvaultReview({ resetPaymentSelection, setStep });
   const crypto = useCheckoutCryptoPayment({
     isOrderInFlight,
@@ -146,13 +145,14 @@ export function CheckoutScreenView({
     accountPassword: addressState.accountPassword,
     appliedDiscountCode: compatibleDiscount?.code ?? null,
     billingCompanyName: paymentController.billingCompanyName,
+    invoiceDueDays: paymentController.invoiceDueDays,
     availablePaymentMethods,
     clearCart,
     currentShippingQuoteContextKey,
     customer,
     deliveryFee,
     deliveryMethod,
-    getLiveSavingsSelection,
+    getLiveSavingsSelection: savings.getLiveSavingsSelection,
     getShippingProvider: shipping.getShippingProvider,
     isAuthenticated,
     isLoadingQuotes,

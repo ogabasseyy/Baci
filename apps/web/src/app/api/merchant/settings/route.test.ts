@@ -13,6 +13,10 @@ vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: (...args: unknown[]) => mockCheckCsrfProtection(...args),
 }));
 
+vi.mock('@/lib/cache-revalidation', () => ({
+  revalidateMerchant: vi.fn(),
+}));
+
 vi.mock('@/lib/api-auth', () => ({
   authenticateApiRequest: (...args: unknown[]) =>
     mockAuthenticateApiRequest(...args),

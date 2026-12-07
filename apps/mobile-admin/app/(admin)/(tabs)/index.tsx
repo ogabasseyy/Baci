@@ -24,6 +24,7 @@ import {
   WelcomeHeader,
 } from '@/components/dashboard';
 import { RADIUS, SPACING, TYPOGRAPHY } from '@/constants/theme';
+import { useRegisterAgentScreenContext } from '@/hooks/agent/useRegisterAgentScreenContext';
 import { useAdminTabScrollToTop } from '@/hooks/useAdminTabScrollToTop';
 import { type TimePeriod, useDashboardStats } from '@/hooks/useDashboardStats';
 import { useMerchant } from '@/hooks/useMerchant';
@@ -73,6 +74,10 @@ export default function HomeScreen() {
   const { colors, shadows } = useTheme();
   const { merchant, storeUrl, isLive, primaryDomain } = useMerchant();
   const [period, setPeriod] = useState<TimePeriod>('week');
+  useRegisterAgentScreenContext({
+    screen: 'home',
+    activeFilters: { period },
+  });
   const [showPeriodPicker, setShowPeriodPicker] = useState(false);
   const { stats, revenueData, refetch } = useDashboardStats(period);
   const waitingChats = useWaitingChatCount();

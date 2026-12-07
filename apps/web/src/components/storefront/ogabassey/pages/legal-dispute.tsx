@@ -3,19 +3,23 @@
 // sanitize-html sanitizer out of the route's client bundle (render-weight reduction)
 // and lets the sanitized policy HTML paint in the SSR document instead of hydrating.
 // Do not add 'use client' here without introducing real interactivity.
-import type { MerchantData } from '@/hooks/merchant/types';
 
 import {
   AlertTriangle,
   CheckCircle2,
   FileText,
   Gavel,
-  Mail,
   Scale,
   ShieldAlert,
 } from 'lucide-react';
 import type React from 'react';
 import { SafeHtml } from '@/components/ui/safe-html';
+import type { MerchantData } from '@/hooks/merchant/types';
+import {
+  LegalPolicyContact,
+  LegalPolicyDocument,
+  LegalPolicySection,
+} from './legal-policy-document';
 
 // Define props
 interface LegalProps {
@@ -25,21 +29,23 @@ interface LegalProps {
 export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
   const businessName = merchant?.business_name || 'Ogabassey Limited';
   const email = merchant?.email || 'support@ogabassey.com';
-  const address = merchant?.business_address || '2 Olaide Tomori St, Ikeja, Lagos, Nigeria';
+  const address =
+    merchant?.business_address || '2 Olaide Tomori St, Ikeja, Lagos, Nigeria';
   const customContent = merchant?.pages?.terms;
 
   const sections = [
     {
+      id: 'terms-of-service',
       title: 'Terms of Service',
       icon: FileText,
       content: (
         <div className="space-y-4">
           <p>
-            By accessing and using the {businessName} website and services,
-            you agree to comply with and be bound by these terms. If you do not
+            By accessing and using the {businessName} website and services, you
+            agree to comply with and be bound by these terms. If you do not
             agree to these terms, please do not use our services.
           </p>
-          <ul className="list-disc pl-5 space-y-2 text-gray-600">
+          <ul className="list-disc pl-5 space-y-2">
             <li>
               <strong>Account Responsibility:</strong> You are responsible for
               maintaining the confidentiality of your account and password.
@@ -51,8 +57,7 @@ export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
               orders.
             </li>
             <li>
-              <strong>&quot;UK Used&quot; Definition:</strong>{' '}
-              Devices labeled
+              <strong>&quot;UK Used&quot; Definition:</strong> Devices labeled
               as &quot;UK Used&quot; are pre-owned. While we ensure high
               quality, they may have minor cosmetic signs of use unless stated
               otherwise.
@@ -62,6 +67,7 @@ export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
       ),
     },
     {
+      id: 'dispute-resolution',
       title: 'Dispute Resolution Policy',
       icon: Scale,
       content: (
@@ -70,14 +76,11 @@ export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
             We believe in resolving issues quickly and fairly. In the event of a
             dispute, the following process applies:
           </p>
-          <ol className="list-decimal pl-5 space-y-3 text-gray-600">
+          <ol className="list-decimal pl-5 space-y-3">
             <li>
               <strong>Step 1: Contact Support.</strong> Most issues can be
               resolved by our customer care team. Please email{' '}
-              <a
-                href={`mailto:${email}`}
-                className="text-red-600 font-bold"
-              >
+              <a href={`mailto:${email}`} className="text-red-600 font-bold">
                 {email}
               </a>{' '}
               with your Order ID and details of the complaint.
@@ -97,6 +100,7 @@ export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
       ),
     },
     {
+      id: 'limitation-of-liability',
       title: 'Limitation of Liability',
       icon: ShieldAlert,
       content: (
@@ -112,6 +116,7 @@ export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
       ),
     },
     {
+      id: 'governing-law',
       title: 'Governing Law',
       icon: Gavel,
       content: (
@@ -126,104 +131,61 @@ export const OgabasseyV2LegalDispute: React.FC<LegalProps> = ({ merchant }) => {
     },
   ];
 
+  const returnsNote = {
+    id: 'returns-note',
+    title: 'Important Note on Returns',
+  };
+  const contact = { id: 'legal-contact', title: 'Legal Contact' };
+  const topics = [...(customContent ? [] : sections), returnsNote, contact];
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      {/* Hero Header */}
-      <div className="bg-[#1a1a1a] text-white py-16 md:py-20 relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/gplay.png')]" />
-        <div className="max-w-[1400px] mx-auto px-4 md:px-6 relative z-10 text-center">
-          <div className="size-16 bg-white/10 rounded-2xl flex items-center justify-center mx-auto mb-6 backdrop-blur-xs border border-white/10">
-            <Scale size={32} className="text-red-500" />
-          </div>
-          <h1 className="text-3xl md:text-5xl font-extrabold mb-4 tracking-tight">
-            Legal & Dispute Resolution
-          </h1>
-          <p className="text-gray-400 text-sm md:text-base max-w-2xl mx-auto">
-            Transparency, Fairness, and Trust.
-          </p>
+    <LegalPolicyDocument
+      title="Legal & Dispute Resolution"
+      subtitle="Transparency, Fairness, and Trust."
+      icon={Scale}
+      topics={topics}
+      intro={
+        customContent ? undefined : (
+          <>
+            At {businessName}, we value our relationship with our customers. We
+            have established these legal guidelines to ensure clarity and
+            protection for both parties.
+          </>
+        )
+      }
+    >
+      {customContent ? (
+        <SafeHtml
+          html={customContent}
+          className="oga-legal-section oga-legal-custom prose max-w-none"
+        />
+      ) : (
+        sections.map(({ id, title, icon, content }) => (
+          <LegalPolicySection key={id} id={id} title={title} icon={icon}>
+            {content}
+          </LegalPolicySection>
+        ))
+      )}
+      <LegalPolicySection
+        {...returnsNote}
+        icon={AlertTriangle}
+        tone="highlight"
+      >
+        <p className="mb-4">
+          Please note that our <strong>14-Day Return Policy</strong> applies
+          strictly to devices with technical defects that were not disclosed at
+          the time of purchase. Physical damage, liquid damage, or modification
+          of the device software by the user voids all warranties and return
+          rights.
+        </p>
+        <div className="flex items-center gap-2 font-bold">
+          <CheckCircle2 size={16} aria-hidden="true" /> All serial numbers are
+          recorded to prevent fraud.
         </div>
-      </div>
-
-      <div className="max-w-4xl mx-auto px-4 md:px-6 -mt-10 relative z-20">
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 md:p-12 space-y-12">
-
-          {customContent ? (
-            <SafeHtml html={customContent} className="prose max-w-none" />
-          ) : (
-            <>
-              <div className="prose max-w-none text-gray-600">
-                <p className="text-lg">
-                  At {businessName}, we value our relationship with our customers. We
-                  have established these legal guidelines to ensure clarity and
-                  protection for both parties.
-                </p>
-              </div>
-
-              <div className="space-y-10">
-                {sections.map((section) => (
-                  <div key={section.title} className="flex gap-4 md:gap-6">
-                    <div className="shrink-0">
-                      <div className="w-10 h-10 md:w-12 md:h-12 bg-gray-50 text-gray-700 rounded-xl flex items-center justify-center border border-gray-200">
-                        <section.icon size={20} />
-                      </div>
-                    </div>
-                    <div>
-                      <h2 className="text-xl font-bold text-gray-900 mb-3">
-                        {section.title}
-                      </h2>
-                      <div className="text-gray-600 text-sm md:text-base leading-relaxed">
-                        {section.content}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          <div className="bg-red-50 rounded-2xl p-8 border border-red-100 mt-8">
-            <h3 className="font-bold text-red-900 mb-4 flex items-center gap-2">
-              <AlertTriangle className="text-red-600" size={20} />
-              Important Note on Returns
-            </h3>
-            <p className="text-red-800 text-sm mb-4 leading-relaxed">
-              Please note that our <strong>14-Day Return Policy</strong> applies
-              strictly to devices with technical defects that were not disclosed
-              at the time of purchase. Physical damage, liquid damage, or
-              modification of the device software by the user voids all
-              warranties and return rights.
-            </p>
-            <div className="flex items-center gap-2 text-sm text-red-700 font-bold">
-              <CheckCircle2 size={16} /> All serial numbers are recorded to
-              prevent fraud.
-            </div>
-          </div>
-
-          <div className="border-t border-gray-100 pt-8 mt-8">
-            <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
-              <Mail className="text-gray-400" size={20} />
-              Legal Contact
-            </h3>
-            <p className="text-gray-600 text-sm mb-4">
-              For official legal notices or service of process, please contact
-              us at:
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4 text-sm">
-              <a
-                href={`mailto:${email}`}
-                className="text-red-600 font-bold hover:underline"
-              >
-                {email}
-              </a>
-              <span className="hidden sm:inline text-gray-300">|</span>
-              <span className="text-gray-700 font-medium">
-                {address}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+      </LegalPolicySection>
+      <LegalPolicyContact {...contact} email={email} address={address}>
+        For official legal notices or service of process, please contact us at:
+      </LegalPolicyContact>
+    </LegalPolicyDocument>
   );
 };
-

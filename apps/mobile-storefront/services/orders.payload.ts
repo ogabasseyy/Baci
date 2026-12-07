@@ -22,6 +22,10 @@ export function buildOrderPayload({
     request.billing_company_name?.trim()
       ? { billing_company_name: request.billing_company_name.trim() }
       : {}),
+    ...(request.payment_method === 'invoice' &&
+    request.invoice_due_days !== undefined
+      ? { invoice_due_days: request.invoice_due_days }
+      : {}),
     items: request.items.map((item) => ({
       id: item.id,
       ...(item.cart_line_id ? { cart_line_id: item.cart_line_id } : {}),

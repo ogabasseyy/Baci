@@ -28,14 +28,6 @@ function notifySearchHistoryChanged() {
   }
 }
 
-const DEFAULT_SEARCHES = [
-  'iPhone 15 Pro',
-  'Samsung Galaxy S24',
-  'AirPods Pro',
-  'MacBook Air',
-  'Apple Watch',
-];
-
 /**
  * Read persisted search history synchronously, normalizing defensively:
  * blank, normalization-empty (e.g. "!!" persisted by older builds that
@@ -55,21 +47,19 @@ function readPersistedSearchHistory(): string[] | null {
       parsed.every((item): item is string => typeof item === 'string')
     ) {
       const seen = new Set<string>();
-      return parsed.filter((item) => {
-        const normalized = item.trim().toLowerCase();
-        if (
-          !normalized ||
-          seen.has(normalized) ||
-          !isSearchableQuery(item.trim())
-        ) {
-          return false;
-        }
-        seen.add(normalized);
-        return true;
-      });
+      return parsed
+        .map((item) => item.trim())
+        .filter((item) => {
+          const normalized = item.toLowerCase();
+          if (!normalized || seen.has(normalized) || !isSearchableQuery(item)) {
+            return false;
+          }
+          seen.add(normalized);
+          return true;
+        });
     }
   } catch (e) {
-    // Fail silently, use defaults
+    // Invalid or missing storage starts with an empty history
     console.warn('Failed to load search history', e);
   }
 
@@ -81,7 +71,7 @@ function readPersistedSearchHistory(): string[] | null {
  * render instead of being patched in by an effect.
  */
 function loadInitialSearchHistory(): string[] {
-  return readPersistedSearchHistory() ?? DEFAULT_SEARCHES;
+  return readPersistedSearchHistory() ?? [];
 }
 
 export function useSearchStorage() {
@@ -102,14 +92,14 @@ export function useSearchStorage() {
     };
   }, []);
 
-  const saveSearch = (searchTerm: string) => {
+  const saveSearch = (input: string) => {
+    const searchTerm = input.trim();
     // Mirror the submit gate exactly (length AND searchable): older
     // callers length-checked only, so punctuation-only input like "!!"
     // would persist as a chip that can never produce results.
     if (
-      !searchTerm.trim() ||
       searchTerm.length < MIN_SEARCH_QUERY_LENGTH ||
-      !isSearchableQuery(searchTerm.trim())
+      !isSearchableQuery(searchTerm)
     )
       return;
 
@@ -117,8 +107,9 @@ export function useSearchStorage() {
     // subscribers re-read, and subscriber setState never fires during this
     // component's render phase. Saves are discrete user events, so the state
     // snapshot is always fresh here.
+    const searchKey = searchTerm.toLowerCase();
     const filtered = recentSearches.filter(
-      (s) => s.toLowerCase() !== searchTerm.toLowerCase()
+      (term) => term.trim().toLowerCase() !== searchKey
     );
     const updated = [searchTerm, ...filtered].slice(0, MAX_SEARCH_HISTORY);
     // Notify only after successful persistence: the writer stays optimistic
@@ -138,17 +129,14 @@ export function useSearchStorage() {
   };
 
   const clearHistory = () => {
-    let cleared = true;
     try {
       storage.removeItem(SEARCH_HISTORY_KEY);
     } catch (e) {
-      cleared = false;
       console.warn('Failed to clear search history', e);
+      return;
     }
     setRecentSearches([]);
-    if (cleared) {
-      notifySearchHistoryChanged();
-    }
+    notifySearchHistoryChanged();
   };
 
   return {

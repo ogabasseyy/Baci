@@ -1,3 +1,4 @@
+import { SEARCH_RESULTS_CARD_IMAGE_SIZES } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 import type { StorefrontSearchProductsPage } from '@/lib/storefront-search';
 import { ProductIndexCard } from '../products/product-index-card';
 import { SearchCompareButton } from './search-compare-button';
@@ -19,7 +20,7 @@ export function SearchResultsGrid({
   products,
 }: SearchResultsGridProps) {
   return (
-    <div className="mt-4 grid grid-cols-2 gap-4 xl:grid-cols-3">
+    <div className="oga-index-grid mt-4 grid grid-cols-2 gap-4 xl:grid-cols-3">
       {products.map((product, index) => {
         const formattedPrice =
           product.searchMatch && product.searchMatch.price === undefined
@@ -36,6 +37,7 @@ export function SearchResultsGrid({
               imageLoading={
                 merchantSlug === 'ogabassey' && index < 4 ? 'eager' : 'lazy'
               }
+              imageSizes={SEARCH_RESULTS_CARD_IMAGE_SIZES}
               modern
               footer={
                 <SearchCompareButton

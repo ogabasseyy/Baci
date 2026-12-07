@@ -841,6 +841,8 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(600);
+      // The debounce starts a dynamic import before validation can issue a request.
+      await vi.dynamicImportSettled();
     });
     expect(validateCalls()).toHaveLength(1);
     legacy.unmount();
@@ -865,6 +867,7 @@ describe('StorefrontCartProvider shared-cart delegation', () => {
     });
     await act(async () => {
       await vi.advanceTimersByTimeAsync(2000);
+      await vi.dynamicImportSettled();
     });
     expect(validateCalls()).toHaveLength(0);
     delegated.unmount();

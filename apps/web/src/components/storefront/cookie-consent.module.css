@@ -14,6 +14,11 @@
 
 .panel {
   padding: 1rem;
+  max-block-size: calc(100dvh - var(--storefront-consent-bottom, 1rem) - 1rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+
   color: var(--store-background-text, var(--foreground, #171717));
   background: var(--store-background, var(--background, #fff));
   border: 1px solid var(--border, #d4d4d4);
@@ -21,9 +26,102 @@
   box-shadow: 0 0.5rem 2rem rgb(0 0 0 / 15%);
 }
 
+/* The prompt can open before the storefront utility stylesheet arrives. */
 .content {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   align-items: center;
   gap: 1rem;
+}
+
+.summary,
+.actions {
+  display: flex;
+  align-items: center;
+}
+
+.summary {
+  gap: 1rem;
+  min-inline-size: 0;
+}
+
+.actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.actions button {
+  min-block-size: 2.75rem;
+}
+
+@media (min-width: 768px) {
+  .content {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 1.5rem;
+  }
+}
+
+/* Keep the compact prompt clear of the launcher without measuring the viewport
+   in JavaScript. The open conversation or a blocking dialog gets priority. */
+/* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules resolves the storefront overlay selector. */
+:global(body:has(.ogabassey-chat-anchor:not(.ogabassey-chat-anchor--hidden)))
+  .banner {
+  --storefront-consent-bottom: calc(env(safe-area-inset-bottom, 0px) + 5.25rem);
+}
+
+/* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules resolves the storefront overlay selector. */
+:global(
+    body:has(
+      .ogabassey-chat-anchor[data-mobile-offset="cart"]:not(
+          .ogabassey-chat-anchor--hidden
+        )
+    )
+  )
+  .banner {
+  --storefront-consent-bottom: calc(env(safe-area-inset-bottom, 0px) + 11rem);
+}
+
+/* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules resolves the storefront overlay selector. */
+:global(
+    body:has(
+      [data-chat-expanded="true"],
+      [aria-modal="true"]:not(
+          [data-state="closed"],
+          [hidden],
+          [aria-hidden="true"]
+        ),
+      dialog[open]
+    )
+  )
+  .banner {
+  display: none;
+}
+
+.preferences {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.panel :is(button, input, a):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}
+
+@media (min-width: 768px) {
+  /* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules resolves the storefront overlay selector. */
+  :global(body:has(.ogabassey-chat-anchor:not(.ogabassey-chat-anchor--hidden)))
+    .banner {
+    --storefront-consent-bottom: calc(
+      env(safe-area-inset-bottom, 0px) +
+      6.75rem
+    );
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .banner,
+  .panel {
+    animation: none;
+    transition: none;
+  }
 }

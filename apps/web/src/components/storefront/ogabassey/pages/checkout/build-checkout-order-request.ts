@@ -1,3 +1,4 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared';
 import { getAdTrackingData } from '@/lib/ad-tracking-cookies';
 import type { CheckoutOrderItem } from '@/lib/checkout/build-order-items';
 import { getForwardableSelectedQuoteId } from './get-forwardable-selected-quote-id';
@@ -9,6 +10,7 @@ export interface CheckoutOrderRequestInput {
   items: CheckoutOrderItem[];
   paymentMethod: string;
   billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   bankCardOffer?: BankCardOfferSelection;
   acceptsMarketing: boolean;
   customer: { name: string; email: string; phone: string; userId?: string };
@@ -49,6 +51,7 @@ export function buildCheckoutOrderRequest({
   items,
   paymentMethod,
   billingCompanyName,
+  invoiceDueDays,
   bankCardOffer,
   acceptsMarketing,
   customer,
@@ -70,6 +73,12 @@ export function buildCheckoutOrderRequest({
     !bankCardOffer && paymentMethod === 'invoice'
       ? billingCompanyName?.trim() || ''
       : '';
+  const invoiceDueDaysForOrder =
+    !bankCardOffer &&
+    paymentMethod === 'invoice' &&
+    invoiceDueDays !== undefined
+      ? invoiceDueDays
+      : undefined;
   return {
     merchant_id: merchantId,
     customer_email: customer.email,
@@ -77,6 +86,9 @@ export function buildCheckoutOrderRequest({
     customer_phone: customer.phone,
     ...(trimmedBillingCompanyName
       ? { billing_company_name: trimmedBillingCompanyName }
+      : {}),
+    ...(invoiceDueDaysForOrder !== undefined
+      ? { invoice_due_days: invoiceDueDaysForOrder }
       : {}),
     items,
     subtotal: money.subtotal,

@@ -1,5 +1,6 @@
 'use client';
 
+import { Trophy } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
@@ -11,11 +12,10 @@ import type {
   QuizResultResponse,
 } from '@/schemas/quiz';
 import { QUIZ_AGE_RESTRICTED_MESSAGE } from '@/schemas/quiz-age-gate-message';
-import { formatQuizDateRange } from './format-quiz-date-range';
 import { getQuizErrorMessage } from './get-quiz-error-message';
 import { QuizAgeGateModal } from './quiz-age-gate-modal';
+import { QuizEventsSection } from './quiz-events-section';
 import { QuizPlayInAppPanel } from './quiz-play-in-app-panel';
-import { getQuizStartButtonText } from './get-quiz-start-button-text';
 import {
   loadQuizEvents,
   QUIZ_FORFEIT_ANSWER,
@@ -53,7 +53,9 @@ export function OgabasseyV2Quiz({ merchantSlug }: OgabasseyV2QuizProps) {
   // button disables. The server does NOT dedupe start — each call burns one of
   // the player's limited attempts (QZ030 cap) — so guard synchronously.
   const submitInFlightRef = useRef(false);
-  const routePrefix = pathname?.startsWith(`/${merchantSlug}`) ? `/${merchantSlug}` : '';
+  const routePrefix = pathname?.startsWith(`/${merchantSlug}`)
+    ? `/${merchantSlug}`
+    : '';
   const quizPath = pathname || `${routePrefix}/quiz`;
   const loginHref = `${routePrefix}/account/login?redirect=${encodeURIComponent(quizPath)}`;
 
@@ -165,25 +167,25 @@ export function OgabasseyV2Quiz({ merchantSlug }: OgabasseyV2QuizProps) {
   };
 
   return (
-    <main className="min-h-[70vh] bg-store-background px-4 py-8 text-store-background-text sm:px-6 lg:px-8">
+    <div className="min-h-[70vh] bg-store-background px-4 pb-24 pt-8 text-store-background-text sm:px-6 md:pb-16 md:pt-14 lg:px-8">
       <div className="mx-auto flex max-w-5xl flex-col gap-6">
-        <section className={`${panel} sm:p-6`}>
-          <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
-            <div className="max-w-2xl">
-              <p className="text-xs font-semibold uppercase text-store-primary">Ogabassey rewards</p>
-              <h1 className="mt-2 text-3xl font-bold tracking-normal text-store-background-text sm:text-4xl">Super Quiz</h1>
-              <p className="mt-3 text-sm leading-6 text-store-background-text/70">
-                Free to enter — answer each timed question and qualify for prize
-                rewards. No purchase necessary.
-              </p>
-            </div>
-            <div className="rounded-lg border border-store-primary/20 bg-store-primary/5 p-4">
-              <p className="text-sm font-semibold">Entry</p>
-              <p className="mt-1 text-2xl font-bold text-store-primary">Free</p>
-              <p className="text-xs text-store-background-text/60">No loyalty points required</p>
-            </div>
+        <header className="grid gap-6 rounded-3xl border border-store-border bg-(--ogabassey-surface-muted) p-6 sm:p-9 md:grid-cols-[minmax(0,1fr)_auto] md:items-center">
+          <div>
+            <h1 className="text-4xl font-bold tracking-tight sm:text-5xl">
+              Super Quiz
+            </h1>
+            <p className="mt-3 max-w-lg text-sm leading-6 text-store-background-text/80 sm:text-base">
+              Answer timed questions for a chance to win prizes. Entry is free,
+              with no purchase or loyalty points required.
+            </p>
           </div>
-        </section>
+          <div
+            aria-hidden="true"
+            className="hidden size-24 place-items-center rounded-2xl border border-store-primary/25 bg-store-primary/10 text-store-primary md:grid"
+          >
+            <Trophy className="size-12" strokeWidth={1.5} />
+          </div>
+        </header>
 
         {isLoading ||
         status === 'starting' ||
@@ -198,63 +200,59 @@ export function OgabasseyV2Quiz({ merchantSlug }: OgabasseyV2QuizProps) {
         )}
 
         {isLoading ? (
-          <section aria-live="polite" className={panel}>Checking your quiz access…</section>
+          <section aria-live="polite" className={panel}>
+            Checking your quiz access…
+          </section>
         ) : null}
 
         {!isLoading && !isAuthenticated ? (
           <section className={panel}>
             <h2 className="text-lg font-semibold">Sign in to play</h2>
             <p className="mt-2 text-sm leading-6 text-store-background-text/70">
-              Super Quiz is free to play for anyone with an Ogabassey account.
-              Creating one is free — no purchase necessary.
+              Use your Ogabassey account to see available events and start a
+              quiz.
             </p>
-            <Link href={asRoute(loginHref)} className={`mt-4 inline-flex items-center justify-center ${primaryButton}`}>Sign in</Link>
+            <Link
+              href={asRoute(loginHref)}
+              className={`mt-4 inline-flex items-center justify-center ${primaryButton}`}
+            >
+              Sign in
+            </Link>
           </section>
         ) : null}
 
         {error ? (
-          <p role="alert" className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm font-medium text-red-700">{error}</p>
+          <p
+            role="alert"
+            className="rounded-xl border border-[var(--store-danger-border,#fecaca)] bg-[var(--store-danger-bg,#fef2f2)] p-4 text-sm font-medium text-[var(--store-danger-text,#b91c1c)]"
+          >
+            {error}
+          </p>
         ) : null}
 
         {isAuthenticated && (status === 'loading' || status === 'idle') ? (
-          <section aria-live="polite" className={panel}>Loading quiz events…</section>
+          <section aria-live="polite" className={panel}>
+            Loading quiz events…
+          </section>
         ) : null}
 
         {isAuthenticated && status === 'error' ? (
-          <button type="button" onClick={() => void loadEvents()} className={`w-fit ${secondaryButton}`}>Try again</button>
+          <button
+            type="button"
+            onClick={() => void loadEvents()}
+            className={`w-fit ${secondaryButton}`}
+          >
+            Try again
+          </button>
         ) : null}
 
         {isAuthenticated &&
-        (status === 'ready' || status === 'starting') &&
-        events.length > 0 ? (
-          <section aria-label="Available quiz events" className="grid gap-4 md:grid-cols-2">
-            {events.map((event) => {
-              const disabled = status === 'starting' || event.status !== 'open';
-              return (
-                <article key={event.id} className={panel}>
-                  <div className="flex items-start justify-between gap-4">
-                    <div>
-                      <h2 className="text-lg font-semibold">{event.title}</h2>
-                      <p className="mt-1 text-sm font-medium text-store-primary">{event.prizeName}</p>
-                    </div>
-                    <span className="rounded-full bg-store-primary/10 px-3 py-1 text-xs font-semibold text-store-primary">{event.status}</span>
-                  </div>
-                  <p className="mt-4 text-sm leading-6 text-store-background-text/70">
-                    {event.questionCount} questions. {formatQuizDateRange(event)}.
-                  </p>
-                  <button
-                    type="button"
-                    disabled={disabled}
-                    aria-label={`${getQuizStartButtonText(event, status === 'starting')} for ${event.title}`}
-                    onClick={() => void handleStart(event)}
-                    className={`mt-5 w-full ${primaryButton}`}
-                  >
-                    {getQuizStartButtonText(event, status === 'starting')}
-                  </button>
-                </article>
-              );
-            })}
-          </section>
+        (status === 'ready' || status === 'starting') ? (
+          <QuizEventsSection
+            events={events}
+            isStarting={status === 'starting'}
+            onStart={(event) => void handleStart(event)}
+          />
         ) : null}
 
         {(status === 'question' || status === 'submitting') && attempt ? (
@@ -286,6 +284,6 @@ export function OgabasseyV2Quiz({ merchantSlug }: OgabasseyV2QuizProps) {
         serverError={ageGate.error}
         submitting={ageGate.submitting}
       />
-    </main>
+    </div>
   );
 }

@@ -121,6 +121,7 @@ describe('CategoryProductQuerySynchronizer', () => {
 
     expect(mockPreloadOgabasseyPdpProductResources).toHaveBeenCalledWith({
       src: 'https://cdn.example.com/pixel-512.jpg',
+      omitCdnPreconnect: true,
     });
     expect(mockCriticalQuerySync).toHaveBeenCalledWith({
       initialOfferId: null,
@@ -231,5 +232,21 @@ describe('CategoryProductQuerySynchronizer', () => {
     ).rejects.toThrow('NEXT_REDIRECT:/ogabassey/smartphones/pixel-9-pro');
 
     expect(mockCriticalQuerySync).not.toHaveBeenCalled();
+  });
+
+  it('retains runtime preconnect for non-ogabassey.com hosts when preloading variant images', async () => {
+    const element = await CategoryProductQuerySynchronizer({
+      basePreloadImage: 'https://cdn.example.com/base.jpg',
+      canonicalSelection,
+      commerceProduct: sampleProduct,
+      searchParams: Promise.resolve({ variant_id: 'var-512' }),
+      slug: 'teststore.usebaci.com',
+    });
+
+    render(element);
+
+    expect(mockPreloadOgabasseyPdpProductResources).toHaveBeenCalledWith({
+      src: 'https://cdn.example.com/pixel-512.jpg',
+    });
   });
 });

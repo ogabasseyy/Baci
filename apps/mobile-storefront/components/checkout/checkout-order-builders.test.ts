@@ -623,6 +623,7 @@ describe('checkout order builders', () => {
     const cardRequest = buildCheckoutOrderRequest({
       address,
       billingCompanyName: 'Access Bank Plc',
+      invoiceDueDays: 3,
       customerEmail: 'ada@example.com',
       customerName: 'Ada Lovelace',
       customerPhone: '08012345678',
@@ -634,5 +635,30 @@ describe('checkout order builders', () => {
       snapshot: createCheckoutSnapshot(itemsSnapshot, 0, 0),
     });
     expect(cardRequest.billing_company_name).toBeUndefined();
+    expect(cardRequest.invoice_due_days).toBeUndefined();
+
+    const dueDaysInvoiceRequest = buildCheckoutOrderRequest({
+      address,
+      invoiceDueDays: 3,
+      customerEmail: 'ada@example.com',
+      customerName: 'Ada Lovelace',
+      customerPhone: '08012345678',
+      deliveryMethod: 'door',
+      itemsSnapshot,
+      paymentMethodForOrder: 'invoice',
+      selectedQuote: undefined,
+      shippingProvider: undefined,
+      snapshot: createCheckoutSnapshot(itemsSnapshot, 0, 0),
+    });
+    expect(dueDaysInvoiceRequest.invoice_due_days).toBe(3);
+
+    const dueDaysPayload = buildOrderPayload({
+      merchantId: 'merchant-1',
+      request: CreateOrderRequestSchema.parse(dueDaysInvoiceRequest),
+    });
+    expect(dueDaysPayload).toMatchObject({
+      payment_method: 'invoice',
+      invoice_due_days: 3,
+    });
   });
 });

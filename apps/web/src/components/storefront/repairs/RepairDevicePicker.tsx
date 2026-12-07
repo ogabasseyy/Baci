@@ -67,7 +67,30 @@ export function RepairDevicePicker({
   );
 
   return (
-    <div className="space-y-5">
+    <div className="flex flex-col gap-5">
+      {brands.length > 1 && (
+        <fieldset className="flex flex-wrap gap-2 border-0 p-0 m-0">
+          <legend className="mb-3 text-sm font-semibold text-store-background-text">
+            Filter by brand
+          </legend>
+          {brands.map((brand) => (
+            <button
+              aria-pressed={selectedBrand === brand}
+              className={`min-h-11 rounded-full border px-5 py-2.5 text-sm font-semibold transition-colors ${
+                selectedBrand === brand
+                  ? 'border-store-primary bg-store-primary text-store-primary-text'
+                  : 'border-store-border bg-store-background text-store-background-text/70 hover:border-store-primary/40'
+              }`}
+              key={brand}
+              onClick={() => setSelectedBrand(brand)}
+              type="button"
+            >
+              {brand}
+            </button>
+          ))}
+        </fieldset>
+      )}
+
       <div className="relative">
         <label className="sr-only" htmlFor={searchInputId}>
           Search devices
@@ -87,27 +110,6 @@ export function RepairDevicePicker({
           value={search}
         />
       </div>
-
-      {brands.length > 1 && (
-        <fieldset className="flex flex-wrap gap-2 border-0 p-0 m-0">
-          <legend className="sr-only">Filter by brand</legend>
-          {brands.map((brand) => (
-            <button
-              aria-pressed={selectedBrand === brand}
-              className={`rounded-full border px-3.5 py-1.5 text-xs font-semibold transition-colors ${
-                selectedBrand === brand
-                  ? 'border-store-primary bg-store-primary text-store-primary-text'
-                  : 'border-store-border bg-store-background text-store-background-text/70 hover:border-store-primary/40'
-              }`}
-              key={brand}
-              onClick={() => setSelectedBrand(brand)}
-              type="button"
-            >
-              {brand}
-            </button>
-          ))}
-        </fieldset>
-      )}
 
       {filteredDevices.length > 0 ? (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">

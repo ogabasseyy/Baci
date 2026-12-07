@@ -1,0 +1,192 @@
+.oga-addresses {
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2.5rem)
+    clamp(3rem, 6vw, 6rem);
+}
+
+.oga-addresses-heading,
+.oga-addresses-empty,
+.oga-address-card {
+  border: 1px solid var(--account-line, var(--border));
+  border-radius: 1.5rem;
+  overflow-wrap: anywhere;
+}
+
+.oga-addresses-heading {
+  padding: clamp(1rem, 3vw, 2.5rem);
+  background: var(--account-soft, var(--muted));
+}
+
+.oga-addresses-back,
+.oga-addresses-add,
+.oga-address-card-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 600;
+}
+
+.oga-addresses-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.375rem;
+}
+
+.oga-addresses-heading h1 {
+  font-size: clamp(2rem, 4.5vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.oga-addresses-heading p {
+  margin-top: 0.625rem;
+}
+
+.oga-addresses-heading p,
+.oga-addresses-back,
+.oga-addresses-empty p,
+.oga-address-card p {
+  color: var(--account-muted, var(--muted-foreground));
+}
+
+.oga-addresses-add {
+  border-radius: 999px;
+  padding: 0.5rem 1.125rem;
+  background: #bb252b;
+  color: #fff;
+}
+
+.oga-addresses-add:hover {
+  background: #a22228;
+}
+
+.oga-addresses-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  gap: clamp(0.875rem, 2vw, 1.5rem);
+  margin-top: clamp(1.25rem, 2.25vw, 2rem);
+}
+
+.oga-address-card {
+  display: flex;
+  flex-direction: column;
+  align-items: start;
+  padding: clamp(1rem, 2vw, 1.5rem);
+  background: var(--account-card, var(--card));
+}
+
+.oga-address-card-top,
+.oga-address-card-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  width: 100%;
+  gap: 0.5rem;
+}
+
+.oga-address-card-top {
+  justify-content: space-between;
+  margin-bottom: 1rem;
+}
+
+.oga-address-icon,
+.oga-address-default {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+}
+
+.oga-address-icon {
+  justify-content: center;
+  width: 2.75rem;
+  height: 2.75rem;
+  border-radius: 0.875rem;
+  background: var(--account-soft, var(--muted));
+  color: var(--account-accent, var(--foreground));
+}
+
+.oga-address-default {
+  padding: 0.25rem 0.625rem;
+  border-radius: 999px;
+  background: light-dark(#eaf4eb, #21382b);
+  color: light-dark(#246139, #a6dbb4);
+  font-size: 0.8125rem;
+  font-weight: 650;
+}
+
+.oga-address-card h2,
+.oga-addresses-empty h2 {
+  font-size: 1.25rem;
+  font-weight: 750;
+  line-height: 1.2;
+}
+
+.oga-address-card p {
+  font-size: 0.9375rem;
+}
+
+.oga-address-card .oga-address-recipient {
+  margin-top: 0.5rem;
+  color: var(--account-ink, var(--foreground));
+  font-weight: 650;
+}
+
+.oga-address-phone {
+  padding: 0.625rem 0 1rem;
+}
+
+.oga-address-card-actions {
+  margin-top: auto;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--account-line, var(--border));
+}
+
+.oga-address-card-actions button {
+  padding-inline: 0.625rem;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.oga-address-card-actions button:hover {
+  background: var(--account-soft, var(--muted));
+  color: var(--account-accent, var(--foreground));
+}
+
+.oga-addresses-empty {
+  display: grid;
+  justify-items: center;
+  gap: 0.625rem;
+  margin-top: clamp(1.25rem, 2.25vw, 2rem);
+  padding: clamp(2rem, 5vw, 4rem) 1rem;
+  text-align: center;
+  background: var(--account-card, var(--card));
+}
+
+.oga-addresses-empty svg {
+  color: var(--account-accent, var(--foreground));
+}
+
+body:has(.ogabassey-account) .account-address-dialog.oga-addresses-dialog {
+  width: min(36rem, calc(100% - 2rem));
+  max-width: none;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 0.75rem;
+  overflow: hidden;
+}
+
+.oga-addresses-dialog .oga-addresses-fields {
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0.375rem;
+  margin-inline: -0.375rem;
+}
+
+.oga-addresses-fields input:not([type="checkbox"]),
+.oga-addresses-dialog button[form],
+.oga-addresses-dialog [data-slot="button"] {
+  min-height: 2.75rem;
+}

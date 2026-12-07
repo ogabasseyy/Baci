@@ -73,7 +73,7 @@ vi.mock('./storefront-deferred-overlay-chrome', () => ({
   ),
 }));
 
-import { OgabasseyLayoutChrome } from './storefront-layout-chrome';
+import { StorefrontChromeRuntime } from './storefront-chrome-runtime';
 
 const merchantWithPublishablePolicies = {
   id: 'merchant-1',
@@ -88,10 +88,10 @@ const merchantWithPublishablePolicies = {
   },
 } as unknown as MerchantData;
 
-describe('OgabasseyLayoutChrome - Footer and Mobile Nav Removal', () => {
+describe('StorefrontChromeRuntime - Footer and Mobile Nav Removal', () => {
   it('renders lightweight semantic footer links immediately without a fixed mobile bottom nav while deferring full footer commerce widgets', () => {
     render(
-      <OgabasseyLayoutChrome
+      <StorefrontChromeRuntime
         basePath="/ogabassey"
         merchant={merchantWithPublishablePolicies}
         section="footer"

@@ -270,6 +270,7 @@ body:has([data-blog-listing-filtered]) [data-blog-lcp-hero] {
 @source "../../components/storefront/search-autocomplete*.tsx";
 @source "../../components/storefront/ogabassey/layout";
 @source "../../components/storefront/ogabassey/pages/blog.tsx";
+@source "../../components/storefront/ogabassey/pages/blog-post-card.tsx";
 @source "../../components/storefront/ogabassey/pages/blog-featured-story.tsx";
 @source "../../components/storefront/ogabassey/pages/blog-post-card.tsx";
 @source "../../components/storefront/ogabassey/pages/ad-config.ts";
@@ -292,3 +293,86 @@ body:has([data-blog-listing-filtered]) [data-blog-lcp-hero] {
 @source "../../components/ui/badge.tsx";
 @source "../../components/ui/card.tsx";
 /* stylelint-enable scss/at-rule-no-unknown */
+
+/* Ogabassey editorial surfaces. Keep featured media geometry and hints intact. */
+.ogabassey-blog-listing {
+  --editorial-paper: light-dark(#faf8f5, #141414);
+  --editorial-card: light-dark(#fff, #1e1e1e);
+  --editorial-ink: light-dark(#231f1c, #f8f4ef);
+  --editorial-muted: light-dark(#625a53, #c6beb7);
+  --editorial-line: light-dark(#e6ded6, #3e3833);
+  background: var(--editorial-paper);
+  color: var(--editorial-ink);
+}
+
+.ogabassey-blog-listing > .mx-auto {
+  max-width: none;
+}
+
+.ogabassey-blog-listing :is(.text-gray-900, .text-gray-700) {
+  color: var(--editorial-ink);
+}
+
+.ogabassey-blog-listing :is(.text-gray-400, .text-gray-500, .text-gray-600) {
+  color: var(--editorial-muted);
+}
+
+.ogabassey-blog-listing :is(.bg-white, .bg-white\/95) {
+  background: var(--editorial-card);
+}
+
+.ogabassey-blog-listing
+  :is(.border-gray-50, .border-gray-100, .border-gray-200) {
+  border-color: var(--editorial-line);
+}
+
+.ogabassey-blog-listing article {
+  border-color: var(--editorial-line);
+  box-shadow: none;
+}
+
+.ogabassey-blog-listing article:hover h2 {
+  color: light-dark(#aa2026, #ffa7a3);
+}
+
+.ogabassey-blog-listing article > div:first-child {
+  height: auto;
+  aspect-ratio: 16 / 9;
+}
+
+.ogabassey-blog-listing .ogabassey-blog-filters {
+  background: var(--editorial-paper);
+  border-color: var(--editorial-line);
+  padding-bottom: 12px;
+}
+
+.ogabassey-blog-filters a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  border-radius: 999px;
+}
+
+.ogabassey-blog-filters a[aria-current="page"] {
+  background: light-dark(#a42127, #ffc1bb);
+  color: light-dark(#fff, #321412);
+  border-color: transparent;
+  transform: none;
+  scale: none;
+  box-shadow: none;
+}
+
+.ogabassey-blog-filters a:not([aria-current]):hover {
+  background: light-dark(#f1ebe4, #2b2724);
+}
+
+.ogabassey-blog-listing .ogabassey-blog-green {
+  background: light-dark(#eaf1e5, #233027);
+  border-color: light-dark(#d6e1d0, #415546);
+  box-shadow: none;
+}
+
+.ogabassey-blog-green .text-green-600,
+.ogabassey-blog-green .text-green-700 {
+  color: light-dark(#245934, #b0e4b4);
+}

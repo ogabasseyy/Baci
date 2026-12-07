@@ -107,6 +107,7 @@ import { rejectMobileOxygenCreditCombination } from './mobile-oxygen-order-admis
 import { resolveOrderCreationMerchant } from './order-creation-merchant';
 import { authenticateOrderRequest } from './order-request-auth';
 import { persistInvoiceBillingCompany } from './persist-invoice-billing-company';
+import { persistInvoicePaymentDueDate } from './persist-invoice-payment-due-date';
 import { prepareBankCardOfferOrder } from './prepare-bank-card-offer-order';
 import { replayAdmittedOxygenOrder } from './replay-admitted-oxygen-order';
 import { resolveOrderCartAuthority } from './resolve-order-cart-authority';
@@ -518,6 +519,7 @@ export async function POST(request: NextRequest) {
       source,
       notes,
       billing_company_name,
+      invoice_due_days,
       delivery_method,
       airport_type,
       // Ad tracking data for offline conversions
@@ -2054,6 +2056,10 @@ export async function POST(request: NextRequest) {
             discount_code: requestedDiscountCode,
             delivery_method: canonicalDeliveryMethod,
             gift_wrapping_fee: giftWrappingFeeValue,
+            invoice_due_days:
+              effectivePaymentMethod === 'invoice'
+                ? invoice_due_days
+                : undefined,
             airport_type: canonicalAirportType,
             items: orderItemsPayload,
             shipping_fee: shippingFeeValue,
@@ -2706,6 +2712,14 @@ export async function POST(request: NextRequest) {
       merchantId: merchant_id,
       effectivePaymentMethod,
       billingCompanyName: billing_company_name,
+    });
+
+    await persistInvoicePaymentDueDate({
+      supabase,
+      order,
+      merchantId: merchant_id,
+      effectivePaymentMethod,
+      invoiceDueDays: invoice_due_days,
     });
 
     // Stamp the merchant-rate fulfillment provider post-create. Mirrors the

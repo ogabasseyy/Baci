@@ -1,13 +1,14 @@
-import type { Route } from 'next';
 import { headers } from 'next/headers';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { ComponentType } from 'react';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { toTemplateMerchantData } from '@/lib/merchant-template-data';
+import { asRoute } from '@/lib/routes';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { getTemplate, type TemplatePageProps } from '@/templates/registry';
+import './delete-account-editorial.css';
 import { OgabasseyDeletionPolicy } from './ogabassey-deletion-policy';
 
 interface PageProps {
@@ -25,8 +26,60 @@ export async function DeleteAccountContent({ params }: PageProps) {
   if (isStorefrontUnpublished(merchant)) {
     return null;
   }
-  const isOgabassey = merchant.slug === 'ogabassey';
-  const privacyHref = `${getStorefrontPathPrefix(await headers(), merchant)}/privacy`;
+
+  if (merchant.slug === 'ogabassey') {
+    const basePath = getStorefrontPathPrefix(await headers(), merchant);
+    const email = merchant.email;
+
+    return (
+      <div className="oga-deletion">
+        <div className="oga-deletion-wrap">
+          <header className="oga-deletion-heading">
+            <h1>Delete Your Account</h1>
+            <p>
+              Request deletion of your {merchant.business_name} account and find
+              out what happens to your data.
+            </p>
+          </header>
+          <section
+            className="oga-deletion-card"
+            aria-labelledby="deletion-request-title"
+          >
+            <h2 id="deletion-request-title">How to request deletion</h2>
+            {email ? (
+              <>
+                <p>
+                  Send your request from the email address you use for your
+                  account to {email}. Our team will verify your request before
+                  processing it.
+                </p>
+                <a
+                  className="oga-deletion-action"
+                  href={`mailto:${email}?subject=Account%20deletion%20request`}
+                >
+                  Email your deletion request
+                </a>
+              </>
+            ) : (
+              <p>
+                Use the privacy contact in our Privacy Policy to request account
+                deletion.
+              </p>
+            )}
+          </section>
+          <section
+            className="oga-deletion-card"
+            aria-labelledby="deletion-data-title"
+          >
+            <h2 id="deletion-data-title">What happens to your data</h2>
+            <OgabasseyDeletionPolicy
+              privacyHref={asRoute(`${basePath}/privacy`)}
+            />
+          </section>
+        </div>
+      </div>
+    );
+  }
 
   // Resolve template component server-side for SEO (H1 in SSR HTML)
   const templateId = merchant.template_id;
@@ -158,41 +211,35 @@ export async function DeleteAccountContent({ params }: PageProps) {
         <h2 className="text-xl font-semibold text-gray-900 mb-6">
           What Data is Deleted
         </h2>
-        {isOgabassey ? (
-          <OgabasseyDeletionPolicy privacyHref={privacyHref as Route} />
-        ) : (
-          <div className="bg-gray-50 rounded-lg p-6">
-            <h3 className="font-medium text-gray-900 mb-3">
-              Immediately Deleted:
-            </h3>
-            <ul className="list-disc list-inside text-gray-600 space-y-2 mb-6">
-              <li>Your profile information (name, email, phone number)</li>
-              <li>Saved addresses</li>
-              <li>Wishlist items</li>
-              <li>Shopping cart contents</li>
-            </ul>
+        <div className="bg-gray-50 rounded-lg p-6">
+          <h3 className="font-medium text-gray-900 mb-3">
+            Immediately Deleted:
+          </h3>
+          <ul className="list-disc list-inside text-gray-600 space-y-2 mb-6">
+            <li>Your profile information (name, email, phone number)</li>
+            <li>Saved addresses</li>
+            <li>Wishlist items</li>
+            <li>Shopping cart contents</li>
+          </ul>
 
-            <h3 className="font-medium text-gray-900 mb-3">
-              Retained for Legal/Business Purposes (90 days):
-            </h3>
-            <ul className="list-disc list-inside text-gray-600 space-y-2 mb-6">
-              <li>
-                Order history (for refunds, disputes, and warranty claims)
-              </li>
-              <li>Transaction records (legal/tax compliance)</li>
-            </ul>
+          <h3 className="font-medium text-gray-900 mb-3">
+            Retained for Legal/Business Purposes (90 days):
+          </h3>
+          <ul className="list-disc list-inside text-gray-600 space-y-2 mb-6">
+            <li>Order history (for refunds, disputes, and warranty claims)</li>
+            <li>Transaction records (legal/tax compliance)</li>
+          </ul>
 
-            <h3 className="font-medium text-gray-900 mb-3">
-              Permanently Retained (Anonymized):
-            </h3>
-            <ul className="list-disc list-inside text-gray-600 space-y-2">
-              <li>
-                Aggregated analytics data (e.g., total orders, no personal
-                identifiers)
-              </li>
-            </ul>
-          </div>
-        )}
+          <h3 className="font-medium text-gray-900 mb-3">
+            Permanently Retained (Anonymized):
+          </h3>
+          <ul className="list-disc list-inside text-gray-600 space-y-2">
+            <li>
+              Aggregated analytics data (e.g., total orders, no personal
+              identifiers)
+            </li>
+          </ul>
+        </div>
       </section>
 
       {/* Contact Section */}

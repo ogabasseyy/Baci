@@ -152,7 +152,7 @@ describe('category page route', () => {
     expect(mockConnection).not.toHaveBeenCalled();
   });
 
-  it('renders category listings without calling connection()', () => {
+  it('renders category listings without calling connection()', async () => {
     const ui = CategoryPageRoute({
       params: Promise.resolve({
         slug: 'test-store',
@@ -160,8 +160,18 @@ describe('category page route', () => {
       }),
       searchParams: Promise.resolve({}),
     });
+    const runtimeElement = (
+      ui as {
+        props: {
+          children: {
+            type: (props: unknown) => Promise<React.ReactElement>;
+            props: unknown;
+          };
+        };
+      }
+    ).props.children;
 
-    render(ui);
+    render(await runtimeElement.type(runtimeElement.props));
 
     expect(screen.getByText('Category page content')).toBeInTheDocument();
     expect(mockConnection).not.toHaveBeenCalled();

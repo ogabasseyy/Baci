@@ -65,6 +65,10 @@ export function buildInvoiceReceiptOrder(input: {
       'string'
         ? ((order as Record<string, unknown>).billing_company_name as string)
         : null,
+    payment_due_date:
+      typeof (order as Record<string, unknown>).payment_due_date === 'string'
+        ? ((order as Record<string, unknown>).payment_due_date as string)
+        : null,
     customer_name: ctx.customerName,
     customer_email: ctx.customerEmail,
     customer_phone: ctx.customerPhone || null,

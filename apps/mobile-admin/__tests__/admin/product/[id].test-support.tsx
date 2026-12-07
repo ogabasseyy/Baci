@@ -37,6 +37,10 @@ vi.mock('expo-router', async () => {
         ),
     },
     useLocalSearchParams: hoistedMocks.useLocalSearchParams,
+    useNavigation: () => ({
+      addListener: () => () => undefined,
+      isFocused: () => true,
+    }),
     useRouter: () => hoistedMocks.router,
   };
 });

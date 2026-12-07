@@ -38,13 +38,13 @@ export function BlogDiscoverySection({
         </h2>
         <div className="mt-3 flex flex-wrap gap-2">
           <a
-            className="rounded-full border border-store-background-text/15 px-3 py-1.5 text-xs font-medium text-store-background-text/80 transition-colors hover:border-store-primary hover:text-store-primary"
+            className="rounded-full border border-store-background-text/15 px-3 py-1.5 text-xs font-medium text-store-background-text/80 transition-colors hover:border-store-primary hover:text-store-background-text"
             href={`${baseUrl}/products`}
           >
             All Products
           </a>
           <a
-            className="rounded-full border border-store-background-text/15 px-3 py-1.5 text-xs font-medium text-store-background-text/80 transition-colors hover:border-store-primary hover:text-store-primary"
+            className="rounded-full border border-store-background-text/15 px-3 py-1.5 text-xs font-medium text-store-background-text/80 transition-colors hover:border-store-primary hover:text-store-background-text"
             href={`${baseUrl}/`}
           >
             Home
@@ -52,7 +52,7 @@ export function BlogDiscoverySection({
           {categories.slice(0, 12).map((cat) => (
             <a
               key={cat}
-              className="rounded-full border border-store-background-text/15 px-3 py-1.5 text-xs font-medium text-store-background-text/80 transition-colors hover:border-store-primary hover:text-store-primary"
+              className="rounded-full border border-store-background-text/15 px-3 py-1.5 text-xs font-medium text-store-background-text/80 transition-colors hover:border-store-primary hover:text-store-background-text"
               href={buildBlogCategoryHref(baseUrl, cat, categories)}
             >
               {cat}
@@ -62,14 +62,14 @@ export function BlogDiscoverySection({
 
         {authors.length > 0 && (
           <>
-            <h3 className="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-store-background-text/55">
+            <h3 className="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-store-background-text/75">
               Author Archives
             </h3>
             <ul className="mt-2 flex flex-wrap gap-x-3 gap-y-2">
               {authors.map((author) => (
                 <li key={author.slug}>
                   <a
-                    className="text-xs text-store-primary underline-offset-4 hover:underline"
+                    className="text-xs text-store-background-text underline-offset-4 hover:underline"
                     href={`${baseUrl}/blog/author/${encodeURIComponent(author.slug)}`}
                   >
                     {author.name}
@@ -82,14 +82,14 @@ export function BlogDiscoverySection({
 
         {posts.length > 0 && (
           <>
-            <h3 className="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-store-background-text/55">
+            <h3 className="mt-5 text-xs font-semibold uppercase tracking-[0.08em] text-store-background-text/75">
               Latest Article Links
             </h3>
             <ul className="mt-2 grid gap-1 md:grid-cols-2 lg:grid-cols-3">
               {posts.slice(0, 24).map((post) => (
                 <li key={post.id}>
                   <a
-                    className="text-xs text-store-primary underline-offset-4 hover:underline"
+                    className="text-xs text-store-background-text underline-offset-4 hover:underline"
                     href={`${baseUrl}/blog/${encodeURIComponent(post.slug)}`}
                   >
                     {post.title}

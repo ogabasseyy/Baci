@@ -1,4 +1,5 @@
 import {
+  parseCalendarDateString,
   type ReceiptOrder,
   selectPreferredOrderPaymentAccount,
 } from '@baci/shared';
@@ -54,6 +55,7 @@ interface TrackingOrderRow {
   payment_method?: string | null;
   customer_name?: string | null;
   billing_company_name?: string | null;
+  payment_due_date?: string | null;
   customer_email?: string | null;
   customer_phone?: string | null;
   shipping_address?: ReceiptOrder['shipping_address'];
@@ -189,10 +191,21 @@ export async function GET(
         mapTrackingPaymentAccounts(order.payment_accounts),
         new Date()
       ) || null;
-    const dueDate =
+    // `order.payment_due_date` is the canonical commercial due date across all
+    // invoice surfaces (guest PDF, emailed PDF, account PDF, admin PDF, mobile);
+    // `selectPreferredOrderPaymentAccount(..., new Date())` already excludes
+    // expired one-time accounts so an expired transfer account is never rendered.
+    const persistedDueDate =
+      typeof order.payment_due_date === 'string' &&
+      parseCalendarDateString(order.payment_due_date)
+        ? order.payment_due_date.trim()
+        : null;
+    const canonicalDueDate =
+      persistedDueDate ||
       virtualAccount?.expires_at ||
       getImmediateInvoiceDueDate({
         created_at: order.created_at,
+        payment_due_date: order.payment_due_date,
       }).toISOString();
 
     const receiptOrder: ReceiptOrder = {
@@ -210,6 +223,7 @@ export async function GET(
       payment_status: order.payment_status || 'unpaid',
       payment_method: order.payment_method || 'invoice',
       billing_company_name: order.billing_company_name ?? null,
+      payment_due_date: canonicalDueDate,
       customer_name: order.customer_name || 'Customer',
       customer_email: order.customer_email || '',
       customer_phone: order.customer_phone ?? null,
@@ -232,7 +246,7 @@ export async function GET(
     const blob = await generateReceiptBlob(receiptOrder, receiptMerchant, {
       proformaPolicyLinks: await loadPublicProformaPolicyLinks(merchantSlug),
       documentKind: 'proforma_invoice',
-      dueDate,
+      dueDate: canonicalDueDate,
       logoDataUri,
     });
 

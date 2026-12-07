@@ -1,5 +1,4 @@
 import 'server-only';
-import { preconnect, prefetchDNS } from 'react-dom';
 import { emitOgabasseyImagePreload } from '@/app/(storefront)/ogabassey/emit-ogabassey-image-preload';
 import {
   BLOG_HERO_IMAGE_QUALITY,
@@ -8,7 +7,7 @@ import {
   BLOG_POST_HERO_MAX_SRCSET_WIDTH,
   BLOG_POST_HERO_MIN_SRCSET_WIDTH,
 } from '@/components/storefront/ogabassey/config/blog-media';
-import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
 import { isOgabasseyCdnImageUrl } from '@/lib/ogabassey-cdn-image-url';
 
 /**
@@ -38,8 +37,7 @@ export function preloadOgabasseyBlogPostHeroResources(
     return;
   }
 
-  prefetchDNS(OGABASSEY_CDN_ORIGIN);
-  preconnect(OGABASSEY_CDN_ORIGIN);
+  prefetchOgabasseyCdnDns();
 
   emitOgabasseyImagePreload({
     maxSrcSetWidth: BLOG_POST_HERO_MAX_SRCSET_WIDTH,

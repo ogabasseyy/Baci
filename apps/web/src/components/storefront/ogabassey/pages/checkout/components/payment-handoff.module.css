@@ -1,0 +1,200 @@
+.screen {
+  --handoff-paper: var(--store-background);
+  --handoff-card: var(--store-surface, var(--handoff-paper));
+  --handoff-soft: var(--store-secondary, var(--handoff-paper));
+  --handoff-ink: var(--store-background-text, var(--store-foreground));
+  --handoff-muted: color-mix(in srgb, var(--handoff-ink) 76%, var(--handoff-paper));
+  --handoff-line: var(--store-border, color-mix(in srgb, var(--handoff-ink) 16%, var(--handoff-paper)));
+  --handoff-action: var(--store-primary);
+  --handoff-action-ink: var(--store-primary-text, #fff);
+  --handoff-error: light-dark(#a12127, #ffaaa5);
+  --handoff-error-soft: color-mix(in srgb, var(--handoff-error) 14%, var(--handoff-paper));
+  --handoff-warning: light-dark(#75430b, #f5cd91);
+  --handoff-warning-soft: color-mix(in srgb, var(--handoff-warning) 14%, var(--handoff-paper));
+  --handoff-success: light-dark(#25634e, #a3ddbe);
+  --handoff-success-soft: color-mix(in srgb, var(--handoff-success) 14%, var(--handoff-paper));
+  display: grid;
+  min-block-size: min(38rem, 75svh);
+  place-items: center;
+  padding: clamp(1rem, 5vw, 4rem);
+  background: var(--handoff-paper);
+  color: var(--handoff-ink);
+}
+
+.panel,
+.cryptoPanel {
+  inline-size: 100%;
+  min-inline-size: 0;
+  max-inline-size: 30rem;
+  background: var(--handoff-card);
+  border: 1px solid var(--handoff-line);
+  border-radius: 1.25rem;
+  overflow-wrap: anywhere;
+}
+
+.panel {
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  text-align: center;
+}
+
+.title {
+  margin-block: 0 0.75rem;
+  color: var(--handoff-ink);
+  font-size: clamp(1.75rem, 5vw, 2.5rem);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+  line-height: 1.1;
+}
+
+.description,
+.muted,
+.note,
+.label,
+.reference {
+  color: var(--handoff-muted);
+}
+
+.description {
+  margin-block-end: 1rem;
+}
+
+.note {
+  margin-block-start: 1rem;
+}
+
+.progressIcon {
+  position: relative;
+  inline-size: 3.75rem;
+  block-size: 3.75rem;
+  margin: 0 auto 1rem;
+}
+
+.primary,
+.secondary,
+.copy {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2.75rem;
+  border: 1px solid transparent;
+  border-radius: 0.75rem;
+  padding: 0.625rem 1rem;
+  font-size: 0.9375rem;
+  font-weight: 650;
+}
+
+.primary,
+.secondary {
+  inline-size: 100%;
+}
+
+.primary {
+  background: var(--handoff-action);
+  color: var(--handoff-action-ink);
+}
+
+.primary:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.primary:disabled {
+  cursor: not-allowed;
+  border-color: var(--handoff-line);
+  background: var(--handoff-soft);
+  color: var(--handoff-muted);
+}
+
+.secondary,
+.copy {
+  border-color: var(--handoff-line);
+  background: var(--handoff-card);
+  color: var(--handoff-ink);
+}
+
+.secondary {
+  margin-block-start: 0.625rem;
+}
+
+.secondary:hover,
+.copy:hover {
+  background: var(--handoff-soft);
+}
+
+.screen :is(a, button):focus-visible {
+  outline: 2px solid var(--handoff-action);
+  outline-offset: 3px;
+}
+
+.cryptoHeader {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  border-block-end: 1px solid var(--handoff-line);
+  padding: 1.25rem;
+  color: var(--handoff-action);
+}
+
+.cryptoHeader .title {
+  margin: 0;
+}
+
+.label {
+  display: block;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.address,
+.confirmation {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.address,
+.confirmation,
+.network,
+.notice {
+  border: 1px solid var(--handoff-line);
+  border-radius: 0.75rem;
+  padding: 0.75rem;
+  background: var(--handoff-soft);
+}
+
+.address code {
+  flex: 1;
+  min-inline-size: 0;
+  overflow-wrap: anywhere;
+  font-size: 0.875rem;
+}
+
+.copy {
+  min-inline-size: 2.75rem;
+  padding: 0;
+}
+
+.network {
+  display: inline-block;
+  margin-block-start: 0.25rem;
+  padding: 0.25rem 0.5rem;
+}
+
+.notice[data-tone='warning'] {
+  background: var(--handoff-warning-soft);
+  color: var(--handoff-warning);
+}
+
+.notice[data-tone='success'] {
+  background: var(--handoff-success-soft);
+  color: var(--handoff-success);
+}
+
+.notice[data-tone='error'] {
+  background: var(--handoff-error-soft);
+  color: var(--handoff-error);
+}
+
+.reference {
+  font-size: 0.875rem;
+  text-align: center;
+}

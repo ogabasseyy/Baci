@@ -4,46 +4,20 @@ import { AlertCircle, ArrowLeft, Loader2, RefreshCw } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
-import { OgabasseyV2PurchaseHistory } from '@/components/storefront/ogabassey/pages/purchase-history';
+import {
+  OgabasseyV2PurchaseHistory,
+  type PurchaseHistoryOrder,
+} from '@/components/storefront/ogabassey/pages/purchase-history';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useCustomerAuth } from '@/contexts/customer-auth-context';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { asRoute } from '@/lib/routes';
-
-interface OrderItem {
-  id: string;
-  name: string;
-  quantity: number;
-  price: number;
-  has_assurance?: boolean;
-}
-
-interface Order {
-  id: string;
-  order_number: string;
-  created_at: string;
-  currency?: string | null;
-  total: number;
-  payment_status: 'unpaid' | 'paid' | 'refunded';
-  shipping_status:
-    | 'pending'
-    | 'processing'
-    | 'shipped'
-    | 'delivered'
-    | 'cancelled';
-  items: OrderItem[];
-  shipping_address?: {
-    address: string;
-    city: string;
-    state: string;
-  };
-  tracking_number?: string;
-}
+import './account-orders-editorial.css';
 
 type OrdersFetchResult =
-  | { orders: Order[]; error: null }
+  | { orders: PurchaseHistoryOrder[]; error: null }
   | { orders: null; error: string };
 
 /**
@@ -84,7 +58,7 @@ export default function CustomerOrdersPage() {
     isLoading: authLoading,
   } = useCustomerAuth();
 
-  const [orders, setOrders] = useState<Order[]>([]);
+  const [orders, setOrders] = useState<PurchaseHistoryOrder[]>([]);
   const [isLoadingOrders, setIsLoadingOrders] = useState(true);
   const [ordersError, setOrdersError] = useState<string | null>(null);
   const resolvedBasePath = basePath || '';
@@ -200,13 +174,13 @@ export default function CustomerOrdersPage() {
       </header>
 
       {/* Main content */}
-      <main className="container mx-auto px-4 py-8 max-w-4xl">
-        <div className="mb-8">
+      <div className="oga-account-orders-wrap container mx-auto px-4 py-8 max-w-4xl">
+        <header className="oga-account-orders-heading mb-8">
           <h1 className="text-2xl font-bold mb-2">Your Orders</h1>
           <p className="text-muted-foreground">
             View and track all your orders
           </p>
-        </div>
+        </header>
 
         {isLoadingOrders ? (
           <div
@@ -233,13 +207,10 @@ export default function CustomerOrdersPage() {
         ) : (
           <OgabasseyV2PurchaseHistory
             orders={orders}
-            onViewDetails={(orderId) =>
-              router.push(asRoute(getHref(`/account/orders/${orderId}`)))
-            }
-            onBuyAgain={(productName) => console.log('Buy again:', productName)} // Placeholder
+            basePath={resolvedBasePath}
           />
         )}
-      </main>
+      </div>
     </div>
   );
 }

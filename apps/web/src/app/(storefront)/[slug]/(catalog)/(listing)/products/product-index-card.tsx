@@ -13,8 +13,15 @@ import type { NormalizedProduct } from '@/lib/normalize-product';
 import { asRoute } from '@/lib/routes';
 import { getProductUrl } from '@/lib/seo-utils';
 
+/**
+ * Calibrated for 2-col (<768px), 3-col (768–1023px), and 4-col (1024px+)
+ * index and discovery grids (`grid-cols-2 md:grid-cols-3 lg:grid-cols-4`).
+ * Retains `calc(50vw - 24px)` on mobile to avoid 3x-DPR softness while
+ * narrowing tablet and `lg` viewports. Grids with wider breakpoints (such as
+ * `SearchResultsGrid`'s `grid-cols-2 xl:grid-cols-3`) override via `imageSizes`.
+ */
 export const PRODUCT_INDEX_CARD_IMAGE_SIZES =
-  '(max-width: 1279px) calc(50vw - 24px), 280px';
+  '(max-width: 767px) calc(50vw - 24px), (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 280px';
 
 interface ProductIndexCardProps {
   formattedPrice: string;
@@ -26,6 +33,8 @@ interface ProductIndexCardProps {
   imagePriority?: boolean;
   /** Override image loading strategy without elevating `fetchPriority` (e.g. above-the-fold non-LCP cards). */
   imageLoading?: 'eager' | 'lazy';
+  /** Override responsive `sizes` when the enclosing grid uses non-default column breakpoints. */
+  imageSizes?: string;
   headingLevel?: 'h2' | 'h3';
   posInSet?: number;
   setSize?: number;
@@ -101,6 +110,7 @@ export function ProductIndexCard({
   footer,
   imagePriority = false,
   imageLoading,
+  imageSizes = PRODUCT_INDEX_CARD_IMAGE_SIZES,
   headingLevel = 'h3',
   posInSet,
   setSize,
@@ -158,8 +168,8 @@ export function ProductIndexCard({
       aria-setsize={setSize}
       className={
         modern
-          ? 'flex h-full flex-col overflow-hidden rounded-2xl border border-store-background-text/10 bg-store-background'
-          : 'overflow-hidden rounded-3xl border border-store-background-text/10 bg-store-background shadow-sm transition-shadow hover:shadow-lg'
+          ? 'oga-index-card flex h-full flex-col overflow-hidden rounded-2xl border border-store-background-text/10 bg-store-background'
+          : 'oga-index-card overflow-hidden rounded-3xl border border-store-background-text/10 bg-store-background shadow-sm transition-shadow hover:shadow-lg'
       }
     >
       <Link
@@ -168,7 +178,7 @@ export function ProductIndexCard({
         rel={matchParams.size > 0 ? 'nofollow' : undefined}
         className={modern ? 'block flex-1' : 'block h-full'}
       >
-        <div className="relative aspect-square bg-store-background-text/5">
+        <div className="oga-index-card-image relative aspect-square bg-store-background-text/5">
           {hasRenderableImage(product.image) ? (
             <CdnFormatImage
               alt={product.name}
@@ -181,7 +191,7 @@ export function ProductIndexCard({
               height={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
               loading={imagePriority ? 'eager' : (imageLoading ?? 'lazy')}
               fetchPriority={imagePriority ? 'high' : 'auto'}
-              sizes={PRODUCT_INDEX_CARD_IMAGE_SIZES}
+              sizes={imageSizes}
               maxSrcSetWidth={STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH}
               src={product.image}
             />
@@ -189,7 +199,7 @@ export function ProductIndexCard({
             <div
               role="img"
               aria-label={`No image available for ${product.name}`}
-              className="flex h-full items-center justify-center px-4 text-center text-sm font-medium text-store-background-text/45"
+              className="flex h-full items-center justify-center px-4 text-center text-sm font-medium text-store-background-text/75"
             >
               Image coming soon
             </div>
@@ -198,8 +208,8 @@ export function ProductIndexCard({
             <span
               className={
                 modern
-                  ? 'absolute top-2 left-2 rounded-md bg-store-background px-2 py-1 text-[11px] text-store-background-text'
-                  : 'absolute top-2 right-2 rounded-full bg-store-primary px-2 py-0.5 text-xs font-bold uppercase text-white'
+                  ? 'oga-index-condition absolute top-2 left-2 rounded-md bg-store-background px-2 py-1 text-[11px] text-store-background-text'
+                  : 'oga-index-condition absolute top-2 right-2 rounded-full bg-store-primary px-2 py-0.5 text-xs font-bold uppercase text-white'
               }
             >
               {conditionBadgeLabel}
@@ -207,10 +217,16 @@ export function ProductIndexCard({
           )}
         </div>
 
-        <div className={modern ? 'space-y-2 p-3' : 'space-y-3 p-4'}>
+        <div
+          className={
+            modern
+              ? 'oga-index-card-copy space-y-2 p-3'
+              : 'oga-index-card-copy space-y-3 p-4'
+          }
+        >
           <div className="space-y-1">
             {!modern && product.category && (
-              <p className="text-xs font-medium uppercase tracking-[0.12em] text-store-primary/80">
+              <p className="text-xs font-medium uppercase tracking-[0.12em] text-store-background-text/80">
                 {product.category}
               </p>
             )}
@@ -229,14 +245,14 @@ export function ProductIndexCard({
             <p
               className={
                 modern
-                  ? 'text-base font-bold text-store-background-text'
-                  : 'text-sm font-semibold text-store-background-text'
+                  ? 'oga-index-price text-base font-bold text-store-background-text'
+                  : 'oga-index-price text-sm font-semibold text-store-background-text'
               }
             >
               {formattedPrice}
             </p>
             {!modern && (
-              <span className="text-xs font-medium text-store-background-text/45">
+              <span className="text-xs font-medium text-store-background-text/75">
                 View
               </span>
             )}
@@ -244,14 +260,14 @@ export function ProductIndexCard({
         </div>
       </Link>
       {modern && (
-        <div className="mx-3 flex items-center justify-between gap-2 border-t border-store-background-text/10 py-1.5">
+        <div className="oga-index-card-actions mx-3 flex items-center justify-between gap-2 border-t border-store-background-text/10 py-1.5">
           <div className="min-w-0 flex-1">{footer}</div>
           <Link
             prefetch={false}
             href={asRoute(searchProductPath)}
             rel={matchParams.size > 0 ? 'nofollow' : undefined}
             aria-label={actionAriaLabel}
-            className="flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-store-background-text/5 px-2 text-xs font-medium text-store-background-text"
+            className="oga-index-buy flex min-h-11 min-w-11 items-center justify-center rounded-lg bg-store-background-text/5 px-2 text-xs font-medium text-store-background-text"
           >
             {actionLabel}
           </Link>

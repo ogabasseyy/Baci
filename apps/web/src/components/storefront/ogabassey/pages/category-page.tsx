@@ -8,19 +8,21 @@ import { yieldToScheduler } from '@/lib/yield-to-scheduler';
 import type { FilterState } from '../components/CategoryFiltersSidebar';
 import { CategoryRecentCarousel } from '../components/CategoryRecentCarousel';
 import type { Product } from '../types';
-import { buildCategoryDisplayTitle } from './category-display-title';
 import { createCategoryAddToCartHandler } from './category-add-to-cart';
+import { buildCategoryDisplayTitle } from './category-display-title';
 import { shouldRouteGraphicsChangeThroughServer } from './category-graphics-routing';
+import styles from './category-page.module.css';
 import {
   buildAvailableFilterOptions,
   filterCategoryProducts,
   hasActiveFilterSelection,
   INITIAL_CATEGORY_FILTER_STATE,
-  NON_RECENCY_COLLECTION_SLUGS,
 } from './category-page-derivations';
 import { CategoryPageMobileFilterDrawer } from './category-page-mobile-filter-drawer';
 import { CategoryPageResults } from './category-page-results';
 import { CategoryPageToolbar } from './category-page-toolbar';
+import { deriveCategoryPaginationState } from './derive-category-pagination-state';
+import { resolveCategoryLeadMediaState } from './resolve-category-lead-media-state';
 import { useServerCategoryGraphicsFilter } from './use-server-category-graphics-filter';
 
 export interface CategorySEOProps {
@@ -129,37 +131,23 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
     canUseClientFilters
   );
 
-  const explicitTotalProductCount =
-    productsArePrePaginated &&
-    typeof totalProductCount === 'number' &&
-    Number.isInteger(totalProductCount) &&
-    totalProductCount > filteredProducts.length
-      ? totalProductCount
-      : null;
-  const usesPrePaginatedProducts =
-    !hasActiveFilters && explicitTotalProductCount !== null;
-  const paginationProductCount = usesPrePaginatedProducts
-    ? explicitTotalProductCount
-    : filteredProducts.length;
-  const totalPages = Math.max(
-    1,
-    Math.ceil(paginationProductCount / safeItemsPerPage)
-  );
-  const currentPageNumber = hasActiveFilters
-    ? 1
-    : Math.min(Math.max(currentPage, 1), totalPages);
-  const pageStartIndex = (currentPageNumber - 1) * safeItemsPerPage;
-  const pageEndIndex = pageStartIndex + safeItemsPerPage;
-  const visibleProducts = hasActiveFilters
-    ? filteredProducts
-    : usesPrePaginatedProducts
-      ? filteredProducts
-      : filteredProducts.slice(pageStartIndex, pageEndIndex);
-  const hasKnownProducts = paginationProductCount > 0;
-  const hasVisibleProducts = visibleProducts.length > 0;
-  const visibleProductEndIndex = usesPrePaginatedProducts
-    ? Math.min(pageStartIndex + visibleProducts.length, paginationProductCount)
-    : Math.min(pageEndIndex, paginationProductCount);
+  const {
+    paginationProductCount,
+    totalPages,
+    currentPageNumber,
+    pageStartIndex,
+    visibleProducts,
+    hasKnownProducts,
+    hasVisibleProducts,
+    visibleProductEndIndex,
+  } = deriveCategoryPaginationState({
+    filteredProducts,
+    hasActiveFilters,
+    productsArePrePaginated,
+    totalProductCount,
+    safeItemsPerPage,
+    currentPage,
+  });
 
   const handleFilterChange = async (
     section: keyof FilterState,
@@ -212,7 +200,8 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
 
   const displayTitle = buildCategoryDisplayTitle(categoryName);
 
-  const categoryPath = paginationBasePath ?? serverGraphicsFilter.paginationPath;
+  const categoryPath =
+    paginationBasePath ?? serverGraphicsFilter.paginationPath;
   const clearFilters = () => {
     if (hasServerGraphicsFilter && selectedGraphics.length > 0) {
       serverGraphicsFilter.clear();
@@ -225,27 +214,31 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
     setViewMode(mode);
   };
 
-  return (
-    <div className="min-h-screen bg-[color-mix(in_srgb,var(--store-background,#ffffff)_94%,var(--store-background-text,#111827)_6%)] pb-20 pt-4">
-      {/* Product-driven banner carousel of the most recently-added products in
-          this category, replacing the static promo banner. When products are
-          server-pre-paginated, `products` is only the current page's slice, so
-          render the carousel only on the first page where the newest items are
-          (otherwise it would surface page-local items, not the true recents). */}
-      {!NON_RECENCY_COLLECTION_SLUGS.has(categorySlug.toLowerCase()) &&
-        !(productsArePrePaginated && currentPage > 1) && (
-          <CategoryRecentCarousel
-            categoryImage={categoryImage}
-            categoryName={displayTitle}
-            // Key by the slug so the carousel remounts (resetting the active
-            // slide) when navigating client-side between categories, instead of
-            // reusing the previous category's index (e.g. the ad slide).
-            key={categorySlug}
-            products={products}
-          />
-        )}
+  const { showFeaturedCarousel, prioritizeGridFirstRow, preloadGridFirstCard } =
+    resolveCategoryLeadMediaState({
+      categorySlug,
+      products,
+      categoryImage,
+      productsArePrePaginated,
+      currentPage,
+      currentPageNumber,
+      prioritizeFirstRowImages,
+      viewMode,
+    });
 
+  return (
+    <div className={`${styles.page} min-h-screen pb-20 pt-4`}>
       <CategoryPageToolbar
+        featured={showFeaturedCarousel ? (
+            <CategoryRecentCarousel
+              categoryImage={categoryImage}
+              categoryName={displayTitle}
+              key={categorySlug}
+              preloadLeadImage={prioritizeFirstRowImages}
+              prioritizeLeadImage
+              products={products}
+            />
+          ) : null}
         basePath={basePath}
         displayTitle={displayTitle}
         paginationProductCount={paginationProductCount}
@@ -257,7 +250,8 @@ export const CategoryPage: React.FC<CategorySEOProps> = ({
       />
 
       <CategoryPageResults
-        prioritizeFirstRowImages={prioritizeFirstRowImages}
+        prioritizeFirstRowImages={prioritizeGridFirstRow}
+        preloadFirstCard={preloadGridFirstCard}
         canShowFilters={canShowFilters}
         showPriceFilter={canUseClientFilters}
         filters={filters}

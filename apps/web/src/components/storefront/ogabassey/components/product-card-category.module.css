@@ -1,0 +1,127 @@
+.card {
+  --card-paper: var(--store-surface, var(--store-background, #fff));
+  --card-ink: var(--store-background-text, #171717);
+  --card-line: color-mix(in srgb, var(--card-ink) 17%, var(--card-paper));
+  --card-accent: color-mix(
+    in srgb,
+    var(--store-primary, #c52228) 54%,
+    var(--card-ink)
+  );
+  min-width: 0;
+  border: 1px solid var(--ogabassey-ticket-border, var(--card-line));
+  border-radius: var(--ogabassey-ticket-radius, 1.25rem);
+  background: var(--card-paper);
+  color: var(--card-ink);
+}
+
+@media (hover: hover) {
+  .card:hover {
+    border-color: color-mix(in srgb, var(--card-ink) 35%, var(--card-paper));
+  }
+}
+
+.card:focus-within {
+  outline: 2px solid var(--card-ink);
+  outline-offset: 2px;
+}
+
+.media {
+  border-radius: 0.85rem;
+  background: color-mix(in srgb, var(--card-paper) 40%, var(--store-secondary, var(--card-paper)));
+  /* Product photos retain their own background and color. */
+  isolation: isolate;
+}
+
+.photo {
+  object-fit: contain;
+}
+
+.title {
+  color: var(--card-ink);
+  letter-spacing: -0.025em;
+}
+
+.muted {
+  color: color-mix(in srgb, var(--card-ink) 75%, var(--card-paper));
+}
+
+.price {
+  color: var(--card-accent);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+
+.action,
+.cart {
+  border: 1px solid var(--card-line);
+  background: var(--card-paper);
+  color: var(--card-ink);
+  box-shadow: none;
+}
+
+.action[data-active="true"] {
+  border-color: var(--card-accent);
+  background: color-mix(in srgb, var(--card-accent) 13%, var(--card-paper));
+  color: var(--card-accent);
+}
+
+.cart {
+  background: var(--card-ink);
+  color: var(--card-paper);
+  border-color: var(--card-ink);
+}
+
+.card :is(.action, .cart):focus-visible {
+  outline: 2px solid var(--card-ink);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) {
+  .action:hover {
+    border-color: var(--card-accent);
+    color: var(--card-accent);
+  }
+
+  .cart:hover {
+    background: var(--card-accent);
+    border-color: var(--card-accent);
+  }
+}
+
+.listDetails {
+  min-width: 0;
+  padding-inline-end: 2.5rem;
+}
+
+.listControls,
+.listFooter {
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+}
+
+@media (max-width: 639px) {
+  .list {
+    gap: 0.75rem;
+    padding: 0.75rem;
+  }
+
+  .listDetails {
+    padding-inline-end: 0;
+  }
+
+  .listDetails .title {
+    padding-inline-end: 2.25rem;
+  }
+
+  .listFooter .cart {
+    padding-inline: 0.65rem;
+  }
+
+  .listFooter .cart svg {
+    display: none;
+  }
+}
+
+.list .media {
+  align-self: start;
+}

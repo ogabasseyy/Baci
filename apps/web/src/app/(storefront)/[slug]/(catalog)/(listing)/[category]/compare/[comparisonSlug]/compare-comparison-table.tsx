@@ -23,20 +23,29 @@ export function CompareComparisonTable({
   rightColumnLabel,
 }: CompareComparisonTableProps) {
   return (
-    <section className="mt-10 overflow-x-auto rounded-2xl border border-store-border bg-store-background shadow-sm">
+    <section className="compare-matrix mt-10 overflow-x-auto rounded-2xl border border-store-border bg-store-background shadow-sm">
       <table
         aria-label="Product comparison table"
         className="min-w-full border-collapse text-left"
       >
         <thead className="bg-store-background-text/10">
           <tr>
-            <th className="px-4 py-3 text-sm font-semibold text-store-background-text">
+            <th
+              scope="col"
+              className="px-4 py-3 text-sm font-semibold text-store-background-text"
+            >
               Spec
             </th>
-            <th className="px-4 py-3 text-sm font-semibold text-store-background-text">
+            <th
+              scope="col"
+              className="px-4 py-3 text-sm font-semibold text-store-background-text"
+            >
               {leftColumnLabel}
             </th>
-            <th className="px-4 py-3 text-sm font-semibold text-store-background-text">
+            <th
+              scope="col"
+              className="px-4 py-3 text-sm font-semibold text-store-background-text"
+            >
               {rightColumnLabel}
             </th>
           </tr>

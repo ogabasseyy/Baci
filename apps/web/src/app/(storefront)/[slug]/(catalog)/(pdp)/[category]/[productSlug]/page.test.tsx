@@ -134,7 +134,10 @@ const {
     (...args: unknown[]) => Record<string, unknown>[]
   >(() => []),
   mockOgabasseyPdpProductResourceHints: vi.fn<
-    (props: { src: string | null | undefined }) => null
+    (props: {
+      src: string | null | undefined;
+      omitCdnPreconnect?: boolean;
+    }) => null
   >(() => null),
   mockOgabasseyPdpSemanticSections: vi.fn<(props: unknown) => void>(),
   mockOgabasseyPdpStaticResourceHints: vi.fn<() => void>(),
@@ -397,9 +400,11 @@ vi.mock(
   () => ({
     OgabasseyPdpProductResourceHints: (props: {
       src: string | null | undefined;
+      omitCdnPreconnect?: boolean;
     }) => mockOgabasseyPdpProductResourceHints(props),
     preloadOgabasseyPdpProductResources: (props: {
       src: string | null | undefined;
+      omitCdnPreconnect?: boolean;
     }) => mockOgabasseyPdpProductResourceHints(props),
   })
 );
@@ -421,6 +426,32 @@ vi.mock('@/components/storefront/ogabassey/pdp/critical-commerce', () => ({
     );
   },
 }));
+
+vi.mock(
+  '@/components/storefront/ogabassey/pdp/critical-product-image',
+  async () => {
+    const fixtures = await vi.importMock<Record<string, unknown>>(
+      '@/components/storefront/ogabassey/pdp/critical-commerce.client'
+    );
+    return {
+      OgabasseyPdpCriticalProductImage:
+        fixtures.OgabasseyPdpCriticalProductImage,
+    };
+  }
+);
+
+vi.mock(
+  '@/components/storefront/ogabassey/pdp/critical-commerce-condition.client',
+  async () => {
+    const fixtures = await vi.importMock<Record<string, unknown>>(
+      '@/components/storefront/ogabassey/pdp/critical-commerce.client'
+    );
+    return {
+      OgabasseyPdpCriticalConditionBadge:
+        fixtures.OgabasseyPdpCriticalConditionBadge,
+    };
+  }
+);
 
 vi.mock(
   '@/components/storefront/ogabassey/pdp/critical-commerce.client',
@@ -2277,6 +2308,7 @@ describe('[category]/[productSlug] page render', () => {
     expect(productImageElement).not.toHaveAttribute('priority');
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
       src: productImage,
+      omitCdnPreconnect: true,
     });
   });
 
@@ -3136,6 +3168,7 @@ describe('[category]/[productSlug] page render', () => {
     ]);
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
       src: variantProductImage,
+      omitCdnPreconnect: true,
     });
 
     resolveMerchant?.(ogabasseyMerchant);
@@ -3143,6 +3176,7 @@ describe('[category]/[productSlug] page render', () => {
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
       src: variantProductImage,
+      omitCdnPreconnect: true,
     });
     expect(routeEvents).toEqual([
       `lcp-hint:${OGABASSEY_MERCHANT_ID}:variants`,
@@ -3404,6 +3438,7 @@ describe('[category]/[productSlug] page render', () => {
 
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledWith({
       src: delayedProductImage,
+      omitCdnPreconnect: true,
     });
     expect(mockOgabasseyPdpProductResourceHints).toHaveBeenCalledTimes(1);
     expect(routeEvents).toEqual([
@@ -4360,6 +4395,7 @@ describe('[category]/[productSlug] page render', () => {
       )
     );
 
+    await waitFor(() => expect(mockProductDetailClient).toHaveBeenCalled());
     const lastProductDetailProps = mockProductDetailClient.mock.calls.at(-1);
 
     expect(lastProductDetailProps?.[0]).toEqual(
@@ -4433,6 +4469,7 @@ describe('[category]/[productSlug] page render', () => {
       )
     );
 
+    await waitFor(() => expect(mockProductDetailClient).toHaveBeenCalled());
     expect(mockProductDetailClient.mock.calls.at(-1)?.[0]).toEqual(
       expect.objectContaining({
         product: expect.objectContaining({

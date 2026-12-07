@@ -27,7 +27,7 @@ export function CartSidebarFooter({
   onClose: () => void;
 }) {
   return (
-    <div className="border-t border-store-border bg-store-background-text/5 p-6 space-y-4 shrink-0">
+    <div className="ogab-cart-drawer__footer">
       <CartSidebarTotal total={total} />
 
       {/* Negotiate Total Button */}
@@ -35,32 +35,34 @@ export function CartSidebarFooter({
         <button
           type="button"
           onClick={onNegotiateTotal}
-          className="w-full bg-store-background-text/10 hover:bg-store-background-text/15 text-store-background-text font-bold py-3 px-4 rounded-xl flex items-center justify-center gap-2 transition-colors border border-store-border"
+          className="ogab-cart-drawer__secondary"
         >
-          <Calculator size={18} className="text-store-primary" />
+          <Calculator
+            size={18}
+            aria-hidden="true"
+            className="ogab-cart-drawer__accent"
+          />
           Negotiate Total Amount
         </button>
       )}
 
       <div>
-        <button
-          type="button"
-          onClick={onCheckout}
-          disabled={isCheckoutLoading}
-          className="w-full bg-store-primary hover:bg-store-primary/90 text-store-primary-text font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg group disabled:opacity-70 disabled:cursor-not-allowed"
-        >
-          {isCheckoutLoading ? (
-            <div className="size-5 border-2 border-store-primary-text/30 border-t-store-primary-text rounded-full animate-spin" />
-          ) : (
-            <>
-              Proceed to Checkout
-              <ArrowRight
-                size={20}
-                className="group-hover:translate-x-1 transition-transform"
-              />
-            </>
-          )}
-        </button>
+      <button
+        type="button"
+        onClick={onCheckout}
+        disabled={isCheckoutLoading}
+        className="ogab-cart-drawer__checkout"
+        aria-label={isCheckoutLoading ? 'Opening checkout' : undefined}
+      >
+        {isCheckoutLoading ? (
+          <div className="size-5 rounded-full border-2 border-white/30 border-t-white motion-safe:animate-spin" />
+        ) : (
+          <>
+            Proceed to Checkout
+            <ArrowRight size={18} aria-hidden="true" />
+          </>
+        )}
+      </button>
         {checkoutError && (
           <p
             role="alert"
@@ -75,7 +77,7 @@ export function CartSidebarFooter({
         <Link
           href={cartHref}
           onClick={onClose}
-          className="inline-flex min-h-11 items-center justify-center px-4 text-sm font-semibold text-store-background-text/70 hover:text-store-background-text underline-offset-4 hover:underline"
+          className="ogab-cart-drawer__muted inline-flex min-h-11 items-center justify-center px-4 text-sm font-semibold underline-offset-4 hover:underline"
         >
           View Full Cart
         </Link>

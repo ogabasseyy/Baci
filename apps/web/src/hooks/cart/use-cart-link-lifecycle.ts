@@ -65,8 +65,8 @@ export function useCartLinkLifecycle(
     hydrateMissing,
     refreshNow,
   } = context;
-  const previousSessionGenerationRef = useRef(sessionGeneration);
-
+  // The first tenant binding fences the shell before it has a linked cart.
+  const previousSessionGenerationRef = useRef<number | null>(null);
   // Seed the cache, then adopt under a fenced session generation.
   // biome-ignore lint/correctness/useExhaustiveDependencies: hydrateMissing closes over refs and stable dispatch only; listing it would relink every render.
   useEffect(() => {
@@ -88,6 +88,7 @@ export function useCartLinkLifecycle(
       return;
     }
     const sessionTransitioned =
+      previousSessionGenerationRef.current !== null &&
       previousSessionGenerationRef.current !== sessionGeneration;
     previousSessionGenerationRef.current = sessionGeneration;
     const generation = sessionGeneration;

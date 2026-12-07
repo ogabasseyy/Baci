@@ -1,4 +1,5 @@
 import type { PayOnDeliveryCheckoutGroup } from '@baci/shared/contracts';
+import type { ProformaInvoiceDueDays } from '@baci/shared/lib';
 import type { RefObject } from 'react';
 import type {
   PaymentMethodType,
@@ -35,6 +36,7 @@ export interface UseCheckoutSubmitParams {
   accountPassword: string;
   appliedDiscountCode?: string | null;
   billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   availablePaymentMethods: PaymentMethodType[];
   clearCart: () => void | Promise<void>;
   currentShippingQuoteContextKey: string;

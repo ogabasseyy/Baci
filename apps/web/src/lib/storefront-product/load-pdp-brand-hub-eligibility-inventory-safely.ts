@@ -1,3 +1,4 @@
+import { PRODUCT_KEY_SPEC_COLUMNS } from '@/lib/product-key-spec-columns';
 import { getEffectiveProductStock } from '@/lib/product-stock';
 import { authorityHubEligibility } from '@/lib/storefront-category/authority-hub-eligibility';
 import { isExpectedBrandAuthorityInventoryRejection } from '@/lib/storefront-category/brand-authority-inventory-rejection';
@@ -16,6 +17,12 @@ export interface LoadPdpBrandHubEligibilityInventorySafelyInput {
 }
 
 export const PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS = 1_000;
+
+// The PDP projection strips nulls on the wire. Ranking compares even explicit
+// nulls, so restore the selected columns for existing spec records only.
+const emptySpecs = Object.fromEntries(
+  PRODUCT_KEY_SPEC_COLUMNS.split(',').map((column) => [column.trim(), null])
+);
 
 /** Reuse the destination's scope, hydration and eligibility; never warm a scan after timeout. */
 export async function loadPdpBrandHubEligibilityInventorySafely(
@@ -68,7 +75,7 @@ export async function loadPdpBrandHubEligibilityInventorySafely(
         product.product_key_specs &&
         typeof product.product_key_specs === 'object' &&
         !Array.isArray(product.product_key_specs)
-          ? (product.product_key_specs as Record<string, unknown>)
+          ? { ...emptySpecs, ...product.product_key_specs }
           : null,
     }));
   } catch (error) {

@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { saveCartToStorage } from './cart-storage';
 import {
   bootstrapSharedCart,
@@ -29,6 +29,9 @@ vi.mock('./shared-cart-session-revoke-client', async (importOriginal) => ({
   >()),
   revokeCartDeviceSession: vi.fn().mockResolvedValue({ ok: true }),
 }));
+beforeAll(async () => {
+  await import('./shared-cart-provisioning');
+});
 beforeEach(() => {
   vi.clearAllMocks();
   window.localStorage.clear();

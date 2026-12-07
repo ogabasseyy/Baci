@@ -15,10 +15,42 @@ import { useRef, useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { swapPageStyles } from './swap-page-styles';
 
-const TradeInModal = dynamic(
-  () => import('./swap-trade-in-modal').then((mod) => mod.TradeInModal),
-  { ssr: false }
-);
+const loadTradeInModal = async () => {
+  const mod = await import('./swap-trade-in-modal');
+  return mod.TradeInModal;
+};
+
+async function preloadTradeInModal(): Promise<void> {
+  try {
+    await loadTradeInModal();
+  } catch {
+    // Best-effort warm preload on hover/focus; clicking retries via next/dynamic.
+  }
+}
+
+const TradeInModal = dynamic(loadTradeInModal, {
+  ssr: false,
+  loading: () => (
+    <div
+      role="status"
+      aria-live="polite"
+      style={{
+        position: 'fixed',
+        insetBlockEnd: '1rem',
+        insetInlineEnd: '1rem',
+        zIndex: 50,
+        padding: '0.75rem 1rem',
+        borderRadius: '0.75rem',
+        background: 'var(--swap-ink, #2b211c)',
+        color: 'var(--swap-paper, #fffaf6)',
+        fontSize: '0.875rem',
+        fontWeight: 600,
+      }}
+    >
+      Loading trade-in estimator…
+    </div>
+  ),
+});
 
 const supportedDevices = [
   'iPhones (11 and newer)',
@@ -97,6 +129,12 @@ export function OgabasseyV2Swap() {
             ref={startButtonRef}
             className="swap-button swap-button--primary"
             type="button"
+            onPointerEnter={() => {
+              void preloadTradeInModal();
+            }}
+            onFocus={() => {
+              void preloadTradeInModal();
+            }}
             onClick={() => {
               setHasOpenedModal(true);
               setIsModalOpen(true);

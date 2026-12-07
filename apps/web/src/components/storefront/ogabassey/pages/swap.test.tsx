@@ -1,6 +1,10 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const dynamicMockState = vi.hoisted(() => ({
+  loadingFallback: null as null | (() => ReactNode),
+}));
 
 vi.mock('next/dynamic', async () => {
   const { lazy, Suspense } = await import('react');
@@ -9,17 +13,20 @@ vi.mock('next/dynamic', async () => {
       loader: () => Promise<
         | ComponentType<Record<string, unknown>>
         | { default: ComponentType<Record<string, unknown>> }
-      >
+      >,
+      options?: { loading?: () => ReactNode }
     ) => {
+      dynamicMockState.loadingFallback = options?.loading ?? null;
       const LazyComponent = lazy(async () => {
         const resolved = await loader();
         return typeof resolved === 'function'
           ? { default: resolved }
           : resolved;
       });
+      const Fallback = options?.loading;
       return function DynamicComponent(props: Record<string, unknown>) {
         return (
-          <Suspense fallback={null}>
+          <Suspense fallback={Fallback ? <Fallback /> : null}>
             <LazyComponent {...props} />
           </Suspense>
         );
@@ -350,6 +357,25 @@ describe('OgabasseyV2Swap', () => {
     render(<OgabasseyV2Swap />);
 
     expect(screen.queryByText(/gemini/i)).not.toBeInTheDocument();
+  });
+
+  it('shows accessible loading feedback while the deferred modal chunk loads on first open', () => {
+    render(<OgabasseyV2Swap />);
+    const startButton = screen.getByRole('button', {
+      name: /start ai trade-in/i,
+    });
+    expect(() => {
+      fireEvent.pointerEnter(startButton);
+      fireEvent.focus(startButton);
+    }).not.toThrow();
+
+    expect(dynamicMockState.loadingFallback).not.toBeNull();
+    const LoadingFallback = dynamicMockState.loadingFallback!;
+    render(<LoadingFallback />);
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveAttribute('aria-live', 'polite');
+    expect(status).toHaveTextContent(/loading trade-in estimator/i);
   });
 
   it('derives swap surface, text, and button colors from storefront tokens', () => {

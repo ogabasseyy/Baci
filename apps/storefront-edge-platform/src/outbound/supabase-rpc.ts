@@ -90,6 +90,45 @@ export async function readBoundedResponseJson(
   return JSON.parse(new TextDecoder().decode(merged));
 }
 
+const RPC_IDENTIFIER_RE = /^[a-z][a-z0-9_]{2,63}$/;
+const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+
+/**
+ * Validates that `SUPABASE_URL` is a credential-free HTTPS origin on a public
+ * DNS hostname (denying HTTP, IP literals including 169.254.169.254 / 127.0.0.1 /
+ * RFC1918, localhost, and `.internal` / `.local` metadata domains). Untrusted
+ * user-Worker egress SSRF blocking (`url.origin !== 'https://catalog.baci.internal'`
+ * -> HTTP 403) is enforced upstream in `src/outbound/worker.ts`.
+ */
+export function validateSupabaseRpcOrigin(rawSupabaseUrl: string): string {
+  let parsed: URL;
+  try {
+    parsed = new URL(rawSupabaseUrl);
+  } catch {
+    throw new Error('INVALID_SUPABASE_URL');
+  }
+  const host = parsed.hostname.toLowerCase();
+  if (
+    parsed.protocol !== 'https:' ||
+    parsed.username !== '' ||
+    parsed.password !== '' ||
+    (parsed.pathname !== '/' && parsed.pathname !== '') ||
+    parsed.search !== '' ||
+    parsed.hash !== '' ||
+    !host.includes('.') ||
+    host.endsWith('.') ||
+    host.startsWith('[') ||
+    IPV4_LITERAL_RE.test(host) ||
+    host === 'localhost' ||
+    host.endsWith('.localhost') ||
+    host.endsWith('.local') ||
+    host.endsWith('.internal')
+  ) {
+    throw new Error('INVALID_SUPABASE_URL');
+  }
+  return parsed.origin;
+}
+
 export async function callAnonSupabaseRpc(
   supabaseUrl: string | undefined,
   supabaseAnonKey: string | undefined,
@@ -100,8 +139,12 @@ export async function callAnonSupabaseRpc(
   if (!supabaseAnonKey || !supabaseUrl) {
     throw new Error('MISSING_SUPABASE_ANON_CONFIG');
   }
-  const rpcUrl = new URL(`/rest/v1/rpc/${rpcName}`, supabaseUrl);
-  const res = await fetch(rpcUrl.toString(), {
+  if (!RPC_IDENTIFIER_RE.test(rpcName)) {
+    throw new Error('INVALID_SUPABASE_RPC_NAME');
+  }
+  const trustedOrigin = validateSupabaseRpcOrigin(supabaseUrl);
+  const rpcUrl = `${trustedOrigin}/rest/v1/rpc/${rpcName}`;
+  const res = await fetch(rpcUrl, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',

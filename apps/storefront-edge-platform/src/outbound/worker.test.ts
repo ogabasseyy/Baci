@@ -1,5 +1,5 @@
 import { createServer } from 'node:http';
-import { dirname, join } from 'node:path';
+import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 import { Miniflare } from 'miniflare';
@@ -10,9 +10,25 @@ const MERCHANT_A = '11111111-1111-4111-8111-111111111111';
 const PRODUCT_1 = '22222222-2222-4222-8222-222222222222';
 const VARIANT_1 = '33333333-3333-4333-8333-333333333333';
 
-async function bundleOutboundWorker(): Promise<string> {
+async function bundleOutboundWorker(port: number): Promise<string> {
   const result = await build({
-    entryPoints: [join(here, 'worker.ts')],
+    stdin: {
+      contents: `
+        import outboundWorker from './worker.ts';
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = async (input, init) => {
+          const req = new Request(input, init);
+          const u = new URL(req.url);
+          if (u.origin === 'https://orbit-test.supabase.co') {
+            return realFetch(new Request('http://127.0.0.1:${port}' + u.pathname + u.search, req));
+          }
+          return realFetch(req);
+        };
+        export default outboundWorker;
+      `,
+      resolveDir: here,
+      loader: 'ts',
+    },
     bundle: true,
     format: 'esm',
     platform: 'neutral',
@@ -120,12 +136,12 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
           {
             type: 'ESModule',
             path: 'worker.mjs',
-            contents: await bundleOutboundWorker(),
+            contents: await bundleOutboundWorker(port),
           },
         ],
         compatibilityDate: '2026-07-29',
         bindings: {
-          SUPABASE_URL: `http://127.0.0.1:${port}`,
+          SUPABASE_URL: 'https://orbit-test.supabase.co',
           SUPABASE_ANON_KEY: 'anon-public-key',
           merchantId: MERCHANT_A,
           merchantSlug: 'orbit-gadgets',

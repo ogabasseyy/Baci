@@ -1,5 +1,10 @@
-import { describe, expect, it } from 'vitest';
-import { isValidTenantUuid, readBoundedResponseJson } from './supabase-rpc';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  callAnonSupabaseRpc,
+  isValidTenantUuid,
+  readBoundedResponseJson,
+  validateSupabaseRpcOrigin,
+} from './supabase-rpc';
 
 describe('supabase-rpc helpers', () => {
   it('validates tenant UUIDs and aborts oversized streams above 256 KiB', async () => {
@@ -14,5 +19,49 @@ describe('supabase-rpc helpers', () => {
     await expect(
       readBoundedResponseJson(new Response('x'.repeat(300_000)))
     ).rejects.toThrow('OUTBOUND_RESPONSE_OVERSIZE');
+  });
+
+  it('enforces https-only public hostnames and RPC identifier allowlisting before outbound fetch', async () => {
+    expect(validateSupabaseRpcOrigin('https://orbit.supabase.co')).toBe(
+      'https://orbit.supabase.co'
+    );
+    for (const unsafeUrl of [
+      'http://orbit.supabase.co',
+      'https://169.254.169.254',
+      'https://127.0.0.1:54321',
+      'https://[::1]',
+      'https://localhost',
+      'https://localhost.',
+      'https://metadata.google.internal',
+      'https://metadata.google.internal.',
+      'https://user:secret@orbit.supabase.co',
+      'https://orbit.supabase.co/extra-path',
+    ]) {
+      expect(() => validateSupabaseRpcOrigin(unsafeUrl)).toThrow(
+        'INVALID_SUPABASE_URL'
+      );
+    }
+
+    const fetchSpy = vi.spyOn(globalThis, 'fetch');
+    await expect(
+      callAnonSupabaseRpc(
+        'https://169.254.169.254',
+        'anon-key',
+        'search_edge_storefront_catalog',
+        {},
+        new AbortController().signal
+      )
+    ).rejects.toThrow('INVALID_SUPABASE_URL');
+    await expect(
+      callAnonSupabaseRpc(
+        'https://orbit.supabase.co',
+        'anon-key',
+        '../../admin',
+        {},
+        new AbortController().signal
+      )
+    ).rejects.toThrow('INVALID_SUPABASE_RPC_NAME');
+    expect(fetchSpy).not.toHaveBeenCalled();
+    fetchSpy.mockRestore();
   });
 });

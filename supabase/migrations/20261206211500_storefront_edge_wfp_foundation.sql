@@ -164,7 +164,7 @@ AS $$
 $$;
 
 COMMENT ON FUNCTION public.resolve_storefront_edge_routing(text) IS
-  'Anonymous-safe scalar routing lookup returning canonical primary custom domain, all active custom/purchased domains, custom_storefront_edge_enabled flag, and 7-day edge_switched_at timestamp.';
+  'Anonymous-safe scalar routing lookup returning canonical primary custom domain, all active custom/purchased domains, custom_storefront_edge_enabled flag, and passthrough edge_switched_at timestamp (the 7-day Clear-Site-Data window is enforced in the redirect/dispatch layer).';
 
 REVOKE ALL ON FUNCTION public.resolve_storefront_edge_routing(text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.resolve_storefront_edge_routing(text)

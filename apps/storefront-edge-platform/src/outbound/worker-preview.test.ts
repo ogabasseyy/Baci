@@ -9,11 +9,20 @@ const here = dirname(fileURLToPath(import.meta.url));
 const MERCHANT_A = '11111111-1111-4111-8111-111111111111';
 const DIGEST = 'c'.repeat(64);
 
-async function bundlePreviewHarness(): Promise<string> {
+async function bundlePreviewHarness(port: number): Promise<string> {
   const result = await build({
     stdin: {
       contents: `
         import outboundWorker from './worker.ts';
+        const realFetch = globalThis.fetch;
+        globalThis.fetch = async (input, init) => {
+          const req = new Request(input, init);
+          const u = new URL(req.url);
+          if (u.origin === 'https://orbit-test.supabase.co') {
+            return realFetch(new Request('http://127.0.0.1:${port}' + u.pathname + u.search, req));
+          }
+          return realFetch(req);
+        };
         export default {
           async fetch(request, env, ctx) {
             const u = new URL(request.url);
@@ -105,13 +114,13 @@ describe('baci-storefront-outbound unpublished preview catalog & cache isolation
           {
             type: 'ESModule',
             path: 'worker.mjs',
-            contents: await bundlePreviewHarness(),
+            contents: await bundlePreviewHarness(port),
           },
         ],
         compatibilityDate: '2026-07-29',
         r2Buckets: ['RELEASE_ASSETS'],
         bindings: {
-          SUPABASE_URL: `http://127.0.0.1:${port}`,
+          SUPABASE_URL: 'https://orbit-test.supabase.co',
           SUPABASE_ANON_KEY: 'anon-public-key',
           merchantId: MERCHANT_A,
           merchantSlug: 'orbit-gadgets',

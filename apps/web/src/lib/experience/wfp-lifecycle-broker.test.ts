@@ -232,8 +232,9 @@ describe('createWfpExperienceBroker', () => {
     ).toBe(true);
     const nextDesc = JSON.parse(
       r2Objects.get('routing/domains/orbit-next.example.json') ?? '{}'
-    ) as { edgeSwitchedAt: string | null };
+    ) as { edgeSwitchedAt: string | null; previousBuildDigest?: string | null };
     expect(nextDesc.edgeSwitchedAt).toBe('2026-12-15T00:00:00.000Z');
+    expect(nextDesc.previousBuildDigest).toBe(homeOnlyRelease.buildDigest);
 
     expect(auditActions).toEqual([
       'storefront_worker_preview_deploy',
@@ -242,7 +243,24 @@ describe('createWfpExperienceBroker', () => {
       'storefront_worker_prod_deploy',
     ]);
 
-    // Unpublish retires slug, custom-domain, and optional preview R2 descriptors even while custom domain remains configured in Supabase
+    // Unpublish retires slug, custom-domain, and sharded preview R2 descriptors/catalog shards even while custom domain remains configured in Supabase
+    r2Objects.set(
+      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/catalog.json`,
+      JSON.stringify({
+        merchantId: MERCHANT_ID,
+        generation: 1,
+        availabilityGeneration: 1,
+        shardCount: 2,
+      })
+    );
+    r2Objects.set(
+      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-0.json`,
+      '[]'
+    );
+    r2Objects.set(
+      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-1.json`,
+      '[]'
+    );
     const unpublished = await broker.unpublishProductionRelease({
       actorUserId: ACTOR_ID,
       merchantId: MERCHANT_ID,
@@ -253,9 +271,16 @@ describe('createWfpExperienceBroker', () => {
     expect(unpublished.retiredKeys).toEqual([
       'routing/domains/orbit-next.example.json',
       `routing/previews/hosts/${buildVersionedPreviewHostLabel('orbit-gadgets', release.buildDigest)}.json`,
+      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-0.json`,
+      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-1.json`,
       `releases/${MERCHANT_ID}/previews/${release.buildDigest}/catalog.json`,
       'routing/slugs/orbit-gadgets.json',
     ]);
+    expect(
+      r2Objects.has(
+        `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-0.json`
+      )
+    ).toBe(false);
     expect(r2Objects.has('routing/slugs/orbit-gadgets.json')).toBe(false);
     expect(r2Objects.has('routing/domains/orbit-next.example.json')).toBe(
       false

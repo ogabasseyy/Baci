@@ -75,6 +75,26 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(swRes.headers.get('cache-control')).toBe('no-store');
       expect(await swRes.text()).toContain('self.registration.unregister()');
 
+      // Unknown or unmapped hosts return 404 on /sw.js rather than serving executable SW unregistration JS
+      const unknownSwRes = await mf.dispatchFetch(
+        'https://unknown-store.mybaci.store/sw.js'
+      );
+      expect(unknownSwRes.status).toBe(404);
+
+      // Proxied HTML documents using upstream 'unsafe-inline' receive a stamped HTMLRewriter nonce and drop 'unsafe-inline'
+      const htmlFallbackRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/blog/html-fallback'
+      );
+      expect(htmlFallbackRes.status).toBe(200);
+      const htmlCsp =
+        htmlFallbackRes.headers.get('content-security-policy') ?? '';
+      const nonceMatch = /'nonce-([A-Za-z0-9+/=]+)'/.exec(htmlCsp);
+      expect(nonceMatch?.[1]).toBeTruthy();
+      expect(htmlCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+      expect(await htmlFallbackRes.text()).toContain(
+        `<script nonce="${nonceMatch?.[1]}">self.__next_f=[]</script>`
+      );
+
       const assetRes = await mf.dispatchFetch(
         `https://orbit-gadgets.mybaci.store/_baci/assets/${DIGEST}/client.js`
       );

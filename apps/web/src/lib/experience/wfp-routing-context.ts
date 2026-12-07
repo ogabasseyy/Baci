@@ -7,6 +7,7 @@ export interface ResolvedBrokerRoutingContext {
   previousR2Domains: readonly string[];
   pendingSupersededDomains: readonly string[];
   effectiveSwitchedAt: string | null;
+  previousBuildDigest?: string | null;
 }
 
 export function normalizeBrokerIsoTimestamp(val: unknown): string | null {
@@ -17,11 +18,8 @@ export function normalizeBrokerIsoTimestamp(val: unknown): string | null {
 
 /**
  * Resolves existing R2 + database custom-domain routing state, enforces
- * authoritative `actorUserId -> merchantId <-> merchantSlug` ownership against
- * the caller's RLS-scoped Supabase session + `public.merchants` (and any prior R2
- * descriptor), retains `previousR2Domain` separately from `rpcDom`, and enforces
- * custom-domain ownership before writing or deleting any routing key.
- * Callers MUST pass the authenticated actor's RLS-scoped Supabase client (never `service_role`).
+ * `actorUserId -> merchantId <-> merchantSlug` ownership under the caller's RLS-scoped
+ * Supabase session, and verifies custom-domain ownership before mutating routing keys.
  */
 export async function resolveAndVerifyBrokerRoutingContext(options: {
   slugKey: string;
@@ -90,6 +88,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
     activeDomains: string[];
     pendingSupersededDomains: string[];
     edgeSwitchedAt: string | null;
+    buildDigest: string | null;
   } | null = null;
 
   if (options.getR2Object) {
@@ -100,6 +99,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         activeDomains: [],
         pendingSupersededDomains: [],
         edgeSwitchedAt: null,
+        buildDigest: null,
       };
     } else {
       let root: unknown;
@@ -134,6 +134,10 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
             .map((x) => x.trim().toLowerCase())
             .filter(Boolean)
         : [];
+      const rawPrevDigest =
+        typeof rec.buildDigest === 'string'
+          ? rec.buildDigest.trim().toLowerCase()
+          : '';
       r2Ctx = {
         customDomain: rawDom || null,
         activeDomains: Array.from(
@@ -141,6 +145,9 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         ),
         pendingSupersededDomains: rawPending,
         edgeSwitchedAt: normalizeBrokerIsoTimestamp(rec.edgeSwitchedAt),
+        buildDigest: /^[a-f0-9]{64}$/.test(rawPrevDigest)
+          ? rawPrevDigest
+          : null,
       };
     }
   }
@@ -286,5 +293,6 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
     previousR2Domains: r2Ctx?.activeDomains ?? [],
     pendingSupersededDomains: r2Ctx?.pendingSupersededDomains ?? [],
     effectiveSwitchedAt,
+    ...(r2Ctx?.buildDigest ? { previousBuildDigest: r2Ctx.buildDigest } : {}),
   };
 }

@@ -54,12 +54,6 @@ export default {
     });
     if (!hostParsed) return terminalResponse(404, false);
     const isPreview = hostParsed.hostKind === 'preview';
-    const earlyTombstone = maybeServeEarlySwTombstone(
-      url.pathname,
-      request.method,
-      isPreview
-    );
-    if (earlyTombstone) return earlyTombstone;
 
     let tenant: TenantEdgeDescriptor | null;
     try {
@@ -93,6 +87,13 @@ export default {
       return terminalResponse(404, isPreview);
     if (serving.state === 'unavailable')
       return terminalResponse(502, isPreview);
+
+    const earlyTombstone = maybeServeEarlySwTombstone(
+      url.pathname,
+      request.method,
+      isPreview
+    );
+    if (earlyTombstone) return earlyTombstone;
 
     const effectiveTenant =
       serving.state === 'disabled' &&

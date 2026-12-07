@@ -10,6 +10,7 @@ import {
 import type { TenantEdgeDescriptor } from './tenant-routing';
 
 export const MAX_DISPATCH_BODY_BYTES = 262_144;
+export const MAX_ORIGIN_PROXY_BODY_BYTES = 2 * 1024 * 1024;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export function buildPlatformRedirectResponse(
@@ -155,7 +156,7 @@ export async function proxyPlatformOriginRequest(
   fwdHeaders.set('x-forwarded-host', url.hostname);
   const bodyResult = isBodylessMethod(request.method)
     ? ({ ok: true, bytes: null } as const)
-    : await readBoundedRequestBody(request, MAX_DISPATCH_BODY_BYTES);
+    : await readBoundedRequestBody(request, MAX_ORIGIN_PROXY_BODY_BYTES);
   if (!bodyResult.ok) {
     return terminalResponse(413, isPreview);
   }

@@ -165,11 +165,16 @@ export async function serveR2StaticAsset(
     );
   const isContentAddressed =
     explicitDigest !== undefined || isHashedBundle || isContentHashedFilename;
-  // Explicitly 64-hex versioned URLs and content-hashed client/CSS bundles
-  // remain addressable under the same tenant's R2 prefix on production hosts so
-  // tabs open across a release promotion do not 404 on immutable assets.
+  // Production hosts only serve explicit 64-hex build digests matching the promoted
+  // `tenant.buildDigest` (or `tenant.previousBuildDigest` during an in-flight forward cutover);
+  // preview assets are staged under an isolated `releases/<merchantId>/previews/<digest>/assets`
+  // prefix so unpromoted preview or rolled-back digests are never cacheable on production.
   const digest = explicitDigest ?? tenant.buildDigest;
-  if (isPreview && digest !== tenant.buildDigest) {
+  if (
+    explicitDigest !== undefined &&
+    explicitDigest !== tenant.buildDigest &&
+    (isPreview || explicitDigest !== tenant.previousBuildDigest)
+  ) {
     return terminalResponse(404, isPreview);
   }
   const cacheControl = isPreview
@@ -177,7 +182,9 @@ export async function serveR2StaticAsset(
     : isContentAddressed
       ? 'public, max-age=31536000, immutable'
       : 'public, max-age=0, must-revalidate';
-  const r2Key = `releases/${tenant.merchantId}/${digest}/assets/${relPath}`;
+  const r2Key = isPreview
+    ? `releases/${tenant.merchantId}/previews/${digest}/assets/${relPath}`
+    : `releases/${tenant.merchantId}/${digest}/assets/${relPath}`;
   const bundleFallbackKey =
     !isPreview && explicitDigest === undefined && isHashedBundle
       ? `releases/${tenant.merchantId}/bundles/${relPath}`

@@ -29,7 +29,8 @@ describe('r2-static-assets', () => {
     const bucket = {
       async head(key: string) {
         seenKeys.push(`HEAD:${key}`);
-        return key.endsWith('/declared/hero')
+        return key ===
+          `releases/${TENANT.merchantId}/previews/${DIGEST}/assets/declared/hero`
           ? { size: 42, httpMetadata: { contentType: 'image/webp' } }
           : null;
       },
@@ -97,10 +98,10 @@ describe('r2-static-assets', () => {
     expect(headPreview.headers.get('cache-control')).toBe('private, no-store');
     expect(headPreview.headers.get('x-robots-tag')).toBe('noindex, nofollow');
 
-    // Explicitly 64-hex versioned asset from a superseded production release remains 200 immutable for the same tenant
+    // Explicitly 64-hex versioned asset from a superseded production release remains 200 immutable ONLY when listed as previousBuildDigest
     const supersededProd = await serveR2StaticAsset(
       bucket,
-      TENANT,
+      { ...TENANT, previousBuildDigest: 'b'.repeat(64) },
       `${'b'.repeat(64)}/declared/hero`,
       'orbit-gadgets',
       'GET',
@@ -110,6 +111,19 @@ describe('r2-static-assets', () => {
     expect(supersededProd.headers.get('cache-control')).toBe(
       'public, max-age=31536000, immutable'
     );
+    // Unpromoted preview or rolled-back explicit 64-hex digest is rejected with 404 on production hosts
+    expect(
+      (
+        await serveR2StaticAsset(
+          bucket,
+          TENANT,
+          `${'b'.repeat(64)}/declared/hero`,
+          'orbit-gadgets',
+          'GET',
+          false
+        )
+      ).status
+    ).toBe(404);
     // Content-hashed client.<12hex>.js from an in-flight prior release resolves via tenant bundles/ index across promotions
     const priorBundle = await serveR2StaticAsset(
       bucket,

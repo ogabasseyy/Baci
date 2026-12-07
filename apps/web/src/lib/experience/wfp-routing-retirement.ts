@@ -8,6 +8,7 @@ export interface WfpTenantDescriptorPayload {
   mode?: 'composable' | 'full-code';
   scriptName: string;
   buildDigest: string;
+  previousBuildDigest?: string | null;
   claimedRoutes: readonly string[];
   customDomain?: string | null;
   frameAncestorOrigins?: readonly string[];
@@ -50,21 +51,47 @@ export function buildVersionedPreviewHostLabel(
   return `${head}-${slugHash}--${prefix}`;
 }
 
-export function buildPreviewKeysToRetire(
+export async function buildPreviewKeysToRetire(
   merchantId: string,
   merchantSlug: string,
-  previewBuildDigests?: readonly string[]
-): string[] {
-  return (previewBuildDigests ?? [])
-    .filter((d) => /^[a-f0-9]{64}$/i.test(d))
-    .flatMap((d) => {
-      const clean = d.toLowerCase();
-      const label = buildVersionedPreviewHostLabel(merchantSlug, clean);
-      return [
-        `routing/previews/hosts/${label}.json`,
-        `releases/${merchantId.toLowerCase()}/previews/${clean}/catalog.json`,
-      ];
-    });
+  previewBuildDigests?: readonly string[],
+  getR2Object?: (key: string) => Promise<Uint8Array | null>
+): Promise<string[]> {
+  const normId = merchantId.toLowerCase();
+  const dec = new TextDecoder();
+  const keys: string[] = [];
+  for (const raw of previewBuildDigests ?? []) {
+    if (!/^[a-f0-9]{64}$/i.test(raw)) continue;
+    const clean = raw.toLowerCase();
+    const label = buildVersionedPreviewHostLabel(merchantSlug, clean);
+    const base = `releases/${normId}/previews/${clean}`;
+    const catalogKey = `${base}/catalog.json`;
+    keys.push(`routing/previews/hosts/${label}.json`);
+    if (getR2Object) {
+      const catBytes = await getR2Object(catalogKey);
+      if (catBytes) {
+        try {
+          const parsed = JSON.parse(dec.decode(catBytes)) as {
+            shardCount?: unknown;
+          };
+          if (
+            typeof parsed.shardCount === 'number' &&
+            Number.isInteger(parsed.shardCount) &&
+            parsed.shardCount > 0 &&
+            parsed.shardCount <= 512
+          ) {
+            for (let i = 0; i < parsed.shardCount; i++) {
+              keys.push(`${base}/shards/shard-${i}.json`);
+            }
+          }
+        } catch {
+          // Proceed to delete catalog.json even if manifest JSON was malformed.
+        }
+      }
+    }
+    keys.push(catalogKey);
+  }
+  return keys;
 }
 
 export async function retirePublishedRoutingDescriptors(options: {

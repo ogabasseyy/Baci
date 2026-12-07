@@ -1,3 +1,7 @@
+import {
+  mintPerResponseCspNonce,
+  stampScriptNoncesIfSupported,
+} from './html-script-nonce';
 import { extractAllowedOriginSetCookies } from './request-overrides';
 
 export interface EdgeCspAllowlist {
@@ -6,24 +10,21 @@ export interface EdgeCspAllowlist {
   imgOrigins?: readonly string[];
 }
 
-const VETTED_SCRIPT_ORIGINS = new Set([
-  'https://connect.facebook.net',
-  'https://www.googletagmanager.com',
-  'https://analytics.tiktok.com',
-]);
-
-const VETTED_CONNECT_ORIGINS = new Set([
-  'https://www.facebook.com',
-  'https://www.google-analytics.com',
-  'https://analytics.tiktok.com',
-]);
-
-const VETTED_IMG_ORIGINS = new Set([
-  'https://cdn.usebaci.com',
-  'https://images.unsplash.com',
-  'https://www.facebook.com',
-  'https://www.google-analytics.com',
-]);
+const VETTED_SCRIPT_ORIGINS = new Set(
+  'https://connect.facebook.net|https://www.googletagmanager.com|https://analytics.tiktok.com'.split(
+    '|'
+  )
+);
+const VETTED_CONNECT_ORIGINS = new Set(
+  'https://www.facebook.com|https://www.google-analytics.com|https://analytics.tiktok.com'.split(
+    '|'
+  )
+);
+const VETTED_IMG_ORIGINS = new Set(
+  'https://cdn.usebaci.com|https://images.unsplash.com|https://www.facebook.com|https://www.google-analytics.com'.split(
+    '|'
+  )
+);
 
 function filterVettedOrigins(
   origins: readonly string[] | undefined,
@@ -149,13 +150,16 @@ export function buildEdgeStorefrontCsp(options: {
 }
 
 const NONCE_TOKEN_RE = /'nonce-[A-Za-z0-9+/=_-]{2,128}'/g;
+const HASH_TOKEN_RE = /'sha(?:256|384|512)-[A-Za-z0-9+/=_-]{20,128}'/g;
 
 /**
  * Overwrites CSP on proxied platform-origin responses with a governed policy:
  * non-HTML responses receive `cspHeader`, while Next.js HTML documents receive
  * a strict governed document policy that extracts ONLY upstream `'nonce-...'`
- * tokens (or `'unsafe-inline'` when Next emitted inline RSC bootstrap without a
- * nonce) and never passes through wildcards (`*`) or unvetted upstream origins.
+ * or `'sha256/384/512-...'` script tokens (or mints a fresh cryptographic nonce
+ * stamped onto `<script>` tags via `HTMLRewriter` when upstream emitted
+ * `'unsafe-inline'` without a nonce) and never admits `'unsafe-inline'`,
+ * wildcards (`*`), or unvetted upstream origins in `script-src`.
  */
 export function applyGovernedOriginResponseHeaders(
   originResponse: Response,
@@ -207,12 +211,17 @@ export function applyGovernedOriginResponseHeaders(
   const nonces = Array.from(
     new Set(scriptDirective.match(NONCE_TOKEN_RE) ?? [])
   );
-  const inlineTokens =
-    nonces.length > 0
-      ? nonces
-      : scriptDirective.includes("'unsafe-inline'")
-        ? ["'unsafe-inline'"]
-        : [];
+  const hashes = Array.from(
+    new Set(scriptDirective.match(HASH_TOKEN_RE) ?? [])
+  );
+  let generatedNonce: string | null = null;
+  let inlineTokens: string[] = [];
+  if (nonces.length > 0 || hashes.length > 0) {
+    inlineTokens = [...nonces, ...hashes];
+  } else if (scriptDirective.includes("'unsafe-inline'")) {
+    generatedNonce = mintPerResponseCspNonce();
+    inlineTokens = [`'nonce-${generatedNonce}'`];
+  }
   const scriptAllowed = filterVettedOrigins(
     options.cspAllowlist?.scriptOrigins,
     VETTED_SCRIPT_ORIGINS
@@ -252,8 +261,12 @@ export function applyGovernedOriginResponseHeaders(
     "object-src 'none'",
     "base-uri 'self'",
   ].join('; ');
+  const htmlResToGovern = stampScriptNoncesIfSupported(
+    originResponse,
+    generatedNonce
+  );
   return attachOriginCookies(
-    applyGovernedWorkerResponseHeaders(originResponse, {
+    applyGovernedWorkerResponseHeaders(htmlResToGovern, {
       cspHeader: governedHtmlCsp,
       isPreview: options.isPreview,
     })

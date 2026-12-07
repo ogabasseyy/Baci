@@ -125,7 +125,10 @@ export async function stageWfpReleaseAssetsToR2(options: {
   const cssRel = verified.assets.cssAssetPath.slice(assetPrefix.length);
   const jsType = 'application/javascript; charset=utf-8';
   const cssType = 'text/css; charset=utf-8';
-  const base = `releases/${merchantId}/${verified.buildDigest}/assets`;
+  const base =
+    environment === 'preview'
+      ? `releases/${merchantId}/previews/${verified.buildDigest}/assets`
+      : `releases/${merchantId}/${verified.buildDigest}/assets`;
   const r2Jobs: [string, Uint8Array, string][] = [
     [`${base}/${clientRel}`, clientBytes, jsType],
     [`${base}/${cssRel}`, cssBytes, cssType],

@@ -124,5 +124,31 @@ describe('csp-policy and unconditional header sanitization', () => {
     expect(refreshedHtml.headers.get('cache-control')).toBe(
       'private, no-store'
     );
+
+    // Never re-admits 'unsafe-inline' when upstream Next.js HTML emitted 'unsafe-inline' without a nonce: mints a per-response nonce
+    const unsafeInlineHtml = applyGovernedOriginResponseHeaders(
+      new Response('<!doctype html><script>self.__next_f=[]</script>', {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-security-policy':
+            "default-src 'self'; script-src 'self' 'unsafe-inline' https://vercel.live",
+        },
+      }),
+      {
+        cspHeader: "default-src 'none'",
+        merchantSlug: 'ogabassey',
+        platformRootDomain: 'usebaci.com',
+        isolatedStoreDomain: 'mybaci.store',
+        previewDomain: 'baci-preview.com',
+        isPreview: false,
+      }
+    );
+    const noncedCsp =
+      unsafeInlineHtml.headers.get('content-security-policy') ?? '';
+    expect(noncedCsp).toMatch(
+      /script-src 'self' 'nonce-[A-Za-z0-9+/=]{16,64}'/
+    );
+    expect(noncedCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
   });
 });

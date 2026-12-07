@@ -36,6 +36,15 @@ export async function bundleDispatchHarness(): Promise<string> {
             u.hostname === 'renamed-new.usebaci.com'
           ) {
             if (u.pathname === '/blog/origin-down') throw new Error('DNS timeout');
+            if (u.pathname === '/blog/html-fallback') {
+              return new Response('<!doctype html><html><body><script>self.__next_f=[]</script></body></html>', {
+                status: 200,
+                headers: {
+                  'content-type': 'text/html; charset=utf-8',
+                  'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'",
+                },
+              });
+            }
             const resHeaders = new Headers({
               'content-security-policy': "default-src *",
             });

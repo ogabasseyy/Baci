@@ -13,6 +13,7 @@ export interface TenantEdgeDescriptor {
   mode?: 'composable' | 'full-code';
   scriptName: string;
   buildDigest: string;
+  previousBuildDigest?: string | null;
   claimedRoutes: readonly string[];
   customDomain?: string | null;
   frameAncestorOrigins?: readonly string[];
@@ -20,11 +21,9 @@ export interface TenantEdgeDescriptor {
   edgeSwitchedAtMs: number | null;
   previewExpiresAtMs?: number | null;
 }
-
 export interface ResolvedTenantHost extends TenantEdgeDescriptor {
   hostKind: HostKind;
 }
-
 export type StorefrontHostLookup =
   | { hostKind: 'isolated'; slug: string }
   | {
@@ -127,23 +126,19 @@ export function validateTenantEdgeDescriptor(
       )
     : [];
 
-  const parseTimestampField = (
-    val: unknown
-  ): { valid: boolean; ms: number | null } => {
-    if (val === undefined || val === null || val === '') {
+  const parseTs = (val: unknown): { valid: boolean; ms: number | null } => {
+    if (val === undefined || val === null || val === '')
       return { valid: true, ms: null };
-    }
-    if (typeof val === 'number' && Number.isFinite(val)) {
+    if (typeof val === 'number' && Number.isFinite(val))
       return { valid: true, ms: val };
-    }
     if (typeof val === 'string' && val.trim()) {
       const parsed = Date.parse(val);
       if (Number.isFinite(parsed)) return { valid: true, ms: parsed };
     }
     return { valid: false, ms: null };
   };
-  const edgeSwitchedAtMs = parseTimestampField(rec.edgeSwitchedAt).ms;
-  const previewExpiry = parseTimestampField(rec.previewExpiresAt);
+  const edgeSwitchedAtMs = parseTs(rec.edgeSwitchedAt).ms;
+  const previewExpiry = parseTs(rec.previewExpiresAt);
   if (!previewExpiry.valid) return null;
 
   const rawCsp = rec.cspAllowlist;
@@ -173,12 +168,21 @@ export function validateTenantEdgeDescriptor(
       )
     : undefined;
 
+  const rawPrevDigest =
+    typeof rec.previousBuildDigest === 'string'
+      ? rec.previousBuildDigest.trim().toLowerCase()
+      : '';
+  const previousBuildDigest = BUILD_DIGEST_PATTERN.test(rawPrevDigest)
+    ? rawPrevDigest
+    : null;
+
   return {
     merchantId,
     merchantSlug,
     mode: rec.mode === 'composable' ? 'composable' : 'full-code',
     scriptName,
     buildDigest,
+    ...(previousBuildDigest ? { previousBuildDigest } : {}),
     claimedRoutes,
     customDomain,
     frameAncestorOrigins,
@@ -281,11 +285,9 @@ export async function resolveTenantDescriptor(
   }
   if (lookup.hostKind === 'preview') {
     if (!lookup.previewBuildPrefix) return null;
+    const prevKey = `routing/previews/hosts/${lookup.previewHostLabel}.json`;
     return verifyDescriptorMatchesHost(
-      await readDescriptorKey(
-        env.RELEASE_ASSETS,
-        `routing/previews/hosts/${lookup.previewHostLabel}.json`
-      ),
+      await readDescriptorKey(env.RELEASE_ASSETS, prevKey),
       lookup
     );
   }
@@ -293,8 +295,6 @@ export async function resolveTenantDescriptor(
     lookup.hostKind === 'custom-domain'
       ? `routing/domains/${lookup.hostname}.json`
       : `routing/slugs/${lookup.slug}.json`;
-  return verifyDescriptorMatchesHost(
-    await readDescriptorKey(env.RELEASE_ASSETS, r2Key),
-    lookup
-  );
+  const desc = await readDescriptorKey(env.RELEASE_ASSETS, r2Key);
+  return verifyDescriptorMatchesHost(desc, lookup);
 }

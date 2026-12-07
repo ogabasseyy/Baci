@@ -25,7 +25,7 @@ afterEach(() => {
 });
 
 describe('proxyPlatformOriginRequest', () => {
-  it('fails closed with 500 when EDGE_PROXY_SHARED_SECRET is short and returns 413 when body exceeds 256 KiB', async () => {
+  it('fails closed with 500 when EDGE_PROXY_SHARED_SECRET is short and enforces the 2 MiB origin body cap', async () => {
     const req = new Request('https://orbit.example/blog');
     const missingSecret = await proxyPlatformOriginRequest(
       req,
@@ -37,9 +37,29 @@ describe('proxyPlatformOriginRequest', () => {
     );
     expect(missingSecret.status).toBe(500);
 
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response('{"ok":true}', { status: 200 })
+    );
+    const mediumFormReq = new Request(
+      'https://orbit.example/api/forms/submit',
+      {
+        method: 'POST',
+        body: new Uint8Array(300_000),
+      }
+    );
+    const mediumAllowed = await proxyPlatformOriginRequest(
+      mediumFormReq,
+      new URL(mediumFormReq.url),
+      TENANT,
+      BASE_ENV,
+      "default-src 'none'",
+      false
+    );
+    expect(mediumAllowed.status).toBe(200);
+
     const bigReq = new Request('https://orbit.example/api/forms/submit', {
       method: 'POST',
-      body: new Uint8Array(262_145),
+      body: new Uint8Array(2 * 1024 * 1024 + 1),
     });
     const tooLarge = await proxyPlatformOriginRequest(
       bigReq,

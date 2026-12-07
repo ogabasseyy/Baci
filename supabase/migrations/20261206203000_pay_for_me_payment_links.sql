@@ -26,6 +26,9 @@ CREATE TABLE IF NOT EXISTS public.pay_for_me_links (
   claimed_for_oxygen_at timestamptz,
   dva_provisioning_started_at timestamptz,
   dva_provisioning_claim_id uuid,
+  dva_provisioning_customer_code text,
+  dva_provisioning_payer_email text,
+  dva_provisioning_indeterminate boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT pay_for_me_links_token_format CHECK (token ~ '^[A-Za-z0-9_-]{24,128}$')
@@ -716,7 +719,8 @@ RETURNS TABLE (
   oxygen_available boolean,
   items jsonb,
   virtual_account jsonb,
-  pending_crypto_payment jsonb
+  pending_crypto_payment jsonb,
+  has_pending_juicyway_session boolean
 )
 LANGUAGE plpgsql
 STABLE
@@ -882,7 +886,17 @@ BEGIN
         AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NOT NULL
       ORDER BY t.created_at DESC
       LIMIT 1
-    ) AS pending_crypto_payment
+    ) AS pending_crypto_payment,
+    EXISTS (
+      SELECT 1
+      FROM public.transactions t
+      WHERE t.order_id = o.id
+        AND t.transaction_type = 'payment'
+        AND t.gateway = 'juicyway'
+        AND t.status = 'pending'
+        AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'crypto_address', '')), '') IS NULL
+        AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'session_id', '')), '') IS NOT NULL
+    ) AS has_pending_juicyway_session
   FROM public.pay_for_me_links l
   JOIN public.orders o ON o.id = l.order_id
   JOIN public.merchants m ON m.id = l.merchant_id
@@ -1218,7 +1232,7 @@ BEGIN
 
   -- Re-read and lock the link row under the order payment lock so concurrent
   -- Oxygen claims and DVA provisioning leases serialize cleanly.
-  SELECT l.id, l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at, l.dva_provisioning_started_at
+  SELECT l.id, l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at, l.dva_provisioning_started_at, l.dva_provisioning_indeterminate
   INTO v_link
   FROM public.pay_for_me_links l
   WHERE l.id = v_link.id
@@ -1258,7 +1272,7 @@ BEGIN
   -- also reject starting a Juicyway crypto session while any card payment is pending.
   IF (
     v_link.dva_provisioning_started_at IS NOT NULL
-    AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '90 seconds'
+    OR v_link.dva_provisioning_indeterminate
   ) OR EXISTS (
     SELECT 1
     FROM public.order_payment_accounts opa
@@ -1417,21 +1431,26 @@ GRANT EXECUTE ON FUNCTION public.create_pay_for_me_payment_transaction(
   text, text, numeric, text, text, text, numeric, numeric, text, text, text, jsonb, jsonb
 ) TO anon, authenticated;
 
--- 5a. Order-level DVA provisioning lease so concurrent Pay-for-Me requests never
--- create duplicate live Paystack virtual accounts for the same order.
+-- 5a. Order-level DVA provisioning fence so concurrent or timed-out Pay-for-Me
+-- requests never create duplicate live Paystack virtual accounts for an order.
 CREATE OR REPLACE FUNCTION public.claim_pay_for_me_dva_provisioning(
   p_merchant_slug text,
   p_token text,
   p_claim_id uuid,
   p_release boolean,
-  p_proof jsonb
+  p_proof jsonb,
+  p_customer_code text DEFAULT NULL,
+  p_payer_email text DEFAULT NULL,
+  p_mark_indeterminate boolean DEFAULT false
 )
 RETURNS TABLE (
   status text,
   account_number text,
   bank_name text,
   account_name text,
-  expires_at timestamptz
+  expires_at timestamptz,
+  customer_code text,
+  payer_email text
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -1440,6 +1459,8 @@ AS $$
 DECLARE
   v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
   v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+  v_customer_code text := NULLIF(pg_catalog.btrim(COALESCE(p_customer_code, '')), '');
+  v_payer_email text := NULLIF(pg_catalog.lower(pg_catalog.btrim(COALESCE(p_payer_email, ''))), '');
   v_link record;
   v_dva record;
 BEGIN
@@ -1479,6 +1500,9 @@ BEGIN
     l.claimed_for_oxygen_at,
     l.dva_provisioning_started_at,
     l.dva_provisioning_claim_id,
+    l.dva_provisioning_customer_code,
+    l.dva_provisioning_payer_email,
+    l.dva_provisioning_indeterminate,
     o.payment_method,
     o.payment_status,
     o.shipping_status,
@@ -1497,14 +1521,35 @@ BEGIN
     RAISE EXCEPTION 'pay_for_me_not_found';
   END IF;
 
+  IF COALESCE(p_mark_indeterminate, false) THEN
+    UPDATE public.pay_for_me_links l
+    SET
+      dva_provisioning_indeterminate = true,
+      dva_provisioning_customer_code = COALESCE(v_customer_code, l.dva_provisioning_customer_code),
+      dva_provisioning_payer_email = COALESCE(v_payer_email, l.dva_provisioning_payer_email),
+      updated_at = pg_catalog.now()
+    WHERE l.id = v_link.id
+      AND l.dva_provisioning_claim_id = p_claim_id;
+
+    status := 'indeterminate';
+    customer_code := COALESCE(v_customer_code, v_link.dva_provisioning_customer_code);
+    payer_email := COALESCE(v_payer_email, v_link.dva_provisioning_payer_email);
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
   IF COALESCE(p_release, false) THEN
     UPDATE public.pay_for_me_links l
     SET
       dva_provisioning_started_at = NULL,
       dva_provisioning_claim_id = NULL,
+      dva_provisioning_customer_code = NULL,
+      dva_provisioning_payer_email = NULL,
+      dva_provisioning_indeterminate = false,
       updated_at = pg_catalog.now()
     WHERE l.id = v_link.id
-      AND l.dva_provisioning_claim_id = p_claim_id;
+      AND l.dva_provisioning_claim_id = p_claim_id
+      AND NOT l.dva_provisioning_indeterminate;
 
     status := 'released';
     RETURN NEXT;
@@ -1552,10 +1597,46 @@ BEGIN
     RETURN;
   END IF;
 
+  -- Never expire an in-flight or indeterminate DVA provisioning attempt into a
+  -- fresh claim that could dispatch a second POST /dedicated_account. Once
+  -- started, only the original claim may update its customer_code before
+  -- dispatch; any later caller must reconcile read-only via Paystack.
   IF v_link.dva_provisioning_started_at IS NOT NULL
-     AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '90 seconds'
-     AND v_link.dva_provisioning_claim_id IS DISTINCT FROM p_claim_id THEN
-    status := 'in_progress';
+     OR v_link.dva_provisioning_indeterminate THEN
+    IF NOT v_link.dva_provisioning_indeterminate
+       AND v_link.dva_provisioning_claim_id = p_claim_id THEN
+      UPDATE public.pay_for_me_links l
+      SET
+        dva_provisioning_customer_code = COALESCE(v_customer_code, l.dva_provisioning_customer_code),
+        dva_provisioning_payer_email = COALESCE(v_payer_email, l.dva_provisioning_payer_email),
+        updated_at = pg_catalog.now()
+      WHERE l.id = v_link.id;
+
+      status := 'claimed';
+      customer_code := COALESCE(v_customer_code, v_link.dva_provisioning_customer_code);
+      payer_email := COALESCE(v_payer_email, v_link.dva_provisioning_payer_email);
+      RETURN NEXT;
+      RETURN;
+    END IF;
+
+    IF NOT v_link.dva_provisioning_indeterminate
+       AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '90 seconds' THEN
+      status := 'in_progress';
+      RETURN NEXT;
+      RETURN;
+    END IF;
+
+    IF NOT v_link.dva_provisioning_indeterminate THEN
+      UPDATE public.pay_for_me_links l
+      SET
+        dva_provisioning_indeterminate = true,
+        updated_at = pg_catalog.now()
+      WHERE l.id = v_link.id;
+    END IF;
+
+    status := 'indeterminate';
+    customer_code := v_link.dva_provisioning_customer_code;
+    payer_email := v_link.dva_provisioning_payer_email;
     RETURN NEXT;
     RETURN;
   END IF;
@@ -1564,19 +1645,24 @@ BEGIN
   SET
     dva_provisioning_started_at = pg_catalog.now(),
     dva_provisioning_claim_id = p_claim_id,
+    dva_provisioning_customer_code = v_customer_code,
+    dva_provisioning_payer_email = v_payer_email,
+    dva_provisioning_indeterminate = false,
     updated_at = pg_catalog.now()
   WHERE l.id = v_link.id;
 
   status := 'claimed';
+  customer_code := v_customer_code;
+  payer_email := v_payer_email;
   RETURN NEXT;
 END;
 $$;
 
 REVOKE ALL ON FUNCTION public.claim_pay_for_me_dva_provisioning(
-  text, text, uuid, boolean, jsonb
+  text, text, uuid, boolean, jsonb, text, text, boolean
 ) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.claim_pay_for_me_dva_provisioning(
-  text, text, uuid, boolean, jsonb
+  text, text, uuid, boolean, jsonb, text, text, boolean
 ) TO anon, authenticated;
 
 -- 5b. Proof-bound on-demand Paystack DVA reservation for Pay for Me bank transfer.
@@ -1664,6 +1750,9 @@ BEGIN
     SET
       dva_provisioning_started_at = NULL,
       dva_provisioning_claim_id = NULL,
+      dva_provisioning_customer_code = NULL,
+      dva_provisioning_payer_email = NULL,
+      dva_provisioning_indeterminate = false,
       updated_at = pg_catalog.now()
     WHERE l.id = v_link.id;
     RETURN 'ineligible';
@@ -1698,6 +1787,9 @@ BEGIN
     SET
       dva_provisioning_started_at = NULL,
       dva_provisioning_claim_id = NULL,
+      dva_provisioning_customer_code = NULL,
+      dva_provisioning_payer_email = NULL,
+      dva_provisioning_indeterminate = false,
       updated_at = pg_catalog.now()
     WHERE l.id = v_link.id;
     RETURN 'existing_other';
@@ -1726,6 +1818,9 @@ BEGIN
   SET
     dva_provisioning_started_at = NULL,
     dva_provisioning_claim_id = NULL,
+    dva_provisioning_customer_code = NULL,
+    dva_provisioning_payer_email = NULL,
+    dva_provisioning_indeterminate = false,
     updated_at = pg_catalog.now()
   WHERE l.id = v_link.id;
 
@@ -2058,7 +2153,7 @@ BEGIN
     RAISE EXCEPTION 'order_not_found';
   END IF;
 
-  SELECT l.id, l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at, l.dva_provisioning_started_at
+  SELECT l.id, l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at, l.dva_provisioning_started_at, l.dva_provisioning_indeterminate
   INTO v_link
   FROM public.pay_for_me_links l
   WHERE l.id = v_link.id
@@ -2068,18 +2163,22 @@ BEGIN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
 
-  IF v_order.payment_method NOT IN ('payforme', 'credit_direct')
+  IF v_order.payment_method IS DISTINCT FROM 'payforme'
+     OR pg_catalog.lower(COALESCE(v_order.payment_status, 'unpaid')) = 'bnpl_pending'
      OR v_link.claimed_for_oxygen_at IS NOT NULL
-     OR (
-       v_link.dva_provisioning_started_at IS NOT NULL
-       AND v_link.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '90 seconds'
-     ) THEN
+     OR v_link.dva_provisioning_started_at IS NOT NULL
+     OR v_link.dva_provisioning_indeterminate THEN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
 
-  -- Reciprocal mutual exclusion: reject Credit Direct once a gateway payment
-  -- attempt or active bank-transfer DVA exists on this order.
+  -- Reciprocal mutual exclusion: reject Credit Direct once another Credit Direct
+  -- session, gateway payment attempt, or active bank-transfer DVA exists on this order.
   IF EXISTS (
+    SELECT 1
+    FROM public.credit_direct_checkout_tokens cd
+    WHERE cd.order_id = v_order.id
+      AND (cd.consumed_at IS NOT NULL OR cd.expires_at > pg_catalog.now())
+  ) OR EXISTS (
     SELECT 1
     FROM public.transactions t
     WHERE t.order_id = v_order.id
@@ -2349,7 +2448,9 @@ BEGIN
     l.expires_at,
     l.claimed_by_user_id,
     l.claimed_by_customer_id,
-    l.claimed_for_oxygen_at
+    l.claimed_for_oxygen_at,
+    l.dva_provisioning_started_at,
+    l.dva_provisioning_indeterminate
   INTO v_link
   FROM public.pay_for_me_links l
   WHERE l.order_id = v_order.id
@@ -2382,7 +2483,13 @@ BEGIN
     RAISE EXCEPTION 'pay_for_me_oxygen_ineligible' USING ERRCODE = '22023';
   END IF;
 
-  IF EXISTS (
+  IF v_link.dva_provisioning_started_at IS NOT NULL
+     OR v_link.dva_provisioning_indeterminate
+     OR EXISTS (
+    SELECT 1 FROM public.credit_direct_checkout_tokens cd
+    WHERE cd.order_id = v_order.id
+      AND (cd.consumed_at IS NOT NULL OR cd.expires_at > pg_catalog.now())
+  ) OR EXISTS (
     SELECT 1 FROM public.transactions t
     WHERE t.order_id = v_order.id
       AND t.transaction_type = 'payment'
@@ -3143,11 +3250,10 @@ BEGIN
         AND (
           pfm_l.expires_at <= pg_catalog.now()
           OR pfm_l.claimed_for_oxygen_at IS NOT NULL
-          OR (
-            pfm_l.dva_provisioning_started_at IS NOT NULL
-            AND pfm_l.dva_provisioning_started_at > pg_catalog.now() - INTERVAL '90 seconds'
-          )
-          OR pfm_o.payment_method NOT IN ('payforme', 'credit_direct')
+          OR pfm_l.dva_provisioning_started_at IS NOT NULL
+          OR pfm_l.dva_provisioning_indeterminate
+          OR pfm_o.payment_method IS DISTINCT FROM 'payforme'
+          OR pg_catalog.lower(COALESCE(pfm_o.payment_status, 'unpaid')) = 'bnpl_pending'
           OR pfm_o.cancelled_at IS NOT NULL
           OR pg_catalog.lower(COALESCE(pfm_o.shipping_status, '')) IN ('cancelled', 'canceled')
         )

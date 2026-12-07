@@ -80,6 +80,7 @@ export interface PayForMeRequestPayload {
   items: PayForMeOrderItem[];
   virtual_account: PayForMeVirtualAccount | null;
   pending_crypto_payment?: PayForMePendingCrypto | null;
+  has_pending_juicyway_session?: boolean;
 }
 
 function toNum(value: unknown, fallback = 0): number {
@@ -269,5 +270,6 @@ export async function loadStorefrontPayForMeRequest(params: {
     pending_crypto_payment: parsePendingCryptoPayment(
       row.pending_crypto_payment
     ),
+    has_pending_juicyway_session: row.has_pending_juicyway_session === true,
   };
 }

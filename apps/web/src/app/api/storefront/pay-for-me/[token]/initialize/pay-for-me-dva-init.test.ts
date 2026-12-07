@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TEST_PROOF_SECRET = randomBytes(16).toString('hex');
 const createDedicatedVirtualAccountMock = vi.fn();
+const getOrCreatePaystackCustomerMock = vi.fn();
+const getDedicatedAccountsMock = vi.fn();
 
 vi.mock('@/env', () => ({
   getSupabaseServiceRoleKey: () => TEST_PROOF_SECRET,
@@ -11,6 +13,13 @@ vi.mock('@/env', () => ({
 vi.mock('@/lib/agentic/paystack', () => ({
   createDedicatedVirtualAccount: (...args: unknown[]) =>
     createDedicatedVirtualAccountMock(...args),
+  getOrCreatePaystackCustomer: (...args: unknown[]) =>
+    getOrCreatePaystackCustomerMock(...args),
+}));
+
+vi.mock('@/lib/paystack', () => ({
+  getDedicatedAccounts: (...args: unknown[]) =>
+    getDedicatedAccountsMock(...args),
 }));
 
 import { handlePayForMeDvaInitialization } from './pay-for-me-dva-init';
@@ -54,6 +63,8 @@ const baseInput = {
 describe('handlePayForMeDvaInitialization', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    getOrCreatePaystackCustomerMock.mockResolvedValue('CUS_test123');
+    getDedicatedAccountsMock.mockResolvedValue({ success: true, data: [] });
   });
 
   it('polls when another request is provisioning and returns the single winner DVA without calling Paystack', async () => {
@@ -86,6 +97,7 @@ describe('handlePayForMeDvaInitialization', () => {
     });
 
     expect(res.status).toBe(200);
+    expect(getOrCreatePaystackCustomerMock).not.toHaveBeenCalled();
     expect(createDedicatedVirtualAccountMock).not.toHaveBeenCalled();
     expect(await res.json()).toMatchObject({
       success: true,
@@ -93,19 +105,14 @@ describe('handlePayForMeDvaInitialization', () => {
     });
   });
 
-  it('releases the order provisioning claim if Paystack DVA creation throws', async () => {
+  it('releases the claim on a definitive Paystack 4xx rejection', async () => {
     const rpc = vi
       .fn()
-      .mockResolvedValueOnce({
-        data: [{ status: 'claimed' }],
-        error: null,
-      })
-      .mockResolvedValueOnce({
-        data: [{ status: 'released' }],
-        error: null,
-      });
+      .mockResolvedValueOnce({ data: [{ status: 'claimed' }], error: null })
+      .mockResolvedValueOnce({ data: [{ status: 'claimed' }], error: null })
+      .mockResolvedValueOnce({ data: [{ status: 'released' }], error: null });
     createDedicatedVirtualAccountMock.mockRejectedValueOnce(
-      new Error('Paystack upstream 502')
+      new Error('Paystack API Error 400: Invalid phone number')
     );
 
     await expect(
@@ -117,21 +124,112 @@ describe('handlePayForMeDvaInitialization', () => {
         input: baseInput,
         pollDelayMs: 1,
       })
-    ).rejects.toThrow('Paystack upstream 502');
+    ).rejects.toThrow('Paystack API Error 400');
 
     expect(rpc).toHaveBeenNthCalledWith(
-      2,
+      3,
       'claim_pay_for_me_dva_provisioning',
       expect.objectContaining({ p_release: true })
     );
+  });
+
+  it('fences the order as indeterminate on timeout/5xx instead of releasing for a second POST /dedicated_account', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({ data: [{ status: 'claimed' }], error: null })
+      .mockResolvedValueOnce({ data: [{ status: 'claimed' }], error: null })
+      .mockResolvedValueOnce({
+        data: [{ status: 'indeterminate' }],
+        error: null,
+      });
+    createDedicatedVirtualAccountMock.mockImplementationOnce(
+      (_customer: unknown, options: { signal?: AbortSignal }) =>
+        new Promise((_resolve, reject) => {
+          options.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        })
+    );
+
+    const res = await handlePayForMeDvaInitialization({
+      supabase: { rpc },
+      merchantSlug: 'ogabassey',
+      token: VALID_TOKEN,
+      context: baseContext,
+      input: baseInput,
+      pollDelayMs: 1,
+      provisionTimeoutMs: 15,
+    });
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      code: 'DVA_PROVISIONING_INDETERMINATE',
+    });
+    expect(rpc).toHaveBeenNthCalledWith(
+      3,
+      'claim_pay_for_me_dva_provisioning',
+      expect.objectContaining({
+        p_release: false,
+        p_mark_indeterminate: true,
+        p_customer_code: 'CUS_test123',
+      })
+    );
+  });
+
+  it('reconciles an indeterminate fence read-only via getDedicatedAccounts without creating a second DVA', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [
+          {
+            status: 'indeterminate',
+            customer_code: 'CUS_test123',
+            payer_email: 'tunde@example.com',
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: 'inserted', error: null });
+    getDedicatedAccountsMock.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          account_number: '8877665544',
+          account_name: 'Ogabassey / Tunde',
+          bank: { name: 'Wema Bank', id: 1, slug: 'wema-bank' },
+          active: true,
+          assigned: true,
+          currency: 'NGN',
+          updated_at: '2026-12-07T02:00:00.000Z',
+          split_config: { subaccount: 'ACCT_123' },
+        },
+      ],
+    });
+
+    const res = await handlePayForMeDvaInitialization({
+      supabase: { rpc },
+      merchantSlug: 'ogabassey',
+      token: VALID_TOKEN,
+      context: baseContext,
+      input: baseInput,
+      pollDelayMs: 1,
+    });
+
+    expect(res.status).toBe(200);
+    expect(createDedicatedVirtualAccountMock).not.toHaveBeenCalled();
+    expect(getDedicatedAccountsMock).toHaveBeenCalledWith('CUS_test123');
+    expect(await res.json()).toMatchObject({
+      success: true,
+      dva: { account_number: '8877665544', bank_name: 'Wema Bank' },
+    });
   });
 
   it('returns 409 ORDER_NOT_PAYABLE without exposing DVA when order cancels before reserve', async () => {
     const rpc = vi
       .fn()
       .mockResolvedValueOnce({ data: [{ status: 'claimed' }], error: null })
-      .mockResolvedValueOnce({ data: 'ineligible', error: null })
-      .mockResolvedValueOnce({ data: [{ status: 'released' }], error: null });
+      .mockResolvedValueOnce({ data: [{ status: 'claimed' }], error: null })
+      .mockResolvedValueOnce({ data: 'ineligible', error: null });
     createDedicatedVirtualAccountMock.mockResolvedValueOnce({
       account_number: '9911223344',
       bank_name: 'Wema Bank',
@@ -151,37 +249,5 @@ describe('handlePayForMeDvaInitialization', () => {
     const body = await res.json();
     expect(body).toMatchObject({ code: 'ORDER_NOT_PAYABLE' });
     expect(body.dva).toBeUndefined();
-  });
-
-  it('bounds Paystack DVA provisioning with an AbortSignal and keeps the lease locked on timeout', async () => {
-    const rpc = vi
-      .fn()
-      .mockResolvedValueOnce({ data: [{ status: 'claimed' }], error: null });
-    createDedicatedVirtualAccountMock.mockImplementationOnce(
-      (_customer: unknown, options: { signal?: AbortSignal }) =>
-        new Promise((_resolve, reject) => {
-          options.signal?.addEventListener('abort', () => {
-            reject(new DOMException('Aborted', 'AbortError'));
-          });
-        })
-    );
-
-    await expect(
-      handlePayForMeDvaInitialization({
-        supabase: { rpc },
-        merchantSlug: 'ogabassey',
-        token: VALID_TOKEN,
-        context: baseContext,
-        input: baseInput,
-        pollDelayMs: 1,
-        provisionTimeoutMs: 15,
-      })
-    ).rejects.toThrow();
-
-    expect(createDedicatedVirtualAccountMock).toHaveBeenCalledWith(
-      expect.any(Object),
-      expect.objectContaining({ signal: expect.any(AbortSignal) })
-    );
-    expect(rpc).toHaveBeenCalledTimes(1);
   });
 });

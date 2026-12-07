@@ -47,6 +47,7 @@ export interface MobilePayForMeRequest {
   has_local_credit: boolean;
   virtual_account: MobilePayForMeVirtualAccount | null;
   pending_crypto_payment?: MobilePayForMePendingCrypto | null;
+  has_pending_juicyway_session?: boolean;
   items: Array<{
     id: string;
     name: string;

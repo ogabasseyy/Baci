@@ -933,6 +933,16 @@ BEGIN
     RAISE EXCEPTION 'set_credit_direct_session failed for Pay for Me capability token';
   END IF;
 
+  -- Second recipient MUST NOT be able to issue a second active Credit Direct session.
+  BEGIN
+    PERFORM * FROM public.issue_pay_for_me_credit_direct_token(
+      v_slug, v_link_cd.token, 'cd_pfm_sess_002'
+    );
+    RAISE EXCEPTION 'Second active Credit Direct session was allowed on Pay for Me order';
+  EXCEPTION WHEN raise_exception THEN
+    IF SQLERRM <> 'order_not_payable' THEN RAISE; END IF;
+  END;
+
   -- Recording Credit Direct SDK client-completion evidence via Pay-for-Me token populates reconciliation_review.
   v_cd_completion := public.record_pay_for_me_credit_direct_client_completion(
     v_slug, v_link_cd.token, 'cd_tx_pfm_999', 'cd_pfm_sess_001'

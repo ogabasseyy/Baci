@@ -35,24 +35,30 @@ export function resolvePayForMeOptions(
     data.payment_status === 'bnpl_pending';
 
   if (!data.oxygen_claimed && !creditDirectActive) {
+    const juicywayPending = Boolean(data.has_pending_juicyway_session);
     const paystackReady =
       isNgn &&
       capabilities.paystack_enabled &&
       capabilities.paystack_subaccount_configured;
-    if (paystackReady) fullMethods.push('paystack');
+    if (paystackReady && !juicywayPending) fullMethods.push('paystack');
     if (
       paystackReady &&
+      !juicywayPending &&
       capabilities.wallet_paystack_dva_enabled &&
       data.retained_shipping_kobo === 0 &&
       (!data.has_gateway_attempt || Boolean(data.virtual_account))
     ) {
       fullMethods.push('bank_transfer');
     }
-    if (capabilities.korapay_enabled) fullMethods.push('korapay');
+    if (capabilities.korapay_enabled && !juicywayPending) {
+      fullMethods.push('korapay');
+    }
     if (
       isNgn &&
       capabilities.juicyway_enabled &&
-      (!data.has_gateway_attempt || Boolean(data.pending_crypto_payment))
+      (!data.has_gateway_attempt ||
+        Boolean(data.pending_crypto_payment) ||
+        juicywayPending)
     ) {
       fullMethods.push('juicyway');
     }
@@ -95,6 +101,7 @@ export function resolvePayForMeOptions(
     capabilities.credit_direct_enabled &&
     amount >= capabilities.credit_direct_min_amount &&
     amount <= capabilities.credit_direct_max_amount &&
+    !creditDirectActive &&
     !data.oxygen_claimed &&
     !data.has_gateway_attempt &&
     !data.virtual_account &&
@@ -113,7 +120,10 @@ export function getInitialPayForMeSelection(
   if (data.virtual_account && options.fullMethods.includes('bank_transfer')) {
     return { schedule: 'full', method: 'bank_transfer' };
   }
-  if (data.pending_crypto_payment && options.fullMethods.includes('juicyway')) {
+  if (
+    (data.pending_crypto_payment || data.has_pending_juicyway_session) &&
+    options.fullMethods.includes('juicyway')
+  ) {
     return { schedule: 'full', method: 'juicyway' };
   }
   if (

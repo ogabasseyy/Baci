@@ -12,7 +12,9 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
     data.payment_status === 'bnpl_pending';
 
   if (!data.oxygen_claimed && !creditDirectActive) {
+    const juicywayPending = Boolean(data.has_pending_juicyway_session);
     if (
+      !juicywayPending &&
       isNgn &&
       capabilities.paystack_enabled &&
       capabilities.paystack_subaccount_configured
@@ -20,6 +22,7 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
       fullMethods.push('paystack');
     }
     if (
+      !juicywayPending &&
       isNgn &&
       capabilities.paystack_enabled &&
       capabilities.paystack_subaccount_configured &&
@@ -29,11 +32,15 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
     ) {
       fullMethods.push('bank_transfer');
     }
-    if (capabilities.korapay_enabled) fullMethods.push('korapay');
+    if (!juicywayPending && capabilities.korapay_enabled) {
+      fullMethods.push('korapay');
+    }
     if (
       isNgn &&
       capabilities.juicyway_enabled &&
-      (!data.has_gateway_attempt || Boolean(data.pending_crypto_payment))
+      (!data.has_gateway_attempt ||
+        Boolean(data.pending_crypto_payment) ||
+        juicywayPending)
     ) {
       fullMethods.push('juicyway');
     }
@@ -73,6 +80,7 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
     capabilities.credit_direct_enabled &&
     amount >= capabilities.credit_direct_min_amount &&
     amount <= capabilities.credit_direct_max_amount &&
+    !creditDirectActive &&
     !data.oxygen_claimed &&
     !data.has_gateway_attempt &&
     !data.virtual_account &&
@@ -134,7 +142,10 @@ export function getInitialMobilePayForMeSelection(
   if (data.virtual_account && options.fullMethods.includes('bank_transfer')) {
     return { schedule: 'full', method: 'bank_transfer' };
   }
-  if (data.pending_crypto_payment && options.fullMethods.includes('juicyway')) {
+  if (
+    (data.pending_crypto_payment || data.has_pending_juicyway_session) &&
+    options.fullMethods.includes('juicyway')
+  ) {
     return { schedule: 'full', method: 'juicyway' };
   }
   return {

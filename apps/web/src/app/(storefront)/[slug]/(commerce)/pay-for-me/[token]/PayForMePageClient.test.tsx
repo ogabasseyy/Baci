@@ -200,4 +200,43 @@ describe('PayForMePageClient', () => {
       screen.getByRole('heading', { name: 'Payment Link Expired' })
     ).toBeInTheDocument();
   });
+
+  it('does not offer a second Credit Direct session when bnpl_pending is already active', () => {
+    render(
+      <PayForMePageClient
+        initialData={{
+          ...sampleData,
+          payment_method: 'credit_direct',
+          payment_status: 'bnpl_pending',
+        }}
+        initialReference={null}
+      />
+    );
+
+    expect(
+      screen.getByText(
+        /Credit Direct installment application is already in progress/i
+      )
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Continue with Credit Direct/i })
+    ).not.toBeInTheDocument();
+  });
+
+  it('keeps Juicyway Crypto selectable when a pending Juicyway session is awaiting its address', () => {
+    render(
+      <PayForMePageClient
+        initialData={{
+          ...sampleData,
+          has_gateway_attempt: true,
+          pending_crypto_payment: null,
+          has_pending_juicyway_session: true,
+        }}
+        initialReference={null}
+      />
+    );
+
+    expect(screen.getByText(/Pay with Crypto/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Pay with Card/i)).not.toBeInTheDocument();
+  });
 });

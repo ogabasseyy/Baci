@@ -686,4 +686,35 @@ describe('PayForMePayerView', () => {
       expect(screen.getByText('Payment Completed')).toBeTruthy();
     });
   });
+
+  it('hides Credit Direct when a Credit Direct session is already active and keeps Juicyway selectable for a pending Juicyway session', () => {
+    const first = render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={{
+          ...sampleData,
+          payment_method: 'credit_direct',
+          payment_status: 'bnpl_pending',
+        }}
+        onRefresh={jest.fn()}
+      />
+    );
+    expect(screen.queryByText('Credit Direct')).toBeNull();
+    first.unmount();
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={{
+          ...sampleData,
+          has_gateway_attempt: true,
+          pending_crypto_payment: null,
+          has_pending_juicyway_session: true,
+        }}
+        onRefresh={jest.fn()}
+      />
+    );
+    expect(screen.getByText(/Pay with Crypto/i)).toBeTruthy();
+    expect(screen.queryByText(/Pay with Card/i)).toBeNull();
+  });
 });

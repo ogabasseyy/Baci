@@ -171,7 +171,7 @@ export async function getOrCreatePaystackCustomer(
 
 export async function createDedicatedVirtualAccount(
   customer: PaystackCustomer,
-  options: { subaccount: string; signal?: AbortSignal }
+  options: { subaccount: string; signal?: AbortSignal; customerCode?: string }
 ): Promise<DVAResponse> {
   const secretKey = PAYSTACK_SECRET_KEY;
   if (!secretKey) {
@@ -181,10 +181,9 @@ export async function createDedicatedVirtualAccount(
     throw new Error('Paystack subaccount is not configured');
   }
 
-  const customerCode = await getOrCreatePaystackCustomer(
-    customer,
-    options.signal
-  );
+  const customerCode =
+    options.customerCode ||
+    (await getOrCreatePaystackCustomer(customer, options.signal));
 
   // Create DVA — always include customer details (wema-bank requires phone)
   const baseDvaPayload: Record<string, string> = {

@@ -36,6 +36,7 @@ const expectedCallers: Record<PrivilegedFunction, readonly string[]> = {
   ],
   createDedicatedVirtualAccount: [
     'apps/web/src/app/api/payments/initialize/route.ts',
+    'apps/web/src/app/api/storefront/pay-for-me/[token]/initialize/pay-for-me-dva-init.ts',
     'apps/web/src/lib/agentic/checkout-payment-account.ts',
   ],
   generatePaymentAccount: [
@@ -45,6 +46,7 @@ const expectedCallers: Record<PrivilegedFunction, readonly string[]> = {
     'apps/web/src/lib/provision-invoice-method-dva.ts',
   ],
   getDedicatedAccounts: [
+    'apps/web/src/app/api/storefront/pay-for-me/[token]/initialize/pay-for-me-dva-init.ts',
     'apps/web/src/lib/customer-wallet-payment-accounts.ts',
     'apps/web/src/lib/paystack.ts',
     'apps/web/src/lib/resume-merchant-wallet-funding-request.ts',

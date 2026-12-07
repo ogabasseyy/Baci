@@ -56,13 +56,18 @@ export function PayForMePaymentPanels(props: PayForMePaymentPanelsProps) {
       : (['ETH', 'MATIC', 'AVAXC'] as const);
 
   if (!hasFull && !hasInstallments) {
+    const creditDirectInProgress =
+      data.payment_method === 'credit_direct' ||
+      data.payment_status === 'bnpl_pending';
     return (
       <div
         role="status"
         className="rounded-2xl border border-store-border bg-store-secondary p-4 text-sm text-store-background-text/80"
       >
-        {options.oxygenBlockedReason ||
-          'No online payment methods are currently available for this request.'}
+        {creditDirectInProgress
+          ? 'A Credit Direct installment application is already in progress for this order.'
+          : options.oxygenBlockedReason ||
+            'No online payment methods are currently available for this request.'}
       </div>
     );
   }

@@ -17,18 +17,28 @@ import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 import { supabase } from '@/lib/supabase';
 
+function readSingleParam(value?: string | string[]): string | undefined {
+  const candidate = Array.isArray(value) ? value[0] : value;
+  const trimmed = typeof candidate === 'string' ? candidate.trim() : '';
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 export default function PayForMeScreen() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-  const { token, slug, merchant_slug } = useLocalSearchParams<{
-    token?: string;
-    slug?: string;
-    merchant_slug?: string;
-  }>();
+  const { token, slug, merchant_slug, reference, trxref } =
+    useLocalSearchParams<{
+      token?: string | string[];
+      slug?: string | string[];
+      merchant_slug?: string | string[];
+      reference?: string | string[];
+      trxref?: string | string[];
+    }>();
+  const resolvedToken = readSingleParam(token);
   const resolvedMerchantSlug =
-    (typeof merchant_slug === 'string' && merchant_slug.trim()) ||
-    (typeof slug === 'string' && slug.trim()) ||
-    undefined;
+    readSingleParam(merchant_slug) || readSingleParam(slug);
+  const resolvedReference =
+    readSingleParam(reference) || readSingleParam(trxref) || null;
   const [data, setData] = useState<MobilePayForMeRequest | null>(null);
   const hasDataRef = useRef(false);
   const [loading, setLoading] = useState(true);
@@ -39,7 +49,7 @@ export default function PayForMeScreen() {
     let active = true;
     const load = async () => {
       if (reloadNonce < 0) return;
-      if (!isValidPayForMeToken(token)) {
+      if (!isValidPayForMeToken(resolvedToken)) {
         hasDataRef.current = false;
         setData(null);
         setError('This payment request link is invalid.');
@@ -56,7 +66,7 @@ export default function PayForMeScreen() {
         const {
           data: { session },
         } = await supabase.auth.getSession();
-        const result = await fetchMobilePayForMeRequest(token.trim(), {
+        const result = await fetchMobilePayForMeRequest(resolvedToken, {
           merchantSlug: resolvedMerchantSlug,
           accessToken: session?.access_token ?? null,
         });
@@ -81,7 +91,7 @@ export default function PayForMeScreen() {
     return () => {
       active = false;
     };
-  }, [token, resolvedMerchantSlug, reloadNonce]);
+  }, [resolvedToken, resolvedMerchantSlug, reloadNonce]);
 
   return (
     <View style={[styles.root, { backgroundColor: colors.background }]}>
@@ -107,6 +117,7 @@ export default function PayForMeScreen() {
         <PayForMePayerView
           colors={colors}
           data={data}
+          initialReference={resolvedReference}
           onRefresh={() => setReloadNonce((n) => n + 1)}
         />
       )}

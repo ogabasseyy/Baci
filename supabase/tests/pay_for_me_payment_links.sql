@@ -394,6 +394,37 @@ BEGIN
       IF SQLERRM <> 'transfer_instructions_active' THEN RAISE; END IF;
     END;
 
+    -- Parallel card checkout protection: a second card session with a different
+    -- reference MUST be rejected atomically while another payment tx is pending.
+    v_tx_sig := encode(
+      extensions.hmac(
+        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
+        || E'\n' || v_order_full_id::text || E'\n' || v_merchant_id::text
+        || E'\n' || 'korapay' || E'\n' || 'BAC-PFM-PARALLEL-CARD-002'
+        || E'\n' || '150000.00' || E'\n' || 'NGN'
+        || E'\n' || '2000.00' || E'\n' || '148000.00'
+        || E'\n' || '' || E'\n' || '' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_tx_proof := jsonb_build_object(
+      'version', 'pay-for-me-tx:v1',
+      'scope', 'pay_for_me_transaction',
+      'issued_at', v_issued_at,
+      'signature', v_tx_sig
+    );
+    BEGIN
+      PERFORM public.create_pay_for_me_payment_transaction(
+        v_slug, v_link_full.token, 150000, 'NGN', 'korapay', 'BAC-PFM-PARALLEL-CARD-002',
+        2000, 148000, 'payer2@pfm.test', 'Second Payer', NULL, '{}'::jsonb, v_tx_proof
+      );
+      RAISE EXCEPTION 'Parallel card checkout session was accepted while a pending card tx existed';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'payment_attempt_in_progress' THEN RAISE; END IF;
+    END;
+
     -- Clean Pay for Me order: DVA provisioning claim rejects forged proof, blocks concurrent card tx during lease, serializes concurrent claims, and returns existing DVA after insert.
     SELECT * INTO v_link_dva
     FROM public.create_storefront_pay_for_me_link(
@@ -1046,6 +1077,27 @@ BEGIN
   EXCEPTION WHEN check_violation THEN
     IF SQLERRM <> 'pay_for_me_oxygen_already_claimed' THEN RAISE; END IF;
   END;
+
+  -- Expired Pay-for-Me links MUST NOT be replayed or surfaced by get_order_tracking.
+  UPDATE public.pay_for_me_links
+  SET expires_at = now() - interval '1 minute'
+  WHERE order_id = v_order_full_id;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.create_storefront_pay_for_me_link(
+      v_order_full_id, v_merchant_id, v_tracking_full, 'Replay', NULL, NULL
+    )
+  ) THEN
+    RAISE EXCEPTION 'create_storefront_pay_for_me_link replayed an expired Pay for Me link';
+  END IF;
+
+  SELECT t.pay_for_me_token INTO v_tracked_token
+  FROM public.get_order_tracking(v_slug, NULL, NULL, NULL, v_tracking_full) t
+  LIMIT 1;
+  IF v_tracked_token IS NOT NULL THEN
+    RAISE EXCEPTION 'get_order_tracking surfaced an expired pay_for_me_token (%)', v_tracked_token;
+  END IF;
 END $$;
 
 ROLLBACK;

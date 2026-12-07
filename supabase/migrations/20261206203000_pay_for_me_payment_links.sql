@@ -436,6 +436,9 @@ BEGIN
     o.customer_id,
     o.customer_name,
     o.payment_method,
+    o.payment_status,
+    o.shipping_status,
+    o.cancelled_at,
     o.created_at
   INTO v_order
   FROM public.orders o
@@ -449,8 +452,9 @@ BEGIN
     RETURN;
   END IF;
 
-  -- Idempotent replay returns the persisted link even after the 10-minute
-  -- creation window (or after an Oxygen claim changed orders.payment_method).
+  -- Idempotent replay returns the persisted link while it is still active and
+  -- unpaid (even after the 10-minute creation window or an Oxygen claim), but
+  -- never re-emits expired, cancelled, or settled links as live share URLs.
   SELECT
     l.token,
     l.expires_at,
@@ -463,6 +467,18 @@ BEGIN
   LIMIT 1;
 
   IF FOUND THEN
+    IF v_existing.expires_at <= pg_catalog.now()
+       OR v_order.cancelled_at IS NOT NULL
+       OR pg_catalog.lower(COALESCE(v_order.shipping_status, '')) IN ('cancelled', 'canceled')
+       OR pg_catalog.lower(COALESCE(v_order.payment_status, 'unpaid')) IN (
+         'paid',
+         'bnpl_approved',
+         'refunded',
+         'cancelled',
+         'canceled'
+       ) THEN
+      RETURN;
+    END IF;
     token := v_existing.token;
     expires_at := v_existing.expires_at;
     requester_display_name := v_existing.requester_display_name;
@@ -473,6 +489,15 @@ BEGIN
   END IF;
 
   IF pg_catalog.lower(pg_catalog.btrim(COALESCE(v_order.payment_method, ''))) <> 'payforme'
+     OR v_order.cancelled_at IS NOT NULL
+     OR pg_catalog.lower(COALESCE(v_order.shipping_status, '')) IN ('cancelled', 'canceled')
+     OR pg_catalog.lower(COALESCE(v_order.payment_status, 'unpaid')) IN (
+       'paid',
+       'bnpl_approved',
+       'refunded',
+       'cancelled',
+       'canceled'
+     )
      OR v_order.created_at < pg_catalog.now() - INTERVAL '10 minutes' THEN
     RETURN;
   END IF;
@@ -1118,6 +1143,20 @@ BEGIN
     )
   ) THEN
     RAISE EXCEPTION 'transfer_instructions_active';
+  END IF;
+
+  -- Reject parallel card/gateway checkout sessions while another pending or
+  -- completed payment transaction already exists for this order so two
+  -- recipients cannot concurrently pay two live provider sessions.
+  IF EXISTS (
+    SELECT 1
+    FROM public.transactions t
+    WHERE t.order_id = v_order.id
+      AND t.transaction_type = 'payment'
+      AND t.status IN ('pending', 'completed')
+      AND t.gateway_reference IS DISTINCT FROM v_reference
+  ) THEN
+    RAISE EXCEPTION 'payment_attempt_in_progress';
   END IF;
 
   IF EXISTS (
@@ -2640,7 +2679,13 @@ BEGIN
         AND c.status = 'sent'
     ) AS notification_delivered,
     o.payment_due_date,
-    CASE WHEN v_is_token_lookup THEN pfm.token ELSE NULL END AS pay_for_me_token
+    CASE
+      WHEN v_is_token_lookup
+        AND pfm.token IS NOT NULL
+        AND pfm.expires_at > pg_catalog.now()
+      THEN pfm.token
+      ELSE NULL
+    END AS pay_for_me_token
   FROM public.orders o
   JOIN public.merchants m ON m.id = o.merchant_id
   LEFT JOIN public.pay_for_me_links pfm ON pfm.order_id = o.id
@@ -2698,19 +2743,34 @@ BEGIN
     ])
   LOOP
     v_def := pg_catalog.pg_get_functiondef(v_fn);
+    -- Rewrite strictly equality join/filter predicates (never SELECT projections
+    -- or assignments), and fail loudly if any unrewritten reference remains.
     v_updated := pg_catalog.regexp_replace(
       pg_catalog.regexp_replace(
-        v_def,
-        '\mo1\.customer_id\M',
-        'oxygen_private.order_borrower_customer_id(o1.id, o1.customer_id)',
+        pg_catalog.regexp_replace(
+          pg_catalog.regexp_replace(
+            v_def,
+            '(=\s*)o1\.customer_id\M',
+            '\1oxygen_private.order_borrower_customer_id(o1.id, o1.customer_id)',
+            'g'
+          ),
+          '\mo1\.customer_id(\s*=)',
+          'oxygen_private.order_borrower_customer_id(o1.id, o1.customer_id)\1',
+          'g'
+        ),
+        '(=\s*)o\.customer_id\M',
+        '\1oxygen_private.order_borrower_customer_id(o.id, o.customer_id)',
         'g'
       ),
-      '\mo\.customer_id\M',
-      'oxygen_private.order_borrower_customer_id(o.id, o.customer_id)',
+      '\mo\.customer_id(\s*=)',
+      'oxygen_private.order_borrower_customer_id(o.id, o.customer_id)\1',
       'g'
     );
     IF v_updated = v_def THEN
-      RAISE EXCEPTION 'Expected borrower customer_id replacement in %', v_fn;
+      RAISE EXCEPTION 'Expected borrower customer_id predicate replacement in %', v_fn;
+    END IF;
+    IF v_updated ~ '\mo1?\.customer_id\M' THEN
+      RAISE EXCEPTION 'Unexpected non-predicate o.customer_id reference in %', v_fn;
     END IF;
     EXECUTE v_updated;
   END LOOP;

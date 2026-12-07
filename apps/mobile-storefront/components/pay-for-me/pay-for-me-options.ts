@@ -98,3 +98,76 @@ export function formatPayForMeAmount(amount: number, currency: string): string {
     return `${safeCurrency} ${safeAmount.toLocaleString()}`;
   }
 }
+
+export function getPayForMeCtaLabel(params: {
+  selectedMethod: string;
+  amountText: string;
+  isVerifyingPayment: boolean;
+  hasTransferInstructions: boolean;
+}): string {
+  if (params.isVerifyingPayment) return 'Confirming payment...';
+  if (params.hasTransferInstructions) return 'Waiting for transfer...';
+  if (params.selectedMethod === 'oxygen') return 'Continue with Oxygen';
+  if (params.selectedMethod === 'credit_direct') {
+    return 'Continue with Credit Direct';
+  }
+  if (params.selectedMethod === 'bank_transfer') {
+    return 'Get Bank Transfer Account';
+  }
+  return `Pay ${params.amountText} Now`;
+}
+
+export function getInitialMobilePayForMeSelection(
+  data: MobilePayForMeRequest,
+  options: ReturnType<typeof resolveMobilePayForMeOptions>
+): {
+  schedule: 'full' | 'installments';
+  method:
+    | 'paystack'
+    | 'bank_transfer'
+    | 'korapay'
+    | 'juicyway'
+    | 'oxygen'
+    | 'credit_direct'
+    | '';
+} {
+  if (data.virtual_account && options.fullMethods.includes('bank_transfer')) {
+    return { schedule: 'full', method: 'bank_transfer' };
+  }
+  if (data.pending_crypto_payment && options.fullMethods.includes('juicyway')) {
+    return { schedule: 'full', method: 'juicyway' };
+  }
+  return {
+    schedule: options.fullMethods.length > 0 ? 'full' : 'installments',
+    method: options.fullMethods[0] ?? options.installmentMethods[0] ?? '',
+  };
+}
+
+export function reconcileMobilePayForMeSelection(
+  next: MobilePayForMeRequest,
+  currentMethod: string
+): {
+  schedule: 'full' | 'installments';
+  method:
+    | 'paystack'
+    | 'bank_transfer'
+    | 'korapay'
+    | 'juicyway'
+    | 'oxygen'
+    | 'credit_direct'
+    | '';
+} | null {
+  const nextOptions = resolveMobilePayForMeOptions(next);
+  const nextMethods = [
+    ...nextOptions.fullMethods,
+    ...nextOptions.installmentMethods,
+  ];
+  if (currentMethod && nextMethods.includes(currentMethod as never)) {
+    return null;
+  }
+  return {
+    schedule: nextOptions.fullMethods.length > 0 ? 'full' : 'installments',
+    method:
+      nextOptions.fullMethods[0] ?? nextOptions.installmentMethods[0] ?? '',
+  };
+}

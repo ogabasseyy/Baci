@@ -466,4 +466,124 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       code: 'TRANSFER_INSTRUCTIONS_ACTIVE',
     });
   });
+
+  it('rejects a second parallel card session with 409 before calling the gateway when a payment attempt is already pending', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          order_id: 'ord-1',
+          order_number: 'ORD-1001',
+          merchant_id: 'mer-1',
+          merchant_slug: 'ogabassey',
+          merchant_business_name: 'Ogabassey',
+          paystack_subaccount_code: 'ACCT_123',
+          currency: 'NGN',
+          outstanding_balance: 150000,
+          retained_shipping_kobo: 0,
+          payment_status: 'pending',
+          shipping_status: 'pending',
+          payment_method: 'payforme',
+          is_expired: false,
+          is_cancelled: false,
+          oxygen_claimed: false,
+          has_gateway_attempt: true,
+          paystack_enabled: true,
+          korapay_enabled: true,
+          wallet_paystack_dva_enabled: true,
+          juicyway_enabled: true,
+          existing_dva: null,
+          pending_crypto_payment: null,
+          items: [],
+        },
+      ],
+      error: null,
+    });
+
+    const res = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient Two',
+            payer_email: 'two@example.com',
+            payer_phone: '+2348012345679',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      code: 'PAYMENT_ATTEMPT_IN_PROGRESS',
+    });
+    expect(paystackMock).not.toHaveBeenCalled();
+  });
+
+  it('returns 409 without leaking authorization_url when concurrent card initialization loses the DB lock', async () => {
+    rpcMock
+      .mockResolvedValueOnce({
+        data: [
+          {
+            order_id: 'ord-1',
+            order_number: 'ORD-1001',
+            merchant_id: 'mer-1',
+            merchant_slug: 'ogabassey',
+            merchant_business_name: 'Ogabassey',
+            paystack_subaccount_code: 'ACCT_123',
+            currency: 'NGN',
+            outstanding_balance: 150000,
+            retained_shipping_kobo: 0,
+            payment_status: 'unpaid',
+            shipping_status: 'pending',
+            payment_method: 'payforme',
+            is_expired: false,
+            is_cancelled: false,
+            oxygen_claimed: false,
+            has_gateway_attempt: false,
+            paystack_enabled: true,
+            korapay_enabled: false,
+            wallet_paystack_dva_enabled: true,
+            juicyway_enabled: false,
+            items: [],
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { message: 'payment_attempt_in_progress' },
+      });
+
+    paystackMock.mockResolvedValueOnce({
+      authorization_url: 'https://checkout.paystack.com/raced-session',
+      checkout_url: 'https://checkout.paystack.com/raced-session',
+      reference: 'BAC-RACED2',
+      platformFee: 2050,
+      merchantAmount: 147950,
+    });
+
+    const res = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient Two',
+            payer_email: 'two@example.com',
+            payer_phone: '+2348012345679',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(res.status).toBe(409);
+    const json = await res.json();
+    expect(json).toMatchObject({ code: 'PAYMENT_ATTEMPT_IN_PROGRESS' });
+    expect(json.authorization_url).toBeUndefined();
+  });
 });

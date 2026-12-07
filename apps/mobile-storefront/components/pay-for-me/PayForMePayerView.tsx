@@ -1,5 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -25,6 +25,11 @@ import {
   type MobilePayForMeVirtualAccount,
   resolveMobilePayForMeOptions,
 } from './pay-for-me-api';
+import {
+  getInitialMobilePayForMeSelection,
+  getPayForMeCtaLabel,
+  reconcileMobilePayForMeSelection,
+} from './pay-for-me-options';
 import { payForMePayerStyles as styles } from './pay-for-me-payer.styles';
 import { useMobilePayForMePolling } from './use-pay-for-me-polling';
 
@@ -33,12 +38,14 @@ type ThemeColors = (typeof Colors)['light'];
 interface PayForMePayerViewProps {
   colors: ThemeColors;
   data: MobilePayForMeRequest;
+  initialReference?: string | null;
   onRefresh: () => void;
 }
 
 export function PayForMePayerView({
   colors,
   data,
+  initialReference = null,
   onRefresh,
 }: PayForMePayerViewProps) {
   const [liveData, setLiveData] = useState(data);
@@ -49,8 +56,11 @@ export function PayForMePayerView({
   );
   const [pollAfterCreditDirect, setPollAfterCreditDirect] = useState(false);
   const [verifyingReference, setVerifyingReference] = useState<string | null>(
-    null
+    initialReference && !data.is_paid && !data.is_cancelled && !data.is_expired
+      ? initialReference
+      : null
   );
+  const lastInitialReferenceRef = useRef<string | null>(initialReference);
   const [payerName, setPayerName] = useState(liveData.payer_name ?? '');
   const [payerEmail, setPayerEmail] = useState('');
   const [payerPhone, setPayerPhone] = useState('');
@@ -64,22 +74,27 @@ export function PayForMePayerView({
     setLiveData(data);
     setActiveDva(data.virtual_account);
     setActiveCrypto(data.pending_crypto_payment ?? null);
-  }, [data]);
+    if (initialReference !== lastInitialReferenceRef.current) {
+      lastInitialReferenceRef.current = initialReference;
+      if (
+        initialReference &&
+        !data.is_paid &&
+        !data.is_cancelled &&
+        !data.is_expired
+      ) {
+        setVerifyingReference(initialReference);
+      }
+    }
+  }, [data, initialReference]);
 
   const options = resolveMobilePayForMeOptions(liveData);
+  const initialSelection = getInitialMobilePayForMeSelection(liveData, options);
   const [schedule, setSchedule] = useState<MobilePayForMeSchedule>(
-    options.fullMethods.length > 0 ? 'full' : 'installments'
+    initialSelection.schedule
   );
   const [selectedMethod, setSelectedMethod] = useState<
     MobilePayForMeMethod | ''
-  >(
-    liveData.virtual_account && options.fullMethods.includes('bank_transfer')
-      ? 'bank_transfer'
-      : liveData.pending_crypto_payment &&
-          options.fullMethods.includes('juicyway')
-        ? 'juicyway'
-        : (options.fullMethods[0] ?? options.installmentMethods[0] ?? '')
-  );
+  >(initialSelection.method);
 
   const amountText = formatPayForMeAmount(
     liveData.outstanding_balance,
@@ -103,6 +118,9 @@ export function PayForMePayerView({
     verifyingReference,
     dvaExpiresAt: activeDva?.expires_at ?? null,
     pollCycle,
+    pollImmediately: Boolean(
+      initialReference && verifyingReference === initialReference
+    ),
     onUpdate: (next) => {
       setLiveData(next);
       setActiveDva(next.virtual_account);
@@ -113,18 +131,10 @@ export function PayForMePayerView({
         setVerifyingReference(null);
         setPollingPaused(false);
       }
-      const nextOptions = resolveMobilePayForMeOptions(next);
-      const nextMethods: MobilePayForMeMethod[] = [
-        ...nextOptions.fullMethods,
-        ...nextOptions.installmentMethods,
-      ];
-      if (!selectedMethod || !nextMethods.includes(selectedMethod)) {
-        setSchedule(
-          nextOptions.fullMethods.length > 0 ? 'full' : 'installments'
-        );
-        setSelectedMethod(
-          nextOptions.fullMethods[0] ?? nextOptions.installmentMethods[0] ?? ''
-        );
+      const reconciled = reconcileMobilePayForMeSelection(next, selectedMethod);
+      if (reconciled) {
+        setSchedule(reconciled.schedule);
+        setSelectedMethod(reconciled.method);
       }
     },
     onVerificationFailed: (msg) => {
@@ -200,14 +210,12 @@ export function PayForMePayerView({
     }
   };
 
-  const ctaText =
-    selectedMethod === 'oxygen'
-      ? 'Continue with Oxygen'
-      : selectedMethod === 'credit_direct'
-        ? 'Continue with Credit Direct'
-        : selectedMethod === 'bank_transfer'
-          ? 'Get Bank Transfer Account'
-          : `Pay ${amountText} Now`;
+  const ctaLabel = getPayForMeCtaLabel({
+    selectedMethod,
+    amountText,
+    isVerifyingPayment,
+    hasTransferInstructions,
+  });
 
   const isDisabled =
     submitting ||
@@ -284,13 +292,7 @@ export function PayForMePayerView({
             {submitting ? (
               <ActivityIndicator color={Colors.light.white} />
             ) : (
-              <Text style={styles.ctaText}>
-                {isVerifyingPayment
-                  ? 'Confirming payment...'
-                  : hasTransferInstructions
-                    ? 'Waiting for transfer...'
-                    : ctaText}
-              </Text>
+              <Text style={styles.ctaText}>{ctaLabel}</Text>
             )}
           </Pressable>
         </View>

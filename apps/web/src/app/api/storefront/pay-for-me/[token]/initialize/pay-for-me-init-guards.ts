@@ -104,6 +104,14 @@ export function checkPayForMePreProviderGuards(
     );
   }
 
+  if (context.has_gateway_attempt) {
+    return errorJson(
+      'A payment attempt is already in progress for this order. Complete or wait for it to finish before starting a new payment.',
+      'PAYMENT_ATTEMPT_IN_PROGRESS',
+      409
+    );
+  }
+
   return null;
 }
 
@@ -127,23 +135,31 @@ export function buildPayForMeTxMetadata(
 
 export function mapPayForMeTxError(message?: string): NextResponse {
   const isTransferActive = message?.includes('transfer_instructions_active');
+  const isPaymentAttemptInProgress = message?.includes(
+    'payment_attempt_in_progress'
+  );
   const isCreditDirect = message?.includes('credit_direct_payment_in_progress');
   const isConflict =
     isTransferActive ||
+    isPaymentAttemptInProgress ||
     isCreditDirect ||
     message?.includes('order_not_payable') ||
     message?.includes('oxygen_payment_in_progress');
   return errorJson(
     isTransferActive
       ? 'A bank or crypto transfer is already active for this order. Complete it before starting another payment.'
-      : isCreditDirect
-        ? 'A Credit Direct installment application is already in progress for this order.'
-        : 'Failed to initialize payment. Please try again.',
+      : isPaymentAttemptInProgress
+        ? 'A payment attempt is already in progress for this order. Complete or wait for it to finish before starting a new payment.'
+        : isCreditDirect
+          ? 'A Credit Direct installment application is already in progress for this order.'
+          : 'Failed to initialize payment. Please try again.',
     isTransferActive
       ? 'TRANSFER_INSTRUCTIONS_ACTIVE'
-      : isCreditDirect
-        ? 'CREDIT_DIRECT_IN_PROGRESS'
-        : 'TRANSACTION_CREATE_FAILED',
+      : isPaymentAttemptInProgress
+        ? 'PAYMENT_ATTEMPT_IN_PROGRESS'
+        : isCreditDirect
+          ? 'CREDIT_DIRECT_IN_PROGRESS'
+          : 'TRANSACTION_CREATE_FAILED',
     isConflict ? 409 : 500
   );
 }

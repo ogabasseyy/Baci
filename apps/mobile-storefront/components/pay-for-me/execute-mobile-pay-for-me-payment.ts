@@ -3,6 +3,8 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import { resolveMobileStorefrontOrigin } from '@/components/orders/OrderSuccessPayForMeCard';
 import { supabase } from '@/lib/supabase';
+import { hydrateCustomer } from '@/stores/auth-customer-hydration';
+import { useAuthStore } from '@/stores/auth-store';
 import {
   claimMobilePayForMeOxygenOrder,
   initializeMobilePayForMePayment,
@@ -59,6 +61,27 @@ export async function executeMobilePayForMeSubmit(params: {
       merchantSlug: data.merchant.slug,
       accessToken: session.access_token,
     });
+    const authState = useAuthStore.getState();
+    const targetMerchantId = claimed.merchantId || authState.merchantId || '';
+    const hasLinkedCustomer =
+      Boolean(authState.customer?.id) &&
+      (!targetMerchantId ||
+        authState.customer?.merchant_id === targetMerchantId);
+    if (!hasLinkedCustomer && session.user && targetMerchantId) {
+      const hydrated = await hydrateCustomer({
+        merchantId: targetMerchantId,
+        user: session.user,
+        useTimeout: false,
+      });
+      if (hydrated) {
+        useAuthStore.setState({
+          user: session.user,
+          session,
+          customer: hydrated,
+          merchantId: targetMerchantId,
+        });
+      }
+    }
     router.push({
       pathname: '/oxygen-checkout',
       params: { orderId: claimed.orderId },

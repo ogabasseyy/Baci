@@ -9,8 +9,31 @@ import { router } from 'expo-router';
 import * as WebBrowser from 'expo-web-browser';
 import Colors from '@/constants/Colors';
 import { supabase } from '@/lib/supabase';
+import { hydrateCustomer } from '@/stores/auth-customer-hydration';
+import { useAuthStore } from '@/stores/auth-store';
 import { PayForMePayerView } from './PayForMePayerView';
 import type { MobilePayForMeRequest } from './pay-for-me-api';
+
+jest.mock('@/stores/auth-customer-hydration', () => ({
+  hydrateCustomer: jest.fn(),
+}));
+
+jest.mock('@/stores/auth-store', () => {
+  const state = {
+    user: null as unknown,
+    session: null as unknown,
+    customer: null as { id: string; merchant_id?: string } | null,
+    merchantId: 'mer-1' as string | null,
+  };
+  return {
+    useAuthStore: {
+      getState: jest.fn(() => state),
+      setState: jest.fn((partial: Partial<typeof state>) => {
+        Object.assign(state, partial);
+      }),
+    },
+  };
+});
 
 jest.mock('expo-clipboard', () => ({
   setStringAsync: jest.fn().mockResolvedValue(true),
@@ -525,5 +548,106 @@ describe('PayForMePayerView', () => {
     await waitFor(() => {
       expect(screen.getByText('Payment Completed')).toBeTruthy();
     });
+  });
+
+  it('sends the borrower Bearer token during bnpl_pending polling so oxygen_claimed_by_me stays authenticated', async () => {
+    jest.useFakeTimers();
+    const fetchMock = jest.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ...sampleData,
+        payment_method: 'oxygen',
+        payment_status: 'bnpl_pending',
+        oxygen_claimed: true,
+        oxygen_claimed_by_me: true,
+      }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={{
+          ...sampleData,
+          payment_method: 'oxygen',
+          payment_status: 'bnpl_pending',
+          oxygen_claimed: true,
+          oxygen_claimed_by_me: true,
+        }}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+
+    await waitFor(() => {
+      expect(fetchMock).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '/api/storefront/pay-for-me/pfm_0123456789abcdef0123456789abcdef?merchant_slug=ogabassey'
+        ),
+        expect.objectContaining({
+          headers: expect.objectContaining({
+            Authorization: 'Bearer borrower-jwt-123',
+          }),
+        })
+      );
+    });
+  });
+
+  it('hydrates the newly created or linked merchant customer into useAuthStore after claiming Oxygen before navigating', async () => {
+    useAuthStore.setState({
+      customer: null,
+      merchantId: 'mer-1',
+    });
+    jest.mocked(supabase.auth.getSession).mockResolvedValueOnce({
+      data: {
+        session: {
+          access_token: 'borrower-jwt-new',
+          user: { id: 'user-new-1', email: 'newborrower@example.com' },
+        },
+      },
+    } as never);
+    jest.mocked(hydrateCustomer).mockResolvedValueOnce({
+      id: 'cust-new-1',
+      merchant_id: 'mer-1',
+      user_id: 'user-new-1',
+      email: 'newborrower@example.com',
+    });
+    global.fetch = jest.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        orderId: '22222222-2222-4222-8222-222222222222',
+        merchantId: 'mer-1',
+        alreadyClaimed: false,
+      }),
+    }) as unknown as typeof fetch;
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={sampleData}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    fireEvent.press(screen.getByTestId('pfm-schedule-installments'));
+    fireEvent.press(screen.getByTestId('pfm-submit-button'));
+
+    await waitFor(() => {
+      expect(router.push).toHaveBeenCalledWith({
+        pathname: '/oxygen-checkout',
+        params: { orderId: '22222222-2222-4222-8222-222222222222' },
+      });
+    });
+
+    expect(hydrateCustomer).toHaveBeenCalledWith({
+      merchantId: 'mer-1',
+      user: { id: 'user-new-1', email: 'newborrower@example.com' },
+      useTimeout: false,
+    });
+    expect(useAuthStore.getState().customer?.id).toBe('cust-new-1');
   });
 });

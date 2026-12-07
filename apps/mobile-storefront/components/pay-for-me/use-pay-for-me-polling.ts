@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { supabase } from '@/lib/supabase';
 import {
   fetchMobilePayForMeRequest,
   type MobilePayForMeRequest,
@@ -9,6 +10,17 @@ const MAX_POLL_ATTEMPTS = 24;
 const POLL_INTERVAL_MS = 5000;
 const MAX_TIMEOUT_MS = 2_147_483_647;
 
+async function readPollingAccessToken(): Promise<string | null> {
+  try {
+    const {
+      data: { session },
+    } = await supabase.auth.getSession();
+    return session?.access_token ?? null;
+  } catch {
+    return null;
+  }
+}
+
 export function useMobilePayForMePolling(params: {
   token: string;
   merchantSlug: string;
@@ -16,6 +28,7 @@ export function useMobilePayForMePolling(params: {
   verifyingReference?: string | null;
   dvaExpiresAt?: string | null;
   pollCycle?: number;
+  pollImmediately?: boolean;
   onUpdate: (next: MobilePayForMeRequest) => void;
   onVerificationFailed?: (message: string) => void;
   onVerificationTimeout?: (message: string) => void;
@@ -29,6 +42,7 @@ export function useMobilePayForMePolling(params: {
     verifyingReference,
     dvaExpiresAt = null,
     pollCycle = 0,
+    pollImmediately = false,
     onUpdate,
     onVerificationFailed,
     onVerificationTimeout,
@@ -73,7 +87,11 @@ export function useMobilePayForMePolling(params: {
           }
           verifyPending = !(verified.success && verified.status === 'success');
         }
-        const next = await fetchMobilePayForMeRequest(token, { merchantSlug });
+        const accessToken = await readPollingAccessToken();
+        const next = await fetchMobilePayForMeRequest(token, {
+          merchantSlug,
+          accessToken,
+        });
         if (!cancelled && next && typeof next.currency === 'string') {
           const effectiveNext =
             verifyPending && next.is_paid
@@ -103,7 +121,7 @@ export function useMobilePayForMePolling(params: {
     const timer = setInterval(() => {
       void poll();
     }, POLL_INTERVAL_MS);
-    if (pollCycle > 0) {
+    if (pollImmediately || pollCycle > 0) {
       void poll();
     }
 
@@ -111,7 +129,14 @@ export function useMobilePayForMePolling(params: {
       cancelled = true;
       clearInterval(timer);
     };
-  }, [enabled, merchantSlug, pollCycle, token, verifyingReference]);
+  }, [
+    enabled,
+    merchantSlug,
+    pollCycle,
+    pollImmediately,
+    token,
+    verifyingReference,
+  ]);
 
   useEffect(() => {
     if (!enabled || !dvaExpiresAt) return;
@@ -126,7 +151,11 @@ export function useMobilePayForMePolling(params: {
     const timeoutId = setTimeout(async () => {
       if (cancelled) return;
       try {
-        const next = await fetchMobilePayForMeRequest(token, { merchantSlug });
+        const accessToken = await readPollingAccessToken();
+        const next = await fetchMobilePayForMeRequest(token, {
+          merchantSlug,
+          accessToken,
+        });
         if (!cancelled && next && typeof next.currency === 'string') {
           onUpdateRef.current(next);
           const nextExp = next.virtual_account?.expires_at

@@ -307,7 +307,7 @@ describe('bounded brand authority inventory transport', () => {
     expect(gateway).not.toHaveBeenCalled();
   });
 
-  it('rejects a category whose merchant is unavailable to anonymous reads through the fallback path when > 25 brands are requested', async () => {
+  it('falls back to the PostgREST query path when > 25 brands are requested', async () => {
     const brands = Array.from({ length: 26 }, (_, i) => `Brand${i + 1}`);
     const gateway = stubGateway((url) => {
       if (
@@ -330,10 +330,52 @@ describe('bounded brand authority inventory transport', () => {
         brands,
         300
       )
-    ).resolves.toHaveLength(1);
+    ).resolves.toEqual({
+      products: [expect.objectContaining({ id: product.id })],
+      truncated: false,
+    });
     expect(gateway).toHaveBeenCalledTimes(1);
     const fallbackUrl = new URL(String(gateway.mock.calls[0]?.[0]));
     expect(fallbackUrl.pathname).toBe('/rest/v1/categories');
+  });
+
+  it('propagates RPC truncated: true even when returned row count does not exceed maxProducts, and validates boolean type', async () => {
+    const gateway = stubGateway(() => ({
+      categoryAvailable: true,
+      truncated: true,
+      products: [product],
+    }));
+    const client = createPublicClient({ clientInfo: 'test-brand-authority' });
+
+    await expect(
+      readBrandAuthorityEligibilityPool(
+        client,
+        merchantId,
+        'smartphones',
+        ['Apple'],
+        300
+      )
+    ).resolves.toEqual({
+      products: [expect.objectContaining({ id: product.id })],
+      truncated: true,
+    });
+
+    gateway.mockResolvedValueOnce(
+      Response.json({
+        categoryAvailable: true,
+        truncated: 'yes',
+        products: [product],
+      })
+    );
+    await expect(
+      readBrandAuthorityEligibilityPool(
+        client,
+        merchantId,
+        'smartphones',
+        ['Apple'],
+        300
+      )
+    ).rejects.toThrow('Invalid brand authority pool response');
   });
 
   it('preserves category and stock eligibility when nullable fields are absent', async () => {

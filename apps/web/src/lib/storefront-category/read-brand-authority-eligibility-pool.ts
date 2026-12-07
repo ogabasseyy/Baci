@@ -20,6 +20,11 @@ interface BrandAuthorityCategoryPoolRow {
   store?: { pool: BrandAuthorityEligibilityRow[] } | null;
 }
 
+export interface BrandAuthorityEligibilityPoolResult {
+  products: BrandAuthorityEligibilityRow[];
+  truncated: boolean;
+}
+
 function isMissingBrandAuthorityPoolRpcError(error: unknown): boolean {
   if (!error || typeof error !== 'object') return false;
   const code = Reflect.get(error, 'code');
@@ -32,7 +37,7 @@ async function readBrandAuthorityEligibilityPoolFallback(
   categorySlug: string,
   brandValues: readonly string[],
   maxProducts: number
-): Promise<BrandAuthorityEligibilityRow[] | null> {
+): Promise<BrandAuthorityEligibilityPoolResult | null> {
   const { parentFilter, singleBrand } =
     buildBrandAuthorityProductFilter(brandValues);
   const query = client
@@ -61,7 +66,12 @@ async function readBrandAuthorityEligibilityPoolFallback(
   // request within the caller's single attempt and deadline.
   const { data, error } = await poolQuery.stripNulls().retry(false);
   if (error) throw error;
-  return data?.store?.pool ?? null;
+  const rows = data?.store?.pool;
+  if (!rows) return null;
+  return {
+    products: rows,
+    truncated: rows.length > maxProducts,
+  };
 }
 
 export async function readBrandAuthorityEligibilityPool(
@@ -70,7 +80,7 @@ export async function readBrandAuthorityEligibilityPool(
   categorySlug: string,
   brandValues: readonly string[],
   maxProducts: number
-): Promise<BrandAuthorityEligibilityRow[] | null> {
+): Promise<BrandAuthorityEligibilityPoolResult | null> {
   buildBrandAuthorityProductFilter(brandValues);
   const normalizedBrands = brandValues.map((brand) => brand.trim());
   const uniqueNormalizedBrandCount = new Set(
@@ -117,13 +127,24 @@ export async function readBrandAuthorityEligibilityPool(
     throw new Error('Invalid brand authority pool response');
   }
   const categoryAvailable = Reflect.get(data, 'categoryAvailable');
+  const truncated = Reflect.get(data, 'truncated');
   const products = Reflect.get(data, 'products');
   if (categoryAvailable === false) {
     return null;
   }
-  if (categoryAvailable !== true || !Array.isArray(products)) {
+  if (
+    categoryAvailable !== true ||
+    !Array.isArray(products) ||
+    (truncated !== undefined && typeof truncated !== 'boolean')
+  ) {
     throw new Error('Invalid brand authority pool response');
   }
 
-  return products as BrandAuthorityEligibilityRow[];
+  return {
+    products: products as BrandAuthorityEligibilityRow[],
+    truncated:
+      typeof truncated === 'boolean'
+        ? truncated
+        : products.length > maxProducts,
+  };
 }

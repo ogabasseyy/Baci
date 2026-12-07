@@ -141,7 +141,7 @@ async function readInventory(
   const brandValues = brandAuthorityTaxonomy.getBrandQueryValues(entry);
 
   if (maxProducts !== undefined) {
-    const rows = await readBrandAuthorityEligibilityPool(
+    const pool = await readBrandAuthorityEligibilityPool(
       supabase,
       merchantId,
       categorySlug,
@@ -149,19 +149,19 @@ async function readInventory(
       maxProducts
     );
     signal?.throwIfAborted();
-    if (rows === null) {
+    if (pool === null) {
       return {
         ok: false as const,
         errorMessage: 'Brand authority category unavailable',
       };
     }
-    if (rows.length > maxProducts) {
+    if (pool.truncated || pool.products.length > maxProducts) {
       return {
         ok: false as const,
         errorMessage: 'Brand authority inventory exceeds complete-pool budget',
       };
     }
-    const matchingRows = rows.filter((product) =>
+    const matchingRows = pool.products.filter((product) =>
       matchesBrandAuthorityCategory(product, categorySlug)
     );
     const products = await hydrateProjectedBrandAuthorityStock(

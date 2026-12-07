@@ -2,6 +2,17 @@ import { createStorefrontReadDeadline } from '@/lib/create-storefront-read-deadl
 
 export const BRAND_AUTHORITY_CACHE_TIMEOUT_MS = 4_500;
 
+function isDeadlineCancellationError(
+  error: unknown,
+  signal: AbortSignal
+): boolean {
+  if (error === signal.reason) return true;
+  return (
+    error instanceof Error &&
+    (error.name === 'AbortError' || error.name === 'TimeoutError')
+  );
+}
+
 /** Bound shared cached brand-authority reads with an inner TimeoutError deadline. */
 export async function runBoundedBrandAuthorityCacheRead<T>(
   isBounded: boolean,
@@ -20,7 +31,10 @@ export async function runBoundedBrandAuthorityCacheRead<T>(
     });
     return await Promise.race([inventoryPromise, deadline.promise]);
   } catch (error) {
-    if (deadline?.signal.aborted) {
+    if (
+      deadline?.signal.aborted &&
+      isDeadlineCancellationError(error, deadline.signal)
+    ) {
       throw deadline.signal.reason;
     }
     throw error;

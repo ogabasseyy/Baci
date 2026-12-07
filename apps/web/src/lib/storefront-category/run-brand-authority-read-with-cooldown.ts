@@ -33,8 +33,10 @@ export async function runBrandAuthorityReadWithCooldown<T>(args: {
       () => {
         args.cooldown.clear(args.scope);
       },
-      () => {
-        // Prevent unhandled rejections if the outer deadline settles first.
+      (lateError) => {
+        if (isExpectedBrandAuthorityInventoryRejection(lateError)) {
+          args.cooldown.clear(args.scope);
+        }
       }
     );
     deadline = createStorefrontReadDeadline(args.timeoutMs);

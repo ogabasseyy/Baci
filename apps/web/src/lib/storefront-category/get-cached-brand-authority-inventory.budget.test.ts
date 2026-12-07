@@ -161,6 +161,12 @@ describe('shared brand inventory work budget', () => {
     expect(counts).not.toHaveBeenCalled();
   });
 
+  it('rejects fail-closed when RPC sets truncated: true even with <= maxProducts rows', async () => {
+    readRpc.mockResolvedValueOnce(rpcPoolResponse([serializedRow], true, true));
+    await expect(load()).rejects.toThrow('complete-pool budget');
+    expect(counts).not.toHaveBeenCalled();
+  });
+
   it('accepts a complete pool exactly at the ceiling, large merchant brand pools (155 and 197), and an empty pool', async () => {
     for (const poolSize of [155, 197, 300]) {
       const products = Array.from({ length: poolSize }, (_, i) => ({

@@ -27,7 +27,7 @@ const entry = { brandKey: 'apple' } as never;
 
 describe('loadBrandAuthorityInventorySafely', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
     articleBrandAuthorityReadCooldown.reset();
   });
 
@@ -113,6 +113,46 @@ describe('loadBrandAuthorityInventorySafely', () => {
     ).resolves.toEqual(warmedInventory);
     expect(mockGet).toHaveBeenCalledTimes(2);
     warnSpy.mockRestore();
+  });
+
+  it('clears timeout cooldown when a slow read later rejects with an expected fail-closed verdict', async () => {
+    vi.useFakeTimers();
+    let rejectLate: (error: unknown) => void = () => {};
+    mockGet.mockImplementationOnce(
+      () =>
+        new Promise((_, reject) => {
+          rejectLate = reject;
+        })
+    );
+    const first = loadBrandAuthorityInventorySafely({
+      merchantId: 'merchant-1',
+      categorySlug: 'smartphones',
+      entry,
+      timeoutMs: 10,
+    });
+    await vi.advanceTimersByTimeAsync(10);
+    await expect(first).resolves.toBeNull();
+
+    rejectLate(
+      new ExpectedBrandAuthorityInventoryRejectionError('Category unavailable')
+    );
+    await vi.advanceTimersByTimeAsync(1);
+
+    const recovered = {
+      latestUpdatedAt: null,
+      productCount: 3,
+      productCountIsLowerBound: false,
+      products: [],
+    };
+    mockGet.mockResolvedValueOnce(recovered as never);
+    await expect(
+      loadBrandAuthorityInventorySafely({
+        merchantId: 'merchant-1',
+        categorySlug: 'smartphones',
+        entry,
+      })
+    ).resolves.toEqual(recovered);
+    expect(mockGet).toHaveBeenCalledTimes(2);
   });
 
   it('handles late TimeoutError rejections cleanly without warning and respects cooldown', async () => {

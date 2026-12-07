@@ -142,9 +142,6 @@ interface SendEmailParams {
   // Log only the provider error code (never its message or details) for
   // call graphs that must keep provider bodies out of logs.
   redactProviderErrorLog?: boolean;
-  // Skip service-role email_send_attempts audit writes when the caller records
-  // delivery attempts inside its own authenticated RLS boundary.
-  skipAudit?: boolean;
 }
 
 interface EmailAttachment {
@@ -364,7 +361,6 @@ export async function sendEmail({
   fallbackDeadlineMs,
   maxAttemptsPerSender = RETRY_CONFIG.maxRetries + 1,
   redactProviderErrorLog = false,
-  skipAudit = false,
 }: SendEmailParams): Promise<EmailResult> {
   const sender = await resolveSenderAddress(
     emailType,
@@ -382,23 +378,21 @@ export async function sendEmail({
   }
 
   if (!isValidEmail(recipientEmail)) {
-    if (!skipAudit) {
-      await insertEmailAttempts([
-        createAuditAttempt({
-          transportType: 'html',
-          emailType,
-          recipientEmail,
-          recipientName: toName,
-          fromAddress: sender.address,
-          fromName: sender.name,
-          replyTo,
-          subject,
-          auditContext,
-          status: 'failed',
-          providerErrorMessage: `Invalid email address: ${recipientEmail}`,
-        }),
-      ]);
-    }
+    await insertEmailAttempts([
+      createAuditAttempt({
+        transportType: 'html',
+        emailType,
+        recipientEmail,
+        recipientName: toName,
+        fromAddress: sender.address,
+        fromName: sender.name,
+        replyTo,
+        subject,
+        auditContext,
+        status: 'failed',
+        providerErrorMessage: `Invalid email address: ${recipientEmail}`,
+      }),
+    ]);
 
     return {
       success: false,
@@ -407,23 +401,21 @@ export async function sendEmail({
   }
 
   if (replyTo && !isValidEmail(replyTo)) {
-    if (!skipAudit) {
-      await insertEmailAttempts([
-        createAuditAttempt({
-          transportType: 'html',
-          emailType,
-          recipientEmail,
-          recipientName: toName,
-          fromAddress: sender.address,
-          fromName: sender.name,
-          replyTo,
-          subject,
-          auditContext,
-          status: 'failed',
-          providerErrorMessage: `Invalid reply-to email address: ${replyTo}`,
-        }),
-      ]);
-    }
+    await insertEmailAttempts([
+      createAuditAttempt({
+        transportType: 'html',
+        emailType,
+        recipientEmail,
+        recipientName: toName,
+        fromAddress: sender.address,
+        fromName: sender.name,
+        replyTo,
+        subject,
+        auditContext,
+        status: 'failed',
+        providerErrorMessage: `Invalid reply-to email address: ${replyTo}`,
+      }),
+    ]);
 
     return {
       success: false,
@@ -431,21 +423,19 @@ export async function sendEmail({
     };
   }
 
-  const auditIds = skipAudit
-    ? []
-    : await insertEmailAttempts([
-        createAuditAttempt({
-          transportType: 'html',
-          emailType,
-          recipientEmail,
-          recipientName: toName,
-          fromAddress: sender.address,
-          fromName: sender.name,
-          replyTo,
-          subject,
-          auditContext,
-        }),
-      ]);
+  const auditIds = await insertEmailAttempts([
+    createAuditAttempt({
+      transportType: 'html',
+      emailType,
+      recipientEmail,
+      recipientName: toName,
+      fromAddress: sender.address,
+      fromName: sender.name,
+      replyTo,
+      subject,
+      auditContext,
+    }),
+  ]);
   const outcome = await runZeptoMailTransport({
     sender,
     signal,

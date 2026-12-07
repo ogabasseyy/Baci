@@ -809,27 +809,4 @@ describe('zeptomail audit logging', () => {
     expect(result.success).toBe(false);
     expect(result).not.toHaveProperty('deliveryOutcome');
   });
-
-  it('skips admin client audit writes when skipAudit is true', async () => {
-    sendMailMock.mockResolvedValue({
-      request_id: 'zepto-no-audit',
-      data: [{ message: 'Email request received' }],
-    });
-    const adminModule = await import('@/lib/supabase/admin');
-    vi.mocked(adminModule.createAdminClient).mockClear();
-    const { sendEmail } = await import('./zeptomail');
-
-    const result = await sendEmail({
-      to: 'customer@example.com',
-      subject: 'Reminder',
-      htmlContent: '<p>Reminder</p>',
-      skipAudit: true,
-    });
-
-    expect(result).toEqual({
-      success: true,
-      messageId: 'zepto-no-audit',
-    });
-    expect(adminModule.createAdminClient).not.toHaveBeenCalled();
-  });
 });

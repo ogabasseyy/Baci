@@ -210,6 +210,22 @@ BEGIN
     RAISE EXCEPTION 'replace stripping discounted is_santa_offer must fail invalid_item: %', v_res;
   END IF;
 
+  -- Replace stripping is_santa_offer while also changing negotiatedUnitPriceMinor fails invalid_item.
+  v_res := public.commerce_cart_mutate(v_cart, 'santa-replace-strip-price-change', 4, jsonb_build_object(
+    'type', 'replace',
+    'lines', jsonb_build_array(
+      jsonb_build_object(
+        'item', jsonb_build_object('productId', v_product),
+        'quantity', 3,
+        'negotiatedUnitPriceMinor', 91000,
+        'negotiationStatus', 'accepted'
+      )
+    )
+  ));
+  IF (v_res ->> 'ok') IS DISTINCT FROM 'false' OR (v_res ->> 'code') IS DISTINCT FROM 'invalid_item' THEN
+    RAISE EXCEPTION 'replace stripping is_santa_offer with changed price must fail invalid_item: %', v_res;
+  END IF;
+
   -- Replace preserving Santa line alongside ordinary sibling succeeds.
   v_res := public.commerce_cart_mutate(v_cart, 'santa-replace-preserve', 4, jsonb_build_object(
     'type', 'replace',

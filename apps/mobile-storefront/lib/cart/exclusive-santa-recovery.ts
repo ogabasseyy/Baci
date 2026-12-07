@@ -92,17 +92,9 @@ export function receiptMatchesExclusiveMeta(
   const versionMatches = allowAdvancedVersion
     ? next.version > before.version
     : next.version === before.version + 1;
-  const provenAtAdvancedVersion =
-    next.version === before.version + 1 ||
-    added?.isSantaOffer === true ||
-    Boolean(
-      meta.discounted &&
-        added &&
-        added.quantity === 1 &&
-        !added.voucherToken &&
-        !added.voucherAwardId &&
-        added.negotiatedUnitPriceMinor === meta.offeredUnitPriceMinor
-    );
+  const provenAtAdvancedVersion = allowAdvancedVersion
+    ? added?.isSantaOffer === true
+    : next.version === before.version + 1;
   if (
     next.cartId !== before.cartId ||
     next.merchantId !== before.merchantId ||

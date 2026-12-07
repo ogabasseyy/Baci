@@ -388,6 +388,45 @@ describe('reconcileExpiredExclusiveAdd', () => {
     expect(terminalClear).toHaveBeenCalledWith('op-exp');
   });
 
+  it('does not delete an ordinary non-Santa negotiated line at the same price during expired recovery', async () => {
+    const clearPending = jest.fn(async () => {});
+    const ordinaryNegotiated = {
+      id: 'ordinary-negotiated-line',
+      item: { productId: 'offered' },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 9_800_000,
+      lineTotalMinor: 9_800_000,
+      negotiatedUnitPriceMinor: 9_800_000,
+      negotiationStatus: 'accepted',
+    };
+    const otherTabCart = {
+      ...before,
+      version: 5,
+      lines: [
+        ...before.lines,
+        { id: 'other-line', item: { productId: 'other-product' }, quantity: 1 },
+        ordinaryNegotiated,
+      ],
+    } as unknown as CartSnapshot;
+    const command = jest.fn();
+    const deps = makeDeps({
+      coordinator: {
+        command,
+        recover: jest.fn(async () => null),
+        clearPending,
+      },
+      readLatest: jest.fn(async () => otherTabCart),
+    });
+
+    await expect(
+      reconcileExpiredExclusiveAdd(deps as never, 'op-exp', meta, fence)
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(clearPending).toHaveBeenCalledWith('op-exp');
+    expect(command).not.toHaveBeenCalled();
+    expect(deps.accept).toHaveBeenCalledWith(otherTabCart);
+  });
+
   it('rejects and removes a server line missing the authoritative isSantaOffer marker', async () => {
     const unpinnedLineSnapshot = {
       ...before,

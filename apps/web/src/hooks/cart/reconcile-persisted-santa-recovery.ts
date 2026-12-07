@@ -194,6 +194,7 @@ function isProvenSentSantaLine(
   record: PersistedWebSantaSent
 ): boolean {
   if (
+    added.isSantaOffer !== true ||
     added.quantity !== 1 ||
     added.voucherToken !== undefined ||
     added.voucherAwardId !== undefined
@@ -204,8 +205,7 @@ function isProvenSentSantaLine(
   return isDiscounted
     ? added.negotiatedUnitPriceMinor ===
         santaMinorUnits(record.offer.grantedPrice)
-    : added.isSantaOffer === true &&
-        added.negotiatedUnitPriceMinor === undefined;
+    : added.negotiatedUnitPriceMinor === undefined;
 }
 
 /** Resumes persisted Santa verification/cleanup after reload or refresh. */

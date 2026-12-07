@@ -501,4 +501,30 @@ describe('reconcilePersistedWebSantaRecoveries', () => {
     expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(true);
     expect(sendSharedCartCommand).not.toHaveBeenCalled();
   });
+
+  it('ignores an unrelated non-Santa negotiated line added by another tab at the same price', async () => {
+    saveSent();
+    const ordinaryNegotiated = makeProviderCartLine({
+      catalogUnitPriceMinor: 10_000,
+      lineTotalMinor: 9800,
+      negotiatedUnitPriceMinor: 9800,
+      negotiationStatus: 'accepted',
+      unitPriceMinor: 9800,
+    });
+    const otherTabCart = makeProviderSnapshot({
+      cartId,
+      version: 4,
+      lines: [ordinaryNegotiated],
+    });
+
+    const result = await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      otherTabCart,
+      () => true,
+      null
+    );
+    expect(result).toBe(otherTabCart);
+    expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+  });
 });

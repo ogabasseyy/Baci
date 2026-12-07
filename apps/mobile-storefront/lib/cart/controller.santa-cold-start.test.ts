@@ -460,6 +460,7 @@ it('removes a pre-committed normalized Santa line without re-sending add when ex
         lineTotalMinor: 10_000_000,
         negotiatedUnitPriceMinor: 9_800_000,
         negotiationStatus: 'pending' as const,
+        isSantaOffer: true,
       },
     ],
   };
@@ -504,6 +505,7 @@ it('retains an expired recovery receipt across a transient read failure and clea
         lineTotalMinor: 10_000_000,
         negotiatedUnitPriceMinor: 9_800_000,
         negotiationStatus: 'pending' as const,
+        isSantaOffer: true,
       },
     ],
   };
@@ -704,6 +706,51 @@ it('retains a recently expired cold-start receipt across pre-send version during
     cleanedSnapshot,
     expect.objectContaining({
       items: [expect.objectContaining({ id: 'line-1' })],
+    })
+  );
+});
+
+it('does not delete an ordinary non-Santa negotiated line at the same price during expired cold-start recovery', async () => {
+  const ordinaryOtherClientCart = {
+    ...baseSnapshot,
+    version: 5,
+    lines: [
+      baseLine,
+      { id: 'other-line', item: { productId: 'other-product' }, quantity: 1 },
+      {
+        id: 'ordinary-negotiated-line',
+        item: { productId: offeredProductId },
+        quantity: 1,
+        catalogUnitPriceMinor: 10_000_000,
+        unitPriceMinor: 9_800_000,
+        lineTotalMinor: 9_800_000,
+        negotiatedUnitPriceMinor: 9_800_000,
+        negotiationStatus: 'accepted' as const,
+      },
+    ],
+  };
+  const { client, controller, publish, receipts } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody('2020-01-01T00:00:00.000Z'),
+  });
+  client.read.mockResolvedValueOnce({ cart: ordinaryOtherClientCart });
+
+  await expect(controller.refresh()).rejects.toMatchObject({
+    code: 'invalid_item',
+  });
+
+  expect(receipts.clear).toHaveBeenCalledWith(merchant, 'cold-santa-add');
+  expect(client.command).not.toHaveBeenCalled();
+  expect(publish).toHaveBeenLastCalledWith(
+    ordinaryOtherClientCart,
+    expect.objectContaining({
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'ordinary-negotiated-line',
+          negotiatedPrice: 98_000,
+        }),
+      ]),
     })
   );
 });

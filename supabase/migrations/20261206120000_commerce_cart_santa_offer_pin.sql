@@ -318,10 +318,6 @@ BEGIN
         AND w.variant_id IS NOT DISTINCT FROM l.variant_id
         AND w.condition IS NOT DISTINCT FROM l.condition
         AND w.options = l.options
-        AND w.voucher_token IS NOT DISTINCT FROM l.voucher_token
-        AND w.voucher_award IS NOT DISTINCT FROM l.voucher_award_id
-        AND w.negotiated IS NOT DISTINCT FROM l.negotiated_unit_price_minor
-        AND w.neg_status IS NOT DISTINCT FROM l.negotiation_status
       WHERE l.merchant_id = v_merchant AND l.cart_id = p_cart_id
         AND l.is_santa_offer
         AND NOT w.is_santa_offer

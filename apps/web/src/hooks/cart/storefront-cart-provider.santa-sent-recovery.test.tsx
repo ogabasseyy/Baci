@@ -62,6 +62,7 @@ const rejectedLine = makeProviderCartLine({
   catalogUnitPriceMinor: 10_000,
   negotiatedUnitPriceMinor: 9800,
   negotiationStatus: 'pending',
+  isSantaOffer: true,
 });
 
 const otherLine = makeProviderCartLine({

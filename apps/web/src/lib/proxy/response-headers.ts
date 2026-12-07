@@ -101,6 +101,7 @@ export function applySecurityHeaders(
     // overwrite Vary later, so product-like rewrites also carry the internal
     // metadata bucket query param set before Next renders the route.
     appendVaryHeader(response, STOREFRONT_METADATA_CACHE_BUCKET_HEADER);
+    appendVaryHeader(response, 'Accept');
     applyBlogQueryNoindexHeader(
       response,
       pathname,

@@ -26,7 +26,9 @@ import { StorefrontReadUnavailableError } from '@/lib/storefront-read-result';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 
 function notFound() {
-  return notFoundMarkdownResponse('# Not Found\n');
+  return notFoundMarkdownResponse(
+    '# Not Found\n\nThe requested page could not be found.\n'
+  );
 }
 
 function unavailable() {
@@ -105,7 +107,13 @@ async function handleLlmRequest(
         return markdownResponse(buildStorefrontAboutMarkdown(merchant, origin));
 
       case 'contact':
-        if (!merchant.pages?.contact && !merchant.email && !merchant.phone)
+        if (
+          !merchant.pages?.contact &&
+          !merchant.support_email?.trim() &&
+          !merchant.email?.trim() &&
+          !merchant.support_phone?.trim() &&
+          !merchant.phone?.trim()
+        )
           return notFound();
         return markdownResponse(
           buildStorefrontContactMarkdown(merchant, origin)

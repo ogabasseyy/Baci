@@ -5,6 +5,12 @@ interface StorefrontRouteNotFoundContentProps {
   backLabel?: string;
 }
 
+/**
+ * Streamed fallback UI used only when Next.js PPR has already committed an
+ * HTML shell (e.g. build-time prerender placeholders or out-of-range query
+ * pagination on an otherwise valid route). Missing category and product routes
+ * must call `notFound()` so HTTP clients receive a true 404 status.
+ */
 export function StorefrontRouteNotFoundContent({
   title = 'Page not found',
   message = 'The page you requested is unavailable or has moved.',

@@ -234,4 +234,77 @@ describe('generateCurrentOpenAIProductFeed', () => {
       { type: 'image', url: 'https://cdn.example.com/product-1.jpg' },
     ]);
   });
+
+  it('rounds fractional NGN prices to whole naira while preserving non-NGN decimals', () => {
+    const [ngnLine] = generateCurrentOpenAIProductFeed(
+      [product({ price: 123_456.89 })],
+      merchant,
+      'https://ogabassey.com'
+    );
+    expect(parseLine(ngnLine).variants[0].price).toEqual({
+      amount: 123_457,
+      currency: 'NGN',
+    });
+
+    const usdMerchant: Merchant = {
+      id: 'merchant-usd',
+      business_name: 'US Store',
+      country: 'US',
+      payout_currency: 'USD',
+      slug: 'us-store',
+    };
+    const [usdLine] = generateCurrentOpenAIProductFeed(
+      [product({ price: 99.89 })],
+      usdMerchant,
+      'https://us-store.example'
+    );
+    expect(parseLine(usdLine).variants[0].price).toEqual({
+      amount: 99.89,
+      currency: 'USD',
+    });
+  });
+
+  it('prioritizes in-stock products ahead of out-of-stock products stably', () => {
+    const lines = generateCurrentOpenAIProductFeed(
+      [
+        product({
+          id: 'oos-1',
+          name: 'Sold Out One',
+          manage_stock: true,
+          stock: 0,
+          stock_quantity: 0,
+        }),
+        product({
+          id: 'in-1',
+          name: 'In Stock One',
+          manage_stock: true,
+          stock: 3,
+          stock_quantity: 3,
+        }),
+        product({
+          id: 'oos-2',
+          name: 'Sold Out Two',
+          manage_stock: true,
+          stock: 0,
+          stock_quantity: 0,
+        }),
+        product({
+          id: 'in-2',
+          name: 'In Stock Two',
+          manage_stock: false,
+          stock: 0,
+          stock_quantity: 0,
+        }),
+      ],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(lines.map((line) => parseLine(line).id)).toEqual([
+      'in-1',
+      'in-2',
+      'oos-1',
+      'oos-2',
+    ]);
+  });
 });

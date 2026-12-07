@@ -4,6 +4,7 @@ import { getCachedOpenAIFeedData } from '@/app/api/feed/openai/feed-data';
 import type { Merchant } from '@/app/api/feed/openai/feed-types';
 import { generateOpenAIFeed } from '@/app/api/feed/openai/legacy-feed-generator';
 import { getRootDomain } from '@/env';
+import { buildRouteRateLimitHeaders } from '@/lib/rate-limit-headers';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 import { resolveStorefrontMerchantFromRequest } from '@/lib/storefront-merchant';
 
@@ -93,6 +94,7 @@ export async function createPublicOpenAIFeedResponse(
       headers: {
         'Content-Type': 'application/x-ndjson; charset=utf-8',
         ...PUBLIC_OPENAI_FEED_CACHE_HEADERS,
+        ...buildRouteRateLimitHeaders('/api/storefront'),
       },
     });
   } catch (error) {

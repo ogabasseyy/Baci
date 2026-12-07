@@ -39,7 +39,6 @@ import {
 } from './category-static-query-noindex';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
-import { renderCategoryNotFoundContent } from './render-category-not-found-content';
 
 interface PageProps {
   params: Promise<{ slug: string; category: string }>;
@@ -77,7 +76,7 @@ export async function CategoryPageContent({
   }
 
   if (!evaluateStorefrontSlugSafety(category).safe) {
-    return renderCategoryNotFoundContent({ slug });
+    notFound();
   }
 
   const currentPage = parseStorefrontPageParam(page);
@@ -102,7 +101,7 @@ export async function CategoryPageContent({
     });
 
   if (!data.isCollection && data.isInactiveCategory) {
-    return renderCategoryNotFoundContent({ slug });
+    notFound();
   }
 
   if (
@@ -112,7 +111,7 @@ export async function CategoryPageContent({
     !data.productsQueryFailed &&
     !data.categoryQueryFailed
   ) {
-    return renderCategoryNotFoundContent({ slug });
+    notFound();
   }
 
   const { guidePosts, brandAuthorityEntries, hubProducts, compareProducts } =

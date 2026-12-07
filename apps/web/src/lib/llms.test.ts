@@ -1,5 +1,38 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import type { CachedMerchant } from '@/lib/cached-data';
 import { buildLlmsText, createLlmsResponse, detectLlmsSurface } from './llms';
+
+const mockGetMerchantByIdentifierOrAlias = vi.fn();
+
+vi.mock('@/lib/get-merchant-by-identifier-or-alias', () => ({
+  getMerchantByIdentifierOrAlias: (...args: unknown[]) =>
+    mockGetMerchantByIdentifierOrAlias(...args),
+}));
+
+const acmeMerchant: CachedMerchant = {
+  id: 'merchant-acme',
+  business_name: 'Acme Fashion',
+  site_title: 'Acme Fashion',
+  site_tagline: 'Modern essentials',
+  site_description: 'Curated contemporary apparel and footwear.',
+  business_type: 'fashion',
+  logo_url: '',
+  phone: '+2348011111111',
+  email: 'founder@personal.example',
+  support_email: 'support@acmefashion.example',
+  support_phone: '+2348099999999',
+  slug: 'acme-fashion',
+  business_address: '12 Victoria Island, Lagos',
+  payout_currency: 'NGN',
+  is_published: true,
+  template_id: 'minimal-fashion',
+  plan_tier: 'pro',
+  premium_features: null,
+  feature_settings: {
+    blog_enabled: false,
+    repairs_catalog_enabled: false,
+  },
+};
 
 describe('detectLlmsSurface()', () => {
   it('treats the root domain as the platform surface', () => {
@@ -52,9 +85,12 @@ describe('buildLlmsText()', () => {
       new Headers({ 'x-custom-domain': 'ogabassey.com' })
     );
 
-    expect(result).toContain('# Baci Storefront');
+    expect(result).toContain('# Ogabassey');
     expect(result).toContain('https://ogabassey.com/cart');
     expect(result).toContain('https://ogabassey.com/sitemap.xml');
+    expect(result).toContain('https://ogabassey.com/repairs');
+    expect(result).toContain('https://ogabassey.com/swap');
+    expect(result).toContain('https://ogabassey.com/imei-check');
     expect(result).not.toContain('https://ogabassey.com/dashboard');
     expect(result).toContain('## Route Patterns');
     expect(result).toContain(
@@ -115,12 +151,36 @@ describe('buildLlmsText()', () => {
     expect(result).toContain('Use the current host as canonical');
   });
 
+  it('builds tenant-specific storefront llms text with support contact and feature-gated links', () => {
+    const result = buildLlmsText(
+      'acmefashion.example',
+      'https://acmefashion.example',
+      true,
+      new Headers({ 'x-custom-domain': 'acmefashion.example' }),
+      acmeMerchant
+    );
+
+    expect(result).toContain('# Acme Fashion');
+    expect(result).toContain('> Curated contemporary apparel and footwear.');
+    expect(result).toContain('- Support email: support@acmefashion.example');
+    expect(result).toContain('- Support phone: \\+2348099999999');
+    expect(result).not.toContain('founder@personal.example');
+    expect(result).not.toContain('# Baci Storefront');
+    expect(result).not.toContain('Ogabassey');
+    expect(result).not.toContain('/repairs');
+    expect(result).not.toContain('/swap');
+    expect(result).not.toContain('/imei-check');
+    expect(result).not.toContain('/feeds/agent-repairs.jsonl');
+    expect(result).not.toContain('https://acmefashion.example/blog');
+  });
+
   it('uses the Host header in createLlmsResponse when request.url is an internal localhost URL', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce(null);
     const request = new Request('http://localhost:3000/llms.txt', {
       headers: { host: 'ogabassey.com' },
     });
 
-    const response = createLlmsResponse(request, false);
+    const response = await createLlmsResponse(request, false);
     const body = await response.text();
 
     expect(response.headers.get('cache-control')).toBe(
@@ -129,10 +189,27 @@ describe('buildLlmsText()', () => {
     expect(response.headers.get('vercel-cdn-cache-control')).toBe(
       'public, s-maxage=86400, stale-while-revalidate=86400'
     );
-    expect(body).toContain('# Baci Storefront');
+    expect(response.headers.get('vary')).toBe('Accept');
+    expect(body).toContain('# Ogabassey');
     expect(body).toContain('https://ogabassey.com/sitemap.xml');
     expect(body).toContain(
       '- `/{category}/brands/{brandSlug}`: Brand authority hub with curated model families, price bands, and comparisons'
     );
+  });
+
+  it('resolves the host merchant dynamically in createLlmsResponse', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce(acmeMerchant);
+    const request = new Request('https://acmefashion.example/llms.txt', {
+      headers: { host: 'acmefashion.example' },
+    });
+
+    const response = await createLlmsResponse(request, false);
+    const body = await response.text();
+
+    expect(response.headers.get('vary')).toBe('Accept');
+    expect(body).toContain('# Acme Fashion');
+    expect(body).toContain('support@acmefashion.example');
+    expect(body).not.toContain('founder@personal.example');
+    expect(body).not.toContain('/repairs');
   });
 });

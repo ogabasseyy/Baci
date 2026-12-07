@@ -17,7 +17,7 @@ describe('GET /.well-known/oauth-protected-resource', () => {
 
   it('publishes protected resource metadata for the current tenant host', async () => {
     const { GET } = await import('./route');
-    const response = GET(
+    const response = await GET(
       new Request(
         'https://ogabassey.com/.well-known/oauth-protected-resource',
         { headers: { host: 'merchant.example' } }
@@ -29,7 +29,7 @@ describe('GET /.well-known/oauth-protected-resource', () => {
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(body).toEqual({
       resource: 'https://merchant.example/api',
-      resource_name: 'Ogabassey Agentic Commerce API',
+      resource_name: 'Storefront Agentic Commerce API',
       resource_documentation: 'https://merchant.example/auth.md',
       authorization_servers: ['https://merchant.example/agent-auth/v1'],
       scopes_supported: ['agent:catalog:read', 'agent:checkout:write'],
@@ -59,7 +59,7 @@ describe('GET /.well-known/oauth-protected-resource', () => {
 
   it('uses the request URL host when Host header is absent', async () => {
     const { GET } = await import('./route');
-    const response = GET(
+    const response = await GET(
       new Request('https://ogabassey.com/.well-known/oauth-protected-resource')
     );
     const body = await response.json();
@@ -67,6 +67,7 @@ describe('GET /.well-known/oauth-protected-resource', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(body.resource).toBe('https://ogabassey.com/api');
+    expect(body.resource_name).toBe('Ogabassey Agentic Commerce API');
     expect(body.resource_documentation).toBe('https://ogabassey.com/auth.md');
     expect(body.authorization_servers).toEqual([
       'https://ogabassey.com/agent-auth/v1',

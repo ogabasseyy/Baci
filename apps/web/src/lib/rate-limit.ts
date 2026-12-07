@@ -279,6 +279,9 @@ export function createRateLimitResponse(
     { status: 429 }
   );
 
+  response.headers.set('RateLimit-Limit', limit.toString());
+  response.headers.set('RateLimit-Remaining', remaining.toString());
+  response.headers.set('RateLimit-Reset', retryAfterSeconds.toString());
   response.headers.set('X-RateLimit-Limit', limit.toString());
   response.headers.set('X-RateLimit-Remaining', remaining.toString());
   response.headers.set('X-RateLimit-Reset', new Date(resetTime).toISOString());

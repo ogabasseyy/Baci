@@ -132,6 +132,24 @@ export const STOREFRONT_PRIMARY_LINKS: readonly LlmsLink[] = [
   },
 ];
 
+export const STOREFRONT_FEATURE_LINKS = {
+  repairs: {
+    title: 'Repairs',
+    path: '/repairs',
+    note: 'Bookable device repair services and diagnostics',
+  },
+  swap: {
+    title: 'Swap & Trade-In',
+    path: '/swap',
+    note: 'Device trade-in and upgrade valuation flow',
+  },
+  imeiCheck: {
+    title: 'IMEI Check',
+    path: '/imei-check',
+    note: 'Phone IMEI status verification tool',
+  },
+} as const satisfies Record<string, LlmsLink>;
+
 export const STOREFRONT_OPTIONAL_LINKS: readonly LlmsLink[] = [
   {
     title: 'About',

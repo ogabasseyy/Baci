@@ -18,7 +18,7 @@ const PUBLIC_TOOL_NAMES = [
 describe('GET /.well-known/mcp/server-card.json', () => {
   it('publishes the Ogabassey public MCP server card', async () => {
     const { GET } = await import('./route');
-    const response = GET();
+    const response = await GET();
     const body = await response.json();
 
     expect(response.status).toBe(200);
@@ -58,7 +58,7 @@ describe('GET /.well-known/mcp/server-card.json', () => {
 
   it('matches the public MCP lookup and cart schemas', async () => {
     const { GET } = await import('./route');
-    const body = await GET().json();
+    const body = await (await GET()).json();
     const toolsByName = new Map(
       body.tools.map((tool: { name: string }) => [tool.name, tool])
     );
@@ -111,7 +111,7 @@ describe('GET /.well-known/mcp/server-card.json', () => {
 
   it('publishes the search_products intent contract', async () => {
     const { GET } = await import('./route');
-    const body = await GET().json();
+    const body = await (await GET()).json();
     const searchProducts = body.tools.find(
       (tool: { name: string }) => tool.name === 'search_products'
     );
@@ -157,7 +157,7 @@ describe('GET /.well-known/mcp/server-card.json', () => {
 
   it('publishes live delivery estimates with checkout confirmation and bounded inputs', async () => {
     const { GET } = await import('./route');
-    const body = await GET().json();
+    const body = await (await GET()).json();
     const tool = body.tools.find(
       (candidate: { name: string }) =>
         candidate.name === 'get_delivery_fee_info'
@@ -196,11 +196,37 @@ describe('GET /.well-known/mcp/server-card.json', () => {
     expect(tool.inputSchema.properties).not.toHaveProperty('address');
     expect(tool.inputSchema.properties).not.toHaveProperty('estimated_weight');
   });
+  it('publishes tenant-neutral serverInfo and tools for non-Ogabassey storefront hosts', async () => {
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request(
+        'https://merchant.example.com/.well-known/mcp/server-card.json',
+        {
+          headers: { host: 'merchant.example.com' },
+        }
+      )
+    );
+    const body = await response.json();
+    const toolNames = body.tools.map((tool: { name: string }) => tool.name);
+
+    expect(response.status).toBe(200);
+    expect(body.serverInfo).toEqual({
+      name: 'baci-storefront',
+      title: 'Storefront MCP Server',
+      version: '1.0.0',
+    });
+    expect(body.description).not.toMatch(/ogabassey/i);
+    expect(toolNames).toContain('render_storefront_catalog');
+    expect(toolNames).toContain('update_storefront_guest_cart');
+    expect(toolNames).not.toContain('render_ogabassey_catalog');
+    expect(toolNames).not.toContain('update_ogabassey_guest_cart');
+    expect(JSON.stringify(body.tools)).not.toMatch(/ogabassey/i);
+  });
 });
 
 it('serializes the renderer contract with native Zod 4 JSON Schema support', async () => {
   const { GET } = await import('./route');
-  const body = await GET().json();
+  const body = await (await GET()).json();
   const renderer = body.tools.find(
     (tool: { name: string }) => tool.name === 'render_ogabassey_catalog'
   );

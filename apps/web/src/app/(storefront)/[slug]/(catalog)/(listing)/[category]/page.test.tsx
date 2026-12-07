@@ -479,40 +479,40 @@ describe('category page route', () => {
     ]);
   });
 
-  it('returns category not-found metadata for a repeatedly percent-encoded slug before any cached lookup runs', async () => {
+  it('calls notFound() for a repeatedly percent-encoded slug before any cached lookup runs', async () => {
     let overEncodedSlug = 'x y';
     for (let index = 0; index < 10; index += 1) {
       overEncodedSlug = encodeURIComponent(overEncodedSlug);
     }
 
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: overEncodedSlug,
-        category: 'smartphones',
-      }),
-      searchParams: Promise.resolve({ page: '1' }),
-    });
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: overEncodedSlug,
+          category: 'smartphones',
+        }),
+        searchParams: Promise.resolve({ page: '1' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata.alternates).toBeNull();
+    expect(notFound).toHaveBeenCalledOnce();
     expect(getCachedMerchant).not.toHaveBeenCalled();
     expect(getCachedMerchantByDomain).not.toHaveBeenCalled();
     expect(getCachedCategoryPageData).not.toHaveBeenCalled();
   });
 
-  it('returns category not-found metadata for an over-long category slug before any cached lookup runs', async () => {
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: 'test-store',
-        category: 'a'.repeat(4000),
-      }),
-      searchParams: Promise.resolve({ page: '1' }),
-    });
+  it('calls notFound() for an over-long category slug before any cached lookup runs', async () => {
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'test-store',
+          category: 'a'.repeat(4000),
+        }),
+        searchParams: Promise.resolve({ page: '1' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata.alternates).toBeNull();
+    expect(notFound).toHaveBeenCalledOnce();
     expect(getCachedMerchant).not.toHaveBeenCalled();
     expect(getCachedCategoryPageData).not.toHaveBeenCalled();
   });
@@ -534,7 +534,7 @@ describe('category page route', () => {
     );
   });
 
-  it('returns noindex soft-404 metadata for inactive category slugs', async () => {
+  it('calls notFound() for inactive category slugs to return true HTTP 404', async () => {
     vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
       isCollection: false,
       category: null,
@@ -544,36 +544,23 @@ describe('category page route', () => {
       isInactiveCategory: true,
     } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
 
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: 'test-store',
-        category: 'inactive-category',
-      }),
-      searchParams: Promise.resolve({ page: '1' }),
-    });
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'test-store',
+          category: 'inactive-category',
+        }),
+        searchParams: Promise.resolve({ page: '1' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata.alternates).toBeNull();
-    expect(metadata).toMatchObject({
-      openGraph: {
-        description: 'This category is unavailable or has moved.',
-        title: 'Category not found',
-      },
-      twitter: {
-        card: 'summary',
-        description: 'This category is unavailable or has moved.',
-        title: 'Category not found',
-      },
-    });
-    expect(notFound).not.toHaveBeenCalled();
+    expect(notFound).toHaveBeenCalledOnce();
   });
 
-  it('returns noindex soft-404 metadata for unknown category slugs with no products (doorway stopgap)', async () => {
+  it('calls notFound() for unknown category slugs with no products to return true HTTP 404', async () => {
     // Unknown/typo slug: not a collection, no resolved category row, and the
-    // legacy fuzzy fallback matched nothing — previously rendered index,follow
-    // (the doorway trap). isInactiveCategory is FALSE here (distinct from the
-    // inactive-category case above), so only the doorway guard catches it.
+    // legacy fuzzy fallback matched nothing. Return a true HTTP 404 instead
+    // of a 200 soft-404 shell.
     vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
       isCollection: false,
       category: null,
@@ -583,29 +570,17 @@ describe('category page route', () => {
       isInactiveCategory: false,
     } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
 
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: 'test-store',
-        category: 'totally-made-up-slug',
-      }),
-      searchParams: Promise.resolve({ page: '1' }),
-    });
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'test-store',
+          category: 'totally-made-up-slug',
+        }),
+        searchParams: Promise.resolve({ page: '1' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata.alternates).toBeNull();
-    expect(metadata).toMatchObject({
-      openGraph: {
-        description: 'This category is unavailable or has moved.',
-        title: 'Category not found',
-      },
-      twitter: {
-        card: 'summary',
-        description: 'This category is unavailable or has moved.',
-        title: 'Category not found',
-      },
-    });
-    expect(notFound).not.toHaveBeenCalled();
+    expect(notFound).toHaveBeenCalledOnce();
   });
 
   it('does not notFound a real category that has products', async () => {

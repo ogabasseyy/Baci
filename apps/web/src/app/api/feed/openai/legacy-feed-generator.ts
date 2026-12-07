@@ -20,6 +20,10 @@ const UNLIMITED_STOCK_QUANTITY = 9999;
 const { normalizeParentProductIdentifiers, resolveVariantProductIdentifiers } =
   productManufacturerIdentifiers;
 
+function normalizeFeedPrice(price: number, currency: string): number {
+  return currency === 'NGN' ? Math.round(price) : price;
+}
+
 function getVariantStockCount(
   product: Pick<Product, 'manage_stock'>,
   variant: OpenAIFeedVariant
@@ -69,12 +73,14 @@ function buildVariantFeedItem({
   merchantUrl: string;
   imageManifest: ImageManifestMap;
 }): OpenAIFeedItem | null {
-  const finalPrice = variant.price_override ?? product.price;
+  const rawFinalPrice = variant.price_override ?? product.price;
   const itemId = variant.sku || variant.id;
 
-  if (!itemId || !Number.isFinite(finalPrice) || finalPrice <= 0) {
+  if (!itemId || !Number.isFinite(rawFinalPrice) || rawFinalPrice <= 0) {
     return null;
   }
+
+  const finalPrice = normalizeFeedPrice(rawFinalPrice, currency);
 
   const stockCount = getVariantStockCount(product, variant);
   const availability: OpenAIFeedItem['availability'] =
@@ -138,14 +144,19 @@ function buildSimpleFeedItem({
       : getEffectiveStock(product);
   const availability: OpenAIFeedItem['availability'] =
     stockCount > 0 ? 'in_stock' : 'out_of_stock';
-  const formattedPrice = `${product.price.toFixed(2)} ${currency}`;
-  const salePrice =
+  const normalizedPrice = normalizeFeedPrice(product.price, currency);
+  const normalizedCompareAtPrice =
     product.compare_at_price && product.compare_at_price > product.price
+      ? normalizeFeedPrice(product.compare_at_price, currency)
+      : undefined;
+  const formattedPrice = `${normalizedPrice.toFixed(2)} ${currency}`;
+  const salePrice =
+    normalizedCompareAtPrice && normalizedCompareAtPrice > normalizedPrice
       ? formattedPrice
       : undefined;
   const regularPrice =
-    product.compare_at_price && product.compare_at_price > product.price
-      ? `${product.compare_at_price.toFixed(2)} ${currency}`
+    normalizedCompareAtPrice && normalizedCompareAtPrice > normalizedPrice
+      ? `${normalizedCompareAtPrice.toFixed(2)} ${currency}`
       : formattedPrice;
   const shippingWeight =
     product.weight_value && product.weight_unit
@@ -193,45 +204,55 @@ export function generateOpenAIFeed(
 ): string[] {
   const currency = resolveMerchantCurrencyConfig(merchant).code;
   const merchantUrl = trimTrailingSlash(baseUrl);
-  const feedItems: string[] = [];
+  const inStockFeedItems: string[] = [];
+  const outOfStockFeedItems: string[] = [];
   const validProducts = products.filter(
     (product) => product.name && product.name.trim() !== ''
   );
 
+  const pushItem = (feedItem: OpenAIFeedItem | null) => {
+    if (!feedItem) {
+      return;
+    }
+
+    const line = stringifyFeedItem(feedItem);
+    if (feedItem.availability === 'in_stock') {
+      inStockFeedItems.push(line);
+    } else {
+      outOfStockFeedItems.push(line);
+    }
+  };
+
   for (const product of validProducts) {
     if (product.variants?.length) {
       for (const variant of product.variants) {
-        const feedItem = buildVariantFeedItem({
-          product,
-          variant,
-          merchant,
-          baseUrl,
-          currency,
-          merchantUrl,
-          imageManifest,
-        });
-
-        if (feedItem) {
-          feedItems.push(stringifyFeedItem(feedItem));
-        }
+        pushItem(
+          buildVariantFeedItem({
+            product,
+            variant,
+            merchant,
+            baseUrl,
+            currency,
+            merchantUrl,
+            imageManifest,
+          })
+        );
       }
 
       continue;
     }
 
-    const feedItem = buildSimpleFeedItem({
-      product,
-      merchant,
-      baseUrl,
-      currency,
-      merchantUrl,
-      imageManifest,
-    });
-
-    if (feedItem) {
-      feedItems.push(stringifyFeedItem(feedItem));
-    }
+    pushItem(
+      buildSimpleFeedItem({
+        product,
+        merchant,
+        baseUrl,
+        currency,
+        merchantUrl,
+        imageManifest,
+      })
+    );
   }
 
-  return feedItems;
+  return [...inStockFeedItems, ...outOfStockFeedItems];
 }

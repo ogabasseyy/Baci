@@ -5,6 +5,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { getSupabaseAnonKey, getSupabaseUrl } from '@/env';
 import { getPrimaryProductImage } from '@/lib/product-image';
 import { projectStandardListingRows } from '@/lib/project-standard-listing-rows';
+import { buildRouteRateLimitHeaders } from '@/lib/rate-limit-headers';
 import { storefrontProductFilters } from '@/lib/storefront-product-filters';
 import {
   buildStorefrontProductsCacheKeyParts,
@@ -342,6 +343,7 @@ function matchesRouteProductFilters(
 
 export async function GET(request: NextRequest) {
   const searchParams = request.nextUrl.searchParams;
+  const rateLimitHeaders = buildRouteRateLimitHeaders('/api/storefront');
 
   try {
     const parsed = storefrontProductsQuerySchema.safeParse(
@@ -355,7 +357,7 @@ export async function GET(request: NextRequest) {
       );
       return NextResponse.json(
         { error: 'Invalid parameters', details: parsed.error.flatten() },
-        { status: 400 }
+        { status: 400, headers: rateLimitHeaders }
       );
     }
 
@@ -378,20 +380,23 @@ export async function GET(request: NextRequest) {
     if (!merchantId) {
       return NextResponse.json(
         { error: 'Merchant ID is required' },
-        { status: 400 }
+        { status: 400, headers: rateLimitHeaders }
       );
     }
 
     if (ids) {
       const idList = ids.split(',').filter((id) => id.trim());
       if (idList.length === 0) {
-        return NextResponse.json({ products: [] });
+        return NextResponse.json(
+          { products: [] },
+          { headers: rateLimitHeaders }
+        );
       }
 
       if (idList.length > 50) {
         return NextResponse.json(
           { error: 'Too many IDs requested. Maximum is 50.' },
-          { status: 400 }
+          { status: 400, headers: rateLimitHeaders }
         );
       }
 
@@ -403,6 +408,7 @@ export async function GET(request: NextRequest) {
         {
           headers: {
             'Cache-Control': 'private, max-age=60',
+            ...rateLimitHeaders,
           },
         }
       );
@@ -476,6 +482,7 @@ export async function GET(request: NextRequest) {
             headers: {
               'Cache-Control':
                 'public, s-maxage=60, stale-while-revalidate=300',
+              ...rateLimitHeaders,
             },
           }
         );
@@ -545,6 +552,7 @@ export async function GET(request: NextRequest) {
         {
           headers: {
             'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+            ...rateLimitHeaders,
           },
         }
       );

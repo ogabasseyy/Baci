@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import {
   getCachedMerchant,
@@ -70,7 +71,7 @@ export async function resolveCategoryPageMetadata({
     !evaluateStorefrontSlugSafety(slug).safe ||
     !evaluateStorefrontSlugSafety(category).safe
   ) {
-    return buildCategoryNotFoundMetadata();
+    notFound();
   }
 
   // Cache Components invariant: keep generateMetadata request-searchParams-free
@@ -98,9 +99,7 @@ export async function resolveCategoryPageMetadata({
     : await getCachedMerchant(slug);
 
   if (!merchant) {
-    return {
-      title: 'Store Not Found',
-    };
+    notFound();
   }
 
   const productOffset = (currentPage - 1) * STOREFRONT_PRODUCTS_PER_PAGE;
@@ -117,7 +116,7 @@ export async function resolveCategoryPageMetadata({
   });
 
   if (!data.isCollection && data.isInactiveCategory) {
-    return buildCategoryNotFoundMetadata();
+    notFound();
   }
 
   if (
@@ -127,7 +126,7 @@ export async function resolveCategoryPageMetadata({
     !data.productsQueryFailed &&
     !data.categoryQueryFailed
   ) {
-    return buildCategoryNotFoundMetadata();
+    notFound();
   }
 
   const categoryName = resolveCategoryPageName(data, category);

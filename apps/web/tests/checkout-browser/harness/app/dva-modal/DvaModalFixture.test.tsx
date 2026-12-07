@@ -38,7 +38,7 @@ it('retains active verification and copied feedback across footer close and reop
   render(<DvaModalFixture />);
 
   fireEvent.click(screen.getByRole('button', { name: 'Open DVA modal' }));
-  expect(screen.getByText('₦750')).toBeVisible();
+  expect(await screen.findByText('₦750')).toBeVisible();
   expect(screen.getByText('Fixture Bank')).toBeVisible();
   expect(screen.getByText('1234567890')).toBeVisible();
 
@@ -82,7 +82,9 @@ it('keeps the modal open without copied feedback when clipboard access rejects',
   vi.spyOn(console, 'error').mockImplementation(() => {});
   render(<DvaModalFixture />);
   fireEvent.click(screen.getByRole('button', { name: 'Open DVA modal' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Copy account number' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Copy account number' })
+  );
 
   expect(writeText).toHaveBeenCalledWith('1234567890');
   await act(async () => {
@@ -112,7 +114,9 @@ it('shows shared feedback when a clipboard write completes after close and reope
   render(<DvaModalFixture />);
 
   fireEvent.click(screen.getByRole('button', { name: 'Open DVA modal' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Copy account number' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Copy account number' })
+  );
   expect(writeText).toHaveBeenCalledWith('1234567890');
 
   fireEvent.click(

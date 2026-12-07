@@ -1,0 +1,124 @@
+import { describe, expect, it } from 'vitest';
+import {
+  isOutOfStockListItem,
+  prioritizeInStockFeaturedList,
+} from './storefront-featured-product-order';
+
+describe('storefront-featured-product-order', () => {
+  it('detects single and multi-offer out-of-stock ListItem entries accurately', () => {
+    expect(
+      isOutOfStockListItem({
+        '@type': 'ListItem',
+        position: 1,
+        item: { offers: { availability: 'https://schema.org/OutOfStock' } },
+      })
+    ).toBe(true);
+    expect(
+      isOutOfStockListItem({
+        '@type': 'ListItem',
+        position: 1,
+        item: {
+          offers: [
+            { availability: 'https://schema.org/OutOfStock' },
+            { availability: 'https://schema.org/OutOfStock' },
+          ],
+        },
+      })
+    ).toBe(true);
+    expect(
+      isOutOfStockListItem({
+        '@type': 'ListItem',
+        position: 1,
+        item: {
+          offers: [
+            { availability: 'https://schema.org/OutOfStock' },
+            { availability: 'https://schema.org/InStock' },
+          ],
+        },
+      })
+    ).toBe(false);
+    expect(isOutOfStockListItem({ '@type': 'ListItem', item: {} })).toBe(false);
+    expect(isOutOfStockListItem(null)).toBe(false);
+  });
+
+  it('stably orders in-stock featured items ahead of out-of-stock items and re-indexes positions', () => {
+    const mainEntity = {
+      '@type': 'ItemList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          item: {
+            name: 'Sold Out A',
+            offers: { availability: 'https://schema.org/OutOfStock' },
+          },
+        },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          item: {
+            name: 'In Stock B',
+            offers: { availability: 'https://schema.org/InStock' },
+          },
+        },
+        {
+          '@type': 'ListItem',
+          position: 3,
+          item: {
+            name: 'Sold Out C',
+            offers: [{ availability: 'https://schema.org/OutOfStock' }],
+          },
+        },
+        {
+          '@type': 'ListItem',
+          position: 4,
+          item: {
+            name: 'In Stock D',
+            offers: [
+              { availability: 'https://schema.org/OutOfStock' },
+              { availability: 'https://schema.org/InStock' },
+            ],
+          },
+        },
+      ],
+    };
+
+    const result = prioritizeInStockFeaturedList(mainEntity);
+    const items = result.itemListElement as Array<{
+      position: number;
+      item: { name: string };
+    }>;
+
+    expect(items.map((entry) => [entry.position, entry.item.name])).toEqual([
+      [1, 'In Stock B'],
+      [2, 'In Stock D'],
+      [3, 'Sold Out A'],
+      [4, 'Sold Out C'],
+    ]);
+  });
+
+  it('returns the original mainEntity unchanged when items are all in-stock, all out-of-stock, or fewer than 2', () => {
+    const single = {
+      '@type': 'ItemList',
+      itemListElement: [{ '@type': 'ListItem', position: 1, item: {} }],
+    };
+    expect(prioritizeInStockFeaturedList(single)).toBe(single);
+
+    const allInStock = {
+      '@type': 'ItemList',
+      itemListElement: [
+        {
+          '@type': 'ListItem',
+          position: 1,
+          item: { offers: { availability: 'https://schema.org/InStock' } },
+        },
+        {
+          '@type': 'ListItem',
+          position: 2,
+          item: { offers: { availability: 'https://schema.org/InStock' } },
+        },
+      ],
+    };
+    expect(prioritizeInStockFeaturedList(allInStock)).toBe(allInStock);
+  });
+});

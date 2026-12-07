@@ -157,8 +157,22 @@ export function shouldBlockStorefrontAgentDiscovery(context: {
 }
 
 export function buildAgentDiscoveryDisabledResponse(options?: {
-  contentType?: 'text/plain' | 'text/markdown';
+  contentType?: 'application/json' | 'text/markdown' | 'text/plain';
 }): NextResponse {
+  const headers = {
+    'Cache-Control': 'no-store',
+    'Vercel-CDN-Cache-Control': 'no-store',
+    Vary: 'Accept',
+    'X-Robots-Tag': 'noindex, noarchive',
+  };
+
+  if (options?.contentType === 'application/json') {
+    return NextResponse.json(
+      { error: 'Agent discovery is disabled for this storefront.' },
+      { status: 404, headers }
+    );
+  }
+
   const isMarkdown = options?.contentType === 'text/markdown';
   const body = isMarkdown
     ? '# Agent Discovery Disabled\n\nAgent discovery is disabled for this storefront.\n'
@@ -167,13 +181,10 @@ export function buildAgentDiscoveryDisabledResponse(options?: {
   return new NextResponse(body, {
     status: 404,
     headers: {
-      'Cache-Control': 'no-store',
-      'Vercel-CDN-Cache-Control': 'no-store',
+      ...headers,
       'Content-Type': isMarkdown
         ? 'text/markdown; charset=utf-8'
         : 'text/plain; charset=utf-8',
-      Vary: 'Accept',
-      'X-Robots-Tag': 'noindex, noarchive',
     },
   });
 }

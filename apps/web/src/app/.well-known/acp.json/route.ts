@@ -3,6 +3,10 @@ import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-pay
 import { getRootDomain } from '@/env';
 import { buildAcpDiscoveryProfile } from '@/lib/agentic/acp-discovery-profile';
 import { buildAgentCommerceManifest } from '@/lib/agentic/agent-commerce-manifest';
+import {
+  buildAgentDiscoveryDisabledResponse,
+  isStorefrontAgentDiscoveryAllowed,
+} from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 import { resolveStorefrontMerchantFromRequest } from '@/lib/storefront-merchant';
 
@@ -25,6 +29,12 @@ export async function GET(request: Request) {
       { error: merchantResolution.error },
       { status: merchantResolution.status }
     );
+  }
+
+  if (!isStorefrontAgentDiscoveryAllowed(merchantResolution.merchant)) {
+    return buildAgentDiscoveryDisabledResponse({
+      contentType: 'application/json',
+    });
   }
 
   const manifest = buildAgentCommerceManifest(

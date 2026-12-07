@@ -5,6 +5,10 @@ import { buildAgentCommerceManifest } from '@/lib/agentic/agent-commerce-manifes
 import { buildBaciPlatformUcpProfile } from '@/lib/agentic/baci-platform-ucp-profile';
 import { buildUcpDiscoveryProfile } from '@/lib/agentic/ucp-discovery-profile';
 import {
+  buildAgentDiscoveryDisabledResponse,
+  isStorefrontAgentDiscoveryAllowed,
+} from '@/lib/storefront-brand-settings';
+import {
   buildRequestBaseUrl,
   getRequestHost,
   stripPort,
@@ -40,6 +44,12 @@ export async function GET(request: Request) {
       { error: merchantResolution.error },
       { status: merchantResolution.status }
     );
+  }
+
+  if (!isStorefrontAgentDiscoveryAllowed(merchantResolution.merchant)) {
+    return buildAgentDiscoveryDisabledResponse({
+      contentType: 'application/json',
+    });
   }
 
   const manifest = buildAgentCommerceManifest(

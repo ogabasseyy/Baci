@@ -760,7 +760,7 @@ describe('GET /api/llm/[...segments]', () => {
 
   /* ------ Error handling ------ */
   describe('error handling', () => {
-    it('returns 404 when handleLlmRequest throws an unhandled error', async () => {
+    it('returns retryable 503 when handleLlmRequest throws an unhandled backend error', async () => {
       getMerchantByIdentifier.mockRejectedValue(new Error('DB error'));
 
       const { GET } = await import('./route');
@@ -769,8 +769,22 @@ describe('GET /api/llm/[...segments]', () => {
         makeParams(['ogabassey'])
       );
 
-      expect(response.status).toBe(404);
-      expect(notFoundMarkdownResponse).toHaveBeenCalled();
+      expect(response.status).toBe(503);
+      expect(unavailableMarkdownResponse).toHaveBeenCalled();
+    });
+
+    it('returns retryable 503 when a cached-data dependency throws a generic error', async () => {
+      getMerchantByIdentifier.mockResolvedValue({ ...baseMerchant });
+      getCachedBlogListing.mockRejectedValueOnce(new Error('Redis timeout'));
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        makeRequest('/api/llm/ogabassey/blog'),
+        makeParams(['ogabassey', 'blog'])
+      );
+
+      expect(response.status).toBe(503);
+      expect(unavailableMarkdownResponse).toHaveBeenCalled();
     });
   });
 });

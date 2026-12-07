@@ -73,7 +73,7 @@ export async function GET(
     }
 
     console.error('[LLM API] Unhandled error', err);
-    return notFound();
+    return unavailable();
   }
 }
 

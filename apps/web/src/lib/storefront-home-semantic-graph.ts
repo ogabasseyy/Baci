@@ -6,6 +6,10 @@ import {
   normalizeStorefrontBaseUrl,
   buildStorefrontEntityId as schemaId,
 } from '@/lib/storefront-entity-id';
+import {
+  isRecord,
+  prioritizeInStockFeaturedList,
+} from '@/lib/storefront-featured-product-order';
 
 const DEFAULT_CATEGORY_LIMIT = 12;
 const DEFAULT_PRODUCT_LINK_LIMIT = 8;
@@ -21,9 +25,6 @@ interface StorefrontHomeSemanticGraphInput {
   products: Product[];
   topicalFocus?: string;
 }
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
 
 function isJsonLdGraphNode(value: unknown): value is JsonLdGraphNode {
   return (
@@ -31,18 +32,14 @@ function isJsonLdGraphNode(value: unknown): value is JsonLdGraphNode {
     (typeof value['@type'] === 'string' || typeof value['@id'] === 'string')
   );
 }
-function stripContext(
-  schema: Record<string, unknown>
-): Record<string, unknown> {
+function stripContext(schema: Record<string, unknown>) {
   const { '@context': _context, ...rest } = schema;
   return rest;
 }
 function storeUrl(baseUrl: string, path = ''): string {
   const normalizedBaseUrl = normalizeStorefrontBaseUrl(baseUrl);
   const normalizedPath = path.trim();
-  if (!normalizedPath || normalizedPath === '/') {
-    return normalizedBaseUrl;
-  }
+  if (!normalizedPath || normalizedPath === '/') return normalizedBaseUrl;
   if (/^https?:\/\//i.test(normalizedPath)) {
     try {
       return new URL(normalizedPath).toString().replace(/\/+$/g, '');
@@ -203,60 +200,6 @@ function buildProductSignificantLinks(input: StorefrontHomeSemanticGraphInput) {
   return input.products
     .slice(0, DEFAULT_PRODUCT_LINK_LIMIT)
     .map((product) => storeUrl(input.baseUrl, getProductUrl(product)));
-}
-
-function isOutOfStockListItem(entry: unknown): boolean {
-  if (!isRecord(entry) || !isRecord(entry.item)) {
-    return false;
-  }
-
-  const offers = entry.item.offers;
-  if (Array.isArray(offers)) {
-    return (
-      offers.length > 0 &&
-      offers.every(
-        (offer) =>
-          isRecord(offer) &&
-          offer.availability === 'https://schema.org/OutOfStock'
-      )
-    );
-  }
-
-  return (
-    isRecord(offers) && offers.availability === 'https://schema.org/OutOfStock'
-  );
-}
-
-function prioritizeInStockFeaturedList(
-  mainEntity: Record<string, unknown>
-): Record<string, unknown> {
-  const items = mainEntity.itemListElement;
-  if (!Array.isArray(items) || items.length < 2) {
-    return mainEntity;
-  }
-
-  const inStock: unknown[] = [];
-  const outOfStock: unknown[] = [];
-  for (const item of items) {
-    if (isOutOfStockListItem(item)) {
-      outOfStock.push(item);
-    } else {
-      inStock.push(item);
-    }
-  }
-
-  if (inStock.length === 0 || outOfStock.length === 0) {
-    return mainEntity;
-  }
-
-  const ordered = [...inStock, ...outOfStock].map((entry, index) =>
-    isRecord(entry) ? { ...entry, position: index + 1 } : entry
-  );
-
-  return {
-    ...mainEntity,
-    itemListElement: ordered,
-  };
 }
 
 function buildCollectionNode(

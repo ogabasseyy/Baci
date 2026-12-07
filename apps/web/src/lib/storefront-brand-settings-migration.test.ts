@@ -34,17 +34,26 @@ function countOccurrences(haystack: string, needle: string): number {
  * 3. No subsequent in-place `pg_get_functiondef` patch migration mutates or
  *    replaces any anchor needle before `TARGET_MIGRATION` executes.
  */
+const CREATE_OR_REPLACE_FUNCTION_PATTERN =
+  /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+(?:["\w]+\.)?"?(\w+)"?\s*\(/gi;
+
+function definesFunction(sql: string, functionName: string): boolean {
+  const target = functionName.toLowerCase();
+  for (const match of sql.matchAll(CREATE_OR_REPLACE_FUNCTION_PATTERN)) {
+    if (match[1]?.toLowerCase() === target) {
+      return true;
+    }
+  }
+  return false;
+}
+
 function assertAnchorsSurviveFullMigrationHistory(
   functionName: string,
   expectedDefinitionFile: string,
   anchors: Array<{ needle: string; expectedCount: number }>
 ) {
-  const createOrReplacePattern = new RegExp(
-    `CREATE\\s+OR\\s+REPLACE\\s+FUNCTION\\s+(?:["\\w]+\\.)?"?${functionName}"?\\s*\\(`,
-    'i'
-  );
   const definitionFiles = PRIOR_MIGRATION_FILES.filter((file) =>
-    createOrReplacePattern.test(readMigration(file))
+    definesFunction(readMigration(file), functionName)
   );
   expect(definitionFiles.at(-1)).toBe(expectedDefinitionFile);
 

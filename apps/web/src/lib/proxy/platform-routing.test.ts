@@ -127,15 +127,32 @@ describe('platform routing stages', () => {
     );
     expect(unsupportedStorefrontRoute).toBeNull();
 
+    for (const platformHtmlPath of [
+      '/about',
+      '/blog/launch-announcement',
+      '/for/electronics',
+      '/products/iphone-15',
+    ]) {
+      const platformHtmlResponse = await runPlatformRoutingStage(
+        new NextRequest(`https://usebaci.com${platformHtmlPath}`, {
+          headers: { accept: 'text/markdown' },
+        }),
+        platformHtmlPath,
+        'usebaci.com',
+        'is-agentic/1.0'
+      );
+      expect(platformHtmlResponse).toBeNull();
+    }
+
     const missingPlatformRequest = new NextRequest(
-      'https://usebaci.com/about/nonexistent',
+      'https://usebaci.com/__nonexistent__/path',
       {
         headers: { accept: 'text/markdown' },
       }
     );
     const missingResponse = await runPlatformRoutingStage(
       missingPlatformRequest,
-      '/about/nonexistent',
+      '/__nonexistent__/path',
       'usebaci.com',
       'is-agentic/1.0'
     );

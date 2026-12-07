@@ -148,13 +148,11 @@ export async function runPlatformRoutingStage(
 
     const segments = pathname.split('/').filter(Boolean);
     const slug = segments[0];
-    if (
-      slug &&
-      segments.length === 1 &&
-      PLATFORM_ROOT_ROUTE_SEGMENTS.has(slug.toLowerCase())
-    ) {
-      // Valid single-segment platform HTML route without a markdown mirror:
-      // serve HTML instead of falsely returning 404.
+    if (slug && PLATFORM_ROOT_ROUTE_SEGMENTS.has(slug.toLowerCase())) {
+      // Valid single- or multi-segment platform HTML route without a markdown
+      // mirror (e.g. /about, /blog/<post>, /for/<audience>, /products/<slug>):
+      // serve HTML (or Next.js's own 404) instead of falsely returning a
+      // markdown 404.
       return null;
     }
 

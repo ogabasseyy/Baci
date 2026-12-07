@@ -298,4 +298,28 @@ describe('GET /.well-known/ucp', () => {
       errorSpy.mockRestore();
     }
   });
+
+  it('returns 404 when the storefront disables allow_agent_discovery', async () => {
+    mockGetMerchantByIdentifier.mockResolvedValue({
+      id: 'merchant-1',
+      business_name: 'Ogabassey',
+      slug: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+      is_published: true,
+      storefront_brand_settings: { allow_agent_discovery: false },
+    });
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://ogabassey.com/.well-known/ucp', {
+        headers: { host: 'ogabassey.com' },
+      })
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      error: 'Agent discovery is disabled for this storefront.',
+    });
+  });
 });

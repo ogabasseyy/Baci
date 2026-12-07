@@ -24,12 +24,13 @@ The agent holds this key with web tools on (see `run.sh` in
 
 ## Recency
 
-Web tools are ON so every review verifies against current official docs
-instead of training memory. The agent determines the repo's stack/versions
-from manifests, checks for deprecated APIs and better modern alternatives,
-and cites sources. A redaction step scrubs common secret patterns from the
-review body before posting (defense in depth, since web access widens
-prompt-injection exfil options).
+Web tools are ON for targeted verification when a finding specifically
+depends on an external framework, library, or API version/deprecation
+that the model is unsure about (avoiding routine web searches on every
+PR to keep token and step usage bounded). Version-sensitive claims still
+require official doc citations. A redaction step scrubs common secret
+patterns from the review body before posting (defense in depth, since
+web access widens prompt-injection exfil options).
 
 Model selection defaults to the Muse CLI default. Setting the optional
 repo variable MUSE_MODEL overrides it (run.sh passes `--model` when set).

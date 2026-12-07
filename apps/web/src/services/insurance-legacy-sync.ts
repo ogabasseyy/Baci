@@ -30,7 +30,12 @@ export interface LegacySyncSummary {
   updated: number;
   matchedCustomers: number;
   unmatched: number;
+  totalAvailable: number;
+  truncated: boolean;
 }
+
+const MAX_LEGACY_SYNC_PAGES = 100;
+const LEGACY_SYNC_PAGE_SIZE = 50;
 
 async function assertAuthorizedLegacySyncMerchant(
   supabase: SupabaseClient,
@@ -122,17 +127,38 @@ export async function syncLegacyMyCoverPolicies(
   }
 
   const allPolicies: RawPolicyRecord[] = [];
-  for (let page = 1; page <= 20; page++) {
+  let totalAvailable = 0;
+  let hitPageCap = false;
+  for (let page = 1; page <= MAX_LEGACY_SYNC_PAGES; page++) {
     const res = await myCover.listPolicies({
       is_active: true,
       page,
-      limit: 50,
+      limit: LEGACY_SYNC_PAGE_SIZE,
     });
     const batch = (res.policies ?? []) as RawPolicyRecord[];
+    totalAvailable = Math.max(totalAvailable, Number(res.total_result) || 0);
     allPolicies.push(...batch);
-    if (batch.length < 50 || allPolicies.length >= (res.total_result || 0)) {
+    if (
+      batch.length < LEGACY_SYNC_PAGE_SIZE ||
+      (totalAvailable > 0 && allPolicies.length >= totalAvailable)
+    ) {
       break;
     }
+    if (page === MAX_LEGACY_SYNC_PAGES) {
+      hitPageCap = true;
+    }
+  }
+
+  const truncated =
+    hitPageCap && (totalAvailable === 0 || allPolicies.length < totalAvailable);
+  if (truncated) {
+    logger.warn({
+      message: 'MyCover legacy policy sync reached pagination safety cap',
+      fetched: allPolicies.length,
+      totalAvailable,
+      maxPages: MAX_LEGACY_SYNC_PAGES,
+      merchantId,
+    });
   }
 
   const summary: LegacySyncSummary = {
@@ -141,6 +167,8 @@ export async function syncLegacyMyCoverPolicies(
     updated: 0,
     matchedCustomers: 0,
     unmatched: 0,
+    totalAvailable: Math.max(totalAvailable, allPolicies.length),
+    truncated,
   };
 
   for (const policy of allPolicies) {

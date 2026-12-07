@@ -24,12 +24,10 @@ import {
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
-import { useAuthStore } from '@/stores/auth-store';
 
 export default function AssuranceHubScreen() {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
-  const user = useAuthStore((s) => s.user);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -98,11 +96,13 @@ export default function AssuranceHubScreen() {
       setWebFlow({ url: safeUrl, title: 'Report Damage / File a Claim' });
       return;
     }
-    const bridgeUrl = buildSdkClaimBridgeUrl({
-      productId: policy.mycoverProductId,
-      policyNumber: policy.policyNumber,
-      email: user?.email,
-    });
+    const bridgeUrl = buildSdkClaimBridgeUrl(policy.sdkClaimToken);
+    if (!bridgeUrl) {
+      setError(
+        'Claim window is temporarily unavailable. Please pull to refresh.'
+      );
+      return;
+    }
     setWebFlow({ url: bridgeUrl, title: 'File a Claim' });
   };
 

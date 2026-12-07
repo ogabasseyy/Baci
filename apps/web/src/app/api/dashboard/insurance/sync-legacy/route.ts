@@ -1,9 +1,11 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import {
-  authenticateApiRequest,
-  getMerchantIdForApiUser,
-} from '@/lib/api-auth';
+import { authenticateApiRequest } from '@/lib/api-auth';
+import { hasPermission } from '@/lib/api-permissions';
 import { checkCsrfProtection } from '@/lib/csrf';
+import {
+  getMerchantForApiRequest,
+  toUserAccess,
+} from '@/lib/get-merchant-for-api-request';
 import { logger } from '@/lib/logger';
 import {
   LegacySyncUnauthorizedError,
@@ -22,15 +24,26 @@ export async function POST(request: NextRequest) {
       return response as NextResponse;
     }
 
-    const merchantId = await getMerchantIdForApiUser(auth.supabase);
-    if (!merchantId) {
+    const merchantContext = await getMerchantForApiRequest(
+      auth.supabase,
+      auth.user.id
+    );
+    if (!merchantContext) {
       return NextResponse.json(
         { error: 'Merchant not found' },
         { status: 403 }
       );
     }
 
-    const summary = await syncLegacyMyCoverPolicies(auth.supabase, merchantId);
+    const access = toUserAccess(merchantContext);
+    if (!hasPermission(access, 'orders', 'edit')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+
+    const summary = await syncLegacyMyCoverPolicies(
+      auth.supabase,
+      merchantContext.merchantId
+    );
     return NextResponse.json({ success: true, summary });
   } catch (error) {
     if (error instanceof LegacySyncUnauthorizedError) {

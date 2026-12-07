@@ -180,15 +180,11 @@ describe('assurance-api', () => {
     ).rejects.toThrow('Date of birth is required');
   });
 
-  it('builds the SDK claim bridge URL with optional query parameters', () => {
-    expect(
-      buildSdkClaimBridgeUrl({
-        productId: 'pid-1',
-        policyNumber: 'MC-77',
-        email: 'ada@example.com',
-      })
-    ).toBe(
-      'https://usebaci.com/insurance/sdk-claim?pid=pid-1&policyNumber=MC-77&email=ada%40example.com'
+  it('builds the SDK claim bridge URL from a signed token and rejects empty tokens', () => {
+    expect(buildSdkClaimBridgeUrl('signed-token-123')).toBe(
+      'https://usebaci.com/insurance/sdk-claim?token=signed-token-123'
     );
+    expect(buildSdkClaimBridgeUrl('   ')).toBeNull();
+    expect(buildSdkClaimBridgeUrl(null)).toBeNull();
   });
 });

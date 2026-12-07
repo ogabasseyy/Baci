@@ -1,9 +1,11 @@
-import { createHmac } from 'node:crypto';
+import { createHmac, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
   createInsuranceActivationServerProof,
   INSURANCE_ACTIVATION_SERVER_PROOF_VERSION,
 } from './activation-server-proof';
+
+const testSecret = randomBytes(32).toString('hex');
 
 describe('createInsuranceActivationServerProof', () => {
   it('signs canonical Option B finalization payloads with SHA-256 HMAC', () => {
@@ -21,7 +23,7 @@ describe('createInsuranceActivationServerProof', () => {
       policyExpiryDate: '2027-12-01T10:15:30.000Z',
       certificateUrl: 'https://mycover.ai/cert.pdf',
       issuedAt: '2026-12-07T12:00:00.000Z',
-      secret: 'test-service-secret',
+      secret: testSecret,
     });
 
     const expectedCanonical = [
@@ -45,7 +47,7 @@ describe('createInsuranceActivationServerProof', () => {
     expect(proof).toEqual({
       version: INSURANCE_ACTIVATION_SERVER_PROOF_VERSION,
       issued_at: '2026-12-07T12:00:00.000Z',
-      signature: createHmac('sha256', 'test-service-secret')
+      signature: createHmac('sha256', testSecret)
         .update(expectedCanonical)
         .digest('hex'),
     });
@@ -59,7 +61,7 @@ describe('createInsuranceActivationServerProof', () => {
       premiumAmount: 0,
       failureReason: 'Validation failed',
       issuedAt: '2026-12-07T12:00:00.000Z',
-      secret: 'test-service-secret',
+      secret: testSecret,
     });
 
     const expectedCanonical = [
@@ -81,9 +83,7 @@ describe('createInsuranceActivationServerProof', () => {
     ].join('\n');
 
     expect(proof.signature).toBe(
-      createHmac('sha256', 'test-service-secret')
-        .update(expectedCanonical)
-        .digest('hex')
+      createHmac('sha256', testSecret).update(expectedCanonical).digest('hex')
     );
   });
 });

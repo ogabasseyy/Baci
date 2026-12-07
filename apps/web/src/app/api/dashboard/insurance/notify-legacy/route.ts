@@ -1,10 +1,12 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { env } from '@/env';
-import {
-  authenticateApiRequest,
-  getMerchantIdForApiUser,
-} from '@/lib/api-auth';
+import { authenticateApiRequest } from '@/lib/api-auth';
+import { hasPermission } from '@/lib/api-permissions';
 import { checkCsrfProtection } from '@/lib/csrf';
+import {
+  getMerchantForApiRequest,
+  toUserAccess,
+} from '@/lib/get-merchant-for-api-request';
 import { logger } from '@/lib/logger';
 import {
   PAID_ORDER_EMAIL_FALLBACK_ROOT_DOMAIN,
@@ -24,13 +26,22 @@ export async function POST(request: NextRequest) {
       return response as NextResponse;
     }
 
-    const merchantId = await getMerchantIdForApiUser(auth.supabase);
-    if (!merchantId) {
+    const merchantContext = await getMerchantForApiRequest(
+      auth.supabase,
+      auth.user.id
+    );
+    if (!merchantContext) {
       return NextResponse.json(
         { error: 'Merchant not found' },
         { status: 403 }
       );
     }
+
+    const access = toUserAccess(merchantContext);
+    if (!hasPermission(access, 'orders', 'edit')) {
+      return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
+    }
+    const merchantId = merchantContext.merchantId;
 
     const { data: merchant, error: merchantError } = await auth.supabase
       .from('merchants')

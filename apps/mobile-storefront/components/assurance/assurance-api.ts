@@ -27,6 +27,7 @@ export interface CustomerAssurancePolicy {
   inspectionStatus: string | null;
   activationFailureReason: string | null;
   orderDelivered: boolean;
+  sdkClaimToken?: string | null;
 }
 
 export interface ActivatableAssuranceItem {
@@ -90,7 +91,7 @@ export interface ActivateAssuranceResult {
   alreadyExisted: boolean;
 }
 
-function getBaseUrl(): string {
+export function getAssuranceApiBaseUrl(): string {
   return (EXPO_PUBLIC_API_URL || 'https://usebaci.com').replace(/\/$/, '');
 }
 
@@ -108,10 +109,13 @@ async function getAuthHeaders(): Promise<Record<string, string>> {
 
 export async function fetchCustomerAssurancePolicies(): Promise<AssurancePoliciesResponse> {
   const headers = await getAuthHeaders();
-  const response = await fetch(`${getBaseUrl()}/api/insurance/policies`, {
-    method: 'GET',
-    headers,
-  });
+  const response = await fetch(
+    `${getAssuranceApiBaseUrl()}/api/insurance/policies`,
+    {
+      method: 'GET',
+      headers,
+    }
+  );
   const json = (await response.json()) as AssurancePoliciesResponse & {
     error?: string;
   };
@@ -128,7 +132,7 @@ export async function fetchOrderAssuranceSummary(
 ): Promise<OrderAssuranceResponse> {
   const headers = await getAuthHeaders();
   const response = await fetch(
-    `${getBaseUrl()}/api/insurance/policy/${encodeURIComponent(orderId)}`,
+    `${getAssuranceApiBaseUrl()}/api/insurance/policy/${encodeURIComponent(orderId)}`,
     {
       method: 'GET',
       headers,
@@ -147,7 +151,7 @@ export async function activateCustomerAssurance(
   payload: ActivateAssurancePayload
 ): Promise<ActivateAssuranceResult> {
   const authHeaders = await getAuthHeaders();
-  const url = `${getBaseUrl()}/api/insurance/activate`;
+  const url = `${getAssuranceApiBaseUrl()}/api/insurance/activate`;
 
   let body: BodyInit;
   const headers: Record<string, string> = { ...authHeaders };
@@ -204,16 +208,10 @@ export async function activateCustomerAssurance(
   return json;
 }
 
-export function buildSdkClaimBridgeUrl(params: {
-  productId?: string | null;
-  policyNumber?: string | null;
-  email?: string | null;
-}): string {
-  const qs = new URLSearchParams();
-  if (params.productId?.trim()) qs.set('pid', params.productId.trim());
-  if (params.policyNumber?.trim()) {
-    qs.set('policyNumber', params.policyNumber.trim());
-  }
-  if (params.email?.trim()) qs.set('email', params.email.trim());
-  return `${getBaseUrl()}/insurance/sdk-claim?${qs.toString()}`;
+export function buildSdkClaimBridgeUrl(
+  token: string | null | undefined
+): string | null {
+  const trimmed = token?.trim();
+  if (!trimmed) return null;
+  return `${getAssuranceApiBaseUrl()}/insurance/sdk-claim?token=${encodeURIComponent(trimmed)}`;
 }

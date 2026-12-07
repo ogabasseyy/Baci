@@ -1,8 +1,9 @@
 import {
-  getAssuranceMinOrderValue,
+  GADGET_COVER_V2_MIN_VALUE_NGN,
   inferDeviceMakeFromItem,
   inferDeviceTypeFromItem,
   isLaptopAssuranceItem,
+  LAPTOP_COVER_BASIC_MIN_VALUE_NGN,
   normalizeReceiptFulfillmentDetails,
   resolveAssuranceMyCoverProductId,
   resolveReceiptItemFulfillmentDetails,
@@ -146,8 +147,28 @@ export async function prepareInsuranceActivation(
     category: product?.category ?? null,
     price: item.price,
   };
+  const inferredType = inferDeviceTypeFromItem(itemMeta);
+  if (
+    (inferredType === 'Phone' || inferredType === 'Laptop') &&
+    input.deviceType &&
+    input.deviceType !== inferredType
+  ) {
+    throw new InsuranceActivationError(
+      `Device type mismatch: purchased item is classified as ${inferredType}.`,
+      400,
+      'DEVICE_TYPE_MISMATCH'
+    );
+  }
+  const resolvedDeviceType =
+    inferredType === 'Laptop' || inferredType === 'Phone'
+      ? inferredType
+      : (input.deviceType ?? 'Others');
+  const isLaptop =
+    resolvedDeviceType === 'Laptop' || isLaptopAssuranceItem(itemMeta);
   const insuredValue = Number(item.price);
-  const minValue = getAssuranceMinOrderValue(itemMeta);
+  const minValue = isLaptop
+    ? LAPTOP_COVER_BASIC_MIN_VALUE_NGN
+    : GADGET_COVER_V2_MIN_VALUE_NGN;
   if (!Number.isFinite(insuredValue) || insuredValue < minValue) {
     throw new InsuranceActivationError(
       `Item value must be at least NGN ${minValue.toLocaleString('en-NG')} for Ogabassey Assurance.`,
@@ -156,8 +177,6 @@ export async function prepareInsuranceActivation(
     );
   }
 
-  const isLaptop =
-    input.deviceType === 'Laptop' || isLaptopAssuranceItem(itemMeta);
   const productId = resolveAssuranceMyCoverProductId({
     isLaptop,
     insuredValue,
@@ -208,14 +227,6 @@ export async function prepareInsuranceActivation(
     );
   }
 
-  const inferredType = inferDeviceTypeFromItem(itemMeta);
-  const resolvedDeviceType =
-    input.deviceType ??
-    (inferredType === 'Laptop'
-      ? 'Laptop'
-      : inferredType === 'Phone'
-        ? 'Phone'
-        : 'Others');
   const resolvedMake =
     input.deviceMake?.trim() ||
     product?.brand?.trim() ||

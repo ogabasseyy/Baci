@@ -1,4 +1,7 @@
-import { normalizeInsuranceFlowUrl } from '@baci/shared';
+import {
+  normalizeInsuranceCertificateUrl,
+  normalizeInsuranceFlowUrl,
+} from '@baci/shared';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useState } from 'react';
 import {
@@ -13,6 +16,52 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { WebView, type WebViewMessageEvent } from 'react-native-webview';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
+import { getAssuranceApiBaseUrl } from './assurance-api';
+
+const SDK_CLAIM_BRIDGE_PATH = '/insurance/sdk-claim';
+
+/**
+ * Validates URLs opened in the customer assurance WebView:
+ * - Hosted MyCover claim/inspection URLs
+ * - Verified MyCover/S3 certificate URLs
+ * - Exact configured API origin `/insurance/sdk-claim?token=...` bridge URLs
+ */
+export function normalizeAssuranceWebViewUrl(
+  url: string | null | undefined
+): string | null {
+  const flowUrl = normalizeInsuranceFlowUrl(url);
+  if (flowUrl) return flowUrl;
+
+  const certUrl = normalizeInsuranceCertificateUrl(url);
+  if (certUrl) return certUrl;
+
+  if (typeof url !== 'string') return null;
+  const candidate = url.trim();
+  if (!candidate) return null;
+
+  try {
+    const parsed = new URL(candidate);
+    const apiBase = new URL(getAssuranceApiBaseUrl());
+    const allowedProtocol =
+      parsed.protocol === 'https:' ||
+      (apiBase.protocol === 'http:' &&
+        parsed.protocol === 'http:' &&
+        (apiBase.hostname === 'localhost' || apiBase.hostname === '127.0.0.1'));
+
+    if (
+      allowedProtocol &&
+      parsed.origin === apiBase.origin &&
+      parsed.pathname === SDK_CLAIM_BRIDGE_PATH &&
+      parsed.searchParams.get('token')?.trim()
+    ) {
+      return parsed.toString();
+    }
+  } catch {
+    return null;
+  }
+
+  return null;
+}
 
 interface AssuranceFlowWebViewModalProps {
   visible: boolean;
@@ -33,7 +82,7 @@ export function AssuranceFlowWebViewModal({
   const colors = Colors[colorScheme ?? 'light'];
   const [loading, setLoading] = useState(true);
 
-  const safeUrl = normalizeInsuranceFlowUrl(url);
+  const safeUrl = normalizeAssuranceWebViewUrl(url);
   if (!safeUrl) return null;
 
   const handleMessage = (event: WebViewMessageEvent) => {

@@ -1522,4 +1522,11 @@ describe('recovery-code env', () => {
       token: 'pv-secret',
     });
   });
+
+  it('prefers INSURANCE_SDK_CLAIM_TOKEN_SECRET over service-role fallback', async () => {
+    vi.stubEnv('INSURANCE_SDK_CLAIM_TOKEN_SECRET', 'custom-claim-token-secret');
+    const { getInsuranceSdkClaimSecret } = await loadEnvModule();
+
+    expect(getInsuranceSdkClaimSecret()).toBe('custom-claim-token-secret');
+  });
 });

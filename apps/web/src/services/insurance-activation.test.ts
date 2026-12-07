@@ -560,4 +560,71 @@ describe('activateOrderInsuranceForCustomer', () => {
       })
     ).rejects.toMatchObject({ code: 'FINALIZE_FAILED' });
   });
+
+  it('rejects client deviceType overrides that conflict with server-classified phone or laptop items', async () => {
+    const { supabase: phoneSupabase, rpcMock: phoneRpcMock } =
+      createSupabaseMock({
+        order: deliveredOrder,
+        product: {
+          id: PRODUCT_ID,
+          name: 'iPhone 16 Pro Max',
+          brand: 'Apple',
+          category: 'Smartphones',
+          color: 'Black',
+          images: [],
+        },
+      });
+
+    await expect(
+      activateOrderInsuranceForCustomer({
+        supabase: phoneSupabase,
+        input: {
+          orderId: ORDER_ID,
+          orderItemId: ITEM_ID,
+          gender: 'Male',
+          dateOfBirth: '1995-05-10',
+          deviceType: 'Laptop',
+          serialNumber: 'C02YM1234567',
+        },
+      })
+    ).rejects.toMatchObject({ code: 'DEVICE_TYPE_MISMATCH', status: 400 });
+    expect(phoneRpcMock).not.toHaveBeenCalled();
+
+    const { supabase: laptopSupabase, rpcMock: laptopRpcMock } =
+      createSupabaseMock({
+        order: {
+          ...deliveredOrder,
+          order_items: [
+            {
+              ...deliveredOrder.order_items[0],
+              name: 'MacBook Air M3',
+              price: 1_500_000,
+            },
+          ],
+        },
+        product: {
+          id: PRODUCT_ID,
+          name: 'MacBook Air M3',
+          brand: 'Apple',
+          category: 'Laptops',
+          color: 'Silver',
+          images: [],
+        },
+      });
+
+    await expect(
+      activateOrderInsuranceForCustomer({
+        supabase: laptopSupabase,
+        input: {
+          orderId: ORDER_ID,
+          orderItemId: ITEM_ID,
+          gender: 'Female',
+          dateOfBirth: '1992-01-20',
+          deviceType: 'Phone',
+          imei: '356938035643809',
+        },
+      })
+    ).rejects.toMatchObject({ code: 'DEVICE_TYPE_MISMATCH', status: 400 });
+    expect(laptopRpcMock).not.toHaveBeenCalled();
+  });
 });

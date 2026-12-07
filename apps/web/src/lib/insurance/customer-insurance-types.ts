@@ -5,6 +5,7 @@ export interface InsurancePolicyDbRow {
   created_at?: string | null;
   mycover_policy_number: string | null;
   mycover_product_id?: string | null;
+  customer_email?: string | null;
   status: string | null;
   source?: string | null;
   policy_start_date: string | null;
@@ -51,6 +52,7 @@ export interface CustomerInsurancePolicyDto {
   inspectionStatus: string | null;
   activationFailureReason: string | null;
   orderDelivered: boolean;
+  sdkClaimToken?: string | null;
 }
 
 export interface ActivatableAssuranceItemDto {

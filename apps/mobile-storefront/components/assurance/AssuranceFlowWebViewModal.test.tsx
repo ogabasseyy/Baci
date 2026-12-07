@@ -7,6 +7,10 @@ const mockWebViewProps: Array<{
   onMessage?: (event: { nativeEvent: { data: string } }) => void;
 }> = [];
 
+jest.mock('@/env', () => ({
+  EXPO_PUBLIC_API_URL: 'https://usebaci.com',
+}));
+
 jest.mock('@/components/useColorScheme', () => ({
   useColorScheme: () => 'light',
 }));
@@ -25,7 +29,11 @@ jest.mock('react-native-webview', () => ({
   },
 }));
 
-import { AssuranceFlowWebViewModal } from './AssuranceFlowWebViewModal';
+import {
+  AssuranceFlowWebViewModal,
+  normalizeAssuranceWebViewUrl,
+} from './AssuranceFlowWebViewModal';
+import { buildSdkClaimBridgeUrl } from './assurance-api';
 
 describe('AssuranceFlowWebViewModal', () => {
   it('renders safe HTTPS MyCover URLs and wires close + claim_completed callbacks', () => {
@@ -60,8 +68,41 @@ describe('AssuranceFlowWebViewModal', () => {
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 
-  it('refuses unsafe non-HTTPS / untrusted URLs', () => {
+  it('renders the app SDK claim bridge URL built by buildSdkClaimBridgeUrl and S3 certificate URLs', () => {
     mockWebViewProps.length = 0;
+    const bridgeUrl = buildSdkClaimBridgeUrl('signed-claim-token-123');
+    expect(bridgeUrl).toBe(
+      'https://usebaci.com/insurance/sdk-claim?token=signed-claim-token-123'
+    );
+
+    render(
+      <AssuranceFlowWebViewModal
+        visible
+        url={bridgeUrl}
+        title="File a Claim"
+        onClose={jest.fn()}
+      />
+    );
+
+    expect(mockWebViewProps[0]?.source?.uri).toBe(bridgeUrl);
+
+    const s3CertUrl =
+      'https://s3.eu-west-2.amazonaws.com/covergenius/production/cert-1.pdf';
+    expect(normalizeAssuranceWebViewUrl(s3CertUrl)).toBe(s3CertUrl);
+  });
+
+  it('refuses unsafe hosts, wrong API paths, and tokenless bridge URLs', () => {
+    mockWebViewProps.length = 0;
+
+    expect(
+      normalizeAssuranceWebViewUrl('https://evil.example.com/phish')
+    ).toBeNull();
+    expect(
+      normalizeAssuranceWebViewUrl('https://usebaci.com/other')
+    ).toBeNull();
+    expect(
+      normalizeAssuranceWebViewUrl('https://usebaci.com/insurance/sdk-claim')
+    ).toBeNull();
 
     render(
       <AssuranceFlowWebViewModal

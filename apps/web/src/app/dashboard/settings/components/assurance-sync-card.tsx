@@ -44,14 +44,26 @@ export function AssuranceSyncCard({
           updated: number;
           matchedCustomers: number;
           unmatched: number;
+          totalAvailable?: number;
+          truncated?: boolean;
         };
       };
       if (!res.ok || !json.summary) {
         throw new Error(json.error || 'Failed to sync policies.');
       }
-      const { fetched, imported, updated, matchedCustomers } = json.summary;
+      const {
+        fetched,
+        imported,
+        updated,
+        matchedCustomers,
+        totalAvailable,
+        truncated,
+      } = json.summary;
+      const truncationNotice = truncated
+        ? ` Sync reached page limit (${fetched} of ${totalAvailable ?? fetched}+ total); more policies remain on MyCover.`
+        : '';
       setStatusMessage(
-        `Synced ${fetched} active policy(s): ${imported} imported (${matchedCustomers} linked to customers), ${updated} updated.`
+        `Synced ${fetched} active policy(s): ${imported} imported (${matchedCustomers} linked to customers), ${updated} updated.${truncationNotice}`
       );
     } catch (err) {
       setErrorMessage(

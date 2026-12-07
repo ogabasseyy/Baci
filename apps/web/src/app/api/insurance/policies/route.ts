@@ -1,5 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getMyCoverPublicKey, isMyCoverTestMode } from '@/env';
+import {
+  getMyCoverGadgetProductId,
+  getMyCoverPublicKey,
+  isMyCoverTestMode,
+} from '@/env';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import {
   buildActivatableAssuranceItems,
@@ -9,10 +13,11 @@ import {
   loadProductAssuranceMetadata,
   mapPolicyToCustomerDto,
 } from '@/lib/insurance/customer-insurance-data';
+import { signSdkClaimToken } from '@/lib/insurance/sdk-claim-token';
 import { logger } from '@/lib/logger';
 
 const POLICY_SELECT_COLUMNS =
-  'id, order_id, order_item_id, created_at, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, activation_failure_reason';
+  'id, order_id, order_item_id, created_at, customer_email, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, activation_failure_reason';
 
 export async function GET(request: NextRequest) {
   try {
@@ -166,11 +171,21 @@ export async function GET(request: NextRequest) {
       const orderMeta = policy.order_id
         ? orderMetaById.get(policy.order_id)
         : undefined;
+      const statusLower = String(policy.status ?? '').toLowerCase();
+      const canClaim = statusLower !== 'expired' && statusLower !== 'failed';
+      const sdkClaimToken = canClaim
+        ? signSdkClaimToken({
+            productId: policy.mycover_product_id || getMyCoverGadgetProductId(),
+            policyNumber: policy.mycover_policy_number,
+            email: policy.customer_email || user.email || null,
+          })
+        : null;
       return mapPolicyToCustomerDto(policy, {
         orderDelivered: policy.order_id
           ? (orderMeta?.delivered ?? false)
           : true,
         orderNumber: orderMeta?.orderNumber ?? null,
+        sdkClaimToken,
       });
     });
 

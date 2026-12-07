@@ -4,25 +4,40 @@ import { AssuranceFlowWebViewModal } from '@/components/assurance/AssuranceFlowW
 import {
   type ActivatableAssuranceItem,
   buildSdkClaimBridgeUrl,
+  fetchOrderAssuranceSummary,
 } from '@/components/assurance/assurance-api';
 import type { OrderDetails } from './OrderDetailsScreen.types';
 import { resolveOrderActivatableItem } from './order-details-data';
 
-export function createOrderSdkClaimWebFlow(
-  policy?: {
-    mycover_product_id?: string | null;
-    mycover_policy_number?: string | null;
-  } | null,
-  email?: string | null
-): { url: string; title: string } {
-  return {
-    url: buildSdkClaimBridgeUrl({
-      productId: policy?.mycover_product_id,
-      policyNumber: policy?.mycover_policy_number,
-      email,
-    }),
-    title: 'Report Damage / Claim',
-  };
+export async function openOrderSdkClaimWebFlow(
+  orderId: string,
+  onOpen: (flow: { url: string; title: string }) => void
+) {
+  try {
+    const summary = await fetchOrderAssuranceSummary(orderId);
+    const policy = summary.policies?.[0];
+    const url =
+      policy?.claimLink?.trim() ||
+      buildSdkClaimBridgeUrl(policy?.sdkClaimToken);
+    if (!url) {
+      Alert.alert(
+        'Ogabassey Assurance',
+        'Claim window is unavailable right now. Please contact support.'
+      );
+      return;
+    }
+    onOpen({
+      url,
+      title: 'Report Damage / Claim',
+    });
+  } catch (err) {
+    Alert.alert(
+      'Ogabassey Assurance',
+      err instanceof Error
+        ? err.message
+        : 'Unable to open your claim window right now.'
+    );
+  }
 }
 
 export async function promptOrderAssuranceActivation(

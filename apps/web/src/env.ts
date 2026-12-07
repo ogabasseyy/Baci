@@ -288,6 +288,7 @@ const serverSchema = z
     MYCOVER_GADGET_PRODUCT_ID: z.string().optional(),
     MYCOVER_LAPTOP_PRODUCT_ID: z.string().optional(),
     MYCOVER_AUTHORIZED_MERCHANT_ID: z.string().optional(),
+    INSURANCE_SDK_CLAIM_TOKEN_SECRET: z.string().min(16).optional(),
     PIGGYVEST_SECRET_KEY: z.string().optional(),
     CRON_SECRET: z.string().optional(),
     INTERNAL_API_SECRET: z.string().optional(),
@@ -786,6 +787,8 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
         MYCOVER_LAPTOP_PRODUCT_ID: process.env.MYCOVER_LAPTOP_PRODUCT_ID,
         MYCOVER_AUTHORIZED_MERCHANT_ID:
           process.env.MYCOVER_AUTHORIZED_MERCHANT_ID,
+        INSURANCE_SDK_CLAIM_TOKEN_SECRET:
+          process.env.INSURANCE_SDK_CLAIM_TOKEN_SECRET,
         PIGGYVEST_SECRET_KEY: process.env.PIGGYVEST_SECRET_KEY,
         CRON_SECRET: process.env.CRON_SECRET,
         ASC_API_KEY_ID: process.env.ASC_API_KEY_ID,
@@ -1629,6 +1632,20 @@ export const getMyCoverAuthorizedMerchantId = (): string | undefined => {
     process.env.MYCOVER_AUTHORIZED_MERCHANT_ID?.trim() ||
     env?.MYCOVER_AUTHORIZED_MERCHANT_ID?.trim() ||
     undefined
+  );
+};
+
+export const getInsuranceSdkClaimSecret = (): string | null => {
+  if (typeof window !== 'undefined')
+    throw new Error(
+      'INSURANCE_SDK_CLAIM_TOKEN_SECRET cannot be accessed on the client'
+    );
+  return (
+    process.env.INSURANCE_SDK_CLAIM_TOKEN_SECRET?.trim() ||
+    env?.INSURANCE_SDK_CLAIM_TOKEN_SECRET?.trim() ||
+    process.env.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    env?.SUPABASE_SERVICE_ROLE_KEY?.trim() ||
+    null
   );
 };
 

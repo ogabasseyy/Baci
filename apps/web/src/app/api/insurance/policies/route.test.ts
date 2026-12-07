@@ -1,7 +1,8 @@
 // @vitest-environment node
 
+import { randomBytes } from 'node:crypto';
 import type { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockAuthenticateApiRequest = vi.fn();
 vi.mock('@/lib/api-auth', () => ({
@@ -13,11 +14,16 @@ vi.mock('@/lib/logger', () => ({
   logger: { warn: vi.fn(), error: vi.fn(), info: vi.fn() },
 }));
 
+import { verifySdkClaimToken } from '@/lib/insurance/sdk-claim-token';
 import { GET } from './route';
 
 describe('GET /api/insurance/policies', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('returns 401 when unauthenticated', async () => {
@@ -200,8 +206,11 @@ describe('GET /api/insurance/policies', () => {
       };
     });
 
+    const claimSecret = randomBytes(32).toString('hex');
+    vi.stubEnv('INSURANCE_SDK_CLAIM_TOKEN_SECRET', claimSecret);
+
     mockAuthenticateApiRequest.mockResolvedValue({
-      user: { id: 'user-1' },
+      user: { id: 'user-1', email: 'ada@example.com' },
       supabase: { rpc: rpcMock, from: fromMock },
       error: null,
     });
@@ -229,6 +238,11 @@ describe('GET /api/insurance/policies', () => {
       'pol-legacy-1',
     ]);
     expect(body.policies[0].orderDelivered).toBe(true);
+    expect(verifySdkClaimToken(body.policies[0].sdkClaimToken)).toEqual({
+      productId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+      policyNumber: 'MCA-ORDER-2',
+      email: 'ada@example.com',
+    });
     expect(body.policies[1].source).toBe('mycover_import');
     expect(body.policies[1].orderDelivered).toBe(true);
     expect(body.activatableItems).toHaveLength(1);

@@ -1,11 +1,14 @@
+import { randomBytes } from 'node:crypto';
 import { render, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   sdkClaimClient: vi.fn(),
+  secret: '',
 }));
 
 vi.mock('@/env', () => ({
+  getInsuranceSdkClaimSecret: () => mocks.secret || null,
   getMyCoverGadgetProductId: () => 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
   getMyCoverLaptopProductId: () => '5776bfc5-a387-4980-8ca4-708c0f083314',
   getMyCoverPublicKey: () => 'mc_pk_test_123',
@@ -22,62 +25,60 @@ vi.mock('./sdk-claim-client', () => ({
     return (
       <div data-testid="sdk-claim-client">
         {props.productId
-          ? `pid:${props.productId}`
+          ? `pid:${props.productId}|${props.policyNumber ?? ''}|${props.email ?? ''}`
           : 'Claim Window Unavailable'}
       </div>
     );
   },
 }));
 
-import { resolveAllowedProductId, SdkClaimContent } from './sdk-claim-content';
+import { signSdkClaimToken } from '@/lib/insurance/sdk-claim-token';
+import { SdkClaimContent } from './sdk-claim-content';
 
 describe('SdkClaimPage', () => {
-  it('defaults to configured gadget product id when pid is omitted', async () => {
-    mocks.sdkClaimClient.mockClear();
-    expect(resolveAllowedProductId(undefined)).toBe(
-      'eec0711c-1e4a-453b-a26c-2726e0a1a7cc'
-    );
+  afterEach(() => {
+    mocks.secret = '';
+  });
+
+  it('launches only when presented with a valid signed claim token', async () => {
+    mocks.secret = randomBytes(32).toString('hex');
+    const token = signSdkClaimToken({
+      productId: '5776bfc5-a387-4980-8ca4-708c0f083314',
+      policyNumber: 'POL-1',
+      email: 'ada@example.com',
+    });
 
     render(
       await SdkClaimContent({
-        searchParams: Promise.resolve({ policyNumber: 'POL-1' }),
+        searchParams: Promise.resolve({ token: token ?? undefined }),
       })
     );
 
     expect(
-      screen.getByText('pid:eec0711c-1e4a-453b-a26c-2726e0a1a7cc')
+      screen.getByText(
+        'pid:5776bfc5-a387-4980-8ca4-708c0f083314|POL-1|ada@example.com'
+      )
     ).toBeInTheDocument();
   });
 
-  it('allows configured laptop product id', async () => {
-    mocks.sdkClaimClient.mockClear();
+  it('renders Claim Window Unavailable when token is missing, tampered, or expired', async () => {
+    mocks.secret = randomBytes(32).toString('hex');
     render(
       await SdkClaimContent({
-        searchParams: Promise.resolve({
-          pid: '5776bfc5-a387-4980-8ca4-708c0f083314',
-        }),
+        searchParams: Promise.resolve({}),
       })
     );
-
-    expect(
-      screen.getByText('pid:5776bfc5-a387-4980-8ca4-708c0f083314')
-    ).toBeInTheDocument();
-  });
-
-  it('rejects unconfigured pid query parameters', async () => {
-    mocks.sdkClaimClient.mockClear();
-    expect(
-      resolveAllowedProductId('00000000-0000-4000-8000-000000000000')
-    ).toBeNull();
-
-    render(
-      await SdkClaimContent({
-        searchParams: Promise.resolve({
-          pid: '00000000-0000-4000-8000-000000000000',
-        }),
-      })
-    );
-
     expect(screen.getByText('Claim Window Unavailable')).toBeInTheDocument();
+
+    const expiredToken = signSdkClaimToken(
+      { productId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc' },
+      { nowMs: Date.now() - 3_600_000, ttlSeconds: 60 }
+    );
+    render(
+      await SdkClaimContent({
+        searchParams: Promise.resolve({ token: expiredToken ?? undefined }),
+      })
+    );
+    expect(screen.getAllByText('Claim Window Unavailable')).toHaveLength(2);
   });
 });

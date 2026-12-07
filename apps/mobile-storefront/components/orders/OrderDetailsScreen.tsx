@@ -6,8 +6,8 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import type { ActivatableAssuranceItem } from '@/components/assurance/assurance-api';
 import { OrderDetailsActionsCard } from '@/components/orders/OrderDetailsActionsCard';
 import {
-  createOrderSdkClaimWebFlow,
   OrderDetailsAssuranceModals,
+  openOrderSdkClaimWebFlow,
   promptOrderAssuranceActivation,
 } from '@/components/orders/OrderDetailsAssuranceModals';
 import { OrderDetailsClosedStateCard } from '@/components/orders/OrderDetailsClosedStateCard';
@@ -78,7 +78,6 @@ export function OrderDetailsScreen() {
     order,
     receiptPreview,
     refetch,
-    userEmail,
     userId,
   } = useOrderDetailsController();
 
@@ -129,8 +128,9 @@ export function OrderDetailsScreen() {
     });
   const insuranceFlows = createInsuranceFlowActions(handleContactSupport, {
     onOpenInAppUrl: (url, title) => setWebFlow({ url, title }),
-    onOpenSdkClaim: () =>
-      setWebFlow(createOrderSdkClaimWebFlow(insurancePolicy, userEmail)),
+    onOpenSdkClaim: () => {
+      void openOrderSdkClaimWebFlow(order.id, setWebFlow);
+    },
   });
 
   return (

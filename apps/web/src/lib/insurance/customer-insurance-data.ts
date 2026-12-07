@@ -35,7 +35,11 @@ export function isOrderDeliveredStatus(
 
 export function mapPolicyToCustomerDto(
   policy: InsurancePolicyDbRow,
-  options: { orderDelivered: boolean; orderNumber?: string | null }
+  options: {
+    orderDelivered: boolean;
+    orderNumber?: string | null;
+    sdkClaimToken?: string | null;
+  }
 ): CustomerInsurancePolicyDto {
   return {
     id: policy.id,
@@ -63,6 +67,7 @@ export function mapPolicyToCustomerDto(
     inspectionStatus: policy.inspection_status ?? null,
     activationFailureReason: policy.activation_failure_reason ?? null,
     orderDelivered: options.orderDelivered,
+    sdkClaimToken: options.sdkClaimToken ?? null,
   };
 }
 

@@ -1,5 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getMyCoverPublicKey, isMyCoverTestMode } from '@/env';
+import {
+  getMyCoverGadgetProductId,
+  getMyCoverPublicKey,
+  isMyCoverTestMode,
+} from '@/env';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import {
   buildActivatableAssuranceItems,
@@ -9,6 +13,7 @@ import {
   loadProductAssuranceMetadata,
   mapPolicyToCustomerDto,
 } from '@/lib/insurance/customer-insurance-data';
+import { signSdkClaimToken } from '@/lib/insurance/sdk-claim-token';
 import { orderPolicyRouteParamsSchema } from '@/schemas/insurance-route-params';
 
 export async function GET(
@@ -40,7 +45,7 @@ export async function GET(
       supabase
         .from('order_insurance_policies')
         .select(
-          'id, order_id, order_item_id, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, activation_failure_reason'
+          'id, order_id, order_item_id, customer_email, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, activation_failure_reason'
         )
         .eq('order_id', orderId),
     ]);
@@ -124,12 +129,23 @@ export async function GET(
       mycoverPublicKey: getMyCoverPublicKey() ?? null,
       isTestMode: isMyCoverTestMode(),
       activatableItems,
-      policies: typedPolicies.map((policy) =>
-        mapPolicyToCustomerDto(policy, {
+      policies: typedPolicies.map((policy) => {
+        const statusLower = String(policy.status ?? '').toLowerCase();
+        const canClaim = statusLower !== 'expired' && statusLower !== 'failed';
+        const sdkClaimToken = canClaim
+          ? signSdkClaimToken({
+              productId:
+                policy.mycover_product_id || getMyCoverGadgetProductId(),
+              policyNumber: policy.mycover_policy_number,
+              email: policy.customer_email || user.email || null,
+            })
+          : null;
+        return mapPolicyToCustomerDto(policy, {
           orderDelivered,
           orderNumber: typedOrder.order_number ?? null,
-        })
-      ),
+          sdkClaimToken,
+        });
+      }),
     });
   } catch (_error: unknown) {
     return NextResponse.json(

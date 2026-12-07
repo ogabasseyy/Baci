@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import * as recoveryPinLoader from '@/lib/shipping/load-nigeria-recovery-pin';
 import {
   CHECKOUT_QUOTE_TIMEOUT_MS,
   invalidatePendingQuoteRequests,
@@ -543,9 +544,15 @@ describe('loadCheckoutShippingQuotes', () => {
     expect(pickupBody.merchant_rates_only).toBe(false);
   });
 
-  it('logs a timeout warning and clears quotes when the timeout fires during the lazy geometry import', async () => {
+  it('logs a timeout warning and clears quotes when the timeout fires while the lazy geometry import stays pending', async () => {
     vi.useFakeTimers();
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const originalLoad = recoveryPinLoader.loadNigeriaRecoveryPin;
+    const loaderSpy = vi
+      .spyOn(recoveryPinLoader, 'loadNigeriaRecoveryPin')
+      .mockImplementation((signal) =>
+        originalLoad(signal, () => new Promise(() => {}))
+      );
     try {
       const state = createState();
       const pending = loadCheckoutShippingQuotes(receiver, cart, state);
@@ -559,6 +566,7 @@ describe('loadCheckoutShippingQuotes', () => {
       expect(state.setSelectedQuoteId).toHaveBeenCalledWith('');
       expect(state.setIsLoadingQuotes).toHaveBeenCalledWith(false);
     } finally {
+      loaderSpy.mockRestore();
       warnSpy.mockRestore();
       vi.useRealTimers();
     }

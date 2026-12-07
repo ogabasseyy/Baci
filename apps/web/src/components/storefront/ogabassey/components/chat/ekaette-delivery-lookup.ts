@@ -1,4 +1,5 @@
 import { clearChatwootCarrierQuote, rememberChatwootCarrierQuote } from '@/hooks/chatwoot-confirmed-carrier-quote';
+import { loadNigeriaRecoveryPin } from '@/lib/shipping/load-nigeria-recovery-pin';
 import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
 import { z } from 'zod';
 import { postChatwootBridgeJson } from './chatwoot-bridge-request';
@@ -143,7 +144,9 @@ export function createEkaetteDeliveryLookup(getCart: () => Cart | null, storeSlu
           respond({ status: 'address_unavailable' });
           return;
         }
-        const { isNigeriaRecoveryPin } = await import('@/lib/shipping/is-nigeria-recovery-pin');
+        const isNigeriaRecoveryPin = await loadNigeriaRecoveryPin(
+          controller.signal
+        );
         if (pending !== controller) return;
         if (didTimeout) {
           throw new DOMException('Ekaette delivery lookup timed out', 'AbortError');
@@ -212,6 +215,9 @@ export function createEkaetteDeliveryLookup(getCart: () => Cart | null, storeSlu
         });
         respond({ status: 'quoted', address: confirmed, price: quote.price, currency: 'NGN', quoteId: id });
       } catch {
+        if (pending !== controller || (controller.signal.aborted && !didTimeout)) {
+          return;
+        }
         respond({ status: command.action === 'search' ? 'search_unavailable' :
           addressAccepted ? 'quote_unavailable' : 'confirmation_unclear' });
       } finally {

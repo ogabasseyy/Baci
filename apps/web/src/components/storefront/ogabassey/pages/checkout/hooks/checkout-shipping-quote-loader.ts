@@ -1,3 +1,4 @@
+import { loadNigeriaRecoveryPin } from '@/lib/shipping/load-nigeria-recovery-pin';
 import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
 import {
   type QuoteCartItemSource,
@@ -140,8 +141,8 @@ export async function loadCheckoutShippingQuotes(
         const lat = requestReceiver.latitude ?? Number.NaN;
         const lng = requestReceiver.longitude ?? Number.NaN;
         if (Number.isFinite(lat) && Number.isFinite(lng)) {
-          const { isNigeriaRecoveryPin } = await import(
-            '@/lib/shipping/is-nigeria-recovery-pin'
+          const isNigeriaRecoveryPin = await loadNigeriaRecoveryPin(
+            abortController.signal
           );
           if (!isLatestRequest()) return;
           if (didTimeout) {

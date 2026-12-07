@@ -4,15 +4,24 @@ import {
   normalizeInsuranceFlowUrl,
 } from './insurance-link-safety';
 
+interface InsuranceFlowActionOptions {
+  onOpenInAppUrl?: (url: string, title: string) => void;
+  onOpenSdkClaim?: () => void;
+}
+
 /**
- * Insurance hosted-flow openers for the order details screen. Each opener
- * validates the URL against the MyCover allowlist before handing it to the OS,
- * and the claim fallback routes to support when no hosted link exists.
+ * Insurance hosted-flow openers for the order details screen.
+ * Validates URLs against the MyCover allowlist and prefers opening inside the
+ * in-app WebView modal when `onOpenInAppUrl` is provided.
  */
-export function createInsuranceFlowActions(handleContactSupport: () => void) {
+export function createInsuranceFlowActions(
+  handleContactSupport: () => void,
+  options?: InsuranceFlowActionOptions
+) {
   const openSafeInsuranceUrl = async (
     url: string,
-    normalizeUrl: (value: string) => string | null
+    normalizeUrl: (value: string) => string | null,
+    title: string
   ) => {
     const safeUrl = normalizeUrl(url);
 
@@ -21,6 +30,11 @@ export function createInsuranceFlowActions(handleContactSupport: () => void) {
         'Unable to open link',
         'This insurance link is not available. Please contact support if the issue continues.'
       );
+      return;
+    }
+
+    if (options?.onOpenInAppUrl) {
+      options.onOpenInAppUrl(safeUrl, title);
       return;
     }
 
@@ -35,17 +49,21 @@ export function createInsuranceFlowActions(handleContactSupport: () => void) {
   };
 
   const openInsuranceFlowUrl = (url: string) =>
-    openSafeInsuranceUrl(url, normalizeInsuranceFlowUrl);
+    openSafeInsuranceUrl(url, normalizeInsuranceFlowUrl, 'Ogabassey Assurance');
 
   const openInsuranceCertificateUrl = (url: string) =>
-    openSafeInsuranceUrl(url, normalizeInsuranceCertificateUrl);
+    openSafeInsuranceUrl(
+      url,
+      normalizeInsuranceCertificateUrl,
+      'Insurance Certificate'
+    );
 
-  // Legacy policies / missed webhooks may carry no hosted claim link, and mobile
-  // has no embedded MyCover SDK. The web policy page hosts the SDK fallback but
-  // authenticates with web cookies, so app-only customers can't use it — route
-  // them to support (in-session, mobile-safe) instead of a page they'd hit as
-  // Unauthorized.
   const openInsuranceClaimFallback = () => {
+    if (options?.onOpenSdkClaim) {
+      options.onOpenSdkClaim();
+      return;
+    }
+
     Alert.alert(
       'File your claim',
       'We could not find an online claim link for this policy. Our support team can file your claim for you.',

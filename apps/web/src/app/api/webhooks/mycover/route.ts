@@ -17,6 +17,7 @@ import {
 import {
   handlePolicyExpired,
   handlePolicyPurchased,
+  handlePolicyPurchaseFailed,
   handlePolicyRenewed,
   handlePolicyUpdated,
 } from './webhook-policy-handlers';
@@ -105,6 +106,24 @@ async function dispatchMyCoverEvent(
   let releaseClaimOnError = true;
 
   try {
+    // Handle explicit failed purchase/renewal events before skipping generic
+    // failed-status notifications so Option B `processing` locks unlock cleanly.
+    if (
+      payload.event === 'purchase.failed' ||
+      payload.event === 'renewal.failed'
+    ) {
+      await handlePolicyPurchaseFailed(supabase, payload.data);
+      if (payload.event_id) {
+        releaseClaimOnError = false;
+        await completeMyCoverWebhookEventClaim(
+          supabase,
+          payload.event_id,
+          eventClaimReceivedAt
+        );
+      }
+      return NextResponse.json({ received: true });
+    }
+
     // The top-level `status` is the operation outcome. Don't mutate state on a
     // failed operation — acknowledge so MyCover stops retrying. Normalize case /
     // whitespace so "Failed"/"FAILED" are also fail-closed.

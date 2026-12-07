@@ -27,14 +27,20 @@ vi.mock('@/lib/supabase/admin', () => ({
 }));
 
 const mockPurchaseGadgetInsurance = vi.fn();
+const mockUploadFile = vi.fn();
 const mockCreateMyCoverClient = vi.fn();
 
 vi.mock('@/lib/mycover', () => ({
   createMyCoverClient: () => mockCreateMyCoverClient(),
+  normalizeMyCoverDeviceColor: (color?: string | null) => color || 'Black',
   MYCOVER_PRODUCTS: {
     'eec0711c-1e4a-453b-a26c-2726e0a1a7cc': {
       providerName: 'Sovereign Trust Insurance Plc',
       category: 'gadget',
+    },
+    '5776bfc5-a387-4980-8ca4-708c0f083314': {
+      providerName: 'Sovereign Trust Insurance Plc',
+      category: 'laptop',
     },
   },
 }));
@@ -57,7 +63,7 @@ const mockDeviceDetails = {
   deviceValue: 500000,
   purchaseDate: '2024-06-15',
   devicePhotos: {
-    about: 'https://example.com/device-photo.jpg',
+    about: 'https://cdn.ogabassey.com/device-photo.jpg',
   },
   gender: 'Male' as const,
   dateOfBirth: '1990-01-15',
@@ -160,8 +166,20 @@ describe('purchaseOrderInsurance', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     orderSupabaseMock(mockOrderWithInsurance);
+    mockUploadFile.mockResolvedValue({ upload_id: 'upload-123' });
+    vi.spyOn(global, 'fetch').mockResolvedValue({
+      ok: true,
+      status: 200,
+      headers: new Headers({ 'content-type': 'image/jpeg' }),
+      arrayBuffer: async () =>
+        new Uint8Array([
+          0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00,
+          0x01,
+        ]).buffer,
+    } as Response);
     mockCreateMyCoverClient.mockReturnValue({
       purchaseGadgetInsurance: mockPurchaseGadgetInsurance,
+      uploadFile: mockUploadFile,
     });
     mockPurchaseGadgetInsurance.mockResolvedValue(mockMyCoverGadgetPolicy);
   });
@@ -210,15 +228,34 @@ describe('purchaseOrderInsurance', () => {
       expect(args).not.toHaveProperty('date_of_purchase');
     });
 
-    it('passes "image_url" instead of "device_about_image_url"', async () => {
+    it('uploads allowlisted image_url via uploadFile and passes upload_id', async () => {
       await purchaseOrderInsurance(VALID_ORDER_ID, mockDeviceDetails);
+      expect(mockUploadFile).toHaveBeenCalledTimes(1);
       expect(mockPurchaseGadgetInsurance).toHaveBeenCalledWith(
         expect.objectContaining({
-          image_url: mockDeviceDetails.devicePhotos.about,
+          image_url: 'upload-123',
+          imei: mockDeviceDetails.imei,
+          bought_for_self: true,
         })
       );
       const args = mockPurchaseGadgetInsurance.mock.calls[0][0];
       expect(args).not.toHaveProperty('device_about_image_url');
+    });
+
+    it('rejects non-allowlisted image URLs (SSRF guard)', async () => {
+      const result = await purchaseOrderInsurance(VALID_ORDER_ID, {
+        ...mockDeviceDetails,
+        devicePhotos: { about: 'http://169.254.169.254/latest/meta-data/' },
+      });
+      expect(mockPurchaseGadgetInsurance).not.toHaveBeenCalled();
+      expect(result.results).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            success: false,
+            error: expect.stringContaining('not allowlisted'),
+          }),
+        ])
+      );
     });
 
     it('uses the first name as MyCover last_name fallback for single-word customer names', async () => {

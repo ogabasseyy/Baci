@@ -155,7 +155,7 @@ describe('CartPageLineItem', () => {
       return (
         <CartPageLineItem
           hasPriceNegotiation={false}
-          item={{ ...cartItem, hasAssurance }}
+          item={{ ...cartItem, price: 150000, hasAssurance }}
           merchantSlug="ogabassey"
           onOpenItemNegotiation={vi.fn()}
           onRemove={vi.fn()}

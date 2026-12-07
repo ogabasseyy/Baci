@@ -58,6 +58,8 @@ function showOrder(paymentMethod: string, userId: string | undefined) {
     isCancelling: false,
     isLoading: false,
     merchantInfo: undefined,
+    refetch: jest.fn(),
+    userEmail: null,
     receiptPreview: {
       isLoading: false,
       isOpen: false,

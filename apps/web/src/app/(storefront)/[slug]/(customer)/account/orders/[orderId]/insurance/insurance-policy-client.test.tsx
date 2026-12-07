@@ -127,7 +127,7 @@ describe('InsurancePolicyClient', () => {
     );
 
     expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
-      'Standard Insurance Policy'
+      'Ogabassey Assurance'
     );
     expect(screen.getByText('MC-2048')).toBeInTheDocument();
     expect(screen.queryByText(/loading/i)).not.toBeInTheDocument();

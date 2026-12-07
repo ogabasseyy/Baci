@@ -1,9 +1,13 @@
+// @vitest-environment node
+
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   createMyCoverClient,
   estimateInsurancePremium,
+  MYCOVER_PRODUCTS,
   MyCoverClient,
   MyCoverError,
+  normalizeMyCoverDeviceColor,
 } from '@/lib/mycover';
 
 // ---------------------------------------------------------------------------
@@ -109,35 +113,88 @@ describe('MyCoverClient (v2)', () => {
       },
     };
 
-    it('POSTs to /products/buy (not the v1 gadget endpoint)', async () => {
+    it('POSTs to /products/buy/initiate (not /products/buy or v1 endpoint)', async () => {
       const spy = mockFetchJson(v2PolicyResponse);
 
       await client.purchaseGadgetInsurance(v2GadgetParams);
 
       const calledUrl = spy.mock.calls[0][0] as string;
-      expect(calledUrl).toContain('/products/buy');
+      expect(calledUrl).toContain('/products/buy/initiate');
       expect(calledUrl).not.toContain('/products/sti/buy-gadget-cover');
     });
 
-    it('sends v2 field names in the request body', async () => {
+    it('sends v2 field names, bought_for_self, and x-idempotency-key', async () => {
       const spy = mockFetchJson(v2PolicyResponse);
 
-      await client.purchaseGadgetInsurance(v2GadgetParams);
+      await client.purchaseGadgetInsurance(
+        {
+          ...v2GadgetParams,
+          imei: '123456789012345',
+          reference_id: 'ref_should_omit',
+        },
+        { idempotencyKey: 'idem_123' }
+      );
 
       const body = JSON.parse(spy.mock.calls[0][1]?.body as string);
+      const headers = spy.mock.calls[0][1]?.headers as Record<string, string>;
+      expect(headers['x-idempotency-key']).toBe('idem_123');
       // v2 fields present
       expect(body).toHaveProperty('value', 500_000);
       expect(body).toHaveProperty('serial_number', 'SN-12345');
+      expect(body).toHaveProperty('imei', '123456789012345');
+      expect(body).toHaveProperty('bought_for_self', true);
       expect(body).toHaveProperty('device_purchase_date', '2025-12-01');
       expect(body).toHaveProperty(
         'image_url',
         'https://example.com/device.jpg'
       );
+      expect(body).not.toHaveProperty('reference_id');
       // v1 fields NOT present
       expect(body).not.toHaveProperty('device_value');
       expect(body).not.toHaveProperty('device_serial_number');
       expect(body).not.toHaveProperty('date_of_purchase');
       expect(body).not.toHaveProperty('device_about_image_url');
+    });
+
+    it('polls /products/requests/status/:id when initiation returns processing', async () => {
+      const spy = vi
+        .spyOn(global, 'fetch')
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 202,
+          json: async () => ({
+            responseCode: 202,
+            responseText: 'Processing',
+            data: {
+              request_id: 'req_123',
+              reference_id: 'ref_123',
+              status: 'processing',
+            },
+          }),
+        } as Response)
+        .mockResolvedValueOnce({
+          ok: true,
+          status: 200,
+          json: async () => ({
+            responseCode: 200,
+            responseText: 'Completed',
+            data: {
+              request_id: 'req_123',
+              status: 'completed',
+              policy: v2PolicyResponse.data,
+            },
+          }),
+        } as Response);
+
+      const result = await client.purchaseGadgetInsurance(v2GadgetParams, {
+        pollAttempts: 2,
+        pollIntervalMs: 0,
+      });
+
+      expect(result.policy_number).toBe('POL-001');
+      expect(spy.mock.calls[1][0]).toBe(
+        'https://v2.api.mycover.ai/v2/products/requests/status/req_123'
+      );
     });
 
     it('returns v2 response shape with certificate_url, amount, is_active', async () => {
@@ -491,17 +548,45 @@ describe('MyCoverClient capability endpoints (v2)', () => {
     );
   });
 
-  it('POST /utilities/files/upload returns the upload_id', async () => {
+  it('POST /uploads/files returns the upload_id', async () => {
     const spy = mockFetchJson({
       responseCode: 1,
       data: { upload_id: 'up_123' },
     });
     const result = await client.uploadFile(new Blob(['x']), 'about.png');
-    expect(urlOf(spy)).toBe(
-      'https://v2.api.mycover.ai/v2/utilities/files/upload'
-    );
+    expect(urlOf(spy)).toBe('https://v2.api.mycover.ai/v2/uploads/files');
     expect(spy.mock.calls[0][1]).toMatchObject({ method: 'POST' });
     expect(result).toEqual({ upload_id: 'up_123' });
+  });
+
+  it('GET device types and device colors utilities', async () => {
+    const spy = mockFetchJson({ responseCode: 1, data: ['Phone', 'Laptop'] });
+    await client.getDeviceTypes();
+    expect(urlOf(spy)).toBe(
+      'https://v2.api.mycover.ai/v2/products/utility/4211e856-3ca5-4d8c-9c3c-3d26fdda4ee2'
+    );
+
+    vi.restoreAllMocks();
+    const colorSpy = mockFetchJson({
+      responseCode: 1,
+      data: ['Black', 'Silver'],
+    });
+    await client.getDeviceColors();
+    expect(urlOf(colorSpy)).toBe(
+      'https://v2.api.mycover.ai/v2/products/utility/7ebc1db1-b151-4477-b356-3c30855b7e03'
+    );
+  });
+
+  it('exposes laptop and gadget catalog products and normalizes colors', () => {
+    expect(
+      MYCOVER_PRODUCTS['eec0711c-1e4a-453b-a26c-2726e0a1a7cc']?.category
+    ).toBe('gadget');
+    expect(
+      MYCOVER_PRODUCTS['5776bfc5-a387-4980-8ca4-708c0f083314']?.category
+    ).toBe('laptop');
+    expect(normalizeMyCoverDeviceColor('Space Black')).toBe('Black');
+    expect(normalizeMyCoverDeviceColor('Natural Titanium')).toBe('Grey');
+    expect(normalizeMyCoverDeviceColor(undefined)).toBe('Black');
   });
 
   it('propagates non-2xx errors from a read endpoint', async () => {

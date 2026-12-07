@@ -569,6 +569,45 @@ describe('env validation', () => {
     }
   });
 
+  it('resolves MyCover public key, product IDs, and test-mode detection', async () => {
+    vi.stubEnv('MYCOVER_SECRET_KEY', 'MCASECK_TEST|12345');
+    vi.stubEnv('NEXT_PUBLIC_MYCOVER_PUBLIC_KEY', 'MCAPUBK_TEST|67890');
+    vi.stubEnv('MYCOVER_GADGET_PRODUCT_ID', 'custom-gadget-id');
+    vi.stubEnv('MYCOVER_LAPTOP_PRODUCT_ID', 'custom-laptop-id');
+
+    const {
+      getMyCoverPublicKey,
+      getMyCoverGadgetProductId,
+      getMyCoverLaptopProductId,
+      isMyCoverTestMode,
+    } = await loadEnvModule();
+
+    expect(getMyCoverPublicKey()).toBe('MCAPUBK_TEST|67890');
+    expect(getMyCoverGadgetProductId()).toBe('custom-gadget-id');
+    expect(getMyCoverLaptopProductId()).toBe('custom-laptop-id');
+    expect(isMyCoverTestMode()).toBe(true);
+  });
+
+  it('defaults MyCover gadget and laptop product IDs when unset', async () => {
+    delete process.env.NEXT_PUBLIC_MYCOVER_GADGET_PRODUCT_ID;
+    delete process.env.MYCOVER_GADGET_PRODUCT_ID;
+    delete process.env.MYCOVER_LAPTOP_PRODUCT_ID;
+
+    const {
+      getMyCoverGadgetProductId,
+      getMyCoverLaptopProductId,
+      isMyCoverTestMode,
+    } = await loadEnvModule();
+
+    expect(getMyCoverGadgetProductId()).toBe(
+      'eec0711c-1e4a-453b-a26c-2726e0a1a7cc'
+    );
+    expect(getMyCoverLaptopProductId()).toBe(
+      '5776bfc5-a387-4980-8ca4-708c0f083314'
+    );
+    expect(isMyCoverTestMode()).toBe(false);
+  });
+
   it('allows overriding the terminal idempotency record window', async () => {
     vi.stubEnv('TERMINAL_IDEMPOTENCY_RECORD_WINDOW_MS', '3600000');
     const { getTerminalIdempotencyRecordWindowMs } = await loadEnvModule();

@@ -1,5 +1,8 @@
+import type { ActivatableAssuranceItemDto } from '@/lib/insurance/customer-insurance-data';
+
 export interface PolicyItemsInsured {
   imei?: string | null;
+  serial_number?: string | null;
   product_id?: string | null;
   product_name?: string | null;
   [key: string]: unknown;
@@ -9,7 +12,7 @@ export interface Policy {
   id: string;
   policyNumber: string;
   provider: string;
-  status: 'active' | 'expired' | 'pending';
+  status: 'active' | 'expired' | 'pending' | 'processing' | 'failed';
   startDate: string;
   expiryDate: string;
   premium: number;
@@ -23,11 +26,14 @@ export interface Policy {
   claimLink?: string | null;
   inspectionLink?: string | null;
   inspectionStatus?: string | null;
+  mycoverProductId?: string | null;
   orderDelivered?: boolean;
   customer_email?: string;
 }
 
 export interface PolicyFetchResult {
   policy: Policy | null;
+  activatableItems?: ActivatableAssuranceItemDto[];
+  mycoverPublicKey?: string | null;
   error: string;
 }

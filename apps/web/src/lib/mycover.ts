@@ -5,16 +5,90 @@
  * Documentation: https://docs.mycover.ai
  */
 
+import { getMyCoverPublicKey, getMyCoverSecretKey } from '@/env';
+
 const MYCOVER_BASE_URL = 'https://v2.api.mycover.ai/v2';
 
-/** Known product configs — avoids API calls just to get provider name */
-export const MYCOVER_PRODUCTS: Record<
-  string,
-  { name: string; providerName: string }
-> = {
+export interface MyCoverProductConfig {
+  name: string;
+  providerName: string;
+  minAmount: number;
+  rate?: number;
+  fixedPremium?: number;
+  category: 'gadget' | 'laptop';
+}
+
+/** Known product configs — avoids API calls just to get provider name & rules */
+export const MYCOVER_PRODUCTS: Record<string, MyCoverProductConfig> = {
   'eec0711c-1e4a-453b-a26c-2726e0a1a7cc': {
     name: 'Gadget Cover V2',
     providerName: 'Sovereign Trust Insurance Plc',
+    minAmount: 100_000,
+    rate: 0.05,
+    category: 'gadget',
+  },
+  '5776bfc5-a387-4980-8ca4-708c0f083314': {
+    name: 'Laptop Insurance (Basic)',
+    providerName: 'Sovereign Trust Insurance Plc',
+    minAmount: 10_000,
+    rate: 0.05,
+    category: 'laptop',
+  },
+  '5886bfc5-a387-4980-8ca4-708c0f083325': {
+    name: 'Laptop Insurance (Standard)',
+    providerName: 'Sovereign Trust Insurance Plc',
+    minAmount: 10_000,
+    rate: 0.07,
+    category: 'laptop',
+  },
+  '4ee0455d-2ffb-4b3b-8849-935d6269d9ad': {
+    name: 'PrimeProtect Plus',
+    providerName: 'Sovereign Trust Insurance Plc',
+    minAmount: 100_000,
+    fixedPremium: 30_000,
+    category: 'gadget',
+  },
+  '1bd9437e-3654-49fc-88bb-ef270cd64c21': {
+    name: 'FlexiGuard Mini',
+    providerName: 'Sovereign Trust Insurance Plc',
+    minAmount: 100_000,
+    fixedPremium: 4_000,
+    category: 'gadget',
+  },
+  '46240c74-fc6f-42f5-a0d2-66800b22d9aa': {
+    name: 'Device Cover',
+    providerName: 'Coronation Insurance Plc',
+    minAmount: 100_000,
+    rate: 0.05,
+    category: 'gadget',
+  },
+  '88e7008e-0cb6-4559-a146-ee2bb9770c71': {
+    name: 'FlexiGuard',
+    providerName: 'Sovereign Trust Insurance Plc',
+    minAmount: 100_000,
+    fixedPremium: 8_000,
+    category: 'gadget',
+  },
+  'ba773a8f-2072-4fa2-a8fb-bc7e0ab1e7b3': {
+    name: 'PrimeProtect',
+    providerName: 'Sovereign Trust Insurance Plc',
+    minAmount: 100_000,
+    fixedPremium: 16_000,
+    category: 'gadget',
+  },
+  '01d11296-8f05-4ca6-9f8b-cb49d1e8b035': {
+    name: 'FlexiGuard Plus',
+    providerName: 'Sovereign Trust Insurance Plc',
+    minAmount: 100_000,
+    fixedPremium: 12_000,
+    category: 'gadget',
+  },
+  'ffb0711c-1e4a-453b-a26c-2726e0a1a7bb': {
+    name: 'Gadget Cover',
+    providerName: 'Sovereign Trust Insurance Plc',
+    minAmount: 100_000,
+    rate: 0.05,
+    category: 'gadget',
   },
 };
 
@@ -36,14 +110,42 @@ export interface PurchaseGadgetParams {
   address: string;
 
   // Device details
-  device_type: 'Phone' | 'Laptop' | 'Others';
+  device_type:
+    | 'Phone'
+    | 'Laptop'
+    | 'Tablet'
+    | 'Smart Watch'
+    | 'Others'
+    | string;
   device_make: string;
   device_model: string;
   device_color: string;
   serial_number: string;
+  imei?: string;
   device_purchase_date: string; // YYYY-MM-DD
   image_url: string;
   value: number;
+  bought_for_self?: boolean;
+  reference_id?: string;
+}
+
+export interface MyCoverInitiateResponse {
+  request_id?: string;
+  reference_id?: string;
+  status?: 'processing' | 'completed' | 'failed';
+  status_url?: string;
+  policy?: MyCoverPolicy;
+}
+
+export interface MyCoverRequestStatusResponse {
+  request_id?: string;
+  reference_id?: string;
+  status: 'processing' | 'completed' | 'failed';
+  policy?: MyCoverPolicy;
+  failure_reason?: string;
+  data?: {
+    policy?: MyCoverPolicy;
+  };
 }
 
 export interface MyCoverPolicy {
@@ -161,19 +263,131 @@ export class MyCoverClient {
   }
 
   /**
-   * Purchase gadget insurance via unified v2 endpoint
+   * Initiate an async gadget/laptop insurance purchase (v2 recommended flow).
+   */
+  async initiateGadgetPurchase(
+    params: PurchaseGadgetParams,
+    idempotencyKey?: string
+  ): Promise<MyCoverInitiateResponse & Partial<MyCoverPolicy>> {
+    // MyCover v2 throws a 500 PostgreSQL type error when `reference_id` is sent
+    // in the JSON body; use the `x-idempotency-key` header instead and let
+    // MyCover return its generated/mapped `reference_id` in the response.
+    const {
+      reference_id: _omittedReferenceId,
+      device_type: rawDeviceType,
+      device_make: rawDeviceMake,
+      ...rest
+    } = params;
+    const normalizedMake = normalizeMyCoverDeviceMake(rawDeviceMake);
+    const normalizedType = rawDeviceType === 'Others' ? 'Phone' : rawDeviceType;
+    const payload = {
+      ...rest,
+      device_type: normalizedType,
+      device_make: normalizedMake,
+      bought_for_self: params.bought_for_self ?? true,
+      ...(params.imei?.trim()
+        ? { imei: params.imei.trim() }
+        : { imei: undefined }),
+    };
+    const headers: Record<string, string> = {};
+    if (idempotencyKey) {
+      headers['x-idempotency-key'] = idempotencyKey;
+    }
+
+    const response = await this.request<
+      MyCoverResponse<MyCoverInitiateResponse & Partial<MyCoverPolicy>>
+    >('/products/buy/initiate', {
+      method: 'POST',
+      headers,
+      body: JSON.stringify(payload),
+    });
+    return response.data;
+  }
+
+  /**
+   * Poll async purchase request status by request_id (or reference).
+   */
+  async getRequestStatus(
+    requestId: string
+  ): Promise<MyCoverRequestStatusResponse> {
+    const response = await this.request<
+      MyCoverResponse<MyCoverRequestStatusResponse>
+    >(`/products/requests/status/${encodeURIComponent(requestId)}`);
+    return response.data;
+  }
+
+  /**
+   * Purchase gadget insurance via async v2 initiate + status polling.
    */
   async purchaseGadgetInsurance(
-    params: PurchaseGadgetParams
+    params: PurchaseGadgetParams,
+    options: {
+      idempotencyKey?: string;
+      pollAttempts?: number;
+      pollIntervalMs?: number;
+    } = {}
   ): Promise<MyCoverPolicy> {
-    const response = await this.request<MyCoverResponse<MyCoverPolicy>>(
-      '/products/buy',
-      {
-        method: 'POST',
-        body: JSON.stringify(params),
-      }
+    const initiated = await this.initiateGadgetPurchase(
+      params,
+      options.idempotencyKey
     );
-    return response.data;
+
+    if (initiated.policy) {
+      return initiated.policy;
+    }
+
+    if (
+      typeof initiated.id === 'string' &&
+      typeof initiated.policy_number === 'string'
+    ) {
+      return initiated as unknown as MyCoverPolicy;
+    }
+
+    if (initiated.status === 'failed') {
+      throw new MyCoverError('MyCover purchase failed during initiation', 400, {
+        initiated,
+      });
+    }
+
+    const requestId = initiated.request_id || initiated.reference_id;
+    if (!requestId) {
+      throw new MyCoverError(
+        'MyCover initiation did not return a request_id or policy',
+        502,
+        { initiated }
+      );
+    }
+
+    const pollAttempts = options.pollAttempts ?? 5;
+    const pollIntervalMs = options.pollIntervalMs ?? 1500;
+
+    for (let attempt = 0; attempt < pollAttempts; attempt++) {
+      if (attempt > 0 && pollIntervalMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, pollIntervalMs));
+      }
+
+      const statusResult = await this.getRequestStatus(requestId);
+      const resolvedPolicy =
+        statusResult.policy ?? statusResult.data?.policy ?? undefined;
+
+      if (statusResult.status === 'completed' && resolvedPolicy) {
+        return resolvedPolicy;
+      }
+
+      if (statusResult.status === 'failed') {
+        throw new MyCoverError(
+          statusResult.failure_reason || 'MyCover policy issuance failed',
+          400,
+          { requestId, statusResult }
+        );
+      }
+    }
+
+    throw new MyCoverError('MyCover policy issuance is still processing', 202, {
+      requestId,
+      referenceId: initiated.reference_id,
+      pending: true,
+    });
   }
 
   /**
@@ -347,10 +561,26 @@ export class MyCoverClient {
     return response.data;
   }
 
+  /** Supported device types utility (v2). */
+  async getDeviceTypes(): Promise<unknown> {
+    const response = await this.request<MyCoverResponse<unknown>>(
+      `/products/utility/${MYCOVER_DEVICE_TYPES_UTILITY_ID}`
+    );
+    return response.data;
+  }
+
+  /** Supported device colors utility (v2). */
+  async getDeviceColors(): Promise<unknown> {
+    const response = await this.request<MyCoverResponse<unknown>>(
+      `/products/utility/${MYCOVER_DEVICE_COLORS_UTILITY_ID}`
+    );
+    return response.data;
+  }
+
   /**
    * Upload a file (e.g. device photo / claim evidence) and get an `upload_id`
-   * to attach to inspectable products (auxiliary, v2). Uses multipart, so it
-   * bypasses the JSON `request()` helper.
+   * to attach to inspectable products (v2). Uses multipart, so it bypasses the
+   * JSON `request()` helper.
    */
   async uploadFile(
     file: Blob,
@@ -361,7 +591,7 @@ export class MyCoverClient {
 
     let response: Response;
     try {
-      response = await fetch(`${MYCOVER_BASE_URL}/utilities/files/upload`, {
+      response = await fetch(`${MYCOVER_BASE_URL}/uploads/files`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${this.secretKey}` },
         body: form,
@@ -390,6 +620,45 @@ export class MyCoverClient {
 }
 
 const MYCOVER_STATES_UTILITY_ID = 'e55de863-7d98-4236-bd61-40328cd7f7fc';
+const MYCOVER_DEVICE_TYPES_UTILITY_ID = '4211e856-3ca5-4d8c-9c3c-3d26fdda4ee2';
+const MYCOVER_DEVICE_COLORS_UTILITY_ID = '7ebc1db1-b151-4477-b356-3c30855b7e03';
+
+const MYCOVER_COLOR_MAP: [RegExp, string][] = [
+  [/black|obsidian|graphite|space\s*black|midnight|titanium\s*black/i, 'Black'],
+  [/white|starlight|silver|titanium\s*white|pearl/i, 'White'],
+  [/blue|sierra|navy|pacific|cobalt|ultramarine/i, 'Blue'],
+  [/gold|champagne|desert/i, 'Gold'],
+  [/silver|natural\s*titanium|grey|gray|space\s*gray|slate/i, 'Grey'],
+  [/green|alpine|emerald|sage|mint/i, 'Green'],
+  [/red|crimson|product/i, 'Red'],
+  [/purple|lavender|violet|lilac/i, 'Purple'],
+  [/pink|rose/i, 'Pink'],
+  [/yellow|amber/i, 'Yellow'],
+  [/orange|coral|bronze|copper/i, 'Orange'],
+  [/brown/i, 'Brown'],
+];
+
+export function normalizeMyCoverDeviceMake(make?: string | null): string {
+  const trimmed = (make ?? '').trim();
+  if (!trimmed) return 'Apple';
+  if (/^hp$/i.test(trimmed)) return 'HP Inc';
+  if (/^lg$/i.test(trimmed)) return 'LG Electronics';
+  if (/^mi$/i.test(trimmed)) return 'Xiaomi';
+  return trimmed.length >= 3 ? trimmed : `${trimmed} Device`;
+}
+
+export function normalizeMyCoverDeviceColor(color?: string | null): string {
+  const trimmed = color?.trim();
+  if (!trimmed) {
+    return 'Black';
+  }
+  for (const [pattern, normalized] of MYCOVER_COLOR_MAP) {
+    if (pattern.test(trimmed)) {
+      return normalized;
+    }
+  }
+  return trimmed;
+}
 
 function withQuery(
   path: string,
@@ -443,8 +712,8 @@ export function estimateInsurancePremium(itemValue: number): {
  * Create MyCover client instance from environment variables
  */
 export function createMyCoverClient(): MyCoverClient | null {
-  const secretKey = process.env.MYCOVER_SECRET_KEY;
-  const publicKey = process.env.MYCOVER_PUBLIC_KEY;
+  const secretKey = getMyCoverSecretKey();
+  const publicKey = getMyCoverPublicKey();
 
   if (!secretKey) {
     console.warn('MyCover.ai: MYCOVER_SECRET_KEY not configured');

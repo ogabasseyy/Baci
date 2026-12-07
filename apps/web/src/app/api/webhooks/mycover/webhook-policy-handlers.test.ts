@@ -9,6 +9,7 @@ vi.mock('@/lib/insurance/notify-activate-protection', () => ({
 import {
   handlePolicyExpired,
   handlePolicyPurchased,
+  handlePolicyPurchaseFailed,
   handlePolicyRenewed,
   handlePolicyUpdated,
 } from './webhook-policy-handlers';
@@ -209,6 +210,46 @@ describe('MyCover policy webhook handlers', () => {
       await expect(
         handlePolicyUpdated(supabase, { policy_id: 'pol-1' })
       ).rejects.toMatchObject({ message: 'db down' });
+    });
+  });
+
+  describe('handlePolicyPurchaseFailed', () => {
+    it('marks processing policy as failed with failure_reason while guarding active policies', async () => {
+      const calls: {
+        update?: Record<string, unknown>;
+        eq?: [string, unknown];
+        neq?: [string, unknown];
+      } = {};
+      const chain = {
+        update: (payload: Record<string, unknown>) => {
+          calls.update = payload;
+          return chain;
+        },
+        eq: (column: string, value: unknown) => {
+          calls.eq = [column, value];
+          return chain;
+        },
+        neq: (column: string, value: unknown) => {
+          calls.neq = [column, value];
+          return chain;
+        },
+        select: () => chain,
+        maybeSingle: () =>
+          Promise.resolve({ data: { id: 'row-1' }, error: null }),
+      };
+      const supabase = { from: () => chain } as unknown as SupabaseClient;
+
+      await handlePolicyPurchaseFailed(supabase, {
+        reference_id: 'baci-act-1',
+        failure_reason: 'Invalid serial number',
+      });
+
+      expect(calls.eq).toEqual(['mycover_reference_id', 'baci-act-1']);
+      expect(calls.neq).toEqual(['status', 'active']);
+      expect(calls.update).toMatchObject({
+        status: 'failed',
+        activation_failure_reason: 'Invalid serial number',
+      });
     });
   });
 });

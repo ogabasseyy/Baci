@@ -7,6 +7,9 @@ export interface CartItem {
   variant_attributes?: Record<string, string>;
   name: string;
   brand?: string;
+  category?: string;
+  category_slug?: string;
+  is_gift?: boolean;
   price: number;
   /** Catalog unit price retained for a zero-priced quiz voucher line. */
   catalog_price?: number;

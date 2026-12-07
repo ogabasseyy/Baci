@@ -40,7 +40,7 @@ describe('OrderDetailsInsuranceCard', () => {
       />
     );
 
-    expect(screen.getByText('Insurance Coverage')).toBeTruthy();
+    expect(screen.getByText('Ogabassey Assurance')).toBeTruthy();
     expect(screen.getByText('MC-2048')).toBeTruthy();
     expect(screen.getByText(formatNgnCurrency(250000))).toBeTruthy();
     expect(screen.getByText('approved')).toBeTruthy();
@@ -69,7 +69,7 @@ describe('OrderDetailsInsuranceCard', () => {
     );
 
     expect(
-      screen.getByText('Your shipping protection is being processed…')
+      screen.getByText('Your Ogabassey Assurance policy is being processed…')
     ).toBeTruthy();
 
     rerender(
@@ -83,7 +83,7 @@ describe('OrderDetailsInsuranceCard', () => {
       />
     );
 
-    expect(screen.queryByText('Insurance Coverage')).toBeNull();
+    expect(screen.queryByText('Ogabassey Assurance')).toBeNull();
   });
 
   const policyWithLinks = {
@@ -411,5 +411,26 @@ describe('OrderDetailsInsuranceCard', () => {
     fireEvent.press(screen.getByRole('button', { name: claimLabel }));
     expect(onFileClaimFallback).toHaveBeenCalledTimes(1);
     expect(onFileClaim).not.toHaveBeenCalled();
+  });
+
+  it('renders Option B Activate Protection CTA on delivered paid orders without a policy', () => {
+    const onActivateProtection = jest.fn();
+
+    render(
+      <OrderDetailsInsuranceCard
+        colors={colors}
+        hasAssuranceItems
+        insurancePolicy={null}
+        isDelivered
+        isPaid
+        onActivateProtection={onActivateProtection}
+        onOpenCertificate={jest.fn()}
+      />
+    );
+
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Activate protection for this order' })
+    );
+    expect(onActivateProtection).toHaveBeenCalledTimes(1);
   });
 });

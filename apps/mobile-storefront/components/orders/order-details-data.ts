@@ -1,3 +1,7 @@
+import {
+  type ActivatableAssuranceItem,
+  fetchOrderAssuranceSummary,
+} from '@/components/assurance/assurance-api';
 import type { OrderDetailsInsurancePolicy } from '@/components/orders/OrderDetailsInsuranceCard';
 import { createLogger } from '@/lib/logger';
 import { supabase } from '@/lib/supabase';
@@ -80,7 +84,7 @@ export async function fetchLatestInsurancePolicy(
   const { data: policies, error: policyError } = await supabase
     .from('order_insurance_policies')
     .select(
-      'mycover_policy_number, coverage_amount, premium_amount, status, claim_status, claim_stage, claim_progress, claim_comment, policy_start_date, policy_expiry_date, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, created_at'
+      'mycover_policy_number, mycover_product_id, coverage_amount, premium_amount, status, claim_status, claim_stage, claim_progress, claim_comment, policy_start_date, policy_expiry_date, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, created_at'
     )
     .eq('order_id', orderId)
     .order('created_at', { ascending: false })
@@ -93,4 +97,11 @@ export async function fetchLatestInsurancePolicy(
   return policies && policies.length > 0
     ? (policies[0] as OrderDetailsInsurancePolicy)
     : null;
+}
+
+export async function resolveOrderActivatableItem(
+  order: OrderDetails
+): Promise<ActivatableAssuranceItem | null> {
+  const summary = await fetchOrderAssuranceSummary(order.id);
+  return summary.activatableItems?.[0] ?? null;
 }

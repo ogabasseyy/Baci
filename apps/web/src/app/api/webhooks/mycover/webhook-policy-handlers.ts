@@ -8,6 +8,8 @@ import {
 } from './webhook-hosted-flows';
 import {
   getCertificateUrl,
+  getExplicitPolicyId,
+  getOptionBFallbackLookups,
   getPolicyExpiryDate,
   getPolicyId,
   getPolicyLookup,
@@ -39,41 +41,72 @@ export async function handlePolicyPurchased(
         ? 'mycover_purchase_id'
         : 'mycover_policy_id',
   });
-  if (!lookup) {
+  const candidates = [
+    ...(lookup ? [lookup] : []),
+    ...getOptionBFallbackLookups(data),
+  ];
+  if (candidates.length === 0) {
     console.warn('[MyCover Webhook] Policy purchased without policy_id');
     return;
   }
 
   const hostedFlowLinks = getHostedFlowLinks(data);
-  const currentInspectionState = hostedFlowLinks.inspection_link
-    ? await getCurrentPolicyInspectionState(supabase, lookup)
-    : null;
-  const { data: updatedPolicy, error } = await supabase
-    .from('order_insurance_policies')
-    .update({
+  const explicitPolicyId = getExplicitPolicyId(data);
+  const customerId = data.essential?.customer_id || data.customer_id;
+
+  let matchedLookup = candidates[0];
+  let updatedPolicy: MyCoverUpdatedPolicy | null = null;
+
+  for (const candidate of candidates) {
+    const currentInspectionState = hostedFlowLinks.inspection_link
+      ? await getCurrentPolicyInspectionState(supabase, candidate)
+      : null;
+
+    const updatePayload: Record<string, unknown> = {
       mycover_policy_number: getPolicyNumber(data),
       policy_start_date: getPolicyStartDate(data),
       policy_expiry_date: getPolicyExpiryDate(data),
       certificate_url: getCertificateUrl(data),
       status: 'active',
+      activation_failure_reason: null,
       updated_at: new Date().toISOString(),
       // Hosted flows for filing a claim / completing a device inspection.
       ...hostedFlowUpdateColumns(hostedFlowLinks, currentInspectionState),
-    })
-    .eq(lookup.column, lookup.value)
-    .select('id, order_id')
-    .maybeSingle<MyCoverUpdatedPolicy>();
+    };
+    if (explicitPolicyId) {
+      updatePayload.mycover_policy_id = explicitPolicyId;
+    }
+    if (data.purchase_id) {
+      updatePayload.mycover_purchase_id = data.purchase_id;
+    }
+    if (customerId) {
+      updatePayload.mycover_customer_id = customerId;
+    }
 
-  if (error) {
-    console.error('[MyCover Webhook] Failed to update policy:', error);
-    throw error;
+    const { data: candidateRow, error } = await supabase
+      .from('order_insurance_policies')
+      .update(updatePayload)
+      .eq(candidate.column, candidate.value)
+      .select('id, order_id')
+      .maybeSingle<MyCoverUpdatedPolicy>();
+
+    if (error) {
+      console.error('[MyCover Webhook] Failed to update policy:', error);
+      throw error;
+    }
+
+    if (candidateRow) {
+      matchedLookup = candidate;
+      updatedPolicy = candidateRow;
+      break;
+    }
   }
 
   if (!updatedPolicy) {
     throw new Error('MyCover purchase webhook did not match a stored policy');
   }
 
-  const safeIdentifier = lookup.value.replace(/[\r\n]/g, '');
+  const safeIdentifier = matchedLookup.value.replace(/[\r\n]/g, '');
   console.log('[MyCover Webhook] Policy confirmed:', safeIdentifier);
 
   if (hostedFlowLinks.inspection_link && updatedPolicy.order_id) {
@@ -208,5 +241,55 @@ export async function handlePolicyExpired(
       '[MyCover Webhook] policy.expired matched no stored policy:',
       policyId.replace(/[\r\n]/g, '')
     );
+  }
+}
+
+export async function handlePolicyPurchaseFailed(
+  supabase: SupabaseClient,
+  data: MyCoverWebhookPayload['data']
+) {
+  const primary = getPolicyLookup(data, {
+    dataIdColumn: 'mycover_purchase_id',
+  });
+  const candidates = [
+    ...(primary ? [primary] : []),
+    ...getOptionBFallbackLookups(data),
+  ];
+  if (candidates.length === 0) {
+    console.warn('[MyCover Webhook] Failed purchase without policy/reference');
+    return;
+  }
+
+  const failureReason =
+    data.failure_reason ||
+    data.essential?.failure_reason ||
+    data.reason ||
+    data.essential?.comment ||
+    'MyCover policy activation failed';
+
+  for (const candidate of candidates) {
+    const { data: row, error } = await supabase
+      .from('order_insurance_policies')
+      .update({
+        status: 'failed',
+        activation_failure_reason: failureReason,
+        updated_at: new Date().toISOString(),
+      })
+      .eq(candidate.column, candidate.value)
+      .neq('status', 'active')
+      .select('id')
+      .maybeSingle<MyCoverUpdatedPolicy>();
+
+    if (error) {
+      console.error(
+        '[MyCover Webhook] Failed to record failed purchase:',
+        error
+      );
+      throw error;
+    }
+
+    if (row) {
+      return;
+    }
   }
 }

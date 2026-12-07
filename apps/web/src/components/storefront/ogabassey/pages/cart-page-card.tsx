@@ -4,6 +4,10 @@ import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { type CartItem, useCart } from '@/hooks/cart';
 import { asRoute } from '@/lib/routes';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
+import {
+  isAccessoryOrGiftItem,
+  isAssuranceEligibleItem,
+} from '@baci/shared/insurance';
 import { isProductNegotiable } from '@baci/shared/lib';
 import { Check, HandCoins, Minus, Plus, Trash2 } from 'lucide-react';
 import Link from 'next/link';
@@ -21,6 +25,7 @@ interface CartPageCardProps {
   hasPriceNegotiation?: boolean;
   item: CartItem;
   onOpenItemNegotiation: (item: CartItem) => void;
+  onToggleAssurance?: (cartItemId: string) => void;
   shippingInsuranceEnabled?: boolean;
   cartMerchantContextMatches?: boolean;
 }
@@ -30,23 +35,37 @@ export function CartPageCard({
   hasPriceNegotiation = false,
   item,
   onOpenItemNegotiation,
+  onToggleAssurance,
   shippingInsuranceEnabled = false,
   cartMerchantContextMatches = true,
 }: CartPageCardProps) {
   const { removeFromCart, toggleAssurance, updateQuantity } = useCart();
+  const handleToggleAssurance = onToggleAssurance ?? toggleAssurance;
   const productHref = getStorefrontProductHref(item, basePath);
   const isQuizGift = isQuizVoucherCartItem(item);
   const priceToUse = getCartItemCheckoutUnitPrice(item);
   const itemTotal = priceToUse * item.quantity;
   const assuranceRate = item.assuranceRate ?? DEFAULT_ASSURANCE_RATE;
   const assuranceRateLabel = `${Number((assuranceRate * 100).toFixed(2))}%`;
-  const assuranceCost = item.hasAssurance
-    ? itemTotal * assuranceRate
-    : 0;
+  const assuranceInput = {
+    name: item.name,
+    brand: item.brand,
+    category: item.category ?? item.categories?.name ?? null,
+    categorySlug: item.category_slug ?? item.categories?.slug ?? null,
+    price: priceToUse,
+    isQuizGift,
+  };
+  const showAssuranceControl =
+    !isAccessoryOrGiftItem(assuranceInput) &&
+    (Boolean(item.hasAssurance) ||
+      (Boolean(shippingInsuranceEnabled) &&
+        isAssuranceEligibleItem(assuranceInput)));
+  const assuranceCost =
+    item.hasAssurance && !isAccessoryOrGiftItem(assuranceInput)
+      ? itemTotal * assuranceRate
+      : 0;
   const conditionBadge = getCartItemConditionBadge(item);
-  const showAssuranceRow =
-    cartMerchantContextMatches &&
-    (shippingInsuranceEnabled || item.hasAssurance);
+  const showAssuranceRow = cartMerchantContextMatches && showAssuranceControl;
 
   return (
     <div
@@ -194,7 +213,7 @@ export function CartPageCard({
             assuranceCost={assuranceCost}
             assuranceRateLabel={assuranceRateLabel}
             cartItemId={item.cartItemId}
-            onToggle={toggleAssurance}
+            onToggle={handleToggleAssurance}
           />
         </div>
       )}

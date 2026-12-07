@@ -1,10 +1,14 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
+import { useState } from 'react';
 import { FlatList, Pressable, Text, View } from 'react-native';
 import { CheckoutIdentityModal } from '@/components/checkout/checkout-identity';
 import { PatternedBackground } from '@/components/storefront/PatternedBackground';
 import { palette, SPACING } from '@/constants/Colors';
 import type { ThemeColors } from '@/hooks/useTheme';
-import type { CartItem } from '@/stores/cart-store';
+import { type CartItem, useCartStore } from '@/stores/cart-store';
+import AssuranceOptOutModal, {
+  toAccessoryCartItem,
+} from './AssuranceOptOutModal';
 import CartCheckoutFooter from './CartCheckoutFooter';
 import CartItemCard from './CartItemCard';
 import { CartPodSplitView, CartRemovedOnlineNotice } from './CartPodSplitView';
@@ -111,6 +115,18 @@ export default function CartLoadedView({
   const hasAcceptedNegotiation = items.some(
     (item) => item.negotiationStatus === 'accepted'
   );
+  const [pendingOptOutItem, setPendingOptOutItem] = useState<CartItem | null>(
+    null
+  );
+  const addItem = useCartStore((state) => state.addItem);
+  const handleToggleAssurance = (itemId: string) => {
+    const target = items.find((entry) => entry.id === itemId);
+    if (target?.hasAssurance) {
+      setPendingOptOutItem(target);
+      return;
+    }
+    toggleAssurance(itemId);
+  };
 
   const renderCartItemCard = (item: CartItem) => (
     <CartItemCard
@@ -118,7 +134,7 @@ export default function CartLoadedView({
       item={item}
       handleQuantityChange={handleQuantityChange}
       handleRemoveItem={handleRemoveItem}
-      toggleAssurance={toggleAssurance}
+      toggleAssurance={handleToggleAssurance}
       openItemNegotiation={
         enableNegotiationModal ? onOpenItemNegotiation : undefined
       }
@@ -262,6 +278,19 @@ export default function CartLoadedView({
         onNegotiateItem={onNegotiateItem}
         onBulkNegotiate={onBulkNegotiate}
         triggerHaptic={triggerHaptic}
+        colors={colors}
+      />
+      <AssuranceOptOutModal
+        visible={Boolean(pendingOptOutItem)}
+        itemName={pendingOptOutItem?.name ?? 'this device'}
+        existingCartProductIds={items.map((entry) => entry.product_id)}
+        formatPrice={formatPrice}
+        onKeepAssurance={() => setPendingOptOutItem(null)}
+        onConfirmOptOut={() => {
+          if (pendingOptOutItem) toggleAssurance(pendingOptOutItem.id);
+          setPendingOptOutItem(null);
+        }}
+        onAddAccessory={(product) => addItem(toAccessoryCartItem(product))}
         colors={colors}
       />
     </View>

@@ -1,7 +1,9 @@
-import { render, screen } from '@testing-library/react-native';
+import { jest } from '@jest/globals';
+import { fireEvent, render, screen } from '@testing-library/react-native';
 import {
   InsuranceCardHeader,
   InsuranceValueRow,
+  OptionBActivationCard,
 } from './OrderDetailsInsuranceCard.primitives';
 
 const colors = {
@@ -20,7 +22,7 @@ describe('OrderDetailsInsuranceCard primitives', () => {
       />
     );
 
-    expect(screen.getByText('Insurance Coverage')).toBeTruthy();
+    expect(screen.getByText('Ogabassey Assurance')).toBeTruthy();
   });
 
   it('exposes the header title with a heading accessibility role', () => {
@@ -33,7 +35,7 @@ describe('OrderDetailsInsuranceCard primitives', () => {
     );
 
     expect(
-      screen.getByRole('header', { name: 'Insurance Coverage' })
+      screen.getByRole('header', { name: 'Ogabassey Assurance' })
     ).toBeTruthy();
   });
 
@@ -51,5 +53,22 @@ describe('OrderDetailsInsuranceCard primitives', () => {
 
     // Label still renders; the empty value is a benign minimal state.
     expect(screen.getByText('Premium')).toBeTruthy();
+  });
+
+  it('renders Option B activation CTA when delivered and handler is provided', () => {
+    const onActivateProtection = jest.fn();
+    render(
+      <OptionBActivationCard
+        colors={colors}
+        isDelivered
+        onActivateProtection={onActivateProtection}
+      />
+    );
+
+    expect(screen.getByText('Ogabassey Assurance')).toBeTruthy();
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Activate protection for this order' })
+    );
+    expect(onActivateProtection).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,3 +1,4 @@
+import { isAccessoryOrGiftItem, isAssuranceEligibleItem } from '@baci/shared';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { router } from 'expo-router';
 import { Pressable, Text, View } from 'react-native';
@@ -56,15 +57,25 @@ export default function CartItemCard({
   // insurance the merchant disabled. Assured lines keep the control
   // as an opt-out; unknown fails closed like the add-time default.
   const { data: paymentSettings } = useMerchantPaymentSettings();
-  const showAssuranceToggle =
-    paymentSettings?.shipping_insurance_enabled === true ||
-    item.hasAssurance === true;
   // Voucher-backed lines are pinned to one by the server; their
   // quantity controls are display-only.
   const isVoucherLine = isQuizVoucherLine(item);
   const conditionText = item.condition ?? 'NEW';
   const isNew = conditionText.toLowerCase() === 'new';
   const priceToUse = getCartItemEffectivePrice(item);
+  const assuranceInput = {
+    name: item.name,
+    brand: item.brand,
+    category: item.category,
+    categorySlug: item.category_slug,
+    price: priceToUse,
+    isQuizGift: Boolean(isVoucherLine),
+  };
+  const showAssuranceToggle =
+    !isAccessoryOrGiftItem(assuranceInput) &&
+    (item.hasAssurance === true ||
+      (paymentSettings?.shipping_insurance_enabled === true &&
+        isAssuranceEligibleItem(assuranceInput)));
   const itemTotal = priceToUse * item.quantity;
   const assuranceCost = item.hasAssurance
     ? Math.round(itemTotal * (item.assuranceRate ?? DEFAULT_ASSURANCE_RATE))

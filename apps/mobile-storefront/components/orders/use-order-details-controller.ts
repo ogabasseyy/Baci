@@ -291,6 +291,8 @@ export function useOrderDetailsController() {
     merchantInfo,
     order,
     receiptPreview,
+    refetch,
+    userEmail: user?.email ?? null,
     userId: user?.id,
   };
 }

@@ -73,6 +73,7 @@ import {
   SERVER_ASSURANCE_RATE,
   toFiniteNumber,
 } from '@/lib/immediate-order-notification';
+import { summarizeOrderAssuranceForEmail } from '@/lib/insurance/order-assurance-email-summary';
 import { logger } from '@/lib/logger';
 import { ORDER_WITH_ITEMS_QUERY } from '@/lib/order-queries';
 import { createPayOnDeliveryOrderErrorResponse } from '@/lib/pay-on-delivery/pay-on-delivery-errors';
@@ -3295,7 +3296,13 @@ export async function POST(request: NextRequest) {
           customer_email
         );
 
+        const assuranceSummary = summarizeOrderAssuranceForEmail(
+          orderItemsPayload,
+          merchantUrl
+        );
+
         const emailData = {
+          ...assuranceSummary,
           orderNumber: orderNum,
           customerName: customer_name,
           items: emailItems,

@@ -34,6 +34,13 @@ describe('normalizeInsuranceCertificateUrl', () => {
         'https://s3.eu-west-2.amazonaws.com/staging.mycover/policy.pdf'
       )
     ).toBe('https://s3.eu-west-2.amazonaws.com/staging.mycover/policy.pdf');
+    expect(
+      normalizeInsuranceCertificateUrl(
+        'https://s3.eu-west-2.amazonaws.com/covergenius/production/policy.pdf'
+      )
+    ).toBe(
+      'https://s3.eu-west-2.amazonaws.com/covergenius/production/policy.pdf'
+    );
   });
 
   it('rejects non-https and untrusted certificate URLs', () => {

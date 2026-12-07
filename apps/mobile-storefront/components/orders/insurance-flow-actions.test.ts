@@ -96,4 +96,24 @@ describe('createInsuranceFlowActions', () => {
     buttons.find((b) => b.text === 'Contact support')?.onPress?.();
     expect(handleContactSupport).toHaveBeenCalledTimes(1);
   });
+
+  it('opens allowlisted URLs inside the in-app WebView callback when provided', async () => {
+    const onOpenInAppUrl = jest.fn();
+    const onOpenSdkClaim = jest.fn();
+    const actions = createInsuranceFlowActions(jest.fn(), {
+      onOpenInAppUrl,
+      onOpenSdkClaim,
+    });
+
+    await actions.openInsuranceFlowUrl('https://mycover.ai/purchase?q=inspect');
+    expect(onOpenInAppUrl).toHaveBeenCalledWith(
+      'https://mycover.ai/purchase?q=inspect',
+      'Ogabassey Assurance'
+    );
+    expect(openUrlSpy).not.toHaveBeenCalled();
+
+    actions.openInsuranceClaimFallback();
+    expect(onOpenSdkClaim).toHaveBeenCalledTimes(1);
+    expect(alertSpy).not.toHaveBeenCalled();
+  });
 });

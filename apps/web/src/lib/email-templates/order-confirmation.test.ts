@@ -405,4 +405,31 @@ describe('Order confirmation email', () => {
       expect(html).not.toContain('track-order?token=track-123');
     });
   });
+
+  describe('Ogabassey Assurance itemized details and redemption steps', () => {
+    it('renders assurance fee row and post-delivery activation/claim instructions when insured', () => {
+      const html = generateOrderConfirmationEmail({
+        ...baseOrderData,
+        hasAssurance: true,
+        assuranceFee: 500,
+        insuredItems: ['iPhone 15 Pro'],
+        assuranceHubUrl: 'https://testshop.usebaci.com/account/assurance',
+      });
+      const text = generateOrderConfirmationText({
+        ...baseOrderData,
+        hasAssurance: true,
+        assuranceFee: 500,
+        insuredItems: ['iPhone 15 Pro'],
+        assuranceHubUrl: 'https://testshop.usebaci.com/account/assurance',
+      });
+
+      expect(html).toContain('Ogabassey Assurance');
+      expect(html).toContain('500');
+      expect(html).toContain('How to Activate &amp; Claim');
+      expect(html).toContain('iPhone 15 Pro');
+      expect(html).toContain('https://testshop.usebaci.com/account/assurance');
+      expect(text).toContain('Ogabassey Assurance:');
+      expect(text).toContain('Activate Protection');
+    });
+  });
 });

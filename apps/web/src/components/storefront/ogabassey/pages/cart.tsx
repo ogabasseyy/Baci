@@ -16,6 +16,7 @@ import { isProductNegotiable } from '@baci/shared/lib';
 import { type CartItem, useCart } from '@/hooks/cart';
 import { isQuizVoucherCartItem } from '@/lib/checkout/cart-entitlement-sanitizer';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { AssuranceOptOutModal } from '../components/AssuranceOptOutModal';
 import { CartInFeedAd } from './cart-in-feed-ad';
 import {
   deriveCartLineNegotiationProps,
@@ -43,6 +44,7 @@ export const OgabasseyV2CartPage: React.FC<OgabasseyV2CartPageProps> = ({
 }) => {
   const {
     cart,
+    addToCart,
     removeFromCart,
     updateQuantity,
     applyNegotiatedPrice,
@@ -52,6 +54,10 @@ export const OgabasseyV2CartPage: React.FC<OgabasseyV2CartPageProps> = ({
     cartTotal,
     merchantSlug: cartMerchantSlug,
   } = useCart();
+
+  const [pendingOptOutItem, setPendingOptOutItem] = useState<CartItem | null>(
+    null
+  );
   const merchantContext = useMerchantSafe();
   const merchant = merchantContext?.merchant;
   const cartMerchantContextMatches = hasCartMerchantContext(
@@ -172,6 +178,16 @@ export const OgabasseyV2CartPage: React.FC<OgabasseyV2CartPageProps> = ({
                   item={item}
                   key={item.cartItemId}
                   onOpenItemNegotiation={openItemNegotiation}
+                  onToggleAssurance={(cartItemId) => {
+                    const target = cart.find(
+                      (line) => line.cartItemId === cartItemId
+                    );
+                    if (target?.hasAssurance) {
+                      setPendingOptOutItem(target);
+                    } else {
+                      toggleAssurance?.(cartItemId);
+                    }
+                  }}
                   shippingInsuranceEnabled={shippingInsuranceEnabled}
                   cartMerchantContextMatches={cartMerchantContextMatches}
                 />
@@ -257,6 +273,21 @@ export const OgabasseyV2CartPage: React.FC<OgabasseyV2CartPageProps> = ({
             : {})}
         />
       )}
+
+      <AssuranceOptOutModal
+        isOpen={Boolean(pendingOptOutItem)}
+        itemName={pendingOptOutItem?.name ?? 'this device'}
+        merchantId={merchant?.id}
+        existingCartProductIds={cart.map((line) => line.id)}
+        onKeepAssurance={() => setPendingOptOutItem(null)}
+        onConfirmOptOut={() => {
+          if (pendingOptOutItem) {
+            toggleAssurance?.(pendingOptOutItem.cartItemId);
+          }
+          setPendingOptOutItem(null);
+        }}
+        onAddAccessory={(product) => addToCart?.(product, 1)}
+      />
     </div>
   );
 };

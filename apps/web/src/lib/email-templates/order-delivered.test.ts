@@ -74,4 +74,27 @@ describe('Order delivered email', () => {
       expect(html).toContain('placeid=%3Cscript%3E');
     });
   });
+
+  describe('Ogabassey Assurance post-delivery activation CTA', () => {
+    it('includes activation guide and link when order has assured items', () => {
+      const html = generateOrderDeliveredEmail({
+        ...basePayload,
+        hasAssurance: true,
+        insuredItems: ['iPhone 16 Pro'],
+        assuranceHubUrl: 'https://testshop.usebaci.com/account/assurance',
+      });
+      const text = generateOrderDeliveredText({
+        ...basePayload,
+        hasAssurance: true,
+        insuredItems: ['iPhone 16 Pro'],
+        assuranceHubUrl: 'https://testshop.usebaci.com/account/assurance',
+      });
+
+      expect(html).toContain('Activate Your Ogabassey Assurance');
+      expect(html).toContain('iPhone 16 Pro');
+      expect(html).toContain('Activate Protection Now');
+      expect(text).toContain('ACTIVATE YOUR OGABASSEY ASSURANCE');
+      expect(text).toContain('https://testshop.usebaci.com/account/assurance');
+    });
+  });
 });

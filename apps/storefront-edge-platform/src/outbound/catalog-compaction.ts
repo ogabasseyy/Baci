@@ -5,6 +5,31 @@ function truncateString(value: unknown, maxChars: number): unknown {
   return `${value.slice(0, maxChars)}…`;
 }
 
+function isVariantPurchasable(v: unknown): boolean {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  const rec = v as { available?: unknown; inStock?: unknown };
+  return Boolean(rec.available ?? rec.inStock);
+}
+
+function compactVariantsPreservingPurchasable(
+  variants: readonly unknown[],
+  variantLimit: number
+): unknown[] {
+  if (variants.length <= variantLimit) return [...variants];
+  const purchasable: unknown[] = [];
+  const unavailable: unknown[] = [];
+  for (const v of variants) {
+    if (isVariantPurchasable(v)) purchasable.push(v);
+    else unavailable.push(v);
+  }
+  return purchasable.length >= variantLimit
+    ? purchasable
+    : [
+        ...purchasable,
+        ...unavailable.slice(0, variantLimit - purchasable.length),
+      ];
+}
+
 function compactProductItem(
   raw: unknown,
   descLimit: number | null,
@@ -28,7 +53,10 @@ function compactProductItem(
     Array.isArray(prod.variants) &&
     prod.variants.length > variantLimit
   ) {
-    prod.variants = prod.variants.slice(0, variantLimit);
+    prod.variants = compactVariantsPreservingPurchasable(
+      prod.variants,
+      variantLimit
+    );
   }
   return prod;
 }

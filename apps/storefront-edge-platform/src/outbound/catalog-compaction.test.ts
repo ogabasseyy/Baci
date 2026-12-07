@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { overlayRevealsOmittedPurchasableVariant } from './catalog-compaction';
+import {
+  compactCatalogEnvelopeWithinBudget,
+  overlayRevealsOmittedPurchasableVariant,
+} from './catalog-compaction';
 import { sanitizePublicCatalogEnvelope } from './catalog-overlay';
 import { MAX_OUTBOUND_RESPONSE_BYTES } from './supabase-rpc';
 
@@ -57,5 +60,60 @@ describe('compactCatalogEnvelopeWithinBudget', () => {
         }
       )
     ).toBe(true);
+  });
+
+  it('drops unavailable variants before purchasable ones during >256 KiB emergency compaction so in-stock variants are never omitted', () => {
+    const merchantId = '11111111-1111-4111-8111-111111111111';
+    const richVariants = [
+      ...Array.from({ length: 12 }, (_, i) => ({
+        id: `v-oos-${i}`,
+        sku: `SKU-OOS-${i}-${'X'.repeat(60)}`,
+        priceNgn: 500_000 + i,
+        inStock: false,
+        available: false,
+        attributes: { color: `Out-${i}-${'Z'.repeat(60)}`, storage: '128GB' },
+      })),
+      ...Array.from({ length: 20 }, (_, i) => ({
+        id: `v-avail-${i}`,
+        sku: `SKU-AVAIL-${i}`,
+        priceNgn: 500_000 + i,
+        inStock: true,
+        available: true,
+        attributes: { color: `Color-${i}`, storage: '256GB' },
+      })),
+    ];
+    const products = Array.from({ length: 48 }, (_, idx) => ({
+      id: `prod-${idx}`,
+      slug: `orbit-pro-${idx}`,
+      name: `Orbit Pro Max ${idx}`,
+      priceNgn: 500_000,
+      currency: 'NGN',
+      inStock: true,
+      available: true,
+      shortSpecs: 'x'.repeat(2_000),
+      description: 'y'.repeat(8_000),
+      variants: richVariants,
+    }));
+
+    const compacted = compactCatalogEnvelopeWithinBudget({
+      merchantId,
+      generation: 4,
+      availabilityGeneration: 9,
+      products,
+      facets: { brands: [], conditions: [], totalMatches: 48 },
+    });
+    const bytes = new TextEncoder().encode(
+      JSON.stringify(compacted)
+    ).byteLength;
+    expect(bytes).toBeLessThanOrEqual(MAX_OUTBOUND_RESPONSE_BYTES);
+    const firstProd = (
+      compacted.products as Array<{
+        description?: string;
+        variants: Array<{ id: string; available: boolean }>;
+      }>
+    )[0];
+    expect(firstProd?.description).toBeUndefined();
+    expect(firstProd?.variants).toHaveLength(20);
+    expect(firstProd?.variants.every((v) => v.available)).toBe(true);
   });
 });

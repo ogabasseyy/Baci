@@ -185,10 +185,10 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
     assert.equal(storedChanges.brokerToken, undefined);
     assert.equal(storedChanges.brokerAttested, true);
 
-    // Zero-downtime secret rotation: p_retain_previous=true accepts both new and previous tokens; p_retain_previous=false retires previous token
+    // Zero-downtime secret rotation: p_retain_previous=true accepts both new and previous tokens ONLY within previous_secret_expires_at, then automatically expires old token without a manual false call
     const rotatedSecret = 'r'.repeat(32);
     await f.pool.query(
-      `SELECT private.set_storefront_worker_audit_secret($1, true)`,
+      `SELECT private.set_storefront_worker_audit_secret($1, true, 900)`,
       [rotatedSecret]
     );
     await f.pool.query(
@@ -201,16 +201,33 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
        VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_rot_new', jsonb_build_object('brokerToken', $3::text), 'success')`,
       [ownerId, merchantId, rotatedSecret]
     );
+    // Simulate grace-window expiry without calling set_storefront_worker_audit_secret(..., false): old token automatically stops authenticating
     await f.pool.query(
-      `SELECT private.set_storefront_worker_audit_secret($1, false)`,
-      [rotatedSecret]
+      `UPDATE private.storefront_worker_audit_secret
+       SET previous_secret_expires_at = pg_catalog.now() - interval '1 second'
+       WHERE id IS TRUE`
     );
     await assert.rejects(
       () =>
         f.pool.query(
           `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, changes, status)
-           VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_rot_expired', jsonb_build_object('brokerToken', $3::text), 'success')`,
+           VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_rot_auto_expired', jsonb_build_object('brokerToken', $3::text), 'success')`,
           [ownerId, merchantId, brokerSecret]
+        ),
+      /broker attestation/
+    );
+    // Explicit p_retain_previous=false revokes immediately with zero grace window
+    const emergencySecret = 'e'.repeat(32);
+    await f.pool.query(
+      `SELECT private.set_storefront_worker_audit_secret($1, false)`,
+      [emergencySecret]
+    );
+    await assert.rejects(
+      () =>
+        f.pool.query(
+          `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, changes, status)
+           VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_rot_immediate_revoked', jsonb_build_object('brokerToken', $3::text), 'success')`,
+          [ownerId, merchantId, rotatedSecret]
         ),
       /broker attestation/
     );

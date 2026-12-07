@@ -200,5 +200,67 @@ describe('csp-policy and unconditional header sanitization', () => {
     expect(defaultOnlyCsp).toMatch(
       /script-src 'self' 'nonce-[A-Za-z0-9+/=]{16,64}'/
     );
+
+    // Overwrites pre-existing script nonce attributes absent from the parsed upstream directive with the governed minted nonce
+    const stampedValues: string[] = [];
+    const g = globalThis as { HTMLRewriter?: unknown };
+    const prevRewriter = g.HTMLRewriter;
+    g.HTMLRewriter = class {
+      private fn?: (el: {
+        getAttribute(n: string): string | null;
+        setAttribute(n: string, v: string): void;
+      }) => void;
+      on(
+        _sel: string,
+        h: {
+          element(el: {
+            getAttribute(n: string): string | null;
+            setAttribute(n: string, v: string): void;
+          }): void;
+        }
+      ) {
+        this.fn = h.element;
+        return this;
+      }
+      transform(res: Response) {
+        let val: string | null = 'orphan-upstream-nonce';
+        this.fn?.({
+          getAttribute: () => val,
+          setAttribute: (_n, v) => {
+            val = v;
+          },
+        });
+        if (val) stampedValues.push(val);
+        return res;
+      }
+    };
+    try {
+      const overwrittenRes = applyGovernedOriginResponseHeaders(
+        new Response(
+          '<!doctype html><script nonce="orphan-upstream-nonce">1</script>',
+          {
+            status: 200,
+            headers: {
+              'content-type': 'text/html; charset=utf-8',
+              'content-security-policy': "script-src 'self' 'unsafe-inline'",
+            },
+          }
+        ),
+        {
+          cspHeader: "default-src 'none'",
+          merchantSlug: 'ogabassey',
+          platformRootDomain: 'usebaci.com',
+          isolatedStoreDomain: 'mybaci.store',
+          previewDomain: 'baci-preview.com',
+          isPreview: false,
+        }
+      );
+      expect(stampedValues).toHaveLength(1);
+      expect(overwrittenRes.headers.get('content-security-policy')).toContain(
+        `'nonce-${stampedValues[0]}'`
+      );
+    } finally {
+      g.HTMLRewriter = prevRewriter;
+    }
   });
 });

@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 describe('html-script-nonce', () => {
-  it('mints unique 128-bit base64 nonces and stamps only un-nonced script elements when HTMLRewriter is available', async () => {
+  it('mints unique 128-bit base64 nonces and overwrites script nonce attributes with the minted governed nonce', async () => {
     const n1 = mintPerResponseCspNonce();
     const n2 = mintPerResponseCspNonce();
     expect(n1).toMatch(/^[A-Za-z0-9+/]{22}==$/);
@@ -71,7 +71,7 @@ describe('html-script-nonce', () => {
     expect(await transformed.text()).toBe('transformed');
     expect(seenAttrs).toEqual([
       { initial: null, final: 'minted-nonce' },
-      { initial: 'existing-nonce', final: 'existing-nonce' },
+      { initial: 'existing-nonce', final: 'minted-nonce' },
     ]);
   });
 });

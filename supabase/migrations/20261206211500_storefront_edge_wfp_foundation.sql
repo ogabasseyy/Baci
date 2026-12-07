@@ -40,16 +40,19 @@ CREATE TABLE IF NOT EXISTS private.storefront_worker_audit_secret (
   previous_secret_sha256 text CHECK (
     previous_secret_sha256 IS NULL
     OR pg_catalog.char_length(previous_secret_sha256) = 64
-  )
+  ),
+  previous_secret_expires_at timestamptz
 );
 
 REVOKE ALL ON TABLE private.storefront_worker_audit_secret
   FROM PUBLIC, anon, authenticated, service_role;
 
 DROP FUNCTION IF EXISTS private.set_storefront_worker_audit_secret(text);
+DROP FUNCTION IF EXISTS private.set_storefront_worker_audit_secret(text, boolean);
 CREATE OR REPLACE FUNCTION private.set_storefront_worker_audit_secret(
   p_token text,
-  p_retain_previous boolean DEFAULT true
+  p_retain_previous boolean DEFAULT true,
+  p_grace_seconds integer DEFAULT 900
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -58,6 +61,7 @@ SET search_path TO ''
 AS $$
 DECLARE
   v_new_sha256 text;
+  v_bounded_grace integer;
 BEGIN
   IF p_token IS NULL OR pg_catalog.octet_length(pg_catalog.btrim(p_token)) < 32 THEN
     RAISE EXCEPTION 'storefront_worker audit broker token must be at least 32 bytes'
@@ -67,26 +71,42 @@ BEGIN
     pg_catalog.sha256(pg_catalog.convert_to(pg_catalog.btrim(p_token), 'UTF8')),
     'hex'
   );
+  v_bounded_grace := LEAST(GREATEST(COALESCE(p_grace_seconds, 900), 0), 86400);
   INSERT INTO private.storefront_worker_audit_secret (
     id,
     secret_sha256,
-    previous_secret_sha256
+    previous_secret_sha256,
+    previous_secret_expires_at
   )
-  VALUES (true, v_new_sha256, NULL)
+  VALUES (true, v_new_sha256, NULL, NULL)
   ON CONFLICT (id) DO UPDATE
     SET previous_secret_sha256 = CASE
           WHEN p_retain_previous IS TRUE
+            AND v_bounded_grace > 0
             AND private.storefront_worker_audit_secret.secret_sha256 <> EXCLUDED.secret_sha256
           THEN private.storefront_worker_audit_secret.secret_sha256
           WHEN p_retain_previous IS TRUE
+            AND v_bounded_grace > 0
+            AND private.storefront_worker_audit_secret.previous_secret_expires_at > pg_catalog.now()
           THEN private.storefront_worker_audit_secret.previous_secret_sha256
+          ELSE NULL
+        END,
+        previous_secret_expires_at = CASE
+          WHEN p_retain_previous IS TRUE
+            AND v_bounded_grace > 0
+            AND private.storefront_worker_audit_secret.secret_sha256 <> EXCLUDED.secret_sha256
+          THEN pg_catalog.now() + pg_catalog.make_interval(secs => v_bounded_grace)
+          WHEN p_retain_previous IS TRUE
+            AND v_bounded_grace > 0
+            AND private.storefront_worker_audit_secret.previous_secret_expires_at > pg_catalog.now()
+          THEN private.storefront_worker_audit_secret.previous_secret_expires_at
           ELSE NULL
         END,
         secret_sha256 = EXCLUDED.secret_sha256;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION private.set_storefront_worker_audit_secret(text, boolean)
+REVOKE ALL ON FUNCTION private.set_storefront_worker_audit_secret(text, boolean, integer)
   FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.validate_storefront_worker_audit_log_insert()
@@ -98,6 +118,7 @@ AS $$
 DECLARE
   v_expected_sha256 text;
   v_previous_sha256 text;
+  v_previous_expires_at timestamptz;
   v_supplied_token text;
   v_supplied_sha256 text;
 BEGIN
@@ -128,10 +149,10 @@ BEGIN
     END IF;
 
     -- Fail closed against direct PostgREST merchant-owner forgery: require the server
-    -- broker's secret token (verified by SHA-256 against active or previous rotation hash
-    -- in private.storefront_worker_audit_secret) and strip `brokerToken` before tuple storage.
-    SELECT s.secret_sha256, s.previous_secret_sha256
-    INTO v_expected_sha256, v_previous_sha256
+    -- broker's secret token (verified by SHA-256 against active hash or time-bounded
+    -- rotation grace hash in private.storefront_worker_audit_secret) and strip `brokerToken`.
+    SELECT s.secret_sha256, s.previous_secret_sha256, s.previous_secret_expires_at
+    INTO v_expected_sha256, v_previous_sha256, v_previous_expires_at
     FROM private.storefront_worker_audit_secret AS s
     WHERE s.id IS TRUE;
 
@@ -147,6 +168,8 @@ BEGIN
     IF v_supplied_sha256 <> pg_catalog.lower(v_expected_sha256)
        AND (
          v_previous_sha256 IS NULL
+         OR v_previous_expires_at IS NULL
+         OR v_previous_expires_at <= pg_catalog.now()
          OR v_supplied_sha256 <> pg_catalog.lower(v_previous_sha256)
        ) THEN
       RAISE EXCEPTION 'missing or invalid broker attestation for storefront_worker audit_logs insert'

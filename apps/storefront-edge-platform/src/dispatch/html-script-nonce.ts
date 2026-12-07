@@ -28,9 +28,7 @@ export function stampScriptNoncesIfSupported(
   return new Rewriter()
     .on('script', {
       element(el) {
-        if (!el.getAttribute('nonce')) {
-          el.setAttribute('nonce', nonce);
-        }
+        el.setAttribute('nonce', nonce);
       },
     })
     .transform(originResponse);

@@ -5,6 +5,7 @@ import { toast } from '@/hooks/use-toast';
 import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
 import { loadCheckoutModule } from '../hooks/load-checkout-module';
 import type { CheckoutPaymentDispatchContext } from './checkout-payment-dispatch-context';
+import { runDeferredAnalytics } from './run-deferred-analytics';
 
 export async function dispatchCheckoutPayment(
   context: CheckoutPaymentDispatchContext
@@ -206,18 +207,9 @@ export async function dispatchCheckoutPayment(
     });
     return;
   } else if (paymentMethod === 'credpal') {
-    const [{ openCheckoutCredpal }, [completedResult, failedResult]] =
-      await Promise.all([
-        loadCheckoutModule(() => import('./open-checkout-credpal')),
-        Promise.allSettled([
-          import('../capture-checkout-payment-completed'),
-          import('../capture-checkout-payment-failed'),
-        ]),
-      ]);
-    const { captureCheckoutPaymentCompleted } =
-      completedResult.status === 'fulfilled' ? completedResult.value : {};
-    const { captureCheckoutPaymentFailed } =
-      failedResult.status === 'fulfilled' ? failedResult.value : {};
+    const { openCheckoutCredpal } = await loadCheckoutModule(
+      () => import('./open-checkout-credpal')
+    );
     await openCheckoutCredpal({
       key: undefined,
       amount: paymentAmount,
@@ -230,24 +222,34 @@ export async function dispatchCheckoutPayment(
       onPaymentStarted: () => capturePaymentStarted(),
       paymentStarted: hasPaymentStarted,
       onPaymentCompleted: (reference) => {
-        captureCheckoutPaymentCompleted?.({
-          currency: orderChargeCurrency,
-          orderId: order.id,
-          orderNumber: createdOrderNumber,
-          paymentMethod,
-          reference,
-          total: order.total ?? paymentAmount,
-        });
+        void runDeferredAnalytics(async () => {
+          const { captureCheckoutPaymentCompleted } = await import(
+            '../capture-checkout-payment-completed'
+          );
+          captureCheckoutPaymentCompleted({
+            currency: orderChargeCurrency,
+            orderId: order.id,
+            orderNumber: createdOrderNumber,
+            paymentMethod,
+            reference,
+            total: order.total ?? paymentAmount,
+          });
+        }, 'checkout completion');
       },
       onPaymentFailed: () => {
-        captureCheckoutPaymentFailed?.({
-          currency: orderChargeCurrency,
-          orderId: order.id,
-          orderNumber: createdOrderNumber,
-          paymentMethod,
-          reason: 'credpal_error',
-          total: order.total ?? total,
-        });
+        void runDeferredAnalytics(async () => {
+          const { captureCheckoutPaymentFailed } = await import(
+            '../capture-checkout-payment-failed'
+          );
+          captureCheckoutPaymentFailed({
+            currency: orderChargeCurrency,
+            orderId: order.id,
+            orderNumber: createdOrderNumber,
+            paymentMethod,
+            reason: 'credpal_error',
+            total: order.total ?? total,
+          });
+        }, 'checkout failure');
       },
       clearPendingCheckoutOrder,
       clearCheckoutIdempotencyKey,

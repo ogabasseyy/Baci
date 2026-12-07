@@ -1,6 +1,6 @@
 'use client';
 
-import { Component, createRef, type ReactNode } from 'react';
+import { Component, createRef, type ReactNode, type RefObject } from 'react';
 import { CheckoutModalRecoveryTrap } from './CheckoutModalRecoveryTrap';
 
 export interface DeferredChunkErrorBoundaryProps {
@@ -9,6 +9,7 @@ export interface DeferredChunkErrorBoundaryProps {
   modal?: boolean;
   onDismiss?: () => void;
   onRetry: () => void;
+  openerRef?: RefObject<HTMLElement | null>;
 }
 
 interface BoundaryState {
@@ -34,13 +35,22 @@ export class DeferredChunkErrorBoundary extends Component<
   }
 
   private captureOpenerFocus(): void {
-    if (this.previousFocus?.isConnected) return;
-    const active = document.activeElement;
+    if (!this.previousFocus?.isConnected) {
+      const active = document.activeElement;
+      if (
+        active instanceof HTMLElement &&
+        active !== document.body &&
+        !this.dialogRef.current?.contains(active)
+      ) {
+        this.previousFocus = active;
+      }
+    }
     if (
-      active instanceof HTMLElement &&
-      !this.dialogRef.current?.contains(active)
+      this.props.openerRef &&
+      this.previousFocus?.isConnected &&
+      !this.props.openerRef.current?.isConnected
     ) {
-      this.previousFocus = active;
+      this.props.openerRef.current = this.previousFocus;
     }
   }
 

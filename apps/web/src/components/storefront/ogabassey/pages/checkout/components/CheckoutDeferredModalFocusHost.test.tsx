@@ -65,4 +65,21 @@ describe('CheckoutDeferredModalFocusHost', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onDismiss).toHaveBeenCalledOnce();
   });
+
+  it('restores opener focus when a standalone resolved modal unmounts', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+
+    const { unmount } = render(
+      <CheckoutDeferredModalFocusHost onDismiss={vi.fn()}>
+        <button type="button">Close Modal</button>
+      </CheckoutDeferredModalFocusHost>
+    );
+
+    expect(screen.getByRole('button', { name: 'Close Modal' })).toHaveFocus();
+    unmount();
+    expect(opener).toHaveFocus();
+    opener.remove();
+  });
 });

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { CheckoutDeferredModalLoadingFallback } from './CheckoutDeferredModalLoadingFallback';
 
@@ -61,26 +61,53 @@ describe('bugfix: block checkout while a deferred dialog chunk loads', () => {
     recovery.remove();
   });
 
-  it('restores focus to the original opener even under StrictMode effect replay', () => {
+  it('restores focus to the original opener even under StrictMode effect replay when dismiss closes the fallback', () => {
     const opener = document.createElement('button');
     document.body.append(opener);
     opener.focus();
-    const onDismiss = vi.fn();
+
+    function DismissibleFallback() {
+      const [open, setOpen] = useState(true);
+      return open ? (
+        <CheckoutDeferredModalLoadingFallback
+          label="Loading…"
+          onDismiss={() => setOpen(false)}
+        />
+      ) : null;
+    }
 
     render(
       <StrictMode>
-        <CheckoutDeferredModalLoadingFallback
-          label="Loading…"
-          onDismiss={onDismiss}
-        />
+        <DismissibleFallback />
       </StrictMode>
     );
 
     const cancel = screen.getByRole('button', { name: 'Cancel' });
     expect(cancel).toHaveFocus();
     fireEvent.click(cancel);
-    expect(onDismiss).toHaveBeenCalledOnce();
     expect(opener).toHaveFocus();
+
+    opener.remove();
+  });
+
+  it('keeps focus trapped on Cancel when dismissal is canceled and the fallback stays mounted', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const onDismiss = vi.fn();
+
+    render(
+      <CheckoutDeferredModalLoadingFallback
+        label="Loading…"
+        onDismiss={onDismiss}
+      />
+    );
+
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancel).toHaveFocus();
+    fireEvent.click(cancel);
+    expect(onDismiss).toHaveBeenCalledOnce();
+    expect(cancel).toHaveFocus();
 
     opener.remove();
   });

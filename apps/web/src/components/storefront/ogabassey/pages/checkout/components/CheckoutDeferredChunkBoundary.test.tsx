@@ -83,9 +83,13 @@ describe('CheckoutDeferredChunkBoundary', () => {
       await screen.findByRole('button', { name: 'Try again' })
     ).toHaveFocus();
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(
-      await screen.findByRole('button', { name: 'Loaded payment modal' })
-    ).toBeInTheDocument();
+    const loadedModal = await screen.findByRole('button', {
+      name: 'Loaded payment modal',
+    });
+    expect(loadedModal).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
   });
 
   it('keeps component identity stable during a resolved mount and unpoisoned across mounts', async () => {
@@ -209,6 +213,67 @@ describe('CheckoutDeferredChunkBoundary', () => {
     expect(retry).toHaveFocus();
 
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(trigger).toHaveFocus();
+  });
+
+  it('restores opener focus when a modal resolves from loading and then unmounts on close', async () => {
+    const { CheckoutDeferredModalLoadingFallback } = await import(
+      './CheckoutDeferredModalLoadingFallback'
+    );
+    let resolveChunk!: (mod: { default: () => React.JSX.Element }) => void;
+
+    function AsyncSuccessFixture() {
+      const [open, setOpen] = useState(false);
+      const [LazyModal] = useState(() =>
+        lazy(
+          () =>
+            new Promise<{ default: () => React.JSX.Element }>((resolve) => {
+              resolveChunk = resolve;
+            })
+        )
+      );
+
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open crypto payment
+          </button>
+          {open ? (
+            <CheckoutDeferredChunkBoundary
+              modal
+              errorTitle="Async load failed"
+              onDismiss={() => setOpen(false)}
+              onRetry={vi.fn()}
+              loadingFallback={
+                <CheckoutDeferredModalLoadingFallback
+                  label="Loading…"
+                  onDismiss={() => setOpen(false)}
+                />
+              }
+            >
+              <LazyModal />
+            </CheckoutDeferredChunkBoundary>
+          ) : null}
+        </>
+      );
+    }
+
+    render(<AsyncSuccessFixture />);
+    const trigger = screen.getByRole('button', {
+      name: 'Open crypto payment',
+    });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    resolveChunk({
+      default: () => <button type="button">Done</button>,
+    });
+
+    const done = await screen.findByRole('button', { name: 'Done' });
+    expect(done).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
     expect(trigger).toHaveFocus();
   });
 });

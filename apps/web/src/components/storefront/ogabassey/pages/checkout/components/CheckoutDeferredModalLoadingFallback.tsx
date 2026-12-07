@@ -17,6 +17,8 @@ export function CheckoutDeferredModalLoadingFallback({
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const capturedOpenerRef = useRef(false);
+  const dismissRequestedRef = useRef(false);
+  const dismissResetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     if (!capturedOpenerRef.current) {
@@ -27,14 +29,31 @@ export function CheckoutDeferredModalLoadingFallback({
           : null;
     }
     (cancelButtonRef.current ?? dialogRef.current)?.focus();
+    return () => {
+      if (dismissResetTimerRef.current !== null) {
+        window.clearTimeout(dismissResetTimerRef.current);
+        dismissResetTimerRef.current = null;
+      }
+      if (
+        dismissRequestedRef.current &&
+        previousFocusRef.current?.isConnected
+      ) {
+        previousFocusRef.current.focus();
+      }
+    };
   }, []);
 
   const handleDismiss = onDismiss
     ? () => {
-        onDismiss();
-        if (previousFocusRef.current?.isConnected) {
-          previousFocusRef.current.focus();
+        dismissRequestedRef.current = true;
+        if (dismissResetTimerRef.current !== null) {
+          window.clearTimeout(dismissResetTimerRef.current);
         }
+        dismissResetTimerRef.current = window.setTimeout(() => {
+          dismissResetTimerRef.current = null;
+          dismissRequestedRef.current = false;
+        }, 0);
+        onDismiss();
       }
     : undefined;
 

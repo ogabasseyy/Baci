@@ -5,7 +5,11 @@ import type {
 } from 'expo-web-browser';
 import * as WebBrowser from 'expo-web-browser';
 import { Platform } from 'react-native';
-import { selectCustomTabsBrowser } from './android-custom-tabs';
+import {
+  type CustomTabsSelection,
+  isBrowserLaunchFailure,
+  selectCustomTabsBrowser,
+} from './android-custom-tabs';
 
 export interface InAppBrowserModule {
   openBrowserAsync: (
@@ -17,12 +21,12 @@ export interface InAppBrowserModule {
 
 /**
  * Opens an external URL in an in-app browser without routing Android through
- * Expo's BrowserProxyActivity. Selecting a verified Custom Tabs package and
- * launching directly with `useProxyActivity: false` prevents native
- * SecurityException crashes when third-party apps register unexported HTTPS
- * activities. Fails closed on Android if no verified Custom Tabs browser can
- * be resolved or launched so sensitive checkout/session links never silently
- * dispatch to arbitrary HTTPS handlers.
+ * Expo's BrowserProxyActivity. Tries verified Custom Tabs packages first with
+ * `useProxyActivity: false` (recovering across secondary candidates on launch
+ * failure), falls back to a direct `useProxyActivity: false` Custom Tab launch
+ * when a browser is present without a pinnable package, and fails closed
+ * without implicit `Linking.openURL` dispatch when no Custom Tabs browser can
+ * launch.
  */
 export async function openInAppBrowser(
   url: string,
@@ -43,29 +47,50 @@ export async function openInAppBrowser(
       : webBrowser.openBrowserAsync(url);
   }
 
-  let browserPackage: string | undefined;
+  let selection: CustomTabsSelection = {
+    candidatePackages: [],
+    hasSupportingBrowser: false,
+  };
   if (typeof webBrowser.getCustomTabsSupportingBrowsersAsync === 'function') {
     try {
-      browserPackage = selectCustomTabsBrowser(
+      selection = selectCustomTabsBrowser(
         await webBrowser.getCustomTabsSupportingBrowsersAsync()
-      ).browserPackage;
+      );
     } catch {
-      browserPackage = undefined;
+      selection = { candidatePackages: [], hasSupportingBrowser: false };
     }
   }
 
-  if (!browserPackage) {
-    throw new Error('No verified Android Custom Tabs browser found');
+  if (!selection.hasSupportingBrowser) {
+    throw new Error('No Android Custom Tabs browser found');
   }
 
   const showInRecents = options?.showInRecents ?? false;
   const createTask = options?.createTask ?? showInRecents;
-  const androidOptions: WebBrowserOpenOptions = {
+  const baseAndroidOptions: WebBrowserOpenOptions = {
     ...options,
     createTask,
     showInRecents,
     useProxyActivity: false,
-    browserPackage,
   };
-  return await webBrowser.openBrowserAsync(url, androidOptions);
+
+  const packagesToTry: Array<string | undefined> =
+    selection.candidatePackages.length > 0
+      ? selection.candidatePackages
+      : [undefined];
+
+  let lastLaunchError: unknown;
+  for (const browserPackage of packagesToTry) {
+    try {
+      return await webBrowser.openBrowserAsync(url, {
+        ...baseAndroidOptions,
+        ...(browserPackage ? { browserPackage } : {}),
+      });
+    } catch (error) {
+      if (!isBrowserLaunchFailure(error)) throw error;
+      lastLaunchError = error;
+    }
+  }
+
+  throw lastLaunchError ?? new Error('No Android Custom Tabs browser found');
 }

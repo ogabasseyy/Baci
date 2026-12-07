@@ -5,16 +5,17 @@ import {
 } from './android-custom-tabs';
 
 describe('android-custom-tabs', () => {
-  it('prefers preferredBrowserPackage, then defaultBrowserPackage, then servicePackages', () => {
+  it('orders deduplicated verified candidates: preferred, default, then servicePackages', () => {
     expect(
       selectCustomTabsBrowser({
         browserPackages: ['com.android.chrome', 'com.sec.android.app.sbrowser'],
-        servicePackages: ['com.sec.android.app.sbrowser'],
+        servicePackages: ['com.sec.android.app.sbrowser', 'com.android.chrome'],
         preferredBrowserPackage: 'com.android.chrome',
         defaultBrowserPackage: 'com.sec.android.app.sbrowser',
       })
     ).toEqual({
       browserPackage: 'com.android.chrome',
+      candidatePackages: ['com.android.chrome', 'com.sec.android.app.sbrowser'],
       hasSupportingBrowser: true,
     });
 
@@ -30,6 +31,7 @@ describe('android-custom-tabs', () => {
       })
     ).toEqual({
       browserPackage: 'com.android.chrome',
+      candidatePackages: ['com.android.chrome'],
       hasSupportingBrowser: true,
     });
   });
@@ -44,6 +46,7 @@ describe('android-custom-tabs', () => {
       })
     ).toEqual({
       browserPackage: undefined,
+      candidatePackages: [],
       hasSupportingBrowser: true,
     });
   });
@@ -58,6 +61,7 @@ describe('android-custom-tabs', () => {
       })
     ).toEqual({
       browserPackage: undefined,
+      candidatePackages: [],
       hasSupportingBrowser: false,
     });
   });

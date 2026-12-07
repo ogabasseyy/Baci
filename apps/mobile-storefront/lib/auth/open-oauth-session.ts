@@ -167,6 +167,7 @@ export async function openOAuthSession({
   }
 
   let selection: CustomTabsSelection = {
+    candidatePackages: [],
     hasSupportingBrowser: true,
   };
   if (typeof webBrowser.getCustomTabsSupportingBrowsersAsync === 'function') {
@@ -175,7 +176,7 @@ export async function openOAuthSession({
         await webBrowser.getCustomTabsSupportingBrowsersAsync()
       );
     } catch {
-      selection = { hasSupportingBrowser: false };
+      selection = { candidatePackages: [], hasSupportingBrowser: false };
     }
   }
 

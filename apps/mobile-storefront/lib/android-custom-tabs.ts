@@ -2,6 +2,7 @@ import type { WebBrowserCustomTabsResults } from 'expo-web-browser';
 
 export interface CustomTabsSelection {
   browserPackage?: string;
+  candidatePackages: string[];
   hasSupportingBrowser: boolean;
 }
 
@@ -14,18 +15,25 @@ export function selectCustomTabsBrowser(
   const servicePackages = Array.isArray(browsers.servicePackages)
     ? browsers.servicePackages
     : [];
-  const candidates = [
+  const rawCandidates = [
     browsers.preferredBrowserPackage,
     browsers.defaultBrowserPackage,
     ...servicePackages,
   ];
-  const browserPackage = candidates.find(
-    (candidate): candidate is string =>
-      typeof candidate === 'string' && browserPackages.includes(candidate)
-  );
+  const candidatePackages: string[] = [];
+  for (const candidate of rawCandidates) {
+    if (
+      typeof candidate === 'string' &&
+      browserPackages.includes(candidate) &&
+      !candidatePackages.includes(candidate)
+    ) {
+      candidatePackages.push(candidate);
+    }
+  }
 
   return {
-    browserPackage,
+    browserPackage: candidatePackages[0],
+    candidatePackages,
     hasSupportingBrowser: browserPackages.length > 0,
   };
 }

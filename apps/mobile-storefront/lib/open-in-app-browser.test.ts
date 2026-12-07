@@ -105,25 +105,64 @@ describe('openInAppBrowser', () => {
     });
   });
 
-  it('fails closed on Android when browserPackages has no verified Custom Tabs candidate', async () => {
+  it('recovers across secondary verified Custom Tabs candidates on Android SecurityException', async () => {
     const { webBrowser } = createMocks({
-      browserPackages: ['com.loan.cash.credit.easemoni.nigeria'],
+      browserPackages: ['com.sec.android.app.sbrowser', 'com.android.chrome'],
+      servicePackages: ['com.sec.android.app.sbrowser', 'com.android.chrome'],
+      preferredBrowserPackage: 'com.sec.android.app.sbrowser',
+      defaultBrowserPackage: 'com.sec.android.app.sbrowser',
+    });
+    webBrowser.openBrowserAsync
+      .mockRejectedValueOnce(
+        new Error(
+          'java.lang.SecurityException: Permission Denial: starting Intent not exported'
+        )
+      )
+      .mockResolvedValueOnce(OPENED);
+
+    const result = await openInAppBrowser(URL, undefined, {
+      platform: 'android',
+      webBrowser,
+    });
+
+    expect(result).toEqual(OPENED);
+    expect(webBrowser.openBrowserAsync).toHaveBeenNthCalledWith(1, URL, {
+      createTask: false,
+      showInRecents: false,
+      useProxyActivity: false,
+      browserPackage: 'com.sec.android.app.sbrowser',
+    });
+    expect(webBrowser.openBrowserAsync).toHaveBeenNthCalledWith(2, URL, {
+      createTask: false,
+      showInRecents: false,
+      useProxyActivity: false,
+      browserPackage: 'com.android.chrome',
+    });
+  });
+
+  it('uses a direct useProxyActivity:false launch when Android reports a supporting browser without a pinnable candidate', async () => {
+    const { webBrowser } = createMocks({
+      browserPackages: ['org.mozilla.firefox'],
       servicePackages: [],
       preferredBrowserPackage: undefined,
       defaultBrowserPackage: undefined,
     });
+    webBrowser.openBrowserAsync.mockResolvedValueOnce(OPENED);
 
-    await expect(
-      openInAppBrowser(URL, undefined, {
-        platform: 'android',
-        webBrowser,
-      })
-    ).rejects.toThrow('No verified Android Custom Tabs browser found');
+    const result = await openInAppBrowser(URL, undefined, {
+      platform: 'android',
+      webBrowser,
+    });
 
-    expect(webBrowser.openBrowserAsync).not.toHaveBeenCalled();
+    expect(result).toEqual(OPENED);
+    expect(webBrowser.openBrowserAsync).toHaveBeenCalledWith(URL, {
+      createTask: false,
+      showInRecents: false,
+      useProxyActivity: false,
+    });
   });
 
-  it('fails closed on Android when getCustomTabsSupportingBrowsersAsync is unavailable or rejects', async () => {
+  it('fails closed on Android when no Custom Tabs browser is available or discovery fails', async () => {
     const openBrowserAsync = jest.fn<InAppBrowserModule['openBrowserAsync']>();
 
     await expect(
@@ -131,7 +170,22 @@ describe('openInAppBrowser', () => {
         platform: 'android',
         webBrowser: { openBrowserAsync },
       })
-    ).rejects.toThrow('No verified Android Custom Tabs browser found');
+    ).rejects.toThrow('No Android Custom Tabs browser found');
+
+    await expect(
+      openInAppBrowser(URL, undefined, {
+        platform: 'android',
+        webBrowser: {
+          openBrowserAsync,
+          getCustomTabsSupportingBrowsersAsync: jest.fn(async () => ({
+            browserPackages: [],
+            servicePackages: [],
+            preferredBrowserPackage: undefined,
+            defaultBrowserPackage: undefined,
+          })),
+        },
+      })
+    ).rejects.toThrow('No Android Custom Tabs browser found');
 
     await expect(
       openInAppBrowser(URL, undefined, {
@@ -143,12 +197,12 @@ describe('openInAppBrowser', () => {
           }),
         },
       })
-    ).rejects.toThrow('No verified Android Custom Tabs browser found');
+    ).rejects.toThrow('No Android Custom Tabs browser found');
 
     expect(openBrowserAsync).not.toHaveBeenCalled();
   });
 
-  it('surfaces Android SecurityException without dispatching to external handlers', async () => {
+  it('surfaces Android SecurityException when all Custom Tabs candidates fail', async () => {
     const { webBrowser } = createMocks();
     webBrowser.openBrowserAsync.mockRejectedValueOnce(
       new Error(

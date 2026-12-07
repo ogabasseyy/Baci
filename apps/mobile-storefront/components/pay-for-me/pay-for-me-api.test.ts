@@ -91,11 +91,52 @@ describe('pay-for-me-api', () => {
 
   it('blocks full and Credit Direct methods when Oxygen is already claimed by another payer', () => {
     const options = resolveMobilePayForMeOptions(
-      makeRequest({ oxygen_claimed: true, oxygen_claimed_by_me: false })
+      makeRequest({
+        oxygen_claimed: true,
+        oxygen_claimed_by_me: false,
+        capabilities: {
+          ...makeRequest().capabilities,
+          oxygen_enabled: false,
+          oxygen_available: false,
+        },
+      })
     );
     expect(options.fullMethods).toEqual([]);
     expect(options.installmentMethods).toEqual([]);
     expect(options.oxygenBlockedReason).toMatch(/Another payer/i);
+  });
+
+  it('keeps Oxygen selectable for oxygen_claimed_by_me even if merchant disables Oxygen later', () => {
+    const options = resolveMobilePayForMeOptions(
+      makeRequest({
+        oxygen_claimed: true,
+        oxygen_claimed_by_me: true,
+        capabilities: {
+          ...makeRequest().capabilities,
+          oxygen_enabled: false,
+          oxygen_available: false,
+        },
+      })
+    );
+    expect(options.fullMethods).toEqual([]);
+    expect(options.installmentMethods).toEqual(['oxygen']);
+    expect(options.oxygenBlockedReason).toBeNull();
+  });
+
+  it('excludes Paystack when amount is below 1 NGN or split fees reach the outstanding balance', () => {
+    const belowMin = resolveMobilePayForMeOptions(
+      makeRequest({ outstanding_balance: 0.5 })
+    );
+    expect(belowMin.fullMethods).not.toContain('paystack');
+    expect(belowMin.fullMethods).not.toContain('bank_transfer');
+
+    const splitOverflow = resolveMobilePayForMeOptions(
+      makeRequest({
+        outstanding_balance: 1000,
+        retained_shipping_kobo: 99000,
+      })
+    );
+    expect(splitOverflow.fullMethods).not.toContain('paystack');
   });
 
   it('fetches request and returns null on 404', async () => {
@@ -115,17 +156,24 @@ describe('pay-for-me-api', () => {
     expect(loaded?.order_number).toBe('ORD-202');
   });
 
-  it('initializes Bank Transfer DVA via initialize endpoint', async () => {
-    global.fetch = jest.fn().mockResolvedValue({
-      ok: true,
-      json: async () => ({
-        dva: {
-          bank_name: 'Wema Bank',
-          account_number: '0011223344',
-          account_name: 'Ogabassey',
-        },
-      }),
-    }) as unknown as typeof fetch;
+  it('initializes Bank Transfer DVA via initialize endpoint with CSRF token', async () => {
+    const fetchMock = jest
+      .fn()
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({ token: 'csrf-token-123' }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        json: async () => ({
+          dva: {
+            bank_name: 'Wema Bank',
+            account_number: '0011223344',
+            account_name: 'Ogabassey',
+          },
+        }),
+      });
+    global.fetch = fetchMock as unknown as typeof fetch;
 
     const result = await initializeMobilePayForMePayment({
       token: 'pfm_0123456789abcdef0123456789abcdef',
@@ -137,6 +185,19 @@ describe('pay-for-me-api', () => {
     });
 
     expect(result.dva?.account_number).toBe('0011223344');
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      expect.stringContaining('/api/csrf'),
+      { credentials: 'include' }
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      expect.stringContaining('/initialize'),
+      expect.objectContaining({
+        method: 'POST',
+        headers: expect.objectContaining({ 'x-csrf-token': 'csrf-token-123' }),
+      })
+    );
   });
 
   it('formats non-NGN amounts using order currency and forwards explicit merchantSlug', async () => {

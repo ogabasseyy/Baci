@@ -1,5 +1,6 @@
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
+import { getSupabaseServiceRoleKey } from '@/env';
 import {
   generateSessionId,
   getPrivateKey,
@@ -9,6 +10,7 @@ import {
 } from '@/lib/credit-direct';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { resolveCreditDirectRpcError } from '@/lib/payments/credit-direct-checkout-token';
+import { createPayForMeCreditDirectProof } from '@/lib/payments/pay-for-me-tx-proof';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createClient } from '@/lib/supabase/server';
 import {
@@ -71,10 +73,31 @@ export async function POST(
     const { merchant_slug: rawSlug, payer_email: payerEmail } = parsedBody.data;
     const merchantSlug = (await getCurrentSlugForAlias(rawSlug)) ?? rawSlug;
 
+    let privateKey: string;
+    let publicKey: string;
+    try {
+      privateKey = getPrivateKey();
+      publicKey = getPublicKey();
+    } catch {
+      return NextResponse.json(
+        { error: 'Credit Direct is not configured. Please contact support.' },
+        { status: 500 }
+      );
+    }
+
     const cookieStore = await cookies();
     const supabase = createClient(cookieStore);
 
     const sessionId = generateSessionId(15);
+    const serverProof = createPayForMeCreditDirectProof(
+      {
+        merchantSlug,
+        token: parsedToken.data,
+        sessionId,
+        payerEmail,
+      },
+      { secret: getSupabaseServiceRoleKey() }
+    );
     const { data: issuedRows, error: issueError } = await supabase.rpc(
       'issue_pay_for_me_credit_direct_token',
       {
@@ -82,6 +105,7 @@ export async function POST(
         p_token: parsedToken.data,
         p_session_id: sessionId,
         p_payer_email: payerEmail,
+        p_server_proof: serverProof,
       }
     );
 
@@ -112,8 +136,7 @@ export async function POST(
     if (
       !issued ||
       typeof issued.order_id !== 'string' ||
-      typeof issued.merchant_id !== 'string' ||
-      (!isResumed && typeof issued.checkout_token !== 'string')
+      typeof issued.merchant_id !== 'string'
     ) {
       return NextResponse.json(
         { error: 'Failed to initialize Credit Direct checkout' },
@@ -129,42 +152,12 @@ export async function POST(
       );
     }
 
-    let privateKey: string;
-    let publicKey: string;
-    try {
-      privateKey = getPrivateKey();
-      publicKey = getPublicKey();
-    } catch {
-      return NextResponse.json(
-        { error: 'Credit Direct is not configured. Please contact support.' },
-        { status: 500 }
-      );
-    }
-
     const signature = signTransaction(
       activeSessionId,
       payerEmail,
       signedAmount,
       privateKey
     );
-
-    if (!isResumed) {
-      const { error: sessionError } = await supabase.rpc(
-        'set_credit_direct_session',
-        {
-          p_checkout_token: issued.checkout_token,
-          p_order_id: issued.order_id,
-          p_merchant_id: issued.merchant_id,
-          p_session_id: activeSessionId,
-          p_signed_amount: signedAmount,
-        }
-      );
-
-      if (sessionError) {
-        const mapped = resolveCreditDirectRpcError(sessionError.message);
-        return NextResponse.json(mapped.body, { status: mapped.status });
-      }
-    }
 
     return NextResponse.json(
       {

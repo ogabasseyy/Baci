@@ -130,22 +130,54 @@ describe('resolvePayForMeOptions', () => {
     expect(withAttempt.oxygenBlockedReason).toMatch(/bank transfer or card/i);
   });
 
-  it('exposes only Oxygen when claimed by the current signed-in payer', () => {
+  it('exposes only Oxygen when claimed by the current signed-in payer, even after Oxygen is disabled or pilot admission removed', () => {
     const result = resolvePayForMeOptions(
-      makePayload({ oxygen_claimed: true, oxygen_claimed_by_me: true })
+      makePayload({
+        oxygen_claimed: true,
+        oxygen_claimed_by_me: true,
+        capabilities: {
+          ...makePayload().capabilities,
+          oxygen_enabled: false,
+          oxygen_available: false,
+        },
+      })
     );
     expect(result.fullMethods).toEqual([]);
     expect(result.installmentMethods).toEqual(['oxygen']);
     expect(result.oxygenBlockedReason).toBeNull();
   });
 
-  it('blocks all methods when another payer already claimed Oxygen', () => {
+  it('blocks all methods when another payer already claimed Oxygen even if Oxygen is later disabled', () => {
     const result = resolvePayForMeOptions(
-      makePayload({ oxygen_claimed: true, oxygen_claimed_by_me: false })
+      makePayload({
+        oxygen_claimed: true,
+        oxygen_claimed_by_me: false,
+        capabilities: {
+          ...makePayload().capabilities,
+          oxygen_enabled: false,
+          oxygen_available: false,
+        },
+      })
     );
     expect(result.fullMethods).toEqual([]);
     expect(result.installmentMethods).toEqual([]);
     expect(result.oxygenBlockedReason).toMatch(/Another payer/i);
+  });
+
+  it('excludes Paystack when amount is below 1 NGN or platform fee plus retained shipping reaches order total', () => {
+    const belowMin = resolvePayForMeOptions(
+      makePayload({ outstanding_balance: 0.5 })
+    );
+    expect(belowMin.fullMethods).not.toContain('paystack');
+    expect(belowMin.fullMethods).not.toContain('bank_transfer');
+
+    const splitOverflow = resolvePayForMeOptions(
+      makePayload({
+        outstanding_balance: 1000,
+        retained_shipping_kobo: 99000,
+      })
+    );
+    expect(splitOverflow.fullMethods).not.toContain('paystack');
   });
 
   it('gates Credit Direct by merchant min and max amount', () => {

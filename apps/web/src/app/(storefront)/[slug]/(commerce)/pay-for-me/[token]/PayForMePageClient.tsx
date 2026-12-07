@@ -128,7 +128,7 @@ export function PayForMePageClient({
                   this page open for a moment.
                 </p>
               </div>
-            ) : data.is_expired ? (
+            ) : data.is_expired && !data.oxygen_claimed_by_me ? (
               <div className="py-10 text-center space-y-3">
                 <AlertCircle
                   className="mx-auto size-12 text-amber-600"

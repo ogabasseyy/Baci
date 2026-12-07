@@ -1254,4 +1254,125 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       })
     );
   });
+
+  it('resolves omitted gateway to juicyway on juicyway-only merchants and returns NO_AVAILABLE_RAIL on installment-only merchants', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          order_id: 'ord-installment-only',
+          order_number: 'ORD-INST-1',
+          merchant_id: 'mer-1',
+          merchant_slug: 'ogabassey',
+          merchant_business_name: 'Ogabassey',
+          paystack_subaccount_code: null,
+          currency: 'NGN',
+          outstanding_balance: 150000,
+          retained_shipping_kobo: 0,
+          payment_status: 'unpaid',
+          shipping_status: 'pending',
+          payment_method: 'payforme',
+          is_expired: false,
+          is_cancelled: false,
+          oxygen_claimed: false,
+          has_gateway_attempt: false,
+          paystack_enabled: false,
+          korapay_enabled: false,
+          wallet_paystack_dva_enabled: false,
+          juicyway_enabled: false,
+          items: [],
+        },
+      ],
+      error: null,
+    });
+
+    const noRailRes = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(noRailRes.status).toBe(400);
+    expect(await noRailRes.json()).toMatchObject({ code: 'NO_AVAILABLE_RAIL' });
+
+    rpcMock
+      .mockResolvedValueOnce({
+        data: [
+          {
+            order_id: 'ord-juicyway-only',
+            order_number: 'ORD-JW-1',
+            merchant_id: 'mer-1',
+            merchant_slug: 'ogabassey',
+            merchant_business_name: 'Ogabassey',
+            paystack_subaccount_code: null,
+            currency: 'NGN',
+            outstanding_balance: 150000,
+            retained_shipping_kobo: 0,
+            payment_status: 'unpaid',
+            shipping_status: 'pending',
+            payment_method: 'payforme',
+            is_expired: false,
+            is_cancelled: false,
+            oxygen_claimed: false,
+            has_gateway_attempt: false,
+            paystack_enabled: false,
+            korapay_enabled: false,
+            wallet_paystack_dva_enabled: false,
+            juicyway_enabled: true,
+            items: [],
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: 'tx-jw-default', error: null });
+    juicywayInitMock.mockResolvedValueOnce({
+      authorization_url: '',
+      checkout_url: '',
+      reference: 'BAC-JW-DEFAULT',
+      platformFee: 0,
+      merchantAmount: 150000,
+      sessionId: 'jw_sess_default',
+      crypto_payment: {
+        address: 'TDefaultWallet123',
+        chain: 'TRX',
+        currency: 'USDT',
+        amount: 150000,
+        crypto_amount: '100.00',
+        expected_session_amount: 10000,
+        expected_session_currency: 'USDT',
+        confirmation_time: '1-5 minutes',
+      },
+    });
+
+    const juicywayRes = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(juicywayRes.status).toBe(200);
+    expect(await juicywayRes.json()).toMatchObject({
+      success: true,
+      gateway: 'juicyway',
+      reference: 'BAC-JW-DEFAULT',
+    });
+    expect(juicywayInitMock).toHaveBeenCalledTimes(1);
+  });
 });

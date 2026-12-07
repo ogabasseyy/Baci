@@ -76,8 +76,11 @@ DECLARE
   v_dva_email_source text;
   v_order_email text;
   v_snap record;
+  v_cd_sig text;
+  v_cd_proof jsonb;
   v_cd_token record;
-  v_cd_ok boolean;
+  v_cd_method text;
+  v_cd_status text;
   v_cd_completion jsonb;
   v_reconciliation_count integer;
   v_claim record;
@@ -903,74 +906,194 @@ BEGIN
     END IF;
   END IF;
 
-  -- 7. Bidirectional mutual exclusion between Pay in Full and Credit Direct.
-  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
-    -- Order with existing gateway tx / active DVA MUST reject Credit Direct token issuance.
-    BEGIN
-      PERFORM * FROM public.issue_pay_for_me_credit_direct_token(
-        v_slug, v_link_full.token, 'cd_pfm_blocked_001'
-      );
-      RAISE EXCEPTION 'Credit Direct token was issued on order with active gateway attempt/DVA';
-    EXCEPTION WHEN raise_exception THEN
-      IF SQLERRM <> 'order_not_payable' THEN RAISE; END IF;
-    END;
-  END IF;
-
-  -- Clean Pay for Me order succeeds with Credit Direct token + session.
+  -- 7. Bidirectional mutual exclusion between Pay in Full and Credit Direct,
+  -- plus server HMAC proof protection and expired-DVA compatibility.
   SELECT * INTO v_link_cd
   FROM public.create_storefront_pay_for_me_link(
     v_order_cd_id, v_merchant_id, v_tracking_cd, 'Chidi', NULL, NULL
   );
-  SELECT * INTO v_cd_token
-  FROM public.issue_pay_for_me_credit_direct_token(v_slug, v_link_cd.token, 'cd_pfm_sess_001', 'chidi@pfm.test');
-  IF v_cd_token.order_id <> v_order_cd_id OR v_cd_token.signed_amount <> 180000 OR v_cd_token.resumed IS NOT FALSE THEN
-    RAISE EXCEPTION 'Credit Direct token issuance failed for Pay for Me';
-  END IF;
-  v_cd_ok := public.set_credit_direct_session(
-    v_cd_token.checkout_token, v_cd_token.order_id, v_cd_token.merchant_id, 'cd_pfm_sess_001', v_cd_token.signed_amount
-  );
-  IF v_cd_ok IS NOT TRUE THEN
-    RAISE EXCEPTION 'set_credit_direct_session failed for Pay for Me capability token';
+
+  -- Link expiry MUST align with mark_abandoned_orders(72) (72 hours, not 7 days).
+  IF v_link_cd.expires_at IS NULL
+     OR v_link_cd.expires_at > now() + interval '73 hours'
+     OR v_link_cd.expires_at < now() + interval '71 hours' THEN
+    RAISE EXCEPTION 'Expected 72-hour Pay for Me link expiry, got %', v_link_cd.expires_at;
   END IF;
 
-  -- Second recipient with a different email MUST NOT hijack or supersede the active Credit Direct session.
+  -- Direct anon PostgREST call without server HMAC proof MUST fail closed.
   BEGIN
     PERFORM * FROM public.issue_pay_for_me_credit_direct_token(
-      v_slug, v_link_cd.token, 'cd_pfm_sess_002', 'other@pfm.test'
+      v_slug, v_link_cd.token, 'cd_pfm_unauth_001', 'chidi@pfm.test', NULL
     );
-    RAISE EXCEPTION 'Second recipient was allowed to start a competing Credit Direct session';
-  EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'credit_direct_session_owner_mismatch' THEN RAISE; END IF;
+    RAISE EXCEPTION 'Unauthenticated Credit Direct activation succeeded without server proof';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM <> 'unauthorized' THEN RAISE; END IF;
   END;
 
-  -- Original applicant resumes the exact existing session without creating a second session.
-  SELECT * INTO v_cd_token
-  FROM public.issue_pay_for_me_credit_direct_token(v_slug, v_link_cd.token, 'cd_pfm_sess_ignored', 'chidi@pfm.test');
-  IF v_cd_token.resumed IS NOT TRUE
-     OR v_cd_token.active_session_id <> 'cd_pfm_sess_001'
-     OR v_cd_token.checkout_token IS NOT NULL THEN
-    RAISE EXCEPTION 'Expected deterministic Credit Direct session resume for original applicant';
+  -- Paystack split-fee / 1-NGN minimum guard when Paystack is the sole configured rail.
+  UPDATE public.merchant_feature_settings
+  SET
+    korapay_enabled = false,
+    juicyway_enabled = false,
+    credit_direct_enabled = false,
+    oxygen_enabled = false
+  WHERE merchant_id = v_merchant_id;
+
+  IF private.pay_for_me_merchant_has_eligible_rail(v_merchant_id, 'NGN', 0.50, false, 0) THEN
+    RAISE EXCEPTION 'Expected < 1 NGN Paystack-only order to be rejected as ineligible';
+  END IF;
+  IF private.pay_for_me_merchant_has_eligible_rail(v_merchant_id, 'NGN', 1000, false, 99000) THEN
+    RAISE EXCEPTION 'Expected Paystack-only order whose platform fee + retained shipping >= amount to be rejected';
+  END IF;
+  IF NOT private.pay_for_me_merchant_has_eligible_rail(v_merchant_id, 'NGN', 1000, false, 90000) THEN
+    RAISE EXCEPTION 'Expected Paystack-only order with feasible split fees to be accepted';
   END IF;
 
-  -- Recording Credit Direct SDK client-completion evidence via Pay-for-Me token populates reconciliation_review.
-  v_cd_completion := public.record_pay_for_me_credit_direct_client_completion(
-    v_slug, v_link_cd.token, 'cd_tx_pfm_999', 'cd_pfm_sess_001'
-  );
-  IF COALESCE(v_cd_completion->>'status', '') <> 'pending_confirmation' THEN
-    RAISE EXCEPTION 'Expected pending_confirmation from Pay for Me Credit Direct completion, got %', v_cd_completion;
-  END IF;
-  SELECT count(*) INTO v_reconciliation_count
-  FROM public.reconciliation_review rr
-  WHERE rr.order_id = v_order_cd_id
-    AND rr.issue_type = 'credit_direct_confirmation_missing'
-    AND rr.paystack_ref = 'cd_tx_pfm_999'
-    AND rr.resolved_at IS NULL;
-  IF v_reconciliation_count <> 1 THEN
-    RAISE EXCEPTION 'Expected reconciliation_review recovery row for Pay for Me Credit Direct completion, found %', v_reconciliation_count;
-  END IF;
+  UPDATE public.merchant_feature_settings
+  SET
+    korapay_enabled = true,
+    juicyway_enabled = true,
+    credit_direct_enabled = true,
+    oxygen_enabled = true
+  WHERE merchant_id = v_merchant_id;
 
-  -- Once Credit Direct starts (bnpl_pending), Pay in Full gateway + DVA MUST be rejected.
   IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    -- Order with existing gateway tx / active DVA MUST reject Credit Direct activation.
+    v_cd_sig := encode(
+      extensions.hmac(
+        'pay-for-me-cd:v1' || E'\n' || 'pay_for_me_credit_direct_session'
+        || E'\n' || v_slug || E'\n' || v_link_full.token
+        || E'\n' || 'cd_pfm_blocked_001' || E'\n' || 'chidi@pfm.test'
+        || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_cd_proof := jsonb_build_object(
+      'version', 'pay-for-me-cd:v1',
+      'scope', 'pay_for_me_credit_direct_session',
+      'issued_at', v_issued_at,
+      'signature', v_cd_sig
+    );
+    BEGIN
+      PERFORM * FROM public.issue_pay_for_me_credit_direct_token(
+        v_slug, v_link_full.token, 'cd_pfm_blocked_001', 'chidi@pfm.test', v_cd_proof
+      );
+      RAISE EXCEPTION 'Credit Direct session activated on order with active gateway attempt/DVA';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'order_not_payable' THEN RAISE; END IF;
+    END;
+
+    -- Clean Pay for Me order atomically activates Credit Direct (bnpl_pending) in ONE RPC
+    -- without exposing checkout_token.
+    v_cd_sig := encode(
+      extensions.hmac(
+        'pay-for-me-cd:v1' || E'\n' || 'pay_for_me_credit_direct_session'
+        || E'\n' || v_slug || E'\n' || v_link_cd.token
+        || E'\n' || 'cd_pfm_sess_001' || E'\n' || 'chidi@pfm.test'
+        || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_cd_proof := jsonb_build_object(
+      'version', 'pay-for-me-cd:v1',
+      'scope', 'pay_for_me_credit_direct_session',
+      'issued_at', v_issued_at,
+      'signature', v_cd_sig
+    );
+    SELECT * INTO v_cd_token
+    FROM public.issue_pay_for_me_credit_direct_token(
+      v_slug, v_link_cd.token, 'cd_pfm_sess_001', 'chidi@pfm.test', v_cd_proof
+    );
+    IF v_cd_token.order_id IS DISTINCT FROM v_order_cd_id
+       OR v_cd_token.signed_amount IS DISTINCT FROM 180000
+       OR v_cd_token.resumed IS NOT FALSE
+       OR v_cd_token.checkout_token IS NOT NULL
+       OR v_cd_token.active_session_id IS DISTINCT FROM 'cd_pfm_sess_001' THEN
+      RAISE EXCEPTION 'Atomic Credit Direct activation failed for Pay for Me';
+    END IF;
+    SELECT o.payment_method, o.payment_status INTO v_cd_method, v_cd_status
+    FROM public.orders o WHERE o.id = v_order_cd_id;
+    IF v_cd_method IS DISTINCT FROM 'credit_direct' OR v_cd_status IS DISTINCT FROM 'bnpl_pending' THEN
+      RAISE EXCEPTION 'Expected atomic transition to credit_direct/bnpl_pending, got %/%', v_cd_method, v_cd_status;
+    END IF;
+
+    -- Second recipient with a different email MUST NOT hijack or supersede the active Credit Direct session.
+    v_cd_sig := encode(
+      extensions.hmac(
+        'pay-for-me-cd:v1' || E'\n' || 'pay_for_me_credit_direct_session'
+        || E'\n' || v_slug || E'\n' || v_link_cd.token
+        || E'\n' || 'cd_pfm_sess_002' || E'\n' || 'other@pfm.test'
+        || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_cd_proof := jsonb_build_object(
+      'version', 'pay-for-me-cd:v1',
+      'scope', 'pay_for_me_credit_direct_session',
+      'issued_at', v_issued_at,
+      'signature', v_cd_sig
+    );
+    BEGIN
+      PERFORM * FROM public.issue_pay_for_me_credit_direct_token(
+        v_slug, v_link_cd.token, 'cd_pfm_sess_002', 'other@pfm.test', v_cd_proof
+      );
+      RAISE EXCEPTION 'Second recipient was allowed to start a competing Credit Direct session';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'credit_direct_session_owner_mismatch' THEN RAISE; END IF;
+    END;
+
+    -- Original applicant resumes the exact existing session without creating a second session.
+    v_cd_sig := encode(
+      extensions.hmac(
+        'pay-for-me-cd:v1' || E'\n' || 'pay_for_me_credit_direct_session'
+        || E'\n' || v_slug || E'\n' || v_link_cd.token
+        || E'\n' || 'cd_pfm_sess_ignored' || E'\n' || 'chidi@pfm.test'
+        || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_cd_proof := jsonb_build_object(
+      'version', 'pay-for-me-cd:v1',
+      'scope', 'pay_for_me_credit_direct_session',
+      'issued_at', v_issued_at,
+      'signature', v_cd_sig
+    );
+    SELECT * INTO v_cd_token
+    FROM public.issue_pay_for_me_credit_direct_token(
+      v_slug, v_link_cd.token, 'cd_pfm_sess_ignored', 'chidi@pfm.test', v_cd_proof
+    );
+    IF v_cd_token.resumed IS NOT TRUE
+       OR v_cd_token.active_session_id IS DISTINCT FROM 'cd_pfm_sess_001'
+       OR v_cd_token.checkout_token IS NOT NULL THEN
+      RAISE EXCEPTION 'Expected deterministic Credit Direct session resume for original applicant';
+    END IF;
+
+    -- Recording Credit Direct SDK client-completion evidence via Pay-for-Me token populates reconciliation_review.
+    v_cd_completion := public.record_pay_for_me_credit_direct_client_completion(
+      v_slug, v_link_cd.token, 'cd_tx_pfm_999', 'cd_pfm_sess_001'
+    );
+    IF COALESCE(v_cd_completion->>'status', '') <> 'pending_confirmation' THEN
+      RAISE EXCEPTION 'Expected pending_confirmation from Pay for Me Credit Direct completion, got %', v_cd_completion;
+    END IF;
+    SELECT count(*) INTO v_reconciliation_count
+    FROM public.reconciliation_review rr
+    WHERE rr.order_id = v_order_cd_id
+      AND rr.issue_type = 'credit_direct_confirmation_missing'
+      AND rr.paystack_ref = 'cd_tx_pfm_999'
+      AND rr.resolved_at IS NULL;
+    IF v_reconciliation_count <> 1 THEN
+      RAISE EXCEPTION 'Expected reconciliation_review recovery row for Pay for Me Credit Direct completion, found %', v_reconciliation_count;
+    END IF;
+
+    -- Once Credit Direct starts (bnpl_pending), Pay in Full gateway + DVA MUST be rejected.
     v_tx_sig := encode(
       extensions.hmac(
         'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
@@ -1024,57 +1147,45 @@ BEGIN
       RAISE EXCEPTION 'Expected ineligible DVA claim after Credit Direct started, got %', v_dva_claim_res.status;
     END IF;
 
-    -- Regression: if a competing gateway payment starts AFTER Credit Direct token issuance
-    -- but BEFORE set_credit_direct_session consumes the token, set_credit_direct_session
-    -- MUST reject with order_not_payable and leave payment_method = 'payforme'.
+    -- Regression: an expired historical Paystack DVA row MUST NOT block atomic
+    -- Credit Direct activation in either issue_pay_for_me_credit_direct_token
+    -- or set_credit_direct_session.
     SELECT * INTO v_link_cd_race
     FROM public.create_storefront_pay_for_me_link(
-      v_order_cd_race_id, v_merchant_id, v_tracking_cd_race, 'Race Friend', NULL, NULL
+      v_order_cd_race_id, v_merchant_id, v_tracking_cd_race, 'Expired DVA Friend', NULL, NULL
     );
-    SELECT * INTO v_cd_race_token
-    FROM public.issue_pay_for_me_credit_direct_token(v_slug, v_link_cd_race.token, 'cd_pfm_race_001');
-
-    v_tx_sig := encode(
+    INSERT INTO public.order_payment_accounts (
+      order_id, merchant_id, provider, account_number, bank_name, account_name,
+      assigned_at, expires_at
+    ) VALUES (
+      v_order_cd_race_id, v_merchant_id, 'paystack', '8877665544', 'Wema Bank',
+      'PFM Test / Expired DVA', now() - interval '2 hours', now() - interval '30 minutes'
+    );
+    v_cd_sig := encode(
       extensions.hmac(
-        'pay-for-me-tx:v1' || E'\n' || 'pay_for_me_transaction'
-        || E'\n' || v_order_cd_race_id::text || E'\n' || v_merchant_id::text
-        || E'\n' || 'paystack' || E'\n' || 'BAC-PFM-CD-RACE-001'
-        || E'\n' || '175000.00' || E'\n' || 'NGN'
-        || E'\n' || '2050.00' || E'\n' || '172950.00'
-        || E'\n' || '' || E'\n' || '' || E'\n' || v_issued_at,
+        'pay-for-me-cd:v1' || E'\n' || 'pay_for_me_credit_direct_session'
+        || E'\n' || v_slug || E'\n' || v_link_cd_race.token
+        || E'\n' || 'cd_pfm_expired_dva_001' || E'\n' || 'expired@pfm.test'
+        || E'\n' || v_issued_at,
         v_secret,
         'sha256'
       ),
       'hex'
     );
-    v_tx_proof := jsonb_build_object(
-      'version', 'pay-for-me-tx:v1',
-      'scope', 'pay_for_me_transaction',
+    v_cd_proof := jsonb_build_object(
+      'version', 'pay-for-me-cd:v1',
+      'scope', 'pay_for_me_credit_direct_session',
       'issued_at', v_issued_at,
-      'signature', v_tx_sig
+      'signature', v_cd_sig
     );
-    PERFORM public.create_pay_for_me_payment_transaction(
-      v_slug, v_link_cd_race.token, 175000, 'NGN', 'paystack', 'BAC-PFM-CD-RACE-001',
-      2050, 172950, 'race@pfm.test', 'Race Payer', NULL, '{}'::jsonb, v_tx_proof
+    SELECT * INTO v_cd_race_token
+    FROM public.issue_pay_for_me_credit_direct_token(
+      v_slug, v_link_cd_race.token, 'cd_pfm_expired_dva_001', 'expired@pfm.test', v_cd_proof
     );
-
-    BEGIN
-      PERFORM public.set_credit_direct_session(
-        v_cd_race_token.checkout_token,
-        v_cd_race_token.order_id,
-        v_cd_race_token.merchant_id,
-        'cd_pfm_race_001',
-        v_cd_race_token.signed_amount
-      );
-      RAISE EXCEPTION 'set_credit_direct_session consumed token after competing gateway tx started';
-    EXCEPTION WHEN raise_exception THEN
-      IF SQLERRM <> 'order_not_payable' THEN RAISE; END IF;
-    END;
-
     SELECT o.payment_method INTO v_race_method
     FROM public.orders o WHERE o.id = v_order_cd_race_id;
-    IF v_race_method IS DISTINCT FROM 'payforme' THEN
-      RAISE EXCEPTION 'Expected raced order to remain payforme, got %', v_race_method;
+    IF v_cd_race_token.resumed IS NOT FALSE OR v_race_method IS DISTINCT FROM 'credit_direct' THEN
+      RAISE EXCEPTION 'Expected Credit Direct activation to succeed over expired Paystack DVA, got %', v_race_method;
     END IF;
   END IF;
 

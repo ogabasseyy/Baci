@@ -292,8 +292,8 @@ SELECT * FROM (VALUES
    'Pay for Me verification wedge-sweep marker; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.mark_pay_for_me_payment_failed(text,text,text,jsonb)',
    'Pay for Me terminal failed-attempt retirement; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
-  ('public.issue_pay_for_me_credit_direct_token(text,text,text,text)',
-   'Pay for Me Credit Direct capability token issuer with deterministic same-session resume; opaque link token verified in the body, server-derived net payable'),
+  ('public.issue_pay_for_me_credit_direct_token(text,text,text,text,jsonb)',
+   'Pay for Me atomic Credit Direct session activator with deterministic same-session resume; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.record_pay_for_me_credit_direct_client_completion(text,text,text,text)',
    'Pay for Me Credit Direct SDK client-completion handoff; opaque link token and active session verified in the body')
 ) AS allowlist(signature, reason);

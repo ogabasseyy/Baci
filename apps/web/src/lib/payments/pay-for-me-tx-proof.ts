@@ -9,6 +9,9 @@ export const PAY_FOR_ME_FAIL_PROOF_VERSION = 'pay-for-me-fail:v1';
 export const PAY_FOR_ME_FAIL_PROOF_SCOPE = 'pay_for_me_provider_failed';
 export const PAY_FOR_ME_DVA_CLAIM_PROOF_VERSION = 'pay-for-me-dva-claim:v1';
 export const PAY_FOR_ME_DVA_CLAIM_PROOF_SCOPE = 'pay_for_me_dva_claim';
+export const PAY_FOR_ME_CREDIT_DIRECT_PROOF_VERSION = 'pay-for-me-cd:v1';
+export const PAY_FOR_ME_CREDIT_DIRECT_PROOF_SCOPE =
+  'pay_for_me_credit_direct_session';
 
 export interface PayForMeTxProofPayload {
   orderId: string;
@@ -224,6 +227,56 @@ export function createPayForMeDvaClaimProof(
   return {
     version: PAY_FOR_ME_DVA_CLAIM_PROOF_VERSION,
     scope: PAY_FOR_ME_DVA_CLAIM_PROOF_SCOPE,
+    issued_at: issuedAt,
+    signature,
+  };
+}
+
+export interface PayForMeCreditDirectProof {
+  version: typeof PAY_FOR_ME_CREDIT_DIRECT_PROOF_VERSION;
+  scope: typeof PAY_FOR_ME_CREDIT_DIRECT_PROOF_SCOPE;
+  issued_at: string;
+  signature: string;
+}
+
+/**
+ * Signs a short-lived server-only HMAC proof verified inside
+ * `private.pay_for_me_credit_direct_proof_valid` so direct anon PostgREST
+ * callers holding a shared link cannot activate Credit Direct sessions.
+ */
+export function createPayForMeCreditDirectProof(
+  payload: {
+    merchantSlug: string;
+    token: string;
+    sessionId: string;
+    payerEmail: string;
+    issuedAt?: string;
+  },
+  options: { secret: string }
+): PayForMeCreditDirectProof {
+  const secret = options.secret.trim();
+  if (!secret) {
+    throw new Error('Missing Pay for Me Credit Direct proof secret');
+  }
+
+  const issuedAt = payload.issuedAt ?? new Date().toISOString();
+  const canonical = [
+    PAY_FOR_ME_CREDIT_DIRECT_PROOF_VERSION,
+    PAY_FOR_ME_CREDIT_DIRECT_PROOF_SCOPE,
+    payload.merchantSlug.trim().toLowerCase(),
+    payload.token.trim(),
+    payload.sessionId.trim(),
+    payload.payerEmail.trim().toLowerCase(),
+    issuedAt,
+  ].join('\n');
+
+  const signature = createHmac('sha256', secret)
+    .update(canonical)
+    .digest('hex');
+
+  return {
+    version: PAY_FOR_ME_CREDIT_DIRECT_PROOF_VERSION,
+    scope: PAY_FOR_ME_CREDIT_DIRECT_PROOF_SCOPE,
     issued_at: issuedAt,
     signature,
   };

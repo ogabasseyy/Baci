@@ -93,7 +93,9 @@ export function PayForMePayerView({
     liveData.currency
   );
   const isActionable =
-    !liveData.is_paid && !liveData.is_cancelled && !liveData.is_expired;
+    !liveData.is_paid &&
+    !liveData.is_cancelled &&
+    (!liveData.is_expired || liveData.oxygen_claimed_by_me);
   const hasTransferInstructions = Boolean(activeDva || activeCrypto);
   const showExpiredTransfer =
     !liveData.is_paid &&

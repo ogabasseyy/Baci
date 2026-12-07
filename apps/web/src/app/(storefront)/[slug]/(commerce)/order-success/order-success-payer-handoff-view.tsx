@@ -63,7 +63,7 @@ export function OrderSuccessPayerHandoff({
             <strong className="font-semibold text-store-background-text">
               {payerAmountText}
             </strong>
-            . Valid for 7 days.
+            . Valid for 72 hours.
           </p>
           <div className="mb-3 rounded-lg border border-store-border bg-store-background px-3 py-2.5 text-xs font-mono text-store-background-text break-all select-all">
             {payerPaymentUrl}

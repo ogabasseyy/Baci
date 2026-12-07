@@ -240,7 +240,8 @@ CREATE OR REPLACE FUNCTION private.pay_for_me_merchant_has_eligible_rail(
   p_merchant_id uuid,
   p_currency text,
   p_net_payable numeric,
-  p_has_local_credit boolean
+  p_has_local_credit boolean,
+  p_retained_shipping_kobo bigint DEFAULT 0
 )
 RETURNS boolean
 LANGUAGE plpgsql
@@ -253,6 +254,9 @@ DECLARE
   v_settings record;
   v_currency text := pg_catalog.upper(pg_catalog.btrim(COALESCE(p_currency, 'NGN')));
   v_is_ngn boolean;
+  v_amount_kobo bigint;
+  v_retained_kobo bigint := GREATEST(COALESCE(p_retained_shipping_kobo, 0), 0);
+  v_paystack_platform_fee_kobo bigint;
 BEGIN
   IF p_merchant_id IS NULL OR p_net_payable IS NULL OR p_net_payable <= 0 THEN
     RETURN false;
@@ -261,6 +265,11 @@ BEGIN
     v_currency := 'NGN';
   END IF;
   v_is_ngn := v_currency = 'NGN';
+  v_amount_kobo := pg_catalog.round(p_net_payable * 100)::bigint;
+  v_paystack_platform_fee_kobo := LEAST(
+    pg_catalog.round((v_amount_kobo::numeric * 2) / 100)::bigint,
+    205000::bigint
+  );
 
   SELECT m.paystack_subaccount_code
   INTO v_subaccount
@@ -286,6 +295,8 @@ BEGIN
       v_is_ngn
       AND COALESCE(v_settings.paystack_enabled, true)
       AND NULLIF(pg_catalog.btrim(COALESCE(v_subaccount, '')), '') IS NOT NULL
+      AND v_amount_kobo >= 100
+      AND (v_paystack_platform_fee_kobo + v_retained_kobo) < v_amount_kobo
     )
     OR (
       COALESCE(v_settings.korapay_enabled, false)
@@ -307,7 +318,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION private.pay_for_me_merchant_has_eligible_rail(uuid, text, numeric, boolean)
+REVOKE ALL ON FUNCTION private.pay_for_me_merchant_has_eligible_rail(uuid, text, numeric, boolean, bigint)
   FROM PUBLIC, anon, authenticated, service_role;
 
 -- Enforce downstream payer rail availability atomically BEFORE committing any
@@ -321,6 +332,7 @@ SET search_path = ''
 AS $$
 DECLARE
   v_net_payable numeric;
+  v_retained_shipping_kobo bigint;
 BEGIN
   IF pg_catalog.lower(pg_catalog.btrim(COALESCE(NEW.payment_method, ''))) <> 'payforme' THEN
     RETURN NEW;
@@ -330,12 +342,26 @@ BEGIN
     COALESCE(NEW.total, 0) - COALESCE(NEW.amount_paid, 0) - COALESCE(NEW.wallet_amount_used, 0),
     0
   );
+  v_retained_shipping_kobo := CASE
+    WHEN NEW.shipping_funding_source = 'customer_checkout'
+     AND pg_catalog.upper(pg_catalog.btrim(COALESCE(NEW.shipping_provider, ''))) = 'GIGL'
+     AND NEW.shipping_pricing_version = 'gigl_platform_margin_v1'
+    THEN pg_catalog.round(
+      GREATEST(
+        COALESCE(NEW.shipping_platform_retained_amount, 0)
+          - GREATEST(COALESCE(NEW.wallet_amount_used, 0), 0),
+        0
+      ) * 100
+    )::bigint
+    ELSE 0
+  END;
 
   IF NOT private.pay_for_me_merchant_has_eligible_rail(
     NEW.merchant_id,
     NEW.currency,
     v_net_payable,
-    COALESCE(NEW.wallet_amount_used, 0) > 0
+    COALESCE(NEW.wallet_amount_used, 0) > 0,
+    v_retained_shipping_kobo
   ) THEN
     RAISE EXCEPTION 'pay_for_me_no_available_rail' USING ERRCODE = '22023';
   END IF;
@@ -647,6 +673,79 @@ REVOKE ALL ON FUNCTION private.pay_for_me_dva_claim_proof_valid(
   jsonb, text, uuid, boolean
 ) FROM PUBLIC, anon, authenticated, service_role;
 
+-- Server-only HMAC verifier for atomic Pay-for-Me Credit Direct session activation.
+-- Prevents direct anon PostgREST callers holding a shared link from activating
+-- Credit Direct sessions and locking out legitimate payers without server signing.
+CREATE OR REPLACE FUNCTION private.pay_for_me_credit_direct_proof_valid(
+  p_proof jsonb,
+  p_merchant_slug text,
+  p_token text,
+  p_session_id text,
+  p_payer_email text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_version text := COALESCE(p_proof->>'version', '');
+  v_scope text := COALESCE(p_proof->>'scope', '');
+  v_issued_at text := COALESCE(p_proof->>'issued_at', '');
+  v_signature text := COALESCE(p_proof->>'signature', '');
+  v_issued_at_ts timestamptz;
+  v_secret text;
+  v_canonical text;
+  v_expected_signature text;
+BEGIN
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    EXECUTE 'SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1 LIMIT 1'
+      INTO v_secret
+      USING 'service_role_key';
+  END IF;
+
+  IF p_proof IS NULL
+    OR v_version <> 'pay-for-me-cd:v1'
+    OR v_scope <> 'pay_for_me_credit_direct_session'
+    OR v_signature !~ '^[0-9a-f]{64}$'
+    OR v_issued_at = ''
+    OR v_secret IS NULL THEN
+    RETURN false;
+  END IF;
+
+  BEGIN
+    v_issued_at_ts := v_issued_at::timestamptz;
+  EXCEPTION WHEN others THEN
+    RETURN false;
+  END;
+
+  IF v_issued_at_ts < pg_catalog.now() - INTERVAL '5 minutes'
+    OR v_issued_at_ts > pg_catalog.now() + INTERVAL '30 seconds' THEN
+    RETURN false;
+  END IF;
+
+  v_canonical := v_version
+    || E'\n' || v_scope
+    || E'\n' || pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')))
+    || E'\n' || pg_catalog.btrim(COALESCE(p_token, ''))
+    || E'\n' || pg_catalog.btrim(COALESCE(p_session_id, ''))
+    || E'\n' || pg_catalog.lower(pg_catalog.btrim(COALESCE(p_payer_email, '')))
+    || E'\n' || v_issued_at;
+
+  v_expected_signature := pg_catalog.encode(
+    extensions.hmac(v_canonical, v_secret, 'sha256'),
+    'hex'
+  );
+
+  RETURN extensions.digest(v_signature, 'sha256') =
+    extensions.digest(v_expected_signature, 'sha256');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.pay_for_me_credit_direct_proof_valid(
+  jsonb, text, text, text, text
+) FROM PUBLIC, anon, authenticated, service_role;
+
 -- 1. Create or idempotently fetch a Pay for Me link right after order creation.
 CREATE OR REPLACE FUNCTION public.create_storefront_pay_for_me_link(
   p_order_id uuid,
@@ -839,7 +938,10 @@ BEGIN
       v_order.id,
       v_order.merchant_id,
       v_order.wallet_amount_used
-    )
+    ),
+    pg_catalog.round(
+      COALESCE(private.gigl_order_remaining_retained_shipping(v_order.id, v_order.merchant_id), 0) * 100
+    )::bigint
   );
   IF NOT v_has_payer_rail THEN
     RAISE EXCEPTION 'pay_for_me_no_available_rail' USING ERRCODE = '22023';
@@ -850,7 +952,9 @@ BEGIN
   v_payer_email := NULLIF(pg_catalog.lower(pg_catalog.left(pg_catalog.btrim(COALESCE(p_payer_email, '')), 254)), '');
   v_note := NULLIF(pg_catalog.left(pg_catalog.btrim(COALESCE(p_note, '')), 300), '');
   v_token := 'pfm_' || pg_catalog.encode(extensions.gen_random_bytes(16), 'hex');
-  v_expires_at := v_order.created_at + INTERVAL '7 days';
+  -- Align link expiry with mark_abandoned_orders(72) so recipients never see a
+  -- nominally unexpired link whose unpaid order has already been cancelled.
+  v_expires_at := v_order.created_at + INTERVAL '72 hours';
 
   INSERT INTO public.pay_for_me_links (
     order_id,
@@ -2485,13 +2589,16 @@ GRANT EXECUTE ON FUNCTION public.mark_pay_for_me_payment_failed(text, text, text
   TO anon, authenticated;
 
 -- 8. Single-use Credit Direct capability token issuer (with deterministic
--- same-session resume) bound to pay_for_me_links.token.
--- Consumed by the existing set_credit_direct_session RPC after server-side HMAC signing.
+-- same-session resume) bound to pay_for_me_links.token and a short-lived server
+-- HMAC proof. Atomically activates set_credit_direct_session inside the same
+-- order-payment lock so no full-payment rail can interleave and no raw
+-- checkout_token is exposed to anon callers.
 CREATE OR REPLACE FUNCTION public.issue_pay_for_me_credit_direct_token(
   p_merchant_slug text,
   p_token text,
   p_session_id text,
-  p_payer_email text DEFAULT NULL
+  p_payer_email text DEFAULT NULL,
+  p_server_proof jsonb DEFAULT NULL
 )
 RETURNS TABLE (
   order_id uuid,
@@ -2526,6 +2633,16 @@ BEGIN
   END IF;
   IF v_session_id IS NULL OR pg_catalog.length(v_session_id) > 200 THEN
     RAISE EXCEPTION 'invalid_session';
+  END IF;
+
+  IF NOT private.pay_for_me_credit_direct_proof_valid(
+    p_server_proof,
+    v_slug,
+    v_link_token,
+    v_session_id,
+    COALESCE(v_payer_email, '')
+  ) THEN
+    RAISE EXCEPTION 'unauthorized' USING ERRCODE = '42501';
   END IF;
 
   SELECT l.id, l.order_id, l.merchant_id
@@ -2712,20 +2829,31 @@ BEGIN
     updated_at = pg_catalog.now()
   WHERE l.id = v_link.id;
 
+  -- Consume the token and transition the order to credit_direct/bnpl_pending
+  -- atomically inside the same order-payment lock so no full-payment rail can
+  -- interleave and no raw checkout_token escapes to anon callers.
+  PERFORM public.set_credit_direct_session(
+    v_token,
+    v_order.id,
+    v_order.merchant_id,
+    v_session_id,
+    v_amount
+  );
+
   order_id := v_order.id;
   merchant_id := v_order.merchant_id;
-  checkout_token := v_token;
+  checkout_token := NULL;
   signed_amount := v_amount;
-  expires_at := v_expires;
+  expires_at := NULL;
   resumed := false;
   active_session_id := v_session_id;
   RETURN NEXT;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text, text)
+REVOKE ALL ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text, text, jsonb)
   FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text, text)
+GRANT EXECUTE ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text, text, jsonb)
   TO anon, authenticated;
 
 -- 8b. Token-bound Credit Direct SDK client-completion handoff for Pay for Me.
@@ -3733,7 +3861,9 @@ BEGIN
           OR pfm_l.dva_provisioning_started_at IS NOT NULL
           OR pfm_l.dva_provisioning_indeterminate
           OR pfm_o.payment_method IS DISTINCT FROM 'payforme'
-          OR pg_catalog.lower(COALESCE(pfm_o.payment_status, 'unpaid')) = 'bnpl_pending'
+          OR pg_catalog.lower(COALESCE(pfm_o.payment_status, 'unpaid')) IN (
+            'paid', 'bnpl_pending', 'cancelled', 'failed', 'abandoned', 'expired', 'declined', 'reversed'
+          )
           OR pfm_o.cancelled_at IS NOT NULL
           OR pg_catalog.lower(COALESCE(pfm_o.shipping_status, '')) IN ('cancelled', 'canceled')
         )
@@ -3748,6 +3878,11 @@ BEGIN
       FROM public.order_payment_accounts pfm_opa
       WHERE pfm_opa.order_id = p_order_id
         AND pfm_opa.provider = 'paystack'
+        AND COALESCE(
+          pfm_opa.expires_at,
+          pfm_opa.assigned_at + INTERVAL '90 minutes',
+          pfm_opa.created_at + INTERVAL '90 minutes'
+        ) > pg_catalog.now()
     ) THEN
       RAISE EXCEPTION 'order_not_payable';
     END IF;

@@ -32,6 +32,7 @@ describe('CheckoutDeferredChunkBoundary', () => {
           {open ? (
             <CheckoutDeferredChunkBoundary
               modal
+              manageResolvedFocus
               errorTitle="Unable to load crypto payment details"
               onDismiss={() => setOpen(false)}
               onRetry={() => {
@@ -184,6 +185,7 @@ describe('CheckoutDeferredChunkBoundary', () => {
           {open ? (
             <CheckoutDeferredChunkBoundary
               modal
+              manageResolvedFocus
               errorTitle="Async load failed"
               onDismiss={() => setOpen(false)}
               onRetry={vi.fn()}
@@ -241,6 +243,7 @@ describe('CheckoutDeferredChunkBoundary', () => {
           {open ? (
             <CheckoutDeferredChunkBoundary
               modal
+              manageResolvedFocus
               errorTitle="Async load failed"
               onDismiss={() => setOpen(false)}
               onRetry={vi.fn()}
@@ -274,6 +277,69 @@ describe('CheckoutDeferredChunkBoundary', () => {
     expect(done).toHaveFocus();
 
     fireEvent.keyDown(document, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+  });
+
+  it('restores original opener focus if retry stalls and fallback loading is canceled', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { CheckoutDeferredModalLoadingFallback } = await import(
+      './CheckoutDeferredModalLoadingFallback'
+    );
+    let rejectFirstAttempt!: (err: Error) => void;
+
+    function RetryCancelFixture() {
+      const [open, setOpen] = useState(false);
+      const [LazyModal, setLazyModal] = useState(() =>
+        lazy(
+          () =>
+            new Promise<{ default: () => React.JSX.Element }>((_r, reject) => {
+              rejectFirstAttempt = reject;
+            })
+        )
+      );
+
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open stalled modal
+          </button>
+          {open ? (
+            <CheckoutDeferredChunkBoundary
+              modal
+              manageResolvedFocus
+              errorTitle="Load failed"
+              onDismiss={() => setOpen(false)}
+              onRetry={() => {
+                setLazyModal(() =>
+                  lazy(() => new Promise<{ default: () => React.JSX.Element }>(() => {}))
+                );
+              }}
+              loadingFallback={
+                <CheckoutDeferredModalLoadingFallback
+                  label="Loading…"
+                  onDismiss={() => setOpen(false)}
+                />
+              }
+            >
+              <LazyModal />
+            </CheckoutDeferredChunkBoundary>
+          ) : null}
+        </>
+      );
+    }
+
+    render(<RetryCancelFixture />);
+    const trigger = screen.getByRole('button', { name: 'Open stalled modal' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    rejectFirstAttempt(new Error('Network down'));
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    fireEvent.click(retry);
+
+    const cancel = await screen.findByRole('button', { name: 'Cancel' });
+    expect(cancel).toHaveFocus();
+    fireEvent.click(cancel);
     expect(trigger).toHaveFocus();
   });
 });

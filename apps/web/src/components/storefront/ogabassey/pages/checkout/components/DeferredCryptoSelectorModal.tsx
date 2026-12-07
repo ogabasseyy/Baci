@@ -18,6 +18,7 @@ export function DeferredCryptoSelectorModal(
   return (
     <CheckoutDeferredChunkBoundary
       modal
+      manageResolvedFocus
       errorTitle="Unable to load crypto selector"
       onDismiss={props.onClose}
       onRetry={retry}

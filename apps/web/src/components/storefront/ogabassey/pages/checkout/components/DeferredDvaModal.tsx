@@ -17,6 +17,7 @@ export function DeferredDvaModal(props: ComponentProps<typeof DvaModal>) {
   return (
     <CheckoutDeferredChunkBoundary
       modal
+      manageResolvedFocus
       errorTitle="Unable to load bank transfer details"
       onDismiss={props.onClose}
       onRetry={retry}

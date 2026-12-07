@@ -19,6 +19,7 @@ export function DeferredCryptoPaymentModal(
   return (
     <CheckoutDeferredChunkBoundary
       modal
+      manageResolvedFocus
       errorTitle="Unable to load crypto payment details"
       onDismiss={props.onCloseConfirm}
       onRetry={retry}

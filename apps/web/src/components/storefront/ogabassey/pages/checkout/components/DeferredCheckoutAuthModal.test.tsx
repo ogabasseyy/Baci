@@ -51,3 +51,40 @@ it('unmounts cleanly when isOpen becomes false after a deferred chunk rejection'
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
 });
+
+it('does not trap or hijack focus for portaled sign-in dialogs rendered outside the boundary container', async () => {
+  vi.resetModules();
+  const { createPortal } = await import('react-dom');
+  vi.doMock('@/components/storefront/checkout-auth-modal', () => ({
+    CheckoutAuthModal: ({ isOpen }: { isOpen: boolean }) =>
+      isOpen
+        ? createPortal(
+            <div role="dialog" aria-modal="true" aria-label="Sign in portal">
+              <input aria-label="Email address" />
+              <button type="button">Continue</button>
+            </div>,
+            document.body
+          )
+        : null,
+  }));
+
+  const { DeferredCheckoutAuthModal: PortaledAuthModal } = await import(
+    './DeferredCheckoutAuthModal'
+  );
+  render(
+    <PortaledAuthModal isOpen onOpenChange={vi.fn()} onSuccess={vi.fn()} />
+  );
+
+  const input = await screen.findByLabelText('Email address');
+  input.focus();
+  expect(input).toHaveFocus();
+
+  const tabEvent = new KeyboardEvent('keydown', {
+    key: 'Tab',
+    bubbles: true,
+    cancelable: true,
+  });
+  document.dispatchEvent(tabEvent);
+  expect(tabEvent.defaultPrevented).toBe(false);
+  expect(input).toHaveFocus();
+});

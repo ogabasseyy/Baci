@@ -6,37 +6,45 @@ import {
   DeferredChunkErrorBoundary,
   type DeferredChunkErrorBoundaryProps,
 } from './DeferredChunkErrorBoundary';
+import { ModalOpenerFocusContext } from './modal-opener-focus-context';
 
 interface CheckoutDeferredChunkBoundaryProps
   extends DeferredChunkErrorBoundaryProps {
   loadingFallback: ReactNode;
+  manageResolvedFocus?: boolean;
 }
 
-/** Wraps a lazy checkout surface with Suspense loading, focus transfer for modals, and chunk-error UI. */
+/** Wraps a lazy checkout surface with Suspense loading, focus transfer for plain-div modals, and chunk-error UI. */
 export function CheckoutDeferredChunkBoundary({
   children,
   loadingFallback,
+  manageResolvedFocus = false,
   ...boundaryProps
 }: CheckoutDeferredChunkBoundaryProps) {
   const openerRef = useRef<HTMLElement | null>(null);
 
-  const content = boundaryProps.modal ? (
-    <CheckoutDeferredModalFocusHost
-      onDismiss={boundaryProps.onDismiss}
-      openerRef={openerRef}
-    >
-      {children}
-    </CheckoutDeferredModalFocusHost>
-  ) : (
-    children
-  );
+  const content =
+    boundaryProps.modal && manageResolvedFocus ? (
+      <CheckoutDeferredModalFocusHost
+        onDismiss={boundaryProps.onDismiss}
+        openerRef={openerRef}
+      >
+        {children}
+      </CheckoutDeferredModalFocusHost>
+    ) : (
+      children
+    );
 
   return (
     <DeferredChunkErrorBoundary
       {...boundaryProps}
       openerRef={boundaryProps.modal ? openerRef : undefined}
     >
-      <Suspense fallback={loadingFallback}>{content}</Suspense>
+      <ModalOpenerFocusContext.Provider
+        value={boundaryProps.modal ? openerRef : null}
+      >
+        <Suspense fallback={loadingFallback}>{content}</Suspense>
+      </ModalOpenerFocusContext.Provider>
     </DeferredChunkErrorBoundary>
   );
 }

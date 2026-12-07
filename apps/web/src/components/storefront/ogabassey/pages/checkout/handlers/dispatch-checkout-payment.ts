@@ -1,11 +1,8 @@
-// Keep Oxygen snapshot eager so retries without freshOrder do not drop cart cleanup;
-// reuse checkout-idempotency already statically imported by submitPreparedCheckout.
+// Keep Oxygen snapshot eager so retries without freshOrder do not drop cart cleanup.
 import { captureOxygenCheckoutSnapshot } from '@/components/payments/oxygen/oxygen-checkout-snapshot';
-import { toast } from '@/hooks/use-toast';
-import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
 import { loadCheckoutModule } from '../hooks/load-checkout-module';
 import type { CheckoutPaymentDispatchContext } from './checkout-payment-dispatch-context';
-import { runDeferredAnalytics } from './run-deferred-analytics';
+import { dispatchCredpalPayment } from './dispatch-credpal-payment';
 
 export async function dispatchCheckoutPayment(
   context: CheckoutPaymentDispatchContext
@@ -25,7 +22,6 @@ export async function dispatchCheckoutPayment(
     billingAddress,
     checkoutFingerprint,
     checkoutCart,
-    cart,
     orderItems,
     setIsProcessing,
     isOrderInFlightRef,
@@ -33,7 +29,6 @@ export async function dispatchCheckoutPayment(
     setShowCryptoSelector,
     setCryptoPaymentData,
     capturePaymentStarted,
-    hasPaymentStarted,
     setInitializedReference,
     clearPendingCheckoutOrder,
     clearCheckoutSession,
@@ -207,76 +202,7 @@ export async function dispatchCheckoutPayment(
     });
     return;
   } else if (paymentMethod === 'credpal') {
-    const { openCheckoutCredpal } = await loadCheckoutModule(
-      () => import('./open-checkout-credpal')
-    );
-    await openCheckoutCredpal({
-      key: undefined,
-      amount: paymentAmount,
-      product: cart.map((item) => item.name).join(', '),
-      customerEmail,
-      customerName,
-      customerPhone,
-      order,
-      checkoutFingerprint,
-      onPaymentStarted: () => capturePaymentStarted(),
-      paymentStarted: hasPaymentStarted,
-      onPaymentCompleted: (reference) => {
-        void runDeferredAnalytics(async () => {
-          const { captureCheckoutPaymentCompleted } = await import(
-            '../capture-checkout-payment-completed'
-          );
-          captureCheckoutPaymentCompleted({
-            currency: orderChargeCurrency,
-            orderId: order.id,
-            orderNumber: createdOrderNumber,
-            paymentMethod,
-            reference,
-            total: order.total ?? paymentAmount,
-          });
-        }, 'checkout completion');
-      },
-      onPaymentFailed: () => {
-        void runDeferredAnalytics(async () => {
-          const { captureCheckoutPaymentFailed } = await import(
-            '../capture-checkout-payment-failed'
-          );
-          captureCheckoutPaymentFailed({
-            currency: orderChargeCurrency,
-            orderId: order.id,
-            orderNumber: createdOrderNumber,
-            paymentMethod,
-            reason: 'credpal_error',
-            total: order.total ?? total,
-          });
-        }, 'checkout failure');
-      },
-      clearPendingCheckoutOrder,
-      clearCheckoutIdempotencyKey,
-      clearCheckoutSession,
-      clearCart,
-      navigate: (path) => navigate(path),
-      onUnavailable: () => {
-        toast({
-          title: 'CredPal Unavailable',
-          description:
-            'CredPal payment is not available at this time. Please select a different payment method.',
-          variant: 'destructive',
-        });
-        releaseLock();
-      },
-      onError: (error) => {
-        console.error('CredPal error:', error);
-        toast({
-          title: 'CredPal Failed',
-          description:
-            error.message || 'CredPal checkout failed. Please try again.',
-          variant: 'destructive',
-        });
-        releaseLock();
-      },
-      releaseSubmitLock: releaseLock,
-    });
+    await dispatchCredpalPayment(context, releaseLock);
     return;
   } else {
     const { completeCheckoutOrder } = await loadCheckoutModule(

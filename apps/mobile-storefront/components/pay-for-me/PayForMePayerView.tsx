@@ -29,6 +29,8 @@ import {
   getInitialMobilePayForMeSelection,
   getPayForMeCtaLabel,
   reconcileMobilePayForMeSelection,
+  shouldPollMobilePayForMe,
+  shouldResetMobilePayForMePolling,
 } from './pay-for-me-options';
 import { payForMePayerStyles as styles } from './pay-for-me-payer.styles';
 import { useMobilePayForMePolling } from './use-pay-for-me-polling';
@@ -99,6 +101,7 @@ export function PayForMePayerView({
     !liveData.is_paid && !liveData.is_cancelled && !liveData.is_expired;
   const hasTransferInstructions = Boolean(activeDva || activeCrypto);
   const isVerifyingPayment = Boolean(verifyingReference);
+  const isBnplPending = liveData.payment_status === 'bnpl_pending';
 
   const stopVerification = (msg: string) => {
     setVerifyingReference(null);
@@ -108,13 +111,13 @@ export function PayForMePayerView({
   useMobilePayForMePolling({
     token: liveData.token,
     merchantSlug: liveData.merchant.slug,
-    enabled:
-      (!liveData.is_paid && !liveData.is_cancelled && isVerifyingPayment) ||
-      (isActionable &&
-        (Boolean(activeDva) ||
-          Boolean(activeCrypto) ||
-          pollAfterCreditDirect ||
-          liveData.payment_status === 'bnpl_pending')),
+    enabled: shouldPollMobilePayForMe({
+      data: liveData,
+      isActionable,
+      isVerifyingPayment,
+      hasTransferInstructions,
+      pollAfterCreditDirect,
+    }),
     verifyingReference,
     dvaExpiresAt: activeDva?.expires_at ?? null,
     pollCycle,
@@ -127,11 +130,7 @@ export function PayForMePayerView({
       if ('pending_crypto_payment' in next) {
         setActiveCrypto(next.pending_crypto_payment ?? null);
       }
-      if (
-        next.is_paid ||
-        next.is_cancelled ||
-        (next.is_expired && !verifyingReference)
-      ) {
+      if (shouldResetMobilePayForMePolling(next, verifyingReference)) {
         setVerifyingReference(null);
         setPollingPaused(false);
       }
@@ -195,9 +194,9 @@ export function PayForMePayerView({
       else if (
         outcome.kind === 'refreshed' &&
         selectedMethod === 'credit_direct'
-      ) {
+      )
         setPollAfterCreditDirect(true);
-      } else if (outcome.kind === 'error') setErrorMessage(outcome.message);
+      else if (outcome.kind === 'error') setErrorMessage(outcome.message);
     } catch (error) {
       setErrorMessage(
         error instanceof Error ? error.message : 'Unable to start payment.'
@@ -228,7 +227,7 @@ export function PayForMePayerView({
         colors={colors}
         data={liveData}
         amountText={amountText}
-        verifyingPayment={isVerifyingPayment}
+        verifyingPayment={isVerifyingPayment || isBnplPending}
         errorMessage={errorMessage}
       />
 

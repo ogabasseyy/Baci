@@ -248,7 +248,6 @@ async function reconcileIndeterminateDva(params: {
   const settleWindowElapsed =
     Number.isFinite(startedMs) &&
     Date.now() - startedMs >= DVA_INDETERMINATE_SETTLE_WINDOW_MS;
-  let authoritativeEmpty = !code;
 
   if (code?.startsWith('CUS_')) {
     try {
@@ -286,7 +285,6 @@ async function reconcileIndeterminateDva(params: {
             releaseOnFailure: false,
           });
         }
-        authoritativeEmpty = true;
       }
     } catch (err) {
       logger.warn({
@@ -295,9 +293,20 @@ async function reconcileIndeterminateDva(params: {
         error: err instanceof Error ? err.message : String(err),
       });
     }
+
+    // Once POST /dedicated_account was dispatched (customer_code persisted),
+    // retain the fence on an empty list lookup until Paystack surfaces the
+    // account or a merchant operator invokes resolve_indeterminate_pay_for_me_dva.
+    return errorJson(
+      'Your bank transfer account is still being confirmed with our payment partner. Please try again in a moment or contact the store if this persists.',
+      'DVA_PROVISIONING_INDETERMINATE',
+      409
+    );
   }
 
-  if (authoritativeEmpty && settleWindowElapsed) {
+  // Only clear automatically when customer_code was never persisted (proving
+  // POST /dedicated_account was never dispatched) and the settle window passed.
+  if (!code && settleWindowElapsed) {
     try {
       const { row: clearRow } = await callDvaClaimRpc({
         supabase: params.supabase,
@@ -321,7 +330,7 @@ async function reconcileIndeterminateDva(params: {
   }
 
   return errorJson(
-    'Your bank transfer account is still being confirmed with our payment partner. Please try again in a moment.',
+    'Your bank transfer account is still being confirmed with our payment partner. Please try again in a moment or contact the store if this persists.',
     'DVA_PROVISIONING_INDETERMINATE',
     409
   );

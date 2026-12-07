@@ -323,25 +323,19 @@ describe('handlePayForMeDvaInitialization', () => {
     });
   });
 
-  it('retires an indeterminate fence after the 2-minute settle window when Paystack authoritatively reports no matching DVA', async () => {
+  it('retains the indeterminate fence after the 2-minute settle window once customer_code is persisted even when getDedicatedAccounts returns empty', async () => {
     const staleStartedAt = new Date(Date.now() - 3 * 60 * 1000).toISOString();
-    const rpc = vi
-      .fn()
-      .mockResolvedValueOnce({
-        data: [
-          {
-            status: 'indeterminate',
-            customer_code: 'CUS_test123',
-            payer_email: 'tunde@example.com',
-            started_at: staleStartedAt,
-          },
-        ],
-        error: null,
-      })
-      .mockResolvedValueOnce({
-        data: [{ status: 'cleared' }],
-        error: null,
-      });
+    const rpc = vi.fn().mockResolvedValueOnce({
+      data: [
+        {
+          status: 'indeterminate',
+          customer_code: 'CUS_test123',
+          payer_email: 'tunde@example.com',
+          started_at: staleStartedAt,
+        },
+      ],
+      error: null,
+    });
     getDedicatedAccountsMock.mockResolvedValueOnce({
       success: true,
       data: [],
@@ -356,10 +350,48 @@ describe('handlePayForMeDvaInitialization', () => {
       pollDelayMs: 1,
     });
 
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      code: 'DVA_PROVISIONING_INDETERMINATE',
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+    expect(createDedicatedVirtualAccountMock).not.toHaveBeenCalled();
+  });
+
+  it('retires an indeterminate fence automatically only for pre-dispatch crashes without a persisted customer_code after the 2-minute settle window', async () => {
+    const staleStartedAt = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [
+          {
+            status: 'indeterminate',
+            customer_code: null,
+            payer_email: 'tunde@example.com',
+            started_at: staleStartedAt,
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [{ status: 'cleared' }],
+        error: null,
+      });
+
+    const res = await handlePayForMeDvaInitialization({
+      supabase: { rpc },
+      merchantSlug: 'ogabassey',
+      token: VALID_TOKEN,
+      context: baseContext,
+      input: baseInput,
+      pollDelayMs: 1,
+    });
+
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({
       code: 'DVA_PROVISIONING_CLEARED',
     });
+    expect(getDedicatedAccountsMock).not.toHaveBeenCalled();
     expect(rpc).toHaveBeenNthCalledWith(
       2,
       'claim_pay_for_me_dva_provisioning',

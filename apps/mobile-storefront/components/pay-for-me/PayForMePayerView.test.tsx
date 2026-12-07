@@ -718,4 +718,43 @@ describe('PayForMePayerView', () => {
     expect(screen.getByText(/Pay with Crypto/i)).toBeTruthy();
     expect(screen.queryByText(/Pay with Card/i)).toBeNull();
   });
+
+  it('keeps polling and shows Confirming Your Payment when an expired link is bnpl_pending', async () => {
+    jest.useFakeTimers();
+    const fetchMock = jest.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ...sampleData,
+        is_expired: true,
+        is_paid: true,
+        payment_status: 'paid',
+      }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={{
+          ...sampleData,
+          is_expired: true,
+          payment_method: 'credit_direct',
+          payment_status: 'bnpl_pending',
+        }}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Confirming Your Payment')).toBeTruthy();
+    expect(screen.queryByText('Payment Link Expired')).toBeNull();
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Payment Completed')).toBeTruthy();
+    });
+  });
 });

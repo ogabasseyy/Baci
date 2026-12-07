@@ -191,4 +191,45 @@ describe('usePayForMePolling', () => {
       expect.objectContaining({ is_paid: true, payment_status: 'paid' })
     );
   });
+
+  it('continues polling when a submitted BNPL checkout is bnpl_pending after the share link expires', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...sampleData,
+          is_expired: true,
+          is_paid: true,
+          payment_status: 'paid',
+        }),
+      })
+    );
+    const onRefresh = vi.fn();
+
+    renderHook(() =>
+      usePayForMePolling({
+        data: {
+          ...sampleData,
+          is_expired: true,
+          payment_status: 'bnpl_pending',
+        },
+        initialReference: null,
+        verifyingStatus: 'idle',
+        activeDva: null,
+        activeCrypto: null,
+        onRefresh,
+        onVerificationFailed: vi.fn(),
+      })
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+
+    expect(onRefresh).toHaveBeenCalledWith(
+      expect.objectContaining({ is_paid: true, payment_status: 'paid' })
+    );
+  });
 });

@@ -235,4 +235,30 @@ describe('PayForMePageClient', () => {
     expect(screen.getByText(/Pay with Crypto/i)).toBeInTheDocument();
     expect(screen.queryByText(/Pay with Card/i)).not.toBeInTheDocument();
   });
+
+  it('shows Confirming Your Payment instead of Payment Link Expired when an expired link is bnpl_pending', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockReturnValue(new Promise(() => undefined))
+    );
+    render(
+      <PayForMePageClient
+        initialData={{
+          ...sampleData,
+          is_expired: true,
+          payment_method: 'credit_direct',
+          payment_status: 'bnpl_pending',
+        }}
+        initialReference={null}
+      />
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Confirming Your Payment' })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Payment Link Expired' })
+    ).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
 });

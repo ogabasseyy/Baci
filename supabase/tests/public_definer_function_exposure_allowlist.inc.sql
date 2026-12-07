@@ -283,7 +283,7 @@ SELECT * FROM (VALUES
   ('public.create_pay_for_me_payment_transaction(text,text,numeric,text,text,text,numeric,numeric,text,text,text,jsonb,jsonb)',
    'Pay for Me payment initialization; opaque token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.claim_pay_for_me_dva_provisioning(text,text,uuid,boolean,jsonb,text,text,boolean,boolean)',
-   'Pay for Me order-level DVA provisioning fence and authoritative negative-result recovery; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
+   'Pay for Me order-level DVA provisioning fence and pre-dispatch crash recovery; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.reserve_pay_for_me_paystack_dva(text,text,text,text,text,text,timestamp with time zone,timestamp with time zone,jsonb)',
    'Pay for Me DVA reservation; opaque token + short-lived Paystack DVA HMAC proof verified in the body, no service role'),
   ('public.get_pay_for_me_payment_reference_snapshot(text,text)',

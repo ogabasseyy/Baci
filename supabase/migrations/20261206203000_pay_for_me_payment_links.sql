@@ -1545,10 +1545,13 @@ BEGIN
   END IF;
 
   IF COALESCE(p_release, false) AND COALESCE(p_clear_indeterminate, false) THEN
-    -- Authoritative negative-result recovery: only retire an indeterminate DVA
-    -- fence after the upstream request settle window (2 minutes) has elapsed
-    -- and no Paystack DVA exists for this order.
+    -- Public automatic clearing is permitted ONLY when customer_code was never
+    -- persisted (proving POST /dedicated_account was never dispatched) and the
+    -- 2-minute settle window has elapsed. Once POST /dedicated_account was
+    -- dispatched, the fence stays locked until Paystack returns the DVA or a
+    -- merchant operator calls resolve_indeterminate_pay_for_me_dva(order_id).
     IF v_link.dva_provisioning_indeterminate
+       AND v_link.dva_provisioning_customer_code IS NULL
        AND v_link.dva_provisioning_started_at IS NOT NULL
        AND v_link.dva_provisioning_started_at <= pg_catalog.now() - INTERVAL '2 minutes'
        AND NOT EXISTS (
@@ -1708,6 +1711,87 @@ REVOKE ALL ON FUNCTION public.claim_pay_for_me_dva_provisioning(
 GRANT EXECUTE ON FUNCTION public.claim_pay_for_me_dva_provisioning(
   text, text, uuid, boolean, jsonb, text, text, boolean, boolean
 ) TO anon, authenticated;
+
+-- 5a-ii. Merchant/operator recovery RPC to retire an indeterminate DVA fence
+-- after confirming in Paystack that no virtual account was created.
+CREATE OR REPLACE FUNCTION public.resolve_indeterminate_pay_for_me_dva(
+  p_order_id uuid
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_user_id uuid := auth.uid();
+  v_auth_role text := COALESCE(auth.role(), '');
+  v_link record;
+BEGIN
+  IF v_auth_role IS DISTINCT FROM 'service_role' AND v_user_id IS NULL THEN
+    RAISE EXCEPTION 'authentication_required' USING ERRCODE = '42501';
+  END IF;
+  IF p_order_id IS NULL THEN
+    RAISE EXCEPTION 'pay_for_me_not_found' USING ERRCODE = 'P0002';
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('baci_order_payment:' || p_order_id::text, 0)
+  );
+
+  SELECT l.id, l.order_id, l.merchant_id, l.dva_provisioning_indeterminate
+  INTO v_link
+  FROM public.pay_for_me_links l
+  JOIN public.merchants m ON m.id = l.merchant_id
+  WHERE l.order_id = p_order_id
+    AND (
+      v_auth_role = 'service_role'
+      OR m.user_id = v_user_id
+      OR EXISTS (
+        SELECT 1
+        FROM public.staff_members sm
+        WHERE sm.merchant_id = l.merchant_id
+          AND sm.user_id = v_user_id
+          AND sm.status = 'active'
+      )
+    )
+  LIMIT 1
+  FOR UPDATE OF l;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'pay_for_me_not_found' USING ERRCODE = 'P0002';
+  END IF;
+
+  IF NOT v_link.dva_provisioning_indeterminate THEN
+    RETURN false;
+  END IF;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.order_payment_accounts opa
+    WHERE opa.order_id = v_link.order_id
+      AND opa.provider = 'paystack'
+  ) THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.pay_for_me_links
+  SET
+    dva_provisioning_started_at = NULL,
+    dva_provisioning_claim_id = NULL,
+    dva_provisioning_customer_code = NULL,
+    dva_provisioning_payer_email = NULL,
+    dva_provisioning_indeterminate = false,
+    updated_at = pg_catalog.now()
+  WHERE id = v_link.id;
+
+  RETURN true;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.resolve_indeterminate_pay_for_me_dva(uuid)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.resolve_indeterminate_pay_for_me_dva(uuid)
+  TO authenticated, service_role;
 
 -- 5b. Proof-bound on-demand Paystack DVA reservation for Pay for Me bank transfer.
 CREATE OR REPLACE FUNCTION public.reserve_pay_for_me_paystack_dva(

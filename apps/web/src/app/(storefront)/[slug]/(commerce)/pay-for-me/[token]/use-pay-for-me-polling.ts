@@ -100,8 +100,9 @@ export function usePayForMePolling({
     const verifyingReturn = Boolean(
       initialReference && verifyingStatus === 'verifying'
     );
+    const keepPollingAfterExpiry = verifyingReturn || isBnplPending;
     if (data.is_paid || data.is_cancelled) return;
-    if (data.is_expired && !verifyingReturn) return;
+    if (data.is_expired && !keepPollingAfterExpiry) return;
     const shouldPoll =
       verifyingStatus === 'verifying' ||
       hasActiveDva ||
@@ -158,7 +159,9 @@ export function usePayForMePolling({
           settled =
             effectiveNext.is_paid ||
             effectiveNext.is_cancelled ||
-            (effectiveNext.is_expired && !verifyingReturn);
+            (effectiveNext.is_expired &&
+              !verifyingReturn &&
+              effectiveNext.payment_status !== 'bnpl_pending');
           onRefreshRef.current(effectiveNext);
         }
       } catch {

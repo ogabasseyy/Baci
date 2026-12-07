@@ -73,6 +73,17 @@ export async function POST(
   request: NextRequest,
   { params }: { params: Promise<{ token: string }> }
 ) {
+  const auth = await getAuthenticatedUser(request);
+  if (!auth?.user || !auth.supabase) {
+    return NextResponse.json(
+      {
+        error: 'Please sign in to continue with Oxygen.',
+        code: 'AUTH_REQUIRED',
+      },
+      { status: 401 }
+    );
+  }
+
   const csrf = await checkCsrfProtection(request);
   if (!csrf.valid) {
     return (
@@ -108,17 +119,6 @@ export async function POST(
     return NextResponse.json(
       { error: 'merchant_slug is required', code: 'VALIDATION_ERROR' },
       { status: 400 }
-    );
-  }
-
-  const auth = await getAuthenticatedUser(request);
-  if (!auth?.user || !auth.supabase) {
-    return NextResponse.json(
-      {
-        error: 'Please sign in to continue with Oxygen.',
-        code: 'AUTH_REQUIRED',
-      },
-      { status: 401 }
     );
   }
 

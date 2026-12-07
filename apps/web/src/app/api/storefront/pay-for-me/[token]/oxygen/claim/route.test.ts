@@ -38,13 +38,26 @@ function createClaimRequest(options?: {
 }
 
 describe('POST /api/storefront/pay-for-me/[token]/oxygen/claim', () => {
+  it('returns 401 AUTH_REQUIRED before checking CSRF or parsing input when payer is not signed in', async () => {
+    authMock.mockResolvedValueOnce(null);
+    const req = createClaimRequest({ withCsrf: false });
+    const res = await POST(req, {
+      params: Promise.resolve({ token: 'invalid-token' }),
+    });
+    expect(res.status).toBe(401);
+    expect(await res.json()).toMatchObject({ code: 'AUTH_REQUIRED' });
+  });
+
   it('rejects cookie-authenticated requests without a valid CSRF token with 403', async () => {
+    authMock.mockResolvedValueOnce({
+      user: { id: 'user-borrower' },
+      supabase: { rpc: vi.fn() },
+    });
     const req = createClaimRequest({ withCsrf: false });
     const res = await POST(req, {
       params: Promise.resolve({ token: VALID_TOKEN }),
     });
     expect(res.status).toBe(403);
-    expect(authMock).not.toHaveBeenCalled();
   });
 
   it('returns 401 when payer is not signed in', async () => {

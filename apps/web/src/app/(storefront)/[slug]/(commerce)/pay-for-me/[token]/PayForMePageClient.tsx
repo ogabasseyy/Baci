@@ -94,7 +94,9 @@ export function PayForMePageClient({
                   This order has been cancelled and no longer requires payment.
                 </p>
               </div>
-            ) : data.is_expired && state.verifyingStatus === 'verifying' ? (
+            ) : data.is_expired &&
+              (state.verifyingStatus === 'verifying' ||
+                data.payment_status === 'bnpl_pending') ? (
               <div role="status" className="py-10 text-center space-y-3">
                 <Loader2
                   className="mx-auto size-10 animate-spin text-store-primary"

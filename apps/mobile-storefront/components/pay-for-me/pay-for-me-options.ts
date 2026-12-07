@@ -181,3 +181,33 @@ export function reconcileMobilePayForMeSelection(
       nextOptions.fullMethods[0] ?? nextOptions.installmentMethods[0] ?? '',
   };
 }
+
+export function shouldPollMobilePayForMe(params: {
+  data: MobilePayForMeRequest;
+  isActionable: boolean;
+  isVerifyingPayment: boolean;
+  hasTransferInstructions: boolean;
+  pollAfterCreditDirect: boolean;
+}): boolean {
+  const isBnplPending = params.data.payment_status === 'bnpl_pending';
+  return (
+    (!params.data.is_paid &&
+      !params.data.is_cancelled &&
+      (params.isVerifyingPayment || isBnplPending)) ||
+    (params.isActionable &&
+      (params.hasTransferInstructions || params.pollAfterCreditDirect))
+  );
+}
+
+export function shouldResetMobilePayForMePolling(
+  next: MobilePayForMeRequest,
+  verifyingReference: string | null
+): boolean {
+  return (
+    next.is_paid ||
+    next.is_cancelled ||
+    (next.is_expired &&
+      next.payment_status !== 'bnpl_pending' &&
+      !verifyingReference)
+  );
+}

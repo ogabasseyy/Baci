@@ -4,6 +4,7 @@ import {
   buildPayForMeWhatsAppUrl,
   isValidPayForMeToken,
 } from '@baci/shared';
+import { computeOrderNetPayable } from '@baci/shared/lib';
 import { formatCurrency as formatCurrencyForCode } from '@/lib/currency';
 import type { StorefrontOrderData as OrderData } from './fetch-storefront-order';
 
@@ -66,7 +67,16 @@ export function buildPayerHandoff({
   const isPayForMe = type === 'payforme';
   const payerName = payerNameParam || 'Friend';
   const payerOutstandingBalance = order
-    ? Math.max(order.total - (order.amount_paid || 0), 0)
+    ? computeOrderNetPayable({
+        total: order.total,
+        amountPaid: order.amount_paid,
+        walletAmountUsed: order.wallet_amount_used,
+        walletLedgerUsed: order.wallet_ledger_used,
+        savingsLedgerUsed: order.savings_ledger_used,
+        paymentStatus: order.payment_status,
+        walletReversalCompleted: order.wallet_reversal_completed,
+        walletReversedCredit: order.wallet_reversed_credit,
+      })
     : 0;
   const normalizedShippingStatus = order?.shipping_status?.trim().toLowerCase();
   const isShippingCancelled =
@@ -77,15 +87,20 @@ export function buildPayerHandoff({
   const resolvedPayForMeToken = isValidPayForMeToken(order?.pay_for_me_token)
     ? order.pay_for_me_token.trim()
     : null;
+  const normalizedPaymentMethod =
+    order?.payment_method?.trim().toLowerCase() ?? '';
+  const normalizedPaymentStatus =
+    order?.payment_status?.trim().toLowerCase() ?? '';
   const isStoredPayForMeMethod =
-    order?.payment_method?.trim().toLowerCase() === 'payforme' ||
-    Boolean(order?.pay_for_me_token);
+    normalizedPaymentMethod === 'payforme' ||
+    (!normalizedPaymentMethod && Boolean(resolvedPayForMeToken));
   const isPayForMeUnpaid =
     isPayForMe &&
     isStoredPayForMeMethod &&
-    order?.payment_status !== 'paid' &&
-    order?.payment_status !== 'bnpl_approved' &&
-    order?.payment_status !== 'refunded' &&
+    normalizedPaymentStatus !== 'paid' &&
+    normalizedPaymentStatus !== 'bnpl_pending' &&
+    normalizedPaymentStatus !== 'bnpl_approved' &&
+    normalizedPaymentStatus !== 'refunded' &&
     !isTerminalPayForMeStatus(order?.payment_status) &&
     !isShippingCancelled &&
     payerOutstandingBalance > 0;

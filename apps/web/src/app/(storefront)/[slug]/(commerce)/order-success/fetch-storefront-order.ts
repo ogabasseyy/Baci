@@ -32,6 +32,11 @@ export interface StorefrontOrderData {
   shipping_cost: number;
   total: number;
   amount_paid?: number;
+  wallet_amount_used?: number | null;
+  wallet_ledger_used?: number | null;
+  savings_ledger_used?: number | null;
+  wallet_reversal_completed?: boolean | null;
+  wallet_reversed_credit?: number | null;
   virtual_account?: {
     account_name: string | null;
     account_number: string;

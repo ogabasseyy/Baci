@@ -249,7 +249,9 @@ export async function POST(
         reference,
       });
     } else if (gateway === 'juicyway') {
-      let earlyTxError: { message?: string } | null = null;
+      const earlyTxRef: { error: { message?: string } | null } = {
+        error: null,
+      };
       try {
         result = await initializePayForMeJuicyway({
           context,
@@ -260,20 +262,20 @@ export async function POST(
           onSessionCaptured: async (pendingResult) => {
             const err = await persistPayForMeTransaction(pendingResult);
             if (err) {
-              earlyTxError = err;
+              earlyTxRef.error = err;
               throw new Error(err.message || 'early_tx_error');
             }
           },
         });
       } catch (err) {
-        if (earlyTxError) {
+        if (earlyTxRef.error) {
           logger.error({
             message: 'Failed to record pending Juicyway Pay for Me session',
             orderId: context.order_id,
             gateway,
-            error: earlyTxError.message,
+            error: earlyTxRef.error.message,
           });
-          return mapPayForMeTxError(earlyTxError.message);
+          return mapPayForMeTxError(earlyTxRef.error.message);
         }
         throw err;
       }

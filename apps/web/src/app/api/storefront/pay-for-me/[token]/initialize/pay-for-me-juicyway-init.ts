@@ -96,7 +96,7 @@ export async function initializePayForMeJuicyway(params: {
         id?: string;
         amount?: number;
         currency?: string;
-        payment_method?: unknown;
+        payment_method?: Parameters<typeof extractCryptoAddress>[0];
       }
     | undefined;
   let extracted: ReturnType<typeof extractCryptoAddress> = null;

@@ -181,18 +181,23 @@ export async function openOAuthSession({
   }
 
   if (selection.hasSupportingBrowser) {
-    try {
-      const options: AuthSessionOpenOptions = {
-        createTask: false,
-        showInRecents: false,
-        useProxyActivity: false,
-        ...(selection.browserPackage
-          ? { browserPackage: selection.browserPackage }
-          : {}),
-      };
-      return await webBrowser.openAuthSessionAsync(url, redirectUrl, options);
-    } catch (error) {
-      if (!isBrowserLaunchFailure(error)) throw error;
+    const packagesToTry: Array<string | undefined> =
+      selection.candidatePackages.length > 0
+        ? selection.candidatePackages
+        : [undefined];
+
+    for (const browserPackage of packagesToTry) {
+      try {
+        const options: AuthSessionOpenOptions = {
+          createTask: false,
+          showInRecents: false,
+          useProxyActivity: false,
+          ...(browserPackage ? { browserPackage } : {}),
+        };
+        return await webBrowser.openAuthSessionAsync(url, redirectUrl, options);
+      } catch (error) {
+        if (!isBrowserLaunchFailure(error)) throw error;
+      }
     }
   }
 

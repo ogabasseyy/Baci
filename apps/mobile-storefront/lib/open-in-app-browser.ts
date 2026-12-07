@@ -66,7 +66,7 @@ export async function openInAppBrowser(
   }
 
   const showInRecents = options?.showInRecents ?? false;
-  const createTask = options?.createTask ?? showInRecents;
+  const createTask = options?.createTask ?? true;
   const baseAndroidOptions: WebBrowserOpenOptions = {
     ...options,
     createTask,

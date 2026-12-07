@@ -80,7 +80,7 @@ describe('openInAppBrowser', () => {
 
     expect(result).toEqual(OPENED);
     expect(webBrowser.openBrowserAsync).toHaveBeenCalledWith(URL, {
-      createTask: false,
+      createTask: true,
       showInRecents: false,
       useProxyActivity: false,
       browserPackage: 'com.android.chrome',
@@ -127,13 +127,13 @@ describe('openInAppBrowser', () => {
 
     expect(result).toEqual(OPENED);
     expect(webBrowser.openBrowserAsync).toHaveBeenNthCalledWith(1, URL, {
-      createTask: false,
+      createTask: true,
       showInRecents: false,
       useProxyActivity: false,
       browserPackage: 'com.sec.android.app.sbrowser',
     });
     expect(webBrowser.openBrowserAsync).toHaveBeenNthCalledWith(2, URL, {
-      createTask: false,
+      createTask: true,
       showInRecents: false,
       useProxyActivity: false,
       browserPackage: 'com.android.chrome',
@@ -156,7 +156,7 @@ describe('openInAppBrowser', () => {
 
     expect(result).toEqual(OPENED);
     expect(webBrowser.openBrowserAsync).toHaveBeenCalledWith(URL, {
-      createTask: false,
+      createTask: true,
       showInRecents: false,
       useProxyActivity: false,
     });

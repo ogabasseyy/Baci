@@ -133,4 +133,33 @@ describe('Ekaette address confirmation', () => {
     await lookup.receive(confirm(matchId), post);
     expect(post).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'quote_unavailable' }));
   });
+
+  it('reports quote_unavailable if the lookup timer expires during the lazy geometry import', async () => {
+    vi.useFakeTimers();
+    try {
+      const fetcher = vi.fn().mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: async () => {
+          queueMicrotask(() => vi.advanceTimersByTime(28_000));
+          return { details };
+        },
+      });
+      vi.stubGlobal('fetch', fetcher);
+      const lookup = createEkaetteDeliveryLookup(() => cart);
+      const post = vi.fn();
+      const matchId = await search(lookup, post);
+      vi.mocked(postChatwootBridgeJson).mockResolvedValue({
+        decision: 'confirmed',
+      });
+      await lookup.receive(confirm(matchId), post);
+
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'quote_unavailable' })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

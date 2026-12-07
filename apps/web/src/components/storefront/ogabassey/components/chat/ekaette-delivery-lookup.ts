@@ -82,7 +82,11 @@ export function createEkaetteDeliveryLookup(getCart: () => Cart | null, storeSlu
       pending?.abort();
       const controller = new AbortController();
       pending = controller;
-      const timer = setTimeout(() => controller.abort(), 28_000);
+      let didTimeout = false;
+      const timer = setTimeout(() => {
+        didTimeout = true;
+        controller.abort();
+      }, 28_000);
       let addressAccepted = false;
       const respond = (result: Record<string, unknown>) => {
         if (pending === controller) post({ requestId: command.requestId, ...result });
@@ -140,7 +144,11 @@ export function createEkaetteDeliveryLookup(getCart: () => Cart | null, storeSlu
           return;
         }
         const { isNigeriaRecoveryPin } = await import('@/lib/shipping/is-nigeria-recovery-pin');
-        if (pending !== controller || controller.signal.aborted) return;
+        if (pending !== controller) return;
+        if (didTimeout) {
+          throw new DOMException('Ekaette delivery lookup timed out', 'AbortError');
+        }
+        if (controller.signal.aborted) return;
         if (!isNigeriaRecoveryPin(latitude, longitude)) {
           respond({ status: 'address_unavailable' });
           return;

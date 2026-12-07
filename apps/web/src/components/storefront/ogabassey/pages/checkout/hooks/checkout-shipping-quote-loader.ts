@@ -143,7 +143,14 @@ export async function loadCheckoutShippingQuotes(
           const { isNigeriaRecoveryPin } = await import(
             '@/lib/shipping/is-nigeria-recovery-pin'
           );
-          if (!isLatestRequest() || abortController.signal.aborted) return;
+          if (!isLatestRequest()) return;
+          if (didTimeout) {
+            throw new DOMException(
+              'Shipping quote request timed out',
+              'AbortError'
+            );
+          }
+          if (abortController.signal.aborted) return;
           merchantRatesOnly = !isNigeriaRecoveryPin(lat, lng);
         } else {
           merchantRatesOnly = true;

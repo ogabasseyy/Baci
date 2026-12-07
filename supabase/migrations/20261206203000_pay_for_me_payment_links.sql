@@ -49,7 +49,18 @@ CREATE INDEX IF NOT EXISTS idx_pay_for_me_links_claimed_by_customer_id
 ALTER TABLE public.pay_for_me_links ENABLE ROW LEVEL SECURITY;
 
 REVOKE ALL ON TABLE public.pay_for_me_links FROM PUBLIC, anon, authenticated;
-GRANT SELECT ON TABLE public.pay_for_me_links TO authenticated;
+GRANT SELECT (
+  id,
+  order_id,
+  merchant_id,
+  token,
+  requester_display_name,
+  payer_name,
+  note,
+  expires_at,
+  created_at,
+  updated_at
+) ON TABLE public.pay_for_me_links TO authenticated;
 GRANT ALL ON TABLE public.pay_for_me_links TO service_role;
 
 DROP POLICY IF EXISTS "pay_for_me_links_select_policy" ON public.pay_for_me_links;
@@ -3108,13 +3119,14 @@ AS $$
 DECLARE
   v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
   v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+  v_session_id text := NULLIF(pg_catalog.btrim(COALESCE(p_session_id, '')), '');
   v_link record;
 BEGIN
   IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
     RAISE EXCEPTION 'order_not_found';
   END IF;
 
-  SELECT l.order_id, o.tracking_token
+  SELECT l.order_id, l.credit_direct_session_id, o.tracking_token
   INTO v_link
   FROM public.pay_for_me_links l
   JOIN public.orders o ON o.id = l.order_id
@@ -3132,10 +3144,19 @@ BEGIN
     RAISE EXCEPTION 'unauthorized';
   END IF;
 
+  -- Bind client completion evidence to the server-issued Credit Direct session
+  -- so an anon link holder cannot pollute reconciliation queues with arbitrary
+  -- transaction/session IDs.
+  IF v_link.credit_direct_session_id IS NULL
+     OR v_session_id IS NULL
+     OR v_session_id IS DISTINCT FROM v_link.credit_direct_session_id THEN
+    RAISE EXCEPTION 'reference_mismatch';
+  END IF;
+
   RETURN public.record_credit_direct_client_completion(
     v_link.order_id,
     p_checkout_transaction_id,
-    p_session_id,
+    v_session_id,
     v_link.tracking_token,
     NULL
   );

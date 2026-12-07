@@ -192,7 +192,7 @@ export async function POST(
       error: error instanceof Error ? error.message : error,
     });
     return errorJson(
-      error instanceof Error ? error.message : 'Failed to initialize payment',
+      'Failed to initialize payment. Please try again.',
       'PAYMENT_INIT_ERROR',
       502
     );

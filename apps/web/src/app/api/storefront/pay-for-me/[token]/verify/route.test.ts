@@ -1,10 +1,11 @@
 import { randomBytes } from 'node:crypto';
 import { NextRequest } from 'next/server';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const TEST_PROOF_SECRET = randomBytes(16).toString('hex');
 const rpcMock = vi.fn();
 const verifyGatewayMock = vi.fn();
+const getVerifiedAmountMock = vi.fn();
 vi.mock('@/env', () => ({
   getSupabaseServiceRoleKey: () => TEST_PROOF_SECRET,
 }));
@@ -13,7 +14,7 @@ vi.mock('@/lib/supabase/anon', () => ({
 }));
 vi.mock('@/app/api/payments/verify/verify-gateway-payment', () => ({
   verifyGatewayPayment: (...args: unknown[]) => verifyGatewayMock(...args),
-  getVerifiedAmount: vi.fn().mockReturnValue(null),
+  getVerifiedAmount: (...args: unknown[]) => getVerifiedAmountMock(...args),
 }));
 
 import { GET } from './route';
@@ -21,6 +22,10 @@ import { GET } from './route';
 const VALID_TOKEN = 'pfm_0123456789abcdef0123456789abcdef';
 
 describe('GET /api/storefront/pay-for-me/[token]/verify', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    getVerifiedAmountMock.mockReturnValue(null);
+  });
   it('returns 400 when reference is missing', async () => {
     const req = new NextRequest(
       `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/verify`
@@ -93,7 +98,11 @@ describe('GET /api/storefront/pay-for-me/[token]/verify', () => {
     verifyGatewayMock.mockResolvedValueOnce({
       success: true,
       status: 'success',
-      gatewayResponse: {},
+      gatewayResponse: { amount: 15000000, currency: 'NGN' },
+    });
+    getVerifiedAmountMock.mockReturnValueOnce({
+      amount: 150000,
+      currency: 'NGN',
     });
 
     const req = new NextRequest(
@@ -214,5 +223,50 @@ describe('GET /api/storefront/pay-for-me/[token]/verify', () => {
       success: false,
       status: 'pending',
     });
+  });
+
+  it('fails closed without minting provider-confirmed proof when gateway success lacks a parsable amount', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          transaction_id: 'tx-5',
+          order_id: 'ord-1',
+          merchant_id: 'mer-1',
+          amount: 150000,
+          currency: 'NGN',
+          transaction_status: 'pending',
+          gateway: 'paystack',
+          gateway_reference: 'BAC-NO-AMT',
+          order_number: 'ORD-1001',
+          order_payment_status: 'pending',
+          order_shipping_status: 'pending',
+          order_total: 150000,
+          inventory_confirmed: false,
+        },
+      ],
+      error: null,
+    });
+    verifyGatewayMock.mockResolvedValueOnce({
+      success: true,
+      status: 'success',
+      gatewayResponse: { currency: 'NGN' },
+    });
+
+    const req = new NextRequest(
+      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/verify?reference=BAC-NO-AMT`
+    );
+    const res = await GET(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      status: 'pending',
+    });
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+    expect(rpcMock).not.toHaveBeenCalledWith(
+      'flag_pay_for_me_payment_provider_confirmed',
+      expect.anything()
+    );
   });
 });

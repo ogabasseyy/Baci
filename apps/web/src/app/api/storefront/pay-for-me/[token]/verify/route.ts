@@ -190,23 +190,33 @@ export async function GET(
     snapshot.gateway,
     verification.gatewayResponse
   );
-  if (verifiedAmount) {
-    if (Math.abs(verifiedAmount.amount - snapshot.amount) > 0.01) {
-      return NextResponse.json(
-        { error: 'Payment amount mismatch', code: 'amount_mismatch' },
-        { status: 400 }
-      );
-    }
-    if (
-      snapshot.currency &&
-      verifiedAmount.currency &&
-      snapshot.currency.toUpperCase() !== verifiedAmount.currency.toUpperCase()
-    ) {
-      return NextResponse.json(
-        { error: 'Payment currency mismatch', code: 'currency_mismatch' },
-        { status: 400 }
-      );
-    }
+  if (!verifiedAmount) {
+    logger.warn({
+      message:
+        'Pay for Me gateway verification returned success without a parsable amount',
+      gateway: snapshot.gateway,
+      reference: snapshot.gatewayReference,
+    });
+    return NextResponse.json(
+      { success: false, status: 'pending', orderNumber },
+      { headers: { 'Cache-Control': 'private, no-store' } }
+    );
+  }
+  if (Math.abs(verifiedAmount.amount - snapshot.amount) > 0.01) {
+    return NextResponse.json(
+      { error: 'Payment amount mismatch', code: 'amount_mismatch' },
+      { status: 400 }
+    );
+  }
+  if (
+    snapshot.currency &&
+    verifiedAmount.currency &&
+    snapshot.currency.toUpperCase() !== verifiedAmount.currency.toUpperCase()
+  ) {
+    return NextResponse.json(
+      { error: 'Payment currency mismatch', code: 'currency_mismatch' },
+      { status: 400 }
+    );
   }
 
   // Flag verified-pending transaction using a short-lived server HMAC proof so

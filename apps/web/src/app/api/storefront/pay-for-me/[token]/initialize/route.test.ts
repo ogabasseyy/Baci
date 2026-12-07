@@ -1550,4 +1550,63 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       dva: { account_number: '9988776655', bank_name: 'Wema Bank' },
     });
   });
+
+  it('returns a generic 502 error message without leaking internal provider error details', async () => {
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          order_id: 'ord-err-1',
+          order_number: 'ORD-ERR-1',
+          merchant_id: 'mer-1',
+          merchant_slug: 'ogabassey',
+          merchant_business_name: 'Ogabassey',
+          paystack_subaccount_code: 'ACCT_123',
+          currency: 'NGN',
+          outstanding_balance: 50000,
+          retained_shipping_kobo: 0,
+          payment_status: 'unpaid',
+          shipping_status: 'pending',
+          payment_method: 'payforme',
+          is_expired: false,
+          is_cancelled: false,
+          oxygen_claimed: false,
+          has_gateway_attempt: false,
+          paystack_enabled: true,
+          korapay_enabled: false,
+          wallet_paystack_dva_enabled: false,
+          juicyway_enabled: false,
+          existing_dva: null,
+          items: [],
+        },
+      ],
+      error: null,
+    });
+    paystackMock.mockRejectedValueOnce(
+      new Error('Internal Paystack secret config failure: sk_live_secret')
+    );
+
+    const res = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Tunde Balogun',
+            payer_email: 'tunde@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(res.status).toBe(502);
+    const body = await res.json();
+    expect(body).toEqual({
+      error: 'Failed to initialize payment. Please try again.',
+      code: 'PAYMENT_INIT_ERROR',
+    });
+    expect(JSON.stringify(body)).not.toContain('sk_live_secret');
+  });
 });

@@ -1706,6 +1706,24 @@ BEGIN
     WHERE id = v_cd_only_order_id;
     PERFORM private.assert_pay_for_me_order_has_eligible_rail(v_cd_only_order_id, true);
   END;
+
+  -- Regression 3: record_pay_for_me_credit_direct_client_completion rejects
+  -- anon link holders who do not present the server-issued credit_direct_session_id,
+  -- and authenticated table SELECT grants exclude payer_email / internal columns.
+  BEGIN
+    PERFORM public.record_pay_for_me_credit_direct_client_completion(
+      v_slug, v_link_cd.token, 'cd_tx_forged_1', 'forged_session_id'
+    );
+    RAISE EXCEPTION 'record_pay_for_me_credit_direct_client_completion accepted mismatched session_id';
+  EXCEPTION WHEN others THEN
+    IF SQLERRM <> 'reference_mismatch' THEN RAISE; END IF;
+  END;
+
+  IF pg_catalog.has_column_privilege('authenticated', 'public.pay_for_me_links', 'payer_email', 'SELECT')
+     OR pg_catalog.has_column_privilege('authenticated', 'public.pay_for_me_links', 'credit_direct_payer_email', 'SELECT')
+     OR pg_catalog.has_column_privilege('authenticated', 'public.pay_for_me_links', 'dva_provisioning_payer_email', 'SELECT') THEN
+    RAISE EXCEPTION 'authenticated role should not have SELECT privilege on pay_for_me_links payer email columns';
+  END IF;
 END $$;
 
 ROLLBACK;

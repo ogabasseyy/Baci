@@ -20,17 +20,14 @@
 // Both lists are typed `satisfies readonly (keyof MerchantData)[]`, so a typo or
 // a removed `MerchantData` field is a compile error rather than a silent leak.
 
-import {
-  normalizeStorefrontBrandSettings,
-  StorefrontBrandSettingsSchema,
-} from '@baci/shared';
 import { logger } from '@/lib/logger';
 import type { MerchantData } from './types';
 
 /**
- * Identity / contact / legal fields that must NEVER be written through the
- * generic `updateMerchant` hook. Writing these requires the dedicated,
- * server-allowlisted PATCH route (e.g. via `updateSocial()`).
+ * Identity / contact / legal / security-sensitive settings fields that must
+ * NEVER be written through the generic `updateMerchant` hook. Writing these
+ * requires a dedicated, permission-scoped server route or guarded OCC RPC
+ * (e.g. `updateStorefrontProfile()` or `updateSocial()`).
  */
 export const IDENTITY_FIELDS = [
   'business_address',
@@ -44,6 +41,7 @@ export const IDENTITY_FIELDS = [
   'cac_rc_number',
   'tax_identification_number',
   'state_code',
+  'storefront_brand_settings',
 ] as const satisfies readonly (keyof MerchantData)[];
 
 export type IdentityField = (typeof IDENTITY_FIELDS)[number];
@@ -72,7 +70,6 @@ export const MERCHANT_GENERIC_WRITABLE = [
   'feature_settings',
   'template_id',
   'trust_profile',
-  'storefront_brand_settings',
   'hero_slides',
   'mobile_hero_slides',
   'about_page',
@@ -131,14 +128,6 @@ export function pickGenericWritable(
   const droppedUncategorised: string[] = [];
   for (const [key, value] of Object.entries(data)) {
     if (GENERIC_WRITABLE_SET.has(key)) {
-      if (key === 'storefront_brand_settings') {
-        if (value !== undefined) {
-          const parsed = StorefrontBrandSettingsSchema.strict().parse(value);
-          result.storefront_brand_settings =
-            normalizeStorefrontBrandSettings(parsed);
-        }
-        continue;
-      }
       // The allowlist is derived from keyof MerchantData, so this assignment is
       // sound; the index signature on Partial<MerchantData> is the only reason a
       // cast is needed here.

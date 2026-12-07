@@ -1,3 +1,4 @@
+import type { StorefrontBrandSettings } from '@baci/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { BUILDER_PRIVATE_STORAGE_ENABLED } from '@/config/builder-private-storage';
 import { createClient } from '@/lib/supabase/client';
@@ -12,6 +13,7 @@ interface StorefrontProfileSettings {
   site_description?: string;
   site_tagline?: string;
   site_title?: string;
+  storefront_brand_settings?: StorefrontBrandSettings;
   support_email?: string;
   support_phone?: string;
 }

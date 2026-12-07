@@ -52,10 +52,24 @@ INSERT INTO auth.users (
     now(),
     '{}'::jsonb,
     '{}'::jsonb
+  ),
+  (
+    '9b9b9b9b-0000-4000-8000-0000000000a4',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'brand-settings-staff@example.com',
+    'test',
+    now(),
+    now(),
+    now(),
+    '{}'::jsonb,
+    '{}'::jsonb
   );
 
 INSERT INTO public.merchants (
-  id, user_id, email, business_name, slug, is_published, storefront_brand_settings
+  id, user_id, email, business_name, slug, is_published,
+  site_title, site_tagline, site_description, storefront_brand_settings
 ) VALUES
   (
     '9b9b9b9b-0000-4000-8000-000000000001',
@@ -64,6 +78,9 @@ INSERT INTO public.merchants (
     'Brand Published Store',
     'brand-settings-published-test',
     true,
+    'Brand Published Title',
+    'Fast nationwide delivery',
+    'Authored store SEO description',
     '{"seo_title_separator":"—","condition_label_preset":"standard","assistant_name":"Amina","allow_agent_discovery":true}'::jsonb
   ),
   (
@@ -73,21 +90,35 @@ INSERT INTO public.merchants (
     'Brand Unpublished Store',
     'brand-settings-unpublished-test',
     false,
+    'Unpublished Draft Title',
+    'Unpublished Draft Tagline',
+    'Unpublished Draft Description',
     '{"assistant_name":"Secret Draft Helper","allow_agent_discovery":false}'::jsonb
   );
 
 INSERT INTO public.staff_members (
   merchant_id, user_id, email, role, status, permissions
-) VALUES (
-  '9b9b9b9b-0000-4000-8000-000000000001',
-  '9b9b9b9b-0000-4000-8000-0000000000a3',
-  'brand-inventory-staff@example.com',
-  'inventory',
-  'active',
-  '{"products":{"view":true},"settings":{"view":false,"edit":false}}'::jsonb
-);
+) VALUES
+  (
+    '9b9b9b9b-0000-4000-8000-000000000001',
+    '9b9b9b9b-0000-4000-8000-0000000000a3',
+    'brand-inventory-staff@example.com',
+    'inventory',
+    'active',
+    '{"products":{"view":true},"settings":{"view":false,"edit":false}}'::jsonb
+  ),
+  (
+    '9b9b9b9b-0000-4000-8000-000000000001',
+    '9b9b9b9b-0000-4000-8000-0000000000a4',
+    'brand-settings-staff@example.com',
+    'administrator',
+    'active',
+    '{"settings":{"view":true,"edit":true}}'::jsonb
+  );
 
--- 2. Verify the CHECK constraint rejects unknown keys, oversized text, bad enums, and wrong types.
+-- 2. Verify the CHECK constraint rejects unknown keys, oversized text, bad enums, and wrong types
+-- even for service_role writes.
+SET LOCAL ROLE service_role;
 DO $constraint_tests$
 BEGIN
   BEGIN
@@ -128,6 +159,7 @@ BEGIN
 END $constraint_tests$;
 
 -- 3. Switch to anon and verify direct column SELECT is denied and unpublished rows stay redacted.
+RESET ROLE;
 SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claim.role', 'anon', true);
 
@@ -177,10 +209,11 @@ BEGIN
   END IF;
 END $cached_rpc_redaction_test$;
 
--- 4. Verify authenticated role under REAL production RLS (no test-created policy):
---    - holds direct SELECT + UPDATE column privilege on storefront_brand_settings
---    - owner A can update own merchant A and CHECK constraint holds
---    - owner A cannot update another tenant's merchant B (0 rows affected)
+-- 4. Verify authenticated role under REAL production RLS + DB write guard:
+--    - direct UPDATE of storefront_brand_settings is blocked by trigger (42501)
+--    - owner A updates merchant A via guarded OCC RPC (update_merchant_identity_settings)
+--    - stale OCC token is rejected (40001), invalid JSONB is rejected (check_violation)
+--    - cross-tenant SELECT and RPC write against merchant B are denied
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
@@ -189,34 +222,78 @@ SELECT set_config('request.jwt.claim.sub', '9b9b9b9b-0000-4000-8000-0000000000a1
 DO $authenticated_rls_update_tests$
 DECLARE
   v_updated jsonb;
+  v_receipt jsonb;
+  v_updated_at timestamptz;
   v_row_count integer;
 BEGIN
-  IF NOT has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT')
-    OR NOT has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE') THEN
-    RAISE EXCEPTION 'authenticated must hold direct SELECT and UPDATE privilege on storefront_brand_settings';
+  IF NOT has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
+    RAISE EXCEPTION 'authenticated must hold direct SELECT privilege on storefront_brand_settings';
   END IF;
 
-  UPDATE public.merchants
-     SET storefront_brand_settings = '{"seo_title_separator":"-","assistant_name":"Bola","allow_agent_discovery":false}'::jsonb
+  -- Direct PostgREST-style UPDATE of storefront_brand_settings must be rejected even for the owner.
+  BEGIN
+    UPDATE public.merchants
+       SET storefront_brand_settings = '{"assistant_name":"DirectBypass"}'::jsonb
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'direct authenticated UPDATE on storefront_brand_settings should have failed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM <> 'storefront_brand_settings_update_not_authorized' THEN
+      RAISE;
+    END IF;
+  END;
+
+  SELECT updated_at INTO v_updated_at
+    FROM public.merchants
    WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
-  GET DIAGNOSTICS v_row_count = ROW_COUNT;
-  IF v_row_count <> 1 THEN
-    RAISE EXCEPTION 'expected owner A to update 1 own merchant row under production RLS, got %', v_row_count;
-  END IF;
 
-  SELECT storefront_brand_settings INTO v_updated
+  -- Stale OCC token must fail with serialization_failure (40001).
+  BEGIN
+    PERFORM public.update_merchant_identity_settings(
+      '9b9b9b9b-0000-4000-8000-000000000001',
+      '{"storefront_brand_settings":{"assistant_name":"Stale"}}'::jsonb,
+      v_updated_at - interval '1 minute'
+    );
+    RAISE EXCEPTION 'stale OCC token should have failed';
+  EXCEPTION WHEN SQLSTATE '40001' THEN
+    NULL;
+  END;
+
+  -- Owner A updates merchant A through the guarded settings:edit + OCC RPC.
+  v_receipt := public.update_merchant_identity_settings(
+    '9b9b9b9b-0000-4000-8000-000000000001',
+    '{"storefront_brand_settings":{"seo_title_separator":"-","assistant_name":"Bola","allow_agent_discovery":false}}'::jsonb,
+    v_updated_at
+  );
+
+  SELECT storefront_brand_settings, updated_at INTO v_updated, v_updated_at
     FROM public.merchants
    WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
 
   IF v_updated ->> 'assistant_name' IS DISTINCT FROM 'Bola'
-    OR (v_updated ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false THEN
-    RAISE EXCEPTION 'authenticated UPDATE did not persist storefront_brand_settings: %', v_updated;
+    OR (v_updated ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false
+    OR v_receipt -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola' THEN
+    RAISE EXCEPTION 'guarded RPC UPDATE did not persist storefront_brand_settings: % / %', v_updated, v_receipt;
   END IF;
 
-  -- Verify get_user_merchant_context() returns the updated storefront_brand_settings for owner A.
+  -- Authorization GUC must be cleared immediately after the RPC (no same-tx leakage).
+  BEGIN
+    UPDATE public.merchants
+       SET storefront_brand_settings = '{"assistant_name":"PostRpcLeak"}'::jsonb
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'direct UPDATE after guarded RPC must still be blocked';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM <> 'storefront_brand_settings_update_not_authorized' THEN
+      RAISE;
+    END IF;
+  END;
+
+  -- Verify get_user_merchant_context() returns storefront_brand_settings + SEO fields for owner A.
   v_updated := public.get_user_merchant_context();
-  IF v_updated -> 'merchant' -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola' THEN
-    RAISE EXCEPTION 'get_user_merchant_context did not project storefront_brand_settings: %', v_updated;
+  IF v_updated -> 'merchant' -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola'
+    OR v_updated -> 'merchant' ->> 'site_title' IS DISTINCT FROM 'Brand Published Title'
+    OR v_updated -> 'merchant' ->> 'site_tagline' IS DISTINCT FROM 'Fast nationwide delivery'
+    OR v_updated -> 'merchant' ->> 'site_description' IS DISTINCT FROM 'Authored store SEO description' THEN
+    RAISE EXCEPTION 'get_user_merchant_context did not project settings fields for owner: %', v_updated;
   END IF;
 
   -- Cross-tenant SELECT attempt by owner A against merchant B must return 0 rows.
@@ -227,26 +304,34 @@ BEGIN
     RAISE EXCEPTION 'cross-tenant SELECT on merchant B must be denied by RLS, returned % rows', v_row_count;
   END IF;
 
-  -- Cross-tenant write attempt by owner A against merchant B must affect 0 rows.
-  UPDATE public.merchants
-     SET storefront_brand_settings = '{"assistant_name":"Hijacked"}'::jsonb
-   WHERE id = '9b9b9b9b-0000-4000-8000-000000000002';
-  GET DIAGNOSTICS v_row_count = ROW_COUNT;
-  IF v_row_count <> 0 THEN
-    RAISE EXCEPTION 'cross-tenant UPDATE on merchant B must be denied by RLS, affected % rows', v_row_count;
-  END IF;
+  -- Cross-tenant RPC write attempt by owner A against merchant B must fail (42501).
+  BEGIN
+    PERFORM public.update_merchant_identity_settings(
+      '9b9b9b9b-0000-4000-8000-000000000002',
+      '{"storefront_brand_settings":{"assistant_name":"Hijacked"}}'::jsonb,
+      v_updated_at
+    );
+    RAISE EXCEPTION 'cross-tenant UPDATE on merchant B must be denied';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 
   BEGIN
-    UPDATE public.merchants
-       SET storefront_brand_settings = '{"unknown_key":"bad"}'::jsonb
-     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
-    RAISE EXCEPTION 'expected invalid authenticated UPDATE to fail CHECK constraint';
+    PERFORM public.update_merchant_identity_settings(
+      '9b9b9b9b-0000-4000-8000-000000000001',
+      '{"storefront_brand_settings":{"unknown_key":"bad"}}'::jsonb,
+      v_updated_at
+    );
+    RAISE EXCEPTION 'expected invalid guarded RPC UPDATE to fail CHECK constraint';
   EXCEPTION WHEN check_violation THEN
     NULL;
   END;
 END $authenticated_rls_update_tests$;
 
--- Verify products-only staff without settings permission receive NULL for storefront_brand_settings.
+-- Verify products-only staff without settings permission:
+--  1. receive NULL for storefront_brand_settings, site_title, site_tagline, site_description
+--  2. cannot directly UPDATE storefront_brand_settings (blocked by trigger)
+--  3. cannot UPDATE via update_merchant_identity_settings RPC (blocked by settings:edit check)
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
@@ -255,13 +340,67 @@ SELECT set_config('request.jwt.claim.sub', '9b9b9b9b-0000-4000-8000-0000000000a3
 DO $staff_settings_gating_test$
 DECLARE
   v_staff_ctx jsonb;
+  v_updated_at timestamptz;
 BEGIN
   v_staff_ctx := public.get_user_merchant_context();
   IF v_staff_ctx IS NULL
-    OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'storefront_brand_settings') IS DISTINCT FROM 'null' THEN
-    RAISE EXCEPTION 'products-only staff without settings permission must not receive storefront_brand_settings: %', v_staff_ctx;
+    OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'storefront_brand_settings') IS DISTINCT FROM 'null'
+    OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'site_title') IS DISTINCT FROM 'null'
+    OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'site_tagline') IS DISTINCT FROM 'null'
+    OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'site_description') IS DISTINCT FROM 'null' THEN
+    RAISE EXCEPTION 'products-only staff without settings permission must not receive brand or SEO settings: %', v_staff_ctx;
   END IF;
+
+  BEGIN
+    UPDATE public.merchants
+       SET storefront_brand_settings = '{"allow_agent_discovery":true}'::jsonb
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'products-only staff direct UPDATE on storefront_brand_settings should have failed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM <> 'storefront_brand_settings_update_not_authorized' THEN
+      RAISE;
+    END IF;
+  END;
+
+  v_updated_at := (v_staff_ctx -> 'merchant' ->> 'updated_at')::timestamptz;
+  BEGIN
+    PERFORM public.update_merchant_identity_settings(
+      '9b9b9b9b-0000-4000-8000-000000000001',
+      '{"storefront_brand_settings":{"allow_agent_discovery":true}}'::jsonb,
+      v_updated_at
+    );
+    RAISE EXCEPTION 'products-only staff must be denied settings:edit RPC update';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 END $staff_settings_gating_test$;
+
+-- Verify settings:edit-authorized staff CAN update storefront_brand_settings via the guarded RPC.
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+SELECT set_config('request.jwt.claim.sub', '9b9b9b9b-0000-4000-8000-0000000000a4', true);
+
+DO $settings_authorized_staff_test$
+DECLARE
+  v_ctx jsonb;
+  v_receipt jsonb;
+BEGIN
+  v_ctx := public.get_user_merchant_context();
+  IF v_ctx -> 'merchant' ->> 'site_title' IS DISTINCT FROM 'Brand Published Title'
+    OR v_ctx -> 'merchant' -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola' THEN
+    RAISE EXCEPTION 'settings-authorized staff did not receive brand/SEO settings: %', v_ctx;
+  END IF;
+
+  v_receipt := public.update_merchant_identity_settings(
+    '9b9b9b9b-0000-4000-8000-000000000001',
+    '{"storefront_brand_settings":{"seo_title_separator":"-","assistant_name":"Bola","allow_agent_discovery":false,"zero_result_heading":"Try another model"}}'::jsonb,
+    (v_ctx -> 'merchant' ->> 'updated_at')::timestamptz
+  );
+  IF v_receipt -> 'storefront_brand_settings' ->> 'zero_result_heading' IS DISTINCT FROM 'Try another model' THEN
+    RAISE EXCEPTION 'settings-authorized staff RPC update did not persist: %', v_receipt;
+  END IF;
+END $settings_authorized_staff_test$;
 
 RESET ROLE;
 SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
@@ -300,6 +439,7 @@ BEGIN
     INTO v_audit_event
     FROM public.audit_events
    WHERE merchant_id = '9b9b9b9b-0000-4000-8000-000000000001'
+     AND actor_user_id = '9b9b9b9b-0000-4000-8000-0000000000a1'::uuid
      AND action = 'merchant.configuration.update'
      AND metadata ->> 'category' = 'merchant_configuration'
    ORDER BY occurred_at DESC, id DESC

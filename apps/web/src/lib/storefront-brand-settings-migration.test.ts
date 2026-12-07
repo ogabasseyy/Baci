@@ -72,14 +72,20 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain('<= 40))');
     expect(MIGRATION_SOURCE).toContain('<= 400)));');
     expect(MIGRATION_SOURCE).toContain(
-      'GRANT SELECT (storefront_brand_settings), UPDATE (storefront_brand_settings)\n  ON TABLE public.merchants TO authenticated;'
+      'GRANT SELECT (storefront_brand_settings)\n  ON TABLE public.merchants TO authenticated;'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'CREATE OR REPLACE FUNCTION private.guard_storefront_brand_settings_update()'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'storefront_brand_settings_update_not_authorized'
     );
     expect(MIGRATION_SOURCE).not.toContain('TO anon, authenticated;');
     expect(MIGRATION_SOURCE).toContain(
       "pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'SELECT')"
     );
     expect(MIGRATION_SOURCE).toContain(
-      "pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE')"
+      "pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT')"
     );
 
     const actualSha = createHash('sha256')
@@ -211,6 +217,22 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain(
       'CASE WHEN v_is_owner OR v_can_settings\n        THEN m.storefront_brand_settings END AS storefront_brand_settings,'
     );
+    expect(MIGRATION_SOURCE).toContain(
+      'CASE WHEN v_is_owner OR v_can_settings\n        THEN m.site_title END AS site_title,'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'CASE WHEN v_is_owner OR v_can_settings\n        THEN m.site_tagline END AS site_tagline,'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'CASE WHEN v_is_owner OR v_can_settings\n        THEN m.site_description END AS site_description,'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      "'app.storefront_brand_settings_update_authorized'"
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      "PERFORM pg_catalog.set_config(\n        'app.storefront_brand_settings_update_authorized',\n        '',\n        true\n      );"
+    );
+    expect(MIGRATION_SOURCE).toContain("IF current_user = 'service_role' THEN");
     expect(MIGRATION_SOURCE).toContain('invalid_site_title');
     expect(MIGRATION_SOURCE).toContain('invalid_site_tagline');
     expect(MIGRATION_SOURCE).toContain('> 60 THEN');

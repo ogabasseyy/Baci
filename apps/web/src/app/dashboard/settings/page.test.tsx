@@ -61,7 +61,10 @@ import { getMerchantForUser } from '@/lib/merchant-server';
 import { createClient } from '@/lib/supabase/server';
 import SettingsPage from './page';
 
-function createQueryMock(data: Record<string, unknown>) {
+function createQueryMock(
+  data: Record<string, unknown> | null,
+  error: { message: string } | null = null
+) {
   const query = {
     select: vi.fn(),
     eq: vi.fn(),
@@ -71,16 +74,17 @@ function createQueryMock(data: Record<string, unknown>) {
   query.eq.mockReturnValue(query);
   query.maybeSingle.mockResolvedValue({
     data,
-    error: null,
+    error,
   });
   return query;
 }
 
 function createSettingsClientMock(
-  profileData: Record<string, unknown> = { site_description: '' }
+  profileData: Record<string, unknown> | null = { site_description: '' },
+  profileError: { message: string } | null = null
 ) {
   const featureQuery = createQueryMock({ blog_enabled: false });
-  const profileQuery = createQueryMock(profileData);
+  const profileQuery = createQueryMock(profileData, profileError);
   return {
     from: vi.fn((table: string) =>
       table === 'merchants' ? profileQuery : featureQuery
@@ -153,7 +157,7 @@ describe('dashboard settings page', () => {
     render(await SettingsPage());
 
     expect(client.profileQuery.select).toHaveBeenCalledWith(
-      'site_title, site_tagline, site_description, registered_address, social_media, storefront_brand_settings'
+      'site_title, site_tagline, site_description, registered_address, social_media, storefront_brand_settings, updated_at'
     );
     const form = screen.getByTestId('settings-form');
     expect(form).toHaveAttribute(
@@ -169,5 +173,35 @@ describe('dashboard settings page', () => {
         allow_agent_discovery: true,
       })
     );
+  });
+
+  it('fails closed instead of rendering a stale settings form when profile fetch errors', async () => {
+    const errorSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    vi.mocked(getMerchantForUser).mockResolvedValue({
+      merchant: {
+        id: 'merchant-1',
+        country: 'NG',
+        storefront_brand_settings: { assistant_name: 'Stale Assistant' },
+      },
+    } as never);
+    vi.mocked(createClient).mockReturnValue(
+      createSettingsClientMock(null, { message: 'db timeout' }) as never
+    );
+
+    try {
+      render(await SettingsPage());
+
+      expect(screen.queryByTestId('settings-form')).not.toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        /unable to load store settings/i
+      );
+      expect(
+        screen.getByRole('link', { name: /reload settings/i })
+      ).toHaveAttribute('href', '/dashboard/settings');
+    } finally {
+      errorSpy.mockRestore();
+    }
   });
 });

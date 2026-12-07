@@ -191,16 +191,28 @@ export async function saveSettings({
 
   try {
     const profilePatch = getStorefrontProfilePatch(data, profileBaseline);
-    if (profilePatch) {
+    const brandSettingsPatch = brandSettingsEdited
+      ? buildNormalizedBrandSettingsPatch(
+          brandSettings,
+          profileBaseline?.storefront_brand_settings
+        )
+      : null;
+    if (profilePatch || brandSettingsPatch !== null) {
       if (!profileBaseline?.updated_at) {
         throw new Error('Store settings changed. Reload before saving again.');
       }
       await updateStorefrontProfile({
         merchantId,
         expectedUpdatedAt: profileBaseline.updated_at,
-        settings: profilePatch,
+        settings: {
+          ...(profilePatch ?? {}),
+          ...(brandSettingsPatch !== null
+            ? { storefront_brand_settings: brandSettingsPatch }
+            : {}),
+        },
       });
-      result.profileSaved = true;
+      if (profilePatch) result.profileSaved = true;
+      if (brandSettingsPatch !== null) result.brandSettingsSaved = true;
     }
 
     const socialMediaPatch = getSocialMediaPatch(
@@ -227,25 +239,15 @@ export async function saveSettings({
       result.addressSaved = true;
     }
 
-    const genericPatch: Record<string, unknown> = {};
     if (heroSlidesEdited) {
-      genericPatch.hero_slides = heroSlides;
-    }
-    if (brandSettingsEdited) {
-      genericPatch.storefront_brand_settings =
-        buildNormalizedBrandSettingsPatch(
-          brandSettings,
-          profileBaseline?.storefront_brand_settings
-        );
-    }
-
-    if (Object.keys(genericPatch).length > 0) {
-      await updateMerchant(genericPatch as Parameters<UpdateMerchantFn>[0], {
-        merchantId,
-        skipReload: true,
-      });
-      if (heroSlidesEdited) result.heroSaved = true;
-      if (brandSettingsEdited) result.brandSettingsSaved = true;
+      await updateMerchant(
+        { hero_slides: heroSlides } as Parameters<UpdateMerchantFn>[0],
+        {
+          merchantId,
+          skipReload: true,
+        }
+      );
+      result.heroSaved = true;
     }
   } catch (error) {
     result.error = toError(error);

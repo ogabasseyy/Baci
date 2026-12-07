@@ -116,6 +116,22 @@ describe('assertNoIdentityFields (fail-closed deny-list)', () => {
     expect(() => assertNoIdentityFields(data)).not.toThrow();
   });
 
+  it('throws when payload contains storefront_brand_settings (must use guarded OCC settings:edit RPC)', () => {
+    const data: Partial<MerchantData> = {
+      storefront_brand_settings: { allow_agent_discovery: false },
+    };
+
+    let caught: IdentityFieldWriteError | undefined;
+    try {
+      assertNoIdentityFields(data);
+    } catch (error) {
+      caught = error as IdentityFieldWriteError;
+    }
+
+    expect(caught).toBeInstanceOf(IdentityFieldWriteError);
+    expect(caught?.fields).toEqual(['storefront_brand_settings']);
+  });
+
   it('covers the full IDENTITY_FIELDS list', () => {
     // Arrange & Act & Assert — every declared identity field is rejected.
     for (const field of IDENTITY_FIELDS) {
@@ -204,12 +220,7 @@ describe('pickGenericWritable (allowlist)', () => {
   it('keeps every allowlisted field when all are present', () => {
     // Arrange
     const data = Object.fromEntries(
-      MERCHANT_GENERIC_WRITABLE.map((key) => [
-        key,
-        key === 'storefront_brand_settings'
-          ? { assistant_name: '  Amina  ', seo_title_separator: '—' }
-          : 'value',
-      ])
+      MERCHANT_GENERIC_WRITABLE.map((key) => [key, 'value'])
     ) as Partial<MerchantData>;
 
     // Act
@@ -219,35 +230,6 @@ describe('pickGenericWritable (allowlist)', () => {
     expect(Object.keys(result).sort()).toEqual(
       [...MERCHANT_GENERIC_WRITABLE].sort()
     );
-    expect(result.storefront_brand_settings).toEqual({
-      assistant_name: 'Amina',
-      seo_title_separator: '—',
-    });
-  });
-
-  it('rejects unknown keys, oversized strings, and invalid types in storefront_brand_settings', () => {
-    expect(() =>
-      pickGenericWritable({
-        storefront_brand_settings: {
-          unexpected_key: 'bad',
-        } as unknown as MerchantData['storefront_brand_settings'],
-      })
-    ).toThrow();
-
-    expect(() =>
-      pickGenericWritable({
-        storefront_brand_settings: {
-          assistant_name: 'a'.repeat(41),
-        },
-      })
-    ).toThrow();
-
-    expect(() =>
-      pickGenericWritable({
-        storefront_brand_settings:
-          'not-an-object' as unknown as MerchantData['storefront_brand_settings'],
-      })
-    ).toThrow();
   });
 });
 

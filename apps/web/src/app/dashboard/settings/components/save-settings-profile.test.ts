@@ -343,6 +343,13 @@ describe('saveSettings storefront profile', () => {
       settings: {
         site_title: 'Ogabassey — Phones & Laptops',
         site_tagline: 'Authentic gadgets nationwide',
+        storefront_brand_settings: {
+          seo_title_separator: '—',
+          condition_label_preset: 'nigerian_electronics',
+          assistant_name: 'Ekaette',
+          negotiation_processing_copy: 'Confirming the best desk price',
+          allow_agent_discovery: true,
+        },
       },
     });
     expect(mockUpdateSocial).toHaveBeenCalledWith('merchant-1', {
@@ -355,17 +362,34 @@ describe('saveSettings storefront profile', () => {
       postal_code: '100271',
       country: 'Nigeria',
     });
-    expect(updateMerchant).toHaveBeenCalledWith(
-      {
-        storefront_brand_settings: {
-          seo_title_separator: '—',
-          condition_label_preset: 'nigerian_electronics',
-          assistant_name: 'Ekaette',
-          negotiation_processing_copy: 'Confirming the best desk price',
-          allow_agent_discovery: true,
-        },
-      },
-      { merchantId: 'merchant-1', skipReload: true }
+    expect(updateMerchant).not.toHaveBeenCalled();
+  });
+
+  it('requires a baseline OCC token when saving brand settings alone', async () => {
+    const updateMerchant = vi.fn();
+    const toast = vi.fn();
+
+    const result = await saveSettings({
+      brandSettings: { allow_agent_discovery: false },
+      brandSettingsEdited: true,
+      data: profileBaseline,
+      heroSlides: [],
+      heroSlidesEdited: false,
+      merchantId: 'merchant-1',
+      profileBaseline: { ...profileBaseline, updated_at: undefined },
+      socialMedia: null,
+      updateMerchant,
+      reloadMerchant: vi.fn(),
+      isCurrentSave: () => true,
+      toast,
+      setIsSaving: vi.fn(),
+    });
+
+    expect(result.brandSettingsSaved).toBeUndefined();
+    expect(result.error?.message).toBe(
+      'Store settings changed. Reload before saving again.'
     );
+    expect(mockUpdateStorefrontProfile).not.toHaveBeenCalled();
+    expect(updateMerchant).not.toHaveBeenCalled();
   });
 });

@@ -62,9 +62,49 @@ BEGIN
   END IF;
 END $constraint$;
 
--- Direct column read/write for `authenticated` only; anon uses published snapshot RPCs.
-GRANT SELECT (storefront_brand_settings), UPDATE (storefront_brand_settings)
+-- Direct column read for `authenticated` only; anon uses published snapshot RPCs,
+-- and authenticated writes must go through the guarded `settings:edit` + OCC RPC
+-- (enforced by `private.guard_storefront_brand_settings_update()`).
+GRANT SELECT (storefront_brand_settings)
   ON TABLE public.merchants TO authenticated;
+
+CREATE OR REPLACE FUNCTION private.guard_storefront_brand_settings_update()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF NEW.storefront_brand_settings IS NOT DISTINCT FROM OLD.storefront_brand_settings THEN
+    RETURN NEW;
+  END IF;
+
+  IF pg_catalog.current_setting(
+    'app.storefront_brand_settings_update_authorized',
+    true
+  ) = 'true' THEN
+    RETURN NEW;
+  END IF;
+
+  IF current_user = 'service_role' THEN
+    RETURN NEW;
+  END IF;
+
+  RAISE EXCEPTION 'storefront_brand_settings_update_not_authorized'
+    USING ERRCODE = '42501';
+END;
+$$;
+
+ALTER FUNCTION private.guard_storefront_brand_settings_update()
+  OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.guard_storefront_brand_settings_update()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS guard_storefront_brand_settings_update ON public.merchants;
+CREATE TRIGGER guard_storefront_brand_settings_update
+BEFORE UPDATE OF storefront_brand_settings
+ON public.merchants
+FOR EACH ROW
+EXECUTE FUNCTION private.guard_storefront_brand_settings_update();
 
 -- 1. Classify `storefront_brand_settings` in `private.assert_merchant_identity_schema_classified_v2()`.
 CREATE OR REPLACE FUNCTION private.assert_merchant_identity_schema_classified_v2()
@@ -1190,9 +1230,12 @@ BEGIN
       m.trust_profile,
       CASE WHEN v_is_owner OR v_can_settings
         THEN m.storefront_brand_settings END AS storefront_brand_settings,
-      m.site_title,
-      m.site_tagline,
-      m.site_description,
+      CASE WHEN v_is_owner OR v_can_settings
+        THEN m.site_title END AS site_title,
+      CASE WHEN v_is_owner OR v_can_settings
+        THEN m.site_tagline END AS site_tagline,
+      CASE WHEN v_is_owner OR v_can_settings
+        THEN m.site_description END AS site_description,
       m.plan_started_at,
       m.plan_expires_at,
       CASE WHEN v_is_owner THEN m.stripe_customer_id END AS stripe_customer_id,
@@ -1264,7 +1307,8 @@ REVOKE ALL ON FUNCTION public.get_user_merchant_context()
 GRANT EXECUTE ON FUNCTION public.get_user_merchant_context()
   TO authenticated, service_role;
 
--- 6. Extend the guarded identity settings RPC for `site_title` (<= 60) and `site_tagline` (<= 90).
+-- 6. Extend the guarded identity settings RPC for `site_title` (<= 60),
+-- `site_tagline` (<= 90), and `storefront_brand_settings` (settings:edit + OCC).
 -- Replaces whichever schema currently holds the implementation (post-cutover
 -- `builder_authorization.guarded_merchant_identity_settings` or pre-cutover
 -- `public.update_merchant_identity_settings`), never touching the post-cutover
@@ -1304,6 +1348,7 @@ DECLARE
   v_result jsonb;
   v_headers jsonb;
   v_sensitive_change boolean;
+  v_updated boolean := false;
 BEGIN
   IF p_merchant_id IS NULL THEN
     RAISE EXCEPTION 'merchant_id_required' USING ERRCODE = '22023';
@@ -1326,7 +1371,8 @@ BEGIN
      WHERE setting_key.key NOT IN (
        'business_name', 'phone', 'support_phone', 'support_email',
        'business_address', 'country', 'payout_currency', 'slug',
-       'site_description', 'site_title', 'site_tagline'
+       'site_description', 'site_title', 'site_tagline',
+       'storefront_brand_settings'
      )
   ) THEN
     RAISE EXCEPTION 'invalid_settings_key' USING ERRCODE = '22023';
@@ -1352,6 +1398,11 @@ BEGIN
      )
        AND pg_catalog.jsonb_typeof(setting.value) NOT IN ('string', 'null')
   ) THEN
+    RAISE EXCEPTION 'invalid_settings_value' USING ERRCODE = '22023';
+  END IF;
+
+  IF p_settings ? 'storefront_brand_settings'
+    AND pg_catalog.jsonb_typeof(p_settings -> 'storefront_brand_settings') NOT IN ('object', 'null') THEN
     RAISE EXCEPTION 'invalid_settings_value' USING ERRCODE = '22023';
   END IF;
 
@@ -1478,91 +1529,143 @@ BEGIN
     RAISE EXCEPTION 'merchant_not_found' USING ERRCODE = 'P0002';
   END IF;
 
-  IF v_sensitive_change THEN
-    PERFORM pg_catalog.set_config(
-      'app.merchant_sensitive_update_authorized',
-      'true',
-      true
-    );
-  END IF;
+  BEGIN
+    IF v_sensitive_change THEN
+      PERFORM pg_catalog.set_config(
+        'app.merchant_sensitive_update_authorized',
+        'true',
+        true
+      );
+    END IF;
 
-  UPDATE public.merchants AS m
-     SET business_name = CASE
-           WHEN p_settings ? 'business_name'
-             THEN NULLIF(pg_catalog.btrim(p_settings ->> 'business_name'), '')
-           ELSE m.business_name
-         END,
-         phone = CASE
-           WHEN p_settings ? 'phone'
-             THEN NULLIF(pg_catalog.btrim(p_settings ->> 'phone'), '')
-           ELSE m.phone
-         END,
-         support_phone = CASE
-           WHEN p_settings ? 'support_phone'
-             THEN NULLIF(pg_catalog.btrim(p_settings ->> 'support_phone'), '')
-           ELSE m.support_phone
-         END,
-         support_email = CASE
-           WHEN p_settings ? 'support_email'
-             THEN NULLIF(pg_catalog.lower(pg_catalog.btrim(p_settings ->> 'support_email')), '')
-           ELSE m.support_email
-         END,
-         business_address = CASE
-           WHEN p_settings ? 'business_address'
-             THEN NULLIF(pg_catalog.btrim(p_settings ->> 'business_address'), '')
-           ELSE m.business_address
-         END,
-         country = CASE
-           WHEN p_settings ? 'country'
-             THEN NULLIF(pg_catalog.btrim(p_settings ->> 'country'), '')
-           ELSE m.country
-         END,
-         payout_currency = CASE
-           WHEN p_settings ? 'payout_currency'
-             THEN NULLIF(pg_catalog.upper(pg_catalog.btrim(p_settings ->> 'payout_currency')), '')
-           ELSE m.payout_currency
-         END,
-         slug = CASE
-           WHEN p_settings ? 'slug'
-             THEN NULLIF(pg_catalog.btrim(p_settings ->> 'slug'), '')
-           ELSE m.slug
-         END,
-         site_description = CASE
-           WHEN p_settings ? 'site_description'
-             THEN NULLIF(pg_catalog.btrim(p_settings ->> 'site_description'), '')
-           ELSE m.site_description
-         END,
-         site_title = CASE
-           WHEN p_settings ? 'site_title'
-             THEN NULLIF(pg_catalog.btrim(p_settings ->> 'site_title'), '')
-           ELSE m.site_title
-         END,
-         site_tagline = CASE
-           WHEN p_settings ? 'site_tagline'
-             THEN NULLIF(pg_catalog.btrim(p_settings ->> 'site_tagline'), '')
-           ELSE m.site_tagline
-         END,
-         updated_at = pg_catalog.now()
-   WHERE m.id = p_merchant_id
-     AND m.updated_at = p_expected_updated_at
-   RETURNING pg_catalog.jsonb_build_object(
-     'id', m.id,
-     'business_name', m.business_name,
-     'phone', m.phone,
-     'support_phone', m.support_phone,
-     'support_email', m.support_email,
-     'business_address', m.business_address,
-     'country', m.country,
-     'payout_currency', m.payout_currency,
-     'slug', m.slug,
-     'site_description', m.site_description,
-     'site_title', m.site_title,
-     'site_tagline', m.site_tagline,
-     'updated_at', m.updated_at
-   )
-   INTO v_result;
+    IF p_settings ? 'storefront_brand_settings' THEN
+      PERFORM pg_catalog.set_config(
+        'app.storefront_brand_settings_update_authorized',
+        'true',
+        true
+      );
+    END IF;
 
-  IF NOT FOUND THEN
+    UPDATE public.merchants AS m
+       SET business_name = CASE
+             WHEN p_settings ? 'business_name'
+               THEN NULLIF(pg_catalog.btrim(p_settings ->> 'business_name'), '')
+             ELSE m.business_name
+           END,
+           phone = CASE
+             WHEN p_settings ? 'phone'
+               THEN NULLIF(pg_catalog.btrim(p_settings ->> 'phone'), '')
+             ELSE m.phone
+           END,
+           support_phone = CASE
+             WHEN p_settings ? 'support_phone'
+               THEN NULLIF(pg_catalog.btrim(p_settings ->> 'support_phone'), '')
+             ELSE m.support_phone
+           END,
+           support_email = CASE
+             WHEN p_settings ? 'support_email'
+               THEN NULLIF(pg_catalog.lower(pg_catalog.btrim(p_settings ->> 'support_email')), '')
+             ELSE m.support_email
+           END,
+           business_address = CASE
+             WHEN p_settings ? 'business_address'
+               THEN NULLIF(pg_catalog.btrim(p_settings ->> 'business_address'), '')
+             ELSE m.business_address
+           END,
+           country = CASE
+             WHEN p_settings ? 'country'
+               THEN NULLIF(pg_catalog.btrim(p_settings ->> 'country'), '')
+             ELSE m.country
+           END,
+           payout_currency = CASE
+             WHEN p_settings ? 'payout_currency'
+               THEN NULLIF(pg_catalog.upper(pg_catalog.btrim(p_settings ->> 'payout_currency')), '')
+             ELSE m.payout_currency
+           END,
+           slug = CASE
+             WHEN p_settings ? 'slug'
+               THEN NULLIF(pg_catalog.btrim(p_settings ->> 'slug'), '')
+             ELSE m.slug
+           END,
+           site_description = CASE
+             WHEN p_settings ? 'site_description'
+               THEN NULLIF(pg_catalog.btrim(p_settings ->> 'site_description'), '')
+             ELSE m.site_description
+           END,
+           site_title = CASE
+             WHEN p_settings ? 'site_title'
+               THEN NULLIF(pg_catalog.btrim(p_settings ->> 'site_title'), '')
+             ELSE m.site_title
+           END,
+           site_tagline = CASE
+             WHEN p_settings ? 'site_tagline'
+               THEN NULLIF(pg_catalog.btrim(p_settings ->> 'site_tagline'), '')
+             ELSE m.site_tagline
+           END,
+           storefront_brand_settings = CASE
+             WHEN p_settings ? 'storefront_brand_settings'
+               THEN COALESCE(p_settings -> 'storefront_brand_settings', '{}'::jsonb)
+             ELSE m.storefront_brand_settings
+           END,
+           updated_at = pg_catalog.now()
+     WHERE m.id = p_merchant_id
+       AND m.updated_at = p_expected_updated_at
+     RETURNING pg_catalog.jsonb_build_object(
+       'id', m.id,
+       'business_name', m.business_name,
+       'phone', m.phone,
+       'support_phone', m.support_phone,
+       'support_email', m.support_email,
+       'business_address', m.business_address,
+       'country', m.country,
+       'payout_currency', m.payout_currency,
+       'slug', m.slug,
+       'site_description', m.site_description,
+       'site_title', m.site_title,
+       'site_tagline', m.site_tagline,
+       'storefront_brand_settings', m.storefront_brand_settings,
+       'updated_at', m.updated_at
+     )
+     INTO v_result;
+
+    v_updated := FOUND;
+
+    IF v_sensitive_change THEN
+      PERFORM pg_catalog.set_config(
+        'app.merchant_sensitive_update_authorized',
+        '',
+        true
+      );
+    END IF;
+
+    IF p_settings ? 'storefront_brand_settings' THEN
+      PERFORM pg_catalog.set_config(
+        'app.storefront_brand_settings_update_authorized',
+        '',
+        true
+      );
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    IF v_sensitive_change THEN
+      PERFORM pg_catalog.set_config(
+        'app.merchant_sensitive_update_authorized',
+        '',
+        true
+      );
+    END IF;
+
+    IF p_settings ? 'storefront_brand_settings' THEN
+      PERFORM pg_catalog.set_config(
+        'app.storefront_brand_settings_update_authorized',
+        '',
+        true
+      );
+    END IF;
+
+    RAISE;
+  END;
+
+  IF NOT v_updated THEN
     IF EXISTS (SELECT 1 FROM public.merchants WHERE id = p_merchant_id) THEN
       RAISE EXCEPTION 'merchant_settings_conflict' USING ERRCODE = '40001';
     END IF;
@@ -1646,9 +1749,24 @@ BEGIN
     OR pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'UPDATE') THEN
     RAISE EXCEPTION 'post-apply security contract failed: anon must not directly access storefront_brand_settings';
   END IF;
-  IF NOT pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT')
-    OR NOT pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE') THEN
-    RAISE EXCEPTION 'post-apply security contract failed: authenticated missing select/update on storefront_brand_settings';
+  IF NOT pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
+    RAISE EXCEPTION 'post-apply security contract failed: authenticated missing select on storefront_brand_settings';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_catalog.pg_trigger AS t
+     WHERE t.tgrelid = 'public.merchants'::pg_catalog.regclass
+       AND t.tgname = 'guard_storefront_brand_settings_update'
+       AND t.tgfoid = 'private.guard_storefront_brand_settings_update()'::pg_catalog.regprocedure
+       AND NOT t.tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'post-apply security contract failed: guard_storefront_brand_settings_update trigger missing';
+  END IF;
+  SELECT proconfig INTO v_cfg
+    FROM pg_catalog.pg_proc
+   WHERE oid = 'private.guard_storefront_brand_settings_update()'::pg_catalog.regprocedure;
+  IF NOT (COALESCE(v_cfg, ARRAY[]::text[]) && ARRAY['search_path=', 'search_path=""']) THEN
+    RAISE EXCEPTION 'post-apply security contract failed for private.guard_storefront_brand_settings_update()';
   END IF;
   FOREACH v_proc IN ARRAY ARRAY[
     'private.assert_merchant_identity_schema_classified_v2()',

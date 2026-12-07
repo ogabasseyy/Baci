@@ -290,9 +290,44 @@ describe('GoogleStoreWidget', () => {
     ).toBeInTheDocument();
     expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
       'data-strategy',
-      'lazyOnload'
+      'afterInteractive'
     );
     expect(start).toHaveBeenCalledOnce();
+  });
+
+  it('uses afterInteractive strategy when triggered by keydown or forwarded interaction', async () => {
+    const start = vi.fn();
+    window.merchantwidget = { start };
+
+    const { unmount } = render(
+      <GoogleStoreWidget merchant={baseMerchant} hostname="ogabassey.com" />
+    );
+
+    fireEvent.keyDown(window, { key: 'Tab' });
+
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'afterInteractive'
+    );
+    unmount();
+
+    render(
+      <GoogleStoreWidget
+        activatedByInteraction
+        merchantCustomDomain="ogabassey.com"
+        hostname="ogabassey.com"
+        skipActivationDelay
+      />
+    );
+
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'afterInteractive'
+    );
   });
 
   it('does not load the widget script on scroll before the defer window elapses', async () => {

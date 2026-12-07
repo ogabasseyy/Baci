@@ -7,10 +7,13 @@ import { OgabasseyPdpProductResourceHints } from './ogabassey-pdp-product-resour
 vi.mock('server-only', () => ({}));
 vi.unmock('next/image');
 
-async function renderHints(src: string) {
+async function renderHints(src: string, omitCdnPreconnect = false) {
   let link = '';
   const stream = await renderToReadableStream(
-    <OgabasseyPdpProductResourceHints src={src} />,
+    <OgabasseyPdpProductResourceHints
+      src={src}
+      omitCdnPreconnect={omitCdnPreconnect}
+    />,
     {
       onHeaders(headers) {
         link = headers.get('Link') ?? '';
@@ -21,9 +24,20 @@ async function renderHints(src: string) {
 }
 
 describe('product image hints in streamed response headers', () => {
-  it('streams the responsive preload without emitting a duplicate CDN preconnect header', async () => {
+  it('can open the CDN connection before the responsive picture is parsed on non-edge hosts', async () => {
     const { link, html } = await renderHints(
       `${OGABASSEY_CDN_ORIGIN}/core-assets/products/phone.avif`
+    );
+    expect(link).toContain(`<${OGABASSEY_CDN_ORIGIN}>; rel=preconnect`);
+    expect(link).not.toContain('rel=preload');
+    expect(html).toContain('imageSrcSet=');
+    expect(html).toContain('type="image/avif"');
+  });
+
+  it('streams the responsive preload without emitting a duplicate CDN preconnect header when edge covers it', async () => {
+    const { link, html } = await renderHints(
+      `${OGABASSEY_CDN_ORIGIN}/core-assets/products/phone.avif`,
+      true
     );
     expect(link).not.toContain('rel=preconnect');
     expect(link).not.toContain('rel=preload');

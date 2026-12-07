@@ -7,6 +7,7 @@ import { notFound, permanentRedirect } from 'next/navigation';
 import { type ReactNode, Suspense } from 'react';
 import { StorefrontRouteNotFoundContent } from '@/app/(storefront)/[slug]/storefront-route-not-found-content';
 import { getStorefrontShellSnapshotBase } from '@/app/(storefront)/[slug]/storefront-shell-snapshot';
+import { hasStaticOgabasseyPdpCdnPreconnect } from '@/app/(storefront)/ogabassey/ogabassey-pdp-edge-link-header';
 import { OgabasseyPdpProductLcpSkeleton } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-lcp-skeleton';
 import { preloadOgabasseyPdpProductResources } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-resource-hints';
 import { StorefrontPdpSemanticStyle } from '@/app/(storefront)/storefront-pdp-semantic-style';
@@ -258,8 +259,13 @@ async function resolveKnownOgaBasseyPdpProductPreload(
     earlyPreloadResult.cachedProduct
   ) {
     try {
+      const omitCdnPreconnect = hasStaticOgabasseyPdpCdnPreconnect({
+        slug: OGABASSEY_DOMAIN,
+        productSlug: preload.productSlug,
+      });
       preloadOgabasseyPdpProductResources({
         src: earlyPreloadResult.primaryImage,
+        ...(omitCdnPreconnect ? { omitCdnPreconnect: true } : {}),
       });
       return getDirectProductPreloadKey(earlyPreloadResult.primaryImage);
     } catch (error) {
@@ -619,9 +625,17 @@ export default async function CategoryProductPage({
     pagePreloadResourceKey !== null &&
     pagePreloadResourceKey !== preloadedProductResourceKey;
 
+  const hasEdgeCdnPreconnect = hasStaticOgabasseyPdpCdnPreconnect({
+    slug,
+    productSlug,
+  });
+
   try {
     if (shouldPreloadProductImage && pagePreloadProductImage) {
-      preloadOgabasseyPdpProductResources({ src: pagePreloadProductImage });
+      preloadOgabasseyPdpProductResources({
+        src: pagePreloadProductImage,
+        ...(hasEdgeCdnPreconnect ? { omitCdnPreconnect: true } : {}),
+      });
     }
   } catch (error) {
     console.warn(

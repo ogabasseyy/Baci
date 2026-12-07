@@ -29,6 +29,7 @@ interface GoogleStoreWidgetProps {
   enabled?: boolean;
   hostname?: string;
   skipActivationDelay?: boolean;
+  activatedByInteraction?: boolean;
 }
 
 declare global {
@@ -109,6 +110,7 @@ export function GoogleStoreWidget({
   enabled = true,
   hostname,
   skipActivationDelay = false,
+  activatedByInteraction = false,
 }: GoogleStoreWidgetProps) {
   const merchantCenterId = resolveGoogleMerchantCenterId(merchant);
 
@@ -126,6 +128,9 @@ export function GoogleStoreWidget({
   const [shouldLoadScript, setShouldLoadScript] = useState(
     skipActivationDelay && isActivatable
   );
+  const [interactionActivated, setInteractionActivated] = useState(
+    activatedByInteraction
+  );
   const [scriptLoaded, setScriptLoaded] = useState(false);
   const widgetStartedRef = useRef(false);
   const widgetStartKey = `${isActivatable}:${merchantCenterId ?? ''}`;
@@ -140,9 +145,15 @@ export function GoogleStoreWidget({
       if (shouldLoadScript) {
         setShouldLoadScript(false);
       }
+      if (interactionActivated && !activatedByInteraction) {
+        setInteractionActivated(false);
+      }
     } else if (skipActivationDelay && !shouldLoadScript) {
       setShouldLoadScript(true);
     }
+  }
+  if (activatedByInteraction && !interactionActivated) {
+    setInteractionActivated(true);
   }
 
   useEffect(() => {
@@ -167,6 +178,7 @@ export function GoogleStoreWidget({
     const timeoutId = window.setTimeout(loadScript, WIDGET_DEFER_TIMEOUT_MS);
 
     const handleInteraction = () => {
+      setInteractionActivated(true);
       loadScript();
     };
 
@@ -250,7 +262,7 @@ export function GoogleStoreWidget({
       <Script
         id="google-store-widget-script"
         src={WIDGET_SCRIPT_SRC}
-        strategy="lazyOnload"
+        strategy={interactionActivated ? 'afterInteractive' : 'lazyOnload'}
         onLoad={() => {
           setScriptLoaded(true);
         }}

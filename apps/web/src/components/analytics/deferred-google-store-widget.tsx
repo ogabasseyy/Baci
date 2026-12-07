@@ -18,7 +18,10 @@ interface DeferredGoogleStoreWidgetProps {
 
 interface GoogleStoreWidgetModule {
   GoogleStoreWidget: ComponentType<
-    DeferredGoogleStoreWidgetProps & { skipActivationDelay?: boolean }
+    DeferredGoogleStoreWidgetProps & {
+      activatedByInteraction?: boolean;
+      skipActivationDelay?: boolean;
+    }
   >;
 }
 
@@ -43,6 +46,7 @@ export function DeferredGoogleStoreWidget(
 ) {
   const pathname = usePathname();
   const suppressed = isSuppressedRoute(pathname, props.homePath ?? '/');
+  const [activatedByInteraction, setActivatedByInteraction] = useState(false);
   const [Widget, setWidget] = useState<
     GoogleStoreWidgetModule['GoogleStoreWidget'] | null
   >(null);
@@ -90,6 +94,7 @@ export function DeferredGoogleStoreWidget(
         return;
       }
 
+      const didInteract = Boolean(event);
       if (event) {
         deferredLoadRetryCount = 0;
       }
@@ -106,6 +111,7 @@ export function DeferredGoogleStoreWidget(
           if (!cancelled) {
             deferredLoadRetryCount = 0;
             removeDeferredWidgetListeners();
+            setActivatedByInteraction(didInteract);
             setWidget(() => module.GoogleStoreWidget);
           }
         })
@@ -163,5 +169,11 @@ export function DeferredGoogleStoreWidget(
     return null;
   }
 
-  return <Widget {...props} skipActivationDelay />;
+  return (
+    <Widget
+      {...props}
+      activatedByInteraction={activatedByInteraction}
+      skipActivationDelay
+    />
+  );
 }

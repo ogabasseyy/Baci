@@ -1,12 +1,16 @@
 import 'server-only';
-import { preload } from 'react-dom';
+import { preconnect, preload } from 'react-dom';
 import {
   OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
   OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
-import { rewriteOgabasseyTransformUrlFormat } from '@/lib/ogabassey-cdn-image-url';
+import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import {
+  isOgabasseyCdnImageUrl,
+  rewriteOgabasseyTransformUrlFormat,
+} from '@/lib/ogabassey-cdn-image-url';
 import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
 import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
 import { getOgabasseyImagePreloadType } from './ogabassey-image-preload-type';
@@ -15,6 +19,7 @@ type ProductResourceHintInput = {
   src: string | null | undefined;
   fetchPriority?: 'high' | 'low';
   media?: string;
+  omitCdnPreconnect?: boolean;
 };
 
 /**
@@ -95,13 +100,20 @@ export function preloadOgabasseyPdpProductResources({
   src,
   fetchPriority = 'high',
   media,
+  omitCdnPreconnect = false,
 }: ProductResourceHintInput): void {
   if (!src) {
     return;
   }
 
-  // `next.config.ts` (`OGABASSEY_PDP_LINK_HEADER_VALUE`) already sends the
-  // PDP CDN preconnect HTTP Link header, so only the hero preload is needed here.
+  // `next.config.ts` (`OGABASSEY_PDP_LINK_HEADER_VALUE`) already emits the CDN
+  // preconnect HTTP `Link` header on `(www.)?ogabassey.com` for canonical PDP
+  // slugs. Retain the runtime preconnect outside those edge-covered routes so
+  // other merchant hosts, path tenants, and dotted slugs keep an early hint.
+  if (!omitCdnPreconnect && isOgabasseyCdnImageUrl(src)) {
+    preconnect(OGABASSEY_CDN_ORIGIN);
+  }
+
   // Keep PDP image hints out of the page body. Next/Vercel resume can drift
   // when rendered <link> nodes precede the first critical-shell host node, so
   // this emits a react-dom preload() rather than a rendered <link>.

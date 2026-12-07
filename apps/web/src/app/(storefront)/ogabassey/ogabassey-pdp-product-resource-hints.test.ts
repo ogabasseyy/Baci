@@ -2,6 +2,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OGABASSEY_PDP_PRIMARY_IMAGE_SIZES } from '@/components/storefront/ogabassey/config/product-media';
+import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
 
 vi.mock('server-only', () => ({}));
 
@@ -206,12 +207,28 @@ describe('OgabasseyPdpProductResourceHints', () => {
     expect(mockPreload).not.toHaveBeenCalled();
   });
 
-  it('preloads one responsive image without duplicating the HTTP Link preconnect header', () => {
+  it('preconnects to the verified CDN origin by default and skips duplicate preconnect when edge Link header applies', () => {
     const productImage =
       'https://cdn.ogabassey.com/core-assets/products/lenovo-legion.avif';
 
     renderToStaticMarkup(
       createElement(OgabasseyPdpProductResourceHints, { src: productImage })
+    );
+
+    expect(mockPreconnect).toHaveBeenCalledExactlyOnceWith(
+      OGABASSEY_CDN_ORIGIN
+    );
+    expect(mockPrefetchDNS).not.toHaveBeenCalled();
+    expect(mockPreload).toHaveBeenCalledTimes(1);
+
+    mockPreconnect.mockClear();
+    mockPreload.mockClear();
+
+    renderToStaticMarkup(
+      createElement(OgabasseyPdpProductResourceHints, {
+        src: productImage,
+        omitCdnPreconnect: true,
+      })
     );
 
     expect(mockPreconnect).not.toHaveBeenCalled();

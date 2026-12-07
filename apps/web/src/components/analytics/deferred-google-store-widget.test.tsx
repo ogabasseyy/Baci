@@ -10,9 +10,11 @@ vi.mock('next/navigation', () => ({
 
 type TestWidgetModule = {
   GoogleStoreWidget: ({
+    activatedByInteraction,
     merchantCustomDomain,
     skipActivationDelay,
   }: {
+    activatedByInteraction?: boolean;
     merchantCustomDomain?: string | null;
     skipActivationDelay?: boolean;
   }) => React.ReactElement;
@@ -20,8 +22,14 @@ type TestWidgetModule = {
 
 function createTestWidgetModule(): TestWidgetModule {
   return {
-    GoogleStoreWidget: ({ merchantCustomDomain, skipActivationDelay }) => (
-      <div>
+    GoogleStoreWidget: ({
+      activatedByInteraction,
+      merchantCustomDomain,
+      skipActivationDelay,
+    }) => (
+      <div
+        data-activated-by-interaction={String(Boolean(activatedByInteraction))}
+      >
         Widget {merchantCustomDomain} {String(skipActivationDelay)}
       </div>
     ),
@@ -68,7 +76,10 @@ describe('DeferredGoogleStoreWidget', () => {
     });
 
     expect(loadWidgetModule).toHaveBeenCalledOnce();
-    expect(screen.getByText('Widget ogabassey.com true')).toBeInTheDocument();
+    expect(screen.getByText('Widget ogabassey.com true')).toHaveAttribute(
+      'data-activated-by-interaction',
+      'false'
+    );
 
     act(() => {
       vi.advanceTimersByTime(20000);
@@ -97,7 +108,10 @@ describe('DeferredGoogleStoreWidget', () => {
     });
 
     expect(loadWidgetModule).toHaveBeenCalledOnce();
-    expect(screen.getByText('Widget ogabassey.com true')).toBeInTheDocument();
+    expect(screen.getByText('Widget ogabassey.com true')).toHaveAttribute(
+      'data-activated-by-interaction',
+      'true'
+    );
   });
 
   it('does not treat scroll as an early widget activation signal', async () => {

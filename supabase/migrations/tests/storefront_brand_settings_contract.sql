@@ -97,10 +97,24 @@ BEGIN
 
   SELECT merchant_data INTO v_unpublished
     FROM public.resolve_storefront_public_snapshot_v2('brand-settings-unpublished-test');
-  IF v_unpublished IS NOT NULL AND (v_unpublished -> 'storefront_brand_settings') IS NOT NULL
-    AND (v_unpublished -> 'storefront_brand_settings') <> '{}'::jsonb THEN
-    RAISE EXCEPTION 'unpublished snapshot leaked storefront_brand_settings: %', v_unpublished;
+  IF v_unpublished IS NOT NULL AND (v_unpublished ? 'storefront_brand_settings') THEN
+    RAISE EXCEPTION 'unpublished public snapshot must omit storefront_brand_settings: %', v_unpublished;
   END IF;
 END $anon_containment_tests$;
+
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role', 'service_role', true);
+
+DO $cached_rpc_redaction_test$
+DECLARE
+  v_cached_unpublished jsonb;
+BEGIN
+  SELECT merchant_data INTO v_cached_unpublished
+    FROM public.resolve_storefront_cached_merchant('brand-settings-unpublished-test');
+  IF v_cached_unpublished IS NULL
+    OR pg_catalog.jsonb_typeof(v_cached_unpublished -> 'storefront_brand_settings') IS DISTINCT FROM 'null' THEN
+    RAISE EXCEPTION 'unpublished cached merchant RPC must redact storefront_brand_settings to null: %', v_cached_unpublished;
+  END IF;
+END $cached_rpc_redaction_test$;
 
 ROLLBACK;

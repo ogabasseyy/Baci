@@ -28,7 +28,9 @@ export function detectLlmsSurface(
   rootDomain: string,
   requestHeaders?: Headers
 ): LlmsSurface {
-  return isPlatformAgentHost(hostname, rootDomain, requestHeaders)
+  return isPlatformAgentHost(hostname, rootDomain, requestHeaders, {
+    trustProxyHeaders: true,
+  })
     ? 'platform-admin'
     : 'merchant-storefront';
 }
@@ -101,9 +103,9 @@ export async function createLlmsResponse(
   full: boolean
 ): Promise<NextResponse> {
   const url = new URL(request.url);
-  const hostHeader =
-    request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
-    request.headers.get('host')?.trim();
+  // Read strictly from the authoritative Host header (never spoofable
+  // x-forwarded-host).
+  const hostHeader = request.headers.get('host')?.trim();
   let effectiveHostname = url.hostname;
   let effectiveOrigin = `${url.protocol}//${url.host}`;
 
@@ -130,7 +132,9 @@ export async function createLlmsResponse(
 
   let merchant: CachedMerchant | null = null;
   if (surface === 'merchant-storefront') {
-    const resolved = await resolveStorefrontAgentMerchant(request);
+    const resolved = await resolveStorefrontAgentMerchant(request, {
+      trustProxyHeaders: true,
+    });
     if (shouldBlockStorefrontAgentDiscovery(resolved)) {
       return buildAgentDiscoveryDisabledResponse();
     }

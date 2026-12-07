@@ -213,6 +213,46 @@ describe('GET /openapi.json', () => {
     });
   });
 
+  it('cannot be bypassed on an opted-out storefront host by spoofing x-merchant-slug or x-forwarded-host', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockImplementation(
+      async (identifier: string) => {
+        if (identifier === 'victim.example') {
+          return {
+            ...thirdPartyMerchant,
+            slug: 'victim',
+            custom_domain: 'victim.example',
+            storefront_brand_settings: { allow_agent_discovery: false },
+          } as CachedMerchant;
+        }
+        if (identifier === 'ogabassey' || identifier === 'ogabassey.com') {
+          return ogabasseyMerchant;
+        }
+        return null;
+      }
+    );
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://victim.example/openapi.json', {
+        headers: {
+          host: 'victim.example',
+          'x-merchant-slug': 'ogabassey',
+          'x-custom-domain': 'ogabassey.com',
+          'x-forwarded-host': 'ogabassey.com',
+        },
+      })
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(mockGetMerchantByIdentifierOrAlias).toHaveBeenCalledWith(
+      'victim.example'
+    );
+    expect(mockGetMerchantByIdentifierOrAlias).not.toHaveBeenCalledWith(
+      'ogabassey'
+    );
+  });
+
   it('fails closed with 404 when storefront merchant resolution fails', async () => {
     mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
       new Error('transient db timeout')

@@ -78,6 +78,41 @@ describe('GET /.well-known/mcp.json', () => {
     });
   });
 
+  it('ignores spoofed x-merchant-slug and x-forwarded-host headers on opted-out storefronts', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockImplementation(
+      async (identifier: string) => {
+        if (identifier === 'victim.example') {
+          return {
+            ...acmeMerchant,
+            slug: 'victim',
+            custom_domain: 'victim.example',
+            storefront_brand_settings: { allow_agent_discovery: false },
+          } as CachedMerchant;
+        }
+        return ogabasseyMerchant;
+      }
+    );
+
+    const response = await GET(
+      new Request('https://victim.example/.well-known/mcp.json', {
+        headers: {
+          host: 'victim.example',
+          'x-merchant-slug': 'ogabassey',
+          'x-custom-domain': 'ogabassey.com',
+          'x-forwarded-host': 'ogabassey.com',
+        },
+      })
+    );
+
+    expect(response.status).toBe(404);
+    expect(mockGetMerchantByIdentifierOrAlias).toHaveBeenCalledWith(
+      'victim.example'
+    );
+    expect(mockGetMerchantByIdentifierOrAlias).not.toHaveBeenCalledWith(
+      'ogabassey'
+    );
+  });
+
   it('fails closed with 404 when storefront merchant lookup throws', async () => {
     mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
       new Error('db timeout')

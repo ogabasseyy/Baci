@@ -103,7 +103,7 @@ DECLARE
     $n$'trust_profile', resolved.merchant_data->'trust_profile',$n$;
   v_snapshot_replacement CONSTANT text :=
     $r$'trust_profile', resolved.merchant_data->'trust_profile',
-          'storefront_brand_settings', COALESCE(resolved.merchant_data->'storefront_brand_settings', '{}'::jsonb),$r$;
+          'storefront_brand_settings', CASE WHEN resolved.is_published AND pg_catalog.jsonb_typeof(resolved.merchant_data->'storefront_brand_settings') = 'object' THEN resolved.merchant_data->'storefront_brand_settings' ELSE '{}'::jsonb END,$r$;
   v_context_needle CONSTANT text := $n$m.trust_profile,$n$;
   v_context_replacement CONSTANT text :=
     $r$m.trust_profile,

@@ -95,6 +95,12 @@ describe('storefront brand voice and SEO settings migration', () => {
       'public.resolve_storefront_public_snapshot_v2(text)'
     );
     expect(MIGRATION_SOURCE).toContain(
+      "CASE WHEN resolved.is_published AND pg_catalog.jsonb_typeof(resolved.merchant_data->'storefront_brand_settings') = 'object'"
+    );
+    expect(MIGRATION_SOURCE).not.toContain(
+      "COALESCE(resolved.merchant_data->'storefront_brand_settings', '{}'::jsonb)"
+    );
+    expect(MIGRATION_SOURCE).toContain(
       "ARRAY['search_path=', 'search_path=\"\"']"
     );
     expect(MIGRATION_SOURCE).toContain('v_is_secdef IS DISTINCT FROM true');

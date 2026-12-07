@@ -51,6 +51,7 @@ import { resolveVariantSeoImages } from './resolve-variant-seo-images';
 import { escapeHtml, stripHtmlTags } from './sanitize-core';
 import { sanitizeSchemaMarkup } from './sanitize-json-ld';
 import { normalizeSocialUrl } from './social';
+import { normalizeSeoCurrencyPrice } from './storefront-currency-price';
 import {
   applyOfferSellerEntity,
   buildOfferSellerEntity,
@@ -62,7 +63,6 @@ import {
   resolveStructuredStoreAddress,
 } from './storefront-postal-address';
 import { resolveStorefrontProductCategoryName } from './storefront-product-category-name';
-import { normalizeSeoCurrencyPrice } from './storefront-product-price-seo';
 import { getValidatedProductUrl as getSerializedValidatedProductUrl } from './storefront-product-url-serialization';
 import { isUnsupportedSpecValue } from './storefront-specs/is-unsupported-spec-value';
 import type { MerchantTrustProfile } from './storefront-trust/merchant-trust-profile-types';

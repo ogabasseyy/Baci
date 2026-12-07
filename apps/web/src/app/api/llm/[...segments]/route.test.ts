@@ -286,6 +286,24 @@ describe('GET /api/llm/[...segments]', () => {
       expect(await response.text()).toContain('# Agent Discovery Disabled');
     });
 
+    it('returns 404 when merchant is unpublished with redacted brand settings', async () => {
+      getMerchantByIdentifier.mockResolvedValue({
+        ...baseMerchant,
+        is_published: false,
+        storefront_brand_settings: null,
+        pages: { contact: 'Contact details' },
+      });
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        makeRequest('/api/llm/ogabassey/contact'),
+        makeParams(['ogabassey', 'contact'])
+      );
+
+      expect(response.status).toBe(404);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+    });
+
     it('returns contact markdown when pages.contact is set', async () => {
       const merchant = {
         ...baseMerchant,
@@ -301,6 +319,9 @@ describe('GET /api/llm/[...segments]', () => {
       );
 
       expect(response.status).toBe(200);
+      expect(markdownResponse).toHaveBeenCalledWith('# Contact\n', {
+        noStore: true,
+      });
     });
 
     it('returns 404 when no contact info exists', async () => {

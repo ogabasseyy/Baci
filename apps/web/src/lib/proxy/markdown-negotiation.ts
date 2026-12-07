@@ -81,8 +81,19 @@ const STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES = new Set<string>([
  * home (`/`), `/about`, `/contact`, `/faq`, `/blog`, `/blog/[postSlug]`,
  * `/[category]`, `/[category]/[productSlug]`, `/products/[productSlug]`, and
  * unknown 1-segment paths (which legitimately return 404 markdown).
+ *
+ * Requests carrying query parameters (such as `?page=2`, `?brand=apple`, or
+ * `?graphics=rtx-4070`) stay on HTML because `/api/llm/[...segments]` does not
+ * apply pagination or filter query semantics.
  */
-export function isStorefrontMarkdownNegotiablePath(pathname: string): boolean {
+export function isStorefrontMarkdownNegotiablePath(
+  pathname: string,
+  searchParams?: URLSearchParams
+): boolean {
+  if (searchParams && !searchParams.entries().next().done) {
+    return false;
+  }
+
   const normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
   if (normalized === '/') {
     return true;

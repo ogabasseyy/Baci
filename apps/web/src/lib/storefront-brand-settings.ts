@@ -8,6 +8,7 @@ import { NextResponse } from 'next/server';
 
 export interface StorefrontBrandSettingsMerchantLike {
   business_name?: string | null;
+  is_published?: boolean | null;
   slug?: string | null;
   storefront_brand_settings?: StorefrontBrandSettings | null;
 }
@@ -120,9 +121,13 @@ export function resolveStorefrontLlmsSummary(
 export function isStorefrontAgentDiscoveryAllowed(
   merchant?: Pick<
     StorefrontBrandSettingsMerchantLike,
-    'storefront_brand_settings'
+    'is_published' | 'storefront_brand_settings'
   > | null
 ): boolean {
+  if (merchant?.is_published === false || merchant?.is_published === null) {
+    return false;
+  }
+
   return (
     getNormalizedStorefrontBrandSettings(merchant).allow_agent_discovery !==
     false
@@ -132,17 +137,17 @@ export function isStorefrontAgentDiscoveryAllowed(
 /**
  * Fail-closed gate for storefront agent-discovery endpoints:
  * - Platform hosts (`isStorefrontHost === false`) have no tenant opt-out.
- * - Storefront hosts fail closed whenever tenant lookup fails or resolves to
- *   no merchant, preventing opted-out stores from becoming discoverable during
- *   transient DB/cache outages.
- * - Resolved storefront merchants are gated on `allow_agent_discovery !== false`.
+ * - Storefront hosts fail closed whenever tenant lookup fails, resolves to no
+ *   merchant, or resolves to an unpublished storefront (whose brand settings
+ *   are redacted by snapshot normalization).
+ * - Published storefront merchants are gated on `allow_agent_discovery !== false`.
  */
 export function shouldBlockStorefrontAgentDiscovery(context: {
   isStorefrontHost: boolean;
   lookupFailed?: boolean;
   merchant?: Pick<
     StorefrontBrandSettingsMerchantLike,
-    'storefront_brand_settings'
+    'is_published' | 'storefront_brand_settings'
   > | null;
 }): boolean {
   if (!context.isStorefrontHost) {

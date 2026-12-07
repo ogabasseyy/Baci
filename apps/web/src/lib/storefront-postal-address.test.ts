@@ -58,6 +58,47 @@ describe('parseBusinessAddress', () => {
       country: 'NG',
     });
   });
+
+  it('disambiguates subnational state abbreviations before extracting a country code', () => {
+    expect(parseBusinessAddress('123 Main St, Los Angeles, CA', 'US')).toEqual({
+      street: '123 Main St',
+      city: 'Los Angeles',
+      state: 'CA',
+      country: 'US',
+    });
+    expect(parseBusinessAddress('100 Market St, Wilmington, DE', 'US')).toEqual(
+      {
+        street: '100 Market St',
+        city: 'Wilmington',
+        state: 'DE',
+        country: 'US',
+      }
+    );
+    expect(
+      parseBusinessAddress('45 King William St, Adelaide, SA', 'AU')
+    ).toEqual({
+      street: '45 King William St',
+      city: 'Adelaide',
+      state: 'SA',
+      country: 'AU',
+    });
+    expect(
+      parseBusinessAddress('123 Main St, Los Angeles, CA, US', 'US')
+    ).toEqual({
+      street: '123 Main St',
+      city: 'Los Angeles',
+      state: 'CA',
+      country: 'US',
+    });
+    expect(parseBusinessAddress('100 Queen St, Toronto, ON, CA', 'CA')).toEqual(
+      {
+        street: '100 Queen St',
+        city: 'Toronto',
+        state: 'ON',
+        country: 'CA',
+      }
+    );
+  });
 });
 
 describe('resolveStructuredStoreAddress', () => {

@@ -69,6 +69,10 @@ export function SettingsFormContents({
   const saveGenerationRef = useRef(0);
   const profileDraftRevisionRef = useRef(0);
   const socialDraftRevisionRef = useRef(0);
+  const socialTwitterDraftRevisionRef = useRef(0);
+  const lastSocialTwitterValueRef = useRef(
+    buildSocialMediaDraft(initialMerchant).twitter
+  );
   const heroDraftRevisionRef = useRef(0);
   const profileBaselineMerchantIdRef = useRef(initialMerchant.id);
   const [isUploading, setIsUploading] = useState(false);
@@ -154,6 +158,9 @@ export function SettingsFormContents({
     }));
     profileDraftRevisionRef.current = 0;
     socialDraftRevisionRef.current = 0;
+    socialTwitterDraftRevisionRef.current = 0;
+    lastSocialTwitterValueRef.current =
+      buildSocialMediaDraft(initialMerchant).twitter;
     heroDraftRevisionRef.current = 0;
     profileBaselineMerchantIdRef.current = initialMerchant.id;
     profileBaselineRef.current = {
@@ -211,6 +218,7 @@ export function SettingsFormContents({
     const saveGeneration = ++saveGenerationRef.current;
     const profileDraftRevision = profileDraftRevisionRef.current;
     const socialDraftRevision = socialDraftRevisionRef.current;
+    const socialTwitterDraftRevision = socialTwitterDraftRevisionRef.current;
     const heroDraftRevision = heroDraftRevisionRef.current;
     const brandDraftRevision = brandDraft.getRevision();
     const result = await saveSettings({
@@ -247,8 +255,16 @@ export function SettingsFormContents({
       if (result.socialSaved) {
         const socialUnchangedDuringSave =
           socialDraftRevision === socialDraftRevisionRef.current;
+        const twitterUnchangedDuringSave =
+          socialTwitterDraftRevision === socialTwitterDraftRevisionRef.current;
         if (socialUnchangedDuringSave) {
           setSocialMediaEdits(null);
+        }
+        if (socialUnchangedDuringSave || twitterUnchangedDuringSave) {
+          lastSocialTwitterValueRef.current =
+            savedSnapshot.social_media_twitter ??
+            savedSnapshot.social_media?.twitter ??
+            lastSocialTwitterValueRef.current;
         }
         setSocialMediaSyncState(
           (prev) =>
@@ -257,6 +273,7 @@ export function SettingsFormContents({
               savedSocialMedia: savedSnapshot.social_media,
               savedTwitter: savedSnapshot.social_media_twitter,
               socialUnchangedDuringSave,
+              twitterUnchangedDuringSave,
             }) ?? prev
         );
       }
@@ -324,8 +341,17 @@ export function SettingsFormContents({
           initialSocialMedia={buildSocialMediaDraft(initialMerchant)}
           merchantId={initialMerchant.id}
           onMerchantMutationSaved={refreshProfileBaseline}
-          onSocialMediaChange={(socialMedia) => {
+          onSocialMediaChange={(socialMedia, changedField) => {
             socialDraftRevisionRef.current += 1;
+            const nextTwitter = socialMedia.twitter ?? '';
+            if (
+              changedField === 'twitter' ||
+              (changedField === undefined &&
+                nextTwitter !== lastSocialTwitterValueRef.current)
+            ) {
+              socialTwitterDraftRevisionRef.current += 1;
+            }
+            lastSocialTwitterValueRef.current = nextTwitter;
             setSocialMediaEdits(socialMedia);
           }}
           syncState={socialMediaSyncState}

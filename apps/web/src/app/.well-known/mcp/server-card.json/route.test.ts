@@ -78,7 +78,11 @@ describe('GET /.well-known/mcp/server-card.json', () => {
     expect(body.tools).not.toContainEqual(
       expect.objectContaining({ name: 'check_order' })
     );
-    expect(response.headers.get('cache-control')).toContain('max-age=3600');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
   });
 
   it('matches the public MCP lookup and cart schemas', async () => {

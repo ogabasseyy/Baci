@@ -69,7 +69,10 @@ interface SocialMediaCardProps {
   initialSocialMedia: Record<string, string>;
   merchantId: string;
   onMerchantMutationSaved?: (merchantId: string) => Promise<void> | void;
-  onSocialMediaChange: (socialMedia: Record<string, string>) => void;
+  onSocialMediaChange: (
+    socialMedia: Record<string, string>,
+    changedField?: string
+  ) => void;
   syncState?: SocialMediaSyncState;
 }
 
@@ -197,7 +200,7 @@ function SocialMediaCardContents({
     const updated = { ...socialMedia, [field]: value };
     setSocialMedia(updated);
     latestDataRef.current = updated;
-    onSocialMediaChange(updated);
+    onSocialMediaChange(updated, field);
   };
 
   return (

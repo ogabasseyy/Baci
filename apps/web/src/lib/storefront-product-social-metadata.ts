@@ -1,8 +1,6 @@
 import { toGoogleListingCondition } from '@baci/shared/lib/product-condition';
-import {
-  getProductPriceRange,
-  normalizeSeoCurrencyPrice,
-} from './storefront-product-price-seo';
+import { normalizeSeoCurrencyPrice } from './storefront-currency-price';
+import { getProductPriceRange } from './storefront-product-price-seo';
 import {
   getStorefrontOpenGraphImages,
   getStorefrontTwitterImages,

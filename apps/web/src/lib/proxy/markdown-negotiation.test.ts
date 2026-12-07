@@ -108,6 +108,24 @@ describe('markdown content negotiation', () => {
     expect(isStorefrontMarkdownNegotiablePath('/nonexistent-audit-path')).toBe(
       true
     );
+    expect(
+      isStorefrontMarkdownNegotiablePath(
+        '/smartphones',
+        new URLSearchParams('')
+      )
+    ).toBe(true);
+    expect(
+      isStorefrontMarkdownNegotiablePath(
+        '/smartphones',
+        new URLSearchParams('page=2')
+      )
+    ).toBe(false);
+    expect(
+      isStorefrontMarkdownNegotiablePath(
+        '/smartphones',
+        new URLSearchParams('graphics=rtx-4070')
+      )
+    ).toBe(false);
 
     // Valid HTML routes without /api/llm markdown handlers stay on HTML instead
     // of falsely returning 404.

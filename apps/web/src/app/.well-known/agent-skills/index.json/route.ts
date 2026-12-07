@@ -1,11 +1,11 @@
 import { NextResponse } from 'next/server';
 import {
-  AGENT_READINESS_CACHE_CONTROL,
   type AgentSkillOptions,
   BACI_AGENT_SKILL_PATH,
   buildAgentSkillDescription,
 } from '@/config/agent-readiness';
 import { buildAgentSkillDigest } from '@/config/agent-skill-digest';
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
@@ -57,8 +57,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     },
     {
       headers: {
-        'Cache-Control': AGENT_READINESS_CACHE_CONTROL,
-        'Vercel-CDN-Cache-Control': 'no-store',
+        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
       },
     }
   );

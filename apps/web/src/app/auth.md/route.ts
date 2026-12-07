@@ -1,4 +1,4 @@
-import { AGENT_READINESS_CACHE_CONTROL } from '@/config/agent-readiness';
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import {
   resolveStorefrontAgentDisplayName,
   resolveStorefrontAgentMerchant,
@@ -95,8 +95,7 @@ export async function GET(request: Request): Promise<Response> {
       status: 200,
       headers: {
         'Content-Type': 'text/markdown; charset=utf-8',
-        'Cache-Control': AGENT_READINESS_CACHE_CONTROL,
-        'Vercel-CDN-Cache-Control': 'no-store',
+        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
         Vary: 'Accept',
         'X-Robots-Tag': 'noarchive',
       },

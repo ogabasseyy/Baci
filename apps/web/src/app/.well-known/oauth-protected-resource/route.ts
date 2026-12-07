@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { AGENT_READINESS_CACHE_CONTROL } from '@/config/agent-readiness';
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { buildOAuthProtectedResourceMetadata } from '@/lib/agentic/oauth-protected-resource-metadata';
 import {
   resolveStorefrontAgentDisplayName,
@@ -31,8 +31,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     }),
     {
       headers: {
-        'Cache-Control': AGENT_READINESS_CACHE_CONTROL,
-        'Vercel-CDN-Cache-Control': 'no-store',
+        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
       },
     }
   );

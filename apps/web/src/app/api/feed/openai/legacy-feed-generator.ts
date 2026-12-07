@@ -6,7 +6,7 @@ import {
   buildAgentProductUrl,
   trimTrailingSlash,
 } from '@/lib/storefront-agent-urls';
-import { normalizeSeoCurrencyPrice } from '@/lib/storefront-product-price-seo';
+import { normalizeSeoCurrencyPrice } from '@/lib/storefront-currency-price';
 import { productManufacturerIdentifiers } from '@/lib/variant-product-identifiers';
 import type { ImageManifestMap } from '../google-merchant/feed-builder';
 import {

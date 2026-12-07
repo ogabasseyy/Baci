@@ -79,7 +79,10 @@ describe('GET /.well-known/agent-skills/index.json', () => {
     });
     expect(body.skills[0].description).toMatch(/^Use when /);
     expect(body.skills[0].description).not.toMatch(/ogabassey/i);
-    expect(response.headers.get('cache-control')).toContain('max-age=3600');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(skillBody).toContain('https://merchant.example.com/llms.txt');
   });

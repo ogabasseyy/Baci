@@ -92,11 +92,14 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain('<= 40))');
     expect(MIGRATION_SOURCE).toContain('<= 400)));');
     expect(MIGRATION_SOURCE).toContain(
-      'GRANT SELECT (storefront_brand_settings) ON TABLE public.merchants TO authenticated;'
+      'GRANT SELECT (storefront_brand_settings), UPDATE (storefront_brand_settings)\n  ON TABLE public.merchants TO authenticated;'
     );
     expect(MIGRATION_SOURCE).not.toContain('TO anon, authenticated;');
     expect(MIGRATION_SOURCE).toContain(
       "pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'SELECT')"
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      "pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE')"
     );
 
     const contractSql = readMigration(
@@ -105,6 +108,10 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(contractSql).toContain('resolve_storefront_public_snapshot_v2');
     expect(contractSql).toContain('insufficient_privilege');
     expect(contractSql).toContain('check_violation');
+    expect(contractSql).toContain('SET LOCAL ROLE authenticated');
+    expect(contractSql).toContain(
+      "has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE')"
+    );
   });
 
   it('classifies storefront_brand_settings in both fail-closed merchant audit guards across full history', () => {

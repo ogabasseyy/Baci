@@ -212,11 +212,10 @@ describe('buildLlmsText()', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe(
-      'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400'
+      'no-store, max-age=0, must-revalidate'
     );
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe(
-      'public, s-maxage=86400, stale-while-revalidate=86400'
-    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('vary')).toBe('Accept');
     expect(body).toContain('# Ogabassey');
     expect(body).toContain('https://ogabassey.com/sitemap.xml');
@@ -260,10 +259,31 @@ describe('buildLlmsText()', () => {
     const body = await response.text();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('vary')).toBe('Accept');
     expect(body).toContain('# Acme Fashion');
     expect(body).toContain('support@acmefashion.example');
     expect(body).not.toContain('founder@personal.example');
     expect(body).not.toContain('/repairs');
+  });
+
+  it('retains public CDN caching for platform-admin llms.txt on usebaci.com', async () => {
+    const response = await createLlmsResponse(
+      new Request('https://usebaci.com/llms.txt', {
+        headers: { host: 'usebaci.com' },
+      }),
+      false
+    );
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe(
+      'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400'
+    );
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe(
+      'public, s-maxage=86400, stale-while-revalidate=86400'
+    );
   });
 });

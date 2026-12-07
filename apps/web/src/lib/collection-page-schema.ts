@@ -8,8 +8,8 @@ import { generateMetaDescription } from './meta-description';
 import { normalizeOgabasseyCdnImageUrl } from './ogabassey-cdn-image-url';
 import { getProductUrl } from './product-url';
 import { escapeHtml } from './sanitize-core';
+import { normalizeSeoCurrencyPrice } from './storefront-currency-price';
 import { buildCollectionPageEntityIdentity } from './storefront-entity-id';
-import { normalizeSeoCurrencyPrice } from './storefront-product-price-seo';
 import type { MerchantTrustProfile } from './storefront-trust/merchant-trust-profile-types';
 import { productManufacturerIdentifiers } from './variant-product-identifiers';
 

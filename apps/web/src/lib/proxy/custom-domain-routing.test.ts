@@ -312,6 +312,22 @@ describe('custom-domain routing', () => {
     expect(new URL(returnsRewrite).pathname).toBe('/ogabassey.com/returns');
     expect(returnsRewrite).not.toContain('/api/llm/');
 
+    const paginatedCategoryRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/smartphones?page=2', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/smartphones',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['smartphones'] }
+    );
+    const paginatedRewrite =
+      paginatedCategoryRes.headers.get('x-middleware-rewrite') ?? '';
+    expect(new URL(paginatedRewrite).pathname).toBe(
+      '/ogabassey.com/smartphones'
+    );
+    expect(paginatedRewrite).not.toContain('/api/llm/');
+
     const htmlRes = await runCustomDomainRouting(
       new NextRequest('https://ogabassey.com/about', {
         headers: { accept: 'text/html' },

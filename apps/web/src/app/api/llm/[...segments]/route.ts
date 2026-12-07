@@ -39,6 +39,10 @@ function unavailable() {
   return unavailableMarkdownResponse('# Temporarily Unavailable\n');
 }
 
+function storefrontMarkdown(body: string) {
+  return markdownResponse(body, { noStore: true });
+}
+
 /**
  * Unified LLM markdown endpoint.
  *
@@ -104,7 +108,7 @@ async function handleLlmRequest(
 
   // 1 segment: /api/llm/[slug] → storefront home
   if (segments.length === 1) {
-    return markdownResponse(buildStorefrontHomeMarkdown(merchant, origin));
+    return storefrontMarkdown(buildStorefrontHomeMarkdown(merchant, origin));
   }
 
   const page = segments[1];
@@ -113,7 +117,9 @@ async function handleLlmRequest(
   if (segments.length === 2) {
     switch (page) {
       case 'about':
-        return markdownResponse(buildStorefrontAboutMarkdown(merchant, origin));
+        return storefrontMarkdown(
+          buildStorefrontAboutMarkdown(merchant, origin)
+        );
 
       case 'contact':
         if (
@@ -122,19 +128,19 @@ async function handleLlmRequest(
           !merchant.support_phone?.trim()
         )
           return notFound();
-        return markdownResponse(
+        return storefrontMarkdown(
           buildStorefrontContactMarkdown(merchant, origin)
         );
 
       case 'faq': {
-        return markdownResponse(buildStorefrontFaqMarkdown(merchant, origin));
+        return storefrontMarkdown(buildStorefrontFaqMarkdown(merchant, origin));
       }
 
       case 'blog': {
         const data = await getCachedBlogListing(slug);
         const publicPosts = data ? filterPublicBlogPosts(data.posts) : [];
         if (!data || publicPosts.length === 0) return notFound();
-        return markdownResponse(
+        return storefrontMarkdown(
           buildBlogIndexMarkdown(
             data.merchant,
             origin,
@@ -173,7 +179,7 @@ async function handleLlmRequest(
     if (section === 'blog') {
       const data = await getCachedBlogPost(slug, item);
       if (!data) return notFound();
-      return markdownResponse(
+      return storefrontMarkdown(
         buildBlogPostMarkdown(data.merchant, origin, data.post)
       );
     }
@@ -181,7 +187,7 @@ async function handleLlmRequest(
     // section = category, item = product slug
     const product = await getCachedProductWithDetails(merchant.id, item);
     if (!product) return notFound();
-    return markdownResponse(buildProductMarkdown(merchant, origin, product));
+    return storefrontMarkdown(buildProductMarkdown(merchant, origin, product));
   }
 
   return notFound();
@@ -197,7 +203,7 @@ async function serveCategoryMarkdown(
   if (!data || !Array.isArray(data.products) || data.products.length === 0) {
     return notFound();
   }
-  return markdownResponse(
+  return storefrontMarkdown(
     buildCategoryMarkdown(merchant, origin, category, data)
   );
 }

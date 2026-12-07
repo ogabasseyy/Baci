@@ -169,7 +169,7 @@ async function runCustomDomainRoutingInternal(
   }
   const negotiatesMarkdown =
     isMarkdownNegotiableRequest(request, pathname) &&
-    isStorefrontMarkdownNegotiablePath(pathname);
+    isStorefrontMarkdownNegotiablePath(pathname, request.nextUrl.searchParams);
   if (
     (pathname.endsWith('.md') || negotiatesMarkdown) &&
     (domainMerchantSlug || negotiatesMarkdown)

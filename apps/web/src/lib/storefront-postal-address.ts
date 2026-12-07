@@ -15,6 +15,53 @@ const TRAILING_NUMERIC_POSTAL = /^(.+?)\s+(\d{4,10}(?:-\d{4})?)$/;
 const TRAILING_ALPHANUMERIC_POSTAL =
   /^(.+?)\s+([A-Z]{1,2}\d[A-Z\d]?\s?\d[A-Z]{2})$/i;
 
+/**
+ * Common subnational state/province abbreviations that collide with ISO-2
+ * country codes (for example US `CA`/`DE`/`GA`/`IN` vs Canada/Germany/Gabon/
+ * India, or AU `SA` vs Saudi Arabia). Checked against the supplied fallback
+ * country before interpreting a trailing segment as an explicit country.
+ */
+const SUBNATIONAL_REGION_CODES_BY_COUNTRY: Readonly<
+  Record<string, ReadonlySet<string>>
+> = {
+  US: new Set(
+    'AL AK AZ AR CA CO CT DE FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY DC PR VI GU AS MP'.split(
+      ' '
+    )
+  ),
+  CA: new Set('AB BC MB NB NL NS NT NU ON PE QC SK YT'.split(' ')),
+  AU: new Set('ACT NSW NT QLD SA TAS VIC WA'.split(' ')),
+  BR: new Set(
+    'AC AL AP AM BA CE DF ES GO MA MT MS MG PA PB PR PE PI RJ RN RS RO RR SC SP SE TO'.split(
+      ' '
+    )
+  ),
+};
+
+function isFallbackCountryRegionAbbreviation(
+  segment: string,
+  fallbackCountryCode: string | null,
+  previousSegment?: string
+): boolean {
+  if (!fallbackCountryCode) {
+    return false;
+  }
+
+  const regions = SUBNATIONAL_REGION_CODES_BY_COUNTRY[fallbackCountryCode];
+  if (!regions?.has(segment.trim().toUpperCase())) {
+    return false;
+  }
+
+  // If the preceding segment already carries a postal code (e.g.
+  // "123 Main St, Toronto, ON M5H 2N2, CA"), treat the trailing segment as an
+  // explicit country rather than a state/province abbreviation.
+  if (previousSegment && splitRegionAndPostal(previousSegment).postalCode) {
+    return false;
+  }
+
+  return true;
+}
+
 function normalizeText(value: string | null | undefined): string | undefined {
   const trimmed = value?.trim();
   return trimmed ? trimmed : undefined;
@@ -87,10 +134,19 @@ export function parseBusinessAddress(
     return undefined;
   }
 
+  const normalizedFallbackCountry = normalizeCountryCode(fallbackCountry);
+
   let parsedCountry: string | undefined;
   if (parts.length >= 2) {
     const lastPart = parts[parts.length - 1];
-    const resolvedCountry = normalizeCountryCode(lastPart);
+    const previousPart = parts[parts.length - 2];
+    const resolvedCountry = isFallbackCountryRegionAbbreviation(
+      lastPart,
+      normalizedFallbackCountry,
+      previousPart
+    )
+      ? null
+      : normalizeCountryCode(lastPart);
     if (resolvedCountry) {
       parsedCountry = resolvedCountry;
       parts.pop();

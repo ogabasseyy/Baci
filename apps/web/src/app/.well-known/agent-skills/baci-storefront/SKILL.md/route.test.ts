@@ -60,8 +60,9 @@ describe('GET /.well-known/agent-skills/baci-storefront/SKILL.md', () => {
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('text/markdown');
     expect(response.headers.get('cache-control')).toBe(
-      'public, max-age=3600, s-maxage=3600'
+      'no-store, max-age=0, must-revalidate'
     );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('vary')).toBe('Accept');
     expect(response.headers.get('x-robots-tag')).toBe('noarchive');

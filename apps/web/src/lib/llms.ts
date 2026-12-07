@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import {
   PLATFORM_AUTH_LINKS,
   PLATFORM_OPTIONAL_LINKS,
@@ -153,17 +154,26 @@ export async function createLlmsResponse(
 
   const negotiatesMarkdown =
     full && (request.headers.get('accept')?.includes('text/markdown') ?? false);
+  const cacheHeaders: Record<string, string> =
+    surface === 'merchant-storefront'
+      ? { ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS }
+      : negotiatesMarkdown
+        ? {
+            'Cache-Control': 'private, no-store',
+            'CDN-Cache-Control': 'no-store',
+            'Vercel-CDN-Cache-Control': 'no-store',
+          }
+        : {
+            'Cache-Control': CACHE_CONTROL,
+            'Vercel-CDN-Cache-Control': VERCEL_CDN_CACHE_CONTROL,
+          };
 
   return new NextResponse(body, {
     status: 200,
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
-      'Cache-Control': negotiatesMarkdown ? 'private, no-store' : CACHE_CONTROL,
-      'Vercel-CDN-Cache-Control': negotiatesMarkdown
-        ? 'no-store'
-        : VERCEL_CDN_CACHE_CONTROL,
+      ...cacheHeaders,
       Vary: 'Accept',
-      ...(negotiatesMarkdown && { 'CDN-Cache-Control': 'no-store' }),
       'X-Robots-Tag': 'noarchive',
     },
   });

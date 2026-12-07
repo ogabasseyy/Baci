@@ -1,19 +1,31 @@
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
+
 const CACHE_CONTROL = 'public, max-age=3600, s-maxage=3600';
 
-function createMarkdownResponse(body: string): Response {
+function createMarkdownResponse(
+  body: string,
+  options?: { noStore?: boolean }
+): Response {
+  const cacheHeaders = options?.noStore
+    ? AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS
+    : { 'Cache-Control': CACHE_CONTROL };
+
   return new Response(body, {
     status: 200,
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
-      'Cache-Control': CACHE_CONTROL,
+      ...cacheHeaders,
       Vary: 'Accept',
       'X-Robots-Tag': 'noarchive',
     },
   });
 }
 
-export function markdownResponse(body: string): Response {
-  return createMarkdownResponse(body);
+export function markdownResponse(
+  body: string,
+  options?: { noStore?: boolean }
+): Response {
+  return createMarkdownResponse(body, options);
 }
 
 export function notFoundMarkdownResponse(message: string): Response {

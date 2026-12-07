@@ -110,16 +110,35 @@ describe('storefront-brand-settings resolver', () => {
   });
 
   describe('AI discovery settings', () => {
-    it('defaults allow_agent_discovery to true and respects explicit false', () => {
+    it('defaults allow_agent_discovery to true, blocks unpublished merchants, and respects explicit false', () => {
       expect(isStorefrontAgentDiscoveryAllowed(null)).toBe(true);
       expect(
         isStorefrontAgentDiscoveryAllowed({ storefront_brand_settings: {} })
       ).toBe(true);
       expect(
         isStorefrontAgentDiscoveryAllowed({
+          is_published: false,
+          storefront_brand_settings: null,
+        })
+      ).toBe(false);
+      expect(
+        isStorefrontAgentDiscoveryAllowed({
+          is_published: null,
+          storefront_brand_settings: null,
+        })
+      ).toBe(false);
+      expect(
+        isStorefrontAgentDiscoveryAllowed({
+          is_published: true,
           storefront_brand_settings: { allow_agent_discovery: false },
         })
       ).toBe(false);
+      expect(
+        isStorefrontAgentDiscoveryAllowed({
+          is_published: true,
+          storefront_brand_settings: { allow_agent_discovery: true },
+        })
+      ).toBe(true);
     });
 
     it('returns trimmed llms_summary when configured', () => {

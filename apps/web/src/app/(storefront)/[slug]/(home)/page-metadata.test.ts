@@ -324,4 +324,30 @@ describe('storefront homepage metadata', () => {
       'Official Online Store'
     );
   });
+
+  it('caps the category fallback homepage title at 60 characters when business name and category overflow', async () => {
+    mockGetStorefrontNavigationCategories.mockResolvedValueOnce([
+      { name: 'Refurbished Enterprise Workstations', slug: 'workstations' },
+    ]);
+    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce({
+      ...baseMerchant,
+      id: 'merchant-long',
+      business_name: 'Victoria Island Premium Electronics Depot',
+      custom_domain: 'viped.example.com',
+      site_title: '',
+      site_tagline: '',
+      slug: 'viped',
+    } as unknown as Awaited<ReturnType<typeof getRequestScopedMerchant>>);
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'viped' }),
+    });
+
+    expect(metadata.title).toEqual({
+      absolute: 'Victoria Island Premium Electronics Depot',
+    });
+    expect(
+      (metadata.title as { absolute: string }).absolute.length
+    ).toBeLessThanOrEqual(60);
+  });
 });

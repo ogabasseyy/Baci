@@ -194,7 +194,10 @@ async function runSubdomainRoutingInternal(
   if (
     pathname.endsWith('.md') ||
     (isMarkdownNegotiableRequest(request, pathname) &&
-      isStorefrontMarkdownNegotiablePath(pathname))
+      isStorefrontMarkdownNegotiablePath(
+        pathname,
+        request.nextUrl.searchParams
+      ))
   ) {
     const headers = buildProxyRequestHeaders(request);
     headers.set('x-merchant-slug', subdomain);

@@ -78,8 +78,9 @@ DECLARE
   v_published jsonb;
   v_unpublished jsonb;
 BEGIN
-  IF has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
-    RAISE EXCEPTION 'anon must not hold direct SELECT privilege on storefront_brand_settings';
+  IF has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'SELECT')
+    OR has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'UPDATE') THEN
+    RAISE EXCEPTION 'anon must not hold direct SELECT or UPDATE privilege on storefront_brand_settings';
   END IF;
 
   BEGIN
@@ -116,5 +117,50 @@ BEGIN
     RAISE EXCEPTION 'unpublished cached merchant RPC must redact storefront_brand_settings to null: %', v_cached_unpublished;
   END IF;
 END $cached_rpc_redaction_test$;
+
+-- 4. Verify authenticated role holds direct SELECT + UPDATE on storefront_brand_settings
+--    without granting any extra privileges inside the test, and that CHECK holds on writes.
+CREATE POLICY zz_test_brand_settings_authed_update ON public.merchants
+  FOR ALL TO authenticated
+  USING (id = '9b9b9b9b-0000-4000-8000-000000000001')
+  WITH CHECK (id = '9b9b9b9b-0000-4000-8000-000000000001');
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+
+DO $authenticated_update_tests$
+DECLARE
+  v_updated jsonb;
+BEGIN
+  IF NOT has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT')
+    OR NOT has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE') THEN
+    RAISE EXCEPTION 'authenticated must hold direct SELECT and UPDATE privilege on storefront_brand_settings';
+  END IF;
+
+  UPDATE public.merchants
+     SET storefront_brand_settings = '{"seo_title_separator":"-","assistant_name":"Bola","allow_agent_discovery":false}'::jsonb
+   WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+
+  SELECT storefront_brand_settings INTO v_updated
+    FROM public.merchants
+   WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+
+  IF v_updated ->> 'assistant_name' IS DISTINCT FROM 'Bola'
+    OR (v_updated ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'authenticated UPDATE did not persist storefront_brand_settings: %', v_updated;
+  END IF;
+
+  BEGIN
+    UPDATE public.merchants
+       SET storefront_brand_settings = '{"unknown_key":"bad"}'::jsonb
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'expected invalid authenticated UPDATE to fail CHECK constraint';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END $authenticated_update_tests$;
+
+SET LOCAL ROLE service_role;
+DROP POLICY zz_test_brand_settings_authed_update ON public.merchants;
 
 ROLLBACK;

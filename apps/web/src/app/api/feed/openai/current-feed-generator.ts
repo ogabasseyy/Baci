@@ -11,7 +11,7 @@ import {
   getStorefrontAgentAvailability,
 } from '@/lib/storefront-agent-availability';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
-import { normalizeSeoCurrencyPrice } from '@/lib/storefront-product-price-seo';
+import { normalizeSeoCurrencyPrice } from '@/lib/storefront-currency-price';
 import type { ImageManifestMap } from '../google-merchant/feed-builder';
 import { PRODUCT_DESCRIPTION_MAX_LENGTH } from './feed-constants';
 import type { OpenAIFeedVariant } from './feed-data';

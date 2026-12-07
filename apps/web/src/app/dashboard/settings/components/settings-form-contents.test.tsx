@@ -47,15 +47,28 @@ vi.mock('./social-media-card', () => ({
   }) => {
     lastSocialCardSyncState.current = syncState;
     return (
-      <button
-        type="button"
-        onClick={() => {
-          onSocialMediaChange({ twitter: '@newer-draft' });
-          void onMerchantMutationSaved(merchantId);
-        }}
-      >
-        Edit social links
-      </button>
+      <>
+        <button
+          type="button"
+          onClick={() => {
+            onSocialMediaChange({ twitter: '@newer-draft' });
+            void onMerchantMutationSaved(merchantId);
+          }}
+        >
+          Edit social links
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            onSocialMediaChange({
+              twitter: '@old-handle',
+              instagram: '@newer-ig',
+            });
+          }}
+        >
+          Edit Instagram link
+        </button>
+      </>
     );
   },
 }));
@@ -482,5 +495,116 @@ describe('SettingsFormContents', () => {
         '12 Marina Road'
       );
     });
+  });
+
+  it('does not overwrite a SocialMediaCard Twitter edit made while Save Changes is in flight', async () => {
+    lastSocialCardSyncState.current = undefined;
+    let resolveSave!: (value: Record<string, unknown>) => void;
+    saveSettings.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        })
+    );
+
+    render(
+      <SettingsFormContents
+        initialMerchant={{
+          ...merchant,
+          social_media: { twitter: '@old-handle', instagram: '@existing-ig' },
+        }}
+        initialBlogEnabled={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
+
+    // Edit Twitter inside SocialMediaCard while Save Changes is still in flight.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit social links' }));
+
+    resolveSave({
+      heroSaved: false,
+      profileSaved: false,
+      socialSaved: true,
+      snapshot: {
+        business_name: 'Merchant A',
+        country: 'NG',
+        phone: '',
+        site_description: '',
+        social_media: {
+          twitter: '@stale-saved-handle',
+          instagram: '@existing-ig',
+        },
+        social_media_twitter: '@stale-saved-handle',
+        support_email: '',
+        support_phone: '',
+        updated_at: '2026-08-05T12:00:00.000Z',
+      },
+    });
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(lastSocialCardSyncState.current).toBeUndefined();
+  });
+
+  it('syncs saved Twitter in twitter-only mode when only Instagram changed while Save Changes was in flight', async () => {
+    lastSocialCardSyncState.current = undefined;
+    let resolveSave!: (value: Record<string, unknown>) => void;
+    saveSettings.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveSave = resolve;
+        })
+    );
+
+    render(
+      <SettingsFormContents
+        initialMerchant={{
+          ...merchant,
+          social_media: { twitter: '@old-handle', instagram: '@existing-ig' },
+        }}
+        initialBlogEnabled={false}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
+
+    // Edit Instagram (leaving Twitter untouched) while Save Changes is in flight.
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Edit Instagram link' })
+    );
+
+    resolveSave({
+      heroSaved: false,
+      profileSaved: false,
+      socialSaved: true,
+      snapshot: {
+        business_name: 'Merchant A',
+        country: 'NG',
+        phone: '',
+        site_description: '',
+        social_media: {
+          twitter: '@fresh-saved-handle',
+          instagram: '@existing-ig',
+        },
+        social_media_twitter: '@fresh-saved-handle',
+        support_email: '',
+        support_phone: '',
+        updated_at: '2026-08-05T12:01:00.000Z',
+      },
+    });
+
+    await waitFor(() =>
+      expect(lastSocialCardSyncState.current).toEqual({
+        mode: 'twitter-only',
+        values: {
+          twitter: '@fresh-saved-handle',
+          instagram: '@existing-ig',
+        },
+        version: 1,
+      })
+    );
   });
 });

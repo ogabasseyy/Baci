@@ -61,8 +61,9 @@ BEGIN
   END IF;
 END $constraint$;
 
--- Direct column read for `authenticated` only; anon uses published snapshot RPCs.
-GRANT SELECT (storefront_brand_settings) ON TABLE public.merchants TO authenticated;
+-- Direct column read/write for `authenticated` only; anon uses published snapshot RPCs.
+GRANT SELECT (storefront_brand_settings), UPDATE (storefront_brand_settings)
+  ON TABLE public.merchants TO authenticated;
 
 -- Classify `storefront_brand_settings` in both fail-closed merchant audit guards.
 DO $audit_guards$
@@ -261,11 +262,13 @@ DECLARE
     pg_catalog.to_regprocedure('public.update_merchant_identity_settings(uuid,jsonb,timestamptz)')
   );
 BEGIN
-  IF pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
-    RAISE EXCEPTION 'post-apply security contract failed: anon must not directly select storefront_brand_settings';
+  IF pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'SELECT')
+    OR pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'UPDATE') THEN
+    RAISE EXCEPTION 'post-apply security contract failed: anon must not directly access storefront_brand_settings';
   END IF;
-  IF NOT pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
-    RAISE EXCEPTION 'post-apply security contract failed: authenticated missing select on storefront_brand_settings';
+  IF NOT pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT')
+    OR NOT pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE') THEN
+    RAISE EXCEPTION 'post-apply security contract failed: authenticated missing select/update on storefront_brand_settings';
   END IF;
   FOREACH v_proc IN ARRAY ARRAY[
     'private.assert_merchant_identity_schema_classified_v2()',

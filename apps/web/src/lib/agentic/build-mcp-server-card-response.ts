@@ -1,8 +1,6 @@
 import { NextResponse } from 'next/server';
-import {
-  AGENT_READINESS_CACHE_CONTROL,
-  BACI_MCP_SERVER_URL,
-} from '@/config/agent-readiness';
+import { BACI_MCP_SERVER_URL } from '@/config/agent-readiness';
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { PUBLIC_MCP_TOOLS } from '@/config/mcp-server-card-tools';
 import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import {
@@ -79,8 +77,7 @@ export async function createMcpServerCardResponse(
     },
     {
       headers: {
-        'Cache-Control': AGENT_READINESS_CACHE_CONTROL,
-        'Vercel-CDN-Cache-Control': 'no-store',
+        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
       },
     }
   );

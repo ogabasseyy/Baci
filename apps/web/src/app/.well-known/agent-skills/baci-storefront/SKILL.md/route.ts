@@ -1,7 +1,5 @@
-import {
-  AGENT_READINESS_CACHE_CONTROL,
-  buildAgentSkillMarkdown,
-} from '@/config/agent-readiness';
+import { buildAgentSkillMarkdown } from '@/config/agent-readiness';
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
@@ -42,8 +40,7 @@ export async function GET(request: Request): Promise<Response> {
       status: 200,
       headers: {
         'Content-Type': 'text/markdown; charset=utf-8',
-        'Cache-Control': AGENT_READINESS_CACHE_CONTROL,
-        'Vercel-CDN-Cache-Control': 'no-store',
+        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
         Vary: 'Accept',
         'X-Robots-Tag': 'noarchive',
       },

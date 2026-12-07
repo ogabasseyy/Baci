@@ -268,6 +268,74 @@ describe('cross-pillar storefront_brand_settings integration', () => {
     }
   });
 
+  it('blocks unpublished merchants with redacted brand settings and serves 200 discovery routes with no-store', async () => {
+    const req = (path: string) =>
+      new Request(`https://kanotech.example${path}`, {
+        headers: { host: 'kanotech.example' },
+      });
+
+    // Unpublished merchants have storefront_brand_settings redacted to null by
+    // snapshot normalization — they must still be blocked across all discovery routes.
+    vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
+      hostname: 'kanotech.example',
+      isOgabasseyHost: false,
+      isStorefrontHost: true,
+      lookupFailed: false,
+      merchant: createMerchant({
+        is_published: false,
+        storefront_brand_settings: null,
+      }),
+    });
+
+    for (const response of [
+      await createLlmsResponse(req('/llms.txt'), false),
+      await getOpenApi(req('/openapi.json')),
+      await getAuthMd(req('/auth.md')),
+      await getMcpServerCard(req('/.well-known/mcp/server-card.json')),
+      await getAgentSkillsIndex(req('/.well-known/agent-skills/index.json')),
+      await getAgentSkillMarkdown(
+        req('/.well-known/agent-skills/baci-storefront/SKILL.md')
+      ),
+      await getOAuthProtectedResource(
+        req('/.well-known/oauth-protected-resource')
+      ),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+    }
+
+    // Published, opted-in storefronts must never be publicly CDN-cached so
+    // toggling allow_agent_discovery: false takes effect immediately.
+    vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
+      hostname: 'kanotech.example',
+      isOgabasseyHost: false,
+      isStorefrontHost: true,
+      lookupFailed: false,
+      merchant: createMerchant({
+        is_published: true,
+        storefront_brand_settings: { allow_agent_discovery: true },
+      }),
+    });
+
+    for (const response of [
+      await createLlmsResponse(req('/llms.txt'), false),
+      await getAuthMd(req('/auth.md')),
+      await getAgentSkillsIndex(req('/.well-known/agent-skills/index.json')),
+      await getAgentSkillMarkdown(
+        req('/.well-known/agent-skills/baci-storefront/SKILL.md')
+      ),
+      await getOAuthProtectedResource(
+        req('/.well-known/oauth-protected-resource')
+      ),
+    ]) {
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toContain('no-store');
+      expect(response.headers.get('Cache-Control')).not.toContain('public');
+      expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
+    }
+  });
+
   it('does not leak Lagos address onto third-party merchants using the Ogabassey template', () => {
     const thirdParty = createMerchant({
       slug: 'london-gadgets',

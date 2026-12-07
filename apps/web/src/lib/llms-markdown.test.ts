@@ -38,7 +38,7 @@ describe('markdown failure responses', () => {
     expect(response.headers.get('Vary')).toBe('Accept');
   });
 
-  it('emits Vary: Accept on successful markdown responses', () => {
+  it('emits Vary: Accept on successful markdown responses and supports noStore for tenant mirrors', () => {
     const response = markdownResponse('# Home\n');
 
     expect(response.status).toBe(200);
@@ -46,6 +46,15 @@ describe('markdown failure responses', () => {
       'text/markdown; charset=utf-8'
     );
     expect(response.headers.get('Vary')).toBe('Accept');
+
+    const tenantResponse = markdownResponse('# Store\n', { noStore: true });
+    expect(tenantResponse.headers.get('Cache-Control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(tenantResponse.headers.get('CDN-Cache-Control')).toBe('no-store');
+    expect(tenantResponse.headers.get('Vercel-CDN-Cache-Control')).toBe(
+      'no-store'
+    );
   });
 });
 

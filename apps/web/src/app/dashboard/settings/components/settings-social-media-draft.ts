@@ -41,11 +41,13 @@ export function buildNextSocialMediaSyncState({
   savedSocialMedia,
   savedTwitter,
   socialUnchangedDuringSave,
+  twitterUnchangedDuringSave = true,
 }: {
   previousVersion: number;
   savedSocialMedia?: Record<string, string>;
   savedTwitter?: string;
   socialUnchangedDuringSave: boolean;
+  twitterUnchangedDuringSave?: boolean;
 }): {
   mode: 'replace' | 'twitter-only';
   values: Record<string, string>;
@@ -55,11 +57,21 @@ export function buildNextSocialMediaSyncState({
   if (!hasFullSocialSnapshot && savedTwitter === undefined) {
     return null;
   }
+  if (hasFullSocialSnapshot && socialUnchangedDuringSave) {
+    return {
+      mode: 'replace',
+      values: {
+        ...savedSocialMedia,
+        ...(savedTwitter !== undefined ? { twitter: savedTwitter } : {}),
+      },
+      version: previousVersion + 1,
+    };
+  }
+  if (!twitterUnchangedDuringSave) {
+    return null;
+  }
   return {
-    mode:
-      hasFullSocialSnapshot && socialUnchangedDuringSave
-        ? 'replace'
-        : 'twitter-only',
+    mode: 'twitter-only',
     values: {
       ...(savedSocialMedia ?? {}),
       ...(savedTwitter !== undefined ? { twitter: savedTwitter } : {}),

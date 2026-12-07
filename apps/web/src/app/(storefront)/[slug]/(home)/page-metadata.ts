@@ -47,6 +47,20 @@ function formatCategoryList(names: string[]): string {
   return `${names.slice(0, -1).join(', ')} & ${names[names.length - 1]}`;
 }
 
+function truncateHomeTitleAtWordBoundary(
+  value: string,
+  maxLength: number
+): string {
+  if (value.length <= maxLength) {
+    return value;
+  }
+  const clipped = value.slice(0, maxLength).trimEnd();
+  const lastSpace = clipped.lastIndexOf(' ');
+  return lastSpace > Math.floor(maxLength * 0.5)
+    ? clipped.slice(0, lastSpace).trimEnd()
+    : clipped;
+}
+
 /**
  * Resolves a non-generic multi-tenant storefront homepage title:
  * 1. Authored `site_title` (excluding legacy `"Official Online Store"` boilerplate)
@@ -105,7 +119,10 @@ export function buildGenericStorefrontHomeTitle(input: {
         return candidate;
       }
     }
-    return `${businessName} ${separator} Shop ${topCategories[0]}`;
+    return truncateHomeTitleAtWordBoundary(
+      businessName,
+      STOREFRONT_HOME_TITLE_MAX_LENGTH
+    );
   }
 
   return businessName || 'Online Store';

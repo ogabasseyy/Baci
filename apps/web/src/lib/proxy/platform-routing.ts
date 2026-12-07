@@ -163,7 +163,9 @@ export async function runPlatformRoutingStage(
       !PLATFORM_ROOT_ROUTE_SEGMENTS.has(slug.toLowerCase())
     ) {
       const rest = pathname.slice(`/${slug}`.length) || '/';
-      if (!isStorefrontMarkdownNegotiablePath(rest)) {
+      if (
+        !isStorefrontMarkdownNegotiablePath(rest, request.nextUrl.searchParams)
+      ) {
         return null;
       }
       const aliasRedirect = await resolveRetiredSlugRedirect(

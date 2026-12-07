@@ -84,6 +84,14 @@ export async function bundleDispatchHarness(): Promise<string> {
                 'console.log("hydrated");',
                 { httpMetadata: { contentType: 'application/javascript' } }
               );
+              if (request.method === 'POST') {
+                const objects = await request.json();
+                for (const [k, v] of Object.entries(objects)) {
+                  await env.RELEASE_ASSETS.put(k, JSON.stringify(v), {
+                    httpMetadata: { contentType: 'application/json' },
+                  });
+                }
+              }
               return new Response('seeded', { status: 200 });
             }
             const fakeNamespace = {

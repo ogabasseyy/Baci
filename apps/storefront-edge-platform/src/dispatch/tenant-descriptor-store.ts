@@ -25,35 +25,9 @@ async function readDescriptorKey(
 export async function resolveTenantDescriptor(
   env: {
     RELEASE_ASSETS: DescriptorBucketLike;
-    TENANT_MANIFEST_JSON?: string;
   },
   lookup: StorefrontHostLookup
 ): Promise<TenantEdgeDescriptor | null> {
-  if (env.TENANT_MANIFEST_JSON) {
-    try {
-      const parsed = JSON.parse(env.TENANT_MANIFEST_JSON) as Record<
-        string,
-        unknown
-      >;
-      const key =
-        lookup.hostKind === 'custom-domain' ? lookup.hostname : lookup.slug;
-      const rawEntry = parsed[key];
-      const normalizedEntry =
-        lookup.hostKind === 'custom-domain' &&
-        rawEntry &&
-        typeof rawEntry === 'object' &&
-        !Array.isArray(rawEntry) &&
-        (rawEntry as { customDomain?: unknown }).customDomain == null
-          ? { ...(rawEntry as Record<string, unknown>), customDomain: key }
-          : rawEntry;
-      return verifyDescriptorMatchesHost(
-        validateTenantEdgeDescriptor(normalizedEntry),
-        lookup
-      );
-    } catch {
-      return null;
-    }
-  }
   if (lookup.hostKind === 'preview') {
     if (!lookup.previewBuildPrefix) return null;
     const prevKey = `routing/previews/hosts/${lookup.previewHostLabel}.json`;

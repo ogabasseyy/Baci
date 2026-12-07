@@ -103,27 +103,27 @@ describe('tenant-routing', () => {
       )
     ).rejects.toThrow('R2 outage');
 
-    // Defaults customDomain from manifest key for custom-domain entries in TENANT_MANIFEST_JSON
-    const manifestCustom = await resolveTenantDescriptor(
-      {
-        RELEASE_ASSETS: {
-          async get() {
-            return null;
+    // Rejects non-versioned preview hosts fail-closed without touching R2
+    const r2Calls: string[] = [];
+    expect(
+      await resolveTenantDescriptor(
+        {
+          RELEASE_ASSETS: {
+            async get(key) {
+              r2Calls.push(key);
+              return null;
+            },
           },
         },
-        TENANT_MANIFEST_JSON: JSON.stringify({
-          'shop.orbit.example': {
-            merchantId: '11111111-1111-4111-8111-111111111111',
-            merchantSlug: 'orbit-gadgets',
-            scriptName: 'storefront_orbit_1',
-            buildDigest: 'a'.repeat(64),
-            claimedRoutes: ['/'],
-          },
-        }),
-      },
-      { hostKind: 'custom-domain', hostname: 'shop.orbit.example' }
-    );
-    expect(manifestCustom?.customDomain).toBe('shop.orbit.example');
+        {
+          hostKind: 'preview',
+          slug: 'orbit-gadgets',
+          previewBuildPrefix: null,
+          previewHostLabel: 'orbit-gadgets',
+        }
+      )
+    ).toBeNull();
+    expect(r2Calls).toEqual([]);
 
     // Preview TTL rejects expired preview descriptors and malformed previewExpiresAt timestamps
     expect(

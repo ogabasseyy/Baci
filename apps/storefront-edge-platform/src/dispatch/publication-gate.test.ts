@@ -243,6 +243,46 @@ describe('verifyProductionEdgeServingState', () => {
         })
       ).toEqual({ state: 'unpublished' });
       expect(fetchSpy).toHaveBeenCalledTimes(2);
+
+      // Fail-closed revocation guarantee: when an active Cache API entry expires (>5s) and Supabase RPC fails, returns 'unavailable' (502) rather than serving expired cached authority
+      vi.setSystemTime(new Date('2026-12-07T12:00:12.000Z'));
+      fetchSpy
+        .mockResolvedValueOnce(
+          Response.json([
+            { custom_domain: 'orbit.example', edge_enabled: true },
+          ])
+        )
+        .mockResolvedValueOnce(new Response('bad gateway', { status: 503 }))
+        .mockRejectedValueOnce(new Error('network timeout'));
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: TENANT,
+          lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'active' });
+
+      vi.setSystemTime(new Date('2026-12-07T12:00:18.000Z'));
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: TENANT,
+          lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'unavailable' });
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: TENANT,
+          lookup: { hostKind: 'isolated', slug: 'orbit-gadgets' },
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'unavailable' });
     } finally {
       vi.unstubAllGlobals();
       vi.useRealTimers();

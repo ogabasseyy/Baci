@@ -31,7 +31,6 @@ import {
 } from './tenant-routing';
 
 export interface DispatchExtendedEnv extends Env {
-  TENANT_MANIFEST_JSON?: string;
   EDGE_PROXY_SHARED_SECRET?: string;
   SUPABASE_ANON_KEY?: string;
 }

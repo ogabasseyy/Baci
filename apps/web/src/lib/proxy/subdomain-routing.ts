@@ -160,9 +160,10 @@ async function runSubdomainRoutingInternal(
       getCustomDomainForSlug(subdomain),
       getEdgeStorefrontRoutingForSlug(subdomain),
     ]);
-    const effectiveDomain = edgeRouting.edgeEnabled
-      ? edgeRouting.customDomain
-      : (customDomain ?? edgeRouting.customDomain);
+    const effectiveDomain =
+      edgeRouting.edgeEnabled || edgeRouting.lookupFailed
+        ? edgeRouting.customDomain
+        : (customDomain ?? edgeRouting.customDomain);
     const terms = buildLegacyTermsAliasRedirectResponse(
       request,
       pathname,

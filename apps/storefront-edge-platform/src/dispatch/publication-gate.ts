@@ -24,11 +24,17 @@ export const EDGE_SERVING_CACHE_TTL_SECONDS = 5;
 
 /**
  * Enforces database publication and edge-enablement authority on production
- * requests so unpublishing a store via `/api/merchant/publish` or toggling off
- * `custom_storefront_edge_enabled` takes effect on `<slug>.mybaci.store` and
- * custom domains within a bounded `EDGE_SERVING_CACHE_TTL_SECONDS` (5s) per-colo
- * Cache API window without relying solely on R2 descriptor deletion.
- * Always fails closed (`unavailable` -> HTTP 502) if Supabase config is absent.
+ * requests so unpublishing a store via `/api/merchant/publish`, removing a custom
+ * domain, or toggling off `custom_storefront_edge_enabled` takes effect on
+ * `<slug>.mybaci.store` and custom domains within a bounded
+ * `EDGE_SERVING_CACHE_TTL_SECONDS` (5s) per-colo Cache API window without relying
+ * solely on R2 descriptor deletion.
+ *
+ * Accepted availability vs. revocation posture: this gate intentionally fails
+ * closed (`unavailable` -> governed HTTP 502) and NEVER serves expired (`> 5s`)
+ * Cache API entries stale-if-error when Supabase config is absent or the live
+ * `resolve_storefront_edge_routing` RPC fails, ensuring unpublished/suspended
+ * storefronts and released custom domains cannot remain live beyond the 5s window.
  */
 export async function verifyProductionEdgeServingState(options: {
   supabaseUrl?: string;

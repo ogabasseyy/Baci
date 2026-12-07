@@ -9,8 +9,11 @@ import {
 describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
   it('enforces SW tombstone, R2 assets, 7-day Clear-Site-Data 307 redirects, Cookie stripping, True-404, and CSP overwrite', async () => {
     const recentSwitch = new Date(Date.now() - 3_600_000).toISOString();
-    const tenantManifest = JSON.stringify({
-      'orbit-gadgets': {
+    const previewExpiresAt = new Date(Date.now() + 86_400_000).toISOString();
+    const previewPrefix = DIGEST.slice(0, 12);
+    const previewHost = `orbit-gadgets--${previewPrefix}.baci-preview.com`;
+    const seededDescriptors = {
+      'routing/slugs/orbit-gadgets.json': {
         merchantId: MERCHANT_ID,
         merchantSlug: 'orbit-gadgets',
         scriptName: 'storefront_orbit_prod',
@@ -21,7 +24,25 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         },
         edgeSwitchedAt: recentSwitch,
       },
-      'disabled.example': {
+      [`routing/previews/hosts/orbit-gadgets--${previewPrefix}.json`]: {
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        scriptName: 'storefront_orbit_preview',
+        buildDigest: DIGEST,
+        claimedRoutes: ['/', '/products/:slug', '/blog/:postSlug'],
+        previewExpiresAt,
+      },
+      'routing/slugs/disabled-custom.json': {
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'disabled-custom',
+        scriptName: 'storefront_disabled_prod',
+        buildDigest: DIGEST,
+        claimedRoutes: ['/'],
+        customDomain: 'disabled.example',
+        activeDomains: ['disabled.example'],
+        edgeSwitchedAt: null,
+      },
+      'routing/domains/disabled.example.json': {
         merchantId: MERCHANT_ID,
         merchantSlug: 'disabled-custom',
         scriptName: 'storefront_disabled_prod',
@@ -30,7 +51,17 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         customDomain: 'disabled.example',
         edgeSwitchedAt: null,
       },
-      'renamed.example': {
+      'routing/slugs/renamed-old.json': {
+        merchantId: '33333333-3333-4333-8333-333333333333',
+        merchantSlug: 'renamed-old',
+        scriptName: 'storefront_renamed_prod',
+        buildDigest: DIGEST,
+        claimedRoutes: ['/'],
+        customDomain: 'renamed.example',
+        activeDomains: ['renamed.example'],
+        edgeSwitchedAt: null,
+      },
+      'routing/domains/renamed.example.json': {
         merchantId: '33333333-3333-4333-8333-333333333333',
         merchantSlug: 'renamed-old',
         scriptName: 'storefront_renamed_prod',
@@ -39,7 +70,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         customDomain: 'renamed.example',
         edgeSwitchedAt: null,
       },
-    });
+    };
 
     const mf = new Miniflare({
       modules: [
@@ -59,13 +90,17 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         SUPABASE_URL: 'https://placeholder.supabase.co',
         SUPABASE_ANON_KEY: 'anon-test-key',
         EDGE_PROXY_SHARED_SECRET: 's'.repeat(32),
-        TENANT_MANIFEST_JSON: tenantManifest,
       },
     });
 
     try {
       const seedRes = await mf.dispatchFetch(
-        'https://orbit-gadgets.mybaci.store/__test_seed_r2'
+        'https://orbit-gadgets.mybaci.store/__test_seed_r2',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify(seededDescriptors),
+        }
       );
       expect(seedRes.status).toBe(200);
       const swRes = await mf.dispatchFetch(
@@ -81,9 +116,13 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       );
       expect(unknownSwRes.status).toBe(404);
 
-      // Preview hosts also serve the SW unregister tombstone on /sw.js instead of letting User Workers register a SW
+      // Non-versioned preview hosts fail closed with 404; versioned preview hosts serve the SW unregister tombstone on /sw.js
+      const unversionedPreviewRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.baci-preview.com/'
+      );
+      expect(unversionedPreviewRes.status).toBe(404);
       const previewSwRes = await mf.dispatchFetch(
-        'https://orbit-gadgets.baci-preview.com/sw.js'
+        `https://${previewHost}/sw.js`
       );
       expect(previewSwRes.status).toBe(200);
       expect(previewSwRes.headers.get('x-robots-tag')).toBe(
@@ -208,15 +247,12 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         "worker-src 'none'"
       );
 
-      const prevRes = await mf.dispatchFetch(
-        'https://orbit-gadgets.baci-preview.com/',
-        {
-          headers: {
-            'x-supabase-auth-token':
-              'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl',
-          },
-        }
-      );
+      const prevRes = await mf.dispatchFetch(`https://${previewHost}/`, {
+        headers: {
+          'x-supabase-auth-token':
+            'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl',
+        },
+      });
       expect(prevRes.status).toBe(200);
       expect(prevRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
       expect(
@@ -224,7 +260,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
           .supabaseAuthHeader
       ).toBeNull();
       const prevCheckout = await mf.dispatchFetch(
-        'https://orbit-gadgets.baci-preview.com/checkout'
+        `https://${previewHost}/checkout`
       );
       expect(prevCheckout.status).toBe(404);
 

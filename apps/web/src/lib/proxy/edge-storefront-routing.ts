@@ -66,11 +66,10 @@ const DEFAULT_DISABLED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   edgeSwitchedAt: null,
 });
 
-// Never carry forward an expired cached customDomain onto LOOKUP_FAILED_STATE:
-// `subdomain-routing.ts` merges live `getCustomDomainForSlug(subdomain)` (which is
-// actively invalidated on domain removal/change), so a removed domain serves
-// `<slug>.usebaci.com` directly during a 5s RPC outage instead of 307-redirecting
-// to a stale or released hostname.
+// Never carry forward an expired cached customDomain onto LOOKUP_FAILED_STATE, and
+// fail open on `<slug>.usebaci.com` whenever `lookupFailed` is true (even if a caller
+// passes a separately-cached domain from Edge Config / in-memory cache) so a removed or
+// released custom domain never receives storefront traffic during an RPC outage.
 const LOOKUP_FAILED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   edgeEnabled: false,
   customDomain: null,
@@ -235,13 +234,9 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
   }
 
   if (!edgeEnabled) {
-    if (!customDomain) return null;
-    const unknownStatusRedirect = NextResponse.redirect(
-      `https://${customDomain}${pathname}${request.nextUrl.search}`,
-      307
-    );
-    unknownStatusRedirect.headers.set('cache-control', 'private, no-store');
-    return unknownStatusRedirect;
+    // lookupFailed === true: fail open on `<slug>.usebaci.com` rather than redirecting
+    // via a separately-cached customDomain that may have been removed or released.
+    return null;
   }
 
   const targetHost = customDomain || `${subdomain}.${ISOLATED_STORE_ROOT}`;

@@ -174,4 +174,45 @@ describe('subdomain routing', () => {
       spy.mockRestore();
     }
   });
+
+  it('fails open on <slug>.usebaci.com during a routing-RPC outage instead of redirecting via a stale separately-cached custom domain', async () => {
+    vi.mocked(getCustomDomainForSlug).mockResolvedValue(
+      'stale-released.example'
+    );
+    const edgeMod = await import('./edge-storefront-routing');
+    const spy = vi
+      .spyOn(edgeMod, 'getEdgeStorefrontRoutingForSlug')
+      .mockResolvedValue({
+        edgeEnabled: false,
+        customDomain: null,
+        edgeSwitchedAt: null,
+        lookupFailed: true,
+      });
+    try {
+      const response = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/products/phone'),
+        '/products/phone',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(response?.headers.get('location')).toBeNull();
+      expect(response?.headers.get('x-middleware-rewrite')).toContain(
+        'https://shop.usebaci.com/shop.usebaci.com/products/phone'
+      );
+
+      const termsDuringOutage = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/terms-of-service'),
+        '/terms-of-service',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(termsDuringOutage?.headers.get('location')).toBe(
+        'https://shop.usebaci.com/terms'
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

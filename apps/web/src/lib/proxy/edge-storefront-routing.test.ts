@@ -230,7 +230,7 @@ describe('edge-storefront-routing', () => {
     expect(rpc).toHaveBeenCalledTimes(2);
   });
 
-  it('short-caches transient RPC failure (5s) and emits reversible 307 instead of permanent 301', async () => {
+  it('short-caches transient RPC failure (5s) and fails open on <slug>.usebaci.com even when a separate stale customDomain is passed', async () => {
     vi.useFakeTimers();
     process.env.STOREFRONT_EDGE_ROUTING_ENABLED = 'true';
     const rpc = vi
@@ -259,15 +259,12 @@ describe('edge-storefront-routing', () => {
       request: req,
       subdomain: 'orbit',
       pathname: '/products/pro',
-      customDomain: 'orbit.example',
+      customDomain: 'stale-released.example',
       edgeEnabled: failed.edgeEnabled,
       lookupFailed: failed.lookupFailed,
       isMachineOrSitemapPath: false,
     });
-    expect(fallbackRedirect?.status).toBe(307);
-    expect(fallbackRedirect?.headers.get('cache-control')).toBe(
-      'private, no-store'
-    );
+    expect(fallbackRedirect).toBeNull();
 
     vi.advanceTimersByTime(5_001);
     const recovered = await getEdgeStorefrontRoutingForSlug('orbit');

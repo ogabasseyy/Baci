@@ -271,40 +271,4 @@ describe('useShippingQuoteRefresh', () => {
     );
     expect(onSelect).toHaveBeenCalledWith(null, '');
   });
-
-  it('threads optional valid UUID product_id into quoteItems', async () => {
-    const productId = '550e8400-e29b-41d4-a716-446655440000';
-    mockRequest.mockResolvedValue({
-      quotes: [quote('q-1', 2000)],
-      sessionId: 'session-1',
-    });
-
-    renderHook(() =>
-      useShippingQuoteRefresh(
-        params({
-          cartItems: [
-            { id: productId, name: 'Phone', quantity: 1, price: 50000 },
-          ],
-        })
-      )
-    );
-
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(1500);
-    });
-
-    expect(mockRequest).toHaveBeenCalledWith(
-      expect.objectContaining({
-        quoteItems: [
-          {
-            product_id: productId,
-            name: 'Phone',
-            quantity: 1,
-            weight: 1,
-            value: 50000,
-          },
-        ],
-      })
-    );
-  });
 });

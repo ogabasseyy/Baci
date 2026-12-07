@@ -8,6 +8,7 @@ import { SHIPPING_PROVIDER_CODES } from '@/lib/shipping/types';
 import { matchesQuoteItem } from './international-quote-items-match';
 import { OrderShipmentBookingError } from './order-shipment-booking-error';
 import { readPackageDimensionsCm } from './package-dimensions';
+import { productWeightToKg } from './product-weight-to-kg';
 import { survivingShipmentQuantity } from './surviving-shipment-quantity';
 
 export { OrderShipmentBookingError };
@@ -228,14 +229,9 @@ export function quotedShipmentItemWeight(item: {
 }): number | undefined {
   const related = item.product ?? item.products;
   const product = Array.isArray(related) ? related[0] : related;
-  const value = Number(product?.weight_value);
-  if (!Number.isFinite(value) || value <= 0) return undefined;
-  // Match buildOrderGiglQuoteRequest: only kg/g are supported. Unsupported
-  // units (lb/oz/…) fall through to the caller's 1 kg default so booking
-  // comparisons stay aligned with the quoted tariff.
-  const unit = String(product?.weight_unit ?? 'kg').toLowerCase();
-  if (unit !== 'kg' && unit !== 'g') return undefined;
-  return unit === 'g' ? value * 0.001 : value;
+  return (
+    productWeightToKg(product?.weight_value, product?.weight_unit) ?? undefined
+  );
 }
 
 export function toQuoteComparableOrderItems(

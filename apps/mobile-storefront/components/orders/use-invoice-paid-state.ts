@@ -39,6 +39,8 @@ export type GuestInvoicePaymentStatus =
 export interface GuestInvoicePaymentState {
   status: GuestInvoicePaymentStatus;
   payForMeToken: string | null;
+  paymentMethod?: string;
+  paymentStatus?: string;
   /**
    * Whether the status is authoritative yet: true synchronously when no
    * lookup is needed (skipped, non-deferred, or missing identity), and
@@ -78,6 +80,12 @@ export function useGuestInvoicePaidState({
     !!trackingToken;
   const [status, setStatus] = useState<GuestInvoicePaymentStatus>('unpaid');
   const [payForMeToken, setPayForMeToken] = useState<string | null>(null);
+  const [resolvedPaymentMethod, setResolvedPaymentMethod] = useState<
+    string | undefined
+  >(undefined);
+  const [resolvedPaymentStatus, setResolvedPaymentStatus] = useState<
+    string | undefined
+  >(undefined);
   const [lookupSettled, setLookupSettled] = useState(false);
   useEffect(() => {
     // The payment state belongs to one lookup identity: same-route
@@ -87,6 +95,8 @@ export function useGuestInvoicePaidState({
     // (receipt/commercial copy for an unpaid order).
     setStatus('unpaid');
     setPayForMeToken(null);
+    setResolvedPaymentMethod(undefined);
+    setResolvedPaymentStatus(undefined);
     setLookupSettled(false);
     if (!lookupNeeded) {
       return;
@@ -122,6 +132,18 @@ export function useGuestInvoicePaidState({
             return;
           }
           if (order && order.id === orderId) {
+            if (
+              typeof order.payment_method === 'string' &&
+              order.payment_method.trim()
+            ) {
+              setResolvedPaymentMethod(order.payment_method.trim());
+            }
+            if (
+              typeof order.payment_status === 'string' &&
+              order.payment_status.trim()
+            ) {
+              setResolvedPaymentStatus(order.payment_status.trim());
+            }
             if (
               typeof order.pay_for_me_token === 'string' &&
               order.pay_for_me_token
@@ -185,6 +207,8 @@ export function useGuestInvoicePaidState({
   return {
     status,
     payForMeToken,
+    paymentMethod: resolvedPaymentMethod,
+    paymentStatus: resolvedPaymentStatus,
     isResolved: !lookupNeeded || lookupSettled,
   };
 }

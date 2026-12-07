@@ -380,6 +380,111 @@ CREATE TRIGGER trg_guard_pay_for_me_order_insert
   WHEN (NEW.payment_method = 'payforme')
   EXECUTE FUNCTION private.guard_pay_for_me_order_insert();
 
+-- Re-validate downstream payer rail eligibility atomically when savings or wallet
+-- credit is attached after orders INSERT (e.g. create_storefront_order_with_savings)
+-- so an Oxygen-only merchant cannot commit an unpayable Pay-for-Me order or burn
+-- customer savings before create_storefront_pay_for_me_link rejects it.
+CREATE OR REPLACE FUNCTION private.guard_pay_for_me_local_credit_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_order_id uuid;
+  v_order record;
+  v_net_payable numeric;
+  v_retained_shipping_kobo bigint;
+BEGIN
+  IF TG_TABLE_NAME = 'customer_savings_redemptions' THEN
+    IF NEW.order_id IS NULL OR NEW.metadata ->> 'reversed_at' IS NOT NULL THEN
+      RETURN NEW;
+    END IF;
+    v_order_id := NEW.order_id;
+  ELSIF TG_TABLE_NAME = 'customer_wallet_transactions' THEN
+    IF NEW.source_type IS DISTINCT FROM 'order_redemption'
+       OR NEW.status IS DISTINCT FROM 'completed'
+       OR NEW.source_id IS NULL THEN
+      RETURN NEW;
+    END IF;
+    v_order_id := NEW.source_id;
+  ELSE
+    RETURN NEW;
+  END IF;
+
+  SELECT
+    o.id,
+    o.merchant_id,
+    o.currency,
+    o.total,
+    o.amount_paid,
+    o.wallet_amount_used,
+    o.payment_method,
+    o.payment_status
+  INTO v_order
+  FROM public.orders o
+  WHERE o.id = v_order_id
+  LIMIT 1;
+
+  IF NOT FOUND
+     OR pg_catalog.lower(pg_catalog.btrim(COALESCE(v_order.payment_method, ''))) <> 'payforme' THEN
+    RETURN NEW;
+  END IF;
+
+  v_net_payable := GREATEST(
+    COALESCE(
+      private.credit_direct_net_payable(
+        v_order.id,
+        v_order.merchant_id,
+        v_order.total,
+        v_order.amount_paid,
+        v_order.wallet_amount_used,
+        v_order.payment_status
+      ),
+      0
+    ),
+    0
+  );
+
+  -- If local credit covers the entire order, no downstream payer rail is needed.
+  IF v_net_payable <= 0 THEN
+    RETURN NEW;
+  END IF;
+
+  v_retained_shipping_kobo := pg_catalog.round(
+    COALESCE(private.gigl_order_remaining_retained_shipping(v_order.id, v_order.merchant_id), 0) * 100
+  )::bigint;
+
+  IF NOT private.pay_for_me_merchant_has_eligible_rail(
+    v_order.merchant_id,
+    v_order.currency,
+    v_net_payable,
+    true,
+    v_retained_shipping_kobo
+  ) THEN
+    RAISE EXCEPTION 'pay_for_me_no_available_rail' USING ERRCODE = '22023';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.guard_pay_for_me_local_credit_insert()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS trg_guard_pay_for_me_savings_redemption ON public.customer_savings_redemptions;
+CREATE TRIGGER trg_guard_pay_for_me_savings_redemption
+  AFTER INSERT ON public.customer_savings_redemptions
+  FOR EACH ROW
+  EXECUTE FUNCTION private.guard_pay_for_me_local_credit_insert();
+
+DROP TRIGGER IF EXISTS trg_guard_pay_for_me_wallet_redemption ON public.customer_wallet_transactions;
+CREATE TRIGGER trg_guard_pay_for_me_wallet_redemption
+  AFTER INSERT ON public.customer_wallet_transactions
+  FOR EACH ROW
+  WHEN (NEW.source_type = 'order_redemption' AND NEW.status = 'completed')
+  EXECUTE FUNCTION private.guard_pay_for_me_local_credit_insert();
+
 -- Server-only HMAC verifier for Pay for Me payment transaction writes.
 -- Mirrors paystack_dva_reservation_proof_valid using the Vault service_role_key
 -- so direct anon PostgREST callers cannot forge pending transactions or fees.

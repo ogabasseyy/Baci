@@ -66,6 +66,7 @@ DECLARE
   v_failed_retired boolean;
   v_dva_claim_id_1 uuid := 'c9000000-0000-4000-8000-000000000091';
   v_dva_claim_id_2 uuid := 'c9000000-0000-4000-8000-000000000092';
+  v_wallet_id uuid := 'c9000000-0000-4000-8000-000000000099';
   v_dva_claim_sig text;
   v_dva_claim_proof jsonb;
   v_dva_claim_res record;
@@ -951,6 +952,51 @@ BEGIN
 
   UPDATE public.merchant_feature_settings
   SET
+    korapay_enabled = true,
+    juicyway_enabled = true,
+    credit_direct_enabled = true,
+    oxygen_enabled = true
+  WHERE merchant_id = v_merchant_id;
+
+  -- Regression: attaching savings/wallet local credit to an Oxygen-only Pay-for-Me
+  -- order MUST fail atomically at insert time with pay_for_me_no_available_rail.
+  UPDATE public.merchant_feature_settings
+  SET
+    paystack_enabled = false,
+    korapay_enabled = false,
+    juicyway_enabled = false,
+    credit_direct_enabled = false,
+    oxygen_enabled = true
+  WHERE merchant_id = v_merchant_id;
+
+  INSERT INTO public.customer_wallets (id, customer_id, merchant_id, available_balance)
+  VALUES (v_wallet_id, v_requester_customer_id, v_merchant_id, 50000)
+  ON CONFLICT DO NOTHING;
+
+  IF NOT EXISTS (
+    SELECT 1 FROM pg_trigger
+    WHERE tgname = 'trg_guard_pay_for_me_savings_redemption'
+      AND tgrelid = 'public.customer_savings_redemptions'::regclass
+  ) THEN
+    RAISE EXCEPTION 'Expected trg_guard_pay_for_me_savings_redemption trigger on customer_savings_redemptions';
+  END IF;
+
+  BEGIN
+    INSERT INTO public.customer_wallet_transactions (
+      wallet_id, customer_id, merchant_id, type, amount, balance_after,
+      source_type, source_id, status
+    ) VALUES (
+      v_wallet_id, v_requester_customer_id, v_merchant_id, 'redemption', 10000, 40000,
+      'order_redemption', v_order_cd_id, 'completed'
+    );
+    RAISE EXCEPTION 'Expected Oxygen-only Pay-for-Me order wallet redemption to be rejected';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'pay_for_me_no_available_rail' THEN RAISE; END IF;
+  END;
+
+  UPDATE public.merchant_feature_settings
+  SET
+    paystack_enabled = true,
     korapay_enabled = true,
     juicyway_enabled = true,
     credit_direct_enabled = true,

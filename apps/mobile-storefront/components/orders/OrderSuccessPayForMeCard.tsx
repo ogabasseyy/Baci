@@ -19,6 +19,34 @@ interface OrderSuccessPayForMeCardProps {
   payForMeToken?: string;
 }
 
+const NON_SHAREABLE_PAY_FOR_ME_STATUSES = new Set([
+  'paid',
+  'bnpl_pending',
+  'cancelled',
+  'canceled',
+  'failed',
+  'abandoned',
+  'expired',
+  'declined',
+  'reversed',
+  'refunded',
+]);
+
+export function canSharePayForMeOrder(params: {
+  paymentMethod?: string;
+  isPaid?: boolean;
+  paymentStatus?: string;
+  payForMeToken?: string;
+}): boolean {
+  const normalizedStatus = (params.paymentStatus ?? '').trim().toLowerCase();
+  return (
+    params.paymentMethod === 'payforme' &&
+    !params.isPaid &&
+    !NON_SHAREABLE_PAY_FOR_ME_STATUSES.has(normalizedStatus) &&
+    isValidPayForMeToken(params.payForMeToken)
+  );
+}
+
 export function resolveMobileStorefrontOrigin(): string {
   const domain = CONFIG.MERCHANT_DOMAIN.trim()
     .replace(/^https?:\/\//i, '')

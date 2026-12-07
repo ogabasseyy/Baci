@@ -271,7 +271,10 @@ export default function OrderSuccessScreen() {
         onViewOrders={handleViewOrders}
         orderNumber={orderNumber}
         payForMeToken={payForMeToken || guestInvoice.payForMeToken || undefined}
-        paymentMethod={paymentMethod}
+        paymentMethod={
+          receiptPaymentMethod ?? guestInvoice.paymentMethod ?? paymentMethod
+        }
+        paymentStatus={receiptPaymentStatus ?? guestInvoice.paymentStatus}
         reference={reference}
         isReceiptPreviewActive={isReceiptPreviewActive}
         isPermissionFlowActive={isPermissionFlowActive}

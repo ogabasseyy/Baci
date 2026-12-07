@@ -263,6 +263,8 @@ describe('useGuestInvoicePaidState', () => {
       expect(result.current).toEqual({
         status: 'refunded',
         payForMeToken: null,
+        paymentMethod: undefined,
+        paymentStatus: 'refunded',
         isResolved: true,
       })
     );
@@ -318,6 +320,8 @@ describe('useGuestInvoicePaidState', () => {
     expect(result.current.payForMeToken).toBe(
       'pfm_0123456789abcdef0123456789abcdef'
     );
+    expect(result.current.paymentMethod).toBe('payforme');
+    expect(result.current.paymentStatus).toBe('unpaid');
   });
 
   it('skips the lookup for immediate-settlement methods', () => {

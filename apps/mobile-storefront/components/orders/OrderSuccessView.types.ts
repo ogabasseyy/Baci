@@ -41,6 +41,7 @@ export interface OrderSuccessViewProps {
   orderNumber?: string;
   payForMeToken?: string;
   paymentMethod?: string;
+  paymentStatus?: string;
   reference?: string;
   remainingCartCount?: number;
   showPermissionModal: boolean;

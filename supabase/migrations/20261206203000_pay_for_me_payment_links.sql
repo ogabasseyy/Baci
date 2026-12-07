@@ -3178,11 +3178,81 @@ GRANT EXECUTE ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text
 -- 8b. Token-bound Credit Direct SDK client-completion handoff for Pay for Me.
 -- Records untrusted SDK completion evidence into orders.notes and reconciliation_review
 -- via record_credit_direct_client_completion without exposing tracking_token to the payer.
+CREATE OR REPLACE FUNCTION private.pay_for_me_cd_completion_proof_valid(
+  p_proof jsonb,
+  p_merchant_slug text,
+  p_token text,
+  p_checkout_transaction_id text,
+  p_session_id text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_secret text;
+  v_version text := COALESCE(p_proof->>'version', '');
+  v_scope text := COALESCE(p_proof->>'scope', '');
+  v_issued_at text := COALESCE(p_proof->>'issued_at', '');
+  v_signature text := COALESCE(p_proof->>'signature', '');
+  v_issued_at_ts timestamptz;
+  v_canonical text;
+  v_expected_signature text;
+BEGIN
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    EXECUTE 'SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1 LIMIT 1'
+      INTO v_secret
+      USING 'service_role_key';
+  END IF;
+
+  IF p_proof IS NULL
+     OR v_secret IS NULL
+     OR v_version <> 'pay-for-me-cd-complete:v1'
+     OR v_scope <> 'pay_for_me_credit_direct_client_completion'
+     OR v_signature !~ '^[0-9a-f]{64}$'
+     OR v_issued_at = '' THEN
+    RETURN false;
+  END IF;
+
+  BEGIN
+    v_issued_at_ts := v_issued_at::timestamptz;
+  EXCEPTION WHEN others THEN
+    RETURN false;
+  END;
+
+  IF v_issued_at_ts < pg_catalog.now() - INTERVAL '5 minutes'
+     OR v_issued_at_ts > pg_catalog.now() + INTERVAL '30 seconds' THEN
+    RETURN false;
+  END IF;
+
+  v_canonical := v_version || E'\n' || v_scope
+    || E'\n' || pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')))
+    || E'\n' || pg_catalog.btrim(COALESCE(p_token, ''))
+    || E'\n' || pg_catalog.btrim(COALESCE(p_checkout_transaction_id, ''))
+    || E'\n' || pg_catalog.btrim(COALESCE(p_session_id, ''))
+    || E'\n' || v_issued_at;
+
+  v_expected_signature := pg_catalog.encode(
+    extensions.hmac(v_canonical, v_secret, 'sha256'),
+    'hex'
+  );
+
+  RETURN extensions.digest(v_signature, 'sha256') =
+    extensions.digest(v_expected_signature, 'sha256');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.pay_for_me_cd_completion_proof_valid(jsonb, text, text, text, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.record_pay_for_me_credit_direct_client_completion(
   p_merchant_slug text,
   p_token text,
   p_checkout_transaction_id text DEFAULT NULL::text,
-  p_session_id text DEFAULT NULL::text
+  p_session_id text DEFAULT NULL::text,
+  p_server_proof jsonb DEFAULT NULL::jsonb
 )
 RETURNS jsonb
 LANGUAGE plpgsql
@@ -3197,6 +3267,16 @@ DECLARE
 BEGIN
   IF v_slug = '' OR v_token = '' OR v_token !~ '^[A-Za-z0-9_-]{24,128}$' THEN
     RAISE EXCEPTION 'order_not_found';
+  END IF;
+
+  IF NOT private.pay_for_me_cd_completion_proof_valid(
+    p_server_proof,
+    v_slug,
+    v_token,
+    p_checkout_transaction_id,
+    p_session_id
+  ) THEN
+    RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
   END IF;
 
   SELECT l.order_id, l.credit_direct_session_id, o.tracking_token
@@ -3236,9 +3316,9 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.record_pay_for_me_credit_direct_client_completion(text, text, text, text)
+REVOKE ALL ON FUNCTION public.record_pay_for_me_credit_direct_client_completion(text, text, text, text, jsonb)
   FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.record_pay_for_me_credit_direct_client_completion(text, text, text, text)
+GRANT EXECUTE ON FUNCTION public.record_pay_for_me_credit_direct_client_completion(text, text, text, text, jsonb)
   TO anon, authenticated;
 
 -- 9. Extend Oxygen payment-rail entry guard ONLY for the fenced Pay-for-Me claim.

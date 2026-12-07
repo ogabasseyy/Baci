@@ -1162,9 +1162,35 @@ BEGIN
       RAISE EXCEPTION 'Expected get_storefront_payment_settings to report paystack_subaccount_configured = true';
     END IF;
 
-    -- Recording Credit Direct SDK client-completion evidence via Pay-for-Me token populates reconciliation_review.
+    -- Recording Credit Direct SDK client-completion evidence via Pay-for-Me token requires valid server HMAC proof and populates reconciliation_review.
+    BEGIN
+      PERFORM public.record_pay_for_me_credit_direct_client_completion(
+        v_slug, v_link_cd.token, 'cd_tx_pfm_999', 'cd_pfm_sess_001', NULL
+      );
+      RAISE EXCEPTION 'record_pay_for_me_credit_direct_client_completion succeeded without server proof';
+    EXCEPTION WHEN insufficient_privilege THEN
+      IF SQLERRM <> 'invalid_server_proof' THEN RAISE; END IF;
+    END;
+
     v_cd_completion := public.record_pay_for_me_credit_direct_client_completion(
-      v_slug, v_link_cd.token, 'cd_tx_pfm_999', 'cd_pfm_sess_001'
+      v_slug,
+      v_link_cd.token,
+      'cd_tx_pfm_999',
+      'cd_pfm_sess_001',
+      jsonb_build_object(
+        'version', 'pay-for-me-cd-complete:v1',
+        'scope', 'pay_for_me_credit_direct_client_completion',
+        'issued_at', v_issued_at,
+        'signature', encode(
+          extensions.hmac(
+            'pay-for-me-cd-complete:v1' || E'\n' || 'pay_for_me_credit_direct_client_completion'
+            || E'\n' || v_slug || E'\n' || v_link_cd.token
+            || E'\n' || 'cd_tx_pfm_999' || E'\n' || 'cd_pfm_sess_001'
+            || E'\n' || v_issued_at,
+            v_secret, 'sha256'
+          ), 'hex'
+        )
+      )
     );
     IF COALESCE(v_cd_completion->>'status', '') <> 'pending_confirmation' THEN
       RAISE EXCEPTION 'Expected pending_confirmation from Pay for Me Credit Direct completion, got %', v_cd_completion;
@@ -1761,11 +1787,28 @@ BEGIN
   END;
 
   -- Regression 3: record_pay_for_me_credit_direct_client_completion rejects
-  -- anon link holders who do not present the server-issued credit_direct_session_id,
-  -- and authenticated table SELECT grants exclude payer_email / internal columns.
+  -- mismatched session_id even with valid server proof, and authenticated
+  -- table SELECT grants exclude payer_email / internal columns.
   BEGIN
     PERFORM public.record_pay_for_me_credit_direct_client_completion(
-      v_slug, v_link_cd.token, 'cd_tx_forged_1', 'forged_session_id'
+      v_slug,
+      v_link_cd.token,
+      'cd_tx_forged_1',
+      'forged_session_id',
+      jsonb_build_object(
+        'version', 'pay-for-me-cd-complete:v1',
+        'scope', 'pay_for_me_credit_direct_client_completion',
+        'issued_at', v_issued_at,
+        'signature', encode(
+          extensions.hmac(
+            'pay-for-me-cd-complete:v1' || E'\n' || 'pay_for_me_credit_direct_client_completion'
+            || E'\n' || v_slug || E'\n' || v_link_cd.token
+            || E'\n' || 'cd_tx_forged_1' || E'\n' || 'forged_session_id'
+            || E'\n' || v_issued_at,
+            v_secret, 'sha256'
+          ), 'hex'
+        )
+      )
     );
     RAISE EXCEPTION 'record_pay_for_me_credit_direct_client_completion accepted mismatched session_id';
   EXCEPTION WHEN others THEN

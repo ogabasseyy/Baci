@@ -294,7 +294,7 @@ SELECT * FROM (VALUES
    'Pay for Me terminal failed-attempt retirement; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.issue_pay_for_me_credit_direct_token(text,text,text,text,jsonb)',
    'Pay for Me atomic Credit Direct session activator with deterministic same-session resume; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
-  ('public.record_pay_for_me_credit_direct_client_completion(text,text,text,text)',
-   'Pay for Me Credit Direct SDK client-completion handoff; opaque link token and active session verified in the body')
+  ('public.record_pay_for_me_credit_direct_client_completion(text,text,text,text,jsonb)',
+   'Pay for Me Credit Direct SDK client-completion handoff; opaque link token, active session, and short-lived server HMAC proof verified in the body')
 ) AS allowlist(signature, reason);
 ALTER TABLE definer_exposure_allowlist ADD PRIMARY KEY (signature);

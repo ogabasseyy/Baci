@@ -1,7 +1,9 @@
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
+import { getSupabaseServiceRoleKey } from '@/env';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { logger } from '@/lib/logger';
+import { createPayForMeClientCompletionProof } from '@/lib/payments/pay-for-me-context-proof';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createClient } from '@/lib/supabase/server';
 import {
@@ -68,6 +70,15 @@ export async function POST(
 
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
+  const serverProof = createPayForMeClientCompletionProof(
+    {
+      merchantSlug,
+      token: parsedToken.data,
+      checkoutTransactionId: parsed.data.checkoutTransactionId ?? null,
+      sessionId: parsed.data.sessionId ?? null,
+    },
+    { secret: getSupabaseServiceRoleKey() }
+  );
   const { data, error } = await supabase.rpc(
     'record_pay_for_me_credit_direct_client_completion',
     {
@@ -75,6 +86,7 @@ export async function POST(
       p_token: parsedToken.data,
       p_checkout_transaction_id: parsed.data.checkoutTransactionId ?? null,
       p_session_id: parsed.data.sessionId ?? null,
+      p_server_proof: serverProof,
     }
   );
 

@@ -50,3 +50,57 @@ export function createPayForMeContextProof(
     signature,
   };
 }
+
+export const PAY_FOR_ME_CD_COMPLETE_PROOF_VERSION = 'pay-for-me-cd-complete:v1';
+export const PAY_FOR_ME_CD_COMPLETE_PROOF_SCOPE =
+  'pay_for_me_credit_direct_client_completion';
+
+export interface PayForMeClientCompletionProof {
+  version: typeof PAY_FOR_ME_CD_COMPLETE_PROOF_VERSION;
+  scope: typeof PAY_FOR_ME_CD_COMPLETE_PROOF_SCOPE;
+  issued_at: string;
+  signature: string;
+}
+
+/**
+ * Signs a short-lived server-only HMAC proof verified inside
+ * `private.pay_for_me_cd_completion_proof_valid` so direct anon PostgREST
+ * callers cannot invoke `record_pay_for_me_credit_direct_client_completion`.
+ */
+export function createPayForMeClientCompletionProof(
+  payload: {
+    merchantSlug: string;
+    token: string;
+    checkoutTransactionId?: string | null;
+    sessionId?: string | null;
+    issuedAt?: string;
+  },
+  options: { secret: string }
+): PayForMeClientCompletionProof {
+  const secret = options.secret.trim();
+  if (!secret) {
+    throw new Error('Missing Pay for Me client completion proof secret');
+  }
+
+  const issuedAt = payload.issuedAt ?? new Date().toISOString();
+  const canonical = [
+    PAY_FOR_ME_CD_COMPLETE_PROOF_VERSION,
+    PAY_FOR_ME_CD_COMPLETE_PROOF_SCOPE,
+    payload.merchantSlug.trim().toLowerCase(),
+    payload.token.trim(),
+    (payload.checkoutTransactionId ?? '').trim(),
+    (payload.sessionId ?? '').trim(),
+    issuedAt,
+  ].join('\n');
+
+  const signature = createHmac('sha256', secret)
+    .update(canonical)
+    .digest('hex');
+
+  return {
+    version: PAY_FOR_ME_CD_COMPLETE_PROOF_VERSION,
+    scope: PAY_FOR_ME_CD_COMPLETE_PROOF_SCOPE,
+    issued_at: issuedAt,
+    signature,
+  };
+}

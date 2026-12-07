@@ -9,6 +9,10 @@ vi.mock('next/headers', () => ({
   cookies: vi.fn().mockResolvedValue({}),
 }));
 
+vi.mock('@/env', () => ({
+  getSupabaseServiceRoleKey: () => 'test-secret-0123456789abcdef',
+}));
+
 vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: (...args: unknown[]) => mockCheckCsrfProtection(...args),
 }));
@@ -103,6 +107,11 @@ describe('POST /api/storefront/pay-for-me/[token]/credit-direct/client-completio
         p_token: VALID_TOKEN,
         p_checkout_transaction_id: 'cd_tx_999',
         p_session_id: 'cd_sess_123',
+        p_server_proof: expect.objectContaining({
+          version: 'pay-for-me-cd-complete:v1',
+          scope: 'pay_for_me_credit_direct_client_completion',
+          signature: expect.stringMatching(/^[0-9a-f]{64}$/),
+        }),
       }
     );
   });

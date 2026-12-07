@@ -42,6 +42,7 @@ export interface PayForMePaymentContext {
   is_cancelled: boolean;
   oxygen_claimed: boolean;
   has_gateway_attempt?: boolean;
+  has_dva_provisioning_fence?: boolean;
   paystack_enabled: boolean;
   korapay_enabled: boolean;
   wallet_paystack_dva_enabled: boolean;
@@ -195,6 +196,7 @@ export function parsePaymentContext(
     is_cancelled: r.is_cancelled === true,
     oxygen_claimed: r.oxygen_claimed === true,
     has_gateway_attempt: r.has_gateway_attempt === true,
+    has_dva_provisioning_fence: r.has_dva_provisioning_fence === true,
     paystack_enabled: r.paystack_enabled === true,
     korapay_enabled: r.korapay_enabled === true,
     wallet_paystack_dva_enabled: r.wallet_paystack_dva_enabled === true,

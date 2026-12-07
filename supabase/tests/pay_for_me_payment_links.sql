@@ -1401,6 +1401,149 @@ BEGIN
   IF v_tracked_token IS NOT NULL THEN
     RAISE EXCEPTION 'get_order_tracking surfaced an expired pay_for_me_token (%)', v_tracked_token;
   END IF;
+
+  -- Post-expiry DVA recovery: brand-new claims are rejected after link expiry,
+  -- while a pre-expiry indeterminate fence remains reconcilable and reservable
+  -- so Paystack accounts created just before expiry are still recorded.
+  DECLARE
+    v_order_exp_dva_id uuid := 'c9000000-0000-4000-8000-00000000009f';
+    v_tracking_exp_dva text := 'trk_pfm_expdva_000000000000009f';
+    v_link_exp_dva record;
+    v_exp_claim_1 uuid := 'c9000000-0000-4000-8000-00000000009a';
+    v_exp_claim_2 uuid := 'c9000000-0000-4000-8000-00000000009b';
+    v_exp_claim_sig text;
+    v_exp_claim_proof jsonb;
+    v_exp_claim_res record;
+    v_exp_ctx record;
+    v_exp_dva_sig text;
+    v_exp_dva_proof jsonb;
+    v_exp_dva_status text;
+  BEGIN
+    INSERT INTO public.orders (
+      id, merchant_id, customer_id, order_number, customer_name, customer_email,
+      customer_phone, subtotal, total, currency, payment_method, payment_status,
+      shipping_status, tracking_token
+    ) VALUES (
+      v_order_exp_dva_id, v_merchant_id, v_requester_customer_id,
+      'ORD-PFM-EXPDVA', 'Bassey Okon', 'requester@pfm.test', '+2348011112222',
+      50000, 50000, 'NGN', 'payforme', 'unpaid', 'pending', v_tracking_exp_dva
+    );
+
+    SELECT * INTO v_link_exp_dva
+    FROM public.create_storefront_pay_for_me_link(
+      v_order_exp_dva_id, v_merchant_id, v_tracking_exp_dva, 'RecoveryFriend', NULL, NULL
+    );
+
+    -- Expire link BEFORE any DVA claim -> fresh claim MUST be ineligible.
+    UPDATE public.pay_for_me_links
+    SET expires_at = now() - interval '2 minutes'
+    WHERE order_id = v_order_exp_dva_id;
+
+    v_exp_claim_sig := encode(
+      extensions.hmac(
+        'pay-for-me-dva-claim:v1' || E'\n' || 'pay_for_me_dva_claim'
+        || E'\n' || v_link_exp_dva.token || E'\n' || v_exp_claim_1::text
+        || E'\n' || 'false' || E'\n' || v_issued_at,
+        v_secret, 'sha256'
+      ), 'hex'
+    );
+    v_exp_claim_proof := jsonb_build_object(
+      'version', 'pay-for-me-dva-claim:v1',
+      'scope', 'pay_for_me_dva_claim',
+      'token', v_link_exp_dva.token,
+      'claim_id', v_exp_claim_1::text,
+      'release', false,
+      'issued_at', v_issued_at,
+      'signature', v_exp_claim_sig
+    );
+    SELECT * INTO v_exp_claim_res
+    FROM public.claim_pay_for_me_dva_provisioning(
+      v_slug, v_link_exp_dva.token, v_exp_claim_1, false, v_exp_claim_proof
+    );
+    IF v_exp_claim_res.status <> 'ineligible' THEN
+      RAISE EXCEPTION 'Expected fresh post-expiry DVA claim to be ineligible, got %', v_exp_claim_res.status;
+    END IF;
+
+    -- Now simulate a pre-expiry indeterminate fence that crossed expires_at:
+    UPDATE public.pay_for_me_links
+    SET
+      dva_provisioning_started_at = now() - interval '5 minutes',
+      dva_provisioning_claim_id = v_exp_claim_1,
+      dva_provisioning_customer_code = 'CUS_exp_recovery_001',
+      dva_provisioning_payer_email = 'recovery@pfm.test',
+      dva_provisioning_indeterminate = true
+    WHERE order_id = v_order_exp_dva_id;
+
+    SELECT * INTO v_exp_ctx
+    FROM public.get_pay_for_me_payment_context(v_slug, v_link_exp_dva.token);
+    IF NOT v_exp_ctx.is_expired OR NOT v_exp_ctx.has_dva_provisioning_fence THEN
+      RAISE EXCEPTION 'Expected expired context to expose has_dva_provisioning_fence = true';
+    END IF;
+
+    v_exp_claim_sig := encode(
+      extensions.hmac(
+        'pay-for-me-dva-claim:v1' || E'\n' || 'pay_for_me_dva_claim'
+        || E'\n' || v_link_exp_dva.token || E'\n' || v_exp_claim_2::text
+        || E'\n' || 'false' || E'\n' || v_issued_at,
+        v_secret, 'sha256'
+      ), 'hex'
+    );
+    v_exp_claim_proof := jsonb_build_object(
+      'version', 'pay-for-me-dva-claim:v1',
+      'scope', 'pay_for_me_dva_claim',
+      'token', v_link_exp_dva.token,
+      'claim_id', v_exp_claim_2::text,
+      'release', false,
+      'issued_at', v_issued_at,
+      'signature', v_exp_claim_sig
+    );
+    SELECT * INTO v_exp_claim_res
+    FROM public.claim_pay_for_me_dva_provisioning(
+      v_slug, v_link_exp_dva.token, v_exp_claim_2, false, v_exp_claim_proof
+    );
+    IF v_exp_claim_res.status <> 'indeterminate'
+       OR v_exp_claim_res.customer_code IS DISTINCT FROM 'CUS_exp_recovery_001' THEN
+      RAISE EXCEPTION 'Expected post-expiry fenced DVA claim to return indeterminate for reconciliation, got % (%)',
+        v_exp_claim_res.status, v_exp_claim_res.customer_code;
+    END IF;
+
+    v_exp_dva_sig := encode(
+      extensions.hmac(
+        'paystack-dva-reservation:v1' || E'\n' || 'paystack_dva_reservation'
+        || E'\n' || v_order_exp_dva_id::text || E'\n' || 'recovery@pfm.test'
+        || E'\n' || '9988001122' || E'\n' || 'Wema Bank'
+        || E'\n' || 'PFM Test / Recovery' || E'\n' || v_assigned_at_text
+        || E'\n' || v_expires_at_text || E'\n' || v_issued_at,
+        v_secret, 'sha256'
+      ), 'hex'
+    );
+    v_exp_dva_proof := jsonb_build_object(
+      'version', 'paystack-dva-reservation:v1',
+      'scope', 'paystack_dva_reservation',
+      'order_id', v_order_exp_dva_id::text,
+      'customer_email', 'recovery@pfm.test',
+      'account_number', '9988001122',
+      'bank_name', 'Wema Bank',
+      'account_name', 'PFM Test / Recovery',
+      'assigned_at', v_assigned_at_text,
+      'expires_at', v_expires_at_text,
+      'issued_at', v_issued_at,
+      'signature', v_exp_dva_sig
+    );
+    v_exp_dva_status := public.reserve_pay_for_me_paystack_dva(
+      v_slug, v_link_exp_dva.token, 'recovery@pfm.test', '9988001122', 'Wema Bank',
+      'PFM Test / Recovery', v_assigned_at, v_expires_at, v_exp_dva_proof
+    );
+    IF v_exp_dva_status <> 'inserted' THEN
+      RAISE EXCEPTION 'Expected post-expiry fenced DVA reservation to persist account, got %', v_exp_dva_status;
+    END IF;
+
+    SELECT * INTO v_exp_ctx
+    FROM public.get_pay_for_me_payment_context(v_slug, v_link_exp_dva.token);
+    IF v_exp_ctx.has_dva_provisioning_fence OR v_exp_ctx.existing_dva->>'account_number' <> '9988001122' THEN
+      RAISE EXCEPTION 'Expected post-expiry DVA recovery to clear fence and expose existing_dva';
+    END IF;
+  END;
 END $$;
 
 ROLLBACK;

@@ -1375,7 +1375,8 @@ RETURNS TABLE (
   pending_crypto_payment jsonb,
   pending_checkout_attempt jsonb,
   pending_juicyway_session jsonb,
-  items jsonb
+  items jsonb,
+  has_dva_provisioning_fence boolean
 )
 LANGUAGE plpgsql
 STABLE
@@ -1534,7 +1535,11 @@ BEGIN
         WHERE oi.order_id = o.id
       ),
       '[]'::jsonb
-    ) AS items
+    ) AS items,
+    (
+      l.dva_provisioning_started_at IS NOT NULL
+      OR COALESCE(l.dva_provisioning_indeterminate, false)
+    ) AS has_dva_provisioning_fence
   FROM public.pay_for_me_links l
   JOIN public.orders o ON o.id = l.order_id
   JOIN public.merchants m ON m.id = l.merchant_id
@@ -2074,8 +2079,7 @@ BEGIN
     RETURN;
   END IF;
 
-  IF v_link.expires_at <= pg_catalog.now()
-     OR v_link.payment_method IS DISTINCT FROM 'payforme'
+  IF v_link.payment_method IS DISTINCT FROM 'payforme'
      OR v_link.claimed_for_oxygen_at IS NOT NULL
      OR v_link.cancelled_at IS NOT NULL
      OR pg_catalog.lower(COALESCE(v_link.shipping_status, '')) IN ('cancelled', 'canceled', 'refunded')
@@ -2125,11 +2129,18 @@ BEGIN
   -- Never expire an in-flight or indeterminate DVA provisioning attempt into a
   -- fresh claim that could dispatch a second POST /dedicated_account. Once
   -- started, only the original claim may update its customer_code before
-  -- dispatch; any later caller must reconcile read-only via Paystack.
+  -- dispatch (and only before link expiry); any later caller must reconcile
+  -- read-only via Paystack even if the share link has since expired.
   IF v_link.dva_provisioning_started_at IS NOT NULL
      OR v_link.dva_provisioning_indeterminate THEN
     IF NOT v_link.dva_provisioning_indeterminate
        AND v_link.dva_provisioning_claim_id = p_claim_id THEN
+      IF v_link.expires_at <= pg_catalog.now() THEN
+        status := 'ineligible';
+        RETURN NEXT;
+        RETURN;
+      END IF;
+
       UPDATE public.pay_for_me_links l
       SET
         dva_provisioning_customer_code = COALESCE(v_customer_code, l.dva_provisioning_customer_code),
@@ -2163,6 +2174,13 @@ BEGIN
     customer_code := v_link.dva_provisioning_customer_code;
     payer_email := v_link.dva_provisioning_payer_email;
     started_at := v_link.dva_provisioning_started_at;
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
+  -- Reject brand-new DVA provisioning once the share link has expired.
+  IF v_link.expires_at <= pg_catalog.now() THEN
+    status := 'ineligible';
     RETURN NEXT;
     RETURN;
   END IF;
@@ -2296,6 +2314,7 @@ DECLARE
   v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
   v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
   v_link record;
+  v_has_dva_fence boolean := false;
   v_existing_account text;
   v_result text;
 BEGIN
@@ -2324,6 +2343,8 @@ BEGIN
     l.order_id,
     l.expires_at,
     l.claimed_for_oxygen_at,
+    l.dva_provisioning_started_at,
+    l.dva_provisioning_indeterminate,
     o.payment_method,
     o.payment_status,
     o.shipping_status,
@@ -2342,7 +2363,12 @@ BEGIN
     RAISE EXCEPTION 'pay_for_me_not_found';
   END IF;
 
-  IF v_link.expires_at <= pg_catalog.now()
+  v_has_dva_fence := (
+    v_link.dva_provisioning_started_at IS NOT NULL
+    OR COALESCE(v_link.dva_provisioning_indeterminate, false)
+  );
+
+  IF (v_link.expires_at <= pg_catalog.now() AND NOT v_has_dva_fence)
      OR v_link.payment_method IS DISTINCT FROM 'payforme'
      OR v_link.claimed_for_oxygen_at IS NOT NULL
      OR v_link.cancelled_at IS NOT NULL

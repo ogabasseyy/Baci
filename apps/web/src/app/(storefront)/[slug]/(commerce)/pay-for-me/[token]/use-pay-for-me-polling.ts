@@ -162,7 +162,9 @@ export function usePayForMePolling({
             effectiveNext.is_cancelled ||
             (effectiveNext.is_expired &&
               !verifyingReturn &&
-              effectiveNext.payment_status !== 'bnpl_pending');
+              effectiveNext.payment_status !== 'bnpl_pending' &&
+              !effectiveNext.virtual_account &&
+              !effectiveNext.pending_crypto_payment);
           onRefreshRef.current(effectiveNext);
         }
       } catch {
@@ -206,9 +208,9 @@ export function usePayForMePolling({
   ]);
 
   // Independently expire / refresh DVA instructions at expires_at even after
-  // bounded 2-minute polling has paused.
+  // bounded 2-minute polling has paused or the share link itself has expired.
   useEffect(() => {
-    if (!dvaExpiresAt || data.is_paid || data.is_cancelled || data.is_expired) {
+    if (!dvaExpiresAt || data.is_paid || data.is_cancelled) {
       return;
     }
     const expiryMs = Date.parse(dvaExpiresAt);
@@ -240,7 +242,6 @@ export function usePayForMePolling({
     };
   }, [
     data.is_cancelled,
-    data.is_expired,
     data.is_paid,
     data.merchant.slug,
     data.token,

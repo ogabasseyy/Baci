@@ -428,4 +428,144 @@ describe('handlePayForMeDvaInitialization', () => {
     expect(body).toMatchObject({ code: 'ORDER_NOT_PAYABLE' });
     expect(body.dva).toBeUndefined();
   });
+
+  it('reconciles a pre-expiry indeterminate DVA after link expiry without creating a new DVA', async () => {
+    const startedAt = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [
+          {
+            status: 'indeterminate',
+            customer_code: 'CUS_test123',
+            payer_email: 'tunde@example.com',
+            started_at: startedAt,
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: 'inserted', error: null });
+    getDedicatedAccountsMock.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          account_number: '7766554433',
+          account_name: 'Ogabassey / Recovered',
+          bank: { name: 'Wema Bank', id: 1, slug: 'wema-bank' },
+          active: true,
+          assigned: true,
+          currency: 'NGN',
+          updated_at: startedAt,
+          split_config: { subaccount: 'ACCT_123' },
+        },
+      ],
+    });
+
+    const res = await handlePayForMeDvaInitialization({
+      supabase: { rpc },
+      merchantSlug: 'ogabassey',
+      token: VALID_TOKEN,
+      context: {
+        ...baseContext,
+        is_expired: true,
+        has_dva_provisioning_fence: true,
+        wallet_paystack_dva_enabled: false,
+      },
+      input: baseInput,
+      pollDelayMs: 1,
+    });
+
+    expect(res.status).toBe(200);
+    expect(createDedicatedVirtualAccountMock).not.toHaveBeenCalled();
+    expect(getDedicatedAccountsMock).toHaveBeenCalledWith('CUS_test123');
+    const body = await res.json();
+    expect(body).toMatchObject({
+      success: true,
+      dva: {
+        account_number: '7766554433',
+        expires_at: new Date(
+          Date.parse(startedAt) + 90 * 60 * 1000
+        ).toISOString(),
+      },
+    });
+  });
+
+  it('persists a >90m old indeterminate DVA for webhook attribution after link expiry and returns 410 LINK_EXPIRED', async () => {
+    const oldStartedAt = new Date(Date.now() - 120 * 60 * 1000).toISOString();
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [
+          {
+            status: 'indeterminate',
+            customer_code: 'CUS_test123',
+            payer_email: 'tunde@example.com',
+            started_at: oldStartedAt,
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: 'inserted', error: null });
+    getDedicatedAccountsMock.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          account_number: '7766554499',
+          account_name: 'Ogabassey / Late',
+          bank: { name: 'Wema Bank', id: 1, slug: 'wema-bank' },
+          active: true,
+          assigned: true,
+          currency: 'NGN',
+          updated_at: oldStartedAt,
+          split_config: { subaccount: 'ACCT_123' },
+        },
+      ],
+    });
+
+    const res = await handlePayForMeDvaInitialization({
+      supabase: { rpc },
+      merchantSlug: 'ogabassey',
+      token: VALID_TOKEN,
+      context: {
+        ...baseContext,
+        is_expired: true,
+        has_dva_provisioning_fence: true,
+      },
+      input: baseInput,
+      pollDelayMs: 1,
+    });
+
+    expect(res.status).toBe(410);
+    expect(await res.json()).toMatchObject({ code: 'LINK_EXPIRED' });
+    expect(rpc).toHaveBeenCalledWith(
+      'reserve_pay_for_me_paystack_dva',
+      expect.objectContaining({ p_account_number: '7766554499' })
+    );
+    expect(createDedicatedVirtualAccountMock).not.toHaveBeenCalled();
+  });
+
+  it('returns 410 LINK_EXPIRED and never provisions a new DVA on an expired link when no fence remains', async () => {
+    const rpc = vi.fn().mockResolvedValueOnce({
+      data: [{ status: 'ineligible' }],
+      error: null,
+    });
+
+    const res = await handlePayForMeDvaInitialization({
+      supabase: { rpc },
+      merchantSlug: 'ogabassey',
+      token: VALID_TOKEN,
+      context: {
+        ...baseContext,
+        is_expired: true,
+        has_dva_provisioning_fence: false,
+      },
+      input: baseInput,
+      pollDelayMs: 1,
+    });
+
+    expect(res.status).toBe(410);
+    expect(await res.json()).toMatchObject({ code: 'LINK_EXPIRED' });
+    expect(getOrCreatePaystackCustomerMock).not.toHaveBeenCalled();
+    expect(createDedicatedVirtualAccountMock).not.toHaveBeenCalled();
+  });
 });

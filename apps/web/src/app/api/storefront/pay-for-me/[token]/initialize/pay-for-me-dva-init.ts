@@ -53,18 +53,23 @@ export async function handlePayForMeDvaInitialization(params: {
     return dvaSuccessJson(context.existing_dva, context);
   }
 
+  const recoveryOnly = context.is_expired;
   if (
     context.currency !== 'NGN' ||
-    !context.paystack_enabled ||
-    !context.wallet_paystack_dva_enabled ||
     !context.paystack_subaccount_code ||
-    context.retained_shipping_kobo > 0
+    (!recoveryOnly &&
+      !context.has_dva_provisioning_fence &&
+      (!context.paystack_enabled ||
+        !context.wallet_paystack_dva_enabled ||
+        context.retained_shipping_kobo > 0))
   ) {
-    return dvaErrorJson(
-      'Bank transfer is not available for this order. Please choose card payment.',
-      'DVA_UNAVAILABLE',
-      400
-    );
+    return recoveryOnly
+      ? dvaErrorJson('This payment link has expired', 'LINK_EXPIRED', 410)
+      : dvaErrorJson(
+          'Bank transfer is not available for this order. Please choose card payment.',
+          'DVA_UNAVAILABLE',
+          400
+        );
   }
 
   const secret = getSupabaseServiceRoleKey();
@@ -106,11 +111,13 @@ export async function handlePayForMeDvaInitialization(params: {
       );
     }
     if (row.status === 'ineligible') {
-      return dvaErrorJson(
-        'Bank transfer is not available for this order. Please choose card payment.',
-        'DVA_UNAVAILABLE',
-        400
-      );
+      return recoveryOnly
+        ? dvaErrorJson('This payment link has expired', 'LINK_EXPIRED', 410)
+        : dvaErrorJson(
+            'Bank transfer is not available for this order. Please choose card payment.',
+            'DVA_UNAVAILABLE',
+            400
+          );
     }
     if (row.status === 'indeterminate') {
       return await reconcileIndeterminateDva({
@@ -126,6 +133,25 @@ export async function handlePayForMeDvaInitialization(params: {
       });
     }
     if (row.status === 'claimed') {
+      if (recoveryOnly) {
+        try {
+          await callDvaClaimRpc({
+            supabase,
+            merchantSlug,
+            token,
+            claimId,
+            release: true,
+            secret,
+          });
+        } catch {
+          // Leave cleanup best-effort; never dispatch new provisioning after expiry.
+        }
+        return dvaErrorJson(
+          'This payment link has expired',
+          'LINK_EXPIRED',
+          410
+        );
+      }
       break;
     }
     if (row.status === 'in_progress' && attempt < 3) {
@@ -177,7 +203,7 @@ export async function handlePayForMeDvaInitialization(params: {
       payerCustomer,
       provisionController.signal
     );
-    const { error: bindError } = await callDvaClaimRpc({
+    const { row: bindRow, error: bindError } = await callDvaClaimRpc({
       supabase,
       merchantSlug,
       token,
@@ -187,8 +213,8 @@ export async function handlePayForMeDvaInitialization(params: {
       customerCode,
       payerEmail: input.payer_email,
     });
-    if (bindError) {
-      throw new Error(bindError.message || 'Failed to persist DVA customer');
+    if (bindError || bindRow?.status !== 'claimed') {
+      throw new Error(bindError?.message || 'Failed to persist DVA customer');
     }
     dvaDispatched = true;
     dvaResult = await createDedicatedVirtualAccount(payerCustomer, {

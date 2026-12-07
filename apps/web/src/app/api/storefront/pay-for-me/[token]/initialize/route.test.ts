@@ -1375,4 +1375,128 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
     });
     expect(juicywayInitMock).toHaveBeenCalledTimes(1);
   });
+
+  it('allows recovery-only DVA reconciliation after link expiry when a provisioning fence exists, while still rejecting fresh expired DVA requests', async () => {
+    // 1. Expired link WITHOUT a fence or existing DVA -> still rejected 410.
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          order_id: 'ord-expired-no-fence',
+          order_number: 'ORD-EXP-1',
+          merchant_id: 'mer-1',
+          merchant_slug: 'ogabassey',
+          merchant_business_name: 'Ogabassey',
+          paystack_subaccount_code: 'ACCT_123',
+          currency: 'NGN',
+          outstanding_balance: 50000,
+          retained_shipping_kobo: 0,
+          payment_status: 'unpaid',
+          shipping_status: 'pending',
+          payment_method: 'payforme',
+          is_expired: true,
+          is_cancelled: false,
+          oxygen_claimed: false,
+          has_gateway_attempt: false,
+          has_dva_provisioning_fence: false,
+          paystack_enabled: true,
+          korapay_enabled: false,
+          wallet_paystack_dva_enabled: true,
+          juicyway_enabled: false,
+          existing_dva: null,
+          items: [],
+        },
+      ],
+      error: null,
+    });
+
+    const rejectedRes = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Tunde Balogun',
+            payer_email: 'tunde@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+            payment_type: 'dva',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(rejectedRes.status).toBe(410);
+    expect(await rejectedRes.json()).toMatchObject({ code: 'LINK_EXPIRED' });
+    expect(rpcMock).toHaveBeenCalledTimes(1);
+
+    // 2. Expired link WITH a provisioning fence -> enters DVA recovery path.
+    rpcMock
+      .mockResolvedValueOnce({
+        data: [
+          {
+            order_id: 'ord-expired-fenced',
+            order_number: 'ORD-EXP-2',
+            merchant_id: 'mer-1',
+            merchant_slug: 'ogabassey',
+            merchant_business_name: 'Ogabassey',
+            paystack_subaccount_code: 'ACCT_123',
+            currency: 'NGN',
+            outstanding_balance: 50000,
+            retained_shipping_kobo: 0,
+            payment_status: 'unpaid',
+            shipping_status: 'pending',
+            payment_method: 'payforme',
+            is_expired: true,
+            is_cancelled: false,
+            oxygen_claimed: false,
+            has_gateway_attempt: false,
+            has_dva_provisioning_fence: true,
+            paystack_enabled: true,
+            korapay_enabled: false,
+            wallet_paystack_dva_enabled: true,
+            juicyway_enabled: false,
+            existing_dva: null,
+            items: [],
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [
+          {
+            status: 'existing',
+            account_number: '9988776655',
+            bank_name: 'Wema Bank',
+            account_name: 'Ogabassey / Recovered',
+            expires_at: new Date(Date.now() + 30 * 60 * 1000).toISOString(),
+          },
+        ],
+        error: null,
+      });
+
+    const recoveredRes = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Tunde Balogun',
+            payer_email: 'tunde@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+            payment_type: 'dva',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(recoveredRes.status).toBe(200);
+    expect(await recoveredRes.json()).toMatchObject({
+      success: true,
+      gateway: 'paystack',
+      dva: { account_number: '9988776655', bank_name: 'Wema Bank' },
+    });
+  });
 });

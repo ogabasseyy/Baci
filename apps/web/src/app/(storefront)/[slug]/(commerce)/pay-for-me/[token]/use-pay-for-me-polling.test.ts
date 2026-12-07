@@ -273,4 +273,77 @@ describe('usePayForMePolling', () => {
       expect.objectContaining({ is_paid: true, payment_status: 'paid' })
     );
   });
+
+  it('keeps the independent DVA expiry refresh timer scheduled even after the share link expires', async () => {
+    vi.useFakeTimers();
+    const now = new Date('2026-12-07T08:00:00.000Z');
+    vi.setSystemTime(now);
+    const dvaExpiresAt = new Date(now.getTime() + 10 * 60 * 1000).toISOString();
+
+    let callCount = 0;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockImplementation(() => {
+        callCount += 1;
+        // First 24 polls (2 minutes) still show the active DVA; at 10m expiry
+        // refresh the server clears virtual_account.
+        const expiredNow = Date.now() >= Date.parse(dvaExpiresAt);
+        return Promise.resolve({
+          ok: true,
+          json: async () => ({
+            ...sampleData,
+            is_expired: true,
+            virtual_account: expiredNow
+              ? null
+              : {
+                  bank_name: 'Wema Bank',
+                  account_number: '9911223344',
+                  account_name: 'Ogabassey',
+                  expires_at: dvaExpiresAt,
+                },
+          }),
+        });
+      })
+    );
+    const onRefresh = vi.fn();
+    const onPollingPaused = vi.fn();
+    const onDvaExpired = vi.fn();
+
+    renderHook(() =>
+      usePayForMePolling({
+        data: { ...sampleData, is_expired: true },
+        initialReference: null,
+        verifyingStatus: 'idle',
+        activeDva: {
+          bank_name: 'Wema Bank',
+          account_number: '9911223344',
+          account_name: 'Ogabassey',
+          expires_at: dvaExpiresAt,
+        },
+        activeCrypto: null,
+        onRefresh,
+        onVerificationFailed: vi.fn(),
+        onPollingPaused,
+        onDvaExpired,
+      })
+    );
+
+    // Exhaust the 24-attempt (2-minute) polling loop first.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(24 * 5000);
+    });
+    expect(callCount).toBe(24);
+    expect(onPollingPaused).toHaveBeenCalledWith(true);
+    expect(onDvaExpired).not.toHaveBeenCalled();
+
+    // Advance to the DVA's 10-minute expiry deadline: independent timer must fire.
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(8 * 60 * 1000);
+    });
+    expect(callCount).toBe(25);
+    expect(onDvaExpired).toHaveBeenCalledTimes(1);
+    expect(onRefresh).toHaveBeenLastCalledWith(
+      expect.objectContaining({ is_expired: true, virtual_account: null })
+    );
+  });
 });

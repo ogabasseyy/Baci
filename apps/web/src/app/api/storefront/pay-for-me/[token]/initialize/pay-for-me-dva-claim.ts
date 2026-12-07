@@ -96,6 +96,8 @@ export async function reserveDvaAndRespond(params: {
   claimId: string;
   secret: string;
   releaseOnFailure: boolean;
+  assignedAt?: string;
+  expiresAt?: string;
 }): Promise<NextResponse> {
   const {
     supabase,
@@ -108,8 +110,9 @@ export async function reserveDvaAndRespond(params: {
     secret,
     releaseOnFailure,
   } = params;
-  const assignedAt = new Date().toISOString();
-  const expiresAt = new Date(Date.now() + 90 * 60 * 1000).toISOString();
+  const assignedAt = params.assignedAt ?? new Date().toISOString();
+  const expiresAt =
+    params.expiresAt ?? new Date(Date.now() + 90 * 60 * 1000).toISOString();
   const proof = createPaystackDvaReservationProof(
     {
       accountName: dvaResult.account_name,
@@ -200,6 +203,10 @@ export async function reserveDvaAndRespond(params: {
       'DVA_RESERVATION_FAILED',
       isConflict ? 409 : 503
     );
+  }
+
+  if (context.is_expired && Date.parse(expiresAt) <= Date.now()) {
+    return dvaErrorJson('This payment link has expired', 'LINK_EXPIRED', 410);
   }
 
   return dvaSuccessJson(

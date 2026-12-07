@@ -90,7 +90,16 @@ export async function POST(
       return errorJson('Payment request not found', 'NOT_FOUND', 404);
     }
 
-    const playabilityGuard = checkPayForMeOrderPlayabilityGuards(context);
+    const isExpiredDvaRecovery =
+      context.is_expired &&
+      input.payment_type === 'dva' &&
+      (!input.gateway || input.gateway === 'paystack') &&
+      (Boolean(context.existing_dva) ||
+        Boolean(context.has_dva_provisioning_fence));
+
+    const playabilityGuard = checkPayForMeOrderPlayabilityGuards(context, {
+      allowExpiredDvaRecovery: isExpiredDvaRecovery,
+    });
     if (playabilityGuard) {
       return playabilityGuard;
     }

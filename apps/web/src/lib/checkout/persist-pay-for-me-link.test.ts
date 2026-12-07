@@ -161,4 +161,32 @@ describe('persistPayForMeLink', () => {
     });
     expect(rpc).toHaveBeenCalledTimes(1);
   });
+
+  it('uses PAY_FOR_ME_LINK_EXPIRY_DAYS (72h / 3 days) when RPC omits expires_at', async () => {
+    const fixedNow = Date.parse('2026-12-07T08:00:00.000Z');
+    const nowSpy = vi.spyOn(Date, 'now').mockReturnValue(fixedNow);
+    try {
+      const rpc = vi.fn().mockResolvedValue({
+        data: [
+          {
+            token: 'pfm_0123456789abcdef0123456789abcdef',
+            requester_display_name: 'Bassey O.',
+          },
+        ],
+        error: null,
+      });
+
+      const result = await persistPayForMeLink({
+        supabase: { rpc } as never,
+        orderId: 'order-1',
+        merchantId: 'merchant-1',
+        trackingToken: 'trk_123',
+        effectivePaymentMethod: 'payforme',
+      });
+
+      expect(result?.expiresAt).toBe('2026-12-10T08:00:00.000Z');
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
 });

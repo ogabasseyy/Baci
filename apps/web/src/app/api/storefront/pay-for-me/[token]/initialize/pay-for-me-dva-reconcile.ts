@@ -53,6 +53,11 @@ export async function reconcileIndeterminateDva(params: {
           )[0];
 
         if (matched) {
+          const nowMs = Date.now();
+          const assignedMs =
+            Number.isFinite(startedMs) && startedMs <= nowMs
+              ? startedMs
+              : nowMs;
           return await reserveDvaAndRespond({
             supabase: params.supabase,
             merchantSlug: params.merchantSlug,
@@ -67,6 +72,8 @@ export async function reconcileIndeterminateDva(params: {
             claimId: params.claimId,
             secret: params.secret,
             releaseOnFailure: false,
+            assignedAt: new Date(assignedMs).toISOString(),
+            expiresAt: new Date(assignedMs + 90 * 60 * 1000).toISOString(),
           });
         }
       }
@@ -102,11 +109,13 @@ export async function reconcileIndeterminateDva(params: {
         clearIndeterminate: true,
       });
       if (clearRow?.status === 'cleared') {
-        return dvaErrorJson(
-          'The previous bank transfer attempt did not complete. Your order has been unlocked — please try again or choose another payment method.',
-          'DVA_PROVISIONING_CLEARED',
-          503
-        );
+        return params.context.is_expired
+          ? dvaErrorJson('This payment link has expired', 'LINK_EXPIRED', 410)
+          : dvaErrorJson(
+              'The previous bank transfer attempt did not complete. Your order has been unlocked — please try again or choose another payment method.',
+              'DVA_PROVISIONING_CLEARED',
+              503
+            );
       }
     } catch {
       // Keep fence intact if clearing fails.

@@ -114,7 +114,11 @@ export function useMobilePayForMePolling(params: {
           settled =
             effectiveNext.is_paid ||
             effectiveNext.is_cancelled ||
-            (effectiveNext.is_expired && !verifyingReference);
+            (effectiveNext.is_expired &&
+              !verifyingReference &&
+              effectiveNext.payment_status !== 'bnpl_pending' &&
+              !effectiveNext.virtual_account &&
+              !effectiveNext.pending_crypto_payment);
           onUpdateRef.current(effectiveNext);
         }
       } catch {

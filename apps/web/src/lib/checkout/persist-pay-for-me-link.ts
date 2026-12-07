@@ -1,3 +1,4 @@
+import { PAY_FOR_ME_LINK_EXPIRY_DAYS } from '@baci/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import type { PayForMeOrderDetailsInput } from '@/schemas/pay-for-me';
@@ -121,7 +122,9 @@ export async function persistPayForMeLink(params: {
         expiresAt:
           typeof typed.expires_at === 'string'
             ? typed.expires_at
-            : new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString(),
+            : new Date(
+                Date.now() + PAY_FOR_ME_LINK_EXPIRY_DAYS * 24 * 60 * 60 * 1000
+              ).toISOString(),
         requesterDisplayName:
           typeof typed.requester_display_name === 'string' &&
           typed.requester_display_name

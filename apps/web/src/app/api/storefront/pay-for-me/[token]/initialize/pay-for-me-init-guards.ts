@@ -26,9 +26,10 @@ function errorJson(error: string, code: string, status = 400) {
 }
 
 export function checkPayForMeOrderPlayabilityGuards(
-  context: PayForMePaymentContext
+  context: PayForMePaymentContext,
+  options?: { allowExpiredDvaRecovery?: boolean }
 ): NextResponse | null {
-  if (context.is_expired) {
+  if (context.is_expired && !options?.allowExpiredDvaRecovery) {
     return errorJson('This payment link has expired', 'LINK_EXPIRED', 410);
   }
   const normalizedStatus = context.payment_status.trim().toLowerCase();
@@ -68,7 +69,14 @@ export function checkPayForMePreProviderGuards(
   input: PayForMeInitializeInput,
   gateway?: 'paystack' | 'korapay' | 'juicyway'
 ): NextResponse | null {
-  const playabilityGuard = checkPayForMeOrderPlayabilityGuards(context);
+  const allowExpiredDvaRecovery =
+    input.payment_type === 'dva' &&
+    (!gateway || gateway === 'paystack') &&
+    (Boolean(context.existing_dva) ||
+      Boolean(context.has_dva_provisioning_fence));
+  const playabilityGuard = checkPayForMeOrderPlayabilityGuards(context, {
+    allowExpiredDvaRecovery,
+  });
   if (playabilityGuard) {
     return playabilityGuard;
   }

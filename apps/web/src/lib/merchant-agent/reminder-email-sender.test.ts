@@ -52,7 +52,7 @@ describe('sendMerchantAgentReminderEmail', () => {
       expect(args.sender).toEqual({
         address: 'orders@usebaci.com',
         name: 'Ogabassey',
-        usedMerchantDomain: false,
+        isCustomDomain: false,
       });
       await args.beforeTransportDispatch?.();
       return { ok: { success: true, messageId: 'zm-123' } };

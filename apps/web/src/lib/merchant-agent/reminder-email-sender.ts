@@ -26,7 +26,7 @@ function resolveOrdersPlatformSender(fromName?: string) {
   return {
     address: `orders@${rawDomain}`,
     name: fromName?.trim() || 'Baci Orders',
-    usedMerchantDomain: false,
+    isCustomDomain: false,
   };
 }
 

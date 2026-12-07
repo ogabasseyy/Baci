@@ -14,7 +14,7 @@
 
 ## 1. Current Baseline (Verified Repo & PR State)
 
-1. **Pilot PR #4632 (`feat/phase1-agentic-generative-ui`):** Ready-for-review pilot PR implementing 12 RBAC-filtered tools (`apps/web/src/lib/merchant-agent/build-tools.ts`), server-sealed `merchant_agent_approvals`, `@json-render/react-native` UI, backup-key failover safety, and a merchant pilot allowlist.
+1. **Pilot PR #4632 (`feat/phase1-agentic-generative-ui`, snapshot at `5dbce19b90` on 2026-12-07):** Ready-for-review pilot PR implementing 12 RBAC-filtered tools (`apps/web/src/lib/merchant-agent/build-tools.ts`), server-sealed `merchant_agent_approvals`, `@json-render/react-native` UI, backup-key failover safety, and a merchant pilot allowlist. *(Note: referenced paths/symbols live on PR #4632 until merged into `main`.)*
 2. **Builder Remote MCP (`apps/web/builder-mcp-server/` + `apps/web/src/schemas/builder-implemented-tools.ts`):** Already implements **8 tools** (`list_storefronts`, `get_storefront_status`, `create_storefront_draft`, `update_storefront_draft`, `get_storefront_operation`, `apply_storefront_operation`, `preview_storefront`, `publish_storefront`) with OAuth/JWKS verification, async operation tracking, MCP Apps UI widgets, and dedicated owner-approval enforcement on `publish_storefront`.
 3. **Storefront / Shopper MCP & UCP (`apps/web/mcp-server/`)** and **existing Baci Outbox patterns** (order-notification & payment-transfer outboxes).
 
@@ -22,20 +22,26 @@
 
 ## 2. System Architecture: Universal Capability Execution Gateway
 
-Every surface—**Baci Admin**, **External MCP**, **Deterministic Automations**, and **Voice Assistants**—routes through **one Universal Capability Execution Gateway** so spending limits, subscriptions, permissions, approvals, audit logs, and outbox events are enforced identically everywhere:
+Every surface—**Interactive Admin**, **In-App Admin Assistant**, **External MCP**, **Deterministic Automations**, and **Voice Assistants**—routes through **one Universal Capability Execution Gateway** so spending limits, subscriptions, permissions, step-up auth, approvals, audit logs, and outbox events are enforced identically everywhere. For in-app assistant turns, an **Inference Policy & Budget Gate** runs *before* the first model invocation so turns that never call a capability remain strictly budget-capped:
 
 ```mermaid
 flowchart TD
-    A["Baci Admin\n(Single Orchestrator + CEO Dept Drawer + GenUI)"] --> E
-    B["External Always-On Agents\n(Remote MCP: OpenClaw, Muse, Dot, Claude, ChatGPT)"] --> E
-    C["Deterministic Automations\n(Scheduled & Event-Driven Rules)"] --> E
-    D["OS Voice Assistants\n(Phase 7: Siri App Intents / Android AppFunctions)"] --> E
+    A0["Baci Admin Interactive UI\n(admin_interactive)"] --> E
+    A1["Baci Admin Assistant\n(admin_assistant: CEO Dept Drawer + GenUI)"] --> P["Inference Policy & Budget Gate\n(BYOK Fail-Closed + Atomic Token Reservation)"]
+    P --> A2["Single Orchestrator\n(Model Invocation + Tool Selection)"]
+    A2 --> E
+    B["External Always-On Agents\n(external_mcp: OpenClaw, Muse, Dot, Claude, ChatGPT)"] --> E
+    C["Deterministic Automations\n(automation: Scheduled & Event-Driven Rules)"] --> E
+    D["OS Voice Assistants\n(voice_assistant: Phase 7 Siri / Android AppFunctions)"] --> E
 
     E["Universal Capability Execution Gateway"] --> F["Identity, Tenant & Branch Validation"]
     F --> G["Per-Surface Permissions & Exposure Policies\n(Deny-by-Default)"]
-    G --> H["Entitlements, Quotas & Atomic Spending Limits\n(Baci-Funded | Merchant-Funded Fail-Closed | Hybrid)"]
-    H --> I{"Approval or Step-Up\nRequired?"}
-    I -->|Yes| J["Delegated Approval Engine\n(Proposer != Approver + Resource State Check)"]
+    G --> H["Capability Entitlements, Quotas & Spend Limits\n(Messaging, Enrichment, External APIs)"]
+    H --> S{"Step-Up Auth\nRequired?"}
+    S -->|Yes| S1["Step-Up Verification Gate\n(2FA / Biometric — Independent of Approval)"]
+    S -->|No| I
+    S1 --> I{"Approval\nRequired?"}
+    I -->|Yes| J["Delegated Approval Engine\n(Proposer != Approver + Capability Version & State Check)"]
     I -->|No| K["Shared Baci Commerce Services\n(Sync or Async Operation Runner)"]
     J --> K
     K --> L["Immutable Audit History"]
@@ -67,7 +73,16 @@ interface MerchantCapability {
   department: Department;
   inputSchema: ZodSchema;
   outputSchema: ZodSchema;
-  surfaces: Partial<Record<'baci_admin' | 'external_mcp' | 'voice_assistant' | 'automation', SurfacePolicy>>;
+  surfaces: Partial<
+    Record<
+      | 'admin_interactive'
+      | 'admin_assistant'
+      | 'external_mcp'
+      | 'voice_assistant'
+      | 'automation',
+      SurfacePolicy
+    >
+  >;
   risk: 'low' | 'medium' | 'high' | 'restricted';
   effect: 'read' | 'draft' | 'propose' | 'execute';
   execution: {
@@ -85,23 +100,23 @@ interface MerchantCapability {
 
 ### Selective Surface Exposure Matrix ("Register Once. Expose Selectively.")
 
-| Capability Class | Baci Admin | External MCP | Voice Assistant | Automation |
-| :--- | :---: | :---: | :---: | :---: |
-| View sales summary / daily briefing | Yes | Scoped | Authenticated | Yes (scheduled) |
-| Check stock / serialized counts | Yes | Scoped | Yes | Yes (threshold) |
-| Propose price or stock change | Merchant approval | Scoped + delegated approval | Limited | No |
-| Send payment reminder | Merchant approval | Scoped (delegated or allowlist) | Limited | Approved rule |
-| Approve refund | Merchant approval + **Step-up 2FA** | **Denied** | **Denied** | **Denied** |
-| Change payout bank / settlement | Merchant approval + **Step-up 2FA** | **Denied** | **Denied** | **Denied** |
-| Grant staff permissions | Owner-only + **Step-up 2FA** | **Denied** | **Denied** | **Denied** |
-| Retrieve or paste raw credentials | **Denied** (secure form only) | **Denied** | **Denied** | **Denied** |
+| Capability Class | Admin Interactive (`admin_interactive`) | Admin Assistant (`admin_assistant`) | External MCP (`external_mcp`) | Voice Assistant (`voice_assistant`) | Automation (`automation`) |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| View sales summary / daily briefing | Yes | Yes | Scoped | Authenticated | Yes (scheduled) |
+| Check stock / serialized counts | Yes | Yes | Scoped | Yes | Yes (threshold) |
+| Propose price or stock change | Yes | Merchant approval | Scoped + delegated approval | Limited | No |
+| Send payment reminder | Yes | Merchant approval | Scoped (delegated or allowlist) | Limited | Approved rule |
+| Approve refund | Yes + **Step-up 2FA** | **Denied** (deep-link only) | **Denied** | **Denied** | **Denied** |
+| Change payout bank / settlement | Yes + **Step-up 2FA** | **Denied** (deep-link only) | **Denied** | **Denied** | **Denied** |
+| Grant staff permissions | Owner-only + **Step-up 2FA** | **Denied** (deep-link only) | **Denied** | **Denied** | **Denied** |
+| Retrieve or paste raw credentials | Secure form only | **Denied** (secure form only) | **Denied** | **Denied** | **Denied** |
 
 ---
 
 ## 4. Security, Prompt Injection Defense & Merchant Business Memory
 
 ### A. Delegated External-Agent Approvals
-When an external agent proposes an action that a merchant approves in Baci Admin (`proposer !== approver`), the approval record captures: `merchant_id`, `branch_id`, `proposing_agent_connection_id`, `authorizing_staff_id`, `approving_user_id`, exact action + `expected_resource_version`, `expires_at`, `execution_result`, and immutable audit history. Permissions, revocation, and resource state are re-verified at execution. Approval deep links **only open the review screen**.
+When an external agent proposes an action that a merchant approves in Baci Admin (`proposer !== approver`), the approval record captures: `merchant_id`, `branch_id`, `proposing_agent_connection_id`, `authorizing_staff_id`, `approving_user_id`, `capability_id`, `capability_version`, canonical request digest + `expected_resource_version`, `expires_at`, `execution_result`, and immutable audit history. Permissions, revocation, capability version match, and resource state are re-verified at execution; any `capability_version` mismatch invalidates the pending approval and requires reapproval. Approval deep links **only open the review screen**.
 
 ### B. Zero-Secret-In-Chat Rule
 > [!CAUTION]
@@ -130,8 +145,8 @@ Merchant operational preferences (preferred suppliers, category markup rules, mi
 
 Baci replaces "zero-cost" claims with **controlled, measurable inference & capability spending**, explicitly accounting for multi-step loops (`maxSteps: 5` in `stream-merchant-agent.ts`) and non-LLM infra (DB, queues, webhooks, storage, observability, messaging).
 
-### Illustrative Multi-Step Inference Cost (`gemini-2.5-flash-lite`)
-*Rates: \$0.10/1M in, \$0.01/1M cached, \$0.40/1M out; holding ~2k cached + 500 fresh in + 300 out per step:*
+### Illustrative Multi-Step Token Inference Cost (`gemini-2.5-flash-lite`)
+*Token rates: \$0.10/1M in, \$0.01/1M cached read, \$0.40/1M out; holding ~2k cached + 500 fresh in + 300 out per step. **Note:** Cached-invocation figures below cover token reads/writes only and **exclude Gemini explicit context-cache storage charges** (billed per token-hour based on cache TTL and shared-vs-per-merchant cache cardinality; see [Gemini API pricing](https://ai.google.dev/gemini-api/docs/pricing)). Any production caching strategy must size TTL and cache reuse so storage fees stay below the uncached delta:*
 
 | Scenario | Cost / 1,000 Turns | 100,000 Merchants × 50 Turns/mo |
 | :--- | :---: | :---: |
@@ -189,7 +204,7 @@ AI drafts the rule → Merchant approves → Conventional workflow engine execut
 
 ---
 
-## 12. V3 Review Implementation Notes (Companion Technical Spec Constraints)
+## 8. V3 Review Implementation Notes (Companion Technical Spec Constraints)
 
 These constraints are recorded from the V3 architecture review and apply to the companion technical specifications without reopening the frozen strategy:
 

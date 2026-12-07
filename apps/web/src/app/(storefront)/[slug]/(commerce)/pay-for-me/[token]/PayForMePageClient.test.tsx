@@ -261,4 +261,27 @@ describe('PayForMePageClient', () => {
     ).not.toBeInTheDocument();
     vi.unstubAllGlobals();
   });
+
+  it('keeps Oxygen selectable (and hides Credit Direct) for an Oxygen claimant in bnpl_pending', () => {
+    render(
+      <PayForMePageClient
+        initialData={{
+          ...sampleData,
+          payment_method: 'oxygen',
+          payment_status: 'bnpl_pending',
+          oxygen_claimed: true,
+          oxygen_claimed_by_me: true,
+        }}
+        initialReference={null}
+      />
+    );
+
+    expect(
+      screen.getByRole('button', { name: /Continue with Oxygen/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Confirming your Oxygen application/i)
+    ).toBeInTheDocument();
+    expect(screen.queryByText('Credit Direct')).not.toBeInTheDocument();
+  });
 });

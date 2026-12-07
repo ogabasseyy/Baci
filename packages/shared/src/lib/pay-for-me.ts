@@ -28,7 +28,12 @@ export function formatPayForMeRequesterDisplayName(
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!cleaned || cleaned.includes('@')) {
+  if (
+    !cleaned ||
+    cleaned.includes('@') ||
+    cleaned.replace(/\D/g, '').length >= 6 ||
+    /^[\d\s+().-]+$/.test(cleaned)
+  ) {
     return 'Someone';
   }
   const parts = cleaned.split(' ').filter(Boolean);

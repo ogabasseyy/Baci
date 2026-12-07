@@ -159,7 +159,7 @@ export function PayForMePageClient({
                       )}
                       <span>
                         {data.payment_status === 'bnpl_pending'
-                          ? 'Confirming your Credit Direct application… this page updates automatically once approved.'
+                          ? `Confirming your ${data.oxygen_claimed || data.payment_method === 'oxygen' ? 'Oxygen' : 'Credit Direct'} application… this page updates automatically once approved.`
                           : 'Confirming your payment with the provider… this page will update automatically.'}
                       </span>
                     </div>

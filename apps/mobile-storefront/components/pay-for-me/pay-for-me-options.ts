@@ -8,8 +8,10 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
     'paystack' | 'bank_transfer' | 'korapay' | 'juicyway'
   > = [];
   const creditDirectActive =
-    data.payment_method === 'credit_direct' ||
-    data.payment_status === 'bnpl_pending';
+    !data.oxygen_claimed &&
+    data.payment_method !== 'oxygen' &&
+    (data.payment_method === 'credit_direct' ||
+      data.payment_status === 'bnpl_pending');
 
   if (!data.oxygen_claimed && !creditDirectActive) {
     const juicywayPending = Boolean(data.has_pending_juicyway_session);

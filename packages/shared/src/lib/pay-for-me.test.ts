@@ -29,10 +29,17 @@ describe('pay-for-me shared helpers', () => {
     expect(isValidOptionalPayerEmail('not-an-email')).toBe(false);
   });
 
-  it('formats requester display names without leaking emails', () => {
+  it('formats requester display names without leaking emails or phone numbers', () => {
     expect(formatPayForMeRequesterDisplayName('Bassey Okon')).toBe('Bassey O.');
     expect(formatPayForMeRequesterDisplayName('Ada')).toBe('Ada');
     expect(formatPayForMeRequesterDisplayName('secret@example.com')).toBe(
+      'Someone'
+    );
+    expect(formatPayForMeRequesterDisplayName('08012345678')).toBe('Someone');
+    expect(formatPayForMeRequesterDisplayName('+234 801 234 5678')).toBe(
+      'Someone'
+    );
+    expect(formatPayForMeRequesterDisplayName('Ada 08012345678')).toBe(
       'Someone'
     );
     expect(formatPayForMeRequesterDisplayName('')).toBe('Someone');

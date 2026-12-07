@@ -757,4 +757,23 @@ describe('PayForMePayerView', () => {
       expect(screen.getByText('Payment Completed')).toBeTruthy();
     });
   });
+
+  it('keeps Oxygen selectable (and hides Credit Direct) when Oxygen claimant is in bnpl_pending', () => {
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={{
+          ...sampleData,
+          payment_method: 'oxygen',
+          payment_status: 'bnpl_pending',
+          oxygen_claimed: true,
+          oxygen_claimed_by_me: true,
+        }}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('Continue with Oxygen')).toBeTruthy();
+    expect(screen.queryByText('Credit Direct')).toBeNull();
+  });
 });

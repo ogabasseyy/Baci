@@ -155,7 +155,10 @@ BEGIN
   v_clean := pg_catalog.btrim(
     pg_catalog.regexp_replace(COALESCE(p_full_name, ''), '\s+', ' ', 'g')
   );
-  IF v_clean = '' OR pg_catalog.strpos(v_clean, '@') > 0 THEN
+  IF v_clean = ''
+     OR pg_catalog.strpos(v_clean, '@') > 0
+     OR pg_catalog.length(pg_catalog.regexp_replace(v_clean, '[^0-9]', '', 'g')) >= 6
+     OR v_clean ~ '^[0-9[:space:]+().-]+$' THEN
     RETURN 'Someone';
   END IF;
 
@@ -1757,12 +1760,9 @@ BEGIN
     AND (
       v_auth_role = 'service_role'
       OR m.user_id = v_user_id
-      OR EXISTS (
-        SELECT 1
-        FROM public.staff_members sm
-        WHERE sm.merchant_id = l.merchant_id
-          AND sm.user_id = v_user_id
-          AND sm.status = 'active'
+      OR COALESCE(
+        public.check_staff_permission(v_user_id, l.merchant_id, 'orders', 'edit'),
+        false
       )
     )
   LIMIT 1

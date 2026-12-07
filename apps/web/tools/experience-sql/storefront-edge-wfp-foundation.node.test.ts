@@ -149,7 +149,12 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
       'orbit.example'
     );
 
-    // 2. storefront_worker_* audit_logs rows block forged non-owner INSERTs and are strictly append-only (UPDATE and DELETE rejected)
+    // 2. storefront_worker_* audit_logs rows require both merchant ownership AND private broker attestation (blocking direct PostgREST owner forgery) and are strictly append-only
+    const brokerSecret = 'b'.repeat(32);
+    await f.pool.query(
+      `SELECT private.set_storefront_worker_audit_secret($1)`,
+      [brokerSecret]
+    );
     await assert.rejects(
       () =>
         f.pool.query(
@@ -159,13 +164,26 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
         ),
       /does not own merchant/
     );
+    // Direct merchant-owner INSERT without valid brokerToken is rejected with 42501
+    await assert.rejects(
+      () =>
+        f.pool.query(
+          `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, changes, status)
+           VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_owner_forged', '{"brokerAttested":true}'::jsonb, 'success')`,
+          [ownerId, merchantId]
+        ),
+      /broker attestation/
+    );
     const inserted = await f.pool.query(
-      `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, status)
-       VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_test_1', 'success')
-       RETURNING id`,
-      [ownerId, merchantId]
+      `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, changes, status)
+       VALUES ($1, $2, 'storefront_worker_prod_deploy', 'storefront_worker', 'sf_test_1', jsonb_build_object('brokerToken', $3::text, 'namespace', 'baci-storefront-prod'), 'success')
+       RETURNING id, changes`,
+      [ownerId, merchantId, brokerSecret]
     );
     const workerAuditId = inserted.rows[0].id as string;
+    const storedChanges = inserted.rows[0].changes as Record<string, unknown>;
+    assert.equal(storedChanges.brokerToken, undefined);
+    assert.equal(storedChanges.brokerAttested, true);
 
     await assert.rejects(
       () =>

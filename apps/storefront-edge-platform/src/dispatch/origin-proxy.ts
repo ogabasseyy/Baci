@@ -7,7 +7,10 @@ import {
   extractOriginForwardedCredentials,
   type OriginForwardedCredentials,
 } from './request-overrides';
-import type { TenantEdgeDescriptor } from './tenant-routing';
+import {
+  expectedPreviewSlugPart,
+  type TenantEdgeDescriptor,
+} from './tenant-routing';
 
 export const MAX_DISPATCH_BODY_BYTES = 262_144;
 export const MAX_ORIGIN_PROXY_BODY_BYTES = 2 * 1024 * 1024;
@@ -169,10 +172,14 @@ export async function proxyPlatformOriginRequest(
         redirect: 'manual',
       })
     );
+    const previewSlug = await expectedPreviewSlugPart(tenant.merchantSlug);
+    const previewHostOrigin = `https://${previewSlug}--${tenant.buildDigest.slice(0, 12).toLowerCase()}.${env.BACI_PREVIEW_DOMAIN}`;
     const governed = applyGovernedOriginResponseHeaders(originRes, {
       cspHeader,
       merchantId: tenant.merchantId,
       merchantSlug: tenant.merchantSlug,
+      buildDigest: tenant.buildDigest,
+      previewHostOrigin,
       platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
       isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
       previewDomain: env.BACI_PREVIEW_DOMAIN,

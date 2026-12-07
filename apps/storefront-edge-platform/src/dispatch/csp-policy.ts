@@ -124,13 +124,9 @@ export function buildEdgeStorefrontCsp(options: {
     ])
   ).join(' ');
 
-  // Composable-mode documents run as opaque-origin iframes (`sandbox allow-scripts` without
-  // `allow-same-origin`) inside the `<slug>.usebaci.com` shell and perform catalog/cart/nav
-  // solely over `@baci/experience-sdk` MessageChannel `postMessage`; `localStorage` edge-cart
-  // tokens apply only to `full-code` mode where `sandbox` is omitted.
-  // `webrtc 'block'` is retained for strict parity with `@baci/storefront-compiler`
-  // (`csp-header.ts`), while `connect-src` and zero-binding Worker isolation remain
-  // the primary enforced network egress controls.
+  // Composable-mode documents run as opaque-origin iframes (`sandbox allow-scripts`) inside
+  // the `<slug>.usebaci.com` shell over `@baci/experience-sdk` postMessage; `webrtc 'block'`
+  // mirrors `@baci/storefront-compiler` while `connect-src` + zero bindings enforce egress.
   return [
     "default-src 'none'",
     ...(options.mode === 'composable' ? ['sandbox allow-scripts'] : []),
@@ -152,21 +148,15 @@ export function buildEdgeStorefrontCsp(options: {
 const NONCE_TOKEN_RE = /'nonce-[A-Za-z0-9+/=_-]{2,128}'/g;
 const HASH_TOKEN_RE = /'sha(?:256|384|512)-[A-Za-z0-9+/=_-]{20,128}'/g;
 
-/**
- * Overwrites CSP on proxied platform-origin responses with a governed policy:
- * non-HTML responses receive `cspHeader`, while Next.js HTML documents receive
- * a strict governed document policy that extracts ONLY upstream `'nonce-...'`
- * or `'sha256/384/512-...'` script tokens (or mints a fresh cryptographic nonce
- * stamped onto `<script>` tags via `HTMLRewriter` when upstream emitted
- * `'unsafe-inline'` without a nonce) and never admits `'unsafe-inline'`,
- * wildcards (`*`), or unvetted upstream origins in `script-src`.
- */
+/** Overwrites CSP on proxied platform-origin responses with strict tenant-scoped nonced HTML policy (no wildcards or `'unsafe-inline'`). */
 export function applyGovernedOriginResponseHeaders(
   originResponse: Response,
   options: {
     cspHeader: string;
     merchantId?: string;
     merchantSlug: string;
+    buildDigest?: string;
+    previewHostOrigin?: string;
     platformRootDomain: string;
     isolatedStoreDomain: string;
     previewDomain: string;
@@ -248,14 +238,23 @@ export function applyGovernedOriginResponseHeaders(
       // Ignore malformed optional supabaseUrl.
     }
   }
+  const tenantPreviewFrame = options.previewHostOrigin
+    ? [options.previewHostOrigin]
+    : options.buildDigest &&
+        /^[a-f0-9]{12,64}$/i.test(options.buildDigest) &&
+        options.merchantSlug.length <= 49
+      ? [
+          `https://${options.merchantSlug}--${options.buildDigest.slice(0, 12).toLowerCase()}.${options.previewDomain}`,
+        ]
+      : [];
   const governedHtmlCsp = [
     "default-src 'self'",
     `script-src ${["'self'", ...inlineTokens, ...scriptAllowed].join(' ')}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     `img-src ${["'self'", 'data:', 'blob:', 'https://cdn.usebaci.com', 'https://images.unsplash.com', ...imgAllowed].join(' ')}`,
     "font-src 'self' data: https://fonts.gstatic.com",
-    `connect-src ${Array.from(new Set(["'self'", `https://api.${options.platformRootDomain}`, 'https://*.supabase.co', 'wss://*.supabase.co', ...customSupabaseConnect, ...connectAllowed])).join(' ')}`,
-    `frame-src 'self' https://${options.merchantSlug}.${options.isolatedStoreDomain} https://*.${options.previewDomain}`,
+    `connect-src ${Array.from(new Set(["'self'", `https://api.${options.platformRootDomain}`, ...customSupabaseConnect, ...connectAllowed])).join(' ')}`,
+    `frame-src ${["'self'", `https://${options.merchantSlug}.${options.isolatedStoreDomain}`, ...tenantPreviewFrame].join(' ')}`,
     `frame-ancestors 'self' https://${options.platformRootDomain}`,
     "worker-src 'none'",
     "object-src 'none'",

@@ -189,3 +189,57 @@ export function isRow8StorefrontPath(segments: readonly string[]): boolean {
   if (segments.length === 1 || segments.length === 2) return true;
   return ROW8_MULTI_SEGMENT_PREFIXES.has(first);
 }
+
+export function decodeAndNormalizeWaterfallPathname(rawPathname: string):
+  | {
+      ok: true;
+      normPath: string;
+      encodedPath: string;
+      segments: string[];
+    }
+  | { ok: false } {
+  if (!rawPathname || rawPathname === '/') {
+    return { ok: true, normPath: '/', encodedPath: '/', segments: [] };
+  }
+  if (
+    /%(?:2f|5c|00)/i.test(rawPathname) ||
+    rawPathname.includes('\\') ||
+    rawPathname.includes('\0')
+  ) {
+    return { ok: false };
+  }
+  const collapsed = rawPathname.replace(/\/{2,}/g, '/');
+  const trimmed =
+    collapsed.length > 1 && collapsed.endsWith('/')
+      ? collapsed.slice(0, -1)
+      : collapsed;
+  if (trimmed === '/') {
+    return { ok: true, normPath: '/', encodedPath: '/', segments: [] };
+  }
+  const decodedSegs: string[] = [];
+  for (const rawSeg of trimmed.slice(1).split('/')) {
+    let seg: string;
+    try {
+      seg = decodeURIComponent(rawSeg);
+    } catch {
+      return { ok: false };
+    }
+    if (
+      !seg ||
+      seg === '.' ||
+      seg === '..' ||
+      seg.includes('/') ||
+      seg.includes('\\') ||
+      seg.includes('\0')
+    ) {
+      return { ok: false };
+    }
+    decodedSegs.push(seg);
+  }
+  return {
+    ok: true,
+    normPath: `/${decodedSegs.join('/')}`,
+    encodedPath: `/${decodedSegs.map((s) => encodeURIComponent(s)).join('/')}`,
+    segments: decodedSegs,
+  };
+}

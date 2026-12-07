@@ -34,6 +34,7 @@ export interface WfpDeployRequest {
   release: VerifiedWorkerRelease;
   previewToken?: string;
   prodToken?: string;
+  brokerAuditToken?: string;
   supabase: SupabaseClient;
   fetchImpl?: typeof fetch;
   uploadReleaseAsset: (
@@ -146,6 +147,10 @@ export async function deployStorefrontWorkerToWfp(
         ? 'storefront_worker_prod_deploy'
         : 'storefront_worker_preview_deploy';
 
+  const brokerToken =
+    input.brokerAuditToken?.trim() ||
+    process.env.WFP_BROKER_AUDIT_TOKEN?.trim() ||
+    '';
   const writeAudit = (
     status: 'success' | 'failure',
     errorMessage?: string,
@@ -162,6 +167,7 @@ export async function deployStorefrontWorkerToWfp(
         namespace,
         buildDigest: verified.buildDigest,
         ...(status === 'success' ? { merchantSlug: input.merchantSlug } : {}),
+        ...(brokerToken ? { brokerToken } : {}),
         ...extraChanges,
       },
       status,

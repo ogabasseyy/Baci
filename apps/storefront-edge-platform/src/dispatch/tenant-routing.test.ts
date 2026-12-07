@@ -150,5 +150,58 @@ describe('tenant-routing', () => {
         previewHostLabel: `orbit-gadgets--${'a'.repeat(12)}`,
       })
     ).toBeNull();
+
+    // Single-pointer multi-domain atomicity: staged custom-domain descriptors stay on old slugKey buildDigest (or 404 if initial slugKey is not yet written) until slugKey flips
+    const r2Map = new Map<string, unknown>([
+      [
+        'routing/domains/d1.orbit.example.json',
+        {
+          merchantId: '11111111-1111-4111-8111-111111111111',
+          merchantSlug: 'orbit-gadgets',
+          scriptName: 'sf_v2',
+          buildDigest: 'b'.repeat(64),
+          claimedRoutes: ['/'],
+          customDomain: 'd1.orbit.example',
+          requiresSlugPointer: true,
+        },
+      ],
+    ]);
+    const r2Bucket = {
+      async get(key: string) {
+        const val = r2Map.get(key);
+        return val
+          ? {
+              size: 256,
+              async json() {
+                return val;
+              },
+            }
+          : null;
+      },
+    };
+    // Initial crash before slugKey exists -> returns null (404, zero partial activation)
+    expect(
+      await resolveTenantDescriptor(
+        { RELEASE_ASSETS: r2Bucket },
+        { hostKind: 'custom-domain', hostname: 'd1.orbit.example' }
+      )
+    ).toBeNull();
+
+    // Crash during v1 -> v2 update before slugKey flips -> d1 still serves v1 from slugKey atomically
+    r2Map.set('routing/slugs/orbit-gadgets.json', {
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantSlug: 'orbit-gadgets',
+      scriptName: 'sf_v1',
+      buildDigest: 'a'.repeat(64),
+      claimedRoutes: ['/'],
+      customDomain: 'd1.orbit.example',
+      activeDomains: ['d1.orbit.example', 'd2.orbit.example'],
+    });
+    const resolvedBeforeFlip = await resolveTenantDescriptor(
+      { RELEASE_ASSETS: r2Bucket },
+      { hostKind: 'custom-domain', hostname: 'd1.orbit.example' }
+    );
+    expect(resolvedBeforeFlip?.scriptName).toBe('sf_v1');
+    expect(resolvedBeforeFlip?.buildDigest).toBe('a'.repeat(64));
   });
 });

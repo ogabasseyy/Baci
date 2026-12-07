@@ -80,18 +80,24 @@ describe('csp-policy and unconditional header sanitization', () => {
     const proxiedHtml = applyGovernedOriginResponseHeaders(nextHtmlRes, {
       cspHeader: "default-src 'none'; script-src 'self'",
       merchantSlug: 'ogabassey',
+      buildDigest: 'a1b2c3d4e5f6'.padEnd(64, '0'),
       platformRootDomain: 'usebaci.com',
       isolatedStoreDomain: 'mybaci.store',
       previewDomain: 'baci-preview.com',
+      supabaseUrl: 'https://proj123.supabase.co',
       isPreview: false,
     });
     expect(proxiedHtml.headers.get('set-cookie')).toBeNull();
     const outCsp = proxiedHtml.headers.get('content-security-policy') ?? '';
     expect(outCsp).toContain("script-src 'self' 'nonce-n1'");
-    expect(outCsp).toContain('https://*.supabase.co wss://*.supabase.co');
     expect(outCsp).toContain(
-      "frame-src 'self' https://ogabassey.mybaci.store https://*.baci-preview.com"
+      'https://proj123.supabase.co wss://proj123.supabase.co'
     );
+    expect(outCsp).not.toContain('*.supabase.co');
+    expect(outCsp).toContain(
+      "frame-src 'self' https://ogabassey.mybaci.store https://ogabassey--a1b2c3d4e5f6.baci-preview.com"
+    );
+    expect(outCsp).not.toContain('*.baci-preview.com');
     expect(outCsp).not.toContain('script-src *');
     expect(outCsp).not.toContain('evil.example');
     expect(outCsp).toContain("object-src 'none'");

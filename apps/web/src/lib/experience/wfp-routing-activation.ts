@@ -139,13 +139,14 @@ export async function activatePromotedRoutingDescriptors(
       await options.writeJsonObject(domainKey, {
         ...options.descriptor,
         customDomain: dom,
+        requiresSlugPointer: true,
       });
       wroteDomainKeys.push(domainKey);
       routingKeys.push(domainKey);
     }
 
     const baseSlugDescriptor =
-      targetDomains.length > 1
+      targetDomains.length > 0
         ? { ...options.descriptor, activeDomains: targetDomains }
         : options.descriptor;
     const slugDescriptorWithCleanupMarker =
@@ -168,7 +169,7 @@ export async function activatePromotedRoutingDescriptors(
       await options.deleteR2Object(`routing/domains/${oldDom}.json`);
     }
     const cleanSlugDescriptor =
-      targetDomains.length > 1
+      targetDomains.length > 0
         ? { ...options.descriptor, activeDomains: targetDomains }
         : options.descriptor;
     try {

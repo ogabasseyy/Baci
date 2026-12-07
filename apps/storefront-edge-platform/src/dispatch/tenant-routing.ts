@@ -16,6 +16,8 @@ export interface TenantEdgeDescriptor {
   previousBuildDigest?: string | null;
   claimedRoutes: readonly string[];
   customDomain?: string | null;
+  activeDomains?: readonly string[];
+  requiresSlugPointer?: boolean;
   frameAncestorOrigins?: readonly string[];
   cspAllowlist?: EdgeCspAllowlist;
   edgeSwitchedAtMs: number | null;
@@ -162,18 +164,24 @@ export function validateTenantEdgeDescriptor(
     typeof rec.customDomain === 'string' && rec.customDomain.trim()
       ? rec.customDomain.trim().toLowerCase()
       : null;
+  const activeDomains = Array.isArray(rec.activeDomains)
+    ? rec.activeDomains
+        .filter((x): x is string => typeof x === 'string')
+        .map((x) => x.trim().toLowerCase())
+        .filter(Boolean)
+    : undefined;
+  const requiresSlugPointer = rec.requiresSlugPointer === true;
   const frameAncestorOrigins = Array.isArray(rec.frameAncestorOrigins)
     ? rec.frameAncestorOrigins.filter(
         (x): x is string => typeof x === 'string' && x.startsWith('https://')
       )
     : undefined;
-
-  const rawPrevDigest =
+  const rawPrev =
     typeof rec.previousBuildDigest === 'string'
       ? rec.previousBuildDigest.trim().toLowerCase()
       : '';
-  const previousBuildDigest = BUILD_DIGEST_PATTERN.test(rawPrevDigest)
-    ? rawPrevDigest
+  const previousBuildDigest = BUILD_DIGEST_PATTERN.test(rawPrev)
+    ? rawPrev
     : null;
 
   return {
@@ -185,6 +193,8 @@ export function validateTenantEdgeDescriptor(
     ...(previousBuildDigest ? { previousBuildDigest } : {}),
     claimedRoutes,
     customDomain,
+    ...(activeDomains ? { activeDomains } : {}),
+    ...(requiresSlugPointer ? { requiresSlugPointer: true } : {}),
     frameAncestorOrigins,
     cspAllowlist,
     edgeSwitchedAtMs,
@@ -194,7 +204,9 @@ export function validateTenantEdgeDescriptor(
   };
 }
 
-async function expectedPreviewSlugPart(merchantSlug: string): Promise<string> {
+export async function expectedPreviewSlugPart(
+  merchantSlug: string
+): Promise<string> {
   if (merchantSlug.length <= 49) return merchantSlug;
   const digest = await crypto.subtle.digest(
     'SHA-256',
@@ -234,67 +246,7 @@ export async function verifyDescriptorMatchesHost(
   return desc.customDomain === lookup.hostname ? desc : null;
 }
 
-export interface DescriptorBucketLike {
-  get(key: string): Promise<{ size: number; json(): Promise<unknown> } | null>;
-}
-
-async function readDescriptorKey(
-  bucket: DescriptorBucketLike,
-  key: string
-): Promise<TenantEdgeDescriptor | null> {
-  const obj = await bucket.get(key);
-  if (!obj || obj.size > 65_536) return null;
-  try {
-    return validateTenantEdgeDescriptor(await obj.json());
-  } catch {
-    return null;
-  }
-}
-
-export async function resolveTenantDescriptor(
-  env: {
-    RELEASE_ASSETS: DescriptorBucketLike;
-    TENANT_MANIFEST_JSON?: string;
-  },
-  lookup: StorefrontHostLookup
-): Promise<TenantEdgeDescriptor | null> {
-  if (env.TENANT_MANIFEST_JSON) {
-    try {
-      const parsed = JSON.parse(env.TENANT_MANIFEST_JSON) as Record<
-        string,
-        unknown
-      >;
-      const key =
-        lookup.hostKind === 'custom-domain' ? lookup.hostname : lookup.slug;
-      const rawEntry = parsed[key];
-      const normalizedEntry =
-        lookup.hostKind === 'custom-domain' &&
-        rawEntry &&
-        typeof rawEntry === 'object' &&
-        !Array.isArray(rawEntry) &&
-        (rawEntry as { customDomain?: unknown }).customDomain == null
-          ? { ...(rawEntry as Record<string, unknown>), customDomain: key }
-          : rawEntry;
-      return verifyDescriptorMatchesHost(
-        validateTenantEdgeDescriptor(normalizedEntry),
-        lookup
-      );
-    } catch {
-      return null;
-    }
-  }
-  if (lookup.hostKind === 'preview') {
-    if (!lookup.previewBuildPrefix) return null;
-    const prevKey = `routing/previews/hosts/${lookup.previewHostLabel}.json`;
-    return verifyDescriptorMatchesHost(
-      await readDescriptorKey(env.RELEASE_ASSETS, prevKey),
-      lookup
-    );
-  }
-  const r2Key =
-    lookup.hostKind === 'custom-domain'
-      ? `routing/domains/${lookup.hostname}.json`
-      : `routing/slugs/${lookup.slug}.json`;
-  const desc = await readDescriptorKey(env.RELEASE_ASSETS, r2Key);
-  return verifyDescriptorMatchesHost(desc, lookup);
-}
+export {
+  type DescriptorBucketLike,
+  resolveTenantDescriptor,
+} from './tenant-descriptor-store';

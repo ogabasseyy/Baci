@@ -1,6 +1,7 @@
 import { isQueryDependentOriginOverride } from './request-overrides';
 import {
   DECLARED_ROOT_ASSET_RE,
+  decodeAndNormalizeWaterfallPathname,
   FRAME_ERROR_ASSET_RE,
   isLegacyBlogOriginOnlyPath,
   isOriginNextAssetPath,
@@ -11,6 +12,8 @@ import {
   ROW4_COMMERCE_SEGMENTS,
   ROW6_API_METHODS,
 } from './waterfall-patterns';
+
+export { decodeAndNormalizeWaterfallPathname } from './waterfall-patterns';
 
 export type HostKind = 'isolated' | 'preview' | 'custom-domain';
 
@@ -27,26 +30,19 @@ export type WaterfallDecision =
   | { row: 3 | 5 | 7 | 8; action: 'user-worker' }
   | { row: 9; action: 'terminal'; status: 404 | 405; allow?: string };
 
-function normalizePathname(rawPathname: string): string {
-  if (!rawPathname || rawPathname === '/') return '/';
-  const collapsed = rawPathname.replace(/\/{2,}/g, '/');
-  return collapsed.length > 1 && collapsed.endsWith('/')
-    ? collapsed.slice(0, -1)
-    : collapsed;
-}
-
 export function doesManifestClaimPath(
   pathname: string,
   claimedPatterns: readonly string[]
 ): boolean {
-  const norm = normalizePathname(pathname);
-  const pathSegs = norm === '/' ? [] : norm.slice(1).split('/');
+  const decoded = decodeAndNormalizeWaterfallPathname(pathname);
+  if (!decoded.ok) return false;
+  const { normPath: norm, segments: pathSegs } = decoded;
   for (const rawPattern of claimedPatterns) {
-    const pattern = normalizePathname(rawPattern.trim());
+    const patDecoded = decodeAndNormalizeWaterfallPathname(rawPattern.trim());
+    if (!patDecoded.ok) continue;
+    const { normPath: pattern, segments: patSegs } = patDecoded;
     if (pattern === norm) return true;
-    if (pattern === '/') continue;
-    const patSegs = pattern.slice(1).split('/');
-    if (patSegs.length !== pathSegs.length) continue;
+    if (pattern === '/' || patSegs.length !== pathSegs.length) continue;
     let matched = true;
     for (let i = 0; i < patSegs.length; i++) {
       const pSeg = patSegs[i] ?? '';
@@ -123,8 +119,11 @@ export function classifyDispatchWaterfall(input: {
 }): WaterfallDecision {
   const method = input.method.toUpperCase();
   const isReadMethod = method === 'GET' || method === 'HEAD';
-  const normPath = normalizePathname(input.pathname);
-  const segments = normPath === '/' ? [] : normPath.slice(1).split('/');
+  const decoded = decodeAndNormalizeWaterfallPathname(input.pathname);
+  if (!decoded.ok) {
+    return { row: 9, action: 'terminal', status: 404 };
+  }
+  const { normPath, encodedPath, segments } = decoded;
   const firstSegLower = (segments[0] ?? '').toLowerCase();
   const bridgeOrAsset = classifyGovernedBridgeOrAsset(
     normPath,
@@ -132,29 +131,29 @@ export function classifyDispatchWaterfall(input: {
     isReadMethod
   );
 
-  // Preview hosts (*.baci-preview.com) serve ONLY static R2 assets, /__studio-frame, and User Worker routes.
+  // Row 1: /sw.js, /service-worker.js -> Edge SW Tombstone (both production and preview hosts)
+  if (normPath === '/sw.js' || normPath === '/service-worker.js') {
+    return isReadMethod
+      ? { row: 1, action: 'sw-tombstone' }
+      : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
+  }
+
+  // Preview hosts (*.baci-preview.com) serve ONLY SW tombstones, static R2 assets, /__studio-frame, and non-reserved User Worker routes.
   if (input.hostKind === 'preview') {
     if (bridgeOrAsset) return bridgeOrAsset;
     if (
       normPath === '/__studio-frame' ||
-      doesManifestClaimPath(normPath, input.claimedRoutes) ||
       (firstSegLower !== 'api' &&
         !ROW4_COMMERCE_SEGMENTS.has(firstSegLower) &&
         !isRow3MachineOrMetadataPath(normPath) &&
-        isRow8StorefrontPath(segments))
+        (doesManifestClaimPath(normPath, input.claimedRoutes) ||
+          isRow8StorefrontPath(segments)))
     ) {
       return isReadMethod
         ? { row: 8, action: 'user-worker' }
         : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
     }
     return { row: 9, action: 'terminal', status: 404 };
-  }
-
-  // Row 1: /sw.js, /service-worker.js -> Edge SW Tombstone
-  if (normPath === '/sw.js' || normPath === '/service-worker.js') {
-    return isReadMethod
-      ? { row: 1, action: 'sw-tombstone' }
-      : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
   }
 
   // Row 2 & governed catalog bridge: /_baci/catalog, /_baci/assets/**, /assets/<id>, /published/<slug>/<digest>/assets/<id>
@@ -197,7 +196,7 @@ export function classifyDispatchWaterfall(input: {
     return { row: 7, action: 'proxy-origin' };
   }
   if (firstSegLower && ROW4_COMMERCE_SEGMENTS.has(firstSegLower)) {
-    return { row: 4, action: 'redirect-platform', targetPath: normPath };
+    return { row: 4, action: 'redirect-platform', targetPath: encodedPath };
   }
 
   // Row 5: /cart -> User Worker if claimed, else 307 to <slug>.usebaci.com/cart

@@ -81,6 +81,28 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       );
       expect(unknownSwRes.status).toBe(404);
 
+      // Preview hosts also serve the SW unregister tombstone on /sw.js instead of letting User Workers register a SW
+      const previewSwRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.baci-preview.com/sw.js'
+      );
+      expect(previewSwRes.status).toBe(200);
+      expect(previewSwRes.headers.get('x-robots-tag')).toBe(
+        'noindex, nofollow'
+      );
+      expect(await previewSwRes.text()).toContain(
+        'self.registration.unregister()'
+      );
+
+      // Percent-encoded reserved commerce segment /%63heckout redirects to canonical /checkout instead of hitting User Worker
+      const encodedCheckoutRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/%63heckout?step=pay',
+        { redirect: 'manual' }
+      );
+      expect(encodedCheckoutRes.status).toBe(307);
+      expect(encodedCheckoutRes.headers.get('location')).toBe(
+        'https://orbit-gadgets.usebaci.com/checkout?step=pay'
+      );
+
       // Proxied HTML documents using upstream 'unsafe-inline' receive a stamped HTMLRewriter nonce and drop 'unsafe-inline'
       const htmlFallbackRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/blog/html-fallback'

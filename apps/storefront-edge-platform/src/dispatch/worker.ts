@@ -20,7 +20,10 @@ import {
   extractOriginForwardedCredentials,
   shouldOverrideUserWorkerToOrigin,
 } from './request-overrides';
-import { classifyDispatchWaterfall } from './route-waterfall';
+import {
+  classifyDispatchWaterfall,
+  decodeAndNormalizeWaterfallPathname,
+} from './route-waterfall';
 import {
   parseIncomingStorefrontHost,
   resolveTenantDescriptor,
@@ -121,11 +124,13 @@ export default {
       hasNextActionHeader: request.headers.has('next-action'),
     });
 
-    const normPath =
-      !url.pathname || url.pathname === '/'
-        ? '/'
-        : url.pathname.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/';
-    const pathSegments = normPath === '/' ? [] : normPath.slice(1).split('/');
+    const decodedPath = decodeAndNormalizeWaterfallPathname(url.pathname);
+    if (!decodedPath.ok) {
+      return terminalResponse(404, isPreview);
+    }
+    const { normPath, encodedPath, segments: pathSegments } = decodedPath;
+    const canonicalUrl = new URL(url.toString());
+    canonicalUrl.pathname = encodedPath;
     const forwardedCredentials = !isPreview
       ? extractOriginForwardedCredentials(request.headers, tenant.merchantId)
       : null;
@@ -153,7 +158,7 @@ export default {
         }
         return proxyPlatformOriginRequest(
           request,
-          url,
+          canonicalUrl,
           effectiveTenant,
           env,
           cspHeader,
@@ -167,7 +172,7 @@ export default {
       return new Response(null, {
         status: 307,
         headers: {
-          location: `https://${fallbackHost}${url.pathname}${url.search}`,
+          location: `https://${fallbackHost}${encodedPath}${url.search}`,
           'cache-control': 'private, no-store',
           'content-security-policy':
             "default-src 'none'; frame-ancestors 'none'",
@@ -215,7 +220,7 @@ export default {
     ) {
       return proxyPlatformOriginRequest(
         request,
-        url,
+        canonicalUrl,
         tenant,
         env,
         cspHeader,
@@ -242,7 +247,7 @@ export default {
     cleanHeaders.delete('x-baci-edge-proxy');
     cleanHeaders.delete('x-baci-edge-proxy-token');
     cleanHeaders.delete('x-baci-edge-visitor-ip');
-    const workerReq = new Request(url.toString(), {
+    const workerReq = new Request(canonicalUrl.toString(), {
       method: request.method,
       headers: cleanHeaders,
       body: workerBody.bytes ? workerBody.bytes.slice().buffer : null,

@@ -27,6 +27,7 @@ export interface WfpLifecycleBrokerDeps {
   accountId: string;
   previewToken?: string;
   prodToken?: string;
+  brokerAuditToken?: string;
   previewDomain?: string;
   isolatedStoreDomain?: string;
   fetchImpl?: typeof fetch;
@@ -101,6 +102,7 @@ export async function retirePublishedRoutingDescriptors(options: {
   actorUserId: string;
   merchantId: string;
   merchantSlug: string;
+  brokerAuditToken?: string;
   domainsToRetire: readonly string[];
   previewKeysToRetire?: readonly string[];
   getR2Object?: (key: string) => Promise<Uint8Array | null>;
@@ -124,6 +126,10 @@ export async function retirePublishedRoutingDescriptors(options: {
     await options.deleteR2Object(key);
     retiredKeys.push(key);
   };
+  const brokerToken =
+    options.brokerAuditToken?.trim() ||
+    process.env.WFP_BROKER_AUDIT_TOKEN?.trim() ||
+    '';
   const writeUnpublishAudit = (
     status: 'success' | 'failure',
     errorMessage?: string
@@ -134,7 +140,11 @@ export async function retirePublishedRoutingDescriptors(options: {
       action: 'storefront_worker_unpublish',
       resource_type: 'storefront_worker',
       resource_id: options.merchantSlug,
-      changes: { retiredKeys, merchantSlug: options.merchantSlug },
+      changes: {
+        retiredKeys,
+        merchantSlug: options.merchantSlug,
+        ...(brokerToken ? { brokerToken } : {}),
+      },
       status,
       ...(errorMessage ? { error_message: errorMessage } : {}),
     });
@@ -213,6 +223,7 @@ export async function executeBrokerUnpublish(
     actorUserId: input.actorUserId,
     merchantId: input.merchantId,
     merchantSlug: input.merchantSlug,
+    brokerAuditToken: deps.brokerAuditToken,
     domainsToRetire: Array.from(
       new Set([
         ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),

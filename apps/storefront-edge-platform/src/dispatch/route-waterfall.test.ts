@@ -305,5 +305,51 @@ describe('classifyDispatchWaterfall (9-row edge waterfall)', () => {
     expect(
       doesManifestClaimPath('/products/orbit-pro', ['/products/:slug'])
     ).toBe(true);
+
+    // Preview hosts serve SW tombstone on /sw.js and /service-worker.js instead of forwarding to User Worker
+    expect(cw('GET', '/sw.js', 'preview')).toEqual({
+      row: 1,
+      action: 'sw-tombstone',
+    });
+    expect(cw('GET', '/%73w.js', 'preview')).toEqual({
+      row: 1,
+      action: 'sw-tombstone',
+    });
+
+    // Percent-encoded reserved segments cannot evade Row 4/Row 6/Row 1 waterfall checks, and encoded slashes/dot-segments fail closed with 404
+    expect(cw('GET', '/%63heckout', 'isolated')).toEqual({
+      row: 4,
+      action: 'redirect-platform',
+      targetPath: '/checkout',
+    });
+    expect(cw('GET', '/%61ccount/orders', 'custom-domain')).toEqual({
+      row: 4,
+      action: 'redirect-platform',
+      targetPath: '/account/orders',
+    });
+    expect(cw('POST', '/%61pi/forms/submit', 'isolated')).toEqual({
+      row: 6,
+      action: 'proxy-origin',
+    });
+    expect(cw('GET', '/%61pi/secret', 'isolated')).toEqual({
+      row: 9,
+      action: 'terminal',
+      status: 404,
+    });
+    expect(cw('GET', '/checkout%2fpayment', 'isolated')).toEqual({
+      row: 9,
+      action: 'terminal',
+      status: 404,
+    });
+    expect(cw('GET', '/products/%2e%2e/checkout', 'isolated')).toEqual({
+      row: 9,
+      action: 'terminal',
+      status: 404,
+    });
+    expect(cw('GET', '/%E0%A4%A', 'isolated')).toEqual({
+      row: 9,
+      action: 'terminal',
+      status: 404,
+    });
   });
 });

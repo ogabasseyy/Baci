@@ -74,24 +74,32 @@ export function maybeServeEarlySwTombstone(
   method: string,
   isPreview: boolean
 ): Response | null {
-  if (isPreview) return null;
+  if (/%(?:2f|5c|00)/i.test(pathname)) return null;
+  let decodedPath = pathname;
+  try {
+    decodedPath = decodeURIComponent(pathname);
+  } catch {
+    return null;
+  }
   const norm =
-    pathname.length > 1 && pathname.endsWith('/')
-      ? pathname.replace(/\/{2,}/g, '/').slice(0, -1)
-      : pathname.replace(/\/{2,}/g, '/') || '/';
+    decodedPath.length > 1 && decodedPath.endsWith('/')
+      ? decodedPath.replace(/\/{2,}/g, '/').slice(0, -1)
+      : decodedPath.replace(/\/{2,}/g, '/') || '/';
   if (norm !== '/sw.js' && norm !== '/service-worker.js') return null;
   const upper = method.toUpperCase();
   if (upper !== 'GET' && upper !== 'HEAD') {
-    return terminalResponse(405, false, 'GET, HEAD');
+    return terminalResponse(405, isPreview, 'GET, HEAD');
   }
+  const headers = new Headers({
+    'content-type': 'application/javascript; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+    'x-content-type-options': 'nosniff',
+  });
+  if (isPreview) headers.set('x-robots-tag', 'noindex, nofollow');
   return new Response(upper === 'HEAD' ? null : SW_TOMBSTONE_JS, {
     status: 200,
-    headers: {
-      'content-type': 'application/javascript; charset=utf-8',
-      'cache-control': 'no-store',
-      'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
-      'x-content-type-options': 'nosniff',
-    },
+    headers,
   });
 }
 

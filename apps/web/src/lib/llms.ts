@@ -136,7 +136,9 @@ export async function createLlmsResponse(
       trustProxyHeaders: true,
     });
     if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-      return buildAgentDiscoveryDisabledResponse();
+      return buildAgentDiscoveryDisabledResponse({
+        contentType: 'text/markdown',
+      });
     }
     merchant = resolved.merchant;
   }

@@ -77,7 +77,9 @@ export async function GET(request: Request): Promise<Response> {
   const resolved = await resolveStorefrontAgentMerchant(request);
   const { merchant, hostname, isOgabasseyHost } = resolved;
   if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-    return buildAgentDiscoveryDisabledResponse();
+    return buildAgentDiscoveryDisabledResponse({
+      contentType: 'text/markdown',
+    });
   }
   const storeName = resolveStorefrontAgentDisplayName({
     merchant,

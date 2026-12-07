@@ -259,8 +259,9 @@ export function BrandVoiceAgentFields({
               id="brand_allow_agent_discovery-hint"
               className="text-muted-foreground text-sm"
             >
-              Publish your storefront summary and machine-readable catalog links
-              in llms.txt and agent discovery endpoints.
+              Publish llms.txt, markdown mirrors, and /.well-known agent
+              discovery files for AI assistants. Storefront browsing and product
+              APIs stay active.
             </p>
           </div>
           <button

@@ -279,7 +279,11 @@ describe('GET /api/llm/[...segments]', () => {
       );
 
       expect(response.status).toBe(404);
+      expect(response.headers.get('content-type')).toBe(
+        'text/markdown; charset=utf-8'
+      );
       expect(response.headers.get('cache-control')).toBe('no-store');
+      expect(await response.text()).toContain('# Agent Discovery Disabled');
     });
 
     it('returns contact markdown when pages.contact is set', async () => {

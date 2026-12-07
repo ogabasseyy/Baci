@@ -579,6 +579,7 @@ export async function GET(request: NextRequest) {
       {
         headers: {
           'Cache-Control': 'public, s-maxage=60, stale-while-revalidate=300',
+          ...rateLimitHeaders,
         },
       }
     );
@@ -589,7 +590,7 @@ export async function GET(request: NextRequest) {
     });
     return NextResponse.json(
       { error: 'Internal server error' },
-      { status: 500 }
+      { status: 500, headers: rateLimitHeaders }
     );
   }
 }

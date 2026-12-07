@@ -156,13 +156,22 @@ export function shouldBlockStorefrontAgentDiscovery(context: {
   return !isStorefrontAgentDiscoveryAllowed(context.merchant);
 }
 
-export function buildAgentDiscoveryDisabledResponse(): NextResponse {
-  return new NextResponse('Agent discovery is disabled for this storefront.', {
+export function buildAgentDiscoveryDisabledResponse(options?: {
+  contentType?: 'text/plain' | 'text/markdown';
+}): NextResponse {
+  const isMarkdown = options?.contentType === 'text/markdown';
+  const body = isMarkdown
+    ? '# Agent Discovery Disabled\n\nAgent discovery is disabled for this storefront.\n'
+    : 'Agent discovery is disabled for this storefront.';
+
+  return new NextResponse(body, {
     status: 404,
     headers: {
       'Cache-Control': 'no-store',
       'Vercel-CDN-Cache-Control': 'no-store',
-      'Content-Type': 'text/plain; charset=utf-8',
+      'Content-Type': isMarkdown
+        ? 'text/markdown; charset=utf-8'
+        : 'text/plain; charset=utf-8',
       Vary: 'Accept',
       'X-Robots-Tag': 'noindex, noarchive',
     },

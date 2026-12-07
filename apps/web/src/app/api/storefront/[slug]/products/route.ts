@@ -269,7 +269,7 @@ export async function GET(
     console.error('Error in GET /api/storefront/[slug]/products:', error);
     return NextResponse.json(
       { error: 'Internal server error' },
-      { status: 500 }
+      { status: 500, headers: rateLimitHeaders }
     );
   }
 }

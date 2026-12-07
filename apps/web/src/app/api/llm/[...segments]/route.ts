@@ -97,7 +97,9 @@ async function handleLlmRequest(
     return notFound();
   }
   if (!isStorefrontAgentDiscoveryAllowed(merchant)) {
-    return buildAgentDiscoveryDisabledResponse();
+    return buildAgentDiscoveryDisabledResponse({
+      contentType: 'text/markdown',
+    });
   }
 
   // 1 segment: /api/llm/[slug] → storefront home

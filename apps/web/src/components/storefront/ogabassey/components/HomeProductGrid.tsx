@@ -44,6 +44,7 @@ interface HomeProductGridProps {
   storeSlug?: string;
   currency?: CurrencyConfig;
   conditionPreset?: ProductConditionLabelPreset;
+  ctaLabel?: string;
   emptyMessage?: string;
   products?: Product[];
   totalProductCount?: number;
@@ -73,6 +74,7 @@ export function HomeProductGrid({
   storeSlug,
   currency,
   conditionPreset,
+  ctaLabel,
   emptyMessage,
   products,
   totalProductCount,
@@ -219,6 +221,7 @@ export function HomeProductGrid({
                 <HomeProductGridCard
                   basePath={basePath}
                   conditionPreset={conditionPreset}
+                  ctaLabel={ctaLabel}
                   product={product}
                   deferImageLoading={index >= FALLBACK_RENDERED_IMAGE_COUNT}
                   disableAvifTier={isFallbackTierIndex(index)}
@@ -226,6 +229,8 @@ export function HomeProductGrid({
               ) : (
                 <InteractiveCard
                   basePath={basePath}
+                  conditionPreset={conditionPreset}
+                  ctaLabel={ctaLabel}
                   product={product}
                   onAddToCart={(event, selectedProduct) =>
                     bindings.onAddToCart(event, selectedProduct)

@@ -117,7 +117,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const productForUrl = { ...product, id: String(product.id) };
   const productHref = asRoute(`${basePath}${getProductUrl(productForUrl)}`);
   const requiresSelection = requiresOgabasseyProductSelection(product);
-  const badge = resolveProductCardBadge(product);
+  const badge = resolveProductCardBadge(product, conditionPreset);
   const showRating = hasVisibleRating(product.rating);
   const plainDescription = stripHtml(product.description || '')
     .replace(/\s+/g, ' ')

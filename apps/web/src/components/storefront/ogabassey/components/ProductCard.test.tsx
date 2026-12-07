@@ -370,4 +370,32 @@ describe('ProductCard', () => {
       expect(container.querySelector('p')).toBeNull();
     }
   );
+
+  it('passes conditionPreset to the rendered condition badge', () => {
+    const { rerender } = render(
+      <ProductCard
+        conditionPreset="nigerian_electronics"
+        product={{ ...mockProduct, condition: 'new' }}
+        onAddToCart={vi.fn()}
+        isAdded={false}
+      />
+    );
+
+    expect(screen.getByText('Brand New')).toHaveClass(
+      'ogabassey-product-card-badge--new'
+    );
+
+    rerender(
+      <ProductCard
+        conditionPreset="nigerian_electronics"
+        product={{ ...mockProduct, condition: 'used' }}
+        onAddToCart={vi.fn()}
+        isAdded={false}
+      />
+    );
+
+    expect(screen.getByText('Tested UK Used')).toHaveClass(
+      'ogabassey-product-card-badge--condition'
+    );
+  });
 });

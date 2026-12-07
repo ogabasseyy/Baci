@@ -1,3 +1,8 @@
+import {
+  formatProductConditionDisplayLabel,
+  normalizeCanonicalProductCondition,
+  type ProductConditionLabelPreset,
+} from '@baci/shared/lib/product-condition';
 import type { Product } from '../types';
 
 /** Strips HTML tags iteratively to prevent bypass via nested tags like `<<script>script>`. */
@@ -25,18 +30,17 @@ const PLATFORM_LABELS: Record<string, string> = {
 
 /** Resolves the platform or condition badge styling and display text for a product card. */
 export function resolveProductCardBadge(
-  product: Product
+  product: Product,
+  conditionPreset?: ProductConditionLabelPreset
 ): { colorClass: string; label: string } | null {
   const platform = product.variant_attributes?.Platform;
   if (!platform && !product.condition) return null;
-  const badgeText = platform
-    ? Array.isArray(platform)
+  if (platform) {
+    const badgeText = Array.isArray(platform)
       ? 'Multi-Platform'
-      : String(platform)
-    : String(product.condition || '');
-  const lower = badgeText.toLowerCase();
-  const colorClass = platform
-    ? /playstation|ps5|ps4/.test(lower)
+      : String(platform);
+    const lower = badgeText.toLowerCase();
+    const colorClass = /playstation|ps5|ps4/.test(lower)
       ? 'ogabassey-product-card-badge--playstation'
       : lower.includes('xbox')
         ? 'ogabassey-product-card-badge--xbox'
@@ -44,9 +48,19 @@ export function resolveProductCardBadge(
           ? 'ogabassey-product-card-badge--nintendo'
           : lower.includes('multi')
             ? 'ogabassey-product-card-badge--multi'
-            : 'ogabassey-product-card-badge--condition'
-    : product.condition === 'New'
+            : 'ogabassey-product-card-badge--condition';
+    return { colorClass, label: PLATFORM_LABELS[badgeText] ?? badgeText };
+  }
+
+  const rawCondition = String(product.condition || '');
+  const canonicalCondition = normalizeCanonicalProductCondition(rawCondition);
+  const label = conditionPreset
+    ? (formatProductConditionDisplayLabel(rawCondition, conditionPreset) ??
+      rawCondition)
+    : rawCondition;
+  const colorClass =
+    canonicalCondition === 'new' || product.condition === 'New'
       ? 'ogabassey-product-card-badge--new'
       : 'ogabassey-product-card-badge--condition';
-  return { colorClass, label: PLATFORM_LABELS[badgeText] ?? badgeText };
+  return { colorClass, label };
 }

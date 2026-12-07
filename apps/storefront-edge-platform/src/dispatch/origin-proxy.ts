@@ -20,6 +20,33 @@ export function isBodylessMethod(method: string): boolean {
   return upper === 'GET' || upper === 'HEAD' || upper === 'OPTIONS';
 }
 
+const DRAFT_COOKIE_NAMES = new Set([
+  '__prerender_bypass',
+  '__next_preview_data',
+]);
+
+export function extractNextDraftModeCookieHeader(
+  rawCookie: string | null
+): string | null {
+  if (!rawCookie || rawCookie.length > 8_192) return null;
+  const pairs: string[] = [];
+  for (const part of rawCookie.split(';')) {
+    const trimmed = part.trim();
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const name = trimmed.slice(0, eq).trim();
+    const val = trimmed.slice(eq + 1).trim();
+    if (
+      DRAFT_COOKIE_NAMES.has(name) &&
+      val.length > 0 &&
+      !/[\r\n\0]/.test(val)
+    ) {
+      pairs.push(`${name}=${val}`);
+    }
+  }
+  return pairs.length > 0 ? pairs.join('; ') : null;
+}
+
 export function governedBadGatewayResponse(
   cspHeader: string,
   isPreview: boolean
@@ -39,7 +66,8 @@ export async function proxyPlatformOriginRequest(
   tenant: TenantEdgeDescriptor,
   env: OriginProxyEnv,
   cspHeader: string,
-  isPreview: boolean
+  isPreview: boolean,
+  draftCookieHeader?: string | null
 ): Promise<Response> {
   const proxySecret = env.EDGE_PROXY_SHARED_SECRET?.trim() ?? '';
   if (proxySecret.length < 32) {
@@ -56,6 +84,9 @@ export async function proxyPlatformOriginRequest(
   fwdHeaders.delete('host');
   fwdHeaders.delete('cookie');
   fwdHeaders.delete('authorization');
+  if (draftCookieHeader) {
+    fwdHeaders.set('cookie', draftCookieHeader);
+  }
   fwdHeaders.delete('x-baci-edge-proxy');
   fwdHeaders.delete('x-baci-edge-proxy-token');
   fwdHeaders.delete('x-baci-edge-visitor-ip');
@@ -79,7 +110,7 @@ export async function proxyPlatformOriginRequest(
         redirect: 'manual',
       })
     );
-    return applyGovernedOriginResponseHeaders(originRes, {
+    const governed = applyGovernedOriginResponseHeaders(originRes, {
       cspHeader,
       merchantSlug: tenant.merchantSlug,
       platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
@@ -88,6 +119,10 @@ export async function proxyPlatformOriginRequest(
       cspAllowlist: tenant.cspAllowlist,
       isPreview,
     });
+    if (draftCookieHeader) {
+      governed.headers.set('cache-control', 'private, no-store');
+    }
+    return governed;
   } catch (err) {
     console.error(
       JSON.stringify({

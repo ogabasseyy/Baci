@@ -13,6 +13,11 @@ export interface VerifiedWorkerReleaseIdentity {
   mode: 'composable' | 'full-code';
   claimedRoutes: readonly string[];
   frameAncestorOrigins: readonly string[];
+  cspAllowlist?: {
+    scriptOrigins: readonly string[];
+    connectOrigins: readonly string[];
+    imgOrigins: readonly string[];
+  };
   assetHashes: Readonly<Record<string, string>>;
 }
 
@@ -30,6 +35,7 @@ export function extractVerifiedReleaseIdentity(
       mode?: unknown;
       claimedRoutes?: unknown;
       frameAncestorOrigins?: unknown;
+      cspAllowlist?: unknown;
       assetHashes?: unknown;
     };
     if (
@@ -58,6 +64,23 @@ export function extractVerifiedReleaseIdentity(
           (x): x is string => typeof x === 'string' && x.startsWith('https://')
         )
       : ['https://usebaci.com'];
+    const rawAllowlist =
+      parsed.cspAllowlist &&
+      typeof parsed.cspAllowlist === 'object' &&
+      !Array.isArray(parsed.cspAllowlist)
+        ? (parsed.cspAllowlist as Record<string, unknown>)
+        : null;
+    const pickOrigins = (v: unknown) =>
+      Array.isArray(v)
+        ? v.filter((x): x is string => typeof x === 'string').sort()
+        : [];
+    const cspAllowlist = rawAllowlist
+      ? {
+          scriptOrigins: pickOrigins(rawAllowlist.scriptOrigins),
+          connectOrigins: pickOrigins(rawAllowlist.connectOrigins),
+          imgOrigins: pickOrigins(rawAllowlist.imgOrigins),
+        }
+      : undefined;
     return {
       ...(typeof parsed.merchantId === 'string'
         ? { merchantId: parsed.merchantId.toLowerCase() }
@@ -66,6 +89,7 @@ export function extractVerifiedReleaseIdentity(
       mode: parsed.mode === 'composable' ? 'composable' : 'full-code',
       claimedRoutes: parsed.claimedRoutes,
       frameAncestorOrigins,
+      ...(cspAllowlist ? { cspAllowlist } : {}),
       assetHashes,
     };
   } catch {
@@ -110,56 +134,7 @@ export function resolveVerifiedClaimedRoutes(
   return requestedRoutes;
 }
 
-const SAFE_DECLARED_ASSET_MIMES = new Set([
-  'image/png',
-  'image/jpeg',
-  'image/webp',
-  'image/avif',
-  'image/gif',
-  'font/woff2',
-  'font/woff',
-  'text/css',
-]);
-
-export function validateDeclaredReleaseAssets(
-  declaredAssets:
-    | ReadonlyArray<{
-        assetId: string;
-        bytes: Uint8Array;
-        contentType: string;
-      }>
-    | undefined,
-  expectedAssetHashes: Readonly<Record<string, string>>
-): Array<{ assetId: string; bytes: Uint8Array; baseMime: string }> {
-  const validated: Array<{
-    assetId: string;
-    bytes: Uint8Array;
-    baseMime: string;
-  }> = [];
-  const seenAssetIds = new Set<string>();
-  for (const item of declaredAssets ?? []) {
-    if (
-      !/^[a-z0-9-]{1,80}$/.test(item.assetId) ||
-      seenAssetIds.has(item.assetId)
-    ) {
-      throw new Error('WFP_INVALID_ASSET_ID');
-    }
-    seenAssetIds.add(item.assetId);
-    const baseMime = item.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
-    if (!SAFE_DECLARED_ASSET_MIMES.has(baseMime)) {
-      throw new Error('WFP_UNSAFE_ASSET_CONTENT_TYPE');
-    }
-    const actualSha = createHash('sha256').update(item.bytes).digest('hex');
-    if (expectedAssetHashes[item.assetId] !== actualSha) {
-      throw new Error('WFP_ASSET_DIGEST_MISMATCH');
-    }
-    validated.push({ assetId: item.assetId, bytes: item.bytes, baseMime });
-  }
-  if (Object.keys(expectedAssetHashes).length !== seenAssetIds.size) {
-    throw new Error('WFP_ASSET_DIGEST_MISMATCH');
-  }
-  return validated;
-}
+export { validateDeclaredReleaseAssets } from './wfp-release-assets';
 
 const MAX_WORKER_GZIP_BYTES = 1024 * 1024;
 const MAX_CLIENT_GZIP_BYTES = 150 * 1024;
@@ -259,6 +234,25 @@ export function verifyCompiledWorkerRelease(
   ]);
   if (recomputedBuildDigest !== release.buildDigest) {
     throw new Error('BUILD_FAILED');
+  }
+  const bannerIdentity = extractVerifiedReleaseIdentity(release);
+  if (bannerIdentity?.cspAllowlist) {
+    const actual = release.cspGovernance.allowlist;
+    const sameList = (a: readonly string[], b: readonly string[]) =>
+      JSON.stringify([...a].sort()) === JSON.stringify([...b].sort());
+    if (
+      !sameList(
+        bannerIdentity.cspAllowlist.scriptOrigins,
+        actual.scriptOrigins
+      ) ||
+      !sameList(
+        bannerIdentity.cspAllowlist.connectOrigins,
+        actual.connectOrigins
+      ) ||
+      !sameList(bannerIdentity.cspAllowlist.imgOrigins, actual.imgOrigins)
+    ) {
+      throw new Error('BUILD_FAILED');
+    }
   }
 
   return {

@@ -1,0 +1,106 @@
+import { createHash } from 'node:crypto';
+import type { VerifiedWorkerRelease } from './verify-worker-release';
+
+const SAFE_DECLARED_ASSET_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'font/woff2',
+  'font/woff',
+  'text/css',
+]);
+
+export interface ValidatedDeclaredAsset {
+  assetId: string;
+  bytes: Uint8Array;
+  baseMime: string;
+}
+
+export function validateDeclaredReleaseAssets(
+  declaredAssets:
+    | readonly {
+        assetId: string;
+        bytes: Uint8Array;
+        contentType: string;
+      }[]
+    | undefined,
+  expectedAssetHashes: Readonly<Record<string, string>>
+): ValidatedDeclaredAsset[] {
+  const validated: ValidatedDeclaredAsset[] = [];
+  const seenAssetIds = new Set<string>();
+  for (const item of declaredAssets ?? []) {
+    if (
+      !/^[a-z0-9-]{1,80}$/.test(item.assetId) ||
+      seenAssetIds.has(item.assetId)
+    ) {
+      throw new Error('WFP_INVALID_ASSET_ID');
+    }
+    seenAssetIds.add(item.assetId);
+    const baseMime = item.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+    if (!SAFE_DECLARED_ASSET_MIMES.has(baseMime)) {
+      throw new Error('WFP_UNSAFE_ASSET_CONTENT_TYPE');
+    }
+    const actualSha = createHash('sha256').update(item.bytes).digest('hex');
+    if (expectedAssetHashes[item.assetId] !== actualSha) {
+      throw new Error('WFP_ASSET_DIGEST_MISMATCH');
+    }
+    validated.push({ assetId: item.assetId, bytes: item.bytes, baseMime });
+  }
+  if (Object.keys(expectedAssetHashes).length !== seenAssetIds.size) {
+    throw new Error('WFP_ASSET_DIGEST_MISMATCH');
+  }
+  return validated;
+}
+
+export async function stageWfpReleaseAssetsToR2(options: {
+  merchantId: string;
+  environment: 'preview' | 'production';
+  verified: VerifiedWorkerRelease;
+  validatedDeclaredAssets: readonly ValidatedDeclaredAsset[];
+  uploadReleaseAsset: (
+    key: string,
+    bytes: Uint8Array,
+    contentType: string
+  ) => Promise<void>;
+}): Promise<void> {
+  const {
+    merchantId,
+    environment,
+    verified,
+    validatedDeclaredAssets,
+    uploadReleaseAsset,
+  } = options;
+  const assetPrefix = '/_baci/assets/';
+  if (
+    !verified.assets.clientAssetPath.startsWith(assetPrefix) ||
+    !verified.assets.cssAssetPath.startsWith(assetPrefix)
+  ) {
+    throw new Error('WFP_INVALID_ASSET_ID');
+  }
+  const enc = new TextEncoder();
+  const clientBytes = enc.encode(verified.clientCode);
+  const cssBytes = enc.encode(verified.cssCode);
+  const clientRel = verified.assets.clientAssetPath.slice(assetPrefix.length);
+  const cssRel = verified.assets.cssAssetPath.slice(assetPrefix.length);
+  const jsType = 'application/javascript; charset=utf-8';
+  const cssType = 'text/css; charset=utf-8';
+  const base = `releases/${merchantId}/${verified.buildDigest}/assets`;
+  const r2Jobs: [string, Uint8Array, string][] = [
+    [`${base}/${clientRel}`, clientBytes, jsType],
+    [`${base}/${cssRel}`, cssBytes, cssType],
+    ...(environment === 'production'
+      ? ([
+          [`releases/${merchantId}/bundles/${clientRel}`, clientBytes, jsType],
+          [`releases/${merchantId}/bundles/${cssRel}`, cssBytes, cssType],
+        ] as [string, Uint8Array, string][])
+      : []),
+    ...validatedDeclaredAssets.map((item): [string, Uint8Array, string] => [
+      `${base}/declared/${item.assetId}`,
+      item.bytes,
+      item.baseMime,
+    ]),
+  ];
+  for (const [k, b, ct] of r2Jobs) await uploadReleaseAsset(k, b, ct);
+}

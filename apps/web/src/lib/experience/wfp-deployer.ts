@@ -3,9 +3,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   extractVerifiedReleaseIdentity,
   type VerifiedWorkerRelease,
-  validateDeclaredReleaseAssets,
   verifyCompiledWorkerRelease,
 } from './verify-worker-release';
+import {
+  stageWfpReleaseAssetsToR2,
+  validateDeclaredReleaseAssets,
+} from './wfp-release-assets';
 
 export type WfpDeployEnvironment = 'preview' | 'production';
 
@@ -199,38 +202,13 @@ export async function deployStorefrontWorkerToWfp(
   // Upload content-addressed R2 release assets BEFORE the WfP namespace PUT so an asset write
   // failure never leaves a reachable script without its JS/CSS/declared assets in R2.
   try {
-    const enc = new TextEncoder();
-    const clientBytes = enc.encode(verified.clientCode);
-    const cssBytes = enc.encode(verified.cssCode);
-    const clientRel = verified.assets.clientAssetPath.slice(14);
-    const cssRel = verified.assets.cssAssetPath.slice(14);
-    const jsType = 'application/javascript; charset=utf-8';
-    const cssType = 'text/css; charset=utf-8';
-    const base = `releases/${input.merchantId}/${verified.buildDigest}/assets`;
-    const r2Jobs: [string, Uint8Array, string][] = [
-      [`${base}/${clientRel}`, clientBytes, jsType],
-      [`${base}/${cssRel}`, cssBytes, cssType],
-      ...(input.environment === 'production'
-        ? ([
-            [
-              `releases/${input.merchantId}/bundles/${clientRel}`,
-              clientBytes,
-              jsType,
-            ],
-            [
-              `releases/${input.merchantId}/bundles/${cssRel}`,
-              cssBytes,
-              cssType,
-            ],
-          ] as [string, Uint8Array, string][])
-        : []),
-      ...validatedDeclaredAssets.map((item): [string, Uint8Array, string] => [
-        `${base}/declared/${item.assetId}`,
-        item.bytes,
-        item.baseMime,
-      ]),
-    ];
-    for (const [k, b, ct] of r2Jobs) await input.uploadReleaseAsset(k, b, ct);
+    await stageWfpReleaseAssetsToR2({
+      merchantId: input.merchantId,
+      environment: input.environment,
+      verified,
+      validatedDeclaredAssets,
+      uploadReleaseAsset: input.uploadReleaseAsset,
+    });
   } catch {
     const assetFailAudit = await writeAudit(
       'failure',

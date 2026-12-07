@@ -53,6 +53,20 @@ function jsonResponse(
   });
 }
 
+function emptyCatalogFallback(merchantId: string, isSearch: boolean) {
+  return isSearch
+    ? {
+        merchantId,
+        generation: 0,
+        availabilityGeneration: 0,
+        title: 'Category Not Found',
+        categoryExists: false,
+        products: [],
+        facets: { brands: [], conditions: [], totalMatches: 0 },
+      }
+    : { merchantId, generation: 0, availabilityGeneration: 0, product: null };
+}
+
 export default {
   async fetch(
     request: Request,
@@ -92,22 +106,7 @@ export default {
     if (catIdParam && !isValidTenantUuid(catIdParam)) {
       return jsonResponse(
         method,
-        isSearch
-          ? {
-              merchantId: trustedMerchantId,
-              generation: 0,
-              availabilityGeneration: 0,
-              title: 'Category Not Found',
-              categoryExists: false,
-              products: [],
-              facets: { brands: [], conditions: [], totalMatches: 0 },
-            }
-          : {
-              merchantId: trustedMerchantId,
-              generation: 0,
-              availabilityGeneration: 0,
-              product: null,
-            },
+        emptyCatalogFallback(trustedMerchantId, isSearch),
         200
       );
     }
@@ -115,12 +114,7 @@ export default {
     if (!isSearch && prodIdParam && !isValidTenantUuid(prodIdParam)) {
       return jsonResponse(
         method,
-        {
-          merchantId: trustedMerchantId,
-          generation: 0,
-          availabilityGeneration: 0,
-          product: null,
-        },
+        emptyCatalogFallback(trustedMerchantId, false),
         200
       );
     }
@@ -150,59 +144,65 @@ export default {
       const cache = caches.default;
       const cacheKeyUrl = `https://cache.baci.internal/catalog/${trustedMerchantId}/s/${structureGen}${url.pathname}?${normalizedParams.toString()}`;
       const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });
-      const cachedRes = await cache.match(cacheKey);
-
-      if (cachedRes) {
-        const cachedEnvelope = sanitizePublicCatalogEnvelope(
-          await readBoundedResponseJson(cachedRes),
-          isSearch ? 'search' : 'product',
-          { expectedMerchantId: trustedMerchantId }
-        );
-        const cachedAvailGen =
-          typeof cachedEnvelope.availabilityGeneration === 'number'
-            ? cachedEnvelope.availabilityGeneration
-            : 0;
-        if (cachedAvailGen === liveAvailGen) {
-          return jsonResponse(method, cachedEnvelope, 200, {
-            'x-baci-edge-cache': 'HIT',
-          });
-        }
-        const productIds = extractEnvelopeProductIds(cachedEnvelope);
-        if (productIds.length > 0) {
-          const overlayRaw = (await rpc('get_edge_storefront_availability', {
-            p_merchant_id: trustedMerchantId,
-            p_product_ids: productIds,
-          })) as {
-            generation?: unknown;
-            availabilityGeneration?: unknown;
-          } | null;
-          const cachedStructGen =
-            typeof cachedEnvelope.generation === 'number'
-              ? cachedEnvelope.generation
-              : structureGen;
-          const overlayStructGen =
-            typeof overlayRaw?.generation === 'number'
-              ? overlayRaw.generation
-              : cachedStructGen;
-          const overlayAvailGen =
-            typeof overlayRaw?.availabilityGeneration === 'number'
-              ? overlayRaw.availabilityGeneration
-              : -1;
-          if (
-            overlayStructGen === cachedStructGen &&
-            overlayAvailGen >= liveAvailGen &&
-            !overlayRevealsOmittedPurchasableVariant(cachedEnvelope, overlayRaw)
-          ) {
-            const overlaid = sanitizePublicCatalogEnvelope(
-              applyAvailabilityOverlayToEnvelope(cachedEnvelope, overlayRaw),
-              isSearch ? 'search' : 'product',
-              { expectedMerchantId: trustedMerchantId }
-            );
-            return jsonResponse(method, overlaid, 200, {
-              'x-baci-edge-cache': 'OVERLAY',
+      try {
+        const cachedRes = await cache.match(cacheKey);
+        if (cachedRes) {
+          const cachedEnvelope = sanitizePublicCatalogEnvelope(
+            await readBoundedResponseJson(cachedRes),
+            isSearch ? 'search' : 'product',
+            { expectedMerchantId: trustedMerchantId }
+          );
+          const cachedAvailGen =
+            typeof cachedEnvelope.availabilityGeneration === 'number'
+              ? cachedEnvelope.availabilityGeneration
+              : 0;
+          if (cachedAvailGen === liveAvailGen) {
+            return jsonResponse(method, cachedEnvelope, 200, {
+              'x-baci-edge-cache': 'HIT',
             });
           }
+          const productIds = extractEnvelopeProductIds(cachedEnvelope);
+          if (productIds.length > 0) {
+            const overlayRaw = (await rpc('get_edge_storefront_availability', {
+              p_merchant_id: trustedMerchantId,
+              p_product_ids: productIds,
+            })) as {
+              generation?: unknown;
+              availabilityGeneration?: unknown;
+            } | null;
+            const cachedStructGen =
+              typeof cachedEnvelope.generation === 'number'
+                ? cachedEnvelope.generation
+                : structureGen;
+            const overlayStructGen =
+              typeof overlayRaw?.generation === 'number'
+                ? overlayRaw.generation
+                : cachedStructGen;
+            const overlayAvailGen =
+              typeof overlayRaw?.availabilityGeneration === 'number'
+                ? overlayRaw.availabilityGeneration
+                : -1;
+            if (
+              overlayStructGen === cachedStructGen &&
+              overlayAvailGen >= liveAvailGen &&
+              !overlayRevealsOmittedPurchasableVariant(
+                cachedEnvelope,
+                overlayRaw
+              )
+            ) {
+              const overlaid = sanitizePublicCatalogEnvelope(
+                applyAvailabilityOverlayToEnvelope(cachedEnvelope, overlayRaw),
+                isSearch ? 'search' : 'product',
+                { expectedMerchantId: trustedMerchantId }
+              );
+              return jsonResponse(method, overlaid, 200, {
+                'x-baci-edge-cache': 'OVERLAY',
+              });
+            }
+          }
         }
+      } catch {
+        // Degrade Cache API / corrupt cached body / overlay errors to a clean live MISS.
       }
 
       const limitNum = Number(normalizedParams.get('limit') ?? '24');
@@ -267,16 +267,18 @@ export default {
               { method: 'GET' }
             );
       ctx.waitUntil(
-        cache.put(
-          writeKey,
-          new Response(JSON.stringify(cleanEnvelope), {
-            status: 200,
-            headers: {
-              'content-type': 'application/json; charset=utf-8',
-              'cache-control': 'public, max-age=300',
-            },
-          })
-        )
+        cache
+          .put(
+            writeKey,
+            new Response(JSON.stringify(cleanEnvelope), {
+              status: 200,
+              headers: {
+                'content-type': 'application/json; charset=utf-8',
+                'cache-control': 'public, max-age=300',
+              },
+            })
+          )
+          .catch(() => undefined)
       );
       return jsonResponse(method, cleanEnvelope, 200, {
         'x-baci-edge-cache': 'MISS',

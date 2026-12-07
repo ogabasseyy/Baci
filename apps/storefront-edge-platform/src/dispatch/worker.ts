@@ -3,6 +3,7 @@ import {
   buildEdgeStorefrontCsp,
 } from './csp-policy';
 import {
+  extractNextDraftModeCookieHeader,
   governedBadGatewayResponse,
   isBodylessMethod,
   MAX_DISPATCH_BODY_BYTES,
@@ -108,6 +109,11 @@ export default {
       claimedRoutes: tenant.claimedRoutes,
     });
 
+    const draftCookieHeader =
+      !isPreview && (request.method === 'GET' || request.method === 'HEAD')
+        ? extractNextDraftModeCookieHeader(request.headers.get('cookie'))
+        : null;
+
     if (serving.state === 'disabled') {
       if (hostParsed.hostKind === 'custom-domain') {
         if (decision.action === 'redirect-platform') {
@@ -131,7 +137,8 @@ export default {
           tenant,
           env,
           cspHeader,
-          false
+          false,
+          draftCookieHeader
         );
       }
       const fallbackHost =
@@ -194,14 +201,18 @@ export default {
       return new Response(null, { status: 307, headers });
     }
 
-    if (decision.action === 'proxy-origin') {
+    if (
+      decision.action === 'proxy-origin' ||
+      (draftCookieHeader !== null && decision.action === 'user-worker')
+    ) {
       return proxyPlatformOriginRequest(
         request,
         url,
         tenant,
         env,
         cspHeader,
-        isPreview
+        isPreview,
+        draftCookieHeader
       );
     }
 

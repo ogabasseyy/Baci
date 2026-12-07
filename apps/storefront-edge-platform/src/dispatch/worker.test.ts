@@ -192,7 +192,22 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         "default-src 'none'"
       );
 
-      // Disabled custom domain proxies directly to legacy platform without a 307/301 redirect loop
+      // Next.js draft-mode cookie (__prerender_bypass) overrides User Worker and forwards ONLY draft cookies to origin
+      const draftRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/',
+        {
+          headers: {
+            cookie:
+              'sb-auth-token=secret; __prerender_bypass=draft-tok; other=1',
+          },
+        }
+      );
+      expect(draftRes.status).toBe(200);
+      expect(draftRes.headers.get('cache-control')).toBe('private, no-store');
+      expect(await draftRes.json()).toMatchObject({
+        proxiedUrl: 'https://orbit-gadgets.usebaci.com/',
+        cookie: '__prerender_bypass=draft-tok',
+      });
       const disabledCustomRes = await mf.dispatchFetch(
         'https://disabled.example/products/x',
         { redirect: 'manual' }

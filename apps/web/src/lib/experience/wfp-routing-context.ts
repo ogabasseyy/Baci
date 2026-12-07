@@ -13,19 +13,41 @@ export function normalizeBrokerIsoTimestamp(val: unknown): string | null {
 }
 
 /**
- * Resolves existing R2 + database custom-domain routing state while retaining
- * `previousR2Domain` separately from `rpcDom` so domain switches reflected in
- * Supabase prior to promotion still retire the superseded R2 key. Also enforces
- * authoritative custom-domain ownership before writing any `routing/domains/*` key.
+ * Resolves existing R2 + database custom-domain routing state, enforces
+ * authoritative `merchantId <-> merchantSlug` ownership against `public.merchants`
+ * (and any prior R2 descriptor), retains `previousR2Domain` separately from `rpcDom`,
+ * and enforces custom-domain ownership before writing or deleting any routing key.
  */
 export async function resolveAndVerifyBrokerRoutingContext(options: {
   slugKey: string;
+  merchantId: string;
   merchantSlug: string;
   requestedDomain: string | null | undefined;
   requestedSwitchedAt: string | null | undefined;
   getR2Object?: (key: string) => Promise<Uint8Array | null>;
   supabase: SupabaseClient;
 }): Promise<ResolvedBrokerRoutingContext> {
+  const normalizedMerchantId = options.merchantId.trim().toLowerCase();
+  const normalizedSlug = options.merchantSlug.trim().toLowerCase();
+
+  // Authoritative merchantId <-> merchantSlug ownership gate on RLS-scoped client
+  const merchantRes = await options.supabase
+    .from('merchants')
+    .select('id, slug')
+    .eq('id', options.merchantId)
+    .maybeSingle();
+  if (merchantRes.error || !merchantRes.data) {
+    throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
+  }
+  const ownedRow = merchantRes.data as { id?: unknown; slug?: unknown };
+  const ownedId =
+    typeof ownedRow.id === 'string' ? ownedRow.id.trim().toLowerCase() : '';
+  const ownedSlug =
+    typeof ownedRow.slug === 'string' ? ownedRow.slug.trim().toLowerCase() : '';
+  if (ownedId !== normalizedMerchantId || ownedSlug !== normalizedSlug) {
+    throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
+  }
+
   const dec = new TextDecoder();
   let r2Ctx: {
     customDomain: string | null;
@@ -47,6 +69,12 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         throw new Error('WFP_CORRUPT_R2_ROUTING_DESCRIPTOR');
       }
       const rec = root as Record<string, unknown>;
+      if (
+        typeof rec.merchantId === 'string' &&
+        rec.merchantId.trim().toLowerCase() !== normalizedMerchantId
+      ) {
+        throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
+      }
       const rawDom =
         typeof rec.customDomain === 'string'
           ? rec.customDomain.trim().toLowerCase()
@@ -71,7 +99,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
     hasRpc = true;
     const { data, error } = await options.supabase.rpc(
       'resolve_storefront_edge_routing',
-      { p_slug: options.merchantSlug }
+      { p_slug: normalizedSlug }
     );
     if (error) throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
     const row = (Array.isArray(data) ? data[0] : data) as Record<
@@ -95,8 +123,6 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         ? rpcDom
         : (r2Ctx?.customDomain ?? null);
 
-  // Authoritative custom-domain ownership gate: a non-null custom domain may only
-  // be bound when verified against resolve_storefront_edge_routing (rpcDom).
   if (effectiveDomain !== null && (!hasRpc || rpcDom !== effectiveDomain)) {
     throw new Error('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
   }

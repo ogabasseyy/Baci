@@ -52,6 +52,11 @@ export function formatReleaseIdentityBanner(
     mode: manifest.mode,
     claimedRoutes: manifest.routes.map((r) => r.path),
     frameAncestorOrigins,
+    cspAllowlist: {
+      scriptOrigins: [...manifest.cspAllowlist.scriptOrigins].sort(),
+      connectOrigins: [...manifest.cspAllowlist.connectOrigins].sort(),
+      imgOrigins: [...manifest.cspAllowlist.imgOrigins].sort(),
+    },
     assetHashes,
   });
   return `/*@baci-release:${meta}*/\n`;

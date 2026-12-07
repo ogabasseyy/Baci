@@ -122,7 +122,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         buildDigest: deployed.buildDigest,
         claimedRoutes,
         frameAncestorOrigins: identity?.frameAncestorOrigins,
-        cspAllowlist: input.release.cspGovernance.allowlist,
+        cspAllowlist:
+          identity?.cspAllowlist ?? input.release.cspGovernance.allowlist,
         edgeSwitchedAt: null,
       };
       const routingKey = `routing/previews/hosts/${previewLabel}.json`;
@@ -156,6 +157,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       const { effectiveDomain, previousR2Domain, effectiveSwitchedAt } =
         await resolveAndVerifyBrokerRoutingContext({
           slugKey,
+          merchantId: input.merchantId,
           merchantSlug: input.merchantSlug,
           requestedDomain: input.customDomain,
           requestedSwitchedAt: input.edgeSwitchedAt,
@@ -195,7 +197,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         claimedRoutes,
         customDomain: effectiveDomain,
         frameAncestorOrigins: identity?.frameAncestorOrigins,
-        cspAllowlist: input.release.cspGovernance.allowlist,
+        cspAllowlist:
+          identity?.cspAllowlist ?? input.release.cspGovernance.allowlist,
         edgeSwitchedAt: effectiveSwitchedAt,
       };
 
@@ -236,6 +239,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
       const { previousR2Domain } = await resolveAndVerifyBrokerRoutingContext({
         slugKey,
+        merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
         requestedDomain: null,
         requestedSwitchedAt: null,

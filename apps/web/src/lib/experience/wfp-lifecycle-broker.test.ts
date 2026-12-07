@@ -77,12 +77,25 @@ describe('createWfpExperienceBroker', () => {
         ],
         error: null,
       }),
-      from: () => ({
-        insert: async (row: { action: string }) => {
-          auditActions.push(row.action);
-          return { error: null };
-        },
-      }),
+      from: (table: string) => {
+        if (table === 'merchants') {
+          const q = {
+            select: () => q,
+            eq: () => q,
+            maybeSingle: async () => ({
+              data: { id: MERCHANT_ID, slug: 'orbit-gadgets' },
+              error: null,
+            }),
+          };
+          return q;
+        }
+        return {
+          insert: async (row: { action: string }) => {
+            auditActions.push(row.action);
+            return { error: null };
+          },
+        };
+      },
     } as never as SupabaseClient;
 
     const mockFetch = vi.fn(async () =>
@@ -256,7 +269,20 @@ describe('createWfpExperienceBroker', () => {
     });
     const failingRpcSupabase = {
       rpc: async () => ({ data: null, error: { message: 'rpc down' } }),
-      from: () => ({ insert: async () => ({ error: null }) }),
+      from: (table: string) => {
+        if (table === 'merchants') {
+          const q = {
+            select: () => q,
+            eq: () => q,
+            maybeSingle: async () => ({
+              data: { id: MERCHANT_ID, slug: 'orbit-gadgets' },
+              error: null,
+            }),
+          };
+          return q;
+        }
+        return { insert: async () => ({ error: null }) };
+      },
     } as never as SupabaseClient;
     await expect(
       brokerWithoutR2Read.promoteConfirmedRelease({

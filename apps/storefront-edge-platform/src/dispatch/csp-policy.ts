@@ -136,6 +136,7 @@ export function buildEdgeStorefrontCsp(options: {
     `frame-ancestors ${frameAncestors}`,
     "frame-src 'none'",
     "worker-src 'none'",
+    "webrtc 'block'",
     "object-src 'none'",
     "base-uri 'none'",
   ].join('; ');

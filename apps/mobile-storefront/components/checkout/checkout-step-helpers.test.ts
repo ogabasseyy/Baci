@@ -70,6 +70,16 @@ describe('checkout-step-helpers', () => {
         enabledPaymentMethods: ['paystack'],
         oxygenVisible: false,
         redvaultAvailable: false,
+        paystackSubaccountConfigured: false,
+      })
+    ).not.toContain('payforme');
+
+    expect(
+      buildAvailableCheckoutPaymentMethods({
+        enabledPaymentMethods: ['paystack'],
+        oxygenVisible: false,
+        redvaultAvailable: false,
+        paystackSubaccountConfigured: true,
       })
     ).toContain('payforme');
 

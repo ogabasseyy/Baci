@@ -193,6 +193,7 @@ describe('merchant payment settings query', () => {
       data: {
         klump_enabled: true,
         paystack_enabled: false,
+        paystack_subaccount_configured: true,
         vat_rate: '7.5',
         vat_registration_status: 'registered',
       },
@@ -203,6 +204,7 @@ describe('merchant payment settings query', () => {
     await expect(fetchMerchantPaymentSettings()).resolves.toMatchObject({
       klump_enabled: false,
       paystack_enabled: false,
+      paystack_subaccount_configured: true,
       vat_rate: 7.5,
       vat_registration_status: 'registered',
     });

@@ -1,10 +1,8 @@
-import type { NextRequest } from 'next/server';
 import { resolveJuicywaySessionAmount } from '@/app/api/payments/initialize/resolve-juicyway-session-amount';
 import {
   capturePaymentWithCrypto,
   extractCryptoAddress,
   formatPhoneToE164,
-  getChainConfirmationTime,
   getPaymentSession,
   initializePayment as initializeJuicywayPayment,
   JUICYWAY_CHAIN_SUPPORT,
@@ -17,80 +15,19 @@ import {
   type PayForMeGatewayResult,
   type PayForMePaymentContext,
   parsePayerName,
-} from './pay-for-me-gateway-init';
+} from './pay-for-me-context';
+import {
+  buildJuicywayGatewayResult,
+  PayForMeCryptoAddressPendingError,
+  PayForMeCryptoSessionFailedError,
+  resolveTerminalJuicywayStatus,
+} from './pay-for-me-juicyway-helpers';
 
-const PUBLIC_IPV4_REGEX =
-  /^(?:(?:25[0-5]|2[0-4]\d|[01]?\d\d?)\.){3}(?:25[0-5]|2[0-4]\d|[01]?\d\d?)$/;
-
-function isPrivateOrReservedIpv4(ip: string): boolean {
-  const octets = ip.split('.').map(Number);
-  if (octets.length !== 4 || octets.some((n) => !Number.isInteger(n))) {
-    return true;
-  }
-  const [a, b] = octets;
-  if (a === 0 || a === 10 || a === 127) return true;
-  if (a === 169 && b === 254) return true;
-  if (a === 172 && b >= 16 && b <= 31) return true;
-  if (a === 192 && b === 168) return true;
-  if (a === 100 && b >= 64 && b <= 127) return true;
-  return false;
-}
-
-export function resolvePublicClientIp(request: NextRequest): string | null {
-  const candidates = [
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim(),
-    request.headers.get('x-real-ip')?.trim(),
-  ];
-  for (const ip of candidates) {
-    if (ip && PUBLIC_IPV4_REGEX.test(ip) && !isPrivateOrReservedIpv4(ip)) {
-      return ip;
-    }
-  }
-  return null;
-}
-
-export class PayForMeCryptoAddressPendingError extends Error {
-  constructor() {
-    super(
-      'Crypto wallet address is taking longer than expected. Please try again or choose another payment method.'
-    );
-    this.name = 'PayForMeCryptoAddressPendingError';
-  }
-}
-
-export class PayForMeCryptoSessionFailedError extends Error {
-  readonly reference: string;
-  readonly terminalStatus: 'failed' | 'abandoned' | 'reversed';
-
-  constructor(
-    reference: string,
-    terminalStatus: 'failed' | 'abandoned' | 'reversed' = 'failed'
-  ) {
-    super(
-      'That crypto payment session expired or failed. Please try again or choose another payment method.'
-    );
-    this.name = 'PayForMeCryptoSessionFailedError';
-    this.reference = reference;
-    this.terminalStatus = terminalStatus;
-  }
-}
-
-const TERMINAL_JUICYWAY_STATUSES = new Set([
-  'failed',
-  'cancelled',
-  'canceled',
-  'expired',
-  'reversed',
-]);
-
-function resolveTerminalJuicywayStatus(
-  status: string | undefined
-): 'failed' | 'reversed' | null {
-  if (typeof status !== 'string') return null;
-  const normalized = status.trim().toLowerCase();
-  if (!TERMINAL_JUICYWAY_STATUSES.has(normalized)) return null;
-  return normalized === 'reversed' ? 'reversed' : 'failed';
-}
+export {
+  PayForMeCryptoAddressPendingError,
+  PayForMeCryptoSessionFailedError,
+  resolvePublicClientIp,
+} from './pay-for-me-juicyway-helpers';
 
 export async function initializePayForMeJuicyway(params: {
   context: PayForMePaymentContext;
@@ -146,8 +83,6 @@ export async function initializePayForMeJuicyway(params: {
     platformFee = existingSession.platform_fee;
     merchantAmount = existingSession.merchant_amount;
 
-    // Poll immediately on retry in case Juicyway already assigned the address,
-    // terminated the session, or crashed before crypto capture landed.
     const immediate = await getPaymentSession(sessionId);
     if (immediate.success) {
       payment = immediate.data.payment;
@@ -246,25 +181,22 @@ export async function initializePayForMeJuicyway(params: {
     // Persist the created session BEFORE crypto capture so a lost capture
     // response still leaves a resumable transaction tied to this sessionId.
     if (onSessionCaptured) {
-      await onSessionCaptured({
-        authorization_url: '',
-        reference: activeReference,
-        platformFee,
-        merchantAmount,
-        sessionId,
-        crypto_address_pending: true,
-        crypto_payment: {
+      await onSessionCaptured(
+        buildJuicywayGatewayResult({
+          reference: activeReference,
+          platformFee,
+          merchantAmount,
+          sessionId,
           address: '',
           chain: cryptoChain,
-          currency: cryptoCurrency,
-          amount: amountMinor,
-          crypto_amount: (sessionAmount / 100).toFixed(2),
-          expected_session_amount: sessionAmount,
-          expected_session_currency: cryptoCurrency,
-          conversion_rate: conversionRate,
-          confirmation_time: getChainConfirmationTime(cryptoChain),
-        },
-      });
+          cryptoCurrency,
+          amountMinor,
+          expectedAmount: sessionAmount,
+          expectedCurrency: cryptoCurrency,
+          conversionRate,
+          addressPending: true,
+        })
+      );
     }
 
     const capture = await capturePaymentWithCrypto(
@@ -292,27 +224,24 @@ export async function initializePayForMeJuicyway(params: {
           : cryptoCurrency;
       const capturedChain = (extracted?.chain ??
         cryptoChain) as JuicywayCryptoChain;
-      await onSessionCaptured({
-        authorization_url: '',
-        reference: activeReference,
-        platformFee,
-        merchantAmount,
-        sessionId,
-        ...(extracted?.address ? {} : { crypto_address_pending: true }),
-        crypto_payment: {
+      await onSessionCaptured(
+        buildJuicywayGatewayResult({
+          reference: activeReference,
+          platformFee,
+          merchantAmount,
+          sessionId,
           address: extracted?.address ?? '',
           chain: capturedChain,
-          currency: cryptoCurrency,
-          amount: amountMinor,
-          crypto_amount: (capturedAmount / 100).toFixed(2),
-          expected_session_amount: capturedAmount,
-          expected_session_currency: capturedCurrency,
-          conversion_rate: conversionRate,
-          confirmation_time: getChainConfirmationTime(capturedChain),
-          ...(extracted?.qrcode ? { qrcode: extracted.qrcode } : {}),
-          payment_id: payment?.id,
-        },
-      });
+          cryptoCurrency,
+          amountMinor,
+          expectedAmount: capturedAmount,
+          expectedCurrency: capturedCurrency,
+          conversionRate,
+          qrcode: extracted?.qrcode,
+          paymentId: payment?.id,
+          addressPending: !extracted?.address,
+        })
+      );
     }
   }
 
@@ -349,24 +278,19 @@ export async function initializePayForMeJuicyway(params: {
       : cryptoCurrency;
   const chain = (extracted.chain ?? cryptoChain) as JuicywayCryptoChain;
 
-  return {
-    authorization_url: '',
+  return buildJuicywayGatewayResult({
     reference: activeReference,
     platformFee,
     merchantAmount,
     sessionId,
-    crypto_payment: {
-      address: extracted.address,
-      chain,
-      currency: cryptoCurrency,
-      amount: amountMinor,
-      crypto_amount: (expectedAmount / 100).toFixed(2),
-      expected_session_amount: expectedAmount,
-      expected_session_currency: expectedCurrency,
-      conversion_rate: conversionRate,
-      confirmation_time: getChainConfirmationTime(chain),
-      qrcode: extracted.qrcode,
-      payment_id: payment?.id,
-    },
-  };
+    address: extracted.address,
+    chain,
+    cryptoCurrency,
+    amountMinor,
+    expectedAmount,
+    expectedCurrency,
+    conversionRate,
+    qrcode: extracted.qrcode,
+    paymentId: payment?.id,
+  });
 }

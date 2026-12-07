@@ -101,6 +101,8 @@ export function useCheckoutPaymentController({
     enabledPaymentMethods,
     oxygenVisible: oxygenAvailability.visible,
     redvaultAvailable,
+    paystackSubaccountConfigured:
+      paymentSettings?.paystack_subaccount_configured === true,
     payableAmount: Math.max(0, subtotal + deliveryFee + assuranceFee),
   });
   const [selectedPayment, setSelectedPaymentState] =

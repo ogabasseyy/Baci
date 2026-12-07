@@ -1,4 +1,4 @@
-export const PAY_FOR_ME_LINK_EXPIRY_DAYS = 7;
+export const PAY_FOR_ME_LINK_EXPIRY_DAYS = 3;
 export const PAY_FOR_ME_MAX_PAYER_NAME_LENGTH = 100;
 export const PAY_FOR_ME_MAX_NOTE_LENGTH = 300;
 export const PAY_FOR_ME_TOKEN_REGEX = /^[A-Za-z0-9_-]{24,128}$/;

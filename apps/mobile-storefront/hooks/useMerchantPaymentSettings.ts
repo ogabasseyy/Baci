@@ -14,6 +14,7 @@ export const merchantPaymentSettingsQueryKey = [
 
 export interface PaymentSettings {
   paystack_enabled: boolean;
+  paystack_subaccount_configured: boolean;
   korapay_enabled: boolean;
   juicyway_enabled: boolean;
   credpal_enabled: boolean;
@@ -66,6 +67,8 @@ export function normalizePaymentSettings(
 
   return {
     paystack_enabled: row?.paystack_enabled !== false,
+    paystack_subaccount_configured:
+      row?.paystack_subaccount_configured === true,
     korapay_enabled: row?.korapay_enabled === true,
     juicyway_enabled: row?.juicyway_enabled === true,
     credpal_enabled: false,

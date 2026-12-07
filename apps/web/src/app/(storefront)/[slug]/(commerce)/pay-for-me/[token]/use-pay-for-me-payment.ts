@@ -2,16 +2,18 @@
 
 import { useState } from 'react';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
+import {
+  runPayForMeCreditDirectSubmit,
+  runPayForMeFullMethodSubmit,
+} from './execute-pay-for-me-submit';
 import type {
   ActiveCryptoState,
   ActiveDvaState,
 } from './PayForMeTransferDetails';
 import {
   getInitialPayForMeSelection,
-  openPayForMeCreditDirectPopup,
   type PayForMeMethod,
   type PayForMeSchedule,
-  postPayForMeInitialize,
   resolvePayForMeOptions,
 } from './pay-for-me-options';
 import {
@@ -163,6 +165,7 @@ export function usePayForMePayment({
       /* Clipboard unavailable. */
     }
   };
+
   const claimOxygenOrder = async () => {
     setIsSubmitting(true);
     setErrorMessage(null);
@@ -187,6 +190,7 @@ export function usePayForMePayment({
       setIsSubmitting(false);
     }
   };
+
   const submitPayment = async (event: React.FormEvent) => {
     event.preventDefault();
     if (
@@ -198,13 +202,15 @@ export function usePayForMePayment({
       return;
     }
     setErrorMessage(null);
-
     if (!selectedMethod) {
       setErrorMessage('Please select a payment option to continue.');
       return;
     }
     if (selectedMethod === 'oxygen') return void claimOxygenOrder();
-    if (!payerName.trim() || !payerEmail.trim() || !payerPhone.trim()) {
+    const trimmedName = payerName.trim();
+    const trimmedEmail = payerEmail.trim();
+    const trimmedPhone = payerPhone.trim();
+    if (!trimmedName || !trimmedEmail || !trimmedPhone) {
       setErrorMessage(
         'Please enter your name, email address, and phone number for your payment receipt.'
       );
@@ -212,73 +218,50 @@ export function usePayForMePayment({
     }
 
     setIsSubmitting(true);
+    const finishWithRefresh = (msg?: string) => {
+      if (msg) setErrorMessage(msg);
+      setIsSubmitting(false);
+      void refreshRequestState();
+    };
     if (selectedMethod === 'credit_direct') {
-      await openPayForMeCreditDirectPopup({
-        token: data.token,
-        merchantSlug: data.merchant.slug,
-        payerEmail: payerEmail.trim(),
-        payerPhone: payerPhone.trim(),
-        payerName: payerName.trim(),
-        items: data.items,
+      await runPayForMeCreditDirectSubmit({
+        data,
+        payerName: trimmedName,
+        payerEmail: trimmedEmail,
+        payerPhone: trimmedPhone,
         onSuccess: () => {
-          setIsSubmitting(false);
           setVerifyingStatus('verifying');
-          void refreshRequestState();
+          finishWithRefresh();
         },
-        onClose: () => {
-          setIsSubmitting(false);
-          void refreshRequestState();
-        },
-        onError: (msg) => {
-          setErrorMessage(msg);
-          setIsSubmitting(false);
-          void refreshRequestState();
-        },
+        onClose: () => finishWithRefresh(),
+        onError: (msg) => finishWithRefresh(msg),
       });
       return;
     }
 
     try {
-      const json = await postPayForMeInitialize({
-        token: data.token,
-        body: {
-          merchant_slug: data.merchant.slug,
-          payer_name: payerName.trim(),
-          payer_email: payerEmail.trim(),
-          payer_phone: payerPhone.trim(),
-          ...(selectedMethod === 'bank_transfer'
-            ? { gateway: 'paystack', payment_type: 'dva' }
-            : { gateway: selectedMethod }),
-          ...(selectedMethod === 'juicyway'
-            ? { crypto_currency: cryptoCurrency, crypto_chain: cryptoChain }
-            : {}),
+      await runPayForMeFullMethodSubmit({
+        data,
+        selectedMethod,
+        payerName: trimmedName,
+        payerEmail: trimmedEmail,
+        payerPhone: trimmedPhone,
+        cryptoCurrency,
+        cryptoChain,
+        onDvaReady: (dva) => {
+          setActiveDva(dva);
+          setIsSubmitting(false);
         },
+        onCryptoReady: (crypto) => {
+          setActiveCrypto(crypto);
+          setIsSubmitting(false);
+        },
+        onRedirect: (url) => window.location.assign(url),
       });
-      if (json.dva) {
-        setActiveDva(json.dva);
-        setIsSubmitting(false);
-        return;
-      }
-      if (json.crypto_payment?.address) {
-        setActiveCrypto({
-          ...json.crypto_payment,
-          reference: json.reference ?? '',
-        });
-        setIsSubmitting(false);
-        return;
-      }
-      const redirectUrl = json.authorization_url || json.checkout_url;
-      if (redirectUrl) {
-        window.location.assign(redirectUrl);
-        return;
-      }
-      throw new Error('Payment provider did not return a checkout link.');
     } catch (error) {
-      setErrorMessage(
+      finishWithRefresh(
         error instanceof Error ? error.message : 'Payment initialization failed'
       );
-      setIsSubmitting(false);
-      void refreshRequestState();
     }
   };
 

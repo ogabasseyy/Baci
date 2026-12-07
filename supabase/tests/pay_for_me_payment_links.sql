@@ -1094,7 +1094,12 @@ BEGIN
       IF SQLERRM <> 'credit_direct_session_owner_mismatch' THEN RAISE; END IF;
     END;
 
-    -- Original applicant resumes the exact existing session without creating a second session.
+    -- Original applicant resumes the exact existing session even after the
+    -- merchant disables new Credit Direct applications.
+    UPDATE public.merchant_feature_settings
+    SET credit_direct_enabled = false
+    WHERE merchant_id = v_merchant_id;
+
     v_cd_sig := encode(
       extensions.hmac(
         'pay-for-me-cd:v1' || E'\n' || 'pay_for_me_credit_direct_session'
@@ -1119,7 +1124,19 @@ BEGIN
     IF v_cd_token.resumed IS NOT TRUE
        OR v_cd_token.active_session_id IS DISTINCT FROM 'cd_pfm_sess_001'
        OR v_cd_token.checkout_token IS NOT NULL THEN
-      RAISE EXCEPTION 'Expected deterministic Credit Direct session resume for original applicant';
+      RAISE EXCEPTION 'Expected deterministic Credit Direct session resume for original applicant even after disablement';
+    END IF;
+
+    UPDATE public.merchant_feature_settings
+    SET credit_direct_enabled = true
+    WHERE merchant_id = v_merchant_id;
+
+    -- Verify get_storefront_payment_settings exposes paystack_subaccount_configured.
+    IF NOT EXISTS (
+      SELECT 1 FROM public.get_storefront_payment_settings(v_merchant_id)
+      WHERE paystack_subaccount_configured IS TRUE
+    ) THEN
+      RAISE EXCEPTION 'Expected get_storefront_payment_settings to report paystack_subaccount_configured = true';
     END IF;
 
     -- Recording Credit Direct SDK client-completion evidence via Pay-for-Me token populates reconciliation_review.

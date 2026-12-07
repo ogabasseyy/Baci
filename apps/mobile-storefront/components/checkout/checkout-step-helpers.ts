@@ -43,6 +43,7 @@ export function buildAvailableCheckoutPaymentMethods(params: {
   enabledPaymentMethods: readonly PaymentMethodType[];
   oxygenVisible: boolean;
   redvaultAvailable: boolean;
+  paystackSubaccountConfigured?: boolean;
   payableAmount?: number;
   currency?: string | null;
 }): PaymentMethodType[] {
@@ -57,7 +58,14 @@ export function buildAvailableCheckoutPaymentMethods(params: {
     amountPositive &&
     ((isNgn && params.oxygenVisible) ||
       params.enabledPaymentMethods.some((m) => {
-        if (m === 'paystack' || m === 'bank_transfer' || m === 'juicyway') {
+        if (m === 'paystack' || m === 'bank_transfer') {
+          return (
+            isNgn &&
+            params.paystackSubaccountConfigured === true &&
+            (amount === undefined || amount >= 1)
+          );
+        }
+        if (m === 'juicyway') {
           return isNgn;
         }
         if (m === 'korapay') return isKorapaySupportedCurrency(currency);

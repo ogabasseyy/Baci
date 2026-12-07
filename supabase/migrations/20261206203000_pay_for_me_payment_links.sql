@@ -233,6 +233,127 @@ $$;
 REVOKE ALL ON FUNCTION private.pay_for_me_has_active_local_credit(uuid, uuid, numeric)
   FROM PUBLIC, anon, authenticated, service_role;
 
+-- Pure helper to verify at least one downstream payer rail is configured and
+-- eligible for an order's currency and net payable before creating a Pay for Me
+-- order or shareable link.
+CREATE OR REPLACE FUNCTION private.pay_for_me_merchant_has_eligible_rail(
+  p_merchant_id uuid,
+  p_currency text,
+  p_net_payable numeric,
+  p_has_local_credit boolean
+)
+RETURNS boolean
+LANGUAGE plpgsql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_subaccount text;
+  v_settings record;
+  v_currency text := pg_catalog.upper(pg_catalog.btrim(COALESCE(p_currency, 'NGN')));
+  v_is_ngn boolean;
+BEGIN
+  IF p_merchant_id IS NULL OR p_net_payable IS NULL OR p_net_payable <= 0 THEN
+    RETURN false;
+  END IF;
+  IF v_currency = '' THEN
+    v_currency := 'NGN';
+  END IF;
+  v_is_ngn := v_currency = 'NGN';
+
+  SELECT m.paystack_subaccount_code
+  INTO v_subaccount
+  FROM public.merchants m
+  WHERE m.id = p_merchant_id
+  LIMIT 1;
+
+  SELECT
+    COALESCE(s.paystack_enabled, true) AS paystack_enabled,
+    COALESCE(s.korapay_enabled, false) AS korapay_enabled,
+    COALESCE(s.juicyway_enabled, false) AS juicyway_enabled,
+    COALESCE(s.credit_direct_enabled, false) AS credit_direct_enabled,
+    COALESCE(s.credit_direct_min_amount, 10000)::numeric AS credit_direct_min_amount,
+    COALESCE(s.credit_direct_max_amount, 5000000)::numeric AS credit_direct_max_amount,
+    COALESCE(s.oxygen_enabled, false) AS oxygen_enabled
+  INTO v_settings
+  FROM public.merchant_feature_settings s
+  WHERE s.merchant_id = p_merchant_id
+  LIMIT 1;
+
+  RETURN
+    (
+      v_is_ngn
+      AND COALESCE(v_settings.paystack_enabled, true)
+      AND NULLIF(pg_catalog.btrim(COALESCE(v_subaccount, '')), '') IS NOT NULL
+    )
+    OR (
+      COALESCE(v_settings.korapay_enabled, false)
+      AND v_currency IN ('NGN', 'KES', 'GHS', 'ZAR', 'XAF', 'XOF')
+    )
+    OR (v_is_ngn AND COALESCE(v_settings.juicyway_enabled, false))
+    OR (
+      v_is_ngn
+      AND COALESCE(v_settings.credit_direct_enabled, false)
+      AND p_net_payable >= COALESCE(v_settings.credit_direct_min_amount, 10000)::numeric
+      AND p_net_payable <= COALESCE(v_settings.credit_direct_max_amount, 5000000)::numeric
+    )
+    OR (
+      v_is_ngn
+      AND COALESCE(v_settings.oxygen_enabled, false)
+      AND public.oxygen_storefront_pilot_available(p_merchant_id)
+      AND NOT COALESCE(p_has_local_credit, false)
+    );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.pay_for_me_merchant_has_eligible_rail(uuid, text, numeric, boolean)
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- Enforce downstream payer rail availability atomically BEFORE committing any
+-- payforme order so a mid-checkout disable rolls back cleanly without creating
+-- an unpayable orphan order.
+CREATE OR REPLACE FUNCTION private.guard_pay_for_me_order_insert()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_net_payable numeric;
+BEGIN
+  IF pg_catalog.lower(pg_catalog.btrim(COALESCE(NEW.payment_method, ''))) <> 'payforme' THEN
+    RETURN NEW;
+  END IF;
+
+  v_net_payable := GREATEST(
+    COALESCE(NEW.total, 0) - COALESCE(NEW.amount_paid, 0) - COALESCE(NEW.wallet_amount_used, 0),
+    0
+  );
+
+  IF NOT private.pay_for_me_merchant_has_eligible_rail(
+    NEW.merchant_id,
+    NEW.currency,
+    v_net_payable,
+    COALESCE(NEW.wallet_amount_used, 0) > 0
+  ) THEN
+    RAISE EXCEPTION 'pay_for_me_no_available_rail' USING ERRCODE = '22023';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.guard_pay_for_me_order_insert()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS trg_guard_pay_for_me_order_insert ON public.orders;
+CREATE TRIGGER trg_guard_pay_for_me_order_insert
+  BEFORE INSERT ON public.orders
+  FOR EACH ROW
+  WHEN (NEW.payment_method = 'payforme')
+  EXECUTE FUNCTION private.guard_pay_for_me_order_insert();
+
 -- Server-only HMAC verifier for Pay for Me payment transaction writes.
 -- Mirrors paystack_dva_reservation_proof_valid using the Vault service_role_key
 -- so direct anon PostgREST callers cannot forge pending transactions or fees.
@@ -705,52 +826,16 @@ BEGIN
     ),
     0
   );
-  SELECT m.paystack_subaccount_code
-  INTO v_merchant_subaccount
-  FROM public.merchants m
-  WHERE m.id = v_order.merchant_id
-  LIMIT 1;
-  SELECT
-    COALESCE(s.paystack_enabled, true) AS paystack_enabled,
-    COALESCE(s.korapay_enabled, false) AS korapay_enabled,
-    COALESCE(s.juicyway_enabled, false) AS juicyway_enabled,
-    COALESCE(s.credit_direct_enabled, false) AS credit_direct_enabled,
-    COALESCE(s.credit_direct_min_amount, 10000)::numeric AS credit_direct_min_amount,
-    COALESCE(s.credit_direct_max_amount, 5000000)::numeric AS credit_direct_max_amount,
-    COALESCE(s.oxygen_enabled, false) AS oxygen_enabled
-  INTO v_settings
-  FROM public.merchant_feature_settings s
-  WHERE s.merchant_id = v_order.merchant_id
-  LIMIT 1;
-
-  v_is_ngn := pg_catalog.upper(pg_catalog.btrim(COALESCE(v_order.currency, 'NGN'))) = 'NGN';
-  v_has_payer_rail :=
-    v_net_payable > 0
-    AND (
-      (
-        v_is_ngn
-        AND COALESCE(v_settings.paystack_enabled, true)
-        AND NULLIF(pg_catalog.btrim(COALESCE(v_merchant_subaccount, '')), '') IS NOT NULL
-      )
-      OR COALESCE(v_settings.korapay_enabled, false)
-      OR (v_is_ngn AND COALESCE(v_settings.juicyway_enabled, false))
-      OR (
-        v_is_ngn
-        AND COALESCE(v_settings.credit_direct_enabled, false)
-        AND v_net_payable >= COALESCE(v_settings.credit_direct_min_amount, 10000)::numeric
-        AND v_net_payable <= COALESCE(v_settings.credit_direct_max_amount, 5000000)::numeric
-      )
-      OR (
-        v_is_ngn
-        AND COALESCE(v_settings.oxygen_enabled, false)
-        AND public.oxygen_storefront_pilot_available(v_order.merchant_id)
-        AND NOT private.pay_for_me_has_active_local_credit(
-          v_order.id,
-          v_order.merchant_id,
-          v_order.wallet_amount_used
-        )
-      )
-    );
+  v_has_payer_rail := private.pay_for_me_merchant_has_eligible_rail(
+    v_order.merchant_id,
+    v_order.currency,
+    v_net_payable,
+    private.pay_for_me_has_active_local_credit(
+      v_order.id,
+      v_order.merchant_id,
+      v_order.wallet_amount_used
+    )
+  );
   IF NOT v_has_payer_rail THEN
     RAISE EXCEPTION 'pay_for_me_no_available_rail' USING ERRCODE = '22023';
   END IF;
@@ -984,6 +1069,11 @@ BEGIN
       FROM public.order_payment_accounts opa
       WHERE opa.order_id = o.id
         AND opa.provider = 'paystack'
+        AND COALESCE(
+          opa.expires_at,
+          opa.assigned_at + INTERVAL '90 minutes',
+          opa.created_at + INTERVAL '90 minutes'
+        ) > pg_catalog.now()
       ORDER BY opa.assigned_at DESC NULLS LAST, opa.created_at DESC NULLS LAST
       LIMIT 1
     ) AS virtual_account,
@@ -1143,6 +1233,11 @@ BEGIN
       FROM public.order_payment_accounts opa
       WHERE opa.order_id = o.id
         AND opa.provider = 'paystack'
+        AND COALESCE(
+          opa.expires_at,
+          opa.assigned_at + INTERVAL '90 minutes',
+          opa.created_at + INTERVAL '90 minutes'
+        ) > pg_catalog.now()
       ORDER BY opa.assigned_at DESC NULLS LAST, opa.created_at DESC NULLS LAST
       LIMIT 1
     ) AS existing_dva,
@@ -1183,7 +1278,6 @@ BEGIN
         AND t.transaction_type = 'payment'
         AND t.gateway IN ('paystack', 'korapay')
         AND t.status = 'pending'
-        AND NULLIF(pg_catalog.btrim(COALESCE(t.metadata->>'pay_for_me_authorization_url', '')), '') IS NOT NULL
       ORDER BY t.created_at DESC
       LIMIT 1
     ) AS pending_checkout_attempt,
@@ -1403,6 +1497,11 @@ BEGIN
     FROM public.order_payment_accounts opa
     WHERE opa.order_id = v_order.id
       AND opa.provider = 'paystack'
+      AND COALESCE(
+        opa.expires_at,
+        opa.assigned_at + INTERVAL '90 minutes',
+        opa.created_at + INTERVAL '90 minutes'
+      ) > pg_catalog.now()
   ) OR EXISTS (
     SELECT 1
     FROM public.transactions t
@@ -1506,6 +1605,19 @@ BEGIN
                 THEN 'crypto_address'
               ELSE ''
             END
+        ),
+        updated_at = pg_catalog.now()
+      WHERE id = v_existing_id;
+    ELSIF v_gateway IN ('paystack', 'korapay')
+       AND v_existing_status = 'pending'
+       AND NULLIF(pg_catalog.btrim(COALESCE(p_metadata->>'pay_for_me_authorization_url', '')), '') IS NOT NULL THEN
+      UPDATE public.transactions
+      SET
+        metadata = COALESCE(metadata, '{}'::jsonb) || pg_catalog.jsonb_strip_nulls(
+          pg_catalog.jsonb_build_object(
+            'pay_for_me_authorization_url',
+            pg_catalog.btrim(p_metadata->>'pay_for_me_authorization_url')
+          )
         ),
         updated_at = pg_catalog.now()
       WHERE id = v_existing_id;
@@ -1692,6 +1804,11 @@ BEGIN
          FROM public.order_payment_accounts opa
          WHERE opa.order_id = v_link.order_id
            AND opa.provider = 'paystack'
+           AND COALESCE(
+             opa.expires_at,
+             opa.assigned_at + INTERVAL '90 minutes',
+             opa.created_at + INTERVAL '90 minutes'
+           ) > pg_catalog.now()
        ) THEN
       UPDATE public.pay_for_me_links l
       SET
@@ -1762,6 +1879,11 @@ BEGIN
   FROM public.order_payment_accounts opa
   WHERE opa.order_id = v_link.order_id
     AND opa.provider = 'paystack'
+    AND COALESCE(
+      opa.expires_at,
+      opa.assigned_at + INTERVAL '90 minutes',
+      opa.created_at + INTERVAL '90 minutes'
+    ) > pg_catalog.now()
   ORDER BY opa.assigned_at DESC NULLS LAST, opa.created_at DESC NULLS LAST
   LIMIT 1;
 
@@ -1900,6 +2022,11 @@ BEGIN
     FROM public.order_payment_accounts opa
     WHERE opa.order_id = v_link.order_id
       AND opa.provider = 'paystack'
+      AND COALESCE(
+        opa.expires_at,
+        opa.assigned_at + INTERVAL '90 minutes',
+        opa.created_at + INTERVAL '90 minutes'
+      ) > pg_catalog.now()
   ) THEN
     RETURN false;
   END IF;
@@ -2029,13 +2156,18 @@ BEGIN
     RAISE EXCEPTION 'invalid_provisioning_proof' USING ERRCODE = '42501';
   END IF;
 
-  -- Never persist a second distinct DVA for the same order while an assigned
-  -- Paystack DVA exists (Paystack DVAs remain collectible as exact late matches).
+  -- Never persist a second distinct DVA for the same order while an unexpired
+  -- Paystack DVA exists (expired assignments remain in history for late webhooks).
   SELECT opa.account_number
   INTO v_existing_account
   FROM public.order_payment_accounts opa
   WHERE opa.order_id = v_link.order_id
     AND opa.provider = 'paystack'
+    AND COALESCE(
+      opa.expires_at,
+      opa.assigned_at + INTERVAL '90 minutes',
+      opa.created_at + INTERVAL '90 minutes'
+    ) > pg_catalog.now()
   ORDER BY opa.assigned_at DESC NULLS LAST, opa.created_at DESC NULLS LAST
   LIMIT 1;
 
@@ -2454,6 +2586,11 @@ BEGIN
     FROM public.order_payment_accounts opa
     WHERE opa.order_id = v_order.id
       AND opa.provider = 'paystack'
+      AND COALESCE(
+        opa.expires_at,
+        opa.assigned_at + INTERVAL '90 minutes',
+        opa.created_at + INTERVAL '90 minutes'
+      ) > pg_catalog.now()
   ) THEN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
@@ -2655,6 +2792,14 @@ BEGIN
          SELECT 1
          FROM public.order_payment_accounts opa
          WHERE opa.order_id = OLD.id
+           AND (
+             opa.provider <> 'paystack'
+             OR COALESCE(
+               opa.expires_at,
+               opa.assigned_at + INTERVAL '90 minutes',
+               opa.created_at + INTERVAL '90 minutes'
+             ) > pg_catalog.now()
+           )
        )
        AND NOT EXISTS (
          SELECT 1
@@ -2811,6 +2956,14 @@ BEGIN
   ) OR EXISTS (
     SELECT 1 FROM public.order_payment_accounts opa
     WHERE opa.order_id = v_order.id
+      AND (
+        opa.provider <> 'paystack'
+        OR COALESCE(
+          opa.expires_at,
+          opa.assigned_at + INTERVAL '90 minutes',
+          opa.created_at + INTERVAL '90 minutes'
+        ) > pg_catalog.now()
+      )
   ) OR private.pay_for_me_has_active_local_credit(
     v_order.id,
     v_order.merchant_id,

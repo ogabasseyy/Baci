@@ -1,4 +1,7 @@
-import { buildPayForMeUrl } from '@baci/shared';
+import {
+  buildPayForMeUrl,
+  isReservedPlatformStorefrontHost,
+} from '@baci/shared';
 import { cookies } from 'next/headers';
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { getQuizPhaseEnv, getQuizProductionApprovedEnv } from '@/env';
@@ -2617,6 +2620,16 @@ export async function POST(request: NextRequest) {
         'order_total_mismatch',
         '22P02', // PostgreSQL: Invalid text representation (e.g. invalid UUID format)
       ];
+      if (message === 'pay_for_me_no_available_rail') {
+        return NextResponse.json(
+          {
+            error:
+              'Pay for Me is unavailable because no eligible payment method is configured for this order.',
+            code: 'PAY_FOR_ME_NO_AVAILABLE_RAIL',
+          },
+          { status: 400 }
+        );
+      }
       const podErrorResponse =
         createPayOnDeliveryOrderErrorResponse(orderError);
       if (podErrorResponse) {
@@ -3334,18 +3347,40 @@ export async function POST(request: NextRequest) {
         const merchantUrl = `https://${merchant.slug}.${rootDomain}`;
         const requestHost = request.headers.get('host')?.split(',')[0]?.trim();
         const requestHostName = requestHost?.split(':')[0]?.toLowerCase() ?? '';
-        const isStorefrontCustomHost =
-          Boolean(requestHostName) &&
-          requestHostName !== 'localhost' &&
-          requestHostName !== '127.0.0.1' &&
-          !requestHostName.endsWith('.localhost') &&
-          !requestHostName.endsWith('.vercel.app') &&
-          requestHostName !== rootDomain.toLowerCase() &&
-          requestHostName !== `www.${rootDomain.toLowerCase()}`;
+        const isStorefrontCustomHost = !isReservedPlatformStorefrontHost(
+          requestHostName,
+          rootDomain
+        );
+        let resolvedCustomDomain: string | null = isStorefrontCustomHost
+          ? requestHostName
+          : null;
+        if (persistedPayForMeLink && !resolvedCustomDomain) {
+          try {
+            const { data: primaryDomain } = await supabase
+              .from('domains')
+              .select('domain')
+              .eq('merchant_id', merchant.id)
+              .eq('status', 'active')
+              .eq('is_primary', true)
+              .maybeSingle();
+            if (
+              typeof primaryDomain?.domain === 'string' &&
+              primaryDomain.domain.trim() &&
+              !isReservedPlatformStorefrontHost(
+                primaryDomain.domain,
+                rootDomain
+              )
+            ) {
+              resolvedCustomDomain = primaryDomain.domain.trim().toLowerCase();
+            }
+          } catch {
+            // Fall back to merchant slug URL if domain lookup is unavailable.
+          }
+        }
         const payForMeLinkUrl = persistedPayForMeLink
           ? buildPayForMeUrl({
               token: persistedPayForMeLink.token,
-              customDomain: isStorefrontCustomHost ? requestHostName : null,
+              customDomain: resolvedCustomDomain,
               merchantSlug: merchant.slug,
               rootDomain,
             })

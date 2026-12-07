@@ -1,3 +1,4 @@
+import { isReservedPlatformStorefrontHost } from '@baci/shared/lib';
 import type { NextRequest } from 'next/server';
 import { getPaystackChannelsForCustomer } from '@/app/api/payments/initialize/paystack-channels';
 import {
@@ -24,7 +25,7 @@ import type { PayForMeInitializeInput } from '@/schemas/pay-for-me';
 export interface PayForMePendingCheckoutAttempt {
   gateway: 'paystack' | 'korapay';
   reference: string;
-  authorization_url: string;
+  authorization_url: string | null;
   created_at: string | null;
 }
 
@@ -119,17 +120,13 @@ function parsePendingCheckoutAttempt(
   const ref = typeof r.reference === 'string' ? r.reference.trim() : '';
   const url =
     typeof r.authorization_url === 'string' ? r.authorization_url.trim() : '';
-  if (
-    (gw !== 'paystack' && gw !== 'korapay') ||
-    !ref ||
-    !/^https:\/\//i.test(url)
-  ) {
+  if ((gw !== 'paystack' && gw !== 'korapay') || !ref) {
     return null;
   }
   return {
     gateway: gw,
     reference: ref,
-    authorization_url: url,
+    authorization_url: /^https:\/\//i.test(url) ? url : null,
     created_at: typeof r.created_at === 'string' ? r.created_at : null,
   };
 }
@@ -255,7 +252,6 @@ export function buildPayForMeCallbackUrl(
     request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim() ||
     (process.env.NODE_ENV === 'production' ? 'https' : 'http');
   const hostname = headerHost.split(':')[0].toLowerCase();
-  const origin = `${headerProto}://${headerHost}`;
   const isSlugHost =
     hostname === 'localhost' ||
     hostname === '127.0.0.1' ||
@@ -263,6 +259,13 @@ export function buildPayForMeCallbackUrl(
     hostname.endsWith('.vercel.app') ||
     hostname === rootDomain ||
     hostname === `www.${rootDomain}`;
+  const isNonStorefrontPlatformHost =
+    !isSlugHost &&
+    isReservedPlatformStorefrontHost(hostname, rootDomain) &&
+    hostname !== `${merchantSlug.toLowerCase()}.${rootDomain}`;
+  const origin = isNonStorefrontPlatformHost
+    ? `https://${merchantSlug}.${rootDomain}`
+    : `${headerProto}://${headerHost}`;
   const prefix = isSlugHost ? `/${encodeURIComponent(merchantSlug)}` : '';
   const query = new URLSearchParams({ reference, gateway });
   return `${origin}${prefix}/pay-for-me/${encodeURIComponent(token)}?${query.toString()}`;
@@ -273,8 +276,14 @@ export async function initializePayForMePaystack(params: {
   input: PayForMeInitializeInput;
   callbackUrl: string;
   reference: string;
+  onBeforeProviderCall?: (reservation: {
+    reference: string;
+    platformFee: number;
+    merchantAmount: number;
+  }) => Promise<void>;
 }): Promise<PayForMeGatewayResult> {
-  const { context, input, callbackUrl, reference } = params;
+  const { context, input, callbackUrl, reference, onBeforeProviderCall } =
+    params;
   if (!isPaystackConfigured()) {
     throw new Error('Paystack is not configured');
   }
@@ -291,6 +300,15 @@ export async function initializePayForMePaystack(params: {
   const transactionChargeKobo = fees.platformFee + retainedShippingKobo;
   if (transactionChargeKobo >= amountKobo) {
     throw new Error('Order amount cannot cover split fees');
+  }
+  const platformFee = fees.platformFee / 100;
+  const merchantAmount = Math.max(
+    0,
+    (fees.merchantAmount - retainedShippingKobo) / 100
+  );
+
+  if (onBeforeProviderCall) {
+    await onBeforeProviderCall({ reference, platformFee, merchantAmount });
   }
 
   const formattedPhone = formatPhoneToE164(input.payer_phone);
@@ -316,7 +334,7 @@ export async function initializePayForMePaystack(params: {
       customer_name: input.payer_name,
       customer_phone: formattedPhone,
       gateway: 'paystack',
-      platform_fee: fees.platformFee / 100,
+      platform_fee: platformFee,
       platform_fee_kobo: fees.platformFee,
       retained_shipping_kobo: retainedShippingKobo,
     },
@@ -326,11 +344,8 @@ export async function initializePayForMePaystack(params: {
     authorization_url: paystackData.authorization_url,
     checkout_url: paystackData.authorization_url,
     reference,
-    platformFee: fees.platformFee / 100,
-    merchantAmount: Math.max(
-      0,
-      (fees.merchantAmount - retainedShippingKobo) / 100
-    ),
+    platformFee,
+    merchantAmount,
   };
 }
 
@@ -340,10 +355,30 @@ export async function initializePayForMeKorapay(params: {
   callbackUrl: string;
   notificationUrl: string;
   reference: string;
+  onBeforeProviderCall?: (reservation: {
+    reference: string;
+    platformFee: number;
+    merchantAmount: number;
+  }) => Promise<void>;
 }): Promise<PayForMeGatewayResult> {
-  const { context, input, callbackUrl, notificationUrl, reference } = params;
+  const {
+    context,
+    input,
+    callbackUrl,
+    notificationUrl,
+    reference,
+    onBeforeProviderCall,
+  } = params;
   const currency = context.currency as Currency;
   const fees = calculateKorapayFee(context.outstanding_balance, currency);
+
+  if (onBeforeProviderCall) {
+    await onBeforeProviderCall({
+      reference,
+      platformFee: fees.platformFee,
+      merchantAmount: fees.merchantAmount,
+    });
+  }
 
   const korapayData = await initializeKorapayPayment({
     amount: context.outstanding_balance,

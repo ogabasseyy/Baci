@@ -951,4 +951,126 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       }),
     });
   });
+
+  it('aborts Paystack initialization with 409 when atomic pre-provider reservation loses the order lock and retires reserved row on definitive 4xx error', async () => {
+    const baseCtx = {
+      order_id: 'ord-1',
+      order_number: 'ORD-1001',
+      merchant_id: 'mer-1',
+      merchant_slug: 'ogabassey',
+      merchant_business_name: 'Ogabassey',
+      paystack_subaccount_code: 'ACCT_123',
+      currency: 'NGN',
+      outstanding_balance: 150000,
+      retained_shipping_kobo: 0,
+      payment_status: 'unpaid',
+      shipping_status: 'pending',
+      payment_method: 'payforme',
+      is_expired: false,
+      is_cancelled: false,
+      oxygen_claimed: false,
+      paystack_enabled: true,
+      korapay_enabled: false,
+      wallet_paystack_dva_enabled: true,
+      juicyway_enabled: false,
+      items: [],
+    };
+    rpcMock
+      .mockResolvedValueOnce({ data: [baseCtx], error: null })
+      .mockResolvedValueOnce({
+        data: null,
+        error: { message: 'payment_attempt_in_progress' },
+      });
+
+    paystackMock.mockImplementationOnce(
+      async ({
+        onBeforeProviderCall,
+      }: {
+        onBeforeProviderCall?: (r: {
+          reference: string;
+          platformFee: number;
+          merchantAmount: number;
+        }) => Promise<void>;
+      }) => {
+        await onBeforeProviderCall?.({
+          reference: 'BAC-LOCKED',
+          platformFee: 2050,
+          merchantAmount: 147950,
+        });
+        throw new Error('should not call Paystack after lock loss');
+      }
+    );
+
+    const conflictRes = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(conflictRes.status).toBe(409);
+    expect(await conflictRes.json()).toMatchObject({
+      code: 'PAYMENT_ATTEMPT_IN_PROGRESS',
+    });
+
+    vi.clearAllMocks();
+    rpcMock
+      .mockResolvedValueOnce({ data: [baseCtx], error: null })
+      .mockResolvedValueOnce({ data: 'tx-reserved', error: null })
+      .mockResolvedValueOnce({ data: true, error: null });
+
+    paystackMock.mockImplementationOnce(
+      async ({
+        onBeforeProviderCall,
+      }: {
+        onBeforeProviderCall?: (r: {
+          reference: string;
+          platformFee: number;
+          merchantAmount: number;
+        }) => Promise<void>;
+      }) => {
+        await onBeforeProviderCall?.({
+          reference: 'BAC-400-ERR',
+          platformFee: 2050,
+          merchantAmount: 147950,
+        });
+        throw new Error('Paystack API Error 400: Invalid email address');
+      }
+    );
+
+    const rejectedRes = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(rejectedRes.status).toBe(502);
+    expect(rpcMock).toHaveBeenCalledWith(
+      'mark_pay_for_me_payment_failed',
+      expect.objectContaining({
+        p_token: VALID_TOKEN,
+        p_gateway_reference: 'BAC-400-ERR',
+        p_terminal_status: 'failed',
+      })
+    );
+  });
 });

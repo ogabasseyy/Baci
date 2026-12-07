@@ -2,8 +2,46 @@ export const PAY_FOR_ME_LINK_EXPIRY_DAYS = 7;
 export const PAY_FOR_ME_MAX_PAYER_NAME_LENGTH = 100;
 export const PAY_FOR_ME_MAX_NOTE_LENGTH = 300;
 export const PAY_FOR_ME_TOKEN_REGEX = /^[A-Za-z0-9_-]{24,128}$/;
+export const KORAPAY_SUPPORTED_CURRENCIES = [
+  'NGN',
+  'KES',
+  'GHS',
+  'ZAR',
+  'XAF',
+  'XOF',
+] as const;
+
+const KORAPAY_CURRENCY_SET = new Set<string>(KORAPAY_SUPPORTED_CURRENCIES);
 
 const SIMPLE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+
+export function isKorapaySupportedCurrency(currency?: string | null): boolean {
+  const normalized = (currency ?? '').trim().toUpperCase();
+  return normalized.length > 0 && KORAPAY_CURRENCY_SET.has(normalized);
+}
+
+/**
+ * Returns true when a request hostname is a shared/platform/local host rather
+ * than a merchant's custom storefront domain (e.g. `api.usebaci.com` used by
+ * mobile clients, `usebaci.com`, `*.usebaci.com`, `localhost`, `*.vercel.app`).
+ */
+export function isReservedPlatformStorefrontHost(
+  hostname?: string | null,
+  rootDomain = 'usebaci.com'
+): boolean {
+  const cleanHost = (hostname ?? '').trim().toLowerCase().split(':')[0] ?? '';
+  const cleanRoot = rootDomain.trim().toLowerCase();
+  if (!cleanHost) return true;
+  return (
+    cleanHost === 'localhost' ||
+    cleanHost === '127.0.0.1' ||
+    cleanHost === '::1' ||
+    cleanHost.endsWith('.localhost') ||
+    cleanHost.endsWith('.vercel.app') ||
+    cleanHost === cleanRoot ||
+    cleanHost.endsWith(`.${cleanRoot}`)
+  );
+}
 
 export function isValidPayForMeToken(value: unknown): value is string {
   return typeof value === 'string' && PAY_FOR_ME_TOKEN_REGEX.test(value.trim());

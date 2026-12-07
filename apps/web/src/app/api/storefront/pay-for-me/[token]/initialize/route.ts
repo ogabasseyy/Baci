@@ -244,15 +244,89 @@ export async function POST(
       return error;
     };
 
+    const isDefinitiveClientProviderRejection = (err: unknown): boolean => {
+      if (!(err instanceof Error)) return false;
+      return /\b4(?:00|01|03|04|22)\b/.test(err.message);
+    };
+
+    const runReservedRedirectGateway = async (
+      invoke: (
+        onBeforeProviderCall: (reservation: {
+          reference: string;
+          platformFee: number;
+          merchantAmount: number;
+        }) => Promise<void>
+      ) => Promise<PayForMeGatewayResult>
+    ): Promise<
+      | { ok: true; result: PayForMeGatewayResult }
+      | { ok: false; response: NextResponse }
+    > => {
+      const earlyTxRef: { error: { message?: string } | null } = {
+        error: null,
+      };
+      let reservedRef: string | null = null;
+      try {
+        const gwResult = await invoke(async (reservation) => {
+          const err = await persistPayForMeTransaction({
+            authorization_url: '',
+            reference: reservation.reference,
+            platformFee: reservation.platformFee,
+            merchantAmount: reservation.merchantAmount,
+          });
+          if (err) {
+            earlyTxRef.error = err;
+            throw new Error(err.message || 'early_tx_error');
+          }
+          reservedRef = reservation.reference;
+        });
+        return { ok: true, result: gwResult };
+      } catch (err) {
+        if (earlyTxRef.error) {
+          logger.error({
+            message: 'Failed to reserve Pay for Me checkout transaction',
+            orderId: context.order_id,
+            gateway,
+            error: earlyTxRef.error.message,
+          });
+          return {
+            ok: false,
+            response: mapPayForMeTxError(earlyTxRef.error.message),
+          };
+        }
+        if (reservedRef && isDefinitiveClientProviderRejection(err)) {
+          const failProof = createPayForMeFailProof(
+            {
+              token: parsedToken.data,
+              gatewayReference: reservedRef,
+              terminalStatus: 'failed',
+            },
+            { secret: getSupabaseServiceRoleKey() }
+          );
+          await supabase.rpc('mark_pay_for_me_payment_failed', {
+            p_token: parsedToken.data,
+            p_gateway_reference: reservedRef,
+            p_terminal_status: 'failed',
+            p_proof: failProof,
+          });
+        }
+        throw err;
+      }
+    };
+
     let result: PayForMeGatewayResult;
     let persistedJuicywayAddress: string | null = null;
     if (gateway === 'paystack') {
-      result = await initializePayForMePaystack({
-        context,
-        input,
-        callbackUrl,
-        reference,
-      });
+      const outcome = await runReservedRedirectGateway((onBeforeProviderCall) =>
+        initializePayForMePaystack({
+          context,
+          input,
+          callbackUrl,
+          reference,
+          onBeforeProviderCall,
+        })
+      );
+      if (!outcome.ok) return outcome.response;
+      result = outcome.result;
     } else if (gateway === 'juicyway') {
       const earlyTxRef: { error: { message?: string } | null } = {
         error: null,
@@ -315,13 +389,18 @@ export async function POST(
         throw err;
       }
     } else {
-      result = await initializePayForMeKorapay({
-        context,
-        input,
-        callbackUrl,
-        notificationUrl,
-        reference,
-      });
+      const outcome = await runReservedRedirectGateway((onBeforeProviderCall) =>
+        initializePayForMeKorapay({
+          context,
+          input,
+          callbackUrl,
+          notificationUrl,
+          reference,
+          onBeforeProviderCall,
+        })
+      );
+      if (!outcome.ok) return outcome.response;
+      result = outcome.result;
     }
 
     const alreadyPersisted =

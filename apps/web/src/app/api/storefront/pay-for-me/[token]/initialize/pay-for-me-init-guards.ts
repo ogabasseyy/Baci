@@ -104,16 +104,28 @@ export async function reconcilePendingCheckoutAttempt(params: {
       };
     }
 
+    const isUnmaterializedNotFound =
+      !pending.authorization_url &&
+      !verification.success &&
+      Boolean(
+        verification.error &&
+          /not found|does not exist|reference.*invalid/i.test(
+            verification.error
+          )
+      ) &&
+      Number.isFinite(createdMs) &&
+      Date.now() - createdMs >= 2 * 60 * 1000;
+
     const canRetire =
-      verification.success &&
-      (verification.status === 'failed' ||
-        verification.status === 'reversed' ||
-        (verification.status === 'abandoned' && isStaleAbandoned));
+      isUnmaterializedNotFound ||
+      (verification.success &&
+        (verification.status === 'failed' ||
+          verification.status === 'reversed' ||
+          (verification.status === 'abandoned' && isStaleAbandoned)));
     if (canRetire) {
-      const terminalStatus = verification.status as
-        | 'failed'
-        | 'abandoned'
-        | 'reversed';
+      const terminalStatus = isUnmaterializedNotFound
+        ? 'failed'
+        : (verification.status as 'failed' | 'abandoned' | 'reversed');
       const failProof = createPayForMeFailProof(
         {
           token: params.token,
@@ -141,7 +153,8 @@ export async function reconcilePendingCheckoutAttempt(params: {
 
   if (
     params.input.payment_type !== 'dva' &&
-    params.gateway === pending.gateway
+    params.gateway === pending.gateway &&
+    pending.authorization_url
   ) {
     return {
       kind: 'respond',

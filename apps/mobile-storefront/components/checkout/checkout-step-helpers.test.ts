@@ -80,6 +80,25 @@ describe('checkout-step-helpers', () => {
         redvaultAvailable: false,
       })
     ).toContain('payforme');
+
+    expect(
+      buildAvailableCheckoutPaymentMethods({
+        enabledPaymentMethods: ['credit_direct'],
+        oxygenVisible: false,
+        redvaultAvailable: false,
+        payableAmount: 5_000,
+      })
+    ).not.toContain('payforme');
+
+    expect(
+      buildAvailableCheckoutPaymentMethods({
+        enabledPaymentMethods: ['korapay'],
+        oxygenVisible: false,
+        redvaultAvailable: false,
+        payableAmount: 25_000,
+        currency: 'USD',
+      })
+    ).not.toContain('payforme');
   });
 
   it('resolves delivery fees by method', () => {

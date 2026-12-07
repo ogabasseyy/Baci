@@ -1,3 +1,4 @@
+import { isKorapaySupportedCurrency } from '@baci/shared/lib';
 import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import { fetchWithCsrf } from '@/lib/api-client';
 import { loadCreditDirectScript } from '@/lib/credit-direct-client';
@@ -52,7 +53,11 @@ export function resolvePayForMeOptions(
     ) {
       fullMethods.push('bank_transfer');
     }
-    if (capabilities.korapay_enabled && !juicywayPending) {
+    if (
+      capabilities.korapay_enabled &&
+      isKorapaySupportedCurrency(data.currency) &&
+      !juicywayPending
+    ) {
       fullMethods.push('korapay');
     }
     if (

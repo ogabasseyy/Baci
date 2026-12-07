@@ -5,6 +5,8 @@ import {
   buildPayForMeUrl,
   buildPayForMeWhatsAppUrl,
   formatPayForMeRequesterDisplayName,
+  isKorapaySupportedCurrency,
+  isReservedPlatformStorefrontHost,
   isValidOptionalPayerEmail,
   isValidPayForMeToken,
 } from './pay-for-me';
@@ -89,5 +91,23 @@ describe('pay-for-me shared helpers', () => {
     expect(buildPayForMeWhatsAppUrl(message)).toMatch(
       /^https:\/\/wa\.me\/\?text=/
     );
+  });
+
+  it('validates Korapay currency support and excludes platform API hosts from custom domains', () => {
+    expect(isKorapaySupportedCurrency('NGN')).toBe(true);
+    expect(isKorapaySupportedCurrency('kes')).toBe(true);
+    expect(isKorapaySupportedCurrency('GHS')).toBe(true);
+    expect(isKorapaySupportedCurrency('USD')).toBe(false);
+    expect(isKorapaySupportedCurrency('EUR')).toBe(false);
+    expect(isKorapaySupportedCurrency('')).toBe(false);
+
+    expect(isReservedPlatformStorefrontHost('api.usebaci.com')).toBe(true);
+    expect(isReservedPlatformStorefrontHost('www.usebaci.com')).toBe(true);
+    expect(isReservedPlatformStorefrontHost('ogabassey.usebaci.com')).toBe(
+      true
+    );
+    expect(isReservedPlatformStorefrontHost('localhost:3000')).toBe(true);
+    expect(isReservedPlatformStorefrontHost('preview.vercel.app')).toBe(true);
+    expect(isReservedPlatformStorefrontHost('ogabassey.com')).toBe(false);
   });
 });

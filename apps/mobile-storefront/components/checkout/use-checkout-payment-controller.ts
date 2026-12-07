@@ -101,6 +101,7 @@ export function useCheckoutPaymentController({
     enabledPaymentMethods,
     oxygenVisible: oxygenAvailability.visible,
     redvaultAvailable,
+    payableAmount: Math.max(0, subtotal + deliveryFee + assuranceFee),
   });
   const [selectedPayment, setSelectedPaymentState] =
     useState<PaymentMethodType | null>(null);

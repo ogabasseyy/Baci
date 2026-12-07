@@ -312,4 +312,22 @@ describe('PayForMePageClient', () => {
     ).not.toBeInTheDocument();
     vi.unstubAllGlobals();
   });
+
+  it('hides Korapay for currencies outside Korapay supported currency set (e.g. USD)', () => {
+    render(
+      <PayForMePageClient
+        initialData={{
+          ...sampleData,
+          currency: 'USD',
+          capabilities: {
+            ...sampleData.capabilities,
+            korapay_enabled: true,
+          },
+        }}
+        initialReference={null}
+      />
+    );
+
+    expect(screen.queryByText(/Korapay/i)).not.toBeInTheDocument();
+  });
 });

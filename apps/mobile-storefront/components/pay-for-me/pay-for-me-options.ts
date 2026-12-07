@@ -1,3 +1,4 @@
+import { isKorapaySupportedCurrency } from '@baci/shared/lib';
 import type { MobilePayForMeRequest } from './pay-for-me-api';
 
 export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
@@ -34,7 +35,11 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
     ) {
       fullMethods.push('bank_transfer');
     }
-    if (!juicywayPending && capabilities.korapay_enabled) {
+    if (
+      !juicywayPending &&
+      capabilities.korapay_enabled &&
+      isKorapaySupportedCurrency(data.currency)
+    ) {
       fullMethods.push('korapay');
     }
     if (

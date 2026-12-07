@@ -65,4 +65,5 @@
 @source "../../components/ui/label.tsx";
 @source "../../components/ui/sheet.tsx";
 @source "../../components/ui/skeleton.tsx";
+@source "../../components/ui/skeletons.tsx";
 /* stylelint-enable scss/at-rule-no-unknown */

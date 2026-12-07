@@ -40,10 +40,44 @@ describe('storefront route-scoped search CSS', () => {
       '.tracking-widest',
       '.slide-in-from-bottom-2',
       '.file\\:mr-4',
+      // Comparison tray (search-comparison.tsx)
+      '.scroll-mt-24',
+      '.border-store-background-text\\/15',
+      '.overflow-x-auto',
+      // Refinement sheet & fields (search-refinements + ui/sheet.tsx)
+      '.pb-\\[env\\(safe-area-inset-bottom\\)\\]',
+      '.border-store-background-text\\/20',
+      '.bg-black\\/80',
+      '.inset-0',
+      'slide-in-from-right',
+      // Semantic footer fallback (storefront-layout-chrome.tsx)
+      '.md\\:min-h-\\[350px\\]',
+      '.md\\:min-h-\\[560px\\]',
+      '.lg\\:min-h-\\[420px\\]',
+      '.max-w-\\[1400px\\]',
+      '.text-store-background-text\\/75',
+      // Deferred footer & cart chrome (Footer.tsx, CartSidebar.tsx)
+      '.lg\\:grid-cols-4',
+      '.tracking-wider',
+      '.z-80',
     ]) {
       expect(result.css).toContain(selector);
     }
     expect(result.css).not.toContain('.slide-in-from-top-1');
     expect(result.css).not.toContain(`.${['border', '14'].join('-')}`);
+
+    const searchLayout = await readFile(
+      new URL(
+        './[slug]/(catalog)/(listing)/search/layout.tsx',
+        import.meta.url
+      ),
+      'utf8'
+    );
+    expect(searchLayout).toContain('storefront-eager-search-css-layout');
+    const eagerSearchLayout = await readFile(
+      new URL('./storefront-eager-search-css-layout.tsx', import.meta.url),
+      'utf8'
+    );
+    expect(eagerSearchLayout).toContain('storefront-search.css');
   }, 20_000);
 });

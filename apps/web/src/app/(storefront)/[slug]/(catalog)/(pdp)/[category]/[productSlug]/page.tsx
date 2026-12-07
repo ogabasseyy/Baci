@@ -8,7 +8,6 @@ import { type ReactNode, Suspense } from 'react';
 import { StorefrontRouteNotFoundContent } from '@/app/(storefront)/[slug]/storefront-route-not-found-content';
 import { getStorefrontShellSnapshotBase } from '@/app/(storefront)/[slug]/storefront-shell-snapshot';
 import { OgabasseyPdpProductLcpSkeleton } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-lcp-skeleton';
-import { preloadOgabasseyPdpProductResources } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-resource-hints';
 import { StorefrontPdpSemanticStyle } from '@/app/(storefront)/storefront-pdp-semantic-style';
 import { JsonLd } from '@/components/seo/json-ld';
 import { ExperienceServerBoundary } from '@/components/storefront/experience/experience-server-boundary';
@@ -29,15 +28,9 @@ import {
   getRenderableVariantAxes,
   mergeVariantAxisOptions,
 } from '@/components/storefront/ogabassey/variant-attributes';
-import { OGABASSEY_DOMAIN } from '@/config/ogabassey';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { MerchantData } from '@/hooks/merchant/types';
-import {
-  type CachedProductLcpHint,
-  getCachedProductLcpHint,
-  getRequestScopedMerchant,
-  sanitizeLookupLogValue,
-} from '@/lib/cached-data';
+import { getRequestScopedMerchant } from '@/lib/cached-data';
 import type { CurrencyConfig } from '@/lib/currency';
 import { experienceOwnsProductRoute } from '@/lib/experience/product-route-ownership';
 import { loadPublishedExperience } from '@/lib/experience/published-manifest';
@@ -45,7 +38,6 @@ import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runt
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
 import { isKorapayConfigured } from '@/lib/korapay';
 import { toTemplateMerchantData } from '@/lib/merchant-template-data';
-import { getKnownOgaBasseyMerchantId } from '@/lib/ogabassey-route-identity';
 import { isPaystackConfigured } from '@/lib/paystack';
 import type { Product } from '@/lib/products';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
@@ -64,16 +56,10 @@ import {
   isValidMerchantIdentifier,
 } from '@/lib/validation';
 import type { CategoryProductResult } from './category-product-detail-resolution';
-import {
-  buildCriticalCommerceRouteProduct,
-  getCachedProductRoutePrimaryImage,
-} from './category-product-lcp-projection';
+import { buildCriticalCommerceRouteProduct } from './category-product-lcp-projection';
 import { CategoryProductQuerySynchronizer } from './category-product-query-synchronizer';
 import { getCategoryProductRedirectTargetPath } from './category-product-redirect-path';
-import {
-  type CategoryProductRouteControl,
-  getProductRouteControl,
-} from './category-product-route-control';
+import { getProductRouteControl } from './category-product-route-control';
 import { buildCategoryProductStructuredData } from './category-product-structured-data';
 import { redirectInvalidCategoryProductVariantParams } from './category-product-variant-redirect';
 import { resolveCriticalRouteOffer } from './critical-route-offer';
@@ -83,11 +69,14 @@ import {
 } from './critical-variant-selection';
 import { OgabasseyPdpRequestScopedSemanticSections } from './ogabassey-pdp-request-scoped-semantic-sections';
 import { toOgabasseyProduct } from './ogabassey-product';
+import { preloadOgabasseyPdpPageImage } from './preload-ogabassey-pdp-page-image';
 import {
   PRERENDER_PLACEHOLDER_PRODUCT_SLUG,
   resolveProductStaticParams,
 } from './product-static-params';
 import { resolveCategoryProductPageMetadata } from './resolve-category-product-page-metadata';
+import { resolveKnownOgaBasseyPdpProductPreload } from './resolve-ogabassey-pdp-product-preload';
+import { startKnownOgaBasseyPdpProductPreload } from './start-ogabassey-pdp-product-preload';
 
 function renderCategoryProductNotFoundContent(slug: string) {
   // generateMetadata keeps missing PDPs noindex/hard-not-found before render.
@@ -176,103 +165,7 @@ function getCategoryProductBasePath(slug: string): '' | `/${string}` {
   return isDomainIdentifier(slug) ? '' : `/${slug}`;
 }
 
-interface StartedKnownOgaBasseyPdpProductPreload {
-  isKnownOgaBasseyCustomDomain: boolean;
-  knownOgaBasseyImageLcpHintPromise: Promise<CachedProductLcpHint | null> | null;
-  productSlug: string;
-}
-
-function getDirectProductPreloadKey(src: string): string {
-  return `direct:${src}`;
-}
-
-function startKnownOgaBasseyPdpProductPreload(
-  storeSlug: string,
-  productSlug: string
-): StartedKnownOgaBasseyPdpProductPreload {
-  const knownOgaBasseyMerchantId = getKnownOgaBasseyMerchantId(storeSlug);
-  const isKnownOgaBasseyCustomDomain =
-    storeSlug.trim().toLowerCase() === OGABASSEY_DOMAIN.toLowerCase();
-  // The prewarm runs before route control, so it needs its own unsafe-slug
-  // gate to keep unbounded bot keys out of the `'use cache'` pipeline.
-  const knownOgaBasseyImageLcpHintPromise =
-    knownOgaBasseyMerchantId &&
-    isKnownOgaBasseyCustomDomain &&
-    evaluateStorefrontSlugSafety(productSlug).safe
-      ? getCachedProductLcpHint(knownOgaBasseyMerchantId, productSlug, {
-          includeVariants: isKnownOgaBasseyCustomDomain,
-        })
-      : null;
-
-  if (knownOgaBasseyImageLcpHintPromise) {
-    void knownOgaBasseyImageLcpHintPromise.catch((error) => {
-      console.warn(
-        'Unable to prewarm OgaBassey PDP LCP hint:',
-        sanitizeLookupLogValue(productSlug),
-        error
-      );
-    });
-  }
-
-  return {
-    isKnownOgaBasseyCustomDomain,
-    knownOgaBasseyImageLcpHintPromise,
-    productSlug,
-  };
-}
-
 const EMPTY_SEARCH_PARAMS: Record<string, string | string[] | undefined> = {};
-
-async function resolveKnownOgaBasseyPdpProductPreload(
-  preload: StartedKnownOgaBasseyPdpProductPreload,
-  routeControlPromise: Promise<CategoryProductRouteControl | null>
-): Promise<string | null> {
-  const { isKnownOgaBasseyCustomDomain, knownOgaBasseyImageLcpHintPromise } =
-    preload;
-
-  if (!knownOgaBasseyImageLcpHintPromise || !isKnownOgaBasseyCustomDomain) {
-    return null;
-  }
-
-  const earlyPreloadResult = await Promise.race([
-    knownOgaBasseyImageLcpHintPromise
-      .then((cachedProduct) => ({
-        cachedProduct,
-        kind: 'lcp-hint' as const,
-        primaryImage: getCachedProductRoutePrimaryImage(cachedProduct),
-      }))
-      .catch(() => ({
-        cachedProduct: null,
-        kind: 'lcp-hint' as const,
-        primaryImage: null,
-      })),
-    routeControlPromise.then(
-      () => ({ kind: 'route-ready' as const }),
-      () => ({ kind: 'route-ready' as const })
-    ),
-  ]);
-
-  if (
-    earlyPreloadResult.kind === 'lcp-hint' &&
-    earlyPreloadResult.primaryImage &&
-    earlyPreloadResult.cachedProduct
-  ) {
-    try {
-      preloadOgabasseyPdpProductResources({
-        src: earlyPreloadResult.primaryImage,
-      });
-      return getDirectProductPreloadKey(earlyPreloadResult.primaryImage);
-    } catch (error) {
-      console.warn(
-        'Unable to preload OgaBassey PDP resources early:',
-        sanitizeLookupLogValue(preload.productSlug),
-        error
-      );
-    }
-  }
-
-  return null;
-}
 
 export function generateStaticParams(): Promise<
   Array<{ slug: string; category: string; productSlug: string }>
@@ -610,26 +503,14 @@ export default async function CategoryProductPage({
   const pagePreloadProductImage = pageOwnsProductPreload
     ? selectedVariantProductImage || primaryProductImage
     : null;
-  const pagePreloadResourceKey =
-    pagePreloadProductImage !== null
-      ? getDirectProductPreloadKey(pagePreloadProductImage)
-      : null;
   const preloadedProductResourceKey = await preloadedProductResourceKeyPromise;
-  const shouldPreloadProductImage =
-    pagePreloadResourceKey !== null &&
-    pagePreloadResourceKey !== preloadedProductResourceKey;
 
-  try {
-    if (shouldPreloadProductImage && pagePreloadProductImage) {
-      preloadOgabasseyPdpProductResources({ src: pagePreloadProductImage });
-    }
-  } catch (error) {
-    console.warn(
-      'Unable to preload OgaBassey PDP resources early:',
-      sanitizeLookupLogValue(productSlug),
-      error
-    );
-  }
+  preloadOgabasseyPdpPageImage({
+    preloadedProductResourceKey,
+    productImage: pagePreloadProductImage,
+    productSlug,
+    slug,
+  });
 
   const criticalBasePathPromise = criticalProduct
     ? getRequestScopedCategoryProductBasePath(slug)

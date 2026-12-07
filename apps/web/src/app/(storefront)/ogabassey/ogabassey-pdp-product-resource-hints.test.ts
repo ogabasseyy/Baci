@@ -207,7 +207,7 @@ describe('OgabasseyPdpProductResourceHints', () => {
     expect(mockPreload).not.toHaveBeenCalled();
   });
 
-  it('preconnects to the verified CDN origin and preloads one responsive image', () => {
+  it('preconnects to the verified CDN origin by default and skips duplicate preconnect when edge Link header applies', () => {
     const productImage =
       'https://cdn.ogabassey.com/core-assets/products/lenovo-legion.avif';
 
@@ -218,6 +218,20 @@ describe('OgabasseyPdpProductResourceHints', () => {
     expect(mockPreconnect).toHaveBeenCalledExactlyOnceWith(
       OGABASSEY_CDN_ORIGIN
     );
+    expect(mockPrefetchDNS).not.toHaveBeenCalled();
+    expect(mockPreload).toHaveBeenCalledTimes(1);
+
+    mockPreconnect.mockClear();
+    mockPreload.mockClear();
+
+    renderToStaticMarkup(
+      createElement(OgabasseyPdpProductResourceHints, {
+        src: productImage,
+        omitCdnPreconnect: true,
+      })
+    );
+
+    expect(mockPreconnect).not.toHaveBeenCalled();
     expect(mockPrefetchDNS).not.toHaveBeenCalled();
     expect(mockPreload).toHaveBeenCalledTimes(1);
   });

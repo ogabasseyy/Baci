@@ -299,6 +299,7 @@ describe('PayForMePageClient', () => {
             bank_name: 'Wema Bank',
             account_number: '9911223344',
             account_name: 'Ogabassey / Tunde',
+            expires_at: null,
           },
         }}
         initialReference={null}

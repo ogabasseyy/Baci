@@ -10,10 +10,15 @@ import {
   Smartphone,
   Video,
 } from 'lucide-react';
+import dynamic from 'next/dynamic';
 import { useRef, useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { swapPageStyles } from './swap-page-styles';
-import { TradeInModal } from './swap-trade-in-modal';
+
+const TradeInModal = dynamic(
+  () => import('./swap-trade-in-modal').then((mod) => mod.TradeInModal),
+  { ssr: false }
+);
 
 const supportedDevices = [
   'iPhones (11 and newer)',
@@ -46,6 +51,7 @@ const process = [
 export function OgabasseyV2Swap() {
   const merchantContext = useMerchantSafe();
   const startButtonRef = useRef<HTMLButtonElement>(null);
+  const [hasOpenedModal, setHasOpenedModal] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const supportPhone =
     merchantContext?.merchant?.support_phone?.replace(/\D/g, '') ||
@@ -54,13 +60,15 @@ export function OgabasseyV2Swap() {
   return (
     <div className="ogabassey-swap-page">
       <style href="ogabassey-swap" precedence="default">{swapPageStyles}</style>
-      <TradeInModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        supportPhone={supportPhone}
-        merchantSlug={merchantContext?.merchant?.slug}
-        onReturnFocus={() => startButtonRef.current?.focus()}
-      />
+      {hasOpenedModal ? (
+        <TradeInModal
+          isOpen={isModalOpen}
+          onClose={() => setIsModalOpen(false)}
+          supportPhone={supportPhone}
+          merchantSlug={merchantContext?.merchant?.slug}
+          onReturnFocus={() => startButtonRef.current?.focus()}
+        />
+      ) : null}
       <header className="swap-page-heading">
         <span className="swap-page-mark">
           <RefreshCw aria-hidden="true" size={24} />
@@ -89,7 +97,10 @@ export function OgabasseyV2Swap() {
             ref={startButtonRef}
             className="swap-button swap-button--primary"
             type="button"
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => {
+              setHasOpenedModal(true);
+              setIsModalOpen(true);
+            }}
           >
             Start AI Trade-in <ArrowRight size={19} aria-hidden="true" />
           </button>

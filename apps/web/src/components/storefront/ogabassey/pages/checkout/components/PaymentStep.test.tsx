@@ -3,15 +3,19 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { captureClientEvent } from '@/lib/posthog/capture-client-event';
-import { PaymentOptionsPanel } from './PaymentOptionsPanel';
 import { PaymentStep } from './PaymentStep';
+import {
+  createPaymentStepDefaultProps,
+  type FeatureSettings,
+} from './PaymentStep.test-support';
 import type { PaymentMethod, PaymentTab } from '../types';
 
-vi.mock('./DeferredPaymentOptionsPanel', () => ({
-  DeferredPaymentOptionsPanel: (
-    props: Parameters<typeof PaymentOptionsPanel>[0]
-  ) => <PaymentOptionsPanel {...props} />,
-}));
+vi.mock('./DeferredPaymentOptionsPanel', async () => {
+  const { DeferredPaymentOptionsPanel } = await import(
+    './PaymentStep.test-support'
+  );
+  return { DeferredPaymentOptionsPanel };
+});
 
 vi.mock('@/lib/posthog/capture-client-event', () => ({
   captureClientEvent: vi.fn(),
@@ -27,53 +31,8 @@ vi.mock('../../../components/PaymentLogos', () => ({
   BankTransferLogo: vi.fn(({ className }) => <div data-testid="bank-transfer-logo" className={className} />),
 }));
 
-type StepName = 'contact' | 'delivery' | 'payment';
-
-interface CompletedSteps {
-  contact: boolean;
-  delivery: boolean;
-}
-
-interface FeatureSettings {
-  paystack_enabled?: boolean;
-  korapay_enabled?: boolean;
-  juicyway_enabled?: boolean;
-  pay_on_delivery_enabled?: boolean;
-  credpal_enabled?: boolean;
-  credit_direct_enabled?: boolean;
-  klump_enabled?: boolean;
-  klump_min_amount?: number | string | null;
-  klump_max_amount?: number | string | null;
-  wallet_paystack_dva_enabled?: boolean;
-}
-
 describe('PaymentStep', () => {
-  const defaultProps = {
-    currentStep: 'payment' as StepName,
-    completedSteps: { contact: true, delivery: true } as CompletedSteps,
-    paymentTab: 'full' as PaymentTab,
-    setPaymentTab: vi.fn(),
-    paymentMethod: '' as PaymentMethod,
-    setPaymentMethod: vi.fn(),
-    isProcessing: false,
-    isPayForMeValid: true,
-    isDeliveryValid: true,
-    payForMeDetails: { name: '', contact: '', note: '' },
-    setPayForMeDetails: vi.fn(),
-    dva: { isInitializingDva: false },
-    newsletterOptIn: false,
-    setNewsletterOptIn: vi.fn(),
-    handlePlaceOrder: vi.fn(),
-    setCurrentStep: vi.fn(),
-    merchant: { paystack_subaccount_code: 'ACCT_123' },
-    user: null,
-    remainingAmount: 10000,
-    orderAmount: 10000,
-    redvaultAvailable: false,
-    redvaultStatus: 'idle' as const,
-    redvaultSummary: null,
-    redvaultOrderReady: false,
-  };
+  const defaultProps = createPaymentStepDefaultProps();
 
   beforeEach(() => {
     vi.clearAllMocks();

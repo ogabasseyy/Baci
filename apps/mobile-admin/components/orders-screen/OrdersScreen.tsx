@@ -4,6 +4,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Alert, StatusBar, StyleSheet } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useIsMerchantAgentActive } from '@/components/agent/agent-layout';
+import { useRegisterAgentScreenContext } from '@/hooks/agent/useRegisterAgentScreenContext';
 import { useAdminTabScrollToTop } from '@/hooks/useAdminTabScrollToTop';
 import { useAiInsights } from '@/hooks/useAiInsights';
 import { useDebounce } from '@/hooks/useDebounce';
@@ -48,6 +50,10 @@ export default function OrdersScreen() {
   const { merchant, isLoading: isMerchantLoading, error } = useMerchant();
   const queryClient = useQueryClient();
   const [orderFilter, setOrderFilter] = useState<OrdersFilterKey>('all');
+  useRegisterAgentScreenContext({
+    screen: 'orders',
+    activeFilters: { filter: orderFilter },
+  });
   const [showInsight, setShowInsight] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const debouncedSearch = useDebounce(searchQuery, 300);
@@ -62,11 +68,12 @@ export default function OrdersScreen() {
   const [completedTodos, setCompletedTodos] = useState<Record<string, boolean>>(
     {}
   );
+  const isAskBaciActive = useIsMerchantAgentActive(merchant?.id);
   const {
     data: aiInsightsData,
     isLoading: isAiInsightsLoading,
     refetch,
-  } = useAiInsights();
+  } = useAiInsights({ enabled: !isAskBaciActive });
   const updateStatus = useUpdateOrderStatus();
   const statusFilter: ShippingStatus | undefined =
     orderFilter === 'all' || orderFilter === 'paid' ? undefined : orderFilter;
@@ -106,7 +113,9 @@ export default function OrdersScreen() {
 
   const handleRetry = () => {
     void queryClient.invalidateQueries({ queryKey: ['merchant'] });
-    void refetch();
+    if (!isAskBaciActive) {
+      void refetch();
+    }
 
     if (!merchant?.id) return;
 
@@ -218,7 +227,7 @@ export default function OrdersScreen() {
         onOpenDatePicker={() => setShowDatePicker(true)}
       />
       <OrdersInsightCard
-        visible={showInsight}
+        visible={showInsight && !isAskBaciActive}
         colors={colors}
         shadows={shadows}
         isLoading={isAiInsightsLoading}

@@ -153,9 +153,9 @@ export function sanitizePublicCatalogEnvelope(
   const rec = raw as Record<string, unknown>;
   if (
     options?.expectedMerchantId &&
-    typeof rec.merchantId === 'string' &&
-    rec.merchantId.trim().toLowerCase() !==
-      options.expectedMerchantId.trim().toLowerCase()
+    (typeof rec.merchantId !== 'string' ||
+      rec.merchantId.trim().toLowerCase() !==
+        options.expectedMerchantId.trim().toLowerCase())
   ) {
     throw new Error('CROSS_TENANT_ENVELOPE_MISMATCH');
   }

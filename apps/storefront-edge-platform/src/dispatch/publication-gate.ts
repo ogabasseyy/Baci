@@ -15,11 +15,14 @@ interface RoutingRpcRow {
   active_domains?: unknown;
 }
 
+export const EDGE_SERVING_CACHE_TTL_SECONDS = 5;
+
 /**
  * Enforces database publication and edge-enablement authority on production
  * requests so unpublishing a store via `/api/merchant/publish` or toggling off
  * `custom_storefront_edge_enabled` takes effect on `<slug>.mybaci.store` and
- * custom domains without relying solely on R2 descriptor deletion.
+ * custom domains within a bounded `EDGE_SERVING_CACHE_TTL_SECONDS` (5s) per-colo
+ * Cache API window without relying solely on R2 descriptor deletion.
  * Always fails closed (`unavailable` -> HTTP 502) if Supabase config is absent.
  */
 export async function verifyProductionEdgeServingState(options: {
@@ -86,7 +89,7 @@ export async function verifyProductionEdgeServingState(options: {
             status: 200,
             headers: {
               'content-type': 'application/json; charset=utf-8',
-              'cache-control': 'public, max-age=15',
+              'cache-control': `public, max-age=${EDGE_SERVING_CACHE_TTL_SECONDS}`,
             },
           })
         );

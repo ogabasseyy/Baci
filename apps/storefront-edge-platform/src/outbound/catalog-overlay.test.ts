@@ -92,5 +92,19 @@ describe('catalog-overlay', () => {
     await expect(readBoundedResponseJson(hugeStream)).rejects.toThrow(
       'OUTBOUND_RESPONSE_OVERSIZE'
     );
+
+    // Fails closed if expectedMerchantId is set and upstream envelope omits or mismatches merchantId
+    expect(() =>
+      sanitizePublicCatalogEnvelope({ generation: 1, products: [] }, 'search', {
+        expectedMerchantId: '11111111-1111-4111-8111-111111111111',
+      })
+    ).toThrow('CROSS_TENANT_ENVELOPE_MISMATCH');
+    expect(() =>
+      sanitizePublicCatalogEnvelope(
+        { merchantId: 12345, generation: 1, products: [] },
+        'search',
+        { expectedMerchantId: '11111111-1111-4111-8111-111111111111' }
+      )
+    ).toThrow('CROSS_TENANT_ENVELOPE_MISMATCH');
   });
 });

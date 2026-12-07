@@ -1,5 +1,4 @@
 import { clearChatwootCarrierQuote, rememberChatwootCarrierQuote } from '@/hooks/chatwoot-confirmed-carrier-quote';
-import { isNigeriaRecoveryPin } from '@/lib/shipping/is-nigeria-recovery-pin';
 import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
 import { z } from 'zod';
 import { postChatwootBridgeJson } from './chatwoot-bridge-request';
@@ -136,7 +135,13 @@ export function createEkaetteDeliveryLookup(getCart: () => Cart | null, storeSlu
         const address = z.object({ details: addressSchema }).parse(payload).details;
         const { latitude, longitude } = address.location;
         const line1 = [address.streetNumber, address.route].filter(Boolean).join(' ');
-        if (!address.route || !isNigeriaRecoveryPin(latitude, longitude)) {
+        if (!address.route) {
+          respond({ status: 'address_unavailable' });
+          return;
+        }
+        const { isNigeriaRecoveryPin } = await import('@/lib/shipping/is-nigeria-recovery-pin');
+        if (pending !== controller || controller.signal.aborted) return;
+        if (!isNigeriaRecoveryPin(latitude, longitude)) {
           respond({ status: 'address_unavailable' });
           return;
         }

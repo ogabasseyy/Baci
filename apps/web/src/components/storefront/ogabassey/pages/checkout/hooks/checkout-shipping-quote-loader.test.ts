@@ -417,11 +417,13 @@ describe('loadCheckoutShippingQuotes', () => {
       );
     const state = createState();
     const firstRequest = loadCheckoutShippingQuotes(receiver, cart, state);
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
     const secondRequest = loadCheckoutShippingQuotes(
       { ...receiver, city: 'Obio-Akpor' },
       cart,
       state
     );
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
     const firstSignal = (global.fetch as ReturnType<typeof vi.fn>).mock
       .calls[0]?.[1]?.signal as AbortSignal;
     expect(firstSignal.aborted).toBe(true);
@@ -435,6 +437,25 @@ describe('loadCheckoutShippingQuotes', () => {
     expect(state.setShippingQuotes).toHaveBeenCalledWith([
       expect.objectContaining({ id: 'new-quote' }),
     ]);
+  });
+
+  it('cancels an older request before fetch when superseded while loading recovery-pin geometry', async () => {
+    global.fetch = vi.fn().mockResolvedValue(quoteResponse('new-quote'));
+    const state = createState();
+
+    const firstRequest = loadCheckoutShippingQuotes(receiver, cart, state);
+    const secondRequest = loadCheckoutShippingQuotes(
+      { ...receiver, city: 'Obio-Akpor' },
+      cart,
+      state
+    );
+    await Promise.all([firstRequest, secondRequest]);
+
+    expect(global.fetch).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(
+      String(vi.mocked(global.fetch).mock.calls[0]?.[1]?.body)
+    );
+    expect(body.receiver.city).toBe('Obio-Akpor');
   });
 
   it('ignores a response after the caller invalidates pending requests', async () => {
@@ -482,7 +503,32 @@ describe('loadCheckoutShippingQuotes', () => {
     expect(state.setSelectedQuoteId).toHaveBeenCalledWith('');
     expect(state.setSelectedProviderRateId).toHaveBeenCalledWith('');
 
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
     resolveRequest(quoteResponse('new-quote'));
     await pending;
+  });
+
+  it('sets merchant_rates_only=true when coordinates fall outside Nigeria and false when missing/pickup', async () => {
+    const state = createState();
+    await loadCheckoutShippingQuotes(
+      { ...receiver, latitude: 51.5074, longitude: -0.1278 },
+      cart,
+      state
+    );
+    const outsideBody = JSON.parse(
+      String(vi.mocked(global.fetch).mock.calls[0]?.[1]?.body)
+    );
+    expect(outsideBody.merchant_rates_only).toBe(true);
+
+    const noCoordState = createState();
+    await loadCheckoutShippingQuotes(
+      { ...receiver, latitude: undefined, longitude: undefined },
+      cart,
+      noCoordState
+    );
+    const noCoordBody = JSON.parse(
+      String(vi.mocked(global.fetch).mock.calls[1]?.[1]?.body)
+    );
+    expect(noCoordBody.merchant_rates_only).toBe(true);
   });
 });

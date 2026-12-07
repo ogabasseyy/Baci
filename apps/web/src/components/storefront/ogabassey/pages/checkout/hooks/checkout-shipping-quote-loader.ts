@@ -1,4 +1,3 @@
-import { isNigeriaRecoveryPin } from '@/lib/shipping/is-nigeria-recovery-pin';
 import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
 import {
   type QuoteCartItemSource,
@@ -132,6 +131,28 @@ export async function loadCheckoutShippingQuotes(
   state.setIsLoadingQuotes(true);
 
   try {
+    let merchantRatesOnly = requestReceiver.merchantRatesOnly;
+    if (merchantRatesOnly === undefined) {
+      if (
+        requestReceiver.countryCode === 'NG' &&
+        requestReceiver.deliveryPreference !== 'pickup_station'
+      ) {
+        const lat = requestReceiver.latitude ?? Number.NaN;
+        const lng = requestReceiver.longitude ?? Number.NaN;
+        if (Number.isFinite(lat) && Number.isFinite(lng)) {
+          const { isNigeriaRecoveryPin } = await import(
+            '@/lib/shipping/is-nigeria-recovery-pin'
+          );
+          if (!isLatestRequest() || abortController.signal.aborted) return;
+          merchantRatesOnly = !isNigeriaRecoveryPin(lat, lng);
+        } else {
+          merchantRatesOnly = true;
+        }
+      } else {
+        merchantRatesOnly = false;
+      }
+    }
+
     const response = await fetch('/api/shipping/quotes', {
       method: 'POST',
       headers: {
@@ -139,14 +160,7 @@ export async function loadCheckoutShippingQuotes(
         'x-baci-client': 'web-storefront',
       },
       body: JSON.stringify({
-        merchant_rates_only:
-          requestReceiver.merchantRatesOnly ??
-          (requestReceiver.countryCode === 'NG' &&
-            requestReceiver.deliveryPreference !== 'pickup_station' &&
-            !isNigeriaRecoveryPin(
-              requestReceiver.latitude ?? Number.NaN,
-              requestReceiver.longitude ?? Number.NaN
-            )),
+        merchant_rates_only: merchantRatesOnly,
         deliveryPreference: requestReceiver.deliveryPreference,
         merchantId: requestReceiver.merchantId || undefined,
         receiver: {

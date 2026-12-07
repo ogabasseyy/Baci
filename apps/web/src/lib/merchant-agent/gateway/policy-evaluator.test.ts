@@ -1,0 +1,130 @@
+import { describe, expect, it } from 'vitest';
+import type { UserAccess } from '@/lib/api-auth';
+import { getCapabilityDescriptor } from './capability-registry';
+import {
+  evaluateCapabilityPolicy,
+  STEP_UP_AUTH_MAX_AGE_MS,
+} from './policy-evaluator';
+
+const OWNER_ACCESS: UserAccess = {
+  merchantId: 'm-1',
+  role: 'owner',
+  isOwner: true,
+  isStaff: false,
+  permissions: { full_access: { all: true } },
+};
+
+const VIEWER_ACCESS: UserAccess = {
+  merchantId: 'm-1',
+  role: 'viewer',
+  isOwner: false,
+  isStaff: true,
+  permissions: { orders: { view: true } },
+};
+
+function requireCap(id: string) {
+  const cap = getCapabilityDescriptor(id);
+  if (!cap) throw new Error(`Missing capability ${id}`);
+  return cap;
+}
+
+describe('evaluateCapabilityPolicy', () => {
+  it('denies undefined surfaces by default and returns deepLinkPath for restricted assistant capabilities', () => {
+    const payoutCap = requireCap('changePayoutBank');
+
+    const assistantDecision = evaluateCapabilityPolicy({
+      capability: payoutCap,
+      surface: 'admin_assistant',
+      access: OWNER_ACCESS,
+      stepUpVerifiedAtMs: Date.now(),
+    });
+    expect(assistantDecision).toEqual({
+      allowed: false,
+      code: 'SURFACE_NOT_ENABLED',
+      message: expect.stringContaining('Complete it in Baci Admin'),
+      deepLinkPath: '/(admin)/settings/payouts',
+    });
+
+    const mcpDecision = evaluateCapabilityPolicy({
+      capability: payoutCap,
+      surface: 'external_mcp',
+      access: OWNER_ACCESS,
+      scopedOAuthVerified: true,
+    });
+    expect(mcpDecision.allowed).toBe(false);
+    if (!mcpDecision.allowed) {
+      expect(mcpDecision.code).toBe('SURFACE_NOT_ENABLED');
+    }
+  });
+
+  it('enforces step-up 2FA independently of approvals on admin_interactive', () => {
+    const payoutCap = requireCap('changePayoutBank');
+    const now = 1_700_000_000_000;
+
+    const missing2fa = evaluateCapabilityPolicy({
+      capability: payoutCap,
+      surface: 'admin_interactive',
+      access: OWNER_ACCESS,
+      stepUpVerifiedAtMs: null,
+      nowMs: now,
+    });
+    expect(missing2fa.allowed).toBe(false);
+    if (!missing2fa.allowed) {
+      expect(missing2fa.code).toBe('STEP_UP_AUTH_REQUIRED');
+    }
+
+    const expired2fa = evaluateCapabilityPolicy({
+      capability: payoutCap,
+      surface: 'admin_interactive',
+      access: OWNER_ACCESS,
+      stepUpVerifiedAtMs: now - STEP_UP_AUTH_MAX_AGE_MS - 1,
+      nowMs: now,
+    });
+    expect(expired2fa.allowed).toBe(false);
+
+    const fresh2fa = evaluateCapabilityPolicy({
+      capability: payoutCap,
+      surface: 'admin_interactive',
+      access: OWNER_ACCESS,
+      stepUpVerifiedAtMs: now - 5_000,
+      nowMs: now,
+    });
+    expect(fresh2fa.allowed).toBe(true);
+  });
+
+  it('requires verified scoped OAuth on external_mcp and blocks capability version mismatch', () => {
+    const reminderCap = requireCap('proposePaymentReminder');
+
+    const unverifiedMcp = evaluateCapabilityPolicy({
+      capability: reminderCap,
+      surface: 'external_mcp',
+      access: OWNER_ACCESS,
+      scopedOAuthVerified: false,
+    });
+    expect(unverifiedMcp.allowed).toBe(false);
+    if (!unverifiedMcp.allowed) {
+      expect(unverifiedMcp.code).toBe('SCOPED_OAUTH_REQUIRED');
+    }
+
+    const versionMismatch = evaluateCapabilityPolicy({
+      capability: reminderCap,
+      surface: 'admin_assistant',
+      access: OWNER_ACCESS,
+      approvedCapabilityVersion: 99,
+    });
+    expect(versionMismatch.allowed).toBe(false);
+    if (!versionMismatch.allowed) {
+      expect(versionMismatch.code).toBe('CAPABILITY_VERSION_MISMATCH');
+    }
+
+    const lackingPerm = evaluateCapabilityPolicy({
+      capability: reminderCap,
+      surface: 'admin_assistant',
+      access: VIEWER_ACCESS,
+    });
+    expect(lackingPerm.allowed).toBe(false);
+    if (!lackingPerm.allowed) {
+      expect(lackingPerm.code).toBe('INSUFFICIENT_PERMISSION');
+    }
+  });
+});

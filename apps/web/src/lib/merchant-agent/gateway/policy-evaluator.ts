@@ -1,0 +1,124 @@
+import type {
+  CapabilityDescriptor,
+  CapabilitySurface,
+  SurfacePolicy,
+} from '@baci/shared/contracts';
+import { hasPermission, type UserAccess } from '@/lib/api-auth';
+
+export const STEP_UP_AUTH_MAX_AGE_MS = 10 * 60 * 1000; // 10 minutes
+
+export interface PolicyEvaluationInput {
+  capability: CapabilityDescriptor;
+  surface: CapabilitySurface;
+  access: UserAccess;
+  /** Timestamp (epoch ms) of the caller's most recent 2FA/biometric step-up verification. */
+  stepUpVerifiedAtMs?: number | null;
+  /** Whether an OAuth token was verified for scoped_oauth surfaces. */
+  scopedOAuthVerified?: boolean;
+  /** When executing a previously approved action, the capability version bound to the approval. */
+  approvedCapabilityVersion?: number;
+  /** Override current clock (epoch ms) for deterministic tests. */
+  nowMs?: number;
+}
+
+export type PolicyDecision =
+  | {
+      allowed: true;
+      policy: SurfacePolicy;
+    }
+  | {
+      allowed: false;
+      code:
+        | 'SURFACE_NOT_ENABLED'
+        | 'INSUFFICIENT_PERMISSION'
+        | 'STEP_UP_AUTH_REQUIRED'
+        | 'SCOPED_OAUTH_REQUIRED'
+        | 'CAPABILITY_VERSION_MISMATCH';
+      message: string;
+      deepLinkPath?: string;
+    };
+
+/**
+ * Pure, deterministic Universal Execution Gateway policy evaluator.
+ * Enforces:
+ * 1. Deny-by-default per-surface enablement (admin_interactive !== admin_assistant)
+ * 2. RBAC permission check
+ * 3. Independent step-up 2FA gate (approval NEVER satisfies step-up auth)
+ * 4. Independent scoped OAuth check for external_mcp
+ * 5. Capability version binding when executing an approval
+ */
+export function evaluateCapabilityPolicy(
+  input: PolicyEvaluationInput
+): PolicyDecision {
+  const { capability, surface, access } = input;
+  const policy = capability.surfaces[surface];
+
+  if (!policy?.enabled) {
+    return {
+      allowed: false,
+      code: 'SURFACE_NOT_ENABLED',
+      message: policy?.deepLinkPath
+        ? `Capability "${capability.id}" cannot be executed directly on "${surface}". Complete it in Baci Admin.`
+        : `Capability "${capability.id}" is not enabled for surface "${surface}".`,
+      ...(policy?.deepLinkPath ? { deepLinkPath: policy.deepLinkPath } : {}),
+    };
+  }
+
+  if (policy.permissions.length > 0) {
+    const permitted = policy.requireAllPermissions
+      ? policy.permissions.every((p) =>
+          hasPermission(access, p.resource, p.action)
+        )
+      : policy.permissions.some((p) =>
+          hasPermission(access, p.resource, p.action)
+        );
+    if (!permitted) {
+      return {
+        allowed: false,
+        code: 'INSUFFICIENT_PERMISSION',
+        message: `Caller lacks required permission for "${capability.id}".`,
+      };
+    }
+  }
+
+  if (policy.authentication === 'step_up_2fa') {
+    const now = input.nowMs ?? Date.now();
+    const verifiedAt = input.stepUpVerifiedAtMs;
+    const isFresh =
+      typeof verifiedAt === 'number' &&
+      Number.isFinite(verifiedAt) &&
+      verifiedAt <= now &&
+      now - verifiedAt <= STEP_UP_AUTH_MAX_AGE_MS;
+    if (!isFresh) {
+      return {
+        allowed: false,
+        code: 'STEP_UP_AUTH_REQUIRED',
+        message: `Capability "${capability.id}" requires recent step-up 2FA verification.`,
+      };
+    }
+  }
+
+  if (
+    policy.authentication === 'scoped_oauth' &&
+    input.scopedOAuthVerified !== true
+  ) {
+    return {
+      allowed: false,
+      code: 'SCOPED_OAUTH_REQUIRED',
+      message: `Capability "${capability.id}" on "${surface}" requires verified scoped OAuth authentication.`,
+    };
+  }
+
+  if (
+    input.approvedCapabilityVersion !== undefined &&
+    input.approvedCapabilityVersion !== capability.version
+  ) {
+    return {
+      allowed: false,
+      code: 'CAPABILITY_VERSION_MISMATCH',
+      message: `Approval was bound to capability version ${input.approvedCapabilityVersion}, but current version is ${capability.version}. Reapproval is required.`,
+    };
+  }
+
+  return { allowed: true, policy };
+}

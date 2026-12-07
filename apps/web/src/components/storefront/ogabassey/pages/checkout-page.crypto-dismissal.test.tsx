@@ -41,26 +41,26 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('dismisses directly from the header without asking for confirmation', () => {
+it('dismisses directly from the header without asking for confirmation', async () => {
   const confirmMock = vi.fn();
   vi.stubGlobal('confirm', confirmMock);
 
   render(<CheckoutPage />);
   fireEvent.click(
-    screen.getByRole('button', { name: 'Close crypto payment modal' })
+    await screen.findByRole('button', { name: 'Close crypto payment modal' })
   );
 
   expect(dismissCryptoModal).toHaveBeenCalledOnce();
   expect(confirmMock).not.toHaveBeenCalled();
 });
 
-it('requires confirmation from the order-status close action', () => {
+it('requires confirmation from the order-status close action', async () => {
   const confirmMock = vi.fn().mockReturnValue(false);
   vi.stubGlobal('confirm', confirmMock);
 
   render(<CheckoutPage />);
   fireEvent.click(
-    screen.getByRole('button', {
+    await screen.findByRole('button', {
       name: 'Close and check order status later',
     })
   );

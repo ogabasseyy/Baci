@@ -2,7 +2,7 @@
 
 import { type RefObject, useEffect } from 'react';
 
-const FOCUSABLE_SELECTOR =
+export const MODAL_FOCUSABLE_SELECTOR =
   'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 interface CheckoutModalRecoveryTrapProps {
@@ -30,7 +30,7 @@ export function CheckoutModalRecoveryTrap({
       if (!container) return;
 
       const focusable = Array.from(
-        container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)
+        container.querySelectorAll<HTMLElement>(MODAL_FOCUSABLE_SELECTOR)
       );
       if (focusable.length === 0) {
         event.preventDefault();

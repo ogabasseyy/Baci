@@ -4,7 +4,10 @@ import { captureOxygenCheckoutSnapshot } from '@/components/payments/oxygen/oxyg
 import { toast } from '@/hooks/use-toast';
 import { dispatchCheckoutPayment } from '../handlers/dispatch-checkout-payment';
 import type { CheckoutPaymentDispatchContext } from '../handlers/checkout-payment-dispatch-context';
-import { createContext } from './checkout-order-submission.test-support';
+import {
+  createContext,
+  readySharedCartCheckout,
+} from './checkout-order-submission.test-support';
 import * as loadCheckoutModuleNs from './load-checkout-module';
 import { useCheckoutOrderSubmission } from './use-checkout-order-submission';
 
@@ -33,6 +36,27 @@ const submitPreparedCheckoutMock = vi.fn();
 vi.mock('../handlers/submit-prepared-checkout', () => ({
   submitPreparedCheckout: (...args: unknown[]) =>
     submitPreparedCheckoutMock(...args),
+}));
+const prepareSharedCartCheckoutMock = vi.fn();
+const reviewedCheckoutItemsMock = vi.fn();
+const isDeadlineExpiredMock = vi.fn(() => false);
+vi.mock('@/hooks/cart/shared-cart-checkout-client', () => ({
+  prepareSharedCartCheckout: (...args: unknown[]) =>
+    prepareSharedCartCheckoutMock(...args),
+  reviewedCheckoutItems: (...args: unknown[]) =>
+    reviewedCheckoutItemsMock(...args),
+}));
+vi.mock('./build-shared-cart-prepare-input', () => ({
+  buildSharedCartPrepareInput: vi.fn(() => ({})),
+}));
+vi.mock('@/lib/checkout/cart-entitlement-sanitizer', () => ({
+  calculateCartItemSubtotal: vi.fn(() => 100),
+}));
+vi.mock('@/lib/checkout/build-order-items', () => ({
+  buildCheckoutOrderItems: vi.fn(() => []),
+}));
+vi.mock('@/hooks/cart/shared-cart-checkout-deadline', () => ({
+  isSharedCartCheckoutDeadlineExpired: () => isDeadlineExpiredMock(),
 }));
 
 afterEach(() => {
@@ -215,5 +239,59 @@ describe('useCheckoutOrderSubmission chunk-load recovery', () => {
       'Could not load checkout payment handler. Please check your connection and try again.'
     );
     expect(captureOxygenCheckoutSnapshot).toHaveBeenCalledOnce();
+  });
+
+  it('aborts with expiration notice when review deadline passes while loading submit-prepared-checkout', async () => {
+    const context = createContext();
+    context.resumed.order = null;
+    context.cart.sharedCartRef = { cartId: 'shared-1', version: 1 };
+    context.cart.sharedCartSyncStatus = 'synced';
+    prepareSharedCartCheckoutMock.mockResolvedValueOnce(
+      readySharedCartCheckout(
+        {
+          cartId: 'shared-1',
+          cartVersion: 1,
+          generation: 1,
+          checkoutSessionId: 'sess-1',
+          unavailableCount: 0,
+          subtotalMinor: 10000,
+          lines: [{ available: true }],
+        } as Parameters<typeof readySharedCartCheckout>[0],
+        { sessionExpiresAtMonotonicMs: 100, sessionExpiresAtEpochMs: 100 }
+      )
+    );
+    reviewedCheckoutItemsMock.mockReturnValueOnce([]);
+
+    let expired = false;
+    isDeadlineExpiredMock.mockImplementation(() => expired);
+    const originalLoad = loadCheckoutModuleNs.loadCheckoutModule;
+    let resolveSubmitImport!: (mod: unknown) => void;
+    vi.spyOn(loadCheckoutModuleNs, 'loadCheckoutModule').mockImplementation(
+      (loader) => {
+        if (loader.toString().includes('submit-prepared-checkout')) {
+          return new Promise((resolve) => {
+            resolveSubmitImport = resolve as (mod: unknown) => void;
+          }) as never;
+        }
+        return originalLoad(loader);
+      }
+    );
+
+    const { result } = renderHook(() => useCheckoutOrderSubmission(context));
+    await act(async () => {
+      const pending = result.current.handlePlaceOrder();
+      await vi.waitFor(() => expect(resolveSubmitImport).toBeTypeOf('function'));
+      expired = true;
+      resolveSubmitImport({ submitPreparedCheckout: submitPreparedCheckoutMock });
+      await pending;
+    });
+
+    expect(submitPreparedCheckoutMock).not.toHaveBeenCalled();
+    expect(context.processing.releaseSubmission).toHaveBeenCalledOnce();
+    expect(toast).toHaveBeenCalledWith(expect.objectContaining({
+      title: 'Checkout Unavailable',
+      description: 'Your checkout review expired. Please review your cart again.',
+      variant: 'destructive',
+    }));
   });
 });

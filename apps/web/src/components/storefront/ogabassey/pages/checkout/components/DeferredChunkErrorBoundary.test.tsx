@@ -56,4 +56,44 @@ describe('DeferredChunkErrorBoundary', () => {
       screen.getByRole('button', { name: 'Recovered content' })
     ).toBeInTheDocument();
   });
+
+  it('preserves the original connected opener across failed retries before dismissing', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    function RetryFailHarness() {
+      const [open, setOpen] = useState(false);
+      const [attempt, setAttempt] = useState(1);
+
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Launch
+          </button>
+          {open ? (
+            <DeferredChunkErrorBoundary
+              modal
+              errorTitle={`Failed attempt ${attempt}`}
+              onDismiss={() => setOpen(false)}
+              onRetry={() => setAttempt((prev) => prev + 1)}
+            >
+              <Thrower shouldThrow={true} />
+            </DeferredChunkErrorBoundary>
+          ) : null}
+        </>
+      );
+    }
+
+    render(<RetryFailHarness />);
+    const trigger = screen.getByRole('button', { name: 'Launch' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    expect(
+      screen.getByRole('dialog', { name: 'Failed attempt 2' })
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(trigger).toHaveFocus();
+  });
 });

@@ -239,30 +239,31 @@ export function useCheckoutOrderSubmission(
       sharedCartSessionExpiresAtEpochMs = review.sessionExpiresAtEpochMs;
     }
 
-    if (sharedCartBinding) {
-      const { isSharedCartCheckoutDeadlineExpired } = await loadCheckoutModule(
-        () => import('@/hooks/cart/shared-cart-checkout-deadline')
-      );
-      if (
-        isSharedCartCheckoutDeadlineExpired(
-          sharedCartSessionExpiresAtMonotonicMs,
-          sharedCartSessionExpiresAtEpochMs
-        )
-      ) {
-        toast({
-          title: 'Checkout Unavailable',
-          description:
-            'Your checkout review expired. Please review your cart again.',
-          variant: 'destructive',
-        });
-        processing.releaseSubmission();
-        return;
-      }
-    }
-
       const { submitPreparedCheckout } = await loadCheckoutModule(
         () => import('../handlers/submit-prepared-checkout')
       );
+
+      if (sharedCartBinding) {
+        const { isSharedCartCheckoutDeadlineExpired } = await loadCheckoutModule(
+          () => import('@/hooks/cart/shared-cart-checkout-deadline')
+        );
+        if (
+          isSharedCartCheckoutDeadlineExpired(
+            sharedCartSessionExpiresAtMonotonicMs,
+            sharedCartSessionExpiresAtEpochMs
+          )
+        ) {
+          toast({
+            title: 'Checkout Unavailable',
+            description:
+              'Your checkout review expired. Please review your cart again.',
+            variant: 'destructive',
+          });
+          processing.releaseSubmission();
+          return;
+        }
+      }
+
       await submitPreparedCheckout(
         { ...context, merchant },
         sharedCartBinding

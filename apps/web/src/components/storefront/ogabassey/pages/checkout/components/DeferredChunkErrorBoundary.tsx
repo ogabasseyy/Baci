@@ -34,6 +34,7 @@ export class DeferredChunkErrorBoundary extends Component<
   }
 
   private captureOpenerFocus(): void {
+    if (this.previousFocus?.isConnected) return;
     const active = document.activeElement;
     if (
       active instanceof HTMLElement &&

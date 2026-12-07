@@ -16,12 +16,16 @@ export function CheckoutDeferredModalLoadingFallback({
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const capturedOpenerRef = useRef(false);
 
   useEffect(() => {
-    previousFocusRef.current =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
+    if (!capturedOpenerRef.current) {
+      capturedOpenerRef.current = true;
+      previousFocusRef.current =
+        document.activeElement instanceof HTMLElement
+          ? document.activeElement
+          : null;
+    }
     (cancelButtonRef.current ?? dialogRef.current)?.focus();
   }, []);
 

@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
+import { StrictMode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { CheckoutDeferredModalLoadingFallback } from './CheckoutDeferredModalLoadingFallback';
 
@@ -58,5 +59,29 @@ describe('bugfix: block checkout while a deferred dialog chunk loads', () => {
 
     outside.remove();
     recovery.remove();
+  });
+
+  it('restores focus to the original opener even under StrictMode effect replay', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const onDismiss = vi.fn();
+
+    render(
+      <StrictMode>
+        <CheckoutDeferredModalLoadingFallback
+          label="Loading…"
+          onDismiss={onDismiss}
+        />
+      </StrictMode>
+    );
+
+    const cancel = screen.getByRole('button', { name: 'Cancel' });
+    expect(cancel).toHaveFocus();
+    fireEvent.click(cancel);
+    expect(onDismiss).toHaveBeenCalledOnce();
+    expect(opener).toHaveFocus();
+
+    opener.remove();
   });
 });

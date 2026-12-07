@@ -139,6 +139,44 @@ describe('openInAppBrowser', () => {
     expect(result).toEqual(OPENED);
   });
 
+  it('preserves caller showInRecents intent on Android while still bypassing BrowserProxyActivity', async () => {
+    const { webBrowser, linking } = createMocks();
+    webBrowser.openBrowserAsync.mockResolvedValueOnce(OPENED);
+
+    await openInAppBrowser(
+      URL,
+      { showInRecents: true },
+      { platform: 'android', webBrowser, linking }
+    );
+
+    expect(webBrowser.openBrowserAsync).toHaveBeenCalledWith(URL, {
+      createTask: true,
+      showInRecents: true,
+      useProxyActivity: false,
+      browserPackage: 'com.android.chrome',
+    });
+    expect(linking.openURL).not.toHaveBeenCalled();
+  });
+
+  it('falls back to Linking.openURL on Android when browserPackages has no verified Custom Tabs candidate', async () => {
+    const { webBrowser, linking } = createMocks({
+      browserPackages: ['com.loan.cash.credit.easemoni.nigeria'],
+      servicePackages: [],
+      preferredBrowserPackage: undefined,
+      defaultBrowserPackage: undefined,
+    });
+
+    const result = await openInAppBrowser(URL, undefined, {
+      platform: 'android',
+      webBrowser,
+      linking,
+    });
+
+    expect(webBrowser.openBrowserAsync).not.toHaveBeenCalled();
+    expect(linking.openURL).toHaveBeenCalledWith(URL);
+    expect(result).toEqual(OPENED);
+  });
+
   it('falls back to Linking.openURL when no Custom Tabs browser is available on Android', async () => {
     const { webBrowser, linking } = createMocks({
       browserPackages: [],

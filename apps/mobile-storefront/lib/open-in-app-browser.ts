@@ -45,7 +45,7 @@ function selectCustomTabsBrowser(
 
   return {
     browserPackage,
-    hasSupportingBrowser: browserPackages.length > 0,
+    hasSupportingBrowser: Boolean(browserPackage),
   };
 }
 
@@ -103,10 +103,12 @@ export async function openInAppBrowser(
 
   if (selection.hasSupportingBrowser) {
     try {
+      const showInRecents = options?.showInRecents ?? false;
+      const createTask = options?.createTask ?? showInRecents;
       const androidOptions: WebBrowserOpenOptions = {
         ...options,
-        createTask: false,
-        showInRecents: false,
+        createTask,
+        showInRecents,
         useProxyActivity: false,
         ...(selection.browserPackage
           ? { browserPackage: selection.browserPackage }

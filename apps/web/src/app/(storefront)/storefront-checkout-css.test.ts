@@ -13,7 +13,7 @@ it('compiles a focused checkout stylesheet smaller than storefront-full.css', as
     await readFile(from, 'utf8'),
     { from, map: false }
   );
-  expect(result.css.length).toBeLessThan(200_000);
+  expect(result.css.length).toBeLessThan(150_000);
   expect(result.css).toContain('.bg-store-primary');
   expect(result.css).toContain('.bg-popover');
   expect(result.css).toContain('.rounded-2xl');
@@ -31,6 +31,14 @@ it('compiles a focused checkout stylesheet smaller than storefront-full.css', as
   expect(result.css).toContain('zoom-in-95');
   expect(result.css).toContain('slide-in-from-right');
   expect(result.css).toContain('slide-in-from-top-2');
+  // Checkout subroutes: checkout/success, checkout/bnpl, checkout/crypto
+  expect(result.css).toContain('.bg-linear-to-b');
+  expect(result.css).toContain('.border-amber-100');
+  expect(result.css).toContain('.md\\:text-4xl');
+  expect(result.css).toContain('.border-t-transparent');
+  expect(result.css).toContain('.motion-safe\\:animate-spin');
+  expect(result.css).toContain('.bg-emerald-100');
+  expect(result.css).toContain('.bg-white\\/20');
 
   const checkoutLayout = await readFile(
     new URL('./[slug]/(commerce)/checkout/layout.tsx', import.meta.url),

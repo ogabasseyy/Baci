@@ -11,7 +11,7 @@ it('compiles a focused cart stylesheet smaller than storefront-full.css', async 
     await readFile(from, 'utf8'),
     { from, map: false }
   );
-  expect(result.css.length).toBeLessThan(160_000);
+  expect(result.css.length).toBeLessThan(130_000);
   expect(result.css).toContain('.bg-store-primary');
   expect(result.css).toContain('.bg-rose-50');
   expect(result.css).toContain('.animate-pulse');
@@ -23,6 +23,15 @@ it('compiles a focused cart stylesheet smaller than storefront-full.css', async 
   expect(result.css).toContain('slide-out-to-top');
   expect(result.css).toContain('slide-in-from-right');
   expect(result.css).toContain('.has-disabled\\:opacity-50');
+  // Cart handoff, account-link, negotiation dialog, and POD-split surfaces
+  expect(result.css).toContain('.max-w-xl');
+  expect(result.css).toContain('.bg-amber-100');
+  expect(result.css).toContain('.shadow-2xl');
+  expect(result.css).toContain('.bg-store-secondary\\/80');
+  expect(result.css).toContain('.border-store-primary\\/30');
+  expect(result.css).toContain('.text-store-background-text\\/75');
+  expect(result.css).toContain('.border-store-border');
+  expect(result.css).toContain('.text-store-secondary-text');
 
   const commerceLayout = await readFile(
     new URL('./[slug]/(commerce)/layout.tsx', import.meta.url),

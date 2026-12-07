@@ -347,4 +347,38 @@ describe('CartPage', () => {
     expect(secondImg).toHaveAttribute('loading', 'lazy');
     expect(secondImg).not.toHaveAttribute('fetchpriority');
   });
+
+  it('skips placeholder-only leading items and prioritizes the first real cart image', () => {
+    mockCartItems = [
+      {
+        id: 'p1',
+        cartItemId: 'ci-1',
+        name: 'No Image Gadget',
+        price: 25000,
+        quantity: 1,
+        image: '   ',
+        category: 'electronics',
+        brand: 'Brand',
+      },
+      {
+        id: 'p2',
+        cartItemId: 'ci-2',
+        name: 'Real Image Gadget',
+        price: 30000,
+        quantity: 1,
+        image: '/second.jpg',
+        category: 'electronics',
+        brand: 'Brand',
+      },
+    ];
+
+    render(<CartPage />);
+
+    const placeholderImg = screen.getByRole('img', { name: 'No Image Gadget' });
+    const realImg = screen.getByRole('img', { name: 'Real Image Gadget' });
+    expect(placeholderImg).toHaveAttribute('loading', 'lazy');
+    expect(placeholderImg).not.toHaveAttribute('fetchpriority');
+    expect(realImg).toHaveAttribute('loading', 'eager');
+    expect(realImg).toHaveAttribute('fetchpriority', 'high');
+  });
 });

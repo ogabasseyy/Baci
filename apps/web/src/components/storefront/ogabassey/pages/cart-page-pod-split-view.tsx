@@ -60,6 +60,14 @@ export function CartPagePodSplitView({
     isFirstItem: boolean
   ) => React.ReactNode;
 }) {
+  const firstPodImageIndex = podSplit.podItems.findIndex((item) =>
+    Boolean(item.image?.trim())
+  );
+  const firstPrepaidImageIndex =
+    firstPodImageIndex === -1
+      ? podSplit.prepaidItems.findIndex((item) => Boolean(item.image?.trim()))
+      : -1;
+
   return (
     <>
       <CartPodGroupSection
@@ -70,7 +78,7 @@ export function CartPagePodSplitView({
         onCheckoutGroup={(event) => podSplit.startCheckout(event, 'pod')}
       >
         {podSplit.podItems.map((item, index) =>
-          renderCartLineItem(item, index, index === 0)
+          renderCartLineItem(item, index, index === firstPodImageIndex)
         )}
       </CartPodGroupSection>
 
@@ -88,11 +96,7 @@ export function CartPagePodSplitView({
         onCheckoutGroup={(event) => podSplit.startCheckout(event, 'prepaid')}
       >
         {podSplit.prepaidItems.map((item, index) =>
-          renderCartLineItem(
-            item,
-            index,
-            podSplit.podItems.length === 0 && index === 0
-          )
+          renderCartLineItem(item, index, index === firstPrepaidImageIndex)
         )}
       </CartPodGroupSection>
     </>

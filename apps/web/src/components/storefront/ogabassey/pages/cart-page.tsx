@@ -213,9 +213,18 @@ export const CartPage: React.FC<CartPageProps> = ({
                   renderCartLineItem={renderCartLineItem}
                 />
               ) : (
-                displayCart.map((item, index) =>
-                  renderCartLineItem(item, index, index === 0)
-                )
+                (() => {
+                  const firstRealImageIndex = displayCart.findIndex((item) =>
+                    Boolean(item.image?.trim())
+                  );
+                  return displayCart.map((item, index) =>
+                    renderCartLineItem(
+                      item,
+                      index,
+                      index === firstRealImageIndex
+                    )
+                  );
+                })()
               )}
               <CartInFeedAd />
             </div>

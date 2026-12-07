@@ -21,11 +21,15 @@
 @source "./[slug]/(commerce)/cart";
 @source "./[slug]/storefront-loading-ui.tsx";
 @source "./[slug]/storefront-route-not-found-content.tsx";
+@source "../../components/address-autocomplete*.tsx";
+@source "../../components/address-autocomplete*.ts";
+@source "../../components/payments/oxygen";
 @source "../../components/storefront/blocks/ogabassey-nav.tsx";
 @source "../../components/storefront/cart";
 @source "../../components/storefront/cdn-format-image.tsx";
 @source "../../components/storefront/checkout-code-signin.tsx";
 @source "../../components/storefront/search-autocomplete*.tsx";
+@source "../../components/storefront/shared/checkout-theme.ts";
 @source "../../components/storefront/ogabassey/components/AdUnit.tsx";
 @source "../../components/storefront/ogabassey/components/ad-slot-shell.tsx";
 @source "../../components/storefront/ogabassey/components/CartSidebar.tsx";
@@ -34,6 +38,8 @@
 @source "../../components/storefront/ogabassey/components/FooterAppPayments.tsx";
 @source "../../components/storefront/ogabassey/components/GadgetPattern.tsx";
 @source "../../components/storefront/ogabassey/components/Logo.tsx";
+@source "../../components/storefront/ogabassey/components/MobileCheckoutComponents.tsx";
+@source "../../components/storefront/ogabassey/components/MobileOrderSummary.tsx";
 @source "../../components/storefront/ogabassey/components/NegotiationModal.tsx";
 @source "../../components/storefront/ogabassey/components/NegotiationModalStatusContent.tsx";
 @source "../../components/storefront/ogabassey/components/NegotiationUploadForm.tsx";
@@ -53,6 +59,7 @@
 @source "../../components/storefront/ogabassey/pages/cart*.tsx";
 @source "../../components/storefront/ogabassey/pages/cart*.ts";
 @source "../../components/storefront/ogabassey/pages/cart-assurance-row.tsx";
+@source "../../components/storefront/ogabassey/pages/checkout/components/CheckoutStepCard.tsx";
 @source "../../components/storefront/ogabassey/providers";
 @source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-overlay-chrome.tsx";

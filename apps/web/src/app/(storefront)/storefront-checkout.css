@@ -37,6 +37,7 @@
 @source "../../components/storefront/new-template/footer.tsx";
 @source "../../components/storefront/new-template/navbar.tsx";
 @source "../../components/storefront/search-autocomplete*.tsx";
+@source "../../components/storefront/shared/checkout-theme.ts";
 @source "../../components/storefront/ogabassey/components/CartSidebar.tsx";
 @source "../../components/storefront/ogabassey/components/CheckoutIdentityModal.tsx";
 @source "../../components/storefront/ogabassey/components/Footer.tsx";
@@ -93,4 +94,5 @@
 @source "../../components/ui/switch.tsx";
 @source "../../components/ui/textarea.tsx";
 @source "../../components/ui/toast.tsx";
+@source "../../components/ui/tooltip.tsx";
 /* stylelint-enable scss/at-rule-no-unknown */

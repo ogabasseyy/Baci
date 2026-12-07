@@ -15,6 +15,7 @@ it('compiles a focused checkout stylesheet smaller than storefront-full.css', as
   );
   expect(result.css.length).toBeLessThan(200_000);
   expect(result.css).toContain('.bg-store-primary');
+  expect(result.css).toContain('.bg-popover');
   expect(result.css).toContain('.rounded-2xl');
   expect(result.css).toContain('.grid-cols-1');
   expect(result.css).toContain('.wrap-anywhere');

@@ -13,6 +13,7 @@ it('compiles a focused cart stylesheet smaller than storefront-full.css', async 
   );
   expect(result.css.length).toBeLessThan(160_000);
   expect(result.css).toContain('.bg-store-primary');
+  expect(result.css).toContain('.bg-rose-50');
   expect(result.css).toContain('.animate-pulse');
   expect(result.css).toContain('.min-h-screen');
   expect(result.css).toContain('.bottom-\\[90\\%\\]');

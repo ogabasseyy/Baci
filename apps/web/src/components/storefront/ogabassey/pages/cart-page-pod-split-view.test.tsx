@@ -17,8 +17,18 @@ describe('CartPagePodSplitView & CartRemovedOnlineNotice', () => {
   it('renders split groups, divider actions, and triggers scoped checkout callbacks', () => {
     const startCheckout = vi.fn();
     const handleRemoveOnlineItems = vi.fn();
-    const podItem = { id: 'p1', cartItemId: 'c1', name: 'Tecno Phone' } as unknown as CartItem;
-    const onlineItem = { id: 'p2', cartItemId: 'c2', name: 'iPhone 16' } as unknown as CartItem;
+    const podItem = {
+      id: 'p1',
+      cartItemId: 'c1',
+      name: 'Tecno Phone',
+      image: '/tecno.jpg',
+    } as unknown as CartItem;
+    const onlineItem = {
+      id: 'p2',
+      cartItemId: 'c2',
+      name: 'iPhone 16',
+      image: '/iphone.jpg',
+    } as unknown as CartItem;
 
     const podSplit: CartPagePodSplitController = {
       isSplitPodCart: true,
@@ -98,7 +108,69 @@ describe('CartPagePodSplitView & CartRemovedOnlineNotice', () => {
     expect(screen.getByRole('alert')).toHaveTextContent(
       '1 item could not be restored.'
     );
+    expect(screen.getByRole('button', { name: /undo/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /undo/i }));
     expect(onUndo).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips POD items without images and prioritizes the first prepaid item with a real image', () => {
+    const podItem = {
+      id: 'p1',
+      cartItemId: 'c1',
+      name: 'Placeholder POD',
+      image: '',
+    } as unknown as CartItem;
+    const onlineNoImg = {
+      id: 'p2',
+      cartItemId: 'c2',
+      name: 'Placeholder Online',
+      image: ' ',
+    } as unknown as CartItem;
+    const onlineWithImg = {
+      id: 'p3',
+      cartItemId: 'c3',
+      name: 'Real Online',
+      image: '/real.jpg',
+    } as unknown as CartItem;
+
+    const podSplit: CartPagePodSplitController = {
+      isSplitPodCart: true,
+      podItems: [podItem],
+      prepaidItems: [onlineNoImg, onlineWithImg],
+      podGroupTotal: 200000,
+      prepaidGroupTotal: 500000,
+      podGroupSummary: {
+        eligible: true,
+        reasonCode: null,
+        subtotal: '200000.00',
+        minimumProductSubtotal: null,
+        maximumProductSubtotal: null,
+        currency: 'NGN',
+      },
+      checkoutTargetUrl: '/checkout',
+      removedOnlineItems: null,
+      undoError: null,
+      startCheckout: vi.fn(),
+      handleRemoveOnlineItems: vi.fn(),
+      handleUndoRemoveOnlineItems: vi.fn(),
+    };
+
+    const calls: Array<{ id: string; index: number; isFirstItem: boolean }> = [];
+    render(
+      <CartPagePodSplitView
+        displayCartTotal={700000}
+        podSplit={podSplit}
+        renderCartLineItem={(item, index, isFirstItem) => {
+          calls.push({ id: item.cartItemId, index, isFirstItem });
+          return <div key={item.cartItemId}>{item.name}</div>;
+        }}
+      />
+    );
+
+    expect(calls).toEqual([
+      { id: 'c1', index: 0, isFirstItem: false },
+      { id: 'c2', index: 0, isFirstItem: false },
+      { id: 'c3', index: 1, isFirstItem: true },
+    ]);
   });
 });

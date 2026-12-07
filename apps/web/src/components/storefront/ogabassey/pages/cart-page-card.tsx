@@ -1,5 +1,6 @@
 'use client';
 
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import { type CartItem, useCart } from '@/hooks/cart';
 import { asRoute } from '@/lib/routes';
@@ -23,10 +24,12 @@ interface CartPageCardProps {
   onOpenItemNegotiation: (item: CartItem) => void;
   shippingInsuranceEnabled?: boolean;
   cartMerchantContextMatches?: boolean;
+  conditionPreset?: ProductConditionLabelPreset;
 }
 
 export function CartPageCard({
   basePath,
+  conditionPreset,
   hasPriceNegotiation = false,
   item,
   onOpenItemNegotiation,
@@ -43,7 +46,7 @@ export function CartPageCard({
   const assuranceCost = item.hasAssurance
     ? itemTotal * assuranceRate
     : 0;
-  const conditionBadge = getCartItemConditionBadge(item);
+  const conditionBadge = getCartItemConditionBadge(item, conditionPreset);
   const showAssuranceRow =
     cartMerchantContextMatches &&
     (shippingInsuranceEnabled || item.hasAssurance);

@@ -11,6 +11,10 @@ import {
   resolveStorefrontAgentDisplayName,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
+import {
+  buildAgentDiscoveryDisabledResponse,
+  isStorefrontAgentDiscoveryAllowed,
+} from '@/lib/storefront-brand-settings';
 
 function toServerIdentifier(slug?: string | null): string {
   const normalized = slug
@@ -30,6 +34,9 @@ export async function createMcpServerCardResponse(
     : { hostname: 'ogabassey.com', isOgabasseyHost: true, merchant: null };
 
   const { merchant, hostname, isOgabasseyHost } = resolved;
+  if (merchant && !isStorefrontAgentDiscoveryAllowed(merchant)) {
+    return buildAgentDiscoveryDisabledResponse();
+  }
   const storeName = resolveStorefrontAgentDisplayName({
     merchant,
     hostname,

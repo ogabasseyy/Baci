@@ -14,6 +14,7 @@ import {
   getIndexableRobotsMetadata,
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import {
   buildStorefrontPageHref,
@@ -188,6 +189,7 @@ export async function resolveCategoryPageMetadata({
     currentPage > 1 ? `Page ${currentPage} | ${titleFragment}` : titleFragment;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
     title: pageTitleFragment,
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
     suffix: merchant.business_name,
     fallback: categoryName,
   });

@@ -9,6 +9,7 @@ import { Fragment, startTransition, useEffect, useRef, useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import type { CurrencyConfig } from '@/lib/currency';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import { useDeferredActivation } from './deferred-shell-feature';
 import type { ProductGridInteractionBindingsValue } from './ProductGridInteractionBindings';
 import { DeferredAdUnit } from './deferred-ad-unit';
@@ -97,6 +98,11 @@ export function HomeProductGrid({
     currency ??
     (merchantContext?.merchant
       ? resolveMerchantCurrencyConfig(merchantContext.merchant)
+      : undefined);
+  const resolvedConditionPreset =
+    conditionPreset ??
+    (merchantContext?.merchant
+      ? resolveStorefrontConditionLabelPreset(merchantContext.merchant)
       : undefined);
   const [InteractionBindings, setInteractionBindings] = useState<
     ProductGridInteractionBindingsModule['ProductGridInteractionBindings'] | null
@@ -220,7 +226,7 @@ export function HomeProductGrid({
               {deferInteractiveChrome || !InteractiveCard ? (
                 <HomeProductGridCard
                   basePath={basePath}
-                  conditionPreset={conditionPreset}
+                  conditionPreset={resolvedConditionPreset}
                   ctaLabel={ctaLabel}
                   product={product}
                   deferImageLoading={index >= FALLBACK_RENDERED_IMAGE_COUNT}
@@ -229,7 +235,7 @@ export function HomeProductGrid({
               ) : (
                 <InteractiveCard
                   basePath={basePath}
-                  conditionPreset={conditionPreset}
+                  conditionPreset={resolvedConditionPreset}
                   ctaLabel={ctaLabel}
                   product={product}
                   onAddToCart={(event, selectedProduct) =>

@@ -10,6 +10,7 @@ import {
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
@@ -49,6 +50,7 @@ export async function generateMetadata({
   const canonicalUrl = `${baseUrl}/imei-check`;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
     title: 'Phone IMEI Check & Verification',
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
     suffix: merchant.business_name,
     fallback: 'Phone IMEI Check & Verification',
   });

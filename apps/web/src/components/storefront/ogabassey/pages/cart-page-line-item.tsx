@@ -1,4 +1,7 @@
-import { isProductNegotiable } from '@baci/shared/lib';
+import {
+  isProductNegotiable,
+  type ProductConditionLabelPreset,
+} from '@baci/shared/lib';
 import { Check, Minus, Plus, ShieldCheck, Trash2 } from 'lucide-react';
 import Link from 'next/link';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
@@ -15,6 +18,7 @@ import { CartAssuranceRow } from './cart-assurance-row';
 import { CartPageNegotiationIcon } from './cart-page-negotiation-icon';
 
 interface CartPageLineItemProps {
+  conditionPreset?: ProductConditionLabelPreset;
   hasPriceNegotiation: boolean;
   item: CartItem;
   merchantSlug?: string;
@@ -27,6 +31,7 @@ interface CartPageLineItemProps {
 }
 
 export function CartPageLineItem({
+  conditionPreset,
   hasPriceNegotiation,
   item,
   merchantSlug,
@@ -52,7 +57,7 @@ export function CartPageLineItem({
     name: item.name,
   });
 
-  const conditionBadge = getCartItemConditionBadge(item);
+  const conditionBadge = getCartItemConditionBadge(item, conditionPreset);
 
   return (
     <div className="ogabassey-cart-page__line">

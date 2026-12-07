@@ -10,6 +10,7 @@ import {
 import { getRepairDevicesForMerchant } from '@/lib/repairs/repairs-catalog-data';
 import { getStoreRepairProducts } from '@/lib/repairs/store-repair-products';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
@@ -62,6 +63,7 @@ export async function generateMetadata({
   const canonicalUrl = `${baseUrl}/repairs`;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
     title: 'Repair Lab & Price Quotes',
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
     suffix: merchant.business_name,
     fallback: 'Repair Lab & Price Quotes',
   });

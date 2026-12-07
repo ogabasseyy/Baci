@@ -1292,6 +1292,7 @@ export function generateMetaTitle(
   options?: {
     maxLength?: number;
     suffix?: string;
+    separator?: string;
     fallback?: string;
     dropSuffixWhenTooLong?: boolean;
   }
@@ -1302,6 +1303,7 @@ export function generateMetaTitle(
   const fallback = normalizePlainText(options?.fallback || '');
   let normalizedTitle = normalizePlainText(title) || fallback;
   const suffix = normalizePlainText(options?.suffix || '');
+  const separator = options?.separator?.trim() || '|';
 
   if (!normalizedTitle) {
     normalizedTitle = suffix;
@@ -1319,7 +1321,9 @@ export function generateMetaTitle(
       (trailingSegment
         ? stringsMatchCaseInsensitive(trailingSegment.suffix, suffix)
         : false);
-    normalizedTitle = hasSuffix ? baseTitle : `${baseTitle} | ${suffix}`;
+    normalizedTitle = hasSuffix
+      ? baseTitle
+      : `${baseTitle} ${separator} ${suffix}`;
   }
 
   if (normalizedTitle.length <= maxLength) {
@@ -1328,7 +1332,7 @@ export function generateMetaTitle(
 
   if (suffix) {
     const normalizedSuffix = normalizePlainText(suffix);
-    const suffixFragment = ` | ${normalizedSuffix}`;
+    const suffixFragment = ` ${separator} ${normalizedSuffix}`;
     if (normalizedTitle.endsWith(suffixFragment)) {
       const baseTitle = normalizedTitle
         .slice(0, normalizedTitle.length - suffixFragment.length)
@@ -1352,6 +1356,7 @@ export function generateMetaTitle(
 
       return truncateMetaTitle(effectiveTitle, suffix, maxLength, {
         dropSuffixWhenTooLong: options?.dropSuffixWhenTooLong,
+        separator,
       });
     }
   }

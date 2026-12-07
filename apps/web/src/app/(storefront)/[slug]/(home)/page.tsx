@@ -17,6 +17,10 @@ import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { getStorefrontNavigationCategories } from '@/lib/cached-categories';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import {
+  resolveExplicitStorefrontSeoTitleSeparator,
+  resolveStorefrontSeoTitleSeparator,
+} from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { buildFactualStorefrontDescription } from '@/lib/storefront-seo/build-factual-storefront-description';
 import { buildHomeSeoDecision } from '@/lib/storefront-seo/build-home-seo-decision';
@@ -158,10 +162,12 @@ export async function generateMetadata({
   const rawHomeTitle = buildGenericStorefrontHomeTitle({
     businessName: merchant.business_name,
     categories,
+    separator: resolveExplicitStorefrontSeoTitleSeparator(merchant),
     siteTagline: merchant.site_tagline,
     siteTitle: merchant.site_title,
   });
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
     title: rawHomeTitle,
     fallback: merchant.business_name?.trim() || 'Online Store',
   });

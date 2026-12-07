@@ -9,12 +9,19 @@ import { buildAgentSkillDigest } from '@/config/agent-skill-digest';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
+import {
+  buildAgentDiscoveryDisabledResponse,
+  isStorefrontAgentDiscoveryAllowed,
+} from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 export async function GET(request: Request): Promise<NextResponse> {
   const baseUrl = buildRequestBaseUrl(request);
   const { merchant, isOgabasseyHost } =
     await resolveStorefrontAgentMerchant(request);
+  if (merchant && !isStorefrontAgentDiscoveryAllowed(merchant)) {
+    return buildAgentDiscoveryDisabledResponse();
+  }
   const storeName =
     merchant?.business_name?.trim() ||
     (isOgabasseyHost ? 'Ogabassey' : undefined);

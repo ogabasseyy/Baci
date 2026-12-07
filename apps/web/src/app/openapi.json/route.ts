@@ -14,6 +14,10 @@ import {
   resolveStorefrontAgentDisplayName,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
+import {
+  buildAgentDiscoveryDisabledResponse,
+  isStorefrontAgentDiscoveryAllowed,
+} from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 function buildOpenApiDocument(baseUrl: string, storeName: string) {
@@ -258,6 +262,9 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
 
 export async function GET(request: Request): Promise<NextResponse> {
   const { merchant, hostname } = await resolveStorefrontAgentMerchant(request);
+  if (merchant && !isStorefrontAgentDiscoveryAllowed(merchant)) {
+    return buildAgentDiscoveryDisabledResponse();
+  }
   const storeName = resolveStorefrontAgentDisplayName({
     merchant,
     hostname,

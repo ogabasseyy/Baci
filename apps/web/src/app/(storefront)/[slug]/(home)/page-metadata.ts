@@ -1,3 +1,4 @@
+import type { SeoTitleSeparator } from '@baci/shared';
 import type { Metadata } from 'next';
 import {
   OGABASSEY_APPLE_TOUCH_ICON_URL,
@@ -56,6 +57,7 @@ function formatCategoryList(names: string[]): string {
 export function buildGenericStorefrontHomeTitle(input: {
   businessName?: string | null;
   categories?: readonly Pick<CategoryNavItem, 'name'>[];
+  separator?: SeoTitleSeparator;
   siteTagline?: string | null;
   siteTitle?: string | null;
 }): string {
@@ -66,6 +68,7 @@ export function buildGenericStorefrontHomeTitle(input: {
 
   const businessName = input.businessName?.trim() || '';
   const tagline = input.siteTagline?.trim() || '';
+  const separator = input.separator ?? '—';
 
   if (tagline) {
     if (!businessName) {
@@ -73,7 +76,7 @@ export function buildGenericStorefrontHomeTitle(input: {
     }
     return tagline.toLowerCase().startsWith(businessName.toLowerCase())
       ? tagline
-      : `${businessName} — ${tagline}`;
+      : `${businessName} ${separator} ${tagline}`;
   }
 
   const seenCategories = new Set<string>();
@@ -97,12 +100,12 @@ export function buildGenericStorefrontHomeTitle(input: {
 
   if (businessName && topCategories.length > 0) {
     for (let count = topCategories.length; count >= 1; count -= 1) {
-      const candidate = `${businessName} — Shop ${formatCategoryList(topCategories.slice(0, count))}`;
+      const candidate = `${businessName} ${separator} Shop ${formatCategoryList(topCategories.slice(0, count))}`;
       if (candidate.length <= STOREFRONT_HOME_TITLE_MAX_LENGTH) {
         return candidate;
       }
     }
-    return `${businessName} — Shop ${topCategories[0]}`;
+    return `${businessName} ${separator} Shop ${topCategories[0]}`;
   }
 
   return businessName || 'Online Store';

@@ -13,6 +13,7 @@ import { getRepairDeviceDetailBySlug } from '@/lib/repairs/repairs-catalog-data'
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { getStorefrontPathPrefix } from '@/lib/storefront-path-prefix';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
@@ -156,6 +157,7 @@ export async function generateMetadata({
   const canonicalUrl = `${baseUrl}/repairs/${resolved.detail.device.slug}`;
   const { metadataTitle, title: resolvedTitle } = buildStorefrontMetadataTitle({
     fallback: `Fix ${resolved.detail.device.brand} ${resolved.detail.device.model}`,
+    separator: resolveStorefrontSeoTitleSeparator(resolved.merchant),
     suffix: resolved.merchant.business_name,
     title,
   });

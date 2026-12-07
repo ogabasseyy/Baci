@@ -11,6 +11,7 @@ import { getRepairDeviceDetailBySlug } from '@/lib/repairs/repairs-catalog-data'
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { getStoreRepairProduct } from '@/lib/repairs/store-repair-products';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
@@ -113,6 +114,7 @@ export async function generateMetadata({
   const canonicalUrl = `${baseUrl}/repair`;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
     title: 'Book a Device Repair',
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
     suffix: merchant.business_name,
     fallback: 'Book a Device Repair',
   });

@@ -164,7 +164,7 @@ export function buildStorefrontAboutMarkdown(
 
   const address =
     merchant.business_address?.trim() ||
-    (isOgabassey ? OGABASSEY_TEMPLATE_ABOUT_FALLBACK.address : '');
+    (isOgabasseySlug ? OGABASSEY_TEMPLATE_ABOUT_FALLBACK.address : '');
 
   const rawValues =
     aboutPage.values && aboutPage.values.length > 0

@@ -21,6 +21,7 @@ type CachedBlogListingMerchant = CachedBlogMerchantBase & {
   template_id: CachedMerchant['template_id'];
   country: CachedMerchant['country'];
   social_media: CachedMerchant['social_media'];
+  storefront_brand_settings?: CachedMerchant['storefront_brand_settings'];
 };
 
 /**
@@ -72,5 +73,8 @@ export function projectCachedBlogMerchant(
     template_id: merchant.template_id,
     country: merchant.country,
     social_media: merchant.social_media,
+    ...(merchant.storefront_brand_settings !== undefined
+      ? { storefront_brand_settings: merchant.storefront_brand_settings }
+      : {}),
   };
 }

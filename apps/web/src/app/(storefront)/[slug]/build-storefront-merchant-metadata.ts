@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { OGABASSEY_DOMAIN } from '@/config/ogabassey';
 import type { getRequestScopedMerchant } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { mergeStorefrontSmartAppBannerOther } from '@/lib/storefront-smart-app-banner-metadata';
 import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
 import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
@@ -72,6 +73,7 @@ export function buildStorefrontMerchantMetadata(
         : undefined;
 
   const titleText = merchant.site_title || merchant.business_name;
+  const titleSeparator = resolveStorefrontSeoTitleSeparator(merchant);
   const description = getStorefrontSeoDescription(merchant);
   const baseUrl = buildStoreUrl(merchant);
   const socialMedia = merchant.social_media as Record<
@@ -101,7 +103,7 @@ export function buildStorefrontMerchantMetadata(
     // `| Baci` on pages without their own title.
     title: {
       absolute: merchant.site_title || merchant.business_name,
-      template: `%s | ${merchant.business_name}`,
+      template: `%s ${titleSeparator} ${merchant.business_name}`,
     },
     description,
     icons,

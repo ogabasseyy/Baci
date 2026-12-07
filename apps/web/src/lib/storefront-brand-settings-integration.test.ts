@@ -1,0 +1,220 @@
+import { buildCatalogSearchSuggestions } from '@baci/shared/lib';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { GET as getAgentSkillMarkdown } from '@/app/.well-known/agent-skills/baci-storefront/SKILL.md/route';
+import { GET as getAgentSkillsIndex } from '@/app/.well-known/agent-skills/index.json/route';
+import { GET as getMcpServerCard } from '@/app/.well-known/mcp/server-card.json/route';
+import { buildGenericStorefrontHomeTitle } from '@/app/(storefront)/[slug]/(home)/page-metadata';
+import { buildStorefrontMerchantMetadata } from '@/app/(storefront)/[slug]/build-storefront-merchant-metadata';
+import { GET as getAuthMd } from '@/app/auth.md/route';
+import { GET as getOpenApi } from '@/app/openapi.json/route';
+import { getCartItemConditionBadge } from '@/components/storefront/ogabassey/components/cart-item-condition-badge';
+import {
+  resolveChatErrorFallback,
+  resolveChatGreeting,
+} from '@/components/storefront/ogabassey/components/chat/types';
+import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
+import type { CachedMerchant } from '@/lib/cached-data';
+import { buildLlmsText, createLlmsResponse } from '@/lib/llms';
+import { buildStorefrontAboutMarkdown } from '@/lib/llms-markdown-storefront';
+import {
+  resolveExplicitStorefrontSeoTitleSeparator,
+  resolveStorefrontChatBrandSettings,
+  resolveStorefrontConditionLabelPreset,
+  resolveStorefrontSeoTitleSeparator,
+} from '@/lib/storefront-brand-settings';
+import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
+
+vi.mock('@/lib/agentic/resolve-storefront-agent-merchant', async () => {
+  const actual = await vi.importActual<
+    typeof import('@/lib/agentic/resolve-storefront-agent-merchant')
+  >('@/lib/agentic/resolve-storefront-agent-merchant');
+  return {
+    ...actual,
+    resolveStorefrontAgentMerchant: vi.fn(),
+  };
+});
+
+function createMerchant(
+  overrides: Partial<CachedMerchant> = {}
+): CachedMerchant {
+  return {
+    id: 'merchant-1',
+    business_name: 'Kano Tech Hub',
+    slug: 'kano-tech',
+    custom_domain: 'kanotech.example',
+    payout_currency: 'NGN',
+    country: 'NG',
+    is_published: true,
+    site_description: 'Phones and laptops in Kano.',
+    ...overrides,
+  } as CachedMerchant;
+}
+
+describe('cross-pillar storefront_brand_settings integration', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('threads seo_title_separator through layout template, homepage fallback, and buildStorefrontMetadataTitle', () => {
+    const merchant = createMerchant({
+      site_tagline: 'Verified Gadgets',
+      storefront_brand_settings: {
+        seo_title_separator: '-',
+      },
+    });
+
+    const layoutMeta = buildStorefrontMerchantMetadata(merchant, merchant.slug);
+    expect(layoutMeta.title).toEqual({
+      absolute: 'Kano Tech Hub',
+      template: '%s - Kano Tech Hub',
+    });
+
+    const homeTitle = buildGenericStorefrontHomeTitle({
+      businessName: merchant.business_name,
+      siteTagline: merchant.site_tagline,
+      separator: resolveExplicitStorefrontSeoTitleSeparator(merchant),
+    });
+    expect(homeTitle).toBe('Kano Tech Hub - Verified Gadgets');
+
+    const { title } = buildStorefrontMetadataTitle({
+      title: 'Smartphones',
+      separator: resolveStorefrontSeoTitleSeparator(merchant),
+      suffix: merchant.business_name,
+    });
+    expect(title).toBe('Smartphones - Kano Tech Hub');
+
+    const truncated = buildStorefrontMetadataTitle({
+      title:
+        'Ultra Long Category Page Title With Detailed Specs And Comparison Guide',
+      separator: '—',
+      suffix: 'Kano Tech Hub',
+    });
+    expect(truncated.title).toMatch(/— Kano Tech Hub$/);
+    expect(truncated.title.length).toBeLessThanOrEqual(60);
+  });
+
+  it('threads condition_label_preset into search suggestions and cart condition badges', () => {
+    const merchant = createMerchant({
+      storefront_brand_settings: {
+        condition_label_preset: 'nigerian_electronics',
+      },
+    });
+    const preset = resolveStorefrontConditionLabelPreset(merchant);
+
+    const suggestions = buildCatalogSearchSuggestions(
+      'iphone',
+      'iphone',
+      [{ price: 500_000, condition: 'used' }],
+      { currency: 'NGN', conditionPreset: preset }
+    );
+    expect(suggestions.map((item) => item.label)).toContain(
+      'Tested UK Used iphone'
+    );
+
+    expect(
+      getCartItemConditionBadge({ condition: 'used' }, preset)?.label
+    ).toBe('Tested UK Used');
+    expect(
+      getCartItemConditionBadge(
+        { condition: 'used' },
+        resolveStorefrontConditionLabelPreset(createMerchant())
+      )?.label
+    ).toBe('Used');
+  });
+
+  it('threads assistant_name, chat_greeting, and chat_fallback_copy into chat resolvers', () => {
+    const merchant = createMerchant({
+      storefront_brand_settings: {
+        assistant_name: 'Sadiq',
+        chat_greeting: 'Sannu! Welcome to Kano Tech Hub.',
+        chat_fallback_copy: 'Please message our Kano desk on WhatsApp.',
+      },
+    });
+    const chatBrand = resolveStorefrontChatBrandSettings(merchant);
+
+    expect(
+      resolveChatGreeting({
+        isSanta: false,
+        storefrontSlug: merchant.slug,
+        ...chatBrand,
+      })
+    ).toBe('Sannu! Welcome to Kano Tech Hub.');
+
+    expect(
+      resolveChatErrorFallback({
+        isSanta: false,
+        errorFallback: chatBrand.errorFallback,
+      })
+    ).toBe('Please message our Kano desk on WhatsApp.');
+  });
+
+  it('uses llms_summary in llms.txt and returns 404 when allow_agent_discovery is false', async () => {
+    const merchant = createMerchant({
+      storefront_brand_settings: {
+        llms_summary: 'Custom AI summary for Kano Tech Hub.',
+        allow_agent_discovery: true,
+      },
+    });
+
+    const llmsBody = buildLlmsText(
+      'kanotech.example',
+      'https://kanotech.example',
+      false,
+      undefined,
+      merchant
+    );
+    expect(llmsBody).toContain('> Custom AI summary for Kano Tech Hub.');
+    expect(llmsBody).not.toContain('> Phones and laptops in Kano.');
+
+    vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
+      hostname: 'kanotech.example',
+      isOgabasseyHost: false,
+      merchant: createMerchant({
+        storefront_brand_settings: { allow_agent_discovery: false },
+      }),
+    });
+
+    const disabledResponse = await createLlmsResponse(
+      new Request('https://kanotech.example/llms.txt'),
+      false
+    );
+    expect(disabledResponse.status).toBe(404);
+    expect(disabledResponse.headers.get('Vary')).toBe('Accept');
+
+    const req = (path: string) =>
+      new Request(`https://kanotech.example${path}`);
+    expect(
+      (await getMcpServerCard(req('/.well-known/mcp/server-card.json'))).status
+    ).toBe(404);
+    expect(
+      (await getAgentSkillsIndex(req('/.well-known/agent-skills/index.json')))
+        .status
+    ).toBe(404);
+    expect(
+      (
+        await getAgentSkillMarkdown(
+          req('/.well-known/agent-skills/baci-storefront/SKILL.md')
+        )
+      ).status
+    ).toBe(404);
+    expect((await getAuthMd(req('/auth.md'))).status).toBe(404);
+    expect((await getOpenApi(req('/openapi.json'))).status).toBe(404);
+  });
+
+  it('does not leak Lagos address onto third-party merchants using the Ogabassey template', () => {
+    const thirdParty = createMerchant({
+      slug: 'london-gadgets',
+      business_name: 'London Gadgets',
+      template_id: 'ogabassey',
+      business_address: undefined,
+      about_page: undefined,
+      pages: undefined,
+    });
+
+    const aboutMd = buildStorefrontAboutMarkdown(
+      thirdParty,
+      'https://londongadgets.example'
+    );
+    expect(aboutMd).not.toContain('Lagos, Nigeria');
+  });
+});

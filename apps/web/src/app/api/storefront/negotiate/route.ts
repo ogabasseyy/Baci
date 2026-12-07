@@ -12,6 +12,7 @@ import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
 import { formatMerchantCurrency } from '@/lib/resolve-merchant-currency';
+import { resolveStorefrontNegotiationBrandCopy } from '@/lib/storefront-brand-settings';
 import { createClient } from '@/lib/supabase/server';
 import { storefrontNegotiationSchema } from '@/schemas/storefront-negotiation';
 import { resolveNonNegotiablePriceMessage } from './negotiation-copy';
@@ -61,7 +62,7 @@ export async function POST(request: NextRequest) {
     const { data: merchantCurrency, error: merchantCurrencyError } =
       await supabase
         .from('merchants')
-        .select('payout_currency, country')
+        .select('payout_currency, country, storefront_brand_settings')
         .eq('id', product.merchant_id)
         .maybeSingle();
 
@@ -126,11 +127,15 @@ export async function POST(request: NextRequest) {
     if (!isNegotiable) {
       // Non-negotiable products (budget brands, Samsung A-series) are already
       // priced at their best — no auto-accept, counter, or margin branches.
+      const negotiationBrandCopy =
+        resolveStorefrontNegotiationBrandCopy(merchantCurrency);
       result = {
         status: 'final',
         originalPrice,
         offeredPrice,
-        message: resolveNonNegotiablePriceMessage(),
+        message: resolveNonNegotiablePriceMessage(
+          negotiationBrandCopy.nonNegotiableMessage
+        ),
         attemptNumber,
         canContinue: false,
       };

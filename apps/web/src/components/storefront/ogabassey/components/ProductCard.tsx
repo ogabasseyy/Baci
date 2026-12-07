@@ -10,6 +10,7 @@ import React, { useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { getProductUrl } from '@/lib/product-url';
 import { asRoute } from '@/lib/routes';
+import { getNormalizedStorefrontBrandSettings } from '@/lib/storefront-brand-settings';
 import { requiresOgabasseyProductSelection } from '../product-selection';
 import { useV2Comparison } from '../providers/v2-comparison-context';
 import { useV2Saved } from '../providers/v2-saved-context';
@@ -85,6 +86,10 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const [showPlusOne, setShowPlusOne] = useState(false);
   const merchantContext = useMerchantSafe();
   const basePath = merchantContext?.basePath || '';
+  const resolvedConditionPreset =
+    conditionPreset ??
+    getNormalizedStorefrontBrandSettings(merchantContext?.merchant)
+      .condition_label_preset;
 
   const isLiked = isSaved(product.id);
   const isComparing = isInCompare(product.id);
@@ -117,14 +122,14 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const productForUrl = { ...product, id: String(product.id) };
   const productHref = asRoute(`${basePath}${getProductUrl(productForUrl)}`);
   const requiresSelection = requiresOgabasseyProductSelection(product);
-  const badge = resolveProductCardBadge(product, conditionPreset);
+  const badge = resolveProductCardBadge(product, resolvedConditionPreset);
   const showRating = hasVisibleRating(product.rating);
   const plainDescription = stripHtml(product.description || '')
     .replace(/\s+/g, ' ')
     .trim();
   const fallbackSnippet = plainDescription
     ? ''
-    : buildFallbackProductSnippet(product, conditionPreset);
+    : buildFallbackProductSnippet(product, resolvedConditionPreset);
   const listDescriptionPreview = plainDescription
     ? plainDescription.substring(0, 150)
     : fallbackSnippet;

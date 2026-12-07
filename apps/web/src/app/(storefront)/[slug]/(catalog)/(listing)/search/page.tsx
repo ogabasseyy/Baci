@@ -3,6 +3,7 @@ import { headers } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { buildRequestScopedStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { parseStorefrontSearchQueryParam } from '@/lib/storefront-search-params';
 import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
@@ -48,6 +49,7 @@ export async function generateMetadata({
 
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
     title: sanitizedQuery ? `Search: ${sanitizedQuery}` : defaultTitle,
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
     suffix: merchant.business_name,
     fallback: defaultTitle,
   });

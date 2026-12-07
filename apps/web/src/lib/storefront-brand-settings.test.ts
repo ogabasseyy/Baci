@@ -1,0 +1,143 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildAgentDiscoveryDisabledResponse,
+  isStorefrontAgentDiscoveryAllowed,
+  resolveExplicitStorefrontSeoTitleSeparator,
+  resolveStorefrontChatBrandSettings,
+  resolveStorefrontConditionLabelPreset,
+  resolveStorefrontLlmsSummary,
+  resolveStorefrontNegotiationBrandCopy,
+  resolveStorefrontSeoTitleSeparator,
+  resolveStorefrontZeroResultCopy,
+} from './storefront-brand-settings';
+
+describe('storefront-brand-settings resolver', () => {
+  describe('resolveStorefrontConditionLabelPreset', () => {
+    it('defaults Ogabassey to nigerian_electronics and other merchants to standard', () => {
+      expect(resolveStorefrontConditionLabelPreset({ slug: 'ogabassey' })).toBe(
+        'nigerian_electronics'
+      );
+      expect(resolveStorefrontConditionLabelPreset({ slug: 'acme' })).toBe(
+        'standard'
+      );
+      expect(resolveStorefrontConditionLabelPreset(null)).toBe('standard');
+    });
+
+    it('honors explicit merchant overrides in both directions', () => {
+      expect(
+        resolveStorefrontConditionLabelPreset({
+          slug: 'ogabassey',
+          storefront_brand_settings: { condition_label_preset: 'standard' },
+        })
+      ).toBe('standard');
+      expect(
+        resolveStorefrontConditionLabelPreset({
+          slug: 'acme',
+          storefront_brand_settings: {
+            condition_label_preset: 'nigerian_electronics',
+          },
+        })
+      ).toBe('nigerian_electronics');
+    });
+  });
+
+  describe('SEO title separator resolution', () => {
+    it('defaults to pipe while returning undefined for explicit separator when unset', () => {
+      expect(resolveStorefrontSeoTitleSeparator({ slug: 'acme' })).toBe('|');
+      expect(
+        resolveExplicitStorefrontSeoTitleSeparator({ slug: 'acme' })
+      ).toBeUndefined();
+    });
+
+    it('returns configured em-dash and hyphen separators', () => {
+      const merchant = {
+        storefront_brand_settings: { seo_title_separator: '—' as const },
+      };
+      expect(resolveStorefrontSeoTitleSeparator(merchant)).toBe('—');
+      expect(resolveExplicitStorefrontSeoTitleSeparator(merchant)).toBe('—');
+    });
+  });
+
+  describe('chat, search zero-result, and negotiation copy resolvers', () => {
+    it('extracts trimmed chat copy and business name', () => {
+      expect(
+        resolveStorefrontChatBrandSettings({
+          business_name: '  Acme Gadgets  ',
+          storefront_brand_settings: {
+            assistant_name: '  Amina  ',
+            chat_greeting: '  Welcome to Acme!  ',
+            chat_fallback_copy: '  Try WhatsApp support.  ',
+          },
+        })
+      ).toEqual({
+        assistantName: 'Amina',
+        errorFallback: 'Try WhatsApp support.',
+        greeting: 'Welcome to Acme!',
+        merchantName: 'Acme Gadgets',
+      });
+    });
+
+    it('extracts zero-result heading and body and drops blank strings', () => {
+      expect(
+        resolveStorefrontZeroResultCopy({
+          business_name: 'Acme Gadgets',
+          storefront_brand_settings: {
+            zero_result_heading: '  No match for "{query}"  ',
+            zero_result_body: '   ',
+          },
+        })
+      ).toEqual({
+        body: undefined,
+        heading: 'No match for "{query}"',
+        merchantName: 'Acme Gadgets',
+      });
+    });
+
+    it('extracts negotiation processing and non-negotiable overrides', () => {
+      expect(
+        resolveStorefrontNegotiationBrandCopy({
+          storefront_brand_settings: {
+            negotiation_processing_copy: 'Checking best store offer',
+            negotiation_non_negotiable_copy: 'Fixed catalog price.',
+          },
+        })
+      ).toEqual({
+        nonNegotiableMessage: 'Fixed catalog price.',
+        processingMessage: 'Checking best store offer',
+      });
+    });
+  });
+
+  describe('AI discovery settings', () => {
+    it('defaults allow_agent_discovery to true and respects explicit false', () => {
+      expect(isStorefrontAgentDiscoveryAllowed(null)).toBe(true);
+      expect(
+        isStorefrontAgentDiscoveryAllowed({ storefront_brand_settings: {} })
+      ).toBe(true);
+      expect(
+        isStorefrontAgentDiscoveryAllowed({
+          storefront_brand_settings: { allow_agent_discovery: false },
+        })
+      ).toBe(false);
+    });
+
+    it('returns trimmed llms_summary when configured', () => {
+      expect(
+        resolveStorefrontLlmsSummary({
+          storefront_brand_settings: {
+            llms_summary: '  Certified phones & laptops in Lagos.  ',
+          },
+        })
+      ).toBe('Certified phones & laptops in Lagos.');
+    });
+
+    it('builds a no-store 404 response with Vary: Accept when disabled', async () => {
+      const response = buildAgentDiscoveryDisabledResponse();
+      expect(response.status).toBe(404);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Vary')).toBe('Accept');
+      expect(response.headers.get('X-Robots-Tag')).toContain('noindex');
+      expect(await response.text()).toContain('Agent discovery is disabled');
+    });
+  });
+});

@@ -18,6 +18,11 @@ import {
 import type { CachedMerchant } from '@/lib/cached-data';
 import { sanitizeMarkdownText } from '@/lib/llms-markdown-sanitize';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
+import {
+  buildAgentDiscoveryDisabledResponse,
+  isStorefrontAgentDiscoveryAllowed,
+  resolveStorefrontLlmsSummary,
+} from '@/lib/storefront-brand-settings';
 
 export type LlmsSurface = 'platform-admin' | 'merchant-storefront';
 
@@ -201,7 +206,9 @@ function buildStorefrontLlms(
       ? 'Ogabassey'
       : 'Storefront');
   const taglineOrDescription = sanitizeMarkdownText(
-    merchant?.site_description?.trim() || merchant?.site_tagline?.trim()
+    resolveStorefrontLlmsSummary(merchant) ||
+      merchant?.site_description?.trim() ||
+      merchant?.site_tagline?.trim()
   );
   const summaryQuote =
     taglineOrDescription ||
@@ -356,6 +363,10 @@ export async function createLlmsResponse(
     surface === 'merchant-storefront'
       ? (await resolveStorefrontAgentMerchant(request)).merchant
       : null;
+
+  if (merchant && !isStorefrontAgentDiscoveryAllowed(merchant)) {
+    return buildAgentDiscoveryDisabledResponse();
+  }
 
   const body = buildLlmsText(
     effectiveHostname,

@@ -3,6 +3,7 @@ import { getCachedBlogListing } from '@/lib/cached-data';
 import { filterPublicBlogCategories } from '@/lib/public-blog-content-quality';
 import { generateMetaDescription } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import {
   clampBlogSearchQuery,
@@ -169,6 +170,7 @@ export async function buildBlogListingMetadata({
   const { metadataTitle, title: metadataTitleText } =
     buildStorefrontMetadataTitle({
       title: metadataTitleBase,
+      separator: resolveStorefrontSeoTitleSeparator(merchant),
       suffix: merchant.business_name,
       fallback: defaultBlogTitle,
     });

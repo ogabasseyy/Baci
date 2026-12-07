@@ -265,4 +265,31 @@ describe('currency-aware negotiation messages', () => {
     expect(body.status).toBe('accepted');
     expect(body.message).toBe('Great news! We can accept your offer of ₦985.');
   });
+
+  it('uses merchant storefront_brand_settings.negotiation_non_negotiable_copy when set', async () => {
+    const { body } = await callNegotiate(
+      {
+        id: PRODUCT_ID,
+        name: 'Tecno Spark 50',
+        brand: 'Tecno',
+        price: 100000,
+        cost_price: 80000,
+        merchant_id: MERCHANT_ID,
+      },
+      90000,
+      1,
+      {
+        payout_currency: 'NGN',
+        country: 'NG',
+        storefront_brand_settings: {
+          negotiation_non_negotiable_copy:
+            'Fixed catalog price — flexible checkout options may apply.',
+        },
+      }
+    );
+    expect(body.status).toBe('final');
+    expect(body.message).toBe(
+      'Fixed catalog price — flexible checkout options may apply.'
+    );
+  });
 });

@@ -7,9 +7,9 @@
 /*
   Checkout route CSS entrypoint.
 
-  Keep /checkout and its payment subroutes off the broad 351 KB
-  storefront-full.css sheet while preserving checkout, Oxygen, address
-  autocomplete, and storefront chrome styles.
+  Keep /checkout and its payment subroutes off the broad storefront-full.css
+  sheet while preserving checkout, Oxygen, address autocomplete, and
+  storefront chrome styles.
 */
 /* stylelint-disable scss/at-rule-no-unknown -- Tailwind v4 source discovery directives. */
 @source not "./**/*.test.ts";

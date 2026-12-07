@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { CommerceRouteLoading } from './storefront-loading-ui';
 
 describe('CommerceRouteLoading', () => {
-  it('renders accessible loading status with inline fallback styles before child CSS loads', () => {
+  it('renders accessible loading status with core CSS skeleton classes and no inline padding overrides', () => {
     render(<CommerceRouteLoading />);
 
     const status = screen.getByRole('status', { name: 'Loading commerce page' });
@@ -11,13 +11,15 @@ describe('CommerceRouteLoading', () => {
 
     const container = status.firstElementChild as HTMLElement | null;
     expect(container).not.toBeNull();
-    expect(container?.style.background).toBe('var(--store-background, #ffffff)');
-    expect(container?.style.display).toBe('flex');
-    expect(container?.style.flexDirection).toBe('column');
+    expect(container).toHaveClass('storefront-page-skeleton');
+    expect(container).not.toHaveAttribute('style');
 
     const heroCard = container?.firstElementChild as HTMLElement | null;
+    expect(heroCard).toHaveClass('storefront-page-skeleton__hero');
+    expect(heroCard).not.toHaveAttribute('style');
+
     const headingSkeleton = heroCard?.firstElementChild as HTMLElement | null;
-    expect(headingSkeleton?.style.height).toBe('2rem');
-    expect(headingSkeleton?.style.width).toBe('75%');
+    expect(headingSkeleton).toHaveClass('storefront-page-skeleton__heading');
+    expect(headingSkeleton).not.toHaveAttribute('style');
   });
 });

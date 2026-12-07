@@ -6,12 +6,6 @@ import {
   StorefrontHeaderSkeleton,
 } from '@/components/ui/skeletons';
 import {
-  pageSkeletonBodyBarStyle,
-  pageSkeletonBodyCardStyle,
-  pageSkeletonContainerStyle,
-  pageSkeletonHeadingBarStyle,
-  pageSkeletonHeroCardStyle,
-  pageSkeletonSubheadingBarStyle,
   shellChromeFrameActionStyle,
   shellChromeFrameLogoStyle,
   shellChromeFrameNavItemStyle,
@@ -220,30 +214,14 @@ function renderPageSkeletonStatus(label: string) {
     <LoadingStatus label={label}>
       <div
         aria-hidden="true"
-        className="space-y-4 bg-store-background px-4 py-8 md:px-8"
-        style={pageSkeletonContainerStyle}
+        className="storefront-page-skeleton space-y-4 bg-store-background px-4 py-8 md:px-8"
       >
-        <div
-          className="space-y-3 rounded-3xl border border-store-border bg-store-background-text/5 p-6 md:p-8"
-          style={pageSkeletonHeroCardStyle}
-        >
-          <Skeleton
-            className="h-8 w-3/4 max-w-72 bg-store-background-text/10"
-            style={pageSkeletonHeadingBarStyle}
-          />
-          <Skeleton
-            className="h-4 w-2/3 max-w-96 bg-store-background-text/10"
-            style={pageSkeletonSubheadingBarStyle}
-          />
+        <div className="storefront-page-skeleton__hero space-y-3 rounded-3xl border border-store-border bg-store-background-text/5 p-6 md:p-8">
+          <Skeleton className="storefront-page-skeleton__heading h-8 w-3/4 max-w-72 bg-store-background-text/10" />
+          <Skeleton className="storefront-page-skeleton__subheading h-4 w-2/3 max-w-96 bg-store-background-text/10" />
         </div>
-        <div
-          className="rounded-2xl border border-store-border p-6 md:p-8"
-          style={pageSkeletonBodyCardStyle}
-        >
-          <Skeleton
-            className="h-32 bg-store-background-text/5"
-            style={pageSkeletonBodyBarStyle}
-          />
+        <div className="storefront-page-skeleton__body rounded-2xl border border-store-border p-6 md:p-8">
+          <Skeleton className="storefront-page-skeleton__block h-32 bg-store-background-text/5" />
         </div>
       </div>
     </LoadingStatus>

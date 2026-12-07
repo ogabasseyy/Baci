@@ -10,11 +10,11 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
-import { checkMerchantAgentRateLimit } from '@/lib/rate-limit';
 import {
   getMerchantAgentRpcSecret,
   isMerchantAgentPilotMerchantAllowed,
 } from './env-config';
+import { checkMerchantAgentRateLimit } from './rate-limit';
 
 export interface MerchantAgentMerchantMeta {
   currency: string;

@@ -1,5 +1,3 @@
-import { env } from '@/env';
-
 function assertServerOnly(varName: string): void {
   if (typeof window !== 'undefined') {
     throw new Error(`${varName} cannot be accessed on the client`);
@@ -17,15 +15,12 @@ export function isMerchantAgentPilotEnabled(): boolean {
   if (raw !== undefined && raw !== '') {
     return parseEnvBoolean(raw);
   }
-  return env?.MERCHANT_AGENT_PILOT_ENABLED === true;
+  return false;
 }
 
 export function getMerchantAgentPilotMerchantIds(): ReadonlySet<string> {
   assertServerOnly('MERCHANT_AGENT_PILOT_MERCHANT_IDS');
-  const raw =
-    process.env.MERCHANT_AGENT_PILOT_MERCHANT_IDS?.trim() ??
-    env?.MERCHANT_AGENT_PILOT_MERCHANT_IDS ??
-    '';
+  const raw = process.env.MERCHANT_AGENT_PILOT_MERCHANT_IDS?.trim() ?? '';
   const ids = raw
     .split(',')
     .map((entry) => entry.trim().toLowerCase())
@@ -44,25 +39,17 @@ export function isMerchantAgentPilotMerchantAllowed(
 
 export function getMerchantAgentRpcSecret(): string | undefined {
   assertServerOnly('MERCHANT_AGENT_RPC_SECRET');
-  const value =
-    process.env.MERCHANT_AGENT_RPC_SECRET?.trim() ||
-    env?.MERCHANT_AGENT_RPC_SECRET;
+  const value = process.env.MERCHANT_AGENT_RPC_SECRET?.trim();
   if (!value || value.length < 32) return undefined;
   return value;
 }
 
 export function getMerchantAgentOpenAiModel(): string | undefined {
   assertServerOnly('MERCHANT_AGENT_OPENAI_MODEL');
-  return (
-    process.env.MERCHANT_AGENT_OPENAI_MODEL?.trim() ||
-    env?.MERCHANT_AGENT_OPENAI_MODEL
-  );
+  return process.env.MERCHANT_AGENT_OPENAI_MODEL?.trim() || undefined;
 }
 
 export function getMerchantAgentOpenAiFallbackModel(): string | undefined {
   assertServerOnly('MERCHANT_AGENT_OPENAI_FALLBACK_MODEL');
-  return (
-    process.env.MERCHANT_AGENT_OPENAI_FALLBACK_MODEL?.trim() ||
-    env?.MERCHANT_AGENT_OPENAI_FALLBACK_MODEL
-  );
+  return process.env.MERCHANT_AGENT_OPENAI_FALLBACK_MODEL?.trim() || undefined;
 }

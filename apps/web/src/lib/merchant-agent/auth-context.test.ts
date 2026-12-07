@@ -44,7 +44,7 @@ vi.mock('@/lib/get-merchant-for-api-request', () => ({
   }),
 }));
 
-vi.mock('@/lib/rate-limit', () => ({
+vi.mock('./rate-limit', () => ({
   checkMerchantAgentRateLimit: checkRateLimitMock,
 }));
 

@@ -4,7 +4,6 @@ import {
   generatePaymentReminderText,
 } from '@/lib/email-templates';
 import { logger } from '@/lib/logger';
-import { sendEmail } from '@/lib/zeptomail';
 import {
   ZEPTOMAIL_DELIVERY_OUTCOME_UNKNOWN_CODE,
   ZEPTOMAIL_REQUEST_NOT_SENT_CODE,
@@ -19,6 +18,7 @@ import {
   handleReminderDispatchError,
   ReminderTransportFailureError,
 } from './reminder-dispatch-helpers';
+import { sendMerchantAgentReminderEmail } from './reminder-email-sender';
 import {
   loadReminderOrderContext,
   type ReminderOrderContext,
@@ -236,19 +236,16 @@ export async function executeReminderApprovalDispatch(
       virtualAccount: orderCtx.dvaSummary,
     };
 
-    const sendResult = await sendEmail({
+    const sendResult = await sendMerchantAgentReminderEmail({
       to: recipientEmail,
       toName: orderCtx.customerName,
       subject: `Payment Reminder - Order #${orderCtx.orderNumber}`,
       textContent: generatePaymentReminderText(emailData),
       htmlContent: generatePaymentReminderEmail(emailData),
       replyTo: ctx.merchantMeta.supportEmail ?? undefined,
-      emailType: 'orders',
       fromName: ctx.merchantMeta.emailSenderName || ctx.businessName,
       clientReference: begin.client_reference,
-      maxAttemptsPerSender: 1,
       beforeTransportDispatch: admitTransportDispatch,
-      skipAudit: true,
     });
     if (capturedAdmissionError) throw capturedAdmissionError;
     if (!sendResult.success) {

@@ -11,8 +11,8 @@ vi.mock('./reminder-payload', async (importOriginal) => {
   return { ...actual, loadReminderOrderContext: loadContextMock };
 });
 
-vi.mock('@/lib/zeptomail', () => ({
-  sendEmail: sendEmailMock,
+vi.mock('./reminder-email-sender', () => ({
+  sendMerchantAgentReminderEmail: sendEmailMock,
 }));
 
 import { executeReminderApprovalDispatch } from './reminder-dispatch';

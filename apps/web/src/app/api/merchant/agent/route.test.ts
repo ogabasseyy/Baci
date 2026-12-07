@@ -38,7 +38,7 @@ vi.mock('@/lib/csrf', () => ({
   checkCsrfProtection: csrfMock,
 }));
 
-vi.mock('@/lib/rate-limit', () => ({
+vi.mock('@/lib/merchant-agent/rate-limit', () => ({
   checkMerchantAgentRateLimit: rateLimitMock,
 }));
 

@@ -1,5 +1,4 @@
 import { after } from 'next/server';
-import { getExpoAccessToken } from '@/env';
 import { notifyCustomerWithStore } from '@/lib/expo-push-core';
 import { createLazyExpoGetter } from '@/lib/expo-push-lazy-client';
 import { activateProtectionMessage } from '@/lib/expo-push-messages';
@@ -9,7 +8,9 @@ import type { PushTokenRow } from '@/lib/push-store';
 import { shouldDeferShippedNotificationToGigPickup } from '@/lib/shipping/gigl-shipment-pickup-state';
 import type { MerchantAgentAuthContext } from './auth-context';
 
-const getExpo = createLazyExpoGetter(() => getExpoAccessToken());
+const getExpo = createLazyExpoGetter(
+  () => process.env.EXPO_ACCESS_TOKEN?.trim() || undefined
+);
 
 const STATUS_TITLES: Record<string, string> = {
   confirmed: '✅ Order Confirmed!',

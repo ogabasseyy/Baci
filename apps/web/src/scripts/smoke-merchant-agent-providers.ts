@@ -4,15 +4,16 @@
  * Run with: pnpm --filter @baci/web exec tsx src/scripts/smoke-merchant-agent-providers.ts
  */
 
+import { pathToFileURL } from 'node:url';
 import { stepCountIs, streamText, tool } from 'ai';
 import { z } from 'zod';
 import { getMerchantAgentProviderChain } from '@/ai/merchant-agent-provider-chain';
 
-async function main() {
+export async function runMerchantAgentProviderSmoke(): Promise<boolean> {
   const providers = getMerchantAgentProviderChain();
   if (providers.length === 0) {
     console.log('No OPENAI_API_KEY configured; skipping live smoke check.');
-    return;
+    return true;
   }
 
   let anyPassed = false;
@@ -63,6 +64,12 @@ async function main() {
   if (!anyPassed) {
     process.exitCode = 1;
   }
+  return anyPassed;
 }
 
-void main();
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(process.argv[1]).href
+) {
+  void runMerchantAgentProviderSmoke();
+}

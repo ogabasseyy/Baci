@@ -23,28 +23,23 @@ function createMocks(browsers?: Partial<WebBrowserCustomTabsResults>) {
     defaultBrowserPackage: 'com.android.chrome',
     ...browsers,
   }));
-  const openURL = jest.fn<(url: string) => Promise<unknown>>(
-    async () => undefined
-  );
 
   return {
     webBrowser: {
       openBrowserAsync,
       getCustomTabsSupportingBrowsersAsync,
     },
-    linking: { openURL },
   };
 }
 
 describe('openInAppBrowser', () => {
   it('passes through directly to openBrowserAsync on iOS', async () => {
-    const { webBrowser, linking } = createMocks();
+    const { webBrowser } = createMocks();
     webBrowser.openBrowserAsync.mockResolvedValueOnce(OPENED);
 
     const result = await openInAppBrowser(URL, undefined, {
       platform: 'ios',
       webBrowser,
-      linking,
     });
 
     expect(result).toEqual(OPENED);
@@ -52,17 +47,16 @@ describe('openInAppBrowser', () => {
     expect(
       webBrowser.getCustomTabsSupportingBrowsersAsync
     ).not.toHaveBeenCalled();
-    expect(linking.openURL).not.toHaveBeenCalled();
   });
 
   it('forwards explicit options on iOS', async () => {
-    const { webBrowser, linking } = createMocks();
+    const { webBrowser } = createMocks();
     webBrowser.openBrowserAsync.mockResolvedValueOnce(OPENED);
 
     await openInAppBrowser(
       URL,
       { showInRecents: true },
-      { platform: 'ios', webBrowser, linking }
+      { platform: 'ios', webBrowser }
     );
 
     expect(webBrowser.openBrowserAsync).toHaveBeenCalledWith(URL, {
@@ -71,7 +65,7 @@ describe('openInAppBrowser', () => {
   });
 
   it('bypasses BrowserProxyActivity and pins preferred Custom Tabs package on Android', async () => {
-    const { webBrowser, linking } = createMocks({
+    const { webBrowser } = createMocks({
       browserPackages: ['com.android.chrome', 'com.sec.android.app.sbrowser'],
       servicePackages: ['com.android.chrome'],
       preferredBrowserPackage: 'com.android.chrome',
@@ -82,7 +76,6 @@ describe('openInAppBrowser', () => {
     const result = await openInAppBrowser(URL, undefined, {
       platform: 'android',
       webBrowser,
-      linking,
     });
 
     expect(result).toEqual(OPENED);
@@ -92,17 +85,16 @@ describe('openInAppBrowser', () => {
       useProxyActivity: false,
       browserPackage: 'com.android.chrome',
     });
-    expect(linking.openURL).not.toHaveBeenCalled();
   });
 
   it('preserves caller showInRecents intent on Android while still bypassing BrowserProxyActivity', async () => {
-    const { webBrowser, linking } = createMocks();
+    const { webBrowser } = createMocks();
     webBrowser.openBrowserAsync.mockResolvedValueOnce(OPENED);
 
     await openInAppBrowser(
       URL,
       { showInRecents: true },
-      { platform: 'android', webBrowser, linking }
+      { platform: 'android', webBrowser }
     );
 
     expect(webBrowser.openBrowserAsync).toHaveBeenCalledWith(URL, {
@@ -111,11 +103,10 @@ describe('openInAppBrowser', () => {
       useProxyActivity: false,
       browserPackage: 'com.android.chrome',
     });
-    expect(linking.openURL).not.toHaveBeenCalled();
   });
 
-  it('fails closed on Android by default when no verified Custom Tabs candidate exists', async () => {
-    const { webBrowser, linking } = createMocks({
+  it('fails closed on Android when browserPackages has no verified Custom Tabs candidate', async () => {
+    const { webBrowser } = createMocks({
       browserPackages: ['com.loan.cash.credit.easemoni.nigeria'],
       servicePackages: [],
       preferredBrowserPackage: undefined,
@@ -126,16 +117,39 @@ describe('openInAppBrowser', () => {
       openInAppBrowser(URL, undefined, {
         platform: 'android',
         webBrowser,
-        linking,
       })
     ).rejects.toThrow('No verified Android Custom Tabs browser found');
 
     expect(webBrowser.openBrowserAsync).not.toHaveBeenCalled();
-    expect(linking.openURL).not.toHaveBeenCalled();
   });
 
-  it('fails closed on Android by default when Custom Tabs throws SecurityException', async () => {
-    const { webBrowser, linking } = createMocks();
+  it('fails closed on Android when getCustomTabsSupportingBrowsersAsync is unavailable or rejects', async () => {
+    const openBrowserAsync = jest.fn<InAppBrowserModule['openBrowserAsync']>();
+
+    await expect(
+      openInAppBrowser(URL, undefined, {
+        platform: 'android',
+        webBrowser: { openBrowserAsync },
+      })
+    ).rejects.toThrow('No verified Android Custom Tabs browser found');
+
+    await expect(
+      openInAppBrowser(URL, undefined, {
+        platform: 'android',
+        webBrowser: {
+          openBrowserAsync,
+          getCustomTabsSupportingBrowsersAsync: jest.fn(async () => {
+            throw new Error('PackageManager unavailable');
+          }),
+        },
+      })
+    ).rejects.toThrow('No verified Android Custom Tabs browser found');
+
+    expect(openBrowserAsync).not.toHaveBeenCalled();
+  });
+
+  it('surfaces Android SecurityException without dispatching to external handlers', async () => {
+    const { webBrowser } = createMocks();
     webBrowser.openBrowserAsync.mockRejectedValueOnce(
       new Error(
         'java.lang.SecurityException: Permission Denial: starting Intent { act=android.intent.action.VIEW } not exported'
@@ -146,28 +160,7 @@ describe('openInAppBrowser', () => {
       openInAppBrowser(URL, undefined, {
         platform: 'android',
         webBrowser,
-        linking,
       })
     ).rejects.toThrow('SecurityException');
-
-    expect(linking.openURL).not.toHaveBeenCalled();
-  });
-
-  it('falls back to Linking.openURL on Android only when allowExternalFallback is enabled', async () => {
-    const { webBrowser, linking } = createMocks();
-    webBrowser.openBrowserAsync.mockRejectedValueOnce(
-      new Error(
-        'java.lang.SecurityException: Permission Denial: starting Intent not exported'
-      )
-    );
-
-    const result = await openInAppBrowser(
-      URL,
-      { allowExternalFallback: true },
-      { platform: 'android', webBrowser, linking }
-    );
-
-    expect(linking.openURL).toHaveBeenCalledWith(URL);
-    expect(result).toEqual(OPENED);
   });
 });

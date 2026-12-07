@@ -343,7 +343,7 @@
     },
     {
       "path": "lib/open-in-app-browser.ts",
-      "justification": "Android-only Custom Tabs package selection and BrowserProxyActivity bypass (`useProxyActivity: false`) with Linking fallback to prevent native SecurityException crashes when third-party apps register unexported HTTPS activities; iOS and web call openBrowserAsync directly."
+      "justification": "Android-only Custom Tabs package selection and BrowserProxyActivity bypass (`useProxyActivity: false`) that fails closed when no verified Custom Tabs browser can launch, preventing native SecurityException crashes from unexported third-party HTTPS activities; iOS and web call openBrowserAsync directly."
     }
   ],
   "knownForbiddenPatterns": []

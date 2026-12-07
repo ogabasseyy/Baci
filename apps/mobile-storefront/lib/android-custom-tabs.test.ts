@@ -34,10 +34,24 @@ describe('android-custom-tabs', () => {
     });
   });
 
-  it('reports no supporting browser when no verified candidate intersects browserPackages', () => {
+  it('leaves browserPackage undefined while keeping hasSupportingBrowser true when browserPackages has no verified candidate', () => {
     expect(
       selectCustomTabsBrowser({
         browserPackages: ['com.loan.cash.credit.easemoni.nigeria'],
+        servicePackages: [],
+        preferredBrowserPackage: undefined,
+        defaultBrowserPackage: undefined,
+      })
+    ).toEqual({
+      browserPackage: undefined,
+      hasSupportingBrowser: true,
+    });
+  });
+
+  it('reports no supporting browser when browserPackages is empty', () => {
+    expect(
+      selectCustomTabsBrowser({
+        browserPackages: [],
         servicePackages: [],
         preferredBrowserPackage: undefined,
         defaultBrowserPackage: undefined,

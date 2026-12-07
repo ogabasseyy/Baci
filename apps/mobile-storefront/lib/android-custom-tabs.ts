@@ -26,7 +26,7 @@ export function selectCustomTabsBrowser(
 
   return {
     browserPackage,
-    hasSupportingBrowser: Boolean(browserPackage),
+    hasSupportingBrowser: browserPackages.length > 0,
   };
 }
 

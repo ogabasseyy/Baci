@@ -1,4 +1,6 @@
 import { createHash } from 'node:crypto';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 
 export const DEFAULT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -101,12 +103,27 @@ export async function retirePublishedRoutingDescriptors(options: {
   merchantSlug: string;
   domainsToRetire: readonly string[];
   previewKeysToRetire?: readonly string[];
+  getR2Object?: (key: string) => Promise<Uint8Array | null>;
+  putR2Object?: (
+    key: string,
+    bytes: Uint8Array,
+    contentType: string
+  ) => Promise<void>;
   deleteR2Object: (key: string) => Promise<void>;
   insertAuditRow: (row: Record<string, unknown>) => PromiseLike<{
     error: unknown;
   }>;
 }): Promise<{ retiredKeys: string[] }> {
   const retiredKeys: string[] = [];
+  const priorDeleted: [string, Uint8Array][] = [];
+  const snapshotAndDelete = async (key: string) => {
+    if (options.getR2Object) {
+      const prior = await options.getR2Object(key);
+      if (prior !== null) priorDeleted.push([key, prior]);
+    }
+    await options.deleteR2Object(key);
+    retiredKeys.push(key);
+  };
   const writeUnpublishAudit = (
     status: 'success' | 'failure',
     errorMessage?: string
@@ -125,16 +142,12 @@ export async function retirePublishedRoutingDescriptors(options: {
   // Delete custom-domain and preview descriptors BEFORE slug descriptor so `slugKey` stays discoverable on retry.
   try {
     for (const dom of options.domainsToRetire) {
-      const domainKey = `routing/domains/${dom}.json`;
-      await options.deleteR2Object(domainKey);
-      retiredKeys.push(domainKey);
+      await snapshotAndDelete(`routing/domains/${dom}.json`);
     }
     for (const previewKey of options.previewKeysToRetire ?? []) {
-      await options.deleteR2Object(previewKey);
-      retiredKeys.push(previewKey);
+      await snapshotAndDelete(previewKey);
     }
-    await options.deleteR2Object(options.slugKey);
-    retiredKeys.push(options.slugKey);
+    await snapshotAndDelete(options.slugKey);
   } catch {
     const failAudit = await writeUnpublishAudit(
       'failure',
@@ -145,9 +158,77 @@ export async function retirePublishedRoutingDescriptors(options: {
     }
     throw new Error('WFP_UNPUBLISH_FAILED');
   }
-  const auditInsert = await writeUnpublishAudit('success');
+  let auditInsert = await writeUnpublishAudit('success');
   if (auditInsert.error) {
+    auditInsert = await writeUnpublishAudit('success');
+  }
+  if (auditInsert.error) {
+    const failedRestoreKeys: string[] = [];
+    if (options.putR2Object) {
+      for (const [k, b] of [...priorDeleted].reverse()) {
+        try {
+          await options.putR2Object(k, b, 'application/json; charset=utf-8');
+        } catch {
+          failedRestoreKeys.push(k);
+        }
+      }
+    }
+    if (failedRestoreKeys.length > 0) {
+      throw new Error(
+        `WFP_UNPUBLISH_ROLLBACK_INCOMPLETE:${failedRestoreKeys.join(',')}`,
+        { cause: new Error('WFP_AUDIT_LOG_WRITE_FAILED') }
+      );
+    }
     throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
   }
   return { retiredKeys };
+}
+
+export async function executeBrokerUnpublish(
+  deps: WfpLifecycleBrokerDeps,
+  input: {
+    actorUserId: string;
+    merchantId: string;
+    merchantSlug: string;
+    previewBuildDigests?: readonly string[];
+    supabase: SupabaseClient;
+  }
+): Promise<{ retiredKeys: string[] }> {
+  if (!deps.deleteR2Object || !deps.getR2Object) {
+    throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
+  }
+  const slugKey = `routing/slugs/${input.merchantSlug}.json`;
+  const ctx = await resolveAndVerifyBrokerRoutingContext({
+    slugKey,
+    actorUserId: input.actorUserId,
+    merchantId: input.merchantId,
+    merchantSlug: input.merchantSlug,
+    requestedDomain: undefined,
+    requestedSwitchedAt: undefined,
+    getR2Object: deps.getR2Object,
+    supabase: input.supabase,
+  });
+  return retirePublishedRoutingDescriptors({
+    slugKey,
+    actorUserId: input.actorUserId,
+    merchantId: input.merchantId,
+    merchantSlug: input.merchantSlug,
+    domainsToRetire: Array.from(
+      new Set([
+        ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
+        ...ctx.previousR2Domains,
+        ...ctx.pendingSupersededDomains,
+      ])
+    ),
+    previewKeysToRetire: await buildPreviewKeysToRetire(
+      input.merchantId,
+      input.merchantSlug,
+      input.previewBuildDigests,
+      deps.getR2Object
+    ),
+    getR2Object: deps.getR2Object,
+    putR2Object: deps.putR2Object,
+    deleteR2Object: deps.deleteR2Object,
+    insertAuditRow: (row) => input.supabase.from('audit_logs').insert(row),
+  });
 }

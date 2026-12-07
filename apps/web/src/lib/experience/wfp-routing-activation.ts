@@ -13,39 +13,24 @@ export async function preparePromotionRollbackSnapshot(options: {
   deleteR2Object?: (key: string) => Promise<void>;
 }): Promise<() => Promise<void>> {
   const { getR2Object, putR2Object, deleteR2Object } = options;
-  if (
-    options.effectiveDomains.length > 0 &&
-    (!getR2Object || !deleteR2Object)
-  ) {
+  if (!getR2Object || !deleteR2Object) {
     throw new Error('WFP_DOMAIN_ROLLBACK_SNAPSHOT_REQUIRED');
   }
-  const effectiveSet = new Set(options.effectiveDomains);
-  const hasSupersededDomain = [
+  const priorSnapshots = new Map<string, Uint8Array | null>();
+  for (const dom of [
+    ...options.effectiveDomains,
     ...(options.previousR2Domain ? [options.previousR2Domain] : []),
     ...options.previousR2Domains,
     ...options.pendingSupersededDomains,
-  ].some((d) => Boolean(d) && !effectiveSet.has(d));
-  if (hasSupersededDomain && !deleteR2Object) {
-    throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
-  }
-  const priorSnapshots = new Map<string, Uint8Array | null>();
-  if (getR2Object) {
-    for (const dom of [
-      ...options.effectiveDomains,
-      ...(options.previousR2Domain ? [options.previousR2Domain] : []),
-      ...options.previousR2Domains,
-      ...options.pendingSupersededDomains,
-    ]) {
-      if (!dom) continue;
-      const domKey = `routing/domains/${dom}.json`;
-      if (!priorSnapshots.has(domKey)) {
-        priorSnapshots.set(domKey, await getR2Object(domKey));
-      }
+  ]) {
+    if (!dom) continue;
+    const domKey = `routing/domains/${dom}.json`;
+    if (!priorSnapshots.has(domKey)) {
+      priorSnapshots.set(domKey, await getR2Object(domKey));
     }
-    priorSnapshots.set(options.slugKey, await getR2Object(options.slugKey));
   }
+  priorSnapshots.set(options.slugKey, await getR2Object(options.slugKey));
   return async () => {
-    if (!getR2Object) return;
     let failedCount = 0;
     for (const [key, prior] of priorSnapshots) {
       try {

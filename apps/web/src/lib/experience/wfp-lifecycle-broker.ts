@@ -16,10 +16,9 @@ import {
 } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 import {
-  buildPreviewKeysToRetire,
   buildVersionedPreviewHostLabel,
   DEFAULT_PREVIEW_TTL_MS,
-  retirePublishedRoutingDescriptors,
+  executeBrokerUnpublish,
   type WfpLifecycleBrokerDeps,
   type WfpTenantDescriptorPayload,
 } from './wfp-routing-retirement';
@@ -70,6 +69,10 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       const identity = extractVerifiedReleaseIdentity(input.release);
       if (!identity?.cspAllowlist)
         throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
+      if (!deps.getR2Object || !deps.deleteR2Object)
+        throw new Error('WFP_DOMAIN_ROLLBACK_SNAPSHOT_REQUIRED');
+      const getR2 = deps.getR2Object;
+      const delR2 = deps.deleteR2Object;
       await resolveAndVerifyBrokerRoutingContext({
         slugKey: `routing/slugs/${input.merchantSlug}.json`,
         actorUserId: input.actorUserId,
@@ -110,8 +113,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
               priorPreviewBytes,
               'application/json; charset=utf-8'
             );
-          } else if (deps.deleteR2Object) {
-            await deps.deleteR2Object(routingKey);
+          } else {
+            await delR2(routingKey);
           }
         },
         afterUploadBeforeAudit: async (res) => {
@@ -127,8 +130,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
           );
           previewOrigin = `https://${previewLabel}.${previewDomain}`;
           routingKey = `routing/previews/hosts/${previewLabel}.json`;
-          if (deps.getR2Object)
-            priorPreviewBytes = await deps.getR2Object(routingKey);
+          priorPreviewBytes = await getR2(routingKey);
           await writeJsonObject(routingKey, {
             merchantId: input.merchantId,
             merchantSlug: input.merchantSlug,
@@ -255,47 +257,14 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       };
     },
 
-    async unpublishProductionRelease(input: {
+    unpublishProductionRelease(input: {
       actorUserId: string;
       merchantId: string;
       merchantSlug: string;
       previewBuildDigests?: readonly string[];
       supabase: SupabaseClient;
     }): Promise<{ retiredKeys: string[] }> {
-      if (!deps.deleteR2Object || !deps.getR2Object)
-        throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
-      const slugKey = `routing/slugs/${input.merchantSlug}.json`;
-      const ctx = await resolveAndVerifyBrokerRoutingContext({
-        slugKey,
-        actorUserId: input.actorUserId,
-        merchantId: input.merchantId,
-        merchantSlug: input.merchantSlug,
-        requestedDomain: undefined,
-        requestedSwitchedAt: undefined,
-        getR2Object: deps.getR2Object,
-        supabase: input.supabase,
-      });
-      return retirePublishedRoutingDescriptors({
-        slugKey,
-        actorUserId: input.actorUserId,
-        merchantId: input.merchantId,
-        merchantSlug: input.merchantSlug,
-        domainsToRetire: Array.from(
-          new Set([
-            ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
-            ...ctx.previousR2Domains,
-            ...ctx.pendingSupersededDomains,
-          ])
-        ),
-        previewKeysToRetire: await buildPreviewKeysToRetire(
-          input.merchantId,
-          input.merchantSlug,
-          input.previewBuildDigests,
-          deps.getR2Object
-        ),
-        deleteR2Object: deps.deleteR2Object,
-        insertAuditRow: (row) => input.supabase.from('audit_logs').insert(row),
-      });
+      return executeBrokerUnpublish(deps, input);
     },
   };
 }

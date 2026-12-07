@@ -253,5 +253,81 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
         supabase: makeSupabase(true),
       })
     ).rejects.toThrow('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
+
+    // Even with no custom domain, promotions and previews require R2 snapshot/delete capabilities so audit failures can roll back
+    await expect(
+      brokerWithoutR2Read.promoteConfirmedRelease({
+        action: 'publish',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release: homeOnlyRelease,
+        claimedRoutes: ['/'],
+        supabase: makeSupabase(false),
+      })
+    ).rejects.toThrow('WFP_DOMAIN_ROLLBACK_SNAPSHOT_REQUIRED');
+
+    // Unpublish restores deleted R2 descriptors if the final storefront_worker_unpublish audit insert fails
+    r2Store.set(
+      'routing/slugs/orbit-gadgets.json',
+      new TextEncoder().encode(
+        JSON.stringify({
+          merchantId: MERCHANT_ID,
+          merchantSlug: 'orbit-gadgets',
+          customDomain: 'shop.orbit.example',
+        })
+      )
+    );
+    r2Store.set(
+      'routing/domains/shop.orbit.example.json',
+      new TextEncoder().encode(JSON.stringify({ merchantId: MERCHANT_ID }))
+    );
+    const failingAuditUnpublishSupabase = {
+      rpc: makeSupabase(false).rpc,
+      from: (table: string) => {
+        if (table === 'merchants') return makeSupabase(false).from('merchants');
+        return {
+          insert: async () => ({ error: { message: 'audit down' } }),
+        };
+      },
+    } as never as SupabaseClient;
+    await expect(
+      retryableBroker.unpublishProductionRelease({
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        supabase: failingAuditUnpublishSupabase,
+      })
+    ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
+    expect(r2Store.has('routing/slugs/orbit-gadgets.json')).toBe(true);
+    expect(r2Store.has('routing/domains/shop.orbit.example.json')).toBe(true);
+
+    // Reports WFP_UNPUBLISH_ROLLBACK_INCOMPLETE listing failed keys when R2 restore also fails
+    const failingRestoreBroker = createWfpExperienceBroker({
+      accountId: ACCOUNT_ID,
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      fetchImpl: (async () =>
+        Response.json({ success: true, result: {} })) as typeof fetch,
+      putR2Object: async (k) => {
+        if (k === 'routing/domains/shop.orbit.example.json') {
+          throw new Error('restore write failed');
+        }
+      },
+      getR2Object: async (k) => r2Store.get(k) ?? null,
+      deleteR2Object: async (k) => {
+        r2Store.delete(k);
+      },
+    });
+    await expect(
+      failingRestoreBroker.unpublishProductionRelease({
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        supabase: failingAuditUnpublishSupabase,
+      })
+    ).rejects.toThrow(
+      'WFP_UNPUBLISH_ROLLBACK_INCOMPLETE:routing/domains/shop.orbit.example.json'
+    );
   });
 });

@@ -92,6 +92,17 @@ function throwItemsMismatch(message: string, code: string): never {
   throw new OrderShipmentBookingError(message, 400, code);
 }
 
+export function resolveQuoteItemOrderAssignment(
+  quoteItems: QuoteRequest['items'],
+  orderItems: QuoteComparableOrderItem[] | null | undefined
+): number[] | null {
+  return matchQuoteItemsOneToOne(
+    quoteItems,
+    orderItems ?? [],
+    (quoteItem, orderItem) => matchesQuoteItem(orderItem, quoteItem)
+  );
+}
+
 export function assertQuoteItemsMatchOrder(
   quoteRequest: QuoteRequest,
   orderItems: QuoteComparableOrderItem[] | null | undefined,
@@ -100,15 +111,13 @@ export function assertQuoteItemsMatchOrder(
       'The saved shipping quote no longer matches this order. Please get a new quote before shipping.',
     code: 'SHIPPING_QUOTE_ITEMS_MISMATCH',
   }
-): void {
-  const items = orderItems ?? [];
-  if (
-    !matchQuoteItemsOneToOne(
-      quoteRequest.items,
-      items,
-      (quoteItem, orderItem) => matchesQuoteItem(orderItem, quoteItem)
-    )
-  ) {
+): number[] {
+  const assignment = resolveQuoteItemOrderAssignment(
+    quoteRequest.items,
+    orderItems
+  );
+  if (!assignment) {
     throwItemsMismatch(mismatch.message, mismatch.code);
   }
+  return assignment;
 }

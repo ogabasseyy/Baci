@@ -1,4 +1,5 @@
-import { OrderShipmentBookingError } from './order-shipment-booking-utils';
+import { matchInternationalOrderItemsToQuote } from './match-international-shipment-quote-items';
+import { OrderShipmentBookingError } from './order-shipment-booking-error';
 import { readPackageDimensionsCm } from './package-dimensions';
 import { productWeightToKg } from './product-weight-to-kg';
 import { survivingShipmentQuantity } from './surviving-shipment-quantity';
@@ -53,10 +54,6 @@ function readOptionalNonNegativeNumber(value: unknown): number | undefined {
   return typeof parsed === 'number' && Number.isFinite(parsed) && parsed >= 0
     ? parsed
     : undefined;
-}
-
-function normalizeText(value: string | null | undefined): string {
-  return (value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
 }
 
 function readProductMetadata(
@@ -168,31 +165,6 @@ function resolveBookingMetadata(
   };
 }
 
-function findMatchingQuoteItemIndex(
-  metadata: DerivedItemMetadata,
-  quoteItems: ShipmentItem[]
-): number {
-  const itemName = normalizeText(metadata.name);
-  const catalogName = normalizeText(metadata.product?.name);
-  const matchingIndexes = quoteItems
-    .map((quoteItem, index) => ({ index, quoteItem }))
-    .filter(({ quoteItem }) => {
-      const quoteItemName = normalizeText(quoteItem.name);
-      const nameMatches =
-        quoteItemName === itemName ||
-        (Boolean(catalogName) && quoteItemName === catalogName);
-      return nameMatches && quoteItem.quantity === metadata.quantity;
-    });
-
-  return (
-    matchingIndexes.find(({ quoteItem }) =>
-      isQuotedPhysicalMetadataValid({ ...metadata, quoteItem })
-    )?.index ??
-    matchingIndexes[0]?.index ??
-    -1
-  );
-}
-
 function throwMetadataMismatch(): never {
   throw new OrderShipmentBookingError(
     'The saved international shipping quote no longer matches the current product shipping details. Please get a new quote before shipping.',
@@ -214,21 +186,25 @@ function validateQuotedPhysicalMetadata(
 
 export function toInternationalShipmentItemsFromOrder(
   orderItems: InternationalShipmentOrderItem[],
-  quoteItems: ShipmentItem[] = []
+  quoteItems: ShipmentItem[] = [],
+  validatedQuoteAssignment?: number[]
 ): ShipmentItem[] {
-  const unmatchedQuoteItems = [...quoteItems];
+  const metadataByIndex = orderItems.map((item) => deriveItemMetadata(item));
+  const matchedQuoteItems = matchInternationalOrderItemsToQuote(
+    orderItems,
+    quoteItems,
+    (orderIndex, quoteItem) =>
+      isQuotedPhysicalMetadataValid({
+        ...metadataByIndex[orderIndex],
+        quoteItem,
+      }),
+    validatedQuoteAssignment
+  );
   return orderItems
-    .map((item) => {
-      const metadata = deriveItemMetadata(item);
+    .map((item, orderIndex) => {
+      const metadata = metadataByIndex[orderIndex];
       const { name } = metadata;
-      const quoteItemIndex = findMatchingQuoteItemIndex(
-        metadata,
-        unmatchedQuoteItems
-      );
-      const quoteItem =
-        quoteItemIndex === -1
-          ? undefined
-          : unmatchedQuoteItems.splice(quoteItemIndex, 1)[0];
+      const quoteItem = matchedQuoteItems[orderIndex];
       validateQuotedPhysicalMetadata(metadata, quoteItem);
       const bookingMetadata = resolveBookingMetadata(metadata, quoteItem);
       return {

@@ -1,8 +1,8 @@
 import {
   filterByLocationPhrase,
-  isValidUuid,
   resolveLocationStateLabel,
 } from '@baci/shared/lib';
+import { isValidUuid } from '@baci/shared/lib/uuid';
 import {
   getCartCatalogSubtotalWithAssurance,
   getCartItemEffectivePrice,

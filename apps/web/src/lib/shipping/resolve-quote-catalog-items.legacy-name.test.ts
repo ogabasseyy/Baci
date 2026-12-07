@@ -166,26 +166,29 @@ describe('resolveQuoteCatalogItems legacy name fallback', () => {
     expect(result).toEqual([clientItem]);
   });
 
-  it('paginates broad ilike candidates so >10 and multi-page accessory rows do not hide a unique match', async () => {
+  it('paginates broad ilike candidates with deterministic id ordering so multi-page accessory rows do not hide a unique match', async () => {
     const accessories = Array.from({ length: 105 }, (_, index) => ({
-      id: `550e8400-e29b-41d4-a716-446655440${String(index).padStart(3, '0')}`,
+      id: `550e8400-e29b-41d4-a716-446655441${String(index).padStart(3, '0')}`,
       name: `MacBook Pro 14 Sleeve ${index + 1}`,
       weight_value: 0.2,
       weight_unit: 'kg',
       dimensions: null,
       commodity_code: null,
     }));
+    const targetId = '550e8400-e29b-41d4-a716-446655449999';
     const mock = createProductsQueryMock({
       byIlike: [
-        ...accessories,
+        // Reverse-ordered unsorted fixture ensures `.order('id', { ascending: true })`
+        // actually drives pagination boundaries across both pages.
         {
-          id: productId,
+          id: targetId,
           name: 'MacBook Pro 14',
           weight_value: 2,
           weight_unit: 'kg',
           dimensions: { length: 32, width: 22, height: 2, unit: 'cm' },
           commodity_code: '847130',
         },
+        ...accessories.reverse(),
       ],
     });
 
@@ -198,6 +201,7 @@ describe('resolveQuoteCatalogItems legacy name fallback', () => {
       },
     ]);
 
+    expect(mock.orderCalls).toContainEqual(['id', { ascending: true }]);
     expect(mock.rangeCalls).toEqual([
       [0, 99],
       [100, 199],

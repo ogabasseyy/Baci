@@ -32,6 +32,7 @@
     "./lib/product-selection-required": "./src/lib/product-selection-required.ts",
     "./lib/santa-holiday": "./src/lib/santa-holiday.ts",
     "./lib/string-values": "./src/lib/string-values.ts",
+    "./lib/uuid": "./src/lib/uuid.ts",
     "./piggyvest": "./src/piggyvest/index.ts",
     "./schemas": "./src/schemas/index.ts",
     "./schemas/merchant-settings": "./src/schemas/merchant-settings.ts",

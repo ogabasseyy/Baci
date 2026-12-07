@@ -15,11 +15,13 @@ export function createProductsQueryMock(options: {
   byName?: CatalogProductRow[];
   byIlike?: CatalogProductRow[];
   error?: { message: string } | null;
+  ilikeError?: { message: string } | null;
 }) {
   const selectCalls: string[] = [];
   const eqCalls: [string, unknown][] = [];
   const inCalls: [string, unknown[]][] = [];
   const ilikeCalls: [string, string][] = [];
+  const orderCalls: [string, { ascending?: boolean } | undefined][] = [];
   const rangeCalls: [number, number][] = [];
 
   const from = vi.fn((table: string) => {
@@ -31,6 +33,8 @@ export function createProductsQueryMock(options: {
       idIn: false,
       nameIn: false,
       nameIlike: false,
+      orderColumn: null as string | null,
+      orderAscending: true,
     };
 
     const resolveRows = (slice?: { from: number; to: number }) => {
@@ -44,7 +48,17 @@ export function createProductsQueryMock(options: {
         return Promise.resolve({ data: options.byName ?? [], error: null });
       }
       if (filters.nameIlike) {
-        const rows = options.byIlike ?? [];
+        if (options.ilikeError) {
+          return Promise.resolve({ data: null, error: options.ilikeError });
+        }
+        const rows = [...(options.byIlike ?? [])];
+        if (filters.orderColumn === 'id') {
+          rows.sort((left, right) =>
+            filters.orderAscending
+              ? left.id.localeCompare(right.id)
+              : right.id.localeCompare(left.id)
+          );
+        }
         const data = slice ? rows.slice(slice.from, slice.to + 1) : rows;
         return Promise.resolve({ data, error: null });
       }
@@ -71,7 +85,12 @@ export function createProductsQueryMock(options: {
         if (column === 'name') filters.nameIlike = true;
         return builder;
       }),
-      order: vi.fn(() => builder),
+      order: vi.fn((column: string, opts?: { ascending?: boolean }) => {
+        orderCalls.push([column, opts]);
+        filters.orderColumn = column;
+        filters.orderAscending = opts?.ascending !== false;
+        return builder;
+      }),
       range: vi.fn((fromIndex: number, toIndex: number) => {
         rangeCalls.push([fromIndex, toIndex]);
         return resolveRows({ from: fromIndex, to: toIndex });
@@ -89,6 +108,7 @@ export function createProductsQueryMock(options: {
     eqCalls,
     inCalls,
     ilikeCalls,
+    orderCalls,
     rangeCalls,
   };
 }

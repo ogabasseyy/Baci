@@ -222,11 +222,13 @@ export async function bookOrderShipment(
     bookingOrder,
     effectiveQuoteRequest
   );
+  let validatedInternationalQuoteAssignment: number[] | undefined;
   if (isInternationalQuote && effectiveQuoteRequest) {
-    assertInternationalQuoteMatchesOrder(
-      effectiveQuoteRequest,
-      orderWithEconomics
-    );
+    validatedInternationalQuoteAssignment =
+      assertInternationalQuoteMatchesOrder(
+        effectiveQuoteRequest,
+        orderWithEconomics
+      );
   } else if (effectiveQuoteRequest) {
     assertQuoteReceiverMatchesOrder(effectiveQuoteRequest, bookingOrder);
     assertDomesticQuoteItemsMatchOrder(
@@ -241,6 +243,7 @@ export async function bookOrderShipment(
     isInternationalQuote,
     merchantSender,
     orderItems,
+    validatedQuoteAssignment: validatedInternationalQuoteAssignment,
   });
   if (!sender) {
     throw new OrderShipmentBookingError(

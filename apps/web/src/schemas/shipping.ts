@@ -3,8 +3,8 @@
  * Centralized schemas for shipping-related API routes
  */
 
+import { isValidUuid } from '@baci/shared/lib/uuid';
 import z, { type RefinementCtx } from 'zod';
-import { isValidUuid } from '@/lib/sanitize-core';
 
 export const LatitudeSchema = z.number().finite().min(-90).max(90).optional();
 export const LongitudeSchema = z

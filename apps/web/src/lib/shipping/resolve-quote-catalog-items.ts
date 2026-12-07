@@ -67,17 +67,17 @@ async function collectIlikeCandidatesForName(
   normalized: string,
   rawName: string,
   rowsByName: Map<string, CatalogProductRow[]>
-): Promise<void> {
+): Promise<boolean> {
   const existing = rowsByName.get(normalized) ?? [];
   if (
     existing.length > 1 &&
     resolveUnambiguousCatalogProduct(existing) === null
   ) {
-    return;
+    return true;
   }
 
   const words = rawName.split(/\s+/).filter(Boolean);
-  if (words.length === 0) return;
+  if (words.length === 0) return false;
   const pattern = `%${words.map(sanitizeLikePattern).join('%')}%`;
 
   for (let page = 0; page < MAX_ILIKE_PAGES; page++) {
@@ -101,7 +101,7 @@ async function collectIlikeCandidatesForName(
 
     if (ilikeError) {
       console.warn('Quote catalog ilike lookup failed:', ilikeError.message);
-      return;
+      return false;
     }
 
     const pageRows = (ilikeRows ?? []) as CatalogProductRow[];
@@ -112,20 +112,33 @@ async function collectIlikeCandidatesForName(
       updated.length > 1 &&
       resolveUnambiguousCatalogProduct(updated) === null
     ) {
-      return;
+      return true;
     }
-    if (!canPaginate || pageRows.length < ILIKE_PAGE_SIZE) {
-      return;
+    if (pageRows.length < ILIKE_PAGE_SIZE) {
+      return true;
+    }
+    if (!canPaginate) {
+      return false;
     }
   }
+
+  // Reached MAX_ILIKE_PAGES without exhausting candidates or finding conflict:
+  // treat lookup as incomplete so callers do not accept partial results.
+  return false;
+}
+
+interface LegacyNameLookupResult {
+  completeNormalizedNames: Set<string>;
+  rowsByName: Map<string, CatalogProductRow[]>;
 }
 
 async function fetchProductsByLegacyNames(
   supabase: SupabaseClient,
   merchantId: string,
   legacyItems: ShipmentItem[]
-): Promise<Map<string, CatalogProductRow[]>> {
+): Promise<LegacyNameLookupResult> {
   const rowsByName = new Map<string, CatalogProductRow[]>();
+  const completeNormalizedNames = new Set<string>();
   const rawNameByNormalized = new Map<string, string>();
 
   for (const item of legacyItems) {
@@ -134,7 +147,9 @@ async function fetchProductsByLegacyNames(
     rawNameByNormalized.set(normalized, item.name.trim());
   }
 
-  if (rawNameByNormalized.size === 0) return rowsByName;
+  if (rawNameByNormalized.size === 0) {
+    return { completeNormalizedNames, rowsByName };
+  }
 
   const exactCandidates = Array.from(rawNameByNormalized.values());
   const { data, error } = await supabase
@@ -147,32 +162,36 @@ async function fetchProductsByLegacyNames(
 
   if (error) {
     console.warn('Quote catalog lookup by name failed:', error.message);
-    return rowsByName;
+    return { completeNormalizedNames, rowsByName };
   }
 
   addRowsByNormalizedName(rowsByName, (data ?? []) as CatalogProductRow[]);
 
   // Run normalized ilike lookup even when exact matching found a row so
   // whitespace/case variants with conflicting weights/dimensions still resolve
-  // as ambiguous instead of picking one spelling.
+  // as ambiguous. Any entry past the cap (or incomplete lookup) stays absent
+  // from completeNormalizedNames and leaves the item unchanged.
   const fallbackEntries = Array.from(rawNameByNormalized.entries()).slice(
     0,
     MAX_LEGACY_NAME_FALLBACK_QUERIES
   );
 
   await Promise.all(
-    fallbackEntries.map(([normalized, rawName]) =>
-      collectIlikeCandidatesForName(
+    fallbackEntries.map(async ([normalized, rawName]) => {
+      const completed = await collectIlikeCandidatesForName(
         supabase,
         merchantId,
         normalized,
         rawName,
         rowsByName
-      )
-    )
+      );
+      if (completed) {
+        completeNormalizedNames.add(normalized);
+      }
+    })
   );
 
-  return rowsByName;
+  return { completeNormalizedNames, rowsByName };
 }
 
 /**
@@ -202,7 +221,7 @@ export async function resolveQuoteCatalogItems(
   );
   const legacyItemsWithoutId = items.filter((item) => !item.product_id?.trim());
 
-  const [byId, rowsByNormalizedName] = await Promise.all([
+  const [byId, legacyLookup] = await Promise.all([
     fetchProductsByIds(supabase, merchantId, productIds),
     fetchProductsByLegacyNames(supabase, merchantId, legacyItemsWithoutId),
   ]);
@@ -215,9 +234,13 @@ export async function resolveQuoteCatalogItems(
     }
 
     const normalizedName = normalizeCatalogMatchText(item.name);
-    const candidates = normalizedName
-      ? (rowsByNormalizedName.get(normalizedName) ?? [])
-      : [];
+    if (
+      !normalizedName ||
+      !legacyLookup.completeNormalizedNames.has(normalizedName)
+    ) {
+      return item;
+    }
+    const candidates = legacyLookup.rowsByName.get(normalizedName) ?? [];
     const unambiguousProduct = resolveUnambiguousCatalogProduct(candidates);
     return unambiguousProduct
       ? hydrateQuoteItemFromCatalog(item, unambiguousProduct)

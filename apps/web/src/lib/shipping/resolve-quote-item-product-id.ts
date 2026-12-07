@@ -1,4 +1,4 @@
-import { isValidUuid } from '@baci/shared/lib';
+import { isValidUuid } from '@baci/shared/lib/uuid';
 
 export interface QuoteCartItemSource {
   id?: unknown;

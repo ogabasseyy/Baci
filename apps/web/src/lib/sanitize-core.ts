@@ -3,8 +3,6 @@
 // For HTML sanitization that requires DOMPurify, use sanitize.ts instead
 // For JSON-LD sanitization, use sanitize-json-ld.ts
 
-export { isValidUuid } from '@baci/shared/lib';
-
 // Pre-compiled Regexes for Performance
 const HTML_TAG_REGEX = /<[^>]{0,1000}>/g;
 const NULL_BYTE_REGEX = /\0/g;
@@ -13,6 +11,10 @@ const SEARCH_QUERY_SANITIZATION_REGEX = /[<>'"`;\\,()|]/g;
 const LOG_CONTROL_CHARS_REGEX = /[\r\n\t]/g;
 const LOG_NON_PRINTABLE_REGEX = /[^\x20-\x7E]/g;
 const LIKE_ESCAPE_REGEX = /[\\%_]/g;
+// Keep self-contained (zero workspace imports): imported by standalone
+// `--ignore-workspace` tools/builder-auth under native Node ESM and Intl-mocked tests.
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FILENAME_TRAVERSAL_REGEX = /\.\./g;
 const FILENAME_SANITIZATION_REGEX = /[^a-zA-Z0-9._-]/g;
 const HTML_ESCAPE_REGEX = /[&<>"']/g;
@@ -219,6 +221,13 @@ export function sanitizeForLog(value: unknown, maxLength = 1000): string {
  */
 export function sanitizeLikePattern(pattern: string): string {
   return pattern.replace(LIKE_ESCAPE_REGEX, (match) => LIKE_ESCAPE_MAP[match]);
+}
+
+/**
+ * Validate UUID format
+ */
+export function isValidUuid(uuid: string): boolean {
+  return typeof uuid === 'string' && UUID_REGEX.test(uuid);
 }
 
 /**

@@ -233,10 +233,24 @@ export async function deployStorefrontWorkerToWfp(
   }
 
   if (!cfRes.ok) {
+    await cfRes.body?.cancel().catch(() => undefined);
     return failWithAudit(
       `Cloudflare WfP upload failed with HTTP ${cfRes.status}`,
       `WFP_UPLOAD_FAILED_${cfRes.status}`,
       `WFP_UPLOAD_AND_AUDIT_FAILED_${cfRes.status}`
+    );
+  }
+  const cfEnvelope = await cfRes.json().catch(() => null);
+  if (
+    !cfEnvelope ||
+    typeof cfEnvelope !== 'object' ||
+    Array.isArray(cfEnvelope) ||
+    (cfEnvelope as { success?: unknown }).success === false
+  ) {
+    return failWithAudit(
+      'Cloudflare WfP upload returned an unsuccessful API envelope',
+      'WFP_UPLOAD_ENVELOPE_FAILED',
+      'WFP_UPLOAD_ENVELOPE_AND_AUDIT_FAILED'
     );
   }
 

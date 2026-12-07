@@ -86,6 +86,47 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
         return;
       }
 
+      if (rpc === 'get_edge_storefront_product') {
+        const manyVariants = [
+          ...Array.from({ length: 105 }, (_, i) => ({
+            id: `v-stock-${i}`,
+            sku: `SKU-S-${i}`,
+            label: `Opt ${i}`,
+            priceNgn: 900_000,
+            inStock: true,
+            available: true,
+          })),
+          {
+            id: 'v-deep-115',
+            sku: 'SKU-DEEP-115',
+            label: 'Deep Pinned 1TB',
+            priceNgn: 1_200_000,
+            inStock: false,
+            available: false,
+          },
+        ];
+        res.writeHead(200, { 'content-type': 'application/json' });
+        res.end(
+          JSON.stringify({
+            merchantId: body.p_merchant_id,
+            generation: 1,
+            availabilityGeneration: availabilityGen,
+            product: {
+              id: PRODUCT_1,
+              slug: 'orbit-pro',
+              name: 'Orbit Pro',
+              priceNgn: 900_000,
+              inStock: true,
+              available: true,
+              has_variants: true,
+              requiresVariant: true,
+              variants: manyVariants,
+            },
+          })
+        );
+        return;
+      }
+
       res.writeHead(200, { 'content-type': 'application/json' });
       res.end(
         JSON.stringify({
@@ -203,6 +244,38 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
       expect(
         ((await page250Res.json()) as { products: unknown[] }).products
       ).toEqual([]);
+
+      // 6. >100-variant product lookup preserves preferredVariantId pinning across MISS -> HIT -> OVERLAY
+      const pdpUrl =
+        'https://catalog.baci.internal/v1/product?productSlug=orbit-pro&variantId=v-deep-115';
+      const pdpMiss = await mf.dispatchFetch(pdpUrl);
+      expect(pdpMiss.headers.get('x-baci-edge-cache')).toBe('MISS');
+      const missVariants = (
+        (await pdpMiss.json()) as {
+          product: { variants: Array<{ id: string }> };
+        }
+      ).product.variants;
+      expect(missVariants).toHaveLength(100);
+      expect(missVariants[0]?.id).toBe('v-deep-115');
+
+      const pdpHit = await mf.dispatchFetch(pdpUrl);
+      expect(pdpHit.headers.get('x-baci-edge-cache')).toBe('HIT');
+      const hitVariants = (
+        (await pdpHit.json()) as {
+          product: { variants: Array<{ id: string }> };
+        }
+      ).product.variants;
+      expect(hitVariants[0]?.id).toBe('v-deep-115');
+
+      availabilityGen = 3;
+      const pdpOverlay = await mf.dispatchFetch(pdpUrl);
+      expect(pdpOverlay.headers.get('x-baci-edge-cache')).toBe('OVERLAY');
+      const overlayVariants = (
+        (await pdpOverlay.json()) as {
+          product: { variants: Array<{ id: string }> };
+        }
+      ).product.variants;
+      expect(overlayVariants[0]?.id).toBe('v-deep-115');
     } finally {
       if (mf) await mf.dispose();
       await new Promise<void>((resolve) => mockSupabase.close(() => resolve()));

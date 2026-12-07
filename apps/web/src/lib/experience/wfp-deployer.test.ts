@@ -306,5 +306,35 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       })
     ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
     expect(rollbackSpy).toHaveBeenCalledTimes(1);
+
+    // Rejects HTTP 200 Cloudflare responses with `{ success: false }` before activating R2 descriptors or logging success
+    const activationAfterEnvelopeFail = vi.fn(async () => {});
+    const beforeEnvelopeAuditCount = auditRows.length;
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: mockSupabase,
+        fetchImpl: (async () =>
+          Response.json(
+            { success: false, errors: [{ code: 10021, message: 'bad' }] },
+            { status: 200 }
+          )) as typeof fetch,
+        uploadReleaseAsset: async () => {},
+        afterUploadBeforeAudit: activationAfterEnvelopeFail,
+      })
+    ).rejects.toThrow('WFP_UPLOAD_ENVELOPE_FAILED');
+    expect(activationAfterEnvelopeFail).not.toHaveBeenCalled();
+    expect(auditRows).toHaveLength(beforeEnvelopeAuditCount + 1);
+    expect(auditRows[auditRows.length - 1]).toMatchObject({
+      status: 'failure',
+      action: 'storefront_worker_prod_deploy',
+    });
   });
 });

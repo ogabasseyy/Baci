@@ -12,6 +12,11 @@ interface StagedPreviewCatalogPayload {
 }
 
 const MAX_PREVIEW_CATALOG_SHARDS = 64;
+const MAX_PREVIEW_CATALOG_PRODUCTS = 512;
+const MAX_PREVIEW_CATALOG_AGGREGATE_BYTES = 8 * 1024 * 1024;
+
+const lowerStr = (v: unknown): string =>
+  typeof v === 'string' ? v.toLowerCase() : '';
 
 function matchesProductQualifiers(
   item: Record<string, unknown>,
@@ -20,29 +25,38 @@ function matchesProductQualifiers(
   brand: string | null,
   condition: string | null
 ): boolean {
-  if (catSlug && catSlug !== 'all') {
-    const itemCat =
-      typeof item.categorySlug === 'string'
-        ? item.categorySlug.toLowerCase()
-        : '';
-    if (itemCat !== catSlug) return false;
-  }
-  if (catId) {
-    const itemCatId =
-      typeof item.categoryId === 'string' ? item.categoryId.toLowerCase() : '';
-    if (itemCatId !== catId.toLowerCase()) return false;
-  }
-  if (brand) {
-    const itemBrand =
-      typeof item.brand === 'string' ? item.brand.toLowerCase() : '';
-    if (itemBrand !== brand) return false;
-  }
-  if (condition) {
-    const itemCond =
-      typeof item.condition === 'string' ? item.condition.toLowerCase() : '';
-    if (itemCond !== condition) return false;
-  }
+  if (catSlug && catSlug !== 'all' && lowerStr(item.categorySlug) !== catSlug)
+    return false;
+  if (catId && lowerStr(item.categoryId) !== catId.toLowerCase()) return false;
+  if (brand && lowerStr(item.brand) !== brand) return false;
+  if (condition && lowerStr(item.condition) !== condition) return false;
   return true;
+}
+
+function matchesSingleProductQuery(
+  item: Record<string, unknown>,
+  catSlug: string | null,
+  catId: string | null,
+  productSlug: string | null,
+  productId: string | null,
+  sku: string | null
+): boolean {
+  if (!matchesProductQualifiers(item, catSlug, catId, null, null)) return false;
+  if (productSlug && lowerStr(item.slug) !== productSlug) return false;
+  if (productId && lowerStr(item.id) !== productId) return false;
+  if (sku) {
+    const directSku = lowerStr(item.sku) === sku;
+    const varSku =
+      Array.isArray(item.variants) &&
+      item.variants.some(
+        (v) =>
+          v &&
+          typeof v === 'object' &&
+          lowerStr((v as { sku?: unknown }).sku) === sku
+      );
+    if (!directSku && !varSku) return false;
+  }
+  return Boolean(productSlug || productId || sku);
 }
 
 /**
@@ -92,9 +106,20 @@ export async function queryStagedPreviewCatalogFromR2(options: {
         )
       : [];
 
+  const catSlug = normalizedParams.get('category')?.toLowerCase() ?? null;
+  const catId = normalizedParams.get('categoryId') ?? null;
+  const brand = normalizedParams.get('brand')?.toLowerCase() ?? null;
+  const condition = normalizedParams.get('condition')?.toLowerCase() ?? null;
+  const productSlug =
+    normalizedParams.get('productSlug')?.toLowerCase() ?? null;
+  const productId = normalizedParams.get('productId')?.toLowerCase() ?? null;
+  const sku = normalizedParams.get('sku')?.toLowerCase() ?? null;
+  const enc = new TextEncoder();
+
   let items: Record<string, unknown>[];
   if (Array.isArray(raw.products)) {
     items = toProductRecords(raw.products);
+    if (items.length > MAX_PREVIEW_CATALOG_PRODUCTS) return null;
   } else if (
     typeof raw.shardCount === 'number' &&
     Number.isInteger(raw.shardCount) &&
@@ -102,6 +127,8 @@ export async function queryStagedPreviewCatalogFromR2(options: {
     raw.shardCount <= MAX_PREVIEW_CATALOG_SHARDS
   ) {
     items = [];
+    let aggregateBytes = 0;
+    let cumulativeProducts = 0;
     for (let idx = 0; idx < raw.shardCount; idx++) {
       const shardObj = await bucket.get(
         `${basePrefix}/shards/shard-${idx}.json`
@@ -120,15 +147,51 @@ export async function queryStagedPreviewCatalogFromR2(options: {
       ) {
         return null;
       }
-      items.push(...toProductRecords(shardRaw.products));
+      aggregateBytes += enc.encode(
+        JSON.stringify(shardRaw.products)
+      ).byteLength;
+      const shardItems = toProductRecords(shardRaw.products);
+      cumulativeProducts += shardItems.length;
+      if (
+        aggregateBytes > MAX_PREVIEW_CATALOG_AGGREGATE_BYTES ||
+        cumulativeProducts > MAX_PREVIEW_CATALOG_PRODUCTS
+      ) {
+        return null;
+      }
+      if (!isSearch) {
+        const hit = shardItems.find((item) =>
+          matchesSingleProductQuery(
+            item,
+            catSlug,
+            catId,
+            productSlug,
+            productId,
+            sku
+          )
+        );
+        if (hit) {
+          return {
+            merchantId,
+            generation: 1,
+            availabilityGeneration: 1,
+            product: hit,
+          };
+        }
+      } else {
+        items.push(...shardItems);
+      }
+    }
+    if (!isSearch) {
+      return {
+        merchantId,
+        generation: 1,
+        availabilityGeneration: 1,
+        product: null,
+      };
     }
   } else {
     return null;
   }
-  const catSlug = normalizedParams.get('category')?.toLowerCase() ?? null;
-  const catId = normalizedParams.get('categoryId') ?? null;
-  const brand = normalizedParams.get('brand')?.toLowerCase() ?? null;
-  const condition = normalizedParams.get('condition')?.toLowerCase() ?? null;
 
   if (isSearch) {
     const q = normalizedParams.get('q')?.toLowerCase() ?? '';
@@ -201,44 +264,17 @@ export async function queryStagedPreviewCatalogFromR2(options: {
     };
   }
 
-  const productSlug =
-    normalizedParams.get('productSlug')?.toLowerCase() ?? null;
-  const productId = normalizedParams.get('productId')?.toLowerCase() ?? null;
-  const sku = normalizedParams.get('sku')?.toLowerCase() ?? null;
   const found =
-    items.find((item) => {
-      if (!matchesProductQualifiers(item, catSlug, catId, null, null)) {
-        return false;
-      }
-      if (
-        productSlug &&
-        (typeof item.slug !== 'string' ||
-          item.slug.toLowerCase() !== productSlug)
-      ) {
-        return false;
-      }
-      if (
-        productId &&
-        (typeof item.id !== 'string' || item.id.toLowerCase() !== productId)
-      ) {
-        return false;
-      }
-      if (sku) {
-        const directSku =
-          typeof item.sku === 'string' && item.sku.toLowerCase() === sku;
-        const varSku =
-          Array.isArray(item.variants) &&
-          item.variants.some(
-            (v) =>
-              v &&
-              typeof v === 'object' &&
-              typeof (v as { sku?: unknown }).sku === 'string' &&
-              (v as { sku: string }).sku.toLowerCase() === sku
-          );
-        if (!directSku && !varSku) return false;
-      }
-      return Boolean(productSlug || productId || sku);
-    }) ?? null;
+    items.find((item) =>
+      matchesSingleProductQuery(
+        item,
+        catSlug,
+        catId,
+        productSlug,
+        productId,
+        sku
+      )
+    ) ?? null;
 
   return {
     merchantId,

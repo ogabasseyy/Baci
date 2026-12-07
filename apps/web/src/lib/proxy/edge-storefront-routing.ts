@@ -221,13 +221,12 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
 
   if (!edgeEnabled && !lookupFailed) {
     if (!customDomain) return null;
-    const isReversibleEdgePlatform =
-      process.env.STOREFRONT_EDGE_ROUTING_ENABLED === 'true';
+    const hasMerchantEdgeHistory = Boolean(edgeSwitchedAt);
     const legacyRedirect = NextResponse.redirect(
       `https://${customDomain}${pathname}${request.nextUrl.search}`,
-      isReversibleEdgePlatform ? 307 : 301
+      hasMerchantEdgeHistory ? 307 : 301
     );
-    if (isReversibleEdgePlatform) {
+    if (hasMerchantEdgeHistory) {
       legacyRedirect.headers.set('cache-control', 'private, no-store');
     }
     return legacyRedirect;

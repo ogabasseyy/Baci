@@ -26,19 +26,36 @@ describe('edge-storefront-routing', () => {
 
   it('emits reversible 307 redirects with private, no-store when edgeEnabled is true and preserves 301 when false', () => {
     const req = new NextRequest('https://orbit.usebaci.com/products/pro?v=1');
+    process.env.STOREFRONT_EDGE_ROUTING_ENABLED = 'true';
 
+    // Never-edge-enabled merchants preserve permanent 301 custom-domain redirects even when STOREFRONT_EDGE_ROUTING_ENABLED=true
     const legacy = buildReversibleEdgeStorefrontRedirect({
       request: req,
       subdomain: 'orbit',
       pathname: '/products/pro',
       customDomain: 'orbit.example',
       edgeEnabled: false,
+      edgeSwitchedAt: null,
       isMachineOrSitemapPath: false,
     });
     expect(legacy?.status).toBe(301);
+    expect(legacy?.headers.get('cache-control')).toBeNull();
     expect(legacy?.headers.get('location')).toBe(
       'https://orbit.example/products/pro?v=1'
     );
+
+    // Rolled-back merchants with prior edgeSwitchedAt history emit reversible 307 + private, no-store
+    const rolledBack = buildReversibleEdgeStorefrontRedirect({
+      request: req,
+      subdomain: 'orbit',
+      pathname: '/products/pro',
+      customDomain: 'orbit.example',
+      edgeEnabled: false,
+      edgeSwitchedAt: '2026-12-06T00:00:00Z',
+      isMachineOrSitemapPath: false,
+    });
+    expect(rolledBack?.status).toBe(307);
+    expect(rolledBack?.headers.get('cache-control')).toBe('private, no-store');
 
     const edgeCustom = buildReversibleEdgeStorefrontRedirect({
       request: req,

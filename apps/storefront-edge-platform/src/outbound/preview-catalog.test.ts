@@ -115,12 +115,30 @@ describe('queryStagedPreviewCatalogFromR2', () => {
         }),
       ],
     ]);
+    const fetchedKeys: string[] = [];
     const shardedBucket: PreviewCatalogBucketLike = {
       get: async (key) => {
+        fetchedKeys.push(key);
         const val = objects.get(key);
         return val ? { body: new Response(val).body } : null;
       },
     };
+
+    // Single-product lookup stops immediately after the matching shard without downloading subsequent shards
+    const pdpFirstShard = await queryStagedPreviewCatalogFromR2({
+      bucket: shardedBucket,
+      merchantId: MERCHANT_ID,
+      buildDigest: DIGEST,
+      isSearch: false,
+      normalizedParams: new URLSearchParams('productSlug=shard-zero-phone'),
+    });
+    expect((pdpFirstShard?.product as { slug?: string })?.slug).toBe(
+      'shard-zero-phone'
+    );
+    expect(fetchedKeys).toEqual([
+      `${base}/catalog.json`,
+      `${base}/shards/shard-0.json`,
+    ]);
 
     const searchAll = await queryStagedPreviewCatalogFromR2({
       bucket: shardedBucket,
@@ -141,5 +159,47 @@ describe('queryStagedPreviewCatalogFromR2', () => {
     expect((pdpSecondShard?.product as { slug?: string })?.slug).toBe(
       'shard-one-laptop'
     );
+
+    // Fails closed in both search and single-product modes if cumulative products across shards exceed 512
+    objects.set(
+      `${base}/shards/shard-0.json`,
+      JSON.stringify({
+        merchantId: MERCHANT_ID,
+        shardIndex: 0,
+        products: Array.from({ length: 300 }, (_, idx) => ({
+          id: `s0-${idx}`,
+          slug: `s0-${idx}`,
+        })),
+      })
+    );
+    objects.set(
+      `${base}/shards/shard-1.json`,
+      JSON.stringify({
+        merchantId: MERCHANT_ID,
+        shardIndex: 1,
+        products: Array.from({ length: 300 }, (_, idx) => ({
+          id: `s1-${idx}`,
+          slug: `s1-${idx}`,
+        })),
+      })
+    );
+    expect(
+      await queryStagedPreviewCatalogFromR2({
+        bucket: shardedBucket,
+        merchantId: MERCHANT_ID,
+        buildDigest: DIGEST,
+        isSearch: true,
+        normalizedParams: new URLSearchParams(),
+      })
+    ).toBeNull();
+    expect(
+      await queryStagedPreviewCatalogFromR2({
+        bucket: shardedBucket,
+        merchantId: MERCHANT_ID,
+        buildDigest: DIGEST,
+        isSearch: false,
+        normalizedParams: new URLSearchParams('productSlug=s1-5'),
+      })
+    ).toBeNull();
   });
 });

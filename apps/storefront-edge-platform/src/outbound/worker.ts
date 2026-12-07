@@ -160,8 +160,8 @@ export default {
           if (cachedRes) {
             const cachedEnvelope = sanitizePublicCatalogEnvelope(
               await readBoundedResponseJson(cachedRes),
-              isSearch ? 'search' : 'product',
-              { expectedMerchantId: trustedMerchantId }
+              envelopeKind,
+              sanitizeOpts
             );
             const cachedAvailGen =
               typeof cachedEnvelope.availabilityGeneration === 'number'
@@ -209,8 +209,8 @@ export default {
                     cachedEnvelope,
                     overlayRaw
                   ),
-                  isSearch ? 'search' : 'product',
-                  { expectedMerchantId: trustedMerchantId }
+                  envelopeKind,
+                  sanitizeOpts
                 );
                 return jsonResponse(method, overlaid, 200, {
                   'x-baci-edge-cache': 'OVERLAY',

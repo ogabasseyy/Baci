@@ -197,4 +197,31 @@ describe('Ekaette address confirmation', () => {
       loaderSpy.mockRestore();
     }
   });
+
+  it('fails closed with quote_unavailable without calling quotes when the lazy geometry import rejects', async () => {
+    const originalLoad = recoveryPinLoader.loadNigeriaRecoveryPin;
+    const loaderSpy = vi
+      .spyOn(recoveryPinLoader, 'loadNigeriaRecoveryPin')
+      .mockImplementation((signal) =>
+        originalLoad(signal, () => Promise.reject(new Error('chunk load failed')))
+      );
+    try {
+      const fetcher = vi.fn().mockResolvedValueOnce(Response.json({ details }));
+      vi.stubGlobal('fetch', fetcher);
+      const lookup = createEkaetteDeliveryLookup(() => cart);
+      const post = vi.fn();
+      const matchId = await search(lookup, post);
+      vi.mocked(postChatwootBridgeJson).mockResolvedValue({
+        decision: 'confirmed',
+      });
+      await lookup.receive(confirm(matchId), post);
+
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      expect(post).toHaveBeenLastCalledWith(
+        expect.objectContaining({ status: 'quote_unavailable' })
+      );
+    } finally {
+      loaderSpy.mockRestore();
+    }
+  });
 });

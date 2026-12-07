@@ -151,4 +151,35 @@ describe('loadCheckoutShippingQuotes lazy recovery-pin geometry', () => {
       vi.useRealTimers();
     }
   });
+
+  it('falls back to merchant_rates_only=true when the geometry chunk fails to load', async () => {
+    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const originalLoad = recoveryPinLoader.loadNigeriaRecoveryPin;
+    const loaderSpy = vi
+      .spyOn(recoveryPinLoader, 'loadNigeriaRecoveryPin')
+      .mockImplementation((signal) =>
+        originalLoad(signal, () => Promise.reject(new Error('chunk failed')))
+      );
+    try {
+      const state = createState();
+      await loadCheckoutShippingQuotes(receiver, cart, state);
+
+      expect(warnSpy).toHaveBeenCalledWith(
+        'Failed to load Nigeria boundary geometry; falling back to merchant rates only:',
+        expect.any(Error)
+      );
+      expect(global.fetch).toHaveBeenCalledTimes(1);
+      const body = JSON.parse(
+        String(vi.mocked(global.fetch).mock.calls[0]?.[1]?.body)
+      );
+      expect(body.merchant_rates_only).toBe(true);
+      expect(state.setShippingQuotes).toHaveBeenCalledWith([
+        expect.objectContaining({ id: 'road-quote' }),
+      ]);
+      expect(state.setIsLoadingQuotes).toHaveBeenLastCalledWith(false);
+    } finally {
+      loaderSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
 });

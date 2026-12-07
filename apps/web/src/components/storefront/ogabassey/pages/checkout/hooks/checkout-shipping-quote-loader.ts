@@ -141,18 +141,30 @@ export async function loadCheckoutShippingQuotes(
         const lat = requestReceiver.latitude ?? Number.NaN;
         const lng = requestReceiver.longitude ?? Number.NaN;
         if (Number.isFinite(lat) && Number.isFinite(lng)) {
-          const isNigeriaRecoveryPin = await loadNigeriaRecoveryPin(
-            abortController.signal
-          );
-          if (!isLatestRequest()) return;
-          if (didTimeout) {
-            throw new DOMException(
-              'Shipping quote request timed out',
-              'AbortError'
+          try {
+            const isNigeriaRecoveryPin = await loadNigeriaRecoveryPin(
+              abortController.signal
             );
+            if (!isLatestRequest()) return;
+            if (didTimeout) {
+              throw new DOMException(
+                'Shipping quote request timed out',
+                'AbortError'
+              );
+            }
+            if (abortController.signal.aborted) return;
+            merchantRatesOnly = !isNigeriaRecoveryPin(lat, lng);
+          } catch (importError) {
+            if (!isLatestRequest()) return;
+            if (didTimeout || abortController.signal.aborted) {
+              throw importError;
+            }
+            console.warn(
+              'Failed to load Nigeria boundary geometry; falling back to merchant rates only:',
+              importError
+            );
+            merchantRatesOnly = true;
           }
-          if (abortController.signal.aborted) return;
-          merchantRatesOnly = !isNigeriaRecoveryPin(lat, lng);
         } else {
           merchantRatesOnly = true;
         }

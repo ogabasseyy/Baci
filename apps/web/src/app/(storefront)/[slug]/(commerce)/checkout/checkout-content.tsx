@@ -81,8 +81,8 @@ export async function CheckoutContent({
     }
   }
   if (selectTrustedExperienceCheckout(merchant, experience) === 'legacy-demo') {
-    const { NewTemplateCheckoutPage } = await import(
-      '@/components/storefront/new-template'
+    const { CheckoutPage: NewTemplateCheckoutPage } = await import(
+      '@/components/storefront/new-template/checkout-page'
     );
 
     return (

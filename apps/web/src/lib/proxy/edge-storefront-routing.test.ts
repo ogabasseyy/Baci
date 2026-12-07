@@ -130,26 +130,18 @@ describe('edge-storefront-routing', () => {
       const utilReq = new NextRequest(
         `https://orbit.usebaci.com${utilityPath}`
       );
-      expect(
-        buildReversibleEdgeStorefrontRedirect({
-          request: utilReq,
-          subdomain: 'orbit',
-          pathname: utilityPath,
-          customDomain: 'orbit.example',
-          edgeEnabled: true,
-          isMachineOrSitemapPath: false,
-        })
-      ).toBeNull();
-      expect(
-        buildReversibleEdgeStorefrontRedirect({
-          request: utilReq,
-          subdomain: 'orbit',
-          pathname: utilityPath,
-          customDomain: 'orbit.example',
-          edgeEnabled: false,
-          isMachineOrSitemapPath: false,
-        })
-      ).toBeNull();
+      for (const edgeEnabled of [true, false]) {
+        expect(
+          buildReversibleEdgeStorefrontRedirect({
+            request: utilReq,
+            subdomain: 'orbit',
+            pathname: utilityPath,
+            customDomain: 'orbit.example',
+            edgeEnabled,
+            isMachineOrSitemapPath: false,
+          })
+        ).toBeNull();
+      }
     }
 
     expect(
@@ -281,5 +273,23 @@ describe('edge-storefront-routing', () => {
     const recovered = await getEdgeStorefrontRoutingForSlug('orbit');
     expect(recovered.edgeEnabled).toBe(true);
     expect(rpc).toHaveBeenCalledTimes(2);
+
+    // Domain removed before an outage after TTL expiry never reuses the expired cached customDomain
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'outage' } });
+    vi.advanceTimersByTime(60_001);
+    const afterExpiryOutage = await getEdgeStorefrontRoutingForSlug('orbit');
+    expect(afterExpiryOutage.lookupFailed).toBe(true);
+    expect(afterExpiryOutage.customDomain).toBeNull();
+    expect(
+      buildReversibleEdgeStorefrontRedirect({
+        request: req,
+        subdomain: 'orbit',
+        pathname: '/products/pro',
+        customDomain: afterExpiryOutage.customDomain,
+        edgeEnabled: afterExpiryOutage.edgeEnabled,
+        lookupFailed: afterExpiryOutage.lookupFailed,
+        isMachineOrSitemapPath: false,
+      })
+    ).toBeNull();
   });
 });

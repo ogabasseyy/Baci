@@ -78,7 +78,13 @@ CREATE TRIGGER trg_audit_logs_storefront_worker_no_truncate
   FOR EACH STATEMENT
   EXECUTE FUNCTION public.prevent_storefront_worker_audit_log_truncate();
 
+-- Non-owner client roles lose TRUNCATE privilege directly; privileged roles
+-- (`service_role`, table owner) are still blocked at execution time by the
+-- `BEFORE TRUNCATE` trigger above unless an explicit audited owner migration
+-- archives rows while preserving `storefront_worker` deployment audit records.
 REVOKE TRUNCATE ON TABLE public.audit_logs FROM PUBLIC, anon, authenticated;
+COMMENT ON FUNCTION public.prevent_storefront_worker_audit_log_truncate() IS
+  'Blocks TRUNCATE on public.audit_logs across all roles (including service_role and owner) so append-only storefront_worker_* evidence cannot be wiped without an audited owner migration.';
 
 CREATE OR REPLACE FUNCTION public.resolve_storefront_edge_routing(
   p_slug text

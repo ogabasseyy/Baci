@@ -63,19 +63,42 @@ describe('request-overrides (frozen inventory request & query parity)', () => {
       })
     ).toBe(true);
 
+    const validJwt = 'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
     const authHeaderCreds = extractOriginForwardedCredentials(
-      new Headers({ authorization: 'Bearer supa-jwt' })
+      new Headers({ authorization: validJwt })
     );
+    expect(authHeaderCreds.authorizationHeader).toBe(validJwt);
     expect(
       shouldOverrideUserWorkerToOrigin({
         method: 'GET',
         normPath: '/',
         segments: [],
-        headers: new Headers({ authorization: 'Bearer supa-jwt' }),
+        headers: new Headers({ authorization: validJwt }),
         isPreview: false,
         credentials: authHeaderCreds,
       })
     ).toBe(true);
+
+    // Forged non-JWT or non-Bearer Authorization headers are dropped and do not trigger origin auth session override
+    const forgedCreds = extractOriginForwardedCredentials(
+      new Headers({
+        authorization: 'Bearer forged-opaque-string',
+        'x-supabase-auth-token': 'not-a-jwt',
+      })
+    );
+    expect(forgedCreds.authorizationHeader).toBeNull();
+    expect(forgedCreds.supabaseAuthTokenHeader).toBeNull();
+    expect(forgedCreds.hasAuthSession).toBe(false);
+    expect(
+      shouldOverrideUserWorkerToOrigin({
+        method: 'GET',
+        normPath: '/',
+        segments: [],
+        headers: new Headers({ authorization: 'Basic dXNlcjpwYXNz' }),
+        isPreview: false,
+        credentials: forgedCreds,
+      })
+    ).toBe(false);
 
     // Never overrides internal /_baci/catalog or preview hosts
     expect(

@@ -65,9 +65,11 @@ const DEFAULT_DISABLED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   edgeSwitchedAt: null,
 });
 
-// subdomain-routing.ts merges getCustomDomainForSlug(subdomain) with this state:
-// when customDomain is known on transient RPC failure, buildReversibleEdgeStorefrontRedirect
-// emits a temporary 307; when customDomain is null, <slug>.usebaci.com serves directly.
+// Never carry forward an expired cached customDomain onto LOOKUP_FAILED_STATE:
+// `subdomain-routing.ts` merges live `getCustomDomainForSlug(subdomain)` (which is
+// actively invalidated on domain removal/change), so a removed domain serves
+// `<slug>.usebaci.com` directly during a 5s RPC outage instead of 307-redirecting
+// to a stale or released hostname.
 const LOOKUP_FAILED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   edgeEnabled: false,
   customDomain: null,
@@ -124,17 +126,13 @@ export async function getEdgeStorefrontRoutingForSlug(
       : value;
 
   return await edgeRoutingInFlight.run(`${slug}:${epochAtStart}`, async () => {
-    const staleDomain = cached?.value.customDomain ?? null;
-    const failureState: EdgeStorefrontRoutingState = staleDomain
-      ? { ...LOOKUP_FAILED_STATE, customDomain: staleDomain }
-      : LOOKUP_FAILED_STATE;
     try {
       const { data, error } = await createPublicClient({
         clientInfo: 'baci-edge-routing-resolver',
       }).rpc('resolve_storefront_edge_routing', { p_slug: slug });
 
       if (error) {
-        return cacheIfCurrent(failureState, EDGE_ROUTING_FAILURE_TTL_MS);
+        return cacheIfCurrent(LOOKUP_FAILED_STATE, EDGE_ROUTING_FAILURE_TTL_MS);
       }
 
       const row = Array.isArray(data) ? data[0] : data;
@@ -159,7 +157,7 @@ export async function getEdgeStorefrontRoutingForSlug(
 
       return cacheIfCurrent(value, EDGE_ROUTING_CACHE_TTL_MS);
     } catch {
-      return cacheIfCurrent(failureState, EDGE_ROUTING_FAILURE_TTL_MS);
+      return cacheIfCurrent(LOOKUP_FAILED_STATE, EDGE_ROUTING_FAILURE_TTL_MS);
     }
   });
 }

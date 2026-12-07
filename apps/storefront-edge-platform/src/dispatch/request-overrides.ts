@@ -84,10 +84,21 @@ export interface OriginForwardedCredentials {
   hasAuthSession: boolean;
 }
 
-function sanitizeSingleHeaderValue(raw: string | null): string | null {
+const COMPACT_JWS_RE =
+  /^[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}$/;
+const BEARER_JWS_RE =
+  /^Bearer\s+([A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,})$/i;
+
+function extractValidatedBearerJwtHeader(raw: string | null): string | null {
+  if (!raw || raw.length > 8_192 || /[\r\n\0]/.test(raw)) return null;
+  const match = BEARER_JWS_RE.exec(raw.trim());
+  return match?.[1] ? `Bearer ${match[1]}` : null;
+}
+
+function extractValidatedCompactJwt(raw: string | null): string | null {
   if (!raw || raw.length > 8_192 || /[\r\n\0]/.test(raw)) return null;
   const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : null;
+  return COMPACT_JWS_RE.test(trimmed) ? trimmed : null;
 }
 
 export function extractOriginForwardedCredentials(
@@ -116,10 +127,12 @@ export function extractOriginForwardedCredentials(
     }
   }
 
-  const authorizationHeader = sanitizeSingleHeaderValue(
+  // Only forward syntactically valid 3-part compact JWS/JWT bearer tokens; origin Supabase
+  // middleware cryptographically verifies the JWT signature and expiry before trusting identity.
+  const authorizationHeader = extractValidatedBearerJwtHeader(
     headers.get('authorization')
   );
-  const supabaseAuthTokenHeader = sanitizeSingleHeaderValue(
+  const supabaseAuthTokenHeader = extractValidatedCompactJwt(
     headers.get('x-supabase-auth-token')
   );
 

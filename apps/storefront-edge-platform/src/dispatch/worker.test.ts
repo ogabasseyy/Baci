@@ -214,12 +214,14 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         proxiedUrl: 'https://orbit-gadgets.usebaci.com/',
         cookie: '__prerender_bypass=draft-tok',
       });
+      const sampleJwt =
+        'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
       const authShopperRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/products/orbit-pro',
         {
           headers: {
             cookie: 'sb-proj-auth-token=jwt-tok; tracking=1',
-            authorization: 'Bearer supa-jwt',
+            authorization: sampleJwt,
           },
         }
       );
@@ -229,7 +231,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(await authShopperRes.json()).toMatchObject({
         proxiedUrl: 'https://orbit-gadgets.usebaci.com/products/orbit-pro',
         cookie: 'sb-proj-auth-token=jwt-tok',
-        auth: 'Bearer supa-jwt',
+        auth: sampleJwt,
       });
       const rscFlightRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/products/orbit-pro',

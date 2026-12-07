@@ -1,3 +1,69 @@
+export async function preparePromotionRollbackSnapshot(options: {
+  slugKey: string;
+  effectiveDomains: readonly string[];
+  previousR2Domain: string | null;
+  previousR2Domains: readonly string[];
+  pendingSupersededDomains: readonly string[];
+  getR2Object?: (key: string) => Promise<Uint8Array | null>;
+  putR2Object: (
+    key: string,
+    bytes: Uint8Array,
+    contentType: string
+  ) => Promise<void>;
+  deleteR2Object?: (key: string) => Promise<void>;
+}): Promise<() => Promise<void>> {
+  const { getR2Object, putR2Object, deleteR2Object } = options;
+  if (
+    options.effectiveDomains.length > 0 &&
+    (!getR2Object || !deleteR2Object)
+  ) {
+    throw new Error('WFP_DOMAIN_ROLLBACK_SNAPSHOT_REQUIRED');
+  }
+  const effectiveSet = new Set(options.effectiveDomains);
+  const hasSupersededDomain = [
+    ...(options.previousR2Domain ? [options.previousR2Domain] : []),
+    ...options.previousR2Domains,
+    ...options.pendingSupersededDomains,
+  ].some((d) => Boolean(d) && !effectiveSet.has(d));
+  if (hasSupersededDomain && !deleteR2Object) {
+    throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
+  }
+  const priorSnapshots = new Map<string, Uint8Array | null>();
+  if (getR2Object) {
+    for (const dom of [
+      ...options.effectiveDomains,
+      ...(options.previousR2Domain ? [options.previousR2Domain] : []),
+      ...options.previousR2Domains,
+      ...options.pendingSupersededDomains,
+    ]) {
+      if (!dom) continue;
+      const domKey = `routing/domains/${dom}.json`;
+      if (!priorSnapshots.has(domKey)) {
+        priorSnapshots.set(domKey, await getR2Object(domKey));
+      }
+    }
+    priorSnapshots.set(options.slugKey, await getR2Object(options.slugKey));
+  }
+  return async () => {
+    if (!getR2Object) return;
+    let failedCount = 0;
+    for (const [key, prior] of priorSnapshots) {
+      try {
+        if (prior !== null) {
+          await putR2Object(key, prior, 'application/json; charset=utf-8');
+        } else if (deleteR2Object) {
+          await deleteR2Object(key);
+        }
+      } catch {
+        failedCount++;
+      }
+    }
+    if (failedCount > 0) {
+      throw new Error('WFP_ROUTING_ROLLBACK_INCOMPLETE');
+    }
+  };
+}
+
 export interface ActivatePromotedRoutingDescriptorsOptions {
   slugKey: string;
   effectiveDomain: string | null;

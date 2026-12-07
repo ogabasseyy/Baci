@@ -11,7 +11,10 @@ import {
   type WfpDeployResult,
 } from './wfp-deployer';
 import { stageWfpPreviewCatalogSnapshot } from './wfp-preview-catalog-stage';
-import { activatePromotedRoutingDescriptors } from './wfp-routing-activation';
+import {
+  activatePromotedRoutingDescriptors,
+  preparePromotionRollbackSnapshot,
+} from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 import { retirePublishedRoutingDescriptors } from './wfp-routing-retirement';
 
@@ -112,6 +115,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       });
       let previewOrigin = '';
       let routingKey = '';
+      let priorPreviewBytes: Uint8Array | null | undefined;
       const deployed = await deployStorefrontWorkerToWfp({
         accountId: deps.accountId,
         environment: 'preview',
@@ -126,6 +130,18 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         fetchImpl: deps.fetchImpl,
         uploadReleaseAsset: deps.putR2Object,
         declaredAssets: input.declaredAssets,
+        rollbackAfterAuditFailure: async () => {
+          if (!routingKey || priorPreviewBytes === undefined) return;
+          if (priorPreviewBytes !== null) {
+            await deps.putR2Object(
+              routingKey,
+              priorPreviewBytes,
+              'application/json; charset=utf-8'
+            );
+          } else if (deps.deleteR2Object) {
+            await deps.deleteR2Object(routingKey);
+          }
+        },
         afterUploadBeforeAudit: async (res) => {
           await stageWfpPreviewCatalogSnapshot({
             merchantId: input.merchantId,
@@ -139,6 +155,9 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
           );
           previewOrigin = `https://${previewLabel}.${previewDomain}`;
           routingKey = `routing/previews/hosts/${previewLabel}.json`;
+          if (deps.getR2Object) {
+            priorPreviewBytes = await deps.getR2Object(routingKey);
+          }
           await writeJsonObject(routingKey, {
             merchantId: input.merchantId,
             merchantSlug: input.merchantSlug,
@@ -194,15 +213,16 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         getR2Object: deps.getR2Object,
         supabase: input.supabase,
       });
-      const effectiveSet = new Set(effectiveDomains);
-      const hasSupersededDomain = [
-        ...(previousR2Domain ? [previousR2Domain] : []),
-        ...previousR2Domains,
-        ...pendingSupersededDomains,
-      ].some((d) => Boolean(d) && !effectiveSet.has(d));
-      if (hasSupersededDomain && !deps.deleteR2Object) {
-        throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
-      }
+      const rollbackPromotion = await preparePromotionRollbackSnapshot({
+        slugKey,
+        effectiveDomains,
+        previousR2Domain,
+        previousR2Domains,
+        pendingSupersededDomains,
+        getR2Object: deps.getR2Object,
+        putR2Object: deps.putR2Object,
+        deleteR2Object: deps.deleteR2Object,
+      });
 
       const routingKeys: string[] = [];
       const deployed = await deployStorefrontWorkerToWfp({
@@ -219,6 +239,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         fetchImpl: deps.fetchImpl,
         uploadReleaseAsset: deps.putR2Object,
         declaredAssets: input.declaredAssets,
+        rollbackAfterAuditFailure: rollbackPromotion,
         afterUploadBeforeAudit: async (res) => {
           const placed = await activatePromotedRoutingDescriptors({
             slugKey,

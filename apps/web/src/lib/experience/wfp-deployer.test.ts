@@ -281,5 +281,27 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         requiresJanitorReconciliation: true,
       }),
     });
+
+    // Retries post-activation success audit once and invokes rollbackAfterAuditFailure if both attempts fail
+    const rollbackSpy = vi.fn(async () => {});
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: failingAuditSupabase,
+        fetchImpl: (async () =>
+          Response.json({ success: true, result: {} })) as typeof fetch,
+        uploadReleaseAsset: async () => {},
+        afterUploadBeforeAudit: async () => {},
+        rollbackAfterAuditFailure: rollbackSpy,
+      })
+    ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
+    expect(rollbackSpy).toHaveBeenCalledTimes(1);
   });
 });

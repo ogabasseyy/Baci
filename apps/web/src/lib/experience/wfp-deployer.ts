@@ -53,6 +53,7 @@ export interface WfpDeployRequest {
     contentType: string;
   }>;
   afterUploadBeforeAudit?: (result: WfpDeployResult) => Promise<void>;
+  rollbackAfterAuditFailure?: (result: WfpDeployResult) => Promise<void>;
 }
 
 export interface WfpDeployResult {
@@ -294,8 +295,14 @@ export async function deployStorefrontWorkerToWfp(
     }
   }
 
-  const auditInsert = await writeAudit('success');
+  let auditInsert = await writeAudit('success');
   if (auditInsert.error) {
+    auditInsert = await writeAudit('success');
+  }
+  if (auditInsert.error) {
+    await input
+      .rollbackAfterAuditFailure?.(deployResult)
+      .catch(() => undefined);
     throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
   }
 

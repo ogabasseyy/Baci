@@ -1,9 +1,7 @@
 'use client';
 
 import { type RefObject, useEffect } from 'react';
-
-export const MODAL_FOCUSABLE_SELECTOR =
-  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+import { MODAL_FOCUSABLE_SELECTOR } from './modal-focusable-selector';
 
 interface CheckoutModalRecoveryTrapProps {
   containerRef: RefObject<HTMLElement | null>;

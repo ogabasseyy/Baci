@@ -1,10 +1,8 @@
 'use client';
 
 import { type ReactNode, type RefObject, useEffect, useRef } from 'react';
-import {
-  CheckoutModalRecoveryTrap,
-  MODAL_FOCUSABLE_SELECTOR,
-} from './CheckoutModalRecoveryTrap';
+import { CheckoutModalRecoveryTrap } from './CheckoutModalRecoveryTrap';
+import { MODAL_FOCUSABLE_SELECTOR } from './modal-focusable-selector';
 
 interface CheckoutDeferredModalFocusHostProps {
   children: ReactNode;

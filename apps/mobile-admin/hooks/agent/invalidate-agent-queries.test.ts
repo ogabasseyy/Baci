@@ -18,6 +18,8 @@ describe('invalidate-agent-queries', () => {
       'orders',
       'order-counts',
       'dashboard-stats',
+      'revenue-chart',
+      'top-products',
       'products',
       'product',
       'inventory-stats',

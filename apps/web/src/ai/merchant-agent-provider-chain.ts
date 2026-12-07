@@ -8,7 +8,7 @@ import { OPENAI_API_BASE_URL } from '@/app/api/chat/ogabassey-openai-failover-fe
 import {
   getMerchantAgentOpenAiFallbackModel,
   getMerchantAgentOpenAiModel,
-} from '@/env';
+} from '@/lib/merchant-agent/env-config';
 
 export interface MerchantAgentProviderEntry {
   name: string;

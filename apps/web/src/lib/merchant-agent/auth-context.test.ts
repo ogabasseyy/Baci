@@ -19,7 +19,7 @@ const {
   checkRateLimitMock: vi.fn(),
 }));
 
-vi.mock('@/env', () => ({
+vi.mock('./env-config', () => ({
   isMerchantAgentPilotMerchantAllowed: isPilotAllowedMock,
   getMerchantAgentRpcSecret: getRpcSecretMock,
 }));

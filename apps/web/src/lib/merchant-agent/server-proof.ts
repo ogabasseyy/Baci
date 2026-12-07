@@ -1,5 +1,5 @@
 import { createHash, createHmac, randomUUID } from 'node:crypto';
-import { getMerchantAgentRpcSecret } from '@/env';
+import { getMerchantAgentRpcSecret } from './env-config';
 
 const PROOF_VERSION = 'merchant-agent-rpc-proof:v1' as const;
 const PROOF_SCOPE = 'merchant_agent_phase1' as const;

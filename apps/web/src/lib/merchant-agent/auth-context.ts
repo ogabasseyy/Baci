@@ -1,10 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
-  getMerchantAgentRpcSecret,
-  isMerchantAgentPilotMerchantAllowed,
-} from '@/env';
-import {
   authenticateApiRequest,
   getBearerTokenFromRequest,
   type UserAccess,
@@ -15,6 +11,10 @@ import {
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
 import { checkMerchantAgentRateLimit } from '@/lib/rate-limit';
+import {
+  getMerchantAgentRpcSecret,
+  isMerchantAgentPilotMerchantAllowed,
+} from './env-config';
 
 export interface MerchantAgentMerchantMeta {
   currency: string;

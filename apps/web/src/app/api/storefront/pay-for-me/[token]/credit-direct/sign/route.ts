@@ -81,20 +81,39 @@ export async function POST(
         p_merchant_slug: merchantSlug,
         p_token: parsedToken.data,
         p_session_id: sessionId,
+        p_payer_email: payerEmail,
       }
     );
 
     if (issueError) {
+      if (
+        issueError.message?.includes('credit_direct_session_owner_mismatch')
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'A Credit Direct application is already in progress for this order using a different email address.',
+            code: 'CREDIT_DIRECT_IN_PROGRESS',
+          },
+          { status: 409 }
+        );
+      }
       const mapped = resolveCreditDirectRpcError(issueError.message);
       return NextResponse.json(mapped.body, { status: mapped.status });
     }
 
     const issued = Array.isArray(issuedRows) ? issuedRows[0] : issuedRows;
+    const isResumed = issued?.resumed === true;
+    const activeSessionId =
+      typeof issued?.active_session_id === 'string' &&
+      issued.active_session_id.trim()
+        ? issued.active_session_id.trim()
+        : sessionId;
     if (
       !issued ||
-      typeof issued.checkout_token !== 'string' ||
       typeof issued.order_id !== 'string' ||
-      typeof issued.merchant_id !== 'string'
+      typeof issued.merchant_id !== 'string' ||
+      (!isResumed && typeof issued.checkout_token !== 'string')
     ) {
       return NextResponse.json(
         { error: 'Failed to initialize Credit Direct checkout' },
@@ -123,36 +142,39 @@ export async function POST(
     }
 
     const signature = signTransaction(
-      sessionId,
+      activeSessionId,
       payerEmail,
       signedAmount,
       privateKey
     );
 
-    const { error: sessionError } = await supabase.rpc(
-      'set_credit_direct_session',
-      {
-        p_checkout_token: issued.checkout_token,
-        p_order_id: issued.order_id,
-        p_merchant_id: issued.merchant_id,
-        p_session_id: sessionId,
-        p_signed_amount: signedAmount,
-      }
-    );
+    if (!isResumed) {
+      const { error: sessionError } = await supabase.rpc(
+        'set_credit_direct_session',
+        {
+          p_checkout_token: issued.checkout_token,
+          p_order_id: issued.order_id,
+          p_merchant_id: issued.merchant_id,
+          p_session_id: activeSessionId,
+          p_signed_amount: signedAmount,
+        }
+      );
 
-    if (sessionError) {
-      const mapped = resolveCreditDirectRpcError(sessionError.message);
-      return NextResponse.json(mapped.body, { status: mapped.status });
+      if (sessionError) {
+        const mapped = resolveCreditDirectRpcError(sessionError.message);
+        return NextResponse.json(mapped.body, { status: mapped.status });
+      }
     }
 
     return NextResponse.json(
       {
         signature,
         publicKey,
-        sessionId,
+        sessionId: activeSessionId,
         isLive: isLiveMode(),
         amount: signedAmount,
         orderId: issued.order_id,
+        ...(isResumed ? { resumed: true } : {}),
       },
       { headers: { 'Cache-Control': 'private, no-store' } }
     );

@@ -58,6 +58,40 @@ export class PayForMeCryptoAddressPendingError extends Error {
   }
 }
 
+export class PayForMeCryptoSessionFailedError extends Error {
+  readonly reference: string;
+  readonly terminalStatus: 'failed' | 'abandoned' | 'reversed';
+
+  constructor(
+    reference: string,
+    terminalStatus: 'failed' | 'abandoned' | 'reversed' = 'failed'
+  ) {
+    super(
+      'That crypto payment session expired or failed. Please try again or choose another payment method.'
+    );
+    this.name = 'PayForMeCryptoSessionFailedError';
+    this.reference = reference;
+    this.terminalStatus = terminalStatus;
+  }
+}
+
+const TERMINAL_JUICYWAY_STATUSES = new Set([
+  'failed',
+  'cancelled',
+  'canceled',
+  'expired',
+  'reversed',
+]);
+
+function resolveTerminalJuicywayStatus(
+  status: string | undefined
+): 'failed' | 'reversed' | null {
+  if (typeof status !== 'string') return null;
+  const normalized = status.trim().toLowerCase();
+  if (!TERMINAL_JUICYWAY_STATUSES.has(normalized)) return null;
+  return normalized === 'reversed' ? 'reversed' : 'failed';
+}
+
 export async function initializePayForMeJuicyway(params: {
   context: PayForMePaymentContext;
   input: PayForMeInitializeInput;
@@ -94,6 +128,7 @@ export async function initializePayForMeJuicyway(params: {
   let payment:
     | {
         id?: string;
+        status?: string;
         amount?: number;
         currency?: string;
         payment_method?: Parameters<typeof extractCryptoAddress>[0];
@@ -111,11 +146,20 @@ export async function initializePayForMeJuicyway(params: {
     platformFee = existingSession.platform_fee;
     merchantAmount = existingSession.merchant_amount;
 
-    // Poll immediately on retry in case Juicyway already assigned the address.
+    // Poll immediately on retry in case Juicyway already assigned the address
+    // or terminated the session.
     const immediate = await getPaymentSession(sessionId);
     if (immediate.success) {
       payment = immediate.data.payment;
       extracted = extractCryptoAddress(payment?.payment_method);
+      if (!extracted?.address) {
+        const terminal = resolveTerminalJuicywayStatus(
+          payment?.status ?? immediate.data.status
+        );
+        if (terminal) {
+          throw new PayForMeCryptoSessionFailedError(activeReference, terminal);
+        }
+      }
     }
   } else {
     cryptoChain = (input.crypto_chain ?? 'TRX') as JuicywayCryptoChain;
@@ -240,6 +284,12 @@ export async function initializePayForMeJuicyway(params: {
         payment = polled.data.payment;
         extracted = extractCryptoAddress(payment?.payment_method);
         if (extracted?.address) break;
+        const terminal = resolveTerminalJuicywayStatus(
+          payment?.status ?? polled.data.status
+        );
+        if (terminal) {
+          throw new PayForMeCryptoSessionFailedError(activeReference, terminal);
+        }
       }
     }
   }

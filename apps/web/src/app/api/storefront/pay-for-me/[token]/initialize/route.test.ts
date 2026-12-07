@@ -5,6 +5,7 @@ const mockCheckCsrfProtection = vi.fn();
 const rpcMock = vi.fn();
 const paystackMock = vi.fn();
 const verifyGatewayPaymentMock = vi.fn();
+const juicywayInitMock = vi.fn();
 vi.mock('next/headers', () => ({
   cookies: vi.fn().mockResolvedValue({}),
 }));
@@ -15,6 +16,14 @@ vi.mock('@/app/api/payments/verify/verify-gateway-payment', () => ({
   verifyGatewayPayment: (...args: unknown[]) =>
     verifyGatewayPaymentMock(...args),
 }));
+vi.mock('./pay-for-me-juicyway-init', async (importOriginal) => {
+  const actual = (await importOriginal()) as Record<string, unknown>;
+  return {
+    ...actual,
+    initializePayForMeJuicyway: (...args: unknown[]) =>
+      juicywayInitMock(...args),
+  };
+});
 vi.mock('@/env', () => ({
   getSupabaseServiceRoleKey: () => 'test-secret-0123456789abcdef',
 }));
@@ -32,6 +41,7 @@ vi.mock('./pay-for-me-gateway-init', async (importOriginal) => {
   };
 });
 
+import { PayForMeCryptoSessionFailedError } from './pay-for-me-juicyway-init';
 import { POST } from './route';
 
 const VALID_TOKEN = 'pfm_0123456789abcdef0123456789abcdef';
@@ -739,6 +749,85 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       expect.objectContaining({
         p_token: VALID_TOKEN,
         p_gateway_reference: 'BAC-DEAD1',
+        p_terminal_status: 'failed',
+      })
+    );
+  });
+
+  it('retires a terminal Juicyway session via mark_pay_for_me_payment_failed and returns 409 CRYPTO_SESSION_FAILED', async () => {
+    rpcMock
+      .mockResolvedValueOnce({
+        data: [
+          {
+            order_id: 'ord-1',
+            order_number: 'ORD-1001',
+            merchant_id: 'mer-1',
+            merchant_slug: 'ogabassey',
+            merchant_business_name: 'Ogabassey',
+            paystack_subaccount_code: 'ACCT_123',
+            currency: 'NGN',
+            outstanding_balance: 150000,
+            retained_shipping_kobo: 0,
+            payment_status: 'pending',
+            shipping_status: 'pending',
+            payment_method: 'payforme',
+            is_expired: false,
+            is_cancelled: false,
+            oxygen_claimed: false,
+            has_gateway_attempt: true,
+            pending_juicyway_session: {
+              reference: 'JW-TERM-1',
+              session_id: 'jw-term-sess',
+              chain: 'TRX',
+              currency: 'USDT',
+              expected_session_amount: 10000,
+              expected_session_currency: 'USDT',
+              platform_fee: 0,
+              merchant_amount: 150000,
+            },
+            paystack_enabled: true,
+            korapay_enabled: false,
+            wallet_paystack_dva_enabled: true,
+            juicyway_enabled: true,
+            items: [],
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: true, error: null });
+
+    juicywayInitMock.mockRejectedValueOnce(
+      new PayForMeCryptoSessionFailedError('JW-TERM-1', 'failed')
+    );
+
+    const res = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'juicyway',
+            crypto_chain: 'TRX',
+            crypto_currency: 'USDT',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      code: 'CRYPTO_SESSION_FAILED',
+    });
+    expect(rpcMock).toHaveBeenCalledWith(
+      'mark_pay_for_me_payment_failed',
+      expect.objectContaining({
+        p_token: VALID_TOKEN,
+        p_gateway_reference: 'JW-TERM-1',
         p_terminal_status: 'failed',
       })
     );

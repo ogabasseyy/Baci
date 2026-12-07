@@ -27,9 +27,11 @@ interface DvaClaimRow {
   expires_at?: string | null;
   customer_code?: string | null;
   payer_email?: string | null;
+  started_at?: string | null;
 }
 
 const DVA_PROVISIONING_TIMEOUT_MS = 45_000;
+const DVA_INDETERMINATE_SETTLE_WINDOW_MS = 2 * 60 * 1000;
 
 function errorJson(error: string, code: string, status = 400) {
   return NextResponse.json({ error, code }, { status });
@@ -65,6 +67,7 @@ async function callDvaClaimRpc(params: {
   customerCode?: string | null;
   payerEmail?: string | null;
   markIndeterminate?: boolean;
+  clearIndeterminate?: boolean;
 }): Promise<{ row: DvaClaimRow | null; error: { message?: string } | null }> {
   const proof = createPayForMeDvaClaimProof(
     {
@@ -89,6 +92,7 @@ async function callDvaClaimRpc(params: {
         ? { p_payer_email: params.payerEmail }
         : {}),
       ...(params.markIndeterminate ? { p_mark_indeterminate: true } : {}),
+      ...(params.clearIndeterminate ? { p_clear_indeterminate: true } : {}),
     }
   );
   const row = (Array.isArray(data) ? data[0] : data) as DvaClaimRow | null;
@@ -235,8 +239,17 @@ async function reconcileIndeterminateDva(params: {
   secret: string;
   customerCode: string | null | undefined;
   payerEmail: string;
+  startedAt: string | null | undefined;
 }): Promise<NextResponse> {
   const code = params.customerCode?.trim();
+  const startedMs = params.startedAt
+    ? Date.parse(params.startedAt)
+    : Number.NaN;
+  const settleWindowElapsed =
+    Number.isFinite(startedMs) &&
+    Date.now() - startedMs >= DVA_INDETERMINATE_SETTLE_WINDOW_MS;
+  let authoritativeEmpty = !code;
+
   if (code?.startsWith('CUS_')) {
     try {
       const accounts = await getDedicatedAccounts(code);
@@ -273,6 +286,7 @@ async function reconcileIndeterminateDva(params: {
             releaseOnFailure: false,
           });
         }
+        authoritativeEmpty = true;
       }
     } catch (err) {
       logger.warn({
@@ -280,6 +294,29 @@ async function reconcileIndeterminateDva(params: {
         orderId: params.context.order_id,
         error: err instanceof Error ? err.message : String(err),
       });
+    }
+  }
+
+  if (authoritativeEmpty && settleWindowElapsed) {
+    try {
+      const { row: clearRow } = await callDvaClaimRpc({
+        supabase: params.supabase,
+        merchantSlug: params.merchantSlug,
+        token: params.token,
+        claimId: params.claimId,
+        release: true,
+        secret: params.secret,
+        clearIndeterminate: true,
+      });
+      if (clearRow?.status === 'cleared') {
+        return errorJson(
+          'The previous bank transfer attempt did not complete. Your order has been unlocked — please try again or choose another payment method.',
+          'DVA_PROVISIONING_CLEARED',
+          503
+        );
+      }
+    } catch {
+      // Keep fence intact if clearing fails.
     }
   }
 
@@ -388,6 +425,7 @@ export async function handlePayForMeDvaInitialization(params: {
         secret,
         customerCode: row.customer_code,
         payerEmail: row.payer_email || input.payer_email,
+        startedAt: row.started_at,
       });
     }
     if (row.status === 'claimed') {

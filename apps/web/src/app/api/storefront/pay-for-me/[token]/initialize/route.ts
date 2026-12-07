@@ -5,7 +5,10 @@ import { getSupabaseServiceRoleKey } from '@/env';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { generatePaymentReference as generateJuicywayReference } from '@/lib/juicyway';
 import { logger } from '@/lib/logger';
-import { createPayForMeTxProof } from '@/lib/payments/pay-for-me-tx-proof';
+import {
+  createPayForMeFailProof,
+  createPayForMeTxProof,
+} from '@/lib/payments/pay-for-me-tx-proof';
 import { resolveChargeCurrency } from '@/lib/payments/resolve-charge-currency';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createClient } from '@/lib/supabase/server';
@@ -31,6 +34,7 @@ import {
 import {
   initializePayForMeJuicyway,
   PayForMeCryptoAddressPendingError,
+  PayForMeCryptoSessionFailedError,
   resolvePublicClientIp,
 } from './pay-for-me-juicyway-init';
 
@@ -268,6 +272,33 @@ export async function POST(
           },
         });
       } catch (err) {
+        if (err instanceof PayForMeCryptoSessionFailedError) {
+          const failProof = createPayForMeFailProof(
+            {
+              token: parsedToken.data,
+              gatewayReference: err.reference,
+              terminalStatus: err.terminalStatus,
+            },
+            { secret: getSupabaseServiceRoleKey() }
+          );
+          const { data: retired, error: failError } = await supabase.rpc(
+            'mark_pay_for_me_payment_failed',
+            {
+              p_token: parsedToken.data,
+              p_gateway_reference: err.reference,
+              p_terminal_status: err.terminalStatus,
+              p_proof: failProof,
+            }
+          );
+          if (!failError && retired === true) {
+            return errorJson(err.message, 'CRYPTO_SESSION_FAILED', 409);
+          }
+          return errorJson(
+            'Crypto wallet address is taking longer than expected. Please try again or choose another payment method.',
+            'CRYPTO_ADDRESS_PENDING',
+            503
+          );
+        }
         if (earlyTxRef.error) {
           logger.error({
             message: 'Failed to record pending Juicyway Pay for Me session',

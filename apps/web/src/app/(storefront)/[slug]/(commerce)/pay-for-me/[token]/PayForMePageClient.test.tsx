@@ -201,7 +201,7 @@ describe('PayForMePageClient', () => {
     ).toBeInTheDocument();
   });
 
-  it('does not offer a second Credit Direct session when bnpl_pending is already active', () => {
+  it('keeps only Credit Direct resumable when bnpl_pending is active and hides competing rails', () => {
     render(
       <PayForMePageClient
         initialData={{
@@ -214,13 +214,9 @@ describe('PayForMePageClient', () => {
     );
 
     expect(
-      screen.getByText(
-        /Credit Direct installment application is already in progress/i
-      )
+      screen.getByRole('button', { name: /Continue with Credit Direct/i })
     ).toBeInTheDocument();
-    expect(
-      screen.queryByRole('button', { name: /Continue with Credit Direct/i })
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(/Pay with Card/i)).not.toBeInTheDocument();
   });
 
   it('keeps Juicyway Crypto selectable when a pending Juicyway session is awaiting its address', () => {

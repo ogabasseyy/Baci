@@ -229,6 +229,7 @@ export function usePayForMePayment({
         onError: (msg) => {
           setErrorMessage(msg);
           setIsSubmitting(false);
+          void refreshRequestState();
         },
       });
       return;
@@ -274,6 +275,7 @@ export function usePayForMePayment({
         error instanceof Error ? error.message : 'Payment initialization failed'
       );
       setIsSubmitting(false);
+      void refreshRequestState();
     }
   };
 

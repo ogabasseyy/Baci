@@ -18,7 +18,7 @@ vi.mock('@/lib/agentic/paystack', () => ({
 }));
 
 vi.mock('@/lib/paystack', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/paystack')>();
+  const actual = (await importOriginal()) as Record<string, unknown>;
   return {
     ...actual,
     getDedicatedAccounts: (...args: unknown[]) =>
@@ -321,6 +321,53 @@ describe('handlePayForMeDvaInitialization', () => {
       success: true,
       dva: { account_number: '3333333333' },
     });
+  });
+
+  it('retires an indeterminate fence after the 2-minute settle window when Paystack authoritatively reports no matching DVA', async () => {
+    const staleStartedAt = new Date(Date.now() - 3 * 60 * 1000).toISOString();
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [
+          {
+            status: 'indeterminate',
+            customer_code: 'CUS_test123',
+            payer_email: 'tunde@example.com',
+            started_at: staleStartedAt,
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: [{ status: 'cleared' }],
+        error: null,
+      });
+    getDedicatedAccountsMock.mockResolvedValueOnce({
+      success: true,
+      data: [],
+    });
+
+    const res = await handlePayForMeDvaInitialization({
+      supabase: { rpc },
+      merchantSlug: 'ogabassey',
+      token: VALID_TOKEN,
+      context: baseContext,
+      input: baseInput,
+      pollDelayMs: 1,
+    });
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      code: 'DVA_PROVISIONING_CLEARED',
+    });
+    expect(rpc).toHaveBeenNthCalledWith(
+      2,
+      'claim_pay_for_me_dva_provisioning',
+      expect.objectContaining({
+        p_release: true,
+        p_clear_indeterminate: true,
+      })
+    );
   });
 
   it('returns 409 ORDER_NOT_PAYABLE without exposing DVA when order cancels before reserve', async () => {

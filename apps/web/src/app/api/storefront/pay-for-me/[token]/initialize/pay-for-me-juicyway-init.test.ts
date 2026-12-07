@@ -252,4 +252,73 @@ describe('initializePayForMeJuicyway', () => {
       'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE'
     );
   });
+
+  it('throws PayForMeCryptoSessionFailedError immediately when a persisted Juicyway session reaches terminal failed/cancelled status', async () => {
+    extractCryptoAddressMock.mockReturnValue(null);
+    getPaymentSessionMock.mockResolvedValueOnce({
+      success: true,
+      data: {
+        status: 'cancelled',
+        payment: { status: 'cancelled', amount: 10000, payment_method: {} },
+      },
+    });
+
+    await expect(
+      initializePayForMeJuicyway({
+        context: {
+          order_id: 'ord-1',
+          order_number: 'ORD-1',
+          merchant_id: 'mer-1',
+          merchant_slug: 'ogabassey',
+          merchant_business_name: 'Ogabassey',
+          paystack_subaccount_code: null,
+          currency: 'NGN',
+          outstanding_balance: 150000,
+          retained_shipping_kobo: 0,
+          payment_status: 'pending',
+          shipping_status: 'pending',
+          payment_method: 'payforme',
+          preferred_local_gateway: 'paystack',
+          preferred_international_gateway: 'paystack',
+          is_expired: false,
+          is_cancelled: false,
+          oxygen_claimed: false,
+          paystack_enabled: true,
+          korapay_enabled: false,
+          wallet_paystack_dva_enabled: true,
+          juicyway_enabled: true,
+          items: [],
+          existing_dva: null,
+          pending_juicyway_session: {
+            reference: 'JW-DEAD-001',
+            session_id: 'jw-dead-session',
+            chain: 'TRX',
+            currency: 'USDT',
+            expected_session_amount: 10000,
+            expected_session_currency: 'USDT',
+            platform_fee: 0,
+            merchant_amount: 150000,
+          },
+        },
+        input: {
+          merchant_slug: 'ogabassey',
+          payer_name: 'Tunde Balogun',
+          payer_email: 'tunde@example.com',
+          payer_phone: '+2348012345678',
+          gateway: 'juicyway',
+          crypto_chain: 'TRX',
+          crypto_currency: 'USDT',
+        },
+        callbackUrl: 'https://ogabassey.com/pay-for-me/pfm_123',
+        reference: 'JW-UNUSED',
+        clientIp: '198.51.100.10',
+        pollDelayMs: 1,
+      })
+    ).rejects.toMatchObject({
+      name: 'PayForMeCryptoSessionFailedError',
+      reference: 'JW-DEAD-001',
+      terminalStatus: 'failed',
+    });
+    expect(getPaymentSessionMock).toHaveBeenCalledTimes(1);
+  });
 });

@@ -282,8 +282,8 @@ SELECT * FROM (VALUES
    'Pay for Me server route payment initialization context; opaque token verified in the body, PII-free projection'),
   ('public.create_pay_for_me_payment_transaction(text,text,numeric,text,text,text,numeric,numeric,text,text,text,jsonb,jsonb)',
    'Pay for Me payment initialization; opaque token + short-lived server HMAC proof verified in the body, no service role'),
-  ('public.claim_pay_for_me_dva_provisioning(text,text,uuid,boolean,jsonb,text,text,boolean)',
-   'Pay for Me order-level DVA provisioning fence; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
+  ('public.claim_pay_for_me_dva_provisioning(text,text,uuid,boolean,jsonb,text,text,boolean,boolean)',
+   'Pay for Me order-level DVA provisioning fence and authoritative negative-result recovery; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.reserve_pay_for_me_paystack_dva(text,text,text,text,text,text,timestamp with time zone,timestamp with time zone,jsonb)',
    'Pay for Me DVA reservation; opaque token + short-lived Paystack DVA HMAC proof verified in the body, no service role'),
   ('public.get_pay_for_me_payment_reference_snapshot(text,text)',
@@ -292,8 +292,8 @@ SELECT * FROM (VALUES
    'Pay for Me verification wedge-sweep marker; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
   ('public.mark_pay_for_me_payment_failed(text,text,text,jsonb)',
    'Pay for Me terminal failed-attempt retirement; opaque link token + short-lived server HMAC proof verified in the body, no service role'),
-  ('public.issue_pay_for_me_credit_direct_token(text,text,text)',
-   'Pay for Me Credit Direct capability token issuer; opaque link token verified in the body, server-derived net payable'),
+  ('public.issue_pay_for_me_credit_direct_token(text,text,text,text)',
+   'Pay for Me Credit Direct capability token issuer with deterministic same-session resume; opaque link token verified in the body, server-derived net payable'),
   ('public.record_pay_for_me_credit_direct_client_completion(text,text,text,text)',
    'Pay for Me Credit Direct SDK client-completion handoff; opaque link token and active session verified in the body')
 ) AS allowlist(signature, reason);

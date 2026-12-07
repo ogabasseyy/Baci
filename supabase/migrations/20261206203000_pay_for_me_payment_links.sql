@@ -29,6 +29,9 @@ CREATE TABLE IF NOT EXISTS public.pay_for_me_links (
   dva_provisioning_customer_code text,
   dva_provisioning_payer_email text,
   dva_provisioning_indeterminate boolean NOT NULL DEFAULT false,
+  credit_direct_session_id text,
+  credit_direct_signed_amount numeric,
+  credit_direct_payer_email text,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT pay_for_me_links_token_format CHECK (token ~ '^[A-Za-z0-9_-]{24,128}$')
@@ -1441,7 +1444,8 @@ CREATE OR REPLACE FUNCTION public.claim_pay_for_me_dva_provisioning(
   p_proof jsonb,
   p_customer_code text DEFAULT NULL,
   p_payer_email text DEFAULT NULL,
-  p_mark_indeterminate boolean DEFAULT false
+  p_mark_indeterminate boolean DEFAULT false,
+  p_clear_indeterminate boolean DEFAULT false
 )
 RETURNS TABLE (
   status text,
@@ -1450,7 +1454,8 @@ RETURNS TABLE (
   account_name text,
   expires_at timestamptz,
   customer_code text,
-  payer_email text
+  payer_email text,
+  started_at timestamptz
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -1534,6 +1539,43 @@ BEGIN
     status := 'indeterminate';
     customer_code := COALESCE(v_customer_code, v_link.dva_provisioning_customer_code);
     payer_email := COALESCE(v_payer_email, v_link.dva_provisioning_payer_email);
+    started_at := v_link.dva_provisioning_started_at;
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
+  IF COALESCE(p_release, false) AND COALESCE(p_clear_indeterminate, false) THEN
+    -- Authoritative negative-result recovery: only retire an indeterminate DVA
+    -- fence after the upstream request settle window (2 minutes) has elapsed
+    -- and no Paystack DVA exists for this order.
+    IF v_link.dva_provisioning_indeterminate
+       AND v_link.dva_provisioning_started_at IS NOT NULL
+       AND v_link.dva_provisioning_started_at <= pg_catalog.now() - INTERVAL '2 minutes'
+       AND NOT EXISTS (
+         SELECT 1
+         FROM public.order_payment_accounts opa
+         WHERE opa.order_id = v_link.order_id
+           AND opa.provider = 'paystack'
+       ) THEN
+      UPDATE public.pay_for_me_links l
+      SET
+        dva_provisioning_started_at = NULL,
+        dva_provisioning_claim_id = NULL,
+        dva_provisioning_customer_code = NULL,
+        dva_provisioning_payer_email = NULL,
+        dva_provisioning_indeterminate = false,
+        updated_at = pg_catalog.now()
+      WHERE l.id = v_link.id;
+
+      status := 'cleared';
+      RETURN NEXT;
+      RETURN;
+    END IF;
+
+    status := 'indeterminate';
+    customer_code := v_link.dva_provisioning_customer_code;
+    payer_email := v_link.dva_provisioning_payer_email;
+    started_at := v_link.dva_provisioning_started_at;
     RETURN NEXT;
     RETURN;
   END IF;
@@ -1637,6 +1679,7 @@ BEGIN
     status := 'indeterminate';
     customer_code := v_link.dva_provisioning_customer_code;
     payer_email := v_link.dva_provisioning_payer_email;
+    started_at := v_link.dva_provisioning_started_at;
     RETURN NEXT;
     RETURN;
   END IF;
@@ -1654,15 +1697,16 @@ BEGIN
   status := 'claimed';
   customer_code := v_customer_code;
   payer_email := v_payer_email;
+  started_at := pg_catalog.now();
   RETURN NEXT;
 END;
 $$;
 
 REVOKE ALL ON FUNCTION public.claim_pay_for_me_dva_provisioning(
-  text, text, uuid, boolean, jsonb, text, text, boolean
+  text, text, uuid, boolean, jsonb, text, text, boolean, boolean
 ) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.claim_pay_for_me_dva_provisioning(
-  text, text, uuid, boolean, jsonb, text, text, boolean
+  text, text, uuid, boolean, jsonb, text, text, boolean, boolean
 ) TO anon, authenticated;
 
 -- 5b. Proof-bound on-demand Paystack DVA reservation for Pay for Me bank transfer.
@@ -2076,19 +2120,23 @@ REVOKE ALL ON FUNCTION public.mark_pay_for_me_payment_failed(text, text, text, j
 GRANT EXECUTE ON FUNCTION public.mark_pay_for_me_payment_failed(text, text, text, jsonb)
   TO anon, authenticated;
 
--- 8. Single-use Credit Direct capability token issuer bound to pay_for_me_links.token.
+-- 8. Single-use Credit Direct capability token issuer (with deterministic
+-- same-session resume) bound to pay_for_me_links.token.
 -- Consumed by the existing set_credit_direct_session RPC after server-side HMAC signing.
 CREATE OR REPLACE FUNCTION public.issue_pay_for_me_credit_direct_token(
   p_merchant_slug text,
   p_token text,
-  p_session_id text
+  p_session_id text,
+  p_payer_email text DEFAULT NULL
 )
 RETURNS TABLE (
   order_id uuid,
   merchant_id uuid,
   checkout_token text,
   signed_amount numeric,
-  expires_at timestamptz
+  expires_at timestamptz,
+  resumed boolean,
+  active_session_id text
 )
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -2098,6 +2146,7 @@ DECLARE
   v_slug text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_merchant_slug, '')));
   v_link_token text := pg_catalog.btrim(COALESCE(p_token, ''));
   v_session_id text := NULLIF(pg_catalog.btrim(COALESCE(p_session_id, '')), '');
+  v_payer_email text := NULLIF(pg_catalog.lower(pg_catalog.btrim(COALESCE(p_payer_email, ''))), '');
   v_link record;
   v_order record;
   v_enabled boolean;
@@ -2115,7 +2164,7 @@ BEGIN
     RAISE EXCEPTION 'invalid_session';
   END IF;
 
-  SELECT l.id, l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at, l.dva_provisioning_started_at
+  SELECT l.id, l.order_id, l.merchant_id
   INTO v_link
   FROM public.pay_for_me_links l
   JOIN public.merchants m ON m.id = l.merchant_id
@@ -2153,7 +2202,17 @@ BEGIN
     RAISE EXCEPTION 'order_not_found';
   END IF;
 
-  SELECT l.id, l.order_id, l.merchant_id, l.expires_at, l.claimed_for_oxygen_at, l.dva_provisioning_started_at, l.dva_provisioning_indeterminate
+  SELECT
+    l.id,
+    l.order_id,
+    l.merchant_id,
+    l.expires_at,
+    l.claimed_for_oxygen_at,
+    l.dva_provisioning_started_at,
+    l.dva_provisioning_indeterminate,
+    l.credit_direct_session_id,
+    l.credit_direct_signed_amount,
+    l.credit_direct_payer_email
   INTO v_link
   FROM public.pay_for_me_links l
   WHERE l.id = v_link.id
@@ -2163,22 +2222,14 @@ BEGIN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
 
-  IF v_order.payment_method IS DISTINCT FROM 'payforme'
-     OR pg_catalog.lower(COALESCE(v_order.payment_status, 'unpaid')) = 'bnpl_pending'
-     OR v_link.claimed_for_oxygen_at IS NOT NULL
+  IF v_link.claimed_for_oxygen_at IS NOT NULL
      OR v_link.dva_provisioning_started_at IS NOT NULL
      OR v_link.dva_provisioning_indeterminate THEN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
 
-  -- Reciprocal mutual exclusion: reject Credit Direct once another Credit Direct
-  -- session, gateway payment attempt, or active bank-transfer DVA exists on this order.
+  -- Reciprocal mutual exclusion with gateway payments and Paystack DVAs.
   IF EXISTS (
-    SELECT 1
-    FROM public.credit_direct_checkout_tokens cd
-    WHERE cd.order_id = v_order.id
-      AND (cd.consumed_at IS NOT NULL OR cd.expires_at > pg_catalog.now())
-  ) OR EXISTS (
     SELECT 1
     FROM public.transactions t
     WHERE t.order_id = v_order.id
@@ -2216,6 +2267,45 @@ BEGIN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
 
+  -- Resume the existing active Credit Direct session deterministically without
+  -- issuing a second session or superseding orders.notes.
+  IF v_order.payment_method = 'credit_direct'
+     OR pg_catalog.lower(COALESCE(v_order.payment_status, 'unpaid')) = 'bnpl_pending' THEN
+    IF v_link.credit_direct_session_id IS NULL
+       OR COALESCE(v_link.credit_direct_signed_amount, 0) <= 0 THEN
+      RAISE EXCEPTION 'order_not_payable';
+    END IF;
+    IF v_link.credit_direct_payer_email IS NOT NULL
+       AND v_payer_email IS DISTINCT FROM v_link.credit_direct_payer_email THEN
+      RAISE EXCEPTION 'credit_direct_session_owner_mismatch';
+    END IF;
+
+    order_id := v_order.id;
+    merchant_id := v_order.merchant_id;
+    checkout_token := NULL;
+    signed_amount := v_link.credit_direct_signed_amount;
+    expires_at := NULL;
+    resumed := true;
+    active_session_id := v_link.credit_direct_session_id;
+    RETURN NEXT;
+    RETURN;
+  END IF;
+
+  IF v_order.payment_method IS DISTINCT FROM 'payforme' THEN
+    RAISE EXCEPTION 'order_not_payable';
+  END IF;
+
+  -- If a previous pre-consume attempt already reserved a session_id before
+  -- set_credit_direct_session committed, reuse that exact session_id for the
+  -- same payer email instead of minting a second session.
+  IF v_link.credit_direct_session_id IS NOT NULL THEN
+    IF v_link.credit_direct_payer_email IS NOT NULL
+       AND v_payer_email IS DISTINCT FROM v_link.credit_direct_payer_email THEN
+      RAISE EXCEPTION 'credit_direct_session_owner_mismatch';
+    END IF;
+    v_session_id := v_link.credit_direct_session_id;
+  END IF;
+
   v_amount := private.credit_direct_net_payable(
     v_order.id,
     v_order.merchant_id,
@@ -2245,18 +2335,28 @@ BEGIN
     v_hash, v_order.id, v_order.merchant_id, v_amount, v_session_id, v_expires
   );
 
+  UPDATE public.pay_for_me_links l
+  SET
+    credit_direct_session_id = v_session_id,
+    credit_direct_signed_amount = v_amount,
+    credit_direct_payer_email = COALESCE(v_payer_email, l.credit_direct_payer_email),
+    updated_at = pg_catalog.now()
+  WHERE l.id = v_link.id;
+
   order_id := v_order.id;
   merchant_id := v_order.merchant_id;
   checkout_token := v_token;
   signed_amount := v_amount;
   expires_at := v_expires;
+  resumed := false;
+  active_session_id := v_session_id;
   RETURN NEXT;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text)
+REVOKE ALL ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text, text)
   FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text)
+GRANT EXECUTE ON FUNCTION public.issue_pay_for_me_credit_direct_token(text, text, text, text)
   TO anon, authenticated;
 
 -- 8b. Token-bound Credit Direct SDK client-completion handoff for Pay for Me.

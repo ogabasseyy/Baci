@@ -922,8 +922,8 @@ BEGIN
     v_order_cd_id, v_merchant_id, v_tracking_cd, 'Chidi', NULL, NULL
   );
   SELECT * INTO v_cd_token
-  FROM public.issue_pay_for_me_credit_direct_token(v_slug, v_link_cd.token, 'cd_pfm_sess_001');
-  IF v_cd_token.order_id <> v_order_cd_id OR v_cd_token.signed_amount <> 180000 THEN
+  FROM public.issue_pay_for_me_credit_direct_token(v_slug, v_link_cd.token, 'cd_pfm_sess_001', 'chidi@pfm.test');
+  IF v_cd_token.order_id <> v_order_cd_id OR v_cd_token.signed_amount <> 180000 OR v_cd_token.resumed IS NOT FALSE THEN
     RAISE EXCEPTION 'Credit Direct token issuance failed for Pay for Me';
   END IF;
   v_cd_ok := public.set_credit_direct_session(
@@ -933,15 +933,24 @@ BEGIN
     RAISE EXCEPTION 'set_credit_direct_session failed for Pay for Me capability token';
   END IF;
 
-  -- Second recipient MUST NOT be able to issue a second active Credit Direct session.
+  -- Second recipient with a different email MUST NOT hijack or supersede the active Credit Direct session.
   BEGIN
     PERFORM * FROM public.issue_pay_for_me_credit_direct_token(
-      v_slug, v_link_cd.token, 'cd_pfm_sess_002'
+      v_slug, v_link_cd.token, 'cd_pfm_sess_002', 'other@pfm.test'
     );
-    RAISE EXCEPTION 'Second active Credit Direct session was allowed on Pay for Me order';
+    RAISE EXCEPTION 'Second recipient was allowed to start a competing Credit Direct session';
   EXCEPTION WHEN raise_exception THEN
-    IF SQLERRM <> 'order_not_payable' THEN RAISE; END IF;
+    IF SQLERRM <> 'credit_direct_session_owner_mismatch' THEN RAISE; END IF;
   END;
+
+  -- Original applicant resumes the exact existing session without creating a second session.
+  SELECT * INTO v_cd_token
+  FROM public.issue_pay_for_me_credit_direct_token(v_slug, v_link_cd.token, 'cd_pfm_sess_ignored', 'chidi@pfm.test');
+  IF v_cd_token.resumed IS NOT TRUE
+     OR v_cd_token.active_session_id <> 'cd_pfm_sess_001'
+     OR v_cd_token.checkout_token IS NOT NULL THEN
+    RAISE EXCEPTION 'Expected deterministic Credit Direct session resume for original applicant';
+  END IF;
 
   -- Recording Credit Direct SDK client-completion evidence via Pay-for-Me token populates reconciliation_review.
   v_cd_completion := public.record_pay_for_me_credit_direct_client_completion(

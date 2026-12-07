@@ -101,13 +101,17 @@ export function resolvePayForMeOptions(
     capabilities.credit_direct_enabled &&
     amount >= capabilities.credit_direct_min_amount &&
     amount <= capabilities.credit_direct_max_amount &&
-    !creditDirectActive &&
     !data.oxygen_claimed &&
     !data.has_gateway_attempt &&
     !data.virtual_account &&
     !data.pending_crypto_payment;
 
-  if (creditDirectEligible) installmentMethods.push('credit_direct');
+  // Keep Credit Direct selectable when creditDirectActive so the original
+  // applicant can resume the exact existing session if script loading failed
+  // or the popup was closed; the server binds resume to the original email.
+  if (creditDirectEligible || (creditDirectActive && isNgn && amount > 0)) {
+    installmentMethods.push('credit_direct');
+  }
 
   return { fullMethods, installmentMethods, oxygenBlockedReason };
 }

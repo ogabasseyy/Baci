@@ -75,17 +75,16 @@ export function resolveMobilePayForMeOptions(data: MobilePayForMeRequest) {
       installmentMethods.push('oxygen');
     }
   }
-  if (
+  const creditDirectEligible =
     isNgn &&
     capabilities.credit_direct_enabled &&
     amount >= capabilities.credit_direct_min_amount &&
     amount <= capabilities.credit_direct_max_amount &&
-    !creditDirectActive &&
     !data.oxygen_claimed &&
     !data.has_gateway_attempt &&
     !data.virtual_account &&
-    !data.pending_crypto_payment
-  ) {
+    !data.pending_crypto_payment;
+  if (creditDirectEligible || (creditDirectActive && isNgn && amount > 0)) {
     installmentMethods.push('credit_direct');
   }
 

@@ -687,7 +687,7 @@ describe('PayForMePayerView', () => {
     });
   });
 
-  it('hides Credit Direct when a Credit Direct session is already active and keeps Juicyway selectable for a pending Juicyway session', () => {
+  it('keeps only Credit Direct resumable during bnpl_pending and keeps Juicyway selectable for a pending Juicyway session', () => {
     const first = render(
       <PayForMePayerView
         colors={Colors.light}
@@ -699,7 +699,8 @@ describe('PayForMePayerView', () => {
         onRefresh={jest.fn()}
       />
     );
-    expect(screen.queryByText('Credit Direct')).toBeNull();
+    expect(screen.getByText('Credit Direct')).toBeTruthy();
+    expect(screen.queryByText(/Pay with Card/i)).toBeNull();
     first.unmount();
 
     render(

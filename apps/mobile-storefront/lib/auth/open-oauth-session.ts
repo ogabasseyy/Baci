@@ -5,6 +5,11 @@ import type {
   WebBrowserResultType,
 } from 'expo-web-browser';
 import { AppState, Linking, Platform } from 'react-native';
+import {
+  type CustomTabsSelection,
+  isBrowserLaunchFailure,
+  selectCustomTabsBrowser,
+} from '@/lib/android-custom-tabs';
 
 type UrlEvent = { url: string };
 type UrlSubscription = { remove: () => void };
@@ -50,41 +55,6 @@ function matchesRedirectUrl(callbackUrl: string, redirectUrl: string): boolean {
   } catch {
     return false;
   }
-}
-
-interface CustomTabsSelection {
-  browserPackage?: string;
-  hasSupportingBrowser: boolean;
-}
-
-function selectCustomTabsBrowser(
-  browsers: WebBrowserCustomTabsResults
-): CustomTabsSelection {
-  const browserPackages = Array.isArray(browsers.browserPackages)
-    ? browsers.browserPackages
-    : [];
-  const candidates = [
-    browsers.preferredBrowserPackage,
-    browsers.defaultBrowserPackage,
-  ];
-  const browserPackage = candidates.find(
-    (candidate): candidate is string =>
-      typeof candidate === 'string' && browserPackages.includes(candidate)
-  );
-
-  return {
-    browserPackage,
-    hasSupportingBrowser: browserPackages.length > 0,
-  };
-}
-
-function isBrowserLaunchFailure(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const record = error as { name?: unknown; message?: unknown };
-  const text = `${String(record.name || '')} ${String(record.message || '')}`;
-  return /activitynotfound|no matching browser activity found|nomatchingactivity|securityexception|custom tabs/i.test(
-    text
-  );
 }
 
 function openExternalAuthSession({

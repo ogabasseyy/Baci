@@ -6,6 +6,11 @@ import type {
 } from 'expo-web-browser';
 import * as WebBrowser from 'expo-web-browser';
 import { Linking, Platform } from 'react-native';
+import {
+  type CustomTabsSelection,
+  isBrowserLaunchFailure,
+  selectCustomTabsBrowser,
+} from './android-custom-tabs';
 
 export interface InAppBrowserModule {
   openBrowserAsync: (
@@ -19,57 +24,26 @@ interface LinkingAdapter {
   openURL: (url: string) => Promise<unknown>;
 }
 
-interface CustomTabsSelection {
-  browserPackage?: string;
-  hasSupportingBrowser: boolean;
-}
-
-function selectCustomTabsBrowser(
-  browsers: WebBrowserCustomTabsResults
-): CustomTabsSelection {
-  const browserPackages = Array.isArray(browsers.browserPackages)
-    ? browsers.browserPackages
-    : [];
-  const servicePackages = Array.isArray(browsers.servicePackages)
-    ? browsers.servicePackages
-    : [];
-  const candidates = [
-    browsers.preferredBrowserPackage,
-    browsers.defaultBrowserPackage,
-    ...servicePackages,
-  ];
-  const browserPackage = candidates.find(
-    (candidate): candidate is string =>
-      typeof candidate === 'string' && browserPackages.includes(candidate)
-  );
-
-  return {
-    browserPackage,
-    hasSupportingBrowser: Boolean(browserPackage),
-  };
-}
-
-function isBrowserLaunchFailure(error: unknown): boolean {
-  if (!error || typeof error !== 'object') return false;
-  const record = error as { name?: unknown; message?: unknown };
-  const text = `${String(record.name || '')} ${String(record.message || '')}`;
-  return /activitynotfound|no matching browser activity found|nomatchingactivity|securityexception|permission denial|not exported|custom tabs/i.test(
-    text
-  );
+export interface OpenInAppBrowserOptions extends WebBrowserOpenOptions {
+  /**
+   * Opt-in fallback to `Linking.openURL` when no verified Android Custom Tabs
+   * browser can open. Keep `false` (default) for sensitive checkout/session
+   * URLs so they fail closed instead of dispatching to arbitrary HTTPS handlers.
+   */
+  allowExternalFallback?: boolean;
 }
 
 /**
  * Opens an external URL in an in-app browser without routing Android through
- * Expo's BrowserProxyActivity. On some Android devices, a third-party app with
- * an unexported activity matching HTTPS URLs causes BrowserProxyActivity's
- * trampoline launch to crash natively with a SecurityException. Selecting a
- * verified Custom Tabs browser package and launching directly with
- * `useProxyActivity: false` prevents the crash and allows JS to fall back to
- * `Linking.openURL` if Custom Tabs cannot open.
+ * Expo's BrowserProxyActivity. Selecting a verified Custom Tabs package and
+ * launching directly with `useProxyActivity: false` prevents native
+ * SecurityException crashes when third-party apps register unexported HTTPS
+ * activities. Fails closed by default on Android if no verified Custom Tabs
+ * browser can launch.
  */
 export async function openInAppBrowser(
   url: string,
-  options?: WebBrowserOpenOptions,
+  options?: OpenInAppBrowserOptions,
   deps?: {
     linking?: LinkingAdapter;
     platform?: string;
@@ -82,9 +56,12 @@ export async function openInAppBrowser(
   // iOS (SFSafariViewController) and web do not use BrowserProxyActivity.
   const platform = deps?.platform ?? Platform.OS;
 
+  const { allowExternalFallback = false, ...browserOptions } = options ?? {};
+  const hasBrowserOptions = Object.keys(browserOptions).length > 0;
+
   if (platform !== 'android') {
-    return options
-      ? webBrowser.openBrowserAsync(url, options)
+    return hasBrowserOptions
+      ? webBrowser.openBrowserAsync(url, browserOptions)
       : webBrowser.openBrowserAsync(url);
   }
 
@@ -101,12 +78,13 @@ export async function openInAppBrowser(
     }
   }
 
+  let launchError: unknown;
   if (selection.hasSupportingBrowser) {
     try {
-      const showInRecents = options?.showInRecents ?? false;
-      const createTask = options?.createTask ?? showInRecents;
+      const showInRecents = browserOptions.showInRecents ?? false;
+      const createTask = browserOptions.createTask ?? showInRecents;
       const androidOptions: WebBrowserOpenOptions = {
-        ...options,
+        ...browserOptions,
         createTask,
         showInRecents,
         useProxyActivity: false,
@@ -116,8 +94,17 @@ export async function openInAppBrowser(
       };
       return await webBrowser.openBrowserAsync(url, androidOptions);
     } catch (error) {
-      if (!isBrowserLaunchFailure(error)) throw error;
+      if (!isBrowserLaunchFailure(error) || !allowExternalFallback) {
+        throw error;
+      }
+      launchError = error;
     }
+  }
+
+  if (!allowExternalFallback) {
+    throw (
+      launchError ?? new Error('No verified Android Custom Tabs browser found')
+    );
   }
 
   await linking.openURL(url);

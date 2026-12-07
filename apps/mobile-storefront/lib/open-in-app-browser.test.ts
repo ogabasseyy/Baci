@@ -95,50 +95,6 @@ describe('openInAppBrowser', () => {
     expect(linking.openURL).not.toHaveBeenCalled();
   });
 
-  it('prefers a Custom Tabs service package over unverified activities when no preferred or default browser is set', async () => {
-    const { webBrowser, linking } = createMocks({
-      browserPackages: [
-        'com.loan.cash.credit.easemoni.nigeria',
-        'com.android.chrome',
-      ],
-      servicePackages: ['com.android.chrome'],
-      preferredBrowserPackage: undefined,
-      defaultBrowserPackage: undefined,
-    });
-    webBrowser.openBrowserAsync.mockResolvedValueOnce(OPENED);
-
-    await openInAppBrowser(URL, undefined, {
-      platform: 'android',
-      webBrowser,
-      linking,
-    });
-
-    expect(webBrowser.openBrowserAsync).toHaveBeenCalledWith(URL, {
-      createTask: false,
-      showInRecents: false,
-      useProxyActivity: false,
-      browserPackage: 'com.android.chrome',
-    });
-  });
-
-  it('falls back to Linking.openURL on Android SecurityException (unexported activity)', async () => {
-    const { webBrowser, linking } = createMocks();
-    webBrowser.openBrowserAsync.mockRejectedValueOnce(
-      new Error(
-        'java.lang.SecurityException: Permission Denial: starting Intent { act=android.intent.action.VIEW } not exported'
-      )
-    );
-
-    const result = await openInAppBrowser(URL, undefined, {
-      platform: 'android',
-      webBrowser,
-      linking,
-    });
-
-    expect(linking.openURL).toHaveBeenCalledWith(URL);
-    expect(result).toEqual(OPENED);
-  });
-
   it('preserves caller showInRecents intent on Android while still bypassing BrowserProxyActivity', async () => {
     const { webBrowser, linking } = createMocks();
     webBrowser.openBrowserAsync.mockResolvedValueOnce(OPENED);
@@ -158,7 +114,7 @@ describe('openInAppBrowser', () => {
     expect(linking.openURL).not.toHaveBeenCalled();
   });
 
-  it('falls back to Linking.openURL on Android when browserPackages has no verified Custom Tabs candidate', async () => {
+  it('fails closed on Android by default when no verified Custom Tabs candidate exists', async () => {
     const { webBrowser, linking } = createMocks({
       browserPackages: ['com.loan.cash.credit.easemoni.nigeria'],
       servicePackages: [],
@@ -166,40 +122,24 @@ describe('openInAppBrowser', () => {
       defaultBrowserPackage: undefined,
     });
 
-    const result = await openInAppBrowser(URL, undefined, {
-      platform: 'android',
-      webBrowser,
-      linking,
-    });
+    await expect(
+      openInAppBrowser(URL, undefined, {
+        platform: 'android',
+        webBrowser,
+        linking,
+      })
+    ).rejects.toThrow('No verified Android Custom Tabs browser found');
 
     expect(webBrowser.openBrowserAsync).not.toHaveBeenCalled();
-    expect(linking.openURL).toHaveBeenCalledWith(URL);
-    expect(result).toEqual(OPENED);
+    expect(linking.openURL).not.toHaveBeenCalled();
   });
 
-  it('falls back to Linking.openURL when no Custom Tabs browser is available on Android', async () => {
-    const { webBrowser, linking } = createMocks({
-      browserPackages: [],
-      servicePackages: [],
-      preferredBrowserPackage: undefined,
-      defaultBrowserPackage: undefined,
-    });
-
-    const result = await openInAppBrowser(URL, undefined, {
-      platform: 'android',
-      webBrowser,
-      linking,
-    });
-
-    expect(webBrowser.openBrowserAsync).not.toHaveBeenCalled();
-    expect(linking.openURL).toHaveBeenCalledWith(URL);
-    expect(result).toEqual(OPENED);
-  });
-
-  it('rethrows non-launch errors on Android without falling back to Linking', async () => {
+  it('fails closed on Android by default when Custom Tabs throws SecurityException', async () => {
     const { webBrowser, linking } = createMocks();
     webBrowser.openBrowserAsync.mockRejectedValueOnce(
-      new Error('Unexpected native bridge failure')
+      new Error(
+        'java.lang.SecurityException: Permission Denial: starting Intent { act=android.intent.action.VIEW } not exported'
+      )
     );
 
     await expect(
@@ -208,7 +148,26 @@ describe('openInAppBrowser', () => {
         webBrowser,
         linking,
       })
-    ).rejects.toThrow('Unexpected native bridge failure');
+    ).rejects.toThrow('SecurityException');
+
     expect(linking.openURL).not.toHaveBeenCalled();
+  });
+
+  it('falls back to Linking.openURL on Android only when allowExternalFallback is enabled', async () => {
+    const { webBrowser, linking } = createMocks();
+    webBrowser.openBrowserAsync.mockRejectedValueOnce(
+      new Error(
+        'java.lang.SecurityException: Permission Denial: starting Intent not exported'
+      )
+    );
+
+    const result = await openInAppBrowser(
+      URL,
+      { allowExternalFallback: true },
+      { platform: 'android', webBrowser, linking }
+    );
+
+    expect(linking.openURL).toHaveBeenCalledWith(URL);
+    expect(result).toEqual(OPENED);
   });
 });

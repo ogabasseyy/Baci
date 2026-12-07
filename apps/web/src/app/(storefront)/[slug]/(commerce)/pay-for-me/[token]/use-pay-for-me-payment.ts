@@ -80,6 +80,8 @@ export function usePayForMePayment({
       next.is_cancelled ||
       (next.is_expired &&
         next.payment_status !== 'bnpl_pending' &&
+        !next.virtual_account &&
+        !next.pending_crypto_payment &&
         !(initialReference && verifyingStatus === 'verifying'))
     ) {
       setVerifyingStatus('idle');

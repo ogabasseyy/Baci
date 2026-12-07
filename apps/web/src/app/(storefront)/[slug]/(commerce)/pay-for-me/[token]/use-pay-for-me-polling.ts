@@ -100,7 +100,8 @@ export function usePayForMePolling({
     const verifyingReturn = Boolean(
       initialReference && verifyingStatus === 'verifying'
     );
-    const keepPollingAfterExpiry = verifyingReturn || isBnplPending;
+    const keepPollingAfterExpiry =
+      verifyingReturn || isBnplPending || hasActiveDva || hasActiveCrypto;
     if (data.is_paid || data.is_cancelled) return;
     if (data.is_expired && !keepPollingAfterExpiry) return;
     const shouldPoll =

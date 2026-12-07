@@ -38,6 +38,32 @@ export function getPaymentTabForMethod(method: PaymentMethodType): PaymentTab {
   return 'full';
 }
 
+export function buildAvailableCheckoutPaymentMethods(params: {
+  enabledPaymentMethods: readonly PaymentMethodType[];
+  oxygenVisible: boolean;
+  redvaultAvailable: boolean;
+}): PaymentMethodType[] {
+  const hasPayForMeRail =
+    params.oxygenVisible ||
+    params.enabledPaymentMethods.some(
+      (m) =>
+        m === 'paystack' ||
+        m === 'bank_transfer' ||
+        m === 'korapay' ||
+        m === 'juicyway' ||
+        m === 'credit_direct'
+    );
+  return Array.from(
+    new Set<PaymentMethodType>([
+      ...params.enabledPaymentMethods,
+      ...(params.oxygenVisible ? ['oxygen' as const] : []),
+      ...(params.redvaultAvailable ? ['uba_redvault' as const] : []),
+      'invoice',
+      ...(hasPayForMeRail ? ['payforme' as const] : []),
+    ])
+  );
+}
+
 export function getDeliveryMethodFee(
   deliveryMethod: DeliveryMethod,
   selectedQuote: ShippingQuote | undefined

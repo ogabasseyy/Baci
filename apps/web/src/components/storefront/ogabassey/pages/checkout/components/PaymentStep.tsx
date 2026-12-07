@@ -124,6 +124,17 @@ export function PaymentStep({
     orderAmount,
     payableAmount: remainingAmount,
   });
+  const payForMeEligible = isPaymentMethodAvailable({
+    paymentMethod: 'payforme',
+    oxygenAllowed,
+    paystackCheckoutAvailable,
+    korapayCheckoutAvailable,
+    bankTransferCheckoutAvailable,
+    featureSettings: merchant?.feature_settings,
+    currency,
+    orderAmount,
+    payableAmount: remainingAmount,
+  });
 
   const handlePaymentMethodChange = (method: PaymentMethod) => {
     setPaymentMethod(method);
@@ -170,6 +181,7 @@ export function PaymentStep({
         klumpEligible={klumpEligible}
         creditDirectEligible={creditDirectEligible}
         oxygenEligible={oxygenEligible}
+        payForMeAvailable={payForMeEligible}
         hasInstallmentOptions={hasInstallmentOptions}
         currency={currency}
         redvaultAvailable={redvaultCheckoutAvailable}

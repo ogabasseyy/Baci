@@ -232,4 +232,45 @@ describe('usePayForMePolling', () => {
       expect.objectContaining({ is_paid: true, payment_status: 'paid' })
     );
   });
+
+  it('continues polling when an already-issued DVA transfer remains active after link expiry', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          ...sampleData,
+          is_expired: true,
+          is_paid: true,
+          payment_status: 'paid',
+        }),
+      })
+    );
+    const onRefresh = vi.fn();
+
+    renderHook(() =>
+      usePayForMePolling({
+        data: { ...sampleData, is_expired: true },
+        initialReference: null,
+        verifyingStatus: 'idle',
+        activeDva: {
+          bank_name: 'Wema Bank',
+          account_number: '9911223344',
+          account_name: 'Ogabassey',
+        },
+        activeCrypto: null,
+        onRefresh,
+        onVerificationFailed: vi.fn(),
+      })
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(5000);
+    });
+
+    expect(onRefresh).toHaveBeenCalledWith(
+      expect.objectContaining({ is_paid: true, payment_status: 'paid' })
+    );
+  });
 });

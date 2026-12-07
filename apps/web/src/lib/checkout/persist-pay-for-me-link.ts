@@ -4,6 +4,7 @@ import type { PayForMeOrderDetailsInput } from '@/schemas/pay-for-me';
 
 export type PayForMeLinkPersistenceErrorCode =
   | 'LINK_UNAVAILABLE'
+  | 'NO_AVAILABLE_RAIL'
   | 'PAYMENT_RAIL_LOCKED';
 
 export class PayForMeLinkPersistenceError extends Error {
@@ -74,6 +75,12 @@ export async function persistPayForMeLink(params: {
           throw new PayForMeLinkPersistenceError(
             error.message,
             'PAYMENT_RAIL_LOCKED'
+          );
+        }
+        if (error.message?.includes('pay_for_me_no_available_rail')) {
+          throw new PayForMeLinkPersistenceError(
+            'Pay for Me is unavailable because no eligible payment method is configured for this order.',
+            'NO_AVAILABLE_RAIL'
           );
         }
         lastFailure = error.message;

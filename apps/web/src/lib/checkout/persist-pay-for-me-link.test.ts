@@ -141,4 +141,24 @@ describe('persistPayForMeLink', () => {
     });
     expect(rpc).not.toHaveBeenCalled();
   });
+
+  it('fails fast with NO_AVAILABLE_RAIL when no downstream payer rail is configured', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: { message: 'pay_for_me_no_available_rail' },
+    });
+    await expect(
+      persistPayForMeLink({
+        supabase: { rpc } as never,
+        orderId: 'order-1',
+        merchantId: 'merchant-1',
+        trackingToken: 'trk_123',
+        effectivePaymentMethod: 'payforme',
+      })
+    ).rejects.toMatchObject({
+      name: 'PayForMeLinkPersistenceError',
+      code: 'NO_AVAILABLE_RAIL',
+    });
+    expect(rpc).toHaveBeenCalledTimes(1);
+  });
 });

@@ -179,6 +179,60 @@ $$;
 REVOKE ALL ON FUNCTION private.format_pay_for_me_display_name(text)
   FROM PUBLIC, anon, authenticated, service_role;
 
+-- Pure helper to check whether an order still has active (non-reversed) wallet
+-- or device-savings credit so fully reversed redemptions never permanently
+-- disqualify Oxygen financing.
+CREATE OR REPLACE FUNCTION private.pay_for_me_has_active_local_credit(
+  p_order_id uuid,
+  p_merchant_id uuid,
+  p_wallet_amount_used numeric
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SET search_path = ''
+AS $$
+  WITH wallet_stats AS (
+    SELECT
+      COALESCE(SUM(GREATEST(wt.amount, 0)) FILTER (
+        WHERE wt.source_type = 'order_redemption'
+          AND wt.type = 'redemption'
+          AND wt.status = 'completed'
+      ), 0) AS redeemed,
+      COALESCE(SUM(GREATEST(wt.amount, 0)) FILTER (
+        WHERE wt.source_type = 'order_reversal'
+          AND wt.status = 'completed'
+      ), 0) AS reversed,
+      BOOL_OR(wt.source_type = 'order_reversal' AND wt.status = 'completed') AS has_reversal
+    FROM public.customer_wallet_transactions wt
+    WHERE wt.source_id = p_order_id
+      AND wt.merchant_id = p_merchant_id
+  ),
+  savings_stats AS (
+    SELECT COALESCE(SUM(GREATEST(sr.amount, 0)), 0) AS active_savings
+    FROM public.customer_savings_redemptions sr
+    WHERE sr.order_id = p_order_id
+      AND sr.merchant_id = p_merchant_id
+      AND NOT (COALESCE(sr.metadata, '{}'::jsonb) ? 'reversed_at')
+  )
+  SELECT
+    GREATEST(ws.redeemed - ws.reversed, 0) > 0
+    OR (
+      NOT COALESCE(ws.has_reversal, false)
+      AND COALESCE(p_wallet_amount_used, 0) > 0
+    )
+    OR (
+      COALESCE(ws.has_reversal, false)
+      AND GREATEST(COALESCE(p_wallet_amount_used, 0) - ws.reversed, 0) > 0
+    )
+    OR ss.active_savings > 0
+  FROM wallet_stats ws
+  CROSS JOIN savings_stats ss;
+$$;
+
+REVOKE ALL ON FUNCTION private.pay_for_me_has_active_local_credit(uuid, uuid, numeric)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 -- Server-only HMAC verifier for Pay for Me payment transaction writes.
 -- Mirrors paystack_dva_reservation_proof_valid using the Vault service_role_key
 -- so direct anon PostgREST callers cannot forge pending transactions or fees.
@@ -495,6 +549,11 @@ AS $$
 DECLARE
   v_order record;
   v_existing record;
+  v_settings record;
+  v_merchant_subaccount text;
+  v_net_payable numeric;
+  v_is_ngn boolean;
+  v_has_payer_rail boolean;
   v_token text;
   v_display_name text;
   v_payer_name text;
@@ -517,6 +576,10 @@ BEGIN
     o.merchant_id,
     o.customer_id,
     o.customer_name,
+    o.currency,
+    o.total,
+    o.amount_paid,
+    o.wallet_amount_used,
     o.payment_method,
     o.payment_status,
     o.shipping_status,
@@ -624,6 +687,72 @@ BEGIN
     WHERE order_id = v_order.id
       AND result IS NOT NULL
       AND result ? 'order';
+  END IF;
+
+  -- Ensure at least one downstream payer rail is configured and eligible for
+  -- this order's currency and net payable before creating a shareable link.
+  v_net_payable := GREATEST(
+    COALESCE(
+      private.credit_direct_net_payable(
+        v_order.id,
+        v_order.merchant_id,
+        v_order.total,
+        v_order.amount_paid,
+        v_order.wallet_amount_used,
+        v_order.payment_status
+      ),
+      0
+    ),
+    0
+  );
+  SELECT m.paystack_subaccount_code
+  INTO v_merchant_subaccount
+  FROM public.merchants m
+  WHERE m.id = v_order.merchant_id
+  LIMIT 1;
+  SELECT
+    COALESCE(s.paystack_enabled, true) AS paystack_enabled,
+    COALESCE(s.korapay_enabled, false) AS korapay_enabled,
+    COALESCE(s.juicyway_enabled, false) AS juicyway_enabled,
+    COALESCE(s.credit_direct_enabled, false) AS credit_direct_enabled,
+    COALESCE(s.credit_direct_min_amount, 10000)::numeric AS credit_direct_min_amount,
+    COALESCE(s.credit_direct_max_amount, 5000000)::numeric AS credit_direct_max_amount,
+    COALESCE(s.oxygen_enabled, false) AS oxygen_enabled
+  INTO v_settings
+  FROM public.merchant_feature_settings s
+  WHERE s.merchant_id = v_order.merchant_id
+  LIMIT 1;
+
+  v_is_ngn := pg_catalog.upper(pg_catalog.btrim(COALESCE(v_order.currency, 'NGN'))) = 'NGN';
+  v_has_payer_rail :=
+    v_net_payable > 0
+    AND (
+      (
+        v_is_ngn
+        AND COALESCE(v_settings.paystack_enabled, true)
+        AND NULLIF(pg_catalog.btrim(COALESCE(v_merchant_subaccount, '')), '') IS NOT NULL
+      )
+      OR COALESCE(v_settings.korapay_enabled, false)
+      OR (v_is_ngn AND COALESCE(v_settings.juicyway_enabled, false))
+      OR (
+        v_is_ngn
+        AND COALESCE(v_settings.credit_direct_enabled, false)
+        AND v_net_payable >= COALESCE(v_settings.credit_direct_min_amount, 10000)::numeric
+        AND v_net_payable <= COALESCE(v_settings.credit_direct_max_amount, 5000000)::numeric
+      )
+      OR (
+        v_is_ngn
+        AND COALESCE(v_settings.oxygen_enabled, false)
+        AND public.oxygen_storefront_pilot_available(v_order.merchant_id)
+        AND NOT private.pay_for_me_has_active_local_credit(
+          v_order.id,
+          v_order.merchant_id,
+          v_order.wallet_amount_used
+        )
+      )
+    );
+  IF NOT v_has_payer_rail THEN
+    RAISE EXCEPTION 'pay_for_me_no_available_rail' USING ERRCODE = '22023';
   END IF;
 
   v_display_name := private.format_pay_for_me_display_name(v_order.customer_name);
@@ -801,20 +930,10 @@ BEGIN
         AND t.transaction_type = 'payment'
         AND t.status IN ('pending', 'completed')
     ) AS has_gateway_attempt,
-    (
-      COALESCE(o.wallet_amount_used, 0) > 0
-      OR EXISTS (
-        SELECT 1
-        FROM public.customer_wallet_transactions wt
-        WHERE wt.source_id = o.id
-          AND wt.source_type = 'order_redemption'
-          AND wt.type = 'redemption'
-      )
-      OR EXISTS (
-        SELECT 1
-        FROM public.customer_savings_redemptions sr
-        WHERE sr.order_id = o.id
-      )
+    private.pay_for_me_has_active_local_credit(
+      o.id,
+      o.merchant_id,
+      o.wallet_amount_used
     ) AS has_local_credit,
     (l.claimed_for_oxygen_at IS NOT NULL) AS oxygen_claimed,
     (auth.uid() IS NOT NULL AND l.claimed_by_user_id = auth.uid()) AS oxygen_claimed_by_me,
@@ -2692,14 +2811,10 @@ BEGIN
   ) OR EXISTS (
     SELECT 1 FROM public.order_payment_accounts opa
     WHERE opa.order_id = v_order.id
-  ) OR EXISTS (
-    SELECT 1 FROM public.customer_wallet_transactions wt
-    WHERE wt.source_id = v_order.id
-      AND wt.source_type = 'order_redemption'
-      AND wt.type = 'redemption'
-  ) OR EXISTS (
-    SELECT 1 FROM public.customer_savings_redemptions sr
-    WHERE sr.order_id = v_order.id
+  ) OR private.pay_for_me_has_active_local_credit(
+    v_order.id,
+    v_order.merchant_id,
+    v_order.wallet_amount_used
   ) THEN
     RAISE EXCEPTION 'pay_for_me_oxygen_ineligible' USING ERRCODE = '22023';
   END IF;

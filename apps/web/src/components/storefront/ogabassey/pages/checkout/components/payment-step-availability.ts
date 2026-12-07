@@ -175,8 +175,33 @@ export function isPaymentMethodAvailable({
     case 'klump':
       return false;
     case 'invoice':
-    case 'payforme':
       return true;
+    case 'payforme': {
+      const hasFullPayerRail =
+        paystackCheckoutAvailable ||
+        bankTransferCheckoutAvailable ||
+        korapayCheckoutAvailable ||
+        (featureSettings?.juicyway_enabled === true &&
+          isNgnChargeCurrency(currency));
+      const hasInstallmentPayerRail =
+        isOxygenEligible({
+          oxygenAllowed,
+          currency,
+          payableAmount,
+          orderAmount,
+        }) ||
+        isCreditDirectEligible({
+          featureSettings,
+          currency,
+          orderAmount,
+          payableAmount,
+        });
+      return (
+        Number.isFinite(payableAmount) &&
+        payableAmount > 0 &&
+        (hasFullPayerRail || hasInstallmentPayerRail)
+      );
+    }
     case '':
     default:
       return false;

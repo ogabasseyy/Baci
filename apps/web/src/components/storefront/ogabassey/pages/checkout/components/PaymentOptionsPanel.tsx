@@ -38,6 +38,7 @@ export function PaymentOptionsPanel({
   featureSettings,
   creditDirectEligible,
   oxygenEligible = false,
+  payForMeAvailable,
   hasInstallmentOptions,
   currency,
   redvaultAvailable,
@@ -54,16 +55,33 @@ export function PaymentOptionsPanel({
   setPayForMeDetails,
 }: PaymentOptionsPanelProps) {
   const bankOfferModel = useContext(BankCardOfferOptionsContext);
+  // Juicyway and Credit Direct can only ever charge NGN (see
+  // resolveChargeCurrency), so their feature flags alone must not surface
+  // them on a non-NGN checkout.
+  const ngnOnlyRailsAvailable = isNgnChargeCurrency(currency);
+  const canUsePayForMe =
+    payForMeAvailable ??
+    Boolean(
+      paystackCheckoutAvailable ||
+        bankTransferCheckoutAvailable ||
+        korapayCheckoutAvailable ||
+        (featureSettings?.juicyway_enabled === true && ngnOnlyRailsAvailable) ||
+        hasInstallmentOptions
+    );
   useEffect(() => {
-    if (!hasInstallmentOptions && paymentTab === 'installments') {
+    if (
+      (!hasInstallmentOptions && paymentTab === 'installments') ||
+      (!canUsePayForMe && paymentTab === 'pay_for_me')
+    ) {
       // Keep parent tab state aligned with the visible full-payment panel so a
-      // later return of installment eligibility cannot jump back while invoice
-      // (or another full method) remains selected.
+      // later return of eligibility cannot jump back while another method stays
+      // selected.
       setPaymentTab('full');
     }
-  }, [hasInstallmentOptions, paymentTab, setPaymentTab]);
+  }, [canUsePayForMe, hasInstallmentOptions, paymentTab, setPaymentTab]);
   const visiblePaymentTab =
-    paymentTab === 'installments' && !hasInstallmentOptions
+    (paymentTab === 'installments' && !hasInstallmentOptions) ||
+    (paymentTab === 'pay_for_me' && !canUsePayForMe)
       ? 'full'
       : paymentTab;
   const selectPaymentTab = (nextTab: PaymentTab) => {
@@ -75,10 +93,6 @@ export function PaymentOptionsPanel({
     }
     setPaymentMethod('');
   };
-  // Juicyway and Credit Direct can only ever charge NGN (see
-  // resolveChargeCurrency), so their feature flags alone must not surface
-  // them on a non-NGN checkout.
-  const ngnOnlyRailsAvailable = isNgnChargeCurrency(currency);
 
   return (
     <div role="group" aria-label="Payment schedule" className="grid gap-3">
@@ -205,7 +219,7 @@ export function PaymentOptionsPanel({
           {paymentMethod !== 'credit_direct' && <PaymentInstallmentDetails paymentMethod={paymentMethod} />}
         </div>
       </PaymentScheduleCard>}
-      <PaymentScheduleCard title="Pay for Me" subtitle="Send a payment link so someone else can pay in full or installments" icon={Users} selected={visiblePaymentTab === 'pay_for_me'} onSelect={() => selectPaymentTab('pay_for_me')}>
+      {canUsePayForMe && <PaymentScheduleCard title="Pay for Me" subtitle="Send a payment link so someone else can pay in full or installments" icon={Users} selected={visiblePaymentTab === 'pay_for_me'} onSelect={() => selectPaymentTab('pay_for_me')}>
         <div className="space-y-3 animate-in fade-in">
           <div className="grid grid-cols-1 gap-3">
             <PaymentOptionCard
@@ -224,7 +238,7 @@ export function PaymentOptionsPanel({
             />
           )}
         </div>
-      </PaymentScheduleCard>
+      </PaymentScheduleCard>}
       <PaymentScheduleCard title="Create Proforma Invoice" subtitle="Send it to your company" icon={FileText} selected={visiblePaymentTab === 'invoice'} onSelect={() => selectPaymentTab('invoice')}>
         <div className="space-y-3 animate-in fade-in">
           <p className="text-xs text-store-background-text/60">

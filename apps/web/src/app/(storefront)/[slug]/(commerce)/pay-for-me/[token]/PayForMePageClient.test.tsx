@@ -284,4 +284,31 @@ describe('PayForMePageClient', () => {
     ).toBeInTheDocument();
     expect(screen.queryByText('Credit Direct')).not.toBeInTheDocument();
   });
+
+  it('keeps issued DVA transfer details visible after link expiry instead of showing Payment Link Expired', () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockReturnValue(new Promise(() => undefined))
+    );
+    render(
+      <PayForMePageClient
+        initialData={{
+          ...sampleData,
+          is_expired: true,
+          virtual_account: {
+            bank_name: 'Wema Bank',
+            account_number: '9911223344',
+            account_name: 'Ogabassey / Tunde',
+          },
+        }}
+        initialReference={null}
+      />
+    );
+
+    expect(screen.getByText('9911223344')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('heading', { name: 'Payment Link Expired' })
+    ).not.toBeInTheDocument();
+    vi.unstubAllGlobals();
+  });
 });

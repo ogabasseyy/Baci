@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { CheckoutStep } from '@/components/checkout/CheckoutStepper';
-import { getPaymentTabForMethod } from '@/components/checkout/checkout-step-helpers';
+import {
+  buildAvailableCheckoutPaymentMethods,
+  getPaymentTabForMethod,
+} from '@/components/checkout/checkout-step-helpers';
 import type {
   PaymentMethodType,
   PaymentTab,
@@ -94,15 +97,11 @@ export function useCheckoutPaymentController({
   });
   const sharedCartEnabled = useNativeSharedCartStore((state) => state.enabled);
   const redvaultAvailable = redvaultAvailability && !sharedCartEnabled;
-  const availablePaymentMethods: PaymentMethodType[] = Array.from(
-    new Set<PaymentMethodType>([
-      ...enabledPaymentMethods,
-      ...(oxygenAvailability.visible ? ['oxygen' as const] : []),
-      ...(redvaultAvailable ? ['uba_redvault' as const] : []),
-      'invoice',
-      'payforme',
-    ])
-  );
+  const availablePaymentMethods = buildAvailableCheckoutPaymentMethods({
+    enabledPaymentMethods,
+    oxygenVisible: oxygenAvailability.visible,
+    redvaultAvailable,
+  });
   const [selectedPayment, setSelectedPaymentState] =
     useState<PaymentMethodType | null>(null);
   const [paymentTab, setPaymentTab] = useState<PaymentTab | null>(null);

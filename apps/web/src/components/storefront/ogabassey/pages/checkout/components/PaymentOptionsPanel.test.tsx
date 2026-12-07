@@ -274,3 +274,16 @@ it('renders payment due-date preset chips inside the Proforma Invoice section', 
   fireEvent.click(screen.getByRole('radio', { name: '3 days' }));
   expect(setInvoiceDueDays).toHaveBeenCalledWith(3);
 });
+
+it('hides Pay for Me when no downstream payer rail is available', () => {
+  renderPanel('full', false, false, {
+    korapayCheckoutAvailable: false,
+    bankTransferCheckoutAvailable: false,
+    featureSettings: { juicyway_enabled: false, credit_direct_enabled: false },
+    oxygenEligible: false,
+  });
+
+  expect(
+    screen.queryByRole('button', { name: /Pay for Me/i })
+  ).not.toBeInTheDocument();
+});

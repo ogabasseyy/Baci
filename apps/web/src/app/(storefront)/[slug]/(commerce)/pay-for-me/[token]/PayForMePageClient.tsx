@@ -6,6 +6,7 @@ import { formatCurrency as formatCurrencyForCode } from '@/lib/currency';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
 import { PayForMeOrderSummaryCard } from './PayForMeOrderSummaryCard';
 import { PayForMePaymentPanels } from './PayForMePaymentPanels';
+import { PayForMeTransferDetails } from './PayForMeTransferDetails';
 import { usePayForMePayment } from './use-pay-for-me-payment';
 
 interface PayForMePageClientProps {
@@ -93,6 +94,23 @@ export function PayForMePageClient({
                 <p className="text-sm text-store-background-text/70">
                   This order has been cancelled and no longer requires payment.
                 </p>
+              </div>
+            ) : data.is_expired && hasActiveTransfer ? (
+              <div className="space-y-4">
+                <p className="text-sm text-store-background-text/75">
+                  This share link has expired for new attempts, but your issued
+                  transfer details remain active until confirmed.
+                </p>
+                <PayForMeTransferDetails
+                  activeDva={state.activeDva}
+                  activeCrypto={state.activeCrypto}
+                  amountText={amountText}
+                  merchantName={data.merchant.business_name}
+                  copiedField={state.copiedField}
+                  onCopyText={state.copyText}
+                  pollingPaused={state.pollingPaused}
+                  onCheckStatus={state.resumeStatusCheck}
+                />
               </div>
             ) : data.is_expired &&
               (state.verifyingStatus === 'verifying' ||

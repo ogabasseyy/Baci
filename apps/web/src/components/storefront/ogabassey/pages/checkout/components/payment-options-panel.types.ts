@@ -15,6 +15,7 @@ export interface PaymentOptionsPanelProps {
   klumpEligible: boolean;
   creditDirectEligible?: boolean;
   oxygenEligible?: boolean;
+  payForMeAvailable?: boolean;
   hasInstallmentOptions: boolean;
   currency?: string | null;
   redvaultAvailable: boolean;

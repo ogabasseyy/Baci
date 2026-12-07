@@ -1,6 +1,7 @@
 import { describe, expect, it } from '@jest/globals';
 import type { ShippingQuote } from '@/components/checkout/types';
 import {
+  buildAvailableCheckoutPaymentMethods,
   findSelectedQuote,
   getDeliveryMethodFee,
   getDeliveryMethodLabel,
@@ -53,6 +54,32 @@ describe('checkout-step-helpers', () => {
     expect(getPaymentTabForMethod('klump')).toBe('installments');
     expect(getPaymentTabForMethod('invoice')).toBe('pay_later');
     expect(getPaymentTabForMethod('payforme')).toBe('pay_later');
+  });
+
+  it('includes payforme only when at least one downstream payer rail is available', () => {
+    expect(
+      buildAvailableCheckoutPaymentMethods({
+        enabledPaymentMethods: ['pay_on_delivery'],
+        oxygenVisible: false,
+        redvaultAvailable: false,
+      })
+    ).toEqual(['pay_on_delivery', 'invoice']);
+
+    expect(
+      buildAvailableCheckoutPaymentMethods({
+        enabledPaymentMethods: ['paystack'],
+        oxygenVisible: false,
+        redvaultAvailable: false,
+      })
+    ).toContain('payforme');
+
+    expect(
+      buildAvailableCheckoutPaymentMethods({
+        enabledPaymentMethods: [],
+        oxygenVisible: true,
+        redvaultAvailable: false,
+      })
+    ).toContain('payforme');
   });
 
   it('resolves delivery fees by method', () => {

@@ -195,9 +195,10 @@ export function shouldPollMobilePayForMe(params: {
   return (
     (!params.data.is_paid &&
       !params.data.is_cancelled &&
-      (params.isVerifyingPayment || isBnplPending)) ||
-    (params.isActionable &&
-      (params.hasTransferInstructions || params.pollAfterCreditDirect))
+      (params.isVerifyingPayment ||
+        isBnplPending ||
+        params.hasTransferInstructions)) ||
+    (params.isActionable && params.pollAfterCreditDirect)
   );
 }
 
@@ -210,6 +211,8 @@ export function shouldResetMobilePayForMePolling(
     next.is_cancelled ||
     (next.is_expired &&
       next.payment_status !== 'bnpl_pending' &&
+      !next.virtual_account &&
+      !next.pending_crypto_payment &&
       !verifyingReference)
   );
 }

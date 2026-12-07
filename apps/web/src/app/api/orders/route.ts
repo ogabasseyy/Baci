@@ -2759,6 +2759,17 @@ export async function POST(request: NextRequest) {
             { status: 409 }
           );
         }
+        if (error.code === 'NO_AVAILABLE_RAIL') {
+          return NextResponse.json(
+            {
+              error:
+                error.message ||
+                'Pay for Me is unavailable because no eligible payment method is configured for this order.',
+              code: 'PAY_FOR_ME_NO_AVAILABLE_RAIL',
+            },
+            { status: 400 }
+          );
+        }
         return NextResponse.json(
           {
             error:

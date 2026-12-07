@@ -776,4 +776,47 @@ describe('PayForMePayerView', () => {
     expect(screen.getByText('Continue with Oxygen')).toBeTruthy();
     expect(screen.queryByText('Credit Direct')).toBeNull();
   });
+
+  it('keeps issued DVA transfer details visible and polling after link expiry', async () => {
+    jest.useFakeTimers();
+    const fetchMock = jest.fn().mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        ...sampleData,
+        is_expired: true,
+        is_paid: true,
+        payment_status: 'paid',
+      }),
+    });
+    global.fetch = fetchMock as unknown as typeof fetch;
+
+    render(
+      <PayForMePayerView
+        colors={Colors.light}
+        data={{
+          ...sampleData,
+          is_expired: true,
+          virtual_account: {
+            bank_name: 'Wema Bank',
+            account_number: '9911223344',
+            account_name: 'Ogabassey / Tunde',
+          },
+        }}
+        onRefresh={jest.fn()}
+      />
+    );
+
+    expect(screen.getByText('9911223344')).toBeTruthy();
+    expect(screen.queryByText('Payment Link Expired')).toBeNull();
+    expect(screen.queryByTestId('pfm-submit-button')).toBeNull();
+
+    await act(async () => {
+      jest.advanceTimersByTime(5000);
+    });
+
+    await waitFor(() => {
+      expect(screen.getByText('Payment Completed')).toBeTruthy();
+    });
+  });
 });

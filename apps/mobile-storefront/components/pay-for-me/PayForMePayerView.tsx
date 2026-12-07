@@ -1,17 +1,12 @@
 import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Pressable,
-  ScrollView,
-  Text,
-  View,
-} from 'react-native';
-import Colors, { BRAND } from '@/constants/Colors';
+import { ScrollView, Text, View } from 'react-native';
+import type Colors from '@/constants/Colors';
 import {
   type ActiveMobileCrypto,
   executeMobilePayForMeSubmit,
 } from './execute-mobile-pay-for-me-payment';
+import { PayForMeActionFooter } from './PayForMeActionFooter';
 import { PayForMeOrderSummary } from './PayForMeOrderSummary';
 import {
   PayForMePayerInputsAndTransfers,
@@ -100,6 +95,11 @@ export function PayForMePayerView({
   const isActionable =
     !liveData.is_paid && !liveData.is_cancelled && !liveData.is_expired;
   const hasTransferInstructions = Boolean(activeDva || activeCrypto);
+  const showExpiredTransfer =
+    !liveData.is_paid &&
+    !liveData.is_cancelled &&
+    liveData.is_expired &&
+    hasTransferInstructions;
   const isVerifyingPayment = Boolean(verifyingReference);
   const isBnplPending = liveData.payment_status === 'bnpl_pending';
 
@@ -227,33 +227,39 @@ export function PayForMePayerView({
         colors={colors}
         data={liveData}
         amountText={amountText}
-        verifyingPayment={isVerifyingPayment || isBnplPending}
+        verifyingPayment={
+          isVerifyingPayment || isBnplPending || hasTransferInstructions
+        }
         errorMessage={errorMessage}
       />
 
-      {isActionable ? (
+      {isActionable || showExpiredTransfer ? (
         <View
           style={[
             styles.card,
             { backgroundColor: colors.card, borderColor: colors.border },
           ]}
         >
-          <Text style={[styles.sectionTitle, { color: colors.text }]}>
-            Choose How to Pay
-          </Text>
-          <PayForMeScheduleAndMethods
-            colors={colors}
-            schedule={schedule}
-            selectedMethod={selectedMethod}
-            fullMethods={options.fullMethods}
-            installmentMethods={options.installmentMethods}
-            oxygenBlockedReason={options.oxygenBlockedReason}
-            onSelectSchedule={handleSelectSchedule}
-            onSelectMethod={setSelectedMethod}
-          />
+          {isActionable ? (
+            <>
+              <Text style={[styles.sectionTitle, { color: colors.text }]}>
+                Choose How to Pay
+              </Text>
+              <PayForMeScheduleAndMethods
+                colors={colors}
+                schedule={schedule}
+                selectedMethod={selectedMethod}
+                fullMethods={options.fullMethods}
+                installmentMethods={options.installmentMethods}
+                oxygenBlockedReason={options.oxygenBlockedReason}
+                onSelectSchedule={handleSelectSchedule}
+                onSelectMethod={setSelectedMethod}
+              />
+            </>
+          ) : null}
           <PayForMePayerInputsAndTransfers
             colors={colors}
-            showPayerInputs={schedule === 'full'}
+            showPayerInputs={isActionable && schedule === 'full'}
             payerName={payerName}
             payerEmail={payerEmail}
             payerPhone={payerPhone}
@@ -268,30 +274,16 @@ export function PayForMePayerView({
             onCopy={(v) => void handleCopy(v)}
             onCheckStatus={handleCheckStatus}
           />
-          {errorMessage ? (
-            <Text
-              accessibilityRole="alert"
-              style={{ color: colors.error, fontSize: 13 }}
-            >
-              {errorMessage}
-            </Text>
+          {isActionable ? (
+            <PayForMeActionFooter
+              colors={colors}
+              errorMessage={errorMessage}
+              isDisabled={isDisabled}
+              submitting={submitting}
+              ctaLabel={ctaLabel}
+              onPress={() => void handleContinue()}
+            />
           ) : null}
-          <Pressable
-            accessibilityRole="button"
-            disabled={isDisabled}
-            onPress={() => void handleContinue()}
-            style={[
-              styles.ctaButton,
-              { backgroundColor: BRAND.primary, opacity: isDisabled ? 0.6 : 1 },
-            ]}
-            testID="pfm-submit-button"
-          >
-            {submitting ? (
-              <ActivityIndicator color={Colors.light.white} />
-            ) : (
-              <Text style={styles.ctaText}>{ctaLabel}</Text>
-            )}
-          </Pressable>
         </View>
       ) : null}
     </ScrollView>

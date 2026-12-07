@@ -167,6 +167,18 @@ describe('storefront brand voice and SEO settings migration', () => {
       [{ needle: 'm.trust_profile,', expectedCount: 1 }]
     );
 
+    const priorMerchantContextSql = readMigration(
+      '20260714114000_expand_user_merchant_context_for_web_dashboard.sql'
+    );
+    for (const newlyProjected of [
+      'm.storefront_brand_settings',
+      'm.site_title',
+      'm.site_tagline',
+      'm.site_description',
+    ]) {
+      expect(priorMerchantContextSql).not.toContain(newlyProjected);
+    }
+
     expect(MIGRATION_SOURCE).toContain(
       'public.resolve_storefront_public_snapshot_v2(text)'
     );
@@ -219,16 +231,46 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain('> 90 THEN');
   });
 
-  it('includes storefront_brand_settings in the merchant cache invalidation trigger', () => {
-    expect(MIGRATION_SOURCE).toContain(
-      'CREATE TRIGGER merchants_enqueue_cache_invalidation_on_update'
+  it('preserves every prior column in the merchant cache invalidation trigger and adds storefront_brand_settings', () => {
+    const TRIGGER_COLUMNS_PATTERN =
+      /CREATE TRIGGER merchants_enqueue_cache_invalidation_on_update\s+AFTER UPDATE OF\s+([\s\S]*?)\s+ON public\.merchants/i;
+    const parseTriggerColumns = (sql: string): string[] => {
+      const match = sql.match(TRIGGER_COLUMNS_PATTERN);
+      expect(match).not.toBeNull();
+      return (match?.[1] ?? '')
+        .split(',')
+        .map((column) => column.trim())
+        .filter(Boolean)
+        .sort();
+    };
+
+    const priorTriggerFiles = PRIOR_MIGRATION_FILES.filter((file) =>
+      TRIGGER_COLUMNS_PATTERN.test(readMigration(file))
     );
-    expect(MIGRATION_SOURCE).toContain(
-      'trust_profile, storefront_brand_settings, payout_currency'
+    const latestPriorTriggerFile = priorTriggerFiles.at(-1);
+    expect(latestPriorTriggerFile).toBe(
+      '20260727170000_fix_cache_invalidation_outbox_fairness.sql'
+    );
+
+    const priorColumns = parseTriggerColumns(
+      readMigration(latestPriorTriggerFile ?? '')
+    );
+    const nextColumns = parseTriggerColumns(MIGRATION_SOURCE);
+    expect(nextColumns).toEqual(
+      [...new Set([...priorColumns, 'storefront_brand_settings'])].sort()
     );
     expect(MIGRATION_SOURCE).toContain('DO $verify_contracts$');
     expect(MIGRATION_SOURCE).toContain(
       'post-apply security contract failed for %'
     );
+
+    const contractSql = readMigration(
+      'tests/storefront_brand_settings_contract.sql'
+    );
+    expect(contractSql).toContain(
+      'merchants_enqueue_cache_invalidation_on_update'
+    );
+    expect(contractSql).toContain('get_user_merchant_context');
+    expect(contractSql).toContain('cross-tenant SELECT on merchant B');
   });
 });

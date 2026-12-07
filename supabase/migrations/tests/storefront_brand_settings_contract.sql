@@ -186,6 +186,14 @@ BEGIN
     RAISE EXCEPTION 'authenticated UPDATE did not persist storefront_brand_settings: %', v_updated;
   END IF;
 
+  -- Cross-tenant SELECT attempt by owner A against merchant B must return 0 rows.
+  SELECT count(*) INTO v_row_count
+    FROM public.merchants
+   WHERE id = '9b9b9b9b-0000-4000-8000-000000000002';
+  IF v_row_count <> 0 THEN
+    RAISE EXCEPTION 'cross-tenant SELECT on merchant B must be denied by RLS, returned % rows', v_row_count;
+  END IF;
+
   -- Cross-tenant write attempt by owner A against merchant B must affect 0 rows.
   UPDATE public.merchants
      SET storefront_brand_settings = '{"assistant_name":"Hijacked"}'::jsonb
@@ -208,9 +216,25 @@ END $authenticated_rls_update_tests$;
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claim.role', 'service_role', true);
 
-DO $cross_tenant_integrity_check$
+DO $cross_tenant_and_schema_contracts$
 DECLARE
   v_merchant_b jsonb;
+  v_trigger_def text;
+  v_context_def text;
+  v_col text;
+  v_expected_trigger_cols text[] := ARRAY[
+    'slug', 'is_published', 'business_name', 'site_title', 'site_tagline',
+    'site_description', 'business_type', 'logo_url', 'phone', 'email',
+    'support_email', 'support_phone', 'social_media', 'brand_colors',
+    'business_address', 'legal_entity_name', 'registered_address',
+    'tax_identification_number', 'trust_profile', 'storefront_brand_settings',
+    'payout_currency', 'template_id', 'plan_expires_at', 'plan_tier',
+    'premium_features', 'country', 'hero_slides', 'mobile_hero_slides',
+    'favicon_svg_url', 'favicon_png_32_url', 'favicon_png_192_url',
+    'favicon_apple_touch_url', 'vat_registration_status', 'vat_rate',
+    'feature_settings', 'published_config', 'pages', 'about_page', 'faq_items',
+    'gmc_variants_enabled', 'paystack_subaccount_code'
+  ];
 BEGIN
   SELECT storefront_brand_settings INTO v_merchant_b
     FROM public.merchants
@@ -218,6 +242,49 @@ BEGIN
   IF v_merchant_b ->> 'assistant_name' IS DISTINCT FROM 'Secret Draft Helper' THEN
     RAISE EXCEPTION 'merchant B storefront_brand_settings was unexpectedly modified: %', v_merchant_b;
   END IF;
-END $cross_tenant_integrity_check$;
+
+  -- Verify merchants RLS has no unrestricted USING (true) policy for anon/authenticated.
+  IF EXISTS (
+    SELECT 1
+      FROM pg_catalog.pg_policies
+     WHERE schemaname = 'public'
+       AND tablename = 'merchants'
+       AND roles && ARRAY['anon'::name, 'authenticated'::name, 'public'::name]
+       AND pg_catalog.btrim(COALESCE(qual, '')) = 'true'
+  ) THEN
+    RAISE EXCEPTION 'public.merchants must not define an unrestricted USING (true) policy for anon/authenticated';
+  END IF;
+
+  -- Verify cache invalidation trigger keeps every expected column plus storefront_brand_settings.
+  SELECT pg_catalog.pg_get_triggerdef(t.oid) INTO v_trigger_def
+    FROM pg_catalog.pg_trigger AS t
+   WHERE t.tgrelid = 'public.merchants'::pg_catalog.regclass
+     AND t.tgname = 'merchants_enqueue_cache_invalidation_on_update'
+     AND NOT t.tgisinternal;
+  IF v_trigger_def IS NULL THEN
+    RAISE EXCEPTION 'merchants_enqueue_cache_invalidation_on_update trigger is missing';
+  END IF;
+  FOREACH v_col IN ARRAY v_expected_trigger_cols LOOP
+    IF pg_catalog.strpos(v_trigger_def, v_col) = 0 THEN
+      RAISE EXCEPTION 'merchants_enqueue_cache_invalidation_on_update missing column %', v_col;
+    END IF;
+  END LOOP;
+
+  -- Verify get_user_merchant_context projects each newly added column exactly once.
+  SELECT pg_catalog.pg_get_functiondef(p.oid) INTO v_context_def
+    FROM pg_catalog.pg_proc AS p
+   WHERE p.oid = 'public.get_user_merchant_context()'::pg_catalog.regprocedure;
+  FOREACH v_col IN ARRAY ARRAY[
+    'm.storefront_brand_settings',
+    'm.site_title',
+    'm.site_tagline',
+    'm.site_description'
+  ] LOOP
+    IF (pg_catalog.length(v_context_def) - pg_catalog.length(pg_catalog.replace(v_context_def, v_col, '')))
+         / pg_catalog.length(v_col) <> 1 THEN
+      RAISE EXCEPTION 'get_user_merchant_context expected exactly 1 occurrence of %', v_col;
+    END IF;
+  END LOOP;
+END $cross_tenant_and_schema_contracts$;
 
 ROLLBACK;

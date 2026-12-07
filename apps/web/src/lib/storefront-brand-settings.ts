@@ -128,6 +128,20 @@ export function isStorefrontAgentDiscoveryAllowed(
     return false;
   }
 
+  const rawSettings = merchant.storefront_brand_settings as unknown;
+  if (
+    rawSettings &&
+    typeof rawSettings === 'object' &&
+    !Array.isArray(rawSettings) &&
+    'allow_agent_discovery' in rawSettings
+  ) {
+    const rawFlag = (rawSettings as Record<string, unknown>)
+      .allow_agent_discovery;
+    if (rawFlag !== undefined && rawFlag !== true) {
+      return false;
+    }
+  }
+
   return (
     getNormalizedStorefrontBrandSettings(merchant).allow_agent_discovery !==
     false

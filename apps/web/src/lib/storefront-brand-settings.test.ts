@@ -151,6 +151,17 @@ describe('storefront-brand-settings resolver', () => {
           storefront_brand_settings: { allow_agent_discovery: true },
         })
       ).toBe(true);
+      // Present-but-invalid non-boolean values fail closed rather than re-enabling discovery.
+      for (const malformed of ['false', 'true', 0, 1, null, {}]) {
+        expect(
+          isStorefrontAgentDiscoveryAllowed({
+            is_published: true,
+            storefront_brand_settings: {
+              allow_agent_discovery: malformed as unknown as boolean,
+            },
+          })
+        ).toBe(false);
+      }
     });
 
     it('returns trimmed llms_summary when configured', () => {

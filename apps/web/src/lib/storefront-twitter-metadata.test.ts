@@ -1,4 +1,6 @@
 import { createRequire } from 'node:module';
+import { createElement, Fragment } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { buildStorefrontTwitterMetadata } from './storefront-twitter-metadata';
 
@@ -58,9 +60,12 @@ describe('buildStorefrontTwitterMetadata', () => {
       const { createDefaultMetadata } = nodeRequire(
         'next/dist/lib/metadata/default-metadata'
       ) as typeof import('next/dist/lib/metadata/default-metadata');
-      const { mergeMetadata } = nodeRequire(
+      const { createSelectedMetadata, mergeMetadata } = nodeRequire(
         'next/dist/lib/metadata/metadata-resolution-primitives'
       ) as typeof import('next/dist/lib/metadata/metadata-resolution-primitives');
+      const { createMetadataElements } = nodeRequire(
+        'next/dist/lib/metadata/metadata-elements'
+      ) as typeof import('next/dist/lib/metadata/metadata-elements');
 
       const titleTemplates = { title: null, twitter: null, openGraph: null };
       const metadataContext = {
@@ -126,6 +131,25 @@ describe('buildStorefrontTwitterMetadata', () => {
       expect(merged.twitter?.title?.absolute).toBe('Ada Fashion Blog');
       expect(merged.twitter?.site).toBeNull();
       expect(merged.twitter?.creator).toBeNull();
+
+      // 3. Render the emitted Next.js `<meta>` head tags and verify neither
+      //    `twitter:site`, `twitter:creator`, nor `@usebaci` is emitted.
+      const renderedHtml = renderToStaticMarkup(
+        createElement(
+          Fragment,
+          null,
+          ...createMetadataElements(createSelectedMetadata(merged))
+        )
+      );
+      expect(renderedHtml).toContain(
+        '<meta name="twitter:card" content="summary_large_image"/>'
+      );
+      expect(renderedHtml).toContain(
+        '<meta name="twitter:title" content="Ada Fashion Blog"/>'
+      );
+      expect(renderedHtml).not.toContain('name="twitter:site"');
+      expect(renderedHtml).not.toContain('name="twitter:creator"');
+      expect(renderedHtml).not.toContain('@usebaci');
     } finally {
       if (previousServerOnly) {
         nodeRequire.cache[serverOnlyPath] = previousServerOnly;

@@ -1,5 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { lazy, Suspense, useState } from 'react';
+import { createRef, lazy, Suspense, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { CheckoutDeferredModalFocusHost } from './CheckoutDeferredModalFocusHost';
 import { CheckoutDeferredModalLoadingFallback } from './CheckoutDeferredModalLoadingFallback';
@@ -81,5 +81,25 @@ describe('CheckoutDeferredModalFocusHost', () => {
     unmount();
     expect(opener).toHaveFocus();
     opener.remove();
+  });
+
+  it('restores localOpenerRef when the supplied shared openerRef is disconnected', () => {
+    const staleOpener = document.createElement('button');
+    const localOpener = document.createElement('button');
+    document.body.append(localOpener);
+    localOpener.focus();
+    const openerRef = createRef<HTMLElement | null>();
+    openerRef.current = staleOpener;
+
+    const { unmount } = render(
+      <CheckoutDeferredModalFocusHost onDismiss={vi.fn()} openerRef={openerRef}>
+        <button type="button">Close Modal</button>
+      </CheckoutDeferredModalFocusHost>
+    );
+
+    expect(screen.getByRole('button', { name: 'Close Modal' })).toHaveFocus();
+    unmount();
+    expect(localOpener).toHaveFocus();
+    localOpener.remove();
   });
 });

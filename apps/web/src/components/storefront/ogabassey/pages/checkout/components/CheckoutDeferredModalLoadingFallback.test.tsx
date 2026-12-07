@@ -1,7 +1,8 @@
 import { fireEvent, render, screen } from '@testing-library/react';
-import { StrictMode, useState } from 'react';
+import { createRef, StrictMode, useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { CheckoutDeferredModalLoadingFallback } from './CheckoutDeferredModalLoadingFallback';
+import { ModalOpenerFocusContext } from './modal-opener-focus-context';
 
 describe('bugfix: block checkout while a deferred dialog chunk loads', () => {
   it('renders a modal-shaped blocking fallback instead of an inline status', () => {
@@ -108,6 +109,39 @@ describe('bugfix: block checkout while a deferred dialog chunk loads', () => {
     fireEvent.click(cancel);
     expect(onDismiss).toHaveBeenCalledOnce();
     expect(cancel).toHaveFocus();
+
+    opener.remove();
+  });
+
+  it('stores the active opener in sharedOpenerRef on cold load and falls back when shared opener disconnects', () => {
+    const opener = document.createElement('button');
+    document.body.append(opener);
+    opener.focus();
+    const sharedOpenerRef = createRef<HTMLElement | null>();
+
+    function DismissibleWithSharedContext() {
+      const [open, setOpen] = useState(true);
+      return (
+        <ModalOpenerFocusContext value={sharedOpenerRef}>
+          {open ? (
+            <CheckoutDeferredModalLoadingFallback
+              label="Loading…"
+              onDismiss={() => setOpen(false)}
+            />
+          ) : null}
+        </ModalOpenerFocusContext>
+      );
+    }
+
+    const { rerender } = render(<DismissibleWithSharedContext />);
+    expect(sharedOpenerRef.current).toBe(opener);
+
+    const disconnectedShared = document.createElement('button');
+    sharedOpenerRef.current = disconnectedShared;
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    rerender(<DismissibleWithSharedContext />);
+    expect(opener).toHaveFocus();
 
     opener.remove();
   });

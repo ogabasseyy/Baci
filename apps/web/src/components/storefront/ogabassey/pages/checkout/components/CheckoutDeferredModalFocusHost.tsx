@@ -42,7 +42,9 @@ export function CheckoutDeferredModalFocusHost({
       (firstFocusable ?? container).focus();
     }
     return () => {
-      const opener = openerRef?.current ?? localOpenerRef.current;
+      const opener = openerRef?.current?.isConnected
+        ? openerRef.current
+        : localOpenerRef.current;
       if (
         opener?.isConnected &&
         (!document.activeElement ||

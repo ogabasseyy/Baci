@@ -4,6 +4,7 @@ import { toast } from '@/hooks/use-toast';
 import type { buildCheckoutOrderItems } from '@/lib/checkout/build-order-items';
 import { prepareCheckoutOrderSubmission } from '../prepare-checkout-order-submission';
 import type { SharedCartOrderBinding } from '../types';
+import { UNAVAILABLE_GATEWAY_MESSAGES } from '../unavailable-gateway-messages';
 import { KLUMP_WALLET_CREDIT_UNAVAILABLE_TOAST } from '../utils';
 import { beginCheckoutOrderSubmission } from './begin-checkout-order-submission';
 import { buildCheckoutOrderSubmissionOptions } from './build-checkout-order-submission-options';
@@ -14,13 +15,6 @@ import {
   loadCheckoutModule,
 } from './load-checkout-module';
 import { notifyCheckoutChunkLoadError } from './notify-checkout-chunk-load-error';
-
-const UNAVAILABLE_GATEWAY_MESSAGES: Partial<Record<string, string>> = {
-  'bank-transfer-unavailable': 'Bank transfer is not available for this store yet. Please choose a different payment method.',
-  'paystack-unavailable': 'Paystack is not available for this store yet. Please choose a different payment method.',
-  'korapay-unavailable': 'Korapay is not available for this store yet. Please choose a different payment method.',
-  'redvault-unavailable': 'Pay with UBA is not available right now. Please choose a different payment method.',
-};
 
 /** Own submit validation, resume dispatch, issue recovery, and fresh-order handoff. */
 export function useCheckoutOrderSubmission(

@@ -132,6 +132,10 @@ it('hides Klump in installment checkout when the merchant disables it', async ()
   );
 
   expect(
+    screen.queryByText('Unable to load payment options')
+  ).not.toBeInTheDocument();
+
+  expect(
     screen.queryByRole('button', { name: /pay small small/i })
   ).not.toBeInTheDocument();
 

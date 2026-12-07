@@ -14,7 +14,13 @@ function TrapHarness({
   return (
     <div>
       <button type="button">Outside control</button>
-      <div ref={containerRef} role="dialog" aria-modal="true" aria-label="Trap">
+      <div
+        ref={containerRef}
+        tabIndex={-1}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Trap"
+      >
         <CheckoutModalRecoveryTrap
           containerRef={containerRef}
           onDismiss={onDismiss}
@@ -64,5 +70,17 @@ describe('CheckoutModalRecoveryTrap', () => {
     });
     document.dispatchEvent(tabEvent);
     expect(tabEvent.defaultPrevented).toBe(true);
+  });
+
+  it('moves Shift+Tab from a focused modal container to the last focusable control', () => {
+    render(<TrapHarness />);
+    const dialog = screen.getByRole('dialog', { name: 'Trap' });
+    const last = screen.getByRole('button', { name: 'Last' });
+
+    dialog.focus();
+    expect(dialog).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(last).toHaveFocus();
   });
 });

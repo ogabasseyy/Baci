@@ -1,8 +1,7 @@
 'use client';
 
-import { useContext, useEffect, useRef } from 'react';
 import { CheckoutModalRecoveryTrap } from './CheckoutModalRecoveryTrap';
-import { ModalOpenerFocusContext } from './modal-opener-focus-context';
+import { useDeferredModalLoadingLifecycle } from './use-deferred-modal-loading-lifecycle';
 
 /** Blocking scrim while a deferred checkout dialog chunk loads. */
 export function CheckoutDeferredModalLoadingFallback({
@@ -14,52 +13,8 @@ export function CheckoutDeferredModalLoadingFallback({
   label?: string;
   onDismiss?: () => void;
 }) {
-  const dialogRef = useRef<HTMLDivElement>(null);
-  const cancelButtonRef = useRef<HTMLButtonElement>(null);
-  const previousFocusRef = useRef<HTMLElement | null>(null);
-  const sharedOpenerRef = useContext(ModalOpenerFocusContext);
-  const capturedOpenerRef = useRef(false);
-  const dismissRequestedRef = useRef(false);
-  const dismissResetTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    if (!capturedOpenerRef.current) {
-      capturedOpenerRef.current = true;
-      const active = document.activeElement;
-      if (
-        !sharedOpenerRef?.current?.isConnected &&
-        active instanceof HTMLElement &&
-        active !== document.body
-      ) {
-        previousFocusRef.current = active;
-      }
-    }
-    (cancelButtonRef.current ?? dialogRef.current)?.focus();
-    return () => {
-      if (dismissResetTimerRef.current !== null) {
-        window.clearTimeout(dismissResetTimerRef.current);
-        dismissResetTimerRef.current = null;
-      }
-      const opener = sharedOpenerRef?.current ?? previousFocusRef.current;
-      if (dismissRequestedRef.current && opener?.isConnected) {
-        opener.focus();
-      }
-    };
-  }, [sharedOpenerRef]);
-
-  const handleDismiss = onDismiss
-    ? () => {
-        dismissRequestedRef.current = true;
-        if (dismissResetTimerRef.current !== null) {
-          window.clearTimeout(dismissResetTimerRef.current);
-        }
-        dismissResetTimerRef.current = window.setTimeout(() => {
-          dismissResetTimerRef.current = null;
-          dismissRequestedRef.current = false;
-        }, 0);
-        onDismiss();
-      }
-    : undefined;
+  const { cancelButtonRef, dialogRef, handleDismiss } =
+    useDeferredModalLoadingLifecycle(onDismiss);
 
   return (
     <div

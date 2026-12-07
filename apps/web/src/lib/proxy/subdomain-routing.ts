@@ -173,6 +173,7 @@ async function runSubdomainRoutingInternal(
       pathname,
       customDomain: effectiveDomain,
       edgeEnabled: edgeRouting.edgeEnabled,
+      edgeSwitchedAt: edgeRouting.edgeSwitchedAt,
       lookupFailed: edgeRouting.lookupFailed,
       isMachineOrSitemapPath:
         isPublicMachineReadablePath(pathname) ||

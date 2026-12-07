@@ -18,6 +18,7 @@ interface RoutingCacheEntry {
 const EDGE_ROUTING_CACHE_TTL_MS = 60_000;
 const EDGE_ROUTING_FAILURE_TTL_MS = 5_000;
 const MAX_EDGE_ROUTING_CACHE = 1000;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const ISOLATED_STORE_ROOT =
   process.env.NEXT_PUBLIC_ISOLATED_STORE_DOMAIN || 'mybaci.store';
 
@@ -151,6 +152,7 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
   pathname: string;
   customDomain: string | null;
   edgeEnabled: boolean;
+  edgeSwitchedAt?: string | null;
   lookupFailed?: boolean;
   isMachineOrSitemapPath: boolean;
 }): NextResponse | null {
@@ -160,6 +162,7 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     pathname,
     customDomain,
     edgeEnabled,
+    edgeSwitchedAt = null,
     lookupFailed = false,
     isMachineOrSitemapPath,
   } = options;
@@ -197,5 +200,20 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     307
   );
   response.headers.set('cache-control', 'private, no-store');
+  if (edgeSwitchedAt) {
+    const switchedMs = Date.parse(edgeSwitchedAt);
+    const nowMs = Date.now();
+    if (
+      Number.isFinite(switchedMs) &&
+      nowMs >= switchedMs &&
+      nowMs < switchedMs + SEVEN_DAYS_MS
+    ) {
+      // Omit "storage" and "cookies" on <slug>.usebaci.com because /checkout is
+      // hosted on this same platform origin and persists the active guest cart in
+      // localStorage ("baci-cart"); clearing "cache" + "executionContexts" evicts
+      // stale cached storefront documents/contexts without wiping checkout state.
+      response.headers.set('clear-site-data', '"cache", "executionContexts"');
+    }
+  }
   return response;
 }

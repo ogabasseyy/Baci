@@ -1,4 +1,5 @@
 import {
+  applyGovernedOriginResponseHeaders,
   applyGovernedWorkerResponseHeaders,
   buildEdgeStorefrontCsp,
 } from './csp-policy';
@@ -230,7 +231,7 @@ export default {
             redirect: 'manual',
           })
         );
-        return applyGovernedWorkerResponseHeaders(originRes, {
+        return applyGovernedOriginResponseHeaders(originRes, {
           cspHeader,
           isPreview,
         });

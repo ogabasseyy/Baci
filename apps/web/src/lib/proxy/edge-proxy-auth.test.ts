@@ -9,8 +9,10 @@ vi.mock('@/lib/slug-alias-cache', () => ({ getCurrentSlugForAlias: vi.fn() }));
 vi.mock('@/lib/reverse-domain-cache', () => ({
   isRecentlyUnmappedCustomDomain: vi.fn().mockReturnValue(true),
 }));
+type HostModule = typeof import('./host');
+
 vi.mock('./host', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./host')>();
+  const actual = await importOriginal<HostModule>();
   return {
     ...actual,
     getSlugForOriginCustomDomain: vi.fn().mockResolvedValue(null),

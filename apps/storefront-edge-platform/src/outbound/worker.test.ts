@@ -178,6 +178,15 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
         rpcCalls.filter((c) => c.rpc === 'search_edge_storefront_catalog')
           .length
       ).toBe(beforeHitCalls);
+
+      // 5. Pages beyond the 200-page RPC ceiling return empty products without repeating page 200
+      const page250Res = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/search?q=orbit&page=250'
+      );
+      expect(page250Res.status).toBe(200);
+      expect(
+        ((await page250Res.json()) as { products: unknown[] }).products
+      ).toEqual([]);
     } finally {
       if (mf) await mf.dispose();
       await new Promise<void>((resolve) => mockSupabase.close(() => resolve()));

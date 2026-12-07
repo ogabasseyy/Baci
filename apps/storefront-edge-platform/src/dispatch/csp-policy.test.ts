@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyGovernedOriginResponseHeaders,
   applyGovernedWorkerResponseHeaders,
   buildEdgeStorefrontCsp,
 } from './csp-policy';
@@ -55,5 +56,27 @@ describe('csp-policy and unconditional header sanitization', () => {
       expect(sanitized.headers.get('x-robots-tag')).toBe('noindex, nofollow');
       expect(sanitized.headers.get('cache-control')).toBe('private, no-store');
     }
+
+    // Preserves trusted Next.js HTML document CSP (including script nonces) while enforcing worker-src 'none' and stripping Set-Cookie
+    const nextHtmlRes = new Response(
+      '<!doctype html><script nonce="n1">1</script>',
+      {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-security-policy':
+            "default-src 'self'; script-src 'self' 'nonce-n1'; object-src 'none'",
+          'set-cookie': 'leak=1',
+        },
+      }
+    );
+    const proxiedHtml = applyGovernedOriginResponseHeaders(nextHtmlRes, {
+      cspHeader: "default-src 'none'; script-src 'self'",
+      isPreview: false,
+    });
+    expect(proxiedHtml.headers.get('set-cookie')).toBeNull();
+    expect(proxiedHtml.headers.get('content-security-policy')).toBe(
+      "default-src 'self'; script-src 'self' 'nonce-n1'; object-src 'none'; worker-src 'none'"
+    );
   });
 });

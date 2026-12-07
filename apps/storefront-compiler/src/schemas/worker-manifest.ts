@@ -32,11 +32,6 @@ export {
 
 const utf8ByteLength = (value: string): number =>
   new TextEncoder().encode(value).length;
-
-/**
- * Source, bundle, and runsc compile-sandbox budgets (paired with oci-policy.ts:
- * 2048 MiB memory/swap cap, 1 vCPU quota, 60s hard wall-clock deadline, 26 MiB JSON wire cap).
- */
 export const WORKER_COMPILER_LIMITS = {
   maxFiles: 128,
   maxFileBytes: 512 * 1024,
@@ -171,6 +166,10 @@ export const workerStorefrontManifestSchema = z
               'Asset ID prefix "catalog-product-" is reserved for generated catalog product images'
             ),
           alt: z.string().min(1).max(500),
+          sha256: z
+            .string()
+            .regex(/^[a-f0-9]{64}$/)
+            .optional(),
         })
       )
       .max(WORKER_COMPILER_LIMITS.maxAssets)

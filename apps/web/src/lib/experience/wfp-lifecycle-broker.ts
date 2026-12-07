@@ -274,6 +274,11 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       const routingKeys = [slugKey];
       await writeJsonObject(slugKey, descriptor);
 
+      if (effectiveDomain) {
+        const domainKey = `routing/domains/${effectiveDomain}.json`;
+        await writeJsonObject(domainKey, descriptor);
+        routingKeys.push(domainKey);
+      }
       if (
         existingCtx.customDomain &&
         existingCtx.customDomain !== effectiveDomain &&
@@ -282,11 +287,6 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         await deps.deleteR2Object(
           `routing/domains/${existingCtx.customDomain}.json`
         );
-      }
-      if (effectiveDomain) {
-        const domainKey = `routing/domains/${effectiveDomain}.json`;
-        await writeJsonObject(domainKey, descriptor);
-        routingKeys.push(domainKey);
       }
 
       return {

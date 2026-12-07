@@ -67,3 +67,32 @@ export async function callAnonSupabaseRpc(
   }
   return readBoundedResponseJson(res, MAX_OUTBOUND_RPC_RAW_BYTES);
 }
+
+export function normalizeQueryKey(
+  params: URLSearchParams,
+  allowedKeys: readonly string[]
+): URLSearchParams {
+  const normalized = new URLSearchParams();
+  for (const key of allowedKeys) {
+    const val = params.get(key)?.trim();
+    if (val) normalized.set(key, val.slice(0, 256));
+  }
+  return normalized;
+}
+
+export function extractEnvelopeProductIds(
+  envelope: Record<string, unknown>
+): string[] {
+  const candidates = Array.isArray(envelope.products)
+    ? envelope.products
+    : envelope.product
+      ? [envelope.product]
+      : [];
+  const ids: string[] = [];
+  for (const item of candidates) {
+    const id =
+      item && typeof item === 'object' ? (item as { id?: unknown }).id : null;
+    if (typeof id === 'string' && isValidTenantUuid(id)) ids.push(id);
+  }
+  return ids.slice(0, 100);
+}

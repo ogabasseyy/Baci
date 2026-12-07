@@ -178,31 +178,31 @@ export function validateTenantEdgeDescriptor(
   };
 }
 
-export function verifyDescriptorMatchesHost(
+async function expectedPreviewSlugPart(merchantSlug: string): Promise<string> {
+  if (merchantSlug.length <= 49) return merchantSlug;
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(merchantSlug)
+  );
+  const hex = Array.from(new Uint8Array(digest).slice(0, 4))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  const head = merchantSlug.slice(0, 39).replace(/-+$/, '') || 'store';
+  return `${head}-${hex}`;
+}
+
+export async function verifyDescriptorMatchesHost(
   desc: TenantEdgeDescriptor | null,
-  lookup:
-    | { hostKind: 'isolated'; slug: string }
-    | {
-        hostKind: 'preview';
-        slug: string;
-        previewBuildPrefix: string | null;
-        previewHostLabel: string;
-      }
-    | { hostKind: 'custom-domain'; hostname: string }
-): TenantEdgeDescriptor | null {
+  lookup: StorefrontHostLookup
+): Promise<TenantEdgeDescriptor | null> {
   if (!desc) return null;
   if (lookup.hostKind === 'isolated') {
     return desc.merchantSlug === lookup.slug ? desc : null;
   }
   if (lookup.hostKind === 'preview') {
     if (lookup.previewBuildPrefix) {
-      const slugMatches =
-        desc.merchantSlug.length <= 49
-          ? desc.merchantSlug === lookup.slug
-          : lookup.slug.startsWith(
-              desc.merchantSlug.slice(0, 39).replace(/-+$/, '') || 'store'
-            );
-      return slugMatches &&
+      const expectedSlug = await expectedPreviewSlugPart(desc.merchantSlug);
+      return lookup.slug === expectedSlug &&
         desc.buildDigest.startsWith(lookup.previewBuildPrefix)
         ? desc
         : null;

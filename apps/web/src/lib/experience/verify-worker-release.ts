@@ -11,6 +11,7 @@ export interface VerifiedWorkerReleaseIdentity {
   merchantId?: string;
   merchantSlug: string;
   claimedRoutes: readonly string[];
+  assetHashes: Readonly<Record<string, string>>;
 }
 
 const RELEASE_BANNER_RE = /^\/\*@baci-release:(\{[^\n]*?\})\*\/\n/;
@@ -25,6 +26,7 @@ export function extractVerifiedReleaseIdentity(
       merchantId?: unknown;
       merchantSlug?: unknown;
       claimedRoutes?: unknown;
+      assetHashes?: unknown;
     };
     if (
       typeof parsed.merchantSlug !== 'string' ||
@@ -33,12 +35,27 @@ export function extractVerifiedReleaseIdentity(
     ) {
       return null;
     }
+    const assetHashes: Record<string, string> = {};
+    if (
+      parsed.assetHashes &&
+      typeof parsed.assetHashes === 'object' &&
+      !Array.isArray(parsed.assetHashes)
+    ) {
+      for (const [k, v] of Object.entries(
+        parsed.assetHashes as Record<string, unknown>
+      )) {
+        if (typeof v === 'string' && /^[a-f0-9]{64}$/i.test(v)) {
+          assetHashes[k] = v.toLowerCase();
+        }
+      }
+    }
     return {
       ...(typeof parsed.merchantId === 'string'
         ? { merchantId: parsed.merchantId.toLowerCase() }
         : {}),
       merchantSlug: parsed.merchantSlug,
       claimedRoutes: parsed.claimedRoutes,
+      assetHashes,
     };
   } catch {
     return null;
@@ -80,6 +97,57 @@ export function resolveVerifiedClaimedRoutes(
     throw new Error('WFP_RELEASE_ROUTES_MISMATCH');
   }
   return requestedRoutes;
+}
+
+const SAFE_DECLARED_ASSET_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/webp',
+  'image/avif',
+  'image/gif',
+  'font/woff2',
+  'font/woff',
+  'text/css',
+]);
+
+export function validateDeclaredReleaseAssets(
+  declaredAssets:
+    | ReadonlyArray<{
+        assetId: string;
+        bytes: Uint8Array;
+        contentType: string;
+      }>
+    | undefined,
+  expectedAssetHashes: Readonly<Record<string, string>>
+): Array<{ assetId: string; bytes: Uint8Array; baseMime: string }> {
+  const validated: Array<{
+    assetId: string;
+    bytes: Uint8Array;
+    baseMime: string;
+  }> = [];
+  const seenAssetIds = new Set<string>();
+  for (const item of declaredAssets ?? []) {
+    if (
+      !/^[a-z0-9-]{1,80}$/.test(item.assetId) ||
+      seenAssetIds.has(item.assetId)
+    ) {
+      throw new Error('WFP_INVALID_ASSET_ID');
+    }
+    seenAssetIds.add(item.assetId);
+    const baseMime = item.contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+    if (!SAFE_DECLARED_ASSET_MIMES.has(baseMime)) {
+      throw new Error('WFP_UNSAFE_ASSET_CONTENT_TYPE');
+    }
+    const actualSha = createHash('sha256').update(item.bytes).digest('hex');
+    if (expectedAssetHashes[item.assetId] !== actualSha) {
+      throw new Error('WFP_ASSET_DIGEST_MISMATCH');
+    }
+    validated.push({ assetId: item.assetId, bytes: item.bytes, baseMime });
+  }
+  if (Object.keys(expectedAssetHashes).length !== seenAssetIds.size) {
+    throw new Error('WFP_ASSET_DIGEST_MISMATCH');
+  }
+  return validated;
 }
 
 const MAX_WORKER_GZIP_BYTES = 1024 * 1024;

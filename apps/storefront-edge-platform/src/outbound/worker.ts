@@ -4,7 +4,9 @@ import {
 } from './catalog-overlay';
 import {
   callAnonSupabaseRpc,
+  extractEnvelopeProductIds,
   isValidTenantUuid,
+  normalizeQueryKey,
   readBoundedResponseJson,
 } from './supabase-rpc';
 
@@ -48,35 +50,6 @@ function jsonResponse(
       ...extraHeaders,
     },
   });
-}
-
-function normalizeQueryKey(
-  params: URLSearchParams,
-  allowedKeys: readonly string[]
-): URLSearchParams {
-  const normalized = new URLSearchParams();
-  for (const key of allowedKeys) {
-    const val = params.get(key)?.trim();
-    if (val) normalized.set(key, val.slice(0, 256));
-  }
-  return normalized;
-}
-
-function extractEnvelopeProductIds(
-  envelope: Record<string, unknown>
-): string[] {
-  const candidates = Array.isArray(envelope.products)
-    ? envelope.products
-    : envelope.product
-      ? [envelope.product]
-      : [];
-  const ids: string[] = [];
-  for (const item of candidates) {
-    const id =
-      item && typeof item === 'object' ? (item as { id?: unknown }).id : null;
-    if (typeof id === 'string' && isValidTenantUuid(id)) ids.push(id);
-  }
-  return ids.slice(0, 100);
 }
 
 export default {
@@ -220,6 +193,19 @@ export default {
 
       const limitNum = Number(normalizedParams.get('limit') ?? '24');
       const pageNum = Number(normalizedParams.get('page') ?? '1');
+      if (isSearch && Number.isFinite(pageNum) && Math.trunc(pageNum) > 200) {
+        return jsonResponse(
+          method,
+          {
+            merchantId: trustedMerchantId,
+            generation: structureGen,
+            availabilityGeneration: liveAvailGen,
+            products: [],
+            facets: { brands: [], conditions: [], totalMatches: 0 },
+          },
+          200
+        );
+      }
       const rpcData = isSearch
         ? await rpc('search_edge_storefront_catalog', {
             p_merchant_id: trustedMerchantId,
@@ -232,7 +218,7 @@ export default {
               ? Math.min(Math.max(Math.trunc(limitNum), 1), 48)
               : 24,
             p_page: Number.isFinite(pageNum)
-              ? Math.min(Math.max(Math.trunc(pageNum), 1), 500)
+              ? Math.min(Math.max(Math.trunc(pageNum), 1), 200)
               : 1,
           })
         : await rpc('get_edge_storefront_product', {

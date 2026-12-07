@@ -122,6 +122,33 @@ export function buildEdgeStorefrontCsp(options: {
   ].join('; ');
 }
 
+export function applyGovernedOriginResponseHeaders(
+  originResponse: Response,
+  options: {
+    cspHeader: string;
+    isPreview: boolean;
+  }
+): Response {
+  const isHtml = (originResponse.headers.get('content-type') ?? '')
+    .toLowerCase()
+    .startsWith('text/html');
+  const upstreamCsp =
+    originResponse.headers.get('content-security-policy')?.trim() ?? '';
+  const hasSafeOriginHtmlCsp =
+    isHtml &&
+    upstreamCsp.length > 0 &&
+    !/default-src\s+\*|'unsafe-eval'/i.test(upstreamCsp);
+  const effectiveCsp = hasSafeOriginHtmlCsp
+    ? /\bworker-src\b/i.test(upstreamCsp)
+      ? upstreamCsp
+      : `${upstreamCsp}; worker-src 'none'`
+    : options.cspHeader;
+  return applyGovernedWorkerResponseHeaders(originResponse, {
+    cspHeader: effectiveCsp,
+    isPreview: options.isPreview,
+  });
+}
+
 export function applyGovernedWorkerResponseHeaders(
   workerResponse: Response,
   options: {

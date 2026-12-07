@@ -10,12 +10,19 @@ export function sha256Hex(chunks: readonly string[]): string {
 export function formatReleaseIdentityBanner(
   manifest: WorkerStorefrontManifest
 ): string {
+  const assetHashes: Record<string, string> = {};
+  for (const a of [...manifest.assets].sort((x, y) =>
+    x.assetId < y.assetId ? -1 : x.assetId > y.assetId ? 1 : 0
+  )) {
+    if (a.sha256) assetHashes[a.assetId] = a.sha256.toLowerCase();
+  }
   const meta = JSON.stringify({
     ...(manifest.merchantId
       ? { merchantId: manifest.merchantId.toLowerCase() }
       : {}),
     merchantSlug: manifest.merchantSlug,
     claimedRoutes: manifest.routes.map((r) => r.path),
+    assetHashes,
   });
   return `/*@baci-release:${meta}*/\n`;
 }
@@ -34,7 +41,13 @@ export function computeManifestSourceDigest(
     entry: manifest.entry,
     routes: manifest.routes.map((r) => ({ path: r.path, view: r.view })),
     packages: [...manifest.packages].sort((a, b) => cmpStr(a.name, b.name)),
-    assets: [...manifest.assets].sort((a, b) => cmpStr(a.assetId, b.assetId)),
+    assets: [...manifest.assets]
+      .sort((a, b) => cmpStr(a.assetId, b.assetId))
+      .map((a) => ({
+        assetId: a.assetId,
+        alt: a.alt,
+        ...(a.sha256 ? { sha256: a.sha256.toLowerCase() } : {}),
+      })),
     themeTokens: {
       primary: manifest.themeTokens.primary,
       secondary: manifest.themeTokens.secondary,

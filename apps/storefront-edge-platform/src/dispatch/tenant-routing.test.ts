@@ -41,7 +41,7 @@ describe('tenant-routing', () => {
     expect(parseIncomingStorefrontHost('a.b.mybaci.store', DOMAINS)).toBeNull();
   });
 
-  it('validates tenant descriptors fail-closed against malformed UUIDs, digests, or script names', () => {
+  it('validates tenant descriptors fail-closed against malformed UUIDs, digests, or script names', async () => {
     const valid = validateTenantEdgeDescriptor({
       merchantId: '11111111-1111-4111-8111-111111111111',
       merchantSlug: 'orbit-gadgets',
@@ -54,18 +54,20 @@ describe('tenant-routing', () => {
     expect(typeof valid?.edgeSwitchedAtMs).toBe('number');
     // Custom-domain lookup requires explicit customDomain match (rejects null)
     expect(
-      verifyDescriptorMatchesHost(valid, {
+      await verifyDescriptorMatchesHost(valid, {
         hostKind: 'custom-domain',
         hostname: 'orbit.example',
       })
     ).toBeNull();
     expect(
-      verifyDescriptorMatchesHost(
-        {
-          ...(valid as NonNullable<typeof valid>),
-          customDomain: 'orbit.example',
-        },
-        { hostKind: 'custom-domain', hostname: 'orbit.example' }
+      (
+        await verifyDescriptorMatchesHost(
+          {
+            ...(valid as NonNullable<typeof valid>),
+            customDomain: 'orbit.example',
+          },
+          { hostKind: 'custom-domain', hostname: 'orbit.example' }
+        )
       )?.customDomain
     ).toBe('orbit.example');
 

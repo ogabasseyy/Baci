@@ -1,4 +1,5 @@
 // @vitest-environment node
+import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -32,6 +33,8 @@ describe('createWfpExperienceBroker', () => {
       mode: 'full-code',
       hostOrigin: 'https://orbit-gadgets.mybaci.store',
     });
+    const heroBytes = new Uint8Array([1, 2, 3]);
+    const heroSha256 = createHash('sha256').update(heroBytes).digest('hex');
     const homeOnlyManifest = createOrbitExperienceManifest(
       createOrbitInitialAppSource()
     );
@@ -42,6 +45,19 @@ describe('createWfpExperienceBroker', () => {
       merchantSlug: 'orbit-gadgets',
       mode: 'full-code',
       hostOrigin: 'https://orbit-gadgets.mybaci.store',
+    });
+    const heroManifest = createOrbitExperienceManifest(
+      createOrbitInitialAppSource()
+    );
+    heroManifest.routes = [{ path: '/', view: 'home' }];
+    heroManifest.assets = [{ assetId: 'hero-banner', alt: 'Hero Banner' }];
+    const heroRelease = await compileExperienceWorkerRelease({
+      manifest: heroManifest,
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      mode: 'full-code',
+      hostOrigin: 'https://orbit-gadgets.mybaci.store',
+      declaredAssetHashes: { 'hero-banner': heroSha256 },
     });
 
     const r2Objects = new Map<string, string>();
@@ -150,14 +166,33 @@ describe('createWfpExperienceBroker', () => {
       declaredAssets: [
         {
           assetId: 'hero-banner',
-          bytes: new Uint8Array([1, 2, 3]),
+          bytes: heroBytes,
           contentType: 'image/webp',
         },
       ],
-      release: homeOnlyRelease,
+      release: heroRelease,
       claimedRoutes: ['/'],
       supabase: mockSupabase,
     });
+    // Tampered declared asset bytes for the same compiled release fail closed before upload
+    await expect(
+      broker.promoteConfirmedRelease({
+        action: 'publish',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        declaredAssets: [
+          {
+            assetId: 'hero-banner',
+            bytes: new Uint8Array([9, 9, 9]),
+            contentType: 'image/webp',
+          },
+        ],
+        release: heroRelease,
+        claimedRoutes: ['/'],
+        supabase: mockSupabase,
+      })
+    ).rejects.toThrow('WFP_ASSET_DIGEST_MISMATCH');
     expect(r2Objects.has('routing/domains/orbit.example.json')).toBe(false);
     expect(r2Objects.has('routing/domains/orbit-next.example.json')).toBe(true);
     expect(

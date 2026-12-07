@@ -59,12 +59,17 @@ describe('edge-storefront-routing', () => {
       pathname: '/products/pro',
       customDomain: null,
       edgeEnabled: true,
+      edgeSwitchedAt: new Date(Date.now() - 3_600_000).toISOString(),
       isMachineOrSitemapPath: false,
     });
     expect(edgeSubdomain?.status).toBe(307);
     expect(edgeSubdomain?.headers.get('location')).toBe(
       'https://orbit.mybaci.store/products/pro?v=1'
     );
+    expect(edgeSubdomain?.headers.get('clear-site-data')).toBe(
+      '"cache", "executionContexts"'
+    );
+    expect(edgeCustom?.headers.get('clear-site-data')).toBeNull();
 
     // Unauthenticated x-baci-edge-proxy header cannot bypass 307 cutover; only verified shared secret can
     const spoofedReq = new NextRequest(

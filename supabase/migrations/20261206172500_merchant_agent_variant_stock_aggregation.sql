@@ -11,6 +11,26 @@
 --    consistently with `search_merchant_agent_low_stock_products`.
 -- ============================================================================
 
+CREATE OR REPLACE FUNCTION private.resolve_merchant_agent_effective_parent_stock(
+  p_stock_quantity integer,
+  p_legacy_stock integer
+) RETURNS integer
+LANGUAGE sql
+IMMUTABLE
+SET search_path = ''
+AS $$
+  SELECT CASE
+    WHEN p_stock_quantity IS NULL THEN GREATEST(COALESCE(p_legacy_stock, 0), 0)
+    WHEN GREATEST(p_stock_quantity, 0) = 0
+      AND GREATEST(COALESCE(p_legacy_stock, 0), 0) > 0
+      THEN GREATEST(COALESCE(p_legacy_stock, 0), 0)
+    ELSE GREATEST(p_stock_quantity, 0)
+  END;
+$$;
+ALTER FUNCTION private.resolve_merchant_agent_effective_parent_stock(integer, integer) OWNER TO postgres;
+REVOKE ALL ON FUNCTION private.resolve_merchant_agent_effective_parent_stock(integer, integer)
+  FROM PUBLIC, anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION public.get_merchant_agent_product_inventory(
   p_merchant_id uuid,
   p_product_ids uuid[],
@@ -63,6 +83,7 @@ BEGIN
       p.price,
       p.stock,
       p.stock_quantity,
+      p.condition,
       COALESCE(p.manage_stock, true) AS manage_stock,
       COALESCE(p.has_variants, false) AS has_variants,
       COALESCE(p.variant_model, 'legacy') AS variant_model,
@@ -163,7 +184,13 @@ BEGIN
   offer_stats AS (
     SELECT
       po.product_id,
-      COUNT(*)::integer AS active_offer_count,
+      COALESCE(
+        BOOL_OR(
+          LOWER(COALESCE(NULLIF(pg_catalog.btrim(po.condition), ''), '')) =
+          LOWER(COALESCE(NULLIF(pg_catalog.btrim(r.condition), ''), 'new'))
+        ),
+        false
+      ) AS covers_base_condition,
       COALESCE(SUM(GREATEST(COALESCE(po.stock_quantity, 0), 0)), 0)::integer AS offer_stock
     FROM public.product_offers AS po
     JOIN requested AS r ON r.id = po.product_id
@@ -238,8 +265,13 @@ BEGIN
             ) IN ('serialized_strict', 'serialized_then_unlimited')
             THEN COALESCE(uc.scoped_units, 0)
             WHEN r.manage_stock IS FALSE THEN NULL
-            WHEN COALESCE(os.active_offer_count, 0) > 0 THEN COALESCE(os.offer_stock, 0)
-            ELSE COALESCE(r.stock_quantity, r.stock, 0)
+            ELSE COALESCE(os.offer_stock, 0) + CASE
+              WHEN COALESCE(os.covers_base_condition, false) THEN 0
+              ELSE private.resolve_merchant_agent_effective_parent_stock(
+                r.stock_quantity,
+                r.stock
+              )
+            END
           END,
         'totalMerchantUnits',
           CASE
@@ -344,6 +376,7 @@ BEGIN
       p.images,
       p.stock,
       p.stock_quantity,
+      p.condition,
       COALESCE(p.manage_stock, true) AS manage_stock,
       COALESCE(p.has_variants, false) AS has_variants,
       COALESCE(p.variant_model, 'legacy') AS variant_model,
@@ -448,7 +481,13 @@ BEGIN
   offer_stats AS (
     SELECT
       po.product_id,
-      COUNT(*)::integer AS active_offer_count,
+      COALESCE(
+        BOOL_OR(
+          LOWER(COALESCE(NULLIF(pg_catalog.btrim(po.condition), ''), '')) =
+          LOWER(COALESCE(NULLIF(pg_catalog.btrim(c.condition), ''), 'new'))
+        ),
+        false
+      ) AS covers_base_condition,
       COALESCE(SUM(GREATEST(COALESCE(po.stock_quantity, 0), 0)), 0)::integer AS offer_stock
     FROM public.product_offers AS po
     JOIN candidates AS c ON c.id = po.product_id
@@ -486,8 +525,13 @@ BEGIN
       COALESCE(uc.total_units, 0) AS total_units,
       CASE
         WHEN c.has_variants IS TRUE THEN COALESCE(vs.variant_count_stock, 0)
-        WHEN COALESCE(os.active_offer_count, 0) > 0 THEN COALESCE(os.offer_stock, 0)
-        ELSE COALESCE(c.stock_quantity, c.stock, 0)
+        ELSE COALESCE(os.offer_stock, 0) + CASE
+          WHEN COALESCE(os.covers_base_condition, false) THEN 0
+          ELSE private.resolve_merchant_agent_effective_parent_stock(
+            c.stock_quantity,
+            c.stock
+          )
+        END
       END AS count_stock
     FROM candidates AS c
     LEFT JOIN anchors AS a ON a.product_id = c.id
@@ -618,6 +662,7 @@ BEGIN
       p.name,
       p.stock,
       p.stock_quantity,
+      p.condition,
       COALESCE(p.manage_stock, true) AS manage_stock,
       COALESCE(p.has_variants, false) AS has_variants,
       COALESCE(p.inventory_tracking_policy, 'off') AS inventory_tracking_policy,
@@ -715,7 +760,13 @@ BEGIN
   offer_stats AS (
     SELECT
       po.product_id,
-      COUNT(*)::integer AS active_offer_count,
+      COALESCE(
+        BOOL_OR(
+          LOWER(COALESCE(NULLIF(pg_catalog.btrim(po.condition), ''), '')) =
+          LOWER(COALESCE(NULLIF(pg_catalog.btrim(c.condition), ''), 'new'))
+        ),
+        false
+      ) AS covers_base_condition,
       COALESCE(SUM(GREATEST(COALESCE(po.stock_quantity, 0), 0)), 0)::integer AS offer_stock
     FROM public.product_offers AS po
     JOIN candidates AS c ON c.id = po.product_id
@@ -736,9 +787,13 @@ BEGIN
           END
         WHEN tm.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
         THEN COALESCE(uc.scoped_units, 0)
-        WHEN COALESCE(os.active_offer_count, 0) > 0
-        THEN COALESCE(os.offer_stock, 0)
-        ELSE COALESCE(c.stock_quantity, c.stock, 0)
+        ELSE COALESCE(os.offer_stock, 0) + CASE
+          WHEN COALESCE(os.covers_base_condition, false) THEN 0
+          ELSE private.resolve_merchant_agent_effective_parent_stock(
+            c.stock_quantity,
+            c.stock
+          )
+        END
       END AS available_stock
     FROM candidates AS c
     LEFT JOIN anchors AS a ON a.product_id = c.id

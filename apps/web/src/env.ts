@@ -395,16 +395,6 @@ const serverSchema = z
     ),
     LLM_CHAT_MODEL: z.string().default('gemma4:e4b'),
 
-    // Merchant Agent Phase 1 pilot (fail-closed)
-    MERCHANT_AGENT_PILOT_ENABLED: defaultFalseBooleanStringSchema,
-    MERCHANT_AGENT_PILOT_MERCHANT_IDS: optionalTrimmedStringSchema,
-    MERCHANT_AGENT_RPC_SECRET: optionalTrimmedStringSchema.refine(
-      (value) => value === undefined || value.length >= 32,
-      { message: 'MERCHANT_AGENT_RPC_SECRET must be at least 32 characters' }
-    ),
-    MERCHANT_AGENT_OPENAI_MODEL: optionalTrimmedStringSchema,
-    MERCHANT_AGENT_OPENAI_FALLBACK_MODEL: optionalTrimmedStringSchema,
-
     // Jumia Marketplace
     JUMIA_ENVIRONMENT: z.enum(['staging', 'production']).default('staging'),
     JUMIA_CLIENT_ID: z.string().optional(),
@@ -842,13 +832,6 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
         LLM_SERVER_URL: process.env.LLM_SERVER_URL,
         LLM_SERVER_BEARER: process.env.LLM_SERVER_BEARER,
         LLM_CHAT_MODEL: process.env.LLM_CHAT_MODEL,
-        MERCHANT_AGENT_PILOT_ENABLED: process.env.MERCHANT_AGENT_PILOT_ENABLED,
-        MERCHANT_AGENT_PILOT_MERCHANT_IDS:
-          process.env.MERCHANT_AGENT_PILOT_MERCHANT_IDS,
-        MERCHANT_AGENT_RPC_SECRET: process.env.MERCHANT_AGENT_RPC_SECRET,
-        MERCHANT_AGENT_OPENAI_MODEL: process.env.MERCHANT_AGENT_OPENAI_MODEL,
-        MERCHANT_AGENT_OPENAI_FALLBACK_MODEL:
-          process.env.MERCHANT_AGENT_OPENAI_FALLBACK_MODEL,
       }
     : {};
 

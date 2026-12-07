@@ -6,8 +6,8 @@ const { sendEmailMock, purgeMock } = vi.hoisted(() => ({
   purgeMock: vi.fn(),
 }));
 
-vi.mock('@/lib/zeptomail', () => ({
-  sendEmail: sendEmailMock,
+vi.mock('./reminder-email-sender', () => ({
+  sendMerchantAgentReminderEmail: sendEmailMock,
 }));
 
 vi.mock('./cache-purge', () => ({
@@ -538,7 +538,7 @@ describe('approval-engine', () => {
     );
   });
 
-  it('dispatches reminder emails with skipAudit: true and without service-role merchantId/auditContext', async () => {
+  it('dispatches reminder emails via admin-free reminder sender without service-role merchantId/auditContext', async () => {
     sendEmailMock.mockImplementation(
       async (params: { beforeTransportDispatch?: () => Promise<void> }) => {
         await params.beforeTransportDispatch?.();
@@ -587,7 +587,7 @@ describe('approval-engine', () => {
       string,
       unknown
     >;
-    expect(sendArgs.skipAudit).toBe(true);
+    expect(sendArgs.to).toBe('ada@example.com');
     expect(sendArgs).not.toHaveProperty('merchantId');
     expect(sendArgs).not.toHaveProperty('auditContext');
   });

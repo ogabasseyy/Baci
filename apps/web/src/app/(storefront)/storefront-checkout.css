@@ -38,6 +38,8 @@
 @source "../../components/storefront/new-template/navbar.tsx";
 @source "../../components/storefront/search-autocomplete*.tsx";
 @source "../../components/storefront/shared/checkout-theme.ts";
+@source "../../components/storefront/ogabassey/components/AdUnit.tsx";
+@source "../../components/storefront/ogabassey/components/ad-slot-shell.tsx";
 @source "../../components/storefront/ogabassey/components/CartSidebar.tsx";
 @source "../../components/storefront/ogabassey/components/CheckoutIdentityModal.tsx";
 @source "../../components/storefront/ogabassey/components/Footer.tsx";
@@ -56,6 +58,7 @@
 @source "../../components/storefront/ogabassey/components/cart-item-condition-badge.ts";
 @source "../../components/storefront/ogabassey/components/cart-sidebar*.tsx";
 @source "../../components/storefront/ogabassey/components/cart-variant-details.tsx";
+@source "../../components/storefront/ogabassey/components/deferred-ad-unit.tsx";
 @source "../../components/storefront/ogabassey/components/deferred-cart-sidebar.tsx";
 @source "../../components/storefront/ogabassey/components/deferred-shell-feature.tsx";
 @source "../../components/storefront/ogabassey/components/empty-state.tsx";

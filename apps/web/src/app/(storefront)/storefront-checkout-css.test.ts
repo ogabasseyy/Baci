@@ -22,6 +22,8 @@ it('compiles a focused checkout stylesheet smaller than storefront-full.css', as
   expect(result.css).toContain('.via-gray-800');
   expect(result.css).toContain('.has-disabled\\:opacity-50');
   expect(result.css).toContain('.focus\\:ring-store-primary\\/15');
+  expect(result.css).toContain('.tracking-widest');
+  expect(result.css).toContain('.my-6');
 
   const checkoutLayout = await readFile(
     new URL('./[slug]/(commerce)/checkout/layout.tsx', import.meta.url),

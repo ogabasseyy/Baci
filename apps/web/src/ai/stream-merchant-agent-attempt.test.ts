@@ -6,7 +6,7 @@ const { streamTextMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('ai', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('ai')>();
+  const actual = (await importOriginal()) as Record<string, unknown>;
   return { ...actual, streamText: streamTextMock };
 });
 

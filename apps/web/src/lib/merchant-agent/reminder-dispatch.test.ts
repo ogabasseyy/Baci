@@ -7,7 +7,7 @@ const { loadContextMock, sendEmailMock } = vi.hoisted(() => ({
 }));
 
 vi.mock('./reminder-payload', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./reminder-payload')>();
+  const actual = (await importOriginal()) as Record<string, unknown>;
   return { ...actual, loadReminderOrderContext: loadContextMock };
 });
 

@@ -16,6 +16,7 @@ import {
   splitCustomerName,
 } from './insurance-activation-prep';
 import {
+  assertActivationServerProofReady,
   finalizeCompletedActivation,
   finalizeCustomerActivationWithProof,
   pollRequestOnceOrTwice,
@@ -50,8 +51,18 @@ export async function activateOrderInsuranceForCustomer(options: {
     input,
     normalizeMyCoverDeviceColor
   );
+  if (!uploadedPhoto) {
+    throw new InsuranceActivationError(
+      'Please upload a clear photo of your device to activate protection.',
+      400,
+      'PHOTO_REQUIRED'
+    );
+  }
+
   const { order, item } = ctx;
   const deterministicRef = `baci-act-${order.id}-${item.id}`;
+
+  await assertActivationServerProofReady(supabase, deterministicRef);
 
   const { data: claimData, error: claimError } = await supabase.rpc(
     'claim_customer_insurance_activation',
@@ -96,9 +107,8 @@ export async function activateOrderInsuranceForCustomer(options: {
   try {
     const imageUploadId = await resolveMyCoverDeviceImage({
       myCover,
-      uploadedFile: uploadedPhoto?.blob ?? null,
-      uploadedFilename: uploadedPhoto?.filename,
-      imageUrlOrUploadId: ctx.fallbackImageUrl,
+      uploadedFile: uploadedPhoto.blob,
+      uploadedFilename: uploadedPhoto.filename,
     });
 
     const { firstName, lastName } = splitCustomerName(order.customer_name);

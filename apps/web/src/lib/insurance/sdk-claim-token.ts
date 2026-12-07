@@ -1,14 +1,24 @@
-import { createHmac, timingSafeEqual } from 'node:crypto';
+import {
+  createCipheriv,
+  createDecipheriv,
+  createHmac,
+  randomBytes,
+} from 'node:crypto';
+import { isInsurancePolicyClaimable } from '@baci/shared';
 import {
   getInsuranceSdkClaimSecret,
   getMyCoverGadgetProductId,
   getMyCoverLaptopProductId,
 } from '@/env';
 import { MYCOVER_PRODUCTS } from '@/lib/mycover';
+import type { InsurancePolicyDbRow } from './customer-insurance-types';
 
-const SDK_CLAIM_TOKEN_VERSION = 1;
-const SDK_CLAIM_KEY_DOMAIN = 'baci:insurance-sdk-claim-token:v1';
-const DEFAULT_TTL_SECONDS = 1800;
+const SDK_CLAIM_TOKEN_VERSION = 2;
+const SDK_CLAIM_TOKEN_PREFIX = 'v2';
+const SDK_CLAIM_KEY_DOMAIN = 'baci:insurance-sdk-claim-token:v2';
+const DEFAULT_TTL_SECONDS = 300;
+const IV_BYTES = 12;
+const AUTH_TAG_BYTES = 16;
 
 interface SdkClaimTokenPayload {
   v: number;
@@ -46,13 +56,13 @@ export function resolveAllowedSdkClaimProductId(
   return getAllowedProductIds().has(trimmed) ? trimmed : null;
 }
 
-function deriveSigningKey(rawSecret: string): Buffer {
+function deriveEncryptionKey(rawSecret: string): Buffer {
   return createHmac('sha256', rawSecret).update(SDK_CLAIM_KEY_DOMAIN).digest();
 }
 
 /**
- * Mints a short-lived HMAC-signed token authorizing `/insurance/sdk-claim`
- * to launch the claim widget only for the verified policy holder.
+ * Mints a short-lived AES-256-GCM encrypted token authorizing
+ * `/insurance/sdk-claim` without exposing decodable PII in the query string.
  */
 export function signSdkClaimToken(
   payload: {
@@ -82,14 +92,25 @@ export function signSdkClaimToken(
     exp: nowSec + ttlSeconds,
   };
 
-  const encoded = Buffer.from(JSON.stringify(tokenPayload), 'utf8').toString(
-    'base64url'
-  );
-  const signature = createHmac('sha256', deriveSigningKey(rawSecret))
-    .update(encoded)
-    .digest('hex');
+  const iv = randomBytes(IV_BYTES);
+  const key = deriveEncryptionKey(rawSecret);
+  const cipher = createCipheriv('aes-256-gcm', key, iv, {
+    authTagLength: AUTH_TAG_BYTES,
+  });
+  cipher.setAAD(Buffer.from(SDK_CLAIM_KEY_DOMAIN, 'utf8'));
 
-  return `${encoded}.${signature}`;
+  const ciphertext = Buffer.concat([
+    cipher.update(JSON.stringify(tokenPayload), 'utf8'),
+    cipher.final(),
+  ]);
+  const authTag = cipher.getAuthTag();
+
+  return [
+    SDK_CLAIM_TOKEN_PREFIX,
+    iv.toString('base64url'),
+    ciphertext.toString('base64url'),
+    authTag.toString('base64url'),
+  ].join('.');
 }
 
 export function verifySdkClaimToken(
@@ -106,31 +127,42 @@ export function verifySdkClaimToken(
   }
 
   const parts = trimmed.split('.');
-  if (parts.length !== 2) {
+  if (parts.length !== 4 || parts[0] !== SDK_CLAIM_TOKEN_PREFIX) {
     return null;
   }
 
-  const [encoded, providedSig] = parts;
-  if (!encoded || !/^[0-9a-f]{64}$/.test(providedSig)) {
-    return null;
-  }
-
-  const expectedSig = createHmac('sha256', deriveSigningKey(rawSecret))
-    .update(encoded)
-    .digest('hex');
-  const providedBuf = Buffer.from(providedSig, 'hex');
-  const expectedBuf = Buffer.from(expectedSig, 'hex');
-  if (
-    providedBuf.length !== expectedBuf.length ||
-    !timingSafeEqual(providedBuf, expectedBuf)
-  ) {
+  const [, ivB64, ciphertextB64, authTagB64] = parts;
+  if (!ivB64 || !ciphertextB64 || !authTagB64) {
     return null;
   }
 
   try {
-    const parsed = JSON.parse(
-      Buffer.from(encoded, 'base64url').toString('utf8')
-    ) as Partial<SdkClaimTokenPayload>;
+    const iv = Buffer.from(ivB64, 'base64url');
+    const ciphertext = Buffer.from(ciphertextB64, 'base64url');
+    const authTag = Buffer.from(authTagB64, 'base64url');
+
+    if (
+      iv.length !== IV_BYTES ||
+      authTag.length !== AUTH_TAG_BYTES ||
+      ciphertext.length === 0
+    ) {
+      return null;
+    }
+
+    const decipher = createDecipheriv(
+      'aes-256-gcm',
+      deriveEncryptionKey(rawSecret),
+      iv,
+      { authTagLength: AUTH_TAG_BYTES }
+    );
+    decipher.setAAD(Buffer.from(SDK_CLAIM_KEY_DOMAIN, 'utf8'));
+    decipher.setAuthTag(authTag);
+
+    const plaintext = Buffer.concat([
+      decipher.update(ciphertext),
+      decipher.final(),
+    ]).toString('utf8');
+    const parsed = JSON.parse(plaintext) as Partial<SdkClaimTokenPayload>;
     if (parsed.v !== SDK_CLAIM_TOKEN_VERSION) {
       return null;
     }
@@ -159,4 +191,45 @@ export function verifySdkClaimToken(
   } catch {
     return null;
   }
+}
+
+/**
+ * Mints an encrypted SDK claim token only when the policy passes the full
+ * server-side claimability gate (active, unexpired, inspection completed).
+ */
+export function mintSdkClaimTokenForPolicy(
+  policy: InsurancePolicyDbRow,
+  options: {
+    orderDelivered: boolean;
+    fallbackEmail?: string | null;
+    now?: Date;
+  }
+): string | null {
+  const claimable = isInsurancePolicyClaimable({
+    hasPolicy: true,
+    policyStatus: policy.status,
+    policyExpiryDate: policy.policy_expiry_date,
+    orderDelivered: options.orderDelivered,
+    claimStatus: policy.claim_status,
+    claimStage: policy.claim_stage,
+    claimProgress: policy.claim_progress,
+    claimComment: policy.claim_comment,
+    claimLink: policy.claim_link,
+    inspectionLink: policy.inspection_link,
+    inspectionStatus: policy.inspection_status,
+    now: options.now,
+  });
+
+  if (!claimable) {
+    return null;
+  }
+
+  return signSdkClaimToken(
+    {
+      productId: policy.mycover_product_id || getMyCoverGadgetProductId(),
+      policyNumber: policy.mycover_policy_number,
+      email: policy.customer_email || options.fallbackEmail || null,
+    },
+    options.now ? { nowMs: options.now.getTime() } : undefined
+  );
 }

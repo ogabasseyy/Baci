@@ -16,6 +16,7 @@ export type InsurancePolicyUiState =
 export interface InsurancePolicyStateInput {
   hasPolicy?: boolean;
   policyStatus?: string | null;
+  policyExpiryDate?: string | null;
   orderDelivered?: boolean;
   claimStatus?: string | null;
   claimStage?: string | null;
@@ -24,6 +25,7 @@ export interface InsurancePolicyStateInput {
   claimLink?: string | null;
   inspectionLink?: string | null;
   inspectionStatus?: string | null;
+  now?: Date;
 }
 
 export interface ResolvedInsurancePolicyState {
@@ -71,6 +73,12 @@ export function resolveInsurancePolicyState(
   const claimUrl = normalizeInsuranceFlowUrl(input.claimLink);
   const inspectionUrl = normalizeInsuranceFlowUrl(input.inspectionLink);
   const policyStatus = input.policyStatus?.trim().toLowerCase();
+  const nowMs = (input.now ?? new Date()).getTime();
+  const parsedExpiryMs = input.policyExpiryDate
+    ? Date.parse(input.policyExpiryDate)
+    : Number.NaN;
+  const isExpiredByDate =
+    !Number.isNaN(parsedExpiryMs) && parsedExpiryMs <= nowMs;
 
   if (isTerminalClaimStatusToken(input.claimStatus)) {
     return { state: 'claim_closed', claimUrl, inspectionUrl };
@@ -88,7 +96,11 @@ export function resolveInsurancePolicyState(
     };
   }
 
-  if (policyStatus === 'expired' || policyStatus === 'cancelled') {
+  if (
+    policyStatus === 'expired' ||
+    policyStatus === 'cancelled' ||
+    isExpiredByDate
+  ) {
     return { state: 'expired', claimUrl, inspectionUrl };
   }
 
@@ -124,6 +136,36 @@ export function resolveInsurancePolicyState(
   }
 
   return { state: 'active_claimable', claimUrl, inspectionUrl };
+}
+
+/**
+ * Returns true only when an existing policy is `active`, not expired by date,
+ * and resolves to a claimable UI state (`active_claimable` or `claim_in_progress`).
+ */
+export function isInsurancePolicyClaimable(
+  input: InsurancePolicyStateInput
+): boolean {
+  if (input.hasPolicy === false) {
+    return false;
+  }
+
+  if (input.policyStatus?.trim().toLowerCase() !== 'active') {
+    return false;
+  }
+
+  const nowMs = (input.now ?? new Date()).getTime();
+  if (input.policyExpiryDate) {
+    const expiryMs = Date.parse(input.policyExpiryDate);
+    if (!Number.isNaN(expiryMs) && expiryMs <= nowMs) {
+      return false;
+    }
+  }
+
+  const resolved = resolveInsurancePolicyState(input);
+  return (
+    resolved.state === 'active_claimable' ||
+    resolved.state === 'claim_in_progress'
+  );
 }
 
 export const ASSURANCE_EXPIRY_REMINDER_WINDOW_DAYS = 30;

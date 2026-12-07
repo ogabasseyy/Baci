@@ -70,6 +70,5 @@ export interface PreparedActivationContext {
   resolvedMake: string;
   resolvedModel: string;
   resolvedColor: string;
-  fallbackImageUrl: string | null;
   itemsInsured: Record<string, unknown>;
 }

@@ -81,6 +81,12 @@ export function AssuranceActivationModal({
       setError('Enter your device IMEI or serial number.');
       return;
     }
+    if (!photo) {
+      setError(
+        'Please upload a clear photo of your device to activate protection.'
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -95,9 +101,9 @@ export function AssuranceActivationModal({
         deviceType: item.deviceType,
         deviceMake: item.deviceMake,
         deviceModel: item.deviceModel,
-        photoUri: photo?.uri ?? null,
-        photoName: photo?.name ?? null,
-        photoType: photo?.type ?? null,
+        photoUri: photo.uri,
+        photoName: photo.name,
+        photoType: photo.type,
       });
       onActivated(result.inspectionLink ?? null);
       onClose();
@@ -216,7 +222,7 @@ export function AssuranceActivationModal({
             <Text style={{ color: colors.text, fontWeight: '600' }}>
               {photo
                 ? `Selected: ${photo.name}`
-                : 'Upload Device Photo (optional)'}
+                : 'Upload Device Photo (required)'}
             </Text>
           </TouchableOpacity>
 

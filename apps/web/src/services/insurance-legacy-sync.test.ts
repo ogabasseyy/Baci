@@ -35,6 +35,17 @@ import {
   syncLegacyMyCoverPolicies,
 } from './insurance-legacy-sync';
 
+function makeRangeQuery<T>(rows: T[]) {
+  return {
+    order: () => ({
+      range: async (from: number, to: number) => ({
+        data: rows.slice(from, to + 1),
+        error: null,
+      }),
+    }),
+  };
+}
+
 describe('insurance-legacy-sync service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -107,16 +118,14 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
-                not: async () => ({
-                  data: [
+                not: () =>
+                  makeRangeQuery([
                     {
                       id: 'db-ex-1',
                       mycover_policy_id: 'mc-pol-existing',
                       customer_id: null,
                     },
-                  ],
-                  error: null,
-                }),
+                  ]),
               }),
             }),
             insert: async (payload: unknown) => {
@@ -133,8 +142,8 @@ describe('insurance-legacy-sync service', () => {
         }
         return {
           select: () => ({
-            eq: async () => ({
-              data: [
+            eq: () =>
+              makeRangeQuery([
                 {
                   id: 'cust-ada',
                   email: 'ada@example.com',
@@ -142,9 +151,7 @@ describe('insurance-legacy-sync service', () => {
                   last_name: 'Okafor',
                   phone: '08011112222',
                 },
-              ],
-              error: null,
-            }),
+              ]),
           }),
         };
       }),
@@ -225,7 +232,7 @@ describe('insurance-legacy-sync service', () => {
         if (table === 'order_insurance_policies') {
           return {
             select: () => ({
-              eq: () => ({ not: async () => ({ data: [], error: null }) }),
+              eq: () => ({ not: () => makeRangeQuery([]) }),
             }),
             insert: async (payload: unknown) => {
               insertedRows.push(payload);
@@ -235,8 +242,8 @@ describe('insurance-legacy-sync service', () => {
         }
         return {
           select: () => ({
-            eq: async () => ({
-              data: [
+            eq: () =>
+              makeRangeQuery([
                 {
                   id: 'cust-ada',
                   email: 'ada@example.com',
@@ -244,9 +251,7 @@ describe('insurance-legacy-sync service', () => {
                   last_name: 'Okafor',
                   phone: '08011112222',
                 },
-              ],
-              error: null,
-            }),
+              ]),
           }),
         };
       }),
@@ -312,10 +317,17 @@ describe('insurance-legacy-sync service', () => {
             }),
           };
         }
+        if (table === 'customers') {
+          return {
+            select: () => ({
+              eq: () => makeRangeQuery([]),
+            }),
+          };
+        }
         return {
           select: () => ({
             eq: () => ({
-              not: async () => ({ data: [], error: null }),
+              not: () => makeRangeQuery([]),
             }),
           }),
         };
@@ -357,10 +369,7 @@ describe('insurance-legacy-sync service', () => {
           return {
             select: () => ({
               eq: () => ({
-                not: async () => ({
-                  data: [],
-                  error: null,
-                }),
+                not: () => makeRangeQuery([]),
               }),
             }),
             insert: async () => ({ error: null }),
@@ -368,7 +377,7 @@ describe('insurance-legacy-sync service', () => {
         }
         return {
           select: () => ({
-            eq: async () => ({ data: [], error: null }),
+            eq: () => makeRangeQuery([]),
           }),
         };
       }),
@@ -379,5 +388,188 @@ describe('insurance-legacy-sync service', () => {
     expect(summary.fetched).toBe(5000);
     expect(summary.totalAvailable).toBe(6000);
     expect(summary.truncated).toBe(true);
+  });
+
+  it('paginates existing policies and customers past 1000 rows without re-inserting page-2 records', async () => {
+    const existingPolicies = [
+      ...Array.from({ length: 1000 }, (_, i) => ({
+        id: `db-pol-${i}`,
+        mycover_policy_id: `mc-other-${i}`,
+        customer_id: null,
+      })),
+      {
+        id: 'db-pol-page2',
+        mycover_policy_id: 'mc-pol-page2',
+        customer_id: null,
+      },
+    ];
+    const customers = [
+      ...Array.from({ length: 1000 }, (_, i) => ({
+        id: `cust-${i}`,
+        email: `user${i}@example.com`,
+        first_name: 'User',
+        last_name: `${i}`,
+        phone: null,
+      })),
+      {
+        id: 'cust-page2',
+        email: 'page2@example.com',
+        first_name: 'Page',
+        last_name: 'Two',
+        phone: '08099990000',
+      },
+    ];
+
+    mockListPolicies.mockResolvedValueOnce({
+      total_result: 2,
+      policies: [
+        {
+          id: 'mc-pol-page2',
+          is_active: true,
+          customer_id: 'mc-cust-page2',
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          amount: '50000',
+          email: 'page2@example.com',
+        },
+        {
+          id: 'mc-pol-page2-new',
+          is_active: true,
+          customer_id: 'mc-cust-page2',
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          amount: '50000',
+          email: 'page2@example.com',
+        },
+      ],
+    });
+
+    const insertedRows: unknown[] = [];
+    const updatedRows: Array<{ id: string; patch: unknown }> = [];
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: 'merch-1', slug: 'ogabassey' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'order_insurance_policies') {
+          return {
+            select: () => ({
+              eq: () => ({
+                not: () => makeRangeQuery(existingPolicies),
+              }),
+            }),
+            insert: async (payload: unknown) => {
+              insertedRows.push(payload);
+              return { error: null };
+            },
+            update: (patch: unknown) => ({
+              eq: async (_col: string, id: string) => {
+                updatedRows.push({ id, patch });
+                return { error: null };
+              },
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => makeRangeQuery(customers),
+          }),
+        };
+      }),
+    } as unknown as SupabaseClient;
+
+    const summary = await syncLegacyMyCoverPolicies(supabase, 'merch-1');
+    expect(insertedRows).toHaveLength(1);
+    expect(updatedRows).toEqual([
+      {
+        id: 'db-pol-page2',
+        patch: expect.objectContaining({
+          customer_id: 'cust-page2',
+          status: 'active',
+        }),
+      },
+    ]);
+    expect(summary.updated).toBe(1);
+    expect(summary.imported).toBe(1);
+    expect(summary.matchedCustomers).toBe(1);
+  });
+
+  it('leaves policies unmatched when merchant customers share a duplicate email', async () => {
+    mockListPolicies.mockResolvedValueOnce({
+      total_result: 1,
+      policies: [
+        {
+          id: 'mc-pol-ambig',
+          is_active: true,
+          customer_id: 'mc-cust-1',
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          amount: '50000',
+          email: 'shared@example.com',
+        },
+      ],
+    });
+
+    const insertedRows: Record<string, unknown>[] = [];
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: 'merch-1', slug: 'ogabassey' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'order_insurance_policies') {
+          return {
+            select: () => ({
+              eq: () => ({ not: () => makeRangeQuery([]) }),
+            }),
+            insert: async (payload: Record<string, unknown>) => {
+              insertedRows.push(payload);
+              return { error: null };
+            },
+          };
+        }
+        return {
+          select: () => ({
+            eq: () =>
+              makeRangeQuery([
+                {
+                  id: 'cust-dup-1',
+                  email: 'shared@example.com',
+                  first_name: 'First',
+                  last_name: 'User',
+                  phone: null,
+                },
+                {
+                  id: 'cust-dup-2',
+                  email: 'SHARED@example.com',
+                  first_name: 'Second',
+                  last_name: 'User',
+                  phone: null,
+                },
+              ]),
+          }),
+        };
+      }),
+    } as unknown as SupabaseClient;
+
+    const summary = await syncLegacyMyCoverPolicies(supabase, 'merch-1');
+    expect(summary.imported).toBe(1);
+    expect(summary.matchedCustomers).toBe(0);
+    expect(summary.unmatched).toBe(1);
+    expect(insertedRows[0]?.customer_id).toBeNull();
   });
 });

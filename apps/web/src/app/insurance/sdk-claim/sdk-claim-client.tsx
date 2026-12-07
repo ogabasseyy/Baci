@@ -45,6 +45,15 @@ export function SdkClaimClient({
   };
 
   useEffect(() => {
+    if (
+      typeof window !== 'undefined' &&
+      new URLSearchParams(window.location.search).has('token')
+    ) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, []);
+
+  useEffect(() => {
     if (!publicKey || !productId || didAutoLaunchRef.current) return;
     didAutoLaunchRef.current = true;
     setLaunched(true);

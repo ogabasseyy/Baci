@@ -122,6 +122,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (!uploadedPhoto) {
+      return NextResponse.json(
+        {
+          error:
+            'Please upload a clear photo of your device to activate protection.',
+          code: 'PHOTO_REQUIRED',
+        },
+        { status: 400 }
+      );
+    }
+
     const result = await activateOrderInsuranceForCustomer({
       supabase: auth.supabase,
       input: parsed.data,

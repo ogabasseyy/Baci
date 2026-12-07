@@ -69,6 +69,7 @@ export function AssurancePolicyCard({
   const state = resolveInsurancePolicyState({
     hasPolicy: true,
     policyStatus: policy.status,
+    policyExpiryDate: policy.expiryDate,
     inspectionStatus: policy.inspectionStatus,
     inspectionLink: policy.inspectionLink,
     claimStatus: policy.claimStatus,

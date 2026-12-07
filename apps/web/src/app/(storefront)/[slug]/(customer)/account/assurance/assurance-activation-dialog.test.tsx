@@ -178,6 +178,12 @@ describe('AssuranceActivationDialog', () => {
     fireEvent.change(screen.getByLabelText('Date of Birth'), {
       target: { value: '1995-05-10' },
     });
+    const photo = new File(['jpeg-bytes'], 'device.jpg', {
+      type: 'image/jpeg',
+    });
+    fireEvent.change(screen.getByLabelText(/Device Photo/i), {
+      target: { files: [photo] },
+    });
     fireEvent.click(
       screen.getByRole('button', { name: 'Activate Protection' })
     );
@@ -185,5 +191,31 @@ describe('AssuranceActivationDialog', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'IMEI already covered on another policy.'
     );
+  });
+
+  it('requires a device photo upload before calling /api/insurance/activate', async () => {
+    render(
+      <AssuranceActivationDialog
+        item={phoneItem}
+        open
+        onOpenChange={vi.fn()}
+        onActivated={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Date of Birth'), {
+      target: { value: '1995-05-10' },
+    });
+    const form = screen
+      .getByRole('button', { name: 'Activate Protection' })
+      .closest('form');
+    if (form) {
+      fireEvent.submit(form);
+    }
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Please upload a clear photo of your device to activate protection.'
+    );
+    expect(mockFetchWithCsrf).not.toHaveBeenCalled();
   });
 });

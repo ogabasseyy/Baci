@@ -1,9 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import {
-  getMyCoverGadgetProductId,
-  getMyCoverPublicKey,
-  isMyCoverTestMode,
-} from '@/env';
+import { getMyCoverPublicKey, isMyCoverTestMode } from '@/env';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import {
   buildActivatableAssuranceItems,
@@ -13,7 +9,7 @@ import {
   loadProductAssuranceMetadata,
   mapPolicyToCustomerDto,
 } from '@/lib/insurance/customer-insurance-data';
-import { signSdkClaimToken } from '@/lib/insurance/sdk-claim-token';
+import { mintSdkClaimTokenForPolicy } from '@/lib/insurance/sdk-claim-token';
 import { orderPolicyRouteParamsSchema } from '@/schemas/insurance-route-params';
 
 export async function GET(
@@ -130,16 +126,10 @@ export async function GET(
       isTestMode: isMyCoverTestMode(),
       activatableItems,
       policies: typedPolicies.map((policy) => {
-        const statusLower = String(policy.status ?? '').toLowerCase();
-        const canClaim = statusLower !== 'expired' && statusLower !== 'failed';
-        const sdkClaimToken = canClaim
-          ? signSdkClaimToken({
-              productId:
-                policy.mycover_product_id || getMyCoverGadgetProductId(),
-              policyNumber: policy.mycover_policy_number,
-              email: policy.customer_email || user.email || null,
-            })
-          : null;
+        const sdkClaimToken = mintSdkClaimTokenForPolicy(policy, {
+          orderDelivered,
+          fallbackEmail: user.email,
+        });
         return mapPolicyToCustomerDto(policy, {
           orderDelivered,
           orderNumber: typedOrder.order_number ?? null,

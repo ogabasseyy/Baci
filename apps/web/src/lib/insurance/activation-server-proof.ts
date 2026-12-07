@@ -4,9 +4,12 @@ import { getSupabaseServiceRoleKey } from '@/env';
 export const INSURANCE_ACTIVATION_SERVER_PROOF_VERSION =
   'insurance-activation-finalize:v1';
 
+export const INSURANCE_ACTIVATION_PREFLIGHT_POLICY_ID =
+  '00000000-0000-0000-0000-000000000000';
+
 export interface InsuranceActivationServerProofInput {
   policyId: string;
-  status: 'processing' | 'active' | 'failed';
+  status: 'preflight' | 'processing' | 'active' | 'failed';
   referenceId: string;
   mycoverRequestId?: string;
   mycoverPolicyId?: string;
@@ -74,4 +77,24 @@ export function createInsuranceActivationServerProof(
     issued_at: issuedAt,
     signature,
   };
+}
+
+/**
+ * Signs a domain-separated preflight proof (`status: 'preflight'`) used to
+ * verify Vault `service_role_key` alignment before claiming or calling MyCover.
+ */
+export function createInsuranceActivationPreflightProof(
+  referenceId: string,
+  options?: {
+    issuedAt?: string;
+    secret?: string;
+  }
+): Record<string, string> {
+  return createInsuranceActivationServerProof({
+    policyId: INSURANCE_ACTIVATION_PREFLIGHT_POLICY_ID,
+    status: 'preflight',
+    referenceId,
+    issuedAt: options?.issuedAt,
+    secret: options?.secret,
+  });
 }

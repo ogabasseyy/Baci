@@ -73,6 +73,12 @@ export function AssuranceActivationDialog({
       setError('Please enter your device IMEI or serial number.');
       return;
     }
+    if (!photoFile) {
+      setError(
+        'Please upload a clear photo of your device to activate protection.'
+      );
+      return;
+    }
 
     setSubmitting(true);
     try {
@@ -87,9 +93,7 @@ export function AssuranceActivationDialog({
       formData.set('deviceType', item.deviceType);
       formData.set('deviceMake', item.deviceMake);
       formData.set('deviceModel', item.deviceModel);
-      if (photoFile) {
-        formData.set('devicePhoto', photoFile);
-      }
+      formData.set('devicePhoto', photoFile);
 
       const response = await fetchWithCsrf('/api/insurance/activate', {
         method: 'POST',
@@ -208,7 +212,7 @@ export function AssuranceActivationDialog({
 
           <div className="space-y-1.5">
             <Label htmlFor="assurance-photo">
-              Device Photo (optional — uses product image if omitted)
+              Device Photo (required — clear photo of your actual device)
             </Label>
             <label
               htmlFor="assurance-photo"

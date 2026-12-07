@@ -1,7 +1,9 @@
 import { createHmac, randomBytes } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  createInsuranceActivationPreflightProof,
   createInsuranceActivationServerProof,
+  INSURANCE_ACTIVATION_PREFLIGHT_POLICY_ID,
   INSURANCE_ACTIVATION_SERVER_PROOF_VERSION,
 } from './activation-server-proof';
 
@@ -79,6 +81,35 @@ describe('createInsuranceActivationServerProof', () => {
       '',
       '',
       'Validation failed',
+      '2026-12-07T12:00:00.000Z',
+    ].join('\n');
+
+    expect(proof.signature).toBe(
+      createHmac('sha256', testSecret).update(expectedCanonical).digest('hex')
+    );
+  });
+
+  it('signs domain-separated preflight proofs using the fixed zero policy ID', () => {
+    const proof = createInsuranceActivationPreflightProof('baci-act-3-1', {
+      issuedAt: '2026-12-07T12:00:00.000Z',
+      secret: testSecret,
+    });
+
+    const expectedCanonical = [
+      INSURANCE_ACTIVATION_SERVER_PROOF_VERSION,
+      INSURANCE_ACTIVATION_PREFLIGHT_POLICY_ID,
+      'preflight',
+      'baci-act-3-1',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
+      '',
       '2026-12-07T12:00:00.000Z',
     ].join('\n');
 

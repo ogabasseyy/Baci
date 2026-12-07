@@ -30,26 +30,6 @@ export {
 
 const ELIGIBLE_DELIVERY_STATUSES = new Set(['delivered', 'completed']);
 
-function extractFirstProductImage(images: unknown): string | null {
-  if (!Array.isArray(images)) {
-    return null;
-  }
-  for (const entry of images) {
-    if (typeof entry === 'string' && entry.trim()) {
-      return entry.trim();
-    }
-    if (
-      entry &&
-      typeof entry === 'object' &&
-      'url' in entry &&
-      typeof (entry as { url: unknown }).url === 'string'
-    ) {
-      return (entry as { url: string }).url.trim();
-    }
-  }
-  return null;
-}
-
 function readItemIdentifier(
   fulfillmentData: Record<string, unknown> | null | undefined,
   keys: string[]
@@ -249,8 +229,6 @@ export async function prepareInsuranceActivation(
     resolvedMake,
     resolvedModel,
     resolvedColor,
-    fallbackImageUrl:
-      item.image_url?.trim() || extractFirstProductImage(product?.images),
     itemsInsured: {
       item_id: item.id,
       product_id: item.product_id,

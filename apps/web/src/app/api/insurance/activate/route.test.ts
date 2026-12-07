@@ -79,8 +79,8 @@ describe('POST /api/insurance/activate', () => {
     expect(res.status).toBe(401);
   });
 
-  it('accepts valid JSON activation payload and returns policy links', async () => {
-    const req = new Request('http://localhost/api/insurance/activate', {
+  it('rejects requests without a devicePhoto upload with 400 PHOTO_REQUIRED', async () => {
+    const jsonReq = new Request('http://localhost/api/insurance/activate', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({
@@ -92,21 +92,30 @@ describe('POST /api/insurance/activate', () => {
       }),
     }) as unknown as NextRequest;
 
-    const res = await POST(req);
-    const body = await res.json();
+    const jsonRes = await POST(jsonReq);
+    const jsonBody = await jsonRes.json();
 
-    expect(res.status).toBe(200);
-    expect(body.status).toBe('active');
-    expect(body.inspectionLink).toBe('https://inspect.mycover.ai/1');
-    expect(mockActivateOrderInsurance).toHaveBeenCalledWith(
-      expect.objectContaining({
-        input: expect.objectContaining({
-          orderId: ORDER_ID,
-          orderItemId: ITEM_ID,
-          gender: 'Male',
-        }),
-      })
-    );
+    expect(jsonRes.status).toBe(400);
+    expect(jsonBody.code).toBe('PHOTO_REQUIRED');
+
+    const form = new FormData();
+    form.set('orderId', ORDER_ID);
+    form.set('orderItemId', ITEM_ID);
+    form.set('gender', 'Male');
+    form.set('dateOfBirth', '1994-03-15');
+    form.set('imei', '356938035643809');
+
+    const formReq = new Request('http://localhost/api/insurance/activate', {
+      method: 'POST',
+      body: form,
+    }) as unknown as NextRequest;
+
+    const formRes = await POST(formReq);
+    const formBody = await formRes.json();
+
+    expect(formRes.status).toBe(400);
+    expect(formBody.code).toBe('PHOTO_REQUIRED');
+    expect(mockActivateOrderInsurance).not.toHaveBeenCalled();
   });
 
   it('validates multipart/form-data JPEG photo upload and forwards uploadedPhoto blob', async () => {

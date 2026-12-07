@@ -76,6 +76,9 @@ function createSupabaseMock(options: {
   claimResult?: Record<string, unknown>;
 }) {
   const rpcMock = vi.fn(async (fnName: string) => {
+    if (fnName === 'verify_insurance_activation_proof_ready') {
+      return { data: true, error: null };
+    }
     if (fnName === 'claim_customer_insurance_activation') {
       return {
         data: options.claimResult ?? {
@@ -445,6 +448,10 @@ describe('activateOrderInsuranceForCustomer', () => {
         gender: 'Male',
         dateOfBirth: '1995-05-10',
       },
+      uploadedPhoto: {
+        blob: new Blob([validJpegBytes], { type: 'image/jpeg' }),
+        filename: 'phone.jpg',
+      },
     });
 
     expect(mockInitiateGadgetPurchase).not.toHaveBeenCalled();
@@ -521,6 +528,9 @@ describe('activateOrderInsuranceForCustomer', () => {
         rpc: ReturnType<typeof vi.fn>;
       }
     ).rpc = vi.fn(async (fnName: string) => {
+      if (fnName === 'verify_insurance_activation_proof_ready') {
+        return { data: true, error: null };
+      }
       if (fnName === 'claim_customer_insurance_activation') {
         return {
           data: {
@@ -626,5 +636,84 @@ describe('activateOrderInsuranceForCustomer', () => {
       })
     ).rejects.toMatchObject({ code: 'DEVICE_TYPE_MISMATCH', status: 400 });
     expect(laptopRpcMock).not.toHaveBeenCalled();
+  });
+
+  it('requires a real uploaded device photo instead of falling back to the catalog product image', async () => {
+    const { supabase, rpcMock } = createSupabaseMock({
+      order: deliveredOrder,
+      product: {
+        id: PRODUCT_ID,
+        name: 'iPhone 16 Pro Max',
+        brand: 'Apple',
+        category: 'Smartphones',
+        color: 'Black',
+        images: ['https://cdn.ogabassey.com/iphone16.jpg'],
+      },
+    });
+
+    await expect(
+      activateOrderInsuranceForCustomer({
+        supabase,
+        input: {
+          orderId: ORDER_ID,
+          orderItemId: ITEM_ID,
+          gender: 'Male',
+          dateOfBirth: '1995-05-10',
+        },
+      })
+    ).rejects.toMatchObject({ code: 'PHOTO_REQUIRED', status: 400 });
+
+    expect(rpcMock).not.toHaveBeenCalled();
+    expect(mockInitiateGadgetPurchase).not.toHaveBeenCalled();
+  });
+
+  it('fails closed before claiming or calling MyCover when Vault preflight proof check returns false', async () => {
+    const { supabase } = createSupabaseMock({
+      order: deliveredOrder,
+      product: {
+        id: PRODUCT_ID,
+        name: 'iPhone 16 Pro Max',
+        brand: 'Apple',
+        category: 'Smartphones',
+        color: 'Black',
+        images: [],
+      },
+    });
+
+    const customRpc = vi.fn(async (fnName: string) => {
+      if (fnName === 'verify_insurance_activation_proof_ready') {
+        return { data: false, error: null };
+      }
+      return { data: null, error: null };
+    });
+    (supabase as unknown as { rpc: typeof customRpc }).rpc = customRpc;
+
+    await expect(
+      activateOrderInsuranceForCustomer({
+        supabase,
+        input: {
+          orderId: ORDER_ID,
+          orderItemId: ITEM_ID,
+          gender: 'Male',
+          dateOfBirth: '1995-05-10',
+        },
+        uploadedPhoto: {
+          blob: new Blob([validJpegBytes], { type: 'image/jpeg' }),
+          filename: 'phone.jpg',
+        },
+      })
+    ).rejects.toMatchObject({
+      code: 'ACTIVATION_PROOF_UNAVAILABLE',
+      status: 503,
+    });
+
+    expect(customRpc).toHaveBeenCalledTimes(1);
+    expect(customRpc).toHaveBeenCalledWith(
+      'verify_insurance_activation_proof_ready',
+      expect.objectContaining({
+        p_reference_id: `baci-act-${ORDER_ID}-${ITEM_ID}`,
+      })
+    );
+    expect(mockInitiateGadgetPurchase).not.toHaveBeenCalled();
   });
 });

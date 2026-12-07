@@ -15,6 +15,7 @@ export type MyCoverUpdatedPolicy = {
 };
 
 export type MyCoverPolicyInspectionState = {
+  status?: string | null;
   inspection_link?: string | null;
   inspection_status?: string | null;
 };

@@ -88,6 +88,22 @@ BEGIN
   PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
   EXECUTE 'SET LOCAL ROLE authenticated';
 
+  -- Preflight proof check rejects unsigned payloads and accepts signed preflight proof
+  v_issued_at := to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  ASSERT public.verify_insurance_activation_proof_ready(v_ref, NULL) = false,
+    'unsigned preflight proof must return false';
+  v_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || '00000000-0000-0000-0000-000000000000'
+    || E'\n' || 'preflight'
+    || E'\n' || v_ref
+    || E'\n\n\n\n\n\n\n\n\n\n'
+    || E'\n' || v_issued_at;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  ASSERT public.verify_insurance_activation_proof_ready(
+    v_ref,
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+  ) = true, 'valid signed preflight proof must return true';
+
   v_claim_res := public.claim_customer_insurance_activation(
     v_order_id,
     v_item_id,

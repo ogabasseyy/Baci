@@ -131,7 +131,7 @@ describe('AssuranceActivationModal', () => {
       screen.getByPlaceholderText('1995-05-10'),
       '1995-05-10'
     );
-    fireEvent.press(screen.getByText('Upload Device Photo (optional)'));
+    fireEvent.press(screen.getByText('Upload Device Photo (required)'));
 
     await waitFor(() => {
       expect(screen.getByText('Selected: phone.jpg')).toBeTruthy();
@@ -175,11 +175,41 @@ describe('AssuranceActivationModal', () => {
       screen.getByPlaceholderText('1995-05-10'),
       '1995-05-10'
     );
+    fireEvent.press(screen.getByText('Upload Device Photo (required)'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Selected: phone.jpg')).toBeTruthy();
+    });
+
     fireEvent.press(screen.getAllByText('Activate Protection')[1]);
 
     await waitFor(() => {
       expect(screen.getByText('Provider rejected duplicate IMEI')).toBeTruthy();
     });
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('requires a device photo upload before calling activateCustomerAssurance', () => {
+    render(
+      <AssuranceActivationModal
+        item={phoneItem}
+        visible
+        onClose={jest.fn()}
+        onActivated={jest.fn()}
+      />
+    );
+
+    fireEvent.changeText(
+      screen.getByPlaceholderText('1995-05-10'),
+      '1995-05-10'
+    );
+    fireEvent.press(screen.getAllByText('Activate Protection')[1]);
+
+    expect(
+      screen.getByText(
+        'Please upload a clear photo of your device to activate protection.'
+      )
+    ).toBeTruthy();
+    expect(mockActivateCustomerAssurance).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,6 @@ import { logger } from '@/lib/logger';
 import { createMyCoverClient } from '@/lib/mycover';
 import {
   buildLegacyPolicyInsertRow,
-  type MatchedCustomerInfo,
   type RawPolicyRecord,
   readCustomerFromPolicy,
 } from './insurance-legacy-mapper';
@@ -12,6 +11,11 @@ import {
   type LegacyNotifySummary,
   notifyLegacyPolicyholders,
 } from './insurance-legacy-notify';
+import {
+  fetchAllMerchantCustomers,
+  fetchAllMerchantPoliciesWithMyCoverId,
+  indexCustomersByUniqueEmail,
+} from './insurance-legacy-sync-queries';
 
 export { type LegacyNotifySummary, notifyLegacyPolicyholders };
 
@@ -74,37 +78,16 @@ export async function syncLegacyMyCoverPolicies(
     );
   }
 
-  const [
-    { data: existingRows, error: existingError },
-    { data: customerRows, error: customerError },
-  ] = await Promise.all([
-    supabase
-      .from('order_insurance_policies')
-      .select('id, mycover_policy_id, customer_id')
-      .eq('merchant_id', merchantId)
-      .not('mycover_policy_id', 'is', null),
-    supabase
-      .from('customers')
-      .select('id, email, first_name, last_name, phone')
-      .eq('merchant_id', merchantId),
+  const [existingRows, customerRows] = await Promise.all([
+    fetchAllMerchantPoliciesWithMyCoverId(supabase, merchantId),
+    fetchAllMerchantCustomers(supabase, merchantId),
   ]);
-
-  if (existingError) {
-    throw new Error(
-      `Failed to read existing policies: ${existingError.message}`
-    );
-  }
-  if (customerError) {
-    throw new Error(
-      `Failed to read merchant customers: ${customerError.message}`
-    );
-  }
 
   const existingByMyCoverId = new Map<
     string,
     { id: string; customer_id: string | null }
   >();
-  for (const row of existingRows ?? []) {
+  for (const row of existingRows) {
     if (row.mycover_policy_id) {
       existingByMyCoverId.set(row.mycover_policy_id, {
         id: row.id,
@@ -113,17 +96,15 @@ export async function syncLegacyMyCoverPolicies(
     }
   }
 
-  const customerByEmail = new Map<string, MatchedCustomerInfo>();
-  for (const c of customerRows ?? []) {
-    const norm = c.email?.trim().toLowerCase();
-    if (norm) {
-      customerByEmail.set(norm, {
-        id: c.id,
-        email: norm,
-        name: [c.first_name, c.last_name].filter(Boolean).join(' ') || null,
-        phone: c.phone ?? null,
-      });
-    }
+  const { customerByEmail, ambiguousEmails } =
+    indexCustomersByUniqueEmail(customerRows);
+  if (ambiguousEmails.size > 0) {
+    logger.warn({
+      message:
+        'Skipped automatic customer linking for duplicate merchant customer emails during MyCover legacy sync',
+      merchantId,
+      ambiguousEmailCount: ambiguousEmails.size,
+    });
   }
 
   const allPolicies: RawPolicyRecord[] = [];

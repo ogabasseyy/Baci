@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   getInsurancePolicyStateLabel,
+  isInsurancePolicyClaimable,
   resolveInsurancePolicyState,
 } from './policy-state';
 
@@ -80,5 +81,95 @@ describe('resolveInsurancePolicyState', () => {
     expect(getInsurancePolicyStateLabel('inspection_required')).toBe(
       'Inspection Required'
     );
+  });
+
+  it('marks active policies with past expiry dates as expired', () => {
+    const now = new Date('2026-12-07T12:00:00.000Z');
+    expect(
+      resolveInsurancePolicyState({
+        policyStatus: 'active',
+        policyExpiryDate: '2026-12-01T00:00:00.000Z',
+        inspectionStatus: 'completed',
+        orderDelivered: true,
+        now,
+      }).state
+    ).toBe('expired');
+  });
+
+  it('gates claimability to active, unexpired, post-inspection policies', () => {
+    const now = new Date('2026-12-07T12:00:00.000Z');
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'active',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        inspectionStatus: 'completed',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(true);
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'active',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        claimStatus: 'submitted',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(true);
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'active',
+        policyExpiryDate: '2026-12-01T00:00:00.000Z',
+        inspectionStatus: 'completed',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(false);
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'active',
+        policyExpiryDate: '2026-12-01T00:00:00.000Z',
+        claimStatus: 'submitted',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(false);
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'active',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        inspectionStatus: 'pending',
+        inspectionLink: 'https://mycover.ai/purchase?q=inspect',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(false);
+
+    for (const status of ['processing', 'pending', 'expired', 'failed']) {
+      expect(
+        isInsurancePolicyClaimable({
+          policyStatus: status,
+          policyExpiryDate: '2027-06-01T00:00:00.000Z',
+          inspectionStatus: 'completed',
+          orderDelivered: true,
+          now,
+        })
+      ).toBe(false);
+    }
+
+    expect(
+      isInsurancePolicyClaimable({
+        policyStatus: 'active',
+        policyExpiryDate: '2027-06-01T00:00:00.000Z',
+        claimStatus: 'paid',
+        orderDelivered: true,
+        now,
+      })
+    ).toBe(false);
   });
 });

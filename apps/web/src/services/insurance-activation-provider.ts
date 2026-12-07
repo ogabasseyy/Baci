@@ -1,5 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createInsuranceActivationServerProof } from '@/lib/insurance/activation-server-proof';
+import {
+  createInsuranceActivationPreflightProof,
+  createInsuranceActivationServerProof,
+} from '@/lib/insurance/activation-server-proof';
 import { logger } from '@/lib/logger';
 import type { createMyCoverClient, MyCoverPolicy } from '@/lib/mycover';
 import {
@@ -57,6 +60,35 @@ export async function pollRequestOnceOrTwice(
     }
   }
   return { state: 'processing' };
+}
+
+export async function assertActivationServerProofReady(
+  supabase: SupabaseClient,
+  referenceId: string
+): Promise<void> {
+  const preflightProof = createInsuranceActivationPreflightProof(referenceId);
+  const { data, error } = await supabase.rpc(
+    'verify_insurance_activation_proof_ready',
+    {
+      p_reference_id: referenceId,
+      p_server_proof: preflightProof,
+    }
+  );
+
+  if (error || data !== true) {
+    logger.error({
+      message:
+        'Insurance activation server proof preflight failed (check Vault service_role_key alignment)',
+      error,
+      ready: data,
+      referenceId,
+    });
+    throw new InsuranceActivationError(
+      'Insurance activation is temporarily unavailable. Please try again shortly.',
+      503,
+      'ACTIVATION_PROOF_UNAVAILABLE'
+    );
+  }
 }
 
 export async function finalizeCustomerActivationWithProof(

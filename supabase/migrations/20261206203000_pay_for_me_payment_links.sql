@@ -324,6 +324,75 @@ REVOKE ALL ON FUNCTION private.pay_for_me_confirm_proof_valid(
   jsonb, text, text
 ) FROM PUBLIC, anon, authenticated, service_role;
 
+-- Server-only HMAC verifier for retiring provider-verified terminal failed attempts.
+CREATE OR REPLACE FUNCTION private.pay_for_me_fail_proof_valid(
+  p_proof jsonb,
+  p_token text,
+  p_gateway_reference text,
+  p_terminal_status text
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_version text := COALESCE(p_proof->>'version', '');
+  v_scope text := COALESCE(p_proof->>'scope', '');
+  v_issued_at text := COALESCE(p_proof->>'issued_at', '');
+  v_signature text := COALESCE(p_proof->>'signature', '');
+  v_issued_at_ts timestamptz;
+  v_secret text;
+  v_canonical text;
+  v_expected_signature text;
+BEGIN
+  IF pg_catalog.to_regclass('vault.decrypted_secrets') IS NOT NULL THEN
+    EXECUTE 'SELECT decrypted_secret FROM vault.decrypted_secrets WHERE name = $1 LIMIT 1'
+      INTO v_secret
+      USING 'service_role_key';
+  END IF;
+
+  IF p_proof IS NULL
+    OR v_version <> 'pay-for-me-fail:v1'
+    OR v_scope <> 'pay_for_me_provider_failed'
+    OR v_signature !~ '^[0-9a-f]{64}$'
+    OR v_issued_at = ''
+    OR v_secret IS NULL THEN
+    RETURN false;
+  END IF;
+
+  BEGIN
+    v_issued_at_ts := v_issued_at::timestamptz;
+  EXCEPTION WHEN others THEN
+    RETURN false;
+  END;
+
+  IF v_issued_at_ts < pg_catalog.now() - INTERVAL '5 minutes'
+    OR v_issued_at_ts > pg_catalog.now() + INTERVAL '30 seconds' THEN
+    RETURN false;
+  END IF;
+
+  v_canonical := v_version
+    || E'\n' || v_scope
+    || E'\n' || pg_catalog.btrim(COALESCE(p_token, ''))
+    || E'\n' || pg_catalog.btrim(COALESCE(p_gateway_reference, ''))
+    || E'\n' || pg_catalog.lower(pg_catalog.btrim(COALESCE(p_terminal_status, '')))
+    || E'\n' || v_issued_at;
+
+  v_expected_signature := pg_catalog.encode(
+    extensions.hmac(v_canonical, v_secret, 'sha256'),
+    'hex'
+  );
+
+  RETURN extensions.digest(v_signature, 'sha256') =
+    extensions.digest(v_expected_signature, 'sha256');
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.pay_for_me_fail_proof_valid(
+  jsonb, text, text, text
+) FROM PUBLIC, anon, authenticated, service_role;
+
 -- Server-only HMAC verifier for Pay for Me order-level DVA provisioning leases.
 CREATE OR REPLACE FUNCTION private.pay_for_me_dva_claim_proof_valid(
   p_proof jsonb,
@@ -674,6 +743,7 @@ BEGIN
       FROM public.transactions t
       WHERE t.order_id = o.id
         AND t.transaction_type = 'payment'
+        AND t.status IN ('pending', 'completed')
     ) AS has_gateway_attempt,
     (
       COALESCE(o.wallet_amount_used, 0) > 0
@@ -739,12 +809,7 @@ BEGIN
       FROM public.order_payment_accounts opa
       WHERE opa.order_id = o.id
         AND opa.provider = 'paystack'
-        AND COALESCE(
-          opa.expires_at,
-          opa.assigned_at + INTERVAL '90 minutes',
-          opa.created_at + INTERVAL '90 minutes'
-        ) > pg_catalog.now()
-      ORDER BY opa.created_at DESC NULLS LAST
+      ORDER BY opa.assigned_at DESC NULLS LAST, opa.created_at DESC NULLS LAST
       LIMIT 1
     ) AS virtual_account,
     (
@@ -891,12 +956,7 @@ BEGIN
       FROM public.order_payment_accounts opa
       WHERE opa.order_id = o.id
         AND opa.provider = 'paystack'
-        AND COALESCE(
-          opa.expires_at,
-          opa.assigned_at + INTERVAL '90 minutes',
-          opa.created_at + INTERVAL '90 minutes'
-        ) > pg_catalog.now()
-      ORDER BY opa.created_at DESC NULLS LAST
+      ORDER BY opa.assigned_at DESC NULLS LAST, opa.created_at DESC NULLS LAST
       LIMIT 1
     ) AS existing_dva,
     (
@@ -1117,11 +1177,6 @@ BEGIN
     FROM public.order_payment_accounts opa
     WHERE opa.order_id = v_order.id
       AND opa.provider = 'paystack'
-      AND COALESCE(
-        opa.expires_at,
-        opa.assigned_at + INTERVAL '90 minutes',
-        opa.created_at + INTERVAL '90 minutes'
-      ) > pg_catalog.now()
   ) OR EXISTS (
     SELECT 1
     FROM public.transactions t
@@ -1388,11 +1443,6 @@ BEGIN
   FROM public.order_payment_accounts opa
   WHERE opa.order_id = v_link.order_id
     AND opa.provider = 'paystack'
-    AND COALESCE(
-      opa.expires_at,
-      opa.assigned_at + INTERVAL '90 minutes',
-      opa.created_at + INTERVAL '90 minutes'
-    ) > pg_catalog.now()
   ORDER BY opa.assigned_at DESC NULLS LAST, opa.created_at DESC NULLS LAST
   LIMIT 1;
 
@@ -1536,17 +1586,13 @@ BEGIN
     RAISE EXCEPTION 'invalid_provisioning_proof' USING ERRCODE = '42501';
   END IF;
 
-  -- Never persist a second distinct active DVA for the same order.
+  -- Never persist a second distinct DVA for the same order while an assigned
+  -- Paystack DVA exists (Paystack DVAs remain collectible as exact late matches).
   SELECT opa.account_number
   INTO v_existing_account
   FROM public.order_payment_accounts opa
   WHERE opa.order_id = v_link.order_id
     AND opa.provider = 'paystack'
-    AND COALESCE(
-      opa.expires_at,
-      opa.assigned_at + INTERVAL '90 minutes',
-      opa.created_at + INTERVAL '90 minutes'
-    ) > pg_catalog.now()
   ORDER BY opa.assigned_at DESC NULLS LAST, opa.created_at DESC NULLS LAST
   LIMIT 1;
 
@@ -1744,6 +1790,101 @@ REVOKE ALL ON FUNCTION public.flag_pay_for_me_payment_provider_confirmed(text, t
 GRANT EXECUTE ON FUNCTION public.flag_pay_for_me_payment_provider_confirmed(text, text, jsonb)
   TO anon, authenticated;
 
+-- 7b. Retire a pending Pay-for-Me transaction when server-side gateway verify
+-- confirms a terminal failed/abandoned/reversed status (HMAC proof required).
+CREATE OR REPLACE FUNCTION public.mark_pay_for_me_payment_failed(
+  p_token text,
+  p_gateway_reference text,
+  p_terminal_status text,
+  p_proof jsonb
+)
+RETURNS boolean
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_token text := pg_catalog.btrim(COALESCE(p_token, ''));
+  v_ref text := pg_catalog.btrim(COALESCE(p_gateway_reference, ''));
+  v_terminal text := pg_catalog.lower(pg_catalog.btrim(COALESCE(p_terminal_status, '')));
+  v_tx record;
+BEGIN
+  IF v_token = ''
+     OR v_ref = ''
+     OR v_terminal NOT IN ('failed', 'abandoned', 'reversed') THEN
+    RETURN false;
+  END IF;
+
+  IF NOT private.pay_for_me_fail_proof_valid(
+    p_proof,
+    v_token,
+    v_ref,
+    v_terminal
+  ) THEN
+    RAISE EXCEPTION 'invalid_fail_proof' USING ERRCODE = '42501';
+  END IF;
+
+  SELECT t.id, t.order_id
+  INTO v_tx
+  FROM public.pay_for_me_links l
+  JOIN public.transactions t ON t.order_id = l.order_id
+  WHERE l.token = v_token
+    AND t.gateway_reference = v_ref
+    AND t.transaction_type = 'payment'
+  LIMIT 1;
+
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended('baci_order_payment:' || v_tx.order_id::text, 0)
+  );
+
+  SELECT
+    t.id,
+    t.status,
+    t.metadata,
+    o.payment_status
+  INTO v_tx
+  FROM public.transactions t
+  JOIN public.orders o ON o.id = t.order_id
+  WHERE t.id = v_tx.id
+  FOR UPDATE OF t, o;
+
+  IF NOT FOUND THEN
+    RETURN false;
+  END IF;
+
+  IF v_tx.status = 'failed' THEN
+    RETURN true;
+  END IF;
+
+  IF v_tx.status <> 'pending'
+     OR COALESCE(v_tx.metadata->>'guest_provider_confirmed', 'false') = 'true'
+     OR pg_catalog.lower(COALESCE(v_tx.payment_status, 'unpaid')) IN ('paid', 'bnpl_approved') THEN
+    RETURN false;
+  END IF;
+
+  UPDATE public.transactions
+  SET
+    status = 'failed',
+    metadata = COALESCE(metadata, '{}'::jsonb) || pg_catalog.jsonb_build_object(
+      'provider_terminal_status', v_terminal,
+      'failed_verified_at', pg_catalog.now()
+    ),
+    updated_at = pg_catalog.now()
+  WHERE id = v_tx.id;
+
+  RETURN true;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.mark_pay_for_me_payment_failed(text, text, text, jsonb)
+  FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.mark_pay_for_me_payment_failed(text, text, text, jsonb)
+  TO anon, authenticated;
+
 -- 8. Single-use Credit Direct capability token issuer bound to pay_for_me_links.token.
 -- Consumed by the existing set_credit_direct_session RPC after server-side HMAC signing.
 CREATE OR REPLACE FUNCTION public.issue_pay_for_me_credit_direct_token(
@@ -1853,11 +1994,6 @@ BEGIN
     FROM public.order_payment_accounts opa
     WHERE opa.order_id = v_order.id
       AND opa.provider = 'paystack'
-      AND COALESCE(
-        opa.expires_at,
-        opa.assigned_at + INTERVAL '90 minutes',
-        opa.created_at + INTERVAL '90 minutes'
-      ) > pg_catalog.now()
   ) THEN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
@@ -2004,6 +2140,7 @@ BEGIN
          FROM public.transactions t
          WHERE t.order_id = OLD.id
            AND t.transaction_type = 'payment'
+           AND t.status IN ('pending', 'completed')
        )
        AND NOT EXISTS (
          SELECT 1
@@ -2151,7 +2288,9 @@ BEGIN
 
   IF EXISTS (
     SELECT 1 FROM public.transactions t
-    WHERE t.order_id = v_order.id AND t.transaction_type = 'payment'
+    WHERE t.order_id = v_order.id
+      AND t.transaction_type = 'payment'
+      AND t.status IN ('pending', 'completed')
   ) OR EXISTS (
     SELECT 1 FROM public.order_payment_accounts opa
     WHERE opa.order_id = v_order.id
@@ -2919,11 +3058,6 @@ BEGIN
       FROM public.order_payment_accounts pfm_opa
       WHERE pfm_opa.order_id = p_order_id
         AND pfm_opa.provider = 'paystack'
-        AND COALESCE(
-          pfm_opa.expires_at,
-          pfm_opa.assigned_at + INTERVAL '90 minutes',
-          pfm_opa.created_at + INTERVAL '90 minutes'
-        ) > pg_catalog.now()
     ) THEN
       RAISE EXCEPTION 'order_not_payable';
     END IF;

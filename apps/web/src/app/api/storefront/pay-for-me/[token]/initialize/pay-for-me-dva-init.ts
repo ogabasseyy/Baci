@@ -204,6 +204,8 @@ export async function handlePayForMeDvaInitialization(params: {
   }
 
   const assignedAt = new Date().toISOString();
+  // 90-minute protected multi-order matching window for matchPaystackDvaCandidates;
+  // the Paystack DVA itself stays usable and locks competing rails while unpaid.
   const expiresAt = new Date(Date.now() + 90 * 60 * 1000).toISOString();
   const proof = createPaystackDvaReservationProof(
     {

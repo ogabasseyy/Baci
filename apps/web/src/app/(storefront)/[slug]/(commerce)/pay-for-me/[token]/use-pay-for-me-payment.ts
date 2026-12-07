@@ -1,7 +1,6 @@
 'use client';
 
 import { useState } from 'react';
-import { fetchWithCsrf } from '@/lib/api-client';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
 import type {
   ActiveCryptoState,
@@ -15,7 +14,11 @@ import {
   postPayForMeInitialize,
   resolvePayForMeOptions,
 } from './pay-for-me-options';
-import { usePayForMePolling } from './use-pay-for-me-polling';
+import {
+  claimPayForMeOxygenRequest,
+  fetchPayForMeStatus,
+  usePayForMePolling,
+} from './use-pay-for-me-polling';
 
 export function usePayForMePayment({
   initialData,
@@ -62,6 +65,29 @@ export function usePayForMePayment({
   const [pollingPaused, setPollingPaused] = useState(false);
   const [pollCycle, setPollCycle] = useState(0);
 
+  const applyRefreshedPayload = (next: PayForMeRequestPayload) => {
+    setData(next);
+    setActiveDva(next.virtual_account);
+    if ('pending_crypto_payment' in next) {
+      setActiveCrypto(next.pending_crypto_payment ?? null);
+    }
+    if (next.is_paid || next.is_cancelled || next.is_expired) {
+      setVerifyingStatus('idle');
+      setPollingPaused(false);
+    }
+    const nextOpts = resolvePayForMeOptions(next);
+    const validNext: PayForMeMethod[] = [
+      ...nextOpts.fullMethods,
+      ...nextOpts.installmentMethods,
+    ];
+    if (!selectedMethod || !validNext.includes(selectedMethod)) {
+      setSchedule(nextOpts.fullMethods.length > 0 ? 'full' : 'installments');
+      setSelectedMethod(
+        nextOpts.fullMethods[0] ?? nextOpts.installmentMethods[0] ?? ''
+      );
+    }
+  };
+
   usePayForMePolling({
     data,
     initialReference,
@@ -69,28 +95,7 @@ export function usePayForMePayment({
     activeDva,
     activeCrypto,
     pollCycle,
-    onRefresh: (next) => {
-      setData(next);
-      setActiveDva(next.virtual_account);
-      if ('pending_crypto_payment' in next) {
-        setActiveCrypto(next.pending_crypto_payment ?? null);
-      }
-      if (next.is_paid || next.is_cancelled || next.is_expired) {
-        setVerifyingStatus('idle');
-        setPollingPaused(false);
-      }
-      const nextOpts = resolvePayForMeOptions(next);
-      const validNext: PayForMeMethod[] = [
-        ...nextOpts.fullMethods,
-        ...nextOpts.installmentMethods,
-      ];
-      if (!selectedMethod || !validNext.includes(selectedMethod)) {
-        setSchedule(nextOpts.fullMethods.length > 0 ? 'full' : 'installments');
-        setSelectedMethod(
-          nextOpts.fullMethods[0] ?? nextOpts.installmentMethods[0] ?? ''
-        );
-      }
-    },
+    onRefresh: applyRefreshedPayload,
     onVerificationFailed: (message) => {
       setVerifyingStatus('failed');
       setErrorMessage(message);
@@ -105,6 +110,14 @@ export function usePayForMePayment({
       setPollingPaused(false);
     },
   });
+
+  const refreshRequestState = async () => {
+    const next = await fetchPayForMeStatus(
+      data.token,
+      data.merchant.slug
+    ).catch(() => null);
+    if (next) applyRefreshedPayload(next);
+  };
 
   const resumeStatusCheck = () => {
     setPollingPaused(false);
@@ -135,40 +148,25 @@ export function usePayForMePayment({
       setCopiedField(label);
       setTimeout(() => setCopiedField(null), 2500);
     } catch {
-      // Clipboard unavailable.
+      /* Clipboard unavailable. */
     }
   };
-
   const claimOxygenOrder = async () => {
     setIsSubmitting(true);
     setErrorMessage(null);
     try {
-      const res = await fetchWithCsrf(
-        `/api/storefront/pay-for-me/${encodeURIComponent(data.token)}/oxygen/claim`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ merchant_slug: data.merchant.slug }),
-        }
+      const claim = await claimPayForMeOxygenRequest(
+        data.token,
+        data.merchant.slug
       );
-      const json = (await res.json().catch(() => null)) as Record<
-        string,
-        unknown
-      > | null;
-      const orderId = typeof json?.orderId === 'string' ? json.orderId : null;
-      const code = typeof json?.code === 'string' ? json.code : null;
-      const errText = typeof json?.error === 'string' ? json.error : null;
-
-      if (res.status === 401 || code === 'AUTH_REQUIRED') {
+      if (claim.authRequired) {
         setShowOxygenSignIn(true);
         setIsSubmitting(false);
         return;
       }
-      if (!res.ok || !orderId)
-        throw new Error(errText || 'Could not start Oxygen financing.');
       const prefix = basePath && basePath !== '/' ? basePath : '';
       window.location.assign(
-        `${prefix}/checkout?oxygenOrderId=${encodeURIComponent(orderId)}`
+        `${prefix}/checkout?oxygenOrderId=${encodeURIComponent(claim.orderId)}`
       );
     } catch (error) {
       setErrorMessage(
@@ -177,7 +175,6 @@ export function usePayForMePayment({
       setIsSubmitting(false);
     }
   };
-
   const submitPayment = async (event: React.FormEvent) => {
     event.preventDefault();
     if (
@@ -185,8 +182,9 @@ export function usePayForMePayment({
       isSubmitting ||
       activeDva ||
       activeCrypto
-    )
+    ) {
       return;
+    }
     setErrorMessage(null);
 
     if (!selectedMethod) {
@@ -213,8 +211,12 @@ export function usePayForMePayment({
         onSuccess: () => {
           setIsSubmitting(false);
           setVerifyingStatus('verifying');
+          void refreshRequestState();
         },
-        onClose: () => setIsSubmitting(false),
+        onClose: () => {
+          setIsSubmitting(false);
+          void refreshRequestState();
+        },
         onError: (msg) => {
           setErrorMessage(msg);
           setIsSubmitting(false);

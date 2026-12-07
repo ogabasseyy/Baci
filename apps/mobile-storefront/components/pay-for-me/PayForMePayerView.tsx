@@ -60,7 +60,7 @@ export function PayForMePayerView({
       ? initialReference
       : null
   );
-  const lastInitialReferenceRef = useRef<string | null>(initialReference);
+  const lastInitialRef = useRef<string | null>(initialReference);
   const [payerName, setPayerName] = useState(liveData.payer_name ?? '');
   const [payerEmail, setPayerEmail] = useState('');
   const [payerPhone, setPayerPhone] = useState('');
@@ -74,8 +74,8 @@ export function PayForMePayerView({
     setLiveData(data);
     setActiveDva(data.virtual_account);
     setActiveCrypto(data.pending_crypto_payment ?? null);
-    if (initialReference !== lastInitialReferenceRef.current) {
-      lastInitialReferenceRef.current = initialReference;
+    if (initialReference !== lastInitialRef.current) {
+      lastInitialRef.current = initialReference;
       if (
         initialReference &&
         !data.is_paid &&
@@ -104,6 +104,11 @@ export function PayForMePayerView({
     !liveData.is_paid && !liveData.is_cancelled && !liveData.is_expired;
   const hasTransferInstructions = Boolean(activeDva || activeCrypto);
   const isVerifyingPayment = Boolean(verifyingReference);
+
+  const stopVerification = (msg: string) => {
+    setVerifyingReference(null);
+    setErrorMessage(msg);
+  };
 
   useMobilePayForMePolling({
     token: liveData.token,
@@ -137,14 +142,8 @@ export function PayForMePayerView({
         setSelectedMethod(reconciled.method);
       }
     },
-    onVerificationFailed: (msg) => {
-      setVerifyingReference(null);
-      setErrorMessage(msg);
-    },
-    onVerificationTimeout: (msg) => {
-      setVerifyingReference(null);
-      setErrorMessage(msg);
-    },
+    onVerificationFailed: stopVerification,
+    onVerificationTimeout: stopVerification,
     onPollingPaused: setPollingPaused,
     onDvaExpired: () => {
       setActiveDva(null);
@@ -168,7 +167,7 @@ export function PayForMePayerView({
       setCopied(true);
       setTimeout(() => setCopied(false), 2500);
     } catch {
-      // Clipboard unavailable.
+      /* ignore */
     }
   };
 
@@ -180,7 +179,6 @@ export function PayForMePayerView({
   const handleContinue = async () => {
     setErrorMessage(null);
     if (!selectedMethod || hasTransferInstructions) return;
-
     setSubmitting(true);
     try {
       const outcome = await executeMobilePayForMeSubmit({
@@ -216,7 +214,6 @@ export function PayForMePayerView({
     isVerifyingPayment,
     hasTransferInstructions,
   });
-
   const isDisabled =
     submitting ||
     !selectedMethod ||

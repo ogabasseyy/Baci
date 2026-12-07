@@ -3,10 +3,21 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
 
+const mockOpenCreditDirectPopup = vi.fn();
+
 vi.mock('@/lib/api-client', () => ({
   fetchWithCsrf: (url: string, init?: RequestInit) =>
     globalThis.fetch(url, init),
 }));
+
+vi.mock('./pay-for-me-options', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./pay-for-me-options')>();
+  return {
+    ...actual,
+    openPayForMeCreditDirectPopup: (...args: unknown[]) =>
+      mockOpenCreditDirectPopup(...args),
+  };
+});
 
 import { usePayForMePayment } from './use-pay-for-me-payment';
 
@@ -465,5 +476,54 @@ describe('usePayForMePayment', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(result.current.data.is_paid).toBe(true);
     vi.useRealTimers();
+  });
+
+  it('refreshes Credit Direct bnpl_pending state when the widget popup closes so stale full-payment rails disappear', async () => {
+    const fetchMock = vi.fn().mockResolvedValueOnce({
+      ok: true,
+      json: async () => ({
+        ...baseData,
+        payment_method: 'credit_direct',
+        payment_status: 'bnpl_pending',
+      }),
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    mockOpenCreditDirectPopup.mockImplementationOnce(
+      async ({ onClose }: { onClose: () => void }) => {
+        onClose();
+      }
+    );
+
+    const { result } = renderHook(() =>
+      usePayForMePayment({
+        initialData: baseData,
+        initialReference: null,
+        basePath: '',
+      })
+    );
+
+    act(() => {
+      result.current.selectSchedule('installments');
+      result.current.selectMethod('credit_direct');
+      result.current.setPayerName('Tunde');
+      result.current.setPayerEmail('tunde@example.com');
+      result.current.setPayerPhone('08012345678');
+    });
+
+    await act(async () => {
+      await result.current.submitPayment({
+        preventDefault: vi.fn(),
+      } as unknown as React.FormEvent);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      expect.stringContaining(
+        `/api/storefront/pay-for-me/${baseData.token}?merchant_slug=ogabassey`
+      )
+    );
+    expect(result.current.data.payment_status).toBe('bnpl_pending');
+    expect(result.current.options.fullMethods).toEqual([]);
   });
 });

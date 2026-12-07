@@ -58,6 +58,9 @@ DECLARE
   v_tx_proof jsonb;
   v_confirm_sig text;
   v_confirm_proof jsonb;
+  v_fail_sig text;
+  v_fail_proof jsonb;
+  v_failed_retired boolean;
   v_dva_claim_id_1 uuid := 'c9000000-0000-4000-8000-000000000091';
   v_dva_claim_id_2 uuid := 'c9000000-0000-4000-8000-000000000092';
   v_dva_claim_sig text;
@@ -425,6 +428,55 @@ BEGIN
       IF SQLERRM <> 'payment_attempt_in_progress' THEN RAISE; END IF;
     END;
 
+    -- Retiring a terminal failed/abandoned attempt requires a valid HMAC proof,
+    -- clears has_gateway_attempt on both public & payment projections, and
+    -- allows a replacement card session cleanly.
+    BEGIN
+      PERFORM public.mark_pay_for_me_payment_failed(
+        v_link_full.token, 'BAC-PFM-TEST-001', 'abandoned', '{}'::jsonb
+      );
+      RAISE EXCEPTION 'Forged fail proof was accepted';
+    EXCEPTION WHEN insufficient_privilege THEN
+      IF SQLERRM <> 'invalid_fail_proof' THEN RAISE; END IF;
+    END;
+
+    v_fail_sig := encode(
+      extensions.hmac(
+        'pay-for-me-fail:v1' || E'\n' || 'pay_for_me_provider_failed'
+        || E'\n' || v_link_full.token || E'\n' || 'BAC-PFM-TEST-001'
+        || E'\n' || 'abandoned' || E'\n' || v_issued_at,
+        v_secret,
+        'sha256'
+      ),
+      'hex'
+    );
+    v_fail_proof := jsonb_build_object(
+      'version', 'pay-for-me-fail:v1',
+      'scope', 'pay_for_me_provider_failed',
+      'issued_at', v_issued_at,
+      'signature', v_fail_sig
+    );
+    v_failed_retired := public.mark_pay_for_me_payment_failed(
+      v_link_full.token, 'BAC-PFM-TEST-001', 'abandoned', v_fail_proof
+    );
+    IF v_failed_retired IS NOT TRUE THEN
+      RAISE EXCEPTION 'Expected mark_pay_for_me_payment_failed to retire pending tx';
+    END IF;
+
+    SELECT * INTO v_req FROM public.get_storefront_pay_for_me_request(v_slug, v_link_full.token);
+    IF v_req.has_gateway_attempt IS TRUE THEN
+      RAISE EXCEPTION 'Failed transaction still locked public Pay for Me options';
+    END IF;
+
+    -- Replacement card attempt succeeds once prior pending attempt is retired.
+    v_tx_id := public.create_pay_for_me_payment_transaction(
+      v_slug, v_link_full.token, 150000, 'NGN', 'korapay', 'BAC-PFM-PARALLEL-CARD-002',
+      2000, 148000, 'payer2@pfm.test', 'Second Payer', NULL, '{}'::jsonb, v_tx_proof
+    );
+    IF v_tx_id IS NULL THEN
+      RAISE EXCEPTION 'Replacement card session failed after retiring failed attempt';
+    END IF;
+
     -- Clean Pay for Me order: DVA provisioning claim rejects forged proof, blocks concurrent card tx during lease, serializes concurrent claims, and returns existing DVA after insert.
     SELECT * INTO v_link_dva
     FROM public.create_storefront_pay_for_me_link(
@@ -641,6 +693,37 @@ BEGIN
         2050, 147950, 'payer@pfm.test', 'Tunde', NULL, '{}'::jsonb, v_tx_proof
       );
       RAISE EXCEPTION 'Card transaction was accepted while an active DVA existed';
+    EXCEPTION WHEN raise_exception THEN
+      IF SQLERRM <> 'transfer_instructions_active' THEN RAISE; END IF;
+    END;
+
+    -- Even after the 90-minute protected matching window elapses, Paystack DVAs
+    -- remain collectible as exact late matches so the order MUST stay locked
+    -- and continue displaying the existing account instead of opening a second rail.
+    UPDATE public.order_payment_accounts
+    SET expires_at = now() - interval '10 minutes'
+    WHERE order_id = v_order_dva_id
+      AND provider = 'paystack';
+
+    SELECT * INTO v_req FROM public.get_storefront_pay_for_me_request(v_slug, v_link_dva.token);
+    IF COALESCE(v_req.virtual_account->>'account_number', '') <> '9900112233' THEN
+      RAISE EXCEPTION 'Assigned Paystack DVA disappeared after 90-minute protected window';
+    END IF;
+
+    SELECT * INTO v_dva_claim_res
+    FROM public.claim_pay_for_me_dva_provisioning(
+      v_slug, v_link_dva.token, v_dva_claim_id_2, false, v_dva_claim_proof
+    );
+    IF v_dva_claim_res.status <> 'existing' OR v_dva_claim_res.account_number <> '9900112233' THEN
+      RAISE EXCEPTION 'Expected existing DVA after 90-minute window, got % / %', v_dva_claim_res.status, v_dva_claim_res.account_number;
+    END IF;
+
+    BEGIN
+      PERFORM public.create_pay_for_me_payment_transaction(
+        v_slug, v_link_dva.token, 150000, 'NGN', 'paystack', 'BAC-PFM-DVA-BLOCK-001',
+        2050, 147950, 'payer@pfm.test', 'Tunde', NULL, '{}'::jsonb, v_tx_proof
+      );
+      RAISE EXCEPTION 'Card transaction was accepted after DVA protected window while external DVA remained collectible';
     EXCEPTION WHEN raise_exception THEN
       IF SQLERRM <> 'transfer_instructions_active' THEN RAISE; END IF;
     END;

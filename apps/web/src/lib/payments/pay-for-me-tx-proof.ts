@@ -5,6 +5,8 @@ export const PAY_FOR_ME_TX_PROOF_VERSION = 'pay-for-me-tx:v1';
 export const PAY_FOR_ME_TX_PROOF_SCOPE = 'pay_for_me_transaction';
 export const PAY_FOR_ME_CONFIRM_PROOF_VERSION = 'pay-for-me-confirm:v1';
 export const PAY_FOR_ME_CONFIRM_PROOF_SCOPE = 'pay_for_me_provider_confirm';
+export const PAY_FOR_ME_FAIL_PROOF_VERSION = 'pay-for-me-fail:v1';
+export const PAY_FOR_ME_FAIL_PROOF_SCOPE = 'pay_for_me_provider_failed';
 export const PAY_FOR_ME_DVA_CLAIM_PROOF_VERSION = 'pay-for-me-dva-claim:v1';
 export const PAY_FOR_ME_DVA_CLAIM_PROOF_SCOPE = 'pay_for_me_dva_claim';
 
@@ -125,6 +127,55 @@ export function createPayForMeConfirmProof(
   return {
     version: PAY_FOR_ME_CONFIRM_PROOF_VERSION,
     scope: PAY_FOR_ME_CONFIRM_PROOF_SCOPE,
+    issued_at: issuedAt,
+    signature,
+  };
+}
+
+export interface PayForMeFailProof {
+  version: typeof PAY_FOR_ME_FAIL_PROOF_VERSION;
+  scope: typeof PAY_FOR_ME_FAIL_PROOF_SCOPE;
+  issued_at: string;
+  signature: string;
+}
+
+/**
+ * Signs a short-lived server-only HMAC proof verified inside
+ * `private.pay_for_me_fail_proof_valid` so only server-verified terminal
+ * gateway failures (`failed`/`abandoned`/`reversed`) can retire a pending
+ * Pay-for-Me payment slot before inviting a retry.
+ */
+export function createPayForMeFailProof(
+  payload: {
+    token: string;
+    gatewayReference: string;
+    terminalStatus: 'failed' | 'abandoned' | 'reversed';
+    issuedAt?: string;
+  },
+  options: { secret: string }
+): PayForMeFailProof {
+  const secret = options.secret.trim();
+  if (!secret) {
+    throw new Error('Missing Pay for Me failure proof secret');
+  }
+
+  const issuedAt = payload.issuedAt ?? new Date().toISOString();
+  const canonical = [
+    PAY_FOR_ME_FAIL_PROOF_VERSION,
+    PAY_FOR_ME_FAIL_PROOF_SCOPE,
+    payload.token.trim(),
+    payload.gatewayReference.trim(),
+    payload.terminalStatus.trim().toLowerCase(),
+    issuedAt,
+  ].join('\n');
+
+  const signature = createHmac('sha256', secret)
+    .update(canonical)
+    .digest('hex');
+
+  return {
+    version: PAY_FOR_ME_FAIL_PROOF_VERSION,
+    scope: PAY_FOR_ME_FAIL_PROOF_SCOPE,
     issued_at: issuedAt,
     signature,
   };

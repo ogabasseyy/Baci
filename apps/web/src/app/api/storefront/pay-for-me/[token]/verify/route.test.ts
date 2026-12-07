@@ -120,4 +120,99 @@ describe('GET /api/storefront/pay-for-me/[token]/verify', () => {
       }
     );
   });
+
+  it('retires a provider-verified terminal failed or abandoned attempt before returning failed', async () => {
+    rpcMock
+      .mockResolvedValueOnce({
+        data: [
+          {
+            transaction_id: 'tx-3',
+            order_id: 'ord-1',
+            merchant_id: 'mer-1',
+            amount: 150000,
+            currency: 'NGN',
+            transaction_status: 'pending',
+            gateway: 'paystack',
+            gateway_reference: 'BAC-ABANDONED-1',
+            order_number: 'ORD-1001',
+            order_payment_status: 'pending',
+            order_shipping_status: 'pending',
+            order_total: 150000,
+            inventory_confirmed: false,
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: true, error: null });
+    verifyGatewayMock.mockResolvedValueOnce({
+      success: true,
+      status: 'abandoned',
+      gatewayResponse: {},
+    });
+
+    const req = new NextRequest(
+      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/verify?reference=BAC-ABANDONED-1`
+    );
+    const res = await GET(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      status: 'failed',
+      providerStatus: 'abandoned',
+    });
+    expect(rpcMock).toHaveBeenCalledWith('mark_pay_for_me_payment_failed', {
+      p_token: VALID_TOKEN,
+      p_gateway_reference: 'BAC-ABANDONED-1',
+      p_terminal_status: 'abandoned',
+      p_proof: expect.objectContaining({
+        version: 'pay-for-me-fail:v1',
+        scope: 'pay_for_me_provider_failed',
+        signature: expect.stringMatching(/^[0-9a-f]{64}$/),
+      }),
+    });
+  });
+
+  it('keeps status pending if retiring the terminal failed attempt fails in DB', async () => {
+    rpcMock
+      .mockResolvedValueOnce({
+        data: [
+          {
+            transaction_id: 'tx-4',
+            order_id: 'ord-1',
+            merchant_id: 'mer-1',
+            amount: 150000,
+            currency: 'NGN',
+            transaction_status: 'pending',
+            gateway: 'paystack',
+            gateway_reference: 'BAC-FAIL-ERR',
+            order_number: 'ORD-1001',
+            order_payment_status: 'pending',
+            order_shipping_status: 'pending',
+            order_total: 150000,
+            inventory_confirmed: false,
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: { message: 'db error' } });
+    verifyGatewayMock.mockResolvedValueOnce({
+      success: true,
+      status: 'failed',
+      gatewayResponse: {},
+    });
+
+    const req = new NextRequest(
+      `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/verify?reference=BAC-FAIL-ERR`
+    );
+    const res = await GET(req, {
+      params: Promise.resolve({ token: VALID_TOKEN }),
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({
+      success: false,
+      status: 'pending',
+    });
+  });
 });

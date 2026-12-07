@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef } from 'react';
+import { fetchWithCsrf } from '@/lib/api-client';
 import type { PayForMeRequestPayload } from '@/lib/payments/pay-for-me-request';
 import type {
   ActiveCryptoState,
@@ -8,6 +9,51 @@ import type {
 } from './PayForMeTransferDetails';
 
 const MAX_TIMEOUT_MS = 2_147_483_647;
+
+export async function fetchPayForMeStatus(
+  token: string,
+  merchantSlug: string
+): Promise<PayForMeRequestPayload | null> {
+  const res = await fetch(
+    `/api/storefront/pay-for-me/${encodeURIComponent(token)}?merchant_slug=${encodeURIComponent(merchantSlug)}`
+  );
+  if (!res.ok) return null;
+  const next = (await res
+    .json()
+    .catch(() => null)) as PayForMeRequestPayload | null;
+  return next && typeof next.currency === 'string' && next.capabilities
+    ? next
+    : null;
+}
+
+export async function claimPayForMeOxygenRequest(
+  token: string,
+  merchantSlug: string
+): Promise<{ authRequired: true } | { authRequired: false; orderId: string }> {
+  const res = await fetchWithCsrf(
+    `/api/storefront/pay-for-me/${encodeURIComponent(token)}/oxygen/claim`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ merchant_slug: merchantSlug }),
+    }
+  );
+  const json = (await res.json().catch(() => null)) as Record<
+    string,
+    unknown
+  > | null;
+  const orderId = typeof json?.orderId === 'string' ? json.orderId : null;
+  const code = typeof json?.code === 'string' ? json.code : null;
+  const errText = typeof json?.error === 'string' ? json.error : null;
+
+  if (res.status === 401 || code === 'AUTH_REQUIRED') {
+    return { authRequired: true };
+  }
+  if (!res.ok || !orderId) {
+    throw new Error(errText || 'Could not start Oxygen financing.');
+  }
+  return { authRequired: false, orderId };
+}
 
 export function usePayForMePolling({
   data,
@@ -79,9 +125,18 @@ export function usePayForMePolling({
           } | null;
           if (!cancelled && verifyJson?.status === 'failed') {
             clearInterval(timer);
-            onVerificationFailedRef.current(
-              'That payment did not go through. You can try again below.'
-            );
+            const refreshed = await fetchPayForMeStatus(
+              data.token,
+              data.merchant.slug
+            ).catch(() => null);
+            if (!cancelled && refreshed) {
+              onRefreshRef.current(refreshed);
+            }
+            if (!cancelled) {
+              onVerificationFailedRef.current(
+                'That payment did not go through. You can try again below.'
+              );
+            }
             return;
           }
           verifyPending = !(
@@ -90,24 +145,17 @@ export function usePayForMePolling({
             verifyJson?.status === 'success'
           );
         }
-        const refreshRes = await fetch(
-          `/api/storefront/pay-for-me/${encodeURIComponent(data.token)}?merchant_slug=${encodeURIComponent(data.merchant.slug)}`
-        );
-        if (refreshRes.ok && !cancelled) {
-          const next = (await refreshRes
-            .json()
-            .catch(() => null)) as PayForMeRequestPayload | null;
-          if (next && typeof next.currency === 'string' && next.capabilities) {
-            const effectiveNext =
-              verifyPending && next.is_paid
-                ? { ...next, is_paid: false, payment_status: 'pending' }
-                : next;
-            settled =
-              effectiveNext.is_paid ||
-              effectiveNext.is_cancelled ||
-              effectiveNext.is_expired;
-            onRefreshRef.current(effectiveNext);
-          }
+        const next = await fetchPayForMeStatus(data.token, data.merchant.slug);
+        if (next && !cancelled) {
+          const effectiveNext =
+            verifyPending && next.is_paid
+              ? { ...next, is_paid: false, payment_status: 'pending' }
+              : next;
+          settled =
+            effectiveNext.is_paid ||
+            effectiveNext.is_cancelled ||
+            effectiveNext.is_expired;
+          onRefreshRef.current(effectiveNext);
         }
       } catch {
         // Retry on next interval.
@@ -166,32 +214,15 @@ export function usePayForMePolling({
     const timeoutId = setTimeout(async () => {
       if (cancelled) return;
       try {
-        const res = await fetch(
-          `/api/storefront/pay-for-me/${encodeURIComponent(data.token)}?merchant_slug=${encodeURIComponent(data.merchant.slug)}`
-        );
-        if (res.ok && !cancelled) {
-          const next = (await res
-            .json()
-            .catch(() => null)) as PayForMeRequestPayload | null;
-          if (next && typeof next.currency === 'string' && next.capabilities) {
-            onRefreshRef.current(next);
-            const nextExpiry = next.virtual_account?.expires_at
-              ? Date.parse(next.virtual_account.expires_at)
-              : Number.NaN;
-            if (
-              !next.virtual_account ||
-              (Number.isFinite(nextExpiry) && nextExpiry <= Date.now())
-            ) {
-              onDvaExpiredRef.current?.();
-            }
-            return;
+        const next = await fetchPayForMeStatus(data.token, data.merchant.slug);
+        if (next && !cancelled) {
+          onRefreshRef.current(next);
+          if (!next.virtual_account) {
+            onDvaExpiredRef.current?.();
           }
         }
       } catch {
-        // Fall through to clear expired instructions locally.
-      }
-      if (!cancelled) {
-        onDvaExpiredRef.current?.();
+        // Keep displaying the assigned account until the server confirms removal.
       }
     }, delayMs);
 

@@ -80,9 +80,23 @@ export function useMobilePayForMePolling(params: {
           );
           if (!cancelled && verified.status === 'failed') {
             clearInterval(timer);
-            onVerificationFailedRef.current?.(
-              'That payment did not go through. You can try again below.'
-            );
+            const accessToken = await readPollingAccessToken();
+            const refreshed = await fetchMobilePayForMeRequest(token, {
+              merchantSlug,
+              accessToken,
+            }).catch(() => null);
+            if (
+              !cancelled &&
+              refreshed &&
+              typeof refreshed.currency === 'string'
+            ) {
+              onUpdateRef.current(refreshed);
+            }
+            if (!cancelled) {
+              onVerificationFailedRef.current?.(
+                'That payment did not go through. You can try again below.'
+              );
+            }
             return;
           }
           verifyPending = !(verified.success && verified.status === 'success');
@@ -158,22 +172,12 @@ export function useMobilePayForMePolling(params: {
         });
         if (!cancelled && next && typeof next.currency === 'string') {
           onUpdateRef.current(next);
-          const nextExp = next.virtual_account?.expires_at
-            ? Date.parse(next.virtual_account.expires_at)
-            : Number.NaN;
-          if (
-            !next.virtual_account ||
-            (Number.isFinite(nextExp) && nextExp <= Date.now())
-          ) {
+          if (!next.virtual_account) {
             onDvaExpiredRef.current?.();
           }
-          return;
         }
       } catch {
-        // Fall through to clear expired local instructions.
-      }
-      if (!cancelled) {
-        onDvaExpiredRef.current?.();
+        // Keep displaying the assigned account until the server confirms removal.
       }
     }, delayMs);
 

@@ -51,6 +51,47 @@ function contactPhoneSchema({
     .default('');
 }
 
+const registeredAddressFormSchema = z
+  .object({
+    street: z
+      .string()
+      .trim()
+      .max(255, 'Street address must be 255 characters or fewer.')
+      .transform((value) => sanitizeText(value))
+      .default(''),
+    city: z
+      .string()
+      .trim()
+      .max(255, 'City must be 255 characters or fewer.')
+      .transform((value) => sanitizeText(value))
+      .default(''),
+    state: z
+      .string()
+      .trim()
+      .max(255, 'State must be 255 characters or fewer.')
+      .transform((value) => sanitizeText(value))
+      .default(''),
+    postal_code: z
+      .string()
+      .trim()
+      .max(32, 'Postal code must be 32 characters or fewer.')
+      .transform((value) => sanitizeText(value))
+      .default(''),
+    country: z
+      .string()
+      .trim()
+      .max(100, 'Address country must be 100 characters or fewer.')
+      .transform((value) => sanitizeText(value))
+      .default(''),
+  })
+  .default({
+    street: '',
+    city: '',
+    state: '',
+    postal_code: '',
+    country: '',
+  });
+
 /**
  * Builds the Store Settings schema. Pass the form's current profile baseline
  * so unchanged legacy phone numbers are not re-checked; without a baseline
@@ -70,12 +111,31 @@ export function createSettingsSchema(baseline: ContactPhoneBaseline = {}) {
     // settings form can never round-trip 'Nigeria' or other free-text garbage
     // back into `merchants.country`.
     country: onboardingCountrySchema,
+    site_title: z
+      .string()
+      .trim()
+      .max(60, 'Storefront title must be 60 characters or fewer.')
+      .transform((value) => sanitizeText(value))
+      .default(''),
+    site_tagline: z
+      .string()
+      .trim()
+      .max(90, 'Store tagline must be 90 characters or fewer.')
+      .transform((value) => sanitizeText(value))
+      .default(''),
     site_description: z
       .string()
       .trim()
       .max(320, 'Store description must be 320 characters or fewer.')
       .transform((value) => sanitizeText(value))
       .default(''),
+    social_media_twitter: z
+      .string()
+      .trim()
+      .max(255, 'X (Twitter) handle must be 255 characters or fewer.')
+      .transform((value) => sanitizeText(value))
+      .default(''),
+    registered_address: registeredAddressFormSchema,
     support_email: z
       .string()
       .trim()

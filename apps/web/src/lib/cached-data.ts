@@ -1,4 +1,8 @@
-import type { RegisteredAddress } from '@baci/shared';
+import {
+  normalizeStorefrontBrandSettings,
+  type RegisteredAddress,
+  type StorefrontBrandSettings,
+} from '@baci/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cacheLife, cacheTag } from 'next/cache';
 import { cache } from 'react';
@@ -376,6 +380,7 @@ export interface CachedMerchant {
   registered_address?: RegisteredAddress | null;
   tax_identification_number?: string | null;
   trust_profile?: MerchantTrustProfileDraft | null;
+  storefront_brand_settings?: StorefrontBrandSettings | null;
   payout_currency: string;
   paystack_subaccount_code?: string | null;
   /**
@@ -448,6 +453,11 @@ function normalizeResolvedStorefrontCachedMerchantRow(
     return null;
   }
   redactUnpublishedMerchantContactFields(merchant);
+  const storefrontBrandSettings = !merchant.is_published
+    ? null
+    : merchant.storefront_brand_settings != null
+      ? normalizeStorefrontBrandSettings(merchant.storefront_brand_settings)
+      : merchant.storefront_brand_settings;
 
   const featureSettings =
     row.feature_settings &&
@@ -461,6 +471,9 @@ function normalizeResolvedStorefrontCachedMerchantRow(
   return {
     ...normalizeCachedMerchantEntity({
       ...merchant,
+      ...(storefrontBrandSettings !== undefined
+        ? { storefront_brand_settings: storefrontBrandSettings }
+        : {}),
       custom_domain: row.custom_domain ?? undefined,
     }),
     feature_settings: featureSettings,
@@ -727,7 +740,8 @@ export async function getCachedMerchantById(
         favicon_png_32_url,
         favicon_apple_touch_url,
         vat_registration_status,
-        vat_rate
+        vat_rate,
+        storefront_brand_settings
       `)
     .eq('id', merchantId)
     .single();
@@ -743,7 +757,16 @@ export async function getCachedMerchantById(
     throw error;
   }
 
-  const normalized = normalizeCachedMerchantEntity(data);
+  const normalized = normalizeCachedMerchantEntity({
+    ...data,
+    ...(data.storefront_brand_settings != null
+      ? {
+          storefront_brand_settings: normalizeStorefrontBrandSettings(
+            data.storefront_brand_settings
+          ),
+        }
+      : {}),
+  });
   if (normalized.slug) {
     cacheTag(
       ...buildResolvedMerchantScopeTags({

@@ -50,7 +50,9 @@ export default async function SettingsPage() {
       .maybeSingle(),
     supabase
       .from('merchants')
-      .select('site_description')
+      .select(
+        'site_title, site_tagline, site_description, registered_address, social_media, storefront_brand_settings'
+      )
       .eq('id', merchant.id)
       .maybeSingle(),
   ]);
@@ -63,9 +65,19 @@ export default async function SettingsPage() {
   }
 
   const blogEnabled = featureResult.data?.blog_enabled ?? false;
+  const profile = profileResult.data;
   const settingsMerchant = {
     ...merchant,
-    site_description: profileResult.data?.site_description ?? '',
+    site_title: profile?.site_title ?? merchant.site_title ?? '',
+    site_tagline: profile?.site_tagline ?? merchant.site_tagline ?? '',
+    site_description: profile?.site_description ?? '',
+    registered_address:
+      profile?.registered_address ?? merchant.registered_address ?? null,
+    social_media: profile?.social_media ?? merchant.social_media ?? undefined,
+    storefront_brand_settings:
+      profile?.storefront_brand_settings ??
+      merchant.storefront_brand_settings ??
+      {},
   };
   const showNigerianKycSettings = isBaciPaystackSettlementCountry(
     merchant.country

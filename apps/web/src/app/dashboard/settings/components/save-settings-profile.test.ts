@@ -10,6 +10,11 @@ vi.mock('./update-storefront-profile', () => ({
   updateStorefrontProfile: (...args: unknown[]) =>
     mockUpdateStorefrontProfile(...args),
 }));
+const mockUpdateRegisteredAddress = vi.fn();
+vi.mock('./update-registered-address', () => ({
+  updateRegisteredAddress: (...args: unknown[]) =>
+    mockUpdateRegisteredAddress(...args),
+}));
 const mockGetMerchantSettingsSnapshot = vi.fn();
 vi.mock('./get-merchant-settings-snapshot', () => ({
   getMerchantSettingsSnapshot: (...args: unknown[]) =>
@@ -20,7 +25,17 @@ const profileBaseline = {
   business_name: 'Test Store',
   country: 'NG',
   phone: '+2348012345678',
+  registered_address: {
+    street: '',
+    city: '',
+    state: '',
+    postal_code: '',
+    country: '',
+  },
   site_description: '',
+  site_tagline: '',
+  site_title: '',
+  social_media_twitter: '',
   support_email: '',
   support_phone: '',
   updated_at: '2026-08-04T05:00:00.000Z',
@@ -256,6 +271,101 @@ describe('saveSettings storefront profile', () => {
       expect.objectContaining({
         settings: { site_description: 'Updated description' },
       })
+    );
+  });
+
+  it('saves site_title, site_tagline, social_media.twitter, registered_address, and storefront_brand_settings through their dedicated channels', async () => {
+    const updateMerchant = vi.fn().mockResolvedValue(undefined);
+    mockUpdateStorefrontProfile.mockResolvedValue(undefined);
+    mockUpdateSocial.mockResolvedValue({ merchant: { id: 'merchant-1' } });
+    mockUpdateRegisteredAddress.mockResolvedValue({
+      merchant: { id: 'merchant-1' },
+    });
+
+    const richBaseline = {
+      ...profileBaseline,
+      registered_address: {
+        street: '',
+        city: '',
+        state: '',
+        postal_code: '',
+        country: '',
+      },
+      site_tagline: '',
+      site_title: '',
+      social_media_twitter: '',
+      storefront_brand_settings: {
+        negotiation_processing_copy: 'Confirming the best desk price',
+      },
+    };
+
+    const result = await saveSettings({
+      brandSettings: {
+        seo_title_separator: '—',
+        condition_label_preset: 'nigerian_electronics',
+        assistant_name: '  Ekaette  ',
+        llms_summary: '   ',
+        allow_agent_discovery: true,
+      },
+      brandSettingsEdited: true,
+      data: {
+        ...richBaseline,
+        site_title: 'Ogabassey — Phones & Laptops',
+        site_tagline: 'Authentic gadgets nationwide',
+        social_media_twitter: '@ogabassey',
+        registered_address: {
+          street: '2 Olaide Tomori St',
+          city: 'Ikeja',
+          state: 'Lagos',
+          postal_code: '100271',
+          country: 'Nigeria',
+        },
+      },
+      heroSlides: [],
+      heroSlidesEdited: false,
+      merchantId: 'merchant-1',
+      profileBaseline: richBaseline,
+      socialMedia: null,
+      updateMerchant,
+      reloadMerchant: vi.fn(),
+      isCurrentSave: () => true,
+      toast: vi.fn(),
+      setIsSaving: vi.fn(),
+    });
+
+    expect(result.profileSaved).toBe(true);
+    expect(result.socialSaved).toBe(true);
+    expect(result.addressSaved).toBe(true);
+    expect(result.brandSettingsSaved).toBe(true);
+    expect(mockUpdateStorefrontProfile).toHaveBeenCalledWith({
+      merchantId: 'merchant-1',
+      expectedUpdatedAt: '2026-08-04T05:00:00.000Z',
+      settings: {
+        site_title: 'Ogabassey — Phones & Laptops',
+        site_tagline: 'Authentic gadgets nationwide',
+      },
+    });
+    expect(mockUpdateSocial).toHaveBeenCalledWith('merchant-1', {
+      twitter: '@ogabassey',
+    });
+    expect(mockUpdateRegisteredAddress).toHaveBeenCalledWith('merchant-1', {
+      street: '2 Olaide Tomori St',
+      city: 'Ikeja',
+      state: 'Lagos',
+      postal_code: '100271',
+      country: 'Nigeria',
+    });
+    expect(updateMerchant).toHaveBeenCalledWith(
+      {
+        storefront_brand_settings: {
+          seo_title_separator: '—',
+          condition_label_preset: 'nigerian_electronics',
+          assistant_name: 'Ekaette',
+          negotiation_processing_copy: 'Confirming the best desk price',
+          allow_agent_discovery: true,
+        },
+      },
+      { merchantId: 'merchant-1', skipReload: true }
     );
   });
 });

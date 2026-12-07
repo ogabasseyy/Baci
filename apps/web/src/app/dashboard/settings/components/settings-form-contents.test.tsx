@@ -296,4 +296,63 @@ describe('SettingsFormContents', () => {
       )
     );
   });
+
+  it('submits brand voice and AI discovery edits through saveSettings', async () => {
+    saveSettings.mockResolvedValueOnce({
+      brandSettingsSaved: true,
+      heroSaved: false,
+      profileSaved: false,
+      socialSaved: false,
+      snapshot: {
+        business_name: 'Merchant A',
+        country: 'NG',
+        phone: '',
+        site_description: '',
+        storefront_brand_settings: {
+          seo_title_separator: '—',
+          condition_label_preset: 'nigerian_electronics',
+          assistant_name: 'Ekaette',
+          allow_agent_discovery: false,
+        },
+        support_email: '',
+        support_phone: '',
+        updated_at: '2026-08-05T09:00:00.000Z',
+      },
+    });
+
+    render(
+      <SettingsFormContents
+        initialMerchant={merchant}
+        initialBlogEnabled={false}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('SEO title separator'), {
+      target: { value: '—' },
+    });
+    fireEvent.change(screen.getByLabelText('Product condition labels'), {
+      target: { value: 'nigerian_electronics' },
+    });
+    fireEvent.change(screen.getByLabelText('Assistant name'), {
+      target: { value: 'Ekaette' },
+    });
+    fireEvent.click(
+      screen.getByRole('switch', { name: 'Allow AI agent discovery' })
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await waitFor(() =>
+      expect(saveSettings).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          brandSettingsEdited: true,
+          brandSettings: expect.objectContaining({
+            seo_title_separator: '—',
+            condition_label_preset: 'nigerian_electronics',
+            assistant_name: 'Ekaette',
+            allow_agent_discovery: false,
+          }),
+        })
+      )
+    );
+  });
 });

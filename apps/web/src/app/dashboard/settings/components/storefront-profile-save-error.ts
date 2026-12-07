@@ -5,6 +5,8 @@
  * can act on into plain guidance; anything else keeps its original message.
  */
 const SAVE_ERROR_MESSAGES: ReadonlyArray<readonly [string, string]> = [
+  ['invalid_site_title', 'Storefront title must be 60 characters or fewer.'],
+  ['invalid_site_tagline', 'Store tagline must be 90 characters or fewer.'],
   [
     'invalid_support_phone',
     'A phone number looks incomplete. Enter the full number with its country code, for example +234 801 234 5678.',

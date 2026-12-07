@@ -1,5 +1,6 @@
 'use client';
 
+import { normalizeStorefrontBrandSettings } from '@baci/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -19,10 +20,11 @@ import { Form } from '@/components/ui/form';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
 import type { CachedMerchant, HeroSlide } from '@/lib/cached-data';
-import { logger } from '@/lib/logger';
 import type { BrandColors } from '@/types';
+import { BrandVoiceAgentFields } from './brand-voice-agent-fields';
 import { BrandingCard } from './branding-card';
 import { HeroCarouselCard } from './hero-carousel-card';
+import { saveBrandColors } from './save-brand-colors';
 import { saveSettings } from './save-settings';
 import { uploadLogoWithColors } from './settings-logo-upload';
 import { buildSocialMediaDraft } from './settings-social-media-draft';
@@ -34,7 +36,11 @@ import {
 import { SocialMediaCard } from './social-media-card';
 import { StoreFeaturesCard } from './store-features-card';
 import { StorefrontProfileFields } from './storefront-profile-fields';
-import { getStorefrontProfileValues } from './storefront-profile-values';
+import {
+  getStorefrontProfileValues,
+  toStorefrontProfileValuesFromSnapshot,
+} from './storefront-profile-values';
+import { useBrandSettingsDraft } from './use-brand-settings-draft';
 import {
   type StorefrontProfileBaseline,
   useStorefrontProfileBaselineRefresh,
@@ -65,12 +71,18 @@ export function SettingsFormContents({
     initialMerchant.hero_slides || []
   );
   const [heroSlidesEdited, setHeroSlidesEdited] = useState(false);
+  const brandDraft = useBrandSettingsDraft(
+    initialMerchant.storefront_brand_settings
+  );
   const [socialMediaEdits, setSocialMediaEdits] = useState<Record<
     string,
     string
   > | null>(null);
   const profileBaselineRef = useRef<StorefrontProfileBaseline>({
     ...getStorefrontProfileValues(initialMerchant),
+    storefront_brand_settings: normalizeStorefrontBrandSettings(
+      initialMerchant.storefront_brand_settings
+    ),
     updated_at: initialMerchant.updated_at,
   });
   const form = useForm<
@@ -108,7 +120,8 @@ export function SettingsFormContents({
     isDirty ||
     form.formState.isDirty ||
     socialMediaEdits !== null ||
-    heroSlidesEdited;
+    heroSlidesEdited ||
+    brandDraft.edited;
   const [prevInitialMerchant, setPrevInitialMerchant] =
     useState(initialMerchant);
   const selectedMerchantChanged = initialMerchant.id !== prevInitialMerchant.id;
@@ -121,6 +134,9 @@ export function SettingsFormContents({
     setIsDirty(false);
     setHeroSlides(initialMerchant.hero_slides || []);
     setHeroSlidesEdited(false);
+    const nextBrandSettings = brandDraft.reset(
+      initialMerchant.storefront_brand_settings
+    );
     setSocialMediaEdits(null);
     profileDraftRevisionRef.current = 0;
     socialDraftRevisionRef.current = 0;
@@ -128,6 +144,7 @@ export function SettingsFormContents({
     profileBaselineMerchantIdRef.current = initialMerchant.id;
     profileBaselineRef.current = {
       ...getStorefrontProfileValues(initialMerchant),
+      storefront_brand_settings: nextBrandSettings,
       updated_at: initialMerchant.updated_at,
     };
     form.reset(getStorefrontProfileValues(initialMerchant));
@@ -151,29 +168,17 @@ export function SettingsFormContents({
     };
     reader.readAsDataURL(file);
   };
-  const saveColors = async (colors: BrandColors) => {
-    startTransition(() => {
-      setMerchantState((previous) =>
-        previous ? { ...previous, brand_colors: colors } : previous
-      );
+  const saveColors = (colors: BrandColors) =>
+    saveBrandColors({
+      colors,
+      merchantId: initialMerchant.id,
+      updateMerchant,
+      refreshProfileBaseline,
+      setMerchantState,
+      setIsDirty,
+      startTransition,
+      toast,
     });
-    setIsDirty(true);
-    try {
-      await updateMerchant(
-        { brand_colors: colors },
-        { merchantId: initialMerchant.id, skipReload: true }
-      );
-      await refreshProfileBaseline(initialMerchant.id);
-      setIsDirty(false);
-    } catch (error) {
-      logger.error({ error: error as Error, message: 'Color update failed' });
-      toast({
-        title: 'Color Update Failed',
-        description: 'Could not save color changes.',
-        variant: 'destructive',
-      });
-    }
-  };
   const handleColorChange = (role: keyof BrandColors, newColor: string) => {
     if (!merchantState.brand_colors) return;
     void saveColors({ ...merchantState.brand_colors, [role]: newColor });
@@ -188,11 +193,15 @@ export function SettingsFormContents({
     });
   };
   async function onSubmit(data: SettingsFormValues) {
+    if (!brandDraft.validateForSubmit()) return;
     const saveGeneration = ++saveGenerationRef.current;
     const profileDraftRevision = profileDraftRevisionRef.current;
     const socialDraftRevision = socialDraftRevisionRef.current;
     const heroDraftRevision = heroDraftRevisionRef.current;
+    const brandDraftRevision = brandDraft.getRevision();
     const result = await saveSettings({
+      brandSettings: brandDraft.value,
+      brandSettingsEdited: brandDraft.edited,
       data,
       heroSlides,
       heroSlidesEdited,
@@ -213,6 +222,12 @@ export function SettingsFormContents({
       ) {
         setHeroSlidesEdited(false);
       }
+      if (result.brandSettingsSaved) {
+        brandDraft.adoptSaved(
+          result.snapshot.storefront_brand_settings,
+          brandDraftRevision
+        );
+      }
       if (
         result.socialSaved &&
         socialDraftRevision === socialDraftRevisionRef.current
@@ -220,7 +235,7 @@ export function SettingsFormContents({
         setSocialMediaEdits(null);
       }
       if (profileDraftRevision === profileDraftRevisionRef.current) {
-        form.reset(result.snapshot);
+        form.reset(toStorefrontProfileValuesFromSnapshot(result.snapshot));
       }
     }
   }
@@ -245,6 +260,11 @@ export function SettingsFormContents({
           merchantId={merchantState.id}
         />
         <StorefrontProfileFields form={form} />
+        <BrandVoiceAgentFields
+          value={brandDraft.value}
+          errors={brandDraft.errors}
+          onChange={brandDraft.update}
+        />
         <Card className="glass">
           <CardHeader>
             <CardTitle>Favicon</CardTitle>

@@ -1,5 +1,29 @@
 import { describe, expect, it } from 'vitest';
-import { buildStorefrontSearchReadinessAssessment } from './build-storefront-search-readiness-assessment';
+import {
+  buildStorefrontSearchReadinessAssessment,
+  hasCustomSiteTitle,
+} from './build-storefront-search-readiness-assessment';
+
+describe('hasCustomSiteTitle', () => {
+  it('flags blank, null, undefined, and generic Official Online Store titles', () => {
+    expect(hasCustomSiteTitle(null)).toBe(false);
+    expect(hasCustomSiteTitle(undefined)).toBe(false);
+    expect(hasCustomSiteTitle('')).toBe(false);
+    expect(hasCustomSiteTitle('   ')).toBe(false);
+    expect(hasCustomSiteTitle('Official Online Store')).toBe(false);
+    expect(hasCustomSiteTitle('OgaBassey - Official Online Store')).toBe(false);
+    expect(hasCustomSiteTitle('Acme — official   online   store')).toBe(false);
+  });
+
+  it('accepts distinct merchant-authored storefront titles', () => {
+    expect(
+      hasCustomSiteTitle('Ogabassey — Phones, Laptops, Swaps & Pay Small Small')
+    ).toBe(true);
+    expect(hasCustomSiteTitle('Zorvexa — Handcrafted Leather Goods')).toBe(
+      true
+    );
+  });
+});
 
 describe('buildStorefrontSearchReadinessAssessment', () => {
   it('keeps enrichment gaps as ordered improvements for an indexable storefront', () => {
@@ -11,6 +35,7 @@ describe('buildStorefrontSearchReadinessAssessment', () => {
           follow: true,
           blockers: [],
         },
+        hasCustomSiteTitle: false,
         hasCustomStoreDescription: false,
         hasPublicSupportContact: false,
         hasPublishedTrustPolicy: false,
@@ -23,6 +48,10 @@ describe('buildStorefrontSearchReadinessAssessment', () => {
       tier: 'indexable',
       blockers: [],
       improvements: [
+        {
+          code: 'missing_custom_site_title',
+          href: '/dashboard/settings#storefront-profile',
+        },
         {
           code: 'missing_custom_store_description',
           href: '/dashboard/settings#storefront-profile',
@@ -63,6 +92,7 @@ describe('buildStorefrontSearchReadinessAssessment', () => {
           follow: true,
           blockers: ['store_unpublished'],
         },
+        hasCustomSiteTitle: true,
         hasCustomStoreDescription: true,
         hasPublicSupportContact: true,
         hasPublishedTrustPolicy: true,
@@ -89,6 +119,7 @@ describe('buildStorefrontSearchReadinessAssessment', () => {
           follow: true,
           blockers: [],
         },
+        hasCustomSiteTitle: true,
         hasCustomStoreDescription: true,
         hasPublicSupportContact: true,
         hasPublishedTrustPolicy: true,

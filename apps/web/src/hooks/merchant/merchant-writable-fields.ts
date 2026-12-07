@@ -68,6 +68,7 @@ export const MERCHANT_GENERIC_WRITABLE = [
   'feature_settings',
   'template_id',
   'trust_profile',
+  'storefront_brand_settings',
   'hero_slides',
   'mobile_hero_slides',
   'about_page',

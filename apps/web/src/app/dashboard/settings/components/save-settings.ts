@@ -1,14 +1,23 @@
+import {
+  normalizeRegisteredAddress,
+  type StorefrontBrandSettings,
+} from '@baci/shared';
 import type { Dispatch, SetStateAction } from 'react';
 import { updateSocial } from '@/hooks/merchant/update-social';
 import type { useMerchant } from '@/hooks/use-merchant-client';
 import type { useToast } from '@/hooks/use-toast';
 import type { HeroSlide } from '@/lib/cached-data';
+import { buildNormalizedBrandSettingsPatch } from './build-brand-settings-patch';
 import {
   getMerchantSettingsSnapshot,
   type MerchantSettingsSnapshot,
 } from './get-merchant-settings-snapshot';
 import { type SettingsFormValues, sanitizeSocialMedia } from './settings-utils';
-import { isStorefrontProfileValueChanged } from './storefront-profile-values';
+import {
+  isRegisteredAddressChanged,
+  isStorefrontProfileValueChanged,
+} from './storefront-profile-values';
+import { updateRegisteredAddress } from './update-registered-address';
 import { updateStorefrontProfile } from './update-storefront-profile';
 
 type UpdateMerchantFn = ReturnType<typeof useMerchant>['updateMerchant'];
@@ -20,6 +29,8 @@ type MerchantSettingsBaseline = Omit<MerchantSettingsSnapshot, 'updated_at'> & {
 };
 
 interface SaveSettingsContext {
+  brandSettings?: StorefrontBrandSettings;
+  brandSettingsEdited?: boolean;
   data: SettingsFormValues;
   heroSlides: HeroSlide[];
   heroSlidesEdited: boolean;
@@ -35,6 +46,8 @@ interface SaveSettingsContext {
 }
 
 export interface SaveSettingsResult {
+  addressSaved?: boolean;
+  brandSettingsSaved?: boolean;
   error?: Error;
   heroSaved: boolean;
   profileSaved: boolean;
@@ -52,6 +65,8 @@ function getStorefrontProfilePatch(
     country: data.country,
     phone: data.phone,
     site_description: data.site_description,
+    site_tagline: data.site_tagline,
+    site_title: data.site_title,
     support_email: data.support_email,
     support_phone: data.support_phone,
   };
@@ -69,6 +84,39 @@ function getStorefrontProfilePatch(
   return Object.keys(changedSettings).length > 0 ? changedSettings : null;
 }
 
+function getSocialMediaPatch(
+  data: SettingsFormValues,
+  profileBaseline: SaveSettingsContext['profileBaseline'],
+  socialMedia: Record<string, string> | null
+): Record<string, string> | null {
+  const twitterChanged = Boolean(
+    profileBaseline &&
+      isStorefrontProfileValueChanged(
+        data.social_media_twitter,
+        profileBaseline.social_media_twitter
+      )
+  );
+
+  if (socialMedia !== null) {
+    const sanitized = sanitizeSocialMedia(socialMedia);
+    if (
+      twitterChanged &&
+      data.social_media_twitter !== undefined &&
+      (socialMedia.twitter ?? '') ===
+        (profileBaseline?.social_media_twitter ?? '')
+    ) {
+      return { ...sanitized, twitter: data.social_media_twitter };
+    }
+    return sanitized;
+  }
+
+  if (twitterChanged && data.social_media_twitter !== undefined) {
+    return { twitter: data.social_media_twitter };
+  }
+
+  return null;
+}
+
 function toError(error: unknown): Error {
   return error instanceof Error ? error : new Error(String(error));
 }
@@ -77,7 +125,9 @@ function describeSavedChannels(result: SaveSettingsResult): string {
   const channels = [
     result.profileSaved ? 'storefront profile' : null,
     result.socialSaved ? 'social media' : null,
+    result.addressSaved ? 'registered address' : null,
     result.heroSaved ? 'hero carousel' : null,
+    result.brandSettingsSaved ? 'brand voice & AI settings' : null,
   ].filter((channel): channel is string => channel !== null);
   return channels.join(', ');
 }
@@ -119,6 +169,8 @@ function showSaveToast({
 }
 
 export async function saveSettings({
+  brandSettings,
+  brandSettingsEdited = false,
   data,
   heroSlides,
   heroSlidesEdited,
@@ -151,23 +203,61 @@ export async function saveSettings({
       result.profileSaved = true;
     }
 
-    if (socialMedia !== null) {
-      await updateSocial(merchantId, sanitizeSocialMedia(socialMedia));
+    const socialMediaPatch = getSocialMediaPatch(
+      data,
+      profileBaseline,
+      socialMedia
+    );
+    if (socialMediaPatch !== null) {
+      await updateSocial(merchantId, socialMediaPatch);
       result.socialSaved = true;
     }
 
-    if (heroSlidesEdited) {
-      await updateMerchant(
-        { hero_slides: heroSlides } as Parameters<UpdateMerchantFn>[0],
-        { merchantId, skipReload: true }
+    if (
+      profileBaseline &&
+      isRegisteredAddressChanged(
+        data.registered_address,
+        profileBaseline.registered_address
+      )
+    ) {
+      await updateRegisteredAddress(
+        merchantId,
+        normalizeRegisteredAddress(data.registered_address)
       );
-      result.heroSaved = true;
+      result.addressSaved = true;
+    }
+
+    const genericPatch: Record<string, unknown> = {};
+    if (heroSlidesEdited) {
+      genericPatch.hero_slides = heroSlides;
+    }
+    if (brandSettingsEdited) {
+      genericPatch.storefront_brand_settings =
+        buildNormalizedBrandSettingsPatch(
+          brandSettings,
+          profileBaseline?.storefront_brand_settings
+        );
+    }
+
+    if (Object.keys(genericPatch).length > 0) {
+      await updateMerchant(genericPatch as Parameters<UpdateMerchantFn>[0], {
+        merchantId,
+        skipReload: true,
+      });
+      if (heroSlidesEdited) result.heroSaved = true;
+      if (brandSettingsEdited) result.brandSettingsSaved = true;
     }
   } catch (error) {
     result.error = toError(error);
   }
 
-  if (result.profileSaved || result.socialSaved || result.heroSaved) {
+  if (
+    result.profileSaved ||
+    result.socialSaved ||
+    result.addressSaved ||
+    result.heroSaved ||
+    result.brandSettingsSaved
+  ) {
     try {
       result.snapshot = await getMerchantSettingsSnapshot(merchantId);
     } catch (error) {

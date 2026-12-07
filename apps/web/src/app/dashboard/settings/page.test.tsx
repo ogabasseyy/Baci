@@ -37,11 +37,21 @@ vi.mock('@/app/dashboard/settings/components/settings-form', () => ({
   SettingsForm: ({
     initialMerchant,
   }: {
-    initialMerchant: { site_description: string };
+    initialMerchant: {
+      site_description: string;
+      site_title?: string;
+      site_tagline?: string;
+      storefront_brand_settings?: Record<string, unknown>;
+    };
   }) => (
     <div
       data-testid="settings-form"
       data-description={initialMerchant.site_description}
+      data-title={initialMerchant.site_title ?? ''}
+      data-tagline={initialMerchant.site_tagline ?? ''}
+      data-brand-settings={JSON.stringify(
+        initialMerchant.storefront_brand_settings ?? {}
+      )}
     />
   ),
 }));
@@ -66,13 +76,16 @@ function createQueryMock(data: Record<string, unknown>) {
   return query;
 }
 
-function createSettingsClientMock(siteDescription = '') {
+function createSettingsClientMock(
+  profileData: Record<string, unknown> = { site_description: '' }
+) {
   const featureQuery = createQueryMock({ blog_enabled: false });
-  const profileQuery = createQueryMock({ site_description: siteDescription });
+  const profileQuery = createQueryMock(profileData);
   return {
     from: vi.fn((table: string) =>
       table === 'merchants' ? profileQuery : featureQuery
     ),
+    profileQuery,
   };
 }
 
@@ -122,19 +135,39 @@ describe('dashboard settings page', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('loads an existing storefront description into the settings form', async () => {
+  it('loads storefront title, tagline, description, and brand settings into the settings form', async () => {
     vi.mocked(getMerchantForUser).mockResolvedValue({
       merchant: { id: 'merchant-1', country: 'NG' },
     } as never);
-    vi.mocked(createClient).mockReturnValue(
-      createSettingsClientMock('Existing authored description') as never
-    );
+    const client = createSettingsClientMock({
+      site_description: 'Existing authored description',
+      site_title: 'Store — Gadgets & Repairs',
+      site_tagline: 'Fast nationwide delivery',
+      storefront_brand_settings: {
+        seo_title_separator: '—',
+        allow_agent_discovery: true,
+      },
+    });
+    vi.mocked(createClient).mockReturnValue(client as never);
 
     render(await SettingsPage());
 
-    expect(screen.getByTestId('settings-form')).toHaveAttribute(
+    expect(client.profileQuery.select).toHaveBeenCalledWith(
+      'site_title, site_tagline, site_description, registered_address, social_media, storefront_brand_settings'
+    );
+    const form = screen.getByTestId('settings-form');
+    expect(form).toHaveAttribute(
       'data-description',
       'Existing authored description'
+    );
+    expect(form).toHaveAttribute('data-title', 'Store — Gadgets & Repairs');
+    expect(form).toHaveAttribute('data-tagline', 'Fast nationwide delivery');
+    expect(form).toHaveAttribute(
+      'data-brand-settings',
+      JSON.stringify({
+        seo_title_separator: '—',
+        allow_agent_discovery: true,
+      })
     );
   });
 });

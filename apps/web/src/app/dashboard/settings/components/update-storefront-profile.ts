@@ -10,6 +10,8 @@ interface StorefrontProfileSettings {
   /** merchants.phone: the business number couriers call for pickups. */
   phone?: string;
   site_description?: string;
+  site_tagline?: string;
+  site_title?: string;
   support_email?: string;
   support_phone?: string;
 }

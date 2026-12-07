@@ -44,20 +44,6 @@ export interface CategoryPageMetadataProps {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }
 
-function buildCategoryNotFoundMetadata(
-  title = 'Category not found',
-  description = 'This category is unavailable or has moved.'
-): Metadata {
-  return {
-    title,
-    description,
-    alternates: null,
-    robots: { index: false, follow: true },
-    openGraph: { title, description },
-    twitter: { card: 'summary', title, description },
-  };
-}
-
 export async function resolveCategoryPageMetadata({
   params,
   searchParams,
@@ -87,11 +73,12 @@ export async function resolveCategoryPageMetadata({
     : await searchParams;
   const currentPage = parseStorefrontPageParam(resolvedSearchParams.page);
 
+  // Only reachable for dynamic (non-static-OgaBassey) tenants because static
+  // OgaBassey skips `searchParams` above so `currentPage` is always 1 here;
+  // invalid `?page=` on static OgaBassey PPR routes is handled inside Suspense
+  // in `CategoryPageContent` with a hoisted `noindex, follow` meta tag.
   if (!currentPage) {
-    return buildCategoryNotFoundMetadata(
-      'Category page not found',
-      'This category page is unavailable or has moved.'
-    );
+    notFound();
   }
 
   const merchant = isDomainIdentifier(slug)
@@ -146,11 +133,13 @@ export async function resolveCategoryPageMetadata({
     ? Math.max(computedTotalPages, currentPage)
     : computedTotalPages;
 
+  // Dynamic tenants resolve `searchParams` before headers flush and return a
+  // true HTTP 404 for out-of-range pagination (while still failing open when
+  // `productIdsQueryFailed` makes the true page count unknown). Static
+  // OgaBassey PPR routes stay at `currentPage === 1` here and handle overflow
+  // inside Suspense in `CategoryPageContent`.
   if (!data.productIdsQueryFailed && currentPage > totalPages) {
-    return buildCategoryNotFoundMetadata(
-      'Category page not found',
-      'This category page is unavailable or has moved.'
-    );
+    notFound();
   }
 
   const productSlotOffset = data.productsArePrePaginated ? 0 : productOffset;

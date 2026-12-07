@@ -647,7 +647,7 @@ describe('category page route', () => {
     expect(notFound).not.toHaveBeenCalled();
   });
 
-  it('returns soft-not-found metadata for known out-of-range pages even when category lookup fails open', async () => {
+  it('calls notFound() for known out-of-range pages on dynamic tenants even when category lookup fails open', async () => {
     vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
       ...categoryPageData,
       categoryQueryFailed: true,
@@ -656,10 +656,15 @@ describe('category page route', () => {
       productSlots: smartphoneHubProducts.slice(0, 20),
     } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
 
-    const metadata = await generateMetadata({
-      params: Promise.resolve({ slug: 'test-store', category: 'smartphones' }),
-      searchParams: Promise.resolve({ page: '2' }),
-    });
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'test-store',
+          category: 'smartphones',
+        }),
+        searchParams: Promise.resolve({ page: '2' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
     expect(getCachedCategoryPageData).toHaveBeenCalledWith(
       'merchant-1',
@@ -668,9 +673,7 @@ describe('category page route', () => {
       20,
       20
     );
-    expect(metadata.title).toBe('Category page not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(notFound).not.toHaveBeenCalled();
+    expect(notFound).toHaveBeenCalledOnce();
   });
 
   it('drops focused storefront filters from category canonical metadata until listing results are filtered', async () => {
@@ -714,29 +717,18 @@ describe('category page route', () => {
     expect(title.length).toBeLessThanOrEqual(60);
   });
 
-  it('returns noindex soft-404 metadata for out-of-range metadata pages', async () => {
-    const metadata = await generateMetadata({
-      params: Promise.resolve({
-        slug: 'test-store',
-        category: 'smartphones',
-      }),
-      searchParams: Promise.resolve({ page: '3' }),
-    });
+  it('calls notFound() for out-of-range metadata pages on dynamic tenants', async () => {
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'test-store',
+          category: 'smartphones',
+        }),
+        searchParams: Promise.resolve({ page: '3' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category page not found');
-    expect(metadata.robots).toMatchObject({ index: false, follow: true });
-    expect(metadata.alternates).toBeNull();
-    expect(metadata).toMatchObject({
-      openGraph: {
-        description: 'This category page is unavailable or has moved.',
-        title: 'Category page not found',
-      },
-      twitter: {
-        card: 'summary',
-        description: 'This category page is unavailable or has moved.',
-        title: 'Category page not found',
-      },
-    });
+    expect(notFound).toHaveBeenCalledOnce();
   });
 
   it('fails open but noindexes out-of-range metadata pages when product ID pagination is unknown', async () => {
@@ -833,11 +825,27 @@ describe('category page route', () => {
     );
   });
 
-  it('renders stable noindex soft-not-found content for out-of-range category pages', async () => {
-    render(
-      await actualCategoryPageContentModule.CategoryPageContent({
+  it('calls notFound() for out-of-range category pages on dynamic tenants', async () => {
+    await expect(
+      actualCategoryPageContentModule.CategoryPageContent({
+        emitStaticQuerySeoTags: true,
         params: Promise.resolve({
           slug: 'test-store',
+          category: 'smartphones',
+        }),
+        searchParams: Promise.resolve({ page: '3' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(notFound).toHaveBeenCalledOnce();
+  });
+
+  it('keeps stable noindex soft-not-found content for out-of-range pages on static OgaBassey PPR routes', async () => {
+    render(
+      await actualCategoryPageContentModule.CategoryPageContent({
+        emitStaticQuerySeoTags: true,
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
           category: 'smartphones',
         }),
         searchParams: Promise.resolve({ page: '3' }),
@@ -849,7 +857,7 @@ describe('category page route', () => {
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: 'Continue shopping' })
-    ).toHaveAttribute('href', '/test-store');
+    ).toHaveAttribute('href', '/');
     expect(notFound).not.toHaveBeenCalled();
   });
 

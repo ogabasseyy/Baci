@@ -36,6 +36,7 @@ import { CategoryPageMerchantShell } from './category-page-merchant-shell';
 import {
   renderMissingCategoryPageContent,
   renderStaticCategoryQueryHeadTags,
+  shouldUseStaticCategoryPaginationSoftNotFound,
 } from './category-static-query-noindex';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
@@ -81,10 +82,21 @@ export async function CategoryPageContent({
 
   const currentPage = parseStorefrontPageParam(page);
 
-  const allowStaticQuerySeoTags = emitStaticQuerySeoTags && !trustedGraphics;
+  // Static OgaBassey PPR `[category]` routes flush a 200 `<head>` shell before
+  // `<Suspense>` reads `?page=`, so invalid/overflow pagination keeps the
+  // hoisted-`noindex` soft-not-found UI there; dynamic tenants and curated hubs
+  // return a true HTTP 404 via `notFound()`.
+  const useStaticPprPaginationSoftNotFound =
+    shouldUseStaticCategoryPaginationSoftNotFound(slug, {
+      enabled: emitStaticQuerySeoTags,
+      trustedGraphics,
+    });
 
   if (!currentPage) {
-    return renderMissingCategoryPageContent(slug, allowStaticQuerySeoTags);
+    if (useStaticPprPaginationSoftNotFound) {
+      return renderMissingCategoryPageContent(slug, true);
+    }
+    notFound();
   }
 
   const productOffset = (currentPage - 1) * STOREFRONT_PRODUCTS_PER_PAGE;
@@ -137,7 +149,10 @@ export async function CategoryPageContent({
   const pageStartIndex = data.productsArePrePaginated ? 0 : productOffset;
 
   if (!data.productIdsQueryFailed && currentPage > totalPages) {
-    return renderMissingCategoryPageContent(slug, allowStaticQuerySeoTags);
+    if (useStaticPprPaginationSoftNotFound) {
+      return renderMissingCategoryPageContent(slug, true);
+    }
+    notFound();
   }
 
   const categoryName = resolveCategoryPageName(data, category);

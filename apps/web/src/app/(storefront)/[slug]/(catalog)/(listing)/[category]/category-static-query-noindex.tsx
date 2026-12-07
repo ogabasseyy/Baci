@@ -81,6 +81,26 @@ export function withStaticCategoryNoindexMeta(
   );
 }
 
+/**
+ * Static OgaBassey `[category]` routes keep `generateMetadata`
+ * searchParams-free so `<head>` prerenders into the static 200 PPR shell before
+ * `<Suspense>` reads `?page=`. Invalid or out-of-range pagination on those
+ * routes renders a missing-page shell with a hoisted `noindex, follow` meta tag
+ * instead of throwing `notFound()` after headers have flushed. Dynamic tenants
+ * and curated hubs await `searchParams` before headers flush and return a true
+ * HTTP 404.
+ */
+export function shouldUseStaticCategoryPaginationSoftNotFound(
+  slug: string,
+  options: { enabled: boolean; trustedGraphics?: boolean }
+): boolean {
+  return (
+    options.enabled &&
+    options.trustedGraphics !== true &&
+    isOgabasseyStaticTenant(slug)
+  );
+}
+
 export function renderMissingCategoryPageContent(
   slug: string,
   emitStaticNoindex: boolean

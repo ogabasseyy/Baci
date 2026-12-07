@@ -187,4 +187,47 @@ describe('resolveCategoryPageMetadata', () => {
 
     expect(mockNotFound).toHaveBeenCalledOnce();
   });
+
+  it('calls notFound() for dynamic tenants with an invalid page parameter before merchant lookups', async () => {
+    await expect(
+      resolveCategoryPageMetadata({
+        params: Promise.resolve({ slug: 'zorvexa', category: 'smartphones' }),
+        searchParams: Promise.resolve({ page: 'invalid' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(mockNotFound).toHaveBeenCalledOnce();
+    expect(mockGetCachedMerchant).not.toHaveBeenCalled();
+    expect(mockGetCachedMerchantByDomain).not.toHaveBeenCalled();
+  });
+
+  it('calls notFound() for dynamic tenants when requested page exceeds totalPages', async () => {
+    mockGetCachedMerchant.mockResolvedValue(dynamicMerchant);
+
+    await expect(
+      resolveCategoryPageMetadata({
+        params: Promise.resolve({ slug: 'zorvexa', category: 'smartphones' }),
+        searchParams: Promise.resolve({ page: '3' }),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(mockNotFound).toHaveBeenCalledOnce();
+  });
+
+  it('keeps static OgaBassey metadata prerenderable without awaiting invalid or out-of-range page params', async () => {
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+
+    const metadata = await resolveCategoryPageMetadata({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'smartphones',
+      }),
+      searchParams: Promise.resolve({ page: '99' }),
+    });
+
+    expect(mockNotFound).not.toHaveBeenCalled();
+    expect(metadata.alternates).toEqual({
+      canonical: 'https://ogabassey.com/smartphones',
+    });
+  });
 });

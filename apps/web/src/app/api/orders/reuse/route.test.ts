@@ -352,4 +352,70 @@ describe('POST /api/orders/reuse', () => {
       code: 'serialized_inventory_unavailable',
     });
   });
+
+  it('persists billing_company_name and invoice_due_days when reusing an invoice order', async () => {
+    mockRpc.mockImplementation(async (fn: string) => {
+      if (fn === 'get_storefront_order_quote_validation_context') {
+        return { data: { selected_quote_id: null }, error: null };
+      }
+      if (fn === 'prepare_storefront_order_for_checkout') {
+        return {
+          data: {
+            id: '4dc0ee52-d9c4-406a-b6ca-80c84eef6a8f',
+            order_number: 'ORD-123',
+            tracking_token: 'tracking-token-123',
+            payment_method: 'invoice',
+          },
+          error: null,
+        };
+      }
+      if (fn === 'set_storefront_order_billing_company') {
+        return { data: 'Access Bank Plc', error: null };
+      }
+      if (fn === 'set_storefront_order_payment_due_date') {
+        return { data: '2026-12-21', error: null };
+      }
+      return { data: null, error: null };
+    });
+
+    const request = new NextRequest('http://localhost/api/orders/reuse', {
+      method: 'POST',
+      body: JSON.stringify({
+        order_id: '4dc0ee52-d9c4-406a-b6ca-80c84eef6a8f',
+        merchant_id: 'e6e2e46c-5e3c-40c1-b0ae-832d6d20f0a2',
+        tracking_token: 'tracking-token-123',
+        customer_email: 'john@example.com',
+        payment_method: 'invoice',
+        billing_company_name: 'Access Bank Plc',
+        invoice_due_days: 14,
+      }),
+    });
+
+    const response = await POST(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith(
+      'set_storefront_order_billing_company',
+      {
+        p_order_id: '4dc0ee52-d9c4-406a-b6ca-80c84eef6a8f',
+        p_merchant_id: 'e6e2e46c-5e3c-40c1-b0ae-832d6d20f0a2',
+        p_tracking_token: 'tracking-token-123',
+        p_billing_company_name: 'Access Bank Plc',
+      }
+    );
+    expect(mockRpc).toHaveBeenCalledWith(
+      'set_storefront_order_payment_due_date',
+      {
+        p_order_id: '4dc0ee52-d9c4-406a-b6ca-80c84eef6a8f',
+        p_merchant_id: 'e6e2e46c-5e3c-40c1-b0ae-832d6d20f0a2',
+        p_tracking_token: 'tracking-token-123',
+        p_due_days: 14,
+      }
+    );
+    expect(data.order).toMatchObject({
+      billing_company_name: 'Access Bank Plc',
+      payment_due_date: '2026-12-21',
+    });
+  });
 });

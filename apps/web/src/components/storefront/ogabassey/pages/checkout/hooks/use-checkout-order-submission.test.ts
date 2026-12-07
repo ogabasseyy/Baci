@@ -706,4 +706,96 @@ describe('useCheckoutOrderSubmission', () => {
       });
     }
   });
+
+  it('rejects resumed empty-cart reuse and releases lock when wallet credit is enabled', async () => {
+    const fetchSpy = vi.fn();
+    vi.stubGlobal('fetch', fetchSpy);
+    const context = createContext();
+    context.cart.checkoutCart = [];
+    context.resumed.preferredGateway = null;
+    context.resumed.order = {
+      ...resumedOrder,
+      tracking_token: 'tracking-token',
+    };
+    context.payment.session = {
+      ...context.payment.session,
+      method: 'paystack',
+      wallet: {
+        ...context.payment.session.wallet,
+        payWithWallet: true,
+        amountUsed: 500,
+        remainingAmount: 500,
+      },
+    } as CheckoutOrderSubmissionContext['payment']['session'];
+
+    const { result } = renderHook(() => useCheckoutOrderSubmission(context));
+    await act(async () => result.current.handlePlaceOrder());
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({
+        title: 'Wallet credit unavailable here',
+        variant: 'destructive',
+      })
+    );
+    expect(context.processing.isOrderInFlightRef.current).toBe(false);
+  });
+
+  it('forwards billing_company_name and invoice_due_days when switching a resumed empty-cart order to invoice', async () => {
+    document.cookie = 'csrf-token=test-csrf';
+    const fetchSpy = vi.fn().mockImplementation(async (url: string) => {
+      if (String(url).includes('/api/orders/reuse')) {
+        return Response.json({
+          order: {
+            id: 'order-1',
+            order_number: 'ORD-1',
+            total: 1000,
+            currency: 'NGN',
+            payment_method: 'invoice',
+            tracking_token: 'tracking-token',
+            billing_company_name: 'Access Bank Plc',
+            payment_due_date: '2026-12-21',
+          },
+        });
+      }
+      return Response.json({});
+    });
+    vi.stubGlobal('fetch', fetchSpy);
+    const context = createContext();
+    context.cart.checkoutCart = [];
+    context.resumed.preferredGateway = null;
+    context.resumed.order = {
+      ...resumedOrder,
+      tracking_token: 'tracking-token',
+    };
+    context.payment.session = {
+      ...context.payment.session,
+      method: 'invoice',
+      invoice: {
+        companyName: '  Access Bank Plc  ',
+        setCompanyName: vi.fn(),
+        dueDays: 14,
+        setDueDays: vi.fn(),
+      },
+    } as CheckoutOrderSubmissionContext['payment']['session'];
+
+    const { result } = renderHook(() => useCheckoutOrderSubmission(context));
+    await act(async () => result.current.handlePlaceOrder());
+
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/orders/reuse',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"billing_company_name":"Access Bank Plc"'),
+      })
+    );
+    expect(fetchSpy).toHaveBeenCalledWith(
+      '/api/orders/reuse',
+      expect.objectContaining({
+        method: 'POST',
+        body: expect.stringContaining('"invoice_due_days":14'),
+      })
+    );
+    expect(context.navigation.pushSuccessRoute).toHaveBeenCalled();
+  });
 });

@@ -221,3 +221,65 @@ it('never auto-fires selfie_link when selfieBlock is existing_bvn', async () => 
   });
   expect(submit).not.toHaveBeenCalled();
 });
+
+it('evicts retired workflowId attempt state when workflowId changes within one mount', async () => {
+  const submit = vi.fn().mockResolvedValue(true);
+  const firstWorkflow: OxygenRuntimeSnapshot = {
+    ...baseSnapshot,
+    state: { ...baseSnapshot.state, eligibilityStatus: 'pending' },
+  };
+  const secondWorkflow: OxygenRuntimeSnapshot = {
+    ...baseSnapshot,
+    workflowId: '60000000-0000-4000-8000-000000000002',
+    state: { ...baseSnapshot.state },
+  };
+  const view = render(
+    <OxygenGuidedVerification
+      snapshot={firstWorkflow}
+      busy={false}
+      error=""
+      submit={submit}
+      enabled
+    />
+  );
+
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Check for an update' })
+    );
+    await Promise.resolve();
+  });
+  expect(submit).toHaveBeenCalledTimes(1);
+
+  view.rerender(
+    <OxygenGuidedVerification
+      snapshot={secondWorkflow}
+      busy={false}
+      error=""
+      submit={submit}
+      enabled
+    />
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(submit).toHaveBeenCalledTimes(2);
+
+  // Returning to the first workflowId does not retain stale attempt counts.
+  view.rerender(
+    <OxygenGuidedVerification
+      snapshot={{
+        ...firstWorkflow,
+        state: { ...baseSnapshot.state },
+      }}
+      busy={false}
+      error=""
+      submit={submit}
+      enabled
+    />
+  );
+  await act(async () => {
+    await vi.advanceTimersByTimeAsync(0);
+  });
+  expect(submit).toHaveBeenCalledTimes(3);
+});

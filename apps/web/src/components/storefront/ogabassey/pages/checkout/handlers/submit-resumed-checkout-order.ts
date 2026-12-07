@@ -55,6 +55,17 @@ export async function submitResumedCheckoutOrder(
     if (blocked) return;
   }
 
+  if (wallet.payWithWallet || wallet.amountUsed > 0) {
+    toast({
+      title: 'Wallet credit unavailable here',
+      description:
+        'Wallet credit cannot be applied when switching payment methods on an existing order. Add items to your cart or disable wallet credit to continue.',
+      variant: 'destructive',
+    });
+    processing.releaseSubmission();
+    return;
+  }
+
   const trackingToken =
     resumedOrder.tracking_token || context.resumed.trackingToken || '';
   const customerEmail = resumedOrder.customer_email || contact.customerEmail;
@@ -70,6 +81,10 @@ export async function submitResumedCheckoutOrder(
   }
 
   const normalizedMethod = normalizeOrderPaymentMethod(paymentMethod);
+  const trimmedBillingCompanyName =
+    normalizedMethod === 'invoice'
+      ? paymentSession.invoice?.companyName?.trim()
+      : undefined;
   const response = await fetchWithCsrf('/api/orders/reuse', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -79,6 +94,16 @@ export async function submitResumedCheckoutOrder(
       tracking_token: trackingToken,
       customer_email: customerEmail,
       payment_method: normalizedMethod,
+      ...(normalizedMethod === 'invoice'
+        ? {
+            ...(trimmedBillingCompanyName
+              ? { billing_company_name: trimmedBillingCompanyName }
+              : {}),
+            ...(paymentSession.invoice?.dueDays !== undefined
+              ? { invoice_due_days: paymentSession.invoice.dueDays }
+              : {}),
+          }
+        : {}),
     }),
   });
 

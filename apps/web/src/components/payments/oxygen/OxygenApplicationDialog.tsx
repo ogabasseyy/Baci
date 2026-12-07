@@ -59,9 +59,12 @@ export function OxygenApplicationDialog({
   onChooseAnotherPaymentMethod?: () => void;
 }) {
   const merchant = useMerchantSafe();
-  const [canChooseFromSnapshot, setCanChooseFromSnapshot] = useState<
-    boolean | null
-  >(null);
+  const [snapshotExitState, setSnapshotExitState] = useState<{
+    orderId: string;
+    allowed: boolean;
+  } | null>(null);
+  const canChooseFromSnapshot =
+    snapshotExitState?.orderId === orderId ? snapshotExitState.allowed : null;
   const basePath =
     merchant?.basePath ??
     (merchantSlug ? `/${encodeURIComponent(merchantSlug)}` : '');
@@ -74,7 +77,7 @@ export function OxygenApplicationDialog({
       ? () => window.location.assign(checkoutReturnHref)
       : undefined);
   const canExitFromClosedFallback = Boolean(
-    chooseAnotherPaymentMethod && canChooseFromSnapshot !== false
+    chooseAnotherPaymentMethod && canChooseFromSnapshot === true
   );
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<OxygenJourneyStage>('loading');
@@ -265,9 +268,9 @@ export function OxygenApplicationDialog({
                                 onChooseAnotherPaymentMethod={
                                   chooseAnotherPaymentMethod
                                 }
-                                onCanChooseAnotherPaymentMethodChange={
-                                  setCanChooseFromSnapshot
-                                }
+                                onCanChooseAnotherPaymentMethodChange={(
+                                  allowed
+                                ) => setSnapshotExitState({ orderId, allowed })}
                                 onProgress={(value) => {
                                   stage.current = value;
                                   if (embedded) setChatStage(value);

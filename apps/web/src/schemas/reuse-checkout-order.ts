@@ -1,5 +1,7 @@
 import { z } from 'zod';
 import { sanitizeEmail, sanitizeText } from '@/lib/sanitize-core';
+import { billingCompanyNameSchema } from './billing-company-name';
+import { invoiceDueDaysSchema } from './invoice-due-days';
 
 export const reuseCheckoutOrderSchema = z.object({
   order_id: z.uuid(),
@@ -32,6 +34,8 @@ export const reuseCheckoutOrderSchema = z.object({
     .nullable()
     .optional()
     .transform((val) => (val ? sanitizeText(val) : val)),
+  billing_company_name: billingCompanyNameSchema.optional(),
+  invoice_due_days: invoiceDueDaysSchema,
 });
 
 export type ReuseCheckoutOrderInput = z.infer<typeof reuseCheckoutOrderSchema>;

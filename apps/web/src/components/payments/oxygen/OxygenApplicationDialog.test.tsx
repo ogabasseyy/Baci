@@ -15,14 +15,28 @@ vi.mock('./OxygenProviderFlow', () => ({
   OxygenProviderFlow: ({
     active,
     onProgress,
+    onCanChooseAnotherPaymentMethodChange,
   }: {
     active?: boolean;
     onProgress?(stage: 'income'): void;
+    onCanChooseAnotherPaymentMethodChange?(canChoose: boolean): void;
   }) => {
     const openPayment = useContext(OxygenPaymentSurfaceContext);
     const openSelfie = useContext(OxygenSelfieSurfaceContext);
     return (
       <div aria-busy={loading.active}>
+        <button
+          type="button"
+          onClick={() => onCanChooseAnotherPaymentMethodChange?.(true)}
+        >
+          Allow exit
+        </button>
+        <button
+          type="button"
+          onClick={() => onCanChooseAnotherPaymentMethodChange?.(false)}
+        >
+          Block exit
+        </button>
         <button
           type="button"
           onClick={() =>
@@ -273,9 +287,9 @@ it('auto-resumes without rendering the closed application launcher', () => {
   expect(screen.queryByText(/Oxygen selected/)).not.toBeInTheDocument();
 });
 
-it('shows Choose another payment method in the closed fallback when enabled and hides it when blocked', () => {
+it('shows Choose another payment method in the closed fallback only after snapshot confirmation and hides it when null or blocked', () => {
   const onChooseAnotherPaymentMethod = vi.fn();
-  const view = render(
+  render(
     <OxygenApplicationDialog
       hostedOrigins={['https://payment.hydrogenpay.com']}
       orderId="order-1"
@@ -285,10 +299,26 @@ it('shows Choose another payment method in the closed fallback when enabled and 
     />
   );
 
+  // Before the workflow snapshot confirms pre-booking status, exit must stay hidden.
+  fireEvent.click(screen.getByRole('button', { name: 'Close application' }));
+  expect(
+    screen.queryByRole('button', { name: 'Choose another payment method' })
+  ).toBeNull();
+
+  // Once snapshot confirms pre-booking eligibility, closed fallback shows exit.
+  fireEvent.click(screen.getByRole('button', { name: 'Continue application' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Allow exit' }));
   fireEvent.click(screen.getByRole('button', { name: 'Close application' }));
   fireEvent.click(
     screen.getByRole('button', { name: 'Choose another payment method' })
   );
   expect(onChooseAnotherPaymentMethod).toHaveBeenCalledTimes(1);
-  view.unmount();
+
+  // If the workflow transitions to blocked/booked, closed fallback hides exit again.
+  fireEvent.click(screen.getByRole('button', { name: 'Continue application' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Block exit' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Close application' }));
+  expect(
+    screen.queryByRole('button', { name: 'Choose another payment method' })
+  ).toBeNull();
 });

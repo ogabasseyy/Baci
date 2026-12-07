@@ -28,33 +28,36 @@ type Props = {
   onChooseAnotherPaymentMethod?: () => void;
 };
 
-function attemptKeyFor(workflowId: string, key: string) {
-  return `${workflowId}:${key}`;
+interface WorkflowAttemptState {
+  workflowId: string;
+  counts: Map<string, number>;
+  selfieStatus?: string;
 }
 
-function getAttemptCount(
-  attempts: Map<string, number>,
-  workflowId: string,
-  key: string
-) {
-  return attempts.get(attemptKeyFor(workflowId, key)) ?? 0;
+function syncWorkflowAttemptState(
+  stateRef: { current: WorkflowAttemptState },
+  workflowId: string
+): WorkflowAttemptState {
+  if (stateRef.current.workflowId !== workflowId) {
+    stateRef.current = {
+      workflowId,
+      counts: new Map<string, number>(),
+      selfieStatus: undefined,
+    };
+  }
+  return stateRef.current;
+}
+
+function getAttemptCount(state: WorkflowAttemptState, key: string) {
+  return state.counts.get(key) ?? 0;
 }
 
 function setAttemptCount(
-  attempts: Map<string, number>,
-  workflowId: string,
+  state: WorkflowAttemptState,
   key: string,
   value: number
 ) {
-  attempts.set(attemptKeyFor(workflowId, key), value);
-}
-
-function clearAttemptCount(
-  attempts: Map<string, number>,
-  workflowId: string,
-  key: string
-) {
-  attempts.delete(attemptKeyFor(workflowId, key));
+  state.counts.set(key, value);
 }
 
 /** Only nonfinancial prerequisite checks run here. Customer decisions stay explicit. */
@@ -66,8 +69,14 @@ export function OxygenGuidedVerification({
   enabled = true,
   onChooseAnotherPaymentMethod,
 }: Props) {
-  const attempts = useRef(new Map<string, number>());
-  const prevSelfieStatus = useRef(new Map<string, string>());
+  const attemptState = useRef<WorkflowAttemptState>({
+    workflowId: snapshot.workflowId,
+    counts: new Map<string, number>(),
+  });
+  const currentAttemptState = syncWorkflowAttemptState(
+    attemptState,
+    snapshot.workflowId
+  );
   const wasEnabled = useRef(enabled);
   const [, setPollRevision] = useState(0);
   const state = snapshot.state;
@@ -114,26 +123,21 @@ export function OxygenGuidedVerification({
   );
 
   useEffect(() => {
+    const tracker = syncWorkflowAttemptState(attemptState, snapshot.workflowId);
     const selfieStatus = state.kyc?.selfie_status;
-    const priorSelfie = prevSelfieStatus.current.get(snapshot.workflowId);
-    if (selfieStatus && priorSelfie !== selfieStatus) {
-      if (selfieStatus === 'DONE' && priorSelfie !== undefined) {
-        clearAttemptCount(
-          attempts.current,
-          snapshot.workflowId,
-          'refresh_eligibility'
-        );
-        clearAttemptCount(attempts.current, snapshot.workflowId, 'refresh_kyc');
+    if (selfieStatus && tracker.selfieStatus !== selfieStatus) {
+      if (selfieStatus === 'DONE' && tracker.selfieStatus !== undefined) {
+        tracker.counts.delete('refresh_eligibility');
+        tracker.counts.delete('refresh_kyc');
       }
-      prevSelfieStatus.current.set(snapshot.workflowId, selfieStatus);
+      tracker.selfieStatus = selfieStatus;
     }
 
     const reopened = !wasEnabled.current && enabled;
     wasEnabled.current = enabled;
 
     const existingEligibilityAttempts = getAttemptCount(
-      attempts.current,
-      snapshot.workflowId,
+      tracker,
       'refresh_eligibility'
     );
     if (
@@ -144,12 +148,7 @@ export function OxygenGuidedVerification({
       (existingEligibilityAttempts === 0 || reopened)
     ) {
       if (existingEligibilityAttempts < 3) {
-        setAttemptCount(
-          attempts.current,
-          snapshot.workflowId,
-          'refresh_eligibility',
-          3
-        );
+        setAttemptCount(tracker, 'refresh_eligibility', 3);
         setPollRevision((revision) => revision + 1);
       }
       return;
@@ -171,11 +170,7 @@ export function OxygenGuidedVerification({
     if (
       identityComplete &&
       !state.eligible &&
-      getAttemptCount(
-        attempts.current,
-        snapshot.workflowId,
-        'refresh_eligibility'
-      ) >= 3
+      getAttemptCount(tracker, 'refresh_eligibility') >= 3
     )
       return;
     let action:
@@ -194,61 +189,44 @@ export function OxygenGuidedVerification({
     } else if (
       selfieRequired &&
       (!state.selfieUrl || (expiredSelfie && !hostedRenewal)) &&
-      !getAttemptCount(attempts.current, snapshot.workflowId, selfieAttempt)
+      !getAttemptCount(tracker, selfieAttempt)
     ) {
       action = 'selfie_link';
     } else if (
       identityComplete &&
       !state.eligible &&
-      getAttemptCount(
-        attempts.current,
-        snapshot.workflowId,
-        'refresh_eligibility'
-      ) < 3
+      getAttemptCount(tracker, 'refresh_eligibility') < 3
     ) {
       action = 'refresh_eligibility';
-      delay = getAttemptCount(attempts.current, snapshot.workflowId, action)
-        ? 20_000
-        : 0;
+      delay = getAttemptCount(tracker, action) ? 20_000 : 0;
     } else if (
       ninRequired &&
       snapshot.ninAttemptStatus === 'first_attempt' &&
-      !getAttemptCount(attempts.current, snapshot.workflowId, 'validate_nin')
+      !getAttemptCount(tracker, 'validate_nin')
     ) {
       action = 'validate_nin';
     } else {
       action = 'refresh_kyc';
       delay =
-        bankPending &&
-        !getAttemptCount(
-          attempts.current,
-          snapshot.workflowId,
-          'bank_confirmation'
-        )
+        bankPending && !getAttemptCount(tracker, 'bank_confirmation')
           ? 0
           : 20_000;
     }
     // Bound polling and never automatically repeat a failed or uncertain command.
     const attemptKey = action === 'selfie_link' ? selfieAttempt : action;
     if (
-      getAttemptCount(attempts.current, snapshot.workflowId, attemptKey) >=
+      getAttemptCount(tracker, attemptKey) >=
       (action === 'refresh_kyc' ? 5 : action === 'refresh_eligibility' ? 3 : 1)
     )
       return;
     const timer = window.setTimeout(() => {
       setAttemptCount(
-        attempts.current,
-        snapshot.workflowId,
+        tracker,
         attemptKey,
-        getAttemptCount(attempts.current, snapshot.workflowId, attemptKey) + 1
+        getAttemptCount(tracker, attemptKey) + 1
       );
       if (action === 'refresh_kyc' && bankPending)
-        setAttemptCount(
-          attempts.current,
-          snapshot.workflowId,
-          'bank_confirmation',
-          1
-        );
+        setAttemptCount(tracker, 'bank_confirmation', 1);
       void submit({ action });
     }, delay);
     return () => window.clearTimeout(timer);
@@ -276,8 +254,7 @@ export function OxygenGuidedVerification({
 
   if (!active || error) return null;
   const eligibilityAttempts = getAttemptCount(
-    attempts.current,
-    snapshot.workflowId,
+    currentAttemptState,
     'refresh_eligibility'
   );
   const pendingEligibilityOnMount =
@@ -288,8 +265,7 @@ export function OxygenGuidedVerification({
   const review =
     !busy &&
     !retrying &&
-    (getAttemptCount(attempts.current, snapshot.workflowId, 'refresh_kyc') >=
-      5 ||
+    (getAttemptCount(currentAttemptState, 'refresh_kyc') >= 5 ||
       (identityComplete &&
         !state.eligible &&
         (eligibilityAttempts >= 3 || pendingEligibilityOnMount)));
@@ -332,7 +308,11 @@ export function OxygenGuidedVerification({
           : 'refresh_kyc';
     const limit =
       action === 'refresh_kyc' ? 5 : action === 'refresh_eligibility' ? 3 : 1;
-    setAttemptCount(attempts.current, snapshot.workflowId, action, limit);
+    setAttemptCount(
+      syncWorkflowAttemptState(attemptState, snapshot.workflowId),
+      action,
+      limit
+    );
     try {
       await submit({ action });
     } finally {

@@ -295,6 +295,9 @@ export async function POST(request: NextRequest) {
         {
           error: oxygenExistingBvnMessage,
           code: oxygenExistingBvnCode,
+          ...(failure instanceof OxygenExistingBvnPreflightError
+            ? { dispatchState: failure.dispatchState }
+            : {}),
         },
         { status: 409, headers }
       );

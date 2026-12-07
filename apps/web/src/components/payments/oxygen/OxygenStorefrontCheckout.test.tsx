@@ -51,11 +51,13 @@ vi.mock('./OxygenProviderFlow', () => ({
     prefill,
     productAmount,
     products,
+    onCanChooseAnotherPaymentMethodChange,
   }: {
     orderId: string;
     productAmount?: number;
     products?: { name: string; imageUrl?: string | null }[];
     prefill?: { first_name?: string };
+    onCanChooseAnotherPaymentMethodChange?: (canChoose: boolean) => void;
   }) => (
     <p>
       Verify {orderId} for {prefill?.first_name}
@@ -63,6 +65,12 @@ vi.mock('./OxygenProviderFlow', () => ({
       <span>
         Financed product: {products?.[0]?.name} {products?.[0]?.imageUrl}
       </span>
+      <button
+        type="button"
+        onClick={() => onCanChooseAnotherPaymentMethodChange?.(true)}
+      >
+        Confirm pre-booking step
+      </button>
     </p>
   ),
 }));
@@ -835,6 +843,9 @@ it('navigates back to storefront checkout with orderId from the dialog-closed fa
     });
     render(checkout);
 
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Confirm pre-booking step' })
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Close application' }));
     fireEvent.click(
       screen.getByRole('button', { name: 'Choose another payment method' })

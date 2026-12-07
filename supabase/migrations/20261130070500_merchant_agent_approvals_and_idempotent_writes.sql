@@ -1615,6 +1615,22 @@ BEGIN
       RAISE EXCEPTION 'invalid_price_value' USING ERRCODE = '22023';
     END IF;
 
+    IF EXISTS (
+      SELECT 1
+      FROM public.product_offers AS po
+      WHERE po.product_id = v_product.id
+        AND po.merchant_id = p_merchant_id
+        AND po.status = 'active'
+    ) THEN
+      UPDATE private.merchant_agent_approvals
+      SET status = 'failed', error_code = 'CONDITION_OFFER_REQUIRES_PRODUCT_EDITOR', updated_at = pg_catalog.now()
+      WHERE id = v_approval.id;
+      RETURN pg_catalog.jsonb_build_object(
+        'outcome', 'invalid_operation',
+        'error_code', 'CONDITION_OFFER_REQUIRES_PRODUCT_EDITOR'
+      );
+    END IF;
+
     UPDATE public.products
     SET price = COALESCE(v_new_price, price),
         stock = COALESCE(v_new_stock, stock),

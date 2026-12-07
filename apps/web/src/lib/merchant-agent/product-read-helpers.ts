@@ -60,6 +60,24 @@ export async function fetchMerchantAgentInventory(
   return map;
 }
 
+export async function hasActiveConditionOffer(
+  ctx: MerchantAgentAuthContext,
+  productId: string
+): Promise<boolean> {
+  const { data, error } = await ctx.supabase
+    .from('product_offers')
+    .select('id')
+    .eq('product_id', productId)
+    .eq('merchant_id', ctx.merchantId)
+    .eq('status', 'active')
+    .limit(1)
+    .maybeSingle();
+  if (error) {
+    throw new Error(`Condition offer lookup failed: ${error.message}`);
+  }
+  return Boolean(data);
+}
+
 function extractFirstImageUrl(images: unknown): string | null {
   if (!Array.isArray(images) || images.length === 0) return null;
   const first = images[0];

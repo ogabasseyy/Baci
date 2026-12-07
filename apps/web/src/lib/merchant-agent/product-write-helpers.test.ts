@@ -1,16 +1,21 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MerchantAgentAuthContext } from './auth-context';
 
-const { fetchInventoryMock, createApprovalMock, purgeMock } = vi.hoisted(
-  () => ({
-    fetchInventoryMock: vi.fn(),
-    createApprovalMock: vi.fn(),
-    purgeMock: vi.fn(),
-  })
-);
+const {
+  fetchInventoryMock,
+  hasActiveConditionOfferMock,
+  createApprovalMock,
+  purgeMock,
+} = vi.hoisted(() => ({
+  fetchInventoryMock: vi.fn(),
+  hasActiveConditionOfferMock: vi.fn(),
+  createApprovalMock: vi.fn(),
+  purgeMock: vi.fn(),
+}));
 
 vi.mock('./product-read-helpers', () => ({
   fetchMerchantAgentInventory: fetchInventoryMock,
+  hasActiveConditionOffer: hasActiveConditionOfferMock,
 }));
 
 vi.mock('./approval-create', () => ({
@@ -66,6 +71,7 @@ describe('product-write-helpers', () => {
       'merchant_agent_test_secret_0123456789abcdef0123456789abcdef'
     );
     createApprovalMock.mockResolvedValue({ approvalId: 'ap-prod-1' });
+    hasActiveConditionOfferMock.mockResolvedValue(false);
   });
 
   it('derives newStock from fresh current inventory when stockDelta is supplied', async () => {
@@ -101,6 +107,34 @@ describe('product-write-helpers', () => {
         args: { productId: 'p-1', newStock: 8 },
       })
     );
+
+    fetchInventoryMock.mockResolvedValueOnce(
+      new Map([
+        [
+          'p-offer',
+          {
+            productId: 'p-offer',
+            name: 'Refurbished Phone',
+            price: 50000,
+            stock: 3,
+            stockQuantity: 3,
+            manageStock: true,
+            hasVariants: false,
+            variantModel: 'legacy',
+            inventoryTrackingPolicy: 'off',
+            trackingMode: 'count',
+            updatedAt: '2026-05-01T00:00:00Z',
+          },
+        ],
+      ])
+    );
+    hasActiveConditionOfferMock.mockResolvedValueOnce(true);
+    await expect(
+      proposeProductStockOrPriceAdjustment(makeCtx(), {
+        productId: 'p-offer',
+        newPrice: 48000,
+      })
+    ).rejects.toThrow('CONDITION_OFFER_REQUIRES_PRODUCT_EDITOR');
   });
 
   it('maps 23505 unique violations to 409 and reissues cache purge on replay', async () => {

@@ -59,6 +59,21 @@ function makeProductCtx(
         }),
       };
     }
+    if (table === 'product_offers') {
+      return {
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              eq: () => ({
+                limit: () => ({
+                  maybeSingle: async () => ({ data: null, error: null }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      };
+    }
     const chain = {
       eq: (col: string, val: unknown) => {
         eqCalls.push({ table, col, val });

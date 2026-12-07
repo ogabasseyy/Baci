@@ -15,7 +15,10 @@ import { generateProductSlug, generateSlug } from '@/lib/seo-utils';
 import { createMerchantAgentApproval } from './approval-create';
 import type { MerchantAgentAuthContext } from './auth-context';
 import { reissueMerchantAgentProductCachePurge } from './cache-purge';
-import { fetchMerchantAgentInventory } from './product-read-helpers';
+import {
+  fetchMerchantAgentInventory,
+  hasActiveConditionOffer,
+} from './product-read-helpers';
 import { signMerchantAgentServerProof } from './server-proof';
 
 const createProductRpcResultSchema = z.discriminatedUnion('outcome', [
@@ -55,15 +58,10 @@ export async function proposeProductStockOrPriceAdjustment(
     throw new Error('FORBIDDEN_PRODUCTS_INVENTORY');
   }
 
-  const invMap = await fetchMerchantAgentInventory(
-    ctx,
-    [input.productId],
-    null
-  );
-  const inv = invMap.get(input.productId);
-  if (!inv) {
-    throw new Error('PRODUCT_NOT_FOUND');
-  }
+  const inv = (
+    await fetchMerchantAgentInventory(ctx, [input.productId], null)
+  ).get(input.productId);
+  if (!inv) throw new Error('PRODUCT_NOT_FOUND');
 
   // Phase 1 routes ALL multi-variant products to the Product Editor (/product/[id])
   if (inv.hasVariants || inv.variantModel === 'sku_matrix') {
@@ -80,6 +78,10 @@ export async function proposeProductStockOrPriceAdjustment(
     if (inv.trackingMode === 'unmanaged') {
       throw new Error('STOCK_TRACKING_DISABLED');
     }
+  }
+
+  if (await hasActiveConditionOffer(ctx, input.productId)) {
+    throw new Error('CONDITION_OFFER_REQUIRES_PRODUCT_EDITOR');
   }
 
   const currentPrice = Number(inv.price);

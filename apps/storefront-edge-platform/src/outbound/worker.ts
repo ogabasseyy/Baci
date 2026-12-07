@@ -24,7 +24,7 @@ export interface OutboundExtendedEnv extends Omit<Env, 'RELEASE_ASSETS'> {
   SUPABASE_ANON_KEY?: string;
   merchantId?: string;
   merchantSlug?: string;
-  isPreview?: boolean;
+  isPreview?: boolean | string | number;
   buildDigest?: string;
 }
 
@@ -37,7 +37,11 @@ export default {
     const method = request.method.toUpperCase();
     const trustedMerchantId = env.merchantId?.trim() ?? '';
     const trustedMerchantSlug = env.merchantSlug?.trim() ?? '';
-    const isPreviewMode = env.isPreview === true;
+    const isPreviewMode =
+      env.isPreview === true ||
+      env.isPreview === 'true' ||
+      env.isPreview === '1' ||
+      env.isPreview === 1;
     const trustedBuildDigest =
       typeof env.buildDigest === 'string' &&
       /^[a-f0-9]{64}$/i.test(env.buildDigest)

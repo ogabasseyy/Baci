@@ -102,5 +102,27 @@ describe('tenant-routing', () => {
         { hostKind: 'isolated', slug: 'orbit-gadgets' }
       )
     ).rejects.toThrow('R2 outage');
+
+    // Defaults customDomain from manifest key for custom-domain entries in TENANT_MANIFEST_JSON
+    const manifestCustom = await resolveTenantDescriptor(
+      {
+        RELEASE_ASSETS: {
+          async get() {
+            return null;
+          },
+        },
+        TENANT_MANIFEST_JSON: JSON.stringify({
+          'shop.orbit.example': {
+            merchantId: '11111111-1111-4111-8111-111111111111',
+            merchantSlug: 'orbit-gadgets',
+            scriptName: 'storefront_orbit_1',
+            buildDigest: 'a'.repeat(64),
+            claimedRoutes: ['/'],
+          },
+        }),
+      },
+      { hostKind: 'custom-domain', hostname: 'shop.orbit.example' }
+    );
+    expect(manifestCustom?.customDomain).toBe('shop.orbit.example');
   });
 });

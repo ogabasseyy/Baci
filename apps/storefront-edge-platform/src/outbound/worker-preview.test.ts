@@ -41,7 +41,11 @@ async function bundlePreviewHarness(): Promise<string> {
               );
               return new Response('seeded', { status: 200 });
             }
-            const mode = request.headers.get('x-test-preview') === '1';
+            const previewHeader = request.headers.get('x-test-preview');
+            const mode =
+              previewHeader === 'str'
+                ? 'true'
+                : previewHeader === '1';
             return outboundWorker.fetch(
               request,
               {
@@ -130,6 +134,15 @@ describe('baci-storefront-outbound unpublished preview catalog & cache isolation
       };
       expect(previewJson.products).toHaveLength(1);
       expect(previewJson.products[0]?.slug).toBe('unpublished-orbit');
+
+      // String-coerced outbound parameter (`isPreview: "true"`) also resolves preview mode cleanly
+      const strPreviewRes = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/search?q=unpublished',
+        { headers: { 'x-test-preview': 'str' } }
+      );
+      expect(
+        ((await strPreviewRes.json()) as { products: unknown[] }).products
+      ).toHaveLength(1);
 
       // Production mode on the exact same cache + query must NOT read the preview cache namespace or R2 preview catalog
       const prodRes = await mf.dispatchFetch(

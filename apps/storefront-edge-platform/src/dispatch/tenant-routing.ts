@@ -253,8 +253,17 @@ export async function resolveTenantDescriptor(
       >;
       const key =
         lookup.hostKind === 'custom-domain' ? lookup.hostname : lookup.slug;
+      const rawEntry = parsed[key];
+      const normalizedEntry =
+        lookup.hostKind === 'custom-domain' &&
+        rawEntry &&
+        typeof rawEntry === 'object' &&
+        !Array.isArray(rawEntry) &&
+        (rawEntry as { customDomain?: unknown }).customDomain == null
+          ? { ...(rawEntry as Record<string, unknown>), customDomain: key }
+          : rawEntry;
       return verifyDescriptorMatchesHost(
-        validateTenantEdgeDescriptor(parsed[key]),
+        validateTenantEdgeDescriptor(normalizedEntry),
         lookup
       );
     } catch {

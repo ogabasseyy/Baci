@@ -62,23 +62,27 @@ function OxygenProviderSession({
     readSaved,
     needsSignIn,
   } = useOxygenProvider(orderId);
+  const existingBvnError =
+    snapshot?.selfieBlock === 'existing_bvn' ||
+    error === oxygenExistingBvnMessage;
   const selfieConfirmed = useOxygenSelfieHandoff(
     snapshot,
     active,
     busy,
     submit,
-    refresh
+    refresh,
+    existingBvnError
   );
   const wasActive = useRef(active);
   useEffect(() => {
     if (active && !wasActive.current) void refresh();
     wasActive.current = active;
   }, [active, refresh]);
-  const existingBvnError =
-    snapshot?.selfieBlock === 'existing_bvn' ||
-    error === oxygenExistingBvnMessage;
   const canChooseAnotherPaymentMethod =
-    canChooseAnotherOxygenPaymentMethod(snapshot);
+    !busy && canChooseAnotherOxygenPaymentMethod(snapshot);
+  const chooseAnotherPaymentMethod = canChooseAnotherPaymentMethod
+    ? onChooseAnotherPaymentMethod
+    : undefined;
   useEffect(() => {
     onCanChooseAnotherPaymentMethodChange?.(canChooseAnotherPaymentMethod);
   }, [canChooseAnotherPaymentMethod, onCanChooseAnotherPaymentMethodChange]);
@@ -203,7 +207,7 @@ function OxygenProviderSession({
             busy={busy}
             submit={submit}
             refresh={refresh}
-            onChooseAnotherPaymentMethod={onChooseAnotherPaymentMethod}
+            onChooseAnotherPaymentMethod={chooseAnotherPaymentMethod}
           />
         )}
         {acceptance.error && <p role="alert">{acceptance.error}</p>}
@@ -258,11 +262,7 @@ function OxygenProviderSession({
           busy={busy}
           submit={submit}
           refresh={refresh}
-          onChooseAnotherPaymentMethod={
-            canChooseAnotherPaymentMethod
-              ? onChooseAnotherPaymentMethod
-              : undefined
-          }
+          onChooseAnotherPaymentMethod={chooseAnotherPaymentMethod}
         />
       )}
       {busy && !snapshot && <OxygenApplicationLoading />}
@@ -305,9 +305,7 @@ function OxygenProviderSession({
             clearError,
             setReplacingAddress,
             setComparingPlans,
-            onChooseAnotherPaymentMethod: canChooseAnotherPaymentMethod
-              ? onChooseAnotherPaymentMethod
-              : undefined,
+            onChooseAnotherPaymentMethod: chooseAnotherPaymentMethod,
           }}
           approval={approval}
           bookingProgress={bookingProgress}

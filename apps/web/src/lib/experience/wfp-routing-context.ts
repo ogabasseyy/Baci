@@ -170,7 +170,11 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
     } else if (!rpcDomains.includes(effectiveDomain)) {
       throw new Error('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
     }
-  } else if (effectiveDomain !== null) {
+  } else if (
+    effectiveDomain !== null ||
+    normalizedRequested !== undefined ||
+    (r2Ctx?.activeDomains.length ?? 0) > 0
+  ) {
     throw new Error('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
   }
 

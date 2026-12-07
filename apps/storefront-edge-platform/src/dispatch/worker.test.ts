@@ -105,7 +105,13 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
 
       const homeRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/',
-        { headers: { cookie: 'tracking_session=secret' } }
+        {
+          headers: {
+            cookie: 'tracking_session=secret',
+            'x-supabase-auth-token': 'opaque-non-jwt-token',
+            'proxy-authorization': 'Basic c2VjcmV0',
+          },
+        }
       );
       expect(homeRes.status).toBe(200);
       expect(homeRes.headers.get('set-cookie')).toBeNull();
@@ -124,6 +130,8 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
           buildDigest: string;
         };
         cookieHeader: string | null;
+        supabaseAuthHeader: string | null;
+        proxyAuthHeader: string | null;
       };
       expect(payload.outbound).toEqual({
         merchantId: MERCHANT_ID,
@@ -132,6 +140,8 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         buildDigest: DIGEST,
       });
       expect(payload.cookieHeader).toBeNull();
+      expect(payload.supabaseAuthHeader).toBeNull();
+      expect(payload.proxyAuthHeader).toBeNull();
 
       const notFoundRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/missing-category/missing-item'
@@ -143,10 +153,20 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       );
 
       const prevRes = await mf.dispatchFetch(
-        'https://orbit-gadgets.baci-preview.com/'
+        'https://orbit-gadgets.baci-preview.com/',
+        {
+          headers: {
+            'x-supabase-auth-token':
+              'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl',
+          },
+        }
       );
       expect(prevRes.status).toBe(200);
       expect(prevRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+      expect(
+        ((await prevRes.json()) as { supabaseAuthHeader: string | null })
+          .supabaseAuthHeader
+      ).toBeNull();
       const prevCheckout = await mf.dispatchFetch(
         'https://orbit-gadgets.baci-preview.com/checkout'
       );

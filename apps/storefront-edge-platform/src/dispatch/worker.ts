@@ -230,6 +230,8 @@ export default {
     const cleanHeaders = new Headers(request.headers);
     cleanHeaders.delete('cookie');
     cleanHeaders.delete('authorization');
+    cleanHeaders.delete('proxy-authorization');
+    cleanHeaders.delete('x-supabase-auth-token');
     cleanHeaders.delete('x-baci-edge-proxy');
     cleanHeaders.delete('x-baci-edge-proxy-token');
     cleanHeaders.delete('x-baci-edge-visitor-ip');

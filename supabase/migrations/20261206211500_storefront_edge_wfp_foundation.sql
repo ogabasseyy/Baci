@@ -78,13 +78,15 @@ CREATE TRIGGER trg_audit_logs_storefront_worker_no_truncate
   FOR EACH STATEMENT
   EXECUTE FUNCTION public.prevent_storefront_worker_audit_log_truncate();
 
--- Non-owner client roles lose TRUNCATE privilege directly; privileged roles
--- (`service_role`, table owner) are still blocked at execution time by the
--- `BEFORE TRUNCATE` trigger above unless an explicit audited owner migration
--- archives rows while preserving `storefront_worker` deployment audit records.
+-- `TRUNCATE` is unconditionally prohibited across all roles (no trigger exemption):
+-- client roles lose TRUNCATE privilege directly via REVOKE, and privileged roles
+-- (`service_role`, table owner) are blocked by `trg_audit_logs_storefront_worker_no_truncate`.
+-- Routine retention/archival of non-worker rows executes via filtered `DELETE`:
+-- `DELETE FROM public.audit_logs WHERE resource_type <> 'storefront_worker' AND action NOT LIKE 'storefront_worker_%'`,
+-- which `trg_audit_logs_storefront_worker_append_only` permits while preserving all `storefront_worker` evidence.
 REVOKE TRUNCATE ON TABLE public.audit_logs FROM PUBLIC, anon, authenticated;
 COMMENT ON FUNCTION public.prevent_storefront_worker_audit_log_truncate() IS
-  'Blocks TRUNCATE on public.audit_logs across all roles (including service_role and owner) so append-only storefront_worker_* evidence cannot be wiped without an audited owner migration.';
+  'Unconditionally blocks TRUNCATE on public.audit_logs across all roles; archive non-worker audit rows via filtered DELETE (`WHERE resource_type <> ''storefront_worker'' AND action NOT LIKE ''storefront_worker_%''`).';
 
 DROP FUNCTION IF EXISTS public.resolve_storefront_edge_routing(text);
 

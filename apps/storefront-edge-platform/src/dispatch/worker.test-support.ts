@@ -74,6 +74,8 @@ export async function bundleDispatchHarness(): Promise<string> {
                         scriptName,
                         outbound: dispatchOpts?.outbound,
                         cookieHeader: workerReq.headers.get('cookie'),
+                        supabaseAuthHeader: workerReq.headers.get('x-supabase-auth-token'),
+                        proxyAuthHeader: workerReq.headers.get('proxy-authorization'),
                       }),
                       {
                         status: 200,

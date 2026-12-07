@@ -164,5 +164,28 @@ describe('resolveAndVerifyBrokerRoutingContext', () => {
       'orbit.example',
       'shop.orbit.example',
     ]);
+
+    // When supabase.rpc is unavailable and R2 holds activeDomains, fails closed rather than dropping active domains
+    const noRpcSupabase = {
+      from: multiDomainSupabase.from,
+    } as never as SupabaseClient;
+    await expect(
+      resolveAndVerifyBrokerRoutingContext({
+        slugKey: 'routing/slugs/orbit.json',
+        merchantId: MERCHANT_A,
+        merchantSlug: 'orbit',
+        requestedDomain: undefined,
+        requestedSwitchedAt: undefined,
+        getR2Object: async () =>
+          new TextEncoder().encode(
+            JSON.stringify({
+              merchantId: MERCHANT_A,
+              customDomain: null,
+              activeDomains: ['shop.orbit.example'],
+            })
+          ),
+        supabase: noRpcSupabase,
+      })
+    ).rejects.toThrow('WFP_CUSTOM_DOMAIN_OWNERSHIP_MISMATCH');
   });
 });

@@ -53,13 +53,19 @@ const TEXT_SETTING_KEYS = [
  * Safely parses and normalizes a raw `storefront_brand_settings` JSONB object
  * using per-field validation. Drops unknown, invalid, and blank text fields
  * individually so one malformed key never wipes valid settings (such as
- * `allow_agent_discovery: false`).
+ * `allow_agent_discovery: false`). Fails closed (`allow_agent_discovery: false`)
+ * when a non-null container is malformed or `allow_agent_discovery` is present
+ * with a non-boolean value.
  */
 export function normalizeStorefrontBrandSettings(
   input: unknown
 ): StorefrontBrandSettings {
-  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+  if (input === null || input === undefined) {
     return {};
+  }
+
+  if (typeof input !== 'object' || Array.isArray(input)) {
+    return { allow_agent_discovery: false };
   }
 
   const record = input as Record<string, unknown>;
@@ -87,11 +93,17 @@ export function normalizeStorefrontBrandSettings(
     }
   }
 
-  const allowDiscovery = shape.allow_agent_discovery.safeParse(
-    record.allow_agent_discovery
-  );
-  if (allowDiscovery.success && allowDiscovery.data !== undefined) {
-    normalized.allow_agent_discovery = allowDiscovery.data;
+  if (
+    Object.prototype.hasOwnProperty.call(record, 'allow_agent_discovery') &&
+    record.allow_agent_discovery !== undefined
+  ) {
+    const allowDiscovery = shape.allow_agent_discovery.safeParse(
+      record.allow_agent_discovery
+    );
+    normalized.allow_agent_discovery =
+      allowDiscovery.success && allowDiscovery.data !== undefined
+        ? allowDiscovery.data
+        : false;
   }
 
   return normalized;

@@ -17,6 +17,7 @@ import {
   toLlmApiPath,
 } from '@/lib/proxy/machine-responses';
 import {
+  buildNegotiatedMarkdownNotFoundResponse,
   isMarkdownNegotiableRequest,
   isStorefrontMarkdownNegotiablePath,
 } from '@/lib/proxy/markdown-negotiation';
@@ -167,10 +168,22 @@ async function runCustomDomainRoutingInternal(
       userAgent
     );
   }
+  const isExplicitMarkdown = pathname.endsWith('.md');
+  const isNegotiablePath = isStorefrontMarkdownNegotiablePath(
+    pathname,
+    request.nextUrl.searchParams
+  );
+  if (isExplicitMarkdown && !isNegotiablePath) {
+    return buildNegotiatedMarkdownNotFoundResponse(
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
+  }
   const negotiatesMarkdown =
-    isMarkdownNegotiableRequest(request, pathname) &&
-    isStorefrontMarkdownNegotiablePath(pathname, request.nextUrl.searchParams);
-  if (pathname.endsWith('.md') || negotiatesMarkdown) {
+    isMarkdownNegotiableRequest(request, pathname) && isNegotiablePath;
+  if (isExplicitMarkdown || negotiatesMarkdown) {
     const aliasResponse = await runCustomDomainAliasRouting(
       request,
       pathname,

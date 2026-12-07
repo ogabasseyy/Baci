@@ -125,6 +125,19 @@ export async function runPlatformRoutingStage(
       const slug = segments[0];
       const rest = pathname.slice(`/${slug}`.length);
       if (
+        !isStorefrontMarkdownNegotiablePath(
+          rest || '/',
+          request.nextUrl.searchParams
+        )
+      ) {
+        return buildNegotiatedMarkdownNotFoundResponse(
+          request,
+          pathname,
+          hostname,
+          userAgent
+        );
+      }
+      if (
         isValidSubdomain(slug) &&
         !RESERVED_SUBDOMAINS.has(slug) &&
         !PLATFORM_ROOT_ROUTE_SEGMENTS.has(slug.toLowerCase())

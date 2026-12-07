@@ -19,6 +19,7 @@ import {
   toLlmApiPath,
 } from '@/lib/proxy/machine-responses';
 import {
+  buildNegotiatedMarkdownNotFoundResponse,
   isMarkdownNegotiableRequest,
   isStorefrontMarkdownNegotiablePath,
 } from '@/lib/proxy/markdown-negotiation';
@@ -191,13 +192,22 @@ async function runSubdomainRoutingInternal(
       routeIdentifier: subdomain,
       merchantSlug: subdomain,
     });
+  const isExplicitMarkdown = pathname.endsWith('.md');
+  const isNegotiablePath = isStorefrontMarkdownNegotiablePath(
+    pathname,
+    request.nextUrl.searchParams
+  );
+  if (isExplicitMarkdown && !isNegotiablePath) {
+    return buildNegotiatedMarkdownNotFoundResponse(
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
+  }
   if (
-    pathname.endsWith('.md') ||
-    (isMarkdownNegotiableRequest(request, pathname) &&
-      isStorefrontMarkdownNegotiablePath(
-        pathname,
-        request.nextUrl.searchParams
-      ))
+    isExplicitMarkdown ||
+    (isMarkdownNegotiableRequest(request, pathname) && isNegotiablePath)
   ) {
     const headers = buildProxyRequestHeaders(request);
     headers.set('x-merchant-slug', subdomain);

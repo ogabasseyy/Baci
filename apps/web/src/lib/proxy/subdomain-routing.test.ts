@@ -171,4 +171,28 @@ describe('subdomain routing', () => {
     );
     expect(response?.headers.get('Cache-Control')).toBeNull();
   });
+
+  it('returns 404 instead of rewriting explicit .md URLs with query strings or HTML-only segments', async () => {
+    for (const url of [
+      'https://shop.usebaci.com/phones.md?page=2',
+      'https://shop.usebaci.com/cart.md',
+      'https://shop.usebaci.com/smartphones/brands/apple.md',
+    ]) {
+      const req = new NextRequest(url);
+      const response = await runSubdomainRouting(
+        req,
+        req.nextUrl.pathname,
+        'shop.usebaci.com',
+        'is-agentic/1.0',
+        'shop'
+      );
+      expect(response?.status).toBe(404);
+      expect(response?.headers.get('x-middleware-rewrite')).toBeNull();
+      expect(response?.headers.get('Content-Type')).toBe(
+        'text/markdown; charset=utf-8'
+      );
+      expect(response?.headers.get('Cache-Control')).toBe('no-store');
+      expect(response?.headers.get('Vary')).toContain('Accept');
+    }
+  });
 });

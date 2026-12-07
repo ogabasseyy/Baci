@@ -156,6 +156,22 @@ describe('platform routing stages', () => {
     );
     expect(unsupportedStorefrontRoute).toBeNull();
 
+    for (const url of [
+      'https://usebaci.com/acme/phones.md?page=2',
+      'https://usebaci.com/acme/cart.md',
+    ]) {
+      const req = new NextRequest(url);
+      const res = await runPlatformRoutingStage(
+        req,
+        req.nextUrl.pathname,
+        'usebaci.com',
+        'is-agentic/1.0'
+      );
+      expect(res?.status).toBe(404);
+      expect(res?.headers.get('x-middleware-rewrite')).toBeNull();
+      expect(res?.headers.get('Cache-Control')).toBe('no-store');
+    }
+
     for (const platformHtmlPath of [
       '/about',
       '/blog/launch-announcement',

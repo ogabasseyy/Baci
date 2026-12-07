@@ -242,6 +242,29 @@ BEGIN
     END IF;
   END;
 
+  -- Even if an authenticated session sets the authorization GUC directly,
+  -- direct UPDATE must still be rejected because current_user is authenticated.
+  BEGIN
+    PERFORM pg_catalog.set_config(
+      'app.storefront_brand_settings_update_authorized',
+      'true',
+      true
+    );
+    UPDATE public.merchants
+       SET storefront_brand_settings = '{"assistant_name":"GucSpoof"}'::jsonb
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'direct authenticated UPDATE with spoofed GUC should have failed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    PERFORM pg_catalog.set_config(
+      'app.storefront_brand_settings_update_authorized',
+      '',
+      true
+    );
+    IF SQLERRM <> 'storefront_brand_settings_update_not_authorized' THEN
+      RAISE;
+    END IF;
+  END;
+
   SELECT updated_at INTO v_updated_at
     FROM public.merchants
    WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';

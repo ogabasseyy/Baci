@@ -143,14 +143,25 @@ describe('normalizeStorefrontBrandSettings', () => {
     });
   });
 
-  it('returns an empty object for null, primitives, arrays, or invalid payloads', () => {
+  it('returns an empty object for null/undefined/invalid non-discovery keys and fails closed on corrupt containers or malformed allow_agent_discovery', () => {
     expect(normalizeStorefrontBrandSettings(null)).toEqual({});
     expect(normalizeStorefrontBrandSettings(undefined)).toEqual({});
-    expect(normalizeStorefrontBrandSettings('invalid')).toEqual({});
-    expect(normalizeStorefrontBrandSettings([])).toEqual({});
     expect(
       normalizeStorefrontBrandSettings({ seo_title_separator: 'bad' })
     ).toEqual({});
+    expect(normalizeStorefrontBrandSettings('invalid')).toEqual({
+      allow_agent_discovery: false,
+    });
+    expect(normalizeStorefrontBrandSettings([])).toEqual({
+      allow_agent_discovery: false,
+    });
+    for (const malformedFlag of ['false', 'yes', 0, 1, null, {}]) {
+      expect(
+        normalizeStorefrontBrandSettings({
+          allow_agent_discovery: malformedFlag,
+        })
+      ).toEqual({ allow_agent_discovery: false });
+    }
   });
 
   it('preserves valid fields including allow_agent_discovery: false when another field is invalid', () => {

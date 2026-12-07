@@ -126,6 +126,19 @@ describe('markdown content negotiation', () => {
         new URLSearchParams('graphics=rtx-4070')
       )
     ).toBe(false);
+    expect(isStorefrontMarkdownNegotiablePath('/index.html.md')).toBe(true);
+    expect(isStorefrontMarkdownNegotiablePath('/about.md')).toBe(true);
+    expect(
+      isStorefrontMarkdownNegotiablePath(
+        '/phones.md',
+        new URLSearchParams('page=2')
+      )
+    ).toBe(false);
+    expect(isStorefrontMarkdownNegotiablePath('/cart.md')).toBe(false);
+    expect(isStorefrontMarkdownNegotiablePath('/.md')).toBe(false);
+    expect(
+      isStorefrontMarkdownNegotiablePath('/smartphones/brands/apple.md')
+    ).toBe(false);
 
     // Valid HTML routes without /api/llm markdown handlers stay on HTML instead
     // of falsely returning 404.

@@ -62,9 +62,14 @@ BEGIN
   END IF;
 END $constraint$;
 
--- Direct column read for `authenticated` only; anon uses published snapshot RPCs,
--- and authenticated writes must go through the guarded `settings:edit` + OCC RPC
--- (enforced by `private.guard_storefront_brand_settings_update()`).
+-- Direct column read for `authenticated` only; anon uses published snapshot RPCs.
+-- Table-level UPDATE on `public.merchants` remains managed by
+-- `20260722150000_s1_merchants_authenticated_containment.sql` for non-sensitive
+-- merchant fields, so `private.guard_storefront_brand_settings_update()`
+-- enforces the write boundary on `storefront_brand_settings`: direct
+-- `authenticated` UPDATEs always fail (42501), and only `service_role` or the
+-- `postgres`-owned guarded `settings:edit` + OCC RPC (with per-statement GUC
+-- cleared immediately after UPDATE and on exception) can modify the column.
 GRANT SELECT (storefront_brand_settings)
   ON TABLE public.merchants TO authenticated;
 
@@ -78,14 +83,24 @@ BEGIN
     RETURN NEW;
   END IF;
 
-  IF pg_catalog.current_setting(
-    'app.storefront_brand_settings_update_authorized',
-    true
-  ) = 'true' THEN
+  IF current_user = 'service_role' THEN
     RETURN NEW;
   END IF;
 
-  IF current_user = 'service_role' THEN
+  IF current_user = 'postgres'
+    AND pg_catalog.current_setting(
+      'app.storefront_brand_settings_update_authorized',
+      true
+    ) = 'true'
+    AND (
+      COALESCE((SELECT auth.jwt()) ->> 'role', '') = 'service_role'
+      OR public.check_staff_permission(
+        (SELECT auth.uid()),
+        NEW.id,
+        'settings',
+        'edit'
+      )
+    ) THEN
     RETURN NEW;
   END IF;
 

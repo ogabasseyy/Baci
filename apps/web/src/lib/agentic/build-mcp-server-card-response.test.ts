@@ -77,4 +77,17 @@ describe('createMcpServerCardResponse', () => {
     );
     expect(nonOgabassey.status).toBe(404);
   });
+
+  it('fails closed with a no-store 404 when called without a request', async () => {
+    const response = await createMcpServerCardResponse();
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive');
+    expect(resolveStorefrontAgentMerchant).not.toHaveBeenCalled();
+  });
 });

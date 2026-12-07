@@ -24,15 +24,11 @@ function buildMcpUnavailableResponse(): NextResponse {
 export async function createMcpServerCardResponse(
   request?: Request
 ): Promise<NextResponse> {
-  const resolved = request
-    ? await resolveStorefrontAgentMerchant(request)
-    : {
-        hostname: 'ogabassey.com',
-        isOgabasseyHost: true,
-        isStorefrontHost: false,
-        lookupFailed: false,
-        merchant: null,
-      };
+  if (!request) {
+    return buildMcpUnavailableResponse();
+  }
+
+  const resolved = await resolveStorefrontAgentMerchant(request);
 
   const { isOgabasseyHost } = resolved;
   if (shouldBlockStorefrontAgentDiscovery(resolved)) {

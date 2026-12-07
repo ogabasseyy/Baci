@@ -233,6 +233,10 @@ describe('storefront brand voice and SEO settings migration', () => {
       "PERFORM pg_catalog.set_config(\n        'app.storefront_brand_settings_update_authorized',\n        '',\n        true\n      );"
     );
     expect(MIGRATION_SOURCE).toContain("IF current_user = 'service_role' THEN");
+    expect(MIGRATION_SOURCE).toContain("IF current_user = 'postgres'");
+    expect(MIGRATION_SOURCE).toContain(
+      "public.check_staff_permission(\n        (SELECT auth.uid()),\n        NEW.id,\n        'settings',\n        'edit'\n      )"
+    );
     expect(MIGRATION_SOURCE).toContain('invalid_site_title');
     expect(MIGRATION_SOURCE).toContain('invalid_site_tagline');
     expect(MIGRATION_SOURCE).toContain('> 60 THEN');

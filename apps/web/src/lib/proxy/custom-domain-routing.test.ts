@@ -387,4 +387,37 @@ describe('custom-domain routing', () => {
     );
     expect(negotiatedRes.headers.get('Vary')).toContain('Accept');
   });
+
+  it('returns 404 instead of rewriting explicit .md URLs with query strings or HTML-only segments on custom domains', async () => {
+    for (const [url, segments] of [
+      ['https://ogabassey.com/phones.md?page=2', ['phones.md']],
+      ['https://ogabassey.com/cart.md', ['cart.md']],
+      [
+        'https://ogabassey.com/smartphones/brands/apple.md',
+        ['smartphones', 'brands', 'apple.md'],
+      ],
+    ] as const) {
+      const req = new NextRequest(url);
+      const res = await runCustomDomainRouting(
+        req,
+        req.nextUrl.pathname,
+        'ogabassey.com',
+        'is-agentic/1.0',
+        {
+          domain: 'ogabassey.com',
+          domainMerchantSlug: 'ogabassey',
+          normalizedRequestHost: 'ogabassey.com',
+          requestHostHadWww: false,
+          domainPathSegments: [...segments],
+        }
+      );
+      expect(res.status).toBe(404);
+      expect(res.headers.get('x-middleware-rewrite')).toBeNull();
+      expect(res.headers.get('Content-Type')).toBe(
+        'text/markdown; charset=utf-8'
+      );
+      expect(res.headers.get('Cache-Control')).toBe('no-store');
+      expect(res.headers.get('Vary')).toContain('Accept');
+    }
+  });
 });

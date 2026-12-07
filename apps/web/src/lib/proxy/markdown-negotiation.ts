@@ -23,11 +23,8 @@ export const PLATFORM_MARKDOWN_ROUTE_PATHS = new Set<string>(
 );
 
 /**
- * First-segment storefront HTML routes that exist in `(storefront)/[slug]/`
- * but do NOT have a markdown handler in `/api/llm/[...segments]`. Leaving
- * these on HTML when a client sends `Accept: text/markdown` avoids turning
- * valid storefront pages (such as `/returns`, `/shipping`, `/cart`, `/swap`)
- * into false 404 responses.
+ * Storefront HTML-only first segments without `/api/llm/[...segments]` mirrors.
+ * Staying on HTML avoids false 404s for negotiated requests and 404s `.md` URLs.
  */
 const STOREFRONT_HTML_ONLY_ROOT_SEGMENTS = new Set<string>([
   'account',
@@ -96,10 +93,14 @@ export function isStorefrontMarkdownNegotiablePath(
     return false;
   }
 
-  const normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
-  if (normalized === '/') {
-    return true;
+  let normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  if (normalized.endsWith('/index.html.md')) {
+    normalized = normalized.slice(0, -'/index.html.md'.length) || '/';
+  } else if (normalized.endsWith('.md')) {
+    if (normalized === '/.md' || normalized.endsWith('/.md')) return false;
+    normalized = normalized.slice(0, -'.md'.length);
   }
+  if (normalized === '/') return true;
 
   const segments = normalized.slice(1).split('/').filter(Boolean);
   if (segments.length === 1) {

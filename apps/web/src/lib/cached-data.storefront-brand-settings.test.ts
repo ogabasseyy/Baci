@@ -23,6 +23,7 @@ vi.mock('@/lib/public-supabase-client', () => ({
 }));
 
 import { getCachedMerchant, getCachedMerchantById } from './cached-data';
+import { isStorefrontAgentDiscoveryAllowed } from './storefront-brand-settings';
 
 describe('cached-data storefront_brand_settings projection', () => {
   let harness: CachedDataTestHarness;
@@ -85,5 +86,28 @@ describe('cached-data storefront_brand_settings projection', () => {
     expect(selectArg).not.toContain('storefront_brand_settings');
     expect(selectArg).not.toContain('*');
     expect(merchant?.id).toBe(mockMerchant.id);
+  });
+
+  it('keeps agent discovery blocked when snapshot normalization encounters malformed allow_agent_discovery or corrupt container', async () => {
+    for (const malformedSettings of [
+      { allow_agent_discovery: 'false' },
+      { allow_agent_discovery: null },
+      'corrupt-payload',
+    ]) {
+      harness.mockRpc.mockResolvedValueOnce(
+        resolvedStorefrontMerchantRpcResult({
+          ...mockMerchant,
+          is_published: true,
+          storefront_brand_settings:
+            malformedSettings as unknown as typeof mockMerchant.storefront_brand_settings,
+        })
+      );
+
+      const merchant = await getCachedMerchant('test-store');
+      expect(merchant?.storefront_brand_settings?.allow_agent_discovery).toBe(
+        false
+      );
+      expect(isStorefrontAgentDiscoveryAllowed(merchant)).toBe(false);
+    }
   });
 });

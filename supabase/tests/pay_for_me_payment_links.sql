@@ -464,7 +464,7 @@ BEGIN
     -- allows a replacement card session cleanly.
     BEGIN
       PERFORM public.mark_pay_for_me_payment_failed(
-        v_link_full.token, 'BAC-PFM-TEST-001', 'abandoned', '{}'::jsonb
+        v_link_full.token, 'BAC-PFM-VALID-001', 'abandoned', '{}'::jsonb
       );
       RAISE EXCEPTION 'Forged fail proof was accepted';
     EXCEPTION WHEN insufficient_privilege THEN
@@ -474,7 +474,7 @@ BEGIN
     v_fail_sig := encode(
       extensions.hmac(
         'pay-for-me-fail:v1' || E'\n' || 'pay_for_me_provider_failed'
-        || E'\n' || v_link_full.token || E'\n' || 'BAC-PFM-TEST-001'
+        || E'\n' || v_link_full.token || E'\n' || 'BAC-PFM-VALID-001'
         || E'\n' || 'abandoned' || E'\n' || v_issued_at,
         v_secret,
         'sha256'
@@ -488,7 +488,7 @@ BEGIN
       'signature', v_fail_sig
     );
     v_failed_retired := public.mark_pay_for_me_payment_failed(
-      v_link_full.token, 'BAC-PFM-TEST-001', 'abandoned', v_fail_proof
+      v_link_full.token, 'BAC-PFM-VALID-001', 'abandoned', v_fail_proof
     );
     IF v_failed_retired IS NOT TRUE THEN
       RAISE EXCEPTION 'Expected mark_pay_for_me_payment_failed to retire pending tx';

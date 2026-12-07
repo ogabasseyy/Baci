@@ -3068,8 +3068,8 @@ BEGIN
        OR COALESCE(v_link.credit_direct_signed_amount, 0) <= 0 THEN
       RAISE EXCEPTION 'order_not_payable';
     END IF;
-    IF v_link.credit_direct_payer_email IS NOT NULL
-       AND v_payer_email IS DISTINCT FROM v_link.credit_direct_payer_email THEN
+    IF v_link.credit_direct_payer_email IS NULL
+       OR v_payer_email IS DISTINCT FROM v_link.credit_direct_payer_email THEN
       RAISE EXCEPTION 'credit_direct_session_owner_mismatch';
     END IF;
 
@@ -3104,8 +3104,8 @@ BEGIN
   -- set_credit_direct_session committed, reuse that exact session_id for the
   -- same payer email instead of minting a second session.
   IF v_link.credit_direct_session_id IS NOT NULL THEN
-    IF v_link.credit_direct_payer_email IS NOT NULL
-       AND v_payer_email IS DISTINCT FROM v_link.credit_direct_payer_email THEN
+    IF v_link.credit_direct_payer_email IS NULL
+       OR v_payer_email IS DISTINCT FROM v_link.credit_direct_payer_email THEN
       RAISE EXCEPTION 'credit_direct_session_owner_mismatch';
     END IF;
     v_session_id := v_link.credit_direct_session_id;

@@ -86,7 +86,7 @@ export function OrderSuccessPayForMeCard({
     const message = buildPayForMeShareMessage({
       linkUrl,
       storeName: CONFIG.MERCHANT_SLUG === 'ogabassey' ? 'Ogabassey' : undefined,
-      amountText: orderNumber ? `order #${orderNumber}` : '',
+      amountText: '',
     });
     try {
       await Share.share({ message, url: linkUrl });

@@ -160,8 +160,10 @@ export function buildPayForMeShareMessage({
   const requesterClause = requesterName?.trim()
     ? `${formatPayForMeRequesterDisplayName(requesterName)} requested`
     : 'I requested';
+  const cleanAmount = amountText?.trim();
+  const amountClause = cleanAmount ? `paying ${cleanAmount} for` : 'paying for';
   const lines = [
-    `${greeting}${requesterClause} your help paying ${amountText} for an order${storeClause}.`,
+    `${greeting}${requesterClause} your help ${amountClause} an order${storeClause}.`,
   ];
   const cleanNote = note?.trim();
   if (cleanNote) {

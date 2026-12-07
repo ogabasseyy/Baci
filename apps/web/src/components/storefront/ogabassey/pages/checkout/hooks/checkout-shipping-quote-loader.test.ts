@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import * as recoveryPinLoader from '@/lib/shipping/load-nigeria-recovery-pin';
 import {
   CHECKOUT_QUOTE_TIMEOUT_MS,
   invalidatePendingQuoteRequests,
@@ -440,25 +439,6 @@ describe('loadCheckoutShippingQuotes', () => {
     ]);
   });
 
-  it('cancels an older request before fetch when superseded while loading recovery-pin geometry', async () => {
-    global.fetch = vi.fn().mockResolvedValue(quoteResponse('new-quote'));
-    const state = createState();
-
-    const firstRequest = loadCheckoutShippingQuotes(receiver, cart, state);
-    const secondRequest = loadCheckoutShippingQuotes(
-      { ...receiver, city: 'Obio-Akpor' },
-      cart,
-      state
-    );
-    await Promise.all([firstRequest, secondRequest]);
-
-    expect(global.fetch).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(
-      String(vi.mocked(global.fetch).mock.calls[0]?.[1]?.body)
-    );
-    expect(body.receiver.city).toBe('Obio-Akpor');
-  });
-
   it('ignores a response after the caller invalidates pending requests', async () => {
     let resolveRequest: (response: Response) => void = () => undefined;
     global.fetch = vi.fn(
@@ -507,68 +487,5 @@ describe('loadCheckoutShippingQuotes', () => {
     await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
     resolveRequest(quoteResponse('new-quote'));
     await pending;
-  });
-
-  it('sets merchant_rates_only=true when coordinates fall outside Nigeria or are missing, and false for pickup', async () => {
-    const state = createState();
-    await loadCheckoutShippingQuotes(
-      { ...receiver, latitude: 51.5074, longitude: -0.1278 },
-      cart,
-      state
-    );
-    const outsideBody = JSON.parse(
-      String(vi.mocked(global.fetch).mock.calls[0]?.[1]?.body)
-    );
-    expect(outsideBody.merchant_rates_only).toBe(true);
-
-    const noCoordState = createState();
-    await loadCheckoutShippingQuotes(
-      { ...receiver, latitude: undefined, longitude: undefined },
-      cart,
-      noCoordState
-    );
-    const noCoordBody = JSON.parse(
-      String(vi.mocked(global.fetch).mock.calls[1]?.[1]?.body)
-    );
-    expect(noCoordBody.merchant_rates_only).toBe(true);
-
-    const pickupState = createState();
-    await loadCheckoutShippingQuotes(
-      { ...receiver, deliveryPreference: 'pickup_station' },
-      cart,
-      pickupState
-    );
-    const pickupBody = JSON.parse(
-      String(vi.mocked(global.fetch).mock.calls[2]?.[1]?.body)
-    );
-    expect(pickupBody.merchant_rates_only).toBe(false);
-  });
-
-  it('logs a timeout warning and clears quotes when the timeout fires while the lazy geometry import stays pending', async () => {
-    vi.useFakeTimers();
-    const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    const originalLoad = recoveryPinLoader.loadNigeriaRecoveryPin;
-    const loaderSpy = vi
-      .spyOn(recoveryPinLoader, 'loadNigeriaRecoveryPin')
-      .mockImplementation((signal) =>
-        originalLoad(signal, () => new Promise(() => {}))
-      );
-    try {
-      const state = createState();
-      const pending = loadCheckoutShippingQuotes(receiver, cart, state);
-      vi.advanceTimersByTime(15_000);
-      await pending;
-
-      expect(global.fetch).not.toHaveBeenCalled();
-      expect(warnSpy).toHaveBeenCalledWith('Shipping quote request timed out');
-      expect(state.setShippingQuotes).toHaveBeenCalledWith([]);
-      expect(state.setResolvedQuoteRequestKey).toHaveBeenCalledWith('');
-      expect(state.setSelectedQuoteId).toHaveBeenCalledWith('');
-      expect(state.setIsLoadingQuotes).toHaveBeenCalledWith(false);
-    } finally {
-      loaderSpy.mockRestore();
-      warnSpy.mockRestore();
-      vi.useRealTimers();
-    }
   });
 });

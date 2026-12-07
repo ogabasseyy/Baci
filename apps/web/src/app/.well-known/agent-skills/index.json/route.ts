@@ -1,16 +1,37 @@
 import { NextResponse } from 'next/server';
 import {
   AGENT_READINESS_CACHE_CONTROL,
-  BACI_AGENT_SKILL_DESCRIPTION,
+  type AgentSkillOptions,
   BACI_AGENT_SKILL_PATH,
+  buildAgentSkillDescription,
 } from '@/config/agent-readiness';
 import { buildAgentSkillDigest } from '@/config/agent-skill-digest';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
+import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
-export function GET(request: Request): NextResponse {
-  const skillMarkdownDigest = buildAgentSkillDigest(
-    buildRequestBaseUrl(request)
-  );
+export async function GET(request: Request): Promise<NextResponse> {
+  const baseUrl = buildRequestBaseUrl(request);
+  const { merchant, isOgabasseyHost } =
+    await resolveStorefrontAgentMerchant(request);
+  const storeName =
+    merchant?.business_name?.trim() ||
+    (isOgabasseyHost ? 'Ogabassey' : undefined);
+  const repairsEnabled = merchant
+    ? merchant.template_id === OGABASSEY_TEMPLATE_ID ||
+      isRepairsCatalogEnabled({
+        businessType: merchant.business_type,
+        repairsCatalogEnabled:
+          merchant.feature_settings?.repairs_catalog_enabled,
+      })
+    : true;
+  const skillOptions: AgentSkillOptions = {
+    isOgabassey: isOgabasseyHost,
+    repairsEnabled,
+    storeName,
+  };
+  const skillMarkdownDigest = buildAgentSkillDigest(baseUrl, skillOptions);
 
   return NextResponse.json(
     {
@@ -19,7 +40,7 @@ export function GET(request: Request): NextResponse {
         {
           name: 'baci-storefront',
           type: 'skill-md',
-          description: BACI_AGENT_SKILL_DESCRIPTION,
+          description: buildAgentSkillDescription(storeName),
           url: BACI_AGENT_SKILL_PATH,
           digest: `sha256:${skillMarkdownDigest}`,
         },

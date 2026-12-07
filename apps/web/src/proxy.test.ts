@@ -2615,7 +2615,9 @@ describe('Middleware Proxy', () => {
     expect(
       res.headers.get('x-middleware-request-x-baci-metadata-cache-bucket')
     ).toBe('streaming');
-    expect(res.headers.get('Vary')).toBe('x-baci-metadata-cache-bucket');
+    expect(res.headers.get('Vary')).toBe(
+      'x-baci-metadata-cache-bucket, Accept'
+    );
   });
 
   it('separates empty user-agent streamed shells from browser metadata buckets', async () => {
@@ -2657,7 +2659,9 @@ describe('Middleware Proxy', () => {
     expect(
       rewriteUrl.searchParams.get(STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM)
     ).toBe('metadata-blocking');
-    expect(res.headers.get('Vary')).toBe('x-baci-metadata-cache-bucket');
+    expect(res.headers.get('Vary')).toBe(
+      'x-baci-metadata-cache-bucket, Accept'
+    );
   });
 
   it('puts Next PPR DOM bots in the metadata-blocking cache bucket', async () => {
@@ -2672,7 +2676,9 @@ describe('Middleware Proxy', () => {
     expect(
       res.headers.get('x-middleware-request-x-baci-metadata-cache-bucket')
     ).toBe('metadata-blocking');
-    expect(res.headers.get('Vary')).toBe('x-baci-metadata-cache-bucket');
+    expect(res.headers.get('Vary')).toBe(
+      'x-baci-metadata-cache-bucket, Accept'
+    );
   });
 
   it('forwards an HTML-limited annotated user-agent for blocking bots Next would render as humans', async () => {
@@ -2747,7 +2753,9 @@ describe('Middleware Proxy', () => {
     expect(
       res.headers.get('x-middleware-request-x-baci-metadata-cache-bucket')
     ).toBe('metadata-blocking');
-    expect(res.headers.get('Vary')).toBe('x-baci-metadata-cache-bucket');
+    expect(res.headers.get('Vary')).toBe(
+      'x-baci-metadata-cache-bucket, Accept'
+    );
   });
 
   it('applies streaming cache partitioning to merchant subdomain browsers', async () => {
@@ -2771,7 +2779,9 @@ describe('Middleware Proxy', () => {
     expect(
       rewriteUrl.searchParams.get(STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM)
     ).toBe('streaming');
-    expect(res.headers.get('Vary')).toBe('x-baci-metadata-cache-bucket');
+    expect(res.headers.get('Vary')).toBe(
+      'x-baci-metadata-cache-bucket, Accept'
+    );
   });
 
   it('applies hidden streaming cache partitioning to root-domain PDP browser routes', async () => {
@@ -2799,7 +2809,9 @@ describe('Middleware Proxy', () => {
     expect(
       res.headers.get('x-middleware-request-x-baci-metadata-cache-bucket')
     ).toBe('streaming');
-    expect(res.headers.get('Vary')).toBe('x-baci-metadata-cache-bucket');
+    expect(res.headers.get('Vary')).toBe(
+      'x-baci-metadata-cache-bucket, Accept'
+    );
   });
 
   it.each([
@@ -3001,7 +3013,9 @@ describe('Middleware Proxy', () => {
     expect(
       res.headers.get('x-middleware-request-x-baci-metadata-cache-bucket')
     ).toBe(expectedBucket);
-    expect(res.headers.get('Vary')).toBe('x-baci-metadata-cache-bucket');
+    expect(res.headers.get('Vary')).toBe(
+      'x-baci-metadata-cache-bucket, Accept'
+    );
   });
 
   it.each([
@@ -4942,5 +4956,49 @@ describe('blog subdomain migration redirects', () => {
     expect(res.headers.get('location')).toBe(
       'https://ogabassey.com/blog/2024/03'
     );
+  });
+
+  it('negotiates Accept: text/markdown on custom domains to the route markdown mirror with Vary: Accept', async () => {
+    const req = new NextRequest('https://ogabassey.com/faq', {
+      headers: {
+        host: 'ogabassey.com',
+        accept: 'text/markdown, text/html;q=0.9',
+      },
+    });
+
+    const res = await proxy(req);
+
+    expect(res.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey.com/faq'
+    );
+    expect(res.headers.get('Vary')).toContain('Accept');
+  });
+
+  it('passes through /.well-known/mcp on custom domains for MCP discovery', async () => {
+    const req = new NextRequest('https://ogabassey.com/.well-known/mcp', {
+      headers: {
+        host: 'ogabassey.com',
+      },
+    });
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('x-middleware-rewrite')).toBeNull();
+  });
+
+  it('returns 404 markdown with Vary: Accept for non-storefront platform paths negotiating text/markdown', async () => {
+    const req = new NextRequest('https://usebaci.com/not_a_valid_slug', {
+      headers: {
+        host: 'usebaci.com',
+        accept: 'text/markdown',
+      },
+    });
+
+    const res = await proxy(req);
+
+    expect(res.status).toBe(404);
+    expect(res.headers.get('content-type')).toContain('text/markdown');
+    expect(res.headers.get('Vary')).toContain('Accept');
   });
 });

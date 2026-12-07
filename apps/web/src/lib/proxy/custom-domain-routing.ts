@@ -8,6 +8,7 @@ import { runCustomDomainApiRouting } from '@/lib/proxy/custom-domain-api-routing
 import type { CustomDomainContext } from '@/lib/proxy/custom-domain-context';
 import { isLocalhost } from '@/lib/proxy/host';
 import {
+  buildLlmMarkdownRewriteResponse,
   buildMerchantFeedPassThroughResponse,
   buildStorefrontFaviconRewriteResponse,
   buildStorefrontRootSitemapRewriteResponse,
@@ -15,6 +16,7 @@ import {
   STOREFRONT_ROOT_SITEMAP_PATH,
   toLlmApiPath,
 } from '@/lib/proxy/machine-responses';
+import { isMarkdownNegotiableRequest } from '@/lib/proxy/markdown-negotiation';
 import {
   buildProxyRequestHeaders,
   setStorefrontMetadataCacheBucketSearchParam,
@@ -162,7 +164,11 @@ async function runCustomDomainRoutingInternal(
       userAgent
     );
   }
-  if (pathname.endsWith('.md') && domainMerchantSlug) {
+  const negotiatesMarkdown = isMarkdownNegotiableRequest(request, pathname);
+  if (
+    (pathname.endsWith('.md') || negotiatesMarkdown) &&
+    (domainMerchantSlug || negotiatesMarkdown)
+  ) {
     const aliasResponse = await runCustomDomainAliasRouting(
       request,
       pathname,
@@ -170,10 +176,14 @@ async function runCustomDomainRoutingInternal(
     );
     if (aliasResponse) return aliasResponse;
 
-    const url = request.nextUrl.clone();
-    url.pathname = toLlmApiPath(pathname, domainMerchantSlug);
-    return NextResponse.rewrite(url, {
-      request: { headers: customHeaders(request, context) },
+    const headers = customHeaders(request, context);
+    if (domainMerchantSlug) {
+      headers.set('x-merchant-slug', domainMerchantSlug);
+    }
+    return buildLlmMarkdownRewriteResponse({
+      request,
+      targetPathname: toLlmApiPath(pathname, domainMerchantSlug ?? domain),
+      headers,
     });
   }
   let pdpConfirmedLive = false;

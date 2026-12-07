@@ -3,6 +3,13 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mockGetCachedMerchant = vi.fn();
 const mockGetCachedMerchantByDomain = vi.fn();
 const mockLoadFilteredCategoryPageData = vi.fn();
+const mockNotFound = vi.fn(() => {
+  throw new Error('NEXT_NOT_FOUND');
+});
+
+vi.mock('next/navigation', () => ({
+  notFound: () => mockNotFound(),
+}));
 
 vi.mock('@/lib/cached-data', () => ({
   getCachedMerchant: (...args: unknown[]) => mockGetCachedMerchant(...args),
@@ -139,18 +146,45 @@ describe('resolveCategoryPageMetadata', () => {
     });
   });
 
-  it('returns noindex not-found metadata for unsafe category slugs', async () => {
-    const metadata = await resolveCategoryPageMetadata({
-      params: Promise.resolve({
-        slug: 'ogabassey.com',
-        category: 'a'.repeat(300),
-      }),
-      searchParams: Promise.resolve({}),
-    });
+  it('calls notFound() for unsafe category slugs before merchant lookups', async () => {
+    await expect(
+      resolveCategoryPageMetadata({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'a'.repeat(300),
+        }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(metadata.title).toBe('Category not found');
-    expect(metadata.robots).toEqual({ index: false, follow: true });
+    expect(mockNotFound).toHaveBeenCalledOnce();
     expect(mockGetCachedMerchant).not.toHaveBeenCalled();
     expect(mockGetCachedMerchantByDomain).not.toHaveBeenCalled();
+  });
+
+  it('calls notFound() for unknown category slugs with no products', async () => {
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+    mockLoadFilteredCategoryPageData.mockResolvedValue({
+      ...activeCategoryResult,
+      data: {
+        ...activeCategoryResult.data,
+        category: null,
+        products: [],
+        productSlots: [],
+        productCount: 0,
+      },
+    });
+
+    await expect(
+      resolveCategoryPageMetadata({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'does-not-exist-category',
+        }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(mockNotFound).toHaveBeenCalledOnce();
   });
 });

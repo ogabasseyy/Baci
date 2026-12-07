@@ -12,10 +12,17 @@ import {
   ROOT_DOMAIN,
 } from '@/lib/proxy/host';
 import {
+  buildLlmMarkdownRewriteResponse,
   buildMerchantFeedPassThroughResponse,
   INDEXNOW_KEY_PATH,
   toLlmApiPath,
 } from '@/lib/proxy/machine-responses';
+import {
+  buildNegotiatedMarkdownNotFoundResponse,
+  isMarkdownNegotiableRequest,
+  PLATFORM_MARKDOWN_ROUTE_PATHS,
+  resolvePlatformMarkdownPath,
+} from '@/lib/proxy/markdown-negotiation';
 import {
   lowercaseStorefrontPathname,
   normalizeCacheSafeStorefrontPathname,
@@ -30,7 +37,7 @@ import {
   isPublicMachineReadablePath,
   matchesMainAppRoute,
 } from '@/lib/proxy/routing-policy';
-import { buildProxyRequestHeaders } from './request-headers';
+import { appendVaryHeader, buildProxyRequestHeaders } from './request-headers';
 
 // Lowercase ASCII without escapes cannot change under either normalizer.
 const STOREFRONT_PATH_CANONICALIZATION_CANDIDATE = /[%A-Z\u0080-\uffff]/;
@@ -92,6 +99,14 @@ export async function runPlatformRoutingStage(
     !pathname.startsWith('/api') &&
     !pathname.startsWith('/_next')
   ) {
+    if (PLATFORM_MARKDOWN_ROUTE_PATHS.has(pathname.toLowerCase())) {
+      const response = NextResponse.next({
+        request: { headers: buildProxyRequestHeaders(request) },
+      });
+      appendVaryHeader(response, 'Accept');
+      return response;
+    }
+
     const segments = pathname.split('/').filter(Boolean);
     if (segments.length >= 1) {
       const slug = segments[0];
@@ -109,12 +124,52 @@ export async function runPlatformRoutingStage(
         );
         if (aliasRedirect) return NextResponse.redirect(aliasRedirect, 302);
       }
-      const mdUrl = request.nextUrl.clone();
-      mdUrl.pathname = toLlmApiPath(rest, slug);
-      return NextResponse.rewrite(mdUrl, {
-        request: { headers: buildProxyRequestHeaders(request) },
+      return buildLlmMarkdownRewriteResponse({
+        request,
+        targetPathname: toLlmApiPath(rest, slug),
+        headers: buildProxyRequestHeaders(request),
       });
     }
+  }
+
+  if (
+    isPlatformHost(hostname) &&
+    isMarkdownNegotiableRequest(request, pathname)
+  ) {
+    const platformMirrorPath = resolvePlatformMarkdownPath(pathname);
+    if (platformMirrorPath) {
+      return buildLlmMarkdownRewriteResponse({
+        request,
+        targetPathname: platformMirrorPath,
+        headers: buildProxyRequestHeaders(request),
+      });
+    }
+
+    const segments = pathname.split('/').filter(Boolean);
+    const slug = segments[0];
+    if (
+      slug &&
+      isValidSubdomain(slug) &&
+      !RESERVED_SUBDOMAINS.has(slug) &&
+      !PLATFORM_ROOT_ROUTE_SEGMENTS.has(slug.toLowerCase())
+    ) {
+      const rest = pathname.slice(`/${slug}`.length) || '/';
+      const aliasRedirect = await resolveRetiredSlugRedirect(
+        slug,
+        rest,
+        request.nextUrl.search,
+        request.method
+      );
+      if (aliasRedirect) return NextResponse.redirect(aliasRedirect, 302);
+
+      return buildLlmMarkdownRewriteResponse({
+        request,
+        targetPathname: toLlmApiPath(rest, slug),
+        headers: buildProxyRequestHeaders(request),
+      });
+    }
+
+    return buildNegotiatedMarkdownNotFoundResponse(request);
   }
 
   return null;
@@ -123,7 +178,8 @@ export async function runPlatformRoutingStage(
 /** Prevents an async boundary on ordinary document and API requests. */
 export function isPlatformSpecialRoutingEligible(
   pathname: string,
-  hostname: string
+  hostname: string,
+  request?: NextRequest
 ): boolean {
   return (
     pathname.startsWith('/.well-known/') ||
@@ -131,7 +187,9 @@ export function isPlatformSpecialRoutingEligible(
     pathname === '/llms.txt' ||
     pathname === '/llms-full.txt' ||
     pathname === INDEXNOW_KEY_PATH ||
-    (isPlatformHost(hostname) && pathname.endsWith('.md'))
+    (isPlatformHost(hostname) &&
+      (pathname.endsWith('.md') ||
+        Boolean(request && isMarkdownNegotiableRequest(request, pathname))))
   );
 }
 

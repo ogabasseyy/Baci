@@ -261,4 +261,56 @@ describe('custom-domain routing', () => {
     expect(runCustomDomainAliasRouting).toHaveBeenCalledTimes(1);
     expect(res.status).toBe(301);
   });
+
+  it('negotiates Accept: text/markdown to route-specific /api/llm mirrors with Vary: Accept', async () => {
+    const context = {
+      domain: 'ogabassey.com',
+      domainMerchantSlug: 'ogabassey',
+      normalizedRequestHost: 'ogabassey.com',
+      requestHostHadWww: false,
+      domainPathSegments: ['smartphones', 'iphone-16'],
+    };
+
+    const pdpRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/smartphones/iphone-16', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/smartphones/iphone-16',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      context
+    );
+    expect(pdpRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey/smartphones/iphone-16'
+    );
+    expect(pdpRes.headers.get('Vary')).toContain('Accept');
+
+    const homeRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: [] }
+    );
+    expect(homeRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey'
+    );
+    expect(homeRes.headers.get('Vary')).toContain('Accept');
+
+    const htmlRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/about', {
+        headers: { accept: 'text/html' },
+      }),
+      '/about',
+      'ogabassey.com',
+      'Mozilla/5.0',
+      { ...context, domainPathSegments: ['about'] }
+    );
+    expect(htmlRes.headers.get('Vary')).toContain('Accept');
+    expect(htmlRes.headers.get('Vary')).toContain(
+      'x-baci-metadata-cache-bucket'
+    );
+  });
 });

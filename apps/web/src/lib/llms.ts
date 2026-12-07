@@ -4,11 +4,20 @@ import {
   PLATFORM_AUTH_LINKS,
   PLATFORM_OPTIONAL_LINKS,
   PLATFORM_PRIMARY_LINKS,
+  STOREFRONT_FEATURE_LINKS,
   STOREFRONT_OPTIONAL_LINKS,
   STOREFRONT_PRIMARY_LINKS,
 } from '@/config/llms-links';
 import { STOREFRONT_AGENT_ROUTES } from '@/config/storefront-agent-routes';
 import { STOREFRONT_FEED_ROUTES } from '@/config/storefront-feed-routes';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import {
+  isOgabasseyAgentHostname,
+  resolveStorefrontAgentMerchant,
+} from '@/lib/agentic/resolve-storefront-agent-merchant';
+import type { CachedMerchant } from '@/lib/cached-data';
+import { sanitizeMarkdownText } from '@/lib/llms-markdown-sanitize';
+import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 
 export type LlmsSurface = 'platform-admin' | 'merchant-storefront';
 
@@ -101,26 +110,163 @@ function buildPlatformLlms(baseUrl: string, full: boolean): string {
   ].join('\n');
 }
 
-function buildStorefrontLlms(baseUrl: string, full: boolean): string {
+function isOgabasseyFallbackRequest(
+  hostname: string,
+  requestHeaders?: Headers
+): boolean {
+  if (isOgabasseyAgentHostname(hostname)) {
+    return true;
+  }
+
+  const headerSlug = requestHeaders
+    ?.get('x-merchant-slug')
+    ?.trim()
+    .toLowerCase();
+  if (headerSlug === 'ogabassey') {
+    return true;
+  }
+
+  const headerDomain = requestHeaders
+    ?.get('x-custom-domain')
+    ?.trim()
+    .toLowerCase();
+  return headerDomain ? isOgabasseyAgentHostname(headerDomain) : false;
+}
+
+function isRepairsEnabledForMerchant(
+  merchant: CachedMerchant | null | undefined,
+  hostname: string,
+  requestHeaders?: Headers
+): boolean {
+  if (merchant) {
+    return (
+      merchant.template_id === OGABASSEY_TEMPLATE_ID ||
+      isRepairsCatalogEnabled({
+        businessType: merchant.business_type,
+        repairsCatalogEnabled:
+          merchant.feature_settings?.repairs_catalog_enabled,
+      })
+    );
+  }
+
+  return isOgabasseyFallbackRequest(hostname, requestHeaders);
+}
+
+function isOgabasseyTemplateUtilityEnabled(
+  merchant: CachedMerchant | null | undefined,
+  hostname: string,
+  requestHeaders?: Headers
+): boolean {
+  if (merchant) {
+    return merchant.template_id === OGABASSEY_TEMPLATE_ID;
+  }
+
+  return isOgabasseyFallbackRequest(hostname, requestHeaders);
+}
+
+function buildStorefrontContactLines(
+  merchant: CachedMerchant | null | undefined
+): string[] {
+  if (!merchant) {
+    return [];
+  }
+
+  const supportEmail = sanitizeMarkdownText(
+    merchant.support_email?.trim() || merchant.email?.trim()
+  );
+  const supportPhone = sanitizeMarkdownText(
+    merchant.support_phone?.trim() || merchant.phone?.trim()
+  );
+  const address = sanitizeMarkdownText(merchant.business_address?.trim());
+
+  const lines = [
+    supportEmail ? `- Support email: ${supportEmail}` : '',
+    supportPhone ? `- Support phone: ${supportPhone}` : '',
+    address ? `- Address: ${address}` : '',
+  ].filter(Boolean);
+
+  return lines.length > 0 ? ['', '## Support & Contact', ...lines] : [];
+}
+
+function buildStorefrontLlms(
+  baseUrl: string,
+  full: boolean,
+  hostname: string,
+  merchant?: CachedMerchant | null,
+  requestHeaders?: Headers
+): string {
+  const storeName =
+    sanitizeMarkdownText(merchant?.business_name?.trim()) ||
+    (isOgabasseyFallbackRequest(hostname, requestHeaders)
+      ? 'Ogabassey'
+      : 'Storefront');
+  const taglineOrDescription = sanitizeMarkdownText(
+    merchant?.site_description?.trim() || merchant?.site_tagline?.trim()
+  );
+  const summaryQuote =
+    taglineOrDescription ||
+    `This domain serves the ${storeName} online storefront. Use it for catalog discovery, product detail understanding, customer policies, and shopping flows.`;
+
+  const repairsEnabled = isRepairsEnabledForMerchant(
+    merchant,
+    hostname,
+    requestHeaders
+  );
+  const ogabasseyUtilitiesEnabled = isOgabasseyTemplateUtilityEnabled(
+    merchant,
+    hostname,
+    requestHeaders
+  );
+  const blogDisabled = merchant?.feature_settings?.blog_enabled === false;
+
+  const primaryLinks: LlmsLink[] = STOREFRONT_PRIMARY_LINKS.filter(
+    (link) => !(blogDisabled && link.path === '/blog')
+  );
+  if (repairsEnabled) {
+    primaryLinks.push(STOREFRONT_FEATURE_LINKS.repairs);
+  }
+  if (ogabasseyUtilitiesEnabled) {
+    primaryLinks.push(
+      STOREFRONT_FEATURE_LINKS.swap,
+      STOREFRONT_FEATURE_LINKS.imeiCheck
+    );
+  }
+
+  const machineReadableLinks = [
+    `- [Agent Commerce Manifest](${baseUrl}${STOREFRONT_AGENT_ROUTES.manifest}): Capabilities, API version, policy links, checkout base URL, and feed URLs`,
+    `- [Agent Trust Readiness](${baseUrl}${STOREFRONT_AGENT_ROUTES.trust}): Catalog parity, policy, support, and verified-image checks for recommendation safety`,
+    `- [OpenAI Product Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.openaiProductFeed}): Public JSONL catalog feed for crawler-friendly product discovery`,
+    `- [Current Agent Product Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.agentProducts}): Current JSONL product feed with structured variant availability`,
+    `- [Google Merchant XML Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.googleMerchantXml}): Public product feed for merchant catalog discovery`,
+    `- [Facebook Catalog XML Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.facebookCatalogXml}): Public Meta Facebook and Instagram catalog feed`,
+    ...(repairsEnabled
+      ? [
+          `- [Agent Repairs Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.agentRepairs}): JSONL feed of bookable device repair services (one line per quote)`,
+          `- [Facebook Repairs Catalog XML Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.facebookRepairsXml}): Public Meta repair-services catalog feed`,
+        ]
+      : []),
+  ];
+
   const details = full
     ? [
-        'This file is domain-specific for a Baci-powered storefront. Use the current host as the canonical storefront origin.',
+        `This file is domain-specific for ${storeName}. Use the current host as the canonical storefront origin.`,
         'The most useful entry points are the homepage, sitemap, category pages, product pages, cart, checkout, order tracking, and policy pages.',
         'Do not trigger live checkout submissions, account mutations, or authenticated customer actions unless the user explicitly asks for them.',
       ]
     : [
-        'This file is domain-specific for a Baci-powered storefront and focuses on public shopping and customer self-service pages.',
+        `This file is domain-specific for ${storeName} and focuses on public shopping and customer self-service pages.`,
       ];
 
   return [
-    '# Baci Storefront',
+    `# ${storeName}`,
     '',
-    '> This domain serves a merchant storefront powered by Baci. The content here is primarily for catalog discovery, product detail understanding, customer policies, and shopping flows.',
+    `> ${summaryQuote}`,
     '',
     ...details,
+    ...buildStorefrontContactLines(merchant),
     '',
     '## Primary',
-    ...formatLinkList(baseUrl, STOREFRONT_PRIMARY_LINKS),
+    ...formatLinkList(baseUrl, primaryLinks),
     '',
     '## Read-Only Guidance',
     '- Safe default reads are the homepage, sitemap, category pages, product pages, blog, and policy pages on the current host.',
@@ -137,14 +283,7 @@ function buildStorefrontLlms(baseUrl: string, full: boolean): string {
     '- `/{category}/best-under/{priceBandSlug}`: Budget-segmented buying guide and product rankings',
     '',
     '## Machine-Readable Commerce',
-    `- [Agent Commerce Manifest](${baseUrl}${STOREFRONT_AGENT_ROUTES.manifest}): Capabilities, API version, policy links, checkout base URL, and feed URLs`,
-    `- [Agent Trust Readiness](${baseUrl}${STOREFRONT_AGENT_ROUTES.trust}): Catalog parity, policy, support, and verified-image checks for recommendation safety`,
-    `- [OpenAI Product Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.openaiProductFeed}): Public JSONL catalog feed for crawler-friendly product discovery`,
-    `- [Current Agent Product Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.agentProducts}): Current JSONL product feed with structured variant availability`,
-    `- [Google Merchant XML Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.googleMerchantXml}): Public product feed for merchant catalog discovery`,
-    `- [Facebook Catalog XML Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.facebookCatalogXml}): Public Meta Facebook and Instagram catalog feed`,
-    `- [Agent Repairs Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.agentRepairs}): JSONL feed of bookable device repair services (one line per quote)`,
-    `- [Facebook Repairs Catalog XML Feed](${baseUrl}${STOREFRONT_FEED_ROUTES.facebookRepairsXml}): Public Meta repair-services catalog feed`,
+    ...machineReadableLinks,
     '',
     '## Guidance',
     `- [Robots](${baseUrl}/robots.txt): Crawl policy for this storefront host`,
@@ -165,7 +304,8 @@ export function buildLlmsText(
   hostname: string,
   origin: string,
   full: boolean,
-  requestHeaders?: Headers
+  requestHeaders?: Headers,
+  merchant?: CachedMerchant | null
 ): string {
   const surface = detectLlmsSurface(
     hostname,
@@ -177,13 +317,13 @@ export function buildLlmsText(
     return buildPlatformLlms(origin, full);
   }
 
-  return buildStorefrontLlms(origin, full);
+  return buildStorefrontLlms(origin, full, hostname, merchant, requestHeaders);
 }
 
-export function createLlmsResponse(
+export async function createLlmsResponse(
   request: Request,
   full: boolean
-): NextResponse {
+): Promise<NextResponse> {
   const url = new URL(request.url);
   const hostHeader =
     request.headers.get('x-forwarded-host')?.split(',')[0]?.trim() ||
@@ -206,16 +346,25 @@ export function createLlmsResponse(
     }
   }
 
+  const surface = detectLlmsSurface(
+    effectiveHostname,
+    process.env.NEXT_PUBLIC_ROOT_DOMAIN || DEFAULT_ROOT_DOMAIN,
+    request.headers
+  );
+
+  const merchant =
+    surface === 'merchant-storefront'
+      ? (await resolveStorefrontAgentMerchant(request)).merchant
+      : null;
+
   const body = buildLlmsText(
     effectiveHostname,
     effectiveOrigin,
     full,
-    request.headers
+    request.headers,
+    merchant
   );
 
-  // HTML routes can negotiate into llms-full.txt through the Accept rewrite.
-  // A shared cache may key by the public URL alone, so that representation
-  // must never populate the same cache entry as the storefront document.
   const negotiatesMarkdown =
     full && (request.headers.get('accept')?.includes('text/markdown') ?? false);
 
@@ -227,7 +376,7 @@ export function createLlmsResponse(
       'Vercel-CDN-Cache-Control': negotiatesMarkdown
         ? 'no-store'
         : VERCEL_CDN_CACHE_CONTROL,
-      ...(full && { Vary: 'Accept' }),
+      Vary: 'Accept',
       ...(negotiatesMarkdown && { 'CDN-Cache-Control': 'no-store' }),
       'X-Robots-Tag': 'noarchive',
     },

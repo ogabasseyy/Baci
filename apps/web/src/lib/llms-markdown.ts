@@ -6,6 +6,7 @@ function createMarkdownResponse(body: string): Response {
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
       'Cache-Control': CACHE_CONTROL,
+      Vary: 'Accept',
       'X-Robots-Tag': 'noarchive',
     },
   });
@@ -21,6 +22,7 @@ export function notFoundMarkdownResponse(message: string): Response {
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
       'Cache-Control': 'public, max-age=60, s-maxage=60',
+      Vary: 'Accept',
       'X-Robots-Tag': 'noindex, noarchive',
     },
   });
@@ -50,6 +52,7 @@ export function unavailableMarkdownResponse(message: string): Response {
       'Content-Type': 'text/markdown; charset=utf-8',
       'Cache-Control': 'no-store',
       'Retry-After': '60',
+      Vary: 'Accept',
       'X-Robots-Tag': 'noarchive',
     },
   });

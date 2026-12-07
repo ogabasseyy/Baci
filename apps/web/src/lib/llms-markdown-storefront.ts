@@ -1,3 +1,4 @@
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { sanitizeMarkdownText } from '@/lib/llms-markdown-sanitize';
 import {
@@ -17,6 +18,37 @@ import type { MerchantAboutPage } from '@/types/about-page';
 
 const MAX_PRODUCTS_IN_CATEGORY_MARKDOWN = 24;
 
+const OGABASSEY_TEMPLATE_ABOUT_FALLBACK = {
+  story:
+    'Your premier destination for high-quality new and pre-owned gadgets. Bridging the digital divide, one device at a time.',
+  mission:
+    'We make it easier to afford the technology you need to learn, create and earn. Premium pre-owned smartphones, laptops and gadgets cost less to get started with. You can also save toward a device or spread payments over time.',
+  vision:
+    'We want more people to get online and take part in the digital economy. Repairs and trade-ins keep devices in use longer and help reduce electronic waste. Digital receipts help us use less paper along the way.',
+  address: 'Lagos, Nigeria',
+  values: [
+    'Quality First: Every device is rigorously tested to ensure it meets our premium standards.',
+    'Customer Obsession: From pre-sales to after-support, we are with you every step.',
+    'Accessibility: Competitive pricing and flexible swap options for modern technology.',
+  ],
+} as const;
+
+function resolvePublicSupportEmail(
+  merchant: Pick<CachedMerchant, 'support_email' | 'email'>
+): string {
+  return sanitizeMarkdownText(
+    merchant.support_email?.trim() || merchant.email?.trim()
+  );
+}
+
+function resolvePublicSupportPhone(
+  merchant: Pick<CachedMerchant, 'support_phone' | 'phone'>
+): string {
+  return sanitizeMarkdownText(
+    merchant.support_phone?.trim() || merchant.phone?.trim()
+  );
+}
+
 function buildMerchantIntro(
   merchant: StorefrontFaqSource,
   origin: string
@@ -25,8 +57,8 @@ function buildMerchantIntro(
     merchant.site_description ||
     merchant.site_tagline ||
     `Storefront for ${merchant.business_name}.`;
-  const phone = sanitizeMarkdownText(merchant.phone);
-  const email = sanitizeMarkdownText(merchant.email);
+  const phone = resolvePublicSupportPhone(merchant);
+  const email = resolvePublicSupportEmail(merchant);
 
   return [
     `# ${sanitizeMarkdownText(merchant.business_name)}`,
@@ -72,7 +104,9 @@ export function buildStorefrontHomeMarkdown(
     merchant.pages?.about || merchant.about_page
       ? `- ${normalizedOrigin}/about`
       : '',
-    merchant.pages?.contact || merchant.email || merchant.phone
+    merchant.pages?.contact ||
+    resolvePublicSupportEmail(merchant) ||
+    resolvePublicSupportPhone(merchant)
       ? `- ${normalizedOrigin}/contact`
       : '',
     getStorefrontFaqItems(merchant).length > 0
@@ -107,29 +141,61 @@ export function buildStorefrontAboutMarkdown(
 ): string {
   const normalizedOrigin = normalizeOrigin(origin);
   const aboutPage: Partial<MerchantAboutPage> = merchant.about_page || {};
-  const values =
+  const isOgabassey =
+    merchant.slug === 'ogabassey' ||
+    merchant.template_id === OGABASSEY_TEMPLATE_ID;
+  const isOgabasseySlug = merchant.slug === 'ogabassey';
+
+  const story =
+    aboutPage.story?.trim() ||
+    merchant.pages?.about?.trim() ||
+    (isOgabassey ? OGABASSEY_TEMPLATE_ABOUT_FALLBACK.story : '') ||
+    merchant.site_description?.trim() ||
+    merchant.site_tagline?.trim() ||
+    `About ${merchant.business_name}`;
+
+  const mission =
+    aboutPage.mission?.trim() ||
+    (isOgabasseySlug ? OGABASSEY_TEMPLATE_ABOUT_FALLBACK.mission : '');
+
+  const vision =
+    aboutPage.vision?.trim() ||
+    (isOgabasseySlug ? OGABASSEY_TEMPLATE_ABOUT_FALLBACK.vision : '');
+
+  const address =
+    merchant.business_address?.trim() ||
+    (isOgabassey ? OGABASSEY_TEMPLATE_ABOUT_FALLBACK.address : '');
+
+  const rawValues =
     aboutPage.values && aboutPage.values.length > 0
-      ? aboutPage.values.map((value) => `- ${sanitizeMarkdownText(value)}`)
-      : [];
+      ? aboutPage.values
+      : isOgabassey
+        ? [...OGABASSEY_TEMPLATE_ABOUT_FALLBACK.values]
+        : [];
+  const values = rawValues.map((value) => `- ${sanitizeMarkdownText(value)}`);
+
+  const factLines = [
+    address ? `- Location: ${sanitizeMarkdownText(address)}` : '',
+    aboutPage.founded_year
+      ? `- Founded: ${sanitizeMarkdownText(String(aboutPage.founded_year))}`
+      : '',
+    merchant.legal_entity_name?.trim()
+      ? `- Legal entity: ${sanitizeMarkdownText(merchant.legal_entity_name)}`
+      : '',
+  ].filter(Boolean);
 
   return [
     ...buildMerchantIntro(merchant, normalizedOrigin),
     '# About',
     '',
-    sanitizeMarkdownText(
-      aboutPage.story ||
-        merchant.pages?.about ||
-        `About ${merchant.business_name}`
-    ),
+    sanitizeMarkdownText(story),
     '',
-    aboutPage.mission
-      ? `## Mission\n${sanitizeMarkdownText(aboutPage.mission)}\n`
-      : '',
-    aboutPage.vision
-      ? `## Vision\n${sanitizeMarkdownText(aboutPage.vision)}\n`
-      : '',
+    mission ? `## Mission\n${sanitizeMarkdownText(mission)}\n` : '',
+    vision ? `## Vision\n${sanitizeMarkdownText(vision)}\n` : '',
     values.length > 0 ? '## Values' : '',
     ...values,
+    factLines.length > 0 ? '\n## Store Facts' : '',
+    ...factLines,
     '',
   ]
     .filter(Boolean)
@@ -141,8 +207,8 @@ export function buildStorefrontContactMarkdown(
   origin: string
 ): string {
   const normalizedOrigin = normalizeOrigin(origin);
-  const phone = sanitizeMarkdownText(merchant.phone);
-  const email = sanitizeMarkdownText(merchant.email);
+  const phone = resolvePublicSupportPhone(merchant);
+  const email = resolvePublicSupportEmail(merchant);
   const address = sanitizeMarkdownText(merchant.business_address);
 
   return [

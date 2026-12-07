@@ -3,7 +3,9 @@ import { GET } from './route';
 
 describe('GET /llms-full.txt', () => {
   it('returns expanded platform guidance', async () => {
-    const response = GET(new Request('https://usebaci.com/llms-full.txt'));
+    const response = await GET(
+      new Request('https://usebaci.com/llms-full.txt')
+    );
     const body = await response.text();
 
     expect(body).toContain('# Baci Admin');
@@ -14,8 +16,8 @@ describe('GET /llms-full.txt', () => {
     expect(response.headers.get('vary')).toBe('Accept');
   });
 
-  it('keeps negotiated Markdown out of the public page cache', () => {
-    const response = GET(
+  it('keeps negotiated Markdown out of the public page cache', async () => {
+    const response = await GET(
       new Request('https://ogabassey.com/', {
         headers: { accept: 'text/html, text/markdown' },
       })
@@ -27,7 +29,7 @@ describe('GET /llms-full.txt', () => {
   });
 
   it('returns expanded storefront guidance', async () => {
-    const response = GET(
+    const response = await GET(
       new Request('https://ogabassey.com/llms-full.txt', {
         headers: {
           'x-custom-domain': 'ogabassey.com',
@@ -36,7 +38,7 @@ describe('GET /llms-full.txt', () => {
     );
     const body = await response.text();
 
-    expect(body).toContain('# Baci Storefront');
+    expect(body).toContain('# Ogabassey');
     expect(body).toContain('Do not trigger live checkout submissions');
     expect(body).toContain('Use the current host as canonical');
     expect(body).toContain('/faq.md');

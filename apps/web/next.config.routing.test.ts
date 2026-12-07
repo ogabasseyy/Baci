@@ -50,7 +50,7 @@ describe('next.config rewrites and redirects', () => {
     vi.unstubAllEnvs();
   });
 
-  it('rewrites agent-readable homepage and robots probes to machine endpoints', async () => {
+  it('rewrites robots probes without a catch-all Accept: text/markdown -> /llms-full.txt rewrite', async () => {
     expect(typeof nextConfig.rewrites).toBe('function');
     const rewrites = await nextConfig.rewrites();
     expectStructuredRewrites(rewrites);
@@ -75,29 +75,6 @@ describe('next.config rewrites and redirects', () => {
           destination: RELEASE_ASSET_REWRITE_DESTINATION,
         },
         {
-          source: '/',
-          has: [
-            {
-              type: 'header',
-              key: 'accept',
-              value: '(?<accept>.*text/markdown.*)',
-            },
-          ],
-          destination: '/llms-full.txt',
-        },
-        {
-          source:
-            '/:storefrontIdentifier((?!(?:auth\\.md|openapi\\.json|agent-commerce\\.json|agent-trust\\.json|llms\\.txt|llms-full\\.txt|robots\\.txt|api|_next|\\.well-known)(?:$|/)).+)',
-          has: [
-            {
-              type: 'header',
-              key: 'accept',
-              value: '(?<accept>.*text/markdown.*)',
-            },
-          ],
-          destination: '/llms-full.txt',
-        },
-        {
           source: '/robots.txt',
           destination: '/api/robots',
         },
@@ -105,11 +82,7 @@ describe('next.config rewrites and redirects', () => {
     );
 
     expect(
-      beforeFiles.some(
-        (rewrite) =>
-          rewrite.source === '/:storefrontIdentifier' &&
-          rewrite.destination === '/llms-full.txt'
-      )
+      beforeFiles.some((rewrite) => rewrite.destination === '/llms-full.txt')
     ).toBe(false);
   });
 
@@ -157,7 +130,7 @@ describe('next.config rewrites and redirects', () => {
     expect(varyValues).not.toContain('User-Agent');
   });
 
-  it('partitions HTML document cache by the normalized metadata bucket header', async () => {
+  it('partitions HTML document cache by the normalized metadata bucket header and Accept', async () => {
     expect(typeof nextConfig.headers).toBe('function');
     const headers = await nextConfig.headers();
 
@@ -171,6 +144,7 @@ describe('next.config rewrites and redirects', () => {
               key: 'Vary',
               value: [
                 STOREFRONT_METADATA_CACHE_BUCKET_HEADER,
+                'Accept',
                 'rsc',
                 'next-router-state-tree',
                 'next-router-prefetch',

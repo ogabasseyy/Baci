@@ -9,6 +9,7 @@ import {
   buildProductMarkdown,
   buildStorefrontFaqMarkdown,
   buildStorefrontHomeMarkdown,
+  markdownResponse,
   notFoundMarkdownResponse,
   unavailableMarkdownResponse,
 } from './llms-markdown';
@@ -26,13 +27,25 @@ describe('markdown failure responses', () => {
     // Never cache the failure, and tell the crawler when to come back.
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(response.headers.get('Retry-After')).toBe('60');
+    expect(response.headers.get('Vary')).toBe('Accept');
   });
 
-  it('keeps noindex on a genuine 404 (not a retryable failure)', () => {
+  it('keeps noindex and Vary: Accept on a genuine 404 (not a retryable failure)', () => {
     const response = notFoundMarkdownResponse('# Not Found\n');
 
     expect(response.status).toBe(404);
     expect(response.headers.get('X-Robots-Tag')).toMatch(/noindex/i);
+    expect(response.headers.get('Vary')).toBe('Accept');
+  });
+
+  it('emits Vary: Accept on successful markdown responses', () => {
+    const response = markdownResponse('# Home\n');
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe(
+      'text/markdown; charset=utf-8'
+    );
+    expect(response.headers.get('Vary')).toBe('Accept');
   });
 });
 

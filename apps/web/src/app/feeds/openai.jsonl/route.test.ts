@@ -79,6 +79,9 @@ describe('GET /feeds/openai.jsonl', () => {
     expect(response.headers.get('vercel-cdn-cache-control')).toBe(
       'public, s-maxage=300, stale-while-revalidate=3600'
     );
+    expect(response.headers.get('ratelimit-limit')).toBe('100');
+    expect(response.headers.get('ratelimit-remaining')).toBe('99');
+    expect(response.headers.get('ratelimit-reset')).toBe('60');
     expect(mockResolveStorefrontMerchantFromRequest).toHaveBeenCalledWith(
       expect.objectContaining({
         rootDomain: 'usebaci.com',

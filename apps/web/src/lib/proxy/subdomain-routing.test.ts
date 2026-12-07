@@ -146,4 +146,20 @@ describe('subdomain routing', () => {
       )
     ).resolves.toBeNull();
   });
+
+  it('negotiates Accept: text/markdown on merchant subdomains with Vary: Accept', async () => {
+    const response = await runSubdomainRouting(
+      new NextRequest('https://shop.usebaci.com/faq', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/faq',
+      'shop.usebaci.com',
+      'is-agentic/1.0',
+      'shop'
+    );
+    expect(response?.headers.get('x-middleware-rewrite')).toBe(
+      'https://shop.usebaci.com/api/llm/shop/faq'
+    );
+    expect(response?.headers.get('Vary')).toContain('Accept');
+  });
 });

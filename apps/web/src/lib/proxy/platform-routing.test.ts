@@ -84,4 +84,55 @@ describe('platform routing stages', () => {
       )
     ).toBeNull();
   });
+
+  it('negotiates Accept: text/markdown on platform hosts and 404s unknown platform paths', async () => {
+    const homeRequest = new NextRequest('https://usebaci.com/', {
+      headers: { accept: 'text/markdown' },
+    });
+    expect(
+      isPlatformSpecialRoutingEligible('/', 'usebaci.com', homeRequest)
+    ).toBe(true);
+    const homeResponse = await runPlatformRoutingStage(
+      homeRequest,
+      '/',
+      'usebaci.com',
+      'is-agentic/1.0'
+    );
+    expect(homeResponse?.headers.get('x-middleware-rewrite')).toBe(
+      'https://usebaci.com/index.html.md'
+    );
+    expect(homeResponse?.headers.get('Vary')).toContain('Accept');
+
+    const storefrontRequest = new NextRequest('https://usebaci.com/acme/faq', {
+      headers: { accept: 'text/markdown' },
+    });
+    const storefrontResponse = await runPlatformRoutingStage(
+      storefrontRequest,
+      '/acme/faq',
+      'usebaci.com',
+      'is-agentic/1.0'
+    );
+    expect(storefrontResponse?.headers.get('x-middleware-rewrite')).toBe(
+      'https://usebaci.com/api/llm/acme/faq'
+    );
+    expect(storefrontResponse?.headers.get('Vary')).toContain('Accept');
+
+    const missingPlatformRequest = new NextRequest(
+      'https://usebaci.com/about/nonexistent',
+      {
+        headers: { accept: 'text/markdown' },
+      }
+    );
+    const missingResponse = await runPlatformRoutingStage(
+      missingPlatformRequest,
+      '/about/nonexistent',
+      'usebaci.com',
+      'is-agentic/1.0'
+    );
+    expect(missingResponse?.status).toBe(404);
+    expect(missingResponse?.headers.get('Content-Type')).toBe(
+      'text/markdown; charset=utf-8'
+    );
+    expect(missingResponse?.headers.get('Vary')).toContain('Accept');
+  });
 });

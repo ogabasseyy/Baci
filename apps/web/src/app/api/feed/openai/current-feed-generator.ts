@@ -20,6 +20,10 @@ function isString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
+function normalizeFeedPrice(price: number, currency: string): number {
+  return currency === 'NGN' ? Math.round(price) : price;
+}
+
 function getOpenAIFeedImageUrls(
   product: Product,
   imageManifest: ImageManifestMap
@@ -89,15 +93,20 @@ function buildCurrentFeedVariants(
   productAvailability: ReturnType<typeof getStorefrontAgentAvailability>
 ): CurrentOpenAIFeedItem['variants'] {
   if (!product.variants?.length) {
+    const amount = normalizeFeedPrice(product.price, currency);
+    const listAmount =
+      product.compare_at_price && product.compare_at_price > product.price
+        ? normalizeFeedPrice(product.compare_at_price, currency)
+        : undefined;
     return [
       {
         id: product.sku || product.id,
         title: product.name,
         url,
-        price: { amount: product.price, currency },
+        price: { amount, currency },
         list_price:
-          product.compare_at_price && product.compare_at_price > product.price
-            ? { amount: product.compare_at_price, currency }
+          listAmount && listAmount > amount
+            ? { amount: listAmount, currency }
             : undefined,
         availability: {
           available: productAvailability.is_purchasable,
@@ -116,10 +125,16 @@ function buildCurrentFeedVariants(
   }
 
   return product.variants.flatMap((variant) => {
-    const price = variant.price_override ?? product.price;
-    if (price <= 0) {
+    const rawPrice = variant.price_override ?? product.price;
+    if (rawPrice <= 0) {
       return [];
     }
+
+    const price = normalizeFeedPrice(rawPrice, currency);
+    const listAmount =
+      product.compare_at_price && product.compare_at_price > rawPrice
+        ? normalizeFeedPrice(product.compare_at_price, currency)
+        : undefined;
 
     const availability = getStorefrontAgentAvailability({
       manage_stock: coerceStorefrontManageStock(product.manage_stock),
@@ -133,8 +148,8 @@ function buildCurrentFeedVariants(
         url,
         price: { amount: price, currency },
         list_price:
-          product.compare_at_price && product.compare_at_price > price
-            ? { amount: product.compare_at_price, currency }
+          listAmount && listAmount > price
+            ? { amount: listAmount, currency }
             : undefined,
         availability: {
           available: availability.is_purchasable,
@@ -171,41 +186,52 @@ export function generateCurrentOpenAIProductFeed(
 ): string[] {
   const currency = resolveMerchantCurrencyConfig(merchant).code;
 
-  return products
-    .filter((product) => {
-      if (!product.name || product.name.trim().length === 0) {
-        return false;
-      }
+  const inStockLines: string[] = [];
+  const outOfStockLines: string[] = [];
 
-      return hasCurrentFeedOffer(product);
-    })
-    .map((product) => {
-      const url = buildAgentProductUrl({ baseUrl, product });
-      const availability = getStorefrontAgentAvailability({
-        manage_stock: coerceStorefrontManageStock(product.manage_stock),
-        stock: product.stock,
-        stock_quantity: product.stock_quantity,
-      });
-      const imageUrls = getOpenAIFeedImageUrls(product, imageManifest);
+  for (const product of products) {
+    if (!product.name || product.name.trim().length === 0) {
+      continue;
+    }
 
-      const item: CurrentOpenAIFeedItem = {
-        id: product.id,
-        title: product.name,
-        description: {
-          plain: stripHtmlTags(product.description || '')
-            .trim()
-            .slice(0, PRODUCT_DESCRIPTION_MAX_LENGTH),
-        },
-        url,
-        media: imageUrls.map((url) => ({ type: 'image', url })),
-        variants: buildCurrentFeedVariants(
-          product,
-          url,
-          currency,
-          availability
-        ),
-      };
+    if (!hasCurrentFeedOffer(product)) {
+      continue;
+    }
 
-      return JSON.stringify(item);
+    const url = buildAgentProductUrl({ baseUrl, product });
+    const availability = getStorefrontAgentAvailability({
+      manage_stock: coerceStorefrontManageStock(product.manage_stock),
+      stock: product.stock,
+      stock_quantity: product.stock_quantity,
     });
+    const imageUrls = getOpenAIFeedImageUrls(product, imageManifest);
+    const variants = buildCurrentFeedVariants(
+      product,
+      url,
+      currency,
+      availability
+    );
+
+    const item: CurrentOpenAIFeedItem = {
+      id: product.id,
+      title: product.name,
+      description: {
+        plain: stripHtmlTags(product.description || '')
+          .trim()
+          .slice(0, PRODUCT_DESCRIPTION_MAX_LENGTH),
+      },
+      url,
+      media: imageUrls.map((imageUrl) => ({ type: 'image', url: imageUrl })),
+      variants,
+    };
+
+    const line = JSON.stringify(item);
+    if (variants.some((variant) => variant.availability.available)) {
+      inStockLines.push(line);
+    } else {
+      outOfStockLines.push(line);
+    }
+  }
+
+  return [...inStockLines, ...outOfStockLines];
 }

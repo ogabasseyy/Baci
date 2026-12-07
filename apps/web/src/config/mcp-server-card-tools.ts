@@ -51,160 +51,214 @@ const READ_ONLY_TOOL_ANNOTATIONS = {
   readOnlyHint: true,
 } as const;
 
-export const PUBLIC_MCP_TOOLS = [
-  {
-    name: 'render_ogabassey_catalog',
-    title: 'Show Ogabassey Product Catalog',
-    description: MCP_CATALOG_RENDER_DESCRIPTION,
-    inputSchema: z.toJSONSchema(mcpCatalogRenderInputSchema, {
-      target: 'draft-7',
-      io: 'input',
-    }),
-    annotations: READ_ONLY_TOOL_ANNOTATIONS,
-  },
-  {
-    name: 'search_products',
-    title: 'Search Products',
-    description: MCP_SEARCH_PRODUCTS_DESCRIPTION,
-    inputSchema: {
-      $schema: DRAFT_07_SCHEMA,
-      type: 'object',
-      properties: {
-        intent: SEARCH_PRODUCTS_INTENT_SCHEMA,
-        query: {
-          description: 'Search query (product name, brand, or keywords)',
-          type: 'string',
-          maxLength: 100,
+function replaceOgabasseyInValue(value: unknown, storeName: string): unknown {
+  if (typeof value === 'string') {
+    return value
+      .replaceAll('render_ogabassey_catalog', 'render_storefront_catalog')
+      .replaceAll('update_ogabassey_guest_cart', 'update_storefront_guest_cart')
+      .replace(/\bOgabassey\b/gi, storeName);
+  }
+  if (Array.isArray(value)) {
+    return value.map((item) => replaceOgabasseyInValue(item, storeName));
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [
+        key,
+        replaceOgabasseyInValue(entry, storeName),
+      ])
+    );
+  }
+  return value;
+}
+
+export interface BuildPublicMcpToolsOptions {
+  isOgabassey?: boolean;
+  storeName?: string;
+}
+
+export function buildPublicMcpTools(options: BuildPublicMcpToolsOptions = {}) {
+  const isOgabassey = options.isOgabassey ?? true;
+  const storeName =
+    options.storeName?.trim() || (isOgabassey ? 'Ogabassey' : 'storefront');
+  const displayStoreName =
+    options.storeName?.trim() || (isOgabassey ? 'Ogabassey' : 'Storefront');
+  const articlePrefix = /^[aeiou]/i.test(storeName) ? 'an' : 'a';
+
+  const tools = [
+    {
+      name: isOgabassey
+        ? 'render_ogabassey_catalog'
+        : 'render_storefront_catalog',
+      title: isOgabassey
+        ? 'Show Ogabassey Product Catalog'
+        : `Show ${displayStoreName} Product Catalog`,
+      description: MCP_CATALOG_RENDER_DESCRIPTION,
+      inputSchema: z.toJSONSchema(mcpCatalogRenderInputSchema, {
+        target: 'draft-7',
+        io: 'input',
+      }),
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
+    },
+    {
+      name: 'search_products',
+      title: 'Search Products',
+      description: MCP_SEARCH_PRODUCTS_DESCRIPTION,
+      inputSchema: {
+        $schema: DRAFT_07_SCHEMA,
+        type: 'object',
+        properties: {
+          intent: SEARCH_PRODUCTS_INTENT_SCHEMA,
+          query: {
+            description: 'Search query (product name, brand, or keywords)',
+            type: 'string',
+            maxLength: 100,
+          },
+          condition: {
+            description: 'Product condition',
+            type: 'string',
+            enum: ['new', 'used', 'open_box', 'refurbished'],
+          },
+          category: {
+            description: MCP_SEARCH_CATEGORY_GUIDANCE,
+            type: 'string',
+            maxLength: 50,
+          },
+          brand: {
+            description: 'Brand name',
+            type: 'string',
+            maxLength: 50,
+          },
+          min_price: { type: 'number', minimum: 0 },
+          max_price: { type: 'number', minimum: 0 },
+          sort: {
+            default: 'relevance',
+            type: 'string',
+            enum: ['price_asc', 'price_desc', 'newest', 'relevance'],
+          },
+          limit: { default: 10, type: 'number', minimum: 1, maximum: 20 },
         },
-        condition: {
-          description: 'Product condition',
-          type: 'string',
-          enum: ['new', 'used', 'open_box', 'refurbished'],
-        },
-        category: {
-          description: MCP_SEARCH_CATEGORY_GUIDANCE,
-          type: 'string',
-          maxLength: 50,
-        },
-        brand: {
-          description: 'Brand name',
-          type: 'string',
-          maxLength: 50,
-        },
-        min_price: { type: 'number', minimum: 0 },
-        max_price: { type: 'number', minimum: 0 },
-        sort: {
-          default: 'relevance',
-          type: 'string',
-          enum: ['price_asc', 'price_desc', 'newest', 'relevance'],
-        },
-        limit: { default: 10, type: 'number', minimum: 1, maximum: 20 },
+        required: ['intent'],
       },
-      required: ['intent'],
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
     },
-    annotations: READ_ONLY_TOOL_ANNOTATIONS,
-  },
-  {
-    name: 'update_ogabassey_guest_cart',
-    title: 'Update Ogabassey Guest Cart',
-    description: MCP_GUEST_CART_DESCRIPTION,
-    // Input mode: the runtime schema defaults quantity to 1, and discovery
-    // must advertise that default instead of a stricter required contract.
-    inputSchema: z.toJSONSchema(mcpGuestCartInputSchema, {
-      target: 'draft-7',
-      io: 'input',
-    }),
-    annotations: {
-      readOnlyHint: false,
-      // Mirrors update_ogabassey_guest_cart: removals delete persisted lines.
-      destructiveHint: true,
-      openWorldHint: false,
-      // Mirrors update_ogabassey_guest_cart: tokenless calls mint a new cart,
-      // so retries without the token are not idempotent.
-      idempotentHint: false,
-    },
-  },
-  {
-    name: 'prepare_storefront_cart_link',
-    title: 'Prepare Ogabassey Cart Link',
-    description:
-      'Prepare an Ogabassey cart handoff URL. A simple item is added when the shopper opens that URL; products with options open their selection page.',
-    inputSchema: CART_LINK_INPUT_SCHEMA,
-    annotations: READ_ONLY_TOOL_ANNOTATIONS,
-  },
-  {
-    name: 'get_product',
-    title: 'Get Product Details',
-    description: `Get detailed information about a specific product including variants, conditions, specifications, and reviews. Use product_id when available; otherwise use the exact product_name returned by search_products. ${MCP_OPTION_COLOR_EVIDENCE_GUIDANCE}`,
-    inputSchema: PRODUCT_LOOKUP_INPUT_SCHEMA,
-    annotations: READ_ONLY_TOOL_ANNOTATIONS,
-  },
-  {
-    name: 'get_store_info',
-    title: 'Get Store Information',
-    description: 'Get information about Ogabassey store.',
-    inputSchema: {
-      $schema: DRAFT_07_SCHEMA,
-      type: 'object',
-      properties: {
-        topic: {
-          description: 'Topic',
-          type: 'string',
-          enum: [
-            'contact',
-            'shipping',
-            'returns',
-            'payment',
-            'general',
-            'policies',
-          ],
-        },
-      },
-    },
-    annotations: READ_ONLY_TOOL_ANNOTATIONS,
-  },
-  {
-    name: 'get_product_variants',
-    title: 'Get Product Variants',
-    description: `Get all available variants (colors, storage options, conditions) for a product. Use product_id when available; otherwise use the exact product_name returned by search_products. ${MCP_OPTION_COLOR_EVIDENCE_GUIDANCE}`,
-    inputSchema: PRODUCT_LOOKUP_INPUT_SCHEMA,
-    annotations: READ_ONLY_TOOL_ANNOTATIONS,
-  },
-  {
-    name: 'browse_categories',
-    title: 'Browse Categories',
-    description: 'Get a list of product categories available in the store.',
-    inputSchema: {
-      $schema: DRAFT_07_SCHEMA,
-      type: 'object',
-      properties: {},
-    },
-    annotations: READ_ONLY_TOOL_ANNOTATIONS,
-  },
-  {
-    name: 'get_brands',
-    title: 'Get Available Brands',
-    description: 'Get a list of brands available in the store.',
-    inputSchema: {
-      $schema: DRAFT_07_SCHEMA,
-      type: 'object',
-      properties: {
-        category: {
-          description: 'Filter brands by category',
-          type: 'string',
-          maxLength: 50,
-        },
+    {
+      name: isOgabassey
+        ? 'update_ogabassey_guest_cart'
+        : 'update_storefront_guest_cart',
+      title: isOgabassey
+        ? 'Update Ogabassey Guest Cart'
+        : `Update ${displayStoreName} Guest Cart`,
+      description: MCP_GUEST_CART_DESCRIPTION,
+      // Input mode: the runtime schema defaults quantity to 1, and discovery
+      // must advertise that default instead of a stricter required contract.
+      inputSchema: z.toJSONSchema(mcpGuestCartInputSchema, {
+        target: 'draft-7',
+        io: 'input',
+      }),
+      annotations: {
+        readOnlyHint: false,
+        // Mirrors update_ogabassey_guest_cart: removals delete persisted lines.
+        destructiveHint: true,
+        openWorldHint: false,
+        // Mirrors update_ogabassey_guest_cart: tokenless calls mint a new cart,
+        // so retries without the token are not idempotent.
+        idempotentHint: false,
       },
     },
-    annotations: READ_ONLY_TOOL_ANNOTATIONS,
-  },
-  {
-    name: 'get_delivery_fee_info',
-    title: 'Check Delivery Fee Information',
-    description: MCP_DELIVERY_FEE_INFO_DESCRIPTION,
-    inputSchema: z.toJSONSchema(mcpDeliveryFeeInfoInputSchema, {
-      target: 'draft-7',
-    }),
-    annotations: { ...READ_ONLY_TOOL_ANNOTATIONS, openWorldHint: true },
-  },
-] as const;
+    {
+      name: 'prepare_storefront_cart_link',
+      title: isOgabassey
+        ? 'Prepare Ogabassey Cart Link'
+        : `Prepare ${displayStoreName} Cart Link`,
+      description: isOgabassey
+        ? 'Prepare an Ogabassey cart handoff URL. A simple item is added when the shopper opens that URL; products with options open their selection page.'
+        : `Prepare ${articlePrefix} ${storeName} cart handoff URL. A simple item is added when the shopper opens that URL; products with options open their selection page.`,
+      inputSchema: CART_LINK_INPUT_SCHEMA,
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
+    },
+    {
+      name: 'get_product',
+      title: 'Get Product Details',
+      description: `Get detailed information about a specific product including variants, conditions, specifications, and reviews. Use product_id when available; otherwise use the exact product_name returned by search_products. ${MCP_OPTION_COLOR_EVIDENCE_GUIDANCE}`,
+      inputSchema: PRODUCT_LOOKUP_INPUT_SCHEMA,
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
+    },
+    {
+      name: 'get_store_info',
+      title: 'Get Store Information',
+      description: isOgabassey
+        ? 'Get information about Ogabassey store.'
+        : `Get information about ${displayStoreName}.`,
+      inputSchema: {
+        $schema: DRAFT_07_SCHEMA,
+        type: 'object',
+        properties: {
+          topic: {
+            description: 'Topic',
+            type: 'string',
+            enum: [
+              'contact',
+              'shipping',
+              'returns',
+              'payment',
+              'general',
+              'policies',
+            ],
+          },
+        },
+      },
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
+    },
+    {
+      name: 'get_product_variants',
+      title: 'Get Product Variants',
+      description: `Get all available variants (colors, storage options, conditions) for a product. Use product_id when available; otherwise use the exact product_name returned by search_products. ${MCP_OPTION_COLOR_EVIDENCE_GUIDANCE}`,
+      inputSchema: PRODUCT_LOOKUP_INPUT_SCHEMA,
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
+    },
+    {
+      name: 'browse_categories',
+      title: 'Browse Categories',
+      description: 'Get a list of product categories available in the store.',
+      inputSchema: {
+        $schema: DRAFT_07_SCHEMA,
+        type: 'object',
+        properties: {},
+      },
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
+    },
+    {
+      name: 'get_brands',
+      title: 'Get Available Brands',
+      description: 'Get a list of brands available in the store.',
+      inputSchema: {
+        $schema: DRAFT_07_SCHEMA,
+        type: 'object',
+        properties: {
+          category: {
+            description: 'Filter brands by category',
+            type: 'string',
+            maxLength: 50,
+          },
+        },
+      },
+      annotations: READ_ONLY_TOOL_ANNOTATIONS,
+    },
+    {
+      name: 'get_delivery_fee_info',
+      title: 'Check Delivery Fee Information',
+      description: MCP_DELIVERY_FEE_INFO_DESCRIPTION,
+      inputSchema: z.toJSONSchema(mcpDeliveryFeeInfoInputSchema, {
+        target: 'draft-7',
+      }),
+      annotations: { ...READ_ONLY_TOOL_ANNOTATIONS, openWorldHint: true },
+    },
+  ] as const;
+
+  return isOgabassey
+    ? tools
+    : (replaceOgabasseyInValue(tools, storeName) as typeof tools);
+}
+
+export const PUBLIC_MCP_TOOLS = buildPublicMcpTools({ isOgabassey: true });

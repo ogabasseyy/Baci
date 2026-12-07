@@ -3,9 +3,9 @@
 import { describe, expect, it } from 'vitest';
 
 describe('GET /.well-known/agent-skills/baci-storefront/SKILL.md', () => {
-  it('serves the Baci storefront agent skill as markdown', async () => {
+  it('serves the Baci storefront agent skill as markdown with tenant-aware Use-when guidance', async () => {
     const { GET } = await import('./route');
-    const response = GET(
+    const response = await GET(
       new Request(
         'https://ogabassey.com/.well-known/agent-skills/baci-storefront/SKILL.md',
         {
@@ -21,12 +21,35 @@ describe('GET /.well-known/agent-skills/baci-storefront/SKILL.md', () => {
       'public, max-age=3600, s-maxage=3600'
     );
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vary')).toBe('Accept');
     expect(response.headers.get('x-robots-tag')).toBe('noarchive');
     expect(body).toContain('name: baci-storefront');
+    expect(body).toContain('description: Use when ');
+    expect(body).toContain('## When to Use');
+    expect(body).toContain('# Baci Storefront Agent Skill');
+    expect(body).toContain('update_storefront_guest_cart');
+    expect(body).not.toContain('# Ogabassey Storefront Agent Skill');
     expect(body).toContain('https://merchant.example.com/.well-known/ucp');
     expect(body).toContain('https://mcp.ogabassey.com/mcp');
     expect(body).toContain(
       'https://merchant.example.com/feeds/agent-repairs.jsonl'
     );
+  });
+
+  it('serves Ogabassey-scoped skill metadata on ogabassey.com', async () => {
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request(
+        'https://ogabassey.com/.well-known/agent-skills/baci-storefront/SKILL.md',
+        {
+          headers: { host: 'ogabassey.com' },
+        }
+      )
+    );
+    const body = await response.text();
+
+    expect(body).toContain('# Ogabassey Storefront Agent Skill');
+    expect(body).toContain('update_ogabassey_guest_cart');
+    expect(body).toContain('## When to Use');
   });
 });

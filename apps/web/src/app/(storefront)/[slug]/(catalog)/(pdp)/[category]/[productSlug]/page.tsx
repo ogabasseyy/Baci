@@ -382,7 +382,7 @@ export default async function CategoryProductPage({
       return null;
     }
 
-    return renderCategoryProductNotFoundContent(slug);
+    notFound();
   }
 
   const knownOgaBasseyProductPreload = startKnownOgaBasseyPdpProductPreload(
@@ -412,7 +412,7 @@ export default async function CategoryProductPage({
       return null;
     }
 
-    return renderCategoryProductNotFoundContent(slug);
+    notFound();
   }
 
   const { result: productResult, loadProductResult } = routeControl;

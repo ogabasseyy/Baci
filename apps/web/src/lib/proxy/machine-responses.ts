@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { isLocalhost } from '@/lib/proxy/host';
 import {
+  appendVaryHeader,
   buildPostHogRelayRequestHeaders,
   buildProxyRequestHeaders,
 } from '@/lib/proxy/request-headers';
@@ -179,6 +180,25 @@ export function buildPostHogRelayPassThroughResponse(
   );
 }
 
+export function buildLlmMarkdownRewriteResponse({
+  request,
+  targetPathname,
+  headers,
+}: {
+  request: NextRequest;
+  targetPathname: string;
+  headers: Headers;
+}): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = targetPathname;
+
+  const response = NextResponse.rewrite(url, {
+    request: { headers },
+  });
+  appendVaryHeader(response, 'Accept');
+  return response;
+}
+
 export function toLlmApiPath(pathname: string, slug: string): string {
   // Strip trailing /index.html.md or .md suffix to get the clean path
   let clean = pathname;
@@ -188,8 +208,8 @@ export function toLlmApiPath(pathname: string, slug: string): string {
     clean = clean.slice(0, -'.md'.length);
   }
 
-  // Remove leading slash
-  clean = clean.replace(/^\//, '');
+  // Remove leading and trailing slashes
+  clean = clean.replace(/^\/+|\/+$/g, '');
 
   // Build the API path
   return clean ? `/api/llm/${slug}/${clean}` : `/api/llm/${slug}`;

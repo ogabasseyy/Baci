@@ -9,7 +9,7 @@ describe('GET /openapi.json', () => {
 
   it('publishes an OpenAPI description for public agentic commerce routes', async () => {
     const { GET } = await import('./route');
-    const response = GET(
+    const response = await GET(
       new Request('https://ogabassey.com/openapi.json', {
         headers: { host: 'ogabassey.com' },
       })
@@ -58,9 +58,42 @@ describe('GET /openapi.json', () => {
       },
       responses: {
         '200': expect.any(Object),
-        '402': { description: 'Payment Required' },
+        '400': { $ref: '#/components/responses/BadRequest' },
+        '401': { $ref: '#/components/responses/Unauthorized' },
+        '402': expect.objectContaining({ description: 'Payment Required' }),
+        '403': { $ref: '#/components/responses/Forbidden' },
+        '404': { $ref: '#/components/responses/NotFound' },
+        '409': { $ref: '#/components/responses/Conflict' },
+        '428': { $ref: '#/components/responses/PreconditionRequired' },
+        '429': { $ref: '#/components/responses/TooManyRequests' },
       },
     });
+    expect(body.components.schemas.ErrorResponse).toMatchObject({
+      type: 'object',
+      required: ['error', 'code', 'message'],
+      properties: {
+        error: { type: 'string' },
+        code: { type: 'string' },
+        message: { type: 'string' },
+        details: expect.any(Object),
+        request_id: { type: 'string' },
+      },
+    });
+    expect(body.components.parameters.ApiVersion).toMatchObject({
+      name: 'X-Baci-Api-Version',
+      in: 'header',
+      required: false,
+    });
+    for (const pathItem of Object.values(body.paths) as Record<
+      string,
+      { parameters?: { $ref?: string }[] }
+    >[]) {
+      for (const operation of Object.values(pathItem)) {
+        expect(operation.parameters).toContainEqual({
+          $ref: '#/components/parameters/ApiVersion',
+        });
+      }
+    }
     expect(
       body.components.schemas.CheckoutCompleteRequest.properties.payment_data
         .properties.provider.enum
@@ -71,11 +104,26 @@ describe('GET /openapi.json', () => {
     });
   });
 
+  it('publishes tenant-neutral OpenAPI info for non-Ogabassey hosts', async () => {
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://merchant.example.com/openapi.json', {
+        headers: { host: 'merchant.example.com' },
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.info.title).toBe('Storefront Agentic Commerce API');
+    expect(body.info.description).not.toMatch(/ogabassey/i);
+    expect(body.servers).toEqual([{ url: 'https://merchant.example.com' }]);
+  });
+
   it('omits DVA providers and payment metadata while the agentic DVA mode is paused', async () => {
     vi.stubEnv('AGENTIC_PAYSTACK_DVA_MODE', 'paused');
 
     const { GET } = await import('./route');
-    const response = GET(
+    const response = await GET(
       new Request('https://ogabassey.com/openapi.json', {
         headers: { host: 'ogabassey.com' },
       })

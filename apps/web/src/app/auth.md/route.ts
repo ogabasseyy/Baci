@@ -1,13 +1,17 @@
 import { AGENT_READINESS_CACHE_CONTROL } from '@/config/agent-readiness';
+import {
+  resolveStorefrontAgentDisplayName,
+  resolveStorefrontAgentMerchant,
+} from '@/lib/agentic/resolve-storefront-agent-merchant';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
-function buildAuthMarkdown(baseUrl: string): string {
+function buildAuthMarkdown(baseUrl: string, storeName: string): string {
   return `# auth.md
 
-Ogabassey publishes agent authentication and discovery metadata for the
+${storeName} publishes agent authentication and discovery metadata for the
 current storefront host at ${baseUrl}.
 
-Ogabassey exposes public catalog and storefront discovery surfaces for agents.
+${storeName} exposes public catalog and storefront discovery surfaces for agents.
 
 ## Step 1 - Discover
 
@@ -16,6 +20,7 @@ Ogabassey exposes public catalog and storefront discovery surfaces for agents.
 - ACP profile: ${baseUrl}/.well-known/acp.json
 - OpenAPI description: ${baseUrl}/openapi.json
 - MCP server card: ${baseUrl}/.well-known/mcp/server-card.json
+- MCP discovery alias: ${baseUrl}/.well-known/mcp.json
 - OAuth Protected Resource Metadata: ${baseUrl}/.well-known/oauth-protected-resource
 - OAuth Authorization Server Metadata: ${baseUrl}/.well-known/oauth-authorization-server
 
@@ -38,7 +43,7 @@ agent registration discovery:
 - credential_types_supported: api_key
 - credential_format: bearer_hmac
 
-Ogabassey currently issues agent checkout credentials only to approved
+${storeName} currently issues agent checkout credentials only to approved
 integrations after review. Unknown agents should not expect automatic OAuth
 client registration or public credential issuance.
 
@@ -60,14 +65,25 @@ access through browser sessions.
 `;
 }
 
-export function GET(request: Request): Response {
-  return new Response(buildAuthMarkdown(buildRequestBaseUrl(request)), {
-    status: 200,
-    headers: {
-      'Content-Type': 'text/markdown; charset=utf-8',
-      'Cache-Control': AGENT_READINESS_CACHE_CONTROL,
-      'Vercel-CDN-Cache-Control': 'no-store',
-      'X-Robots-Tag': 'noarchive',
-    },
+export async function GET(request: Request): Promise<Response> {
+  const { merchant, hostname } = await resolveStorefrontAgentMerchant(request);
+  const storeName = resolveStorefrontAgentDisplayName({
+    merchant,
+    hostname,
+    fallback: 'This storefront',
   });
+
+  return new Response(
+    buildAuthMarkdown(buildRequestBaseUrl(request), storeName),
+    {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Cache-Control': AGENT_READINESS_CACHE_CONTROL,
+        'Vercel-CDN-Cache-Control': 'no-store',
+        Vary: 'Accept',
+        'X-Robots-Tag': 'noarchive',
+      },
+    }
+  );
 }

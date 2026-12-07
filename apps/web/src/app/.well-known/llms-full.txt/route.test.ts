@@ -3,7 +3,7 @@ import { GET } from './route';
 
 describe('GET /.well-known/llms-full.txt', () => {
   it('returns the same storefront-oriented expanded content', async () => {
-    const response = GET(
+    const response = await GET(
       new Request('https://ogabassey.com/.well-known/llms-full.txt', {
         headers: {
           'x-custom-domain': 'ogabassey.com',
@@ -12,7 +12,8 @@ describe('GET /.well-known/llms-full.txt', () => {
     );
     const body = await response.text();
 
-    expect(body).toContain('# Baci Storefront');
+    expect(body).toContain('# Ogabassey');
     expect(body).toContain('## Route Patterns');
+    expect(response.headers.get('vary')).toBe('Accept');
   });
 });

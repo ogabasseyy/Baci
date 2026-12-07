@@ -557,15 +557,15 @@ PODS:
     - ReactCommon/turbomodule/core
     - SocketRocket
     - Yoga
-  - PostHog (3.69.12)
-  - posthog-react-native-plugin (2.2.4):
+  - PostHog (3.98.2)
+  - posthog-react-native-plugin (2.13.3):
     - boost
     - DoubleConversion
     - fast_float
     - fmt
     - glog
     - hermes-engine
-    - PostHog (~> 3.69.0)
+    - PostHog (~> 3.98.1)
     - RCT-Folly
     - RCT-Folly/Fabric
     - RCTRequired
@@ -4347,7 +4347,7 @@ EXTERNAL SOURCES:
   AsyncStorage:
     :path: "../../../node_modules/@react-native-async-storage/async-storage"
   BaciQuizAppCheck:
-    ":path": "../modules/baci-quiz-app-check/ios"
+    :path: "../modules/baci-quiz-app-check/ios"
   BaciTikTokBusiness:
     :path: "../../../packages/tiktok-business/ios"
   boost:
@@ -4675,7 +4675,7 @@ SPEC CHECKSUMS:
   AppCheckCore: be8fce5469f68d7f6a29aa94b25f097409ff7fdc
   AppLovinSDK: 730be87bac90c5b0f7d507c3a2530213f7685370
   AsyncStorage: 071df5f1c71c0fb87134cc6312f65d0ea7dd02a5
-  BaciQuizAppCheck: a4dacb3db7df62327080fc61b044b52e6c87e206
+  BaciQuizAppCheck: d29edbbae50263bd748f818346a4945de15c7a38
   BaciTikTokBusiness: c55795a480e81ae9208eff9b94fc9c1fd54a70dc
   boost: 7e761d76ca2ce687f7cc98e698152abd03a18f90
   DoubleConversion: cb417026b2400c8f53ae97020b2be961b59470cb
@@ -4763,8 +4763,8 @@ SPEC CHECKSUMS:
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   NitroMmkv: 5dd8d50e58623bfa58e096435e6b0c0e966809e3
   NitroModules: 3b26faa99ece98b5a7189a608a1953086f5cd672
-  PostHog: 74932903a73c9108417df6bb293fc711244052e0
-  posthog-react-native-plugin: 728b302cafdefa219ed985fcd6b50f9de94eee7c
+  PostHog: 5c282f8dad4937abfe451db73dd42975253b13fa
+  posthog-react-native-plugin: 67e322f9d4d1c90c1fc92a775bb8a047aa735989
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
   PromisesSwift: 217dea0fd5d2ad65222a109c48698add13cc1c5b
   RCT-Folly: 36c4f904fb6cd0219dcb76b94e9502d2a72fab0b

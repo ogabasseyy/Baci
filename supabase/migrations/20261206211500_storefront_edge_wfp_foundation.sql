@@ -7,6 +7,31 @@ ALTER TABLE public.merchants
 ALTER TABLE public.domains
   ADD COLUMN IF NOT EXISTS edge_switched_at timestamptz;
 
+-- Compiled WfP releases cryptographically bind `merchantSlug` into signed banners,
+-- `/published/<slug>/<digest>/assets/<id>` URLs, and R2 `routing/slugs/<slug>.json`.
+-- Atomically reset `custom_storefront_edge_enabled` on slug rename (`rename_merchant_slug`)
+-- so `<new-slug>.usebaci.com` and custom domains serve from origin without 404s until a
+-- release compiled for `<new-slug>` is promoted.
+CREATE OR REPLACE FUNCTION public.disable_storefront_edge_on_slug_rename()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path TO ''
+AS $$
+BEGIN
+  IF OLD.slug IS DISTINCT FROM NEW.slug THEN
+    NEW.custom_storefront_edge_enabled := false;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_merchants_disable_edge_on_slug_rename ON public.merchants;
+CREATE TRIGGER trg_merchants_disable_edge_on_slug_rename
+  BEFORE UPDATE OF slug ON public.merchants
+  FOR EACH ROW
+  WHEN (OLD.slug IS DISTINCT FROM NEW.slug)
+  EXECUTE FUNCTION public.disable_storefront_edge_on_slug_rename();
+
 CREATE OR REPLACE FUNCTION public.prevent_storefront_worker_audit_log_mutation()
 RETURNS trigger
 LANGUAGE plpgsql

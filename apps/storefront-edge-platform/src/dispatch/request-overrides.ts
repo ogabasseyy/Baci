@@ -132,6 +132,15 @@ export function isQueryDependentOriginOverride(
   const first = (segments[0] ?? '').toLowerCase();
   const second = (segments[1] ?? '').toLowerCase();
 
+  // Legacy blog thumbnail canonicalization (`?thumbnail_id=...` / `?_thumbnail_id=...`)
+  // must reach the platform origin so `legacy-routing.ts` emits its 301 canonical redirect.
+  if (
+    (normPath === '/blog' || first === 'blog') &&
+    (searchParams.has('thumbnail_id') || searchParams.has('_thumbnail_id'))
+  ) {
+    return true;
+  }
+
   // Compare hubs and PDPs proxy to origin on any query parameter except internal cache bucket
   if (
     normPath === '/compare' ||

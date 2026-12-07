@@ -119,5 +119,19 @@ describe('request-overrides (frozen inventory request & query parity)', () => {
         new URLSearchParams('__baci_metadata_cache_bucket=1')
       )
     ).toBe(false);
+    expect(
+      isQueryDependentOriginOverride(
+        '/blog/launch',
+        ['blog', 'launch'],
+        new URLSearchParams('thumbnail_id=1819')
+      )
+    ).toBe(true);
+    expect(
+      isQueryDependentOriginOverride(
+        '/blog/launch',
+        ['blog', 'launch'],
+        new URLSearchParams('_thumbnail_id=1819')
+      )
+    ).toBe(true);
   });
 });

@@ -168,6 +168,72 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
       })
     ).rejects.toThrow('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
 
+    // R2 routing descriptor write failure after WfP upload records a failure audit instead of success
+    const routingWriteFailAudits: Array<{ action: string; status: string }> =
+      [];
+    const failingRoutingBroker = createWfpExperienceBroker({
+      accountId: ACCOUNT_ID,
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      fetchImpl: (async () =>
+        Response.json({ success: true, result: {} })) as typeof fetch,
+      putR2Object: async (k) => {
+        if (k.startsWith('routing/')) {
+          throw new Error('R2 routing write failed');
+        }
+      },
+      getR2Object: async () => null,
+      deleteR2Object: async () => {},
+    });
+    const routingAuditSupabase = {
+      rpc: async () => ({
+        data: [
+          {
+            custom_domain: 'shop.orbit.example',
+            edge_enabled: true,
+            edge_switched_at: null,
+          },
+        ],
+        error: null,
+      }),
+      from: (table: string) => {
+        if (table === 'merchants') {
+          const q = {
+            select: () => q,
+            eq: () => q,
+            maybeSingle: async () => ({
+              data: { id: MERCHANT_ID, slug: 'orbit-gadgets' },
+              error: null,
+            }),
+          };
+          return q;
+        }
+        return {
+          insert: async (row: { action: string; status: string }) => {
+            routingWriteFailAudits.push(row);
+            return { error: null };
+          },
+        };
+      },
+    } as never as SupabaseClient;
+    await expect(
+      failingRoutingBroker.promoteConfirmedRelease({
+        action: 'publish',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release: homeOnlyRelease,
+        claimedRoutes: ['/'],
+        supabase: routingAuditSupabase,
+      })
+    ).rejects.toThrow('WFP_ROUTING_WRITE_FAILED');
+    expect(routingWriteFailAudits).toEqual([
+      expect.objectContaining({
+        action: 'storefront_worker_prod_deploy',
+        status: 'failure',
+      }),
+    ]);
+
     const brokerWithoutR2Read = createWfpExperienceBroker({
       accountId: ACCOUNT_ID,
       previewToken: 'preview-ns-placeholder',

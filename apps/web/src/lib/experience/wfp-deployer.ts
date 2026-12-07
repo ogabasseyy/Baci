@@ -53,6 +53,7 @@ export interface WfpDeployRequest {
     bytes: Uint8Array;
     contentType: string;
   }>;
+  afterUploadBeforeAudit?: (result: WfpDeployResult) => Promise<void>;
 }
 
 export interface WfpDeployResult {
@@ -267,15 +268,32 @@ export async function deployStorefrontWorkerToWfp(
     throw new Error(`WFP_UPLOAD_FAILED_${cfRes.status}`);
   }
 
-  const auditInsert = await writeAudit('success');
-  if (auditInsert.error) {
-    throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
-  }
-
-  return {
+  const deployResult: WfpDeployResult = {
     namespace,
     scriptName,
     buildDigest: verified.buildDigest,
     environment: input.environment,
   };
+
+  if (input.afterUploadBeforeAudit) {
+    try {
+      await input.afterUploadBeforeAudit(deployResult);
+    } catch {
+      const routingFailAudit = await writeAudit(
+        'failure',
+        'R2 routing descriptor activation failed after Cloudflare WfP upload'
+      );
+      if (routingFailAudit.error) {
+        throw new Error('WFP_ROUTING_WRITE_AND_AUDIT_FAILED');
+      }
+      throw new Error('WFP_ROUTING_WRITE_FAILED');
+    }
+  }
+
+  const auditInsert = await writeAudit('success');
+  if (auditInsert.error) {
+    throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
+  }
+
+  return deployResult;
 }

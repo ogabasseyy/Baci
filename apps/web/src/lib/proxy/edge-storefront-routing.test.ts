@@ -11,6 +11,7 @@ import {
   buildReversibleEdgeStorefrontRedirect,
   EDGE_DELEGATED_PLATFORM_SEGMENTS,
   getEdgeStorefrontRoutingForSlug,
+  invalidateEdgeStorefrontRoutingCacheForSlug,
   resetEdgeStorefrontRoutingCacheForTests,
 } from './edge-storefront-routing';
 
@@ -231,6 +232,10 @@ describe('edge-storefront-routing', () => {
     });
     expect(second).toEqual(first);
     expect(rpc).toHaveBeenCalledTimes(1);
+
+    invalidateEdgeStorefrontRoutingCacheForSlug('orbit');
+    await getEdgeStorefrontRoutingForSlug('orbit');
+    expect(rpc).toHaveBeenCalledTimes(2);
   });
 
   it('short-caches transient RPC failure (5s) and emits reversible 307 instead of permanent 301', async () => {

@@ -14,6 +14,7 @@ import {
 } from '@/lib/domain-cache-simple';
 import { triggerDomainEdgeConfigSync } from '@/lib/edge-config-sync';
 import { logger } from '@/lib/logger';
+import { invalidateEdgeStorefrontRoutingCacheForSlug } from '@/lib/proxy/edge-storefront-routing';
 import { invalidateAliasCacheForSlug } from '@/lib/slug-alias-cache';
 
 export interface InvalidateMerchantSlugRenameInput {
@@ -42,11 +43,13 @@ export function invalidateMerchantSlugRename({
     invalidateReverseDomainCacheForSlug(retiredSlug);
     invalidateForwardDomainCacheForSlug(retiredSlug);
     invalidateAliasCacheForSlug(retiredSlug);
+    invalidateEdgeStorefrontRoutingCacheForSlug(retiredSlug);
   }
   revalidateMerchantSlugLookup(finalSlug);
   revalidateStorefrontProductsSlugCache();
   invalidateForwardDomainCacheForSlug(finalSlug);
   invalidateAliasCacheForSlug(finalSlug);
+  invalidateEdgeStorefrontRoutingCacheForSlug(finalSlug);
 
   try {
     after(() => triggerDomainEdgeConfigSync());

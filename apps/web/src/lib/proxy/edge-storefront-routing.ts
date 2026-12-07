@@ -56,6 +56,7 @@ function isEdgeDelegatedPlatformPath(pathname: string): boolean {
 }
 
 const edgeRoutingCache = new Map<string, RoutingCacheEntry>();
+const edgeRoutingEpochBySlug = new Map<string, number>();
 const edgeRoutingInFlight = new SingleFlight<EdgeStorefrontRoutingState>();
 
 const DEFAULT_DISABLED_STATE: EdgeStorefrontRoutingState = Object.freeze({
@@ -87,8 +88,18 @@ function setCachedRoutingState(
   return value;
 }
 
+export function invalidateEdgeStorefrontRoutingCacheForSlug(
+  merchantSlug: string
+): void {
+  const slug = merchantSlug.trim().toLowerCase();
+  if (!slug) return;
+  edgeRoutingCache.delete(slug);
+  edgeRoutingEpochBySlug.set(slug, (edgeRoutingEpochBySlug.get(slug) ?? 0) + 1);
+}
+
 export function resetEdgeStorefrontRoutingCacheForTests(): void {
   edgeRoutingCache.clear();
+  edgeRoutingEpochBySlug.clear();
 }
 
 export async function getEdgeStorefrontRoutingForSlug(
@@ -106,18 +117,24 @@ export async function getEdgeStorefrontRoutingForSlug(
     return cached.value;
   }
 
-  return await edgeRoutingInFlight.run(slug, async () => {
+  const epochAtStart = edgeRoutingEpochBySlug.get(slug) ?? 0;
+  const cacheIfCurrent = (value: EdgeStorefrontRoutingState, ttlMs: number) =>
+    (edgeRoutingEpochBySlug.get(slug) ?? 0) === epochAtStart
+      ? setCachedRoutingState(slug, value, ttlMs)
+      : value;
+
+  return await edgeRoutingInFlight.run(`${slug}:${epochAtStart}`, async () => {
+    const staleDomain = cached?.value.customDomain ?? null;
+    const failureState: EdgeStorefrontRoutingState = staleDomain
+      ? { ...LOOKUP_FAILED_STATE, customDomain: staleDomain }
+      : LOOKUP_FAILED_STATE;
     try {
       const { data, error } = await createPublicClient({
         clientInfo: 'baci-edge-routing-resolver',
       }).rpc('resolve_storefront_edge_routing', { p_slug: slug });
 
       if (error) {
-        return setCachedRoutingState(
-          slug,
-          LOOKUP_FAILED_STATE,
-          EDGE_ROUTING_FAILURE_TTL_MS
-        );
+        return cacheIfCurrent(failureState, EDGE_ROUTING_FAILURE_TTL_MS);
       }
 
       const row = Array.isArray(data) ? data[0] : data;
@@ -140,13 +157,9 @@ export async function getEdgeStorefrontRoutingForSlug(
             }
           : DEFAULT_DISABLED_STATE;
 
-      return setCachedRoutingState(slug, value, EDGE_ROUTING_CACHE_TTL_MS);
+      return cacheIfCurrent(value, EDGE_ROUTING_CACHE_TTL_MS);
     } catch {
-      return setCachedRoutingState(
-        slug,
-        LOOKUP_FAILED_STATE,
-        EDGE_ROUTING_FAILURE_TTL_MS
-      );
+      return cacheIfCurrent(failureState, EDGE_ROUTING_FAILURE_TTL_MS);
     }
   });
 }

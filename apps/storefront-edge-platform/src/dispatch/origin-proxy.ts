@@ -10,6 +10,28 @@ import {
 import type { TenantEdgeDescriptor } from './tenant-routing';
 
 export const MAX_DISPATCH_BODY_BYTES = 262_144;
+const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function buildPlatformRedirectResponse(
+  location: string,
+  edgeSwitchedAtMs: number | null
+): Response {
+  const headers = new Headers({
+    location,
+    'cache-control': 'private, no-store',
+    'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
+    'x-content-type-options': 'nosniff',
+  });
+  const nowMs = Date.now();
+  if (
+    edgeSwitchedAtMs !== null &&
+    nowMs >= edgeSwitchedAtMs &&
+    nowMs < edgeSwitchedAtMs + SEVEN_DAYS_MS
+  ) {
+    headers.set('clear-site-data', '"cache", "executionContexts"');
+  }
+  return new Response(null, { status: 307, headers });
+}
 
 export interface OriginProxyEnv {
   BACI_ORIGIN_URL: string;

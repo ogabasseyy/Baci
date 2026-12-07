@@ -34,6 +34,7 @@ describe('csp-policy and unconditional header sanitization', () => {
     expect(csp).not.toContain('evil.example.com');
     expect(csp).not.toContain('/gtag/js');
     expect(csp).toContain("worker-src 'none'");
+    expect(csp).toContain("webrtc 'block'");
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain("form-action 'none'");
@@ -94,5 +95,33 @@ describe('csp-policy and unconditional header sanitization', () => {
     expect(outCsp).not.toContain('evil.example');
     expect(outCsp).toContain("object-src 'none'");
     expect(outCsp).toContain("worker-src 'none'");
+
+    // Preserves refreshed Supabase auth / draft Set-Cookie on trusted origin responses while stripping unapproved cookies
+    const refreshHeaders = new Headers({
+      'content-type': 'text/html; charset=utf-8',
+      'content-security-policy': "script-src 'nonce-n2'",
+    });
+    refreshHeaders.append(
+      'set-cookie',
+      'sb-proj-auth-token=refreshed; Path=/; HttpOnly; Secure'
+    );
+    refreshHeaders.append('set-cookie', 'tracking=blocked; Path=/');
+    const refreshedHtml = applyGovernedOriginResponseHeaders(
+      new Response('<!doctype html>', { status: 200, headers: refreshHeaders }),
+      {
+        cspHeader: "default-src 'none'",
+        merchantSlug: 'ogabassey',
+        platformRootDomain: 'usebaci.com',
+        isolatedStoreDomain: 'mybaci.store',
+        previewDomain: 'baci-preview.com',
+        isPreview: false,
+      }
+    );
+    expect(refreshedHtml.headers.getSetCookie()).toEqual([
+      'sb-proj-auth-token=refreshed; Path=/; HttpOnly; Secure',
+    ]);
+    expect(refreshedHtml.headers.get('cache-control')).toBe(
+      'private, no-store'
+    );
   });
 });

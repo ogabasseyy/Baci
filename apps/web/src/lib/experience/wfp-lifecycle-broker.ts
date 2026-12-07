@@ -10,6 +10,7 @@ import {
   type WfpDeployRequest,
   type WfpDeployResult,
 } from './wfp-deployer';
+import { activatePromotedRoutingDescriptors } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 
 export interface WfpTenantDescriptorPayload {
@@ -97,6 +98,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       if (!identity?.cspAllowlist) {
         throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
       }
+      let previewOrigin = '';
+      let routingKey = '';
       const deployed = await deployStorefrontWorkerToWfp({
         accountId: deps.accountId,
         environment: 'preview',
@@ -111,31 +114,28 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         fetchImpl: deps.fetchImpl,
         uploadReleaseAsset: deps.putR2Object,
         declaredAssets: input.declaredAssets,
+        afterUploadBeforeAudit: async (res) => {
+          const previewLabel = buildVersionedPreviewHostLabel(
+            input.merchantSlug,
+            res.buildDigest
+          );
+          previewOrigin = `https://${previewLabel}.${previewDomain}`;
+          routingKey = `routing/previews/hosts/${previewLabel}.json`;
+          await writeJsonObject(routingKey, {
+            merchantId: input.merchantId,
+            merchantSlug: input.merchantSlug,
+            mode: identity?.mode ?? 'full-code',
+            scriptName: res.scriptName,
+            buildDigest: res.buildDigest,
+            claimedRoutes,
+            frameAncestorOrigins: identity?.frameAncestorOrigins,
+            cspAllowlist: identity.cspAllowlist,
+            edgeSwitchedAt: null,
+          } satisfies WfpTenantDescriptorPayload);
+        },
       });
 
-      const previewLabel = buildVersionedPreviewHostLabel(
-        input.merchantSlug,
-        deployed.buildDigest
-      );
-      const descriptor: WfpTenantDescriptorPayload = {
-        merchantId: input.merchantId,
-        merchantSlug: input.merchantSlug,
-        mode: identity?.mode ?? 'full-code',
-        scriptName: deployed.scriptName,
-        buildDigest: deployed.buildDigest,
-        claimedRoutes,
-        frameAncestorOrigins: identity?.frameAncestorOrigins,
-        cspAllowlist: identity.cspAllowlist,
-        edgeSwitchedAt: null,
-      };
-      const routingKey = `routing/previews/hosts/${previewLabel}.json`;
-      await writeJsonObject(routingKey, descriptor);
-
-      return {
-        ...deployed,
-        previewOrigin: `https://${previewLabel}.${previewDomain}`,
-        routingKey,
-      };
+      return { ...deployed, previewOrigin, routingKey };
     },
 
     async promoteConfirmedRelease(input: {
@@ -177,6 +177,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
       }
 
+      const routingKeys: string[] = [];
       const deployed = await deployStorefrontWorkerToWfp({
         accountId: deps.accountId,
         environment: 'production',
@@ -191,38 +192,31 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         fetchImpl: deps.fetchImpl,
         uploadReleaseAsset: deps.putR2Object,
         declaredAssets: input.declaredAssets,
+        afterUploadBeforeAudit: async (res) => {
+          const placed = await activatePromotedRoutingDescriptors({
+            slugKey,
+            effectiveDomain,
+            previousR2Domain,
+            descriptor: {
+              merchantId: input.merchantId,
+              merchantSlug: input.merchantSlug,
+              mode: identity?.mode ?? 'full-code',
+              scriptName: res.scriptName,
+              buildDigest: res.buildDigest,
+              claimedRoutes,
+              customDomain: effectiveDomain,
+              frameAncestorOrigins: identity?.frameAncestorOrigins,
+              cspAllowlist: identity.cspAllowlist,
+              edgeSwitchedAt: effectiveSwitchedAt,
+            } satisfies WfpTenantDescriptorPayload,
+            writeJsonObject,
+            getR2Object: deps.getR2Object,
+            putR2Object: deps.putR2Object,
+            deleteR2Object: deps.deleteR2Object,
+          });
+          routingKeys.push(...placed);
+        },
       });
-
-      const descriptor: WfpTenantDescriptorPayload = {
-        merchantId: input.merchantId,
-        merchantSlug: input.merchantSlug,
-        mode: identity?.mode ?? 'full-code',
-        scriptName: deployed.scriptName,
-        buildDigest: deployed.buildDigest,
-        claimedRoutes,
-        customDomain: effectiveDomain,
-        frameAncestorOrigins: identity?.frameAncestorOrigins,
-        cspAllowlist: identity.cspAllowlist,
-        edgeSwitchedAt: effectiveSwitchedAt,
-      };
-
-      // Write replacement custom-domain descriptor BEFORE advancing slug descriptor so a failed
-      // domain write during domain switches never leaves slug advanced without the new domain key.
-      const routingKeys: string[] = [];
-      if (effectiveDomain) {
-        const domainKey = `routing/domains/${effectiveDomain}.json`;
-        await writeJsonObject(domainKey, descriptor);
-        routingKeys.push(domainKey);
-      }
-      await writeJsonObject(slugKey, descriptor);
-      routingKeys.push(slugKey);
-      if (
-        previousR2Domain &&
-        previousR2Domain !== effectiveDomain &&
-        deps.deleteR2Object
-      ) {
-        await deps.deleteR2Object(`routing/domains/${previousR2Domain}.json`);
-      }
 
       return {
         ...deployed,

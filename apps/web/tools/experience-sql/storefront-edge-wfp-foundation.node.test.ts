@@ -112,6 +112,18 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
       client.release();
     }
 
+    // 1b. Renaming merchants.slug atomically disables custom_storefront_edge_enabled until re-promoted
+    await f.pool.query(
+      `UPDATE public.merchants SET slug = 'orbit-renamed' WHERE id = $1`,
+      [merchantId]
+    );
+    const renamedCheck = await f.pool.query(
+      `SELECT custom_domain, edge_enabled FROM public.resolve_storefront_edge_routing('orbit-renamed')`
+    );
+    assert.equal(renamedCheck.rows.length, 1);
+    assert.equal(renamedCheck.rows[0].edge_enabled, false);
+    assert.equal(renamedCheck.rows[0].custom_domain, 'orbit.example');
+
     // 2. storefront_worker_* audit_logs rows are strictly append-only (UPDATE and DELETE rejected)
     const inserted = await f.pool.query(
       `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, status)

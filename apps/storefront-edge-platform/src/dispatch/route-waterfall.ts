@@ -2,6 +2,7 @@ import { isQueryDependentOriginOverride } from './request-overrides';
 import {
   DECLARED_ROOT_ASSET_RE,
   FRAME_ERROR_ASSET_RE,
+  isLegacyBlogOriginOnlyPath,
   isOriginNextAssetPath,
   isRow3MachineOrMetadataPath,
   isRow7AuthorityOrContentPath,
@@ -243,6 +244,9 @@ export function classifyDispatchWaterfall(input: {
       : { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
   }
   if (isRow7AuthorityOrContentPath(segments)) {
+    if (isLegacyBlogOriginOnlyPath(segments)) {
+      return { row: 7, action: 'proxy-origin' };
+    }
     if (!isReadMethod) {
       return { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
     }

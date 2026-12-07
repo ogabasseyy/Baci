@@ -94,6 +94,30 @@ export const DECLARED_ROOT_ASSET_RE = /^\/assets\/([a-z0-9-]{1,80})$/;
 export const PUBLISHED_DECLARED_ASSET_RE =
   /^\/published\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/([a-f0-9]{64})\/assets\/([a-z0-9-]{1,80})$/i;
 
+const LEGACY_BLOG_ORIGIN_SECOND_SEGMENTS = new Set([
+  'wp-admin',
+  'wp-login.php',
+  'xmlrpc.php',
+  'shopdetail',
+  'zhhant',
+  'product',
+]);
+
+export function isLegacyBlogOriginOnlyPath(
+  segments: readonly string[]
+): boolean {
+  if ((segments[0] ?? '').toLowerCase() !== 'blog' || segments.length < 2) {
+    return false;
+  }
+  const second = (segments[1] ?? '').toLowerCase();
+  if (LEGACY_BLOG_ORIGIN_SECOND_SEGMENTS.has(second)) return true;
+  return (
+    segments.length >= 3 &&
+    second === 'category' &&
+    (segments[2] ?? '').toLowerCase() === 'product'
+  );
+}
+
 export function isOriginNextAssetPath(normPath: string): boolean {
   if (normPath.includes('..') || /%2e/i.test(normPath)) return false;
   return (

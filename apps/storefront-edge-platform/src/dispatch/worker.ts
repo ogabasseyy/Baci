@@ -3,6 +3,7 @@ import {
   buildEdgeStorefrontCsp,
 } from './csp-policy';
 import {
+  buildPlatformRedirectResponse,
   governedBadGatewayResponse,
   isBodylessMethod,
   MAX_DISPATCH_BODY_BYTES,
@@ -25,8 +26,6 @@ import {
   resolveTenantDescriptor,
   type TenantEdgeDescriptor,
 } from './tenant-routing';
-
-const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
 export interface DispatchExtendedEnv extends Env {
   TENANT_MANIFEST_JSON?: string;
@@ -137,16 +136,10 @@ export default {
     if (serving.state === 'disabled') {
       if (hostParsed.hostKind === 'custom-domain') {
         if (decision.action === 'redirect-platform') {
-          return new Response(null, {
-            status: 307,
-            headers: {
-              location: `https://${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${decision.targetPath}${url.search}`,
-              'cache-control': 'private, no-store',
-              'content-security-policy':
-                "default-src 'none'; frame-ancestors 'none'",
-              'x-content-type-options': 'nosniff',
-            },
-          });
+          return buildPlatformRedirectResponse(
+            `https://${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${decision.targetPath}${url.search}`,
+            tenant.edgeSwitchedAtMs
+          );
         }
         if (decision.action === 'terminal' && decision.status === 405) {
           return terminalResponse(405, false, decision.allow);
@@ -203,22 +196,10 @@ export default {
     }
 
     if (decision.action === 'redirect-platform') {
-      const dest = `https://${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${decision.targetPath}${url.search}`;
-      const headers = new Headers({
-        location: dest,
-        'cache-control': 'private, no-store',
-        'content-security-policy': "default-src 'none'; frame-ancestors 'none'",
-        'x-content-type-options': 'nosniff',
-      });
-      const nowMs = Date.now();
-      if (
-        tenant.edgeSwitchedAtMs !== null &&
-        nowMs >= tenant.edgeSwitchedAtMs &&
-        nowMs < tenant.edgeSwitchedAtMs + SEVEN_DAYS_MS
-      ) {
-        headers.set('clear-site-data', '"cache", "executionContexts"');
-      }
-      return new Response(null, { status: 307, headers });
+      return buildPlatformRedirectResponse(
+        `https://${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${decision.targetPath}${url.search}`,
+        tenant.edgeSwitchedAtMs
+      );
     }
 
     if (

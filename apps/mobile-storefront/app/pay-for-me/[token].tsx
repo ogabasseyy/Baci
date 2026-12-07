@@ -48,7 +48,7 @@ export default function PayForMeScreen() {
   useEffect(() => {
     let active = true;
     const load = async () => {
-      if (reloadNonce < 0) return;
+      void reloadNonce;
       if (!isValidPayForMeToken(resolvedToken)) {
         hasDataRef.current = false;
         setData(null);

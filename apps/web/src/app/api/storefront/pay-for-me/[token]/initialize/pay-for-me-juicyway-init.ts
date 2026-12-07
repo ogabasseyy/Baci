@@ -146,8 +146,8 @@ export async function initializePayForMeJuicyway(params: {
     platformFee = existingSession.platform_fee;
     merchantAmount = existingSession.merchant_amount;
 
-    // Poll immediately on retry in case Juicyway already assigned the address
-    // or terminated the session.
+    // Poll immediately on retry in case Juicyway already assigned the address,
+    // terminated the session, or crashed before crypto capture landed.
     const immediate = await getPaymentSession(sessionId);
     if (immediate.success) {
       payment = immediate.data.payment;
@@ -158,6 +158,20 @@ export async function initializePayForMeJuicyway(params: {
         );
         if (terminal) {
           throw new PayForMeCryptoSessionFailedError(activeReference, terminal);
+        }
+        if (!payment) {
+          const resumedCapture = await capturePaymentWithCrypto(
+            sessionId,
+            cryptoChain,
+            cryptoCurrency
+          );
+          if (!resumedCapture.success) {
+            throw new Error(
+              resumedCapture.error || 'Failed to initiate crypto capture'
+            );
+          }
+          payment = resumedCapture.data.payment;
+          extracted = extractCryptoAddress(payment?.payment_method);
         }
       }
     }
@@ -229,29 +243,9 @@ export async function initializePayForMeJuicyway(params: {
     }
     sessionId = session.id;
 
-    const capture = await capturePaymentWithCrypto(
-      sessionId,
-      cryptoChain,
-      cryptoCurrency
-    );
-    if (!capture.success) {
-      throw new Error(capture.error || 'Failed to initiate crypto capture');
-    }
-
-    payment = capture.data.payment;
-    extracted = extractCryptoAddress(payment?.payment_method);
-
-    // Persist the captured session BEFORE polling so a slow address timeout
-    // leaves a resumable transaction instead of creating an orphan session.
-    if (!extracted?.address && onSessionCaptured) {
-      const pendingAmount =
-        typeof payment?.amount === 'number' && payment.amount > 0
-          ? payment.amount
-          : sessionAmount;
-      const pendingCurrency =
-        typeof payment?.currency === 'string' && payment.currency.trim()
-          ? payment.currency.trim().toUpperCase()
-          : cryptoCurrency;
+    // Persist the created session BEFORE crypto capture so a lost capture
+    // response still leaves a resumable transaction tied to this sessionId.
+    if (onSessionCaptured) {
       await onSessionCaptured({
         authorization_url: '',
         reference: activeReference,
@@ -264,11 +258,58 @@ export async function initializePayForMeJuicyway(params: {
           chain: cryptoChain,
           currency: cryptoCurrency,
           amount: amountMinor,
-          crypto_amount: (pendingAmount / 100).toFixed(2),
-          expected_session_amount: pendingAmount,
-          expected_session_currency: pendingCurrency,
+          crypto_amount: (sessionAmount / 100).toFixed(2),
+          expected_session_amount: sessionAmount,
+          expected_session_currency: cryptoCurrency,
           conversion_rate: conversionRate,
           confirmation_time: getChainConfirmationTime(cryptoChain),
+        },
+      });
+    }
+
+    const capture = await capturePaymentWithCrypto(
+      sessionId,
+      cryptoChain,
+      cryptoCurrency
+    );
+    if (!capture.success) {
+      throw new Error(capture.error || 'Failed to initiate crypto capture');
+    }
+
+    payment = capture.data.payment;
+    extracted = extractCryptoAddress(payment?.payment_method);
+
+    // Persist captured payment details immediately regardless of whether the
+    // address is already present or still pending polling.
+    if (onSessionCaptured) {
+      const capturedAmount =
+        typeof payment?.amount === 'number' && payment.amount > 0
+          ? payment.amount
+          : sessionAmount;
+      const capturedCurrency =
+        typeof payment?.currency === 'string' && payment.currency.trim()
+          ? payment.currency.trim().toUpperCase()
+          : cryptoCurrency;
+      const capturedChain = (extracted?.chain ??
+        cryptoChain) as JuicywayCryptoChain;
+      await onSessionCaptured({
+        authorization_url: '',
+        reference: activeReference,
+        platformFee,
+        merchantAmount,
+        sessionId,
+        ...(extracted?.address ? {} : { crypto_address_pending: true }),
+        crypto_payment: {
+          address: extracted?.address ?? '',
+          chain: capturedChain,
+          currency: cryptoCurrency,
+          amount: amountMinor,
+          crypto_amount: (capturedAmount / 100).toFixed(2),
+          expected_session_amount: capturedAmount,
+          expected_session_currency: capturedCurrency,
+          conversion_rate: conversionRate,
+          confirmation_time: getChainConfirmationTime(capturedChain),
+          ...(extracted?.qrcode ? { qrcode: extracted.qrcode } : {}),
           payment_id: payment?.id,
         },
       });

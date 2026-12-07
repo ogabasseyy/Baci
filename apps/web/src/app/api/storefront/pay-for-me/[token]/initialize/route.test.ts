@@ -832,4 +832,123 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       })
     );
   });
+
+  it('persists updated juicyway_expected_amount metadata on addressless post-capture callbacks and skips duplicate write once address is persisted', async () => {
+    rpcMock
+      .mockResolvedValueOnce({
+        data: [
+          {
+            order_id: 'ord-1',
+            order_number: 'ORD-1001',
+            merchant_id: 'mer-1',
+            merchant_slug: 'ogabassey',
+            merchant_business_name: 'Ogabassey',
+            paystack_subaccount_code: 'ACCT_123',
+            currency: 'NGN',
+            outstanding_balance: 150000,
+            retained_shipping_kobo: 0,
+            payment_status: 'unpaid',
+            shipping_status: 'pending',
+            payment_method: 'payforme',
+            is_expired: false,
+            is_cancelled: false,
+            oxygen_claimed: false,
+            paystack_enabled: true,
+            korapay_enabled: false,
+            wallet_paystack_dva_enabled: true,
+            juicyway_enabled: true,
+            items: [],
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValue({ data: 'tx-jw-1', error: null });
+
+    juicywayInitMock.mockImplementationOnce(
+      async ({
+        onSessionCaptured,
+      }: {
+        onSessionCaptured?: (res: unknown) => Promise<void>;
+      }) => {
+        await onSessionCaptured?.({
+          authorization_url: '',
+          reference: 'baci_jw_1',
+          platformFee: 0,
+          merchantAmount: 150000,
+          sessionId: 'jw-sess-1',
+          crypto_address_pending: true,
+          crypto_payment: {
+            address: '',
+            chain: 'TRX',
+            currency: 'USDT',
+            amount: 15000000,
+            crypto_amount: '100.00',
+            expected_session_amount: 10000,
+            expected_session_currency: 'USDT',
+            confirmation_time: '2-5 minutes',
+          },
+        });
+        const finalResult = {
+          authorization_url: '',
+          reference: 'baci_jw_1',
+          platformFee: 0,
+          merchantAmount: 150000,
+          sessionId: 'jw-sess-1',
+          crypto_payment: {
+            address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
+            chain: 'TRX',
+            currency: 'USDT',
+            amount: 15000000,
+            crypto_amount: '101.50',
+            expected_session_amount: 10150,
+            expected_session_currency: 'USDT',
+            confirmation_time: '2-5 minutes',
+          },
+        };
+        await onSessionCaptured?.(finalResult);
+        return finalResult;
+      }
+    );
+
+    const res = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'juicyway',
+            crypto_chain: 'TRX',
+            crypto_currency: 'USDT',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+
+    expect(res.status).toBe(200);
+    const txCalls = rpcMock.mock.calls.filter(
+      ([fn]) => fn === 'create_pay_for_me_payment_transaction'
+    );
+    expect(txCalls).toHaveLength(2);
+    expect(txCalls[0]?.[1]).toMatchObject({
+      p_session_id: 'jw-sess-1',
+      p_metadata: expect.objectContaining({
+        juicyway_expected_amount: 10000,
+        juicyway_expected_currency: 'USDT',
+      }),
+    });
+    expect(txCalls[0]?.[1]?.p_metadata).not.toHaveProperty('crypto_address');
+    expect(txCalls[1]?.[1]).toMatchObject({
+      p_session_id: 'jw-sess-1',
+      p_metadata: expect.objectContaining({
+        juicyway_expected_amount: 10150,
+        juicyway_expected_currency: 'USDT',
+        crypto_address: 'TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE',
+      }),
+    });
+  });
 });

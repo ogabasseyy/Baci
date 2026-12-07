@@ -1370,10 +1370,21 @@ BEGIN
     END IF;
     IF v_gateway = 'juicyway'
        AND v_existing_status = 'pending'
-       AND NULLIF(pg_catalog.btrim(COALESCE(p_metadata->>'crypto_address', '')), '') IS NOT NULL THEN
+       AND (
+         NULLIF(pg_catalog.btrim(COALESCE(p_metadata->>'crypto_address', '')), '') IS NOT NULL
+         OR p_metadata ? 'juicyway_expected_amount'
+         OR p_metadata ? 'juicyway_expected_currency'
+       ) THEN
       UPDATE public.transactions
       SET
-        metadata = COALESCE(metadata, '{}'::jsonb) || pg_catalog.jsonb_strip_nulls(COALESCE(p_metadata, '{}'::jsonb)),
+        metadata = COALESCE(metadata, '{}'::jsonb) || (
+          pg_catalog.jsonb_strip_nulls(COALESCE(p_metadata, '{}'::jsonb))
+          - CASE
+              WHEN NULLIF(pg_catalog.btrim(COALESCE(p_metadata->>'crypto_address', '')), '') IS NULL
+                THEN 'crypto_address'
+              ELSE ''
+            END
+        ),
         updated_at = pg_catalog.now()
       WHERE id = v_existing_id;
     END IF;

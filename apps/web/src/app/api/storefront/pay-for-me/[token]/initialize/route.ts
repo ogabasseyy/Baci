@@ -245,6 +245,7 @@ export async function POST(
     };
 
     let result: PayForMeGatewayResult;
+    let persistedJuicywayAddress: string | null = null;
     if (gateway === 'paystack') {
       result = await initializePayForMePaystack({
         context,
@@ -263,11 +264,14 @@ export async function POST(
           callbackUrl,
           reference,
           clientIp: resolvePublicClientIp(request),
-          onSessionCaptured: async (pendingResult) => {
-            const err = await persistPayForMeTransaction(pendingResult);
+          onSessionCaptured: async (capturedResult) => {
+            const err = await persistPayForMeTransaction(capturedResult);
             if (err) {
               earlyTxRef.error = err;
               throw new Error(err.message || 'early_tx_error');
+            }
+            if (capturedResult.crypto_payment?.address) {
+              persistedJuicywayAddress = capturedResult.crypto_payment.address;
             }
           },
         });
@@ -320,7 +324,13 @@ export async function POST(
       });
     }
 
-    const txError = await persistPayForMeTransaction(result);
+    const alreadyPersisted =
+      gateway === 'juicyway' &&
+      Boolean(persistedJuicywayAddress) &&
+      persistedJuicywayAddress === result.crypto_payment?.address;
+    const txError = alreadyPersisted
+      ? null
+      : await persistPayForMeTransaction(result);
 
     if (txError) {
       logger.error({

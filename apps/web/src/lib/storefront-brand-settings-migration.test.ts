@@ -201,7 +201,13 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(brandPos).toBeGreaterThan(publishedPos);
     expect(brandPos).toBeLessThan(unpublishedElsePos);
 
-    // New identity RPC fields & caps and settings-gated staff projection are present.
+    // New identity RPC fields & caps, settings-gated staff projection, and audit trail are present.
+    expect(MIGRATION_SOURCE).toContain(
+      "'storefront_brand_settings', NULLIF(OLD.storefront_brand_settings, '{}'::jsonb)"
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      "'storefront_brand_settings', NULLIF(NEW.storefront_brand_settings, '{}'::jsonb)"
+    );
     expect(MIGRATION_SOURCE).toContain(
       'CASE WHEN v_is_owner OR v_can_settings\n        THEN m.storefront_brand_settings END AS storefront_brand_settings,'
     );
@@ -255,5 +261,6 @@ describe('storefront brand voice and SEO settings migration', () => {
     );
     expect(contractSql).toContain('get_user_merchant_context');
     expect(contractSql).toContain('cross-tenant SELECT on merchant B');
+    expect(contractSql).toContain('merchant.configuration.update');
   });
 });

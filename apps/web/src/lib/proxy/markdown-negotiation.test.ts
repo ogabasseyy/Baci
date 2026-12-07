@@ -171,8 +171,14 @@ describe('markdown content negotiation', () => {
     expect(getResponse.headers.get('Content-Type')).toBe(
       'text/markdown; charset=utf-8'
     );
+    expect(getResponse.headers.get('Cache-Control')).toBe('no-store');
     expect(getResponse.headers.get('Vary')).toBe('Accept');
     expect(getResponse.headers.get('X-Robots-Tag')).toContain('noindex');
+    expect(getResponse.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(getResponse.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+    expect(getResponse.headers.get('Content-Security-Policy')).toContain(
+      "default-src 'self'"
+    );
     await expect(getResponse.text()).resolves.toContain('# Not Found');
 
     const headResponse = buildNegotiatedMarkdownNotFoundResponse(

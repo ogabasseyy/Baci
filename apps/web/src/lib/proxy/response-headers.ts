@@ -25,7 +25,8 @@ export function applySecurityHeaders(
   nonce?: string,
   request?: NextRequest,
   hostname?: string,
-  oxygenOwned = false
+  oxygenOwned = false,
+  preserveCacheHeaders = false
 ): NextResponse {
   // Apply Content Security Policy
   const csp = generateCSP(
@@ -134,6 +135,10 @@ export function applySecurityHeaders(
     response.headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
   }
   // Storefront and API routes: no COEP to allow Google Ads iframes
+
+  if (preserveCacheHeaders) {
+    return response;
+  }
 
   return applyResponseCacheHeaders({
     response,

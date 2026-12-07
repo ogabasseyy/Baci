@@ -284,6 +284,12 @@ describe('custom-domain routing', () => {
       'https://ogabassey.com/api/llm/ogabassey/smartphones/iphone-16'
     );
     expect(pdpRes.headers.get('Vary')).toContain('Accept');
+    expect(pdpRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(pdpRes.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+    expect(pdpRes.headers.get('Content-Security-Policy')).toContain(
+      "default-src 'self'"
+    );
+    expect(pdpRes.headers.get('Cache-Control')).toBeNull();
 
     const homeRes = await runCustomDomainRouting(
       new NextRequest('https://ogabassey.com/', {
@@ -361,6 +367,10 @@ describe('custom-domain routing', () => {
     );
     expect(directMdRes.headers.get('x-middleware-rewrite')).toBe(
       'https://acme-custom.example/api/llm/acme-custom.example/about'
+    );
+    expect(directMdRes.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(directMdRes.headers.get('Content-Security-Policy')).toContain(
+      "default-src 'self'"
     );
 
     const negotiatedRes = await runCustomDomainRouting(

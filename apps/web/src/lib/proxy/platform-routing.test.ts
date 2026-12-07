@@ -102,6 +102,29 @@ describe('platform routing stages', () => {
       'https://usebaci.com/index.html.md'
     );
     expect(homeResponse?.headers.get('Vary')).toContain('Accept');
+    expect(homeResponse?.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(homeResponse?.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+    expect(homeResponse?.headers.get('Content-Security-Policy')).toContain(
+      "default-src 'self'"
+    );
+    expect(homeResponse?.headers.get('Cache-Control')).toBeNull();
+
+    const directFeaturesMdResponse = await runPlatformRoutingStage(
+      new NextRequest('https://usebaci.com/features.md'),
+      '/features.md',
+      'usebaci.com',
+      'is-agentic/1.0'
+    );
+    expect(directFeaturesMdResponse?.headers.get('x-middleware-next')).toBe(
+      '1'
+    );
+    expect(directFeaturesMdResponse?.headers.get('Vary')).toContain('Accept');
+    expect(
+      directFeaturesMdResponse?.headers.get('X-Content-Type-Options')
+    ).toBe('nosniff');
+    expect(
+      directFeaturesMdResponse?.headers.get('Content-Security-Policy')
+    ).toContain("default-src 'self'");
 
     const storefrontRequest = new NextRequest('https://usebaci.com/acme/faq', {
       headers: { accept: 'text/markdown' },
@@ -116,6 +139,12 @@ describe('platform routing stages', () => {
       'https://usebaci.com/api/llm/acme/faq'
     );
     expect(storefrontResponse?.headers.get('Vary')).toContain('Accept');
+    expect(storefrontResponse?.headers.get('X-Content-Type-Options')).toBe(
+      'nosniff'
+    );
+    expect(
+      storefrontResponse?.headers.get('Content-Security-Policy')
+    ).toContain("default-src 'self'");
 
     const unsupportedStorefrontRoute = await runPlatformRoutingStage(
       new NextRequest('https://usebaci.com/acme/returns', {
@@ -160,6 +189,13 @@ describe('platform routing stages', () => {
     expect(missingResponse?.headers.get('Content-Type')).toBe(
       'text/markdown; charset=utf-8'
     );
+    expect(missingResponse?.headers.get('Cache-Control')).toBe('no-store');
     expect(missingResponse?.headers.get('Vary')).toContain('Accept');
+    expect(missingResponse?.headers.get('X-Content-Type-Options')).toBe(
+      'nosniff'
+    );
+    expect(missingResponse?.headers.get('Content-Security-Policy')).toContain(
+      "default-src 'self'"
+    );
   });
 });

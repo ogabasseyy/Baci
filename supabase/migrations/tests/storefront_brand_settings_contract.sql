@@ -269,6 +269,7 @@ SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
 DO $cross_tenant_and_schema_contracts$
 DECLARE
   v_merchant_b jsonb;
+  v_audit_event record;
   v_trigger_def text;
   v_context_def text;
   v_col text;
@@ -291,6 +292,25 @@ BEGIN
    WHERE id = '9b9b9b9b-0000-4000-8000-000000000002';
   IF v_merchant_b ->> 'assistant_name' IS DISTINCT FROM 'Secret Draft Helper' THEN
     RAISE EXCEPTION 'merchant B storefront_brand_settings was unexpectedly modified: %', v_merchant_b;
+  END IF;
+
+  -- Verify storefront_brand_settings mutations (including allow_agent_discovery toggles)
+  -- emit canonical merchant.configuration.update audit events with before/after values.
+  SELECT action, actor_user_id, changed_fields, before_values, after_values, metadata
+    INTO v_audit_event
+    FROM public.audit_events
+   WHERE merchant_id = '9b9b9b9b-0000-4000-8000-000000000001'
+     AND action = 'merchant.configuration.update'
+     AND metadata ->> 'category' = 'merchant_configuration'
+   ORDER BY occurred_at DESC, id DESC
+   LIMIT 1;
+  IF v_audit_event.action IS DISTINCT FROM 'merchant.configuration.update'
+    OR v_audit_event.actor_user_id IS DISTINCT FROM '9b9b9b9b-0000-4000-8000-0000000000a1'::uuid
+    OR NOT ('storefront_brand_settings' = ANY (v_audit_event.changed_fields))
+    OR (v_audit_event.before_values -> 'storefront_brand_settings' ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM true
+    OR (v_audit_event.after_values -> 'storefront_brand_settings' ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false
+    OR v_audit_event.after_values -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola' THEN
+    RAISE EXCEPTION 'storefront_brand_settings toggle did not record expected merchant.configuration.update audit event: %', v_audit_event;
   END IF;
 
   -- Verify merchants RLS has no unrestricted USING (true) policy for anon/authenticated.

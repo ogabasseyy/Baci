@@ -92,7 +92,8 @@ DECLARE
     'gmc_variants_enabled', 'google_analytics_id', 'is_platform_admin',
     'kyc_status', 'multi_currency_enabled', 'offline_conversions_enabled',
     'paystack_subaccount_code', 'payout_currency', 'plan_tier',
-    'premium_features', 'snapchat_pixel_id', 'stripe_customer_id',
+    'premium_features', 'snapchat_pixel_id', 'storefront_brand_settings',
+    'stripe_customer_id',
     'stripe_subscription_id', 'tax_exempt', 'tiktok_pixel_id',
     'twitter_pixel_id', 'user_id', 'vat_rate', 'vat_registration_status'
   ]::text[];
@@ -110,7 +111,7 @@ DECLARE
     'hero_images_generated_at', 'hero_images_regeneration_count', 'hero_slides',
     'id', 'mobile_hero_slides', 'order_prefix', 'pages', 'plan_expires_at',
     'plan_started_at', 'published_at', 'published_config',
-    'self_fulfillment_enabled', 'signup_source', 'template_id', 'trust_profile', 'storefront_brand_settings',
+    'self_fulfillment_enabled', 'signup_source', 'template_id', 'trust_profile',
     'updated_at'
   ]::text[];
   v_classified_fields text[];
@@ -179,14 +180,14 @@ DECLARE
     'published_at', 'published_config', 'registered_address',
     'self_fulfillment_enabled', 'signup_source', 'site_description',
     'site_tagline', 'site_title', 'slug', 'social_media', 'state_code',
-    'support_email', 'support_phone', 'template_id', 'trust_profile', 'storefront_brand_settings',
+    'support_email', 'support_phone', 'template_id', 'trust_profile',
     'updated_at'
   ]::text[];
   v_exact_fields text[] := ARRAY[
     'email_domain_verified', 'gmc_variants_enabled', 'is_platform_admin',
     'kyc_status', 'multi_currency_enabled', 'offline_conversions_enabled',
-    'payout_currency', 'plan_tier', 'tax_exempt', 'vat_rate',
-    'vat_registration_status'
+    'payout_currency', 'plan_tier', 'storefront_brand_settings', 'tax_exempt',
+    'vat_rate', 'vat_registration_status'
   ]::text[];
   v_presence_fields text[] := ARRAY[
     'bank_account_name', 'bank_account_number', 'bank_code', 'bank_name',
@@ -281,6 +282,7 @@ BEGIN
       'offline_conversions_enabled', OLD.offline_conversions_enabled,
       'payout_currency', OLD.payout_currency,
       'plan_tier', OLD.plan_tier,
+      'storefront_brand_settings', NULLIF(OLD.storefront_brand_settings, '{}'::jsonb),
       'tax_exempt', OLD.tax_exempt, 'vat_rate', OLD.vat_rate,
       'vat_registration_status', OLD.vat_registration_status
     );
@@ -334,6 +336,7 @@ BEGIN
       'offline_conversions_enabled', NEW.offline_conversions_enabled,
       'payout_currency', NEW.payout_currency,
       'plan_tier', NEW.plan_tier,
+      'storefront_brand_settings', NULLIF(NEW.storefront_brand_settings, '{}'::jsonb),
       'tax_exempt', NEW.tax_exempt, 'vat_rate', NEW.vat_rate,
       'vat_registration_status', NEW.vat_registration_status
     );

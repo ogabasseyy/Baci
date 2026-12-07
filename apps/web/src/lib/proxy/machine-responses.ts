@@ -184,10 +184,16 @@ export function buildLlmMarkdownRewriteResponse({
   request,
   targetPathname,
   headers,
+  pathname = request.nextUrl.pathname,
+  hostname = request.nextUrl.hostname,
+  userAgent = request.headers.get('user-agent') ?? '',
 }: {
   request: NextRequest;
   targetPathname: string;
   headers: Headers;
+  pathname?: string;
+  hostname?: string;
+  userAgent?: string;
 }): NextResponse {
   const url = request.nextUrl.clone();
   url.pathname = targetPathname;
@@ -196,7 +202,18 @@ export function buildLlmMarkdownRewriteResponse({
     request: { headers },
   });
   appendVaryHeader(response, 'Accept');
-  return response;
+  return applySecurityHeaders(
+    response,
+    pathname,
+    userAgent,
+    'api',
+    isLocalhost(hostname),
+    undefined,
+    request,
+    hostname,
+    false,
+    true
+  );
 }
 
 export function toLlmApiPath(pathname: string, slug: string): string {

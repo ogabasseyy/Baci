@@ -205,6 +205,9 @@ async function runSubdomainRoutingInternal(
       request,
       targetPathname: toLlmApiPath(pathname, subdomain),
       headers,
+      pathname,
+      hostname,
+      userAgent,
     });
   }
   const preflight = await runStorefrontPreflight({

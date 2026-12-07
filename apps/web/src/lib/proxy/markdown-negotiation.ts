@@ -1,4 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { isLocalhost } from '@/lib/proxy/host';
+import { applySecurityHeaders } from '@/lib/proxy/response-headers';
 import {
   CASE_PRESERVING_PREFIXES,
   STATIC_FILES_REGEX,
@@ -260,14 +262,17 @@ export function resolvePlatformMarkdownPath(pathname: string): string | null {
 }
 
 export function buildNegotiatedMarkdownNotFoundResponse(
-  request: NextRequest
+  request: NextRequest,
+  pathname = request.nextUrl.pathname,
+  hostname = request.nextUrl.hostname,
+  userAgent = request.headers.get('user-agent') ?? ''
 ): NextResponse {
   const body =
     request.method === 'HEAD'
       ? null
       : '# Not Found\n\nThe requested page could not be found.\n';
 
-  return new NextResponse(body, {
+  const response = new NextResponse(body, {
     status: 404,
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
@@ -276,4 +281,17 @@ export function buildNegotiatedMarkdownNotFoundResponse(
       'X-Robots-Tag': 'noindex, noarchive',
     },
   });
+
+  return applySecurityHeaders(
+    response,
+    pathname,
+    userAgent,
+    'api',
+    isLocalhost(hostname),
+    undefined,
+    request,
+    hostname,
+    false,
+    true
+  );
 }

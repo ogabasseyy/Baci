@@ -147,7 +147,7 @@ describe('subdomain routing', () => {
     ).resolves.toBeNull();
   });
 
-  it('negotiates Accept: text/markdown on merchant subdomains with Vary: Accept', async () => {
+  it('negotiates Accept: text/markdown on merchant subdomains with Vary: Accept and security headers', async () => {
     const response = await runSubdomainRouting(
       new NextRequest('https://shop.usebaci.com/faq', {
         headers: { accept: 'text/markdown' },
@@ -161,5 +161,14 @@ describe('subdomain routing', () => {
       'https://shop.usebaci.com/api/llm/shop/faq'
     );
     expect(response?.headers.get('Vary')).toContain('Accept');
+    expect(response?.headers.get('X-Content-Type-Options')).toBe('nosniff');
+    expect(response?.headers.get('X-Frame-Options')).toBe('SAMEORIGIN');
+    expect(response?.headers.get('Content-Security-Policy')).toContain(
+      "default-src 'self'"
+    );
+    expect(response?.headers.get('Strict-Transport-Security')).toContain(
+      'max-age=31536000'
+    );
+    expect(response?.headers.get('Cache-Control')).toBeNull();
   });
 });

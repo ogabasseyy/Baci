@@ -186,6 +186,9 @@ async function runCustomDomainRoutingInternal(
       request,
       targetPathname: toLlmApiPath(pathname, domainMerchantSlug ?? domain),
       headers,
+      pathname,
+      hostname,
+      userAgent,
     });
   }
   let pdpConfirmedLive = false;

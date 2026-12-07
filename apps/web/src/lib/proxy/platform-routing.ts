@@ -28,6 +28,7 @@ import {
   lowercaseStorefrontPathname,
   normalizeCacheSafeStorefrontPathname,
 } from '@/lib/proxy/path-normalization';
+import { applySecurityHeaders } from '@/lib/proxy/response-headers';
 import { resolveRetiredSlugRedirect } from '@/lib/proxy/retired-slug';
 import {
   CASE_PRESERVING_PREFIXES,
@@ -105,7 +106,18 @@ export async function runPlatformRoutingStage(
         request: { headers: buildProxyRequestHeaders(request) },
       });
       appendVaryHeader(response, 'Accept');
-      return response;
+      return applySecurityHeaders(
+        response,
+        pathname,
+        userAgent,
+        'api',
+        isLocalhost(hostname),
+        undefined,
+        request,
+        hostname,
+        false,
+        true
+      );
     }
 
     const segments = pathname.split('/').filter(Boolean);
@@ -129,6 +141,9 @@ export async function runPlatformRoutingStage(
         request,
         targetPathname: toLlmApiPath(rest, slug),
         headers: buildProxyRequestHeaders(request),
+        pathname,
+        hostname,
+        userAgent,
       });
     }
   }
@@ -143,6 +158,9 @@ export async function runPlatformRoutingStage(
         request,
         targetPathname: platformMirrorPath,
         headers: buildProxyRequestHeaders(request),
+        pathname,
+        hostname,
+        userAgent,
       });
     }
 
@@ -180,10 +198,18 @@ export async function runPlatformRoutingStage(
         request,
         targetPathname: toLlmApiPath(rest, slug),
         headers: buildProxyRequestHeaders(request),
+        pathname,
+        hostname,
+        userAgent,
       });
     }
 
-    return buildNegotiatedMarkdownNotFoundResponse(request);
+    return buildNegotiatedMarkdownNotFoundResponse(
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
   }
 
   return null;

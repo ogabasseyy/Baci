@@ -1,36 +1,49 @@
 const ISO_CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/;
-const zeroDecimalCurrencyCache = new Map<string, boolean>();
+const DEFAULT_CURRENCY_FRACTION_DIGITS = 2;
+const currencyFractionDigitsCache = new Map<string, number>();
 
-function isIsoZeroDecimalCurrency(code: string): boolean {
-  const cached = zeroDecimalCurrencyCache.get(code);
+function resolveIsoCurrencyFractionDigits(code: string): number {
+  const cached = currencyFractionDigitsCache.get(code);
   if (cached !== undefined) {
     return cached;
   }
 
-  let isZeroDecimal = false;
+  let fractionDigits = DEFAULT_CURRENCY_FRACTION_DIGITS;
   try {
     const resolved = new Intl.NumberFormat('en', {
       style: 'currency',
       currency: code,
     }).resolvedOptions();
-    isZeroDecimal = resolved.maximumFractionDigits === 0;
+    if (
+      typeof resolved.maximumFractionDigits === 'number' &&
+      Number.isInteger(resolved.maximumFractionDigits) &&
+      resolved.maximumFractionDigits >= 0
+    ) {
+      fractionDigits = resolved.maximumFractionDigits;
+    }
   } catch {
-    isZeroDecimal = false;
+    fractionDigits = DEFAULT_CURRENCY_FRACTION_DIGITS;
   }
 
-  zeroDecimalCurrencyCache.set(code, isZeroDecimal);
-  return isZeroDecimal;
+  currencyFractionDigitsCache.set(code, fractionDigits);
+  return fractionDigits;
+}
+
+export function getCurrencyFractionDigits(
+  currency: string | null | undefined
+): number {
+  const normalized = currency?.trim().toUpperCase();
+  if (!normalized || !ISO_CURRENCY_CODE_PATTERN.test(normalized)) {
+    return DEFAULT_CURRENCY_FRACTION_DIGITS;
+  }
+
+  return resolveIsoCurrencyFractionDigits(normalized);
 }
 
 export function shouldRoundCurrencyToWholeUnits(
   currency: string | null | undefined
 ): boolean {
-  const normalized = currency?.trim().toUpperCase();
-  if (!normalized || !ISO_CURRENCY_CODE_PATTERN.test(normalized)) {
-    return false;
-  }
-
-  return isIsoZeroDecimalCurrency(normalized);
+  return getCurrencyFractionDigits(currency) === 0;
 }
 
 export function normalizeSeoCurrencyPrice(
@@ -41,11 +54,13 @@ export function normalizeSeoCurrencyPrice(
     return price;
   }
 
-  if (!shouldRoundCurrencyToWholeUnits(currency)) {
-    const roundedCents = Math.round(price * 100) / 100;
-    return Object.is(roundedCents, -0) ? 0 : roundedCents;
+  const fractionDigits = getCurrencyFractionDigits(currency);
+  if (fractionDigits === 0) {
+    const rounded = Math.round(price);
+    return Object.is(rounded, -0) ? 0 : rounded;
   }
 
-  const rounded = Math.round(price);
+  const factor = 10 ** fractionDigits;
+  const rounded = Math.round(price * factor) / factor;
   return Object.is(rounded, -0) ? 0 : rounded;
 }

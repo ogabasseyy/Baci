@@ -38,7 +38,11 @@ describe('category product static image hint', () => {
 
     const hint = await ResponsiveProductImageHint({ params: params(slug) });
 
-    expect(hint?.props).toEqual({ src, fetchPriority: 'low' });
+    expect(hint?.props).toEqual({
+      src,
+      fetchPriority: 'low',
+      omitCdnPreconnect: true,
+    });
   });
 
   it('skips category redirects, unpublished products and external images', async () => {

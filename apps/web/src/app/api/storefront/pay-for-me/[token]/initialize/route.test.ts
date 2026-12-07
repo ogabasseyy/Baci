@@ -1073,4 +1073,185 @@ describe('POST /api/storefront/pay-for-me/[token]/initialize', () => {
       })
     );
   });
+
+  it('rejects failed, abandoned, and expired orders with 409 ORDER_NOT_PAYABLE before calling any provider', async () => {
+    for (const payment_status of ['failed', 'abandoned', 'expired']) {
+      vi.clearAllMocks();
+      rpcMock.mockResolvedValueOnce({
+        data: [
+          {
+            order_id: 'ord-1',
+            order_number: 'ORD-1001',
+            merchant_id: 'mer-1',
+            merchant_slug: 'ogabassey',
+            merchant_business_name: 'Ogabassey',
+            paystack_subaccount_code: 'ACCT_123',
+            currency: 'NGN',
+            outstanding_balance: 150000,
+            retained_shipping_kobo: 0,
+            payment_status,
+            shipping_status: 'pending',
+            payment_method: 'payforme',
+            is_expired: false,
+            is_cancelled: false,
+            oxygen_claimed: false,
+            paystack_enabled: true,
+            korapay_enabled: false,
+            wallet_paystack_dva_enabled: true,
+            juicyway_enabled: false,
+            items: [],
+          },
+        ],
+        error: null,
+      });
+
+      const res = await POST(
+        new NextRequest(
+          `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              merchant_slug: 'ogabassey',
+              payer_name: 'Recipient One',
+              payer_email: 'one@example.com',
+              payer_phone: '+2348012345678',
+              gateway: 'paystack',
+            }),
+          }
+        ),
+        { params: Promise.resolve({ token: VALID_TOKEN }) }
+      );
+      expect(res.status).toBe(409);
+      expect(await res.json()).toMatchObject({ code: 'ORDER_NOT_PAYABLE' });
+      expect(paystackMock).not.toHaveBeenCalled();
+    }
+  });
+
+  it('recovers a URL-less Paystack reservation via access_code and retires stale unrecoverable URL-less reservations', async () => {
+    const baseCtx = {
+      order_id: 'ord-1',
+      order_number: 'ORD-1001',
+      merchant_id: 'mer-1',
+      merchant_slug: 'ogabassey',
+      merchant_business_name: 'Ogabassey',
+      paystack_subaccount_code: 'ACCT_123',
+      currency: 'NGN',
+      outstanding_balance: 150000,
+      retained_shipping_kobo: 0,
+      payment_status: 'pending',
+      shipping_status: 'pending',
+      payment_method: 'payforme',
+      is_expired: false,
+      is_cancelled: false,
+      oxygen_claimed: false,
+      has_gateway_attempt: true,
+      paystack_enabled: true,
+      korapay_enabled: false,
+      wallet_paystack_dva_enabled: true,
+      juicyway_enabled: false,
+      items: [],
+    };
+
+    // Case 1: Paystack verify returns access_code -> recover checkout URL immediately.
+    rpcMock.mockResolvedValueOnce({
+      data: [
+        {
+          ...baseCtx,
+          pending_checkout_attempt: {
+            gateway: 'paystack',
+            reference: 'BAC-URL-LESS-1',
+            authorization_url: null,
+            created_at: new Date().toISOString(),
+          },
+        },
+      ],
+      error: null,
+    });
+    verifyGatewayPaymentMock.mockResolvedValueOnce({
+      success: true,
+      status: 'abandoned',
+      gatewayResponse: { access_code: 'acc_recover_12345' },
+    });
+
+    const recovered = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(recovered.status).toBe(200);
+    expect(await recovered.json()).toMatchObject({
+      success: true,
+      resumed: true,
+      reference: 'BAC-URL-LESS-1',
+      authorization_url: 'https://checkout.paystack.com/acc_recover_12345',
+    });
+
+    // Case 2: Stale (> 2 min) URL-less reservation with no recoverable URL retires cleanly and allows retry.
+    vi.clearAllMocks();
+    rpcMock
+      .mockResolvedValueOnce({
+        data: [
+          {
+            ...baseCtx,
+            pending_checkout_attempt: {
+              gateway: 'paystack',
+              reference: 'BAC-URL-LESS-STALE',
+              authorization_url: null,
+              created_at: new Date(Date.now() - 3 * 60 * 1000).toISOString(),
+            },
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: true, error: null })
+      .mockResolvedValueOnce({ data: 'tx-fresh', error: null });
+    verifyGatewayPaymentMock.mockResolvedValueOnce({
+      success: true,
+      status: 'pending',
+      gatewayResponse: {},
+    });
+    paystackMock.mockResolvedValueOnce({
+      authorization_url: 'https://checkout.paystack.com/fresh123',
+      checkout_url: 'https://checkout.paystack.com/fresh123',
+      reference: 'BAC-FRESH-123',
+      platformFee: 2050,
+      merchantAmount: 147950,
+    });
+
+    const retried = await POST(
+      new NextRequest(
+        `https://ogabassey.com/api/storefront/pay-for-me/${VALID_TOKEN}/initialize`,
+        {
+          method: 'POST',
+          body: JSON.stringify({
+            merchant_slug: 'ogabassey',
+            payer_name: 'Recipient One',
+            payer_email: 'one@example.com',
+            payer_phone: '+2348012345678',
+            gateway: 'paystack',
+          }),
+        }
+      ),
+      { params: Promise.resolve({ token: VALID_TOKEN }) }
+    );
+    expect(retried.status).toBe(200);
+    expect(rpcMock).toHaveBeenCalledWith(
+      'mark_pay_for_me_payment_failed',
+      expect.objectContaining({
+        p_gateway_reference: 'BAC-URL-LESS-STALE',
+        p_terminal_status: 'abandoned',
+      })
+    );
+  });
 });

@@ -14,6 +14,43 @@ import type {
 } from './pay-for-me-gateway-init';
 
 const ABANDONED_RETRY_GRACE_MS = 15 * 60 * 1000;
+const UNMATERIALIZED_RESERVATION_GRACE_MS = 2 * 60 * 1000;
+const TERMINAL_ORDER_PAYMENT_STATUSES = new Set([
+  'paid',
+  'bnpl_approved',
+  'cancelled',
+  'canceled',
+  'refunded',
+  'failed',
+  'abandoned',
+  'expired',
+  'declined',
+  'reversed',
+]);
+
+function extractRecoverableCheckoutUrl(
+  gateway: 'paystack' | 'korapay',
+  gatewayResponse?: Record<string, unknown>
+): string | null {
+  if (!gatewayResponse) return null;
+  const rawUrl =
+    typeof gatewayResponse.authorization_url === 'string'
+      ? gatewayResponse.authorization_url.trim()
+      : typeof gatewayResponse.checkout_url === 'string'
+        ? gatewayResponse.checkout_url.trim()
+        : '';
+  if (/^https:\/\//i.test(rawUrl)) return rawUrl;
+  if (gateway === 'paystack') {
+    const accessCode =
+      typeof gatewayResponse.access_code === 'string'
+        ? gatewayResponse.access_code.trim()
+        : '';
+    if (/^[A-Za-z0-9_-]{6,128}$/.test(accessCode)) {
+      return `https://checkout.paystack.com/${encodeURIComponent(accessCode)}`;
+    }
+  }
+  return null;
+}
 
 function errorJson(error: string, code: string, status = 400) {
   return NextResponse.json({ error, code }, { status });
@@ -28,8 +65,7 @@ export function checkPayForMeOrderPlayabilityGuards(
   const normalizedStatus = context.payment_status.trim().toLowerCase();
   if (
     context.is_cancelled ||
-    normalizedStatus === 'paid' ||
-    normalizedStatus === 'bnpl_approved' ||
+    TERMINAL_ORDER_PAYMENT_STATUSES.has(normalizedStatus) ||
     context.outstanding_balance <= 0
   ) {
     return errorJson(
@@ -79,6 +115,12 @@ export async function reconcilePendingCheckoutAttempt(params: {
     Number.isFinite(createdMs) &&
     Date.now() - createdMs >= ABANDONED_RETRY_GRACE_MS;
 
+  let resolvedCheckoutUrl = pending.authorization_url;
+  const isUnmaterializedStale =
+    !resolvedCheckoutUrl &&
+    Number.isFinite(createdMs) &&
+    Date.now() - createdMs >= UNMATERIALIZED_RESERVATION_GRACE_MS;
+
   try {
     const verification = await verifyGatewayPayment(
       pending.gateway,
@@ -104,20 +146,38 @@ export async function reconcilePendingCheckoutAttempt(params: {
       };
     }
 
+    if (!resolvedCheckoutUrl && verification.success) {
+      resolvedCheckoutUrl = extractRecoverableCheckoutUrl(
+        pending.gateway,
+        verification.gatewayResponse
+      );
+    }
+
     const isUnmaterializedNotFound =
-      !pending.authorization_url &&
+      isUnmaterializedStale &&
       !verification.success &&
       Boolean(
         verification.error &&
           /not found|does not exist|reference.*invalid/i.test(
             verification.error
           )
-      ) &&
-      Number.isFinite(createdMs) &&
-      Date.now() - createdMs >= 2 * 60 * 1000;
+      );
+
+    // If a server crash left a URL-less reservation (never delivered to any
+    // payer browser) and the provider cannot supply a checkout URL after the
+    // 2-minute worker-flight grace window, retire the unpaid reservation so
+    // the payer is never deadlocked.
+    const isUnmaterializedUnrecoverable =
+      isUnmaterializedStale &&
+      !resolvedCheckoutUrl &&
+      verification.success &&
+      (verification.status === 'abandoned' ||
+        verification.status === 'pending' ||
+        verification.status === 'ongoing');
 
     const canRetire =
       isUnmaterializedNotFound ||
+      isUnmaterializedUnrecoverable ||
       (verification.success &&
         (verification.status === 'failed' ||
           verification.status === 'reversed' ||
@@ -126,7 +186,10 @@ export async function reconcilePendingCheckoutAttempt(params: {
       const terminalStatus: 'failed' | 'abandoned' | 'reversed' =
         !verification.success
           ? 'failed'
-          : (verification.status as 'failed' | 'abandoned' | 'reversed');
+          : verification.status === 'failed' ||
+              verification.status === 'reversed'
+            ? verification.status
+            : 'abandoned';
       const failProof = createPayForMeFailProof(
         {
           token: params.token,
@@ -155,7 +218,7 @@ export async function reconcilePendingCheckoutAttempt(params: {
   if (
     params.input.payment_type !== 'dva' &&
     params.gateway === pending.gateway &&
-    pending.authorization_url
+    resolvedCheckoutUrl
   ) {
     return {
       kind: 'respond',
@@ -164,8 +227,8 @@ export async function reconcilePendingCheckoutAttempt(params: {
           success: true,
           gateway: pending.gateway,
           reference: pending.reference,
-          authorization_url: pending.authorization_url,
-          checkout_url: pending.authorization_url,
+          authorization_url: resolvedCheckoutUrl,
+          checkout_url: resolvedCheckoutUrl,
           resumed: true,
         },
         { headers: { 'Cache-Control': 'private, no-store' } }

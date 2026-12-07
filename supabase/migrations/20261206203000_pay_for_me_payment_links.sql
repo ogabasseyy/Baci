@@ -741,7 +741,12 @@ BEGIN
          'bnpl_approved',
          'refunded',
          'cancelled',
-         'canceled'
+         'canceled',
+         'failed',
+         'abandoned',
+         'expired',
+         'declined',
+         'reversed'
        ) THEN
       RETURN;
     END IF;
@@ -1006,7 +1011,9 @@ BEGIN
     (
       o.cancelled_at IS NOT NULL
       OR pg_catalog.lower(COALESCE(o.shipping_status, '')) IN ('cancelled', 'canceled')
-      OR pg_catalog.lower(COALESCE(o.payment_status, '')) IN ('cancelled', 'canceled', 'refunded')
+      OR pg_catalog.lower(COALESCE(o.payment_status, '')) IN (
+        'cancelled', 'canceled', 'refunded', 'failed', 'abandoned', 'expired', 'declined', 'reversed'
+      )
     ) AS is_cancelled,
     EXISTS (
       SELECT 1
@@ -1207,7 +1214,9 @@ BEGIN
     (
       o.cancelled_at IS NOT NULL
       OR pg_catalog.lower(COALESCE(o.shipping_status, '')) IN ('cancelled', 'canceled')
-      OR pg_catalog.lower(COALESCE(o.payment_status, '')) IN ('cancelled', 'canceled', 'refunded')
+      OR pg_catalog.lower(COALESCE(o.payment_status, '')) IN (
+        'cancelled', 'canceled', 'refunded', 'failed', 'abandoned', 'expired', 'declined', 'reversed'
+      )
     ) AS is_cancelled,
     (l.claimed_for_oxygen_at IS NOT NULL) AS oxygen_claimed,
     EXISTS (
@@ -1468,7 +1477,12 @@ BEGIN
        'bnpl_approved',
        'refunded',
        'cancelled',
-       'canceled'
+       'canceled',
+       'failed',
+       'abandoned',
+       'expired',
+       'declined',
+       'reversed'
      ) THEN
     RAISE EXCEPTION 'order_not_payable';
   END IF;
@@ -1856,7 +1870,9 @@ BEGIN
      OR v_link.claimed_for_oxygen_at IS NOT NULL
      OR v_link.cancelled_at IS NOT NULL
      OR pg_catalog.lower(COALESCE(v_link.shipping_status, '')) IN ('cancelled', 'canceled', 'refunded')
-     OR pg_catalog.lower(COALESCE(v_link.payment_status, 'unpaid')) IN ('paid', 'cancelled', 'canceled', 'refunded', 'bnpl_pending', 'bnpl_approved')
+     OR pg_catalog.lower(COALESCE(v_link.payment_status, 'unpaid')) IN (
+       'paid', 'cancelled', 'canceled', 'refunded', 'failed', 'abandoned', 'expired', 'declined', 'reversed', 'bnpl_pending', 'bnpl_approved'
+     )
      OR COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_link.currency)), ''), 'NGN') <> 'NGN'
      OR EXISTS (
        SELECT 1
@@ -2122,7 +2138,9 @@ BEGIN
      OR v_link.claimed_for_oxygen_at IS NOT NULL
      OR v_link.cancelled_at IS NOT NULL
      OR pg_catalog.lower(COALESCE(v_link.shipping_status, '')) IN ('cancelled', 'canceled', 'refunded')
-     OR pg_catalog.lower(COALESCE(v_link.payment_status, 'unpaid')) IN ('paid', 'cancelled', 'canceled', 'refunded', 'bnpl_pending', 'bnpl_approved')
+     OR pg_catalog.lower(COALESCE(v_link.payment_status, 'unpaid')) IN (
+       'paid', 'cancelled', 'canceled', 'refunded', 'failed', 'abandoned', 'expired', 'declined', 'reversed', 'bnpl_pending', 'bnpl_approved'
+     )
      OR COALESCE(NULLIF(pg_catalog.upper(pg_catalog.btrim(v_link.currency)), ''), 'NGN') <> 'NGN'
      OR EXISTS (
        SELECT 1
@@ -2937,8 +2955,7 @@ BEGIN
      OR v_order.cancelled_at IS NOT NULL
      OR pg_catalog.lower(COALESCE(v_order.shipping_status, '')) IN ('cancelled', 'canceled')
      OR COALESCE(v_order.total, 0) <= 0
-     OR COALESCE(v_order.amount_paid, 0) <> 0
-     OR COALESCE(v_order.wallet_amount_used, 0) <> 0 THEN
+     OR COALESCE(v_order.amount_paid, 0) <> 0 THEN
     RAISE EXCEPTION 'pay_for_me_oxygen_ineligible' USING ERRCODE = '22023';
   END IF;
 

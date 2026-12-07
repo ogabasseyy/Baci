@@ -251,4 +251,23 @@ it('prioritizes the first cart item image and keeps subsequent item images lazy'
   expect(nextImg).toHaveAttribute('loading', 'lazy');
   expect(nextImg).not.toHaveAttribute('fetchpriority');
   expect(nextImg).not.toHaveAttribute('data-preload');
+
+  rerender(
+    <CartPageLineItem
+      hasPriceNegotiation={false}
+      isFirstItem
+      item={{ ...cartItem, image: '' }}
+      merchantSlug="ogabassey"
+      onOpenItemNegotiation={vi.fn()}
+      onRemove={vi.fn()}
+      onToggleAssurance={vi.fn()}
+      onUpdateQuantity={vi.fn()}
+      productHref="/ogabassey/electronics/test-gadget"
+    />
+  );
+
+  const placeholderImg = screen.getByRole('img', { name: 'Test Gadget' });
+  expect(placeholderImg).toHaveAttribute('loading', 'eager');
+  expect(placeholderImg).toHaveAttribute('fetchpriority', 'high');
+  expect(placeholderImg).not.toHaveAttribute('data-preload');
 });

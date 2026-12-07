@@ -42,13 +42,26 @@ describe('CartPagePodSplitView & CartRemovedOnlineNotice', () => {
       handleUndoRemoveOnlineItems: vi.fn(),
     };
 
+    const calls: Array<{ id: string; index: number; isFirstItem: boolean }> = [];
     render(
       <CartPagePodSplitView
         displayCartTotal={700000}
         podSplit={podSplit}
-        renderCartLineItem={(item) => <div key={item.cartItemId}>{item.name}</div>}
+        renderCartLineItem={(item, index, isFirstItem) => {
+          calls.push({ id: item.cartItemId, index, isFirstItem });
+          return (
+            <div key={item.cartItemId} data-first={String(isFirstItem)}>
+              {item.name}
+            </div>
+          );
+        }}
       />
     );
+
+    expect(calls).toEqual([
+      { id: 'c1', index: 0, isFirstItem: true },
+      { id: 'c2', index: 0, isFirstItem: false },
+    ]);
 
     expect(screen.getByText('Tecno Phone')).toBeInTheDocument();
     expect(screen.getByText('iPhone 16')).toBeInTheDocument();

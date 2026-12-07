@@ -55,6 +55,8 @@ export function CartPageLineItem({
   });
 
   const conditionBadge = getCartItemConditionBadge(item);
+  const trimmedImage = item.image?.trim() || '';
+  const hasRealImage = Boolean(trimmedImage);
 
   return (
     <div className="ogabassey-cart-page__line">
@@ -72,10 +74,10 @@ export function CartPageLineItem({
             </span>
           )}
           <CdnFormatImage
-            src={item.image || '/placeholder.png'}
+            src={trimmedImage || '/placeholder.png'}
             alt={item.name}
             fill
-            preload={isFirstItem}
+            preload={isFirstItem && hasRealImage}
             loading={isFirstItem ? 'eager' : 'lazy'}
             fetchPriority={isFirstItem ? 'high' : undefined}
             sizes="(max-width: 767px) 88px, 120px"

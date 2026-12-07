@@ -17,6 +17,8 @@ it('compiles a focused checkout stylesheet smaller than storefront-full.css', as
   expect(result.css).toContain('.bg-store-primary');
   expect(result.css).toContain('.rounded-2xl');
   expect(result.css).toContain('.grid-cols-1');
+  expect(result.css).toContain('.wrap-anywhere');
+  expect(result.css).toContain('.via-gray-800');
 
   const checkoutLayout = await readFile(
     new URL('./[slug]/(commerce)/checkout/layout.tsx', import.meta.url),

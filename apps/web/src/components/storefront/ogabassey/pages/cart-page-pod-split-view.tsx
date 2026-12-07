@@ -54,7 +54,11 @@ export function CartPagePodSplitView({
 }: {
   displayCartTotal: number;
   podSplit: CartPagePodSplitController;
-  renderCartLineItem: (item: CartItem, index: number) => React.ReactNode;
+  renderCartLineItem: (
+    item: CartItem,
+    index: number,
+    isFirstItem: boolean
+  ) => React.ReactNode;
 }) {
   return (
     <>
@@ -65,7 +69,9 @@ export function CartPagePodSplitView({
         podGroupSummary={podSplit.podGroupSummary}
         onCheckoutGroup={(event) => podSplit.startCheckout(event, 'pod')}
       >
-        {podSplit.podItems.map(renderCartLineItem)}
+        {podSplit.podItems.map((item, index) =>
+          renderCartLineItem(item, index, index === 0)
+        )}
       </CartPodGroupSection>
 
       <CartPodSplitDivider
@@ -81,7 +87,13 @@ export function CartPagePodSplitView({
         groupSubtotal={podSplit.prepaidGroupTotal}
         onCheckoutGroup={(event) => podSplit.startCheckout(event, 'prepaid')}
       >
-        {podSplit.prepaidItems.map(renderCartLineItem)}
+        {podSplit.prepaidItems.map((item, index) =>
+          renderCartLineItem(
+            item,
+            index,
+            podSplit.podItems.length === 0 && index === 0
+          )
+        )}
       </CartPodGroupSection>
     </>
   );

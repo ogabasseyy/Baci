@@ -24,6 +24,7 @@
 @source "../../components/storefront/blocks/ogabassey-nav.tsx";
 @source "../../components/storefront/cart";
 @source "../../components/storefront/cdn-format-image.tsx";
+@source "../../components/storefront/checkout-code-signin.tsx";
 @source "../../components/storefront/search-autocomplete*.tsx";
 @source "../../components/storefront/ogabassey/components/AdUnit.tsx";
 @source "../../components/storefront/ogabassey/components/ad-slot-shell.tsx";
@@ -44,6 +45,7 @@
 @source "../../components/storefront/ogabassey/components/cart-item-condition-badge.ts";
 @source "../../components/storefront/ogabassey/components/cart-sidebar*.tsx";
 @source "../../components/storefront/ogabassey/components/cart-variant-details.tsx";
+@source "../../components/storefront/ogabassey/components/chat";
 @source "../../components/storefront/ogabassey/components/deferred-ad-unit.tsx";
 @source "../../components/storefront/ogabassey/components/deferred-cart-sidebar.tsx";
 @source "../../components/storefront/ogabassey/components/deferred-shell-feature.tsx";
@@ -60,8 +62,11 @@
 @source "../../components/ui/badge.tsx";
 @source "../../components/ui/card.tsx";
 @source "../../components/ui/dialog.tsx";
+@source "../../components/ui/input-otp.tsx";
 @source "../../components/ui/input.tsx";
 @source "../../components/ui/label.tsx";
+@source "../../components/ui/otp-verification/OtpVerificationField.tsx";
+@source "../../components/ui/otp-verification/OtpVerificationFooter.tsx";
 @source "../../components/ui/sheet.tsx";
 @source "../../components/ui/skeleton.tsx";
 @source "../../components/ui/skeletons.tsx";

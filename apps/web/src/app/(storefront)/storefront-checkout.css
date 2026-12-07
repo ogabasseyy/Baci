@@ -33,6 +33,8 @@
 @source "../../components/storefront/checkout-auth-modal*.tsx";
 @source "../../components/storefront/checkout-auth-notification*.tsx";
 @source "../../components/storefront/new-template/checkout-page.tsx";
+@source "../../components/storefront/new-template/footer.tsx";
+@source "../../components/storefront/new-template/navbar.tsx";
 @source "../../components/storefront/search-autocomplete*.tsx";
 @source "../../components/storefront/ogabassey/components/CartSidebar.tsx";
 @source "../../components/storefront/ogabassey/components/CheckoutIdentityModal.tsx";
@@ -56,10 +58,12 @@
 @source "../../components/storefront/ogabassey/components/deferred-shell-feature.tsx";
 @source "../../components/storefront/ogabassey/components/empty-state.tsx";
 @source "../../components/storefront/ogabassey/layout";
+@source "../../components/storefront/ogabassey/pages/bnpl-launcher.tsx";
 @source "../../components/storefront/ogabassey/pages/cart-assurance-row.tsx";
 @source "../../components/storefront/ogabassey/pages/checkout";
 @source "../../components/storefront/ogabassey/pages/checkout*.tsx";
 @source "../../components/storefront/ogabassey/pages/checkout*.ts";
+@source "../../components/storefront/ogabassey/pages/crypto-checkout.tsx";
 @source "../../components/storefront/ogabassey/providers";
 @source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
 @source "../../components/storefront/ogabassey/storefront-deferred-overlay-chrome.tsx";

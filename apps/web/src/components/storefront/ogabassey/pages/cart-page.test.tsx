@@ -313,4 +313,38 @@ describe('CartPage', () => {
       screen.getByRole('button', { name: /bulk negotiate/i })
     ).toBeInTheDocument();
   });
+
+  it('prioritizes only the first visible cart item image without relying on object identity', () => {
+    mockCartItems = [
+      {
+        id: 'p1',
+        cartItemId: 'ci-1',
+        name: 'First Gadget',
+        price: 25000,
+        quantity: 1,
+        image: '/first.jpg',
+        category: 'electronics',
+        brand: 'Brand',
+      },
+      {
+        id: 'p2',
+        cartItemId: 'ci-2',
+        name: 'Second Gadget',
+        price: 30000,
+        quantity: 1,
+        image: '/second.jpg',
+        category: 'electronics',
+        brand: 'Brand',
+      },
+    ];
+
+    render(<CartPage />);
+
+    const firstImg = screen.getByRole('img', { name: 'First Gadget' });
+    const secondImg = screen.getByRole('img', { name: 'Second Gadget' });
+    expect(firstImg).toHaveAttribute('loading', 'eager');
+    expect(firstImg).toHaveAttribute('fetchpriority', 'high');
+    expect(secondImg).toHaveAttribute('loading', 'lazy');
+    expect(secondImg).not.toHaveAttribute('fetchpriority');
+  });
 });

@@ -167,15 +167,15 @@ export const CartPage: React.FC<CartPageProps> = ({
   const handleCheckoutClick = (e: React.MouseEvent) =>
     podSplit.startCheckout(e, 'all');
 
-  const firstCartItem = podSplit.isSplitPodCart
-    ? (podSplit.podItems[0] ?? podSplit.prepaidItems[0])
-    : displayCart[0];
-
-  const renderCartLineItem = (item: CartItem, index: number) => (
+  const renderCartLineItem = (
+    item: CartItem,
+    index: number,
+    isFirstItem = false
+  ) => (
     <CartPageLineItem
       key={item.cartItemId || `${item.id}-${index}`}
       hasPriceNegotiation={hasPriceNegotiation}
-      isFirstItem={item === firstCartItem}
+      isFirstItem={isFirstItem}
       item={item}
       merchantSlug={merchantSlug ?? undefined}
       onOpenItemNegotiation={openItemNegotiation}
@@ -213,7 +213,9 @@ export const CartPage: React.FC<CartPageProps> = ({
                   renderCartLineItem={renderCartLineItem}
                 />
               ) : (
-                displayCart.map(renderCartLineItem)
+                displayCart.map((item, index) =>
+                  renderCartLineItem(item, index, index === 0)
+                )
               )}
               <CartInFeedAd />
             </div>

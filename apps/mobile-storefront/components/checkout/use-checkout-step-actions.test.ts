@@ -143,6 +143,68 @@ describe('useCheckoutStepActions — address continue', () => {
     expect(setStep).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the guard active across the auto-requote refresh but resets on order acceptance, independent quote refresh, and unmount', () => {
+    const clearCart = jest.fn();
+    const invalidateShippingQuote = jest.fn();
+    const baseParams = {
+      clearCart,
+      currentShippingQuoteContextKey: 'Lagos|Ikeja|1|addr-1',
+      deliveryMethod: 'door' as const,
+      handleSubmit: jest.fn(() => jest.fn()),
+      invalidateShippingQuote,
+      isOrderInFlight: { current: false },
+      merchantPickupLocation: undefined,
+      resetPaymentSelection: jest.fn(),
+      resolvedShippingQuoteContextKey: 'Lagos|Ikeja|1|addr-1',
+      selectedPayment: 'paystack',
+      setIsContactCollapsed: jest.fn(),
+      setIsDeliveryCollapsed: jest.fn(),
+      setStep: jest.fn(),
+      setValue: jest.fn(),
+      step: 'review' as const,
+      requiresShippingQuote: true,
+      selectedQuote: undefined,
+    } as unknown as Params;
+
+    const { rerender, unmount } = renderHook(
+      (props: Params) => useCheckoutStepActions(props),
+      { initialProps: baseParams }
+    );
+
+    const latestSubmitOptions = () =>
+      mockUseCheckoutSubmit.mock.calls.at(-1)?.[0] as {
+        onShippingQuoteAccepted: () => void;
+        onShippingQuoteRejected: () => boolean | undefined;
+      };
+
+    // Rejection #1 starts auto-requote cycle.
+    expect(latestSubmitOptions().onShippingQuoteRejected()).toBe(true);
+
+    // Auto-requote clears resolved key and resolves back to the same context:
+    // guard must stay at count=1 so rejection #2 stops the loop.
+    rerender({ ...baseParams, resolvedShippingQuoteContextKey: '' });
+    rerender({
+      ...baseParams,
+      resolvedShippingQuoteContextKey: 'Lagos|Ikeja|1|addr-1',
+    });
+    expect(latestSubmitOptions().onShippingQuoteRejected()).toBe(false);
+
+    // Independent quote refresh on the same context (outside auto-requote)
+    // resets the guard cleanly.
+    rerender({ ...baseParams, resolvedShippingQuoteContextKey: '' });
+    rerender({
+      ...baseParams,
+      resolvedShippingQuoteContextKey: 'Lagos|Ikeja|1|addr-1',
+    });
+    expect(latestSubmitOptions().onShippingQuoteRejected()).toBe(true);
+
+    // Order acceptance also resets the guard so a later checkout gets a fresh retry.
+    latestSubmitOptions().onShippingQuoteAccepted();
+    expect(latestSubmitOptions().onShippingQuoteRejected()).toBe(true);
+
+    unmount();
+  });
+
   it('clears payment selection before entering the payment step', () => {
     const { resetPaymentSelection, result } = renderStepActions({});
 

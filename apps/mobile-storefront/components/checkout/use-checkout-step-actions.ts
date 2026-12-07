@@ -1,4 +1,4 @@
-import { type Dispatch, type SetStateAction, useRef } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useRef } from 'react';
 import type {
   FieldErrors,
   UseFormHandleSubmit,
@@ -21,7 +21,10 @@ import {
 } from './use-checkout-submit';
 
 interface UseCheckoutStepActionsParams
-  extends Omit<UseCheckoutSubmitParams, 'onShippingQuoteRejected'> {
+  extends Omit<
+    UseCheckoutSubmitParams,
+    'onShippingQuoteAccepted' | 'onShippingQuoteRejected'
+  > {
   handleSubmit: UseFormHandleSubmit<ShippingAddressInput>;
   invalidateShippingQuote: () => void;
   isPrizeSimulation?: boolean;
@@ -53,10 +56,60 @@ export function useCheckoutStepActions({
     contextKey: string;
     count: number;
   } | null>(null);
+  const pendingAutoRequoteKeyRef = useRef<string | null>(null);
+  const prevResolvedKeyRef = useRef<string | undefined>(undefined);
   const quoteRejectionContextKey = `${submitParams.currentShippingQuoteContextKey}::${submitParams.deliveryMethod}`;
+  const resetQuoteRejectionState = () => {
+    quoteRejectionStateRef.current = null;
+    pendingAutoRequoteKeyRef.current = null;
+  };
+
+  useEffect(
+    () => () => {
+      quoteRejectionStateRef.current = null;
+      pendingAutoRequoteKeyRef.current = null;
+    },
+    []
+  );
+
+  useEffect(() => {
+    const prevResolved = prevResolvedKeyRef.current;
+    const nextResolved = submitParams.resolvedShippingQuoteContextKey;
+    prevResolvedKeyRef.current = nextResolved;
+
+    if (prevResolved === undefined || prevResolved === nextResolved) {
+      return;
+    }
+    if (
+      nextResolved &&
+      nextResolved === submitParams.currentShippingQuoteContextKey
+    ) {
+      if (pendingAutoRequoteKeyRef.current === quoteRejectionContextKey) {
+        pendingAutoRequoteKeyRef.current = null;
+        return;
+      }
+      quoteRejectionStateRef.current = null;
+      pendingAutoRequoteKeyRef.current = null;
+    }
+  }, [
+    submitParams.resolvedShippingQuoteContextKey,
+    submitParams.currentShippingQuoteContextKey,
+    quoteRejectionContextKey,
+  ]);
 
   const onCheckoutSubmit = useCheckoutSubmit({
     ...submitParams,
+    clearCart: () => {
+      resetQuoteRejectionState();
+      return submitParams.clearCart();
+    },
+    onRedvaultOrder: submitParams.onRedvaultOrder
+      ? (input) => {
+          resetQuoteRejectionState();
+          submitParams.onRedvaultOrder?.(input);
+        }
+      : undefined,
+    onShippingQuoteAccepted: resetQuoteRejectionState,
     onShippingQuoteRejected: () => {
       const previous = quoteRejectionStateRef.current;
       const nextCount =
@@ -68,8 +121,10 @@ export function useCheckoutStepActions({
         count: nextCount,
       };
       if (nextCount > 1) {
+        pendingAutoRequoteKeyRef.current = null;
         return false;
       }
+      pendingAutoRequoteKeyRef.current = quoteRejectionContextKey;
       setIsDeliveryCollapsed(false);
       setStep('address');
       invalidateShippingQuote();

@@ -2,9 +2,9 @@ import { toast } from '@/hooks/use-toast';
 import { checkoutFingerprintsMatch } from '../checkout-fingerprints-match';
 import type { CheckoutOrderSubmissionContext } from '../hooks/checkout-order-submission-types';
 import type { PrepareCheckoutOrderSubmissionResult } from '../prepare-checkout-order-submission';
+import { loadCheckoutModule } from '../hooks/load-checkout-module';
 import { redvaultTerminalFingerprintMatches } from '../redvault-terminal-fingerprint';
 import { recoverTerminalRedvaultReviewForContext } from './recover-terminal-redvault-review';
-import { submitPreparedCheckout } from './submit-prepared-checkout';
 
 /** Continue or release an existing reviewed shared-cart order before a fresh submit. */
 export async function handleSharedRedvaultReview(
@@ -48,6 +48,9 @@ export async function handleSharedRedvaultReview(
         prepared.identity.checkoutFingerprint
       ))
   ) {
+    const { submitPreparedCheckout } = await loadCheckoutModule(
+      () => import('./submit-prepared-checkout')
+    );
     await submitPreparedCheckout(
       { ...context, merchant },
       terminalMatches

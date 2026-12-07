@@ -1,17 +1,8 @@
+// Keep Oxygen snapshot eager so retries without freshOrder do not drop cart cleanup.
 import { captureOxygenCheckoutSnapshot } from '@/components/payments/oxygen/oxygen-checkout-snapshot';
-import { toast } from '@/hooks/use-toast';
-import { bankOfferCheckoutReferenceStorage } from '../bank-offer-checkout-reference-storage';
-import { captureCheckoutPaymentCompleted } from '../capture-checkout-payment-completed';
-import { captureCheckoutPaymentFailed } from '../capture-checkout-payment-failed';
-import { clearCheckoutIdempotencyKey } from '../checkout-idempotency';
-import { oxygenLocalAttempt } from '../oxygen-local-attempt';
+import { loadCheckoutModule } from '../hooks/load-checkout-module';
 import type { CheckoutPaymentDispatchContext } from './checkout-payment-dispatch-context';
-import { completeCheckoutOrder } from './complete-checkout-order';
-import { initializeCheckoutGateway } from './initialize-checkout-gateway';
-import { openCheckoutCreditDirect } from './open-checkout-credit-direct';
-import { openCheckoutCredpal } from './open-checkout-credpal';
-import { startCheckoutBankTransfer } from './start-checkout-bank-transfer';
-import { startCheckoutRedvault } from './start-checkout-redvault';
+import { dispatchCredpalPayment } from './dispatch-credpal-payment';
 
 export async function dispatchCheckoutPayment(
   context: CheckoutPaymentDispatchContext
@@ -31,7 +22,6 @@ export async function dispatchCheckoutPayment(
     billingAddress,
     checkoutFingerprint,
     checkoutCart,
-    cart,
     orderItems,
     setIsProcessing,
     isOrderInFlightRef,
@@ -39,7 +29,6 @@ export async function dispatchCheckoutPayment(
     setShowCryptoSelector,
     setCryptoPaymentData,
     capturePaymentStarted,
-    hasPaymentStarted,
     setInitializedReference,
     clearPendingCheckoutOrder,
     clearCheckoutSession,
@@ -48,6 +37,11 @@ export async function dispatchCheckoutPayment(
     redirect,
     payForMeDetails,
   } = context;
+  const customerName = `${firstName} ${lastName}`.trim();
+  const releaseLock = () => {
+    setIsProcessing(false);
+    isOrderInFlightRef.current = false;
+  };
   const paymentMethod =
     order.payment_method === 'bank_card_offer'
       ? 'paystack'
@@ -56,8 +50,12 @@ export async function dispatchCheckoutPayment(
     if (
       context.freshOrder === true &&
       !orderItems.some((item) => item.cart_line_id)
-    )
+    ) {
       captureOxygenCheckoutSnapshot(order.id, merchant.id, checkoutCart);
+    }
+    const { oxygenLocalAttempt } = await loadCheckoutModule(
+      () => import('../oxygen-local-attempt')
+    );
     const query = new URLSearchParams({ oxygenOrderId: order.id });
     const attempt = oxygenLocalAttempt(
       new URLSearchParams(window.location.search)
@@ -67,13 +65,21 @@ export async function dispatchCheckoutPayment(
       if (attempt.source) query.set('oxygenDraftSource', attempt.source);
     }
     navigate(`/checkout?${query.toString()}`);
-    setIsProcessing(false);
-    isOrderInFlightRef.current = false;
+    releaseLock();
     return;
   }
-  if (paymentMethod === 'bank_transfer')
+  if (paymentMethod === 'bank_transfer') {
+    const { startCheckoutBankTransfer } = await loadCheckoutModule(
+      () => import('./start-checkout-bank-transfer')
+    );
     return startCheckoutBankTransfer(context);
-  if (paymentMethod === 'uba_redvault') return startCheckoutRedvault(context);
+  }
+  if (paymentMethod === 'uba_redvault') {
+    const { startCheckoutRedvault } = await loadCheckoutModule(
+      () => import('./start-checkout-redvault')
+    );
+    return startCheckoutRedvault(context);
+  }
   if (
     paymentMethod === 'paystack' ||
     paymentMethod === 'korapay' ||
@@ -90,7 +96,7 @@ export async function dispatchCheckoutPayment(
         total: order.total ?? total,
         orderCurrency: orderChargeCurrency,
         customerEmail,
-        customerName: `${firstName} ${lastName}`.trim(),
+        customerName,
         customerPhone,
         billingAddress,
         items: checkoutCart.map((item) => ({
@@ -99,19 +105,21 @@ export async function dispatchCheckoutPayment(
         })),
       });
       setShowCryptoSelector(true);
-      setIsProcessing(false);
-      isOrderInFlightRef.current = false;
+      releaseLock();
       return;
     }
 
     // Provider initialization stays in its handler; screen callbacks own
     // redirect and crypto UI effects.
+    const { initializeCheckoutGateway } = await loadCheckoutModule(
+      () => import('./initialize-checkout-gateway')
+    );
     const paymentResult = await initializeCheckoutGateway({
       merchantId: merchant.id,
       order,
       currency: orderChargeCurrency,
       customerEmail,
-      customerName: `${firstName} ${lastName}`.trim(),
+      customerName,
       customerPhone,
       gateway: paymentMethod,
       billingAddress,
@@ -133,11 +141,13 @@ export async function dispatchCheckoutPayment(
         sessionId: paymentResult.session_id || '',
         paymentId: paymentResult.crypto_payment.payment_id || '', // Payment ID for verification
       });
-      setIsProcessing(false);
-      isOrderInFlightRef.current = false;
+      releaseLock();
       return;
     } else if (paymentResult.success && paymentResult.authorization_url) {
       if (order.payment_method === 'bank_card_offer') {
+        const { bankOfferCheckoutReferenceStorage } = await loadCheckoutModule(
+          () => import('../bank-offer-checkout-reference-storage')
+        );
         bankOfferCheckoutReferenceStorage.write(
           merchant.id,
           order.id,
@@ -167,6 +177,9 @@ export async function dispatchCheckoutPayment(
       throw new Error('Payment initialization failed: No auth URL returned');
     }
   } else if (paymentMethod === 'credit_direct') {
+    const { openCheckoutCreditDirect } = await loadCheckoutModule(
+      () => import('./open-checkout-credit-direct')
+    );
     await openCheckoutCreditDirect({
       merchantSlug: merchant.slug || '',
       order,
@@ -177,107 +190,34 @@ export async function dispatchCheckoutPayment(
       customer: {
         email: customerEmail,
         phone: customerPhone,
-        name: `${firstName} ${lastName}`.trim(),
+        name: customerName,
       },
       items: orderItems,
       onPaymentStarted: (reference) => {
         setInitializedReference(reference);
         capturePaymentStarted(reference);
       },
-      onIdle: () => {
-        setIsProcessing(false);
-        isOrderInFlightRef.current = false;
-      },
+      onIdle: releaseLock,
       navigate: (path) => navigate(path),
     });
     return;
   } else if (paymentMethod === 'credpal') {
-    await openCheckoutCredpal({
-      key: undefined,
-      amount: paymentAmount,
-      product: cart.map((item) => item.name).join(', '),
-      customerEmail,
-      customerName: `${firstName} ${lastName}`.trim(),
-      customerPhone,
-      order,
-      checkoutFingerprint,
-      onPaymentStarted: () => capturePaymentStarted(),
-      paymentStarted: hasPaymentStarted,
-      onPaymentCompleted: (reference) => {
-        captureCheckoutPaymentCompleted({
-          currency: orderChargeCurrency,
-          orderId: order.id,
-          orderNumber: createdOrderNumber,
-          paymentMethod,
-          reference,
-          total: order.total ?? paymentAmount,
-        });
-      },
-      onPaymentFailed: () => {
-        captureCheckoutPaymentFailed({
-          currency: orderChargeCurrency,
-          orderId: order.id,
-          orderNumber: createdOrderNumber,
-          paymentMethod,
-          reason: 'credpal_error',
-          total: order.total ?? total,
-        });
-      },
-      clearPendingCheckoutOrder,
-      clearCheckoutIdempotencyKey,
-      clearCheckoutSession,
-      clearCart,
-      navigate: (path) => navigate(path),
-      onUnavailable: () => {
-        toast({
-          title: 'CredPal Unavailable',
-          description:
-            'CredPal payment is not available at this time. Please select a different payment method.',
-          variant: 'destructive',
-        });
-        setIsProcessing(false);
-      },
-      onError: (error) => {
-        console.error('CredPal error:', error);
-        toast({
-          title: 'CredPal Failed',
-          description:
-            error.message || 'CredPal checkout failed. Please try again.',
-          variant: 'destructive',
-        });
-        setIsProcessing(false);
-      },
-      releaseSubmitLock: () => {
-        setIsProcessing(false);
-        isOrderInFlightRef.current = false;
-      },
-    });
+    await dispatchCredpalPayment(context, releaseLock);
     return;
-  } else if (paymentMethod === 'invoice') {
-    await completeCheckoutOrder({
-      order,
-      checkoutFingerprint,
-      completion: { kind: 'invoice' },
-      clearPendingCheckoutOrder,
-      clearCheckoutSession,
-      clearCart,
-      pushSuccessRoute: (path) => navigate(path),
-    });
-  } else if (paymentMethod === 'payforme') {
-    await completeCheckoutOrder({
-      order,
-      checkoutFingerprint,
-      completion: { kind: 'payforme', payerName: payForMeDetails.name },
-      clearPendingCheckoutOrder,
-      clearCheckoutSession,
-      clearCart,
-      pushSuccessRoute: (path) => navigate(path),
-    });
   } else {
+    const { completeCheckoutOrder } = await loadCheckoutModule(
+      () => import('./complete-checkout-order')
+    );
+    const completion =
+      paymentMethod === 'invoice'
+        ? { kind: 'invoice' as const }
+        : paymentMethod === 'payforme'
+          ? { kind: 'payforme' as const, payerName: payForMeDetails.name }
+          : { kind: 'standard' as const };
     await completeCheckoutOrder({
       order,
       checkoutFingerprint,
-      completion: { kind: 'standard' },
+      completion,
       clearPendingCheckoutOrder,
       clearCheckoutSession,
       clearCart,

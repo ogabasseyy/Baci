@@ -109,6 +109,10 @@ BEGIN
         OR (
           r.has_variants IS TRUE
           AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+          AND COALESCE(pv.is_active, true) IS TRUE
+          AND COALESCE(pv.status, 'active') = 'active'
+          AND pv.deleted_at IS NULL
+          AND pv.archived_at IS NULL
           AND public.get_effective_inventory_tracking_policy(
             r.inventory_tracking_policy,
             pv.inventory_tracking_policy
@@ -150,7 +154,22 @@ BEGIN
     JOIN requested AS r ON r.id = pv.product_id
     WHERE pv.merchant_id = p_merchant_id
       AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+      AND COALESCE(pv.is_active, true) IS TRUE
+      AND COALESCE(pv.status, 'active') = 'active'
+      AND pv.deleted_at IS NULL
+      AND pv.archived_at IS NULL
     GROUP BY pv.product_id
+  ),
+  offer_stats AS (
+    SELECT
+      po.product_id,
+      COUNT(*)::integer AS active_offer_count,
+      COALESCE(SUM(GREATEST(COALESCE(po.stock_quantity, 0), 0)), 0)::integer AS offer_stock
+    FROM public.product_offers AS po
+    JOIN requested AS r ON r.id = po.product_id
+    WHERE po.merchant_id = p_merchant_id
+      AND po.status = 'active'
+    GROUP BY po.product_id
   )
   SELECT COALESCE(
     pg_catalog.jsonb_agg(
@@ -219,6 +238,7 @@ BEGIN
             ) IN ('serialized_strict', 'serialized_then_unlimited')
             THEN COALESCE(uc.scoped_units, 0)
             WHEN r.manage_stock IS FALSE THEN NULL
+            WHEN COALESCE(os.active_offer_count, 0) > 0 THEN COALESCE(os.offer_stock, 0)
             ELSE COALESCE(r.stock_quantity, r.stock, 0)
           END,
         'totalMerchantUnits',
@@ -248,7 +268,8 @@ BEGIN
   FROM requested AS r
   LEFT JOIN anchors AS a ON a.product_id = r.id
   LEFT JOIN unit_counts AS uc ON uc.product_id = r.id
-  LEFT JOIN variant_stats AS vs ON vs.product_id = r.id;
+  LEFT JOIN variant_stats AS vs ON vs.product_id = r.id
+  LEFT JOIN offer_stats AS os ON os.product_id = r.id;
 
   RETURN v_result;
 END;
@@ -373,6 +394,10 @@ BEGIN
         OR (
           c.has_variants IS TRUE
           AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+          AND COALESCE(pv.is_active, true) IS TRUE
+          AND COALESCE(pv.status, 'active') = 'active'
+          AND pv.deleted_at IS NULL
+          AND pv.archived_at IS NULL
           AND public.get_effective_inventory_tracking_policy(
             c.inventory_tracking_policy,
             pv.inventory_tracking_policy
@@ -414,7 +439,22 @@ BEGIN
     JOIN candidates AS c ON c.id = pv.product_id
     WHERE pv.merchant_id = p_merchant_id
       AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+      AND COALESCE(pv.is_active, true) IS TRUE
+      AND COALESCE(pv.status, 'active') = 'active'
+      AND pv.deleted_at IS NULL
+      AND pv.archived_at IS NULL
     GROUP BY pv.product_id
+  ),
+  offer_stats AS (
+    SELECT
+      po.product_id,
+      COUNT(*)::integer AS active_offer_count,
+      COALESCE(SUM(GREATEST(COALESCE(po.stock_quantity, 0), 0)), 0)::integer AS offer_stock
+    FROM public.product_offers AS po
+    JOIN candidates AS c ON c.id = po.product_id
+    WHERE po.merchant_id = p_merchant_id
+      AND po.status = 'active'
+    GROUP BY po.product_id
   ),
   evaluated AS (
     SELECT
@@ -446,12 +486,14 @@ BEGIN
       COALESCE(uc.total_units, 0) AS total_units,
       CASE
         WHEN c.has_variants IS TRUE THEN COALESCE(vs.variant_count_stock, 0)
+        WHEN COALESCE(os.active_offer_count, 0) > 0 THEN COALESCE(os.offer_stock, 0)
         ELSE COALESCE(c.stock_quantity, c.stock, 0)
       END AS count_stock
     FROM candidates AS c
     LEFT JOIN anchors AS a ON a.product_id = c.id
     LEFT JOIN unit_counts AS uc ON uc.product_id = c.id
     LEFT JOIN variant_stats AS vs ON vs.product_id = c.id
+    LEFT JOIN offer_stats AS os ON os.product_id = c.id
   ),
   filtered AS (
     SELECT
@@ -619,6 +661,10 @@ BEGIN
         OR (
           c.has_variants IS TRUE
           AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+          AND COALESCE(pv.is_active, true) IS TRUE
+          AND COALESCE(pv.status, 'active') = 'active'
+          AND pv.deleted_at IS NULL
+          AND pv.archived_at IS NULL
           AND public.get_effective_inventory_tracking_policy(
             c.inventory_tracking_policy,
             pv.inventory_tracking_policy
@@ -660,7 +706,22 @@ BEGIN
     JOIN candidates AS c ON c.id = pv.product_id
     WHERE pv.merchant_id = p_merchant_id
       AND COALESCE(pv.is_inventory_anchor, false) IS FALSE
+      AND COALESCE(pv.is_active, true) IS TRUE
+      AND COALESCE(pv.status, 'active') = 'active'
+      AND pv.deleted_at IS NULL
+      AND pv.archived_at IS NULL
     GROUP BY pv.product_id
+  ),
+  offer_stats AS (
+    SELECT
+      po.product_id,
+      COUNT(*)::integer AS active_offer_count,
+      COALESCE(SUM(GREATEST(COALESCE(po.stock_quantity, 0), 0)), 0)::integer AS offer_stock
+    FROM public.product_offers AS po
+    JOIN candidates AS c ON c.id = po.product_id
+    WHERE po.merchant_id = p_merchant_id
+      AND po.status = 'active'
+    GROUP BY po.product_id
   ),
   low_rows AS (
     SELECT
@@ -675,12 +736,15 @@ BEGIN
           END
         WHEN tm.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
         THEN COALESCE(uc.scoped_units, 0)
+        WHEN COALESCE(os.active_offer_count, 0) > 0
+        THEN COALESCE(os.offer_stock, 0)
         ELSE COALESCE(c.stock_quantity, c.stock, 0)
       END AS available_stock
     FROM candidates AS c
     LEFT JOIN anchors AS a ON a.product_id = c.id
     LEFT JOIN unit_counts AS uc ON uc.product_id = c.id
     LEFT JOIN variant_stats AS vs ON vs.product_id = c.id
+    LEFT JOIN offer_stats AS os ON os.product_id = c.id
     CROSS JOIN LATERAL (
       SELECT
         CASE
@@ -707,6 +771,8 @@ BEGIN
             END
           WHEN tm.tracking_mode IN ('serialized_strict', 'serialized_then_unlimited')
           THEN COALESCE(uc.scoped_units, 0)
+          WHEN COALESCE(os.active_offer_count, 0) > 0
+          THEN COALESCE(os.offer_stock, 0)
           ELSE COALESCE(c.stock_quantity, c.stock, 0)
         END
       ) <= c.low_stock_threshold

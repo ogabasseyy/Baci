@@ -250,15 +250,24 @@ export function applyAvailabilityOverlayToEnvelope(
     const live = pid ? byProductId.get(pid) : undefined;
     if (!live) return p;
     const varMap = new Map(
-      (live.variants ?? []).map((v) => [v.id, Boolean(v.inStock)])
+      (live.variants ?? []).map((v) => [
+        v.id,
+        {
+          inStock: Boolean(v.inStock),
+          available: Boolean(v.available ?? v.inStock),
+        },
+      ])
     );
     const mergedVars = Array.isArray(p.variants)
       ? (p.variants as Record<string, unknown>[]).map((v) => {
-          const vid = typeof v.id === 'string' ? v.id : '';
-          const nextAvail = varMap.has(vid)
-            ? Boolean(varMap.get(vid))
-            : Boolean(v.inStock ?? v.available);
-          return { ...v, inStock: nextAvail, available: nextAvail };
+          const liveVar = varMap.get(typeof v.id === 'string' ? v.id : '');
+          return liveVar
+            ? { ...v, inStock: liveVar.inStock, available: liveVar.available }
+            : {
+                ...v,
+                inStock: Boolean(v.inStock),
+                available: Boolean(v.available ?? v.inStock),
+              };
         })
       : p.variants;
     return {

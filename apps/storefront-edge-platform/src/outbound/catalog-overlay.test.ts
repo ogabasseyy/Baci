@@ -88,6 +88,26 @@ describe('catalog-overlay', () => {
     expect(overlaid.availabilityGeneration).toBe(6);
     expect((overlaid.product as { available: boolean }).available).toBe(false);
 
+    // Preserves distinct inStock=false / available=true flags on backorderable or untracked-stock variants
+    const backorderOverlaid = applyAvailabilityOverlayToEnvelope(clean, {
+      generation: 3,
+      availabilityGeneration: 7,
+      products: [
+        {
+          id: '22222222-2222-4222-8222-222222222222',
+          inStock: false,
+          available: true,
+          variants: [{ id: 'var-115', inStock: false, available: true }],
+        },
+      ],
+    });
+    const backorderVar = (
+      backorderOverlaid.product as {
+        variants: Array<{ id: string; inStock: boolean; available: boolean }>;
+      }
+    ).variants.find((v) => v.id === 'var-115');
+    expect(backorderVar).toMatchObject({ inStock: false, available: true });
+
     const hugeStream = new Response('x'.repeat(300_000));
     await expect(readBoundedResponseJson(hugeStream)).rejects.toThrow(
       'OUTBOUND_RESPONSE_OVERSIZE'

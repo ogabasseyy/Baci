@@ -15,6 +15,8 @@ export interface PolicyEvaluationInput {
   stepUpVerifiedAtMs?: number | null;
   /** Whether an OAuth token was verified for scoped_oauth surfaces. */
   scopedOAuthVerified?: boolean;
+  /** Approval record ID when executing a previously approved capability. */
+  approvalId?: string | null;
   /** When executing a previously approved action, the capability version bound to the approval. */
   approvedCapabilityVersion?: number;
   /** Override current clock (epoch ms) for deterministic tests. */
@@ -25,6 +27,7 @@ export type PolicyDecision =
   | {
       allowed: true;
       policy: SurfacePolicy;
+      requiresApproval: boolean;
     }
   | {
       allowed: false;
@@ -33,6 +36,8 @@ export type PolicyDecision =
         | 'INSUFFICIENT_PERMISSION'
         | 'STEP_UP_AUTH_REQUIRED'
         | 'SCOPED_OAUTH_REQUIRED'
+        | 'APPROVAL_REQUIRED'
+        | 'CAPABILITY_VERSION_REQUIRED'
         | 'CAPABILITY_VERSION_MISMATCH';
       message: string;
       deepLinkPath?: string;
@@ -109,6 +114,32 @@ export function evaluateCapabilityPolicy(
     };
   }
 
+  const hasApprovalId =
+    typeof input.approvalId === 'string' && input.approvalId.trim().length > 0;
+  const requiresBoundApproval =
+    capability.effect === 'execute' &&
+    policy.approval !== 'none' &&
+    policy.autonomy === 'never';
+
+  if (requiresBoundApproval && !hasApprovalId) {
+    return {
+      allowed: false,
+      code: 'APPROVAL_REQUIRED',
+      message: `Capability "${capability.id}" requires an approved execution record on "${surface}".`,
+    };
+  }
+
+  if (
+    (requiresBoundApproval || hasApprovalId) &&
+    input.approvedCapabilityVersion === undefined
+  ) {
+    return {
+      allowed: false,
+      code: 'CAPABILITY_VERSION_REQUIRED',
+      message: `Approved execution of "${capability.id}" must supply approvedCapabilityVersion.`,
+    };
+  }
+
   if (
     input.approvedCapabilityVersion !== undefined &&
     input.approvedCapabilityVersion !== capability.version
@@ -120,5 +151,9 @@ export function evaluateCapabilityPolicy(
     };
   }
 
-  return { allowed: true, policy };
+  return {
+    allowed: true,
+    policy,
+    requiresApproval: policy.approval !== 'none',
+  };
 }

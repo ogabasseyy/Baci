@@ -24,12 +24,14 @@ function proposeSurfacePolicy(
 
 function restrictedInteractiveOnly(
   permissions: SurfacePolicy['permissions'],
-  deepLinkPath: string
+  deepLinkPath: string,
+  requireAllPermissions = false
 ): CapabilityDescriptor['surfaces'] {
   return {
     admin_interactive: {
       enabled: true,
       permissions,
+      ...(requireAllPermissions ? { requireAllPermissions: true } : {}),
       approval: 'none',
       autonomy: 'never',
       authentication: 'step_up_2fa',
@@ -201,8 +203,12 @@ export const WRITE_CAPABILITY_DESCRIPTORS: readonly CapabilityDescriptor[] = [
     estimatedCostMicros: 0,
     emitsEvents: ['finance.refund.approved'],
     surfaces: restrictedInteractiveOnly(
-      [{ resource: 'orders', action: 'edit' }],
-      '/(admin)/orders'
+      [
+        { resource: 'orders', action: 'edit' },
+        { resource: 'settings', action: 'edit' },
+      ],
+      '/(admin)/orders',
+      true
     ),
   },
   {

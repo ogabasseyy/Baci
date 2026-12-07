@@ -8,6 +8,8 @@ export interface SpendReservationInput {
   capabilityId?: string;
   estimatedCostMicros: number;
   idempotencyKey?: string;
+  /** When true, always invoke the spend RPC even at 0 micros to enforce emergency_disabled and policy checks. */
+  alwaysEnforcePolicy?: boolean;
 }
 
 export type SpendReservationResult =
@@ -108,7 +110,11 @@ export async function reserveMerchantAgentSpend(
   ctx: MerchantAgentAuthContext,
   input: SpendReservationInput
 ): Promise<SpendReservationResult> {
-  if (input.estimatedCostMicros <= 0 && input.checkpoint === 'capability') {
+  if (
+    input.estimatedCostMicros <= 0 &&
+    input.checkpoint === 'capability' &&
+    !input.alwaysEnforcePolicy
+  ) {
     return {
       allowed: true,
       reservationId: 'zero-cost',

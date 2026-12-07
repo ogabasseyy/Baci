@@ -127,4 +127,83 @@ describe('evaluateCapabilityPolicy', () => {
       expect(lackingPerm.code).toBe('INSUFFICIENT_PERMISSION');
     }
   });
+
+  it('requires both orders:edit and settings:edit for approveRefund on admin_interactive', () => {
+    const refundCap = requireCap('approveRefund');
+    const ordersOnlyStaff: UserAccess = {
+      merchantId: 'm-1',
+      role: 'staff',
+      isOwner: false,
+      isStaff: true,
+      permissions: { orders: { edit: true } },
+    };
+
+    const denied = evaluateCapabilityPolicy({
+      capability: refundCap,
+      surface: 'admin_interactive',
+      access: ordersOnlyStaff,
+      stepUpVerifiedAtMs: Date.now() - 1_000,
+    });
+    expect(denied).toMatchObject({
+      allowed: false,
+      code: 'INSUFFICIENT_PERMISSION',
+    });
+
+    const allowed = evaluateCapabilityPolicy({
+      capability: refundCap,
+      surface: 'admin_interactive',
+      access: OWNER_ACCESS,
+      stepUpVerifiedAtMs: Date.now() - 1_000,
+    });
+    expect(allowed.allowed).toBe(true);
+  });
+
+  it('requires approvalId and approvedCapabilityVersion on approval-gated executions', () => {
+    const reminderCap = requireCap('proposePaymentReminder');
+    const missingVersion = evaluateCapabilityPolicy({
+      capability: reminderCap,
+      surface: 'admin_assistant',
+      access: OWNER_ACCESS,
+      approvalId: 'ap-123',
+    });
+    expect(missingVersion).toMatchObject({
+      allowed: false,
+      code: 'CAPABILITY_VERSION_REQUIRED',
+    });
+
+    const gatedExecCap = {
+      ...requireCap('changePayoutBank'),
+      surfaces: {
+        admin_interactive: {
+          enabled: true,
+          permissions: [{ resource: 'settings', action: 'edit' }],
+          approval: 'merchant_approval' as const,
+          autonomy: 'never' as const,
+          authentication: 'session' as const,
+          outputPolicy: 'full' as const,
+        },
+      },
+    };
+    const missingApproval = evaluateCapabilityPolicy({
+      capability: gatedExecCap,
+      surface: 'admin_interactive',
+      access: OWNER_ACCESS,
+    });
+    expect(missingApproval).toMatchObject({
+      allowed: false,
+      code: 'APPROVAL_REQUIRED',
+    });
+
+    const validApproval = evaluateCapabilityPolicy({
+      capability: gatedExecCap,
+      surface: 'admin_interactive',
+      access: OWNER_ACCESS,
+      approvalId: 'ap-456',
+      approvedCapabilityVersion: 1,
+    });
+    expect(validApproval).toMatchObject({
+      allowed: true,
+      requiresApproval: true,
+    });
+  });
 });

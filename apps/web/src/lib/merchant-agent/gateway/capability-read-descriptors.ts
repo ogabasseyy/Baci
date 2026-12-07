@@ -203,6 +203,8 @@ export const READ_CAPABILITY_DESCRIPTORS: readonly CapabilityDescriptor[] = [
     auditPolicy: 'minimal',
     estimatedCostMicros: 0,
     emitsEvents: [],
+    // Intentionally admin_assistant-only: renders an in-chat navigation button card.
+    // Interactive admin screens navigate natively via Expo Router / Next.js Link.
     surfaces: {
       admin_assistant: readSurfacePolicy([]),
     },

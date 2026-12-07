@@ -3,6 +3,7 @@ import type {
   CapabilitySurface,
   DataExposurePolicy,
 } from '@baci/shared/contracts';
+import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import { getCapabilityDescriptor } from './capability-registry';
 import { emitMerchantAgentOutboxEvent } from './outbox-emitter';
@@ -18,6 +19,8 @@ export interface GatewayExecutionRequest<TResult> {
   branchId?: string | null;
   stepUpVerifiedAtMs?: number | null;
   scopedOAuthVerified?: boolean;
+  /** Approval record ID when executing an approval-gated capability. */
+  approvalId?: string | null;
   approvedCapabilityVersion?: number;
   idempotencyKey?: string;
   onSideEffectStarted?: () => void;
@@ -37,6 +40,7 @@ export type GatewayExecutionResult<TResult> =
       capabilityId: string;
       capabilityVersion: number;
       outputPolicy: DataExposurePolicy;
+      spendReconciled: boolean;
       data: TResult;
     }
   | {
@@ -47,11 +51,14 @@ export type GatewayExecutionResult<TResult> =
         | 'INSUFFICIENT_PERMISSION'
         | 'STEP_UP_AUTH_REQUIRED'
         | 'SCOPED_OAUTH_REQUIRED'
+        | 'APPROVAL_REQUIRED'
+        | 'CAPABILITY_VERSION_REQUIRED'
         | 'CAPABILITY_VERSION_MISMATCH'
         | 'BUDGET_EXCEEDED'
         | 'EMERGENCY_KILL_SWITCH'
         | 'BYOK_KEY_REQUIRED'
-        | 'SPEND_CHECK_UNAVAILABLE';
+        | 'SPEND_CHECK_UNAVAILABLE'
+        | 'OUTBOX_EMISSION_FAILED';
       message: string;
       deepLinkPath?: string;
     };
@@ -82,6 +89,7 @@ export async function executeCapability<TResult>(
     access: ctx.access,
     stepUpVerifiedAtMs: request.stepUpVerifiedAtMs,
     scopedOAuthVerified: request.scopedOAuthVerified,
+    approvalId: request.approvalId,
     approvedCapabilityVersion: request.approvedCapabilityVersion,
   });
 
@@ -94,13 +102,16 @@ export async function executeCapability<TResult>(
     };
   }
 
+  const isMutatingOrProposal =
+    descriptor.effect === 'propose' || descriptor.effect === 'execute';
   let reservationId = 'zero-cost';
-  if (descriptor.estimatedCostMicros > 0) {
+  if (descriptor.estimatedCostMicros > 0 || isMutatingOrProposal) {
     const spend = await reserveMerchantAgentSpend(ctx, {
       checkpoint: 'capability',
       capabilityId: descriptor.id,
       estimatedCostMicros: descriptor.estimatedCostMicros,
       idempotencyKey: request.idempotencyKey,
+      alwaysEnforcePolicy: isMutatingOrProposal,
     });
     if (!spend.allowed) {
       return {
@@ -112,7 +123,7 @@ export async function executeCapability<TResult>(
     reservationId = spend.reservationId;
   }
 
-  if (descriptor.effect === 'propose' || descriptor.effect === 'execute') {
+  if (isMutatingOrProposal) {
     request.onSideEffectStarted?.();
   }
 
@@ -121,24 +132,41 @@ export async function executeCapability<TResult>(
     data = await request.execute(descriptor);
   } catch (err) {
     if (reservationId !== 'zero-cost') {
-      await reconcileMerchantAgentSpend(ctx, {
+      const released = await reconcileMerchantAgentSpend(ctx, {
         reservationId,
         actualCostMicros: 0,
         release: true,
       });
+      if (!released) {
+        logger.warn({
+          message: 'Failed to release merchant agent spend reservation',
+          merchantId: ctx.merchantId,
+          capabilityId: descriptor.id,
+          reservationId,
+        });
+      }
     }
     throw err;
   }
 
+  let spendReconciled = true;
   if (reservationId !== 'zero-cost') {
-    await reconcileMerchantAgentSpend(ctx, {
+    spendReconciled = await reconcileMerchantAgentSpend(ctx, {
       reservationId,
       actualCostMicros: descriptor.estimatedCostMicros,
     });
+    if (!spendReconciled) {
+      logger.warn({
+        message: 'Failed to reconcile merchant agent spend reservation',
+        merchantId: ctx.merchantId,
+        capabilityId: descriptor.id,
+        reservationId,
+      });
+    }
   }
 
   if (request.outboxEvent) {
-    await emitMerchantAgentOutboxEvent(ctx, {
+    const outboxResult = await emitMerchantAgentOutboxEvent(ctx, {
       eventType: request.outboxEvent.eventType,
       eventVersion: 1,
       aggregateType: request.outboxEvent.aggregateType,
@@ -149,6 +177,21 @@ export async function executeCapability<TResult>(
       branchId: request.branchId ?? null,
       payload: request.outboxEvent.resolvePayload(data),
     });
+    if (!outboxResult.emitted) {
+      logger.error({
+        message: 'Merchant agent domain outbox emission failed',
+        merchantId: ctx.merchantId,
+        capabilityId: descriptor.id,
+        eventType: request.outboxEvent.eventType,
+        error: outboxResult.error,
+      });
+      return {
+        ok: false,
+        code: 'OUTBOX_EMISSION_FAILED',
+        message:
+          'Action completed locally but domain event recording failed. Please verify state before retrying.',
+      };
+    }
   }
 
   return {
@@ -156,6 +199,7 @@ export async function executeCapability<TResult>(
     capabilityId: descriptor.id,
     capabilityVersion: descriptor.version,
     outputPolicy: decision.policy.outputPolicy,
+    spendReconciled,
     data,
   };
 }

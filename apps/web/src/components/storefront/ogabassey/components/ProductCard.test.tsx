@@ -317,4 +317,57 @@ describe('ProductCard', () => {
     render(<ProductCard product={mockProduct} onAddToCart={vi.fn()} isAdded={false} viewMode={viewMode} />);
     expect(screen.getByRole('link', { name: `Buy ${mockProduct.name} for ${mockProduct.price}` })).toHaveAttribute('data-prefetch', 'false');
   });
+
+  it.each(['grid', 'list'] as const)(
+    'replaces blank descriptions with metadata summary instead of raw placeholder copy in %s view',
+    (viewMode) => {
+      render(
+        <ProductCard
+          product={{
+            ...mockProduct,
+            brand: 'Apple',
+            category: 'Smartphones',
+            condition: 'used',
+            description: '   <p>   </p>  ',
+          }}
+          conditionPreset="nigerian_electronics"
+          onAddToCart={vi.fn()}
+          isAdded={false}
+          viewMode={viewMode}
+        />
+      );
+
+      expect(
+        screen.queryByText('No description available.')
+      ).not.toBeInTheDocument();
+      expect(
+        screen.getByText('Tested UK Used · Apple · Smartphones')
+      ).toBeInTheDocument();
+    }
+  );
+
+  it.each(['grid', 'list'] as const)(
+    'omits the snippet cleanly when both description and fallback metadata are absent in %s view',
+    (viewMode) => {
+      const { container } = render(
+        <ProductCard
+          product={{
+            ...mockProduct,
+            brand: undefined,
+            category: 'General',
+            condition: undefined,
+            description: '',
+          }}
+          onAddToCart={vi.fn()}
+          isAdded={false}
+          viewMode={viewMode}
+        />
+      );
+
+      expect(
+        screen.queryByText('No description available.')
+      ).not.toBeInTheDocument();
+      expect(container.querySelector('p')).toBeNull();
+    }
+  );
 });

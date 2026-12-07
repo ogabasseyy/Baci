@@ -112,6 +112,7 @@ export * from './search-refinement-types';
 export * from './search-sort-options';
 export {
   buildCatalogSearchSuggestions,
+  type CatalogSearchSuggestionOptions,
   type SearchSuggestion,
   type SearchSuggestionProduct,
 } from './search-suggestions';

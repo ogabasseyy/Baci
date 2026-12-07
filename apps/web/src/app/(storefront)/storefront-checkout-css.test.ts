@@ -24,6 +24,13 @@ it('compiles a focused checkout stylesheet smaller than storefront-full.css', as
   expect(result.css).toContain('.focus\\:ring-store-primary\\/15');
   expect(result.css).toContain('.tracking-widest');
   expect(result.css).toContain('.my-6');
+  expect(result.css).toContain('[cmdk-group-heading]');
+  expect(result.css).toContain('[data-cmdk-input-wrapper]');
+  expect(result.css).toContain('.bg-black\\/80');
+  expect(result.css).toContain('.inset-0');
+  expect(result.css).toContain('zoom-in-95');
+  expect(result.css).toContain('slide-in-from-right');
+  expect(result.css).toContain('slide-in-from-top-2');
 
   const checkoutLayout = await readFile(
     new URL('./[slug]/(commerce)/checkout/layout.tsx', import.meta.url),

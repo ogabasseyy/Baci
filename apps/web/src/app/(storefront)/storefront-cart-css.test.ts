@@ -18,6 +18,11 @@ it('compiles a focused cart stylesheet smaller than storefront-full.css', async 
   expect(result.css).toContain('.min-h-screen');
   expect(result.css).toContain('.bottom-\\[90\\%\\]');
   expect(result.css).toContain('.focus\\:ring-store-primary\\/15');
+  expect(result.css).toContain('.bg-black\\/80');
+  expect(result.css).toContain('.inset-0');
+  expect(result.css).toContain('slide-out-to-top');
+  expect(result.css).toContain('slide-in-from-right');
+  expect(result.css).toContain('.has-disabled\\:opacity-50');
 
   const commerceLayout = await readFile(
     new URL('./[slug]/(commerce)/layout.tsx', import.meta.url),

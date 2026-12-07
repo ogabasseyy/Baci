@@ -80,6 +80,7 @@
 @source "../../components/ui/badge.tsx";
 @source "../../components/ui/card.tsx";
 @source "../../components/ui/checkbox.tsx";
+@source "../../components/ui/command.tsx";
 @source "../../components/ui/dialog.tsx";
 @source "../../components/ui/input-otp.tsx";
 @source "../../components/ui/input.tsx";

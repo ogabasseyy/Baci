@@ -1,9 +1,48 @@
 // @vitest-environment node
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CachedMerchant } from '@/lib/cached-data';
 import { GET } from './route';
 
+const mockGetMerchantByIdentifierOrAlias = vi.fn();
+
+vi.mock('@/lib/get-merchant-by-identifier-or-alias', () => ({
+  getMerchantByIdentifierOrAlias: (...args: unknown[]) =>
+    mockGetMerchantByIdentifierOrAlias(...args),
+}));
+
+const ogabasseyMerchant = {
+  id: 'merchant-ogabassey',
+  business_name: 'Ogabassey',
+  slug: 'ogabassey',
+  custom_domain: 'ogabassey.com',
+  is_published: true,
+} as CachedMerchant;
+
+const acmeMerchant = {
+  id: 'merchant-acme',
+  business_name: 'Acme',
+  slug: 'acme',
+  custom_domain: 'acme.example',
+  is_published: true,
+} as CachedMerchant;
+
 describe('GET /.well-known/mcp.json', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetMerchantByIdentifierOrAlias.mockImplementation(
+      async (identifier: string) => {
+        if (identifier === 'ogabassey' || identifier === 'ogabassey.com') {
+          return ogabasseyMerchant;
+        }
+        if (identifier === 'acme' || identifier === 'acme.example') {
+          return acmeMerchant;
+        }
+        return null;
+      }
+    );
+  });
+
   it('serves the standard MCP server card for Ogabassey', async () => {
     const response = await GET(
       new Request('https://ogabassey.com/.well-known/mcp.json', {
@@ -37,5 +76,20 @@ describe('GET /.well-known/mcp.json', () => {
     expect(body).toEqual({
       error: 'MCP discovery is not enabled for this storefront',
     });
+  });
+
+  it('fails closed with 404 when storefront merchant lookup throws', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
+      new Error('db timeout')
+    );
+
+    const response = await GET(
+      new Request('https://ogabassey.com/.well-known/mcp.json', {
+        headers: { host: 'ogabassey.com' },
+      })
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 });

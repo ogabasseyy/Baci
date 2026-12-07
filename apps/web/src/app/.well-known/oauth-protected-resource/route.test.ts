@@ -1,14 +1,49 @@
 // @vitest-environment node
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CachedMerchant } from '@/lib/cached-data';
+
+const mockGetMerchantByIdentifierOrAlias = vi.fn();
+
+vi.mock('@/lib/get-merchant-by-identifier-or-alias', () => ({
+  getMerchantByIdentifierOrAlias: (...args: unknown[]) =>
+    mockGetMerchantByIdentifierOrAlias(...args),
+}));
+
+const ogabasseyMerchant = {
+  id: 'merchant-ogabassey',
+  business_name: 'Ogabassey',
+  slug: 'ogabassey',
+  custom_domain: 'ogabassey.com',
+  is_published: true,
+} as CachedMerchant;
+
+const thirdPartyMerchant = {
+  id: 'merchant-acme',
+  business_name: 'Acme Store',
+  slug: 'acme',
+  custom_domain: 'merchant.example',
+  is_published: true,
+} as CachedMerchant;
 
 describe('GET /.well-known/oauth-protected-resource', () => {
   beforeEach(() => {
-    vi.resetModules();
+    vi.clearAllMocks();
     vi.stubEnv('NODE_ENV', 'test');
     vi.stubEnv('SUPABASE_SERVICE_ROLE_KEY', 'service-role-key');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://project.supabase.co');
     vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'anon-key');
+    mockGetMerchantByIdentifierOrAlias.mockImplementation(
+      async (identifier: string) => {
+        if (identifier === 'ogabassey' || identifier === 'ogabassey.com') {
+          return ogabasseyMerchant;
+        }
+        if (identifier === 'acme' || identifier === 'merchant.example') {
+          return thirdPartyMerchant;
+        }
+        return null;
+      }
+    );
   });
 
   afterEach(() => {
@@ -29,7 +64,7 @@ describe('GET /.well-known/oauth-protected-resource', () => {
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(body).toEqual({
       resource: 'https://merchant.example/api',
-      resource_name: 'Storefront Agentic Commerce API',
+      resource_name: 'Acme Store Agentic Commerce API',
       resource_documentation: 'https://merchant.example/auth.md',
       authorization_servers: ['https://merchant.example/agent-auth/v1'],
       scopes_supported: ['agent:catalog:read', 'agent:checkout:write'],
@@ -75,5 +110,34 @@ describe('GET /.well-known/oauth-protected-resource', () => {
     expect(body.agent_auth.register_uri).toBe(
       'https://ogabassey.com/.well-known/agent-auth'
     );
+  });
+
+  it('returns 404 when allow_agent_discovery is false or merchant lookup fails', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce({
+      ...thirdPartyMerchant,
+      storefront_brand_settings: { allow_agent_discovery: false },
+    });
+
+    const { GET } = await import('./route');
+    const optedOutResponse = await GET(
+      new Request(
+        'https://merchant.example/.well-known/oauth-protected-resource',
+        { headers: { host: 'merchant.example' } }
+      )
+    );
+    expect(optedOutResponse.status).toBe(404);
+    expect(optedOutResponse.headers.get('cache-control')).toBe('no-store');
+
+    mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
+      new Error('db timeout')
+    );
+    const failedResponse = await GET(
+      new Request(
+        'https://merchant.example/.well-known/oauth-protected-resource',
+        { headers: { host: 'merchant.example' } }
+      )
+    );
+    expect(failedResponse.status).toBe(404);
+    expect(failedResponse.headers.get('cache-control')).toBe('no-store');
   });
 });

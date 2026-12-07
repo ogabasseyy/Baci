@@ -186,7 +186,6 @@ export function getProductPriceRange(
 const WHOLE_UNIT_DISPLAY_CURRENCIES = new Set([
   'JPY',
   'KRW',
-  'NGN',
   'RWF',
   'TZS',
   'UGX',
@@ -210,7 +209,8 @@ export function normalizeSeoCurrencyPrice(
   }
 
   if (!shouldRoundCurrencyToWholeUnits(currency)) {
-    return price;
+    const roundedCents = Math.round(price * 100) / 100;
+    return Object.is(roundedCents, -0) ? 0 : roundedCents;
   }
 
   const rounded = Math.round(price);

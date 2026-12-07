@@ -11,6 +11,7 @@ import {
 import { cookies } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';
 import { ZodError } from 'zod';
+import { getCachedMerchant } from '@/lib/cached-data';
 import { formatMerchantCurrency } from '@/lib/resolve-merchant-currency';
 import { resolveStorefrontNegotiationBrandCopy } from '@/lib/storefront-brand-settings';
 import { createClient } from '@/lib/supabase/server';
@@ -62,7 +63,7 @@ export async function POST(request: NextRequest) {
     const { data: merchantCurrency, error: merchantCurrencyError } =
       await supabase
         .from('merchants')
-        .select('payout_currency, country, storefront_brand_settings')
+        .select('slug, payout_currency, country')
         .eq('id', product.merchant_id)
         .maybeSingle();
 
@@ -127,8 +128,13 @@ export async function POST(request: NextRequest) {
     if (!isNegotiable) {
       // Non-negotiable products (budget brands, Samsung A-series) are already
       // priced at their best — no auto-accept, counter, or margin branches.
+      // Read `storefront_brand_settings` through the published-only snapshot
+      // cache instead of direct anon column selection on `public.merchants`.
+      const cachedMerchant = merchantCurrency?.slug
+        ? await getCachedMerchant(merchantCurrency.slug).catch(() => null)
+        : null;
       const negotiationBrandCopy =
-        resolveStorefrontNegotiationBrandCopy(merchantCurrency);
+        resolveStorefrontNegotiationBrandCopy(cachedMerchant);
       result = {
         status: 'final',
         originalPrice,

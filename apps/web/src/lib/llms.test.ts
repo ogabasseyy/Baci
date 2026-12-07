@@ -174,8 +174,35 @@ describe('buildLlmsText()', () => {
     expect(result).not.toContain('https://acmefashion.example/blog');
   });
 
+  it('omits personal account email and phone when support contacts are not configured', () => {
+    const personalOnlyMerchant: CachedMerchant = {
+      ...acmeMerchant,
+      support_email: null,
+      support_phone: null,
+      business_address: '',
+    };
+
+    const result = buildLlmsText(
+      'acmefashion.example',
+      'https://acmefashion.example',
+      false,
+      new Headers({ 'x-custom-domain': 'acmefashion.example' }),
+      personalOnlyMerchant
+    );
+
+    expect(result).not.toContain('founder@personal.example');
+    expect(result).not.toContain('2348011111111');
+    expect(result).not.toContain('## Support & Contact');
+  });
+
   it('uses the Host header in createLlmsResponse when request.url is an internal localhost URL', async () => {
-    mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce(null);
+    mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce({
+      ...acmeMerchant,
+      business_name: 'Ogabassey',
+      slug: 'ogabassey',
+      template_id: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+    });
     const request = new Request('http://localhost:3000/llms.txt', {
       headers: { host: 'ogabassey.com' },
     });
@@ -183,6 +210,7 @@ describe('buildLlmsText()', () => {
     const response = await createLlmsResponse(request, false);
     const body = await response.text();
 
+    expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe(
       'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400'
     );
@@ -197,6 +225,31 @@ describe('buildLlmsText()', () => {
     );
   });
 
+  it('fails closed with 404 when storefront merchant lookup throws or resolves to null', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
+      new Error('transient db failure')
+    );
+    const erroredResponse = await createLlmsResponse(
+      new Request('https://acmefashion.example/llms.txt', {
+        headers: { host: 'acmefashion.example' },
+      }),
+      false
+    );
+    expect(erroredResponse.status).toBe(404);
+    expect(erroredResponse.headers.get('cache-control')).toBe('no-store');
+    expect(erroredResponse.headers.get('vary')).toBe('Accept');
+
+    mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce(null);
+    const missingResponse = await createLlmsResponse(
+      new Request('https://unknown-store.example/llms.txt', {
+        headers: { host: 'unknown-store.example' },
+      }),
+      false
+    );
+    expect(missingResponse.status).toBe(404);
+    expect(missingResponse.headers.get('cache-control')).toBe('no-store');
+  });
+
   it('resolves the host merchant dynamically in createLlmsResponse', async () => {
     mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce(acmeMerchant);
     const request = new Request('https://acmefashion.example/llms.txt', {
@@ -206,6 +259,7 @@ describe('buildLlmsText()', () => {
     const response = await createLlmsResponse(request, false);
     const body = await response.text();
 
+    expect(response.status).toBe(200);
     expect(response.headers.get('vary')).toBe('Accept');
     expect(body).toContain('# Acme Fashion');
     expect(body).toContain('support@acmefashion.example');

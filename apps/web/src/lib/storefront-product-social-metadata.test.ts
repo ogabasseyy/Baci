@@ -135,7 +135,7 @@ describe('getStorefrontProductSocialMetadata', () => {
     });
   });
 
-  it('rounds fractional NGN prices cleanly while preserving USD decimals', () => {
+  it('preserves valid fractional NGN and USD prices while rounding zero-decimal currencies', () => {
     const ngnMetadata = getStorefrontProductSocialMetadata(
       'https://ogabassey.com',
       {
@@ -147,10 +147,26 @@ describe('getStorefrontProductSocialMetadata', () => {
     );
 
     expect(ngnMetadata.other).toMatchObject({
-      'product:price:amount': '443182',
+      'product:price:amount': '443181.82',
       'product:price:currency': 'NGN',
       'product:condition': 'used',
-      'twitter:data1': 'NGN 443182',
+      'twitter:data1': 'NGN 443181.82',
+    });
+
+    const jpyMetadata = getStorefrontProductSocialMetadata(
+      'https://jp-store.example.com',
+      {
+        name: 'Camera Strap',
+        price: 1999.6,
+        condition: 'new',
+      },
+      'JPY'
+    );
+
+    expect(jpyMetadata.other).toMatchObject({
+      'product:price:amount': '2000',
+      'product:price:currency': 'JPY',
+      'twitter:data1': 'JPY 2000',
     });
 
     const usdMetadata = getStorefrontProductSocialMetadata(

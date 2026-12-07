@@ -1,4 +1,3 @@
-import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { sanitizeMarkdownText } from '@/lib/llms-markdown-sanitize';
 import {
@@ -33,20 +32,20 @@ const OGABASSEY_TEMPLATE_ABOUT_FALLBACK = {
   ],
 } as const;
 
+/**
+ * Public markdown mirrors expose only dedicated storefront support contacts —
+ * never fall back to personal account `email` or `phone`.
+ */
 function resolvePublicSupportEmail(
-  merchant: Pick<CachedMerchant, 'support_email' | 'email'>
+  merchant: Pick<CachedMerchant, 'support_email'>
 ): string {
-  return sanitizeMarkdownText(
-    merchant.support_email?.trim() || merchant.email?.trim()
-  );
+  return sanitizeMarkdownText(merchant.support_email?.trim());
 }
 
 function resolvePublicSupportPhone(
-  merchant: Pick<CachedMerchant, 'support_phone' | 'phone'>
+  merchant: Pick<CachedMerchant, 'support_phone'>
 ): string {
-  return sanitizeMarkdownText(
-    merchant.support_phone?.trim() || merchant.phone?.trim()
-  );
+  return sanitizeMarkdownText(merchant.support_phone?.trim());
 }
 
 function buildMerchantIntro(
@@ -141,15 +140,12 @@ export function buildStorefrontAboutMarkdown(
 ): string {
   const normalizedOrigin = normalizeOrigin(origin);
   const aboutPage: Partial<MerchantAboutPage> = merchant.about_page || {};
-  const isOgabassey =
-    merchant.slug === 'ogabassey' ||
-    merchant.template_id === OGABASSEY_TEMPLATE_ID;
-  const isOgabasseySlug = merchant.slug === 'ogabassey';
+  const isOgabasseySlug = merchant.slug?.trim().toLowerCase() === 'ogabassey';
 
   const story =
     aboutPage.story?.trim() ||
     merchant.pages?.about?.trim() ||
-    (isOgabassey ? OGABASSEY_TEMPLATE_ABOUT_FALLBACK.story : '') ||
+    (isOgabasseySlug ? OGABASSEY_TEMPLATE_ABOUT_FALLBACK.story : '') ||
     merchant.site_description?.trim() ||
     merchant.site_tagline?.trim() ||
     `About ${merchant.business_name}`;
@@ -169,7 +165,7 @@ export function buildStorefrontAboutMarkdown(
   const rawValues =
     aboutPage.values && aboutPage.values.length > 0
       ? aboutPage.values
-      : isOgabassey
+      : isOgabasseySlug
         ? [...OGABASSEY_TEMPLATE_ABOUT_FALLBACK.values]
         : [];
   const values = rawValues.map((value) => `- ${sanitizeMarkdownText(value)}`);

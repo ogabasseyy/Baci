@@ -22,6 +22,10 @@ import {
   filterPublicBlogCategories,
   filterPublicBlogPosts,
 } from '@/lib/public-blog-content-quality';
+import {
+  buildAgentDiscoveryDisabledResponse,
+  isStorefrontAgentDiscoveryAllowed,
+} from '@/lib/storefront-brand-settings';
 import { StorefrontReadUnavailableError } from '@/lib/storefront-read-result';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 
@@ -92,6 +96,9 @@ async function handleLlmRequest(
   if (!merchant) {
     return notFound();
   }
+  if (!isStorefrontAgentDiscoveryAllowed(merchant)) {
+    return buildAgentDiscoveryDisabledResponse();
+  }
 
   // 1 segment: /api/llm/[slug] → storefront home
   if (segments.length === 1) {
@@ -110,9 +117,7 @@ async function handleLlmRequest(
         if (
           !merchant.pages?.contact &&
           !merchant.support_email?.trim() &&
-          !merchant.email?.trim() &&
-          !merchant.support_phone?.trim() &&
-          !merchant.phone?.trim()
+          !merchant.support_phone?.trim()
         )
           return notFound();
         return markdownResponse(

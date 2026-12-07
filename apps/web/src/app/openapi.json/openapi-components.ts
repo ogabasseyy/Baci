@@ -1,6 +1,10 @@
 import { buildCheckoutCompleteRequestSchema } from '@/app/openapi.json/checkout-complete-request-schema';
+import {
+  AGENTIC_API_VERSION,
+  SUPPORTED_AGENTIC_API_VERSIONS,
+} from '@/lib/agentic/request-integrity';
 
-export const OPENAPI_CONTRACT_VERSION = '2026-04-30';
+export const OPENAPI_CONTRACT_VERSION = AGENTIC_API_VERSION;
 
 export const API_VERSION_PARAMETER_REF = {
   $ref: '#/components/parameters/ApiVersion',
@@ -53,14 +57,14 @@ export function buildOpenApiComponents(paystackDvaPaused: boolean) {
         schema: { type: 'string' },
       },
       ApiVersion: {
-        name: 'X-Baci-Api-Version',
+        name: 'Api-Version',
         in: 'header',
-        required: false,
+        required: true,
         description:
-          'Optional date-based API contract version (YYYY-MM-DD). Defaults to the latest stable version declared in info.version.',
+          'Required date-based API contract version (YYYY-MM-DD) verified by request integrity signing.',
         schema: {
           type: 'string',
-          pattern: '^\\d{4}-\\d{2}-\\d{2}$',
+          enum: [...SUPPORTED_AGENTIC_API_VERSIONS],
           default: OPENAPI_CONTRACT_VERSION,
         },
       },
@@ -91,7 +95,8 @@ export function buildOpenApiComponents(paystackDvaPaused: boolean) {
     schemas: {
       ErrorResponse: {
         type: 'object',
-        required: ['error', 'code', 'message'],
+        required: ['error'],
+        additionalProperties: true,
         properties: {
           error: {
             type: 'string',
@@ -99,11 +104,11 @@ export function buildOpenApiComponents(paystackDvaPaused: boolean) {
           },
           code: {
             type: 'string',
-            description: 'Stable application error code',
+            description: 'Optional stable application error code',
           },
           message: {
             type: 'string',
-            description: 'Human-readable explanation of the error',
+            description: 'Optional human-readable explanation of the error',
           },
           details: {
             type: 'object',
@@ -112,16 +117,35 @@ export function buildOpenApiComponents(paystackDvaPaused: boolean) {
           },
           request_id: {
             type: 'string',
-            description: 'Correlation identifier for tracing and support',
+            description: 'Optional correlation identifier for tracing',
           },
         },
       },
       CatalogSearchRequest: {
         type: 'object',
         properties: {
-          query: { type: 'string' },
+          query: { type: 'string', minLength: 1, pattern: '\\S' },
+          filters: { type: 'object', additionalProperties: true },
           pagination: { type: 'object', additionalProperties: true },
         },
+        anyOf: [
+          {
+            required: ['query'],
+            properties: {
+              query: { type: 'string', minLength: 1, pattern: '\\S' },
+            },
+          },
+          {
+            required: ['filters'],
+            properties: {
+              filters: {
+                type: 'object',
+                minProperties: 1,
+                additionalProperties: true,
+              },
+            },
+          },
+        ],
       },
       CatalogLookupRequest: {
         type: 'object',
@@ -130,7 +154,7 @@ export function buildOpenApiComponents(paystackDvaPaused: boolean) {
             type: 'array',
             minItems: 1,
             maxItems: 50,
-            items: { type: 'string' },
+            items: { type: 'string', minLength: 1 },
           },
           filters: { type: 'object', additionalProperties: true },
         },
@@ -139,33 +163,74 @@ export function buildOpenApiComponents(paystackDvaPaused: boolean) {
       CatalogProductRequest: {
         type: 'object',
         properties: {
-          product_id: { type: 'string' },
+          id: { type: 'string', minLength: 1 },
+          filters: { type: 'object', additionalProperties: true },
+          preferences: {
+            type: 'array',
+            items: { type: 'string', minLength: 1 },
+          },
           selected: {
             type: 'array',
-            items: { type: 'object', additionalProperties: true },
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', minLength: 1 },
+                label: { type: 'string', minLength: 1 },
+                name: { type: 'string', minLength: 1 },
+              },
+              required: ['label', 'name'],
+            },
           },
         },
+        required: ['id'],
       },
       CheckoutSessionRequest: {
         type: 'object',
         properties: {
           items: {
             type: 'array',
+            minItems: 1,
+            maxItems: 50,
             items: {
               type: 'object',
               properties: {
-                product_id: { type: 'string' },
-                quantity: { type: 'integer', minimum: 1 },
+                id: { type: 'string', minLength: 1 },
+                quantity: { type: 'integer', minimum: 1, maximum: 20 },
               },
-              required: ['product_id', 'quantity'],
+              required: ['id', 'quantity'],
             },
           },
           shipping_address: {
             type: 'object',
             additionalProperties: true,
           },
+          currency: { type: 'string' },
         },
         required: ['items'],
+      },
+      CheckoutSessionUpdateRequest: {
+        type: 'object',
+        properties: {
+          items: {
+            type: 'array',
+            minItems: 1,
+            items: {
+              type: 'object',
+              properties: {
+                id: { type: 'string', minLength: 1 },
+                quantity: { type: 'integer', minimum: 1 },
+              },
+              required: ['id', 'quantity'],
+            },
+          },
+          shipping_address: {
+            type: 'object',
+            additionalProperties: true,
+          },
+          fulfillment_option_id: {
+            type: ['string', 'null'],
+          },
+        },
       },
       CheckoutCompleteRequest:
         buildCheckoutCompleteRequestSchema(paystackDvaPaused),

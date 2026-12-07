@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getCachedMerchant } from '@/lib/cached-data';
 import {
   DEFAULT_NON_NEGOTIABLE_PRICE_MESSAGE,
   resolveNonNegotiablePriceMessage,
@@ -9,6 +10,7 @@ import { callNegotiate, MERCHANT_ID, PRODUCT_ID } from './route.test-support';
 
 vi.mock('next/headers', () => ({ cookies: () => Promise.resolve({}) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
+vi.mock('@/lib/cached-data', () => ({ getCachedMerchant: vi.fn() }));
 
 describe('POST /api/storefront/negotiate', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -266,7 +268,16 @@ describe('currency-aware negotiation messages', () => {
     expect(body.message).toBe('Great news! We can accept your offer of ₦985.');
   });
 
-  it('uses merchant storefront_brand_settings.negotiation_non_negotiable_copy when set', async () => {
+  it('uses merchant storefront_brand_settings.negotiation_non_negotiable_copy from the published snapshot cache when set', async () => {
+    vi.mocked(getCachedMerchant).mockResolvedValueOnce({
+      id: MERCHANT_ID,
+      slug: 'acme-gadgets',
+      storefront_brand_settings: {
+        negotiation_non_negotiable_copy:
+          'Fixed catalog price — flexible checkout options may apply.',
+      },
+    } as never);
+
     const { body } = await callNegotiate(
       {
         id: PRODUCT_ID,
@@ -279,14 +290,12 @@ describe('currency-aware negotiation messages', () => {
       90000,
       1,
       {
+        slug: 'acme-gadgets',
         payout_currency: 'NGN',
         country: 'NG',
-        storefront_brand_settings: {
-          negotiation_non_negotiable_copy:
-            'Fixed catalog price — flexible checkout options may apply.',
-        },
       }
     );
+    expect(getCachedMerchant).toHaveBeenCalledWith('acme-gadgets');
     expect(body.status).toBe('final');
     expect(body.message).toBe(
       'Fixed catalog price — flexible checkout options may apply.'

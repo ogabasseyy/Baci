@@ -12,7 +12,34 @@ const DEFAULT_ROOT_DOMAIN = 'usebaci.com';
 export interface ResolvedStorefrontAgentContext {
   hostname: string;
   isOgabasseyHost: boolean;
+  isStorefrontHost: boolean;
+  lookupFailed: boolean;
   merchant: CachedMerchant | null;
+}
+
+export function isPlatformAgentHost(
+  hostname: string,
+  rootDomain: string,
+  requestHeaders?: Headers
+): boolean {
+  if (
+    requestHeaders?.get('x-merchant-slug') ||
+    requestHeaders?.get('x-custom-domain')
+  ) {
+    return false;
+  }
+
+  const normalizedHost = normalizeAgentRequestHostname(hostname);
+  const normalizedRoot = normalizeAgentRequestHostname(
+    rootDomain || DEFAULT_ROOT_DOMAIN
+  );
+
+  return (
+    normalizedHost === normalizedRoot ||
+    normalizedHost === 'localhost' ||
+    normalizedHost === '127.0.0.1' ||
+    normalizedHost.endsWith('.vercel.app')
+  );
 }
 
 export function normalizeAgentRequestHostname(rawHost: string): string {
@@ -121,8 +148,10 @@ function collectCandidateIdentifiers(
 /**
  * Resolves the active storefront merchant for agentic discovery endpoints
  * (`llms.txt`, `openapi.json`, `auth.md`, `/.well-known/mcp*`, agent-skills).
- * Fails open to `{ merchant: null }` when no merchant matches or the lookup is
- * unavailable so public discovery surfaces never 500.
+ * Records `isStorefrontHost` and `lookupFailed` so discovery surfaces fail
+ * closed on storefront hosts whenever tenant resolution fails or no tenant
+ * matches — preventing an opted-out merchant from becoming discoverable during
+ * a transient lookup error.
  */
 export async function resolveStorefrontAgentMerchant(
   request: Request
@@ -131,9 +160,17 @@ export async function resolveStorefrontAgentMerchant(
     process.env.NEXT_PUBLIC_ROOT_DOMAIN || DEFAULT_ROOT_DOMAIN
   ).toLowerCase();
   const hostname = getAgentRequestHostname(request);
-  const candidates = collectCandidateIdentifiers(request, rootDomain);
+  const isStorefrontHost = !isPlatformAgentHost(
+    hostname,
+    rootDomain,
+    request.headers
+  );
+  const candidates = isStorefrontHost
+    ? collectCandidateIdentifiers(request, rootDomain)
+    : [];
 
   let merchant: CachedMerchant | null = null;
+  let lookupFailed = false;
   for (const candidate of candidates) {
     const parsed = RouteIdentifierSchema.safeParse(candidate);
     if (!parsed.success) {
@@ -144,10 +181,11 @@ export async function resolveStorefrontAgentMerchant(
       const resolved = await getMerchantByIdentifierOrAlias(parsed.data);
       if (resolved) {
         merchant = resolved;
+        lookupFailed = false;
         break;
       }
     } catch {
-      // Fail open so discovery endpoints stay available if lookup is unavailable.
+      lookupFailed = true;
     }
   }
 
@@ -168,6 +206,8 @@ export async function resolveStorefrontAgentMerchant(
   return {
     hostname,
     isOgabasseyHost,
+    isStorefrontHost,
+    lookupFailed,
     merchant,
   };
 }

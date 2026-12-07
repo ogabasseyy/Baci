@@ -15,6 +15,12 @@ describe('markdown content negotiation', () => {
     expect(acceptsMarkdown('text/html, text/markdown')).toBe(true);
     expect(acceptsMarkdown('text/markdown;q=0.8, text/html;q=0.8')).toBe(true);
     expect(acceptsMarkdown('text/html, text/markdown;q=0.5')).toBe(false);
+    expect(acceptsMarkdown('text/*;q=1, text/markdown;q=0.5')).toBe(false);
+    expect(acceptsMarkdown('*/*;q=1, text/markdown;q=0.5')).toBe(false);
+    expect(
+      acceptsMarkdown('text/html;q=0, text/*;q=1, text/markdown;q=0.5')
+    ).toBe(true);
+    expect(acceptsMarkdown('text/markdown;q=0.8, text/*;q=0.8')).toBe(true);
     expect(acceptsMarkdown('text/markdown;q=0')).toBe(false);
     expect(acceptsMarkdown('text/html,application/xhtml+xml,*/*;q=0.8')).toBe(
       false

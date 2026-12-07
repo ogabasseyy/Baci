@@ -13,11 +13,12 @@ export type ConditionLabelPreset = (typeof CONDITION_LABEL_PRESETS)[number];
  * Public-facing storefront brand voice, SERP separator, and AI discovery
  * settings stored in `public.merchants.storefront_brand_settings`.
  *
- * SECURITY: `merchants.storefront_brand_settings` is intentionally a
- * public-read column (`GRANT SELECT` to `anon, authenticated`) and projected
- * into public storefront snapshots. Future keys added to this schema MUST
- * remain strictly non-sensitive display copy or public feature flags — NEVER
- * store secrets, PII, API keys, or private tokens here.
+ * SECURITY: `merchants.storefront_brand_settings` is granted `SELECT` only to
+ * `authenticated` and projected to public storefronts strictly through the
+ * published-only snapshot RPCs (`resolve_storefront_cached_merchant` /
+ * `resolve_storefront_public_snapshot_v2`). Future keys added to this schema
+ * MUST remain strictly non-sensitive display copy or public feature flags —
+ * NEVER store secrets, PII, API keys, or private tokens here.
  */
 export const StorefrontBrandSettingsSchema = z.object({
   seo_title_separator: z.enum(SEO_TITLE_SEPARATORS).optional(),

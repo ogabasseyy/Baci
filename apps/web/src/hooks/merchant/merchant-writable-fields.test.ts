@@ -204,7 +204,12 @@ describe('pickGenericWritable (allowlist)', () => {
   it('keeps every allowlisted field when all are present', () => {
     // Arrange
     const data = Object.fromEntries(
-      MERCHANT_GENERIC_WRITABLE.map((key) => [key, 'value'])
+      MERCHANT_GENERIC_WRITABLE.map((key) => [
+        key,
+        key === 'storefront_brand_settings'
+          ? { assistant_name: '  Amina  ', seo_title_separator: '—' }
+          : 'value',
+      ])
     ) as Partial<MerchantData>;
 
     // Act
@@ -214,6 +219,35 @@ describe('pickGenericWritable (allowlist)', () => {
     expect(Object.keys(result).sort()).toEqual(
       [...MERCHANT_GENERIC_WRITABLE].sort()
     );
+    expect(result.storefront_brand_settings).toEqual({
+      assistant_name: 'Amina',
+      seo_title_separator: '—',
+    });
+  });
+
+  it('rejects unknown keys, oversized strings, and invalid types in storefront_brand_settings', () => {
+    expect(() =>
+      pickGenericWritable({
+        storefront_brand_settings: {
+          unexpected_key: 'bad',
+        } as unknown as MerchantData['storefront_brand_settings'],
+      })
+    ).toThrow();
+
+    expect(() =>
+      pickGenericWritable({
+        storefront_brand_settings: {
+          assistant_name: 'a'.repeat(41),
+        },
+      })
+    ).toThrow();
+
+    expect(() =>
+      pickGenericWritable({
+        storefront_brand_settings:
+          'not-an-object' as unknown as MerchantData['storefront_brand_settings'],
+      })
+    ).toThrow();
   });
 });
 

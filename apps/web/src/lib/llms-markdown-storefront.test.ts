@@ -167,8 +167,8 @@ describe('llms markdown storefront builders', () => {
           '<script>alert(1)</script>Bad [Store](javascript:alert(1))',
         site_description: '<img src=x onerror=alert(1)> **unsafe**',
         business_type: '<b>Retail</b>',
-        phone: '<script>bad</script>+2348000000000',
-        email: '<b>hello@ogabassey.com</b>',
+        support_phone: '<script>bad</script>+2348000000000',
+        support_email: '<b>hello@ogabassey.com</b>',
       },
       'https://ogabassey.com'
     );
@@ -455,6 +455,36 @@ describe('llms markdown storefront builders', () => {
     expect(contact).toContain('- Email: support@ogabassey.com');
     expect(contact).toContain('- Phone: \\+2348146978921');
     expect(contact).not.toContain('founder.personal@gmail.com');
+  });
+
+  it('omits personal account email and phone when support contacts are absent', () => {
+    const personalOnlyMerchant: CachedMerchant = {
+      ...merchant,
+      email: 'founder.personal@gmail.com',
+      phone: '+2348011111111',
+      support_email: null,
+      support_phone: null,
+    };
+
+    const home = buildStorefrontHomeMarkdown(
+      personalOnlyMerchant,
+      'https://ogabassey.com'
+    );
+    const contact = buildStorefrontContactMarkdown(
+      personalOnlyMerchant,
+      'https://ogabassey.com'
+    );
+
+    expect(home).not.toContain('founder.personal@gmail.com');
+    expect(home).not.toContain('2348011111111');
+    expect(home).not.toContain('- Email:');
+    expect(home).not.toContain('- Phone:');
+    expect(home).not.toContain('https://ogabassey.com/contact');
+
+    expect(contact).not.toContain('founder.personal@gmail.com');
+    expect(contact).not.toContain('2348011111111');
+    expect(contact).not.toContain('- Email:');
+    expect(contact).not.toContain('- Phone:');
   });
 
   it('emits Ogabassey approved FAQs in /faq.md when faq_items is empty for ogabassey template', () => {

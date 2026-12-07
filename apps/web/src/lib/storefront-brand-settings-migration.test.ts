@@ -24,18 +24,31 @@ function countOccurrences(haystack: string, needle: string): number {
 }
 
 describe('storefront brand voice and SEO settings migration', () => {
-  it('stays within the 300-line migration budget and uses explicit object constraint + grants', () => {
+  it('stays within the 300-line migration budget, enforces schema CHECK, and limits direct SELECT grant to authenticated', () => {
     expect(MIGRATION_SOURCE.split('\n').length).toBeLessThanOrEqual(300);
     expect(MIGRATION_SOURCE).toContain(
       "ADD COLUMN IF NOT EXISTS storefront_brand_settings jsonb NOT NULL DEFAULT '{}'::jsonb"
     );
     expect(MIGRATION_SOURCE).toContain(
-      "CHECK (pg_catalog.jsonb_typeof(storefront_brand_settings) = 'object')"
+      "pg_catalog.jsonb_typeof(storefront_brand_settings) = 'object'"
     );
+    expect(MIGRATION_SOURCE).toContain("'allow_agent_discovery'");
+    expect(MIGRATION_SOURCE).toContain('<= 40))');
+    expect(MIGRATION_SOURCE).toContain('<= 400)));');
     expect(MIGRATION_SOURCE).toContain(
-      'GRANT SELECT (storefront_brand_settings) ON TABLE public.merchants'
+      'GRANT SELECT (storefront_brand_settings) ON TABLE public.merchants TO authenticated;'
     );
-    expect(MIGRATION_SOURCE).toContain('TO anon, authenticated;');
+    expect(MIGRATION_SOURCE).not.toContain('TO anon, authenticated;');
+    expect(MIGRATION_SOURCE).toContain(
+      "pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'SELECT')"
+    );
+
+    const contractSql = readMigration(
+      'tests/storefront_brand_settings_contract.sql'
+    );
+    expect(contractSql).toContain('resolve_storefront_public_snapshot_v2');
+    expect(contractSql).toContain('insufficient_privilege');
+    expect(contractSql).toContain('check_violation');
   });
 
   it('classifies storefront_brand_settings in both fail-closed merchant audit guards', () => {

@@ -9,6 +9,7 @@ import {
 } from '@/app/openapi.json/openapi-components';
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { isAgenticPaystackDvaPaused } from '@/lib/agentic/agentic-paystack-dva-paused';
+import { getConfiguredAgenticMerchantSlug } from '@/lib/agentic/merchant-context';
 import { checkoutCompletePaymentInfo } from '@/lib/agentic/mpp-checkout-payment-info';
 import {
   resolveStorefrontAgentDisplayName,
@@ -16,7 +17,7 @@ import {
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import {
   buildAgentDiscoveryDisabledResponse,
-  isStorefrontAgentDiscoveryAllowed,
+  shouldBlockStorefrontAgentDiscovery,
 } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
@@ -28,7 +29,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
     info: {
       title: `${storeName} Agentic Commerce API`,
       version: OPENAPI_CONTRACT_VERSION,
-      description: `Machine-readable description of ${storeName} catalog, checkout, and order routes for approved agents. Requests may pin a date-based contract version via the X-Baci-Api-Version header.`,
+      description: `Machine-readable description of ${storeName} catalog, checkout, and order routes for approved agents. Requests must send a supported date-based contract version via the Api-Version header.`,
     },
     servers: [{ url: baseUrl }],
     paths: {
@@ -162,7 +163,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
             ...RESOURCE_ERROR_RESPONSES,
           },
         },
-        patch: {
+        put: {
           operationId: 'updateCheckoutSession',
           summary: 'Update a signed checkout session',
           security: [{ agenticBearerHmac: [] }],
@@ -174,7 +175,9 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
             required: true,
             content: {
               'application/json': {
-                schema: { $ref: '#/components/schemas/CheckoutSessionRequest' },
+                schema: {
+                  $ref: '#/components/schemas/CheckoutSessionUpdateRequest',
+                },
               },
             },
           },
@@ -260,11 +263,58 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
   };
 }
 
+function isServedByAgenticHandlers({
+  isOgabasseyHost,
+  merchantSlug,
+}: {
+  isOgabasseyHost: boolean;
+  merchantSlug?: string | null;
+}): boolean {
+  const configuredSlug = getConfiguredAgenticMerchantSlug()
+    ?.trim()
+    .toLowerCase();
+  const normalizedMerchantSlug = merchantSlug?.trim().toLowerCase();
+
+  if (configuredSlug) {
+    if (normalizedMerchantSlug) {
+      return normalizedMerchantSlug === configuredSlug;
+    }
+    return isOgabasseyHost && configuredSlug === 'ogabassey';
+  }
+
+  return isOgabasseyHost;
+}
+
 export async function GET(request: Request): Promise<NextResponse> {
-  const { merchant, hostname } = await resolveStorefrontAgentMerchant(request);
-  if (merchant && !isStorefrontAgentDiscoveryAllowed(merchant)) {
+  const resolved = await resolveStorefrontAgentMerchant(request);
+  const { merchant, hostname, isOgabasseyHost } = resolved;
+  if (shouldBlockStorefrontAgentDiscovery(resolved)) {
     return buildAgentDiscoveryDisabledResponse();
   }
+
+  // The `/api/agentic/*` route handlers currently resolve the single configured
+  // merchant (`resolveAgenticMerchantContextFromRpc`). Withhold OpenAPI on
+  // hosts not served by those handlers so agents are never directed to another
+  // merchant's catalog under the current host's name.
+  if (
+    !isServedByAgenticHandlers({
+      isOgabasseyHost,
+      merchantSlug: merchant?.slug,
+    })
+  ) {
+    return NextResponse.json(
+      { error: 'Agentic commerce API is not enabled for this storefront' },
+      {
+        status: 404,
+        headers: {
+          'Cache-Control': 'no-store',
+          'Vercel-CDN-Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, noarchive',
+        },
+      }
+    );
+  }
+
   const storeName = resolveStorefrontAgentDisplayName({
     merchant,
     hostname,

@@ -11,6 +11,7 @@ import {
   getStorefrontAgentAvailability,
 } from '@/lib/storefront-agent-availability';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
+import { normalizeSeoCurrencyPrice } from '@/lib/storefront-product-price-seo';
 import type { ImageManifestMap } from '../google-merchant/feed-builder';
 import { PRODUCT_DESCRIPTION_MAX_LENGTH } from './feed-constants';
 import type { OpenAIFeedVariant } from './feed-data';
@@ -21,7 +22,7 @@ function isString(value: unknown): value is string {
 }
 
 function normalizeFeedPrice(price: number, currency: string): number {
-  return currency === 'NGN' ? Math.round(price) : price;
+  return normalizeSeoCurrencyPrice(price, currency);
 }
 
 function getOpenAIFeedImageUrls(

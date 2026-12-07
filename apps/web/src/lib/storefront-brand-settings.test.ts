@@ -9,6 +9,7 @@ import {
   resolveStorefrontNegotiationBrandCopy,
   resolveStorefrontSeoTitleSeparator,
   resolveStorefrontZeroResultCopy,
+  shouldBlockStorefrontAgentDiscovery,
 } from './storefront-brand-settings';
 
 describe('storefront-brand-settings resolver', () => {
@@ -135,9 +136,52 @@ describe('storefront-brand-settings resolver', () => {
       const response = buildAgentDiscoveryDisabledResponse();
       expect(response.status).toBe(404);
       expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
       expect(response.headers.get('Vary')).toBe('Accept');
       expect(response.headers.get('X-Robots-Tag')).toContain('noindex');
       expect(await response.text()).toContain('Agent discovery is disabled');
+    });
+
+    it('fails closed on storefront hosts when lookup fails or tenant is unresolved while allowing platform hosts', () => {
+      expect(
+        shouldBlockStorefrontAgentDiscovery({
+          isStorefrontHost: false,
+          lookupFailed: false,
+          merchant: null,
+        })
+      ).toBe(false);
+      expect(
+        shouldBlockStorefrontAgentDiscovery({
+          isStorefrontHost: true,
+          lookupFailed: true,
+          merchant: null,
+        })
+      ).toBe(true);
+      expect(
+        shouldBlockStorefrontAgentDiscovery({
+          isStorefrontHost: true,
+          lookupFailed: false,
+          merchant: null,
+        })
+      ).toBe(true);
+      expect(
+        shouldBlockStorefrontAgentDiscovery({
+          isStorefrontHost: true,
+          lookupFailed: false,
+          merchant: {
+            storefront_brand_settings: { allow_agent_discovery: false },
+          },
+        })
+      ).toBe(true);
+      expect(
+        shouldBlockStorefrontAgentDiscovery({
+          isStorefrontHost: true,
+          lookupFailed: false,
+          merchant: {
+            storefront_brand_settings: { allow_agent_discovery: true },
+          },
+        })
+      ).toBe(false);
     });
   });
 });

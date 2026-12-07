@@ -1,13 +1,53 @@
 // @vitest-environment node
 
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { SUPPORTED_AGENTIC_API_VERSIONS } from '@/lib/agentic/request-integrity';
+import type { CachedMerchant } from '@/lib/cached-data';
+
+const mockGetMerchantByIdentifierOrAlias = vi.fn();
+
+vi.mock('@/lib/get-merchant-by-identifier-or-alias', () => ({
+  getMerchantByIdentifierOrAlias: (...args: unknown[]) =>
+    mockGetMerchantByIdentifierOrAlias(...args),
+}));
+
+const ogabasseyMerchant = {
+  id: 'merchant-ogabassey',
+  business_name: 'Ogabassey',
+  slug: 'ogabassey',
+  custom_domain: 'ogabassey.com',
+  is_published: true,
+} as CachedMerchant;
+
+const thirdPartyMerchant = {
+  id: 'merchant-acme',
+  business_name: 'Acme Store',
+  slug: 'acme',
+  custom_domain: 'merchant.example.com',
+  is_published: true,
+} as CachedMerchant;
 
 describe('GET /openapi.json', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetMerchantByIdentifierOrAlias.mockImplementation(
+      async (identifier: string) => {
+        if (identifier === 'ogabassey' || identifier === 'ogabassey.com') {
+          return ogabasseyMerchant;
+        }
+        if (identifier === 'acme' || identifier === 'merchant.example.com') {
+          return thirdPartyMerchant;
+        }
+        return null;
+      }
+    );
+  });
+
   afterEach(() => {
     vi.unstubAllEnvs();
   });
 
-  it('publishes an OpenAPI description for public agentic commerce routes', async () => {
+  it('publishes an OpenAPI description matching implemented agentic routes and schemas', async () => {
     const { GET } = await import('./route');
     const response = await GET(
       new Request('https://ogabassey.com/openapi.json', {
@@ -31,10 +71,16 @@ describe('GET /openapi.json', () => {
       '/api/agentic/catalog/lookup': expect.any(Object),
       '/api/agentic/catalog/product': expect.any(Object),
       '/api/agentic/checkout-sessions': expect.any(Object),
-      '/api/agentic/checkout-sessions/{id}': expect.any(Object),
+      '/api/agentic/checkout-sessions/{id}': {
+        get: expect.any(Object),
+        put: expect.objectContaining({ operationId: 'updateCheckoutSession' }),
+      },
       '/api/agentic/checkout-sessions/{id}/complete': expect.any(Object),
       '/api/agentic/orders/{id}': expect.any(Object),
     });
+    expect(
+      body.paths['/api/agentic/checkout-sessions/{id}']
+    ).not.toHaveProperty('patch');
     expect(body.paths).not.toHaveProperty('/api/shipping/quote');
     expect(body.paths).not.toHaveProperty('/api/shipping/quotes');
     expect(body.paths['/api/agentic/catalog/search'].post.security).toEqual([
@@ -70,7 +116,8 @@ describe('GET /openapi.json', () => {
     });
     expect(body.components.schemas.ErrorResponse).toMatchObject({
       type: 'object',
-      required: ['error', 'code', 'message'],
+      required: ['error'],
+      additionalProperties: true,
       properties: {
         error: { type: 'string' },
         code: { type: 'string' },
@@ -79,10 +126,56 @@ describe('GET /openapi.json', () => {
         request_id: { type: 'string' },
       },
     });
+    expect(body.components.schemas.CatalogSearchRequest).toMatchObject({
+      type: 'object',
+      properties: {
+        query: { type: 'string', minLength: 1, pattern: '\\S' },
+        filters: { type: 'object', additionalProperties: true },
+      },
+      anyOf: [
+        {
+          required: ['query'],
+          properties: {
+            query: { type: 'string', minLength: 1, pattern: '\\S' },
+          },
+        },
+        {
+          required: ['filters'],
+          properties: {
+            filters: {
+              type: 'object',
+              minProperties: 1,
+              additionalProperties: true,
+            },
+          },
+        },
+      ],
+    });
+    expect(body.components.schemas.CatalogProductRequest).toMatchObject({
+      type: 'object',
+      required: ['id'],
+      properties: {
+        id: { type: 'string' },
+      },
+    });
+    expect(
+      body.components.schemas.CheckoutSessionRequest.properties.items.items
+    ).toMatchObject({
+      type: 'object',
+      required: ['id', 'quantity'],
+      properties: {
+        id: { type: 'string' },
+        quantity: { type: 'integer', minimum: 1, maximum: 20 },
+      },
+    });
     expect(body.components.parameters.ApiVersion).toMatchObject({
-      name: 'X-Baci-Api-Version',
+      name: 'Api-Version',
       in: 'header',
-      required: false,
+      required: true,
+      schema: {
+        type: 'string',
+        enum: [...SUPPORTED_AGENTIC_API_VERSIONS],
+      },
     });
     for (const pathItem of Object.values(body.paths) as Record<
       string,
@@ -104,7 +197,7 @@ describe('GET /openapi.json', () => {
     });
   });
 
-  it('publishes tenant-neutral OpenAPI info for non-Ogabassey hosts', async () => {
+  it('withholds OpenAPI with 404 on hosts not served by /api/agentic/* handlers', async () => {
     const { GET } = await import('./route');
     const response = await GET(
       new Request('https://merchant.example.com/openapi.json', {
@@ -113,10 +206,27 @@ describe('GET /openapi.json', () => {
     );
     const body = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(body.info.title).toBe('Storefront Agentic Commerce API');
-    expect(body.info.description).not.toMatch(/ogabassey/i);
-    expect(body.servers).toEqual([{ url: 'https://merchant.example.com' }]);
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(body).toEqual({
+      error: 'Agentic commerce API is not enabled for this storefront',
+    });
+  });
+
+  it('fails closed with 404 when storefront merchant resolution fails', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
+      new Error('transient db timeout')
+    );
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://ogabassey.com/openapi.json', {
+        headers: { host: 'ogabassey.com' },
+      })
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 
   it('omits DVA providers and payment metadata while the agentic DVA mode is paused', async () => {

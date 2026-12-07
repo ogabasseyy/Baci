@@ -10,7 +10,7 @@ import React, { useState } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { getProductUrl } from '@/lib/product-url';
 import { asRoute } from '@/lib/routes';
-import { getNormalizedStorefrontBrandSettings } from '@/lib/storefront-brand-settings';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import { requiresOgabasseyProductSelection } from '../product-selection';
 import { useV2Comparison } from '../providers/v2-comparison-context';
 import { useV2Saved } from '../providers/v2-saved-context';
@@ -88,8 +88,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({
   const basePath = merchantContext?.basePath || '';
   const resolvedConditionPreset =
     conditionPreset ??
-    getNormalizedStorefrontBrandSettings(merchantContext?.merchant)
-      .condition_label_preset;
+    resolveStorefrontConditionLabelPreset(merchantContext?.merchant);
 
   const isLiked = isSaved(product.id);
   const isComparing = isInCompare(product.id);

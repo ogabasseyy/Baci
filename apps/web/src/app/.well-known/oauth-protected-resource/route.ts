@@ -5,10 +5,19 @@ import {
   resolveStorefrontAgentDisplayName,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
+import {
+  buildAgentDiscoveryDisabledResponse,
+  shouldBlockStorefrontAgentDiscovery,
+} from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 export async function GET(request: Request): Promise<NextResponse> {
-  const { merchant, hostname } = await resolveStorefrontAgentMerchant(request);
+  const resolved = await resolveStorefrontAgentMerchant(request);
+  if (shouldBlockStorefrontAgentDiscovery(resolved)) {
+    return buildAgentDiscoveryDisabledResponse();
+  }
+
+  const { merchant, hostname } = resolved;
   const storeName = resolveStorefrontAgentDisplayName({
     merchant,
     hostname,

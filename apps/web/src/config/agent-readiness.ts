@@ -93,8 +93,12 @@ export function buildAgentSkillMarkdown(
     `- UCP profile: ${ucpProfileUrl}`,
     `- ACP profile: ${acpProfileUrl}`,
     `- Agent commerce manifest: ${agentCommerceUrl}`,
-    `- OpenAPI description: ${openApiUrl}`,
-    ...(isOgabassey ? [`- MCP server card: ${mcpServerCardUrl}`] : []),
+    ...(isOgabassey
+      ? [
+          `- OpenAPI description: ${openApiUrl}`,
+          `- MCP server card: ${mcpServerCardUrl}`,
+        ]
+      : []),
     ...(repairsEnabled
       ? [`- Repairs services feed: ${agentRepairsFeedUrl}`]
       : []),
@@ -139,7 +143,7 @@ export function buildAgentSkillMarkdown(
 
   return `---
 name: baci-storefront
-description: ${description}
+description: ${JSON.stringify(description)}
 ---
 
 ${heading}

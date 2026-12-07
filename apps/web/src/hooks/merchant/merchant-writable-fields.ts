@@ -20,6 +20,10 @@
 // Both lists are typed `satisfies readonly (keyof MerchantData)[]`, so a typo or
 // a removed `MerchantData` field is a compile error rather than a silent leak.
 
+import {
+  normalizeStorefrontBrandSettings,
+  StorefrontBrandSettingsSchema,
+} from '@baci/shared';
 import { logger } from '@/lib/logger';
 import type { MerchantData } from './types';
 
@@ -127,6 +131,14 @@ export function pickGenericWritable(
   const droppedUncategorised: string[] = [];
   for (const [key, value] of Object.entries(data)) {
     if (GENERIC_WRITABLE_SET.has(key)) {
+      if (key === 'storefront_brand_settings') {
+        if (value !== undefined) {
+          const parsed = StorefrontBrandSettingsSchema.strict().parse(value);
+          result.storefront_brand_settings =
+            normalizeStorefrontBrandSettings(parsed);
+        }
+        continue;
+      }
       // The allowlist is derived from keyof MerchantData, so this assignment is
       // sound; the index signature on Partial<MerchantData> is the only reason a
       // cast is needed here.

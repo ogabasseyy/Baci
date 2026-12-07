@@ -208,8 +208,11 @@ describe('GET /api/llm/[...segments]', () => {
 
   /* ------ 2 segments: contact ------ */
   describe('contact page (2 segments)', () => {
-    it('returns contact markdown when email is set', async () => {
-      const merchant = { ...baseMerchant, email: 'hello@ogabassey.com' };
+    it('returns contact markdown when support_email is set', async () => {
+      const merchant = {
+        ...baseMerchant,
+        support_email: 'support@ogabassey.com',
+      };
       getMerchantByIdentifier.mockResolvedValue(merchant);
       buildStorefrontContactMarkdown.mockReturnValue('# Contact\n');
 
@@ -226,8 +229,11 @@ describe('GET /api/llm/[...segments]', () => {
       );
     });
 
-    it('returns contact markdown when phone is set', async () => {
-      const merchant = { ...baseMerchant, phone: '+2348012345678' };
+    it('returns contact markdown when support_phone is set', async () => {
+      const merchant = {
+        ...baseMerchant,
+        support_phone: '+2348012345678',
+      };
       getMerchantByIdentifier.mockResolvedValue(merchant);
       buildStorefrontContactMarkdown.mockReturnValue('# Contact\n');
 
@@ -238,6 +244,42 @@ describe('GET /api/llm/[...segments]', () => {
       );
 
       expect(response.status).toBe(200);
+    });
+
+    it('returns 404 when only personal account email/phone are set without support contacts', async () => {
+      const merchant = {
+        ...baseMerchant,
+        email: 'owner@personal.example',
+        phone: '+2348011111111',
+        support_email: null,
+        support_phone: null,
+      };
+      getMerchantByIdentifier.mockResolvedValue(merchant);
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        makeRequest('/api/llm/ogabassey/contact'),
+        makeParams(['ogabassey', 'contact'])
+      );
+
+      expect(response.status).toBe(404);
+    });
+
+    it('returns 404 when merchant opts out via allow_agent_discovery: false', async () => {
+      getMerchantByIdentifier.mockResolvedValue({
+        ...baseMerchant,
+        support_email: 'support@ogabassey.com',
+        storefront_brand_settings: { allow_agent_discovery: false },
+      });
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        makeRequest('/api/llm/ogabassey/contact'),
+        makeParams(['ogabassey', 'contact'])
+      );
+
+      expect(response.status).toBe(404);
+      expect(response.headers.get('cache-control')).toBe('no-store');
     });
 
     it('returns contact markdown when pages.contact is set', async () => {

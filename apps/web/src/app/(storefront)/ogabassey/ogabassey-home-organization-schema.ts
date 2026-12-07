@@ -28,16 +28,12 @@ export function buildOrganizationGraphSchema(merchant: OgabasseyMerchant) {
     merchant.site_tagline ||
     OGABASSEY_DESCRIPTION ||
     `Welcome to ${merchant.business_name}`;
+  // Publish only dedicated storefront support contacts — never fall back to
+  // personal account `merchant.email` or `merchant.phone` in public JSON-LD.
   const publicEmail =
-    trustProfile.supportEmail ||
-    merchant.support_email?.trim() ||
-    merchant.email ||
-    undefined;
+    trustProfile.supportEmail || merchant.support_email?.trim() || undefined;
   const publicPhone =
-    trustProfile.supportPhone ||
-    merchant.support_phone?.trim() ||
-    merchant.phone ||
-    undefined;
+    trustProfile.supportPhone || merchant.support_phone?.trim() || undefined;
   const structuredAddress = resolveStructuredStoreAddress({
     registeredAddress:
       trustProfile.registeredAddress ?? merchant.registered_address,

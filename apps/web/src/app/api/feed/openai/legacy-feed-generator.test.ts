@@ -213,13 +213,27 @@ describe('generateOpenAIFeed', () => {
     expect(parsed).toMatchObject({ price: '50000.00 NGN' });
   });
 
-  it('rounds fractional NGN prices to whole naira while preserving non-NGN decimals', () => {
+  it('preserves valid fractional NGN and USD prices while rounding zero-decimal currencies', () => {
     const [ngnLine] = generateOpenAIFeed(
       [product({ price: 123_456.89 })],
       merchant,
       'https://ogabassey.com'
     );
-    expect(parseLine(ngnLine)).toMatchObject({ price: '123457.00 NGN' });
+    expect(parseLine(ngnLine)).toMatchObject({ price: '123456.89 NGN' });
+
+    const jpyMerchant: Merchant = {
+      id: 'merchant-jpy',
+      business_name: 'Tokyo Store',
+      country: 'JP',
+      payout_currency: 'JPY',
+      slug: 'tokyo-store',
+    };
+    const [jpyLine] = generateOpenAIFeed(
+      [product({ price: 1999.6 })],
+      jpyMerchant,
+      'https://tokyo-store.example'
+    );
+    expect(parseLine(jpyLine)).toMatchObject({ price: '2000.00 JPY' });
 
     const usdMerchant: Merchant = {
       id: 'merchant-usd',

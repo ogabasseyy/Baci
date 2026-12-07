@@ -5,7 +5,7 @@ import {
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import {
   buildAgentDiscoveryDisabledResponse,
-  isStorefrontAgentDiscoveryAllowed,
+  shouldBlockStorefrontAgentDiscovery,
 } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
@@ -15,7 +15,7 @@ function buildAuthMarkdown(
   options: { includeMcpDiscovery: boolean }
 ): string {
   const mcpDiscoveryLines = options.includeMcpDiscovery
-    ? `- MCP server card: ${baseUrl}/.well-known/mcp/server-card.json\n- MCP discovery alias: ${baseUrl}/.well-known/mcp.json\n`
+    ? `- OpenAPI description: ${baseUrl}/openapi.json\n- MCP server card: ${baseUrl}/.well-known/mcp/server-card.json\n- MCP discovery alias: ${baseUrl}/.well-known/mcp.json\n`
     : '';
   return `# auth.md
 
@@ -29,7 +29,6 @@ ${storeName} exposes public catalog and storefront discovery surfaces for agents
 - Agent commerce manifest: ${baseUrl}/agent-commerce.json
 - UCP profile: ${baseUrl}/.well-known/ucp
 - ACP profile: ${baseUrl}/.well-known/acp.json
-- OpenAPI description: ${baseUrl}/openapi.json
 ${mcpDiscoveryLines}- OAuth Protected Resource Metadata: ${baseUrl}/.well-known/oauth-protected-resource
 - OAuth Authorization Server Metadata: ${baseUrl}/.well-known/oauth-authorization-server
 
@@ -75,9 +74,9 @@ access through browser sessions.
 }
 
 export async function GET(request: Request): Promise<Response> {
-  const { merchant, hostname, isOgabasseyHost } =
-    await resolveStorefrontAgentMerchant(request);
-  if (merchant && !isStorefrontAgentDiscoveryAllowed(merchant)) {
+  const resolved = await resolveStorefrontAgentMerchant(request);
+  const { merchant, hostname, isOgabasseyHost } = resolved;
+  if (shouldBlockStorefrontAgentDiscovery(resolved)) {
     return buildAgentDiscoveryDisabledResponse();
   }
   const storeName = resolveStorefrontAgentDisplayName({

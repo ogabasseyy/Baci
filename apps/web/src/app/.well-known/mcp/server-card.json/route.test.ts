@@ -1,6 +1,22 @@
 // @vitest-environment node
 
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CachedMerchant } from '@/lib/cached-data';
+
+const mockGetMerchantByIdentifierOrAlias = vi.fn();
+
+vi.mock('@/lib/get-merchant-by-identifier-or-alias', () => ({
+  getMerchantByIdentifierOrAlias: (...args: unknown[]) =>
+    mockGetMerchantByIdentifierOrAlias(...args),
+}));
+
+const thirdPartyMerchant = {
+  id: 'merchant-acme',
+  business_name: 'Acme',
+  slug: 'acme',
+  custom_domain: 'merchant.example.com',
+  is_published: true,
+} as CachedMerchant;
 
 const PUBLIC_TOOL_NAMES = [
   'browse_categories',
@@ -16,6 +32,15 @@ const PUBLIC_TOOL_NAMES = [
 ];
 
 describe('GET /.well-known/mcp/server-card.json', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetMerchantByIdentifierOrAlias.mockImplementation(
+      async (identifier: string) =>
+        identifier === 'merchant.example.com' || identifier === 'acme'
+          ? thirdPartyMerchant
+          : null
+    );
+  });
   it('publishes the Ogabassey public MCP server card', async () => {
     const { GET } = await import('./route');
     const response = await GET();
@@ -214,6 +239,22 @@ describe('GET /.well-known/mcp/server-card.json', () => {
     expect(body).toEqual({
       error: 'MCP discovery is not enabled for this storefront',
     });
+  });
+
+  it('fails closed with 404 when storefront merchant lookup throws', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
+      new Error('db timeout')
+    );
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://ogabassey.com/.well-known/mcp/server-card.json', {
+        headers: { host: 'ogabassey.com' },
+      })
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 });
 

@@ -52,6 +52,7 @@ vi.mock('../providers/v2-saved-context', () => ({
   })),
 }));
 
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { ProductCard } from './ProductCard';
 
 const mockProduct = {
@@ -388,6 +389,25 @@ describe('ProductCard', () => {
     rerender(
       <ProductCard
         conditionPreset="nigerian_electronics"
+        product={{ ...mockProduct, condition: 'used' }}
+        onAddToCart={vi.fn()}
+        isAdded={false}
+      />
+    );
+
+    expect(screen.getByText('Tested UK Used')).toHaveClass(
+      'ogabassey-product-card-badge--condition'
+    );
+  });
+
+  it('defaults Ogabassey category cards to nigerian_electronics when conditionPreset prop and setting are omitted', () => {
+    vi.mocked(useMerchantSafe).mockReturnValueOnce({
+      merchant: { id: 'm-oga', slug: 'ogabassey' },
+    } as ReturnType<typeof useMerchantSafe>);
+
+    render(
+      <ProductCard
+        appearance="category"
         product={{ ...mockProduct, condition: 'used' }}
         onAddToCart={vi.fn()}
         isAdded={false}

@@ -139,7 +139,9 @@ function parseQualityValue(params: readonly string[]): number {
 
 /**
  * Returns true when an HTTP Accept header explicitly requests `text/markdown`
- * with a positive quality weight that is not outranked by `text/html`.
+ * with a positive quality weight that is not outranked by `text/html` (taking
+ * RFC 9110 media-range specificity precedence into account for exact HTML,
+ * type wildcards, and universal wildcards).
  */
 export function acceptsMarkdown(acceptHeader: string | null): boolean {
   if (!acceptHeader?.toLowerCase().includes('text/markdown')) {
@@ -147,7 +149,9 @@ export function acceptsMarkdown(acceptHeader: string | null): boolean {
   }
 
   let markdownQuality = -1;
-  let htmlQuality = -1;
+  let exactHtmlQuality = -1;
+  let textWildcardQuality = -1;
+  let anyWildcardQuality = -1;
 
   for (const entry of acceptHeader.split(',')) {
     const [rawMediaType, ...params] = entry.split(';');
@@ -160,7 +164,11 @@ export function acceptsMarkdown(acceptHeader: string | null): boolean {
     if (mediaType === 'text/markdown') {
       markdownQuality = Math.max(markdownQuality, quality);
     } else if (mediaType === 'text/html') {
-      htmlQuality = Math.max(htmlQuality, quality);
+      exactHtmlQuality = Math.max(exactHtmlQuality, quality);
+    } else if (mediaType === 'text/*') {
+      textWildcardQuality = Math.max(textWildcardQuality, quality);
+    } else if (mediaType === '*/*') {
+      anyWildcardQuality = Math.max(anyWildcardQuality, quality);
     }
   }
 
@@ -168,7 +176,14 @@ export function acceptsMarkdown(acceptHeader: string | null): boolean {
     return false;
   }
 
-  return htmlQuality <= markdownQuality;
+  const effectiveHtmlQuality =
+    exactHtmlQuality >= 0
+      ? exactHtmlQuality
+      : textWildcardQuality >= 0
+        ? textWildcardQuality
+        : anyWildcardQuality;
+
+  return effectiveHtmlQuality <= markdownQuality;
 }
 
 /**

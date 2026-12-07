@@ -73,27 +73,17 @@ describe('cached-data storefront_brand_settings projection', () => {
     expect(merchant?.storefront_brand_settings).toBeNull();
   });
 
-  it('explicitly selects and normalizes storefront_brand_settings in getCachedMerchantById', async () => {
+  it('does not directly select storefront_brand_settings on public.merchants via anon getCachedMerchantById', async () => {
     harness.mockSingle.mockResolvedValueOnce({
-      data: {
-        ...mockMerchant,
-        storefront_brand_settings: {
-          seo_title_separator: '|',
-          assistant_name: '  Concierge  ',
-          unknown_key: 'dropped',
-        },
-      },
+      data: mockMerchant,
       error: null,
     });
 
     const merchant = await getCachedMerchantById(mockMerchant.id);
 
     const selectArg = harness.mockSelect.mock.calls[0]?.[0] as string;
-    expect(selectArg).toContain('storefront_brand_settings');
+    expect(selectArg).not.toContain('storefront_brand_settings');
     expect(selectArg).not.toContain('*');
-    expect(merchant?.storefront_brand_settings).toEqual({
-      seo_title_separator: '|',
-      assistant_name: 'Concierge',
-    });
+    expect(merchant?.id).toBe(mockMerchant.id);
   });
 });

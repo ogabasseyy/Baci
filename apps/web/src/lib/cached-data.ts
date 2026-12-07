@@ -740,8 +740,7 @@ export async function getCachedMerchantById(
         favicon_png_32_url,
         favicon_apple_touch_url,
         vat_registration_status,
-        vat_rate,
-        storefront_brand_settings
+        vat_rate
       `)
     .eq('id', merchantId)
     .single();
@@ -757,16 +756,7 @@ export async function getCachedMerchantById(
     throw error;
   }
 
-  const normalized = normalizeCachedMerchantEntity({
-    ...data,
-    ...(data.storefront_brand_settings != null
-      ? {
-          storefront_brand_settings: normalizeStorefrontBrandSettings(
-            data.storefront_brand_settings
-          ),
-        }
-      : {}),
-  });
+  const normalized = normalizeCachedMerchantEntity(data);
   if (normalized.slug) {
     cacheTag(
       ...buildResolvedMerchantScopeTags({

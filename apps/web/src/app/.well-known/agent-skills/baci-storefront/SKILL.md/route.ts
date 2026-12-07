@@ -7,15 +7,15 @@ import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
 import {
   buildAgentDiscoveryDisabledResponse,
-  isStorefrontAgentDiscoveryAllowed,
+  shouldBlockStorefrontAgentDiscovery,
 } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 export async function GET(request: Request): Promise<Response> {
   const baseUrl = buildRequestBaseUrl(request);
-  const { merchant, isOgabasseyHost } =
-    await resolveStorefrontAgentMerchant(request);
-  if (merchant && !isStorefrontAgentDiscoveryAllowed(merchant)) {
+  const resolved = await resolveStorefrontAgentMerchant(request);
+  const { merchant, isOgabasseyHost } = resolved;
+  if (shouldBlockStorefrontAgentDiscovery(resolved)) {
     return buildAgentDiscoveryDisabledResponse();
   }
   const storeName =

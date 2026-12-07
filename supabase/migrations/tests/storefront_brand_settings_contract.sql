@@ -1,0 +1,106 @@
+-- REGRESSION TEST: storefront_brand_settings anon containment, published-only
+-- snapshot projection, and DB-level JSONB schema validation constraint.
+-- Run against a database with `20261207120000_storefront_brand_voice_and_seo_settings.sql`
+-- applied: `psql $DATABASE_URL -v ON_ERROR_STOP=1 -f supabase/migrations/tests/storefront_brand_settings_contract.sql`
+
+BEGIN ISOLATION LEVEL REPEATABLE READ;
+
+SET LOCAL ROLE service_role;
+SELECT set_config('request.jwt.claim.role', 'service_role', true);
+
+-- 1. Seed one published and one unpublished merchant with distinct brand settings.
+INSERT INTO public.merchants (
+  id, email, business_name, slug, is_published, storefront_brand_settings
+) VALUES
+  (
+    '9b9b9b9b-0000-4000-8000-000000000001',
+    'brand-published@example.com',
+    'Brand Published Store',
+    'brand-settings-published-test',
+    true,
+    '{"seo_title_separator":"—","condition_label_preset":"standard","assistant_name":"Amina","allow_agent_discovery":true}'::jsonb
+  ),
+  (
+    '9b9b9b9b-0000-4000-8000-000000000002',
+    'brand-unpublished@example.com',
+    'Brand Unpublished Store',
+    'brand-settings-unpublished-test',
+    false,
+    '{"assistant_name":"Secret Draft Helper","allow_agent_discovery":false}'::jsonb
+  );
+
+-- 2. Verify the CHECK constraint rejects unknown keys, oversized text, bad enums, and wrong types.
+DO $constraint_tests$
+BEGIN
+  BEGIN
+    UPDATE public.merchants
+       SET storefront_brand_settings = '{"unknown_key":"bad"}'::jsonb
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'expected unknown key to fail CHECK constraint';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.merchants
+       SET storefront_brand_settings = jsonb_build_object('assistant_name', repeat('a', 41))
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'expected oversized assistant_name to fail CHECK constraint';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.merchants
+       SET storefront_brand_settings = '{"seo_title_separator":"/"}'::jsonb
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'expected invalid seo_title_separator to fail CHECK constraint';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  BEGIN
+    UPDATE public.merchants
+       SET storefront_brand_settings = '{"allow_agent_discovery":"false"}'::jsonb
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'expected non-boolean allow_agent_discovery to fail CHECK constraint';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+END $constraint_tests$;
+
+-- 3. Switch to anon and verify direct column SELECT is denied and unpublished rows stay redacted.
+SET LOCAL ROLE anon;
+SELECT set_config('request.jwt.claim.role', 'anon', true);
+
+DO $anon_containment_tests$
+DECLARE
+  v_published jsonb;
+  v_unpublished jsonb;
+BEGIN
+  IF has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
+    RAISE EXCEPTION 'anon must not hold direct SELECT privilege on storefront_brand_settings';
+  END IF;
+
+  BEGIN
+    PERFORM storefront_brand_settings FROM public.merchants LIMIT 1;
+    RAISE EXCEPTION 'direct anon SELECT on storefront_brand_settings should have failed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  SELECT merchant_data INTO v_published
+    FROM public.resolve_storefront_public_snapshot_v2('brand-settings-published-test');
+  IF v_published -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Amina' THEN
+    RAISE EXCEPTION 'published snapshot missing expected storefront_brand_settings: %', v_published;
+  END IF;
+
+  SELECT merchant_data INTO v_unpublished
+    FROM public.resolve_storefront_public_snapshot_v2('brand-settings-unpublished-test');
+  IF v_unpublished IS NOT NULL AND (v_unpublished -> 'storefront_brand_settings') IS NOT NULL
+    AND (v_unpublished -> 'storefront_brand_settings') <> '{}'::jsonb THEN
+    RAISE EXCEPTION 'unpublished snapshot leaked storefront_brand_settings: %', v_unpublished;
+  END IF;
+END $anon_containment_tests$;
+
+ROLLBACK;

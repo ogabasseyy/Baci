@@ -1626,7 +1626,7 @@ describe('generateLocalBusinessSchema', () => {
 });
 
 describe('generateProductSchema - currency rounding', () => {
-  it('rounds fractional NGN offer prices to whole naira while preserving USD decimals', () => {
+  it('preserves valid fractional NGN and USD prices while rounding zero-decimal currencies', () => {
     const ngnSchema = generateProductSchema(
       makeProduct({
         price: 443181.82,
@@ -1649,15 +1649,23 @@ describe('generateProductSchema - currency rounding', () => {
     const ngnVariantOffer = (
       ngnSchema.hasVariant as Array<{ offers: { price: number } }>
     )[0]?.offers;
-    expect(ngnVariantOffer?.price).toBe(443182);
+    expect(ngnVariantOffer?.price).toBe(443181.82);
 
     const singleNgnSchema = generateProductSchema(
-      makeProduct({ price: 443181.82 }),
+      makeProduct({ price: 99.5 }),
       'Ogabassey',
       'NGN',
       'NG'
     );
-    expect((singleNgnSchema.offers as { price: number }).price).toBe(443182);
+    expect((singleNgnSchema.offers as { price: number }).price).toBe(99.5);
+
+    const jpySchema = generateProductSchema(
+      makeProduct({ price: 1999.6 }),
+      'Tokyo Store',
+      'JPY',
+      'JP'
+    );
+    expect((jpySchema.offers as { price: number }).price).toBe(2000);
 
     const usdSchema = generateProductSchema(
       makeProduct({ price: 199.99 }),

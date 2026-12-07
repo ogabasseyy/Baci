@@ -1,9 +1,49 @@
 // @vitest-environment node
 
 import { createHash } from 'node:crypto';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { CachedMerchant } from '@/lib/cached-data';
+
+const mockGetMerchantByIdentifierOrAlias = vi.fn();
+
+vi.mock('@/lib/get-merchant-by-identifier-or-alias', () => ({
+  getMerchantByIdentifierOrAlias: (...args: unknown[]) =>
+    mockGetMerchantByIdentifierOrAlias(...args),
+}));
+
+const ogabasseyMerchant = {
+  id: 'merchant-ogabassey',
+  business_name: 'Ogabassey',
+  slug: 'ogabassey',
+  template_id: 'ogabassey',
+  custom_domain: 'ogabassey.com',
+  is_published: true,
+} as CachedMerchant;
+
+const thirdPartyMerchant = {
+  id: 'merchant-acme',
+  business_name: 'Acme Store',
+  slug: 'acme',
+  custom_domain: 'merchant.example.com',
+  is_published: true,
+} as CachedMerchant;
 
 describe('GET /.well-known/agent-skills/index.json', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockGetMerchantByIdentifierOrAlias.mockImplementation(
+      async (identifier: string) => {
+        if (identifier === 'ogabassey' || identifier === 'ogabassey.com') {
+          return ogabasseyMerchant;
+        }
+        if (identifier === 'acme' || identifier === 'merchant.example.com') {
+          return thirdPartyMerchant;
+        }
+        return null;
+      }
+    );
+  });
+
   it('publishes a v0.2.0 agent skills index with a valid skill digest', async () => {
     const [{ GET }, { GET: getSkill }] = await Promise.all([
       import('./route'),
@@ -31,7 +71,7 @@ describe('GET /.well-known/agent-skills/index.json', () => {
           name: 'baci-storefront',
           type: 'skill-md',
           description:
-            'Use when browsing, searching, comparing products, checking availability or delivery estimates, or preparing a guest cart on a Baci-powered storefront via agent-commerce discovery.',
+            'Use when browsing, searching, comparing products, checking availability or delivery estimates, or preparing a guest cart on Acme Store via agent-commerce discovery.',
           url: '/.well-known/agent-skills/baci-storefront/SKILL.md',
           digest: `sha256:${digest}`,
         },
@@ -64,5 +104,24 @@ describe('GET /.well-known/agent-skills/index.json', () => {
 
     expect(body.skills[0].description).toMatch(/^Use when .*Ogabassey/);
     expect(body.skills[0].digest).toBe(`sha256:${digest}`);
+  });
+
+  it('fails closed with 404 when storefront merchant resolution fails', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
+      new Error('db unreachable')
+    );
+
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request(
+        'https://merchant.example.com/.well-known/agent-skills/index.json',
+        {
+          headers: { host: 'merchant.example.com' },
+        }
+      )
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
   });
 });

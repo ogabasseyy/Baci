@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { GET as getAgentSkillMarkdown } from '@/app/.well-known/agent-skills/baci-storefront/SKILL.md/route';
 import { GET as getAgentSkillsIndex } from '@/app/.well-known/agent-skills/index.json/route';
 import { GET as getMcpServerCard } from '@/app/.well-known/mcp/server-card.json/route';
+import { GET as getOAuthProtectedResource } from '@/app/.well-known/oauth-protected-resource/route';
 import { buildGenericStorefrontHomeTitle } from '@/app/(storefront)/[slug]/(home)/page-metadata';
 import { buildStorefrontMerchantMetadata } from '@/app/(storefront)/[slug]/build-storefront-merchant-metadata';
 import { GET as getAuthMd } from '@/app/auth.md/route';
@@ -169,6 +170,8 @@ describe('cross-pillar storefront_brand_settings integration', () => {
     vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
       hostname: 'kanotech.example',
       isOgabasseyHost: false,
+      isStorefrontHost: true,
+      lookupFailed: false,
       merchant: createMerchant({
         storefront_brand_settings: { allow_agent_discovery: false },
       }),
@@ -199,10 +202,19 @@ describe('cross-pillar storefront_brand_settings integration', () => {
     ).toBe(404);
     expect((await getAuthMd(req('/auth.md'))).status).toBe(404);
     expect((await getOpenApi(req('/openapi.json'))).status).toBe(404);
+    expect(
+      (
+        await getOAuthProtectedResource(
+          req('/.well-known/oauth-protected-resource')
+        )
+      ).status
+    ).toBe(404);
 
     vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
       hostname: 'ogabassey.com',
       isOgabasseyHost: true,
+      isStorefrontHost: true,
+      lookupFailed: false,
       merchant: createMerchant({
         business_name: 'Ogabassey',
         slug: 'ogabassey',
@@ -217,6 +229,43 @@ describe('cross-pillar storefront_brand_settings integration', () => {
         )
       ).status
     ).toBe(404);
+    expect(
+      (await getOpenApi(new Request('https://ogabassey.com/openapi.json')))
+        .status
+    ).toBe(404);
+  });
+
+  it('fails closed across all agent-discovery routes when storefront merchant resolution fails', async () => {
+    vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
+      hostname: 'ogabassey.com',
+      isOgabasseyHost: true,
+      isStorefrontHost: true,
+      lookupFailed: true,
+      merchant: null,
+    });
+
+    const ogaReq = (path: string) =>
+      new Request(`https://ogabassey.com${path}`, {
+        headers: { host: 'ogabassey.com' },
+      });
+
+    for (const response of [
+      await createLlmsResponse(ogaReq('/llms.txt'), false),
+      await getOpenApi(ogaReq('/openapi.json')),
+      await getAuthMd(ogaReq('/auth.md')),
+      await getMcpServerCard(ogaReq('/.well-known/mcp/server-card.json')),
+      await getAgentSkillsIndex(ogaReq('/.well-known/agent-skills/index.json')),
+      await getAgentSkillMarkdown(
+        ogaReq('/.well-known/agent-skills/baci-storefront/SKILL.md')
+      ),
+      await getOAuthProtectedResource(
+        ogaReq('/.well-known/oauth-protected-resource')
+      ),
+    ]) {
+      expect(response.status).toBe(404);
+      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Vary')).toBe('Accept');
+    }
   });
 
   it('does not leak Lagos address onto third-party merchants using the Ogabassey template', () => {
@@ -234,5 +283,8 @@ describe('cross-pillar storefront_brand_settings integration', () => {
       'https://londongadgets.example'
     );
     expect(aboutMd).not.toContain('Lagos, Nigeria');
+    expect(aboutMd).not.toContain('Bridging the digital divide');
+    expect(aboutMd).not.toContain('flexible swap options');
+    expect(aboutMd).not.toContain('## Values');
   });
 });

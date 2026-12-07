@@ -129,11 +129,39 @@ export function isStorefrontAgentDiscoveryAllowed(
   );
 }
 
+/**
+ * Fail-closed gate for storefront agent-discovery endpoints:
+ * - Platform hosts (`isStorefrontHost === false`) have no tenant opt-out.
+ * - Storefront hosts fail closed whenever tenant lookup fails or resolves to
+ *   no merchant, preventing opted-out stores from becoming discoverable during
+ *   transient DB/cache outages.
+ * - Resolved storefront merchants are gated on `allow_agent_discovery !== false`.
+ */
+export function shouldBlockStorefrontAgentDiscovery(context: {
+  isStorefrontHost: boolean;
+  lookupFailed?: boolean;
+  merchant?: Pick<
+    StorefrontBrandSettingsMerchantLike,
+    'storefront_brand_settings'
+  > | null;
+}): boolean {
+  if (!context.isStorefrontHost) {
+    return false;
+  }
+
+  if (context.lookupFailed || !context.merchant) {
+    return true;
+  }
+
+  return !isStorefrontAgentDiscoveryAllowed(context.merchant);
+}
+
 export function buildAgentDiscoveryDisabledResponse(): NextResponse {
   return new NextResponse('Agent discovery is disabled for this storefront.', {
     status: 404,
     headers: {
       'Cache-Control': 'no-store',
+      'Vercel-CDN-Cache-Control': 'no-store',
       'Content-Type': 'text/plain; charset=utf-8',
       Vary: 'Accept',
       'X-Robots-Tag': 'noindex, noarchive',

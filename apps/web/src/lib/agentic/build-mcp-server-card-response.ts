@@ -7,7 +7,7 @@ import { PUBLIC_MCP_TOOLS } from '@/config/mcp-server-card-tools';
 import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import {
   buildAgentDiscoveryDisabledResponse,
-  isStorefrontAgentDiscoveryAllowed,
+  shouldBlockStorefrontAgentDiscovery,
 } from '@/lib/storefront-brand-settings';
 
 function buildMcpUnavailableResponse(): NextResponse {
@@ -29,10 +29,16 @@ export async function createMcpServerCardResponse(
 ): Promise<NextResponse> {
   const resolved = request
     ? await resolveStorefrontAgentMerchant(request)
-    : { hostname: 'ogabassey.com', isOgabasseyHost: true, merchant: null };
+    : {
+        hostname: 'ogabassey.com',
+        isOgabasseyHost: true,
+        isStorefrontHost: false,
+        lookupFailed: false,
+        merchant: null,
+      };
 
-  const { merchant, isOgabasseyHost } = resolved;
-  if (merchant && !isStorefrontAgentDiscoveryAllowed(merchant)) {
+  const { isOgabasseyHost } = resolved;
+  if (shouldBlockStorefrontAgentDiscovery(resolved)) {
     return buildAgentDiscoveryDisabledResponse();
   }
 

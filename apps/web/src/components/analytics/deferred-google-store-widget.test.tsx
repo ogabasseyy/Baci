@@ -10,11 +10,9 @@ vi.mock('next/navigation', () => ({
 
 type TestWidgetModule = {
   GoogleStoreWidget: ({
-    activatedByInteraction,
     merchantCustomDomain,
     skipActivationDelay,
   }: {
-    activatedByInteraction?: boolean;
     merchantCustomDomain?: string | null;
     skipActivationDelay?: boolean;
   }) => React.ReactElement;
@@ -22,14 +20,8 @@ type TestWidgetModule = {
 
 function createTestWidgetModule(): TestWidgetModule {
   return {
-    GoogleStoreWidget: ({
-      activatedByInteraction,
-      merchantCustomDomain,
-      skipActivationDelay,
-    }) => (
-      <div
-        data-activated-by-interaction={String(Boolean(activatedByInteraction))}
-      >
+    GoogleStoreWidget: ({ merchantCustomDomain, skipActivationDelay }) => (
+      <div>
         Widget {merchantCustomDomain} {String(skipActivationDelay)}
       </div>
     ),
@@ -76,10 +68,7 @@ describe('DeferredGoogleStoreWidget', () => {
     });
 
     expect(loadWidgetModule).toHaveBeenCalledOnce();
-    expect(screen.getByText('Widget ogabassey.com true')).toHaveAttribute(
-      'data-activated-by-interaction',
-      'false'
-    );
+    expect(screen.getByText('Widget ogabassey.com true')).toBeInTheDocument();
 
     act(() => {
       vi.advanceTimersByTime(20000);
@@ -108,10 +97,7 @@ describe('DeferredGoogleStoreWidget', () => {
     });
 
     expect(loadWidgetModule).toHaveBeenCalledOnce();
-    expect(screen.getByText('Widget ogabassey.com true')).toHaveAttribute(
-      'data-activated-by-interaction',
-      'true'
-    );
+    expect(screen.getByText('Widget ogabassey.com true')).toBeInTheDocument();
   });
 
   it('does not treat scroll as an early widget activation signal', async () => {
@@ -465,73 +451,5 @@ describe('DeferredGoogleStoreWidget', () => {
     );
     expect(frame.style.display).toBe('');
     frame.remove();
-  });
-
-  it('preserves interaction intent when interaction occurs during a pending timeout import', async () => {
-    let resolveWidgetModule: ((module: TestWidgetModule) => void) | undefined;
-    const loadWidgetModule = vi.fn(
-      () =>
-        new Promise<TestWidgetModule>((resolve) => {
-          resolveWidgetModule = resolve;
-        })
-    );
-
-    render(
-      <DeferredGoogleStoreWidget
-        merchantCustomDomain="ogabassey.com"
-        enabled
-        loadWidgetModule={loadWidgetModule}
-      />
-    );
-
-    await act(async () => {
-      vi.advanceTimersByTime(20000);
-      await Promise.resolve();
-    });
-    expect(loadWidgetModule).toHaveBeenCalledOnce();
-
-    fireEvent.pointerDown(window);
-
-    await act(async () => {
-      resolveWidgetModule?.(createTestWidgetModule());
-      await Promise.resolve();
-    });
-
-    expect(screen.getByText('Widget ogabassey.com true')).toHaveAttribute(
-      'data-activated-by-interaction',
-      'true'
-    );
-  });
-
-  it('preserves interaction intent across an automatic timeout retry after failed import', async () => {
-    const loadWidgetModule = vi
-      .fn()
-      .mockRejectedValueOnce(new Error('Chunk failed'))
-      .mockResolvedValueOnce(createTestWidgetModule());
-
-    render(
-      <DeferredGoogleStoreWidget
-        merchantCustomDomain="ogabassey.com"
-        enabled
-        loadWidgetModule={loadWidgetModule}
-      />
-    );
-
-    await act(async () => {
-      fireEvent.pointerDown(window);
-      await Promise.resolve();
-    });
-    expect(loadWidgetModule).toHaveBeenCalledOnce();
-
-    await act(async () => {
-      vi.advanceTimersByTime(20000);
-      await Promise.resolve();
-    });
-
-    expect(loadWidgetModule).toHaveBeenCalledTimes(2);
-    expect(screen.getByText('Widget ogabassey.com true')).toHaveAttribute(
-      'data-activated-by-interaction',
-      'true'
-    );
   });
 });

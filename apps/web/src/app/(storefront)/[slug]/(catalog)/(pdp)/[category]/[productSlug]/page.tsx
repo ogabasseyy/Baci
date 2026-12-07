@@ -67,18 +67,16 @@ import {
   getInitialCriticalVariantSelection,
   getInitialCriticalVariantSelectionPrimaryImage,
 } from './critical-variant-selection';
-import {
-  preloadOgabasseyPdpPageImage,
-  resolveKnownOgaBasseyPdpProductPreload,
-  startKnownOgaBasseyPdpProductPreload,
-} from './ogabassey-pdp-preload-orchestration';
 import { OgabasseyPdpRequestScopedSemanticSections } from './ogabassey-pdp-request-scoped-semantic-sections';
 import { toOgabasseyProduct } from './ogabassey-product';
+import { preloadOgabasseyPdpPageImage } from './preload-ogabassey-pdp-page-image';
 import {
   PRERENDER_PLACEHOLDER_PRODUCT_SLUG,
   resolveProductStaticParams,
 } from './product-static-params';
 import { resolveCategoryProductPageMetadata } from './resolve-category-product-page-metadata';
+import { resolveKnownOgaBasseyPdpProductPreload } from './resolve-ogabassey-pdp-product-preload';
+import { startKnownOgaBasseyPdpProductPreload } from './start-ogabassey-pdp-product-preload';
 
 function renderCategoryProductNotFoundContent(slug: string) {
   // generateMetadata keeps missing PDPs noindex/hard-not-found before render.

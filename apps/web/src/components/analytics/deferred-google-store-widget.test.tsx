@@ -466,4 +466,72 @@ describe('DeferredGoogleStoreWidget', () => {
     expect(frame.style.display).toBe('');
     frame.remove();
   });
+
+  it('preserves interaction intent when interaction occurs during a pending timeout import', async () => {
+    let resolveWidgetModule: ((module: TestWidgetModule) => void) | undefined;
+    const loadWidgetModule = vi.fn(
+      () =>
+        new Promise<TestWidgetModule>((resolve) => {
+          resolveWidgetModule = resolve;
+        })
+    );
+
+    render(
+      <DeferredGoogleStoreWidget
+        merchantCustomDomain="ogabassey.com"
+        enabled
+        loadWidgetModule={loadWidgetModule}
+      />
+    );
+
+    await act(async () => {
+      vi.advanceTimersByTime(20000);
+      await Promise.resolve();
+    });
+    expect(loadWidgetModule).toHaveBeenCalledOnce();
+
+    fireEvent.pointerDown(window);
+
+    await act(async () => {
+      resolveWidgetModule?.(createTestWidgetModule());
+      await Promise.resolve();
+    });
+
+    expect(screen.getByText('Widget ogabassey.com true')).toHaveAttribute(
+      'data-activated-by-interaction',
+      'true'
+    );
+  });
+
+  it('preserves interaction intent across an automatic timeout retry after failed import', async () => {
+    const loadWidgetModule = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('Chunk failed'))
+      .mockResolvedValueOnce(createTestWidgetModule());
+
+    render(
+      <DeferredGoogleStoreWidget
+        merchantCustomDomain="ogabassey.com"
+        enabled
+        loadWidgetModule={loadWidgetModule}
+      />
+    );
+
+    await act(async () => {
+      fireEvent.pointerDown(window);
+      await Promise.resolve();
+    });
+    expect(loadWidgetModule).toHaveBeenCalledOnce();
+
+    await act(async () => {
+      vi.advanceTimersByTime(20000);
+      await Promise.resolve();
+    });
+
+    expect(loadWidgetModule).toHaveBeenCalledTimes(2);
+    expect(screen.getByText('Widget ogabassey.com true')).toHaveAttribute(
+      'data-activated-by-interaction',
+      'true'
+    );
+  });
 });

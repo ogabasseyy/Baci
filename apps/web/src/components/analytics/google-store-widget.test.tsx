@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { MerchantData } from '@/hooks/merchant/types';
 import {
@@ -7,6 +7,9 @@ import {
   MERCHANT_WIDGET_IFRAME_TITLE,
   resolveGoogleStoreWidgetPreference,
 } from './google-store-widget';
+
+let deferScriptLoad = false;
+let scheduledScriptStrategies: string[] = [];
 
 vi.mock('next/script', () => ({
   default: ({
@@ -20,9 +23,19 @@ vi.mock('next/script', () => ({
     strategy?: string;
     onLoad?: () => void;
   }) => {
+    const mountedRef = useRef(false);
+
     useEffect(() => {
-      onLoad?.();
-    }, [onLoad]);
+      if (!mountedRef.current) {
+        mountedRef.current = true;
+        if (strategy) {
+          scheduledScriptStrategies.push(strategy);
+        }
+      }
+      if (!deferScriptLoad) {
+        onLoad?.();
+      }
+    }, [onLoad, strategy]);
 
     return <script data-strategy={strategy} data-testid={id} src={src} />;
   },
@@ -41,6 +54,8 @@ const originalMerchantWidget = window.merchantwidget;
 let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
 
 beforeEach(() => {
+  deferScriptLoad = false;
+  scheduledScriptStrategies = [];
   vi.useFakeTimers();
   consoleWarnSpy = vi
     .spyOn(console, 'warn')
@@ -328,6 +343,61 @@ describe('GoogleStoreWidget', () => {
       'data-strategy',
       'afterInteractive'
     );
+  });
+
+  it('upgrades a pending lazyOnload script to afterInteractive on interaction before load finishes', async () => {
+    deferScriptLoad = true;
+    const { unmount } = render(
+      <GoogleStoreWidget merchant={baseMerchant} hostname="ogabassey.com" />
+    );
+
+    act(() => {
+      vi.advanceTimersByTime(20000);
+    });
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'lazyOnload'
+    );
+
+    fireEvent.pointerDown(window);
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'afterInteractive'
+    );
+    expect(scheduledScriptStrategies).toEqual([
+      'lazyOnload',
+      'afterInteractive',
+    ]);
+    unmount();
+
+    scheduledScriptStrategies = [];
+    render(
+      <GoogleStoreWidget
+        merchant={baseMerchant}
+        hostname="ogabassey.com"
+        skipActivationDelay
+      />
+    );
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'lazyOnload'
+    );
+
+    fireEvent.keyDown(window, { key: 'Enter' });
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'afterInteractive'
+    );
+    expect(scheduledScriptStrategies).toEqual([
+      'lazyOnload',
+      'afterInteractive',
+    ]);
   });
 
   it('does not load the widget script on scroll before the defer window elapses', async () => {

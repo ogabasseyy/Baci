@@ -58,6 +58,7 @@ export function DeferredGoogleStoreWidget(
 
     let cancelled = false;
     let loading = false;
+    let interactionRequested = false;
     let deferredLoadRetryCount = 0;
     let timeoutId: number | undefined;
     let cancelActivationGate: (() => void) | undefined;
@@ -90,13 +91,13 @@ export function DeferredGoogleStoreWidget(
     }
 
     function loadWidget(event?: Event) {
-      if (cancelled || loading) {
-        return;
+      if (event) {
+        interactionRequested = true;
+        deferredLoadRetryCount = 0;
       }
 
-      const didInteract = Boolean(event);
-      if (event) {
-        deferredLoadRetryCount = 0;
+      if (cancelled || loading) {
+        return;
       }
 
       loading = true;
@@ -111,7 +112,7 @@ export function DeferredGoogleStoreWidget(
           if (!cancelled) {
             deferredLoadRetryCount = 0;
             removeDeferredWidgetListeners();
-            setActivatedByInteraction(didInteract);
+            setActivatedByInteraction(interactionRequested);
             setWidget(() => module.GoogleStoreWidget);
           }
         })

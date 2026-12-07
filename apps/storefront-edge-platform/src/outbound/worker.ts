@@ -171,7 +171,10 @@ export default {
           const overlayRaw = (await rpc('get_edge_storefront_availability', {
             p_merchant_id: trustedMerchantId,
             p_product_ids: productIds,
-          })) as { generation?: unknown } | null;
+          })) as {
+            generation?: unknown;
+            availabilityGeneration?: unknown;
+          } | null;
           const cachedStructGen =
             typeof cachedEnvelope.generation === 'number'
               ? cachedEnvelope.generation
@@ -180,7 +183,14 @@ export default {
             typeof overlayRaw?.generation === 'number'
               ? overlayRaw.generation
               : cachedStructGen;
-          if (overlayStructGen === cachedStructGen) {
+          const overlayAvailGen =
+            typeof overlayRaw?.availabilityGeneration === 'number'
+              ? overlayRaw.availabilityGeneration
+              : -1;
+          if (
+            overlayStructGen === cachedStructGen &&
+            overlayAvailGen >= liveAvailGen
+          ) {
             const overlaid = sanitizePublicCatalogEnvelope(
               applyAvailabilityOverlayToEnvelope(cachedEnvelope, overlayRaw),
               isSearch ? 'search' : 'product',

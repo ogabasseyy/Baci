@@ -257,11 +257,23 @@ export async function deployStorefrontWorkerToWfp(
 
   const fetchFn = input.fetchImpl ?? fetch;
   const uploadUrl = `https://api.cloudflare.com/client/v4/accounts/${input.accountId}/workers/dispatch/namespaces/${encodeURIComponent(namespace)}/scripts/${encodeURIComponent(scriptName)}`;
-  const cfRes = await fetchFn(uploadUrl, {
-    method: 'PUT',
-    headers: { authorization: `Bearer ${token}` },
-    body: form,
-  });
+  let cfRes: Response;
+  try {
+    cfRes = await fetchFn(uploadUrl, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${token}` },
+      body: form,
+    });
+  } catch {
+    const netAudit = await writeAudit(
+      'failure',
+      'Cloudflare WfP upload network request failed'
+    );
+    if (netAudit.error) {
+      throw new Error('WFP_UPLOAD_AND_AUDIT_FAILED_NETWORK');
+    }
+    throw new Error('WFP_UPLOAD_NETWORK_FAILED');
+  }
 
   if (!cfRes.ok) {
     const failAudit = await writeAudit(

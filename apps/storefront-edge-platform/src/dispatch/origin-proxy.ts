@@ -85,6 +85,7 @@ export async function proxyPlatformOriginRequest(
       platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
       isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
       previewDomain: env.BACI_PREVIEW_DOMAIN,
+      cspAllowlist: tenant.cspAllowlist,
       isPreview,
     });
   } catch (err) {

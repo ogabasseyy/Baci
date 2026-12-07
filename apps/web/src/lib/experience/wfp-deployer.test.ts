@@ -197,6 +197,25 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       })
     ).rejects.toThrow('WFP_UPLOAD_AND_AUDIT_FAILED_503');
 
+    // Records failure audit row when Cloudflare WfP PUT rejects with a network/TLS error
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: mockSupabase,
+        fetchImpl: (async () => {
+          throw new TypeError('fetch failed');
+        }) as typeof fetch,
+        uploadReleaseAsset: async () => {},
+      })
+    ).rejects.toThrow('WFP_UPLOAD_NETWORK_FAILED');
+
     // Records failure audit row and skips WfP namespace PUT when R2 release-asset upload rejects
     const unusedWfpFetch = vi.fn(async () =>
       Response.json({ success: true, result: {} })

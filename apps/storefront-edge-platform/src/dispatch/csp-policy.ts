@@ -158,6 +158,7 @@ export function applyGovernedOriginResponseHeaders(
     platformRootDomain: string;
     isolatedStoreDomain: string;
     previewDomain: string;
+    cspAllowlist?: EdgeCspAllowlist;
     isPreview: boolean;
   }
 ): Response {
@@ -186,13 +187,25 @@ export function applyGovernedOriginResponseHeaders(
       : scriptDirective.includes("'unsafe-inline'")
         ? ["'unsafe-inline'"]
         : [];
+  const scriptAllowed = filterVettedOrigins(
+    options.cspAllowlist?.scriptOrigins,
+    VETTED_SCRIPT_ORIGINS
+  );
+  const connectAllowed = filterVettedOrigins(
+    options.cspAllowlist?.connectOrigins,
+    VETTED_CONNECT_ORIGINS
+  );
+  const imgAllowed = filterVettedOrigins(
+    options.cspAllowlist?.imgOrigins,
+    VETTED_IMG_ORIGINS
+  );
   const governedHtmlCsp = [
     "default-src 'self'",
-    `script-src ${["'self'", ...inlineTokens, ...VETTED_SCRIPT_ORIGINS].join(' ')}`,
+    `script-src ${["'self'", ...inlineTokens, ...scriptAllowed].join(' ')}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-    "img-src 'self' data: blob: https://cdn.usebaci.com https://images.unsplash.com",
+    `img-src ${["'self'", 'data:', 'blob:', 'https://cdn.usebaci.com', 'https://images.unsplash.com', ...imgAllowed].join(' ')}`,
     "font-src 'self' data: https://fonts.gstatic.com",
-    `connect-src 'self' https://api.${options.platformRootDomain} ${Array.from(VETTED_CONNECT_ORIGINS).join(' ')}`,
+    `connect-src ${["'self'", `https://api.${options.platformRootDomain}`, ...connectAllowed].join(' ')}`,
     `frame-src 'self' https://${options.merchantSlug}.${options.isolatedStoreDomain} https://*.${options.previewDomain}`,
     `frame-ancestors 'self' https://${options.platformRootDomain}`,
     "worker-src 'none'",

@@ -1,3 +1,4 @@
+import { compactCatalogEnvelopeWithinBudget } from './catalog-compaction';
 import {
   isValidTenantUuid,
   MAX_OUTBOUND_RESPONSE_BYTES,
@@ -202,12 +203,7 @@ export function sanitizePublicCatalogEnvelope(
     } else out[key] = rec[key];
   }
   if (options?.expectedMerchantId) out.merchantId = options.expectedMerchantId;
-  if (
-    new TextEncoder().encode(JSON.stringify(out)).byteLength >
-    MAX_OUTBOUND_RESPONSE_BYTES
-  )
-    throw new Error('OUTBOUND_RESPONSE_OVERSIZE');
-  return out;
+  return compactCatalogEnvelopeWithinBudget(out);
 }
 
 export interface AvailabilityOverlayProduct {

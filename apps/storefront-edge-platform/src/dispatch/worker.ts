@@ -81,8 +81,10 @@ export default {
       signal: request.signal,
       ctx,
     });
-    if (serving.state === 'unpublished') return terminalResponse(404, false);
-    if (serving.state === 'unavailable') return terminalResponse(502, false);
+    if (serving.state === 'unpublished')
+      return terminalResponse(404, isPreview);
+    if (serving.state === 'unavailable')
+      return terminalResponse(502, isPreview);
 
     const cspHeader = buildEdgeStorefrontCsp({
       merchantSlug: tenant.merchantSlug,

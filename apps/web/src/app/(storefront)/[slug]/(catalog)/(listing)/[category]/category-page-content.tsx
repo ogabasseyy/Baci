@@ -37,6 +37,7 @@ import {
   renderMissingCategoryPageContent,
   renderStaticCategoryQueryHeadTags,
   shouldUseStaticCategoryPaginationSoftNotFound,
+  usesSearchParamsFreeCategoryMetadata,
 } from './category-static-query-noindex';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
@@ -82,13 +83,14 @@ export async function CategoryPageContent({
 
   const currentPage = parseStorefrontPageParam(page);
 
-  // Static OgaBassey PPR `[category]` routes flush a 200 `<head>` shell before
-  // `<Suspense>` reads `?page=`, so invalid/overflow pagination keeps the
-  // hoisted-`noindex` soft-not-found UI there; dynamic tenants and curated hubs
+  // Tied directly to `usesSearchParamsFreeCategoryMetadata(slug)`: only
+  // searchParams-free static PPR listing routes keep the hoisted-`noindex`
+  // soft-not-found UI after headers flush; dynamic routes and curated hubs
   // return a true HTTP 404 via `notFound()`.
   const useStaticPprPaginationSoftNotFound =
     shouldUseStaticCategoryPaginationSoftNotFound(slug, {
       enabled: emitStaticQuerySeoTags,
+      hasSearchParamsFreeMetadata: usesSearchParamsFreeCategoryMetadata(slug),
       trustedGraphics,
     });
 

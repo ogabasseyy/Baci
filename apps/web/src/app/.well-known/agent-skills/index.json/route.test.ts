@@ -31,7 +31,7 @@ describe('GET /.well-known/agent-skills/index.json', () => {
           name: 'baci-storefront',
           type: 'skill-md',
           description:
-            'Use when browsing, searching, comparing products, checking availability or delivery estimates, or preparing a guest cart on a Baci-powered storefront via agent-commerce and MCP discovery.',
+            'Use when browsing, searching, comparing products, checking availability or delivery estimates, or preparing a guest cart on a Baci-powered storefront via agent-commerce discovery.',
           url: '/.well-known/agent-skills/baci-storefront/SKILL.md',
           digest: `sha256:${digest}`,
         },

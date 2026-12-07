@@ -1,6 +1,10 @@
 import type { RegisteredAddress } from '@baci/shared';
+import type { UseFormReturn } from 'react-hook-form';
+import type { z } from 'zod';
 import type { CachedMerchant } from '@/lib/cached-data';
 import type { MerchantSettingsSnapshot } from './get-merchant-settings-snapshot';
+import type { SaveSettingsResult } from './save-settings';
+import type { SettingsFormValues, settingsSchema } from './settings-utils';
 
 export interface RegisteredAddressFormValues {
   street: string;
@@ -115,4 +119,82 @@ export function getStorefrontProfileValues(
     support_email: merchant.support_email || '',
     support_phone: merchant.support_phone || '',
   };
+}
+
+const PROFILE_SCALAR_FIELD_KEYS = [
+  'business_name',
+  'country',
+  'phone',
+  'site_description',
+  'site_tagline',
+  'site_title',
+  'support_email',
+  'support_phone',
+] as const;
+
+type StorefrontProfileResetForm = Pick<
+  UseFormReturn<z.input<typeof settingsSchema>, unknown, SettingsFormValues>,
+  'reset' | 'setValue'
+>;
+
+/**
+ * Resets form fields to the newly saved snapshot while preserving submitted
+ * edits for any channel that failed during a partial save so the user can retry
+ * without retyping lost values.
+ */
+export function applyPartialSaveToProfileForm({
+  form,
+  previousBaseline,
+  result,
+  submittedData,
+}: {
+  form: StorefrontProfileResetForm;
+  previousBaseline: Omit<MerchantSettingsSnapshot, 'updated_at'>;
+  result: Pick<
+    SaveSettingsResult,
+    'addressSaved' | 'profileSaved' | 'socialSaved'
+  > & { snapshot: MerchantSettingsSnapshot };
+  submittedData: SettingsFormValues;
+}): void {
+  form.reset(toStorefrontProfileValuesFromSnapshot(result.snapshot));
+
+  if (!result.profileSaved) {
+    for (const key of PROFILE_SCALAR_FIELD_KEYS) {
+      const submittedValue = submittedData[key];
+      if (
+        submittedValue !== undefined &&
+        isStorefrontProfileValueChanged(submittedValue, previousBaseline[key])
+      ) {
+        form.setValue(key, submittedValue, { shouldDirty: true });
+      }
+    }
+  }
+
+  if (
+    !result.socialSaved &&
+    submittedData.social_media_twitter !== undefined &&
+    isStorefrontProfileValueChanged(
+      submittedData.social_media_twitter,
+      previousBaseline.social_media_twitter
+    )
+  ) {
+    form.setValue('social_media_twitter', submittedData.social_media_twitter, {
+      shouldDirty: true,
+    });
+  }
+
+  if (
+    !result.addressSaved &&
+    submittedData.registered_address !== undefined &&
+    isRegisteredAddressChanged(
+      submittedData.registered_address,
+      previousBaseline.registered_address
+    )
+  ) {
+    form.setValue(
+      'registered_address',
+      toRegisteredAddressFormValues(submittedData.registered_address),
+      { shouldDirty: true }
+    );
+  }
 }

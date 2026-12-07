@@ -299,6 +299,19 @@ describe('custom-domain routing', () => {
     );
     expect(homeRes.headers.get('Vary')).toContain('Accept');
 
+    const returnsRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/returns', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/returns',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['returns'] }
+    );
+    const returnsRewrite = returnsRes.headers.get('x-middleware-rewrite') ?? '';
+    expect(new URL(returnsRewrite).pathname).toBe('/ogabassey.com/returns');
+    expect(returnsRewrite).not.toContain('/api/llm/');
+
     const htmlRes = await runCustomDomainRouting(
       new NextRequest('https://ogabassey.com/about', {
         headers: { accept: 'text/html' },

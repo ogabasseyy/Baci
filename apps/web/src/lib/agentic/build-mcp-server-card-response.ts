@@ -3,27 +3,25 @@ import {
   AGENT_READINESS_CACHE_CONTROL,
   BACI_MCP_SERVER_URL,
 } from '@/config/agent-readiness';
-import {
-  buildPublicMcpTools,
-  PUBLIC_MCP_TOOLS,
-} from '@/config/mcp-server-card-tools';
-import {
-  resolveStorefrontAgentDisplayName,
-  resolveStorefrontAgentMerchant,
-} from '@/lib/agentic/resolve-storefront-agent-merchant';
+import { PUBLIC_MCP_TOOLS } from '@/config/mcp-server-card-tools';
+import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import {
   buildAgentDiscoveryDisabledResponse,
   isStorefrontAgentDiscoveryAllowed,
 } from '@/lib/storefront-brand-settings';
 
-function toServerIdentifier(slug?: string | null): string {
-  const normalized = slug
-    ?.trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9-]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-
-  return normalized ? `${normalized}-store` : 'baci-storefront';
+function buildMcpUnavailableResponse(): NextResponse {
+  return NextResponse.json(
+    { error: 'MCP discovery is not enabled for this storefront' },
+    {
+      status: 404,
+      headers: {
+        'Cache-Control': 'no-store',
+        'Vercel-CDN-Cache-Control': 'no-store',
+        'X-Robots-Tag': 'noindex, noarchive',
+      },
+    }
+  );
 }
 
 export async function createMcpServerCardResponse(
@@ -33,35 +31,18 @@ export async function createMcpServerCardResponse(
     ? await resolveStorefrontAgentMerchant(request)
     : { hostname: 'ogabassey.com', isOgabasseyHost: true, merchant: null };
 
-  const { merchant, hostname, isOgabasseyHost } = resolved;
+  const { merchant, isOgabasseyHost } = resolved;
   if (merchant && !isStorefrontAgentDiscoveryAllowed(merchant)) {
     return buildAgentDiscoveryDisabledResponse();
   }
-  const storeName = resolveStorefrontAgentDisplayName({
-    merchant,
-    hostname,
-    fallback: 'Storefront',
-  });
-  const serverName = isOgabasseyHost
-    ? 'ogabassey-store'
-    : toServerIdentifier(merchant?.slug);
-  const serverTitle = isOgabasseyHost
-    ? 'Ogabassey Store MCP Server'
-    : merchant?.business_name?.trim()
-      ? `${storeName} Store MCP Server`
-      : 'Storefront MCP Server';
-  const description = isOgabasseyHost
-    ? 'Search products, inspect variants, add items to cart, confirm delivery-fee information, browse categories, and get store information for Ogabassey.'
-    : merchant?.business_name?.trim()
-      ? `Search products, inspect variants, add items to cart, confirm delivery-fee information, browse categories, and get store information for ${storeName}.`
-      : 'Search products, inspect variants, add items to cart, confirm delivery-fee information, browse categories, and get store information for this storefront.';
 
-  const tools = isOgabasseyHost
-    ? PUBLIC_MCP_TOOLS
-    : buildPublicMcpTools({
-        isOgabassey: false,
-        storeName: merchant?.business_name?.trim() || undefined,
-      });
+  // The hosted MCP server runtime (`apps/web/mcp-server/server.ts`) currently
+  // binds exclusively to the Ogabassey tenant and registers Ogabassey-scoped
+  // tool names. Withhold MCP discovery on non-Ogabassey hosts until the MCP
+  // runtime supports dynamic per-tenant scoping.
+  if (!isOgabasseyHost) {
+    return buildMcpUnavailableResponse();
+  }
 
   return NextResponse.json(
     {
@@ -70,11 +51,12 @@ export async function createMcpServerCardResponse(
       version: '1.0',
       protocolVersion: '2025-06-18',
       serverInfo: {
-        name: serverName,
-        title: serverTitle,
+        name: 'ogabassey-store',
+        title: 'Ogabassey Store MCP Server',
         version: '1.0.0',
       },
-      description,
+      description:
+        'Search products, inspect variants, add items to cart, confirm delivery-fee information, browse categories, and get store information for Ogabassey.',
       transport: {
         type: 'streamable-http',
         endpoint: BACI_MCP_SERVER_URL,
@@ -87,7 +69,7 @@ export async function createMcpServerCardResponse(
         resources: false,
         prompts: false,
       },
-      tools,
+      tools: PUBLIC_MCP_TOOLS,
     },
     {
       headers: {

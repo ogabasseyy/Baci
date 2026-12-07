@@ -27,16 +27,19 @@ describe('GET /.well-known/agent-skills/baci-storefront/SKILL.md', () => {
     expect(body).toContain('description: Use when ');
     expect(body).toContain('## When to Use');
     expect(body).toContain('# Baci Storefront Agent Skill');
-    expect(body).toContain('update_storefront_guest_cart');
     expect(body).not.toContain('# Ogabassey Storefront Agent Skill');
+    expect(body).not.toContain('update_storefront_guest_cart');
+    expect(body).not.toContain('render_storefront_catalog');
+    expect(body).not.toContain('https://mcp.ogabassey.com/mcp');
+    expect(body).not.toContain('/.well-known/mcp/server-card.json');
+    expect(body).not.toContain('## Useful MCP Tools');
     expect(body).toContain('https://merchant.example.com/.well-known/ucp');
-    expect(body).toContain('https://mcp.ogabassey.com/mcp');
     expect(body).toContain(
       'https://merchant.example.com/feeds/agent-repairs.jsonl'
     );
   });
 
-  it('serves Ogabassey-scoped skill metadata on ogabassey.com', async () => {
+  it('serves Ogabassey-scoped skill metadata and registered MCP tools on ogabassey.com', async () => {
     const { GET } = await import('./route');
     const response = await GET(
       new Request(
@@ -50,6 +53,11 @@ describe('GET /.well-known/agent-skills/baci-storefront/SKILL.md', () => {
 
     expect(body).toContain('# Ogabassey Storefront Agent Skill');
     expect(body).toContain('update_ogabassey_guest_cart');
+    expect(body).toContain('https://mcp.ogabassey.com/mcp');
+    expect(body).toContain(
+      'https://ogabassey.com/.well-known/mcp/server-card.json'
+    );
+    expect(body).toContain('## Useful MCP Tools');
     expect(body).toContain('## When to Use');
   });
 });

@@ -196,7 +196,7 @@ describe('GET /.well-known/mcp/server-card.json', () => {
     expect(tool.inputSchema.properties).not.toHaveProperty('address');
     expect(tool.inputSchema.properties).not.toHaveProperty('estimated_weight');
   });
-  it('publishes tenant-neutral serverInfo and tools for non-Ogabassey storefront hosts', async () => {
+  it('withholds MCP discovery with 404 on non-Ogabassey storefront hosts until MCP runtime supports tenant scoping', async () => {
     const { GET } = await import('./route');
     const response = await GET(
       new Request(
@@ -207,20 +207,13 @@ describe('GET /.well-known/mcp/server-card.json', () => {
       )
     );
     const body = await response.json();
-    const toolNames = body.tools.map((tool: { name: string }) => tool.name);
 
-    expect(response.status).toBe(200);
-    expect(body.serverInfo).toEqual({
-      name: 'baci-storefront',
-      title: 'Storefront MCP Server',
-      version: '1.0.0',
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive');
+    expect(body).toEqual({
+      error: 'MCP discovery is not enabled for this storefront',
     });
-    expect(body.description).not.toMatch(/ogabassey/i);
-    expect(toolNames).toContain('render_storefront_catalog');
-    expect(toolNames).toContain('update_storefront_guest_cart');
-    expect(toolNames).not.toContain('render_ogabassey_catalog');
-    expect(toolNames).not.toContain('update_ogabassey_guest_cart');
-    expect(JSON.stringify(body.tools)).not.toMatch(/ogabassey/i);
   });
 });
 

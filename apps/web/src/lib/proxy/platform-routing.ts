@@ -20,6 +20,7 @@ import {
 import {
   buildNegotiatedMarkdownNotFoundResponse,
   isMarkdownNegotiableRequest,
+  isStorefrontMarkdownNegotiablePath,
   PLATFORM_MARKDOWN_ROUTE_PATHS,
   resolvePlatformMarkdownPath,
 } from '@/lib/proxy/markdown-negotiation';
@@ -149,11 +150,24 @@ export async function runPlatformRoutingStage(
     const slug = segments[0];
     if (
       slug &&
+      segments.length === 1 &&
+      PLATFORM_ROOT_ROUTE_SEGMENTS.has(slug.toLowerCase())
+    ) {
+      // Valid single-segment platform HTML route without a markdown mirror:
+      // serve HTML instead of falsely returning 404.
+      return null;
+    }
+
+    if (
+      slug &&
       isValidSubdomain(slug) &&
       !RESERVED_SUBDOMAINS.has(slug) &&
       !PLATFORM_ROOT_ROUTE_SEGMENTS.has(slug.toLowerCase())
     ) {
       const rest = pathname.slice(`/${slug}`.length) || '/';
+      if (!isStorefrontMarkdownNegotiablePath(rest)) {
+        return null;
+      }
       const aliasRedirect = await resolveRetiredSlugRedirect(
         slug,
         rest,

@@ -22,6 +22,8 @@ describe('GET /auth.md', () => {
     expect(response.headers.get('x-robots-tag')).toBe('noarchive');
     expect(body).toContain('# auth.md');
     expect(body).not.toMatch(/ogabassey/i);
+    expect(body).not.toContain('/.well-known/mcp/server-card.json');
+    expect(body).not.toContain('/.well-known/mcp.json');
     expect(body).toContain('https://merchant.example.com/agent-commerce.json');
     expect(body).toContain(
       'https://merchant.example.com/.well-known/oauth-protected-resource'
@@ -44,7 +46,7 @@ describe('GET /auth.md', () => {
     expect(body).toContain('409 responses as recoverable checkout');
   });
 
-  it('publishes Ogabassey branding on ogabassey.com', async () => {
+  it('publishes Ogabassey branding and MCP discovery links on ogabassey.com', async () => {
     const { GET } = await import('./route');
     const response = await GET(
       new Request('https://ogabassey.com/auth.md', {
@@ -54,5 +56,9 @@ describe('GET /auth.md', () => {
     const body = await response.text();
 
     expect(body).toContain('Ogabassey publishes agent authentication');
+    expect(body).toContain(
+      'https://ogabassey.com/.well-known/mcp/server-card.json'
+    );
+    expect(body).toContain('https://ogabassey.com/.well-known/mcp.json');
   });
 });

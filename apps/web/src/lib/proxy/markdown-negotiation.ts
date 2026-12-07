@@ -20,6 +20,99 @@ export const PLATFORM_MARKDOWN_ROUTE_PATHS = new Set<string>(
   Object.values(PLATFORM_MARKDOWN_MIRROR_PATHS)
 );
 
+/**
+ * First-segment storefront HTML routes that exist in `(storefront)/[slug]/`
+ * but do NOT have a markdown handler in `/api/llm/[...segments]`. Leaving
+ * these on HTML when a client sends `Accept: text/markdown` avoids turning
+ * valid storefront pages (such as `/returns`, `/shipping`, `/cart`, `/swap`)
+ * into false 404 responses.
+ */
+const STOREFRONT_HTML_ONLY_ROOT_SEGMENTS = new Set<string>([
+  'account',
+  'admin',
+  'auth',
+  'black-friday',
+  'cart',
+  'checkout',
+  'compare',
+  'dashboard',
+  'delete-account',
+  'gift-cards',
+  'imei-check',
+  'login',
+  'member-status',
+  'my-account',
+  'order-success',
+  'orders',
+  'pages',
+  'privacy',
+  'privacy-policy',
+  'quiz',
+  'receipts',
+  'register',
+  'repair',
+  'repairs',
+  'returns',
+  'reviews',
+  'santa-savings',
+  'search',
+  'shipping',
+  'signup',
+  'swap',
+  'terms',
+  'terms-and-conditions',
+  'terms-of-service',
+  'track-order',
+  'unlock-orders',
+  'wallet',
+  'warranty',
+  'wishlist',
+]);
+
+const STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES = new Set<string>([
+  'best-under',
+  'brands',
+  'compare',
+  'graphics',
+]);
+
+/**
+ * Returns true only for storefront paths backed by `/api/llm/[...segments]`:
+ * home (`/`), `/about`, `/contact`, `/faq`, `/blog`, `/blog/[postSlug]`,
+ * `/[category]`, `/[category]/[productSlug]`, `/products/[productSlug]`, and
+ * unknown 1-segment paths (which legitimately return 404 markdown).
+ */
+export function isStorefrontMarkdownNegotiablePath(pathname: string): boolean {
+  const normalized = pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  if (normalized === '/') {
+    return true;
+  }
+
+  const segments = normalized.slice(1).split('/').filter(Boolean);
+  if (segments.length === 1) {
+    const [first] = segments;
+    return (
+      first !== 'products' && !STOREFRONT_HTML_ONLY_ROOT_SEGMENTS.has(first)
+    );
+  }
+
+  if (segments.length === 2) {
+    const [first, second] = segments;
+    if (first === 'blog') {
+      return second !== 'category' && second !== 'sitemap.xml';
+    }
+    if (first === 'products') {
+      return true;
+    }
+    if (STOREFRONT_HTML_ONLY_ROOT_SEGMENTS.has(first)) {
+      return false;
+    }
+    return !STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES.has(second);
+  }
+
+  return false;
+}
+
 const NEXT_ROUTER_REQUEST_HEADERS = [
   'rsc',
   'next-router-prefetch',

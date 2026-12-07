@@ -25,7 +25,7 @@ describe('GET /.well-known/mcp', () => {
     });
   });
 
-  it('keeps third-party storefront metadata free of Ogabassey branding', async () => {
+  it('returns 404 for third-party storefronts until MCP runtime supports tenant scoping', async () => {
     const response = await GET(
       new Request('https://acme.example/.well-known/mcp', {
         headers: { host: 'acme.example' },
@@ -33,8 +33,9 @@ describe('GET /.well-known/mcp', () => {
     );
     const body = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(body.serverInfo.name).toBe('baci-storefront');
-    expect(body.description).not.toMatch(/ogabassey/i);
+    expect(response.status).toBe(404);
+    expect(body).toEqual({
+      error: 'MCP discovery is not enabled for this storefront',
+    });
   });
 });

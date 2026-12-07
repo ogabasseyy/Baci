@@ -121,5 +121,9 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain(
       'trust_profile, storefront_brand_settings, payout_currency'
     );
+    expect(MIGRATION_SOURCE).toContain('DO $verify_contracts$');
+    expect(MIGRATION_SOURCE).toContain(
+      'post-apply security contract failed for %'
+    );
   });
 });

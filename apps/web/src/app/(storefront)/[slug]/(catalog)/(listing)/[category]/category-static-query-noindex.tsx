@@ -4,6 +4,18 @@ import { getIndexableRobotsMetadata } from '@/lib/seo-utils';
 import { renderCategoryNotFoundContent } from './render-category-not-found-content';
 
 /**
+ * Single source of truth for whether a `[category]` route uses a
+ * searchParams-free static PPR `<head>` shell in `generateMetadata`.
+ *
+ * Shared by `resolveCategoryPageMetadata` and `CategoryPageContent` so static
+ * metadata prerendering and `<Suspense>` query-pagination handling never
+ * diverge across tenants.
+ */
+export function usesSearchParamsFreeCategoryMetadata(slug: string): boolean {
+  return isOgabasseyStaticTenant(slug);
+}
+
+/**
  * Static OgaBassey tenants keep generateMetadata searchParams-free so
  * `<meta name="description">` prerenders into `<head>`. Preserve `noindex` for
  * filtered, sorted, or non-indexable query URLs inside Suspense via React 19's
@@ -18,7 +30,7 @@ export function shouldEmitStaticCategoryQueryNoindex(
   if (
     options?.enabled === false ||
     options?.trustedGraphics === true ||
-    !isOgabasseyStaticTenant(slug)
+    !usesSearchParamsFreeCategoryMetadata(slug)
   ) {
     return false;
   }
@@ -82,22 +94,30 @@ export function withStaticCategoryNoindexMeta(
 }
 
 /**
- * Static OgaBassey `[category]` routes keep `generateMetadata`
- * searchParams-free so `<head>` prerenders into the static 200 PPR shell before
- * `<Suspense>` reads `?page=`. Invalid or out-of-range pagination on those
- * routes renders a missing-page shell with a hoisted `noindex, follow` meta tag
- * instead of throwing `notFound()` after headers have flushed. Dynamic tenants
- * and curated hubs await `searchParams` before headers flush and return a true
- * HTTP 404.
+ * Routes whose `generateMetadata` skips `searchParams` to prerender the static
+ * 200 PPR `<head>` shell (`hasSearchParamsFreeMetadata: true`) cannot change
+ * HTTP status after headers flush when `<Suspense>` reads an invalid or
+ * out-of-range `?page=`. They render the missing-page shell with React 19's
+ * hoisted `<meta name="robots" content="noindex, follow" />` (per Google
+ * Search Central's "most restrictive robots directive wins" rule, `noindex`
+ * overrides the prerendered shell's `index` directive). Dynamic routes and
+ * curated hubs await `searchParams` before headers flush and return true 404s.
  */
 export function shouldUseStaticCategoryPaginationSoftNotFound(
   slug: string,
-  options: { enabled: boolean; trustedGraphics?: boolean }
+  options: {
+    enabled: boolean;
+    hasSearchParamsFreeMetadata?: boolean;
+    trustedGraphics?: boolean;
+  }
 ): boolean {
+  const hasSearchParamsFreeMetadata =
+    options.hasSearchParamsFreeMetadata ??
+    usesSearchParamsFreeCategoryMetadata(slug);
   return (
     options.enabled &&
     options.trustedGraphics !== true &&
-    isOgabasseyStaticTenant(slug)
+    hasSearchParamsFreeMetadata
   );
 }
 

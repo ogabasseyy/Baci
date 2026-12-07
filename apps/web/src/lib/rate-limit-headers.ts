@@ -19,17 +19,23 @@ export function buildStandardRateLimitHeaders({
 }
 
 /**
- * Builds RFC/IETF standard `RateLimit-*` headers derived from the route's
- * configured rate-limit policy without performing a second Redis/memory charge
- * inside the route handler.
+ * Builds static, CDN-cache-safe IETF rate-limit policy headers from the
+ * route's configured quota without performing a second limiter charge inside
+ * the route handler.
+ *
+ * Dynamic `RateLimit-Remaining` and `RateLimit-Reset` are intentionally
+ * omitted when only the static policy is available so clients never receive a
+ * fabricated remaining budget or reset countdown (real per-client counts are
+ * emitted from the live limiter on 429 responses in `createRateLimitResponse`).
  */
 export function buildRouteRateLimitHeaders(
   pathname: string
 ): Record<string, string> {
   const { config } = getRateLimitConfig(pathname);
-  return buildStandardRateLimitHeaders({
-    limit: config.maxRequests,
-    remaining: Math.max(0, config.maxRequests - 1),
-    resetSeconds: Math.ceil(config.windowMs / 1000),
-  });
+  const limit = Math.max(0, Math.floor(config.maxRequests));
+  const windowSeconds = Math.max(1, Math.ceil(config.windowMs / 1000));
+  return {
+    'RateLimit-Limit': String(limit),
+    'RateLimit-Policy': `${limit};w=${windowSeconds}`,
+  };
 }

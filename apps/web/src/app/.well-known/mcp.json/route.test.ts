@@ -25,7 +25,7 @@ describe('GET /.well-known/mcp.json', () => {
     });
   });
 
-  it('serves a tenant-neutral MCP server card for third-party storefronts', async () => {
+  it('returns 404 for third-party storefronts until MCP runtime supports tenant scoping', async () => {
     const response = await GET(
       new Request('https://acme.example/.well-known/mcp.json', {
         headers: { host: 'acme.example' },
@@ -33,8 +33,9 @@ describe('GET /.well-known/mcp.json', () => {
     );
     const body = await response.json();
 
-    expect(response.status).toBe(200);
-    expect(body.serverInfo.title).toBe('Storefront MCP Server');
-    expect(body.description).not.toMatch(/ogabassey/i);
+    expect(response.status).toBe(404);
+    expect(body).toEqual({
+      error: 'MCP discovery is not enabled for this storefront',
+    });
   });
 });

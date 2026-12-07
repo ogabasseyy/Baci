@@ -4,6 +4,7 @@ import {
   acceptsMarkdown,
   buildNegotiatedMarkdownNotFoundResponse,
   isMarkdownNegotiableRequest,
+  isStorefrontMarkdownNegotiablePath,
   resolvePlatformMarkdownPath,
 } from './markdown-negotiation';
 
@@ -82,6 +83,58 @@ describe('markdown content negotiation', () => {
     expect(resolvePlatformMarkdownPath('/pricing')).toBe('/pricing.md');
     expect(resolvePlatformMarkdownPath('/onboarding')).toBe('/onboarding.md');
     expect(resolvePlatformMarkdownPath('/nonexistent-xyz')).toBeNull();
+  });
+
+  it('negotiates only storefront paths supported by /api/llm/[...segments] and leaves policy/utility HTML routes intact', () => {
+    expect(isStorefrontMarkdownNegotiablePath('/')).toBe(true);
+    expect(isStorefrontMarkdownNegotiablePath('/about')).toBe(true);
+    expect(isStorefrontMarkdownNegotiablePath('/contact')).toBe(true);
+    expect(isStorefrontMarkdownNegotiablePath('/faq')).toBe(true);
+    expect(isStorefrontMarkdownNegotiablePath('/blog')).toBe(true);
+    expect(isStorefrontMarkdownNegotiablePath('/blog/best-phones')).toBe(true);
+    expect(isStorefrontMarkdownNegotiablePath('/smartphones')).toBe(true);
+    expect(isStorefrontMarkdownNegotiablePath('/smartphones/iphone-16')).toBe(
+      true
+    );
+    expect(isStorefrontMarkdownNegotiablePath('/products/iphone-16')).toBe(
+      true
+    );
+    expect(isStorefrontMarkdownNegotiablePath('/nonexistent-audit-path')).toBe(
+      true
+    );
+
+    // Valid HTML routes without /api/llm markdown handlers stay on HTML instead
+    // of falsely returning 404.
+    for (const htmlOnlyPath of [
+      '/returns',
+      '/shipping',
+      '/warranty',
+      '/terms',
+      '/terms-of-service',
+      '/terms-and-conditions',
+      '/privacy',
+      '/privacy-policy',
+      '/pages/about',
+      '/products',
+      '/search',
+      '/cart',
+      '/checkout',
+      '/checkout/bnpl',
+      '/account',
+      '/account/orders',
+      '/wallet',
+      '/swap',
+      '/repairs',
+      '/repairs/iphone-15',
+      '/imei-check',
+      '/compare',
+      '/smartphones/compare',
+      '/smartphones/brands/apple',
+      '/gaming-laptops/graphics/rtx-4070',
+      '/blog/category/guides',
+    ]) {
+      expect(isStorefrontMarkdownNegotiablePath(htmlOnlyPath)).toBe(false);
+    }
   });
 
   it('builds a true HTTP 404 markdown response with Vary: Accept', async () => {

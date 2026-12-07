@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { getStorefrontCountryDisplayName } from '@/app/(storefront)/[slug]/seo-helpers';
 import {
   getCachedMerchant,
@@ -34,6 +33,7 @@ import {
   normalizeCategoryPageProducts,
   resolveCategoryPageName,
 } from './category-page-content-helpers';
+import { usesSearchParamsFreeCategoryMetadata } from './category-static-query-noindex';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
 
 export interface CategoryPageMetadataProps {
@@ -68,7 +68,7 @@ export async function resolveCategoryPageMetadata({
   // Filtered or invalid-page query URLs on static OgaBassey tenants emit a
   // hoisted <meta name="robots" content="noindex, follow" /> inside Suspense in
   // CategoryPageContent.
-  const resolvedSearchParams = isOgabasseyStaticTenant(slug)
+  const resolvedSearchParams = usesSearchParamsFreeCategoryMetadata(slug)
     ? {}
     : await searchParams;
   const currentPage = parseStorefrontPageParam(resolvedSearchParams.page);

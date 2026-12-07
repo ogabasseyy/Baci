@@ -59,11 +59,18 @@ const SOCIAL_FIELDS = [
   },
 ] as const;
 
+export interface SocialMediaSyncState {
+  mode: 'replace' | 'twitter-only';
+  values: Record<string, string>;
+  version: number;
+}
+
 interface SocialMediaCardProps {
   initialSocialMedia: Record<string, string>;
   merchantId: string;
   onMerchantMutationSaved?: (merchantId: string) => Promise<void> | void;
   onSocialMediaChange: (socialMedia: Record<string, string>) => void;
+  syncState?: SocialMediaSyncState;
 }
 
 export function SocialMediaCard({
@@ -99,6 +106,7 @@ function SocialMediaCardContents({
   merchantId,
   onMerchantMutationSaved,
   onSocialMediaChange,
+  syncState,
 }: SocialMediaCardProps) {
   const { toast } = useToast();
   const [socialMedia, setSocialMedia] =
@@ -111,6 +119,26 @@ function SocialMediaCardContents({
   const resetStatusTimeoutRef = useRef<NodeJS.Timeout | null>(null);
   const latestDataRef = useRef<Record<string, string>>(initialSocialMedia);
   const saveGenerationRef = useRef(0);
+  const lastSyncVersionRef = useRef(syncState?.version ?? 0);
+  useEffect(() => {
+    if (!syncState || syncState.version === lastSyncVersionRef.current) {
+      return;
+    }
+    lastSyncVersionRef.current = syncState.version;
+    if (syncState.mode === 'replace') {
+      if (autoSaveTimeoutRef.current) {
+        clearTimeout(autoSaveTimeoutRef.current);
+        autoSaveTimeoutRef.current = null;
+      }
+      setSocialMedia(syncState.values);
+      latestDataRef.current = syncState.values;
+      return;
+    }
+    const nextTwitter = syncState.values.twitter ?? '';
+    const merged = { ...latestDataRef.current, twitter: nextTwitter };
+    setSocialMedia(merged);
+    latestDataRef.current = merged;
+  }, [syncState]);
   useEffect(() => {
     return () => {
       saveGenerationRef.current += 1;

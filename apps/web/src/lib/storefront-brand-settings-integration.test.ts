@@ -199,6 +199,24 @@ describe('cross-pillar storefront_brand_settings integration', () => {
     ).toBe(404);
     expect((await getAuthMd(req('/auth.md'))).status).toBe(404);
     expect((await getOpenApi(req('/openapi.json'))).status).toBe(404);
+
+    vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
+      hostname: 'ogabassey.com',
+      isOgabasseyHost: true,
+      merchant: createMerchant({
+        business_name: 'Ogabassey',
+        slug: 'ogabassey',
+        custom_domain: 'ogabassey.com',
+        storefront_brand_settings: { allow_agent_discovery: false },
+      }),
+    });
+    expect(
+      (
+        await getMcpServerCard(
+          new Request('https://ogabassey.com/.well-known/mcp/server-card.json')
+        )
+      ).status
+    ).toBe(404);
   });
 
   it('does not leak Lagos address onto third-party merchants using the Ogabassey template', () => {

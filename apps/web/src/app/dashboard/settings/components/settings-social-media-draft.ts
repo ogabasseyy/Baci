@@ -1,16 +1,69 @@
 import type { CachedMerchant } from '@/lib/cached-data';
 
+function readSocialString(
+  record: Record<string, unknown>,
+  key: string
+): string {
+  const value = record[key];
+  return typeof value === 'string' ? value : '';
+}
+
+export function buildSocialMediaDraftFromRecord(
+  socialMedia: unknown
+): Record<string, string> {
+  const record =
+    socialMedia &&
+    typeof socialMedia === 'object' &&
+    !Array.isArray(socialMedia)
+      ? (socialMedia as Record<string, unknown>)
+      : {};
+
+  return {
+    twitter: readSocialString(record, 'twitter'),
+    facebook: readSocialString(record, 'facebook'),
+    instagram: readSocialString(record, 'instagram'),
+    tiktok: readSocialString(record, 'tiktok'),
+    youtube: readSocialString(record, 'youtube'),
+    pinterest: readSocialString(record, 'pinterest'),
+    linkedin: readSocialString(record, 'linkedin'),
+    snapchat: readSocialString(record, 'snapchat'),
+  };
+}
+
 export function buildSocialMediaDraft(
   merchant: CachedMerchant | null | undefined
 ): Record<string, string> {
+  return buildSocialMediaDraftFromRecord(merchant?.social_media);
+}
+
+export function buildNextSocialMediaSyncState({
+  previousVersion,
+  savedSocialMedia,
+  savedTwitter,
+  socialUnchangedDuringSave,
+}: {
+  previousVersion: number;
+  savedSocialMedia?: Record<string, string>;
+  savedTwitter?: string;
+  socialUnchangedDuringSave: boolean;
+}): {
+  mode: 'replace' | 'twitter-only';
+  values: Record<string, string>;
+  version: number;
+} | null {
+  const hasFullSocialSnapshot = savedSocialMedia !== undefined;
+  if (!hasFullSocialSnapshot && savedTwitter === undefined) {
+    return null;
+  }
   return {
-    twitter: merchant?.social_media?.twitter || '',
-    facebook: merchant?.social_media?.facebook || '',
-    instagram: merchant?.social_media?.instagram || '',
-    tiktok: merchant?.social_media?.tiktok || '',
-    youtube: merchant?.social_media?.youtube || '',
-    pinterest: merchant?.social_media?.pinterest || '',
-    linkedin: merchant?.social_media?.linkedin || '',
-    snapchat: merchant?.social_media?.snapchat || '',
+    mode:
+      hasFullSocialSnapshot && socialUnchangedDuringSave
+        ? 'replace'
+        : 'twitter-only',
+    values: {
+      ...(savedSocialMedia ?? {}),
+      ...(savedTwitter !== undefined ? { twitter: savedTwitter } : {}),
+    },
+    version: previousVersion + 1,
   };
 }

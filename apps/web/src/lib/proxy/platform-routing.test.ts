@@ -117,6 +117,16 @@ describe('platform routing stages', () => {
     );
     expect(storefrontResponse?.headers.get('Vary')).toContain('Accept');
 
+    const unsupportedStorefrontRoute = await runPlatformRoutingStage(
+      new NextRequest('https://usebaci.com/acme/returns', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/acme/returns',
+      'usebaci.com',
+      'is-agentic/1.0'
+    );
+    expect(unsupportedStorefrontRoute).toBeNull();
+
     const missingPlatformRequest = new NextRequest(
       'https://usebaci.com/about/nonexistent',
       {

@@ -47,7 +47,9 @@ export async function GET(request: Request): Promise<NextResponse> {
         {
           name: 'baci-storefront',
           type: 'skill-md',
-          description: buildAgentSkillDescription(storeName),
+          description: buildAgentSkillDescription(storeName, {
+            mcpEnabled: isOgabasseyHost,
+          }),
           url: BACI_AGENT_SKILL_PATH,
           digest: `sha256:${skillMarkdownDigest}`,
         },

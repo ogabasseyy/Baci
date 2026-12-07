@@ -41,6 +41,9 @@ const HTML_DOCUMENT_STATIC_FILE_EXTENSION_PATTERN =
 const HTML_DOCUMENT_ROUTE_SOURCE = `/((?!api(?:/|$)|_next(?:/|$)|${HTML_DOCUMENT_STATIC_FILE_EXTENSION_PATTERN}).*)`;
 const STOREFRONT_METADATA_VARY_HEADER_VALUE = [
   STOREFRONT_METADATA_CACHE_BUCKET_HEADER,
+  // RFC 9110 §12.5.5: required on negotiable HTML document routes (already
+  // excluding /api/*, /_next/*, and static assets via HTML_DOCUMENT_ROUTE_SOURCE)
+  // so shared caches never collapse HTML and Accept: text/markdown responses.
   'Accept',
   'rsc',
   'next-router-state-tree',

@@ -4,6 +4,7 @@ import {
   type StorefrontBrandSettings,
 } from '@baci/shared';
 import { createClient } from '@/lib/supabase/client';
+import { buildSocialMediaDraftFromRecord } from './settings-social-media-draft';
 import {
   type RegisteredAddressFormValues,
   toRegisteredAddressFormValues,
@@ -18,6 +19,7 @@ export interface MerchantSettingsSnapshot {
   site_description: string;
   site_tagline?: string;
   site_title?: string;
+  social_media?: Record<string, string>;
   social_media_twitter?: string;
   storefront_brand_settings?: StorefrontBrandSettings;
   support_email: string;
@@ -63,6 +65,7 @@ export async function getMerchantSettingsSnapshot(
     site_description: data.site_description ?? '',
     site_tagline: data.site_tagline ?? '',
     site_title: data.site_title ?? '',
+    social_media: buildSocialMediaDraftFromRecord(data.social_media),
     social_media_twitter: readTwitterHandle(data.social_media),
     storefront_brand_settings: normalizeStorefrontBrandSettings(
       data.storefront_brand_settings

@@ -18,7 +18,10 @@ import {
   STOREFRONT_ROOT_SITEMAP_PATH,
   toLlmApiPath,
 } from '@/lib/proxy/machine-responses';
-import { isMarkdownNegotiableRequest } from '@/lib/proxy/markdown-negotiation';
+import {
+  isMarkdownNegotiableRequest,
+  isStorefrontMarkdownNegotiablePath,
+} from '@/lib/proxy/markdown-negotiation';
 import { annotateMerchantTrace } from '@/lib/proxy/merchant-tracing';
 import {
   buildProxyRequestHeaders,
@@ -190,7 +193,8 @@ async function runSubdomainRoutingInternal(
     });
   if (
     pathname.endsWith('.md') ||
-    isMarkdownNegotiableRequest(request, pathname)
+    (isMarkdownNegotiableRequest(request, pathname) &&
+      isStorefrontMarkdownNegotiablePath(pathname))
   ) {
     const headers = buildProxyRequestHeaders(request);
     headers.set('x-merchant-slug', subdomain);

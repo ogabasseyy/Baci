@@ -28,6 +28,7 @@ import {
 import { generateStorefrontSlug } from './generate-storefront-slug';
 import { generateMetaDescription } from './meta-description';
 import { normalizeCountryCode } from './normalize-country-code';
+import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
 import { getVariantSchemaColor } from './product-schema-color';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
 import { buildVariantSchemaName } from './product-schema-name';
@@ -232,36 +233,6 @@ function buildContactPoint(
     ...(email && { email: escapeHtml(email) }),
     ...(telephone && { telephone: escapeHtml(telephone) }),
     availableLanguage: 'English',
-  };
-}
-
-function buildVerifiedMerchantAggregateRating(
-  rating: { ratingValue: number; reviewCount: number } | undefined,
-  trustProfile: MerchantTrustProfile | undefined
-): Record<string, unknown> | undefined {
-  const ratingValue =
-    rating?.ratingValue ?? trustProfile?.merchantReviewAuthority?.rating;
-  const reviewCount =
-    rating?.reviewCount ?? trustProfile?.merchantReviewAuthority?.totalReviews;
-
-  if (
-    typeof ratingValue !== 'number' ||
-    !Number.isFinite(ratingValue) ||
-    ratingValue < 1 ||
-    ratingValue > 5 ||
-    typeof reviewCount !== 'number' ||
-    !Number.isInteger(reviewCount) ||
-    reviewCount <= 0
-  ) {
-    return undefined;
-  }
-
-  return {
-    '@type': 'AggregateRating',
-    ratingValue: Math.round(ratingValue * 10) / 10,
-    reviewCount,
-    bestRating: 5,
-    worstRating: 1,
   };
 }
 

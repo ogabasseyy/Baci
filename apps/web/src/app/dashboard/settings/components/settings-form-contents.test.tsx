@@ -5,6 +5,9 @@ import type { CachedMerchant } from '@/lib/cached-data';
 const updateMerchant = vi.hoisted(() => vi.fn());
 const saveSettings = vi.hoisted(() => vi.fn());
 const refreshMerchantSettingsSnapshot = vi.hoisted(() => vi.fn());
+const lastSocialCardSyncState = vi.hoisted(() => ({
+  current: undefined as unknown,
+}));
 
 vi.mock('@/hooks/use-merchant-client', () => ({
   useMerchant: () => ({ reloadMerchant: vi.fn(), updateMerchant }),
@@ -35,21 +38,26 @@ vi.mock('./social-media-card', () => ({
     merchantId,
     onMerchantMutationSaved,
     onSocialMediaChange,
+    syncState,
   }: {
     merchantId: string;
     onMerchantMutationSaved: (merchantId: string) => Promise<void>;
     onSocialMediaChange: (socialMedia: Record<string, string>) => void;
-  }) => (
-    <button
-      type="button"
-      onClick={() => {
-        onSocialMediaChange({ twitter: '@newer-draft' });
-        void onMerchantMutationSaved(merchantId);
-      }}
-    >
-      Edit social links
-    </button>
-  ),
+    syncState?: unknown;
+  }) => {
+    lastSocialCardSyncState.current = syncState;
+    return (
+      <button
+        type="button"
+        onClick={() => {
+          onSocialMediaChange({ twitter: '@newer-draft' });
+          void onMerchantMutationSaved(merchantId);
+        }}
+      >
+        Edit social links
+      </button>
+    );
+  },
 }));
 vi.mock('./refresh-merchant-settings-snapshot', () => ({
   refreshMerchantSettingsSnapshot: (...args: unknown[]) =>
@@ -354,5 +362,125 @@ describe('SettingsFormContents', () => {
         })
       )
     );
+  });
+
+  it('synchronizes SocialMediaCard after saving Twitter from StorefrontProfileFields', async () => {
+    lastSocialCardSyncState.current = undefined;
+    saveSettings.mockResolvedValueOnce({
+      heroSaved: false,
+      profileSaved: false,
+      socialSaved: true,
+      snapshot: {
+        business_name: 'Merchant A',
+        country: 'NG',
+        phone: '',
+        site_description: '',
+        social_media: {
+          twitter: '@fresh-handle',
+          instagram: '@existing-ig',
+        },
+        social_media_twitter: '@fresh-handle',
+        support_email: '',
+        support_phone: '',
+        updated_at: '2026-08-05T10:00:00.000Z',
+      },
+    });
+
+    render(
+      <SettingsFormContents
+        initialMerchant={{
+          ...merchant,
+          social_media: { twitter: '@old-handle', instagram: '@existing-ig' },
+        }}
+        initialBlogEnabled={false}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('X (Twitter) handle'), {
+      target: { value: '@fresh-handle' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await waitFor(() =>
+      expect(lastSocialCardSyncState.current).toEqual({
+        mode: 'replace',
+        values: {
+          twitter: '@fresh-handle',
+          instagram: '@existing-ig',
+        },
+        version: 1,
+      })
+    );
+  });
+
+  it('preserves unsaved registered address and Twitter edits when profile save succeeds but later channels fail', async () => {
+    saveSettings.mockResolvedValueOnce({
+      addressSaved: false,
+      error: new Error('Address save failed'),
+      heroSaved: false,
+      profileSaved: true,
+      socialSaved: false,
+      snapshot: {
+        business_name: 'Merchant A',
+        country: 'NG',
+        phone: '',
+        registered_address: {
+          street: '1 Old Street',
+          city: 'Ikeja',
+          state: 'Lagos',
+          postal_code: '100001',
+          country: 'Nigeria',
+        },
+        site_description: 'Saved description',
+        site_tagline: '',
+        site_title: '',
+        social_media_twitter: '@old-twitter',
+        support_email: '',
+        support_phone: '',
+        updated_at: '2026-08-05T11:00:00.000Z',
+      },
+    });
+
+    render(
+      <SettingsFormContents
+        initialMerchant={{
+          ...merchant,
+          registered_address: {
+            street: '1 Old Street',
+            city: 'Ikeja',
+            state: 'Lagos',
+            postal_code: '100001',
+            country: 'Nigeria',
+          },
+          social_media: { twitter: '@old-twitter' },
+        }}
+        initialBlogEnabled={false}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Store description'), {
+      target: { value: 'Saved description' },
+    });
+    fireEvent.change(screen.getByLabelText('X (Twitter) handle'), {
+      target: { value: '@unsaved-twitter' },
+    });
+    fireEvent.change(screen.getByLabelText('Street address'), {
+      target: { value: '12 Marina Road' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('Store description')).toHaveValue(
+        'Saved description'
+      );
+      expect(screen.getByLabelText('X (Twitter) handle')).toHaveValue(
+        '@unsaved-twitter'
+      );
+      expect(screen.getByLabelText('Street address')).toHaveValue(
+        '12 Marina Road'
+      );
+    });
   });
 });

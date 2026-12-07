@@ -27,18 +27,24 @@ import { HeroCarouselCard } from './hero-carousel-card';
 import { saveBrandColors } from './save-brand-colors';
 import { saveSettings } from './save-settings';
 import { uploadLogoWithColors } from './settings-logo-upload';
-import { buildSocialMediaDraft } from './settings-social-media-draft';
+import {
+  buildNextSocialMediaSyncState,
+  buildSocialMediaDraft,
+} from './settings-social-media-draft';
 import {
   createSettingsSchema,
   type SettingsFormValues,
   type settingsSchema,
 } from './settings-utils';
-import { SocialMediaCard } from './social-media-card';
+import {
+  SocialMediaCard,
+  type SocialMediaSyncState,
+} from './social-media-card';
 import { StoreFeaturesCard } from './store-features-card';
 import { StorefrontProfileFields } from './storefront-profile-fields';
 import {
+  applyPartialSaveToProfileForm,
   getStorefrontProfileValues,
-  toStorefrontProfileValuesFromSnapshot,
 } from './storefront-profile-values';
 import { useBrandSettingsDraft } from './use-brand-settings-draft';
 import {
@@ -78,6 +84,9 @@ export function SettingsFormContents({
     string,
     string
   > | null>(null);
+  const [socialMediaSyncState, setSocialMediaSyncState] = useState<
+    SocialMediaSyncState | undefined
+  >(undefined);
   const profileBaselineRef = useRef<StorefrontProfileBaseline>({
     ...getStorefrontProfileValues(initialMerchant),
     storefront_brand_settings: normalizeStorefrontBrandSettings(
@@ -138,6 +147,11 @@ export function SettingsFormContents({
       initialMerchant.storefront_brand_settings
     );
     setSocialMediaEdits(null);
+    setSocialMediaSyncState((prev) => ({
+      mode: 'replace',
+      values: buildSocialMediaDraft(initialMerchant),
+      version: (prev?.version ?? 0) + 1,
+    }));
     profileDraftRevisionRef.current = 0;
     socialDraftRevisionRef.current = 0;
     heroDraftRevisionRef.current = 0;
@@ -215,7 +229,9 @@ export function SettingsFormContents({
       setIsSaving,
     });
     if (result.snapshot && saveGeneration === saveGenerationRef.current) {
-      profileBaselineRef.current = result.snapshot;
+      const previousBaseline = profileBaselineRef.current;
+      const savedSnapshot = result.snapshot;
+      profileBaselineRef.current = savedSnapshot;
       if (
         result.heroSaved &&
         heroDraftRevision === heroDraftRevisionRef.current
@@ -224,18 +240,33 @@ export function SettingsFormContents({
       }
       if (result.brandSettingsSaved) {
         brandDraft.adoptSaved(
-          result.snapshot.storefront_brand_settings,
+          savedSnapshot.storefront_brand_settings,
           brandDraftRevision
         );
       }
-      if (
-        result.socialSaved &&
-        socialDraftRevision === socialDraftRevisionRef.current
-      ) {
-        setSocialMediaEdits(null);
+      if (result.socialSaved) {
+        const socialUnchangedDuringSave =
+          socialDraftRevision === socialDraftRevisionRef.current;
+        if (socialUnchangedDuringSave) {
+          setSocialMediaEdits(null);
+        }
+        setSocialMediaSyncState(
+          (prev) =>
+            buildNextSocialMediaSyncState({
+              previousVersion: prev?.version ?? 0,
+              savedSocialMedia: savedSnapshot.social_media,
+              savedTwitter: savedSnapshot.social_media_twitter,
+              socialUnchangedDuringSave,
+            }) ?? prev
+        );
       }
       if (profileDraftRevision === profileDraftRevisionRef.current) {
-        form.reset(toStorefrontProfileValuesFromSnapshot(result.snapshot));
+        applyPartialSaveToProfileForm({
+          form,
+          previousBaseline,
+          result: { ...result, snapshot: savedSnapshot },
+          submittedData: data,
+        });
       }
     }
   }
@@ -297,6 +328,7 @@ export function SettingsFormContents({
             socialDraftRevisionRef.current += 1;
             setSocialMediaEdits(socialMedia);
           }}
+          syncState={socialMediaSyncState}
         />
         <div className="flex justify-end">
           <Button type="submit" disabled={isSaving}>

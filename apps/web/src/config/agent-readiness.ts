@@ -14,13 +14,22 @@ export interface AgentSkillOptions {
   storeName?: string;
 }
 
-export function buildAgentSkillDescription(storeName?: string): string {
+export function buildAgentSkillDescription(
+  storeName?: string,
+  options: { mcpEnabled?: boolean } = {}
+): string {
+  const mcpEnabled = options.mcpEnabled ?? true;
+  const discoverySuffix = mcpEnabled
+    ? 'via agent-commerce and MCP discovery.'
+    : 'via agent-commerce discovery.';
   const trimmed = storeName?.trim();
   if (!trimmed) {
-    return BACI_AGENT_SKILL_DESCRIPTION;
+    return mcpEnabled
+      ? BACI_AGENT_SKILL_DESCRIPTION
+      : `Use when browsing, searching, comparing products, checking availability or delivery estimates, or preparing a guest cart on a Baci-powered storefront ${discoverySuffix}`;
   }
 
-  return `Use when browsing, searching, comparing products, checking availability or delivery estimates, or preparing a guest cart on ${trimmed} via agent-commerce and MCP discovery.`;
+  return `Use when browsing, searching, comparing products, checking availability or delivery estimates, or preparing a guest cart on ${trimmed} ${discoverySuffix}`;
 }
 
 export const BACI_AGENT_SKILL_PATH =
@@ -64,10 +73,9 @@ export function buildAgentSkillMarkdown(
     options.storeName?.trim() || (isOgabassey ? 'Ogabassey' : undefined);
   const storeDisplayName = explicitStoreName || 'this Baci-powered storefront';
   const repairsEnabled = options.repairsEnabled ?? true;
-  const description = buildAgentSkillDescription(explicitStoreName);
-  const guestCartToolName = isOgabassey
-    ? 'update_ogabassey_guest_cart'
-    : 'update_storefront_guest_cart';
+  const description = buildAgentSkillDescription(explicitStoreName, {
+    mcpEnabled: isOgabassey,
+  });
 
   const llmGuideUrl = `${storefrontOrigin}/llms.txt`;
   const llmFullGuideUrl = `${storefrontOrigin}/llms-full.txt`;
@@ -86,16 +94,20 @@ export function buildAgentSkillMarkdown(
     `- ACP profile: ${acpProfileUrl}`,
     `- Agent commerce manifest: ${agentCommerceUrl}`,
     `- OpenAPI description: ${openApiUrl}`,
-    `- MCP server card: ${mcpServerCardUrl}`,
+    ...(isOgabassey ? [`- MCP server card: ${mcpServerCardUrl}`] : []),
     ...(repairsEnabled
       ? [`- Repairs services feed: ${agentRepairsFeedUrl}`]
       : []),
-    `- MCP server: ${BACI_MCP_SERVER_URL}`,
+    ...(isOgabassey ? [`- MCP server: ${BACI_MCP_SERVER_URL}`] : []),
   ];
 
   const safetyLines = [
     '- Read catalog, product, policy, and availability information before taking actions.',
-    `- Use ${guestCartToolName} only when the user asks to add, change or remove a specific product. Reuse the returned cart token for the same guest cart; quantities are absolute totals.`,
+    ...(isOgabassey
+      ? [
+          '- Use update_ogabassey_guest_cart only when the user asks to add, change or remove a specific product. Reuse the returned cart token for the same guest cart; quantities are absolute totals.',
+        ]
+      : []),
     '- Do not submit checkout, payment, account, wallet, or order-management actions.',
     '- Use the current storefront host as canonical when resolving product and cart URLs.',
     ...(repairsEnabled
@@ -108,6 +120,22 @@ export function buildAgentSkillMarkdown(
   const heading = explicitStoreName
     ? `# ${explicitStoreName} Storefront Agent Skill`
     : '# Baci Storefront Agent Skill';
+
+  const mcpToolsSection = isOgabassey
+    ? `
+## Useful MCP Tools
+
+- search_products: search product names, categories, brands, conditions, and price ranges.
+- prepare_storefront_cart_link: prepare a website cart link without saving a server cart.
+- update_ogabassey_guest_cart: persist an Ogabassey guest cart without login; use quantity 0 to remove a line. Transfer the returned cart URL to website guest checkout; saving customer information there is optional.
+- get_product: fetch detailed product information by product_id or exact product_name.
+- get_product_variants: fetch available colors, storage options, SIM options, and condition offers.
+- get_store_info: answer contact, shipping, returns, payment, general, and policy questions.
+- browse_categories: list available catalog categories.
+- get_brands: list available brands, optionally filtered by category.
+- get_delivery_fee_info: request live GIG estimates with city/state, selected product IDs, quantities and exact variant IDs. Ask for confirmed packed weight per-unit when catalog weight is unavailable; never invent weight or rates. Without shipment items, explain the delivery policy. Confirm final fee and timing at checkout; do not book delivery.
+`
+    : '';
 
   return `---
 name: baci-storefront
@@ -127,19 +155,7 @@ ${discoveryLines.join('\n')}
 ## Safety
 
 ${safetyLines.join('\n')}
-
-## Useful MCP Tools
-
-- search_products: search product names, categories, brands, conditions, and price ranges.
-- prepare_storefront_cart_link: prepare a website cart link without saving a server cart.
-- ${guestCartToolName}: persist a ${explicitStoreName || 'storefront'} guest cart without login; use quantity 0 to remove a line. Transfer the returned cart URL to website guest checkout; saving customer information there is optional.
-- get_product: fetch detailed product information by product_id or exact product_name.
-- get_product_variants: fetch available colors, storage options, SIM options, and condition offers.
-- get_store_info: answer contact, shipping, returns, payment, general, and policy questions.
-- browse_categories: list available catalog categories.
-- get_brands: list available brands, optionally filtered by category.
-- get_delivery_fee_info: request live GIG estimates with city/state, selected product IDs, quantities and exact variant IDs. Ask for confirmed packed weight per-unit when catalog weight is unavailable; never invent weight or rates. Without shipment items, explain the delivery policy. Confirm final fee and timing at checkout; do not book delivery.
-`;
+${mcpToolsSection}`;
 }
 
 export const BACI_AGENT_SKILL_MARKDOWN = buildAgentSkillMarkdown(

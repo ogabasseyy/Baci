@@ -14,6 +14,11 @@ export interface StorefrontTwitterMetadataInput {
 /**
  * Builds merchant-scoped Twitter Card metadata that replaces the platform root
  * layout's `@usebaci` creator/title/image fallback on storefront routes.
+ *
+ * Next.js App Router performs a shallow replacement of the `twitter` object
+ * during segment metadata merging (`resolveTwitter` maps omitted `site` and
+ * `creator` keys to `null`), so returning a complete merchant `twitter` object
+ * guarantees root `app/layout.tsx`'s `creator: '@usebaci'` is never inherited.
  */
 export function buildStorefrontTwitterMetadata({
   baseUrl,

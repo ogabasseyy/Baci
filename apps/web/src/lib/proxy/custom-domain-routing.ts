@@ -16,7 +16,10 @@ import {
   STOREFRONT_ROOT_SITEMAP_PATH,
   toLlmApiPath,
 } from '@/lib/proxy/machine-responses';
-import { isMarkdownNegotiableRequest } from '@/lib/proxy/markdown-negotiation';
+import {
+  isMarkdownNegotiableRequest,
+  isStorefrontMarkdownNegotiablePath,
+} from '@/lib/proxy/markdown-negotiation';
 import {
   buildProxyRequestHeaders,
   setStorefrontMetadataCacheBucketSearchParam,
@@ -164,7 +167,9 @@ async function runCustomDomainRoutingInternal(
       userAgent
     );
   }
-  const negotiatesMarkdown = isMarkdownNegotiableRequest(request, pathname);
+  const negotiatesMarkdown =
+    isMarkdownNegotiableRequest(request, pathname) &&
+    isStorefrontMarkdownNegotiablePath(pathname);
   if (
     (pathname.endsWith('.md') || negotiatesMarkdown) &&
     (domainMerchantSlug || negotiatesMarkdown)

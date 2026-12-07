@@ -61,6 +61,16 @@ describe('getMerchantSettingsSnapshot', () => {
       site_description: 'Useful goods.',
       site_tagline: 'Quality devices daily',
       site_title: 'Merchant A — Phones & Laptops',
+      social_media: {
+        twitter: '@merchanta',
+        facebook: '',
+        instagram: '@merchanta_ig',
+        tiktok: '',
+        youtube: '',
+        pinterest: '',
+        linkedin: '',
+        snapchat: '',
+      },
       social_media_twitter: '@merchanta',
       storefront_brand_settings: {
         seo_title_separator: '—',

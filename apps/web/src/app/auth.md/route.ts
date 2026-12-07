@@ -9,7 +9,14 @@ import {
 } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
-function buildAuthMarkdown(baseUrl: string, storeName: string): string {
+function buildAuthMarkdown(
+  baseUrl: string,
+  storeName: string,
+  options: { includeMcpDiscovery: boolean }
+): string {
+  const mcpDiscoveryLines = options.includeMcpDiscovery
+    ? `- MCP server card: ${baseUrl}/.well-known/mcp/server-card.json\n- MCP discovery alias: ${baseUrl}/.well-known/mcp.json\n`
+    : '';
   return `# auth.md
 
 ${storeName} publishes agent authentication and discovery metadata for the
@@ -23,9 +30,7 @@ ${storeName} exposes public catalog and storefront discovery surfaces for agents
 - UCP profile: ${baseUrl}/.well-known/ucp
 - ACP profile: ${baseUrl}/.well-known/acp.json
 - OpenAPI description: ${baseUrl}/openapi.json
-- MCP server card: ${baseUrl}/.well-known/mcp/server-card.json
-- MCP discovery alias: ${baseUrl}/.well-known/mcp.json
-- OAuth Protected Resource Metadata: ${baseUrl}/.well-known/oauth-protected-resource
+${mcpDiscoveryLines}- OAuth Protected Resource Metadata: ${baseUrl}/.well-known/oauth-protected-resource
 - OAuth Authorization Server Metadata: ${baseUrl}/.well-known/oauth-authorization-server
 
 ## Step 2 - Authenticate
@@ -70,7 +75,8 @@ access through browser sessions.
 }
 
 export async function GET(request: Request): Promise<Response> {
-  const { merchant, hostname } = await resolveStorefrontAgentMerchant(request);
+  const { merchant, hostname, isOgabasseyHost } =
+    await resolveStorefrontAgentMerchant(request);
   if (merchant && !isStorefrontAgentDiscoveryAllowed(merchant)) {
     return buildAgentDiscoveryDisabledResponse();
   }
@@ -81,7 +87,9 @@ export async function GET(request: Request): Promise<Response> {
   });
 
   return new Response(
-    buildAuthMarkdown(buildRequestBaseUrl(request), storeName),
+    buildAuthMarkdown(buildRequestBaseUrl(request), storeName, {
+      includeMcpDiscovery: isOgabasseyHost,
+    }),
     {
       status: 200,
       headers: {

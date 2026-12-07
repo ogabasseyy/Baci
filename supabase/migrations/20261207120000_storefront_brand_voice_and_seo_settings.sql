@@ -34,7 +34,7 @@ GRANT SELECT (storefront_brand_settings) ON TABLE public.merchants
   TO anon, authenticated;
 
 -- Classify `storefront_brand_settings` in both fail-closed merchant schema
--- guards so INSERT/UPDATE/DELETE on `public.merchants` stay valid.
+-- guards (in-place patching per `20261031120000`, verified post-apply below).
 DO $audit_guards$
 DECLARE
   v_proc text;
@@ -148,12 +148,8 @@ BEGIN
     END IF;
     EXECUTE pg_catalog.replace(v_def, v_context_needle, v_context_replacement);
   END IF;
-END
-$projections$;
-
--- Extend the guarded storefront profile RPC (`update_merchant_identity_settings`
--- or its post-cutover implementation `builder_authorization.guarded_merchant_identity_settings`)
--- to accept non-sensitive authored SEO copy: `site_title` (<= 60) and `site_tagline` (<= 90).
+END $projections$;
+-- Extend the guarded storefront profile RPC for `site_title` (<= 60) & `site_tagline` (<= 90).
 DO $identity_rpc$
 DECLARE
   v_target pg_catalog.regprocedure := COALESCE(
@@ -262,6 +258,38 @@ AFTER UPDATE OF slug, is_published, business_name, site_title, site_tagline,
   gmc_variants_enabled, paystack_subaccount_code
 ON public.merchants FOR EACH ROW
 EXECUTE FUNCTION public.enqueue_storefront_cache_from_merchant();
+
+-- Post-apply verification: every patched function keeps SECURITY DEFINER,
+-- pinned empty search_path, and the expected brand/SEO contract.
+DO $verify_contracts$
+DECLARE
+  v_proc text; v_def text; v_sec boolean; v_cfg text[];
+  v_id pg_catalog.regprocedure := COALESCE(
+    pg_catalog.to_regprocedure('builder_authorization.guarded_merchant_identity_settings(uuid,jsonb,timestamptz)'),
+    pg_catalog.to_regprocedure('public.update_merchant_identity_settings(uuid,jsonb,timestamptz)')
+  );
+BEGIN
+  FOREACH v_proc IN ARRAY ARRAY[
+    'private.assert_merchant_identity_schema_classified_v2()',
+    'private.audit_sensitive_merchant_configuration_change_v1()',
+    'public.resolve_storefront_cached_merchant(text)',
+    'public.resolve_storefront_public_snapshot_v2(text)',
+    'public.get_user_merchant_context()'
+  ] LOOP
+    SELECT pg_catalog.pg_get_functiondef(oid), prosecdef, proconfig INTO v_def, v_sec, v_cfg
+      FROM pg_catalog.pg_proc WHERE oid = v_proc::pg_catalog.regprocedure;
+    IF v_sec IS DISTINCT FROM true OR NOT (COALESCE(v_cfg, ARRAY[]::text[]) && ARRAY['search_path=', 'search_path=""'])
+      OR pg_catalog.strpos(v_def, 'storefront_brand_settings') = 0 THEN
+      RAISE EXCEPTION 'post-apply security contract failed for %', v_proc;
+    END IF;
+  END LOOP;
+  SELECT pg_catalog.pg_get_functiondef(oid), prosecdef, proconfig INTO v_def, v_sec, v_cfg
+    FROM pg_catalog.pg_proc WHERE oid = v_id;
+  IF v_sec IS DISTINCT FROM true OR NOT (COALESCE(v_cfg, ARRAY[]::text[]) && ARRAY['search_path=', 'search_path=""'])
+    OR pg_catalog.strpos(v_def, '''site_title''') = 0 OR pg_catalog.strpos(v_def, '''site_tagline''') = 0 THEN
+    RAISE EXCEPTION 'post-apply security contract failed for identity settings RPC';
+  END IF;
+END $verify_contracts$;
 
 NOTIFY pgrst, 'reload schema';
 

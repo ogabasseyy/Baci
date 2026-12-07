@@ -18,9 +18,20 @@ vi.mock('./restamp-merchant-rate', () => ({
   restampMerchantRateOnReuse: vi.fn(),
 }));
 
+vi.mock('./provision-reused-payforme-order', () => ({
+  provisionReusedPayformeOrder: vi.fn(async ({ order }) => {
+    order.virtual_account = {
+      account_name: 'Ogabassey / John',
+      account_number: '9988776655',
+      bank_name: 'Wema Bank',
+    };
+  }),
+}));
+
 import { cookies } from 'next/headers';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { createClient } from '@/lib/supabase/server';
+import { provisionReusedPayformeOrder } from './provision-reused-payforme-order';
 import { restampMerchantRateOnReuse } from './restamp-merchant-rate';
 
 describe('POST /api/orders/reuse', () => {
@@ -416,6 +427,57 @@ describe('POST /api/orders/reuse', () => {
     expect(data.order).toMatchObject({
       billing_company_name: 'Access Bank Plc',
       payment_due_date: '2026-12-21',
+    });
+  });
+
+  it('provisions Pay for Me DVA and notification lifecycle when reusing an order as payforme', async () => {
+    mockRpc.mockImplementation(async (fn: string) => {
+      if (fn === 'get_storefront_order_quote_validation_context') {
+        return { data: { selected_quote_id: null }, error: null };
+      }
+      if (fn === 'prepare_storefront_order_for_checkout') {
+        return {
+          data: {
+            id: '4dc0ee52-d9c4-406a-b6ca-80c84eef6a8f',
+            order_number: 'ORD-123',
+            tracking_token: 'tracking-token-123',
+            payment_method: 'payforme',
+          },
+          error: null,
+        };
+      }
+      return { data: null, error: null };
+    });
+
+    const request = new NextRequest('http://localhost/api/orders/reuse', {
+      method: 'POST',
+      body: JSON.stringify({
+        order_id: '4dc0ee52-d9c4-406a-b6ca-80c84eef6a8f',
+        merchant_id: 'e6e2e46c-5e3c-40c1-b0ae-832d6d20f0a2',
+        tracking_token: 'tracking-token-123',
+        customer_email: 'john@example.com',
+        payment_method: 'payforme',
+      }),
+    });
+
+    const response = await POST(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(provisionReusedPayformeOrder).toHaveBeenCalledWith(
+      expect.objectContaining({
+        merchantId: 'e6e2e46c-5e3c-40c1-b0ae-832d6d20f0a2',
+        customerEmail: 'john@example.com',
+        trackingToken: 'tracking-token-123',
+        order: expect.objectContaining({
+          id: '4dc0ee52-d9c4-406a-b6ca-80c84eef6a8f',
+        }),
+      })
+    );
+    expect(data.order.virtual_account).toEqual({
+      account_name: 'Ogabassey / John',
+      account_number: '9988776655',
+      bank_name: 'Wema Bank',
     });
   });
 });

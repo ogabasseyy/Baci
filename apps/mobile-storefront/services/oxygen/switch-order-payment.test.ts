@@ -195,6 +195,53 @@ describe('switchSavedOxygenOrderPayment', () => {
     });
   });
 
+  it('reuses the saved order for Pay for Me (server DVA + email lifecycle) and routes to order-success', async () => {
+    mockFetchJson.mockResolvedValueOnce({
+      order: {
+        id: baseParams.orderId,
+        order_number: 'ORD-401',
+        tracking_token: 'trk_saved_order_1',
+        total: 200000,
+        currency: 'NGN',
+        payment_method: 'payforme',
+        payment_status: 'unpaid',
+        shipping_status: 'pending',
+        virtual_account: {
+          account_name: 'Ada Lovelace',
+          account_number: '9988776655',
+          bank_name: 'Wema Bank',
+        },
+      },
+    });
+
+    await switchSavedOxygenOrderPayment({
+      ...baseParams,
+      selectedPayment: 'payforme',
+    });
+
+    expect(mockFetchJson).toHaveBeenCalledWith({
+      path: '/api/orders/reuse',
+      method: 'POST',
+      expectedUserId: baseParams.userId,
+      body: {
+        order_id: baseParams.orderId,
+        merchant_id: baseParams.merchantId,
+        tracking_token: baseParams.trackingToken,
+        customer_email: baseParams.customerEmail,
+        payment_method: 'payforme',
+      },
+    });
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/order-success',
+      params: {
+        orderId: baseParams.orderId,
+        orderNumber: 'ORD-401',
+        paymentMethod: 'payforme',
+        trackingToken: 'trk_saved_order_1',
+      },
+    });
+  });
+
   it('queues Juicyway crypto selection on the saved order', async () => {
     await switchSavedOxygenOrderPayment({
       ...baseParams,

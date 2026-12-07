@@ -14,6 +14,7 @@ import {
 } from '@/schemas/orders';
 import { persistInvoiceBillingCompany } from '../persist-invoice-billing-company';
 import { persistInvoicePaymentDueDate } from '../persist-invoice-payment-due-date';
+import { provisionReusedPayformeOrder } from './provision-reused-payforme-order';
 import {
   readOptionalShippingFee,
   readReuseQuoteValidationContext,
@@ -251,6 +252,16 @@ export async function POST(request: NextRequest) {
         merchantId: parsed.data.merchant_id,
         effectivePaymentMethod,
         invoiceDueDays: parsed.data.invoice_due_days,
+      });
+    }
+
+    if (effectivePaymentMethod === 'payforme') {
+      await provisionReusedPayformeOrder({
+        supabase,
+        order: reusedOrderRecord,
+        merchantId: parsed.data.merchant_id,
+        customerEmail: parsed.data.customer_email,
+        trackingToken: parsed.data.tracking_token,
       });
     }
 

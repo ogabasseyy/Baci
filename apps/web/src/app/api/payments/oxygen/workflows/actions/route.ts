@@ -7,38 +7,14 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
-import { logOxygenActionFailure } from '@/lib/payments/oxygen/action-error-logging';
 import { logOxygenActionOutcome } from '@/lib/payments/oxygen/action-outcome-logging';
-import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
-import {
-  OxygenActiveLoanPreflightError,
-  oxygenActiveLoanCode,
-  oxygenActiveLoanMessage,
-  oxygenStatementRequiredCode,
-  oxygenStatementRequiredMessage,
-} from '@/lib/payments/oxygen/booking-rejection';
 import {
   oxygenEligibilityReasonHeader,
   oxygenSnapshotForClient,
 } from '@/lib/payments/oxygen/eligibility-reason-contract';
-import {
-  OxygenExistingBvnPreflightError,
-  oxygenExistingBvnCode,
-  oxygenExistingBvnMessage,
-} from '@/lib/payments/oxygen/existing-bvn';
 import { readOxygenNinRetryStatus } from '@/lib/payments/oxygen/nin-retry-status';
-import {
-  oxygenInvalidOtpCode,
-  oxygenInvalidOtpMessage,
-} from '@/lib/payments/oxygen/otp-rejection';
 import { confirmOxygenPaymentForActivation } from '@/lib/payments/oxygen/payment-activation-confirmation';
-import {
-  OxygenPaymentOriginUnverifiedError,
-  oxygenPaymentOriginCode,
-  oxygenPaymentOriginMessage,
-} from '@/lib/payments/oxygen/payment-origin-error';
 import { performOxygenPaymentRecovery } from '@/lib/payments/oxygen/payment-recovery';
-import { OxygenProviderFailure } from '@/lib/payments/oxygen/provider';
 import { assertWebBookingHomeAddress } from '@/lib/payments/oxygen/require-web-pickup-home';
 import { restoreOxygenEligibilityRecovery } from '@/lib/payments/oxygen/restore-eligibility-recovery';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
@@ -47,12 +23,9 @@ import {
   performOxygenAction,
   readOxygenSnapshot,
 } from '@/lib/payments/oxygen/runtime-service';
-import {
-  oxygenStatementLinkSentCode,
-  oxygenStatementLinkSentMessage,
-} from '@/lib/payments/oxygen/statement-linking';
 import { checkOxygenProviderRateLimit } from '@/lib/rate-limit';
 import { oxygenPlanQuoteSchema } from '@/schemas/oxygen-plan-quote';
+import { mapOxygenActionFailureResponse } from './action-failure-response';
 
 // Payment confirmation can lead to a staging activation with additional
 // provider calls; keep time to persist its outcome before termination.
@@ -232,91 +205,11 @@ export async function POST(request: NextRequest) {
     );
   } catch (failure) {
     const { workflowId, command } = input.submission;
-    logOxygenActionFailure(command.action, workflowId, failure);
-    if (
-      failure instanceof OxygenActiveLoanPreflightError ||
-      failure instanceof OxygenActionPreflightError
-    )
-      return NextResponse.json(
-        {
-          code: failure.code,
-          error: failure.message,
-          dispatchState: 'not_dispatched',
-        },
-        { status: 409, headers }
-      );
-    if (failure instanceof OxygenPaymentOriginUnverifiedError)
-      return NextResponse.json(
-        { code: oxygenPaymentOriginCode, error: oxygenPaymentOriginMessage },
-        { status: 409, headers }
-      );
-    if (
-      input.submission.command.action === 'validate_customer' &&
-      failure instanceof OxygenProviderFailure &&
-      failure.outcome === 'rejected' &&
-      failure.code === oxygenInvalidOtpCode
-    )
-      return NextResponse.json(
-        { error: oxygenInvalidOtpMessage, code: oxygenInvalidOtpCode },
-        { status: 409, headers }
-      );
-    if (
-      input.submission.command.action === 'refresh_eligibility' &&
-      failure instanceof OxygenProviderFailure &&
-      failure.outcome === 'rejected' &&
-      failure.code === oxygenStatementLinkSentCode
-    )
-      return NextResponse.json(
-        {
-          error: oxygenStatementLinkSentMessage,
-          code: oxygenStatementLinkSentCode,
-        },
-        { status: 409, headers }
-      );
-    if (
-      failure instanceof OxygenProviderFailure &&
-      failure.code === oxygenStatementRequiredCode
-    )
-      return NextResponse.json(
-        {
-          error: oxygenStatementRequiredMessage,
-          code: oxygenStatementRequiredCode,
-        },
-        { status: 409, headers }
-      );
-    if (
-      input.submission.command.action === 'selfie_link' &&
-      (failure instanceof OxygenExistingBvnPreflightError ||
-        (failure instanceof OxygenProviderFailure &&
-          failure.outcome === 'rejected' &&
-          failure.code === oxygenExistingBvnCode))
-    )
-      return NextResponse.json(
-        {
-          error: oxygenExistingBvnMessage,
-          code: oxygenExistingBvnCode,
-          ...(failure instanceof OxygenExistingBvnPreflightError
-            ? { dispatchState: failure.dispatchState }
-            : {}),
-        },
-        { status: 409, headers }
-      );
-    if (
-      failure instanceof OxygenProviderFailure &&
-      failure.outcome === 'rejected' &&
-      failure.code === oxygenActiveLoanCode
-    )
-      return NextResponse.json(
-        { error: oxygenActiveLoanMessage, code: oxygenActiveLoanCode },
-        { status: 409, headers }
-      );
-    // Do not echo provider payloads, tokens, documents, OTPs or private DB errors.
-    return NextResponse.json(
-      {
-        error:
-          'Unable to confirm this step. Refresh the saved status before continuing.',
-      },
-      { status: 409, headers }
-    );
+    return mapOxygenActionFailureResponse({
+      action: command.action,
+      workflowId,
+      failure,
+      headers,
+    });
   }
 }

@@ -13,6 +13,12 @@ import type { PaymentMethodType } from '@/components/checkout/PaymentMethodSelec
 import { createStorefrontCustomerApiClient } from '@/lib/storefront-customer-api-client';
 import { OrderError, type OrderResponse } from '@/services/orders';
 
+const reusedVirtualAccountSchema = z.object({
+  account_name: z.string(),
+  account_number: z.string(),
+  bank_name: z.string(),
+});
+
 const reusedOrderSchema = z.object({
   order: z.object({
     id: z.string(),
@@ -23,6 +29,7 @@ const reusedOrderSchema = z.object({
     payment_method: z.string().nullish(),
     payment_status: z.string().optional(),
     shipping_status: z.string().optional(),
+    virtual_account: reusedVirtualAccountSchema.nullish(),
   }),
 });
 

@@ -62,7 +62,7 @@ export function OxygenOrderPaymentSwitch({
   const crypto = useCheckoutCryptoPayment({
     isOrderInFlight,
     setIsProcessing,
-    total,
+    total: payableTotal,
   });
 
   const enabledMethods: PaymentMethodType[] = Array.from(

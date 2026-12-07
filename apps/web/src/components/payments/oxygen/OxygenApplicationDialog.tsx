@@ -1,15 +1,14 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useContext, useEffect, useRef, useState } from 'react';
-import { checkoutStyles } from '@/components/storefront/shared/checkout-theme';
-import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { useContext, useRef, useState } from 'react';
 import {
   type OxygenJourneyStage,
   trackOxygenJourney,
 } from '@/lib/payments/oxygen/journey-events';
 import type { OxygenCustomerPrefill } from '@/schemas/oxygen-customer-prefill';
 import styles from './OxygenApplicationDialog.module.css';
+import { OxygenDialogClosedFallback } from './OxygenDialogClosedFallback';
 import { OxygenHostedPayment } from './OxygenHostedPayment';
 import { OxygenHostedSelfie } from './OxygenHostedSelfie';
 import {
@@ -26,9 +25,10 @@ import {
 } from './OxygenPaymentSurfaceContext';
 import type { OxygenCheckoutProduct } from './OxygenProductSummary';
 import { OxygenProviderFlow } from './OxygenProviderFlow';
-import { oxygenButtonClass } from './oxygen-checkout-styles';
 import { oxygenConversationPrompt } from './oxygen-conversation-prompt';
 import { resolveOxygenDialogSurfaces } from './oxygen-surface-policy';
+import { useOxygenDialogExit } from './use-oxygen-dialog-exit';
+import { useOxygenDialogLifecycle } from './use-oxygen-dialog-lifecycle';
 import type { OxygenSelfieRenewHandler } from './use-oxygen-selfie-renewal-bridge';
 
 export function OxygenApplicationDialog({
@@ -58,27 +58,16 @@ export function OxygenApplicationDialog({
   allowChooseAnotherPaymentMethod?: boolean;
   onChooseAnotherPaymentMethod?: () => void;
 }) {
-  const merchant = useMerchantSafe();
-  const [snapshotExitState, setSnapshotExitState] = useState<{
-    orderId: string;
-    allowed: boolean;
-  } | null>(null);
-  const canChooseFromSnapshot =
-    snapshotExitState?.orderId === orderId ? snapshotExitState.allowed : null;
-  const basePath =
-    merchant?.basePath ??
-    (merchantSlug ? `/${encodeURIComponent(merchantSlug)}` : '');
-  const checkoutReturnHref = orderId
-    ? `${basePath}/checkout?orderId=${encodeURIComponent(orderId)}`
-    : undefined;
-  const chooseAnotherPaymentMethod =
-    onChooseAnotherPaymentMethod ??
-    (allowChooseAnotherPaymentMethod && checkoutReturnHref
-      ? () => window.location.assign(checkoutReturnHref)
-      : undefined);
-  const canExitFromClosedFallback = Boolean(
-    chooseAnotherPaymentMethod && canChooseFromSnapshot === true
-  );
+  const {
+    chooseAnotherPaymentMethod,
+    canExitFromClosedFallback,
+    setSnapshotExitAllowed,
+  } = useOxygenDialogExit({
+    orderId,
+    merchantSlug,
+    allowChooseAnotherPaymentMethod,
+    onChooseAnotherPaymentMethod,
+  });
   const dialog = useRef<HTMLDialogElement>(null);
   const stage = useRef<OxygenJourneyStage>('loading');
   const inheritedOnCompleted = useContext(OxygenOrderConfirmationContext);
@@ -113,34 +102,14 @@ export function OxygenApplicationDialog({
       },
     });
 
-  useEffect(() => {
-    if (!open) return;
-    if (embedded) return;
-    dialog.current?.showModal();
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    trackOxygenJourney('opened', orderId, stage.current);
-    const leave = () => trackOxygenJourney('page_left', orderId, stage.current);
-    window.addEventListener('pagehide', leave);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('pagehide', leave);
-    };
-  }, [embedded, open, orderId]);
-
-  useEffect(() => {
-    if (!hostedOpen) return;
-    const previousFocus = document.activeElement;
-    dialog.current
-      ?.querySelector<HTMLButtonElement>(
-        '[aria-label="Back to payment plan"], [aria-label="Back to application"]'
-      )
-      ?.focus();
-    return () => {
-      if (previousFocus instanceof HTMLElement && previousFocus.isConnected)
-        previousFocus.focus({ preventScroll: true });
-    };
-  }, [hostedOpen]);
+  useOxygenDialogLifecycle({
+    dialog,
+    embedded,
+    open,
+    hostedOpen,
+    orderId,
+    stage,
+  });
 
   function close() {
     dialog.current?.close();
@@ -149,27 +118,11 @@ export function OxygenApplicationDialog({
   return (
     <>
       {!open && (
-        <div className="px-6 pb-6 space-y-3">
-          <p className="text-sm text-gray-600">
-            Oxygen selected. Continue your application to choose a payment plan.
-          </p>
-          <button
-            type="button"
-            className={oxygenButtonClass}
-            onClick={() => setOpen(true)}
-          >
-            Continue application
-          </button>
-          {canExitFromClosedFallback && chooseAnotherPaymentMethod && (
-            <button
-              type="button"
-              className={`min-h-11 w-full rounded-lg border px-4 py-2 text-sm font-semibold ${checkoutStyles.outlineButton}`}
-              onClick={chooseAnotherPaymentMethod}
-            >
-              Choose another payment method
-            </button>
-          )}
-        </div>
+        <OxygenDialogClosedFallback
+          onContinue={() => setOpen(true)}
+          canExit={canExitFromClosedFallback}
+          onChooseAnotherPaymentMethod={chooseAnotherPaymentMethod}
+        />
       )}
       <dialog
         ref={dialog}
@@ -268,9 +221,9 @@ export function OxygenApplicationDialog({
                                 onChooseAnotherPaymentMethod={
                                   chooseAnotherPaymentMethod
                                 }
-                                onCanChooseAnotherPaymentMethodChange={(
-                                  allowed
-                                ) => setSnapshotExitState({ orderId, allowed })}
+                                onCanChooseAnotherPaymentMethodChange={
+                                  setSnapshotExitAllowed
+                                }
                                 onProgress={(value) => {
                                   stage.current = value;
                                   if (embedded) setChatStage(value);

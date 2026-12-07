@@ -125,6 +125,24 @@ describe('GET /.well-known/agent-skills/baci-storefront/SKILL.md', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  });
+
+  it('omits repairs catalog links on platform hosts with no resolved merchant', async () => {
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request(
+        'https://usebaci.com/.well-known/agent-skills/baci-storefront/SKILL.md',
+        { headers: { host: 'usebaci.com' } }
+      )
+    );
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).not.toContain('agent-repairs.jsonl');
   });
 });

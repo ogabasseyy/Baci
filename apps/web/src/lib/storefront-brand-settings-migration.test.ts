@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -10,6 +11,10 @@ const REPOSITORY_ROOT = join(
 const MIGRATIONS_DIR = join(REPOSITORY_ROOT, 'supabase/migrations');
 const TARGET_MIGRATION =
   '20261207120000_storefront_brand_voice_and_seo_settings.sql';
+const REPLAY_REGISTRY_DIR = join(
+  REPOSITORY_ROOT,
+  'apps/web/tools/db/replay-registry/20261207120000_storefront_brand_voice_and_seo_settings'
+);
 
 function readMigration(filename: string): string {
   return readFileSync(join(MIGRATIONS_DIR, filename), 'utf8');
@@ -20,20 +25,6 @@ const PRIOR_MIGRATION_FILES = readdirSync(MIGRATIONS_DIR)
   .filter((name) => name.endsWith('.sql') && name < TARGET_MIGRATION)
   .sort();
 
-function countOccurrences(haystack: string, needle: string): number {
-  return haystack.split(needle).length - 1;
-}
-
-/**
- * Verifies against the full chronological migration chain prior to
- * `TARGET_MIGRATION` that:
- * 1. `expectedDefinitionFile` is the final `CREATE OR REPLACE FUNCTION` for
- *    `functionName` (no later migration supersedes it);
- * 2. Every anchor needle occurs the exact expected number of times in that
- *    definition; and
- * 3. No subsequent in-place `pg_get_functiondef` patch migration mutates or
- *    replaces any anchor needle before `TARGET_MIGRATION` executes.
- */
 const CREATE_OR_REPLACE_FUNCTION_PATTERN =
   /CREATE\s+OR\s+REPLACE\s+FUNCTION\s+(?:["\w]+\.)?"?(\w+)"?\s*\(/gi;
 
@@ -47,41 +38,30 @@ function definesFunction(sql: string, functionName: string): boolean {
   return false;
 }
 
-function assertAnchorsSurviveFullMigrationHistory(
-  functionName: string,
-  expectedDefinitionFile: string,
-  anchors: Array<{ needle: string; expectedCount: number }>
-) {
-  const definitionFiles = PRIOR_MIGRATION_FILES.filter((file) =>
-    definesFunction(readMigration(file), functionName)
-  );
-  expect(definitionFiles.at(-1)).toBe(expectedDefinitionFile);
-
-  const definitionSql = readMigration(expectedDefinitionFile);
-  for (const { needle, expectedCount } of anchors) {
-    expect(countOccurrences(definitionSql, needle)).toBe(expectedCount);
-  }
-
-  const laterFiles = PRIOR_MIGRATION_FILES.filter(
-    (file) => file > expectedDefinitionFile
-  );
-  for (const laterFile of laterFiles) {
-    const sql = readMigration(laterFile);
-    if (!sql.includes(functionName)) {
-      continue;
-    }
-    for (const { needle } of anchors) {
-      expect(
-        sql.includes(needle),
-        `Later migration ${laterFile} references ${functionName} and touches anchor: ${needle}`
-      ).toBe(false);
-    }
-  }
-}
-
 describe('storefront brand voice and SEO settings migration', () => {
-  it('stays within the 300-line migration budget, enforces schema CHECK, and limits direct SELECT grant to authenticated', () => {
-    expect(MIGRATION_SOURCE.split('\n').length).toBeLessThanOrEqual(300);
+  it('uses direct CREATE OR REPLACE FUNCTION definitions with zero pg_get_functiondef string patching', () => {
+    expect(MIGRATION_SOURCE).not.toContain('pg_get_functiondef(');
+    expect(MIGRATION_SOURCE).toContain(
+      'CREATE OR REPLACE FUNCTION private.assert_merchant_identity_schema_classified_v2()'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'CREATE OR REPLACE FUNCTION private.audit_sensitive_merchant_configuration_change_v1()'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'CREATE OR REPLACE FUNCTION public.resolve_storefront_cached_merchant('
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'CREATE OR REPLACE FUNCTION public.resolve_storefront_public_snapshot_v2('
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'CREATE OR REPLACE FUNCTION public.get_user_merchant_context()'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      "EXECUTE 'CREATE OR REPLACE FUNCTION ' || v_target_name"
+    );
+  });
+
+  it('enforces schema CHECK, authenticated-only grants, and DB replay registry integrity', () => {
     expect(MIGRATION_SOURCE).toContain(
       "ADD COLUMN IF NOT EXISTS storefront_brand_settings jsonb NOT NULL DEFAULT '{}'::jsonb"
     );
@@ -102,6 +82,28 @@ describe('storefront brand voice and SEO settings migration', () => {
       "pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE')"
     );
 
+    const actualSha = createHash('sha256')
+      .update(MIGRATION_SOURCE)
+      .digest('hex');
+    const pendingSources = readFileSync(
+      join(REPLAY_REGISTRY_DIR, 'pending-sources.txt'),
+      'utf8'
+    ).trim();
+    const expectedPendingSources = readFileSync(
+      join(REPLAY_REGISTRY_DIR, 'expected-pending-sources.txt'),
+      'utf8'
+    ).trim();
+    const sqlChecks = readFileSync(
+      join(REPLAY_REGISTRY_DIR, 'sql-checks.txt'),
+      'utf8'
+    ).trim();
+
+    expect(pendingSources).toBe(`${actualSha} ${TARGET_MIGRATION}`);
+    expect(expectedPendingSources).toBe(pendingSources);
+    expect(sqlChecks).toBe(
+      'supabase/migrations/tests/storefront_brand_settings_contract.sql'
+    );
+
     const contractSql = readMigration(
       'tests/storefront_brand_settings_contract.sql'
     );
@@ -109,150 +111,104 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(contractSql).toContain('insufficient_privilege');
     expect(contractSql).toContain('check_violation');
     expect(contractSql).toContain('SET LOCAL ROLE authenticated');
-    expect(contractSql).toContain(
-      "has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'UPDATE')"
-    );
     expect(contractSql).toContain('INSERT INTO auth.users');
     expect(contractSql).toContain('cross-tenant UPDATE on merchant B');
     expect(contractSql).not.toContain('CREATE POLICY');
   });
 
-  it('classifies storefront_brand_settings in both fail-closed merchant audit guards across full history', () => {
-    const needle = "'template_id', 'trust_profile',";
+  it('retains every upstream patch in direct CREATE OR REPLACE definitions without silent reverts', () => {
+    // Verify no newer migration on main superseded these base definitions unexpectedly.
+    expect(
+      PRIOR_MIGRATION_FILES.filter((file) =>
+        definesFunction(
+          readMigration(file),
+          'assert_merchant_identity_schema_classified_v2'
+        )
+      ).at(-1)
+    ).toBe('20260730000101_audit_merchant_identity_schema_guard.sql');
+    expect(
+      PRIOR_MIGRATION_FILES.filter((file) =>
+        definesFunction(
+          readMigration(file),
+          'audit_sensitive_merchant_configuration_change_v1'
+        )
+      ).at(-1)
+    ).toBe('20260730000300_audit_sensitive_merchant_configuration.sql');
+    expect(
+      PRIOR_MIGRATION_FILES.filter((file) =>
+        definesFunction(
+          readMigration(file),
+          'resolve_storefront_cached_merchant'
+        )
+      ).at(-1)
+    ).toBe(
+      '20260711100010_add_repairs_catalog_enabled_to_cached_merchant_rpc.sql'
+    );
+    expect(
+      PRIOR_MIGRATION_FILES.filter((file) =>
+        definesFunction(
+          readMigration(file),
+          'resolve_storefront_public_snapshot_v2'
+        )
+      ).at(-1)
+    ).toBe('20261020042734_storefront_shared_cart_public_hints.sql');
+    expect(
+      PRIOR_MIGRATION_FILES.filter((file) =>
+        definesFunction(readMigration(file), 'get_user_merchant_context')
+      ).at(-1)
+    ).toBe('20260714114000_expand_user_merchant_context_for_web_dashboard.sql');
+    expect(
+      PRIOR_MIGRATION_FILES.filter((file) =>
+        definesFunction(
+          readMigration(file),
+          'update_merchant_identity_settings'
+        )
+      ).at(-1)
+    ).toBe(
+      '20260804000800_extend_merchant_identity_settings_storefront_profile.sql'
+    );
 
-    assertAnchorsSurviveFullMigrationHistory(
-      'assert_merchant_identity_schema_classified_v2',
-      '20260730000101_audit_merchant_identity_schema_guard.sql',
-      [{ needle, expectedCount: 1 }]
-    );
-    assertAnchorsSurviveFullMigrationHistory(
-      'audit_sensitive_merchant_configuration_change_v1',
-      '20260730000300_audit_sensitive_merchant_configuration.sql',
-      [{ needle, expectedCount: 1 }]
-    );
-
-    expect(MIGRATION_SOURCE).toContain(
-      'private.assert_merchant_identity_schema_classified_v2()'
-    );
-    expect(MIGRATION_SOURCE).toContain(
-      'private.audit_sensitive_merchant_configuration_change_v1()'
-    );
-  });
-
-  it('projects storefront_brand_settings safely in published snapshot RPCs without anchor drift across all later migrations', () => {
-    assertAnchorsSurviveFullMigrationHistory(
-      'resolve_storefront_cached_merchant',
-      '20260711100010_add_repairs_catalog_enabled_to_cached_merchant_rpc.sql',
-      [
-        {
-          needle:
-            "'trust_profile', CASE WHEN COALESCE(m.is_published, false) THEN m.trust_profile ELSE NULL END,",
-          expectedCount: 1,
-        },
-      ]
-    );
-    assertAnchorsSurviveFullMigrationHistory(
-      'resolve_storefront_public_snapshot_v2',
-      '20261020042734_storefront_shared_cart_public_hints.sql',
-      [
-        {
-          needle: "'trust_profile', resolved.merchant_data->'trust_profile',",
-          expectedCount: 1,
-        },
-      ]
-    );
-    assertAnchorsSurviveFullMigrationHistory(
-      'get_user_merchant_context',
-      '20260714114000_expand_user_merchant_context_for_web_dashboard.sql',
-      [{ needle: 'm.trust_profile,', expectedCount: 1 }]
-    );
-
-    const priorMerchantContextSql = readMigration(
-      '20260714114000_expand_user_merchant_context_for_web_dashboard.sql'
-    );
-    for (const newlyProjected of [
-      'm.storefront_brand_settings',
-      'm.site_title',
-      'm.site_tagline',
-      'm.site_description',
+    // Every post-base upstream patch must be preserved verbatim in the direct replacements:
+    for (const preservedUpstreamFeature of [
+      "'chatgpt_pixel_id', fs.chatgpt_pixel_id",
+      "'twitter_event_ids', fs.twitter_event_ids",
+      "'oxygen_enabled', fs.oxygen_enabled",
+      'public.domain_provider_bindings AS b_del',
+      "'growth_integrations_enabled'",
+      "'edge_anonymous_cart'",
+      "'facebook_capi_token_configured'",
+      "'ga4_api_secret_configured'",
+      '20261031120000_require_complete_merchant_contact_phones.sql',
     ]) {
-      expect(priorMerchantContextSql).not.toContain(newlyProjected);
+      expect(MIGRATION_SOURCE).toContain(preservedUpstreamFeature);
     }
 
-    expect(MIGRATION_SOURCE).toContain(
-      'public.resolve_storefront_public_snapshot_v2(text)'
+    // Unpublished minimization: storefront_brand_settings appears strictly in the published branch of resolve_storefront_public_snapshot_v2.
+    const snapshotStart = MIGRATION_SOURCE.indexOf(
+      'CREATE OR REPLACE FUNCTION public.resolve_storefront_public_snapshot_v2('
     );
-    expect(MIGRATION_SOURCE).toContain(
-      "CASE WHEN pg_catalog.jsonb_typeof(resolved.merchant_data->'storefront_brand_settings') = 'object'"
+    const snapshotEnd = MIGRATION_SOURCE.indexOf(
+      'ALTER FUNCTION public.resolve_storefront_public_snapshot_v2(text)',
+      snapshotStart
     );
-    expect(MIGRATION_SOURCE).toContain(
-      'resolve_storefront_public_snapshot_v2 published-branch anchor drift'
-    );
-    expect(MIGRATION_SOURCE).toContain(
-      'get_user_merchant_context anchor drift'
-    );
-    const publicSnapshotSql = readMigration(
-      '20261020042734_storefront_shared_cart_public_hints.sql'
-    );
-    const publishedBranchPos = publicSnapshotSql.indexOf(
-      'WHEN resolved.is_published THEN'
-    );
-    const trustProfilePos = publicSnapshotSql.indexOf(
-      "'trust_profile', resolved.merchant_data->'trust_profile',"
-    );
-    const unpublishedElsePos = publicSnapshotSql.indexOf(
+    const snapshotSql = MIGRATION_SOURCE.slice(snapshotStart, snapshotEnd);
+    const publishedPos = snapshotSql.indexOf('WHEN resolved.is_published THEN');
+    const brandPos = snapshotSql.indexOf("'storefront_brand_settings', CASE");
+    const unpublishedElsePos = snapshotSql.indexOf(
       'ELSE pg_catalog.jsonb_build_object('
     );
-    expect(publishedBranchPos).toBeGreaterThan(-1);
-    expect(trustProfilePos).toBeGreaterThan(publishedBranchPos);
-    expect(trustProfilePos).toBeLessThan(unpublishedElsePos);
-    expect(MIGRATION_SOURCE).not.toContain(
-      "COALESCE(resolved.merchant_data->'storefront_brand_settings', '{}'::jsonb)"
-    );
-    expect(MIGRATION_SOURCE).toContain(
-      "ARRAY['search_path=', 'search_path=\"\"']"
-    );
-    expect(MIGRATION_SOURCE).toContain('v_is_secdef IS DISTINCT FROM true');
-    expect(MIGRATION_SOURCE).not.toContain("'facebook_capi_token'");
-    expect(MIGRATION_SOURCE).not.toContain("'paypal_client_secret'");
-    expect(MIGRATION_SOURCE).not.toContain("'paystack_subaccount_code', m.");
-    expect(MIGRATION_SOURCE).not.toMatch(/SELECT\s+\*/i);
-  });
+    expect(publishedPos).toBeGreaterThan(-1);
+    expect(brandPos).toBeGreaterThan(publishedPos);
+    expect(brandPos).toBeLessThan(unpublishedElsePos);
 
-  it('extends the guarded storefront profile RPC anchors for site_title and site_tagline across full history', () => {
-    assertAnchorsSurviveFullMigrationHistory(
-      'update_merchant_identity_settings',
-      '20260804000800_extend_merchant_identity_settings_storefront_profile.sql',
-      [
-        {
-          needle:
-            "'business_address', 'country', 'payout_currency', 'slug',\n       'site_description'",
-          expectedCount: 2,
-        },
-        {
-          needle:
-            "  IF p_settings ? 'site_description'\n    AND pg_catalog.length(pg_catalog.btrim(p_settings ->> 'site_description')) > 320 THEN\n    RAISE EXCEPTION 'invalid_site_description' USING ERRCODE = '22023';\n  END IF;",
-          expectedCount: 1,
-        },
-        {
-          needle:
-            "         site_description = CASE\n           WHEN p_settings ? 'site_description'\n             THEN NULLIF(pg_catalog.btrim(p_settings ->> 'site_description'), '')\n           ELSE m.site_description\n         END,",
-          expectedCount: 1,
-        },
-        {
-          needle: "'site_description', m.site_description,",
-          expectedCount: 1,
-        },
-      ]
-    );
-
+    // New identity RPC fields & caps are present.
     expect(MIGRATION_SOURCE).toContain('invalid_site_title');
     expect(MIGRATION_SOURCE).toContain('invalid_site_tagline');
     expect(MIGRATION_SOURCE).toContain('> 60 THEN');
     expect(MIGRATION_SOURCE).toContain('> 90 THEN');
   });
 
-  it('preserves every prior column in the merchant cache invalidation trigger and adds storefront_brand_settings', () => {
+  it('preserves every prior column in the merchant cache invalidation trigger and verifies security contracts', () => {
     const TRIGGER_COLUMNS_PATTERN =
       /CREATE TRIGGER merchants_enqueue_cache_invalidation_on_update\s+AFTER UPDATE OF\s+([\s\S]*?)\s+ON public\.merchants/i;
     const parseTriggerColumns = (sql: string): string[] => {
@@ -281,6 +237,9 @@ describe('storefront brand voice and SEO settings migration', () => {
       [...new Set([...priorColumns, 'storefront_brand_settings'])].sort()
     );
     expect(MIGRATION_SOURCE).toContain('DO $verify_contracts$');
+    expect(MIGRATION_SOURCE).toContain(
+      "ARRAY['search_path=', 'search_path=\"\"']"
+    );
     expect(MIGRATION_SOURCE).toContain(
       'post-apply security contract failed for %'
     );

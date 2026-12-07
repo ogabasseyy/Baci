@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildGenericStorefrontHomeMetadata,
+  buildStorefrontLanguageAlternates,
+} from './generic-home-metadata';
+
+describe('generic-home-metadata', () => {
+  it('adds en-NG alternate only for NG storefronts alongside x-default', () => {
+    expect(
+      buildStorefrontLanguageAlternates('https://acme.example.com', 'ng')
+    ).toEqual({
+      'en-NG': 'https://acme.example.com',
+      'x-default': 'https://acme.example.com',
+    });
+
+    expect(
+      buildStorefrontLanguageAlternates('https://acme.example.com', 'US')
+    ).toEqual({
+      'x-default': 'https://acme.example.com',
+    });
+  });
+
+  it('builds tenant-scoped metadata without leaking @usebaci handles', () => {
+    const metadata = buildGenericStorefrontHomeMetadata({
+      baseUrl: 'https://acme.example.com',
+      businessName: 'Acme Gadgets',
+      categories: [{ name: 'Phones' }, { name: 'Audio' }],
+      country: 'US',
+      isPublished: true,
+      logoUrl: 'https://cdn.example.com/acme-logo.png',
+      separator: '|',
+      explicitSeparator: '|',
+      socialMedia: null,
+    });
+
+    expect(metadata.title).toEqual({
+      absolute: 'Acme Gadgets | Shop Phones & Audio',
+    });
+    expect(metadata.alternates).toEqual({
+      canonical: 'https://acme.example.com',
+      languages: { 'x-default': 'https://acme.example.com' },
+    });
+    expect(metadata.twitter).toBeDefined();
+    expect(metadata.twitter).not.toHaveProperty('site');
+    expect(metadata.twitter).not.toHaveProperty('creator');
+  });
+});

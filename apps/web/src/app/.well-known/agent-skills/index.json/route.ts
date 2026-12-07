@@ -20,7 +20,9 @@ export async function GET(request: Request): Promise<NextResponse> {
   const resolved = await resolveStorefrontAgentMerchant(request);
   const { merchant, isOgabasseyHost } = resolved;
   if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-    return buildAgentDiscoveryDisabledResponse();
+    return buildAgentDiscoveryDisabledResponse({
+      contentType: 'application/json',
+    });
   }
   const storeName =
     merchant?.business_name?.trim() ||
@@ -32,7 +34,7 @@ export async function GET(request: Request): Promise<NextResponse> {
         repairsCatalogEnabled:
           merchant.feature_settings?.repairs_catalog_enabled,
       })
-    : true;
+    : isOgabasseyHost;
   const skillOptions: AgentSkillOptions = {
     isOgabassey: isOgabasseyHost,
     repairsEnabled,

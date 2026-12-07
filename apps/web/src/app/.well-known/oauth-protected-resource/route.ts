@@ -14,7 +14,9 @@ import { buildRequestBaseUrl } from '@/lib/storefront-host';
 export async function GET(request: Request): Promise<NextResponse> {
   const resolved = await resolveStorefrontAgentMerchant(request);
   if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-    return buildAgentDiscoveryDisabledResponse();
+    return buildAgentDiscoveryDisabledResponse({
+      contentType: 'application/json',
+    });
   }
 
   const { merchant, hostname } = resolved;

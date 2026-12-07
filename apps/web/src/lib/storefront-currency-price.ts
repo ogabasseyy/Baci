@@ -1,17 +1,36 @@
-const WHOLE_UNIT_DISPLAY_CURRENCIES = new Set([
-  'JPY',
-  'KRW',
-  'RWF',
-  'UGX',
-  'XAF',
-  'XOF',
-]);
+const ISO_CURRENCY_CODE_PATTERN = /^[A-Z]{3}$/;
+const zeroDecimalCurrencyCache = new Map<string, boolean>();
+
+function isIsoZeroDecimalCurrency(code: string): boolean {
+  const cached = zeroDecimalCurrencyCache.get(code);
+  if (cached !== undefined) {
+    return cached;
+  }
+
+  let isZeroDecimal = false;
+  try {
+    const resolved = new Intl.NumberFormat('en', {
+      style: 'currency',
+      currency: code,
+    }).resolvedOptions();
+    isZeroDecimal = resolved.maximumFractionDigits === 0;
+  } catch {
+    isZeroDecimal = false;
+  }
+
+  zeroDecimalCurrencyCache.set(code, isZeroDecimal);
+  return isZeroDecimal;
+}
 
 export function shouldRoundCurrencyToWholeUnits(
   currency: string | null | undefined
 ): boolean {
   const normalized = currency?.trim().toUpperCase();
-  return Boolean(normalized && WHOLE_UNIT_DISPLAY_CURRENCIES.has(normalized));
+  if (!normalized || !ISO_CURRENCY_CODE_PATTERN.test(normalized)) {
+    return false;
+  }
+
+  return isIsoZeroDecimalCurrency(normalized);
 }
 
 export function normalizeSeoCurrencyPrice(

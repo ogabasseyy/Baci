@@ -1,12 +1,13 @@
 -- REGRESSION TEST: storefront_brand_settings anon containment, published-only
 -- snapshot projection, and DB-level JSONB schema validation constraint.
--- Run against a database with `20261207120000_storefront_brand_voice_and_seo_settings.sql`
--- applied: `psql $DATABASE_URL -v ON_ERROR_STOP=1 -f supabase/migrations/tests/storefront_brand_settings_contract.sql`
+-- Registered in apps/web/tools/db/replay-registry/20261207120000_storefront_brand_voice_and_seo_settings/sql-checks.txt
+-- for automated CI DB Replay (`pnpm --filter @baci/web db:replay:chronological --sql-check-registry apps/web/tools/db/replay-registry`).
 
 BEGIN ISOLATION LEVEL REPEATABLE READ;
 
-SET LOCAL ROLE service_role;
-SELECT set_config('request.jwt.claim.role', 'service_role', true);
+-- Seed fixtures as the superuser replay session (only setting the JWT claim
+-- role for merchant insert guards, matching the other DB replay suites).
+SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
 
 -- 1. Seed two distinct auth owners plus one published and one unpublished merchant.
 INSERT INTO auth.users (
@@ -136,6 +137,7 @@ BEGIN
   END IF;
 END $anon_containment_tests$;
 
+RESET ROLE;
 SET LOCAL ROLE service_role;
 SELECT set_config('request.jwt.claim.role', 'service_role', true);
 
@@ -155,6 +157,7 @@ END $cached_rpc_redaction_test$;
 --    - holds direct SELECT + UPDATE column privilege on storefront_brand_settings
 --    - owner A can update own merchant A and CHECK constraint holds
 --    - owner A cannot update another tenant's merchant B (0 rows affected)
+RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
 SELECT set_config('request.jwt.claim.sub', '9b9b9b9b-0000-4000-8000-0000000000a1', true);
@@ -186,6 +189,12 @@ BEGIN
     RAISE EXCEPTION 'authenticated UPDATE did not persist storefront_brand_settings: %', v_updated;
   END IF;
 
+  -- Verify get_user_merchant_context() returns the updated storefront_brand_settings for owner A.
+  v_updated := public.get_user_merchant_context();
+  IF v_updated -> 'merchant' -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola' THEN
+    RAISE EXCEPTION 'get_user_merchant_context did not project storefront_brand_settings: %', v_updated;
+  END IF;
+
   -- Cross-tenant SELECT attempt by owner A against merchant B must return 0 rows.
   SELECT count(*) INTO v_row_count
     FROM public.merchants
@@ -213,8 +222,8 @@ BEGIN
   END;
 END $authenticated_rls_update_tests$;
 
-SET LOCAL ROLE service_role;
-SELECT set_config('request.jwt.claim.role', 'service_role', true);
+RESET ROLE;
+SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
 
 DO $cross_tenant_and_schema_contracts$
 DECLARE

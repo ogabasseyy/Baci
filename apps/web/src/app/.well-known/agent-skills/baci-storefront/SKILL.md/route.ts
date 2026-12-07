@@ -28,7 +28,7 @@ export async function GET(request: Request): Promise<Response> {
         repairsCatalogEnabled:
           merchant.feature_settings?.repairs_catalog_enabled,
       })
-    : true;
+    : isOgabasseyHost;
 
   return new Response(
     buildAgentSkillMarkdown(baseUrl, {

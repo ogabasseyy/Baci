@@ -174,14 +174,29 @@ describe('storefront-brand-settings resolver', () => {
       ).toBe('Certified phones & laptops in Lagos.');
     });
 
-    it('builds a no-store 404 response with Vary: Accept when disabled', async () => {
+    it('builds a no-store 404 response with full CDN cache headers and Vary: Accept when disabled', async () => {
       const response = buildAgentDiscoveryDisabledResponse();
       expect(response.status).toBe(404);
-      expect(response.headers.get('Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Cache-Control')).toBe(
+        'no-store, max-age=0, must-revalidate'
+      );
+      expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
       expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
       expect(response.headers.get('Vary')).toBe('Accept');
       expect(response.headers.get('X-Robots-Tag')).toContain('noindex');
       expect(await response.text()).toContain('Agent discovery is disabled');
+
+      const jsonResponse = buildAgentDiscoveryDisabledResponse({
+        contentType: 'application/json',
+      });
+      expect(jsonResponse.status).toBe(404);
+      expect(jsonResponse.headers.get('Content-Type')).toContain(
+        'application/json'
+      );
+      expect(jsonResponse.headers.get('CDN-Cache-Control')).toBe('no-store');
+      expect(await jsonResponse.json()).toEqual({
+        error: 'Agent discovery is disabled for this storefront.',
+      });
     });
 
     it('fails closed on storefront hosts when lookup fails or tenant is unresolved while allowing platform hosts', () => {

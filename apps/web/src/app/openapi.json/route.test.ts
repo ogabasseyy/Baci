@@ -207,7 +207,12 @@ describe('GET /openapi.json', () => {
     const body = await response.json();
 
     expect(response.status).toBe(404);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(body).toEqual({
       error: 'Agentic commerce API is not enabled for this storefront',
     });
@@ -244,7 +249,15 @@ describe('GET /openapi.json', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      error: 'Agent discovery is disabled for this storefront.',
+    });
     expect(mockGetMerchantByIdentifierOrAlias).toHaveBeenCalledWith(
       'victim.example'
     );
@@ -266,7 +279,12 @@ describe('GET /openapi.json', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
   });
 
   it('omits DVA providers and payment metadata while the agentic DVA mode is paused', async () => {

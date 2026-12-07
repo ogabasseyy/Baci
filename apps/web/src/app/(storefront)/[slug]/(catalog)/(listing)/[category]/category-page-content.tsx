@@ -5,7 +5,6 @@ import { CategoryPage as OgabasseyCategoryPage } from '@/components/storefront/o
 import { V2ComparisonScope } from '@/components/storefront/ogabassey/providers/v2-comparison-scope';
 import { CategoryHubSections } from '@/components/storefront/ogabassey/seo/category-hub-sections';
 import { getMerchantByIdentifier } from '@/lib/cached-data';
-import type { RawDbProduct } from '@/lib/normalize-product';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { buildStoreUrl } from '@/lib/store-url';
 import {
@@ -22,17 +21,15 @@ import {
   buildCategoryPageHubModel,
   getCategoryPageProductSlots,
   hasMaintainedCategoryCompareHubLink,
-  isCategoryPageProductSlot,
-  normalizeCategoryPageProducts,
   resolveCategoryPageName,
   toClientCategoryPageProducts,
-  toCollectionSchemaProduct,
 } from './category-page-content-helpers';
 import { buildCategoryPageContentSchemas } from './category-page-content-schema';
 import { CategoryPageCrawlSummary } from './category-page-crawl-summary';
 import { CategoryPageDeferredCompareLinks } from './category-page-deferred-compare-links';
 import { loadGraphicsHubLinks } from './category-page-graphics-hub-links';
 import { CategoryPageMerchantShell } from './category-page-merchant-shell';
+import { resolveCategoryPageProductGroups } from './category-page-product-groups';
 import {
   renderMissingCategoryPageContent,
   renderStaticCategoryQueryHeadTags,
@@ -138,7 +135,6 @@ export async function CategoryPageContent({
     });
 
   const productSlots = getCategoryPageProductSlots(data);
-  const products = data.products as unknown as RawDbProduct[];
   const computedTotalPages = Math.max(
     1,
     Math.ceil(
@@ -158,32 +154,20 @@ export async function CategoryPageContent({
   }
 
   const categoryName = resolveCategoryPageName(data, category);
-  const normalizedProducts = normalizeCategoryPageProducts(
-    products,
+  const {
+    categoryPageProducts,
+    collectionSchemaProducts,
+    hubNormalizedProducts,
+    productsArePrePaginated,
+  } = resolveCategoryPageProductGroups({
     category,
-    merchant.country
-  );
-  const hubNormalizedProducts = hubProducts
-    ? normalizeCategoryPageProducts(hubProducts, category, merchant.country)
-    : data.productsQueryFailed
-      ? []
-      : normalizedProducts;
-  const paginatedNormalizedProducts = normalizeCategoryPageProducts(
-    productSlots
-      .slice(pageStartIndex, pageStartIndex + STOREFRONT_PRODUCTS_PER_PAGE)
-      .filter(isCategoryPageProductSlot),
-    category,
-    merchant.country
-  );
-  const categoryPageProducts = data.productsQueryFailed
-    ? paginatedNormalizedProducts
-    : normalizedProducts;
-  const productsArePrePaginated =
-    data.productsArePrePaginated ||
-    (data.productsQueryFailed && !data.productIdsQueryFailed);
-  const collectionSchemaProducts = paginatedNormalizedProducts.map(
-    toCollectionSchemaProduct
-  );
+    country: merchant.country,
+    data,
+    hubProducts,
+    pageStartIndex,
+    perPage: STOREFRONT_PRODUCTS_PER_PAGE,
+    productSlots,
+  });
 
   const baseUrl = buildStoreUrl(merchant);
   const requestScopedBaseUrl = baseUrl;

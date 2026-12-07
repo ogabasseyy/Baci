@@ -237,3 +237,48 @@ export function buildOpenApiComponents(paystackDvaPaused: boolean) {
     },
   };
 }
+
+export function isServedByAgenticHandlers({
+  configuredSlug,
+  isOgabasseyHost,
+  merchantSlug,
+}: {
+  configuredSlug?: string | null;
+  isOgabasseyHost: boolean;
+  merchantSlug?: string | null;
+}): boolean {
+  const normalizedConfiguredSlug = configuredSlug?.trim().toLowerCase();
+  const normalizedMerchantSlug = merchantSlug?.trim().toLowerCase();
+
+  if (normalizedConfiguredSlug) {
+    if (normalizedMerchantSlug) {
+      return normalizedMerchantSlug === normalizedConfiguredSlug;
+    }
+    return isOgabasseyHost && normalizedConfiguredSlug === 'ogabassey';
+  }
+
+  return isOgabasseyHost;
+}
+
+export function buildOpenApiUnavailableResponse(
+  headers: Record<string, string>
+) {
+  return {
+    body: { error: 'Agentic commerce API is not enabled for this storefront' },
+    init: {
+      status: 404,
+      headers: {
+        ...headers,
+        'X-Robots-Tag': 'noindex, noarchive',
+      },
+    },
+  };
+}
+
+export function buildOpenApiInfo(storeName: string) {
+  return {
+    title: `${storeName} Agentic Commerce API`,
+    version: OPENAPI_CONTRACT_VERSION,
+    description: `Machine-readable description of ${storeName} catalog, checkout, and order routes for approved agents. Requests must send a supported date-based contract version via the Api-Version header.`,
+  };
+}

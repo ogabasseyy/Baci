@@ -6,13 +6,26 @@ import {
 
 describe('storefront-currency-price', () => {
   describe('shouldRoundCurrencyToWholeUnits', () => {
-    it('identifies zero-decimal ISO currencies case-insensitively', () => {
-      for (const code of ['JPY', 'krw', ' RWF ', 'ugx', 'XAF', 'XOF']) {
+    it('identifies ISO 4217 zero-decimal currencies case-insensitively via Intl minor-unit metadata', () => {
+      for (const code of [
+        'JPY',
+        'krw',
+        ' RWF ',
+        'ugx',
+        'XAF',
+        'XOF',
+        'VND',
+        'clp',
+        'ISK',
+        'PYG',
+        'BIF',
+        'GNF',
+      ]) {
         expect(shouldRoundCurrencyToWholeUnits(code)).toBe(true);
       }
     });
 
-    it('treats decimal currencies including NGN, TZS, USD, GBP, and EUR as fractional', () => {
+    it('treats decimal currencies and invalid codes as non-zero-decimal', () => {
       for (const code of [
         'NGN',
         'ngn',
@@ -21,6 +34,12 @@ describe('storefront-currency-price', () => {
         'USD',
         'GBP',
         'EUR',
+        'HUF',
+        'UYU',
+        'BHD',
+        'KWD',
+        'INVALID',
+        '12$',
         '',
         null,
         undefined,
@@ -39,9 +58,11 @@ describe('storefront-currency-price', () => {
       expect(normalizeSeoCurrencyPrice(-0.001, 'NGN')).toBe(0);
     });
 
-    it('rounds zero-decimal currencies to whole units without producing -0', () => {
+    it('rounds ISO 4217 zero-decimal currencies to whole units without producing -0', () => {
       expect(normalizeSeoCurrencyPrice(1250.6, 'JPY')).toBe(1251);
       expect(normalizeSeoCurrencyPrice(1250.4, 'XOF')).toBe(1250);
+      expect(normalizeSeoCurrencyPrice(25000.7, 'VND')).toBe(25001);
+      expect(normalizeSeoCurrencyPrice(9990.4, 'CLP')).toBe(9990);
       expect(normalizeSeoCurrencyPrice(-0.1, 'JPY')).toBe(0);
     });
 

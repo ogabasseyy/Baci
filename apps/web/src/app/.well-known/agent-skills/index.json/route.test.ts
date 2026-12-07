@@ -140,7 +140,15 @@ describe('GET /.well-known/agent-skills/index.json', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      error: 'Agent discovery is disabled for this storefront.',
+    });
     expect(mockGetMerchantByIdentifierOrAlias).toHaveBeenCalledWith(
       'victim.example'
     );
@@ -165,6 +173,32 @@ describe('GET /.well-known/agent-skills/index.json', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+  });
+
+  it('does not advertise repairs on platform hosts when no merchant is resolved and keeps digest in sync with SKILL.md', async () => {
+    const [{ GET }, { GET: getSkill }] = await Promise.all([
+      import('./route'),
+      import('../baci-storefront/SKILL.md/route'),
+    ]);
+    const request = new Request(
+      'https://usebaci.com/.well-known/agent-skills/index.json',
+      { headers: { host: 'usebaci.com' } }
+    );
+
+    const response = await GET(request);
+    const body = await response.json();
+    const skillResponse = await getSkill(request);
+    const skillBody = await skillResponse.text();
+    const digest = createHash('sha256').update(skillBody).digest('hex');
+
+    expect(response.status).toBe(200);
+    expect(body.skills[0].digest).toBe(`sha256:${digest}`);
+    expect(skillBody).not.toContain('agent-repairs.jsonl');
   });
 });

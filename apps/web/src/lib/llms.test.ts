@@ -235,7 +235,13 @@ describe('buildLlmsText()', () => {
       false
     );
     expect(erroredResponse.status).toBe(404);
-    expect(erroredResponse.headers.get('cache-control')).toBe('no-store');
+    expect(erroredResponse.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(erroredResponse.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(erroredResponse.headers.get('vercel-cdn-cache-control')).toBe(
+      'no-store'
+    );
     expect(erroredResponse.headers.get('vary')).toBe('Accept');
 
     mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce(null);
@@ -246,7 +252,10 @@ describe('buildLlmsText()', () => {
       false
     );
     expect(missingResponse.status).toBe(404);
-    expect(missingResponse.headers.get('cache-control')).toBe('no-store');
+    expect(missingResponse.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(missingResponse.headers.get('cdn-cache-control')).toBe('no-store');
   });
 
   it('resolves the host merchant dynamically in createLlmsResponse', async () => {

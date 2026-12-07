@@ -14,8 +14,7 @@ function buildMcpUnavailableResponse(): NextResponse {
     {
       status: 404,
       headers: {
-        'Cache-Control': 'no-store',
-        'Vercel-CDN-Cache-Control': 'no-store',
+        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
         'X-Robots-Tag': 'noindex, noarchive',
       },
     }
@@ -37,7 +36,9 @@ export async function createMcpServerCardResponse(
 
   const { isOgabasseyHost } = resolved;
   if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-    return buildAgentDiscoveryDisabledResponse();
+    return buildAgentDiscoveryDisabledResponse({
+      contentType: 'application/json',
+    });
   }
 
   // The hosted MCP server runtime (`apps/web/mcp-server/server.ts`) currently

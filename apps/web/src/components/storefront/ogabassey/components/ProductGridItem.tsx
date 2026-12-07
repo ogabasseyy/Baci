@@ -5,11 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type React from 'react';
 import { useState } from 'react';
-import {
-  formatProductConditionDisplayLabel,
-  normalizeCanonicalProductCondition,
-  type ProductConditionLabelPreset,
-} from '@baci/shared/lib/product-condition';
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import { getProductImageAlt } from '@baci/shared/lib/product-image-alt';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import type { Product } from '../types';
@@ -24,6 +20,7 @@ import {
   HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH,
   HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH,
 } from './product-grid-image-sizes';
+import { resolveProductConditionPresentation } from './product-condition-presentation';
 import { resolveProductImageSource } from './product-image-source';
 
 const DeferredProductGridImageChrome = dynamic(
@@ -133,23 +130,8 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
   const teaserDescription = stripHtml(product.description || '')
     .replace(/What is the .*? Price in Nigeria\??/i, '')
     .trim();
-  const canonicalCondition = normalizeCanonicalProductCondition(
-    product.condition
-  );
-  const conditionLabel = product.condition
-    ? (formatProductConditionDisplayLabel(product.condition, conditionPreset) ??
-      product.condition)
-    : undefined;
-  const conditionBadgeClass =
-    canonicalCondition === 'new'
-      ? 'bg-gray-900'
-      : canonicalCondition === 'open_box'
-        ? 'bg-indigo-600'
-        : product.condition === 'New & Used'
-          ? 'bg-purple-600'
-          : product.condition === 'Multiple Conditions'
-            ? 'bg-store-primary'
-            : 'bg-stone-500';
+  const { badgeClass: conditionBadgeClass, label: conditionLabel } =
+    resolveProductConditionPresentation(product.condition, conditionPreset);
 
   // Reset loading state when image source changes — adjusted inline during
   // render with a prev-compare so the skeleton shows on the very next commit.

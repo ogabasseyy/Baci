@@ -238,7 +238,12 @@ describe('GET /.well-known/mcp/server-card.json', () => {
     const body = await response.json();
 
     expect(response.status).toBe(404);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive');
     expect(body).toEqual({
       error: 'MCP discovery is not enabled for this storefront',
@@ -282,7 +287,15 @@ describe('GET /.well-known/mcp/server-card.json', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(await response.json()).toEqual({
+      error: 'Agent discovery is disabled for this storefront.',
+    });
     expect(mockGetMerchantByIdentifierOrAlias).toHaveBeenCalledWith(
       'victim.example'
     );
@@ -304,7 +317,12 @@ describe('GET /.well-known/mcp/server-card.json', () => {
     );
 
     expect(response.status).toBe(404);
-    expect(response.headers.get('cache-control')).toBe('no-store');
+    expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
   });
 });
 

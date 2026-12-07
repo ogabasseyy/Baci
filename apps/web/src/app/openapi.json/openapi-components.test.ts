@@ -6,6 +6,9 @@ import {
 import {
   buildErrorResponseDefinition,
   buildOpenApiComponents,
+  buildOpenApiInfo,
+  buildOpenApiUnavailableResponse,
+  isServedByAgenticHandlers,
   OPENAPI_CONTRACT_VERSION,
   RESOURCE_ERROR_RESPONSES,
   STANDARD_ERROR_RESPONSES,
@@ -44,5 +47,48 @@ describe('openapi-components', () => {
       components.schemas.CheckoutSessionRequest.properties.items.items.required
     ).toEqual(['id', 'quantity']);
     expect(components.schemas.ErrorResponse.required).toEqual(['error']);
+  });
+
+  it('scopes OpenAPI handler eligibility, info block, and 404 headers', () => {
+    expect(
+      isServedByAgenticHandlers({
+        configuredSlug: 'acme',
+        isOgabasseyHost: false,
+        merchantSlug: 'acme',
+      })
+    ).toBe(true);
+    expect(
+      isServedByAgenticHandlers({
+        configuredSlug: 'acme',
+        isOgabasseyHost: true,
+        merchantSlug: 'ogabassey',
+      })
+    ).toBe(false);
+    expect(
+      isServedByAgenticHandlers({
+        configuredSlug: undefined,
+        isOgabasseyHost: true,
+        merchantSlug: 'ogabassey',
+      })
+    ).toBe(true);
+
+    expect(buildOpenApiInfo('Acme')).toMatchObject({
+      title: 'Acme Agentic Commerce API',
+      version: OPENAPI_CONTRACT_VERSION,
+    });
+    expect(
+      buildOpenApiUnavailableResponse({ 'CDN-Cache-Control': 'no-store' })
+    ).toEqual({
+      body: {
+        error: 'Agentic commerce API is not enabled for this storefront',
+      },
+      init: {
+        status: 404,
+        headers: {
+          'CDN-Cache-Control': 'no-store',
+          'X-Robots-Tag': 'noindex, noarchive',
+        },
+      },
+    });
   });
 });

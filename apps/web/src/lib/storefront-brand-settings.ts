@@ -5,6 +5,7 @@ import {
 } from '@baci/shared';
 import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import { NextResponse } from 'next/server';
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 
 export interface StorefrontBrandSettingsMerchantLike {
   business_name?: string | null;
@@ -179,8 +180,7 @@ export function buildAgentDiscoveryDisabledResponse(options?: {
   contentType?: 'application/json' | 'text/markdown' | 'text/plain';
 }): NextResponse {
   const headers = {
-    'Cache-Control': 'no-store',
-    'Vercel-CDN-Cache-Control': 'no-store',
+    ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
     Vary: 'Accept',
     'X-Robots-Tag': 'noindex, noarchive',
   };

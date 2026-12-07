@@ -126,7 +126,19 @@ describe('GET /.well-known/oauth-protected-resource', () => {
       )
     );
     expect(optedOutResponse.status).toBe(404);
-    expect(optedOutResponse.headers.get('cache-control')).toBe('no-store');
+    expect(optedOutResponse.headers.get('content-type')).toContain(
+      'application/json'
+    );
+    expect(optedOutResponse.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(optedOutResponse.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(optedOutResponse.headers.get('vercel-cdn-cache-control')).toBe(
+      'no-store'
+    );
+    expect(await optedOutResponse.json()).toEqual({
+      error: 'Agent discovery is disabled for this storefront.',
+    });
 
     mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
       new Error('db timeout')
@@ -138,6 +150,15 @@ describe('GET /.well-known/oauth-protected-resource', () => {
       )
     );
     expect(failedResponse.status).toBe(404);
-    expect(failedResponse.headers.get('cache-control')).toBe('no-store');
+    expect(failedResponse.headers.get('content-type')).toContain(
+      'application/json'
+    );
+    expect(failedResponse.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(failedResponse.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(failedResponse.headers.get('vercel-cdn-cache-control')).toBe(
+      'no-store'
+    );
   });
 });

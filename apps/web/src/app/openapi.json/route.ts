@@ -3,7 +3,9 @@ import {
   API_VERSION_PARAMETER_REF,
   buildErrorResponseDefinition,
   buildOpenApiComponents,
-  OPENAPI_CONTRACT_VERSION,
+  buildOpenApiInfo,
+  buildOpenApiUnavailableResponse,
+  isServedByAgenticHandlers,
   RESOURCE_ERROR_RESPONSES,
   STANDARD_ERROR_RESPONSES,
 } from '@/app/openapi.json/openapi-components';
@@ -26,11 +28,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
 
   return {
     openapi: '3.1.0',
-    info: {
-      title: `${storeName} Agentic Commerce API`,
-      version: OPENAPI_CONTRACT_VERSION,
-      description: `Machine-readable description of ${storeName} catalog, checkout, and order routes for approved agents. Requests must send a supported date-based contract version via the Api-Version header.`,
-    },
+    info: buildOpenApiInfo(storeName),
     servers: [{ url: baseUrl }],
     paths: {
       '/api/agentic/catalog/search': {
@@ -263,33 +261,13 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
   };
 }
 
-function isServedByAgenticHandlers({
-  isOgabasseyHost,
-  merchantSlug,
-}: {
-  isOgabasseyHost: boolean;
-  merchantSlug?: string | null;
-}): boolean {
-  const configuredSlug = getConfiguredAgenticMerchantSlug()
-    ?.trim()
-    .toLowerCase();
-  const normalizedMerchantSlug = merchantSlug?.trim().toLowerCase();
-
-  if (configuredSlug) {
-    if (normalizedMerchantSlug) {
-      return normalizedMerchantSlug === configuredSlug;
-    }
-    return isOgabasseyHost && configuredSlug === 'ogabassey';
-  }
-
-  return isOgabasseyHost;
-}
-
 export async function GET(request: Request): Promise<NextResponse> {
   const resolved = await resolveStorefrontAgentMerchant(request);
   const { merchant, hostname, isOgabasseyHost } = resolved;
   if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-    return buildAgentDiscoveryDisabledResponse();
+    return buildAgentDiscoveryDisabledResponse({
+      contentType: 'application/json',
+    });
   }
 
   // The `/api/agentic/*` route handlers currently resolve the single configured
@@ -298,21 +276,15 @@ export async function GET(request: Request): Promise<NextResponse> {
   // merchant's catalog under the current host's name.
   if (
     !isServedByAgenticHandlers({
+      configuredSlug: getConfiguredAgenticMerchantSlug(),
       isOgabasseyHost,
       merchantSlug: merchant?.slug,
     })
   ) {
-    return NextResponse.json(
-      { error: 'Agentic commerce API is not enabled for this storefront' },
-      {
-        status: 404,
-        headers: {
-          'Cache-Control': 'no-store',
-          'Vercel-CDN-Cache-Control': 'no-store',
-          'X-Robots-Tag': 'noindex, noarchive',
-        },
-      }
+    const unavailable = buildOpenApiUnavailableResponse(
+      AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS
     );
+    return NextResponse.json(unavailable.body, unavailable.init);
   }
 
   const storeName = resolveStorefrontAgentDisplayName({

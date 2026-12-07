@@ -12,17 +12,19 @@ vi.mock('next/script', () => ({
   default: ({
     id,
     src,
+    strategy,
     onLoad,
   }: {
     id?: string;
     src?: string;
+    strategy?: string;
     onLoad?: () => void;
   }) => {
     useEffect(() => {
       onLoad?.();
     }, [onLoad]);
 
-    return <script data-testid={id} src={src} />;
+    return <script data-strategy={strategy} data-testid={id} src={src} />;
   },
 }));
 
@@ -89,6 +91,10 @@ describe('GoogleStoreWidget', () => {
     expect(
       screen.getByTestId('google-store-widget-script')
     ).toBeInTheDocument();
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'lazyOnload'
+    );
 
     expect(start).toHaveBeenCalledWith({
       position: 'LEFT_BOTTOM',
@@ -195,6 +201,10 @@ describe('GoogleStoreWidget', () => {
     expect(
       screen.getByTestId('google-store-widget-script')
     ).toBeInTheDocument();
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'lazyOnload'
+    );
 
     expect(start).toHaveBeenCalledWith({
       position: 'LEFT_BOTTOM',
@@ -278,6 +288,10 @@ describe('GoogleStoreWidget', () => {
     expect(
       screen.getByTestId('google-store-widget-script')
     ).toBeInTheDocument();
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'lazyOnload'
+    );
     expect(start).toHaveBeenCalledOnce();
   });
 
@@ -328,6 +342,10 @@ describe('GoogleStoreWidget', () => {
     expect(
       screen.getByTestId('google-store-widget-script')
     ).toBeInTheDocument();
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'lazyOnload'
+    );
     expect(start).toHaveBeenCalledOnce();
   });
 
@@ -350,6 +368,10 @@ describe('GoogleStoreWidget', () => {
     expect(
       screen.getByTestId('google-store-widget-script')
     ).toBeInTheDocument();
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'lazyOnload'
+    );
     expect(start).toHaveBeenCalledOnce();
   });
 
@@ -451,6 +473,10 @@ describe('GoogleStoreWidget', () => {
     expect(
       screen.getByTestId('google-store-widget-script')
     ).toBeInTheDocument();
+    expect(screen.getByTestId('google-store-widget-script')).toHaveAttribute(
+      'data-strategy',
+      'lazyOnload'
+    );
   });
 });
 

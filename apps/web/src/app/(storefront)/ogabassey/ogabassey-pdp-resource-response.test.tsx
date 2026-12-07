@@ -21,11 +21,11 @@ async function renderHints(src: string) {
 }
 
 describe('product image hints in streamed response headers', () => {
-  it('can open the CDN connection before the responsive picture is parsed', async () => {
+  it('streams the responsive preload without emitting a duplicate CDN preconnect header', async () => {
     const { link, html } = await renderHints(
       `${OGABASSEY_CDN_ORIGIN}/core-assets/products/phone.avif`
     );
-    expect(link).toContain(`<${OGABASSEY_CDN_ORIGIN}>; rel=preconnect`);
+    expect(link).not.toContain('rel=preconnect');
     expect(link).not.toContain('rel=preload');
     expect(html).toContain('imageSrcSet=');
     expect(html).toContain('type="image/avif"');

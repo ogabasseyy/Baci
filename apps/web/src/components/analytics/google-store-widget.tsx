@@ -250,7 +250,7 @@ export function GoogleStoreWidget({
       <Script
         id="google-store-widget-script"
         src={WIDGET_SCRIPT_SRC}
-        strategy="afterInteractive"
+        strategy="lazyOnload"
         onLoad={() => {
           setScriptLoaded(true);
         }}

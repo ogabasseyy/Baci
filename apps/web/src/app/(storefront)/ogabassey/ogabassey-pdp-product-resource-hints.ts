@@ -1,16 +1,12 @@
 import 'server-only';
-import { preconnect, preload } from 'react-dom';
+import { preload } from 'react-dom';
 import {
   OGABASSEY_PDP_PRIMARY_IMAGE_MIN_SRCSET_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_PRELOAD_FALLBACK_WIDTH,
   OGABASSEY_PDP_PRIMARY_IMAGE_QUALITY,
   OGABASSEY_PDP_PRIMARY_IMAGE_SIZES,
 } from '@/components/storefront/ogabassey/config/product-media';
-import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
-import {
-  isOgabasseyCdnImageUrl,
-  rewriteOgabasseyTransformUrlFormat,
-} from '@/lib/ogabassey-cdn-image-url';
+import { rewriteOgabasseyTransformUrlFormat } from '@/lib/ogabassey-cdn-image-url';
 import { ogabasseyFallbackImageLoader } from '@/lib/ogabassey-image-fallback-loader';
 import { getOgabasseyImageFormatProps } from '@/lib/ogabassey-image-format-sources';
 import { getOgabasseyImagePreloadType } from './ogabassey-image-preload-type';
@@ -104,12 +100,8 @@ export function preloadOgabasseyPdpProductResources({
     return;
   }
 
-  // The prerendered response may contain only React's Link headers. Preserve
-  // the connection hint even when this document is served without edge 103s.
-  if (isOgabasseyCdnImageUrl(src)) {
-    preconnect(OGABASSEY_CDN_ORIGIN);
-  }
-
+  // `next.config.ts` (`OGABASSEY_PDP_LINK_HEADER_VALUE`) already sends the
+  // PDP CDN preconnect HTTP Link header, so only the hero preload is needed here.
   // Keep PDP image hints out of the page body. Next/Vercel resume can drift
   // when rendered <link> nodes precede the first critical-shell host node, so
   // this emits a react-dom preload() rather than a rendered <link>.

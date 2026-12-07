@@ -18,6 +18,7 @@ export interface TenantEdgeDescriptor {
   frameAncestorOrigins?: readonly string[];
   cspAllowlist?: EdgeCspAllowlist;
   edgeSwitchedAtMs: number | null;
+  previewExpiresAtMs?: number | null;
 }
 
 export interface ResolvedTenantHost extends TenantEdgeDescriptor {
@@ -126,42 +127,41 @@ export function validateTenantEdgeDescriptor(
       )
     : [];
 
-  const rawSwitched = rec.edgeSwitchedAt;
-  let edgeSwitchedAtMs: number | null = null;
-  if (typeof rawSwitched === 'number' && Number.isFinite(rawSwitched)) {
-    edgeSwitchedAtMs = rawSwitched;
-  } else if (typeof rawSwitched === 'string' && rawSwitched.trim()) {
-    const parsed = Date.parse(rawSwitched);
-    if (Number.isFinite(parsed)) edgeSwitchedAtMs = parsed;
-  }
+  const parseTimestampField = (
+    val: unknown
+  ): { valid: boolean; ms: number | null } => {
+    if (val === undefined || val === null || val === '') {
+      return { valid: true, ms: null };
+    }
+    if (typeof val === 'number' && Number.isFinite(val)) {
+      return { valid: true, ms: val };
+    }
+    if (typeof val === 'string' && val.trim()) {
+      const parsed = Date.parse(val);
+      if (Number.isFinite(parsed)) return { valid: true, ms: parsed };
+    }
+    return { valid: false, ms: null };
+  };
+  const edgeSwitchedAtMs = parseTimestampField(rec.edgeSwitchedAt).ms;
+  const previewExpiry = parseTimestampField(rec.previewExpiresAt);
+  if (!previewExpiry.valid) return null;
 
   const rawCsp = rec.cspAllowlist;
-  const cspAllowlist: EdgeCspAllowlist | undefined =
-    rawCsp && typeof rawCsp === 'object' && !Array.isArray(rawCsp)
-      ? {
-          scriptOrigins: Array.isArray(
-            (rawCsp as Record<string, unknown>).scriptOrigins
-          )
-            ? (
-                (rawCsp as Record<string, unknown>).scriptOrigins as unknown[]
-              ).filter((x): x is string => typeof x === 'string')
-            : undefined,
-          connectOrigins: Array.isArray(
-            (rawCsp as Record<string, unknown>).connectOrigins
-          )
-            ? (
-                (rawCsp as Record<string, unknown>).connectOrigins as unknown[]
-              ).filter((x): x is string => typeof x === 'string')
-            : undefined,
-          imgOrigins: Array.isArray(
-            (rawCsp as Record<string, unknown>).imgOrigins
-          )
-            ? (
-                (rawCsp as Record<string, unknown>).imgOrigins as unknown[]
-              ).filter((x): x is string => typeof x === 'string')
-            : undefined,
-        }
+  const readStrArr = (v: unknown) =>
+    Array.isArray(v)
+      ? v.filter((x): x is string => typeof x === 'string')
       : undefined;
+  const cspObj =
+    rawCsp && typeof rawCsp === 'object' && !Array.isArray(rawCsp)
+      ? (rawCsp as Record<string, unknown>)
+      : null;
+  const cspAllowlist: EdgeCspAllowlist | undefined = cspObj
+    ? {
+        scriptOrigins: readStrArr(cspObj.scriptOrigins),
+        connectOrigins: readStrArr(cspObj.connectOrigins),
+        imgOrigins: readStrArr(cspObj.imgOrigins),
+      }
+    : undefined;
 
   const customDomain =
     typeof rec.customDomain === 'string' && rec.customDomain.trim()
@@ -184,6 +184,9 @@ export function validateTenantEdgeDescriptor(
     frameAncestorOrigins,
     cspAllowlist,
     edgeSwitchedAtMs,
+    ...(previewExpiry.ms !== null
+      ? { previewExpiresAtMs: previewExpiry.ms }
+      : {}),
   };
 }
 
@@ -209,6 +212,12 @@ export async function verifyDescriptorMatchesHost(
     return desc.merchantSlug === lookup.slug ? desc : null;
   }
   if (lookup.hostKind === 'preview') {
+    if (
+      typeof desc.previewExpiresAtMs === 'number' &&
+      Date.now() > desc.previewExpiresAtMs
+    ) {
+      return null;
+    }
     if (lookup.previewBuildPrefix) {
       const expectedSlug = await expectedPreviewSlugPart(desc.merchantSlug);
       return lookup.slug === expectedSlug &&

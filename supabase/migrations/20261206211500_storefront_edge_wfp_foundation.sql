@@ -134,15 +134,18 @@ COMMENT ON FUNCTION public.prevent_storefront_worker_audit_log_truncate() IS
   'Unconditionally blocks TRUNCATE on public.audit_logs across all roles; archive non-worker audit rows via filtered DELETE (`WHERE resource_type <> ''storefront_worker'' AND action NOT LIKE ''storefront_worker_%''`).';
 
 DROP FUNCTION IF EXISTS public.resolve_storefront_edge_routing(text);
+DROP FUNCTION IF EXISTS public.resolve_storefront_edge_routing(text, uuid);
 
 CREATE OR REPLACE FUNCTION public.resolve_storefront_edge_routing(
-  p_slug text
+  p_slug text,
+  p_merchant_id uuid DEFAULT NULL
 )
 RETURNS TABLE(
   custom_domain text,
   edge_enabled boolean,
   edge_switched_at timestamptz,
-  active_domains text[]
+  active_domains text[],
+  merchant_slug text
 )
 LANGUAGE sql
 STABLE
@@ -150,19 +153,34 @@ SECURITY DEFINER
 SET search_path TO ''
 AS $$
   WITH normalized_input AS (
-    SELECT pg_catalog.lower(pg_catalog.btrim(p_slug)) AS slug
-    WHERE p_slug IS NOT NULL
-      AND pg_catalog.octet_length(p_slug) <= 254
-      AND pg_catalog.btrim(p_slug) <> ''
+    SELECT
+      CASE
+        WHEN p_slug IS NOT NULL
+          AND pg_catalog.octet_length(p_slug) <= 254
+          AND pg_catalog.btrim(p_slug) <> ''
+        THEN pg_catalog.lower(pg_catalog.btrim(p_slug))
+        ELSE NULL
+      END AS slug,
+      p_merchant_id AS merchant_id
+    WHERE p_merchant_id IS NOT NULL
+      OR (
+        p_slug IS NOT NULL
+        AND pg_catalog.octet_length(p_slug) <= 254
+        AND pg_catalog.btrim(p_slug) <> ''
+      )
   ),
   target_merchant AS (
     SELECT
       m.id,
+      pg_catalog.lower(pg_catalog.btrim(m.slug)) AS merchant_slug,
       COALESCE(m.custom_storefront_edge_enabled, false) AS edge_enabled
     FROM public.merchants AS m
     CROSS JOIN normalized_input AS input
-    WHERE m.slug = input.slug
-      AND m.is_published IS TRUE
+    WHERE m.is_published IS TRUE
+      AND (
+        (input.merchant_id IS NOT NULL AND m.id = input.merchant_id)
+        OR (input.merchant_id IS NULL AND m.slug = input.slug)
+      )
     LIMIT 1
   ),
   eligible_domains AS (
@@ -202,15 +220,16 @@ AS $$
     cd.domain AS custom_domain,
     tm.edge_enabled,
     cd.edge_switched_at,
-    aad.domains AS active_domains
+    aad.domains AS active_domains,
+    tm.merchant_slug
   FROM target_merchant AS tm
   CROSS JOIN all_active_domains AS aad
   LEFT JOIN chosen_domain AS cd ON true;
 $$;
 
-COMMENT ON FUNCTION public.resolve_storefront_edge_routing(text) IS
-  'Anonymous-safe scalar routing lookup returning canonical primary custom domain, all active custom/purchased domains, custom_storefront_edge_enabled flag, and passthrough edge_switched_at timestamp (the 7-day Clear-Site-Data window is enforced in the redirect/dispatch layer).';
+COMMENT ON FUNCTION public.resolve_storefront_edge_routing(text, uuid) IS
+  'Anonymous-safe scalar routing lookup returning canonical primary custom domain, all active custom/purchased domains, current merchant_slug, custom_storefront_edge_enabled flag, and passthrough edge_switched_at timestamp (matching by p_merchant_id when provided so custom domains remain routable across rename_merchant_slug).';
 
-REVOKE ALL ON FUNCTION public.resolve_storefront_edge_routing(text) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.resolve_storefront_edge_routing(text)
+REVOKE ALL ON FUNCTION public.resolve_storefront_edge_routing(text, uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.resolve_storefront_edge_routing(text, uuid)
   TO anon, authenticated;

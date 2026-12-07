@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   extractVerifiedReleaseIdentity,
@@ -16,62 +15,30 @@ import {
   preparePromotionRollbackSnapshot,
 } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
-import { retirePublishedRoutingDescriptors } from './wfp-routing-retirement';
+import {
+  buildPreviewKeysToRetire,
+  buildVersionedPreviewHostLabel,
+  DEFAULT_PREVIEW_TTL_MS,
+  retirePublishedRoutingDescriptors,
+  type WfpLifecycleBrokerDeps,
+  type WfpTenantDescriptorPayload,
+} from './wfp-routing-retirement';
 
-export interface WfpTenantDescriptorPayload {
-  merchantId: string;
-  merchantSlug: string;
-  mode?: 'composable' | 'full-code';
-  scriptName: string;
-  buildDigest: string;
-  claimedRoutes: readonly string[];
-  customDomain?: string | null;
-  frameAncestorOrigins?: readonly string[];
-  cspAllowlist?: {
-    scriptOrigins: readonly string[];
-    connectOrigins: readonly string[];
-    imgOrigins: readonly string[];
-  };
-  edgeSwitchedAt?: string | null;
-}
-
-export interface WfpLifecycleBrokerDeps {
-  accountId: string;
-  previewToken?: string;
-  prodToken?: string;
-  previewDomain?: string;
-  isolatedStoreDomain?: string;
-  fetchImpl?: typeof fetch;
-  putR2Object: (
-    key: string,
-    bytes: Uint8Array,
-    contentType: string
-  ) => Promise<void>;
-  getR2Object?: (key: string) => Promise<Uint8Array | null>;
-  deleteR2Object?: (key: string) => Promise<void>;
-}
+export {
+  buildVersionedPreviewHostLabel,
+  DEFAULT_PREVIEW_TTL_MS,
+  type WfpLifecycleBrokerDeps,
+  type WfpTenantDescriptorPayload,
+} from './wfp-routing-retirement';
 
 export interface WfpPreviewPromotionResult extends WfpDeployResult {
   previewOrigin: string;
   routingKey: string;
+  previewExpiresAt: string;
 }
 export interface WfpProductionPromotionResult extends WfpDeployResult {
   isolatedOrigin: string;
   routingKeys: string[];
-}
-
-export function buildVersionedPreviewHostLabel(
-  merchantSlug: string,
-  buildDigest: string
-): string {
-  const prefix = buildDigest.slice(0, 12).toLowerCase();
-  if (merchantSlug.length <= 49) return `${merchantSlug}--${prefix}`;
-  const slugHash = createHash('sha256')
-    .update(merchantSlug)
-    .digest('hex')
-    .slice(0, 8);
-  const head = merchantSlug.slice(0, 39).replace(/-+$/, '') || 'store';
-  return `${head}-${slugHash}--${prefix}`;
 }
 
 export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
@@ -93,6 +60,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       release: VerifiedWorkerRelease;
       claimedRoutes?: readonly string[];
       declaredAssets?: WfpDeployRequest['declaredAssets'];
+      previewTtlMs?: number;
       supabase: SupabaseClient;
     }): Promise<WfpPreviewPromotionResult> {
       const claimedRoutes = resolveVerifiedClaimedRoutes(
@@ -100,9 +68,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         input.claimedRoutes
       );
       const identity = extractVerifiedReleaseIdentity(input.release);
-      if (!identity?.cspAllowlist) {
+      if (!identity?.cspAllowlist)
         throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
-      }
       await resolveAndVerifyBrokerRoutingContext({
         slugKey: `routing/slugs/${input.merchantSlug}.json`,
         actorUserId: input.actorUserId,
@@ -113,6 +80,11 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         getR2Object: deps.getR2Object,
         supabase: input.supabase,
       });
+      const ttlMs =
+        typeof input.previewTtlMs === 'number' && input.previewTtlMs > 0
+          ? input.previewTtlMs
+          : DEFAULT_PREVIEW_TTL_MS;
+      const previewExpiresAt = new Date(Date.now() + ttlMs).toISOString();
       let previewOrigin = '';
       let routingKey = '';
       let priorPreviewBytes: Uint8Array | null | undefined;
@@ -155,9 +127,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
           );
           previewOrigin = `https://${previewLabel}.${previewDomain}`;
           routingKey = `routing/previews/hosts/${previewLabel}.json`;
-          if (deps.getR2Object) {
+          if (deps.getR2Object)
             priorPreviewBytes = await deps.getR2Object(routingKey);
-          }
           await writeJsonObject(routingKey, {
             merchantId: input.merchantId,
             merchantSlug: input.merchantSlug,
@@ -168,11 +139,12 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
             frameAncestorOrigins: identity?.frameAncestorOrigins,
             cspAllowlist: identity.cspAllowlist,
             edgeSwitchedAt: null,
+            previewExpiresAt,
           } satisfies WfpTenantDescriptorPayload);
         },
       });
 
-      return { ...deployed, previewOrigin, routingKey };
+      return { ...deployed, previewOrigin, routingKey, previewExpiresAt };
     },
 
     async promoteConfirmedRelease(input: {
@@ -280,6 +252,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       actorUserId: string;
       merchantId: string;
       merchantSlug: string;
+      previewBuildDigests?: readonly string[];
       supabase: SupabaseClient;
     }): Promise<{ retiredKeys: string[] }> {
       if (!deps.deleteR2Object || !deps.getR2Object) {
@@ -297,6 +270,11 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
           getR2Object: deps.getR2Object,
           supabase: input.supabase,
         });
+      const previewKeysToRetire = buildPreviewKeysToRetire(
+        input.merchantId,
+        input.merchantSlug,
+        input.previewBuildDigests
+      );
       return retirePublishedRoutingDescriptors({
         slugKey,
         actorUserId: input.actorUserId,
@@ -309,6 +287,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
             ...pendingSupersededDomains,
           ])
         ),
+        previewKeysToRetire,
         deleteR2Object: deps.deleteR2Object,
         insertAuditRow: (row) => input.supabase.from('audit_logs').insert(row),
       });

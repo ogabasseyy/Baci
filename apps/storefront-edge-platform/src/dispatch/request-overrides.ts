@@ -3,45 +3,39 @@ const DRAFT_COOKIE_NAMES = new Set([
   '__next_preview_data',
 ]);
 
-const FILTER_QUERY_KEYS = new Set([
-  'brand',
-  'brands',
-  'color',
-  'colors',
-  'condition',
-  'category',
-  'displaySize',
-  'displayType',
-  'maxPrice',
-  'minPrice',
-  'page',
-  'q',
-  'query',
-  'ram',
-  'search',
-  'simType',
-  'storage',
-  'variantId',
-  'variant_id',
-]);
+const FILTER_QUERY_KEYS = new Set(
+  'brand|brands|color|colors|condition|category|displaySize|displayType|maxPrice|minPrice|page|q|query|ram|search|simType|storage|variantId|variant_id'.split(
+    '|'
+  )
+);
 
-const MARKDOWN_EXCLUDED_FIRST_SEGMENTS = new Set([
-  'auth.md',
-  'openapi.json',
-  'agent-commerce.json',
-  'agent-trust.json',
-  'llms.txt',
-  'llms-full.txt',
-  'robots.txt',
-  'api',
-  '_next',
-  '_baci',
-  'assets',
-  'published',
-  '.well-known',
-]);
+const MARKDOWN_EXCLUDED_FIRST_SEGMENTS = new Set(
+  'auth.md|openapi.json|agent-commerce.json|agent-trust.json|llms.txt|llms-full.txt|robots.txt|api|_next|_baci|assets|published|.well-known'.split(
+    '|'
+  )
+);
 
-export function extractAllowedOriginSetCookies(headers: Headers): string[] {
+export function isOriginApiCookieName(
+  cookieName: string,
+  merchantId?: string
+): boolean {
+  if (cookieName === '__Host-csrf-token' || cookieName === 'csrf-token') {
+    return true;
+  }
+  const normId = merchantId?.trim().toLowerCase();
+  if (!normId) return false;
+  return (
+    cookieName === `baci-cart-${normId}` ||
+    cookieName === `baci-cart-hint-${normId}` ||
+    cookieName === `baci-checkout-recovery-${normId}` ||
+    cookieName === `baci-checkout-reconcile-${normId}`
+  );
+}
+
+export function extractAllowedOriginSetCookies(
+  headers: Headers,
+  merchantId?: string
+): string[] {
   const rawList =
     typeof headers.getSetCookie === 'function'
       ? headers.getSetCookie()
@@ -57,7 +51,8 @@ export function extractAllowedOriginSetCookies(headers: Headers): string[] {
     if (
       name === '__prerender_bypass' ||
       name === '__next_preview_data' ||
-      isSupabaseAuthCookieName(name)
+      isSupabaseAuthCookieName(name) ||
+      isOriginApiCookieName(name, merchantId)
     ) {
       accepted.push(line);
     }
@@ -82,6 +77,7 @@ export interface OriginForwardedCredentials {
   supabaseAuthTokenHeader: string | null;
   hasDraftCookie: boolean;
   hasAuthSession: boolean;
+  hasOriginApiCredential?: boolean;
 }
 
 const COMPACT_JWS_RE =
@@ -102,12 +98,14 @@ function extractValidatedCompactJwt(raw: string | null): string | null {
 }
 
 export function extractOriginForwardedCredentials(
-  headers: Headers
+  headers: Headers,
+  merchantId?: string
 ): OriginForwardedCredentials {
   const rawCookie = headers.get('cookie');
   const pairs: string[] = [];
   let hasDraftCookie = false;
   let hasAuthCookie = false;
+  let hasOriginApiCookie = false;
 
   if (rawCookie && rawCookie.length <= 8_192) {
     for (const part of rawCookie.split(';')) {
@@ -123,15 +121,19 @@ export function extractOriginForwardedCredentials(
       } else if (isSupabaseAuthCookieName(name)) {
         hasAuthCookie = true;
         pairs.push(`${name}=${val}`);
+      } else if (isOriginApiCookieName(name, merchantId)) {
+        hasOriginApiCookie = true;
+        pairs.push(`${name}=${val}`);
       }
     }
   }
 
-  // Only forward syntactically valid 3-part compact JWS/JWT bearer tokens; origin Supabase
-  // middleware cryptographically verifies the JWT signature and expiry before trusting identity.
   const authorizationHeader = extractValidatedBearerJwtHeader(
     headers.get('authorization')
   );
+  const isCartProofBearer =
+    authorizationHeader !== null &&
+    /^Bearer\s+cp1\./i.test(authorizationHeader);
   const supabaseAuthTokenHeader = extractValidatedCompactJwt(
     headers.get('x-supabase-auth-token')
   );
@@ -143,8 +145,9 @@ export function extractOriginForwardedCredentials(
     hasDraftCookie,
     hasAuthSession:
       hasAuthCookie ||
-      authorizationHeader !== null ||
+      (authorizationHeader !== null && !isCartProofBearer) ||
       supabaseAuthTokenHeader !== null,
+    hasOriginApiCredential: hasOriginApiCookie || isCartProofBearer,
   };
 }
 
@@ -202,12 +205,9 @@ export function isQueryDependentOriginOverride(
     normPath === '/search' ||
     (segments.length === 1 &&
       Boolean(first) &&
-      first !== 'about' &&
-      first !== 'contact' &&
-      first !== 'faq' &&
-      first !== 'returns' &&
-      first !== 'shipping' &&
-      first !== 'warranty' &&
+      !['about', 'contact', 'faq', 'returns', 'shipping', 'warranty'].includes(
+        first
+      ) &&
       !first.startsWith('privacy') &&
       !first.startsWith('terms'))
   ) {

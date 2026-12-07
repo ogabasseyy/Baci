@@ -20,10 +20,32 @@ export async function bundleDispatchHarness(): Promise<string> {
             if (reqJson?.p_slug === 'disabled-custom') {
               return Response.json([{ custom_domain: 'disabled.example', edge_enabled: false }]);
             }
+            if (reqJson?.p_merchant_id === '33333333-3333-4333-8333-333333333333') {
+              return Response.json([{
+                custom_domain: 'renamed.example',
+                active_domains: ['renamed.example'],
+                edge_enabled: false,
+                merchant_slug: 'renamed-new',
+              }]);
+            }
             return Response.json([{ custom_domain: null, edge_enabled: true }]);
           }
-          if (u.hostname === 'orbit-gadgets.usebaci.com' || u.hostname === 'disabled-custom.usebaci.com') {
+          if (
+            u.hostname === 'orbit-gadgets.usebaci.com' ||
+            u.hostname === 'disabled-custom.usebaci.com' ||
+            u.hostname === 'renamed-new.usebaci.com'
+          ) {
             if (u.pathname === '/blog/origin-down') throw new Error('DNS timeout');
+            const resHeaders = new Headers({
+              'content-security-policy': "default-src *",
+            });
+            resHeaders.append('set-cookie', 'origin=1');
+            if (u.pathname === '/api/storefront/cart/bootstrap') {
+              resHeaders.append(
+                'set-cookie',
+                'baci-cart-${TEST_MERCHANT_ID}=cp1.boot.sig; Path=/; HttpOnly; SameSite=Lax'
+              );
+            }
             return Response.json(
               {
                 proxiedUrl: req.url,
@@ -31,15 +53,15 @@ export async function bundleDispatchHarness(): Promise<string> {
                 bodyText: req.method === 'POST' ? await req.text() : null,
                 cookie: req.headers.get('cookie'),
                 auth: req.headers.get('authorization'),
+                ...(req.headers.get('origin')
+                  ? { originHeader: req.headers.get('origin') }
+                  : {}),
                 proxyToken: req.headers.get('x-baci-edge-proxy-token'),
                 edgeVisitorIp: req.headers.get('x-baci-edge-visitor-ip'),
               },
               {
                 status: 200,
-                headers: {
-                  'content-security-policy': "default-src *",
-                  'set-cookie': 'origin=1',
-                },
+                headers: resHeaders,
               }
             );
           }

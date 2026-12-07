@@ -30,6 +30,15 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         customDomain: 'disabled.example',
         edgeSwitchedAt: null,
       },
+      'renamed.example': {
+        merchantId: '33333333-3333-4333-8333-333333333333',
+        merchantSlug: 'renamed-old',
+        scriptName: 'storefront_renamed_prod',
+        buildDigest: DIGEST,
+        claimedRoutes: ['/'],
+        customDomain: 'renamed.example',
+        edgeSwitchedAt: null,
+      },
     });
 
     const mf = new Miniflare({
@@ -268,6 +277,44 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(
         ((await disabledCustomRes.json()) as { proxiedUrl: string }).proxiedUrl
       ).toBe('https://disabled-custom.usebaci.com/products/x');
+
+      // Custom domain with stale merchantSlug after rename_merchant_slug proxies to resolvedMerchantSlug instead of 404
+      const renamedCustomRes = await mf.dispatchFetch(
+        'https://renamed.example/products/x',
+        { redirect: 'manual' }
+      );
+      expect(renamedCustomRes.status).toBe(200);
+      expect(
+        ((await renamedCustomRes.json()) as { proxiedUrl: string }).proxiedUrl
+      ).toBe('https://renamed-new.usebaci.com/products/x');
+
+      // Origin-rendered fallback pages on edge hosts can call relative /api/storefront/cart/bootstrap with CSRF + cart cookies
+      const cartBootstrapRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/api/storefront/cart/bootstrap',
+        {
+          method: 'POST',
+          headers: {
+            origin: 'https://orbit-gadgets.mybaci.store',
+            cookie: `__Host-csrf-token=csrf123; tracking=drop-me`,
+            'x-csrf-token': 'csrf123',
+            'content-type': 'application/json',
+          },
+          body: '{}',
+        }
+      );
+      expect(cartBootstrapRes.status).toBe(200);
+      expect(cartBootstrapRes.headers.get('cache-control')).toBe(
+        'private, no-store'
+      );
+      expect(cartBootstrapRes.headers.get('set-cookie')).toContain(
+        `baci-cart-${MERCHANT_ID}=cp1.boot.sig`
+      );
+      expect(await cartBootstrapRes.json()).toMatchObject({
+        proxiedUrl:
+          'https://orbit-gadgets.usebaci.com/api/storefront/cart/bootstrap',
+        cookie: '__Host-csrf-token=csrf123',
+        originHeader: 'https://orbit-gadgets.usebaci.com',
+      });
     } finally {
       await mf.dispose();
     }

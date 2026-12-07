@@ -250,8 +250,9 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       status: 'success',
     });
 
-    // Preserves content-addressed WfP script (never DELETEs a potentially live script) and logs janitor marker when routing activation fails
+    // Preserves content-addressed WfP script (never DELETEs a potentially live script), invokes rollbackAfterAuditFailure, and logs janitor marker when routing activation fails
     const methodsSeen: string[] = [];
+    const routingRollbackSpy = vi.fn(async () => {});
     await expect(
       deployStorefrontWorkerToWfp({
         accountId: ACCOUNT_ID,
@@ -271,9 +272,11 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         afterUploadBeforeAudit: async () => {
           throw new Error('R2 routing write failed');
         },
+        rollbackAfterAuditFailure: routingRollbackSpy,
       })
     ).rejects.toThrow('WFP_ROUTING_WRITE_FAILED');
     expect(methodsSeen).toEqual(['PUT']);
+    expect(routingRollbackSpy).toHaveBeenCalledTimes(1);
     expect(auditRows[auditRows.length - 1]).toMatchObject({
       status: 'failure',
       changes: expect.objectContaining({

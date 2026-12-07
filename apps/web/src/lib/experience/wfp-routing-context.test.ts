@@ -222,5 +222,73 @@ describe('resolveAndVerifyBrokerRoutingContext', () => {
         supabase: bypassedRlsSupabase,
       })
     ).rejects.toThrow('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
+
+    // Unpublished store (0 rows from resolve_storefront_edge_routing) resolves active custom domains from RLS-scoped public.domains
+    const unpublishedStoreSupabase = {
+      from: (table: string) => {
+        if (table === 'merchants') {
+          const q = {
+            select: () => q,
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { id: MERCHANT_A, slug: 'orbit', user_id: MERCHANT_A },
+                error: null,
+              }),
+            }),
+          };
+          return q;
+        }
+        if (table === 'domains') {
+          return {
+            select: () => ({
+              eq: async () => ({
+                data: [
+                  {
+                    domain: 'secondary.orbit.example',
+                    status: 'active',
+                    domain_type: 'purchased',
+                    is_primary: false,
+                    edge_switched_at: null,
+                  },
+                  {
+                    domain: 'orbit.example',
+                    status: 'active',
+                    domain_type: 'custom',
+                    is_primary: true,
+                    edge_switched_at: '2026-12-10T00:00:00Z',
+                  },
+                  {
+                    domain: 'pending.orbit.example',
+                    status: 'pending',
+                    domain_type: 'custom',
+                    is_primary: false,
+                    edge_switched_at: null,
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          };
+        }
+        throw new Error(`Unexpected table ${table}`);
+      },
+      rpc: async () => ({ data: [], error: null }),
+    } as never as SupabaseClient;
+
+    const prePublishCtx = await resolveAndVerifyBrokerRoutingContext({
+      slugKey: 'routing/slugs/orbit.json',
+      actorUserId: MERCHANT_A,
+      merchantId: MERCHANT_A,
+      merchantSlug: 'orbit',
+      requestedDomain: undefined,
+      requestedSwitchedAt: undefined,
+      getR2Object: async () => null,
+      supabase: unpublishedStoreSupabase,
+    });
+    expect(prePublishCtx.effectiveDomain).toBe('orbit.example');
+    expect(prePublishCtx.effectiveDomains).toEqual([
+      'orbit.example',
+      'secondary.orbit.example',
+    ]);
   });
 });

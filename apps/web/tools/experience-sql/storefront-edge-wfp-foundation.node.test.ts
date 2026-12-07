@@ -119,17 +119,35 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
       client.release();
     }
 
-    // 1b. Renaming merchants.slug atomically disables custom_storefront_edge_enabled until re-promoted
+    // 1b. Renaming merchants.slug atomically disables custom_storefront_edge_enabled until re-promoted,
+    // while p_merchant_id lookup still resolves the new merchant_slug for retained custom-domain descriptors
     await f.pool.query(
       `UPDATE public.merchants SET slug = 'orbit-renamed' WHERE id = $1`,
       [merchantId]
     );
     const renamedCheck = await f.pool.query(
-      `SELECT custom_domain, edge_enabled FROM public.resolve_storefront_edge_routing('orbit-renamed')`
+      `SELECT custom_domain, edge_enabled, merchant_slug FROM public.resolve_storefront_edge_routing('orbit-renamed')`
     );
     assert.equal(renamedCheck.rows.length, 1);
     assert.equal(renamedCheck.rows[0].edge_enabled, false);
     assert.equal(renamedCheck.rows[0].custom_domain, 'orbit.example');
+    assert.equal(renamedCheck.rows[0].merchant_slug, 'orbit-renamed');
+
+    const byMerchantIdFromStaleSlug = await f.pool.query(
+      `SELECT custom_domain, edge_enabled, merchant_slug, active_domains
+         FROM public.resolve_storefront_edge_routing('orbit-gadgets', $1)`,
+      [merchantId]
+    );
+    assert.equal(byMerchantIdFromStaleSlug.rows.length, 1);
+    assert.equal(byMerchantIdFromStaleSlug.rows[0].edge_enabled, false);
+    assert.equal(
+      byMerchantIdFromStaleSlug.rows[0].merchant_slug,
+      'orbit-renamed'
+    );
+    assert.equal(
+      byMerchantIdFromStaleSlug.rows[0].custom_domain,
+      'orbit.example'
+    );
 
     // 2. storefront_worker_* audit_logs rows block forged non-owner INSERTs and are strictly append-only (UPDATE and DELETE rejected)
     await assert.rejects(

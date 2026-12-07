@@ -71,6 +71,8 @@ describe('r2-static-assets', () => {
       false
     );
     expect(getRes.status).toBe(200);
+    expect(getRes.headers.get('access-control-allow-origin')).toBe('*');
+    expect(getRes.headers.get('access-control-allow-credentials')).toBeNull();
     expect(getRes.headers.get('cache-control')).toBe(
       'public, max-age=31536000, immutable'
     );
@@ -90,6 +92,7 @@ describe('r2-static-assets', () => {
       true
     );
     expect(headPreview.status).toBe(200);
+    expect(headPreview.headers.get('access-control-allow-origin')).toBe('*');
     expect(headPreview.headers.get('content-length')).toBe('42');
     expect(headPreview.headers.get('cache-control')).toBe('private, no-store');
     expect(headPreview.headers.get('x-robots-tag')).toBe('noindex, nofollow');

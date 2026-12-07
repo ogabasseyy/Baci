@@ -1,9 +1,79 @@
+import { createHash } from 'node:crypto';
+
+export const DEFAULT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
+
+export interface WfpTenantDescriptorPayload {
+  merchantId: string;
+  merchantSlug: string;
+  mode?: 'composable' | 'full-code';
+  scriptName: string;
+  buildDigest: string;
+  claimedRoutes: readonly string[];
+  customDomain?: string | null;
+  frameAncestorOrigins?: readonly string[];
+  cspAllowlist?: {
+    scriptOrigins: readonly string[];
+    connectOrigins: readonly string[];
+    imgOrigins: readonly string[];
+  };
+  edgeSwitchedAt?: string | null;
+  previewExpiresAt?: string | null;
+}
+
+export interface WfpLifecycleBrokerDeps {
+  accountId: string;
+  previewToken?: string;
+  prodToken?: string;
+  previewDomain?: string;
+  isolatedStoreDomain?: string;
+  fetchImpl?: typeof fetch;
+  putR2Object: (
+    key: string,
+    bytes: Uint8Array,
+    contentType: string
+  ) => Promise<void>;
+  getR2Object?: (key: string) => Promise<Uint8Array | null>;
+  deleteR2Object?: (key: string) => Promise<void>;
+}
+
+export function buildVersionedPreviewHostLabel(
+  merchantSlug: string,
+  buildDigest: string
+): string {
+  const prefix = buildDigest.slice(0, 12).toLowerCase();
+  if (merchantSlug.length <= 49) return `${merchantSlug}--${prefix}`;
+  const slugHash = createHash('sha256')
+    .update(merchantSlug)
+    .digest('hex')
+    .slice(0, 8);
+  const head = merchantSlug.slice(0, 39).replace(/-+$/, '') || 'store';
+  return `${head}-${slugHash}--${prefix}`;
+}
+
+export function buildPreviewKeysToRetire(
+  merchantId: string,
+  merchantSlug: string,
+  previewBuildDigests?: readonly string[]
+): string[] {
+  return (previewBuildDigests ?? [])
+    .filter((d) => /^[a-f0-9]{64}$/i.test(d))
+    .flatMap((d) => {
+      const clean = d.toLowerCase();
+      const label = buildVersionedPreviewHostLabel(merchantSlug, clean);
+      return [
+        `routing/previews/hosts/${label}.json`,
+        `releases/${merchantId.toLowerCase()}/previews/${clean}/catalog.json`,
+      ];
+    });
+}
+
 export async function retirePublishedRoutingDescriptors(options: {
   slugKey: string;
   actorUserId: string;
   merchantId: string;
   merchantSlug: string;
   domainsToRetire: readonly string[];
+  previewKeysToRetire?: readonly string[];
   deleteR2Object: (key: string) => Promise<void>;
   insertAuditRow: (row: Record<string, unknown>) => PromiseLike<{
     error: unknown;
@@ -25,12 +95,16 @@ export async function retirePublishedRoutingDescriptors(options: {
       ...(errorMessage ? { error_message: errorMessage } : {}),
     });
 
-  // Delete custom-domain descriptors BEFORE slug descriptor so `slugKey` stays discoverable on retry.
+  // Delete custom-domain and preview descriptors BEFORE slug descriptor so `slugKey` stays discoverable on retry.
   try {
     for (const dom of options.domainsToRetire) {
       const domainKey = `routing/domains/${dom}.json`;
       await options.deleteR2Object(domainKey);
       retiredKeys.push(domainKey);
+    }
+    for (const previewKey of options.previewKeysToRetire ?? []) {
+      await options.deleteR2Object(previewKey);
+      retiredKeys.push(previewKey);
     }
     await options.deleteR2Object(options.slugKey);
     retiredKeys.push(options.slugKey);

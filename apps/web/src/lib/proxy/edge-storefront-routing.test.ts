@@ -274,7 +274,23 @@ describe('edge-storefront-routing', () => {
     expect(recovered.edgeEnabled).toBe(true);
     expect(rpc).toHaveBeenCalledTimes(2);
 
-    // Domain removed before an outage after TTL expiry never reuses the expired cached customDomain
+    // Positive edgeEnabled=true entries expire after 5s (matching publication-gate) so rollback stops 307-bouncing within 5s
+    rpc.mockResolvedValueOnce({
+      data: [
+        {
+          edge_enabled: false,
+          custom_domain: 'orbit.example',
+          edge_switched_at: null,
+        },
+      ],
+      error: null,
+    });
+    vi.advanceTimersByTime(5_001);
+    const switchedOff = await getEdgeStorefrontRoutingForSlug('orbit');
+    expect(switchedOff.edgeEnabled).toBe(false);
+    expect(rpc).toHaveBeenCalledTimes(3);
+
+    // Domain removed before an outage after 60s disabled-TTL expiry never reuses the expired cached customDomain
     rpc.mockResolvedValueOnce({ data: null, error: { message: 'outage' } });
     vi.advanceTimersByTime(60_001);
     const afterExpiryOutage = await getEdgeStorefrontRoutingForSlug('orbit');

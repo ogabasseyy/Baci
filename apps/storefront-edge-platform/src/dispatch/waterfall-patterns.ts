@@ -22,10 +22,23 @@ export const ROW4_COMMERCE_SEGMENTS = new Set([
 ]);
 
 export const ROW6_API_METHODS: Readonly<Record<string, readonly string[]>> = {
+  '/api/csrf': ['GET', 'HEAD', 'OPTIONS'],
   '/api/forms/submit': ['POST', 'OPTIONS'],
   '/api/newsletter/subscribe': ['POST', 'DELETE', 'OPTIONS'],
   '/api/platform/events': ['POST', 'OPTIONS'],
   '/api/events': ['POST', 'OPTIONS'],
+  '/api/storefront/cart': ['GET', 'HEAD', 'POST', 'OPTIONS'],
+  '/api/storefront/cart/account': ['GET', 'HEAD', 'POST', 'OPTIONS'],
+  '/api/storefront/cart/bootstrap': ['POST', 'OPTIONS'],
+  '/api/storefront/cart/checkout': ['POST', 'OPTIONS'],
+  '/api/storefront/cart/checkout/reconcile': ['POST', 'OPTIONS'],
+  '/api/storefront/cart/commands': ['POST', 'OPTIONS'],
+  '/api/storefront/cart/continuity': ['GET', 'HEAD', 'OPTIONS'],
+  '/api/storefront/cart/handoff': ['GET', 'HEAD', 'POST', 'OPTIONS'],
+  '/api/storefront/cart/handoff/redeem': ['POST', 'OPTIONS'],
+  '/api/storefront/cart/legacy': ['POST', 'OPTIONS'],
+  '/api/storefront/cart/realtime': ['GET', 'HEAD', 'OPTIONS'],
+  '/api/storefront/cart/session/revoke': ['POST', 'OPTIONS'],
   '/api/storefront/product-requests': ['POST', 'OPTIONS'],
   '/api/storefront/social-proof': ['GET', 'HEAD', 'OPTIONS'],
 };

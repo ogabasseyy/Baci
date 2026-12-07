@@ -26,6 +26,34 @@ describe('request-overrides (frozen inventory request & query parity)', () => {
     expect(creds.cookieHeader).toBe(
       'sb-proj-auth-token=jwt123; __prerender_bypass=draft1'
     );
+
+    const merchantId = '11111111-1111-4111-8111-111111111111';
+    const cartAndCsrfCreds = extractOriginForwardedCredentials(
+      new Headers({
+        cookie: `__Host-csrf-token=csrf1; baci-cart-${merchantId}=cp1.pay.sig; baci-cart-hint-${merchantId}=1; baci-cart-99999999-9999-4999-8999-999999999999=other`,
+        authorization: 'Bearer cp1.devicePayload.deviceSignature',
+      }),
+      merchantId
+    );
+    expect(cartAndCsrfCreds.hasAuthSession).toBe(false);
+    expect(cartAndCsrfCreds.hasDraftCookie).toBe(false);
+    expect(cartAndCsrfCreds.hasOriginApiCredential).toBe(true);
+    expect(cartAndCsrfCreds.authorizationHeader).toBe(
+      'Bearer cp1.devicePayload.deviceSignature'
+    );
+    expect(cartAndCsrfCreds.cookieHeader).toBe(
+      `__Host-csrf-token=csrf1; baci-cart-${merchantId}=cp1.pay.sig; baci-cart-hint-${merchantId}=1`
+    );
+    expect(
+      shouldOverrideUserWorkerToOrigin({
+        method: 'GET',
+        normPath: '/',
+        segments: [],
+        headers: new Headers(),
+        isPreview: false,
+        credentials: cartAndCsrfCreds,
+      })
+    ).toBe(false);
   });
 
   it('overrides User Worker for router-data, auth hints, Accept: text/markdown, and localized /blog/:postSlug', () => {

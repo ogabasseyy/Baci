@@ -18,6 +18,45 @@ export interface ValidatedDeclaredAsset {
   baseMime: string;
 }
 
+export interface WfpWorkerUploadMetadata {
+  readonly main_module: 'worker.mjs';
+  readonly compatibility_date: '2026-07-29';
+  readonly compatibility_flags: readonly [];
+  readonly bindings: readonly [];
+  readonly limits: {
+    readonly cpu_ms: 50;
+    readonly subrequests: 8;
+  };
+  readonly tags: readonly string[];
+}
+
+export function buildZeroBindingWfpMetadata(
+  merchantId: string,
+  buildDigest: string
+): WfpWorkerUploadMetadata {
+  const metadata: WfpWorkerUploadMetadata = Object.freeze({
+    main_module: 'worker.mjs',
+    compatibility_date: '2026-07-29',
+    compatibility_flags: Object.freeze([] as const),
+    bindings: Object.freeze([] as const),
+    limits: Object.freeze({ cpu_ms: 50, subrequests: 8 }),
+    tags: Object.freeze([
+      `merchant:${merchantId.toLowerCase()}`,
+      `digest:${buildDigest.toLowerCase().slice(0, 16)}`,
+    ]),
+  });
+
+  if (
+    !Array.isArray(metadata.bindings) ||
+    metadata.bindings.length !== 0 ||
+    'keep_bindings' in metadata ||
+    metadata.compatibility_flags.length !== 0
+  ) {
+    throw new Error('WFP_NON_ZERO_BINDINGS_FORBIDDEN');
+  }
+  return metadata;
+}
+
 export function validateDeclaredReleaseAssets(
   declaredAssets:
     | readonly {

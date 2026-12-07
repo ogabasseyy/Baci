@@ -161,6 +161,7 @@ export function applyGovernedOriginResponseHeaders(
   originResponse: Response,
   options: {
     cspHeader: string;
+    merchantId?: string;
     merchantSlug: string;
     platformRootDomain: string;
     isolatedStoreDomain: string;
@@ -172,7 +173,10 @@ export function applyGovernedOriginResponseHeaders(
 ): Response {
   const preservedSetCookies = options.isPreview
     ? []
-    : extractAllowedOriginSetCookies(originResponse.headers);
+    : extractAllowedOriginSetCookies(
+        originResponse.headers,
+        options.merchantId
+      );
   const attachOriginCookies = (governed: Response): Response => {
     if (preservedSetCookies.length > 0) {
       for (const sc of preservedSetCookies) {

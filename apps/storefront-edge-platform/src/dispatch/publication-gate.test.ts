@@ -157,6 +157,31 @@ describe('verifyProductionEdgeServingState', () => {
         signal: new AbortController().signal,
       })
     ).toEqual({ state: 'unpublished' });
+
+    // Custom domain whose R2 descriptor still carries the pre-rename slug resolves by p_merchant_id and returns resolvedMerchantSlug
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      Response.json([
+        {
+          custom_domain: 'orbit.example',
+          active_domains: ['orbit.example'],
+          edge_enabled: false,
+          merchant_slug: 'orbit-renamed',
+        },
+      ])
+    );
+    expect(
+      await verifyProductionEdgeServingState({
+        supabaseUrl: 'https://example.supabase.co',
+        supabaseAnonKey: 'anon-key',
+        tenant: TENANT,
+        lookup: { hostKind: 'custom-domain', hostname: 'orbit.example' },
+        signal: new AbortController().signal,
+      })
+    ).toEqual({
+      state: 'disabled',
+      activeCustomDomain: 'orbit.example',
+      resolvedMerchantSlug: 'orbit-renamed',
+    });
   });
 
   it('enforces the 5s serving-state TTL in code even if Cache API retains expired entries across unpublish', async () => {

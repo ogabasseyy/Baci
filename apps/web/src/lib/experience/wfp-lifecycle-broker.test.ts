@@ -242,15 +242,18 @@ describe('createWfpExperienceBroker', () => {
       'storefront_worker_prod_deploy',
     ]);
 
-    // Unpublish retires both slug and custom-domain R2 descriptors even while custom domain remains configured in Supabase
+    // Unpublish retires slug, custom-domain, and optional preview R2 descriptors even while custom domain remains configured in Supabase
     const unpublished = await broker.unpublishProductionRelease({
       actorUserId: ACTOR_ID,
       merchantId: MERCHANT_ID,
       merchantSlug: 'orbit-gadgets',
+      previewBuildDigests: [release.buildDigest],
       supabase: mockSupabase,
     });
     expect(unpublished.retiredKeys).toEqual([
       'routing/domains/orbit-next.example.json',
+      `routing/previews/hosts/${buildVersionedPreviewHostLabel('orbit-gadgets', release.buildDigest)}.json`,
+      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/catalog.json`,
       'routing/slugs/orbit-gadgets.json',
     ]);
     expect(r2Objects.has('routing/slugs/orbit-gadgets.json')).toBe(false);

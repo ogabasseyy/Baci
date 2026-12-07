@@ -166,24 +166,81 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
       string,
       unknown
     > | null;
-    const rawRpcDom =
-      typeof row?.custom_domain === 'string'
-        ? row.custom_domain.trim().toLowerCase()
-        : '';
-    rpcDom = rawRpcDom || null;
-    const rawRpcActive = Array.isArray(row?.active_domains)
-      ? row.active_domains
-          .filter((x): x is string => typeof x === 'string')
-          .map((x) => x.trim().toLowerCase())
-          .filter(Boolean)
-      : [];
-    rpcDomains = Array.from(
-      new Set([...(rpcDom ? [rpcDom] : []), ...rawRpcActive])
-    );
-    if (!rpcDom && rpcDomains.length > 0) {
-      rpcDom = rpcDomains[0] ?? null;
+    if (row) {
+      const rawRpcDom =
+        typeof row.custom_domain === 'string'
+          ? row.custom_domain.trim().toLowerCase()
+          : '';
+      rpcDom = rawRpcDom || null;
+      const rawRpcActive = Array.isArray(row.active_domains)
+        ? row.active_domains
+            .filter((x): x is string => typeof x === 'string')
+            .map((x) => x.trim().toLowerCase())
+            .filter(Boolean)
+        : [];
+      rpcDomains = Array.from(
+        new Set([...(rpcDom ? [rpcDom] : []), ...rawRpcActive])
+      );
+      if (!rpcDom && rpcDomains.length > 0) {
+        rpcDom = rpcDomains[0] ?? null;
+      }
+      rpcSwitchedAt = normalizeBrokerIsoTimestamp(row.edge_switched_at);
+    } else if (typeof options.supabase.from === 'function') {
+      // Unpublished stores return 0 rows from `resolve_storefront_edge_routing`; query
+      // `public.domains` under the authenticated merchant owner's RLS session so
+      // promote-before-publish flows still activate custom-domain descriptors.
+      let domainsTable:
+        | {
+            select?: (cols: string) => {
+              eq: (
+                col: string,
+                val: string
+              ) => PromiseLike<{ data: unknown; error: unknown }>;
+            };
+          }
+        | undefined;
+      try {
+        domainsTable = options.supabase.from(
+          'domains'
+        ) as unknown as typeof domainsTable;
+      } catch {
+        domainsTable = undefined;
+      }
+      if (typeof domainsTable?.select === 'function') {
+        const domRes = await domainsTable
+          .select('domain, status, domain_type, is_primary, edge_switched_at')
+          .eq('merchant_id', options.merchantId);
+        if (domRes.error) throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
+        const eligible = (Array.isArray(domRes.data) ? domRes.data : [])
+          .filter((r): r is Record<string, unknown> =>
+            Boolean(r && typeof r === 'object')
+          )
+          .filter(
+            (r) =>
+              r.status === 'active' &&
+              (r.domain_type === 'custom' || r.domain_type === 'purchased') &&
+              typeof r.domain === 'string' &&
+              r.domain.trim().length > 0
+          )
+          .sort((a, b) => {
+            const primDiff =
+              (b.is_primary === true ? 1 : 0) - (a.is_primary === true ? 1 : 0);
+            return primDiff !== 0
+              ? primDiff
+              : String(a.domain)
+                  .trim()
+                  .toLowerCase()
+                  .localeCompare(String(b.domain).trim().toLowerCase());
+          });
+        rpcDomains = Array.from(
+          new Set(eligible.map((r) => String(r.domain).trim().toLowerCase()))
+        );
+        rpcDom = rpcDomains[0] ?? null;
+        rpcSwitchedAt = normalizeBrokerIsoTimestamp(
+          eligible[0]?.edge_switched_at
+        );
+      }
     }
-    rpcSwitchedAt = normalizeBrokerIsoTimestamp(row?.edge_switched_at);
   } else if (!r2Ctx) {
     throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_UNAVAILABLE');
   }

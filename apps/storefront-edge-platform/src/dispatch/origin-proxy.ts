@@ -103,7 +103,36 @@ export async function proxyPlatformOriginRequest(
   fwdHeaders.delete('host');
   fwdHeaders.delete('cookie');
   fwdHeaders.delete('authorization');
+  fwdHeaders.delete('proxy-authorization');
   fwdHeaders.delete('x-supabase-auth-token');
+  // Translate same-origin `Origin`/`Referer` headers to the upstream `<slug>.<platformRoot>`
+  // origin so origin CSRF & cart same-origin guards (`resolveVerifiedCartCorsOrigin`) succeed
+  // while leaving any cross-origin `Origin !== url.origin` untouched to fail closed (`403`).
+  const rawOrigin = request.headers.get('origin');
+  if (rawOrigin) {
+    try {
+      const parsedOrigin = new URL(rawOrigin.trim());
+      if (parsedOrigin.origin.toLowerCase() === url.origin.toLowerCase()) {
+        fwdHeaders.set('origin', targetUrl.origin);
+      }
+    } catch {
+      // Leave malformed Origin untouched so origin rejects it fail-closed.
+    }
+  }
+  const rawReferer = request.headers.get('referer');
+  if (rawReferer) {
+    try {
+      const parsedRef = new URL(rawReferer.trim());
+      if (parsedRef.origin.toLowerCase() === url.origin.toLowerCase()) {
+        fwdHeaders.set(
+          'referer',
+          `${targetUrl.origin}${parsedRef.pathname}${parsedRef.search}`
+        );
+      }
+    } catch {
+      // Leave malformed Referer untouched.
+    }
+  }
   if (forwardedCredentials?.cookieHeader) {
     fwdHeaders.set('cookie', forwardedCredentials.cookieHeader);
   }
@@ -141,6 +170,7 @@ export async function proxyPlatformOriginRequest(
     );
     const governed = applyGovernedOriginResponseHeaders(originRes, {
       cspHeader,
+      merchantId: tenant.merchantId,
       merchantSlug: tenant.merchantSlug,
       platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
       isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
@@ -151,7 +181,8 @@ export async function proxyPlatformOriginRequest(
     });
     if (
       forwardedCredentials?.hasDraftCookie ||
-      forwardedCredentials?.hasAuthSession
+      forwardedCredentials?.hasAuthSession ||
+      forwardedCredentials?.hasOriginApiCredential
     ) {
       governed.headers.set('cache-control', 'private, no-store');
     }

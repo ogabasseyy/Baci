@@ -7,12 +7,17 @@ export type EdgeServingAuthorityResult =
   | { state: 'active' }
   | { state: 'unpublished' }
   | { state: 'unavailable' }
-  | { state: 'disabled'; activeCustomDomain: string | null };
+  | {
+      state: 'disabled';
+      activeCustomDomain: string | null;
+      resolvedMerchantSlug?: string | null;
+    };
 
 interface RoutingRpcRow {
   custom_domain?: unknown;
   edge_enabled?: unknown;
   active_domains?: unknown;
+  merchant_slug?: unknown;
 }
 
 export const EDGE_SERVING_CACHE_TTL_SECONDS = 5;
@@ -44,7 +49,7 @@ export async function verifyProductionEdgeServingState(options: {
       ? (caches as CacheStorage & { default?: Cache }).default
       : undefined;
   const cacheReq = new Request(
-    `https://cache.baci.internal/edge-serving/${encodeURIComponent(tenant.merchantSlug)}`,
+    `https://cache.baci.internal/edge-serving/${encodeURIComponent(tenant.merchantId)}/${encodeURIComponent(tenant.merchantSlug)}`,
     { method: 'GET' }
   );
 
@@ -84,7 +89,10 @@ export async function verifyProductionEdgeServingState(options: {
           apikey: supabaseAnonKey,
           authorization: `Bearer ${supabaseAnonKey}`,
         },
-        body: JSON.stringify({ p_slug: tenant.merchantSlug }),
+        body: JSON.stringify({
+          p_slug: tenant.merchantSlug,
+          p_merchant_id: tenant.merchantId,
+        }),
         signal,
       });
       if (!res.ok) {
@@ -121,6 +129,10 @@ export async function verifyProductionEdgeServingState(options: {
     typeof row.custom_domain === 'string' && row.custom_domain.trim().length > 0
       ? row.custom_domain.trim().toLowerCase()
       : null;
+  const resolvedMerchantSlug =
+    typeof row.merchant_slug === 'string' && row.merchant_slug.trim().length > 0
+      ? row.merchant_slug.trim().toLowerCase()
+      : null;
   const activeDomains = Array.isArray(row.active_domains)
     ? row.active_domains
         .filter(
@@ -136,7 +148,14 @@ export async function verifyProductionEdgeServingState(options: {
   ) {
     return { state: 'unpublished' };
   }
-  return row.edge_enabled === true
+  const slugChangedSinceRelease =
+    resolvedMerchantSlug !== null &&
+    resolvedMerchantSlug !== tenant.merchantSlug;
+  return row.edge_enabled === true && !slugChangedSinceRelease
     ? { state: 'active' }
-    : { state: 'disabled', activeCustomDomain };
+    : {
+        state: 'disabled',
+        activeCustomDomain,
+        ...(resolvedMerchantSlug ? { resolvedMerchantSlug } : {}),
+      };
 }

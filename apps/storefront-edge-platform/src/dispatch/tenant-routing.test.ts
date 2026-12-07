@@ -124,5 +124,31 @@ describe('tenant-routing', () => {
       { hostKind: 'custom-domain', hostname: 'shop.orbit.example' }
     );
     expect(manifestCustom?.customDomain).toBe('shop.orbit.example');
+
+    // Preview TTL rejects expired preview descriptors and malformed previewExpiresAt timestamps
+    expect(
+      validateTenantEdgeDescriptor({
+        merchantId: '11111111-1111-4111-8111-111111111111',
+        merchantSlug: 'orbit-gadgets',
+        scriptName: 'storefront_orbit_1',
+        buildDigest: 'a'.repeat(64),
+        previewExpiresAt: 'not-a-timestamp',
+      })
+    ).toBeNull();
+    const expiredPreview = validateTenantEdgeDescriptor({
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantSlug: 'orbit-gadgets',
+      scriptName: 'storefront_orbit_1',
+      buildDigest: 'a'.repeat(64),
+      previewExpiresAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    expect(
+      await verifyDescriptorMatchesHost(expiredPreview, {
+        hostKind: 'preview',
+        slug: 'orbit-gadgets',
+        previewBuildPrefix: 'a'.repeat(12),
+        previewHostLabel: `orbit-gadgets--${'a'.repeat(12)}`,
+      })
+    ).toBeNull();
   });
 });

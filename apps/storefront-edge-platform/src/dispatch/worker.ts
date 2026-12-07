@@ -94,14 +94,21 @@ export default {
     if (serving.state === 'unavailable')
       return terminalResponse(502, isPreview);
 
+    const effectiveTenant =
+      serving.state === 'disabled' &&
+      serving.resolvedMerchantSlug &&
+      serving.resolvedMerchantSlug !== tenant.merchantSlug
+        ? { ...tenant, merchantSlug: serving.resolvedMerchantSlug }
+        : tenant;
+
     const cspHeader = buildEdgeStorefrontCsp({
-      merchantSlug: tenant.merchantSlug,
-      mode: tenant.mode,
+      merchantSlug: effectiveTenant.merchantSlug,
+      mode: effectiveTenant.mode,
       platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
       isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
       requestOrigin: url.origin,
-      cspAllowlist: tenant.cspAllowlist,
-      frameAncestorOrigins: tenant.frameAncestorOrigins,
+      cspAllowlist: effectiveTenant.cspAllowlist,
+      frameAncestorOrigins: effectiveTenant.frameAncestorOrigins,
     });
 
     const decision = classifyDispatchWaterfall({
@@ -118,10 +125,9 @@ export default {
         ? '/'
         : url.pathname.replace(/\/{2,}/g, '/').replace(/\/$/, '') || '/';
     const pathSegments = normPath === '/' ? [] : normPath.slice(1).split('/');
-    const forwardedCredentials =
-      !isPreview && (request.method === 'GET' || request.method === 'HEAD')
-        ? extractOriginForwardedCredentials(request.headers)
-        : null;
+    const forwardedCredentials = !isPreview
+      ? extractOriginForwardedCredentials(request.headers, tenant.merchantId)
+      : null;
     const overrideToOrigin =
       forwardedCredentials !== null &&
       shouldOverrideUserWorkerToOrigin({
@@ -137,8 +143,8 @@ export default {
       if (hostParsed.hostKind === 'custom-domain') {
         if (decision.action === 'redirect-platform') {
           return buildPlatformRedirectResponse(
-            `https://${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${decision.targetPath}${url.search}`,
-            tenant.edgeSwitchedAtMs
+            `https://${effectiveTenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${decision.targetPath}${url.search}`,
+            effectiveTenant.edgeSwitchedAtMs
           );
         }
         if (decision.action === 'terminal' && decision.status === 405) {
@@ -147,7 +153,7 @@ export default {
         return proxyPlatformOriginRequest(
           request,
           url,
-          tenant,
+          effectiveTenant,
           env,
           cspHeader,
           false,
@@ -156,7 +162,7 @@ export default {
       }
       const fallbackHost =
         serving.activeCustomDomain ??
-        `${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}`;
+        `${effectiveTenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}`;
       return new Response(null, {
         status: 307,
         headers: {

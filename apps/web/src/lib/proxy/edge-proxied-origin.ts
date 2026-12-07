@@ -4,10 +4,23 @@ import { hasVerifiedEdgeProxyToken } from './edge-proxy-auth';
 import { extractSubdomain, RESERVED_SUBDOMAINS, ROOT_DOMAIN } from './host';
 
 export const EDGE_PROXIED_ROW6_API_PATHS: ReadonlySet<string> = new Set([
+  '/api/csrf',
   '/api/forms/submit',
   '/api/newsletter/subscribe',
   '/api/platform/events',
   '/api/events',
+  '/api/storefront/cart',
+  '/api/storefront/cart/account',
+  '/api/storefront/cart/bootstrap',
+  '/api/storefront/cart/checkout',
+  '/api/storefront/cart/checkout/reconcile',
+  '/api/storefront/cart/commands',
+  '/api/storefront/cart/continuity',
+  '/api/storefront/cart/handoff',
+  '/api/storefront/cart/handoff/redeem',
+  '/api/storefront/cart/legacy',
+  '/api/storefront/cart/realtime',
+  '/api/storefront/cart/session/revoke',
   '/api/storefront/product-requests',
   '/api/storefront/social-proof',
 ]);

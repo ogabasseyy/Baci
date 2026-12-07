@@ -41,19 +41,19 @@ describe('getEnabledPaymentMethods', () => {
     expect(getEnabledPaymentMethods(undefined)).toEqual(['paystack']);
   });
 
-  it('includes Klump only when the merchant has explicitly enabled it', () => {
-    const methods = getEnabledPaymentMethods({
+  it('never advertises retired Klump even if saved settings enable it', () => {
+    const settings = normalizePaymentSettings({
       paystack_enabled: true,
-      korapay_enabled: false,
-      juicyway_enabled: false,
-      pay_on_delivery_enabled: false,
-      credpal_enabled: false,
-      credit_direct_enabled: false,
       klump_enabled: true,
-      wallet_paystack_dva_enabled: false,
-    } as never);
+      credit_direct_enabled: true,
+    });
 
-    expect(methods).toEqual(['paystack', 'klump']);
+    expect(settings.klump_enabled).toBe(false);
+    expect(getEnabledPaymentMethods(settings)).not.toContain('klump');
+    expect(getEnabledPaymentMethods(settings)).toEqual([
+      'paystack',
+      'credit_direct',
+    ]);
   });
 });
 
@@ -193,6 +193,7 @@ describe('merchant payment settings query', () => {
       data: {
         klump_enabled: true,
         paystack_enabled: false,
+        paystack_subaccount_configured: true,
         vat_rate: '7.5',
         vat_registration_status: 'registered',
       },
@@ -201,8 +202,9 @@ describe('merchant payment settings query', () => {
     (supabase.rpc as jest.Mock).mockReturnValue({ single });
 
     await expect(fetchMerchantPaymentSettings()).resolves.toMatchObject({
-      klump_enabled: true,
+      klump_enabled: false,
       paystack_enabled: false,
+      paystack_subaccount_configured: true,
       vat_rate: 7.5,
       vat_registration_status: 'registered',
     });

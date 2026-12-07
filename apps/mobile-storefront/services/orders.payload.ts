@@ -26,6 +26,9 @@ export function buildOrderPayload({
     request.invoice_due_days !== undefined
       ? { invoice_due_days: request.invoice_due_days }
       : {}),
+    ...(request.payment_method === 'payforme' && request.pay_for_me
+      ? { pay_for_me: request.pay_for_me }
+      : {}),
     items: request.items.map((item) => ({
       id: item.id,
       ...(item.cart_line_id ? { cart_line_id: item.cart_line_id } : {}),

@@ -1,3 +1,7 @@
+import {
+  buildPayForMeUrl,
+  isReservedPlatformStorefrontHost,
+} from '@baci/shared';
 import { cookies } from 'next/headers';
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { getQuizPhaseEnv, getQuizProductionApprovedEnv } from '@/env';
@@ -34,6 +38,11 @@ import { OrderConditionUnavailableError } from '@/lib/checkout/order-condition-p
 import { conditionOfferUnavailableResponse } from '@/lib/checkout/order-condition-response';
 import type { OrderIdempotencyPayloadInput } from '@/lib/checkout/order-idempotency';
 import { computeOrderNegotiationDiscount } from '@/lib/checkout/order-negotiation-discount';
+import {
+  PayForMeLinkPersistenceError,
+  type PersistedPayForMeLink,
+  persistPayForMeLink,
+} from '@/lib/checkout/persist-pay-for-me-link';
 import { persistReplayedDeliveryMetadata } from '@/lib/checkout/persist-replayed-delivery-metadata';
 import { prepareCheckoutQuoteDestination } from '@/lib/checkout/prepare-checkout-quote-destination';
 import { prepareLoyaltyCheckout } from '@/lib/checkout/prepare-loyalty-checkout';
@@ -520,6 +529,7 @@ export async function POST(request: NextRequest) {
       notes,
       billing_company_name,
       invoice_due_days,
+      pay_for_me,
       delivery_method,
       airport_type,
       // Ad tracking data for offline conversions
@@ -2610,6 +2620,16 @@ export async function POST(request: NextRequest) {
         'order_total_mismatch',
         '22P02', // PostgreSQL: Invalid text representation (e.g. invalid UUID format)
       ];
+      if (message === 'pay_for_me_no_available_rail') {
+        return NextResponse.json(
+          {
+            error:
+              'Pay for Me is unavailable because no eligible payment method is configured for this order.',
+            code: 'PAY_FOR_ME_NO_AVAILABLE_RAIL',
+          },
+          { status: 400 }
+        );
+      }
       const podErrorResponse =
         createPayOnDeliveryOrderErrorResponse(orderError);
       if (podErrorResponse) {
@@ -2721,6 +2741,59 @@ export async function POST(request: NextRequest) {
       effectivePaymentMethod,
       invoiceDueDays: invoice_due_days,
     });
+
+    let persistedPayForMeLink: PersistedPayForMeLink | null = null;
+    try {
+      persistedPayForMeLink = await persistPayForMeLink({
+        supabase,
+        orderId: order.id,
+        merchantId: merchant_id,
+        trackingToken:
+          typeof order.tracking_token === 'string'
+            ? order.tracking_token
+            : null,
+        effectivePaymentMethod,
+        storedPaymentMethod:
+          typeof order.payment_method === 'string'
+            ? order.payment_method
+            : null,
+        details: pay_for_me,
+      });
+    } catch (error) {
+      if (error instanceof PayForMeLinkPersistenceError) {
+        if (error.code === 'PAYMENT_RAIL_LOCKED') {
+          return NextResponse.json(
+            {
+              error:
+                error.message ||
+                'An active payment is already in progress for this order. Complete it or start a fresh checkout.',
+              code: 'PAYMENT_METHOD_LOCKED',
+            },
+            { status: 409 }
+          );
+        }
+        if (error.code === 'NO_AVAILABLE_RAIL') {
+          return NextResponse.json(
+            {
+              error:
+                error.message ||
+                'Pay for Me is unavailable because no eligible payment method is configured for this order.',
+              code: 'PAY_FOR_ME_NO_AVAILABLE_RAIL',
+            },
+            { status: 400 }
+          );
+        }
+        return NextResponse.json(
+          {
+            error:
+              'Unable to generate your Pay for Me payment link. Please try again.',
+            code: 'PAY_FOR_ME_LINK_UNAVAILABLE',
+          },
+          { status: 503 }
+        );
+      }
+      throw error;
+    }
 
     // Stamp the merchant-rate fulfillment provider post-create. Mirrors the
     // self-fulfill flow, which also writes orders.shipping_provider via an
@@ -3272,6 +3345,46 @@ export async function POST(request: NextRequest) {
       if (merchant.business_name && merchant.slug) {
         const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'usebaci.com';
         const merchantUrl = `https://${merchant.slug}.${rootDomain}`;
+        const requestHost = request.headers.get('host')?.split(',')[0]?.trim();
+        const requestHostName = requestHost?.split(':')[0]?.toLowerCase() ?? '';
+        const isStorefrontCustomHost = !isReservedPlatformStorefrontHost(
+          requestHostName,
+          rootDomain
+        );
+        let resolvedCustomDomain: string | null = isStorefrontCustomHost
+          ? requestHostName
+          : null;
+        if (persistedPayForMeLink && !resolvedCustomDomain) {
+          try {
+            const { data: primaryDomain } = await supabase
+              .from('domains')
+              .select('domain')
+              .eq('merchant_id', merchant.id)
+              .eq('status', 'active')
+              .eq('is_primary', true)
+              .maybeSingle();
+            if (
+              typeof primaryDomain?.domain === 'string' &&
+              primaryDomain.domain.trim() &&
+              !isReservedPlatformStorefrontHost(
+                primaryDomain.domain,
+                rootDomain
+              )
+            ) {
+              resolvedCustomDomain = primaryDomain.domain.trim().toLowerCase();
+            }
+          } catch {
+            // Fall back to merchant slug URL if domain lookup is unavailable.
+          }
+        }
+        const payForMeLinkUrl = persistedPayForMeLink
+          ? buildPayForMeUrl({
+              token: persistedPayForMeLink.token,
+              customDomain: resolvedCustomDomain,
+              merchantSlug: merchant.slug,
+              rootDomain,
+            })
+          : null;
 
         const emailItems = items.map((item: EmailOrderItem) => ({
           name: getOrderItemDisplayName(item),
@@ -3390,6 +3503,12 @@ export async function POST(request: NextRequest) {
               : null,
           notes,
           shippingAddress: shippingAddressForOrder,
+          payForMeLinkUrl,
+          payForMePayerEmail: pay_for_me?.payer_email ?? null,
+          payForMePayerName:
+            persistedPayForMeLink?.payerName ?? pay_for_me?.payer_name ?? null,
+          payForMeNote: persistedPayForMeLink?.note ?? pay_for_me?.note ?? null,
+          payForMeExpiresAt: persistedPayForMeLink?.expiresAt ?? null,
         };
 
         // Pay for Me DVA is provisioned BEFORE the response (not in
@@ -3476,7 +3595,16 @@ export async function POST(request: NextRequest) {
             payment_status: 'paid',
             payment_method: 'quiz_voucher',
           }
-        : { ...order, currency: orderCurrency };
+        : {
+            ...order,
+            currency: orderCurrency,
+            ...(persistedPayForMeLink
+              ? {
+                  payment_method: 'payforme',
+                  pay_for_me_token: persistedPayForMeLink.token,
+                }
+              : {}),
+          };
 
     await recordPlatformOrderCreatedEvent({
       currency: orderCurrency,

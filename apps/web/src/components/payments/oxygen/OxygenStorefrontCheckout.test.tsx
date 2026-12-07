@@ -1,5 +1,7 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { useContext } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { OxygenOrderConfirmationContext } from './OxygenPaymentSurfaceContext';
 
 const mocks = vi.hoisted(() => ({
   auth: vi.fn(),
@@ -7,19 +9,23 @@ const mocks = vi.hoisted(() => ({
   one: vi.fn(),
   eq: vi.fn(),
   from: vi.fn(),
+  rpc: vi.fn(),
   walletLedger: vi.fn(),
   savingsLedger: vi.fn(),
+  replace: vi.fn(),
 }));
 vi.mock('server-only', () => ({}));
 vi.mock('next/navigation', () => ({
   notFound: () => {
     throw new Error('not found');
   },
+  useRouter: () => ({ replace: mocks.replace }),
 }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: async () => ({
     auth: { getUser: mocks.auth },
     from: mocks.from,
+    rpc: mocks.rpc,
   }),
 }));
 vi.mock('@/lib/payments/oxygen/customer-prefill', () => ({
@@ -56,15 +62,23 @@ vi.mock('./OxygenProviderFlow', () => ({
     productAmount?: number;
     products?: { name: string; imageUrl?: string | null }[];
     prefill?: { first_name?: string };
-  }) => (
-    <p>
-      Verify {orderId} for {prefill?.first_name}
-      <span>Plan amount: {productAmount}</span>
-      <span>
-        Financed product: {products?.[0]?.name} {products?.[0]?.imageUrl}
-      </span>
-    </p>
-  ),
+  }) => {
+    const confirmOrder = useContext(OxygenOrderConfirmationContext);
+    return (
+      <p>
+        Verify {orderId} for {prefill?.first_name}
+        <span>Plan amount: {productAmount}</span>
+        <span>
+          Financed product: {products?.[0]?.name} {products?.[0]?.imageUrl}
+        </span>
+        {confirmOrder ? (
+          <button type="button" onClick={confirmOrder}>
+            Complete Oxygen financing
+          </button>
+        ) : null}
+      </p>
+    );
+  },
 }));
 
 import { OxygenStorefrontCheckout } from './OxygenStorefrontCheckout';
@@ -95,6 +109,7 @@ beforeEach(() => {
   mocks.eq.mockReturnValue(query);
   mocks.walletLedger.mockResolvedValue({ data: [], error: null });
   mocks.savingsLedger.mockResolvedValue({ data: [], error: null });
+  mocks.rpc.mockResolvedValue({ data: null, error: null });
   mocks.from.mockImplementation((table: string) => {
     if (table === 'customer_wallet_transactions') {
       return createLedgerQuery(() => mocks.walletLedger());
@@ -809,4 +824,107 @@ it('does not render OxygenApplicationDialog for already-settled paid orders with
   render(checkout);
   expect(screen.queryByText(/Plan amount:/i)).toBeNull();
   expect(screen.getByText(/already been completed/i)).toBeVisible();
+});
+
+it('keeps borrower prefill and hides requester email for a claimed Pay for Me order', async () => {
+  mocks.rpc.mockResolvedValueOnce({
+    data: [
+      {
+        is_pay_for_me: true,
+        requester_display_name: 'Ada B.',
+        order_id: id,
+        merchant_id: 'merchant',
+        customer_id: 'customer',
+        payment_method: 'oxygen',
+        payment_status: 'unpaid',
+        currency: 'NGN',
+        subtotal: 400000,
+        shipping_fee: 0,
+        tax_amount: 0,
+        total: 400000,
+        amount_paid: 0,
+        wallet_amount_used: 0,
+        items: [
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            name: 'Saved phone',
+            quantity: 1,
+            price: 400000,
+            image_url: 'https://cdn.example.com/saved.jpg',
+          },
+        ],
+      },
+    ],
+    error: null,
+  });
+  const checkout = await OxygenStorefrontCheckout({
+    orderId: id,
+    merchantId: 'merchant',
+    merchantSlug: 'shop',
+  });
+  render(checkout);
+  expect(screen.getByText(`Verify ${id} for Saved`)).toBeVisible();
+  expect(screen.getByText(/Paying for Ada B\./)).toBeVisible();
+  expect(screen.queryByText(/ada@example\.com/)).toBeNull();
+});
+
+it('fails closed when the Pay for Me context RPC errors instead of exposing requester contact', async () => {
+  mocks.rpc.mockResolvedValueOnce({
+    data: null,
+    error: { message: 'temporary rpc error' },
+  });
+  const checkout = await OxygenStorefrontCheckout({
+    orderId: id,
+    merchantId: 'merchant',
+    merchantSlug: 'shop',
+  });
+  render(checkout);
+  expect(screen.getByText('Unable to verify payment details')).toBeVisible();
+  expect(screen.queryByText(/ada@example\.com/)).toBeNull();
+});
+
+it('routes claimed Pay for Me Oxygen completion back to the payer-readable Pay for Me link', async () => {
+  mocks.rpc.mockResolvedValueOnce({
+    data: [
+      {
+        is_pay_for_me: true,
+        requester_display_name: 'Ada B.',
+        order_id: id,
+        merchant_id: 'merchant',
+        customer_id: 'customer',
+        payment_method: 'oxygen',
+        payment_status: 'unpaid',
+        currency: 'NGN',
+        subtotal: 400000,
+        shipping_fee: 0,
+        tax_amount: 0,
+        total: 400000,
+        amount_paid: 0,
+        wallet_amount_used: 0,
+        pay_for_me_token: 'pfm_0123456789abcdef0123456789abcdef',
+        items: [
+          {
+            id: '11111111-1111-4111-8111-111111111111',
+            name: 'Saved phone',
+            quantity: 1,
+            price: 400000,
+            image_url: 'https://cdn.example.com/saved.jpg',
+          },
+        ],
+      },
+    ],
+    error: null,
+  });
+  const checkout = await OxygenStorefrontCheckout({
+    orderId: id,
+    merchantId: 'merchant',
+    merchantSlug: 'shop',
+  });
+  render(checkout);
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Complete Oxygen financing' })
+  );
+  expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(
+    '/shop/pay-for-me/pfm_0123456789abcdef0123456789abcdef'
+  );
 });

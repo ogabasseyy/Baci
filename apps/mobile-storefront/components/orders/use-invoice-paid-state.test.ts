@@ -110,7 +110,11 @@ describe('useGuestInvoicePaidState', () => {
     // screen must withhold authoritative presentation and success side
     // effects rather than bless guessed-unpaid for an order that may in
     // fact be refunded.
-    expect(result.current).toEqual({ status: 'unpaid', isResolved: false });
+    expect(result.current).toEqual({
+      status: 'unpaid',
+      payForMeToken: null,
+      isResolved: false,
+    });
   });
 
   it('resets paid when the route swaps to a different unpaid invoice', async () => {
@@ -236,7 +240,11 @@ describe('useGuestInvoicePaidState', () => {
 
     // The lookup is in flight: screens must withhold purchase-success
     // side effects until the status is authoritative.
-    expect(result.current).toEqual({ status: 'unpaid', isResolved: false });
+    expect(result.current).toEqual({
+      status: 'unpaid',
+      payForMeToken: null,
+      isResolved: false,
+    });
 
     resolveFetch(
       new Response(
@@ -252,7 +260,13 @@ describe('useGuestInvoicePaidState', () => {
       )
     );
     await waitFor(() =>
-      expect(result.current).toEqual({ status: 'refunded', isResolved: true })
+      expect(result.current).toEqual({
+        status: 'refunded',
+        payForMeToken: null,
+        paymentMethod: undefined,
+        paymentStatus: 'refunded',
+        isResolved: true,
+      })
     );
   });
 
@@ -265,8 +279,49 @@ describe('useGuestInvoicePaidState', () => {
     );
 
     // Non-deferred methods never look up: side effects must not stall.
-    expect(result.current).toEqual({ status: 'unpaid', isResolved: true });
+    expect(result.current).toEqual({
+      status: 'unpaid',
+      payForMeToken: null,
+      isResolved: true,
+    });
     expect(fetchSpy).not.toHaveBeenCalled();
+  });
+
+  it('captures pay_for_me_token from the real track-order API response shape', async () => {
+    global.fetch = jest.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            order: {
+              id: 'order-inv-1',
+              order_number: 'ORD-PFM-1',
+              status: 'placed',
+              payment_status: 'unpaid',
+              payment_method: 'payforme',
+              shipping_status: 'pending',
+              amount_paid: 0,
+              currency: 'NGN',
+              notification_delivered: false,
+              total: 50000,
+              pay_for_me_token: 'pfm_0123456789abcdef0123456789abcdef',
+            },
+            customer: { name: 'Ada', email: 'ada@example.com', phone: '' },
+            items: [],
+          }),
+          { status: 200 }
+        )
+    ) as unknown as typeof fetch;
+
+    const { result } = renderHook(() =>
+      useGuestInvoicePaidState({ ...baseParams, paymentMethod: 'payforme' })
+    );
+
+    await waitFor(() => expect(result.current.isResolved).toBe(true));
+    expect(result.current.payForMeToken).toBe(
+      'pfm_0123456789abcdef0123456789abcdef'
+    );
+    expect(result.current.paymentMethod).toBe('payforme');
+    expect(result.current.paymentStatus).toBe('unpaid');
   });
 
   it('skips the lookup for immediate-settlement methods', () => {

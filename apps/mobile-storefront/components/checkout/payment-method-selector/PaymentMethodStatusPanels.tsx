@@ -4,6 +4,11 @@ import { Text, View } from 'react-native';
 import type Colors from '@/constants/Colors';
 import { BRAND } from '@/constants/Colors';
 import { formatPrice } from '@/stores/cart-store';
+import {
+  INITIAL_PAY_FOR_ME_DETAILS,
+  type MobilePayForMeDetails,
+} from '../use-pay-for-me-state';
+import { PayForMeFields } from './PayForMeFields';
 import { ProformaInvoiceFields } from './ProformaInvoiceFields';
 import { paymentMethodSelectorStyles as styles } from './styles';
 import {
@@ -24,7 +29,9 @@ interface PaymentMethodStatusPanelsProps {
   isBNPLEligible: boolean;
   onBillingCompanyNameChange?: (value: string) => void;
   onInvoiceDueDaysChange?: (value: ProformaInvoiceDueDays) => void;
+  onPayForMeDetailsChange?: (value: MobilePayForMeDetails) => void;
   orderTotal: number;
+  payForMeDetails?: MobilePayForMeDetails;
   selectedMethod: PaymentMethodType;
   selectedTab: PaymentTab;
   showInstallmentCalculator: boolean;
@@ -42,7 +49,9 @@ export function PaymentMethodStatusPanels({
   isBNPLEligible,
   onBillingCompanyNameChange,
   onInvoiceDueDaysChange,
+  onPayForMeDetailsChange,
   orderTotal,
+  payForMeDetails = INITIAL_PAY_FOR_ME_DETAILS,
   selectedMethod,
   selectedTab,
   showInstallmentCalculator,
@@ -176,6 +185,14 @@ export function PaymentMethodStatusPanels({
           invoiceDueDays={invoiceDueDays}
           onBillingCompanyNameChange={onBillingCompanyNameChange}
           onInvoiceDueDaysChange={onInvoiceDueDaysChange}
+        />
+      ) : null}
+
+      {selectedMethod === 'payforme' && onPayForMeDetailsChange ? (
+        <PayForMeFields
+          colors={colors}
+          details={payForMeDetails}
+          onChange={onPayForMeDetailsChange}
         />
       ) : null}
     </>

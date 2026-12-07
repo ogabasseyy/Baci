@@ -14,6 +14,7 @@ export const merchantPaymentSettingsQueryKey = [
 
 export interface PaymentSettings {
   paystack_enabled: boolean;
+  paystack_subaccount_configured: boolean;
   korapay_enabled: boolean;
   juicyway_enabled: boolean;
   credpal_enabled: boolean;
@@ -66,11 +67,13 @@ export function normalizePaymentSettings(
 
   return {
     paystack_enabled: row?.paystack_enabled !== false,
+    paystack_subaccount_configured:
+      row?.paystack_subaccount_configured === true,
     korapay_enabled: row?.korapay_enabled === true,
     juicyway_enabled: row?.juicyway_enabled === true,
     credpal_enabled: false,
     credit_direct_enabled: row?.credit_direct_enabled === true,
-    klump_enabled: row?.klump_enabled === true,
+    klump_enabled: false,
     klump_min_amount: safeNumber(row?.klump_min_amount, 0),
     klump_max_amount: safeNumber(row?.klump_max_amount, 0),
     pay_on_delivery_enabled: row?.pay_on_delivery_enabled === true,
@@ -153,7 +156,6 @@ export function getEnabledPaymentMethods(
   if (settings.juicyway_enabled) methods.push('juicyway');
   if (settings.pay_on_delivery_enabled) methods.push('pay_on_delivery');
   if (settings.credit_direct_enabled) methods.push('credit_direct');
-  if (settings.klump_enabled) methods.push('klump');
 
   // Bank transfer provisions a Paystack DVA, so it must stay explicitly gated.
   if (settings.paystack_enabled && settings.wallet_paystack_dva_enabled) {

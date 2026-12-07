@@ -15,6 +15,7 @@ export interface PaymentOptionsPanelProps {
   klumpEligible: boolean;
   creditDirectEligible?: boolean;
   oxygenEligible?: boolean;
+  payForMeAvailable?: boolean;
   hasInstallmentOptions: boolean;
   currency?: string | null;
   redvaultAvailable: boolean;
@@ -27,4 +28,10 @@ export interface PaymentOptionsPanelProps {
   setBillingCompanyName?: (v: string) => void;
   invoiceDueDays?: ProformaInvoiceDueDays;
   setInvoiceDueDays?: (v: ProformaInvoiceDueDays) => void;
+  payForMeDetails?: { name: string; contact: string; note: string };
+  setPayForMeDetails?: (v: {
+    name: string;
+    contact: string;
+    note: string;
+  }) => void;
 }

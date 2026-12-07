@@ -17,6 +17,7 @@ import type {
 import type { CartItem } from '@/stores/cart-store';
 import type { submitBnplCheckout } from './checkout-bnpl-submit';
 import type { PendingCryptoOrder } from './checkout-screen.constants';
+import type { MobilePayForMeDetails } from './use-pay-for-me-state';
 import type { WalletTransferFallback } from './wallet-transfer-fallback';
 
 interface CheckoutCustomer {
@@ -37,6 +38,7 @@ export interface UseCheckoutSubmitParams {
   appliedDiscountCode?: string | null;
   billingCompanyName?: string;
   invoiceDueDays?: ProformaInvoiceDueDays;
+  payForMeDetails?: MobilePayForMeDetails;
   availablePaymentMethods: PaymentMethodType[];
   clearCart: () => void | Promise<void>;
   currentShippingQuoteContextKey: string;

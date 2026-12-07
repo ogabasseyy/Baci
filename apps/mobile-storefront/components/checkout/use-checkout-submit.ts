@@ -38,6 +38,7 @@ export function useCheckoutSubmit({
   appliedDiscountCode,
   billingCompanyName,
   invoiceDueDays,
+  payForMeDetails,
   availablePaymentMethods,
   clearCart,
   currentShippingQuoteContextKey,
@@ -125,10 +126,8 @@ export function useCheckoutSubmit({
     const { customerEmail, customerName, customerPhone } = submitFence;
     setIsProcessing(true);
     const orderIdentity = createSubmittedOrderIdentity();
-    // Hoisted for the rollback path, which re-freezes these on cart restore.
     let submitCreditFields: Record<string, unknown> | undefined;
     let submitHadSortMarker: boolean | undefined;
-    // Inconclusive marker read: the catch path skips cleanup.
     let rollbackCaptureInconclusive = false;
     const submittedGeneration = trackSubmittedCheckoutGeneration(
       checkoutGenerationSnapshot
@@ -182,6 +181,7 @@ export function useCheckoutSubmit({
         appliedDiscountCode,
         billingCompanyName,
         invoiceDueDays,
+        payForMeDetails,
         boundItemsSnapshot,
         checkoutGeneration: checkoutGenerationSnapshot,
         customerEmail,

@@ -79,6 +79,25 @@ export async function createPlaceOrder(
       wallet_amount: walletAmountUsed,
       user_id: user?.id,
       accepts_marketing: newsletterOptIn,
+      ...(paymentMethod === 'payforme' &&
+      opts.payForMeDetails &&
+      (opts.payForMeDetails.name.trim() ||
+        opts.payForMeDetails.contact.trim() ||
+        opts.payForMeDetails.note.trim())
+        ? {
+            pay_for_me: {
+              ...(opts.payForMeDetails.name.trim()
+                ? { payer_name: opts.payForMeDetails.name.trim() }
+                : {}),
+              ...(opts.payForMeDetails.contact.trim()
+                ? { payer_email: opts.payForMeDetails.contact.trim() }
+                : {}),
+              ...(opts.payForMeDetails.note.trim()
+                ? { note: opts.payForMeDetails.note.trim() }
+                : {}),
+            },
+          }
+        : {}),
     }),
   });
 

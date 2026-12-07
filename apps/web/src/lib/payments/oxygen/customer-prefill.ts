@@ -17,20 +17,35 @@ const orderSchema = z.object({
 export async function readOxygenCustomerPrefill(
   client: SupabaseClient,
   orderId: string,
-  userId: string
+  userId: string,
+  borrowerOverride?: { customerId: string; merchantId: string }
 ): Promise<OxygenCustomerPrefill> {
-  const orderResult = await client
-    .from('orders')
-    .select('customer_id, merchant_id, customer_email')
-    .eq('id', orderId)
-    .maybeSingle();
-  const order = orderSchema.safeParse(orderResult.data);
-  if (orderResult.error || !order.success) return {};
+  let customerId: string;
+  let merchantId: string;
+  let fallbackOrderEmail: string | null | undefined;
+
+  if (borrowerOverride) {
+    // Pay-for-Me claimed order: never query public.orders or read requester email.
+    customerId = borrowerOverride.customerId;
+    merchantId = borrowerOverride.merchantId;
+  } else {
+    const orderResult = await client
+      .from('orders')
+      .select('customer_id, merchant_id, customer_email')
+      .eq('id', orderId)
+      .maybeSingle();
+    const order = orderSchema.safeParse(orderResult.data);
+    if (orderResult.error || !order.success) return {};
+    customerId = order.data.customer_id;
+    merchantId = order.data.merchant_id;
+    fallbackOrderEmail = order.data.customer_email;
+  }
+
   const result = await client
     .from('customers')
     .select('first_name, last_name, email, date_of_birth')
-    .eq('id', order.data.customer_id)
-    .eq('merchant_id', order.data.merchant_id)
+    .eq('id', customerId)
+    .eq('merchant_id', merchantId)
     .eq('user_id', userId)
     .maybeSingle();
   if (result.error || !result.data || typeof result.data !== 'object')
@@ -48,10 +63,9 @@ export async function readOxygenCustomerPrefill(
     );
     if (parsed.success && parsed.data) prefill[key] = parsed.data;
   }
-  if (!prefill.email) {
-    const email = oxygenCustomerPrefillSchema.shape.email.safeParse(
-      order.data.customer_email
-    );
+  if (!prefill.email && fallbackOrderEmail) {
+    const email =
+      oxygenCustomerPrefillSchema.shape.email.safeParse(fallbackOrderEmail);
     if (email.success && email.data) prefill.email = email.data;
   }
   return prefill;

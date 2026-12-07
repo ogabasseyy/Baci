@@ -4,6 +4,7 @@ import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkoutResidentialSuggestion } from '@/lib/payments/oxygen/checkout-residential-suggestion';
 import { readOxygenResidentialDraft } from '@/lib/payments/oxygen/draft-store';
 import { isOxygenPickup } from '@/lib/payments/oxygen/is-oxygen-pickup';
+import { readPayForMeOxygenContext } from '@/lib/payments/oxygen/pay-for-me-oxygen-context';
 
 const headers = {
   'Cache-Control': 'no-store',
@@ -40,11 +41,28 @@ export async function GET(request: NextRequest) {
     .eq('merchant_id', workflow.data.merchant_id)
     .eq('customer_id', workflow.data.customer_id)
     .maybeSingle();
-  if (order.error || !order.data)
+  if (order.error)
     return NextResponse.json(
       { error: 'Unavailable' },
       { status: 404, headers }
     );
+  let isPayForMeBorrower = false;
+  if (!order.data) {
+    // Third-party Pay-for-Me borrowers cannot select public.orders under RLS
+    // so requester shipping_address is never exposed. Return only their own
+    // saved residential draft if any.
+    const pfm = await readPayForMeOxygenContext(
+      auth.supabase,
+      workflow.data.order_id
+    );
+    if (!pfm.ok || !pfm.data?.is_pay_for_me) {
+      return NextResponse.json(
+        { error: 'Unavailable' },
+        { status: 404, headers }
+      );
+    }
+    isPayForMeBorrower = true;
+  }
   let saved: Record<string, string> = {};
   try {
     saved = await readOxygenResidentialDraft(
@@ -60,17 +78,18 @@ export async function GET(request: NextRequest) {
     {
       address: fromDraft
         ? saved
-        : checkoutResidentialSuggestion(
-            order.data.delivery_method,
-            order.data.shipping_address
-          ),
+        : isPayForMeBorrower
+          ? {}
+          : checkoutResidentialSuggestion(
+              order.data?.delivery_method,
+              order.data?.shipping_address
+            ),
       source: fromDraft ? 'saved' : 'checkout',
       // Collection copy is for known pickup modes. Unknown fulfillment still
       // receives no checkout address to reuse and requires a home address.
-      pickup: isOxygenPickup(
-        order.data.delivery_method,
-        order.data.airport_type
-      ),
+      pickup: isPayForMeBorrower
+        ? false
+        : isOxygenPickup(order.data?.delivery_method, order.data?.airport_type),
     },
     { headers }
   );

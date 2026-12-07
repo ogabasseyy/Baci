@@ -1,4 +1,5 @@
 import { AIRPORT_DELIVERY_FEES } from '@baci/shared/constants';
+import { isKorapaySupportedCurrency } from '@baci/shared/lib';
 import {
   getPickupStationAddressText,
   getPickupStationLabel,
@@ -36,6 +37,50 @@ export function getPaymentTabForMethod(method: PaymentMethodType): PaymentTab {
   }
 
   return 'full';
+}
+
+export function buildAvailableCheckoutPaymentMethods(params: {
+  enabledPaymentMethods: readonly PaymentMethodType[];
+  oxygenVisible: boolean;
+  redvaultAvailable: boolean;
+  paystackSubaccountConfigured?: boolean;
+  payableAmount?: number;
+  currency?: string | null;
+}): PaymentMethodType[] {
+  const currency = (params.currency ?? 'NGN').trim().toUpperCase() || 'NGN';
+  const isNgn = currency === 'NGN';
+  const amount = params.payableAmount;
+  const amountPositive =
+    amount === undefined || (Number.isFinite(amount) && amount > 0);
+  const creditDirectInRange =
+    amount === undefined || (amount >= 10_000 && amount <= 5_000_000);
+  const hasPayForMeRail =
+    amountPositive &&
+    ((isNgn && params.oxygenVisible) ||
+      params.enabledPaymentMethods.some((m) => {
+        if (m === 'paystack' || m === 'bank_transfer') {
+          return (
+            isNgn &&
+            params.paystackSubaccountConfigured === true &&
+            (amount === undefined || amount >= 1)
+          );
+        }
+        if (m === 'juicyway') {
+          return isNgn;
+        }
+        if (m === 'korapay') return isKorapaySupportedCurrency(currency);
+        if (m === 'credit_direct') return isNgn && creditDirectInRange;
+        return false;
+      }));
+  return Array.from(
+    new Set<PaymentMethodType>([
+      ...params.enabledPaymentMethods,
+      ...(params.oxygenVisible ? ['oxygen' as const] : []),
+      ...(params.redvaultAvailable ? ['uba_redvault' as const] : []),
+      'invoice',
+      ...(hasPayForMeRail ? ['payforme' as const] : []),
+    ])
+  );
 }
 
 export function getDeliveryMethodFee(

@@ -191,6 +191,9 @@ export async function finalizeCheckoutPayment({
       ...(order.tracking_token && {
         trackingToken: order.tracking_token,
       }),
+      ...(order.pay_for_me_token && {
+        payForMeToken: order.pay_for_me_token,
+      }),
     },
   });
   runPostOrderSideEffects();

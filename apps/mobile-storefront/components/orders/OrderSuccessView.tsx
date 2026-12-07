@@ -7,6 +7,10 @@ import { SuccessIcon } from '@/components/icons/SuccessIcon';
 import { PermissionModal } from '@/components/ui/PermissionModal';
 import Colors, { BRAND } from '@/constants/Colors';
 import { OrderSuccessNextSteps } from './OrderSuccessNextSteps';
+import {
+  canSharePayForMeOrder,
+  OrderSuccessPayForMeCard,
+} from './OrderSuccessPayForMeCard';
 import { OrderSuccessRemainingCartSlot } from './OrderSuccessRemainingCartNotice';
 import { OrderSuccessScroll } from './OrderSuccessScroll';
 import type { OrderSuccessViewProps } from './OrderSuccessView.types';
@@ -29,7 +33,9 @@ export function OrderSuccessView({
   onViewDocument,
   onViewOrders,
   orderNumber,
+  payForMeToken,
   paymentMethod,
+  paymentStatus,
   reference,
   remainingCartCount,
   isCommercialDocument = false,
@@ -55,6 +61,13 @@ export function OrderSuccessView({
           'Oxygen confirmed your down payment and repayment setup.',
       }
     : getOrderSuccessTone(paymentMethod, isPaid, isCommercialDocument);
+
+  const canSharePayForMe = canSharePayForMeOrder({
+    paymentMethod,
+    isPaid,
+    paymentStatus,
+    payForMeToken,
+  });
 
   return (
     <>
@@ -147,6 +160,14 @@ export function OrderSuccessView({
               </>
             ) : null}
           </View>
+          {canSharePayForMe && payForMeToken ? (
+            <OrderSuccessPayForMeCard
+              colors={colors}
+              isDark={isDark}
+              orderNumber={orderNumber}
+              payForMeToken={payForMeToken}
+            />
+          ) : null}
           <OrderSuccessNextSteps
             colors={colors}
             nextDocumentTitle={successTone.nextDocumentTitle}

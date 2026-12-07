@@ -56,13 +56,6 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
     logoUrl: creditDirectLogoSource,
   },
   {
-    id: 'klump',
-    label: 'Klump',
-    description: 'Buy now, pay in installments',
-    icon: 'wallet-outline',
-    tab: 'installments',
-  },
-  {
     id: 'invoice',
     label: 'Get a Proforma Invoice',
     description: 'Send it to your company',
@@ -72,7 +65,7 @@ export const PAYMENT_METHODS: PaymentMethod[] = [
   {
     id: 'payforme',
     label: 'Pay for Me',
-    description: 'Create a payment request someone else can settle',
+    description: 'Share a link so someone can pay in full or installments',
     icon: 'people-outline',
     tab: 'pay_later',
   },

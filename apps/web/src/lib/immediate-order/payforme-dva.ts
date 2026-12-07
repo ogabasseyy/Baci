@@ -24,6 +24,7 @@ export async function provisionPreResponsePayformeDva(
   if (
     ctx.effectivePaymentMethod !== 'payforme' ||
     ctx.idempotencyReplayed ||
+    ctx.payForMeLinkUrl ||
     getImmediateEmailAmountDue(ctx.orderTotal, creditedPaid) <= 0
   ) {
     return { virtualAccount: null, attempted: false };
@@ -83,6 +84,7 @@ export async function provisionPayformeRetryDva(
   );
   if (
     ctx.effectivePaymentMethod !== 'payforme' ||
+    ctx.payForMeLinkUrl ||
     getImmediateEmailAmountDue(ctx.orderTotal, creditedPaid) <= 0
   ) {
     return null;

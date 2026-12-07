@@ -72,6 +72,7 @@ describe('fetchStorefrontOrderLedgerCredit', () => {
     expect(requiresStorefrontOrderLedgerCredit('oxygen')).toBe(true);
     expect(requiresStorefrontOrderLedgerCredit(' Klump ')).toBe(true);
     expect(requiresStorefrontOrderLedgerCredit('CREDIT_DIRECT')).toBe(true);
+    expect(requiresStorefrontOrderLedgerCredit('payforme')).toBe(true);
     expect(requiresStorefrontOrderLedgerCredit('paystack')).toBe(false);
     expect(requiresStorefrontOrderLedgerCredit(null)).toBe(false);
   });

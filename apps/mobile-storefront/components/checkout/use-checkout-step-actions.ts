@@ -1,3 +1,4 @@
+import { isValidOptionalPayerEmail } from '@baci/shared/lib';
 import type { Dispatch, SetStateAction } from 'react';
 import type {
   FieldErrors,
@@ -145,6 +146,17 @@ export function useCheckoutStepActions({
         Alert.alert(
           'Select Payment Method',
           'Choose how you want to pay before continuing to review.'
+        );
+        return;
+      }
+      if (
+        selectedPayment === 'payforme' &&
+        submitParams.payForMeDetails?.email &&
+        !isValidOptionalPayerEmail(submitParams.payForMeDetails.email)
+      ) {
+        Alert.alert(
+          'Invalid Payer Email',
+          'Enter a valid email address for your payer or leave it blank to share the link yourself.'
         );
         return;
       }

@@ -1160,6 +1160,17 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    if (
+      typeof orderSnapshot.payment_method === 'string' &&
+      orderSnapshot.payment_method.trim().toLowerCase() === 'payforme'
+    ) {
+      return createErrorResponse(
+        'This order uses Pay for Me. Complete payment through its Pay for Me link.',
+        'PAY_FOR_ME_PAYMENT_METHOD_REQUIRED',
+        409
+      );
+    }
+
     if (orderSnapshot.payment_method === 'bank_card_offer') {
       return createErrorResponse(
         'This order requires bank card offer payment initialization',

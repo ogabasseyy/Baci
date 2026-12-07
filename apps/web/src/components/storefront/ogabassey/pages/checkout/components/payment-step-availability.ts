@@ -67,38 +67,15 @@ function toAmountLimit(
   return fallback;
 }
 
-export function isKlumpEligible({
-  featureSettings,
-  currency,
-  payableAmount,
-}: {
+export function isKlumpEligible(_input: {
   featureSettings?: FeatureSettings | null;
   currency?: string | null;
   orderAmount?: number;
   payableAmount: number;
 }): boolean {
-  if (featureSettings?.klump_enabled !== true) {
-    return false;
-  }
-
-  if (!isNgnChargeCurrency(currency)) {
-    return false;
-  }
-
-  if (!Number.isFinite(payableAmount) || payableAmount <= 0) {
-    return false;
-  }
-
-  const minAmount = toAmountLimit(
-    featureSettings.klump_min_amount,
-    DEFAULT_KLUMP_MIN_AMOUNT,
-  );
-  const maxAmount = toAmountLimit(
-    featureSettings.klump_max_amount,
-    DEFAULT_KLUMP_MAX_AMOUNT,
-  );
-
-  return payableAmount >= minAmount && payableAmount <= maxAmount;
+  // Klump has been retired from active storefront checkout; installments are
+  // powered by Oxygen and Credit Direct.
+  return false;
 }
 
 export function isCreditDirectEligible({
@@ -196,15 +173,35 @@ export function isPaymentMethodAvailable({
         payableAmount,
       });
     case 'klump':
-      return isKlumpEligible({
-        featureSettings,
-        currency,
-        orderAmount,
-        payableAmount,
-      });
+      return false;
     case 'invoice':
-    case 'payforme':
       return true;
+    case 'payforme': {
+      const hasFullPayerRail =
+        paystackCheckoutAvailable ||
+        bankTransferCheckoutAvailable ||
+        korapayCheckoutAvailable ||
+        (featureSettings?.juicyway_enabled === true &&
+          isNgnChargeCurrency(currency));
+      const hasInstallmentPayerRail =
+        isOxygenEligible({
+          oxygenAllowed,
+          currency,
+          payableAmount,
+          orderAmount,
+        }) ||
+        isCreditDirectEligible({
+          featureSettings,
+          currency,
+          orderAmount,
+          payableAmount,
+        });
+      return (
+        Number.isFinite(payableAmount) &&
+        payableAmount > 0 &&
+        (hasFullPayerRail || hasInstallmentPayerRail)
+      );
+    }
     case '':
     default:
       return false;

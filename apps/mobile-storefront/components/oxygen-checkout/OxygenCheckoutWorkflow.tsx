@@ -32,6 +32,7 @@ export function OxygenCheckoutWorkflow({
     payableTotal?: number;
     orderNumber?: string;
     orderPaymentStatus: string;
+    payForMeToken?: string;
     prefill?: OxygenFields;
   };
 }) {
@@ -159,6 +160,13 @@ export function OxygenCheckoutWorkflow({
   useEffect(() => {
     if (activated && orderPaymentConfirmed && !routed.current) {
       routed.current = true;
+      if (context.payForMeToken) {
+        router.replace({
+          pathname: '/pay-for-me/[token]',
+          params: { token: context.payForMeToken },
+        });
+        return;
+      }
       router.replace({
         pathname: '/order-success',
         params: {
@@ -168,12 +176,19 @@ export function OxygenCheckoutWorkflow({
         },
       });
     }
-  }, [activated, orderPaymentConfirmed, orderId, context.orderNumber]);
+  }, [
+    activated,
+    orderPaymentConfirmed,
+    orderId,
+    context.orderNumber,
+    context.payForMeToken,
+  ]);
   if (activated && !orderPaymentConfirmed)
     return (
       <OxygenActivatedOrderStep
         orderId={orderId}
         orderNumber={context.orderNumber}
+        payForMeToken={context.payForMeToken}
       />
     );
   return (
@@ -225,7 +240,14 @@ export function OxygenCheckoutWorkflow({
                 focused={focused}
                 hostedHandlesForeground={hostedHandlesForeground}
                 selfieRetryAttempt={selfieRetryAttempt}
-                onViewOrders={() => router.push('/orders')}
+                onViewOrders={() =>
+                  context.payForMeToken
+                    ? router.replace({
+                        pathname: '/pay-for-me/[token]',
+                        params: { token: context.payForMeToken },
+                      })
+                    : router.push('/orders')
+                }
                 prefill={context.prefill}
                 snapshot={workflow.snapshot}
                 client={context.session.client}

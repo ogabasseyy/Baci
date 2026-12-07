@@ -47,6 +47,7 @@ export * from './order-item-display';
 export * from './parse-merchant-rate-quote-id';
 export * from './parse-santa-action';
 export * from './parse-search-refinements';
+export * from './pay-for-me';
 export * from './piggyvest-cancellation-client';
 export * from './piggyvest-cancellation-client-binding';
 export * from './piggyvest-cancellation-controller';

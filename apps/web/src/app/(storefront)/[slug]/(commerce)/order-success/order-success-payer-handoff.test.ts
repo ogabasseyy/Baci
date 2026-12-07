@@ -99,4 +99,60 @@ describe('buildPayerHandoff', () => {
     expect(handoff.isPayForMeUnpaid).toBe(true);
     expect(handoff.payerTransferAccount).toBeNull();
   });
+
+  it('never falls back to an untrusted URL payForMeTokenParam when order.pay_for_me_token is absent', () => {
+    const handoff = buildPayerHandoff({
+      order: { ...baseOrder(), pay_for_me_token: null },
+      payForMeTokenParam: 'pfm_0123456789abcdef0123456789abcdef',
+      payerNameParam: 'Tunde',
+      type: 'payforme',
+      origin: 'https://ogabassey.com',
+    });
+
+    expect(handoff.payerPaymentUrl).toBeNull();
+    expect(handoff.payerWhatsAppUrl).toBeNull();
+  });
+
+  it('subtracts wallet and savings ledger store credits from the shareable balance even when amount_paid lags', () => {
+    const handoff = buildPayerHandoff({
+      merchantCountry: 'NG',
+      order: {
+        ...baseOrder(),
+        total: 50000,
+        amount_paid: 0,
+        wallet_amount_used: 0,
+        wallet_ledger_used: 15000,
+        savings_ledger_used: 5000,
+        pay_for_me_token: 'pfm_0123456789abcdef0123456789abcdef',
+      },
+      payerNameParam: 'Tunde',
+      type: 'payforme',
+      origin: 'https://ogabassey.com',
+    });
+
+    expect(handoff.isPayForMeUnpaid).toBe(true);
+    expect(handoff.payerOutstandingBalance).toBe(30000);
+    expect(handoff.payerPaymentUrl).toBe(
+      'https://ogabassey.com/pay-for-me/pfm_0123456789abcdef0123456789abcdef'
+    );
+  });
+
+  it('suppresses Pay for Me sharing once an installment rail claims the order or bnpl_pending is active', () => {
+    const token = 'pfm_0123456789abcdef0123456789abcdef';
+    for (const override of [
+      { payment_method: 'oxygen', payment_status: 'unpaid' },
+      { payment_method: 'credit_direct', payment_status: 'bnpl_pending' },
+      { payment_method: 'payforme', payment_status: 'bnpl_pending' },
+      { payment_method: 'payforme', payment_status: 'bnpl_approved' },
+    ]) {
+      const handoff = buildPayerHandoff({
+        order: { ...baseOrder(), ...override, pay_for_me_token: token },
+        payerNameParam: 'Tunde',
+        type: 'payforme',
+        origin: 'https://ogabassey.com',
+      });
+      expect(handoff.isPayForMeUnpaid).toBe(false);
+      expect(handoff.payerPaymentUrl).toBeNull();
+    }
+  });
 });

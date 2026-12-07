@@ -1,6 +1,5 @@
 import {
   expect,
-  fireEvent,
   it,
   renderCheckoutWithStoreRates,
   screen,
@@ -11,7 +10,7 @@ import {
   waitFor,
 } from './checkout-page-test-support';
 
-it('shows Klump in installment checkout when the merchant enables it', async () => {
+it('hides retired Klump in installment checkout even when klump_enabled is true', async () => {
   vi.mocked(useCart).mockReturnValue({
     cart: [
       {
@@ -64,11 +63,12 @@ it('shows Klump in installment checkout when the merchant enables it', async () 
 
   renderCheckoutWithStoreRates();
 
-  fireEvent.click(
-    await screen.findByRole('button', { name: /pay small small/i })
-  );
+  await screen.findByRole('button', { name: /pay in full/i });
 
-  expect(await screen.findByText('Klump')).toBeInTheDocument();
+  expect(
+    screen.queryByRole('button', { name: /pay small small/i })
+  ).not.toBeInTheDocument();
+  expect(screen.queryByText('Klump')).not.toBeInTheDocument();
   fetchMock.mockRestore();
 });
 

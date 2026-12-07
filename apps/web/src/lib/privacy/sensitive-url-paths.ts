@@ -1,11 +1,16 @@
 /**
  * Path prefixes whose NEXT segment is a capability token (anyone holding the
- * link can act on it). Shopper-facing routes only: today that is the receipt
- * claim link `/receipts/claim/<token>`. The segment is replaced with
- * `PATH_TOKEN_PLACEHOLDER` in every URL sent to a vendor; it works for bare
- * paths and absolute URLs, with or without a storefront prefix.
+ * link can act on it). Shopper-facing routes only: receipt claim links
+ * `/receipts/claim/<token>` and Pay-for-Me links `/pay-for-me/<token>`.
+ * The segment is replaced with `PATH_TOKEN_PLACEHOLDER` in every URL sent to a
+ * vendor; it works for bare paths and absolute URLs, with or without a
+ * storefront prefix.
  */
-export const SENSITIVE_PATH_PREFIXES = ['/receipts/claim/'] as const;
+export const SENSITIVE_PATH_PREFIXES = [
+  '/receipts/claim/',
+  '/pay-for-me/',
+  '/pay-for-me-web/',
+] as const;
 
 export const PATH_TOKEN_PLACEHOLDER = '[redacted]';
 

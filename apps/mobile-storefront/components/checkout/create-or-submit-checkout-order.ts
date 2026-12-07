@@ -18,12 +18,14 @@ import type { CartItem } from '@/stores/cart-store';
 import { submitBnplCheckout } from './checkout-bnpl-submit';
 import type { CheckoutSnapshot } from './checkout-order-builders';
 import { createSubmittedCheckoutOrder } from './create-submitted-checkout-order';
+import type { MobilePayForMeDetails } from './use-pay-for-me-state';
 
 interface CreateOrSubmitCheckoutOrderParams {
   address: ShippingAddressInput;
   appliedDiscountCode?: string | null;
   billingCompanyName?: string;
   invoiceDueDays?: ProformaInvoiceDueDays;
+  payForMeDetails?: MobilePayForMeDetails;
   boundItemsSnapshot: CartItem[];
   checkoutGeneration: string;
   customerEmail: string;
@@ -55,6 +57,7 @@ export async function createOrSubmitCheckoutOrder({
   appliedDiscountCode,
   billingCompanyName,
   invoiceDueDays,
+  payForMeDetails,
   boundItemsSnapshot,
   checkoutGeneration,
   customerEmail,
@@ -122,6 +125,7 @@ export async function createOrSubmitCheckoutOrder({
       appliedDiscountCode,
       billingCompanyName,
       invoiceDueDays,
+      payForMeDetails,
       customerEmail,
       customerName,
       customerPhone,

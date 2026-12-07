@@ -39,7 +39,9 @@ export interface OrderSuccessViewProps {
   onViewDocument?: () => void;
   onViewOrders: () => void;
   orderNumber?: string;
+  payForMeToken?: string;
   paymentMethod?: string;
+  paymentStatus?: string;
   reference?: string;
   remainingCartCount?: number;
   showPermissionModal: boolean;

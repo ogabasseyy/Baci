@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import type { CheckoutStep } from '@/components/checkout/CheckoutStepper';
-import { getPaymentTabForMethod } from '@/components/checkout/checkout-step-helpers';
+import {
+  buildAvailableCheckoutPaymentMethods,
+  getPaymentTabForMethod,
+} from '@/components/checkout/checkout-step-helpers';
 import type {
   PaymentMethodType,
   PaymentTab,
@@ -29,6 +32,7 @@ import { computeCheckoutDisplayAndKlumpGateTotals } from './checkout-store-credi
 import { isEligibleForWalletFundedBankTransfer } from './is-eligible-for-wallet-funded-bank-transfer';
 import { submitWalletTransferChecks } from './is-submit-wallet-transfer-held';
 import { useOxygenCheckoutAvailability } from './use-oxygen-checkout-availability';
+import { usePayForMeState } from './use-pay-for-me-state';
 import { useProformaInvoiceState } from './use-proforma-invoice-state';
 import { useRedvaultAvailability } from './use-redvault-availability';
 import { useTransferModeAtSelection } from './use-transfer-mode-at-selection';
@@ -93,19 +97,19 @@ export function useCheckoutPaymentController({
   });
   const sharedCartEnabled = useNativeSharedCartStore((state) => state.enabled);
   const redvaultAvailable = redvaultAvailability && !sharedCartEnabled;
-  const availablePaymentMethods: PaymentMethodType[] = Array.from(
-    new Set<PaymentMethodType>([
-      ...enabledPaymentMethods,
-      ...(oxygenAvailability.visible ? ['oxygen' as const] : []),
-      ...(redvaultAvailable ? ['uba_redvault' as const] : []),
-      'invoice',
-      'payforme',
-    ])
-  );
+  const availablePaymentMethods = buildAvailableCheckoutPaymentMethods({
+    enabledPaymentMethods,
+    oxygenVisible: oxygenAvailability.visible,
+    redvaultAvailable,
+    paystackSubaccountConfigured:
+      paymentSettings?.paystack_subaccount_configured === true,
+    payableAmount: Math.max(0, subtotal + deliveryFee + assuranceFee),
+  });
   const [selectedPayment, setSelectedPaymentState] =
     useState<PaymentMethodType | null>(null);
   const [paymentTab, setPaymentTab] = useState<PaymentTab | null>(null);
   const proformaInvoice = useProformaInvoiceState();
+  const payForMe = usePayForMeState();
   const [walletSelection, setWalletSelection] = useState<WalletSelection>();
   const [orderTotals, setOrderTotals] = useState<{
     total: number;
@@ -269,6 +273,7 @@ export function useCheckoutPaymentController({
     savings,
     selectedPayment,
     ...proformaInvoice,
+    ...payForMe,
     setSelectedPayment: handleSelectPaymentMethod,
     setWalletSelection,
     total,

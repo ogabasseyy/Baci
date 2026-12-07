@@ -51,3 +51,24 @@ it('falls back to the supplied store slug without sending a token or marking an 
     '/shop/order-success?orderId=same-order&type=oxygen'
   );
 });
+
+it.each([
+  '/shop',
+  '',
+])('routes Pay for Me borrowers back to the payer-readable Pay for Me page (%s)', (basePath) => {
+  mocks.merchant.mockReturnValue({ basePath });
+  render(
+    <OxygenOrderConfirmationRedirect
+      orderId="same-order"
+      merchantId="merchant-1"
+      merchantSlug="shop"
+      payForMeToken="pfm_0123456789abcdef0123456789abcdef"
+    >
+      <Completion />
+    </OxygenOrderConfirmationRedirect>
+  );
+  fireEvent.click(screen.getByRole('button'));
+  expect(mocks.replace).toHaveBeenCalledExactlyOnceWith(
+    `${basePath}/pay-for-me/pfm_0123456789abcdef0123456789abcdef`
+  );
+});

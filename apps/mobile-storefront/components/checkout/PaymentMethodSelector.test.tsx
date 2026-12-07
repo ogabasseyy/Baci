@@ -51,20 +51,16 @@ describe('PaymentMethodSelector', () => {
     ).toBeTruthy();
     expect(screen.getByText('Credit Direct')).toBeTruthy();
     expect(screen.queryByText('CredPal')).toBeNull();
-    expect(screen.getByText('Klump')).toBeTruthy();
+    expect(screen.queryByText('Klump')).toBeNull();
     expect(screen.getByText('Salary Earners and Business Owners')).toBeTruthy();
     expect(screen.queryByText('Salary Earners Only')).toBeNull();
     const providers = screen
       .getAllByRole('radio')
       .map((item) => item.props.accessibilityLabel)
-      .filter(
-        (label: string | undefined) =>
-          label?.startsWith('Credit Direct') || label?.startsWith('Klump')
+      .filter((label: string | undefined) =>
+        label?.startsWith('Credit Direct')
       );
-    expect(providers).toEqual([
-      expect.stringMatching(/^Credit Direct/),
-      expect.stringMatching(/^Klump/),
-    ]);
+    expect(providers).toEqual([expect.stringMatching(/^Credit Direct/)]);
   });
 
   it('surfaces the invoice and pay-for-me intents and pins their method on select', () => {
@@ -124,10 +120,10 @@ describe('PaymentMethodSelector', () => {
     expect(screen.getByText('Pay for Me')).toBeTruthy();
   });
 
-  it('keeps the Pay Small Small intent visible when Klump is the only enabled BNPL provider', () => {
+  it('never shows retired Klump even if listed in enabledMethods', () => {
     render(
       <PaymentMethodSelector
-        selectedMethod={'klump' as PaymentMethodType}
+        selectedMethod={'credit_direct' as PaymentMethodType}
         onSelectMethod={() => {}}
         selectedTab="installments"
         onSelectTab={() => {}}
@@ -136,42 +132,24 @@ describe('PaymentMethodSelector', () => {
       />
     );
 
-    expect(screen.getByText('Pay Small Small')).toBeTruthy();
-    expect(screen.getByText('Klump')).toBeTruthy();
-  });
-
-  it('shows Klump at exactly the maximum order amount', () => {
-    render(
-      <PaymentMethodSelector
-        selectedMethod={'klump' as PaymentMethodType}
-        onSelectMethod={() => {}}
-        selectedTab="installments"
-        onSelectTab={() => {}}
-        orderTotal={1_000_000}
-        enabledMethods={['klump' as PaymentMethodType]}
-      />
-    );
-
-    expect(screen.getByText('Pay Small Small')).toBeTruthy();
-    expect(screen.getByText('Klump')).toBeTruthy();
-  });
-
-  it('does not show Klump above the maximum order amount', () => {
-    render(
-      <PaymentMethodSelector
-        selectedMethod={'klump' as PaymentMethodType}
-        onSelectMethod={() => {}}
-        selectedTab="installments"
-        onSelectTab={() => {}}
-        orderTotal={1_000_001}
-        enabledMethods={['klump' as PaymentMethodType]}
-        hiddenMethods={['klump' as PaymentMethodType]}
-        methodDisabledReasons={{ klump: 'Maximum order: ₦1,000,000' }}
-      />
-    );
-
     expect(screen.queryByText('Klump')).toBeNull();
     expect(screen.queryByText('Pay Small Small')).toBeNull();
+  });
+
+  it('keeps the Pay Small Small intent visible when Credit Direct is enabled', () => {
+    render(
+      <PaymentMethodSelector
+        selectedMethod={'credit_direct' as PaymentMethodType}
+        onSelectMethod={() => {}}
+        selectedTab="installments"
+        onSelectTab={() => {}}
+        orderTotal={120000}
+        enabledMethods={['credit_direct']}
+      />
+    );
+
+    expect(screen.getByText('Pay Small Small')).toBeTruthy();
+    expect(screen.getByText('Credit Direct')).toBeTruthy();
   });
 
   it('disables the Pay Small Small intent below the BNPL minimum and shows the eligibility hint', () => {
@@ -180,12 +158,12 @@ describe('PaymentMethodSelector', () => {
 
     render(
       <PaymentMethodSelector
-        selectedMethod={'klump' as PaymentMethodType}
+        selectedMethod={'credit_direct' as PaymentMethodType}
         onSelectMethod={onSelectMethod}
         selectedTab="installments"
         onSelectTab={onSelectTab}
         orderTotal={5000}
-        enabledMethods={['klump' as PaymentMethodType]}
+        enabledMethods={['credit_direct']}
       />
     );
 
@@ -194,8 +172,6 @@ describe('PaymentMethodSelector', () => {
     expect(intentCard.props.accessibilityState).toMatchObject({
       disabled: true,
     });
-    // Below the BNPL floor the whole intent is unavailable; a plain-language
-    // hint replaces the marketing subtitle instead of expanding disabled rows.
     expect(screen.getByText('Available for orders from ₦10,000')).toBeTruthy();
 
     fireEvent.press(intentCard);
@@ -204,45 +180,41 @@ describe('PaymentMethodSelector', () => {
     expect(onSelectMethod).not.toHaveBeenCalled();
   });
 
-  it('keeps Klump selectable when partial wallet credit is active', () => {
+  it('keeps Credit Direct selectable when partial wallet credit is active', () => {
     const onSelectMethod = jest.fn();
 
     render(
       <PaymentMethodSelector
-        selectedMethod={'klump' as PaymentMethodType}
+        selectedMethod={'credit_direct' as PaymentMethodType}
         onSelectMethod={onSelectMethod}
         selectedTab="installments"
         onSelectTab={() => {}}
         orderTotal={120000}
-        enabledMethods={['klump' as PaymentMethodType]}
+        enabledMethods={['credit_direct']}
         walletSelection={{ use: true, amount: 5000 }}
       />
     );
 
-    const klumpRow = screen.getByLabelText(
-      'Klump. Buy now, pay in installments'
+    const creditDirectRow = screen.getByLabelText(
+      'Credit Direct. Salary Earners and Business Owners'
     );
 
-    expect(
-      screen.queryByText('Wallet credit cannot be combined with Klump')
-    ).toBeNull();
+    fireEvent.press(creditDirectRow);
 
-    fireEvent.press(klumpRow);
-
-    expect(onSelectMethod).toHaveBeenCalledWith('klump');
+    expect(onSelectMethod).toHaveBeenCalledWith('credit_direct');
   });
 
-  it('keeps Klump selectable when partial device savings credit is active', () => {
+  it('keeps Credit Direct selectable when partial device savings credit is active', () => {
     const onSelectMethod = jest.fn();
 
     render(
       <PaymentMethodSelector
-        selectedMethod={'klump' as PaymentMethodType}
+        selectedMethod={'credit_direct' as PaymentMethodType}
         onSelectMethod={onSelectMethod}
         selectedTab="installments"
         onSelectTab={() => {}}
         orderTotal={120000}
-        enabledMethods={['klump' as PaymentMethodType]}
+        enabledMethods={['credit_direct']}
         savingsSelection={{
           use: true,
           goalId: '123e4567-e89b-12d3-a456-426614174555',
@@ -251,17 +223,30 @@ describe('PaymentMethodSelector', () => {
       />
     );
 
-    const klumpRow = screen.getByLabelText(
-      'Klump. Buy now, pay in installments'
+    const creditDirectRow = screen.getByLabelText(
+      'Credit Direct. Salary Earners and Business Owners'
     );
 
-    expect(
-      screen.queryByText('Device savings cannot be combined with Klump')
-    ).toBeNull();
+    fireEvent.press(creditDirectRow);
 
-    fireEvent.press(klumpRow);
+    expect(onSelectMethod).toHaveBeenCalledWith('credit_direct');
+  });
 
-    expect(onSelectMethod).toHaveBeenCalledWith('klump');
+  it('renders optional Pay for Me fields when Pay for Me is selected', () => {
+    render(
+      <PaymentMethodSelector
+        selectedMethod="payforme"
+        onSelectMethod={() => {}}
+        selectedTab="pay_later"
+        onSelectTab={() => {}}
+        orderTotal={120000}
+        payForMeDetails={{ name: '', email: '', note: '' }}
+        onPayForMeDetailsChange={() => {}}
+      />
+    );
+
+    expect(screen.getByTestId('pay-for-me-name-input')).toBeTruthy();
+    expect(screen.getByTestId('pay-for-me-email-input')).toBeTruthy();
   });
 
   it('renders device savings on full and installments tabs but not on pay_later', () => {
@@ -278,9 +263,9 @@ describe('PaymentMethodSelector', () => {
     const { rerender } = render(
       <PaymentMethodSelector
         {...props}
-        selectedMethod="klump"
+        selectedMethod="credit_direct"
         selectedTab="installments"
-        enabledMethods={['klump']}
+        enabledMethods={['credit_direct']}
       />
     );
     expect(screen.getByText(/Laptop Goal/)).toBeTruthy();
@@ -309,12 +294,12 @@ describe('PaymentMethodSelector', () => {
   it('shows wallet-aware savings remaining amount on installments when wallet and savings are both active', () => {
     render(
       <PaymentMethodSelector
-        selectedMethod="klump"
+        selectedMethod="credit_direct"
         onSelectMethod={() => {}}
         selectedTab="installments"
         onSelectTab={() => {}}
         orderTotal={120000}
-        enabledMethods={['klump']}
+        enabledMethods={['credit_direct']}
         savingsGoalId="123e4567-e89b-12d3-a456-426614174555"
         savingsBalance={50000}
         savingsGoalTitle="Laptop Goal"
@@ -343,12 +328,12 @@ describe('PaymentMethodSelector', () => {
   it('uses live wallet balance rather than stale retained wallet selection amount when computing savings remaining amount', () => {
     render(
       <PaymentMethodSelector
-        selectedMethod="klump"
+        selectedMethod="credit_direct"
         onSelectMethod={() => {}}
         selectedTab="installments"
         onSelectTab={() => {}}
         orderTotal={120000}
-        enabledMethods={['klump']}
+        enabledMethods={['credit_direct']}
         savingsGoalId="123e4567-e89b-12d3-a456-426614174555"
         savingsBalance={50000}
         savingsGoalTitle="Laptop Goal"
@@ -374,12 +359,12 @@ describe('PaymentMethodSelector', () => {
   it('ignores retained wallet selection amount when wallet balance is exhausted', () => {
     render(
       <PaymentMethodSelector
-        selectedMethod="klump"
+        selectedMethod="credit_direct"
         onSelectMethod={() => {}}
         selectedTab="installments"
         onSelectTab={() => {}}
         orderTotal={120000}
-        enabledMethods={['klump']}
+        enabledMethods={['credit_direct']}
         savingsGoalId="123e4567-e89b-12d3-a456-426614174555"
         savingsBalance={50000}
         savingsGoalTitle="Laptop Goal"

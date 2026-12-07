@@ -5,6 +5,7 @@ import {
 } from '@baci/shared/lib';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { getOxygenOrderNetPayable } from '@/schemas/oxygen-checkout-order';
+import { readPayForMeOxygenContext } from './pay-for-me-oxygen-context';
 
 /**
  * Computes net Oxygen financing payable for an owned order under customer RLS,
@@ -68,13 +69,27 @@ export async function loadOxygenOrderNetPayable({
       .eq('merchant_id', merchant.id),
   ]);
 
-  if (orderError || walletError || savingsError || !orderRow) return null;
+  if (orderError || walletError || savingsError) return null;
+
+  let walletAmountUsed = orderRow?.wallet_amount_used;
+  if (!orderRow) {
+    const pfm = await readPayForMeOxygenContext(supabase, orderId);
+    if (
+      !pfm.ok ||
+      !pfm.data?.is_pay_for_me ||
+      pfm.data.merchant_id !== merchant.id ||
+      pfm.data.customer_id !== customer.id
+    ) {
+      return null;
+    }
+    walletAmountUsed = pfm.data.wallet_amount_used ?? 0;
+  }
 
   const walletSummary = summarizeWalletLedgerCredit(walletLedgerRows ?? []);
   return getOxygenOrderNetPayable({
     total: order.total,
     amount_paid: order.amount_paid ?? 0,
-    wallet_amount_used: orderRow.wallet_amount_used ?? 0,
+    wallet_amount_used: walletAmountUsed ?? 0,
     wallet_ledger_used: walletSummary.netCredit,
     wallet_reversal_completed: walletSummary.hasCompletedReversal,
     wallet_reversed_credit: walletSummary.reversedCredit,

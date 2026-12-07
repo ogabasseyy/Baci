@@ -317,4 +317,37 @@ describe('GET /api/storefront/orders/track-order', () => {
       )
     ).toBe(false);
   });
+
+  it('forwards pay_for_me_token only for token-authenticated tracking lookups', async () => {
+    mockAnonClient.rpc.mockResolvedValue({
+      data: [
+        makeTrackedOrder({
+          payment_method: 'payforme',
+          payment_status: 'unpaid',
+          pay_for_me_token: 'pfm_0123456789abcdef0123456789abcdef',
+        }),
+      ],
+      error: null,
+    });
+
+    const tokenRes = await GET(
+      new NextRequest(
+        'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
+      )
+    );
+    const tokenData = await tokenRes.json();
+    expect(tokenRes.status).toBe(200);
+    expect(tokenData.order.pay_for_me_token).toBe(
+      'pfm_0123456789abcdef0123456789abcdef'
+    );
+
+    const emailRes = await GET(
+      new NextRequest(
+        'https://example.com/api/storefront/orders/track-order?order_number=ORD-241204-A7K3-2&email=jane@example.com&merchant_slug=test-store'
+      )
+    );
+    const emailData = await emailRes.json();
+    expect(emailRes.status).toBe(200);
+    expect(emailData.order.pay_for_me_token).toBeUndefined();
+  });
 });

@@ -120,6 +120,41 @@ describe('saved native Oxygen checkout completion', () => {
       },
     });
   });
+
+  it('routes completed Pay for Me Oxygen borrowers back to the payer-readable Pay for Me screen', async () => {
+    jest.mocked(readOwnedOxygenOrder).mockResolvedValueOnce({
+      id: 'order',
+      total: 100,
+      payableTotal: 0,
+      financedPrincipal: 100,
+      order_number: 'ORD-PFM-1',
+      payment_method: 'oxygen',
+      payment_status: 'bnpl_approved',
+      shipping_status: 'pending',
+      payForMeToken: 'pfm_0123456789abcdef0123456789abcdef',
+      prefill: {},
+    });
+    jest.mocked(useOxygenWorkflow).mockReturnValue({
+      snapshot: { stage: 'activated' },
+      controller: {
+        getState: () => ({
+          error: null,
+          capabilities: { mobileEnabled: false },
+        }),
+      },
+      capabilities: { mobileEnabled: false },
+      busy: false,
+      error: null,
+      refresh,
+    } as unknown as ReturnType<typeof useOxygenWorkflow>);
+
+    render(<OxygenCheckoutScreen orderId="order" />);
+    await waitFor(() => expect(router.replace).toHaveBeenCalledTimes(1));
+    expect(router.replace).toHaveBeenCalledWith({
+      pathname: '/pay-for-me/[token]',
+      params: { token: 'pfm_0123456789abcdef0123456789abcdef' },
+    });
+  });
 });
 
 it('keeps transient workflow state mounted during the confirmed OTP presentation', async () => {

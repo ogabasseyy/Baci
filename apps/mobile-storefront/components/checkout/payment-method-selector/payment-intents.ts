@@ -49,7 +49,7 @@ export const PAYMENT_INTENTS: readonly PaymentIntent[] = [
     tab: 'pay_later',
     method: 'payforme',
     label: 'Pay for Me',
-    subtitle: 'Send this order to someone to pay for you',
+    subtitle: 'Send a link so someone can pay in full or installments',
     icon: 'people-outline',
   },
   {

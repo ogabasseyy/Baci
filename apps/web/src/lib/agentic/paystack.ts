@@ -79,7 +79,8 @@ export function isValidPaystackSubaccountCode(
 async function paystackRequest(
   endpoint: string,
   method: string,
-  body?: unknown
+  body?: unknown,
+  signal?: AbortSignal
 ) {
   // Build-time safety: If key is missing during build, don't crash, but fail at runtime
   const secretKey =
@@ -99,6 +100,7 @@ async function paystackRequest(
       'Content-Type': 'application/json',
     },
     body: body ? JSON.stringify(body) : undefined,
+    ...(signal ? { signal } : {}),
   });
 
   if (!res.ok) {
@@ -112,14 +114,20 @@ async function paystackRequest(
 }
 
 export async function getOrCreatePaystackCustomer(
-  customer: PaystackCustomer
+  customer: PaystackCustomer,
+  signal?: AbortSignal
 ): Promise<string> {
   try {
     // Validate email early to prevent SSRF attacks
     const encodedEmail = validateAndEncodeEmail(customer.email);
 
     // 1. Try to create customer using the protected paystackRequest helper
-    const createData = await paystackRequest('/customer', 'POST', customer);
+    const createData = await paystackRequest(
+      '/customer',
+      'POST',
+      customer,
+      signal
+    );
 
     if (createData.status) {
       return createData.data.customer_code;
@@ -133,7 +141,12 @@ export async function getOrCreatePaystackCustomer(
       // Only fetch if it failed.
       // Note: Paystack unfortunately doesn't always return the code in error.
       // We must query using the validated and encoded email.
-      const getData = await paystackRequest(`/customer/${encodedEmail}`, 'GET');
+      const getData = await paystackRequest(
+        `/customer/${encodedEmail}`,
+        'GET',
+        undefined,
+        signal
+      );
       if (getData.status) {
         return getData.data.customer_code;
       }
@@ -158,7 +171,7 @@ export async function getOrCreatePaystackCustomer(
 
 export async function createDedicatedVirtualAccount(
   customer: PaystackCustomer,
-  options: { subaccount: string }
+  options: { subaccount: string; signal?: AbortSignal; customerCode?: string }
 ): Promise<DVAResponse> {
   const secretKey = PAYSTACK_SECRET_KEY;
   if (!secretKey) {
@@ -168,7 +181,9 @@ export async function createDedicatedVirtualAccount(
     throw new Error('Paystack subaccount is not configured');
   }
 
-  const customerCode = await getOrCreatePaystackCustomer(customer);
+  const customerCode =
+    options.customerCode ||
+    (await getOrCreatePaystackCustomer(customer, options.signal));
 
   // Create DVA — always include customer details (wema-bank requires phone)
   const baseDvaPayload: Record<string, string> = {
@@ -191,10 +206,15 @@ export async function createDedicatedVirtualAccount(
       assignment?: { bank_name: string };
       currency?: string;
     };
-  } = await paystackRequest('/dedicated_account', 'POST', {
-    ...baseDvaPayload,
-    preferred_bank: 'wema-bank',
-  });
+  } = await paystackRequest(
+    '/dedicated_account',
+    'POST',
+    {
+      ...baseDvaPayload,
+      preferred_bank: 'wema-bank',
+    },
+    options.signal
+  );
 
   if (!res.status) {
     const safeMessage = sanitizeForLog(res.message || 'Unknown DVA error', 200);

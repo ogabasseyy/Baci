@@ -18,6 +18,7 @@ const LEDGER_CREDIT_PAYMENT_METHODS = new Set([
   'oxygen',
   'klump',
   'credit_direct',
+  'payforme',
 ]);
 
 export function requiresStorefrontOrderLedgerCredit(

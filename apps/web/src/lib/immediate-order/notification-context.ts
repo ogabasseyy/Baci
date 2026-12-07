@@ -87,6 +87,11 @@ export interface ImmediateOrderNotificationContext {
   trackingToken: string | null;
   notes?: string;
   shippingAddress: OrderCreateInput['shipping_address'];
+  payForMeLinkUrl?: string | null;
+  payForMePayerEmail?: string | null;
+  payForMePayerName?: string | null;
+  payForMeNote?: string | null;
+  payForMeExpiresAt?: string | null;
 }
 
 export interface PreResponsePayformeProvisioning {

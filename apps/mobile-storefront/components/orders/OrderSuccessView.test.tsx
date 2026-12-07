@@ -272,4 +272,51 @@ describe('OrderSuccessView', () => {
     );
     expect(screen.queryByTestId('ad-slot-ORDER_SUCCESS_BANNER')).toBeNull();
   });
+
+  it('shows the Pay for Me share card only for unpaid payforme orders and hides it for bnpl_pending, terminal states, or claimed rails', () => {
+    const token = 'pfm_0123456789abcdef0123456789abcdef';
+    const { rerender } = render(
+      <OrderSuccessView
+        {...createProps()}
+        paymentMethod="payforme"
+        paymentStatus="unpaid"
+        isPaid={false}
+        payForMeToken={token}
+      />
+    );
+    expect(screen.getByText(/share pay for me link/i)).toBeTruthy();
+
+    rerender(
+      <OrderSuccessView
+        {...createProps()}
+        paymentMethod="payforme"
+        paymentStatus="bnpl_pending"
+        isPaid={false}
+        payForMeToken={token}
+      />
+    );
+    expect(screen.queryByText(/share pay for me link/i)).toBeNull();
+
+    rerender(
+      <OrderSuccessView
+        {...createProps()}
+        paymentMethod="oxygen"
+        paymentStatus="pending"
+        isPaid={false}
+        payForMeToken={token}
+      />
+    );
+    expect(screen.queryByText(/share pay for me link/i)).toBeNull();
+
+    rerender(
+      <OrderSuccessView
+        {...createProps()}
+        paymentMethod="payforme"
+        paymentStatus="failed"
+        isPaid={false}
+        payForMeToken={token}
+      />
+    );
+    expect(screen.queryByText(/share pay for me link/i)).toBeNull();
+  });
 });

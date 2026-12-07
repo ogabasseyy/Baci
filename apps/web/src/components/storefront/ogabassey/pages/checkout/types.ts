@@ -133,4 +133,4 @@ export type PaymentMethod =
   | 'bank_transfer'
   | 'paypal'
   | '';
-export type PaymentTab = 'full' | 'installments' | 'invoice';
+export type PaymentTab = 'full' | 'installments' | 'pay_for_me' | 'invoice';

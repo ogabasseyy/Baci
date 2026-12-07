@@ -64,6 +64,8 @@ export function PaymentMethodSelector({
   onBillingCompanyNameChange,
   invoiceDueDays,
   onInvoiceDueDaysChange,
+  payForMeDetails,
+  onPayForMeDetailsChange,
 }: PaymentMethodSelectorProps) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
@@ -247,7 +249,9 @@ export function PaymentMethodSelector({
                 isBNPLEligible={isBNPLEligible}
                 onBillingCompanyNameChange={onBillingCompanyNameChange}
                 onInvoiceDueDaysChange={onInvoiceDueDaysChange}
+                onPayForMeDetailsChange={onPayForMeDetailsChange}
                 orderTotal={orderTotal}
+                payForMeDetails={payForMeDetails}
                 selectedMethod={selectedMethod}
                 selectedTab={selectedTab}
                 showInstallmentCalculator={showInstallmentCalculator}

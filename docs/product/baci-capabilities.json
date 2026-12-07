@@ -1,16 +1,16 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T11:11:21Z",
-  "source_revision": "4574804c77531db5d7651af13319a079e4e98f04",
-  "evidence_digest": "7d63f69db5f76c1545c588e4129573427e2f4993cd28e9bda1f76325766470e3",
-  "claims_digest": "1c6b3de9b0a3c43f27cc3eb859d288702cd6dfefe555d71e1e20ec3570965772",
-  "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after default merchant-recorded enablement and Pay on Delivery server preload sync. No production capability promotion.",
+  "reviewed_at": "2026-12-07T07:02:17Z",
+  "source_revision": "1967956e61a1ba7e81719ffb19af9b7ef5261ba3",
+  "evidence_digest": "683722b957b90286a3051de27b1090ba4eb0f841528cedb6db0d5c7b9a6f6a8c",
+  "claims_digest": "784e2e63373dc92e76c27d02f5ec6a8d28901917a22d8693a01d571241f63ab1",
+  "review_scope": "Source evidence only. Re-reviewed checkout payment configuration after adding Pay for Me shareable payment links (Pay in Full and Credit Direct/Oxygen installments) and retiring Klump from active storefront checkout options. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
       "title": "Checkout payment configuration",
       "status": "code_evidenced",
-      "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct and pay on delivery (with merchant catalog, subtotal, and location/shipping-zone eligibility rules), with country and provider eligibility checks.",
+      "claim": "Baci implements merchant-configured payment methods, including Paystack, Korapay, Credit Direct, Pay for Me shareable payment links, and pay on delivery (with merchant catalog, subtotal, and location/shipping-zone eligibility rules), with country and provider eligibility checks.",
       "limitations": "Not every gateway is enabled by default or available to every merchant. Country, currency, subaccount and provider configuration apply. Oxygen defaults disabled per merchant until enabled in admin payment settings (backfilled true only for enabled production bindings; staging-only bindings stay disabled until toggled). Production storefronts and mobile staging enforce oxygen_enabled, while localhost-only web staging checkout UI remains gated separately until the checkout follow-up (DB workflow start fails closed with 42501). Supports local staging plus a policy-controlled production rollout when runtime and merchant binding are enabled; pilot admission does not establish production readiness. Do not promise settlement timing or activation without live evidence.",
       "source_refs": [
         "apps/web/src/lib/checkout/payment-gateway-availability.ts",

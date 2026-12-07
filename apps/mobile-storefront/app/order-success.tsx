@@ -46,6 +46,7 @@ export default function OrderSuccessScreen() {
     orderNumber,
     reference,
     trackingToken,
+    payForMeToken,
     paymentMethod,
     deliveryEstimate,
     reconciliation,
@@ -57,17 +58,10 @@ export default function OrderSuccessScreen() {
     reconciliation === 'order_skipped' ||
     reconciliation === 'payment_reversed';
   const customer = useAuthStore((s) => s.customer);
-  // An invoice or Pay for Me order paid externally after checkout must not
-  // keep showing proforma/request copy when the shopper returns: resolve
-  // the authoritative paid state for deferred-settlement orders (guests
-  // keep the method-based tone until their lookup settles).
+  // Resolve authoritative status for deferred-settlement orders (invoice/payforme).
   const needsDeferredStatus =
     isDeferredSettlementMethod(paymentMethod) && !!orderId;
-  // Authority split: the authenticated receipt query owns signed-in
-  // status (only on a successful result — a failed request must not
-  // render paid/refunded as unpaid with side effects enabled); the
-  // tracking-token guest lookup runs only with no authenticated
-  // customer.
+  // Signed-in shoppers use the receipt query; guests use the tracking-token lookup.
   const {
     deferredStatusAuthoritative,
     guestInvoice,
@@ -276,7 +270,11 @@ export default function OrderSuccessScreen() {
         onViewDocument={handleViewDocument}
         onViewOrders={handleViewOrders}
         orderNumber={orderNumber}
-        paymentMethod={paymentMethod}
+        payForMeToken={payForMeToken || guestInvoice.payForMeToken || undefined}
+        paymentMethod={
+          receiptPaymentMethod ?? guestInvoice.paymentMethod ?? paymentMethod
+        }
+        paymentStatus={receiptPaymentStatus ?? guestInvoice.paymentStatus}
         reference={reference}
         isReceiptPreviewActive={isReceiptPreviewActive}
         isPermissionFlowActive={isPermissionFlowActive}

@@ -47,6 +47,7 @@ export interface TrackOrderData {
     // invoice_generated gate. Optional: older responses omit them.
     payment_method?: string | null;
     shipping_status?: string | null;
+    pay_for_me_token?: string | null;
   };
   customer: {
     name: string;

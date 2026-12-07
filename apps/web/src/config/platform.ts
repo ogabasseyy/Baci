@@ -88,6 +88,7 @@ export const MOBILE_APPS = {
       '/cart',
       '/receipts',
       '/receipts/claim/*',
+      '/pay-for-me/*',
       '/account',
       '/account/*',
       '/',

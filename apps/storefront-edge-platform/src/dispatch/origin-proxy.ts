@@ -38,6 +38,7 @@ export interface OriginProxyEnv {
   BACI_PLATFORM_ROOT_DOMAIN: string;
   BACI_ISOLATED_STORE_DOMAIN: string;
   BACI_PREVIEW_DOMAIN: string;
+  SUPABASE_URL?: string;
   EDGE_PROXY_SHARED_SECRET?: string;
 }
 
@@ -144,6 +145,7 @@ export async function proxyPlatformOriginRequest(
       platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
       isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
       previewDomain: env.BACI_PREVIEW_DOMAIN,
+      supabaseUrl: env.SUPABASE_URL,
       cspAllowlist: tenant.cspAllowlist,
       isPreview,
     });

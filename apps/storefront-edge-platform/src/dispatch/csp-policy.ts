@@ -1,4 +1,4 @@
-import { isSupabaseAuthCookieName } from './request-overrides';
+import { extractAllowedOriginSetCookies } from './request-overrides';
 
 export interface EdgeCspAllowlist {
   scriptOrigins?: readonly string[];
@@ -157,30 +157,6 @@ const NONCE_TOKEN_RE = /'nonce-[A-Za-z0-9+/=_-]{2,128}'/g;
  * tokens (or `'unsafe-inline'` when Next emitted inline RSC bootstrap without a
  * nonce) and never passes through wildcards (`*`) or unvetted upstream origins.
  */
-function extractAllowedOriginSetCookies(headers: Headers): string[] {
-  const rawList =
-    typeof headers.getSetCookie === 'function'
-      ? headers.getSetCookie()
-      : headers.get('set-cookie')
-        ? [headers.get('set-cookie') ?? '']
-        : [];
-  const accepted: string[] = [];
-  for (const line of rawList) {
-    if (!line || line.length > 4_096 || /[\r\n\0]/.test(line)) continue;
-    const eq = line.indexOf('=');
-    if (eq <= 0) continue;
-    const name = line.slice(0, eq).trim();
-    if (
-      name === '__prerender_bypass' ||
-      name === '__next_preview_data' ||
-      isSupabaseAuthCookieName(name)
-    ) {
-      accepted.push(line);
-    }
-  }
-  return accepted;
-}
-
 export function applyGovernedOriginResponseHeaders(
   originResponse: Response,
   options: {
@@ -189,6 +165,7 @@ export function applyGovernedOriginResponseHeaders(
     platformRootDomain: string;
     isolatedStoreDomain: string;
     previewDomain: string;
+    supabaseUrl?: string;
     cspAllowlist?: EdgeCspAllowlist;
     isPreview: boolean;
   }
@@ -244,13 +221,27 @@ export function applyGovernedOriginResponseHeaders(
     options.cspAllowlist?.imgOrigins,
     VETTED_IMG_ORIGINS
   );
+  const customSupabaseConnect: string[] = [];
+  if (options.supabaseUrl) {
+    try {
+      const su = new URL(options.supabaseUrl);
+      if (su.protocol === 'https:') {
+        customSupabaseConnect.push(
+          su.origin.toLowerCase(),
+          `wss://${su.host.toLowerCase()}`
+        );
+      }
+    } catch {
+      // Ignore malformed optional supabaseUrl.
+    }
+  }
   const governedHtmlCsp = [
     "default-src 'self'",
     `script-src ${["'self'", ...inlineTokens, ...scriptAllowed].join(' ')}`,
     "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
     `img-src ${["'self'", 'data:', 'blob:', 'https://cdn.usebaci.com', 'https://images.unsplash.com', ...imgAllowed].join(' ')}`,
     "font-src 'self' data: https://fonts.gstatic.com",
-    `connect-src ${["'self'", `https://api.${options.platformRootDomain}`, ...connectAllowed].join(' ')}`,
+    `connect-src ${Array.from(new Set(["'self'", `https://api.${options.platformRootDomain}`, 'https://*.supabase.co', 'wss://*.supabase.co', ...customSupabaseConnect, ...connectAllowed])).join(' ')}`,
     `frame-src 'self' https://${options.merchantSlug}.${options.isolatedStoreDomain} https://*.${options.previewDomain}`,
     `frame-ancestors 'self' https://${options.platformRootDomain}`,
     "worker-src 'none'",

@@ -4,67 +4,28 @@ import {
   sanitizePublicCatalogEnvelope,
 } from './catalog-overlay';
 import {
+  type PreviewCatalogBucketLike,
+  queryStagedPreviewCatalogFromR2,
+} from './preview-catalog';
+import {
+  ALLOWED_PRODUCT_PARAMS,
+  ALLOWED_SEARCH_PARAMS,
   callAnonSupabaseRpc,
+  emptyCatalogFallback,
   extractEnvelopeProductIds,
   isValidTenantUuid,
+  outboundJsonResponse as jsonResponse,
   normalizeQueryKey,
   readBoundedResponseJson,
 } from './supabase-rpc';
 
-export interface OutboundExtendedEnv extends Env {
+export interface OutboundExtendedEnv extends Omit<Env, 'RELEASE_ASSETS'> {
+  RELEASE_ASSETS?: PreviewCatalogBucketLike;
   SUPABASE_ANON_KEY?: string;
   merchantId?: string;
   merchantSlug?: string;
-}
-
-const ALLOWED_SEARCH_PARAMS = [
-  'brand',
-  'category',
-  'categoryId',
-  'condition',
-  'limit',
-  'page',
-  'q',
-] as const;
-
-const ALLOWED_PRODUCT_PARAMS = [
-  'category',
-  'categoryId',
-  'productId',
-  'productSlug',
-  'sku',
-  'variantId',
-] as const;
-
-function jsonResponse(
-  method: string,
-  payload: unknown,
-  status: number,
-  extraHeaders: Record<string, string> = {}
-): Response {
-  return new Response(method === 'HEAD' ? null : JSON.stringify(payload), {
-    status,
-    headers: {
-      'content-type': 'application/json; charset=utf-8',
-      'cache-control': 'no-store',
-      'x-content-type-options': 'nosniff',
-      ...extraHeaders,
-    },
-  });
-}
-
-function emptyCatalogFallback(merchantId: string, isSearch: boolean) {
-  return isSearch
-    ? {
-        merchantId,
-        generation: 0,
-        availabilityGeneration: 0,
-        title: 'Category Not Found',
-        categoryExists: false,
-        products: [],
-        facets: { brands: [], conditions: [], totalMatches: 0 },
-      }
-    : { merchantId, generation: 0, availabilityGeneration: 0, product: null };
+  isPreview?: boolean;
+  buildDigest?: string;
 }
 
 export default {
@@ -76,9 +37,16 @@ export default {
     const method = request.method.toUpperCase();
     const trustedMerchantId = env.merchantId?.trim() ?? '';
     const trustedMerchantSlug = env.merchantSlug?.trim() ?? '';
+    const isPreviewMode = env.isPreview === true;
+    const trustedBuildDigest =
+      typeof env.buildDigest === 'string' &&
+      /^[a-f0-9]{64}$/i.test(env.buildDigest)
+        ? env.buildDigest.toLowerCase()
+        : '';
     if (
       !isValidTenantUuid(trustedMerchantId) ||
-      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(trustedMerchantSlug)
+      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(trustedMerchantSlug) ||
+      (isPreviewMode && !trustedBuildDigest)
     ) {
       return jsonResponse(method, { error: 'Invalid tenant binding' }, 500);
     }
@@ -134,15 +102,20 @@ export default {
         p_product_ids: [],
       })) as { generation?: unknown; availabilityGeneration?: unknown } | null;
 
-      const structureGen =
+      const rawStructGen =
         typeof genRaw?.generation === 'number' ? genRaw.generation : 1;
+      const structureGen = rawStructGen > 0 ? rawStructGen : 1;
       const liveAvailGen =
-        typeof genRaw?.availabilityGeneration === 'number'
+        typeof genRaw?.availabilityGeneration === 'number' &&
+        genRaw.availabilityGeneration > 0
           ? genRaw.availabilityGeneration
           : 1;
 
       const cache = caches.default;
-      const cacheKeyUrl = `https://cache.baci.internal/catalog/${trustedMerchantId}/s/${structureGen}${url.pathname}?${normalizedParams.toString()}`;
+      const cacheScope = isPreviewMode
+        ? `preview/${trustedBuildDigest}`
+        : 'prod';
+      const cacheKeyUrl = `https://cache.baci.internal/${cacheScope}/catalog/${trustedMerchantId}/s/${structureGen}${url.pathname}?${normalizedParams.toString()}`;
       const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });
       try {
         const cachedRes = await cache.match(cacheKey);
@@ -220,29 +193,45 @@ export default {
           200
         );
       }
-      const rpcData = isSearch
-        ? await rpc('search_edge_storefront_catalog', {
-            p_merchant_id: trustedMerchantId,
-            p_query: normalizedParams.get('q') ?? null,
-            p_category_slug: normalizedParams.get('category') ?? null,
-            p_category_id: catIdParam ?? null,
-            p_brand: normalizedParams.get('brand') ?? null,
-            p_condition: normalizedParams.get('condition') ?? null,
-            p_limit: Number.isFinite(limitNum)
-              ? Math.min(Math.max(Math.trunc(limitNum), 1), 48)
-              : 24,
-            p_page: Number.isFinite(pageNum)
-              ? Math.min(Math.max(Math.trunc(pageNum), 1), 200)
-              : 1,
-          })
-        : await rpc('get_edge_storefront_product', {
-            p_merchant_id: trustedMerchantId,
-            p_product_slug: normalizedParams.get('productSlug') ?? null,
-            p_product_id: prodIdParam ?? null,
-            p_sku: normalizedParams.get('sku') ?? null,
-            p_category_slug: normalizedParams.get('category') ?? null,
-            p_category_id: catIdParam ?? null,
-          });
+      const stagedPreview =
+        isPreviewMode && rawStructGen <= 0
+          ? await queryStagedPreviewCatalogFromR2({
+              bucket: env.RELEASE_ASSETS,
+              merchantId: trustedMerchantId,
+              buildDigest: trustedBuildDigest,
+              isSearch,
+              normalizedParams,
+            })
+          : null;
+      if (isPreviewMode && rawStructGen <= 0 && !stagedPreview) {
+        throw new Error('PREVIEW_CATALOG_SNAPSHOT_UNAVAILABLE');
+      }
+
+      const rpcData =
+        stagedPreview ??
+        (isSearch
+          ? await rpc('search_edge_storefront_catalog', {
+              p_merchant_id: trustedMerchantId,
+              p_query: normalizedParams.get('q') ?? null,
+              p_category_slug: normalizedParams.get('category') ?? null,
+              p_category_id: catIdParam ?? null,
+              p_brand: normalizedParams.get('brand') ?? null,
+              p_condition: normalizedParams.get('condition') ?? null,
+              p_limit: Number.isFinite(limitNum)
+                ? Math.min(Math.max(Math.trunc(limitNum), 1), 48)
+                : 24,
+              p_page: Number.isFinite(pageNum)
+                ? Math.min(Math.max(Math.trunc(pageNum), 1), 200)
+                : 1,
+            })
+          : await rpc('get_edge_storefront_product', {
+              p_merchant_id: trustedMerchantId,
+              p_product_slug: normalizedParams.get('productSlug') ?? null,
+              p_product_id: prodIdParam ?? null,
+              p_sku: normalizedParams.get('sku') ?? null,
+              p_category_slug: normalizedParams.get('category') ?? null,
+              p_category_id: catIdParam ?? null,
+            }));
 
       const preferredSku = normalizedParams.get('sku');
       const preferredVariantId = normalizedParams.get('variantId');
@@ -263,7 +252,7 @@ export default {
         writeGen === structureGen
           ? cacheKey
           : new Request(
-              `https://cache.baci.internal/catalog/${trustedMerchantId}/s/${writeGen}${url.pathname}?${normalizedParams.toString()}`,
+              `https://cache.baci.internal/${cacheScope}/catalog/${trustedMerchantId}/s/${writeGen}${url.pathname}?${normalizedParams.toString()}`,
               { method: 'GET' }
             );
       ctx.waitUntil(
@@ -274,7 +263,9 @@ export default {
               status: 200,
               headers: {
                 'content-type': 'application/json; charset=utf-8',
-                'cache-control': 'public, max-age=300',
+                'cache-control': isPreviewMode
+                  ? 'public, max-age=60'
+                  : 'public, max-age=300',
               },
             })
           )

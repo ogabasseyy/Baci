@@ -250,6 +250,8 @@ export default {
           outbound: {
             merchantId: tenant.merchantId,
             merchantSlug: tenant.merchantSlug,
+            isPreview,
+            buildDigest: tenant.buildDigest,
           },
         }
       );

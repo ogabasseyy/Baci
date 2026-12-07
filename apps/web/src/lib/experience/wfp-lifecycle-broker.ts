@@ -10,8 +10,10 @@ import {
   type WfpDeployRequest,
   type WfpDeployResult,
 } from './wfp-deployer';
+import { stageWfpPreviewCatalogSnapshot } from './wfp-preview-catalog-stage';
 import { activatePromotedRoutingDescriptors } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
+import { retirePublishedRoutingDescriptors } from './wfp-routing-retirement';
 
 export interface WfpTenantDescriptorPayload {
   merchantId: string;
@@ -98,6 +100,15 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       if (!identity?.cspAllowlist) {
         throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
       }
+      await resolveAndVerifyBrokerRoutingContext({
+        slugKey: `routing/slugs/${input.merchantSlug}.json`,
+        merchantId: input.merchantId,
+        merchantSlug: input.merchantSlug,
+        requestedDomain: undefined,
+        requestedSwitchedAt: undefined,
+        getR2Object: deps.getR2Object,
+        supabase: input.supabase,
+      });
       let previewOrigin = '';
       let routingKey = '';
       const deployed = await deployStorefrontWorkerToWfp({
@@ -115,6 +126,12 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         uploadReleaseAsset: deps.putR2Object,
         declaredAssets: input.declaredAssets,
         afterUploadBeforeAudit: async (res) => {
+          await stageWfpPreviewCatalogSnapshot({
+            merchantId: input.merchantId,
+            buildDigest: res.buildDigest,
+            supabase: input.supabase,
+            putR2Object: deps.putR2Object,
+          });
           const previewLabel = buildVersionedPreviewHostLabel(
             input.merchantSlug,
             res.buildDigest
@@ -159,19 +176,23 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
       }
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
-      const { effectiveDomain, previousR2Domain, effectiveSwitchedAt } =
-        await resolveAndVerifyBrokerRoutingContext({
-          slugKey,
-          merchantId: input.merchantId,
-          merchantSlug: input.merchantSlug,
-          requestedDomain: input.customDomain,
-          requestedSwitchedAt: input.edgeSwitchedAt,
-          getR2Object: deps.getR2Object,
-          supabase: input.supabase,
-        });
+      const {
+        effectiveDomain,
+        previousR2Domain,
+        pendingSupersededDomains,
+        effectiveSwitchedAt,
+      } = await resolveAndVerifyBrokerRoutingContext({
+        slugKey,
+        merchantId: input.merchantId,
+        merchantSlug: input.merchantSlug,
+        requestedDomain: input.customDomain,
+        requestedSwitchedAt: input.edgeSwitchedAt,
+        getR2Object: deps.getR2Object,
+        supabase: input.supabase,
+      });
       if (
-        previousR2Domain &&
-        previousR2Domain !== effectiveDomain &&
+        ((previousR2Domain && previousR2Domain !== effectiveDomain) ||
+          pendingSupersededDomains.some((d) => d !== effectiveDomain)) &&
         !deps.deleteR2Object
       ) {
         throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
@@ -197,6 +218,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
             slugKey,
             effectiveDomain,
             previousR2Domain,
+            pendingSupersededDomains,
             descriptor: {
               merchantId: input.merchantId,
               merchantSlug: input.merchantSlug,
@@ -235,55 +257,30 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
       }
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
-      const { previousR2Domain } = await resolveAndVerifyBrokerRoutingContext({
+      const { previousR2Domain, pendingSupersededDomains } =
+        await resolveAndVerifyBrokerRoutingContext({
+          slugKey,
+          merchantId: input.merchantId,
+          merchantSlug: input.merchantSlug,
+          requestedDomain: undefined,
+          requestedSwitchedAt: undefined,
+          getR2Object: deps.getR2Object,
+          supabase: input.supabase,
+        });
+      return retirePublishedRoutingDescriptors({
         slugKey,
+        actorUserId: input.actorUserId,
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
-        requestedDomain: undefined,
-        requestedSwitchedAt: undefined,
-        getR2Object: deps.getR2Object,
-        supabase: input.supabase,
+        domainsToRetire: Array.from(
+          new Set([
+            ...(previousR2Domain ? [previousR2Domain] : []),
+            ...pendingSupersededDomains,
+          ])
+        ),
+        deleteR2Object: deps.deleteR2Object,
+        insertAuditRow: (row) => input.supabase.from('audit_logs').insert(row),
       });
-      const retiredKeys: string[] = [];
-      const writeUnpublishAudit = (
-        status: 'success' | 'failure',
-        errorMessage?: string
-      ) =>
-        input.supabase.from('audit_logs').insert({
-          user_id: input.actorUserId,
-          merchant_id: input.merchantId,
-          action: 'storefront_worker_unpublish',
-          resource_type: 'storefront_worker',
-          resource_id: input.merchantSlug,
-          changes: { retiredKeys, merchantSlug: input.merchantSlug },
-          status,
-          ...(errorMessage ? { error_message: errorMessage } : {}),
-        });
-      // Delete custom-domain descriptor BEFORE slug descriptor so `previousR2Domain` on
-      // `slugKey` stays discoverable for retry if domain deletion fails mid-flight.
-      try {
-        if (previousR2Domain) {
-          const domainKey = `routing/domains/${previousR2Domain}.json`;
-          await deps.deleteR2Object(domainKey);
-          retiredKeys.push(domainKey);
-        }
-        await deps.deleteR2Object(slugKey);
-        retiredKeys.push(slugKey);
-      } catch {
-        const failAudit = await writeUnpublishAudit(
-          'failure',
-          'R2 routing descriptor deletion failed during storefront unpublish'
-        );
-        if (failAudit.error) {
-          throw new Error('WFP_UNPUBLISH_AND_AUDIT_FAILED');
-        }
-        throw new Error('WFP_UNPUBLISH_FAILED');
-      }
-      const auditInsert = await writeUnpublishAudit('success');
-      if (auditInsert.error) {
-        throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
-      }
-      return { retiredKeys };
     },
   };
 }

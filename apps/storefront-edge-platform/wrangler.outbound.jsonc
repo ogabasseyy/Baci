@@ -10,6 +10,12 @@
       "head_sampling_rate": 0.1
     }
   },
+  "r2_buckets": [
+    {
+      "binding": "RELEASE_ASSETS",
+      "bucket_name": "baci-storefront-releases"
+    }
+  ],
   "vars": {
     "SUPABASE_URL": "https://placeholder.supabase.co"
   }

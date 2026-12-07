@@ -117,12 +117,19 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         'https://www.googletagmanager.com'
       );
       const payload = (await homeRes.json()) as {
-        outbound: { merchantId: string; merchantSlug: string };
+        outbound: {
+          merchantId: string;
+          merchantSlug: string;
+          isPreview: boolean;
+          buildDigest: string;
+        };
         cookieHeader: string | null;
       };
       expect(payload.outbound).toEqual({
         merchantId: MERCHANT_ID,
         merchantSlug: 'orbit-gadgets',
+        isPreview: false,
+        buildDigest: DIGEST,
       });
       expect(payload.cookieHeader).toBeNull();
 

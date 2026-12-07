@@ -1,6 +1,56 @@
 export const MAX_OUTBOUND_RESPONSE_BYTES = 262_144;
 export const MAX_OUTBOUND_RPC_RAW_BYTES = 2 * 1024 * 1024;
 
+export const ALLOWED_SEARCH_PARAMS = [
+  'brand',
+  'category',
+  'categoryId',
+  'condition',
+  'limit',
+  'page',
+  'q',
+] as const;
+
+export const ALLOWED_PRODUCT_PARAMS = [
+  'category',
+  'categoryId',
+  'productId',
+  'productSlug',
+  'sku',
+  'variantId',
+] as const;
+
+export function outboundJsonResponse(
+  method: string,
+  payload: unknown,
+  status: number,
+  extraHeaders: Record<string, string> = {}
+): Response {
+  return new Response(method === 'HEAD' ? null : JSON.stringify(payload), {
+    status,
+    headers: {
+      'content-type': 'application/json; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-content-type-options': 'nosniff',
+      ...extraHeaders,
+    },
+  });
+}
+
+export function emptyCatalogFallback(merchantId: string, isSearch: boolean) {
+  return isSearch
+    ? {
+        merchantId,
+        generation: 0,
+        availabilityGeneration: 0,
+        title: 'Category Not Found',
+        categoryExists: false,
+        products: [],
+        facets: { brands: [], conditions: [], totalMatches: 0 },
+      }
+    : { merchantId, generation: 0, availabilityGeneration: 0, product: null };
+}
+
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

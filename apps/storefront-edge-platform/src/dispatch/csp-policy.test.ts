@@ -88,6 +88,7 @@ describe('csp-policy and unconditional header sanitization', () => {
     expect(proxiedHtml.headers.get('set-cookie')).toBeNull();
     const outCsp = proxiedHtml.headers.get('content-security-policy') ?? '';
     expect(outCsp).toContain("script-src 'self' 'nonce-n1'");
+    expect(outCsp).toContain('https://*.supabase.co wss://*.supabase.co');
     expect(outCsp).toContain(
       "frame-src 'self' https://ogabassey.mybaci.store https://*.baci-preview.com"
     );

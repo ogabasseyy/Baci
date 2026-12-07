@@ -3,6 +3,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 export interface ResolvedBrokerRoutingContext {
   effectiveDomain: string | null;
   previousR2Domain: string | null;
+  pendingSupersededDomains: readonly string[];
   effectiveSwitchedAt: string | null;
 }
 
@@ -51,13 +52,18 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
   const dec = new TextDecoder();
   let r2Ctx: {
     customDomain: string | null;
+    pendingSupersededDomains: string[];
     edgeSwitchedAt: string | null;
   } | null = null;
 
   if (options.getR2Object) {
     const bytes = await options.getR2Object(options.slugKey);
     if (bytes === null) {
-      r2Ctx = { customDomain: null, edgeSwitchedAt: null };
+      r2Ctx = {
+        customDomain: null,
+        pendingSupersededDomains: [],
+        edgeSwitchedAt: null,
+      };
     } else {
       let root: unknown;
       try {
@@ -79,8 +85,15 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         typeof rec.customDomain === 'string'
           ? rec.customDomain.trim().toLowerCase()
           : '';
+      const rawPending = Array.isArray(rec.pendingSupersededDomains)
+        ? rec.pendingSupersededDomains
+            .filter((x): x is string => typeof x === 'string')
+            .map((x) => x.trim().toLowerCase())
+            .filter(Boolean)
+        : [];
       r2Ctx = {
         customDomain: rawDom || null,
+        pendingSupersededDomains: rawPending,
         edgeSwitchedAt: normalizeBrokerIsoTimestamp(rec.edgeSwitchedAt),
       };
     }
@@ -139,6 +152,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
   return {
     effectiveDomain,
     previousR2Domain: r2Ctx?.customDomain ?? null,
+    pendingSupersededDomains: r2Ctx?.pendingSupersededDomains ?? [],
     effectiveSwitchedAt,
   };
 }

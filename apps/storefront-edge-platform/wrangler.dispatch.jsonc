@@ -24,7 +24,7 @@
       "namespace": "baci-storefront-prod",
       "outbound": {
         "service": "baci-storefront-outbound",
-        "parameters": ["merchantId", "merchantSlug"]
+        "parameters": ["merchantId", "merchantSlug", "isPreview", "buildDigest"]
       }
     },
     {
@@ -32,7 +32,7 @@
       "namespace": "baci-storefront-preview",
       "outbound": {
         "service": "baci-storefront-outbound",
-        "parameters": ["merchantId", "merchantSlug"]
+        "parameters": ["merchantId", "merchantSlug", "isPreview", "buildDigest"]
       }
     }
   ],

@@ -41,6 +41,30 @@ const MARKDOWN_EXCLUDED_FIRST_SEGMENTS = new Set([
   '.well-known',
 ]);
 
+export function extractAllowedOriginSetCookies(headers: Headers): string[] {
+  const rawList =
+    typeof headers.getSetCookie === 'function'
+      ? headers.getSetCookie()
+      : headers.get('set-cookie')
+        ? [headers.get('set-cookie') ?? '']
+        : [];
+  const accepted: string[] = [];
+  for (const line of rawList) {
+    if (!line || line.length > 4_096 || /[\r\n\0]/.test(line)) continue;
+    const eq = line.indexOf('=');
+    if (eq <= 0) continue;
+    const name = line.slice(0, eq).trim();
+    if (
+      name === '__prerender_bypass' ||
+      name === '__next_preview_data' ||
+      isSupabaseAuthCookieName(name)
+    ) {
+      accepted.push(line);
+    }
+  }
+  return accepted;
+}
+
 export function isSupabaseAuthCookieName(cookieName: string): boolean {
   const normalized = cookieName.toLowerCase();
   return (

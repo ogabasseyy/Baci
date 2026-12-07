@@ -65,6 +65,7 @@ describe('resolveAndVerifyBrokerRoutingContext', () => {
     expect(resolved).toEqual({
       effectiveDomain: 'new-orbit.example',
       previousR2Domain: 'old-orbit.example',
+      pendingSupersededDomains: [],
       effectiveSwitchedAt: '2026-12-10T00:00:00.000Z',
     });
 

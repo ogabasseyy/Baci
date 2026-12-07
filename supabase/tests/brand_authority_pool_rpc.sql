@@ -50,23 +50,17 @@ END $$;
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password,
   email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data
-) VALUES (
-  '00000000-0000-4000-8000-0000000ba101',
-  '00000000-0000-4000-8000-000000000000',
-  'authenticated',
-  'authenticated',
-  'brand-pool-actor@example.test',
-  'test',
-  now(),
-  now(),
-  now(),
-  '{}',
-  '{}'
-) ON CONFLICT (id) DO NOTHING;
+) VALUES
+  ('00000000-0000-4000-8000-0000000ba101', '00000000-0000-4000-8000-000000000000', 'authenticated', 'authenticated', 'brand-pool-actor@example.test', 'test', now(), now(), now(), '{}', '{}'),
+  ('00000000-0000-4000-8000-0000000ba111', '00000000-0000-4000-8000-000000000000', 'authenticated', 'authenticated', 'priv-brand-pool-actor@example.test', 'test', now(), now(), now(), '{}', '{}')
+ON CONFLICT (id) DO NOTHING;
+
+SET LOCAL ROLE service_role;
 
 DO $$
 DECLARE
   v_actor uuid := '00000000-0000-4000-8000-0000000ba101';
+  v_priv_actor uuid := '00000000-0000-4000-8000-0000000ba111';
   v_pub_merchant uuid := '00000000-0000-4000-8000-0000000ba102';
   v_priv_merchant uuid := '00000000-0000-4000-8000-0000000ba103';
   v_cat_active uuid := '00000000-0000-4000-8000-0000000ba104';
@@ -89,7 +83,7 @@ BEGIN
   INSERT INTO public.merchants (id, user_id, email, business_name, slug, payout_currency, is_published)
   VALUES
     (v_pub_merchant, v_actor, 'pub-brand@example.test', 'Pub Brand Store', 'pub-brand-store', 'NGN', true),
-    (v_priv_merchant, v_actor, 'priv-brand@example.test', 'Priv Brand Store', 'priv-brand-store', 'NGN', false);
+    (v_priv_merchant, v_priv_actor, 'priv-brand@example.test', 'Priv Brand Store', 'priv-brand-store', 'NGN', false);
 
   INSERT INTO public.categories (id, merchant_id, name, slug, is_active) VALUES
     (v_cat_active, v_pub_merchant, 'Smartphones', 'smartphones', true),
@@ -135,9 +129,9 @@ BEGIN
   WHERE product_id = v_p_serialized AND is_inventory_anchor IS TRUE;
   IF NOT FOUND THEN
     INSERT INTO public.product_variants (
-      id, product_id, merchant_id, sku, attributes, stock_quantity, inventory_tracking_policy, is_inventory_anchor
+      id, product_id, merchant_id, sku, attributes, stock_quantity, condition, inventory_tracking_policy, is_inventory_anchor
     ) VALUES (
-      v_anchor_strict, v_p_serialized, v_pub_merchant, 'ANCHOR-STR', '{}'::jsonb, 0, 'serialized_strict', true
+      v_anchor_strict, v_p_serialized, v_pub_merchant, 'ANCHOR-STR', '{"role":"anchor"}'::jsonb, 0, 'new', 'serialized_strict', true
     );
   END IF;
 
@@ -145,22 +139,27 @@ BEGIN
   FROM public.product_variants
   WHERE product_id = v_p_serialized AND is_inventory_anchor IS TRUE;
 
-  INSERT INTO public.variant_inventory (variant_id, merchant_id, status)
-  VALUES (v_anchor_strict, v_pub_merchant, 'available'), (v_anchor_strict, v_pub_merchant, 'available');
+  INSERT INTO public.variant_inventory (
+    variant_id, merchant_id, identifier_type, identifier_value, status
+  ) VALUES
+    (v_anchor_strict, v_pub_merchant, 'serial', 'SER-POOL-001', 'available'),
+    (v_anchor_strict, v_pub_merchant, 'serial', 'SER-POOL-002', 'available');
 
   UPDATE public.product_variants
   SET inventory_tracking_policy = 'serialized_then_unlimited'
   WHERE product_id = v_p_unlimited AND is_inventory_anchor IS TRUE;
   IF NOT FOUND THEN
     INSERT INTO public.product_variants (
-      id, product_id, merchant_id, sku, attributes, stock_quantity, inventory_tracking_policy, is_inventory_anchor
+      id, product_id, merchant_id, sku, attributes, stock_quantity, condition, inventory_tracking_policy, is_inventory_anchor
     ) VALUES (
-      v_anchor_unlim, v_p_unlimited, v_pub_merchant, 'ANCHOR-UNLIM', '{}'::jsonb, 0, 'serialized_then_unlimited', true
+      v_anchor_unlim, v_p_unlimited, v_pub_merchant, 'ANCHOR-UNLIM', '{"role":"anchor"}'::jsonb, 0, 'new', 'serialized_then_unlimited', true
     );
   END IF;
 END $$;
 
 SET LOCAL ROLE anon;
+SELECT pg_catalog.set_config('request.jwt.claim.role', 'anon', true);
+SELECT pg_catalog.set_config('request.jwt.claims', '{"role":"anon"}', true);
 
 DO $$
 DECLARE

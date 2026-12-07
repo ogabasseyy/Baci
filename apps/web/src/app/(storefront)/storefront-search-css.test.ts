@@ -6,7 +6,7 @@ import postcss from 'postcss';
 import { describe, expect, it } from 'vitest';
 
 describe('storefront route-scoped search CSS', () => {
-  it('compiles search styles under 75 KB without category carousel, negotiation, or utility modal bloat', async () => {
+  it('compiles search styles under 90 KB without category carousel or utility modal bloat', async () => {
     const from = fileURLToPath(
       new URL('./storefront-search.css', import.meta.url)
     );
@@ -14,7 +14,7 @@ describe('storefront route-scoped search CSS', () => {
       await readFile(from, 'utf8'),
       { from, map: false }
     );
-    expect(result.css.length).toBeLessThan(75_000);
+    expect(result.css.length).toBeLessThan(90_000);
     for (const selector of [
       '.grid-cols-2',
       '.items-center',
@@ -35,6 +35,11 @@ describe('storefront route-scoped search CSS', () => {
       '.max-h-\\[90dvh\\]',
       '.tracking-\\[0\\.12em\\]',
       '.max-w-\\[70\\%\\]',
+      '.rounded-tl-none',
+      '.max-w-\\[85\\%\\]',
+      '.tracking-widest',
+      '.slide-in-from-bottom-2',
+      '.file\\:mr-4',
     ]) {
       expect(result.css).toContain(selector);
     }

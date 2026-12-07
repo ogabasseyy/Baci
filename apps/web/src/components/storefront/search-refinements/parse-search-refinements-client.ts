@@ -1,8 +1,5 @@
-import {
-  type RefinementParams,
-  SEARCH_SORT_OPTIONS,
-  type SearchRefinements,
-} from '@baci/shared/lib';
+import type { RefinementParams, SearchRefinements } from '@baci/shared/lib';
+import { SEARCH_SORT_OPTIONS } from '@baci/shared/lib/search-sort-options';
 
 const UUID_RE =
   /^(?:[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}|00000000-0000-0000-0000-000000000000|ffffffff-ffff-ffff-ffff-ffffffffffff)$/i;

@@ -1,5 +1,5 @@
 'use client';
-import type { ProductRequestSubmitError as ProductRequestSubmitErrorType } from '@baci/shared/lib';
+import type { ProductRequestSubmitError as ProductRequestSubmitErrorType } from '@baci/shared/lib/product-request-client';
 import { useRef, useState } from 'react';
 import { initializeCsrfToken } from '@/lib/api-client';
 import { getClientCsrfToken } from '@/lib/csrf';
@@ -84,7 +84,7 @@ export function ProductRequest({
       // issued a state-changing call before this form.
       const csrfToken = getClientCsrfToken() ?? (await initializeCsrfToken());
       const { ProductRequestSubmitError, submitProductRequest } = await import(
-        '@baci/shared/lib'
+        '@baci/shared/lib/product-request-client'
       );
       SubmitError = ProductRequestSubmitError;
       await submitProductRequest(

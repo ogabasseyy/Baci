@@ -67,6 +67,14 @@ const CASES: Array<{ name: string; input: RefinementParams }> = [
     input: { brand: ['   '] },
   },
   {
+    name: 'accepts or rejects nil UUID matching zod schema',
+    input: { category: '00000000-0000-0000-0000-000000000000' },
+  },
+  {
+    name: 'accepts or rejects max UUID matching zod schema',
+    input: { category: 'ffffffff-ffff-ffff-ffff-ffffffffffff' },
+  },
+  {
     name: 'rejects invalid category UUID',
     input: { category: 'not-a-uuid' },
   },

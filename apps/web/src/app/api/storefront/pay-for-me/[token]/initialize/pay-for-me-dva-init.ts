@@ -9,7 +9,10 @@ import {
 import { logger } from '@/lib/logger';
 import { createPayForMeDvaClaimProof } from '@/lib/payments/pay-for-me-tx-proof';
 import { createPaystackDvaReservationProof } from '@/lib/payments/paystack-dva-reservation-proof';
-import { getDedicatedAccounts } from '@/lib/paystack';
+import {
+  extractPaystackSplitConfigSubaccount,
+  getDedicatedAccounts,
+} from '@/lib/paystack';
 import type { PayForMeInitializeInput } from '@/schemas/pay-for-me';
 import {
   type PayForMePaymentContext,
@@ -238,16 +241,15 @@ async function reconcileIndeterminateDva(params: {
     try {
       const accounts = await getDedicatedAccounts(code);
       if (accounts.success && Array.isArray(accounts.data)) {
-        const subaccount = params.context.paystack_subaccount_code;
+        const subaccount = params.context.paystack_subaccount_code?.trim();
         const matched = accounts.data
           .filter((a) => {
             if (!a.active || !a.assigned || !a.account_number) return false;
             if ((a.currency || 'NGN').toUpperCase() !== 'NGN') return false;
-            const splitSub =
-              a.split_config && typeof a.split_config === 'object'
-                ? a.split_config.subaccount
-                : null;
-            return !splitSub || !subaccount || splitSub === subaccount;
+            const splitSub = extractPaystackSplitConfigSubaccount(
+              a.split_config
+            );
+            return Boolean(subaccount && splitSub === subaccount);
           })
           .sort(
             (a, b) =>

@@ -17,10 +17,14 @@ vi.mock('@/lib/agentic/paystack', () => ({
     getOrCreatePaystackCustomerMock(...args),
 }));
 
-vi.mock('@/lib/paystack', () => ({
-  getDedicatedAccounts: (...args: unknown[]) =>
-    getDedicatedAccountsMock(...args),
-}));
+vi.mock('@/lib/paystack', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@/lib/paystack')>();
+  return {
+    ...actual,
+    getDedicatedAccounts: (...args: unknown[]) =>
+      getDedicatedAccountsMock(...args),
+  };
+});
 
 import { handlePayForMeDvaInitialization } from './pay-for-me-dva-init';
 
@@ -221,6 +225,101 @@ describe('handlePayForMeDvaInitialization', () => {
     expect(await res.json()).toMatchObject({
       success: true,
       dva: { account_number: '8877665544', bank_name: 'Wema Bank' },
+    });
+  });
+
+  it('rejects DVAs with missing or mismatched split_config and accepts exact JSON-string subaccount matches', async () => {
+    const rpcMismatch = vi.fn().mockResolvedValueOnce({
+      data: [
+        {
+          status: 'indeterminate',
+          customer_code: 'CUS_test123',
+          payer_email: 'tunde@example.com',
+        },
+      ],
+      error: null,
+    });
+    getDedicatedAccountsMock.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          account_number: '1111111111',
+          account_name: 'Other Merchant',
+          bank: { name: 'Wema Bank', id: 1, slug: 'wema-bank' },
+          active: true,
+          assigned: true,
+          currency: 'NGN',
+          updated_at: '2026-12-07T02:05:00.000Z',
+          split_config: null,
+        },
+        {
+          account_number: '2222222222',
+          account_name: 'Wrong Subaccount',
+          bank: { name: 'Wema Bank', id: 1, slug: 'wema-bank' },
+          active: true,
+          assigned: true,
+          currency: 'NGN',
+          updated_at: '2026-12-07T02:04:00.000Z',
+          split_config: JSON.stringify({ subaccount: 'ACCT_OTHER' }),
+        },
+      ],
+    });
+
+    const rejected = await handlePayForMeDvaInitialization({
+      supabase: { rpc: rpcMismatch },
+      merchantSlug: 'ogabassey',
+      token: VALID_TOKEN,
+      context: baseContext,
+      input: baseInput,
+      pollDelayMs: 1,
+    });
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toMatchObject({
+      code: 'DVA_PROVISIONING_INDETERMINATE',
+    });
+    expect(rpcMismatch).toHaveBeenCalledTimes(1);
+
+    const rpcMatch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: [
+          {
+            status: 'indeterminate',
+            customer_code: 'CUS_test123',
+            payer_email: 'tunde@example.com',
+          },
+        ],
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: 'inserted', error: null });
+    getDedicatedAccountsMock.mockResolvedValueOnce({
+      success: true,
+      data: [
+        {
+          account_number: '3333333333',
+          account_name: 'Exact JSON Match',
+          bank: { name: 'Wema Bank', id: 1, slug: 'wema-bank' },
+          active: true,
+          assigned: true,
+          currency: 'NGN',
+          updated_at: '2026-12-07T02:06:00.000Z',
+          split_config: JSON.stringify({ subaccount: 'ACCT_123' }),
+        },
+      ],
+    });
+
+    const accepted = await handlePayForMeDvaInitialization({
+      supabase: { rpc: rpcMatch },
+      merchantSlug: 'ogabassey',
+      token: VALID_TOKEN,
+      context: baseContext,
+      input: baseInput,
+      pollDelayMs: 1,
+    });
+    expect(accepted.status).toBe(200);
+    expect(await accepted.json()).toMatchObject({
+      success: true,
+      dva: { account_number: '3333333333' },
     });
   });
 

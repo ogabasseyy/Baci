@@ -1,0 +1,88 @@
+@import "tailwindcss" source(none);
+@import "./storefront-foundation.css";
+
+/* stylelint-disable-next-line scss/at-rule-no-unknown -- Tailwind v4 config directive. */
+@config "../../../tailwind.storefront.scoped.config.mjs";
+
+/*
+  Checkout route CSS entrypoint.
+
+  Keep /checkout and its payment subroutes off the broad 351 KB
+  storefront-full.css sheet while preserving checkout, Oxygen, address
+  autocomplete, and storefront chrome styles.
+*/
+/* stylelint-disable scss/at-rule-no-unknown -- Tailwind v4 source discovery directives. */
+@source not "./**/*.test.ts";
+@source not "./**/*.test.tsx";
+@source not "../../**/*.test.ts";
+@source not "../../**/*.test.tsx";
+@source "../../components/storefront/cookie-consent.tsx";
+@source "../../components/themed/themed-button.tsx";
+@source "../../components/ui/button.tsx";
+@source "./[slug]/(commerce)/checkout";
+@source "./[slug]/storefront-loading-ui.tsx";
+@source "./[slug]/storefront-route-not-found-content.tsx";
+@source "../../components/address-autocomplete*.tsx";
+@source "../../components/address-autocomplete*.ts";
+@source "../../components/checkout-theme-provider.tsx";
+@source "../../components/payments/oxygen";
+@source "../../components/storefront/blocks/ogabassey-nav.tsx";
+@source "../../components/storefront/cart";
+@source "../../components/storefront/cdn-format-image.tsx";
+@source "../../components/storefront/checkout";
+@source "../../components/storefront/checkout-auth-modal*.tsx";
+@source "../../components/storefront/checkout-auth-notification*.tsx";
+@source "../../components/storefront/new-template/checkout-page.tsx";
+@source "../../components/storefront/search-autocomplete*.tsx";
+@source "../../components/storefront/ogabassey/components/CartSidebar.tsx";
+@source "../../components/storefront/ogabassey/components/CheckoutIdentityModal.tsx";
+@source "../../components/storefront/ogabassey/components/Footer.tsx";
+@source "../../components/storefront/ogabassey/components/FooterAppPayments.tsx";
+@source "../../components/storefront/ogabassey/components/GadgetPattern.tsx";
+@source "../../components/storefront/ogabassey/components/Logo.tsx";
+@source "../../components/storefront/ogabassey/components/MobileCheckoutComponents.tsx";
+@source "../../components/storefront/ogabassey/components/MobileOrderSummary.tsx";
+@source "../../components/storefront/ogabassey/components/OfflineNotice.tsx";
+@source "../../components/storefront/ogabassey/components/PaymentLogos.tsx";
+@source "../../components/storefront/ogabassey/components/PopupSystem.tsx";
+@source "../../components/storefront/ogabassey/components/SavedToast.tsx";
+@source "../../components/storefront/ogabassey/components/SmartQuoteLoader.tsx";
+@source "../../components/storefront/ogabassey/components/UpsellToast.tsx";
+@source "../../components/storefront/ogabassey/components/cart-item-badge-style.ts";
+@source "../../components/storefront/ogabassey/components/cart-item-condition-badge.ts";
+@source "../../components/storefront/ogabassey/components/cart-sidebar*.tsx";
+@source "../../components/storefront/ogabassey/components/cart-variant-details.tsx";
+@source "../../components/storefront/ogabassey/components/deferred-cart-sidebar.tsx";
+@source "../../components/storefront/ogabassey/components/deferred-shell-feature.tsx";
+@source "../../components/storefront/ogabassey/components/empty-state.tsx";
+@source "../../components/storefront/ogabassey/layout";
+@source "../../components/storefront/ogabassey/pages/cart-assurance-row.tsx";
+@source "../../components/storefront/ogabassey/pages/checkout";
+@source "../../components/storefront/ogabassey/pages/checkout*.tsx";
+@source "../../components/storefront/ogabassey/pages/checkout*.ts";
+@source "../../components/storefront/ogabassey/providers";
+@source "../../components/storefront/ogabassey/storefront-deferred-footer-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-deferred-overlay-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-layout-chrome.tsx";
+@source "../../components/storefront/ogabassey/storefront-loading-ui.tsx";
+@source "../../components/themed";
+@source "../../components/ui/accordion.tsx";
+@source "../../components/ui/alert.tsx";
+@source "../../components/ui/badge.tsx";
+@source "../../components/ui/card.tsx";
+@source "../../components/ui/checkbox.tsx";
+@source "../../components/ui/dialog.tsx";
+@source "../../components/ui/input.tsx";
+@source "../../components/ui/label.tsx";
+@source "../../components/ui/phone-input.tsx";
+@source "../../components/ui/popover.tsx";
+@source "../../components/ui/radio-group.tsx";
+@source "../../components/ui/scroll-area.tsx";
+@source "../../components/ui/select.tsx";
+@source "../../components/ui/sheet.tsx";
+@source "../../components/ui/skeleton.tsx";
+@source "../../components/ui/skeletons.tsx";
+@source "../../components/ui/switch.tsx";
+@source "../../components/ui/textarea.tsx";
+@source "../../components/ui/toast.tsx";
+/* stylelint-enable scss/at-rule-no-unknown */

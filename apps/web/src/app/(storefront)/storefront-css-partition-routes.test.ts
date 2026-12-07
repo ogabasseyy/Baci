@@ -263,10 +263,12 @@ describe('storefront CSS partitioning (route sheets)', () => {
   it('tracks wildcard autocomplete sources and overlay/panel sources across storefront sheets', () => {
     const homeCss = readStorefrontFile('storefront-home.css');
     const listingCss = readStorefrontFile('storefront-listing.css');
+    const cartCss = readStorefrontFile('storefront-cart.css');
+    const checkoutCss = readStorefrontFile('storefront-checkout.css');
     const blogCss = readStorefrontFile('storefront-blog.css');
     const blogPostCss = readStorefrontFile('storefront-blog-post.css');
 
-    for (const sheet of [homeCss, listingCss, blogCss]) {
+    for (const sheet of [homeCss, listingCss, cartCss, checkoutCss, blogCss]) {
       expect(sheet).toContain(
         '@source "../../components/storefront/search-autocomplete*.tsx";'
       );

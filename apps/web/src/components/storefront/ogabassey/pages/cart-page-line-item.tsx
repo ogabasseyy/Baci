@@ -16,6 +16,7 @@ import { CartPageNegotiationIcon } from './cart-page-negotiation-icon';
 
 interface CartPageLineItemProps {
   hasPriceNegotiation: boolean;
+  isFirstItem?: boolean;
   item: CartItem;
   merchantSlug?: string;
   onOpenItemNegotiation: (item: CartItem) => void;
@@ -28,6 +29,7 @@ interface CartPageLineItemProps {
 
 export function CartPageLineItem({
   hasPriceNegotiation,
+  isFirstItem = false,
   item,
   merchantSlug,
   onOpenItemNegotiation,
@@ -73,6 +75,9 @@ export function CartPageLineItem({
             src={item.image || '/placeholder.png'}
             alt={item.name}
             fill
+            preload={isFirstItem}
+            loading={isFirstItem ? 'eager' : 'lazy'}
+            fetchPriority={isFirstItem ? 'high' : undefined}
             sizes="(max-width: 767px) 88px, 120px"
             onError={(event) => {
               event.currentTarget.onerror = null;

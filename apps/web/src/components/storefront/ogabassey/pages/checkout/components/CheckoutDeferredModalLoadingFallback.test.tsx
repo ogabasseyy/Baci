@@ -37,4 +37,26 @@ describe('bugfix: block checkout while a deferred dialog chunk loads', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onDismiss).toHaveBeenCalledOnce();
   });
+
+  it('does not steal focus back to opener on Suspense unmount without dismiss', () => {
+    const outside = document.createElement('button');
+    const recovery = document.createElement('button');
+    document.body.append(outside, recovery);
+    outside.focus();
+
+    const { unmount } = render(
+      <CheckoutDeferredModalLoadingFallback
+        label="Loading…"
+        onDismiss={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+
+    recovery.focus();
+    unmount();
+    expect(recovery).toHaveFocus();
+
+    outside.remove();
+    recovery.remove();
+  });
 });

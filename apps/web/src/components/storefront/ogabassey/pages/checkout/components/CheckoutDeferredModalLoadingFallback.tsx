@@ -15,19 +15,24 @@ export function CheckoutDeferredModalLoadingFallback({
 }) {
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelButtonRef = useRef<HTMLButtonElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
 
   useEffect(() => {
-    const previousFocus =
+    previousFocusRef.current =
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
     (cancelButtonRef.current ?? dialogRef.current)?.focus();
-    return () => {
-      if (previousFocus?.isConnected) {
-        previousFocus.focus();
-      }
-    };
   }, []);
+
+  const handleDismiss = onDismiss
+    ? () => {
+        onDismiss();
+        if (previousFocusRef.current?.isConnected) {
+          previousFocusRef.current.focus();
+        }
+      }
+    : undefined;
 
   return (
     <div
@@ -41,7 +46,7 @@ export function CheckoutDeferredModalLoadingFallback({
     >
       <CheckoutModalRecoveryTrap
         containerRef={dialogRef}
-        onDismiss={onDismiss}
+        onDismiss={handleDismiss}
       />
       <div className="flex items-center gap-2">
         <span
@@ -50,11 +55,11 @@ export function CheckoutDeferredModalLoadingFallback({
         >
           {label}
         </span>
-        {onDismiss ? (
+        {handleDismiss ? (
           <button
             ref={cancelButtonRef}
             type="button"
-            onClick={onDismiss}
+            onClick={handleDismiss}
             className="rounded-xl border border-[var(--store-border,#e5e7eb)] bg-[var(--store-background,#ffffff)] px-3 py-3 text-sm font-medium text-[var(--store-background-text,#111827)] shadow-lg"
           >
             Cancel

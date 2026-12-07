@@ -153,4 +153,62 @@ describe('CheckoutDeferredChunkBoundary', () => {
     );
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
+
+  it('preserves Try again focus and opener restoration across loading-to-rejection transition', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { CheckoutDeferredModalLoadingFallback } = await import(
+      './CheckoutDeferredModalLoadingFallback'
+    );
+    let rejectChunk!: (err: Error) => void;
+
+    function AsyncFailFixture() {
+      const [open, setOpen] = useState(false);
+      const [LazyChild] = useState(() =>
+        lazy(
+          () =>
+            new Promise<{ default: () => null }>((_resolve, reject) => {
+              rejectChunk = reject;
+            })
+        )
+      );
+
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open async payment
+          </button>
+          {open ? (
+            <CheckoutDeferredChunkBoundary
+              modal
+              errorTitle="Async load failed"
+              onDismiss={() => setOpen(false)}
+              onRetry={vi.fn()}
+              loadingFallback={
+                <CheckoutDeferredModalLoadingFallback
+                  label="Loading…"
+                  onDismiss={() => setOpen(false)}
+                />
+              }
+            >
+              <LazyChild />
+            </CheckoutDeferredChunkBoundary>
+          ) : null}
+        </>
+      );
+    }
+
+    render(<AsyncFailFixture />);
+    const trigger = screen.getByRole('button', { name: 'Open async payment' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    expect(screen.getByRole('button', { name: 'Cancel' })).toHaveFocus();
+    rejectChunk(new Error('Network aborted'));
+
+    const retry = await screen.findByRole('button', { name: 'Try again' });
+    expect(retry).toHaveFocus();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    expect(trigger).toHaveFocus();
+  });
 });

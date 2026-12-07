@@ -33,17 +33,20 @@ export class DeferredChunkErrorBoundary extends Component<
     console.error('Checkout deferred chunk failed to load:', error);
   }
 
-  private focusRetryButton(): void {
-    this.previousFocus =
-      document.activeElement instanceof HTMLElement
-        ? document.activeElement
-        : null;
-    this.retryButtonRef.current?.focus();
+  private captureOpenerFocus(): void {
+    const active = document.activeElement;
+    if (
+      active instanceof HTMLElement &&
+      !this.dialogRef.current?.contains(active)
+    ) {
+      this.previousFocus = active;
+    }
   }
 
   componentDidMount(): void {
+    this.captureOpenerFocus();
     if (this.state.hasError) {
-      this.focusRetryButton();
+      this.retryButtonRef.current?.focus();
     }
   }
 
@@ -52,9 +55,12 @@ export class DeferredChunkErrorBoundary extends Component<
     prevState: BoundaryState
   ): void {
     if (!prevState.hasError && this.state.hasError) {
-      this.focusRetryButton();
+      if (!this.previousFocus?.isConnected) {
+        this.captureOpenerFocus();
+      }
+      this.retryButtonRef.current?.focus();
     } else if (prevState.hasError && !this.state.hasError) {
-      this.previousFocus = null;
+      this.captureOpenerFocus();
     }
   }
 

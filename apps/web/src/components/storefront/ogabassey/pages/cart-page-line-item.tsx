@@ -57,6 +57,7 @@ export function CartPageLineItem({
   const conditionBadge = getCartItemConditionBadge(item);
   const trimmedImage = item.image?.trim() || '';
   const hasRealImage = Boolean(trimmedImage);
+  const shouldPrioritizeImage = isFirstItem && hasRealImage;
 
   return (
     <div className="ogabassey-cart-page__line">
@@ -77,9 +78,9 @@ export function CartPageLineItem({
             src={trimmedImage || '/placeholder.png'}
             alt={item.name}
             fill
-            preload={isFirstItem && hasRealImage}
-            loading={isFirstItem ? 'eager' : 'lazy'}
-            fetchPriority={isFirstItem ? 'high' : undefined}
+            preload={shouldPrioritizeImage}
+            loading={shouldPrioritizeImage ? 'eager' : 'lazy'}
+            fetchPriority={shouldPrioritizeImage ? 'high' : undefined}
             sizes="(max-width: 767px) 88px, 120px"
             onError={(event) => {
               event.currentTarget.onerror = null;

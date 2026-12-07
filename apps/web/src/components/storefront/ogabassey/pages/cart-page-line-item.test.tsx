@@ -267,7 +267,7 @@ it('prioritizes the first cart item image and keeps subsequent item images lazy'
   );
 
   const placeholderImg = screen.getByRole('img', { name: 'Test Gadget' });
-  expect(placeholderImg).toHaveAttribute('loading', 'eager');
-  expect(placeholderImg).toHaveAttribute('fetchpriority', 'high');
+  expect(placeholderImg).toHaveAttribute('loading', 'lazy');
+  expect(placeholderImg).not.toHaveAttribute('fetchpriority');
   expect(placeholderImg).not.toHaveAttribute('data-preload');
 });

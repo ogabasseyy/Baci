@@ -32,6 +32,7 @@
 @source "../../components/storefront/checkout";
 @source "../../components/storefront/checkout-auth-modal*.tsx";
 @source "../../components/storefront/checkout-auth-notification*.tsx";
+@source "../../components/storefront/checkout-code-signin.tsx";
 @source "../../components/storefront/new-template/checkout-page.tsx";
 @source "../../components/storefront/new-template/footer.tsx";
 @source "../../components/storefront/new-template/navbar.tsx";
@@ -76,8 +77,11 @@
 @source "../../components/ui/card.tsx";
 @source "../../components/ui/checkbox.tsx";
 @source "../../components/ui/dialog.tsx";
+@source "../../components/ui/input-otp.tsx";
 @source "../../components/ui/input.tsx";
 @source "../../components/ui/label.tsx";
+@source "../../components/ui/otp-verification/OtpVerificationField.tsx";
+@source "../../components/ui/otp-verification/OtpVerificationFooter.tsx";
 @source "../../components/ui/phone-input.tsx";
 @source "../../components/ui/popover.tsx";
 @source "../../components/ui/radio-group.tsx";

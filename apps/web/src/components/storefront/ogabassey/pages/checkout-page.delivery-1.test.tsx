@@ -89,7 +89,7 @@ it('blocks order creation when door delivery has no selected quote', async () =>
 
   render(<CheckoutPage />);
 
-  fireEvent.click(screen.getByText(/pay on delivery/i));
+  fireEvent.click(await screen.findByText(/pay on delivery/i));
   const placeOrderButtons = screen.getAllByRole('button', {
     name: /place order/i,
   });

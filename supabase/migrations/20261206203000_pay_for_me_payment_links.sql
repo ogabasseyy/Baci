@@ -2237,7 +2237,7 @@ BEGIN
 
   INSERT INTO oxygen_private.payment_rail_origins (order_id)
   VALUES (v_order.id)
-  ON CONFLICT (order_id) DO NOTHING;
+  ON CONFLICT DO NOTHING;
 
   UPDATE public.orders
   SET

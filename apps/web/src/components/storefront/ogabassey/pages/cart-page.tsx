@@ -19,6 +19,7 @@ import {
   deriveCartLineNegotiationProps,
   NegotiationModal,
 } from '../components/NegotiationModal';
+import { cleanUsableImage } from '../components/category-recent-carousel-images';
 import { runCartTotalNegotiation } from '../lib/cart-total-negotiation';
 import { CartInFeedAd } from './cart-in-feed-ad';
 import { CartPageEmptySection } from './cart-page-empty-section';
@@ -215,7 +216,7 @@ export const CartPage: React.FC<CartPageProps> = ({
               ) : (
                 (() => {
                   const firstRealImageIndex = displayCart.findIndex((item) =>
-                    Boolean(item.image?.trim())
+                    Boolean(cleanUsableImage(item.image))
                   );
                   return displayCart.map((item, index) =>
                     renderCartLineItem(

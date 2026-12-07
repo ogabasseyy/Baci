@@ -381,4 +381,55 @@ describe('CartPage', () => {
     expect(realImg).toHaveAttribute('loading', 'eager');
     expect(realImg).toHaveAttribute('fetchpriority', 'high');
   });
+
+  it('skips explicit placeholder paths and prioritizes the first real cart image', () => {
+    mockCartItems = [
+      {
+        id: 'p1',
+        cartItemId: 'ci-1',
+        name: 'PNG Placeholder Gadget',
+        price: 25000,
+        quantity: 1,
+        image: '/placeholder.png',
+        category: 'electronics',
+        brand: 'Brand',
+      },
+      {
+        id: 'p2',
+        cartItemId: 'ci-2',
+        name: 'SVG Placeholder Gadget',
+        price: 27000,
+        quantity: 1,
+        image: '/placeholder.svg?v=1',
+        category: 'electronics',
+        brand: 'Brand',
+      },
+      {
+        id: 'p3',
+        cartItemId: 'ci-3',
+        name: 'Real Image Gadget',
+        price: 30000,
+        quantity: 1,
+        image: '/second.jpg',
+        category: 'electronics',
+        brand: 'Brand',
+      },
+    ];
+
+    render(<CartPage />);
+
+    const pngPlaceholder = screen.getByRole('img', {
+      name: 'PNG Placeholder Gadget',
+    });
+    const svgPlaceholder = screen.getByRole('img', {
+      name: 'SVG Placeholder Gadget',
+    });
+    const realImg = screen.getByRole('img', { name: 'Real Image Gadget' });
+    expect(pngPlaceholder).toHaveAttribute('loading', 'lazy');
+    expect(pngPlaceholder).not.toHaveAttribute('fetchpriority');
+    expect(svgPlaceholder).toHaveAttribute('loading', 'lazy');
+    expect(svgPlaceholder).not.toHaveAttribute('fetchpriority');
+    expect(realImg).toHaveAttribute('loading', 'eager');
+    expect(realImg).toHaveAttribute('fetchpriority', 'high');
+  });
 });

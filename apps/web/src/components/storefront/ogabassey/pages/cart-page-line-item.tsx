@@ -11,6 +11,7 @@ import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { asRoute } from '@/lib/routes';
 import { getCartItemConditionBadge } from '../components/cart-item-condition-badge';
 import { CartVariantDetails } from '../components/cart-variant-details';
+import { cleanUsableImage } from '../components/category-recent-carousel-images';
 import { CartAssuranceRow } from './cart-assurance-row';
 import { CartPageNegotiationIcon } from './cart-page-negotiation-icon';
 
@@ -56,7 +57,7 @@ export function CartPageLineItem({
 
   const conditionBadge = getCartItemConditionBadge(item);
   const trimmedImage = item.image?.trim() || '';
-  const hasRealImage = Boolean(trimmedImage);
+  const hasRealImage = Boolean(cleanUsableImage(trimmedImage));
   const shouldPrioritizeImage = isFirstItem && hasRealImage;
 
   return (

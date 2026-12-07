@@ -12,10 +12,12 @@ describe('CommerceRouteLoading', () => {
     const container = status.firstElementChild as HTMLElement | null;
     expect(container).not.toBeNull();
     expect(container).toHaveClass('storefront-page-skeleton');
+    expect(container).not.toHaveClass('space-y-4');
     expect(container).not.toHaveAttribute('style');
 
     const heroCard = container?.firstElementChild as HTMLElement | null;
     expect(heroCard).toHaveClass('storefront-page-skeleton__hero');
+    expect(heroCard).not.toHaveClass('space-y-3');
     expect(heroCard).not.toHaveAttribute('style');
 
     const headingSkeleton = heroCard?.firstElementChild as HTMLElement | null;

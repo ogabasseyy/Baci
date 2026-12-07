@@ -3,6 +3,7 @@
 import { RotateCcw } from 'lucide-react';
 import type React from 'react';
 import type { CartItem } from '@/hooks/cart';
+import { cleanUsableImage } from '../components/category-recent-carousel-images';
 import { CartPodGroupSection } from './cart-pod-group-section';
 import { CartPodSplitDivider } from './cart-pod-split-divider';
 import type { CartPagePodSplitController } from './use-cart-page-pod-split';
@@ -61,11 +62,13 @@ export function CartPagePodSplitView({
   ) => React.ReactNode;
 }) {
   const firstPodImageIndex = podSplit.podItems.findIndex((item) =>
-    Boolean(item.image?.trim())
+    Boolean(cleanUsableImage(item.image))
   );
   const firstPrepaidImageIndex =
     firstPodImageIndex === -1
-      ? podSplit.prepaidItems.findIndex((item) => Boolean(item.image?.trim()))
+      ? podSplit.prepaidItems.findIndex((item) =>
+          Boolean(cleanUsableImage(item.image))
+        )
       : -1;
 
   return (

@@ -214,9 +214,9 @@ function renderPageSkeletonStatus(label: string) {
     <LoadingStatus label={label}>
       <div
         aria-hidden="true"
-        className="storefront-page-skeleton space-y-4 bg-store-background px-4 py-8 md:px-8"
+        className="storefront-page-skeleton bg-store-background px-4 py-8 md:px-8"
       >
-        <div className="storefront-page-skeleton__hero space-y-3 rounded-3xl border border-store-border bg-store-background-text/5 p-6 md:p-8">
+        <div className="storefront-page-skeleton__hero rounded-3xl border border-store-border bg-store-background-text/5 p-6 md:p-8">
           <Skeleton className="storefront-page-skeleton__heading h-8 w-3/4 max-w-72 bg-store-background-text/10" />
           <Skeleton className="storefront-page-skeleton__subheading h-4 w-2/3 max-w-96 bg-store-background-text/10" />
         </div>

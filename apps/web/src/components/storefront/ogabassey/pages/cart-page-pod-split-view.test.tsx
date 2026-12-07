@@ -173,4 +173,65 @@ describe('CartPagePodSplitView & CartRemovedOnlineNotice', () => {
       { id: 'c3', index: 1, isFirstItem: true },
     ]);
   });
+
+  it('skips POD and prepaid items with explicit placeholder image paths', () => {
+    const podPlaceholder = {
+      id: 'p1',
+      cartItemId: 'c1',
+      name: 'POD Placeholder',
+      image: '/placeholder.png',
+    } as unknown as CartItem;
+    const onlinePlaceholder = {
+      id: 'p2',
+      cartItemId: 'c2',
+      name: 'Online Placeholder',
+      image: '/placeholder.svg?v=1',
+    } as unknown as CartItem;
+    const onlineReal = {
+      id: 'p3',
+      cartItemId: 'c3',
+      name: 'Online Real',
+      image: '/real.jpg',
+    } as unknown as CartItem;
+
+    const podSplit: CartPagePodSplitController = {
+      isSplitPodCart: true,
+      podItems: [podPlaceholder],
+      prepaidItems: [onlinePlaceholder, onlineReal],
+      podGroupTotal: 200000,
+      prepaidGroupTotal: 500000,
+      podGroupSummary: {
+        eligible: true,
+        reasonCode: null,
+        subtotal: '200000.00',
+        minimumProductSubtotal: null,
+        maximumProductSubtotal: null,
+        currency: 'NGN',
+      },
+      checkoutTargetUrl: '/checkout',
+      removedOnlineItems: null,
+      undoError: null,
+      startCheckout: vi.fn(),
+      handleRemoveOnlineItems: vi.fn(),
+      handleUndoRemoveOnlineItems: vi.fn(),
+    };
+
+    const calls: Array<{ id: string; index: number; isFirstItem: boolean }> = [];
+    render(
+      <CartPagePodSplitView
+        displayCartTotal={700000}
+        podSplit={podSplit}
+        renderCartLineItem={(item, index, isFirstItem) => {
+          calls.push({ id: item.cartItemId, index, isFirstItem });
+          return <div key={item.cartItemId}>{item.name}</div>;
+        }}
+      />
+    );
+
+    expect(calls).toEqual([
+      { id: 'c1', index: 0, isFirstItem: false },
+      { id: 'c2', index: 0, isFirstItem: false },
+      { id: 'c3', index: 1, isFirstItem: true },
+    ]);
+  });
 });

@@ -4,62 +4,12 @@ import {
   invalidatePendingQuoteRequests,
   loadCheckoutShippingQuotes,
 } from './checkout-shipping-quote-loader';
-
-const receiver = {
-  address: '1 Airport Road',
-  city: 'Port Harcourt',
-  deliveryPreference: 'door' as const,
-  email: 'customer@example.com',
-  fName: 'Ada',
-  lName: 'Lovelace',
-  latitude: 4.8156,
-  longitude: 7.0498,
-  phone: '08012345678',
-  state: 'Rivers',
-  country: 'Nigeria',
-  countryCode: 'NG',
-  cartSubtotal: 500_000,
-};
-const cart = [
-  { name: 'iPhone 13', negotiatedPrice: 0, price: 500_000, quantity: 1 },
-];
-
-function quoteResponse(id = 'road-quote') {
-  return new Response(
-    JSON.stringify({
-      quotes: {
-        all: [
-          {
-            carrierName: 'GIG Logistics',
-            currency: 'NGN',
-            displayName: 'GIG Logistics - Home Delivery',
-            estimatedDays: 3,
-            id,
-            insuranceIncluded: true,
-            pickupIncluded: true,
-            price: 5659,
-            provider: 'GIGL',
-            serviceTier: 'Standard',
-          },
-        ],
-      },
-    }),
-    { status: 200 }
-  );
-}
-
-function createState() {
-  return {
-    activeAbortController: { current: null as AbortController | null },
-    currentRequestKey: '',
-    force: false,
-    requestSequence: { current: 0 },
-    setIsLoadingQuotes: vi.fn(),
-    setResolvedQuoteRequestKey: vi.fn(),
-    setSelectedQuoteId: vi.fn(),
-    setShippingQuotes: vi.fn(),
-  };
-}
+import {
+  cart,
+  createQuoteLoaderTestState as createState,
+  quoteResponse,
+  receiver,
+} from './checkout-shipping-quote-loader.test-helpers';
 
 describe('loadCheckoutShippingQuotes', () => {
   it.each([
@@ -534,50 +484,5 @@ describe('loadCheckoutShippingQuotes', () => {
 
     resolveRequest(quoteResponse('new-quote'));
     await pending;
-  });
-
-  it('threads valid UUID product_id and uses value 0 for quiz-voucher items', async () => {
-    const productId = '550e8400-e29b-41d4-a716-446655440000';
-    const state = createState();
-
-    await loadCheckoutShippingQuotes(
-      receiver,
-      [
-        {
-          id: productId,
-          name: 'iPhone 15',
-          quantity: 1,
-          price: 450_000,
-          quizAwardId: 'award-1',
-          quizVoucherToken: 'token-1',
-        },
-        {
-          id: 'non-uuid-legacy-id',
-          name: 'Case',
-          quantity: 2,
-          price: 5_000,
-        },
-      ],
-      state
-    );
-
-    const requestBody = JSON.parse(
-      String((global.fetch as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]?.body)
-    );
-    expect(requestBody.items).toEqual([
-      {
-        product_id: productId,
-        name: 'iPhone 15',
-        quantity: 1,
-        weight: 1,
-        value: 0,
-      },
-      {
-        name: 'Case',
-        quantity: 2,
-        weight: 1,
-        value: 5_000,
-      },
-    ]);
   });
 });

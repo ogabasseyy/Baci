@@ -5,7 +5,7 @@ import {
   calculateCartTotal,
   sanitizeCartItems,
 } from '@/lib/checkout/cart-entitlement-sanitizer';
-import { resolveQuoteItemValue } from '@/lib/shipping/quote-item-payload';
+import { resolveQuoteItemValue } from '@/lib/shipping/resolve-quote-item-value';
 
 export interface SharedCartRef {
   cartId: string;

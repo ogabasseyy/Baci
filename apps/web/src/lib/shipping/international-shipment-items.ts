@@ -1,9 +1,11 @@
 import { OrderShipmentBookingError } from './order-shipment-booking-utils';
+import { readPackageDimensionsCm } from './package-dimensions';
 import { productWeightToKg } from './product-weight-to-kg';
 import { survivingShipmentQuantity } from './surviving-shipment-quantity';
 import type { ShipmentItem } from './types';
 
 export type ProductShippingMetadata = {
+  name?: string | null;
   weight_value?: number | string | null;
   weight_unit?: string | null;
   dimensions?: unknown;
@@ -31,13 +33,6 @@ const METADATA_TOLERANCE = 0.001;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-function readPositiveNumber(value: unknown): number | undefined {
-  const parsed = typeof value === 'string' ? Number(value) : value;
-  return typeof parsed === 'number' && Number.isFinite(parsed) && parsed > 0
-    ? parsed
-    : undefined;
 }
 
 function readNonNegativeNumber(value: unknown, itemName: string): number {
@@ -90,35 +85,6 @@ function hasProductWeight(product: ProductShippingMetadata | null): boolean {
   return readSupportedProductWeightKg(product) !== undefined;
 }
 
-function normalizeDimensionCm(
-  value: unknown,
-  unit: string | undefined
-): number | undefined {
-  const dimension = readPositiveNumber(value);
-  if (!dimension) return undefined;
-
-  const multiplier = { in: 2.54, m: 100, mm: 0.1 }[unit?.toLowerCase() ?? ''];
-  return dimension * (multiplier ?? 1);
-}
-
-function readPackageDimensions(
-  product: ProductShippingMetadata | null
-): PackageDimensions | undefined {
-  const dimensions = product?.dimensions;
-  if (!isRecord(dimensions)) return undefined;
-
-  const unit =
-    typeof dimensions.unit === 'string' ? dimensions.unit : undefined;
-  const length = normalizeDimensionCm(
-    dimensions.length ?? dimensions.depth,
-    unit
-  );
-  const width = normalizeDimensionCm(dimensions.width, unit);
-  const height = normalizeDimensionCm(dimensions.height, unit);
-
-  return length && width && height ? { length, width, height } : undefined;
-}
-
 function deriveItemMetadata(
   item: InternationalShipmentOrderItem
 ): DerivedItemMetadata {
@@ -126,7 +92,7 @@ function deriveItemMetadata(
   return {
     product,
     hsCode: product?.commodity_code?.trim() || undefined,
-    dimensions: readPackageDimensions(product),
+    dimensions: readPackageDimensionsCm(product?.dimensions),
     name: item.name || 'Order item',
     quantity: Math.max(1, item.quantity ?? 1),
     weight: normalizeWeightKg(product),
@@ -207,13 +173,16 @@ function findMatchingQuoteItemIndex(
   quoteItems: ShipmentItem[]
 ): number {
   const itemName = normalizeText(metadata.name);
+  const catalogName = normalizeText(metadata.product?.name);
   const matchingIndexes = quoteItems
     .map((quoteItem, index) => ({ index, quoteItem }))
-    .filter(
-      ({ quoteItem }) =>
-        normalizeText(quoteItem.name) === itemName &&
-        quoteItem.quantity === metadata.quantity
-    );
+    .filter(({ quoteItem }) => {
+      const quoteItemName = normalizeText(quoteItem.name);
+      const nameMatches =
+        quoteItemName === itemName ||
+        (Boolean(catalogName) && quoteItemName === catalogName);
+      return nameMatches && quoteItem.quantity === metadata.quantity;
+    });
 
   return (
     matchingIndexes.find(({ quoteItem }) =>

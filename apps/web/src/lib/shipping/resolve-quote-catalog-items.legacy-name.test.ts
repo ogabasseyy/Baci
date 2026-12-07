@@ -118,4 +118,99 @@ describe('resolveQuoteCatalogItems legacy name fallback', () => {
 
     expect(result).toEqual([clientItem]);
   });
+
+  it('checks normalized ilike candidates even when exact name lookup found a row', async () => {
+    const mock = createProductsQueryMock({
+      byName: [
+        {
+          id: '550e8400-e29b-41d4-a716-446655440001',
+          name: 'Galaxy Tab',
+          weight_value: 0.5,
+          weight_unit: 'kg',
+          dimensions: null,
+          commodity_code: null,
+        },
+      ],
+      byIlike: [
+        {
+          id: '550e8400-e29b-41d4-a716-446655440001',
+          name: 'Galaxy Tab',
+          weight_value: 0.5,
+          weight_unit: 'kg',
+          dimensions: null,
+          commodity_code: null,
+        },
+        {
+          id: '550e8400-e29b-41d4-a716-446655440002',
+          name: 'Galaxy  Tab',
+          weight_value: 0.8,
+          weight_unit: 'kg',
+          dimensions: null,
+          commodity_code: null,
+        },
+      ],
+    });
+
+    const clientItem = {
+      name: 'Galaxy Tab',
+      quantity: 1,
+      weight: 1,
+      value: 300_000,
+    };
+
+    const result = await resolveQuoteCatalogItems(mock.supabase, 'merchant-1', [
+      clientItem,
+    ]);
+
+    expect(mock.ilikeCalls).toContainEqual(['name', '%Galaxy%Tab%']);
+    expect(result).toEqual([clientItem]);
+  });
+
+  it('paginates broad ilike candidates so >10 and multi-page accessory rows do not hide a unique match', async () => {
+    const accessories = Array.from({ length: 105 }, (_, index) => ({
+      id: `550e8400-e29b-41d4-a716-446655440${String(index).padStart(3, '0')}`,
+      name: `MacBook Pro 14 Sleeve ${index + 1}`,
+      weight_value: 0.2,
+      weight_unit: 'kg',
+      dimensions: null,
+      commodity_code: null,
+    }));
+    const mock = createProductsQueryMock({
+      byIlike: [
+        ...accessories,
+        {
+          id: productId,
+          name: 'MacBook Pro 14',
+          weight_value: 2,
+          weight_unit: 'kg',
+          dimensions: { length: 32, width: 22, height: 2, unit: 'cm' },
+          commodity_code: '847130',
+        },
+      ],
+    });
+
+    const result = await resolveQuoteCatalogItems(mock.supabase, 'merchant-1', [
+      {
+        name: 'macbook pro 14',
+        quantity: 1,
+        weight: 1,
+        value: 1_500_000,
+      },
+    ]);
+
+    expect(mock.rangeCalls).toEqual([
+      [0, 99],
+      [100, 199],
+    ]);
+    expect(result[0]).toEqual({
+      name: 'MacBook Pro 14',
+      quantity: 1,
+      weight: 2,
+      value: 1_500_000,
+      hsCode: '847130',
+      length: 32,
+      width: 22,
+      height: 2,
+    });
+  });
 });

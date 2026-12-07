@@ -1,5 +1,5 @@
 import type { CartItem } from '@/hooks/cart';
-import { resolveQuoteItemProductId } from '@/lib/shipping/quote-item-payload';
+import { resolveQuoteItemProductId } from '@/lib/shipping/resolve-quote-item-product-id';
 import type { ChatwootCommerceMessage } from '@/schemas/chatwoot-commerce-message';
 import { resolveChatwootCheckoutDelivery } from './chatwoot-checkout-delivery';
 import type { ChatwootCheckoutMerchant } from './chatwoot-checkout-merchant';

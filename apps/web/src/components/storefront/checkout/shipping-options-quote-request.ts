@@ -1,5 +1,5 @@
 import { apiPost } from '@/lib/api-client';
-import type { ClientQuoteItemPayload } from '@/lib/shipping/quote-item-payload';
+import type { ClientQuoteItemPayload } from '@/lib/shipping/to-client-quote-item-payload';
 
 type ShippingQuoteItem = ClientQuoteItemPayload;
 

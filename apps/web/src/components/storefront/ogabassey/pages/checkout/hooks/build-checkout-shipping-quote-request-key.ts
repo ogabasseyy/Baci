@@ -1,8 +1,8 @@
 import {
   type QuoteCartItemSource,
   resolveQuoteItemProductId,
-  resolveQuoteItemValue,
-} from '@/lib/shipping/quote-item-payload';
+} from '@/lib/shipping/resolve-quote-item-product-id';
+import { resolveQuoteItemValue } from '@/lib/shipping/resolve-quote-item-value';
 
 interface QuoteRequestReceiver {
   address: string;

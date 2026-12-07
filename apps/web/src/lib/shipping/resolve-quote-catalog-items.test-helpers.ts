@@ -20,6 +20,7 @@ export function createProductsQueryMock(options: {
   const eqCalls: [string, unknown][] = [];
   const inCalls: [string, unknown[]][] = [];
   const ilikeCalls: [string, string][] = [];
+  const rangeCalls: [number, number][] = [];
 
   const from = vi.fn((table: string) => {
     if (table !== 'products') {
@@ -30,6 +31,24 @@ export function createProductsQueryMock(options: {
       idIn: false,
       nameIn: false,
       nameIlike: false,
+    };
+
+    const resolveRows = (slice?: { from: number; to: number }) => {
+      if (options.error) {
+        return Promise.resolve({ data: null, error: options.error });
+      }
+      if (filters.idIn) {
+        return Promise.resolve({ data: options.byId ?? [], error: null });
+      }
+      if (filters.nameIn) {
+        return Promise.resolve({ data: options.byName ?? [], error: null });
+      }
+      if (filters.nameIlike) {
+        const rows = options.byIlike ?? [];
+        const data = slice ? rows.slice(slice.from, slice.to + 1) : rows;
+        return Promise.resolve({ data, error: null });
+      }
+      return Promise.resolve({ data: [], error: null });
     };
 
     const builder = {
@@ -52,21 +71,12 @@ export function createProductsQueryMock(options: {
         if (column === 'name') filters.nameIlike = true;
         return builder;
       }),
-      limit: vi.fn(() => {
-        if (options.error) {
-          return Promise.resolve({ data: null, error: options.error });
-        }
-        if (filters.idIn) {
-          return Promise.resolve({ data: options.byId ?? [], error: null });
-        }
-        if (filters.nameIn) {
-          return Promise.resolve({ data: options.byName ?? [], error: null });
-        }
-        if (filters.nameIlike) {
-          return Promise.resolve({ data: options.byIlike ?? [], error: null });
-        }
-        return Promise.resolve({ data: [], error: null });
+      order: vi.fn(() => builder),
+      range: vi.fn((fromIndex: number, toIndex: number) => {
+        rangeCalls.push([fromIndex, toIndex]);
+        return resolveRows({ from: fromIndex, to: toIndex });
       }),
+      limit: vi.fn(() => resolveRows()),
     };
 
     return builder;
@@ -79,5 +89,6 @@ export function createProductsQueryMock(options: {
     eqCalls,
     inCalls,
     ilikeCalls,
+    rangeCalls,
   };
 }

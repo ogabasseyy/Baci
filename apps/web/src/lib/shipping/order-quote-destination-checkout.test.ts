@@ -219,6 +219,67 @@ describe('validateQuoteCheckoutContext', () => {
       })
     );
   });
+
+  it('matches overlapping tolerance-equivalent items regardless of quote/order item ordering', () => {
+    const makeItem = (value: number) => ({
+      name: 'Phone',
+      quantity: 1,
+      weight: 1,
+      length: 10,
+      width: 8,
+      height: 4,
+      hsCode: '851712',
+      value,
+    });
+    const quoteRequest = {
+      ...makeQuoteRequest(),
+      items: [makeItem(100.0015), makeItem(100.00075), makeItem(100)],
+    };
+
+    expect(() =>
+      validateQuoteCheckoutContext(
+        { price: 12_500, provider: 'GIGL' },
+        quoteRequest,
+        {
+          merchantId: 'merchant-1',
+          shippingProvider: 'GIGL',
+          shippingFee: 12_500,
+          items: [
+            {
+              name: 'Phone',
+              quantity: 1,
+              price: 100.00075,
+              weight: 1,
+              length: 10,
+              width: 8,
+              height: 4,
+              hsCode: '851712',
+            },
+            {
+              name: 'Phone',
+              quantity: 1,
+              price: 100,
+              weight: 1,
+              length: 10,
+              width: 8,
+              height: 4,
+              hsCode: '851712',
+            },
+            {
+              name: 'Phone',
+              quantity: 1,
+              price: 100.0015,
+              weight: 1,
+              length: 10,
+              width: 8,
+              height: 4,
+              hsCode: '851712',
+            },
+          ],
+        }
+      )
+    ).not.toThrow();
+  });
 });
 
 describe('throwOrderQuoteMismatch', () => {

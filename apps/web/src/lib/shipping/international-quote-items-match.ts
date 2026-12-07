@@ -1,9 +1,11 @@
 import { normalizeReceiverMatchText } from './international-quote-receiver-match';
+import { matchQuoteItemsOneToOne } from './match-quote-items-one-to-one';
 import { OrderShipmentBookingError } from './order-shipment-booking-error';
 import type { QuoteRequest } from './types';
 
 export type QuoteComparableOrderItem = {
   name: string | null;
+  catalogName?: string | null;
   price?: number | string | null;
   quantity: number | null;
   weight?: number | string | null;
@@ -70,8 +72,14 @@ export function matchesQuoteItem(
   orderItem: QuoteComparableOrderItem,
   quoteItem: QuoteRequest['items'][number]
 ): boolean {
+  const quoteItemName = normalizeText(quoteItem.name);
+  const matchesName =
+    normalizeText(orderItem.name) === quoteItemName ||
+    (Boolean(orderItem.catalogName) &&
+      normalizeText(orderItem.catalogName) === quoteItemName);
+
   return (
-    normalizeText(orderItem.name) === normalizeText(quoteItem.name) &&
+    matchesName &&
     (orderItem.quantity ?? 1) === quoteItem.quantity &&
     amountsMatch(orderItem.price, quoteItem.value) &&
     (orderItem.weight === undefined ||
@@ -94,18 +102,13 @@ export function assertQuoteItemsMatchOrder(
   }
 ): void {
   const items = orderItems ?? [];
-  if (items.length !== quoteRequest.items.length) {
+  if (
+    !matchQuoteItemsOneToOne(
+      quoteRequest.items,
+      items,
+      (quoteItem, orderItem) => matchesQuoteItem(orderItem, quoteItem)
+    )
+  ) {
     throwItemsMismatch(mismatch.message, mismatch.code);
-  }
-
-  const unmatchedOrderItems = [...items];
-  for (const quoteItem of quoteRequest.items) {
-    const orderItemIndex = unmatchedOrderItems.findIndex((orderItem) =>
-      matchesQuoteItem(orderItem, quoteItem)
-    );
-    if (orderItemIndex === -1) {
-      throwItemsMismatch(mismatch.message, mismatch.code);
-    }
-    unmatchedOrderItems.splice(orderItemIndex, 1);
   }
 }

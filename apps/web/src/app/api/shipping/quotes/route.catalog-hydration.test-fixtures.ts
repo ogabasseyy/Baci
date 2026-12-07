@@ -40,6 +40,8 @@ export function buildSupabaseWithCatalog(products: Record<string, unknown>[]) {
     eq: vi.fn().mockReturnThis(),
     in: vi.fn().mockReturnThis(),
     ilike: vi.fn().mockReturnThis(),
+    order: vi.fn().mockReturnThis(),
+    range: vi.fn().mockResolvedValue({ data: products, error: null }),
     limit: vi.fn().mockResolvedValue({ data: products, error: null }),
   };
 

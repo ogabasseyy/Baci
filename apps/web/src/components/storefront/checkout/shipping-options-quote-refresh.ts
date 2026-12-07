@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
+import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
 import {
   type ClientQuoteItemPayload,
   type QuoteCartItemSource,
   toClientQuoteItemPayload,
-} from '@/lib/shipping/quote-item-payload';
-import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
+} from '@/lib/shipping/to-client-quote-item-payload';
 import type { ShippingQuote } from '@/types/shipping-quote';
 import { requestShippingOptions } from './shipping-options-quote-request';
 

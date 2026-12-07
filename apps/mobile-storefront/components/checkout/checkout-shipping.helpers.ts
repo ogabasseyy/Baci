@@ -1,5 +1,6 @@
 import {
   filterByLocationPhrase,
+  isValidUuid,
   resolveLocationStateLabel,
 } from '@baci/shared/lib';
 import {
@@ -15,13 +16,10 @@ import type { CartItem } from '@/stores/cart-store';
 import { CHECKOUT_MERCHANT_ID } from './checkout-screen.constants';
 import type { ShippingQuote, ShippingQuoteDeliveryPreference } from './types';
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 function readValidProductUuid(productId: unknown): string | undefined {
   if (typeof productId !== 'string') return undefined;
   const trimmed = productId.trim();
-  return trimmed && UUID_REGEX.test(trimmed) ? trimmed : undefined;
+  return trimmed && isValidUuid(trimmed) ? trimmed.toLowerCase() : undefined;
 }
 
 function getQuoteMerchantId(): string | undefined {

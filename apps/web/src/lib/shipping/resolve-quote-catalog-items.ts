@@ -1,118 +1,18 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { sanitizeLikePattern } from '@/lib/sanitize-core';
-import { readPackageDimensionsCm } from './package-dimensions';
-import { productWeightToKg } from './product-weight-to-kg';
+import {
+  type CatalogProductRow,
+  hydrateQuoteItemFromCatalog,
+  normalizeCatalogMatchText,
+  resolveUnambiguousCatalogProduct,
+} from './hydrate-quote-catalog-item';
 import type { ShipmentItem } from './types';
 
 const CATALOG_PRODUCT_COLUMNS =
   'id, name, weight_value, weight_unit, dimensions, commodity_code';
 const MAX_LEGACY_NAME_FALLBACK_QUERIES = 20;
-const FLOAT_MATCH_TOLERANCE = 0.001;
-
-interface CatalogProductRow {
-  commodity_code: string | null;
-  dimensions: unknown;
-  id: string;
-  name: string;
-  weight_unit: string | null;
-  weight_value: number | null;
-}
-
-interface PhysicalSignature {
-  dimensions: ReturnType<typeof readPackageDimensionsCm>;
-  hsCode: string;
-  weight: number | null;
-}
-
-function normalizeText(value: string | null | undefined): string {
-  return (value ?? '').trim().replace(/\s+/g, ' ').toLowerCase();
-}
-
-function sameOptionalNumber(
-  left: number | null | undefined,
-  right: number | null | undefined
-): boolean {
-  if (left == null && right == null) return true;
-  if (left == null || right == null) return false;
-  return Math.abs(left - right) <= FLOAT_MATCH_TOLERANCE;
-}
-
-function extractPhysicalSignature(row: CatalogProductRow): PhysicalSignature {
-  return {
-    weight: productWeightToKg(row.weight_value, row.weight_unit),
-    dimensions: readPackageDimensionsCm(row.dimensions),
-    hsCode: (row.commodity_code ?? '').trim().toLowerCase(),
-  };
-}
-
-function signaturesMatch(
-  left: PhysicalSignature,
-  right: PhysicalSignature
-): boolean {
-  if (!sameOptionalNumber(left.weight, right.weight)) {
-    return false;
-  }
-
-  if (left.hsCode !== right.hsCode) {
-    return false;
-  }
-
-  if (!left.dimensions && !right.dimensions) {
-    return true;
-  }
-
-  if (!left.dimensions || !right.dimensions) {
-    return false;
-  }
-
-  return (
-    sameOptionalNumber(left.dimensions.length, right.dimensions.length) &&
-    sameOptionalNumber(left.dimensions.width, right.dimensions.width) &&
-    sameOptionalNumber(left.dimensions.height, right.dimensions.height)
-  );
-}
-
-function resolveUnambiguousProduct(
-  rows: CatalogProductRow[]
-): CatalogProductRow | null {
-  if (rows.length === 0) return null;
-  if (rows.length === 1) return rows[0];
-
-  const baseline = extractPhysicalSignature(rows[0]);
-  for (let index = 1; index < rows.length; index++) {
-    if (!signaturesMatch(baseline, extractPhysicalSignature(rows[index]))) {
-      return null;
-    }
-  }
-  return rows[0];
-}
-
-function hydrateItemFromCatalog(
-  item: ShipmentItem,
-  product: CatalogProductRow
-): ShipmentItem {
-  const weightKg = productWeightToKg(product.weight_value, product.weight_unit);
-  const dimensions = readPackageDimensionsCm(product.dimensions);
-  const dbHsCode = product.commodity_code?.trim();
-  const fallbackHsCode = item.hsCode?.trim();
-  const hsCode = dbHsCode || fallbackHsCode || undefined;
-
-  const {
-    length: _clientLength,
-    width: _clientWidth,
-    height: _clientHeight,
-    hsCode: _clientHsCode,
-    ...preservedFields
-  } = item;
-
-  return {
-    ...preservedFields,
-    name: product.name.trim() || item.name,
-    weight: weightKg ?? 1,
-    ...(dimensions ?? {}),
-    ...(hsCode ? { hsCode } : {}),
-  };
-}
+const ILIKE_PAGE_SIZE = 100;
+const MAX_ILIKE_PAGES = 20;
 
 async function fetchProductsByIds(
   supabase: SupabaseClient,
@@ -136,8 +36,9 @@ async function fetchProductsByIds(
   }
 
   for (const row of (data ?? []) as CatalogProductRow[]) {
-    if (row.id) {
-      byId.set(row.id, row);
+    const normalizedId = row.id?.trim().toLowerCase();
+    if (normalizedId) {
+      byId.set(normalizedId, row);
     }
   }
   return byId;
@@ -149,13 +50,72 @@ function addRowsByNormalizedName(
   filterNormalizedName?: string
 ) {
   for (const row of rows) {
-    const key = normalizeText(row.name);
+    const key = normalizeCatalogMatchText(row.name);
     if (!key) continue;
     if (filterNormalizedName && key !== filterNormalizedName) continue;
     const existing = rowsByName.get(key) ?? [];
     if (!existing.some((candidate) => candidate.id === row.id)) {
       existing.push(row);
       rowsByName.set(key, existing);
+    }
+  }
+}
+
+async function collectIlikeCandidatesForName(
+  supabase: SupabaseClient,
+  merchantId: string,
+  normalized: string,
+  rawName: string,
+  rowsByName: Map<string, CatalogProductRow[]>
+): Promise<void> {
+  const existing = rowsByName.get(normalized) ?? [];
+  if (
+    existing.length > 1 &&
+    resolveUnambiguousCatalogProduct(existing) === null
+  ) {
+    return;
+  }
+
+  const words = rawName.split(/\s+/).filter(Boolean);
+  if (words.length === 0) return;
+  const pattern = `%${words.map(sanitizeLikePattern).join('%')}%`;
+
+  for (let page = 0; page < MAX_ILIKE_PAGES; page++) {
+    const from = page * ILIKE_PAGE_SIZE;
+    const to = from + ILIKE_PAGE_SIZE - 1;
+    const baseQuery = supabase
+      .from('products')
+      .select(CATALOG_PRODUCT_COLUMNS)
+      .eq('merchant_id', merchantId)
+      .eq('status', 'active')
+      .ilike('name', pattern);
+    const orderedQuery =
+      typeof (baseQuery as { order?: unknown }).order === 'function'
+        ? baseQuery.order('id', { ascending: true })
+        : baseQuery;
+    const canPaginate =
+      typeof (orderedQuery as { range?: unknown }).range === 'function';
+    const { data: ilikeRows, error: ilikeError } = canPaginate
+      ? await orderedQuery.range(from, to)
+      : await orderedQuery.limit(ILIKE_PAGE_SIZE);
+
+    if (ilikeError) {
+      console.warn('Quote catalog ilike lookup failed:', ilikeError.message);
+      return;
+    }
+
+    const pageRows = (ilikeRows ?? []) as CatalogProductRow[];
+    addRowsByNormalizedName(rowsByName, pageRows, normalized);
+
+    const updated = rowsByName.get(normalized) ?? [];
+    if (
+      updated.length > 1 &&
+      resolveUnambiguousCatalogProduct(updated) === null
+    ) {
+      return;
+    }
+    if (!canPaginate || pageRows.length < ILIKE_PAGE_SIZE) {
+      return;
     }
   }
 }
@@ -169,7 +129,7 @@ async function fetchProductsByLegacyNames(
   const rawNameByNormalized = new Map<string, string>();
 
   for (const item of legacyItems) {
-    const normalized = normalizeText(item.name);
+    const normalized = normalizeCatalogMatchText(item.name);
     if (!normalized || rawNameByNormalized.has(normalized)) continue;
     rawNameByNormalized.set(normalized, item.name.trim());
   }
@@ -192,35 +152,24 @@ async function fetchProductsByLegacyNames(
 
   addRowsByNormalizedName(rowsByName, (data ?? []) as CatalogProductRow[]);
 
-  const unmatchedEntries = Array.from(rawNameByNormalized.entries())
-    .filter(([normalized]) => !rowsByName.has(normalized))
-    .slice(0, MAX_LEGACY_NAME_FALLBACK_QUERIES);
+  // Run normalized ilike lookup even when exact matching found a row so
+  // whitespace/case variants with conflicting weights/dimensions still resolve
+  // as ambiguous instead of picking one spelling.
+  const fallbackEntries = Array.from(rawNameByNormalized.entries()).slice(
+    0,
+    MAX_LEGACY_NAME_FALLBACK_QUERIES
+  );
 
   await Promise.all(
-    unmatchedEntries.map(async ([normalized, rawName]) => {
-      const words = rawName.split(/\s+/).filter(Boolean);
-      if (words.length === 0) return;
-
-      const pattern = `%${words.map(sanitizeLikePattern).join('%')}%`;
-      const { data: ilikeRows, error: ilikeError } = await supabase
-        .from('products')
-        .select(CATALOG_PRODUCT_COLUMNS)
-        .eq('merchant_id', merchantId)
-        .eq('status', 'active')
-        .ilike('name', pattern)
-        .limit(10);
-
-      if (ilikeError) {
-        console.warn('Quote catalog ilike lookup failed:', ilikeError.message);
-        return;
-      }
-
-      addRowsByNormalizedName(
-        rowsByName,
-        (ilikeRows ?? []) as CatalogProductRow[],
-        normalized
-      );
-    })
+    fallbackEntries.map(([normalized, rawName]) =>
+      collectIlikeCandidatesForName(
+        supabase,
+        merchantId,
+        normalized,
+        rawName,
+        rowsByName
+      )
+    )
   );
 
   return rowsByName;
@@ -247,7 +196,7 @@ export async function resolveQuoteCatalogItems(
   const productIds = Array.from(
     new Set(
       items
-        .map((item) => item.product_id?.trim())
+        .map((item) => item.product_id?.trim().toLowerCase())
         .filter((id): id is string => Boolean(id))
     )
   );
@@ -259,19 +208,19 @@ export async function resolveQuoteCatalogItems(
   ]);
 
   return items.map((item) => {
-    const productId = item.product_id?.trim();
+    const productId = item.product_id?.trim().toLowerCase();
     if (productId) {
       const product = byId.get(productId);
-      return product ? hydrateItemFromCatalog(item, product) : item;
+      return product ? hydrateQuoteItemFromCatalog(item, product) : item;
     }
 
-    const normalizedName = normalizeText(item.name);
+    const normalizedName = normalizeCatalogMatchText(item.name);
     const candidates = normalizedName
       ? (rowsByNormalizedName.get(normalizedName) ?? [])
       : [];
-    const unambiguousProduct = resolveUnambiguousProduct(candidates);
+    const unambiguousProduct = resolveUnambiguousCatalogProduct(candidates);
     return unambiguousProduct
-      ? hydrateItemFromCatalog(item, unambiguousProduct)
+      ? hydrateQuoteItemFromCatalog(item, unambiguousProduct)
       : item;
   });
 }

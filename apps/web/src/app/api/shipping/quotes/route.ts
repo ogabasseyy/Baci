@@ -7,20 +7,17 @@ import {
   quoteReadCookieName,
   readQuoteRequestCapability,
 } from '@/lib/shipping/quote-session-capability';
-import { resolveQuoteCatalogItems } from '@/lib/shipping/resolve-quote-catalog-items';
 import {
   assertStorefrontQuoteStorage,
   persistStorefrontShippingQuote,
   QuoteStorageUnavailable,
   resolveStorefrontQuoteSession,
 } from '@/lib/shipping/storefront-quote-attestation';
-import {
-  MERCHANT_PROVIDER_CODE,
-  type QuoteRequest,
-} from '@/lib/shipping/types';
+import { MERCHANT_PROVIDER_CODE } from '@/lib/shipping/types';
 import { createClient } from '@/lib/supabase/server';
 import { QuoteRequestSchema } from '@/schemas/shipping';
 import { postAdminOrderGiglQuote } from './admin-order-gigl-quote';
+import { buildStorefrontQuoteRequest } from './build-storefront-quote-request';
 import { loadPublicMerchantRates } from './load-public-merchant-rates';
 import { toPublicQuoteResponse } from './public-quote-response';
 import { resolveQuoteMerchantContext } from './quote-merchant-context';
@@ -174,28 +171,13 @@ export async function POST(request: NextRequest) {
       data.sessionId,
       requestedCapability
     );
-    const hydratedItems =
-      !data.merchant_rates_only && merchantContext.merchantId
-        ? await resolveQuoteCatalogItems(
-            supabase,
-            merchantContext.merchantId,
-            data.items
-          )
-        : data.items;
-    const quoteRequest: QuoteRequest = {
+    const quoteRequest = await buildStorefrontQuoteRequest({
+      data,
       merchantId: merchantContext.merchantId,
+      quoteSession,
       sender: senderResult.sender,
-      receiver: {
-        ...data.receiver,
-        phone: data.receiver.phone || '',
-        country: data.receiver.country,
-        countryCode: data.receiver.countryCode,
-      },
-      items: hydratedItems,
-      sessionId: quoteSession,
-      shipmentType: data.shipmentType,
-      deliveryPreference: data.deliveryPreference,
-    };
+      supabase,
+    });
 
     const merchantRateResult = await merchantQuotesPromise;
     const sourceResponse = await orchestrateQuoteSources({

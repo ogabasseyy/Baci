@@ -3,7 +3,7 @@ import { normalizeShippingQuoteResponse } from '@/lib/shipping/quote-response';
 import {
   type QuoteCartItemSource,
   toClientQuoteItemPayload,
-} from '@/lib/shipping/quote-item-payload';
+} from '@/lib/shipping/to-client-quote-item-payload';
 import { findQuoteByStableIdentity } from '../find-quote-by-stable-identity';
 import { isCheckoutDeliveryAddressReady } from '../is-checkout-delivery-address-ready';
 import { shouldFetchCheckoutShippingQuotes } from '../should-fetch-checkout-shipping-quotes';

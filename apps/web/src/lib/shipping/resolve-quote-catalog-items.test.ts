@@ -113,4 +113,43 @@ describe('resolveQuoteCatalogItems', () => {
 
     expect(result).toEqual([clientItem]);
   });
+
+  it('normalizes uppercase product_id UUIDs to match lowercase database product IDs', async () => {
+    const uppercaseProductId = productId.toUpperCase();
+    const mock = createProductsQueryMock({
+      byId: [
+        {
+          id: productId.toLowerCase(),
+          name: 'iPhone 15 Pro',
+          weight_value: 0.45,
+          weight_unit: 'kg',
+          dimensions: { length: 16, width: 8, height: 4, unit: 'cm' },
+          commodity_code: '851712',
+        },
+      ],
+    });
+
+    const result = await resolveQuoteCatalogItems(mock.supabase, 'merchant-1', [
+      {
+        product_id: `  ${uppercaseProductId}  `,
+        name: 'Client Alias',
+        quantity: 1,
+        weight: 1,
+        value: 900_000,
+      },
+    ]);
+
+    expect(mock.inCalls).toContainEqual(['id', [productId.toLowerCase()]]);
+    expect(result[0]).toEqual({
+      product_id: `  ${uppercaseProductId}  `,
+      name: 'iPhone 15 Pro',
+      quantity: 1,
+      weight: 0.45,
+      value: 900_000,
+      hsCode: '851712',
+      length: 16,
+      width: 8,
+      height: 4,
+    });
+  });
 });

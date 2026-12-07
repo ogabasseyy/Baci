@@ -1,3 +1,4 @@
+import { matchQuoteItemsOneToOne } from './match-quote-items-one-to-one';
 import { OrderQuoteDestinationMismatchError } from './order-quote-destination-errors';
 import type { parseStoredQuoteRequest } from './order-shipment-booking-utils';
 import type { ShippingProviderCode } from './types';
@@ -171,19 +172,14 @@ export function validateQuoteCheckoutContext(
   // safe because hash-significant item fields stay enforced by the RPC's own
   // hash comparison; provider, merchant, and fee checks above still run.
   if (!context.items || context.isConfirmedReplay) return;
-  if (context.items.length !== quoteRequest.items.length) {
+  if (
+    !matchQuoteItemsOneToOne(
+      quoteRequest.items,
+      context.items,
+      (quoteItem, checkoutItem) => matchesQuoteItem(checkoutItem, quoteItem)
+    )
+  ) {
     throwQuoteMismatch('INTERNATIONAL_QUOTE_ORDER_MISMATCH');
-  }
-
-  const unmatchedCheckoutItems = [...context.items];
-  for (const quoteItem of quoteRequest.items) {
-    const matchIndex = unmatchedCheckoutItems.findIndex((checkoutItem) =>
-      matchesQuoteItem(checkoutItem, quoteItem)
-    );
-    if (matchIndex === -1) {
-      throwQuoteMismatch('INTERNATIONAL_QUOTE_ORDER_MISMATCH');
-    }
-    unmatchedCheckoutItems.splice(matchIndex, 1);
   }
 }
 

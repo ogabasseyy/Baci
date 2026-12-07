@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T11:11:21Z",
-  "source_revision": "4574804c77531db5d7651af13319a079e4e98f04",
-  "evidence_digest": "7d63f69db5f76c1545c588e4129573427e2f4993cd28e9bda1f76325766470e3",
-  "claims_digest": "1c6b3de9b0a3c43f27cc3eb859d288702cd6dfefe555d71e1e20ec3570965772",
-  "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after default merchant-recorded enablement and Pay on Delivery server preload sync. No production capability promotion.",
+  "reviewed_at": "2026-12-07T14:34:00Z",
+  "source_revision": "80c80e0c3407ebaf8152963f7c23a36fdd005b4e",
+  "evidence_digest": "0c07f8fa37d6b92a628030eeb527fb8d05b189d0c7c454add82351abba30db5d",
+  "claims_digest": "8f01512a7c900fe301274bd5cdcc45f2780a11a82f4273b373115bf33ae44893",
+  "review_scope": "Source evidence only. Re-reviewed merchant order details (apps/web/src/app/dashboard/orders/[orderId]/) and Ogabassey Assurance white-label activation, policy confirmation, expiry reminders, and legacy policy sync paths; no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

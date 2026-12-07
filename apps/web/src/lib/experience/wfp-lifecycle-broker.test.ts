@@ -64,19 +64,26 @@ describe('createWfpExperienceBroker', () => {
     const writeLog: string[] = [];
     const auditActions: string[] = [];
 
+    const edgeStateCalls: Record<string, unknown>[] = [];
     let activeCustomDomain: string | null = 'orbit.example';
     let activeSwitchedAt: string | null = '2026-12-06T00:00:00Z';
     const mockSupabase = {
-      rpc: async () => ({
-        data: [
-          {
-            custom_domain: activeCustomDomain,
-            edge_enabled: true,
-            edge_switched_at: activeSwitchedAt,
-          },
-        ],
-        error: null,
-      }),
+      rpc: async (fn: string, args?: Record<string, unknown>) => {
+        if (fn === 'set_storefront_edge_serving_state') {
+          edgeStateCalls.push(args ?? {});
+          return { data: null, error: null };
+        }
+        return {
+          data: [
+            {
+              custom_domain: activeCustomDomain,
+              edge_enabled: true,
+              edge_switched_at: activeSwitchedAt,
+            },
+          ],
+          error: null,
+        };
+      },
       from: (table: string) => {
         if (table === 'merchants') {
           const q = {
@@ -269,7 +276,6 @@ describe('createWfpExperienceBroker', () => {
       actorUserId: ACTOR_ID,
       merchantId: MERCHANT_ID,
       merchantSlug: 'orbit-gadgets',
-      previewBuildDigests: [release.buildDigest],
       supabase: mockSupabase,
     });
     expect(unpublished.retiredKeys).toEqual([
@@ -278,7 +284,14 @@ describe('createWfpExperienceBroker', () => {
       `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-0.json`,
       `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-1.json`,
       `releases/${MERCHANT_ID}/previews/${release.buildDigest}/catalog.json`,
+      `routing/previews/merchants/${MERCHANT_ID}.json`,
       'routing/slugs/orbit-gadgets.json',
+    ]);
+    expect(edgeStateCalls.map((c) => c.p_edge_enabled)).toEqual([
+      true,
+      true,
+      true,
+      false,
     ]);
     expect(
       r2Objects.has(

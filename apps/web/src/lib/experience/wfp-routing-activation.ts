@@ -1,3 +1,88 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { invalidateEdgeStorefrontRoutingCacheForSlug } from '@/lib/proxy/edge-storefront-routing';
+
+export async function syncBrokerEdgeServingState(options: {
+  supabase: SupabaseClient;
+  merchantId: string;
+  merchantSlug: string;
+  edgeEnabled: boolean;
+  brokerAuditToken?: string;
+  switchedAt?: string | null;
+  errorCode: string;
+}): Promise<void> {
+  const brokerToken =
+    options.brokerAuditToken?.trim() ||
+    process.env.WFP_BROKER_AUDIT_TOKEN?.trim() ||
+    '';
+  const res = await options.supabase.rpc('set_storefront_edge_serving_state', {
+    p_merchant_id: options.merchantId,
+    p_edge_enabled: options.edgeEnabled,
+    p_broker_token: brokerToken,
+    p_switched_at: options.switchedAt ?? null,
+  });
+  if (res.error) throw new Error(options.errorCode);
+  invalidateEdgeStorefrontRoutingCacheForSlug(options.merchantSlug);
+}
+
+export async function runDualPromotionRollback(
+  rollbackR2: () => Promise<void>,
+  shouldDisableDbState: () => boolean,
+  disableDbState: () => Promise<void>
+): Promise<void> {
+  let r2Err: unknown;
+  let dbErr: unknown;
+  try {
+    await rollbackR2();
+  } catch (err) {
+    r2Err = err;
+  }
+  if (shouldDisableDbState()) {
+    try {
+      await disableDbState();
+    } catch (err) {
+      dbErr = err;
+    }
+  }
+  if (r2Err ?? dbErr) throw r2Err ?? dbErr;
+}
+
+export async function writeMerchantPreviewGrantIndex(options: {
+  merchantId: string;
+  merchantSlug: string;
+  buildDigest: string;
+  getR2Object: (key: string) => Promise<Uint8Array | null>;
+  writeJsonObject: (key: string, value: unknown) => Promise<void>;
+}): Promise<{ grantKey: string; priorGrantBytes: Uint8Array | null }> {
+  const grantKey = `routing/previews/merchants/${options.merchantId.toLowerCase()}.json`;
+  const priorGrantBytes = await options.getR2Object(grantKey);
+  const existingDigests: string[] = [];
+  if (priorGrantBytes) {
+    try {
+      const parsed = JSON.parse(new TextDecoder().decode(priorGrantBytes)) as {
+        activeDigests?: unknown;
+      };
+      if (Array.isArray(parsed.activeDigests)) {
+        for (const d of parsed.activeDigests) {
+          if (typeof d === 'string' && /^[a-f0-9]{64}$/i.test(d)) {
+            existingDigests.push(d.toLowerCase());
+          }
+        }
+      }
+    } catch {
+      // Rebuild clean grant index below.
+    }
+  }
+  const activeDigests = Array.from(
+    new Set([options.buildDigest.toLowerCase(), ...existingDigests])
+  ).slice(0, 32);
+  await options.writeJsonObject(grantKey, {
+    merchantId: options.merchantId,
+    merchantSlug: options.merchantSlug,
+    activeDigests,
+  });
+  return { grantKey, priorGrantBytes };
+}
+
 export async function preparePromotionRollbackSnapshot(options: {
   slugKey: string;
   effectiveDomains: readonly string[];

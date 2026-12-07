@@ -113,7 +113,39 @@ describe('compactCatalogEnvelopeWithinBudget', () => {
       }>
     )[0];
     expect(firstProd?.description).toBeUndefined();
-    expect(firstProd?.variants).toHaveLength(20);
+    expect(firstProd?.variants).toHaveLength(16);
     expect(firstProd?.variants.every((v) => v.available)).toBe(true);
+
+    // 60-variant product reaching Pass 2 emergency compaction preserves preferredVariantId='v-59' ahead of the 50-variant cap
+    const sixtyVariants = Array.from({ length: 60 }, (_, i) => ({
+      id: `v-${i}`,
+      sku: `SKU-${i}`,
+      label: `${'L'.repeat(4_300)}-${i}`,
+      priceNgn: 800_000 + i,
+      inStock: true,
+      available: true,
+    }));
+    const singleSanitized = sanitizePublicCatalogEnvelope(
+      {
+        merchantId,
+        generation: 1,
+        availabilityGeneration: 1,
+        product: {
+          id: 'prod-60',
+          slug: 'orbit-60',
+          name: 'Orbit 60',
+          description: 'D'.repeat(20_000),
+          shortSpecs: 'S'.repeat(4_000),
+          variants: sixtyVariants,
+        },
+      },
+      'product',
+      { expectedMerchantId: merchantId, preferredVariantId: 'v-59' }
+    );
+    const singleVars = (
+      singleSanitized.product as { variants: Array<{ id: string }> }
+    ).variants;
+    expect(singleVars).toHaveLength(50);
+    expect(singleVars[0]?.id).toBe('v-59');
   });
 });

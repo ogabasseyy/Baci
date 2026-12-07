@@ -13,6 +13,9 @@ import { stageWfpPreviewCatalogSnapshot } from './wfp-preview-catalog-stage';
 import {
   activatePromotedRoutingDescriptors,
   preparePromotionRollbackSnapshot,
+  runDualPromotionRollback,
+  syncBrokerEdgeServingState,
+  writeMerchantPreviewGrantIndex,
 } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 import {
@@ -29,7 +32,6 @@ export {
   type WfpLifecycleBrokerDeps,
   type WfpTenantDescriptorPayload,
 } from './wfp-routing-retirement';
-
 export interface WfpPreviewPromotionResult extends WfpDeployResult {
   previewOrigin: string;
   routingKey: string;
@@ -50,6 +52,24 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       enc.encode(JSON.stringify(value)),
       'application/json; charset=utf-8'
     );
+  const sharedDeployDeps = {
+    accountId: deps.accountId,
+    previewToken: deps.previewToken,
+    prodToken: deps.prodToken,
+    brokerAuditToken: deps.brokerAuditToken,
+    fetchImpl: deps.fetchImpl,
+    uploadReleaseAsset: deps.putR2Object,
+  };
+  const verifySignedRelease = (
+    rel: VerifiedWorkerRelease,
+    routes?: readonly string[]
+  ) => {
+    const claimedRoutes = resolveVerifiedClaimedRoutes(rel, routes);
+    const identity = extractVerifiedReleaseIdentity(rel);
+    if (!identity?.cspAllowlist)
+      throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
+    return { claimedRoutes, identity, cspAllowlist: identity.cspAllowlist };
+  };
 
   return {
     async deployPreviewBuild(input: {
@@ -62,18 +82,15 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       previewTtlMs?: number;
       supabase: SupabaseClient;
     }): Promise<WfpPreviewPromotionResult> {
-      const claimedRoutes = resolveVerifiedClaimedRoutes(
+      const { claimedRoutes, identity, cspAllowlist } = verifySignedRelease(
         input.release,
         input.claimedRoutes
       );
-      const identity = extractVerifiedReleaseIdentity(input.release);
-      if (!identity?.cspAllowlist)
-        throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
       if (!deps.getR2Object || !deps.deleteR2Object)
         throw new Error('WFP_DOMAIN_ROLLBACK_SNAPSHOT_REQUIRED');
       const getR2 = deps.getR2Object;
       const delR2 = deps.deleteR2Object;
-      await resolveAndVerifyBrokerRoutingContext({
+      const previewCtx = await resolveAndVerifyBrokerRoutingContext({
         slugKey: `routing/slugs/${input.merchantSlug}.json`,
         actorUserId: input.actorUserId,
         merchantId: input.merchantId,
@@ -90,33 +107,31 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       const previewExpiresAt = new Date(Date.now() + ttlMs).toISOString();
       let previewOrigin = '';
       let routingKey = '';
+      let grantKey = '';
       let priorPreviewBytes: Uint8Array | null | undefined;
+      let priorGrantBytes: Uint8Array | null | undefined;
+      const restoreOrDelete = async (
+        key: string,
+        prior: Uint8Array | null | undefined
+      ) => {
+        if (!key || prior === undefined) return;
+        if (prior !== null)
+          await deps.putR2Object(key, prior, 'application/json; charset=utf-8');
+        else await delR2(key);
+      };
       const deployed = await deployStorefrontWorkerToWfp({
-        accountId: deps.accountId,
+        ...sharedDeployDeps,
         environment: 'preview',
         action: 'deploy',
         actorUserId: input.actorUserId,
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
         release: input.release,
-        previewToken: deps.previewToken,
-        prodToken: deps.prodToken,
-        brokerAuditToken: deps.brokerAuditToken,
         supabase: input.supabase,
-        fetchImpl: deps.fetchImpl,
-        uploadReleaseAsset: deps.putR2Object,
         declaredAssets: input.declaredAssets,
         rollbackAfterAuditFailure: async () => {
-          if (!routingKey || priorPreviewBytes === undefined) return;
-          if (priorPreviewBytes !== null) {
-            await deps.putR2Object(
-              routingKey,
-              priorPreviewBytes,
-              'application/json; charset=utf-8'
-            );
-          } else {
-            await delR2(routingKey);
-          }
+          await restoreOrDelete(routingKey, priorPreviewBytes);
+          await restoreOrDelete(grantKey, priorGrantBytes);
         },
         afterUploadBeforeAudit: async (res) => {
           await stageWfpPreviewCatalogSnapshot({
@@ -132,6 +147,15 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
           previewOrigin = `https://${previewLabel}.${previewDomain}`;
           routingKey = `routing/previews/hosts/${previewLabel}.json`;
           priorPreviewBytes = await getR2(routingKey);
+          const grant = await writeMerchantPreviewGrantIndex({
+            merchantId: input.merchantId,
+            merchantSlug: input.merchantSlug,
+            buildDigest: res.buildDigest,
+            getR2Object: getR2,
+            writeJsonObject,
+          });
+          grantKey = grant.grantKey;
+          priorGrantBytes = grant.priorGrantBytes;
           await writeJsonObject(routingKey, {
             merchantId: input.merchantId,
             merchantSlug: input.merchantSlug,
@@ -139,10 +163,13 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
             scriptName: res.scriptName,
             buildDigest: res.buildDigest,
             claimedRoutes,
-            frameAncestorOrigins: identity?.frameAncestorOrigins,
-            cspAllowlist: identity.cspAllowlist,
+            frameAncestorOrigins: identity.frameAncestorOrigins,
+            cspAllowlist,
             edgeSwitchedAt: null,
             previewExpiresAt,
+            ...(previewCtx.isPublished === true
+              ? { requirePublishedState: true }
+              : {}),
           } satisfies WfpTenantDescriptorPayload);
         },
       });
@@ -162,24 +189,12 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       declaredAssets?: WfpDeployRequest['declaredAssets'];
       supabase: SupabaseClient;
     }): Promise<WfpProductionPromotionResult> {
-      const claimedRoutes = resolveVerifiedClaimedRoutes(
+      const { claimedRoutes, identity, cspAllowlist } = verifySignedRelease(
         input.release,
         input.claimedRoutes
       );
-      const identity = extractVerifiedReleaseIdentity(input.release);
-      if (!identity?.cspAllowlist) {
-        throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
-      }
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
-      const {
-        effectiveDomain,
-        effectiveDomains,
-        previousR2Domain,
-        previousR2Domains,
-        pendingSupersededDomains,
-        effectiveSwitchedAt,
-        previousBuildDigest,
-      } = await resolveAndVerifyBrokerRoutingContext({
+      const ctx = await resolveAndVerifyBrokerRoutingContext({
         slugKey,
         actorUserId: input.actorUserId,
         merchantId: input.merchantId,
@@ -189,84 +204,98 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         getR2Object: deps.getR2Object,
         supabase: input.supabase,
       });
-      const rollbackPromotion = await preparePromotionRollbackSnapshot({
+      const switchedAtToPersist =
+        ctx.effectiveSwitchedAt ?? new Date().toISOString();
+      const rollbackR2 = await preparePromotionRollbackSnapshot({
         slugKey,
-        effectiveDomains,
-        previousR2Domain,
-        previousR2Domains,
-        pendingSupersededDomains,
+        effectiveDomains: ctx.effectiveDomains,
+        previousR2Domain: ctx.previousR2Domain,
+        previousR2Domains: ctx.previousR2Domains,
+        pendingSupersededDomains: ctx.pendingSupersededDomains,
         getR2Object: deps.getR2Object,
         putR2Object: deps.putR2Object,
         deleteR2Object: deps.deleteR2Object,
       });
+      let activatedDbState = false;
+      const rollbackPromotion = () =>
+        runDualPromotionRollback(
+          rollbackR2,
+          () => activatedDbState && !ctx.wasEdgeEnabled,
+          () =>
+            syncBrokerEdgeServingState({
+              supabase: input.supabase,
+              merchantId: input.merchantId,
+              merchantSlug: input.merchantSlug,
+              edgeEnabled: false,
+              brokerAuditToken: deps.brokerAuditToken,
+              errorCode: 'WFP_EDGE_STATE_ROLLBACK_FAILED',
+            })
+        );
 
       const routingKeys: string[] = [];
       const deployed = await deployStorefrontWorkerToWfp({
-        accountId: deps.accountId,
+        ...sharedDeployDeps,
         environment: 'production',
         action: input.action === 'rollback' ? 'rollback' : 'deploy',
         actorUserId: input.actorUserId,
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
         release: input.release,
-        previewToken: deps.previewToken,
-        prodToken: deps.prodToken,
-        brokerAuditToken: deps.brokerAuditToken,
         supabase: input.supabase,
-        fetchImpl: deps.fetchImpl,
-        uploadReleaseAsset: deps.putR2Object,
         declaredAssets: input.declaredAssets,
         rollbackAfterAuditFailure: rollbackPromotion,
         afterUploadBeforeAudit: async (res) => {
           const placed = await activatePromotedRoutingDescriptors({
             slugKey,
-            effectiveDomain,
-            effectiveDomains,
-            previousR2Domain,
-            previousR2Domains,
-            pendingSupersededDomains,
+            effectiveDomain: ctx.effectiveDomain,
+            effectiveDomains: ctx.effectiveDomains,
+            previousR2Domain: ctx.previousR2Domain,
+            previousR2Domains: ctx.previousR2Domains,
+            pendingSupersededDomains: ctx.pendingSupersededDomains,
             descriptor: {
               merchantId: input.merchantId,
               merchantSlug: input.merchantSlug,
-              mode: identity?.mode ?? 'full-code',
+              mode: identity.mode ?? 'full-code',
               scriptName: res.scriptName,
               buildDigest: res.buildDigest,
               previousBuildDigest:
                 input.action === 'publish' &&
-                previousBuildDigest &&
-                previousBuildDigest !== res.buildDigest
-                  ? previousBuildDigest
+                ctx.previousBuildDigest &&
+                ctx.previousBuildDigest !== res.buildDigest
+                  ? ctx.previousBuildDigest
                   : null,
               claimedRoutes,
-              customDomain: effectiveDomain,
-              frameAncestorOrigins: identity?.frameAncestorOrigins,
-              cspAllowlist: identity.cspAllowlist,
-              edgeSwitchedAt: effectiveSwitchedAt,
+              customDomain: ctx.effectiveDomain,
+              frameAncestorOrigins: identity.frameAncestorOrigins,
+              cspAllowlist,
+              edgeSwitchedAt: switchedAtToPersist,
             } satisfies WfpTenantDescriptorPayload,
             writeJsonObject,
             getR2Object: deps.getR2Object,
             putR2Object: deps.putR2Object,
             deleteR2Object: deps.deleteR2Object,
           });
+          await syncBrokerEdgeServingState({
+            supabase: input.supabase,
+            merchantId: input.merchantId,
+            merchantSlug: input.merchantSlug,
+            edgeEnabled: true,
+            brokerAuditToken: deps.brokerAuditToken,
+            switchedAt: switchedAtToPersist,
+            errorCode: 'WFP_EDGE_STATE_ACTIVATION_FAILED',
+          });
+          activatedDbState = true;
           routingKeys.push(...placed);
         },
       });
-
       return {
         ...deployed,
         isolatedOrigin: `https://${input.merchantSlug}.${isolatedStoreDomain}`,
         routingKeys,
       };
     },
-
-    unpublishProductionRelease(input: {
-      actorUserId: string;
-      merchantId: string;
-      merchantSlug: string;
-      previewBuildDigests?: readonly string[];
-      supabase: SupabaseClient;
-    }): Promise<{ retiredKeys: string[] }> {
-      return executeBrokerUnpublish(deps, input);
-    },
+    unpublishProductionRelease: (
+      input: Parameters<typeof executeBrokerUnpublish>[1]
+    ) => executeBrokerUnpublish(deps, input),
   };
 }

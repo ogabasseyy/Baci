@@ -24,6 +24,11 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         },
         edgeSwitchedAt: recentSwitch,
       },
+      [`routing/previews/merchants/${MERCHANT_ID}.json`]: {
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        activeDigests: [DIGEST],
+      },
       [`routing/previews/hosts/orbit-gadgets--${previewPrefix}.json`]: {
         merchantId: MERCHANT_ID,
         merchantSlug: 'orbit-gadgets',

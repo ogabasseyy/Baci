@@ -203,7 +203,7 @@ export function sanitizePublicCatalogEnvelope(
     } else out[key] = rec[key];
   }
   if (options?.expectedMerchantId) out.merchantId = options.expectedMerchantId;
-  return compactCatalogEnvelopeWithinBudget(out);
+  return compactCatalogEnvelopeWithinBudget(out, options);
 }
 
 export interface AvailabilityOverlayProduct {

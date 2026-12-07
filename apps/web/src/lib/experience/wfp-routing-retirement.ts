@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { invalidateEdgeStorefrontRoutingCacheForSlug } from '@/lib/proxy/edge-storefront-routing';
+import { syncBrokerEdgeServingState } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 
 export const DEFAULT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
@@ -21,6 +23,7 @@ export interface WfpTenantDescriptorPayload {
   };
   edgeSwitchedAt?: string | null;
   previewExpiresAt?: string | null;
+  requirePublishedState?: boolean;
 }
 
 export interface WfpLifecycleBrokerDeps {
@@ -62,10 +65,31 @@ export async function buildPreviewKeysToRetire(
 ): Promise<string[]> {
   const normId = merchantId.toLowerCase();
   const dec = new TextDecoder();
+  const grantKey = `routing/previews/merchants/${normId}.json`;
+  const digestSet = new Set<string>();
+  const addDigest = (raw: unknown) => {
+    if (typeof raw === 'string' && /^[a-f0-9]{64}$/i.test(raw))
+      digestSet.add(raw.toLowerCase());
+  };
+  for (const raw of previewBuildDigests ?? []) addDigest(raw);
+  let hasGrantIndex = false;
+  if (getR2Object) {
+    const grantBytes = await getR2Object(grantKey);
+    if (grantBytes) {
+      hasGrantIndex = true;
+      try {
+        const parsed = JSON.parse(dec.decode(grantBytes)) as {
+          activeDigests?: unknown;
+        };
+        if (Array.isArray(parsed.activeDigests))
+          for (const d of parsed.activeDigests) addDigest(d);
+      } catch {
+        // Still retire grantKey below even if index JSON was corrupt.
+      }
+    }
+  }
   const keys: string[] = [];
-  for (const raw of previewBuildDigests ?? []) {
-    if (!/^[a-f0-9]{64}$/i.test(raw)) continue;
-    const clean = raw.toLowerCase();
+  for (const clean of digestSet) {
     const label = buildVersionedPreviewHostLabel(merchantSlug, clean);
     const base = `releases/${normId}/previews/${clean}`;
     const catalogKey = `${base}/catalog.json`;
@@ -94,6 +118,7 @@ export async function buildPreviewKeysToRetire(
     }
     keys.push(catalogKey);
   }
+  if (hasGrantIndex) keys.push(grantKey);
   return keys;
 }
 
@@ -218,28 +243,58 @@ export async function executeBrokerUnpublish(
     getR2Object: deps.getR2Object,
     supabase: input.supabase,
   });
-  return retirePublishedRoutingDescriptors({
-    slugKey,
-    actorUserId: input.actorUserId,
+  await syncBrokerEdgeServingState({
+    supabase: input.supabase,
     merchantId: input.merchantId,
     merchantSlug: input.merchantSlug,
+    edgeEnabled: false,
     brokerAuditToken: deps.brokerAuditToken,
-    domainsToRetire: Array.from(
-      new Set([
-        ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
-        ...ctx.previousR2Domains,
-        ...ctx.pendingSupersededDomains,
-      ])
-    ),
-    previewKeysToRetire: await buildPreviewKeysToRetire(
-      input.merchantId,
-      input.merchantSlug,
-      input.previewBuildDigests,
-      deps.getR2Object
-    ),
-    getR2Object: deps.getR2Object,
-    putR2Object: deps.putR2Object,
-    deleteR2Object: deps.deleteR2Object,
-    insertAuditRow: (row) => input.supabase.from('audit_logs').insert(row),
+    errorCode: 'WFP_EDGE_STATE_DEACTIVATION_FAILED',
   });
+  let retired: { retiredKeys: string[] };
+  try {
+    retired = await retirePublishedRoutingDescriptors({
+      slugKey,
+      actorUserId: input.actorUserId,
+      merchantId: input.merchantId,
+      merchantSlug: input.merchantSlug,
+      brokerAuditToken: deps.brokerAuditToken,
+      domainsToRetire: Array.from(
+        new Set([
+          ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
+          ...ctx.previousR2Domains,
+          ...ctx.pendingSupersededDomains,
+        ])
+      ),
+      previewKeysToRetire: await buildPreviewKeysToRetire(
+        input.merchantId,
+        input.merchantSlug,
+        input.previewBuildDigests,
+        deps.getR2Object
+      ),
+      getR2Object: deps.getR2Object,
+      putR2Object: deps.putR2Object,
+      deleteR2Object: deps.deleteR2Object,
+      insertAuditRow: (row) => input.supabase.from('audit_logs').insert(row),
+    });
+  } catch (err) {
+    if (
+      ctx.wasEdgeEnabled &&
+      err instanceof Error &&
+      err.message === 'WFP_AUDIT_LOG_WRITE_FAILED'
+    ) {
+      await syncBrokerEdgeServingState({
+        supabase: input.supabase,
+        merchantId: input.merchantId,
+        merchantSlug: input.merchantSlug,
+        edgeEnabled: true,
+        brokerAuditToken: deps.brokerAuditToken,
+        switchedAt: ctx.effectiveSwitchedAt,
+        errorCode: 'WFP_EDGE_STATE_ROLLBACK_FAILED',
+      });
+    }
+    throw err;
+  }
+  invalidateEdgeStorefrontRoutingCacheForSlug(input.merchantSlug);
+  return retired;
 }

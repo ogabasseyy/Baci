@@ -18,23 +18,21 @@ interface RoutingRpcRow {
   edge_enabled?: unknown;
   active_domains?: unknown;
   merchant_slug?: unknown;
+  is_published?: unknown;
 }
 
 export const EDGE_SERVING_CACHE_TTL_SECONDS = 5;
 
 /**
- * Enforces database publication and edge-enablement authority on production
- * requests so unpublishing a store via `/api/merchant/publish`, removing a custom
- * domain, or toggling off `custom_storefront_edge_enabled` takes effect on
- * `<slug>.mybaci.store` and custom domains within a bounded
- * `EDGE_SERVING_CACHE_TTL_SECONDS` (5s) per-colo Cache API window without relying
- * solely on R2 descriptor deletion.
+ * Enforces database publication and edge-enablement authority on both production
+ * and preview requests within a bounded `EDGE_SERVING_CACHE_TTL_SECONDS` (5s)
+ * per-colo Cache API window without relying solely on R2 descriptor deletion.
  *
  * Accepted availability vs. revocation posture: this gate intentionally fails
  * closed (`unavailable` -> governed HTTP 502) and NEVER serves expired (`> 5s`)
  * Cache API entries stale-if-error when Supabase config is absent or the live
- * `resolve_storefront_edge_routing` RPC fails, ensuring unpublished/suspended
- * storefronts and released custom domains cannot remain live beyond the 5s window.
+ * routing RPC fails, ensuring unpublished/suspended storefronts, revoked previews,
+ * and released custom domains cannot remain live beyond the 5s window.
  */
 export async function verifyProductionEdgeServingState(options: {
   supabaseUrl?: string;
@@ -45,17 +43,18 @@ export async function verifyProductionEdgeServingState(options: {
   ctx?: { waitUntil(promise: Promise<unknown>): void };
 }): Promise<EdgeServingAuthorityResult> {
   const { supabaseUrl, supabaseAnonKey, tenant, lookup, signal, ctx } = options;
-  if (lookup.hostKind === 'preview') return { state: 'active' };
   if (!supabaseUrl?.trim() || !supabaseAnonKey?.trim()) {
     return { state: 'unavailable' };
   }
+  const isPreview = lookup.hostKind === 'preview';
 
   const cache =
     typeof caches !== 'undefined' && 'default' in caches
       ? (caches as CacheStorage & { default?: Cache }).default
       : undefined;
+  const cacheScope = isPreview ? 'edge-preview-serving' : 'edge-serving';
   const cacheReq = new Request(
-    `https://cache.baci.internal/edge-serving/${encodeURIComponent(tenant.merchantId)}/${encodeURIComponent(tenant.merchantSlug)}`,
+    `https://cache.baci.internal/${cacheScope}/${encodeURIComponent(tenant.merchantId)}/${encodeURIComponent(tenant.merchantSlug)}`,
     { method: 'GET' }
   );
 
@@ -84,10 +83,13 @@ export async function verifyProductionEdgeServingState(options: {
   }
   if (!hasCachedRows) {
     try {
-      const rpcUrl = new URL(
-        '/rest/v1/rpc/resolve_storefront_edge_routing',
-        supabaseUrl
-      );
+      const rpcPath = isPreview
+        ? '/rest/v1/rpc/resolve_storefront_preview_routing'
+        : '/rest/v1/rpc/resolve_storefront_edge_routing';
+      const rpcBody = isPreview
+        ? { p_merchant_id: tenant.merchantId }
+        : { p_slug: tenant.merchantSlug, p_merchant_id: tenant.merchantId };
+      const rpcUrl = new URL(rpcPath, supabaseUrl);
       const res = await fetch(rpcUrl.toString(), {
         method: 'POST',
         headers: {
@@ -95,10 +97,7 @@ export async function verifyProductionEdgeServingState(options: {
           apikey: supabaseAnonKey,
           authorization: `Bearer ${supabaseAnonKey}`,
         },
-        body: JSON.stringify({
-          p_slug: tenant.merchantSlug,
-          p_merchant_id: tenant.merchantId,
-        }),
+        body: JSON.stringify(rpcBody),
         signal,
       });
       if (!res.ok) {
@@ -131,13 +130,25 @@ export async function verifyProductionEdgeServingState(options: {
   if (!row || typeof row !== 'object') {
     return { state: 'unpublished' };
   }
-  const activeCustomDomain =
-    typeof row.custom_domain === 'string' && row.custom_domain.trim().length > 0
-      ? row.custom_domain.trim().toLowerCase()
-      : null;
   const resolvedMerchantSlug =
     typeof row.merchant_slug === 'string' && row.merchant_slug.trim().length > 0
       ? row.merchant_slug.trim().toLowerCase()
+      : null;
+  if (isPreview) {
+    const slugMismatch =
+      resolvedMerchantSlug !== null &&
+      resolvedMerchantSlug !== tenant.merchantSlug;
+    if (
+      slugMismatch ||
+      (tenant.requirePublishedState === true && row.is_published !== true)
+    ) {
+      return { state: 'unpublished' };
+    }
+    return { state: 'active' };
+  }
+  const activeCustomDomain =
+    typeof row.custom_domain === 'string' && row.custom_domain.trim().length > 0
+      ? row.custom_domain.trim().toLowerCase()
       : null;
   const activeDomains = Array.isArray(row.active_domains)
     ? row.active_domains

@@ -17,6 +17,11 @@ export async function bundleDispatchHarness(): Promise<string> {
           const u = new URL(req.url);
           if (u.hostname === 'placeholder.supabase.co') {
             const reqJson = await req.json();
+            if (u.pathname.endsWith('/resolve_storefront_preview_routing')) {
+              return Response.json([
+                { merchant_slug: 'orbit-gadgets', is_published: true },
+              ]);
+            }
             if (reqJson?.p_slug === 'disabled-custom') {
               return Response.json([{ custom_domain: 'disabled.example', edge_enabled: false }]);
             }

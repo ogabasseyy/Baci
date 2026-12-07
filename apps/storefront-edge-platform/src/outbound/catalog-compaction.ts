@@ -5,6 +5,24 @@ function truncateString(value: unknown, maxChars: number): unknown {
   return `${value.slice(0, maxChars)}…`;
 }
 
+export interface PreferredVariantIdentity {
+  preferredSku?: string | null;
+  preferredVariantId?: string | null;
+}
+
+function isPinnedVariant(
+  v: unknown,
+  preferred?: PreferredVariantIdentity
+): boolean {
+  if (!preferred || !v || typeof v !== 'object' || Array.isArray(v))
+    return false;
+  const rec = v as { id?: unknown; sku?: unknown };
+  return Boolean(
+    (preferred.preferredVariantId && rec.id === preferred.preferredVariantId) ||
+      (preferred.preferredSku && rec.sku === preferred.preferredSku)
+  );
+}
+
 function isVariantPurchasable(v: unknown): boolean {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
   const rec = v as { available?: unknown; inStock?: unknown };
@@ -13,28 +31,30 @@ function isVariantPurchasable(v: unknown): boolean {
 
 function compactVariantsPreservingPurchasable(
   variants: readonly unknown[],
-  variantLimit: number
+  variantLimit: number,
+  preferred?: PreferredVariantIdentity
 ): unknown[] {
   if (variants.length <= variantLimit) return [...variants];
+  const pinned: unknown[] = [];
   const purchasable: unknown[] = [];
   const unavailable: unknown[] = [];
   for (const v of variants) {
-    if (isVariantPurchasable(v)) purchasable.push(v);
+    if (isPinnedVariant(v, preferred)) pinned.push(v);
+    else if (isVariantPurchasable(v)) purchasable.push(v);
     else unavailable.push(v);
   }
-  return purchasable.length >= variantLimit
-    ? purchasable
-    : [
-        ...purchasable,
-        ...unavailable.slice(0, variantLimit - purchasable.length),
-      ];
+  return [...pinned.slice(0, 2), ...purchasable, ...unavailable].slice(
+    0,
+    variantLimit
+  );
 }
 
 function compactProductItem(
   raw: unknown,
   descLimit: number | null,
   specsLimit: number | null,
-  variantLimit?: number
+  variantLimit?: number,
+  preferred?: PreferredVariantIdentity
 ): unknown {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return raw;
   const prod = { ...(raw as Record<string, unknown>) };
@@ -55,7 +75,8 @@ function compactProductItem(
   ) {
     prod.variants = compactVariantsPreservingPurchasable(
       prod.variants,
-      variantLimit
+      variantLimit,
+      preferred
     );
   }
   return prod;
@@ -66,7 +87,8 @@ function compactProductItem(
  * scalar truncation / emergency compact projection before rejecting.
  */
 export function compactCatalogEnvelopeWithinBudget(
-  envelope: Record<string, unknown>
+  envelope: Record<string, unknown>,
+  preferred?: PreferredVariantIdentity
 ): Record<string, unknown> {
   const enc = new TextEncoder();
   const fits = (candidate: Record<string, unknown>) =>
@@ -97,12 +119,20 @@ export function compactCatalogEnvelopeWithinBudget(
     ...(Array.isArray(truncated.products)
       ? {
           products: truncated.products.map((p) =>
-            compactProductItem(p, null, null, 16)
+            compactProductItem(p, null, null, 16, preferred)
           ),
         }
       : {}),
     ...(truncated.product && typeof truncated.product === 'object'
-      ? { product: compactProductItem(truncated.product, 2_048, null, 50) }
+      ? {
+          product: compactProductItem(
+            truncated.product,
+            2_048,
+            null,
+            50,
+            preferred
+          ),
+        }
       : {}),
   };
   if (fits(emergency)) return emergency;

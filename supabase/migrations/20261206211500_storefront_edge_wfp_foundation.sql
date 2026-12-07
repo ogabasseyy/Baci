@@ -347,3 +347,110 @@ COMMENT ON FUNCTION public.resolve_storefront_edge_routing(text, uuid) IS
 REVOKE ALL ON FUNCTION public.resolve_storefront_edge_routing(text, uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.resolve_storefront_edge_routing(text, uuid)
   TO anon, authenticated;
+
+DROP FUNCTION IF EXISTS public.resolve_storefront_preview_routing(uuid);
+
+CREATE OR REPLACE FUNCTION public.resolve_storefront_preview_routing(
+  p_merchant_id uuid
+)
+RETURNS TABLE(
+  merchant_slug text,
+  is_published boolean
+)
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path TO ''
+AS $$
+  SELECT
+    pg_catalog.lower(pg_catalog.btrim(m.slug)) AS merchant_slug,
+    COALESCE(m.is_published, false) AS is_published
+  FROM public.merchants AS m
+  WHERE p_merchant_id IS NOT NULL
+    AND m.id = p_merchant_id
+  LIMIT 1;
+$$;
+
+REVOKE ALL ON FUNCTION public.resolve_storefront_preview_routing(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.resolve_storefront_preview_routing(uuid)
+  TO anon, authenticated;
+
+DROP FUNCTION IF EXISTS public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz);
+
+CREATE OR REPLACE FUNCTION public.set_storefront_edge_serving_state(
+  p_merchant_id uuid,
+  p_edge_enabled boolean,
+  p_broker_token text,
+  p_switched_at timestamptz DEFAULT NULL
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $$
+DECLARE
+  v_expected_sha256 text;
+  v_previous_sha256 text;
+  v_previous_expires_at timestamptz;
+  v_supplied_token text;
+  v_supplied_sha256 text;
+BEGIN
+  IF p_merchant_id IS NULL OR p_edge_enabled IS NULL THEN
+    RAISE EXCEPTION 'merchant_id and edge_enabled are required'
+      USING ERRCODE = '22023';
+  END IF;
+
+  IF (CURRENT_USER IN ('authenticated', 'anon') AND auth.uid() IS NULL)
+     OR NOT EXISTS (
+       SELECT 1
+       FROM public.merchants AS m
+       WHERE m.id = p_merchant_id
+         AND (auth.uid() IS NULL OR m.user_id = auth.uid())
+     ) THEN
+    RAISE EXCEPTION 'actor does not own merchant for storefront edge state update'
+      USING ERRCODE = '42501';
+  END IF;
+
+  SELECT s.secret_sha256, s.previous_secret_sha256, s.previous_secret_expires_at
+  INTO v_expected_sha256, v_previous_sha256, v_previous_expires_at
+  FROM private.storefront_worker_audit_secret AS s
+  WHERE s.id IS TRUE;
+
+  v_supplied_token := pg_catalog.btrim(COALESCE(p_broker_token, ''));
+  IF v_expected_sha256 IS NULL OR v_supplied_token = '' THEN
+    RAISE EXCEPTION 'missing or invalid broker attestation for storefront edge state update'
+      USING ERRCODE = '42501';
+  END IF;
+  v_supplied_sha256 := pg_catalog.encode(
+    pg_catalog.sha256(pg_catalog.convert_to(v_supplied_token, 'UTF8')),
+    'hex'
+  );
+  IF v_supplied_sha256 <> pg_catalog.lower(v_expected_sha256)
+     AND (
+       v_previous_sha256 IS NULL
+       OR v_previous_expires_at IS NULL
+       OR v_previous_expires_at <= pg_catalog.now()
+       OR v_supplied_sha256 <> pg_catalog.lower(v_previous_sha256)
+     ) THEN
+    RAISE EXCEPTION 'missing or invalid broker attestation for storefront edge state update'
+      USING ERRCODE = '42501';
+  END IF;
+
+  UPDATE public.merchants AS m
+  SET custom_storefront_edge_enabled = p_edge_enabled
+  WHERE m.id = p_merchant_id;
+
+  IF p_edge_enabled IS TRUE THEN
+    UPDATE public.domains AS d
+    SET edge_switched_at = COALESCE(p_switched_at, d.edge_switched_at, pg_catalog.now())
+    WHERE d.merchant_id = p_merchant_id
+      AND d.status = 'active'
+      AND d.domain_type IN ('custom', 'purchased');
+  END IF;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz)
+  FROM PUBLIC, anon;
+GRANT EXECUTE ON FUNCTION public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz)
+  TO authenticated, service_role;

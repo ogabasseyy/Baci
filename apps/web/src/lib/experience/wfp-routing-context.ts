@@ -8,6 +8,8 @@ export interface ResolvedBrokerRoutingContext {
   pendingSupersededDomains: readonly string[];
   effectiveSwitchedAt: string | null;
   previousBuildDigest?: string | null;
+  isPublished?: boolean;
+  wasEdgeEnabled?: boolean;
 }
 
 export function normalizeBrokerIsoTimestamp(val: unknown): string | null {
@@ -53,7 +55,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
   // Authoritative actorUserId -> merchantId <-> merchantSlug ownership gate
   const merchantRes = await options.supabase
     .from('merchants')
-    .select('id, slug, user_id')
+    .select('id, slug, user_id, is_published, custom_storefront_edge_enabled')
     .eq('id', options.merchantId)
     .maybeSingle();
   if (merchantRes.error || !merchantRes.data) {
@@ -63,6 +65,8 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
     id?: unknown;
     slug?: unknown;
     user_id?: unknown;
+    is_published?: unknown;
+    custom_storefront_edge_enabled?: unknown;
   };
   const ownedId =
     typeof ownedRow.id === 'string' ? ownedRow.id.trim().toLowerCase() : '';
@@ -117,22 +121,19 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
       ) {
         throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
       }
+      const normStrList = (arr: unknown): string[] =>
+        Array.isArray(arr)
+          ? arr
+              .filter((x): x is string => typeof x === 'string')
+              .map((x) => x.trim().toLowerCase())
+              .filter(Boolean)
+          : [];
       const rawDom =
         typeof rec.customDomain === 'string'
           ? rec.customDomain.trim().toLowerCase()
           : '';
-      const rawActive = Array.isArray(rec.activeDomains)
-        ? rec.activeDomains
-            .filter((x): x is string => typeof x === 'string')
-            .map((x) => x.trim().toLowerCase())
-            .filter(Boolean)
-        : [];
-      const rawPending = Array.isArray(rec.pendingSupersededDomains)
-        ? rec.pendingSupersededDomains
-            .filter((x): x is string => typeof x === 'string')
-            .map((x) => x.trim().toLowerCase())
-            .filter(Boolean)
-        : [];
+      const rawActive = normStrList(rec.activeDomains);
+      const rawPending = normStrList(rec.pendingSupersededDomains);
       const rawPrevDigest =
         typeof rec.buildDigest === 'string'
           ? rec.buildDigest.trim().toLowerCase()
@@ -193,22 +194,20 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
       rpcSwitchedAt = normalizeBrokerIsoTimestamp(row.edge_switched_at);
     } else if (typeof options.supabase.from === 'function') {
       // Unpublished stores return 0 rows from `resolve_storefront_edge_routing`; query
-      // `public.domains` under the authenticated merchant owner's RLS session so
-      // promote-before-publish flows still activate custom-domain descriptors.
-      let domainsTable:
-        | {
-            select?: (cols: string) => {
-              eq: (
-                col: string,
-                val: string
-              ) => PromiseLike<{ data: unknown; error: unknown }>;
-            };
-          }
-        | undefined;
+      // `public.domains` under the authenticated merchant owner's RLS session.
+      type DomainsQuery = {
+        select?: (c: string) => {
+          eq: (
+            k: string,
+            v: string
+          ) => PromiseLike<{ data: unknown; error: unknown }>;
+        };
+      };
+      let domainsTable: DomainsQuery | undefined;
       try {
         domainsTable = options.supabase.from(
           'domains'
-        ) as unknown as typeof domainsTable;
+        ) as unknown as DomainsQuery;
       } catch {
         domainsTable = undefined;
       }
@@ -218,15 +217,14 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
           .eq('merchant_id', options.merchantId);
         if (domRes.error) throw new Error('WFP_CUSTOM_DOMAIN_LOOKUP_FAILED');
         const eligible = (Array.isArray(domRes.data) ? domRes.data : [])
-          .filter((r): r is Record<string, unknown> =>
-            Boolean(r && typeof r === 'object')
-          )
           .filter(
-            (r) =>
-              r.status === 'active' &&
-              (r.domain_type === 'custom' || r.domain_type === 'purchased') &&
-              typeof r.domain === 'string' &&
-              r.domain.trim().length > 0
+            (r): r is Record<string, unknown> =>
+              Boolean(r && typeof r === 'object') &&
+              (r as Record<string, unknown>).status === 'active' &&
+              ((r as Record<string, unknown>).domain_type === 'custom' ||
+                (r as Record<string, unknown>).domain_type === 'purchased') &&
+              typeof (r as Record<string, unknown>).domain === 'string' &&
+              String((r as Record<string, unknown>).domain).trim().length > 0
           )
           .sort((a, b) => {
             const primDiff =
@@ -293,5 +291,9 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
     pendingSupersededDomains: r2Ctx?.pendingSupersededDomains ?? [],
     effectiveSwitchedAt,
     ...(r2Ctx?.buildDigest ? { previousBuildDigest: r2Ctx.buildDigest } : {}),
+    ...(ownedRow.is_published === true ? { isPublished: true } : {}),
+    ...(ownedRow.custom_storefront_edge_enabled === true
+      ? { wasEdgeEnabled: true }
+      : {}),
   };
 }

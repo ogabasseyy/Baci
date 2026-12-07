@@ -22,6 +22,7 @@ export interface TenantEdgeDescriptor {
   cspAllowlist?: EdgeCspAllowlist;
   edgeSwitchedAtMs: number | null;
   previewExpiresAtMs?: number | null;
+  requirePublishedState?: boolean;
 }
 export interface ResolvedTenantHost extends TenantEdgeDescriptor {
   hostKind: HostKind;
@@ -200,6 +201,9 @@ export function validateTenantEdgeDescriptor(
     edgeSwitchedAtMs,
     ...(previewExpiry.ms !== null
       ? { previewExpiresAtMs: previewExpiry.ms }
+      : {}),
+    ...(rec.requirePublishedState === true
+      ? { requirePublishedState: true }
       : {}),
   };
 }

@@ -283,6 +283,67 @@ describe('verifyProductionEdgeServingState', () => {
           signal: new AbortController().signal,
         })
       ).toEqual({ state: 'unavailable' });
+
+      // Preview host deployed while published (`requirePublishedState: true`) revokes to unpublished (404) within 5s when merchant unpublishes, while pre-launch draft previews (`requirePublishedState` absent) remain active until merchant deletion
+      const previewLookup = {
+        hostKind: 'preview' as const,
+        slug: 'orbit-gadgets',
+        previewBuildPrefix: 'a'.repeat(12),
+        previewHostLabel: `orbit-gadgets--${'a'.repeat(12)}`,
+      };
+      vi.setSystemTime(new Date('2026-12-07T12:01:00.000Z'));
+      fetchSpy
+        .mockResolvedValueOnce(
+          Response.json([
+            { merchant_slug: 'orbit-gadgets', is_published: true },
+          ])
+        )
+        .mockResolvedValueOnce(
+          Response.json([
+            { merchant_slug: 'orbit-gadgets', is_published: false },
+          ])
+        )
+        .mockResolvedValueOnce(Response.json([]));
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: { ...TENANT, requirePublishedState: true },
+          lookup: previewLookup,
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'active' });
+
+      vi.setSystemTime(new Date('2026-12-07T12:01:06.000Z'));
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: { ...TENANT, requirePublishedState: true },
+          lookup: previewLookup,
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'unpublished' });
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: TENANT,
+          lookup: previewLookup,
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'active' });
+
+      vi.setSystemTime(new Date('2026-12-07T12:01:12.000Z'));
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: TENANT,
+          lookup: previewLookup,
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'unpublished' });
     } finally {
       vi.unstubAllGlobals();
       vi.useRealTimers();

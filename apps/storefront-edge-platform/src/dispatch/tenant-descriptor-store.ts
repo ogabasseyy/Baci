@@ -31,10 +31,36 @@ export async function resolveTenantDescriptor(
   if (lookup.hostKind === 'preview') {
     if (!lookup.previewBuildPrefix) return null;
     const prevKey = `routing/previews/hosts/${lookup.previewHostLabel}.json`;
-    return verifyDescriptorMatchesHost(
+    const prevDesc = await verifyDescriptorMatchesHost(
       await readDescriptorKey(env.RELEASE_ASSETS, prevKey),
       lookup
     );
+    if (!prevDesc) return null;
+    const grantObj = await env.RELEASE_ASSETS.get(
+      `routing/previews/merchants/${prevDesc.merchantId.toLowerCase()}.json`
+    );
+    if (!grantObj || grantObj.size > 65_536) return null;
+    try {
+      const grant = (await grantObj.json()) as {
+        merchantId?: unknown;
+        activeDigests?: unknown;
+      };
+      const grantMerchant =
+        typeof grant?.merchantId === 'string'
+          ? grant.merchantId.trim().toLowerCase()
+          : '';
+      const digests = Array.isArray(grant?.activeDigests)
+        ? grant.activeDigests.map((d) =>
+            typeof d === 'string' ? d.trim().toLowerCase() : ''
+          )
+        : [];
+      return grantMerchant === prevDesc.merchantId.toLowerCase() &&
+        digests.includes(prevDesc.buildDigest)
+        ? prevDesc
+        : null;
+    } catch {
+      return null;
+    }
   }
   if (lookup.hostKind === 'custom-domain') {
     const domDesc = await verifyDescriptorMatchesHost(

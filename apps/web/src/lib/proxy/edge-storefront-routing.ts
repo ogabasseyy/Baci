@@ -17,8 +17,7 @@ interface RoutingCacheEntry {
   expiresAt: number;
 }
 
-const EDGE_ROUTING_CACHE_TTL_MS = 60_000;
-const EDGE_ENABLED_CACHE_TTL_MS = 5_000;
+const EDGE_ROUTING_CACHE_TTL_MS = 5_000;
 const EDGE_ROUTING_FAILURE_TTL_MS = 5_000;
 const MAX_EDGE_ROUTING_CACHE = 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
@@ -155,12 +154,7 @@ export async function getEdgeStorefrontRoutingForSlug(
             }
           : DEFAULT_DISABLED_STATE;
 
-      return cacheIfCurrent(
-        value,
-        value.edgeEnabled
-          ? EDGE_ENABLED_CACHE_TTL_MS
-          : EDGE_ROUTING_CACHE_TTL_MS
-      );
+      return cacheIfCurrent(value, EDGE_ROUTING_CACHE_TTL_MS);
     } catch {
       return cacheIfCurrent(LOOKUP_FAILED_STATE, EDGE_ROUTING_FAILURE_TTL_MS);
     }

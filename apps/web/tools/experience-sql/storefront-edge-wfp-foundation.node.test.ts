@@ -232,6 +232,36 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
       /broker attestation/
     );
 
+    // Broker-attested set_storefront_edge_serving_state flips custom_storefront_edge_enabled + domains.edge_switched_at and rejects invalid tokens; resolve_storefront_preview_routing exposes publication state to anon
+    await assert.rejects(
+      () =>
+        f.pool.query(
+          `SELECT public.set_storefront_edge_serving_state($1, true, 'bad-token', '2026-12-10T00:00:00Z'::timestamptz)`,
+          [merchantId]
+        ),
+      /broker attestation/
+    );
+    await f.pool.query(
+      `SELECT public.set_storefront_edge_serving_state($1, true, $2, '2026-12-10T00:00:00Z'::timestamptz)`,
+      [merchantId, emergencySecret]
+    );
+    const afterBrokerEnable = await f.pool.query(
+      `SELECT edge_enabled, edge_switched_at
+       FROM public.resolve_storefront_edge_routing(NULL, $1::uuid)`,
+      [merchantId]
+    );
+    assert.equal(afterBrokerEnable.rows[0].edge_enabled, true);
+    assert.ok(afterBrokerEnable.rows[0].edge_switched_at);
+
+    const previewState = await f.pool.query(
+      `SELECT merchant_slug, is_published
+       FROM public.resolve_storefront_preview_routing($1::uuid)`,
+      [merchantId]
+    );
+    assert.equal(previewState.rows.length, 1);
+    assert.equal(previewState.rows[0].merchant_slug, 'orbit-renamed');
+    assert.equal(previewState.rows[0].is_published, true);
+
     await assert.rejects(
       () =>
         f.pool.query(

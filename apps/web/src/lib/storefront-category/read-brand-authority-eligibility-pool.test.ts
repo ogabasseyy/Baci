@@ -27,20 +27,24 @@ function readInventory(brandKey = 'apple', literalBrand?: string) {
     merchantId,
     'smartphones',
     { ...entry, brandQueryValue: literalBrand ?? entry.brandQueryValue },
-    { timeoutMs: 1000, maxProducts: 300 }
+    { maxProducts: 300 }
   );
 }
 
-function stubGateway(resolve: (url: URL) => unknown, responseLatencyMs = 0) {
+function stubGateway(
+  resolve: (url: URL, init?: RequestInit) => Response | unknown,
+  responseLatencyMs = 0
+) {
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_URL', 'https://catalog.example');
   vi.stubEnv('NEXT_PUBLIC_SUPABASE_ANON_KEY', 'test-key');
   const gateway = vi.fn(
-    async (input: URL | RequestInfo, _init?: RequestInit) => {
+    async (input: URL | RequestInfo, init?: RequestInit) => {
       const url = new URL(input instanceof Request ? input.url : input);
       if (responseLatencyMs > 0) {
         await new Promise((done) => setTimeout(done, responseLatencyMs));
       }
-      return Response.json(resolve(url));
+      const outcome = resolve(url, init);
+      return outcome instanceof Response ? outcome : Response.json(outcome);
     }
   );
   vi.stubGlobal('fetch', gateway);
@@ -54,14 +58,24 @@ describe('bounded brand authority inventory transport', () => {
     vi.unstubAllEnvs();
   });
 
-  it('uses one category-gated gateway read when two sequential reads exceed the 1s deadline', async () => {
+  it('uses the single-round-trip RPC when available without extra hydration calls', async () => {
     vi.useFakeTimers();
+    const rpcProduct = {
+      ...product,
+      inventory_tracking_policy: 'serialized_strict',
+      serialized_stock_hydrated: true,
+    };
     const gateway = stubGateway((url) => {
-      if (url.pathname.endsWith('/products')) return [product];
-      if (url.searchParams.get('select')?.includes('store:merchants')) {
-        return [{ id: 'category-1', store: { pool: [product] } }];
+      if (
+        url.pathname.endsWith('/rpc/get_storefront_brand_authority_pool_v1')
+      ) {
+        return {
+          categoryAvailable: true,
+          truncated: false,
+          products: [rpcProduct],
+        };
       }
-      return [{ id: 'category-1', name: 'Smartphones', is_active: true }];
+      throw new Error(`Unexpected gateway call: ${url.pathname}`);
     }, 600);
 
     await Promise.all([
@@ -73,14 +87,55 @@ describe('bounded brand authority inventory transport', () => {
     ]);
 
     expect(gateway).toHaveBeenCalledTimes(1);
-    const url = new URL(String(gateway.mock.calls[0]?.[0]));
-    const headers = new Headers(gateway.mock.calls[0]?.[1]?.headers);
-    // For GET, the SDK unwraps the gateway's one-row array in maybeSingle().
+    const call = gateway.mock.calls[0];
+    const url = new URL(String(call?.[0]));
+    expect(url.pathname).toBe(
+      '/rest/v1/rpc/get_storefront_brand_authority_pool_v1'
+    );
+    const body = JSON.parse(String(call?.[1]?.body ?? '{}'));
+    expect(body).toEqual({
+      p_merchant_id: merchantId,
+      p_category_slug: 'smartphones',
+      p_brands: ['Apple', 'iPhone'],
+      p_max_products: 300,
+    });
+  });
+
+  it.each([
+    { code: 'PGRST202', status: 404, label: 'PostgREST PGRST202' },
+    { code: '42883', status: 404, label: 'Postgres 42883' },
+  ])('falls back gracefully to PostgREST query when RPC returns $label', async ({
+    code,
+    status,
+  }) => {
+    const gateway = stubGateway((url) => {
+      if (
+        url.pathname.endsWith('/rpc/get_storefront_brand_authority_pool_v1')
+      ) {
+        return Response.json(
+          { code, message: 'function not found' },
+          { status }
+        );
+      }
+      if (url.searchParams.get('select')?.includes('store:merchants')) {
+        return [{ id: 'category-1', store: { pool: [product] } }];
+      }
+      throw new Error(`Unexpected fallback call: ${url.pathname}`);
+    });
+
+    await expect(readInventory('apple', ' Apple ')).resolves.toMatchObject({
+      productCount: 1,
+      products: [expect.objectContaining({ id: product.id, stock: 2 })],
+    });
+
+    expect(gateway).toHaveBeenCalledTimes(2);
+    const fallbackUrl = new URL(String(gateway.mock.calls[1]?.[0]));
+    const headers = new Headers(gateway.mock.calls[1]?.[1]?.headers);
     expect(headers.get('accept')).toBe(
       'application/vnd.pgrst.array+json;nulls=stripped'
     );
-    expect(url.pathname).toBe('/rest/v1/categories');
-    expect(Object.fromEntries(url.searchParams)).toMatchObject({
+    expect(fallbackUrl.pathname).toBe('/rest/v1/categories');
+    expect(Object.fromEntries(fallbackUrl.searchParams)).toMatchObject({
       merchant_id: `eq.${merchantId}`,
       slug: 'eq.smartphones',
       is_active: 'eq.true',
@@ -91,34 +146,69 @@ describe('bounded brand authority inventory transport', () => {
       'store.pool.inventory_anchor.merchant_id': `eq.${merchantId}`,
       'store.pool.inventory_anchor.is_inventory_anchor': 'eq.true',
     });
-    const brandFilter = url.searchParams.get('store.pool.or');
+    const brandFilter = fallbackUrl.searchParams.get('store.pool.or');
     expect(brandFilter).toContain('brand.ilike.Apple)');
     expect(brandFilter).toContain('brand.ilike.iPhone)');
   });
 
-  it('keeps the parent and exact brand filters on the single-brand pool', async () => {
-    const gateway = stubGateway(() => [
-      { id: 'category-1', store: { pool: [] } },
-    ]);
+  it('does not fall back to PostgREST on non-missing RPC database errors', async () => {
+    const gateway = stubGateway((url) => {
+      if (
+        url.pathname.endsWith('/rpc/get_storefront_brand_authority_pool_v1')
+      ) {
+        return Response.json(
+          { code: '57014', message: 'statement timeout' },
+          { status: 500 }
+        );
+      }
+      throw new Error(`Unexpected fallback call: ${url.pathname}`);
+    });
+
+    await expect(readInventory('apple')).rejects.toMatchObject({
+      code: '57014',
+    });
+    expect(gateway).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the parent and exact brand filters on the single-brand fallback pool', async () => {
+    const gateway = stubGateway((url) => {
+      if (
+        url.pathname.endsWith('/rpc/get_storefront_brand_authority_pool_v1')
+      ) {
+        return Response.json(
+          { code: 'PGRST202', message: 'missing' },
+          { status: 404 }
+        );
+      }
+      return [{ id: 'category-1', store: { pool: [] } }];
+    });
 
     await expect(readInventory('samsung', ' Samsung ')).resolves.toMatchObject({
       products: [],
     });
 
-    const url = new URL(String(gateway.mock.calls[0]?.[0]));
+    const url = new URL(String(gateway.mock.calls[1]?.[0]));
     expect(url.searchParams.get('store.pool.brand')).toBe('ilike.Samsung');
     expect(url.searchParams.get('store.pool.or')).toBe(
       '(is_parent.eq.true,parent_product_id.is.null)'
     );
   });
 
-  it('uses the merchant foreign keys declared in the database schema', async () => {
-    const gateway = stubGateway(() => [
-      { id: 'category-1', store: { pool: [] } },
-    ]);
+  it('uses the merchant foreign keys declared in the database schema on fallback', async () => {
+    const gateway = stubGateway((url) => {
+      if (
+        url.pathname.endsWith('/rpc/get_storefront_brand_authority_pool_v1')
+      ) {
+        return Response.json(
+          { code: 'PGRST202', message: 'missing' },
+          { status: 404 }
+        );
+      }
+      return [{ id: 'category-1', store: { pool: [] } }];
+    });
     await readInventory();
 
-    const url = new URL(String(gateway.mock.calls[0]?.[0]));
+    const url = new URL(String(gateway.mock.calls[1]?.[0]));
     const selection = url.searchParams.get('select') ?? '';
     const categoryHint = selection.match(/store:merchants!(\w+)\(/)?.[1];
     const productHint = selection.match(/pool:products!(\w+)\(/)?.[1];
@@ -140,17 +230,16 @@ describe('bounded brand authority inventory transport', () => {
     }
   });
 
-  it('round-trips ampersands and plus signs inside an alias filter', async () => {
-    const gateway = stubGateway(() => [
-      { id: 'category-1', store: { pool: [] } },
-    ]);
+  it('round-trips ampersands and plus signs via the RPC body', async () => {
+    const gateway = stubGateway(() => ({
+      categoryAvailable: true,
+      truncated: false,
+      products: [],
+    }));
     await readInventory('apple', 'Sound & Audio+');
 
-    const url = new URL(String(gateway.mock.calls[0]?.[0]));
-    expect(url.searchParams.get('store.pool.or')).toContain(
-      'brand.ilike.Sound & Audio+)'
-    );
-    expect(url.searchParams.get('store.pool.status')).toBe('eq.active');
+    const body = JSON.parse(String(gateway.mock.calls[0]?.[1]?.body ?? '{}'));
+    expect(body.p_brands).toContain('Sound & Audio+');
   });
 
   it('stops an already cancelled inventory read before network I/O', async () => {
@@ -175,12 +264,20 @@ describe('bounded brand authority inventory transport', () => {
   });
 
   it('distinguishes an active category with no brand products from an unavailable category', async () => {
-    const gateway = stubGateway(() => [
-      { id: 'category-1', store: { pool: [] } },
-    ]);
+    const gateway = stubGateway(() => ({
+      categoryAvailable: true,
+      truncated: false,
+      products: [],
+    }));
     await expect(readInventory()).resolves.toMatchObject({ products: [] });
 
-    gateway.mockResolvedValueOnce(Response.json([]));
+    gateway.mockResolvedValueOnce(
+      Response.json({
+        categoryAvailable: false,
+        truncated: false,
+        products: [],
+      })
+    );
     await expect(readInventory()).rejects.toThrow('category unavailable');
   });
 
@@ -191,9 +288,11 @@ describe('bounded brand authority inventory transport', () => {
     { brands: ['Apple', 'Phone, Pro'], label: 'multi-brand separator' },
     { brands: ['Apple', 'Phone: Pro'], label: 'reserved colon' },
   ])('rejects $label before querying the gateway', async ({ brands }) => {
-    const gateway = stubGateway(() => [
-      { id: 'category-1', store: { pool: [] } },
-    ]);
+    const gateway = stubGateway(() => ({
+      categoryAvailable: true,
+      truncated: false,
+      products: [],
+    }));
     const client = createPublicClient({ clientInfo: 'test-brand-authority' });
 
     await expect(
@@ -208,6 +307,77 @@ describe('bounded brand authority inventory transport', () => {
     expect(gateway).not.toHaveBeenCalled();
   });
 
+  it('falls back to the PostgREST query path when > 25 brands are requested', async () => {
+    const brands = Array.from({ length: 26 }, (_, i) => `Brand${i + 1}`);
+    const gateway = stubGateway((url) => {
+      if (
+        url.pathname.endsWith('/rpc/get_storefront_brand_authority_pool_v1')
+      ) {
+        throw new Error('RPC should be skipped when > 25 normalized brands');
+      }
+      if (url.searchParams.get('select')?.includes('store:merchants')) {
+        return [{ id: 'category-1', store: { pool: [product] } }];
+      }
+      throw new Error(`Unexpected call: ${url.pathname}`);
+    });
+    const client = createPublicClient({ clientInfo: 'test-brand-authority' });
+
+    await expect(
+      readBrandAuthorityEligibilityPool(
+        client,
+        merchantId,
+        'smartphones',
+        brands,
+        300
+      )
+    ).resolves.toEqual({
+      products: [expect.objectContaining({ id: product.id })],
+      truncated: false,
+    });
+    expect(gateway).toHaveBeenCalledTimes(1);
+    const fallbackUrl = new URL(String(gateway.mock.calls[0]?.[0]));
+    expect(fallbackUrl.pathname).toBe('/rest/v1/categories');
+  });
+
+  it('propagates RPC truncated: true even when returned row count does not exceed maxProducts, and validates boolean type', async () => {
+    const gateway = stubGateway(() => ({
+      categoryAvailable: true,
+      truncated: true,
+      products: [product],
+    }));
+    const client = createPublicClient({ clientInfo: 'test-brand-authority' });
+
+    await expect(
+      readBrandAuthorityEligibilityPool(
+        client,
+        merchantId,
+        'smartphones',
+        ['Apple'],
+        300
+      )
+    ).resolves.toEqual({
+      products: [expect.objectContaining({ id: product.id })],
+      truncated: true,
+    });
+
+    gateway.mockResolvedValueOnce(
+      Response.json({
+        categoryAvailable: true,
+        truncated: 'yes',
+        products: [product],
+      })
+    );
+    await expect(
+      readBrandAuthorityEligibilityPool(
+        client,
+        merchantId,
+        'smartphones',
+        ['Apple'],
+        300
+      )
+    ).rejects.toThrow('Invalid brand authority pool response');
+  });
+
   it('preserves category and stock eligibility when nullable fields are absent', async () => {
     const sparseProduct = {
       id: product.id,
@@ -216,6 +386,7 @@ describe('bounded brand authority inventory transport', () => {
       brand: product.brand,
       price: product.price,
       manage_stock: false,
+      serialized_stock_hydrated: true,
     };
     const linkedProduct = {
       ...sparseProduct,
@@ -223,18 +394,15 @@ describe('bounded brand authority inventory transport', () => {
         { categories: { id: 'category-1', slug: 'smartphones' } },
       ],
     };
-    const gateway = stubGateway(() => [
-      {
-        id: 'category-1',
-        store: {
-          pool: [
-            linkedProduct,
-            { ...sparseProduct, id: 'no-category' },
-            { ...linkedProduct, id: 'no-stock', manage_stock: true },
-          ],
-        },
-      },
-    ]);
+    const gateway = stubGateway(() => ({
+      categoryAvailable: true,
+      truncated: false,
+      products: [
+        linkedProduct,
+        { ...sparseProduct, id: 'no-category' },
+        { ...linkedProduct, id: 'no-stock', manage_stock: true },
+      ],
+    }));
 
     await expect(readInventory()).resolves.toMatchObject({
       productCount: 1,

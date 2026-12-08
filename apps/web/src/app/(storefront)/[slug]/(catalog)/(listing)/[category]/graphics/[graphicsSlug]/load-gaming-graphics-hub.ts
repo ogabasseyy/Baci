@@ -63,10 +63,12 @@ export async function loadGamingGraphicsHub({
     STOREFRONT_PRODUCTS_PER_PAGE,
     { graphics: matchingGraphics }
   );
+  const categoryQueryFailed =
+    'categoryQueryFailed' in data && data.categoryQueryFailed === true;
   if (
     data.productsQueryFailed ||
     data.productIdsQueryFailed ||
-    data.categoryQueryFailed
+    categoryQueryFailed
   ) {
     throw new Error('Gaming graphics hub inventory is temporarily unavailable');
   }

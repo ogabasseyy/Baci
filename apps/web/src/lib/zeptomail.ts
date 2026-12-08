@@ -246,8 +246,16 @@ function summarizeEmailAuditError(error: unknown): Record<string, string> {
   if (error && typeof error === 'object') {
     const record = error as Record<string, unknown>;
     const rawDetails =
-      typeof record.details === 'string' ? record.details : undefined;
+      typeof record.details === 'string' ? record.details.trim() : undefined;
     const causeMatch = rawDetails?.match(/Caused by:\s*([^\n]+)/);
+    const details =
+      !causeMatch && rawDetails
+        ? rawDetails.replace(/\s+/g, ' ').slice(0, 200)
+        : undefined;
+    const hint =
+      typeof record.hint === 'string' && record.hint.trim()
+        ? record.hint.trim().replace(/\s+/g, ' ').slice(0, 160)
+        : undefined;
     const code =
       typeof record.code === 'string' && record.code ? record.code : undefined;
     return {
@@ -257,6 +265,8 @@ function summarizeEmailAuditError(error: unknown): Record<string, string> {
           : 'Unknown audit storage error',
       ...(code ? { code } : {}),
       ...(causeMatch?.[1] ? { cause: causeMatch[1].slice(0, 160) } : {}),
+      ...(details ? { details } : {}),
+      ...(hint ? { hint } : {}),
     };
   }
   return { message: String(error).slice(0, 240) };

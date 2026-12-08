@@ -235,19 +235,41 @@ describe('loadClassifiedClusterPosts', () => {
     );
   });
 
-  it('opens a 30s circuit breaker after 5 consecutive failures so outages fail open without spamming RPC', async () => {
+  it('opens a 30s per-merchant circuit breaker after 5 consecutive failures without affecting other merchants', async () => {
     const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
     respond(null, { code: '57014', message: 'statement timeout' });
 
-    for (let i = 0; i < 5; i += 1) {
+    for (let i = 0; i < 4; i += 1) {
       const degraded = await loadClassifiedClusterPosts('merchant-1', [post]);
       expect(degraded[0].merchant_intent).toBeUndefined();
     }
-    expect(rpc).toHaveBeenCalledTimes(5);
 
+    // Interleaved success on another merchant must neither be blocked nor
+    // reset merchant-1's consecutive failure count.
+    respond([classification]);
+    const otherMerchant = await loadClassifiedClusterPosts('merchant-2', [
+      post,
+    ]);
+    expect(otherMerchant[0].merchant_intent).toBe('buying-guide');
+
+    // Fifth failure for merchant-1 opens merchant-1's circuit only.
+    respond(null, { code: '57014', message: 'statement timeout' });
+    const fifth = await loadClassifiedClusterPosts('merchant-1', [post]);
+    expect(fifth[0].merchant_intent).toBeUndefined();
+    expect(rpc).toHaveBeenCalledTimes(6);
+
+    // Subsequent calls for merchant-1 fail open immediately without hitting RPC.
     const sixth = await loadClassifiedClusterPosts('merchant-1', [post]);
     expect(sixth[0].merchant_intent).toBeUndefined();
-    expect(rpc).toHaveBeenCalledTimes(5);
+    expect(rpc).toHaveBeenCalledTimes(6);
+
+    // merchant-2 remains unaffected and can still fetch classifications.
+    respond([classification]);
+    const otherAfterOpen = await loadClassifiedClusterPosts('merchant-2', [
+      post,
+    ]);
+    expect(otherAfterOpen[0].merchant_intent).toBe('buying-guide');
+    expect(rpc).toHaveBeenCalledTimes(7);
     warning.mockRestore();
   });
 });

@@ -846,6 +846,38 @@ describe('zeptomail audit logging', () => {
       message: 'TypeError: fetch failed',
       cause: 'SocketError: other side closed (UND_ERR_SOCKET)',
     });
+
+    errSpy.mockClear();
+    vi.mocked(adminModule.createAdminClient).mockImplementation((() => ({
+      from: () => ({
+        insert: () => ({
+          select: () =>
+            Promise.resolve({
+              data: null,
+              error: {
+                code: '42501',
+                message: 'new row violates row-level security policy',
+                details: 'Failing row contains (id=attempt-2).',
+                hint: 'Check merchant_id claim.',
+              },
+            }),
+        }),
+        update: () => ({ in: () => Promise.resolve({ error: null }) }),
+      }),
+    })) as never);
+
+    await sendEmail({
+      to: 'customer@example.com',
+      subject: 'Test',
+      htmlContent: '<p>Hello</p>',
+    });
+
+    expect(errSpy).toHaveBeenCalledWith('Failed to log email attempts:', {
+      code: '42501',
+      message: 'new row violates row-level security policy',
+      details: 'Failing row contains (id=attempt-2).',
+      hint: 'Check merchant_id claim.',
+    });
     errSpy.mockRestore();
   });
 });

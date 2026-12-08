@@ -2,7 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { cacheLife, cacheTag } from 'next/cache';
 import { getBlogContentLinksCacheTag } from '@/lib/blog-content-link-cache-tags';
 import { resolveBlogPostKeywords } from '@/lib/resolve-blog-post-keywords';
-import { createStorefrontPreflightCircuitBreaker } from '@/lib/storefront-preflight-circuit-breaker';
+import {
+  createStorefrontPreflightCircuitBreaker,
+  type StorefrontPreflightCircuitBreaker,
+} from '@/lib/storefront-preflight-circuit-breaker';
 import { createPublicClient } from '@/lib/supabase/public';
 import type {
   MerchantBlogIntent,
@@ -12,16 +15,38 @@ import type {
 
 const CLASSIFICATION_BATCH_LIMIT = 200;
 const CLASSIFICATION_TIMEOUT_MS = 3_000;
+const MAX_BREAKER_ENTRIES = 500;
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const blogClassificationBreaker = createStorefrontPreflightCircuitBreaker({
-  threshold: 5,
-  cooldownMs: 30_000,
-});
+const merchantClassificationBreakers = new Map<
+  string,
+  StorefrontPreflightCircuitBreaker
+>();
+
+function getMerchantClassificationBreaker(
+  merchantId: string
+): StorefrontPreflightCircuitBreaker {
+  const existing = merchantClassificationBreakers.get(merchantId);
+  if (existing) {
+    return existing;
+  }
+  if (merchantClassificationBreakers.size >= MAX_BREAKER_ENTRIES) {
+    const oldestKey = merchantClassificationBreakers.keys().next().value;
+    if (oldestKey) {
+      merchantClassificationBreakers.delete(oldestKey);
+    }
+  }
+  const breaker = createStorefrontPreflightCircuitBreaker({
+    threshold: 5,
+    cooldownMs: 30_000,
+  });
+  merchantClassificationBreakers.set(merchantId, breaker);
+  return breaker;
+}
 
 export function resetBlogClassificationsCircuitBreaker(): void {
-  blogClassificationBreaker.reset();
+  merchantClassificationBreakers.clear();
 }
 
 interface ClusterPostInput
@@ -74,6 +99,43 @@ function isCurrentClassification(
   );
 }
 
+async function fetchCurrentClassificationsFromRpc(
+  merchantId: string,
+  postIds: string[]
+) {
+  const breakerAttempt =
+    getMerchantClassificationBreaker(merchantId).tryAcquire();
+  if (!breakerAttempt) {
+    throw new Error('Blog classification circuit open');
+  }
+
+  try {
+    const supabase = createPublicClient({
+      clientInfo: 'baci-web-blog-classifications',
+      timeoutMs: CLASSIFICATION_TIMEOUT_MS,
+    }) as SupabaseClient<ClassificationDatabase>;
+    const query = supabase
+      .rpc('get_storefront_blog_classifications_v1', {
+        p_merchant_id: merchantId,
+        p_post_ids: postIds,
+      })
+      .abortSignal(AbortSignal.timeout(CLASSIFICATION_TIMEOUT_MS));
+    // A timeout must remain a single optional read, not four retry attempts.
+    const { data, error } = await query.retry(false);
+    if (error) {
+      breakerAttempt.recordFailure();
+      throw new Error('Blog classification read failed');
+    }
+    breakerAttempt.recordSuccess();
+    return (data ?? []).filter(isCurrentClassification);
+  } catch (error) {
+    breakerAttempt.recordFailure();
+    throw error;
+  } finally {
+    breakerAttempt.release();
+  }
+}
+
 async function getCurrentClassifications(
   merchantId: string,
   postIds: string[]
@@ -89,20 +151,11 @@ async function getCurrentClassifications(
   } catch {
     // Unit tests run outside the Next cacheComponents runtime.
   }
-  const supabase = createPublicClient({
-    clientInfo: 'baci-web-blog-classifications',
-    timeoutMs: CLASSIFICATION_TIMEOUT_MS,
-  }) as SupabaseClient<ClassificationDatabase>;
-  const query = supabase
-    .rpc('get_storefront_blog_classifications_v1', {
-      p_merchant_id: merchantId,
-      p_post_ids: postIds,
-    })
-    .abortSignal(AbortSignal.timeout(CLASSIFICATION_TIMEOUT_MS));
-  // A timeout must remain a single optional read, not four retry attempts.
-  const { data, error } = await query.retry(false);
-  if (error) throw new Error('Blog classification read failed');
-  return (data ?? []).filter(isCurrentClassification);
+  const classifications = await fetchCurrentClassificationsFromRpc(
+    merchantId,
+    postIds
+  );
+  return classifications;
 }
 
 /**
@@ -144,14 +197,8 @@ export async function loadClassifiedClusterPosts(
     return projected;
   }
 
-  const breakerAttempt = blogClassificationBreaker.tryAcquire();
-  if (!breakerAttempt) {
-    return projected;
-  }
-
   try {
     const rows = await getCurrentClassifications(merchantId, postIds);
-    breakerAttempt.recordSuccess();
     const byPost = new Map(rows.map((row) => [row.post_id, row]));
     return projected.map((post, index) => {
       const original = posts[index];
@@ -173,12 +220,9 @@ export async function loadClassifiedClusterPosts(
       };
     });
   } catch {
-    breakerAttempt.recordFailure();
     console.warn('Optional merchant blog classification unavailable', {
       merchantId,
     });
     return projected;
-  } finally {
-    breakerAttempt.release();
   }
 }

@@ -57,7 +57,7 @@ describe('storefront brand voice and SEO settings migration', () => {
       'CREATE OR REPLACE FUNCTION public.get_user_merchant_context()'
     );
     expect(MIGRATION_SOURCE).toContain(
-      "EXECUTE 'CREATE OR REPLACE FUNCTION ' || v_target_name"
+      'CREATE OR REPLACE FUNCTION private.update_merchant_identity_settings_impl('
     );
   });
 
@@ -244,6 +244,17 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain('invalid_site_tagline');
     expect(MIGRATION_SOURCE).toContain('> 60 THEN');
     expect(MIGRATION_SOURCE).toContain('> 90 THEN');
+    expect(MIGRATION_SOURCE).not.toContain("EXECUTE 'CREATE OR REPLACE");
+    expect(MIGRATION_SOURCE).toContain(
+      'CREATE OR REPLACE FUNCTION private.update_merchant_identity_settings_impl('
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'CREATE OR REPLACE FUNCTION builder_authorization.guarded_merchant_identity_settings('
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'CREATE OR REPLACE FUNCTION public.update_merchant_identity_settings('
+    );
+    expect(MIGRATION_SOURCE).toContain("AND t.tgenabled = 'O'");
   });
 
   it('preserves every prior column in the merchant cache invalidation trigger and verifies security contracts', () => {

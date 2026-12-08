@@ -18,6 +18,7 @@ import {
 } from '@/lib/proxy/machine-responses';
 import {
   buildNegotiatedMarkdownNotFoundResponse,
+  isExplicitMarkdownRequest,
   isMarkdownNegotiableRequest,
   isStorefrontMarkdownNegotiablePath,
 } from '@/lib/proxy/markdown-negotiation';
@@ -168,7 +169,7 @@ async function runCustomDomainRoutingInternal(
       userAgent
     );
   }
-  const isExplicitMarkdown = pathname.endsWith('.md');
+  const isExplicitMarkdown = isExplicitMarkdownRequest(request, pathname);
   const isNegotiablePath = isStorefrontMarkdownNegotiablePath(
     pathname,
     request.nextUrl.searchParams

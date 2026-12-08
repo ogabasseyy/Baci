@@ -217,11 +217,12 @@ export function buildLlmMarkdownRewriteResponse({
 }
 
 export function toLlmApiPath(pathname: string, slug: string): string {
-  // Strip trailing /index.html.md or .md suffix to get the clean path
+  // Strip trailing /index.html.md or .md suffix case-insensitively
   let clean = pathname;
-  if (clean.endsWith('/index.html.md')) {
+  const lowerClean = clean.toLowerCase();
+  if (lowerClean.endsWith('/index.html.md')) {
     clean = clean.slice(0, -'/index.html.md'.length);
-  } else if (clean.endsWith('.md')) {
+  } else if (lowerClean.endsWith('.md')) {
     clean = clean.slice(0, -'.md'.length);
   }
 

@@ -18,7 +18,6 @@ const SPEC_CONCEPT_ALIASES: Record<string, string> = {
   loudspeaker: 'has_stereo_speakers',
   panel: 'display_type',
   'panel type': 'display_type',
-  protection: 'ip_rating',
   'screen type': 'display_type',
   video: 'rear_camera_video',
   'water and dust resistance': 'ip_rating',
@@ -34,6 +33,19 @@ function resolveSpecConcept(label: string, sectionName?: string): string {
   }
 
   const normalizedLabel = normalizeProductSchemaSpecLabel(label);
+  if (normalizedLabel === 'protection') {
+    const normalizedSection = sectionName
+      ? normalizeProductSchemaSpecLabel(sectionName)
+      : undefined;
+    if (
+      normalizedSection === 'display' ||
+      normalizedSection?.includes('screen')
+    ) {
+      return 'display_protection';
+    }
+    return 'ip_rating';
+  }
+
   return SPEC_CONCEPT_ALIASES[normalizedLabel] ?? normalizedLabel;
 }
 

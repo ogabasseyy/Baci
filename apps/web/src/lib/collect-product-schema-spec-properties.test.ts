@@ -253,4 +253,42 @@ describe('collectProductSchemaSpecProperties', () => {
       { '@type': 'PropertyValue', name: 'Battery Capacity', value: '5500mAh' },
     ]);
   });
+
+  it('preserves Display Protection glass when product_key_specs.ip_rating is populated while deduplicating Body Protection', () => {
+    const collector = collectProductSchemaSpecProperties(
+      makeSeoProduct({
+        category: 'Smartphones',
+        product_key_specs: {
+          ip_rating: 'IP68',
+        },
+        specifications: [
+          {
+            category: 'Display',
+            items: [
+              { label: 'Protection', value: 'Corning Gorilla Glass Victus 2' },
+              {
+                label: 'Display Protection',
+                value: 'Corning Gorilla Glass Victus 2',
+              },
+            ],
+          },
+          {
+            category: 'Body',
+            items: [
+              { label: 'Protection', value: 'IP68 dust and water resistant' },
+            ],
+          },
+        ],
+      })
+    );
+
+    expect(collector.getProperties()).toEqual([
+      { '@type': 'PropertyValue', name: 'IP Rating', value: 'IP68' },
+      {
+        '@type': 'PropertyValue',
+        name: 'Protection',
+        value: 'Corning Gorilla Glass Victus 2',
+      },
+    ]);
+  });
 });

@@ -33,6 +33,7 @@ import {
   buildAgentDiscoveryDisabledResponse,
   isStorefrontAgentDiscoveryAllowed,
 } from '@/lib/storefront-brand-settings';
+import { getRequestHost } from '@/lib/storefront-host';
 import { StorefrontReadUnavailableError } from '@/lib/storefront-read-result';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 
@@ -124,14 +125,27 @@ export async function GET(
   }
 }
 
+function buildCanonicalLlmOrigin(request: Request, hostname: string): string {
+  const protocol = process.env.NODE_ENV === 'production' ? 'https' : 'http';
+  const normalizedHost = getRequestHost(request);
+  const hostPortMatch = /:(\d{1,5})$/.exec(normalizedHost);
+  const parsedPort = hostPortMatch ? Number(hostPortMatch[1]) : Number.NaN;
+  const validPort =
+    Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+      ? hostPortMatch?.[1]
+      : undefined;
+  const resolvedHostname = hostname || new URL(request.url).hostname;
+  const authority = validPort
+    ? `${resolvedHostname}:${validPort}`
+    : resolvedHostname;
+  return `${protocol}://${authority}`;
+}
+
 async function handleLlmRequest(
   request: Request,
   context: { params: Promise<{ segments: string[] }> }
 ) {
   const { segments } = await context.params;
-  const host = request.headers.get('host') ?? new URL(request.url).host;
-  const protocol = process.env.NODE_ENV === 'production' ? 'https' : 'http';
-  const origin = `${protocol}://${host}`;
 
   // Minimum: /api/llm/[slug]
   if (segments.length === 0) {
@@ -140,6 +154,7 @@ async function handleLlmRequest(
 
   const slug = segments[0];
   const hostname = getAgentRequestHostname(request);
+  const origin = buildCanonicalLlmOrigin(request, hostname);
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'usebaci.com';
 
   let merchant: CachedMerchant | null = null;

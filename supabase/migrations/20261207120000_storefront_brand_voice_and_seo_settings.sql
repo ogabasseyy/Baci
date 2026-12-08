@@ -1333,27 +1333,14 @@ GRANT EXECUTE ON FUNCTION public.get_user_merchant_context()
 
 -- 6. Extend the guarded identity settings RPC for `site_title` (<= 60),
 -- `site_tagline` (<= 90), and `storefront_brand_settings` (settings:edit + OCC).
--- Replaces whichever schema currently holds the implementation (post-cutover
+-- The implementation lives in `private.update_merchant_identity_settings_impl`
+-- (revoked from PUBLIC/anon/authenticated) and is bound via two explicit,
+-- statically reviewable `CREATE OR REPLACE FUNCTION` branches (no dynamic
+-- `EXECUTE` string concatenation): post-cutover
 -- `builder_authorization.guarded_merchant_identity_settings` or pre-cutover
--- `public.update_merchant_identity_settings`), never touching the post-cutover
+-- `public.update_merchant_identity_settings`, never touching the post-cutover
 -- `public.update_merchant_identity_settings` SECURITY INVOKER wrapper.
-DO $identity_rpc$
-DECLARE
-  v_target_name text := CASE
-    WHEN pg_catalog.to_regprocedure(
-      'builder_authorization.guarded_merchant_identity_settings(uuid,jsonb,timestamptz)'
-    ) IS NOT NULL THEN 'builder_authorization.guarded_merchant_identity_settings'
-    WHEN pg_catalog.to_regprocedure(
-      'public.update_merchant_identity_settings(uuid,jsonb,timestamptz)'
-    ) IS NOT NULL THEN 'public.update_merchant_identity_settings'
-    ELSE NULL
-  END;
-BEGIN
-  IF v_target_name IS NULL THEN
-    RAISE EXCEPTION 'merchant_identity_settings_missing';
-  END IF;
-
-  EXECUTE 'CREATE OR REPLACE FUNCTION ' || v_target_name || $fn_def$(
+CREATE OR REPLACE FUNCTION private.update_merchant_identity_settings_impl(
   p_merchant_id uuid,
   p_settings jsonb,
   p_expected_updated_at timestamptz
@@ -1739,7 +1726,55 @@ BEGIN
 
   RETURN v_result;
 END;
-$fn$;$fn_def$;
+$fn$;
+
+REVOKE ALL ON FUNCTION private.update_merchant_identity_settings_impl(
+  uuid, jsonb, timestamptz
+) FROM PUBLIC, anon, authenticated;
+
+DO $identity_rpc$
+BEGIN
+  IF pg_catalog.to_regprocedure(
+    'builder_authorization.guarded_merchant_identity_settings(uuid,jsonb,timestamptz)'
+  ) IS NOT NULL THEN
+    CREATE OR REPLACE FUNCTION builder_authorization.guarded_merchant_identity_settings(
+      p_merchant_id uuid,
+      p_settings jsonb,
+      p_expected_updated_at timestamptz
+    )
+    RETURNS jsonb
+    LANGUAGE sql
+    SECURITY DEFINER
+    SET search_path = ''
+    AS $fn$
+      SELECT private.update_merchant_identity_settings_impl(
+        p_merchant_id,
+        p_settings,
+        p_expected_updated_at
+      );
+    $fn$;
+  ELSIF pg_catalog.to_regprocedure(
+    'public.update_merchant_identity_settings(uuid,jsonb,timestamptz)'
+  ) IS NOT NULL THEN
+    CREATE OR REPLACE FUNCTION public.update_merchant_identity_settings(
+      p_merchant_id uuid,
+      p_settings jsonb,
+      p_expected_updated_at timestamptz
+    )
+    RETURNS jsonb
+    LANGUAGE sql
+    SECURITY DEFINER
+    SET search_path = ''
+    AS $fn$
+      SELECT private.update_merchant_identity_settings_impl(
+        p_merchant_id,
+        p_settings,
+        p_expected_updated_at
+      );
+    $fn$;
+  ELSE
+    RAISE EXCEPTION 'merchant_identity_settings_missing';
+  END IF;
 END $identity_rpc$;
 
 DROP TRIGGER IF EXISTS merchants_enqueue_cache_invalidation_on_update ON public.merchants;
@@ -1774,15 +1809,34 @@ BEGIN
     OR pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
     RAISE EXCEPTION 'post-apply security contract failed: direct anon/authenticated select on storefront_brand_settings must be revoked';
   END IF;
+  -- Note on authenticated UPDATE privilege: `20260722150000_s1_merchants_authenticated_containment.sql`
+  -- grants table-level `UPDATE ON TABLE public.merchants TO authenticated` for non-identity columns,
+  -- which PostgreSQL does not allow a column-level `REVOKE UPDATE (col)` to supersede. Direct
+  -- authenticated UPDATE denial on `storefront_brand_settings` is therefore enforced by the
+  -- enabled `BEFORE UPDATE OF storefront_brand_settings` guard trigger verified below (matching
+  -- `guard_merchant_sensitive_columns_update`) and proven live in `storefront_brand_settings_contract.sql`.
   IF NOT EXISTS (
     SELECT 1
       FROM pg_catalog.pg_trigger AS t
      WHERE t.tgrelid = 'public.merchants'::pg_catalog.regclass
        AND t.tgname = 'guard_storefront_brand_settings_update'
        AND t.tgfoid = 'private.guard_storefront_brand_settings_update()'::pg_catalog.regprocedure
+       AND t.tgenabled = 'O'
        AND NOT t.tgisinternal
   ) THEN
-    RAISE EXCEPTION 'post-apply security contract failed: guard_storefront_brand_settings_update trigger missing';
+    RAISE EXCEPTION 'post-apply security contract failed: enabled guard_storefront_brand_settings_update trigger missing';
+  END IF;
+  IF pg_catalog.has_function_privilege(
+      'anon',
+      'private.update_merchant_identity_settings_impl(uuid,jsonb,timestamptz)',
+      'EXECUTE'
+    )
+    OR pg_catalog.has_function_privilege(
+      'authenticated',
+      'private.update_merchant_identity_settings_impl(uuid,jsonb,timestamptz)',
+      'EXECUTE'
+    ) THEN
+    RAISE EXCEPTION 'post-apply security contract failed: private.update_merchant_identity_settings_impl must not be executable by anon/authenticated';
   END IF;
   SELECT proconfig INTO v_cfg
     FROM pg_catalog.pg_proc
@@ -1793,6 +1847,7 @@ BEGIN
   FOREACH v_proc IN ARRAY ARRAY[
     'private.assert_merchant_identity_schema_classified_v2()',
     'private.audit_sensitive_merchant_configuration_change_v1()',
+    'private.update_merchant_identity_settings_impl(uuid,jsonb,timestamptz)',
     'public.resolve_storefront_cached_merchant(text)',
     'public.resolve_storefront_public_snapshot_v2(text)',
     'public.get_user_merchant_context()'

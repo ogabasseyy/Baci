@@ -216,6 +216,34 @@ describe('GET /api/llm/[...segments]', () => {
         makeParams(['tenant-b'])
       );
       expect(platformRes.status).toBe(200);
+
+      // Comma-form and non-canonical Host headers normalize origin from the
+      // same hostname used for tenant binding (preserving valid ports only).
+      buildStorefrontHomeMarkdown.mockClear();
+      const commaHostRes = await GET(
+        new Request('https://tenant-a.example/api/llm/tenant-a', {
+          headers: { host: 'WWW.TENANT-A.EXAMPLE, evil.example' },
+        }),
+        makeParams(['tenant-a'])
+      );
+      expect(commaHostRes.status).toBe(200);
+      expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+        tenantA,
+        'http://tenant-a.example'
+      );
+
+      buildStorefrontHomeMarkdown.mockClear();
+      const portHostRes = await GET(
+        new Request('http://localhost:3000/api/llm/tenant-b', {
+          headers: { host: 'localhost:3000, evil.example' },
+        }),
+        makeParams(['tenant-b'])
+      );
+      expect(portHostRes.status).toBe(200);
+      expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+        tenantB,
+        'http://localhost:3000'
+      );
     });
   });
 

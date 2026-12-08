@@ -61,14 +61,17 @@ export function useSocialMediaDraftSync(initialMerchant: CachedMerchant) {
       captured.draftRevision === draftRevisionRef.current;
     const twitterUnchangedDuringSave =
       captured.twitterRevision === twitterRevisionRef.current;
+    const nextSavedTwitter = savedTwitter ?? savedSocialMedia?.twitter;
     if (socialUnchangedDuringSave) {
       setEdits(null);
+    } else if (twitterUnchangedDuringSave && nextSavedTwitter !== undefined) {
+      setEdits((prev) =>
+        prev ? { ...prev, twitter: nextSavedTwitter } : prev
+      );
     }
     if (socialUnchangedDuringSave || twitterUnchangedDuringSave) {
       lastTwitterValueRef.current =
-        savedTwitter ??
-        savedSocialMedia?.twitter ??
-        lastTwitterValueRef.current;
+        nextSavedTwitter ?? lastTwitterValueRef.current;
     }
     setSyncState(
       (prev) =>

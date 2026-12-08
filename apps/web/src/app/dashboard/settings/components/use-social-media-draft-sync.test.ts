@@ -36,7 +36,7 @@ describe('useSocialMediaDraftSync', () => {
     });
   });
 
-  it('syncs twitter-only when only Instagram was edited in flight', () => {
+  it('syncs twitter-only and merges saved Twitter into retained edits when only Instagram was edited in flight', () => {
     const { result } = renderHook(() => useSocialMediaDraftSync(merchantA));
     const captured = result.current.captureRevisions();
 
@@ -55,7 +55,7 @@ describe('useSocialMediaDraftSync', () => {
     });
 
     expect(result.current.edits).toEqual({
-      twitter: '@old-handle',
+      twitter: '@saved',
       instagram: '@draft-ig',
     });
     expect(result.current.syncState).toEqual({
@@ -65,7 +65,31 @@ describe('useSocialMediaDraftSync', () => {
     });
   });
 
-  it('skips sync when Twitter itself was edited in flight and resets cleanly on merchant switch', () => {
+  it('merges a cleared Twitter handle into retained edits when Instagram was edited in flight', () => {
+    const { result } = renderHook(() => useSocialMediaDraftSync(merchantA));
+    const captured = result.current.captureRevisions();
+
+    act(() => {
+      result.current.handleSocialMediaChange(
+        { twitter: '@old-handle', instagram: '@draft-ig' },
+        'instagram'
+      );
+    });
+    act(() => {
+      result.current.adoptSavedSocial(
+        captured,
+        { twitter: '', instagram: '@old-ig' },
+        ''
+      );
+    });
+
+    expect(result.current.edits).toEqual({
+      twitter: '',
+      instagram: '@draft-ig',
+    });
+  });
+
+  it('skips sync and keeps newer Twitter draft when Twitter itself was edited in flight', () => {
     const { result } = renderHook(() => useSocialMediaDraftSync(merchantA));
     const captured = result.current.captureRevisions();
 
@@ -83,6 +107,10 @@ describe('useSocialMediaDraftSync', () => {
       );
     });
 
+    expect(result.current.edits).toEqual({
+      twitter: '@newer-twitter',
+      instagram: '@old-ig',
+    });
     expect(result.current.syncState).toBeUndefined();
 
     act(() => {

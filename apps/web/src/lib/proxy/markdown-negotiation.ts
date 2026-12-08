@@ -75,16 +75,7 @@ const STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES = new Set<string>([
   'graphics',
 ]);
 
-/**
- * Returns true only for storefront paths backed by `/api/llm/[...segments]`:
- * home (`/`), `/about`, `/contact`, `/faq`, `/blog`, `/blog/[postSlug]`,
- * `/[category]`, `/[category]/[productSlug]`, `/products/[productSlug]`, and
- * unknown 1-segment paths (which legitimately return 404 markdown).
- *
- * Requests carrying query parameters (such as `?page=2`, `?brand=apple`, or
- * `?graphics=rtx-4070`) stay on HTML because `/api/llm/[...segments]` does not
- * apply pagination or filter query semantics.
- */
+/** True for storefront paths backed by `/api/llm/[...segments]` (no query params). */
 export function isStorefrontMarkdownNegotiablePath(
   pathname: string,
   searchParams?: URLSearchParams
@@ -151,12 +142,7 @@ function parseQualityValue(params: readonly string[]): number {
   return 1;
 }
 
-/**
- * Returns true when an HTTP Accept header explicitly requests `text/markdown`
- * with a positive quality weight that is not outranked by `text/html` (taking
- * RFC 9110 media-range specificity precedence into account for exact HTML,
- * type wildcards, and universal wildcards).
- */
+/** True when Accept explicitly requests `text/markdown` at >= HTML q-weight. */
 export function acceptsMarkdown(acceptHeader: string | null): boolean {
   if (!acceptHeader?.toLowerCase().includes('text/markdown')) {
     return false;
@@ -200,10 +186,18 @@ export function acceptsMarkdown(acceptHeader: string | null): boolean {
   return effectiveHtmlQuality <= markdownQuality;
 }
 
-/**
- * True when an incoming request should negotiate to a route-specific markdown
- * mirror instead of rendering HTML.
- */
+/** True for GET/HEAD explicit `.md` requests (case-insensitive). */
+export function isExplicitMarkdownRequest(
+  request: NextRequest,
+  pathname: string
+): boolean {
+  return (
+    (request.method === 'GET' || request.method === 'HEAD') &&
+    pathname.toLowerCase().endsWith('.md')
+  );
+}
+
+/** True when a request should negotiate to a route-specific markdown mirror. */
 export function isMarkdownNegotiableRequest(
   request: NextRequest,
   pathname: string

@@ -420,4 +420,48 @@ describe('custom-domain routing', () => {
       expect(res.headers.get('Vary')).toContain('Accept');
     }
   });
+
+  it('handles uppercase .MD paths and skips non-GET/HEAD explicit .md requests on custom domains', async () => {
+    const context = {
+      domain: 'ogabassey.com',
+      domainMerchantSlug: 'ogabassey',
+      normalizedRequestHost: 'ogabassey.com',
+      requestHostHadWww: false,
+      domainPathSegments: ['about.MD'],
+    };
+
+    const upperAboutRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/about.MD'),
+      '/about.MD',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      context
+    );
+    expect(upperAboutRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey/about'
+    );
+
+    const upperCartRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/cart.MD'),
+      '/cart.MD',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['cart.MD'] }
+    );
+    expect(upperCartRes.status).toBe(404);
+    expect(upperCartRes.headers.get('Content-Type')).toBe(
+      'text/markdown; charset=utf-8'
+    );
+
+    const postRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/about.md', { method: 'POST' }),
+      '/about.md',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['about.md'] }
+    );
+    expect(postRes.headers.get('x-middleware-rewrite')).not.toContain(
+      '/api/llm/'
+    );
+  });
 });

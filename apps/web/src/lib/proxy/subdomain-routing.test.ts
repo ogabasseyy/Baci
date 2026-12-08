@@ -195,4 +195,40 @@ describe('subdomain routing', () => {
       expect(response?.headers.get('Vary')).toContain('Accept');
     }
   });
+
+  it('handles uppercase .MD paths and skips non-GET/HEAD explicit .md requests on subdomains', async () => {
+    const upperAboutRes = await runSubdomainRouting(
+      new NextRequest('https://shop.usebaci.com/about.MD'),
+      '/about.MD',
+      'shop.usebaci.com',
+      'is-agentic/1.0',
+      'shop'
+    );
+    expect(upperAboutRes?.headers.get('x-middleware-rewrite')).toBe(
+      'https://shop.usebaci.com/api/llm/shop/about'
+    );
+
+    const upperCartRes = await runSubdomainRouting(
+      new NextRequest('https://shop.usebaci.com/cart.MD'),
+      '/cart.MD',
+      'shop.usebaci.com',
+      'is-agentic/1.0',
+      'shop'
+    );
+    expect(upperCartRes?.status).toBe(404);
+    expect(upperCartRes?.headers.get('Content-Type')).toBe(
+      'text/markdown; charset=utf-8'
+    );
+
+    const postRes = await runSubdomainRouting(
+      new NextRequest('https://shop.usebaci.com/about.md', { method: 'POST' }),
+      '/about.md',
+      'shop.usebaci.com',
+      'is-agentic/1.0',
+      'shop'
+    );
+    expect(postRes?.headers.get('x-middleware-rewrite')).not.toContain(
+      '/api/llm/'
+    );
+  });
 });

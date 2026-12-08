@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { getRootDomain } from '@/env';
 import { buildAgentCommerceManifest } from '@/lib/agentic/agent-commerce-manifest';
+import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
 import { buildBaciPlatformUcpProfile } from '@/lib/agentic/baci-platform-ucp-profile';
 import {
   getAgentRequestHostname,
@@ -24,7 +25,7 @@ export async function GET(request: Request) {
     return NextResponse.json(
       buildBaciPlatformUcpProfile(buildRequestBaseUrl(request)),
       {
-        headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+        headers: buildAgenticDiscoveryHeaders('/.well-known/ucp'),
       }
     );
   }
@@ -70,6 +71,6 @@ export async function GET(request: Request) {
   );
 
   return NextResponse.json(buildUcpDiscoveryProfile(manifest), {
-    headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+    headers: buildAgenticDiscoveryHeaders('/.well-known/ucp'),
   });
 }

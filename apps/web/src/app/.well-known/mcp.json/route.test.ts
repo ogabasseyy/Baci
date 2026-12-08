@@ -43,7 +43,7 @@ describe('GET /.well-known/mcp.json', () => {
     );
   });
 
-  it('serves the standard MCP server card for Ogabassey', async () => {
+  it('serves the public Streamable HTTP MCP manifest pointing to /api/mcp for Ogabassey', async () => {
     const response = await GET(
       new Request('https://ogabassey.com/.well-known/mcp.json', {
         headers: { host: 'ogabassey.com' },
@@ -53,18 +53,32 @@ describe('GET /.well-known/mcp.json', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('content-type')).toContain('application/json');
+    expect(response.headers.get('ratelimit-limit')).toBe('50');
+    expect(response.headers.get('ratelimit-policy')).toBe('50;w=60');
     expect(body).toMatchObject({
       $schema:
         'https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json',
       version: '1.0',
+      protocolVersion: '2025-06-18',
       serverInfo: {
         name: 'ogabassey-store',
         title: 'Ogabassey Store MCP Server',
       },
+      transport: {
+        type: 'streamable-http',
+        endpoint: 'https://ogabassey.com/api/mcp',
+      },
+      authentication: { required: false },
     });
+    expect(body.tools.map((tool: { name: string }) => tool.name)).toEqual([
+      'search_products',
+      'get_product',
+      'browse_categories',
+      'get_store_info',
+    ]);
   });
 
-  it('returns 404 for third-party storefronts until MCP runtime supports tenant scoping', async () => {
+  it('serves tenant-scoped public MCP discovery for published third-party storefronts', async () => {
     const response = await GET(
       new Request('https://acme.example/.well-known/mcp.json', {
         headers: { host: 'acme.example' },
@@ -72,13 +86,27 @@ describe('GET /.well-known/mcp.json', () => {
     );
     const body = await response.json();
 
-    expect(response.status).toBe(404);
-    expect(body).toEqual({
-      error: 'MCP discovery is not enabled for this storefront',
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      serverInfo: {
+        name: 'acme-store',
+        title: 'Acme Store MCP Server',
+      },
+      transport: {
+        type: 'streamable-http',
+        endpoint: 'https://acme.example/api/mcp',
+      },
     });
   });
 
-  it('ignores spoofed x-merchant-slug and x-forwarded-host headers on opted-out storefronts', async () => {
+  it('returns 404 on platform hosts and ignores spoofed headers on opted-out storefronts', async () => {
+    const platformRes = await GET(
+      new Request('https://usebaci.com/.well-known/mcp.json', {
+        headers: { host: 'usebaci.com' },
+      })
+    );
+    expect(platformRes.status).toBe(404);
+
     mockGetMerchantByIdentifierOrAlias.mockImplementation(
       async (identifier: string) => {
         if (identifier === 'victim.example') {

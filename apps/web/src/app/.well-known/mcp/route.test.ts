@@ -43,7 +43,7 @@ describe('GET /.well-known/mcp', () => {
     );
   });
 
-  it('serves the standard MCP server card at the /.well-known/mcp alias', async () => {
+  it('serves the public Streamable HTTP MCP manifest at the /.well-known/mcp alias', async () => {
     const response = await GET(
       new Request('https://ogabassey.com/.well-known/mcp', {
         headers: { host: 'ogabassey.com' },
@@ -61,10 +61,14 @@ describe('GET /.well-known/mcp', () => {
         name: 'ogabassey-store',
         title: 'Ogabassey Store MCP Server',
       },
+      transport: {
+        type: 'streamable-http',
+        endpoint: 'https://ogabassey.com/api/mcp',
+      },
     });
   });
 
-  it('returns 404 for third-party storefronts until MCP runtime supports tenant scoping', async () => {
+  it('serves tenant-scoped public MCP discovery for third-party published storefronts', async () => {
     const response = await GET(
       new Request('https://acme.example/.well-known/mcp', {
         headers: { host: 'acme.example' },
@@ -72,9 +76,16 @@ describe('GET /.well-known/mcp', () => {
     );
     const body = await response.json();
 
-    expect(response.status).toBe(404);
-    expect(body).toEqual({
-      error: 'MCP discovery is not enabled for this storefront',
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({
+      serverInfo: {
+        name: 'acme-store',
+        title: 'Acme Store MCP Server',
+      },
+      transport: {
+        type: 'streamable-http',
+        endpoint: 'https://acme.example/api/mcp',
+      },
     });
   });
 

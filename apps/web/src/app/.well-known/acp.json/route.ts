@@ -3,6 +3,7 @@ import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-pay
 import { getRootDomain } from '@/env';
 import { buildAcpDiscoveryProfile } from '@/lib/agentic/acp-discovery-profile';
 import { buildAgentCommerceManifest } from '@/lib/agentic/agent-commerce-manifest';
+import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
 import {
   getAgentRequestHostname,
   isPlatformAgentHost,
@@ -86,7 +87,7 @@ export async function GET(request: Request) {
   }
 
   return NextResponse.json(profile, {
-    headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+    headers: buildAgenticDiscoveryHeaders('/.well-known/acp.json'),
   });
 }
 

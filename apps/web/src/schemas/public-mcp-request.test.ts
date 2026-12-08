@@ -1,0 +1,68 @@
+// @vitest-environment node
+
+import { describe, expect, it } from 'vitest';
+import {
+  publicMcpBrowseCategoriesArgsSchema,
+  publicMcpGetProductArgsSchema,
+  publicMcpGetStoreInfoArgsSchema,
+  publicMcpJsonRpcRequestSchema,
+  publicMcpSearchProductsArgsSchema,
+  publicMcpToolCallParamsSchema,
+} from './public-mcp-request';
+
+describe('public-mcp-request schemas', () => {
+  it('validates a well-formed JSON-RPC 2.0 request envelope', () => {
+    const parsed = publicMcpJsonRpcRequestSchema.safeParse({
+      jsonrpc: '2.0',
+      id: 1,
+      method: 'initialize',
+      params: { protocolVersion: '2025-06-18' },
+    });
+
+    expect(parsed.success).toBe(true);
+  });
+
+  it('rejects non-2.0 JSON-RPC envelopes', () => {
+    expect(
+      publicMcpJsonRpcRequestSchema.safeParse({
+        jsonrpc: '1.0',
+        id: 1,
+        method: 'ping',
+      }).success
+    ).toBe(false);
+  });
+
+  it('rejects inverted price ranges in search_products', () => {
+    const parsed = publicMcpSearchProductsArgsSchema.safeParse({
+      query: 'iphone',
+      min_price: 500_000,
+      max_price: 100_000,
+    });
+
+    expect(parsed.success).toBe(false);
+  });
+
+  it('requires either product_id or slug in get_product', () => {
+    expect(publicMcpGetProductArgsSchema.safeParse({}).success).toBe(false);
+    expect(
+      publicMcpGetProductArgsSchema.safeParse({ slug: 'iphone-16-pro' }).success
+    ).toBe(true);
+    expect(
+      publicMcpGetProductArgsSchema.safeParse({ product_id: 'prod-1' }).success
+    ).toBe(true);
+  });
+
+  it('applies bounded defaults for browse_categories, get_store_info, and tools/call', () => {
+    expect(publicMcpBrowseCategoriesArgsSchema.parse({})).toEqual({
+      limit: 30,
+    });
+    expect(
+      publicMcpGetStoreInfoArgsSchema.parse({ topic: 'shipping' })
+    ).toEqual({ topic: 'shipping' });
+    expect(
+      publicMcpToolCallParamsSchema.safeParse({
+        name: 'unknown_tool',
+      }).success
+    ).toBe(false);
+  });
+});

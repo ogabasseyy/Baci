@@ -1,18 +1,27 @@
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import {
+  AGENTIC_DEPRECATION_MINIMUM_NOTICE_DAYS,
+  AGENTIC_DEPRECATION_POLICY_URL,
+} from '@/lib/agentic/agentic-response-headers';
+import { AGENTIC_API_VERSION } from '@/lib/agentic/api-versions';
+import {
   resolveStorefrontAgentDisplayName,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefront-agent-discovery-response';
+import { buildRouteRateLimitHeaders } from '@/lib/rate-limit-headers';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 function buildAuthMarkdown(
   baseUrl: string,
   storeName: string,
-  options: { includeMcpDiscovery: boolean }
+  options: { includeMcpDiscovery: boolean; includePublicMcp: boolean }
 ): string {
-  const mcpDiscoveryLines = options.includeMcpDiscovery
-    ? `- OpenAPI description: ${baseUrl}/openapi.json\n- MCP server card: ${baseUrl}/.well-known/mcp/server-card.json\n- MCP discovery alias: ${baseUrl}/.well-known/mcp.json\n`
+  const ogabasseyDiscoveryLines = options.includeMcpDiscovery
+    ? `- OpenAPI description: ${baseUrl}/openapi.json\n- MCP server card: ${baseUrl}/.well-known/mcp/server-card.json\n`
+    : '';
+  const publicMcpLines = options.includePublicMcp
+    ? `- MCP discovery manifest (Streamable HTTP, read-only): ${baseUrl}/.well-known/mcp.json\n- Public read-only MCP endpoint: ${baseUrl}/api/mcp\n`
     : '';
   return `# auth.md
 
@@ -26,7 +35,7 @@ ${storeName} exposes public catalog and storefront discovery surfaces for agents
 - Agent commerce manifest: ${baseUrl}/agent-commerce.json
 - UCP profile: ${baseUrl}/.well-known/ucp
 - ACP profile: ${baseUrl}/.well-known/acp.json
-${mcpDiscoveryLines}- OAuth Protected Resource Metadata: ${baseUrl}/.well-known/oauth-protected-resource
+${ogabasseyDiscoveryLines}${publicMcpLines}- OAuth Protected Resource Metadata: ${baseUrl}/.well-known/oauth-protected-resource
 - OAuth Authorization Server Metadata: ${baseUrl}/.well-known/oauth-authorization-server
 
 ## Step 2 - Authenticate
@@ -59,6 +68,13 @@ request integrity headers documented in agent-commerce.json. All mutating
 actions also require explicit user intent and idempotency keys;
 read-only catalog queries remain signed but do not require an idempotency key.
 
+## Versioning, Deprecation & Rate Limits
+
+- Current \`Api-Version\`: \`${AGENTIC_API_VERSION}\` (sent in requests and echoed in responses).
+- Breaking contract changes ship under a new \`YYYY-MM-DD\` version with at least ${AGENTIC_DEPRECATION_MINIMUM_NOTICE_DAYS} days advance notice using RFC 8594 \`Deprecation\`, \`Sunset\`, and \`Link\` (\`rel="deprecation"\`) headers.
+- Policy reference: ${AGENTIC_DEPRECATION_POLICY_URL}
+- API and discovery endpoints emit IETF \`RateLimit-Limit\` and \`RateLimit-Policy\` headers (plus \`Retry-After\` on \`429 Too Many Requests\`).
+
 ## Errors
 
 Treat 401 responses as expired or invalid credentials, 403 responses as denied
@@ -88,12 +104,14 @@ export async function GET(request: Request): Promise<Response> {
   return new Response(
     buildAuthMarkdown(buildRequestBaseUrl(request), storeName, {
       includeMcpDiscovery: isOgabasseyHost,
+      includePublicMcp: Boolean(merchant),
     }),
     {
       status: 200,
       headers: {
         'Content-Type': 'text/markdown; charset=utf-8',
         ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+        ...buildRouteRateLimitHeaders('/auth.md'),
         Vary: 'Accept',
         'X-Robots-Tag': 'noarchive',
       },

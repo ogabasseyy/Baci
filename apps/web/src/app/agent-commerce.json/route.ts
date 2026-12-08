@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { getRootDomain } from '@/env';
 import { buildAgentCommerceManifest } from '@/lib/agentic/agent-commerce-manifest';
+import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
 import {
   getAgentRequestHostname,
   isPlatformAgentHost,
@@ -71,6 +72,6 @@ export async function GET(request: Request) {
   const baseUrl = buildRequestBaseUrl(request);
 
   return NextResponse.json(buildAgentCommerceManifest(merchant, baseUrl), {
-    headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+    headers: buildAgenticDiscoveryHeaders('/agent-commerce.json'),
   });
 }

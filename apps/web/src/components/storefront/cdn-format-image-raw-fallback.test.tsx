@@ -74,7 +74,7 @@ describe('CdnFormatImage raw-origin fallback', () => {
     expect(onError).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back to the raw AVIF asset when disableAvifTier is true and the JPEG transform fails', () => {
+  it('does not attempt raw AVIF fallback when disableAvifTier is true and forwards JPEG errors to onError', () => {
     const onError = vi.fn();
     const { container } = render(
       <CdnFormatImage
@@ -96,17 +96,8 @@ describe('CdnFormatImage raw-origin fallback', () => {
     });
     fireEvent.error(img);
 
-    const rawImg = container.querySelector('img') as HTMLImageElement;
-    expect(rawImg.getAttribute('src')).toBe(RAW_AVIF);
-    expect(rawImg.getAttribute('srcset')).toBeNull();
-    expect(onError).not.toHaveBeenCalled();
-
-    Object.defineProperty(rawImg, 'currentSrc', {
-      configurable: true,
-      value: RAW_AVIF,
-    });
-    fireEvent.error(rawImg);
-
+    const afterImg = container.querySelector('img') as HTMLImageElement;
+    expect(afterImg.getAttribute('src')).toContain('format=jpeg');
     expect(onError).toHaveBeenCalledTimes(1);
   });
 

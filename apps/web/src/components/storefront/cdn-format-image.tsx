@@ -3,8 +3,8 @@
 import { type ReactEventHandler, type Ref, useState } from 'react';
 import { preload } from 'react-dom';
 import {
-  normalizeOgabasseyCdnImageUrl,
   rewriteOgabasseyTransformUrlFormat,
+  unwrapOgabasseyRawAssetUrl,
 } from '@/lib/ogabassey-cdn-image-url';
 import {
   getOgabasseyImageFormatProps,
@@ -89,12 +89,14 @@ export function CdnFormatImage({
   }
   const isAvifDisabled =
     avifSource !== null && failedAvifSrcSet === avifSource.srcSet;
-  const rawFallbackSrc = normalizeOgabasseyCdnImageUrl(imgProps.src);
+  const rawFallbackSrc = unwrapOgabasseyRawAssetUrl(imgProps.src);
   // cdn-transformer can return HTTP 500 on .avif origin files while the raw
   // CDN asset is HTTP 200; allow raw fallback after the AVIF tier failed or
   // when the caller explicitly disabled the AVIF tier.
   const hasRawFallback =
-    rawFallbackSrc !== imgProps.src && /\.avif(?:$|[?#])/i.test(rawFallbackSrc);
+    rawFallbackSrc !== null &&
+    rawFallbackSrc !== imgProps.src &&
+    /\.avif(?:$|[?#])/i.test(rawFallbackSrc);
   const useRawFallback = hasRawFallback && failedTransformSrc === imgProps.src;
 
   const handleError: ReactEventHandler<HTMLImageElement> = (event) => {
@@ -168,7 +170,7 @@ export function CdnFormatImage({
       onLoad={onLoad}
       ref={ref}
       sizes={useRawFallback ? undefined : imgProps.sizes}
-      src={useRawFallback ? rawFallbackSrc : imgProps.src}
+      src={useRawFallback && rawFallbackSrc ? rawFallbackSrc : imgProps.src}
       srcSet={useRawFallback ? undefined : imgProps.srcSet}
     />
   );

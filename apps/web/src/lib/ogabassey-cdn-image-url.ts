@@ -55,6 +55,61 @@ export function normalizeOgabasseyCdnImageUrl(src: string): string {
 }
 
 /**
+ * Unwrap an OgaBassey transform URL (either `https://cdn.ogabassey.com/image/...`
+ * or same-origin `/cdn-image/...`) into its raw CDN origin asset URL.
+ * Same-origin `/cdn-image/` inputs preserve only the allowed `?v=` query parameter.
+ */
+export function unwrapOgabasseyRawAssetUrl(src: string): string | null {
+  if (src.startsWith(OGABASSEY_SAME_ORIGIN_IMAGE_TRANSFORM_PREFIX)) {
+    let parsed: URL;
+    try {
+      parsed = new URL(src, DEFAULT_MEDIA_CDN_ORIGIN);
+    } catch {
+      return null;
+    }
+
+    if (
+      parsed.origin !== DEFAULT_MEDIA_CDN_ORIGIN ||
+      !parsed.pathname.startsWith(OGABASSEY_SAME_ORIGIN_IMAGE_TRANSFORM_PREFIX)
+    ) {
+      return null;
+    }
+
+    const remainder = parsed.pathname.slice(
+      OGABASSEY_SAME_ORIGIN_IMAGE_TRANSFORM_PREFIX.length
+    );
+    const separatorIndex = remainder.indexOf('/');
+    if (separatorIndex <= 0) {
+      return null;
+    }
+
+    const assetPath = remainder.slice(separatorIndex);
+    if (!isTransformableOrLegacyOgabasseyAssetPath(assetPath)) {
+      return null;
+    }
+
+    const normalizedPath = assetPath.startsWith(
+      OGABASSEY_LEGACY_PRODUCT_IMAGE_PATH_PREFIX
+    )
+      ? `${OGABASSEY_PRODUCT_IMAGE_PATH_PREFIX}${assetPath.slice(
+          OGABASSEY_LEGACY_PRODUCT_IMAGE_PATH_PREFIX.length
+        )}`
+      : assetPath;
+    const v = parsed.searchParams.get('v');
+    const search = v !== null ? `?v=${encodeURIComponent(v)}` : '';
+
+    return `${DEFAULT_MEDIA_CDN_ORIGIN}${normalizedPath}${search}`;
+  }
+
+  const unwrapped = unwrapOgabasseyTransformUrl(src);
+  if (!unwrapped) {
+    return null;
+  }
+
+  return normalizeOgabasseyLegacyProductImageUrl(unwrapped) ?? unwrapped;
+}
+
+/**
  * Build the CDN transform URL production emits for managed assets. When no
  * explicit `format` is passed the default is now the universally decodable
  * jpeg/png fallback tier (`resolveOgabasseyCdnFallbackFormat`) — NOT

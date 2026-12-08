@@ -12,6 +12,9 @@ CREATE INDEX quiz_standing_testers_user_idx ON private.quiz_standing_testers (us
 ALTER TABLE private.quiz_standing_testers ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE private.quiz_standing_testers FROM PUBLIC, anon, authenticated, service_role;
 
+COMMENT ON TABLE private.quiz_standing_testers IS
+  'SQL operator state managed exclusively by private.set_quiz_standing_tester(merchant_id, user_id, enabled). Do not run direct INSERT, UPDATE, or DELETE on this table; direct DML bypasses event backfill, standing revocation, and unpublished-attempt voiding.';
+
 ALTER TABLE public.quiz_event_testers
   ADD COLUMN granted_by_standing_membership boolean NOT NULL DEFAULT false,
   ADD COLUMN revoked_by_standing_membership boolean NOT NULL DEFAULT false,

@@ -1,6 +1,7 @@
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import {
   getAgentRequestHostname,
+  getAgentRequestPort,
   isPlatformAgentHost,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
@@ -29,11 +30,11 @@ import {
   filterPublicBlogCategories,
   filterPublicBlogPosts,
 } from '@/lib/public-blog-content-quality';
+import { matchesStorefrontProductCategorySection } from '@/lib/storefront-agent-urls';
 import {
   buildAgentDiscoveryDisabledResponse,
   isStorefrontAgentDiscoveryAllowed,
 } from '@/lib/storefront-brand-settings';
-import { getRequestHost } from '@/lib/storefront-host';
 import { StorefrontReadUnavailableError } from '@/lib/storefront-read-result';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 
@@ -43,7 +44,7 @@ function notFound() {
   );
 }
 
-function hostMismatchNotFound() {
+function noStoreNotFound() {
   return new Response(
     '# Not Found\n\nThe requested page could not be found.\n',
     {
@@ -127,13 +128,7 @@ export async function GET(
 
 function buildCanonicalLlmOrigin(request: Request, hostname: string): string {
   const protocol = process.env.NODE_ENV === 'production' ? 'https' : 'http';
-  const normalizedHost = getRequestHost(request);
-  const hostPortMatch = /:(\d{1,5})$/.exec(normalizedHost);
-  const parsedPort = hostPortMatch ? Number(hostPortMatch[1]) : Number.NaN;
-  const validPort =
-    Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
-      ? hostPortMatch?.[1]
-      : undefined;
+  const validPort = getAgentRequestPort(request);
   const resolvedHostname = hostname || new URL(request.url).hostname;
   const authority = validPort
     ? `${resolvedHostname}:${validPort}`
@@ -167,7 +162,7 @@ async function handleLlmRequest(
       !resolved.merchant ||
       !matchesHostMerchantSegment(slug, resolved.merchant, hostname)
     ) {
-      return hostMismatchNotFound();
+      return noStoreNotFound();
     }
     merchant = resolved.merchant;
   } else {
@@ -249,9 +244,11 @@ async function handleLlmRequest(
 
     // Over-long / repeatedly-encoded bot segments can never match; bail before
     // the item keys getCachedBlogPost / getCachedProductWithDetails (both
-    // `'use cache'`) with an unbounded value. The section segment only feeds
-    // the in-memory 'blog' comparison below, so it needs no gate.
-    if (!evaluateStorefrontSlugSafety(item).safe) {
+    // `'use cache'`) with an unbounded value.
+    if (
+      !evaluateStorefrontSlugSafety(section).safe ||
+      !evaluateStorefrontSlugSafety(item).safe
+    ) {
       return notFound();
     }
 
@@ -263,9 +260,12 @@ async function handleLlmRequest(
       );
     }
 
-    // section = category, item = product slug
+    // section = category (or 'products'), item = product slug
     const product = await getCachedProductWithDetails(merchant.id, item);
     if (!product) return notFound();
+    if (!matchesStorefrontProductCategorySection(section, product)) {
+      return noStoreNotFound();
+    }
     return storefrontMarkdown(buildProductMarkdown(merchant, origin, product));
   }
 

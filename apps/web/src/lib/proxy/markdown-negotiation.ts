@@ -68,6 +68,13 @@ const STOREFRONT_HTML_ONLY_ROOT_SEGMENTS = new Set<string>([
   'wishlist',
 ]);
 
+const STOREFRONT_STATIC_MARKDOWN_SEGMENTS = new Set<string>([
+  'about',
+  'blog',
+  'contact',
+  'faq',
+]);
+
 const STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES = new Set<string>([
   'best-under',
   'brands',
@@ -75,7 +82,12 @@ const STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES = new Set<string>([
   'graphics',
 ]);
 
-/** True for storefront paths backed by `/api/llm/[...segments]` (no query params). */
+/**
+ * Explicit allowlist of storefront paths backed by `/api/llm/[...segments]`:
+ * `/` (home), `/{about|contact|faq|blog}`, `/{category}`, `/blog/{postSlug}`,
+ * `/products/{productSlug}`, and `/{category}/{productSlug}` (no query params).
+ * Deeper hubs (`/blog/category/*`, `/{category}/brands/*`, etc.) are HTML-only.
+ */
 export function isStorefrontMarkdownNegotiablePath(
   pathname: string,
   searchParams?: URLSearchParams
@@ -96,6 +108,9 @@ export function isStorefrontMarkdownNegotiablePath(
   const segments = normalized.slice(1).split('/').filter(Boolean);
   if (segments.length === 1) {
     const [first] = segments;
+    if (STOREFRONT_STATIC_MARKDOWN_SEGMENTS.has(first)) {
+      return true;
+    }
     return (
       first !== 'products' && !STOREFRONT_HTML_ONLY_ROOT_SEGMENTS.has(first)
     );
@@ -109,7 +124,10 @@ export function isStorefrontMarkdownNegotiablePath(
     if (first === 'products') {
       return true;
     }
-    if (STOREFRONT_HTML_ONLY_ROOT_SEGMENTS.has(first)) {
+    if (
+      STOREFRONT_STATIC_MARKDOWN_SEGMENTS.has(first) ||
+      STOREFRONT_HTML_ONLY_ROOT_SEGMENTS.has(first)
+    ) {
       return false;
     }
     return !STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES.has(second);
@@ -128,25 +146,16 @@ const NEXT_ROUTER_REQUEST_HEADERS = [
 function parseQualityValue(params: readonly string[]): number {
   for (const param of params) {
     const trimmed = param.trim().toLowerCase();
-    if (!trimmed.startsWith('q=')) {
-      continue;
-    }
-
+    if (!trimmed.startsWith('q=')) continue;
     const parsed = Number.parseFloat(trimmed.slice(2));
-    if (!Number.isFinite(parsed)) {
-      return 0;
-    }
-    return Math.max(0, Math.min(1, parsed));
+    return Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 0;
   }
-
   return 1;
 }
 
 /** True when Accept explicitly requests `text/markdown` at >= HTML q-weight. */
 export function acceptsMarkdown(acceptHeader: string | null): boolean {
-  if (!acceptHeader?.toLowerCase().includes('text/markdown')) {
-    return false;
-  }
+  if (!acceptHeader?.toLowerCase().includes('text/markdown')) return false;
 
   let markdownQuality = -1;
   let exactHtmlQuality = -1;
@@ -156,9 +165,7 @@ export function acceptsMarkdown(acceptHeader: string | null): boolean {
   for (const entry of acceptHeader.split(',')) {
     const [rawMediaType, ...params] = entry.split(';');
     const mediaType = rawMediaType?.trim().toLowerCase();
-    if (!mediaType) {
-      continue;
-    }
+    if (!mediaType) continue;
 
     const quality = parseQualityValue(params);
     if (mediaType === 'text/markdown') {
@@ -172,17 +179,13 @@ export function acceptsMarkdown(acceptHeader: string | null): boolean {
     }
   }
 
-  if (markdownQuality <= 0) {
-    return false;
-  }
-
+  if (markdownQuality <= 0) return false;
   const effectiveHtmlQuality =
     exactHtmlQuality >= 0
       ? exactHtmlQuality
       : textWildcardQuality >= 0
         ? textWildcardQuality
         : anyWildcardQuality;
-
   return effectiveHtmlQuality <= markdownQuality;
 }
 
@@ -202,19 +205,10 @@ export function isMarkdownNegotiableRequest(
   request: NextRequest,
   pathname: string
 ): boolean {
-  if (request.method !== 'GET' && request.method !== 'HEAD') {
+  if (request.method !== 'GET' && request.method !== 'HEAD') return false;
+  if (!acceptsMarkdown(request.headers.get('accept'))) return false;
+  if (NEXT_ROUTER_REQUEST_HEADERS.some((h) => request.headers.has(h)))
     return false;
-  }
-
-  if (!acceptsMarkdown(request.headers.get('accept'))) {
-    return false;
-  }
-
-  if (
-    NEXT_ROUTER_REQUEST_HEADERS.some((header) => request.headers.has(header))
-  ) {
-    return false;
-  }
 
   const lowerPathname = pathname.toLowerCase();
   if (
@@ -225,29 +219,20 @@ export function isMarkdownNegotiableRequest(
     isPublicMachineReadablePath(pathname) ||
     STATIC_FILES_REGEX.test(lowerPathname) ||
     STOREFRONT_METADATA_CACHE_NON_HTML_EXTENSIONS_REGEX.test(lowerPathname)
-  ) {
+  )
     return false;
-  }
 
   if (
     lowerPathname !== '/onboarding' &&
     CASE_PRESERVING_PREFIXES.some(
-      (prefix) =>
-        lowerPathname === prefix || lowerPathname.startsWith(`${prefix}/`)
+      (p) => lowerPathname === p || lowerPathname.startsWith(`${p}/`)
     )
-  ) {
+  )
     return false;
-  }
 
   const routeType = getRouteType(pathname);
-  if (routeType === 'api' || routeType === 'auth') {
-    return false;
-  }
-
-  if (routeType === 'admin' && lowerPathname !== '/onboarding') {
-    return false;
-  }
-
+  if (routeType === 'api' || routeType === 'auth') return false;
+  if (routeType === 'admin' && lowerPathname !== '/onboarding') return false;
   return true;
 }
 

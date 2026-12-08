@@ -59,6 +59,18 @@ describe('parseBusinessAddress', () => {
     });
   });
 
+  it('does not mislabel city/state-only free-form addresses as streetAddress when a country is extracted', () => {
+    expect(parseBusinessAddress('Lagos, Nigeria')).toEqual({
+      city: 'Lagos',
+      country: 'NG',
+    });
+    expect(parseBusinessAddress('Victoria Island, Lagos, Nigeria')).toEqual({
+      city: 'Victoria Island',
+      state: 'Lagos',
+      country: 'NG',
+    });
+  });
+
   it('disambiguates subnational state abbreviations before extracting a country code', () => {
     expect(parseBusinessAddress('123 Main St, Los Angeles, CA', 'US')).toEqual({
       street: '123 Main St',

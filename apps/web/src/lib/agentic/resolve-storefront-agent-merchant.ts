@@ -61,6 +61,25 @@ export function getAgentRequestHostname(request: Request): string {
   return normalizeAgentRequestHostname(getRequestHost(request));
 }
 
+/**
+ * Extracts a validated numeric port (1..65535) from the first comma-separated
+ * entry of the authoritative request `Host` header (or request URL host).
+ */
+export function getAgentRequestPort(request: Request): string | undefined {
+  const firstHostEntry = getRequestHost(request).split(',')[0]?.trim() ?? '';
+  const withoutScheme = firstHostEntry
+    .replace(/^https?:\/\//i, '')
+    .replace(/\/.*$/, '');
+  const portMatch = /:(\d{1,5})$/.exec(withoutScheme);
+  if (!portMatch) {
+    return undefined;
+  }
+  const parsedPort = Number(portMatch[1]);
+  return Number.isInteger(parsedPort) && parsedPort >= 1 && parsedPort <= 65535
+    ? portMatch[1]
+    : undefined;
+}
+
 export function isOgabasseyAgentHostname(hostname: string): boolean {
   const normalized = normalizeAgentRequestHostname(hostname);
   const rootDomain = (

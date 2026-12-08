@@ -162,17 +162,29 @@ export function parseBusinessAddress(
     }
   }
 
+  const STREET_ADDRESS_PATTERN =
+    /\d|\b(?:st|street|rd|road|ave|avenue|blvd|boulevard|dr|drive|ln|lane|ct|court|cl|close|cres|crescent|way|pl|place|plaza|sq|square|ter|terrace|pkwy|parkway|hwy|highway|exp|expressway|plot|block|suite|ste|unit|floor|fl|bldg|building|house|mall|centre|center|complex|tower|estate|layout|phase|market|village|shop)\b/i;
+
   let street: string | undefined;
   let city: string | undefined;
   let state: string | undefined;
 
   if (parts.length === 1) {
-    street = parts[0];
+    if (parsedCountry && !STREET_ADDRESS_PATTERN.test(parts[0])) {
+      city = parts[0];
+    } else {
+      street = parts[0];
+    }
   } else if (parts.length === 2) {
-    street = parts[0];
     const second = splitRegionAndPostal(parts[1]);
-    city = second.region;
     postalCode = postalCode ?? second.postalCode;
+    if (parsedCountry && !STREET_ADDRESS_PATTERN.test(parts[0])) {
+      city = parts[0];
+      state = second.region;
+    } else {
+      street = parts[0];
+      city = second.region;
+    }
   } else if (parts.length >= 3) {
     const last = splitRegionAndPostal(parts[parts.length - 1]);
     state = last.region;

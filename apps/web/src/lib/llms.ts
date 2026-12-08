@@ -6,6 +6,8 @@ import {
   PLATFORM_PRIMARY_LINKS,
 } from '@/config/llms-links';
 import {
+  getAgentRequestHostname,
+  getAgentRequestPort,
   isPlatformAgentHost,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
@@ -100,26 +102,19 @@ export async function createLlmsResponse(
   full: boolean
 ): Promise<NextResponse> {
   const url = new URL(request.url);
-  // Read strictly from the authoritative Host header (never spoofable
-  // x-forwarded-host).
-  const hostHeader = request.headers.get('host')?.trim();
-  let effectiveHostname = url.hostname;
-  let effectiveOrigin = `${url.protocol}//${url.host}`;
-
-  if (hostHeader) {
-    try {
-      const parsedHost = new URL(`http://${hostHeader}`);
-      effectiveHostname = parsedHost.hostname.toLowerCase();
-      const protocol =
-        effectiveHostname === 'localhost' || effectiveHostname === '127.0.0.1'
-          ? url.protocol
-          : 'https:';
-      const port = parsedHost.port ? `:${parsedHost.port}` : '';
-      effectiveOrigin = `${protocol}//${effectiveHostname}${port}`;
-    } catch {
-      // Fall back to request.url when the Host header is malformed.
-    }
-  }
+  // Read strictly from the authoritative Host header using the exact same
+  // comma-splitting / www-stripping / validated-port rules as
+  // resolveStorefrontAgentMerchant and /api/llm/[...segments].
+  const effectiveHostname =
+    getAgentRequestHostname(request) || url.hostname.toLowerCase();
+  const protocol =
+    effectiveHostname === 'localhost' || effectiveHostname === '127.0.0.1'
+      ? url.protocol
+      : 'https:';
+  const validPort = getAgentRequestPort(request);
+  const effectiveOrigin = validPort
+    ? `${protocol}//${effectiveHostname}:${validPort}`
+    : `${protocol}//${effectiveHostname}`;
 
   const surface = detectLlmsSurface(
     effectiveHostname,

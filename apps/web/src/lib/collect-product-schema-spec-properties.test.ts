@@ -291,4 +291,38 @@ describe('collectProductSchemaSpecProperties', () => {
       },
     ]);
   });
+
+  it('preserves Selfie Camera Video when product_key_specs.rear_camera_video is populated while deduplicating Main Camera Video', () => {
+    const collector = collectProductSchemaSpecProperties(
+      makeSeoProduct({
+        category: 'Smartphones',
+        product_key_specs: {
+          rear_camera_video: '4K@60fps',
+        },
+        specifications: [
+          {
+            category: 'Main Camera',
+            items: [{ label: 'Video', value: '4K@60fps HDR10+' }],
+          },
+          {
+            category: 'Selfie Camera',
+            items: [{ label: 'Video', value: '4K@30fps' }],
+          },
+        ],
+      })
+    );
+
+    expect(collector.getProperties()).toEqual([
+      {
+        '@type': 'PropertyValue',
+        name: 'Video Recording',
+        value: '4K@60fps',
+      },
+      {
+        '@type': 'PropertyValue',
+        name: 'Video',
+        value: '4K@30fps',
+      },
+    ]);
+  });
 });

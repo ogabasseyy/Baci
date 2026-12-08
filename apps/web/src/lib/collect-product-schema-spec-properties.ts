@@ -19,7 +19,6 @@ const SPEC_CONCEPT_ALIASES: Record<string, string> = {
   panel: 'display_type',
   'panel type': 'display_type',
   'screen type': 'display_type',
-  video: 'rear_camera_video',
   'water and dust resistance': 'ip_rating',
   'water resistance': 'ip_rating',
   'wi fi': 'wifi_bands',
@@ -33,10 +32,10 @@ function resolveSpecConcept(label: string, sectionName?: string): string {
   }
 
   const normalizedLabel = normalizeProductSchemaSpecLabel(label);
+  const normalizedSection = sectionName
+    ? normalizeProductSchemaSpecLabel(sectionName)
+    : undefined;
   if (normalizedLabel === 'protection') {
-    const normalizedSection = sectionName
-      ? normalizeProductSchemaSpecLabel(sectionName)
-      : undefined;
     if (
       normalizedSection === 'display' ||
       normalizedSection?.includes('screen')
@@ -44,6 +43,26 @@ function resolveSpecConcept(label: string, sectionName?: string): string {
       return 'display_protection';
     }
     return 'ip_rating';
+  }
+  if (normalizedLabel === 'video') {
+    if (
+      normalizedSection?.includes('selfie') ||
+      normalizedSection?.includes('front')
+    ) {
+      return 'front_camera_video';
+    }
+    if (
+      !normalizedSection ||
+      normalizedSection === 'camera' ||
+      normalizedSection.includes('main') ||
+      normalizedSection.includes('rear') ||
+      normalizedSection.includes('back') ||
+      normalizedSection.includes('primary') ||
+      normalizedSection.includes('video')
+    ) {
+      return 'rear_camera_video';
+    }
+    return normalizedLabel;
   }
 
   return SPEC_CONCEPT_ALIASES[normalizedLabel] ?? normalizedLabel;

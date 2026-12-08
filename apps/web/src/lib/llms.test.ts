@@ -284,6 +284,33 @@ describe('buildLlmsText()', () => {
     expect(body).not.toContain('/repairs');
   });
 
+  it('normalizes comma-joined and www. Host headers identically to agent merchant resolution', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockResolvedValue(acmeMerchant);
+
+    const commaHostResponse = await createLlmsResponse(
+      new Request('https://usebaci.com/llms.txt', {
+        headers: { host: 'acmefashion.example, proxy.internal' },
+      }),
+      false
+    );
+    const commaBody = await commaHostResponse.text();
+    expect(commaHostResponse.status).toBe(200);
+    expect(commaBody).toContain('# Acme Fashion');
+    expect(commaBody).toContain('https://acmefashion.example/sitemap.xml');
+    expect(commaBody).not.toContain('# Baci Admin');
+
+    const wwwHostResponse = await createLlmsResponse(
+      new Request('https://usebaci.com/llms.txt', {
+        headers: { host: 'www.acmefashion.example:8443' },
+      }),
+      false
+    );
+    const wwwBody = await wwwHostResponse.text();
+    expect(wwwHostResponse.status).toBe(200);
+    expect(wwwBody).toContain('# Acme Fashion');
+    expect(wwwBody).toContain('https://acmefashion.example:8443/sitemap.xml');
+  });
+
   it('retains public CDN caching for platform-admin llms.txt on usebaci.com', async () => {
     const response = await createLlmsResponse(
       new Request('https://usebaci.com/llms.txt', {

@@ -787,6 +787,57 @@ describe('GET /api/llm/[...segments]', () => {
       );
     });
 
+    it('returns product markdown under the canonical /products/{slug} fallback route', async () => {
+      const merchant = { ...baseMerchant };
+      const product = {
+        id: 'p1',
+        name: 'iPhone 15',
+        slug: 'iphone-15',
+        category: 'Phones',
+      };
+      getMerchantByIdentifier.mockResolvedValue(merchant);
+      getCachedProductWithDetails.mockResolvedValue(product);
+      buildProductMarkdown.mockReturnValue('# iPhone 15\n');
+
+      const { GET } = await import('./route');
+      const response = await GET(
+        makeRequest('/api/llm/ogabassey/products/iphone-15'),
+        makeParams(['ogabassey', 'products', 'iphone-15'])
+      );
+
+      expect(response.status).toBe(200);
+      expect(buildProductMarkdown).toHaveBeenCalledWith(
+        merchant,
+        ORIGIN,
+        product
+      );
+    });
+
+    it('returns no-store 404 when a product is requested under a wrong or arbitrary category segment', async () => {
+      const merchant = { ...baseMerchant };
+      const product = {
+        id: 'p1',
+        name: 'iPhone 15',
+        slug: 'iphone-15',
+        category: 'Phones',
+        categories: { name: 'Phones', slug: 'phones' },
+      };
+      getMerchantByIdentifier.mockResolvedValue(merchant);
+      getCachedProductWithDetails.mockResolvedValue(product);
+
+      const { GET } = await import('./route');
+      for (const wrongSection of ['laptops', 'anything']) {
+        const response = await GET(
+          makeRequest(`/api/llm/ogabassey/${wrongSection}/iphone-15`),
+          makeParams(['ogabassey', wrongSection, 'iphone-15'])
+        );
+
+        expect(response.status).toBe(404);
+        expect(response.headers.get('cache-control')).toContain('no-store');
+      }
+      expect(buildProductMarkdown).not.toHaveBeenCalled();
+    });
+
     it('returns 404 when product does not exist', async () => {
       getMerchantByIdentifier.mockResolvedValue({ ...baseMerchant });
       getCachedProductWithDetails.mockResolvedValue(null);

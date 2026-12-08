@@ -169,6 +169,9 @@ describe('markdown content negotiation', () => {
       '/smartphones/brands/apple',
       '/gaming-laptops/graphics/rtx-4070',
       '/blog/category/guides',
+      '/about/subpage',
+      '/contact/support',
+      '/faq/shipping',
     ]) {
       expect(isStorefrontMarkdownNegotiablePath(htmlOnlyPath)).toBe(false);
     }

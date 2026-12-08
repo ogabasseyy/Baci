@@ -768,6 +768,7 @@ SET search_path = ''
 AS $$
 DECLARE
   v_candidate record;
+  v_stale record;
   v_queued jsonb;
   v_new_key uuid;
   v_workflow_id uuid;
@@ -804,27 +805,110 @@ BEGIN
        AND j.status = 'pending'
        AND w.stage NOT IN ('booked', 'approval_required', 'reconciliation_required');
 
-    -- Sweep final-attempt or reconciliation-bound jobs whose lease expired without finish()
-    -- so abandoned worker crashes cannot strand them in pending indefinitely.
-    UPDATE oxygen_private.booking_cancellation_jobs j
-       SET status = 'exhausted',
-           claim_key = NULL,
-           last_error = COALESCE(j.last_error, 'booking_cancellation_claim_abandoned'),
-           updated_at = pg_catalog.now()
-      FROM public.oxygen_workflows w
+    -- Recover stale executing cancel_booking commands whose worker died after
+    -- claiming the provider lease (30s HTTP timeout per call + buffer). Because
+    -- cancel_booking mutates provider state, an interrupted executing command has
+    -- an unknown outcome and must transition to indeterminate /
+    -- reconciliation_required so the workflow and retry job are never stranded.
+    FOR v_stale IN
+      SELECT w.id AS workflow_id, c.id AS command_id
+        FROM oxygen_private.booking_cancellation_jobs j
+        JOIN public.oxygen_workflows w ON w.id = j.workflow_id
+        JOIN oxygen_private.runtime_bindings b ON b.merchant_id = w.merchant_id
+        JOIN oxygen_private.commands c
+          ON c.workflow_id = w.id
+         AND c.command->>'action' = 'cancel_booking'
+         AND c.expected_version = w.version
+         AND c.status = 'executing'
+         AND (j.command_id IS NULL OR c.id = j.command_id)
+       WHERE b.worker_user_id = (SELECT auth.uid())
+         AND b.partner_reference = p_partner
+         AND b.enabled
+         AND b.environment = p_environment
+         AND w.environment = p_environment
+         AND j.status = 'pending'
+         AND w.stage IN ('booked', 'approval_required')
+         AND c.started_at IS NOT NULL
+         AND c.started_at < pg_catalog.clock_timestamp() - interval '3 minutes'
+       ORDER BY w.id, c.id
+       FOR UPDATE OF w, c, j SKIP LOCKED
+    LOOP
+      UPDATE oxygen_private.booking_cancellation_jobs
+         SET last_error = COALESCE(last_error, 'booking_cancellation_claim_interrupted'),
+             updated_at = pg_catalog.now()
+       WHERE workflow_id = v_stale.workflow_id
+         AND status = 'pending';
+
+      PERFORM oxygen_private.record_command(
+        v_stale.command_id,
+        'indeterminate',
+        'reconciliation_required'
+      );
+    END LOOP;
+
+    -- Retire stale unclaimed queued cancel_booking commands (e.g. if an immediate
+    -- post-cancel route attempt crashed between enqueue and runtime claim) so
+    -- the durable background job can enqueue a replacement attempt.
+    UPDATE oxygen_private.commands c
+       SET status = 'failed',
+           completed_at = pg_catalog.clock_timestamp()
+      FROM oxygen_private.booking_cancellation_jobs j
+      JOIN public.oxygen_workflows w ON w.id = j.workflow_id
       JOIN oxygen_private.runtime_bindings b ON b.merchant_id = w.merchant_id
-     WHERE w.id = j.workflow_id
+     WHERE c.workflow_id = w.id
        AND b.worker_user_id = (SELECT auth.uid())
        AND b.partner_reference = p_partner
        AND b.enabled
        AND b.environment = p_environment
        AND w.environment = p_environment
        AND j.status = 'pending'
-       AND w.stage IN ('booked', 'approval_required', 'reconciliation_required')
-       AND (
-         w.stage = 'reconciliation_required'
-         OR (j.attempts >= 12 AND j.next_retry_at <= pg_catalog.now())
-       );
+       AND j.command_id IS DISTINCT FROM c.id
+       AND c.command->>'action' = 'cancel_booking'
+       AND c.expected_version = w.version
+       AND c.status = 'queued'
+       AND c.started_at IS NULL
+       AND c.created_at < pg_catalog.clock_timestamp() - interval '2 minutes';
+
+    -- Sweep final-attempt or reconciliation-bound jobs whose lease expired without finish()
+    -- so abandoned worker crashes cannot strand them in pending indefinitely.
+    WITH swept AS (
+      UPDATE oxygen_private.booking_cancellation_jobs j
+         SET status = 'exhausted',
+             claim_key = NULL,
+             last_error = COALESCE(j.last_error, 'booking_cancellation_claim_abandoned'),
+             updated_at = pg_catalog.now()
+        FROM public.oxygen_workflows w
+        JOIN oxygen_private.runtime_bindings b ON b.merchant_id = w.merchant_id
+       WHERE w.id = j.workflow_id
+         AND b.worker_user_id = (SELECT auth.uid())
+         AND b.partner_reference = p_partner
+         AND b.enabled
+         AND b.environment = p_environment
+         AND w.environment = p_environment
+         AND j.status = 'pending'
+         AND w.stage IN ('booked', 'approval_required', 'reconciliation_required')
+         AND (
+           w.stage = 'reconciliation_required'
+           OR (
+             j.attempts >= 12
+             AND j.next_retry_at <= pg_catalog.now()
+             AND NOT EXISTS (
+               SELECT 1 FROM oxygen_private.commands active
+               WHERE active.workflow_id = w.id
+                 AND active.status = 'executing'
+             )
+           )
+         )
+      RETURNING j.command_id
+    )
+    UPDATE oxygen_private.commands c
+       SET status = 'failed',
+           completed_at = pg_catalog.clock_timestamp()
+      FROM swept s
+     WHERE c.id = s.command_id
+       AND c.status = 'queued'
+       AND c.started_at IS NULL
+       AND c.command->>'action' = 'cancel_booking';
 
     SELECT w.id, w.order_id, w.version, c.id AS current_command_id, c.status AS current_command_status
       INTO v_candidate
@@ -837,7 +921,7 @@ BEGIN
        AND c.workflow_id = w.id
        AND c.command->>'action' = 'cancel_booking'
        AND c.expected_version = w.version
-       AND c.status IN ('queued', 'executing')
+       AND c.status = 'queued'
      WHERE b.worker_user_id = (SELECT auth.uid())
        AND b.partner_reference = p_partner
        AND b.enabled
@@ -868,10 +952,6 @@ BEGIN
      FOR UPDATE OF j, w SKIP LOCKED;
 
     IF NOT FOUND THEN
-      RETURN NULL;
-    END IF;
-
-    IF v_candidate.current_command_status = 'executing' THEN
       RETURN NULL;
     END IF;
 
@@ -1355,6 +1435,7 @@ SET search_path = ''
 AS $$
 DECLARE
   v_order public.orders%ROWTYPE;
+  v_oxygen_workflow public.oxygen_workflows%ROWTYPE;
   v_reason text;
   v_wallet_reversed numeric := 0;
   v_savings_reversed numeric := 0;
@@ -1372,6 +1453,17 @@ BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('baci_order_payment:' || p_order_id::text, 0)
   );
+
+  -- Match oxygen_private.runtime lock order (oxygen_workflows -> orders)
+  -- when a guest Oxygen workflow exists to avoid lock-order inversion.
+  SELECT w.* INTO v_oxygen_workflow
+  FROM public.oxygen_workflows w
+  JOIN public.orders o ON o.id = w.order_id
+  JOIN public.customers c ON c.id = o.customer_id
+  WHERE w.order_id = p_order_id
+    AND o.tracking_token = p_tracking_token
+    AND c.user_id IS NULL
+  FOR UPDATE OF w;
 
   SELECT o.* INTO v_order
   FROM public.orders o
@@ -1520,6 +1612,16 @@ BEGIN
     v_refund_mode := COALESCE(v_order.cancellation_refund_mode, 'manual');
   END IF;
 
+  IF v_order.payment_method = 'oxygen'
+     AND v_oxygen_workflow.id IS NOT NULL
+     AND v_oxygen_workflow.stage IN ('booked', 'approval_required') THEN
+    PERFORM pg_catalog.set_config(
+      'baci.oxygen_customer_booking_release',
+      p_order_id::text,
+      true
+    );
+  END IF;
+
   UPDATE public.orders o
   SET shipping_status = 'cancelled',
       cancelled_at = pg_catalog.now(),
@@ -1528,6 +1630,35 @@ BEGIN
       cancellation_refund_mode = v_refund_mode,
       updated_at = pg_catalog.now()
   WHERE o.id = p_order_id;
+
+  PERFORM pg_catalog.set_config(
+    'baci.oxygen_customer_booking_release',
+    '',
+    true
+  );
+
+  IF v_order.payment_method = 'oxygen'
+     AND v_oxygen_workflow.id IS NOT NULL
+     AND v_oxygen_workflow.stage IN ('booked', 'approval_required') THEN
+    INSERT INTO oxygen_private.booking_cancellation_jobs (
+      workflow_id, order_id, merchant_id, status, attempts, claim_key,
+      command_id, next_retry_at, last_error, completed_at, updated_at
+    ) VALUES (
+      v_oxygen_workflow.id, p_order_id, v_order.merchant_id, 'pending', 0,
+      NULL, NULL, pg_catalog.now(), NULL, NULL, pg_catalog.now()
+    )
+    ON CONFLICT (workflow_id) DO UPDATE
+      SET order_id = EXCLUDED.order_id,
+          merchant_id = EXCLUDED.merchant_id,
+          status = 'pending',
+          attempts = 0,
+          claim_key = NULL,
+          command_id = NULL,
+          next_retry_at = pg_catalog.now(),
+          last_error = NULL,
+          completed_at = NULL,
+          updated_at = pg_catalog.now();
+  END IF;
 
   UPDATE public.order_payment_accounts a
   SET expires_at = pg_catalog.now()
@@ -1613,6 +1744,10 @@ GRANT EXECUTE ON FUNCTION public.cancel_storefront_order_as_guest(uuid, text, te
 
 -- Detect any open pre-shipment unpaid Oxygen checkout order owned by the signed-in
 -- customer, including orders that have not yet created an oxygen_workflows row.
+-- Environment attribution contract (shared with guard_duplicate_open_oxygen_checkout_order):
+-- 1) Orders with an oxygen_workflows row belong strictly to w.environment.
+-- 2) Workflow-less Oxygen orders (w.id IS NULL) are attributed to the merchant's enabled
+--    oxygen_private.runtime_bindings.environment (or 'production' when unbound/unconfigured).
 CREATE OR REPLACE FUNCTION public.get_open_oxygen_checkout_order(
   p_merchant_id uuid,
   p_environment text DEFAULT 'production'
@@ -1639,6 +1774,9 @@ AS $$
     ON w.order_id = o.id
   LEFT JOIN oxygen_private.provider_states s
     ON s.workflow_id = w.id
+  LEFT JOIN oxygen_private.runtime_bindings b
+    ON b.merchant_id = o.merchant_id
+   AND b.enabled
   WHERE (SELECT auth.uid()) IS NOT NULL
     AND c.user_id = (SELECT auth.uid())
     AND o.merchant_id = p_merchant_id
@@ -1649,7 +1787,13 @@ AS $$
     AND o.shipped_at IS NULL
     AND o.delivered_at IS NULL
     AND o.shipping_status IN ('pending', 'processing')
-    AND (w.id IS NULL OR w.environment = p_environment)
+    AND (
+      w.environment = p_environment
+      OR (
+        w.id IS NULL
+        AND (b.environment IS NULL OR b.environment = p_environment)
+      )
+    )
     AND (
       w.id IS NULL
       OR w.stage IN (
@@ -1672,10 +1816,12 @@ REVOKE ALL ON FUNCTION public.get_open_oxygen_checkout_order(uuid, text)
 GRANT EXECUTE ON FUNCTION public.get_open_oxygen_checkout_order(uuid, text)
   TO authenticated;
 
--- Serialize concurrent new Oxygen checkouts per (merchant_id, user_id) when
--- inserting via create_storefront_order so a customer cannot create duplicate
--- open Oxygen orders from parallel requests or fail-open clients. Direct SQL
--- fixture inserts in rollback tests remain unaffected.
+-- Serialize concurrent new Oxygen checkouts per (merchant_id, user_id, environment)
+-- when inserting via create_storefront_order so a customer cannot create duplicate
+-- open Oxygen orders from parallel requests or fail-open clients. Scoped to the active
+-- Oxygen environment (`baci.oxygen_environment` GUC, else enabled runtime_bindings,
+-- else 'production') using the same workflow-less attribution rule as
+-- get_open_oxygen_checkout_order. Direct SQL fixture inserts remain unaffected.
 CREATE OR REPLACE FUNCTION oxygen_private.guard_duplicate_open_oxygen_checkout_order()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -1684,6 +1830,7 @@ SET search_path = ''
 AS $$
 DECLARE
   v_user_id uuid;
+  v_target_env text;
 BEGIN
   IF pg_catalog.current_setting('baci.storefront_order_replay_context', true)
        IS DISTINCT FROM 'create_storefront_order'
@@ -1709,9 +1856,22 @@ BEGIN
     RETURN NEW;
   END IF;
 
+  v_target_env := NULLIF(pg_catalog.current_setting('baci.oxygen_environment', true), '');
+  IF v_target_env IS NOT NULL AND v_target_env NOT IN ('staging', 'production') THEN
+    v_target_env := NULL;
+  END IF;
+  IF v_target_env IS NULL THEN
+    SELECT b.environment INTO v_target_env
+    FROM oxygen_private.runtime_bindings b
+    WHERE b.merchant_id = NEW.merchant_id
+      AND b.enabled
+    LIMIT 1;
+  END IF;
+  v_target_env := COALESCE(v_target_env, 'production');
+
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(
-      'baci_open_oxygen_checkout:' || NEW.merchant_id::text || ':' || v_user_id::text,
+      'baci_open_oxygen_checkout:' || NEW.merchant_id::text || ':' || v_user_id::text || ':' || v_target_env,
       0
     )
   );
@@ -1725,6 +1885,9 @@ BEGIN
       ON w.order_id = o.id
     LEFT JOIN oxygen_private.provider_states s
       ON s.workflow_id = w.id
+    LEFT JOIN oxygen_private.runtime_bindings b
+      ON b.merchant_id = o.merchant_id
+     AND b.enabled
     WHERE c.user_id = v_user_id
       AND o.merchant_id = NEW.merchant_id
       AND o.payment_method = 'oxygen'
@@ -1733,6 +1896,13 @@ BEGIN
       AND o.shipped_at IS NULL
       AND o.delivered_at IS NULL
       AND o.shipping_status IN ('pending', 'processing')
+      AND (
+        w.environment = v_target_env
+        OR (
+          w.id IS NULL
+          AND (b.environment IS NULL OR b.environment = v_target_env)
+        )
+      )
       AND (
         w.id IS NULL
         OR w.stage IN (
@@ -2054,15 +2224,6 @@ BEGIN
           FROM public.customers cust
           WHERE cust.id = o.customer_id
             AND cust.user_id IS NULL
-        )
-        AND NOT (
-          o.payment_method IS NOT DISTINCT FROM 'oxygen'
-          AND EXISTS (
-            SELECT 1
-            FROM public.oxygen_workflows w
-            WHERE w.order_id = o.id
-              AND w.stage IN ('booked', 'approval_required')
-          )
         )
       THEN private.order_customer_cancellable(o.id)
       ELSE FALSE

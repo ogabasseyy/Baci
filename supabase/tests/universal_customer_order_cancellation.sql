@@ -44,7 +44,7 @@ VALUES
   ('c1000000-0000-4000-8000-000000000106','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','uc-guest@example.test','UC-GUEST-PAID',100000,100000,'NGN','paid','juicyway','pending','uc-guest-tok-106',NULL),
   -- 7. Credit Direct BNPL order before shipping (must be cancellable!)
   ('c1000000-0000-4000-8000-000000000107','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-CD',100000,0,'NGN','pending','credit_direct','pending','uc-tok-107',NULL),
-  -- 8. Guest booked Oxygen order (tracking token must NOT expose can_cancel=true!)
+  -- 8. Guest booked Oxygen order (tracking token must expose can_cancel=true and guest cancel must enqueue durable release!)
   ('c1000000-0000-4000-8000-000000000108','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','uc-guest@example.test','UC-GUEST-OXY-BOOKED',100000,0,'NGN','unpaid','oxygen','pending','uc-guest-tok-108',NULL);
 
 INSERT INTO oxygen_private.partner_workers(partner_reference, worker_user_id)
@@ -56,6 +56,10 @@ VALUES ('c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-00000000
 INSERT INTO public.oxygen_workflows(id, order_id, merchant_id, customer_id, created_channel, environment, stage, version)
 VALUES
   ('c1000000-0000-4000-8000-000000000308','c1000000-0000-4000-8000-000000000108','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','web','production','booked',1);
+
+INSERT INTO oxygen_private.provider_states(workflow_id, state)
+VALUES
+  ('c1000000-0000-4000-8000-000000000308','{"bookingReference":"c1000000-0000-4000-8000-000000000908","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000908","product_amount":100000}}'::jsonb);
 
 INSERT INTO public.order_items(id, order_id, product_id, variant_id, name, price, quantity)
 VALUES ('c1000000-0000-4000-8000-000000000201','c1000000-0000-4000-8000-000000000101','c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000032','Phone',100000,1);
@@ -245,10 +249,18 @@ BEGIN
 
   SELECT t.can_cancel INTO v_can_guest_booked
   FROM public.get_order_tracking('uc-store', NULL, NULL, NULL, 'uc-guest-tok-108') t;
-  IF v_can_guest_booked IS DISTINCT FROM false THEN
-    RAISE EXCEPTION 'Token tracking lookup must NOT expose can_cancel=true on booked Oxygen order, got %', v_can_guest_booked;
+  IF v_can_guest_booked IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'Token tracking lookup must expose can_cancel=true on guest booked Oxygen order, got %', v_can_guest_booked;
   END IF;
 
+  -- Staging open Oxygen order must NOT block production checkout for the same merchant/customer.
+  PERFORM set_config(
+    'baci.oxygen_environment',
+    '',
+    true
+  );
+
+  PERFORM set_config('baci.storefront_order_replay_context','',true);
   PERFORM set_config('request.jwt.claims','',true);
   PERFORM set_config('request.jwt.claim.role','',true);
 END $$;
@@ -274,6 +286,9 @@ BEGIN
 
   IF NOT public.cancel_storefront_order_as_guest('c1000000-0000-4000-8000-000000000106', 'uc-guest-tok-106', 'Guest changed mind') THEN
     RAISE EXCEPTION 'Guest paid cancel returned false';
+  END IF;
+  IF NOT public.cancel_storefront_order_as_guest('c1000000-0000-4000-8000-000000000108', 'uc-guest-tok-108', 'Guest booked Oxygen cancel') THEN
+    RAISE EXCEPTION 'Guest booked Oxygen cancel returned false';
   END IF;
 END $$;
 
@@ -319,6 +334,52 @@ BEGIN
     WHERE order_id = 'c1000000-0000-4000-8000-000000000106' AND step = 'refund'
   ) THEN
     RAISE EXCEPTION 'Expected refund and customer_email side effects for paid guest cancel';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM oxygen_private.booking_cancellation_jobs
+    WHERE workflow_id = 'c1000000-0000-4000-8000-000000000308'
+      AND order_id = 'c1000000-0000-4000-8000-000000000108'
+      AND status = 'pending'
+  ) THEN
+    RAISE EXCEPTION 'Expected durable pending booking cancellation job after guest booked Oxygen cancel';
+  END IF;
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+
+DO $$
+DECLARE
+  v_claim jsonb;
+  v_cmd uuid;
+BEGIN
+  v_claim := public.oxygen_booking_cancellation_background('claim', 'uc-partner', 'production', '{}'::jsonb);
+  IF v_claim IS NULL OR (v_claim->>'workflowId')::uuid <> 'c1000000-0000-4000-8000-000000000308' THEN
+    RAISE EXCEPTION 'Expected background claim for guest booked Oxygen job 0308, got %', v_claim;
+  END IF;
+  v_cmd := (v_claim->>'commandId')::uuid;
+  PERFORM public.oxygen_runtime('claim', v_cmd, jsonb_build_object('commandId', v_cmd));
+  PERFORM public.oxygen_runtime(
+    'finish', v_cmd,
+    jsonb_build_object('commandId', v_cmd, 'outcome', 'succeeded', 'stage', 'plan_required', 'state', '{}'::jsonb)
+  );
+  PERFORM public.oxygen_booking_cancellation_background(
+    'finish', 'uc-partner', 'production',
+    jsonb_build_object('workflowId', 'c1000000-0000-4000-8000-000000000308', 'outcome', 'completed')
+  );
+END $$;
+
+RESET ROLE;
+
+DO $$
+DECLARE
+  v_guest_oxy_status text;
+BEGIN
+  SELECT status INTO v_guest_oxy_status
+  FROM oxygen_private.booking_cancellation_jobs
+  WHERE workflow_id = 'c1000000-0000-4000-8000-000000000308';
+  IF v_guest_oxy_status IS DISTINCT FROM 'completed' THEN
+    RAISE EXCEPTION 'Expected completed oxygen booking cancellation job for guest 0308, got %', v_guest_oxy_status;
   END IF;
 END $$;
 
@@ -514,6 +575,185 @@ BEGIN
   IF v_job_status IS DISTINCT FROM 'exhausted' OR v_job_error IS DISTINCT FROM 'booking_cancellation_claim_abandoned' THEN
     RAISE EXCEPTION 'Expected abandoned final claim for 0309 to sweep to exhausted, got status=% error=%', v_job_status, v_job_error;
   END IF;
+END $$;
+
+-- 4. Stale executing cancel_booking command (< 12 attempts) must recover to indeterminate/reconciliation_required/exhausted,
+--    and stale unclaimed queued cancel_booking command must fail so the retry job can enqueue a replacement.
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+INSERT INTO public.orders(id, merchant_id, customer_id, customer_email, order_number, total, amount_paid, currency, payment_status, payment_method, shipping_status, tracking_token)
+VALUES
+  ('c1000000-0000-4000-8000-000000000113','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-OXY-STALE-EXEC',100000,0,'NGN','unpaid','oxygen','pending','uc-tok-113'),
+  ('c1000000-0000-4000-8000-000000000114','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-OXY-STALE-QUEUED',100000,0,'NGN','unpaid','oxygen','pending','uc-tok-114');
+
+INSERT INTO public.oxygen_workflows(id, order_id, merchant_id, customer_id, created_channel, environment, stage, version)
+VALUES
+  ('c1000000-0000-4000-8000-000000000313','c1000000-0000-4000-8000-000000000113','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','web','production','booked',1),
+  ('c1000000-0000-4000-8000-000000000314','c1000000-0000-4000-8000-000000000114','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','web','production','booked',1);
+
+INSERT INTO oxygen_private.provider_states(workflow_id, state)
+VALUES
+  ('c1000000-0000-4000-8000-000000000313','{"bookingReference":"c1000000-0000-4000-8000-000000000913","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000913","product_amount":100000}}'::jsonb),
+  ('c1000000-0000-4000-8000-000000000314','{"bookingReference":"c1000000-0000-4000-8000-000000000914","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000914","product_amount":100000}}'::jsonb);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
+DO $$
+BEGIN
+  IF NOT public.cancel_order_as_customer('c1000000-0000-4000-8000-000000000113', 'Crash executing') THEN
+    RAISE EXCEPTION 'Cancel 0113 returned false';
+  END IF;
+  IF NOT public.cancel_order_as_customer('c1000000-0000-4000-8000-000000000114', 'Crash queued') THEN
+    RAISE EXCEPTION 'Cancel 0114 returned false';
+  END IF;
+  -- Simulate immediate route crash right after enqueue (leaving j.command_id IS NULL, c.status = 'queued')
+  PERFORM public.oxygen_runtime('enqueue', 'c1000000-0000-4000-8000-000000000314', '{"version":1,"idempotencyKey":"c1000000-0000-4000-8000-000000000414","command":{"action":"cancel_booking"}}'::jsonb);
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+-- Worker claims 0313, moves its cancel_booking command to executing, then crashes
+DO $$
+DECLARE
+  v_claim jsonb;
+  v_cmd uuid;
+BEGIN
+  v_claim := public.oxygen_booking_cancellation_background('claim', 'uc-partner', 'production', '{}'::jsonb);
+  IF v_claim IS NULL OR (v_claim->>'workflowId')::uuid <> 'c1000000-0000-4000-8000-000000000313' THEN
+    RAISE EXCEPTION 'Expected claim on 0313 before crash, got %', v_claim;
+  END IF;
+  v_cmd := (v_claim->>'commandId')::uuid;
+  PERFORM public.oxygen_runtime('claim', v_cmd, jsonb_build_object('commandId', v_cmd));
+END $$;
+
+RESET ROLE;
+
+UPDATE oxygen_private.commands
+   SET started_at = pg_catalog.clock_timestamp() - interval '4 minutes'
+ WHERE workflow_id = 'c1000000-0000-4000-8000-000000000313'
+   AND status = 'executing';
+
+UPDATE oxygen_private.commands
+   SET created_at = pg_catalog.clock_timestamp() - interval '3 minutes'
+ WHERE workflow_id = 'c1000000-0000-4000-8000-000000000314'
+   AND status = 'queued';
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+
+DO $$
+DECLARE
+  v_next jsonb;
+BEGIN
+  v_next := public.oxygen_booking_cancellation_background('claim', 'uc-partner', 'production', '{}'::jsonb);
+  IF v_next IS NULL OR (v_next->>'workflowId')::uuid <> 'c1000000-0000-4000-8000-000000000314' THEN
+    RAISE EXCEPTION 'Expected stale recovery on 0313 + replacement claim on 0314, got %', v_next;
+  END IF;
+END $$;
+
+RESET ROLE;
+
+DO $$
+DECLARE
+  v_cmd_status text;
+  v_wf_stage text;
+  v_job_status text;
+  v_job_error text;
+  v_queued_old_status text;
+BEGIN
+  SELECT c.status INTO v_cmd_status
+  FROM oxygen_private.commands c
+  WHERE c.workflow_id = 'c1000000-0000-4000-8000-000000000313'
+    AND c.command->>'action' = 'cancel_booking';
+  SELECT w.stage INTO v_wf_stage
+  FROM public.oxygen_workflows w WHERE w.id = 'c1000000-0000-4000-8000-000000000313';
+  SELECT j.status, j.last_error INTO v_job_status, v_job_error
+  FROM oxygen_private.booking_cancellation_jobs j WHERE j.workflow_id = 'c1000000-0000-4000-8000-000000000313';
+  IF v_cmd_status IS DISTINCT FROM 'indeterminate'
+     OR v_wf_stage IS DISTINCT FROM 'reconciliation_required'
+     OR v_job_status IS DISTINCT FROM 'exhausted'
+     OR v_job_error IS DISTINCT FROM 'booking_cancellation_claim_interrupted' THEN
+    RAISE EXCEPTION 'Unexpected stale executing recovery state cmd=% stage=% job=% err=%', v_cmd_status, v_wf_stage, v_job_status, v_job_error;
+  END IF;
+
+  SELECT c.status INTO v_queued_old_status
+  FROM oxygen_private.commands c
+  WHERE c.workflow_id = 'c1000000-0000-4000-8000-000000000314'
+    AND c.idempotency_key = 'c1000000-0000-4000-8000-000000000414';
+  IF v_queued_old_status IS DISTINCT FROM 'failed' THEN
+    RAISE EXCEPTION 'Expected stale unclaimed queued command to be retired to failed, got %', v_queued_old_status;
+  END IF;
+END $$;
+
+-- 5. Environment scoping between staging open Oxygen checkout and production open Oxygen checkout.
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+INSERT INTO public.orders(id, merchant_id, customer_id, customer_email, order_number, total, amount_paid, currency, payment_status, payment_method, shipping_status, tracking_token)
+VALUES ('c1000000-0000-4000-8000-000000000115','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-OXY-STAGING',25000,0,'NGN','unpaid','oxygen','pending','uc-tok-115');
+
+INSERT INTO public.oxygen_workflows(id, order_id, merchant_id, customer_id, created_channel, environment, stage, version)
+VALUES ('c1000000-0000-4000-8000-000000000315','c1000000-0000-4000-8000-000000000115','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','web','staging','booked',1);
+
+DO $$
+DECLARE
+  v_prod_order_id uuid;
+BEGIN
+  PERFORM set_config(
+    'request.jwt.claims',
+    jsonb_build_object(
+      'sub', 'c1000000-0000-4000-8000-000000000002',
+      'role', 'authenticated',
+      'storefront_order_context', 'route',
+      'storefront_order_merchant_id', 'c1000000-0000-4000-8000-000000000011'
+    )::text,
+    true
+  );
+  PERFORM set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+
+  IF (public.get_open_oxygen_checkout_order('c1000000-0000-4000-8000-000000000011','staging')->>'orderId')::uuid IS DISTINCT FROM 'c1000000-0000-4000-8000-000000000115' THEN
+    RAISE EXCEPTION 'Expected staging get_open_oxygen_checkout_order to see 0115';
+  END IF;
+  IF public.get_open_oxygen_checkout_order('c1000000-0000-4000-8000-000000000011','production') IS NOT NULL THEN
+    RAISE EXCEPTION 'Staging open Oxygen order must NOT surface under production get_open_oxygen_checkout_order';
+  END IF;
+
+  -- Creating a production Oxygen order while staging 0115 is open must succeed.
+  SELECT t.id INTO v_prod_order_id
+  FROM private.create_storefront_order(
+    p_merchant_id := 'c1000000-0000-4000-8000-000000000011',
+    p_customer_email := 'uc-customer@example.test',
+    p_customer_name := 'Ada Lovelace',
+    p_items := '[{"product_id":"c1000000-0000-4000-8000-000000000033","quantity":1,"price":25000,"name":"Charger"}]'::jsonb,
+    p_payment_method := 'oxygen',
+    p_payment_status := 'unpaid',
+    p_user_id := 'c1000000-0000-4000-8000-000000000002',
+    p_expected_total := 25000
+  ) t;
+  IF v_prod_order_id IS NULL THEN
+    RAISE EXCEPTION 'Expected production Oxygen order creation to succeed alongside staging order';
+  END IF;
+
+  -- Explicitly targeting staging via GUC must still reject duplicate staging Oxygen order.
+  PERFORM set_config('baci.oxygen_environment', 'staging', true);
+  BEGIN
+    PERFORM private.create_storefront_order(
+      p_merchant_id := 'c1000000-0000-4000-8000-000000000011',
+      p_customer_email := 'uc-customer@example.test',
+      p_customer_name := 'Ada Lovelace',
+      p_items := '[{"product_id":"c1000000-0000-4000-8000-000000000033","quantity":1,"price":25000,"name":"Charger"}]'::jsonb,
+      p_payment_method := 'oxygen',
+      p_payment_status := 'unpaid',
+      p_user_id := 'c1000000-0000-4000-8000-000000000002',
+      p_expected_total := 25000
+    );
+    RAISE EXCEPTION 'Staging duplicate open Oxygen order must still be rejected in staging environment';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'duplicate_open_oxygen_order' THEN RAISE; END IF;
+  END;
+
+  PERFORM set_config('baci.oxygen_environment', '', true);
+  PERFORM set_config('baci.storefront_order_replay_context','',true);
+  PERFORM set_config('request.jwt.claims','',true);
+  PERFORM set_config('request.jwt.claim.role','',true);
 END $$;
 
 ROLLBACK;

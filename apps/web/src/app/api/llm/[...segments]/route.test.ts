@@ -138,6 +138,28 @@ describe('GET /api/llm/[...segments]', () => {
       expect(getMerchantByIdentifier).toHaveBeenCalledWith('unknown-store');
     });
 
+    it('rejects over-long or repeatedly-encoded platform slug segments before cached merchant lookup', async () => {
+      const { GET } = await import('./route');
+      const overLongSlug = 'a'.repeat(4000);
+      const overEncodedSlug = `${'%25252525'.repeat(5)}store`;
+
+      for (const badSlug of [overLongSlug, overEncodedSlug]) {
+        const response = await GET(
+          new Request('https://usebaci.com/api/llm/bad', {
+            headers: { host: 'usebaci.com' },
+          }),
+          makeParams([badSlug])
+        );
+
+        expect(response.status).toBe(404);
+        expect(response.headers.get('cache-control')).toBe(
+          'no-store, max-age=0, must-revalidate'
+        );
+      }
+
+      expect(getMerchantByIdentifier).not.toHaveBeenCalled();
+    });
+
     it('rejects cross-tenant path slugs on storefront custom-domain and subdomain hosts with no-store 404', async () => {
       const tenantA = {
         ...baseMerchant,

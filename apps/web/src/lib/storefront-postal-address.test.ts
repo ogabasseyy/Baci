@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildLocalBusinessPostalAddress,
   parseBusinessAddress,
   resolveStructuredStoreAddress,
 } from './storefront-postal-address';
@@ -159,5 +160,48 @@ describe('resolveStructuredStoreAddress', () => {
         country: 'NG',
       })
     ).toBeUndefined();
+  });
+});
+
+describe('buildLocalBusinessPostalAddress', () => {
+  it('parses street-only free-form addresses and normalizes country codes', () => {
+    expect(
+      buildLocalBusinessPostalAddress({
+        address: {
+          street: '2 Olaide Tomori St, Ikeja, Lagos, Nigeria',
+        },
+      })
+    ).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '2 Olaide Tomori St',
+      addressLocality: 'Ikeja',
+      addressRegion: 'Lagos',
+      addressCountry: 'NG',
+    });
+  });
+
+  it('falls back to trust profile registered/business addresses when direct address is absent', () => {
+    expect(
+      buildLocalBusinessPostalAddress({
+        registeredAddress: {
+          street: '10 Admiralty Way',
+          city: 'Lekki',
+          state: 'Lagos',
+          postal_code: '105102',
+          country: 'Nigeria',
+        },
+      })
+    ).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '10 Admiralty Way',
+      addressLocality: 'Lekki',
+      addressRegion: 'Lagos',
+      postalCode: '105102',
+      addressCountry: 'NG',
+    });
+  });
+
+  it('returns undefined when no address source is provided', () => {
+    expect(buildLocalBusinessPostalAddress({})).toBeUndefined();
   });
 });

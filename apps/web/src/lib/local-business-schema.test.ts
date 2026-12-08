@@ -1,0 +1,69 @@
+import { describe, expect, it } from 'vitest';
+import { generateLocalBusinessSchema } from './local-business-schema';
+
+describe('generateLocalBusinessSchema', () => {
+  it('builds a Store schema delegating PostalAddress resolution and plain-text descriptions', () => {
+    const schema = generateLocalBusinessSchema({
+      name: 'Ogabassey',
+      description: '<p>Phones &amp; Gadgets</p>',
+      url: 'https://ogabassey.com',
+      logo: 'https://ogabassey.com/logo.png',
+      address: {
+        street: '2 Olaide Tomori St, Ikeja, Lagos, Nigeria',
+      },
+      socialMedia: {
+        instagram: 'https://instagram.com/ogabassey',
+        other: 'https://instagram.com/usebaci',
+      },
+    });
+
+    expect(schema).toMatchObject({
+      '@context': 'https://schema.org',
+      '@type': 'Store',
+      name: 'Ogabassey',
+      description: 'Phones &amp; Gadgets',
+      url: 'https://ogabassey.com',
+      logo: 'https://ogabassey.com/logo.png',
+      image: 'https://ogabassey.com/logo.png',
+      address: {
+        '@type': 'PostalAddress',
+        streetAddress: '2 Olaide Tomori St',
+        addressLocality: 'Ikeja',
+        addressRegion: 'Lagos',
+        addressCountry: 'NG',
+      },
+      sameAs: ['https://instagram.com/ogabassey'],
+    });
+  });
+
+  it('prefers trustProfile contact and registeredAddress values over direct fallbacks', () => {
+    const schema = generateLocalBusinessSchema({
+      name: 'Lagos Gadgets',
+      url: 'https://lagosgadgets.ng',
+      email: 'old@example.com',
+      telephone: '+2340000000',
+      trustProfile: {
+        socialLinks: {},
+        derivedLinks: {},
+        supportEmail: 'support@lagosgadgets.ng',
+        supportPhone: '+2348091112222',
+        registeredAddress: {
+          street: '10 Admiralty Way',
+          city: 'Lekki',
+          state: 'Lagos',
+          country: 'Nigeria',
+        },
+      },
+    });
+
+    expect(schema.email).toBe('support@lagosgadgets.ng');
+    expect(schema.telephone).toBe('+2348091112222');
+    expect(schema.address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '10 Admiralty Way',
+      addressLocality: 'Lekki',
+      addressRegion: 'Lagos',
+      addressCountry: 'NG',
+    });
+  });
+});

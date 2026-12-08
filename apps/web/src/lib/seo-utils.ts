@@ -27,7 +27,6 @@ import {
 } from './collection-page-schema';
 import { generateStorefrontSlug } from './generate-storefront-slug';
 import { generateMetaDescription } from './meta-description';
-import { normalizeCountryCode } from './normalize-country-code';
 import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
 import { getVariantSchemaColor } from './product-schema-color';
 import { isValidMerchantIdentifier } from './product-schema-identifier';
@@ -40,12 +39,7 @@ import { getVariantSchemaSize } from './product-schema-size';
 import { getProductSchemaSpecKeyForPropertyId } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
 import { getVariantSchemaVariesBy } from './product-schema-varies-by';
-import type {
-  Product,
-  ProductSchemaMarkup,
-  ProductVariant,
-  Review,
-} from './products';
+import type { Product, ProductSchemaMarkup, ProductVariant } from './products';
 import { resolveVariantSeoImages } from './resolve-variant-seo-images';
 // Import from sanitize-core to avoid loading jsdom on server components
 import { escapeHtml, stripHtmlTags } from './sanitize-core';
@@ -58,10 +52,6 @@ import {
   buildProductSchemaEntityIdentity,
   tryParseUrl,
 } from './storefront-entity-id';
-import {
-  parseBusinessAddress,
-  resolveStructuredStoreAddress,
-} from './storefront-postal-address';
 import { resolveStorefrontProductCategoryName } from './storefront-product-category-name';
 import { getValidatedProductUrl as getSerializedValidatedProductUrl } from './storefront-product-url-serialization';
 import { isUnsupportedSpecValue } from './storefront-specs/is-unsupported-spec-value';
@@ -961,179 +951,10 @@ export function generateFAQSchema(faqs: FAQItem[]): JsonLdStructuredData {
   };
 }
 
-/**
- * Generates LocalBusiness schema for merchant storefronts
- * All user-controlled string values are sanitized to prevent XSS attacks.
- * @see https://developers.google.com/search/docs/appearance/structured-data/local-business
- */
-export interface LocalBusinessData {
-  name: string;
-  description?: string;
-  url: string;
-  logo?: string;
-  telephone?: string;
-  email?: string;
-  address?: {
-    street?: string;
-    city?: string;
-    state?: string;
-    postalCode?: string;
-    country?: string;
-  };
-  geo?: {
-    latitude: number;
-    longitude: number;
-    // ...
-  };
-  openingHours?: string[]; // e.g., ["Mo-Fr 09:00-17:00", "Sa 10:00-14:00"]
-  priceRange?: string; // e.g., "$$" or "₦₦"
-  socialMedia?: Record<string, string>;
-  rating?: {
-    ratingValue: number;
-    reviewCount: number;
-  };
-  reviews?: Review[];
-  trustProfile?: MerchantTrustProfile;
-}
-
-/**
- * Generates LocalBusiness schema for merchant storefronts.
- * All user-controlled string values are sanitized to prevent XSS attacks.
- * @see https://developers.google.com/search/docs/appearance/structured-data/local-business
- */
-export function generateLocalBusinessSchema(
-  business: LocalBusinessData
-): JsonLdStructuredData {
-  const schema: JsonLdStructuredData = {
-    '@context': 'https://schema.org',
-    '@type': 'Store',
-    name: escapeHtml(business.name),
-    url: escapeHtml(business.url),
-  };
-
-  if (business.description) {
-    // Keep JSON-LD description values as plain text (stripped of HTML tags).
-    // safeJsonLdStringify handles script-context escaping without emitting &amp;.
-    const cleanDescription = stripHtmlTags(business.description).trim();
-    if (cleanDescription) {
-      schema.description = cleanDescription;
-    }
-  }
-
-  if (business.logo) {
-    const safeLogo = escapeHtml(business.logo);
-    schema.logo = safeLogo;
-    schema.image = safeLogo;
-  }
-
-  const telephone = business.trustProfile?.supportPhone || business.telephone;
-  if (telephone) {
-    schema.telephone = escapeHtml(telephone);
-  }
-
-  const email = business.trustProfile?.supportEmail || business.email;
-  if (email) {
-    schema.email = escapeHtml(email);
-  }
-
-  const resolvedAddress = business.address
-    ? !business.address.city &&
-      !business.address.state &&
-      !business.address.postalCode &&
-      business.address.street
-      ? (parseBusinessAddress(
-          business.address.street,
-          business.address.country
-        ) ?? business.address)
-      : business.address
-    : resolveStructuredStoreAddress({
-        registeredAddress: business.trustProfile?.registeredAddress,
-        businessAddress: business.trustProfile?.businessAddress,
-      });
-
-  if (resolvedAddress) {
-    const normalizedCountry =
-      normalizeCountryCode(resolvedAddress.country) ||
-      resolvedAddress.country?.trim() ||
-      'NG';
-    schema.address = {
-      '@type': 'PostalAddress',
-      ...(resolvedAddress.street && {
-        streetAddress: escapeHtml(resolvedAddress.street),
-      }),
-      ...(resolvedAddress.city && {
-        addressLocality: escapeHtml(resolvedAddress.city),
-      }),
-      ...(resolvedAddress.state && {
-        addressRegion: escapeHtml(resolvedAddress.state),
-      }),
-      ...(resolvedAddress.postalCode && {
-        postalCode: escapeHtml(resolvedAddress.postalCode),
-      }),
-      addressCountry: escapeHtml(normalizedCountry),
-    };
-  }
-
-  if (business.geo) {
-    schema.geo = {
-      '@type': 'GeoCoordinates',
-      latitude: business.geo.latitude,
-      longitude: business.geo.longitude,
-    };
-  }
-
-  if (business.openingHours) {
-    schema.openingHours = business.openingHours.map((h) => escapeHtml(h));
-  }
-
-  if (business.priceRange) {
-    schema.priceRange = escapeHtml(business.priceRange);
-  }
-
-  if (business.socialMedia) {
-    const sameAs = filterBrandMatchedSocialProfiles(
-      business.name,
-      Object.values(business.socialMedia).filter(Boolean)
-    ).map((url) => escapeHtml(url));
-    if (sameAs.length > 0) {
-      schema.sameAs = sameAs;
-    }
-  }
-
-  const aggregateRating = buildVerifiedMerchantAggregateRating(
-    business.rating,
-    business.trustProfile
-  );
-  if (aggregateRating) {
-    schema.aggregateRating = aggregateRating;
-  }
-
-  // Add Reviews if provided
-  if (business.reviews && business.reviews.length > 0) {
-    // Sort reviews: 5 stars, then 4 stars, etc. (Descending order)
-    const sortedReviews = [...business.reviews].sort(
-      (a, b) => b.reviewRating - a.reviewRating
-    );
-
-    schema.review = sortedReviews.map((review) => ({
-      '@type': 'Review',
-      author: {
-        '@type': 'Person',
-        name: escapeHtml(review.author),
-      },
-      datePublished: escapeHtml(review.datePublished),
-      reviewBody: escapeHtml(review.reviewBody),
-      reviewRating: {
-        '@type': 'Rating',
-        ratingValue: review.reviewRating,
-        bestRating: '5',
-        worstRating: '1',
-      },
-    }));
-  }
-
-  return schema;
-}
+export {
+  generateLocalBusinessSchema,
+  type LocalBusinessData,
+} from './local-business-schema';
 
 /**
  * Ellipsis string and length for meta description truncation

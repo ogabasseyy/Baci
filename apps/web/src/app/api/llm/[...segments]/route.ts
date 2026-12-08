@@ -148,6 +148,9 @@ async function handleLlmRequest(
   }
 
   const slug = segments[0];
+  if (!evaluateStorefrontSlugSafety(slug).safe) {
+    return noStoreNotFound();
+  }
   const hostname = getAgentRequestHostname(request);
   const origin = buildCanonicalLlmOrigin(request, hostname);
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'usebaci.com';

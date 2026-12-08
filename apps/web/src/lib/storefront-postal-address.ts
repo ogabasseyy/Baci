@@ -1,5 +1,6 @@
 import type { RegisteredAddress } from '@baci/shared';
 import { normalizeCountryCode } from './normalize-country-code';
+import { escapeHtml } from './sanitize-core';
 
 export interface StructuredPostalAddress {
   street?: string;
@@ -235,4 +236,54 @@ export function resolveStructuredStoreAddress(input: {
   }
 
   return parseBusinessAddress(input.businessAddress, input.country);
+}
+
+/**
+ * Resolves a merchant address (explicit structured input, single-line street
+ * string fallback, or trust profile registered/business address) into a
+ * sanitized Schema.org `PostalAddress` object.
+ */
+export function buildLocalBusinessPostalAddress(input: {
+  address?: StructuredPostalAddress;
+  registeredAddress?: RegisteredAddress | null;
+  businessAddress?: string | null;
+}): Record<string, string> | undefined {
+  const resolvedAddress = input.address
+    ? !input.address.city &&
+      !input.address.state &&
+      !input.address.postalCode &&
+      input.address.street
+      ? (parseBusinessAddress(input.address.street, input.address.country) ??
+        input.address)
+      : input.address
+    : resolveStructuredStoreAddress({
+        registeredAddress: input.registeredAddress,
+        businessAddress: input.businessAddress,
+      });
+
+  if (!resolvedAddress) {
+    return undefined;
+  }
+
+  const normalizedCountry =
+    normalizeCountryCode(resolvedAddress.country) ||
+    resolvedAddress.country?.trim() ||
+    'NG';
+
+  return {
+    '@type': 'PostalAddress',
+    ...(resolvedAddress.street && {
+      streetAddress: escapeHtml(resolvedAddress.street),
+    }),
+    ...(resolvedAddress.city && {
+      addressLocality: escapeHtml(resolvedAddress.city),
+    }),
+    ...(resolvedAddress.state && {
+      addressRegion: escapeHtml(resolvedAddress.state),
+    }),
+    ...(resolvedAddress.postalCode && {
+      postalCode: escapeHtml(resolvedAddress.postalCode),
+    }),
+    addressCountry: escapeHtml(normalizedCountry),
+  };
 }

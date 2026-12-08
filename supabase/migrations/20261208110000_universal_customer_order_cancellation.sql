@@ -775,6 +775,7 @@ DECLARE
   v_outcome text;
   v_error text;
   v_reconcile_required boolean := false;
+  v_filter_order_id uuid;
 BEGIN
   IF (SELECT auth.uid()) IS NULL OR p_environment NOT IN ('staging', 'production')
      OR NOT EXISTS (
@@ -788,6 +789,14 @@ BEGIN
   END IF;
 
   IF p_operation = 'claim' THEN
+    IF NULLIF(pg_catalog.btrim(COALESCE(p_payload->>'orderId', '')), '') IS NOT NULL THEN
+      BEGIN
+        v_filter_order_id := pg_catalog.btrim(p_payload->>'orderId')::uuid;
+      EXCEPTION WHEN invalid_text_representation THEN
+        RETURN NULL;
+      END;
+    END IF;
+
     UPDATE oxygen_private.booking_cancellation_jobs j
        SET status = 'completed',
            claim_key = NULL,
@@ -927,6 +936,7 @@ BEGIN
        AND b.enabled
        AND b.environment = p_environment
        AND w.environment = p_environment
+       AND (v_filter_order_id IS NULL OR w.order_id = v_filter_order_id)
        AND j.status = 'pending'
        AND j.attempts < 12
        AND j.next_retry_at <= pg_catalog.now()
@@ -1740,6 +1750,49 @@ ALTER FUNCTION public.cancel_storefront_order_as_guest(uuid, text, text) OWNER T
 REVOKE ALL ON FUNCTION public.cancel_storefront_order_as_guest(uuid, text, text)
   FROM PUBLIC, authenticated, service_role, postgres;
 GRANT EXECUTE ON FUNCTION public.cancel_storefront_order_as_guest(uuid, text, text)
+  TO anon, authenticated;
+
+-- Token-gated read probe used by POST /api/storefront/orders/[id]/cancel
+-- after cancel_storefront_order_as_guest commits so guest booked/approval
+-- Oxygen cancellations immediately invoke the worker release path instead
+-- of waiting exclusively for the background cron interval.
+CREATE OR REPLACE FUNCTION public.guest_order_has_pending_oxygen_release(
+  p_order_id uuid,
+  p_tracking_token text
+)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.orders o
+    JOIN public.customers c
+      ON c.id = o.customer_id
+     AND c.merchant_id = o.merchant_id
+    JOIN public.oxygen_workflows w
+      ON w.order_id = o.id
+     AND w.merchant_id = o.merchant_id
+    JOIN oxygen_private.booking_cancellation_jobs j
+      ON j.workflow_id = w.id
+     AND j.order_id = o.id
+    WHERE o.id = p_order_id
+      AND NULLIF(pg_catalog.btrim(p_tracking_token), '') IS NOT NULL
+      AND o.tracking_token = p_tracking_token
+      AND c.user_id IS NULL
+      AND o.payment_method = 'oxygen'
+      AND o.cancelled_at IS NOT NULL
+      AND j.status = 'pending'
+      AND w.stage IN ('booked', 'approval_required')
+  );
+$$;
+
+ALTER FUNCTION public.guest_order_has_pending_oxygen_release(uuid, text) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.guest_order_has_pending_oxygen_release(uuid, text)
+  FROM PUBLIC, authenticated, service_role, postgres;
+GRANT EXECUTE ON FUNCTION public.guest_order_has_pending_oxygen_release(uuid, text)
   TO anon, authenticated;
 
 -- Detect any open pre-shipment unpaid Oxygen checkout order owned by the signed-in

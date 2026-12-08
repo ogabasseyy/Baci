@@ -112,9 +112,24 @@ describe('Oxygen callback reconciliation cron', () => {
       p_partner: 'partner',
       p_payload: {},
     });
+    expect(mocks.bookingCancel).toHaveBeenCalledTimes(1);
     expect(mocks.reconcile).toHaveBeenCalledTimes(1);
-    const [actualWorker, actualProvider, partner, actualHosts, check, filter] =
-      mocks.reconcile.mock.calls[0];
+    expect(mocks.bookingCancel.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.reconcile.mock.invocationCallOrder[0]
+    );
+    const [bookingCancelOptions] = mocks.bookingCancel.mock.calls[0];
+    const [
+      actualWorker,
+      actualProvider,
+      partner,
+      actualHosts,
+      check,
+      filter,
+      reconcileOptions,
+    ] = mocks.reconcile.mock.calls[0];
+    expect(reconcileOptions.deadlineMs - bookingCancelOptions.deadlineMs).toBe(
+      180_000
+    );
     expect([
       actualWorker,
       actualProvider,
@@ -133,12 +148,59 @@ describe('Oxygen callback reconciliation cron', () => {
     await expect(check('workflow', 'callback', 'retry')).rejects.toThrow();
   });
 
-  it('returns failure for an unsuccessful drain without leaking errors', async () => {
+  it('returns failure for an unsuccessful drain without leaking errors while still running booking cancellation first', async () => {
     mocks.connect.mockReturnValue({ worker: vi.fn().mockResolvedValue({}) });
     mocks.reconcile.mockRejectedValue(new Error('private'));
     const response = await GET(request('Bearer secret'));
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain('private');
+    expect(mocks.bookingCancel).toHaveBeenCalledTimes(1);
+    expect(mocks.bookingCancel.mock.invocationCallOrder[0]).toBeLessThan(
+      mocks.reconcile.mock.invocationCallOrder[0]
+    );
+  });
+
+  it('continues callback reconciliation even when booking cancellation throws and still returns 503', async () => {
+    const worker = {
+      rpc: vi.fn().mockResolvedValue({
+        error: null,
+        data: { pendingCount: 0, capped: false, oldestAgeSeconds: null },
+      }),
+    };
+    mocks.connect.mockReturnValue({
+      worker: vi.fn().mockResolvedValue(worker),
+      provider: {},
+      hosts: new Set(),
+      partnerReference: 'partner',
+      reconcilePaymentCallback: vi.fn(),
+    });
+    mocks.bookingCancel.mockRejectedValueOnce(new Error('sensitive-db-msg'));
+    const response = await GET(request('Bearer secret'));
+    expect(response.status).toBe(503);
+    expect(await response.text()).not.toContain('sensitive-db-msg');
+    expect(mocks.reconcile).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs booking cancellation standalone when only OXYGEN_BOOKING_CANCELLATION_DRAIN_ENABLED is true', async () => {
+    vi.stubEnv('OXYGEN_CALLBACK_DRAIN_ENABLED', 'false');
+    vi.stubEnv('OXYGEN_BOOKING_CANCELLATION_DRAIN_ENABLED', 'true');
+    const worker = { rpc: vi.fn() };
+    mocks.connect.mockReturnValue({
+      worker: vi.fn().mockResolvedValue(worker),
+      provider: { environment: 'production' },
+      hosts: new Set(['example.test']),
+      partnerReference: 'partner',
+      reconcilePaymentCallback: vi.fn(),
+    });
+    mocks.bookingCancel.mockResolvedValueOnce({ completed: 1, failed: 0 });
+    const response = await GET(request('Bearer secret'));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      enabled: true,
+      bookingCancellation: { completed: 1, failed: 0 },
+    });
+    expect(mocks.bookingCancel).toHaveBeenCalledTimes(1);
+    expect(mocks.reconcile).not.toHaveBeenCalled();
   });
 
   it('signals an aged callback backlog to the scheduler without exposing callback data', async () => {

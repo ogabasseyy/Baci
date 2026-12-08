@@ -4,6 +4,7 @@ import { logger } from '@/lib/logger';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { storefrontOrderCancellationSchema } from '@/schemas/storefront-order-cancellation';
+import { cancelGuestOxygenBookingAfterOrderCancel } from './cancel-guest-oxygen-booking-after-order-cancel';
 
 const orderIdSchema = z.uuid();
 const guestCancelSchema = storefrontOrderCancellationSchema.extend({
@@ -115,6 +116,12 @@ export async function POST(
   }
 
   const didCancel = data === true;
+
+  await cancelGuestOxygenBookingAfterOrderCancel(
+    supabase,
+    id,
+    parsed.data.tracking_token
+  );
 
   return NextResponse.json({ success: true, cancelled: didCancel });
 }

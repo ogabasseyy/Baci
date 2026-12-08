@@ -153,4 +153,31 @@ describe('runOxygenBookingCancellationBackground', () => {
       },
     });
   });
+
+  it('scopes claim to a specific orderId with a single iteration when requested', async () => {
+    const rpc = vi.fn().mockResolvedValueOnce(result(null));
+    const call = vi.fn();
+
+    const summary = await runOxygenBookingCancellationBackground({
+      worker: { rpc },
+      provider: { call },
+      partner: 'partner',
+      environment: 'production',
+      hosts: new Set(),
+      deadlineMs: Date.now() + 90_000,
+      orderId,
+    });
+
+    expect(summary).toEqual({ completed: 0, failed: 0 });
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      'oxygen_booking_cancellation_background',
+      {
+        p_operation: 'claim',
+        p_partner: 'partner',
+        p_environment: 'production',
+        p_payload: { orderId },
+      }
+    );
+    expect(call).not.toHaveBeenCalled();
+  });
 });

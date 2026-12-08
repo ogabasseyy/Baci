@@ -108,7 +108,11 @@ export async function GET(request: Request) {
   const task = new URL(request.url).searchParams.get('task');
   if (task === REFRESH_BANKS_TASK) return refreshBankCache();
   if (task === ENSURE_BANKS_TASK) return refreshBankCache(true);
-  if (process.env.OXYGEN_CALLBACK_DRAIN_ENABLED !== 'true') {
+  const callbacksEnabled = process.env.OXYGEN_CALLBACK_DRAIN_ENABLED === 'true';
+  const bookingCancellationEnabled =
+    callbacksEnabled ||
+    process.env.OXYGEN_BOOKING_CANCELLATION_DRAIN_ENABLED === 'true';
+  if (!callbacksEnabled && !bookingCancellationEnabled) {
     return Response.json({ enabled: false }, { headers });
   }
 
@@ -116,6 +120,33 @@ export async function GET(request: Request) {
     const connection = connectOxygenRuntime();
     if (!connection) throw new Error('Runtime unavailable');
     const worker = await connection.worker();
+    let bookingCancellation: { completed: number; failed: number } | undefined;
+    let bookingCancellationFailed = false;
+    if (bookingCancellationEnabled) {
+      try {
+        // Reserve callback headroom so booking-cancellation retries cannot starve callbacks or vice versa.
+        bookingCancellation = await runOxygenBookingCancellationBackground({
+          worker,
+          provider: connection.provider,
+          partner: connection.partnerReference,
+          environment:
+            connection.environment ?? connection.provider?.environment,
+          hosts: connection.hosts,
+          deadlineMs: callbacksEnabled ? deadlineMs - 180_000 : deadlineMs,
+        });
+      } catch {
+        bookingCancellationFailed = true;
+      }
+    }
+    if (!callbacksEnabled) {
+      if (bookingCancellationFailed) {
+        return Response.json(
+          { error: 'Booking cancellation drain unavailable' },
+          { status: 503, headers }
+        );
+      }
+      return Response.json({ enabled: true, bookingCancellation }, { headers });
+    }
     await reconcileOxygenCallbacks(
       worker,
       connection.provider,
@@ -132,14 +163,12 @@ export async function GET(request: Request) {
       undefined,
       { deadlineMs }
     );
-    await runOxygenBookingCancellationBackground({
-      worker,
-      provider: connection.provider,
-      partner: connection.partnerReference,
-      environment: connection.environment ?? connection.provider?.environment,
-      hosts: connection.hosts,
-      deadlineMs,
-    });
+    if (bookingCancellationFailed) {
+      return Response.json(
+        { error: 'Callback drain unavailable' },
+        { status: 503, headers }
+      );
+    }
     const backlog = await readOxygenCallbackBacklog(
       worker,
       connection.partnerReference

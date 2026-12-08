@@ -756,4 +756,77 @@ BEGIN
   PERFORM set_config('request.jwt.claim.role','',true);
 END $$;
 
+-- 6. Guest tracking-token pending release probe + orderId-scoped worker claim.
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+INSERT INTO public.customers(id, merchant_id, user_id, first_name, last_name, email)
+VALUES ('c1000000-0000-4000-8000-000000000023','c1000000-0000-4000-8000-000000000011',NULL,'Guest','Oxygen','uc-guest-oxy@example.test');
+
+INSERT INTO public.orders(id, merchant_id, customer_id, customer_email, order_number, total, amount_paid, currency, payment_status, payment_method, shipping_status, tracking_token)
+VALUES
+  ('c1000000-0000-4000-8000-000000000116','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000023','uc-guest-oxy@example.test','UC-OXY-GUEST-1',100000,0,'NGN','unpaid','oxygen','pending','uc-tok-116'),
+  ('c1000000-0000-4000-8000-000000000117','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000023','uc-guest-oxy@example.test','UC-OXY-GUEST-2',100000,0,'NGN','unpaid','oxygen','pending','uc-tok-117');
+
+INSERT INTO public.oxygen_workflows(id, order_id, merchant_id, customer_id, created_channel, environment, stage, version)
+VALUES
+  ('c1000000-0000-4000-8000-000000000316','c1000000-0000-4000-8000-000000000116','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000023','web','production','booked',1),
+  ('c1000000-0000-4000-8000-000000000317','c1000000-0000-4000-8000-000000000117','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000023','web','production','approval_required',1);
+
+INSERT INTO oxygen_private.provider_states(workflow_id, state)
+VALUES
+  ('c1000000-0000-4000-8000-000000000316','{"bookingReference":"c1000000-0000-4000-8000-000000000916","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000916","product_amount":100000}}'::jsonb),
+  ('c1000000-0000-4000-8000-000000000317','{"bookingReference":"c1000000-0000-4000-8000-000000000917","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000917","product_amount":100000}}'::jsonb);
+
+SET LOCAL ROLE anon;
+DO $$
+BEGIN
+  IF public.guest_order_has_pending_oxygen_release('c1000000-0000-4000-8000-000000000116','uc-tok-116') THEN
+    RAISE EXCEPTION 'Uncancelled guest Oxygen order 0116 must report false before cancellation';
+  END IF;
+  IF NOT public.cancel_storefront_order_as_guest('c1000000-0000-4000-8000-000000000116','uc-tok-116','Guest switched lane') THEN
+    RAISE EXCEPTION 'Guest cancel 0116 returned false';
+  END IF;
+  IF NOT public.cancel_storefront_order_as_guest('c1000000-0000-4000-8000-000000000117','uc-tok-117','Guest switched lane 2') THEN
+    RAISE EXCEPTION 'Guest cancel 0117 returned false';
+  END IF;
+  IF NOT public.guest_order_has_pending_oxygen_release('c1000000-0000-4000-8000-000000000116','uc-tok-116') THEN
+    RAISE EXCEPTION 'Cancelled booked guest Oxygen order 0116 must report pending release';
+  END IF;
+  IF public.guest_order_has_pending_oxygen_release('c1000000-0000-4000-8000-000000000116','wrong-token') THEN
+    RAISE EXCEPTION 'Wrong tracking token must fail closed to false';
+  END IF;
+  IF public.guest_order_has_pending_oxygen_release('c1000000-0000-4000-8000-000000000116','') THEN
+    RAISE EXCEPTION 'Empty tracking token must fail closed to false';
+  END IF;
+END $$;
+RESET ROLE;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+DO $$
+DECLARE
+  v_claim jsonb;
+BEGIN
+  IF public.oxygen_booking_cancellation_background('claim','uc-partner','production','{"orderId":"not-a-uuid"}'::jsonb) IS NOT NULL THEN
+    RAISE EXCEPTION 'Invalid orderId filter must fail closed to NULL';
+  END IF;
+  v_claim := public.oxygen_booking_cancellation_background('claim','uc-partner','production',jsonb_build_object('orderId','c1000000-0000-4000-8000-000000000117'));
+  IF v_claim IS NULL OR (v_claim->>'orderId')::uuid <> 'c1000000-0000-4000-8000-000000000117' THEN
+    RAISE EXCEPTION 'Expected orderId-scoped claim on 0117, got %', v_claim;
+  END IF;
+  PERFORM public.oxygen_booking_cancellation_background('finish','uc-partner','production',jsonb_build_object('workflowId',v_claim->>'workflowId','outcome','completed'));
+END $$;
+RESET ROLE;
+
+SET LOCAL ROLE anon;
+DO $$
+BEGIN
+  IF public.guest_order_has_pending_oxygen_release('c1000000-0000-4000-8000-000000000117','uc-tok-117') THEN
+    RAISE EXCEPTION 'Completed release for 0117 must no longer report pending';
+  END IF;
+  IF NOT public.guest_order_has_pending_oxygen_release('c1000000-0000-4000-8000-000000000116','uc-tok-116') THEN
+    RAISE EXCEPTION 'Unclaimed order 0116 must remain pending when worker scoped to 0117';
+  END IF;
+END $$;
+RESET ROLE;
+
 ROLLBACK;

@@ -30,6 +30,7 @@ type Options = {
   environment: 'staging' | 'production';
   hosts: ReadonlySet<string>;
   deadlineMs: number;
+  orderId?: string;
 };
 
 async function queueRpc(
@@ -128,10 +129,14 @@ export async function runOxygenBookingCancellationBackground(
   options: Options
 ): Promise<{ completed: number; failed: number }> {
   const hasTime = () => options.deadlineMs - Date.now() >= 45_000;
+  const maxClaims = options.orderId ? 1 : 2;
+  const claimPayload = options.orderId ? { orderId: options.orderId } : {};
   let completed = 0;
   let failed = 0;
-  for (let count = 0; count < 2 && hasTime(); count++) {
-    const item = claimSchema.nullable().parse(await queueRpc(options, 'claim'));
+  for (let count = 0; count < maxClaims && hasTime(); count++) {
+    const item = claimSchema
+      .nullable()
+      .parse(await queueRpc(options, 'claim', claimPayload));
     if (!item) break;
     if (await releaseBooking(options, item)) {
       completed++;

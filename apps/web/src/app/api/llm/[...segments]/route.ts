@@ -38,7 +38,8 @@ import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 
 function notFound() {
   return notFoundMarkdownResponse(
-    '# Not Found\n\nThe requested page could not be found.\n'
+    '# Not Found\n\nThe requested page could not be found.\n',
+    { noStore: true }
   );
 }
 

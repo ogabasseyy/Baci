@@ -116,11 +116,38 @@ function resolveStorefrontRouteIdentifierContext({
   return { identifier: hostname, kind: 'custom-domain' };
 }
 
+function extractValidPort(host: string): string {
+  let afterHost: string;
+  if (host.startsWith('[')) {
+    const closingBracketIndex = host.indexOf(']');
+    if (closingBracketIndex === -1) {
+      return '';
+    }
+    afterHost = host.slice(closingBracketIndex + 1);
+  } else {
+    afterHost = host.slice(stripPort(host).length);
+  }
+
+  if (!afterHost.startsWith(':')) {
+    return '';
+  }
+
+  const rawPort = afterHost.slice(1);
+  if (!/^\d{1,5}$/.test(rawPort)) {
+    return '';
+  }
+
+  const portNumber = Number.parseInt(rawPort, 10);
+  return portNumber >= 1 && portNumber <= 65535 ? String(portNumber) : '';
+}
+
 export function buildRequestBaseUrl(request: Request): string {
   const host = getRequestHost(request);
   const hostname = stripPort(host);
+  const validPort = extractValidPort(host);
+  const authority = validPort ? `${hostname}:${validPort}` : hostname;
   const isLocal =
     isLocalhostIdentifier(hostname) || hostname.endsWith(LOCALHOST_SUFFIX);
   const protocol = isLocal ? new URL(request.url).protocol : 'https:';
-  return `${protocol}//${host}`;
+  return `${protocol}//${authority}`;
 }

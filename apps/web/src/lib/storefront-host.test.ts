@@ -47,6 +47,56 @@ describe('storefront host helpers', () => {
     ).toBe('http://localhost:3000');
   });
 
+  it('keeps valid ports (1-65535) and strips malformed or out-of-range ports in buildRequestBaseUrl', () => {
+    expect(
+      buildRequestBaseUrl(
+        new Request('https://ogabassey.com/openapi.json', {
+          headers: { host: 'ogabassey.com:8443' },
+        })
+      )
+    ).toBe('https://ogabassey.com:8443');
+
+    expect(
+      buildRequestBaseUrl(
+        new Request('https://ogabassey.com/openapi.json', {
+          headers: { host: 'ogabassey.com:99999' },
+        })
+      )
+    ).toBe('https://ogabassey.com');
+
+    expect(
+      buildRequestBaseUrl(
+        new Request('https://ogabassey.com/openapi.json', {
+          headers: { host: 'ogabassey.com:abc' },
+        })
+      )
+    ).toBe('https://ogabassey.com');
+
+    expect(
+      buildRequestBaseUrl(
+        new Request('https://ogabassey.com/openapi.json', {
+          headers: { host: 'ogabassey.com:0' },
+        })
+      )
+    ).toBe('https://ogabassey.com');
+
+    expect(
+      buildRequestBaseUrl(
+        new Request('http://[::1]:3000/openapi.json', {
+          headers: { host: '[::1]:3000' },
+        })
+      )
+    ).toBe('http://[::1]:3000');
+
+    expect(
+      buildRequestBaseUrl(
+        new Request('http://[::1]/openapi.json', {
+          headers: { host: '[::1]:99999' },
+        })
+      )
+    ).toBe('http://[::1]');
+  });
+
   it('strips ports from bracketed IPv6 and regular hosts', () => {
     expect(stripPort('[::1]:3000')).toBe('[::1]');
     expect(stripPort('[::1]')).toBe('[::1]');

@@ -29,13 +29,14 @@ import { CategoryPageCrawlSummary } from './category-page-crawl-summary';
 import { CategoryPageDeferredCompareLinks } from './category-page-deferred-compare-links';
 import { loadGraphicsHubLinks } from './category-page-graphics-hub-links';
 import { CategoryPageMerchantShell } from './category-page-merchant-shell';
-import { resolveCategoryPageProductGroups } from './category-page-product-groups';
 import {
-  renderMissingCategoryPageContent,
-  renderStaticCategoryQueryHeadTags,
-  shouldUseStaticCategoryPaginationSoftNotFound,
-  usesSearchParamsFreeCategoryMetadata,
-} from './category-static-query-noindex';
+  isCategoryUnavailable,
+  resolveCategoryPaginationMetrics,
+  resolveMissingCategoryPageOutcome,
+  shouldRenderStaticPprMissingCategory,
+} from './category-page-missing-state';
+import { resolveCategoryPageProductGroups } from './category-page-product-groups';
+import { renderStaticCategoryQueryHeadTags } from './category-static-query-noindex';
 import { loadCategoryHubContent } from './load-category-hub-content';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
 
@@ -79,23 +80,17 @@ export async function CategoryPageContent({
   }
 
   const currentPage = parseStorefrontPageParam(page);
-
-  // Tied directly to `usesSearchParamsFreeCategoryMetadata(slug)`: only
-  // searchParams-free static PPR listing routes keep the hoisted-`noindex`
-  // soft-not-found UI after headers flush; dynamic routes and curated hubs
-  // return a true HTTP 404 via `notFound()`.
-  const useStaticPprPaginationSoftNotFound =
-    shouldUseStaticCategoryPaginationSoftNotFound(slug, {
-      enabled: emitStaticQuerySeoTags,
-      hasSearchParamsFreeMetadata: usesSearchParamsFreeCategoryMetadata(slug),
-      trustedGraphics,
-    });
+  const useStaticPprSoftNotFound = shouldRenderStaticPprMissingCategory({
+    emitStaticQuerySeoTags,
+    slug,
+    trustedGraphics,
+  });
 
   if (!currentPage) {
-    if (useStaticPprPaginationSoftNotFound) {
-      return renderMissingCategoryPageContent(slug, true);
-    }
-    notFound();
+    return resolveMissingCategoryPageOutcome({
+      slug,
+      useStaticPprSoftNotFound,
+    });
   }
 
   const productOffset = (currentPage - 1) * STOREFRONT_PRODUCTS_PER_PAGE;
@@ -111,29 +106,11 @@ export async function CategoryPageContent({
       trustedHubSlug: typeof graphicsHub === 'string' ? graphicsHub : undefined,
     });
 
-  // `resolveCategoryPageMetadata` and `loadGamingGraphicsHub` both reject
-  // inactive or unknown empty categories in `generateMetadata` before headers
-  // flush so normal requests return a true HTTP 404. If a static PPR shell
-  // already flushed headers before Suspense reaches this check, render the
-  // hoisted `noindex, follow` soft-not-found UI instead of throwing after flush.
-  if (!data.isCollection && data.isInactiveCategory) {
-    if (useStaticPprPaginationSoftNotFound) {
-      return renderMissingCategoryPageContent(slug, true);
-    }
-    notFound();
-  }
-
-  if (
-    !data.isCollection &&
-    !data.category?.id &&
-    data.products.length === 0 &&
-    !data.productsQueryFailed &&
-    !data.categoryQueryFailed
-  ) {
-    if (useStaticPprPaginationSoftNotFound) {
-      return renderMissingCategoryPageContent(slug, true);
-    }
-    notFound();
+  if (isCategoryUnavailable(data)) {
+    return resolveMissingCategoryPageOutcome({
+      slug,
+      useStaticPprSoftNotFound,
+    });
   }
 
   const { guidePosts, brandAuthorityEntries, hubProducts, compareProducts } =
@@ -146,22 +123,21 @@ export async function CategoryPageContent({
     });
 
   const productSlots = getCategoryPageProductSlots(data);
-  const computedTotalPages = Math.max(
-    1,
-    Math.ceil(
-      (data.productCount ?? productSlots.length) / STOREFRONT_PRODUCTS_PER_PAGE
-    )
-  );
-  const totalPages = data.productIdsQueryFailed
-    ? Math.max(computedTotalPages, currentPage)
-    : computedTotalPages;
-  const pageStartIndex = data.productsArePrePaginated ? 0 : productOffset;
+  const { pageStartIndex, isOutOfRange } = resolveCategoryPaginationMetrics({
+    currentPage,
+    perPage: STOREFRONT_PRODUCTS_PER_PAGE,
+    productCount: data.productCount,
+    productIdsQueryFailed: data.productIdsQueryFailed,
+    productOffset,
+    productsArePrePaginated: data.productsArePrePaginated,
+    productSlotCount: productSlots.length,
+  });
 
-  if (!data.productIdsQueryFailed && currentPage > totalPages) {
-    if (useStaticPprPaginationSoftNotFound) {
-      return renderMissingCategoryPageContent(slug, true);
-    }
-    notFound();
+  if (isOutOfRange) {
+    return resolveMissingCategoryPageOutcome({
+      slug,
+      useStaticPprSoftNotFound,
+    });
   }
 
   const categoryName = resolveCategoryPageName(data, category);

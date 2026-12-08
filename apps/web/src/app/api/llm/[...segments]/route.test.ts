@@ -96,10 +96,19 @@ describe('GET /api/llm/[...segments]', () => {
         })
     );
     notFoundMarkdownResponse.mockImplementation(
-      (body: string) =>
+      (body: string, options?: { noStore?: boolean }) =>
         new Response(body, {
           status: 404,
-          headers: { 'content-type': 'text/markdown; charset=utf-8' },
+          headers: {
+            'content-type': 'text/markdown; charset=utf-8',
+            ...(options?.noStore
+              ? {
+                  'cache-control': 'no-store, max-age=0, must-revalidate',
+                  'cdn-cache-control': 'no-store',
+                  'vercel-cdn-cache-control': 'no-store',
+                }
+              : {}),
+          },
         })
     );
     unavailableMarkdownResponse.mockImplementation(
@@ -136,6 +145,13 @@ describe('GET /api/llm/[...segments]', () => {
       );
 
       expect(response.status).toBe(404);
+      expect(response.headers.get('cache-control')).toBe(
+        'no-store, max-age=0, must-revalidate'
+      );
+      expect(notFoundMarkdownResponse).toHaveBeenCalledWith(
+        expect.any(String),
+        { noStore: true }
+      );
       expect(getMerchantByIdentifier).toHaveBeenCalledWith('unknown-store');
     });
 

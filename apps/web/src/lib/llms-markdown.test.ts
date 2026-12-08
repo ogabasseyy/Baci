@@ -30,12 +30,26 @@ describe('markdown failure responses', () => {
     expect(response.headers.get('Vary')).toBe('Accept');
   });
 
-  it('keeps noindex and Vary: Accept on a genuine 404 (not a retryable failure)', () => {
+  it('keeps noindex and Vary: Accept on a genuine 404 and supports noStore for dynamic LLM routes', () => {
     const response = notFoundMarkdownResponse('# Not Found\n');
 
     expect(response.status).toBe(404);
     expect(response.headers.get('X-Robots-Tag')).toMatch(/noindex/i);
     expect(response.headers.get('Vary')).toBe('Accept');
+
+    const noStoreResponse = notFoundMarkdownResponse('# Not Found\n', {
+      noStore: true,
+    });
+    expect(noStoreResponse.status).toBe(404);
+    expect(noStoreResponse.headers.get('Cache-Control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(noStoreResponse.headers.get('CDN-Cache-Control')).toBe('no-store');
+    expect(noStoreResponse.headers.get('Vercel-CDN-Cache-Control')).toBe(
+      'no-store'
+    );
+    expect(noStoreResponse.headers.get('X-Robots-Tag')).toMatch(/noindex/i);
+    expect(noStoreResponse.headers.get('Vary')).toBe('Accept');
   });
 
   it('emits Vary: Accept on successful markdown responses and supports noStore for tenant mirrors', () => {

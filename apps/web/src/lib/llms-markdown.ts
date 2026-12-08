@@ -28,12 +28,19 @@ export function markdownResponse(
   return createMarkdownResponse(body, options);
 }
 
-export function notFoundMarkdownResponse(message: string): Response {
+export function notFoundMarkdownResponse(
+  message: string,
+  options?: { noStore?: boolean }
+): Response {
+  const cacheHeaders = options?.noStore
+    ? AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS
+    : { 'Cache-Control': 'public, max-age=60, s-maxage=60' };
+
   return new Response(message, {
     status: 404,
     headers: {
       'Content-Type': 'text/markdown; charset=utf-8',
-      'Cache-Control': 'public, max-age=60, s-maxage=60',
+      ...cacheHeaders,
       Vary: 'Accept',
       'X-Robots-Tag': 'noindex, noarchive',
     },

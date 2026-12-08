@@ -1,4 +1,5 @@
 import { escapeHtmlText } from '@/lib/sanitize';
+import { SANTA_EMAIL_HEAD_STYLES } from './santa-2026-styles';
 import {
   DEFAULT_SANTA_EMAIL_ASSETS_BASE_URL,
   renderEyebrowPillHtml,
@@ -90,14 +91,14 @@ export function resolveBrandConfig(options: SantaBrandOptions = {}) {
 }
 
 function renderFallbackHighlights(highlights: string[]): string {
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFBF3" style="margin: 0 0 22px 0; background-color: #FFFBF3; border: 2px dashed #1F1210; border-radius: 14px;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFBF3" class="dm-ticket" style="margin: 0 0 22px 0; background-color: #FFFBF3; border: 2px dashed #1F1210; border-radius: 14px;">
     <tr>
-      <td style="padding: 16px 20px;">
-        <ul style="margin: 0; padding: 0 0 0 18px; color: #1F1210;">
+      <td class="dm-ticket-cell" bgcolor="#FFFBF3" style="padding: 16px 20px; background-color: #FFFBF3;">
+        <ul class="dm-text" style="margin: 0; padding: 0 0 0 18px; color: #1F1210;">
           ${highlights
             .map(
               (item) =>
-                `<li style="margin-bottom: 6px; font-size: 14px; line-height: 1.5; font-weight: 600;">${escapeHtmlText(item)}</li>`
+                `<li class="dm-text" style="margin-bottom: 6px; font-size: 14px; line-height: 1.5; font-weight: 600;">${escapeHtmlText(item)}</li>`
             )
             .join('')}
         </ul>
@@ -112,13 +113,13 @@ export function renderSantaEmailHtml(params: SantaLayoutParams): string {
   const showHero = params.showHeroBanner !== false;
 
   const subtitleHtml = params.subtitle
-    ? `<p style="margin: 0 0 18px 0; font-size: 15.5px; line-height: 1.5; font-weight: 600; color: #574844;">${escapeHtmlText(params.subtitle)}</p>`
+    ? `<p class="dm-subtext" style="margin: 0 0 18px 0; font-size: 15.5px; line-height: 1.5; font-weight: 600; color: #574844;">${escapeHtmlText(params.subtitle)}</p>`
     : '';
 
   const paragraphsHtml = params.bodyParagraphs
     .map(
       (paragraph) =>
-        `<p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.6; color: #3B2F2D;">${escapeHtmlText(paragraph)}</p>`
+        `<p class="dm-subtext" style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.6; color: #3B2F2D;">${escapeHtmlText(paragraph)}</p>`
     )
     .join('');
 
@@ -141,7 +142,7 @@ export function renderSantaEmailHtml(params: SantaLayoutParams): string {
       : '';
 
   const secondaryNoteHtml = params.secondaryNote
-    ? `<p style="margin: 0; font-size: 13px; line-height: 1.5; font-weight: 500; color: #78716C;">${escapeHtmlText(params.secondaryNote)}</p>`
+    ? `<p class="dm-muted" style="margin: 0; font-size: 13px; line-height: 1.5; font-weight: 500; color: #78716C;">${escapeHtmlText(params.secondaryNote)}</p>`
     : '';
 
   return `<!DOCTYPE html>
@@ -149,8 +150,8 @@ export function renderSantaEmailHtml(params: SantaLayoutParams): string {
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="color-scheme" content="light only">
-  <meta name="supported-color-schemes" content="light">
+  <meta name="color-scheme" content="light dark">
+  <meta name="supported-color-schemes" content="light dark">
   <title>${escapeHtmlText(params.title)}</title>
   <!--[if gte mso 9]>
   <xml>
@@ -161,30 +162,22 @@ export function renderSantaEmailHtml(params: SantaLayoutParams): string {
   </xml>
   <![endif]-->
   <style>
-    @media only screen and (max-width: 600px) {
-      .outer-pad { padding: 10px !important; }
-      .email-container { width: 100% !important; max-width: 100% !important; border-radius: 14px !important; table-layout: fixed !important; }
-      .content-pad { padding: 22px 16px !important; }
-      .header-pad { padding: 14px 16px !important; }
-      .stack-col { display: block !important; width: 100% !important; box-sizing: border-box !important; padding: 0 0 12px 0 !important; }
-      .hero-title { font-size: 23px !important; }
-      .hero-img { width: 100% !important; height: auto !important; }
-    }
+${SANTA_EMAIL_HEAD_STYLES}
   </style>
 </head>
-<body bgcolor="#FFF7EB" style="margin: 0; padding: 0; background-color: #FFF7EB; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1F1210; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
+<body class="body dm-canvas" bgcolor="#FFF7EB" style="margin: 0; padding: 0; background-color: #FFF7EB; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1F1210; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
   <div style="display: none; max-height: 0; overflow: hidden; opacity: 0;">${escapeHtmlText(params.previewText)}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFF7EB" class="outer-pad" style="background-color: #FFF7EB; padding: 28px 12px; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFF7EB" class="outer-pad dm-canvas" style="background-color: #FFF7EB; padding: 28px 12px; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
     <tr>
       <td align="center">
         <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" class="email-container" style="max-width: 600px; width: 100%; table-layout: fixed; background-color: #FFFFFF; border-radius: 18px; overflow: hidden; border-top: 2px solid #1F1210; border-left: 2px solid #1F1210; border-right: 4px solid #1F1210; border-bottom: 4px solid #1F1210; box-shadow: 6px 6px 0 #1F1210; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" class="email-container dm-card" style="max-width: 600px; width: 100%; table-layout: fixed; background-color: #FFFFFF; border-radius: 18px; overflow: hidden; border-top: 2px solid #1F1210; border-left: 2px solid #1F1210; border-right: 4px solid #1F1210; border-bottom: 4px solid #1F1210; box-shadow: 6px 6px 0 #1F1210; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
           ${renderHeaderBarHtml({ brandName: brand.brandName, assetsBaseUrl: brand.assetsBaseUrl, headerBadge: params.headerBadge ?? 'SANTA • 2026' })}
           ${showHero ? renderHeroBannerHtml({ brandName: brand.brandName, assetsBaseUrl: brand.assetsBaseUrl }) : ''}
           <tr>
-            <td class="content-pad" bgcolor="#FFFFFF" style="padding: 26px; background-color: #FFFFFF;">
+            <td class="content-pad dm-content" bgcolor="#FFFFFF" style="padding: 26px; background-color: #FFFFFF;">
               ${renderEyebrowPillHtml({ eyebrow: params.eyebrow, tone: params.eyebrowTone ?? 'rose' })}
-              <h1 class="hero-title" style="margin: 0 0 10px 0; font-size: 27px; line-height: 1.18; font-weight: 900; letter-spacing: -0.025em; color: #1F1210;">${escapeHtmlText(params.headline)}</h1>
+              <h1 class="hero-title dm-text" style="margin: 0 0 10px 0; font-size: 27px; line-height: 1.18; font-weight: 900; letter-spacing: -0.025em; color: #1F1210;">${escapeHtmlText(params.headline)}</h1>
               ${subtitleHtml}
               ${paragraphsHtml}
               ${ticketHtml}

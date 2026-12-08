@@ -81,8 +81,10 @@ All marketing and transactional emails built under this design system MUST adher
 2. **Tactile Ink Borders Without Relying Solely on `box-shadow`:**
    - Gmail webmail and Outlook Classic strip `box-shadow` and fractional pixel borders (`2.5px`).
    - Always use **integer pixel asymmetric borders** (`border-top: 2px solid #1F1210; border-left: 2px solid #1F1210; border-right: 4px solid #1F1210; border-bottom: 4px solid #1F1210;`) as the universal fallback, and layer `box-shadow: 4px 4px 0 #1F1210;` on top as progressive enhancement for Apple Mail / iOS Mail / Yahoo Mail.
-3. **Dark Mode & Color Integrity:**
-   - Lock light-palette card surfaces via `<meta name="color-scheme" content="light only">` and `<meta name="supported-color-schemes" content="light">` plus explicit `bgcolor="..."` HTML attributes on every colored `<table>` and `<td>`.
+3. **Dark Mode & Gmail Force-Inversion Shield:**
+   - Declare dual support (`<meta name="color-scheme" content="light dark">` and `<meta name="supported-color-schemes" content="light dark">`) alongside explicit `bgcolor="..."` attributes on every colored `<table>` and `<td>`.
+   - Provide explicit `@media (prefers-color-scheme: dark)` AND Outlook `[data-ogsc]` / `[data-ogsb]` overrides (`santa-2026-styles.ts`) so Apple Mail, Yahoo Mail, and Outlook switch cleanly to warm cocoa dark surfaces (`#120C0A` canvas, `#1E1512` card, `#2A1C17` dashed ticket with `#F7C948` border, bright `#FF7A7F` red, `#4ADE80` green, `#FFF7EB` text, and dark-tinted puzzle sticker tiles).
+   - **Gmail iOS/Android Background & White-Text Lock:** Lock dark surfaces and primary buttons against Gmail auto-inversion using solid CSS gradients (`background-image: linear-gradient(#1A110F, #1A110F)` on espresso header/footer behind `ogabassey-logo-white.png`, `linear-gradient(#D62027, #D62027)` on CTA pills behind `glow-arrow-v2.gif`, and `linear-gradient(#045736, #045736)` on emerald badges) and wrap white text inside those locked blocks with Gmail's `u + .body` blend trick (`<span class="gmail-blend-screen"><span class="gmail-blend-difference">...</span></span>`).
 4. **Animated GIFs Over CSS Keyframes:**
    - Gmail and Outlook strip `@keyframes`. Use optimized looping GIFs (`santa-hero-v2.gif`, `glow-arrow-v2.gif`) where Frame 1 is complete and legible for Outlook Classic Desktop (which renders only Frame 1).
 5. **Gmail 102 KB Clipping Guard:**

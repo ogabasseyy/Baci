@@ -29,8 +29,13 @@ function assertCleanCampaignQa(email: {
   expect(email.text).toContain('Unsubscribe:');
   expect(email.html).toContain('https://');
   expect(email.html).toContain(
-    '<meta name="color-scheme" content="light only">'
+    '<meta name="color-scheme" content="light dark">'
   );
+  expect(email.html).toContain('@media (prefers-color-scheme: dark)');
+  expect(email.html).toContain('[data-ogsc]');
+  expect(email.html).toContain('gmail-blend-screen');
+  expect(email.html).toContain('linear-gradient(#1A110F, #1A110F)');
+  expect(email.html).toContain('linear-gradient(#D62027, #D62027)');
   expect(email.html).toContain('bgcolor="#FFF7EB"');
   expect(email.html).toContain('<!--[if mso]>');
   expect(Buffer.byteLength(email.html, 'utf8')).toBeLessThan(30 * 1024);

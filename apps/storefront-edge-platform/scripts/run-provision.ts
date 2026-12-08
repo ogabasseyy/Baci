@@ -7,10 +7,7 @@ export async function runProvisionFromEnv(
   env: Readonly<Record<string, string | undefined>> = process.env,
   runner = provisionStorefrontEdgeResources
 ) {
-  const supabaseUrl = env.SUPABASE_URL?.trim();
-  if (supabaseUrl !== undefined) {
-    validateSupabaseRpcOrigin(supabaseUrl);
-  }
+  validateSupabaseRpcOrigin(env.SUPABASE_URL?.trim() ?? '');
   const accountId = env.CLOUDFLARE_ACCOUNT_ID?.trim() ?? '';
   const apiToken = env.CLOUDFLARE_API_TOKEN?.trim() ?? '';
   return runner({ accountId, apiToken });

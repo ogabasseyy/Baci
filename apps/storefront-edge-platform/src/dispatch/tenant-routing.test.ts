@@ -33,6 +33,10 @@ describe('tenant-routing', () => {
     expect(
       parseIncomingStorefrontHost(`${'a'.repeat(64)}.baci-preview.com`, DOMAINS)
     ).toBeNull();
+    // Slug-only non-versioned preview hostnames are rejected at parse time
+    expect(
+      parseIncomingStorefrontHost('orbit-gadgets.baci-preview.com', DOMAINS)
+    ).toBeNull();
 
     expect(parseIncomingStorefrontHost('ogabassey.com', DOMAINS)).toEqual({
       hostKind: 'custom-domain',
@@ -121,28 +125,6 @@ describe('tenant-routing', () => {
         { hostKind: 'isolated', slug: 'orbit-gadgets' }
       )
     ).rejects.toThrow('R2 outage');
-
-    // Rejects non-versioned preview hosts fail-closed without touching R2
-    const r2Calls: string[] = [];
-    expect(
-      await resolveTenantDescriptor(
-        {
-          RELEASE_ASSETS: {
-            async get(key) {
-              r2Calls.push(key);
-              return null;
-            },
-          },
-        },
-        {
-          hostKind: 'preview',
-          slug: 'orbit-gadgets',
-          previewBuildPrefix: null,
-          previewHostLabel: 'orbit-gadgets',
-        }
-      )
-    ).toBeNull();
-    expect(r2Calls).toEqual([]);
 
     // Preview TTL rejects expired preview descriptors and malformed previewExpiresAt timestamps
     expect(

@@ -109,11 +109,28 @@ export async function proxyPlatformOriginRequest(
     targetUrl.searchParams.set('merchantSlug', tenant.merchantSlug);
   }
   const fwdHeaders = new Headers(request.headers);
-  fwdHeaders.delete('host');
-  fwdHeaders.delete('cookie');
-  fwdHeaders.delete('authorization');
-  fwdHeaders.delete('proxy-authorization');
-  fwdHeaders.delete('x-supabase-auth-token');
+  for (const strippedHeader of [
+    'host',
+    'cookie',
+    'authorization',
+    'proxy-authorization',
+    'x-supabase-auth-token',
+    'cf-connecting-ip',
+    'cf-connecting-ipv6',
+    'cf-pseudo-ipv4',
+    'true-client-ip',
+    'x-client-ip',
+    'x-real-ip',
+    'x-forwarded-for',
+    'x-forwarded-host',
+    'x-forwarded-proto',
+    'x-forwarded-port',
+    'forwarded',
+    'x-vercel-forwarded-for',
+    'x-vercel-proxied-for',
+  ]) {
+    fwdHeaders.delete(strippedHeader);
+  }
   // Translate same-origin `Origin`/`Referer` headers to the upstream `<slug>.<platformRoot>`
   // origin so origin CSRF & cart same-origin guards (`resolveVerifiedCartCorsOrigin`) succeed
   // while leaving any cross-origin `Origin !== url.origin` untouched to fail closed (`403`).

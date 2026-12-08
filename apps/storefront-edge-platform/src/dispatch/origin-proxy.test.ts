@@ -48,14 +48,33 @@ describe('proxyPlatformOriginRequest', () => {
     });
     expect(missingSecret.status).toBe(500);
 
-    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
-      new Response('{"ok":true}', { status: 200 })
-    );
+    let capturedUpstreamHeaders: Headers | null = null;
+    vi.spyOn(globalThis, 'fetch').mockImplementationOnce(async (input) => {
+      capturedUpstreamHeaders = (input as Request).headers;
+      return new Response('{"ok":true}', { status: 200 });
+    });
     const mediumFormReq = new Request(
       'https://orbit.example/api/forms/submit',
-      { method: 'POST', body: new Uint8Array(300_000) }
+      {
+        method: 'POST',
+        headers: {
+          'cf-connecting-ip': '203.0.113.77',
+          'x-forwarded-for': '1.2.3.4',
+          'x-real-ip': '5.6.7.8',
+          'true-client-ip': '9.9.9.9',
+          forwarded: 'for=1.2.3.4',
+        },
+        body: new Uint8Array(300_000),
+      }
     );
     expect((await runProxy(mediumFormReq)).status).toBe(200);
+    const up = new Headers(capturedUpstreamHeaders ?? undefined);
+    expect(up.get('x-baci-edge-visitor-ip')).toBe('203.0.113.77');
+    expect(up.get('x-forwarded-for')).toBeNull();
+    expect(up.get('x-real-ip')).toBeNull();
+    expect(up.get('true-client-ip')).toBeNull();
+    expect(up.get('cf-connecting-ip')).toBeNull();
+    expect(up.get('forwarded')).toBeNull();
 
     const bigReq = new Request('https://orbit.example/api/forms/submit', {
       method: 'POST',
@@ -154,14 +173,7 @@ describe('proxyPlatformOriginRequest', () => {
         body: '{}',
       }
     );
-    await proxyPlatformOriginRequest(
-      crossOriginReq,
-      new URL(crossOriginReq.url),
-      TENANT,
-      BASE_ENV,
-      "default-src 'none'",
-      false
-    );
+    await runProxy(crossOriginReq);
     expect(seenOriginHeaders[1]).toEqual({
       origin: 'https://evil-store.mybaci.store',
       referer: 'https://evil-store.mybaci.store/',
@@ -191,27 +203,13 @@ describe('proxyPlatformOriginRequest', () => {
     const apiSearchReq = new Request(
       `https://orbit-gadgets.mybaci.store/api/storefront/products?q=iphone&merchant_id=${TENANT.merchantId}`
     );
-    const apiSearchRes = await proxyPlatformOriginRequest(
-      apiSearchReq,
-      new URL(apiSearchReq.url),
-      TENANT,
-      BASE_ENV,
-      "default-src 'none'",
-      false
-    );
+    const apiSearchRes = await runProxy(apiSearchReq);
     expect(apiSearchRes.headers.get('cache-control')).toBe('private, no-store');
 
     const staticChunkReq = new Request(
       'https://orbit-gadgets.mybaci.store/_next/static/chunks/app.js'
     );
-    const staticChunkRes = await proxyPlatformOriginRequest(
-      staticChunkReq,
-      new URL(staticChunkReq.url),
-      TENANT,
-      BASE_ENV,
-      "default-src 'none'",
-      false
-    );
+    const staticChunkRes = await runProxy(staticChunkReq);
     expect(staticChunkRes.headers.get('cache-control')).toBe(
       'public, max-age=31536000, immutable'
     );
@@ -238,8 +236,8 @@ describe('proxyPlatformOriginRequest', () => {
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
     expect((await res.text()).length).toBe(largeHtml.length);
 
-    // >8 MiB HTML fails closed with a governed 502 rather than serving an incomplete prefix CSP that breaks late Fizz scripts
-    const streamHtml = `<!doctype html><html><body><script>self.__next_f=[]</script>${'B'.repeat(8 * 1024 * 1024 + 2048)}<script>$RC("B:9","S:9")</script></body></html>`;
+    // >8 MiB HTML streams 200 OK with a cryptographic per-response nonce authorizing early + late Fizz scripts while stripping forged nonces from unrecognized scripts
+    const streamHtml = `<!doctype html><html><body><script>self.__next_f=[]</script>${'B'.repeat(8 * 1024 * 1024 + 2048)}<script>$RC("B:9","S:9")</script><script nonce="attacker">evil()</script></body></html>`;
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(streamHtml, {
         status: 200,
@@ -250,12 +248,21 @@ describe('proxyPlatformOriginRequest', () => {
       })
     );
     const streamRes = await runProxy(req, BASE_ENV, true);
-    expect(streamRes.status).toBe(502);
-    expect(streamRes.headers.get('content-security-policy')).toBe(
-      "default-src 'none'"
+    expect(streamRes.status).toBe(200);
+    const streamedCsp = streamRes.headers.get('content-security-policy') ?? '';
+    const nonceMatch = /script-src 'self' 'nonce-([A-Za-z0-9+/=]{24})';/.exec(
+      streamedCsp
     );
-    expect(streamRes.headers.get('cache-control')).toBe('private, no-store');
-    expect(streamRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+    expect(nonceMatch).not.toBeNull();
+    expect(streamedCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    const streamedBody = await streamRes.text();
+    expect(streamedBody).toContain(
+      `<script nonce="${nonceMatch?.[1]}">self.__next_f=[]</script>`
+    );
+    expect(streamedBody).toContain(
+      `<script nonce="${nonceMatch?.[1]}">$RC("B:9","S:9")</script>`
+    );
+    expect(streamedBody).toContain('<script>evil()</script>');
 
     // Aborted/erroring request body stream returns governed 502 instead of unhandled exception
     const erroringReq = new Request(

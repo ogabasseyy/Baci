@@ -32,7 +32,7 @@ export type StorefrontHostLookup =
   | {
       hostKind: 'preview';
       slug: string;
-      previewBuildPrefix: string | null;
+      previewBuildPrefix: string;
       previewHostLabel: string;
     }
   | { hostKind: 'custom-domain'; hostname: string };
@@ -67,19 +67,11 @@ export function parseIncomingStorefrontHost(
     if (!label || label.length > 63 || label.includes('.')) return null;
     const versioned =
       /^([a-z0-9](?:[a-z0-9-]{0,47}[a-z0-9])?)--([a-f0-9]{12,16})$/.exec(label);
-    if (versioned) {
-      return {
-        hostKind: 'preview',
-        slug: versioned[1] ?? '',
-        previewBuildPrefix: versioned[2] ?? '',
-        previewHostLabel: label,
-      };
-    }
-    if (!SLUG_PATTERN.test(label)) return null;
+    if (!versioned) return null;
     return {
       hostKind: 'preview',
-      slug: label,
-      previewBuildPrefix: null,
+      slug: versioned[1] ?? '',
+      previewBuildPrefix: versioned[2] ?? '',
       previewHostLabel: label,
     };
   }
@@ -266,14 +258,11 @@ export async function verifyDescriptorMatchesHost(
     ) {
       return null;
     }
-    if (lookup.previewBuildPrefix) {
-      const expectedSlug = await expectedPreviewSlugPart(desc.merchantSlug);
-      return lookup.slug === expectedSlug &&
-        desc.buildDigest.startsWith(lookup.previewBuildPrefix)
-        ? desc
-        : null;
-    }
-    return desc.merchantSlug === lookup.slug ? desc : null;
+    const expectedSlug = await expectedPreviewSlugPart(desc.merchantSlug);
+    return lookup.slug === expectedSlug &&
+      desc.buildDigest.startsWith(lookup.previewBuildPrefix)
+      ? desc
+      : null;
   }
   return desc.customDomain === lookup.hostname ? desc : null;
 }

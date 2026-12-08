@@ -70,7 +70,7 @@ export function buildEdgeStorefrontCsp(options: {
   const inlineHashes = Array.from(
     new Set(
       (options.verifiedInlineHashes ?? []).flatMap(
-        (t) => t.match(HASH_TOKEN_RE) ?? []
+        (t) => t.match(VERIFIED_INLINE_TOKEN_RE) ?? []
       )
     )
   );
@@ -108,15 +108,17 @@ export function buildEdgeStorefrontCsp(options: {
     `https://builder.${root}`,
     `https://app.${root}`,
     `https://admin.${root}`,
+    isolatedOrigin.toLowerCase(),
+    reqOrigin.toLowerCase(),
   ]);
-  const composableAncestors =
+  const tenantAncestors =
     options.mode === 'composable'
       ? [shellOrigin, isolatedOrigin, reqOrigin]
-      : [];
+      : [isolatedOrigin, reqOrigin];
   const frameAncestors = Array.from(
     new Set([
       `https://${options.platformRootDomain}`,
-      ...composableAncestors,
+      ...tenantAncestors,
       ...filterVettedOrigins(
         options.frameAncestorOrigins,
         vettedFrameAncestors
@@ -143,6 +145,8 @@ export function buildEdgeStorefrontCsp(options: {
 
 const NONCE_TOKEN_RE = /'nonce-[A-Za-z0-9+/=_-]{2,128}'/g;
 const HASH_TOKEN_RE = /'sha(?:256|384|512)-[A-Za-z0-9+/=_-]{20,128}'/g;
+const VERIFIED_INLINE_TOKEN_RE =
+  /'(?:sha(?:256|384|512)-[A-Za-z0-9+/=_-]{20,128}|nonce-[A-Za-z0-9+/=_-]{16,128})'/g;
 
 /** Overwrites CSP on proxied platform-origin responses with strict tenant-scoped nonced HTML policy (no wildcards or `'unsafe-inline'`). */
 export function applyGovernedOriginResponseHeaders(
@@ -219,7 +223,7 @@ export function applyGovernedOriginResponseHeaders(
     inlineTokens = Array.from(
       new Set(
         options.verifiedInlineHashes.flatMap(
-          (t) => t.match(HASH_TOKEN_RE) ?? []
+          (t) => t.match(VERIFIED_INLINE_TOKEN_RE) ?? []
         )
       )
     );

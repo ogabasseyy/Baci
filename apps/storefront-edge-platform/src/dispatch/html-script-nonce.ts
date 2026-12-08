@@ -1,4 +1,5 @@
 import { isRecognizedReactFizzInlineScript } from './fizz-inline-scripts';
+import { createStreamingInlineScriptNonceResponse } from './html-streaming-script-nonce';
 
 const MAX_HASHABLE_ORIGIN_HTML_BYTES = 8 * 1024 * 1024;
 const EXTERNAL_SRC_ATTR_RE = /\bsrc\s*=/i;
@@ -123,9 +124,13 @@ export async function extractNextBootstrapInlineScriptHashes(
   };
 
   if (exceededBudget) {
-    await reader.cancel().catch(() => undefined);
-    reader.releaseLock();
-    throw new Error('HTML_INLINE_HASH_BUDGET_EXCEEDED');
+    const { response, nonceToken } = createStreamingInlineScriptNonceResponse({
+      originResponse,
+      prefixChunks: chunks,
+      reader,
+      isRecognizedInlineScript: isRecognizedNextBootstrapScript,
+    });
+    return { response, sha256Tokens: [nonceToken] };
   }
   reader.releaseLock();
   const { merged, tokens } = await collectPrefixBootstrapHashes(chunks, total);

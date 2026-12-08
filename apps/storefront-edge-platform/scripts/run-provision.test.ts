@@ -39,6 +39,15 @@ describe('runProvisionFromEnv', () => {
         runner
       )
     ).rejects.toThrow('INVALID_SUPABASE_URL');
+    await expect(
+      runProvisionFromEnv(
+        {
+          CLOUDFLARE_ACCOUNT_ID: '17f9bcc57406cccc35f867a0545fa5ed',
+          CLOUDFLARE_API_TOKEN: 'token-xyz',
+        },
+        runner
+      )
+    ).rejects.toThrow('INVALID_SUPABASE_URL');
     expect(runner).not.toHaveBeenCalled();
 
     const res = await runProvisionFromEnv(
@@ -115,7 +124,10 @@ describe('runProvisionFromEnv', () => {
         process.execPath,
         ['--experimental-strip-types', join(here, 'run-provision.ts')],
         {
-          env: { PATH: process.env.PATH ?? '' },
+          env: {
+            PATH: process.env.PATH ?? '',
+            SUPABASE_URL: 'https://orbit-prod.supabase.co',
+          },
           encoding: 'utf8',
           stdio: 'pipe',
         }

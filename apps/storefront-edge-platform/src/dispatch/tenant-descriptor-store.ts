@@ -30,7 +30,6 @@ export async function resolveTenantDescriptor(
   lookup: StorefrontHostLookup
 ): Promise<TenantEdgeDescriptor | null> {
   if (lookup.hostKind === 'preview') {
-    if (!lookup.previewBuildPrefix) return null;
     const prevKey = `routing/previews/hosts/${lookup.previewHostLabel}.json`;
     const prevDesc = await verifyDescriptorMatchesHost(
       await readDescriptorKey(env.RELEASE_ASSETS, prevKey),

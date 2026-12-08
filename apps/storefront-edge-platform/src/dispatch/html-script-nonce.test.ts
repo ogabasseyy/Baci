@@ -110,15 +110,23 @@ describe('html-script-nonce Next.js RSC bootstrap SHA-256 allowlist', () => {
     expect(skipped.response).toBe(passthrough);
     expect(skipped.sha256Tokens).toEqual([]);
 
-    // Fails closed when HTML exceeds the 8 MiB hashing budget so late Fizz scripts cannot be served with a mismatched prefix CSP
+    // Streams >8 MiB HTML with a per-response cryptographic CSP nonce injected ONLY onto recognized early/late Next & Fizz inline scripts while stripping forged nonces from unrecognized scripts
+    const earlyChunk = new TextEncoder().encode(
+      '<!doctype html><html><body><script>self.__next_f=[]</script><script nonce="forged-early">evilEarly()</script>'
+    );
     const megabyteChunk = new Uint8Array(1024 * 1024).fill(0x61);
     const lateFizzChunk = new TextEncoder().encode(
-      '<script>$RC("B:9","S:9")</script></body></html>'
+      '<script>$RC("B:9","S:9")</script><script nonce="forged-late">evilLate()</script></body></html>'
     );
     let emitted = 0;
     const oversizedStream = new ReadableStream<Uint8Array>({
       pull(controller) {
-        if (emitted < 9) {
+        if (emitted === 0) {
+          emitted += 1;
+          controller.enqueue(earlyChunk);
+          return;
+        }
+        if (emitted <= 9) {
           emitted += 1;
           controller.enqueue(megabyteChunk);
           return;
@@ -127,16 +135,30 @@ describe('html-script-nonce Next.js RSC bootstrap SHA-256 allowlist', () => {
         controller.close();
       },
     });
-    await expect(
-      extractNextBootstrapInlineScriptHashes(
-        new Response(oversizedStream, {
-          status: 200,
-          headers: {
-            'content-type': 'text/html; charset=utf-8',
-            'content-security-policy': "script-src 'self' 'unsafe-inline'",
-          },
-        })
-      )
-    ).rejects.toThrow('HTML_INLINE_HASH_BUDGET_EXCEEDED');
+    const streamed = await extractNextBootstrapInlineScriptHashes(
+      new Response(oversizedStream, {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-security-policy': "script-src 'self' 'unsafe-inline'",
+        },
+      })
+    );
+    expect(streamed.response.status).toBe(200);
+    expect(streamed.sha256Tokens).toHaveLength(1);
+    const mintedToken = streamed.sha256Tokens[0] ?? '';
+    expect(mintedToken).toMatch(/^'nonce-[A-Za-z0-9+/=]{24}'$/);
+    const rawNonce = mintedToken.slice("'nonce-".length, -1);
+    const streamedText = await streamed.response.text();
+    expect(streamedText).toContain(
+      `<script nonce="${rawNonce}">self.__next_f=[]</script>`
+    );
+    expect(streamedText).toContain(
+      `<script nonce="${rawNonce}">$RC("B:9","S:9")</script>`
+    );
+    expect(streamedText).toContain('<script>evilEarly()</script>');
+    expect(streamedText).toContain('<script>evilLate()</script>');
+    expect(streamedText).not.toContain('forged-early');
+    expect(streamedText).not.toContain('forged-late');
   });
 });

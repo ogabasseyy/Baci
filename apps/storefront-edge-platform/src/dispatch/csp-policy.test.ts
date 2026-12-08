@@ -43,6 +43,25 @@ describe('csp-policy and unconditional header sanitization', () => {
     expect(csp).toContain("object-src 'none'");
     expect(csp).toContain("base-uri 'none'");
     expect(csp).toContain("form-action 'none'");
+
+    // Full-code previews retain their own isolated and versioned preview origins in frame-ancestors while rejecting cross-tenant preview origins
+    const fullCodePreviewCsp = buildEdgeStorefrontCsp({
+      merchantSlug: 'ogabassey',
+      mode: 'full-code',
+      platformRootDomain: 'usebaci.com',
+      isolatedStoreDomain: 'mybaci.store',
+      requestOrigin: 'https://ogabassey--a1b2c3d4e5f6.baci-preview.com',
+      frameAncestorOrigins: [
+        'https://usebaci.com',
+        'https://ogabassey--a1b2c3d4e5f6.baci-preview.com',
+        'https://other-tenant--112233445566.baci-preview.com',
+      ],
+    });
+    expect(fullCodePreviewCsp).not.toContain('sandbox allow-scripts');
+    expect(fullCodePreviewCsp).toContain(
+      'frame-ancestors https://usebaci.com https://ogabassey.mybaci.store https://ogabassey--a1b2c3d4e5f6.baci-preview.com'
+    );
+    expect(fullCodePreviewCsp).not.toContain('other-tenant--112233445566');
   });
 
   it('unconditionally overwrites CSP on Worker and Origin responses while extracting safe Next.js script nonces', () => {

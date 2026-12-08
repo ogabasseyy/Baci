@@ -1,7 +1,4 @@
-import {
-  applyGovernedWorkerResponseHeaders,
-  buildEdgeStorefrontCsp,
-} from './csp-policy';
+import { buildEdgeStorefrontCsp } from './csp-policy';
 import {
   buildPlatformRedirectResponse,
   governedBadGatewayResponse,
@@ -29,6 +26,7 @@ import {
   resolveTenantDescriptor,
   type TenantEdgeDescriptor,
 } from './tenant-routing';
+import { governUserWorkerExecutionResponse } from './worker-response-governance';
 
 export interface DispatchExtendedEnv extends Env {
   EDGE_PROXY_SHARED_SECRET?: string;
@@ -153,29 +151,11 @@ export default {
 
     if (decision.action === 'sw-tombstone')
       return terminalResponse(404, isPreview);
-    if (decision.action === 'r2-asset') {
-      try {
-        return await serveR2StaticAsset(
-          env.RELEASE_ASSETS,
-          tenant,
-          decision.assetSubpath,
-          decision.expectedSlug,
-          request.method.toUpperCase(),
-          isPreview
-        );
-      } catch (err) {
-        console.error(
-          JSON.stringify({
-            event: 'r2_asset_read_failed',
-            merchantId: tenant.merchantId,
-            error: err instanceof Error ? err.message : 'unknown_error',
-          })
-        );
-        return terminalResponse(502, isPreview);
-      }
-    }
 
     if (serving.state === 'disabled') {
+      if (decision.action === 'r2-asset') {
+        return terminalResponse(404, isPreview);
+      }
       if (decision.action === 'redirect-platform') {
         return buildPlatformRedirectResponse(
           `https://${effectiveTenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${decision.targetPath}${url.search}`,
@@ -206,16 +186,31 @@ export default {
       const fallbackHost =
         serving.activeCustomDomain ??
         `${effectiveTenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}`;
-      return new Response(null, {
-        status: 307,
-        headers: {
-          location: `https://${fallbackHost}${encodedPath}${url.search}`,
-          'cache-control': 'private, no-store',
-          'content-security-policy':
-            "default-src 'none'; frame-ancestors 'none'",
-          'x-content-type-options': 'nosniff',
-        },
-      });
+      return buildPlatformRedirectResponse(
+        `https://${fallbackHost}${encodedPath}${url.search}`,
+        null
+      );
+    }
+    if (decision.action === 'r2-asset') {
+      try {
+        return await serveR2StaticAsset(
+          env.RELEASE_ASSETS,
+          tenant,
+          decision.assetSubpath,
+          decision.expectedSlug,
+          request.method.toUpperCase(),
+          isPreview
+        );
+      } catch (err) {
+        console.error(
+          JSON.stringify({
+            event: 'r2_asset_read_failed',
+            merchantId: tenant.merchantId,
+            error: err instanceof Error ? err.message : 'unknown_error',
+          })
+        );
+        return terminalResponse(502, isPreview);
+      }
     }
     if (decision.action === 'redirect-platform') {
       return buildPlatformRedirectResponse(
@@ -276,9 +271,16 @@ export default {
         }
       );
       const upstreamRes = await userWorker.fetch(workerReq);
-      return applyGovernedWorkerResponseHeaders(upstreamRes, {
-        cspHeader,
+      return await governUserWorkerExecutionResponse({
+        upstreamRes,
+        requestMethod: request.method,
         isPreview,
+        forwardedCredentials,
+        effectiveTenant,
+        platformRootDomain: env.BACI_PLATFORM_ROOT_DOMAIN,
+        isolatedStoreDomain: env.BACI_ISOLATED_STORE_DOMAIN,
+        requestOrigin: url.origin,
+        baseCspHeader: cspHeader,
       });
     } catch (err) {
       console.error(

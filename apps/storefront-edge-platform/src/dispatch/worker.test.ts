@@ -569,23 +569,107 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       );
       expect(disabledIso405.status).toBe(405);
 
-      // Disabled edge state still serves in-flight content-addressed R2 assets (/_baci/assets/* and /published/<slug>/<digest>/assets/*) directly from R2 instead of redirecting
+      // Disabled edge state blocks R2 release asset serving (returns 404) so rollback never pins browsers/CDNs to stale release bundles
       const disabledBundleAsset = await mf.dispatchFetch(
         `https://disabled-custom.mybaci.store/_baci/assets/${DIGEST}/client.js`,
         { redirect: 'manual' }
       );
-      expect(disabledBundleAsset.status).toBe(200);
-      expect(disabledBundleAsset.headers.get('content-type')).toBe(
-        'application/javascript; charset=utf-8'
-      );
+      expect(disabledBundleAsset.status).toBe(404);
       const disabledPublishedAsset = await mf.dispatchFetch(
         `https://disabled.example/published/disabled-custom/${DIGEST}/assets/hero-logo`,
         { redirect: 'manual' }
       );
-      expect(disabledPublishedAsset.status).toBe(200);
-      expect(disabledPublishedAsset.headers.get('content-type')).toBe(
-        'image/png'
+      expect(disabledPublishedAsset.status).toBe(404);
+
+      // User Worker HTML responses receive SHA-256 CSP hashes ONLY for recognized React Fizz/Next bootstrap scripts and block arbitrary inline scripts
+      const fizzWorkerRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/products/fizz-stream'
       );
+      expect(fizzWorkerRes.status).toBe(200);
+      const fizzCsp =
+        fizzWorkerRes.headers.get('content-security-policy') ?? '';
+      const expectedFizzHash = `'sha256-${createHash('sha256').update('$RC("B:0","S:0")').digest('base64')}'`;
+      const arbitraryInlineHash = `'sha256-${createHash('sha256').update('window.__arbitraryWorkerInline=1').digest('base64')}'`;
+      expect(fizzCsp).toContain(expectedFizzHash);
+      expect(fizzCsp).not.toContain(arbitraryInlineHash);
+      expect(fizzCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+
+      // Anonymous GET User Worker responses preserve public Cache-Control, while credentialed or preview requests force private, no-store
+      const anonCachedRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/products/cached-hero'
+      );
+      expect(anonCachedRes.headers.get('cache-control')).toBe(
+        'public, max-age=60, s-maxage=300'
+      );
+      const credCachedRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/products/cached-hero',
+        { headers: { cookie: '__Host-csrf-token=csrf1' } }
+      );
+      expect(credCachedRes.headers.get('cache-control')).toBe(
+        'private, no-store'
+      );
+      const previewCachedRes = await mf.dispatchFetch(
+        `https://${previewHost}/products/cached-hero`
+      );
+      expect(previewCachedRes.headers.get('cache-control')).toBe(
+        'private, no-store'
+      );
+
+      // End-to-end origin minting on isolated host: /api/blog/preview and /api/storefront/auth/session issue baci-edge-draft and baci-edge-auth cookies that unlock follow-up origin overrides
+      const enableDraftRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/api/blog/preview?secret=valid&slug=iphone-17',
+        { redirect: 'manual' }
+      );
+      expect(enableDraftRes.status).toBe(307);
+      const mintedDraftJar = enableDraftRes.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ');
+      expect(mintedDraftJar).toContain(
+        '__prerender_bypass=minted-draft-secret'
+      );
+      expect(mintedDraftJar).toContain('baci-edge-draft=');
+      const followUpDraftRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/blog/iphone-17',
+        { headers: { cookie: mintedDraftJar } }
+      );
+      expect(await followUpDraftRes.json()).toMatchObject({
+        proxiedUrl: 'https://orbit-gadgets.usebaci.com/blog/iphone-17',
+        cookie: '__prerender_bypass=minted-draft-secret',
+      });
+
+      const crossTenantSessionRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/api/storefront/auth/session?merchantSlug=other-store'
+      );
+      expect(crossTenantSessionRes.status).toBe(403);
+      const crossTenantPreviewRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/api/blog/preview?secret=valid&slug=iphone-17&merchantSlug=other-store'
+      );
+      expect(crossTenantPreviewRes.status).toBe(403);
+
+      const enableAuthRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/api/storefront/auth/session',
+        { headers: { cookie: 'sb-proj-auth-token=verified-supa-session' } }
+      );
+      expect(enableAuthRes.status).toBe(200);
+      const mintedAuthCookie =
+        enableAuthRes.headers
+          .getSetCookie()
+          .find((c) => c.startsWith('baci-edge-auth='))
+          ?.split(';')[0] ?? '';
+      expect(mintedAuthCookie).toMatch(/^baci-edge-auth=\d+\./);
+      const followUpAuthRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/products/orbit-pro',
+        {
+          headers: {
+            cookie: `sb-proj-auth-token=verified-supa-session; ${mintedAuthCookie}`,
+          },
+        }
+      );
+      expect(await followUpAuthRes.json()).toMatchObject({
+        proxiedUrl: 'https://orbit-gadgets.usebaci.com/products/orbit-pro',
+        cookie: 'sb-proj-auth-token=verified-supa-session',
+      });
 
       // Custom domain with stale merchantSlug after rename_merchant_slug proxies to resolvedMerchantSlug instead of 404
       const renamedCustomRes = await mf.dispatchFetch(

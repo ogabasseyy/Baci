@@ -10,6 +10,7 @@ import {
   type TenantEdgeDescriptor,
 } from './tenant-routing';
 import { decodeAndNormalizeWaterfallPathname } from './waterfall-patterns';
+import { hasAnyForwardedOriginCredential } from './worker-response-governance';
 
 export const MAX_DISPATCH_BODY_BYTES = 262_144;
 export const MAX_ORIGIN_PROXY_BODY_BYTES = 2 * 1024 * 1024;
@@ -84,10 +85,8 @@ export async function proxyPlatformOriginRequest(
     `${originBase.protocol}//${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${portPart}${url.pathname}${url.search}`
   );
   const decodedPath = decodeAndNormalizeWaterfallPathname(url.pathname);
-  if (
-    decodedPath.ok &&
-    decodedPath.normPath.toLowerCase() === '/api/storefront/products'
-  ) {
+  const normLower = decodedPath.ok ? decodedPath.normPath.toLowerCase() : '';
+  if (normLower === '/api/storefront/products') {
     const requestedMerchant = targetUrl.searchParams.get('merchant_id')?.trim();
     if (
       requestedMerchant &&
@@ -96,6 +95,18 @@ export async function proxyPlatformOriginRequest(
       return terminalResponse(403, isPreview);
     }
     targetUrl.searchParams.set('merchant_id', tenant.merchantId);
+  } else if (
+    normLower === '/api/blog/preview' ||
+    normLower === '/api/storefront/auth/session'
+  ) {
+    const requestedSlug = targetUrl.searchParams.get('merchantSlug')?.trim();
+    if (
+      requestedSlug &&
+      requestedSlug.toLowerCase() !== tenant.merchantSlug.toLowerCase()
+    ) {
+      return terminalResponse(403, isPreview);
+    }
+    targetUrl.searchParams.set('merchantSlug', tenant.merchantSlug);
   }
   const fwdHeaders = new Headers(request.headers);
   fwdHeaders.delete('host');
@@ -170,14 +181,8 @@ export async function proxyPlatformOriginRequest(
       await extractNextBootstrapInlineScriptHashes(originRes);
     const previewSlug = await expectedPreviewSlugPart(tenant.merchantSlug);
     const previewHostOrigin = `https://${previewSlug}--${tenant.buildDigest.slice(0, 12).toLowerCase()}.${env.BACI_PREVIEW_DOMAIN}`;
-    const hasForwardedCreds = Boolean(
-      forwardedCredentials?.cookieHeader ||
-        forwardedCredentials?.authorizationHeader ||
-        forwardedCredentials?.supabaseAuthTokenHeader ||
-        forwardedCredentials?.hasDraftCookie ||
-        forwardedCredentials?.hasAuthSession ||
-        forwardedCredentials?.hasOriginApiCredential
-    );
+    const hasForwardedCreds =
+      hasAnyForwardedOriginCredential(forwardedCredentials);
     const isRead =
       request.method.toUpperCase() === 'GET' ||
       request.method.toUpperCase() === 'HEAD';

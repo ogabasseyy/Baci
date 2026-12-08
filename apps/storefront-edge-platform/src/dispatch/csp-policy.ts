@@ -1,4 +1,7 @@
 import { extractAllowedOriginSetCookies } from './request-overrides';
+import { applyGovernedWorkerResponseHeaders } from './worker-response-governance';
+
+export { applyGovernedWorkerResponseHeaders };
 
 export interface EdgeCspAllowlist {
   scriptOrigins?: readonly string[];
@@ -58,10 +61,18 @@ export function buildEdgeStorefrontCsp(options: {
   requestOrigin: string;
   cspAllowlist?: EdgeCspAllowlist;
   frameAncestorOrigins?: readonly string[];
+  verifiedInlineHashes?: readonly string[];
 }): string {
   const scriptAllowed = filterVettedOrigins(
     options.cspAllowlist?.scriptOrigins,
     VETTED_SCRIPT_ORIGINS
+  );
+  const inlineHashes = Array.from(
+    new Set(
+      (options.verifiedInlineHashes ?? []).flatMap(
+        (t) => t.match(HASH_TOKEN_RE) ?? []
+      )
+    )
   );
   const connectAllowed = filterVettedOrigins(
     options.cspAllowlist?.connectOrigins,
@@ -71,7 +82,7 @@ export function buildEdgeStorefrontCsp(options: {
     options.cspAllowlist?.imgOrigins,
     VETTED_IMG_ORIGINS
   );
-  const scriptSrc = ["'self'", ...scriptAllowed].join(' ');
+  const scriptSrc = ["'self'", ...inlineHashes, ...scriptAllowed].join(' ');
   const imgSrc = Array.from(
     new Set(["'self'", 'https://cdn.usebaci.com', 'data:', ...imgAllowed])
   ).join(' ');
@@ -268,31 +279,4 @@ export function applyGovernedOriginResponseHeaders(
       preserveTrustedCacheControl: allowUpstreamCache,
     })
   );
-}
-
-export function applyGovernedWorkerResponseHeaders(
-  workerResponse: Response,
-  options: {
-    cspHeader: string;
-    isPreview: boolean;
-    preserveTrustedCacheControl?: boolean;
-  }
-): Response {
-  const headers = new Headers(workerResponse.headers);
-  headers.delete('set-cookie');
-  headers.delete('service-worker-allowed');
-  headers.set('content-security-policy', options.cspHeader);
-  headers.set('x-content-type-options', 'nosniff');
-  headers.set('referrer-policy', 'strict-origin-when-cross-origin');
-  if (options.isPreview) {
-    headers.set('x-robots-tag', 'noindex, nofollow');
-    headers.set('cache-control', 'private, no-store');
-  } else if (!options.preserveTrustedCacheControl) {
-    headers.set('cache-control', 'private, no-store');
-  }
-  return new Response(workerResponse.body, {
-    status: workerResponse.status,
-    statusText: workerResponse.statusText,
-    headers,
-  });
 }

@@ -22,11 +22,14 @@ export const ROW4_COMMERCE_SEGMENTS = new Set([
 ]);
 
 export const ROW6_API_METHODS: Readonly<Record<string, readonly string[]>> = {
+  '/api/blog/exit-preview': ['GET', 'HEAD', 'OPTIONS'],
+  '/api/blog/preview': ['GET', 'HEAD', 'OPTIONS'],
   '/api/csrf': ['GET', 'HEAD', 'OPTIONS'],
   '/api/forms/submit': ['POST', 'OPTIONS'],
   '/api/newsletter/subscribe': ['POST', 'DELETE', 'OPTIONS'],
   '/api/platform/events': ['POST', 'OPTIONS'],
   '/api/events': ['POST', 'OPTIONS'],
+  '/api/storefront/auth/session': ['GET', 'HEAD', 'OPTIONS'],
   '/api/storefront/cart': ['GET', 'HEAD', 'POST', 'OPTIONS'],
   '/api/storefront/cart/account': ['GET', 'HEAD', 'POST', 'OPTIONS'],
   '/api/storefront/cart/bootstrap': ['POST', 'OPTIONS'],

@@ -1,12 +1,15 @@
-import { draftMode } from 'next/headers';
+import { cookies, draftMode } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getBlogPreviewSecret } from '@/env';
 import { constantTimeEqual } from '@/lib/constant-time-equal';
+import { setEdgeDraftOverrideProofOnCookieStore } from '@/lib/edge-override-proof';
+import { hasVerifiedEdgeProxyToken } from '@/lib/proxy/edge-proxy-auth';
+import { createClient } from '@/lib/supabase/server';
 
 /**
  * Preview API Route
- * Enables Next.js Draft Mode for secure previewing of blog posts.
- * 2026 Best Practice: Async draftMode() and type-safe environment access.
+ * Enables Next.js Draft Mode for secure previewing of blog posts and mints
+ * `baci-edge-draft` when `STOREFRONT_EDGE_PROXY_SECRET` is configured.
  */
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -14,7 +17,6 @@ export async function GET(request: Request) {
   const slug = searchParams.get('slug');
   const merchantSlug = searchParams.get('merchantSlug');
 
-  // Verify secret and required params
   const expectedSecret = getBlogPreviewSecret();
   if (
     !secret ||
@@ -36,12 +38,27 @@ export async function GET(request: Request) {
     return new Response('Missing parameters', { status: 400 });
   }
 
-  // Enable Draft Mode (Next.js 16/15 pattern)
   const draft = await draftMode();
   draft.enable();
 
-  // Redirect to the blog post page
-  // The page will detect draft mode and include unpublished content
+  if ((process.env.STOREFRONT_EDGE_PROXY_SECRET?.trim().length ?? 0) >= 32) {
+    const cookieStore = await cookies();
+    const supabase = createClient(cookieStore);
+    const merchantRes = await supabase
+      .from('merchants')
+      .select('id')
+      .eq('slug', merchantSlug.trim().toLowerCase())
+      .maybeSingle();
+    const merchantId =
+      typeof merchantRes.data?.id === 'string' ? merchantRes.data.id : null;
+    if (merchantId) {
+      setEdgeDraftOverrideProofOnCookieStore(cookieStore, merchantId);
+    }
+  }
+
+  const targetPath = hasVerifiedEdgeProxyToken(request)
+    ? `/blog/${encodeURIComponent(slug)}`
+    : `/${encodeURIComponent(merchantSlug)}/blog/${encodeURIComponent(slug)}`;
   // biome-ignore lint/suspicious/noExplicitAny: Next.js Typed Routes requires casting dynamic URLs
-  redirect(`/${merchantSlug}/blog/${slug}` as any);
+  redirect(targetPath as any);
 }

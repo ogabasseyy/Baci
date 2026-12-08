@@ -11,6 +11,7 @@ export async function bundleDispatchHarness(): Promise<string> {
     stdin: {
       contents: `
         import dispatchWorker from './worker.ts';
+        import { signEdgeOverrideProofToken } from './edge-override-tokens.ts';
         const realFetch = globalThis.fetch;
         globalThis.fetch = async (input, init) => {
           const req = new Request(input, init);
@@ -55,6 +56,48 @@ export async function bundleDispatchHarness(): Promise<string> {
                   'content-type': 'text/html; charset=utf-8',
                   'content-security-policy': "default-src 'self'; script-src 'self' 'unsafe-inline'",
                 },
+              });
+            }
+            if (u.pathname === '/api/blog/preview') {
+              const draftProof = await signEdgeOverrideProofToken({
+                kind: 'draft',
+                merchantId: '${TEST_MERCHANT_ID}',
+                credentialMaterial: '__prerender_bypass=minted-draft-secret',
+                sharedSecret: req.headers.get('x-baci-edge-proxy-token') || '',
+                expEpochSec: Math.floor(Date.now() / 1000) + 600,
+              });
+              const previewHeaders = new Headers({
+                location: '/blog/' + (u.searchParams.get('slug') || 'post'),
+              });
+              previewHeaders.append(
+                'set-cookie',
+                '__prerender_bypass=minted-draft-secret; Path=/; HttpOnly; Secure; SameSite=Lax'
+              );
+              previewHeaders.append(
+                'set-cookie',
+                'baci-edge-draft=' + draftProof + '; Path=/; HttpOnly; Secure; SameSite=Lax'
+              );
+              return new Response(null, { status: 307, headers: previewHeaders });
+            }
+            if (u.pathname === '/api/storefront/auth/session') {
+              const cookieIn = req.headers.get('cookie') || '';
+              const authProof = await signEdgeOverrideProofToken({
+                kind: 'auth',
+                merchantId: '${TEST_MERCHANT_ID}',
+                credentialMaterial: cookieIn,
+                sharedSecret: req.headers.get('x-baci-edge-proxy-token') || '',
+                expEpochSec: Math.floor(Date.now() / 1000) + 600,
+              });
+              const authHeaders = new Headers({
+                'content-type': 'application/json; charset=utf-8',
+              });
+              authHeaders.append(
+                'set-cookie',
+                'baci-edge-auth=' + authProof + '; Path=/; HttpOnly; Secure; SameSite=Lax'
+              );
+              return new Response('{"authenticated":true}', {
+                status: 200,
+                headers: authHeaders,
               });
             }
             const resHeaders = new Headers({
@@ -122,6 +165,26 @@ export async function bundleDispatchHarness(): Promise<string> {
                         headers: {
                           'content-type': 'text/html; charset=utf-8',
                           'set-cookie': 'attempt=1',
+                        },
+                      });
+                    }
+                    if (u.pathname === '/products/fizz-stream') {
+                      return new Response(
+                        '<!doctype html><html><body><script>$RC("B:0","S:0")</script><script>window.__arbitraryWorkerInline=1</script></body></html>',
+                        {
+                          status: 200,
+                          headers: {
+                            'content-type': 'text/html; charset=utf-8',
+                          },
+                        }
+                      );
+                    }
+                    if (u.pathname === '/products/cached-hero') {
+                      return new Response('<!doctype html><html><body>Cached Hero</body></html>', {
+                        status: 200,
+                        headers: {
+                          'content-type': 'text/html; charset=utf-8',
+                          'cache-control': 'public, max-age=60, s-maxage=300',
                         },
                       });
                     }

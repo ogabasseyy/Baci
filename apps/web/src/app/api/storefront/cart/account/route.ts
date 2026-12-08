@@ -22,6 +22,7 @@ import {
   verifyCartSessionProof,
 } from '@/lib/cart/session-proof';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { appendEdgeAuthOverrideProofCookie } from '@/lib/edge-override-proof';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { cartAccountLinkRequestSchema } from '@/schemas/cart-account';
@@ -56,9 +57,14 @@ export async function GET(request: NextRequest): Promise<Response> {
     )
       return cartErrorResponse('quota_exceeded');
     const result = await getCustomerCart(resolved.principal, resolved.customer);
-    return result.ok
-      ? cartJsonResponse({ cart: result.cart })
-      : cartErrorResponse(result.code);
+    if (!result.ok) return cartErrorResponse(result.code);
+    const response = cartJsonResponse({ cart: result.cart });
+    appendEdgeAuthOverrideProofCookie(
+      response,
+      request.headers,
+      resolved.principal.merchantId
+    );
+    return response;
   } catch {
     return cartErrorResponse('temporarily_unavailable');
   }
@@ -147,6 +153,11 @@ export async function POST(request: NextRequest): Promise<Response> {
     if (proof && cookieMaxAge > 0) {
       setCartSessionCookie(response, resolved.merchant.id, proof, cookieMaxAge);
     }
+    appendEdgeAuthOverrideProofCookie(
+      response,
+      request.headers,
+      resolved.principal.merchantId
+    );
     return response;
   } catch {
     return cartErrorResponse('temporarily_unavailable');

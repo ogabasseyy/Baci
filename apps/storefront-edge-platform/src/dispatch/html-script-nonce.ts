@@ -62,7 +62,8 @@ async function sha256CspToken(exactScriptText: string): Promise<string> {
 }
 
 export async function extractNextBootstrapInlineScriptHashes(
-  originResponse: Response
+  originResponse: Response,
+  options?: { ignoreUpstreamCsp?: boolean }
 ): Promise<{ response: Response; sha256Tokens: string[] }> {
   const ct = (originResponse.headers.get('content-type') ?? '').toLowerCase();
   const scriptDir = resolveEffectiveScriptDirective(
@@ -70,8 +71,9 @@ export async function extractNextBootstrapInlineScriptHashes(
   );
   if (
     !ct.startsWith('text/html') ||
-    !scriptDir.includes("'unsafe-inline'") ||
-    NONCE_OR_HASH_RE.test(scriptDir) ||
+    (!options?.ignoreUpstreamCsp &&
+      (!scriptDir.includes("'unsafe-inline'") ||
+        NONCE_OR_HASH_RE.test(scriptDir))) ||
     originResponse.body === null
   ) {
     return { response: originResponse, sha256Tokens: [] };

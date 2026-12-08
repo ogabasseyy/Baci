@@ -94,23 +94,29 @@ function renderBrandWordmarkHtml(
   }
 
   const isHeader = variant === 'header';
-  const circle = isHeader ? 24 : 20;
-  const padTopLeft = isHeader ? 6 : 5;
-  const barW = isHeader ? 11 : 9;
-  const barH = isHeader ? 4 : 3;
-  const fontSize = isHeader ? 20 : 18;
+  const circle = isHeader ? 16 : 14;
+  const padTop = isHeader ? 4 : 3;
+  const padLeft = 4;
+  const barW = isHeader ? 8 : 7;
+  const barH = 3;
+  const gapH = 2;
+  const fontSize = isHeader ? 21 : 18;
   const tableAlign = isHeader ? '' : 'margin: 0 auto 6px auto;';
 
-  const barHtml = `<div style="width: ${barW}px; height: ${barH}px; background-color: #FFFFFF; background-image: linear-gradient(#FFFFFF, #FFFFFF); border-radius: 0 3px 3px 0; font-size: 1px; line-height: ${barH}px; mso-line-height-rule: exactly;">&nbsp;</div>`;
+  const barHtml = `<div style="width: ${barW}px; height: ${barH}px; background-color: #FFFFFF; background-image: linear-gradient(#FFFFFF, #FFFFFF); border-radius: 0 2px 2px 0; font-size: 1px; line-height: ${barH}px; mso-line-height-rule: exactly;">&nbsp;</div>`;
 
   return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="display: inline-table; vertical-align: middle; border-collapse: collapse; ${tableAlign}">
     <tr>
-      <td width="${circle}" height="${circle}" valign="top" bgcolor="#D62027" style="width: ${circle}px; height: ${circle}px; min-width: ${circle}px; border-radius: 50%; background-color: #D62027; background-image: linear-gradient(#D62027, #D62027); padding: ${padTopLeft}px 0 0 ${padTopLeft}px; box-sizing: border-box;">
-        ${barHtml}
-        <div style="height: ${barH}px; font-size: 1px; line-height: ${barH}px;">&nbsp;</div>
-        ${barHtml}
+      <td valign="middle" style="padding: 0; line-height: 0;">
+        <div style="width: ${circle}px; height: ${circle}px; border-radius: 50%; background-color: #D62027; background-image: linear-gradient(#D62027, #D62027); overflow: hidden;">
+          <div style="padding: ${padTop}px 0 0 ${padLeft}px;">
+            ${barHtml}
+            <div style="height: ${gapH}px; font-size: 1px; line-height: ${gapH}px;">&nbsp;</div>
+            ${barHtml}
+          </div>
+        </div>
       </td>
-      <td valign="middle" style="padding-left: 2px; white-space: nowrap; font-size: ${fontSize}px; font-weight: 900; letter-spacing: -0.04em; line-height: 1;"><span style="color: #D62027;">ga</span><span class="dm-text" style="color: #1F1210;">bassey</span><sup class="dm-muted" style="font-size: 10px; font-weight: 700; color: #78716C;">&reg;</sup></td>
+      <td valign="middle" style="padding-left: 1px; white-space: nowrap; font-size: ${fontSize}px; font-weight: 900; letter-spacing: -0.04em; line-height: 1;"><span style="color: #D62027;">ga</span><span class="dm-text" style="color: #1F1210;">bassey</span><sup class="dm-muted" style="font-size: 10px; font-weight: 700; color: #78716C;">&reg;</sup></td>
     </tr>
   </table>`;
 }

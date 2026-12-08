@@ -281,6 +281,43 @@ BEGIN
     RAISE EXCEPTION 'Stale lease token must be rejected on finalize, got: %', v_res;
   END IF;
 
+  -- Mismatched outbox capability (changePayoutBank event on a sendPaymentReminder approval) must raise outbox_approval_mismatch
+  v_proof_id := gen_random_uuid();
+  v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_payload := jsonb_build_object(
+    'approval_id', v_approval_id,
+    'lease_token', v_lease_token,
+    'merchant_id', v_merchant_id,
+    'outbox', jsonb_build_object(
+      'aggregate_id', 'bank-1', 'aggregate_type', 'merchant', 'branch_id', NULL,
+      'capability_id', 'changePayoutBank', 'capability_version', 1,
+      'event_type', 'merchant_agent.payout_bank.changed', 'event_version', 1,
+      'payload', '{}'::jsonb, 'surface', 'admin_interactive'
+    ),
+    'outcome', 'consumed'
+  );
+  v_payload_hash := private.merchant_agent_payload_hash(v_payload);
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_finalize_approval' || E'\n' || v_merchant_id::text || E'\n'
+    || v_owner_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_proof := jsonb_build_object(
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_finalize_approval', 'merchant_id', v_merchant_id,
+    'user_id', v_owner_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
+  );
+  BEGIN
+    PERFORM public.finalize_merchant_agent_approval_for_gateway(
+      v_merchant_id, v_approval_id, 'consumed', v_lease_token, v_payload->'outbox', v_proof
+    );
+    RAISE EXCEPTION 'Expected outbox_approval_mismatch';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'outbox_approval_mismatch' THEN
+      RAISE EXCEPTION 'Expected outbox_approval_mismatch, got: %', SQLERRM;
+    END IF;
+  END;
+
   -- Active executor with fresh lease token atomically finalizes consumed + outbox
   v_proof_id := gen_random_uuid();
   v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');

@@ -4,6 +4,7 @@ import { applyOutputExposurePolicy } from './output-policy-filter';
 describe('applyOutputExposurePolicy', () => {
   const sampleOrder = {
     orderId: 'ord-1',
+    name: 'Ada Obi',
     total: 50_000,
     customerEmail: 'ada@example.com',
     email_address: 'alt@example.com',
@@ -16,7 +17,7 @@ describe('applyOutputExposurePolicy', () => {
     dateOfBirth: '1992-04-15',
     nationalId: '99887766554',
     deliveryNote:
-      'Call +234 809 555 1234 or email ada.obi@store.ng on arrival.',
+      'Call +234 809 555 1234 or 08012345678 or email ada.obi@store.ng on arrival.',
     shippingAddress: { street: '12 Allen Ave', city: 'Lagos' },
     addr: '12 Allen Ave, Ikeja',
     mailingAddr: 'PO Box 42, Lagos',
@@ -99,8 +100,10 @@ describe('applyOutputExposurePolicy', () => {
     });
     expect(redacted.deliveryNote).not.toContain('ada.obi@store.ng');
     expect(redacted.deliveryNote).not.toContain('809 555 1234');
+    expect(redacted.deliveryNote).not.toContain('08012345678');
     expect(redacted.deliveryNote).toContain('[REDACTED_EMAIL]');
     expect(redacted.deliveryNote).toContain('[REDACTED_PHONE]');
+    expect(redacted.name).toBe('[REDACTED]');
     expect(redacted.orderId).toBe('ord-1');
   });
 

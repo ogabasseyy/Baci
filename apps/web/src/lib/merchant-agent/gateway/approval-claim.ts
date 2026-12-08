@@ -243,9 +243,27 @@ export class ExecutionDeadlineError extends Error {
 }
 
 /**
- * Races a claimed approval handler against a strict deadline (< 5-minute SQL
- * lease) and aborts its `AbortSignal` on expiry so slow handlers cannot silently
- * outlive the lease and trigger duplicate reclaimed execution.
+ * Verifies a branch UUID belongs to `ctx.merchantId` before execution so
+ * neither read nor write handlers can act on another merchant's branch.
+ */
+export async function verifyMerchantBranchOwnership(
+  ctx: MerchantAgentAuthContext,
+  branchId: string
+): Promise<boolean> {
+  const { data, error } = await ctx.supabase
+    .from('branches')
+    .select('id')
+    .eq('id', branchId)
+    .eq('merchant_id', ctx.merchantId)
+    .maybeSingle();
+  return !error && Boolean(data);
+}
+
+/**
+ * Cooperative execution deadline (< 5-minute SQL approval lease / 15-minute
+ * spend reservation). Aborts `signal` on expiry; handlers MUST check
+ * `execCtx.throwIfAborted()` immediately before committing side effects, as JS
+ * cannot forcibly terminate a non-cooperative handler that ignores `signal`.
  */
 export async function runWithLeaseDeadline<T>(
   deadlineMs: number,

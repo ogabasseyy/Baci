@@ -9,6 +9,7 @@ import {
   MAX_CLAIMED_EXECUTION_DEADLINE_MS,
   resolveClaimArgsHash,
   runWithLeaseDeadline,
+  verifyMerchantBranchOwnership,
 } from './approval-claim';
 import { getCapabilityDescriptor } from './capability-registry';
 import type {
@@ -54,15 +55,22 @@ export async function executeCapability<TResult>(
     };
   }
 
-  if (
-    request.branchId != null &&
-    !uuidSchema.safeParse(request.branchId).success
-  ) {
-    return {
-      ok: false,
-      code: 'INVALID_BRANCH_ID',
-      message: 'branchId must be a valid UUID when provided.',
-    };
+  const verifiedBranchId = request.branchId ?? null;
+  if (verifiedBranchId !== null) {
+    if (!uuidSchema.safeParse(verifiedBranchId).success) {
+      return {
+        ok: false,
+        code: 'INVALID_BRANCH_ID',
+        message: 'branchId must be a valid UUID when provided.',
+      };
+    }
+    if (!(await verifyMerchantBranchOwnership(ctx, verifiedBranchId))) {
+      return {
+        ok: false,
+        code: 'BRANCH_NOT_OWNED',
+        message: `Branch "${verifiedBranchId}" does not belong to merchant "${ctx.merchantId}".`,
+      };
+    }
   }
 
   if (descriptor.emitsEvents.length > 0 && !request.outboxEvent) {
@@ -166,9 +174,15 @@ export async function executeCapability<TResult>(
     data = await runWithLeaseDeadline(deadlineMs, (signal) =>
       request.execute(descriptor, {
         args: boundArgs,
+        branchId: verifiedBranchId,
         claimedApproval,
         outputPolicy: decision.policy.outputPolicy,
         signal,
+        throwIfAborted: () => {
+          if (signal.aborted) {
+            throw new ExecutionDeadlineError(deadlineMs);
+          }
+        },
       })
     );
   } catch (err) {

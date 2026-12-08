@@ -44,23 +44,33 @@ export const READ_CAPABILITY_DESCRIPTORS: readonly CapabilityDescriptor[] = [
     estimatedCostMicros: 0,
     emitsEvents: [],
     surfaces: {
-      admin_interactive: readSurfacePolicy([
-        { resource: 'orders', action: 'view' },
-        { resource: 'analytics', action: 'view' },
-        { resource: 'products', action: 'view' },
-      ]),
-      admin_assistant: readSurfacePolicy([
-        { resource: 'orders', action: 'view' },
-        { resource: 'analytics', action: 'view' },
-        { resource: 'products', action: 'view' },
-      ]),
+      admin_interactive: readSurfacePolicy(
+        [
+          { resource: 'orders', action: 'view' },
+          { resource: 'analytics', action: 'view' },
+          { resource: 'products', action: 'view' },
+        ],
+        { requireAllPermissions: true }
+      ),
+      admin_assistant: readSurfacePolicy(
+        [
+          { resource: 'orders', action: 'view' },
+          { resource: 'analytics', action: 'view' },
+          { resource: 'products', action: 'view' },
+        ],
+        { requireAllPermissions: true }
+      ),
       external_mcp: readSurfacePolicy(
         [
           { resource: 'orders', action: 'view' },
           { resource: 'analytics', action: 'view' },
           { resource: 'products', action: 'view' },
         ],
-        { authentication: 'scoped_oauth', outputPolicy: 'summary_only' }
+        {
+          requireAllPermissions: true,
+          authentication: 'scoped_oauth',
+          outputPolicy: 'summary_only',
+        }
       ),
       automation: readSurfacePolicy(
         [
@@ -68,7 +78,7 @@ export const READ_CAPABILITY_DESCRIPTORS: readonly CapabilityDescriptor[] = [
           { resource: 'analytics', action: 'view' },
           { resource: 'products', action: 'view' },
         ],
-        { outputPolicy: 'summary_only' }
+        { requireAllPermissions: true, outputPolicy: 'summary_only' }
       ),
     },
   },

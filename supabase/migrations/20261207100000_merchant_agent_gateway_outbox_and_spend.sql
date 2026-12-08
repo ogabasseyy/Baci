@@ -366,6 +366,21 @@ BEGIN
     );
   END IF;
 
+  -- Policy-check-only fast path: zero-debit non-idempotent calls (reads/drafts)
+  -- enforce pilot/emergency/BYOK controls without persisting a reservation row.
+  IF v_debit_micros = 0 AND p_idempotency_key IS NULL THEN
+    RETURN pg_catalog.jsonb_build_object(
+      'allowed', true,
+      'reservation_id', 'zero-cost',
+      'billing_policy', v_policy.billing_policy,
+      'reserved_micros', 0,
+      'remaining_micros', GREATEST(
+        v_effective_cap - v_policy.monthly_spent_micros - v_policy.monthly_reserved_micros,
+        0
+      )
+    );
+  END IF;
+
   INSERT INTO private.merchant_agent_spend_reservations (
     merchant_id,
     user_id,
@@ -775,9 +790,10 @@ SET search_path = ''
 AS $$
 DECLARE
   v_actor uuid := (SELECT auth.uid());
+  v_row private.merchant_agent_approvals%ROWTYPE;
   v_proof_hash text;
-  v_updated integer;
   v_cap_id text;
+  v_expected_tool text;
   v_evt_type text;
   v_branch_id uuid;
 BEGIN
@@ -816,9 +832,28 @@ BEGIN
     RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
   END IF;
 
+  SELECT *
+  INTO v_row
+  FROM private.merchant_agent_approvals
+  WHERE id = p_approval_id
+    AND merchant_id = p_merchant_id
+    AND user_id = v_actor
+    AND status = 'executing'
+    AND executing_lease_token = p_lease_token
+  FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN pg_catalog.jsonb_build_object('finalized', false, 'reason', 'lease_token_mismatch_or_not_executing');
+  END IF;
+
   IF p_outcome = 'consumed' AND p_outbox IS NOT NULL THEN
     v_cap_id := p_outbox->>'capability_id';
     v_evt_type := p_outbox->>'event_type';
+    v_expected_tool := private.resolve_merchant_agent_approval_tool_name(v_cap_id);
+    IF (v_row.tool_name IS DISTINCT FROM v_expected_tool AND v_row.tool_name IS DISTINCT FROM v_cap_id)
+       OR v_row.capability_version IS DISTINCT FROM GREATEST(COALESCE((p_outbox->>'capability_version')::integer, 1), 1) THEN
+      RAISE EXCEPTION 'outbox_approval_mismatch' USING ERRCODE = '22023';
+    END IF;
     IF NOT private.is_declared_merchant_agent_outbox_event(v_cap_id, v_evt_type) THEN
       RAISE EXCEPTION 'undeclared_outbox_event' USING ERRCODE = '22023';
     END IF;
@@ -837,16 +872,7 @@ BEGIN
       executing_lease_token = NULL,
       consumed_at = CASE WHEN p_outcome = 'consumed' THEN pg_catalog.now() ELSE consumed_at END,
       updated_at = pg_catalog.now()
-  WHERE id = p_approval_id
-    AND merchant_id = p_merchant_id
-    AND user_id = v_actor
-    AND status = 'executing'
-    AND executing_lease_token = p_lease_token;
-
-  GET DIAGNOSTICS v_updated = ROW_COUNT;
-  IF v_updated = 0 THEN
-    RETURN pg_catalog.jsonb_build_object('finalized', false, 'reason', 'lease_token_mismatch_or_not_executing');
-  END IF;
+  WHERE id = v_row.id;
 
   IF p_outcome = 'consumed' AND p_outbox IS NOT NULL THEN
     INSERT INTO private.merchant_agent_domain_outbox (

@@ -104,7 +104,7 @@ const PERSON_CHILD_SENSITIVE_KEYS = new Set([
 const EMAIL_VALUE_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const CARD_VALUE_PATTERN = /(?<!\+)(?<!\d)(?:\d[ -]?){13,19}(?!\d)/g;
 const PHONE_VALUE_PATTERN =
-  /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s.-]?){7,12}\d|\b0\d{2,3}[\s-]\d{3}[\s-]\d{3,4}\b|\(\d{3}\)[\s.-]?\d{3}[\s.-]?\d{4})/g;
+  /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s.-]?){7,12}\d|\b0\d{2,3}[\s-]\d{3}[\s-]\d{3,4}\b|\(\d{3}\)[\s.-]?\d{3}[\s.-]?\d{4}|(?<![A-Z0-9-])0[789][01]\d{8}(?!\d)|(?<![A-Z0-9-])0\d{10}(?!\d))/g;
 
 function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[^a-z0-9]/g, '');
@@ -127,7 +127,6 @@ function isSensitiveKey(key: string, inPersonContext: boolean): boolean {
   }
   if (
     normalized.endsWith('name') &&
-    normalized !== 'name' &&
     !SAFE_NON_PERSON_NAME_KEYS.has(normalized)
   ) {
     return true;

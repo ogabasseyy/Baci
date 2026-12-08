@@ -8,10 +8,14 @@ import type { ClaimedGatewayApproval } from './approval-claim';
 export interface GatewayExecutionContext {
   /** Authoritative execution arguments: server-sealed `claimedApproval.args` when an approval is claimed, otherwise `request.args ?? {}`. */
   args: Record<string, unknown>;
+  /** Server-verified branch ID owned by `ctx.merchantId`, or `null` if unscoped. */
+  branchId: string | null;
   claimedApproval?: ClaimedGatewayApproval;
   outputPolicy: DataExposurePolicy;
-  /** Aborted strictly before SQL approval lease / spend reservation expiry. */
+  /** Cooperative deadline signal aborted before SQL lease/reservation expiry. */
   signal: AbortSignal;
+  /** Call immediately before committing a side effect to fail fast if the deadline elapsed. */
+  throwIfAborted: () => void;
 }
 
 export interface GatewayExecutionRequest<TResult> {
@@ -74,6 +78,7 @@ export type GatewayExecutionResult<TResult> =
         | 'CAPABILITY_VERSION_MISMATCH'
         | 'IDEMPOTENCY_KEY_REQUIRED'
         | 'INVALID_BRANCH_ID'
+        | 'BRANCH_NOT_OWNED'
         | 'MISSING_REQUIRED_OUTBOX_EVENT'
         | 'UNDECLARED_OUTBOX_EVENT'
         | 'INVALID_OUTBOX_PAYLOAD'

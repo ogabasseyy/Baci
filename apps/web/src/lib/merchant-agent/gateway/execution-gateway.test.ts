@@ -761,5 +761,40 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       'reconcile_merchant_agent_spend',
       expect.objectContaining({ p_reservation_id: 'res-cb', p_release: true })
     );
+
+    // 4. Foreign branchId rejected with BRANCH_NOT_OWNED before read or write executes
+    const foreignBranchCtx: MerchantAgentAuthContext = {
+      ...makeCtx(rpcUnused),
+      supabase: {
+        rpc: rpcUnused,
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: null, error: null }),
+              }),
+            }),
+          }),
+        }),
+      } as unknown as MerchantAgentAuthContext['supabase'],
+    };
+    expect(
+      await executeCapability(foreignBranchCtx, {
+        capabilityId: 'listOrders',
+        surface: 'admin_assistant',
+        branchId: '77777777-7777-4777-8777-777777777777',
+        execute: executeUnused,
+      })
+    ).toMatchObject({ ok: false, code: 'BRANCH_NOT_OWNED' });
+    expect(
+      await executeCapability(foreignBranchCtx, {
+        capabilityId: 'proposePaymentReminder',
+        surface: 'admin_assistant',
+        branchId: '77777777-7777-4777-8777-777777777777',
+        outboxEvent: REMINDER_OUTBOX,
+        execute: executeUnused,
+      })
+    ).toMatchObject({ ok: false, code: 'BRANCH_NOT_OWNED' });
+    expect(executeUnused).not.toHaveBeenCalled();
   });
 });

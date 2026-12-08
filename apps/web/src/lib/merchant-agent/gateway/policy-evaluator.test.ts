@@ -156,6 +156,22 @@ describe('evaluateCapabilityPolicy', () => {
       stepUpVerifiedAtMs: Date.now() - 1_000,
     });
     expect(allowed.allowed).toBe(true);
+
+    const briefingCap = requireCap('getDailyBriefing');
+    const productsOnlyStaff: UserAccess = {
+      merchantId: 'm-1',
+      role: 'staff',
+      isOwner: false,
+      isStaff: true,
+      permissions: { products: { view: true } },
+    };
+    expect(
+      evaluateCapabilityPolicy({
+        capability: briefingCap,
+        surface: 'admin_assistant',
+        access: productsOnlyStaff,
+      })
+    ).toMatchObject({ allowed: false, code: 'INSUFFICIENT_PERMISSION' });
   });
 
   it('requires approvalId and approvedCapabilityVersion on approval-gated executions', () => {

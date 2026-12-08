@@ -58,7 +58,7 @@ describe('capability-registry', () => {
     ).map((c) => c.id);
 
     expect(viewerIds).toContain('listOrders');
-    expect(viewerIds).toContain('getDailyBriefing');
+    expect(viewerIds).not.toContain('getDailyBriefing');
     expect(viewerIds).not.toContain('proposeOrderStatusUpdate');
     expect(viewerIds).not.toContain('searchProducts');
   });

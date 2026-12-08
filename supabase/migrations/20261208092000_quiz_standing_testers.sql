@@ -165,7 +165,7 @@ REVOKE ALL ON FUNCTION private.set_quiz_standing_tester(uuid, uuid, boolean)
   FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON FUNCTION private.set_quiz_standing_tester(uuid, uuid, boolean) IS
-  'SQL operator only. Enrollment fills open v2 test events and future test events. Re-enrollment restores eligible standing grants and preserves explicit event revocations. Retry the transaction on lock_not_available.';
+  'SQL operator only. Enrollment fills open v2 test events and future test events. Re-enrollment restores eligible standing grants and preserves explicit event revocations. Prior attempts remain in the event attempt history. Retry the transaction on lock_not_available.';
 
 -- Explicit invite redemption supersedes a standing grant and continues to be
 -- an independent event-level authorization even if standing access is removed.
@@ -244,6 +244,6 @@ BEGIN
     RAISE EXCEPTION 'unexpected quiz edge tester revocation projection';
   END IF;
   EXECUTE pg_catalog.replace(definition, tester_filter, tester_filter
-    || ' AND (e.mode = ''test'' OR NOT tester.granted_by_standing_membership)');
+    || ' AND (e.mode = ''test'' OR NOT tester.revoked_by_standing_membership)');
 END;
 $migration$;

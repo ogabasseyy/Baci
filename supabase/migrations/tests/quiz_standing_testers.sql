@@ -7,8 +7,11 @@ DECLARE
   v_user uuid := gen_random_uuid();
   v_customer uuid := gen_random_uuid();
   v_other_user uuid := gen_random_uuid();
+  v_directly_revoked_user uuid := gen_random_uuid();
+  v_overridden_user uuid := gen_random_uuid();
   v_event record;
   v_mode_changed_event uuid;
+  v_revoked_tester_keys jsonb;
   v_token text := repeat('fixture-token-', 4);
   v_start timestamptz := date_trunc('second', clock_timestamp());
 BEGIN
@@ -24,7 +27,9 @@ BEGIN
   SET LOCAL session_replication_role = replica;
   INSERT INTO auth.users (id, email) VALUES
     (v_user, 'standing-member@example.invalid'),
-    (v_other_user, 'standing-other@example.invalid');
+    (v_other_user, 'standing-other@example.invalid'),
+    (v_directly_revoked_user, 'standing-directly-revoked@example.invalid'),
+    (v_overridden_user, 'standing-overridden@example.invalid');
   INSERT INTO public.merchants (id, email, business_name, slug) VALUES
     (v_merchant, 'standing-first@example.invalid', 'Standing First', 'standing-first'),
     (v_other_merchant, 'standing-second@example.invalid', 'Standing Second', 'standing-second');
@@ -144,6 +149,15 @@ BEGIN
   WHERE event.id = tester.event_id AND event.merchant_id = v_merchant
     AND event.slug = 'existing-draft' AND tester.user_id = v_user;
 
+  PERFORM private.set_quiz_standing_tester(v_merchant, v_directly_revoked_user, true);
+  PERFORM private.set_quiz_standing_tester(v_merchant, v_overridden_user, true);
+  PERFORM private.set_quiz_standing_tester(v_merchant, v_overridden_user, false);
+  SELECT id INTO v_mode_changed_event FROM public.quiz_events
+  WHERE merchant_id = v_merchant AND slug = 'change-to-test';
+
+  UPDATE public.quiz_event_testers SET revoked_at = v_start
+  WHERE event_id = v_mode_changed_event AND user_id IN (v_directly_revoked_user, v_overridden_user);
+
   -- Existing live-edge responder controls still honor explicit removals. A
   -- prior test-only revocation cannot appear in a live coordinator snapshot.
   SET LOCAL session_replication_role = replica;
@@ -159,8 +173,12 @@ BEGIN
   VALUES (v_mode_changed_event, v_merchant, v_other_user, v_start);
   SET LOCAL session_replication_role = origin;
 
-  IF public.read_quiz_edge_source_control_v2(v_mode_changed_event)->'revokedTesterKeys'
-    IS DISTINCT FROM jsonb_build_array(v_mode_changed_event::text || ':' || v_other_user::text) THEN
+  v_revoked_tester_keys := public.read_quiz_edge_source_control_v2(v_mode_changed_event)->'revokedTesterKeys';
+  IF v_revoked_tester_keys IS NULL OR NOT (v_revoked_tester_keys
+      ?& ARRAY[v_mode_changed_event::text || ':' || v_other_user::text,
+        v_mode_changed_event::text || ':' || v_directly_revoked_user::text,
+        v_mode_changed_event::text || ':' || v_overridden_user::text])
+    OR jsonb_array_length(v_revoked_tester_keys) <> 3 THEN
     RAISE EXCEPTION 'Live coordinator snapshot mixed standing and explicit revocations';
   END IF;
 

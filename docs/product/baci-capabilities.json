@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-08T11:19:00Z",
-  "source_revision": "ebe3644ef23a5d1ccd2faace265fd43c4b4c9d48",
-  "evidence_digest": "727dfafdc774cea5f5c4682c38a1366b572d87f18f5b13520348f7ea2d12fa7a",
-  "claims_digest": "16dc308f5e52a324d11c5ccb57cea7781cfd0142fc3445875554a6eeff68adcc",
-  "review_scope": "Source evidence only. Re-reviewed storefront ACP and UCP discovery routes after gating on published storefronts and merchant storefront_brand_settings.allow_agent_discovery opt-out alongside shipping quote matching and shipment booking (apps/web/src/lib/shipping/book-order-shipment.ts) and existing paid-order, invoice, receipt, and Pay on Delivery evidence. No production capability promotion.",
+  "reviewed_at": "2026-12-08T13:46:00Z",
+  "source_revision": "081038a314811fd055894010a394780adaaac90b",
+  "evidence_digest": "db6367187e083b613120cfd1e6015896e6c69229aabe04040c17d5911b5cd2a3",
+  "claims_digest": "88281bf15d0518fbc4ee09d664c161f5aafda5dfd2e943ec2c97c8b47ce97653",
+  "review_scope": "Source evidence only. Re-reviewed storefront ACP/UCP discovery routes and /api/agentic/* handlers after adding IETF RateLimit-* and Api-Version response headers alongside the public read-only Streamable HTTP MCP endpoint (/api/mcp, /.well-known/mcp.json) and platform /developers documentation. Existing allow_agent_discovery opt-out, shipping, paid-order, invoice, receipt, and Pay on Delivery evidence preserved. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

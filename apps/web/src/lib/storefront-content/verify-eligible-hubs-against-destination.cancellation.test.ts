@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BRAND_AUTHORITY_CACHE_TIMEOUT_MS } from '@/lib/storefront-category/get-cached-brand-authority-inventory';
+import { articleBrandAuthorityReadCooldown } from '@/lib/storefront-category/load-brand-authority-inventory-safely';
 import { verifyEligibleHubsAgainstDestination as verify } from './verify-eligible-hubs-against-destination';
 
 const readPool = vi.fn();
 const legacyCategory = vi.fn();
-const rpc = vi.fn();
+const readRpcPool = vi.fn();
 const readCounts = vi.fn();
+const rpc = vi.fn();
 let signal: AbortSignal | undefined;
 const query = {
   select: vi.fn(),
@@ -62,6 +65,7 @@ const poolResponse = (pool: typeof products) => ({
 describe('article verification cancellation through the shared inventory reader', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    articleBrandAuthorityReadCooldown.reset();
     signal = undefined;
     vi.spyOn(console, 'warn').mockImplementation(() => {});
     for (const name of [
@@ -78,7 +82,17 @@ describe('article verification cancellation through the shared inventory reader'
       overrideTypes: () => ({ stripNulls: () => ({ retry: readPool }) }),
     });
     readPool.mockResolvedValue(poolResponse(products));
-    rpc.mockReturnValue({ overrideTypes: readCounts });
+    readRpcPool.mockResolvedValue({
+      data: {
+        categoryAvailable: true,
+        truncated: false,
+        products: products.map((product) => ({
+          ...product,
+          serialized_stock_hydrated: true,
+        })),
+      },
+      error: null,
+    });
     readCounts.mockResolvedValue({
       data: products.map(({ id }) => ({
         product_id: id,
@@ -87,12 +101,40 @@ describe('article verification cancellation through the shared inventory reader'
       })),
       error: null,
     });
+    rpc.mockImplementation((fnName: string) => {
+      if (fnName === 'get_storefront_brand_authority_pool_v1') {
+        return { retry: readRpcPool };
+      }
+      return { overrideTypes: readCounts };
+    });
   });
   afterEach(() => {
     vi.useRealTimers();
     vi.restoreAllMocks();
   });
-  it('verifies brand and family using one bounded category/inventory operation', async () => {
+
+  it('verifies brand and family using one bounded RPC operation without extra stock calls', async () => {
+    const result = await verify(args);
+    expect(result.brandHubs).toHaveLength(1);
+    expect(result.familyHubs).toHaveLength(1);
+    expect(result.brandHubs[0].product_count).toBe(5);
+    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+      'get_storefront_brand_authority_pool_v1',
+      {
+        p_merchant_id: args.merchantId,
+        p_category_slug: args.categorySlug,
+        p_brands: ['Apple', 'iPhone'],
+        p_max_products: 300,
+      }
+    );
+    expect(legacyCategory).not.toHaveBeenCalled();
+  });
+
+  it('verifies brand and family via fallback when RPC returns PGRST202', async () => {
+    readRpcPool.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PGRST202', message: 'missing function' },
+    });
     const result = await verify(args);
     expect(result.brandHubs).toHaveLength(1);
     expect(result.familyHubs).toHaveLength(1);
@@ -103,8 +145,13 @@ describe('article verification cancellation through the shared inventory reader'
     expect(readPool).toHaveBeenCalledExactlyOnceWith(false);
     expect(legacyCategory).not.toHaveBeenCalled();
   });
-  it('aborts a stalled category pool and prevents a late stock read', async () => {
+
+  it('returns empty at the outer 3s budget and aborts a stalled pool at the inner cache deadline', async () => {
     vi.useFakeTimers();
+    readRpcPool.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PGRST202', message: 'missing function' },
+    });
     let resolveRows: (value: unknown) => void = () => {};
     readPool.mockImplementationOnce(
       () =>
@@ -115,17 +162,23 @@ describe('article verification cancellation through the shared inventory reader'
     const result = verify(args);
     await vi.advanceTimersByTimeAsync(3000);
     expect(await result).toEqual(empty);
+    await vi.advanceTimersByTimeAsync(BRAND_AUTHORITY_CACHE_TIMEOUT_MS - 3000);
     expect(signal?.aborted).toBe(true);
     resolveRows(poolResponse(products));
     await vi.advanceTimersByTimeAsync(1);
-    expect(rpc).not.toHaveBeenCalled();
+    expect(readCounts).not.toHaveBeenCalled();
   });
-  it('aborts a stalled serialized count request with the same deadline', async () => {
+
+  it('aborts a stalled serialized fallback count request with the inner cache deadline', async () => {
     vi.useFakeTimers();
+    readRpcPool.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PGRST202', message: 'missing function' },
+    });
     readCounts.mockImplementationOnce(() => new Promise(() => {}));
     const result = verify(args);
     await vi.advanceTimersByTimeAsync(0);
-    expect(rpc).toHaveBeenCalledExactlyOnceWith(
+    expect(rpc).toHaveBeenCalledWith(
       'get_public_serialized_variant_availability_counts',
       {
         p_merchant_id: args.merchantId,
@@ -135,27 +188,37 @@ describe('article verification cancellation through the shared inventory reader'
     );
     await vi.advanceTimersByTimeAsync(3000);
     expect(await result).toEqual(empty);
+    await vi.advanceTimersByTimeAsync(BRAND_AUTHORITY_CACHE_TIMEOUT_MS - 3000);
     expect(signal?.aborted).toBe(true);
   });
+
   it('omits both brand and family when the active category is missing', async () => {
-    readPool.mockResolvedValueOnce({ data: null, error: null });
+    readRpcPool.mockResolvedValueOnce({
+      data: { categoryAvailable: false, truncated: false, products: [] },
+      error: null,
+    });
     expect(await verify(args)).toEqual(empty);
-    expect(rpc).not.toHaveBeenCalled();
+    expect(readCounts).not.toHaveBeenCalled();
   });
+
   it('does not verify or hydrate a partial oversized pool', async () => {
-    readPool.mockResolvedValueOnce(
-      poolResponse(
-        Array.from({ length: 301 }, (_, i) => ({
+    readRpcPool.mockResolvedValueOnce({
+      data: {
+        categoryAvailable: true,
+        truncated: true,
+        products: Array.from({ length: 301 }, (_, i) => ({
           ...products[0],
           id: `p-${i}`,
-        }))
-      )
-    );
+        })),
+      },
+      error: null,
+    });
     expect(await verify(args)).toEqual(empty);
-    expect(rpc).not.toHaveBeenCalled();
+    expect(readCounts).not.toHaveBeenCalled();
   });
+
   it('omits links on query errors rather than trusting preview counts', async () => {
-    readPool.mockResolvedValueOnce({
+    readRpcPool.mockResolvedValueOnce({
       data: null,
       error: new Error('unavailable'),
     });

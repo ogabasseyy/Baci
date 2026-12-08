@@ -25,30 +25,26 @@ const MAX_EDGE_ROUTING_CACHE = 1000;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 const ISOLATED_STORE_ROOT =
   process.env.NEXT_PUBLIC_ISOLATED_STORE_DOMAIN || 'mybaci.store';
+const BARE_CUSTOM_HOSTNAME_RE =
+  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const IPV4_LITERAL_RE = /^\d+(?:\.\d+){3}$/;
+
+export function normalizeBareCustomHostname(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const host = raw.trim().toLowerCase();
+  return host &&
+    BARE_CUSTOM_HOSTNAME_RE.test(host) &&
+    !IPV4_LITERAL_RE.test(host)
+    ? host
+    : null;
+}
 
 // Must match Dispatch Worker ROW4_COMMERCE_SEGMENTS so platform-delegated routes never 307-loop.
-export const EDGE_DELEGATED_PLATFORM_SEGMENTS: ReadonlySet<string> = new Set([
-  'checkout',
-  'order-success',
-  'track-order',
-  'gift-cards',
-  'wallet',
-  'wishlist',
-  'account',
-  'my-account',
-  'delete-account',
-  'receipts',
-  'imei-check',
-  'member-status',
-  'quiz',
-  'repair',
-  'repairs',
-  'reviews',
-  'santa-savings',
-  'swap',
-  'unlock-orders',
-  'storefront',
-]);
+export const EDGE_DELEGATED_PLATFORM_SEGMENTS: ReadonlySet<string> = new Set(
+  'checkout order-success track-order gift-cards wallet wishlist account my-account delete-account receipts imei-check member-status quiz repair repairs reviews santa-savings swap unlock-orders storefront'.split(
+    ' '
+  )
+);
 
 function isEdgeDelegatedPlatformPath(pathname: string): boolean {
   const firstSegment = pathname.split('/').filter(Boolean)[0]?.toLowerCase();
@@ -166,12 +162,21 @@ export async function getEdgeStorefrontRoutingForSlug(
             ? cacheIfCurrent(DEFAULT_DISABLED_STATE, EDGE_ROUTING_CACHE_TTL_MS)
             : bypassState;
         }
-        const customDomain =
-          typeof row.custom_domain === 'string' ? row.custom_domain : null;
+        const hasRawDomain =
+          typeof row.custom_domain === 'string' &&
+          row.custom_domain.trim().length > 0;
+        const customDomain = normalizeBareCustomHostname(row.custom_domain);
+        const invalidCustomDomain = hasRawDomain && customDomain === null;
         const edgeSwitchedAt =
           typeof row.edge_switched_at === 'string'
             ? row.edge_switched_at
             : null;
+        if (invalidCustomDomain) {
+          return cacheIfCurrent(
+            { edgeEnabled: false, customDomain: null, edgeSwitchedAt },
+            EDGE_ROUTING_CACHE_TTL_MS
+          );
+        }
         if (!routingFlagEnabled) {
           return cacheIfCurrent(
             edgeSwitchedAt || killSwitchExplicit
@@ -232,7 +237,6 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     isMachineOrSitemapPath,
   } = options;
 
-  // Verified edge-origin proxy requests, draft-mode sessions, Row 4 platform paths, and machine/sitemap paths stay on `<slug>.usebaci.com`.
   if (
     hasVerifiedEdgeProxyToken(request) ||
     hasNextDraftModeCookie(request) ||
@@ -242,7 +246,11 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     return null;
   }
 
-  // Active edge routing keeps auth sessions, RSC prefetches, and `Accept: text/markdown` on `<slug>.usebaci.com`.
+  const hasProvidedDomain =
+    typeof customDomain === 'string' && customDomain.length > 0;
+  const safeCustomDomain = normalizeBareCustomHostname(customDomain);
+  if (hasProvidedDomain && !safeCustomDomain) return null;
+
   if (
     edgeEnabled &&
     (hasStorefrontAuthSessionHint(request) ||
@@ -255,24 +263,19 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
   }
 
   if (!edgeEnabled && !lookupFailed) {
-    if (!customDomain) return null;
-    // Never-edge merchants (`edgeSwitchedAt === null`) retain permanent 301 custom-domain redirects;
-    // any merchant with persisted `edge_switched_at` history or an active kill-switch receives reversible 307 + `private, no-store`.
-    const hasMerchantEdgeHistory =
-      Boolean(edgeSwitchedAt) || forceTemporaryRedirect;
-    const legacyRedirect = NextResponse.redirect(
-      `https://${customDomain}${pathname}${request.nextUrl.search}`,
-      hasMerchantEdgeHistory ? 307 : 301
+    if (!safeCustomDomain) return null;
+    const hasHistory = Boolean(edgeSwitchedAt) || forceTemporaryRedirect;
+    const legacy = NextResponse.redirect(
+      `https://${safeCustomDomain}${pathname}${request.nextUrl.search}`,
+      hasHistory ? 307 : 301
     );
-    if (hasMerchantEdgeHistory) {
-      legacyRedirect.headers.set('cache-control', 'private, no-store');
-    }
-    return legacyRedirect;
+    if (hasHistory) legacy.headers.set('cache-control', 'private, no-store');
+    return legacy;
   }
 
   if (!edgeEnabled) return null;
 
-  const targetHost = customDomain || `${subdomain}.${ISOLATED_STORE_ROOT}`;
+  const targetHost = safeCustomDomain || `${subdomain}.${ISOLATED_STORE_ROOT}`;
   const response = NextResponse.redirect(
     `https://${targetHost}${pathname}${request.nextUrl.search}`,
     307

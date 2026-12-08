@@ -126,16 +126,25 @@ describe('tenant-routing', () => {
       )
     ).rejects.toThrow('R2 outage');
 
-    // Preview TTL rejects expired preview descriptors and malformed previewExpiresAt timestamps
-    expect(
-      validateTenantEdgeDescriptor({
-        merchantId: '11111111-1111-4111-8111-111111111111',
-        merchantSlug: 'orbit-gadgets',
-        scriptName: 'storefront_orbit_1',
-        buildDigest: 'a'.repeat(64),
-        previewExpiresAt: 'not-a-timestamp',
-      })
-    ).toBeNull();
+    // Preview TTL rejects expired preview descriptors and malformed previewExpiresAt / edgeSwitchedAt / customDomain values
+    for (const badPatch of [
+      { previewExpiresAt: 'not-a-timestamp' },
+      { edgeSwitchedAt: 'not-a-timestamp' },
+      { customDomain: 'orbit.example@evil.example' },
+      { customDomain: 'orbit.example:8443' },
+      { customDomain: 'orbit.example/path' },
+      { activeDomains: ['orbit.example', 'https://evil.example'] },
+    ]) {
+      expect(
+        validateTenantEdgeDescriptor({
+          merchantId,
+          merchantSlug: 'orbit-gadgets',
+          scriptName: sfV1,
+          buildDigest: digestA,
+          ...badPatch,
+        })
+      ).toBeNull();
+    }
     const expiredPreview = validateTenantEdgeDescriptor({
       merchantId,
       merchantSlug: 'orbit-gadgets',

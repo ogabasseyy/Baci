@@ -6,6 +6,28 @@ const SCRIPT_NAME_PATTERN = /^[a-z0-9_][a-z0-9-_]{0,62}$/;
 const BUILD_DIGEST_PATTERN = /^[a-f0-9]{64}$/;
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const BARE_CUSTOM_HOSTNAME_PATTERN =
+  /^(?=.{1,253}$)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/;
+const IPV4_LITERAL_PATTERN = /^\d+(?:\.\d+){3}$/;
+
+function parseBareCustomHostname(raw: unknown): {
+  valid: boolean;
+  host: string | null;
+} {
+  if (raw === undefined || raw === null || raw === '') {
+    return { valid: true, host: null };
+  }
+  if (typeof raw !== 'string') return { valid: false, host: null };
+  const host = raw.trim().toLowerCase();
+  if (
+    !host ||
+    !BARE_CUSTOM_HOSTNAME_PATTERN.test(host) ||
+    IPV4_LITERAL_PATTERN.test(host)
+  ) {
+    return { valid: false, host: null };
+  }
+  return { valid: true, host };
+}
 
 export interface TenantEdgeDescriptor {
   merchantId: string;
@@ -79,9 +101,8 @@ export function parseIncomingStorefrontHost(
   if (
     host === domains.isolatedStoreDomain.toLowerCase() ||
     host === domains.previewDomain.toLowerCase() ||
-    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)+$/.test(
-      host
-    )
+    !BARE_CUSTOM_HOSTNAME_PATTERN.test(host) ||
+    IPV4_LITERAL_PATTERN.test(host)
   ) {
     return null;
   }
@@ -93,27 +114,19 @@ export function validateTenantEdgeDescriptor(
 ): TenantEdgeDescriptor | null {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   const rec = raw as Record<string, unknown>;
-  const merchantId =
-    typeof rec.merchantId === 'string' ? rec.merchantId.trim() : '';
-  const merchantSlug =
-    typeof rec.merchantSlug === 'string'
-      ? rec.merchantSlug.trim().toLowerCase()
-      : '';
-  const scriptName =
-    typeof rec.scriptName === 'string' ? rec.scriptName.trim() : '';
-  const buildDigest =
-    typeof rec.buildDigest === 'string'
-      ? rec.buildDigest.trim().toLowerCase()
-      : '';
+  const trimmedStr = (v: unknown) => (typeof v === 'string' ? v.trim() : '');
+  const merchantId = trimmedStr(rec.merchantId);
+  const merchantSlug = trimmedStr(rec.merchantSlug).toLowerCase();
+  const scriptName = trimmedStr(rec.scriptName);
+  const buildDigest = trimmedStr(rec.buildDigest).toLowerCase();
 
   if (
     !UUID_PATTERN.test(merchantId) ||
     !SLUG_PATTERN.test(merchantSlug) ||
     !SCRIPT_NAME_PATTERN.test(scriptName) ||
     !BUILD_DIGEST_PATTERN.test(buildDigest)
-  ) {
+  )
     return null;
-  }
 
   const claimedRoutes = Array.isArray(rec.claimedRoutes)
     ? rec.claimedRoutes.filter(
@@ -132,9 +145,10 @@ export function validateTenantEdgeDescriptor(
     }
     return { valid: false, ms: null };
   };
-  const edgeSwitchedAtMs = parseTs(rec.edgeSwitchedAt).ms;
+  const edgeSwitched = parseTs(rec.edgeSwitchedAt);
   const previewExpiry = parseTs(rec.previewExpiresAt);
-  if (!previewExpiry.valid) return null;
+  if (!edgeSwitched.valid || !previewExpiry.valid) return null;
+  const edgeSwitchedAtMs = edgeSwitched.ms;
 
   const rawCsp = rec.cspAllowlist;
   const readStrArr = (v: unknown) =>
@@ -153,16 +167,19 @@ export function validateTenantEdgeDescriptor(
       }
     : undefined;
 
-  const customDomain =
-    typeof rec.customDomain === 'string' && rec.customDomain.trim()
-      ? rec.customDomain.trim().toLowerCase()
-      : null;
-  const activeDomains = Array.isArray(rec.activeDomains)
-    ? rec.activeDomains
-        .filter((x): x is string => typeof x === 'string')
-        .map((x) => x.trim().toLowerCase())
-        .filter(Boolean)
-    : undefined;
+  const parsedCustomDomain = parseBareCustomHostname(rec.customDomain);
+  if (!parsedCustomDomain.valid) return null;
+  const customDomain = parsedCustomDomain.host;
+  let activeDomains: string[] | undefined;
+  if (rec.activeDomains !== undefined) {
+    if (!Array.isArray(rec.activeDomains)) return null;
+    activeDomains = [];
+    for (const item of rec.activeDomains) {
+      const parsedItem = parseBareCustomHostname(item);
+      if (!parsedItem.valid || !parsedItem.host) return null;
+      activeDomains.push(parsedItem.host);
+    }
+  }
   const requiresSlugPointer = rec.requiresSlugPointer === true;
   const frameAncestorOrigins = Array.isArray(rec.frameAncestorOrigins)
     ? rec.frameAncestorOrigins.filter(

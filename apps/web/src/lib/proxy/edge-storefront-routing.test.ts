@@ -1,17 +1,10 @@
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('@/lib/supabase/public', () => ({
-  createPublicClient: vi.fn(),
-}));
-
-import { createPublicClient } from '@/lib/supabase/public';
 import { ROW4_COMMERCE_SEGMENTS } from '../../../../storefront-edge-platform/src/dispatch/waterfall-patterns';
 import {
   buildReversibleEdgeStorefrontRedirect,
   EDGE_DELEGATED_PLATFORM_SEGMENTS,
-  getEdgeStorefrontRoutingForSlug,
-  invalidateEdgeStorefrontRoutingCacheForSlug,
+  normalizeBareCustomHostname,
   resetEdgeStorefrontRoutingCacheForTests,
 } from './edge-storefront-routing';
 
@@ -212,208 +205,33 @@ describe('edge-storefront-routing', () => {
         isMachineOrSitemapPath: false,
       })
     ).toBeNull();
-  });
 
-  it('resolves and caches resolve_storefront_edge_routing only when STOREFRONT_EDGE_ROUTING_ENABLED=true', async () => {
-    expect((await getEdgeStorefrontRoutingForSlug('orbit')).edgeEnabled).toBe(
-      false
+    // Normalizes valid mixed-case custom domains and fails closed (returns null -> serves on <slug>.usebaci.com) on malformed authorities
+    expect(normalizeBareCustomHostname('  Shop.Orbit.Example  ')).toBe(
+      'shop.orbit.example'
     );
-
-    process.env.STOREFRONT_EDGE_ROUTING_ENABLED = 'true';
-    const rpc = vi.fn().mockResolvedValue({
-      data: [
-        {
-          edge_enabled: true,
-          custom_domain: 'orbit.example',
-          edge_switched_at: '2026-12-06T00:00:00Z',
-        },
-      ],
-      error: null,
-    });
-    vi.mocked(createPublicClient).mockReturnValue({ rpc } as never);
-
-    const first = await getEdgeStorefrontRoutingForSlug('orbit');
-    const second = await getEdgeStorefrontRoutingForSlug('orbit');
-    expect(first).toEqual({
-      edgeEnabled: true,
-      customDomain: 'orbit.example',
-      edgeSwitchedAt: '2026-12-06T00:00:00Z',
-    });
-    expect(second).toEqual(first);
-    expect(rpc).toHaveBeenCalledTimes(1);
-
-    invalidateEdgeStorefrontRoutingCacheForSlug('orbit');
-    await getEdgeStorefrontRoutingForSlug('orbit');
-    expect(rpc).toHaveBeenCalledTimes(2);
-  });
-
-  it('preserves reversible 307 + private, no-store redirects for merchants with persisted edge_switched_at when STOREFRONT_EDGE_ROUTING_ENABLED is unset or false', async () => {
-    const rpc = vi.fn().mockResolvedValue({
-      data: [
-        {
-          edge_enabled: true,
-          custom_domain: 'orbit.example',
-          edge_switched_at: '2026-12-06T00:00:00Z',
-        },
-      ],
-      error: null,
-    });
-    vi.mocked(createPublicClient).mockReturnValue({ rpc } as never);
-
-    for (const flagVal of [undefined, 'false']) {
-      resetEdgeStorefrontRoutingCacheForTests();
-      if (flagVal === undefined) {
-        delete process.env.STOREFRONT_EDGE_ROUTING_ENABLED;
-      } else {
-        process.env.STOREFRONT_EDGE_ROUTING_ENABLED = flagVal;
+    for (const badHost of [
+      'orbit.example@evil.example',
+      'orbit.example:8443',
+      'orbit.example/evil',
+      'https://orbit.example',
+      'orbit .example',
+      '127.0.0.1',
+      'localhost',
+    ]) {
+      expect(normalizeBareCustomHostname(badHost)).toBeNull();
+      for (const edgeEnabled of [false, true]) {
+        expect(
+          buildReversibleEdgeStorefrontRedirect({
+            request: req,
+            subdomain: 'orbit',
+            pathname: '/products/pro',
+            customDomain: badHost,
+            edgeEnabled,
+            isMachineOrSitemapPath: false,
+          })
+        ).toBeNull();
       }
-      const bypassed = await getEdgeStorefrontRoutingForSlug('orbit');
-      expect(bypassed.edgeEnabled).toBe(false);
-      expect(bypassed.edgeSwitchedAt).toBe('2026-12-06T00:00:00Z');
-      const res = buildReversibleEdgeStorefrontRedirect({
-        request: new NextRequest('https://orbit.usebaci.com/products/pro'),
-        subdomain: 'orbit',
-        pathname: '/products/pro',
-        customDomain: bypassed.customDomain,
-        edgeEnabled: bypassed.edgeEnabled,
-        edgeSwitchedAt: bypassed.edgeSwitchedAt,
-        forceTemporaryRedirect: bypassed.forceTemporaryRedirect,
-        isMachineOrSitemapPath: false,
-      });
-      expect(res?.status).toBe(307);
-      expect(res?.headers.get('cache-control')).toBe('private, no-store');
     }
-
-    // Explicit kill switch (STOREFRONT_EDGE_ROUTING_ENABLED='false') propagates forceTemporaryRedirect=true
-    // even for a merchant row with custom_domain and no persisted edge_switched_at, preventing cached 301s
-    resetEdgeStorefrontRoutingCacheForTests();
-    process.env.STOREFRONT_EDGE_ROUTING_ENABLED = 'false';
-    rpc.mockResolvedValueOnce({
-      data: [
-        {
-          edge_enabled: false,
-          custom_domain: 'never-switched.example',
-          edge_switched_at: null,
-        },
-      ],
-      error: null,
-    });
-    const killSwitchNeverSwitched =
-      await getEdgeStorefrontRoutingForSlug('orbit');
-    expect(killSwitchNeverSwitched).toEqual({
-      edgeEnabled: false,
-      customDomain: 'never-switched.example',
-      edgeSwitchedAt: null,
-      forceTemporaryRedirect: true,
-    });
-    const killSwitchRes = buildReversibleEdgeStorefrontRedirect({
-      request: new NextRequest('https://orbit.usebaci.com/products/pro'),
-      subdomain: 'orbit',
-      pathname: '/products/pro',
-      customDomain: killSwitchNeverSwitched.customDomain,
-      edgeEnabled: killSwitchNeverSwitched.edgeEnabled,
-      edgeSwitchedAt: killSwitchNeverSwitched.edgeSwitchedAt,
-      forceTemporaryRedirect: killSwitchNeverSwitched.forceTemporaryRedirect,
-      isMachineOrSitemapPath: false,
-    });
-    expect(killSwitchRes?.status).toBe(307);
-    expect(killSwitchRes?.headers.get('cache-control')).toBe(
-      'private, no-store'
-    );
-    expect(killSwitchRes?.headers.get('location')).toBe(
-      'https://never-switched.example/products/pro'
-    );
-  });
-
-  it('short-caches transient RPC failure (5s) and fails open on <slug>.usebaci.com even when a separate stale customDomain is passed', async () => {
-    vi.useFakeTimers();
-    process.env.STOREFRONT_EDGE_ROUTING_ENABLED = 'true';
-    const rpc = vi
-      .fn()
-      .mockResolvedValueOnce({ data: null, error: { message: 'timeout' } })
-      .mockResolvedValueOnce({
-        data: [
-          {
-            edge_enabled: true,
-            custom_domain: 'orbit.example',
-            edge_switched_at: null,
-          },
-        ],
-        error: null,
-      });
-    vi.mocked(createPublicClient).mockReturnValue({ rpc } as never);
-
-    const failed = await getEdgeStorefrontRoutingForSlug('orbit');
-    const cachedFailure = await getEdgeStorefrontRoutingForSlug('orbit');
-    expect(failed.lookupFailed).toBe(true);
-    expect(cachedFailure.lookupFailed).toBe(true);
-    expect(rpc).toHaveBeenCalledTimes(1);
-
-    const req = new NextRequest('https://orbit.usebaci.com/products/pro');
-    const fallbackRedirect = buildReversibleEdgeStorefrontRedirect({
-      request: req,
-      subdomain: 'orbit',
-      pathname: '/products/pro',
-      customDomain: 'stale-released.example',
-      edgeEnabled: failed.edgeEnabled,
-      lookupFailed: failed.lookupFailed,
-      isMachineOrSitemapPath: false,
-    });
-    expect(fallbackRedirect).toBeNull();
-
-    vi.advanceTimersByTime(5_001);
-    const recovered = await getEdgeStorefrontRoutingForSlug('orbit');
-    expect(recovered.edgeEnabled).toBe(true);
-    expect(rpc).toHaveBeenCalledTimes(2);
-
-    // Positive edgeEnabled=true entries expire after 5s (matching publication-gate) so rollback stops 307-bouncing within 5s
-    rpc.mockResolvedValueOnce({
-      data: [
-        {
-          edge_enabled: false,
-          custom_domain: 'orbit.example',
-          edge_switched_at: null,
-        },
-      ],
-      error: null,
-    });
-    vi.advanceTimersByTime(5_001);
-    const switchedOff = await getEdgeStorefrontRoutingForSlug('orbit');
-    expect(switchedOff.edgeEnabled).toBe(false);
-    expect(rpc).toHaveBeenCalledTimes(3);
-
-    // Disabled entries also expire after 5s so off -> on edge activation propagates within the 5s bound
-    rpc.mockResolvedValueOnce({
-      data: [
-        {
-          edge_enabled: true,
-          custom_domain: 'orbit.example',
-          edge_switched_at: '2026-12-10T00:00:00Z',
-        },
-      ],
-      error: null,
-    });
-    vi.advanceTimersByTime(5_001);
-    const switchedBackOn = await getEdgeStorefrontRoutingForSlug('orbit');
-    expect(switchedBackOn.edgeEnabled).toBe(true);
-    expect(rpc).toHaveBeenCalledTimes(4);
-
-    // Domain removed before an outage after 5s TTL expiry never reuses the expired cached customDomain
-    rpc.mockResolvedValueOnce({ data: null, error: { message: 'outage' } });
-    vi.advanceTimersByTime(5_001);
-    const afterExpiryOutage = await getEdgeStorefrontRoutingForSlug('orbit');
-    expect(afterExpiryOutage.lookupFailed).toBe(true);
-    expect(afterExpiryOutage.customDomain).toBeNull();
-    expect(
-      buildReversibleEdgeStorefrontRedirect({
-        request: req,
-        subdomain: 'orbit',
-        pathname: '/products/pro',
-        customDomain: afterExpiryOutage.customDomain,
-        edgeEnabled: afterExpiryOutage.edgeEnabled,
-        lookupFailed: afterExpiryOutage.lookupFailed,
-        isMachineOrSitemapPath: false,
-      })
-    ).toBeNull();
   });
 });

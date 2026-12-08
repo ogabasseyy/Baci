@@ -12,8 +12,6 @@ describe('storefront CSS partitioning (route sheets)', () => {
     'storefront-listing.css',
     'storefront-blog.css',
     'storefront-utility.css',
-    'storefront-swap.css',
-    'storefront-repairs.css',
     'storefront-content.css',
     'storefront-not-found.css',
     'storefront-cart.css',
@@ -46,8 +44,6 @@ describe('storefront CSS partitioning (route sheets)', () => {
     'storefront-blog.css',
     'storefront-content.css',
     'storefront-utility.css',
-    'storefront-swap.css',
-    'storefront-repairs.css',
     'storefront-pdp.css',
     'storefront-ogabassey-pdp-deferred.css',
     'storefront-cart.css',
@@ -274,19 +270,9 @@ describe('storefront CSS partitioning (route sheets)', () => {
     const cartCss = readStorefrontFile('storefront-cart.css');
     const checkoutCss = readStorefrontFile('storefront-checkout.css');
     const blogCss = readStorefrontFile('storefront-blog.css');
-    const swapCss = readStorefrontFile('storefront-swap.css');
-    const repairsCss = readStorefrontFile('storefront-repairs.css');
     const blogPostCss = readStorefrontFile('storefront-blog-post.css');
 
-    for (const sheet of [
-      homeCss,
-      listingCss,
-      cartCss,
-      checkoutCss,
-      blogCss,
-      swapCss,
-      repairsCss,
-    ]) {
+    for (const sheet of [homeCss, listingCss, cartCss, checkoutCss, blogCss]) {
       expect(sheet).toContain(
         '@source "../../components/storefront/search-autocomplete*.tsx";'
       );

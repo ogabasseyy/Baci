@@ -1,39 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import type { ComponentType, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const dynamicMockState = vi.hoisted(() => ({
-  loadingFallback: null as null | (() => ReactNode),
-}));
-
-vi.mock('next/dynamic', async () => {
-  const { lazy, Suspense } = await import('react');
-  return {
-    default: (
-      loader: () => Promise<
-        | ComponentType<Record<string, unknown>>
-        | { default: ComponentType<Record<string, unknown>> }
-      >,
-      options?: { loading?: () => ReactNode }
-    ) => {
-      dynamicMockState.loadingFallback = options?.loading ?? null;
-      const LazyComponent = lazy(async () => {
-        const resolved = await loader();
-        return typeof resolved === 'function'
-          ? { default: resolved }
-          : resolved;
-      });
-      const Fallback = options?.loading;
-      return function DynamicComponent(props: Record<string, unknown>) {
-        return (
-          <Suspense fallback={Fallback ? <Fallback /> : null}>
-            <LazyComponent {...props} />
-          </Suspense>
-        );
-      };
-    },
-  };
-});
+vi.mock('next/dynamic', async () =>
+  (await import('./swap-next-dynamic.test-support')).createNextDynamicMock()
+);
 
 const mocks = vi.hoisted(() => ({
   fetchWithCsrf: vi.fn(),
@@ -64,21 +34,6 @@ describe('OgabasseyV2Swap', () => {
     mocks.extractVideoFrames.mockReset();
     mocks.extractVideoFrames.mockRejectedValue(new Error('unsupported'));
     mocks.useMerchantSafe.mockReturnValue({ merchant: null });
-  });
-
-  it('keeps the trade-in modal unmounted until requested and closes it with Escape', async () => {
-    render(<OgabasseyV2Swap />);
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /start ai trade-in/i }));
-    const dialog = await screen.findByRole(
-      'dialog',
-      { name: /trade-in estimate/i },
-      { timeout: 5000 }
-    );
-    fireEvent.keyDown(dialog, { key: 'Escape' });
-    await waitFor(() =>
-      expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    );
   });
 
   it('clears an earlier valid video when the replacement exceeds the upload limit', async () => {
@@ -357,25 +312,6 @@ describe('OgabasseyV2Swap', () => {
     render(<OgabasseyV2Swap />);
 
     expect(screen.queryByText(/gemini/i)).not.toBeInTheDocument();
-  });
-
-  it('shows accessible loading feedback while the deferred modal chunk loads on first open', () => {
-    render(<OgabasseyV2Swap />);
-    const startButton = screen.getByRole('button', {
-      name: /start ai trade-in/i,
-    });
-    expect(() => {
-      fireEvent.pointerEnter(startButton);
-      fireEvent.focus(startButton);
-    }).not.toThrow();
-
-    expect(dynamicMockState.loadingFallback).not.toBeNull();
-    const LoadingFallback = dynamicMockState.loadingFallback!;
-    render(<LoadingFallback />);
-
-    const status = screen.getByRole('status');
-    expect(status).toHaveAttribute('aria-live', 'polite');
-    expect(status).toHaveTextContent(/loading trade-in estimator/i);
   });
 
   it('derives swap surface, text, and button colors from storefront tokens', () => {

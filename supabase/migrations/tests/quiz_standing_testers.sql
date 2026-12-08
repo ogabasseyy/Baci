@@ -1,0 +1,138 @@
+BEGIN;
+
+DO $$
+DECLARE
+  v_merchant uuid := gen_random_uuid();
+  v_other_merchant uuid := gen_random_uuid();
+  v_user uuid := gen_random_uuid();
+  v_customer uuid := gen_random_uuid();
+  v_other_user uuid := gen_random_uuid();
+  v_event record;
+  v_token text := repeat('fixture-token-', 4);
+  v_start timestamptz := date_trunc('second', clock_timestamp());
+BEGIN
+  IF EXISTS (
+    SELECT 1 FROM unnest(ARRAY['anon','authenticated','service_role']) AS app_role
+    WHERE has_table_privilege(app_role, 'private.quiz_standing_testers', 'SELECT, INSERT, UPDATE, DELETE')
+      OR has_function_privilege(app_role, 'private.set_quiz_standing_tester(uuid,uuid,boolean)', 'EXECUTE')
+      OR has_function_privilege(app_role, 'private.materialize_quiz_standing_testers()', 'EXECUTE')
+  ) THEN
+    RAISE EXCEPTION 'Application roles can access SQL operator tools';
+  END IF;
+
+  SET LOCAL session_replication_role = replica;
+  INSERT INTO auth.users (id, email) VALUES
+    (v_user, 'standing-member@example.invalid'),
+    (v_other_user, 'standing-other@example.invalid');
+  INSERT INTO public.merchants (id, email, business_name, slug) VALUES
+    (v_merchant, 'standing-first@example.invalid', 'Standing First', 'standing-first'),
+    (v_other_merchant, 'standing-second@example.invalid', 'Standing Second', 'standing-second');
+  INSERT INTO public.customers (id, merchant_id, user_id, email)
+  VALUES (v_customer, v_merchant, v_user, 'standing-member@example.invalid');
+  SET LOCAL session_replication_role = origin;
+
+  FOR v_event IN SELECT * FROM (VALUES
+    ('existing-draft', 'test', 'draft', 2, v_merchant),
+    ('existing-scheduled', 'test', 'scheduled', 2, v_merchant),
+    ('existing-active', 'test', 'active', 2, v_merchant),
+    ('existing-independent', 'test', 'scheduled', 2, v_merchant),
+    ('existing-revoked', 'test', 'draft', 2, v_merchant),
+    ('existing-completed', 'test', 'completed', 2, v_merchant),
+    ('existing-legacy', 'test', 'draft', 1, v_merchant),
+    ('existing-other', 'test', 'draft', 2, v_other_merchant),
+    ('change-to-test', 'live', 'draft', 2, v_merchant),
+    ('stay-live', 'live', 'draft', 2, v_merchant),
+    ('future-scheduled', 'test', 'scheduled', 2, v_merchant),
+    ('future-revoked', 'test', 'draft', 2, v_merchant)
+  ) AS fixtures(slug, mode, status, version, merchant_id)
+  LOOP
+    -- Insert the future events only after enrolling twice to cover retry safety.
+    IF v_event.slug = 'future-scheduled' THEN
+      PERFORM private.set_quiz_standing_tester(v_merchant, v_user, true);
+      PERFORM private.set_quiz_standing_tester(v_merchant, v_user, true);
+    ELSIF v_event.slug = 'future-revoked' THEN
+      EXIT;
+    END IF;
+
+    INSERT INTO public.quiz_events (
+      merchant_id, slug, title, mode, status, contract_version, starts_at, ends_at,
+      question_count, time_per_question_seconds, maximum_play_seconds,
+      live_window_seconds, max_attempts, time_zone, rules_version,
+      compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref
+    ) VALUES (
+      v_event.merchant_id, v_event.slug, v_event.slug, v_event.mode, v_event.status,
+      v_event.version, v_start, v_start + interval '5 minutes', 1, 10, 10, 300, 1,
+      'Africa/Lagos', 'test-v1', true, 'free_skill_competition', 'Nigeria', 'test-ref'
+    );
+    IF v_event.slug IN ('existing-independent', 'existing-revoked') THEN
+      INSERT INTO public.quiz_event_testers (event_id, merchant_id, user_id, revoked_at)
+      SELECT id, merchant_id, v_user,
+        CASE WHEN v_event.slug = 'existing-revoked' THEN v_start END
+      FROM public.quiz_events WHERE merchant_id = v_merchant AND slug = v_event.slug;
+    END IF;
+  END LOOP;
+
+  UPDATE public.quiz_events SET mode = 'test' WHERE merchant_id = v_merchant AND slug = 'change-to-test';
+
+  IF (SELECT array_agg(event.slug ORDER BY event.slug)
+      FROM public.quiz_event_testers AS tester
+      JOIN public.quiz_events AS event ON event.id = tester.event_id
+      WHERE tester.user_id = v_user AND tester.granted_by_standing_membership
+        AND tester.revoked_at IS NULL)
+    IS DISTINCT FROM ARRAY['change-to-test','existing-active','existing-draft','existing-scheduled','future-scheduled'] THEN
+    RAISE EXCEPTION 'Standing grants differ from the expected eligible test events';
+  END IF;
+
+  INSERT INTO public.quiz_attempts (event_id, customer_id)
+  SELECT id, v_customer FROM public.quiz_events WHERE merchant_id = v_merchant AND slug = 'existing-active';
+
+  -- Redeeming an independent invitation after automatic membership grants it
+  -- replaces the source of authority for this event only.
+  INSERT INTO public.quiz_test_invites (event_id, merchant_id, token_digest, created_by, expires_at)
+  SELECT id, merchant_id, encode(extensions.digest(convert_to(v_token,'UTF8'), 'sha256'), 'hex'),
+    v_other_user, now() + interval '5 minutes'
+  FROM public.quiz_events WHERE merchant_id = v_merchant AND slug = 'future-scheduled';
+  PERFORM set_config('request.jwt.claims', jsonb_build_object('sub',v_user)::text, true);
+  PERFORM set_config('request.jwt.claim.sub', v_user::text, true);
+  PERFORM public.redeem_quiz_test_invite_v2(v_token);
+
+  PERFORM private.set_quiz_standing_tester(v_merchant, v_user, false);
+  PERFORM private.set_quiz_standing_tester(v_merchant, v_user, false);
+
+  INSERT INTO public.quiz_events (
+    merchant_id, slug, title, status, mode, contract_version, starts_at, ends_at,
+    question_count, time_per_question_seconds, maximum_play_seconds, live_window_seconds,
+    max_attempts, time_zone, rules_version
+  ) VALUES (
+    v_merchant, 'future-revoked', 'Future revoked', 'draft', 'test', 2, v_start,
+    v_start + interval '5 minutes', 1, 10, 10, 300, 1, 'Africa/Lagos', 'test-v1'
+  );
+
+  IF (SELECT array_agg(event.slug ORDER BY event.slug)
+      FROM public.quiz_event_testers AS tester
+      JOIN public.quiz_events AS event ON event.id = tester.event_id
+      WHERE tester.user_id = v_user AND tester.revoked_at IS NULL)
+    IS DISTINCT FROM ARRAY['existing-independent','future-scheduled'] THEN
+    RAISE EXCEPTION 'Revocation affected independent grants or left standing access';
+  END IF;
+  IF (SELECT status FROM public.quiz_attempts WHERE customer_id = v_customer) IS DISTINCT FROM 'tester_revoked' THEN
+    RAISE EXCEPTION 'An in-progress attempt survived standing revocation';
+  END IF;
+
+  PERFORM private.set_quiz_standing_tester(v_merchant, v_user, true);
+  IF EXISTS (
+    SELECT 1 FROM public.quiz_event_testers AS tester
+    JOIN public.quiz_events AS event ON event.id = tester.event_id
+    WHERE tester.user_id = v_user AND event.slug = 'existing-revoked' AND tester.revoked_at IS NULL
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.quiz_event_testers AS tester
+    JOIN public.quiz_events AS event ON event.id = tester.event_id
+    WHERE tester.user_id = v_user AND event.slug = 'future-revoked'
+      AND tester.granted_by_standing_membership AND tester.revoked_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'Re-enrollment failed to add new grants or reopened an individual revocation';
+  END IF;
+END;
+$$;
+
+ROLLBACK;

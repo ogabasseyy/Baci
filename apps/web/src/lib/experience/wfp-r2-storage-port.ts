@@ -81,22 +81,28 @@ export function createCloudflareR2StoragePort(
   const nowFn = config.now ?? (() => new Date());
   const host = `${accountId}.r2.cloudflarestorage.com`;
   const contentTypeCache = new Map<string, string>();
-  const recordCt = (key: string, ct: string | null) => {
-    const clean = ct?.trim() ?? '';
+  const etagCache = new Map<string, string>();
+  const recordBounded = (
+    map: Map<string, string>,
+    key: string,
+    raw: string | null
+  ) => {
+    const clean = raw?.trim() ?? '';
     if (!clean) return;
-    contentTypeCache.delete(key);
-    if (contentTypeCache.size >= 512) {
-      const oldest = contentTypeCache.keys().next().value;
-      if (oldest !== undefined) contentTypeCache.delete(oldest);
+    map.delete(key);
+    if (map.size >= 512) {
+      const oldest = map.keys().next().value;
+      if (oldest !== undefined) map.delete(oldest);
     }
-    contentTypeCache.set(key, clean);
+    map.set(key, clean);
   };
 
   const signedRequest = (
     method: 'GET' | 'PUT' | 'DELETE',
     key: string,
     body?: Uint8Array,
-    contentType?: string
+    contentType?: string,
+    conditionHeader?: readonly ['if-match' | 'if-none-match', string]
   ): Promise<Response> => {
     const encodedKey = validateAndEncodeR2Key(key);
     const canonicalUri = `/${encodeRfc3986Segment(bucketName)}/${encodedKey}`;
@@ -106,12 +112,19 @@ export function createCloudflareR2StoragePort(
     const dateStamp = amzDate.slice(0, 8);
     const payloadHash = body ? sha256Hex(body) : EMPTY_SHA256;
     const cleanCt = contentType?.replace(/[\r\n]/g, '').trim();
+    const cond = conditionHeader
+      ? ([
+          conditionHeader[0],
+          conditionHeader[1].replace(/[\r\n]/g, '').trim(),
+        ] as [string, string])
+      : null;
     const headerEntries: [string, string][] = [
       ...(cleanCt ? ([['content-type', cleanCt]] as [string, string][]) : []),
       ['host', host],
+      ...(cond ? ([cond] as [string, string][]) : []),
       ['x-amz-content-sha256', payloadHash],
       ['x-amz-date', amzDate],
-    ];
+    ].sort(([a], [b]) => a.localeCompare(b));
     const canonicalHeaders = headerEntries
       .map(([k, v]) => `${k}:${v}\n`)
       .join('');
@@ -140,6 +153,7 @@ export function createCloudflareR2StoragePort(
       .digest('hex');
     const headers: Record<string, string> = {
       ...(cleanCt ? { 'content-type': cleanCt } : {}),
+      ...(cond ? { [cond[0]]: cond[1] } : {}),
       'x-amz-content-sha256': payloadHash,
       'x-amz-date': amzDate,
       authorization: `AWS4-HMAC-SHA256 Credential=${accessKeyId}/${scope}, SignedHeaders=${signedHeaders}, Signature=${signature}`,
@@ -156,20 +170,38 @@ export function createCloudflareR2StoragePort(
       const res = await signedRequest('PUT', key, bytes, contentType);
       await res.body?.cancel().catch(() => undefined);
       if (!res.ok) throw new Error(`WFP_R2_PUT_FAILED_${res.status}`);
-      recordCt(key, contentType);
+      recordBounded(contentTypeCache, key, contentType);
+      recordBounded(etagCache, key, res.headers.get('etag'));
+    },
+    async putR2ObjectIfMatch(key, bytes, contentType, expectedEtag) {
+      const cond: readonly ['if-match' | 'if-none-match', string] = expectedEtag
+        ? ['if-match', expectedEtag]
+        : ['if-none-match', '*'];
+      const res = await signedRequest('PUT', key, bytes, contentType, cond);
+      await res.body?.cancel().catch(() => undefined);
+      if (res.status === 412) return false;
+      if (!res.ok) throw new Error(`WFP_R2_PUT_FAILED_${res.status}`);
+      recordBounded(contentTypeCache, key, contentType);
+      recordBounded(etagCache, key, res.headers.get('etag'));
+      return true;
     },
     async getR2Object(key) {
       const res = await signedRequest('GET', key);
       if (res.status === 404) {
         await res.body?.cancel().catch(() => undefined);
+        etagCache.delete(key);
         return null;
       }
       if (!res.ok) {
         await res.body?.cancel().catch(() => undefined);
         throw new Error(`WFP_R2_GET_FAILED_${res.status}`);
       }
-      recordCt(key, res.headers.get('content-type'));
+      recordBounded(contentTypeCache, key, res.headers.get('content-type'));
+      recordBounded(etagCache, key, res.headers.get('etag'));
       return new Uint8Array(await res.arrayBuffer());
+    },
+    getR2ObjectEtag(key) {
+      return etagCache.get(key) ?? null;
     },
     getR2ObjectContentType(key) {
       return contentTypeCache.get(key) ?? null;
@@ -181,6 +213,7 @@ export function createCloudflareR2StoragePort(
         throw new Error(`WFP_R2_DELETE_FAILED_${res.status}`);
       }
       contentTypeCache.delete(key);
+      etagCache.delete(key);
     },
   };
 }

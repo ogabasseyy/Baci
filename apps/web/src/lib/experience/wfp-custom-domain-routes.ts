@@ -35,7 +35,14 @@ export interface WfpLifecycleBrokerDeps {
     bytes: Uint8Array,
     contentType: string
   ) => Promise<void>;
+  putR2ObjectIfMatch?: (
+    key: string,
+    bytes: Uint8Array,
+    contentType: string,
+    expectedEtag: string | null
+  ) => Promise<boolean>;
   getR2Object?: (key: string) => Promise<Uint8Array | null>;
+  getR2ObjectEtag?: (key: string) => Promise<string | null> | string | null;
   getR2ObjectContentType?: (
     key: string
   ) => Promise<string | null> | string | null;

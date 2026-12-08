@@ -5,6 +5,9 @@ import {
   resolveVerifiedClaimedRoutes,
   type VerifiedWorkerRelease,
 } from './verify-worker-release';
+import { writeMerchantPreviewGrantIndex } from './wfp-preview-grant-index';
+
+export { writeMerchantPreviewGrantIndex };
 
 export function verifySignedBrokerRelease(
   rel: VerifiedWorkerRelease,
@@ -48,67 +51,20 @@ export async function runDualPromotionRollback(
   disableDbState: () => Promise<void>,
   rollbackRoutes?: () => Promise<void>
 ): Promise<void> {
-  let r2Err: unknown;
-  let routeErr: unknown;
-  let dbErr: unknown;
-  try {
-    await rollbackR2();
-  } catch (err) {
-    r2Err = err;
-  }
-  if (rollbackRoutes) {
-    try {
-      await rollbackRoutes();
-    } catch (err) {
-      routeErr = err;
-    }
-  }
-  if (shouldDisableDbState()) {
-    try {
-      await disableDbState();
-    } catch (err) {
-      dbErr = err;
-    }
-  }
+  const capture = async (fn?: () => Promise<void>) =>
+    fn
+      ? fn().then(
+          () => undefined,
+          (e: unknown) => e
+        )
+      : undefined;
+  const r2Err = await capture(rollbackR2);
+  const routeErr = await capture(rollbackRoutes);
+  const dbErr = shouldDisableDbState()
+    ? await capture(disableDbState)
+    : undefined;
   const firstErr = r2Err ?? routeErr ?? dbErr;
   if (firstErr) throw firstErr;
-}
-
-export async function writeMerchantPreviewGrantIndex(options: {
-  merchantId: string;
-  merchantSlug: string;
-  buildDigest: string;
-  getR2Object: (key: string) => Promise<Uint8Array | null>;
-  writeJsonObject: (key: string, value: unknown) => Promise<void>;
-}): Promise<{ grantKey: string; priorGrantBytes: Uint8Array | null }> {
-  const grantKey = `routing/previews/merchants/${options.merchantId.toLowerCase()}.json`;
-  const priorGrantBytes = await options.getR2Object(grantKey);
-  const existingDigests: string[] = [];
-  if (priorGrantBytes) {
-    try {
-      const parsed = JSON.parse(new TextDecoder().decode(priorGrantBytes)) as {
-        activeDigests?: unknown;
-      };
-      if (Array.isArray(parsed.activeDigests)) {
-        for (const d of parsed.activeDigests) {
-          if (typeof d === 'string' && /^[a-f0-9]{64}$/i.test(d)) {
-            existingDigests.push(d.toLowerCase());
-          }
-        }
-      }
-    } catch {
-      // Rebuild clean grant index below.
-    }
-  }
-  const activeDigests = Array.from(
-    new Set([options.buildDigest.toLowerCase(), ...existingDigests])
-  ).slice(0, 32);
-  await options.writeJsonObject(grantKey, {
-    merchantId: options.merchantId,
-    merchantSlug: options.merchantSlug,
-    activeDigests,
-  });
-  return { grantKey, priorGrantBytes };
 }
 
 export async function preparePromotionRollbackSnapshot(options: {

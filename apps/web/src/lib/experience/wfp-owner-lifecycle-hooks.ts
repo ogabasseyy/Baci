@@ -168,26 +168,32 @@ export function createWfpOwnerLifecycleIntegration(options: {
 
   return {
     async createPreviewLaunch(ctx, input) {
-      const baseLaunch = await options.baseCreatePreviewLaunch(ctx, input);
       const owner = await resolveAuthenticatedOwnerMerchant(
         ctx.supabase,
         ctx.merchantId
       );
-      const { release, declaredAssets } =
-        await loadOwnedWorkerReleaseWithAssets(
-          ctx.supabase,
-          options.workerArtifacts,
-          owner.merchantId,
-          input.buildId
-        );
-      const preview = await options.broker.deployPreviewBuild({
-        actorUserId: owner.actorUserId,
-        merchantId: owner.merchantId,
-        merchantSlug: owner.merchantSlug,
-        release,
-        declaredAssets,
-        supabase: ctx.supabase,
-      });
+      const { baseLaunch, preview } = await runSerializedForMerchant(
+        owner.merchantId,
+        async () => {
+          const base = await options.baseCreatePreviewLaunch(ctx, input);
+          const { release, declaredAssets } =
+            await loadOwnedWorkerReleaseWithAssets(
+              ctx.supabase,
+              options.workerArtifacts,
+              owner.merchantId,
+              input.buildId
+            );
+          const deployed = await options.broker.deployPreviewBuild({
+            actorUserId: owner.actorUserId,
+            merchantId: owner.merchantId,
+            merchantSlug: owner.merchantSlug,
+            release,
+            declaredAssets,
+            supabase: ctx.supabase,
+          });
+          return { baseLaunch: base, preview: deployed };
+        }
+      );
       return {
         ...(baseLaunch && typeof baseLaunch === 'object'
           ? (baseLaunch as Record<string, unknown>)

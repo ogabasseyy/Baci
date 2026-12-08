@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { writeMerchantPreviewGrantIndex } from './wfp-preview-grant-index';
 import {
   createCloudflareR2StoragePort,
   createCloudflareR2StoragePortFromEnv,
@@ -123,5 +124,87 @@ describe('createCloudflareR2StoragePort', () => {
         'application/json'
       )
     ).rejects.toThrow('WFP_R2_INVALID_OBJECT_KEY');
+  });
+
+  it('retries writeMerchantPreviewGrantIndex via ETag If-Match/If-None-Match when another process wins the first R2 PUT (HTTP 412)', async () => {
+    const digestA = 'a'.repeat(64);
+    const digestB = 'b'.repeat(64);
+    const seenCond: Array<{
+      ifMatch: string | null;
+      ifNoneMatch: string | null;
+    }> = [];
+    let currentObj: { bytes: Uint8Array; etag: string } | null = null;
+    let simulate412OnFirstPut = true;
+
+    const port = createCloudflareR2StoragePort({
+      accountId: ACCOUNT_ID,
+      accessKeyId: 'ak',
+      secretAccessKey: 'sk',
+      fetchImpl: (async (_u, init) => {
+        const method = init?.method ?? 'GET';
+        const h = new Headers(init?.headers);
+        if (method === 'GET') {
+          return currentObj
+            ? new Response(currentObj.bytes.slice().buffer, {
+                status: 200,
+                headers: {
+                  'content-type': 'application/json; charset=utf-8',
+                  etag: currentObj.etag,
+                },
+              })
+            : new Response('NoSuchKey', { status: 404 });
+        }
+        seenCond.push({
+          ifMatch: h.get('if-match'),
+          ifNoneMatch: h.get('if-none-match'),
+        });
+        if (simulate412OnFirstPut) {
+          simulate412OnFirstPut = false;
+          currentObj = {
+            bytes: new TextEncoder().encode(
+              JSON.stringify({
+                merchantId: '11111111-1111-4111-8111-111111111111',
+                merchantSlug: 'orbit-gadgets',
+                activeDigests: [digestA],
+              })
+            ),
+            etag: '"etag-other-proc"',
+          };
+          return new Response(null, { status: 412 });
+        }
+        currentObj = {
+          bytes: new Uint8Array(init?.body as ArrayBuffer),
+          etag: '"etag-merged"',
+        };
+        return new Response(null, {
+          status: 200,
+          headers: { etag: '"etag-merged"' },
+        });
+      }) as typeof fetch,
+    });
+
+    await writeMerchantPreviewGrantIndex({
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantSlug: 'orbit-gadgets',
+      buildDigest: digestB,
+      getR2Object: port.getR2Object,
+      getR2ObjectEtag: port.getR2ObjectEtag,
+      putR2ObjectIfMatch: port.putR2ObjectIfMatch,
+      writeJsonObject: async (k, v) =>
+        port.putR2Object(
+          k,
+          new TextEncoder().encode(JSON.stringify(v)),
+          'application/json; charset=utf-8'
+        ),
+    });
+
+    expect(seenCond).toEqual([
+      { ifMatch: null, ifNoneMatch: '*' },
+      { ifMatch: '"etag-other-proc"', ifNoneMatch: null },
+    ]);
+    const finalGrant = JSON.parse(
+      new TextDecoder().decode(currentObj?.bytes)
+    ) as { activeDigests: string[] };
+    expect(finalGrant.activeDigests).toEqual([digestB, digestA]);
   });
 });

@@ -194,6 +194,7 @@ async function runSubdomainRoutingInternal(
       edgeEnabled: edgeRouting.edgeEnabled,
       edgeSwitchedAt: edgeRouting.edgeSwitchedAt,
       lookupFailed: edgeRouting.lookupFailed,
+      forceTemporaryRedirect: edgeRouting.forceTemporaryRedirect,
       isMachineOrSitemapPath:
         isPublicMachineReadablePath(pathname) ||
         pathname === STOREFRONT_ROOT_SITEMAP_PATH,

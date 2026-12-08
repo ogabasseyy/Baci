@@ -247,6 +247,44 @@ describe('edge-storefront-routing', () => {
     expect(rpc).toHaveBeenCalledTimes(2);
   });
 
+  it('preserves reversible 307 + private, no-store redirects for merchants with persisted edge_switched_at when STOREFRONT_EDGE_ROUTING_ENABLED is unset or false', async () => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: [
+        {
+          edge_enabled: true,
+          custom_domain: 'orbit.example',
+          edge_switched_at: '2026-12-06T00:00:00Z',
+        },
+      ],
+      error: null,
+    });
+    vi.mocked(createPublicClient).mockReturnValue({ rpc } as never);
+
+    for (const flagVal of [undefined, 'false']) {
+      resetEdgeStorefrontRoutingCacheForTests();
+      if (flagVal === undefined) {
+        delete process.env.STOREFRONT_EDGE_ROUTING_ENABLED;
+      } else {
+        process.env.STOREFRONT_EDGE_ROUTING_ENABLED = flagVal;
+      }
+      const bypassed = await getEdgeStorefrontRoutingForSlug('orbit');
+      expect(bypassed.edgeEnabled).toBe(false);
+      expect(bypassed.edgeSwitchedAt).toBe('2026-12-06T00:00:00Z');
+      const res = buildReversibleEdgeStorefrontRedirect({
+        request: new NextRequest('https://orbit.usebaci.com/products/pro'),
+        subdomain: 'orbit',
+        pathname: '/products/pro',
+        customDomain: bypassed.customDomain,
+        edgeEnabled: bypassed.edgeEnabled,
+        edgeSwitchedAt: bypassed.edgeSwitchedAt,
+        forceTemporaryRedirect: bypassed.forceTemporaryRedirect,
+        isMachineOrSitemapPath: false,
+      });
+      expect(res?.status).toBe(307);
+      expect(res?.headers.get('cache-control')).toBe('private, no-store');
+    }
+  });
+
   it('short-caches transient RPC failure (5s) and fails open on <slug>.usebaci.com even when a separate stale customDomain is passed', async () => {
     vi.useFakeTimers();
     process.env.STOREFRONT_EDGE_ROUTING_ENABLED = 'true';

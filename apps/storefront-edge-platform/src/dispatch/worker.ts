@@ -153,6 +153,30 @@ export default {
         credentials: forwardedCredentials,
       });
 
+    if (decision.action === 'sw-tombstone')
+      return terminalResponse(404, isPreview);
+    if (decision.action === 'r2-asset') {
+      try {
+        return await serveR2StaticAsset(
+          env.RELEASE_ASSETS,
+          tenant,
+          decision.assetSubpath,
+          decision.expectedSlug,
+          request.method.toUpperCase(),
+          isPreview
+        );
+      } catch (err) {
+        console.error(
+          JSON.stringify({
+            event: 'r2_asset_read_failed',
+            merchantId: tenant.merchantId,
+            error: err instanceof Error ? err.message : 'unknown_error',
+          })
+        );
+        return terminalResponse(502, isPreview);
+      }
+    }
+
     if (serving.state === 'disabled') {
       if (decision.action === 'redirect-platform') {
         return buildPlatformRedirectResponse(
@@ -194,30 +218,6 @@ export default {
           'x-content-type-options': 'nosniff',
         },
       });
-    }
-
-    if (decision.action === 'sw-tombstone')
-      return terminalResponse(404, isPreview);
-    if (decision.action === 'r2-asset') {
-      try {
-        return await serveR2StaticAsset(
-          env.RELEASE_ASSETS,
-          tenant,
-          decision.assetSubpath,
-          decision.expectedSlug,
-          request.method.toUpperCase(),
-          isPreview
-        );
-      } catch (err) {
-        console.error(
-          JSON.stringify({
-            event: 'r2_asset_read_failed',
-            merchantId: tenant.merchantId,
-            error: err instanceof Error ? err.message : 'unknown_error',
-          })
-        );
-        return terminalResponse(502, isPreview);
-      }
     }
     if (decision.action === 'redirect-platform') {
       return buildPlatformRedirectResponse(

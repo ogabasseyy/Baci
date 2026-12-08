@@ -11,6 +11,7 @@ export interface EdgeStorefrontRoutingState {
   edgeSwitchedAt: string | null;
   lookupFailed?: boolean;
   rpcBypassed?: boolean;
+  forceTemporaryRedirect?: boolean;
 }
 
 interface RoutingCacheEntry {
@@ -73,10 +74,7 @@ const RPC_BYPASSED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   rpcBypassed: true,
 });
 
-// Never carry forward an expired cached customDomain onto LOOKUP_FAILED_STATE, and
-// fail open on `<slug>.usebaci.com` whenever `lookupFailed` is true (even if a caller
-// passes a separately-cached domain from Edge Config / in-memory cache) so a removed or
-// released custom domain never receives storefront traffic during an RPC outage.
+// Never carry forward an expired cached customDomain onto LOOKUP_FAILED_STATE; fail open on `<slug>.usebaci.com` during an RPC outage.
 const LOOKUP_FAILED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   edgeEnabled: false,
   customDomain: null,
@@ -102,7 +100,9 @@ export function invalidateEdgeStorefrontRoutingCacheForSlug(
 ): void {
   const slug = merchantSlug.trim().toLowerCase();
   if (!slug) return;
-  edgeRoutingCache.delete(slug);
+  for (const k of edgeRoutingCache.keys()) {
+    if (k.endsWith(`:${slug}`)) edgeRoutingCache.delete(k);
+  }
   edgeRoutingEpochBySlug.set(slug, (edgeRoutingEpochBySlug.get(slug) ?? 0) + 1);
 }
 
@@ -114,59 +114,90 @@ export function resetEdgeStorefrontRoutingCacheForTests(): void {
 export async function getEdgeStorefrontRoutingForSlug(
   merchantSlug: string
 ): Promise<EdgeStorefrontRoutingState> {
-  if (process.env.STOREFRONT_EDGE_ROUTING_ENABLED !== 'true') {
-    return RPC_BYPASSED_STATE;
-  }
   const slug = merchantSlug.trim().toLowerCase();
   if (!slug) return RPC_BYPASSED_STATE;
+  const rawFlag =
+    process.env.STOREFRONT_EDGE_ROUTING_ENABLED?.trim().toLowerCase();
+  const routingFlagEnabled = rawFlag === 'true';
+  const killSwitchExplicit =
+    rawFlag !== undefined && rawFlag !== '' && rawFlag !== 'true';
+  const cacheKey = `${rawFlag ?? ''}:${slug}`;
 
-  const now = Date.now();
-  const cached = edgeRoutingCache.get(slug);
-  if (cached && cached.expiresAt > now) {
-    return cached.value;
-  }
+  const cached = edgeRoutingCache.get(cacheKey);
+  if (cached && cached.expiresAt > Date.now()) return cached.value;
 
   const epochAtStart = edgeRoutingEpochBySlug.get(slug) ?? 0;
   const cacheIfCurrent = (value: EdgeStorefrontRoutingState, ttlMs: number) =>
     (edgeRoutingEpochBySlug.get(slug) ?? 0) === epochAtStart
-      ? setCachedRoutingState(slug, value, ttlMs)
+      ? setCachedRoutingState(cacheKey, value, ttlMs)
       : value;
+  const bypassState: EdgeStorefrontRoutingState = killSwitchExplicit
+    ? { ...RPC_BYPASSED_STATE, forceTemporaryRedirect: true }
+    : RPC_BYPASSED_STATE;
 
-  return await edgeRoutingInFlight.run(`${slug}:${epochAtStart}`, async () => {
-    try {
-      const { data, error } = await createPublicClient({
-        clientInfo: 'baci-edge-routing-resolver',
-      }).rpc('resolve_storefront_edge_routing', { p_slug: slug });
-
-      if (error) {
-        return cacheIfCurrent(LOOKUP_FAILED_STATE, EDGE_ROUTING_FAILURE_TTL_MS);
-      }
-
-      const row = Array.isArray(data) ? data[0] : data;
-      const value: EdgeStorefrontRoutingState =
-        row && typeof row === 'object'
-          ? {
-              edgeEnabled: Boolean(
-                (row as { edge_enabled?: unknown }).edge_enabled
-              ),
-              customDomain:
-                typeof (row as { custom_domain?: unknown }).custom_domain ===
-                'string'
-                  ? (row as { custom_domain: string }).custom_domain
-                  : null,
-              edgeSwitchedAt:
-                typeof (row as { edge_switched_at?: unknown })
-                  .edge_switched_at === 'string'
-                  ? (row as { edge_switched_at: string }).edge_switched_at
-                  : null,
+  return await edgeRoutingInFlight.run(
+    `${cacheKey}:${epochAtStart}`,
+    async () => {
+      const handleBypassOrFailure = () =>
+        routingFlagEnabled
+          ? cacheIfCurrent(LOOKUP_FAILED_STATE, EDGE_ROUTING_FAILURE_TTL_MS)
+          : killSwitchExplicit
+            ? cacheIfCurrent(bypassState, EDGE_ROUTING_FAILURE_TTL_MS)
+            : RPC_BYPASSED_STATE;
+      try {
+        const client = createPublicClient({
+          clientInfo: 'baci-edge-routing-resolver',
+        });
+        if (typeof client?.rpc !== 'function') return handleBypassOrFailure();
+        const { data, error } = await client.rpc(
+          'resolve_storefront_edge_routing',
+          { p_slug: slug }
+        );
+        if (error) return handleBypassOrFailure();
+        const row = (Array.isArray(data) ? data[0] : data) as
+          | {
+              custom_domain?: unknown;
+              edge_switched_at?: unknown;
+              edge_enabled?: unknown;
             }
-          : DEFAULT_DISABLED_STATE;
-
-      return cacheIfCurrent(value, EDGE_ROUTING_CACHE_TTL_MS);
-    } catch {
-      return cacheIfCurrent(LOOKUP_FAILED_STATE, EDGE_ROUTING_FAILURE_TTL_MS);
+          | undefined;
+        if (!row || typeof row !== 'object') {
+          return routingFlagEnabled
+            ? cacheIfCurrent(DEFAULT_DISABLED_STATE, EDGE_ROUTING_CACHE_TTL_MS)
+            : bypassState;
+        }
+        const customDomain =
+          typeof row.custom_domain === 'string' ? row.custom_domain : null;
+        const edgeSwitchedAt =
+          typeof row.edge_switched_at === 'string'
+            ? row.edge_switched_at
+            : null;
+        if (!routingFlagEnabled) {
+          return cacheIfCurrent(
+            edgeSwitchedAt
+              ? {
+                  edgeEnabled: false,
+                  customDomain,
+                  edgeSwitchedAt,
+                  ...(customDomain === null ? { rpcBypassed: true } : {}),
+                }
+              : bypassState,
+            EDGE_ROUTING_CACHE_TTL_MS
+          );
+        }
+        return cacheIfCurrent(
+          {
+            edgeEnabled: Boolean(row.edge_enabled),
+            customDomain,
+            edgeSwitchedAt,
+          },
+          EDGE_ROUTING_CACHE_TTL_MS
+        );
+      } catch {
+        return handleBypassOrFailure();
+      }
     }
-  });
+  );
 }
 
 function hasNextDraftModeCookie(request: NextRequest): boolean {
@@ -183,6 +214,7 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
   edgeEnabled: boolean;
   edgeSwitchedAt?: string | null;
   lookupFailed?: boolean;
+  forceTemporaryRedirect?: boolean;
   isMachineOrSitemapPath: boolean;
 }): NextResponse | null {
   const {
@@ -193,12 +225,11 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     edgeEnabled,
     edgeSwitchedAt = null,
     lookupFailed = false,
+    forceTemporaryRedirect = false,
     isMachineOrSitemapPath,
   } = options;
 
-  // Verified edge-origin proxy requests, Next.js draft-mode sessions (whose host-scoped
-  // `__prerender_bypass`/`__next_preview_data` cookies would be dropped across origins),
-  // Row 4 platform-delegated paths, and machine-readable endpoints stay on `<slug>.usebaci.com`.
+  // Verified edge-origin proxy requests, draft-mode sessions, Row 4 platform paths, and machine/sitemap paths stay on `<slug>.usebaci.com`.
   if (
     hasVerifiedEdgeProxyToken(request) ||
     hasNextDraftModeCookie(request) ||
@@ -208,8 +239,7 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     return null;
   }
 
-  // When edge routing is active, authenticated shopper sessions, Next router-data prefetches,
-  // and `Accept: text/markdown` content negotiation stay on `<slug>.usebaci.com` directly.
+  // Active edge routing keeps auth sessions, RSC prefetches, and `Accept: text/markdown` on `<slug>.usebaci.com`.
   if (
     edgeEnabled &&
     (hasStorefrontAuthSessionHint(request) ||
@@ -223,14 +253,10 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
 
   if (!edgeEnabled && !lookupFailed) {
     if (!customDomain) return null;
-    // Intentional SEO canonicalization split: merchants that have NEVER enabled edge
-    // (`edgeSwitchedAt === null`) retain Baci's established HTTP 301 redirect from
-    // `<slug>.usebaci.com` to their custom domain (`subdomain-routing.test.ts` contract)
-    // so search engines consolidate link equity on legacy Next.js storefronts. Once a
-    // merchant enables edge, `set_storefront_edge_serving_state` persists `edge_switched_at`
-    // across unpublish/rollback (`p_clear_switched_at DEFAULT false`), so any merchant
-    // with edge history (`hasMerchantEdgeHistory`) receives reversible 307 + `private, no-store`.
-    const hasMerchantEdgeHistory = Boolean(edgeSwitchedAt);
+    // Never-edge merchants (`edgeSwitchedAt === null`) retain permanent 301 custom-domain redirects;
+    // any merchant with persisted `edge_switched_at` history or an active kill-switch receives reversible 307 + `private, no-store`.
+    const hasMerchantEdgeHistory =
+      Boolean(edgeSwitchedAt) || forceTemporaryRedirect;
     const legacyRedirect = NextResponse.redirect(
       `https://${customDomain}${pathname}${request.nextUrl.search}`,
       hasMerchantEdgeHistory ? 307 : 301
@@ -241,11 +267,7 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
     return legacyRedirect;
   }
 
-  if (!edgeEnabled) {
-    // lookupFailed === true: fail open on `<slug>.usebaci.com` rather than redirecting
-    // via a separately-cached customDomain that may have been removed or released.
-    return null;
-  }
+  if (!edgeEnabled) return null;
 
   const targetHost = customDomain || `${subdomain}.${ISOLATED_STORE_ROOT}`;
   const response = NextResponse.redirect(
@@ -261,10 +283,7 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
       nowMs >= switchedMs &&
       nowMs < switchedMs + SEVEN_DAYS_MS
     ) {
-      // Omit "storage" and "cookies" on <slug>.usebaci.com because /checkout is
-      // hosted on this same platform origin and persists the active guest cart in
-      // localStorage ("baci-cart"); clearing "cache" + "executionContexts" evicts
-      // stale cached storefront documents/contexts without wiping checkout state.
+      // Omit "storage"/"cookies" so guest checkout localStorage ("baci-cart") on `<slug>.usebaci.com` is preserved.
       response.headers.set('clear-site-data', '"cache", "executionContexts"');
     }
   }

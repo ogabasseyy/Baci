@@ -96,6 +96,11 @@ export async function bundleDispatchHarness(): Promise<string> {
                 'console.log("hydrated");',
                 { httpMetadata: { contentType: 'application/javascript' } }
               );
+              await env.RELEASE_ASSETS.put(
+                'releases/${TEST_MERCHANT_ID}/${TEST_DIGEST}/assets/declared/hero-logo',
+                new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2]),
+                { httpMetadata: { contentType: 'image/png' } }
+              );
               if (request.method === 'POST') {
                 const objects = await request.json();
                 for (const [k, v] of Object.entries(objects)) {

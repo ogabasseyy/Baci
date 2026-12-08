@@ -519,6 +519,24 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       );
       expect(disabledIso405.status).toBe(405);
 
+      // Disabled edge state still serves in-flight content-addressed R2 assets (/_baci/assets/* and /published/<slug>/<digest>/assets/*) directly from R2 instead of redirecting
+      const disabledBundleAsset = await mf.dispatchFetch(
+        `https://disabled-custom.mybaci.store/_baci/assets/${DIGEST}/client.js`,
+        { redirect: 'manual' }
+      );
+      expect(disabledBundleAsset.status).toBe(200);
+      expect(disabledBundleAsset.headers.get('content-type')).toBe(
+        'application/javascript; charset=utf-8'
+      );
+      const disabledPublishedAsset = await mf.dispatchFetch(
+        `https://disabled.example/published/disabled-custom/${DIGEST}/assets/hero-logo`,
+        { redirect: 'manual' }
+      );
+      expect(disabledPublishedAsset.status).toBe(200);
+      expect(disabledPublishedAsset.headers.get('content-type')).toBe(
+        'image/png'
+      );
+
       // Custom domain with stale merchantSlug after rename_merchant_slug proxies to resolvedMerchantSlug instead of 404
       const renamedCustomRes = await mf.dispatchFetch(
         'https://renamed.example/products/x',

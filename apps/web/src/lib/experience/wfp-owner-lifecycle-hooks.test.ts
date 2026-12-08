@@ -62,6 +62,28 @@ describe('createWfpOwnerLifecycleIntegration + createOwnerLifecycleRuntime', () 
     const zoneRoutes: Array<{ id: string; pattern: string; script: string }> =
       [];
     const auditActions: string[] = [];
+    const buildRowsById = new Map<
+      string,
+      { id: string; job_id: string; build_digest: string }
+    >([
+      [
+        BUILD_ID,
+        {
+          id: BUILD_ID,
+          job_id: '66666666-6666-4666-8666-666666666666',
+          build_digest: release.buildDigest,
+        },
+      ],
+    ]);
+    const jobRowsById = new Map<string, { id: string; source_digest: string }>([
+      [
+        '66666666-6666-4666-8666-666666666666',
+        {
+          id: '66666666-6666-4666-8666-666666666666',
+          source_digest: release.sourceDigest,
+        },
+      ],
+    ]);
     const edgeStateFlags: boolean[] = [];
     let currentPublishedBuildId = BUILD_ID;
 
@@ -137,45 +159,51 @@ describe('createWfpOwnerLifecycleIntegration + createOwnerLifecycleRuntime', () 
         };
       },
       from: (table: string) => {
-        const makeQuery = (data: unknown) => {
+        const makeQuery = (
+          resolveData: (filters: Map<string, unknown>) => unknown
+        ) => {
+          const filters = new Map<string, unknown>();
           const q = {
             select: () => q,
-            eq: () => q,
+            eq: (col: string, val: unknown) => {
+              filters.set(col, val);
+              return q;
+            },
             order: () => q,
             range: async () => ({ data: [], error: null }),
             in: async () => ({ data: [], error: null }),
-            maybeSingle: async () => ({ data, error: null }),
+            maybeSingle: async () => ({
+              data: resolveData(filters),
+              error: null,
+            }),
           };
           return q;
         };
         if (table === 'merchants') {
-          return makeQuery({
+          return makeQuery(() => ({
             id: MERCHANT_ID,
             slug: 'orbit-gadgets',
             user_id: ACTOR_ID,
-          });
+          }));
         }
         if (table === 'experience_builds') {
-          return makeQuery({
-            id: BUILD_ID,
-            job_id: '66666666-6666-4666-8666-666666666666',
-            build_digest: release.buildDigest,
-          });
+          return makeQuery(
+            (f) => buildRowsById.get(String(f.get('id') ?? '')) ?? null
+          );
         }
         if (table === 'experience_jobs') {
-          return makeQuery({
-            id: '66666666-6666-4666-8666-666666666666',
-            source_digest: release.sourceDigest,
-          });
+          return makeQuery(
+            (f) => jobRowsById.get(String(f.get('id') ?? '')) ?? null
+          );
         }
         if (table === 'experience_published_heads') {
-          return makeQuery({
+          return makeQuery(() => ({
             merchant_id: MERCHANT_ID,
             build_id: currentPublishedBuildId,
             publication_revision: 1,
-          });
+          }));
         }
-        return makeQuery(null);
+        return makeQuery(() => null);
       },
     } as never as SupabaseClient;
 
@@ -193,13 +221,65 @@ describe('createWfpOwnerLifecycleIntegration + createOwnerLifecycleRuntime', () 
       integration.edgeLifecycle
     );
 
-    // 1. Preview launch deploys preview Worker + R2 preview routing descriptor
-    const previewLaunch = (await runtime.createPreviewLaunch(
-      { supabase: rlsClient, merchantId: MERCHANT_ID },
-      { buildId: BUILD_ID }
-    )) as { bindingId: string; wfpPreviewOrigin: string };
+    // 1. Concurrent preview launches for the same merchant serialize grant updates so neither buildDigest is lost
+    const manifestB = createOrbitExperienceManifest(
+      `${createOrbitInitialAppSource()}\n// preview-variant-b`
+    );
+    manifestB.routes = [{ path: '/', view: 'home' }];
+    const releaseB = await compileExperienceWorkerRelease({
+      manifest: manifestB,
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      mode: 'full-code',
+      hostOrigin: 'https://orbit-gadgets.mybaci.store',
+    });
+    const buildIdB = '88888888-8888-4888-8888-888888888888';
+    const jobIdB = '99999999-9999-4999-8999-999999999999';
+    buildRowsById.set(buildIdB, {
+      id: buildIdB,
+      job_id: jobIdB,
+      build_digest: releaseB.buildDigest,
+    });
+    jobRowsById.set(jobIdB, {
+      id: jobIdB,
+      source_digest: releaseB.sourceDigest,
+    });
+    workerArtifacts.retain({
+      merchantId: MERCHANT_ID,
+      buildId: buildIdB,
+      buildDigest: releaseB.buildDigest,
+      sourceDigest: releaseB.sourceDigest,
+      release: releaseB,
+    });
+    const [previewLaunch, previewLaunchB] = (await Promise.all([
+      runtime.createPreviewLaunch(
+        { supabase: rlsClient, merchantId: MERCHANT_ID },
+        { buildId: BUILD_ID }
+      ),
+      runtime.createPreviewLaunch(
+        { supabase: rlsClient, merchantId: MERCHANT_ID },
+        { buildId: buildIdB }
+      ),
+    ])) as [
+      { bindingId: string; wfpPreviewOrigin: string },
+      { bindingId: string; wfpPreviewOrigin: string },
+    ];
     expect(previewLaunch.bindingId).toBe('bind-1');
     expect(previewLaunch.wfpPreviewOrigin).toContain('.baci-preview.com');
+    expect(previewLaunchB.wfpPreviewOrigin).toContain('.baci-preview.com');
+    const grantIndex = JSON.parse(
+      new TextDecoder().decode(
+        r2Store.get(
+          `routing/previews/merchants/${MERCHANT_ID.toLowerCase()}.json`
+        )
+      )
+    ) as { activeDigests: string[] };
+    expect(grantIndex.activeDigests).toEqual(
+      expect.arrayContaining([
+        release.buildDigest.toLowerCase(),
+        releaseB.buildDigest.toLowerCase(),
+      ])
+    );
 
     // 2. Confirmed publication promotes Worker, writes R2 descriptors, enables edge state, and attaches SaaS custom-domain route
     vi.mocked(loadLifecycleApproval)
@@ -258,6 +338,7 @@ describe('createWfpOwnerLifecycleIntegration + createOwnerLifecycleRuntime', () 
     expect(zoneRoutes).toEqual([]);
     expect(edgeStateFlags).toEqual([true, false]);
     expect(auditActions).toEqual([
+      'storefront_worker_preview_deploy',
       'storefront_worker_preview_deploy',
       'storefront_worker_prod_deploy',
       'storefront_worker_unpublish',

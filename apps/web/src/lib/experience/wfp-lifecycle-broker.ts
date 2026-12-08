@@ -58,6 +58,10 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
     uploadReleaseAsset: deps.putR2Object,
   };
   return {
+    // Accepted share-link capability threat model: preview origins (`<slug>--<digest12>.baci-preview.com`)
+    // act as time-bounded (`DEFAULT_PREVIEW_TTL_MS` = 24h), `noindex, nofollow`, `Referrer-Policy: no-referrer`,
+    // `Cache-Control: private, no-store` capability URLs backed by the revocable R2 merchant grant index
+    // and `resolve_storefront_preview_routing` audit verification; preview URLs are never persisted in audit logs.
     async deployPreviewBuild(input: {
       actorUserId: string;
       merchantId: string;
@@ -134,6 +138,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
             merchantSlug: input.merchantSlug,
             buildDigest: res.buildDigest,
             getR2Object: getR2,
+            getR2ObjectEtag: deps.getR2ObjectEtag,
+            putR2ObjectIfMatch: deps.putR2ObjectIfMatch,
             writeJsonObject,
           });
           grantKey = grant.grantKey;

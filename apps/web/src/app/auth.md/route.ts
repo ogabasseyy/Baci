@@ -1,22 +1,32 @@
-import { AGENT_READINESS_CACHE_CONTROL } from '@/config/agent-readiness';
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
+import {
+  resolveStorefrontAgentDisplayName,
+  resolveStorefrontAgentMerchant,
+} from '@/lib/agentic/resolve-storefront-agent-merchant';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefront-agent-discovery-response';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
-function buildAuthMarkdown(baseUrl: string): string {
+function buildAuthMarkdown(
+  baseUrl: string,
+  storeName: string,
+  options: { includeMcpDiscovery: boolean }
+): string {
+  const mcpDiscoveryLines = options.includeMcpDiscovery
+    ? `- OpenAPI description: ${baseUrl}/openapi.json\n- MCP server card: ${baseUrl}/.well-known/mcp/server-card.json\n- MCP discovery alias: ${baseUrl}/.well-known/mcp.json\n`
+    : '';
   return `# auth.md
 
-Ogabassey publishes agent authentication and discovery metadata for the
+${storeName} publishes agent authentication and discovery metadata for the
 current storefront host at ${baseUrl}.
 
-Ogabassey exposes public catalog and storefront discovery surfaces for agents.
+${storeName} exposes public catalog and storefront discovery surfaces for agents.
 
 ## Step 1 - Discover
 
 - Agent commerce manifest: ${baseUrl}/agent-commerce.json
 - UCP profile: ${baseUrl}/.well-known/ucp
 - ACP profile: ${baseUrl}/.well-known/acp.json
-- OpenAPI description: ${baseUrl}/openapi.json
-- MCP server card: ${baseUrl}/.well-known/mcp/server-card.json
-- OAuth Protected Resource Metadata: ${baseUrl}/.well-known/oauth-protected-resource
+${mcpDiscoveryLines}- OAuth Protected Resource Metadata: ${baseUrl}/.well-known/oauth-protected-resource
 - OAuth Authorization Server Metadata: ${baseUrl}/.well-known/oauth-authorization-server
 
 ## Step 2 - Authenticate
@@ -38,7 +48,7 @@ agent registration discovery:
 - credential_types_supported: api_key
 - credential_format: bearer_hmac
 
-Ogabassey currently issues agent checkout credentials only to approved
+${storeName} currently issues agent checkout credentials only to approved
 integrations after review. Unknown agents should not expect automatic OAuth
 client registration or public credential issuance.
 
@@ -60,14 +70,33 @@ access through browser sessions.
 `;
 }
 
-export function GET(request: Request): Response {
-  return new Response(buildAuthMarkdown(buildRequestBaseUrl(request)), {
-    status: 200,
-    headers: {
-      'Content-Type': 'text/markdown; charset=utf-8',
-      'Cache-Control': AGENT_READINESS_CACHE_CONTROL,
-      'Vercel-CDN-Cache-Control': 'no-store',
-      'X-Robots-Tag': 'noarchive',
-    },
+export async function GET(request: Request): Promise<Response> {
+  const resolved = await resolveStorefrontAgentMerchant(request);
+  const { merchant, hostname, isOgabasseyHost } = resolved;
+  const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
+    contentType: 'text/markdown',
   });
+  if (blocked) {
+    return blocked;
+  }
+  const storeName = resolveStorefrontAgentDisplayName({
+    merchant,
+    hostname,
+    fallback: 'This storefront',
+  });
+
+  return new Response(
+    buildAuthMarkdown(buildRequestBaseUrl(request), storeName, {
+      includeMcpDiscovery: isOgabasseyHost,
+    }),
+    {
+      status: 200,
+      headers: {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+        Vary: 'Accept',
+        'X-Robots-Tag': 'noarchive',
+      },
+    }
+  );
 }

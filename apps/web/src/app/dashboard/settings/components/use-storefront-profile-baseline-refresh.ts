@@ -4,12 +4,19 @@ import type { z } from 'zod';
 import type { MerchantSettingsSnapshot } from './get-merchant-settings-snapshot';
 import { refreshMerchantSettingsSnapshot } from './refresh-merchant-settings-snapshot';
 import type { SettingsFormValues, settingsSchema } from './settings-utils';
+import {
+  isRegisteredAddressChanged,
+  isStorefrontProfileValueChanged,
+} from './storefront-profile-values';
 
-const profileFields = [
+const scalarProfileFields = [
   'business_name',
   'country',
   'phone',
   'site_description',
+  'site_tagline',
+  'site_title',
+  'social_media_twitter',
   'support_email',
   'support_phone',
 ] as const;
@@ -61,13 +68,28 @@ export function useStorefrontProfileBaselineRefresh({
     }
 
     const draft = form.getValues();
-    const locallyChangedFields = profileFields.filter(
-      (field) => draft[field] !== profileBaselineRef.current[field]
+    const locallyChangedScalarFields = scalarProfileFields.filter((field) =>
+      isStorefrontProfileValueChanged(
+        draft[field],
+        profileBaselineRef.current[field]
+      )
     );
+    const localRegisteredAddress = isRegisteredAddressChanged(
+      draft.registered_address,
+      profileBaselineRef.current.registered_address
+    )
+      ? draft.registered_address
+      : undefined;
+
     profileBaselineRef.current = snapshot;
     form.reset(snapshot);
-    for (const field of locallyChangedFields) {
+    for (const field of locallyChangedScalarFields) {
       form.setValue(field, draft[field], { shouldDirty: true });
+    }
+    if (localRegisteredAddress) {
+      form.setValue('registered_address', localRegisteredAddress, {
+        shouldDirty: true,
+      });
     }
   };
 }

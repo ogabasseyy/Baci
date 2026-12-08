@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getProductSchemaSpecKeyForLabel,
   getProductSchemaSpecKeyForPropertyId,
+  resolveProductSchemaSpecConcept,
 } from './product-schema-spec-vocabulary';
 
 describe('getProductSchemaSpecKeyForLabel', () => {
@@ -19,6 +20,12 @@ describe('getProductSchemaSpecKeyForLabel', () => {
     expect(
       getProductSchemaSpecKeyForLabel('Resolution', 'Imaging and recording')
     ).toBe('main_camera_mp');
+    expect(getProductSchemaSpecKeyForLabel('Resolution', 'Main Camera')).toBe(
+      'main_camera_mp'
+    );
+    expect(getProductSchemaSpecKeyForLabel('Resolution', 'Selfie Camera')).toBe(
+      'front_camera_mp'
+    );
   });
 
   it('maps formatted schema labels to their canonical keys', () => {
@@ -98,5 +105,50 @@ describe('getProductSchemaSpecKeyForPropertyId', () => {
 
     expect(getProductSchemaSpecKeyForPropertyId('has_5g')).not.toBeUndefined();
     expect(getProductSchemaSpecKeyForLabel('has 5g')).toBeUndefined();
+  });
+});
+
+describe('resolveProductSchemaSpecConcept', () => {
+  it('separates camera-section features/video and display vs body protection', () => {
+    expect(resolveProductSchemaSpecConcept('Features', 'Main Camera')).toBe(
+      'rear_camera_features'
+    );
+    expect(resolveProductSchemaSpecConcept('Features', 'Selfie Camera')).toBe(
+      'front_camera_features'
+    );
+    expect(resolveProductSchemaSpecConcept('Video', 'Main Camera')).toBe(
+      'rear_camera_video'
+    );
+    expect(resolveProductSchemaSpecConcept('Video', 'Selfie Camera')).toBe(
+      'front_camera_video'
+    );
+    expect(resolveProductSchemaSpecConcept('Protection', 'Display')).toBe(
+      'display_protection'
+    );
+    expect(resolveProductSchemaSpecConcept('Protection', 'Body')).toBe(
+      'ip_rating'
+    );
+  });
+
+  it('scopes unrecognized fallback labels by section to prevent cross-section collisions', () => {
+    expect(resolveProductSchemaSpecConcept('Notes', 'Display')).toBe(
+      'display:notes'
+    );
+    expect(resolveProductSchemaSpecConcept('Notes', 'Sound')).toBe(
+      'sound:notes'
+    );
+    expect(resolveProductSchemaSpecConcept('Notes')).toBe('notes');
+  });
+
+  it('disambiguates bare Display labels between screen size, panel type, and resolution', () => {
+    expect(
+      resolveProductSchemaSpecConcept('Display', 'Key Specs', '6.8 inches')
+    ).toBe('screen_size_inches');
+    expect(
+      resolveProductSchemaSpecConcept('Display', 'Display', '6.8-inch AMOLED')
+    ).toBe('display_type');
+    expect(
+      resolveProductSchemaSpecConcept('Display', 'Display', '2796 x 1290')
+    ).toBe('display_resolution');
   });
 });

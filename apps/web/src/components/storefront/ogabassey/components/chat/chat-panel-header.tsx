@@ -5,18 +5,32 @@ import Image from 'next/image';
 import type { RefObject } from 'react';
 
 interface ChatPanelHeaderProps {
+  assistantName?: string;
   closeButtonRef: RefObject<HTMLButtonElement | null>;
   isSanta: boolean;
+  merchantName?: string;
   onClose: () => void;
   panelId: string;
+  storefrontSlug?: string;
 }
 
 export function ChatPanelHeader({
+  assistantName,
   closeButtonRef,
   isSanta,
+  merchantName,
   onClose,
   panelId,
+  storefrontSlug,
 }: ChatPanelHeaderProps) {
+  const normalizedSlug = storefrontSlug?.trim().toLowerCase();
+  const isOgabassey = !normalizedSlug || normalizedSlug === 'ogabassey';
+  const defaultTitle = isOgabassey
+    ? 'Ogabassey AI'
+    : merchantName?.trim()
+      ? `${merchantName.trim()} AI`
+      : 'Shopping Assistant';
+  const titleText = assistantName?.trim() || defaultTitle;
   return (
     <div
       className={`relative flex items-center justify-between p-4 border-b ${
@@ -57,7 +71,7 @@ export function ChatPanelHeader({
                 Santa AI <span className="text-xs ml-1">{'\u{1F384}'}</span>
               </>
             ) : (
-              'Ogabassey AI'
+              titleText
             )}
           </h3>
           <p

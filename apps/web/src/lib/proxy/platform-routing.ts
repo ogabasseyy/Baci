@@ -5,7 +5,6 @@ import {
   isLocalhost,
   isPlatformHost,
   isRootDomain,
-  isValidSubdomain,
   isVercelPreview,
   normalizeHostname,
   RESERVED_SUBDOMAINS,
@@ -14,16 +13,18 @@ import {
 import {
   buildMerchantFeedPassThroughResponse,
   INDEXNOW_KEY_PATH,
-  toLlmApiPath,
 } from '@/lib/proxy/machine-responses';
 import {
   lowercaseStorefrontPathname,
   normalizeCacheSafeStorefrontPathname,
 } from '@/lib/proxy/path-normalization';
+import {
+  isPlatformMarkdownRoutingEligible,
+  runPlatformMarkdownRoutingStage,
+} from '@/lib/proxy/platform-markdown-routing';
 import { resolveRetiredSlugRedirect } from '@/lib/proxy/retired-slug';
 import {
   CASE_PRESERVING_PREFIXES,
-  PLATFORM_ROOT_ROUTE_SEGMENTS,
   STATIC_FILES_REGEX,
 } from '@/lib/proxy/routing-constants';
 import {
@@ -86,44 +87,19 @@ export async function runPlatformRoutingStage(
       request: { headers: buildProxyRequestHeaders(request) },
     });
 
-  if (
-    isPlatformHost(hostname) &&
-    pathname.endsWith('.md') &&
-    !pathname.startsWith('/api') &&
-    !pathname.startsWith('/_next')
-  ) {
-    const segments = pathname.split('/').filter(Boolean);
-    if (segments.length >= 1) {
-      const slug = segments[0];
-      const rest = pathname.slice(`/${slug}`.length);
-      if (
-        isValidSubdomain(slug) &&
-        !RESERVED_SUBDOMAINS.has(slug) &&
-        !PLATFORM_ROOT_ROUTE_SEGMENTS.has(slug.toLowerCase())
-      ) {
-        const aliasRedirect = await resolveRetiredSlugRedirect(
-          slug,
-          rest || '/',
-          request.nextUrl.search,
-          request.method
-        );
-        if (aliasRedirect) return NextResponse.redirect(aliasRedirect, 302);
-      }
-      const mdUrl = request.nextUrl.clone();
-      mdUrl.pathname = toLlmApiPath(rest, slug);
-      return NextResponse.rewrite(mdUrl, {
-        request: { headers: buildProxyRequestHeaders(request) },
-      });
-    }
-  }
-
-  return null;
+  return runPlatformMarkdownRoutingStage(
+    request,
+    pathname,
+    hostname,
+    userAgent
+  );
 }
 
 /** Prevents an async boundary on ordinary document and API requests. */
 export function isPlatformSpecialRoutingEligible(
   pathname: string,
-  hostname: string
+  hostname: string,
+  request?: NextRequest
 ): boolean {
   return (
     pathname.startsWith('/.well-known/') ||
@@ -131,7 +107,7 @@ export function isPlatformSpecialRoutingEligible(
     pathname === '/llms.txt' ||
     pathname === '/llms-full.txt' ||
     pathname === INDEXNOW_KEY_PATH ||
-    (isPlatformHost(hostname) && pathname.endsWith('.md'))
+    isPlatformMarkdownRoutingEligible(pathname, hostname, request)
   );
 }
 

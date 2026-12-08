@@ -23,6 +23,7 @@ vi.mock('@/components/storefront/santa-chat/types', () => ({
   stripSantaActions: chatMocks.stripSantaActions,
 }));
 
+import { DEFAULT_OGABASSEY_CHAT_ERROR_FALLBACK } from './types';
 import { useOgabasseyChat } from './use-ogabassey-chat';
 
 describe('useOgabasseyChat - agent UI', () => {
@@ -44,7 +45,7 @@ describe('useOgabasseyChat - agent UI', () => {
     // Assert
     expect(result.current.messages.at(-1)).toMatchObject({
       role: 'model',
-      text: "I'm having trouble connecting right now. Please try again later.",
+      text: DEFAULT_OGABASSEY_CHAT_ERROR_FALLBACK,
     });
     expect(result.current.isLoading).toBe(false);
   });

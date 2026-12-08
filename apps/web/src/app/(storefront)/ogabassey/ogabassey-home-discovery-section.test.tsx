@@ -248,6 +248,62 @@ describe('OgabasseyHomeDiscoverySection', () => {
     expect(JSON.stringify(element)).not.toContain('InStock');
   });
 
+  it('prioritizes in-stock products ahead of out-of-stock products in #featured-products ItemList', async () => {
+    const soldOutLead = createSectionProduct({
+      id: 'sold-out-1',
+      name: 'Sold Out Launch Phone',
+      slug: 'sold-out-launch-phone',
+      manage_stock: true,
+      stock_quantity: 0,
+      stock: 0,
+    });
+    const inStockPhone = createSectionProduct({
+      id: 'in-stock-1',
+      name: 'In Stock Flagship Phone',
+      slug: 'in-stock-flagship-phone',
+      manage_stock: true,
+      stock_quantity: 6,
+      stock: 6,
+    });
+    vi.mocked(getCachedStorefrontProductsBySlugs).mockResolvedValue([
+      soldOutLead,
+    ]);
+
+    const result = await resolveSectionDiscovery({
+      products: [soldOutLead, inStockPhone],
+    });
+
+    const { container } = render(result as ReactElement);
+    const json =
+      container.querySelector('script[type="application/ld+json"]')
+        ?.innerHTML || '{}';
+    const schema = JSON.parse(json) as { '@graph': Record<string, unknown>[] };
+    const collectionPage = schema['@graph'].find(
+      (node) => node['@type'] === 'CollectionPage'
+    ) as
+      | {
+          mainEntity?: {
+            itemListElement?: Array<{
+              position: number;
+              item: { name: string; offers: { availability: string } };
+            }>;
+          };
+        }
+      | undefined;
+    const elements = collectionPage?.mainEntity?.itemListElement ?? [];
+
+    expect(elements[0]?.position).toBe(1);
+    expect(elements[0]?.item.name).toBe('In Stock Flagship Phone');
+    expect(elements[0]?.item.offers.availability).toBe(
+      'https://schema.org/InStock'
+    );
+    expect(elements[1]?.position).toBe(2);
+    expect(elements[1]?.item.name).toBe('Sold Out Launch Phone');
+    expect(elements[1]?.item.offers.availability).toBe(
+      'https://schema.org/OutOfStock'
+    );
+  });
+
   it('includes the blog hub in the semantic graph only when the visible blog link is enabled', async () => {
     const result = await resolveSectionDiscovery({
       merchant: {

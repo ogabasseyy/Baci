@@ -61,6 +61,8 @@ export function createMockInteractionBindingsModule() {
 
 interface MockInteractiveCardProps {
   product: { name: string };
+  conditionPreset?: string;
+  ctaLabel?: string;
   deferImageLoading?: boolean;
   interactiveChromeTimeoutMs?: number;
   interactiveChromeActivateOnIdle?: boolean;
@@ -75,12 +77,16 @@ export function createMockInteractiveCardModule() {
   return {
     ProductGridItem: ({
       product,
+      conditionPreset,
+      ctaLabel,
       deferImageLoading,
       interactiveChromeTimeoutMs,
       interactiveChromeActivateOnIdle,
     }: MockInteractiveCardProps) => (
       <article
         data-card-variant="interactive"
+        data-condition-preset={conditionPreset ?? ''}
+        data-cta-label={ctaLabel ?? ''}
         data-defer-image-loading={String(Boolean(deferImageLoading))}
         data-interactive-timeout={
           interactiveChromeTimeoutMs === undefined

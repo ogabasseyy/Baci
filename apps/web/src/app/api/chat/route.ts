@@ -249,7 +249,7 @@ export async function POST(req: Request) {
       return withChatTenantHeader(
         await negotiateChatAgentUiResponse(
           req,
-          createStaticChatFallbackResponse()
+          createStaticChatFallbackResponse(tenant.chatFallbackCopy)
         ),
         tenant.merchantSlug
       );

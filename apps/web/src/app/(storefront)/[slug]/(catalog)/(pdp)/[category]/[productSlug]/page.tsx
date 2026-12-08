@@ -47,6 +47,7 @@ import {
   getProductUrl,
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import { stripVolatileProductPriceSentences } from '@/lib/storefront-product-description';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
@@ -382,7 +383,7 @@ export default async function CategoryProductPage({
       return null;
     }
 
-    return renderCategoryProductNotFoundContent(slug);
+    notFound();
   }
 
   const knownOgaBasseyProductPreload = startKnownOgaBasseyPdpProductPreload(
@@ -412,7 +413,7 @@ export default async function CategoryProductPage({
       return null;
     }
 
-    return renderCategoryProductNotFoundContent(slug);
+    notFound();
   }
 
   const { result: productResult, loadProductResult } = routeControl;
@@ -575,6 +576,7 @@ export default async function CategoryProductPage({
           <OgabasseyPdpCriticalShell
             basePath={getCategoryProductBasePath(slug)}
             basePathPromise={criticalBasePathPromise}
+            conditionPreset={resolveStorefrontConditionLabelPreset(merchant)}
             currency={criticalCurrency ?? undefined}
             fallbackImage={criticalFallbackProductImage}
             initialImage={pagePreloadProductImage}
@@ -583,6 +585,7 @@ export default async function CategoryProductPage({
           >
             <OgabasseyPdpCriticalCommerce
               cartBasePathPromise={criticalBasePathPromise}
+              conditionPreset={resolveStorefrontConditionLabelPreset(merchant)}
               product={criticalCommerceContext.product}
             />
           </OgabasseyPdpCriticalShell>

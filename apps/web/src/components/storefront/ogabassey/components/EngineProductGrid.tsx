@@ -22,6 +22,7 @@ import { useV2Saved } from '../providers/v2-saved-context';
 import type { Product } from '../types';
 import { ProductGridAdBreak } from './product-grid-ad-break';
 import { useDeferredActivation } from './deferred-shell-feature';
+import { EngineProductGridEmptyState } from './EngineProductGridEmptyState';
 import type { Particle } from './FloatingParticles';
 import { ProductGridItem } from './ProductGridItem';
 
@@ -109,6 +110,8 @@ interface EngineProductGridProps {
   templateProducts?: Product[];
   categories?: { name: string; slug: string }[];
   title?: string;
+  emptyHeading?: string;
+  emptyBody?: string;
   showViewAll?: boolean;
   limit?: number;
   initialDisplayCount?: number;
@@ -124,6 +127,8 @@ export const EngineProductGrid: React.FC<EngineProductGridProps> = ({
   templateProducts,
   categories: externalCategories,
   title = 'Featured Products',
+  emptyHeading,
+  emptyBody,
   showViewAll = true,
   limit,
   initialDisplayCount,
@@ -429,12 +434,11 @@ export const EngineProductGrid: React.FC<EngineProductGridProps> = ({
         </div>
 
         {filteredProducts.length === 0 ? (
-          <div className="text-center py-20 bg-gray-50 rounded-2xl border border-gray-100">
-            <p className="text-gray-500 text-lg">No products found matching your filters.</p>
-            <button onClick={handleResetFilters} className="mt-4 text-red-600 font-semibold hover:underline" type="button">
-              Reset Filters
-            </button>
-          </div>
+          <EngineProductGridEmptyState
+            heading={emptyHeading}
+            body={emptyBody}
+            onResetFilters={handleResetFilters}
+          />
         ) : (
           <div
             className={viewMode === 'grid'

@@ -32,6 +32,24 @@ describe('critical commerce condition display', () => {
     render(
       <OgabasseyPdpCriticalCommerceConditionFact fallbackCondition="used" />
     );
+    expect(screen.getByText('Tested UK Used')).toBeInTheDocument();
+  });
+
+  it('supports standard condition labels when configured for generic merchants', () => {
+    render(
+      <>
+        <OgabasseyPdpCriticalConditionBadge
+          conditionPreset="standard"
+          fallbackCondition="new"
+        />
+        <OgabasseyPdpCriticalCommerceConditionFact
+          conditionPreset="standard"
+          fallbackCondition="used"
+        />
+      </>
+    );
+
+    expect(screen.getByText('New')).toBeInTheDocument();
     expect(screen.getByText('Used')).toBeInTheDocument();
   });
 
@@ -40,14 +58,17 @@ describe('critical commerce condition display', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('summarizes mixed new/used variant conditions', () => {
+  it('summarizes mixed new/used variant conditions per preset', () => {
     axisOptionsHolder.options = ['new', 'used'];
     commerceStateHolder.state = {
       productForCart: { condition: 'new' },
       variantAxisOptions: {},
       variants: [],
     };
-    render(<OgabasseyPdpCriticalConditionBadge />);
+    const { rerender } = render(<OgabasseyPdpCriticalConditionBadge />);
+    expect(screen.getByText('Brand New & Tested UK Used')).toBeInTheDocument();
+
+    rerender(<OgabasseyPdpCriticalConditionBadge conditionPreset="standard" />);
     expect(screen.getByText('New & Used')).toBeInTheDocument();
   });
 
@@ -71,6 +92,6 @@ describe('critical commerce condition display', () => {
     render(
       <OgabasseyPdpCriticalCommerceConditionFact fallbackCondition="used" />
     );
-    expect(screen.getByText('New')).toBeInTheDocument();
+    expect(screen.getByText('Brand New')).toBeInTheDocument();
   });
 });

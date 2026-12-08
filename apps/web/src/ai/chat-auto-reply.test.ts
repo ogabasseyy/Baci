@@ -586,7 +586,7 @@ describe('Ekaette staging product research', () => {
       cards: [{ slug: 'iphone-15' }],
       reply: {
         reply:
-          'Hello! Welcome — here is the iPhone 15. Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.',
+          'Hello! Welcome. Here is the iPhone 15. Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.',
       },
     });
   });
@@ -702,7 +702,7 @@ describe('Ekaette staging product research', () => {
       cards: [{ name: 'iPhone 13 (128GB, Used)', slug: 'iphone-13' }],
       reply: {
         reply:
-          'Hello! Welcome — here is the iPhone 13 (128GB, Used). Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.',
+          'Hello! Welcome. Here is the iPhone 13 (128GB, Used). Please pick your preferred option below, then tap Add to cart or let me know which one you’d like.',
       },
     });
   });

@@ -1,6 +1,5 @@
 import { Ratelimit } from '@upstash/ratelimit';
-import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
+import { type NextRequest, NextResponse } from 'next/server';
 import {
   checkCartClientRateLimit,
   isCartClientRateLimitPath,
@@ -265,26 +264,26 @@ export function createRateLimitResponse(
   remaining: number,
   resetTime: number
 ): NextResponse {
-  const retryAfterSeconds = Math.max(
-    0,
-    Math.ceil((resetTime - Date.now()) / 1000)
-  );
-
-  const response = NextResponse.json(
+  const retryAfter = Math.max(0, Math.ceil((resetTime - Date.now()) / 1000));
+  return NextResponse.json(
     {
       error: 'Too many requests',
       message: 'Rate limit exceeded. Please try again later.',
-      retryAfter: retryAfterSeconds,
+      retryAfter,
     },
-    { status: 429 }
+    {
+      status: 429,
+      headers: {
+        'RateLimit-Limit': String(limit),
+        'RateLimit-Remaining': String(remaining),
+        'RateLimit-Reset': String(retryAfter),
+        'X-RateLimit-Limit': String(limit),
+        'X-RateLimit-Remaining': String(remaining),
+        'X-RateLimit-Reset': new Date(resetTime).toISOString(),
+        'Retry-After': String(retryAfter),
+      },
+    }
   );
-
-  response.headers.set('X-RateLimit-Limit', limit.toString());
-  response.headers.set('X-RateLimit-Remaining', remaining.toString());
-  response.headers.set('X-RateLimit-Reset', new Date(resetTime).toISOString());
-  response.headers.set('Retry-After', retryAfterSeconds.toString());
-
-  return response;
 }
 
 export function __resetRateLimitStoreForTesting(): void {

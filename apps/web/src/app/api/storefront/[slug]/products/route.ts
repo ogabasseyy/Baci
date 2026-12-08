@@ -4,6 +4,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import type { RawStorefrontProductRow } from '@/app/api/storefront/products/storefront-products-route-data';
 import { STOREFRONT_CACHE } from '@/config/storefront-cache';
 import { getSupabaseAnonKey, getSupabaseUrl } from '@/env';
+import { buildRouteRateLimitHeaders } from '@/lib/rate-limit-headers';
 import {
   coerceStorefrontManageStock,
   getStorefrontAgentAvailability,
@@ -171,6 +172,8 @@ export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ slug: string }> }
 ) {
+  const rateLimitHeaders = buildRouteRateLimitHeaders('/api/storefront');
+
   try {
     const parsedParams = storefrontProductsRouteParamsSchema.safeParse(
       await params
@@ -183,7 +186,7 @@ export async function GET(
           code: 'INVALID_PARAMS',
           details: parsedParams.error.flatten(),
         },
-        { status: 400 }
+        { status: 400, headers: rateLimitHeaders }
       );
     }
 
@@ -199,7 +202,7 @@ export async function GET(
           code: 'INVALID_QUERY',
           details: parsedQuery.error.flatten(),
         },
-        { status: 400 }
+        { status: 400, headers: rateLimitHeaders }
       );
     }
 
@@ -209,7 +212,7 @@ export async function GET(
     if (!merchantId) {
       return NextResponse.json(
         { error: `Store not found for slug: ${slug}` },
-        { status: 404 }
+        { status: 404, headers: rateLimitHeaders }
       );
     }
 
@@ -258,6 +261,7 @@ export async function GET(
       {
         headers: {
           'Cache-Control': `public, s-maxage=${STOREFRONT_CACHE.productsSMaxAge}, stale-while-revalidate=${STOREFRONT_CACHE.productsStaleWhileRevalidate}`,
+          ...rateLimitHeaders,
         },
       }
     );
@@ -265,7 +269,7 @@ export async function GET(
     console.error('Error in GET /api/storefront/[slug]/products:', error);
     return NextResponse.json(
       { error: 'Internal server error' },
-      { status: 500 }
+      { status: 500, headers: rateLimitHeaders }
     );
   }
 }

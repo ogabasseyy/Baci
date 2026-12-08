@@ -163,4 +163,42 @@ describe('accessible tech homepage', () => {
     expect(container).not.toHaveTextContent('A published device');
     expect(container.querySelector('.oa-hero')).not.toBeNull();
   });
+
+  it('keeps the visible H1 active when omitHeroIllustrationPreload suppresses duplicate preload hints', () => {
+    render(<Hero slides={[slide]} omitHeroIllustrationPreload />);
+
+    expect(screen.getByRole('heading', { level: 1 })).toHaveTextContent(
+      'Big dreams.'
+    );
+    expect(
+      document.querySelector('link[rel="preload"][type="image/avif"]')
+    ).toBeNull();
+  });
+
+  it('prioritizes an in-stock showcase slide over an out-of-stock lead slide', () => {
+    const outOfStockSlide: LaunchProductSlide = {
+      ...slide,
+      id: 'sold-out',
+      name: 'Sold Out Flagship',
+      priceLabel: '₦900,000',
+      href: '/smartphones/sold-out-flagship',
+      inStock: false,
+    };
+    const inStockSlide: LaunchProductSlide = {
+      ...slide,
+      id: 'in-stock',
+      name: 'In Stock iPhone 16',
+      priceLabel: '₦1,200,000',
+      href: '/smartphones/in-stock-iphone-16',
+      inStock: true,
+    };
+
+    render(<Hero slides={[outOfStockSlide, inStockSlide]} />);
+
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'In Stock iPhone 16' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('₦1,200,000')).toBeInTheDocument();
+    expect(screen.queryByText('Sold Out Flagship')).not.toBeInTheDocument();
+  });
 });

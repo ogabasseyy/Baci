@@ -33,14 +33,17 @@ export function truncateMetaTitle(
   title: string,
   suffix: string | undefined,
   maxLength: number,
-  options: { dropSuffixWhenTooLong?: boolean } = {}
+  options: { dropSuffixWhenTooLong?: boolean; separator?: string } = {}
 ): string {
   if (title.length <= maxLength) {
     return title;
   }
 
   const normalizedSuffix = suffix?.trim();
-  const suffixFragment = normalizedSuffix ? ` | ${normalizedSuffix}` : '';
+  const separator = options.separator?.trim() || '|';
+  const suffixFragment = normalizedSuffix
+    ? ` ${separator} ${normalizedSuffix}`
+    : '';
   if (suffixFragment && title.endsWith(suffixFragment)) {
     const baseTitle = title.slice(0, -suffixFragment.length).trim();
     if (options.dropSuffixWhenTooLong && baseTitle.length <= maxLength) {

@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { logger } from '@/lib/logger';
 import { ensurePaidOrderInventoryConfirmed } from '@/lib/payments/ensure-paid-order-inventory-confirmed';
 import { buildInventoryConfirmationFailurePayload } from '@/lib/payments/inventory-confirmation-response';
+import { certifyUnboundPaystackCustomerFee } from '@/lib/payments/paystack-checkout-customer-fee';
 import { processMerchantInvoicePartialPayment } from '@/lib/payments/process-merchant-invoice-partial-payment';
 import { resolvePaidOrderCheckoutCapture } from '@/lib/payments/resolve-paid-order-checkout-capture';
 import type { GatewayVerificationResult } from '@/lib/payments/types';
@@ -178,6 +179,12 @@ export async function verifyPaymentReference(
           code: 'PAID_ORDER_CAPTURE_REQUIRES_REVIEW',
         },
         { status: 409 }
+      );
+    }
+    if (capture === 'untracked' && transaction.order_id) {
+      certifyUnboundPaystackCustomerFee(
+        verification.gatewayResponse,
+        parsedReference.data
       );
     }
   }

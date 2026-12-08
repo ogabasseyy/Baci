@@ -1,8 +1,8 @@
 import { withTimeout } from '@baci/shared';
 import type { OxygenMobileCapabilities } from '@baci/shared/oxygen';
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AppState, Linking, Text, View } from 'react-native';
+import { openInAppBrowser } from '@/lib/open-in-app-browser';
 import { useOxygenColors } from './OxygenFormPrimitives';
 import { OxygenHostedHeader } from './OxygenHostedHeader';
 import { OxygenSelfieRecovery } from './OxygenSelfieRecovery';
@@ -152,7 +152,7 @@ function HostedSurface({
         return;
       }
       // Launch only the current pinned workflow link. The browser handles redirects.
-      const result = await WebBrowser.openBrowserAsync(url);
+      const result = await openInAppBrowser(url);
       if (result.type === 'locked') throw new Error('Browser already open');
       if (result.type === 'opened') {
         awaitingBrowserReturn.current = true;

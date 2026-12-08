@@ -555,4 +555,119 @@ describe('paystack helpers', () => {
     ).toBe('1122334455');
     expect(extractPaystackReceiverAccountNumber({ data: {} })).toBeNull();
   });
+
+  it('normalizes stringified minor amounts/IDs and preserves loose Paystack fields on verification', async () => {
+    const { PaymentVerificationSchema } = await import('@/lib/paystack');
+    const parsed = PaymentVerificationSchema.safeParse({
+      id: '5190837421',
+      domain: 'live',
+      status: 'success',
+      reference: 'BAC-DSZWX09QSUY3',
+      amount: '28880478',
+      requested_amount: '28680478',
+      currency: 'NGN',
+      channel: 'bank_transfer',
+      paid_at: '2026-12-07T10:00:00.000Z',
+      created_at: '2026-12-07T09:59:00.000Z',
+      customer: {
+        id: '987654',
+        email: 'buyer@example.com',
+        customer_code: 'CUS_abc',
+        risk_action: 'default',
+      },
+      metadata: null,
+      authorization: {
+        authorization_code: 'AUTH_x',
+        card_type: null,
+        last4: null,
+        exp_month: null,
+        exp_year: null,
+        bank: 'Wema',
+        channel: 'bank_transfer',
+        signature: null,
+        reusable: false,
+        country_code: 'NG',
+        receiver_bank_account_number: '1234567890',
+      },
+      fees: '200000',
+      fees_split: {
+        paystack: '200000',
+        integration: '0',
+        subaccount: '28680478',
+        params: { bearer: 'account' },
+      },
+      subaccount: { subaccount_code: 'ACCT_merchant' },
+      integration: 12345,
+      configured_integration: 12345,
+    });
+
+    expect(parsed.success).toBe(true);
+    if (parsed.success) {
+      expect(parsed.data.id).toBe(5190837421);
+      expect(parsed.data.amount).toBe(28880478);
+      expect(parsed.data.requested_amount).toBe(28680478);
+      expect(parsed.data.fees).toBe(200000);
+      expect(parsed.data.customer.id).toBe(987654);
+      expect(parsed.data.fees_split).toEqual({
+        paystack: 200000,
+        integration: 0,
+        subaccount: 28680478,
+        params: { bearer: 'account' },
+      });
+      expect(parsed.data).toMatchObject({
+        domain: 'live',
+        subaccount: { subaccount_code: 'ACCT_merchant' },
+        integration: 12345,
+        configured_integration: 12345,
+      });
+      expect(parsed.data.authorization).toMatchObject({
+        receiver_bank_account_number: '1234567890',
+      });
+      expect(parsed.data.customer).toMatchObject({ risk_action: 'default' });
+    }
+  });
+
+  it('accepts nullable non-success fields and rejects malformed string amounts in PaymentVerificationSchema', async () => {
+    const { PaymentVerificationSchema } = await import('@/lib/paystack');
+    const failed = PaymentVerificationSchema.safeParse({
+      id: 42,
+      status: 'abandoned',
+      reference: 'REF-ABANDONED',
+      amount: 10000,
+      requested_amount: null,
+      currency: 'NGN',
+      channel: null,
+      paid_at: null,
+      created_at: '2026-12-07T09:59:00.000Z',
+      customer: {
+        id: 12,
+        email: 'buyer@example.com',
+        customer_code: 'CUS_12',
+      },
+      metadata: null,
+      fees: null,
+      fees_split: undefined,
+    });
+    expect(failed.success).toBe(true);
+
+    const invalidStringAmount = PaymentVerificationSchema.safeParse({
+      id: 42,
+      status: 'success',
+      reference: 'REF-BAD',
+      amount: '288804.78',
+      currency: 'NGN',
+      channel: 'card',
+      paid_at: null,
+      created_at: '2026-12-07T09:59:00.000Z',
+      customer: {
+        id: 12,
+        email: 'buyer@example.com',
+        customer_code: 'CUS_12',
+      },
+      metadata: null,
+      fees: 0,
+      fees_split: null,
+    });
+    expect(invalidStringAmount.success).toBe(false);
+  });
 });

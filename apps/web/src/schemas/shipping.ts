@@ -3,8 +3,8 @@
  * Centralized schemas for shipping-related API routes
  */
 
+import { isValidUuid } from '@baci/shared/lib/uuid';
 import z, { type RefinementCtx } from 'zod';
-import { isValidUuid } from '@/lib/sanitize-core';
 
 export const LatitudeSchema = z.number().finite().min(-90).max(90).optional();
 export const LongitudeSchema = z
@@ -60,6 +60,10 @@ const AddressSchema = z
  */
 const ShippingItemSchema = z
   .object({
+    product_id: z
+      .string()
+      .refine(isValidUuid, { message: 'Invalid product ID' })
+      .optional(),
     name: z.string().min(1),
     quantity: z.number().int().positive(),
     weight: z.number().positive(),

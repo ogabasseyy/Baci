@@ -173,10 +173,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
           } satisfies WfpTenantDescriptorPayload);
         },
       });
-
       return { ...deployed, previewOrigin, routingKey, previewExpiresAt };
     },
-
     async promoteConfirmedRelease(input: {
       action: 'publish' | 'rollback';
       actorUserId: string;
@@ -231,7 +229,6 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
               errorCode: 'WFP_EDGE_STATE_ROLLBACK_FAILED',
             })
         );
-
       const routingKeys: string[] = [];
       const deployed = await deployStorefrontWorkerToWfp({
         ...sharedDeployDeps,

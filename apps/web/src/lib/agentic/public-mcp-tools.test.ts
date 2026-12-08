@@ -193,6 +193,73 @@ describe('executePublicStorefrontMcpTool', () => {
     });
   });
 
+  it('bounds ranked category scanning to at most 200 candidates (2 pages) for a non-matching category', async () => {
+    mockSearchStorefrontProducts
+      .mockResolvedValueOnce({
+        count: 10_000,
+        didYouMean: null,
+        productIds: Array.from({ length: 100 }, (_, i) => `p1-${i}`),
+        query: 'phone',
+      })
+      .mockResolvedValueOnce({
+        count: 10_000,
+        didYouMean: null,
+        productIds: Array.from({ length: 100 }, (_, i) => `p2-${i}`),
+        query: 'phone',
+      });
+
+    const supabase = createMockSupabase({
+      productsByIds: (ids) =>
+        ids.map((id) => ({
+          id,
+          name: `Phone ${id}`,
+          slug: id,
+          category: 'Smartphones',
+          price: 100_000,
+          condition: 'new',
+          stock: 1,
+          manage_stock: true,
+          categories: { id: 'c1', name: 'Smartphones', slug: 'smartphones' },
+          product_categories: [],
+        })),
+    });
+
+    const outcome = await executePublicStorefrontMcpTool({
+      args: { query: 'phone', category: 'nonexistent-category', limit: 10 },
+      baseUrl: 'https://acme.example',
+      merchant: sampleMerchant,
+      supabase,
+      toolName: 'search_products',
+    });
+
+    expect(mockSearchStorefrontProducts).toHaveBeenCalledTimes(2);
+    expect(outcome).toEqual({
+      ok: true,
+      result: {
+        payload: {
+          store: 'Acme Gadgets',
+          currency: 'NGN',
+          count: 0,
+          products: [],
+        },
+      },
+    });
+  });
+
+  it('rejects non-UUID product_id before hitting the database', async () => {
+    const supabase = createMockSupabase({});
+    const outcome = await executePublicStorefrontMcpTool({
+      args: { product_id: 'not-a-valid-uuid' },
+      baseUrl: 'https://acme.example',
+      merchant: sampleMerchant,
+      supabase,
+      toolName: 'get_product',
+    });
+
+    expect(outcome.ok).toBe(false);
+    expect(supabase.from).not.toHaveBeenCalled();
+  });
+
   it('finds junction-assigned products during category browse without a text query', async () => {
     const supabase = createMockSupabase({
       categoriesData: [{ id: 'cat-laptops', name: 'Laptops', slug: 'laptops' }],

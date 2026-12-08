@@ -39,9 +39,12 @@ async function runGetProduct(
     .eq('merchant_id', merchant.id)
     .eq('status', 'active');
 
-  query = args.product_id
-    ? query.eq('id', args.product_id)
-    : query.eq('slug', args.slug ?? '');
+  if (args.product_id) {
+    query = query.eq('id', args.product_id);
+  }
+  if (args.slug) {
+    query = query.eq('slug', args.slug);
+  }
 
   const { data, error } = await query.maybeSingle();
   if (error) {

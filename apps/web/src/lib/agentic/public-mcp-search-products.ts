@@ -11,7 +11,7 @@ import {
 } from './public-mcp-product-projection';
 
 const RANKED_SEARCH_PAGE_SIZE = 100;
-const MAX_RANKED_SEARCH_CANDIDATES = 1000;
+const MAX_RANKED_SEARCH_CANDIDATES = 200;
 
 export interface PublicMcpSearchOutcome {
   isError?: boolean;

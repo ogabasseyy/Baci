@@ -77,16 +77,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     allowedOrigin: originCheck.allowedOrigin,
   });
 
-  if (!acceptsMcpStreamableHttp(request)) {
-    return NextResponse.json(
-      {
-        error:
-          'Not Acceptable: Accept header must include both application/json and text/event-stream',
-      },
-      { status: 406, headers: baseHeaders }
-    );
-  }
-
   const resolved = await resolveStorefrontAgentMerchant(request);
   const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
     contentType: 'application/json',
@@ -110,6 +100,16 @@ export async function POST(request: Request): Promise<NextResponse> {
           extra: { 'X-Robots-Tag': 'noindex, noarchive' },
         }),
       }
+    );
+  }
+
+  if (!acceptsMcpStreamableHttp(request)) {
+    return NextResponse.json(
+      {
+        error:
+          'Not Acceptable: Accept header must include both application/json and text/event-stream',
+      },
+      { status: 406, headers: baseHeaders }
     );
   }
 

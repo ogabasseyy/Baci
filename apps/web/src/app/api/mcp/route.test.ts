@@ -341,10 +341,14 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
 
   it('fails closed on platform hosts, opted-out storefronts (even with spoofed headers), and transient lookup errors', async () => {
     const platformRes = await POST(
-      createMcpRequest('usebaci.com', {
-        jsonrpc: '2.0',
-        id: 1,
-        method: 'initialize',
+      new Request('https://usebaci.com/api/mcp', {
+        method: 'POST',
+        headers: {
+          host: 'usebaci.com',
+          accept: '*/*',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
       })
     );
     expect(platformRes.status).toBe(404);
@@ -364,14 +368,17 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     );
 
     const optedOutRes = await POST(
-      createMcpRequest(
-        'victim.example',
-        { jsonrpc: '2.0', id: 1, method: 'initialize' },
-        {
+      new Request('https://victim.example/api/mcp', {
+        method: 'POST',
+        headers: {
+          host: 'victim.example',
+          accept: '*/*',
+          'content-type': 'application/json',
           'x-merchant-slug': 'ogabassey',
           'x-forwarded-host': 'ogabassey.com',
-        }
-      )
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+      })
     );
     expect(optedOutRes.status).toBe(404);
     expect(mockGetMerchantByIdentifierOrAlias).toHaveBeenCalledWith(

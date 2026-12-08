@@ -102,11 +102,8 @@ export const publicMcpSearchProductsArgsSchema = z
 export const publicMcpGetProductArgsSchema = z
   .object({
     product_id: z
-      .string()
-      .trim()
-      .min(1)
-      .max(80)
-      .describe('Product ID from search_products')
+      .uuid()
+      .describe('Product UUID from search_products')
       .optional(),
     slug: z
       .string()

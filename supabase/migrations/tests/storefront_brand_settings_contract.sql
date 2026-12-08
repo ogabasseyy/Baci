@@ -694,6 +694,16 @@ BEGIN
     END IF;
   END LOOP;
 
+  -- Verify service_role cannot directly execute the private implementation helper
+  -- (must go through the statically bound SECURITY DEFINER wrapper).
+  IF pg_catalog.has_function_privilege(
+    'service_role',
+    'private.update_merchant_identity_settings_impl(uuid,jsonb,timestamptz)',
+    'EXECUTE'
+  ) THEN
+    RAISE EXCEPTION 'service_role must not hold direct EXECUTE privilege on private.update_merchant_identity_settings_impl';
+  END IF;
+
   -- Verify get_user_merchant_context projects each newly added column exactly once.
   SELECT pg_catalog.pg_get_functiondef(p.oid) INTO v_context_def
     FROM pg_catalog.pg_proc AS p

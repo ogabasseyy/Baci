@@ -18,6 +18,7 @@ export interface LocalBusinessData {
   logo?: string;
   telephone?: string;
   email?: string;
+  country?: string;
   address?: {
     street?: string;
     city?: string;
@@ -82,6 +83,7 @@ export function generateLocalBusinessSchema(
 
   const address = buildLocalBusinessPostalAddress({
     address: business.address,
+    country: business.country,
     registeredAddress: business.trustProfile?.registeredAddress,
     businessAddress: business.trustProfile?.businessAddress,
   });

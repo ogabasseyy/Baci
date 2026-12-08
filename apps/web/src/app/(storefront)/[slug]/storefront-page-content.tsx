@@ -59,21 +59,18 @@ export async function StorefrontPageContent({
     merchant.site_tagline ||
     `Welcome to ${merchant.business_name}`;
 
+  // Publish only dedicated storefront support contacts — never fall back to
+  // personal account `merchant.email` or `merchant.phone` in public JSON-LD.
   const publicEmail =
-    trustProfile.supportEmail ||
-    merchant.support_email?.trim() ||
-    merchant.email ||
-    undefined;
+    trustProfile.supportEmail || merchant.support_email?.trim() || undefined;
   const publicPhone =
-    trustProfile.supportPhone ||
-    merchant.support_phone?.trim() ||
-    merchant.phone ||
-    undefined;
+    trustProfile.supportPhone || merchant.support_phone?.trim() || undefined;
+  const merchantCountry = merchant.country?.trim() || undefined;
   const structuredAddress = resolveStructuredStoreAddress({
     registeredAddress:
       trustProfile.registeredAddress ?? merchant.registered_address,
     businessAddress: merchant.business_address,
-    country: merchant.country || 'NG',
+    country: merchantCountry,
   });
 
   const businessData: LocalBusinessData = {
@@ -83,6 +80,7 @@ export async function StorefrontPageContent({
     logo: merchant.logo_url || undefined,
     email: publicEmail,
     telephone: publicPhone,
+    country: merchantCountry,
     address: structuredAddress,
     socialMedia:
       Object.keys(trustProfile.socialLinks).length > 0
@@ -98,7 +96,7 @@ export async function StorefrontPageContent({
     logo: merchant.logo_url || undefined,
     email: publicEmail,
     telephone: publicPhone,
-    country: merchant.country || 'NG',
+    country: merchantCountry,
     socialMedia:
       Object.keys(trustProfile.socialLinks).length > 0
         ? trustProfile.socialLinks

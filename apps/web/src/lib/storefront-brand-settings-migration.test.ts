@@ -59,6 +59,12 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain(
       'CREATE OR REPLACE FUNCTION private.update_merchant_identity_settings_impl('
     );
+    expect(MIGRATION_SOURCE).toContain(
+      'FROM PUBLIC, anon, authenticated, service_role;'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      "'service_role',\n      'private.update_merchant_identity_settings_impl(uuid,jsonb,timestamptz)'"
+    );
   });
 
   it('enforces schema CHECK, authenticated-only grants, and DB replay registry integrity', () => {
@@ -250,6 +256,12 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).not.toContain("EXECUTE 'CREATE OR REPLACE");
     expect(MIGRATION_SOURCE).toContain(
       'CREATE OR REPLACE FUNCTION private.update_merchant_identity_settings_impl('
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'FROM PUBLIC, anon, authenticated, service_role;'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      "'service_role',\n      'private.update_merchant_identity_settings_impl(uuid,jsonb,timestamptz)'"
     );
     expect(MIGRATION_SOURCE).toContain(
       'CREATE OR REPLACE FUNCTION builder_authorization.guarded_merchant_identity_settings('

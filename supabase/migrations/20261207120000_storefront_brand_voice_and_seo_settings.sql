@@ -1734,9 +1734,12 @@ BEGIN
 END;
 $fn$;
 
+ALTER FUNCTION private.update_merchant_identity_settings_impl(
+  uuid, jsonb, timestamptz
+) OWNER TO postgres;
 REVOKE ALL ON FUNCTION private.update_merchant_identity_settings_impl(
   uuid, jsonb, timestamptz
-) FROM PUBLIC, anon, authenticated;
+) FROM PUBLIC, anon, authenticated, service_role;
 
 DO $identity_rpc$
 BEGIN
@@ -1841,8 +1844,13 @@ BEGIN
       'authenticated',
       'private.update_merchant_identity_settings_impl(uuid,jsonb,timestamptz)',
       'EXECUTE'
+    )
+    OR pg_catalog.has_function_privilege(
+      'service_role',
+      'private.update_merchant_identity_settings_impl(uuid,jsonb,timestamptz)',
+      'EXECUTE'
     ) THEN
-    RAISE EXCEPTION 'post-apply security contract failed: private.update_merchant_identity_settings_impl must not be executable by anon/authenticated';
+    RAISE EXCEPTION 'post-apply security contract failed: private.update_merchant_identity_settings_impl must not be executable by anon/authenticated/service_role';
   END IF;
   SELECT proconfig INTO v_cfg
     FROM pg_catalog.pg_proc

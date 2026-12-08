@@ -220,4 +220,55 @@ describe('buildLocalBusinessPostalAddress', () => {
       addressCountry: 'NG',
     });
   });
+
+  it('uses merchant country fallback for non-NG merchants and omits addressCountry when unknown', () => {
+    expect(
+      buildLocalBusinessPostalAddress({
+        address: { street: '14 Oxford Street, Osu, Accra' },
+        country: 'Ghana',
+      })
+    ).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '14 Oxford Street',
+      addressLocality: 'Osu',
+      addressRegion: 'Accra',
+      addressCountry: 'GH',
+    });
+
+    expect(
+      buildLocalBusinessPostalAddress({
+        address: { street: '221B Baker St', city: 'London' },
+        country: 'GB',
+      })
+    ).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '221B Baker St',
+      addressLocality: 'London',
+      addressCountry: 'GB',
+    });
+
+    expect(
+      buildLocalBusinessPostalAddress({
+        address: { street: '350 5th Ave, New York, NY 10118' },
+        country: 'US',
+      })
+    ).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '350 5th Ave',
+      addressLocality: 'New York',
+      addressRegion: 'NY',
+      postalCode: '10118',
+      addressCountry: 'US',
+    });
+
+    expect(
+      buildLocalBusinessPostalAddress({
+        address: { street: '10 Main Road', city: 'Central' },
+      })
+    ).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '10 Main Road',
+      addressLocality: 'Central',
+    });
+  });
 });

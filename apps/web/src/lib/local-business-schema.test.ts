@@ -88,4 +88,36 @@ describe('generateLocalBusinessSchema', () => {
       addressCountry: 'NG',
     });
   });
+
+  it('threads merchant country for non-NG stores and omits addressCountry when unknown', () => {
+    const ghSchema = generateLocalBusinessSchema({
+      name: 'Accra Tech',
+      url: 'https://accratech.gh',
+      country: 'GH',
+      address: {
+        street: '14 Oxford Street, Osu, Accra',
+      },
+    });
+    expect(ghSchema.address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '14 Oxford Street',
+      addressLocality: 'Osu',
+      addressRegion: 'Accra',
+      addressCountry: 'GH',
+    });
+
+    const unknownCountrySchema = generateLocalBusinessSchema({
+      name: 'Global Shop',
+      url: 'https://globalshop.example',
+      address: {
+        street: '10 Main Street',
+        city: 'Central',
+      },
+    });
+    expect(unknownCountrySchema.address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: '10 Main Street',
+      addressLocality: 'Central',
+    });
+  });
 });

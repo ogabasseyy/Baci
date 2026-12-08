@@ -48,6 +48,7 @@ export function buildOrganizationGraphSchema(merchant: OgabasseyMerchant) {
     logo: merchant.logo_url || undefined,
     email: publicEmail,
     telephone: publicPhone,
+    country: merchant.country || 'NG',
     address: structuredAddress,
     socialMedia:
       Object.keys(trustProfile.socialLinks).length > 0

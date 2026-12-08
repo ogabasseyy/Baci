@@ -244,6 +244,7 @@ export function resolveStructuredStoreAddress(input: {
  */
 export function buildLocalBusinessPostalAddress(input: {
   address?: StructuredPostalAddress;
+  country?: string | null;
   registeredAddress?: RegisteredAddress | null;
   businessAddress?: string | null;
 }): Record<string, string> | undefined {
@@ -252,12 +253,15 @@ export function buildLocalBusinessPostalAddress(input: {
       !input.address.state &&
       !input.address.postalCode &&
       input.address.street
-      ? (parseBusinessAddress(input.address.street, input.address.country) ??
-        input.address)
+      ? (parseBusinessAddress(
+          input.address.street,
+          input.address.country ?? input.country
+        ) ?? input.address)
       : input.address
     : resolveStructuredStoreAddress({
         registeredAddress: input.registeredAddress,
         businessAddress: input.businessAddress,
+        country: input.country,
       });
 
   if (!resolvedAddress) {
@@ -267,7 +271,9 @@ export function buildLocalBusinessPostalAddress(input: {
   const normalizedCountry =
     normalizeCountryCode(resolvedAddress.country) ||
     resolvedAddress.country?.trim() ||
-    'NG';
+    normalizeCountryCode(input.country) ||
+    input.country?.trim() ||
+    undefined;
 
   // Return raw JSON-LD data strings; safeJsonLdStringify handles script-context
   // escaping at render time so `&` and apostrophes are not double-encoded.
@@ -285,6 +291,8 @@ export function buildLocalBusinessPostalAddress(input: {
     ...(resolvedAddress.postalCode?.trim() && {
       postalCode: resolvedAddress.postalCode.trim(),
     }),
-    addressCountry: normalizedCountry,
+    ...(normalizedCountry && {
+      addressCountry: normalizedCountry,
+    }),
   };
 }

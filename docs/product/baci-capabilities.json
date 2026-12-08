@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-08T10:10:27Z",
-  "source_revision": "27d2db19f000cbaaffc30fef0f0fde49aa9e35e2",
-  "evidence_digest": "13a84dba2caf4a7c5bae323288bbc0e52c53693772be8ba73175f720d86acc68",
-  "claims_digest": "afca2f8abc85d512e9baf4d4da9451e319a82a3dbc91f4cf0673b2a19c267d44",
-  "review_scope": "Source evidence only. Re-reviewed after syncing origin/main (4b6d41fe80..8bdf4b4973) and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-08T10:12:08Z",
+  "source_revision": "bf61a1c779ea0de73b8f21ca758faa63b62701c7",
+  "evidence_digest": "fa429d6f597939f1b8e72a0067427c2bcb78b417175dcd6f56ba7bc88e704c63",
+  "claims_digest": "545a9f5b7ad00b91a71140c7e6c21d6da6aaa840ebfafa227fe78cf2594afa2b",
+  "review_scope": "Source evidence only. Re-reviewed after syncing origin/main (b72718e102) and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

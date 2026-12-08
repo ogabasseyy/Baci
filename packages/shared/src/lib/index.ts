@@ -140,6 +140,7 @@ export * from './to-ascii-lower-case';
 export * from './to-finite-number';
 export * from './to-finite-offer-price';
 export * from './to-finite-stock-quantity';
+export * from './uuid';
 export * from './vtu-canonical-key-header';
 export * from './vtu-loyalty-points';
 export * from './with-timeout';

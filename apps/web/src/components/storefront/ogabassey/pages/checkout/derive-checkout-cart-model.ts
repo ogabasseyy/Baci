@@ -5,6 +5,7 @@ import {
   calculateCartTotal,
   sanitizeCartItems,
 } from '@/lib/checkout/cart-entitlement-sanitizer';
+import { resolveQuoteItemValue } from '@/lib/shipping/resolve-quote-item-value';
 
 export interface SharedCartRef {
   cartId: string;
@@ -43,8 +44,7 @@ export function deriveCheckoutCartModel(
     itemSubtotal: calculateCartItemSubtotal(checkoutCart, hasPriceNegotiation),
     quoteItemsFingerprint: checkoutCart
       .map(
-        ({ id, negotiatedPrice, price, quantity }) =>
-          `${id}:${quantity}:${negotiatedPrice ?? price}`
+        (item) => `${item.id}:${item.quantity}:${resolveQuoteItemValue(item)}`
       )
       .join('|'),
   };

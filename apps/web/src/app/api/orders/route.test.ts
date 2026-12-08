@@ -10,6 +10,7 @@ import { generateOrderConfirmationEmail } from '@/lib/email-templates';
 import { logger } from '@/lib/logger';
 import { reservePaystackDvaAssignment } from '@/lib/payments/reserve-paystack-dva-assignment';
 import { createQuizVoucherToken } from '@/lib/quiz-voucher-token';
+import { resolveQuoteCatalogItems } from '@/lib/shipping/resolve-quote-catalog-items';
 import { POST } from './route';
 
 type PersistPaystackDvaAssignmentModule =
@@ -4962,6 +4963,116 @@ describe('POST /api/orders — selected shipping quote validation', () => {
     expect(supabase.rpc).not.toHaveBeenCalledWith(
       'create_storefront_order',
       expect.anything()
+    );
+  });
+
+  it('accepts checkout when the quote was hydrated from non-1kg catalog weight, dimensions, and commodity_code', async () => {
+    const productRow = {
+      id: 'p-1',
+      name: 'Phone',
+      price: 500_000,
+      vat_category_code: 'S',
+      vat_rate: 0,
+      weight_value: 2500,
+      weight_unit: 'g',
+      dimensions: { length: 10, width: 5, height: 2, unit: 'in' },
+      commodity_code: '851713',
+    };
+    const supabaseMod = await import('@/lib/supabase/server');
+    const catalogSupabase = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              in: () => ({
+                limit: async () => ({ data: [productRow], error: null }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    };
+    const hydratedItems = await resolveQuoteCatalogItems(
+      catalogSupabase as unknown as never,
+      MERCHANT_ID,
+      [
+        {
+          product_id: 'p-1',
+          name: 'Phone',
+          quantity: 1,
+          weight: 1,
+          value: 500_000,
+        },
+      ]
+    );
+    const supabase = buildMockSupabase(
+      {},
+      {
+        productRows: [productRow],
+        shippingQuote: {
+          provider: 'GIGL',
+          provider_rate_id: 'GIGL_INTL_1_2_3_1',
+          price: 4500,
+          expires_at: new Date(Date.now() + 60_000).toISOString(),
+          quote_request: {
+            merchantId: MERCHANT_ID,
+            sessionId: 'session-1',
+            shipmentType: 'international',
+            receiver: {
+              name: 'Jane Customer',
+              phone: '+14165550123',
+              address: '123 Queen Street West',
+              city: 'Toronto',
+              state: 'Ontario',
+              country: 'Canada',
+              countryCode: 'CA',
+              postalCode: 'M5V 3L9',
+            },
+            items: hydratedItems,
+          },
+        },
+      }
+    );
+    vi.mocked(supabaseMod.createClient).mockImplementation(
+      () => supabase as unknown as never
+    );
+
+    const response = await POST(
+      new NextRequest('http://localhost/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({
+          ...baseOrderPayload,
+          items: [
+            {
+              product_id: 'p-1',
+              name: 'Phone',
+              quantity: 1,
+              price: 500_000,
+            },
+          ],
+          subtotal: 500_000,
+          shipping_fee: 4500.0005,
+          selected_quote_id: '11111111-1111-4111-8111-111111111111',
+          shipping_provider: 'GIGL',
+          shipping_address: {
+            address: '123 Queen Street West',
+            city: 'Toronto',
+            state: 'Ontario',
+            country: 'Canada',
+            countryCode: 'CA',
+            postalCode: 'M5V 3L9',
+          },
+        }),
+      })
+    );
+
+    expect(response.status).toBe(201);
+    expect(supabase.rpc).toHaveBeenCalledWith(
+      'create_storefront_order',
+      expect.objectContaining({
+        p_selected_quote_id: '11111111-1111-4111-8111-111111111111',
+        p_shipping_provider: 'GIGL',
+      })
     );
   });
 });

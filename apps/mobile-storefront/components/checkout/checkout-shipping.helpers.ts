@@ -2,6 +2,7 @@ import {
   filterByLocationPhrase,
   resolveLocationStateLabel,
 } from '@baci/shared/lib';
+import { isValidUuid } from '@baci/shared/lib/uuid';
 import {
   getCartCatalogSubtotalWithAssurance,
   getCartItemEffectivePrice,
@@ -14,6 +15,12 @@ import {
 import type { CartItem } from '@/stores/cart-store';
 import { CHECKOUT_MERCHANT_ID } from './checkout-screen.constants';
 import type { ShippingQuote, ShippingQuoteDeliveryPreference } from './types';
+
+function readValidProductUuid(productId: unknown): string | undefined {
+  if (typeof productId !== 'string') return undefined;
+  const trimmed = productId.trim();
+  return trimmed && isValidUuid(trimmed) ? trimmed.toLowerCase() : undefined;
+}
 
 function getQuoteMerchantId(): string | undefined {
   const configuredMerchantId =
@@ -198,14 +205,18 @@ export const fetchShippingQuotes = async ({
             ? { latitude, longitude }
             : {}),
         },
-        items: items.map((item) => ({
-          name: item.name,
-          quantity: item.quantity,
-          value: getCartItemEffectivePrice(item),
-          // Cart lines do not currently persist package weight; backend quotes
-          // expect a numeric value, so we keep the existing conservative default.
-          weight: 1,
-        })),
+        items: items.map((item) => {
+          const productId = readValidProductUuid(item.product_id);
+          return {
+            ...(productId ? { product_id: productId } : {}),
+            name: item.name,
+            quantity: item.quantity,
+            value: getCartItemEffectivePrice(item),
+            // Cart lines do not currently persist package weight; backend quotes
+            // expect a numeric value, so we keep the existing conservative default.
+            weight: 1,
+          };
+        }),
       }),
       signal,
     });

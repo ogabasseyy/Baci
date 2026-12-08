@@ -54,7 +54,7 @@ interface CheckoutOrderActions {
   removeFromCart: (cartItemId: string, variantId?: string) => void;
   clearPendingCheckoutOrder: () => void;
   clearCheckoutIdempotencyKey: () => Promise<void>;
-  onShippingRateRejected: () => void;
+  onShippingRateRejected: (code?: string) => void;
   getOrderErrorMessage: CheckoutOrderLifecycleOptions['submit']['getOrderErrorMessage'];
   waitForResolvedCustomerAuth: () => Promise<boolean>;
   isOrderInFlightRef: { current: boolean };

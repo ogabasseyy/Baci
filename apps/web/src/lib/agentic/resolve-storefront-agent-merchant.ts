@@ -17,36 +17,21 @@ export interface ResolvedStorefrontAgentContext {
   merchant: CachedMerchant | null;
 }
 
-export interface ResolveStorefrontAgentMerchantOptions {
-  /**
-   * Only enable on routes guaranteed to run behind `proxy.ts` (which strips
-   * external `x-merchant-slug` / `x-custom-domain` headers via
-   * `buildProxyRequestHeaders`). Never enable on proxy-bypassed `*.json`
-   * routes. Even when enabled, proxy headers are only consulted on Vercel
-   * preview hosts where `Host` carries no tenant identity.
-   */
-  trustProxyHeaders?: boolean;
-}
-
+/**
+ * Returns true for platform hosts (root domain, localhost, and `*.vercel.app`
+ * preview deployments). Preview deployments carry no tenant identity in `Host`
+ * and are strictly platform-only on agent-discovery endpoints; storefront
+ * tenant discovery and `allow_agent_discovery` opt-out apply exclusively on
+ * tenant subdomains and custom domains.
+ */
 export function isPlatformAgentHost(
   hostname: string,
-  rootDomain: string,
-  requestHeaders?: Headers,
-  options?: ResolveStorefrontAgentMerchantOptions
+  rootDomain: string
 ): boolean {
   const normalizedHost = normalizeAgentRequestHostname(hostname);
   const normalizedRoot = normalizeAgentRequestHostname(
     rootDomain || DEFAULT_ROOT_DOMAIN
   );
-
-  if (
-    options?.trustProxyHeaders &&
-    normalizedHost.endsWith('.vercel.app') &&
-    (requestHeaders?.get('x-merchant-slug') ||
-      requestHeaders?.get('x-custom-domain'))
-  ) {
-    return false;
-  }
 
   return (
     normalizedHost === normalizedRoot ||
@@ -116,36 +101,13 @@ export function resolveStorefrontAgentDisplayName({
 function collectCandidateIdentifiers(
   request: Request,
   rootDomain: string,
-  hostname: string,
-  options?: ResolveStorefrontAgentMerchantOptions
+  hostname: string
 ): string[] {
   const candidates: string[] = [];
 
-  // On Vercel preview hosts, the hostname carries no tenant identity. Only
-  // consult proxy-injected headers when the caller explicitly opts in (routes
-  // behind proxy.ts that strip untrusted headers), and never treat the preview
-  // hostname itself as a tenant custom domain.
+  // Vercel preview hosts carry no tenant identity in Host and are strictly
+  // platform-only on agent-discovery surfaces.
   if (hostname.endsWith('.vercel.app')) {
-    if (!options?.trustProxyHeaders) {
-      return candidates;
-    }
-
-    const headerSlug = request.headers
-      .get('x-merchant-slug')
-      ?.trim()
-      .toLowerCase();
-    const headerDomain = request.headers
-      .get('x-custom-domain')
-      ?.trim()
-      .toLowerCase()
-      .replace(/^www\./, '');
-
-    if (headerSlug) {
-      candidates.push(headerSlug);
-    }
-    if (headerDomain && !candidates.includes(headerDomain)) {
-      candidates.push(headerDomain);
-    }
     return candidates;
   }
 
@@ -167,25 +129,20 @@ function collectCandidateIdentifiers(
  * (`llms.txt`, `openapi.json`, `auth.md`, `/.well-known/mcp*`, agent-skills).
  * Resolves strictly from the authoritative `Host` header (ignoring spoofable
  * `x-merchant-slug`, `x-custom-domain`, and `x-forwarded-host` headers on
- * direct/proxy-bypassed routes) and records `isStorefrontHost` and
- * `lookupFailed` so discovery surfaces fail closed on storefront hosts.
+ * every host, including `*.vercel.app` preview deployments) and records
+ * `isStorefrontHost` and `lookupFailed` so discovery surfaces fail closed on
+ * storefront hosts.
  */
 export async function resolveStorefrontAgentMerchant(
-  request: Request,
-  options?: ResolveStorefrontAgentMerchantOptions
+  request: Request
 ): Promise<ResolvedStorefrontAgentContext> {
   const rootDomain = (
     process.env.NEXT_PUBLIC_ROOT_DOMAIN || DEFAULT_ROOT_DOMAIN
   ).toLowerCase();
   const hostname = getAgentRequestHostname(request);
-  const isStorefrontHost = !isPlatformAgentHost(
-    hostname,
-    rootDomain,
-    request.headers,
-    options
-  );
+  const isStorefrontHost = !isPlatformAgentHost(hostname, rootDomain);
   const candidates = isStorefrontHost
-    ? collectCandidateIdentifiers(request, rootDomain, hostname, options)
+    ? collectCandidateIdentifiers(request, rootDomain, hostname)
     : [];
 
   let merchant: CachedMerchant | null = null;
@@ -208,19 +165,9 @@ export async function resolveStorefrontAgentMerchant(
     }
   }
 
-  const allowPreviewProxyHeaders =
-    Boolean(options?.trustProxyHeaders) && hostname.endsWith('.vercel.app');
-  const headerSlug = allowPreviewProxyHeaders
-    ? request.headers.get('x-merchant-slug')?.trim().toLowerCase()
-    : undefined;
-  const headerDomain = allowPreviewProxyHeaders
-    ? request.headers.get('x-custom-domain')?.trim().toLowerCase()
-    : undefined;
   const isOgabasseyHost = merchant
     ? merchant.slug?.toLowerCase() === 'ogabassey'
-    : isOgabasseyAgentHostname(hostname) ||
-      headerSlug === 'ogabassey' ||
-      (headerDomain ? isOgabasseyAgentHostname(headerDomain) : false);
+    : isOgabasseyAgentHostname(hostname);
 
   return {
     hostname,

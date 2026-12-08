@@ -19,34 +19,11 @@ describe('resolveStorefrontAgentMerchant', () => {
     vi.clearAllMocks();
   });
 
-  it('distinguishes platform hosts from storefront hosts and ignores untrusted proxy headers by default', () => {
+  it('distinguishes platform hosts (including *.vercel.app previews) from storefront hosts', () => {
     expect(isPlatformAgentHost('usebaci.com', 'usebaci.com')).toBe(true);
     expect(isPlatformAgentHost('www.usebaci.com', 'usebaci.com')).toBe(true);
     expect(isPlatformAgentHost('localhost:3000', 'usebaci.com')).toBe(true);
     expect(isPlatformAgentHost('preview.vercel.app', 'usebaci.com')).toBe(true);
-    expect(
-      isPlatformAgentHost(
-        'preview.vercel.app',
-        'usebaci.com',
-        new Headers({ 'x-merchant-slug': 'ogabassey' })
-      )
-    ).toBe(true);
-    expect(
-      isPlatformAgentHost(
-        'preview.vercel.app',
-        'usebaci.com',
-        new Headers({ 'x-merchant-slug': 'ogabassey' }),
-        { trustProxyHeaders: true }
-      )
-    ).toBe(false);
-    expect(
-      isPlatformAgentHost(
-        'usebaci.com',
-        'usebaci.com',
-        new Headers({ 'x-merchant-slug': 'ogabassey' }),
-        { trustProxyHeaders: true }
-      )
-    ).toBe(true);
     expect(isPlatformAgentHost('ogabassey.com', 'usebaci.com')).toBe(false);
     expect(isPlatformAgentHost('acme.usebaci.com', 'usebaci.com')).toBe(false);
   });
@@ -161,33 +138,25 @@ describe('resolveStorefrontAgentMerchant', () => {
     });
   });
 
-  it('honors proxy-injected x-merchant-slug only on Vercel preview hosts when trustProxyHeaders is enabled', async () => {
-    const merchant = {
-      id: 'm-oga',
-      slug: 'ogabassey',
-      business_name: 'Ogabassey',
-    } as CachedMerchant;
-    mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce(merchant);
-
+  it('treats Vercel preview hosts as strictly platform-only even when tenant headers are present', async () => {
     const result = await resolveStorefrontAgentMerchant(
       new Request('https://preview.vercel.app/llms.txt', {
         headers: {
           host: 'preview.vercel.app',
           'x-merchant-slug': 'ogabassey',
+          'x-custom-domain': 'ogabassey.com',
+          'x-forwarded-host': 'ogabassey.com',
         },
-      }),
-      { trustProxyHeaders: true }
+      })
     );
 
-    expect(mockGetMerchantByIdentifierOrAlias).toHaveBeenCalledWith(
-      'ogabassey'
-    );
+    expect(mockGetMerchantByIdentifierOrAlias).not.toHaveBeenCalled();
     expect(result).toEqual({
       hostname: 'preview.vercel.app',
-      isOgabasseyHost: true,
-      isStorefrontHost: true,
+      isOgabasseyHost: false,
+      isStorefrontHost: false,
       lookupFailed: false,
-      merchant,
+      merchant: null,
     });
   });
 });

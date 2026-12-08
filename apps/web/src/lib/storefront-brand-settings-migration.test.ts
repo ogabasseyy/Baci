@@ -210,12 +210,15 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(brandPos).toBeGreaterThan(publishedPos);
     expect(brandPos).toBeLessThan(unpublishedElsePos);
 
-    // New identity RPC fields & caps, settings-gated staff projection, and audit trail are present.
+    // New identity RPC fields & caps, settings-gated staff projection, and presence-only audit trail are present.
     expect(MIGRATION_SOURCE).toContain(
-      "'storefront_brand_settings', NULLIF(OLD.storefront_brand_settings, '{}'::jsonb)"
+      "'storefront_brand_settings', pg_catalog.jsonb_build_object('present', OLD.storefront_brand_settings IS NOT NULL AND OLD.storefront_brand_settings NOT IN ('{}'::jsonb, '[]'::jsonb, 'null'::jsonb))"
     );
     expect(MIGRATION_SOURCE).toContain(
-      "'storefront_brand_settings', NULLIF(NEW.storefront_brand_settings, '{}'::jsonb)"
+      "'storefront_brand_settings', pg_catalog.jsonb_build_object('present', NEW.storefront_brand_settings IS NOT NULL AND NEW.storefront_brand_settings NOT IN ('{}'::jsonb, '[]'::jsonb, 'null'::jsonb))"
+    );
+    expect(MIGRATION_SOURCE).not.toContain(
+      "'storefront_brand_settings', NULLIF(OLD.storefront_brand_settings"
     );
     expect(MIGRATION_SOURCE).toContain(
       'CASE WHEN v_is_owner OR v_can_settings\n        THEN m.storefront_brand_settings END AS storefront_brand_settings,'

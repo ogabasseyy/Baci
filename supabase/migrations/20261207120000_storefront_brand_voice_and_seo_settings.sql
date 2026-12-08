@@ -246,7 +246,7 @@ DECLARE
   v_exact_fields text[] := ARRAY[
     'email_domain_verified', 'gmc_variants_enabled', 'is_platform_admin',
     'kyc_status', 'multi_currency_enabled', 'offline_conversions_enabled',
-    'payout_currency', 'plan_tier', 'storefront_brand_settings', 'tax_exempt',
+    'payout_currency', 'plan_tier', 'tax_exempt',
     'vat_rate', 'vat_registration_status'
   ]::text[];
   v_presence_fields text[] := ARRAY[
@@ -258,8 +258,8 @@ DECLARE
     'firs_public_key', 'firs_service_id', 'ga4_api_secret',
     'google_analytics_id', 'google_product_sheet_url', 'nin',
     'paystack_subaccount_code', 'premium_features', 'rider_phone_number',
-    'snapchat_capi_token', 'snapchat_pixel_id', 'stripe_customer_id',
-    'stripe_subscription_id', 'tax_identification_number',
+    'snapchat_capi_token', 'snapchat_pixel_id', 'storefront_brand_settings',
+    'stripe_customer_id', 'stripe_subscription_id', 'tax_identification_number',
     'tiktok_access_token', 'tiktok_pixel_id', 'twitter_pixel_id', 'user_id',
     'virtual_terminal_code'
   ]::text[];
@@ -342,7 +342,6 @@ BEGIN
       'offline_conversions_enabled', OLD.offline_conversions_enabled,
       'payout_currency', OLD.payout_currency,
       'plan_tier', OLD.plan_tier,
-      'storefront_brand_settings', NULLIF(OLD.storefront_brand_settings, '{}'::jsonb),
       'tax_exempt', OLD.tax_exempt, 'vat_rate', OLD.vat_rate,
       'vat_registration_status', OLD.vat_registration_status
     );
@@ -376,6 +375,7 @@ BEGIN
       'rider_phone_number', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(OLD.rider_phone_number), '') IS NOT NULL),
       'snapchat_capi_token', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(OLD.snapchat_capi_token), '') IS NOT NULL),
       'snapchat_pixel_id', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(OLD.snapchat_pixel_id), '') IS NOT NULL),
+      'storefront_brand_settings', pg_catalog.jsonb_build_object('present', OLD.storefront_brand_settings IS NOT NULL AND OLD.storefront_brand_settings NOT IN ('{}'::jsonb, '[]'::jsonb, 'null'::jsonb)),
       'stripe_customer_id', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(OLD.stripe_customer_id), '') IS NOT NULL),
       'stripe_subscription_id', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(OLD.stripe_subscription_id), '') IS NOT NULL),
       'tax_identification_number', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(OLD.tax_identification_number), '') IS NOT NULL),
@@ -396,7 +396,6 @@ BEGIN
       'offline_conversions_enabled', NEW.offline_conversions_enabled,
       'payout_currency', NEW.payout_currency,
       'plan_tier', NEW.plan_tier,
-      'storefront_brand_settings', NULLIF(NEW.storefront_brand_settings, '{}'::jsonb),
       'tax_exempt', NEW.tax_exempt, 'vat_rate', NEW.vat_rate,
       'vat_registration_status', NEW.vat_registration_status
     );
@@ -430,6 +429,7 @@ BEGIN
       'rider_phone_number', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(NEW.rider_phone_number), '') IS NOT NULL),
       'snapchat_capi_token', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(NEW.snapchat_capi_token), '') IS NOT NULL),
       'snapchat_pixel_id', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(NEW.snapchat_pixel_id), '') IS NOT NULL),
+      'storefront_brand_settings', pg_catalog.jsonb_build_object('present', NEW.storefront_brand_settings IS NOT NULL AND NEW.storefront_brand_settings NOT IN ('{}'::jsonb, '[]'::jsonb, 'null'::jsonb)),
       'stripe_customer_id', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(NEW.stripe_customer_id), '') IS NOT NULL),
       'stripe_subscription_id', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(NEW.stripe_subscription_id), '') IS NOT NULL),
       'tax_identification_number', pg_catalog.jsonb_build_object('present', NULLIF(pg_catalog.btrim(NEW.tax_identification_number), '') IS NOT NULL),
@@ -498,6 +498,7 @@ BEGIN
       CASE WHEN OLD.rider_phone_number IS DISTINCT FROM NEW.rider_phone_number THEN 'rider_phone_number' END,
       CASE WHEN OLD.snapchat_capi_token IS DISTINCT FROM NEW.snapchat_capi_token THEN 'snapchat_capi_token' END,
       CASE WHEN OLD.snapchat_pixel_id IS DISTINCT FROM NEW.snapchat_pixel_id THEN 'snapchat_pixel_id' END,
+      CASE WHEN OLD.storefront_brand_settings IS DISTINCT FROM NEW.storefront_brand_settings THEN 'storefront_brand_settings' END,
       CASE WHEN OLD.stripe_customer_id IS DISTINCT FROM NEW.stripe_customer_id THEN 'stripe_customer_id' END,
       CASE WHEN OLD.stripe_subscription_id IS DISTINCT FROM NEW.stripe_subscription_id THEN 'stripe_subscription_id' END,
       CASE WHEN OLD.tax_identification_number IS DISTINCT FROM NEW.tax_identification_number THEN 'tax_identification_number' END,

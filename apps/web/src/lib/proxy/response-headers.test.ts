@@ -357,3 +357,26 @@ it('appends Vary: Accept on storefront HTML responses without dropping existing 
   expect(varyTokens).toContain('accept-encoding');
   expect(varyTokens).toContain('accept');
 });
+
+it('does not append Vary: Accept on dashboard admin or auth HTML responses', () => {
+  for (const [path, routeType] of [
+    ['/dashboard/settings', 'admin'],
+    ['/login', 'auth'],
+  ] as const) {
+    const response = applySecurityHeaders(
+      NextResponse.next(),
+      path,
+      'Mozilla',
+      routeType,
+      false,
+      'nonce-123',
+      new NextRequest(`https://usebaci.com${path}`),
+      'usebaci.com'
+    );
+    const varyTokens = (response.headers.get('Vary') ?? '')
+      .split(',')
+      .map((token) => token.trim().toLowerCase())
+      .filter(Boolean);
+    expect(varyTokens).not.toContain('accept');
+  }
+});

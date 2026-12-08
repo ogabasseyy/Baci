@@ -540,7 +540,8 @@ BEGIN
   END IF;
 
   -- Verify storefront_brand_settings mutations (including allow_agent_discovery toggles)
-  -- emit canonical merchant.configuration.update audit events with before/after values.
+  -- emit canonical merchant.configuration.update audit events with presence-only
+  -- payloads (never copying free-text merchant brand copy verbatim into audit logs).
   SELECT action, actor_user_id, changed_fields, before_values, after_values, metadata
     INTO v_audit_event
     FROM public.audit_events
@@ -553,10 +554,11 @@ BEGIN
   IF v_audit_event.action IS DISTINCT FROM 'merchant.configuration.update'
     OR v_audit_event.actor_user_id IS DISTINCT FROM '9b9b9b9b-0000-4000-8000-0000000000a1'::uuid
     OR NOT ('storefront_brand_settings' = ANY (v_audit_event.changed_fields))
-    OR (v_audit_event.before_values -> 'storefront_brand_settings' ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM true
-    OR (v_audit_event.after_values -> 'storefront_brand_settings' ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false
-    OR v_audit_event.after_values -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola' THEN
-    RAISE EXCEPTION 'storefront_brand_settings toggle did not record expected merchant.configuration.update audit event: %', v_audit_event;
+    OR v_audit_event.before_values -> 'storefront_brand_settings' IS DISTINCT FROM '{"present":true}'::jsonb
+    OR v_audit_event.after_values -> 'storefront_brand_settings' IS DISTINCT FROM '{"present":true,"state":"rotated"}'::jsonb
+    OR v_audit_event.before_values::text LIKE '%Amina%'
+    OR v_audit_event.after_values::text LIKE '%Bola%' THEN
+    RAISE EXCEPTION 'storefront_brand_settings toggle did not record expected presence-only merchant.configuration.update audit event: %', v_audit_event;
   END IF;
 
   -- Verify merchants RLS has no unrestricted USING (true) policy for anon/authenticated.

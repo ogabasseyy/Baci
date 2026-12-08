@@ -407,4 +407,65 @@ describe('cross-pillar storefront_brand_settings integration', () => {
     expect(aboutMd).not.toContain('flexible swap options');
     expect(aboutMd).not.toContain('## Values');
   });
+
+  it('treats Vercel preview hosts as strictly platform-only across all discovery routes without leaking tenant or Ogabassey branding', async () => {
+    vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
+      hostname: 'baci-preview.vercel.app',
+      isOgabasseyHost: false,
+      isStorefrontHost: false,
+      lookupFailed: false,
+      merchant: null,
+    });
+
+    const previewReq = (path: string) =>
+      new Request(`https://baci-preview.vercel.app${path}`, {
+        headers: {
+          host: 'baci-preview.vercel.app',
+          'x-merchant-slug': 'ogabassey',
+          'x-custom-domain': 'ogabassey.com',
+        },
+      });
+
+    const mcpRes = await getMcpServerCard(
+      previewReq('/.well-known/mcp/server-card.json')
+    );
+    expect(mcpRes.status).toBe(404);
+
+    const openApiRes = await getOpenApi(previewReq('/openapi.json'));
+    expect(openApiRes.status).toBe(404);
+
+    const oauthRes = await getOAuthProtectedResource(
+      previewReq('/.well-known/oauth-protected-resource')
+    );
+    expect(oauthRes.status).toBe(404);
+
+    const llmsRes = await createLlmsResponse(
+      previewReq('/llms.txt'),
+      'summary'
+    );
+    expect(llmsRes.status).toBe(200);
+    const llmsBody = await llmsRes.text();
+    expect(llmsBody).toContain('Baci');
+    expect(llmsBody.toLowerCase()).not.toContain('ogabassey');
+
+    const authRes = await getAuthMd(previewReq('/auth.md'));
+    expect(authRes.status).toBe(200);
+    const authBody = await authRes.text();
+    expect(authBody.toLowerCase()).not.toContain('ogabassey');
+    expect(authBody).not.toContain('mcp/server-card.json');
+
+    const skillIndexRes = await getAgentSkillsIndex(
+      previewReq('/.well-known/agent-skills/index.json')
+    );
+    expect(skillIndexRes.status).toBe(200);
+    expect((await skillIndexRes.text()).toLowerCase()).not.toContain(
+      'ogabassey'
+    );
+
+    const skillMdRes = await getAgentSkillMarkdown(
+      previewReq('/.well-known/agent-skills/baci-storefront/SKILL.md')
+    );
+    expect(skillMdRes.status).toBe(200);
+    expect((await skillMdRes.text()).toLowerCase()).not.toContain('ogabassey');
+  });
 });

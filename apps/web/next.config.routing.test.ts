@@ -130,7 +130,7 @@ describe('next.config rewrites and redirects', () => {
     expect(varyValues).not.toContain('User-Agent');
   });
 
-  it('partitions HTML document cache by the normalized metadata bucket header and Accept', async () => {
+  it('partitions HTML document cache by the normalized metadata bucket header without globally varying by Accept', async () => {
     expect(typeof nextConfig.headers).toBe('function');
     const headers = await nextConfig.headers();
 
@@ -144,7 +144,6 @@ describe('next.config rewrites and redirects', () => {
               key: 'Vary',
               value: [
                 STOREFRONT_METADATA_CACHE_BUCKET_HEADER,
-                'Accept',
                 'rsc',
                 'next-router-state-tree',
                 'next-router-prefetch',

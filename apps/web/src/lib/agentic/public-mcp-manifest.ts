@@ -49,13 +49,13 @@ export const PUBLIC_STOREFRONT_MCP_TOOLS = [
     name: 'get_product',
     title: 'Get Product Details',
     description:
-      'Fetch live pricing, availability, conditions, and canonical URL for one active storefront product by product_id or slug.',
+      'Fetch live pricing, availability, conditions, and canonical URL for one active storefront product by exactly one of product_id or slug.',
     inputSchema: {
       ...z.toJSONSchema(publicMcpGetProductArgsSchema, {
         target: 'draft-7',
         io: 'input',
       }),
-      anyOf: [{ required: ['product_id'] }, { required: ['slug'] }],
+      oneOf: [{ required: ['product_id'] }, { required: ['slug'] }],
     },
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
   },
@@ -162,7 +162,14 @@ export async function createPublicMcpManifestResponse(
       tools: PUBLIC_STOREFRONT_MCP_TOOLS,
     },
     {
-      headers: buildAgenticDiscoveryHeaders('/.well-known/mcp.json'),
+      headers: buildAgenticDiscoveryHeaders(
+        '/.well-known/mcp.json',
+        isOgabasseyHost
+          ? {
+              Link: `<${baseUrl}/.well-known/mcp/server-card.json>; rel="alternate"; type="application/json"`,
+            }
+          : {}
+      ),
     }
   );
 }

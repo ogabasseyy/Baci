@@ -55,6 +55,9 @@ describe('GET /.well-known/mcp.json', () => {
     expect(response.headers.get('content-type')).toContain('application/json');
     expect(response.headers.get('ratelimit-limit')).toBe('50');
     expect(response.headers.get('ratelimit-policy')).toBe('50;w=60');
+    expect(response.headers.get('link')).toBe(
+      '<https://ogabassey.com/.well-known/mcp/server-card.json>; rel="alternate"; type="application/json"'
+    );
     expect(body).toMatchObject({
       $schema:
         'https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json',
@@ -82,7 +85,7 @@ describe('GET /.well-known/mcp.json', () => {
     const getProductTool = body.tools.find(
       (tool: { name: string }) => tool.name === 'get_product'
     );
-    expect(getProductTool.inputSchema.anyOf).toEqual([
+    expect(getProductTool.inputSchema.oneOf).toEqual([
       { required: ['product_id'] },
       { required: ['slug'] },
     ]);
@@ -97,6 +100,7 @@ describe('GET /.well-known/mcp.json', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
+    expect(response.headers.get('link')).toBeNull();
     expect(body).toMatchObject({
       serverInfo: {
         name: 'acme-store',

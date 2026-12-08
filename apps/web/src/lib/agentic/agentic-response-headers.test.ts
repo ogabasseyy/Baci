@@ -45,12 +45,15 @@ describe('agentic-response-headers', () => {
     expect(headers['Api-Version']).toBe(AGENTIC_API_VERSION);
   });
 
-  it('echoes a supported Api-Version request header and falls back for unknown versions', () => {
+  it('echoes a supported Api-Version header, defaults when omitted, and omits unsupported versions', () => {
     const supportedReq = new Request(
       'https://ogabassey.com/api/agentic/catalog/search',
       {
         headers: { 'Api-Version': PREVIOUS_AGENTIC_API_VERSION },
       }
+    );
+    const missingReq = new Request(
+      'https://ogabassey.com/api/agentic/catalog/search'
     );
     const unsupportedReq = new Request(
       'https://ogabassey.com/api/agentic/catalog/search',
@@ -62,9 +65,18 @@ describe('agentic-response-headers', () => {
     expect(resolveNegotiatedAgenticApiVersion(supportedReq)).toBe(
       PREVIOUS_AGENTIC_API_VERSION
     );
-    expect(resolveNegotiatedAgenticApiVersion(unsupportedReq)).toBe(
+    expect(resolveNegotiatedAgenticApiVersion(missingReq)).toBe(
       AGENTIC_API_VERSION
     );
+    expect(resolveNegotiatedAgenticApiVersion(unsupportedReq)).toBeNull();
+
+    const unsupportedRes = withAgenticRestHeaders(
+      NextResponse.json({ error: 'Unsupported Api-Version' }, { status: 400 }),
+      unsupportedReq
+    );
+    expect(unsupportedRes.headers.get('RateLimit-Limit')).toBe('50');
+    expect(unsupportedRes.headers.get('RateLimit-Policy')).toBe('50;w=60');
+    expect(unsupportedRes.headers.get('Api-Version')).toBeNull();
   });
 
   it('decorates responses without overwriting existing headers', () => {

@@ -114,8 +114,8 @@ export const publicMcpGetProductArgsSchema = z
       .optional(),
   })
   .strict()
-  .refine((value) => Boolean(value.product_id || value.slug), {
-    message: 'Provide either product_id or slug',
+  .refine((value) => Boolean(value.product_id) !== Boolean(value.slug), {
+    message: 'Provide exactly one of product_id or slug',
   });
 
 export const publicMcpBrowseCategoriesArgsSchema = z

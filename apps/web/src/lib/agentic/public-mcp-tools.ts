@@ -41,8 +41,7 @@ async function runGetProduct(
 
   if (args.product_id) {
     query = query.eq('id', args.product_id);
-  }
-  if (args.slug) {
+  } else if (args.slug) {
     query = query.eq('slug', args.slug);
   }
 

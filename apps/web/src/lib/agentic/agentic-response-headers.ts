@@ -13,12 +13,13 @@ const SUPPORTED_VERSION_SET = new Set<string>(SUPPORTED_AGENTIC_API_VERSIONS);
 
 export function resolveNegotiatedAgenticApiVersion(
   request?: Request | null
-): string {
-  const requested = request?.headers.get('api-version')?.trim();
-  if (requested && SUPPORTED_VERSION_SET.has(requested)) {
-    return requested;
+): string | null {
+  const raw = request?.headers.get('api-version');
+  if (raw === null || raw === undefined || raw.trim() === '') {
+    return AGENTIC_API_VERSION;
   }
-  return AGENTIC_API_VERSION;
+  const requested = raw.trim();
+  return SUPPORTED_VERSION_SET.has(requested) ? requested : null;
 }
 
 function resolveRequestPathname(requestOrPathname: Request | string): string {
@@ -40,11 +41,13 @@ function resolveRequestPathname(requestOrPathname: Request | string): string {
 
 export function buildAgenticRestHeaders(
   pathname: string,
-  options: { apiVersion?: string } = {}
+  options: { apiVersion?: string | null } = {}
 ): Record<string, string> {
+  const resolvedVersion =
+    options.apiVersion === undefined ? AGENTIC_API_VERSION : options.apiVersion;
   return {
     ...buildRouteRateLimitHeaders(pathname),
-    'Api-Version': options.apiVersion ?? AGENTIC_API_VERSION,
+    ...(resolvedVersion ? { 'Api-Version': resolvedVersion } : {}),
   };
 }
 

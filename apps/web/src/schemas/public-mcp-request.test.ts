@@ -42,11 +42,17 @@ describe('public-mcp-request schemas', () => {
     expect(parsed.success).toBe(false);
   });
 
-  it('requires a valid UUID product_id or slug in get_product', () => {
+  it('requires exactly one of a valid UUID product_id or slug in get_product', () => {
     expect(publicMcpGetProductArgsSchema.safeParse({}).success).toBe(false);
     expect(
       publicMcpGetProductArgsSchema.safeParse({ product_id: 'not-a-uuid' })
         .success
+    ).toBe(false);
+    expect(
+      publicMcpGetProductArgsSchema.safeParse({
+        product_id: '11111111-1111-4111-8111-111111111111',
+        slug: 'iphone-16-pro',
+      }).success
     ).toBe(false);
     expect(
       publicMcpGetProductArgsSchema.safeParse({ slug: 'iphone-16-pro' }).success

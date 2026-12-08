@@ -376,4 +376,27 @@ describe('POST /api/agentic/catalog/search', () => {
     expect(response.headers.get('ratelimit-policy')).toBe('50;w=60');
     expect(response.headers.get('api-version')).toBe('2026-04-30');
   });
+
+  it('omits Api-Version while keeping rate-limit headers on unsupported Api-Version errors', async () => {
+    mockReadAgenticQueryRequest.mockResolvedValueOnce({
+      ok: false,
+      response: NextResponse.json(
+        { error: 'Unsupported Api-Version' },
+        { status: 400 }
+      ),
+    });
+
+    const response = await POST(
+      new NextRequest('https://ogabassey.com/api/agentic/catalog/search', {
+        body: JSON.stringify({ query: 'iphone' }),
+        headers: { 'Api-Version': '1999-01-01' },
+        method: 'POST',
+      })
+    );
+
+    expect(response.status).toBe(400);
+    expect(response.headers.get('ratelimit-limit')).toBe('50');
+    expect(response.headers.get('ratelimit-policy')).toBe('50;w=60');
+    expect(response.headers.get('api-version')).toBeNull();
+  });
 });

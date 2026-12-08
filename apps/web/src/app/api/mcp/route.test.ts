@@ -225,7 +225,7 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     const getProductTool = listBody.result.tools.find(
       (tool: { name: string }) => tool.name === 'get_product'
     );
-    expect(getProductTool.inputSchema.anyOf).toEqual([
+    expect(getProductTool.inputSchema.oneOf).toEqual([
       { required: ['product_id'] },
       { required: ['slug'] },
     ]);

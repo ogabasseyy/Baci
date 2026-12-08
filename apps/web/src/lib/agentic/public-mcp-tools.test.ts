@@ -248,9 +248,9 @@ describe('executePublicStorefrontMcpTool', () => {
     });
   });
 
-  it('rejects non-UUID product_id before hitting the database', async () => {
+  it('rejects non-UUID product_id or dual product_id+slug before hitting the database', async () => {
     const supabase = createMockSupabase({});
-    const outcome = await executePublicStorefrontMcpTool({
+    const badUuid = await executePublicStorefrontMcpTool({
       args: { product_id: 'not-a-valid-uuid' },
       baseUrl: 'https://acme.example',
       merchant: sampleMerchant,
@@ -258,7 +258,20 @@ describe('executePublicStorefrontMcpTool', () => {
       toolName: 'get_product',
     });
 
-    expect(outcome.ok).toBe(false);
+    expect(badUuid.ok).toBe(false);
+
+    const bothIdentifiers = await executePublicStorefrontMcpTool({
+      args: {
+        product_id: '11111111-1111-4111-8111-111111111111',
+        slug: 'macbook-air-m4',
+      },
+      baseUrl: 'https://acme.example',
+      merchant: sampleMerchant,
+      supabase,
+      toolName: 'get_product',
+    });
+
+    expect(bothIdentifiers.ok).toBe(false);
     expect(supabase.from).not.toHaveBeenCalled();
   });
 

@@ -232,7 +232,7 @@ describe('storefront composed heading hierarchy', () => {
     expect(levels.slice(0, 2)).toEqual([1, 2]);
   });
 
-  it('has no literal heading level skips across all storefront TSX files after stripping comments', () => {
+  it('has no literal intra-file heading level skips across storefront TSX files (supplementing composed DOM tests above)', () => {
     const webSrcRoot = join(process.cwd(), 'src');
     const storefrontDirs = [
       join(webSrcRoot, 'app/(storefront)'),

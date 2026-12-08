@@ -39,6 +39,12 @@ it('compiles a focused checkout stylesheet smaller than storefront-full.css', as
   expect(result.css).toContain('.motion-safe\\:animate-spin');
   expect(result.css).toContain('.bg-emerald-100');
   expect(result.css).toContain('.bg-white\\/20');
+  // Deferred footer chat launcher and holiday link utilities
+  expect(result.css).toContain('.drop-shadow-xs');
+  expect(result.css).toContain('.right-full');
+  expect(result.css).toContain('.-translate-y-1\\/2');
+  expect(result.css).toContain('.md\\:size-8');
+  expect(result.css).toContain('.bottom-\\[90\\%\\]');
 
   const checkoutLayout = await readFile(
     new URL('./[slug]/(commerce)/checkout/layout.tsx', import.meta.url),

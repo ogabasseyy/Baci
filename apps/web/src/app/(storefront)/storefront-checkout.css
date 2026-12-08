@@ -58,6 +58,7 @@
 @source "../../components/storefront/ogabassey/components/cart-item-condition-badge.ts";
 @source "../../components/storefront/ogabassey/components/cart-sidebar*.tsx";
 @source "../../components/storefront/ogabassey/components/cart-variant-details.tsx";
+@source "../../components/storefront/ogabassey/components/chat";
 @source "../../components/storefront/ogabassey/components/deferred-ad-unit.tsx";
 @source "../../components/storefront/ogabassey/components/deferred-cart-sidebar.tsx";
 @source "../../components/storefront/ogabassey/components/deferred-shell-feature.tsx";

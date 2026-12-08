@@ -285,6 +285,12 @@ describe('storefront CSS partitioning (route sheets)', () => {
       expect(sheet).toContain('@source not "../../**/*.test.tsx";');
     }
 
+    for (const commerceSheet of [cartCss, checkoutCss]) {
+      expect(commerceSheet).toContain(
+        '@source "../../components/storefront/ogabassey/components/chat";'
+      );
+    }
+
     expect(homeCss).toContain(
       '@source "../../components/storefront/ogabassey/components/ogabassey-empty-mobile-hero.tsx";'
     );

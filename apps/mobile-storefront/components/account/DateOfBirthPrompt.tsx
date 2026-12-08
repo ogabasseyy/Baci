@@ -1,6 +1,8 @@
+import Ionicons from '@react-native-vector-icons/ionicons';
 import { useState } from 'react';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
-import { DateTimePickerField } from '@/components/ui/DateTimePickerField';
+import { OxygenBirthCalendarSheet } from '@/components/oxygen-checkout/OxygenBirthCalendarSheet';
+import { formatDateTimeDisplay } from '@/components/ui/format-date-time-display';
 import { useTheme } from '@/hooks/useTheme';
 import { getDateOfBirthValidationError } from '@/schemas/date-of-birth';
 import { useAuthStore } from '@/stores/auth-store';
@@ -28,6 +30,7 @@ export function DateOfBirthPrompt({
 
   const [value, setValue] = useState(initialValue);
   const [lastInitialValue, setLastInitialValue] = useState(initialValue);
+  const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -75,26 +78,57 @@ export function DateOfBirthPrompt({
       });
   };
 
+  const formattedDisplay =
+    value.length > 0 ? formatDateTimeDisplay(value, 'date') : '—';
+  const displayLabel =
+    formattedDisplay !== '—'
+      ? formattedDisplay
+      : value || 'Select your date of birth';
+
   return (
     <View style={styles.container}>
-      <DateTimePickerField
-        accessibilityLabel="Date of birth"
-        fallbackDisplay="Select your date of birth"
-        fieldStyle={[
-          styles.field,
-          { backgroundColor: colors.muted },
-          { borderColor: errorMessage ? colors.error : colors.border },
-        ]}
-        label="Date of birth"
-        labelStyle={[styles.label, { color: colors.textSecondary }]}
-        mode="date"
-        onChangeText={handleChangeText}
-        textStyle={[
-          styles.fieldText,
-          { color: value ? colors.text : colors.placeholder },
-        ]}
-        value={value}
-      />
+      <View style={styles.fieldGroup}>
+        <Text style={[styles.label, { color: colors.textSecondary }]}>
+          Date of birth
+        </Text>
+        <Pressable
+          accessibilityLabel="Date of birth"
+          accessibilityRole="button"
+          accessibilityState={{
+            disabled: isSubmitting,
+            expanded: isPickerOpen,
+          }}
+          disabled={isSubmitting}
+          onPress={() => setIsPickerOpen(true)}
+          style={[
+            styles.field,
+            { backgroundColor: colors.muted },
+            { borderColor: errorMessage ? colors.error : colors.border },
+          ]}
+        >
+          <Text
+            style={[
+              styles.fieldText,
+              { color: value ? colors.text : colors.placeholder },
+            ]}
+          >
+            {displayLabel}
+          </Text>
+          <Ionicons name="calendar-outline" size={20} color={colors.primary} />
+        </Pressable>
+      </View>
+      {isPickerOpen && !isSubmitting ? (
+        <OxygenBirthCalendarSheet
+          key={value || 'empty'}
+          description="Type DD/MM/YYYY or tap month and year to pick your birth date."
+          value={value || undefined}
+          onClose={() => setIsPickerOpen(false)}
+          onSelect={(selected) => {
+            handleChangeText(selected);
+            setIsPickerOpen(false);
+          }}
+        />
+      ) : null}
       {errorMessage ? (
         <Text
           accessibilityLiveRegion="polite"

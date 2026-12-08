@@ -223,6 +223,59 @@ function getAuditClient() {
   }
 }
 
+function collapseAuditText(value: string, maxLength: number): string {
+  return value.replace(/\s+/g, ' ').trim().slice(0, maxLength);
+}
+
+function summarizeEmailAuditError(error: unknown): Record<string, string> {
+  if (error instanceof Error) {
+    const cause =
+      error.cause && typeof error.cause === 'object'
+        ? (error.cause as { code?: unknown; message?: unknown })
+        : undefined;
+    const code =
+      'code' in error && typeof error.code === 'string'
+        ? error.code
+        : typeof cause?.code === 'string'
+          ? cause.code
+          : undefined;
+    const causeText =
+      typeof cause?.message === 'string'
+        ? collapseAuditText(cause.message, 160)
+        : undefined;
+    return {
+      message: collapseAuditText(error.message, 240),
+      ...(code ? { code } : {}),
+      ...(causeText ? { cause: causeText } : {}),
+    };
+  }
+  if (error && typeof error === 'object') {
+    const record = error as Record<string, unknown>;
+    const rawDetails =
+      typeof record.details === 'string' ? record.details.trim() : undefined;
+    const causeMatch = rawDetails?.match(/Caused by:\s*([^\n]+)/);
+    const hint =
+      typeof record.hint === 'string' && record.hint.trim()
+        ? collapseAuditText(record.hint, 160)
+        : undefined;
+    const code =
+      typeof record.code === 'string' && record.code ? record.code : undefined;
+    const cause = causeMatch?.[1]
+      ? collapseAuditText(causeMatch[1], 160)
+      : undefined;
+    return {
+      message:
+        typeof record.message === 'string'
+          ? collapseAuditText(record.message, 240)
+          : 'Unknown audit storage error',
+      ...(code ? { code } : {}),
+      ...(cause ? { cause } : {}),
+      ...(hint ? { hint } : {}),
+    };
+  }
+  return { message: collapseAuditText(String(error), 240) };
+}
+
 async function insertEmailAttempts(
   attempts: EmailAttemptInsert[]
 ): Promise<string[]> {
@@ -247,7 +300,10 @@ async function insertEmailAttempts(
       .select('id');
 
     if (error) {
-      console.error('Failed to log email attempts:', error);
+      console.error(
+        'Failed to log email attempts:',
+        summarizeEmailAuditError(error)
+      );
       return [];
     }
 
@@ -255,7 +311,10 @@ async function insertEmailAttempts(
       .map((row) => row.id)
       .filter((value): value is string => typeof value === 'string');
   } catch (transportError) {
-    console.error('Failed to log email attempts:', transportError);
+    console.error(
+      'Failed to log email attempts:',
+      summarizeEmailAuditError(transportError)
+    );
     return [];
   }
 }
@@ -286,10 +345,16 @@ async function updateEmailAttempts(
       .in('id', ids);
 
     if (error) {
-      console.error('Failed to update email attempts:', error);
+      console.error(
+        'Failed to update email attempts:',
+        summarizeEmailAuditError(error)
+      );
     }
   } catch (transportError) {
-    console.error('Failed to update email attempts:', transportError);
+    console.error(
+      'Failed to update email attempts:',
+      summarizeEmailAuditError(transportError)
+    );
   }
 }
 

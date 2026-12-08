@@ -5,6 +5,7 @@ import {
   isPlatformAgentHost,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
+import { buildAgentDiscoveryDisabledResponse } from '@/lib/agentic/storefront-agent-discovery-response';
 import {
   type CachedMerchant,
   getCachedBlogListing,
@@ -31,10 +32,7 @@ import {
   filterPublicBlogPosts,
 } from '@/lib/public-blog-content-quality';
 import { matchesStorefrontProductCategorySection } from '@/lib/storefront-agent-urls';
-import {
-  buildAgentDiscoveryDisabledResponse,
-  isStorefrontAgentDiscoveryAllowed,
-} from '@/lib/storefront-brand-settings';
+import { isStorefrontAgentDiscoveryAllowed } from '@/lib/storefront-brand-settings';
 import { StorefrontReadUnavailableError } from '@/lib/storefront-read-result';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 

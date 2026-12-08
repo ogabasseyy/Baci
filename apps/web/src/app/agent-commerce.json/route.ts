@@ -9,8 +9,8 @@ import {
 import {
   buildAgentDiscoveryDisabledResponse,
   buildAgentDiscoveryUnavailableResponse,
-  isStorefrontAgentDiscoveryAllowed,
-} from '@/lib/storefront-brand-settings';
+} from '@/lib/agentic/storefront-agent-discovery-response';
+import { isStorefrontAgentDiscoveryAllowed } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 import { resolveStorefrontMerchantFromRequest } from '@/lib/storefront-merchant';
 

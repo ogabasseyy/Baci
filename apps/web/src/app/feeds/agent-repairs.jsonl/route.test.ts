@@ -28,6 +28,7 @@ beforeEach(() => {
       id: 'merchant-1',
       slug: 'ogabassey',
       business_name: 'Ogabassey',
+      is_published: true,
       payout_currency: 'NGN',
       logo_url: 'https://cdn.example.com/logo.png',
     },
@@ -113,5 +114,40 @@ describe('GET /feeds/agent-repairs.jsonl', () => {
 
     expect(response.status).toBe(500);
     expect(json).toEqual({ error: 'Failed to generate agent repairs feed' });
+  });
+
+  it('fails closed with 404 no-store for unpublished or agent-opted-out storefronts', async () => {
+    const { GET } = await import('./route');
+    for (const merchant of [
+      {
+        id: 'm-draft',
+        slug: 'draft',
+        business_name: 'Draft',
+        is_published: false,
+      },
+      {
+        id: 'm-optout',
+        slug: 'private',
+        business_name: 'Private',
+        is_published: true,
+        storefront_brand_settings: { allow_agent_discovery: false },
+      },
+    ]) {
+      mockResolveStorefrontMerchantFromRequest.mockResolvedValueOnce({
+        success: true,
+        merchant,
+      });
+      const response = await GET(
+        new NextRequest(
+          `https://${merchant.slug}.usebaci.com/feeds/agent-repairs.jsonl`,
+          {
+            headers: { host: `${merchant.slug}.usebaci.com` },
+          }
+        )
+      );
+      expect(response.status).toBe(404);
+      expect(response.headers.get('cache-control')).toContain('no-store');
+      expect(mockGetCachedRepairsFeedData).not.toHaveBeenCalled();
+    }
   });
 });

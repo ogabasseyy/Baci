@@ -2,7 +2,7 @@ import { filterBrandMatchedSocialProfiles } from '@/lib/brand-matched-social-pro
 import type { JsonLdStructuredData } from '@/lib/json-ld-types';
 import { buildVerifiedMerchantAggregateRating } from './organization-aggregate-rating';
 import type { Review } from './products';
-import { escapeHtml, stripHtmlTags } from './sanitize-core';
+import { stripHtmlTags } from './sanitize-core';
 import { buildLocalBusinessPostalAddress } from './storefront-postal-address';
 import type { MerchantTrustProfile } from './storefront-trust/merchant-trust-profile-types';
 
@@ -43,7 +43,8 @@ export interface LocalBusinessData {
 
 /**
  * Generates LocalBusiness schema for merchant storefronts.
- * All user-controlled string values are sanitized to prevent XSS attacks.
+ * Returns raw JSON-LD strings; `safeJsonLdStringify` handles script-context
+ * escaping at render time so `&` and apostrophes are not double-encoded.
  * @see https://developers.google.com/search/docs/appearance/structured-data/local-business
  */
 export function generateLocalBusinessSchema(
@@ -52,8 +53,8 @@ export function generateLocalBusinessSchema(
   const schema: JsonLdStructuredData = {
     '@context': 'https://schema.org',
     '@type': 'Store',
-    name: escapeHtml(business.name),
-    url: escapeHtml(business.url),
+    name: business.name,
+    url: business.url,
   };
 
   if (business.description) {
@@ -66,19 +67,18 @@ export function generateLocalBusinessSchema(
   }
 
   if (business.logo) {
-    const safeLogo = escapeHtml(business.logo);
-    schema.logo = safeLogo;
-    schema.image = safeLogo;
+    schema.logo = business.logo;
+    schema.image = business.logo;
   }
 
   const telephone = business.trustProfile?.supportPhone || business.telephone;
   if (telephone) {
-    schema.telephone = escapeHtml(telephone);
+    schema.telephone = telephone;
   }
 
   const email = business.trustProfile?.supportEmail || business.email;
   if (email) {
-    schema.email = escapeHtml(email);
+    schema.email = email;
   }
 
   const address = buildLocalBusinessPostalAddress({
@@ -100,18 +100,18 @@ export function generateLocalBusinessSchema(
   }
 
   if (business.openingHours) {
-    schema.openingHours = business.openingHours.map((h) => escapeHtml(h));
+    schema.openingHours = [...business.openingHours];
   }
 
   if (business.priceRange) {
-    schema.priceRange = escapeHtml(business.priceRange);
+    schema.priceRange = business.priceRange;
   }
 
   if (business.socialMedia) {
     const sameAs = filterBrandMatchedSocialProfiles(
       business.name,
       Object.values(business.socialMedia).filter(Boolean)
-    ).map((url) => escapeHtml(url));
+    );
     if (sameAs.length > 0) {
       schema.sameAs = sameAs;
     }
@@ -134,10 +134,10 @@ export function generateLocalBusinessSchema(
       '@type': 'Review',
       author: {
         '@type': 'Person',
-        name: escapeHtml(review.author),
+        name: review.author,
       },
-      datePublished: escapeHtml(review.datePublished),
-      reviewBody: escapeHtml(review.reviewBody),
+      datePublished: review.datePublished,
+      reviewBody: stripHtmlTags(review.reviewBody).trim(),
       reviewRating: {
         '@type': 'Rating',
         ratingValue: review.reviewRating,

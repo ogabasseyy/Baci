@@ -68,10 +68,10 @@ describe('generateLocalBusinessSchema', () => {
     });
   });
 
-  it('round-trips ampersands and apostrophes in PostalAddress through safeJsonLdStringify without HTML entity corruption', () => {
+  it('round-trips ampersands and apostrophes in business name and PostalAddress through safeJsonLdStringify without HTML entity corruption', () => {
     const schema = generateLocalBusinessSchema({
-      name: 'Ogabassey',
-      url: 'https://ogabassey.com',
+      name: "O'Connor Phones & Gadgets",
+      url: 'https://oconnor.example?ref=a&b=1',
       address: {
         street: "Plot 12 A & B Close, O'Connor Layout, Ikeja, Lagos, Nigeria",
       },
@@ -80,7 +80,10 @@ describe('generateLocalBusinessSchema', () => {
     const serialized = safeJsonLdStringify(schema);
     expect(serialized).not.toContain('&amp;');
     expect(serialized).not.toContain('&#39;');
-    expect(JSON.parse(serialized).address).toEqual({
+    const parsed = JSON.parse(serialized);
+    expect(parsed.name).toBe("O'Connor Phones & Gadgets");
+    expect(parsed.url).toBe('https://oconnor.example?ref=a&b=1');
+    expect(parsed.address).toEqual({
       '@type': 'PostalAddress',
       streetAddress: "Plot 12 A & B Close, O'Connor Layout",
       addressLocality: 'Ikeja',

@@ -3,7 +3,7 @@ import {
   resolveStorefrontAgentDisplayName,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
-import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/storefront-brand-settings';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefront-agent-discovery-response';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 function buildAuthMarkdown(

@@ -1,5 +1,11 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { getRootDomain } from '@/env';
+import {
+  buildAgentDiscoveryDisabledResponse,
+  buildAgentDiscoveryUnavailableResponse,
+} from '@/lib/agentic/storefront-agent-discovery-response';
+import { isStorefrontAgentDiscoveryAllowed } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 import { resolveStorefrontMerchantFromRequest } from '@/lib/storefront-merchant';
 import { generateAgentRepairsFeed } from '@/lib/storefront-repairs/agent-repairs-feed';
@@ -36,12 +42,24 @@ export async function GET(request: NextRequest) {
   if (!resolution.success) {
     if (resolution.status === 500) {
       console.error('AGENT_REPAIRS_FEED_RESOLUTION_ERROR:', resolution.cause);
+      return buildAgentDiscoveryUnavailableResponse({
+        contentType: 'application/json',
+      });
     }
 
     return NextResponse.json(
       { error: resolution.error },
-      { status: resolution.status }
+      {
+        status: resolution.status,
+        headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+      }
     );
+  }
+
+  if (!isStorefrontAgentDiscoveryAllowed(resolution.merchant)) {
+    return buildAgentDiscoveryDisabledResponse({
+      contentType: 'application/json',
+    });
   }
 
   try {

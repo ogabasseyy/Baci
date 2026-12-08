@@ -11,10 +11,10 @@ import {
   isPlatformAgentHost,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefront-agent-discovery-response';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { buildStorefrontLlms, formatLlmsLinkList } from '@/lib/llms-storefront';
 import { acceptsMarkdown } from '@/lib/proxy/markdown-negotiation';
-import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/storefront-brand-settings';
 
 export type LlmsSurface = 'platform-admin' | 'merchant-storefront';
 

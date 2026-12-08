@@ -7,12 +7,12 @@ import {
   getAgentRequestHostname,
   isPlatformAgentHost,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
-import { buildUcpDiscoveryProfile } from '@/lib/agentic/ucp-discovery-profile';
 import {
   buildAgentDiscoveryDisabledResponse,
   buildAgentDiscoveryUnavailableResponse,
-  isStorefrontAgentDiscoveryAllowed,
-} from '@/lib/storefront-brand-settings';
+} from '@/lib/agentic/storefront-agent-discovery-response';
+import { buildUcpDiscoveryProfile } from '@/lib/agentic/ucp-discovery-profile';
+import { isStorefrontAgentDiscoveryAllowed } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 import { resolveStorefrontMerchantFromRequest } from '@/lib/storefront-merchant';
 

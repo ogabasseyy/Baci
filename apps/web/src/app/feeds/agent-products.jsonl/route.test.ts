@@ -38,6 +38,7 @@ beforeEach(() => {
       id: 'merchant-1',
       slug: 'ogabassey',
       business_name: 'Ogabassey',
+      is_published: true,
       payout_currency: 'NGN',
       country: 'NG',
     },

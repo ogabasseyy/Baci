@@ -3,7 +3,7 @@ import { BACI_MCP_SERVER_URL } from '@/config/agent-readiness';
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { PUBLIC_MCP_TOOLS } from '@/config/mcp-server-card-tools';
 import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
-import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/storefront-brand-settings';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefront-agent-discovery-response';
 
 function buildMcpUnavailableResponse(): NextResponse {
   return NextResponse.json(

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { buildAgentDiscoveryDisabledResponse } from './agentic/storefront-agent-discovery-response';
 import {
-  buildAgentDiscoveryDisabledResponse,
   isStorefrontAgentDiscoveryAllowed,
   resolveExplicitStorefrontSeoTitleSeparator,
   resolveStorefrontChatBrandSettings,

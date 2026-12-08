@@ -1,3 +1,4 @@
+import '@/app/(storefront)/storefront-utility.css';
 import type { ReactNode } from 'react';
 import { REPAIR_BOOKING_LCP_CSS } from '@/app/(storefront)/repair-booking-lcp-css';
 

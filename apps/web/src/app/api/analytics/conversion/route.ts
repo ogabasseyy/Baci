@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { normalizeEventType } from '@/lib/analytics/send-to-ad-platforms';
 import { trustedServerAdPlatformFanout } from '@/lib/analytics/trusted-server-ad-platform-fanout';
+import { createAnalyticsContextClient } from '@/lib/events/analytics-context-client';
 import { conversionEventPayload } from '@/lib/events/conversion-event-payload';
 import { createEventIngressClient } from '@/lib/events/event-ingress-capability';
 import type { EventIngressContext } from '@/lib/events/event-ingress-context';
@@ -18,7 +19,6 @@ import { recordAnalyticsDomainEvent } from '@/lib/events/record-analytics-domain
 import { redactStoredPageUrl } from '@/lib/events/redact-stored-page-url';
 import { generateEventId } from '@/lib/facebook-capi';
 import { logger } from '@/lib/logger';
-import { createPublicClient } from '@/lib/supabase/public';
 import { createServiceClient } from '@/lib/supabase/service';
 import { conversionEventRequestSchema } from '@/schemas/conversion-event';
 import { resolveConversionRouteMerchantContext } from './conversion-route-merchant-context';
@@ -94,9 +94,7 @@ export async function POST(request: NextRequest) {
   const eventId = input.event_id ?? generateEventId();
   const durableEnqueue = isEventPipelineEnqueueEnabled();
   try {
-    const contextSupabase = createPublicClient({
-      clientInfo: 'analytics-context',
-    });
+    const contextSupabase = createAnalyticsContextClient(request);
     const merchantContext = await resolveConversionRouteMerchantContext({
       claimedMerchantId: input.merchant_id,
       request,

@@ -8,6 +8,7 @@ import {
 const mocks = vi.hoisted(() => ({
   enqueueEnabled: false,
   fanoutDisabled: false,
+  createPublicClient: vi.fn(),
   createServiceClient: vi.fn(),
   from: vi.fn(),
   fanout: vi.fn(),
@@ -21,7 +22,7 @@ vi.mock('@/lib/events/event-ingress-capability', () => ({
   createEventIngressClient: () => ({ from: mocks.from }),
 }));
 vi.mock('@/lib/supabase/public', () => ({
-  createPublicClient: () => ({ from: mocks.from }),
+  createPublicClient: mocks.createPublicClient,
 }));
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: mocks.createServiceClient,
@@ -70,6 +71,7 @@ describe('POST /api/analytics/conversion', () => {
     mocks.from.mockImplementation((table: string) =>
       table === 'analytics_events' ? analytics : merchant
     );
+    mocks.createPublicClient.mockReturnValue({ from: mocks.from });
     mocks.createServiceClient.mockReturnValue({ from: mocks.from });
     mocks.fanout.mockResolvedValue({ facebook: { success: true } });
     mocks.record.mockResolvedValue({ queue_message_id: 1 });
@@ -380,5 +382,48 @@ describe('POST /api/analytics/conversion', () => {
         merchant_id: '019bbd89-8f5f-7f8c-a4fd-42b5d7e7a235',
       })
     );
+  });
+
+  it('uses cookie-aware context resolution when a Supabase auth cookie is present', async () => {
+    const session = {
+      access_token: 'preview-owner-jwt',
+      expires_at: Math.floor(Date.now() / 1_000) + 3_600,
+      expires_in: 3_600,
+      refresh_token: 'preview-refresh',
+      token_type: 'bearer',
+      user: { id: '019bbd89-8f5f-7f8c-a4fd-42b5d7e7a001' },
+    };
+    const previewCookie = `sb-mock-auth-token=base64-${Buffer.from(
+      JSON.stringify(session),
+      'utf8'
+    ).toString('base64url')}`;
+    const fetchSpy = vi
+      .fn<typeof globalThis.fetch>()
+      .mockResolvedValue(
+        Response.json({ id: '019bbd89-8f5f-7f8c-a4fd-42b5d7e7a235' })
+      );
+    vi.stubGlobal('fetch', fetchSpy);
+    try {
+      mocks.enqueueEnabled = true;
+      mocks.resolveContext.mockResolvedValue({
+        merchantId: '019bbd89-8f5f-7f8c-a4fd-42b5d7e7a235',
+        ok: true,
+        trustLevel: 'tenant_verified_client',
+        verified: true,
+      });
+
+      const response = await POST(request({}, { cookie: previewCookie }));
+
+      expect(response.status).toBe(200);
+      expect(mocks.createPublicClient).not.toHaveBeenCalled();
+      expect(fetchSpy).toHaveBeenCalledTimes(1);
+      const firstHeaders = new Headers(fetchSpy.mock.calls[0]?.[1]?.headers);
+      expect(firstHeaders.get('authorization')).toBe(
+        'Bearer preview-owner-jwt'
+      );
+      expect(mocks.resolveContext).toHaveBeenCalled();
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

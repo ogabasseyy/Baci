@@ -1,3 +1,7 @@
+import {
+  buildQuizPacingHeaders,
+  resolveQuizPacingProfile,
+} from '@baci/shared/lib/quiz-pacing';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
   requireQuizV2Contract,
@@ -29,6 +33,10 @@ import {
 } from '../answers/submit-answer-voucher';
 
 const PRIVATE_HEADERS = { 'Cache-Control': 'private, no-store' };
+const PENDING_RESULT_HEADERS = {
+  ...PRIVATE_HEADERS,
+  ...buildQuizPacingHeaders(resolveQuizPacingProfile(null), 'post_close'),
+};
 
 function manifestResultRetry() {
   return NextResponse.json(
@@ -140,7 +148,7 @@ export async function GET(
               availability: 'pending',
               availableAt: null,
             },
-            { headers: PRIVATE_HEADERS }
+            { headers: PENDING_RESULT_HEADERS }
           );
       }
     }

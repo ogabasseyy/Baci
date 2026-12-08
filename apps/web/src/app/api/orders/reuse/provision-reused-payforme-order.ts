@@ -1,11 +1,9 @@
 import { after } from 'next/server';
 import { deliverClaimedImmediateOrderNotification } from '@/lib/immediate-order/deliver-claimed-notification';
+import { queueMerchantOrderNotifications } from '@/lib/immediate-order/merchant-notifications';
 import { claimImmediateOrderNotificationWithProof } from '@/lib/immediate-order/notification-claim';
-import {
-  type PreResponsePayformeProvisioning,
-  provisionPreResponsePayformeDva,
-  queueMerchantOrderNotifications,
-} from '@/lib/immediate-order-notification';
+import type { PreResponsePayformeProvisioning } from '@/lib/immediate-order/notification-context';
+import { provisionPreResponsePayformeDva } from '@/lib/immediate-order/payforme-dva';
 import { logger } from '@/lib/logger';
 import type { createClient } from '@/lib/supabase/server';
 import {

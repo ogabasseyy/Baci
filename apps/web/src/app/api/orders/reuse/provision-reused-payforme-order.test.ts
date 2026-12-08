@@ -16,23 +16,18 @@ vi.mock('@/lib/immediate-order/notification-claim', () => ({
   claimImmediateOrderNotificationWithProof: vi.fn(),
 }));
 
-vi.mock('@/lib/immediate-order-notification', async () => {
-  const actual = await vi.importActual<
-    typeof import('@/lib/immediate-order-notification')
-  >('@/lib/immediate-order-notification');
-  return {
-    ...actual,
-    provisionPreResponsePayformeDva: vi.fn(),
-    queueMerchantOrderNotifications: vi.fn(),
-  };
-});
+vi.mock('@/lib/immediate-order/payforme-dva', () => ({
+  provisionPreResponsePayformeDva: vi.fn(),
+}));
+
+vi.mock('@/lib/immediate-order/merchant-notifications', () => ({
+  queueMerchantOrderNotifications: vi.fn(),
+}));
 
 import { deliverClaimedImmediateOrderNotification } from '@/lib/immediate-order/deliver-claimed-notification';
+import { queueMerchantOrderNotifications } from '@/lib/immediate-order/merchant-notifications';
 import { claimImmediateOrderNotificationWithProof } from '@/lib/immediate-order/notification-claim';
-import {
-  provisionPreResponsePayformeDva,
-  queueMerchantOrderNotifications,
-} from '@/lib/immediate-order-notification';
+import { provisionPreResponsePayformeDva } from '@/lib/immediate-order/payforme-dva';
 import { provisionReusedPayformeOrder } from './provision-reused-payforme-order';
 
 function createSupabaseMock(trackedOrder: Record<string, unknown>) {

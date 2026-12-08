@@ -4,14 +4,16 @@ import {
 } from '@baci/shared';
 import { mapTrackingPaymentAccounts } from '@/app/api/storefront/orders/[id]/map-tracking-payment-accounts';
 import { buildOrderTrackingLink } from '@/lib/build-order-tracking-link';
+import type {
+  ImmediateNotificationMerchant,
+  ImmediateOrderNotificationContext,
+} from '@/lib/immediate-order/notification-context';
 import {
   getOrderItemDisplayName,
-  type ImmediateNotificationMerchant,
-  type ImmediateOrderNotificationContext,
   type OrderCreateItem,
   roundCurrency,
   toFiniteNumber,
-} from '@/lib/immediate-order-notification';
+} from '@/lib/immediate-order/order-item-primitives';
 import { resolveImmediateOrderEmail } from '@/lib/resolve-immediate-order-email';
 import type { createClient } from '@/lib/supabase/server';
 import type { OrderCreateInput } from '@/schemas/orders';

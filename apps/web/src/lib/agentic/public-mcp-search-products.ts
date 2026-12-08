@@ -1,0 +1,279 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
+import type { CachedMerchant } from '@/lib/cached-data';
+import { searchStorefrontProducts } from '@/lib/storefront-search';
+import type { PublicMcpSearchProductsArgs } from '@/schemas/public-mcp-request';
+import {
+  escapePublicMcpIlike,
+  expandPublicMcpConditionFilter,
+  matchesPublicMcpCategoryFilter,
+  PUBLIC_MCP_PRODUCT_SELECT,
+  PUBLIC_MCP_PRODUCT_SELECT_INNER_CATEGORY,
+  type PublicMcpProductRow,
+  projectPublicMcpProduct,
+  resolveCanonicalMcpInventory,
+  resolvePublicMcpMatchingCategoryIds,
+  sortPublicMcpBrowseRows,
+} from './public-mcp-product-projection';
+
+const RANKED_SEARCH_PAGE_SIZE = 100;
+const MAX_RANKED_SEARCH_CANDIDATES = 200;
+
+export interface PublicMcpSearchOutcome {
+  isError?: boolean;
+  payload: Record<string, unknown>;
+}
+
+function applyCommonFilters<T>(query: T, args: PublicMcpSearchProductsArgs): T {
+  let builder = query as {
+    gte: (col: string, val: number) => typeof builder;
+    ilike: (col: string, val: string) => typeof builder;
+    in: (col: string, val: string[]) => typeof builder;
+    lte: (col: string, val: number) => typeof builder;
+    order: (col: string, opts: { ascending: boolean }) => typeof builder;
+  };
+  if (args.brand) {
+    builder = builder.ilike('brand', `%${escapePublicMcpIlike(args.brand)}%`);
+  }
+  if (args.condition) {
+    builder = builder.in(
+      'condition',
+      expandPublicMcpConditionFilter(args.condition)
+    );
+  }
+  if (args.min_price !== undefined) {
+    builder = builder.gte('price', args.min_price);
+  }
+  if (args.max_price !== undefined) {
+    builder = builder.lte('price', args.max_price);
+  }
+  if (args.sort === 'price_asc') {
+    builder = builder.order('price', { ascending: true });
+  } else if (args.sort === 'price_desc') {
+    builder = builder.order('price', { ascending: false });
+  } else {
+    builder = builder.order('created_at', { ascending: false });
+  }
+  return builder as T;
+}
+
+interface SearchQueryRowsResult {
+  error: boolean;
+  rows: PublicMcpProductRow[];
+  scannedCandidates?: number;
+  truncated?: boolean;
+}
+
+async function searchWithQuery(
+  supabase: SupabaseClient,
+  merchantId: string,
+  args: PublicMcpSearchProductsArgs
+): Promise<SearchQueryRowsResult> {
+  const categoryFilter = args.category;
+  const pageSize = categoryFilter ? RANKED_SEARCH_PAGE_SIZE : args.limit;
+  const matchedRows: PublicMcpProductRow[] = [];
+  let offset = 0;
+  let total = Number.POSITIVE_INFINITY;
+  let scannedCandidates = 0;
+
+  while (
+    matchedRows.length < args.limit &&
+    offset < total &&
+    offset < MAX_RANKED_SEARCH_CANDIDATES
+  ) {
+    const requestLimit = Math.min(
+      pageSize,
+      MAX_RANKED_SEARCH_CANDIDATES - offset
+    );
+    let rankedProductIds: string[] = [];
+    try {
+      const ranked = await searchStorefrontProducts({
+        supabase,
+        merchantId,
+        query: args.query ?? '',
+        filters: {
+          brand: args.brand ?? null,
+          condition: args.condition ?? null,
+          minPrice: args.min_price ?? null,
+          maxPrice: args.max_price ?? null,
+        },
+        sort: args.sort,
+        limit: requestLimit,
+        offset,
+      });
+      rankedProductIds = ranked.productIds;
+      total = ranked.count;
+    } catch {
+      return { error: true, rows: [] };
+    }
+
+    if (rankedProductIds.length === 0) break;
+    scannedCandidates += rankedProductIds.length;
+
+    const { data, error } = await supabase
+      .from('products')
+      .select(PUBLIC_MCP_PRODUCT_SELECT)
+      .eq('merchant_id', merchantId)
+      .eq('status', 'active')
+      .in('id', rankedProductIds)
+      .limit(rankedProductIds.length);
+    if (error) {
+      return { error: true, rows: [] };
+    }
+
+    const order = new Map(rankedProductIds.map((id, idx) => [id, idx]));
+    const orderedPage = ((data ?? []) as PublicMcpProductRow[]).sort(
+      (a, b) =>
+        (order.get(a.id) ?? Number.MAX_SAFE_INTEGER) -
+        (order.get(b.id) ?? Number.MAX_SAFE_INTEGER)
+    );
+    const filteredPage = categoryFilter
+      ? orderedPage.filter((row) =>
+          matchesPublicMcpCategoryFilter(row, categoryFilter)
+        )
+      : orderedPage;
+
+    for (const row of filteredPage) {
+      if (matchedRows.length < args.limit) {
+        matchedRows.push(row);
+      }
+    }
+
+    offset += requestLimit;
+    if (!categoryFilter) break;
+  }
+
+  const truncated = Boolean(
+    categoryFilter && Number.isFinite(total) && total > offset
+  );
+
+  return {
+    error: false,
+    rows: matchedRows,
+    ...(truncated ? { truncated: true, scannedCandidates } : {}),
+  };
+}
+
+async function browseWithoutQuery(
+  supabase: SupabaseClient,
+  merchantId: string,
+  args: PublicMcpSearchProductsArgs
+): Promise<SearchQueryRowsResult> {
+  if (!args.category) {
+    const query = applyCommonFilters(
+      supabase
+        .from('products')
+        .select(PUBLIC_MCP_PRODUCT_SELECT)
+        .eq('merchant_id', merchantId)
+        .eq('status', 'active'),
+      args
+    );
+    const { data, error } = await query.limit(args.limit);
+    return error
+      ? { error: true, rows: [] }
+      : { error: false, rows: (data ?? []) as PublicMcpProductRow[] };
+  }
+
+  const { categoryIds, error: catError } =
+    await resolvePublicMcpMatchingCategoryIds(
+      supabase,
+      merchantId,
+      args.category
+    );
+  if (catError) return { error: true, rows: [] };
+
+  const deduped = new Map<string, PublicMcpProductRow>();
+  const addRows = (items: PublicMcpProductRow[]) => {
+    for (const row of items) {
+      if (!deduped.has(row.id)) deduped.set(row.id, row);
+    }
+  };
+
+  if (categoryIds.length > 0) {
+    const primaryRes = await applyCommonFilters(
+      supabase
+        .from('products')
+        .select(PUBLIC_MCP_PRODUCT_SELECT)
+        .eq('merchant_id', merchantId)
+        .eq('status', 'active')
+        .in('category_id', categoryIds),
+      args
+    ).limit(args.limit);
+    if (primaryRes.error) return { error: true, rows: [] };
+    addRows((primaryRes.data ?? []) as PublicMcpProductRow[]);
+
+    const junctionRes = await applyCommonFilters(
+      supabase
+        .from('products')
+        .select(PUBLIC_MCP_PRODUCT_SELECT_INNER_CATEGORY)
+        .eq('merchant_id', merchantId)
+        .eq('status', 'active')
+        .in('product_categories.category_id', categoryIds),
+      args
+    ).limit(args.limit);
+    if (junctionRes.error) return { error: true, rows: [] };
+    addRows((junctionRes.data ?? []) as PublicMcpProductRow[]);
+  }
+
+  const legacyRes = await applyCommonFilters(
+    supabase
+      .from('products')
+      .select(PUBLIC_MCP_PRODUCT_SELECT)
+      .eq('merchant_id', merchantId)
+      .eq('status', 'active')
+      .ilike('category', `%${escapePublicMcpIlike(args.category)}%`),
+    args
+  ).limit(args.limit);
+  if (legacyRes.error) return { error: true, rows: [] };
+  addRows((legacyRes.data ?? []) as PublicMcpProductRow[]);
+
+  return {
+    error: false,
+    rows: sortPublicMcpBrowseRows(
+      Array.from(deduped.values()),
+      args.sort
+    ).slice(0, args.limit),
+  };
+}
+
+export async function runPublicMcpSearchProducts(
+  supabase: SupabaseClient,
+  merchant: CachedMerchant,
+  baseUrl: string,
+  args: PublicMcpSearchProductsArgs
+): Promise<PublicMcpSearchOutcome> {
+  const currency = merchant.payout_currency || 'NGN';
+  const result = args.query
+    ? await searchWithQuery(supabase, merchant.id, args)
+    : await browseWithoutQuery(supabase, merchant.id, args);
+
+  if (result.error) {
+    return { isError: true, payload: { error: 'Product search failed' } };
+  }
+
+  const inventory = await resolveCanonicalMcpInventory(
+    supabase,
+    merchant.id,
+    result.rows.map((row) => row.id)
+  );
+  if (!inventory.ok) {
+    return { isError: true, payload: { error: 'Product search failed' } };
+  }
+
+  const products = result.rows.flatMap((row) => {
+    const canonical = inventory.byProductId.get(row.id);
+    if (!canonical) return [];
+    return [projectPublicMcpProduct(row, baseUrl, currency, false, canonical)];
+  });
+
+  return {
+    payload: {
+      store: merchant.business_name,
+      currency,
+      count: products.length,
+      products,
+      ...(result.truncated
+        ? { truncated: true, scanned_candidates: result.scannedCandidates }
+        : {}),
+    },
+  };
+}

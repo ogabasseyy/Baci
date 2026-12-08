@@ -252,7 +252,7 @@ export function AccountPageClient({
           <Card className="mt-8 bg-primary/5 border-primary/20">
             <CardContent className="p-6 text-center">
               <Package className="size-12 mx-auto mb-4 text-primary/60" />
-              <h3 className="font-semibold mb-2">No orders yet</h3>
+              <h2 className="font-semibold mb-2">No orders yet</h2>
               <p className="text-muted-foreground mb-4">
                 Start shopping and your orders will appear here
               </p>

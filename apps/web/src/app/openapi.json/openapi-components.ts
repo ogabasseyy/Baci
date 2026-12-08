@@ -1,5 +1,10 @@
 import { buildCheckoutCompleteRequestSchema } from '@/app/openapi.json/checkout-complete-request-schema';
 import {
+  OPENAPI_COMPONENT_HEADERS,
+  OPENAPI_DEPRECATION_POLICY,
+  OPENAPI_RATE_LIMIT_RESPONSE_HEADERS,
+} from '@/app/openapi.json/openapi-policy';
+import {
   AGENTIC_API_VERSION,
   SUPPORTED_AGENTIC_API_VERSIONS,
 } from '@/lib/agentic/api-versions';
@@ -69,6 +74,7 @@ export function buildOpenApiComponents(paystackDvaPaused: boolean) {
         },
       },
     },
+    headers: OPENAPI_COMPONENT_HEADERS,
     responses: {
       BadRequest: buildErrorResponseDefinition(
         'Malformed JSON or invalid request parameters'
@@ -88,9 +94,12 @@ export function buildOpenApiComponents(paystackDvaPaused: boolean) {
       PreconditionRequired: buildErrorResponseDefinition(
         'Missing or invalid user confirmation'
       ),
-      TooManyRequests: buildErrorResponseDefinition(
-        'Rate limit exceeded; honor Retry-After and RateLimit-* headers before retrying'
-      ),
+      TooManyRequests: {
+        ...buildErrorResponseDefinition(
+          'Rate limit exceeded; honor Retry-After and RateLimit-* headers before retrying'
+        ),
+        headers: OPENAPI_RATE_LIMIT_RESPONSE_HEADERS,
+      },
     },
     schemas: {
       ErrorResponse: {
@@ -279,6 +288,7 @@ export function buildOpenApiInfo(storeName: string) {
   return {
     title: `${storeName} Agentic Commerce API`,
     version: OPENAPI_CONTRACT_VERSION,
-    description: `Machine-readable description of ${storeName} catalog, checkout, and order routes for approved agents. Requests must send a supported date-based contract version via the Api-Version header.`,
+    description: `Machine-readable description of ${storeName} catalog, checkout, and order routes for approved agents. Requests must send a supported date-based contract version via the Api-Version header. Breaking changes ship under a new version date with at least ${OPENAPI_DEPRECATION_POLICY.minimum_notice_days} days advance notice using RFC 8594 Deprecation, Sunset, and Link response headers (${OPENAPI_DEPRECATION_POLICY.policy_url}).`,
+    'x-deprecation-policy': OPENAPI_DEPRECATION_POLICY,
   };
 }

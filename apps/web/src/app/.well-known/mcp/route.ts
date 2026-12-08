@@ -1,6 +1,6 @@
 import type { NextResponse } from 'next/server';
-import { createMcpServerCardResponse } from '@/lib/agentic/build-mcp-server-card-response';
+import { createPublicMcpManifestResponse } from '@/lib/agentic/public-mcp-manifest';
 
 export function GET(request: Request): Promise<NextResponse> {
-  return createMcpServerCardResponse(request);
+  return createPublicMcpManifestResponse(request);
 }

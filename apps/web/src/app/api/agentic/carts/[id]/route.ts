@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { withAgenticRestHeaders } from '@/lib/agentic/agentic-response-headers';
 import { verifyAgenticApiKey } from '@/lib/agentic/auth';
 import { calculateCheckoutSession } from '@/lib/agentic/checkout';
 import { reserveAgenticIdempotencyKey } from '@/lib/agentic/idempotency';
@@ -48,6 +49,10 @@ const UPDATE_CART_ROUTE = 'carts.update';
 type RouteProps = { params: Promise<{ id: string }> };
 
 export async function GET(request: NextRequest, props: RouteProps) {
+  return withAgenticRestHeaders(await handleCartGet(request, props), request);
+}
+
+async function handleCartGet(request: NextRequest, props: RouteProps) {
   if (!verifyAgenticApiKey(request))
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const parsedParams = ucpCartRouteParamsSchema.safeParse(await props.params);
@@ -76,6 +81,10 @@ export async function GET(request: NextRequest, props: RouteProps) {
 }
 
 export async function POST(request: NextRequest, props: RouteProps) {
+  return withAgenticRestHeaders(await handleCartPost(request, props), request);
+}
+
+async function handleCartPost(request: NextRequest, props: RouteProps) {
   if (!verifyAgenticApiKey(request))
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   const parsedParams = ucpCartRouteParamsSchema.safeParse(await props.params);

@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { verifyAgenticRequestAccess } from '@/lib/agentic/agent-request-controls';
+import { withAgenticRestHeaders } from '@/lib/agentic/agentic-response-headers';
 import { verifyAgenticApiKey } from '@/lib/agentic/auth';
 import { calculateCheckoutSession } from '@/lib/agentic/checkout';
 import { hasCheckoutPaymentSideEffect } from '@/lib/agentic/checkout-completion-response';
@@ -31,6 +32,16 @@ import { agenticCheckoutSessionRouteParamsSchema } from '@/schemas/agentic-check
 const CANCEL_IDEMPOTENCY_ROUTE = 'checkout_sessions.cancel';
 
 export async function POST(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> }
+) {
+  return withAgenticRestHeaders(
+    await handleCancelCheckoutSessionPost(request, props),
+    request
+  );
+}
+
+async function handleCancelCheckoutSessionPost(
   request: NextRequest,
   props: { params: Promise<{ id: string }> }
 ) {

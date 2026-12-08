@@ -75,6 +75,27 @@ describe('openapi-components', () => {
     expect(buildOpenApiInfo('Acme')).toMatchObject({
       title: 'Acme Agentic Commerce API',
       version: OPENAPI_CONTRACT_VERSION,
+      'x-deprecation-policy': {
+        minimum_notice_days: 90,
+        headers: ['Deprecation', 'Sunset', 'Link'],
+        policy_url: 'https://usebaci.com/developers#versioning-and-deprecation',
+      },
+    });
+    const componentsWithHeaders = buildOpenApiComponents(false);
+    expect(componentsWithHeaders.headers).toMatchObject({
+      ApiVersion: expect.any(Object),
+      Deprecation: expect.any(Object),
+      Sunset: expect.any(Object),
+      RateLimitLimit: expect.any(Object),
+      RateLimitPolicy: expect.any(Object),
+      RetryAfter: expect.any(Object),
+    });
+    expect(
+      componentsWithHeaders.responses.TooManyRequests.headers
+    ).toMatchObject({
+      'RateLimit-Limit': { $ref: '#/components/headers/RateLimitLimit' },
+      'RateLimit-Policy': { $ref: '#/components/headers/RateLimitPolicy' },
+      'Retry-After': { $ref: '#/components/headers/RetryAfter' },
     });
     expect(
       buildOpenApiUnavailableResponse({ 'CDN-Cache-Control': 'no-store' })

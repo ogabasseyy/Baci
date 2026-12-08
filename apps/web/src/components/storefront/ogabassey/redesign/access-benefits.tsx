@@ -24,7 +24,12 @@ const benefits = [
 ];
 
 /** Plain server HTML: included in the hero and its invisible stream reserve. */
-export function AccessBenefits() {
+export function AccessBenefits({
+  headingLevel = 'h2',
+}: {
+  headingLevel?: 'h2' | 'h3';
+}) {
+  const BenefitHeading = headingLevel;
   return (
     <ul className="oa-benefits" aria-label="Why Ogabassey">
       {benefits.map(({ Icon, title, description }, index) => (
@@ -35,7 +40,7 @@ export function AccessBenefits() {
             </span>
             <span aria-hidden="true">0{index + 1}</span>
           </div>
-          <h3>{title}</h3>
+          <BenefitHeading>{title}</BenefitHeading>
           <p>{description}</p>
         </li>
       ))}

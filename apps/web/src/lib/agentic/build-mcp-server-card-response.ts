@@ -1,7 +1,10 @@
 import { NextResponse } from 'next/server';
 import { BACI_MCP_SERVER_URL } from '@/config/agent-readiness';
-import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { PUBLIC_MCP_TOOLS } from '@/config/mcp-server-card-tools';
+import {
+  buildAgenticDiscoveryHeaders,
+  withDiscoveryRateLimitHeaders,
+} from '@/lib/agentic/agentic-response-headers';
 import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefront-agent-discovery-response';
 
@@ -10,10 +13,12 @@ function buildMcpUnavailableResponse(): NextResponse {
     { error: 'MCP discovery is not enabled for this storefront' },
     {
       status: 404,
-      headers: {
-        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
-        'X-Robots-Tag': 'noindex, noarchive',
-      },
+      headers: buildAgenticDiscoveryHeaders(
+        '/.well-known/mcp/server-card.json',
+        {
+          'X-Robots-Tag': 'noindex, noarchive',
+        }
+      ),
     }
   );
 }
@@ -32,7 +37,10 @@ export async function createMcpServerCardResponse(
     contentType: 'application/json',
   });
   if (blocked) {
-    return blocked;
+    return withDiscoveryRateLimitHeaders(
+      blocked,
+      '/.well-known/mcp/server-card.json'
+    );
   }
 
   // The hosted MCP server runtime (`apps/web/mcp-server/server.ts`) currently
@@ -71,9 +79,9 @@ export async function createMcpServerCardResponse(
       tools: PUBLIC_MCP_TOOLS,
     },
     {
-      headers: {
-        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
-      },
+      headers: buildAgenticDiscoveryHeaders(
+        '/.well-known/mcp/server-card.json'
+      ),
     }
   );
 }

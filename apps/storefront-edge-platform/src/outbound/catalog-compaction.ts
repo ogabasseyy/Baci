@@ -10,17 +10,67 @@ export interface PreferredVariantIdentity {
   preferredVariantId?: string | null;
 }
 
-function isPinnedVariant(
+export function isPinnedVariant(
   v: unknown,
   preferred?: PreferredVariantIdentity
 ): boolean {
   if (!preferred || !v || typeof v !== 'object' || Array.isArray(v))
     return false;
   const rec = v as { id?: unknown; sku?: unknown };
+  const wantId = preferred.preferredVariantId?.trim().toLowerCase();
+  const wantSku = preferred.preferredSku?.trim().toLowerCase();
+  const gotId =
+    typeof rec.id === 'string' ? rec.id.trim().toLowerCase() : undefined;
+  const gotSku =
+    typeof rec.sku === 'string' ? rec.sku.trim().toLowerCase() : undefined;
   return Boolean(
-    (preferred.preferredVariantId && rec.id === preferred.preferredVariantId) ||
-      (preferred.preferredSku && rec.sku === preferred.preferredSku)
+    (wantId && gotId === wantId) || (wantSku && gotSku === wantSku)
   );
+}
+
+export function buildOutboundCatalogCacheKeyUrl(options: {
+  merchantId: string;
+  structureGen: number;
+  pathname: string;
+  normalizedParams: URLSearchParams;
+  isSearch: boolean;
+  preferred?: PreferredVariantIdentity;
+}): string {
+  const params = new URLSearchParams(options.normalizedParams);
+  if (!options.isSearch) {
+    const pinId = options.preferred?.preferredVariantId?.trim().toLowerCase();
+    const pinSku = options.preferred?.preferredSku?.trim().toLowerCase();
+    if (pinId) params.set('variantId', pinId);
+    if (pinSku) params.set('sku', pinSku);
+    params.set('__pin', `${pinId ?? ''}:${pinSku ?? ''}`);
+  }
+  return `https://cache.baci.internal/prod/catalog/${options.merchantId}/s/${options.structureGen}${options.pathname}?${params.toString()}`;
+}
+
+export function cachedEnvelopeSatisfiesPreferredVariant(
+  envelope: Record<string, unknown>,
+  preferred?: PreferredVariantIdentity
+): boolean {
+  const wantId = preferred?.preferredVariantId?.trim();
+  const wantSku = preferred?.preferredSku?.trim();
+  if (!wantId && !wantSku) return true;
+  if (
+    !envelope.product ||
+    typeof envelope.product !== 'object' ||
+    Array.isArray(envelope.product)
+  ) {
+    return true;
+  }
+  const prod = envelope.product as {
+    id?: unknown;
+    sku?: unknown;
+    variants?: unknown;
+  };
+  if (isPinnedVariant(prod, preferred)) return true;
+  if (!Array.isArray(prod.variants)) return true;
+  if (prod.variants.some((v) => isPinnedVariant(v, preferred))) return true;
+  // Single-product envelopes are never truncated below 50 variants (Pass 2 emergency cap is 50; selectBoundedVariants cap is 100).
+  return prod.variants.length < 50;
 }
 
 function isVariantPurchasable(v: unknown): boolean {

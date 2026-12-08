@@ -160,6 +160,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
   let rpcDom: string | null = null;
   let rpcDomains: string[] = [];
   let rpcSwitchedAt: string | null = null;
+  let rpcEdgeEnabled = false;
   let hasRpc = false;
 
   if (typeof options.supabase.rpc === 'function') {
@@ -188,10 +189,9 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
       rpcDomains = Array.from(
         new Set([...(rpcDom ? [rpcDom] : []), ...rawRpcActive])
       );
-      if (!rpcDom && rpcDomains.length > 0) {
-        rpcDom = rpcDomains[0] ?? null;
-      }
+      if (!rpcDom && rpcDomains.length > 0) rpcDom = rpcDomains[0] ?? null;
       rpcSwitchedAt = normalizeBrokerIsoTimestamp(row.edge_switched_at);
+      rpcEdgeEnabled = row.edge_enabled === true;
     } else if (typeof options.supabase.from === 'function') {
       // Unpublished stores return 0 rows from `resolve_storefront_edge_routing`; query
       // `public.domains` under the authenticated merchant owner's RLS session.
@@ -292,7 +292,7 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
     effectiveSwitchedAt,
     ...(r2Ctx?.buildDigest ? { previousBuildDigest: r2Ctx.buildDigest } : {}),
     ...(ownedRow.is_published === true ? { isPublished: true } : {}),
-    ...(ownedRow.custom_storefront_edge_enabled === true
+    ...(ownedRow.custom_storefront_edge_enabled === true || rpcEdgeEnabled
       ? { wasEdgeEnabled: true }
       : {}),
   };

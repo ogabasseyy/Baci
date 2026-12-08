@@ -27,10 +27,22 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
     });
 
     const auditRows: Array<{ action: string; status: string }> = [];
+    const edgeStateTransitions: boolean[] = [];
+    const recoveryEvents: string[] = [];
     const makeSupabase = (rpcError: boolean) =>
       ({
-        rpc: async () =>
-          rpcError
+        rpc: async (fn: string, args?: Record<string, unknown>) => {
+          if (!rpcError && fn === 'set_storefront_edge_serving_state') {
+            if (typeof args?.p_edge_enabled !== 'boolean') {
+              return {
+                data: null,
+                error: { message: 'p_edge_enabled must be boolean' },
+              };
+            }
+            edgeStateTransitions.push(args.p_edge_enabled);
+            recoveryEvents.push(`edge:${String(args.p_edge_enabled)}`);
+          }
+          return rpcError
             ? { data: null, error: { message: 'rpc down' } }
             : {
                 data: [
@@ -41,7 +53,8 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
                   },
                 ],
                 error: null,
-              },
+              };
+        },
         from: (table: string) => {
           if (table === 'merchants') {
             const q = {
@@ -92,6 +105,7 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
       fetchImpl: (async () =>
         Response.json({ success: true, result: {} })) as typeof fetch,
       putR2Object: async (k, v) => {
+        recoveryEvents.push(`put:${k}`);
         r2Store.set(k, v);
       },
       getR2Object: async (k) => r2Store.get(k) ?? null,
@@ -117,6 +131,8 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
     ).rejects.toThrow('WFP_UNPUBLISH_FAILED');
     expect(r2Store.has('routing/slugs/orbit-gadgets.json')).toBe(true);
     expect(r2Store.has('routing/domains/shop.orbit.example.json')).toBe(true);
+    // DB deactivation was rolled back to true on R2 domain-delete failure
+    expect(edgeStateTransitions).toEqual([false, true]);
     expect(auditRows).toContainEqual(
       expect.objectContaining({
         action: 'storefront_worker_unpublish',
@@ -124,7 +140,8 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
       })
     );
 
-    // Second attempt: domain delete succeeds, slug delete fails -> failure audit records partial retirement, slug stays for final retry
+    // Second attempt: domain delete succeeds, slug delete fails -> already-deleted domain descriptor is restored before DB serving state is re-enabled
+    recoveryEvents.length = 0;
     await expect(
       retryableBroker.unpublishProductionRelease({
         actorUserId: ACTOR_ID,
@@ -133,8 +150,15 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
         supabase: makeSupabase(false),
       })
     ).rejects.toThrow('WFP_UNPUBLISH_FAILED');
-    expect(r2Store.has('routing/domains/shop.orbit.example.json')).toBe(false);
+    expect(r2Store.has('routing/domains/shop.orbit.example.json')).toBe(true);
     expect(r2Store.has('routing/slugs/orbit-gadgets.json')).toBe(true);
+    expect(recoveryEvents).toEqual([
+      'edge:false',
+      'put:routing/slugs/orbit-gadgets.json',
+      'put:routing/domains/shop.orbit.example.json',
+      'edge:true',
+    ]);
+    expect(edgeStateTransitions).toEqual([false, true, false, true]);
     expect(auditRows).toHaveLength(2);
 
     const retryResult = await retryableBroker.unpublishProductionRelease({
@@ -147,6 +171,7 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
       'routing/domains/shop.orbit.example.json',
       'routing/slugs/orbit-gadgets.json',
     ]);
+    expect(edgeStateTransitions).toEqual([false, true, false, true, false]);
     expect(r2Store.size).toBe(0);
 
     const unsignedBannerRelease = {
@@ -310,17 +335,19 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
     expect(r2Store.has('routing/slugs/orbit-gadgets.json')).toBe(true);
     expect(r2Store.has('routing/domains/shop.orbit.example.json')).toBe(true);
 
-    // Reports WFP_UNPUBLISH_ROLLBACK_INCOMPLETE listing failed keys when R2 restore also fails
+    // Reports WFP_UNPUBLISH_ROLLBACK_INCOMPLETE listing failed keys, writes durable reconciliation/unpublish/* marker, and keeps DB disabled when R2 restore fails
+    const transitionsBeforeIncomplete = edgeStateTransitions.length;
     const failingRestoreBroker = createWfpExperienceBroker({
       accountId: ACCOUNT_ID,
       previewToken: 'preview-ns-placeholder',
       prodToken: 'prod-ns-placeholder',
       fetchImpl: (async () =>
         Response.json({ success: true, result: {} })) as typeof fetch,
-      putR2Object: async (k) => {
+      putR2Object: async (k, v) => {
         if (k === 'routing/domains/shop.orbit.example.json') {
           throw new Error('restore write failed');
         }
+        r2Store.set(k, v);
       },
       getR2Object: async (k) => r2Store.get(k) ?? null,
       deleteR2Object: async (k) => {
@@ -337,5 +364,17 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
     ).rejects.toThrow(
       'WFP_UNPUBLISH_ROLLBACK_INCOMPLETE:routing/domains/shop.orbit.example.json'
     );
+    expect(edgeStateTransitions.slice(transitionsBeforeIncomplete)).toEqual([
+      false,
+    ]);
+    const reconKey = `reconciliation/unpublish/${MERCHANT_ID}/orbit-gadgets.json`;
+    expect(r2Store.has(reconKey)).toBe(true);
+    const reconJson = JSON.parse(
+      new TextDecoder().decode(r2Store.get(reconKey))
+    ) as { failedRestoreKeys: string[]; reason: string };
+    expect(reconJson.failedRestoreKeys).toEqual([
+      'routing/domains/shop.orbit.example.json',
+    ]);
+    expect(reconJson.reason).toBe('WFP_AUDIT_LOG_WRITE_FAILED');
   });
 });

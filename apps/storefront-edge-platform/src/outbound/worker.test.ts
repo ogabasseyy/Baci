@@ -104,6 +104,14 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
             inStock: false,
             available: false,
           },
+          {
+            id: 'v-deep-116',
+            sku: 'SKU-DEEP-116',
+            label: 'Deep Pinned 2TB',
+            priceNgn: 1_500_000,
+            inStock: false,
+            available: false,
+          },
         ];
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
@@ -276,6 +284,42 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
         }
       ).product.variants;
       expect(overlayVariants[0]?.id).toBe('v-deep-115');
+
+      // 6b. Two-request preferred-SKU test on the same >100-variant product never serves an envelope missing the second SKU
+      const sku115Res = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/product?productSlug=orbit-pro&sku=SKU-DEEP-115'
+      );
+      expect(sku115Res.headers.get('x-baci-edge-cache')).toBe('MISS');
+      const sku115Vars = (
+        (await sku115Res.json()) as {
+          product: { variants: Array<{ sku: string }> };
+        }
+      ).product.variants;
+      expect(sku115Vars[0]?.sku).toBe('SKU-DEEP-115');
+      expect(sku115Vars.some((v) => v.sku === 'SKU-DEEP-116')).toBe(false);
+
+      const sku116Miss = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/product?productSlug=orbit-pro&sku=sku-deep-116'
+      );
+      expect(sku116Miss.headers.get('x-baci-edge-cache')).toBe('MISS');
+      const sku116Vars = (
+        (await sku116Miss.json()) as {
+          product: { variants: Array<{ sku: string }> };
+        }
+      ).product.variants;
+      expect(sku116Vars[0]?.sku).toBe('SKU-DEEP-116');
+
+      const sku116Hit = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/product?productSlug=orbit-pro&sku=SKU-DEEP-116'
+      );
+      expect(sku116Hit.headers.get('x-baci-edge-cache')).toBe('HIT');
+      expect(
+        (
+          (await sku116Hit.json()) as {
+            product: { variants: Array<{ sku: string }> };
+          }
+        ).product.variants[0]?.sku
+      ).toBe('SKU-DEEP-116');
 
       // 7. Unpublish sentinel (generation=0, availabilityGeneration=0) never serves warm generation=1 Cache HIT
       availabilityGen = 0;

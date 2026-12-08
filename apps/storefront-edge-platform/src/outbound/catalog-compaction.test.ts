@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cachedEnvelopeSatisfiesPreferredVariant,
   compactCatalogEnvelopeWithinBudget,
   overlayRevealsOmittedPurchasableVariant,
 } from './catalog-compaction';
@@ -147,5 +148,15 @@ describe('compactCatalogEnvelopeWithinBudget', () => {
     ).variants;
     expect(singleVars).toHaveLength(50);
     expect(singleVars[0]?.id).toBe('v-59');
+    expect(
+      cachedEnvelopeSatisfiesPreferredVariant(singleSanitized, {
+        preferredSku: 'sku-59',
+      })
+    ).toBe(true);
+    expect(
+      cachedEnvelopeSatisfiesPreferredVariant(singleSanitized, {
+        preferredSku: 'SKU-55',
+      })
+    ).toBe(false);
   });
 });

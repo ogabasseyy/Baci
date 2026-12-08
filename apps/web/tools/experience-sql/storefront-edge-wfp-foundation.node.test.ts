@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import test from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { experienceSqlFixture } from './fixture.ts';
+import { asActor, experienceSqlFixture } from './fixture.ts';
 
 const REPO_ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
@@ -232,19 +232,74 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
       /broker attestation/
     );
 
-    // Broker-attested set_storefront_edge_serving_state flips custom_storefront_edge_enabled + domains.edge_switched_at and rejects invalid tokens; resolve_storefront_preview_routing exposes publication state to anon
-    await assert.rejects(
-      () =>
-        f.pool.query(
-          `SELECT public.set_storefront_edge_serving_state($1, true, 'bad-token', '2026-12-10T00:00:00Z'::timestamptz)`,
-          [merchantId]
-        ),
-      /broker attestation/
-    );
-    await f.pool.query(
-      `SELECT public.set_storefront_edge_serving_state($1, true, $2, '2026-12-10T00:00:00Z'::timestamptz)`,
-      [merchantId, emergencySecret]
-    );
+    // Broker-attested set_storefront_edge_serving_state enforces authenticated owner session claims under SECURITY DEFINER, flips custom_storefront_edge_enabled + domains.edge_switched_at, and rejects unauthenticated/claimless/cross-tenant calls
+    const roleClient = await f.pool.connect();
+    try {
+      // 1. Direct DB call with no JWT claims fails closed even with valid emergencySecret
+      await assert.rejects(
+        () =>
+          roleClient.query(
+            `SELECT public.set_storefront_edge_serving_state($1, true, $2, '2026-12-10T00:00:00Z'::timestamptz)`,
+            [merchantId, emergencySecret]
+          ),
+        (err: { code?: string; message?: string }) =>
+          err.code === '42501' &&
+          /actor does not own merchant/.test(err.message ?? '')
+      );
+      // 2. PostgREST authenticated role with no user sub claim fails closed with 42501 even with valid emergencySecret
+      await roleClient.query('BEGIN');
+      try {
+        await roleClient.query('SET LOCAL ROLE authenticated');
+        await roleClient.query(
+          `SELECT set_config('request.jwt.claims', '{"role":"authenticated"}', true)`
+        );
+        await assert.rejects(
+          () =>
+            roleClient.query(
+              `SELECT public.set_storefront_edge_serving_state($1, true, $2, '2026-12-10T00:00:00Z'::timestamptz)`,
+              [merchantId, emergencySecret]
+            ),
+          (err: { code?: string; message?: string }) =>
+            err.code === '42501' &&
+            /actor does not own merchant/.test(err.message ?? '')
+        );
+      } finally {
+        await roleClient.query('ROLLBACK');
+      }
+      // 3. Cross-tenant authenticated user cannot toggle another merchant's serving state
+      await assert.rejects(
+        () =>
+          asActor(roleClient, otherUserId, () =>
+            roleClient.query(
+              `SELECT public.set_storefront_edge_serving_state($1, true, $2, '2026-12-10T00:00:00Z'::timestamptz)`,
+              [merchantId, emergencySecret]
+            )
+          ),
+        (err: { code?: string; message?: string }) =>
+          err.code === '42501' &&
+          /actor does not own merchant/.test(err.message ?? '')
+      );
+      // 4. Owner with invalid broker token is rejected
+      await assert.rejects(
+        () =>
+          asActor(roleClient, ownerId, () =>
+            roleClient.query(
+              `SELECT public.set_storefront_edge_serving_state($1, true, 'bad-token', '2026-12-10T00:00:00Z'::timestamptz)`,
+              [merchantId]
+            )
+          ),
+        /broker attestation/
+      );
+      // 5. Owner with valid broker token enables edge serving state
+      await asActor(roleClient, ownerId, () =>
+        roleClient.query(
+          `SELECT public.set_storefront_edge_serving_state($1, true, $2, '2026-12-10T00:00:00Z'::timestamptz)`,
+          [merchantId, emergencySecret]
+        )
+      );
+    } finally {
+      roleClient.release();
+    }
     const afterBrokerEnable = await f.pool.query(
       `SELECT edge_enabled, edge_switched_at
        FROM public.resolve_storefront_edge_routing(NULL, $1::uuid)`,
@@ -260,21 +315,30 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
        VALUES ($1, $2, 'isolated-only', true)`,
       [isolatedMerchantId, otherUserId]
     );
-    await f.pool.query(
-      `SELECT public.set_storefront_edge_serving_state($1, true, $2, '2026-12-10T01:00:00Z'::timestamptz)`,
-      [isolatedMerchantId, emergencySecret]
-    );
-    const isolatedRouting = await f.pool.query(
-      `SELECT custom_domain, edge_enabled, edge_switched_at
-       FROM public.resolve_storefront_edge_routing('isolated-only', NULL)`
-    );
-    assert.equal(isolatedRouting.rows[0].custom_domain, null);
-    assert.equal(isolatedRouting.rows[0].edge_enabled, true);
-    assert.ok(isolatedRouting.rows[0].edge_switched_at);
-    await f.pool.query(
-      `SELECT public.set_storefront_edge_serving_state($1, false, $2, NULL, true)`,
-      [isolatedMerchantId, emergencySecret]
-    );
+    const isoClient = await f.pool.connect();
+    try {
+      await asActor(isoClient, otherUserId, () =>
+        isoClient.query(
+          `SELECT public.set_storefront_edge_serving_state($1, true, $2, '2026-12-10T01:00:00Z'::timestamptz)`,
+          [isolatedMerchantId, emergencySecret]
+        )
+      );
+      const isolatedRouting = await f.pool.query(
+        `SELECT custom_domain, edge_enabled, edge_switched_at
+         FROM public.resolve_storefront_edge_routing('isolated-only', NULL)`
+      );
+      assert.equal(isolatedRouting.rows[0].custom_domain, null);
+      assert.equal(isolatedRouting.rows[0].edge_enabled, true);
+      assert.ok(isolatedRouting.rows[0].edge_switched_at);
+      await asActor(isoClient, otherUserId, () =>
+        isoClient.query(
+          `SELECT public.set_storefront_edge_serving_state($1, false, $2, NULL, true)`,
+          [isolatedMerchantId, emergencySecret]
+        )
+      );
+    } finally {
+      isoClient.release();
+    }
     const clearedIsolated = await f.pool.query(
       `SELECT edge_enabled, edge_switched_at
        FROM public.resolve_storefront_edge_routing('isolated-only', NULL)`

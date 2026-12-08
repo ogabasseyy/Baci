@@ -1,4 +1,8 @@
-import { overlayRevealsOmittedPurchasableVariant } from './catalog-compaction';
+import {
+  buildOutboundCatalogCacheKeyUrl,
+  cachedEnvelopeSatisfiesPreferredVariant,
+  overlayRevealsOmittedPurchasableVariant,
+} from './catalog-compaction';
 import {
   applyAvailabilityOverlayToEnvelope,
   sanitizePublicCatalogEnvelope,
@@ -17,16 +21,16 @@ import {
   isValidTenantUuid,
   outboundJsonResponse as jsonResponse,
   normalizeQueryKey,
+  type OutboundTenantParameters,
   readBoundedResponseJson,
+  resolveTrustedOutboundTenantBinding,
 } from './supabase-rpc';
 
-export interface OutboundExtendedEnv extends Omit<Env, 'RELEASE_ASSETS'> {
+export interface OutboundExtendedEnv
+  extends Omit<Env, 'RELEASE_ASSETS'>,
+    OutboundTenantParameters {
   RELEASE_ASSETS?: PreviewCatalogBucketLike;
   SUPABASE_ANON_KEY?: string;
-  merchantId?: string;
-  merchantSlug?: string;
-  isPreview?: boolean | string | number;
-  buildDigest?: string;
 }
 
 export default {
@@ -36,25 +40,14 @@ export default {
     ctx: ExecutionContext
   ): Promise<Response> {
     const method = request.method.toUpperCase();
-    const trustedMerchantId = env.merchantId?.trim() ?? '';
-    const trustedMerchantSlug = env.merchantSlug?.trim() ?? '';
-    const isPreviewMode =
-      env.isPreview === true ||
-      env.isPreview === 'true' ||
-      env.isPreview === '1' ||
-      env.isPreview === 1;
-    const trustedBuildDigest =
-      typeof env.buildDigest === 'string' &&
-      /^[a-f0-9]{64}$/i.test(env.buildDigest)
-        ? env.buildDigest.toLowerCase()
-        : '';
-    if (
-      !isValidTenantUuid(trustedMerchantId) ||
-      !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(trustedMerchantSlug) ||
-      (isPreviewMode && !trustedBuildDigest)
-    ) {
+    const tenantBinding = resolveTrustedOutboundTenantBinding(
+      env,
+      (ctx as { props?: unknown }).props
+    );
+    if (!tenantBinding)
       return jsonResponse(method, { error: 'Invalid tenant binding' }, 500);
-    }
+    const { trustedMerchantId, isPreviewMode, trustedBuildDigest } =
+      tenantBinding;
 
     const url = new URL(request.url);
     if (
@@ -113,14 +106,16 @@ export default {
         });
         if (!stagedPreview)
           throw new Error('PREVIEW_CATALOG_SNAPSHOT_UNAVAILABLE');
-        const cleanPreview = sanitizePublicCatalogEnvelope(
-          stagedPreview,
-          envelopeKind,
-          sanitizeOpts
+        return jsonResponse(
+          method,
+          sanitizePublicCatalogEnvelope(
+            stagedPreview,
+            envelopeKind,
+            sanitizeOpts
+          ),
+          200,
+          { 'x-baci-edge-cache': 'PREVIEW-R2' }
         );
-        return jsonResponse(method, cleanPreview, 200, {
-          'x-baci-edge-cache': 'PREVIEW-R2',
-        });
       }
 
       const rpc = (fn: string, args: Record<string, unknown>) =>
@@ -135,12 +130,10 @@ export default {
         p_merchant_id: trustedMerchantId,
         p_product_ids: [],
       })) as { generation?: unknown; availabilityGeneration?: unknown } | null;
-      const structureGen =
-        typeof genRaw?.generation === 'number' ? genRaw.generation : 1;
-      const liveAvailGen =
-        typeof genRaw?.availabilityGeneration === 'number'
-          ? genRaw.availabilityGeneration
-          : 1;
+      const numOr = (v: unknown, fb: number) =>
+        typeof v === 'number' ? v : fb;
+      const structureGen = numOr(genRaw?.generation, 1);
+      const liveAvailGen = numOr(genRaw?.availabilityGeneration, 1);
       if (structureGen <= 0 || liveAvailGen <= 0) {
         return jsonResponse(
           method,
@@ -150,8 +143,19 @@ export default {
         );
       }
       const cache = caches.default;
-      const cacheKeyUrl = `https://cache.baci.internal/prod/catalog/${trustedMerchantId}/s/${structureGen}${url.pathname}?${normalizedParams.toString()}`;
-      const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });
+      const makeCacheKey = (gen: number) =>
+        new Request(
+          buildOutboundCatalogCacheKeyUrl({
+            merchantId: trustedMerchantId,
+            structureGen: gen,
+            pathname: url.pathname,
+            normalizedParams,
+            isSearch,
+            preferred: sanitizeOpts,
+          }),
+          { method: 'GET' }
+        );
+      const cacheKey = makeCacheKey(structureGen);
       if (!isPreviewMode) {
         try {
           const cachedRes = await cache.match(cacheKey);
@@ -161,16 +165,22 @@ export default {
               envelopeKind,
               sanitizeOpts
             );
+            const hasPreferredVariant = cachedEnvelopeSatisfiesPreferredVariant(
+              cachedEnvelope,
+              sanitizeOpts
+            );
             const cachedAvailGen =
               typeof cachedEnvelope.availabilityGeneration === 'number'
                 ? cachedEnvelope.availabilityGeneration
                 : 0;
-            if (cachedAvailGen === liveAvailGen) {
+            if (hasPreferredVariant && cachedAvailGen === liveAvailGen) {
               return jsonResponse(method, cachedEnvelope, 200, {
                 'x-baci-edge-cache': 'HIT',
               });
             }
-            const productIds = extractEnvelopeProductIds(cachedEnvelope);
+            const productIds = hasPreferredVariant
+              ? extractEnvelopeProductIds(cachedEnvelope)
+              : [];
             if (productIds.length > 0) {
               const overlayRaw = (await rpc(
                 'get_edge_storefront_availability',
@@ -182,18 +192,18 @@ export default {
                 generation?: unknown;
                 availabilityGeneration?: unknown;
               } | null;
-              const cachedStructGen =
-                typeof cachedEnvelope.generation === 'number'
-                  ? cachedEnvelope.generation
-                  : structureGen;
-              const overlayStructGen =
-                typeof overlayRaw?.generation === 'number'
-                  ? overlayRaw.generation
-                  : cachedStructGen;
-              const overlayAvailGen =
-                typeof overlayRaw?.availabilityGeneration === 'number'
-                  ? overlayRaw.availabilityGeneration
-                  : -1;
+              const cachedStructGen = numOr(
+                cachedEnvelope.generation,
+                structureGen
+              );
+              const overlayStructGen = numOr(
+                overlayRaw?.generation,
+                cachedStructGen
+              );
+              const overlayAvailGen = numOr(
+                overlayRaw?.availabilityGeneration,
+                -1
+              );
               if (
                 overlayStructGen === cachedStructGen &&
                 overlayAvailGen >= liveAvailGen &&
@@ -256,12 +266,7 @@ export default {
             ? cleanEnvelope.generation
             : structureGen;
         const writeKey =
-          writeGen === structureGen
-            ? cacheKey
-            : new Request(
-                `https://cache.baci.internal/prod/catalog/${trustedMerchantId}/s/${writeGen}${url.pathname}?${normalizedParams.toString()}`,
-                { method: 'GET' }
-              );
+          writeGen === structureGen ? cacheKey : makeCacheKey(writeGen);
         ctx.waitUntil(
           cache
             .put(

@@ -1,4 +1,7 @@
-import { compactCatalogEnvelopeWithinBudget } from './catalog-compaction';
+import {
+  compactCatalogEnvelopeWithinBudget,
+  isPinnedVariant,
+} from './catalog-compaction';
 import {
   isValidTenantUuid,
   MAX_OUTBOUND_RESPONSE_BYTES,
@@ -31,35 +34,11 @@ const ALLOWED_PRODUCT_ENVELOPE_KEYS = new Set<string>([
   'product',
 ]);
 
-const ALLOWED_PUBLIC_PRODUCT_KEYS = new Set([
-  'id',
-  'slug',
-  'sku',
-  'name',
-  'categorySlug',
-  'categoryId',
-  'categorySlugs',
-  'categoryIds',
-  'categoryName',
-  'brand',
-  'condition',
-  'priceNgn',
-  'price',
-  'compareAtPrice',
-  'compareAtPriceNgn',
-  'currency',
-  'inStock',
-  'available',
-  'has_variants',
-  'requiresVariant',
-  'imageUrl',
-  'imageAlt',
-  'image',
-  'shortSpecs',
-  'description',
-  'canonicalPath',
-  'variants',
-]);
+const ALLOWED_PUBLIC_PRODUCT_KEYS = new Set(
+  'id,slug,sku,name,categorySlug,categoryId,categorySlugs,categoryIds,categoryName,brand,condition,priceNgn,price,compareAtPrice,compareAtPriceNgn,currency,inStock,available,has_variants,requiresVariant,imageUrl,imageAlt,image,shortSpecs,description,canonicalPath,variants'.split(
+    ','
+  )
+);
 
 const ALLOWED_PUBLIC_VARIANT_KEYS = new Set(
   'id,sku,label,priceNgn,price,inStock,available,storage,color,condition'.split(
@@ -89,11 +68,9 @@ function selectBoundedVariants(
   const pinned: Record<string, unknown>[] = [];
   const purchasable: Record<string, unknown>[] = [];
   const unavailable: Record<string, unknown>[] = [];
+  const preferred = { preferredSku, preferredVariantId };
   for (const v of sanitized) {
-    if (
-      (preferredVariantId && v.id === preferredVariantId) ||
-      (preferredSku && v.sku === preferredSku)
-    ) {
+    if (isPinnedVariant(v, preferred)) {
       pinned.push(v);
     } else if (v.available ?? v.inStock) {
       purchasable.push(v);

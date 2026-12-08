@@ -12,6 +12,11 @@ import {
 } from './wfp-release-assets';
 import { syncBrokerEdgeServingState } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
+import {
+  recordAndRethrowEdgeStateRollbackError,
+  restoreRetiredSnapshotsOrRecord,
+  WFP_UNPUBLISH_ROLLBACK_INCOMPLETE_PREFIX,
+} from './wfp-unpublish-rollback';
 
 export type { WfpLifecycleBrokerDeps, WfpTenantDescriptorPayload };
 export const DEFAULT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
@@ -104,15 +109,11 @@ export async function retirePublishedRoutingDescriptors(options: {
   domainsToRetire: readonly string[];
   previewKeysToRetire?: readonly string[];
   getR2Object?: (key: string) => Promise<Uint8Array | null>;
-  putR2Object?: (
-    key: string,
-    bytes: Uint8Array,
-    contentType: string
-  ) => Promise<void>;
+  putR2Object?: (k: string, b: Uint8Array, ct: string) => Promise<void>;
   deleteR2Object: (key: string) => Promise<void>;
-  insertAuditRow: (row: Record<string, unknown>) => PromiseLike<{
-    error: unknown;
-  }>;
+  insertAuditRow: (
+    row: Record<string, unknown>
+  ) => PromiseLike<{ error: unknown }>;
   hasCommittedAuditAttempt?: (attemptId: string) => Promise<boolean>;
 }): Promise<{ retiredKeys: string[] }> {
   const auditAttemptId = crypto.randomUUID();
@@ -161,11 +162,18 @@ export async function retirePublishedRoutingDescriptors(options: {
       'failure',
       'R2 routing descriptor deletion failed during storefront unpublish'
     );
-    throw new Error(
-      failAudit.error
-        ? 'WFP_UNPUBLISH_AND_AUDIT_FAILED'
-        : 'WFP_UNPUBLISH_FAILED'
-    );
+    const reason = failAudit.error
+      ? 'WFP_UNPUBLISH_AND_AUDIT_FAILED'
+      : 'WFP_UNPUBLISH_FAILED';
+    await restoreRetiredSnapshotsOrRecord({
+      priorDeleted,
+      retiredKeys,
+      merchantId: options.merchantId,
+      merchantSlug: options.merchantSlug,
+      reason,
+      putR2Object: options.putR2Object,
+    });
+    throw new Error(reason);
   }
   const auditInsert = await insertWorkerAuditIdempotently({
     insertFn: () => writeUnpublishAudit('success'),
@@ -176,22 +184,14 @@ export async function retirePublishedRoutingDescriptors(options: {
       : undefined,
   });
   if (auditInsert.error) {
-    const failedRestoreKeys: string[] = [];
-    if (options.putR2Object) {
-      for (const [k, b] of [...priorDeleted].reverse()) {
-        try {
-          await options.putR2Object(k, b, 'application/json; charset=utf-8');
-        } catch {
-          failedRestoreKeys.push(k);
-        }
-      }
-    }
-    if (failedRestoreKeys.length > 0) {
-      throw new Error(
-        `WFP_UNPUBLISH_ROLLBACK_INCOMPLETE:${failedRestoreKeys.join(',')}`,
-        { cause: new Error('WFP_AUDIT_LOG_WRITE_FAILED') }
-      );
-    }
+    await restoreRetiredSnapshotsOrRecord({
+      priorDeleted,
+      retiredKeys,
+      merchantId: options.merchantId,
+      merchantSlug: options.merchantSlug,
+      reason: 'WFP_AUDIT_LOG_WRITE_FAILED',
+      putR2Object: options.putR2Object,
+    });
     throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
   }
   return { retiredKeys };
@@ -207,9 +207,8 @@ export async function executeBrokerUnpublish(
     supabase: SupabaseClient;
   }
 ): Promise<{ retiredKeys: string[] }> {
-  if (!deps.deleteR2Object || !deps.getR2Object) {
+  if (!deps.deleteR2Object || !deps.getR2Object)
     throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
-  }
   const slugKey = `routing/slugs/${input.merchantSlug}.json`;
   const ctx = await resolveAndVerifyBrokerRoutingContext({
     slugKey,
@@ -221,14 +220,6 @@ export async function executeBrokerUnpublish(
     getR2Object: deps.getR2Object,
     supabase: input.supabase,
   });
-  await syncBrokerEdgeServingState({
-    supabase: input.supabase,
-    merchantId: input.merchantId,
-    merchantSlug: input.merchantSlug,
-    edgeEnabled: false,
-    brokerAuditToken: deps.brokerAuditToken,
-    errorCode: 'WFP_EDGE_STATE_DEACTIVATION_FAILED',
-  });
   const domainsToRetire = Array.from(
     new Set([
       ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
@@ -236,6 +227,23 @@ export async function executeBrokerUnpublish(
       ...ctx.pendingSupersededDomains,
     ])
   );
+  const previewKeysToRetire = await buildPreviewKeysToRetire(
+    input.merchantId,
+    input.merchantSlug,
+    input.previewBuildDigests,
+    deps.getR2Object
+  );
+  const setEdgeState = (edgeEnabled: boolean, errorCode: string) =>
+    syncBrokerEdgeServingState({
+      supabase: input.supabase,
+      merchantId: input.merchantId,
+      merchantSlug: input.merchantSlug,
+      edgeEnabled,
+      brokerAuditToken: deps.brokerAuditToken,
+      ...(edgeEnabled ? { switchedAt: ctx.effectiveSwitchedAt } : {}),
+      errorCode,
+    });
+  await setEdgeState(false, 'WFP_EDGE_STATE_DEACTIVATION_FAILED');
   let retired: { retiredKeys: string[] };
   try {
     retired = await retirePublishedRoutingDescriptors({
@@ -245,12 +253,7 @@ export async function executeBrokerUnpublish(
       merchantSlug: input.merchantSlug,
       brokerAuditToken: deps.brokerAuditToken,
       domainsToRetire,
-      previewKeysToRetire: await buildPreviewKeysToRetire(
-        input.merchantId,
-        input.merchantSlug,
-        input.previewBuildDigests,
-        deps.getR2Object
-      ),
+      previewKeysToRetire,
       getR2Object: deps.getR2Object,
       putR2Object: deps.putR2Object,
       deleteR2Object: deps.deleteR2Object,
@@ -265,18 +268,22 @@ export async function executeBrokerUnpublish(
   } catch (err) {
     if (
       ctx.wasEdgeEnabled &&
-      err instanceof Error &&
-      err.message === 'WFP_AUDIT_LOG_WRITE_FAILED'
+      !(
+        err instanceof Error &&
+        err.message.startsWith(WFP_UNPUBLISH_ROLLBACK_INCOMPLETE_PREFIX)
+      )
     ) {
-      await syncBrokerEdgeServingState({
-        supabase: input.supabase,
-        merchantId: input.merchantId,
-        merchantSlug: input.merchantSlug,
-        edgeEnabled: true,
-        brokerAuditToken: deps.brokerAuditToken,
-        switchedAt: ctx.effectiveSwitchedAt,
-        errorCode: 'WFP_EDGE_STATE_ROLLBACK_FAILED',
-      });
+      try {
+        await setEdgeState(true, 'WFP_EDGE_STATE_ROLLBACK_FAILED');
+      } catch (reErr) {
+        return recordAndRethrowEdgeStateRollbackError({
+          merchantId: input.merchantId,
+          merchantSlug: input.merchantSlug,
+          originalErr: err,
+          rollbackErr: reErr,
+          putR2Object: deps.putR2Object,
+        });
+      }
     }
     throw err;
   }

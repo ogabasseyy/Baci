@@ -476,12 +476,16 @@ BEGIN
       USING ERRCODE = '22023';
   END IF;
 
-  IF (CURRENT_USER IN ('authenticated', 'anon') AND auth.uid() IS NULL)
+  IF auth.uid() IS NULL
+     OR COALESCE(
+       NULLIF(pg_catalog.current_setting('request.jwt.claim.role', true), ''),
+       (NULLIF(pg_catalog.current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')
+     ) IS DISTINCT FROM 'authenticated'
      OR NOT EXISTS (
        SELECT 1
        FROM public.merchants AS m
        WHERE m.id = p_merchant_id
-         AND (auth.uid() IS NULL OR m.user_id = auth.uid())
+         AND m.user_id = auth.uid()
      ) THEN
     RAISE EXCEPTION 'actor does not own merchant for storefront edge state update'
       USING ERRCODE = '42501';
@@ -542,6 +546,6 @@ END;
 $$;
 
 REVOKE ALL ON FUNCTION public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz, boolean)
-  FROM PUBLIC, anon;
+  FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz, boolean)
-  TO authenticated, service_role;
+  TO authenticated;

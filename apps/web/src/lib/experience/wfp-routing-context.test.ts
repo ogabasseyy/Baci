@@ -69,6 +69,7 @@ describe('resolveAndVerifyBrokerRoutingContext', () => {
       previousR2Domains: ['old-orbit.example'],
       pendingSupersededDomains: [],
       effectiveSwitchedAt: '2026-12-10T00:00:00.000Z',
+      wasEdgeEnabled: true,
     });
 
     // Pairing Merchant A's ID with Merchant B's slug fails closed before any RPC/R2 mutation

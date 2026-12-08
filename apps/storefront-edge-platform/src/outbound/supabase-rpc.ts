@@ -79,6 +79,59 @@ export function isValidTenantUuid(value: unknown): value is string {
   return typeof value === 'string' && UUID_RE.test(value.trim());
 }
 
+export interface OutboundTenantParameters {
+  merchantId?: string;
+  merchantSlug?: string;
+  isPreview?: boolean | string | number;
+  buildDigest?: string;
+}
+
+// Cloudflare Workers for Platforms delivers `dispatch_namespaces[].outbound.parameters`
+// (configured in `wrangler.dispatch.jsonc` and passed via `namespace.get(..., { outbound })`)
+// on `env.<parameter>`; `ctxProps` supports workerd `ServiceDesignator.props` local harnesses.
+export function resolveTrustedOutboundTenantBinding(
+  env: OutboundTenantParameters,
+  ctxProps?: unknown
+): {
+  trustedMerchantId: string;
+  trustedMerchantSlug: string;
+  isPreviewMode: boolean;
+  trustedBuildDigest: string;
+} | null {
+  const props =
+    ctxProps && typeof ctxProps === 'object' && !Array.isArray(ctxProps)
+      ? (ctxProps as Partial<OutboundTenantParameters>)
+      : undefined;
+  const rawId = env.merchantId ?? props?.merchantId;
+  const rawSlug = env.merchantSlug ?? props?.merchantSlug;
+  const rawPreview = env.isPreview ?? props?.isPreview;
+  const rawDigest = env.buildDigest ?? props?.buildDigest;
+  const trustedMerchantId = typeof rawId === 'string' ? rawId.trim() : '';
+  const trustedMerchantSlug = typeof rawSlug === 'string' ? rawSlug.trim() : '';
+  const isPreviewMode =
+    rawPreview === true ||
+    rawPreview === 'true' ||
+    rawPreview === '1' ||
+    rawPreview === 1;
+  const trustedBuildDigest =
+    typeof rawDigest === 'string' && /^[a-f0-9]{64}$/i.test(rawDigest)
+      ? rawDigest.toLowerCase()
+      : '';
+  if (
+    !isValidTenantUuid(trustedMerchantId) ||
+    !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(trustedMerchantSlug) ||
+    (isPreviewMode && !trustedBuildDigest)
+  ) {
+    return null;
+  }
+  return {
+    trustedMerchantId,
+    trustedMerchantSlug,
+    isPreviewMode,
+    trustedBuildDigest,
+  };
+}
+
 export async function readBoundedResponseJson(
   response: Response,
   maxBytes = MAX_OUTBOUND_RESPONSE_BYTES

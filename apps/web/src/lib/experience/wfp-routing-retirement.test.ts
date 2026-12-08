@@ -86,6 +86,7 @@ describe('wfp-routing-retirement', () => {
     ]);
     expect(store.size).toBe(3);
 
+    const markers = new Map<string, Uint8Array>();
     await expect(
       retirePublishedRoutingDescriptors({
         slugKey: 'routing/slugs/orbit.json',
@@ -94,10 +95,11 @@ describe('wfp-routing-retirement', () => {
         merchantSlug: 'orbit',
         domainsToRetire: ['shop.orbit.example'],
         getR2Object: async (k) => store.get(k) ?? null,
-        putR2Object: async (k) => {
+        putR2Object: async (k, b) => {
           if (k === 'routing/slugs/orbit.json') {
             throw new Error('restore failed');
           }
+          markers.set(k, b);
         },
         deleteR2Object: async (k) => {
           store.delete(k);
@@ -107,5 +109,38 @@ describe('wfp-routing-retirement', () => {
     ).rejects.toThrow(
       'WFP_UNPUBLISH_ROLLBACK_INCOMPLETE:routing/slugs/orbit.json'
     );
+    expect(
+      markers.has(`reconciliation/unpublish/${MERCHANT_ID}/orbit.json`)
+    ).toBe(true);
+  });
+
+  it('restores already-deleted R2 descriptors in reverse when slug deletion fails mid-way', async () => {
+    const enc = new TextEncoder();
+    const store = new Map<string, Uint8Array>([
+      ['routing/domains/shop.orbit.example.json', enc.encode('{"d":1}')],
+      ['routing/slugs/orbit.json', enc.encode('{"s":1}')],
+    ]);
+    await expect(
+      retirePublishedRoutingDescriptors({
+        slugKey: 'routing/slugs/orbit.json',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit',
+        domainsToRetire: ['shop.orbit.example'],
+        getR2Object: async (k) => store.get(k) ?? null,
+        putR2Object: async (k, b) => {
+          store.set(k, b);
+        },
+        deleteR2Object: async (k) => {
+          if (k === 'routing/slugs/orbit.json') {
+            throw new Error('slug delete timeout');
+          }
+          store.delete(k);
+        },
+        insertAuditRow: async () => ({ error: { message: 'audit also down' } }),
+      })
+    ).rejects.toThrow('WFP_UNPUBLISH_AND_AUDIT_FAILED');
+    expect(store.has('routing/domains/shop.orbit.example.json')).toBe(true);
+    expect(store.has('routing/slugs/orbit.json')).toBe(true);
   });
 });

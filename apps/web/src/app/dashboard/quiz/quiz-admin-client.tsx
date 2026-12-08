@@ -36,6 +36,9 @@ export function QuizAdminClient({
   initialPrizeProductsError?: string | null;
 }) {
   const [events, setEvents] = useState<QuizDashboardEvent[]>(initialEvents);
+  const [eventsError, setEventsError] = useState<string | null>(
+    initialEventsError
+  );
   const [result, setResult] = useState<MerchantQuizGenerationResponse | null>(
     null
   );
@@ -150,6 +153,7 @@ export function QuizAdminClient({
         liveWindowSeconds: Math.round(configuration.liveWindowMinutes * 60),
       };
     }
+    const requestedAtMs = Date.now();
     setIsActivating(true);
     activateQuizEvent(eventId, answerKeyReview, {
       ...(edgeOptions?.backendMode === 'edge_rooms'
@@ -184,17 +188,26 @@ export function QuizAdminClient({
             edgeOptions?.backendMode === 'edge_rooms'
               ? 'edge_rooms'
               : 'postgres',
-          endsAt: timing.kind === 'scheduled' ? timing.endsAt : null,
+          endsAt:
+            timing.kind === 'scheduled'
+              ? timing.endsAt
+              : new Date(
+                  requestedAtMs + timing.liveWindowSeconds * 1000
+                ).toISOString(),
           id: data.event.id,
           mode: configuration.mode,
           questionCount: result.questions.length,
-          startsAt: timing.kind === 'scheduled' ? timing.startsAt : nowIso,
+          startsAt:
+            timing.kind === 'scheduled'
+              ? timing.startsAt
+              : new Date(requestedAtMs).toISOString(),
           status: data.event.status,
           timePerQuestionSeconds: configuration.timePerQuestionSeconds,
           timeZone: launchPolicy.timeZone,
           title: data.event.title,
           updatedAt: nowIso,
         };
+        setEventsError(null);
         setEvents((current) => [
           launchedEvent,
           ...current.filter((item) => item.id !== launchedEvent.id),
@@ -228,7 +241,7 @@ export function QuizAdminClient({
         <QuizWorkflowSteps currentStep={currentStep} />
       </header>
 
-      <QuizEventsOverview error={initialEventsError} events={events} />
+      <QuizEventsOverview error={eventsError} events={events} />
 
       {result && configuration && isLaunched ? (
         <QuizAdminResult

@@ -46,36 +46,42 @@ export async function loadRecentQuizEvents(
         .limit(HISTORY_EVENTS_LIMIT),
     ]);
 
-    if (activeResult.error || historyResult.error) {
-      logger.error({
-        activeError: activeResult.error?.message,
-        event: 'load_recent_quiz_events_failed',
-        historyError: historyResult.error?.message,
-        merchantId,
-      });
-      return {
-        error: 'Failed to load recent quiz events',
-        events: [],
-      };
-    }
-
     const seen = new Set<string>();
     const combined: QuizDashboardEvent[] = [];
     for (const event of [
-      ...parseRows(activeResult.data),
-      ...parseRows(historyResult.data),
+      ...(activeResult.error ? [] : parseRows(activeResult.data)),
+      ...(historyResult.error ? [] : parseRows(historyResult.data)),
     ]) {
       if (!seen.has(event.id)) {
         seen.add(event.id);
         combined.push(event);
       }
     }
+
+    if (activeResult.error || historyResult.error) {
+      logger.error({
+        activeError: activeResult.error?.message,
+        event: 'load_recent_quiz_events_failed',
+        historyError: historyResult.error?.message,
+        merchantId,
+        message: 'Failed to load recent quiz events',
+      });
+      return {
+        error:
+          combined.length > 0
+            ? 'Some quiz events could not be loaded'
+            : 'Failed to load recent quiz events',
+        events: combined,
+      };
+    }
+
     return { error: null, events: combined };
   } catch (cause: unknown) {
     logger.error({
       error: cause instanceof Error ? cause.message : String(cause),
       event: 'load_recent_quiz_events_threw',
       merchantId,
+      message: 'Failed to load recent quiz events',
     });
     return {
       error: 'Failed to load recent quiz events',

@@ -58,7 +58,8 @@ function hasActiveSupabaseSessionCookie(
       }
       const expiresAt = 'expires_at' in parsed ? parsed.expires_at : undefined;
       if (
-        typeof expiresAt === 'number' &&
+        typeof expiresAt !== 'number' ||
+        !Number.isFinite(expiresAt) ||
         expiresAt * 1_000 <= Date.now() + SESSION_EXPIRY_MARGIN_MS
       ) {
         continue;

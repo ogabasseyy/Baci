@@ -235,4 +235,48 @@ describe('analytics-context-client', () => {
       verified: true,
     });
   });
+
+  it('falls back to anon public client when session cookie lacks numeric expires_at', async () => {
+    const cookie = encodeSessionCookie('sb-mock-auth-token', {
+      access_token: 'legacy-jwt-without-expiry',
+      refresh_token: 'legacy-refresh-token',
+      token_type: 'bearer',
+      user: { id: OWNER_USER_ID },
+    } as never);
+    const networkCalls: Array<{ auth: string | null; url: string }> = [];
+    const fetchMock = vi.fn<typeof globalThis.fetch>(async (input, init) => {
+      const url =
+        typeof input === 'string'
+          ? input
+          : input instanceof URL
+            ? input.toString()
+            : input.url;
+      const headers = new Headers(
+        init?.headers ?? (input instanceof Request ? input.headers : undefined)
+      );
+      networkCalls.push({ auth: headers.get('authorization'), url });
+      return Response.json({ id: PUBLISHED_MERCHANT_ID });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+
+    const request = makeRequest(cookie);
+    const supabase = createAnalyticsContextClient(request);
+    const context = await resolveEventIngressContext({
+      merchantId: PUBLISHED_MERCHANT_ID,
+      request,
+      supabase,
+    });
+
+    expect(networkCalls.some((entry) => entry.url.includes('/auth/v1/'))).toBe(
+      false
+    );
+    expect(networkCalls).toHaveLength(1);
+    expect(networkCalls[0]?.auth).toBe(`Bearer ${ANON_KEY}`);
+    expect(context).toEqual({
+      merchantId: PUBLISHED_MERCHANT_ID,
+      ok: true,
+      trustLevel: 'tenant_verified_client',
+      verified: true,
+    });
+  });
 });

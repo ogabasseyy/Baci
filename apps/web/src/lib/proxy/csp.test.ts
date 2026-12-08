@@ -123,6 +123,7 @@ describe('proxy CSP', () => {
 const socialScriptOrigins = [
   'https://connect.facebook.net',
   'https://analytics.tiktok.com',
+  'https://analytics-ipv6.tiktokw.us',
   'https://sc-static.net',
   'https://tr.snapchat.com',
   'https://static.ads-twitter.com',

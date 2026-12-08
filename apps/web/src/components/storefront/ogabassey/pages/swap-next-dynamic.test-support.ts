@@ -13,6 +13,12 @@ export const dynamicMockState: {
   loaderOverride: null,
 };
 
+/**
+ * JSDOM test helper for mocking `next/dynamic` so deferred-modal unit tests
+ * verify boundary UI, retry state resets, focus management, and telemetry.
+ * Production stale-chunk version skew after deploys is handled separately via
+ * the `Reload page` escape hatch in SwapTradeInModalBoundary.
+ */
 export function createNextDynamicMock() {
   return {
     default: (

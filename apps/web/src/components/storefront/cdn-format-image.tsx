@@ -160,6 +160,10 @@ export function CdnFormatImage({
     }
   }
 
+  // Intentionally allow raw `.avif` fallback on both preload/LCP and card
+  // surfaces: when cdn-transformer fails with HTTP 500, serving the
+  // already-AVIF-compressed origin asset with preserved explicit dimensions
+  // avoids broken hero/card images while preventing CLS.
   const img = (
     // biome-ignore lint/performance/noImgElement: intentional — per-format <picture> tiers require a raw <img>; props come from getImageProps so this stays next/image-equivalent.
     <img

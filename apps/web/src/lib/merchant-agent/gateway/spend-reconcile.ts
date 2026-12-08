@@ -25,7 +25,12 @@ function extractEmbeddedBranchId(args: Record<string, unknown>): string | null {
 }
 
 export type PreExecutionGateResult =
-  | { ok: true; reservationId: string; reservedMicros: number }
+  | {
+      ok: true;
+      reservationId: string;
+      reservedMicros: number;
+      effectiveBranchId: string | null;
+    }
   | {
       ok: false;
       failure: Extract<GatewayExecutionResult<never>, { ok: false }>;
@@ -95,28 +100,47 @@ export async function runPreExecutionClaimAndSpendGate(params: {
       ? claimedApproval.args
       : (params.requestArgs ?? {});
     const embeddedBranch = extractEmbeddedBranchId(authoritativeArgs);
-    if (embeddedBranch && embeddedBranch !== params.verifiedBranchId) {
-      if (!uuidSchema.safeParse(embeddedBranch).success) {
+    let effectiveBranchId = params.verifiedBranchId;
+    if (embeddedBranch) {
+      if (
+        params.verifiedBranchId &&
+        embeddedBranch !== params.verifiedBranchId
+      ) {
         await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');
         return {
           ok: false,
           failure: {
             ok: false,
             code: 'INVALID_BRANCH_ID',
-            message: 'Embedded args branchId must be a valid UUID.',
+            message:
+              'request.branchId conflicts with branchId embedded in execution args.',
           },
         };
       }
-      if (!(await verifyMerchantBranchOwnership(ctx, embeddedBranch))) {
-        await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');
-        return {
-          ok: false,
-          failure: {
+      if (!params.verifiedBranchId) {
+        if (!uuidSchema.safeParse(embeddedBranch).success) {
+          await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');
+          return {
             ok: false,
-            code: 'BRANCH_NOT_OWNED',
-            message: `Embedded args branch "${embeddedBranch}" does not belong to merchant "${ctx.merchantId}".`,
-          },
-        };
+            failure: {
+              ok: false,
+              code: 'INVALID_BRANCH_ID',
+              message: 'Embedded args branchId must be a valid UUID.',
+            },
+          };
+        }
+        if (!(await verifyMerchantBranchOwnership(ctx, embeddedBranch))) {
+          await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');
+          return {
+            ok: false,
+            failure: {
+              ok: false,
+              code: 'BRANCH_NOT_OWNED',
+              message: `Embedded args branch "${embeddedBranch}" does not belong to merchant "${ctx.merchantId}".`,
+            },
+          };
+        }
+        effectiveBranchId = embeddedBranch;
       }
     }
 
@@ -139,6 +163,7 @@ export async function runPreExecutionClaimAndSpendGate(params: {
       ok: true,
       reservationId: spend.reservationId,
       reservedMicros: spend.reservedMicros,
+      effectiveBranchId,
     };
   } catch (preExecErr) {
     try {

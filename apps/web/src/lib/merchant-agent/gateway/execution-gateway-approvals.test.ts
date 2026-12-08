@@ -718,5 +718,55 @@ describe('executeCapability (approvals, deadlines & post-commit)', () => {
         p_release: false,
       })
     );
+
+    // 11. Divergent request.branchId vs embedded sealed args branchId is rejected
+    const rpcDivBranch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-div-branch',
+          lease_token: 'lease-div',
+          capability_version: 1,
+          args_json: {
+            orderId: 'ord-1',
+            branchId: '88888888-8888-4888-8888-888888888888',
+          },
+          args_hash: 'h-div',
+          expected_state_json: {},
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { finalized: true }, error: null });
+    const ownedBranchCtx: MerchantAgentAuthContext = {
+      ...makeCtx(rpcDivBranch),
+      supabase: {
+        rpc: rpcDivBranch,
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: '77777777-7777-4777-8777-777777777777' },
+                  error: null,
+                }),
+              }),
+            }),
+          }),
+        }),
+      } as unknown as MerchantAgentAuthContext['supabase'],
+    };
+    const divRes = await executeCapability(ownedBranchCtx, {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      branchId: '77777777-7777-4777-8777-777777777777',
+      approvalId: 'ap-div-branch',
+      approvedCapabilityVersion: 1,
+      expectedArgsHash: 'h-div',
+      outboxEvent: REMINDER_OUTBOX,
+      execute: executeUnused,
+    });
+    expect(divRes).toMatchObject({ ok: false, code: 'INVALID_BRANCH_ID' });
+    expect(executeUnused).not.toHaveBeenCalled();
   });
 });

@@ -275,9 +275,12 @@ export async function runWithLeaseDeadline<T>(
   );
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  const handlerPromise = fn(controller.signal);
+  // Prevent late rejections from an orphaned promise after timeout from crashing the process.
+  handlerPromise.catch(() => undefined);
   try {
     return await Promise.race([
-      fn(controller.signal),
+      handlerPromise,
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
           controller.abort();

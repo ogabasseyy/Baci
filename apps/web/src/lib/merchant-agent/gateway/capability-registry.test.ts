@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { UserAccess } from '@/lib/api-auth';
 import {
@@ -61,5 +63,25 @@ describe('capability-registry', () => {
     expect(viewerIds).not.toContain('getDailyBriefing');
     expect(viewerIds).not.toContain('proposeOrderStatusUpdate');
     expect(viewerIds).not.toContain('searchProducts');
+  });
+
+  it('keeps SQL is_declared_merchant_agent_outbox_event allowlist in exact sync with TS registry emitsEvents', () => {
+    const migrationPath = resolve(
+      process.cwd(),
+      '../../supabase/migrations/20261207100000_merchant_agent_gateway_outbox_and_spend.sql'
+    );
+    const sql = readFileSync(migrationPath, 'utf8');
+    const fnMatch = sql.match(
+      /FUNCTION private\.is_declared_merchant_agent_outbox_event[\s\S]*?\$\$;/
+    );
+    expect(fnMatch).not.toBeNull();
+    const sqlPairs = Array.from(
+      (fnMatch?.[0] ?? '').matchAll(/\(\s*'([^']+)'\s*,\s*'([^']+)'\s*\)/g),
+      (m) => `${m[1]}:${m[2]}`
+    ).sort();
+    const tsPairs = exportCapabilityCatalog()
+      .flatMap((cap) => cap.emitsEvents.map((evt) => `${cap.id}:${evt}`))
+      .sort();
+    expect(sqlPairs).toEqual(tsPairs);
   });
 });

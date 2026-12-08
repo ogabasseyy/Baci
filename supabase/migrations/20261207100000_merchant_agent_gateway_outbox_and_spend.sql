@@ -881,6 +881,11 @@ BEGIN
   END IF;
 
   IF p_outcome = 'consumed' THEN
+    IF v_row.executing_lease_expires_at IS NULL
+       OR v_row.executing_lease_expires_at <= pg_catalog.clock_timestamp()
+       OR v_row.expires_at <= pg_catalog.clock_timestamp() THEN
+      RETURN pg_catalog.jsonb_build_object('finalized', false, 'reason', 'lease_or_approval_expired');
+    END IF;
     IF p_outbox IS NULL THEN
       RAISE EXCEPTION 'outbox_required_for_consumed' USING ERRCODE = '22023';
     END IF;

@@ -68,11 +68,15 @@ export async function executeCapability<TResult>(
     };
   }
 
-  if (descriptor.emitsEvents.length > 0 && !request.outboxEvent) {
+  if (
+    (descriptor.emitsEvents.length > 0 ||
+      Boolean(request.approvalId?.trim())) &&
+    !request.outboxEvent
+  ) {
     return {
       ok: false,
       code: 'MISSING_REQUIRED_OUTBOX_EVENT',
-      message: `Capability "${descriptor.id}" declares required outbox events and must supply outboxEvent metadata.`,
+      message: `Capability "${descriptor.id}" requires outboxEvent metadata for event-emitting or approval-bound execution.`,
     };
   }
 
@@ -163,7 +167,7 @@ export async function executeCapability<TResult>(
   if (!preExec.ok) {
     return preExec.failure;
   }
-  const { reservationId, reservedMicros } = preExec;
+  const { reservationId, reservedMicros, effectiveBranchId } = preExec;
 
   let sideEffectCallbackFailed = false;
   let sideEffectCommitted = false;
@@ -185,7 +189,7 @@ export async function executeCapability<TResult>(
     data = await runWithLeaseDeadline(deadlineMs, (signal) =>
       request.execute(descriptor, {
         args: boundArgs,
-        branchId: verifiedBranchId,
+        branchId: effectiveBranchId,
         claimedApproval,
         outputPolicy: decision.policy.outputPolicy,
         signal,
@@ -272,7 +276,7 @@ export async function executeCapability<TResult>(
     capabilityVersion: descriptor.version,
     surface: request.surface,
     outputPolicy: decision.policy.outputPolicy,
-    branchId: request.branchId,
+    branchId: effectiveBranchId,
     outboxEvent: request.outboxEvent,
     result: data,
   });

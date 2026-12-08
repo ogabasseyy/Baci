@@ -380,6 +380,22 @@ BEGIN
     RAISE EXCEPTION 'Expected atomic finalize=true, got: %', v_res;
   END IF;
 
+  -- Expired lease (without re-claim) must reject consumed finalization with lease_or_approval_expired
+  UPDATE private.merchant_agent_approvals
+  SET status = 'executing',
+      executing_lease_token = v_lease_token,
+      executing_lease_expires_at = now() - interval '1 second'
+  WHERE id = v_approval_id;
+  v_res := public.finalize_merchant_agent_approval_for_gateway(
+    v_merchant_id, v_approval_id, 'consumed', v_lease_token, v_payload->'outbox', v_proof
+  );
+  IF (v_res->>'finalized')::boolean IS NOT FALSE OR v_res->>'reason' <> 'lease_or_approval_expired' THEN
+    RAISE EXCEPTION 'Expected lease_or_approval_expired on expired lease without re-claim, got: %', v_res;
+  END IF;
+  UPDATE private.merchant_agent_approvals
+  SET status = 'consumed', executing_lease_expires_at = NULL, executing_lease_token = NULL
+  WHERE id = v_approval_id;
+
   SELECT COUNT(*) INTO v_outbox_count
   FROM private.merchant_agent_domain_outbox
   WHERE merchant_id = v_merchant_id AND aggregate_id = 'ord-1'

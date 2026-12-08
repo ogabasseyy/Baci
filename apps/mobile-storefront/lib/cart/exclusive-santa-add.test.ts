@@ -5,6 +5,7 @@ import {
   isTransientCleanupError,
   MAX_CLEANUP_CONFLICT_RETRIES,
   reconcileExpiredExclusiveAdd,
+  resumeSantaCleanupAfterConflict,
 } from './exclusive-santa-add';
 import { NativeCartError } from './shared-cart-client';
 
@@ -684,6 +685,7 @@ describe('multi-conflict Santa compensating cleanup re-fencing', () => {
           currency: 'NGN',
           line: addedLine,
         },
+        replaceOperationId: 'op-remove',
       }
     );
   });
@@ -732,5 +734,59 @@ describe('multi-conflict Santa compensating cleanup re-fencing', () => {
 
     expect(command).toHaveBeenCalledTimes(2);
     expect(stageCommand).not.toHaveBeenCalled();
+  });
+
+  it('retains operationId when readLatest fails transiently after version_conflict and clears it if an advancing version already edited or removed the Santa line', async () => {
+    const clearPending = jest.fn(async () => {});
+    const conflict = new NativeCartError('version_conflict');
+    const persisted = {
+      cartId: validCartId,
+      expectedVersion: 4,
+      receipt: initialReceipt,
+      line: addedLine,
+    };
+    const transientDeps = makeDeps({
+      coordinator: {
+        command: jest.fn(),
+        recover: jest.fn(async () => null),
+        clearPending,
+      },
+      readLatest: jest
+        .fn()
+        .mockRejectedValueOnce(new NativeCartError('temporarily_unavailable')),
+    });
+
+    await expect(
+      resumeSantaCleanupAfterConflict(
+        transientDeps as never,
+        'op-cleanup',
+        persisted,
+        conflict
+      )
+    ).rejects.toMatchObject({ code: 'temporarily_unavailable' });
+    expect(clearPending).not.toHaveBeenCalled();
+
+    const editedDeps = makeDeps({
+      coordinator: {
+        command: jest.fn(),
+        recover: jest.fn(async () => null),
+        clearPending,
+      },
+      readLatest: jest.fn().mockResolvedValueOnce({
+        ...initialReceipt,
+        version: 5,
+        lines: [baseLine],
+      }),
+    });
+
+    await expect(
+      resumeSantaCleanupAfterConflict(
+        editedDeps as never,
+        'op-cleanup',
+        persisted,
+        conflict
+      )
+    ).resolves.toBeUndefined();
+    expect(clearPending).toHaveBeenCalledWith('op-cleanup');
   });
 });

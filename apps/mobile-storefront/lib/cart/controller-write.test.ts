@@ -237,11 +237,15 @@ describe('createNativeCartWrite', () => {
     expect(deps.refresh).toHaveBeenCalledTimes(secondConflict ? 2 : 1);
     expect(command).toHaveBeenCalledTimes(editedLine ? 2 : 3);
     if (!editedLine) {
-      expect(command).toHaveBeenLastCalledWith(before.cartId, {
-        expectedVersion: 5,
-        operationId: 'offer-remove-retry',
-        command: { type: 'remove', lineId: added.id },
-      });
+      expect(command).toHaveBeenLastCalledWith(
+        before.cartId,
+        {
+          expectedVersion: 5,
+          operationId: 'offer-remove-retry',
+          command: { type: 'remove', lineId: added.id },
+        },
+        { replaceOperationId: 'offer-remove' }
+      );
     }
     if (editedLine || secondConflict)
       expect(deps.accept).not.toHaveBeenCalled();
@@ -366,11 +370,15 @@ describe('createNativeCartWrite', () => {
     expect(recover).toHaveBeenCalledTimes(1);
     expect(deps.refresh).toHaveBeenCalledTimes(1);
     expect(command).toHaveBeenCalledTimes(3);
-    expect(command).toHaveBeenLastCalledWith(before.cartId, {
-      expectedVersion: 5,
-      operationId: 'offer-remove-retry',
-      command: { type: 'remove', lineId: added.id },
-    });
+    expect(command).toHaveBeenLastCalledWith(
+      before.cartId,
+      {
+        expectedVersion: 5,
+        operationId: 'offer-remove-retry',
+        command: { type: 'remove', lineId: added.id },
+      },
+      { replaceOperationId: 'offer-remove' }
+    );
     expect(deps.accept).toHaveBeenCalledWith(restored);
   });
 

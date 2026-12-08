@@ -642,3 +642,64 @@ it('retains an exclusiveOffer receipt after acknowledged reply until cleared or 
   expect(s.receipts.clear).not.toHaveBeenCalled();
   expect(s.client.command).not.toHaveBeenCalled();
 });
+
+it('retains a santaCleanup receipt across version_conflict and clears it on non-conflict definitive errors', async () => {
+  const s = setup();
+  const productId = '44444444-4444-4444-8444-444444444444';
+  const santaCleanup = {
+    merchantId,
+    currency: 'NGN',
+    line: {
+      id: 'offer-line',
+      item: { productId },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 10_000_000,
+      negotiatedUnitPriceMinor: 9_800_000,
+      negotiationStatus: 'pending' as const,
+      isSantaOffer: true,
+    },
+  };
+  const cleanupInput = {
+    operationId: 'cleanup-conflict-1',
+    expectedVersion: 2,
+    command: { type: 'remove' as const, lineId: 'offer-line' },
+  };
+  let stored = null as {
+    actor: string;
+    operationId: string;
+    body: unknown;
+  } | null;
+  s.receipts.read.mockImplementation(async () => stored);
+  s.receipts.save.mockImplementation(async (_m, req) => {
+    stored = req;
+  });
+  s.client.command.mockRejectedValueOnce(
+    new NativeCartError('version_conflict')
+  );
+  const coordinator = createCartCommandCoordinator(s.options);
+
+  await expect(
+    coordinator.command(cartId, cleanupInput, { santaCleanup })
+  ).rejects.toMatchObject({ code: 'version_conflict' });
+  expect(s.receipts.clear).not.toHaveBeenCalled();
+  expect(stored?.operationId).toBe('cleanup-conflict-1');
+
+  s.client.command.mockRejectedValueOnce(
+    new NativeCartError('version_conflict')
+  );
+  await expect(coordinator.recover()).rejects.toMatchObject({
+    code: 'version_conflict',
+  });
+  expect(s.receipts.clear).not.toHaveBeenCalled();
+
+  s.client.command.mockRejectedValueOnce(new NativeCartError('invalid_item'));
+  await expect(coordinator.recover()).rejects.toMatchObject({
+    code: 'invalid_item',
+  });
+  expect(s.receipts.clear).toHaveBeenCalledWith(
+    merchantId,
+    'cleanup-conflict-1'
+  );
+});

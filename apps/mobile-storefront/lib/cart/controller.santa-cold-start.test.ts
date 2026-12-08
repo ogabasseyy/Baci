@@ -754,3 +754,168 @@ it('does not delete an ordinary non-Santa negotiated line at the same price duri
     })
   );
 });
+
+it('retains santaCleanup in SecureStore across version_conflict and transient read failure until refresh completes cleanup', async () => {
+  const rejectedLine = {
+    id: 'offer-line',
+    item: { productId: offeredProductId },
+    quantity: 1,
+    catalogUnitPriceMinor: 10_000_000,
+    unitPriceMinor: 10_000_000,
+    lineTotalMinor: 10_000_000,
+    negotiatedUnitPriceMinor: 9_800_000,
+    negotiationStatus: 'pending' as const,
+    isSantaOffer: true,
+  };
+  const normalizedV4 = {
+    ...baseSnapshot,
+    version: 4,
+    lines: [baseLine, rejectedLine],
+  };
+  const advancedV5 = {
+    ...baseSnapshot,
+    version: 5,
+    lines: [{ ...baseLine, quantity: 2 }, rejectedLine],
+  };
+  const cleanedV6 = {
+    ...baseSnapshot,
+    version: 6,
+    lines: [{ ...baseLine, quantity: 2 }],
+  };
+  const { client, controller, publish, receipts } =
+    makeColdStartController(null);
+  client.read
+    .mockResolvedValueOnce({ cart: baseSnapshot })
+    .mockRejectedValueOnce(new NativeCartError('temporarily_unavailable'))
+    .mockRejectedValueOnce(new NativeCartError('temporarily_unavailable'))
+    .mockResolvedValueOnce({ cart: advancedV5 })
+    .mockResolvedValueOnce({ cart: cleanedV6 });
+  client.command
+    .mockResolvedValueOnce({ cart: normalizedV4 })
+    .mockRejectedValueOnce(new NativeCartError('version_conflict'))
+    .mockRejectedValueOnce(new NativeCartError('version_conflict'))
+    .mockRejectedValueOnce(new NativeCartError('version_conflict'))
+    .mockResolvedValueOnce({ cart: cleanedV6 });
+
+  await controller.refresh();
+  await expect(
+    controller.write({
+      type: 'add',
+      exclusiveOffer: {
+        currency: 'NGN',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+      item: {
+        product_id: offeredProductId,
+        slug: 'phone',
+        name: 'Phone',
+        price: 100_000,
+        quantity: 1,
+        negotiatedPrice: 98_000,
+        negotiationStatus: 'accepted',
+      },
+    })
+  ).rejects.toMatchObject({ code: 'temporarily_unavailable' });
+
+  const retained = await receipts.read();
+  expect(retained).toMatchObject({
+    operationId: 'next-op-2',
+    body: expect.objectContaining({
+      santaCleanup: expect.objectContaining({
+        merchantId: merchant,
+        currency: 'NGN',
+      }),
+    }),
+  });
+  expect(receipts.clear).not.toHaveBeenCalledWith(merchant, 'next-op-2');
+
+  await controller.refresh();
+  expect(receipts.replace).toHaveBeenLastCalledWith(
+    merchant,
+    'next-op-2',
+    expect.objectContaining({ operationId: 'next-op-3' })
+  );
+  expect(receipts.clear).toHaveBeenCalledWith(merchant, 'next-op-3');
+  expect(await receipts.read()).toBeNull();
+  expect(publish).toHaveBeenLastCalledWith(
+    cleanedV6,
+    expect.objectContaining({
+      items: [expect.objectContaining({ id: 'line-1', quantity: 2 })],
+    })
+  );
+});
+
+it('clears retained santaCleanup without deleting when advancing cart after version_conflict + read outage already edited the Santa line', async () => {
+  const rejectedLine = {
+    id: 'offer-line',
+    item: { productId: offeredProductId },
+    quantity: 1,
+    catalogUnitPriceMinor: 10_000_000,
+    unitPriceMinor: 10_000_000,
+    lineTotalMinor: 10_000_000,
+    negotiatedUnitPriceMinor: 9_800_000,
+    negotiationStatus: 'pending' as const,
+    isSantaOffer: true,
+  };
+  const normalizedV4 = {
+    ...baseSnapshot,
+    version: 4,
+    lines: [baseLine, rejectedLine],
+  };
+  const editedV5 = {
+    ...baseSnapshot,
+    version: 5,
+    lines: [
+      baseLine,
+      { ...rejectedLine, quantity: 2, lineTotalMinor: 20_000_000 },
+    ],
+  };
+  const { client, controller, publish, receipts } =
+    makeColdStartController(null);
+  client.read
+    .mockResolvedValueOnce({ cart: baseSnapshot })
+    .mockRejectedValueOnce(new NativeCartError('temporarily_unavailable'))
+    .mockRejectedValueOnce(new NativeCartError('temporarily_unavailable'))
+    .mockResolvedValueOnce({ cart: editedV5 })
+    .mockResolvedValueOnce({ cart: editedV5 });
+  client.command
+    .mockResolvedValueOnce({ cart: normalizedV4 })
+    .mockRejectedValueOnce(new NativeCartError('version_conflict'))
+    .mockRejectedValueOnce(new NativeCartError('version_conflict'))
+    .mockRejectedValueOnce(new NativeCartError('version_conflict'));
+
+  await controller.refresh();
+  await expect(
+    controller.write({
+      type: 'add',
+      exclusiveOffer: {
+        currency: 'NGN',
+        expiresAt: new Date(Date.now() + 60_000).toISOString(),
+      },
+      item: {
+        product_id: offeredProductId,
+        slug: 'phone',
+        name: 'Phone',
+        price: 100_000,
+        quantity: 1,
+        negotiatedPrice: 98_000,
+        negotiationStatus: 'accepted',
+      },
+    })
+  ).rejects.toMatchObject({ code: 'temporarily_unavailable' });
+
+  expect(await receipts.read()).toMatchObject({ operationId: 'next-op-2' });
+
+  await controller.refresh();
+  expect(client.command).toHaveBeenCalledTimes(4);
+  expect(receipts.clear).toHaveBeenCalledWith(merchant, 'next-op-2');
+  expect(await receipts.read()).toBeNull();
+  expect(publish).toHaveBeenLastCalledWith(
+    editedV5,
+    expect.objectContaining({
+      items: expect.arrayContaining([
+        expect.objectContaining({ id: 'offer-line', quantity: 2 }),
+      ]),
+    })
+  );
+});

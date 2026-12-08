@@ -50,16 +50,12 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
   const exclusiveAddTracker = createExclusiveAddTracker();
 
   async function acceptRecovered(
-    pendingOrOperationId:
-      | string
-      | Pick<PendingCartRequest, 'operationId' | 'body'>,
+    target: string | Pick<PendingCartRequest, 'operationId' | 'body'>,
     recovered: CartSnapshot,
     fallbackAccept: (next: CartSnapshot) => Promise<void>
   ): Promise<void> {
     const operationId =
-      typeof pendingOrOperationId === 'string'
-        ? pendingOrOperationId
-        : pendingOrOperationId.operationId;
+      typeof target === 'string' ? target : target.operationId;
     const tracked = exclusiveAddTracker.consume(operationId);
     if (tracked) {
       await acceptExclusiveSantaAdd(
@@ -71,21 +67,22 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
       );
       return;
     }
-    if (typeof pendingOrOperationId !== 'string') {
-      const persisted = extractPersistedExclusiveAdd(
-        pendingOrOperationId.body,
-        deps.merchantId ?? recovered.merchantId
+    const persisted =
+      typeof target !== 'string'
+        ? extractPersistedExclusiveAdd(
+            target.body,
+            deps.merchantId ?? recovered.merchantId
+          )
+        : null;
+    if (persisted) {
+      await acceptExclusiveSantaReceipt(
+        deps,
+        persisted.meta,
+        persisted.before,
+        recovered,
+        operationId
       );
-      if (persisted) {
-        await acceptExclusiveSantaReceipt(
-          deps,
-          persisted.meta,
-          persisted.before,
-          recovered,
-          operationId
-        );
-        return;
-      }
+      return;
     }
     await fallbackAccept(recovered);
   }
@@ -102,12 +99,16 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
     } catch (error) {
       if (!(error instanceof NativeCartError) || error.indeterminate)
         throw error;
-      if (error.code === 'version_conflict') {
-        const cleanup = extractPersistedSantaCleanup(pending.body);
-        if (!cleanup) throw error;
-        await resumeSantaCleanupAfterConflict(deps, cleanup, error);
+      const cleanup =
+        error.code === 'version_conflict'
+          ? extractPersistedSantaCleanup(pending.body)
+          : null;
+      if (cleanup) {
+        const resume = resumeSantaCleanupAfterConflict;
+        await resume(deps, pending.operationId, cleanup, error);
         return true;
       }
+      if (error.code === 'version_conflict') throw error;
       const add =
         error.code === 'invalid_item'
           ? extractPersistedExclusiveAdd(pending.body, deps.merchantId ?? '')
@@ -239,22 +240,21 @@ export function createNativeCartWrite(deps: NativeCartWriteDeps) {
         current = await deps.ensureCart();
         continue;
       }
-      const settledOpId = clearTracked();
+      const clear = clearTracked;
+      const settledOpId = clear();
       // Cleanup uses its own version fence; never retry the add.
-      if (exclusiveAdd) {
-        if (next) {
-          await acceptExclusiveSantaAdd(
-            deps,
-            exclusiveAdd,
-            current,
-            next,
-            settledOpId
-          );
-        } else if (recoveringPending) {
-          if (settledOpId) await deps.coordinator.clearPending?.(settledOpId);
-          await deps.refresh();
-          throw new NativeCartError('invalid_item');
-        }
+      if (exclusiveAdd && next) {
+        await acceptExclusiveSantaAdd(
+          deps,
+          exclusiveAdd,
+          current,
+          next,
+          settledOpId
+        );
+      } else if (exclusiveAdd && recoveringPending) {
+        if (settledOpId) await deps.coordinator.clearPending?.(settledOpId);
+        await deps.refresh();
+        throw new NativeCartError('invalid_item');
       }
       return;
     }

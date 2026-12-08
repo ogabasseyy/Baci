@@ -34,18 +34,16 @@ interface CoordinatorOptions {
   receipts?: PendingCartReceiptStore;
 }
 // Definitive rejections release the key; transient outcomes retain it.
-const DEFINITIVE_REJECTION_CODES: ReadonlySet<string> = new Set(
+const DEFINITIVE_CODES = new Set(
   'unauthorized,merchant_unavailable,not_found,expired,version_conflict,idempotency_conflict,invalid_item,cart_locked,refresh_required,merge_conflict,too_many_lines,handoff_consumed,missing_proof,expired_proof,invalid_proof,merchant_mismatch,invalid_request'.split(
     ','
   )
 );
 
-function isDefinitiveRejection(error: unknown): boolean {
-  return (
-    error instanceof NativeCartError &&
-    !error.indeterminate &&
-    DEFINITIVE_REJECTION_CODES.has(error.code)
-  );
+function validCart(merchantId: string, cart?: CartSnapshot | null) {
+  if (!cart || cart.merchantId.toLowerCase() !== merchantId.toLowerCase())
+    throw new NativeCartError('invalid_cart_reply', true);
+  return cart;
 }
 
 /** Serializes sent operations and keeps the exact request until an acknowledged reply. */
@@ -63,21 +61,21 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
       throw new NativeCartError('session_changed');
     return current;
   }
-  async function clearIfDefinitive(e: unknown, actor: string, opId: string) {
-    if (isDefinitiveRejection(e)) {
-      await assertActor(actor);
-      await receipts.clear(options.merchantId, opId);
-    }
-  }
-  function assertValidCart(
-    r: { cart?: CartSnapshot | null } | null | undefined
+  async function clearIfDefinitive(
+    e: unknown,
+    actor: string,
+    opId: string,
+    keepOnConflict = false
   ) {
     if (
-      !r?.cart ||
-      r.cart.merchantId.toLowerCase() !== options.merchantId.toLowerCase()
+      !(e instanceof NativeCartError) ||
+      e.indeterminate ||
+      !DEFINITIVE_CODES.has(e.code) ||
+      (keepOnConflict && e.code === 'version_conflict')
     )
-      throw new NativeCartError('invalid_cart_reply', true);
-    return r.cart;
+      return;
+    await assertActor(actor);
+    await receipts.clear(options.merchantId, opId);
   }
   const finishCart = async (
     actor: string,
@@ -86,7 +84,7 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
     deferReceipt = false,
     check: () => unknown = () => assertActor(actor)
   ): Promise<CartSnapshot> => {
-    const cart = assertValidCart(result);
+    const cart = validCart(options.merchantId, result?.cart);
     if (!deferReceipt) await receipts.clear(options.merchantId, opId);
     await check();
     if (!deferReceipt) options.onSnapshot(cart);
@@ -123,9 +121,16 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
             ? ((await options.client.recoverHandoff?.(request.operationId)) ??
               (await options.client.redeem?.(body.input)))
             : await options.client.command(body.input, body.cartId);
-    } catch (error) {
-      await clearIfDefinitive(error, request.actor, request.operationId);
-      throw error;
+    } catch (e) {
+      const keepConflict =
+        body.kind === 'command' && Boolean(body.santaCleanup);
+      await clearIfDefinitive(
+        e,
+        request.actor,
+        request.operationId,
+        keepConflict
+      );
+      throw e;
     }
     await assertActor(request.actor);
     if (body.kind === 'handoff' && result && !result.cart) {
@@ -231,43 +236,28 @@ export function createCartCommandCoordinator(options: CoordinatorOptions) {
     if (!snapshot) throw new NativeCartError('invalid_cart_reply', true);
     return snapshot;
   };
-  const persistCommand = (
-    cartId: string,
-    input: CartMutationInput,
-    meta?: CommandRecoveryMeta
-  ) =>
+  type CmdArgs = [string, CartMutationInput, CommandRecoveryMeta?];
+  const persistCmd = (...[cartId, input, m]: CmdArgs) =>
     persistRequest(
       {
         kind: 'command',
         cartId,
         input,
-        ...(meta?.exclusiveOffer
-          ? { exclusiveOffer: meta.exclusiveOffer }
-          : {}),
-        ...(meta?.santaCleanup ? { santaCleanup: meta.santaCleanup } : {}),
+        ...(m?.exclusiveOffer && { exclusiveOffer: m.exclusiveOffer }),
+        ...(m?.santaCleanup && { santaCleanup: m.santaCleanup }),
       },
-      meta?.replaceOperationId
+      m?.replaceOperationId
     );
   return {
     create: (input: CreateCartInput) =>
       serial(() => executeCart({ kind: 'create', input })),
-    command: (
-      cartId: string,
-      input: CartMutationInput,
-      meta?: CommandRecoveryMeta
-    ) =>
+    command: (...args: CmdArgs) =>
       serial(async () =>
-        assertValidCart({
-          cart: await transmit(await persistCommand(cartId, input, meta)),
-        })
+        validCart(options.merchantId, await transmit(await persistCmd(...args)))
       ),
-    stageCommand: (
-      cartId: string,
-      input: CartMutationInput,
-      meta?: CommandRecoveryMeta
-    ) =>
+    stageCommand: (...args: CmdArgs) =>
       serial(async () => {
-        await persistCommand(cartId, input, meta);
+        await persistCmd(...args);
       }),
     redeem: (input: Extract<PendingCartBody, { kind: 'handoff' }>['input']) =>
       serial(async () =>

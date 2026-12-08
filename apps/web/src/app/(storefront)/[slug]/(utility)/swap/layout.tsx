@@ -1,1 +1,1 @@
-export { StorefrontEagerUtilityCssLayout as default } from '@/app/(storefront)/storefront-eager-utility-css-layout';
+export { StorefrontEagerSwapCssLayout as default } from '@/app/(storefront)/storefront-eager-swap-css-layout';

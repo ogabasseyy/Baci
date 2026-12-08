@@ -36,9 +36,6 @@ export function QuizAdminClient({
   initialPrizeProductsError?: string | null;
 }) {
   const [events, setEvents] = useState<QuizDashboardEvent[]>(initialEvents);
-  const [eventsError, setEventsError] = useState<string | null>(
-    initialEventsError
-  );
   const [result, setResult] = useState<MerchantQuizGenerationResponse | null>(
     null
   );
@@ -207,7 +204,6 @@ export function QuizAdminClient({
           title: data.event.title,
           updatedAt: nowIso,
         };
-        setEventsError(null);
         setEvents((current) => [
           launchedEvent,
           ...current.filter((item) => item.id !== launchedEvent.id),
@@ -241,7 +237,7 @@ export function QuizAdminClient({
         <QuizWorkflowSteps currentStep={currentStep} />
       </header>
 
-      <QuizEventsOverview error={eventsError} events={events} />
+      <QuizEventsOverview error={initialEventsError} events={events} />
 
       {result && configuration && isLaunched ? (
         <QuizAdminResult

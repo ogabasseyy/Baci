@@ -57,6 +57,7 @@ export function QuizEventsOverview({
 
   useEffect(() => {
     if (liveOrUpcoming.length === 0) return;
+    setNowMs(Date.now());
     const intervalMs = needsSecondTick ? 1_000 : 30_000;
     const id = window.setInterval(() => setNowMs(Date.now()), intervalMs);
     return () => window.clearInterval(id);

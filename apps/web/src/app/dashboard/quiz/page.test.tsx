@@ -13,6 +13,7 @@ const mockProductsQuery = {
   eq: vi.fn(() => mockProductsQuery),
   in: vi.fn(() => mockProductsQuery),
   limit: vi.fn(),
+  or: vi.fn(() => mockProductsQuery),
   order: vi.fn(() => mockProductsQuery),
   select: vi.fn(() => mockProductsQuery),
 };

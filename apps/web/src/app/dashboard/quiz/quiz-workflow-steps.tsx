@@ -17,6 +17,7 @@ export function QuizWorkflowSteps({ currentStep }: { currentStep: 1 | 2 | 3 }) {
         const isCurrent = currentStep === step.id;
         return (
           <li
+            aria-current={isCurrent ? 'step' : undefined}
             key={step.id}
             className={cn(
               'inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium',

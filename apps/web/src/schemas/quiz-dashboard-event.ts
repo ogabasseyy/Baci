@@ -1,15 +1,22 @@
 import { z } from 'zod';
 
+const quizEventSettingsSchema = z
+  .object({
+    prize_name: z.string().nullable().optional(),
+    quiz_mode: z.string().nullable().optional(),
+    time_limit_seconds: z.number().int().positive().nullable().optional(),
+  })
+  .passthrough()
+  .nullable()
+  .optional();
+
 export const quizDashboardEventSchema = z.object({
   backend_mode: z.string().nullable().optional(),
   ends_at: z.string().nullable().optional(),
   id: z.string().min(1),
-  mode: z.string().nullable().optional(),
-  question_count: z.number().int().nonnegative().nullable().optional(),
+  settings: quizEventSettingsSchema,
   starts_at: z.string().nullable().optional(),
   status: z.string().min(1),
-  time_per_question_seconds: z.number().int().positive().nullable().optional(),
-  time_zone: z.string().nullable().optional(),
   title: z.string().min(1),
   updated_at: z.string().nullable().optional(),
 });
@@ -34,16 +41,17 @@ export function normalizeQuizDashboardEvent(
   const parsed = quizDashboardEventSchema.safeParse(raw);
   if (!parsed.success) return null;
   const row = parsed.data;
+  const settings = row.settings ?? null;
   return {
     backendMode: row.backend_mode === 'edge_rooms' ? 'edge_rooms' : 'postgres',
     endsAt: row.ends_at ?? null,
     id: row.id,
-    mode: row.mode === 'live' ? 'live' : 'test',
-    questionCount: row.question_count ?? null,
+    mode: settings?.quiz_mode === 'live' ? 'live' : 'test',
+    questionCount: null,
     startsAt: row.starts_at ?? null,
     status: row.status,
-    timePerQuestionSeconds: row.time_per_question_seconds ?? null,
-    timeZone: row.time_zone ?? null,
+    timePerQuestionSeconds: settings?.time_limit_seconds ?? null,
+    timeZone: null,
     title: row.title,
     updatedAt: row.updated_at ?? null,
   };

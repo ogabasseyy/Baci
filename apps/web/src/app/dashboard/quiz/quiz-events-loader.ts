@@ -9,8 +9,10 @@ import {
 const ACTIVE_EVENTS_LIMIT = 20;
 const HISTORY_EVENTS_LIMIT = 12;
 
+// Restricted strictly to columns with GRANT SELECT to `authenticated` on
+// public.quiz_events (foundation + edge-manifest migrations).
 export const QUIZ_DASHBOARD_EVENT_PROJECTION =
-  'id, title, mode, status, backend_mode, starts_at, ends_at, question_count, time_per_question_seconds, time_zone, updated_at';
+  'id, title, status, backend_mode, starts_at, ends_at, settings, updated_at';
 
 export interface LoadRecentQuizEventsResult {
   error: string | null;
@@ -29,19 +31,20 @@ export async function loadRecentQuizEvents(
 ): Promise<LoadRecentQuizEventsResult> {
   try {
     const supabase = createClient(await cookies());
+    const nowIso = new Date().toISOString();
     const [activeResult, historyResult] = await Promise.all([
       supabase
         .from('quiz_events')
         .select(QUIZ_DASHBOARD_EVENT_PROJECTION)
         .eq('merchant_id', merchantId)
         .in('status', ['active', 'scheduled'])
+        .or(`ends_at.is.null,ends_at.gt.${nowIso}`)
         .order('starts_at', { ascending: true })
         .limit(ACTIVE_EVENTS_LIMIT),
       supabase
         .from('quiz_events')
         .select(QUIZ_DASHBOARD_EVENT_PROJECTION)
         .eq('merchant_id', merchantId)
-        .in('status', ['completed', 'cancelled', 'draft'])
         .order('updated_at', { ascending: false })
         .limit(HISTORY_EVENTS_LIMIT),
     ]);

@@ -1,6 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { QuizDashboardEvent } from '@/schemas/quiz-dashboard-event';
 import { QuizEventsOverview } from './quiz-events-overview';
 
@@ -66,6 +66,37 @@ describe('QuizEventsOverview', () => {
     await user.click(screen.getByRole('button', { name: /recent quizzes/i }));
     expect(screen.getByText('Weekend Flagship Quiz')).toBeInTheDocument();
     expect(screen.getByText('Completed')).toBeInTheDocument();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('refreshes nowMs immediately when a new event arrives after an idle period', () => {
+    vi.useFakeTimers();
+    const startMs = Date.parse('2026-12-08T12:00:00.000Z');
+    vi.setSystemTime(startMs);
+
+    const { rerender } = render(<QuizEventsOverview events={[]} />);
+
+    // Advance 10 idle minutes before launching a 1-minute immediate quiz.
+    vi.setSystemTime(startMs + 10 * 60_000);
+    rerender(
+      <QuizEventsOverview
+        events={[
+          {
+            ...scheduledEvent,
+            endsAt: new Date(startMs + 11 * 60_000).toISOString(),
+            id: 'evt-after-idle',
+            startsAt: new Date(startMs + 10 * 60_000).toISOString(),
+            status: 'active',
+            title: 'Fresh Immediate Quiz',
+          },
+        ]}
+      />
+    );
+
+    expect(screen.getByText('Ends in 1m')).toBeInTheDocument();
   });
 
   it('transitions an expired scheduled event into recent history instead of staying Live/Scheduled', async () => {

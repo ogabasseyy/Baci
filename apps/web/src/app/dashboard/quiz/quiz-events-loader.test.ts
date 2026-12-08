@@ -4,6 +4,7 @@ const mockQuery = {
   eq: vi.fn(() => mockQuery),
   in: vi.fn(() => mockQuery),
   limit: vi.fn(),
+  or: vi.fn(() => mockQuery),
   order: vi.fn(() => mockQuery),
   select: vi.fn(() => mockQuery),
 };
@@ -32,7 +33,7 @@ describe('loadRecentQuizEvents', () => {
     vi.clearAllMocks();
   });
 
-  it('loads active/upcoming and recent history separately with an explicit projection', async () => {
+  it('loads non-elapsed active/upcoming and recent history using ACL-granted columns', async () => {
     mockQuery.limit
       .mockResolvedValueOnce({
         data: [
@@ -40,12 +41,9 @@ describe('loadRecentQuizEvents', () => {
             backend_mode: 'edge_rooms',
             ends_at: '2026-12-08T12:25:00.000Z',
             id: 'event-1',
-            mode: 'test',
-            question_count: 5,
+            settings: { quiz_mode: 'test', time_limit_seconds: 10 },
             starts_at: '2026-12-08T12:20:00.000Z',
             status: 'scheduled',
-            time_per_question_seconds: 10,
-            time_zone: 'Africa/Lagos',
             title: 'Edge v2 Test — 1:20 PM',
             updated_at: '2026-12-08T11:56:00.000Z',
           },
@@ -62,12 +60,9 @@ describe('loadRecentQuizEvents', () => {
             backend_mode: 'postgres',
             ends_at: '2026-12-07T12:25:00.000Z',
             id: 'event-2',
-            mode: 'live',
-            question_count: 10,
+            settings: { quiz_mode: 'live', time_limit_seconds: 15 },
             starts_at: '2026-12-07T12:20:00.000Z',
             status: 'completed',
-            time_per_question_seconds: 15,
-            time_zone: 'Africa/Lagos',
             title: 'Weekend Quiz',
             updated_at: '2026-12-07T12:30:00.000Z',
           },
@@ -86,15 +81,23 @@ describe('loadRecentQuizEvents', () => {
       'active',
       'scheduled',
     ]);
-    expect(mockQuery.in).toHaveBeenCalledWith('status', [
-      'completed',
-      'cancelled',
-      'draft',
-    ]);
+    expect(mockQuery.or).toHaveBeenCalledWith(
+      expect.stringMatching(/^ends_at\.is\.null,ends_at\.gt\./)
+    );
     expect(result.error).toBeNull();
     expect(result.events).toHaveLength(2);
-    expect(result.events[0]?.id).toBe('event-1');
-    expect(result.events[1]?.id).toBe('event-2');
+    expect(result.events[0]).toMatchObject({
+      backendMode: 'edge_rooms',
+      id: 'event-1',
+      mode: 'test',
+      timePerQuestionSeconds: 10,
+    });
+    expect(result.events[1]).toMatchObject({
+      backendMode: 'postgres',
+      id: 'event-2',
+      mode: 'live',
+      timePerQuestionSeconds: 15,
+    });
   });
 
   it('surfaces a load error instead of silently returning an empty list', async () => {

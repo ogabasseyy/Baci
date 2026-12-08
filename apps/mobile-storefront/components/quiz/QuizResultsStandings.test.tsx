@@ -102,4 +102,24 @@ describe('QuizResultsStandings', () => {
     ).toBeTruthy();
     expect(screen.queryByText('Standings open when the quiz ends.')).toBeNull();
   });
+
+  it('shows "Syncing your score…" instead of "0 participants" right after submit', () => {
+    render(
+      <QuizResultsStandings
+        awaitingSelfEntry
+        leaderboard={{
+          currentPlayer: null,
+          entries: [],
+          participantCount: 0,
+          status: 'live',
+        }}
+        leaderboardError={false}
+        participantCount={0}
+        styles={createQuizStyles(colors)}
+      />
+    );
+
+    expect(screen.getByText('Syncing your score…')).toBeTruthy();
+    expect(screen.queryByText('0 participants')).toBeNull();
+  });
 });

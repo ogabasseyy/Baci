@@ -10,6 +10,8 @@ import { buildQuizStandingsView } from './quiz-standings-view';
 type QuizStyles = ReturnType<typeof createQuizStyles>;
 
 interface QuizResultsStandingsProps {
+  /** The player already submitted, so their own row is in flight to the live board. */
+  awaitingSelfEntry?: boolean;
   leaderboard: QuizLeaderboard | null;
   leaderboardError: boolean;
   /** The server is holding the live board back; say so instead of spinning. */
@@ -19,6 +21,7 @@ interface QuizResultsStandingsProps {
 }
 
 export function QuizResultsStandings({
+  awaitingSelfEntry = false,
   leaderboard,
   leaderboardError,
   liveBoardHidden = false,
@@ -47,7 +50,8 @@ export function QuizResultsStandings({
               ? 'Final standings'
               : 'Live standings'}
           </Text>
-          {participantCount != null ? (
+          {participantCount != null &&
+          !(awaitingSelfEntry && participantCount === 0) ? (
             <Text style={styles.finalStandingsMeta}>
               {participantCount}{' '}
               {participantCount === 1 ? 'participant' : 'participants'}
@@ -60,6 +64,11 @@ export function QuizResultsStandings({
           color={styles.finalStandingsTitle.color}
         />
       </View>
+      {awaitingSelfEntry &&
+      leaderboard?.status === 'live' &&
+      !leaderboardError ? (
+        <Text style={styles.eventMeta}>Syncing your score…</Text>
+      ) : null}
       {/* A fetch error wins: "reconnecting" and "opens at the end" must
           never show together. */}
       {!leaderboard && liveBoardHidden && !leaderboardError ? (

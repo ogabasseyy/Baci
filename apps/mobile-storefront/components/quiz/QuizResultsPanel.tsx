@@ -76,14 +76,16 @@ export function QuizResultsPanel({
     shouldTick: lifecycle === 'pending_results',
     serverClockOffsetMs: offsetMs,
   });
-  // The live board starts loading the moment the player finishes, without
-  // waiting for the first result poll, so standings appear straight away.
+  // Start loading the live board as soon as the player finishes.
   const shouldLoadLeaderboard =
     (lifecycle === 'final' || lifecycle === 'pending_results') &&
     v2Result?.availability !== 'unavailable' &&
     Boolean(eventId && expectedUserId);
+  const awaitingSelfEntry =
+    lifecycle === 'pending_results' && Boolean(submittedAt);
   const { leaderboard, leaderboardError, liveBoardHidden, participantCount } =
     useQuizResultsLeaderboard({
+      awaitingSelfEntry,
       enabled: shouldLoadLeaderboard,
       eventHasEnded: eventTimer.hasEnded,
       eventId,
@@ -199,6 +201,7 @@ export function QuizResultsPanel({
             {(lifecycle === 'final' || lifecycle === 'pending_results') &&
             shouldLoadLeaderboard ? (
               <QuizResultsStandings
+                awaitingSelfEntry={awaitingSelfEntry && !currentPlayer}
                 leaderboard={leaderboard}
                 leaderboardError={leaderboardError}
                 liveBoardHidden={liveBoardHidden}
@@ -215,10 +218,7 @@ export function QuizResultsPanel({
                 Ties go to the faster finish.
               </Text>
             ) : null}
-            {/* No wrapper: when the ad withholds itself the slot renders
-                nothing, so it leaves no empty gap in the card. Keep it visible
-                on final standings for non-winners while keeping prize-claim
-                cards distraction-free. */}
+            {/* Keep ad visible on non-winning boards, hidden on prize claims. */}
             {(lifecycle === 'pending_results' ||
               (lifecycle === 'final' &&
                 !(v2Result?.availability === 'final' && v2Result.prizeClaim) &&

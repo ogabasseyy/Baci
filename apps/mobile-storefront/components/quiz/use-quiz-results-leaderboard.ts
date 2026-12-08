@@ -9,12 +9,25 @@ import { isOverloadError } from './quiz-is-overload-error';
 
 const LIVE_REFRESH_INTERVAL_MS = 10_000;
 const FINAL_RETRY_INTERVAL_MS = 10_000;
+const SELF_SYNC_INSTANT_INTERVAL_MS = 1_200;
+const SELF_SYNC_SCALED_INTERVAL_MS = 2_500;
+const SELF_SYNC_INSTANT_PLAYER_CAP = 1_000;
+const MAX_SELF_SYNC_FAST_POLLS = 3;
 const FAILURE_BACKOFF_CAP_MS = 60_000;
 const OVERLOAD_RETRY_FLOOR_MS = 15_000;
 const AUTH_BACKOFF_BASE_MS = 5_000;
 const AUTH_BACKOFF_CAP_MS = 30_000;
 
+function hasCurrentPlayerEntry(result: QuizLeaderboard): boolean {
+  return Boolean(
+    result.currentPlayer?.isCurrentCustomer ||
+      result.entries.some((entry) => entry.isCurrentCustomer)
+  );
+}
+
 interface UseQuizResultsLeaderboardInput {
+  /** True when the player just submitted and expects their own row on the live board. */
+  awaitingSelfEntry?: boolean;
   enabled: boolean;
   eventHasEnded: boolean;
   eventId: string | null;
@@ -25,6 +38,7 @@ interface UseQuizResultsLeaderboardInput {
 }
 
 export function useQuizResultsLeaderboard({
+  awaitingSelfEntry = false,
   enabled,
   eventHasEnded,
   eventId,
@@ -81,6 +95,7 @@ export function useQuizResultsLeaderboard({
     let loadInFlight = false;
     let authFailures = 0;
     let loadFailures = 0;
+    let selfSyncPolls = 0;
     let retryId: ReturnType<typeof setTimeout> | undefined;
     const schedule = (delayMs: number) => {
       if (!active || !appIsActive) return;
@@ -141,7 +156,24 @@ export function useQuizResultsLeaderboard({
           boardStatus.current = result.status;
           hasLeaderboard.current = true;
           setLeaderboardError(false);
-          if (result.status !== 'live') retryDelayMs = null;
+          if (result.status !== 'live') {
+            retryDelayMs = null;
+          } else if (
+            awaitingSelfEntry &&
+            !hasCurrentPlayerEntry(result) &&
+            selfSyncPolls < MAX_SELF_SYNC_FAST_POLLS
+          ) {
+            selfSyncPolls += 1;
+            const fastBaseMs =
+              (result.participantCount ?? 0) <= SELF_SYNC_INSTANT_PLAYER_CAP
+                ? SELF_SYNC_INSTANT_INTERVAL_MS
+                : SELF_SYNC_SCALED_INTERVAL_MS;
+            retryDelayMs = backoffDelay({
+              baseMs: fastBaseMs,
+              failures: 0,
+              capMs: FAILURE_BACKOFF_CAP_MS,
+            });
+          }
           return;
         }
       } catch (error) {
@@ -203,7 +235,7 @@ export function useQuizResultsLeaderboard({
       if (retryId) clearTimeout(retryId);
       subscription.remove();
     };
-  }, [enabled, eventId, expectedUserId, isLive, lifecycle]);
+  }, [awaitingSelfEntry, enabled, eventId, expectedUserId, isLive, lifecycle]);
 
   const currentKey = `${eventId ?? ''}:${expectedUserId ?? ''}`;
   const visible = enabled && previousEventKey.current === currentKey;

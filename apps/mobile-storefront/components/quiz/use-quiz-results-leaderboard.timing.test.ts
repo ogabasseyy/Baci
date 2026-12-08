@@ -59,6 +59,56 @@ describe('useQuizResultsLeaderboard', () => {
       expect(liveCalls()).toBe(2);
     });
 
+    it('re-polls quickly (1.2 s) when awaitingSelfEntry is true and returns to 10 s once synced', async () => {
+      jest.useFakeTimers();
+      jest.spyOn(Math, 'random').mockReturnValue(0.5);
+      jest
+        .mocked(fetchQuizLiveLeaderboard)
+        .mockResolvedValueOnce({
+          currentPlayer: null,
+          entries: [],
+          participantCount: 0,
+          status: 'live',
+        })
+        .mockResolvedValue({
+          currentPlayer: {
+            displayName: 'Bassey',
+            isCurrentCustomer: true,
+            rank: 1,
+            score: 5,
+            status: 'submitted',
+            submittedAt: '2026-12-08T20:32:18.000Z',
+            totalTimeSeconds: 29.09,
+          },
+          entries: [],
+          participantCount: 1,
+          status: 'live',
+        });
+
+      renderHook(() =>
+        useQuizResultsLeaderboard({
+          awaitingSelfEntry: true,
+          enabled: true,
+          eventHasEnded: false,
+          eventId: 'event-1',
+          expectedUserId: 'user-1',
+          lifecycle: 'pending_results',
+        })
+      );
+
+      await advance(0);
+      expect(liveCalls()).toBe(1);
+      await advance(1_199);
+      expect(liveCalls()).toBe(1);
+      await advance(1);
+      expect(liveCalls()).toBe(2);
+      // Once currentPlayer arrives, steady polling resumes at 10 s.
+      await advance(9_999);
+      expect(liveCalls()).toBe(2);
+      await advance(1);
+      expect(liveCalls()).toBe(3);
+    });
+
     it('spreads the live refresh between 8 s and 12 s', async () => {
       jest.useFakeTimers();
       const random = jest.spyOn(Math, 'random').mockReturnValue(0);

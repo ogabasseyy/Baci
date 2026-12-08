@@ -6,6 +6,10 @@ import {
   type WfpLifecycleBrokerDeps,
   type WfpTenantDescriptorPayload,
 } from './wfp-custom-domain-routes';
+import {
+  insertWorkerAuditIdempotently,
+  probeCommittedWorkerAuditAttempt,
+} from './wfp-release-assets';
 import { syncBrokerEdgeServingState } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 
@@ -109,7 +113,9 @@ export async function retirePublishedRoutingDescriptors(options: {
   insertAuditRow: (row: Record<string, unknown>) => PromiseLike<{
     error: unknown;
   }>;
+  hasCommittedAuditAttempt?: (attemptId: string) => Promise<boolean>;
 }): Promise<{ retiredKeys: string[] }> {
+  const auditAttemptId = crypto.randomUUID();
   const retiredKeys: string[] = [];
   const priorDeleted: [string, Uint8Array][] = [];
   const snapshotAndDelete = async (key: string) => {
@@ -137,6 +143,7 @@ export async function retirePublishedRoutingDescriptors(options: {
       changes: {
         retiredKeys,
         merchantSlug: options.merchantSlug,
+        ...(status === 'success' ? { auditAttemptId } : {}),
         ...(brokerToken ? { brokerToken } : {}),
       },
       status,
@@ -160,8 +167,14 @@ export async function retirePublishedRoutingDescriptors(options: {
         : 'WFP_UNPUBLISH_FAILED'
     );
   }
-  let auditInsert = await writeUnpublishAudit('success');
-  if (auditInsert.error) auditInsert = await writeUnpublishAudit('success');
+  const auditInsert = await insertWorkerAuditIdempotently({
+    insertFn: () => writeUnpublishAudit('success'),
+    hasCommittedAttempt: options.hasCommittedAuditAttempt
+      ? () =>
+          options.hasCommittedAuditAttempt?.(auditAttemptId) ??
+          Promise.resolve(false)
+      : undefined,
+  });
   if (auditInsert.error) {
     const failedRestoreKeys: string[] = [];
     if (options.putR2Object) {
@@ -242,6 +255,12 @@ export async function executeBrokerUnpublish(
       putR2Object: deps.putR2Object,
       deleteR2Object: deps.deleteR2Object,
       insertAuditRow: (row) => input.supabase.from('audit_logs').insert(row),
+      hasCommittedAuditAttempt: (attemptId) =>
+        probeCommittedWorkerAuditAttempt(
+          input.supabase.from('audit_logs'),
+          input.merchantId,
+          attemptId
+        ),
     });
   } catch (err) {
     if (

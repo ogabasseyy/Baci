@@ -182,23 +182,7 @@ export async function reconcileWfpCustomDomainWorkerRoutes(options: {
           });
         }
       } else if (existing.script !== script) {
-        const prevScript = existing.script ?? null;
-        await callCfZoneRoutesApi({
-          fetchFn,
-          apiToken,
-          method: 'PUT',
-          path: `${basePath}/${encodeURIComponent(existing.id)}`,
-          body: { pattern, script },
-        });
-        undoSteps.push(async () => {
-          await callCfZoneRoutesApi({
-            fetchFn,
-            apiToken,
-            method: 'PUT',
-            path: `${basePath}/${encodeURIComponent(existing.id)}`,
-            body: { pattern, script: prevScript },
-          });
-        });
+        throw new Error('WFP_CUSTOM_DOMAIN_FOREIGN_ROUTE_CONFLICT');
       }
       attachedPatterns.push(pattern);
     }
@@ -236,8 +220,18 @@ export async function reconcileWfpCustomDomainWorkerRoutes(options: {
     attachedPatterns,
     detachedPatterns,
     rollbackRoutes: async () => {
+      const rollbackErrors: unknown[] = [];
       for (const undo of [...undoSteps].reverse()) {
-        await undo().catch(() => undefined);
+        try {
+          await undo();
+        } catch (undoErr) {
+          rollbackErrors.push(undoErr);
+        }
+      }
+      if (rollbackErrors.length > 0) {
+        throw new Error('WFP_CUSTOM_DOMAIN_ROUTE_ROLLBACK_FAILED', {
+          cause: rollbackErrors[0],
+        });
       }
     },
   };

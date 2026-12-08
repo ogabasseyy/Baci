@@ -211,3 +211,74 @@ export async function reconcileUnactivatedWfpScript(options: {
       .catch(() => undefined);
   }
 }
+
+interface AuditLogsProbeTableLike {
+  select?: (cols: string) => {
+    eq: (
+      col: string,
+      val: string
+    ) => {
+      eq: (
+        col: string,
+        val: string
+      ) => {
+        contains: (
+          col: string,
+          val: Record<string, unknown>
+        ) => {
+          limit: (
+            n: number
+          ) => PromiseLike<{ data?: unknown; error?: unknown }>;
+        };
+      };
+    };
+  };
+}
+
+const NON_RETRYABLE_AUDIT_CODES = new Set(['42501', '22023', '55000', '23505']);
+
+export async function probeCommittedWorkerAuditAttempt(
+  auditTable: unknown,
+  merchantId: string,
+  auditAttemptId: string
+): Promise<boolean> {
+  const tbl = auditTable as AuditLogsProbeTableLike | null | undefined;
+  if (typeof tbl?.select !== 'function') return false;
+  const res = await tbl
+    .select('id')
+    .eq('merchant_id', merchantId)
+    .eq('resource_type', 'storefront_worker')
+    .contains('changes', { auditAttemptId })
+    .limit(1);
+  return !res.error && Array.isArray(res.data) && res.data.length > 0;
+}
+
+export async function insertWorkerAuditIdempotently(options: {
+  insertFn: () => PromiseLike<{ error: unknown }>;
+  hasCommittedAttempt?: () => Promise<boolean>;
+}): Promise<{ error: unknown }> {
+  const first = await options.insertFn();
+  if (!first.error) return first;
+  const code =
+    typeof first.error === 'object' &&
+    first.error !== null &&
+    'code' in first.error
+      ? String((first.error as { code?: unknown }).code ?? '')
+      : '';
+  if (NON_RETRYABLE_AUDIT_CODES.has(code)) return first;
+  if (options.hasCommittedAttempt) {
+    try {
+      if (await options.hasCommittedAttempt()) return { error: null };
+    } catch {
+      // Proceed to bounded single retry when read probe fails transiently.
+    }
+  }
+  const second = await options.insertFn();
+  if (!second.error || !options.hasCommittedAttempt) return second;
+  try {
+    if (await options.hasCommittedAttempt()) return { error: null };
+  } catch {
+    // Preserve second.error when post-retry probe cannot confirm commit.
+  }
+  return second;
+}

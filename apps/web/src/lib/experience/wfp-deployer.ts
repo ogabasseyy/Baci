@@ -7,6 +7,8 @@ import {
 } from './verify-worker-release';
 import {
   buildZeroBindingWfpMetadata,
+  insertWorkerAuditIdempotently,
+  probeCommittedWorkerAuditAttempt,
   reconcileUnactivatedWfpScript,
   stageWfpReleaseAssetsToR2,
   validateDeclaredReleaseAssets,
@@ -75,14 +77,12 @@ export function deriveWfpScriptName(
     .slice(0, 12);
   const cleanDigest = buildDigest.toLowerCase().slice(0, 32);
   const name = `sf_${merchantHash}_${cleanDigest}`;
-  if (!/^[a-z0-9_][a-z0-9-_]{0,62}$/.test(name)) {
+  if (!/^[a-z0-9_][a-z0-9-_]{0,62}$/.test(name))
     throw new Error('WFP_INVALID_SCRIPT_NAME');
-  }
   return name;
 }
-
 function selectScopedWfpToken(
-  environment: WfpDeployEnvironment,
+  env: WfpDeployEnvironment,
   previewToken?: string,
   prodToken?: string
 ): string {
@@ -90,17 +90,15 @@ function selectScopedWfpToken(
   const prod = prodToken?.trim() ?? '';
   if (prev && prod && prev === prod)
     throw new Error('WFP_TOKEN_REUSE_FORBIDDEN');
-  const chosen = environment === 'preview' ? prev : prod;
-  if (!chosen) {
+  const chosen = env === 'preview' ? prev : prod;
+  if (!chosen)
     throw new Error(
-      environment === 'preview'
+      env === 'preview'
         ? 'MISSING_CF_WFP_PREVIEW_TOKEN'
         : 'MISSING_CF_WFP_PROD_TOKEN'
     );
-  }
   return chosen;
 }
-
 export async function deployStorefrontWorkerToWfp(
   input: WfpDeployRequest
 ): Promise<WfpDeployResult> {
@@ -147,11 +145,11 @@ export async function deployStorefrontWorkerToWfp(
       : input.environment === 'production'
         ? 'storefront_worker_prod_deploy'
         : 'storefront_worker_preview_deploy';
-
   const brokerToken =
     input.brokerAuditToken?.trim() ||
     process.env.WFP_BROKER_AUDIT_TOKEN?.trim() ||
     '';
+  const auditAttemptId = crypto.randomUUID();
   const writeAudit = (
     status: 'success' | 'failure',
     errorMessage?: string,
@@ -167,14 +165,15 @@ export async function deployStorefrontWorkerToWfp(
         environment: input.environment,
         namespace,
         buildDigest: verified.buildDigest,
-        ...(status === 'success' ? { merchantSlug: input.merchantSlug } : {}),
+        ...(status === 'success'
+          ? { merchantSlug: input.merchantSlug, auditAttemptId }
+          : {}),
         ...(brokerToken ? { brokerToken } : {}),
         ...extraChanges,
       },
       status,
       ...(errorMessage ? { error_message: errorMessage } : {}),
     });
-
   const failWithAudit = async (
     message: string,
     primaryCode: string,
@@ -206,12 +205,9 @@ export async function deployStorefrontWorkerToWfp(
   );
   form.append(
     'worker.mjs',
-    new Blob([verified.workerCode], {
-      type: 'application/javascript+module',
-    }),
+    new Blob([verified.workerCode], { type: 'application/javascript+module' }),
     'worker.mjs'
   );
-
   const fetchFn = input.fetchImpl ?? fetch;
   const uploadUrl = `https://api.cloudflare.com/client/v4/accounts/${input.accountId}/workers/dispatch/namespaces/${encodeURIComponent(namespace)}/scripts/${encodeURIComponent(scriptName)}`;
   let cfRes: Response;
@@ -228,7 +224,6 @@ export async function deployStorefrontWorkerToWfp(
       'WFP_UPLOAD_AND_AUDIT_FAILED_NETWORK'
     );
   }
-
   if (!cfRes.ok) {
     await cfRes.body?.cancel().catch(() => undefined);
     return failWithAudit(
@@ -256,7 +251,6 @@ export async function deployStorefrontWorkerToWfp(
     buildDigest: verified.buildDigest,
     environment: input.environment,
   };
-
   const cleanupUnactivatedUpload = async (res: WfpDeployResult) => {
     await input.rollbackAfterAuditFailure?.(res).catch(() => undefined);
     await reconcileUnactivatedWfpScript({
@@ -287,8 +281,15 @@ export async function deployStorefrontWorkerToWfp(
       );
     }
   }
-  let auditInsert = await writeAudit('success');
-  if (auditInsert.error) auditInsert = await writeAudit('success');
+  const auditInsert = await insertWorkerAuditIdempotently({
+    insertFn: () => writeAudit('success'),
+    hasCommittedAttempt: () =>
+      probeCommittedWorkerAuditAttempt(
+        input.supabase.from('audit_logs'),
+        input.merchantId,
+        auditAttemptId
+      ),
+  });
   if (auditInsert.error) {
     await cleanupUnactivatedUpload(deployResult);
     throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');

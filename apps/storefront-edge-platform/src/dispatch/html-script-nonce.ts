@@ -1,4 +1,4 @@
-const MAX_HASHABLE_ORIGIN_HTML_BYTES = 2 * 1024 * 1024;
+const MAX_HASHABLE_ORIGIN_HTML_BYTES = 8 * 1024 * 1024;
 const EXTERNAL_SRC_ATTR_RE = /\bsrc\s*=/i;
 const NONCE_OR_HASH_RE =
   /'(?:nonce-[A-Za-z0-9+/=_-]{2,128}|sha(?:256|384|512)-[A-Za-z0-9+/=_-]{20,128})'/;
@@ -77,43 +77,80 @@ export async function extractNextBootstrapInlineScriptHashes(
   const reader = originResponse.body.getReader();
   const chunks: Uint8Array[] = [];
   let total = 0;
-  try {
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-      if (!value) continue;
-      total += value.byteLength;
-      if (total > MAX_HASHABLE_ORIGIN_HTML_BYTES) {
-        await reader.cancel('Origin HTML exceeded hash inspection budget');
-        throw new Error('ORIGIN_HTML_OVERSIZE');
+  let exceededBudget = false;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    if (!value) continue;
+    chunks.push(value);
+    total += value.byteLength;
+    if (total > MAX_HASHABLE_ORIGIN_HTML_BYTES) {
+      exceededBudget = true;
+      break;
+    }
+  }
+  const collectPrefixBootstrapHashes = async (
+    bufs: readonly Uint8Array[],
+    byteLen: number
+  ): Promise<{ merged: Uint8Array<ArrayBuffer>; tokens: string[] }> => {
+    const merged = new Uint8Array(byteLen);
+    let offset = 0;
+    for (const c of bufs) {
+      merged.set(c, offset);
+      offset += c.byteLength;
+    }
+    const html = new TextDecoder().decode(merged);
+    const sha256Set = new Set<string>();
+    const scriptTagMatches = html.matchAll(
+      /<script\b([^>]*)>([\s\S]*?)<\/script>/gi
+    );
+    for (const match of scriptTagMatches) {
+      const attrs = match[1] ?? '';
+      const scriptContent = match[2] ?? '';
+      if (
+        !EXTERNAL_SRC_ATTR_RE.test(attrs) &&
+        isRecognizedNextBootstrapScript(scriptContent)
+      ) {
+        sha256Set.add(await sha256CspToken(scriptContent));
       }
-      chunks.push(value);
     }
-  } finally {
-    reader.releaseLock();
-  }
+    return { merged, tokens: Array.from(sha256Set) };
+  };
 
-  const merged = new Uint8Array(total);
-  let offset = 0;
-  for (const c of chunks) {
-    merged.set(c, offset);
-    offset += c.byteLength;
+  if (exceededBudget) {
+    const { tokens } = await collectPrefixBootstrapHashes(chunks, total);
+    let idx = 0;
+    const passthrough = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        if (idx < chunks.length) {
+          const nextChunk = chunks[idx++];
+          if (nextChunk) controller.enqueue(nextChunk);
+          return;
+        }
+        const { done, value } = await reader.read();
+        if (done) {
+          reader.releaseLock();
+          controller.close();
+        } else if (value) {
+          controller.enqueue(value);
+        }
+      },
+      async cancel(reason) {
+        await reader.cancel(reason).catch(() => undefined);
+        reader.releaseLock();
+      },
+    });
+    return {
+      response: new Response(passthrough, {
+        status: originResponse.status,
+        statusText: originResponse.statusText,
+        headers: originResponse.headers,
+      }),
+      sha256Tokens: tokens,
+    };
   }
-  const html = new TextDecoder().decode(merged);
-  const sha256Set = new Set<string>();
-  const scriptTagMatches = html.matchAll(
-    /<script\b([^>]*)>([\s\S]*?)<\/script>/gi
-  );
-  for (const match of scriptTagMatches) {
-    const attrs = match[1] ?? '';
-    const scriptContent = match[2] ?? '';
-    if (
-      !EXTERNAL_SRC_ATTR_RE.test(attrs) &&
-      isRecognizedNextBootstrapScript(scriptContent)
-    ) {
-      sha256Set.add(await sha256CspToken(scriptContent));
-    }
-  }
+  reader.releaseLock();
+  const { merged, tokens } = await collectPrefixBootstrapHashes(chunks, total);
 
   return {
     response: new Response(merged, {
@@ -121,6 +158,6 @@ export async function extractNextBootstrapInlineScriptHashes(
       statusText: originResponse.statusText,
       headers: originResponse.headers,
     }),
-    sha256Tokens: Array.from(sha256Set),
+    sha256Tokens: tokens,
   };
 }

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { proxyPlatformOriginRequest } from './origin-proxy';
 import type { TenantEdgeDescriptor } from './tenant-routing';
@@ -175,5 +176,59 @@ describe('proxyPlatformOriginRequest', () => {
       referer: 'https://evil-store.mybaci.store/',
       cookie: null,
     });
+  });
+
+  it('serves >2 MiB origin HTML with unsafe-inline CSP as a governed 200 (not 502) while stripping unsafe-inline', async () => {
+    const largeHtml = `<!doctype html><html><body><script>self.__next_f=[]</script>${'A'.repeat(2 * 1024 * 1024 + 4096)}</body></html>`;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(largeHtml, {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-security-policy':
+            "default-src 'self'; script-src 'self' 'unsafe-inline'",
+        },
+      })
+    );
+    const req = new Request('https://orbit-gadgets.mybaci.store/blog/huge');
+    const res = await proxyPlatformOriginRequest(
+      req,
+      new URL(req.url),
+      TENANT,
+      BASE_ENV,
+      "default-src 'none'",
+      false
+    );
+    expect(res.status).toBe(200);
+    const expectedBootstrapHash = `'sha256-${createHash('sha256').update('self.__next_f=[]').digest('base64')}'`;
+    const csp = res.headers.get('content-security-policy') ?? '';
+    expect(csp).toContain(`script-src 'self' ${expectedBootstrapHash};`);
+    expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect((await res.text()).length).toBe(largeHtml.length);
+
+    // >8 MiB streaming threshold also preserves prefix Next.js bootstrap hashes and streams full 200 body
+    const streamHtml = `<!doctype html><html><body><script>self.__next_f=[]</script>${'B'.repeat(8 * 1024 * 1024 + 2048)}</body></html>`;
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(streamHtml, {
+        status: 200,
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'content-security-policy': "script-src 'self' 'unsafe-inline'",
+        },
+      })
+    );
+    const streamRes = await proxyPlatformOriginRequest(
+      req,
+      new URL(req.url),
+      TENANT,
+      BASE_ENV,
+      "default-src 'none'",
+      false
+    );
+    expect(streamRes.status).toBe(200);
+    expect(streamRes.headers.get('content-security-policy') ?? '').toContain(
+      `script-src 'self' ${expectedBootstrapHash};`
+    );
+    expect((await streamRes.text()).length).toBe(streamHtml.length);
   });
 });

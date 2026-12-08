@@ -119,9 +119,9 @@ export async function provisionStorefrontEdgeResources(options: {
     nsName: string,
     meta: { trusted_workers?: boolean } | undefined
   ) => {
-    if (meta?.trusted_workers === true) {
+    if (meta?.trusted_workers !== false) {
       throw new Error(
-        `[WFP_TRUSTED_NAMESPACE_FORBIDDEN] Dispatch namespace "${nsName}" has trusted_workers=true; merchant Workers require untrusted isolation (trusted_workers: false)`
+        `[WFP_TRUSTED_NAMESPACE_FORBIDDEN] Dispatch namespace "${nsName}" must explicitly report trusted_workers=false (received ${String(meta?.trusted_workers)}); merchant Workers require untrusted isolation`
       );
     }
   };
@@ -132,7 +132,15 @@ export async function provisionStorefrontEdgeResources(options: {
   >;
   for (const nsName of BACI_WFP_NAMESPACES) {
     if (existingByName.has(nsName)) {
-      assertUntrustedNamespace(nsName, existingByName.get(nsName));
+      const listMeta = existingByName.get(nsName);
+      const verifiedMeta =
+        typeof listMeta?.trusted_workers === 'boolean'
+          ? listMeta
+          : await cfRequest<{ trusted_workers?: boolean }>(
+              'GET',
+              `/accounts/${accountId}/workers/dispatch/namespaces/${encodeURIComponent(nsName)}`
+            );
+      assertUntrustedNamespace(nsName, verifiedMeta);
       namespaces[nsName] = 'exists';
     } else {
       // Untrusted execution mode isolates Cache API and hides request.cf across tenant Workers.

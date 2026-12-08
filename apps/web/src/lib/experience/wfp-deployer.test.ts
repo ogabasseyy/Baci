@@ -338,6 +338,52 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
     expect(deleteMethods).toEqual(['PUT', 'DELETE']);
 
+    // Ambiguous PostgREST insert error that already committed auditAttemptId is detected via probe without writing a duplicate success row
+    const committedRows: Record<string, unknown>[] = [];
+    let insertCalls = 0;
+    const ambiguousCommitSupabase = {
+      from: () => {
+        const tbl = {
+          insert: async (row: Record<string, unknown>) => {
+            insertCalls++;
+            committedRows.push(row);
+            return {
+              error: { message: 'upstream socket closed after commit' },
+            };
+          },
+          select: () => tbl,
+          eq: () => tbl,
+          contains: (_col: string, needle: Record<string, unknown>) => ({
+            limit: async () => ({
+              data: committedRows.filter(
+                (r) =>
+                  (r.changes as { auditAttemptId?: string })?.auditAttemptId ===
+                  needle.auditAttemptId
+              ),
+              error: null,
+            }),
+          }),
+        };
+        return tbl;
+      },
+    } as never as SupabaseClient;
+    await deployStorefrontWorkerToWfp({
+      accountId: ACCOUNT_ID,
+      environment: 'production',
+      actorUserId: ACTOR_ID,
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      release,
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      supabase: ambiguousCommitSupabase,
+      fetchImpl: (async () =>
+        Response.json({ success: true, result: {} })) as typeof fetch,
+      uploadReleaseAsset: async () => {},
+    });
+    expect(insertCalls).toBe(1);
+    expect(committedRows).toHaveLength(1);
+
     // Rejects HTTP 200 Cloudflare responses with `{ success: false }` before activating R2 descriptors or logging success
     const activationAfterEnvelopeFail = vi.fn(async () => {});
     const beforeEnvelopeAuditCount = auditRows.length;

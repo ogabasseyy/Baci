@@ -39,6 +39,15 @@ describe('provisionStorefrontEdgeResources', () => {
             result: [{ namespace_name: 'baci-storefront-preview' }],
           });
         }
+        if (
+          method === 'GET' &&
+          url.includes('/workers/dispatch/namespaces/baci-storefront-preview')
+        ) {
+          return Response.json({
+            success: true,
+            result: { trusted_workers: false },
+          });
+        }
         if (method === 'POST' && url.endsWith('/workers/dispatch/namespaces')) {
           return Response.json({
             success: true,
@@ -219,6 +228,36 @@ describe('provisionStorefrontEdgeResources', () => {
         fetchImpl: mockFetch as typeof fetch,
       })
     ).rejects.toThrow(/WFP_TRUSTED_NAMESPACE_FORBIDDEN/);
+
+    // Also performs per-namespace GET and fails closed when the list response omits trusted_workers
+    const omittedListFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/r2/buckets/baci-storefront-releases')) {
+        return Response.json({ success: true, result: {} });
+      }
+      if (url.endsWith('/workers/dispatch/namespaces')) {
+        return Response.json({
+          success: true,
+          result: [{ namespace_name: 'baci-storefront-preview' }],
+        });
+      }
+      if (
+        url.includes('/workers/dispatch/namespaces/baci-storefront-preview')
+      ) {
+        return Response.json({
+          success: true,
+          result: { trusted_workers: true },
+        });
+      }
+      return Response.json({ success: false }, { status: 404 });
+    });
+    await expect(
+      provisionStorefrontEdgeResources({
+        accountId: ACCOUNT_ID,
+        apiToken: 'cf-test-token',
+        fetchImpl: omittedListFetch as typeof fetch,
+      })
+    ).rejects.toThrow(/WFP_TRUSTED_NAMESPACE_FORBIDDEN/);
   });
 
   it('scopes wrangler.dispatch.jsonc routes strictly to *.mybaci.store/* and *.baci-preview.com/* without zone-wide */* catch-alls', () => {
@@ -247,8 +286,14 @@ describe('provisionStorefrontEdgeResources', () => {
         return Response.json({
           success: true,
           result: [
-            { namespace_name: 'baci-storefront-preview' },
-            { namespace_name: 'baci-storefront-prod' },
+            {
+              namespace_name: 'baci-storefront-preview',
+              trusted_workers: false,
+            },
+            {
+              namespace_name: 'baci-storefront-prod',
+              trusted_workers: false,
+            },
           ],
         });
       }

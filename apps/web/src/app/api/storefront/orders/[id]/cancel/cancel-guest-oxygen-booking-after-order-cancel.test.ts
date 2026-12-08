@@ -1,10 +1,15 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
+  after: vi.fn(),
   connect: vi.fn(),
   runBackground: vi.fn(),
   loggerWarn: vi.fn(),
   loggerError: vi.fn(),
+}));
+
+vi.mock('next/server', () => ({
+  after: (...args: unknown[]) => mocks.after(...args),
 }));
 
 vi.mock('@/lib/payments/oxygen/runtime-connection', () => ({
@@ -34,7 +39,7 @@ describe('cancelGuestOxygenBookingAfterOrderCancel', () => {
     vi.clearAllMocks();
   });
 
-  it('skips worker construction when the order has no pending Oxygen release', async () => {
+  it('skips scheduling when the order has no pending Oxygen release', async () => {
     const rpc = vi.fn().mockResolvedValue({ data: false, error: null });
 
     const result = await cancelGuestOxygenBookingAfterOrderCancel(
@@ -43,11 +48,12 @@ describe('cancelGuestOxygenBookingAfterOrderCancel', () => {
       TRACKING_TOKEN
     );
 
-    expect(result).toEqual({ attempted: false });
+    expect(result).toEqual({ scheduled: false });
     expect(rpc).toHaveBeenCalledExactlyOnceWith(
       'guest_order_has_pending_oxygen_release',
       { p_order_id: ORDER_ID, p_tracking_token: TRACKING_TOKEN }
     );
+    expect(mocks.after).not.toHaveBeenCalled();
     expect(mocks.connect).not.toHaveBeenCalled();
     expect(mocks.runBackground).not.toHaveBeenCalled();
   });
@@ -63,12 +69,17 @@ describe('cancelGuestOxygenBookingAfterOrderCancel', () => {
       TRACKING_TOKEN
     );
 
-    expect(result).toEqual({ attempted: false });
+    expect(result).toEqual({ scheduled: false });
     expect(mocks.loggerWarn).toHaveBeenCalledTimes(1);
+    expect(mocks.after).not.toHaveBeenCalled();
     expect(mocks.connect).not.toHaveBeenCalled();
   });
 
-  it('runs scoped immediate booking release when a guest Oxygen release is pending', async () => {
+  it('schedules post-response release via after() without blocking caller return', async () => {
+    let scheduledCallback: (() => Promise<void>) | undefined;
+    mocks.after.mockImplementation((cb: () => Promise<void>) => {
+      scheduledCallback = cb;
+    });
     const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
     const worker = { rpc: vi.fn() };
     const provider = { environment: 'production', call: vi.fn() };
@@ -82,14 +93,19 @@ describe('cancelGuestOxygenBookingAfterOrderCancel', () => {
     });
     mocks.runBackground.mockResolvedValue({ completed: 1, failed: 0 });
 
-    const before = Date.now();
     const result = await cancelGuestOxygenBookingAfterOrderCancel(
       { rpc },
       ORDER_ID,
       TRACKING_TOKEN
     );
 
-    expect(result).toEqual({ attempted: true, released: true });
+    expect(result).toEqual({ scheduled: true });
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+    expect(mocks.connect).not.toHaveBeenCalled();
+    expect(mocks.runBackground).not.toHaveBeenCalled();
+
+    const before = Date.now();
+    await scheduledCallback?.();
     expect(mocks.runBackground).toHaveBeenCalledTimes(1);
     const [callArgs] = mocks.runBackground.mock.calls[0];
     expect(callArgs.orderId).toBe(ORDER_ID);
@@ -97,7 +113,10 @@ describe('cancelGuestOxygenBookingAfterOrderCancel', () => {
     expect(callArgs.deadlineMs - before).toBeGreaterThanOrEqual(85_000);
   });
 
-  it('records runtime unavailability without throwing so cancellation remains committed', async () => {
+  it('detaches best-effort release when after() is unavailable outside request scope', async () => {
+    mocks.after.mockImplementation(() => {
+      throw new Error('outside request scope');
+    });
     const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
     mocks.connect.mockReturnValue(null);
 
@@ -107,15 +126,16 @@ describe('cancelGuestOxygenBookingAfterOrderCancel', () => {
       TRACKING_TOKEN
     );
 
-    expect(result).toEqual({
-      attempted: true,
-      released: false,
-      reason: 'runtime_unavailable',
-    });
+    await Promise.resolve();
+    expect(result).toEqual({ scheduled: true });
     expect(mocks.loggerError).toHaveBeenCalledTimes(1);
   });
 
-  it('captures worker exceptions and leaves the durable queue armed', async () => {
+  it('logs worker exceptions inside the scheduled release without rejecting', async () => {
+    let scheduledCallback: (() => Promise<void>) | undefined;
+    mocks.after.mockImplementation((cb: () => Promise<void>) => {
+      scheduledCallback = cb;
+    });
     const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
     mocks.connect.mockReturnValue({
       worker: vi.fn().mockRejectedValue(new Error('worker boom')),
@@ -129,12 +149,9 @@ describe('cancelGuestOxygenBookingAfterOrderCancel', () => {
       ORDER_ID,
       TRACKING_TOKEN
     );
+    expect(result).toEqual({ scheduled: true });
 
-    expect(result).toEqual({
-      attempted: true,
-      released: false,
-      reason: 'release_failed',
-    });
+    await expect(scheduledCallback?.()).resolves.toBeUndefined();
     expect(mocks.loggerError).toHaveBeenCalledTimes(1);
   });
 });

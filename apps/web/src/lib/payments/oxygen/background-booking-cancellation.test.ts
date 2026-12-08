@@ -180,4 +180,67 @@ describe('runOxygenBookingCancellationBackground', () => {
     );
     expect(call).not.toHaveBeenCalled();
   });
+
+  it('aborts a hanging provider call when the deadline expires and stops further claims', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-08T12:00:00Z'));
+      const rpc = vi
+        .fn()
+        .mockResolvedValueOnce(
+          result({
+            workflowId,
+            orderId,
+            commandId,
+            version: 4,
+            status: 'queued',
+          })
+        )
+        .mockResolvedValueOnce(result({ context }))
+        .mockResolvedValueOnce(result({ recorded: true }))
+        .mockResolvedValueOnce(result({ recorded: true }))
+        .mockResolvedValueOnce(result(null));
+
+      const call = vi.fn().mockImplementation(
+        () =>
+          new Promise(() => {
+            // Simulate a stalled upstream request that never settles on its own.
+          })
+      );
+
+      const pendingSummary = runOxygenBookingCancellationBackground({
+        worker: { rpc },
+        provider: { call },
+        partner: 'partner',
+        environment: 'staging',
+        hosts: new Set(),
+        deadlineMs: Date.now() + 50_000,
+      });
+
+      await vi.advanceTimersByTimeAsync(50_001);
+      const summary = await pendingSummary;
+
+      expect(summary).toEqual({ completed: 0, failed: 1 });
+      expect(rpc).toHaveBeenCalledWith(
+        'oxygen_booking_cancellation_background',
+        expect.objectContaining({
+          p_operation: 'finish',
+          p_payload: expect.objectContaining({
+            workflowId,
+            outcome: 'failed',
+            reconciliationRequired: false,
+            error: 'Oxygen booking cancellation deadline exceeded',
+          }),
+        })
+      );
+      const claimCalls = rpc.mock.calls.filter(
+        ([fn, args]) =>
+          fn === 'oxygen_booking_cancellation_background' &&
+          args?.p_operation === 'claim'
+      );
+      expect(claimCalls).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

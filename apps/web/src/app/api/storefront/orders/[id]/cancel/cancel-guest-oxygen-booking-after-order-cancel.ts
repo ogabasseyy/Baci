@@ -1,22 +1,53 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { after } from 'next/server';
 import { logger } from '@/lib/logger';
 import { runOxygenBookingCancellationBackground } from '@/lib/payments/oxygen/background-booking-cancellation';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
 
 export type GuestPostCancelOxygenResult =
-  | { attempted: false }
-  | {
-      attempted: true;
-      released: boolean;
-      reason?: 'runtime_unavailable' | 'release_failed';
-    };
+  | { scheduled: false }
+  | { scheduled: true };
+
+async function runScopedGuestBookingRelease(orderId: string): Promise<void> {
+  const connection = connectOxygenRuntime();
+  if (!connection) {
+    logger.error({
+      message:
+        'Oxygen runtime unavailable after guest order cancellation; booked loan remains queued for reconciliation',
+      orderId,
+    });
+    return;
+  }
+
+  try {
+    const worker = await connection.worker();
+    await runOxygenBookingCancellationBackground({
+      worker,
+      provider: connection.provider,
+      partner: connection.partnerReference,
+      environment: connection.environment ?? connection.provider.environment,
+      hosts: connection.hosts,
+      // runOxygenBookingCancellationBackground requires >= 45s budget headroom.
+      deadlineMs: Date.now() + 90_000,
+      orderId,
+    });
+  } catch (error) {
+    logger.error({
+      message:
+        'Post-response Oxygen booking release failed after guest order cancellation; durable queue remains armed',
+      orderId,
+      error,
+    });
+  }
+}
 
 /**
- * Releases an unpaid active guest Oxygen loan booking (`booked` /
- * `approval_required`) right after `cancel_storefront_order_as_guest` commits.
- * A token-gated anon probe confirms a pending booking cancellation job exists
- * before invoking the restricted Oxygen worker runtime scoped to that order;
- * transient errors keep the committed queue row armed for background drain.
+ * Confirms via a token-gated anon SQL probe whether a cancelled guest Oxygen
+ * order has a pending `booking_cancellation_jobs` row, then schedules the
+ * scoped worker release via Next.js `after()` so the HTTP response returns
+ * immediately once Postgres commits the cancellation. If `after()` is
+ * unavailable outside a request scope, dispatches best-effort asynchronously
+ * while the durable queue row remains armed for background drain.
  */
 export async function cancelGuestOxygenBookingAfterOrderCancel(
   supabase: Pick<SupabaseClient, 'rpc'>,
@@ -38,56 +69,18 @@ export async function cancelGuestOxygenBookingAfterOrderCancel(
       orderId,
       error: probeError,
     });
-    return { attempted: false };
+    return { scheduled: false };
   }
 
   if (hasPendingRelease !== true) {
-    return { attempted: false };
-  }
-
-  const connection = connectOxygenRuntime();
-  if (!connection) {
-    logger.error({
-      message:
-        'Oxygen runtime unavailable after guest order cancellation; booked loan remains queued for reconciliation',
-      orderId,
-    });
-    return {
-      attempted: true,
-      released: false,
-      reason: 'runtime_unavailable',
-    };
+    return { scheduled: false };
   }
 
   try {
-    const worker = await connection.worker();
-    const result = await runOxygenBookingCancellationBackground({
-      worker,
-      provider: connection.provider,
-      partner: connection.partnerReference,
-      environment: connection.environment ?? connection.provider.environment,
-      hosts: connection.hosts,
-      // runOxygenBookingCancellationBackground requires >= 45s budget headroom.
-      deadlineMs: Date.now() + 90_000,
-      orderId,
-    });
-    const released = result.completed > 0 && result.failed === 0;
-    return {
-      attempted: true,
-      released,
-      ...(released ? {} : { reason: 'release_failed' as const }),
-    };
-  } catch (error) {
-    logger.error({
-      message:
-        'Immediate Oxygen booking release failed after guest order cancellation; durable queue remains armed',
-      orderId,
-      error,
-    });
-    return {
-      attempted: true,
-      released: false,
-      reason: 'release_failed',
-    };
+    after(() => runScopedGuestBookingRelease(orderId));
+  } catch {
+    void runScopedGuestBookingRelease(orderId);
   }
+
+  return { scheduled: true };
 }

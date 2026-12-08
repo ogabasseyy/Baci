@@ -28,7 +28,10 @@ vi.mock('@/lib/payments/oxygen/supported-bank-cache', () => ({
 }));
 vi.mock('@/lib/redis', () => ({ getRedis: mocks.getRedis }));
 
-import { OXYGEN_CALLBACK_DURATION_MS } from '@/lib/payments/oxygen/reconciliation-budget';
+import {
+  OXYGEN_CALLBACK_DURATION_MS,
+  OXYGEN_CALLBACK_MIN_REMAINING_MS,
+} from '@/lib/payments/oxygen/reconciliation-budget';
 import { GET, maxDuration } from './route';
 
 const request = (authorization?: string) =>
@@ -128,7 +131,7 @@ describe('Oxygen callback reconciliation cron', () => {
       reconcileOptions,
     ] = mocks.reconcile.mock.calls[0];
     expect(reconcileOptions.deadlineMs - bookingCancelOptions.deadlineMs).toBe(
-      180_000
+      OXYGEN_CALLBACK_MIN_REMAINING_MS + 10_000
     );
     expect([
       actualWorker,
@@ -223,5 +226,45 @@ describe('Oxygen callback reconciliation cron', () => {
       error: 'Callback backlog requires attention',
       code: 'oxygen_callback_backlog',
     });
+  });
+
+  it('keeps callback reconciliation runnable within its budget even when booking cancellation consumes its full reserved slice', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-12-08T12:00:00Z'));
+      const worker = {
+        rpc: vi.fn().mockResolvedValue({
+          error: null,
+          data: { pendingCount: 1, capped: false, oldestAgeSeconds: 10 },
+        }),
+      };
+      mocks.connect.mockReturnValue({
+        worker: vi.fn().mockResolvedValue(worker),
+        provider: { environment: 'production' },
+        hosts: new Set(['example.test']),
+        partnerReference: 'partner',
+        reconcilePaymentCallback: vi.fn(),
+      });
+      mocks.bookingCancel.mockImplementationOnce(
+        async ({ deadlineMs }: { deadlineMs: number }) => {
+          const delay = Math.max(0, deadlineMs - Date.now());
+          await new Promise((resolve) => setTimeout(resolve, delay));
+          return { completed: 0, failed: 1 };
+        }
+      );
+
+      const pendingResponse = GET(request('Bearer secret'));
+      await vi.advanceTimersByTimeAsync(55_000);
+      const response = await pendingResponse;
+
+      expect(response.status).toBe(200);
+      expect(mocks.reconcile).toHaveBeenCalledTimes(1);
+      const reconcileOptions = mocks.reconcile.mock.calls[0][6];
+      expect(reconcileOptions.deadlineMs - Date.now()).toBeGreaterThanOrEqual(
+        OXYGEN_CALLBACK_MIN_REMAINING_MS
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

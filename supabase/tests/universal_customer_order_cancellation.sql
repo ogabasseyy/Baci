@@ -829,4 +829,42 @@ BEGIN
 END $$;
 RESET ROLE;
 
+-- 7. Disbursed / completed non-Oxygen BNPL orders (credit_direct, credpal, klump)
+--    must block customer self-cancellation until a lender cancellation is wired.
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+INSERT INTO public.orders(id, merchant_id, customer_id, customer_email, order_number, total, amount_paid, currency, payment_status, payment_method, shipping_status, tracking_token)
+VALUES
+  ('c1000000-0000-4000-8000-000000000118','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-CD-PAID',100000,100000,'NGN','paid','credit_direct','pending','uc-tok-118'),
+  ('c1000000-0000-4000-8000-000000000119','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-CREDPAL-TX',100000,0,'NGN','pending','credpal','pending','uc-tok-119'),
+  ('c1000000-0000-4000-8000-000000000120','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-KLUMP-PARTIAL',100000,25000,'NGN','partially_paid','klump','pending','uc-tok-120');
+
+INSERT INTO public.transactions(order_id, merchant_id, transaction_type, amount, currency, gateway, gateway_reference, status)
+VALUES
+  ('c1000000-0000-4000-8000-000000000118','c1000000-0000-4000-8000-000000000011','payment',100000,'NGN','credit_direct','ref-uc-118','completed'),
+  ('c1000000-0000-4000-8000-000000000119','c1000000-0000-4000-8000-000000000011','payment',100000,'NGN','credpal','ref-uc-119','completed');
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
+DO $$
+DECLARE
+  v_id uuid;
+BEGIN
+  FOREACH v_id IN ARRAY ARRAY[
+    'c1000000-0000-4000-8000-000000000118'::uuid,
+    'c1000000-0000-4000-8000-000000000119'::uuid,
+    'c1000000-0000-4000-8000-000000000120'::uuid
+  ] LOOP
+    IF public.customer_order_can_cancel(v_id) THEN
+      RAISE EXCEPTION 'Disbursed/funded BNPL order % must NOT report cancellable', v_id;
+    END IF;
+    BEGIN
+      PERFORM public.cancel_order_as_customer(v_id, 'Should fail');
+      RAISE EXCEPTION 'Disbursed/funded BNPL order % should have rejected cancellation', v_id;
+    EXCEPTION WHEN OTHERS THEN
+      IF SQLERRM <> 'order_not_cancellable' THEN RAISE; END IF;
+    END;
+  END LOOP;
+END $$;
+RESET ROLE;
+
 ROLLBACK;

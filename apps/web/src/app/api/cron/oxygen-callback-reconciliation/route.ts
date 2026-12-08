@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { runOxygenBookingCancellationBackground } from '@/lib/payments/oxygen/background-booking-cancellation';
+import { OXYGEN_CALLBACK_MIN_REMAINING_MS } from '@/lib/payments/oxygen/reconciliation-budget';
 import { readOxygenCallbackBacklog } from '@/lib/payments/oxygen/runtime-callback-backlog';
 import { readOxygenRuntimeConfiguration } from '@/lib/payments/oxygen/runtime-configuration';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
@@ -16,6 +17,8 @@ import { getRedis } from '@/lib/redis';
 export const maxDuration = 300;
 const headers = { 'Cache-Control': 'no-store' };
 const BACKLOG_ALERT_AGE_SECONDS = 15 * 60;
+const BOOKING_CANCELLATION_CALLBACK_RESERVE_MS =
+  OXYGEN_CALLBACK_MIN_REMAINING_MS + 10_000;
 const REFRESH_BANKS_TASK = 'refresh-banks';
 const ENSURE_BANKS_TASK = 'ensure-banks';
 const BANK_RECOVERY_LOCK_SECONDS = maxDuration + 30;
@@ -132,7 +135,9 @@ export async function GET(request: Request) {
           environment:
             connection.environment ?? connection.provider?.environment,
           hosts: connection.hosts,
-          deadlineMs: callbacksEnabled ? deadlineMs - 180_000 : deadlineMs,
+          deadlineMs: callbacksEnabled
+            ? deadlineMs - BOOKING_CANCELLATION_CALLBACK_RESERVE_MS
+            : deadlineMs,
         });
       } catch {
         bookingCancellationFailed = true;

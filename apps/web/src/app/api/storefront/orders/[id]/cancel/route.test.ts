@@ -6,6 +6,15 @@ const mockRpc = vi.fn();
 const mockCreateAnonClient = vi.fn();
 const mockConnectOxygenRuntime = vi.fn();
 const mockRunOxygenBookingCancellationBackground = vi.fn();
+const mockAfter = vi.fn();
+
+vi.mock('next/server', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('next/server')>();
+  return {
+    ...actual,
+    after: (...args: unknown[]) => mockAfter(...args),
+  };
+});
 
 vi.mock('@/lib/rate-limit', () => ({
   checkRateLimit: (...args: unknown[]) => mockCheckRateLimit(...args),
@@ -146,7 +155,11 @@ describe('POST /api/storefront/orders/[id]/cancel', () => {
     expect(mockCreateAnonClient).toHaveBeenCalledTimes(1);
   });
 
-  it('triggers immediate scoped Oxygen booking release after guest cancellation commits', async () => {
+  it('schedules immediate scoped Oxygen booking release via after() without blocking the committed cancel response', async () => {
+    let postResponseRelease: (() => Promise<void>) | undefined;
+    mockAfter.mockImplementation((cb: () => Promise<void>) => {
+      postResponseRelease = cb;
+    });
     const worker = { rpc: vi.fn() };
     const provider = { environment: 'production', call: vi.fn() };
     const hosts = new Set(['store.example']);
@@ -171,6 +184,10 @@ describe('POST /api/storefront/orders/[id]/cancel', () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, cancelled: true });
+    expect(mockAfter).toHaveBeenCalledTimes(1);
+    expect(mockConnectOxygenRuntime).not.toHaveBeenCalled();
+
+    await postResponseRelease?.();
     expect(mockConnectOxygenRuntime).toHaveBeenCalledTimes(1);
     expect(mockRunOxygenBookingCancellationBackground).toHaveBeenCalledWith(
       expect.objectContaining({

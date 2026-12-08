@@ -531,6 +531,35 @@ AS $$
               )
           )
         )
+        -- Non-Oxygen BNPL lenders (credit_direct, credpal, klump) have no
+        -- automated loan-cancellation release API. Allow self-service
+        -- cancellation while the checkout is still unpaid/pending with zero
+        -- captured payments, but fail closed once financed/disbursed so a
+        -- borrower cannot orphan a live lender obligation.
+        AND (
+          COALESCE(pg_catalog.lower(pg_catalog.btrim(o.payment_method::text)), '')
+            NOT IN ('credit_direct', 'credpal', 'klump')
+          OR (
+            COALESCE(pg_catalog.lower(pg_catalog.btrim(o.payment_status::text)), 'unpaid')
+              IN ('unpaid', 'pending')
+            AND COALESCE(o.amount_paid, 0) <= 0
+            AND NOT EXISTS (
+              SELECT 1
+              FROM public.transactions bnpl_tx
+              WHERE bnpl_tx.order_id = o.id
+                AND bnpl_tx.merchant_id = o.merchant_id
+                AND bnpl_tx.transaction_type = 'payment'
+                AND bnpl_tx.status IN ('completed', 'refund_pending', 'refunded')
+            )
+            AND NOT EXISTS (
+              SELECT 1
+              FROM public.reconciliation_review rr
+              WHERE rr.order_id = o.id
+                AND rr.issue_type = 'credit_direct_confirmation_missing'
+                AND rr.resolved_at IS NULL
+            )
+          )
+        )
       FROM public.orders o
       WHERE o.id = p_order_id
     ),

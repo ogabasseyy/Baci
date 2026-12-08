@@ -51,6 +51,45 @@ async function queueRpc(
   return data;
 }
 
+async function callWithDeadline(
+  source: OxygenProvider,
+  operation: Parameters<OxygenProvider['call']>[0],
+  input: Parameters<OxygenProvider['call']>[1],
+  deadlineMs: number
+): Promise<unknown> {
+  const remainingMs = deadlineMs - Date.now();
+  if (remainingMs <= 0) {
+    throw new Error('Oxygen booking cancellation deadline exceeded');
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error('Oxygen booking cancellation deadline exceeded'));
+    }, remainingMs);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([source.call(operation, input), timeoutPromise]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+function withDeadlineProvider(
+  source: OxygenProvider,
+  deadlineMs: number
+): OxygenProvider {
+  return {
+    environment: source.environment,
+    ...(source.responseMetadata
+      ? { responseMetadata: () => source.responseMetadata?.() }
+      : {}),
+    call(operation, input) {
+      return callWithDeadline(source, operation, input, deadlineMs);
+    },
+  };
+}
+
 async function releaseBooking(
   options: Options,
   item: z.infer<typeof claimSchema>
@@ -67,8 +106,10 @@ async function releaseBooking(
   ) {
     throw new Error('Oxygen booking cancellation binding mismatch');
   }
+  const scopedProvider =
+    provider.forCommand?.(worker, workflowId, commandId) ?? provider;
   const execution = trackOxygenExecution(
-    provider.forCommand?.(worker, workflowId, commandId) ?? provider
+    withDeadlineProvider(scopedProvider, options.deadlineMs)
   );
   const startedAt = Date.now();
   let result: Awaited<ReturnType<typeof executeOxygenAction>>;

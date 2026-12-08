@@ -1,12 +1,7 @@
 'use client';
 
-import {
-  Component,
-  createRef,
-  type ErrorInfo,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-} from 'react';
+import { Component, createRef, type ErrorInfo, type ReactNode } from 'react';
+import { CheckoutModalRecoveryTrap } from './checkout/components/CheckoutModalRecoveryTrap';
 
 interface SwapTradeInModalBoundaryProps {
   children: ReactNode;
@@ -59,45 +54,6 @@ export class SwapTradeInModalBoundary extends Component<
     }
   }
 
-  private handleDialogKeyDown = (
-    event: ReactKeyboardEvent<HTMLDivElement>
-  ): void => {
-    if (event.key === 'Escape') {
-      event.preventDefault();
-      this.handleClose();
-      return;
-    }
-
-    if (event.key !== 'Tab' || !this.dialogRef.current) {
-      return;
-    }
-
-    const focusables = Array.from(
-      this.dialogRef.current.querySelectorAll<HTMLElement>(
-        'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
-      )
-    );
-    if (focusables.length === 0) {
-      event.preventDefault();
-      return;
-    }
-
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    if (document.activeElement === this.dialogRef.current) {
-      event.preventDefault();
-      (event.shiftKey ? last : first).focus();
-      return;
-    }
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
-  };
-
   private handleRetry = (): void => {
     this.setState({ hasError: false });
     this.props.onRetry();
@@ -128,7 +84,6 @@ export class SwapTradeInModalBoundary extends Component<
         role="dialog"
         aria-modal="true"
         aria-label="Trade-in estimator error"
-        onKeyDown={this.handleDialogKeyDown}
         style={{
           position: 'fixed',
           inset: 0,
@@ -140,9 +95,11 @@ export class SwapTradeInModalBoundary extends Component<
           background: 'rgba(20, 15, 13, 0.48)',
         }}
       >
+        <CheckoutModalRecoveryTrap
+          containerRef={this.dialogRef}
+          onDismiss={this.handleClose}
+        />
         <div
-          role="alert"
-          aria-live="assertive"
           style={{
             maxWidth: '24rem',
             width: '100%',

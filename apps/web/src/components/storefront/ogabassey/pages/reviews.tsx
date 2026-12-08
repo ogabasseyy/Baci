@@ -277,9 +277,9 @@ export function OgabasseyV2Reviews() {
                     />
                   </div>
                   <div className="flex-1">
-                    <h3 className="font-bold text-store-background-text text-sm mb-1">
+                    <h2 className="font-bold text-store-background-text text-sm mb-1">
                       {item.name}
-                    </h3>
+                    </h2>
                     <p className="text-xs text-store-background-text/75">
                       Purchased on{' '}
                       {new Date(item.orderDate).toLocaleDateString()}
@@ -322,9 +322,9 @@ export function OgabasseyV2Reviews() {
                     </div>
                     <div className="flex-1">
                       <div className="flex flex-wrap justify-between gap-x-3">
-                        <h3 className="font-bold text-store-background-text text-sm">
+                        <h2 className="font-bold text-store-background-text text-sm">
                           {review.products?.name || 'Product Name'}
-                        </h3>
+                        </h2>
                         <span className="text-xs text-store-background-text/75">
                           {new Date(review.created_at).toLocaleDateString()}
                         </span>

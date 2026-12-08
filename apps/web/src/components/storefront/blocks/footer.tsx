@@ -58,7 +58,7 @@ export function Footer({
         <div className="grid grid-cols-1 md:grid-cols-4 gap-12 mb-12">
           {/* Brand Section */}
           <div className="col-span-1 md:col-span-1">
-            <h3 className="text-2xl font-bold mb-6">{businessName}</h3>
+            <h2 className="text-2xl font-bold mb-6">{businessName}</h2>
             <p className="text-neutral-400 text-sm leading-relaxed">
               Premium quality products curated with care. We believe in style,
               sustainability, and customer satisfaction.
@@ -68,7 +68,7 @@ export function Footer({
           {/* Quick Links */}
           {showQuickLinks && (
             <div>
-              <h4 className="font-semibold mb-6 text-lg">Shop</h4>
+              <h3 className="font-semibold mb-6 text-lg">Shop</h3>
               <ul className="space-y-3 text-neutral-400 text-sm">
                 <li>
                   <Link
@@ -94,7 +94,7 @@ export function Footer({
 
           {/* Support Links (Static for now, could be dynamic) */}
           <div>
-            <h4 className="font-semibold mb-6 text-lg">Support</h4>
+            <h3 className="font-semibold mb-6 text-lg">Support</h3>
             <ul className="space-y-3 text-neutral-400 text-sm">
               <li>
                 <Link href="#" className="hover:text-white transition-colors">
@@ -116,7 +116,7 @@ export function Footer({
 
           {/* Social & Newsletter */}
           <div>
-            <h4 className="font-semibold mb-6 text-lg">Stay Connected</h4>
+            <h3 className="font-semibold mb-6 text-lg">Stay Connected</h3>
             <div className="flex gap-4 mb-6">
               {Object.entries(socialLinks).map(([platform, url]) => {
                 const Icon = socialIcons[platform];

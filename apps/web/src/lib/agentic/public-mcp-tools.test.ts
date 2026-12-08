@@ -663,4 +663,52 @@ describe('executePublicStorefrontMcpTool', () => {
       ['open_box', 'refurbished'],
     ]);
   });
+
+  it('emits truncated and scanned_candidates when a category-filtered scan hits the 200-candidate cap even if limit is filled', async () => {
+    mockSearchStorefrontProducts
+      .mockResolvedValueOnce({
+        count: 500,
+        didYouMean: null,
+        productIds: Array.from({ length: 100 }, (_, i) => `p1-${i}`),
+        query: 'apple',
+      })
+      .mockResolvedValueOnce({
+        count: 500,
+        didYouMean: null,
+        productIds: Array.from({ length: 100 }, (_, i) => `p2-${i}`),
+        query: 'apple',
+      });
+
+    const supabase = createMockSupabase({
+      productsByIds: (ids) =>
+        ids.map((id) => ({
+          id,
+          name: `Apple ${id}`,
+          slug: id,
+          category: id === 'p2-0' ? 'Laptops' : 'Accessories',
+          price: 100_000,
+          categories:
+            id === 'p2-0'
+              ? { id: 'c-lap', name: 'Laptops', slug: 'laptops' }
+              : { id: 'c-acc', name: 'Accessories', slug: 'accessories' },
+          product_categories: [],
+        })),
+    });
+
+    const outcome = await executePublicStorefrontMcpTool({
+      args: { query: 'apple', category: 'laptops', limit: 1 },
+      baseUrl: 'https://acme.example',
+      merchant: sampleMerchant,
+      supabase,
+      toolName: 'search_products',
+    });
+
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.result.payload).toMatchObject({
+      count: 1,
+      truncated: true,
+      scanned_candidates: 200,
+    });
+  });
 });

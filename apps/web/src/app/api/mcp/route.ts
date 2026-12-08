@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import {
   acceptsMcpStreamableHttp,
   buildMcpResponseHeaders,
+  isSupportedMcpProtocolVersion,
   MCP_ALLOWED_METHODS,
   mcpJsonRpcError,
   mcpJsonRpcResult,
@@ -91,6 +92,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const { id, method, params } = parsedRequest.data;
   const isNotification = method.startsWith('notifications/');
+  let responseHeaders = baseHeaders;
   if (method !== 'initialize') {
     const protocolHeader = validateMcpProtocolHeader(request);
     if (!protocolHeader.ok) {
@@ -105,6 +107,10 @@ export async function POST(request: Request): Promise<NextResponse> {
         baseHeaders
       );
     }
+    responseHeaders = buildMcpResponseHeaders({
+      allowedOrigin: access.allowedOrigin,
+      protocolVersion: protocolHeader.protocolVersion,
+    });
   }
 
   if (isNotification) {
@@ -114,10 +120,10 @@ export async function POST(request: Request): Promise<NextResponse> {
         -32600,
         'Invalid Request: notifications must not include an id',
         400,
-        baseHeaders
+        responseHeaders
       );
     }
-    return new NextResponse(null, { status: 202, headers: baseHeaders });
+    return new NextResponse(null, { status: 202, headers: responseHeaders });
   }
 
   if (id === undefined) {
@@ -126,7 +132,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       -32600,
       'Invalid Request: request id is required for non-notification methods',
       400,
-      baseHeaders
+      responseHeaders
     );
   }
 
@@ -147,10 +153,19 @@ export async function POST(request: Request): Promise<NextResponse> {
         baseHeaders
       );
     }
+    const negotiatedVersion = isSupportedMcpProtocolVersion(
+      parsedInit.data.protocolVersion
+    )
+      ? parsedInit.data.protocolVersion
+      : PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION;
+    const initHeaders = buildMcpResponseHeaders({
+      allowedOrigin: access.allowedOrigin,
+      protocolVersion: negotiatedVersion,
+    });
     return mcpJsonRpcResult(
       id,
       {
-        protocolVersion: PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
+        protocolVersion: negotiatedVersion,
         capabilities: { tools: { listChanged: false } },
         serverInfo: {
           name: `${merchant.slug}-store`,
@@ -159,19 +174,19 @@ export async function POST(request: Request): Promise<NextResponse> {
         },
         instructions: `Read-only public catalog, category, and policy tools for ${storeName} (${baseUrl}).`,
       },
-      baseHeaders
+      initHeaders
     );
   }
 
   if (method === 'ping') {
-    return mcpJsonRpcResult(id, {}, baseHeaders);
+    return mcpJsonRpcResult(id, {}, responseHeaders);
   }
 
   if (method === 'tools/list') {
     return mcpJsonRpcResult(
       id,
       { tools: PUBLIC_STOREFRONT_MCP_TOOLS },
-      baseHeaders
+      responseHeaders
     );
   }
 
@@ -183,7 +198,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         -32602,
         'Invalid params: unsupported tool name or malformed arguments',
         200,
-        baseHeaders
+        responseHeaders
       );
     }
 
@@ -202,11 +217,11 @@ export async function POST(request: Request): Promise<NextResponse> {
         -32603,
         'Internal error while executing MCP tool',
         500,
-        baseHeaders
+        responseHeaders
       );
     }
     if (!outcome.ok) {
-      return mcpJsonRpcError(id, -32602, outcome.error, 200, baseHeaders);
+      return mcpJsonRpcError(id, -32602, outcome.error, 200, responseHeaders);
     }
 
     return mcpJsonRpcResult(
@@ -218,7 +233,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         structuredContent: outcome.result.payload,
         ...(outcome.result.isError ? { isError: true } : {}),
       },
-      baseHeaders
+      responseHeaders
     );
   }
 
@@ -227,6 +242,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     -32601,
     `Method not found: ${method}`,
     200,
-    baseHeaders
+    responseHeaders
   );
 }

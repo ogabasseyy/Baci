@@ -267,6 +267,16 @@ describe('storefront composed heading hierarchy', () => {
           index: match.index ?? 0,
         })
       );
+      if (
+        file.endsWith('/page.tsx') &&
+        headings.length > 0 &&
+        headings[0].level > 1
+      ) {
+        const line = stripped.slice(0, headings[0].index).split('\n').length;
+        violations.push(
+          `${relative(webSrcRoot, file)}:${line} starts at h${headings[0].level} without preceding h1`
+        );
+      }
       for (let i = 1; i < headings.length; i += 1) {
         if (headings[i].level > headings[i - 1].level + 1) {
           const line = stripped.slice(0, headings[i].index).split('\n').length;

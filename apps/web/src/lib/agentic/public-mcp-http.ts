@@ -6,9 +6,10 @@ import type { CachedMerchant } from '@/lib/cached-data';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 import type { PublicMcpJsonRpcId } from '@/schemas/public-mcp-request';
 
-export const PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION = '2025-06-18';
+export const PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION = '2025-11-25';
 export const SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS = [
   PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
+  '2025-06-18',
 ] as const;
 
 const SUPPORTED_PROTOCOL_SET = new Set<string>(
@@ -105,10 +106,10 @@ export const MCP_MISSING_HEADER_ASSUMED_PROTOCOL_VERSION = '2025-03-26';
 
 /**
  * Validates `MCP-Protocol-Version` on non-`initialize` Streamable HTTP requests.
- * Per the MCP 2025-06-18 transport spec, a stateless server with no session
+ * Per the MCP Streamable HTTP transport spec, a stateless server with no session
  * state assumes `2025-03-26` when the header is omitted; because this endpoint
- * only supports `2025-06-18`, both omitted headers (assumed `2025-03-26`) and
- * other unsupported values are rejected with HTTP 400.
+ * supports `2025-11-25` and `2025-06-18`, both omitted headers (assumed
+ * `2025-03-26`) and other unsupported values are rejected with HTTP 400.
  */
 export function validateMcpProtocolHeader(
   request: Request

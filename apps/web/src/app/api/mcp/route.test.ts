@@ -73,8 +73,11 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     );
   });
 
-  it('pins supported protocol versions strictly to 2025-06-18 and negotiates initialize to 2025-06-18', async () => {
-    expect(SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS).toEqual(['2025-06-18']);
+  it('supports 2025-11-25 and 2025-06-18 and negotiates initialize cleanly', async () => {
+    expect(SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS).toEqual([
+      '2025-11-25',
+      '2025-06-18',
+    ]);
 
     const response = await POST(
       createMcpRequest('acme.example', {
@@ -90,7 +93,7 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(response.headers.get('mcp-protocol-version')).toBe('2025-06-18');
+    expect(response.headers.get('mcp-protocol-version')).toBe('2025-11-25');
     expect(response.headers.get('ratelimit-limit')).toBe('60');
     expect(response.headers.get('ratelimit-policy')).toBe('60;w=60');
     expect(response.headers.get('access-control-allow-origin')).toBeNull();
@@ -98,7 +101,7 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
       jsonrpc: '2.0',
       id: 1,
       result: {
-        protocolVersion: '2025-06-18',
+        protocolVersion: '2025-11-25',
         capabilities: { tools: { listChanged: false } },
         serverInfo: {
           name: 'acme-store',
@@ -107,6 +110,23 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
         },
       },
     });
+
+    const v20250618Res = await POST(
+      createMcpRequest('acme.example', {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'initialize',
+        params: {
+          protocolVersion: '2025-06-18',
+          clientInfo: { name: 'v0618-client', version: '1.0' },
+        },
+      })
+    );
+    expect(v20250618Res.status).toBe(200);
+    expect(v20250618Res.headers.get('mcp-protocol-version')).toBe('2025-06-18');
+    expect((await v20250618Res.json()).result.protocolVersion).toBe(
+      '2025-06-18'
+    );
   });
 
   it('enforces Origin (403), Accept (406), and non-initialize MCP-Protocol-Version (400) per Streamable HTTP 2025-06-18', async () => {

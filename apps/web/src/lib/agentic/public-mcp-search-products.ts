@@ -144,7 +144,6 @@ async function searchWithQuery(
 
   const truncated = Boolean(
     categoryFilter &&
-      matchedRows.length < args.limit &&
       Number.isFinite(total) &&
       total > offset &&
       offset >= MAX_RANKED_SEARCH_CANDIDATES

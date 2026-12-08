@@ -62,7 +62,7 @@ describe('GET /.well-known/mcp.json', () => {
       $schema:
         'https://static.modelcontextprotocol.io/schemas/mcp-server-card/v1.json',
       version: '1.0',
-      protocolVersion: '2025-06-18',
+      protocolVersion: '2025-11-25',
       serverInfo: {
         name: 'ogabassey-store',
         title: 'Ogabassey MCP Server',

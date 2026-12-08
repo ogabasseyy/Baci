@@ -12,6 +12,7 @@ SELECT pg_catalog.set_config('request.jwt.claims', '{"role":"service_role"}', tr
 INSERT INTO auth.users(id, instance_id, aud, role, email, encrypted_password, email_confirmed_at, created_at, updated_at, raw_app_meta_data, raw_user_meta_data)
 VALUES
   ('a1b20000-0000-4000-8000-000000000001', '00000000-0000-4000-8000-000000000000', 'authenticated', 'authenticated', 'phase2-owner@example.test', 'test', now(), now(), now(), '{}', '{}'),
+  ('a1b20000-0000-4000-8000-000000000008', '00000000-0000-4000-8000-000000000000', 'authenticated', 'authenticated', 'phase2-staff@example.test', 'test', now(), now(), now(), '{}', '{}'),
   ('a1b20000-0000-4000-8000-000000000009', '00000000-0000-4000-8000-000000000000', 'authenticated', 'authenticated', 'phase2-other@example.test', 'test', now(), now(), now(), '{}', '{}')
 ON CONFLICT (id) DO NOTHING;
 
@@ -19,11 +20,17 @@ INSERT INTO public.merchants(id, user_id, email, business_name, slug)
 VALUES ('a1b20000-0000-4000-8000-000000000002', 'a1b20000-0000-4000-8000-000000000001', 'phase2-merchant@example.test', 'Phase 2 Gateway Store', 'phase2-gateway-store')
 ON CONFLICT (id) DO NOTHING;
 
+INSERT INTO public.staff_members (merchant_id, user_id, email, name, role, permissions, status)
+VALUES ('a1b20000-0000-4000-8000-000000000002', 'a1b20000-0000-4000-8000-000000000008', 'phase2-staff@example.test', 'Phase 2 Staff', 'manager', '{"orders":{"edit":true,"view":true}}'::jsonb, 'active');
+
 DO $$
 DECLARE
   v_secret text := 'phase2_sql_test_secret_0123456789abcdef0123456789abcdef';
   v_owner_id uuid := 'a1b20000-0000-4000-8000-000000000001';
+  v_staff_id uuid := 'a1b20000-0000-4000-8000-000000000008';
   v_other_user_id uuid := 'a1b20000-0000-4000-8000-000000000009';
+  v_approval_status text;
+  v_stored_lease uuid;
   v_merchant_id uuid := 'a1b20000-0000-4000-8000-000000000002';
   v_approval_id uuid := 'a1b20000-0000-4000-8000-000000000020';
   v_stale_lease_token uuid := 'a1b20000-0000-4000-8000-000000000099';
@@ -380,6 +387,14 @@ BEGIN
     RAISE EXCEPTION 'Expected atomic finalize=true, got: %', v_res;
   END IF;
 
+  -- Verify approval row is actually marked consumed with lease token cleared
+  SELECT status, executing_lease_token INTO v_approval_status, v_stored_lease
+  FROM private.merchant_agent_approvals
+  WHERE id = v_approval_id;
+  IF v_approval_status <> 'consumed' OR v_stored_lease IS NOT NULL THEN
+    RAISE EXCEPTION 'Expected consumed status with NULL lease token, got status=% token=%', v_approval_status, v_stored_lease;
+  END IF;
+
   -- Expired lease (without re-claim) must reject consumed finalization with lease_or_approval_expired
   UPDATE private.merchant_agent_approvals
   SET status = 'executing',
@@ -443,11 +458,42 @@ BEGIN
     RAISE EXCEPTION 'Expected monthly_reserved_micros=1000 (750 carried + 250 new) across rollover, got: %', v_spent;
   END IF;
 
-  -- 7. Cross-user approval isolation raises insufficient_privilege
+  -- 7. Cross-user approval isolation:
+  -- 7a. Authorized staff member on same merchant with valid claim proof cannot claim owner's approval (not_found)
   UPDATE private.merchant_agent_approvals
   SET status = 'pending', executing_lease_expires_at = NULL, executing_lease_token = NULL
   WHERE id = v_approval_id;
 
+  PERFORM pg_catalog.set_config(
+    'request.jwt.claims',
+    json_build_object('sub', v_staff_id::text, 'role', 'authenticated')::text,
+    true
+  );
+  v_proof_id := gen_random_uuid();
+  v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_payload := jsonb_build_object(
+    'approval_id', v_approval_id, 'capability_id', 'proposePaymentReminder',
+    'expected_args_hash', 'hash-ord-1', 'expected_version', 1, 'merchant_id', v_merchant_id
+  );
+  v_payload_hash := private.merchant_agent_payload_hash(v_payload);
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_claim_approval' || E'\n' || v_merchant_id::text || E'\n'
+    || v_staff_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_proof := jsonb_build_object(
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_claim_approval', 'merchant_id', v_merchant_id,
+    'user_id', v_staff_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
+  );
+  v_res := public.claim_merchant_agent_approval_for_gateway(
+    v_merchant_id, v_approval_id, 'proposePaymentReminder', 1, 'hash-ord-1', v_proof
+  );
+  IF (v_res->>'claimed')::boolean IS NOT FALSE OR v_res->>'reason' <> 'not_found' THEN
+    RAISE EXCEPTION 'Authorized staff member must get not_found for another user approval, got: %', v_res;
+  END IF;
+
+  -- 7b. Nonmember raises insufficient_privilege
   PERFORM pg_catalog.set_config(
     'request.jwt.claims',
     json_build_object('sub', v_other_user_id::text, 'role', 'authenticated')::text,

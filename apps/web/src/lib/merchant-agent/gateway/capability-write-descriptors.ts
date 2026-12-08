@@ -214,7 +214,7 @@ export const WRITE_CAPABILITY_DESCRIPTORS: readonly CapabilityDescriptor[] = [
         { resource: 'orders', action: 'edit' },
         { resource: 'settings', action: 'edit' },
       ],
-      '/(admin)/orders',
+      '/dashboard/orders',
       true
     ),
   },
@@ -232,7 +232,7 @@ export const WRITE_CAPABILITY_DESCRIPTORS: readonly CapabilityDescriptor[] = [
     emitsEvents: ['finance.payout_bank.changed'],
     surfaces: restrictedInteractiveOnly(
       [{ resource: 'settings', action: 'edit' }],
-      '/(admin)/settings/payouts'
+      '/dashboard/settings/payments'
     ),
   },
   {
@@ -248,8 +248,8 @@ export const WRITE_CAPABILITY_DESCRIPTORS: readonly CapabilityDescriptor[] = [
     estimatedCostMicros: 0,
     emitsEvents: ['settings.staff_permissions.updated'],
     surfaces: restrictedInteractiveOnly(
-      [{ resource: 'staff', action: 'manage' }],
-      '/(admin)/settings/staff'
+      [{ resource: 'staff', action: 'edit' }],
+      '/dashboard/staff'
     ),
   },
 ];

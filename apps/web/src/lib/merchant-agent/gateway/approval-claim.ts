@@ -16,6 +16,8 @@ export interface ClaimedGatewayApproval {
   args: Record<string, unknown>;
   argsHash: string;
   expectedState: Record<string, unknown>;
+  expiresAtMs?: number;
+  leaseExpiresAtMs?: number;
 }
 
 export type ApprovalClaimResult =
@@ -29,18 +31,14 @@ export type ApprovalClaimResult =
       message: string;
     };
 
-/**
- * Atomically claims a pending approval row (`pending` -> `executing`) scoped to
- * `merchant_id` and `user_id` via server-proof-verified SQL RPC, binding to
- * capability version and optional `expectedArgsHash`, and returning the sealed
- * `args_json` and `expected_state_json` for execution.
- */
+/** Atomically claims a pending approval (`pending` -> `executing`) scoped to merchant+user via HMAC-verified RPC. */
 export async function claimGatewayApproval(
   ctx: MerchantAgentAuthContext,
-  approvalId: string,
+  rawApprovalId: string,
   capability: CapabilityDescriptor,
   expectedArgsHash: string
 ): Promise<ApprovalClaimResult> {
+  const approvalId = rawApprovalId.trim().toLowerCase();
   const normalizedExpectedHash = expectedArgsHash.trim();
   if (!normalizedExpectedHash) {
     return {
@@ -87,6 +85,8 @@ export async function claimGatewayApproval(
     reason?: string;
     approval_id?: string;
     lease_token?: string;
+    expires_at?: string;
+    lease_expires_at?: string;
     capability_version?: number;
     args_json?: Record<string, unknown>;
     args_hash?: string;
@@ -101,15 +101,27 @@ export async function claimGatewayApproval(
         message: 'Approval claim succeeded without a fencing lease token.',
       };
     }
+    const parsedExpires = row.expires_at
+      ? Date.parse(row.expires_at)
+      : Number.NaN;
+    const parsedLeaseExpires = row.lease_expires_at
+      ? Date.parse(row.lease_expires_at)
+      : Number.NaN;
     return {
       claimed: true,
       approval: {
-        approvalId: row.approval_id ?? approvalId,
+        approvalId: (row.approval_id ?? approvalId).toLowerCase(),
         leaseToken: row.lease_token,
         capabilityVersion: row.capability_version ?? capability.version,
         args: row.args_json ?? {},
         argsHash: row.args_hash ?? '',
         expectedState: row.expected_state_json ?? {},
+        ...(Number.isFinite(parsedExpires)
+          ? { expiresAtMs: parsedExpires }
+          : {}),
+        ...(Number.isFinite(parsedLeaseExpires)
+          ? { leaseExpiresAtMs: parsedLeaseExpires }
+          : {}),
       },
     };
   }
@@ -134,18 +146,15 @@ export async function claimGatewayApproval(
   };
 }
 
-/**
- * Finalizes a claimed gateway approval (`executing` -> `pending` | `consumed` | `failed`).
- * When `outcome === 'consumed'` and `outboxEvent` is provided, inserts the outbox
- * event and marks the approval `consumed` inside ONE atomic SQL transaction.
- */
+/** Finalizes a claimed approval (`executing` -> outcome) and atomically emits its outbox event on `consumed`. */
 export async function finalizeGatewayApproval(
   ctx: MerchantAgentAuthContext,
-  approvalId: string,
+  rawApprovalId: string,
   leaseToken: string,
   outcome: 'pending' | 'consumed' | 'failed' | 'delivery_uncertain' | 'stale',
   outboxEvent?: DomainOutboxEvent
 ): Promise<boolean> {
+  const approvalId = rawApprovalId.trim().toLowerCase();
   const outboxPayload = outboxEvent
     ? {
         aggregate_id: outboxEvent.aggregateId,
@@ -259,12 +268,7 @@ export async function verifyMerchantBranchOwnership(
   return !error && Boolean(data);
 }
 
-/**
- * Cooperative execution deadline (< 5-minute SQL approval lease / 15-minute
- * spend reservation). Aborts `signal` on expiry; handlers MUST check
- * `execCtx.throwIfAborted()` immediately before committing side effects, as JS
- * cannot forcibly terminate a non-cooperative handler that ignores `signal`.
- */
+/** Cooperative execution deadline (< 5-min SQL lease); handlers must call `throwIfAborted()` before committing. */
 export async function runWithLeaseDeadline<T>(
   deadlineMs: number,
   fn: (signal: AbortSignal) => Promise<T>

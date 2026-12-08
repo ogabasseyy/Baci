@@ -105,7 +105,7 @@ export async function runPreExecutionClaimAndSpendGate(params: {
     if (embeddedBranch) {
       if (
         params.verifiedBranchId &&
-        embeddedBranch !== params.verifiedBranchId
+        embeddedBranch.toLowerCase() !== params.verifiedBranchId.toLowerCase()
       ) {
         await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');
         return {
@@ -207,6 +207,15 @@ export async function reconcilePostCommitSpend<TResult>(params: {
   if (params.resolveActualCostMicros) {
     try {
       rawActual = params.resolveActualCostMicros(params.data);
+      if (!Number.isFinite(rawActual) || rawActual < 0) {
+        costResolverFailed = true;
+        logger.error({
+          message:
+            'Post-commit resolveActualCostMicros returned non-finite or negative cost',
+          merchantId: ctx.merchantId,
+          capabilityId: descriptor.id,
+        });
+      }
     } catch (err) {
       costResolverFailed = true;
       logger.error({

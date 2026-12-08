@@ -6,7 +6,10 @@ import {
 } from '@baci/shared/contracts';
 import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
-import { signMerchantAgentServerProof } from '../server-proof';
+import {
+  canonicalizeMerchantAgentJson,
+  signMerchantAgentServerProof,
+} from '../server-proof';
 import {
   type ClaimedGatewayApproval,
   finalizeApprovalWithWarning,
@@ -60,6 +63,8 @@ export function buildValidatedOutboxPayload<TResult>(params: {
     if (!parsed.success) {
       return { ok: false, reason: 'schema_validation_failed' };
     }
+    // Verify JSON-compatibility (rejecting BigInt/NaN/cycles) before proof signing.
+    canonicalizeMerchantAgentJson(parsed.data.payload);
     return {
       ok: true,
       payload: {
@@ -197,13 +202,24 @@ export async function finalizePostCommitOutboxAndApproval<TResult>(params: {
   }
 
   if (claimedApproval) {
-    const finalized = await finalizeGatewayApproval(
-      ctx,
-      claimedApproval.approvalId,
-      claimedApproval.leaseToken,
-      'consumed',
-      outboxPayload
-    );
+    let finalized = false;
+    try {
+      finalized = await finalizeGatewayApproval(
+        ctx,
+        claimedApproval.approvalId,
+        claimedApproval.leaseToken,
+        'consumed',
+        outboxPayload
+      );
+    } catch (err) {
+      logger.error({
+        message: 'Atomic approval consumption threw before RPC',
+        merchantId: ctx.merchantId,
+        capabilityId,
+        approvalId: claimedApproval.approvalId,
+        reason: err instanceof Error ? err.message : 'finalize_threw',
+      });
+    }
     if (!finalized) {
       logger.error({
         message: 'Atomic approval consumption + outbox emission failed',

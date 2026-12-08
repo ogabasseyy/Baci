@@ -337,7 +337,7 @@ BEGIN
       AND r.checkpoint = p_checkpoint
       AND COALESCE(r.capability_id, '') = COALESCE(p_capability_id, '')
       AND r.idempotency_key = p_idempotency_key
-      AND r.status NOT IN ('released', 'late_reconciled')
+      AND r.status <> 'released'
     LIMIT 1;
     IF FOUND THEN
       RETURN pg_catalog.jsonb_build_object(
@@ -345,7 +345,7 @@ BEGIN
         'reservation_id', v_existing.id,
         'billing_policy', v_policy.billing_policy,
         'reason', CASE
-          WHEN v_existing.status = 'reconciled' THEN 'already_executed'
+          WHEN v_existing.status IN ('reconciled', 'late_reconciled') THEN 'already_executed'
           ELSE 'in_progress'
         END
       );
@@ -696,6 +696,7 @@ DECLARE
   v_expected_tool text;
   v_proof_hash text;
   v_lease_token uuid;
+  v_lease_expires_at timestamptz;
 BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
@@ -783,9 +784,10 @@ BEGIN
   END IF;
 
   v_lease_token := gen_random_uuid();
+  v_lease_expires_at := pg_catalog.clock_timestamp() + interval '5 minutes';
   UPDATE private.merchant_agent_approvals
   SET status = 'executing',
-      executing_lease_expires_at = pg_catalog.clock_timestamp() + interval '5 minutes',
+      executing_lease_expires_at = v_lease_expires_at,
       executing_lease_token = v_lease_token,
       updated_at = pg_catalog.now()
   WHERE id = v_row.id;
@@ -794,6 +796,8 @@ BEGIN
     'claimed', true,
     'approval_id', v_row.id,
     'lease_token', v_lease_token,
+    'expires_at', v_row.expires_at,
+    'lease_expires_at', v_lease_expires_at,
     'capability_version', v_row.capability_version,
     'args_json', v_row.args_json,
     'args_hash', v_row.args_hash,

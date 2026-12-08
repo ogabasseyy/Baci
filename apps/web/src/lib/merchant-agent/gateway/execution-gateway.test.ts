@@ -86,7 +86,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       ok: false,
       code: 'SURFACE_NOT_ENABLED',
       message: expect.stringContaining('Complete it in Baci Admin'),
-      deepLinkPath: '/(admin)/settings/payouts',
+      deepLinkPath: '/dashboard/settings/payments',
     });
     expect(execute).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
@@ -401,7 +401,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
         error: null,
       })
       .mockResolvedValueOnce({
-        data: { reconciled: false, reason: 'not_found' },
+        data: { reconciled: true },
         error: null,
       })
       .mockResolvedValueOnce({ data: null, error: { message: 'outbox down' } });

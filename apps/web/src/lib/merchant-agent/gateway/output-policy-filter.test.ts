@@ -5,6 +5,8 @@ describe('applyOutputExposurePolicy', () => {
   const sampleOrder = {
     orderId: 'ord-1',
     name: 'Ada Obi',
+    shippingStatus: 'shipped',
+    shippingProvider: 'GIGL',
     total: 50_000,
     customerEmail: 'ada@example.com',
     email_address: 'alt@example.com',
@@ -51,6 +53,7 @@ describe('applyOutputExposurePolicy', () => {
     buyerName: 'Tunde Balogun',
     msisdn: '+2348023456789',
     customer: { name: 'Ada Obi', tel: '08012345678', id: 'cust-1' },
+    nestedCustomer: [['Example Person']],
     buyer: 'Tunde Balogun',
     recipient: 'Chidi Eze',
     payers: ['Ada Obi', 'Tunde Balogun'],
@@ -131,6 +134,9 @@ describe('applyOutputExposurePolicy', () => {
     expect(redacted.internalComment).toContain('[REDACTED_EMAIL]');
     expect(redacted.internalComment).toContain('[REDACTED_PHONE]');
     expect(redacted.name).toBe('[REDACTED]');
+    expect(redacted.shippingStatus).toBe('shipped');
+    expect(redacted.shippingProvider).toBe('GIGL');
+    expect(redacted.nestedCustomer).toEqual([['[REDACTED]']]);
     expect(redacted.orderId).toBe('ord-1');
   });
 

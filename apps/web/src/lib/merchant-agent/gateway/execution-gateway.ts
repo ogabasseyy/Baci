@@ -1,5 +1,4 @@
 import { z } from 'zod';
-import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import {
   type ClaimedGatewayApproval,
@@ -12,6 +11,7 @@ import {
   verifyMerchantBranchOwnership,
 } from './approval-claim';
 import { getCapabilityDescriptor } from './capability-registry';
+import { settleExecutionError } from './error-settlement';
 import type {
   GatewayExecutionRequest,
   GatewayExecutionResult,
@@ -169,6 +169,37 @@ export async function executeCapability<TResult>(
   }
   const { reservationId, reservedMicros, effectiveBranchId } = preExec;
 
+  // Bound execution by the approval's absolute expiration and lease lifetime (5s finalization buffer).
+  let effectiveDeadlineMs =
+    request.executionDeadlineMs ?? MAX_CLAIMED_EXECUTION_DEADLINE_MS;
+  if (claimedApproval) {
+    const now = Date.now();
+    const limits = [
+      claimedApproval.expiresAtMs,
+      claimedApproval.leaseExpiresAtMs,
+    ].filter((t): t is number => typeof t === 'number' && Number.isFinite(t));
+    if (limits.length > 0) {
+      const remainingMs = Math.min(...limits) - now - 5_000;
+      if (remainingMs <= 0) {
+        await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');
+        if (reservationId !== 'zero-cost') {
+          await reconcileMerchantAgentSpend(ctx, {
+            reservationId,
+            actualCostMicros: 0,
+            release: true,
+          });
+        }
+        return {
+          ok: false,
+          code: 'EXECUTION_DEADLINE_EXCEEDED',
+          message:
+            'Approval or lease expired before handler execution could start.',
+        };
+      }
+      effectiveDeadlineMs = Math.min(effectiveDeadlineMs, remainingMs);
+    }
+  }
+
   let sideEffectCallbackFailed = false;
   let sideEffectCommitted = false;
   let data: TResult;
@@ -181,12 +212,10 @@ export async function executeCapability<TResult>(
         throw cbErr;
       }
     }
-    const deadlineMs =
-      request.executionDeadlineMs ?? MAX_CLAIMED_EXECUTION_DEADLINE_MS;
     const boundArgs = claimedApproval
       ? claimedApproval.args
       : (request.args ?? {});
-    data = await runWithLeaseDeadline(deadlineMs, (signal) =>
+    data = await runWithLeaseDeadline(effectiveDeadlineMs, (signal) =>
       request.execute(descriptor, {
         args: boundArgs,
         branchId: effectiveBranchId,
@@ -195,7 +224,7 @@ export async function executeCapability<TResult>(
         signal,
         throwIfAborted: () => {
           if (signal.aborted) {
-            throw new ExecutionDeadlineError(deadlineMs);
+            throw new ExecutionDeadlineError(effectiveDeadlineMs);
           }
         },
         markSideEffectCommitted: () => {
@@ -206,49 +235,17 @@ export async function executeCapability<TResult>(
       })
     );
   } catch (err) {
-    if (err instanceof ExecutionDeadlineError) {
-      await finalizeApprovalWithWarning(
-        ctx,
-        claimedApproval,
-        'delivery_uncertain'
-      );
-      if (reservationId !== 'zero-cost') {
-        await reconcileMerchantAgentSpend(ctx, {
-          reservationId,
-          actualCostMicros: reservedMicros,
-        });
-      }
-      return {
-        ok: false,
-        code: 'EXECUTION_DEADLINE_EXCEEDED',
-        message:
-          'Execution exceeded the lease deadline; locked reservation and marked delivery_uncertain to prevent duplicate retries.',
-      };
-    }
-    const errorOutcome = sideEffectCommitted
-      ? 'delivery_uncertain'
-      : sideEffectCallbackFailed
-        ? 'pending'
-        : 'failed';
-    await finalizeApprovalWithWarning(ctx, claimedApproval, errorOutcome);
-    if (reservationId !== 'zero-cost') {
-      const shouldLockReservation =
-        sideEffectCommitted ||
-        (!sideEffectCallbackFailed && descriptor.idempotency === 'client_key');
-      const settled = await reconcileMerchantAgentSpend(ctx, {
-        reservationId,
-        actualCostMicros: shouldLockReservation ? reservedMicros : 0,
-        release: !shouldLockReservation,
-      });
-      if (!settled) {
-        logger.warn({
-          message: 'Failed to settle spend reservation on error',
-          merchantId: ctx.merchantId,
-          capabilityId: descriptor.id,
-          reservationId,
-        });
-      }
-    }
+    const deadlineFailure = await settleExecutionError({
+      ctx,
+      descriptor,
+      claimedApproval,
+      reservationId,
+      reservedMicros,
+      isDeadlineError: err instanceof ExecutionDeadlineError,
+      sideEffectCommitted,
+      sideEffectCallbackFailed,
+    });
+    if (deadlineFailure) return deadlineFailure;
     throw err;
   }
 

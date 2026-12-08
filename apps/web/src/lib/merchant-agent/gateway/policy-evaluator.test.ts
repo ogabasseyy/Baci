@@ -42,7 +42,7 @@ describe('evaluateCapabilityPolicy', () => {
       allowed: false,
       code: 'SURFACE_NOT_ENABLED',
       message: expect.stringContaining('Complete it in Baci Admin'),
-      deepLinkPath: '/(admin)/settings/payouts',
+      deepLinkPath: '/dashboard/settings/payments',
     });
 
     const mcpDecision = evaluateCapabilityPolicy({
@@ -78,9 +78,13 @@ describe('evaluateCapabilityPolicy', () => {
       surface: 'admin_interactive',
       access: OWNER_ACCESS,
       stepUpVerifiedAtMs: now - STEP_UP_AUTH_MAX_AGE_MS - 1,
+      humanInteractiveVerified: true,
       nowMs: now,
     });
-    expect(expired2fa.allowed).toBe(false);
+    expect(expired2fa).toMatchObject({
+      allowed: false,
+      code: 'STEP_UP_AUTH_REQUIRED',
+    });
 
     const fresh2fa = evaluateCapabilityPolicy({
       capability: payoutCap,

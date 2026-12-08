@@ -93,6 +93,23 @@ const PERSON_CONTEXT_KEY_SUBSTRINGS: readonly string[] = [
   'payee',
 ];
 
+/** Non-PII operational metadata keys that contain a person/shipping prefix (e.g. shippingStatus). */
+const SAFE_OPERATIONAL_KEYS = new Set([
+  'shippingstatus',
+  'shippingprovider',
+  'shippingmethod',
+  'shippingfee',
+  'shippingcost',
+  'deliverystatus',
+  'deliverymethod',
+  'deliveryfee',
+  'billingcycle',
+  'billingstatus',
+  'customerid',
+  'userid',
+  'contactid',
+]);
+
 /** Safe non-PII structural keys allowed inside a person/delivery/contact object; all other child keys fail closed. */
 const SAFE_PERSON_CHILD_KEYS = new Set([
   'id',
@@ -125,6 +142,7 @@ function splitKeyTokens(key: string): string[] {
 
 function isSensitiveKey(key: string, inPersonContext: boolean): boolean {
   const normalized = normalizeKey(key);
+  if (SAFE_OPERATIONAL_KEYS.has(normalized)) return false;
   const tokens = splitKeyTokens(key);
   if (tokens.some((tok) => SENSITIVE_TOKEN_KEYS.has(tok))) return true;
   if (inPersonContext && !SAFE_PERSON_CHILD_KEYS.has(normalized)) {
@@ -141,6 +159,7 @@ function isSensitiveKey(key: string, inPersonContext: boolean): boolean {
 
 function isPersonContextKey(key: string): boolean {
   const normalized = normalizeKey(key);
+  if (SAFE_OPERATIONAL_KEYS.has(normalized)) return false;
   return PERSON_CONTEXT_KEY_SUBSTRINGS.some((sub) => normalized.includes(sub));
 }
 
@@ -162,7 +181,7 @@ function transformValue(
     return '[REDACTED_DEPTH_LIMIT]';
   }
   if (typeof value === 'string') {
-    return scrubFreeTextPii(value);
+    return inPersonContext ? '[REDACTED]' : scrubFreeTextPii(value);
   }
   if (value instanceof Date) {
     return value.toISOString();
@@ -207,7 +226,10 @@ function transformValue(
       );
       continue;
     }
-    const childPersonContext = inPersonContext || isPersonKey;
+    const childPersonContext =
+      inPersonContext && SAFE_PERSON_CHILD_KEYS.has(normalizeKey(key))
+        ? false
+        : inPersonContext || isPersonKey;
     out[key] = transformValue(val, policy, depth + 1, childPersonContext);
   }
   return out;

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-08T08:01:00Z",
-  "source_revision": "37f72243c6c535515321c7ec9acd986ef9a6ad79",
-  "evidence_digest": "fc64909ef8e82a2c887d9db7dfe989eb81cc84b5bbce5589ddba5962b3b6262b",
-  "claims_digest": "1f923491264315e3e19017e7b625fe7c4c6534950c0caa2facc7f2c5fb7be482",
+  "reviewed_at": "2026-12-08T08:03:59Z",
+  "source_revision": "3408370b8c8c750476b0a964080adb2bc535a711",
+  "evidence_digest": "aaae9cfe1687dbf54d963021c66b7fa1628b9c60ab2463a1596fe574815e4c73",
+  "claims_digest": "bf847feb9c39ac095fddbe04203e02f5fa31d80aab1c2775e1e0f91c0671288b",
   "review_scope": "Source evidence only. Re-reviewed storefront ACP and UCP discovery routes after gating on published storefronts and merchant storefront_brand_settings.allow_agent_discovery opt-out alongside shipping quote matching and shipment booking (apps/web/src/lib/shipping/book-order-shipment.ts) and existing paid-order, invoice, receipt, and Pay on Delivery evidence. No production capability promotion.",
   "capabilities": [
     {

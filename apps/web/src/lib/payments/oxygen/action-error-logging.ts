@@ -2,6 +2,7 @@ import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
 import { OxygenActionExecutionError } from './action-execution-error';
 import { OxygenActionPreflightError } from './action-preflight-error';
 import { OxygenActiveLoanPreflightError } from './booking-rejection';
+import { OxygenExistingBvnPreflightError } from './existing-bvn';
 import {
   OxygenPaymentOriginUnverifiedError,
   oxygenPaymentOriginCode,
@@ -16,6 +17,7 @@ export function logOxygenActionFailure(
 ): void {
   if (
     failure instanceof OxygenActiveLoanPreflightError ||
+    failure instanceof OxygenExistingBvnPreflightError ||
     failure instanceof OxygenActionPreflightError
   ) {
     console.error('oxygen_workflow_action_preflight_rejected', {

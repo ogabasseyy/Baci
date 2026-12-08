@@ -26,6 +26,8 @@ export interface ChatwootCheckoutDeliveryInput {
     pickupLocation?: string;
   };
   quoteItems: {
+    id?: string | number;
+    product_id?: string | number;
     name: string;
     quantity: number;
     price: number;

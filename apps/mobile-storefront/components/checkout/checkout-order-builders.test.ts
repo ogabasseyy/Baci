@@ -661,4 +661,38 @@ describe('checkout order builders', () => {
       invoice_due_days: 3,
     });
   });
+
+  it('does not send a GoFaster air quote ID when deliveryMethod is door', () => {
+    const itemsSnapshot = [
+      {
+        id: 'line-1',
+        product_id: '550e8400-e29b-41d4-a716-446655440000',
+        slug: 'iphone-15',
+        name: 'iPhone 15',
+        price: 500000,
+        quantity: 1,
+      },
+    ];
+    const request = buildCheckoutOrderRequest({
+      address,
+      customerEmail: 'ada@example.com',
+      customerName: 'Ada Lovelace',
+      customerPhone: '08012345678',
+      deliveryMethod: 'door',
+      itemsSnapshot,
+      paymentMethodForOrder: 'paystack',
+      selectedQuote: {
+        id: '11111111-1111-4111-8111-111111111111',
+        displayName: 'GIGL GoFaster',
+        provider: 'GIGL',
+        serviceTier: 'GoFaster',
+        price: 15000,
+      },
+      shippingProvider: 'GIGL',
+      snapshot: createCheckoutSnapshot(itemsSnapshot, 0, 0),
+    });
+
+    expect(request.selected_quote_id).toBeUndefined();
+    expect(request.shipping_provider).toBeUndefined();
+  });
 });

@@ -58,3 +58,14 @@ it('exposes the pending stage only to clients that support progress', () => {
   });
   expect(oxygenSnapshotForClient(pending, true, true)).toBe(pending);
 });
+
+it('exposes selfieBlock only to clients that advertise support without mutating the snapshot', () => {
+  const blocked: OxygenRuntimeSnapshot = {
+    ...snapshot,
+    selfieBlock: 'existing_bvn',
+  };
+  const stripped = oxygenSnapshotForClient(blocked, true, true, false);
+  expect('selfieBlock' in stripped).toBe(false);
+  expect(blocked.selfieBlock).toBe('existing_bvn');
+  expect(oxygenSnapshotForClient(blocked, true, true, true)).toBe(blocked);
+});

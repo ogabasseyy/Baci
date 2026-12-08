@@ -1,9 +1,11 @@
 import { normalizeReceiverMatchText } from './international-quote-receiver-match';
+import { matchQuoteItemsOneToOne } from './match-quote-items-one-to-one';
 import { OrderShipmentBookingError } from './order-shipment-booking-error';
 import type { QuoteRequest } from './types';
 
 export type QuoteComparableOrderItem = {
   name: string | null;
+  catalogName?: string | null;
   price?: number | string | null;
   quantity: number | null;
   weight?: number | string | null;
@@ -70,8 +72,14 @@ export function matchesQuoteItem(
   orderItem: QuoteComparableOrderItem,
   quoteItem: QuoteRequest['items'][number]
 ): boolean {
+  const quoteItemName = normalizeText(quoteItem.name);
+  const matchesName =
+    normalizeText(orderItem.name) === quoteItemName ||
+    (Boolean(orderItem.catalogName) &&
+      normalizeText(orderItem.catalogName) === quoteItemName);
+
   return (
-    normalizeText(orderItem.name) === normalizeText(quoteItem.name) &&
+    matchesName &&
     (orderItem.quantity ?? 1) === quoteItem.quantity &&
     amountsMatch(orderItem.price, quoteItem.value) &&
     (orderItem.weight === undefined ||
@@ -84,6 +92,17 @@ function throwItemsMismatch(message: string, code: string): never {
   throw new OrderShipmentBookingError(message, 400, code);
 }
 
+export function resolveQuoteItemOrderAssignment(
+  quoteItems: QuoteRequest['items'],
+  orderItems: QuoteComparableOrderItem[] | null | undefined
+): number[] | null {
+  return matchQuoteItemsOneToOne(
+    quoteItems,
+    orderItems ?? [],
+    (quoteItem, orderItem) => matchesQuoteItem(orderItem, quoteItem)
+  );
+}
+
 export function assertQuoteItemsMatchOrder(
   quoteRequest: QuoteRequest,
   orderItems: QuoteComparableOrderItem[] | null | undefined,
@@ -92,20 +111,13 @@ export function assertQuoteItemsMatchOrder(
       'The saved shipping quote no longer matches this order. Please get a new quote before shipping.',
     code: 'SHIPPING_QUOTE_ITEMS_MISMATCH',
   }
-): void {
-  const items = orderItems ?? [];
-  if (items.length !== quoteRequest.items.length) {
+): number[] {
+  const assignment = resolveQuoteItemOrderAssignment(
+    quoteRequest.items,
+    orderItems
+  );
+  if (!assignment) {
     throwItemsMismatch(mismatch.message, mismatch.code);
   }
-
-  const unmatchedOrderItems = [...items];
-  for (const quoteItem of quoteRequest.items) {
-    const orderItemIndex = unmatchedOrderItems.findIndex((orderItem) =>
-      matchesQuoteItem(orderItem, quoteItem)
-    );
-    if (orderItemIndex === -1) {
-      throwItemsMismatch(mismatch.message, mismatch.code);
-    }
-    unmatchedOrderItems.splice(orderItemIndex, 1);
-  }
+  return assignment;
 }

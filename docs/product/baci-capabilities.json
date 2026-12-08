@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-07T14:34:00Z",
-  "source_revision": "80c80e0c3407ebaf8152963f7c23a36fdd005b4e",
-  "evidence_digest": "0c07f8fa37d6b92a628030eeb527fb8d05b189d0c7c454add82351abba30db5d",
-  "claims_digest": "8f01512a7c900fe301274bd5cdcc45f2780a11a82f4273b373115bf33ae44893",
-  "review_scope": "Source evidence only. Re-reviewed merchant order details (apps/web/src/app/dashboard/orders/[orderId]/) and Ogabassey Assurance white-label activation, policy confirmation, expiry reminders, and legacy policy sync paths; no production capability promotion or agent access change.",
+  "reviewed_at": "2026-12-08T01:24:00Z",
+  "source_revision": "4b6d41fe80cef0131e27efe4679458b389452496",
+  "evidence_digest": "42d38d194396f8b288589277c33147d1177ce3ae5e0fa8a2ee1150d6680a9682",
+  "claims_digest": "670d73602227c71999f63141cc9ab03b472689c303cb6bc50c906c7225fe78c9",
+  "review_scope": "Source evidence only. Re-reviewed shipping quote matching and shipment booking (apps/web/src/lib/shipping/book-order-shipment.ts) after forwarding validated international quote assignments to shipment conversion. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { toast } from '@/hooks/use-toast';
 import { captureCheckoutPaymentFailed } from '../capture-checkout-payment-failed';
+import { CheckoutShippingRejectionError } from '../handlers/checkout-shipping-rejection-error';
 import { useCheckoutSubmissionState } from './use-checkout-submission-state';
 
 vi.mock('@/hooks/use-toast', () => ({ toast: vi.fn() }));
@@ -98,5 +99,30 @@ describe('useCheckoutSubmissionState', () => {
       description: 'An error occurred. Please try again.',
       variant: 'destructive',
     });
+  });
+  it('keeps checkout on delivery step when quote rejection error occurs', () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { result, setCurrentStep, setCompletedSteps } = setup();
+    act(() => {
+      result.current.tryBeginSubmission(false);
+      result.current.setIsProcessing(true);
+    });
+    act(() =>
+      result.current.handleSubmissionError(
+        new CheckoutShippingRejectionError('Quote expired'),
+        { paymentStarted: false, payment }
+      )
+    );
+    expect(toast).toHaveBeenCalledWith({
+      title: 'Checkout Failed',
+      description: 'Quote expired',
+      variant: 'destructive',
+    });
+    expect(setCurrentStep).toHaveBeenCalledWith('delivery');
+    expect(setCompletedSteps).toHaveBeenCalledWith({
+      contact: true,
+      delivery: false,
+    });
+    expect(result.current.isProcessing).toBe(false);
   });
 });

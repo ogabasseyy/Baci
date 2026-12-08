@@ -391,4 +391,26 @@ describe('useCheckoutPaymentSession', () => {
     expect(result.current.checkoutValues.discountCode).toBeNull();
     expect(result.current.wallet.amountUsed).toBe(0);
   });
+
+  it('disables wallet redemption for empty-cart resumedOrder even when resumeOrderId is cleared', () => {
+    const { result } = renderHook(() =>
+      useCheckoutPaymentSession(
+        options({
+          hasCheckoutCartItems: false,
+          resumeOrderId: null,
+          resumedOrder: { id: 'resumed-order' },
+        }) as never
+      )
+    );
+
+    act(() => {
+      result.current.wallet.setBalance(5000);
+      result.current.wallet.setPayWithWallet(true);
+    });
+
+    expect(result.current.wallet.redemptionAllowed).toBe(false);
+    expect(result.current.wallet.payWithWallet).toBe(false);
+    expect(result.current.wallet.amountUsed).toBe(0);
+    expect(result.current.wallet.remainingAmount).toBe(11_500);
+  });
 });

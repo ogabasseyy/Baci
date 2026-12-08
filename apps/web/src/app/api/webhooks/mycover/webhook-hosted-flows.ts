@@ -4,6 +4,7 @@ import { maybeNotifyActivateProtection } from '@/lib/insurance/notify-activate-p
 import {
   getCertificateUrl,
   getExplicitPolicyId,
+  getPolicyExpiryDate,
   getPolicyNumber,
   getPolicyStartDate,
 } from './webhook-policy-lookups';
@@ -56,6 +57,13 @@ export function isPastPolicyExpiryDate(
   return !Number.isNaN(parsedMs) && parsedMs <= nowMs;
 }
 
+export function isTerminalPolicyStatus(
+  status: string | null | undefined
+): boolean {
+  const normalized = status?.trim().toLowerCase();
+  return normalized === 'expired' || normalized === 'cancelled';
+}
+
 export async function notifyActivateProtectionIfDelivered(orderId: string) {
   try {
     await maybeNotifyActivateProtection(orderId);
@@ -65,6 +73,42 @@ export async function notifyActivateProtectionIfDelivered(orderId: string) {
       error
     );
   }
+}
+
+export function buildPolicyUpdatedPayload(
+  data: MyCoverWebhookData,
+  hostedFlowLinks: { claim_link?: string; inspection_link?: string },
+  currentState: MyCoverPolicyInspectionState | null
+): Record<string, unknown> {
+  const update: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+    ...hostedFlowUpdateColumns(hostedFlowLinks, currentState),
+  };
+  const certificateUrl = getCertificateUrl(data);
+  const policyNumber = getPolicyNumber(data);
+  const expiryDate = getPolicyExpiryDate(data);
+  if (certificateUrl) update.certificate_url = certificateUrl;
+  if (policyNumber) update.mycover_policy_number = policyNumber;
+  if (expiryDate) {
+    update.policy_expiry_date = expiryDate;
+    update.expiry_reminder_sent_at = null;
+  }
+  return update;
+}
+
+export function buildPolicyRenewalUpdatePayload(
+  hostedFlowLinks: { claim_link?: string; inspection_link?: string },
+  currentState: MyCoverPolicyInspectionState | null,
+  renewalExpiry: string | null | undefined,
+  nextStatus: 'active' | 'expired'
+): Record<string, unknown> {
+  return {
+    policy_expiry_date: renewalExpiry,
+    status: nextStatus,
+    ...(nextStatus === 'active' ? { expiry_reminder_sent_at: null } : {}),
+    updated_at: new Date().toISOString(),
+    ...hostedFlowUpdateColumns(hostedFlowLinks, currentState),
+  };
 }
 
 export function buildPolicyPurchaseUpdatePayload(

@@ -85,13 +85,20 @@ export async function syncLegacyMyCoverPolicies(
 
   const existingByMyCoverId = new Map<
     string,
-    { id: string; customer_id: string | null }
+    {
+      id: string;
+      customer_id: string | null;
+      status: string | null;
+      policy_expiry_date: string | null;
+    }
   >();
   for (const row of existingRows) {
     if (row.mycover_policy_id) {
       existingByMyCoverId.set(row.mycover_policy_id, {
         id: row.id,
         customer_id: row.customer_id ?? null,
+        status: row.status ?? null,
+        policy_expiry_date: row.policy_expiry_date ?? null,
       });
     }
   }
@@ -162,15 +169,48 @@ export async function syncLegacyMyCoverPolicies(
 
     const existing = existingByMyCoverId.get(policy.id);
     if (existing) {
-      const updatePatch: Record<string, unknown> = {
-        status: policy.is_active ? 'active' : 'expired',
-        policy_expiry_date: policy.expiration_date ?? null,
-        certificate_url: policy.certificate_url ?? null,
-        updated_at: new Date().toISOString(),
-      };
+      const existingStatus = existing.status?.trim().toLowerCase();
+      const isCancelled = existingStatus === 'cancelled';
+      const isTerminal = isCancelled || existingStatus === 'expired';
+      const trimmedExpiry = policy.expiration_date?.trim() || null;
+      const trimmedCert = policy.certificate_url?.trim() || null;
+
+      const updatePatch: Record<string, unknown> = {};
+      if (!isCancelled) {
+        if (!isTerminal) {
+          const parsedExpiryMs = trimmedExpiry
+            ? Date.parse(trimmedExpiry)
+            : Number.NaN;
+          const hasPastExpiry =
+            !Number.isNaN(parsedExpiryMs) && parsedExpiryMs <= Date.now();
+          updatePatch.status =
+            policy.is_active && !hasPastExpiry ? 'active' : 'expired';
+        }
+        if (trimmedExpiry) {
+          updatePatch.policy_expiry_date = trimmedExpiry;
+          const parsedExpiryMs = Date.parse(trimmedExpiry);
+          const isFutureExpiry =
+            !Number.isNaN(parsedExpiryMs) && parsedExpiryMs > Date.now();
+          if (
+            !isTerminal &&
+            isFutureExpiry &&
+            trimmedExpiry !== existing.policy_expiry_date
+          ) {
+            updatePatch.expiry_reminder_sent_at = null;
+          }
+        }
+        if (trimmedCert) {
+          updatePatch.certificate_url = trimmedCert;
+        }
+      }
       if (!existing.customer_id && matchedCustomer) {
         updatePatch.customer_id = matchedCustomer.id;
       }
+      if (Object.keys(updatePatch).length === 0) {
+        continue;
+      }
+      updatePatch.updated_at = new Date().toISOString();
+
       const { error: updErr } = await supabase
         .from('order_insurance_policies')
         .update(updatePatch)

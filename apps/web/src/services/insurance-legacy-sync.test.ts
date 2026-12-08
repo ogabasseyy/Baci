@@ -572,4 +572,116 @@ describe('insurance-legacy-sync service', () => {
     expect(summary.unmatched).toBe(1);
     expect(insertedRows[0]?.customer_id).toBeNull();
   });
+
+  it('preserves terminal status, keeps existing expiry when omitted, and resets reminder on changed future expiry', async () => {
+    const existingRows = [
+      {
+        id: 'db-cancelled',
+        mycover_policy_id: 'mc-cancelled',
+        customer_id: 'cust-1',
+        status: 'cancelled',
+        policy_expiry_date: '2026-06-01T00:00:00Z',
+      },
+      {
+        id: 'db-omit-expiry',
+        mycover_policy_id: 'mc-omit-expiry',
+        customer_id: 'cust-1',
+        status: 'active',
+        policy_expiry_date: '2027-08-01T00:00:00Z',
+      },
+      {
+        id: 'db-renewed',
+        mycover_policy_id: 'mc-renewed',
+        customer_id: 'cust-1',
+        status: 'active',
+        policy_expiry_date: '2027-01-01T00:00:00Z',
+      },
+    ];
+
+    mockListPolicies.mockResolvedValueOnce({
+      total_result: 3,
+      policies: [
+        {
+          id: 'mc-cancelled',
+          is_active: true,
+          customer_id: 'mc-cust-1',
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          amount: '50000',
+          expiration_date: '2028-09-01T00:00:00Z',
+        },
+        {
+          id: 'mc-omit-expiry',
+          is_active: true,
+          customer_id: 'mc-cust-1',
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          amount: '50000',
+        },
+        {
+          id: 'mc-renewed',
+          is_active: true,
+          customer_id: 'mc-cust-1',
+          product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+          amount: '50000',
+          expiration_date: '2028-12-01T00:00:00Z',
+        },
+      ],
+    });
+
+    const updatedRows: Array<{ id: string; patch: Record<string, unknown> }> =
+      [];
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: 'merch-1', slug: 'ogabassey' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'order_insurance_policies') {
+          return {
+            select: () => ({
+              eq: () => ({
+                not: () => makeRangeQuery(existingRows),
+              }),
+            }),
+            update: (patch: Record<string, unknown>) => ({
+              eq: async (_col: string, id: string) => {
+                updatedRows.push({ id, patch });
+                return { error: null };
+              },
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => makeRangeQuery([]),
+          }),
+        };
+      }),
+    } as unknown as SupabaseClient;
+
+    await syncLegacyMyCoverPolicies(supabase, 'merch-1');
+
+    expect(updatedRows.find((r) => r.id === 'db-cancelled')).toBeUndefined();
+
+    const omitExpiryPatch = updatedRows.find(
+      (r) => r.id === 'db-omit-expiry'
+    )?.patch;
+    expect(omitExpiryPatch).toMatchObject({ status: 'active' });
+    expect(omitExpiryPatch).not.toHaveProperty('policy_expiry_date');
+    expect(omitExpiryPatch).not.toHaveProperty('certificate_url');
+
+    const renewedPatch = updatedRows.find((r) => r.id === 'db-renewed')?.patch;
+    expect(renewedPatch).toMatchObject({
+      status: 'active',
+      policy_expiry_date: '2028-12-01T00:00:00Z',
+      expiry_reminder_sent_at: null,
+    });
+  });
 });

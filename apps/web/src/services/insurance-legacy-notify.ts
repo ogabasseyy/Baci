@@ -8,11 +8,27 @@ import { logger } from '@/lib/logger';
 import { sendEmail } from '@/lib/zeptomail';
 import { formatLegacyDeviceLabel } from './insurance-legacy-mapper';
 
+export const LEGACY_NOTIFY_BATCH_SIZE = 50;
+
 export interface LegacyNotifySummary {
   candidates: number;
   emailed: number;
   pushed: number;
   failed: number;
+}
+
+async function releaseLegacyNotifyClaim(
+  supabase: SupabaseClient,
+  policyId: string,
+  merchantId: string,
+  claimTimestamp: string
+) {
+  await supabase
+    .from('order_insurance_policies')
+    .update({ legacy_linked_notified_at: null })
+    .eq('id', policyId)
+    .eq('merchant_id', merchantId)
+    .eq('legacy_linked_notified_at', claimTimestamp);
 }
 
 export async function notifyLegacyPolicyholders(options: {
@@ -34,7 +50,10 @@ export async function notifyLegacyPolicyholders(options: {
     .eq('status', 'active')
     .eq('source', 'mycover_import')
     .is('legacy_linked_notified_at', null)
-    .not('customer_email', 'is', null);
+    .not('customer_email', 'is', null)
+    .order('created_at', { ascending: true })
+    .order('id', { ascending: true })
+    .limit(LEGACY_NOTIFY_BATCH_SIZE);
 
   if (error) {
     throw new Error(`Failed to fetch legacy policyholders: ${error.message}`);
@@ -109,24 +128,34 @@ export async function notifyLegacyPolicyholders(options: {
       supportEmail,
     };
 
-    const emailResult = await sendEmail({
-      to: email,
-      toName: emailData.customerName,
-      subject: `Your ${merchantName} Assurance Policy (${emailData.policyNumber}) is Active`,
-      htmlContent: generateAssuranceLegacyActiveEmail(emailData),
-      textContent: generateAssuranceLegacyActiveText(emailData),
-      emailType: 'noreply',
-      fromName: merchantName,
-      merchantId,
-    });
+    let emailSucceeded = false;
+    try {
+      const emailResult = await sendEmail({
+        to: email,
+        toName: emailData.customerName,
+        subject: `Your ${merchantName} Assurance Policy (${emailData.policyNumber}) is Active`,
+        htmlContent: generateAssuranceLegacyActiveEmail(emailData),
+        textContent: generateAssuranceLegacyActiveText(emailData),
+        emailType: 'noreply',
+        fromName: merchantName,
+        merchantId,
+      });
+      emailSucceeded = emailResult.success;
+    } catch (sendErr) {
+      logger.warn({
+        message: 'Legacy policy notification email threw unexpectedly',
+        error: sendErr,
+        policyId: row.id,
+      });
+    }
 
-    if (!emailResult.success) {
-      await supabase
-        .from('order_insurance_policies')
-        .update({ legacy_linked_notified_at: null })
-        .eq('id', row.id)
-        .eq('merchant_id', merchantId)
-        .eq('legacy_linked_notified_at', claimTimestamp);
+    if (!emailSucceeded) {
+      await releaseLegacyNotifyClaim(
+        supabase,
+        row.id,
+        merchantId,
+        claimTimestamp
+      );
       summary.failed++;
       continue;
     }

@@ -716,4 +716,56 @@ describe('activateOrderInsuranceForCustomer', () => {
     );
     expect(mockInitiateGadgetPurchase).not.toHaveBeenCalled();
   });
+
+  it('finalizes immediately when initiateGadgetPurchase returns a top-level policy without nested policy or request_id', async () => {
+    const { supabase, rpcMock } = createSupabaseMock({
+      order: deliveredOrder,
+      product: {
+        id: PRODUCT_ID,
+        name: 'iPhone 16 Pro Max',
+        brand: 'Apple',
+        category: 'Smartphones',
+        color: 'Black',
+        images: [],
+      },
+    });
+
+    mockInitiateGadgetPurchase.mockResolvedValue({
+      id: 'mc_direct_1',
+      policy_number: 'MCA-DIRECT-1',
+      purchase_id: 'pur_direct_1',
+      customer_id: 'cust_direct_1',
+      amount: '90000',
+      start_date: '2026-12-08',
+      expiration_date: '2027-12-08',
+      certificate_url: 'https://mycover.ai/direct-cert.pdf',
+    });
+
+    const res = await activateOrderInsuranceForCustomer({
+      supabase,
+      input: {
+        orderId: ORDER_ID,
+        orderItemId: ITEM_ID,
+        gender: 'Male',
+        dateOfBirth: '1995-05-10',
+      },
+      uploadedPhoto: {
+        blob: new Blob([validJpegBytes], { type: 'image/jpeg' }),
+        filename: 'phone.jpg',
+      },
+    });
+
+    expect(mockGetRequestStatus).not.toHaveBeenCalled();
+    expect(rpcMock).toHaveBeenCalledWith(
+      'finalize_customer_insurance_activation',
+      expect.objectContaining({
+        p_policy_id: POLICY_ID,
+        p_status: 'active',
+        p_mycover_policy_id: 'mc_direct_1',
+        p_mycover_policy_number: 'MCA-DIRECT-1',
+      })
+    );
+    expect(res.status).toBe('active');
+    expect(res.policyNumber).toBe('MCA-POL-001');
+  });
 });

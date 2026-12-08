@@ -7,6 +7,8 @@ export interface LegacyExistingPolicyRow {
   id: string;
   mycover_policy_id: string;
   customer_id: string | null;
+  status?: string | null;
+  policy_expiry_date?: string | null;
 }
 
 export interface LegacySyncCustomerDbRow {
@@ -30,7 +32,7 @@ export async function fetchAllMerchantPoliciesWithMyCoverId(
   for (let offset = 0; ; offset += pageSize) {
     const { data, error } = await supabase
       .from('order_insurance_policies')
-      .select('id, mycover_policy_id, customer_id')
+      .select('id, mycover_policy_id, customer_id, status, policy_expiry_date')
       .eq('merchant_id', merchantId)
       .not('mycover_policy_id', 'is', null)
       .order('id', { ascending: true })

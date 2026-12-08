@@ -41,7 +41,7 @@ export async function GET(
       supabase
         .from('order_insurance_policies')
         .select(
-          'id, order_id, order_item_id, customer_email, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, activation_failure_reason'
+          'id, order_id, order_item_id, created_at, updated_at, customer_email, mycover_request_id, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, activation_failure_reason'
         )
         .eq('order_id', orderId),
     ]);

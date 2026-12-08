@@ -210,4 +210,151 @@ BEGIN
 END;
 $$;
 
+-- 3. Verify failed-row retry clears stale provider fields, stale unstarted
+--    processing claims reclaim with the original reference, and staff RLS
+--    separates orders:view (SELECT) from orders:edit (DELETE/write).
+DO $$
+DECLARE
+  v_owner_id uuid := gen_random_uuid();
+  v_staff_no_perm_id uuid := gen_random_uuid();
+  v_staff_view_id uuid := gen_random_uuid();
+  v_staff_edit_id uuid := gen_random_uuid();
+  v_buyer_id uuid := gen_random_uuid();
+  v_merchant_id uuid := gen_random_uuid();
+  v_customer_id uuid := gen_random_uuid();
+  v_order_id uuid := gen_random_uuid();
+  v_item_retry_id uuid := gen_random_uuid();
+  v_item_stale_id uuid := gen_random_uuid();
+  v_retry_policy_id uuid := gen_random_uuid();
+  v_stale_policy_id uuid := gen_random_uuid();
+  v_retry_res jsonb;
+  v_stale_res jsonb;
+  v_cleared_check integer;
+  v_visible_count integer;
+  v_deleted_count integer;
+BEGIN
+  RESET ROLE;
+
+  INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+  VALUES
+    (v_owner_id, 'owner-rls@example.com', 'x', now(), now(), now()),
+    (v_staff_no_perm_id, 'staff-none@example.com', 'x', now(), now(), now()),
+    (v_staff_view_id, 'staff-view@example.com', 'x', now(), now(), now()),
+    (v_staff_edit_id, 'staff-edit@example.com', 'x', now(), now(), now()),
+    (v_buyer_id, 'buyer-rls@example.com', 'x', now(), now(), now());
+
+  INSERT INTO public.merchants (id, user_id, business_name, slug, email)
+  VALUES (v_merchant_id, v_owner_id, 'RLS Test Merchant', 'rls-test-' || substr(v_merchant_id::text, 1, 8), 'owner-rls@example.com');
+
+  INSERT INTO public.staff_members (id, merchant_id, user_id, email, role, permissions, status)
+  VALUES
+    (gen_random_uuid(), v_merchant_id, v_staff_no_perm_id, 'staff-none@example.com', 'sales_rep', '{"orders":{"view":false,"edit":false}}'::jsonb, 'active'),
+    (gen_random_uuid(), v_merchant_id, v_staff_view_id, 'staff-view@example.com', 'sales_rep', '{"orders":{"view":true,"edit":false}}'::jsonb, 'active'),
+    (gen_random_uuid(), v_merchant_id, v_staff_edit_id, 'staff-edit@example.com', 'sales_rep', '{"orders":{"view":true,"edit":true}}'::jsonb, 'active');
+
+  INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
+  VALUES (v_customer_id, v_merchant_id, v_buyer_id, 'buyer-rls@example.com', 'Bola', 'Ade');
+
+  INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
+  VALUES (v_order_id, v_merchant_id, v_customer_id, 'Bola Ade', 'buyer-rls@example.com', 'paid', 'delivered', 500000, 500000);
+
+  INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
+  VALUES
+    (v_item_retry_id, v_order_id, gen_random_uuid(), 'iPhone 16', 500000, 1, true, 25000),
+    (v_item_stale_id, v_order_id, gen_random_uuid(), 'MacBook Air', 1200000, 1, true, 60000);
+
+  -- Failed policy with stale provider/hosted columns
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_policy_number, mycover_purchase_id, mycover_customer_id,
+    mycover_product_id, mycover_reference_id, certificate_url, inspection_link, claim_link,
+    policy_start_date, policy_expiry_date, coverage_amount, premium_amount, status,
+    items_insured, source
+  ) VALUES (
+    v_retry_policy_id, v_order_id, v_item_retry_id, v_customer_id, v_merchant_id,
+    'stale_pol_id', 'STALE-POL-1', 'stale_pur_1', 'stale_cust_1',
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'baci-act-' || v_order_id::text || '-' || v_item_retry_id::text,
+    'https://mycover.ai/stale-cert.pdf', 'https://mycover.ai/stale-inspect', 'https://mycover.ai/stale-claim',
+    now() - interval '1 day', now() + interval '364 days', 500000, 25000, 'failed',
+    '{"product_name":"iPhone 16"}'::jsonb, 'customer_activation'
+  );
+
+  -- Stale unstarted processing policy (> 2 min old, no request/policy id)
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_product_id, mycover_reference_id,
+    coverage_amount, premium_amount, status, items_insured, source, created_at, updated_at
+  ) VALUES (
+    v_stale_policy_id, v_order_id, v_item_stale_id, v_customer_id, v_merchant_id,
+    NULL, 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'baci-act-' || v_order_id::text || '-' || v_item_stale_id::text,
+    1200000, 60000, 'processing', '{"product_name":"MacBook Air"}'::jsonb, 'customer_activation',
+    now() - interval '5 minutes', now() - interval '5 minutes'
+  );
+
+  -- Test retry clearing + stale claim recovery as buyer
+  PERFORM set_config('request.jwt.claim.sub', v_buyer_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  v_retry_res := public.claim_customer_insurance_activation(
+    v_order_id, v_item_retry_id, 'baci-act-' || v_order_id::text || '-' || v_item_retry_id::text,
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'Sovereign Trust Insurance Plc', '{"product_name":"iPhone 16"}'::jsonb
+  );
+  ASSERT (v_retry_res->>'already_exists')::boolean = false, 'failed row retry should return already_exists = false';
+
+  v_stale_res := public.claim_customer_insurance_activation(
+    v_order_id, v_item_stale_id, 'new-ignored-ref',
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'Sovereign Trust Insurance Plc', '{"product_name":"MacBook Air"}'::jsonb
+  );
+  ASSERT (v_stale_res->>'already_exists')::boolean = false, 'stale unstarted processing row must reclaim cleanly';
+  ASSERT (v_stale_res->>'mycover_reference_id') = ('baci-act-' || v_order_id::text || '-' || v_item_stale_id::text),
+    'reclaimed processing row must preserve original idempotency reference';
+
+  RESET ROLE;
+  SELECT count(*) INTO v_cleared_check
+  FROM public.order_insurance_policies p
+  WHERE p.id = v_retry_policy_id
+    AND p.status = 'processing'
+    AND p.mycover_policy_id IS NULL
+    AND p.mycover_policy_number IS NULL
+    AND p.mycover_purchase_id IS NULL
+    AND p.mycover_customer_id IS NULL
+    AND p.certificate_url IS NULL
+    AND p.inspection_link IS NULL
+    AND p.claim_link IS NULL
+    AND p.policy_expiry_date IS NULL;
+  ASSERT v_cleared_check = 1, 'failed-row retry must clear stale provider and hosted-link fields';
+
+  -- Staff without orders permission cannot SELECT or DELETE
+  PERFORM set_config('request.jwt.claim.sub', v_staff_no_perm_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  SELECT count(*) INTO v_visible_count FROM public.order_insurance_policies WHERE id = v_retry_policy_id;
+  ASSERT v_visible_count = 0, 'staff without orders:view must not select order_insurance_policies';
+  WITH del AS (DELETE FROM public.order_insurance_policies WHERE id = v_retry_policy_id RETURNING id)
+  SELECT count(*) INTO v_deleted_count FROM del;
+  ASSERT v_deleted_count = 0, 'staff without orders:edit must not delete order_insurance_policies';
+
+  -- Staff with orders:view only can SELECT but still cannot DELETE
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', v_staff_view_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  SELECT count(*) INTO v_visible_count FROM public.order_insurance_policies WHERE id = v_retry_policy_id;
+  ASSERT v_visible_count = 1, 'staff with orders:view should select merchant policies';
+  WITH del AS (DELETE FROM public.order_insurance_policies WHERE id = v_retry_policy_id RETURNING id)
+  SELECT count(*) INTO v_deleted_count FROM del;
+  ASSERT v_deleted_count = 0, 'staff with orders:view only must not delete policies';
+
+  -- Staff with orders:edit can DELETE
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', v_staff_edit_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  WITH del AS (DELETE FROM public.order_insurance_policies WHERE id = v_retry_policy_id RETURNING id)
+  SELECT count(*) INTO v_deleted_count FROM del;
+  ASSERT v_deleted_count = 1, 'staff with orders:edit should delete policies';
+END;
+$$;
+
 ROLLBACK;

@@ -3,6 +3,8 @@ export interface InsurancePolicyDbRow {
   order_id?: string | null;
   order_item_id?: string | null;
   created_at?: string | null;
+  updated_at?: string | null;
+  mycover_request_id?: string | null;
   mycover_policy_number: string | null;
   mycover_product_id?: string | null;
   customer_email?: string | null;

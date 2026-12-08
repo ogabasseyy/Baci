@@ -37,6 +37,7 @@ export default function AssuranceHubScreen() {
   >([]);
   const [activatingItem, setActivatingItem] =
     useState<ActivatableAssuranceItem | null>(null);
+  const [openingClaimId, setOpeningClaimId] = useState<string | null>(null);
   const [webFlow, setWebFlow] = useState<{ url: string; title: string } | null>(
     null
   );
@@ -90,20 +91,50 @@ export default function AssuranceHubScreen() {
     };
   }, []);
 
-  const handleOpenClaim = (policy: CustomerAssurancePolicy) => {
+  const handleOpenClaim = async (policy: CustomerAssurancePolicy) => {
     const safeUrl = normalizeInsuranceFlowUrl(policy.claimLink);
     if (safeUrl) {
       setWebFlow({ url: safeUrl, title: 'Report Damage / File a Claim' });
       return;
     }
-    const bridgeUrl = buildSdkClaimBridgeUrl(policy.sdkClaimToken);
-    if (!bridgeUrl) {
+    if (openingClaimId) {
+      return;
+    }
+
+    setOpeningClaimId(policy.id);
+    setError(null);
+    try {
+      const refreshed = await fetchCustomerAssurancePolicies();
+      setPolicies(refreshed.policies);
+      setActivatableItems(refreshed.activatableItems);
+
+      const freshPolicy = refreshed.policies.find(
+        (candidate) => candidate.id === policy.id
+      );
+      const freshSafeUrl = normalizeInsuranceFlowUrl(freshPolicy?.claimLink);
+      if (freshSafeUrl) {
+        setWebFlow({
+          url: freshSafeUrl,
+          title: 'Report Damage / File a Claim',
+        });
+        return;
+      }
+
+      const bridgeUrl = buildSdkClaimBridgeUrl(freshPolicy?.sdkClaimToken);
+      if (!bridgeUrl) {
+        setError(
+          'Claim window is temporarily unavailable. Please pull to refresh.'
+        );
+        return;
+      }
+      setWebFlow({ url: bridgeUrl, title: 'File a Claim' });
+    } catch {
       setError(
         'Claim window is temporarily unavailable. Please pull to refresh.'
       );
-      return;
+    } finally {
+      setOpeningClaimId(null);
     }
-    setWebFlow({ url: bridgeUrl, title: 'File a Claim' });
   };
 
   return (
@@ -198,7 +229,7 @@ export default function AssuranceHubScreen() {
                     onOpenInspection={(url) =>
                       setWebFlow({ url, title: 'Complete Inspection' })
                     }
-                    onOpenClaim={handleOpenClaim}
+                    onOpenClaim={(selected) => void handleOpenClaim(selected)}
                     onOpenCertificate={(url) =>
                       setWebFlow({ url, title: 'Insurance Certificate' })
                     }

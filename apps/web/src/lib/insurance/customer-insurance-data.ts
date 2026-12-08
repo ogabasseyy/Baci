@@ -132,14 +132,35 @@ export async function loadProductAssuranceMetadata(
   return metaById;
 }
 
+export const STALE_ACTIVATION_CLAIM_MS = 2 * 60 * 1000;
+
+export function isStaleUnstartedActivationPolicy(
+  policy: Partial<InsurancePolicyDbRow>,
+  nowMs = Date.now()
+): boolean {
+  if (String(policy.status ?? '').toLowerCase() !== 'processing') return false;
+  if (policy.mycover_request_id?.trim() || policy.mycover_policy_number?.trim())
+    return false;
+  const timestamp = policy.updated_at || policy.created_at;
+  const parsedMs = timestamp ? Date.parse(timestamp) : Number.NaN;
+  return (
+    !Number.isNaN(parsedMs) && parsedMs <= nowMs - STALE_ACTIVATION_CLAIM_MS
+  );
+}
+
 export function buildActivatableAssuranceItems(
   orders: EligibleOrderForActivation[],
   existingPolicies: Array<{
     order_id?: string | null;
     order_item_id?: string | null;
     status?: string | null;
+    mycover_request_id?: string | null;
+    mycover_policy_number?: string | null;
+    updated_at?: string | null;
+    created_at?: string | null;
   }>,
-  productMetaById?: Map<string, ProductAssuranceMetadata>
+  productMetaById?: Map<string, ProductAssuranceMetadata>,
+  nowMs = Date.now()
 ): ActivatableAssuranceItemDto[] {
   const coveredItemIds = new Set<string>();
   const legacyOrderIdsWithPolicy = new Set<string>();
@@ -147,6 +168,20 @@ export function buildActivatableAssuranceItems(
   for (const policy of existingPolicies) {
     const status = String(policy.status ?? '').toLowerCase();
     if (status === 'failed' || status === 'cancelled') {
+      continue;
+    }
+    if (
+      isStaleUnstartedActivationPolicy(
+        {
+          status: policy.status ?? null,
+          mycover_request_id: policy.mycover_request_id ?? null,
+          mycover_policy_number: policy.mycover_policy_number ?? null,
+          updated_at: policy.updated_at ?? null,
+          created_at: policy.created_at ?? null,
+        },
+        nowMs
+      )
+    ) {
       continue;
     }
     if (policy.order_item_id) {

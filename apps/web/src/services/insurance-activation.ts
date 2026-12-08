@@ -4,6 +4,8 @@ import { logger } from '@/lib/logger';
 import {
   createMyCoverClient,
   MyCoverError,
+  type MyCoverInitiateResponse,
+  type MyCoverPolicy,
   normalizeMyCoverDeviceColor,
 } from '@/lib/mycover';
 import { formatPhoneForMyCover } from '@/lib/phone';
@@ -24,6 +26,23 @@ import {
 } from './insurance-activation-provider';
 
 export { type ActivateInsuranceResult, InsuranceActivationError };
+
+function extractInitiatedPolicy(
+  initiated: MyCoverInitiateResponse & Partial<MyCoverPolicy>
+): MyCoverPolicy | null {
+  if (initiated.policy) {
+    return initiated.policy;
+  }
+  if (
+    typeof initiated.id === 'string' &&
+    initiated.id.trim().length > 0 &&
+    typeof initiated.policy_number === 'string' &&
+    initiated.policy_number.trim().length > 0
+  ) {
+    return initiated as unknown as MyCoverPolicy;
+  }
+  return null;
+}
 
 /**
  * Customer-initiated Option B Ogabassey Assurance activation after delivery.
@@ -145,12 +164,13 @@ export async function activateOrderInsuranceForCustomer(options: {
       referenceId
     );
 
-    if (initiated.policy) {
+    const immediatePolicy = extractInitiatedPolicy(initiated);
+    if (immediatePolicy) {
       return finalizeCompletedActivation(
         supabase,
         claim.policy_id,
         referenceId,
-        initiated.policy,
+        immediatePolicy,
         initiated.request_id ?? undefined,
         false
       );

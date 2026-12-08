@@ -2,19 +2,19 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MyCoverWebhookPayload } from '@/schemas/mycover-webhook';
 import {
   buildPolicyPurchaseUpdatePayload,
+  buildPolicyRenewalUpdatePayload,
+  buildPolicyUpdatedPayload,
   getCurrentPolicyInspectionState,
   getHostedFlowLinks,
-  hostedFlowUpdateColumns,
   isPastPolicyExpiryDate,
+  isTerminalPolicyStatus,
   notifyActivateProtectionIfDelivered,
 } from './webhook-hosted-flows';
 import {
-  getCertificateUrl,
   getOptionBFallbackLookups,
   getPolicyExpiryDate,
   getPolicyId,
   getPolicyLookup,
-  getPolicyNumber,
   resolveRenewalPolicyLookup,
 } from './webhook-policy-lookups';
 import type { MyCoverUpdatedPolicy } from './webhook-types';
@@ -55,8 +55,7 @@ export async function handlePolicyPurchased(
       continue;
     }
 
-    const existingStatus = currentState.status?.trim().toLowerCase();
-    if (existingStatus === 'expired' || existingStatus === 'cancelled') {
+    if (isTerminalPolicyStatus(currentState.status)) {
       console.warn(
         '[MyCover Webhook] Ignoring out-of-order purchase webhook for terminal policy:',
         candidate.value.replace(/[\r\n]/g, '')
@@ -127,23 +126,36 @@ export async function handlePolicyRenewed(
   }
 
   const hostedFlowLinks = getHostedFlowLinks(data);
-  const currentInspectionState = hostedFlowLinks.inspection_link
-    ? await getCurrentPolicyInspectionState(supabase, lookup)
-    : null;
+  const currentState = await getCurrentPolicyInspectionState(supabase, lookup);
+  if (!currentState) {
+    throw new Error('MyCover renewal webhook did not match a stored policy');
+  }
+
+  if (isTerminalPolicyStatus(currentState.status)) {
+    console.warn(
+      '[MyCover Webhook] Ignoring out-of-order renewal webhook for terminal policy:',
+      lookup.value.replace(/[\r\n]/g, '')
+    );
+    return;
+  }
+
   const renewalExpiry = getPolicyExpiryDate(data);
   const nextStatus = isPastPolicyExpiryDate(renewalExpiry)
     ? 'expired'
     : 'active';
   const { data: updatedPolicy, error } = await supabase
     .from('order_insurance_policies')
-    .update({
-      policy_expiry_date: renewalExpiry,
-      status: nextStatus,
-      ...(nextStatus === 'active' ? { expiry_reminder_sent_at: null } : {}),
-      updated_at: new Date().toISOString(),
-      ...hostedFlowUpdateColumns(hostedFlowLinks, currentInspectionState),
-    })
+    .update(
+      buildPolicyRenewalUpdatePayload(
+        hostedFlowLinks,
+        currentState,
+        renewalExpiry,
+        nextStatus
+      )
+    )
     .eq(lookup.column, lookup.value)
+    .neq('status', 'expired')
+    .neq('status', 'cancelled')
     .select('id, order_id')
     .maybeSingle<MyCoverUpdatedPolicy>();
 
@@ -176,23 +188,11 @@ export async function handlePolicyUpdated(
   const currentInspectionState = hostedFlowLinks.inspection_link
     ? await getCurrentPolicyInspectionState(supabase, lookup)
     : null;
-  const update: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
-    ...hostedFlowUpdateColumns(hostedFlowLinks, currentInspectionState),
-  };
-  const certificateUrl = getCertificateUrl(data);
-  const policyNumber = getPolicyNumber(data);
-  const expiryDate = getPolicyExpiryDate(data);
-  if (certificateUrl) update.certificate_url = certificateUrl;
-  if (policyNumber) update.mycover_policy_number = policyNumber;
-  if (expiryDate) {
-    update.policy_expiry_date = expiryDate;
-    update.expiry_reminder_sent_at = null;
-  }
-
   const { data: updatedPolicy, error } = await supabase
     .from('order_insurance_policies')
-    .update(update)
+    .update(
+      buildPolicyUpdatedPayload(data, hostedFlowLinks, currentInspectionState)
+    )
     .eq(lookup.column, lookup.value)
     .select('id, order_id')
     .maybeSingle<MyCoverUpdatedPolicy>();

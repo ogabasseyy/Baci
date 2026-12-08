@@ -39,19 +39,30 @@ describe('insurance-legacy-notify service', () => {
                 eq: () => ({
                   eq: () => ({
                     is: () => ({
-                      not: async () => ({
-                        data: [
-                          {
-                            id: 'pol-row-1',
-                            customer_id: 'cust-1',
-                            customer_name: 'Ada Okafor',
-                            customer_email: 'ada@example.com',
-                            mycover_policy_number: 'MCA-LEG-1',
-                            policy_expiry_date: '2027-09-01T00:00:00Z',
-                            items_insured: { product_name: 'iPhone 15' },
-                          },
-                        ],
-                        error: null,
+                      not: () => ({
+                        order: () => ({
+                          order: () => ({
+                            limit: async (limitCount: number) => {
+                              expect(limitCount).toBe(50);
+                              return {
+                                data: [
+                                  {
+                                    id: 'pol-row-1',
+                                    customer_id: 'cust-1',
+                                    customer_name: 'Ada Okafor',
+                                    customer_email: 'ada@example.com',
+                                    mycover_policy_number: 'MCA-LEG-1',
+                                    policy_expiry_date: '2027-09-01T00:00:00Z',
+                                    items_insured: {
+                                      product_name: 'iPhone 15',
+                                    },
+                                  },
+                                ],
+                                error: null,
+                              };
+                            },
+                          }),
+                        }),
                       }),
                     }),
                   }),
@@ -133,28 +144,34 @@ describe('insurance-legacy-notify service', () => {
                 eq: () => ({
                   eq: () => ({
                     is: () => ({
-                      not: async () => ({
-                        data: [
-                          {
-                            id: 'pol-already-claimed',
-                            customer_id: 'cust-1',
-                            customer_name: 'Ada',
-                            customer_email: 'ada@example.com',
-                            mycover_policy_number: 'MCA-1',
-                            policy_expiry_date: '2027-09-01T00:00:00Z',
-                            items_insured: { product_name: 'iPhone 15' },
-                          },
-                          {
-                            id: 'pol-email-fails',
-                            customer_id: 'cust-2',
-                            customer_name: 'Bola',
-                            customer_email: 'bola@example.com',
-                            mycover_policy_number: 'MCA-2',
-                            policy_expiry_date: '2027-09-01T00:00:00Z',
-                            items_insured: { product_name: 'iPhone 16' },
-                          },
-                        ],
-                        error: null,
+                      not: () => ({
+                        order: () => ({
+                          order: () => ({
+                            limit: async () => ({
+                              data: [
+                                {
+                                  id: 'pol-already-claimed',
+                                  customer_id: 'cust-1',
+                                  customer_name: 'Ada',
+                                  customer_email: 'ada@example.com',
+                                  mycover_policy_number: 'MCA-1',
+                                  policy_expiry_date: '2027-09-01T00:00:00Z',
+                                  items_insured: { product_name: 'iPhone 15' },
+                                },
+                                {
+                                  id: 'pol-email-fails',
+                                  customer_id: 'cust-2',
+                                  customer_name: 'Bola',
+                                  customer_email: 'bola@example.com',
+                                  mycover_policy_number: 'MCA-2',
+                                  policy_expiry_date: '2027-09-01T00:00:00Z',
+                                  items_insured: { product_name: 'iPhone 16' },
+                                },
+                              ],
+                              error: null,
+                            }),
+                          }),
+                        }),
                       }),
                     }),
                   }),
@@ -206,6 +223,84 @@ describe('insurance-legacy-notify service', () => {
       failed: 1,
     });
     expect(mockSendEmail).toHaveBeenCalledTimes(1);
+    expect(releasedPatches).toEqual([{ legacy_linked_notified_at: null }]);
+  });
+
+  it('releases claim when sendEmail throws so the customer can be retried', async () => {
+    const releasedPatches: Array<{ legacy_linked_notified_at: string | null }> =
+      [];
+    mockSendEmail.mockRejectedValueOnce(new Error('SMTP timeout'));
+
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'order_insurance_policies') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  eq: () => ({
+                    is: () => ({
+                      not: () => ({
+                        order: () => ({
+                          order: () => ({
+                            limit: async () => ({
+                              data: [
+                                {
+                                  id: 'pol-throws',
+                                  customer_id: null,
+                                  customer_name: 'Chidi',
+                                  customer_email: 'chidi@example.com',
+                                  mycover_policy_number: 'MCA-3',
+                                  policy_expiry_date: '2027-09-01T00:00:00Z',
+                                  items_insured: {
+                                    product_name: 'MacBook Air',
+                                  },
+                                },
+                              ],
+                              error: null,
+                            }),
+                          }),
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+            update: (patch: { legacy_linked_notified_at: string | null }) => ({
+              eq: (_col: string, id: string) => ({
+                eq: () => ({
+                  is: () => ({
+                    select: () => ({
+                      maybeSingle: async () => ({ data: { id }, error: null }),
+                    }),
+                  }),
+                  eq: async () => {
+                    releasedPatches.push(patch);
+                    return { error: null };
+                  },
+                }),
+              }),
+            }),
+          };
+        }
+        return {};
+      }),
+    } as unknown as SupabaseClient;
+
+    const summary = await notifyLegacyPolicyholders({
+      supabase,
+      merchantId: 'merch-1',
+      storeUrl: 'https://ogabassey.com',
+      merchantName: 'Ogabassey',
+    });
+
+    expect(summary).toEqual({
+      candidates: 1,
+      emailed: 0,
+      pushed: 0,
+      failed: 1,
+    });
     expect(releasedPatches).toEqual([{ legacy_linked_notified_at: null }]);
   });
 });

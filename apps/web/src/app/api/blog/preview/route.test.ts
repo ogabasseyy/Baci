@@ -108,4 +108,20 @@ describe('GET /api/blog/preview first-entry edge draft proof minting', () => {
     expect(verified.hasDraftCookie).toBe(true);
     expect(verified.cookieHeader).toBe(`__prerender_bypass=${bypassVal}`);
   });
+
+  it('rejects mismatched tokens with 401 and never logs any secret prefix or substring', async () => {
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const badReq = new Request(
+      'https://orbit-gadgets.usebaci.com/api/blog/preview?secret=wrong-token-xyz&slug=launch-day&merchantSlug=orbit-gadgets'
+    );
+    const res = await GET(badReq);
+    expect(res.status).toBe(401);
+    const loggedText = JSON.stringify(errSpy.mock.calls);
+    expect(loggedText).not.toContain('blog-preview-secret-123');
+    expect(loggedText).not.toContain('blo...');
+    expect(loggedText).not.toContain('wrong-token-xyz');
+    expect(loggedText).not.toContain('wro...');
+    expect(loggedText).not.toContain('Snippet');
+    errSpy.mockRestore();
+  });
 });

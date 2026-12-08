@@ -95,13 +95,6 @@ export const ROW7_CATEGORY_HUB_SEGMENTS = new Set([
   'graphics',
 ]);
 
-export const ROW8_MULTI_SEGMENT_PREFIXES = new Set([
-  'products',
-  'product',
-  'collections',
-  'pages',
-]);
-
 export const METADATA_ICON_PATTERN =
   /^\/(?:icon|apple-icon|apple-touch-icon|apple-touch-icon-precomposed)(?:\d+)?(?:-\d+x\d+)?(?:\.(?:ico|png|svg|jpg|jpeg|webp|avif))?$/i;
 
@@ -184,14 +177,6 @@ export function isRow7AuthorityOrContentPath(
     if (ROW7_CATEGORY_HUB_SEGMENTS.has(second)) return true;
   }
   return false;
-}
-
-export function isRow8StorefrontPath(segments: readonly string[]): boolean {
-  if (segments.length === 0) return true;
-  const first = (segments[0] ?? '').toLowerCase();
-  if (first === 'api' || first.startsWith('_')) return false;
-  if (segments.length === 1 || segments.length === 2) return true;
-  return ROW8_MULTI_SEGMENT_PREFIXES.has(first);
 }
 
 export function decodeAndNormalizeWaterfallPathname(rawPathname: string):

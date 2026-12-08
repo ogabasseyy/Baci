@@ -51,8 +51,15 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       };
     };
 
+    const ownerAuth = {
+      getUser: async () => ({
+        data: { user: { id: ACTOR_ID } },
+        error: null,
+      }),
+    };
     const auditRows: Record<string, unknown>[] = [];
     const mockSupabase = {
+      auth: ownerAuth,
       rpc: async (fn: string, args: Record<string, unknown>) => {
         expect(fn).toBe('record_storefront_worker_audit_log');
         expect(args.p_changes).not.toHaveProperty('brokerToken');
@@ -208,6 +215,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
 
     // Restores combined failure error when both WfP upload and failure audit insert fail
     const failingAuditSupabase = {
+      auth: ownerAuth,
       rpc: async () => ({ data: null, error: { message: 'rls denied' } }),
       from: makeFromWithOwnedMerchant(),
     } as never as SupabaseClient;
@@ -407,6 +415,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     const committedRows: Record<string, unknown>[] = [];
     let insertCalls = 0;
     const ambiguousCommitSupabase = {
+      auth: ownerAuth,
       rpc: async (_fn: string, args: Record<string, unknown>) => {
         insertCalls++;
         committedRows.push({ changes: args.p_changes });
@@ -484,6 +493,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     const transientFailAudits: Record<string, unknown>[] = [];
     let successAttemptCount = 0;
     const transientSuccessFailSupabase = {
+      auth: ownerAuth,
       rpc: async (fn: string, args: Record<string, unknown>) => {
         if (fn === 'record_storefront_worker_audit_log') {
           if (args.p_status === 'success') {
@@ -535,6 +545,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     // Treats PostgreSQL 23505 unique_violation on retry as already-committed even when commit probe misses (no duplicate rows or false rollback)
     let uniqueCalls = 0;
     const uniqueConflictRetrySupabase = {
+      auth: ownerAuth,
       rpc: async (fn: string, args: Record<string, unknown>) => {
         if (
           fn === 'record_storefront_worker_audit_log' &&
@@ -617,7 +628,30 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     expect(unauthorizedR2Put).not.toHaveBeenCalled();
     expect(unauthorizedCfFetch).not.toHaveBeenCalled();
 
+    const authlessSupabase = {
+      from: makeFromWithOwnedMerchant(),
+      rpc: async () => ({ data: null, error: null }),
+    } as never as SupabaseClient;
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: authlessSupabase,
+        fetchImpl: unauthorizedCfFetch as unknown as typeof fetch,
+        uploadReleaseAsset: unauthorizedR2Put,
+      })
+    ).rejects.toThrow('WFP_ACTOR_SESSION_MISMATCH');
+    expect(unauthorizedR2Put).not.toHaveBeenCalled();
+    expect(unauthorizedCfFetch).not.toHaveBeenCalled();
+
     const nonOwnerSupabase = {
+      auth: ownerAuth,
       from: () => {
         const q = {
           select: () => q,

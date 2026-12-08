@@ -31,6 +31,12 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
     const recoveryEvents: string[] = [];
     const makeSupabase = (rpcError: boolean) =>
       ({
+        auth: {
+          getUser: async () => ({
+            data: { user: { id: ACTOR_ID } },
+            error: null,
+          }),
+        },
         rpc: async (fn: string, args?: Record<string, unknown>) => {
           if (fn === 'record_storefront_worker_audit_log') {
             expect(args?.p_changes).not.toHaveProperty('brokerToken');
@@ -239,6 +245,7 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
       },
     });
     const routingAuditSupabase = {
+      auth: makeSupabase(false).auth,
       rpc: async (fn: string, args?: Record<string, unknown>) => {
         if (fn === 'record_storefront_worker_audit_log') {
           expect(args?.p_changes).not.toHaveProperty('brokerToken');
@@ -387,6 +394,7 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
       new TextEncoder().encode(JSON.stringify({ merchantId: MERCHANT_ID }))
     );
     const failingAuditUnpublishSupabase = {
+      auth: makeSupabase(false).auth,
       rpc: async (fn: string, args?: Record<string, unknown>) => {
         if (fn === 'record_storefront_worker_audit_log') {
           return { data: null, error: { message: 'audit down' } };

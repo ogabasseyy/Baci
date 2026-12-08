@@ -68,6 +68,12 @@ describe('createWfpExperienceBroker', () => {
     let activeCustomDomain: string | null = 'orbit.example';
     let activeSwitchedAt: string | null = '2026-12-06T00:00:00Z';
     const mockSupabase = {
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: ACTOR_ID } },
+          error: null,
+        }),
+      },
       rpc: async (fn: string, args?: Record<string, unknown>) => {
         if (fn === 'set_storefront_edge_serving_state') {
           edgeStateCalls.push(args ?? {});

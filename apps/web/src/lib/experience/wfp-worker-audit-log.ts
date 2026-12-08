@@ -15,12 +15,13 @@ export async function assertDeployerActorOwnsMerchant(options: {
   const normActor = options.actorUserId.trim().toLowerCase();
   const normMerchant = options.merchantId.trim().toLowerCase();
   const normSlug = options.merchantSlug.trim().toLowerCase();
-  if (typeof options.supabase.auth?.getUser === 'function') {
-    const authRes = await options.supabase.auth.getUser();
-    const sessionUserId = authRes.data?.user?.id?.trim().toLowerCase() ?? '';
-    if (authRes.error || !sessionUserId || sessionUserId !== normActor) {
-      throw new Error('WFP_ACTOR_SESSION_MISMATCH');
-    }
+  if (typeof options.supabase.auth?.getUser !== 'function') {
+    throw new Error('WFP_ACTOR_SESSION_MISMATCH');
+  }
+  const authRes = await options.supabase.auth.getUser();
+  const sessionUserId = authRes.data?.user?.id?.trim().toLowerCase() ?? '';
+  if (authRes.error || !sessionUserId || sessionUserId !== normActor) {
+    throw new Error('WFP_ACTOR_SESSION_MISMATCH');
   }
   const merchantRes = await options.supabase
     .from('merchants')

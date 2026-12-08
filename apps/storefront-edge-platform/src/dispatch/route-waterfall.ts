@@ -7,7 +7,6 @@ import {
   isOriginNextAssetPath,
   isRow3MachineOrMetadataPath,
   isRow7AuthorityOrContentPath,
-  isRow8StorefrontPath,
   PUBLISHED_DECLARED_ASSET_RE,
   ROW4_COMMERCE_SEGMENTS,
   ROW6_API_METHODS,
@@ -146,8 +145,7 @@ export function classifyDispatchWaterfall(input: {
       (firstSegLower !== 'api' &&
         !ROW4_COMMERCE_SEGMENTS.has(firstSegLower) &&
         !isRow3MachineOrMetadataPath(normPath) &&
-        (doesManifestClaimPath(normPath, input.claimedRoutes) ||
-          isRow8StorefrontPath(segments)))
+        doesManifestClaimPath(normPath, input.claimedRoutes))
     ) {
       return isReadMethod
         ? { row: 8, action: 'user-worker' }
@@ -258,11 +256,8 @@ export function classifyDispatchWaterfall(input: {
     return { row: 7, action: 'proxy-origin' };
   }
 
-  // Row 8: Merchant User Worker storefront routes
-  if (
-    doesManifestClaimPath(normPath, input.claimedRoutes) ||
-    isRow8StorefrontPath(segments)
-  ) {
+  // Row 8: Merchant User Worker storefront routes (strictly manifest-claimed allowlist)
+  if (doesManifestClaimPath(normPath, input.claimedRoutes)) {
     if (!isReadMethod) {
       return { row: 9, action: 'terminal', status: 405, allow: 'GET, HEAD' };
     }

@@ -160,7 +160,10 @@ export async function bundleDispatchHarness(): Promise<string> {
                 return {
                   async fetch(workerReq) {
                     const u = new URL(workerReq.url);
-                    if (u.pathname === '/missing-category/missing-item') {
+                    if (
+                      u.pathname === '/missing-category/missing-item' ||
+                      u.pathname === '/products/missing-item'
+                    ) {
                       return new Response('<h1>404 Not Found</h1>', {
                         status: 404,
                         headers: {

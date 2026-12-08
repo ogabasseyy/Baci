@@ -242,30 +242,32 @@ describe('classifyDispatchWaterfall (9-row edge waterfall)', () => {
       })
     ).toEqual({ row: 7, action: 'proxy-origin' });
 
-    // Row 8 & Row 9: Storefront routes vs unknown deep routes
+    // Row 8 & Row 9: Manifest-claimed storefront routes vs unclaimed 1-/2-segment or deep routes
     expect(
-      classifyDispatchWaterfall({
-        method: 'GET',
-        pathname: '/phones/iphone-17-pro',
-        hostKind: 'isolated',
-        claimedRoutes: [],
-      })
+      cw('GET', '/phones/iphone-17-pro', 'isolated', ['/:category/:slug'])
     ).toEqual({ row: 8, action: 'user-worker' });
     expect(
-      classifyDispatchWaterfall({
-        method: 'POST',
-        pathname: '/phones/iphone-17-pro',
-        hostKind: 'isolated',
-        claimedRoutes: [],
-      })
+      cw('POST', '/phones/iphone-17-pro', 'isolated', ['/:category/:slug'])
     ).toMatchObject({ row: 9, action: 'terminal', status: 405 });
+    for (const hostKind of ['isolated', 'preview', 'custom-domain'] as const) {
+      expect(cw('GET', '/admin', hostKind, ['/'])).toEqual({
+        row: 9,
+        action: 'terminal',
+        status: 404,
+      });
+      expect(cw('GET', '/login', hostKind, ['/'])).toEqual({
+        row: 9,
+        action: 'terminal',
+        status: 404,
+      });
+      expect(cw('GET', '/phones/iphone-17-pro', hostKind, ['/'])).toEqual({
+        row: 9,
+        action: 'terminal',
+        status: 404,
+      });
+    }
     expect(
-      classifyDispatchWaterfall({
-        method: 'GET',
-        pathname: '/unknown/deep/three/segments',
-        hostKind: 'isolated',
-        claimedRoutes: [],
-      })
+      cw('GET', '/unknown/deep/three/segments', 'isolated', ['/'])
     ).toEqual({ row: 9, action: 'terminal', status: 404 });
   });
 

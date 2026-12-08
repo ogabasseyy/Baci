@@ -24,12 +24,8 @@ export async function GET(request: Request) {
     !constantTimeEqual(secret, expectedSecret)
   ) {
     console.error('Blog Preview Token Mismatch:', {
-      receivedLength: secret?.length,
-      expectedLength: getBlogPreviewSecret()?.length,
-      receivedSnippet: secret ? `${secret.substring(0, 3)}...` : 'undefined',
-      expectedSnippet: getBlogPreviewSecret()
-        ? `${getBlogPreviewSecret().substring(0, 3)}...`
-        : 'undefined',
+      receivedLength: secret?.length ?? 0,
+      expectedLength: expectedSecret?.length ?? 0,
     });
     return new Response('Invalid token', { status: 401 });
   }

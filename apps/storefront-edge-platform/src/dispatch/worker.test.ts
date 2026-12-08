@@ -88,7 +88,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         merchantSlug: 'disabled-custom',
         scriptName: orbitScript,
         buildDigest: DIGEST,
-        claimedRoutes: ['/'],
+        claimedRoutes: ['/', '/products/:slug'],
         customDomain: 'disabled.example',
         activeDomains: ['disabled.example'],
         edgeSwitchedAt: null,
@@ -98,7 +98,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         merchantSlug: 'disabled-custom',
         scriptName: orbitScript,
         buildDigest: DIGEST,
-        claimedRoutes: ['/'],
+        claimedRoutes: ['/', '/products/:slug'],
         customDomain: 'disabled.example',
         edgeSwitchedAt: null,
       },
@@ -107,7 +107,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         merchantSlug: 'renamed-old',
         scriptName: renamedScript,
         buildDigest: DIGEST,
-        claimedRoutes: ['/'],
+        claimedRoutes: ['/', '/products/:slug'],
         customDomain: 'renamed.example',
         activeDomains: ['renamed.example'],
         edgeSwitchedAt: null,
@@ -117,7 +117,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         merchantSlug: 'renamed-old',
         scriptName: renamedScript,
         buildDigest: DIGEST,
-        claimedRoutes: ['/'],
+        claimedRoutes: ['/', '/products/:slug'],
         customDomain: 'renamed.example',
         edgeSwitchedAt: null,
       },
@@ -126,7 +126,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         merchantSlug: 'unpublished-custom',
         scriptName: unpubScript,
         buildDigest: DIGEST,
-        claimedRoutes: ['/'],
+        claimedRoutes: ['/', '/products/:slug'],
         customDomain: 'unpublished.example',
         activeDomains: ['unpublished.example'],
         edgeSwitchedAt: null,
@@ -136,7 +136,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         merchantSlug: 'unpublished-custom',
         scriptName: unpubScript,
         buildDigest: DIGEST,
-        claimedRoutes: ['/'],
+        claimedRoutes: ['/', '/products/:slug'],
         customDomain: 'unpublished.example',
         edgeSwitchedAt: null,
       },
@@ -364,14 +364,24 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(payload.supabaseAuthHeader).toBeNull();
       expect(payload.proxyAuthHeader).toBeNull();
 
+      // Unclaimed 2-segment path hits Row 9 terminal 404 directly without invoking the User Worker
       const notFoundRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/missing-category/missing-item'
       );
       expect(notFoundRes.status).toBe(404);
       expect(notFoundRes.headers.get('set-cookie')).toBeNull();
-      expect(notFoundRes.headers.get('content-security-policy')).toContain(
-        "worker-src 'none'"
+      expect(notFoundRes.headers.get('content-security-policy')).toBe(
+        "default-src 'none'; frame-ancestors 'none'"
       );
+      // Claimed /products/:slug 404 from the User Worker receives full governed storefront CSP
+      const workerNotFoundRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/products/missing-item'
+      );
+      expect(workerNotFoundRes.status).toBe(404);
+      expect(workerNotFoundRes.headers.get('set-cookie')).toBeNull();
+      expect(
+        workerNotFoundRes.headers.get('content-security-policy')
+      ).toContain("worker-src 'none'");
 
       const prevRes = await mf.dispatchFetch(`https://${previewHost}/`, {
         headers: {

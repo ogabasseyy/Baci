@@ -118,6 +118,12 @@ describe('wfp-preview-grant-index 32-digest cap & oldest-preview retirement', ()
       hostOrigin: `https://${SLUG}.mybaci.store`,
     });
     const fakeSupabase = {
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: ACTOR_ID } },
+          error: null,
+        }),
+      },
       rpc: async (fn: string) => {
         if (fn === 'resolve_storefront_edge_routing') {
           return {

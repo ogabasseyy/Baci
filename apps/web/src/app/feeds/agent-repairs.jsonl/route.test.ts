@@ -54,6 +54,11 @@ describe('GET /feeds/agent-repairs.jsonl', () => {
     expect(response.headers.get('content-type')).toContain(
       'application/x-ndjson'
     );
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(body).toBe('{"id":"quote-1"}');
     expect(mockGetCachedRepairsFeedData).toHaveBeenCalledWith('merchant-1');
     expect(mockGenerateAgentRepairsFeed).toHaveBeenCalledWith(
@@ -113,6 +118,10 @@ describe('GET /feeds/agent-repairs.jsonl', () => {
     const json = await response.json();
 
     expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(json).toEqual({ error: 'Failed to generate agent repairs feed' });
   });
 

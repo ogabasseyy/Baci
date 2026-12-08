@@ -108,6 +108,32 @@ describe('StorefrontBrandSettingsSchema', () => {
         }).success,
         `${field} at max+1=${max + 1}`
       ).toBe(false);
+
+      // Astral-plane emoji boundary: max code points (max + 1 UTF-16 units)
+      // must pass Zod and normalizeStorefrontBrandSettings identically to
+      // PostgreSQL pg_catalog.length(), while max + 1 code points fail both.
+      const emojiAtMax = `${'a'.repeat(max - 1)}🚀`;
+      expect(emojiAtMax.length).toBe(max + 1);
+      expect(
+        StorefrontBrandSettingsSchema.safeParse({ [field]: emojiAtMax })
+          .success,
+        `${field} emoji at max=${max} code points`
+      ).toBe(true);
+      expect(
+        normalizeStorefrontBrandSettings({ [field]: emojiAtMax }),
+        `${field} normalizer matches Zod at emoji max=${max}`
+      ).toEqual({ [field]: emojiAtMax });
+
+      const emojiOverMax = `${'a'.repeat(max)}🚀`;
+      expect(
+        StorefrontBrandSettingsSchema.safeParse({ [field]: emojiOverMax })
+          .success,
+        `${field} emoji at max+1=${max + 1} code points`
+      ).toBe(false);
+      expect(
+        normalizeStorefrontBrandSettings({ [field]: emojiOverMax }),
+        `${field} normalizer drops emoji at max+1=${max + 1}`
+      ).toEqual({});
     }
   });
 

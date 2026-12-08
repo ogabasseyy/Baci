@@ -19,11 +19,6 @@ const OPENAI_PRODUCT_FEED_NOT_FOUND_ERROR =
   'OpenAI product feed is only available on storefront hosts';
 const OPENAI_PRODUCT_FEED_LOOKUP_ERROR =
   'Failed to resolve storefront for OpenAI product feed';
-const PUBLIC_OPENAI_FEED_CACHE_HEADERS = {
-  'Cache-Control': 'public, max-age=60',
-  'Vercel-CDN-Cache-Control':
-    'public, s-maxage=300, stale-while-revalidate=3600',
-} as const;
 
 type PublicOpenAIFeedFormat = 'legacy' | 'current';
 type OpenAIFeedMerchant = Pick<
@@ -111,7 +106,7 @@ export async function createPublicOpenAIFeedResponse(
       status: 200,
       headers: {
         'Content-Type': 'application/x-ndjson; charset=utf-8',
-        ...PUBLIC_OPENAI_FEED_CACHE_HEADERS,
+        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
         ...buildRouteRateLimitHeaders('/api/storefront'),
       },
     });
@@ -120,7 +115,7 @@ export async function createPublicOpenAIFeedResponse(
 
     return NextResponse.json(
       { error: 'Failed to generate OpenAI product feed' },
-      { status: 500 }
+      { status: 500, headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS }
     );
   }
 }

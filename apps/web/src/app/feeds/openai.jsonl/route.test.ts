@@ -76,10 +76,11 @@ describe('GET /feeds/openai.jsonl', () => {
     expect(response.headers.get('content-type')).toBe(
       'application/x-ndjson; charset=utf-8'
     );
-    expect(response.headers.get('cache-control')).toBe('public, max-age=60');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe(
-      'public, s-maxage=300, stale-while-revalidate=3600'
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
     );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('ratelimit-limit')).toBe('100');
     expect(response.headers.get('ratelimit-policy')).toBe('100;w=60');
     expect(response.headers.get('ratelimit-remaining')).toBeNull();

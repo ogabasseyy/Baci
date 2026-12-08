@@ -54,9 +54,9 @@ vi.mock('@/lib/llms-markdown', () => ({
 /* ------------------------------------------------------------------ */
 /*  Helpers                                                            */
 /* ------------------------------------------------------------------ */
-/** In test env NODE_ENV !== 'production', so protocol resolves to http */
+/** Non-localhost hosts always resolve canonical origins to https: regardless of NODE_ENV */
 const HOST = 'ogabassey.com';
-const ORIGIN = `http://${HOST}`;
+const ORIGIN = `https://${HOST}`;
 
 function makeRequest(path: string): Request {
   return new Request(`https://${HOST}${path}`, {
@@ -215,10 +215,11 @@ describe('GET /api/llm/[...segments]', () => {
       }
       expect(getMerchantByIdentifier).not.toHaveBeenCalledWith('tenant-b');
 
-      // Matching host-to-slug and host-to-domain requests succeed.
+      // Matching host-to-slug and host-to-domain requests succeed and emit
+      // https:// canonical origins even in non-production runtimes.
       for (const segment of ['tenant-a', 'tenant-a.example']) {
         const okRes = await GET(
-          new Request(`https://tenant-a.example/api/llm/${segment}`, {
+          new Request(`http://tenant-a.example/api/llm/${segment}`, {
             headers: { host: 'tenant-a.example' },
           }),
           makeParams([segment])
@@ -226,7 +227,7 @@ describe('GET /api/llm/[...segments]', () => {
         expect(okRes.status).toBe(200);
         expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
           tenantA,
-          'http://tenant-a.example'
+          'https://tenant-a.example'
         );
       }
 
@@ -252,7 +253,7 @@ describe('GET /api/llm/[...segments]', () => {
       expect(commaHostRes.status).toBe(200);
       expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
         tenantA,
-        'http://tenant-a.example'
+        'https://tenant-a.example'
       );
 
       buildStorefrontHomeMarkdown.mockClear();
@@ -266,6 +267,20 @@ describe('GET /api/llm/[...segments]', () => {
       expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
         tenantB,
         'http://localhost:3000'
+      );
+
+      buildStorefrontHomeMarkdown.mockClear();
+      getMerchantByIdentifier.mockResolvedValueOnce(tenantB);
+      const localSubdomainRes = await GET(
+        new Request('http://tenant-b.localhost:3000/api/llm/tenant-b', {
+          headers: { host: 'tenant-b.localhost:3000' },
+        }),
+        makeParams(['tenant-b'])
+      );
+      expect(localSubdomainRes.status).toBe(200);
+      expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+        tenantB,
+        'http://tenant-b.localhost:3000'
       );
     });
   });

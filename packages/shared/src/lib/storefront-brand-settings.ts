@@ -42,6 +42,20 @@ const TEXT_SETTING_KEYS = Object.keys(
 ) as StorefrontBrandTextSettingKey[];
 
 /**
+ * Counts Unicode scalar values (code points) to match PostgreSQL
+ * `pg_catalog.length(text)` instead of UTF-16 code units, so astral-plane
+ * characters such as emoji never disagree across Zod, SQL CHECK/RPC, and
+ * storefront normalization.
+ */
+export function countUnicodeCodePoints(value: string): number {
+  let count = 0;
+  for (const _ of value) {
+    count += 1;
+  }
+  return count;
+}
+
+/**
  * Safely parses and normalizes a raw `storefront_brand_settings` JSONB object
  * using per-field validation without pulling Zod into storefront client bundles.
  * Drops unknown, invalid, and blank text fields individually so one malformed
@@ -85,9 +99,10 @@ export function normalizeStorefrontBrandSettings(
       continue;
     }
     const trimmed = rawValue.trim();
+    const codePointLength = countUnicodeCodePoints(trimmed);
     if (
-      trimmed.length > 0 &&
-      trimmed.length <= STOREFRONT_BRAND_TEXT_MAX_LENGTHS[key]
+      codePointLength > 0 &&
+      codePointLength <= STOREFRONT_BRAND_TEXT_MAX_LENGTHS[key]
     ) {
       normalized[key] = trimmed;
     }

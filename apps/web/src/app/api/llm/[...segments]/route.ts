@@ -125,13 +125,20 @@ export async function GET(
 }
 
 function buildCanonicalLlmOrigin(request: Request, hostname: string): string {
-  const protocol = process.env.NODE_ENV === 'production' ? 'https' : 'http';
+  const requestUrl = new URL(request.url);
+  const resolvedHostname = (hostname || requestUrl.hostname).toLowerCase();
+  const isLocalhostHost =
+    resolvedHostname === 'localhost' ||
+    resolvedHostname === '127.0.0.1' ||
+    resolvedHostname === '::1' ||
+    resolvedHostname === '[::1]' ||
+    resolvedHostname.endsWith('.localhost');
+  const protocol = isLocalhostHost ? requestUrl.protocol : 'https:';
   const validPort = getAgentRequestPort(request);
-  const resolvedHostname = hostname || new URL(request.url).hostname;
   const authority = validPort
     ? `${resolvedHostname}:${validPort}`
     : resolvedHostname;
-  return `${protocol}://${authority}`;
+  return `${protocol}//${authority}`;
 }
 
 async function handleLlmRequest(

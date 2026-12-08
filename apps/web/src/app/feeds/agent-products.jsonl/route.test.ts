@@ -78,10 +78,11 @@ describe('GET /feeds/agent-products.jsonl', () => {
     expect(response.headers.get('content-type')).toBe(
       'application/x-ndjson; charset=utf-8'
     );
-    expect(response.headers.get('cache-control')).toBe('public, max-age=60');
-    expect(response.headers.get('vercel-cdn-cache-control')).toBe(
-      'public, s-maxage=300, stale-while-revalidate=3600'
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
     );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(mockGetCachedOpenAIFeedData).toHaveBeenCalledWith('merchant-1');
     expect(mockGenerateCurrentOpenAIProductFeed).toHaveBeenCalledWith(
       [{ id: 'product-1', name: 'iPhone 16' }],
@@ -105,6 +106,9 @@ describe('GET /feeds/agent-products.jsonl', () => {
     const body = await response.json();
 
     expect(response.status).toBe(500);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
     expect(body.error).toBe('Failed to generate OpenAI product feed');
   });
 });

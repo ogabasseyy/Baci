@@ -60,6 +60,11 @@ describe('createPublicOpenAIFeedResponse', () => {
     );
 
     await expect(response.text()).resolves.toBe('{"id":"legacy-product-1"}');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(mockGenerateOpenAIFeed).toHaveBeenCalledOnce();
     expect(mockGenerateCurrentOpenAIProductFeed).not.toHaveBeenCalled();
   });
@@ -73,6 +78,11 @@ describe('createPublicOpenAIFeedResponse', () => {
     );
 
     await expect(response.text()).resolves.toBe('{"id":"current-product-1"}');
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
     expect(mockGenerateCurrentOpenAIProductFeed).toHaveBeenCalledOnce();
     expect(mockGenerateOpenAIFeed).not.toHaveBeenCalled();
   });

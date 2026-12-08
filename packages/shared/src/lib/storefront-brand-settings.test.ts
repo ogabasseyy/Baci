@@ -145,4 +145,30 @@ describe('normalizeStorefrontBrandSettings', () => {
       allow_agent_discovery: false,
     });
   });
+
+  it('counts Unicode code points rather than UTF-16 code units so astral-plane emoji match PostgreSQL pg_catalog.length()', () => {
+    for (const [key, max] of Object.entries(
+      STOREFRONT_BRAND_TEXT_MAX_LENGTHS
+    )) {
+      // max code points, max + 1 UTF-16 code units: must be preserved
+      const exactBoundaryWithEmoji = `${'a'.repeat(max - 1)}🚀`;
+      expect(exactBoundaryWithEmoji.length).toBe(max + 1);
+      expect(
+        normalizeStorefrontBrandSettings({ [key]: exactBoundaryWithEmoji })
+      ).toEqual({ [key]: exactBoundaryWithEmoji });
+
+      // All astral-plane emoji at exact max code points (2 * max UTF-16 units)
+      const allEmojiAtMax = '🚀'.repeat(max);
+      expect(allEmojiAtMax.length).toBe(max * 2);
+      expect(
+        normalizeStorefrontBrandSettings({ [key]: allEmojiAtMax })
+      ).toEqual({ [key]: allEmojiAtMax });
+
+      // max + 1 code points: must be dropped
+      const overBoundaryWithEmoji = `${'a'.repeat(max)}🚀`;
+      expect(
+        normalizeStorefrontBrandSettings({ [key]: overBoundaryWithEmoji })
+      ).toEqual({});
+    }
+  });
 });

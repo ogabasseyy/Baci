@@ -28,7 +28,12 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
-  IF OLD.revoked_by_standing_membership AND NEW.revoked_by_standing_membership THEN
+  IF OLD.revoked_by_standing_membership
+    AND NEW.revoked_by_standing_membership
+    AND (
+      NEW.revoked_at IS DISTINCT FROM OLD.revoked_at
+      OR NEW.revoked_by IS DISTINCT FROM OLD.revoked_by
+    ) THEN
     NEW.revoked_by_standing_membership := false;
   END IF;
   RETURN NEW;
@@ -143,7 +148,9 @@ BEGIN
   -- Leave published results frozen and void only unpublished test attempts.
   WITH revoked AS (
     UPDATE public.quiz_event_testers
-    SET revoked_at = pg_catalog.clock_timestamp(), revoked_by_standing_membership = true
+    SET revoked_at = pg_catalog.clock_timestamp(),
+        revoked_by = NULL,
+        revoked_by_standing_membership = true
     WHERE merchant_id = p_merchant_id AND user_id = p_user_id
       AND granted_by_standing_membership AND revoked_at IS NULL
     RETURNING event_id

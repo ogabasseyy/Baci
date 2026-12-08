@@ -204,6 +204,41 @@ BEGIN
   ) THEN
     RAISE EXCEPTION 'A standing grant was not restored when the event returned to test mode';
   END IF;
+
+  -- A same-value rewrite of revoked_at/revoked_by must not strip standing
+  -- revocation provenance from a standing-revoked row.
+  PERFORM private.set_quiz_standing_tester(v_merchant, v_user, false);
+  UPDATE public.quiz_event_testers
+  SET revoked_at = revoked_at, revoked_by = revoked_by
+  WHERE event_id = v_mode_changed_event AND user_id = v_user;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.quiz_event_testers
+    WHERE event_id = v_mode_changed_event AND user_id = v_user
+      AND revoked_by_standing_membership
+  ) THEN
+    RAISE EXCEPTION 'Same-value rewrite stripped standing revocation provenance';
+  END IF;
+
+  -- Explicit revocation (setting revoked_by) followed by re-granting via
+  -- revoked_at = NULL leaves a stale revoked_by on an active standing row;
+  -- subsequent standing removal must clear revoked_by and satisfy the CHECK.
+  UPDATE public.quiz_event_testers
+  SET revoked_at = v_start, revoked_by = v_other_user
+  WHERE event_id = v_mode_changed_event AND user_id = v_user;
+  UPDATE public.quiz_event_testers
+  SET revoked_at = NULL
+  WHERE event_id = v_mode_changed_event AND user_id = v_user;
+  PERFORM private.set_quiz_standing_tester(v_merchant, v_user, true);
+  PERFORM private.set_quiz_standing_tester(v_merchant, v_user, false);
+  IF NOT EXISTS (
+    SELECT 1 FROM public.quiz_event_testers
+    WHERE event_id = v_mode_changed_event AND user_id = v_user
+      AND revoked_by_standing_membership
+      AND revoked_by IS NULL
+      AND revoked_at IS NOT NULL
+  ) THEN
+    RAISE EXCEPTION 'Standing removal did not clear stale revoked_by on re-granted row';
+  END IF;
 END;
 $$;
 

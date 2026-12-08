@@ -133,7 +133,9 @@ describe('createCloudflareR2StoragePort', () => {
       ifMatch: string | null;
       ifNoneMatch: string | null;
     }> = [];
-    let currentObj: { bytes: Uint8Array; etag: string } | null = null;
+    const box: { obj: { bytes: Uint8Array; etag: string } | null } = {
+      obj: null,
+    };
     let simulate412OnFirstPut = true;
 
     const port = createCloudflareR2StoragePort({
@@ -144,12 +146,12 @@ describe('createCloudflareR2StoragePort', () => {
         const method = init?.method ?? 'GET';
         const h = new Headers(init?.headers);
         if (method === 'GET') {
-          return currentObj
-            ? new Response(currentObj.bytes.slice().buffer, {
+          return box.obj
+            ? new Response(box.obj.bytes.slice().buffer, {
                 status: 200,
                 headers: {
                   'content-type': 'application/json; charset=utf-8',
-                  etag: currentObj.etag,
+                  etag: box.obj.etag,
                 },
               })
             : new Response('NoSuchKey', { status: 404 });
@@ -160,7 +162,7 @@ describe('createCloudflareR2StoragePort', () => {
         });
         if (simulate412OnFirstPut) {
           simulate412OnFirstPut = false;
-          currentObj = {
+          box.obj = {
             bytes: new TextEncoder().encode(
               JSON.stringify({
                 merchantId: '11111111-1111-4111-8111-111111111111',
@@ -172,7 +174,7 @@ describe('createCloudflareR2StoragePort', () => {
           };
           return new Response(null, { status: 412 });
         }
-        currentObj = {
+        box.obj = {
           bytes: new Uint8Array(init?.body as ArrayBuffer),
           etag: '"etag-merged"',
         };
@@ -202,9 +204,9 @@ describe('createCloudflareR2StoragePort', () => {
       { ifMatch: null, ifNoneMatch: '*' },
       { ifMatch: '"etag-other-proc"', ifNoneMatch: null },
     ]);
-    const finalGrant = JSON.parse(
-      new TextDecoder().decode(currentObj?.bytes)
-    ) as { activeDigests: string[] };
+    const finalGrant = JSON.parse(new TextDecoder().decode(box.obj?.bytes)) as {
+      activeDigests: string[];
+    };
     expect(finalGrant.activeDigests).toEqual([digestB, digestA]);
   });
 });

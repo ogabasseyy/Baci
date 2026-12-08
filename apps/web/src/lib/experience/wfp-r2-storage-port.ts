@@ -118,13 +118,14 @@ export function createCloudflareR2StoragePort(
           conditionHeader[1].replace(/[\r\n]/g, '').trim(),
         ] as [string, string])
       : null;
-    const headerEntries: [string, string][] = [
-      ...(cleanCt ? ([['content-type', cleanCt]] as [string, string][]) : []),
+    const rawEntries: [string, string][] = [
       ['host', host],
-      ...(cond ? ([cond] as [string, string][]) : []),
       ['x-amz-content-sha256', payloadHash],
       ['x-amz-date', amzDate],
-    ].sort(([a], [b]) => a.localeCompare(b));
+    ];
+    if (cleanCt) rawEntries.push(['content-type', cleanCt]);
+    if (cond) rawEntries.push(cond);
+    const headerEntries = rawEntries.sort(([a], [b]) => a.localeCompare(b));
     const canonicalHeaders = headerEntries
       .map(([k, v]) => `${k}:${v}\n`)
       .join('');

@@ -2,12 +2,14 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { cacheLife, cacheTag } from 'next/cache';
 import { getBlogContentLinksCacheTag } from '@/lib/blog-content-link-cache-tags';
 import { resolveBlogPostKeywords } from '@/lib/resolve-blog-post-keywords';
-import {
-  createStorefrontPreflightCircuitBreaker,
-  type StorefrontPreflightCircuitBreaker,
-} from '@/lib/storefront-preflight-circuit-breaker';
 import { classifyRpcErrorReason } from '@/lib/storefront-preflight-rpc-error';
 import { createPublicClient } from '@/lib/supabase/public';
+import {
+  BlogClassificationReadError,
+  classifyThrownTransportError,
+  getMerchantClassificationBreaker,
+  resetBlogClassificationsCircuitBreaker,
+} from './blog-classification-breaker';
 import type {
   MerchantBlogIntent,
   MerchantBlogIntentSource,
@@ -16,64 +18,10 @@ import type {
 
 const CLASSIFICATION_BATCH_LIMIT = 200;
 const CLASSIFICATION_TIMEOUT_MS = 3_000;
-const MAX_BREAKER_ENTRIES = 500;
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-const merchantClassificationBreakers = new Map<
-  string,
-  StorefrontPreflightCircuitBreaker
->();
-
-function getMerchantClassificationBreaker(
-  merchantId: string
-): StorefrontPreflightCircuitBreaker {
-  const existing = merchantClassificationBreakers.get(merchantId);
-  if (existing) {
-    // Refresh insertion order so active merchants stay resident (LRU).
-    merchantClassificationBreakers.delete(merchantId);
-    merchantClassificationBreakers.set(merchantId, existing);
-    return existing;
-  }
-  if (merchantClassificationBreakers.size >= MAX_BREAKER_ENTRIES) {
-    const now = Date.now();
-    let evictKey: string | undefined;
-    for (const [key, entry] of merchantClassificationBreakers) {
-      if (!entry.peekOpen(now)) {
-        evictKey = key;
-        break;
-      }
-    }
-    if (!evictKey) {
-      evictKey = merchantClassificationBreakers.keys().next().value;
-    }
-    if (evictKey) {
-      merchantClassificationBreakers.delete(evictKey);
-    }
-  }
-  const breaker = createStorefrontPreflightCircuitBreaker({
-    threshold: 5,
-    cooldownMs: 30_000,
-  });
-  merchantClassificationBreakers.set(merchantId, breaker);
-  return breaker;
-}
-
-class BlogClassificationReadError extends Error {
-  readonly code?: string;
-  readonly reason: string;
-
-  constructor(message: string, reason: string, code?: string) {
-    super(message);
-    this.name = 'BlogClassificationReadError';
-    this.reason = reason;
-    this.code = code;
-  }
-}
-
-export function resetBlogClassificationsCircuitBreaker(): void {
-  merchantClassificationBreakers.clear();
-}
+export { resetBlogClassificationsCircuitBreaker };
 
 interface ClusterPostInput
   extends Omit<PublishedClusterPost, 'tags' | 'keywords'> {
@@ -157,7 +105,14 @@ async function fetchCurrentClassificationsFromRpc(
       // A timeout must remain a single optional read, not four retry attempts.
       result = await query.retry(false);
     } catch (error) {
-      breakerAttempt.recordFailure();
+      const transportReason = classifyThrownTransportError(error);
+      if (transportReason) {
+        breakerAttempt.recordFailure();
+        throw new BlogClassificationReadError(
+          'Blog classification read failed',
+          transportReason
+        );
+      }
       throw error;
     }
 

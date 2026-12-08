@@ -356,4 +356,68 @@ describe('loadClassifiedClusterPosts', () => {
       vi.useRealTimers();
     }
   });
+
+  it('never evicts unexpired open breakers when all 500 entries are open', async () => {
+    vi.useFakeTimers();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.setSystemTime(new Date('2026-12-08T00:00:00Z'));
+      respond(null, { code: '57014', message: 'statement timeout' });
+
+      for (let m = 0; m < 500; m += 1) {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          await loadClassifiedClusterPosts(`open-merchant-${m}`, [post]);
+        }
+      }
+      const callsAfterFill = rpc.mock.calls.length;
+      expect(callsAfterFill).toBe(2500);
+
+      // Additional merchants beyond 500 use the overflow breaker rather than
+      // evicting an unexpired open per-merchant entry.
+      await loadClassifiedClusterPosts('overflow-merchant-1', [post]);
+      await loadClassifiedClusterPosts('overflow-merchant-2', [post]);
+      expect(rpc).toHaveBeenCalledTimes(callsAfterFill + 2);
+
+      // Every original merchant-0..499 breaker must still be open and fast-fail.
+      await loadClassifiedClusterPosts('open-merchant-0', [post]);
+      await loadClassifiedClusterPosts('open-merchant-499', [post]);
+      expect(rpc).toHaveBeenCalledTimes(callsAfterFill + 2);
+    } finally {
+      warning.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not count deterministic thrown errors toward opening the breaker', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    createPublicClient.mockImplementation(() => {
+      throw new Error('Missing Supabase env config');
+    });
+
+    for (let i = 0; i < 6; i += 1) {
+      const degraded = await loadClassifiedClusterPosts('merchant-1', [post]);
+      expect(degraded[0].merchant_intent).toBeUndefined();
+    }
+
+    expect(createPublicClient).toHaveBeenCalledTimes(6);
+    expect(warning).toHaveBeenCalledWith(
+      'Optional merchant blog classification unavailable',
+      {
+        merchantId: 'merchant-1',
+        reason: 'thrown',
+      }
+    );
+
+    // Transport-class throws (fetch failed) still open the breaker at threshold 5.
+    createPublicClient.mockImplementation(() => ({ rpc }));
+    retry.mockRejectedValue(new TypeError('fetch failed'));
+    abortSignal.mockReturnValue({ retry });
+    rpc.mockReturnValue({ abortSignal });
+
+    for (let i = 0; i < 6; i += 1) {
+      await loadClassifiedClusterPosts('merchant-1', [post]);
+    }
+    expect(rpc).toHaveBeenCalledTimes(5);
+    warning.mockRestore();
+  });
 });

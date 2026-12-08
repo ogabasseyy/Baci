@@ -1,0 +1,11 @@
+{
+  "name": "baci-email-assets",
+  "main": "src/index.mjs",
+  "compatibility_date": "2026-04-01",
+  "r2_buckets": [
+    {
+      "binding": "EMAIL_ASSETS",
+      "bucket_name": "ogabassey-agent-cache"
+    }
+  ]
+}

@@ -12,5 +12,6 @@ export * from './repair-status-update';
 export * from './santa-2026-campaigns';
 export * from './santa-2026-followups';
 export * from './santa-2026-layout';
+export * from './santa-2026-v2-blocks';
 export * from './vtu-token-receipt';
 export * from './vtu-token-receipt-text';

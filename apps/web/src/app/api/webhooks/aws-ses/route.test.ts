@@ -11,17 +11,17 @@ const state = {
     campaign_id: 'camp-1',
     merchant_id: 'merchant-1',
   } as Record<string, unknown> | null,
-  campaignRow: {
-    id: 'camp-1',
-    merchant_id: 'merchant-1',
+  transitionedRow: { id: 'del-1' } as Record<string, unknown> | null,
+  rpcRow: {
     tenant_id: 'tenant-1',
     sent_count: 50,
     delivered_count: 45,
-    bounce_count: 2,
+    bounce_count: 3,
     complaint_count: 0,
+    unsubscribe_count: 0,
   } as Record<string, unknown> | null,
   deliveryUpdates: [] as unknown[],
-  campaignUpdates: [] as unknown[],
+  rpcCalls: [] as Array<{ fn: string; params: Record<string, unknown> }>,
   tenantUpdates: [] as unknown[],
 };
 
@@ -58,30 +58,20 @@ vi.mock('@/lib/supabase/service', () => ({
               }),
             }),
           }),
-          update: (values: unknown) => ({
-            eq: async () => {
-              state.deliveryUpdates.push(values);
-              return { error: null };
-            },
-          }),
-        };
-      }
-      if (table === 'email_campaigns') {
-        return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({
-                data: state.campaignRow,
-                error: null,
+          update: (values: unknown) => {
+            state.deliveryUpdates.push(values);
+            const transitionChain = {
+              eq: () => transitionChain,
+              neq: () => transitionChain,
+              select: () => ({
+                maybeSingle: async () => ({
+                  data: state.transitionedRow,
+                  error: null,
+                }),
               }),
-            }),
-          }),
-          update: (values: unknown) => ({
-            eq: async () => {
-              state.campaignUpdates.push(values);
-              return { error: null };
-            },
-          }),
+            };
+            return transitionChain;
+          },
         };
       }
       if (table === 'email_tenants') {
@@ -95,6 +85,15 @@ vi.mock('@/lib/supabase/service', () => ({
         };
       }
       throw new Error(`Unexpected table ${table}`);
+    },
+    rpc: (fn: string, params: Record<string, unknown>) => {
+      state.rpcCalls.push({ fn, params });
+      return {
+        single: async () => ({
+          data: state.rpcRow,
+          error: null,
+        }),
+      };
     },
   }),
 }));
@@ -121,8 +120,22 @@ describe('POST /api/webhooks/aws-ses', () => {
     });
     verifySnsMessageSignatureMock.mockResolvedValue(true);
     recordEmailSuppressionMock.mockResolvedValue({ recorded: true });
+    state.deliveryRow = {
+      id: 'del-1',
+      campaign_id: 'camp-1',
+      merchant_id: 'merchant-1',
+    };
+    state.transitionedRow = { id: 'del-1' };
+    state.rpcRow = {
+      tenant_id: 'tenant-1',
+      sent_count: 50,
+      delivered_count: 45,
+      bounce_count: 3,
+      complaint_count: 0,
+      unsubscribe_count: 0,
+    };
     state.deliveryUpdates = [];
-    state.campaignUpdates = [];
+    state.rpcCalls = [];
     state.tenantUpdates = [];
   });
 
@@ -199,9 +212,75 @@ describe('POST /api/webhooks/aws-ses', () => {
       source: 'aws_ses_sns',
     });
     expect(state.deliveryUpdates[0]).toMatchObject({ status: 'bounced' });
-    expect(state.campaignUpdates[0]).toMatchObject({ bounce_count: 3 });
+    expect(state.rpcCalls).toEqual([
+      {
+        fn: 'increment_email_campaign_counter',
+        params: { p_campaign_id: 'camp-1', p_counter: 'bounce_count' },
+      },
+    ]);
     expect(state.tenantUpdates[0]).toMatchObject({
       reputation_status: 'paused',
     });
+  });
+
+  it('does not widen unmatched SES bounces to global suppressions when merchant context is absent', async () => {
+    state.deliveryRow = null;
+    const warnSpy = vi
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+
+    const res = await POST(
+      makeSnsRequest({
+        Type: 'Notification',
+        MessageId: 'sns-unmatched',
+        TopicArn: TOPIC_ARN,
+        Message: JSON.stringify({
+          eventType: 'Bounce',
+          mail: { messageId: 'ses-test-only' },
+          bounce: {
+            bounceType: 'Permanent',
+            bouncedRecipients: [{ emailAddress: 'bad@example.com' }],
+          },
+        }),
+        Timestamp: '2026-12-08T12:00:00Z',
+        SignatureVersion: '2',
+        Signature: 'valid',
+        SigningCertURL:
+          'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-1.pem',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(recordEmailSuppressionMock).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+  });
+
+  it('skips counter increments when an SNS bounce redelivery is already recorded', async () => {
+    state.transitionedRow = null;
+
+    const res = await POST(
+      makeSnsRequest({
+        Type: 'Notification',
+        MessageId: 'sns-retry',
+        TopicArn: TOPIC_ARN,
+        Message: JSON.stringify({
+          eventType: 'Bounce',
+          mail: { messageId: 'ses-1' },
+          bounce: {
+            bounceType: 'Permanent',
+            bouncedRecipients: [{ emailAddress: 'bad@example.com' }],
+          },
+        }),
+        Timestamp: '2026-12-08T12:00:00Z',
+        SignatureVersion: '2',
+        Signature: 'valid',
+        SigningCertURL:
+          'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-1.pem',
+      })
+    );
+
+    expect(res.status).toBe(200);
+    expect(state.rpcCalls).toHaveLength(0);
+    expect(state.tenantUpdates).toHaveLength(0);
   });
 });

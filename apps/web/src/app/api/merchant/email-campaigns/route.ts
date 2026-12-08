@@ -186,6 +186,7 @@ export async function POST(request: NextRequest) {
       brandName,
       storeUrl,
       replyToEmail,
+      useMergeFields: true,
     });
     insertPayload = {
       merchant_id: access.merchantId,

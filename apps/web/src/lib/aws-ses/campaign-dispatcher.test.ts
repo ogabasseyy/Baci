@@ -25,6 +25,10 @@ const sesConfig: AwsSesConfig = {
 function createDispatcherSupabaseMock(options?: {
   reputationStatus?: 'healthy' | 'paused';
   deliveriesCount?: number;
+  subject?: string;
+  htmlBody?: string;
+  textBody?: string;
+  recipientName?: string;
 }) {
   const campaignUpdates: unknown[] = [];
   const deliveryUpserts: unknown[] = [];
@@ -35,10 +39,10 @@ function createDispatcherSupabaseMock(options?: {
     tenant_id: 'tenant-1',
     name: 'Santa Launch',
     template_key: 'santa-2026-launch',
-    subject: 'Santa is LIVE!',
+    subject: options?.subject ?? 'Santa is LIVE!',
     preview_text: 'Preview',
-    html_body: '<p>Santa</p>',
-    text_body: 'Santa',
+    html_body: options?.htmlBody ?? '<p>Santa</p>',
+    text_body: options?.textBody ?? 'Santa',
     segment: 'recent_buyers_2026',
     status: 'draft',
     total_recipients: 0,
@@ -107,7 +111,7 @@ function createDispatcherSupabaseMock(options?: {
                       data: [
                         {
                           customer_email: 'buyer1@example.com',
-                          customer_name: 'Ada',
+                          customer_name: options?.recipientName ?? 'Ada',
                         },
                         {
                           customer_email: 'suppressed@example.com',
@@ -309,5 +313,58 @@ describe('dispatchEmailCampaign', () => {
       status: 'sending',
       total_recipients: 1,
     });
+  });
+
+  it('interpolates merge fields with HTML escaping and per-recipient unsubscribe links in test and batch sends', async () => {
+    const templateProps = {
+      subject: '{{first_name}}, Santa is LIVE at {{store_name}}',
+      htmlBody:
+        '<p>Hi {{first_name}}</p><a href="{{unsubscribe_url}}">Unsubscribe</a>',
+      textBody: 'Hi {{first_name}} — Unsubscribe: {{unsubscribe_url}}',
+      recipientName: '<b>Ada</b> Obi',
+    };
+
+    const testMock = createDispatcherSupabaseMock(templateProps);
+    await dispatchEmailCampaign({
+      campaignId: 'camp-1',
+      merchantId: 'merchant-1',
+      supabase: testMock.supabase,
+      testEmail: 'boss@ogabassey.com',
+      config: sesConfig,
+    });
+
+    expect(sendSesEmailMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        subject: '[TEST] there, Santa is LIVE at Ogabassey',
+        html: expect.stringContaining(
+          '<p>Hi there</p><a href="https://usebaci.com/api/webhooks/email-unsubscribe?token='
+        ),
+        text: expect.stringContaining(
+          'Hi there — Unsubscribe: https://usebaci.com/api/webhooks/email-unsubscribe?token='
+        ),
+      })
+    );
+
+    vi.clearAllMocks();
+    sendSesEmailMock.mockResolvedValue({ messageId: 'ses-msg-999' });
+
+    const batchMock = createDispatcherSupabaseMock(templateProps);
+    await dispatchEmailCampaign({
+      campaignId: 'camp-1',
+      merchantId: 'merchant-1',
+      supabase: batchMock.supabase,
+      config: sesConfig,
+    });
+
+    expect(sendSesEmailMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        to: 'buyer1@example.com',
+        subject: '<b>Ada</b>, Santa is LIVE at Ogabassey',
+        html: expect.stringContaining(
+          '<p>Hi &lt;b&gt;Ada&lt;/b&gt;</p><a href="https://usebaci.com/api/webhooks/email-unsubscribe?token='
+        ),
+        text: expect.stringContaining('Hi <b>Ada</b> — Unsubscribe:'),
+      })
+    );
   });
 });

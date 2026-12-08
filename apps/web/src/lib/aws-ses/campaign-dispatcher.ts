@@ -8,6 +8,7 @@ import {
   getZeptoMailFromDomain,
 } from '@/env';
 import { type SesFetchImplementation, sendSesEmail } from './client';
+import { renderEmailMergeFields } from './merge-fields';
 import {
   type EmailCampaignSegment,
   resolveSegmentRecipients,
@@ -203,6 +204,38 @@ function defaultSleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+function renderCampaignForRecipient(params: {
+  config: AwsSesConfig;
+  campaign: Pick<
+    EmailCampaignRow,
+    'id' | 'subject' | 'html_body' | 'text_body'
+  >;
+  merchantId: string;
+  storeName: string;
+  recipientEmail: string;
+  recipientName?: string | null;
+}) {
+  const listUnsubscribeUrl = buildUnsubscribeUrl(params.config, {
+    email: params.recipientEmail,
+    merchantId: params.merchantId,
+    campaignId: params.campaign.id,
+  });
+  const rendered = renderEmailMergeFields(
+    {
+      subject: params.campaign.subject,
+      html: params.campaign.html_body,
+      text: params.campaign.text_body,
+    },
+    {
+      recipientEmail: params.recipientEmail,
+      recipientName: params.recipientName ?? null,
+      storeName: params.storeName,
+      unsubscribeUrl: listUnsubscribeUrl,
+    }
+  );
+  return { rendered, listUnsubscribeUrl };
+}
+
 export async function dispatchEmailCampaign({
   campaignId,
   merchantId,
@@ -254,22 +287,25 @@ export async function dispatchEmailCampaign({
 
   if (testEmail) {
     const normalizedTest = testEmail.trim().toLowerCase();
+    const { rendered, listUnsubscribeUrl } = renderCampaignForRecipient({
+      config,
+      campaign,
+      merchantId,
+      storeName: fromName,
+      recipientEmail: normalizedTest,
+    });
     await sendSesEmail({
       config,
       fromAddress,
       fromName,
       replyTo: tenant.reply_to_email ?? undefined,
       to: normalizedTest,
-      subject: `[TEST] ${campaign.subject}`,
-      html: campaign.html_body,
-      text: campaign.text_body,
+      subject: `[TEST] ${rendered.subject}`,
+      html: rendered.html,
+      text: rendered.text,
       tenantName: tenant.aws_tenant_name,
       configurationSetName: tenant.aws_configuration_set ?? undefined,
-      listUnsubscribeUrl: buildUnsubscribeUrl(config, {
-        email: normalizedTest,
-        merchantId,
-        campaignId,
-      }),
+      listUnsubscribeUrl,
       tags: { merchant_id: merchantId, campaign_id: campaignId, mode: 'test' },
       fetchImpl,
     });
@@ -344,6 +380,14 @@ export async function dispatchEmailCampaign({
     const recipient = batch[index];
     const sentAt = new Date().toISOString();
     try {
+      const { rendered, listUnsubscribeUrl } = renderCampaignForRecipient({
+        config,
+        campaign,
+        merchantId,
+        storeName: fromName,
+        recipientEmail: recipient.email,
+        recipientName: recipient.name,
+      });
       const result = await sendSesEmail({
         config,
         fromAddress,
@@ -351,16 +395,12 @@ export async function dispatchEmailCampaign({
         replyTo: tenant.reply_to_email ?? undefined,
         to: recipient.email,
         toName: recipient.name,
-        subject: campaign.subject,
-        html: campaign.html_body,
-        text: campaign.text_body,
+        subject: rendered.subject,
+        html: rendered.html,
+        text: rendered.text,
         tenantName: tenant.aws_tenant_name,
         configurationSetName: tenant.aws_configuration_set ?? undefined,
-        listUnsubscribeUrl: buildUnsubscribeUrl(config, {
-          email: recipient.email,
-          merchantId,
-          campaignId,
-        }),
+        listUnsubscribeUrl,
         tags: { merchant_id: merchantId, campaign_id: campaignId },
         fetchImpl,
       });

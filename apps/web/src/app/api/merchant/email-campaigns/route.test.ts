@@ -140,6 +140,15 @@ describe('/api/merchant/email-campaigns', () => {
       segment: 'recent_buyers_2026',
       status: 'draft',
     });
+    const inserted = insertedPayloads[0] as {
+      html_body: string;
+      text_body: string;
+      subject: string;
+    };
+    expect(inserted.html_body).toContain('{{first_name}}');
+    expect(inserted.html_body).toContain('{{unsubscribe_url}}');
+    expect(inserted.html_body).toContain('santa-hero-v2.gif');
+    expect(inserted.subject).toContain('{{first_name}}');
   });
 
   it('returns 401 when unauthenticated', async () => {

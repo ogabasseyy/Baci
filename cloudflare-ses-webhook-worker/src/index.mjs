@@ -82,19 +82,13 @@ async function verifySnsEnvelope(envelope) {
   if (!isValidSnsUrl(envelope.SigningCertURL, SNS_CERT_URL_RE)) {
     return false;
   }
-  const algorithm =
-    envelope.SignatureVersion === '2'
-      ? 'RSA-SHA256'
-      : envelope.SignatureVersion === '1'
-        ? 'RSA-SHA1'
-        : null;
-  if (!algorithm) {
+  if (envelope.SignatureVersion !== '2') {
     return false;
   }
 
   try {
     const pem = await fetchSigningCertPem(envelope.SigningCertURL);
-    const verifier = createVerify(algorithm);
+    const verifier = createVerify('RSA-SHA256');
     verifier.update(buildCanonicalSigningString(envelope), 'utf8');
     verifier.end();
     return verifier.verify(pem, envelope.Signature, 'base64');

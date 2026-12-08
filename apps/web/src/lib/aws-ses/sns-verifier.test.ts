@@ -80,7 +80,10 @@ describe('sns-verifier', () => {
     const bounce = parseSesNotificationPayload(
       JSON.stringify({
         eventType: 'Bounce',
-        mail: { messageId: 'ses-b-1' },
+        mail: {
+          messageId: 'ses-b-1',
+          tags: { merchant_id: ['3bc72679-c0f7-4db4-9054-6a4a4a95a498'] },
+        },
         bounce: {
           bounceType: 'Permanent',
           bouncedRecipients: [{ emailAddress: 'Hard@Example.com' }],
@@ -90,6 +93,7 @@ describe('sns-verifier', () => {
     expect(bounce).toEqual({
       eventType: 'Bounce',
       messageId: 'ses-b-1',
+      merchantIdTag: '3bc72679-c0f7-4db4-9054-6a4a4a95a498',
       isPermanent: true,
       recipients: ['hard@example.com'],
     });

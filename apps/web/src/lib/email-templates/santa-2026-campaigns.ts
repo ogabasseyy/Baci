@@ -6,6 +6,7 @@ import {
   type SantaBrandOptions,
   type SantaLayoutParams,
 } from './santa-2026-layout';
+import type { SantaStickerCard } from './santa-2026-v2-blocks';
 
 export interface SantaCampaignInput extends SantaBrandOptions {
   customerName?: string | null;
@@ -27,6 +28,60 @@ export interface SantaCampaignEmail {
   text: string;
 }
 
+const SANTA_WORKSHOP_STICKERS: SantaStickerCard[] = [
+  {
+    stampCode: 'STAMP 01',
+    title: 'Flagship Phones',
+    description: 'Verified iPhones & Samsung deals',
+    icon: 'phone',
+    bgColor: '#FFF1F2',
+    codeColor: '#D62027',
+  },
+  {
+    stampCode: 'STAMP 02',
+    title: 'Work Laptops',
+    description: 'MacBooks, Dell & iPads',
+    icon: 'laptop',
+    bgColor: '#ECFDF5',
+    codeColor: '#045736',
+  },
+  {
+    stampCode: 'STAMP 03',
+    title: 'AI Deal Maker',
+    description: 'Instant cart price locks',
+    icon: 'sparkle',
+    bgColor: '#FEF9C3',
+    codeColor: '#9A3412',
+  },
+  {
+    stampCode: 'STAMP 04',
+    title: '30% Cheer Plan',
+    description: 'Spread balance monthly',
+    icon: 'bnpl',
+    bgColor: '#E0F2FE',
+    codeColor: '#0369A1',
+  },
+];
+
+const UPGRADE_TRUST_STICKERS: SantaStickerCard[] = [
+  {
+    stampCode: 'STAMP 01',
+    title: 'Verified Warranty',
+    description: 'Optional Ogabassey Assurance',
+    icon: 'shield',
+    bgColor: '#EEF2FF',
+    codeColor: '#1E40AF',
+  },
+  {
+    stampCode: 'STAMP 02',
+    title: '30% Cheer Plan',
+    description: 'Spread January payments monthly',
+    icon: 'bnpl',
+    bgColor: '#ECFDF5',
+    codeColor: '#045736',
+  },
+];
+
 function buildCampaignOutput(
   meta: Omit<SantaCampaignEmail, 'html' | 'text'>,
   layout: SantaLayoutParams
@@ -41,7 +96,7 @@ function buildCampaignOutput(
 export function generateSanta2026VipWarmupEmail(
   input: SantaCampaignInput = {}
 ): SantaCampaignEmail {
-  const name = resolveGreetingName(input.customerName);
+  const name = resolveGreetingName(input.customerName, input.useMergeFields);
   const brand = resolveBrandConfig(input);
   const previewText =
     'VIP early access to Ogabassey Santa Workshop before Dec 22.';
@@ -59,15 +114,37 @@ export function generateSanta2026VipWarmupEmail(
     {
       ...input,
       copyrightYear: input.copyrightYear ?? 2026,
+      headerBadge: 'VIP PASS • 2026',
       title: 'Santa 2026 VIP Early Wishlist',
       previewText,
-      eyebrow: 'VIP Early Access • Dec 22–31',
+      eyebrow: '★ NICE LIST EARLY ACCESS • DEC 22–31',
+      eyebrowTone: 'rose',
       headline: `Hi ${name}, Santa's Workshop is warming up early for you`,
+      subtitle:
+        'Tell Santa your dream gadget and budget — our AI workshop checks live inventory and drops custom prices straight into your cart.',
       bodyParagraphs: [
         `Because you shopped or stayed active with ${brand.brandName} in 2026, you are first on the Nice List this December.`,
-        'From December 22 to December 31, our Santa AI deal-maker returns — ready to grant custom discounts and flexible payment options on verified phones, laptops, tablets, and audio.',
         'Drop your wishlist early so you do not miss limited holiday stock when doors open on Dec 22.',
       ],
+      stampTicket: {
+        badgeLabel: 'YOUR WORKSHOP STAMP',
+        codeLabel: 'OG / VIP-2026',
+        rows: [
+          { label: 'Nice List Member', value: name },
+          {
+            label: 'Workshop Dates',
+            value: 'Dec 22 – Dec 31, 2026',
+            valueColor: '#D62027',
+          },
+          {
+            label: 'Quick Split Plan',
+            value: '30% Christmas Cheer Downpayment',
+            valueColor: '#045736',
+          },
+        ],
+      },
+      stickerGridTitle: 'COLLECT YOUR SANTA PERKS',
+      stickerCards: SANTA_WORKSHOP_STICKERS,
       highlights: [
         'Verified iPhones, Samsung flagships, MacBooks, PS5s, and AirPods',
         'Instant deal negotiation inside Santa Workshop on our site',
@@ -84,7 +161,7 @@ export function generateSanta2026VipWarmupEmail(
 export function generateSanta2026CountdownEmail(
   input: SantaCampaignInput = {}
 ): SantaCampaignEmail {
-  const name = resolveGreetingName(input.customerName);
+  const name = resolveGreetingName(input.customerName, input.useMergeFields);
   const brand = resolveBrandConfig(input);
   const previewText =
     'Phones, MacBooks, gaming & flexible 30% Christmas Cheer plans open Dec 22.';
@@ -101,14 +178,35 @@ export function generateSanta2026CountdownEmail(
     {
       ...input,
       copyrightYear: input.copyrightYear ?? 2026,
+      headerBadge: '4 DAYS TO GO',
       title: 'Santa 2026 Countdown',
       previewText,
-      eyebrow: 'Santa Countdown • Starts Dec 22',
+      eyebrow: 'SANTA COUNTDOWN • STARTS DEC 22',
+      eyebrowTone: 'gold',
       headline: `${name}, get your gadget wish ready for Dec 22`,
+      subtitle: `Skip recording social videos this year — ${brand.brandName}'s Santa lives right on our storefront and answers in seconds.`,
       bodyParagraphs: [
-        `Skip recording social videos this year — ${brand.brandName}'s Santa lives right on our storefront and answers in seconds.`,
         'Share the phone, laptop, or console on your list plus your budget. If the numbers work, Santa adds your negotiated deal straight to your cart.',
       ],
+      stampTicket: {
+        badgeLabel: 'COUNTDOWN STAMP',
+        codeLabel: 'T-MINUS 4 DAYS',
+        rows: [
+          { label: 'Subscriber', value: name },
+          {
+            label: 'Doors Open',
+            value: 'Dec 22, 2026',
+            valueColor: '#D62027',
+          },
+          {
+            label: 'Checkout Speed',
+            value: 'Instant Cart Lock',
+            valueColor: '#045736',
+          },
+        ],
+      },
+      stickerGridTitle: 'SANTA WORKSHOP CATEGORIES',
+      stickerCards: SANTA_WORKSHOP_STICKERS,
       highlights: [
         'Flagship phones & accessories ready for Lagos and nationwide delivery',
         'Work & school laptops — MacBook Air, HP, Dell, and iPads',
@@ -125,7 +223,7 @@ export function generateSanta2026CountdownEmail(
 export function generateSanta2026LaunchEmail(
   input: SantaCampaignInput = {}
 ): SantaCampaignEmail {
-  const name = resolveGreetingName(input.customerName);
+  const name = resolveGreetingName(input.customerName, input.useMergeFields);
   const brand = resolveBrandConfig(input);
   const previewText =
     'Santa is LIVE Dec 22–31. Chat with Santa and lock in your deal today.';
@@ -142,14 +240,36 @@ export function generateSanta2026LaunchEmail(
     {
       ...input,
       copyrightYear: input.copyrightYear ?? 2026,
+      headerBadge: 'LIVE NOW • 2026',
       title: 'Santa 2026 is Live',
       previewText,
-      eyebrow: 'Live Now • Dec 22–31, 2026',
+      eyebrow: 'LIVE NOW • DEC 22–31, 2026',
+      eyebrowTone: 'emerald',
       headline: `Ho ho ho, ${name} — Santa is officially live!`,
+      subtitle:
+        'Tell Santa which verified gadget you want and how much you have budgeted — our workshop checks live inventory in real time.',
       bodyParagraphs: [
-        'The 2026 Santa Campaign has started. Tell Santa which verified gadget you want and how much you have budgeted — our workshop checks live inventory in real time.',
         'If your wish qualifies, your negotiated price goes straight into your cart so you can check out before anyone else grabs that unit.',
       ],
+      stampTicket: {
+        badgeLabel: 'WORKSHOP LIVE TICKET',
+        codeLabel: 'OPEN NOW',
+        rows: [
+          { label: 'Wish Maker', value: name },
+          {
+            label: 'Campaign Window',
+            value: 'Dec 22 – Dec 31, 2026',
+            valueColor: '#045736',
+          },
+          {
+            label: 'Deal Allocation',
+            value: 'While December stock lasts',
+            valueColor: '#D62027',
+          },
+        ],
+      },
+      stickerGridTitle: 'INSIDE THE WORKSHOP TODAY',
+      stickerCards: SANTA_WORKSHOP_STICKERS,
       highlights: [
         'Open today through December 31, 2026',
         'Instant cart checkout for approved Santa deals',
@@ -166,7 +286,7 @@ export function generateSanta2026LaunchEmail(
 export function generateSanta2026FinalHoursEmail(
   input: SantaCampaignInput = {}
 ): SantaCampaignEmail {
-  const name = resolveGreetingName(input.customerName);
+  const name = resolveGreetingName(input.customerName, input.useMergeFields);
   const brand = resolveBrandConfig(input);
   const previewText =
     'Final 48 hours of Santa 2026 before the sleigh leaves on Dec 31.';
@@ -183,14 +303,35 @@ export function generateSanta2026FinalHoursEmail(
     {
       ...input,
       copyrightYear: input.copyrightYear ?? 2026,
+      headerBadge: 'FINAL 48 HOURS',
       title: 'Final 48 Hours — Santa 2026',
       previewText,
-      eyebrow: 'Closing Soon • Ends Dec 31',
+      eyebrow: 'CLOSING SOON • ENDS DEC 31',
+      eyebrowTone: 'rose',
       headline: `${name}, only 48 hours left to claim a Santa deal`,
-      bodyParagraphs: [
+      subtitle:
         'Santa packs up the sleigh at midnight on December 31, and any unredeemed holiday wish pricing expires with it.',
+      bodyParagraphs: [
         'If you still have a phone, laptop, tablet, or gift on your list, talk to Santa now or complete checkout while remaining December inventory is available.',
       ],
+      stampTicket: {
+        badgeLabel: 'FINAL SLEIGH STAMP',
+        codeLabel: 'LAST CALL',
+        rows: [
+          { label: 'Pass Holder', value: name },
+          {
+            label: 'Workshop Closes',
+            value: 'Dec 31, 2026 • 11:59 PM WAT',
+            valueColor: '#D62027',
+          },
+          {
+            label: 'Payment Flexibility',
+            value: '30% Downpayment Available',
+            valueColor: '#045736',
+          },
+        ],
+      },
+      stickerCards: UPGRADE_TRUST_STICKERS,
       highlights: [
         'Final window closes December 31, 2026 at 11:59 PM WAT',
         'Ask Santa about the 30% downpayment plan if you want to lock a device now',
@@ -204,7 +345,7 @@ export function generateSanta2026FinalHoursEmail(
 export function generateSanta2026NewYear2027Email(
   input: SantaCampaignInput = {}
 ): SantaCampaignEmail {
-  const name = resolveGreetingName(input.customerName);
+  const name = resolveGreetingName(input.customerName, input.useMergeFields);
   const brand = resolveBrandConfig(input);
   const previewText =
     'Happy New Year! Start 2027 with a verified device upgrade from Ogabassey.';
@@ -221,14 +362,34 @@ export function generateSanta2026NewYear2027Email(
     {
       ...input,
       copyrightYear: input.copyrightYear ?? 2027,
+      headerBadge: 'UPGRADE • 2027',
       title: '2027 System Upgrade',
       previewText,
-      eyebrow: 'Happy New Year • 2027',
+      eyebrow: 'HAPPY NEW YEAR • 2027',
+      eyebrowTone: 'gold',
       headline: `Welcome to 2027, ${name} — ready for a fresh upgrade?`,
+      subtitle: `Happy New Year from everyone at ${brand.brandName}! Thank you for making our 2026 Santa Campaign one to remember.`,
       bodyParagraphs: [
-        `Happy New Year from everyone at ${brand.brandName}! Thank you for making our 2026 Santa Campaign one to remember.`,
         'Whether you are upgrading your work laptop, trading up your smartphone, or putting holiday gift money toward something reliable for 2027, our catalog is stocked and ready.',
       ],
+      stampTicket: {
+        badgeLabel: '2027 SYSTEM UPGRADE PASS',
+        codeLabel: 'OG / 2027',
+        rows: [
+          { label: 'Member', value: name },
+          {
+            label: 'Storefront Status',
+            value: '2027 Stock Ready',
+            valueColor: '#045736',
+          },
+          {
+            label: 'Split Plan',
+            value: 'Flexible Monthly Installments',
+            valueColor: '#D62027',
+          },
+        ],
+      },
+      stickerCards: UPGRADE_TRUST_STICKERS,
       highlights: [
         'Verified devices with warranty & optional Ogabassey Assurance protection',
         'Flexible installment plans to keep January cash flow comfortable',

@@ -5,7 +5,8 @@ import { createUnsubscribeToken } from '@/lib/aws-ses/unsubscribe-token';
 const getAwsSesConfigMock = vi.fn();
 const recordEmailSuppressionMock = vi.fn();
 const newsletterUpdates: unknown[] = [];
-const campaignUpdates: unknown[] = [];
+const rpcCalls: Array<{ fn: string; params: Record<string, unknown> }> = [];
+let transitionedDelivery: { id: string } | null = { id: 'del-1' };
 
 vi.mock('@/env', () => ({
   getAwsSesConfig: () => getAwsSesConfigMock(),
@@ -31,27 +32,30 @@ vi.mock('@/lib/supabase/service', () => ({
           }),
         };
       }
-      if (table === 'email_campaigns') {
+      if (table === 'email_campaign_deliveries') {
         return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
+          update: () => {
+            const chain = {
+              eq: () => chain,
+              neq: () => chain,
+              select: () => ({
                 maybeSingle: async () => ({
-                  data: { id: 'camp-1', unsubscribe_count: 2 },
+                  data: transitionedDelivery,
                   error: null,
                 }),
               }),
-            }),
-          }),
-          update: (values: unknown) => ({
-            eq: async () => {
-              campaignUpdates.push(values);
-              return { error: null };
-            },
-          }),
+            };
+            return chain;
+          },
         };
       }
       throw new Error(`Unexpected table ${table}`);
+    },
+    rpc: (fn: string, params: Record<string, unknown>) => {
+      rpcCalls.push({ fn, params });
+      return {
+        single: async () => ({ data: { unsubscribe_count: 3 }, error: null }),
+      };
     },
   }),
 }));
@@ -64,7 +68,8 @@ describe('/api/webhooks/email-unsubscribe', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     newsletterUpdates.length = 0;
-    campaignUpdates.length = 0;
+    rpcCalls.length = 0;
+    transitionedDelivery = { id: 'del-1' };
     getAwsSesConfigMock.mockReturnValue({
       region: 'eu-west-1',
       unsubscribeSecret: SECRET,
@@ -103,7 +108,12 @@ describe('/api/webhooks/email-unsubscribe', () => {
       source: 'one_click_unsubscribe',
     });
     expect(newsletterUpdates[0]).toMatchObject({ status: 'unsubscribed' });
-    expect(campaignUpdates[0]).toMatchObject({ unsubscribe_count: 3 });
+    expect(rpcCalls).toEqual([
+      {
+        fn: 'increment_email_campaign_counter',
+        params: { p_campaign_id: 'camp-1', p_counter: 'unsubscribe_count' },
+      },
+    ]);
   });
 
   it('rejects invalid tokens and renders confirmation HTML on valid GET', async () => {

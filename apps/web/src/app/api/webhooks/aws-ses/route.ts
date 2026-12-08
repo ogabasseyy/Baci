@@ -95,46 +95,52 @@ export async function POST(request: NextRequest) {
     .eq('ses_message_id', sesEvent.messageId)
     .maybeSingle<DeliveryLookupRow>();
 
+  const resolvedMerchantId =
+    delivery?.merchant_id ?? sesEvent.merchantIdTag ?? null;
   const now = new Date().toISOString();
 
   if (sesEvent.eventType === 'Bounce') {
     if (sesEvent.isPermanent) {
-      for (const recipient of sesEvent.recipients) {
-        await recordEmailSuppression({
-          email: recipient,
-          merchantId: delivery?.merchant_id ?? null,
-          reason: 'hard_bounce',
-          source: 'aws_ses_sns',
-        });
+      if (resolvedMerchantId) {
+        for (const recipient of sesEvent.recipients) {
+          await recordEmailSuppression({
+            email: recipient,
+            merchantId: resolvedMerchantId,
+            reason: 'hard_bounce',
+            source: 'aws_ses_sns',
+          });
+        }
+      } else {
+        console.warn(
+          '[AWS SES Webhook] Skipping suppression for unmatched hard bounce without merchant context',
+          { messageId: sesEvent.messageId }
+        );
       }
     }
 
     if (delivery) {
-      await supabase
+      const { data: transitioned } = await supabase
         .from('email_campaign_deliveries')
         .update({ status: 'bounced', updated_at: now })
-        .eq('id', delivery.id);
+        .eq('id', delivery.id)
+        .neq('status', 'bounced')
+        .select('id')
+        .maybeSingle<{ id: string }>();
 
-      const { data: campaign } = await supabase
-        .from('email_campaigns')
-        .select(
-          'id, merchant_id, tenant_id, sent_count, delivered_count, bounce_count, complaint_count'
-        )
-        .eq('id', delivery.campaign_id)
-        .maybeSingle<CampaignCounterRow>();
-
-      if (campaign) {
-        const nextBounces = campaign.bounce_count + 1;
-        await supabase
-          .from('email_campaigns')
-          .update({ bounce_count: nextBounces, updated_at: now })
-          .eq('id', campaign.id);
+      if (transitioned) {
+        const { data: campaign } = await supabase
+          .rpc('increment_email_campaign_counter', {
+            p_campaign_id: delivery.campaign_id,
+            p_counter: 'bounce_count',
+          })
+          .single<CampaignCounterRow>();
 
         if (
+          campaign &&
           sesEvent.isPermanent &&
           campaign.tenant_id &&
           campaign.sent_count >= 50 &&
-          nextBounces / campaign.sent_count > 0.05
+          campaign.bounce_count / campaign.sent_count > 0.05
         ) {
           await supabase
             .from('email_tenants')
@@ -149,40 +155,43 @@ export async function POST(request: NextRequest) {
       }
     }
   } else if (sesEvent.eventType === 'Complaint') {
-    for (const recipient of sesEvent.recipients) {
-      await recordEmailSuppression({
-        email: recipient,
-        merchantId: delivery?.merchant_id ?? null,
-        reason: 'spam_complaint',
-        source: 'aws_ses_sns',
-      });
+    if (resolvedMerchantId) {
+      for (const recipient of sesEvent.recipients) {
+        await recordEmailSuppression({
+          email: recipient,
+          merchantId: resolvedMerchantId,
+          reason: 'spam_complaint',
+          source: 'aws_ses_sns',
+        });
+      }
+    } else {
+      console.warn(
+        '[AWS SES Webhook] Skipping suppression for unmatched complaint without merchant context',
+        { messageId: sesEvent.messageId }
+      );
     }
 
     if (delivery) {
-      await supabase
+      const { data: transitioned } = await supabase
         .from('email_campaign_deliveries')
         .update({ status: 'complained', updated_at: now })
-        .eq('id', delivery.id);
+        .eq('id', delivery.id)
+        .neq('status', 'complained')
+        .select('id')
+        .maybeSingle<{ id: string }>();
 
-      const { data: campaign } = await supabase
-        .from('email_campaigns')
-        .select(
-          'id, merchant_id, tenant_id, sent_count, delivered_count, bounce_count, complaint_count'
-        )
-        .eq('id', delivery.campaign_id)
-        .maybeSingle<CampaignCounterRow>();
-
-      if (campaign) {
-        const nextComplaints = campaign.complaint_count + 1;
-        await supabase
-          .from('email_campaigns')
-          .update({ complaint_count: nextComplaints, updated_at: now })
-          .eq('id', campaign.id);
+      if (transitioned) {
+        const { data: campaign } = await supabase
+          .rpc('increment_email_campaign_counter', {
+            p_campaign_id: delivery.campaign_id,
+            p_counter: 'complaint_count',
+          })
+          .single<CampaignCounterRow>();
 
         if (
-          campaign.tenant_id &&
+          campaign?.tenant_id &&
           campaign.sent_count >= 100 &&
-          nextComplaints / campaign.sent_count > 0.001
+          campaign.complaint_count / campaign.sent_count > 0.001
         ) {
           await supabase
             .from('email_tenants')
@@ -197,27 +206,21 @@ export async function POST(request: NextRequest) {
       }
     }
   } else if (sesEvent.eventType === 'Delivery' && delivery) {
-    await supabase
+    const { data: transitioned } = await supabase
       .from('email_campaign_deliveries')
       .update({ status: 'delivered', updated_at: now })
-      .eq('id', delivery.id);
+      .eq('id', delivery.id)
+      .eq('status', 'sent')
+      .select('id')
+      .maybeSingle<{ id: string }>();
 
-    const { data: campaign } = await supabase
-      .from('email_campaigns')
-      .select(
-        'id, merchant_id, tenant_id, sent_count, delivered_count, bounce_count, complaint_count'
-      )
-      .eq('id', delivery.campaign_id)
-      .maybeSingle<CampaignCounterRow>();
-
-    if (campaign) {
+    if (transitioned) {
       await supabase
-        .from('email_campaigns')
-        .update({
-          delivered_count: campaign.delivered_count + 1,
-          updated_at: now,
+        .rpc('increment_email_campaign_counter', {
+          p_campaign_id: delivery.campaign_id,
+          p_counter: 'delivered_count',
         })
-        .eq('id', campaign.id);
+        .single<CampaignCounterRow>();
     }
   }
 

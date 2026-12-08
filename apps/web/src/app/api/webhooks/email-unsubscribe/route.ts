@@ -50,21 +50,22 @@ async function processUnsubscribe(request: NextRequest) {
     .eq('merchant_id', verified.merchantId);
 
   if (verified.campaignId) {
-    const { data: campaign } = await supabase
-      .from('email_campaigns')
-      .select('id, unsubscribe_count')
-      .eq('id', verified.campaignId)
-      .eq('merchant_id', verified.merchantId)
-      .maybeSingle<{ id: string; unsubscribe_count: number }>();
+    const { data: transitioned } = await supabase
+      .from('email_campaign_deliveries')
+      .update({ status: 'unsubscribed', updated_at: now })
+      .eq('campaign_id', verified.campaignId)
+      .eq('recipient_email', verified.email)
+      .neq('status', 'unsubscribed')
+      .select('id')
+      .maybeSingle<{ id: string }>();
 
-    if (campaign) {
+    if (transitioned) {
       await supabase
-        .from('email_campaigns')
-        .update({
-          unsubscribe_count: campaign.unsubscribe_count + 1,
-          updated_at: now,
+        .rpc('increment_email_campaign_counter', {
+          p_campaign_id: verified.campaignId,
+          p_counter: 'unsubscribe_count',
         })
-        .eq('id', campaign.id);
+        .single();
     }
   }
 

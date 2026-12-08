@@ -1,4 +1,17 @@
-import { escapeHtmlAttribute, escapeHtmlText } from '@/lib/sanitize';
+import { escapeHtmlText } from '@/lib/sanitize';
+import {
+  DEFAULT_SANTA_EMAIL_ASSETS_BASE_URL,
+  renderEyebrowPillHtml,
+  renderFooterBarHtml,
+  renderHeaderBarHtml,
+  renderHeroBannerHtml,
+  renderStampTicketHtml,
+  renderStickerGridHtml,
+  renderTactileCtaHtml,
+  type SantaEyebrowTone,
+  type SantaStampTicket,
+  type SantaStickerCard,
+} from './santa-2026-v2-blocks';
 import { getSafeHttpUrl } from './shared';
 
 export interface SantaBrandOptions {
@@ -9,15 +22,24 @@ export interface SantaBrandOptions {
   unsubscribeUrl?: string;
   replyToEmail?: string;
   copyrightYear?: number;
+  assetsBaseUrl?: string;
+  useMergeFields?: boolean;
 }
 
 export interface SantaLayoutParams extends SantaBrandOptions {
   title: string;
   previewText: string;
   eyebrow: string;
+  eyebrowTone?: SantaEyebrowTone;
+  headerBadge?: string;
   headline: string;
+  subtitle?: string;
   bodyParagraphs: string[];
   highlights?: string[];
+  stampTicket?: SantaStampTicket;
+  stickerGridTitle?: string;
+  stickerCards?: SantaStickerCard[];
+  showHeroBanner?: boolean;
   ctaLabel: string;
   ctaUrl?: string;
   secondaryNote?: string;
@@ -25,9 +47,15 @@ export interface SantaLayoutParams extends SantaBrandOptions {
 
 const HEX_COLOR_REGEX = /^#[0-9a-f]{6}$/i;
 
-export function resolveGreetingName(customerName?: string | null): string {
+export function resolveGreetingName(
+  customerName?: string | null,
+  useMergeFields = false
+): string {
   const trimmed = customerName?.trim();
-  return trimmed || 'there';
+  if (trimmed) {
+    return trimmed;
+  }
+  return useMergeFields ? '{{first_name}}' : 'there';
 }
 
 export function resolveBrandConfig(options: SantaBrandOptions = {}) {
@@ -35,14 +63,19 @@ export function resolveBrandConfig(options: SantaBrandOptions = {}) {
   const primaryColor =
     options.primaryColor && HEX_COLOR_REGEX.test(options.primaryColor.trim())
       ? options.primaryColor.trim()
-      : '#b91c1c';
+      : '#D62027';
   const storeUrl = getSafeHttpUrl(options.storeUrl) ?? 'https://ogabassey.com';
   const baseStore = storeUrl.replace(/\/+$/, '');
   const santaUrl = getSafeHttpUrl(options.santaUrl) ?? `${baseStore}/santa`;
   const unsubscribeUrl =
-    getSafeHttpUrl(options.unsubscribeUrl) ?? `${baseStore}/unsubscribe`;
+    options.useMergeFields && !options.unsubscribeUrl
+      ? '{{unsubscribe_url}}'
+      : (getSafeHttpUrl(options.unsubscribeUrl) ?? `${baseStore}/unsubscribe`);
   const replyToEmail = options.replyToEmail?.trim() || 'support@ogabassey.com';
   const copyrightYear = options.copyrightYear ?? 2026;
+  const assetsBaseUrl = (
+    getSafeHttpUrl(options.assetsBaseUrl) ?? DEFAULT_SANTA_EMAIL_ASSETS_BASE_URL
+  ).replace(/\/+$/, '');
 
   return {
     brandName,
@@ -52,81 +85,117 @@ export function resolveBrandConfig(options: SantaBrandOptions = {}) {
     unsubscribeUrl,
     replyToEmail,
     copyrightYear,
+    assetsBaseUrl,
   };
+}
+
+function renderFallbackHighlights(highlights: string[]): string {
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFBF3" style="margin: 0 0 22px 0; background-color: #FFFBF3; border: 2px dashed #1F1210; border-radius: 14px;">
+    <tr>
+      <td style="padding: 16px 20px;">
+        <ul style="margin: 0; padding: 0 0 0 18px; color: #1F1210;">
+          ${highlights
+            .map(
+              (item) =>
+                `<li style="margin-bottom: 6px; font-size: 14px; line-height: 1.5; font-weight: 600;">${escapeHtmlText(item)}</li>`
+            )
+            .join('')}
+        </ul>
+      </td>
+    </tr>
+  </table>`;
 }
 
 export function renderSantaEmailHtml(params: SantaLayoutParams): string {
   const brand = resolveBrandConfig(params);
   const ctaUrl = getSafeHttpUrl(params.ctaUrl) ?? brand.santaUrl;
+  const showHero = params.showHeroBanner !== false;
+
+  const subtitleHtml = params.subtitle
+    ? `<p style="margin: 0 0 18px 0; font-size: 15.5px; line-height: 1.5; font-weight: 600; color: #574844;">${escapeHtmlText(params.subtitle)}</p>`
+    : '';
 
   const paragraphsHtml = params.bodyParagraphs
     .map(
       (paragraph) =>
-        `<p style="margin: 0 0 16px 0; font-size: 16px; line-height: 1.65; color: #334155;">${escapeHtmlText(paragraph)}</p>`
+        `<p style="margin: 0 0 14px 0; font-size: 15px; line-height: 1.6; color: #3B2F2D;">${escapeHtmlText(paragraph)}</p>`
     )
     .join('');
 
-  const highlightsHtml =
-    params.highlights && params.highlights.length > 0
-      ? `
-      <ul style="margin: 0 0 24px 0; padding: 18px 20px 18px 36px; background-color: #fef2f2; border: 1px solid #fecaca; border-radius: 10px; color: #1e293b;">
-        ${params.highlights
-          .map(
-            (item) =>
-              `<li style="margin-bottom: 8px; font-size: 15px; line-height: 1.55;">${escapeHtmlText(item)}</li>`
-          )
-          .join('')}
-      </ul>`
+  const ticketHtml = params.stampTicket
+    ? renderStampTicketHtml({
+        ticket: params.stampTicket,
+        assetsBaseUrl: brand.assetsBaseUrl,
+      })
+    : params.highlights && params.highlights.length > 0
+      ? renderFallbackHighlights(params.highlights)
+      : '';
+
+  const stickerGridHtml =
+    params.stickerCards && params.stickerCards.length > 0
+      ? renderStickerGridHtml({
+          title: params.stickerGridTitle,
+          cards: params.stickerCards,
+          assetsBaseUrl: brand.assetsBaseUrl,
+        })
       : '';
 
   const secondaryNoteHtml = params.secondaryNote
-    ? `<p style="margin: 20px 0 0 0; font-size: 13px; line-height: 1.5; color: #64748b;">${escapeHtmlText(params.secondaryNote)}</p>`
+    ? `<p style="margin: 0; font-size: 13px; line-height: 1.5; font-weight: 500; color: #78716C;">${escapeHtmlText(params.secondaryNote)}</p>`
     : '';
 
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" xmlns="http://www.w3.org/1999/xhtml" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="color-scheme" content="light only">
+  <meta name="supported-color-schemes" content="light">
   <title>${escapeHtmlText(params.title)}</title>
+  <!--[if gte mso 9]>
+  <xml>
+    <o:OfficeDocumentSettings>
+      <o:AllowPNG/>
+      <o:PixelsPerInch>96</o:PixelsPerInch>
+    </o:OfficeDocumentSettings>
+  </xml>
+  <![endif]-->
+  <style>
+    @media only screen and (max-width: 600px) {
+      .outer-pad { padding: 10px !important; }
+      .email-container { width: 100% !important; max-width: 100% !important; border-radius: 14px !important; table-layout: fixed !important; }
+      .content-pad { padding: 22px 16px !important; }
+      .header-pad { padding: 14px 16px !important; }
+      .stack-col { display: block !important; width: 100% !important; box-sizing: border-box !important; padding: 0 0 12px 0 !important; }
+      .hero-title { font-size: 23px !important; }
+      .hero-img { width: 100% !important; height: auto !important; }
+    }
+  </style>
 </head>
-<body style="margin: 0; padding: 0; background-color: #f8fafc; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;">
+<body bgcolor="#FFF7EB" style="margin: 0; padding: 0; background-color: #FFF7EB; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1F1210; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
   <div style="display: none; max-height: 0; overflow: hidden; opacity: 0;">${escapeHtmlText(params.previewText)}</div>
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background-color: #f8fafc; padding: 32px 12px;">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFF7EB" class="outer-pad" style="background-color: #FFF7EB; padding: 28px 12px; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
     <tr>
       <td align="center">
-        <table role="presentation" width="600" cellpadding="0" cellspacing="0" style="max-width: 600px; width: 100%; background-color: #ffffff; border-radius: 14px; overflow: hidden; border: 1px solid #e2e8f0;">
+        <!--[if mso]><table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" align="center"><tr><td><![endif]-->
+        <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFFFF" class="email-container" style="max-width: 600px; width: 100%; table-layout: fixed; background-color: #FFFFFF; border-radius: 18px; overflow: hidden; border-top: 2px solid #1F1210; border-left: 2px solid #1F1210; border-right: 4px solid #1F1210; border-bottom: 4px solid #1F1210; box-shadow: 6px 6px 0 #1F1210; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
+          ${renderHeaderBarHtml({ brandName: brand.brandName, assetsBaseUrl: brand.assetsBaseUrl, headerBadge: params.headerBadge ?? 'SANTA • 2026' })}
+          ${showHero ? renderHeroBannerHtml({ brandName: brand.brandName, assetsBaseUrl: brand.assetsBaseUrl }) : ''}
           <tr>
-            <td style="background-color: ${escapeHtmlAttribute(brand.primaryColor)}; padding: 32px 32px 28px 32px; color: #ffffff;">
-              <p style="margin: 0 0 8px 0; font-size: 12px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #fee2e2;">${escapeHtmlText(params.eyebrow)}</p>
-              <h1 style="margin: 0; font-size: 26px; line-height: 1.25; font-weight: 800; color: #ffffff;">${escapeHtmlText(params.headline)}</h1>
-            </td>
-          </tr>
-          <tr>
-            <td style="padding: 32px;">
+            <td class="content-pad" bgcolor="#FFFFFF" style="padding: 26px; background-color: #FFFFFF;">
+              ${renderEyebrowPillHtml({ eyebrow: params.eyebrow, tone: params.eyebrowTone ?? 'rose' })}
+              <h1 class="hero-title" style="margin: 0 0 10px 0; font-size: 27px; line-height: 1.18; font-weight: 900; letter-spacing: -0.025em; color: #1F1210;">${escapeHtmlText(params.headline)}</h1>
+              ${subtitleHtml}
               ${paragraphsHtml}
-              ${highlightsHtml}
-              <table role="presentation" cellpadding="0" cellspacing="0" style="margin: 24px 0 8px 0;">
-                <tr>
-                  <td style="background-color: ${escapeHtmlAttribute(brand.primaryColor)}; border-radius: 8px;">
-                    <a href="${escapeHtmlAttribute(ctaUrl)}" style="display: inline-block; padding: 14px 26px; font-size: 15px; font-weight: 700; color: #ffffff; text-decoration: none;">${escapeHtmlText(params.ctaLabel)}</a>
-                  </td>
-                </tr>
-              </table>
+              ${ticketHtml}
+              ${stickerGridHtml}
+              ${renderTactileCtaHtml({ ctaLabel: params.ctaLabel, ctaUrl, assetsBaseUrl: brand.assetsBaseUrl, primaryColor: brand.primaryColor })}
               ${secondaryNoteHtml}
             </td>
           </tr>
-          <tr>
-            <td style="background-color: #f8fafc; padding: 24px 32px; border-top: 1px solid #e2e8f0; text-align: center;">
-              <p style="margin: 0 0 8px 0; font-size: 13px; color: #64748b;">
-                Questions? Reply to <a href="mailto:${escapeHtmlAttribute(brand.replyToEmail)}" style="color: #0f172a; text-decoration: underline;">${escapeHtmlText(brand.replyToEmail)}</a> or visit <a href="${escapeHtmlAttribute(brand.storeUrl)}" style="color: #0f172a; text-decoration: underline;">${escapeHtmlText(brand.brandName)}</a>.
-              </p>
-              <p style="margin: 0; font-size: 12px; color: #94a3b8;">
-                &copy; ${brand.copyrightYear} ${escapeHtmlText(brand.brandName)}. <a href="${escapeHtmlAttribute(brand.unsubscribeUrl)}" style="color: #64748b; text-decoration: underline;">Unsubscribe</a>
-              </p>
-            </td>
-          </tr>
+          ${renderFooterBarHtml({ brandName: brand.brandName, storeUrl: brand.storeUrl, replyToEmail: brand.replyToEmail, unsubscribeUrl: brand.unsubscribeUrl, copyrightYear: brand.copyrightYear, assetsBaseUrl: brand.assetsBaseUrl })}
         </table>
+        <!--[if mso]></td></tr></table><![endif]-->
       </td>
     </tr>
   </table>
@@ -148,6 +217,7 @@ export function renderSantaEmailText(params: SantaLayoutParams): string {
   return [
     `${params.eyebrow} — ${brand.brandName}`,
     params.headline,
+    params.subtitle ?? '',
     '',
     ...params.bodyParagraphs,
     highlightsBlock.trim(),

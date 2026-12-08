@@ -2,6 +2,7 @@
 
 import { fireEvent, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { unwrapOgabasseyRawAssetUrl } from '@/lib/ogabassey-cdn-image-url';
 import { CdnFormatImage } from './cdn-format-image';
 
 vi.mock('next/image', async (importOriginal) => {
@@ -162,5 +163,61 @@ describe('CdnFormatImage raw-origin fallback', () => {
     expect(container.querySelector('img')?.getAttribute('src')).toContain(
       'format=jpeg'
     );
+  });
+
+  it('unwraps same-origin /cdn-image/ AVIF transform URLs to raw CDN asset URL preserving only ?v=', () => {
+    expect(
+      unwrapOgabasseyRawAssetUrl(
+        '/cdn-image/width=384,quality=75,format=jpeg/core-assets/products/maxitech-f0hm00hcus-20261207.avif?v=2&extra=ignore'
+      )
+    ).toBe(`${RAW_AVIF}?v=2`);
+
+    const onError = vi.fn();
+    const { container } = render(
+      <CdnFormatImage
+        alt="Hero Showcase"
+        height={280}
+        onError={onError}
+        sizes="(max-width: 768px) 100vw, 280px"
+        src="/cdn-image/width=384,quality=75,format=jpeg/core-assets/products/maxitech-f0hm00hcus-20261207.avif?v=2"
+        width={280}
+      />
+    );
+
+    const img = container.querySelector('img') as HTMLImageElement;
+    expect(img.getAttribute('src')).toContain('/cdn-image/');
+    expect(container.querySelector('source[type="image/avif"]')).not.toBeNull();
+
+    Object.defineProperty(img, 'currentSrc', {
+      configurable: true,
+      value:
+        '/cdn-image/width=384,quality=75,format=avif/core-assets/products/maxitech-f0hm00hcus-20261207.avif?v=2',
+    });
+    fireEvent.error(img);
+
+    expect(container.querySelector('source[type="image/avif"]')).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+
+    const jpegImg = container.querySelector('img') as HTMLImageElement;
+    Object.defineProperty(jpegImg, 'currentSrc', {
+      configurable: true,
+      value:
+        '/cdn-image/width=384,quality=75,format=jpeg/core-assets/products/maxitech-f0hm00hcus-20261207.avif?v=2',
+    });
+    fireEvent.error(jpegImg);
+
+    const rawImg = container.querySelector('img') as HTMLImageElement;
+    expect(rawImg.getAttribute('src')).toBe(`${RAW_AVIF}?v=2`);
+    expect(rawImg.getAttribute('srcset')).toBeNull();
+    expect(rawImg.getAttribute('sizes')).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+
+    Object.defineProperty(rawImg, 'currentSrc', {
+      configurable: true,
+      value: `${RAW_AVIF}?v=2`,
+    });
+    fireEvent.error(rawImg);
+
+    expect(onError).toHaveBeenCalledTimes(1);
   });
 });

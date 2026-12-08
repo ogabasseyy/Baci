@@ -18,9 +18,23 @@ export interface OwnerLifecycleVerification {
     receipt: Record<string, unknown>
   ): Promise<void>;
 }
+export interface OwnerEdgeLifecycleHooks {
+  onConfirmedPublication(
+    client: SupabaseClient,
+    binding: Record<string, unknown>,
+    receipt: Record<string, unknown>
+  ): Promise<void>;
+  onConfirmedModeExit(
+    client: SupabaseClient,
+    binding: Record<string, unknown>,
+    receipt: Record<string, unknown>
+  ): Promise<void>;
+}
+
 export function createOwnerLifecycleRuntime(
   createPreviewLaunch: ExperienceOwnerRuntime['createPreviewLaunch'],
-  verifier: OwnerLifecycleVerification
+  verifier: OwnerLifecycleVerification,
+  edgeLifecycle?: OwnerEdgeLifecycleHooks
 ): ExperienceOwnerRuntime {
   return {
     createPreviewLaunch,
@@ -47,7 +61,22 @@ export function createOwnerLifecycleRuntime(
           } catch {
             return receipt;
           }
-          return loadLifecycleApproval(client, id);
+          const finalReceipt = await loadLifecycleApproval(client, id);
+          if (edgeLifecycle && finalReceipt.status === 'live') {
+            await edgeLifecycle.onConfirmedPublication(
+              client,
+              existing,
+              finalReceipt
+            );
+          }
+          return finalReceipt;
+        }
+        if (
+          edgeLifecycle &&
+          receipt.status === 'live' &&
+          existing.status !== 'live'
+        ) {
+          await edgeLifecycle.onConfirmedPublication(client, existing, receipt);
         }
         return receipt;
       },
@@ -55,7 +84,15 @@ export function createOwnerLifecycleRuntime(
         const existing = await loadLifecycleApproval(client, id);
         if (existing.status === 'confirmation-required')
           await verifier.attest(client, id, 'lifecycle');
-        return confirmExperienceModeExit(client, id);
+        const receipt = await confirmExperienceModeExit(client, id);
+        if (
+          edgeLifecycle &&
+          existing.effect !== 'draft-only' &&
+          existing.status !== 'legacy'
+        ) {
+          await edgeLifecycle.onConfirmedModeExit(client, existing, receipt);
+        }
+        return receipt;
       },
     },
   };

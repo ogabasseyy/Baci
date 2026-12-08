@@ -59,10 +59,52 @@ describe('runProvisionFromEnv', () => {
       join(here, '../../../.github/workflows/deploy-storefront-edge.yml'),
       'utf8'
     );
-    expect(workflowYaml).toContain('validateSupabaseRpcOrigin');
+    expect(workflowYaml).toContain(
+      'node --experimental-strip-types apps/storefront-edge-platform/scripts/print-canonical-supabase-url.ts'
+    );
     expect(workflowYaml).toContain(
       'SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}'
     );
+  });
+
+  it('executes the exact deploy workflow print-canonical-supabase-url.ts command for valid and invalid URLs', () => {
+    const repoRoot = join(here, '../../..');
+    const scriptRel =
+      'apps/storefront-edge-platform/scripts/print-canonical-supabase-url.ts';
+    const canonical = execFileSync(
+      process.execPath,
+      ['--experimental-strip-types', scriptRel],
+      {
+        cwd: repoRoot,
+        env: {
+          PATH: process.env.PATH ?? '',
+          SUPABASE_URL: ' https://orbit-prod.supabase.co/ ',
+        },
+        encoding: 'utf8',
+        stdio: 'pipe',
+      }
+    );
+    expect(canonical).toBe('https://orbit-prod.supabase.co');
+
+    let badStatus = 0;
+    let badStderr = '';
+    try {
+      execFileSync(process.execPath, ['--experimental-strip-types', scriptRel], {
+        cwd: repoRoot,
+        env: {
+          PATH: process.env.PATH ?? '',
+          SUPABASE_URL: 'https://custom-db.usebaci.com',
+        },
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+    } catch (err: unknown) {
+      const e = err as { status?: number; stderr?: string };
+      badStatus = e.status ?? 0;
+      badStderr = String(e.stderr ?? '');
+    }
+    expect(badStatus).toBe(1);
+    expect(badStderr).toContain('INVALID_SUPABASE_URL');
   });
 
   it('resolves native Node ESM imports under --experimental-strip-types', () => {

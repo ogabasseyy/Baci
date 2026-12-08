@@ -94,7 +94,7 @@ jobs:
             echo "Missing NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, or >=32-char STOREFRONT_EDGE_PROXY_SECRET in production-storefront-edge environment" >&2
             exit 1
           fi
-          CANONICAL_SUPABASE_URL="$(node --experimental-strip-types -e 'import { validateSupabaseRpcOrigin } from "./apps/storefront-edge-platform/src/outbound/supabase-rpc.ts"; process.stdout.write(validateSupabaseRpcOrigin(process.env.SUPABASE_URL ?? ""));')"
+          CANONICAL_SUPABASE_URL="$(node --experimental-strip-types apps/storefront-edge-platform/scripts/print-canonical-supabase-url.ts)"
           # Bundle secrets atomically inside wrangler deploy via --secrets-file so neither first-time
           # Worker creation nor steady-state rollouts ever expose a live version without secrets.
           umask 077

@@ -223,6 +223,13 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
 
   if (!edgeEnabled && !lookupFailed) {
     if (!customDomain) return null;
+    // Intentional SEO canonicalization split: merchants that have NEVER enabled edge
+    // (`edgeSwitchedAt === null`) retain Baci's established HTTP 301 redirect from
+    // `<slug>.usebaci.com` to their custom domain (`subdomain-routing.test.ts` contract)
+    // so search engines consolidate link equity on legacy Next.js storefronts. Once a
+    // merchant enables edge, `set_storefront_edge_serving_state` persists `edge_switched_at`
+    // across unpublish/rollback (`p_clear_switched_at DEFAULT false`), so any merchant
+    // with edge history (`hasMerchantEdgeHistory`) receives reversible 307 + `private, no-store`.
     const hasMerchantEdgeHistory = Boolean(edgeSwitchedAt);
     const legacyRedirect = NextResponse.redirect(
       `https://${customDomain}${pathname}${request.nextUrl.search}`,

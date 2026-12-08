@@ -59,6 +59,19 @@ export function buildAgenticDiscoveryHeaders(
   };
 }
 
+export function withDiscoveryRateLimitHeaders<T extends Response>(
+  response: T,
+  pathname: string
+): T {
+  const headers = buildRouteRateLimitHeaders(pathname);
+  for (const [key, value] of Object.entries(headers)) {
+    if (!response.headers.has(key)) {
+      response.headers.set(key, value);
+    }
+  }
+  return response;
+}
+
 export function withAgenticRestHeaders<T extends Response>(
   response: T,
   requestOrPathname: Request | string

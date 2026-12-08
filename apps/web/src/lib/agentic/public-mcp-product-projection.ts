@@ -72,6 +72,24 @@ function collectRowCategoryCandidates(row: PublicMcpProductRow): string[] {
   return values;
 }
 
+export function escapePublicMcpIlike(value: string): string {
+  return value
+    .replaceAll('\\', '\\\\')
+    .replaceAll('%', '\\%')
+    .replaceAll('_', '\\_');
+}
+
+export function sortPublicMcpBrowseRows(
+  rows: PublicMcpProductRow[],
+  sort: 'relevance' | 'price_asc' | 'price_desc' | 'newest'
+): PublicMcpProductRow[] {
+  if (sort === 'price_asc') return [...rows].sort((a, b) => a.price - b.price);
+  if (sort === 'price_desc') return [...rows].sort((a, b) => b.price - a.price);
+  return [...rows].sort((a, b) =>
+    (b.created_at ?? '').localeCompare(a.created_at ?? '')
+  );
+}
+
 export function matchesPublicMcpCategoryFilter(
   row: PublicMcpProductRow,
   categoryFilter: string

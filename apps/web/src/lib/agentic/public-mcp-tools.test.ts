@@ -241,6 +241,8 @@ describe('executePublicStorefrontMcpTool', () => {
           currency: 'NGN',
           count: 0,
           products: [],
+          truncated: true,
+          scanned_candidates: 200,
         },
       },
     });

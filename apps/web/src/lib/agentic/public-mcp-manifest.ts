@@ -1,7 +1,9 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
-import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
-import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
+import {
+  buildAgenticDiscoveryHeaders,
+  withDiscoveryRateLimitHeaders,
+} from '@/lib/agentic/agentic-response-headers';
 import {
   PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
   SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS,
@@ -48,10 +50,13 @@ export const PUBLIC_STOREFRONT_MCP_TOOLS = [
     title: 'Get Product Details',
     description:
       'Fetch live pricing, availability, conditions, and canonical URL for one active storefront product by product_id or slug.',
-    inputSchema: z.toJSONSchema(publicMcpGetProductArgsSchema, {
-      target: 'draft-7',
-      io: 'input',
-    }),
+    inputSchema: {
+      ...z.toJSONSchema(publicMcpGetProductArgsSchema, {
+        target: 'draft-7',
+        io: 'input',
+      }),
+      anyOf: [{ required: ['product_id'] }, { required: ['slug'] }],
+    },
     annotations: READ_ONLY_TOOL_ANNOTATIONS,
   },
   {
@@ -83,14 +88,23 @@ function buildMcpUnavailableResponse(): NextResponse {
     { error: 'MCP discovery is only available on published storefront hosts' },
     {
       status: 404,
-      headers: {
-        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+      headers: buildAgenticDiscoveryHeaders('/.well-known/mcp.json', {
         'X-Robots-Tag': 'noindex, noarchive',
-      },
+      }),
     }
   );
 }
 
+/**
+ * Serves the open, unauthenticated Streamable HTTP MCP manifest (`/.well-known/mcp.json`
+ * and `/.well-known/mcp`) pointing to the multi-tenant read-only `/api/mcp` endpoint.
+ *
+ * Architectural separation for Ogabassey: `https://mcp.ogabassey.com/mcp` enforces
+ * GCP mTLS client verification at nginx exclusively for ChatGPT Apps and returns 403
+ * to open MCP clients. ChatGPT Apps continue to use `/.well-known/mcp/server-card.json`
+ * (unchanged, cart-capable 10-tool card), while open MCP clients discovering
+ * `/.well-known/mcp.json` connect directly to `${baseUrl}/api/mcp`.
+ */
 export async function createPublicMcpManifestResponse(
   request?: Request
 ): Promise<NextResponse> {
@@ -103,20 +117,23 @@ export async function createPublicMcpManifestResponse(
     contentType: 'application/json',
   });
   if (blocked) {
-    return blocked;
+    return withDiscoveryRateLimitHeaders(blocked, '/.well-known/mcp.json');
   }
 
   if (!resolved.isStorefrontHost || !resolved.merchant) {
     return buildMcpUnavailableResponse();
   }
 
-  const { merchant, hostname } = resolved;
+  const { merchant, hostname, isOgabasseyHost } = resolved;
   const storeName = resolveStorefrontAgentDisplayName({
     merchant,
     hostname,
     fallback: 'Storefront',
   });
   const baseUrl = buildRequestBaseUrl(request);
+  const description = isOgabasseyHost
+    ? `Read-only public catalog, category, and policy MCP server for ${storeName}. For the mTLS-authenticated ChatGPT App with guest cart tools, see ${baseUrl}/.well-known/mcp/server-card.json.`
+    : `Read-only public catalog, category, and policy MCP server for ${storeName}.`;
 
   return NextResponse.json(
     {
@@ -129,7 +146,7 @@ export async function createPublicMcpManifestResponse(
         title: `${storeName} MCP Server`,
         version: '1.0.0',
       },
-      description: `Read-only public catalog, category, and policy MCP server for ${storeName}.`,
+      description,
       transport: {
         type: 'streamable-http',
         endpoint: `${baseUrl}/api/mcp`,

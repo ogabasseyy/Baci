@@ -13,9 +13,9 @@ import {
   buildOpenApiResponseHeaders,
   OPENAPI_EXTERNAL_DOCS,
 } from '@/app/openapi.json/openapi-policy';
-import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { getConfiguredAgenticMerchantSlug } from '@/lib/agentic/agentic-merchant-slug';
 import { isAgenticPaystackDvaPaused } from '@/lib/agentic/agentic-paystack-dva-paused';
+import { withDiscoveryRateLimitHeaders } from '@/lib/agentic/agentic-response-headers';
 import { checkoutCompletePaymentInfo } from '@/lib/agentic/mpp-checkout-payment-info';
 import {
   resolveStorefrontAgentDisplayName,
@@ -270,7 +270,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     contentType: 'application/json',
   });
   if (blocked) {
-    return blocked;
+    return withDiscoveryRateLimitHeaders(blocked, '/openapi.json');
   }
 
   // `/api/agentic/*` currently resolves the configured merchant; withhold on other hosts.
@@ -282,7 +282,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     })
   ) {
     const unavailable = buildOpenApiUnavailableResponse(
-      AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS
+      buildOpenApiResponseHeaders()
     );
     return NextResponse.json(unavailable.body, unavailable.init);
   }

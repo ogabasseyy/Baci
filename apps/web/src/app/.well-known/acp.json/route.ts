@@ -3,7 +3,10 @@ import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-pay
 import { getRootDomain } from '@/env';
 import { buildAcpDiscoveryProfile } from '@/lib/agentic/acp-discovery-profile';
 import { buildAgentCommerceManifest } from '@/lib/agentic/agent-commerce-manifest';
-import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
+import {
+  buildAgenticDiscoveryHeaders,
+  withDiscoveryRateLimitHeaders,
+} from '@/lib/agentic/agentic-response-headers';
 import {
   getAgentRequestHostname,
   isPlatformAgentHost,
@@ -19,6 +22,13 @@ import { resolveStorefrontMerchantFromRequest } from '@/lib/storefront-merchant'
 const ROOT_DOMAIN = (getRootDomain() || 'usebaci.com').toLowerCase();
 
 export async function GET(request: Request) {
+  return withDiscoveryRateLimitHeaders(
+    await handleAcpGet(request),
+    '/.well-known/acp.json'
+  );
+}
+
+async function handleAcpGet(request: Request) {
   if (isPlatformAgentHost(getAgentRequestHostname(request), ROOT_DOMAIN)) {
     return NextResponse.json(
       { error: 'ACP discovery is only available on storefront hosts' },

@@ -2,7 +2,10 @@ import { NextResponse } from 'next/server';
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { getRootDomain } from '@/env';
 import { buildAgentCommerceManifest } from '@/lib/agentic/agent-commerce-manifest';
-import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
+import {
+  buildAgenticDiscoveryHeaders,
+  withDiscoveryRateLimitHeaders,
+} from '@/lib/agentic/agentic-response-headers';
 import { buildBaciPlatformUcpProfile } from '@/lib/agentic/baci-platform-ucp-profile';
 import {
   getAgentRequestHostname,
@@ -20,6 +23,13 @@ import { resolveStorefrontMerchantFromRequest } from '@/lib/storefront-merchant'
 const ROOT_DOMAIN = (getRootDomain() || 'usebaci.com').toLowerCase();
 
 export async function GET(request: Request) {
+  return withDiscoveryRateLimitHeaders(
+    await handleUcpGet(request),
+    '/.well-known/ucp'
+  );
+}
+
+async function handleUcpGet(request: Request) {
   const hostname = getAgentRequestHostname(request);
   if (isPlatformAgentHost(hostname, ROOT_DOMAIN)) {
     return NextResponse.json(

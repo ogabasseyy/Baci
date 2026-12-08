@@ -222,6 +222,13 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
       expect(tool.annotations.readOnlyHint).toBe(true);
       expect(tool.annotations.destructiveHint).toBe(false);
     }
+    const getProductTool = listBody.result.tools.find(
+      (tool: { name: string }) => tool.name === 'get_product'
+    );
+    expect(getProductTool.inputSchema.anyOf).toEqual([
+      { required: ['product_id'] },
+      { required: ['slug'] },
+    ]);
   });
 
   it('executes tools/call using the anon Supabase client scoped strictly to the Host merchant', async () => {

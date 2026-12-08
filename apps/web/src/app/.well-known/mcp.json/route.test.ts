@@ -70,11 +70,21 @@ describe('GET /.well-known/mcp.json', () => {
       },
       authentication: { required: false },
     });
+    expect(body.description).toContain(
+      'https://ogabassey.com/.well-known/mcp/server-card.json'
+    );
     expect(body.tools.map((tool: { name: string }) => tool.name)).toEqual([
       'search_products',
       'get_product',
       'browse_categories',
       'get_store_info',
+    ]);
+    const getProductTool = body.tools.find(
+      (tool: { name: string }) => tool.name === 'get_product'
+    );
+    expect(getProductTool.inputSchema.anyOf).toEqual([
+      { required: ['product_id'] },
+      { required: ['slug'] },
     ]);
   });
 

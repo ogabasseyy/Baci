@@ -1,3 +1,5 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import { join, relative } from 'node:path';
 import { render, waitFor } from '@testing-library/react';
 import type { AnchorHTMLAttributes, ImgHTMLAttributes, ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -228,5 +230,49 @@ describe('storefront composed heading hierarchy', () => {
 
     const levels = expectSequentialHeadings(container);
     expect(levels.slice(0, 2)).toEqual([1, 2]);
+  });
+
+  it('has no literal heading level skips across all storefront TSX files after stripping comments', () => {
+    const webSrcRoot = join(process.cwd(), 'src');
+    const storefrontDirs = [
+      join(webSrcRoot, 'app/(storefront)'),
+      join(webSrcRoot, 'components/storefront'),
+    ];
+    const files: string[] = [];
+    const walk = (dir: string) => {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        const fullPath = join(dir, entry.name);
+        if (entry.isDirectory()) {
+          walk(fullPath);
+        } else if (fullPath.endsWith('.tsx') && !fullPath.includes('.test.')) {
+          files.push(fullPath);
+        }
+      }
+    };
+    for (const dir of storefrontDirs) {
+      walk(dir);
+    }
+
+    const violations: string[] = [];
+    for (const file of files) {
+      const stripped = readFileSync(file, 'utf8')
+        .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '))
+        .replace(/^\s*\/\/.*$/gm, '');
+      const headings = [...stripped.matchAll(/<(h[1-6])(?:\s|>)/g)].map(
+        (match) => ({
+          level: Number(match[1].slice(1)),
+          index: match.index ?? 0,
+        })
+      );
+      for (let i = 1; i < headings.length; i += 1) {
+        if (headings[i].level > headings[i - 1].level + 1) {
+          const line = stripped.slice(0, headings[i].index).split('\n').length;
+          violations.push(
+            `${relative(webSrcRoot, file)}:${line} skips h${headings[i - 1].level} -> h${headings[i].level}`
+          );
+        }
+      }
+    }
+    expect(violations).toEqual([]);
   });
 });

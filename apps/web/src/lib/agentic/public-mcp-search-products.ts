@@ -3,11 +3,13 @@ import type { CachedMerchant } from '@/lib/cached-data';
 import { searchStorefrontProducts } from '@/lib/storefront-search';
 import type { PublicMcpSearchProductsArgs } from '@/schemas/public-mcp-request';
 import {
+  escapePublicMcpIlike,
   matchesPublicMcpCategoryFilter,
   PUBLIC_MCP_PRODUCT_SELECT,
   PUBLIC_MCP_PRODUCT_SELECT_INNER_CATEGORY,
   type PublicMcpProductRow,
   projectPublicMcpProduct,
+  sortPublicMcpBrowseRows,
 } from './public-mcp-product-projection';
 
 const RANKED_SEARCH_PAGE_SIZE = 100;
@@ -16,13 +18,6 @@ const MAX_RANKED_SEARCH_CANDIDATES = 200;
 export interface PublicMcpSearchOutcome {
   isError?: boolean;
   payload: Record<string, unknown>;
-}
-
-function escapeIlikePattern(value: string): string {
-  return value
-    .replaceAll('\\', '\\\\')
-    .replaceAll('%', '\\%')
-    .replaceAll('_', '\\_');
 }
 
 function applyCommonFilters<T>(query: T, args: PublicMcpSearchProductsArgs): T {
@@ -34,7 +29,7 @@ function applyCommonFilters<T>(query: T, args: PublicMcpSearchProductsArgs): T {
     order: (col: string, opts: { ascending: boolean }) => typeof builder;
   };
   if (args.brand) {
-    builder = builder.ilike('brand', `%${escapeIlikePattern(args.brand)}%`);
+    builder = builder.ilike('brand', `%${escapePublicMcpIlike(args.brand)}%`);
   }
   if (args.condition) {
     builder = builder.eq('condition', args.condition);
@@ -93,12 +88,18 @@ async function searchWithQuery(
   supabase: SupabaseClient,
   merchantId: string,
   args: PublicMcpSearchProductsArgs
-): Promise<{ error: boolean; rows: PublicMcpProductRow[] }> {
+): Promise<{
+  error: boolean;
+  rows: PublicMcpProductRow[];
+  scannedCandidates?: number;
+  truncated?: boolean;
+}> {
   const categoryFilter = args.category;
   const pageSize = categoryFilter ? RANKED_SEARCH_PAGE_SIZE : args.limit;
   const matchedRows: PublicMcpProductRow[] = [];
   let offset = 0;
   let total = Number.POSITIVE_INFINITY;
+  let scannedCandidates = 0;
 
   while (
     matchedRows.length < args.limit &&
@@ -132,6 +133,7 @@ async function searchWithQuery(
     }
 
     if (rankedProductIds.length === 0) break;
+    scannedCandidates += rankedProductIds.length;
 
     const { data, error } = await supabase
       .from('products')
@@ -166,22 +168,19 @@ async function searchWithQuery(
     if (!categoryFilter) break;
   }
 
-  return { error: false, rows: matchedRows };
-}
-
-function sortBrowseRows(
-  rows: PublicMcpProductRow[],
-  sort: PublicMcpSearchProductsArgs['sort']
-): PublicMcpProductRow[] {
-  if (sort === 'price_asc') {
-    return [...rows].sort((a, b) => a.price - b.price);
-  }
-  if (sort === 'price_desc') {
-    return [...rows].sort((a, b) => b.price - a.price);
-  }
-  return [...rows].sort((a, b) =>
-    (b.created_at ?? '').localeCompare(a.created_at ?? '')
+  const truncated = Boolean(
+    categoryFilter &&
+      matchedRows.length < args.limit &&
+      Number.isFinite(total) &&
+      total > offset &&
+      offset >= MAX_RANKED_SEARCH_CANDIDATES
   );
+
+  return {
+    error: false,
+    rows: matchedRows,
+    ...(truncated ? { truncated: true, scannedCandidates } : {}),
+  };
 }
 
 async function browseWithoutQuery(
@@ -250,7 +249,7 @@ async function browseWithoutQuery(
       .select(PUBLIC_MCP_PRODUCT_SELECT)
       .eq('merchant_id', merchantId)
       .eq('status', 'active')
-      .ilike('category', `%${escapeIlikePattern(args.category)}%`),
+      .ilike('category', `%${escapePublicMcpIlike(args.category)}%`),
     args
   ).limit(args.limit);
   if (legacyRes.error) return { error: true, rows: [] };
@@ -258,10 +257,10 @@ async function browseWithoutQuery(
 
   return {
     error: false,
-    rows: sortBrowseRows(Array.from(deduped.values()), args.sort).slice(
-      0,
-      args.limit
-    ),
+    rows: sortPublicMcpBrowseRows(
+      Array.from(deduped.values()),
+      args.sort
+    ).slice(0, args.limit),
   };
 }
 
@@ -288,6 +287,12 @@ export async function runPublicMcpSearchProducts(
       products: result.rows.map((row) =>
         projectPublicMcpProduct(row, baseUrl, currency, false)
       ),
+      ...('truncated' in result && result.truncated
+        ? {
+            truncated: true,
+            scanned_candidates: result.scannedCandidates,
+          }
+        : {}),
     },
   };
 }

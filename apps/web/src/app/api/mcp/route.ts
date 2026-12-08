@@ -6,18 +6,13 @@ import {
   mcpJsonRpcError,
   mcpJsonRpcResult,
   PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
+  resolvePublicMcpAccess,
   SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS,
-  validateMcpOrigin,
   validateMcpProtocolHeader,
 } from '@/lib/agentic/public-mcp-http';
 import { PUBLIC_STOREFRONT_MCP_TOOLS } from '@/lib/agentic/public-mcp-manifest';
 import { executePublicStorefrontMcpTool } from '@/lib/agentic/public-mcp-tools';
-import {
-  resolveStorefrontAgentDisplayName,
-  resolveStorefrontAgentMerchant,
-} from '@/lib/agentic/resolve-storefront-agent-merchant';
-import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefront-agent-discovery-response';
-import { buildRequestBaseUrl } from '@/lib/storefront-host';
+import { resolveStorefrontAgentDisplayName } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {
   publicMcpInitializeParamsSchema,
@@ -25,38 +20,28 @@ import {
   publicMcpToolCallParamsSchema,
 } from '@/schemas/public-mcp-request';
 
-export function OPTIONS(request: Request): NextResponse {
-  const baseUrl = buildRequestBaseUrl(request);
-  const originCheck = validateMcpOrigin(request, baseUrl);
-  if (!originCheck.ok) {
-    return NextResponse.json(
-      { error: 'Forbidden: untrusted Origin header' },
-      { status: 403, headers: buildMcpResponseHeaders() }
-    );
+export async function OPTIONS(request: Request): Promise<NextResponse> {
+  const access = await resolvePublicMcpAccess(request);
+  if (!access.ok) {
+    return access.response;
   }
   return new NextResponse(null, {
     status: 204,
-    headers: buildMcpResponseHeaders({
-      allowedOrigin: originCheck.allowedOrigin,
-    }),
+    headers: access.baseHeaders,
   });
 }
 
-export function GET(request: Request): NextResponse {
-  const baseUrl = buildRequestBaseUrl(request);
-  const originCheck = validateMcpOrigin(request, baseUrl);
-  if (!originCheck.ok) {
-    return NextResponse.json(
-      { error: 'Forbidden: untrusted Origin header' },
-      { status: 403, headers: buildMcpResponseHeaders() }
-    );
+export async function GET(request: Request): Promise<NextResponse> {
+  const access = await resolvePublicMcpAccess(request);
+  if (!access.ok) {
+    return access.response;
   }
   return NextResponse.json(
     { error: 'Method Not Allowed. Send JSON-RPC 2.0 requests via POST.' },
     {
       status: 405,
       headers: buildMcpResponseHeaders({
-        allowedOrigin: originCheck.allowedOrigin,
+        allowedOrigin: access.allowedOrigin,
         extra: { Allow: MCP_ALLOWED_METHODS },
       }),
     }
@@ -64,44 +49,11 @@ export function GET(request: Request): NextResponse {
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
-  const baseUrl = buildRequestBaseUrl(request);
-  const originCheck = validateMcpOrigin(request, baseUrl);
-  if (!originCheck.ok) {
-    return NextResponse.json(
-      { error: 'Forbidden: untrusted Origin header' },
-      { status: 403, headers: buildMcpResponseHeaders() }
-    );
+  const access = await resolvePublicMcpAccess(request);
+  if (!access.ok) {
+    return access.response;
   }
-
-  const baseHeaders = buildMcpResponseHeaders({
-    allowedOrigin: originCheck.allowedOrigin,
-  });
-
-  const resolved = await resolveStorefrontAgentMerchant(request);
-  const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
-    contentType: 'application/json',
-  });
-  if (blocked) {
-    for (const [key, value] of Object.entries(baseHeaders)) {
-      if (!blocked.headers.has(key)) {
-        blocked.headers.set(key, value);
-      }
-    }
-    return blocked;
-  }
-
-  if (!resolved.isStorefrontHost || !resolved.merchant) {
-    return NextResponse.json(
-      { error: 'MCP endpoint is only available on published storefront hosts' },
-      {
-        status: 404,
-        headers: buildMcpResponseHeaders({
-          allowedOrigin: originCheck.allowedOrigin,
-          extra: { 'X-Robots-Tag': 'noindex, noarchive' },
-        }),
-      }
-    );
-  }
+  const { baseUrl, baseHeaders, merchant, hostname } = access;
 
   if (!acceptsMcpStreamableHttp(request)) {
     return NextResponse.json(
@@ -175,7 +127,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  const { merchant, hostname } = resolved;
   const storeName = resolveStorefrontAgentDisplayName({
     merchant,
     hostname,

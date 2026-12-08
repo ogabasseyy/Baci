@@ -254,6 +254,9 @@ describe('storefront composed heading hierarchy', () => {
     }
 
     const violations: string[] = [];
+    // Static supplement scoped strictly to literal <h1>-<h6> tags within single
+    // TSX files; dynamic heading components (Heading, Title, ItemHeading,
+    // headingLevel props) are verified by the composed DOM tests above.
     for (const file of files) {
       const stripped = readFileSync(file, 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, (match) => match.replace(/[^\n]/g, ' '))

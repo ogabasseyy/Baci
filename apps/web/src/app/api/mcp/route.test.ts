@@ -298,6 +298,17 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     expect(idLessCall.status).toBe(400);
     expect((await idLessCall.json()).error.code).toBe(-32600);
 
+    const nullIdCall = await POST(
+      createMcpRequest('ogabassey.com', {
+        jsonrpc: '2.0',
+        id: null,
+        method: 'initialize',
+        params: { protocolVersion: '2025-06-18' },
+      })
+    );
+    expect(nullIdCall.status).toBe(400);
+    expect((await nullIdCall.json()).error.code).toBe(-32600);
+
     const malformedInit = await POST(
       createMcpRequest('ogabassey.com', {
         jsonrpc: '2.0',
@@ -409,8 +420,8 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     expect(unavailableRes.headers.get('retry-after')).toBe('60');
   });
 
-  it('handles OPTIONS preflight (same-origin 204, cross-origin 403) and GET (405 Method Not Allowed)', () => {
-    const sameOriginOptions = OPTIONS(
+  it('gates OPTIONS and GET through the same storefront discovery checks and returns 204/405 for eligible hosts', async () => {
+    const sameOriginOptions = await OPTIONS(
       new Request('https://ogabassey.com/api/mcp', {
         method: 'OPTIONS',
         headers: { host: 'ogabassey.com', origin: 'https://ogabassey.com' },
@@ -424,7 +435,7 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
       'POST, OPTIONS'
     );
 
-    const crossOriginOptions = OPTIONS(
+    const crossOriginOptions = await OPTIONS(
       new Request('https://ogabassey.com/api/mcp', {
         method: 'OPTIONS',
         headers: { host: 'ogabassey.com', origin: 'https://evil.example' },
@@ -432,7 +443,51 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     );
     expect(crossOriginOptions.status).toBe(403);
 
-    const getRes = GET(
+    const platformOptions = await OPTIONS(
+      new Request('https://usebaci.com/api/mcp', {
+        method: 'OPTIONS',
+        headers: { host: 'usebaci.com' },
+      })
+    );
+    expect(platformOptions.status).toBe(404);
+
+    const platformGet = await GET(
+      new Request('https://usebaci.com/api/mcp', {
+        method: 'GET',
+        headers: { host: 'usebaci.com' },
+      })
+    );
+    expect(platformGet.status).toBe(404);
+
+    mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce({
+      ...acmeMerchant,
+      slug: 'victim',
+      custom_domain: 'victim.example',
+      storefront_brand_settings: { allow_agent_discovery: false },
+    } as CachedMerchant);
+    const optedOutOptions = await OPTIONS(
+      new Request('https://victim.example/api/mcp', {
+        method: 'OPTIONS',
+        headers: { host: 'victim.example' },
+      })
+    );
+    expect(optedOutOptions.status).toBe(404);
+
+    mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce({
+      ...acmeMerchant,
+      slug: 'victim',
+      custom_domain: 'victim.example',
+      storefront_brand_settings: { allow_agent_discovery: false },
+    } as CachedMerchant);
+    const optedOutGet = await GET(
+      new Request('https://victim.example/api/mcp', {
+        method: 'GET',
+        headers: { host: 'victim.example' },
+      })
+    );
+    expect(optedOutGet.status).toBe(404);
+
+    const getRes = await GET(
       new Request('https://ogabassey.com/api/mcp', {
         method: 'GET',
         headers: { host: 'ogabassey.com' },

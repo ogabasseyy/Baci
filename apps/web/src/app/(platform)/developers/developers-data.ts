@@ -47,12 +47,13 @@ export const DISCOVERY_ENDPOINTS = [
 export const RATE_LIMIT_HEADERS = [
   {
     header: 'RateLimit-Limit',
-    meaning: 'Maximum requests permitted within the route quota window.',
+    meaning:
+      'Maximum requests permitted within the route quota window (enforced on /api/* routes; advisory cadence on static discovery documents).',
   },
   {
     header: 'RateLimit-Policy',
     meaning:
-      'Structured IETF quota policy (for example, 50;w=60 for 50 requests per 60 seconds).',
+      'Structured IETF quota policy (for example, 50;w=60 for 50 requests per 60 seconds; enforced on /api/* routes and advisory on discovery manifests).',
   },
   {
     header: 'RateLimit-Remaining',

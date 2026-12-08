@@ -12,7 +12,6 @@ export type PublicMcpToolName = (typeof PUBLIC_MCP_TOOL_NAMES)[number];
 export const publicMcpJsonRpcIdSchema = z.union([
   z.string().max(128),
   z.number().finite(),
-  z.null(),
 ]);
 
 export const publicMcpJsonRpcRequestSchema = z.object({

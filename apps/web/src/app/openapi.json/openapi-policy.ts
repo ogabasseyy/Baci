@@ -39,12 +39,13 @@ export const OPENAPI_COMPONENT_HEADERS = {
     schema: { type: 'string' },
   },
   RateLimitLimit: {
-    description: 'Maximum requests permitted in the current rate-limit window.',
+    description:
+      'Maximum requests permitted in the current rate-limit window (enforced by proxy on /api/* routes; advisory policy value on static discovery documents).',
     schema: { type: 'integer' },
   },
   RateLimitPolicy: {
     description:
-      'IETF rate-limit quota policy in "<limit>;w=<window-seconds>" format.',
+      'IETF rate-limit quota policy in "<limit>;w=<window-seconds>" format (enforced on /api/* routes; advisory policy value on static discovery documents).',
     schema: { type: 'string' },
   },
   RetryAfter: {

@@ -22,7 +22,7 @@ describe('public-mcp-request schemas', () => {
     expect(parsed.success).toBe(true);
   });
 
-  it('rejects non-2.0 JSON-RPC envelopes', () => {
+  it('rejects non-2.0 JSON-RPC envelopes and null request ids while allowing id-less notifications', () => {
     expect(
       publicMcpJsonRpcRequestSchema.safeParse({
         jsonrpc: '1.0',
@@ -30,6 +30,20 @@ describe('public-mcp-request schemas', () => {
         method: 'ping',
       }).success
     ).toBe(false);
+    expect(
+      publicMcpJsonRpcRequestSchema.safeParse({
+        jsonrpc: '2.0',
+        id: null,
+        method: 'tools/call',
+        params: { name: 'get_store_info' },
+      }).success
+    ).toBe(false);
+    expect(
+      publicMcpJsonRpcRequestSchema.safeParse({
+        jsonrpc: '2.0',
+        method: 'notifications/initialized',
+      }).success
+    ).toBe(true);
   });
 
   it('rejects inverted price ranges in search_products', () => {

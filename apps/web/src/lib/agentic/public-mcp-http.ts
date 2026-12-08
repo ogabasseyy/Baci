@@ -1,5 +1,9 @@
 import { NextResponse } from 'next/server';
 import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
+import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefront-agent-discovery-response';
+import type { CachedMerchant } from '@/lib/cached-data';
+import { buildRequestBaseUrl } from '@/lib/storefront-host';
 import type { PublicMcpJsonRpcId } from '@/schemas/public-mcp-request';
 
 export const PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION = '2025-06-18';
@@ -149,7 +153,7 @@ export function mcpJsonRpcResult(
 }
 
 export function mcpJsonRpcError(
-  id: PublicMcpJsonRpcId,
+  id: PublicMcpJsonRpcId | null,
   code: number,
   message: string,
   status: number,
@@ -159,4 +163,75 @@ export function mcpJsonRpcError(
     { jsonrpc: '2.0', id, error: { code, message } },
     { status, headers }
   );
+}
+
+export type PublicMcpAccessResult =
+  | {
+      ok: true;
+      baseUrl: string;
+      baseHeaders: Record<string, string>;
+      allowedOrigin: string | null;
+      merchant: CachedMerchant;
+      hostname: string;
+    }
+  | { ok: false; response: NextResponse };
+
+export async function resolvePublicMcpAccess(
+  request: Request
+): Promise<PublicMcpAccessResult> {
+  const baseUrl = buildRequestBaseUrl(request);
+  const originCheck = validateMcpOrigin(request, baseUrl);
+  if (!originCheck.ok) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        { error: 'Forbidden: untrusted Origin header' },
+        { status: 403, headers: buildMcpResponseHeaders() }
+      ),
+    };
+  }
+
+  const baseHeaders = buildMcpResponseHeaders({
+    allowedOrigin: originCheck.allowedOrigin,
+  });
+
+  const resolved = await resolveStorefrontAgentMerchant(request);
+  const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
+    contentType: 'application/json',
+  });
+  if (blocked) {
+    for (const [key, value] of Object.entries(baseHeaders)) {
+      if (!blocked.headers.has(key)) {
+        blocked.headers.set(key, value);
+      }
+    }
+    return { ok: false, response: blocked };
+  }
+
+  if (!resolved.isStorefrontHost || !resolved.merchant) {
+    return {
+      ok: false,
+      response: NextResponse.json(
+        {
+          error: 'MCP endpoint is only available on published storefront hosts',
+        },
+        {
+          status: 404,
+          headers: buildMcpResponseHeaders({
+            allowedOrigin: originCheck.allowedOrigin,
+            extra: { 'X-Robots-Tag': 'noindex, noarchive' },
+          }),
+        }
+      ),
+    };
+  }
+
+  return {
+    ok: true,
+    baseUrl,
+    baseHeaders,
+    allowedOrigin: originCheck.allowedOrigin,
+    merchant: resolved.merchant,
+    hostname: resolved.hostname,
+  };
 }

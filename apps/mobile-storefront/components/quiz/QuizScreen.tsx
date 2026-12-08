@@ -142,10 +142,9 @@ export function QuizScreen({
   useEffect(() => {
     let mounted = true;
     if (status === 'idle') {
-      const loadPublicLobby = authUserId ? fetchQuizEvents : async () => [];
-      loadEvents(loadPublicLobby).catch((error) => {
-        log.warn('Failed to load quiz events', error);
-        if (mounted) setError(getQuizErrorMessage(error, 'Quiz action failed'));
+      loadEvents(authUserId ? fetchQuizEvents : async () => []).catch((err) => {
+        log.warn('Failed to load quiz events', err);
+        if (mounted) setError(getQuizErrorMessage(err, 'Quiz action failed'));
       });
     }
     return () => {

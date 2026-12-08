@@ -73,6 +73,11 @@ describe('createWfpExperienceBroker', () => {
           edgeStateCalls.push(args ?? {});
           return { data: null, error: null };
         }
+        if (fn === 'record_storefront_worker_audit_log') {
+          expect(args?.p_changes).not.toHaveProperty('brokerToken');
+          auditActions.push(String(args?.p_action ?? ''));
+          return { data: null, error: null };
+        }
         return {
           data: [
             {
@@ -323,15 +328,29 @@ describe('createWfpExperienceBroker', () => {
       merchantSlug: 'orbit-gadgets',
       supabase: mockSupabase,
     });
+    const previewClientRel = release.assets.clientAssetPath.slice(
+      '/_baci/assets/'.length
+    );
+    const previewCssRel = release.assets.cssAssetPath.slice(
+      '/_baci/assets/'.length
+    );
     expect(unpublished.retiredKeys).toEqual([
       'routing/domains/orbit-next.example.json',
       `routing/previews/hosts/${buildVersionedPreviewHostLabel('orbit-gadgets', release.buildDigest)}.json`,
       `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-0.json`,
       `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-1.json`,
       `releases/${MERCHANT_ID}/previews/${release.buildDigest}/catalog.json`,
+      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/assets/${previewClientRel}`,
+      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/assets/${previewCssRel}`,
+      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/assets-manifest.json`,
       `routing/previews/merchants/${MERCHANT_ID}.json`,
       'routing/slugs/orbit-gadgets.json',
     ]);
+    expect(
+      r2Objects.has(
+        `releases/${MERCHANT_ID}/previews/${release.buildDigest}/assets/${previewClientRel}`
+      )
+    ).toBe(false);
     expect(edgeStateCalls.map((c) => c.p_edge_enabled)).toEqual([
       true,
       true,

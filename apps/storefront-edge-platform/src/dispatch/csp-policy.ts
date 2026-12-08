@@ -90,6 +90,14 @@ export function buildEdgeStorefrontCsp(options: {
       ...connectAllowed,
     ])
   ).join(' ');
+  const root = options.platformRootDomain.toLowerCase();
+  const vettedFrameAncestors = new Set([
+    `https://${root}`,
+    `https://www.${root}`,
+    `https://builder.${root}`,
+    `https://app.${root}`,
+    `https://admin.${root}`,
+  ]);
   const composableAncestors =
     options.mode === 'composable'
       ? [shellOrigin, isolatedOrigin, reqOrigin]
@@ -98,21 +106,10 @@ export function buildEdgeStorefrontCsp(options: {
     new Set([
       `https://${options.platformRootDomain}`,
       ...composableAncestors,
-      ...(options.frameAncestorOrigins ?? []).flatMap((raw) => {
-        try {
-          const u = new URL(raw);
-          return u.protocol === 'https:' &&
-            !u.username &&
-            !u.password &&
-            u.pathname === '/' &&
-            !u.search &&
-            !u.hash
-            ? [u.origin.toLowerCase()]
-            : [];
-        } catch {
-          return [];
-        }
-      }),
+      ...filterVettedOrigins(
+        options.frameAncestorOrigins,
+        vettedFrameAncestors
+      ),
     ])
   ).join(' ');
   return [

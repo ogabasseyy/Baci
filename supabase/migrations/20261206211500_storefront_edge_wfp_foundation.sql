@@ -157,7 +157,16 @@ BEGIN
     FROM private.storefront_worker_audit_secret AS s
     WHERE s.id IS TRUE;
 
-    v_supplied_token := pg_catalog.btrim(COALESCE(NEW.changes->>'brokerToken', ''));
+    v_supplied_token := pg_catalog.btrim(
+      COALESCE(
+        NULLIF(
+          pg_catalog.current_setting('baci.storefront_worker_broker_token', true),
+          ''
+        ),
+        NEW.changes->>'brokerToken',
+        ''
+      )
+    );
     IF v_expected_sha256 IS NULL OR v_supplied_token = '' THEN
       RAISE EXCEPTION 'missing or invalid broker attestation for storefront_worker audit_logs insert'
         USING ERRCODE = '42501';
@@ -548,4 +557,81 @@ $$;
 REVOKE ALL ON FUNCTION public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz, boolean)
   FROM PUBLIC, anon, service_role;
 GRANT EXECUTE ON FUNCTION public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz, boolean)
+  TO authenticated;
+
+DROP FUNCTION IF EXISTS public.record_storefront_worker_audit_log(uuid, text, text, text, text, jsonb, text);
+CREATE OR REPLACE FUNCTION public.record_storefront_worker_audit_log(
+  p_merchant_id uuid,
+  p_action text,
+  p_resource_id text,
+  p_status text,
+  p_broker_token text,
+  p_changes jsonb DEFAULT '{}'::jsonb,
+  p_error_message text DEFAULT NULL
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $$
+DECLARE
+  v_actor uuid;
+  v_prev_token text;
+BEGIN
+  v_actor := auth.uid();
+  IF v_actor IS NULL
+     OR COALESCE(
+       NULLIF(pg_catalog.current_setting('request.jwt.claim.role', true), ''),
+       (NULLIF(pg_catalog.current_setting('request.jwt.claims', true), '')::jsonb ->> 'role')
+     ) IS DISTINCT FROM 'authenticated' THEN
+    RAISE EXCEPTION 'actor does not own merchant for storefront_worker audit_logs insert'
+      USING ERRCODE = '42501';
+  END IF;
+
+  v_prev_token := pg_catalog.current_setting('baci.storefront_worker_broker_token', true);
+  PERFORM pg_catalog.set_config(
+    'baci.storefront_worker_broker_token',
+    COALESCE(p_broker_token, ''),
+    true
+  );
+  BEGIN
+    INSERT INTO public.audit_logs (
+      user_id,
+      merchant_id,
+      action,
+      resource_type,
+      resource_id,
+      changes,
+      status,
+      error_message
+    )
+    VALUES (
+      v_actor,
+      p_merchant_id,
+      p_action,
+      'storefront_worker',
+      p_resource_id,
+      COALESCE(p_changes, '{}'::jsonb) - 'brokerToken',
+      p_status,
+      p_error_message
+    );
+    PERFORM pg_catalog.set_config(
+      'baci.storefront_worker_broker_token',
+      COALESCE(v_prev_token, ''),
+      true
+    );
+  EXCEPTION WHEN OTHERS THEN
+    PERFORM pg_catalog.set_config(
+      'baci.storefront_worker_broker_token',
+      COALESCE(v_prev_token, ''),
+      true
+    );
+    RAISE;
+  END;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.record_storefront_worker_audit_log(uuid, text, text, text, text, jsonb, text)
+  FROM PUBLIC, anon, service_role;
+GRANT EXECUTE ON FUNCTION public.record_storefront_worker_audit_log(uuid, text, text, text, text, jsonb, text)
   TO authenticated;

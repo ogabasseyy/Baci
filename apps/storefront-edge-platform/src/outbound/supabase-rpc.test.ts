@@ -34,6 +34,9 @@ describe('supabase-rpc helpers', () => {
       'https://localhost.',
       'https://metadata.google.internal',
       'https://metadata.google.internal.',
+      'https://rebind.attacker.example',
+      'https://evil-supabase.co',
+      'https://orbit.supabase.co:8443',
       'https://user:secret@orbit.supabase.co',
       'https://orbit.supabase.co/extra-path',
     ]) {

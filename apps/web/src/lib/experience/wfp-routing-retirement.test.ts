@@ -24,16 +24,32 @@ describe('wfp-routing-retirement', () => {
       MERCHANT_ID,
       'orbit',
       [DIGEST, 'not-a-digest'],
-      async (key) =>
-        key.endsWith('/catalog.json')
-          ? new TextEncoder().encode(JSON.stringify({ shardCount: 2 }))
-          : null
+      async (key) => {
+        if (key.endsWith('/catalog.json')) {
+          return new TextEncoder().encode(JSON.stringify({ shardCount: 2 }));
+        }
+        if (key.endsWith('/assets-manifest.json')) {
+          return new TextEncoder().encode(
+            JSON.stringify({
+              assetKeys: [
+                `releases/${MERCHANT_ID}/previews/${DIGEST}/assets/client.111111111111.js`,
+                `releases/${MERCHANT_ID}/previews/${DIGEST}/assets/declared/hero`,
+                'releases/other-merchant/previews/ignored/assets/evil.js',
+              ],
+            })
+          );
+        }
+        return null;
+      }
     );
     expect(keys).toEqual([
       `routing/previews/hosts/orbit--${'a'.repeat(12)}.json`,
       `releases/${MERCHANT_ID}/previews/${DIGEST}/shards/shard-0.json`,
       `releases/${MERCHANT_ID}/previews/${DIGEST}/shards/shard-1.json`,
       `releases/${MERCHANT_ID}/previews/${DIGEST}/catalog.json`,
+      `releases/${MERCHANT_ID}/previews/${DIGEST}/assets/client.111111111111.js`,
+      `releases/${MERCHANT_ID}/previews/${DIGEST}/assets/declared/hero`,
+      `releases/${MERCHANT_ID}/previews/${DIGEST}/assets-manifest.json`,
     ]);
   });
 
@@ -70,7 +86,10 @@ describe('wfp-routing-retirement', () => {
           deletedOrder.push(k);
           store.delete(k);
         },
-        insertAuditRow: async () => ({ error: { message: 'audit down' } }),
+        insertAuditRow: async (row) => {
+          expect(row.changes).not.toHaveProperty('brokerToken');
+          return { error: { message: 'audit down' } };
+        },
       })
     ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
 
@@ -104,7 +123,10 @@ describe('wfp-routing-retirement', () => {
         deleteR2Object: async (k) => {
           store.delete(k);
         },
-        insertAuditRow: async () => ({ error: { message: 'audit down' } }),
+        insertAuditRow: async (row) => {
+          expect(row.changes).not.toHaveProperty('brokerToken');
+          return { error: { message: 'audit down' } };
+        },
       })
     ).rejects.toThrow(
       'WFP_UNPUBLISH_ROLLBACK_INCOMPLETE:routing/slugs/orbit.json'

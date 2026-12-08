@@ -141,9 +141,15 @@ export async function stageWfpReleaseAssetsToR2(options: {
   const cssRel = verified.assets.cssAssetPath.slice(assetPrefix.length);
   const jsType = 'application/javascript; charset=utf-8';
   const cssType = 'text/css; charset=utf-8';
+  const normMerchantId =
+    environment === 'preview' ? merchantId.toLowerCase() : merchantId;
+  const normDigest =
+    environment === 'preview'
+      ? verified.buildDigest.toLowerCase()
+      : verified.buildDigest;
   const base =
     environment === 'preview'
-      ? `releases/${merchantId}/previews/${verified.buildDigest}/assets`
+      ? `releases/${normMerchantId}/previews/${normDigest}/assets`
       : `releases/${merchantId}/${verified.buildDigest}/assets`;
   const r2Jobs: [string, Uint8Array, string][] = [
     [`${base}/${clientRel}`, clientBytes, jsType],
@@ -161,6 +167,13 @@ export async function stageWfpReleaseAssetsToR2(options: {
     ]),
   ];
   for (const [k, b, ct] of r2Jobs) await uploadReleaseAsset(k, b, ct);
+  if (environment === 'preview') {
+    await uploadReleaseAsset(
+      `releases/${normMerchantId}/previews/${normDigest}/assets-manifest.json`,
+      enc.encode(JSON.stringify({ assetKeys: r2Jobs.map(([k]) => k) })),
+      'application/json; charset=utf-8'
+    );
+  }
 }
 
 export async function reconcileUnactivatedWfpScript(options: {

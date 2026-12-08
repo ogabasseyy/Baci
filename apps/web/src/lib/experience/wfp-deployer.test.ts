@@ -32,15 +32,23 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
 
     const auditRows: Record<string, unknown>[] = [];
     const mockSupabase = {
-      from: (table: string) => {
-        expect(table).toBe('audit_logs');
-        return {
-          insert: async (row: Record<string, unknown>) => {
-            auditRows.push(row);
-            return { error: null };
-          },
-        };
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+        expect(fn).toBe('record_storefront_worker_audit_log');
+        expect(args.p_changes).not.toHaveProperty('brokerToken');
+        auditRows.push({
+          user_id: ACTOR_ID,
+          merchant_id: args.p_merchant_id,
+          action: args.p_action,
+          resource_type: 'storefront_worker',
+          resource_id: args.p_resource_id,
+          changes: args.p_changes,
+          status: args.p_status,
+          error_message: args.p_error_message,
+          broker_token_param: args.p_broker_token,
+        });
+        return { data: null, error: null };
       },
+      from: () => ({ select: undefined }),
     } as never as SupabaseClient;
 
     // Identical preview and prod tokens must fail closed
@@ -132,6 +140,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       release,
       previewToken: 'preview-ns-placeholder',
       prodToken: 'prod-ns-placeholder',
+      brokerAuditToken: 'b'.repeat(32),
       supabase: mockSupabase,
       fetchImpl: mockFetch as typeof fetch,
       uploadReleaseAsset: async (key) => {
@@ -173,12 +182,13 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       )
     ).toBe(true);
     expect(auditRows).toHaveLength(1);
+    expect(auditRows[0]?.broker_token_param).toBe('b'.repeat(32));
+    expect(auditRows[0]?.changes).not.toHaveProperty('brokerToken');
 
     // Restores combined failure error when both WfP upload and failure audit insert fail
     const failingAuditSupabase = {
-      from: () => ({
-        insert: async () => ({ error: { message: 'rls denied' } }),
-      }),
+      rpc: async () => ({ data: null, error: { message: 'rls denied' } }),
+      from: () => ({ select: undefined }),
     } as never as SupabaseClient;
     await expect(
       deployStorefrontWorkerToWfp({
@@ -342,15 +352,16 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     const committedRows: Record<string, unknown>[] = [];
     let insertCalls = 0;
     const ambiguousCommitSupabase = {
+      rpc: async (_fn: string, args: Record<string, unknown>) => {
+        insertCalls++;
+        committedRows.push({ changes: args.p_changes });
+        return {
+          data: null,
+          error: { message: 'upstream socket closed after commit' },
+        };
+      },
       from: () => {
         const tbl = {
-          insert: async (row: Record<string, unknown>) => {
-            insertCalls++;
-            committedRows.push(row);
-            return {
-              error: { message: 'upstream socket closed after commit' },
-            };
-          },
           select: () => tbl,
           eq: () => tbl,
           contains: (_col: string, needle: Record<string, unknown>) => ({

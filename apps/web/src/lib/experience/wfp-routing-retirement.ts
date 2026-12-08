@@ -13,10 +13,12 @@ import {
 import { syncBrokerEdgeServingState } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 import {
+  collectPreviewDigestKeysToRetire,
   recordAndRethrowEdgeStateRollbackError,
   restoreRetiredSnapshotsOrRecord,
   WFP_UNPUBLISH_ROLLBACK_INCOMPLETE_PREFIX,
 } from './wfp-unpublish-rollback';
+import { createBrokerUnpublishAuditWriter } from './wfp-worker-audit-log';
 
 export type { WfpLifecycleBrokerDeps, WfpTenantDescriptorPayload };
 export const DEFAULT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
@@ -69,32 +71,10 @@ export async function buildPreviewKeysToRetire(
   const keys: string[] = [];
   for (const clean of digestSet) {
     const label = buildVersionedPreviewHostLabel(merchantSlug, clean);
-    const base = `releases/${normId}/previews/${clean}`;
-    const catalogKey = `${base}/catalog.json`;
     keys.push(`routing/previews/hosts/${label}.json`);
-    if (getR2Object) {
-      const catBytes = await getR2Object(catalogKey);
-      if (catBytes) {
-        try {
-          const parsed = JSON.parse(dec.decode(catBytes)) as {
-            shardCount?: unknown;
-          };
-          if (
-            typeof parsed.shardCount === 'number' &&
-            Number.isInteger(parsed.shardCount) &&
-            parsed.shardCount > 0 &&
-            parsed.shardCount <= 512
-          ) {
-            for (let i = 0; i < parsed.shardCount; i++) {
-              keys.push(`${base}/shards/shard-${i}.json`);
-            }
-          }
-        } catch {
-          // Proceed to delete catalog.json even if manifest JSON was malformed.
-        }
-      }
-    }
-    keys.push(catalogKey);
+    keys.push(
+      ...(await collectPreviewDigestKeysToRetire(normId, clean, getR2Object))
+    );
   }
   if (hasGrantIndex) keys.push(grantKey);
   return keys;
@@ -127,10 +107,6 @@ export async function retirePublishedRoutingDescriptors(options: {
     await options.deleteR2Object(key);
     retiredKeys.push(key);
   };
-  const brokerToken =
-    options.brokerAuditToken?.trim() ||
-    process.env.WFP_BROKER_AUDIT_TOKEN?.trim() ||
-    '';
   const writeUnpublishAudit = (
     status: 'success' | 'failure',
     errorMessage?: string
@@ -145,7 +121,6 @@ export async function retirePublishedRoutingDescriptors(options: {
         retiredKeys,
         merchantSlug: options.merchantSlug,
         ...(status === 'success' ? { auditAttemptId } : {}),
-        ...(brokerToken ? { brokerToken } : {}),
       },
       status,
       ...(errorMessage ? { error_message: errorMessage } : {}),
@@ -257,7 +232,12 @@ export async function executeBrokerUnpublish(
       getR2Object: deps.getR2Object,
       putR2Object: deps.putR2Object,
       deleteR2Object: deps.deleteR2Object,
-      insertAuditRow: (row) => input.supabase.from('audit_logs').insert(row),
+      insertAuditRow: createBrokerUnpublishAuditWriter({
+        supabase: input.supabase,
+        merchantId: input.merchantId,
+        merchantSlug: input.merchantSlug,
+        brokerAuditToken: deps.brokerAuditToken,
+      }),
       hasCommittedAuditAttempt: (attemptId) =>
         probeCommittedWorkerAuditAttempt(
           input.supabase.from('audit_logs'),

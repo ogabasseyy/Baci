@@ -13,7 +13,11 @@ describe('csp-policy and unconditional header sanitization', () => {
       platformRootDomain: 'usebaci.com',
       isolatedStoreDomain: 'mybaci.store',
       requestOrigin: 'https://ogabassey.baci-preview.com',
-      frameAncestorOrigins: ['https://builder.usebaci.com'],
+      frameAncestorOrigins: [
+        'https://builder.usebaci.com',
+        'https://evil-framer.example',
+        'https://builder.usebaci.com/nested',
+      ],
       cspAllowlist: {
         scriptOrigins: [
           'https://www.googletagmanager.com',
@@ -32,6 +36,7 @@ describe('csp-policy and unconditional header sanitization', () => {
       'frame-ancestors https://usebaci.com https://ogabassey.usebaci.com https://ogabassey.mybaci.store https://ogabassey.baci-preview.com https://builder.usebaci.com'
     );
     expect(csp).not.toContain('evil.example.com');
+    expect(csp).not.toContain('evil-framer.example');
     expect(csp).not.toContain('/gtag/js');
     expect(csp).toContain("worker-src 'none'");
     expect(csp).toContain("webrtc 'block'");

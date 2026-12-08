@@ -290,13 +290,34 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
           ),
         /broker attestation/
       );
-      // 5. Owner with valid broker token enables edge serving state
+      // 5. Owner with valid broker token enables edge serving state and records worker audit log without sending brokerToken in p_changes
       await asActor(roleClient, ownerId, () =>
         roleClient.query(
           `SELECT public.set_storefront_edge_serving_state($1, true, $2, '2026-12-10T00:00:00Z'::timestamptz)`,
           [merchantId, emergencySecret]
         )
       );
+      await assert.rejects(
+        () =>
+          asActor(roleClient, otherUserId, () =>
+            roleClient.query(
+              `SELECT public.record_storefront_worker_audit_log($1, 'storefront_worker_prod_deploy', 'sf_rpc_cross', 'success', $2, '{"environment":"production"}'::jsonb)`,
+              [merchantId, emergencySecret]
+            )
+          ),
+        (err: { code?: string }) => err.code === '42501'
+      );
+      await asActor(roleClient, ownerId, () =>
+        roleClient.query(
+          `SELECT public.record_storefront_worker_audit_log($1, 'storefront_worker_prod_deploy', 'sf_rpc_attested', 'success', $2, '{"environment":"production"}'::jsonb)`,
+          [merchantId, emergencySecret]
+        )
+      );
+      const rpcAuditRes = await f.pool.query(
+        `SELECT changes FROM public.audit_logs WHERE resource_id = 'sf_rpc_attested'`
+      );
+      assert.equal(rpcAuditRes.rows[0].changes.brokerToken, undefined);
+      assert.equal(rpcAuditRes.rows[0].changes.brokerAttested, true);
     } finally {
       roleClient.release();
     }

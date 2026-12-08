@@ -165,13 +165,17 @@ export async function readBoundedResponseJson(
 }
 
 const RPC_IDENTIFIER_RE = /^[a-z][a-z0-9_]{2,63}$/;
-const IPV4_LITERAL_RE = /^\d{1,3}(?:\.\d{1,3}){3}$/;
+const SUPABASE_PROJECT_HOST_RE =
+  /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.supabase\.(?:co|in)$/;
 
 /**
- * Validates that `SUPABASE_URL` is a credential-free HTTPS origin on a public
- * DNS hostname (denying HTTP, IP literals including 169.254.169.254 / 127.0.0.1 /
- * RFC1918, localhost, and `.internal` / `.local` metadata domains). Untrusted
- * user-Worker egress SSRF blocking (`url.origin !== 'https://catalog.baci.internal'`
+ * Validates that the operator-configured `SUPABASE_URL` is a credential-free,
+ * default-port HTTPS origin pinned to a public Supabase project hostname
+ * (`<project>.supabase.co` or `<project>.supabase.in`). Rejects arbitrary custom
+ * hostnames (preventing DNS-rebinding SSRF to private/metadata IPs), IP literals,
+ * non-HTTPS schemes, non-default ports, and path/query/hash components; public DNS
+ * resolution for `*.supabase.co` / `*.supabase.in` is trusted at the Cloudflare edge.
+ * Untrusted user-Worker egress SSRF blocking (`url.origin !== 'https://catalog.baci.internal'`
  * -> HTTP 403) is enforced upstream in `src/outbound/worker.ts`.
  */
 export function validateSupabaseRpcOrigin(rawSupabaseUrl: string): string {
@@ -184,19 +188,13 @@ export function validateSupabaseRpcOrigin(rawSupabaseUrl: string): string {
   const host = parsed.hostname.toLowerCase();
   if (
     parsed.protocol !== 'https:' ||
+    parsed.port !== '' ||
     parsed.username !== '' ||
     parsed.password !== '' ||
     (parsed.pathname !== '/' && parsed.pathname !== '') ||
     parsed.search !== '' ||
     parsed.hash !== '' ||
-    !host.includes('.') ||
-    host.endsWith('.') ||
-    host.startsWith('[') ||
-    IPV4_LITERAL_RE.test(host) ||
-    host === 'localhost' ||
-    host.endsWith('.localhost') ||
-    host.endsWith('.local') ||
-    host.endsWith('.internal')
+    !SUPABASE_PROJECT_HOST_RE.test(host)
   ) {
     throw new Error('INVALID_SUPABASE_URL');
   }

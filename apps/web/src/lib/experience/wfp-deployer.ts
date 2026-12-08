@@ -13,6 +13,7 @@ import {
   stageWfpReleaseAssetsToR2,
   validateDeclaredReleaseAssets,
 } from './wfp-release-assets';
+import { recordStorefrontWorkerAuditLog } from './wfp-worker-audit-log';
 
 export {
   buildZeroBindingWfpMetadata,
@@ -145,22 +146,19 @@ export async function deployStorefrontWorkerToWfp(
       : input.environment === 'production'
         ? 'storefront_worker_prod_deploy'
         : 'storefront_worker_preview_deploy';
-  const brokerToken =
-    input.brokerAuditToken?.trim() ||
-    process.env.WFP_BROKER_AUDIT_TOKEN?.trim() ||
-    '';
   const auditAttemptId = crypto.randomUUID();
   const writeAudit = (
     status: 'success' | 'failure',
     errorMessage?: string,
     extraChanges?: Record<string, unknown>
   ) =>
-    input.supabase.from('audit_logs').insert({
-      user_id: input.actorUserId,
-      merchant_id: input.merchantId,
+    recordStorefrontWorkerAuditLog({
+      supabase: input.supabase,
+      merchantId: input.merchantId,
       action: auditAction,
-      resource_type: 'storefront_worker',
-      resource_id: scriptName,
+      resourceId: scriptName,
+      status,
+      brokerAuditToken: input.brokerAuditToken,
       changes: {
         environment: input.environment,
         namespace,
@@ -168,11 +166,9 @@ export async function deployStorefrontWorkerToWfp(
         ...(status === 'success'
           ? { merchantSlug: input.merchantSlug, auditAttemptId }
           : {}),
-        ...(brokerToken ? { brokerToken } : {}),
         ...extraChanges,
       },
-      status,
-      ...(errorMessage ? { error_message: errorMessage } : {}),
+      errorMessage,
     });
   const failWithAudit = async (
     message: string,

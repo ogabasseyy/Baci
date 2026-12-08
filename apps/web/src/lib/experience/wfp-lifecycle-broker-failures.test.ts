@@ -32,6 +32,14 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
     const makeSupabase = (rpcError: boolean) =>
       ({
         rpc: async (fn: string, args?: Record<string, unknown>) => {
+          if (fn === 'record_storefront_worker_audit_log') {
+            expect(args?.p_changes).not.toHaveProperty('brokerToken');
+            auditRows.push({
+              action: String(args?.p_action ?? ''),
+              status: String(args?.p_status ?? ''),
+            });
+            return { data: null, error: null };
+          }
           if (!rpcError && fn === 'set_storefront_edge_serving_state') {
             if (typeof args?.p_edge_enabled !== 'boolean') {
               return {
@@ -215,16 +223,26 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
       deleteR2Object: async () => {},
     });
     const routingAuditSupabase = {
-      rpc: async () => ({
-        data: [
-          {
-            custom_domain: 'shop.orbit.example',
-            edge_enabled: true,
-            edge_switched_at: null,
-          },
-        ],
-        error: null,
-      }),
+      rpc: async (fn: string, args?: Record<string, unknown>) => {
+        if (fn === 'record_storefront_worker_audit_log') {
+          expect(args?.p_changes).not.toHaveProperty('brokerToken');
+          routingWriteFailAudits.push({
+            action: String(args?.p_action ?? ''),
+            status: String(args?.p_status ?? ''),
+          });
+          return { data: null, error: null };
+        }
+        return {
+          data: [
+            {
+              custom_domain: 'shop.orbit.example',
+              edge_enabled: true,
+              edge_switched_at: null,
+            },
+          ],
+          error: null,
+        };
+      },
       from: (table: string) => {
         if (table === 'merchants') {
           const q = {
@@ -316,12 +334,15 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
       new TextEncoder().encode(JSON.stringify({ merchantId: MERCHANT_ID }))
     );
     const failingAuditUnpublishSupabase = {
-      rpc: makeSupabase(false).rpc,
+      rpc: async (fn: string, args?: Record<string, unknown>) => {
+        if (fn === 'record_storefront_worker_audit_log') {
+          return { data: null, error: { message: 'audit down' } };
+        }
+        return makeSupabase(false).rpc(fn, args);
+      },
       from: (table: string) => {
         if (table === 'merchants') return makeSupabase(false).from('merchants');
-        return {
-          insert: async () => ({ error: { message: 'audit down' } }),
-        };
+        return { select: undefined };
       },
     } as never as SupabaseClient;
     await expect(

@@ -62,6 +62,9 @@ function createPreviewRuntime(
   )
     throw Error('Local preview origin required');
   return {
+    ...(prerender?.workerArtifacts
+      ? { workerArtifacts: prerender.workerArtifacts }
+      : {}),
     async createPreviewLaunch(ctx, input) {
       if (
         ctx.requestOrigin &&

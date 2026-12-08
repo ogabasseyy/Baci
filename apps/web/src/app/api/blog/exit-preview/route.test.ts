@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockRedirect = vi.fn();
 const mockDisableDraft = vi.fn();
+const mockDeleteCookie = vi.fn();
 
 vi.mock('next/navigation', () => ({
   redirect: (target: string) => {
@@ -11,6 +12,9 @@ vi.mock('next/navigation', () => ({
 }));
 
 vi.mock('next/headers', () => ({
+  cookies: vi.fn(async () => ({
+    delete: mockDeleteCookie,
+  })),
   draftMode: vi.fn(async () => ({
     disable: mockDisableDraft,
   })),
@@ -33,6 +37,7 @@ describe('GET /api/blog/exit-preview', () => {
     );
 
     expect(mockDisableDraft).toHaveBeenCalledTimes(1);
+    expect(mockDeleteCookie).toHaveBeenCalledWith('baci-blog-draft');
     expect(mockRedirect).toHaveBeenCalledWith('/merchant/blog/post-1');
   });
 

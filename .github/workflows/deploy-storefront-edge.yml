@@ -1,0 +1,159 @@
+name: Deploy Storefront Edge Platform
+
+on:
+  pull_request:
+    paths:
+      - 'apps/storefront-edge-platform/**'
+      - '.github/workflows/deploy-storefront-edge.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'dry-run validates bundles without remote writes; deploy provisions namespaces and deploys Outbound + Dispatch Workers'
+        required: true
+        default: 'dry-run'
+        type: choice
+        options:
+          - dry-run
+          - deploy
+      revoke_previous_audit_token:
+        description: 'Immediately revoke any previous WFP_BROKER_AUDIT_TOKEN instead of allowing the 15-minute rotation grace window'
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-storefront-edge-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: Validate Edge Workers
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/pnpm-install-cached
+      - name: Lint, typecheck, test, and dry-run bundle Edge Workers
+        run: |
+          pnpm --filter @baci/storefront-edge-platform run lint
+          pnpm --filter @baci/storefront-edge-platform run typecheck
+          pnpm --filter @baci/storefront-edge-platform run test
+          pnpm --filter @baci/storefront-edge-platform run dry-run:deploy
+
+  deploy:
+    name: Deploy Edge Platform (Owner Approval)
+    needs: [validate]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.inputs.mode == 'deploy'
+    runs-on: ubuntu-24.04
+    environment: production-storefront-edge
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/pnpm-install-cached
+      - name: Verify Gate 2 Supabase WfP migration objects exist
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          WFP_BROKER_AUDIT_TOKEN: ${{ secrets.WFP_BROKER_AUDIT_TOKEN }}
+        run: |
+          if [ -z "${SUPABASE_DB_URL}" ] || [ "${#WFP_BROKER_AUDIT_TOKEN}" -lt 32 ]; then
+            echo "Missing SUPABASE_DB_URL or >=32-char WFP_BROKER_AUDIT_TOKEN in production-storefront-edge environment" >&2
+            exit 1
+          fi
+          node --experimental-strip-types apps/storefront-edge-platform/scripts/exec-psql-with-db-url.ts -- -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF pg_catalog.to_regprocedure('private.set_storefront_worker_audit_secret(text,boolean,integer)') IS NULL
+              OR pg_catalog.to_regprocedure('public.resolve_storefront_edge_routing(text,uuid)') IS NULL
+              OR pg_catalog.to_regprocedure('public.resolve_storefront_preview_routing(uuid,text,text)') IS NULL
+              OR pg_catalog.to_regprocedure('public.set_storefront_edge_serving_state(uuid,boolean,text,timestamptz,boolean)') IS NULL
+              OR pg_catalog.to_regprocedure('public.record_storefront_worker_audit_log(uuid,text,text,text,text,jsonb,text)') IS NULL
+              OR (
+                SELECT pg_catalog.count(DISTINCT tgname)
+                FROM pg_catalog.pg_trigger
+                WHERE NOT tgisinternal
+                  AND tgname IN (
+                    'trg_merchants_disable_edge_on_slug_rename',
+                    'trg_audit_logs_storefront_worker_insert_guard',
+                    'trg_audit_logs_storefront_worker_append_only',
+                    'trg_audit_logs_storefront_worker_no_truncate'
+                  )
+              ) <> 4
+              OR pg_catalog.has_table_privilege('authenticated', 'public.audit_logs', 'UPDATE')
+              OR pg_catalog.has_table_privilege('authenticated', 'public.audit_logs', 'DELETE')
+              OR pg_catalog.to_regclass('public.idx_audit_logs_storefront_worker_attempt_unique') IS NULL
+            THEN
+              RAISE EXCEPTION 'Missing 20261206211500_storefront_edge_wfp_foundation migration objects; apply Supabase migrations before Gate 2 provisioning.';
+            END IF;
+          END;
+          $$;
+          SQL
+      - name: Provision R2 bucket and WfP dispatch namespaces
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+        run: pnpm --filter @baci/storefront-edge-platform run provision:edge
+      - name: Bootstrap Supabase broker audit attestation secret
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          WFP_BROKER_AUDIT_TOKEN: ${{ secrets.WFP_BROKER_AUDIT_TOKEN }}
+          REVOKE_PREVIOUS_AUDIT_TOKEN: ${{ github.event.inputs.revoke_previous_audit_token }}
+        run: |
+          if [ -z "${SUPABASE_DB_URL}" ] || [ "${#WFP_BROKER_AUDIT_TOKEN}" -lt 32 ]; then
+            echo "Missing SUPABASE_DB_URL or >=32-char WFP_BROKER_AUDIT_TOKEN in production-storefront-edge environment" >&2
+            exit 1
+          fi
+          # Stream the broker attestation secret over psql COPY FROM STDIN (base64-encoded CopyData wire frame,
+          # never a SQL string literal and never written to disk) with session statement logging suppressed so
+          # pg_stat_statements, pg_stat_activity, and statement logs never record secret material.
+          node -e '
+            const token = process.env.WFP_BROKER_AUDIT_TOKEN || "";
+            const retain = process.env.REVOKE_PREVIOUS_AUDIT_TOKEN === "true" ? "false" : "true";
+            const tokenB64 = Buffer.from(token, "utf8").toString("base64");
+            process.stdout.write([
+              "BEGIN;",
+              "SET LOCAL log_statement = \x27none\x27;",
+              "SET LOCAL log_min_duration_statement = -1;",
+              "CREATE TEMP TABLE _baci_broker_secret_in (token_b64 text NOT NULL, retain_previous boolean NOT NULL) ON COMMIT DROP;",
+              "COPY _baci_broker_secret_in (token_b64, retain_previous) FROM STDIN;",
+              tokenB64 + "\t" + retain,
+              "\\.",
+              "SELECT private.set_storefront_worker_audit_secret(pg_catalog.convert_from(pg_catalog.decode(token_b64, \x27base64\x27), \x27UTF8\x27), retain_previous, 900) FROM _baci_broker_secret_in;",
+              "COMMIT;",
+              ""
+            ].join("\n"));
+          ' | node --experimental-strip-types apps/storefront-edge-platform/scripts/exec-psql-with-db-url.ts -- -X -q -v ON_ERROR_STOP=1
+      - name: Deploy Outbound and Dispatch Workers
+        env:
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+          STOREFRONT_EDGE_PROXY_SECRET: ${{ secrets.STOREFRONT_EDGE_PROXY_SECRET }}
+        run: |
+          if [ -z "${SUPABASE_URL}" ] || [ -z "${SUPABASE_ANON_KEY}" ] || [ "${#STOREFRONT_EDGE_PROXY_SECRET}" -lt 32 ]; then
+            echo "Missing NEXT_PUBLIC_SUPABASE_URL, NEXT_PUBLIC_SUPABASE_ANON_KEY, or >=32-char STOREFRONT_EDGE_PROXY_SECRET in production-storefront-edge environment" >&2
+            exit 1
+          fi
+          CANONICAL_SUPABASE_URL="$(node --experimental-strip-types apps/storefront-edge-platform/scripts/print-canonical-supabase-url.ts)"
+          # Bundle secrets atomically inside wrangler deploy via --secrets-file so neither first-time
+          # Worker creation nor steady-state rollouts ever expose a live version without secrets.
+          umask 077
+          OUTBOUND_SECRETS_FILE="${RUNNER_TEMP}/outbound-secrets.json"
+          DISPATCH_SECRETS_FILE="${RUNNER_TEMP}/dispatch-secrets.json"
+          trap 'rm -f "${OUTBOUND_SECRETS_FILE}" "${DISPATCH_SECRETS_FILE}"' EXIT
+          node -e 'const fs = require("node:fs"); fs.writeFileSync(process.argv[1], JSON.stringify({ SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY }));' "${OUTBOUND_SECRETS_FILE}"
+          node -e 'const fs = require("node:fs"); fs.writeFileSync(process.argv[1], JSON.stringify({ EDGE_PROXY_SHARED_SECRET: process.env.STOREFRONT_EDGE_PROXY_SECRET, SUPABASE_ANON_KEY: process.env.SUPABASE_ANON_KEY }));' "${DISPATCH_SECRETS_FILE}"
+          pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.outbound.jsonc --var "SUPABASE_URL:${CANONICAL_SUPABASE_URL}" --secrets-file "${OUTBOUND_SECRETS_FILE}"
+          pnpm --filter @baci/storefront-edge-platform exec wrangler deploy --config wrangler.dispatch.jsonc --var "SUPABASE_URL:${CANONICAL_SUPABASE_URL}" --secrets-file "${DISPATCH_SECRETS_FILE}"

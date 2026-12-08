@@ -1,0 +1,52 @@
+{
+  "name": "baci-storefront-dispatch",
+  "main": "src/dispatch/worker.ts",
+  "compatibility_date": "2026-07-29",
+  "workers_dev": false,
+  // Scope attached zone routes strictly to isolated merchant subdomains (*.mybaci.store/*)
+  // and preview subdomains (*.baci-preview.com/*). Customer custom domains use Cloudflare
+  // for SaaS on customers.usebaci.com (usebaci.com zone) rather than a mybaci.store/* catch-all.
+  "routes": [
+    { "pattern": "*.mybaci.store/*", "zone_name": "mybaci.store" },
+    { "pattern": "*.baci-preview.com/*", "zone_name": "baci-preview.com" }
+  ],
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "dispatch_namespaces": [
+    {
+      "binding": "STOREFRONT_PROD",
+      "namespace": "baci-storefront-prod",
+      "outbound": {
+        "service": "baci-storefront-outbound",
+        "parameters": ["merchantId", "merchantSlug", "isPreview", "buildDigest"]
+      }
+    },
+    {
+      "binding": "STOREFRONT_PREVIEW",
+      "namespace": "baci-storefront-preview",
+      "outbound": {
+        "service": "baci-storefront-outbound",
+        "parameters": ["merchantId", "merchantSlug", "isPreview", "buildDigest"]
+      }
+    }
+  ],
+  "r2_buckets": [
+    {
+      "binding": "RELEASE_ASSETS",
+      "bucket_name": "baci-storefront-releases"
+    }
+  ],
+  "vars": {
+    "BACI_ORIGIN_URL": "https://usebaci.com",
+    "BACI_PLATFORM_ROOT_DOMAIN": "usebaci.com",
+    "BACI_ISOLATED_STORE_DOMAIN": "mybaci.store",
+    "BACI_PREVIEW_DOMAIN": "baci-preview.com",
+    "SUPABASE_URL": "https://placeholder.supabase.co"
+  }
+}

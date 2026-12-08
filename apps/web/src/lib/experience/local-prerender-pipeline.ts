@@ -15,7 +15,10 @@ import {
   requireExperienceOwner,
 } from './authorization';
 import { measureCandidatePerformance } from './candidate-performance-measurement';
-import type { WorkerCompilerSettings } from './compile-worker-release-step';
+import {
+  resolvePipelineWorkerCompiler,
+  stripWorkerCompilerArtifacts,
+} from './compile-worker-release-step';
 import { experienceBootstrapFingerprint } from './experience-bootstrap-fingerprint';
 import { runExperienceBuild } from './local-build-supervisor';
 import {
@@ -28,9 +31,6 @@ import type { PreviewVault } from './preview-service';
 import { productionDeliveryOrigins } from './production-origins';
 import { resolveOwnedMerchantSlug } from './worker-preview-launch';
 import { createWorkerReleaseArtifacts } from './worker-release-artifacts';
-
-const ISOLATED_PREVIEW_ORIGIN_RE =
-  /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.baci-preview\.com$/;
 
 /** Explicit local composition: the build and owner preview share exact companion output. */
 export interface PrerenderPipelineSettings {
@@ -122,12 +122,9 @@ function createPrerenderPipeline(
     ...(workerArtifacts ? { workerArtifacts } : {}),
     ...(settings.build.workerCompiler
       ? {
-          workerCompiler: {
-            merchantSlug: settings.build.workerCompiler.merchantSlug,
-            mode: settings.build.workerCompiler.mode,
-            hostOrigin: settings.build.workerCompiler.hostOrigin,
-            previewOrigin: settings.build.workerCompiler.previewOrigin,
-          },
+          workerCompiler: stripWorkerCompilerArtifacts(
+            settings.build.workerCompiler
+          ),
         }
       : {}),
     ...(settings.anonClient ? { anonClient: settings.anonClient } : {}),
@@ -154,41 +151,19 @@ function createPrerenderPipeline(
       prerender
     );
   }
-  const resolveWorkerCompiler = async (
-    ctx: OwnerRequestContext
-  ): Promise<WorkerCompilerSettings | undefined> => {
-    if (!useWorkerCompiler || !workerArtifacts) return undefined;
-    if (settings.build.workerCompiler) {
-      const explicit = settings.build.workerCompiler;
-      const expected = `https://${explicit.merchantSlug}.mybaci.store`;
-      if (
-        (explicit.mode ?? 'full-code') === 'full-code' &&
-        explicit.hostOrigin &&
-        explicit.hostOrigin !== expected &&
-        !ISOLATED_PREVIEW_ORIGIN_RE.test(explicit.hostOrigin)
-      ) {
-        throw new Error('INVALID_WORKER_ORIGIN');
-      }
-      return explicit;
-    }
-    const merchantSlug =
-      settings.merchantSlug ?? (await resolveOwnedMerchantSlug(ctx));
-    const expectedStoreOrigin = `https://${merchantSlug}.mybaci.store`;
-    const workerHostOrigin =
-      settings.build.hostOrigin === expectedStoreOrigin ||
-      ISOLATED_PREVIEW_ORIGIN_RE.test(settings.build.hostOrigin)
-        ? settings.build.hostOrigin
-        : undefined;
-    const workerPreviewOrigin =
-      settings.build.previewOrigin ?? settings.build.hostOrigin;
-    return {
-      merchantSlug,
-      mode: 'full-code',
-      ...(workerHostOrigin ? { hostOrigin: workerHostOrigin } : {}),
-      previewOrigin: workerPreviewOrigin,
-      artifacts: workerArtifacts,
-    };
-  };
+  const resolveWorkerCompiler = async (ctx: OwnerRequestContext) =>
+    useWorkerCompiler && workerArtifacts
+      ? resolvePipelineWorkerCompiler({
+          ctx,
+          profile,
+          explicit: settings.build.workerCompiler,
+          configuredSlug: settings.merchantSlug,
+          hostOrigin: settings.build.hostOrigin,
+          previewOrigin: settings.build.previewOrigin,
+          workerArtifacts,
+          resolveSlug: resolveOwnedMerchantSlug,
+        })
+      : undefined;
   return {
     rendering: 'prerender-private' as const,
     workerArtifacts,

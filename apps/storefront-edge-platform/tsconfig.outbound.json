@@ -1,0 +1,13 @@
+{
+  "compilerOptions": {
+    "target": "ES2023",
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2023"],
+    "strict": true,
+    "noEmit": true,
+    "types": ["./.edge-dist/types/outbound.d.ts"]
+  },
+  "include": ["src/outbound/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "src/**/*.test-support.ts"]
+}

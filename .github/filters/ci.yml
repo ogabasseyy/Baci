@@ -320,6 +320,7 @@ web:
   - '.github/scripts/shared-test-fixtures-boundary-patterns.test.mjs'
   - 'scripts/backfill-feed-images.ts'
   - 'apps/cloudflare-evidence-qualification-worker/**'
+  - 'apps/storefront-edge-platform/**'
   - 'apps/mobile-storefront/assets/quiz/**'
   - 'apps/mobile-storefront/app/**'
   - 'apps/mobile-storefront/app.config.ts'

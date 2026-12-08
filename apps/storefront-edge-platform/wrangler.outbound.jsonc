@@ -1,0 +1,23 @@
+{
+  "name": "baci-storefront-outbound",
+  "main": "src/outbound/worker.ts",
+  "compatibility_date": "2026-07-29",
+  "workers_dev": false,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.1
+    }
+  },
+  "r2_buckets": [
+    {
+      "binding": "RELEASE_ASSETS",
+      "bucket_name": "baci-storefront-releases"
+    }
+  ],
+  "vars": {
+    "SUPABASE_URL": "https://placeholder.supabase.co"
+  }
+}

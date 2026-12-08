@@ -147,6 +147,136 @@ describe('subdomain routing', () => {
     ).resolves.toBeNull();
   });
 
+  it('emits a reversible 307 redirect when custom_storefront_edge_enabled is active', async () => {
+    vi.mocked(getCustomDomainForSlug).mockResolvedValue('shop.example');
+    const edgeMod = await import('./edge-storefront-routing');
+    const spy = vi
+      .spyOn(edgeMod, 'getEdgeStorefrontRoutingForSlug')
+      .mockResolvedValue({
+        edgeEnabled: true,
+        customDomain: 'shop.example',
+        edgeSwitchedAt: '2026-12-06T00:00:00Z',
+      });
+    try {
+      const response = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/products/phone?ref=edge'),
+        '/products/phone',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(response?.status).toBe(307);
+      expect(response?.headers.get('cache-control')).toBe('private, no-store');
+      expect(response?.headers.get('location')).toBe(
+        'https://shop.example/products/phone?ref=edge'
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('fails open on <slug>.usebaci.com during a routing-RPC outage instead of redirecting via a stale separately-cached custom domain', async () => {
+    vi.mocked(getCustomDomainForSlug).mockResolvedValue(
+      'stale-released.example'
+    );
+    const edgeMod = await import('./edge-storefront-routing');
+    const spy = vi
+      .spyOn(edgeMod, 'getEdgeStorefrontRoutingForSlug')
+      .mockResolvedValue({
+        edgeEnabled: false,
+        customDomain: null,
+        edgeSwitchedAt: null,
+        lookupFailed: true,
+      });
+    try {
+      const response = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/products/phone'),
+        '/products/phone',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(response?.headers.get('location')).toBeNull();
+      expect(response?.headers.get('x-middleware-rewrite')).toContain(
+        'https://shop.usebaci.com/shop.usebaci.com/products/phone'
+      );
+
+      const termsDuringOutage = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/terms-of-service'),
+        '/terms-of-service',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(termsDuringOutage?.headers.get('location')).toBe(
+        'https://shop.usebaci.com/terms'
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('trusts authoritative RPC null or primary custom_domain over stale domain-cache and emits Clear-Site-Data for isolated-only edge merchants', async () => {
+    vi.mocked(getCustomDomainForSlug).mockResolvedValue('stale-domain.example');
+    const edgeMod = await import('./edge-storefront-routing');
+    const spy = vi
+      .spyOn(edgeMod, 'getEdgeStorefrontRoutingForSlug')
+      .mockResolvedValueOnce({
+        edgeEnabled: false,
+        customDomain: null,
+        edgeSwitchedAt: null,
+      })
+      .mockResolvedValueOnce({
+        edgeEnabled: false,
+        customDomain: 'primary-a.example',
+        edgeSwitchedAt: null,
+      })
+      .mockResolvedValueOnce({
+        edgeEnabled: true,
+        customDomain: null,
+        edgeSwitchedAt: new Date(Date.now() - 60_000).toISOString(),
+      });
+    try {
+      const releasedRes = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/products/phone'),
+        '/products/phone',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(releasedRes?.headers.get('location')).toBeNull();
+
+      const primaryRes = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/products/phone'),
+        '/products/phone',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(primaryRes?.status).toBe(301);
+      expect(primaryRes?.headers.get('location')).toBe(
+        'https://primary-a.example/products/phone'
+      );
+
+      const isolatedRes = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/products/phone'),
+        '/products/phone',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(isolatedRes?.status).toBe(307);
+      expect(isolatedRes?.headers.get('location')).toBe(
+        'https://shop.mybaci.store/products/phone'
+      );
+      expect(isolatedRes?.headers.get('clear-site-data')).toBe(
+        '"cache", "executionContexts"'
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
   it('negotiates Accept: text/markdown on merchant subdomains with Vary: Accept and security headers', async () => {
     const response = await runSubdomainRouting(
       new NextRequest('https://shop.usebaci.com/faq', {

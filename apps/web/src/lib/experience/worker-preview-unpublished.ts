@@ -69,7 +69,7 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
       const base = db
         .from('products')
         .select(
-          'id, name, slug, sku, brand, condition, description, meta_description, price, images, stock, stock_quantity, manage_stock, has_variants, inventory_tracking_policy, category_id, is_parent, parent_product_id'
+          'id, name, slug, sku, brand, condition, description, meta_description, price, images, stock, stock_quantity, manage_stock, has_variants, inventory_tracking_policy, category_id, created_at, is_parent, parent_product_id'
         )
         .eq('merchant_id', merchantId)
         .eq('status', 'active');
@@ -162,6 +162,9 @@ export async function enrichUnpublishedOwnerDraftProducts(options: {
           ...(shortSpecs ? { shortSpecs: shortSpecs.slice(0, 240) } : {}),
           ...(typeof r.category_id === 'string' && r.category_id
             ? { categoryId: r.category_id }
+            : {}),
+          ...(typeof r.created_at === 'string' && r.created_at
+            ? { createdAt: r.created_at }
             : {}),
           variants: prevVars,
         });

@@ -3,6 +3,13 @@ import { decodeCssEscapes } from './css-escape-decoder';
 const IMAGE_SET_TOKEN_RE =
   /\b(?:url|type)\s*\(\s*(?:"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|[^'")\s]*)\s*\)|"((?:[^"\\]|\\[\s\S])*)"|'((?:[^'\\]|\\[\s\S])*)'/gi;
 
+/**
+ * Rewrites declared `/assets/<id>` CSS `url()`, `src()`, and `image-set()` tokens.
+ * Upstream CSS validation (`tailwind-css.ts` + `assertAllowedAssetUrl` in
+ * `css-asset-allowlist.ts`) rejects `@import` rules and any non-canonical
+ * `/assets/<id>` reference (including query/hash suffixes or undeclared IDs)
+ * before stylesheets reach this rewriter.
+ */
 export function rewriteCssDeclaredAssetUrls(
   cssText: string,
   assetBasePrefix: string,
@@ -92,4 +99,48 @@ export function rewriteCssDeclaredAssetUrls(
   }
   rebuilt += out.slice(cursor);
   return rebuilt;
+}
+
+export function rewriteJsDeclaredAssetUrls(
+  jsCode: string,
+  assetBasePrefix: string,
+  declaredAssetIds: ReadonlySet<string>
+): string {
+  if (declaredAssetIds.size === 0) return jsCode;
+  const normalizedBase = assetBasePrefix.replace(/\/+$/, '');
+  return jsCode.replace(
+    /(?<!\\)(["'`])\/assets\/([a-z0-9-]{1,80})((?:[?#][^"'`\\\s<>]*)?)\1/g,
+    (full, quote: string, assetId: string, suffix: string) =>
+      declaredAssetIds.has(assetId)
+        ? `${quote}${normalizedBase}/assets/${assetId}${suffix}${quote}`
+        : full
+  );
+}
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function rewriteBundleDeclaredAssetSpans(
+  jsCode: string,
+  assetMapSentinel: string,
+  assetBasePrefix: string,
+  declaredAssetIds: ReadonlySet<string>
+): string {
+  if (declaredAssetIds.size === 0) return jsCode;
+  const normalizedBase = assetBasePrefix.replace(/\/+$/, '');
+  const withLiterals = rewriteJsDeclaredAssetUrls(
+    jsCode,
+    normalizedBase,
+    declaredAssetIds
+  );
+  const sentinelPrefix = `${assetMapSentinel.replace(/\/+$/, '')}/assets/`;
+  if (!withLiterals.includes(sentinelPrefix)) return withLiterals;
+  const sentinelRe = new RegExp(
+    `${escapeRegExp(sentinelPrefix)}([a-z0-9-]{1,80})(?=["'\`?#\\\\\\s)]|$)`,
+    'g'
+  );
+  return withLiterals.replace(sentinelRe, (full, assetId: string) =>
+    declaredAssetIds.has(assetId) ? `${normalizedBase}/assets/${assetId}` : full
+  );
 }

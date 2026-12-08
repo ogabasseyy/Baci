@@ -1,0 +1,288 @@
+import { extractAllowedOriginSetCookies } from './edge-override-constants';
+import { applyGovernedWorkerResponseHeaders } from './worker-response-governance';
+
+export { applyGovernedWorkerResponseHeaders };
+
+export interface EdgeCspAllowlist {
+  scriptOrigins?: readonly string[];
+  connectOrigins?: readonly string[];
+  imgOrigins?: readonly string[];
+}
+
+const VETTED_SCRIPT_ORIGINS = new Set(
+  'https://connect.facebook.net|https://www.googletagmanager.com|https://analytics.tiktok.com'.split(
+    '|'
+  )
+);
+const VETTED_CONNECT_ORIGINS = new Set(
+  'https://www.facebook.com|https://www.google-analytics.com|https://analytics.tiktok.com'.split(
+    '|'
+  )
+);
+const VETTED_IMG_ORIGINS = new Set(
+  'https://cdn.usebaci.com|https://images.unsplash.com|https://www.facebook.com|https://www.google-analytics.com'.split(
+    '|'
+  )
+);
+
+function filterVettedOrigins(
+  origins: readonly string[] | undefined,
+  vettedSet: ReadonlySet<string>
+): string[] {
+  if (!origins || origins.length === 0) return [];
+  const accepted: string[] = [];
+  for (const raw of origins) {
+    try {
+      const p = new URL(raw);
+      if (
+        p.protocol !== 'https:' ||
+        p.username ||
+        p.password ||
+        p.pathname !== '/' ||
+        p.search ||
+        p.hash
+      )
+        continue;
+      const canonical = p.origin.toLowerCase();
+      if (vettedSet.has(canonical) && !accepted.includes(canonical))
+        accepted.push(canonical);
+    } catch {
+      // Drop malformed origin entries fail-closed.
+    }
+  }
+  return accepted;
+}
+
+export function buildEdgeStorefrontCsp(options: {
+  merchantSlug: string;
+  mode?: 'composable' | 'full-code';
+  platformRootDomain: string;
+  isolatedStoreDomain: string;
+  requestOrigin: string;
+  cspAllowlist?: EdgeCspAllowlist;
+  frameAncestorOrigins?: readonly string[];
+  verifiedInlineHashes?: readonly string[];
+}): string {
+  const scriptAllowed = filterVettedOrigins(
+    options.cspAllowlist?.scriptOrigins,
+    VETTED_SCRIPT_ORIGINS
+  );
+  const inlineHashes = Array.from(
+    new Set(
+      (options.verifiedInlineHashes ?? []).flatMap(
+        (t) => t.match(VERIFIED_INLINE_TOKEN_RE) ?? []
+      )
+    )
+  );
+  const connectAllowed = filterVettedOrigins(
+    options.cspAllowlist?.connectOrigins,
+    VETTED_CONNECT_ORIGINS
+  );
+  const imgAllowed = filterVettedOrigins(
+    options.cspAllowlist?.imgOrigins,
+    VETTED_IMG_ORIGINS
+  );
+  const scriptSrc = ["'self'", ...inlineHashes, ...scriptAllowed].join(' ');
+  const imgSrc = Array.from(
+    new Set(["'self'", 'https://cdn.usebaci.com', 'data:', ...imgAllowed])
+  ).join(' ');
+  const isolatedOrigin = `https://${options.merchantSlug}.${options.isolatedStoreDomain}`;
+  const shellOrigin = `https://${options.merchantSlug}.${options.platformRootDomain}`;
+  const reqOrigin = new URL(options.requestOrigin).origin;
+  const connectSrc = Array.from(
+    new Set([
+      "'self'",
+      `https://api.${options.platformRootDomain}`,
+      `${isolatedOrigin}/_baci/catalog`,
+      ...(options.mode === 'composable'
+        ? [`${shellOrigin}/_baci/catalog`]
+        : []),
+      `${reqOrigin}/_baci/catalog`,
+      ...connectAllowed,
+    ])
+  ).join(' ');
+  const root = options.platformRootDomain.toLowerCase();
+  const vettedFrameAncestors = new Set([
+    `https://${root}`,
+    `https://www.${root}`,
+    `https://builder.${root}`,
+    `https://app.${root}`,
+    `https://admin.${root}`,
+    isolatedOrigin.toLowerCase(),
+    reqOrigin.toLowerCase(),
+  ]);
+  const tenantAncestors =
+    options.mode === 'composable'
+      ? [shellOrigin, isolatedOrigin, reqOrigin]
+      : [isolatedOrigin, reqOrigin];
+  const frameAncestors = Array.from(
+    new Set([
+      `https://${options.platformRootDomain}`,
+      ...tenantAncestors,
+      ...filterVettedOrigins(
+        options.frameAncestorOrigins,
+        vettedFrameAncestors
+      ),
+    ])
+  ).join(' ');
+  return [
+    "default-src 'none'",
+    ...(options.mode === 'composable' ? ['sandbox allow-scripts'] : []),
+    `script-src ${scriptSrc}`,
+    "style-src 'self' 'unsafe-inline'",
+    `img-src ${imgSrc}`,
+    "font-src 'self' data:",
+    `connect-src ${connectSrc}`,
+    "form-action 'none'",
+    `frame-ancestors ${frameAncestors}`,
+    "frame-src 'none'",
+    "worker-src 'none'",
+    "webrtc 'block'",
+    "object-src 'none'",
+    "base-uri 'none'",
+  ].join('; ');
+}
+
+const NONCE_TOKEN_RE = /'nonce-[A-Za-z0-9+/=_-]{2,128}'/g;
+const HASH_TOKEN_RE = /'sha(?:256|384|512)-[A-Za-z0-9+/=_-]{20,128}'/g;
+const VERIFIED_INLINE_TOKEN_RE =
+  /'(?:sha(?:256|384|512)-[A-Za-z0-9+/=_-]{20,128}|nonce-[A-Za-z0-9+/=_-]{16,128})'/g;
+
+/** Overwrites CSP on proxied platform-origin responses with strict tenant-scoped nonced HTML policy (no wildcards or `'unsafe-inline'`). */
+export function applyGovernedOriginResponseHeaders(
+  originResponse: Response,
+  options: {
+    cspHeader: string;
+    merchantId?: string;
+    merchantSlug: string;
+    buildDigest?: string;
+    previewHostOrigin?: string;
+    platformRootDomain: string;
+    isolatedStoreDomain: string;
+    previewDomain: string;
+    supabaseUrl?: string;
+    cspAllowlist?: EdgeCspAllowlist;
+    verifiedInlineHashes?: readonly string[];
+    isPreview: boolean;
+    preserveTrustedCacheControl?: boolean;
+  }
+): Response {
+  const allowUpstreamCache =
+    options.preserveTrustedCacheControl === true &&
+    !originResponse.headers.has('set-cookie');
+  const preservedSetCookies = options.isPreview
+    ? []
+    : extractAllowedOriginSetCookies(
+        originResponse.headers,
+        options.merchantId
+      );
+  const attachOriginCookies = (governed: Response): Response => {
+    if (preservedSetCookies.length > 0) {
+      for (const sc of preservedSetCookies) {
+        governed.headers.append('set-cookie', sc);
+      }
+      governed.headers.set('cache-control', 'private, no-store');
+    }
+    return governed;
+  };
+  const isHtml = (originResponse.headers.get('content-type') ?? '')
+    .toLowerCase()
+    .startsWith('text/html');
+  if (!isHtml) {
+    return attachOriginCookies(
+      applyGovernedWorkerResponseHeaders(originResponse, {
+        cspHeader: options.cspHeader,
+        isPreview: options.isPreview,
+        preserveTrustedCacheControl: allowUpstreamCache,
+        allowTrustedOriginHeaders: true,
+      })
+    );
+  }
+  const upstreamCsp =
+    originResponse.headers.get('content-security-policy') ?? '';
+  const directives = upstreamCsp.split(';').map((d) => d.trim());
+  const findDir = (prefix: string) =>
+    directives.find((d) => d.toLowerCase().startsWith(prefix));
+  const scriptDirective =
+    findDir('script-src-elem ') ??
+    findDir('script-src ') ??
+    findDir('default-src ') ??
+    '';
+  const nonces = Array.from(
+    new Set(scriptDirective.match(NONCE_TOKEN_RE) ?? [])
+  );
+  const hashes = Array.from(
+    new Set(scriptDirective.match(HASH_TOKEN_RE) ?? [])
+  );
+  let inlineTokens: string[] = [];
+  if (nonces.length > 0 || hashes.length > 0) {
+    inlineTokens = [...nonces, ...hashes];
+  } else if (
+    scriptDirective.includes("'unsafe-inline'") &&
+    options.verifiedInlineHashes?.length
+  ) {
+    inlineTokens = Array.from(
+      new Set(
+        options.verifiedInlineHashes.flatMap(
+          (t) => t.match(VERIFIED_INLINE_TOKEN_RE) ?? []
+        )
+      )
+    );
+  }
+  const scriptAllowed = filterVettedOrigins(
+    options.cspAllowlist?.scriptOrigins,
+    VETTED_SCRIPT_ORIGINS
+  );
+  const connectAllowed = filterVettedOrigins(
+    options.cspAllowlist?.connectOrigins,
+    VETTED_CONNECT_ORIGINS
+  );
+  const imgAllowed = filterVettedOrigins(
+    options.cspAllowlist?.imgOrigins,
+    VETTED_IMG_ORIGINS
+  );
+  const customSupabaseConnect: string[] = [];
+  if (options.supabaseUrl) {
+    try {
+      const su = new URL(options.supabaseUrl);
+      if (su.protocol === 'https:') {
+        customSupabaseConnect.push(
+          su.origin.toLowerCase(),
+          `wss://${su.host.toLowerCase()}`
+        );
+      }
+    } catch {
+      // Ignore malformed optional supabaseUrl.
+    }
+  }
+  const tenantPreviewFrame = options.previewHostOrigin
+    ? [options.previewHostOrigin]
+    : options.buildDigest &&
+        /^[a-f0-9]{12,64}$/i.test(options.buildDigest) &&
+        options.merchantSlug.length <= 49
+      ? [
+          `https://${options.merchantSlug}--${options.buildDigest.slice(0, 12).toLowerCase()}.${options.previewDomain}`,
+        ]
+      : [];
+  const governedHtmlCsp = [
+    "default-src 'self'",
+    `script-src ${["'self'", ...inlineTokens, ...scriptAllowed].join(' ')}`,
+    "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+    `img-src ${["'self'", 'data:', 'blob:', 'https://cdn.usebaci.com', 'https://images.unsplash.com', ...imgAllowed].join(' ')}`,
+    "font-src 'self' data: https://fonts.gstatic.com",
+    `connect-src ${Array.from(new Set(["'self'", `https://api.${options.platformRootDomain}`, ...customSupabaseConnect, ...connectAllowed])).join(' ')}`,
+    `frame-src ${["'self'", `https://${options.merchantSlug}.${options.isolatedStoreDomain}`, ...tenantPreviewFrame].join(' ')}`,
+    `frame-ancestors 'self' https://${options.platformRootDomain}`,
+    "worker-src 'none'",
+    "object-src 'none'",
+    "base-uri 'self'",
+  ].join('; ');
+  return attachOriginCookies(
+    applyGovernedWorkerResponseHeaders(originResponse, {
+      cspHeader: governedHtmlCsp,
+      isPreview: options.isPreview,
+      preserveTrustedCacheControl: allowUpstreamCache,
+      allowTrustedOriginHeaders: true,
+    })
+  );
+}

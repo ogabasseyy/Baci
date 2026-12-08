@@ -32,7 +32,7 @@ import {
   buildBlogPostStructuredData,
   isOrganizationBlogAuthor,
 } from './blog-post-structured-data';
-import { getResolvedBlogPost } from './get-resolved-blog-post';
+import { resolveBlogPostWithTenantDraftProof } from './resolve-verified-blog-draft';
 import { TecnoBlogClickTracker } from './tecno-blog-click-tracker';
 import { ViewCounter } from './view-counter';
 
@@ -81,8 +81,11 @@ async function renderBlogPostContent({
     return renderBlogPostNotFound(blogHref);
   }
 
-  const isDraftMode = (await draftMode()).isEnabled;
-  const data = await getResolvedBlogPost(slug, postSlug, isDraftMode);
+  const { data, isDraftMode } = await resolveBlogPostWithTenantDraftProof({
+    slug,
+    postSlug,
+    rawDraftEnabled: (await draftMode()).isEnabled,
+  });
 
   if (!data) {
     const redirectedPost = await getBlogPostRedirect(slug, postSlug);
@@ -219,10 +222,7 @@ async function renderBlogPostContent({
           }}
           content={content}
           locale={locale}
-          // Draft preview must keep draft-to-draft links intact: the dead-link
-          // resolver only treats published posts as live, so it would unwrap
-          // links an editor needs to validate. resolveContentLinks
-          // short-circuits when merchantId is undefined.
+          // Draft preview keeps draft-to-draft links intact by omitting merchantId.
           merchantId={isDraftMode ? undefined : merchant.id}
           merchantSlug={merchant.slug}
           postUrl={postUrl}

@@ -2,6 +2,10 @@ import { type NextRequest, NextResponse } from 'next/server';
 import { getCustomDomainForSlug } from '@/lib/domain-cache-simple';
 import { buildSubdomainApiResponse } from '@/lib/proxy/api-alias';
 import {
+  buildReversibleEdgeStorefrontRedirect,
+  getEdgeStorefrontRoutingForSlug,
+} from '@/lib/proxy/edge-storefront-routing';
+import {
   extractLocalhostSubdomain,
   extractSubdomain,
   isLocalhost,
@@ -164,25 +168,38 @@ async function runSubdomainRoutingInternal(
       userAgent
     );
   }
+  // Edge storefront Workers serve stateless read-only GET/HEAD routes; state-changing
+  // mutations (POST/PUT/PATCH/DELETE) intentionally stay on `<slug>.usebaci.com` by design.
   if (
     !isLocalhost(hostname) &&
     !pathname.startsWith('/api') &&
     !isTrustedPlatformCommercePath(pathname) &&
     (request.method === 'GET' || request.method === 'HEAD')
   ) {
-    const customDomain = await getCustomDomainForSlug(subdomain);
+    const edgeRouting = await getEdgeStorefrontRoutingForSlug(subdomain);
+    const effectiveDomain = edgeRouting.rpcBypassed
+      ? await getCustomDomainForSlug(subdomain)
+      : edgeRouting.customDomain;
     const terms = buildLegacyTermsAliasRedirectResponse(
       request,
       pathname,
-      customDomain ?? undefined
+      effectiveDomain ?? undefined
     );
     if (terms) return terms;
-    if (customDomain) {
-      return NextResponse.redirect(
-        `https://${customDomain}${pathname}${request.nextUrl.search}`,
-        301
-      );
-    }
+    const edgeOrDomainRedirect = buildReversibleEdgeStorefrontRedirect({
+      request,
+      subdomain,
+      pathname,
+      customDomain: effectiveDomain,
+      edgeEnabled: edgeRouting.edgeEnabled,
+      edgeSwitchedAt: edgeRouting.edgeSwitchedAt,
+      lookupFailed: edgeRouting.lookupFailed,
+      forceTemporaryRedirect: edgeRouting.forceTemporaryRedirect,
+      isMachineOrSitemapPath:
+        isPublicMachineReadablePath(pathname) ||
+        pathname === STOREFRONT_ROOT_SITEMAP_PATH,
+    });
+    if (edgeOrDomainRedirect) return edgeOrDomainRedirect;
   } else {
     const terms = buildLegacyTermsAliasRedirectResponse(request, pathname);
     if (terms) return terms;

@@ -1,6 +1,10 @@
 import { isAuthSessionMissingError } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
 import { NextResponse } from 'next/server';
+import {
+  appendClearEdgeAuthOverrideProofCookie,
+  appendEdgeAuthOverrideProofCookie,
+} from '@/lib/edge-override-proof';
 import { createClient } from '@/lib/supabase/server';
 import { resolveStorefrontAuthMerchant } from '../resolve-storefront-auth-merchant';
 import { reconcileStorefrontCustomer } from './reconcile-storefront-customer';
@@ -35,11 +39,13 @@ export async function GET(request: Request) {
 
     if (authError) {
       if (isAuthSessionMissingError(authError)) {
-        return NextResponse.json({
+        const unauthRes = NextResponse.json({
           authenticated: false,
           user: null,
           customer: null,
         });
+        appendClearEdgeAuthOverrideProofCookie(unauthRes);
+        return unauthRes;
       }
       console.error('Storefront auth session lookup failed:', authError);
       return NextResponse.json(
@@ -49,23 +55,27 @@ export async function GET(request: Request) {
     }
 
     if (!user) {
-      return NextResponse.json({
+      const unauthRes = NextResponse.json({
         authenticated: false,
         user: null,
         customer: null,
       });
+      appendClearEdgeAuthOverrideProofCookie(unauthRes);
+      return unauthRes;
     }
 
     // Check if user is a customer (not a merchant)
     const userRole = user.user_metadata?.role;
     if (userRole === 'merchant') {
       // Merchants should not be treated as customers on storefront
-      return NextResponse.json({
+      const merchantAcctRes = NextResponse.json({
         authenticated: false,
         user: null,
         customer: null,
         reason: 'merchant_account',
       });
+      appendClearEdgeAuthOverrideProofCookie(merchantAcctRes);
+      return merchantAcctRes;
     }
 
     const merchant = await resolveStorefrontAuthMerchant(
@@ -83,7 +93,7 @@ export async function GET(request: Request) {
       user
     );
 
-    return NextResponse.json({
+    const response = NextResponse.json({
       authenticated: true,
       user: {
         id: user.id,
@@ -92,6 +102,8 @@ export async function GET(request: Request) {
       },
       customer,
     });
+    appendEdgeAuthOverrideProofCookie(response, request.headers, merchant.id);
+    return response;
   } catch (error) {
     console.error('Session check error:', error);
     return NextResponse.json(

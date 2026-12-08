@@ -1,6 +1,7 @@
 'use server';
 
 import { getBlogPreviewSecret } from '@/env';
+import { mintMerchantBlogPreviewToken } from '@/lib/blog-preview-token';
 import { getMerchantForApiRequest } from '@/lib/get-merchant-for-api-request';
 import { permissionGrantsAccess } from '@/lib/permission-grant';
 import { createClient } from '@/lib/supabase/server';
@@ -62,9 +63,14 @@ export const getPreviewUrl: GetPreviewUrl = async (
   }
 
   const secret = await Promise.resolve(getBlogPreviewSecret());
-  // URL-encode the secret to handle special characters (e.g., + becomes %2B)
-  const encodedSecret = encodeURIComponent(secret);
+  const previewToken = mintMerchantBlogPreviewToken({
+    secret,
+    merchantId: merchant.merchantId,
+    merchantSlug,
+    postSlug,
+  });
+  const encodedToken = encodeURIComponent(previewToken);
   const encodedPostSlug = encodeURIComponent(postSlug);
   const encodedMerchantSlug = encodeURIComponent(merchantSlug);
-  return `/api/blog/preview?secret=${encodedSecret}&slug=${encodedPostSlug}&merchantSlug=${encodedMerchantSlug}`;
+  return `/api/blog/preview?secret=${encodedToken}&slug=${encodedPostSlug}&merchantSlug=${encodedMerchantSlug}`;
 };

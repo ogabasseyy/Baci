@@ -11,6 +11,7 @@ COPY apps/mobile-storefront/package.json apps/mobile-storefront/package.json
 COPY apps/ota-server/package.json apps/ota-server/package.json
 COPY apps/quiz-room-prototype/package.json apps/quiz-room-prototype/package.json
 COPY apps/storefront-compiler/package.json apps/storefront-compiler/package.json
+COPY apps/storefront-edge-platform/package.json apps/storefront-edge-platform/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY apps/web/mcp-server/widgets/package.json apps/web/mcp-server/widgets/package.json
 COPY apps/web/builder-mcp-server/widgets/package.json apps/web/builder-mcp-server/widgets/package.json
@@ -44,6 +45,7 @@ COPY apps/mobile-storefront/package.json apps/mobile-storefront/package.json
 COPY apps/ota-server/package.json apps/ota-server/package.json
 COPY apps/quiz-room-prototype/package.json apps/quiz-room-prototype/package.json
 COPY apps/storefront-compiler/package.json apps/storefront-compiler/package.json
+COPY apps/storefront-edge-platform/package.json apps/storefront-edge-platform/package.json
 COPY apps/web/package.json apps/web/package.json
 COPY apps/web/mcp-server/widgets/package.json apps/web/mcp-server/widgets/package.json
 COPY apps/web/builder-mcp-server/widgets/package.json apps/web/builder-mcp-server/widgets/package.json

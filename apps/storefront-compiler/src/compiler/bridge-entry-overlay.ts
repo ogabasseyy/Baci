@@ -95,11 +95,13 @@ export const MAX_BRIDGE_OVERLAY_BYTES = 64 * 1024;
 
 export function buildDeclaredAssetsMap(
   declaredAssetIds: ReadonlySet<string>,
-  assetIdAliases?: Readonly<Record<string, string>>
+  assetIdAliases?: Readonly<Record<string, string>>,
+  assetPathPrefix = '/assets'
 ): Record<string, string> {
+  const base = assetPathPrefix.replace(/\/+$/, '');
   const map: Record<string, string> = {};
   for (const id of declaredAssetIds) {
-    map[id] = `/assets/${id}`;
+    map[id] = `${base}/${id}`;
   }
   if (assetIdAliases) {
     for (const [origId, mappedId] of Object.entries(assetIdAliases)) {
@@ -116,7 +118,7 @@ export function buildDeclaredAssetsMap(
           `Invalid assetIdAliases entry "${origId}"`
         );
       }
-      map[origId] = `/assets/${mappedId}`;
+      map[origId] = `${base}/${mappedId}`;
     }
   }
   return map;

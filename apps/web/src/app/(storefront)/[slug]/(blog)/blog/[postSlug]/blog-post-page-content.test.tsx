@@ -1,6 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  BLOG_DRAFT_SESSION_COOKIE_NAME,
+  mintMerchantBlogDraftCookie,
+} from '@/lib/blog-preview-token';
 
 // All `vi.mock` factories below reference these mocks. Because `vi.mock` calls
 // are hoisted above ordinary `const` declarations, we initialize every mock
@@ -9,6 +13,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const {
   mockBlogClassificationRead,
   mockBlogPostBodyFallback,
+  mockCookies,
   mockDraftMode,
   mockHeaders,
   mockNotFound,
@@ -24,6 +29,7 @@ const {
 } = vi.hoisted(() => ({
   mockBlogClassificationRead: vi.fn(),
   mockBlogPostBodyFallback: vi.fn((_props: unknown) => null as ReactNode),
+  mockCookies: vi.fn(),
   mockDraftMode: vi.fn(),
   mockHeaders: vi.fn(),
   mockNotFound: vi.fn(() => {
@@ -53,7 +59,12 @@ vi.mock('lucide-react', () => ({
   ArrowLeft: () => null,
 }));
 
+vi.mock('@/env', () => ({
+  getBlogPreviewSecret: () => 'blog-preview-test-secret',
+}));
+
 vi.mock('next/headers', () => ({
+  cookies: () => mockCookies(),
   draftMode: () => mockDraftMode(),
   headers: () => mockHeaders(),
 }));
@@ -287,6 +298,7 @@ describe('BlogPostPageContent', () => {
     );
     mockHasBlogAuthorPage.mockReturnValue(true);
     mockDraftMode.mockResolvedValue({ isEnabled: false });
+    mockCookies.mockResolvedValue({ get: () => undefined });
     mockHeaders.mockResolvedValue(
       new Headers({
         'accept-language': 'en-us,en;q=0.8',
@@ -425,6 +437,17 @@ describe('BlogPostPageContent', () => {
   });
 
   it('skips dead-link resolution in draft preview so draft-to-draft links survive', async () => {
+    const validProof = mintMerchantBlogDraftCookie({
+      secret: 'blog-preview-test-secret',
+      merchantId: 'merchant-1',
+      merchantSlug: 'ogabassey',
+    });
+    mockCookies.mockResolvedValue({
+      get: (name: string) =>
+        name === BLOG_DRAFT_SESSION_COOKIE_NAME
+          ? { value: validProof }
+          : undefined,
+    });
     mockDraftMode.mockResolvedValue({ isEnabled: true });
     mockGetLiveBlogPost.mockResolvedValue(smartphoneGuideBlogPost);
 

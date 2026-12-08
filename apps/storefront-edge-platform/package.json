@@ -1,0 +1,26 @@
+{
+  "name": "@baci/storefront-edge-platform",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "sideEffects": false,
+  "scripts": {
+    "lint": "biome check .",
+    "gen:types": "mkdir -p .edge-dist/types && wrangler types .edge-dist/types/dispatch.d.ts --config wrangler.dispatch.jsonc && wrangler types .edge-dist/types/outbound.d.ts --config wrangler.outbound.jsonc",
+    "typecheck": "pnpm run gen:types && tsc -p tsconfig.dispatch.json && tsc -p tsconfig.outbound.json && tsc -p tsconfig.json",
+    "typecheck:ci": "pnpm run typecheck",
+    "test": "vitest run",
+    "dry-run:deploy": "wrangler deploy --dry-run --outdir .edge-dist/outbound --config wrangler.outbound.jsonc && wrangler deploy --dry-run --outdir .edge-dist/dispatch --config wrangler.dispatch.jsonc",
+    "provision:edge": "node --experimental-strip-types scripts/run-provision.ts"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.5.0",
+    "@types/node": "^24.13.2",
+    "esbuild": "0.28.1",
+    "miniflare": "4.20260722.1",
+    "typescript": "~7.0.2",
+    "vitest": "4.1.12",
+    "workerd": "1.20260722.1",
+    "wrangler": "4.115.0"
+  }
+}

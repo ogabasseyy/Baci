@@ -51,11 +51,13 @@ const TAILWIND_IMPORT_RE =
 
 export interface ExperienceWorkerCompileInput {
   manifest: ExperienceManifest;
+  merchantId?: string;
   merchantSlug: string;
   mode?: 'composable' | 'full-code';
   hostOrigin?: string;
   previewOrigin?: string;
   cspAllowlist?: CspAllowlist;
+  declaredAssetHashes?: Readonly<Record<string, string>>;
   themeTokens?: {
     primary: string;
     secondary: string;
@@ -160,6 +162,7 @@ export function toWorkerStorefrontManifest(
   return {
     format: 'baci.storefront-worker/v1',
     mode,
+    ...(input.merchantId ? { merchantId: input.merchantId } : {}),
     merchantSlug: input.merchantSlug,
     entry: parsed.entry,
     files,
@@ -167,10 +170,17 @@ export function toWorkerStorefrontManifest(
     routes: parsed.routes.map((route) =>
       normalizeWorkerRouteDescriptor(route, mode)
     ),
-    assets: parsed.assets.map((asset) => ({
-      assetId: assetAliases[asset.assetId] ?? asset.assetId,
-      alt: asset.alt || asset.assetId,
-    })),
+    assets: parsed.assets.map((asset) => {
+      const mappedId = assetAliases[asset.assetId] ?? asset.assetId;
+      const sha256 =
+        input.declaredAssetHashes?.[mappedId] ??
+        input.declaredAssetHashes?.[asset.assetId];
+      return {
+        assetId: mappedId,
+        alt: asset.alt || asset.assetId,
+        ...(sha256 ? { sha256: sha256.toLowerCase() } : {}),
+      };
+    }),
     themeTokens: input.themeTokens ?? {
       primary: 'hsl(222 47% 11%)',
       secondary: 'hsl(210 40% 96%)',

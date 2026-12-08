@@ -1,11 +1,9 @@
-import { gzipSync } from 'node:zlib';
 import { build } from 'esbuild';
 import {
   ALLOWED_STOREFRONT_PACKAGES,
   type CspGovernanceSummary,
   parseWorkerStorefrontManifest,
   summarizeCspGovernance,
-  WORKER_COMPILER_LIMITS,
   type WorkerStorefrontManifest,
 } from '../schemas/worker-manifest';
 import {
@@ -17,9 +15,9 @@ import {
   createClosedStorefrontGraphPlugin,
   StorefrontCompilerError,
 } from './closed-graph-plugin';
-import { rewriteCssDeclaredAssetUrls } from './css-asset-rewriter';
 import {
   computeManifestSourceDigest,
+  finalizeCompiledStorefrontArtifacts,
   sha256Hex,
 } from './manifest-source-digest';
 import {
@@ -99,9 +97,14 @@ export async function compileStorefrontWorker(
       ),
   ]);
   const declaredAssetIds = new Set(manifest.assets.map((a) => a.assetId));
+  const hasDeclaredAssets = declaredAssetIds.size > 0;
+  const sourceDigest = computeManifestSourceDigest(manifest);
+  const assetMapSentinel = `/__baci_asset_map_${sourceDigest.slice(0, 32)}__`;
+  const digestPrefixPlaceholder = `/published/${manifest.merchantSlug}/__BACI_BUILD_DIGEST__`;
   const assetsMap = buildDeclaredAssetsMap(
     declaredAssetIds,
-    options?.assetIdAliases
+    options?.assetIdAliases,
+    hasDeclaredAssets ? `${assetMapSentinel}/assets` : '/assets'
   );
   const canonicalHostOrigin =
     manifest.hostOrigin ??
@@ -176,19 +179,11 @@ export async function compileStorefrontWorker(
     },
     'Client bundle failed'
   );
-  const clientCode = clientBuild.outputFiles?.[0]?.text ?? '';
-  const clientRawBytes = Buffer.byteLength(clientCode, 'utf8');
-  const clientGzipBytes = gzipSync(Buffer.from(clientCode, 'utf8')).byteLength;
-  if (
-    !clientCode ||
-    clientGzipBytes > WORKER_COMPILER_LIMITS.maxClientGzipBytes
-  ) {
-    throw new StorefrontCompilerError(
-      'BUDGET_EXCEEDED',
-      `Client JS bundle (${clientGzipBytes} gzipped bytes) exceeds 150 KiB budget`
-    );
-  }
-  const clientAssetPath = `/_baci/assets/client.${sha256Hex([clientCode]).slice(0, 12)}.js`;
+  const rawClientCode = clientBuild.outputFiles?.[0]?.text ?? '';
+  const clientPathPlaceholder = '/_baci/assets/client.__CLIHASH12_.js';
+  const provisionalClientPath = hasDeclaredAssets
+    ? clientPathPlaceholder
+    : `/_baci/assets/client.${sha256Hex([rawClientCode]).slice(0, 12)}.js`;
   const workerVirtualFiles = new Map(
     manifest.files.map((f) => [f.path, f.content])
   );
@@ -211,7 +206,7 @@ export async function compileStorefrontWorker(
     buildWorkerSsrEntrySource({
       manifest: { ...manifest, entry: runtimeAppEntry },
       cssAssetPath: cssPathPlaceholder,
-      clientAssetPath,
+      clientAssetPath: provisionalClientPath,
       assetsMap,
     })
   );
@@ -234,65 +229,20 @@ export async function compileStorefrontWorker(
     'Worker bundle failed'
   );
 
-  const workerTemplateCode = workerBuild.outputFiles?.[0]?.text ?? '';
-  const sourceDigest = computeManifestSourceDigest(manifest);
-  const cssTemplate = rewriteCssDeclaredAssetUrls(
-    compiledCss.css,
-    `/published/${manifest.merchantSlug}/__BACI_BUILD_DIGEST__`,
-    declaredAssetIds
-  );
-  const buildDigest = sha256Hex([
+  const rawWorkerBody = workerBuild.outputFiles?.[0]?.text ?? '';
+  return finalizeCompiledStorefrontArtifacts({
+    manifest,
     sourceDigest,
-    workerTemplateCode,
-    clientCode,
-    cssTemplate,
-  ]);
-  const cssCode = rewriteCssDeclaredAssetUrls(
-    compiledCss.css,
-    `/published/${manifest.merchantSlug}/${buildDigest}`,
-    declaredAssetIds
-  );
-  const cssRawBytes = Buffer.byteLength(cssCode, 'utf8');
-  const cssGzipBytes = gzipSync(Buffer.from(cssCode, 'utf8')).byteLength;
-  if (
-    cssRawBytes > WORKER_COMPILER_LIMITS.maxCssRawBytes ||
-    cssGzipBytes > WORKER_COMPILER_LIMITS.maxCssGzipBytes
-  )
-    throw new StorefrontCompilerError(
-      'BUDGET_EXCEEDED',
-      `Compiled CSS (${cssRawBytes} raw / ${cssGzipBytes} gzipped bytes) exceeds stylesheet budget`
-    );
-  const cssAssetPath = `/_baci/assets/styles.${sha256Hex([cssCode]).slice(0, 12)}.css`;
-  const workerCode = workerTemplateCode.replaceAll(
+    assetMapSentinel,
+    compiledCssText: compiledCss.css,
+    declaredAssetIds,
+    hasDeclaredAssets,
+    digestPrefixPlaceholder,
+    clientPathPlaceholder,
     cssPathPlaceholder,
-    cssAssetPath
-  );
-  const workerRawBytes = Buffer.byteLength(workerCode, 'utf8');
-  const workerGzipBytes = gzipSync(Buffer.from(workerCode, 'utf8')).byteLength;
-  if (
-    !workerCode ||
-    workerGzipBytes > WORKER_COMPILER_LIMITS.maxWorkerGzipBytes
-  )
-    throw new StorefrontCompilerError(
-      'BUDGET_EXCEEDED',
-      `Worker SSR bundle (${workerGzipBytes} gzipped bytes) exceeds 1 MiB budget`
-    );
-  return {
-    buildDigest,
-    sourceDigest,
-    workerCode,
-    clientCode,
-    cssCode,
-    assets: { clientAssetPath, cssAssetPath },
-    metrics: {
-      workerRawBytes,
-      workerGzipBytes,
-      clientRawBytes,
-      clientGzipBytes,
-      cssRawBytes,
-      cssGzipBytes,
-    },
-    bindings: [],
+    provisionalClientPath,
+    rawClientCode,
+    rawWorkerBody,
     cspGovernance,
-  };
+  });
 }

@@ -7,6 +7,7 @@ import {
   verifiedCloudflareVisitorIp,
   visitorQuotaIdentity,
 } from './cloudflare-peer';
+import { getVerifiedEdgeVisitorIp } from './proxy/edge-proxy-auth';
 
 /**
  * Whether the deployment guarantees the edge overwrites proxy headers:
@@ -21,6 +22,9 @@ function proxyHeadersGuaranteed(): boolean {
 }
 
 export function getClientIdentifier(request: NextRequest): string {
+  const edgeVisitorIp = getVerifiedEdgeVisitorIp(request);
+  if (edgeVisitorIp) return edgeVisitorIp;
+
   // Prefer Next.js/Vercel trusted IP
   const requestWithIp = request as NextRequest & { ip?: string };
   const requestIp = requestWithIp.ip;
@@ -67,6 +71,8 @@ export function getClientIdentifier(request: NextRequest): string {
  * getClientIdentifier, which always returns a real IP.
  */
 export function getRateLimitBucketKey(request: NextRequest): string {
+  const edgeVisitorIp = getVerifiedEdgeVisitorIp(request);
+  if (edgeVisitorIp) return visitorQuotaIdentity(edgeVisitorIp);
   const peerIp = platformPeerIp(request, proxyHeadersGuaranteed());
   const visitorIp = verifiedCloudflareVisitorIp(request, peerIp);
   if (visitorIp) return visitorQuotaIdentity(visitorIp);
@@ -84,6 +90,9 @@ export function getRateLimitBucketKey(request: NextRequest): string {
  * falls into the single shared 'unknown' bucket, failing closed.
  */
 export function getTrustedClientIdentifier(request: NextRequest): string {
+  const edgeVisitorIp = getVerifiedEdgeVisitorIp(request);
+  if (edgeVisitorIp) return visitorQuotaIdentity(edgeVisitorIp);
+
   const requestWithIp = request as NextRequest & { ip?: string };
   const requestIp = requestWithIp.ip;
 

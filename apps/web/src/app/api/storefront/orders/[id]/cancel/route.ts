@@ -117,11 +117,13 @@ export async function POST(
 
   const didCancel = data === true;
 
-  await cancelGuestOxygenBookingAfterOrderCancel(
-    supabase,
-    id,
-    parsed.data.tracking_token
-  );
+  if (didCancel) {
+    await cancelGuestOxygenBookingAfterOrderCancel(
+      supabase,
+      id,
+      parsed.data.tracking_token
+    );
+  }
 
   return NextResponse.json({ success: true, cancelled: didCancel });
 }

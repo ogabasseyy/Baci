@@ -9,7 +9,7 @@ const mockRunOxygenBookingCancellationBackground = vi.fn();
 const mockAfter = vi.fn();
 
 vi.mock('next/server', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('next/server')>();
+  const actual = (await importOriginal()) as Record<string, unknown>;
   return {
     ...actual,
     after: (...args: unknown[]) => mockAfter(...args),
@@ -201,10 +201,8 @@ describe('POST /api/storefront/orders/[id]/cancel', () => {
     );
   });
 
-  it('reports an idempotent no-op', async () => {
-    mockRpc
-      .mockResolvedValueOnce({ data: false, error: null })
-      .mockResolvedValueOnce({ data: false, error: null });
+  it('reports an idempotent no-op without re-driving Oxygen booking release', async () => {
+    mockRpc.mockResolvedValueOnce({ data: false, error: null });
 
     const res = await POST(makeRequest({ tracking_token: TRACKING_TOKEN }), {
       params,
@@ -212,6 +210,8 @@ describe('POST /api/storefront/orders/[id]/cancel', () => {
 
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, cancelled: false });
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+    expect(mockAfter).not.toHaveBeenCalled();
   });
 
   it('returns 404 when the token does not match', async () => {

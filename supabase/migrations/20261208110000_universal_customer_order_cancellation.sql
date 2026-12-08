@@ -420,7 +420,10 @@ AS $$
             )
         )
         AND NOT (
-          o.payment_status = 'paid'
+          (
+            o.payment_status IN ('paid', 'partially_paid')
+            OR COALESCE(o.amount_paid, 0) > 0
+          )
           AND EXISTS (
             SELECT 1 FROM private.paid_order_amendments a WHERE a.order_id = o.id
           )
@@ -506,6 +509,13 @@ AS $$
             WHERE w.order_id = o.id
               AND (
                 COALESCE(o.payment_status::text, '') = 'paid'
+                OR (
+                  w.stage IN ('booked', 'approval_required')
+                  AND COALESCE(
+                    NULLIF(pg_catalog.lower(pg_catalog.btrim(o.payment_status::text)), ''),
+                    'unpaid'
+                  ) NOT IN ('unpaid', 'pending')
+                )
                 OR w.stage NOT IN (
                   'application_required', 'eligibility_required',
                   'kyc_required', 'plan_required', 'booked', 'approval_required'
@@ -1912,6 +1922,7 @@ SET search_path = ''
 AS $$
 DECLARE
   v_user_id uuid;
+  v_guest_email text;
   v_target_env text;
 BEGIN
   IF pg_catalog.current_setting('baci.storefront_order_replay_context', true)
@@ -1935,7 +1946,13 @@ BEGIN
     AND c.merchant_id = NEW.merchant_id;
 
   IF v_user_id IS NULL THEN
-    RETURN NEW;
+    v_guest_email := NULLIF(
+      pg_catalog.lower(pg_catalog.btrim(NEW.customer_email)),
+      ''
+    );
+    IF v_guest_email IS NULL THEN
+      RETURN NEW;
+    END IF;
   END IF;
 
   v_target_env := NULLIF(pg_catalog.current_setting('baci.oxygen_environment', true), '');
@@ -1953,7 +1970,12 @@ BEGIN
 
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended(
-      'baci_open_oxygen_checkout:' || NEW.merchant_id::text || ':' || v_user_id::text || ':' || v_target_env,
+      CASE
+        WHEN v_user_id IS NOT NULL THEN
+          'baci_open_oxygen_checkout:' || NEW.merchant_id::text || ':user:' || v_user_id::text || ':' || v_target_env
+        ELSE
+          'baci_open_oxygen_checkout:' || NEW.merchant_id::text || ':guest:' || v_guest_email || ':' || v_target_env
+      END,
       0
     )
   );
@@ -1970,7 +1992,16 @@ BEGIN
     LEFT JOIN oxygen_private.runtime_bindings b
       ON b.merchant_id = o.merchant_id
      AND b.enabled
-    WHERE c.user_id = v_user_id
+    WHERE (
+        (v_user_id IS NOT NULL AND c.user_id = v_user_id)
+        OR (
+          v_user_id IS NULL
+          AND c.user_id IS NULL
+          AND pg_catalog.lower(
+            pg_catalog.btrim(COALESCE(o.customer_email, c.email))
+          ) = v_guest_email
+        )
+      )
       AND o.merchant_id = NEW.merchant_id
       AND o.payment_method = 'oxygen'
       AND o.payment_status IN ('unpaid', 'pending')

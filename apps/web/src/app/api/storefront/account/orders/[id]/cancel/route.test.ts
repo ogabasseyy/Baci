@@ -381,4 +381,18 @@ describe('POST /api/storefront/account/orders/[id]/cancel', () => {
     });
     expect(mockSendOrderCancellationEmail).not.toHaveBeenCalled();
   });
+
+  it('skips Oxygen booking release on idempotent no-op retries (didCancel === false)', async () => {
+    authOk('oxygen', { payment_status: 'unpaid', amount_paid: 0 });
+    mockRpc.mockResolvedValue({ data: false, error: null });
+
+    const res = await POST(makeRequest({}), { params });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      success: true,
+      cancelled: false,
+    });
+    expect(mockCancelOxygenBooking).not.toHaveBeenCalled();
+  });
 });

@@ -867,4 +867,109 @@ BEGIN
 END $$;
 RESET ROLE;
 
+-- 8. Muse 6249304323 regressions:
+--    (a) partially_paid booked Oxygen orders must block cancellation cleanly instead of orphaning the booking
+--    (b) settled-amendment partially_paid orders with amount_paid <> total must verify funding match
+--    (c) duplicate open guest Oxygen orders via create_storefront_order must be rejected
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+INSERT INTO public.orders(id, merchant_id, customer_id, customer_email, order_number, total, amount_paid, currency, payment_status, payment_method, shipping_status, tracking_token)
+VALUES
+  ('c1000000-0000-4000-8000-000000000121','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-OXY-PARTIAL-BOOKED',100000,10000,'NGN','partially_paid','oxygen','pending','uc-tok-121'),
+  ('c1000000-0000-4000-8000-000000000122','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-AMEND-PARTIAL',100000,50000,'NGN','partially_paid','paystack','pending','uc-tok-122');
+
+INSERT INTO public.oxygen_workflows(id, order_id, merchant_id, customer_id, created_channel, environment, stage, version)
+VALUES ('c1000000-0000-4000-8000-000000000321','c1000000-0000-4000-8000-000000000121','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','web','production','booked',1);
+
+INSERT INTO private.paid_order_amendments(
+  merchant_id, order_id, actor_id, idempotency_key, request_payload, config_version,
+  settlement_route, state, hold_fulfillment, balance_due_minor, refund_owed_minor
+) VALUES (
+  'c1000000-0000-4000-8000-000000000011',
+  'c1000000-0000-4000-8000-000000000122',
+  'c1000000-0000-4000-8000-000000000001',
+  'uc-amend-partial-122',
+  '{}'::jsonb,
+  1,
+  'paystack_integration_wallet',
+  'settled',
+  false,
+  0,
+  0
+);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
+DO $$
+DECLARE
+  v_id uuid;
+BEGIN
+  FOREACH v_id IN ARRAY ARRAY[
+    'c1000000-0000-4000-8000-000000000121'::uuid,
+    'c1000000-0000-4000-8000-000000000122'::uuid
+  ] LOOP
+    IF public.customer_order_can_cancel(v_id) THEN
+      RAISE EXCEPTION 'Order % must NOT report cancellable', v_id;
+    END IF;
+    BEGIN
+      PERFORM public.cancel_order_as_customer(v_id, 'Should fail');
+      RAISE EXCEPTION 'Order % should have rejected cancellation', v_id;
+    EXCEPTION WHEN OTHERS THEN
+      IF SQLERRM <> 'order_not_cancellable' THEN RAISE; END IF;
+    END;
+  END LOOP;
+END $$;
+RESET ROLE;
+
+DO $$
+DECLARE
+  v_guest_order_1 uuid;
+BEGIN
+  PERFORM set_config(
+    'request.jwt.claims',
+    jsonb_build_object(
+      'role', 'anon',
+      'storefront_order_context', 'route',
+      'storefront_order_merchant_id', 'c1000000-0000-4000-8000-000000000011'
+    )::text,
+    true
+  );
+  PERFORM set_config('request.jwt.claim.sub', '', true);
+  PERFORM set_config('request.jwt.claim.role', 'anon', true);
+
+  SELECT t.id INTO v_guest_order_1
+  FROM private.create_storefront_order(
+    p_merchant_id := 'c1000000-0000-4000-8000-000000000011',
+    p_customer_email := 'guest-dup@example.test',
+    p_customer_name := 'Guest Dup',
+    p_items := '[{"product_id":"c1000000-0000-4000-8000-000000000033","quantity":1,"price":25000,"name":"Charger"}]'::jsonb,
+    p_payment_method := 'oxygen',
+    p_payment_status := 'unpaid',
+    p_user_id := NULL,
+    p_expected_total := 25000
+  ) t;
+  IF v_guest_order_1 IS NULL THEN
+    RAISE EXCEPTION 'Expected first guest Oxygen order creation to succeed';
+  END IF;
+
+  BEGIN
+    PERFORM private.create_storefront_order(
+      p_merchant_id := 'c1000000-0000-4000-8000-000000000011',
+      p_customer_email := '  GUEST-DUP@example.test ',
+      p_customer_name := 'Guest Dup',
+      p_items := '[{"product_id":"c1000000-0000-4000-8000-000000000033","quantity":1,"price":25000,"name":"Charger"}]'::jsonb,
+      p_payment_method := 'oxygen',
+      p_payment_status := 'unpaid',
+      p_user_id := NULL,
+      p_expected_total := 25000
+    );
+    RAISE EXCEPTION 'Duplicate open guest Oxygen order should have been rejected';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'duplicate_open_oxygen_order' THEN RAISE; END IF;
+  END;
+
+  PERFORM set_config('baci.storefront_order_replay_context', '', true);
+  PERFORM set_config('request.jwt.claims', '', true);
+  PERFORM set_config('request.jwt.claim.role', '', true);
+END $$;
+
 ROLLBACK;

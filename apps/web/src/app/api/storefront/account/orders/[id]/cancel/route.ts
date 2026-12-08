@@ -161,11 +161,10 @@ export async function POST(
   const didCancel = data === true;
 
   // Release any booked Oxygen loan ONLY AFTER Postgres commits the
-  // cancellation so 409/race rejections never cancel an active booking. If
-  // provider release fails transiently, log for reconciliation and keep 200
-  // because the order cancellation itself already committed (idempotent retry
-  // will also re-attempt release when stage remains booked/approval_required).
-  if (preCancelOrder?.payment_method === 'oxygen') {
+  // cancellation (didCancel === true) so 409/race rejections and idempotent
+  // retries never re-drive provider calls; the durable booking_cancellation_jobs
+  // row retries failed provider releases in the background.
+  if (didCancel && preCancelOrder?.payment_method === 'oxygen') {
     await cancelOxygenBookingAfterOrderCancel(auth.supabase, id);
   }
 

@@ -138,6 +138,28 @@ describe('resolveStorefrontAgentMerchant', () => {
     });
   });
 
+  it('retains lookupFailed=true when the primary non-www candidate throws and the www fallback returns null', async () => {
+    // Prevents false 404 deindexing when a live store's primary apex domain
+    // lookup fails transiently while the secondary www.* alias returns null.
+    mockGetMerchantByIdentifierOrAlias
+      .mockRejectedValueOnce(new Error('transient primary db error'))
+      .mockResolvedValueOnce(null);
+
+    const result = await resolveStorefrontAgentMerchant(
+      new Request('https://www.acme.example/llms.txt', {
+        headers: { host: 'www.acme.example' },
+      })
+    );
+
+    expect(result).toEqual({
+      hostname: 'acme.example',
+      isOgabasseyHost: false,
+      isStorefrontHost: true,
+      lookupFailed: true,
+      merchant: null,
+    });
+  });
+
   it('treats Vercel preview hosts as strictly platform-only even when tenant headers are present', async () => {
     const result = await resolveStorefrontAgentMerchant(
       new Request('https://preview.vercel.app/llms.txt', {

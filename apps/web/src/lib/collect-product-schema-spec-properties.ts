@@ -8,7 +8,6 @@ import { hasSupportedCardSlotType } from './storefront-specs/has-supported-card-
 const SPEC_CONCEPT_ALIASES: Record<string, string> = {
   battery: 'battery_mah',
   'battery capacity': 'battery_mah',
-  'battery life': 'battery_mah',
   display: 'display_type',
   'display type': 'display_type',
   durability: 'ip_rating',

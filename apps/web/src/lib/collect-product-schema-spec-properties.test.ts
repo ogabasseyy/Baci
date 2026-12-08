@@ -212,7 +212,7 @@ describe('collectProductSchemaSpecProperties', () => {
           {
             category: 'Battery',
             items: [
-              { label: 'Battery life', value: 'Up to 2 days' },
+              { label: 'Battery', value: '5000mAh Li-Ion' },
               { label: 'Battery Capacity', value: '5000mAh' },
             ],
           },
@@ -240,7 +240,7 @@ describe('collectProductSchemaSpecProperties', () => {
               { label: 'Protection', value: 'IP68' },
               { label: 'Durability', value: 'IP68 water resistant' },
               { label: 'Battery Capacity', value: '5500mAh' },
-              { label: 'Battery life', value: '24 hours video playback' },
+              { label: 'Battery', value: '5500mAh non-removable' },
             ],
           },
         ],
@@ -251,6 +251,55 @@ describe('collectProductSchemaSpecProperties', () => {
       { '@type': 'PropertyValue', name: 'Display', value: 'AMOLED' },
       { '@type': 'PropertyValue', name: 'Protection', value: 'IP68' },
       { '@type': 'PropertyValue', name: 'Battery Capacity', value: '5500mAh' },
+    ]);
+  });
+
+  it('preserves Battery life runtime separately from Battery Capacity across keyed and legacy specs', () => {
+    const keyedCollector = collectProductSchemaSpecProperties(
+      makeSeoProduct({
+        category: 'Smartphones',
+        product_key_specs: {
+          battery_mah: 5000,
+        },
+        specifications: [
+          {
+            category: 'Battery',
+            items: [
+              { label: 'Battery Capacity', value: '5000mAh' },
+              { label: 'Battery life', value: 'Up to 2 days' },
+            ],
+          },
+        ],
+      })
+    );
+
+    expect(keyedCollector.getProperties()).toEqual([
+      { '@type': 'PropertyValue', name: 'Battery Capacity', value: '5000mAh' },
+      { '@type': 'PropertyValue', name: 'Battery life', value: 'Up to 2 days' },
+    ]);
+
+    const legacyCollector = collectProductSchemaSpecProperties(
+      makeSeoProduct({
+        category: 'Smartphones',
+        specifications: [
+          {
+            category: 'Battery',
+            items: [
+              { label: 'Battery Capacity', value: '5500mAh' },
+              { label: 'Battery life', value: '24 hours video playback' },
+            ],
+          },
+        ],
+      })
+    );
+
+    expect(legacyCollector.getProperties()).toEqual([
+      { '@type': 'PropertyValue', name: 'Battery Capacity', value: '5500mAh' },
+      {
+        '@type': 'PropertyValue',
+        name: 'Battery life',
+        value: '24 hours video playback',
+      },
     ]);
   });
 

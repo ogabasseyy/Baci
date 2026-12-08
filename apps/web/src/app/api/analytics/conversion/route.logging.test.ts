@@ -30,7 +30,7 @@ vi.mock('@/lib/facebook-capi', () => ({ generateEventId: () => 'event-1' }));
 vi.mock('@/lib/logger', () => ({
   logger: { error: mocks.loggerError, info: vi.fn(), warn: vi.fn() },
 }));
-vi.mock('@/lib/supabase/server', () => ({ createClient: () => ({}) }));
+vi.mock('@/lib/supabase/public', () => ({ createPublicClient: () => ({}) }));
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: mocks.createServiceClient,
 }));

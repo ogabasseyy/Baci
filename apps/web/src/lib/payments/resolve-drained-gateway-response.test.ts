@@ -9,13 +9,10 @@ vi.mock('@/lib/payments/retire-terminal-side-effect-drain', () => ({
   retireTerminalSideEffectDrain: mocks.retireTerminalSideEffectDrain,
 }));
 
-vi.mock('@/lib/payments/verify-gateway-charge', async (importOriginal) => {
-  const actual =
-    await importOriginal<
-      typeof import('@/lib/payments/verify-gateway-charge')
-    >();
-  return { ...actual, verifyGatewayCharge: mocks.verifyGatewayCharge };
-});
+vi.mock('@/lib/payments/verify-gateway-charge', async (importOriginal) => ({
+  ...(await importOriginal()),
+  verifyGatewayCharge: mocks.verifyGatewayCharge,
+}));
 
 import { resolveDrainedGatewayResponse } from './resolve-drained-gateway-response';
 

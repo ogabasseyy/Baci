@@ -12,15 +12,11 @@ const verifyGatewayModuleMocks = vi.hoisted(() => ({
   getVerifiedAmount: vi.fn(() => null) as ReturnType<typeof vi.fn>,
 }));
 
-vi.mock('./verify-gateway-payment', async (importOriginal) => {
-  const actual =
-    await importOriginal<typeof import('./verify-gateway-payment')>();
-  return {
-    ...actual,
-    getVerifiedAmount: verifyGatewayModuleMocks.getVerifiedAmount,
-    verifyGatewayPayment: vi.fn(),
-  };
-});
+vi.mock('./verify-gateway-payment', async (importOriginal) => ({
+  ...(await importOriginal()),
+  getVerifiedAmount: verifyGatewayModuleMocks.getVerifiedAmount,
+  verifyGatewayPayment: vi.fn(),
+}));
 
 const flagMocks = vi.hoisted(() => ({
   flag: vi.fn(),

@@ -7,7 +7,6 @@ import type {
   WedgedCandidate,
   WedgedOrderSweepSummary,
 } from '@/lib/payments/reconcile-wedged-gateway-orders.types';
-import { retireWedgeWithReview } from '@/lib/payments/retire-wedge-with-review';
 import type {
   GatewayChargeVerification,
   HealableGateway,
@@ -16,6 +15,19 @@ import type {
 const AMOUNT_TOLERANCE_MAJOR_UNITS = 0.01;
 
 type VerifiedCharge = Extract<GatewayChargeVerification, { ok: true }>;
+
+export type VerifyWedgedGatewayEvidenceResult =
+  | { ok: true }
+  | {
+      ok: false;
+      retire?: {
+        reason: string;
+        resolution:
+          | 'paid_order_capture_requires_review'
+          | 'amount_mismatch'
+          | 'currency_mismatch';
+      };
+    };
 
 /**
  * Certifies Paystack checkout surcharges and checks amount/currency parity
@@ -34,7 +46,7 @@ export async function verifyWedgedGatewayEvidence({
   summary: WedgedOrderSweepSummary;
   supabase: SupabaseClient;
   verification: VerifiedCharge;
-}): Promise<boolean> {
+}): Promise<VerifyWedgedGatewayEvidenceResult> {
   const expectedAmount = Number(candidate.amount) || 0;
   // The bank-offer finalizer re-verifies the exact saved amount and
   // currency and files its own capture review before the row is stamped.
@@ -42,7 +54,7 @@ export async function verifyWedgedGatewayEvidence({
     candidate.gateway === 'paystack' &&
     BANK_CARD_OFFER_REFERENCE_PATTERN.test(candidate.gateway_reference);
   if (isBankOffer) {
-    return true;
+    return { ok: true };
   }
 
   let verifiedAmount = verification.amount;
@@ -57,20 +69,20 @@ export async function verifyWedgedGatewayEvidence({
         reason: `capture_${capture.reason}`,
         transactionId: candidate.id,
       });
-      return false;
+      return { ok: false };
     }
     if (capture.status === 'review') {
       summary.skipped.push({
         reason: 'paid_order_capture_requires_review',
         transactionId: candidate.id,
       });
-      await retireWedgeWithReview({
-        candidate,
-        reason: `Wedge sweep: Paystack capture ${capture.reason} requires reconciliation for ${candidate.gateway_reference}`,
-        resolution: 'paid_order_capture_requires_review',
-        supabase,
-      });
-      return false;
+      return {
+        ok: false,
+        retire: {
+          reason: `Wedge sweep: Paystack capture ${capture.reason} requires reconciliation for ${candidate.gateway_reference}`,
+          resolution: 'paid_order_capture_requires_review',
+        },
+      };
     }
     verifiedAmount =
       (Math.round(verification.amount * 100) - capture.customerFeeMinor) / 100;
@@ -86,13 +98,13 @@ export async function verifyWedgedGatewayEvidence({
     });
     // A real-money discrepancy must stay visible to ops after the row
     // retires from the hourly batch.
-    await retireWedgeWithReview({
-      candidate,
-      reason: `Wedge sweep: gateway verified amount ${verifiedAmount} does not match transaction amount ${expectedAmount} for ${candidate.gateway} reference ${candidate.gateway_reference}`,
-      resolution: 'amount_mismatch',
-      supabase,
-    });
-    return false;
+    return {
+      ok: false,
+      retire: {
+        reason: `Wedge sweep: gateway verified amount ${verifiedAmount} does not match transaction amount ${expectedAmount} for ${candidate.gateway} reference ${candidate.gateway_reference}`,
+        resolution: 'amount_mismatch',
+      },
+    };
   }
 
   if (
@@ -106,14 +118,14 @@ export async function verifyWedgedGatewayEvidence({
       reason: 'currency_mismatch',
       transactionId: candidate.id,
     });
-    await retireWedgeWithReview({
-      candidate,
-      reason: `Wedge sweep: gateway verified currency ${verification.currency} does not match transaction currency ${candidate.currency} for ${candidate.gateway} reference ${candidate.gateway_reference}`,
-      resolution: 'currency_mismatch',
-      supabase,
-    });
-    return false;
+    return {
+      ok: false,
+      retire: {
+        reason: `Wedge sweep: gateway verified currency ${verification.currency} does not match transaction currency ${candidate.currency} for ${candidate.gateway} reference ${candidate.gateway_reference}`,
+        resolution: 'currency_mismatch',
+      },
+    };
   }
 
-  return true;
+  return { ok: true };
 }

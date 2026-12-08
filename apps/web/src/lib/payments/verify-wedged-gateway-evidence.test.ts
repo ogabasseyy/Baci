@@ -1,13 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-
-const mocks = vi.hoisted(() => ({
-  retireWedgeWithReview: vi.fn(),
-}));
-
-vi.mock('@/lib/payments/retire-wedge-with-review', () => ({
-  retireWedgeWithReview: mocks.retireWedgeWithReview,
-}));
-
 import { verifyWedgedGatewayEvidence } from './verify-wedged-gateway-evidence';
 
 function makeCandidate() {
@@ -61,7 +52,7 @@ describe('verifyWedgedGatewayEvidence', () => {
     } as never;
     const summary = makeSummary();
 
-    const ok = await verifyWedgedGatewayEvidence({
+    const result = await verifyWedgedGatewayEvidence({
       candidate: makeCandidate(),
       summary,
       supabase,
@@ -73,10 +64,9 @@ describe('verifyWedgedGatewayEvidence', () => {
       },
     });
 
-    expect(ok).toBe(true);
+    expect(result).toEqual({ ok: true });
     expect(response.baci_paystack_checkout_customer_fee_minor).toBe(200_000);
     expect(summary.skipped).toEqual([]);
-    expect(mocks.retireWedgeWithReview).not.toHaveBeenCalled();
   });
 
   it('skips without retiring when bound capture evidence is temporarily unavailable', async () => {
@@ -88,7 +78,7 @@ describe('verifyWedgedGatewayEvidence', () => {
     } as never;
     const summary = makeSummary();
 
-    const ok = await verifyWedgedGatewayEvidence({
+    const result = await verifyWedgedGatewayEvidence({
       candidate: makeCandidate(),
       summary,
       supabase,
@@ -103,14 +93,13 @@ describe('verifyWedgedGatewayEvidence', () => {
       },
     });
 
-    expect(ok).toBe(false);
+    expect(result).toEqual({ ok: false });
     expect(summary.skipped).toEqual([
       { reason: 'capture_awaiting_evidence', transactionId: 'txn-1' },
     ]);
-    expect(mocks.retireWedgeWithReview).not.toHaveBeenCalled();
   });
 
-  it('retires with review when bound capture returns review or unapplied', async () => {
+  it('requests review retirement when bound capture returns review or unapplied', async () => {
     const supabase = {
       rpc: vi.fn().mockResolvedValue({
         data: { outcome: 'review' },
@@ -119,7 +108,7 @@ describe('verifyWedgedGatewayEvidence', () => {
     } as never;
     const summary = makeSummary();
 
-    const ok = await verifyWedgedGatewayEvidence({
+    const result = await verifyWedgedGatewayEvidence({
       candidate: makeCandidate(),
       summary,
       supabase,
@@ -134,14 +123,15 @@ describe('verifyWedgedGatewayEvidence', () => {
       },
     });
 
-    expect(ok).toBe(false);
+    expect(result).toEqual({
+      ok: false,
+      retire: {
+        reason: expect.stringContaining('BAC-DSZWX09QSUY3'),
+        resolution: 'paid_order_capture_requires_review',
+      },
+    });
     expect(summary.skipped).toEqual([
       { reason: 'paid_order_capture_requires_review', transactionId: 'txn-1' },
     ]);
-    expect(mocks.retireWedgeWithReview).toHaveBeenCalledWith(
-      expect.objectContaining({
-        resolution: 'paid_order_capture_requires_review',
-      })
-    );
   });
 });

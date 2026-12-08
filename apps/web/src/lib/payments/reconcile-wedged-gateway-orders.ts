@@ -214,14 +214,21 @@ export async function reconcileWedgedGatewayOrders({
         WedgedCandidate,
         'gateway' | 'gateway_reference'
       > & { gateway: HealableGateway; gateway_reference: string };
-      if (
-        !(await verifyWedgedGatewayEvidence({
-          candidate: healableCandidate,
-          summary,
-          supabase,
-          verification,
-        }))
-      ) {
+      const evidenceOutcome = await verifyWedgedGatewayEvidence({
+        candidate: healableCandidate,
+        summary,
+        supabase,
+        verification,
+      });
+      if (!evidenceOutcome.ok) {
+        if (evidenceOutcome.retire) {
+          await retireWedgeWithReview({
+            candidate: healableCandidate,
+            reason: evidenceOutcome.retire.reason,
+            resolution: evidenceOutcome.retire.resolution,
+            supabase,
+          });
+        }
         continue;
       }
       const finalizeAction = await finalizeVerifiedWedge({

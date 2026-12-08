@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-08T01:24:00Z",
-  "source_revision": "4b6d41fe80cef0131e27efe4679458b389452496",
-  "evidence_digest": "42d38d194396f8b288589277c33147d1177ce3ae5e0fa8a2ee1150d6680a9682",
-  "claims_digest": "670d73602227c71999f63141cc9ab03b472689c303cb6bc50c906c7225fe78c9",
-  "review_scope": "Source evidence only. Re-reviewed shipping quote matching and shipment booking (apps/web/src/lib/shipping/book-order-shipment.ts) after forwarding validated international quote assignments to shipment conversion. No production capability promotion.",
+  "reviewed_at": "2026-12-08T10:10:27Z",
+  "source_revision": "27d2db19f000cbaaffc30fef0f0fde49aa9e35e2",
+  "evidence_digest": "13a84dba2caf4a7c5bae323288bbc0e52c53693772be8ba73175f720d86acc68",
+  "claims_digest": "afca2f8abc85d512e9baf4d4da9451e319a82a3dbc91f4cf0673b2a19c267d44",
+  "review_scope": "Source evidence only. Re-reviewed after syncing origin/main (4b6d41fe80..8bdf4b4973) and hardening Ogabassey Assurance activation, webhooks, granular RLS, legacy sync/notify, and mobile WebView fallback claims; no production capability promotion or agent access change.",
   "capabilities": [
     {
       "id": "payments",

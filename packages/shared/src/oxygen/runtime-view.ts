@@ -13,6 +13,7 @@ export const oxygenRuntimeSnapshotSchema = z
       .enum(['first_attempt', 'safe_retry', 'blocked', 'unavailable'])
       .optional(),
     bookingBlock: z.literal('active_loan').nullable().optional(),
+    selfieBlock: z.literal('existing_bvn').nullable().optional(),
     state: oxygenCustomerProviderStateSchema,
     approvalOtpReady: z.boolean(),
     checkoutPhone: z.string().default(''),

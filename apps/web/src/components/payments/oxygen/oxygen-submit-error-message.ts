@@ -1,7 +1,9 @@
+import { oxygenExistingBvnMessage } from '@/lib/payments/oxygen/existing-bvn';
 import { oxygenInvalidOtpMessage } from '@/lib/payments/oxygen/otp-rejection';
 import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import {
+  OxygenExistingBvnError,
   OxygenInvalidOtpError,
   OxygenRateLimitError,
   oxygenRateLimitMessage,
@@ -13,6 +15,8 @@ export function oxygenSubmitErrorMessage(
   recovered: Pick<OxygenRuntimeSnapshot, 'pending' | 'stage'> | null
 ): string {
   if (failure instanceof OxygenRateLimitError) return oxygenRateLimitMessage;
+  if (failure instanceof OxygenExistingBvnError)
+    return oxygenExistingBvnMessage;
   if (failure instanceof OxygenInvalidOtpError) return oxygenInvalidOtpMessage;
   if (
     action === 'validate_customer' &&

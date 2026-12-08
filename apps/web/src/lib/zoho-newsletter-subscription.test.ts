@@ -234,4 +234,41 @@ describe('syncZohoNewsletterSubscriber', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(console.error).toHaveBeenCalledTimes(1);
   });
+
+  it('retries and succeeds when headers arrive before timeout but body reading stalls past requestTimeoutMs', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: 'access-token' }), {
+          status: 200,
+        })
+      )
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        text: () => new Promise<string>(() => {}),
+      } as unknown as Response)
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: '200', status: 'success' }), {
+          status: 200,
+        })
+      );
+
+    const pending = syncZohoNewsletterSubscriber({
+      config: { ...baseConfig, requestTimeoutMs: 50 },
+      email: 'customer@example.com',
+      fetchImpl,
+      merchantId: 'merchant-1',
+      retryDelayMs: 0,
+      source: 'footer',
+      supabase: createSupabaseMock(),
+    });
+
+    await vi.advanceTimersByTimeAsync(50);
+    const result = await pending;
+
+    expect(result).toEqual({ status: 'synced' });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
 });

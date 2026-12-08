@@ -93,6 +93,26 @@ describe('zoho-campaigns-fetch', () => {
       await assertion;
     });
 
+    it('keeps timeout active until the response body finishes reading and propagates TIMEOUT', async () => {
+      vi.useFakeTimers();
+      const fetchImpl = vi.fn().mockResolvedValue({
+        ok: true,
+        status: 200,
+        text: () => new Promise<string>(() => {}),
+      }) as unknown as typeof fetch;
+
+      const timedFetch = withZohoRequestTimeout(fetchImpl, 50);
+      const response = await timedFetch(
+        'https://campaigns.zoho.com/api/v1.1/listsubscribe'
+      );
+      const bodyAssertion = expect(response.text()).rejects.toMatchObject({
+        code: 'TIMEOUT',
+        message: 'Zoho Campaigns request timed out after 50ms',
+      });
+      await vi.advanceTimersByTimeAsync(50);
+      await bodyAssertion;
+    });
+
     it('propagates upstream signal aborts without masking them as timeouts', async () => {
       const controller = new AbortController();
       controller.abort();

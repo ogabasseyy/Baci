@@ -115,6 +115,14 @@ export function formatZohoErrorMessage(
   return typeof error === 'string' && error.trim() ? error.trim() : fallback;
 }
 
+const ZOHO_BODY_READ_METHODS = new Set([
+  'arrayBuffer',
+  'blob',
+  'bytes',
+  'json',
+  'text',
+]);
+
 export function withZohoRequestTimeout(
   fetchImpl: FetchImplementation,
   timeoutMs: number
@@ -123,11 +131,30 @@ export function withZohoRequestTimeout(
     const controller = new AbortController();
     const upstreamSignal = init?.signal;
     let timedOut = false;
+    let cleanedUp = false;
+
+    const createAbortReasonError = () =>
+      timedOut
+        ? new ZohoCampaignsError(
+            `Zoho Campaigns request timed out after ${timeoutMs}ms`,
+            { code: 'TIMEOUT' }
+          )
+        : controller.signal.reason instanceof Error
+          ? controller.signal.reason
+          : new DOMException('Zoho Campaigns request aborted', 'AbortError');
+
     const abortFromUpstream = () => controller.abort(upstreamSignal?.reason);
     const timeout = setTimeout(() => {
       timedOut = true;
       controller.abort();
     }, timeoutMs);
+
+    const cleanup = () => {
+      if (cleanedUp) return;
+      cleanedUp = true;
+      clearTimeout(timeout);
+      upstreamSignal?.removeEventListener('abort', abortFromUpstream);
+    };
 
     if (upstreamSignal?.aborted) {
       controller.abort(upstreamSignal.reason);
@@ -137,20 +164,66 @@ export function withZohoRequestTimeout(
       });
     }
 
+    let response: Response;
     try {
-      return await fetchImpl(input, { ...init, signal: controller.signal });
+      response = await fetchImpl(input, { ...init, signal: controller.signal });
     } catch (error) {
+      cleanup();
       if (timedOut) {
-        throw new ZohoCampaignsError(
-          `Zoho Campaigns request timed out after ${timeoutMs}ms`,
-          { code: 'TIMEOUT' }
-        );
+        throw createAbortReasonError();
       }
       throw error;
-    } finally {
-      clearTimeout(timeout);
-      upstreamSignal?.removeEventListener('abort', abortFromUpstream);
     }
+
+    return new Proxy(response, {
+      get(target, prop) {
+        const value = Reflect.get(target, prop, target);
+        if (
+          typeof prop !== 'string' ||
+          !ZOHO_BODY_READ_METHODS.has(prop) ||
+          typeof value !== 'function'
+        ) {
+          return typeof value === 'function' ? value.bind(target) : value;
+        }
+
+        return async (...args: unknown[]) => {
+          if (controller.signal.aborted) {
+            cleanup();
+            throw createAbortReasonError();
+          }
+
+          let onAbort: (() => void) | undefined;
+          const abortPromise = new Promise<never>((_resolve, reject) => {
+            onAbort = () => reject(createAbortReasonError());
+            controller.signal.addEventListener('abort', onAbort, {
+              once: true,
+            });
+          });
+
+          try {
+            const readPromise = Promise.resolve(
+              (value as (...a: unknown[]) => Promise<unknown>).apply(
+                target,
+                args
+              )
+            );
+            readPromise.catch(() => undefined);
+            return await Promise.race([readPromise, abortPromise]);
+          } catch (error) {
+            if (timedOut) {
+              void target.body?.cancel?.().catch(() => undefined);
+              throw createAbortReasonError();
+            }
+            throw error;
+          } finally {
+            if (onAbort) {
+              controller.signal.removeEventListener('abort', onAbort);
+            }
+            cleanup();
+          }
+        };
+      },
+    });
   };
 }
 

@@ -177,11 +177,13 @@ describe('gradeDeviceWithGemini', () => {
     expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(1);
   });
 
-  it('falls back across models when a model returns an invalid-model 400 or transient invalid message', async () => {
+  it('falls back across models when a model returns an invalid-model 400, generateContent incompatibility, or transient invalid message', async () => {
     mocks.generateContent
       .mockRejectedValueOnce(
         Object.assign(
-          new Error('400 INVALID_ARGUMENT: invalid model for task'),
+          new Error(
+            '400 gemini-3-flash-preview is not supported in the generateContent API'
+          ),
           {
             status: 400,
           }
@@ -215,6 +217,22 @@ describe('gradeDeviceWithGemini', () => {
       ACTIVE_TEXT_MODEL_NAME,
       FALLBACK_TEXT_MODEL_NAME,
     ]);
+  });
+
+  it('keeps 403 auth errors terminal even if the message mentions generateContent', async () => {
+    const authError = Object.assign(
+      new Error(
+        '403 Forbidden: model is not supported in the generateContent API'
+      ),
+      { status: 403 }
+    );
+    mocks.generateContent.mockRejectedValue(authError);
+
+    await expect(gradeDeviceWithGemini(SAMPLE_PARTS)).rejects.toThrow(
+      authError.message
+    );
+    expect(mocks.generateContent).toHaveBeenCalledTimes(1);
+    expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(1);
   });
 
   it('aborts a hanging attempt after the per-attempt timeout and falls back', async () => {

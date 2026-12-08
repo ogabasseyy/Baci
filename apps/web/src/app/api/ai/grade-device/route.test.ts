@@ -87,6 +87,8 @@ describe('POST /api/ai/grade-device', () => {
     mocks.getGenerativeModel.mockReset();
     mocks.verifyCsrf.mockResolvedValue(true);
     vi.stubEnv('GEMINI_API_KEY', 'test-key');
+    vi.stubEnv('OPENAI_API_KEY', '');
+    vi.stubEnv('OPENAI_API_KEY_BACKUP', '');
     vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'usebaci.com');
     vi.spyOn(console, 'error').mockImplementation(() => {});
     aiAnswers({

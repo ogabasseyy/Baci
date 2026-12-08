@@ -59,26 +59,18 @@ function isModelNotFoundError(error: unknown): boolean {
   if (getErrorStatus(error) === 404) return true;
   return (
     error instanceof Error &&
-    /\b(?:not found|unknown model|invalid model|unsupported model|not supported for (?:this |the )?model|model\b[^.\n]*\bnot (?:found|supported|available))\b/i.test(
+    /\b(?:not found|unknown model|invalid model|unsupported model|not supported for (?:this |the )?model|not supported (?:in|for) (?:the )?generateContent\b|model\b[^.\n]*\bnot (?:found|supported|available))\b/i.test(
       error.message
     )
   );
 }
 
 export function isTerminalDeviceGradingError(error: unknown): boolean {
-  // Model-specific unavailability/incompatibility (including 400 invalid-model
-  // errors on preview models) must advance through the Gemini fallback chain.
-  if (isModelNotFoundError(error)) {
-    return false;
-  }
-
   const status = getErrorStatus(error);
-  if (status === 400 || status === 401 || status === 403) {
-    return true;
-  }
-
   const code = getErrorCode(error);
   if (
+    status === 401 ||
+    status === 403 ||
     code === 'API_KEY_INVALID' ||
     code === 'PERMISSION_DENIED' ||
     code === 'UNAUTHENTICATED'
@@ -86,17 +78,29 @@ export function isTerminalDeviceGradingError(error: unknown): boolean {
     return true;
   }
 
-  if (!(error instanceof Error)) return false;
-  const msg = error.message.toLowerCase();
-  return (
-    msg.includes('device grading is not configured') ||
-    msg.includes('api_key_invalid') ||
-    msg.includes('api key not valid') ||
-    msg.includes('unauthorized') ||
-    msg.includes('forbidden') ||
-    msg.includes('permission_denied') ||
-    msg.includes('permission denied')
-  );
+  if (error instanceof Error) {
+    const msg = error.message.toLowerCase();
+    if (
+      msg.includes('device grading is not configured') ||
+      msg.includes('api_key_invalid') ||
+      msg.includes('api key not valid') ||
+      msg.includes('unauthorized') ||
+      msg.includes('forbidden') ||
+      msg.includes('permission_denied') ||
+      msg.includes('permission denied')
+    ) {
+      return true;
+    }
+  }
+
+  // Model-specific unavailability/incompatibility (including 400 invalid-model
+  // or generateContent incompatibility errors on preview models) must advance
+  // through the Gemini fallback chain.
+  if (isModelNotFoundError(error)) {
+    return false;
+  }
+
+  return status === 400;
 }
 
 function isQuotaOrRateLimitError(error: unknown): boolean {

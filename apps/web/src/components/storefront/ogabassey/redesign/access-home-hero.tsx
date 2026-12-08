@@ -45,6 +45,7 @@ export function Hero({
     ? undefined
     : (slides.find((candidate) => candidate.inStock !== false) ?? slides[0]);
   const Heading = omitDocumentHeading ? 'h2' : 'h1';
+  const SubHeading = omitDocumentHeading ? 'h3' : 'h2';
   const shouldPreloadIllustration =
     !reserve && !omitHeroIllustrationPreload && !omitDocumentHeading;
   const href = (path: string) => asRoute(`${basePath}${path}`);
@@ -180,7 +181,9 @@ export function Hero({
               </div>
               <div className="oa-product-bottom">
                 <div>
-                  <h3>{slide?.name ?? 'Find your next possibility'}</h3>
+                  <SubHeading>
+                    {slide?.name ?? 'Find your next possibility'}
+                  </SubHeading>
                   <p>{slide?.priceLabel ?? 'Smartphones, laptops & more'}</p>
                 </div>
                 {slide ? (
@@ -219,7 +222,7 @@ export function Hero({
             </div>
           </div>
         </section>
-        <AccessBenefits />
+        <AccessBenefits headingLevel={omitDocumentHeading ? 'h3' : 'h2'} />
         <nav className="oa-categories" aria-label="Shop device categories">
           {[
             { label: 'Smartphones', path: '/smartphones', Icon: Smartphone },

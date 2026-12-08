@@ -9,9 +9,13 @@ import {
   RESOURCE_ERROR_RESPONSES,
   STANDARD_ERROR_RESPONSES,
 } from '@/app/openapi.json/openapi-components';
-import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
+import {
+  buildOpenApiResponseHeaders,
+  OPENAPI_EXTERNAL_DOCS,
+} from '@/app/openapi.json/openapi-policy';
 import { getConfiguredAgenticMerchantSlug } from '@/lib/agentic/agentic-merchant-slug';
 import { isAgenticPaystackDvaPaused } from '@/lib/agentic/agentic-paystack-dva-paused';
+import { withDiscoveryRateLimitHeaders } from '@/lib/agentic/agentic-response-headers';
 import { checkoutCompletePaymentInfo } from '@/lib/agentic/mpp-checkout-payment-info';
 import {
   resolveStorefrontAgentDisplayName,
@@ -26,6 +30,7 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
   return {
     openapi: '3.1.0',
     info: buildOpenApiInfo(storeName),
+    externalDocs: OPENAPI_EXTERNAL_DOCS,
     servers: [{ url: baseUrl }],
     paths: {
       '/api/agentic/catalog/search': {
@@ -265,13 +270,10 @@ export async function GET(request: Request): Promise<NextResponse> {
     contentType: 'application/json',
   });
   if (blocked) {
-    return blocked;
+    return withDiscoveryRateLimitHeaders(blocked, '/openapi.json');
   }
 
-  // The `/api/agentic/*` route handlers currently resolve the single configured
-  // merchant (`resolveAgenticMerchantContextFromRpc`). Withhold OpenAPI on
-  // hosts not served by those handlers so agents are never directed to another
-  // merchant's catalog under the current host's name.
+  // `/api/agentic/*` currently resolves the configured merchant; withhold on other hosts.
   if (
     !isServedByAgenticHandlers({
       configuredSlug: getConfiguredAgenticMerchantSlug(),
@@ -280,7 +282,7 @@ export async function GET(request: Request): Promise<NextResponse> {
     })
   ) {
     const unavailable = buildOpenApiUnavailableResponse(
-      AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS
+      buildOpenApiResponseHeaders()
     );
     return NextResponse.json(unavailable.body, unavailable.init);
   }
@@ -293,8 +295,6 @@ export async function GET(request: Request): Promise<NextResponse> {
 
   return NextResponse.json(
     buildOpenApiDocument(buildRequestBaseUrl(request), storeName),
-    {
-      headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
-    }
+    { headers: buildOpenApiResponseHeaders() }
   );
 }

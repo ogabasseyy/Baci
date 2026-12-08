@@ -77,4 +77,29 @@ describe('Footer', () => {
       'https://youtube.com/@ogabassey'
     );
   });
+
+  it('uses sequential h2 and h3 headings so single-h1 pages never jump levels', () => {
+    const { container } = render(
+      <Footer
+        businessName="Ada Store"
+        quickLinks={[{ label: 'Sale', url: '/sale' }]}
+        showNewsletter={false}
+      />
+    );
+
+    const levels = Array.from(
+      container.querySelectorAll('h1, h2, h3, h4, h5, h6')
+    ).map((el) => Number(el.tagName.slice(1)));
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Ada Store' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Shop' })
+    ).toBeInTheDocument();
+    expect(levels[0]).toBe(2);
+    for (let i = 1; i < levels.length; i += 1) {
+      expect(levels[i]).toBeLessThanOrEqual(levels[i - 1] + 1);
+    }
+  });
 });

@@ -1,12 +1,9 @@
-import { BANK_CARD_OFFER_REFERENCE_PATTERN } from '@baci/shared/constants';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { logger } from '@/lib/logger';
 import { finalizeOrderGatewayPayment } from '@/lib/payments/finalize-order-gateway-payment';
 import { finalizeVerifiedWedge } from '@/lib/payments/finalize-verified-wedge';
 import { handleUnverifiedWedge } from '@/lib/payments/handle-unverified-wedge';
 import { interleaveWedgeCandidates } from '@/lib/payments/interleave-wedge-candidates';
-import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';
-import { normalizePaymentGateway } from '@/lib/payments/normalize-payment-gateway';
 import type {
   WedgedCandidate,
   WedgedOrderSweepSummary,
@@ -22,10 +19,10 @@ import {
   isHealableGateway,
   verifyGatewayCharge,
 } from '@/lib/payments/verify-gateway-charge';
+import { verifyWedgedGatewayEvidence } from '@/lib/payments/verify-wedged-gateway-evidence';
 
 // Reverify wedged captures; file and stamp terminal outcomes once.
 
-const AMOUNT_TOLERANCE_MAJOR_UNITS = 0.01;
 const DEFAULT_LIMIT = 10;
 // Grace period so the sweep never races a webhook that is mid-flight.
 const DEFAULT_OLDER_THAN_MINUTES = 15;
@@ -210,53 +207,6 @@ export async function reconcileWedgedGatewayOrders({
         continue;
       }
 
-      const expectedAmount = Number(candidate.amount) || 0;
-      // The bank-offer finalizer re-verifies the exact saved amount and
-      // currency and files its own capture review before the row is stamped.
-      const isBankOffer =
-        candidate.gateway === 'paystack' &&
-        BANK_CARD_OFFER_REFERENCE_PATTERN.test(candidate.gateway_reference);
-      if (
-        !isBankOffer &&
-        candidate.gateway !== 'juicyway' &&
-        Math.abs(verification.amount - expectedAmount) >
-          AMOUNT_TOLERANCE_MAJOR_UNITS
-      ) {
-        summary.skipped.push({
-          reason: 'amount_mismatch',
-          transactionId: candidate.id,
-        });
-        // A real-money discrepancy must stay visible to ops after the row
-        // retires from the hourly batch.
-        await retireWedgeWithReview({
-          candidate,
-          reason: `Wedge sweep: gateway verified amount ${verification.amount} does not match transaction amount ${expectedAmount} for ${candidate.gateway} reference ${candidate.gateway_reference}`,
-          resolution: 'amount_mismatch',
-          supabase,
-        });
-        continue;
-      }
-      if (
-        !isBankOffer &&
-        normalizePaymentGateway(candidate.gateway) !== 'JUICYWAY' &&
-        candidate.currency &&
-        verification.currency &&
-        normalizeCurrencyCode(candidate.currency) !==
-          normalizeCurrencyCode(verification.currency)
-      ) {
-        summary.skipped.push({
-          reason: 'currency_mismatch',
-          transactionId: candidate.id,
-        });
-        await retireWedgeWithReview({
-          candidate,
-          reason: `Wedge sweep: gateway verified currency ${verification.currency} does not match transaction currency ${candidate.currency} for ${candidate.gateway} reference ${candidate.gateway_reference}`,
-          resolution: 'currency_mismatch',
-          supabase,
-        });
-        continue;
-      }
-
       // Narrowed by the missing-reference and unhealable-gateway guards
       // above: only reference-carrying healable-gateway candidates reach
       // finalization.
@@ -264,6 +214,16 @@ export async function reconcileWedgedGatewayOrders({
         WedgedCandidate,
         'gateway' | 'gateway_reference'
       > & { gateway: HealableGateway; gateway_reference: string };
+      if (
+        !(await verifyWedgedGatewayEvidence({
+          candidate: healableCandidate,
+          summary,
+          supabase,
+          verification,
+        }))
+      ) {
+        continue;
+      }
       const finalizeAction = await finalizeVerifiedWedge({
         candidate: healableCandidate,
         deadlineMs,

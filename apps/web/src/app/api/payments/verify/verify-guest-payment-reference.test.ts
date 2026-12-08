@@ -8,10 +8,19 @@ vi.mock('@/lib/supabase/anon', () => ({
   createAnonClient: () => ({ rpc: mockRpc }),
 }));
 
-vi.mock('./verify-gateway-payment', () => ({
-  getVerifiedAmount: vi.fn(() => null),
-  verifyGatewayPayment: vi.fn(),
+const verifyGatewayModuleMocks = vi.hoisted(() => ({
+  getVerifiedAmount: vi.fn(() => null) as ReturnType<typeof vi.fn>,
 }));
+
+vi.mock('./verify-gateway-payment', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('./verify-gateway-payment')>();
+  return {
+    ...actual,
+    getVerifiedAmount: verifyGatewayModuleMocks.getVerifiedAmount,
+    verifyGatewayPayment: vi.fn(),
+  };
+});
 
 const flagMocks = vi.hoisted(() => ({
   flag: vi.fn(),
@@ -54,6 +63,7 @@ function baseSnapshot() {
 describe('verifyGuestPaymentReference', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    verifyGatewayModuleMocks.getVerifiedAmount.mockReturnValue(null);
     flagMocks.flag.mockResolvedValue(true);
     flagMocks.flagSessionless.mockResolvedValue(true);
   });
@@ -207,5 +217,48 @@ describe('verifyGuestPaymentReference', () => {
 
     expect(response.status).toBe(400);
     expect(mockedLogger.warn).toHaveBeenCalled();
+  });
+
+  it('certifies valid unbound Paystack surcharge on a shallow copy without false amount_mismatch', async () => {
+    const actualVerifyGateway = await vi.importActual<
+      typeof import('./verify-gateway-payment')
+    >('./verify-gateway-payment');
+    verifyGatewayModuleMocks.getVerifiedAmount.mockImplementation(
+      actualVerifyGateway.getVerifiedAmount
+    );
+    const gatewayResponse: Record<string, unknown> = {
+      status: 'success',
+      reference: 'BAC-REF-1',
+      currency: 'NGN',
+      channel: 'bank_transfer',
+      amount: 28_880_478,
+      requested_amount: 28_680_478,
+      fees: 200_000,
+      subaccount: { subaccount_code: 'ACCT_store' },
+      fees_split: {
+        paystack: 200_000,
+        integration: 0,
+        subaccount: 28_680_478,
+      },
+    };
+    mockedVerifyGatewayPayment.mockResolvedValue({
+      success: true,
+      status: 'success',
+      gatewayResponse,
+    } as never);
+
+    const response = await verifyGuestPaymentReference({
+      ...baseSnapshot(),
+      amount: 286804.78,
+      orderTotal: 286804.78,
+      orderPaymentStatus: 'pending',
+    });
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body).toMatchObject({ success: false, status: 'pending' });
+    expect('baci_paystack_checkout_customer_fee_minor' in gatewayResponse).toBe(
+      false
+    );
   });
 });

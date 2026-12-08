@@ -7335,6 +7335,189 @@ describe('POST /api/payments/webhook', () => {
       });
     });
   });
+
+  describe('Unbound Paystack checkout customer surcharge', () => {
+    it('certifies valid unbound Paystack surcharge on regular checkout orders before completing payment', async () => {
+      const reference = 'BAC-DSZWX09QSUY3';
+      const { verifyTransaction } = await import('@/lib/paystack');
+      vi.mocked(verifyTransaction).mockResolvedValue({
+        success: true,
+        data: {
+          id: 987654,
+          status: 'success',
+          amount: 28_880_478,
+          requested_amount: 28_680_478,
+          reference,
+          currency: 'NGN',
+          channel: 'bank_transfer',
+          paid_at: '2026-12-07T19:19:14Z',
+          created_at: '2026-12-07T19:15:00Z',
+          customer: {
+            id: 1,
+            email: 'buyer@example.com',
+            customer_code: 'CUS_buyer',
+            first_name: null,
+            last_name: null,
+            phone: null,
+          },
+          metadata: null,
+          fees: 200_000,
+          subaccount: { subaccount_code: 'ACCT_store' },
+          fees_split: {
+            paystack: 200_000,
+            integration: 0,
+            subaccount: 28_680_478,
+          },
+        },
+      });
+
+      setupSuccessfulTransactionMocks({
+        amount: '286804.78',
+        currency: 'NGN',
+        gateway_reference: reference,
+        order_id: 'order-unbound-surcharge-1',
+        transaction_type: 'payment',
+        metadata: {},
+      });
+      const baseFrom = vi
+        .mocked(mockServiceClient.from)
+        .getMockImplementation();
+      vi.mocked(mockServiceClient.from).mockImplementation((table: string) => {
+        if (table === 'orders') {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue({
+              data: {
+                id: 'order-unbound-surcharge-1',
+                order_number: 'ORD-UNBOUND-1',
+                customer_name: 'Jane Doe',
+                customer_email: 'buyer@example.com',
+                customer_phone: '+2348000000000',
+                total: '286804.78',
+                subtotal: '286804.78',
+                shipping_fee: '0',
+                currency: 'NGN',
+                shipping_address: {},
+                order_items: [],
+              },
+              error: null,
+            }),
+          } as never;
+        }
+        if (table === 'merchants') {
+          return {
+            select: vi.fn().mockReturnThis(),
+            eq: vi.fn().mockReturnThis(),
+            single: vi.fn().mockResolvedValue({
+              data: {
+                id: 'merchant-123',
+                business_name: 'Test Store',
+                slug: 'test-store',
+                email: 'merchant@example.com',
+              },
+              error: null,
+            }),
+          } as never;
+        }
+        return baseFrom
+          ? baseFrom(table)
+          : createMockSupabaseClient().from(table);
+      });
+
+      const body = {
+        event: 'charge.success',
+        data: { reference },
+      };
+      const bodyString = JSON.stringify(body);
+      const signature = createSignature(bodyString, 'test-paystack-secret');
+      const request = createMockRequest(body, {
+        'x-paystack-signature': signature,
+      });
+
+      const response = await POST(request);
+
+      expect(response.status).toBe(200);
+      expect(mockServiceClient.rpc).toHaveBeenCalledWith(
+        'resolve_paid_order_checkout_capture',
+        expect.objectContaining({ p_reference: reference })
+      );
+      expect(mockServiceClient.rpc).toHaveBeenCalledWith(
+        'complete_order_gateway_payment',
+        expect.objectContaining({
+          p_order_id: 'order-unbound-surcharge-1',
+          p_gateway_response: expect.objectContaining({
+            baci_paystack_checkout_customer_fee_minor: 200_000,
+          }),
+        })
+      );
+    });
+
+    it('rejects unbound Paystack surcharge orders when split evidence is inconsistent', async () => {
+      const reference = 'BAC-DSZWX09QSUY3-BAD';
+      const { verifyTransaction } = await import('@/lib/paystack');
+      vi.mocked(verifyTransaction).mockResolvedValue({
+        success: true,
+        data: {
+          id: 987655,
+          status: 'success',
+          amount: 28_880_478,
+          requested_amount: 28_680_478,
+          reference,
+          currency: 'NGN',
+          channel: 'bank_transfer',
+          paid_at: '2026-12-07T19:19:14Z',
+          created_at: '2026-12-07T19:15:00Z',
+          customer: {
+            id: 1,
+            email: 'buyer@example.com',
+            customer_code: 'CUS_buyer',
+            first_name: null,
+            last_name: null,
+            phone: null,
+          },
+          metadata: null,
+          fees: 200_000,
+          subaccount: { subaccount_code: 'ACCT_store' },
+          fees_split: {
+            paystack: 100_000,
+            integration: 0,
+            subaccount: 28_780_478,
+          },
+        },
+      });
+
+      setupSuccessfulTransactionMocks({
+        amount: '286804.78',
+        currency: 'NGN',
+        gateway_reference: reference,
+        order_id: 'order-unbound-surcharge-bad',
+        transaction_type: 'payment',
+        metadata: {},
+      });
+
+      const body = {
+        event: 'charge.success',
+        data: { reference },
+      };
+      const bodyString = JSON.stringify(body);
+      const signature = createSignature(bodyString, 'test-paystack-secret');
+      const request = createMockRequest(body, {
+        'x-paystack-signature': signature,
+      });
+
+      const response = await POST(request);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toEqual({
+        error: 'Payment amount mismatch',
+      });
+      expect(mockServiceClient.rpc).not.toHaveBeenCalledWith(
+        'complete_order_gateway_payment',
+        expect.anything()
+      );
+    });
+  });
 });
 
 describe('GET /api/payments/webhook', () => {

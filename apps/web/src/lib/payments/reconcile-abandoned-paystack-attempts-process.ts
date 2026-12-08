@@ -8,11 +8,11 @@ import { fileInvalidAttemptReference } from './file-invalid-attempt-reference';
 import { fileUnresolvedAttemptReference } from './file-unresolved-attempt-reference';
 import type { finalizeOrderGatewayPayment } from './finalize-order-gateway-payment';
 import { guardAbandonedPaystackAttempt } from './guard-abandoned-paystack-attempt';
-import { normalizeCurrencyCode } from './normalize-currency-code';
 import { processMissingReferenceAttempt } from './process-missing-reference-attempt';
 import type { AbandonedPaystackAttemptSummary } from './reconcile-abandoned-paystack-attempts';
 import { resolveAbandonedAttemptMismatch } from './resolve-abandoned-attempt-mismatch';
 import { resolveVerifiedAbandonedAttemptCapture } from './resolve-verified-abandoned-attempt-capture';
+import { verifyAbandonedPaystackAttemptEvidence } from './verify-abandoned-paystack-attempt-evidence';
 
 const VERIFY_TIMEOUT_MS = 5_000;
 
@@ -190,18 +190,16 @@ export async function processAbandonedPaystackAttempt(
   }
   let mismatchKind: string | null = null;
   if (result.success) {
-    if (result.data.reference !== attempt.gateway_reference) {
-      mismatchKind = 'reference_mismatch';
-    } else if (
-      !Number.isFinite(Number(attempt.amount)) ||
-      Number(attempt.amount) <= 0 ||
-      result.data.amount !== Math.round(Number(attempt.amount) * 100) ||
-      typeof result.data.currency !== 'string' ||
-      normalizeCurrencyCode(result.data.currency) !==
-        normalizeCurrencyCode(attempt.currency)
-    ) {
-      mismatchKind = 'payment_evidence_mismatch';
+    const evidence = await verifyAbandonedPaystackAttemptEvidence({
+      attempt: verifiableAttempt,
+      data: result.data,
+      supabase,
+    });
+    if (evidence.action === 'hold') {
+      await hold(evidence.reason);
+      return;
     }
+    mismatchKind = evidence.mismatchKind;
   }
   // A completed retry files under any verified provider status: the
   // funds settled, so even a now-reversed charge owes the duplicate

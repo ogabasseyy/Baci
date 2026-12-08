@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { isServedByAgenticHandlers } from '@/app/openapi.json/openapi-components';
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
-import { getConfiguredAgenticMerchantSlug } from '@/lib/agentic/merchant-context';
+import { getConfiguredAgenticMerchantSlug } from '@/lib/agentic/agentic-merchant-slug';
 import { buildOAuthProtectedResourceMetadata } from '@/lib/agentic/oauth-protected-resource-metadata';
 import {
   resolveStorefrontAgentDisplayName,

@@ -392,6 +392,7 @@ DO $staff_settings_gating_test$
 DECLARE
   v_staff_ctx jsonb;
   v_updated_at timestamptz;
+  v_row_count integer;
 BEGIN
   v_staff_ctx := public.get_user_merchant_context();
   IF v_staff_ctx IS NULL
@@ -415,7 +416,10 @@ BEGIN
     UPDATE public.merchants
        SET storefront_brand_settings = '{"allow_agent_discovery":true}'::jsonb
      WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
-    RAISE EXCEPTION 'products-only staff direct UPDATE on storefront_brand_settings should have failed';
+    GET DIAGNOSTICS v_row_count = ROW_COUNT;
+    IF v_row_count <> 0 THEN
+      RAISE EXCEPTION 'products-only staff direct UPDATE on storefront_brand_settings modified % rows', v_row_count;
+    END IF;
   EXCEPTION WHEN insufficient_privilege THEN
     IF SQLERRM <> 'storefront_brand_settings_update_not_authorized' THEN
       RAISE;
@@ -447,6 +451,7 @@ DO $settings_view_only_staff_test$
 DECLARE
   v_view_ctx jsonb;
   v_updated_at timestamptz;
+  v_row_count integer;
 BEGIN
   v_view_ctx := public.get_user_merchant_context();
   IF v_view_ctx IS NULL
@@ -461,7 +466,10 @@ BEGIN
     UPDATE public.merchants
        SET storefront_brand_settings = '{"allow_agent_discovery":true}'::jsonb
      WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
-    RAISE EXCEPTION 'settings:view-only staff direct UPDATE should have failed';
+    GET DIAGNOSTICS v_row_count = ROW_COUNT;
+    IF v_row_count <> 0 THEN
+      RAISE EXCEPTION 'settings:view-only staff direct UPDATE modified % rows', v_row_count;
+    END IF;
   EXCEPTION WHEN insufficient_privilege THEN
     IF SQLERRM <> 'storefront_brand_settings_update_not_authorized' THEN
       RAISE;

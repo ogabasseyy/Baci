@@ -1,9 +1,9 @@
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import {
   normalizeStorefrontBrandSettings,
   type SeoTitleSeparator,
   type StorefrontBrandSettings,
-} from '@baci/shared';
-import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
+} from '@baci/shared/lib/storefront-brand-settings';
 import { NextResponse } from 'next/server';
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 

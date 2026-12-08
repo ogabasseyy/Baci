@@ -2,7 +2,7 @@ import { buildCheckoutCompleteRequestSchema } from '@/app/openapi.json/checkout-
 import {
   AGENTIC_API_VERSION,
   SUPPORTED_AGENTIC_API_VERSIONS,
-} from '@/lib/agentic/request-integrity';
+} from '@/lib/agentic/api-versions';
 
 export const OPENAPI_CONTRACT_VERSION = AGENTIC_API_VERSION;
 

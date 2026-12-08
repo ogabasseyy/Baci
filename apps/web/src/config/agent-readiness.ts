@@ -1,5 +1,3 @@
-import { env } from '@/env';
-
 export { OGABASSEY_AGENT_DISCOVERY_LINK_HEADER } from './agent-discovery-link-header';
 
 export const AGENT_READINESS_CACHE_CONTROL =
@@ -35,16 +33,17 @@ export function buildAgentSkillDescription(
 export const BACI_AGENT_SKILL_PATH =
   '/.well-known/agent-skills/baci-storefront/SKILL.md';
 
-const OGABASSEY_ORIGIN = env.OGABASSEY_AGENT_ORIGIN ?? 'https://ogabassey.com';
+const OGABASSEY_ORIGIN =
+  process.env.OGABASSEY_AGENT_ORIGIN?.trim() || 'https://ogabassey.com';
 const DEFAULT_MCP_ORIGIN = 'https://mcp.ogabassey.com';
 
 export const BACI_MCP_SERVER_URL =
-  env.MCP_PUBLIC_SERVER_URL ??
-  env.NEXT_PUBLIC_MCP_SERVER_URL ??
+  process.env.MCP_PUBLIC_SERVER_URL?.trim() ||
+  process.env.NEXT_PUBLIC_MCP_SERVER_URL?.trim() ||
   `${DEFAULT_MCP_ORIGIN}/mcp`;
 export const BACI_MCP_HEALTH_URL =
-  env.MCP_PUBLIC_HEALTH_URL ??
-  env.NEXT_PUBLIC_MCP_HEALTH_URL ??
+  process.env.MCP_PUBLIC_HEALTH_URL?.trim() ||
+  process.env.NEXT_PUBLIC_MCP_HEALTH_URL?.trim() ||
   `${DEFAULT_MCP_ORIGIN}/health`;
 
 function normalizeBaseUrl(baseUrl: string): string {

@@ -177,9 +177,9 @@ export async function buildBlogListingMetadata({
   const baseDescription = normalizedSearch
     ? `Search results for "${normalizedSearch}" on ${merchant.business_name}'s blog. Explore matching guides, comparisons, and updates.`
     : knownCategoryLabel
-      ? `Read ${knownCategoryLabel.toLowerCase()} buying guides, comparisons, and updates from ${merchant.business_name} to choose with confidence.`
+      ? `Read ${knownCategoryLabel.toLowerCase()} articles, comparisons, and updates from ${merchant.business_name} to choose with confidence.`
       : normalizedCategory
-        ? `Read ${categoryLabel.toLowerCase()} buying guides, articles, and updates from ${merchant.business_name}.`
+        ? `Read ${categoryLabel.toLowerCase()} articles, comparisons, and updates from ${merchant.business_name}.`
         : isOgabasseyBlog
           ? `Read the latest tech news, smartphone and laptop reviews, buying guides, and tips from ${merchant.business_name}.`
           : `Read the latest articles, guides, and updates from ${merchant.business_name}. Explore tips and helpful stories curated by our team.`;

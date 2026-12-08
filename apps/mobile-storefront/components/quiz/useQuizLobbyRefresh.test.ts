@@ -223,4 +223,104 @@ describe('useQuizLobbyRefresh', () => {
       'evt-old',
     ]);
   });
+
+  it('orders overlapping silent refreshes across remount so an older slow response cannot overwrite a newer one', async () => {
+    const oldEvent = makeEvent('evt-old', 'Old');
+    const staleEvent = makeEvent('evt-stale', 'Stale Remount 1');
+    const freshEvent = makeEvent('evt-fresh', 'Fresh Remount 2');
+    useQuizStore.setState({ events: [oldEvent], status: 'ready' });
+
+    let resolveFirst: ((value: QuizEvent[]) => void) | null = null;
+    const firstFetch = jest.fn(
+      () =>
+        new Promise<QuizEvent[]>((resolve) => {
+          resolveFirst = resolve;
+        })
+    );
+    const secondFetch = jest.fn(async () => [freshEvent]);
+
+    const first = renderHook(() =>
+      useQuizLobbyRefresh({ authUserId: 'user-1', fetchEvents: firstFetch })
+    );
+    first.unmount();
+
+    renderHook(() =>
+      useQuizLobbyRefresh({ authUserId: 'user-1', fetchEvents: secondFetch })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(useQuizStore.getState().events.map((e) => e.id)).toEqual([
+      'evt-fresh',
+    ]);
+
+    await act(async () => {
+      resolveFirst?.([staleEvent]);
+      await Promise.resolve();
+    });
+    expect(useQuizStore.getState().events.map((e) => e.id)).toEqual([
+      'evt-fresh',
+    ]);
+  });
+
+  it('skips foreground refresh while unfocused and refreshes once when focus returns', async () => {
+    const initial = makeEvent('evt-1', 'Initial');
+    const updated = makeEvent('evt-2', 'Updated');
+    mockIsFocused = false;
+    useQuizStore.setState({ events: [initial], status: 'ready' });
+    const fetchEvents = jest.fn(async () => [updated]);
+
+    const { rerender } = renderHook(() =>
+      useQuizLobbyRefresh({ authUserId: 'user-1', fetchEvents })
+    );
+    await act(async () => {
+      appStateListener?.('background');
+      appStateListener?.('active');
+      await Promise.resolve();
+    });
+    expect(fetchEvents).not.toHaveBeenCalled();
+
+    mockIsFocused = true;
+    rerender({});
+    await act(async () => {
+      await Promise.resolve();
+    });
+    expect(fetchEvents).toHaveBeenCalledTimes(1);
+    expect(useQuizStore.getState().events.map((e) => e.id)).toEqual(['evt-2']);
+  });
+
+  it('preserves cached events on silent error, invokes onError, and allows subsequent retry', async () => {
+    const cached = makeEvent('evt-cached', 'Cached');
+    const recovered = makeEvent('evt-recovered', 'Recovered');
+    useQuizStore.setState({ events: [cached], status: 'ready' });
+    const onError = jest.fn();
+    const fetchEvents = jest
+      .fn<() => Promise<QuizEvent[]>>()
+      .mockRejectedValueOnce(new Error('network blip'))
+      .mockResolvedValueOnce([recovered]);
+
+    renderHook(() =>
+      useQuizLobbyRefresh({ authUserId: 'user-1', fetchEvents, onError })
+    );
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(onError).toHaveBeenCalledTimes(1);
+    expect(useQuizStore.getState().status).toBe('ready');
+    expect(useQuizStore.getState().events.map((e) => e.id)).toEqual([
+      'evt-cached',
+    ]);
+
+    await act(async () => {
+      appStateListener?.('background');
+      appStateListener?.('active');
+      await Promise.resolve();
+    });
+
+    expect(fetchEvents).toHaveBeenCalledTimes(2);
+    expect(useQuizStore.getState().events.map((e) => e.id)).toEqual([
+      'evt-recovered',
+    ]);
+  });
 });

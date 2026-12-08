@@ -54,9 +54,11 @@ export function useQuizLobbyRefresh({
   onError,
 }: UseQuizLobbyRefreshOptions) {
   const isFocused = useIsFocused();
+  const isFocusedRef = useRef(isFocused);
   const fetchEventsRef = useRef(fetchEvents);
   const onErrorRef = useRef(onError);
   const inFlightRef = useRef(false);
+  isFocusedRef.current = isFocused;
   fetchEventsRef.current = fetchEvents;
   onErrorRef.current = onError;
 
@@ -73,7 +75,7 @@ export function useQuizLobbyRefresh({
       const wasBackground =
         previousAppState === 'background' || previousAppState === 'inactive';
       previousAppState = nextState;
-      if (wasBackground && nextState === 'active') {
+      if (wasBackground && nextState === 'active' && isFocusedRef.current) {
         runSilentLobbyRefresh(
           authUserId,
           inFlightRef,

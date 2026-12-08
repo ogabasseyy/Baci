@@ -106,6 +106,7 @@ function getMessage(error: unknown): string {
 
 export const useQuizStore = create<QuizStore>((set, get) => {
   let generation = 0;
+  let eventsRefreshSeq = 0;
 
   const performLegacySubmit = async (submitter: () => Promise<QuizResult>) => {
     if (get().status === 'submitting') return;
@@ -166,28 +167,41 @@ export const useQuizStore = create<QuizStore>((set, get) => {
     },
     loadEvents: async (loader) => {
       generation += 1;
+      eventsRefreshSeq += 1;
       const currentGeneration = generation;
+      const currentSeq = eventsRefreshSeq;
       set({ status: 'loading', error: null });
       try {
         const events = await loader();
-        if (generation !== currentGeneration) return;
+        if (generation !== currentGeneration || eventsRefreshSeq !== currentSeq)
+          return;
         set({ status: 'ready', events });
       } catch (error) {
-        if (generation !== currentGeneration) return;
+        if (generation !== currentGeneration || eventsRefreshSeq !== currentSeq)
+          return;
         set({ status: 'ready', error: getMessage(error) });
       }
     },
     refreshEventsSilently: async (loader, onError) => {
       if (get().status !== 'ready') return;
+      eventsRefreshSeq += 1;
       const currentGeneration = generation;
+      const currentSeq = eventsRefreshSeq;
       try {
         const events = await loader();
-        if (generation !== currentGeneration || get().status !== 'ready') {
+        if (
+          generation !== currentGeneration ||
+          eventsRefreshSeq !== currentSeq ||
+          get().status !== 'ready'
+        ) {
           return;
         }
         set({ events, error: null });
       } catch (error) {
-        if (generation === currentGeneration) {
+        if (
+          generation === currentGeneration &&
+          eventsRefreshSeq === currentSeq
+        ) {
           onError?.(error);
         }
       }

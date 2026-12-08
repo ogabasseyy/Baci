@@ -143,10 +143,7 @@ async function searchWithQuery(
   }
 
   const truncated = Boolean(
-    categoryFilter &&
-      Number.isFinite(total) &&
-      total > offset &&
-      offset >= MAX_RANKED_SEARCH_CANDIDATES
+    categoryFilter && Number.isFinite(total) && total > offset
   );
 
   return {

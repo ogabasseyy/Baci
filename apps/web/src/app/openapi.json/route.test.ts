@@ -84,6 +84,9 @@ describe('GET /openapi.json', () => {
       RateLimitPolicy: expect.any(Object),
       RetryAfter: expect.any(Object),
     });
+    expect(
+      body.components.responses.TooManyRequests.headers
+    ).not.toHaveProperty('Api-Version');
     expect(body.servers).toEqual([{ url: 'https://ogabassey.com' }]);
     expect(body.paths).toMatchObject({
       '/api/agentic/catalog/search': expect.any(Object),

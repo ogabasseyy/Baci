@@ -56,7 +56,6 @@ export const OPENAPI_COMPONENT_HEADERS = {
 } as const;
 
 export const OPENAPI_RATE_LIMIT_RESPONSE_HEADERS = {
-  'Api-Version': { $ref: '#/components/headers/ApiVersion' },
   'RateLimit-Limit': { $ref: '#/components/headers/RateLimitLimit' },
   'RateLimit-Policy': { $ref: '#/components/headers/RateLimitPolicy' },
   'Retry-After': { $ref: '#/components/headers/RetryAfter' },

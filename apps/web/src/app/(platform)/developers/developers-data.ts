@@ -1,4 +1,5 @@
 import { PLATFORM_CONFIG } from '@/config/platform';
+import { PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION } from '@/lib/agentic/public-mcp-http';
 
 export const DEVELOPERS_CANONICAL_BASE = PLATFORM_CONFIG.url.replace(
   /\/+$/,
@@ -69,7 +70,7 @@ export const RATE_LIMIT_HEADERS = [
 export const MCP_INITIALIZE_CURL_EXAMPLE = `curl -sS -X POST https://<storefront-domain>/api/mcp \\
   -H "Content-Type: application/json" \\
   -H "Accept: application/json, text/event-stream" \\
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"my-agent","version":"1.0"}}}'`;
+  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"${PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION}","capabilities":{},"clientInfo":{"name":"my-agent","version":"1.0"}}}'`;
 
 export const REST_DISCOVERY_CURL_EXAMPLE = `# Fetch Markdown directly via content negotiation
 curl -sS -H "Accept: text/markdown" https://<storefront-domain>/

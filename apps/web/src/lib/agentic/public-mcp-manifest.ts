@@ -131,9 +131,10 @@ export async function createPublicMcpManifestResponse(
     fallback: 'Storefront',
   });
   const baseUrl = buildRequestBaseUrl(request);
+  const protocolNote = `Requires MCP-Protocol-Version (${SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS.join(' or ')}) on all requests after initialize.`;
   const description = isOgabasseyHost
-    ? `Read-only public catalog, category, and policy MCP server for ${storeName}. For the mTLS-authenticated ChatGPT App with guest cart tools, see ${baseUrl}/.well-known/mcp/server-card.json.`
-    : `Read-only public catalog, category, and policy MCP server for ${storeName}.`;
+    ? `Read-only public catalog, category, and policy MCP server for ${storeName}. ${protocolNote} For the mTLS-authenticated ChatGPT App with guest cart tools, see ${baseUrl}/.well-known/mcp/server-card.json.`
+    : `Read-only public catalog, category, and policy MCP server for ${storeName}. ${protocolNote}`;
 
   return NextResponse.json(
     {

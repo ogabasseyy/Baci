@@ -74,5 +74,7 @@ describe('DevelopersPage', () => {
     expect(
       screen.getByText(/Accept: application\/json, text\/event-stream/)
     ).toBeInTheDocument();
+    expect(screen.getByText(/2025-11-25, 2025-06-18/)).toBeInTheDocument();
+    expect(screen.getByText('MCP-Protocol-Version')).toBeInTheDocument();
   });
 });

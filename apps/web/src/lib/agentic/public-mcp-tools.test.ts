@@ -664,20 +664,13 @@ describe('executePublicStorefrontMcpTool', () => {
     ]);
   });
 
-  it('emits truncated and scanned_candidates when a category-filtered scan hits the 200-candidate cap even if limit is filled', async () => {
-    mockSearchStorefrontProducts
-      .mockResolvedValueOnce({
-        count: 500,
-        didYouMean: null,
-        productIds: Array.from({ length: 100 }, (_, i) => `p1-${i}`),
-        query: 'apple',
-      })
-      .mockResolvedValueOnce({
-        count: 500,
-        didYouMean: null,
-        productIds: Array.from({ length: 100 }, (_, i) => `p2-${i}`),
-        query: 'apple',
-      });
+  it('emits truncated and scanned_candidates when a category-filtered scan fills limit before exhausting total', async () => {
+    mockSearchStorefrontProducts.mockResolvedValueOnce({
+      count: 500,
+      didYouMean: null,
+      productIds: Array.from({ length: 100 }, (_, i) => `p1-${i}`),
+      query: 'apple',
+    });
 
     const supabase = createMockSupabase({
       productsByIds: (ids) =>
@@ -685,10 +678,10 @@ describe('executePublicStorefrontMcpTool', () => {
           id,
           name: `Apple ${id}`,
           slug: id,
-          category: id === 'p2-0' ? 'Laptops' : 'Accessories',
+          category: id === 'p1-0' ? 'Laptops' : 'Accessories',
           price: 100_000,
           categories:
-            id === 'p2-0'
+            id === 'p1-0'
               ? { id: 'c-lap', name: 'Laptops', slug: 'laptops' }
               : { id: 'c-acc', name: 'Accessories', slug: 'accessories' },
           product_categories: [],
@@ -708,7 +701,7 @@ describe('executePublicStorefrontMcpTool', () => {
     expect(outcome.result.payload).toMatchObject({
       count: 1,
       truncated: true,
-      scanned_candidates: 200,
+      scanned_candidates: 100,
     });
   });
 });

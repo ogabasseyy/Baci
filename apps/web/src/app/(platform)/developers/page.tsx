@@ -10,6 +10,10 @@ import {
   SUPPORTED_AGENTIC_API_VERSIONS,
 } from '@/lib/agentic/api-versions';
 import {
+  PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
+  SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS,
+} from '@/lib/agentic/public-mcp-http';
+import {
   DEVELOPERS_JSON_LD,
   DEVELOPERS_PAGE_DESCRIPTION,
   DEVELOPERS_PAGE_TITLE,
@@ -99,10 +103,21 @@ export default function DevelopersPage() {
                 Published Baci storefronts with agent discovery enabled expose a
                 public, read-only Streamable HTTP MCP endpoint at{' '}
                 <code className={CODE_BADGE}>POST /api/mcp</code> (protocol
-                version <code className={CODE_BADGE}>2025-06-18</code>),
-                discoverable from{' '}
-                <code className={CODE_BADGE}>/.well-known/mcp.json</code>.
-                Supported read-only tools include{' '}
+                versions{' '}
+                <code className={CODE_BADGE}>
+                  {SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS.join(', ')}
+                </code>
+                ; default{' '}
+                <code className={CODE_BADGE}>
+                  {PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION}
+                </code>
+                ), discoverable from{' '}
+                <code className={CODE_BADGE}>/.well-known/mcp.json</code>. Every
+                request after <code className={CODE_BADGE}>initialize</code>{' '}
+                must include a supported{' '}
+                <code className={CODE_BADGE}>MCP-Protocol-Version</code> header
+                (omitted or unsupported headers return HTTP 400). Supported
+                read-only tools include{' '}
                 <code className={CODE_BADGE}>search_products</code>,{' '}
                 <code className={CODE_BADGE}>get_product</code>,{' '}
                 <code className={CODE_BADGE}>browse_categories</code>, and{' '}

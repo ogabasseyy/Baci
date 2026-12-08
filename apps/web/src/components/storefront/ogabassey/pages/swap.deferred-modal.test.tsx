@@ -29,6 +29,7 @@ vi.mock('@/hooks/use-merchant-client', () => ({
 }));
 
 import { OgabasseyV2Swap } from './swap';
+import { SwapTradeInModalBoundary } from './swap-trade-in-modal-boundary';
 
 describe('OgabasseyV2Swap deferred modal loading', () => {
   beforeEach(() => {
@@ -87,7 +88,7 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 
-  it('allows retrying or closing with focus return if loading the modal chunk fails', async () => {
+  it('focuses Try again, logs error telemetry, and recovers on retry when loading the modal chunk fails', async () => {
     const consoleError = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -109,18 +110,26 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
       fireEvent.click(startButton);
 
       const alert = await screen.findByRole('alert');
-      expect(alert).toHaveTextContent(/could not load the trade-in estimator/i);
+      expect(alert).toHaveTextContent(/unable to open the trade-in estimator/i);
+      const tryAgainButton = screen.getByRole('button', { name: /try again/i });
+      expect(tryAgainButton).toHaveFocus();
+      expect(
+        screen.getByRole('button', { name: /reload page/i })
+      ).toBeInTheDocument();
+      expect(consoleError).toHaveBeenCalledWith(
+        'Trade-in modal failed to load or render:',
+        expect.objectContaining({
+          message: 'ChunkLoadError: Loading chunk swap-trade-in failed',
+        }),
+        expect.any(String)
+      );
 
-      fireEvent.click(screen.getByRole('button', { name: /try again/i }));
+      fireEvent.click(tryAgainButton);
       expect(
         await screen.findByRole('dialog', { name: /trade-in estimate/i })
       ).toBeInTheDocument();
       expect(attempts).toBe(2);
 
-      // Re-opening after a closed error resets state cleanly and returns focus.
-      dynamicMockState.loaderOverride = async () => {
-        throw new Error('ChunkLoadError: Loading chunk swap-trade-in failed');
-      };
       fireEvent.keyDown(
         screen.getByRole('dialog', { name: /trade-in estimate/i }),
         { key: 'Escape' }
@@ -131,12 +140,18 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
     }
   });
 
-  it('closes a failed chunk load alert and restores focus to the start button', async () => {
+  it('closes a failed chunk load alert, restores focus, and resets state cleanly on reopen', async () => {
     const consoleError = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
+    let attempts = 0;
     dynamicMockState.loaderOverride = async () => {
-      throw new Error('ChunkLoadError: network error');
+      attempts += 1;
+      if (attempts <= 2) {
+        throw new Error('ChunkLoadError: network error');
+      }
+      const mod = await import('./swap-trade-in-modal');
+      return mod.TradeInModal;
     };
 
     try {
@@ -147,10 +162,57 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
       fireEvent.click(startButton);
 
       await screen.findByRole('alert');
-      fireEvent.click(screen.getByRole('button', { name: /^close$/i }));
+      const tryAgainButton = screen.getByRole('button', { name: /try again/i });
+      expect(tryAgainButton).toHaveFocus();
 
+      fireEvent.click(screen.getByRole('button', { name: /^close$/i }));
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(startButton).toHaveFocus();
+
+      // Reopen while still failing: Escape dismisses the reopened alert too,
+      // and a subsequent Try again succeeds once the chunk is reachable.
+      fireEvent.click(startButton);
+      await screen.findByRole('alert');
+      fireEvent.keyDown(document, { key: 'Escape' });
+      await waitFor(() =>
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+      );
+      expect(startButton).toHaveFocus();
+
+      fireEvent.click(startButton);
+      expect(
+        await screen.findByRole('dialog', { name: /trade-in estimate/i })
+      ).toBeInTheDocument();
+      expect(attempts).toBe(3);
+    } finally {
+      consoleError.mockRestore();
+    }
+  });
+
+  it('invokes page reload recovery when Reload page is clicked', () => {
+    const consoleError = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const onReload = vi.fn();
+
+    function ThrowingChild(): never {
+      throw new Error('ChunkLoadError: stale deployment chunk');
+    }
+
+    try {
+      render(
+        <SwapTradeInModalBoundary
+          onClose={vi.fn()}
+          onReload={onReload}
+          onRetry={vi.fn()}
+        >
+          <ThrowingChild />
+        </SwapTradeInModalBoundary>
+      );
+
+      expect(screen.getByRole('button', { name: /try again/i })).toHaveFocus();
+      fireEvent.click(screen.getByRole('button', { name: /reload page/i }));
+      expect(onReload).toHaveBeenCalledTimes(1);
     } finally {
       consoleError.mockRestore();
     }

@@ -6,12 +6,19 @@ const SENSITIVE_KEY_SUBSTRINGS: readonly string[] = [
   'email',
   'phone',
   'mobile',
+  'msisdn',
+  'whatsapp',
   'address',
   'street',
   'customername',
+  'recipientname',
+  'buyername',
+  'contactname',
   'fullname',
   'firstname',
   'lastname',
+  'surname',
+  'username',
   'bankaccount',
   'accountnumber',
   'cardnumber',
@@ -33,23 +40,55 @@ const SENSITIVE_KEY_SUBSTRINGS: readonly string[] = [
   'token',
 ];
 
-const SUMMARY_STRIP_ARRAY_KEYS = new Set([
-  'items',
-  'line_items',
-  'lineItems',
-  'events',
-  'history',
-  'raw',
-  'metadata',
+const SENSITIVE_EXACT_KEYS = new Set(['tel', 'cell', 'fax', 'handle']);
+
+const PERSON_CONTEXT_KEY_SUBSTRINGS: readonly string[] = [
+  'customer',
+  'buyer',
+  'recipient',
+  'contact',
+  'person',
+  'profile',
+  'shipping',
+  'billing',
+  'payer',
+  'payee',
+];
+
+const PERSON_CHILD_SENSITIVE_KEYS = new Set([
+  'name',
+  'label',
+  'value',
+  'line1',
+  'line2',
+  'city',
+  'state',
+  'zip',
+  'postal',
+  'postalcode',
+  'note',
 ]);
 
 const EMAIL_VALUE_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const CARD_VALUE_PATTERN = /(?<!\+)(?<!\d)(?:\d[ -]?){13,19}(?!\d)/g;
 const PHONE_VALUE_PATTERN = /(?:\+?\d[\d\s\-()]{8,}\d)/g;
 
-function isSensitiveKey(key: string): boolean {
-  const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
+function normalizeKey(key: string): string {
+  return key.toLowerCase().replace(/[^a-z0-9]/g, '');
+}
+
+function isSensitiveKey(key: string, inPersonContext: boolean): boolean {
+  const normalized = normalizeKey(key);
+  if (SENSITIVE_EXACT_KEYS.has(normalized)) return true;
+  if (inPersonContext && PERSON_CHILD_SENSITIVE_KEYS.has(normalized)) {
+    return true;
+  }
   return SENSITIVE_KEY_SUBSTRINGS.some((sub) => normalized.includes(sub));
+}
+
+function isPersonContextKey(key: string): boolean {
+  const normalized = normalizeKey(key);
+  return PERSON_CONTEXT_KEY_SUBSTRINGS.some((sub) => normalized.includes(sub));
 }
 
 function scrubFreeTextPii(value: string): string {
@@ -62,7 +101,8 @@ function scrubFreeTextPii(value: string): string {
 function transformValue(
   value: unknown,
   policy: Exclude<DataExposurePolicy, 'full'>,
-  depth = 0
+  depth = 0,
+  inPersonContext = false
 ): unknown {
   if (value === null || value === undefined) return value;
   if (depth > MAX_TRAVERSAL_DEPTH) {
@@ -72,25 +112,27 @@ function transformValue(
     return scrubFreeTextPii(value);
   }
   if (Array.isArray(value)) {
-    return value.map((entry) => transformValue(entry, policy, depth + 1));
+    if (policy === 'summary_only') {
+      return { count: value.length };
+    }
+    return value.map((entry) =>
+      transformValue(entry, policy, depth + 1, inPersonContext)
+    );
   }
   if (typeof value !== 'object') return value;
 
   const out: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-    if (isSensitiveKey(key)) {
+    if (isSensitiveKey(key, inPersonContext)) {
       out[key] = '[REDACTED]';
       continue;
     }
-    if (
-      policy === 'summary_only' &&
-      SUMMARY_STRIP_ARRAY_KEYS.has(key) &&
-      Array.isArray(val)
-    ) {
+    if (policy === 'summary_only' && Array.isArray(val)) {
       out[key] = { count: val.length };
       continue;
     }
-    out[key] = transformValue(val, policy, depth + 1);
+    const childPersonContext = inPersonContext || isPersonContextKey(key);
+    out[key] = transformValue(val, policy, depth + 1, childPersonContext);
   }
   return out;
 }

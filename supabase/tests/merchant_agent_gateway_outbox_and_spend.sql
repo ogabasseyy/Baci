@@ -26,6 +26,8 @@ DECLARE
   v_other_user_id uuid := 'a1b20000-0000-4000-8000-000000000009';
   v_merchant_id uuid := 'a1b20000-0000-4000-8000-000000000002';
   v_approval_id uuid := 'a1b20000-0000-4000-8000-000000000020';
+  v_stale_lease_token uuid := 'a1b20000-0000-4000-8000-000000000099';
+  v_lease_token uuid;
   v_res jsonb;
   v_res_id uuid;
   v_proof jsonb;
@@ -38,12 +40,10 @@ DECLARE
   v_outbox_count integer;
   v_spent bigint;
 BEGIN
-  -- Seed server signing secret
   INSERT INTO private.merchant_agent_server_secrets (secret_name, secret)
   VALUES ('current', v_secret)
   ON CONFLICT (secret_name) DO UPDATE SET secret = EXCLUDED.secret, expires_at = NULL;
 
-  -- Act as authenticated merchant owner
   PERFORM pg_catalog.set_config(
     'request.jwt.claims',
     json_build_object('sub', v_owner_id::text, 'role', 'authenticated')::text,
@@ -60,12 +60,11 @@ BEGIN
     END IF;
   END;
 
-  -- Enable pilot for merchant
   INSERT INTO private.merchant_agent_pilot_merchants (merchant_id, enabled)
   VALUES (v_merchant_id, true)
   ON CONFLICT (merchant_id) DO UPDATE SET enabled = true;
 
-  -- 2. Missing/forged server proof rejected on reserve_merchant_agent_spend
+  -- 2. Missing/forged server proof rejected
   BEGIN
     PERFORM public.reserve_merchant_agent_spend(v_merchant_id, 'inference', NULL, 1000, NULL, false, NULL);
     RAISE EXCEPTION 'Expected invalid_server_proof';
@@ -75,7 +74,8 @@ BEGIN
     END IF;
   END;
 
-  -- 3. Valid proof reserves spend (1000 micros), rejects over-reconcile, and charges late reconciliation
+  -- 3. Valid proof reserves spend (1000 micros), raises actual_exceeds_reserved on over-reconcile,
+  --    and charges late reconciliation even after an expiry sweep
   v_proof_id := gen_random_uuid();
   v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_payload := jsonb_build_object(
@@ -87,24 +87,15 @@ BEGIN
     'merchant_id', v_merchant_id
   );
   v_payload_hash := private.merchant_agent_payload_hash(v_payload);
-  v_canonical := 'merchant-agent-rpc-proof:v1'
-    || E'\n' || 'merchant_agent_phase1'
-    || E'\n' || 'gateway_reserve_spend'
-    || E'\n' || v_merchant_id::text
-    || E'\n' || v_owner_id::text
-    || E'\n' || v_issued_at
-    || E'\n' || v_payload_hash;
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_reserve_spend' || E'\n' || v_merchant_id::text || E'\n'
+    || v_owner_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   v_proof := jsonb_build_object(
-    'version', 'merchant-agent-rpc-proof:v1',
-    'scope', 'merchant_agent_phase1',
-    'action', 'gateway_reserve_spend',
-    'merchant_id', v_merchant_id,
-    'user_id', v_owner_id,
-    'proof_id', v_proof_id,
-    'issued_at', v_issued_at,
-    'payload_hash', v_payload_hash,
-    'signature', v_sig
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_reserve_spend', 'merchant_id', v_merchant_id,
+    'user_id', v_owner_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
   );
 
   v_res := public.reserve_merchant_agent_spend(
@@ -115,41 +106,33 @@ BEGIN
   END IF;
   v_res_id := (v_res->>'reservation_id')::uuid;
 
-  -- Reject actual_micros > reserved_micros
+  -- Over-reconciliation raises actual_exceeds_reserved
   v_proof_id := gen_random_uuid();
   v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_payload := jsonb_build_object(
-    'actual_micros', 1500,
-    'merchant_id', v_merchant_id,
-    'release', false,
-    'reservation_id', v_res_id
+    'actual_micros', 1500, 'merchant_id', v_merchant_id, 'release', false, 'reservation_id', v_res_id
   );
   v_payload_hash := private.merchant_agent_payload_hash(v_payload);
-  v_canonical := 'merchant-agent-rpc-proof:v1'
-    || E'\n' || 'merchant_agent_phase1'
-    || E'\n' || 'gateway_reconcile_spend'
-    || E'\n' || v_merchant_id::text
-    || E'\n' || v_owner_id::text
-    || E'\n' || v_issued_at
-    || E'\n' || v_payload_hash;
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_reconcile_spend' || E'\n' || v_merchant_id::text || E'\n'
+    || v_owner_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   v_proof := jsonb_build_object(
-    'version', 'merchant-agent-rpc-proof:v1',
-    'scope', 'merchant_agent_phase1',
-    'action', 'gateway_reconcile_spend',
-    'merchant_id', v_merchant_id,
-    'user_id', v_owner_id,
-    'proof_id', v_proof_id,
-    'issued_at', v_issued_at,
-    'payload_hash', v_payload_hash,
-    'signature', v_sig
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_reconcile_spend', 'merchant_id', v_merchant_id,
+    'user_id', v_owner_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
   );
-  v_res := public.reconcile_merchant_agent_spend(v_merchant_id, v_res_id, 1500, false, v_proof);
-  IF (v_res->>'reconciled')::boolean IS NOT FALSE OR v_res->>'reason' <> 'actual_exceeds_reserved' THEN
-    RAISE EXCEPTION 'Expected actual_exceeds_reserved, got: %', v_res;
-  END IF;
+  BEGIN
+    PERFORM public.reconcile_merchant_agent_spend(v_merchant_id, v_res_id, 1500, false, v_proof);
+    RAISE EXCEPTION 'Expected actual_exceeds_reserved exception';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'actual_exceeds_reserved' THEN
+      RAISE EXCEPTION 'Expected actual_exceeds_reserved, got: %', SQLERRM;
+    END IF;
+  END;
 
-  -- Simulate expiry sweep then late reconciliation: must still charge 600 micros!
+  -- Late reconciliation after expiry sweep still charges 600 micros
   UPDATE private.merchant_agent_spend_reservations
   SET status = 'released', actual_micros = 0, reconciled_at = now()
   WHERE id = v_res_id;
@@ -160,30 +143,18 @@ BEGIN
   v_proof_id := gen_random_uuid();
   v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_payload := jsonb_build_object(
-    'actual_micros', 600,
-    'merchant_id', v_merchant_id,
-    'release', false,
-    'reservation_id', v_res_id
+    'actual_micros', 600, 'merchant_id', v_merchant_id, 'release', false, 'reservation_id', v_res_id
   );
   v_payload_hash := private.merchant_agent_payload_hash(v_payload);
-  v_canonical := 'merchant-agent-rpc-proof:v1'
-    || E'\n' || 'merchant_agent_phase1'
-    || E'\n' || 'gateway_reconcile_spend'
-    || E'\n' || v_merchant_id::text
-    || E'\n' || v_owner_id::text
-    || E'\n' || v_issued_at
-    || E'\n' || v_payload_hash;
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_reconcile_spend' || E'\n' || v_merchant_id::text || E'\n'
+    || v_owner_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   v_proof := jsonb_build_object(
-    'version', 'merchant-agent-rpc-proof:v1',
-    'scope', 'merchant_agent_phase1',
-    'action', 'gateway_reconcile_spend',
-    'merchant_id', v_merchant_id,
-    'user_id', v_owner_id,
-    'proof_id', v_proof_id,
-    'issued_at', v_issued_at,
-    'payload_hash', v_payload_hash,
-    'signature', v_sig
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_reconcile_spend', 'merchant_id', v_merchant_id,
+    'user_id', v_owner_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
   );
   v_res := public.reconcile_merchant_agent_spend(v_merchant_id, v_res_id, 600, false, v_proof);
   IF (v_res->>'late_reconciliation')::boolean IS NOT TRUE THEN
@@ -191,10 +162,10 @@ BEGIN
   END IF;
   SELECT monthly_spent_micros INTO v_spent FROM private.merchant_agent_spend_policies WHERE merchant_id = v_merchant_id;
   IF v_spent <> 600 THEN
-    RAISE EXCEPTION 'Expected monthly_spent_micros=600 after late reconciliation, got: %', v_spent;
+    RAISE EXCEPTION 'Expected monthly_spent_micros=600, got: %', v_spent;
   END IF;
 
-  -- 4. merchant_funded policy fails closed without BYOK and succeeds with byok_verified=true (reserved=0)
+  -- 4. merchant_funded returns byok_required without BYOK and reserves 0 with byok_verified=true
   UPDATE private.merchant_agent_spend_policies
   SET billing_policy = 'merchant_funded'
   WHERE merchant_id = v_merchant_id;
@@ -202,128 +173,142 @@ BEGIN
   v_proof_id := gen_random_uuid();
   v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_payload := jsonb_build_object(
-    'byok_verified', false,
-    'capability_id', 'proposePaymentReminder',
-    'checkpoint', 'capability',
-    'estimated_micros', 500,
-    'idempotency_key', 'idem-byok-fail',
-    'merchant_id', v_merchant_id
+    'byok_verified', false, 'capability_id', 'proposePaymentReminder',
+    'checkpoint', 'capability', 'estimated_micros', 500,
+    'idempotency_key', 'idem-byok-fail', 'merchant_id', v_merchant_id
   );
   v_payload_hash := private.merchant_agent_payload_hash(v_payload);
-  v_canonical := 'merchant-agent-rpc-proof:v1'
-    || E'\n' || 'merchant_agent_phase1'
-    || E'\n' || 'gateway_reserve_spend'
-    || E'\n' || v_merchant_id::text
-    || E'\n' || v_owner_id::text
-    || E'\n' || v_issued_at
-    || E'\n' || v_payload_hash;
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_reserve_spend' || E'\n' || v_merchant_id::text || E'\n'
+    || v_owner_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   v_proof := jsonb_build_object(
-    'version', 'merchant-agent-rpc-proof:v1',
-    'scope', 'merchant_agent_phase1',
-    'action', 'gateway_reserve_spend',
-    'merchant_id', v_merchant_id,
-    'user_id', v_owner_id,
-    'proof_id', v_proof_id,
-    'issued_at', v_issued_at,
-    'payload_hash', v_payload_hash,
-    'signature', v_sig
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_reserve_spend', 'merchant_id', v_merchant_id,
+    'user_id', v_owner_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
   );
   v_res := public.reserve_merchant_agent_spend(
     v_merchant_id, 'capability', 'proposePaymentReminder', 500, 'idem-byok-fail', false, v_proof
   );
-  IF (v_res->>'allowed')::boolean IS NOT FALSE OR v_res->>'reason' <> 'merchant_byok_required' THEN
-    RAISE EXCEPTION 'Expected merchant_byok_required, got: %', v_res;
+  IF (v_res->>'allowed')::boolean IS NOT FALSE OR v_res->>'reason' <> 'byok_required' THEN
+    RAISE EXCEPTION 'Expected byok_required, got: %', v_res;
   END IF;
 
-  -- 5. Stale executing lease auto-recovery + atomic finalize(consumed, outbox)
+  v_proof_id := gen_random_uuid();
+  v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_payload := jsonb_build_object(
+    'byok_verified', true, 'capability_id', 'proposePaymentReminder',
+    'checkpoint', 'capability', 'estimated_micros', 500,
+    'idempotency_key', 'idem-byok-ok', 'merchant_id', v_merchant_id
+  );
+  v_payload_hash := private.merchant_agent_payload_hash(v_payload);
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_reserve_spend' || E'\n' || v_merchant_id::text || E'\n'
+    || v_owner_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_proof := jsonb_build_object(
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_reserve_spend', 'merchant_id', v_merchant_id,
+    'user_id', v_owner_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
+  );
+  v_res := public.reserve_merchant_agent_spend(
+    v_merchant_id, 'capability', 'proposePaymentReminder', 500, 'idem-byok-ok', true, v_proof
+  );
+  IF (v_res->>'allowed')::boolean IS NOT TRUE OR (v_res->>'reserved_micros')::bigint <> 0 THEN
+    RAISE EXCEPTION 'Expected BYOK reservation of 0 micros, got: %', v_res;
+  END IF;
+
+  -- 5. Stale executing lease auto-recovery, fencing-token rejection of stale executor, and atomic finalize+outbox
   INSERT INTO private.merchant_agent_approvals (
     id, merchant_id, user_id, tool_name, capability_version,
     args_json, args_hash, expected_state_json, displayed_diff_json,
-    status, expires_at, executing_lease_expires_at
+    status, expires_at, executing_lease_expires_at, executing_lease_token
   ) VALUES (
     v_approval_id, v_merchant_id, v_owner_id, 'sendPaymentReminder', 1,
     '{"orderId":"ord-1"}'::jsonb, 'hash-ord-1', '{"status":"unpaid"}'::jsonb, '[]'::jsonb,
-    'executing', now() + interval '10 minutes', now() - interval '1 minute'
+    'executing', now() + interval '10 minutes', now() - interval '1 minute', v_stale_lease_token
   );
 
   v_proof_id := gen_random_uuid();
   v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_payload := jsonb_build_object(
-    'approval_id', v_approval_id,
-    'capability_id', 'proposePaymentReminder',
-    'expected_args_hash', 'hash-ord-1',
-    'expected_version', 1,
-    'merchant_id', v_merchant_id
+    'approval_id', v_approval_id, 'capability_id', 'proposePaymentReminder',
+    'expected_args_hash', 'hash-ord-1', 'expected_version', 1, 'merchant_id', v_merchant_id
   );
   v_payload_hash := private.merchant_agent_payload_hash(v_payload);
-  v_canonical := 'merchant-agent-rpc-proof:v1'
-    || E'\n' || 'merchant_agent_phase1'
-    || E'\n' || 'gateway_claim_approval'
-    || E'\n' || v_merchant_id::text
-    || E'\n' || v_owner_id::text
-    || E'\n' || v_issued_at
-    || E'\n' || v_payload_hash;
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_claim_approval' || E'\n' || v_merchant_id::text || E'\n'
+    || v_owner_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   v_proof := jsonb_build_object(
-    'version', 'merchant-agent-rpc-proof:v1',
-    'scope', 'merchant_agent_phase1',
-    'action', 'gateway_claim_approval',
-    'merchant_id', v_merchant_id,
-    'user_id', v_owner_id,
-    'proof_id', v_proof_id,
-    'issued_at', v_issued_at,
-    'payload_hash', v_payload_hash,
-    'signature', v_sig
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_claim_approval', 'merchant_id', v_merchant_id,
+    'user_id', v_owner_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
   );
   v_res := public.claim_merchant_agent_approval_for_gateway(
     v_merchant_id, v_approval_id, 'proposePaymentReminder', 1, 'hash-ord-1', v_proof
   );
-  IF (v_res->>'claimed')::boolean IS NOT TRUE THEN
-    RAISE EXCEPTION 'Expected stale executing lease recovery claim=true, got: %', v_res;
+  IF (v_res->>'claimed')::boolean IS NOT TRUE OR NULLIF(v_res->>'lease_token', '') IS NULL THEN
+    RAISE EXCEPTION 'Expected stale lease recovery claim=true with lease_token, got: %', v_res;
+  END IF;
+  v_lease_token := (v_res->>'lease_token')::uuid;
+
+  -- Stale executor with old lease token CANNOT finalize
+  v_proof_id := gen_random_uuid();
+  v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_payload := jsonb_build_object(
+    'approval_id', v_approval_id, 'lease_token', v_stale_lease_token,
+    'merchant_id', v_merchant_id, 'outbox', NULL, 'outcome', 'consumed'
+  );
+  v_payload_hash := private.merchant_agent_payload_hash(v_payload);
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_finalize_approval' || E'\n' || v_merchant_id::text || E'\n'
+    || v_owner_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_proof := jsonb_build_object(
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_finalize_approval', 'merchant_id', v_merchant_id,
+    'user_id', v_owner_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
+  );
+  v_res := public.finalize_merchant_agent_approval_for_gateway(
+    v_merchant_id, v_approval_id, 'consumed', v_stale_lease_token, NULL, v_proof
+  );
+  IF (v_res->>'finalized')::boolean IS NOT FALSE THEN
+    RAISE EXCEPTION 'Stale lease token must be rejected on finalize, got: %', v_res;
   END IF;
 
-  -- Atomic finalize(consumed) + outbox emission
+  -- Active executor with fresh lease token atomically finalizes consumed + outbox
   v_proof_id := gen_random_uuid();
   v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
   v_payload := jsonb_build_object(
     'approval_id', v_approval_id,
+    'lease_token', v_lease_token,
     'merchant_id', v_merchant_id,
     'outbox', jsonb_build_object(
-      'aggregate_id', 'ord-1',
-      'aggregate_type', 'order',
-      'branch_id', NULL,
-      'capability_id', 'proposePaymentReminder',
-      'capability_version', 1,
-      'event_type', 'merchant_agent.approval.proposed',
-      'event_version', 1,
-      'payload', '{"orderId":"ord-1"}'::jsonb,
-      'surface', 'admin_assistant'
+      'aggregate_id', 'ord-1', 'aggregate_type', 'order', 'branch_id', NULL,
+      'capability_id', 'proposePaymentReminder', 'capability_version', 1,
+      'event_type', 'merchant_agent.approval.proposed', 'event_version', 1,
+      'payload', '{"orderId":"ord-1"}'::jsonb, 'surface', 'admin_assistant'
     ),
     'outcome', 'consumed'
   );
   v_payload_hash := private.merchant_agent_payload_hash(v_payload);
-  v_canonical := 'merchant-agent-rpc-proof:v1'
-    || E'\n' || 'merchant_agent_phase1'
-    || E'\n' || 'gateway_finalize_approval'
-    || E'\n' || v_merchant_id::text
-    || E'\n' || v_owner_id::text
-    || E'\n' || v_issued_at
-    || E'\n' || v_payload_hash;
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_finalize_approval' || E'\n' || v_merchant_id::text || E'\n'
+    || v_owner_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
   v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
   v_proof := jsonb_build_object(
-    'version', 'merchant-agent-rpc-proof:v1',
-    'scope', 'merchant_agent_phase1',
-    'action', 'gateway_finalize_approval',
-    'merchant_id', v_merchant_id,
-    'user_id', v_owner_id,
-    'proof_id', v_proof_id,
-    'issued_at', v_issued_at,
-    'payload_hash', v_payload_hash,
-    'signature', v_sig
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_finalize_approval', 'merchant_id', v_merchant_id,
+    'user_id', v_owner_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
   );
   v_res := public.finalize_merchant_agent_approval_for_gateway(
-    v_merchant_id, v_approval_id, 'consumed', v_payload->'outbox', v_proof
+    v_merchant_id, v_approval_id, 'consumed', v_lease_token, v_payload->'outbox', v_proof
   );
   IF (v_res->>'finalized')::boolean IS NOT TRUE THEN
     RAISE EXCEPTION 'Expected atomic finalize=true, got: %', v_res;
@@ -331,16 +316,15 @@ BEGIN
 
   SELECT COUNT(*) INTO v_outbox_count
   FROM private.merchant_agent_domain_outbox
-  WHERE merchant_id = v_merchant_id
-    AND aggregate_id = 'ord-1'
+  WHERE merchant_id = v_merchant_id AND aggregate_id = 'ord-1'
     AND event_type = 'merchant_agent.approval.proposed';
   IF v_outbox_count <> 1 THEN
     RAISE EXCEPTION 'Expected 1 outbox row, got: %', v_outbox_count;
   END IF;
 
-  -- 6. Cross-user approval isolation: other user cannot claim owner's approval
+  -- 6. Cross-user approval isolation raises insufficient_privilege
   UPDATE private.merchant_agent_approvals
-  SET status = 'pending', executing_lease_expires_at = NULL
+  SET status = 'pending', executing_lease_expires_at = NULL, executing_lease_token = NULL
   WHERE id = v_approval_id;
 
   PERFORM pg_catalog.set_config(
@@ -352,9 +336,9 @@ BEGIN
     PERFORM public.claim_merchant_agent_approval_for_gateway(
       v_merchant_id, v_approval_id, 'proposePaymentReminder', 1, 'hash-ord-1', v_proof
     );
-    RAISE EXCEPTION 'Expected forbidden/invalid_server_proof for cross-user claim';
+    RAISE EXCEPTION 'Expected insufficient_privilege for cross-user claim';
   EXCEPTION WHEN OTHERS THEN
-    IF SQLERRM NOT IN ('forbidden', 'invalid_server_proof') THEN
+    IF SQLERRM <> 'insufficient_privilege' THEN
       RAISE EXCEPTION 'Unexpected error for cross-user claim: %', SQLERRM;
     END IF;
   END;

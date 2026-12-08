@@ -7,7 +7,8 @@
 --    invalidate unexecuted approvals and require reapproval.
 ALTER TABLE private.merchant_agent_approvals
   ADD COLUMN IF NOT EXISTS capability_version integer NOT NULL DEFAULT 1,
-  ADD COLUMN IF NOT EXISTS executing_lease_expires_at timestamptz;
+  ADD COLUMN IF NOT EXISTS executing_lease_expires_at timestamptz,
+  ADD COLUMN IF NOT EXISTS executing_lease_token uuid;
 
 -- 2. Per-merchant AI billing & atomic spend policy
 CREATE TABLE IF NOT EXISTS private.merchant_agent_spend_policies (
@@ -61,7 +62,7 @@ CREATE POLICY merchant_agent_spend_reservations_deny_all
 CREATE INDEX IF NOT EXISTS idx_merchant_agent_spend_res_merchant_status
   ON private.merchant_agent_spend_reservations (merchant_id, status, expires_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_merchant_agent_spend_res_idem
-  ON private.merchant_agent_spend_reservations (merchant_id, user_id, checkpoint, idempotency_key)
+  ON private.merchant_agent_spend_reservations (merchant_id, user_id, checkpoint, COALESCE(capability_id, ''), idempotency_key)
   WHERE idempotency_key IS NOT NULL AND status <> 'released';
 
 -- 4. Foundational Transactional Domain Event Outbox
@@ -326,6 +327,7 @@ BEGIN
     WHERE r.merchant_id = p_merchant_id
       AND r.user_id = v_actor
       AND r.checkpoint = p_checkpoint
+      AND COALESCE(r.capability_id, '') = COALESCE(p_capability_id, '')
       AND r.idempotency_key = p_idempotency_key
       AND r.status <> 'released'
     LIMIT 1;
@@ -427,6 +429,9 @@ BEGIN
   END IF;
   IF NOT private.is_merchant_agent_pilot_enabled(p_merchant_id) THEN
     RAISE EXCEPTION 'merchant_agent_pilot_disabled' USING ERRCODE = '42501';
+  END IF;
+  IF NOT private.is_merchant_agent_actor_authorized(v_actor, p_merchant_id) THEN
+    RAISE EXCEPTION 'insufficient_privilege' USING ERRCODE = '42501';
   END IF;
 
   v_proof_hash := private.merchant_agent_payload_hash(
@@ -638,6 +643,7 @@ DECLARE
   v_row private.merchant_agent_approvals%ROWTYPE;
   v_expected_tool text;
   v_proof_hash text;
+  v_lease_token uuid;
 BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
@@ -716,15 +722,18 @@ BEGIN
     RETURN pg_catalog.jsonb_build_object('claimed', false, 'reason', 'expired');
   END IF;
 
+  v_lease_token := gen_random_uuid();
   UPDATE private.merchant_agent_approvals
   SET status = 'executing',
       executing_lease_expires_at = pg_catalog.clock_timestamp() + interval '5 minutes',
+      executing_lease_token = v_lease_token,
       updated_at = pg_catalog.now()
   WHERE id = v_row.id;
 
   RETURN pg_catalog.jsonb_build_object(
     'claimed', true,
     'approval_id', v_row.id,
+    'lease_token', v_lease_token,
     'capability_version', v_row.capability_version,
     'args_json', v_row.args_json,
     'args_hash', v_row.args_hash,
@@ -738,12 +747,13 @@ REVOKE ALL ON FUNCTION public.claim_merchant_agent_approval_for_gateway(uuid, uu
 GRANT EXECUTE ON FUNCTION public.claim_merchant_agent_approval_for_gateway(uuid, uuid, text, integer, text, jsonb)
   TO authenticated;
 
--- 9. RPC: Atomically finalize claimed approval (`executing` -> `pending` | `consumed` | `failed`)
---    and optionally emit its declared outbox event inside the same transaction.
+-- 9. RPC: Atomically finalize claimed approval (`executing` -> `pending` | `consumed` | `failed` | `delivery_uncertain`)
+--    requiring the active fencing `p_lease_token` and optionally emitting its declared outbox event.
 CREATE OR REPLACE FUNCTION public.finalize_merchant_agent_approval_for_gateway(
   p_merchant_id uuid,
   p_approval_id uuid,
   p_outcome text,
+  p_lease_token uuid DEFAULT NULL,
   p_outbox jsonb DEFAULT NULL,
   p_server_proof jsonb DEFAULT NULL
 ) RETURNS jsonb
@@ -762,7 +772,10 @@ BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
   END IF;
-  IF p_merchant_id IS NULL OR p_approval_id IS NULL OR p_outcome NOT IN ('pending', 'consumed', 'failed') THEN
+  IF p_merchant_id IS NULL
+     OR p_approval_id IS NULL
+     OR p_lease_token IS NULL
+     OR p_outcome NOT IN ('pending', 'consumed', 'failed', 'delivery_uncertain') THEN
     RAISE EXCEPTION 'invalid_arguments' USING ERRCODE = '22023';
   END IF;
   IF NOT private.is_merchant_agent_pilot_enabled(p_merchant_id) THEN
@@ -775,6 +788,7 @@ BEGIN
   v_proof_hash := private.merchant_agent_payload_hash(
     pg_catalog.jsonb_build_object(
       'approval_id', p_approval_id,
+      'lease_token', p_lease_token,
       'merchant_id', p_merchant_id,
       'outbox', p_outbox,
       'outcome', p_outcome
@@ -793,16 +807,18 @@ BEGIN
   UPDATE private.merchant_agent_approvals
   SET status = p_outcome,
       executing_lease_expires_at = NULL,
+      executing_lease_token = NULL,
       consumed_at = CASE WHEN p_outcome = 'consumed' THEN pg_catalog.now() ELSE consumed_at END,
       updated_at = pg_catalog.now()
   WHERE id = p_approval_id
     AND merchant_id = p_merchant_id
     AND user_id = v_actor
-    AND status = 'executing';
+    AND status = 'executing'
+    AND executing_lease_token = p_lease_token;
 
   GET DIAGNOSTICS v_updated = ROW_COUNT;
   IF v_updated = 0 THEN
-    RETURN pg_catalog.jsonb_build_object('finalized', false);
+    RETURN pg_catalog.jsonb_build_object('finalized', false, 'reason', 'lease_token_mismatch_or_not_executing');
   END IF;
 
   IF p_outcome = 'consumed' AND p_outbox IS NOT NULL THEN
@@ -849,8 +865,8 @@ BEGIN
   RETURN pg_catalog.jsonb_build_object('finalized', true);
 END;
 $$;
-ALTER FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, jsonb, jsonb) OWNER TO postgres;
-REVOKE ALL ON FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, jsonb, jsonb)
+ALTER FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, uuid, jsonb, jsonb) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, uuid, jsonb, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, jsonb, jsonb)
+GRANT EXECUTE ON FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, uuid, jsonb, jsonb)
   TO authenticated;

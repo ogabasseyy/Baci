@@ -1,4 +1,5 @@
 import {
+  type CapabilitySurface,
   type DomainOutboxEvent,
   domainOutboxEventSchema,
 } from '@baci/shared/contracts';
@@ -9,6 +10,56 @@ export interface OutboxEmitResult {
   emitted: boolean;
   eventId?: string;
   error?: string;
+}
+
+export type OutboxBuildResult =
+  | { ok: true; payload: DomainOutboxEvent }
+  | { ok: false; reason: string };
+
+/**
+ * Safely constructs and schema-validates a domain outbox event from a
+ * capability execution result without letting resolver exceptions escape.
+ */
+export function buildValidatedOutboxPayload<TResult>(params: {
+  eventType: string;
+  aggregateType: string;
+  resolveAggregateId: (result: TResult) => string;
+  resolvePayload: (result: TResult) => Record<string, unknown>;
+  capabilityId: string;
+  capabilityVersion: number;
+  surface: CapabilitySurface;
+  branchId?: string | null;
+  result: TResult;
+}): OutboxBuildResult {
+  try {
+    const candidate = {
+      eventType: params.eventType,
+      eventVersion: 1,
+      aggregateType: params.aggregateType,
+      aggregateId: params.resolveAggregateId(params.result),
+      capabilityId: params.capabilityId,
+      capabilityVersion: params.capabilityVersion,
+      surface: params.surface,
+      branchId: params.branchId ?? null,
+      payload: params.resolvePayload(params.result),
+    };
+    const parsed = domainOutboxEventSchema.safeParse(candidate);
+    if (!parsed.success) {
+      return { ok: false, reason: 'schema_validation_failed' };
+    }
+    return {
+      ok: true,
+      payload: {
+        ...parsed.data,
+        branchId: parsed.data.branchId ?? null,
+      },
+    };
+  } catch (err) {
+    return {
+      ok: false,
+      reason: err instanceof Error ? err.message : 'resolver_threw',
+    };
+  }
 }
 
 /**

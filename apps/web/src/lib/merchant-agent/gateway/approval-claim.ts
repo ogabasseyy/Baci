@@ -7,6 +7,7 @@ import { signMerchantAgentServerProof } from '../server-proof';
 
 export interface ClaimedGatewayApproval {
   approvalId: string;
+  leaseToken: string;
   capabilityVersion: number;
   args: Record<string, unknown>;
   argsHash: string;
@@ -74,6 +75,7 @@ export async function claimGatewayApproval(
     claimed?: boolean;
     reason?: string;
     approval_id?: string;
+    lease_token?: string;
     capability_version?: number;
     args_json?: Record<string, unknown>;
     args_hash?: string;
@@ -81,10 +83,18 @@ export async function claimGatewayApproval(
   };
 
   if (row.claimed === true) {
+    if (!row.lease_token) {
+      return {
+        claimed: false,
+        code: 'APPROVAL_VERIFICATION_FAILED',
+        message: 'Approval claim succeeded without a fencing lease token.',
+      };
+    }
     return {
       claimed: true,
       approval: {
         approvalId: row.approval_id ?? approvalId,
+        leaseToken: row.lease_token,
         capabilityVersion: row.capability_version ?? capability.version,
         args: row.args_json ?? {},
         argsHash: row.args_hash ?? '',
@@ -121,7 +131,8 @@ export async function claimGatewayApproval(
 export async function finalizeGatewayApproval(
   ctx: MerchantAgentAuthContext,
   approvalId: string,
-  outcome: 'pending' | 'consumed' | 'failed',
+  leaseToken: string,
+  outcome: 'pending' | 'consumed' | 'failed' | 'delivery_uncertain',
   outboxEvent?: DomainOutboxEvent
 ): Promise<boolean> {
   const outboxPayload = outboxEvent
@@ -144,6 +155,7 @@ export async function finalizeGatewayApproval(
     userId: ctx.userId,
     payload: {
       approval_id: approvalId,
+      lease_token: leaseToken,
       merchant_id: ctx.merchantId,
       outbox: outboxPayload,
       outcome,
@@ -156,6 +168,7 @@ export async function finalizeGatewayApproval(
       p_merchant_id: ctx.merchantId,
       p_approval_id: approvalId,
       p_outcome: outcome,
+      p_lease_token: leaseToken,
       p_outbox: outboxPayload,
       p_server_proof: serverProof,
     }

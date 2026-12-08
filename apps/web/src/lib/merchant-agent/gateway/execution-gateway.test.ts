@@ -132,7 +132,10 @@ describe('executeCapability (Universal Execution Gateway)', () => {
   it('releases spend and finalizes claimed approval as failed when execution throws', async () => {
     const rpc = vi
       .fn()
-      .mockResolvedValueOnce({ data: { claimed: true }, error: null })
+      .mockResolvedValueOnce({
+        data: { claimed: true, lease_token: 'lease-tok-fail' },
+        error: null,
+      })
       .mockResolvedValueOnce({
         data: {
           allowed: true,
@@ -195,6 +198,26 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     });
 
     expect(result).toMatchObject({ ok: false, code: 'EMERGENCY_KILL_SWITCH' });
+    expect(execute).not.toHaveBeenCalled();
+
+    // Zero-cost read capabilities must also respect emergency_disabled kill-switch
+    const rpcReadKill = vi.fn().mockResolvedValueOnce({
+      data: {
+        allowed: false,
+        billing_policy: 'baci_funded',
+        reason: 'emergency_disabled',
+      },
+      error: null,
+    });
+    const readKill = await executeCapability(makeCtx(rpcReadKill), {
+      capabilityId: 'listOrders',
+      surface: 'admin_assistant',
+      execute,
+    });
+    expect(readKill).toMatchObject({
+      ok: false,
+      code: 'EMERGENCY_KILL_SWITCH',
+    });
     expect(execute).not.toHaveBeenCalled();
   });
 
@@ -268,8 +291,21 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('reports outboxEmitted:false for read capabilities with no declared events and when post-commit emission fails', async () => {
-    const readRes = await executeCapability(makeCtx(vi.fn()), {
+  it('reports outboxEmitted:false for read capabilities with no declared events and handles post-commit resolver/emission failures safely', async () => {
+    const rpcRead = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          allowed: true,
+          reservation_id: 'res-read-1',
+          billing_policy: 'baci_funded',
+          reserved_micros: 0,
+          remaining_micros: 5_000_000,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { reconciled: true }, error: null });
+    const readRes = await executeCapability(makeCtx(rpcRead), {
       capabilityId: 'listOrders',
       surface: 'admin_assistant',
       execute: async () => ({ orders: [] }),
@@ -279,6 +315,62 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       outboxEmitted: false,
       spendReconciled: true,
     });
+
+    // Throwing resolveAggregateId after side effect commits: reconciles spend, marks delivery_uncertain (not failed), returns POST_COMMIT_FINALIZATION_FAILED
+    const rpcResolverThrow = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-res-throw',
+          lease_token: 'lease-res-throw',
+          capability_version: 1,
+          args_json: {},
+          args_hash: 'h-rt',
+          expected_state_json: {},
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          allowed: true,
+          reservation_id: 'res-rt',
+          billing_policy: 'baci_funded',
+          reserved_micros: 1000,
+          remaining_micros: 4_999_000,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { reconciled: true }, error: null })
+      .mockResolvedValueOnce({ data: { finalized: true }, error: null });
+
+    const throwRes = await executeCapability(makeCtx(rpcResolverThrow), {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      approvalId: 'ap-res-throw',
+      approvedCapabilityVersion: 1,
+      outboxEvent: {
+        eventType: 'merchant_agent.approval.proposed',
+        aggregateType: 'order',
+        resolveAggregateId: () => {
+          throw new Error('aggregate_id_resolver_boom');
+        },
+        resolvePayload: () => ({}),
+      },
+      execute: async () => ({ approvalId: 'ap-res-throw' }),
+    });
+    expect(throwRes).toMatchObject({
+      ok: false,
+      code: 'POST_COMMIT_FINALIZATION_FAILED',
+    });
+    expect(rpcResolverThrow).toHaveBeenNthCalledWith(
+      4,
+      'finalize_merchant_agent_approval_for_gateway',
+      expect.objectContaining({
+        p_outcome: 'delivery_uncertain',
+        p_lease_token: 'lease-res-throw',
+      })
+    );
 
     const rpcFail = vi
       .fn()
@@ -316,6 +408,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
         data: {
           claimed: true,
           approval_id: 'ap-retry',
+          lease_token: 'lease-retry',
           capability_version: 1,
           args_json: { orderId: 'ord-1' },
           args_hash: 'h-1',
@@ -350,6 +443,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
         data: {
           claimed: true,
           approval_id: 'ap-byok',
+          lease_token: 'lease-byok',
           capability_version: 1,
           args_json: { orderId: 'ord-byok' },
           args_hash: 'h-byok',

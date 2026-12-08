@@ -48,6 +48,7 @@ describe('approval-claim', () => {
         data: {
           claimed: true,
           approval_id: 'ap-1',
+          lease_token: 'lease-tok-1',
           capability_version: 1,
           args_json: { orderId: 'ord-1' },
           args_hash: 'hash-abc',
@@ -74,6 +75,7 @@ describe('approval-claim', () => {
       claimed: true,
       approval: {
         approvalId: 'ap-1',
+        leaseToken: 'lease-tok-1',
         capabilityVersion: 1,
         args: { orderId: 'ord-1' },
         argsHash: 'hash-abc',
@@ -111,10 +113,20 @@ describe('approval-claim', () => {
       .mockResolvedValueOnce({ data: { finalized: false }, error: null });
 
     expect(
-      await finalizeGatewayApproval(makeCtx(rpc), 'ap-1', 'consumed')
+      await finalizeGatewayApproval(
+        makeCtx(rpc),
+        'ap-1',
+        'lease-tok-1',
+        'consumed'
+      )
     ).toBe(true);
     expect(
-      await finalizeGatewayApproval(makeCtx(rpc), 'ap-missing', 'failed')
+      await finalizeGatewayApproval(
+        makeCtx(rpc),
+        'ap-missing',
+        'lease-tok-stale',
+        'failed'
+      )
     ).toBe(false);
   });
 });

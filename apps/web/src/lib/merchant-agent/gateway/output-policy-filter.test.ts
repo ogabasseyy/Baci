@@ -18,9 +18,19 @@ describe('applyOutputExposurePolicy', () => {
     deliveryNote:
       'Call +234 809 555 1234 or email ada.obi@store.ng on arrival.',
     shippingAddress: { street: '12 Allen Ave', city: 'Lagos' },
+    recipientName: 'Chidi Eze',
+    buyerName: 'Tunde Balogun',
+    msisdn: '+2348023456789',
+    customer: { name: 'Ada Obi', tel: '08012345678', id: 'cust-1' },
+    contact: { value: 'Ada Private', label: 'VIP' },
     items: [
       { sku: 'IP16', qty: 1 },
       { sku: 'CASE', qty: 2 },
+    ],
+    orders: [
+      { id: 'ord-1', total: 50_000 },
+      { id: 'ord-2', total: 25_000 },
+      { id: 'ord-3', total: 10_000 },
     ],
   };
 
@@ -41,6 +51,18 @@ describe('applyOutputExposurePolicy', () => {
     expect(redacted.dateOfBirth).toBe('[REDACTED]');
     expect(redacted.nationalId).toBe('[REDACTED]');
     expect(redacted.shippingAddress).toBe('[REDACTED]');
+    expect(redacted.recipientName).toBe('[REDACTED]');
+    expect(redacted.buyerName).toBe('[REDACTED]');
+    expect(redacted.msisdn).toBe('[REDACTED]');
+    expect(redacted.customer).toEqual({
+      name: '[REDACTED]',
+      tel: '[REDACTED]',
+      id: 'cust-1',
+    });
+    expect(redacted.contact).toEqual({
+      value: '[REDACTED]',
+      label: '[REDACTED]',
+    });
     expect(redacted.deliveryNote).not.toContain('ada.obi@store.ng');
     expect(redacted.deliveryNote).not.toContain('809 555 1234');
     expect(redacted.deliveryNote).toContain('[REDACTED_EMAIL]');
@@ -56,6 +78,7 @@ describe('applyOutputExposurePolicy', () => {
     expect(summary.customerEmail).toBe('[REDACTED]');
     expect(summary.creditCardNumber).toBe('[REDACTED]');
     expect(summary.items).toEqual({ count: 2 });
+    expect(summary.orders).toEqual({ count: 3 });
     expect(summary.total).toBe(50_000);
   });
 

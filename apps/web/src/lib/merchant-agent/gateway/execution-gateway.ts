@@ -1,4 +1,4 @@
-import { domainOutboxEventSchema } from '@baci/shared/contracts';
+import type { DomainOutboxEvent } from '@baci/shared/contracts';
 import { z } from 'zod';
 import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
@@ -13,7 +13,10 @@ import type {
   GatewayExecutionRequest,
   GatewayExecutionResult,
 } from './execution-gateway-types';
-import { emitMerchantAgentOutboxEvent } from './outbox-emitter';
+import {
+  buildValidatedOutboxPayload,
+  emitMerchantAgentOutboxEvent,
+} from './outbox-emitter';
 import { applyOutputExposurePolicy } from './output-policy-filter';
 import { evaluateCapabilityPolicy } from './policy-evaluator';
 import {
@@ -28,6 +31,27 @@ export type {
 };
 
 const uuidSchema = z.string().uuid();
+
+async function finalizeApprovalWithWarning(
+  ctx: MerchantAgentAuthContext,
+  approval: ClaimedGatewayApproval | undefined,
+  outcome: 'pending' | 'failed' | 'delivery_uncertain'
+): Promise<void> {
+  if (!approval) return;
+  const ok = await finalizeGatewayApproval(
+    ctx,
+    approval.approvalId,
+    approval.leaseToken,
+    outcome
+  );
+  if (!ok) {
+    logger.warn({
+      message: `Failed to mark claimed approval as ${outcome}`,
+      merchantId: ctx.merchantId,
+      approvalId: approval.approvalId,
+    });
+  }
+}
 
 /** Universal Capability Execution Gateway (post-commit outbox + atomic approval finalization). */
 export async function executeCapability<TResult>(
@@ -118,34 +142,20 @@ export async function executeCapability<TResult>(
 
   const isMutatingOrProposal =
     descriptor.effect === 'propose' || descriptor.effect === 'execute';
-  let reservationId = 'zero-cost';
-  let reservedMicros = 0;
-  if (descriptor.estimatedCostMicros > 0 || isMutatingOrProposal) {
-    const spend = await reserveMerchantAgentSpend(ctx, {
-      checkpoint: 'capability',
-      capabilityId: descriptor.id,
-      estimatedCostMicros: descriptor.estimatedCostMicros,
-      idempotencyKey: trimmedIdemKey,
-      alwaysEnforcePolicy: isMutatingOrProposal,
-      byokVerified: request.byokVerified,
-    });
-    if (!spend.allowed) {
-      if (
-        claimedApprovalId &&
-        !(await finalizeGatewayApproval(ctx, claimedApprovalId, 'pending'))
-      ) {
-        logger.warn({
-          message:
-            'Failed to release claimed approval to pending; 5-minute lease will auto-recover',
-          merchantId: ctx.merchantId,
-          approvalId: claimedApprovalId,
-        });
-      }
-      return { ok: false, code: spend.code, message: spend.message };
-    }
-    reservationId = spend.reservationId;
-    reservedMicros = spend.reservedMicros;
+  // Enforce spend policy and emergency kill-switch on every gateway call (including reads/drafts).
+  const spend = await reserveMerchantAgentSpend(ctx, {
+    checkpoint: 'capability',
+    capabilityId: descriptor.id,
+    estimatedCostMicros: descriptor.estimatedCostMicros,
+    idempotencyKey: trimmedIdemKey,
+    alwaysEnforcePolicy: true,
+    byokVerified: request.byokVerified,
+  });
+  if (!spend.allowed) {
+    await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');
+    return { ok: false, code: spend.code, message: spend.message };
   }
+  const { reservationId, reservedMicros } = spend;
 
   if (isMutatingOrProposal) {
     request.onSideEffectStarted?.();
@@ -158,17 +168,7 @@ export async function executeCapability<TResult>(
       outputPolicy: decision.policy.outputPolicy,
     });
   } catch (err) {
-    if (
-      claimedApprovalId &&
-      !(await finalizeGatewayApproval(ctx, claimedApprovalId, 'failed'))
-    ) {
-      logger.warn({
-        message:
-          'Failed to mark claimed approval as failed; 5-minute lease will auto-recover',
-        merchantId: ctx.merchantId,
-        approvalId: claimedApprovalId,
-      });
-    }
+    await finalizeApprovalWithWarning(ctx, claimedApproval, 'failed');
     if (reservationId !== 'zero-cost') {
       const released = await reconcileMerchantAgentSpend(ctx, {
         reservationId,
@@ -210,45 +210,47 @@ export async function executeCapability<TResult>(
     }
   }
 
-  const rawOutboxPayload = request.outboxEvent
-    ? {
-        eventType: request.outboxEvent.eventType,
-        eventVersion: 1,
-        aggregateType: request.outboxEvent.aggregateType,
-        aggregateId: request.outboxEvent.resolveAggregateId(data),
+  let outboxPayload: DomainOutboxEvent | undefined;
+  if (request.outboxEvent) {
+    const built = buildValidatedOutboxPayload({
+      eventType: request.outboxEvent.eventType,
+      aggregateType: request.outboxEvent.aggregateType,
+      resolveAggregateId: request.outboxEvent.resolveAggregateId,
+      resolvePayload: request.outboxEvent.resolvePayload,
+      capabilityId: descriptor.id,
+      capabilityVersion: descriptor.version,
+      surface: request.surface,
+      branchId: request.branchId,
+      result: data,
+    });
+    if (!built.ok) {
+      logger.error({
+        message: 'Post-commit outbox payload construction/validation failed',
+        merchantId: ctx.merchantId,
         capabilityId: descriptor.id,
-        capabilityVersion: descriptor.version,
-        surface: request.surface,
-        branchId: request.branchId ?? null,
-        payload: request.outboxEvent.resolvePayload(data),
-      }
-    : undefined;
-
-  let outboxPayload = rawOutboxPayload;
-  if (rawOutboxPayload) {
-    const validatedOutbox = domainOutboxEventSchema.safeParse(rawOutboxPayload);
-    if (!validatedOutbox.success) {
-      if (claimedApprovalId) {
-        await finalizeGatewayApproval(ctx, claimedApprovalId, 'failed');
-      }
+        reason: built.reason,
+      });
+      await finalizeApprovalWithWarning(
+        ctx,
+        claimedApproval,
+        'delivery_uncertain'
+      );
       return {
         ok: false,
-        code: 'INVALID_OUTBOX_PAYLOAD',
-        message: 'Constructed domain outbox payload failed schema validation.',
+        code: 'POST_COMMIT_FINALIZATION_FAILED',
+        message:
+          'Execution completed but outbox payload construction failed. Verify state before retrying.',
       };
     }
-    outboxPayload = {
-      ...validatedOutbox.data,
-      branchId: validatedOutbox.data.branchId ?? null,
-    };
+    outboxPayload = built.payload;
   }
 
   let outboxEmitted = false;
-  if (claimedApprovalId) {
-    // Atomic RPC: inserts outbox row (if declared) and marks approval `consumed` together.
+  if (claimedApproval) {
     const finalized = await finalizeGatewayApproval(
       ctx,
-      claimedApprovalId,
+      claimedApproval.approvalId,
+      claimedApproval.leaseToken,
       'consumed',
       outboxPayload
     );
@@ -257,7 +259,7 @@ export async function executeCapability<TResult>(
         message: 'Atomic approval consumption + outbox emission failed',
         merchantId: ctx.merchantId,
         capabilityId: descriptor.id,
-        approvalId: claimedApprovalId,
+        approvalId: claimedApproval.approvalId,
       });
       return {
         ok: false,

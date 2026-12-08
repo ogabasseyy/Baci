@@ -311,6 +311,29 @@ describe('buildLlmsText()', () => {
     expect(wwwBody).toContain('https://acmefashion.example:8443/sitemap.xml');
   });
 
+  it('preserves http protocol and port for *.localhost tenant hosts in createLlmsResponse', async () => {
+    mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce({
+      ...acmeMerchant,
+      business_name: 'Ogabassey',
+      slug: 'ogabassey',
+      template_id: 'ogabassey',
+      custom_domain: 'ogabassey.com',
+    });
+
+    const response = await createLlmsResponse(
+      new Request('http://ogabassey.localhost:3000/llms.txt', {
+        headers: { host: 'ogabassey.localhost:3000' },
+      }),
+      false
+    );
+    const body = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(body).toContain('# Ogabassey');
+    expect(body).toContain('http://ogabassey.localhost:3000/sitemap.xml');
+    expect(body).not.toContain('https://ogabassey.localhost:3000');
+  });
+
   it('retains public CDN caching for platform-admin llms.txt on usebaci.com', async () => {
     const response = await createLlmsResponse(
       new Request('https://usebaci.com/llms.txt', {

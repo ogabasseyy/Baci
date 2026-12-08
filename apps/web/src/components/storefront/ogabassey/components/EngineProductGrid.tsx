@@ -22,6 +22,7 @@ import { useV2Saved } from '../providers/v2-saved-context';
 import type { Product } from '../types';
 import { ProductGridAdBreak } from './product-grid-ad-break';
 import { useDeferredActivation } from './deferred-shell-feature';
+import { EngineProductGridEmptyState } from './EngineProductGridEmptyState';
 import type { Particle } from './FloatingParticles';
 import { ProductGridItem } from './ProductGridItem';
 
@@ -433,19 +434,11 @@ export const EngineProductGrid: React.FC<EngineProductGridProps> = ({
         </div>
 
         {filteredProducts.length === 0 ? (
-          <div className="text-center py-20 bg-gray-50 rounded-2xl border border-gray-100">
-            <p className="text-gray-700 font-semibold text-lg">
-              {emptyHeading?.trim() ||
-                "We didn't find items matching those filters."}
-            </p>
-            <p className="mt-2 text-sm text-gray-500">
-              {emptyBody?.trim() ||
-                'Try clearing a filter or broadening your price range to see more options.'}
-            </p>
-            <button onClick={handleResetFilters} className="mt-4 text-red-600 font-semibold hover:underline" type="button">
-              Reset Filters
-            </button>
-          </div>
+          <EngineProductGridEmptyState
+            heading={emptyHeading}
+            body={emptyBody}
+            onResetFilters={handleResetFilters}
+          />
         ) : (
           <div
             className={viewMode === 'grid'

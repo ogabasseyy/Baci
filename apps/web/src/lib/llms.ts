@@ -107,10 +107,11 @@ export async function createLlmsResponse(
   // resolveStorefrontAgentMerchant and /api/llm/[...segments].
   const effectiveHostname =
     getAgentRequestHostname(request) || url.hostname.toLowerCase();
-  const protocol =
-    effectiveHostname === 'localhost' || effectiveHostname === '127.0.0.1'
-      ? url.protocol
-      : 'https:';
+  const isLocalhostHost =
+    effectiveHostname === 'localhost' ||
+    effectiveHostname === '127.0.0.1' ||
+    effectiveHostname.endsWith('.localhost');
+  const protocol = isLocalhostHost ? url.protocol : 'https:';
   const validPort = getAgentRequestPort(request);
   const effectiveOrigin = validPort
     ? `${protocol}//${effectiveHostname}:${validPort}`

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import type { StorefrontMerchantSnapshotRow } from '@/types/storefront-database';
 import { normalizeResolvedStorefrontCachedMerchantRow } from './normalize-storefront-cached-merchant-row';
-import type { StorefrontMerchantSnapshotRow } from './storefront-merchant-snapshot';
 
 function makeSnapshotRow(
   overrides: Partial<StorefrontMerchantSnapshotRow> = {}

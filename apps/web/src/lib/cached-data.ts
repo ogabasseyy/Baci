@@ -80,10 +80,7 @@ import {
   isValidMerchantIdentifier,
 } from '@/lib/validation';
 import type { MerchantAboutPage } from '@/types/about-page';
-import type {
-  StorefrontDatabase,
-  StorefrontMerchantSnapshotRow,
-} from '@/types/storefront-database';
+import type { StorefrontDatabase } from '@/types/storefront-database';
 import type { MerchantTrustProfileDraft } from '../../../../packages/shared/src/contracts/merchant-trust-profile';
 import { sanitizePublicProduct } from './public-fulfillment-sanitizer';
 

@@ -1,12 +1,14 @@
 import { normalizeStorefrontBrandSettings } from '@baci/shared/lib/storefront-brand-settings';
-import type { CachedMerchant } from '@/lib/cached-data';
-import type { MerchantFeatureSettings } from '@/lib/merchant-feature-settings';
+import type {
+  CachedMerchant,
+  MerchantFeatureSettings,
+} from '@/lib/cached-data';
 import { merchantFeatureSettingsDefaults } from '@/lib/merchant-feature-settings-defaults';
 import {
   normalizeCachedMerchantEntity,
   redactUnpublishedMerchantContactFields,
 } from '@/lib/normalize-cached-merchant';
-import type { StorefrontMerchantSnapshotRow } from '@/lib/storefront-merchant-snapshot';
+import type { StorefrontMerchantSnapshotRow } from '@/types/storefront-database';
 
 /**
  * Normalizes a raw `resolve_storefront_public_snapshot_v2` /

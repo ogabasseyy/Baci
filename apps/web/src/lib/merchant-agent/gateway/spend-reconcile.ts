@@ -2,11 +2,13 @@ import type {
   CapabilityDescriptor,
   CapabilitySurface,
 } from '@baci/shared/contracts';
+import { z } from 'zod';
 import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import {
   type ClaimedGatewayApproval,
   finalizeApprovalWithWarning,
+  verifyMerchantBranchOwnership,
 } from './approval-claim';
 import type { GatewayExecutionResult } from './execution-gateway-types';
 import { evaluateCapabilityPolicy } from './policy-evaluator';
@@ -14,6 +16,13 @@ import {
   reconcileMerchantAgentSpend,
   reserveMerchantAgentSpend,
 } from './spend-gate';
+
+const uuidSchema = z.string().uuid();
+
+function extractEmbeddedBranchId(args: Record<string, unknown>): string | null {
+  const raw = args.branchId ?? args.branch_id;
+  return typeof raw === 'string' && raw.trim() ? raw.trim() : null;
+}
 
 export type PreExecutionGateResult =
   | { ok: true; reservationId: string; reservedMicros: number }
@@ -32,25 +41,25 @@ export async function runPreExecutionClaimAndSpendGate(params: {
   descriptor: CapabilityDescriptor;
   surface: CapabilitySurface;
   claimedApproval: ClaimedGatewayApproval | undefined;
-  stepUpVerifiedAtMs?: number | null;
-  scopedOAuthVerified?: boolean;
+  requestArgs?: Record<string, unknown>;
+  verifiedBranchId: string | null;
   approvalId?: string | null;
   approvedCapabilityVersion?: number;
   verifyExpectedState?: (
     expectedState: Record<string, unknown>
   ) => Promise<boolean> | boolean;
   trimmedIdemKey?: string;
-  byokVerified?: boolean;
 }): Promise<PreExecutionGateResult> {
   const { ctx, descriptor, claimedApproval } = params;
+  const attestations = ctx.attestations;
   try {
     if (claimedApproval) {
       const sealedPolicy = evaluateCapabilityPolicy({
         capability: descriptor,
         surface: params.surface,
         access: ctx.access,
-        stepUpVerifiedAtMs: params.stepUpVerifiedAtMs,
-        scopedOAuthVerified: params.scopedOAuthVerified,
+        stepUpVerifiedAtMs: attestations?.stepUpVerifiedAtMs,
+        scopedOAuthVerified: attestations?.scopedOAuthVerified,
         approvalId: params.approvalId,
         approvedCapabilityVersion: params.approvedCapabilityVersion,
         args: claimedApproval.args,
@@ -82,13 +91,42 @@ export async function runPreExecutionClaimAndSpendGate(params: {
       }
     }
 
+    const authoritativeArgs = claimedApproval
+      ? claimedApproval.args
+      : (params.requestArgs ?? {});
+    const embeddedBranch = extractEmbeddedBranchId(authoritativeArgs);
+    if (embeddedBranch && embeddedBranch !== params.verifiedBranchId) {
+      if (!uuidSchema.safeParse(embeddedBranch).success) {
+        await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');
+        return {
+          ok: false,
+          failure: {
+            ok: false,
+            code: 'INVALID_BRANCH_ID',
+            message: 'Embedded args branchId must be a valid UUID.',
+          },
+        };
+      }
+      if (!(await verifyMerchantBranchOwnership(ctx, embeddedBranch))) {
+        await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');
+        return {
+          ok: false,
+          failure: {
+            ok: false,
+            code: 'BRANCH_NOT_OWNED',
+            message: `Embedded args branch "${embeddedBranch}" does not belong to merchant "${ctx.merchantId}".`,
+          },
+        };
+      }
+    }
+
     const spend = await reserveMerchantAgentSpend(ctx, {
       checkpoint: 'capability',
       capabilityId: descriptor.id,
       estimatedCostMicros: descriptor.estimatedCostMicros,
       idempotencyKey: params.trimmedIdemKey,
       alwaysEnforcePolicy: true,
-      byokVerified: params.byokVerified,
+      byokVerified: attestations?.byokVerified,
     });
     if (!spend.allowed) {
       await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');

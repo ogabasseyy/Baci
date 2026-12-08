@@ -18,7 +18,10 @@ const PAYOUT_OUTBOX = {
   resolvePayload: () => ({}),
 };
 
-function makeCtx(rpc: ReturnType<typeof vi.fn>): MerchantAgentAuthContext {
+function makeCtx(
+  rpc: ReturnType<typeof vi.fn>,
+  attestations?: MerchantAgentAuthContext['attestations']
+): MerchantAgentAuthContext {
   return {
     supabase: { rpc } as unknown as MerchantAgentAuthContext['supabase'],
     userId: '11111111-1111-4111-8111-111111111111',
@@ -39,6 +42,7 @@ function makeCtx(rpc: ReturnType<typeof vi.fn>): MerchantAgentAuthContext {
       taxIdentificationNumber: null,
       cacRcNumber: null,
     },
+    ...(attestations ? { attestations } : {}),
   };
 }
 
@@ -54,13 +58,15 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     const rpc = vi.fn();
     const execute = vi.fn();
 
-    const missingIdem = await executeCapability(makeCtx(rpc), {
-      capabilityId: 'changePayoutBank',
-      surface: 'admin_interactive',
-      stepUpVerifiedAtMs: Date.now() - 1_000,
-      outboxEvent: PAYOUT_OUTBOX,
-      execute,
-    });
+    const missingIdem = await executeCapability(
+      makeCtx(rpc, { stepUpVerifiedAtMs: Date.now() - 1_000 }),
+      {
+        capabilityId: 'changePayoutBank',
+        surface: 'admin_interactive',
+        outboxEvent: PAYOUT_OUTBOX,
+        execute,
+      }
+    );
     expect(missingIdem).toMatchObject({
       ok: false,
       code: 'IDEMPOTENCY_KEY_REQUIRED',
@@ -189,14 +195,16 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     });
     const execute = vi.fn();
 
-    const result = await executeCapability(makeCtx(rpc), {
-      capabilityId: 'changePayoutBank',
-      surface: 'admin_interactive',
-      idempotencyKey: 'idem-kill-1',
-      stepUpVerifiedAtMs: Date.now() - 1_000,
-      outboxEvent: PAYOUT_OUTBOX,
-      execute,
-    });
+    const result = await executeCapability(
+      makeCtx(rpc, { stepUpVerifiedAtMs: Date.now() - 1_000 }),
+      {
+        capabilityId: 'changePayoutBank',
+        surface: 'admin_interactive',
+        idempotencyKey: 'idem-kill-1',
+        outboxEvent: PAYOUT_OUTBOX,
+        execute,
+      }
+    );
 
     expect(result).toMatchObject({ ok: false, code: 'EMERGENCY_KILL_SWITCH' });
     expect(execute).not.toHaveBeenCalled();

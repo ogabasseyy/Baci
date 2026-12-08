@@ -16,6 +16,8 @@ export interface GatewayExecutionContext {
   signal: AbortSignal;
   /** Call immediately before committing a side effect to fail fast if the deadline elapsed. */
   throwIfAborted: () => void;
+  /** Call at the exact commit point of an external side effect so subsequent throws mark `delivery_uncertain`. */
+  markSideEffectCommitted: () => void;
 }
 
 export interface GatewayExecutionRequest<TResult> {
@@ -24,8 +26,6 @@ export interface GatewayExecutionRequest<TResult> {
   /** Execution arguments; hashed gateway-side against `claimedApproval.args_hash` when `approvalId` is present. */
   args?: Record<string, unknown>;
   branchId?: string | null;
-  stepUpVerifiedAtMs?: number | null;
-  scopedOAuthVerified?: boolean;
   /** Server-sealed approval ID atomically claimed (`pending` -> `executing`) before execution. */
   approvalId?: string | null;
   approvedCapabilityVersion?: number;
@@ -33,9 +33,7 @@ export interface GatewayExecutionRequest<TResult> {
   expectedArgsHash?: string;
   /** Required whenever `descriptor.idempotency === 'client_key'`. */
   idempotencyKey?: string;
-  /** True only when the server verified a healthy merchant BYOK key. */
-  byokVerified?: boolean;
-  /** Optional execution deadline (ms); capped at 240_000ms for claimed approvals (< 5-min SQL lease). */
+  /** Optional execution deadline (ms); capped at 240_000ms (< 5-min SQL lease). */
   executionDeadlineMs?: number;
   /** Optional expected-state verifier for claimed approvals; returning false marks the approval `stale` before execution. */
   verifyExpectedState?: (

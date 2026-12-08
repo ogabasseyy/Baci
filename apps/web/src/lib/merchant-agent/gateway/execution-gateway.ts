@@ -91,8 +91,8 @@ export async function executeCapability<TResult>(
     capability: descriptor,
     surface: request.surface,
     access: ctx.access,
-    stepUpVerifiedAtMs: request.stepUpVerifiedAtMs,
-    scopedOAuthVerified: request.scopedOAuthVerified,
+    stepUpVerifiedAtMs: ctx.attestations?.stepUpVerifiedAtMs,
+    scopedOAuthVerified: ctx.attestations?.scopedOAuthVerified,
     approvalId: request.approvalId,
     approvedCapabilityVersion: request.approvedCapabilityVersion,
     args: request.args,
@@ -153,13 +153,12 @@ export async function executeCapability<TResult>(
     descriptor,
     surface: request.surface,
     claimedApproval,
-    stepUpVerifiedAtMs: request.stepUpVerifiedAtMs,
-    scopedOAuthVerified: request.scopedOAuthVerified,
+    requestArgs: request.args,
+    verifiedBranchId,
     approvalId: request.approvalId,
     approvedCapabilityVersion: request.approvedCapabilityVersion,
     verifyExpectedState: request.verifyExpectedState,
     trimmedIdemKey,
-    byokVerified: request.byokVerified,
   });
   if (!preExec.ok) {
     return preExec.failure;
@@ -167,6 +166,7 @@ export async function executeCapability<TResult>(
   const { reservationId, reservedMicros } = preExec;
 
   let sideEffectCallbackFailed = false;
+  let sideEffectCommitted = false;
   let data: TResult;
   try {
     if (isMutatingOrProposal) {
@@ -194,6 +194,9 @@ export async function executeCapability<TResult>(
             throw new ExecutionDeadlineError(deadlineMs);
           }
         },
+        markSideEffectCommitted: () => {
+          sideEffectCommitted = true;
+        },
       })
     );
   } catch (err) {
@@ -216,20 +219,20 @@ export async function executeCapability<TResult>(
           'Execution exceeded the lease deadline; locked reservation and marked delivery_uncertain to prevent duplicate retries.',
       };
     }
-    await finalizeApprovalWithWarning(
-      ctx,
-      claimedApproval,
-      sideEffectCallbackFailed ? 'pending' : 'failed'
-    );
+    const errorOutcome = sideEffectCommitted
+      ? 'delivery_uncertain'
+      : sideEffectCallbackFailed
+        ? 'pending'
+        : 'failed';
+    await finalizeApprovalWithWarning(ctx, claimedApproval, errorOutcome);
     if (reservationId !== 'zero-cost') {
-      // For client_key capabilities, an exception during execute may occur after an
-      // external side effect committed; keep the idempotency key locked (release=false).
-      const shouldLockIdemKey =
-        !sideEffectCallbackFailed && descriptor.idempotency === 'client_key';
+      const shouldLockReservation =
+        sideEffectCommitted ||
+        (!sideEffectCallbackFailed && descriptor.idempotency === 'client_key');
       const settled = await reconcileMerchantAgentSpend(ctx, {
         reservationId,
-        actualCostMicros: shouldLockIdemKey ? reservedMicros : 0,
-        release: !shouldLockIdemKey,
+        actualCostMicros: shouldLockReservation ? reservedMicros : 0,
+        release: !shouldLockReservation,
       });
       if (!settled) {
         logger.warn({

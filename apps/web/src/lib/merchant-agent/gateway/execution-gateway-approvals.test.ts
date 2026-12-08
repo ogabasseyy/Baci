@@ -18,7 +18,10 @@ const PAYOUT_OUTBOX = {
   resolvePayload: () => ({}),
 };
 
-function makeCtx(rpc: ReturnType<typeof vi.fn>): MerchantAgentAuthContext {
+function makeCtx(
+  rpc: ReturnType<typeof vi.fn>,
+  attestations?: MerchantAgentAuthContext['attestations']
+): MerchantAgentAuthContext {
   return {
     supabase: { rpc } as unknown as MerchantAgentAuthContext['supabase'],
     userId: '11111111-1111-4111-8111-111111111111',
@@ -39,6 +42,7 @@ function makeCtx(rpc: ReturnType<typeof vi.fn>): MerchantAgentAuthContext {
       taxIdentificationNumber: null,
       cacRcNumber: null,
     },
+    ...(attestations ? { attestations } : {}),
   };
 }
 
@@ -117,11 +121,9 @@ describe('executeCapability (approvals, deadlines & post-commit)', () => {
     const res = await executeCapability<{
       approvalId: string;
       customerEmail: string;
-    }>(makeCtx(rpcByok), {
+    }>(makeCtx(rpcByok, { scopedOAuthVerified: true, byokVerified: true }), {
       capabilityId: 'proposePaymentReminder',
       surface: 'external_mcp',
-      scopedOAuthVerified: true,
-      byokVerified: true,
       approvalId: 'ap-byok',
       approvedCapabilityVersion: 1,
       expectedArgsHash: 'h-byok',
@@ -320,12 +322,11 @@ describe('executeCapability (approvals, deadlines & post-commit)', () => {
 
     let payoutSignal: AbortSignal | undefined;
     const payoutTimeout = await executeCapability(
-      makeCtx(rpcUnclaimedTimeout),
+      makeCtx(rpcUnclaimedTimeout, { stepUpVerifiedAtMs: Date.now() - 1_000 }),
       {
         capabilityId: 'changePayoutBank',
         surface: 'admin_interactive',
         idempotencyKey: 'idem-payout-timeout',
-        stepUpVerifiedAtMs: Date.now() - 1_000,
         executionDeadlineMs: 15,
         outboxEvent: PAYOUT_OUTBOX,
         execute: async (_desc, execCtx) => {
@@ -459,16 +460,18 @@ describe('executeCapability (approvals, deadlines & post-commit)', () => {
       .mockResolvedValueOnce({ data: { reconciled: true }, error: null });
 
     await expect(
-      executeCapability(makeCtx(rpcClientKeyThrow), {
-        capabilityId: 'changePayoutBank',
-        surface: 'admin_interactive',
-        idempotencyKey: 'idem-payout-err',
-        stepUpVerifiedAtMs: Date.now() - 1_000,
-        outboxEvent: PAYOUT_OUTBOX,
-        execute: async () => {
-          throw new Error('network_drop_after_commit');
-        },
-      })
+      executeCapability(
+        makeCtx(rpcClientKeyThrow, { stepUpVerifiedAtMs: Date.now() - 1_000 }),
+        {
+          capabilityId: 'changePayoutBank',
+          surface: 'admin_interactive',
+          idempotencyKey: 'idem-payout-err',
+          outboxEvent: PAYOUT_OUTBOX,
+          execute: async () => {
+            throw new Error('network_drop_after_commit');
+          },
+        }
+      )
     ).rejects.toThrow('network_drop_after_commit');
     expect(rpcClientKeyThrow).toHaveBeenNthCalledWith(
       2,
@@ -608,6 +611,111 @@ describe('executeCapability (approvals, deadlines & post-commit)', () => {
       expect.objectContaining({
         p_outcome: 'pending',
         p_lease_token: 'lease-vthrow',
+      })
+    );
+
+    // 9. Foreign branchId embedded ONLY inside sealed claimedApproval.args is rejected
+    const rpcEmbeddedBranch = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-branch-emb',
+          lease_token: 'lease-be',
+          capability_version: 1,
+          args_json: {
+            orderId: 'ord-1',
+            branchId: '88888888-8888-4888-8888-888888888888',
+          },
+          args_hash: 'h-be',
+          expected_state_json: {},
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { finalized: true }, error: null });
+    const embBranchCtx: MerchantAgentAuthContext = {
+      ...makeCtx(rpcEmbeddedBranch),
+      supabase: {
+        rpc: rpcEmbeddedBranch,
+        from: () => ({
+          select: () => ({
+            eq: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: null, error: null }),
+              }),
+            }),
+          }),
+        }),
+      } as unknown as MerchantAgentAuthContext['supabase'],
+    };
+    const embRes = await executeCapability(embBranchCtx, {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      approvalId: 'ap-branch-emb',
+      approvedCapabilityVersion: 1,
+      expectedArgsHash: 'h-be',
+      outboxEvent: REMINDER_OUTBOX,
+      execute: executeUnused,
+    });
+    expect(embRes).toMatchObject({ ok: false, code: 'BRANCH_NOT_OWNED' });
+    expect(executeUnused).not.toHaveBeenCalled();
+
+    // 10. Handler throwing AFTER markSideEffectCommitted marks delivery_uncertain and locks spend
+    const rpcCommittedThrow = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-commit-throw',
+          lease_token: 'lease-ct2',
+          capability_version: 1,
+          args_json: { orderId: 'ord-1' },
+          args_hash: 'h-ct2',
+          expected_state_json: {},
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          allowed: true,
+          reservation_id: 'res-ct2',
+          billing_policy: 'baci_funded',
+          reserved_micros: 1000,
+          remaining_micros: 4_999_000,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { finalized: true }, error: null })
+      .mockResolvedValueOnce({ data: { reconciled: true }, error: null });
+
+    await expect(
+      executeCapability(makeCtx(rpcCommittedThrow), {
+        capabilityId: 'proposePaymentReminder',
+        surface: 'admin_assistant',
+        approvalId: 'ap-commit-throw',
+        approvedCapabilityVersion: 1,
+        expectedArgsHash: 'h-ct2',
+        outboxEvent: REMINDER_OUTBOX,
+        execute: async (_desc, execCtx) => {
+          execCtx.markSideEffectCommitted();
+          throw new Error('post_commit_boom');
+        },
+      })
+    ).rejects.toThrow('post_commit_boom');
+    expect(rpcCommittedThrow).toHaveBeenNthCalledWith(
+      3,
+      'finalize_merchant_agent_approval_for_gateway',
+      expect.objectContaining({
+        p_outcome: 'delivery_uncertain',
+        p_lease_token: 'lease-ct2',
+      })
+    );
+    expect(rpcCommittedThrow).toHaveBeenNthCalledWith(
+      4,
+      'reconcile_merchant_agent_spend',
+      expect.objectContaining({
+        p_reservation_id: 'res-ct2',
+        p_release: false,
       })
     );
   });

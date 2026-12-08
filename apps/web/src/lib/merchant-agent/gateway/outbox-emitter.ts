@@ -50,9 +50,10 @@ export function buildValidatedOutboxPayload<TResult>(params: {
       capabilityVersion: params.capabilityVersion,
       surface: params.surface,
       branchId: params.branchId ?? null,
+      // Always redact PII before durable outbox persistence, even on 'full' admin surfaces.
       payload: applyOutputExposurePolicy(
         params.resolvePayload(params.result),
-        params.outputPolicy
+        params.outputPolicy === 'summary_only' ? 'summary_only' : 'redacted_pii'
       ),
     };
     const parsed = domainOutboxEventSchema.safeParse(candidate);

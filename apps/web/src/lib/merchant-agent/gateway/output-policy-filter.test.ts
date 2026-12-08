@@ -32,6 +32,7 @@ describe('applyOutputExposurePolicy', () => {
     trainingStatus: 'complete',
     orderNumber: 'ORD-20261208-001',
     createdAt: '2026-12-08T05:38:33Z',
+    occurredAt: new Date('2026-12-08T05:38:33.000Z'),
     userNin: '99887766554',
     recipientName: 'Chidi Eze',
     buyerName: 'Tunde Balogun',
@@ -82,6 +83,7 @@ describe('applyOutputExposurePolicy', () => {
     expect(redacted.trainingStatus).toBe('complete');
     expect(redacted.orderNumber).toBe('ORD-20261208-001');
     expect(redacted.createdAt).toBe('2026-12-08T05:38:33Z');
+    expect(redacted.occurredAt).toBe('2026-12-08T05:38:33.000Z');
     expect(redacted.userNin).toBe('[REDACTED]');
     expect(redacted.recipientName).toBe('[REDACTED]');
     expect(redacted.buyerName).toBe('[REDACTED]');

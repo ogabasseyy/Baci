@@ -24,6 +24,15 @@ export interface MerchantAgentMerchantMeta {
   cacRcNumber: string | null;
 }
 
+export interface MerchantAgentServerAttestations {
+  /** Server-verified epoch ms of the caller's most recent step-up 2FA/biometric verification. */
+  stepUpVerifiedAtMs?: number | null;
+  /** True only when the server verified a scoped OAuth token for external MCP/automation access. */
+  scopedOAuthVerified?: boolean;
+  /** True only when the server verified a healthy merchant BYOK credential. */
+  byokVerified?: boolean;
+}
+
 export interface MerchantAgentAuthContext {
   supabase: SupabaseClient;
   userId: string;
@@ -32,6 +41,8 @@ export interface MerchantAgentAuthContext {
   businessName: string;
   access: UserAccess;
   merchantMeta: MerchantAgentMerchantMeta;
+  /** Server-derived authentication/billing attestations (never populated from request bodies). */
+  attestations?: MerchantAgentServerAttestations;
 }
 
 export type ResolveMerchantAgentAuthResult =

@@ -159,6 +159,9 @@ function transformValue(
   if (typeof value === 'string') {
     return scrubFreeTextPii(value);
   }
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
   if (Array.isArray(value)) {
     if (policy === 'summary_only') {
       return { count: value.length };

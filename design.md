@@ -41,10 +41,10 @@ Always use these exact hex tokens (for storefronts, also respect CSS variables w
 
 ## 3. Official Brand Assets & Mascots
 
-- **Official Wordmark:** `apps/web/src/components/storefront/ogabassey/layout/logo.tsx` (`OgaBassey®` with `#D62027` red `Oga` + white/dark `bassey®`).
+- **Official Wordmark:** `apps/web/src/components/storefront/ogabassey/layout/logo.tsx` (`Ogabassey®`: red `#D62027` circle `"O"` with two horizontal white D-bars + red `ga` + ink/white `bassey®` — **never** prepend a separate `B` circle or use transparent white PNGs on dark CSS bars in emails).
 - **Storefront Pattern:** `apps/web/src/components/storefront/ogabassey/components/GadgetPattern.tsx` (140×140 subtle gadget doodle pattern behind dark stamp headers).
-- **Santa Mascot:** `apps/web/public/african-santa-head.svg` (rendered into crisp raster GIF/PNG assets for emails; never embed SVG `<img>` tags in emails).
-- **Canonical Tagline:** `"Making Smartphones Accessible and Affordable"`.
+- **Santa Mascot:** `apps/web/public/african-santa-head.svg`.
+- **Canonical Email Tagline (Short):** `"Good Tech. Great Value."` (keep copy directly under the header/footer logos short and single-line on mobile).
 - **R2 Email Assets Base URL:** `https://baci-email-assets.ogabassey-ai.workers.dev/email-assets/santa-2026/`
   - `ogabassey-logo-white.png` (`320×56` @2x, displayed at `148×26` header / `125×22` footer)
   - `santa-hero-v2.gif` (`600×280`, 8 frames, serrated postage-stamp animated hero)
@@ -64,7 +64,7 @@ Every Ogabassey campaign/marketing email and promotional hero must maintain clea
 4. **Bold Display `<h1>` Title** — `26–28px`, `font-weight: 900`, `line-height: 1.18`, `letter-spacing: -0.025em`, color `#1F1210`.
 5. **Muted Cocoa Subtitle** — `15–16px`, `font-weight: 600`, `line-height: 1.5`, color `#574844` (distinct from body copy `#3B2F2D`).
 6. **Dashed Postage-Stamp Ticket / Voucher Card** — `#FFFBF3` fill, `border: 2px dashed #1F1210`, key-value detail rows separated by `1px dashed #D6D3D1`, with optional tilted `approved-stamp-v2.png` seal.
-7. **2×2 Collectible Sticker / Puzzle Grid** — Up to 4 colorful rounded-14px tiles (`STAMP 01`–`04`) with thick ink borders, `46×46` comic sticker PNGs, bold title, and 1-line benefit.
+7. **2×2 Collectible Sticker / Puzzle Grid** — Up to 4 colorful rounded-14px tiles (`STAMP 01`–`04`) with thick ink borders, `56×48` (`min-width: 56px; white-space: nowrap;`) comic sticker boxes so labels like `30%` never squeeze or wrap, bold title, and 1-line benefit.
 8. **Tactile `#D62027` Pill CTA Button** — Rounded pill (`999px`), thick `#1F1210` ink border/shadow + `glow-arrow-v2.gif` inline arrow.
 9. **Espresso Charcoal Footer Bar** (`#1A110F`) — `OgaBassey®` wordmark, tagline `"Making Smartphones Accessible and Affordable"`, `support@ogabassey.com` in `#F7C948`, store URL, and explicit `Unsubscribe` link.
 

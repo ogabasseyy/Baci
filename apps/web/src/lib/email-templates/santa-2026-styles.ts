@@ -96,6 +96,7 @@ export const SANTA_EMAIL_HEAD_STYLES = `    :root { color-scheme: light dark; su
       .content-pad { padding: 22px 16px !important; }
       .header-pad { padding: 14px 16px !important; }
       .stack-col { display: block !important; width: 100% !important; box-sizing: border-box !important; padding: 0 0 12px 0 !important; }
+      .hero-right-col { padding-top: 14px !important; }
       .hero-title { font-size: 23px !important; }
       .hero-img { width: 100% !important; height: auto !important; }
     }

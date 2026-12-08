@@ -61,8 +61,9 @@ describe('Santa 2026 email campaigns', () => {
       assertCleanCampaignQa(result);
       expect(result.html).toContain('Ada');
       expect(result.text).toContain('Ada');
-      expect(result.html).toContain('Oga</span>');
+      expect(result.html).toContain('ga</span>');
       expect(result.html).toContain('bassey</span>');
+      expect(result.html).not.toContain('>B<');
       expect(result.html).toContain('&rarr;');
     }
 

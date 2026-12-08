@@ -47,7 +47,7 @@ export interface SantaLayoutParams extends SantaBrandOptions {
 }
 
 const HEX_COLOR_REGEX = /^#[0-9a-f]{6}$/i;
-const PREHEADER_PADDING = '&#847;&zwnj;&nbsp;'.repeat(40);
+const PREHEADER_PADDING = '&#847;&zwnj;&nbsp;'.repeat(25);
 
 export function resolveGreetingName(
   customerName?: string | null,
@@ -194,7 +194,7 @@ ${SANTA_EMAIL_HEAD_STYLES}
     </tr>
   </table>
 </body>
-</html>`;
+</html>`.replace(/\n[ \t]+/g, '\n');
 }
 
 export function renderSantaEmailText(params: SantaLayoutParams): string {

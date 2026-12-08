@@ -23,12 +23,27 @@ async function releaseLegacyNotifyClaim(
   merchantId: string,
   claimTimestamp: string
 ) {
-  await supabase
-    .from('order_insurance_policies')
-    .update({ legacy_linked_notified_at: null })
-    .eq('id', policyId)
-    .eq('merchant_id', merchantId)
-    .eq('legacy_linked_notified_at', claimTimestamp);
+  try {
+    const { error } = await supabase
+      .from('order_insurance_policies')
+      .update({ legacy_linked_notified_at: null })
+      .eq('id', policyId)
+      .eq('merchant_id', merchantId)
+      .eq('legacy_linked_notified_at', claimTimestamp);
+    if (error) {
+      logger.warn({
+        message: 'Failed releasing legacy policy notification claim',
+        error,
+        policyId,
+      });
+    }
+  } catch (releaseErr) {
+    logger.warn({
+      message: 'Releasing legacy policy notification claim threw',
+      error: releaseErr,
+      policyId,
+    });
+  }
 }
 
 export async function notifyLegacyPolicyholders(options: {
@@ -41,6 +56,7 @@ export async function notifyLegacyPolicyholders(options: {
   const { supabase, merchantId, storeUrl, merchantName, supportEmail } =
     options;
 
+  const nowIso = new Date().toISOString();
   const { data: candidates, error } = await supabase
     .from('order_insurance_policies')
     .select(
@@ -51,6 +67,7 @@ export async function notifyLegacyPolicyholders(options: {
     .eq('source', 'mycover_import')
     .is('legacy_linked_notified_at', null)
     .not('customer_email', 'is', null)
+    .or(`policy_expiry_date.is.null,policy_expiry_date.gt.${nowIso}`)
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
     .limit(LEGACY_NOTIFY_BATCH_SIZE);
@@ -73,6 +90,7 @@ export async function notifyLegacyPolicyholders(options: {
     const { data: custUsers } = await supabase
       .from('customers')
       .select('id, user_id')
+      .eq('merchant_id', merchantId)
       .in('id', customerIds);
     for (const c of custUsers ?? []) {
       if (c.id && c.user_id) {
@@ -93,13 +111,17 @@ export async function notifyLegacyPolicyholders(options: {
     const email = row.customer_email?.trim();
     if (!email) continue;
 
-    // Atomically claim the row before sending so concurrent clicks cannot double-email.
+    // Atomically claim the row while re-validating status, source, and expiry
+    // so policies cancelled or expired after the initial fetch cannot be emailed.
     const claimTimestamp = new Date().toISOString();
     const { data: claimedRow, error: claimError } = await supabase
       .from('order_insurance_policies')
       .update({ legacy_linked_notified_at: claimTimestamp })
       .eq('id', row.id)
       .eq('merchant_id', merchantId)
+      .eq('status', 'active')
+      .eq('source', 'mycover_import')
+      .or(`policy_expiry_date.is.null,policy_expiry_date.gt.${claimTimestamp}`)
       .is('legacy_linked_notified_at', null)
       .select('id')
       .maybeSingle();

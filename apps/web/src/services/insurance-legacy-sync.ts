@@ -15,6 +15,7 @@ import {
   fetchAllMerchantCustomers,
   fetchAllMerchantPoliciesWithMyCoverId,
   indexCustomersByUniqueEmail,
+  MAX_LEGACY_SYNC_DB_PAGES,
 } from './insurance-legacy-sync-queries';
 
 export { type LegacyNotifySummary, notifyLegacyPolicyholders };
@@ -78,10 +79,23 @@ export async function syncLegacyMyCoverPolicies(
     );
   }
 
-  const [existingRows, customerRows] = await Promise.all([
+  const [
+    { rows: existingRows, truncated: policiesDbTruncated },
+    { rows: customerRows, truncated: customersDbTruncated },
+  ] = await Promise.all([
     fetchAllMerchantPoliciesWithMyCoverId(supabase, merchantId),
     fetchAllMerchantCustomers(supabase, merchantId),
   ]);
+
+  if (policiesDbTruncated || customersDbTruncated) {
+    logger.warn({
+      message: 'MyCover legacy sync reached database pagination safety cap',
+      merchantId,
+      maxDbPages: MAX_LEGACY_SYNC_DB_PAGES,
+      policiesCount: existingRows.length,
+      customersCount: customerRows.length,
+    });
+  }
 
   const existingByMyCoverId = new Map<
     string,
@@ -137,9 +151,9 @@ export async function syncLegacyMyCoverPolicies(
     }
   }
 
-  const truncated =
+  const providerTruncated =
     hitPageCap && (totalAvailable === 0 || allPolicies.length < totalAvailable);
-  if (truncated) {
+  if (providerTruncated) {
     logger.warn({
       message: 'MyCover legacy policy sync reached pagination safety cap',
       fetched: allPolicies.length,
@@ -148,6 +162,8 @@ export async function syncLegacyMyCoverPolicies(
       merchantId,
     });
   }
+  const truncated =
+    providerTruncated || policiesDbTruncated || customersDbTruncated;
 
   const summary: LegacySyncSummary = {
     fetched: allPolicies.length,
@@ -189,13 +205,17 @@ export async function syncLegacyMyCoverPolicies(
         if (trimmedExpiry) {
           updatePatch.policy_expiry_date = trimmedExpiry;
           const parsedExpiryMs = Date.parse(trimmedExpiry);
+          const existingExpiryMs = existing.policy_expiry_date
+            ? Date.parse(existing.policy_expiry_date)
+            : Number.NaN;
           const isFutureExpiry =
             !Number.isNaN(parsedExpiryMs) && parsedExpiryMs > Date.now();
-          if (
-            !isTerminal &&
-            isFutureExpiry &&
-            trimmedExpiry !== existing.policy_expiry_date
-          ) {
+          const isSameExpiry =
+            trimmedExpiry === existing.policy_expiry_date ||
+            (!Number.isNaN(parsedExpiryMs) &&
+              !Number.isNaN(existingExpiryMs) &&
+              parsedExpiryMs === existingExpiryMs);
+          if (!isTerminal && isFutureExpiry && !isSameExpiry) {
             updatePatch.expiry_reminder_sent_at = null;
           }
         }

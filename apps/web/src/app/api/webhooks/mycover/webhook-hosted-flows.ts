@@ -36,7 +36,7 @@ export async function getCurrentPolicyInspectionState(
 ): Promise<MyCoverPolicyInspectionState | null> {
   const { data, error } = await supabase
     .from('order_insurance_policies')
-    .select('status, inspection_status, inspection_link')
+    .select('status, inspection_status, inspection_link, policy_expiry_date')
     .eq(lookup.column, lookup.value)
     .maybeSingle<MyCoverPolicyInspectionState>();
 
@@ -55,6 +55,21 @@ export function isPastPolicyExpiryDate(
   if (!expiryDate) return false;
   const parsedMs = Date.parse(expiryDate);
   return !Number.isNaN(parsedMs) && parsedMs <= nowMs;
+}
+
+export function isSamePolicyExpiryDate(
+  currentExpiry: string | null | undefined,
+  nextExpiry: string | null | undefined
+): boolean {
+  const current = currentExpiry?.trim();
+  const next = nextExpiry?.trim();
+  if (!current || !next) return false;
+  if (current === next) return true;
+  const currentMs = Date.parse(current);
+  const nextMs = Date.parse(next);
+  return (
+    !Number.isNaN(currentMs) && !Number.isNaN(nextMs) && currentMs === nextMs
+  );
 }
 
 export function isTerminalPolicyStatus(
@@ -91,7 +106,13 @@ export function buildPolicyUpdatedPayload(
   if (policyNumber) update.mycover_policy_number = policyNumber;
   if (expiryDate) {
     update.policy_expiry_date = expiryDate;
-    update.expiry_reminder_sent_at = null;
+    if (
+      !isPastPolicyExpiryDate(expiryDate) &&
+      !isTerminalPolicyStatus(currentState?.status) &&
+      !isSamePolicyExpiryDate(currentState?.policy_expiry_date, expiryDate)
+    ) {
+      update.expiry_reminder_sent_at = null;
+    }
   }
   return update;
 }
@@ -102,10 +123,16 @@ export function buildPolicyRenewalUpdatePayload(
   renewalExpiry: string | null | undefined,
   nextStatus: 'active' | 'expired'
 ): Record<string, unknown> {
+  const shouldClearExpiryReminder =
+    nextStatus === 'active' &&
+    !(
+      currentState?.status?.trim().toLowerCase() === 'active' &&
+      isSamePolicyExpiryDate(currentState?.policy_expiry_date, renewalExpiry)
+    );
   return {
     policy_expiry_date: renewalExpiry,
     status: nextStatus,
-    ...(nextStatus === 'active' ? { expiry_reminder_sent_at: null } : {}),
+    ...(shouldClearExpiryReminder ? { expiry_reminder_sent_at: null } : {}),
     updated_at: new Date().toISOString(),
     ...hostedFlowUpdateColumns(hostedFlowLinks, currentState),
   };
@@ -120,6 +147,12 @@ export function buildPolicyPurchaseUpdatePayload(
 ): Record<string, unknown> {
   const explicitPolicyId = getExplicitPolicyId(data);
   const customerId = data.essential?.customer_id || data.customer_id;
+  const shouldClearExpiryReminder =
+    nextStatus === 'active' &&
+    !(
+      currentState?.status?.trim().toLowerCase() === 'active' &&
+      isSamePolicyExpiryDate(currentState?.policy_expiry_date, expiryDate)
+    );
 
   const updatePayload: Record<string, unknown> = {
     mycover_policy_number: getPolicyNumber(data),
@@ -129,7 +162,7 @@ export function buildPolicyPurchaseUpdatePayload(
     status: nextStatus,
     activation_failure_reason: null,
     updated_at: new Date().toISOString(),
-    ...(nextStatus === 'active' ? { expiry_reminder_sent_at: null } : {}),
+    ...(shouldClearExpiryReminder ? { expiry_reminder_sent_at: null } : {}),
     ...hostedFlowUpdateColumns(hostedFlowLinks, currentState),
   };
   if (explicitPolicyId) updatePayload.mycover_policy_id = explicitPolicyId;

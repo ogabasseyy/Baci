@@ -185,9 +185,11 @@ export async function handlePolicyUpdated(
   if (!lookup) return;
 
   const hostedFlowLinks = getHostedFlowLinks(data);
-  const currentInspectionState = hostedFlowLinks.inspection_link
-    ? await getCurrentPolicyInspectionState(supabase, lookup)
-    : null;
+  const expiryDate = getPolicyExpiryDate(data);
+  const currentInspectionState =
+    hostedFlowLinks.inspection_link || expiryDate
+      ? await getCurrentPolicyInspectionState(supabase, lookup)
+      : null;
   const { data: updatedPolicy, error } = await supabase
     .from('order_insurance_policies')
     .update(

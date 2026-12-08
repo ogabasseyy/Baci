@@ -235,7 +235,7 @@ export async function prepareInsuranceActivation(
       product_name: item.name,
       serial_number: resolvedSerial ?? null,
       imei: !isLaptop ? (resolvedImei ?? null) : null,
-      device_type: resolvedDeviceType,
+      device_type: isLaptop ? 'Laptop' : resolvedDeviceType,
       device_make: resolvedMake,
       device_model: resolvedModel,
       device_color: resolvedColor,

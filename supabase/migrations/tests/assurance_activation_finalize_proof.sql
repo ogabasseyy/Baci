@@ -304,7 +304,7 @@ BEGIN
 
   v_stale_res := public.claim_customer_insurance_activation(
     v_order_id, v_item_stale_id, 'new-ignored-ref',
-    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'Sovereign Trust Insurance Plc', '{"product_name":"MacBook Air"}'::jsonb
+    '5776bfc5-a387-4980-8ca4-708c0f083314', 'Sovereign Trust Insurance Plc', '{"product_name":"MacBook Air","device_type":"Laptop"}'::jsonb
   );
   ASSERT (v_stale_res->>'already_exists')::boolean = false, 'stale unstarted processing row must reclaim cleanly';
   ASSERT (v_stale_res->>'mycover_reference_id') = ('baci-act-' || v_order_id::text || '-' || v_item_stale_id::text),
@@ -315,6 +315,7 @@ BEGIN
   FROM public.order_insurance_policies p
   WHERE p.id = v_retry_policy_id
     AND p.status = 'processing'
+    AND p.policy_type = 'gadget'
     AND p.mycover_policy_id IS NULL
     AND p.mycover_policy_number IS NULL
     AND p.mycover_purchase_id IS NULL
@@ -324,6 +325,12 @@ BEGIN
     AND p.claim_link IS NULL
     AND p.policy_expiry_date IS NULL;
   ASSERT v_cleared_check = 1, 'failed-row retry must clear stale provider and hosted-link fields';
+
+  SELECT count(*) INTO v_cleared_check
+  FROM public.order_insurance_policies p
+  WHERE p.id = v_stale_policy_id
+    AND p.policy_type = 'laptop';
+  ASSERT v_cleared_check = 1, 'laptop activation claim must persist policy_type = laptop';
 
   -- Staff without orders permission cannot SELECT or DELETE
   PERFORM set_config('request.jwt.claim.sub', v_staff_no_perm_id::text, true);

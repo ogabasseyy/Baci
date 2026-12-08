@@ -34,6 +34,11 @@ import {
   LegacySyncUnauthorizedError,
   syncLegacyMyCoverPolicies,
 } from './insurance-legacy-sync';
+import {
+  fetchAllMerchantCustomers,
+  fetchAllMerchantPoliciesWithMyCoverId,
+  MAX_LEGACY_SYNC_DB_PAGES,
+} from './insurance-legacy-sync-queries';
 
 function makeRangeQuery<T>(rows: T[]) {
   return {
@@ -683,5 +688,144 @@ describe('insurance-legacy-sync service', () => {
       policy_expiry_date: '2028-12-01T00:00:00Z',
       expiry_reminder_sent_at: null,
     });
+  });
+
+  it('bounds DB policy and customer pagination to maxPages and surfaces truncated flag', async () => {
+    let policyRangeCalls = 0;
+    const boundedPolicyDb = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            not: () => ({
+              order: () => ({
+                range: async (from: number, to: number) => {
+                  policyRangeCalls++;
+                  const count = to - from + 1;
+                  return {
+                    data: Array.from({ length: count }, (_, idx) => ({
+                      id: `pol-${from + idx}`,
+                      mycover_policy_id: `mc-${from + idx}`,
+                      customer_id: null,
+                    })),
+                    error: null,
+                  };
+                },
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const polCapResult = await fetchAllMerchantPoliciesWithMyCoverId(
+      boundedPolicyDb,
+      'merch-1',
+      2,
+      3
+    );
+    expect(policyRangeCalls).toBe(3);
+    expect(polCapResult.rows).toHaveLength(6);
+    expect(polCapResult.truncated).toBe(true);
+
+    const shortCustomerDb = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            order: () => ({
+              range: async () => ({
+                data: [
+                  {
+                    id: 'cust-1',
+                    email: 'ada@example.com',
+                    first_name: 'Ada',
+                    last_name: 'Okafor',
+                    phone: null,
+                  },
+                ],
+                error: null,
+              }),
+            }),
+          }),
+        }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const custResult = await fetchAllMerchantCustomers(
+      shortCustomerDb,
+      'merch-1',
+      2,
+      3
+    );
+    expect(custResult.truncated).toBe(false);
+    expect(custResult.rows).toHaveLength(1);
+  });
+
+  it('reports summary.truncated=true when DB scans hit MAX_LEGACY_SYNC_DB_PAGES without reading unbounded pages', async () => {
+    let policyPagesRead = 0;
+    let customerPagesRead = 0;
+
+    mockListPolicies.mockResolvedValueOnce({
+      total_result: 0,
+      policies: [],
+    });
+
+    const supabase = {
+      from: vi.fn((table: string) => {
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { id: 'merch-1', slug: 'ogabassey' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'order_insurance_policies') {
+          return {
+            select: () => ({
+              eq: () => ({
+                not: () => ({
+                  order: () => ({
+                    range: async (from: number, to: number) => {
+                      policyPagesRead++;
+                      const count = to - from + 1;
+                      return {
+                        data: Array.from({ length: count }, (_, idx) => ({
+                          id: `db-pol-${from + idx}`,
+                          mycover_policy_id: `mc-${from + idx}`,
+                          customer_id: null,
+                        })),
+                        error: null,
+                      };
+                    },
+                  }),
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => ({
+              order: () => ({
+                range: async () => {
+                  customerPagesRead++;
+                  return { data: [], error: null };
+                },
+              }),
+            }),
+          }),
+        };
+      }),
+    } as unknown as SupabaseClient;
+
+    const summary = await syncLegacyMyCoverPolicies(supabase, 'merch-1');
+
+    expect(policyPagesRead).toBe(MAX_LEGACY_SYNC_DB_PAGES);
+    expect(customerPagesRead).toBe(1);
+    expect(summary.truncated).toBe(true);
   });
 });

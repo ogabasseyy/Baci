@@ -289,22 +289,101 @@ describe('MyCover policy webhook handlers', () => {
   });
 
   describe('handlePolicyUpdated', () => {
-    it('applies certificate / policy detail updates', async () => {
-      const { supabase, calls } = makePolicyChain({
-        data: { id: 'row-1', order_id: 'order-1' },
-        error: null,
-      });
+    it('applies certificate / policy detail updates when expiry changed', async () => {
+      const { supabase, calls } = makePolicyChain(
+        {
+          data: { id: 'row-1', order_id: 'order-1' },
+          error: null,
+        },
+        {
+          data: {
+            status: 'active',
+            inspection_link: null,
+            inspection_status: 'completed',
+            policy_expiry_date: '2027-06-01T00:00:00+00:00',
+          },
+          error: null,
+        }
+      );
 
       await handlePolicyUpdated(supabase, {
         policy_id: 'pol-1',
         certificate_url: 'https://mycover.ai/cert.pdf',
-        expiration_date: '2028-01-01',
+        expiration_date: '2028-01-01T00:00:00Z',
       });
 
       expect(calls.update).toMatchObject({
         certificate_url: 'https://mycover.ai/cert.pdf',
+        policy_expiry_date: '2028-01-01T00:00:00Z',
         expiry_reminder_sent_at: null,
       });
+    });
+
+    it('preserves expiry_reminder_sent_at when policy.updated replays the same expiry', async () => {
+      const { supabase, calls } = makePolicyChain(
+        {
+          data: { id: 'row-1', order_id: 'order-1' },
+          error: null,
+        },
+        {
+          data: {
+            status: 'active',
+            inspection_link: null,
+            inspection_status: 'completed',
+            policy_expiry_date: '2028-01-01T00:00:00+00:00',
+          },
+          error: null,
+        }
+      );
+
+      await handlePolicyUpdated(supabase, {
+        policy_id: 'pol-1',
+        certificate_url: 'https://mycover.ai/cert-v2.pdf',
+        expiration_date: '2028-01-01T00:00:00Z',
+      });
+
+      expect(calls.update).toMatchObject({
+        certificate_url: 'https://mycover.ai/cert-v2.pdf',
+        policy_expiry_date: '2028-01-01T00:00:00Z',
+      });
+      expect(calls.update).not.toHaveProperty('expiry_reminder_sent_at');
+    });
+
+    it('does not clear expiry_reminder_sent_at on terminal or past-expiry policy.updated events', async () => {
+      for (const scenario of [
+        {
+          status: 'expired',
+          expiration_date: '2028-06-01T00:00:00Z',
+        },
+        {
+          status: 'cancelled',
+          expiration_date: '2028-06-01T00:00:00Z',
+        },
+        {
+          status: 'active',
+          expiration_date: '2024-01-01T00:00:00Z',
+        },
+      ]) {
+        const { supabase, calls } = makePolicyChain(
+          { data: { id: 'row-1', order_id: 'order-1' }, error: null },
+          {
+            data: {
+              status: scenario.status,
+              inspection_link: null,
+              inspection_status: 'completed',
+              policy_expiry_date: '2026-06-01T00:00:00Z',
+            },
+            error: null,
+          }
+        );
+
+        await handlePolicyUpdated(supabase, {
+          policy_id: 'pol-1',
+          expiration_date: scenario.expiration_date,
+        });
+
+        expect(calls.update).not.toHaveProperty('expiry_reminder_sent_at');
+      }
     });
 
     it('is a no-op when no policy identifier is present', async () => {

@@ -62,6 +62,35 @@ function resolveWindowBounds(windowDays: number): {
   };
 }
 
+async function releaseExpiryReminderClaim(
+  supabase: SupabaseClient,
+  policyId: string,
+  merchantId: string,
+  claimTimestamp: string
+) {
+  try {
+    const { error } = await supabase
+      .from('order_insurance_policies')
+      .update({ expiry_reminder_sent_at: null })
+      .eq('id', policyId)
+      .eq('merchant_id', merchantId)
+      .eq('expiry_reminder_sent_at', claimTimestamp);
+    if (error) {
+      logger.warn({
+        message: 'Failed releasing expiry reminder claim',
+        error,
+        policyId,
+      });
+    }
+  } catch (releaseErr) {
+    logger.warn({
+      message: 'Releasing expiry reminder claim threw',
+      error: releaseErr,
+      policyId,
+    });
+  }
+}
+
 /**
  * Counts active Ogabassey Assurance policies expiring within `windowDays`
  * under the caller's RLS-scoped Supabase client.
@@ -215,24 +244,34 @@ export async function sendExpiringAssuranceReminders(options: {
       supportEmail,
     };
 
-    const emailResult = await sendEmail({
-      to: email,
-      toName: emailData.customerName,
-      subject: `Ogabassey Assurance Expiring Soon (${emailData.policyNumber})`,
-      htmlContent: generateAssuranceExpiringSoonEmail(emailData),
-      textContent: generateAssuranceExpiringSoonText(emailData),
-      emailType: 'noreply',
-      fromName: merchantName,
-      merchantId,
-    });
+    let emailSucceeded = false;
+    try {
+      const emailResult = await sendEmail({
+        to: email,
+        toName: emailData.customerName,
+        subject: `Ogabassey Assurance Expiring Soon (${emailData.policyNumber})`,
+        htmlContent: generateAssuranceExpiringSoonEmail(emailData),
+        textContent: generateAssuranceExpiringSoonText(emailData),
+        emailType: 'noreply',
+        fromName: merchantName,
+        merchantId,
+      });
+      emailSucceeded = emailResult.success;
+    } catch (sendErr) {
+      logger.warn({
+        message: 'Assurance expiry reminder email threw unexpectedly',
+        error: sendErr,
+        policyId: row.id,
+      });
+    }
 
-    if (!emailResult.success) {
-      await supabase
-        .from('order_insurance_policies')
-        .update({ expiry_reminder_sent_at: null })
-        .eq('id', row.id)
-        .eq('merchant_id', merchantId)
-        .eq('expiry_reminder_sent_at', claimTimestamp);
+    if (!emailSucceeded) {
+      await releaseExpiryReminderClaim(
+        supabase,
+        row.id,
+        merchantId,
+        claimTimestamp
+      );
       summary.failed++;
       continue;
     }

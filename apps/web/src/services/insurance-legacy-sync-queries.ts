@@ -2,6 +2,12 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { MatchedCustomerInfo } from './insurance-legacy-mapper';
 
 export const LEGACY_SYNC_DB_PAGE_SIZE = 1000;
+export const MAX_LEGACY_SYNC_DB_PAGES = 10;
+
+export interface PaginatedDbQueryResult<T> {
+  rows: T[];
+  truncated: boolean;
+}
 
 export interface LegacyExistingPolicyRow {
   id: string;
@@ -26,10 +32,12 @@ export interface LegacySyncCustomerDbRow {
 export async function fetchAllMerchantPoliciesWithMyCoverId(
   supabase: SupabaseClient,
   merchantId: string,
-  pageSize = LEGACY_SYNC_DB_PAGE_SIZE
-): Promise<LegacyExistingPolicyRow[]> {
+  pageSize = LEGACY_SYNC_DB_PAGE_SIZE,
+  maxPages = MAX_LEGACY_SYNC_DB_PAGES
+): Promise<PaginatedDbQueryResult<LegacyExistingPolicyRow>> {
   const rows: LegacyExistingPolicyRow[] = [];
-  for (let offset = 0; ; offset += pageSize) {
+  for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+    const offset = pageIndex * pageSize;
     const { data, error } = await supabase
       .from('order_insurance_policies')
       .select('id, mycover_policy_id, customer_id, status, policy_expiry_date')
@@ -45,10 +53,10 @@ export async function fetchAllMerchantPoliciesWithMyCoverId(
     const page = (data ?? []) as LegacyExistingPolicyRow[];
     rows.push(...page);
     if (page.length < pageSize) {
-      break;
+      return { rows, truncated: false };
     }
   }
-  return rows;
+  return { rows, truncated: true };
 }
 
 /**
@@ -58,10 +66,12 @@ export async function fetchAllMerchantPoliciesWithMyCoverId(
 export async function fetchAllMerchantCustomers(
   supabase: SupabaseClient,
   merchantId: string,
-  pageSize = LEGACY_SYNC_DB_PAGE_SIZE
-): Promise<LegacySyncCustomerDbRow[]> {
+  pageSize = LEGACY_SYNC_DB_PAGE_SIZE,
+  maxPages = MAX_LEGACY_SYNC_DB_PAGES
+): Promise<PaginatedDbQueryResult<LegacySyncCustomerDbRow>> {
   const rows: LegacySyncCustomerDbRow[] = [];
-  for (let offset = 0; ; offset += pageSize) {
+  for (let pageIndex = 0; pageIndex < maxPages; pageIndex++) {
+    const offset = pageIndex * pageSize;
     const { data, error } = await supabase
       .from('customers')
       .select('id, email, first_name, last_name, phone')
@@ -76,10 +86,10 @@ export async function fetchAllMerchantCustomers(
     const page = (data ?? []) as LegacySyncCustomerDbRow[];
     rows.push(...page);
     if (page.length < pageSize) {
-      break;
+      return { rows, truncated: false };
     }
   }
-  return rows;
+  return { rows, truncated: true };
 }
 
 /**

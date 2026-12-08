@@ -297,4 +297,123 @@ describe('insurance-expiry-reminders service', () => {
       },
     ]);
   });
+
+  it('releases claim and continues batch when sendEmail throws unexpectedly', async () => {
+    const releaseUpdates: Array<{
+      id: string;
+      patch: Record<string, unknown>;
+    }> = [];
+    const tenDaysFromNow = new Date(
+      Date.now() + 10 * 24 * 60 * 60 * 1000
+    ).toISOString();
+
+    mockSendEmail
+      .mockRejectedValueOnce(new Error('SMTP timeout'))
+      .mockResolvedValueOnce({ success: true });
+
+    const supabase = {
+      from: (table: string) => {
+        if (table === 'order_insurance_policies') {
+          return {
+            select: () => ({
+              eq: () => ({
+                eq: () => ({
+                  gte: () => ({
+                    lte: () => ({
+                      is: () => ({
+                        limit: async () => ({
+                          data: [
+                            {
+                              id: 'pol-throws',
+                              customer_id: null,
+                              customer_name: 'Ada',
+                              customer_email: 'ada@example.com',
+                              mycover_policy_number: 'MCA-ERR',
+                              policy_expiry_date: tenDaysFromNow,
+                              items_insured: { product_name: 'iPhone 15' },
+                            },
+                            {
+                              id: 'pol-succeeds',
+                              customer_id: null,
+                              customer_name: 'Bola',
+                              customer_email: 'bola@example.com',
+                              mycover_policy_number: 'MCA-OK',
+                              policy_expiry_date: tenDaysFromNow,
+                              items_insured: { product_name: 'MacBook Pro' },
+                            },
+                          ],
+                          error: null,
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+            update: (patch: Record<string, unknown>) => {
+              const isRelease = patch.expiry_reminder_sent_at === null;
+              let targetId = '';
+              if (isRelease) {
+                const releaseChain = {
+                  eq: (col: string, val: unknown) => {
+                    if (col === 'id') targetId = String(val);
+                    if (col === 'expiry_reminder_sent_at') {
+                      releaseUpdates.push({ id: targetId, patch });
+                      return Promise.resolve({ error: null });
+                    }
+                    return releaseChain;
+                  },
+                };
+                return releaseChain;
+              }
+              return {
+                eq: (_col: string, id: string) => ({
+                  eq: () => ({
+                    eq: () => ({
+                      eq: () => ({
+                        gte: () => ({
+                          lte: () => ({
+                            is: () => ({
+                              select: () => ({
+                                maybeSingle: async () => ({
+                                  data: { id },
+                                  error: null,
+                                }),
+                              }),
+                            }),
+                          }),
+                        }),
+                      }),
+                    }),
+                  }),
+                }),
+              };
+            },
+          };
+        }
+        return {};
+      },
+    } as unknown as SupabaseClient;
+
+    const summary = await sendExpiringAssuranceReminders({
+      supabase,
+      merchantId: 'merch-1',
+      storeUrl: 'https://ogabassey.com',
+      merchantName: 'Ogabassey',
+    });
+
+    expect(summary).toEqual({
+      candidates: 2,
+      emailed: 1,
+      pushed: 0,
+      failed: 1,
+    });
+    expect(mockSendEmail).toHaveBeenCalledTimes(2);
+    expect(releaseUpdates).toEqual([
+      {
+        id: 'pol-throws',
+        patch: { expiry_reminder_sent_at: null },
+      },
+    ]);
+  });
 });

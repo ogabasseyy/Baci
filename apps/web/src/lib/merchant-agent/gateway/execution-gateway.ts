@@ -111,7 +111,6 @@ export async function executeCapability<TResult>(
     };
   }
 
-  // Verify branch ownership AFTER policy evaluation to prevent branch-existence oracle for unauthorized callers.
   if (
     verifiedBranchId !== null &&
     !(await verifyMerchantBranchOwnership(ctx, verifiedBranchId))
@@ -201,6 +200,8 @@ export async function executeCapability<TResult>(
         markSideEffectCommitted: () => {
           sideEffectCommitted = true;
         },
+        providerIdempotencyKey:
+          claimedApproval?.approvalId ?? trimmedIdemKey ?? null,
       })
     );
   } catch (err) {

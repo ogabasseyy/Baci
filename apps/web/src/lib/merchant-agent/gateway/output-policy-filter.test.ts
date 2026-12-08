@@ -16,6 +16,9 @@ describe('applyOutputExposurePolicy', () => {
     passportNumber: 'A12345678',
     dateOfBirth: '1992-04-15',
     nationalId: '99887766554',
+    taxIdentificationNumber: 'TIN-12345678',
+    driversLicenseNumber: 'DL-998877',
+    governmentId: 'GOV-445566',
     deliveryNote:
       'Call +234 809 555 1234 or 08012345678 or email ada.obi@store.ng on arrival.',
     internalComment:
@@ -72,6 +75,9 @@ describe('applyOutputExposurePolicy', () => {
     expect(redacted.passportNumber).toBe('[REDACTED]');
     expect(redacted.dateOfBirth).toBe('[REDACTED]');
     expect(redacted.nationalId).toBe('[REDACTED]');
+    expect(redacted.taxIdentificationNumber).toBe('[REDACTED]');
+    expect(redacted.driversLicenseNumber).toBe('[REDACTED]');
+    expect(redacted.governmentId).toBe('[REDACTED]');
     expect(redacted.shippingAddress).toBe('[REDACTED]');
     expect(redacted.delivery).toEqual({
       line1: '[REDACTED]',

@@ -18,6 +18,8 @@ export interface GatewayExecutionContext {
   throwIfAborted: () => void;
   /** Call at the exact commit point of an external side effect so subsequent throws mark `delivery_uncertain`. */
   markSideEffectCommitted: () => void;
+  /** Deterministic provider-side idempotency key derived from approvalId or client idempotencyKey for at-least-once safety. */
+  providerIdempotencyKey: string | null;
 }
 
 export interface GatewayExecutionRequest<TResult> {

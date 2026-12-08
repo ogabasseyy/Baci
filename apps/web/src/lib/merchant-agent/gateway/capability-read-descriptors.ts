@@ -78,7 +78,11 @@ export const READ_CAPABILITY_DESCRIPTORS: readonly CapabilityDescriptor[] = [
           { resource: 'analytics', action: 'view' },
           { resource: 'products', action: 'view' },
         ],
-        { requireAllPermissions: true, outputPolicy: 'summary_only' }
+        {
+          requireAllPermissions: true,
+          authentication: 'scoped_oauth',
+          outputPolicy: 'summary_only',
+        }
       ),
     },
   },
@@ -197,6 +201,7 @@ export const READ_CAPABILITY_DESCRIPTORS: readonly CapabilityDescriptor[] = [
       automation: readSurfacePolicy(
         [{ resource: 'products', action: 'view' }],
         {
+          authentication: 'scoped_oauth',
           outputPolicy: 'summary_only',
         }
       ),

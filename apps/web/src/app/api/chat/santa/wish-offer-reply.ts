@@ -21,7 +21,7 @@ const wordBelowHundred = `(?:${wordTens}(?:[-\\s]+${wordOnes})?|${wordTeens}|${w
 const wordHundredPlus = `(?:(?:a|${wordBelowHundred})\\s+hundred(?:(?:\\s+and)?\\s+${wordBelowHundred})?(?:\\s+(?:thousand|million))?|${wordBelowHundred}\\s+(?:thousand|million))`;
 
 const explicitDealTerms =
-  /\p{Sc}|\b(?:naira|kobo|dollars?|pounds?|euros?|ngn|usd|gbp|eur|free|discounts?|half[- ]price|cost price)\b|(?:^|[^\p{L}])(?:ngn|usd|gbp|eur)\s*\d|(?:^|[^\p{L}])n\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s*(?:%|k\b)/iu;
+  /\p{Sc}|\b(?:naira|kobo|dollars?|pounds?|euros?|ngn|usd|gbp|eur|free|discounts?|half[- ]price|cost price)\b|(?:^|[^\p{L}])(?:ngn|usd|gbp|eur)\s*\d|(?:^|[^\p{L}])n\d+(?:[.,]\d+)?|\b\d+(?:[.,]\d+)?\s*(?:%|k\b)|\b(?:percent|per\s+cent)\b|\b(?:half|quarter|third|fourth|fifth|tenth)\s+off\b|\b(?:take|knock|slash|cut|drop|give|shave)\b[^.?!\n]{0,30}\boff\b|\b(?:reduce|slash|lower|cut)\s+(?:the\s+)?price\b/iu;
 const wordLargeAmount = new RegExp(`\\b${wordHundredPlus}\\b`, 'iu');
 const wordShortPriceContext = new RegExp(
   `\\b(?:for|pay|costs?|price(?:\\s+is)?|offer(?:\\s+(?:is|you))?|can\\s+(?:do|make(?:\\s+that)?|give(?:\\s+you)?)|make\\s+that|how\\s+about|what\\s+about|maybe|would\\s+you\\s+take|final(?:\\s+would\\s+be|\\s+is)?|just|only)\\s+(?:just\\s+|only\\s+)?(?:${wordHundredPlus}|${wordBelowHundred})\\b`,

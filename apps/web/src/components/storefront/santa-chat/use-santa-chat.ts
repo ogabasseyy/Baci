@@ -4,7 +4,10 @@ import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import { useEffect, useRef, useState } from 'react';
 import { SANTA_GREETING } from '@/ai/prompts/santa';
 import { getMerchantCartState } from '@/hooks/cart/merchant-cart-storage';
-import { canAddSantaOffer } from '@/hooks/cart/santa-offer-add';
+import {
+  canAddSantaOffer,
+  resolveSantaMerchantCurrency,
+} from '@/hooks/cart/santa-offer-add';
 import { useCart } from '@/hooks/use-cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { santaProductLookupResponseSchema } from '@/schemas/santa-product-lookup';
@@ -81,11 +84,14 @@ export function useSantaChat(storefrontSlug?: string) {
   ) => {
     const changedNotice =
       'Santa’s offer is no longer available. Ask Santa for a fresh price.';
+    const expectedCurrency = resolveSantaMerchantCurrency(
+      merchant,
+      replyMerchantSlug
+    );
     if (
       Date.parse(offer.expiresAt) <= Date.now() ||
-      (merchant?.slug === replyMerchantSlug &&
-        merchant.payout_currency &&
-        merchant.payout_currency !== offer.currency)
+      (expectedCurrency !== null &&
+        expectedCurrency !== offer.currency.trim().toUpperCase())
     ) {
       showNotification(changedNotice);
       return;

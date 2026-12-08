@@ -33,6 +33,10 @@ describe('buildSantaWishOfferReply', () => {
     'Would you take fifty?',
     'My final would be nine hundred today.',
     'Price is twelve.',
+    'I can take two percent off that one.',
+    'Santa can knock a fifth off.',
+    'How about a quarter off?',
+    'I can slash the price for you.',
   ])('does not surface the unverified short proposal %s', (reply) => {
     const result = buildSantaWishOfferReply(
       { reply, offers: [], dropped: false },

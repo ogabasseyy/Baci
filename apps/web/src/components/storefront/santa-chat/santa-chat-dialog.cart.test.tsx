@@ -22,6 +22,15 @@ const adoptedCarts = vi.hoisted(() => ({
   current: {} as Record<string, Array<{ cartItemId?: string; id?: string }>>,
 }));
 
+const merchantState = vi.hoisted(() => ({
+  current: null as { slug?: string; payout_currency?: string | null } | null,
+}));
+
+vi.mock('@/hooks/use-merchant-client', () => ({
+  useMerchantSafe: () =>
+    merchantState.current ? { merchant: merchantState.current } : null,
+}));
+
 vi.mock('@/hooks/cart/merchant-cart-storage', () => ({
   getMerchantCartState: (slug: string | null | undefined) => ({
     cart: (slug ? adoptedCarts.current[slug] : undefined) ?? [],
@@ -215,6 +224,7 @@ describe('SantaChatDialog verified cart offers', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     adoptedCarts.current = {};
+    merchantState.current = null;
     cartMocks.sharedCartEnabled = false;
     window.HTMLElement.prototype.scrollIntoView = vi.fn();
     cartMocks.addToCart.mockReturnValue('applied');
@@ -388,5 +398,22 @@ describe('SantaChatDialog verified cart offers', () => {
       options.santaOffer.onSettled(outcome);
     });
     expect(screen.getByText(expectedNotice)).toBeVisible();
+  });
+
+  it('normalizes lowercase merchant payout_currency before adding a valid Santa offer', async () => {
+    merchantState.current = { slug: 'winter-store', payout_currency: 'ngn' };
+    const offer = verifiedOffer();
+    startWish({ offer });
+
+    await waitFor(() =>
+      expect(cartMocks.addToCart).toHaveBeenCalledWith(
+        expect.objectContaining({ id: productId }),
+        1,
+        { santaOffer: offer }
+      )
+    );
+    expect(
+      screen.getByText('Check your cart for Santa’s price on Phone.')
+    ).toBeVisible();
   });
 });

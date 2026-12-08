@@ -96,8 +96,8 @@ export function CookieConsentDialog({
         bottom: '1rem',
         // Move above the late-mounted chat launcher without shifting the banner layout.
         translate: '0 calc(1rem - var(--storefront-consent-bottom, 1rem))',
-        left: 'max(1rem, calc((100% - 64rem) / 2))',
-        right: 'max(1rem, calc((100% - 64rem) / 2))',
+        left: 'max(1rem, calc((100% - 52rem) / 2))',
+        right: 'max(1rem, calc((100% - 52rem) / 2))',
         width: 'auto',
         // Below the cart drawer (z-60), above the mobile footer (z-40):
         // an open drawer must not be covered by the consent prompt.
@@ -118,11 +118,11 @@ export function CookieConsentDialog({
           border:
             '1px solid var(--store-border, hsl(var(--border, 240 5.9% 90%)))',
           borderRadius: '1rem',
-          padding: '1rem',
+          padding: '0.75rem 1rem',
         }}
         className={cn(
           styles.panel,
-          'bg-background/95 backdrop-blur-xl border border-border/50 shadow-2xl rounded-2xl p-4',
+          'bg-background/95 backdrop-blur-xl border border-border/50 shadow-2xl rounded-2xl px-4 py-3',
           'transition-[opacity,transform] duration-300 ease-in-out'
         )}
       >
@@ -136,13 +136,15 @@ export function CookieConsentDialog({
           // Simple View - Horizontal Floating Bar
           <div className={styles.content}>
             <div className={styles.summary}>
-              <div className="hidden sm:flex items-center justify-center size-10 rounded-full bg-primary/10 shrink-0">
-                <Cookie className="size-5 text-primary" />
+              <div className="hidden sm:flex items-center justify-center size-8 rounded-full bg-primary/10 shrink-0">
+                <Cookie className="size-4 text-primary" />
               </div>
 
-              <div className="flex-1 space-y-1">
-                <h3 className="font-semibold text-sm">We value your privacy</h3>
-                <div className="space-y-1 text-sm text-muted-foreground leading-snug">
+              <div className="flex-1 min-w-0 space-y-0.5">
+                <h3 className="font-semibold text-sm leading-tight">
+                  We value your privacy
+                </h3>
+                <div className="flex flex-wrap items-baseline gap-x-1.5 text-xs text-muted-foreground leading-snug">
                   <p id={`${id}-description`}>
                     We use cookies to improve your experience.
                   </p>

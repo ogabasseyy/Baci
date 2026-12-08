@@ -9,11 +9,11 @@
   margin-inline: auto;
   font-family: system-ui, sans-serif;
   font-size: 0.875rem;
-  line-height: 1.5;
+  line-height: 1.4;
 }
 
 .panel {
-  padding: 1rem;
+  padding: 0.75rem 1rem;
   max-block-size: calc(100dvh - var(--storefront-consent-bottom, 1rem) - 1rem);
   overflow: auto;
   overscroll-behavior: contain;
@@ -30,7 +30,7 @@
 .content {
   display: grid;
   align-items: center;
-  gap: 1rem;
+  gap: 0.75rem;
 }
 
 .summary,
@@ -40,7 +40,7 @@
 }
 
 .summary {
-  gap: 1rem;
+  gap: 0.75rem;
   min-inline-size: 0;
 }
 
@@ -55,9 +55,17 @@
 }
 
 @media (min-width: 768px) {
+  .banner {
+    max-width: 52rem;
+  }
+
   .content {
     grid-template-columns: minmax(0, 1fr) auto;
-    gap: 1.5rem;
+    gap: 1rem;
+  }
+
+  .actions {
+    flex-wrap: nowrap;
   }
 }
 
@@ -115,6 +123,28 @@
       env(safe-area-inset-bottom, 0px) +
       6.75rem
     );
+  }
+}
+
+/* On wide desktop viewports the centered 52rem bar leaves >180px of margin on
+   both sides, well clear of the corner chat launcher and snow toggle. */
+@media (min-width: 1200px) {
+  /* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules resolves the storefront overlay selector. */
+  :global(body:has(.ogabassey-chat-anchor:not(.ogabassey-chat-anchor--hidden)))
+    .banner {
+    --storefront-consent-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
+  }
+
+  /* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules resolves the storefront overlay selector. */
+  :global(
+      body:has(
+        .ogabassey-chat-anchor[data-mobile-offset="cart"]:not(
+            .ogabassey-chat-anchor--hidden
+          )
+      )
+    )
+    .banner {
+    --storefront-consent-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
   }
 }
 

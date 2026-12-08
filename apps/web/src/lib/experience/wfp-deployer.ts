@@ -6,6 +6,7 @@ import {
   verifyCompiledWorkerRelease,
 } from './verify-worker-release';
 import {
+  buildWfpUploadForm,
   buildZeroBindingWfpMetadata,
   insertWorkerAuditIdempotently,
   probeCommittedWorkerAuditAttempt,
@@ -39,11 +40,7 @@ export interface WfpDeployRequest {
   brokerAuditToken?: string;
   supabase: SupabaseClient;
   fetchImpl?: typeof fetch;
-  uploadReleaseAsset: (
-    key: string,
-    bytes: Uint8Array,
-    contentType: string
-  ) => Promise<void>;
+  uploadReleaseAsset: (k: string, b: Uint8Array, ct: string) => Promise<void>;
   declaredAssets?: ReadonlyArray<{
     assetId: string;
     bytes: Uint8Array;
@@ -53,19 +50,16 @@ export interface WfpDeployRequest {
   rollbackAfterAuditFailure?: (result: WfpDeployResult) => Promise<void>;
   canDeleteUploadedScriptOnRollback?: (result: WfpDeployResult) => boolean;
 }
-
 export interface WfpDeployResult {
   namespace: string;
   scriptName: string;
   buildDigest: string;
   environment: WfpDeployEnvironment;
 }
-
 const ACCOUNT_ID_RE = /^[a-f0-9]{32}$/i;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-
 export function deriveWfpScriptName(
   merchantId: string,
   buildDigest: string
@@ -192,16 +186,7 @@ export async function deployStorefrontWorkerToWfp(
       'WFP_ASSET_UPLOAD_AND_AUDIT_FAILED'
     );
   }
-  const form = new FormData();
-  form.append(
-    'metadata',
-    new Blob([JSON.stringify(metadata)], { type: 'application/json' })
-  );
-  form.append(
-    'worker.mjs',
-    new Blob([verified.workerCode], { type: 'application/javascript+module' }),
-    'worker.mjs'
-  );
+  const form = buildWfpUploadForm(metadata, verified.workerCode);
   const fetchFn = input.fetchImpl ?? fetch;
   const uploadUrl = `https://api.cloudflare.com/client/v4/accounts/${input.accountId}/workers/dispatch/namespaces/${encodeURIComponent(namespace)}/scripts/${encodeURIComponent(scriptName)}`;
   let cfRes: Response;
@@ -252,7 +237,7 @@ export async function deployStorefrontWorkerToWfp(
           () => false
         )
       : true;
-    await reconcileUnactivatedWfpScript({
+    const scriptDeleted = await reconcileUnactivatedWfpScript({
       uploadUrl,
       token,
       fetchImpl: fetchFn,
@@ -264,6 +249,7 @@ export async function deployStorefrontWorkerToWfp(
         rollbackOk && (input.canDeleteUploadedScriptOnRollback?.(res) ?? false),
       uploadReleaseAsset: input.uploadReleaseAsset,
     });
+    return { rollbackOk, scriptDeleted };
   };
   if (input.afterUploadBeforeAudit) {
     try {
@@ -293,7 +279,19 @@ export async function deployStorefrontWorkerToWfp(
       ),
   });
   if (auditInsert.error) {
-    await cleanupUnactivatedUpload(deployResult);
+    const { rollbackOk, scriptDeleted } =
+      await cleanupUnactivatedUpload(deployResult);
+    await writeAudit(
+      'failure',
+      scriptDeleted
+        ? 'Final storefront_worker success audit write failed; unactivated upload rolled back'
+        : 'Final storefront_worker success audit write failed; queued for janitor reconciliation',
+      {
+        rolledBackAfterSuccessAuditFailure: rollbackOk && scriptDeleted,
+        scriptDeleted,
+        requiresJanitorReconciliation: !scriptDeleted,
+      }
+    ).catch(() => undefined);
     throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
   }
   return deployResult;

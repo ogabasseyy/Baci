@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { CANONICAL_DRAFT_PROOF_MATERIAL } from './edge-override-constants';
 import {
   EDGE_AUTH_COOKIE_NAME,
   EDGE_DRAFT_COOKIE_NAME,
@@ -102,7 +103,7 @@ describe('request-overrides (frozen inventory request & query parity)', () => {
     const draftProof = await signEdgeOverrideProofToken({
       kind: 'draft',
       merchantId: MERCHANT_ID,
-      credentialMaterial: '__prerender_bypass=real-draft-secret',
+      credentialMaterial: CANONICAL_DRAFT_PROOF_MATERIAL,
       sharedSecret: SHARED_SECRET,
       expEpochSec: expSec,
     });
@@ -139,7 +140,7 @@ describe('request-overrides (frozen inventory request & query parity)', () => {
       })
     ).toBe(false);
 
-    // Cross-merchant replay and credential substitution of draft proof fail closed
+    // Cross-merchant replay or missing __prerender_bypass fails closed
     const wrongMerchantDraft = await verifyOriginForwardedCredentials(
       new Headers({
         cookie: `__prerender_bypass=real-draft-secret; ${EDGE_DRAFT_COOKIE_NAME}=${draftProof}`,
@@ -150,15 +151,15 @@ describe('request-overrides (frozen inventory request & query parity)', () => {
     expect(wrongMerchantDraft.hasDraftCookie).toBe(false);
     expect(wrongMerchantDraft.cookieHeader).toBeNull();
 
-    const substitutedDraft = await verifyOriginForwardedCredentials(
+    const missingBypassDraft = await verifyOriginForwardedCredentials(
       new Headers({
-        cookie: `__prerender_bypass=substituted-draft-secret; ${EDGE_DRAFT_COOKIE_NAME}=${draftProof}`,
+        cookie: `${EDGE_DRAFT_COOKIE_NAME}=${draftProof}`,
       }),
       MERCHANT_ID,
       SHARED_SECRET
     );
-    expect(substitutedDraft.hasDraftCookie).toBe(false);
-    expect(substitutedDraft.cookieHeader).toBeNull();
+    expect(missingBypassDraft.hasDraftCookie).toBe(false);
+    expect(missingBypassDraft.cookieHeader).toBeNull();
 
     const validJwt = `Bearer ${buildSyntacticJwt(3600)}`;
     const unattestedJwtCreds = await verifyOriginForwardedCredentials(
@@ -166,7 +167,8 @@ describe('request-overrides (frozen inventory request & query parity)', () => {
       MERCHANT_ID,
       SHARED_SECRET
     );
-    expect(unattestedJwtCreds.authorizationHeader).toBe(validJwt);
+    // Signature-unverified non-cp1 Bearer JWTs are dropped at Dispatch unless attested by baci-edge-auth
+    expect(unattestedJwtCreds.authorizationHeader).toBeNull();
     expect(unattestedJwtCreds.hasAuthSession).toBe(false);
     expect(
       shouldOverrideUserWorkerToOrigin({

@@ -26,7 +26,10 @@ import {
   resolveTenantDescriptor,
   type TenantEdgeDescriptor,
 } from './tenant-routing';
-import { governUserWorkerExecutionResponse } from './worker-response-governance';
+import {
+  buildSanitizedUserWorkerHeaders,
+  governUserWorkerExecutionResponse,
+} from './worker-response-governance';
 
 export interface DispatchExtendedEnv extends Env {
   EDGE_PROXY_SHARED_SECRET?: string;
@@ -239,14 +242,10 @@ export default {
       ? ({ ok: true, bytes: null } as const)
       : await readBoundedRequestBody(request, MAX_DISPATCH_BODY_BYTES);
     if (!workerBody.ok) return terminalResponse(413, isPreview);
-    const cleanHeaders = new Headers(request.headers);
-    cleanHeaders.delete('cookie');
-    cleanHeaders.delete('authorization');
-    cleanHeaders.delete('proxy-authorization');
-    cleanHeaders.delete('x-supabase-auth-token');
-    cleanHeaders.delete('x-baci-edge-proxy');
-    cleanHeaders.delete('x-baci-edge-proxy-token');
-    cleanHeaders.delete('x-baci-edge-visitor-ip');
+    const cleanHeaders = buildSanitizedUserWorkerHeaders(
+      request.headers,
+      isBodylessMethod(request.method)
+    );
     const workerReq = new Request(canonicalUrl.toString(), {
       method: request.method,
       headers: cleanHeaders,

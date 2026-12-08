@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Miniflare } from 'miniflare';
 import { describe, expect, it } from 'vitest';
+import { CANONICAL_DRAFT_PROOF_MATERIAL } from './edge-override-constants';
 import {
   EDGE_AUTH_COOKIE_NAME,
   EDGE_DRAFT_COOKIE_NAME,
@@ -470,7 +471,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       const draftProof = await signEdgeOverrideProofToken({
         kind: 'draft',
         merchantId: MERCHANT_ID,
-        credentialMaterial: '__prerender_bypass=draft-tok',
+        credentialMaterial: CANONICAL_DRAFT_PROOF_MATERIAL,
         sharedSecret: 's'.repeat(32),
         expEpochSec: proofExpSec,
       });
@@ -594,24 +595,38 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(fizzCsp).not.toContain(arbitraryInlineHash);
       expect(fizzCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
 
-      // Anonymous GET User Worker responses preserve public Cache-Control, while credentialed or preview requests force private, no-store
-      const anonCachedRes = await mf.dispatchFetch(
-        'https://orbit-gadgets.mybaci.store/products/cached-hero'
-      );
-      expect(anonCachedRes.headers.get('cache-control')).toBe(
-        'public, max-age=60, s-maxage=300'
-      );
-      const credCachedRes = await mf.dispatchFetch(
+      // Untrusted User Worker HTML with header-varying content and Cache-Control: public receives stripped headers and is forced to private, no-store, while static JS frame-error assets preserve governed public Cache-Control
+      const workerHtmlVaryRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/products/cached-hero',
-        { headers: { cookie: '__Host-csrf-token=csrf1' } }
+        {
+          headers: {
+            'user-agent': 'AttackerBot/1.0',
+            'x-custom-vary': 'poison-value',
+          },
+        }
       );
-      expect(credCachedRes.headers.get('cache-control')).toBe(
+      expect(workerHtmlVaryRes.headers.get('cache-control')).toBe(
         'private, no-store'
       );
-      const previewCachedRes = await mf.dispatchFetch(
-        `https://${previewHost}/products/cached-hero`
+      expect(await workerHtmlVaryRes.text()).toContain('ua=none;x=none');
+
+      const anonStaticJsRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/_baci/assets/frame-error.abcdef012345.js'
       );
-      expect(previewCachedRes.headers.get('cache-control')).toBe(
+      expect(anonStaticJsRes.headers.get('cache-control')).toBe(
+        'public, max-age=60, s-maxage=300'
+      );
+      const credStaticJsRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/_baci/assets/frame-error.abcdef012345.js',
+        { headers: { cookie: '__Host-csrf-token=csrf1' } }
+      );
+      expect(credStaticJsRes.headers.get('cache-control')).toBe(
+        'private, no-store'
+      );
+      const previewStaticJsRes = await mf.dispatchFetch(
+        `https://${previewHost}/_baci/assets/frame-error.abcdef012345.js`
+      );
+      expect(previewStaticJsRes.headers.get('cache-control')).toBe(
         'private, no-store'
       );
 

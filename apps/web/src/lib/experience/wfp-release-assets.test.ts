@@ -44,7 +44,16 @@ describe('wfp-release-assets', () => {
     for (const unsafeMarkup of [
       '<svg xmlns="http://www.w3.org/2000/svg"><script>1</script></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" onload="alert(1)"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><rect width="10" height="10" xlink:href="https://evil.example/s.svg"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10" HREF="#dot"/></svg>',
       '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject></foreignObject></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><a href="https://evil.example"><circle cx="5" cy="5" r="4"/></a></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"><use xlink:href="https://evil.example/s.svg#x"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><animate attributeName="x" to="10"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><set attributeName="fill" to="red"/></svg>',
+      '<svg xmlns="http://www.w3.org/2000/svg"><image href="https://evil.example/track.png" width="1" height="1"/></svg>',
+      '<!DOCTYPE svg [<!ENTITY xxe "boom">]><svg xmlns="http://www.w3.org/2000/svg"><text>&xxe;</text></svg>',
     ]) {
       const unsafeSvg = new TextEncoder().encode(unsafeMarkup);
       const unsafeSha = createHash('sha256').update(unsafeSvg).digest('hex');

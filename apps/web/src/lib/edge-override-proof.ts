@@ -2,6 +2,7 @@ import { createHash, createHmac } from 'node:crypto';
 
 export const EDGE_DRAFT_COOKIE_NAME = 'baci-edge-draft';
 export const EDGE_AUTH_COOKIE_NAME = 'baci-edge-auth';
+export const CANONICAL_DRAFT_PROOF_MATERIAL = 'baci-draft-mode-enabled:v1';
 export const DEFAULT_EDGE_OVERRIDE_TTL_SECONDS = 3_600;
 const CLOCK_SKEW_TOLERANCE_SECONDS = 30;
 const BEARER_TOKEN_RE = /^Bearer\s+([A-Za-z0-9_.-]+)$/i;
@@ -120,22 +121,6 @@ export function extractCanonicalEdgeAuthMaterial(
   return parts.length > 0 ? parts.join('\n') : null;
 }
 
-export function extractCanonicalEdgeDraftMaterial(cookies: {
-  prerenderBypass?: string | null;
-  nextPreviewData?: string | null;
-}): string | null {
-  const pairs: string[] = [];
-  const bypass = cookies.prerenderBypass?.trim();
-  const preview = cookies.nextPreviewData?.trim();
-  if (bypass && !/[\r\n\0]/.test(bypass)) {
-    pairs.push(`__prerender_bypass=${bypass}`);
-  }
-  if (preview && !/[\r\n\0]/.test(preview)) {
-    pairs.push(`__next_preview_data=${preview}`);
-  }
-  return pairs.length > 0 ? pairs.join('; ') : null;
-}
-
 export function signOriginEdgeOverrideProofToken(options: {
   kind: 'draft' | 'auth';
   merchantId: string;
@@ -227,24 +212,14 @@ export function setEdgeDraftOverrideProofOnCookieStore(
   ttlSeconds = DEFAULT_EDGE_OVERRIDE_TTL_SECONDS
 ): void {
   const secret = getConfiguredEdgeProxySecret();
-  if (
-    !secret ||
-    !merchantId.trim() ||
-    typeof cookieStore?.get !== 'function' ||
-    typeof cookieStore?.set !== 'function'
-  ) {
+  if (!secret || !merchantId.trim() || typeof cookieStore?.set !== 'function') {
     return;
   }
-  const material = extractCanonicalEdgeDraftMaterial({
-    prerenderBypass: cookieStore.get('__prerender_bypass')?.value ?? null,
-    nextPreviewData: cookieStore.get('__next_preview_data')?.value ?? null,
-  });
-  if (!material) return;
   const expEpochSec = Math.floor(Date.now() / 1000) + ttlSeconds;
   const token = signOriginEdgeOverrideProofToken({
     kind: 'draft',
     merchantId,
-    credentialMaterial: material,
+    credentialMaterial: CANONICAL_DRAFT_PROOF_MATERIAL,
     sharedSecret: secret,
     expEpochSec,
   });

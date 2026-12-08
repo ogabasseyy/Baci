@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { VerifiedWorkerRelease } from './verify-worker-release';
+import { assertSafeDeclaredSvgBytes } from './wfp-svg-sanitizer';
 
 const SAFE_DECLARED_ASSET_MIMES = new Set([
   'image/png',
@@ -12,18 +13,6 @@ const SAFE_DECLARED_ASSET_MIMES = new Set([
   'font/woff',
   'text/css',
 ]);
-
-function assertSafeDeclaredSvgBytes(bytes: Uint8Array): void {
-  const text = new TextDecoder('utf-8', { fatal: true }).decode(bytes);
-  if (
-    !/<svg[\s>]/i.test(text) ||
-    /<\s*(?:script|foreignobject)\b/i.test(text) ||
-    /\bon[a-z]+\s*=/i.test(text) ||
-    /javascript\s*:/i.test(text)
-  ) {
-    throw new Error('WFP_UNSAFE_SVG_ASSET_CONTENT');
-  }
-}
 
 export interface ValidatedDeclaredAsset {
   assetId: string;
@@ -41,6 +30,23 @@ export interface WfpWorkerUploadMetadata {
     readonly subrequests: 8;
   };
   readonly tags: readonly string[];
+}
+
+export function buildWfpUploadForm(
+  metadata: WfpWorkerUploadMetadata,
+  workerCode: string
+): FormData {
+  const form = new FormData();
+  form.append(
+    'metadata',
+    new Blob([JSON.stringify(metadata)], { type: 'application/json' })
+  );
+  form.append(
+    'worker.mjs',
+    new Blob([workerCode], { type: 'application/javascript+module' }),
+    'worker.mjs'
+  );
+  return form;
 }
 
 export function buildZeroBindingWfpMetadata(
@@ -185,7 +191,7 @@ export async function reconcileUnactivatedWfpScript(options: {
     bytes: Uint8Array,
     contentType: string
   ) => Promise<void>;
-}): Promise<void> {
+}): Promise<boolean> {
   let deleted = false;
   if (options.canDeleteScript !== false) {
     try {
@@ -218,6 +224,7 @@ export async function reconcileUnactivatedWfpScript(options: {
       )
       .catch(() => undefined);
   }
+  return deleted;
 }
 
 interface AuditLogsProbeTableLike {

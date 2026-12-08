@@ -458,5 +458,57 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       status: 'failure',
       action: 'storefront_worker_prod_deploy',
     });
+
+    // Records a best-effort failure audit explaining rollback when the final success audit insert fails transiently
+    const transientFailAudits: Record<string, unknown>[] = [];
+    let successAttemptCount = 0;
+    const transientSuccessFailSupabase = {
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+        if (fn === 'record_storefront_worker_audit_log') {
+          if (args.p_status === 'success') {
+            successAttemptCount++;
+            return { data: null, error: { message: 'transient write error' } };
+          }
+          transientFailAudits.push(args);
+        }
+        return { data: null, error: null };
+      },
+      from: () => {
+        const tbl = {
+          select: () => tbl,
+          eq: () => tbl,
+          contains: () => ({ limit: async () => ({ data: [], error: null }) }),
+        };
+        return tbl;
+      },
+    } as never as SupabaseClient;
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: transientSuccessFailSupabase,
+        fetchImpl: (async () =>
+          Response.json({ success: true, result: {} })) as typeof fetch,
+        uploadReleaseAsset: async () => {},
+        canDeleteUploadedScriptOnRollback: () => true,
+      })
+    ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
+    expect(successAttemptCount).toBeGreaterThan(0);
+    expect(transientFailAudits).toEqual([
+      expect.objectContaining({
+        p_status: 'failure',
+        p_changes: expect.objectContaining({
+          rolledBackAfterSuccessAuditFailure: true,
+          scriptDeleted: true,
+          requiresJanitorReconciliation: false,
+        }),
+      }),
+    ]);
   });
 });

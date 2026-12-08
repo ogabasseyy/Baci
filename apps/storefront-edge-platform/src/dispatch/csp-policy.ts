@@ -1,4 +1,4 @@
-import { extractAllowedOriginSetCookies } from './request-overrides';
+import { extractAllowedOriginSetCookies } from './edge-override-constants';
 import { applyGovernedWorkerResponseHeaders } from './worker-response-governance';
 
 export { applyGovernedWorkerResponseHeaders };

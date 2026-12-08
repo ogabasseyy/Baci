@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   applyGovernedOriginResponseHeaders,
-  applyGovernedWorkerResponseHeaders,
   buildEdgeStorefrontCsp,
 } from './csp-policy';
+import { applyGovernedWorkerResponseHeaders } from './worker-response-governance';
 
 describe('csp-policy and unconditional header sanitization', () => {
   it('allows vetted pixel origins and composable frame ancestors while dropping unvetted origins fail-closed', () => {

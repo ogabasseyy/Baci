@@ -11,6 +11,7 @@ export async function bundleDispatchHarness(): Promise<string> {
     stdin: {
       contents: `
         import dispatchWorker from './worker.ts';
+        import { CANONICAL_DRAFT_PROOF_MATERIAL } from './edge-override-constants.ts';
         import { signEdgeOverrideProofToken } from './edge-override-tokens.ts';
         const realFetch = globalThis.fetch;
         globalThis.fetch = async (input, init) => {
@@ -62,7 +63,7 @@ export async function bundleDispatchHarness(): Promise<string> {
               const draftProof = await signEdgeOverrideProofToken({
                 kind: 'draft',
                 merchantId: '${TEST_MERCHANT_ID}',
-                credentialMaterial: '__prerender_bypass=minted-draft-secret',
+                credentialMaterial: CANONICAL_DRAFT_PROOF_MATERIAL,
                 sharedSecret: req.headers.get('x-baci-edge-proxy-token') || '',
                 expEpochSec: Math.floor(Date.now() / 1000) + 600,
               });
@@ -180,10 +181,24 @@ export async function bundleDispatchHarness(): Promise<string> {
                       );
                     }
                     if (u.pathname === '/products/cached-hero') {
-                      return new Response('<!doctype html><html><body>Cached Hero</body></html>', {
+                      const echoedUa = workerReq.headers.get('user-agent') || 'none';
+                      const echoedCustom = workerReq.headers.get('x-custom-vary') || 'none';
+                      return new Response(
+                        '<!doctype html><html><body>ua=' + echoedUa + ';x=' + echoedCustom + '</body></html>',
+                        {
+                          status: 200,
+                          headers: {
+                            'content-type': 'text/html; charset=utf-8',
+                            'cache-control': 'public, max-age=60, s-maxage=300',
+                          },
+                        }
+                      );
+                    }
+                    if (u.pathname === '/_baci/assets/frame-error.abcdef012345.js') {
+                      return new Response('console.error("frame-error");', {
                         status: 200,
                         headers: {
-                          'content-type': 'text/html; charset=utf-8',
+                          'content-type': 'application/javascript; charset=utf-8',
                           'cache-control': 'public, max-age=60, s-maxage=300',
                         },
                       });

@@ -16,6 +16,38 @@ function isSafePublicCacheControl(raw: string | null): boolean {
   );
 }
 
+function isStaticSubresourceMimeType(contentType: string | null): boolean {
+  const base = (contentType ?? '').split(';')[0]?.trim().toLowerCase() ?? '';
+  return (
+    base === 'application/javascript' ||
+    base === 'text/javascript' ||
+    base === 'text/css' ||
+    base.startsWith('font/') ||
+    (base.startsWith('image/') && base !== 'image/svg+xml')
+  );
+}
+
+export function buildSanitizedUserWorkerHeaders(
+  requestHeaders: Headers,
+  isBodyless: boolean
+): Headers {
+  const cleanHeaders = new Headers();
+  const rawAccept = requestHeaders.get('accept');
+  if (rawAccept && !/[\r\n\0]/.test(rawAccept)) {
+    cleanHeaders.set(
+      'accept',
+      rawAccept.toLowerCase().includes('text/html') ? 'text/html' : '*/*'
+    );
+  }
+  if (!isBodyless) {
+    const ct = requestHeaders.get('content-type');
+    if (ct && ct.length <= 256 && !/[\r\n\0]/.test(ct)) {
+      cleanHeaders.set('content-type', ct);
+    }
+  }
+  return cleanHeaders;
+}
+
 export function hasAnyForwardedOriginCredential(
   creds: OriginForwardedCredentials | null | undefined
 ): boolean {
@@ -94,12 +126,17 @@ export async function governUserWorkerExecutionResponse(options: {
   const hasFwdCreds = hasAnyForwardedOriginCredential(
     options.forwardedCredentials
   );
+  const isStaticAssetResponse =
+    isStaticSubresourceMimeType(
+      inspectedWorkerRes.headers.get('content-type')
+    ) && !inspectedWorkerRes.headers.has('vary');
   return applyGovernedWorkerResponseHeaders(inspectedWorkerRes, {
     cspHeader: workerCsp,
     isPreview: options.isPreview,
     preserveTrustedCacheControl:
       (upperMethod === 'GET' || upperMethod === 'HEAD') &&
       !options.isPreview &&
-      !hasFwdCreds,
+      !hasFwdCreds &&
+      isStaticAssetResponse,
   });
 }

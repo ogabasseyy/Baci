@@ -126,6 +126,7 @@ export async function reserveMerchantAgentSpend(
       allowed: true,
       reservationId: 'zero-cost',
       billingPolicy: 'baci_funded',
+      reservedMicros: 0,
       remainingBudgetMicros: Number.MAX_SAFE_INTEGER,
     };
   }

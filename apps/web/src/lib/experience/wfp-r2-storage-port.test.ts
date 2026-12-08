@@ -145,15 +145,18 @@ describe('createCloudflareR2StoragePort', () => {
       fetchImpl: (async (_u, init) => {
         const method = init?.method ?? 'GET';
         const h = new Headers(init?.headers);
-        if (method === 'GET') {
+        if (method === 'GET' || method === 'HEAD') {
           return box.obj
-            ? new Response(box.obj.bytes.slice().buffer, {
-                status: 200,
-                headers: {
-                  'content-type': 'application/json; charset=utf-8',
-                  etag: box.obj.etag,
-                },
-              })
+            ? new Response(
+                method === 'HEAD' ? null : box.obj.bytes.slice().buffer,
+                {
+                  status: 200,
+                  headers: {
+                    'content-type': 'application/json; charset=utf-8',
+                    etag: box.obj.etag,
+                  },
+                }
+              )
             : new Response('NoSuchKey', { status: 404 });
         }
         seenCond.push({

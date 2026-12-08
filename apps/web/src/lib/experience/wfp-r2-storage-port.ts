@@ -81,7 +81,6 @@ export function createCloudflareR2StoragePort(
   const nowFn = config.now ?? (() => new Date());
   const host = `${accountId}.r2.cloudflarestorage.com`;
   const contentTypeCache = new Map<string, string>();
-  const etagCache = new Map<string, string>();
   const recordBounded = (
     map: Map<string, string>,
     key: string,
@@ -172,12 +171,6 @@ export function createCloudflareR2StoragePort(
       await res.body?.cancel().catch(() => undefined);
       if (!res.ok) throw new Error(`WFP_R2_PUT_FAILED_${res.status}`);
       recordBounded(contentTypeCache, key, contentType);
-      const putEtag = res.headers.get('etag');
-      if (putEtag?.trim()) {
-        recordBounded(etagCache, key, putEtag);
-      } else {
-        etagCache.delete(key);
-      }
     },
     async putR2ObjectIfMatch(key, bytes, contentType, expectedEtag) {
       const cond: readonly ['if-match' | 'if-none-match', string] = expectedEtag
@@ -188,19 +181,12 @@ export function createCloudflareR2StoragePort(
       if (res.status === 412) return false;
       if (!res.ok) throw new Error(`WFP_R2_PUT_FAILED_${res.status}`);
       recordBounded(contentTypeCache, key, contentType);
-      const casEtag = res.headers.get('etag');
-      if (casEtag?.trim()) {
-        recordBounded(etagCache, key, casEtag);
-      } else {
-        etagCache.delete(key);
-      }
       return true;
     },
     async getR2Object(key) {
       const res = await signedRequest('GET', key);
       if (res.status === 404) {
         await res.body?.cancel().catch(() => undefined);
-        etagCache.delete(key);
         return null;
       }
       if (!res.ok) {
@@ -208,25 +194,17 @@ export function createCloudflareR2StoragePort(
         throw new Error(`WFP_R2_GET_FAILED_${res.status}`);
       }
       recordBounded(contentTypeCache, key, res.headers.get('content-type'));
-      recordBounded(etagCache, key, res.headers.get('etag'));
       return new Uint8Array(await res.arrayBuffer());
     },
     async getR2ObjectEtag(key) {
-      const cached = etagCache.get(key);
-      if (cached) return cached;
       const res = await signedRequest('HEAD', key);
       await res.body?.cancel().catch(() => undefined);
-      if (res.status === 404) {
-        etagCache.delete(key);
-        return null;
-      }
+      if (res.status === 404) return null;
       if (!res.ok) {
         throw new Error(`WFP_R2_HEAD_FAILED_${res.status}`);
       }
-      const headEtag = res.headers.get('etag')?.trim() || null;
       recordBounded(contentTypeCache, key, res.headers.get('content-type'));
-      recordBounded(etagCache, key, headEtag);
-      return headEtag;
+      return res.headers.get('etag')?.trim() || null;
     },
     getR2ObjectContentType(key) {
       return contentTypeCache.get(key) ?? null;
@@ -238,7 +216,6 @@ export function createCloudflareR2StoragePort(
         throw new Error(`WFP_R2_DELETE_FAILED_${res.status}`);
       }
       contentTypeCache.delete(key);
-      etagCache.delete(key);
     },
   };
 }

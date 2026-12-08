@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { loadPaginatedPreviewCategoriesAndLinks } from './wfp-preview-catalog-categories';
 import { enrichUnpublishedOwnerDraftProducts } from './worker-preview-unpublished';
 
 export interface StageWfpPreviewCatalogOptions {
@@ -17,24 +18,15 @@ export interface StageWfpPreviewCatalogOptions {
  * caller's RLS-scoped Supabase session (never service_role) into private R2 so
  * unpublished WfP preview Workers can serve `/v1/search` and `/v1/product`.
  */
-interface PreviewCategoriesTableLike {
-  select?: (cols: string) => {
-    eq: (
-      col: string,
-      val: string
-    ) => PromiseLike<{ data: unknown; error: unknown }>;
-  };
-}
-
 interface PreviewSupabaseLike {
-  from: (table: string) => PreviewCategoriesTableLike;
+  from: (table: string) => { select?: unknown };
 }
 
 const MAX_PREVIEW_CATALOG_OBJECT_BYTES = 1_500_000;
 const MAX_PREVIEW_CATALOG_SHARDS = 64;
 
 const ALLOWED_PREVIEW_PRODUCT_KEYS = new Set(
-  'id,slug,sku,name,categorySlug,categoryId,categorySlugs,categoryIds,categoryName,brand,condition,priceNgn,price,compareAtPrice,compareAtPriceNgn,currency,inStock,available,has_variants,requiresVariant,imageUrl,imageAlt,image,shortSpecs,description,canonicalPath,variants'.split(
+  'id,slug,sku,name,categorySlug,categoryId,categorySlugs,categoryIds,categoryName,brand,condition,priceNgn,price,compareAtPrice,compareAtPriceNgn,currency,inStock,available,has_variants,requiresVariant,imageUrl,imageAlt,image,shortSpecs,description,canonicalPath,createdAt,variants'.split(
     ','
   )
 );
@@ -183,45 +175,54 @@ export async function stageWfpPreviewCatalogSnapshot(
     );
   }
 
-  const categoriesById = new Map<string, { slug: string; name: string }>();
-  const rawCategoriesTable = db.from('categories');
-  if (typeof rawCategoriesTable?.select === 'function') {
-    const catRes = await rawCategoriesTable
-      .select('id, slug, name, is_active')
-      .eq('merchant_id', options.merchantId);
-    if (catRes.error) {
-      throw new Error('WFP_PREVIEW_CATALOG_STAGE_FAILED');
+  const { categoriesById, secondaryCategoryIdsByProduct } =
+    await loadPaginatedPreviewCategoriesAndLinks({
+      merchantId: options.merchantId,
+      productIds: [...byId.keys()],
+      supabase: options.supabase,
+    });
+
+  const parseCreatedMs = (v: unknown): number => {
+    if (typeof v === 'string' && v.trim()) {
+      const parsed = Date.parse(v);
+      if (Number.isFinite(parsed)) return parsed;
     }
-    if (Array.isArray(catRes.data)) {
-      for (const raw of catRes.data) {
-        if (!raw || typeof raw !== 'object') continue;
-        const row = raw as Record<string, unknown>;
-        if (row.is_active === false) continue;
-        const id = typeof row.id === 'string' ? row.id.trim() : '';
-        const slug =
-          typeof row.slug === 'string' ? row.slug.trim().toLowerCase() : '';
-        const name =
-          typeof row.name === 'string' && row.name.trim()
-            ? row.name.trim()
-            : 'General';
-        if (id) categoriesById.set(id, { slug, name });
-      }
-    }
-  }
+    return 0;
+  };
+  const sortedDrafts = [...byId.values()].sort((a, b) => {
+    const diff = parseCreatedMs(b.createdAt) - parseCreatedMs(a.createdAt);
+    return diff !== 0
+      ? diff
+      : String(a.id ?? '').localeCompare(String(b.id ?? ''));
+  });
 
   const products: Record<string, unknown>[] = [];
-  for (const prod of byId.values()) {
+  for (const prod of sortedDrafts) {
+    const pid = typeof prod.id === 'string' ? prod.id : '';
     const catId = typeof prod.categoryId === 'string' ? prod.categoryId : '';
     const cat = catId ? categoriesById.get(catId) : undefined;
+    const secondaryIds = secondaryCategoryIdsByProduct.get(pid) ?? [];
+    const allCatIds = Array.from(
+      new Set([...(cat ? [cat.id] : []), ...secondaryIds])
+    );
+    const allCatSlugs = Array.from(
+      new Set(
+        allCatIds
+          .map((cid) => categoriesById.get(cid)?.slug ?? '')
+          .filter(Boolean)
+      )
+    );
     const slug = typeof prod.slug === 'string' ? prod.slug : String(prod.id);
     const catSlug =
       typeof prod.categorySlug === 'string' && prod.categorySlug
         ? prod.categorySlug
-        : (cat?.slug ?? '');
+        : (cat?.slug ?? allCatSlugs[0] ?? '');
     products.push(
       projectPublicPreviewProduct({
         ...prod,
         categorySlug: catSlug,
+        ...(allCatIds.length > 0 ? { categoryIds: allCatIds } : {}),
+        ...(allCatSlugs.length > 0 ? { categorySlugs: allCatSlugs } : {}),
         categoryName: cat?.name ?? 'General',
         canonicalPath: catSlug ? `/${catSlug}/${slug}` : `/products/${slug}`,
       })

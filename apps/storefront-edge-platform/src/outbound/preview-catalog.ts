@@ -18,6 +18,9 @@ const MAX_PREVIEW_CATALOG_AGGREGATE_BYTES = 8 * 1024 * 1024;
 const lowerStr = (v: unknown): string =>
   typeof v === 'string' ? v.toLowerCase() : '';
 
+const hasLowerMatch = (arr: unknown, target: string): boolean =>
+  Array.isArray(arr) && arr.some((v) => lowerStr(v).trim() === target);
+
 function matchesProductQualifiers(
   item: Record<string, unknown>,
   catSlug: string | null,
@@ -25,11 +28,27 @@ function matchesProductQualifiers(
   brand: string | null,
   condition: string | null
 ): boolean {
-  if (catSlug && catSlug !== 'all' && lowerStr(item.categorySlug) !== catSlug)
+  if (
+    catSlug &&
+    catSlug !== 'all' &&
+    lowerStr(item.categorySlug).trim() !== catSlug &&
+    !hasLowerMatch(item.categorySlugs, catSlug)
+  ) {
     return false;
-  if (catId && lowerStr(item.categoryId) !== catId.toLowerCase()) return false;
-  if (brand && lowerStr(item.brand) !== brand) return false;
-  if (condition && lowerStr(item.condition) !== condition) return false;
+  }
+  if (catId) {
+    const targetId = catId.toLowerCase();
+    if (
+      lowerStr(item.categoryId).trim() !== targetId &&
+      !hasLowerMatch(item.categoryIds, targetId)
+    ) {
+      return false;
+    }
+  }
+  if (brand && (lowerStr(item.brand).trim() || 'generic') !== brand)
+    return false;
+  if (condition && (lowerStr(item.condition).trim() || 'new') !== condition)
+    return false;
   return true;
 }
 
@@ -81,22 +100,22 @@ export async function queryStagedPreviewCatalogFromR2(options: {
   const normalizedMerchantId = merchantId.toLowerCase();
   const normalizedDigest = buildDigest.toLowerCase();
   const basePrefix = `releases/${normalizedMerchantId}/previews/${normalizedDigest}`;
-  const key = `${basePrefix}/catalog.json`;
-  const obj = await bucket.get(key);
-  if (!obj?.body) return null;
-
-  const raw = (await readBoundedResponseJson(
-    new Response(obj.body),
-    MAX_OUTBOUND_RPC_RAW_BYTES
-  )) as StagedPreviewCatalogPayload | null;
-  if (
-    !raw ||
-    typeof raw !== 'object' ||
-    typeof raw.merchantId !== 'string' ||
-    raw.merchantId.toLowerCase() !== normalizedMerchantId
-  ) {
-    return null;
-  }
+  const readTenantPayload = async (k: string) => {
+    const o = await bucket.get(k);
+    if (!o?.body) return null;
+    const p = (await readBoundedResponseJson(
+      new Response(o.body),
+      MAX_OUTBOUND_RPC_RAW_BYTES
+    )) as StagedPreviewCatalogPayload | null;
+    return p &&
+      typeof p === 'object' &&
+      typeof p.merchantId === 'string' &&
+      p.merchantId.toLowerCase() === normalizedMerchantId
+      ? p
+      : null;
+  };
+  const raw = await readTenantPayload(`${basePrefix}/catalog.json`);
+  if (!raw) return null;
 
   const toProductRecords = (arr: unknown): Record<string, unknown>[] =>
     Array.isArray(arr)
@@ -115,6 +134,12 @@ export async function queryStagedPreviewCatalogFromR2(options: {
   const productId = normalizedParams.get('productId')?.toLowerCase() ?? null;
   const sku = normalizedParams.get('sku')?.toLowerCase() ?? null;
   const enc = new TextEncoder();
+  const singleEnvelope = (product: Record<string, unknown> | null) => ({
+    merchantId,
+    generation: 1,
+    availabilityGeneration: 1,
+    product,
+  });
 
   let items: Record<string, unknown>[];
   if (Array.isArray(raw.products)) {
@@ -130,23 +155,10 @@ export async function queryStagedPreviewCatalogFromR2(options: {
     let aggregateBytes = 0;
     let cumulativeProducts = 0;
     for (let idx = 0; idx < raw.shardCount; idx++) {
-      const shardObj = await bucket.get(
+      const shardRaw = await readTenantPayload(
         `${basePrefix}/shards/shard-${idx}.json`
       );
-      if (!shardObj?.body) return null;
-      const shardRaw = (await readBoundedResponseJson(
-        new Response(shardObj.body),
-        MAX_OUTBOUND_RPC_RAW_BYTES
-      )) as StagedPreviewCatalogPayload | null;
-      if (
-        !shardRaw ||
-        typeof shardRaw !== 'object' ||
-        typeof shardRaw.merchantId !== 'string' ||
-        shardRaw.merchantId.toLowerCase() !== normalizedMerchantId ||
-        !Array.isArray(shardRaw.products)
-      ) {
-        return null;
-      }
+      if (!shardRaw || !Array.isArray(shardRaw.products)) return null;
       aggregateBytes += enc.encode(
         JSON.stringify(shardRaw.products)
       ).byteLength;
@@ -155,9 +167,8 @@ export async function queryStagedPreviewCatalogFromR2(options: {
       if (
         aggregateBytes > MAX_PREVIEW_CATALOG_AGGREGATE_BYTES ||
         cumulativeProducts > MAX_PREVIEW_CATALOG_PRODUCTS
-      ) {
+      )
         return null;
-      }
       if (!isSearch) {
         const hit = shardItems.find((item) =>
           matchesSingleProductQuery(
@@ -169,26 +180,12 @@ export async function queryStagedPreviewCatalogFromR2(options: {
             sku
           )
         );
-        if (hit) {
-          return {
-            merchantId,
-            generation: 1,
-            availabilityGeneration: 1,
-            product: hit,
-          };
-        }
+        if (hit) return singleEnvelope(hit);
       } else {
         items.push(...shardItems);
       }
     }
-    if (!isSearch) {
-      return {
-        merchantId,
-        generation: 1,
-        availabilityGeneration: 1,
-        product: null,
-      };
-    }
+    if (!isSearch) return singleEnvelope(null);
   } else {
     return null;
   }
@@ -206,35 +203,43 @@ export async function queryStagedPreviewCatalogFromR2(options: {
         item.brand,
         item.sku,
         item.shortSpecs,
+        item.description,
       ];
       return fields.some(
         (f) => typeof f === 'string' && f.toLowerCase().includes(q)
       );
     });
+    const createdMs = (v: unknown) =>
+      typeof v === 'string' && Number.isFinite(Date.parse(v))
+        ? Date.parse(v)
+        : typeof v === 'number' && Number.isFinite(v)
+          ? v
+          : 0;
+    matched.sort((a, b) => {
+      const diff = createdMs(b.createdAt) - createdMs(a.createdAt);
+      return diff !== 0
+        ? diff
+        : String(a.id ?? '').localeCompare(String(b.id ?? ''));
+    });
 
     const brandCounts = new Map<string, number>();
     const condCounts = new Map<string, number>();
+    const labelOr = (v: unknown, fb: string) =>
+      typeof v === 'string' && v.trim() ? v.trim() : fb;
     for (const item of matched) {
-      const b =
-        typeof item.brand === 'string' && item.brand.trim()
-          ? item.brand.trim()
-          : 'Generic';
-      const c =
-        typeof item.condition === 'string' && item.condition.trim()
-          ? item.condition.trim()
-          : 'new';
+      const b = labelOr(item.brand, 'Generic');
+      const c = labelOr(item.condition, 'new');
       brandCounts.set(b, (brandCounts.get(b) ?? 0) + 1);
       condCounts.set(c, (condCounts.get(c) ?? 0) + 1);
     }
-
-    const rawLimit = Number(normalizedParams.get('limit') ?? '24');
-    const limit = Number.isFinite(rawLimit)
-      ? Math.min(Math.max(Math.trunc(rawLimit), 1), 48)
-      : 24;
-    const rawPage = Number(normalizedParams.get('page') ?? '1');
-    const page = Number.isFinite(rawPage)
-      ? Math.min(Math.max(Math.trunc(rawPage), 1), 200)
-      : 1;
+    const clampInt = (raw: string | null, def: number, max: number) => {
+      const n = Number(raw ?? String(def));
+      return Number.isFinite(n)
+        ? Math.min(Math.max(Math.trunc(n), 1), max)
+        : def;
+    };
+    const limit = clampInt(normalizedParams.get('limit'), 24, 48);
+    const page = clampInt(normalizedParams.get('page'), 1, 200);
     const start = (page - 1) * limit;
     const categoryExists =
       (!catSlug || catSlug === 'all') && !catId
@@ -242,6 +247,8 @@ export async function queryStagedPreviewCatalogFromR2(options: {
         : items.some((i) =>
             matchesProductQualifiers(i, catSlug, catId, null, null)
           );
+    const toFacets = (m: Map<string, number>) =>
+      Array.from(m.entries()).map(([value, count]) => ({ value, count }));
 
     return {
       merchantId,
@@ -251,14 +258,8 @@ export async function queryStagedPreviewCatalogFromR2(options: {
       categoryExists,
       products: matched.slice(start, start + limit),
       facets: {
-        brands: Array.from(brandCounts.entries()).map(([value, count]) => ({
-          value,
-          count,
-        })),
-        conditions: Array.from(condCounts.entries()).map(([value, count]) => ({
-          value,
-          count,
-        })),
+        brands: toFacets(brandCounts),
+        conditions: toFacets(condCounts),
         totalMatches: matched.length,
       },
     };
@@ -275,7 +276,6 @@ export async function queryStagedPreviewCatalogFromR2(options: {
         sku
       )
     ) ?? null;
-
   return {
     merchantId,
     generation: 1,

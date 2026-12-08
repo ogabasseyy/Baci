@@ -202,4 +202,94 @@ describe('queryStagedPreviewCatalogFromR2', () => {
       })
     ).toBeNull();
   });
+
+  it('matches secondary categorySlugs/categoryIds, searches description text, and sorts by createdAt DESC then id ASC', async () => {
+    const secondaryCatId = '44444444-4444-4444-8444-444444444444';
+    const snapshotJson = JSON.stringify({
+      merchantId: MERCHANT_ID,
+      generation: 1,
+      availabilityGeneration: 1,
+      products: [
+        {
+          id: '22222222-2222-4222-8222-000000000001',
+          slug: 'older-titanium-pro',
+          name: 'Older Orbit Pro',
+          description: 'Aerospace titanium-unibody enclosure with OLED panel',
+          categorySlug: 'phones',
+          categoryId: '33333333-3333-4333-8333-333333333333',
+          categorySlugs: ['phones', 'flash-deals'],
+          categoryIds: ['33333333-3333-4333-8333-333333333333', secondaryCatId],
+          createdAt: '2026-12-01T00:00:00Z',
+          priceNgn: 700_000,
+        },
+        {
+          id: '22222222-2222-4222-8222-000000000008',
+          slug: 'tie-second-titanium',
+          name: 'Tie Second Titanium',
+          description: 'Same-timestamp titanium-unibody tie-breaker B',
+          categorySlugs: ['flash-deals'],
+          categoryIds: [secondaryCatId],
+          createdAt: '2026-12-05T00:00:00Z',
+          priceNgn: 680_000,
+        },
+        {
+          id: '22222222-2222-4222-8222-000000000005',
+          slug: 'tie-first-titanium',
+          name: 'Tie First Titanium',
+          description: 'Same-timestamp titanium-unibody tie-breaker A',
+          categorySlugs: ['flash-deals'],
+          categoryIds: [secondaryCatId],
+          createdAt: '2026-12-05T00:00:00Z',
+          priceNgn: 670_000,
+        },
+        {
+          id: '22222222-2222-4222-8222-000000000009',
+          slug: 'newer-titanium-air',
+          name: 'Newer Orbit Air',
+          description: 'Featherweight titanium-unibody build',
+          categorySlug: 'tablets',
+          categoryId: '55555555-5555-4555-8555-555555555555',
+          categorySlugs: ['tablets', 'flash-deals'],
+          categoryIds: ['55555555-5555-4555-8555-555555555555', secondaryCatId],
+          createdAt: '2026-12-07T00:00:00Z',
+          priceNgn: 650_000,
+        },
+      ],
+    });
+    const bucket: PreviewCatalogBucketLike = {
+      get: async () => ({ body: new Response(snapshotJson).body }),
+    };
+
+    const bySecondarySlugAndDesc = await queryStagedPreviewCatalogFromR2({
+      bucket,
+      merchantId: MERCHANT_ID,
+      buildDigest: DIGEST,
+      isSearch: true,
+      normalizedParams: new URLSearchParams(
+        'category=flash-deals&q=titanium-unibody'
+      ),
+    });
+    const slugs = (
+      (bySecondarySlugAndDesc?.products ?? []) as Array<{ slug: string }>
+    ).map((p) => p.slug);
+    expect(slugs).toEqual([
+      'newer-titanium-air',
+      'tie-first-titanium',
+      'tie-second-titanium',
+      'older-titanium-pro',
+    ]);
+
+    const bySecondaryCatId = await queryStagedPreviewCatalogFromR2({
+      bucket,
+      merchantId: MERCHANT_ID,
+      buildDigest: DIGEST,
+      isSearch: false,
+      normalizedParams: new URLSearchParams(
+        `productSlug=older-titanium-pro&categoryId=${secondaryCatId}`
+      ),
+    });
+    expect((bySecondaryCatId?.product as { slug?: string })?.slug).toBe(
+      'older-titanium-pro'
+    );
+  });
 });

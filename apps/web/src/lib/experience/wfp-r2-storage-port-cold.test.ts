@@ -144,5 +144,20 @@ describe('createCloudflareR2StoragePort cold-instance ETag HEAD fallback', () =>
         `locks/merchants/${merchantId}.json`,
       ])
     );
+
+    // Revalidates via HEAD on warm port instances when an external writer replaces an object between two ETag reads
+    await coldSnapshotPort.getR2Object('routing/slugs/orbit.json');
+    expect(
+      await coldSnapshotPort.getR2ObjectEtag('routing/slugs/orbit.json')
+    ).toBe('"etag-slug-seed"');
+    store.set('routing/slugs/orbit.json', {
+      bytes: new TextEncoder().encode(
+        JSON.stringify({ merchantId, merchantSlug: 'orbit', rev: 2 })
+      ),
+      etag: '"etag-external-v2"',
+    });
+    expect(
+      await coldSnapshotPort.getR2ObjectEtag('routing/slugs/orbit.json')
+    ).toBe('"etag-external-v2"');
   });
 });

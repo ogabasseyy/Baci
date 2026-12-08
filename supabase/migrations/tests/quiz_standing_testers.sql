@@ -234,9 +234,9 @@ BEGIN
   -- and removed from quiz_live_standings_v2 even when an explicit hold already
   -- exists on the standing-granted tester row.
   INSERT INTO public.quiz_attempts (
-    event_id, customer_id, status, score, total_time_milliseconds, submitted_at
+    event_id, customer_id, status, score, submitted_at
   ) VALUES (
-    v_mode_changed_event, v_customer, 'submitted', 5, 12000, v_start
+    v_mode_changed_event, v_customer, 'submitted', 5, v_start
   );
   INSERT INTO public.quiz_live_standings_v2 (
     event_id, customer_id, attempt_id, score, total_time_milliseconds,

@@ -28,13 +28,16 @@ function assertCleanCampaignQa(email: {
   expect(email.html).toContain('Unsubscribe');
   expect(email.text).toContain('Unsubscribe:');
   expect(email.html).toContain('https://');
+  expect(email.html).not.toContain('<img');
+  expect(email.html).toContain('&#847;&zwnj;&nbsp;');
+  expect(email.html).toContain('Big wishes.');
+  expect(email.html).toContain('Santa price tags.');
   expect(email.html).toContain(
     '<meta name="color-scheme" content="light dark">'
   );
   expect(email.html).toContain('@media (prefers-color-scheme: dark)');
   expect(email.html).toContain('[data-ogsc]');
   expect(email.html).toContain('gmail-blend-screen');
-  expect(email.html).toContain('linear-gradient(#1A110F, #1A110F)');
   expect(email.html).toContain('linear-gradient(#D62027, #D62027)');
   expect(email.html).toContain('bgcolor="#FFF7EB"');
   expect(email.html).toContain('<!--[if mso]>');
@@ -58,22 +61,22 @@ describe('Santa 2026 email campaigns', () => {
       assertCleanCampaignQa(result);
       expect(result.html).toContain('Ada');
       expect(result.text).toContain('Ada');
-      expect(result.html).toContain('santa-hero-v2.gif');
-      expect(result.html).toContain('glow-arrow-v2.gif');
-      expect(result.html).toContain('ogabassey-logo-white.png');
+      expect(result.html).toContain('Oga</span>');
+      expect(result.html).toContain('bassey</span>');
+      expect(result.html).toContain('&rarr;');
     }
 
     const warmup = generateSanta2026VipWarmupEmail({ customerName: 'Ada' });
-    expect(warmup.html).toContain('sticker-phone.png');
-    expect(warmup.html).toContain('sticker-laptop.png');
-    expect(warmup.html).toContain('sticker-sparkle.png');
-    expect(warmup.html).toContain('sticker-bnpl.png');
+    expect(warmup.html).toContain('Flagship Phones');
+    expect(warmup.html).toContain('Work Laptops');
+    expect(warmup.html).toContain('AI Deal Maker');
+    expect(warmup.html).toContain('30% Cheer Plan');
 
     const newYear = generateSanta2026NewYear2027Email({ customerName: 'Ada' });
     expect(newYear.subject).toContain('2027');
     expect(newYear.html).toContain('2027');
     expect(newYear.html).toContain('&copy; 2027 Ogabassey');
-    expect(newYear.html).toContain('sticker-shield.png');
+    expect(newYear.html).toContain('Verified Warranty');
   });
 
   it('emits merge tokens when useMergeFields is enabled and falls back cleanly when omitted', () => {
@@ -111,9 +114,9 @@ describe('Santa 2026 smart behavioral follow-ups', () => {
     expect(granted.html).not.toContain('<256GB>');
     expect(granted.html).toContain('&lt;256GB&gt;');
     expect(granted.subject).toContain('₦1,850,000');
-    expect(granted.html).toContain('approved-stamp-v2.png');
+    expect(granted.html).toContain('SANTA APPROVED');
     expect(granted.html).toContain('Save ₦200,000');
-    expect(granted.html).toContain('sticker-shield.png');
+    expect(granted.html).toContain('Verified Warranty');
 
     const bnpl = generateSantaWishDeniedBnplFollowUpEmail({
       customerName: 'Chidi',
@@ -122,7 +125,7 @@ describe('Santa 2026 smart behavioral follow-ups', () => {
     });
     assertCleanCampaignQa(bnpl);
     expect(bnpl.subject).toContain('₦450,000');
-    expect(bnpl.html).toContain('sticker-bnpl.png');
+    expect(bnpl.html).toContain('30%');
 
     const resend = generateSantaNonOpenerResendEmail({
       customerName: 'Amaka',

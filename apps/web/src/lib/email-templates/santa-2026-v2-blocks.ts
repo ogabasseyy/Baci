@@ -38,12 +38,30 @@ export interface SantaStampTicket {
   rows: SantaStampRow[];
 }
 
-const STICKER_FILE_MAP: Record<SantaStickerIconKey, string> = {
-  phone: 'sticker-phone.png',
-  laptop: 'sticker-laptop.png',
-  sparkle: 'sticker-sparkle.png',
-  bnpl: 'sticker-bnpl.png',
-  shield: 'sticker-shield.png',
+const STICKER_GLYPH_MAP: Record<
+  SantaStickerIconKey,
+  { bg: string; html: string }
+> = {
+  phone: {
+    bg: '#FFE4E6',
+    html: '<span style="font-size: 21px; line-height: 40px;">&#128241;</span>',
+  },
+  laptop: {
+    bg: '#D1FAE5',
+    html: '<span style="font-size: 21px; line-height: 40px;">&#128187;</span>',
+  },
+  sparkle: {
+    bg: '#1A110F',
+    html: '<span style="font-size: 21px; line-height: 40px;">&#10024;</span>',
+  },
+  bnpl: {
+    bg: '#FFFFFF',
+    html: '<span style="font-size: 13px; font-weight: 900; line-height: 40px; color: #D62027;">30%</span>',
+  },
+  shield: {
+    bg: '#E0E7FF',
+    html: '<span style="font-size: 21px; line-height: 40px;">&#128737;&#65039;</span>',
+  },
 };
 
 const EYEBROW_TONE_STYLES: Record<
@@ -76,23 +94,33 @@ function wrapGmailWhite(innerHtml: string): string {
   return `<span class="gmail-blend-screen"><span class="gmail-blend-difference">${innerHtml}</span></span>`;
 }
 
+function renderBrandWordmarkHtml(brandName: string, fontSize = 20): string {
+  const isOgabassey = brandName.trim().toLowerCase() === 'ogabassey';
+  const dotSize = Math.max(20, Math.round(fontSize * 1.2));
+  const dotFont = Math.max(11, Math.round(fontSize * 0.65));
+  const monogram = isOgabassey
+    ? 'B'
+    : escapeHtmlText(brandName.trim().charAt(0).toUpperCase() || 'B');
+
+  const label = isOgabassey
+    ? `<span style="color: #D62027;">Oga</span><span class="dm-text" style="color: #1F1210;">bassey</span><sup class="dm-muted" style="font-size: 10px; font-weight: 700; color: #78716C;">&reg;</sup>`
+    : `<span class="dm-text" style="color: #1F1210;">${escapeHtmlText(brandName)}</span>`;
+
+  return `<span style="display: inline-block; width: ${dotSize}px; height: ${dotSize}px; line-height: ${dotSize}px; text-align: center; border-radius: 999px; background-color: #D62027; color: #FFFFFF; font-size: ${dotFont}px; font-weight: 900; vertical-align: middle; margin-right: 6px;">${monogram}</span><span style="font-size: ${fontSize}px; font-weight: 900; letter-spacing: -0.04em; vertical-align: middle;">${label}</span>`;
+}
+
 export function renderHeaderBarHtml(params: {
   brandName: string;
-  assetsBaseUrl: string;
+  assetsBaseUrl?: string;
   headerBadge: string;
 }): string {
-  const logoSrc = escapeHtmlAttribute(
-    `${params.assetsBaseUrl}/ogabassey-logo-white.png`
-  );
   return `<tr>
-    <td class="header-pad dm-espresso" bgcolor="#1A110F" style="background-color: #1A110F; background-image: linear-gradient(#1A110F, #1A110F); padding: 15px 24px; border-bottom: 3px solid #1F1210;">
+    <td class="header-pad dm-espresso" bgcolor="#FFFBF3" style="background-color: #FFFBF3; padding: 15px 22px; border-bottom: 3px solid #1F1210;">
       <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-collapse: collapse;">
         <tr>
-          <td align="left" valign="middle">
-            <img src="${logoSrc}" alt="${escapeHtmlAttribute(params.brandName)}" width="148" height="26" style="display: block; width: 148px; height: 26px; border: 0;" />
-          </td>
+          <td align="left" valign="middle">${renderBrandWordmarkHtml(params.brandName, 20)}</td>
           <td align="right" valign="middle">
-            <span class="dm-pill-gold" style="display: inline-block; padding: 5px 11px; border-radius: 999px; background-color: #F7C948; background-image: linear-gradient(#F7C948, #F7C948); ${TACTILE_BORDER} box-shadow: 2px 2px 0 #D62027; font-size: 10px; font-weight: 900; letter-spacing: 0.08em; color: #1F1210; text-transform: uppercase;">${escapeHtmlText(params.headerBadge)}</span>
+            <span class="dm-pill-gold" style="display: inline-block; padding: 5px 11px; border-radius: 999px; background-color: #F7C948; ${TACTILE_BORDER} box-shadow: 2px 2px 0 #D62027; font-size: 10px; font-weight: 900; letter-spacing: 0.08em; color: #1F1210; text-transform: uppercase;">${escapeHtmlText(params.headerBadge)}</span>
           </td>
         </tr>
       </table>
@@ -102,14 +130,39 @@ export function renderHeaderBarHtml(params: {
 
 export function renderHeroBannerHtml(params: {
   brandName: string;
-  assetsBaseUrl: string;
+  assetsBaseUrl?: string;
 }): string {
-  const heroSrc = escapeHtmlAttribute(
-    `${params.assetsBaseUrl}/santa-hero-v2.gif`
-  );
   return `<tr>
-    <td class="dm-espresso" bgcolor="#221410" style="background-color: #221410; background-image: linear-gradient(#221410, #221410); padding: 0; line-height: 0; border-bottom: 3px solid #1F1210;">
-      <img src="${heroSrc}" alt="${escapeHtmlAttribute(`${params.brandName} Santa AI Workshop 2026 — Big Wishes, Santa Price Tags`)}" width="600" height="280" class="hero-img" style="display: block; width: 100%; max-width: 600px; height: auto; border: 0;" />
+    <td class="dm-hero" bgcolor="#991B1B" style="background-color: #991B1B; background-image: linear-gradient(#991B1B, #991B1B); padding: 14px; border-bottom: 3px solid #1F1210;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#7F1D1D" class="dm-hero-inner" style="background-color: #7F1D1D; background-image: linear-gradient(#7F1D1D, #7F1D1D); border: 2px dashed #FFF7EB; border-radius: 12px; border-collapse: separate;">
+        <tr>
+          <td style="padding: 18px;">
+            <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+              <tr>
+                <td width="66%" valign="middle" class="stack-col" style="padding-right: 12px;">
+                  <span style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #1A110F; border: 1px solid #F7C948; font-size: 10px; font-weight: 800; letter-spacing: 0.09em; color: #F7C948; text-transform: uppercase;">&#9679; ${escapeHtmlText(params.brandName.toUpperCase())} SANTA WORKSHOP &bull; 2026</span>
+                  <p style="margin: 12px 0 8px 0; font-size: 26px; line-height: 1.08; font-weight: 900; letter-spacing: -0.03em; color: #FFFFFF;">
+                    ${wrapGmailWhite('Big wishes.')}<br />
+                    <span style="color: #F7C948;">Santa price tags.</span>
+                  </p>
+                  <p style="margin: 0; font-size: 12.5px; line-height: 1.45; font-weight: 600; color: #FDE8E8;">Dec 22&ndash;31 &bull; Verified Tech &bull; 30% Cheer Plan</p>
+                </td>
+                <td width="34%" align="center" valign="middle" class="stack-col">
+                  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto 8px auto; border-collapse: separate;">
+                    <tr>
+                      <td align="center" valign="middle" bgcolor="#FFF7EB" style="width: 78px; height: 78px; border-radius: 20px; background-color: #FFF7EB; ${TACTILE_BORDER} box-shadow: 3px 3px 0 #1F1210;">
+                        <span style="font-size: 44px; line-height: 74px;">&#127877;&#127998;</span>
+                      </td>
+                    </tr>
+                  </table>
+                  <span style="display: inline-block; padding: 3px 8px; border-radius: 999px; background-color: #F7C948; color: #1F1210; font-size: 9.5px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase; border: 1px solid #1F1210; margin-bottom: 4px;">SANTA DEALS</span><br />
+                  <span style="display: inline-block; padding: 3px 8px; border-radius: 999px; background-color: #045736; color: #FFFFFF; font-size: 9px; font-weight: 800; letter-spacing: 0.05em; text-transform: uppercase; border: 1px solid #FFF7EB;">${wrapGmailWhite('LIVE AI DEAL-MAKER')}</span>
+                </td>
+              </tr>
+            </table>
+          </td>
+        </tr>
+      </table>
     </td>
   </tr>`;
 }
@@ -119,7 +172,7 @@ export function renderEyebrowPillHtml(params: {
   tone: SantaEyebrowTone;
 }): string {
   const palette = EYEBROW_TONE_STYLES[params.tone];
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 12px 0; border-collapse: collapse;">
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 12px 0; border-collapse: separate;">
     <tr>
       <td class="dm-pill-${params.tone}" bgcolor="${palette.bg}" style="padding: 5px 12px; border-radius: 999px; background-color: ${palette.bg}; ${TACTILE_BORDER} box-shadow: 2px 2px 0 #1F1210;">
         <span style="font-size: 11px; font-weight: 900; letter-spacing: 0.07em; text-transform: uppercase; color: ${palette.text};">${escapeHtmlText(params.eyebrow)}</span>
@@ -130,14 +183,11 @@ export function renderEyebrowPillHtml(params: {
 
 export function renderStampTicketHtml(params: {
   ticket: SantaStampTicket;
-  assetsBaseUrl: string;
+  assetsBaseUrl?: string;
 }): string {
   const { ticket } = params;
-  const sealSrc = escapeHtmlAttribute(
-    `${params.assetsBaseUrl}/approved-stamp-v2.png`
-  );
   const topRight = ticket.showApprovedSeal
-    ? `<img src="${sealSrc}" alt="Santa Approved" width="128" height="54" style="display: inline-block; width: 128px; height: 54px; border: 0;" />`
+    ? `<span class="dm-approved-seal" style="display: inline-block; padding: 6px 11px; border: 2px solid #045736; border-radius: 8px; background-color: #ECFDF5; color: #045736; font-size: 11px; font-weight: 900; letter-spacing: 0.06em; text-transform: uppercase;">&#10003; SANTA APPROVED</span>`
     : `<span class="dm-gold" style="font-size: 11px; font-weight: 800; color: #9A3412;">${escapeHtmlText(ticket.codeLabel ?? 'OG / 2026')}</span>`;
 
   const topLeft = ticket.badgeSubtext
@@ -165,9 +215,9 @@ export function renderStampTicketHtml(params: {
     })
     .join('');
 
-  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFBF3" class="dm-ticket" style="margin: 0 0 22px 0; background-color: #FFFBF3; border: 2px dashed #1F1210; border-radius: 14px;">
+  return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFFBF3" class="dm-ticket" style="margin: 0 0 22px 0; background-color: #FFFBF3; border: 2px dashed #1F1210; border-radius: 14px; border-collapse: separate;">
     <tr>
-      <td bgcolor="#FFFBF3" class="dm-ticket-cell" style="padding: 16px 18px; background-color: #FFFBF3;">
+      <td bgcolor="#FFFBF3" class="dm-ticket-cell" style="padding: 16px 18px; background-color: #FFFBF3; border-radius: 12px;">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 10px 0;">
           <tr>
             <td align="left" valign="middle">${topLeft}</td>
@@ -184,24 +234,25 @@ export function renderStampTicketHtml(params: {
 
 function renderStickerCardCell(
   card: SantaStickerCard,
-  assetsBaseUrl: string,
   cellPad: string
 ): string {
-  const iconSrc = escapeHtmlAttribute(
-    `${assetsBaseUrl}/${STICKER_FILE_MAP[card.icon]}`
-  );
+  const glyph = STICKER_GLYPH_MAP[card.icon];
   const darkClasses = TILE_DARK_CLASS_MAP[card.bgColor.toUpperCase()] ?? {
     tile: 'dm-tile-rose',
     code: 'dm-tile-code-rose',
   };
   return `<td width="50%" valign="top" class="stack-col" style="padding: ${cellPad};">
-    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${card.bgColor}" class="${darkClasses.tile}" style="background-color: ${card.bgColor}; ${TACTILE_BORDER} border-radius: 14px; box-shadow: 3px 3px 0 #1F1210;">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="${card.bgColor}" class="${darkClasses.tile}" style="background-color: ${card.bgColor}; ${TACTILE_BORDER} border-radius: 14px; box-shadow: 3px 3px 0 #1F1210; border-collapse: separate;">
       <tr>
         <td style="padding: 13px;">
           <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
             <tr>
               <td width="54" valign="top" style="padding-right: 10px;">
-                <img src="${iconSrc}" alt="${escapeHtmlAttribute(card.title)}" width="44" height="44" style="display: block; width: 44px; height: 44px; border: 0;" />
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
+                  <tr>
+                    <td align="center" valign="middle" bgcolor="${glyph.bg}" style="width: 44px; height: 44px; border-radius: 12px; background-color: ${glyph.bg}; border: 2px solid #1F1210; box-shadow: 2px 2px 0 #1F1210;">${glyph.html}</td>
+                  </tr>
+                </table>
               </td>
               <td valign="top">
                 <p class="${darkClasses.code}" style="margin: 0 0 2px 0; font-size: 10px; font-weight: 900; color: ${card.codeColor};">${escapeHtmlText(card.stampCode)}</p>
@@ -219,7 +270,7 @@ function renderStickerCardCell(
 export function renderStickerGridHtml(params: {
   title?: string;
   cards: SantaStickerCard[];
-  assetsBaseUrl: string;
+  assetsBaseUrl?: string;
 }): string {
   if (params.cards.length === 0) {
     return '';
@@ -238,13 +289,13 @@ export function renderStickerGridHtml(params: {
     if (right) {
       rows.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 ${marginBottom} 0;">
         <tr>
-          ${renderStickerCardCell(left, params.assetsBaseUrl, '0 6px 0 0')}
-          ${renderStickerCardCell(right, params.assetsBaseUrl, '0 0 0 6px')}
+          ${renderStickerCardCell(left, '0 6px 0 0')}
+          ${renderStickerCardCell(right, '0 0 0 6px')}
         </tr>
       </table>`);
     } else {
       rows.push(`<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin: 0 0 ${marginBottom} 0;">
-        <tr>${renderStickerCardCell(left, params.assetsBaseUrl, '0')}</tr>
+        <tr>${renderStickerCardCell(left, '0')}</tr>
       </table>`);
     }
   }
@@ -254,19 +305,16 @@ export function renderStickerGridHtml(params: {
 export function renderTactileCtaHtml(params: {
   ctaLabel: string;
   ctaUrl: string;
-  assetsBaseUrl: string;
+  assetsBaseUrl?: string;
   primaryColor: string;
 }): string {
-  const arrowSrc = escapeHtmlAttribute(
-    `${params.assetsBaseUrl}/glow-arrow-v2.gif`
-  );
   const bg = escapeHtmlAttribute(params.primaryColor);
-  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 6px 0 18px 0;">
+  return `<table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 6px 0 18px 0; border-collapse: separate;">
     <tr>
       <td class="dm-cta" bgcolor="${bg}" style="background-color: ${bg}; background-image: linear-gradient(${bg}, ${bg}); border-radius: 999px; ${TACTILE_BORDER} box-shadow: 4px 4px 0 #1F1210; mso-padding-alt: 14px 26px;">
-        <a href="${escapeHtmlAttribute(params.ctaUrl)}" style="display: inline-block; padding: 14px 26px; font-size: 15px; font-weight: 900; color: #FFFFFF; text-decoration: none; line-height: 22px;">
+        <a href="${escapeHtmlAttribute(params.ctaUrl)}" style="display: inline-block; padding: 14px 24px; font-size: 15px; font-weight: 900; color: #FFFFFF; text-decoration: none; line-height: 22px;">
           ${wrapGmailWhite(`<span style="vertical-align: middle;">${escapeHtmlText(params.ctaLabel)}</span>`)}
-          <img src="${arrowSrc}" alt="" width="30" height="22" style="display: inline-block; vertical-align: middle; margin-left: 8px; width: 30px; height: 22px; border: 0;" />
+          <span style="display: inline-block; vertical-align: middle; margin-left: 8px; padding: 1px 7px; border-radius: 999px; background-color: #F7C948; color: #1F1210; font-size: 14px; font-weight: 900; line-height: 20px;">&rarr;</span>
         </a>
       </td>
     </tr>
@@ -279,11 +327,8 @@ export function renderFooterBarHtml(params: {
   replyToEmail: string;
   unsubscribeUrl: string;
   copyrightYear: number;
-  assetsBaseUrl: string;
+  assetsBaseUrl?: string;
 }): string {
-  const logoSrc = escapeHtmlAttribute(
-    `${params.assetsBaseUrl}/ogabassey-logo-white.png`
-  );
   const safeUnsub =
     params.unsubscribeUrl === '{{unsubscribe_url}}'
       ? '{{unsubscribe_url}}'
@@ -291,14 +336,14 @@ export function renderFooterBarHtml(params: {
         `${params.storeUrl}/unsubscribe`);
 
   return `<tr>
-    <td class="dm-espresso" bgcolor="#1A110F" style="background-color: #1A110F; background-image: linear-gradient(#1A110F, #1A110F); padding: 24px 26px; border-top: 3px solid #1F1210; text-align: center;">
-      <img src="${logoSrc}" alt="${escapeHtmlAttribute(params.brandName)}" width="125" height="22" style="display: inline-block; width: 125px; height: 22px; margin: 0 0 8px 0; border: 0;" />
-      <p style="margin: 0 0 10px 0; font-size: 12px; color: #D6D3D1;">${wrapGmailWhite('Making Smartphones Accessible and Affordable')}</p>
-      <p style="margin: 0 0 6px 0; font-size: 12.5px; color: #E7DDD6;">
-        ${wrapGmailWhite('Questions? Reply to ')}<a href="mailto:${escapeHtmlAttribute(params.replyToEmail)}" style="color: #F7C948; font-weight: 700; text-decoration: underline;">${escapeHtmlText(params.replyToEmail)}</a>${wrapGmailWhite(' or visit ')}<a href="${escapeHtmlAttribute(params.storeUrl)}" style="color: #FFFFFF; font-weight: 700; text-decoration: underline;">${wrapGmailWhite(escapeHtmlText(params.brandName))}</a>
+    <td class="dm-espresso" bgcolor="#FFFBF3" style="background-color: #FFFBF3; padding: 24px 26px; border-top: 3px solid #1F1210; text-align: center;">
+      <p style="margin: 0 0 8px 0;">${renderBrandWordmarkHtml(params.brandName, 18)}</p>
+      <p class="dm-muted" style="margin: 0 0 10px 0; font-size: 12px; color: #574844;">Making Smartphones Accessible and Affordable</p>
+      <p class="dm-subtext" style="margin: 0 0 6px 0; font-size: 12.5px; color: #1F1210;">
+        Questions? Reply to <a class="dm-gold" href="mailto:${escapeHtmlAttribute(params.replyToEmail)}" style="color: #D62027; font-weight: 700; text-decoration: underline;">${escapeHtmlText(params.replyToEmail)}</a> or visit <a class="dm-text" href="${escapeHtmlAttribute(params.storeUrl)}" style="color: #1F1210; font-weight: 700; text-decoration: underline;">${escapeHtmlText(params.brandName)}</a>
       </p>
-      <p style="margin: 0; font-size: 11.5px; color: #A8A29E;">
-        ${wrapGmailWhite(`&copy; ${params.copyrightYear} ${escapeHtmlText(params.brandName)}. `)}<a href="${escapeHtmlAttribute(safeUnsub)}" style="color: #D6D3D1; text-decoration: underline;">${wrapGmailWhite('Unsubscribe')}</a>
+      <p class="dm-muted" style="margin: 0; font-size: 11.5px; color: #78716C;">
+        &copy; ${params.copyrightYear} ${escapeHtmlText(params.brandName)}. <a class="dm-muted" href="${escapeHtmlAttribute(safeUnsub)}" style="color: #78716C; text-decoration: underline;">Unsubscribe</a>
       </p>
     </td>
   </tr>`;

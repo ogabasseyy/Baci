@@ -47,6 +47,7 @@ export interface SantaLayoutParams extends SantaBrandOptions {
 }
 
 const HEX_COLOR_REGEX = /^#[0-9a-f]{6}$/i;
+const PREHEADER_PADDING = '&#847;&zwnj;&nbsp;'.repeat(40);
 
 export function resolveGreetingName(
   customerName?: string | null,
@@ -166,7 +167,7 @@ ${SANTA_EMAIL_HEAD_STYLES}
   </style>
 </head>
 <body class="body dm-canvas" bgcolor="#FFF7EB" style="margin: 0; padding: 0; background-color: #FFF7EB; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; color: #1F1210; -webkit-text-size-adjust: 100%; -ms-text-size-adjust: 100%;">
-  <div style="display: none; max-height: 0; overflow: hidden; opacity: 0;">${escapeHtmlText(params.previewText)}</div>
+  <div style="display: none; font-size: 1px; line-height: 1px; max-height: 0px; max-width: 0px; opacity: 0; overflow: hidden; mso-hide: all;">${escapeHtmlText(params.previewText)}${PREHEADER_PADDING}</div>
   <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#FFF7EB" class="outer-pad dm-canvas" style="background-color: #FFF7EB; padding: 28px 12px; mso-table-lspace: 0pt; mso-table-rspace: 0pt;">
     <tr>
       <td align="center">

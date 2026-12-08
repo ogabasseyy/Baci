@@ -58,8 +58,8 @@ Always use these exact hex tokens (for storefronts, also respect CSS variables w
 
 Every Ogabassey campaign/marketing email and promotional hero must maintain clear vertical separation between structural tiers:
 
-1. **Dark Espresso Brand Header Bar** (`#1A110F`) — Left: `OgaBassey®` white wordmark; Right: tactile campaign pill badge (e.g., `VIP PASS • 2026`, `DEAL RESERVED • 2026`).
-2. **Animated Postage-Stamp Hero Banner** (`#221410`) — Full-width 600px serrated stamp graphic (`santa-hero-v2.gif`).
+1. **Brand Header Bar (`#FFFBF3` Cream / `.dm-espresso` `#140D0B` in Dark Mode)** — Left: pure HTML/CSS `OgaBassey®` wordmark (never float transparent white PNGs on dark CSS bars, because full-inversion clients like Zoho Mail iOS invert dark bars to light gray); Right: tactile `VIP PASS • 2026` / `DEAL RESERVED • 2026` pill.
+2. **Pure HTML/CSS Postage-Stamp Hero Banner (`#991B1B` / `#7F1D1D` Dashed Frame)** — Zero external images: `Big wishes.` + `Santa price tags.`, `🎅🏾` Santa stamp tile, `SANTA DEALS`, and `LIVE AI DEAL-MAKER`. Loads instantly without "Download Images" prompts.
 3. **Rounded Eyebrow Sticker Pill** — Compact pill (`border-radius: 999px`) in rose (`#FFE4E6`), gold (`#F7C948`), or emerald (`#ECFDF5`) with `#1F1210` ink border.
 4. **Bold Display `<h1>` Title** — `26–28px`, `font-weight: 900`, `line-height: 1.18`, `letter-spacing: -0.025em`, color `#1F1210`.
 5. **Muted Cocoa Subtitle** — `15–16px`, `font-weight: 600`, `line-height: 1.5`, color `#574844` (distinct from body copy `#3B2F2D`).
@@ -93,4 +93,12 @@ All marketing and transactional emails built under this design system MUST adher
    - Include `<style>` `@media only screen and (max-width: 600px)` rules with `.stack-col { display: block !important; width: 100% !important; }` so 2-up puzzle cards stack cleanly in Gmail App, Apple Mail, and Yahoo Mail.
 7. **Merge Fields & Security:**
    - Supported template tokens: `{{first_name}}`, `{{full_name}}`, `{{email}}`, `{{store_name}}`, `{{wished_product}}`, `{{approved_price}}`, `{{savings_amount}}`, `{{unsubscribe_url}}`.
-   - Escape every interpolated text token with `escapeHtmlText`, strip `\r`/`\n` from subjects, validate URLs with `getSafeHttpUrl` + `escapeHtmlAttribute`, and include `alt` text + WCAG AA contrast (`>= 4.5:1`).
+   - Escape every interpolated text token with `escapeHtmlText`, strip `\r`/`\n` from subjects, validate URLs with `getSafeHttpUrl` + `escapeHtmlAttribute`, and keep WCAG AA contrast (`>= 4.5:1`).
+8. **Zero-Image-Download First Architecture:**
+   - Core marketing and transactional emails MUST render cleanly with **zero `<img>` dependencies** (using pure HTML/CSS wordmarks, dashed postage-stamp banners, HTML sticker tiles with Unicode/typography badges, CSS stamp seals, and `border-collapse: separate` pill buttons). This prevents "Download Images" blockers on first open and avoids transparent-PNG white-on-white failures in full-inversion dark-mode apps like Zoho Mail iOS.
+   - Use R2 assets only if a specific campaign explicitly embeds product photography (with styled `alt` fallback text).
+9. **Inbox List View Contract (Sender, Subject, Preheader, Avatar):**
+   - **Sender Name & Address:** Set cleanly in `From` (`Ogabassey <santa@ogabassey.com>`).
+   - **Subject Line:** Concise, un-prefixed production subject in live campaigns (`<= 55–65` chars).
+   - **Preview Text / Preheader:** Pad the hidden first `<div>` after `<body>` with `'&#847;&zwnj;&nbsp;'.repeat(40)` so inbox list snippets show ONLY the intentional `previewText` without leaking header copy.
+   - **Sender Avatar (Domain Logo):** Controlled outside the HTML via **BIMI** (`default._bimi.ogabassey.com` + DMARC enforcement), **Zoho Mail Organization Profile**, and **Apple Business Connect**.

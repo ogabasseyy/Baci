@@ -147,7 +147,8 @@ describe('/api/merchant/email-campaigns', () => {
     };
     expect(inserted.html_body).toContain('{{first_name}}');
     expect(inserted.html_body).toContain('{{unsubscribe_url}}');
-    expect(inserted.html_body).toContain('santa-hero-v2.gif');
+    expect(inserted.html_body).toContain('Big wishes.');
+    expect(inserted.html_body).not.toContain('<img');
     expect(inserted.subject).toContain('{{first_name}}');
   });
 

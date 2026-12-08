@@ -9,6 +9,18 @@ const DARK_MODE_RULES = [
     '.dm-espresso',
     'background-color: #140D0B !important; border-color: #3D2B24 !important;',
   ],
+  [
+    '.dm-hero',
+    'background-color: #5C1418 !important; background-image: linear-gradient(#5C1418, #5C1418) !important; border-color: #3D2B24 !important;',
+  ],
+  [
+    '.dm-hero-inner',
+    'background-color: #450E12 !important; background-image: linear-gradient(#450E12, #450E12) !important; border-color: #F7C948 !important;',
+  ],
+  [
+    '.dm-approved-seal',
+    'background-color: #064E3B !important; border-color: #34D399 !important; color: #A7F3D0 !important;',
+  ],
   ['.dm-text', 'color: #FFF7EB !important;'],
   ['.dm-subtext', 'color: #E7DDD6 !important;'],
   ['.dm-muted', 'color: #C4B5AD !important;'],
@@ -68,11 +80,11 @@ const DARK_MODE_RULES = [
 ] as const;
 
 const PREFERS_DARK_BLOCK = DARK_MODE_RULES.map(
-  ([sel, css]) => `      ${sel} { ${css} }`
+  ([sel, css]) => `${sel}{${css}}`
 ).join('\n');
 
 const OUTLOOK_DARK_BLOCK = DARK_MODE_RULES.map(
-  ([sel, css]) => `    [data-ogsc] ${sel}, [data-ogsb] ${sel} { ${css} }`
+  ([sel, css]) => `[data-ogsc] ${sel},[data-ogsb] ${sel}{${css}}`
 ).join('\n');
 
 export const SANTA_EMAIL_HEAD_STYLES = `    :root { color-scheme: light dark; supported-color-schemes: light dark; }

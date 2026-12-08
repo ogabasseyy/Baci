@@ -1,6 +1,11 @@
 import { createHash } from 'node:crypto';
 import { Miniflare } from 'miniflare';
 import { describe, expect, it } from 'vitest';
+import {
+  EDGE_AUTH_COOKIE_NAME,
+  EDGE_DRAFT_COOKIE_NAME,
+  signEdgeOverrideProofToken,
+} from './edge-override-tokens';
 import { deriveExpectedTenantWorkerScriptName } from './tenant-routing';
 import {
   bundleDispatchHarness,
@@ -431,28 +436,73 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         "default-src 'none'"
       );
 
-      // Next.js draft-mode, Supabase auth sessions, and RSC router-data override User Worker to origin
-      const draftRes = await mf.dispatchFetch(
+      // Dummy draft cookies and unverified Bearer/auth cookies stay on the User Worker (never force origin proxy)
+      const dummyDraftHomeRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/',
         {
           headers: {
-            cookie: '__prerender_bypass=draft-tok; other=1',
+            cookie: '__prerender_bypass=dummy; other=1',
+          },
+        }
+      );
+      expect(dummyDraftHomeRes.status).toBe(200);
+      expect(await dummyDraftHomeRes.json()).toMatchObject({
+        scriptName: orbitScript,
+        cookieHeader: null,
+      });
+      const dummyBearerRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/products/orbit-pro',
+        {
+          headers: {
+            cookie: 'sb-proj-auth-token=dummy-cookie',
+            authorization: 'Bearer aa.aa.aa',
+          },
+        }
+      );
+      expect(dummyBearerRes.status).toBe(200);
+      expect(await dummyBearerRes.json()).toMatchObject({
+        scriptName: orbitScript,
+        cookieHeader: null,
+      });
+
+      // HMAC-verified draft-mode (on /blog/*) and HMAC-verified auth override tokens proxy to origin with private, no-store
+      const proofExpSec = Math.floor(Date.now() / 1000) + 600;
+      const draftProof = await signEdgeOverrideProofToken({
+        kind: 'draft',
+        merchantId: MERCHANT_ID,
+        credentialMaterial: '__prerender_bypass=draft-tok',
+        sharedSecret: 's'.repeat(32),
+        expEpochSec: proofExpSec,
+      });
+      const draftRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/blog/iphone-17',
+        {
+          headers: {
+            cookie: `__prerender_bypass=draft-tok; ${EDGE_DRAFT_COOKIE_NAME}=${draftProof}; other=1`,
           },
         }
       );
       expect(draftRes.status).toBe(200);
       expect(draftRes.headers.get('cache-control')).toBe('private, no-store');
       expect(await draftRes.json()).toMatchObject({
-        proxiedUrl: 'https://orbit-gadgets.usebaci.com/',
+        proxiedUrl: 'https://orbit-gadgets.usebaci.com/blog/iphone-17',
         cookie: '__prerender_bypass=draft-tok',
       });
-      const sampleJwt =
-        'Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl';
+      const b64u = (obj: unknown) =>
+        Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+      const sampleJwt = `Bearer ${b64u({ alg: 'HS256', typ: 'JWT' })}.${b64u({ sub: '1', exp: proofExpSec })}.c2lnbmF0dXJlMTIz`;
+      const authProof = await signEdgeOverrideProofToken({
+        kind: 'auth',
+        merchantId: MERCHANT_ID,
+        credentialMaterial: `sb-proj-auth-token=jwt-tok\n${sampleJwt}`,
+        sharedSecret: 's'.repeat(32),
+        expEpochSec: proofExpSec,
+      });
       const authShopperRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/products/orbit-pro',
         {
           headers: {
-            cookie: 'sb-proj-auth-token=jwt-tok; tracking=1',
+            cookie: `sb-proj-auth-token=jwt-tok; ${EDGE_AUTH_COOKIE_NAME}=${authProof}; tracking=1`,
             authorization: sampleJwt,
           },
         }

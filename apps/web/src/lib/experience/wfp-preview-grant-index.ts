@@ -20,11 +20,6 @@ function parseGrantDigests(bytes: Uint8Array | null): string[] {
   }
 }
 
-/**
- * Updates `routing/previews/merchants/<merchantId>.json` atomically across processes
- * when S3/R2 ETag conditional writes (`If-Match` / `If-None-Match: "*"`) are available,
- * retaining up to `MAX_ACTIVE_PREVIEW_DIGESTS` (32) most-recent preview digests.
- */
 export async function writeMerchantPreviewGrantIndex(options: {
   merchantId: string;
   merchantSlug: string;
@@ -37,8 +32,14 @@ export async function writeMerchantPreviewGrantIndex(options: {
     contentType: string,
     expectedEtag: string | null
   ) => Promise<boolean>;
-  writeJsonObject: (key: string, value: unknown) => Promise<void>;
+  writeJsonObject?: (key: string, value: unknown) => Promise<void>;
 }): Promise<{ grantKey: string; priorGrantBytes: Uint8Array | null }> {
+  if (
+    typeof options.putR2ObjectIfMatch !== 'function' ||
+    typeof options.getR2ObjectEtag !== 'function'
+  ) {
+    throw new Error('WFP_PREVIEW_GRANT_CAS_REQUIRED');
+  }
   const grantKey = `routing/previews/merchants/${options.merchantId.toLowerCase()}.json`;
   const targetDigest = options.buildDigest.toLowerCase();
   const enc = new TextEncoder();
@@ -50,7 +51,10 @@ export async function writeMerchantPreviewGrantIndex(options: {
     const expectedEtag =
       priorGrantBytes === null
         ? null
-        : ((await options.getR2ObjectEtag?.(grantKey)) ?? null);
+        : ((await options.getR2ObjectEtag(grantKey)) ?? null);
+    if (priorGrantBytes !== null && !expectedEtag) {
+      throw new Error('WFP_R2_MISSING_ETAG');
+    }
     const activeDigests = Array.from(
       new Set([targetDigest, ...parseGrantDigests(priorGrantBytes)])
     ).slice(0, MAX_ACTIVE_PREVIEW_DIGESTS);
@@ -59,10 +63,6 @@ export async function writeMerchantPreviewGrantIndex(options: {
       merchantSlug: options.merchantSlug,
       activeDigests,
     };
-    if (!options.putR2ObjectIfMatch) {
-      await options.writeJsonObject(grantKey, payload);
-      return { grantKey, priorGrantBytes: firstPriorBytes ?? null };
-    }
     const ok = await options.putR2ObjectIfMatch(
       grantKey,
       enc.encode(JSON.stringify(payload)),
@@ -74,4 +74,45 @@ export async function writeMerchantPreviewGrantIndex(options: {
     }
   }
   throw new Error('WFP_PREVIEW_GRANT_CONFLICT');
+}
+
+export async function removeMerchantPreviewGrantDigest(options: {
+  merchantId: string;
+  merchantSlug: string;
+  buildDigest: string;
+  getR2Object: (key: string) => Promise<Uint8Array | null>;
+  getR2ObjectEtag: (key: string) => Promise<string | null> | string | null;
+  putR2ObjectIfMatch: (
+    key: string,
+    bytes: Uint8Array,
+    contentType: string,
+    expectedEtag: string | null
+  ) => Promise<boolean>;
+}): Promise<void> {
+  const grantKey = `routing/previews/merchants/${options.merchantId.toLowerCase()}.json`;
+  const targetDigest = options.buildDigest.toLowerCase();
+  const enc = new TextEncoder();
+  for (let attempt = 0; attempt < MAX_GRANT_CAS_ATTEMPTS; attempt++) {
+    const curBytes = await options.getR2Object(grantKey);
+    if (curBytes === null) return;
+    const curDigests = parseGrantDigests(curBytes);
+    if (!curDigests.includes(targetDigest)) return;
+    const expectedEtag = await options.getR2ObjectEtag(grantKey);
+    if (!expectedEtag) throw new Error('WFP_R2_MISSING_ETAG');
+    const nextDigests = curDigests.filter((d) => d !== targetDigest);
+    const ok = await options.putR2ObjectIfMatch(
+      grantKey,
+      enc.encode(
+        JSON.stringify({
+          merchantId: options.merchantId,
+          merchantSlug: options.merchantSlug,
+          activeDigests: nextDigests,
+        })
+      ),
+      'application/json; charset=utf-8',
+      expectedEtag
+    );
+    if (ok) return;
+  }
+  throw new Error('WFP_PREVIEW_GRANT_ROLLBACK_CONFLICT');
 }

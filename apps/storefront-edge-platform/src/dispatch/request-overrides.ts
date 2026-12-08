@@ -1,14 +1,22 @@
+import {
+  extractValidatedBearerHeader,
+  extractValidatedCompactJwt,
+} from './edge-jwt-validator';
+import {
+  EDGE_AUTH_COOKIE_NAME,
+  EDGE_DRAFT_COOKIE_NAME,
+} from './edge-override-constants';
+import { verifyEdgeOverrideProofToken } from './edge-override-tokens';
+
 const DRAFT_COOKIE_NAMES = new Set([
   '__prerender_bypass',
   '__next_preview_data',
 ]);
-
 const FILTER_QUERY_KEYS = new Set(
   'brand|brands|color|colors|condition|category|displaySize|displayType|maxPrice|minPrice|page|q|query|ram|search|simType|storage|variantId|variant_id'.split(
     '|'
   )
 );
-
 const MARKDOWN_EXCLUDED_FIRST_SEGMENTS = new Set(
   'auth.md|openapi.json|agent-commerce.json|agent-trust.json|llms.txt|llms-full.txt|robots.txt|api|_next|_baci|assets|published|.well-known'.split(
     '|'
@@ -19,9 +27,8 @@ export function isOriginApiCookieName(
   cookieName: string,
   merchantId?: string
 ): boolean {
-  if (cookieName === '__Host-csrf-token' || cookieName === 'csrf-token') {
+  if (cookieName === '__Host-csrf-token' || cookieName === 'csrf-token')
     return true;
-  }
   const normId = merchantId?.trim().toLowerCase();
   if (!normId) return false;
   return (
@@ -36,28 +43,26 @@ export function extractAllowedOriginSetCookies(
   headers: Headers,
   merchantId?: string
 ): string[] {
+  const single = headers.get('set-cookie');
   const rawList =
     typeof headers.getSetCookie === 'function'
       ? headers.getSetCookie()
-      : headers.get('set-cookie')
-        ? [headers.get('set-cookie') ?? '']
+      : single
+        ? [single]
         : [];
-  const accepted: string[] = [];
-  for (const line of rawList) {
-    if (!line || line.length > 4_096 || /[\r\n\0]/.test(line)) continue;
+  return rawList.filter((line) => {
+    if (!line || line.length > 4_096 || /[\r\n\0]/.test(line)) return false;
     const eq = line.indexOf('=');
-    if (eq <= 0) continue;
+    if (eq <= 0) return false;
     const name = line.slice(0, eq).trim();
-    if (
-      name === '__prerender_bypass' ||
-      name === '__next_preview_data' ||
+    return (
+      DRAFT_COOKIE_NAMES.has(name) ||
+      name === EDGE_DRAFT_COOKIE_NAME ||
+      name === EDGE_AUTH_COOKIE_NAME ||
       isSupabaseAuthCookieName(name) ||
       isOriginApiCookieName(name, merchantId)
-    ) {
-      accepted.push(line);
-    }
-  }
-  return accepted;
+    );
+  });
 }
 
 export function isSupabaseAuthCookieName(cookieName: string): boolean {
@@ -80,31 +85,13 @@ export interface OriginForwardedCredentials {
   hasOriginApiCredential?: boolean;
 }
 
-const COMPACT_JWS_RE =
-  /^[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}$/;
-const BEARER_JWS_RE =
-  /^Bearer\s+([A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,})$/i;
-
-function extractValidatedBearerJwtHeader(raw: string | null): string | null {
-  if (!raw || raw.length > 8_192 || /[\r\n\0]/.test(raw)) return null;
-  const match = BEARER_JWS_RE.exec(raw.trim());
-  return match?.[1] ? `Bearer ${match[1]}` : null;
-}
-
-function extractValidatedCompactJwt(raw: string | null): string | null {
-  if (!raw || raw.length > 8_192 || /[\r\n\0]/.test(raw)) return null;
-  const trimmed = raw.trim();
-  return COMPACT_JWS_RE.test(trimmed) ? trimmed : null;
-}
-
-export function extractOriginForwardedCredentials(
-  headers: Headers,
-  merchantId?: string
-): OriginForwardedCredentials {
+function parseRawForwardedCredentials(headers: Headers, merchantId?: string) {
   const rawCookie = headers.get('cookie');
-  const pairs: string[] = [];
-  let hasDraftCookie = false;
-  let hasAuthCookie = false;
+  const forwardedPairs: string[] = [];
+  const draftPairs: string[] = [];
+  const authPairs: string[] = [];
+  let rawDraftProof: string | null = null;
+  let rawAuthProof: string | null = null;
   let hasOriginApiCookie = false;
 
   if (rawCookie && rawCookie.length <= 8_192) {
@@ -115,39 +102,100 @@ export function extractOriginForwardedCredentials(
       const name = trimmed.slice(0, eq).trim();
       const val = trimmed.slice(eq + 1).trim();
       if (!val || /[\r\n\0]/.test(val)) continue;
-      if (DRAFT_COOKIE_NAMES.has(name)) {
-        hasDraftCookie = true;
-        pairs.push(`${name}=${val}`);
-      } else if (isSupabaseAuthCookieName(name)) {
-        hasAuthCookie = true;
-        pairs.push(`${name}=${val}`);
+      if (name === EDGE_DRAFT_COOKIE_NAME) rawDraftProof = val;
+      else if (name === EDGE_AUTH_COOKIE_NAME) rawAuthProof = val;
+      else if (DRAFT_COOKIE_NAMES.has(name)) draftPairs.push(`${name}=${val}`);
+      else if (isSupabaseAuthCookieName(name)) {
+        authPairs.push(`${name}=${val}`);
+        forwardedPairs.push(`${name}=${val}`);
       } else if (isOriginApiCookieName(name, merchantId)) {
         hasOriginApiCookie = true;
-        pairs.push(`${name}=${val}`);
+        forwardedPairs.push(`${name}=${val}`);
       }
     }
   }
-
-  const authorizationHeader = extractValidatedBearerJwtHeader(
-    headers.get('authorization')
-  );
-  const isCartProofBearer =
-    authorizationHeader !== null &&
-    /^Bearer\s+cp1\./i.test(authorizationHeader);
+  const bearer = extractValidatedBearerHeader(headers.get('authorization'));
   const supabaseAuthTokenHeader = extractValidatedCompactJwt(
     headers.get('x-supabase-auth-token')
   );
-
+  const authParts = [
+    ...authPairs,
+    ...(bearer.header && !bearer.isCartProof ? [bearer.header] : []),
+    ...(supabaseAuthTokenHeader
+      ? [`x-supabase-auth-token=${supabaseAuthTokenHeader}`]
+      : []),
+  ];
   return {
-    cookieHeader: pairs.length > 0 ? pairs.join('; ') : null,
-    authorizationHeader,
+    forwardedPairs,
+    draftPairs,
+    rawDraftProof,
+    rawAuthProof,
+    authorizationHeader: bearer.header,
+    isCartProofBearer: bearer.isCartProof,
     supabaseAuthTokenHeader,
+    authMaterial: authParts.length > 0 ? authParts.join('\n') : null,
+    hasOriginApiCookie,
+  };
+}
+
+export function extractOriginForwardedCredentials(
+  headers: Headers,
+  merchantId?: string
+): OriginForwardedCredentials {
+  const parsed = parseRawForwardedCredentials(headers, merchantId);
+  return {
+    cookieHeader:
+      parsed.forwardedPairs.length > 0
+        ? parsed.forwardedPairs.join('; ')
+        : null,
+    authorizationHeader: parsed.authorizationHeader,
+    supabaseAuthTokenHeader: parsed.supabaseAuthTokenHeader,
+    hasDraftCookie: false,
+    hasAuthSession: false,
+    hasOriginApiCredential:
+      parsed.hasOriginApiCookie ||
+      parsed.isCartProofBearer ||
+      parsed.authMaterial !== null,
+  };
+}
+
+export async function verifyOriginForwardedCredentials(
+  headers: Headers,
+  merchantId?: string,
+  edgeProxySharedSecret?: string,
+  nowMs?: number
+): Promise<OriginForwardedCredentials> {
+  const parsed = parseRawForwardedCredentials(headers, merchantId);
+  const hasDraftCookie = await verifyEdgeOverrideProofToken({
+    kind: 'draft',
+    rawToken: parsed.rawDraftProof,
+    merchantId,
+    credentialMaterial:
+      parsed.draftPairs.length > 0 ? parsed.draftPairs.join('; ') : null,
+    sharedSecret: edgeProxySharedSecret,
+    nowMs,
+  });
+  const hasAuthSession = await verifyEdgeOverrideProofToken({
+    kind: 'auth',
+    rawToken: parsed.rawAuthProof,
+    merchantId,
+    credentialMaterial: parsed.authMaterial,
+    sharedSecret: edgeProxySharedSecret,
+    nowMs,
+  });
+  const allCookies = hasDraftCookie
+    ? [...parsed.forwardedPairs, ...parsed.draftPairs]
+    : parsed.forwardedPairs;
+  return {
+    cookieHeader: allCookies.length > 0 ? allCookies.join('; ') : null,
+    authorizationHeader: parsed.authorizationHeader,
+    supabaseAuthTokenHeader: parsed.supabaseAuthTokenHeader,
     hasDraftCookie,
-    hasAuthSession:
-      hasAuthCookie ||
-      (authorizationHeader !== null && !isCartProofBearer) ||
-      supabaseAuthTokenHeader !== null,
-    hasOriginApiCredential: hasOriginApiCookie || isCartProofBearer,
+    hasAuthSession,
+    hasOriginApiCredential:
+      parsed.hasOriginApiCookie ||
+      parsed.isCartProofBearer ||
+      parsed.authMaterial !== null,
   };
 }
 
@@ -160,28 +208,18 @@ export function isQueryDependentOriginOverride(
   let hasNonBucketQuery = false;
   let hasFilterQuery = false;
   for (const key of searchParams.keys()) {
-    if (key !== '__baci_metadata_cache_bucket') {
-      hasNonBucketQuery = true;
-    }
-    if (FILTER_QUERY_KEYS.has(key)) {
-      hasFilterQuery = true;
-    }
+    if (key !== '__baci_metadata_cache_bucket') hasNonBucketQuery = true;
+    if (FILTER_QUERY_KEYS.has(key)) hasFilterQuery = true;
   }
   if (!hasNonBucketQuery) return false;
-
   const first = (segments[0] ?? '').toLowerCase();
   const second = (segments[1] ?? '').toLowerCase();
-
-  // Legacy blog thumbnail canonicalization (`?thumbnail_id=...` / `?_thumbnail_id=...`)
-  // must reach the platform origin so `legacy-routing.ts` emits its 301 canonical redirect.
   if (
     (normPath === '/blog' || first === 'blog') &&
     (searchParams.has('thumbnail_id') || searchParams.has('_thumbnail_id'))
   ) {
     return true;
   }
-
-  // Compare hubs and PDPs proxy to origin on any query parameter except internal cache bucket
   if (
     normPath === '/compare' ||
     (segments.length === 2 && second === 'compare') ||
@@ -194,8 +232,6 @@ export function isQueryDependentOriginOverride(
   ) {
     return true;
   }
-
-  // Blog, search, products root, and 1-segment category listings proxy on filter query keys
   if (
     normPath === '/blog' ||
     (segments.length === 3 &&
@@ -213,7 +249,6 @@ export function isQueryDependentOriginOverride(
   ) {
     return hasFilterQuery;
   }
-
   return false;
 }
 
@@ -226,31 +261,24 @@ export function shouldOverrideUserWorkerToOrigin(input: {
   credentials: OriginForwardedCredentials;
 }): boolean {
   const upper = input.method.toUpperCase();
-  if (input.isPreview || (upper !== 'GET' && upper !== 'HEAD')) {
-    return false;
-  }
+  if (input.isPreview || (upper !== 'GET' && upper !== 'HEAD')) return false;
   if (
     input.normPath === '/_baci/catalog' ||
     input.normPath.startsWith('/_baci/assets/')
   ) {
     return false;
   }
-
-  if (input.credentials.hasDraftCookie || input.credentials.hasAuthSession) {
-    return true;
-  }
-
-  // Next.js App Router Flight / prefetch requests expect RSC payload from origin
+  const firstLower = (input.segments[0] ?? '').toLowerCase();
   if (
+    input.credentials.hasAuthSession ||
+    (input.credentials.hasDraftCookie &&
+      (input.normPath === '/blog' || firstLower === 'blog')) ||
     input.headers.get('rsc') === '1' ||
     input.headers.has('next-router-prefetch') ||
     input.headers.has('next-router-state-tree')
   ) {
     return true;
   }
-
-  // Markdown content negotiation (Accept: text/markdown)
-  const firstLower = (input.segments[0] ?? '').toLowerCase();
   if (
     (input.normPath === '/' ||
       !MARKDOWN_EXCLUDED_FIRST_SEGMENTS.has(firstLower)) &&
@@ -258,19 +286,13 @@ export function shouldOverrideUserWorkerToOrigin(input: {
   ) {
     return true;
   }
-
-  // Locale-sensitive blog post rendering (/blog/:postSlug with Accept-Language)
   const secondLower = (input.segments[1] ?? '').toLowerCase();
-  if (
+  return Boolean(
     input.segments.length === 2 &&
-    firstLower === 'blog' &&
-    secondLower &&
-    secondLower !== 'author' &&
-    secondLower !== 'category' &&
-    input.headers.get('accept-language')?.trim()
-  ) {
-    return true;
-  }
-
-  return false;
+      firstLower === 'blog' &&
+      secondLower &&
+      secondLower !== 'author' &&
+      secondLower !== 'category' &&
+      input.headers.get('accept-language')?.trim()
+  );
 }

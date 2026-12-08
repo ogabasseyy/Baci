@@ -6,8 +6,16 @@ import {
   type VerifiedWorkerRelease,
 } from './verify-worker-release';
 import { writeMerchantPreviewGrantIndex } from './wfp-preview-grant-index';
+import {
+  type PromotionRollbackSnapshotHandle,
+  preparePromotionRollbackSnapshot,
+} from './wfp-promotion-rollback-snapshot';
 
-export { writeMerchantPreviewGrantIndex };
+export {
+  type PromotionRollbackSnapshotHandle,
+  preparePromotionRollbackSnapshot,
+  writeMerchantPreviewGrantIndex,
+};
 
 export function verifySignedBrokerRelease(
   rel: VerifiedWorkerRelease,
@@ -67,57 +75,6 @@ export async function runDualPromotionRollback(
   if (firstErr) throw firstErr;
 }
 
-export async function preparePromotionRollbackSnapshot(options: {
-  slugKey: string;
-  effectiveDomains: readonly string[];
-  previousR2Domain: string | null;
-  previousR2Domains: readonly string[];
-  pendingSupersededDomains: readonly string[];
-  getR2Object?: (key: string) => Promise<Uint8Array | null>;
-  putR2Object: (
-    key: string,
-    bytes: Uint8Array,
-    contentType: string
-  ) => Promise<void>;
-  deleteR2Object?: (key: string) => Promise<void>;
-}): Promise<() => Promise<void>> {
-  const { getR2Object, putR2Object, deleteR2Object } = options;
-  if (!getR2Object || !deleteR2Object) {
-    throw new Error('WFP_DOMAIN_ROLLBACK_SNAPSHOT_REQUIRED');
-  }
-  const priorSnapshots = new Map<string, Uint8Array | null>();
-  for (const dom of [
-    ...options.effectiveDomains,
-    ...(options.previousR2Domain ? [options.previousR2Domain] : []),
-    ...options.previousR2Domains,
-    ...options.pendingSupersededDomains,
-  ]) {
-    if (!dom) continue;
-    const domKey = `routing/domains/${dom}.json`;
-    if (!priorSnapshots.has(domKey)) {
-      priorSnapshots.set(domKey, await getR2Object(domKey));
-    }
-  }
-  priorSnapshots.set(options.slugKey, await getR2Object(options.slugKey));
-  return async () => {
-    let failedCount = 0;
-    for (const [key, prior] of priorSnapshots) {
-      try {
-        if (prior !== null) {
-          await putR2Object(key, prior, 'application/json; charset=utf-8');
-        } else if (deleteR2Object) {
-          await deleteR2Object(key);
-        }
-      } catch {
-        failedCount++;
-      }
-    }
-    if (failedCount > 0) {
-      throw new Error('WFP_ROUTING_ROLLBACK_INCOMPLETE');
-    }
-  };
-}
-
 export interface ActivatePromotedRoutingDescriptorsOptions {
   slugKey: string;
   effectiveDomain: string | null;
@@ -126,22 +83,25 @@ export interface ActivatePromotedRoutingDescriptorsOptions {
   previousR2Domains?: readonly string[];
   pendingSupersededDomains?: readonly string[];
   descriptor: Record<string, unknown>;
+  expectedSlugEtag?: string | null;
+  onSlugEtagCommitted?: (etag: string | null) => void;
   writeJsonObject: (key: string, value: unknown) => Promise<void>;
   getR2Object?: (key: string) => Promise<Uint8Array | null>;
+  getR2ObjectEtag?: (key: string) => Promise<string | null> | string | null;
   putR2Object: (
     key: string,
     bytes: Uint8Array,
     contentType: string
   ) => Promise<void>;
+  putR2ObjectIfMatch?: (
+    key: string,
+    bytes: Uint8Array,
+    contentType: string,
+    expectedEtag: string | null
+  ) => Promise<boolean>;
   deleteR2Object?: (key: string) => Promise<void>;
 }
 
-/**
- * Writes every active custom-domain descriptor before the slug descriptor during promotion,
- * persists `pendingSupersededDomains` on `slugKey` BEFORE deleting superseded domains
- * so retries never lose track of failed cleanups, and restores/deletes written `domainKey`s
- * on slug-write failure only when a pre-write R2 snapshot proves their prior state.
- */
 export async function activatePromotedRoutingDescriptors(
   options: ActivatePromotedRoutingDescriptorsOptions
 ): Promise<string[]> {
@@ -167,35 +127,36 @@ export async function activatePromotedRoutingDescriptors(
         .filter((d) => Boolean(d) && !targetSet.has(d))
     )
   );
-  if (supersededDomains.length > 0 && !options.deleteR2Object) {
+  if (supersededDomains.length > 0 && !options.deleteR2Object)
     throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
-  }
 
+  const enc = new TextEncoder();
   const routingKeys: string[] = [];
   const wroteDomainKeys: string[] = [];
   const hasPriorDomainSnapshot = Boolean(options.getR2Object);
   const priorDomainBytesByKey = new Map<string, Uint8Array | null>();
 
-  const rollbackWrittenDomains = async () => {
-    if (!hasPriorDomainSnapshot) return;
-    for (const domainKey of [...wroteDomainKeys].reverse()) {
-      const priorBytes = priorDomainBytesByKey.get(domainKey) ?? null;
-      try {
-        if (priorBytes !== null) {
-          await options.putR2Object(
-            domainKey,
-            priorBytes,
-            'application/json; charset=utf-8'
-          );
-        } else if (options.deleteR2Object) {
-          await options.deleteR2Object(domainKey);
-        }
-      } catch {
-        // Preserve primary promotion failure for failure-audit path.
-      }
+  const writeSlugConditionally = async (
+    payload: unknown,
+    expectedEtag: string | null
+  ): Promise<string | null> => {
+    if (!options.putR2ObjectIfMatch) {
+      await options.writeJsonObject(options.slugKey, payload);
+      return (await options.getR2ObjectEtag?.(options.slugKey)) ?? null;
     }
+    const ok = await options.putR2ObjectIfMatch(
+      options.slugKey,
+      enc.encode(JSON.stringify(payload)),
+      'application/json; charset=utf-8',
+      expectedEtag
+    );
+    if (!ok) throw new Error('WFP_PROMOTION_CONCURRENT_CONFLICT');
+    const nextEtag = (await options.getR2ObjectEtag?.(options.slugKey)) ?? null;
+    options.onSlugEtagCommitted?.(nextEtag);
+    return nextEtag;
   };
 
+  let committedSlugEtag: string | null = null;
   try {
     for (const dom of targetDomains) {
       const domainKey = `routing/domains/${dom}.json`;
@@ -214,21 +175,37 @@ export async function activatePromotedRoutingDescriptors(
       routingKeys.push(domainKey);
     }
 
-    const baseSlugDescriptor =
+    const baseSlug =
       targetDomains.length > 0
         ? { ...options.descriptor, activeDomains: targetDomains }
         : options.descriptor;
-    const slugDescriptorWithCleanupMarker =
+    const slugWithMarker =
       supersededDomains.length > 0
-        ? { ...baseSlugDescriptor, pendingSupersededDomains: supersededDomains }
-        : baseSlugDescriptor;
-
-    await options.writeJsonObject(
-      options.slugKey,
-      slugDescriptorWithCleanupMarker
+        ? { ...baseSlug, pendingSupersededDomains: supersededDomains }
+        : baseSlug;
+    committedSlugEtag = await writeSlugConditionally(
+      slugWithMarker,
+      options.expectedSlugEtag ?? null
     );
   } catch (writeErr) {
-    await rollbackWrittenDomains();
+    if (hasPriorDomainSnapshot) {
+      for (const domainKey of [...wroteDomainKeys].reverse()) {
+        const priorBytes = priorDomainBytesByKey.get(domainKey) ?? null;
+        try {
+          if (priorBytes !== null) {
+            await options.putR2Object(
+              domainKey,
+              priorBytes,
+              'application/json; charset=utf-8'
+            );
+          } else if (options.deleteR2Object) {
+            await options.deleteR2Object(domainKey);
+          }
+        } catch {
+          // Preserve primary promotion failure for failure-audit path.
+        }
+      }
+    }
     throw writeErr;
   }
 
@@ -237,12 +214,12 @@ export async function activatePromotedRoutingDescriptors(
     for (const oldDom of supersededDomains) {
       await options.deleteR2Object(`routing/domains/${oldDom}.json`);
     }
-    const cleanSlugDescriptor =
+    const cleanSlug =
       targetDomains.length > 0
         ? { ...options.descriptor, activeDomains: targetDomains }
         : options.descriptor;
     try {
-      await options.writeJsonObject(options.slugKey, cleanSlugDescriptor);
+      await writeSlugConditionally(cleanSlug, committedSlugEtag);
     } catch {
       // Deletion already succeeded; idempotent marker cleanup is non-fatal.
     }

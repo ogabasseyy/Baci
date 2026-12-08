@@ -72,7 +72,11 @@ describe('resolveActiveExperienceOwnerRuntime via preview & approval routes', ()
       release,
     });
 
-    const r2Objects = new Map<string, { bytes: Uint8Array; ct: string }>();
+    const r2Objects = new Map<
+      string,
+      { bytes: Uint8Array; ct: string; etag: string }
+    >();
+    let nextR2EtagSeq = 1;
     const cfUploads: string[] = [];
     const seenBearerTokens: string[] = [];
     let edgeEnabled = false;
@@ -90,18 +94,32 @@ describe('resolveActiveExperienceOwnerRuntime via preview & approval routes', ()
             new URL(url).pathname.replace(/^\/baci-storefront-releases\//, '')
           );
           if (method === 'PUT') {
+            const cur = r2Objects.get(key);
+            const ifNoneMatch = headers.get('if-none-match');
+            const ifMatch = headers.get('if-match');
+            if (ifNoneMatch === '*' && cur !== undefined) {
+              return new Response('PreconditionFailed', { status: 412 });
+            }
+            if (ifMatch !== null && cur?.etag !== ifMatch) {
+              return new Response('PreconditionFailed', { status: 412 });
+            }
+            const etag = `"etag-${nextR2EtagSeq++}"`;
             r2Objects.set(key, {
               bytes: new Uint8Array(init?.body as ArrayBuffer),
               ct: headers.get('content-type') ?? 'application/octet-stream',
+              etag,
             });
-            return new Response(null, { status: 200 });
+            return new Response(null, {
+              status: 200,
+              headers: { etag },
+            });
           }
           if (method === 'GET') {
             const obj = r2Objects.get(key);
             return obj
               ? new Response(obj.bytes.slice().buffer, {
                   status: 200,
-                  headers: { 'content-type': obj.ct },
+                  headers: { 'content-type': obj.ct, etag: obj.etag },
                 })
               : new Response('NoSuchKey', { status: 404 });
           }

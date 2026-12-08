@@ -18,11 +18,7 @@ export function normalizeBrokerIsoTimestamp(val: unknown): string | null {
   return Number.isFinite(ms) ? new Date(ms).toISOString() : null;
 }
 
-/**
- * Resolves existing R2 + database custom-domain routing state, enforces
- * `actorUserId -> merchantId <-> merchantSlug` ownership under the caller's RLS-scoped
- * Supabase session, and verifies custom-domain ownership before mutating routing keys.
- */
+/** Resolves R2 + DB custom-domain routing state and enforces `actorUserId -> merchantId <-> merchantSlug` + domain ownership under RLS. */
 export async function resolveAndVerifyBrokerRoutingContext(options: {
   slugKey: string;
   actorUserId?: string;
@@ -94,16 +90,17 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
     buildDigest: string | null;
   } | null = null;
 
+  const emptyR2Ctx = () => ({
+    customDomain: null,
+    activeDomains: [] as string[],
+    pendingSupersededDomains: [] as string[],
+    edgeSwitchedAt: null,
+    buildDigest: null,
+  });
   if (options.getR2Object) {
     const bytes = await options.getR2Object(options.slugKey);
     if (bytes === null) {
-      r2Ctx = {
-        customDomain: null,
-        activeDomains: [],
-        pendingSupersededDomains: [],
-        edgeSwitchedAt: null,
-        buildDigest: null,
-      };
+      r2Ctx = emptyR2Ctx();
     } else {
       let root: unknown;
       try {
@@ -115,40 +112,44 @@ export async function resolveAndVerifyBrokerRoutingContext(options: {
         throw new Error('WFP_CORRUPT_R2_ROUTING_DESCRIPTOR');
       }
       const rec = root as Record<string, unknown>;
-      if (
-        typeof rec.merchantId === 'string' &&
-        rec.merchantId.trim().toLowerCase() !== normalizedMerchantId
-      ) {
-        throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
+      if (rec.tombstone === true) {
+        r2Ctx = emptyR2Ctx();
+      } else {
+        if (
+          typeof rec.merchantId === 'string' &&
+          rec.merchantId.trim().toLowerCase() !== normalizedMerchantId
+        ) {
+          throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
+        }
+        const normStrList = (arr: unknown): string[] =>
+          Array.isArray(arr)
+            ? arr
+                .filter((x): x is string => typeof x === 'string')
+                .map((x) => x.trim().toLowerCase())
+                .filter(Boolean)
+            : [];
+        const rawDom =
+          typeof rec.customDomain === 'string'
+            ? rec.customDomain.trim().toLowerCase()
+            : '';
+        const rawActive = normStrList(rec.activeDomains);
+        const rawPending = normStrList(rec.pendingSupersededDomains);
+        const rawPrevDigest =
+          typeof rec.buildDigest === 'string'
+            ? rec.buildDigest.trim().toLowerCase()
+            : '';
+        r2Ctx = {
+          customDomain: rawDom || null,
+          activeDomains: Array.from(
+            new Set([...(rawDom ? [rawDom] : []), ...rawActive])
+          ),
+          pendingSupersededDomains: rawPending,
+          edgeSwitchedAt: normalizeBrokerIsoTimestamp(rec.edgeSwitchedAt),
+          buildDigest: /^[a-f0-9]{64}$/.test(rawPrevDigest)
+            ? rawPrevDigest
+            : null,
+        };
       }
-      const normStrList = (arr: unknown): string[] =>
-        Array.isArray(arr)
-          ? arr
-              .filter((x): x is string => typeof x === 'string')
-              .map((x) => x.trim().toLowerCase())
-              .filter(Boolean)
-          : [];
-      const rawDom =
-        typeof rec.customDomain === 'string'
-          ? rec.customDomain.trim().toLowerCase()
-          : '';
-      const rawActive = normStrList(rec.activeDomains);
-      const rawPending = normStrList(rec.pendingSupersededDomains);
-      const rawPrevDigest =
-        typeof rec.buildDigest === 'string'
-          ? rec.buildDigest.trim().toLowerCase()
-          : '';
-      r2Ctx = {
-        customDomain: rawDom || null,
-        activeDomains: Array.from(
-          new Set([...(rawDom ? [rawDom] : []), ...rawActive])
-        ),
-        pendingSupersededDomains: rawPending,
-        edgeSwitchedAt: normalizeBrokerIsoTimestamp(rec.edgeSwitchedAt),
-        buildDigest: /^[a-f0-9]{64}$/.test(rawPrevDigest)
-          ? rawPrevDigest
-          : null,
-      };
     }
   }
 

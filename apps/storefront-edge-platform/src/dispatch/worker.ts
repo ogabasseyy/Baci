@@ -17,8 +17,8 @@ import {
   terminalResponse,
 } from './r2-static-assets';
 import {
-  extractOriginForwardedCredentials,
   shouldOverrideUserWorkerToOrigin,
+  verifyOriginForwardedCredentials,
 } from './request-overrides';
 import {
   classifyDispatchWaterfall,
@@ -56,16 +56,14 @@ export default {
     });
     if (!hostParsed) return terminalResponse(404, false);
     const isPreview = hostParsed.hostKind === 'preview';
+    const checkSw = () =>
+      maybeServeEarlySwTombstone(url.pathname, request.method, isPreview);
     // First-party Baci zones serve SW tombstones ahead of descriptor/publication checks; SaaS custom domains require a known descriptor first.
     if (
       hostParsed.hostKind === 'isolated' ||
       (isPreview && hostParsed.previewBuildPrefix !== null)
     ) {
-      const sw = maybeServeEarlySwTombstone(
-        url.pathname,
-        request.method,
-        isPreview
-      );
+      const sw = checkSw();
       if (sw) return sw;
     }
     let tenant: TenantEdgeDescriptor | null;
@@ -82,11 +80,7 @@ export default {
       return terminalResponse(502, isPreview);
     }
     if (!tenant) return terminalResponse(404, isPreview);
-    const customDomainSw = maybeServeEarlySwTombstone(
-      url.pathname,
-      request.method,
-      isPreview
-    );
+    const customDomainSw = checkSw();
     if (customDomainSw) return customDomainSw;
     let serving: Awaited<ReturnType<typeof verifyProductionEdgeServingState>>;
     try {
@@ -140,7 +134,11 @@ export default {
     const canonicalUrl = new URL(url.toString());
     canonicalUrl.pathname = encodedPath;
     const forwardedCredentials = !isPreview
-      ? extractOriginForwardedCredentials(request.headers, tenant.merchantId)
+      ? await verifyOriginForwardedCredentials(
+          request.headers,
+          tenant.merchantId,
+          env.EDGE_PROXY_SHARED_SECRET
+        )
       : null;
     const overrideToOrigin =
       forwardedCredentials !== null &&

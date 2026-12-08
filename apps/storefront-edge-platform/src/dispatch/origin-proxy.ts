@@ -4,10 +4,7 @@ import {
 } from './csp-policy';
 import { extractNextBootstrapInlineScriptHashes } from './html-script-nonce';
 import { readBoundedRequestBody, terminalResponse } from './r2-static-assets';
-import {
-  extractOriginForwardedCredentials,
-  type OriginForwardedCredentials,
-} from './request-overrides';
+import type { OriginForwardedCredentials } from './request-overrides';
 import {
   expectedPreviewSlugPart,
   type TenantEdgeDescriptor,
@@ -51,25 +48,6 @@ export interface OriginProxyEnv {
 export function isBodylessMethod(method: string): boolean {
   const upper = method.toUpperCase();
   return upper === 'GET' || upper === 'HEAD' || upper === 'OPTIONS';
-}
-
-export function extractNextDraftModeCookieHeader(
-  rawCookie: string | null
-): string | null {
-  const creds = extractOriginForwardedCredentials(
-    new Headers(rawCookie ? { cookie: rawCookie } : undefined)
-  );
-  if (!creds.hasDraftCookie || !creds.cookieHeader) return null;
-  return (
-    creds.cookieHeader
-      .split('; ')
-      .filter(
-        (pair) =>
-          pair.startsWith('__prerender_bypass=') ||
-          pair.startsWith('__next_preview_data=')
-      )
-      .join('; ') || null
-  );
 }
 
 export function governedBadGatewayResponse(
@@ -193,7 +171,10 @@ export async function proxyPlatformOriginRequest(
     const previewSlug = await expectedPreviewSlugPart(tenant.merchantSlug);
     const previewHostOrigin = `https://${previewSlug}--${tenant.buildDigest.slice(0, 12).toLowerCase()}.${env.BACI_PREVIEW_DOMAIN}`;
     const hasForwardedCreds = Boolean(
-      forwardedCredentials?.hasDraftCookie ||
+      forwardedCredentials?.cookieHeader ||
+        forwardedCredentials?.authorizationHeader ||
+        forwardedCredentials?.supabaseAuthTokenHeader ||
+        forwardedCredentials?.hasDraftCookie ||
         forwardedCredentials?.hasAuthSession ||
         forwardedCredentials?.hasOriginApiCredential
     );

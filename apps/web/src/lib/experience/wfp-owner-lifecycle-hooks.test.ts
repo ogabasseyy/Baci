@@ -87,6 +87,42 @@ describe('createWfpOwnerLifecycleIntegration + createOwnerLifecycleRuntime', () 
     const edgeStateFlags: boolean[] = [];
     let currentPublishedBuildId = BUILD_ID;
 
+    const r2Etags = new Map<string, string>();
+    let r2EtagSeq = 1;
+    const makeCasStorage = (store: Map<string, Uint8Array>) => ({
+      putR2Object: async (k: string, b: Uint8Array) => {
+        store.set(k, b);
+        r2Etags.set(k, `"etag-${r2EtagSeq++}"`);
+      },
+      putR2ObjectIfMatch: async (
+        k: string,
+        b: Uint8Array,
+        _ct: string,
+        expectedEtag: string | null
+      ) => {
+        const cur = store.has(k) ? (r2Etags.get(k) ?? '"etag-seed"') : null;
+        if (expectedEtag === null ? cur !== null : cur !== expectedEtag) {
+          return false;
+        }
+        store.set(k, b);
+        r2Etags.set(k, `"etag-${r2EtagSeq++}"`);
+        return true;
+      },
+      getR2Object: async (k: string) => {
+        const b = store.get(k) ?? null;
+        if (b !== null && !r2Etags.has(k)) {
+          r2Etags.set(k, `"etag-${r2EtagSeq++}"`);
+        }
+        return b;
+      },
+      getR2ObjectEtag: (k: string) =>
+        store.has(k) ? (r2Etags.get(k) ?? null) : null,
+      deleteR2Object: async (k: string) => {
+        store.delete(k);
+        r2Etags.delete(k);
+      },
+    });
+
     const broker = createWfpExperienceBrokerFromEnv({
       env: {
         CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID,
@@ -96,15 +132,7 @@ describe('createWfpOwnerLifecycleIntegration + createOwnerLifecycleRuntime', () 
         CF_WFP_PROD_TOKEN: 'prod-token',
         WFP_BROKER_AUDIT_TOKEN: 'b'.repeat(32),
       },
-      storage: {
-        putR2Object: async (k, b) => {
-          r2Store.set(k, b);
-        },
-        getR2Object: async (k) => r2Store.get(k) ?? null,
-        deleteR2Object: async (k) => {
-          r2Store.delete(k);
-        },
-      },
+      storage: makeCasStorage(r2Store),
       fetchImpl: (async (url, init) => {
         const u = String(url);
         const method = init?.method ?? 'GET';

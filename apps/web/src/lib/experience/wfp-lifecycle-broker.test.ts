@@ -156,6 +156,8 @@ describe('createWfpExperienceBroker', () => {
       }
     );
 
+    const r2Etags = new Map<string, string>();
+    let etagSeq = 1;
     const broker = createWfpExperienceBroker({
       accountId: ACCOUNT_ID,
       saasZoneId: 'f'.repeat(32),
@@ -165,13 +167,31 @@ describe('createWfpExperienceBroker', () => {
       putR2Object: async (key, bytes) => {
         writeLog.push(key);
         r2Objects.set(key, new TextDecoder().decode(bytes));
+        r2Etags.set(key, `"etag-${etagSeq++}"`);
+      },
+      putR2ObjectIfMatch: async (key, bytes, _ct, expectedEtag) => {
+        const curEtag = r2Objects.has(key)
+          ? (r2Etags.get(key) ?? '"etag-seed"')
+          : null;
+        if (expectedEtag === null ? curEtag !== null : curEtag !== expectedEtag)
+          return false;
+        writeLog.push(key);
+        r2Objects.set(key, new TextDecoder().decode(bytes));
+        r2Etags.set(key, `"etag-${etagSeq++}"`);
+        return true;
       },
       getR2Object: async (key) => {
         const val = r2Objects.get(key);
+        if (val !== undefined && !r2Etags.has(key)) {
+          r2Etags.set(key, `"etag-${etagSeq++}"`);
+        }
         return val !== undefined ? new TextEncoder().encode(val) : null;
       },
+      getR2ObjectEtag: (key) =>
+        r2Objects.has(key) ? (r2Etags.get(key) ?? null) : null,
       deleteR2Object: async (key) => {
         r2Objects.delete(key);
+        r2Etags.delete(key);
       },
     });
 

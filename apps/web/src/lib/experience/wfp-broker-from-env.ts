@@ -5,9 +5,9 @@ import {
 
 export interface WfpR2StoragePort {
   putR2Object: WfpLifecycleBrokerDeps['putR2Object'];
-  putR2ObjectIfMatch?: WfpLifecycleBrokerDeps['putR2ObjectIfMatch'];
+  putR2ObjectIfMatch: NonNullable<WfpLifecycleBrokerDeps['putR2ObjectIfMatch']>;
   getR2Object: NonNullable<WfpLifecycleBrokerDeps['getR2Object']>;
-  getR2ObjectEtag?: WfpLifecycleBrokerDeps['getR2ObjectEtag'];
+  getR2ObjectEtag: NonNullable<WfpLifecycleBrokerDeps['getR2ObjectEtag']>;
   getR2ObjectContentType?: WfpLifecycleBrokerDeps['getR2ObjectContentType'];
   deleteR2Object: NonNullable<WfpLifecycleBrokerDeps['deleteR2Object']>;
 }

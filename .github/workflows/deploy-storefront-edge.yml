@@ -55,6 +55,40 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/pnpm-install-cached
+      - name: Verify Gate 2 Supabase WfP migration objects exist
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          WFP_BROKER_AUDIT_TOKEN: ${{ secrets.WFP_BROKER_AUDIT_TOKEN }}
+        run: |
+          if [ -z "${SUPABASE_DB_URL}" ] || [ "${#WFP_BROKER_AUDIT_TOKEN}" -lt 32 ]; then
+            echo "Missing SUPABASE_DB_URL or >=32-char WFP_BROKER_AUDIT_TOKEN in production-storefront-edge environment" >&2
+            exit 1
+          fi
+          psql "${SUPABASE_DB_URL}" -X -v ON_ERROR_STOP=1 <<'SQL'
+          DO $$
+          BEGIN
+            IF pg_catalog.to_regprocedure('private.set_storefront_worker_audit_secret(text,boolean,integer)') IS NULL
+              OR pg_catalog.to_regprocedure('public.resolve_storefront_edge_routing(text,uuid)') IS NULL
+              OR pg_catalog.to_regprocedure('public.resolve_storefront_preview_routing(uuid,text,text)') IS NULL
+              OR pg_catalog.to_regprocedure('public.set_storefront_edge_serving_state(uuid,boolean,text,timestamptz,boolean)') IS NULL
+              OR pg_catalog.to_regprocedure('public.record_storefront_worker_audit_log(uuid,text,text,text,text,jsonb,text)') IS NULL
+              OR (
+                SELECT pg_catalog.count(DISTINCT tgname)
+                FROM pg_catalog.pg_trigger
+                WHERE NOT tgisinternal
+                  AND tgname IN (
+                    'trg_merchants_disable_edge_on_slug_rename',
+                    'trg_audit_logs_storefront_worker_insert_guard',
+                    'trg_audit_logs_storefront_worker_append_only',
+                    'trg_audit_logs_storefront_worker_no_truncate'
+                  )
+              ) <> 4
+            THEN
+              RAISE EXCEPTION 'Missing 20261206211500_storefront_edge_wfp_foundation migration objects; apply Supabase migrations before Gate 2 provisioning.';
+            END IF;
+          END;
+          $$;
+          SQL
       - name: Provision R2 bucket and WfP dispatch namespaces
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

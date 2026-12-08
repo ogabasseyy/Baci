@@ -19,7 +19,6 @@ export {
   buildZeroBindingWfpMetadata,
   type WfpWorkerUploadMetadata,
 } from './wfp-release-assets';
-
 export type WfpDeployEnvironment = 'preview' | 'production';
 export const WFP_NAMESPACE_BY_ENV: Readonly<
   Record<WfpDeployEnvironment, string>
@@ -27,7 +26,6 @@ export const WFP_NAMESPACE_BY_ENV: Readonly<
   preview: 'baci-storefront-preview',
   production: 'baci-storefront-prod',
 });
-
 export interface WfpDeployRequest {
   accountId: string;
   environment: WfpDeployEnvironment;
@@ -270,8 +268,10 @@ export async function deployStorefrontWorkerToWfp(
   if (input.afterUploadBeforeAudit) {
     try {
       await input.afterUploadBeforeAudit(deployResult);
-    } catch {
+    } catch (err) {
       await cleanupUnactivatedUpload(deployResult);
+      if (err instanceof Error && err.message === 'WFP_PROMOTION_SUPERSEDED')
+        throw err;
       return failWithAudit(
         'R2 routing descriptor activation failed after Cloudflare WfP upload',
         'WFP_ROUTING_WRITE_FAILED',

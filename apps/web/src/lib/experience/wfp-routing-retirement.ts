@@ -5,6 +5,7 @@ import {
   type WfpLifecycleBrokerDeps,
   type WfpTenantDescriptorPayload,
 } from './wfp-custom-domain-routes';
+import { withDistributedMerchantR2Lease } from './wfp-distributed-merchant-lease';
 import {
   insertWorkerAuditIdempotently,
   probeCommittedWorkerAuditAttempt,
@@ -151,115 +152,132 @@ export async function executeBrokerUnpublish(
 ): Promise<{ retiredKeys: string[] }> {
   if (!deps.deleteR2Object || !deps.getR2Object)
     throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
-  const slugKey = `routing/slugs/${input.merchantSlug}.json`;
-  const ctx = await resolveAndVerifyBrokerRoutingContext({
-    slugKey,
-    actorUserId: input.actorUserId,
-    merchantId: input.merchantId,
-    merchantSlug: input.merchantSlug,
-    requestedDomain: undefined,
-    requestedSwitchedAt: undefined,
-    getR2Object: deps.getR2Object,
-    supabase: input.supabase,
-  });
-  const pendingRouteDetach = await readPendingRouteDetachDomains(
-    input.merchantId,
-    input.merchantSlug,
-    deps.getR2Object
-  );
-  const domainsToRetire = Array.from(
-    new Set([
-      ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
-      ...ctx.previousR2Domains,
-      ...ctx.pendingSupersededDomains,
-      ...ctx.effectiveDomains,
-      ...pendingRouteDetach.domains,
-    ])
-  );
-  const previewContentTypes = new Map<string, string>();
-  const previewKeysToRetire = await buildPreviewKeysToRetire(
-    input.merchantId,
-    input.merchantSlug,
-    input.previewBuildDigests,
-    deps.getR2Object,
-    previewContentTypes
-  );
-  const setEdgeState = (edgeEnabled: boolean, errorCode: string) =>
-    syncBrokerEdgeServingState({
-      supabase: input.supabase,
-      merchantId: input.merchantId,
-      merchantSlug: input.merchantSlug,
-      edgeEnabled,
-      brokerAuditToken: deps.brokerAuditToken,
-      ...(edgeEnabled ? { switchedAt: ctx.effectiveSwitchedAt } : {}),
-      errorCode,
-    });
-  await setEdgeState(false, 'WFP_EDGE_STATE_DEACTIVATION_FAILED');
-  let retired: { retiredKeys: string[] };
-  try {
-    retired = await retirePublishedRoutingDescriptors({
+  const runUnpublish = async (): Promise<{ retiredKeys: string[] }> => {
+    const getR2 = deps.getR2Object;
+    const delR2 = deps.deleteR2Object;
+    if (!getR2 || !delR2)
+      throw new Error('WFP_DOMAIN_DESCRIPTOR_DELETE_UNAVAILABLE');
+    const slugKey = `routing/slugs/${input.merchantSlug}.json`;
+    const ctx = await resolveAndVerifyBrokerRoutingContext({
       slugKey,
       actorUserId: input.actorUserId,
       merchantId: input.merchantId,
       merchantSlug: input.merchantSlug,
-      brokerAuditToken: deps.brokerAuditToken,
-      domainsToRetire,
-      previewKeysToRetire,
-      previewContentTypes,
+      requestedDomain: undefined,
+      requestedSwitchedAt: undefined,
       getR2Object: deps.getR2Object,
-      getR2ObjectContentType: deps.getR2ObjectContentType,
-      putR2Object: deps.putR2Object,
-      deleteR2Object: deps.deleteR2Object,
-      insertAuditRow: createBrokerUnpublishAuditWriter({
+      supabase: input.supabase,
+    });
+    const pendingRouteDetach = await readPendingRouteDetachDomains(
+      input.merchantId,
+      input.merchantSlug,
+      deps.getR2Object
+    );
+    const domainsToRetire = Array.from(
+      new Set([
+        ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
+        ...ctx.previousR2Domains,
+        ...ctx.pendingSupersededDomains,
+        ...ctx.effectiveDomains,
+        ...pendingRouteDetach.domains,
+      ])
+    );
+    const previewContentTypes = new Map<string, string>();
+    const previewKeysToRetire = await buildPreviewKeysToRetire(
+      input.merchantId,
+      input.merchantSlug,
+      input.previewBuildDigests,
+      deps.getR2Object,
+      previewContentTypes
+    );
+    const setEdgeState = (edgeEnabled: boolean, errorCode: string) =>
+      syncBrokerEdgeServingState({
         supabase: input.supabase,
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
+        edgeEnabled,
         brokerAuditToken: deps.brokerAuditToken,
-      }),
-      hasCommittedAuditAttempt: (attemptId) =>
-        probeCommittedWorkerAuditAttempt(
-          input.supabase.from('audit_logs'),
-          input.merchantId,
-          attemptId
-        ),
-    });
-  } catch (err) {
-    if (
-      ctx.wasEdgeEnabled &&
-      !(
-        err instanceof Error &&
-        err.message.startsWith(WFP_UNPUBLISH_ROLLBACK_INCOMPLETE_PREFIX)
-      )
-    ) {
-      try {
-        await setEdgeState(true, 'WFP_EDGE_STATE_ROLLBACK_FAILED');
-      } catch (reErr) {
-        return recordAndRethrowEdgeStateRollbackError({
+        ...(edgeEnabled ? { switchedAt: ctx.effectiveSwitchedAt } : {}),
+        errorCode,
+      });
+    await setEdgeState(false, 'WFP_EDGE_STATE_DEACTIVATION_FAILED');
+    let retired: { retiredKeys: string[] };
+    try {
+      retired = await retirePublishedRoutingDescriptors({
+        slugKey,
+        actorUserId: input.actorUserId,
+        merchantId: input.merchantId,
+        merchantSlug: input.merchantSlug,
+        brokerAuditToken: deps.brokerAuditToken,
+        domainsToRetire,
+        previewKeysToRetire,
+        previewContentTypes,
+        getR2Object: getR2,
+        getR2ObjectContentType: deps.getR2ObjectContentType,
+        putR2Object: deps.putR2Object,
+        deleteR2Object: delR2,
+        insertAuditRow: createBrokerUnpublishAuditWriter({
+          supabase: input.supabase,
           merchantId: input.merchantId,
           merchantSlug: input.merchantSlug,
-          originalErr: err,
-          rollbackErr: reErr,
-          putR2Object: deps.putR2Object,
-        });
+          brokerAuditToken: deps.brokerAuditToken,
+        }),
+        hasCommittedAuditAttempt: (attemptId) =>
+          probeCommittedWorkerAuditAttempt(
+            input.supabase.from('audit_logs'),
+            input.merchantId,
+            attemptId
+          ),
+      });
+    } catch (err) {
+      if (
+        ctx.wasEdgeEnabled &&
+        !(
+          err instanceof Error &&
+          err.message.startsWith(WFP_UNPUBLISH_ROLLBACK_INCOMPLETE_PREFIX)
+        )
+      ) {
+        try {
+          await setEdgeState(true, 'WFP_EDGE_STATE_ROLLBACK_FAILED');
+        } catch (reErr) {
+          return recordAndRethrowEdgeStateRollbackError({
+            merchantId: input.merchantId,
+            merchantSlug: input.merchantSlug,
+            originalErr: err,
+            rollbackErr: reErr,
+            putR2Object: deps.putR2Object,
+          });
+        }
       }
+      throw err;
     }
-    throw err;
+    await detachOrRecordUnpublishRoutes({
+      merchantId: input.merchantId,
+      merchantSlug: input.merchantSlug,
+      domainsToRetire,
+      hadPendingMarker: pendingRouteDetach.hasMarker,
+      detachFn: () =>
+        detachRetiredCustomDomainRoutes({
+          saasZoneId: deps.saasZoneId,
+          apiToken: deps.cloudflareRouteToken ?? deps.prodToken,
+          fetchImpl: deps.fetchImpl,
+          domainsToRetire,
+        }),
+      putR2Object: deps.putR2Object,
+      deleteR2Object: delR2,
+    });
+    invalidateEdgeStorefrontRoutingCacheForSlug(input.merchantSlug);
+    return retired;
+  };
+  if (deps.putR2ObjectIfMatch && deps.getR2ObjectEtag) {
+    return await withDistributedMerchantR2Lease({
+      merchantId: input.merchantId,
+      getR2Object: deps.getR2Object,
+      getR2ObjectEtag: deps.getR2ObjectEtag,
+      putR2ObjectIfMatch: deps.putR2ObjectIfMatch,
+      deleteR2Object: deps.deleteR2Object,
+      fn: runUnpublish,
+    });
   }
-  await detachOrRecordUnpublishRoutes({
-    merchantId: input.merchantId,
-    merchantSlug: input.merchantSlug,
-    domainsToRetire,
-    hadPendingMarker: pendingRouteDetach.hasMarker,
-    detachFn: () =>
-      detachRetiredCustomDomainRoutes({
-        saasZoneId: deps.saasZoneId,
-        apiToken: deps.cloudflareRouteToken ?? deps.prodToken,
-        fetchImpl: deps.fetchImpl,
-        domainsToRetire,
-      }),
-    putR2Object: deps.putR2Object,
-    deleteR2Object: deps.deleteR2Object,
-  });
-  invalidateEdgeStorefrontRoutingCacheForSlug(input.merchantSlug);
-  return retired;
+  return await runUnpublish();
 }

@@ -208,19 +208,35 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
     // R2 routing descriptor write failure after WfP upload records a failure audit instead of success
     const routingWriteFailAudits: Array<{ action: string; status: string }> =
       [];
+    let failRoutingEtagSeq = 1;
+    const failRoutingMap = new Map<string, { b: Uint8Array; etag: string }>();
     const failingRoutingBroker = createWfpExperienceBroker({
       accountId: ACCOUNT_ID,
       previewToken: 'preview-ns-placeholder',
       prodToken: 'prod-ns-placeholder',
       fetchImpl: (async () =>
         Response.json({ success: true, result: {} })) as typeof fetch,
-      putR2Object: async (k) => {
+      putR2Object: async (k, v) => {
         if (k.startsWith('routing/')) {
           throw new Error('R2 routing write failed');
         }
+        failRoutingMap.set(k, { b: v, etag: `"e-${failRoutingEtagSeq++}"` });
       },
-      getR2Object: async () => null,
-      deleteR2Object: async () => {},
+      putR2ObjectIfMatch: async (k, v, _ct, expectedEtag) => {
+        if (k.startsWith('routing/')) {
+          throw new Error('R2 routing write failed');
+        }
+        const cur = failRoutingMap.get(k)?.etag ?? null;
+        if (expectedEtag === null ? cur !== null : cur !== expectedEtag)
+          return false;
+        failRoutingMap.set(k, { b: v, etag: `"e-${failRoutingEtagSeq++}"` });
+        return true;
+      },
+      getR2Object: async (k) => failRoutingMap.get(k)?.b ?? null,
+      getR2ObjectEtag: (k) => failRoutingMap.get(k)?.etag ?? null,
+      deleteR2Object: async (k) => {
+        failRoutingMap.delete(k);
+      },
     });
     const routingAuditSupabase = {
       rpc: async (fn: string, args?: Record<string, unknown>) => {
@@ -317,6 +333,43 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
         supabase: makeSupabase(false),
       })
     ).rejects.toThrow('WFP_DOMAIN_ROLLBACK_SNAPSHOT_REQUIRED');
+
+    // Preview deploy and production promotion reject storage ports lacking ETag CAS (putR2ObjectIfMatch / getR2ObjectEtag) before any Cloudflare upload
+    let cfCalledWithoutCas = false;
+    const brokerWithoutCas = createWfpExperienceBroker({
+      accountId: ACCOUNT_ID,
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      fetchImpl: (async () => {
+        cfCalledWithoutCas = true;
+        return Response.json({ success: true, result: {} });
+      }) as typeof fetch,
+      putR2Object: async () => {},
+      getR2Object: async () => null,
+      deleteR2Object: async () => {},
+    });
+    await expect(
+      brokerWithoutCas.deployPreviewBuild({
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release: homeOnlyRelease,
+        claimedRoutes: ['/'],
+        supabase: makeSupabase(false),
+      })
+    ).rejects.toThrow('WFP_PREVIEW_GRANT_CAS_REQUIRED');
+    await expect(
+      brokerWithoutCas.promoteConfirmedRelease({
+        action: 'publish',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release: homeOnlyRelease,
+        claimedRoutes: ['/'],
+        supabase: makeSupabase(false),
+      })
+    ).rejects.toThrow('WFP_PROMOTION_CAS_REQUIRED');
+    expect(cfCalledWithoutCas).toBe(false);
 
     // Unpublish restores deleted R2 descriptors if the final storefront_worker_unpublish audit insert fails
     r2Store.set(

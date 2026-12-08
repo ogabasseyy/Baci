@@ -3,6 +3,7 @@ import { experienceLifecyclePublicationBinding } from '@/schemas/experience-publ
 import type { OwnerEdgeLifecycleHooks } from './owner-lifecycle-runtime';
 import type { ExperienceOwnerRuntime } from './owner-runtime';
 import { extractVerifiedReleaseIdentity } from './verify-worker-release';
+import { createInProcessMerchantQueue } from './wfp-distributed-merchant-lease';
 import type { createWfpExperienceBroker } from './wfp-lifecycle-broker';
 import type { WorkerReleaseArtifacts } from './worker-release-artifacts';
 
@@ -95,9 +96,8 @@ async function loadOwnedWorkerReleaseWithAssets(
     !bRow ||
     typeof bRow.job_id !== 'string' ||
     typeof bRow.build_digest !== 'string'
-  ) {
+  )
     throw new Error('NOT_FOUND');
-  }
   const jobRes = await client
     .from('experience_jobs')
     .select('id, source_digest')
@@ -105,9 +105,8 @@ async function loadOwnedWorkerReleaseWithAssets(
     .eq('id', bRow.job_id)
     .maybeSingle();
   const jRow = jobRes.data as { source_digest?: unknown } | null | undefined;
-  if (jobRes.error || !jRow || typeof jRow.source_digest !== 'string') {
+  if (jobRes.error || !jRow || typeof jRow.source_digest !== 'string')
     throw new Error('NOT_FOUND');
-  }
   const release = workerArtifacts.read({
     merchantId,
     buildId,
@@ -117,23 +116,16 @@ async function loadOwnedWorkerReleaseWithAssets(
   const neededIds = Object.keys(
     extractVerifiedReleaseIdentity(release)?.assetHashes ?? {}
   );
-  if (neededIds.length === 0) {
-    return { release, declaredAssets: [] as const };
-  }
+  if (neededIds.length === 0) return { release, declaredAssets: [] as const };
   const assetsRes = await client
     .from('experience_assets')
     .select('asset_id, mime, bytes')
     .eq('merchant_id', merchantId)
     .in('asset_id', neededIds);
-  if (assetsRes.error || !Array.isArray(assetsRes.data)) {
+  if (assetsRes.error || !Array.isArray(assetsRes.data))
     throw new Error('WFP_DECLARED_ASSETS_LOAD_FAILED');
-  }
   const declaredAssets = (
-    assetsRes.data as {
-      asset_id: string;
-      mime: string;
-      bytes: unknown;
-    }[]
+    assetsRes.data as { asset_id: string; mime: string; bytes: unknown }[]
   ).map((a) => ({
     assetId: a.asset_id,
     contentType: a.mime,
@@ -152,29 +144,7 @@ export function createWfpOwnerLifecycleIntegration(options: {
   createPreviewLaunch: ExperienceOwnerRuntime['createPreviewLaunch'];
   edgeLifecycle: OwnerEdgeLifecycleHooks;
 } {
-  const merchantLocks = new Map<string, Promise<void>>();
-  const runSerializedForMerchant = async <T>(
-    merchantId: string,
-    fn: () => Promise<T>
-  ): Promise<T> => {
-    const key = merchantId.toLowerCase();
-    const prior = merchantLocks.get(key) ?? Promise.resolve();
-    let releaseLock!: () => void;
-    const current = new Promise<void>((resolve) => {
-      releaseLock = resolve;
-    });
-    const chained = prior.then(() => current);
-    merchantLocks.set(key, chained);
-    await prior;
-    try {
-      return await fn();
-    } finally {
-      releaseLock();
-      if (merchantLocks.get(key) === chained) {
-        merchantLocks.delete(key);
-      }
-    }
-  };
+  const runSerializedForMerchant = createInProcessMerchantQueue();
 
   return {
     async createPreviewLaunch(ctx, input) {
@@ -235,31 +205,53 @@ export function createWfpOwnerLifecycleIntegration(options: {
               owner.merchantId,
               parsed.buildId
             );
-          if (
-            binding.status === 'live' &&
-            owner.edgeEnabled &&
-            options.getR2Object
-          ) {
-            const cur = parseJsonSafe(
-              await options.getR2Object(
-                `routing/slugs/${owner.merchantSlug}.json`
-              )
-            );
+          const verifyHeadAndNotConverged = async () => {
             if (
-              cur?.merchantId === owner.merchantId &&
-              cur?.buildDigest === release.buildDigest
+              !(await isCurrentPublishedBuildHead(
+                client,
+                owner.merchantId,
+                parsed.buildId
+              ))
+            )
+              return false;
+            if (binding.status === 'live' && options.getR2Object) {
+              const cur = parseJsonSafe(
+                await options.getR2Object(
+                  `routing/slugs/${owner.merchantSlug}.json`
+                )
+              );
+              const latest = await resolveAuthenticatedOwnerMerchant(
+                client,
+                owner.merchantId
+              );
+              if (
+                latest.edgeEnabled &&
+                cur?.merchantId === owner.merchantId &&
+                cur?.buildDigest === release.buildDigest
+              )
+                return false;
+            }
+            return true;
+          };
+          try {
+            await options.broker.promoteConfirmedRelease({
+              action: parsed.action,
+              actorUserId: owner.actorUserId,
+              merchantId: owner.merchantId,
+              merchantSlug: owner.merchantSlug,
+              release,
+              declaredAssets,
+              verifyPromotionFence: verifyHeadAndNotConverged,
+              supabase: client,
+            });
+          } catch (err) {
+            if (
+              err instanceof Error &&
+              err.message === 'WFP_PROMOTION_SUPERSEDED'
             )
               return;
+            throw err;
           }
-          await options.broker.promoteConfirmedRelease({
-            action: parsed.action,
-            actorUserId: owner.actorUserId,
-            merchantId: owner.merchantId,
-            merchantSlug: owner.merchantSlug,
-            release,
-            declaredAssets,
-            supabase: client,
-          });
         });
       },
       async onConfirmedModeExit(client, binding) {
@@ -281,7 +273,10 @@ export function createWfpOwnerLifecycleIntegration(options: {
                 `reconciliation/unpublish-routes/${owner.merchantId.toLowerCase()}/${owner.merchantSlug}.json`
               ),
             ]);
-            if (!slugObj && !routeRecon) return;
+            const parsedSlug = parseJsonSafe(slugObj);
+            const hasActiveSlug =
+              slugObj !== null && parsedSlug?.tombstone !== true;
+            if (!hasActiveSlug && !routeRecon) return;
           }
           await options.broker.unpublishProductionRelease({
             actorUserId: owner.actorUserId,

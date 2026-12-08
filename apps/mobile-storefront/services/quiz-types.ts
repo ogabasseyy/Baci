@@ -130,6 +130,7 @@ export interface QuizResult {
 
 export interface QuizServiceOptions {
   baseUrl?: string;
+  onResponseHeaders?: (headers: Headers) => void;
 }
 
 export type QuizIntegrityTier = 'basic' | 'device' | 'strong';

@@ -15,6 +15,36 @@ import { hasAnyForwardedOriginCredential } from './worker-response-governance';
 export const MAX_DISPATCH_BODY_BYTES = 262_144;
 export const MAX_ORIGIN_PROXY_BODY_BYTES = 2 * 1024 * 1024;
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
+const ALLOWED_VISITOR_ORIGIN_HEADERS = [
+  'accept',
+  'accept-language',
+  'cache-control',
+  'content-type',
+  'if-modified-since',
+  'if-none-match',
+  'if-range',
+  'next-action',
+  'next-router-prefetch',
+  'next-router-segment-prefetch',
+  'next-router-state-tree',
+  'next-url',
+  'pragma',
+  'range',
+  'rsc',
+  'sec-ch-ua',
+  'sec-ch-ua-mobile',
+  'sec-ch-ua-platform',
+  'sec-fetch-dest',
+  'sec-fetch-mode',
+  'sec-fetch-site',
+  'sec-fetch-user',
+  'upgrade-insecure-requests',
+  'user-agent',
+  'x-cart-session-proof',
+  'x-csrf-token',
+  'x-idempotency-key',
+  'x-requested-with',
+] as const;
 
 export function buildPlatformRedirectResponse(
   location: string,
@@ -108,34 +138,19 @@ export async function proxyPlatformOriginRequest(
     }
     targetUrl.searchParams.set('merchantSlug', tenant.merchantSlug);
   }
-  const fwdHeaders = new Headers(request.headers);
-  for (const strippedHeader of [
-    'host',
-    'cookie',
-    'authorization',
-    'proxy-authorization',
-    'x-supabase-auth-token',
-    'cf-connecting-ip',
-    'cf-connecting-ipv6',
-    'cf-pseudo-ipv4',
-    'true-client-ip',
-    'x-client-ip',
-    'x-real-ip',
-    'x-forwarded-for',
-    'x-forwarded-host',
-    'x-forwarded-proto',
-    'x-forwarded-port',
-    'forwarded',
-    'x-vercel-forwarded-for',
-    'x-vercel-proxied-for',
-  ]) {
-    fwdHeaders.delete(strippedHeader);
+  const fwdHeaders = new Headers();
+  for (const allowedName of ALLOWED_VISITOR_ORIGIN_HEADERS) {
+    const rawVal = request.headers.get(allowedName);
+    if (rawVal && rawVal.length <= 8_192 && !/[\r\n\0]/.test(rawVal)) {
+      fwdHeaders.set(allowedName, rawVal);
+    }
   }
   // Translate same-origin `Origin`/`Referer` headers to the upstream `<slug>.<platformRoot>`
   // origin so origin CSRF & cart same-origin guards (`resolveVerifiedCartCorsOrigin`) succeed
-  // while leaving any cross-origin `Origin !== url.origin` untouched to fail closed (`403`).
+  // while forwarding cross-origin `Origin !== url.origin` untouched to fail closed (`403`).
   const rawOrigin = request.headers.get('origin');
-  if (rawOrigin) {
+  if (rawOrigin && rawOrigin.length <= 4_096 && !/[\r\n\0]/.test(rawOrigin)) {
+    fwdHeaders.set('origin', rawOrigin);
     try {
       const parsedOrigin = new URL(rawOrigin.trim());
       if (parsedOrigin.origin.toLowerCase() === url.origin.toLowerCase()) {
@@ -146,7 +161,12 @@ export async function proxyPlatformOriginRequest(
     }
   }
   const rawReferer = request.headers.get('referer');
-  if (rawReferer) {
+  if (
+    rawReferer &&
+    rawReferer.length <= 4_096 &&
+    !/[\r\n\0]/.test(rawReferer)
+  ) {
+    fwdHeaders.set('referer', rawReferer);
     try {
       const parsedRef = new URL(rawReferer.trim());
       if (parsedRef.origin.toLowerCase() === url.origin.toLowerCase()) {
@@ -165,15 +185,6 @@ export async function proxyPlatformOriginRequest(
   if (forwardedCredentials?.authorizationHeader) {
     fwdHeaders.set('authorization', forwardedCredentials.authorizationHeader);
   }
-  if (forwardedCredentials?.supabaseAuthTokenHeader) {
-    fwdHeaders.set(
-      'x-supabase-auth-token',
-      forwardedCredentials.supabaseAuthTokenHeader
-    );
-  }
-  fwdHeaders.delete('x-baci-edge-proxy');
-  fwdHeaders.delete('x-baci-edge-proxy-token');
-  fwdHeaders.delete('x-baci-edge-visitor-ip');
   fwdHeaders.set('x-baci-edge-proxy-token', proxySecret);
   if (ingressVisitorIp) {
     fwdHeaders.set('x-baci-edge-visitor-ip', ingressVisitorIp);

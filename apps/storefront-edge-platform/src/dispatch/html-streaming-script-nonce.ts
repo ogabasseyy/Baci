@@ -2,7 +2,7 @@ const EXTERNAL_SRC_ATTR_RE = /\bsrc\s*=/i;
 const STRIP_NONCE_ATTR_RE = /\s*\bnonce\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>"'=]+)/gi;
 const OPEN_SCRIPT_RE = /<script(?=[>\s/])/i;
 const CLOSE_SCRIPT_RE = /<\/script\s*>/i;
-const MAX_BUFFERED_SCRIPT_CHARS = 524_288;
+const MAX_BUFFERED_SCRIPT_CHARS = 8 * 1024 * 1024;
 const MAX_OPEN_TAG_CHARS = 32_768;
 
 function generateCryptographicCspNonce(): string {
@@ -38,33 +38,11 @@ export function createStreamingInlineScriptNonceResponse(options: {
   const decoder = new TextDecoder();
   const encoder = new TextEncoder();
   let carry = '';
-  let passthroughUnrecognizedScriptBody = false;
   let streamDone = false;
 
   const transformCarry = (flushAll: boolean): string => {
     let out = '';
     while (carry.length > 0) {
-      if (passthroughUnrecognizedScriptBody) {
-        const closeMatch = CLOSE_SCRIPT_RE.exec(carry);
-        if (closeMatch) {
-          const endIdx = closeMatch.index + closeMatch[0].length;
-          out += carry.slice(0, endIdx);
-          carry = carry.slice(endIdx);
-          passthroughUnrecognizedScriptBody = false;
-          continue;
-        }
-        if (flushAll) {
-          out += carry;
-          carry = '';
-          passthroughUnrecognizedScriptBody = false;
-          break;
-        }
-        const safeKeep = Math.min(carry.length, 16);
-        out += carry.slice(0, carry.length - safeKeep);
-        carry = carry.slice(carry.length - safeKeep);
-        break;
-      }
-
       const openMatch = OPEN_SCRIPT_RE.exec(carry);
       if (!openMatch) {
         if (flushAll) {
@@ -90,7 +68,12 @@ export function createStreamingInlineScriptNonceResponse(options: {
 
       const gtIdx = carry.indexOf('>', 7);
       if (gtIdx < 0) {
-        if (!flushAll && carry.length <= MAX_OPEN_TAG_CHARS) break;
+        if (!flushAll) {
+          if (carry.length > MAX_OPEN_TAG_CHARS) {
+            throw new Error('INLINE_SCRIPT_OPEN_TAG_BUDGET_EXCEEDED');
+          }
+          break;
+        }
         out += carry.replace(STRIP_NONCE_ATTR_RE, '');
         carry = '';
         break;
@@ -101,11 +84,15 @@ export function createStreamingInlineScriptNonceResponse(options: {
       const afterOpen = carry.slice(gtIdx + 1);
       const closeMatch = CLOSE_SCRIPT_RE.exec(afterOpen);
       if (!closeMatch) {
-        if (!flushAll && carry.length <= MAX_BUFFERED_SCRIPT_CHARS) break;
-        out += `<script${cleanAttrs}>`;
-        carry = afterOpen;
-        passthroughUnrecognizedScriptBody = true;
-        continue;
+        if (!flushAll) {
+          if (carry.length > MAX_BUFFERED_SCRIPT_CHARS) {
+            throw new Error('INLINE_SCRIPT_TAG_BUDGET_EXCEEDED');
+          }
+          break;
+        }
+        out += `<script${cleanAttrs}>${afterOpen}`;
+        carry = '';
+        break;
       }
 
       const scriptBody = afterOpen.slice(0, closeMatch.index);
@@ -125,28 +112,40 @@ export function createStreamingInlineScriptNonceResponse(options: {
 
   const body = new ReadableStream<Uint8Array>({
     async pull(controller) {
-      while (!streamDone) {
-        let chunk = queue.shift();
-        if (!chunk) {
-          const next = await options.reader.read();
-          if (next.done) {
-            streamDone = true;
-            options.reader.releaseLock();
-            carry += decoder.decode();
-            const tail = transformCarry(true);
-            if (tail) controller.enqueue(encoder.encode(tail));
-            controller.close();
+      try {
+        while (!streamDone) {
+          let chunk = queue.shift();
+          if (!chunk) {
+            const next = await options.reader.read();
+            if (next.done) {
+              streamDone = true;
+              options.reader.releaseLock();
+              carry += decoder.decode();
+              const tail = transformCarry(true);
+              if (tail) controller.enqueue(encoder.encode(tail));
+              controller.close();
+              return;
+            }
+            chunk = next.value;
+          }
+          if (!chunk || chunk.byteLength === 0) continue;
+          carry += decoder.decode(chunk, { stream: true });
+          const emitted = transformCarry(false);
+          if (emitted) {
+            controller.enqueue(encoder.encode(emitted));
             return;
           }
-          chunk = next.value;
         }
-        if (!chunk || chunk.byteLength === 0) continue;
-        carry += decoder.decode(chunk, { stream: true });
-        const emitted = transformCarry(false);
-        if (emitted) {
-          controller.enqueue(encoder.encode(emitted));
-          return;
+      } catch (err) {
+        queue.length = 0;
+        carry = '';
+        await options.reader.cancel().catch(() => undefined);
+        try {
+          options.reader.releaseLock();
+        } catch {
+          // Reader lock may already be released.
         }
+        throw err;
       }
     },
     async cancel(reason) {

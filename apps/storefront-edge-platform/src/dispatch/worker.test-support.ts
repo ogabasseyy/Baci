@@ -180,6 +180,36 @@ export async function bundleDispatchHarness(): Promise<string> {
                         }
                       );
                     }
+                    if (u.pathname === '/products/fizz-huge') {
+                      const enc = new TextEncoder();
+                      const meg = new Uint8Array(1024 * 1024).fill(0x61);
+                      const largePayload = 'x'.repeat(600_000);
+                      let step = 0;
+                      const stream = new ReadableStream({
+                        pull(c) {
+                          if (step === 0) {
+                            step += 1;
+                            c.enqueue(enc.encode('<!doctype html><html><body>'));
+                          } else if (step <= 9) {
+                            step += 1;
+                            c.enqueue(meg);
+                          } else if (step === 10) {
+                            step += 1;
+                            c.enqueue(enc.encode('<scr'));
+                          } else if (step === 11) {
+                            step += 1;
+                            c.enqueue(enc.encode('ipt>self.__next_f.push([1,"' + largePayload));
+                          } else {
+                            c.enqueue(enc.encode('"])</script><script nonce="evil">bad()</script></body></html>'));
+                            c.close();
+                          }
+                        },
+                      });
+                      return new Response(stream, {
+                        status: 200,
+                        headers: { 'content-type': 'text/html; charset=utf-8' },
+                      });
+                    }
                     if (u.pathname === '/products/cached-hero') {
                       const echoedUa = workerReq.headers.get('user-agent') || 'none';
                       const echoedCustom = workerReq.headers.get('x-custom-vary') || 'none';

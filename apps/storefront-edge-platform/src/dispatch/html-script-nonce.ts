@@ -28,7 +28,9 @@ function hasValidJsonArrayCallArg(expr: string, prefix: string): boolean {
  */
 export function isRecognizedNextBootstrapScript(scriptBody: string): boolean {
   const trimmed = scriptBody.trim().replace(/;$/, '').trim();
-  if (trimmed.length === 0 || trimmed.length > 262_144) return false;
+  if (trimmed.length === 0 || trimmed.length > MAX_HASHABLE_ORIGIN_HTML_BYTES) {
+    return false;
+  }
   if (
     trimmed === 'self.__next_f=[]' ||
     trimmed === 'self.__next_f=self.__next_f||[]'

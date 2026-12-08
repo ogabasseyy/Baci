@@ -58,23 +58,29 @@ describe('proxyPlatformOriginRequest', () => {
       {
         method: 'POST',
         headers: {
+          accept: 'application/json',
           'cf-connecting-ip': '203.0.113.77',
           'x-forwarded-for': '1.2.3.4',
           'x-real-ip': '5.6.7.8',
           'true-client-ip': '9.9.9.9',
           forwarded: 'for=1.2.3.4',
+          'x-middleware-subrequest': 'src/middleware:src/middleware',
+          'x-internal-trust': 'spoofed',
         },
         body: new Uint8Array(300_000),
       }
     );
     expect((await runProxy(mediumFormReq)).status).toBe(200);
     const up = new Headers(capturedUpstreamHeaders ?? undefined);
+    expect(up.get('accept')).toBe('application/json');
     expect(up.get('x-baci-edge-visitor-ip')).toBe('203.0.113.77');
     expect(up.get('x-forwarded-for')).toBeNull();
     expect(up.get('x-real-ip')).toBeNull();
     expect(up.get('true-client-ip')).toBeNull();
     expect(up.get('cf-connecting-ip')).toBeNull();
     expect(up.get('forwarded')).toBeNull();
+    expect(up.get('x-middleware-subrequest')).toBeNull();
+    expect(up.get('x-internal-trust')).toBeNull();
 
     const bigReq = new Request('https://orbit.example/api/forms/submit', {
       method: 'POST',

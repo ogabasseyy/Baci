@@ -32,6 +32,25 @@ export interface WfpWorkerUploadMetadata {
   readonly tags: readonly string[];
 }
 
+export function selectScopedWfpToken(
+  env: 'preview' | 'production',
+  previewToken?: string,
+  prodToken?: string
+): string {
+  const prev = previewToken?.trim() ?? '';
+  const prod = prodToken?.trim() ?? '';
+  if (prev && prod && prev === prod)
+    throw new Error('WFP_TOKEN_REUSE_FORBIDDEN');
+  const chosen = env === 'preview' ? prev : prod;
+  if (!chosen)
+    throw new Error(
+      env === 'preview'
+        ? 'MISSING_CF_WFP_PREVIEW_TOKEN'
+        : 'MISSING_CF_WFP_PROD_TOKEN'
+    );
+  return chosen;
+}
+
 export function buildWfpUploadForm(
   metadata: WfpWorkerUploadMetadata,
   workerCode: string

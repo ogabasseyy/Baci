@@ -64,9 +64,30 @@ describe('wfp-preview-grant-index 32-digest cap & oldest-preview retirement', ()
           JSON.stringify({ merchantId: MERCHANT_ID, buildDigest: digest })
         )
       );
+      const basePrefix = `releases/${MERCHANT_ID}/previews/${digest}`;
       await store.putR2Object(
-        `releases/${MERCHANT_ID}/previews/${digest}/catalog.json`,
-        enc.encode('{"items":[]}')
+        `${basePrefix}/shards/shard-0.json`,
+        enc.encode('{"products":[{"id":"p1"}]}')
+      );
+      await store.putR2Object(
+        `${basePrefix}/shards/shard-1.json`,
+        enc.encode('{"products":[{"id":"p2"}]}')
+      );
+      await store.putR2Object(
+        `${basePrefix}/catalog.json`,
+        enc.encode('{"shardCount":2}')
+      );
+      const assetKeys = [
+        `${basePrefix}/assets/client.111111111111.js`,
+        `${basePrefix}/assets/styles.111111111111.css`,
+        `${basePrefix}/assets/declared/hero-logo`,
+      ];
+      for (const ak of assetKeys) {
+        await store.putR2Object(ak, enc.encode('asset-bytes'));
+      }
+      await store.putR2Object(
+        `${basePrefix}/assets-manifest.json`,
+        enc.encode(JSON.stringify({ assetKeys }))
       );
       await writeMerchantPreviewGrantIndex({
         merchantId: MERCHANT_ID,
@@ -175,15 +196,19 @@ describe('wfp-preview-grant-index 32-digest cap & oldest-preview retirement', ()
     );
 
     expect(promoted33.buildDigest).toBe(release33.buildDigest);
-    // Oldest (1st) preview's host descriptor and catalog were retired alongside grant-index eviction
-    expect(
-      store.objects.has(`routing/previews/hosts/${oldestLabel}.json`)
-    ).toBe(false);
-    expect(
-      store.objects.has(
-        `releases/${MERCHANT_ID}/previews/${oldestDigest}/catalog.json`
-      )
-    ).toBe(false);
+    const oldestBase = `releases/${MERCHANT_ID}/previews/${oldestDigest}`;
+    for (const retiredKey of [
+      `routing/previews/hosts/${oldestLabel}.json`,
+      `${oldestBase}/shards/shard-0.json`,
+      `${oldestBase}/shards/shard-1.json`,
+      `${oldestBase}/catalog.json`,
+      `${oldestBase}/assets/client.111111111111.js`,
+      `${oldestBase}/assets/styles.111111111111.css`,
+      `${oldestBase}/assets/declared/hero-logo`,
+      `${oldestBase}/assets-manifest.json`,
+    ]) {
+      expect(store.objects.has(retiredKey)).toBe(false);
+    }
     // 2nd preview and new 33rd preview remain active
     const secondDigest = preSeedDigests[1] ?? '';
     const secondLabel = buildVersionedPreviewHostLabel(SLUG, secondDigest);

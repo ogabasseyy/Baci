@@ -11,10 +11,14 @@ import {
   insertWorkerAuditIdempotently,
   probeCommittedWorkerAuditAttempt,
   reconcileUnactivatedWfpScript,
+  selectScopedWfpToken,
   stageWfpReleaseAssetsToR2,
   validateDeclaredReleaseAssets,
 } from './wfp-release-assets';
-import { recordStorefrontWorkerAuditLog } from './wfp-worker-audit-log';
+import {
+  assertDeployerActorOwnsMerchant,
+  recordStorefrontWorkerAuditLog,
+} from './wfp-worker-audit-log';
 
 export {
   buildZeroBindingWfpMetadata,
@@ -74,24 +78,6 @@ export function deriveWfpScriptName(
     throw new Error('WFP_INVALID_SCRIPT_NAME');
   return name;
 }
-function selectScopedWfpToken(
-  env: WfpDeployEnvironment,
-  previewToken?: string,
-  prodToken?: string
-): string {
-  const prev = previewToken?.trim() ?? '';
-  const prod = prodToken?.trim() ?? '';
-  if (prev && prod && prev === prod)
-    throw new Error('WFP_TOKEN_REUSE_FORBIDDEN');
-  const chosen = env === 'preview' ? prev : prod;
-  if (!chosen)
-    throw new Error(
-      env === 'preview'
-        ? 'MISSING_CF_WFP_PREVIEW_TOKEN'
-        : 'MISSING_CF_WFP_PROD_TOKEN'
-    );
-  return chosen;
-}
 export async function deployStorefrontWorkerToWfp(
   input: WfpDeployRequest
 ): Promise<WfpDeployResult> {
@@ -123,6 +109,12 @@ export async function deployStorefrontWorkerToWfp(
     input.declaredAssets,
     releaseIdentity.assetHashes
   );
+  await assertDeployerActorOwnsMerchant({
+    supabase: input.supabase,
+    actorUserId: input.actorUserId,
+    merchantId: input.merchantId,
+    merchantSlug: input.merchantSlug,
+  });
   const namespace = WFP_NAMESPACE_BY_ENV[input.environment];
   const scriptName = deriveWfpScriptName(
     input.merchantId,

@@ -593,6 +593,20 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       const arbitraryInlineHash = `'sha256-${createHash('sha256').update('window.__arbitraryWorkerInline=1').digest('base64')}'`;
       expect(fizzCsp).toContain(expectedFizzHash);
       expect(fizzCsp).not.toContain(arbitraryInlineHash);
+
+      // >8 MiB User Worker HTML with chunk-split >512 KiB Next.js Flight inline script receives per-response CSP nonce in workerd
+      const hugeFizzRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/products/fizz-huge'
+      );
+      expect(hugeFizzRes.status).toBe(200);
+      const hugeCsp = hugeFizzRes.headers.get('content-security-policy') ?? '';
+      const hugeNonceMatch = /'nonce-([A-Za-z0-9+/=]{24})'/.exec(hugeCsp);
+      expect(hugeNonceMatch).not.toBeNull();
+      const hugeBody = await hugeFizzRes.text();
+      expect(hugeBody).toContain(
+        `<script nonce="${hugeNonceMatch?.[1]}">self.__next_f.push([1,"`
+      );
+      expect(hugeBody).toContain('<script>bad()</script>');
       expect(fizzCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
 
       // Untrusted User Worker HTML with header-varying content and Cache-Control: public receives stripped headers and is forced to private, no-store, while static JS frame-error assets preserve governed public Cache-Control

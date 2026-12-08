@@ -20,6 +20,7 @@ import {
   buildVersionedPreviewHostLabel,
   DEFAULT_PREVIEW_TTL_MS,
 } from './wfp-routing-retirement';
+import { collectPreviewDigestKeysToRetire } from './wfp-snapshot-content-type';
 
 const PREVIEW_TOMBSTONE_BYTES = new TextEncoder().encode(
   JSON.stringify({ tombstone: true })
@@ -152,10 +153,15 @@ export async function executeBrokerPreviewDeploy(
           input.merchantSlug,
           evictedDigest
         );
-        await delR2(`routing/previews/hosts/${evictedLabel}.json`);
-        await delR2(
-          `releases/${input.merchantId.toLowerCase()}/previews/${evictedDigest}/catalog.json`
+        const retiredDigestKeys = await collectPreviewDigestKeysToRetire(
+          input.merchantId.toLowerCase(),
+          evictedDigest,
+          getR2
         );
+        await delR2(`routing/previews/hosts/${evictedLabel}.json`);
+        for (const key of retiredDigestKeys) {
+          await delR2(key);
+        }
       }
       const hostPayload: WfpTenantDescriptorPayload = {
         merchantId: input.merchantId,

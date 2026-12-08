@@ -30,6 +30,27 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       hostOrigin: 'https://orbit-gadgets.mybaci.store',
     });
 
+    const makeFromWithOwnedMerchant = (auditTableHandler?: () => unknown) => {
+      return (table: string) => {
+        if (table === 'merchants') {
+          const q = {
+            select: () => q,
+            eq: () => q,
+            maybeSingle: async () => ({
+              data: {
+                id: MERCHANT_ID,
+                slug: 'orbit-gadgets',
+                user_id: ACTOR_ID,
+              },
+              error: null,
+            }),
+          };
+          return q;
+        }
+        return auditTableHandler ? auditTableHandler() : { select: undefined };
+      };
+    };
+
     const auditRows: Record<string, unknown>[] = [];
     const mockSupabase = {
       rpc: async (fn: string, args: Record<string, unknown>) => {
@@ -48,7 +69,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         });
         return { data: null, error: null };
       },
-      from: () => ({ select: undefined }),
+      from: makeFromWithOwnedMerchant(),
     } as never as SupabaseClient;
 
     // Identical preview and prod tokens must fail closed
@@ -188,7 +209,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     // Restores combined failure error when both WfP upload and failure audit insert fail
     const failingAuditSupabase = {
       rpc: async () => ({ data: null, error: { message: 'rls denied' } }),
-      from: () => ({ select: undefined }),
+      from: makeFromWithOwnedMerchant(),
     } as never as SupabaseClient;
     await expect(
       deployStorefrontWorkerToWfp({
@@ -394,7 +415,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
           error: { message: 'upstream socket closed after commit' },
         };
       },
-      from: () => {
+      from: makeFromWithOwnedMerchant(() => {
         const tbl = {
           select: () => tbl,
           eq: () => tbl,
@@ -410,7 +431,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
           }),
         };
         return tbl;
-      },
+      }),
     } as never as SupabaseClient;
     await deployStorefrontWorkerToWfp({
       accountId: ACCOUNT_ID,
@@ -473,14 +494,14 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         }
         return { data: null, error: null };
       },
-      from: () => {
+      from: makeFromWithOwnedMerchant(() => {
         const tbl = {
           select: () => tbl,
           eq: () => tbl,
           contains: () => ({ limit: async () => ({ data: [], error: null }) }),
         };
         return tbl;
-      },
+      }),
     } as never as SupabaseClient;
     await expect(
       deployStorefrontWorkerToWfp({
@@ -537,7 +558,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         }
         return { data: null, error: null };
       },
-      from: () => {
+      from: makeFromWithOwnedMerchant(() => {
         const tbl = {
           select: () => tbl,
           eq: () => tbl,
@@ -546,7 +567,7 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
           }),
         };
         return tbl;
-      },
+      }),
     } as never as SupabaseClient;
     const idempotentRes = await deployStorefrontWorkerToWfp({
       accountId: ACCOUNT_ID,
@@ -564,5 +585,72 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     });
     expect(idempotentRes.buildDigest).toBe(release.buildDigest);
     expect(uniqueCalls).toBe(2);
+
+    // Mismatched auth.getUser() session or non-owner merchants.user_id fails BEFORE any R2 put or Cloudflare PUT
+    const unauthorizedR2Put = vi.fn();
+    const unauthorizedCfFetch = vi.fn();
+    const sessionMismatchSupabase = {
+      auth: {
+        getUser: async () => ({
+          data: { user: { id: '77777777-7777-4777-8777-777777777777' } },
+          error: null,
+        }),
+      },
+      from: makeFromWithOwnedMerchant(),
+      rpc: async () => ({ data: null, error: null }),
+    } as never as SupabaseClient;
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: sessionMismatchSupabase,
+        fetchImpl: unauthorizedCfFetch as unknown as typeof fetch,
+        uploadReleaseAsset: unauthorizedR2Put,
+      })
+    ).rejects.toThrow('WFP_ACTOR_SESSION_MISMATCH');
+    expect(unauthorizedR2Put).not.toHaveBeenCalled();
+    expect(unauthorizedCfFetch).not.toHaveBeenCalled();
+
+    const nonOwnerSupabase = {
+      from: () => {
+        const q = {
+          select: () => q,
+          eq: () => q,
+          maybeSingle: async () => ({
+            data: {
+              id: MERCHANT_ID,
+              slug: 'orbit-gadgets',
+              user_id: '88888888-8888-4888-8888-888888888888',
+            },
+            error: null,
+          }),
+        };
+        return q;
+      },
+      rpc: async () => ({ data: null, error: null }),
+    } as never as SupabaseClient;
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: nonOwnerSupabase,
+        fetchImpl: unauthorizedCfFetch as unknown as typeof fetch,
+        uploadReleaseAsset: unauthorizedR2Put,
+      })
+    ).rejects.toThrow('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
+    expect(unauthorizedR2Put).not.toHaveBeenCalled();
+    expect(unauthorizedCfFetch).not.toHaveBeenCalled();
   });
 });

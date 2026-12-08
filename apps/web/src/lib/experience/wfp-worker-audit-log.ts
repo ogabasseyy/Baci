@@ -6,6 +6,49 @@ import type { SupabaseClient } from '@supabase/supabase-js';
  * from `auth.uid()` on the merchant owner's Supabase session, passing `brokerToken`
  * strictly as a scalar RPC parameter rather than inside `audit_logs.changes`).
  */
+export async function assertDeployerActorOwnsMerchant(options: {
+  supabase: SupabaseClient;
+  actorUserId: string;
+  merchantId: string;
+  merchantSlug: string;
+}): Promise<void> {
+  const normActor = options.actorUserId.trim().toLowerCase();
+  const normMerchant = options.merchantId.trim().toLowerCase();
+  const normSlug = options.merchantSlug.trim().toLowerCase();
+  if (typeof options.supabase.auth?.getUser === 'function') {
+    const authRes = await options.supabase.auth.getUser();
+    const sessionUserId = authRes.data?.user?.id?.trim().toLowerCase() ?? '';
+    if (authRes.error || !sessionUserId || sessionUserId !== normActor) {
+      throw new Error('WFP_ACTOR_SESSION_MISMATCH');
+    }
+  }
+  const merchantRes = await options.supabase
+    .from('merchants')
+    .select('id, slug, user_id')
+    .eq('id', options.merchantId)
+    .maybeSingle();
+  if (merchantRes.error || !merchantRes.data) {
+    throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
+  }
+  const row = merchantRes.data as {
+    id?: unknown;
+    slug?: unknown;
+    user_id?: unknown;
+  };
+  const ownedId = typeof row.id === 'string' ? row.id.trim().toLowerCase() : '';
+  const ownedSlug =
+    typeof row.slug === 'string' ? row.slug.trim().toLowerCase() : '';
+  const ownedUser =
+    typeof row.user_id === 'string' ? row.user_id.trim().toLowerCase() : '';
+  if (
+    ownedId !== normMerchant ||
+    ownedSlug !== normSlug ||
+    ownedUser !== normActor
+  ) {
+    throw new Error('WFP_MERCHANT_SLUG_OWNERSHIP_MISMATCH');
+  }
+}
+
 export async function recordStorefrontWorkerAuditLog(options: {
   supabase: SupabaseClient;
   merchantId: string;

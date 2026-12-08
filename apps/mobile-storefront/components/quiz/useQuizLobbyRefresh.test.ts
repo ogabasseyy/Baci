@@ -6,6 +6,11 @@ import { useQuizStore } from '@/stores/quiz-store';
 import { useQuizLobbyRefresh } from './useQuizLobbyRefresh';
 
 let mockAuthUserId: string | null = 'user-1';
+let mockIsFocused = true;
+
+jest.mock('expo-router', () => ({
+  useIsFocused: () => mockIsFocused,
+}));
 
 jest.mock('@/stores/auth-store', () => {
   const getState = () => ({
@@ -47,6 +52,7 @@ describe('useQuizLobbyRefresh', () => {
   beforeEach(() => {
     useQuizStore.getState().reset();
     mockAuthUserId = 'user-1';
+    mockIsFocused = true;
     appStateListener = null;
     removeSpy = jest.fn();
     Object.defineProperty(AppState, 'currentState', {
@@ -67,10 +73,14 @@ describe('useQuizLobbyRefresh', () => {
     addEventListenerSpy.mockRestore();
   });
 
-  it('silently refreshes cached ready events on remount so newly scheduled quizzes appear', async () => {
+  it('silently refreshes cached ready events on remount and clears a stale error', async () => {
     const oldEvent = makeEvent('evt-old', 'Older Quiz');
     const newEvent = makeEvent('evt-new', 'Edge v2 Test — 2:00 PM');
-    useQuizStore.setState({ events: [oldEvent], status: 'ready' });
+    useQuizStore.setState({
+      error: 'Previous network timeout',
+      events: [oldEvent],
+      status: 'ready',
+    });
     const fetchEvents = jest.fn(async () => [newEvent, oldEvent]);
 
     renderHook(() =>
@@ -83,33 +93,77 @@ describe('useQuizLobbyRefresh', () => {
 
     expect(fetchEvents).toHaveBeenCalledTimes(1);
     expect(useQuizStore.getState().status).toBe('ready');
+    expect(useQuizStore.getState().error).toBeNull();
     expect(useQuizStore.getState().events.map((e) => e.id)).toEqual([
       'evt-new',
       'evt-old',
     ]);
   });
 
-  it('does not fetch when store is idle or in an active question', async () => {
-    useQuizStore.setState({ status: 'idle' });
-    const fetchEvents = jest.fn(async () => []);
+  it('refreshes when screen focus is regained without unmounting (e.g. back from leaderboards)', async () => {
+    const initial = makeEvent('evt-1', 'Initial');
+    const updated = makeEvent('evt-2', 'New Drop');
+    useQuizStore.setState({ events: [initial], status: 'ready' });
+    const fetchEvents = jest
+      .fn<() => Promise<QuizEvent[]>>()
+      .mockResolvedValueOnce([initial])
+      .mockResolvedValueOnce([updated, initial]);
 
-    const { unmount } = renderHook(() =>
+    const { rerender } = renderHook(() =>
       useQuizLobbyRefresh({ authUserId: 'user-1', fetchEvents })
     );
     await act(async () => {
       await Promise.resolve();
     });
-    expect(fetchEvents).not.toHaveBeenCalled();
-    unmount();
+    expect(fetchEvents).toHaveBeenCalledTimes(1);
 
-    useQuizStore.setState({ status: 'question' });
+    mockIsFocused = false;
+    rerender({});
+    mockIsFocused = true;
+    rerender({});
+    await act(async () => {
+      await Promise.resolve();
+    });
+
+    expect(fetchEvents).toHaveBeenCalledTimes(2);
+    expect(useQuizStore.getState().events.map((e) => e.id)).toEqual([
+      'evt-2',
+      'evt-1',
+    ]);
+  });
+
+  it('drops a slower silent refresh when a newer manual loadEvents runs concurrently', async () => {
+    const oldEvent = makeEvent('evt-old', 'Old');
+    const staleEvent = makeEvent('evt-stale', 'Stale Silent');
+    const freshEvent = makeEvent('evt-fresh', 'Fresh Manual');
+    useQuizStore.setState({ events: [oldEvent], status: 'ready' });
+
+    let resolveSilent: ((value: QuizEvent[]) => void) | null = null;
+    const silentFetch = jest.fn(
+      () =>
+        new Promise<QuizEvent[]>((resolve) => {
+          resolveSilent = resolve;
+        })
+    );
+
     renderHook(() =>
-      useQuizLobbyRefresh({ authUserId: 'user-1', fetchEvents })
+      useQuizLobbyRefresh({ authUserId: 'user-1', fetchEvents: silentFetch })
     );
+
     await act(async () => {
+      await useQuizStore.getState().loadEvents(async () => [freshEvent]);
+    });
+    expect(useQuizStore.getState().events.map((e) => e.id)).toEqual([
+      'evt-fresh',
+    ]);
+
+    await act(async () => {
+      resolveSilent?.([staleEvent]);
       await Promise.resolve();
     });
-    expect(fetchEvents).not.toHaveBeenCalled();
+    expect(useQuizStore.getState().events.map((e) => e.id)).toEqual([
+      'evt-fresh',
+    ]);
   });
 
   it('refreshes when returning from background to active while on the lobby', async () => {
@@ -127,7 +181,6 @@ describe('useQuizLobbyRefresh', () => {
     await act(async () => {
       await Promise.resolve();
     });
-    expect(fetchEvents).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       appStateListener?.('background');

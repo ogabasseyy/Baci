@@ -50,6 +50,10 @@ interface QuizStore extends QuizV2StoreActions {
   terminalContext: QuizTerminalContext | null;
   error: string | null;
   loadEvents: (loader: () => Promise<QuizEvent[]>) => Promise<void>;
+  refreshEventsSilently: (
+    loader: () => Promise<QuizEvent[]>,
+    onError?: (error: unknown) => void
+  ) => Promise<void>;
   startEvent: (
     eventId: string,
     tier: QuizIntegrityTier,
@@ -161,6 +165,7 @@ export const useQuizStore = create<QuizStore>((set, get) => {
       return v2Actions.startEventV2(context, starter);
     },
     loadEvents: async (loader) => {
+      generation += 1;
       const currentGeneration = generation;
       set({ status: 'loading', error: null });
       try {
@@ -170,6 +175,21 @@ export const useQuizStore = create<QuizStore>((set, get) => {
       } catch (error) {
         if (generation !== currentGeneration) return;
         set({ status: 'ready', error: getMessage(error) });
+      }
+    },
+    refreshEventsSilently: async (loader, onError) => {
+      if (get().status !== 'ready') return;
+      const currentGeneration = generation;
+      try {
+        const events = await loader();
+        if (generation !== currentGeneration || get().status !== 'ready') {
+          return;
+        }
+        set({ events, error: null });
+      } catch (error) {
+        if (generation === currentGeneration) {
+          onError?.(error);
+        }
       }
     },
     startEvent: async (eventId, tier, starter) => {

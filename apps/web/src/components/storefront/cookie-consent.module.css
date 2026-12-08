@@ -5,7 +5,7 @@
   inset: auto 1rem 1rem;
   z-index: 50;
   width: calc(100% - 2rem);
-  max-width: 28rem;
+  max-width: 32rem;
   margin-inline: auto;
   font-family: system-ui, sans-serif;
   font-size: 0.875rem;
@@ -131,6 +131,18 @@
 @media (min-width: 1200px) {
   /* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules resolves the storefront overlay selector. */
   :global(body:has(.ogabassey-chat-anchor:not(.ogabassey-chat-anchor--hidden)))
+    .banner {
+    --storefront-consent-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
+  }
+
+  /* biome-ignore lint/correctness/noUnknownPseudoClass: CSS Modules resolves the storefront overlay selector. */
+  :global(
+      body:has(
+        .ogabassey-chat-anchor[data-mobile-offset="cart"]:not(
+            .ogabassey-chat-anchor--hidden
+          )
+      )
+    )
     .banner {
     --storefront-consent-bottom: calc(env(safe-area-inset-bottom, 0px) + 1rem);
   }

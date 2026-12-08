@@ -229,6 +229,30 @@ BEGIN
   SET revoked_at = NULL
   WHERE event_id = v_mode_changed_event AND user_id = v_user;
   PERFORM private.set_quiz_standing_tester(v_merchant, v_user, true);
+
+  -- A submitted attempt with a populated provisional standing must be voided
+  -- and removed from quiz_live_standings_v2 even when an explicit hold already
+  -- exists on the standing-granted tester row.
+  INSERT INTO public.quiz_attempts (
+    event_id, customer_id, status, score, total_time_milliseconds, submitted_at
+  ) VALUES (
+    v_mode_changed_event, v_customer, 'submitted', 5, 12000, v_start
+  );
+  INSERT INTO public.quiz_live_standings_v2 (
+    event_id, customer_id, attempt_id, score, total_time_milliseconds,
+    submitted_at, attempt_status
+  )
+  SELECT v_mode_changed_event, v_customer, id, 5, 12000, v_start, 'submitted'
+  FROM public.quiz_attempts
+  WHERE event_id = v_mode_changed_event AND customer_id = v_customer
+    AND status = 'submitted'
+  ORDER BY created_at DESC
+  LIMIT 1
+  ON CONFLICT (event_id, customer_id) DO UPDATE
+  SET attempt_id = EXCLUDED.attempt_id,
+      score = EXCLUDED.score,
+      attempt_status = EXCLUDED.attempt_status;
+
   PERFORM private.set_quiz_standing_tester(v_merchant, v_user, false);
   IF NOT EXISTS (
     SELECT 1 FROM public.quiz_event_testers
@@ -238,6 +262,19 @@ BEGIN
       AND revoked_at IS NOT NULL
   ) THEN
     RAISE EXCEPTION 'Standing removal did not clear stale revoked_by on re-granted row';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.quiz_live_standings_v2
+    WHERE event_id = v_mode_changed_event AND customer_id = v_customer
+  ) THEN
+    RAISE EXCEPTION 'Standing removal left a provisional standing for a voided attempt';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.quiz_attempts
+    WHERE event_id = v_mode_changed_event AND customer_id = v_customer
+      AND status <> 'tester_revoked'
+  ) THEN
+    RAISE EXCEPTION 'Standing removal did not void unpublished submitted attempt';
   END IF;
 END;
 $$;

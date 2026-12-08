@@ -141,33 +141,42 @@ BEGIN
   FROM public.quiz_events AS event
   JOIN public.quiz_event_testers AS tester ON tester.event_id = event.id
   WHERE tester.merchant_id = p_merchant_id AND tester.user_id = p_user_id
-    AND tester.granted_by_standing_membership AND tester.revoked_at IS NULL
+    AND tester.granted_by_standing_membership
     AND event.mode = 'test' AND event.contract_version = 2
     AND event.results_published_at IS NULL
   ORDER BY event.id
   FOR NO KEY UPDATE OF event NOWAIT;
 
-  -- Revoke access even to completed tests, as with event-level removal.
-  -- Leave published results frozen and void only unpublished test attempts.
-  WITH revoked AS (
-    UPDATE public.quiz_event_testers
-    SET revoked_at = pg_catalog.clock_timestamp(),
-        revoked_by = NULL,
-        revoked_by_standing_membership = true
-    WHERE merchant_id = p_merchant_id AND user_id = p_user_id
-      AND granted_by_standing_membership AND revoked_at IS NULL
-    RETURNING event_id
+  -- Revoke access even to completed tests, as with event-level removal,
+  -- preserving any pre-existing explicit hold on the tester row.
+  UPDATE public.quiz_event_testers
+  SET revoked_at = pg_catalog.clock_timestamp(),
+      revoked_by = NULL,
+      revoked_by_standing_membership = true
+  WHERE merchant_id = p_merchant_id AND user_id = p_user_id
+    AND granted_by_standing_membership AND revoked_at IS NULL;
+
+  -- Leave published results frozen, void unpublished standing attempts
+  -- (including those on events that already carried an explicit hold), and
+  -- remove their provisional standings so rebuilds exclude them.
+  WITH voided_attempts AS (
+    UPDATE public.quiz_attempts AS attempt
+    SET status = 'tester_revoked'
+    FROM public.quiz_event_testers AS tester
+    JOIN public.quiz_events AS event ON event.id = tester.event_id,
+      public.customers AS customer
+    WHERE tester.merchant_id = p_merchant_id AND tester.user_id = p_user_id
+      AND tester.granted_by_standing_membership
+      AND attempt.event_id = event.id AND attempt.customer_id = customer.id
+      AND customer.merchant_id = p_merchant_id AND customer.user_id = p_user_id
+      AND event.mode = 'test' AND event.contract_version = 2
+      AND event.results_published_at IS NULL
+      AND attempt.status IN ('started', 'submitted', 'scored')
+    RETURNING attempt.id
   )
-  UPDATE public.quiz_attempts AS attempt
-  SET status = 'tester_revoked'
-  FROM revoked
-  JOIN public.quiz_events AS event ON event.id = revoked.event_id,
-    public.customers AS customer
-  WHERE attempt.event_id = event.id AND attempt.customer_id = customer.id
-    AND customer.merchant_id = p_merchant_id AND customer.user_id = p_user_id
-    AND event.mode = 'test' AND event.contract_version = 2
-    AND event.results_published_at IS NULL
-    AND attempt.status IN ('started', 'submitted', 'scored');
+  DELETE FROM public.quiz_live_standings_v2 AS standing
+  USING voided_attempts
+  WHERE standing.attempt_id = voided_attempts.id;
 END;
 $$;
 

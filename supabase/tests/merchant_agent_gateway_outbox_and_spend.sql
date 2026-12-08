@@ -322,7 +322,46 @@ BEGIN
     RAISE EXCEPTION 'Expected 1 outbox row, got: %', v_outbox_count;
   END IF;
 
-  -- 6. Cross-user approval isolation raises insufficient_privilege
+  -- 6. Month rollover preserves still-active in-flight reserved micros
+  UPDATE private.merchant_agent_spend_policies
+  SET billing_policy = 'baci_funded',
+      period_start = (date_trunc('month', now()) - interval '1 month')::date,
+      monthly_spent_micros = 999999
+  WHERE merchant_id = v_merchant_id;
+
+  INSERT INTO private.merchant_agent_spend_reservations (
+    merchant_id, user_id, checkpoint, capability_id, reserved_micros, status, expires_at
+  ) VALUES (
+    v_merchant_id, v_owner_id, 'capability', 'proposePaymentReminder', 750, 'reserved', now() + interval '10 minutes'
+  );
+
+  v_proof_id := gen_random_uuid();
+  v_issued_at := to_char(clock_timestamp() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"');
+  v_payload := jsonb_build_object(
+    'byok_verified', false, 'capability_id', 'proposePaymentReminder',
+    'checkpoint', 'capability', 'estimated_micros', 250,
+    'idempotency_key', 'idem-rollover-1', 'merchant_id', v_merchant_id
+  );
+  v_payload_hash := private.merchant_agent_payload_hash(v_payload);
+  v_canonical := 'merchant-agent-rpc-proof:v1' || E'\n' || 'merchant_agent_phase1' || E'\n'
+    || 'gateway_reserve_spend' || E'\n' || v_merchant_id::text || E'\n'
+    || v_owner_id::text || E'\n' || v_issued_at || E'\n' || v_payload_hash;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_proof := jsonb_build_object(
+    'version', 'merchant-agent-rpc-proof:v1', 'scope', 'merchant_agent_phase1',
+    'action', 'gateway_reserve_spend', 'merchant_id', v_merchant_id,
+    'user_id', v_owner_id, 'proof_id', v_proof_id, 'issued_at', v_issued_at,
+    'payload_hash', v_payload_hash, 'signature', v_sig
+  );
+  v_res := public.reserve_merchant_agent_spend(
+    v_merchant_id, 'capability', 'proposePaymentReminder', 250, 'idem-rollover-1', false, v_proof
+  );
+  SELECT monthly_reserved_micros INTO v_spent FROM private.merchant_agent_spend_policies WHERE merchant_id = v_merchant_id;
+  IF v_spent <> 1000 THEN
+    RAISE EXCEPTION 'Expected monthly_reserved_micros=1000 (750 carried + 250 new) across rollover, got: %', v_spent;
+  END IF;
+
+  -- 7. Cross-user approval isolation raises insufficient_privilege
   UPDATE private.merchant_agent_approvals
   SET status = 'pending', executing_lease_expires_at = NULL, executing_lease_token = NULL
   WHERE id = v_approval_id;

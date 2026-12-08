@@ -27,6 +27,11 @@ describe('applyOutputExposurePolicy', () => {
     acctNumber: '0123456789',
     mail: 'ada.short@example.com',
     productName: 'iPhone 16 Pro',
+    openingHours: '09:00-18:00',
+    trainingStatus: 'complete',
+    orderNumber: 'ORD-20261208-001',
+    createdAt: '2026-12-08T05:38:33Z',
+    userNin: '99887766554',
     recipientName: 'Chidi Eze',
     buyerName: 'Tunde Balogun',
     msisdn: '+2348023456789',
@@ -69,6 +74,11 @@ describe('applyOutputExposurePolicy', () => {
     expect(redacted.acctNumber).toBe('[REDACTED]');
     expect(redacted.mail).toBe('[REDACTED]');
     expect(redacted.productName).toBe('iPhone 16 Pro');
+    expect(redacted.openingHours).toBe('09:00-18:00');
+    expect(redacted.trainingStatus).toBe('complete');
+    expect(redacted.orderNumber).toBe('ORD-20261208-001');
+    expect(redacted.createdAt).toBe('2026-12-08T05:38:33Z');
+    expect(redacted.userNin).toBe('[REDACTED]');
     expect(redacted.recipientName).toBe('[REDACTED]');
     expect(redacted.buyerName).toBe('[REDACTED]');
     expect(redacted.msisdn).toBe('[REDACTED]');

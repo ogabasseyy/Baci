@@ -35,11 +35,7 @@ const SENSITIVE_KEY_SUBSTRINGS: readonly string[] = [
   'routingnumber',
   'passport',
   'birth',
-  'dob',
   'nationalid',
-  'bvn',
-  'nin',
-  'ssn',
   'taxid',
   'ipaddress',
   'secret',
@@ -67,7 +63,16 @@ const SAFE_NON_PERSON_NAME_KEYS = new Set([
   'bankname',
 ]);
 
-const SENSITIVE_EXACT_KEYS = new Set(['tel', 'cell', 'fax', 'handle']);
+const SENSITIVE_TOKEN_KEYS = new Set([
+  'tel',
+  'cell',
+  'fax',
+  'handle',
+  'nin',
+  'bvn',
+  'ssn',
+  'dob',
+]);
 
 const PERSON_CONTEXT_KEY_SUBSTRINGS: readonly string[] = [
   'customer',
@@ -98,15 +103,25 @@ const PERSON_CHILD_SENSITIVE_KEYS = new Set([
 
 const EMAIL_VALUE_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
 const CARD_VALUE_PATTERN = /(?<!\+)(?<!\d)(?:\d[ -]?){13,19}(?!\d)/g;
-const PHONE_VALUE_PATTERN = /(?:\+?\d[\d\s\-()]{8,}\d)/g;
+const PHONE_VALUE_PATTERN =
+  /(?:\+\d{1,3}[\s.-]?(?:\(\d{1,4}\)[\s.-]?)?(?:\d[\s.-]?){7,12}\d|\b0\d{2,3}[\s-]\d{3}[\s-]\d{3,4}\b|\(\d{3}\)[\s.-]?\d{3}[\s.-]?\d{4})/g;
 
 function normalizeKey(key: string): string {
   return key.toLowerCase().replace(/[^a-z0-9]/g, '');
 }
 
+function splitKeyTokens(key: string): string[] {
+  return key
+    .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
 function isSensitiveKey(key: string, inPersonContext: boolean): boolean {
   const normalized = normalizeKey(key);
-  if (SENSITIVE_EXACT_KEYS.has(normalized)) return true;
+  const tokens = splitKeyTokens(key);
+  if (tokens.some((tok) => SENSITIVE_TOKEN_KEYS.has(tok))) return true;
   if (inPersonContext && PERSON_CHILD_SENSITIVE_KEYS.has(normalized)) {
     return true;
   }

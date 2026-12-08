@@ -210,6 +210,12 @@ export async function finalizePostCommitOutboxAndApproval<TResult>(params: {
         capabilityId,
         approvalId: claimedApproval.approvalId,
       });
+      // Best-effort transition to terminal delivery_uncertain so stale lease reclaim cannot duplicate a committed side effect.
+      await finalizeApprovalWithWarning(
+        ctx,
+        claimedApproval,
+        'delivery_uncertain'
+      );
       return {
         ok: false,
         message:

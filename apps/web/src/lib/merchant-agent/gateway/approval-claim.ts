@@ -36,9 +36,16 @@ export async function claimGatewayApproval(
   ctx: MerchantAgentAuthContext,
   approvalId: string,
   capability: CapabilityDescriptor,
-  expectedArgsHash?: string
+  expectedArgsHash: string
 ): Promise<ApprovalClaimResult> {
-  const normalizedExpectedHash = expectedArgsHash?.trim() || null;
+  const normalizedExpectedHash = expectedArgsHash.trim();
+  if (!normalizedExpectedHash) {
+    return {
+      claimed: false,
+      code: 'APPROVAL_ARGS_MISMATCH',
+      message: `Approval "${approvalId}" requires a non-empty expectedArgsHash bound to sealed args.`,
+    };
+  }
   const serverProof = signMerchantAgentServerProof({
     action: 'gateway_claim_approval',
     merchantId: ctx.merchantId,

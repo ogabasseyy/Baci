@@ -254,16 +254,6 @@ BEGIN
   WHERE merchant_id = p_merchant_id
   FOR UPDATE;
 
-  IF v_policy.period_start < v_month_start THEN
-    UPDATE private.merchant_agent_spend_policies
-    SET monthly_spent_micros = 0,
-        monthly_reserved_micros = 0,
-        period_start = v_month_start,
-        updated_at = pg_catalog.now()
-    WHERE merchant_id = p_merchant_id
-    RETURNING * INTO v_policy;
-  END IF;
-
   WITH expired AS (
     UPDATE private.merchant_agent_spend_reservations
     SET status = 'released',
@@ -279,6 +269,25 @@ BEGIN
   IF v_expired_micros > 0 THEN
     UPDATE private.merchant_agent_spend_policies
     SET monthly_reserved_micros = GREATEST(monthly_reserved_micros - v_expired_micros, 0),
+        updated_at = pg_catalog.now()
+    WHERE merchant_id = p_merchant_id
+    RETURNING * INTO v_policy;
+  END IF;
+
+  IF v_policy.period_start < v_month_start THEN
+    -- Preserve still-active in-flight reservations across month rollover so budget cannot be double-booked.
+    UPDATE private.merchant_agent_spend_policies
+    SET monthly_spent_micros = 0,
+        monthly_reserved_micros = COALESCE(
+          (
+            SELECT SUM(r.reserved_micros)
+            FROM private.merchant_agent_spend_reservations AS r
+            WHERE r.merchant_id = p_merchant_id
+              AND r.status = 'reserved'
+          ),
+          0
+        ),
+        period_start = v_month_start,
         updated_at = pg_catalog.now()
     WHERE merchant_id = p_merchant_id
     RETURNING * INTO v_policy;
@@ -648,7 +657,11 @@ BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
   END IF;
-  IF p_merchant_id IS NULL OR p_approval_id IS NULL OR p_capability_id IS NULL THEN
+  IF p_merchant_id IS NULL
+     OR p_approval_id IS NULL
+     OR p_capability_id IS NULL
+     OR p_expected_args_hash IS NULL
+     OR pg_catalog.btrim(p_expected_args_hash) = '' THEN
     RAISE EXCEPTION 'invalid_arguments' USING ERRCODE = '22023';
   END IF;
   IF NOT private.is_merchant_agent_pilot_enabled(p_merchant_id) THEN
@@ -701,8 +714,7 @@ BEGIN
       'bound_version', v_row.capability_version
     );
   END IF;
-  IF p_expected_args_hash IS NOT NULL
-     AND v_row.args_hash IS DISTINCT FROM p_expected_args_hash THEN
+  IF v_row.args_hash IS DISTINCT FROM p_expected_args_hash THEN
     RETURN pg_catalog.jsonb_build_object('claimed', false, 'reason', 'args_mismatch');
   END IF;
   IF v_row.status <> 'pending'
@@ -804,6 +816,21 @@ BEGIN
     RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
   END IF;
 
+  IF p_outcome = 'consumed' AND p_outbox IS NOT NULL THEN
+    v_cap_id := p_outbox->>'capability_id';
+    v_evt_type := p_outbox->>'event_type';
+    IF NOT private.is_declared_merchant_agent_outbox_event(v_cap_id, v_evt_type) THEN
+      RAISE EXCEPTION 'undeclared_outbox_event' USING ERRCODE = '22023';
+    END IF;
+    v_branch_id := NULLIF(p_outbox->>'branch_id', '')::uuid;
+    IF v_branch_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.branches AS b
+      WHERE b.id = v_branch_id AND b.merchant_id = p_merchant_id
+    ) THEN
+      RAISE EXCEPTION 'branch_not_owned' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
   UPDATE private.merchant_agent_approvals
   SET status = p_outcome,
       executing_lease_expires_at = NULL,
@@ -822,18 +849,6 @@ BEGIN
   END IF;
 
   IF p_outcome = 'consumed' AND p_outbox IS NOT NULL THEN
-    v_cap_id := p_outbox->>'capability_id';
-    v_evt_type := p_outbox->>'event_type';
-    IF NOT private.is_declared_merchant_agent_outbox_event(v_cap_id, v_evt_type) THEN
-      RAISE EXCEPTION 'undeclared_outbox_event' USING ERRCODE = '22023';
-    END IF;
-    v_branch_id := NULLIF(p_outbox->>'branch_id', '')::uuid;
-    IF v_branch_id IS NOT NULL AND NOT EXISTS (
-      SELECT 1 FROM public.branches AS b
-      WHERE b.id = v_branch_id AND b.merchant_id = p_merchant_id
-    ) THEN
-      RAISE EXCEPTION 'branch_not_owned' USING ERRCODE = '42501';
-    END IF;
     INSERT INTO private.merchant_agent_domain_outbox (
       merchant_id,
       branch_id,

@@ -154,6 +154,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
         surface: 'admin_assistant',
         approvalId: '33333333-3333-4333-8333-333333333333',
         approvedCapabilityVersion: 1,
+        expectedArgsHash: 'hash-fail-1',
         outboxEvent: REMINDER_OUTBOX,
         execute: async () => {
           throw new Error('downstream_failed');
@@ -261,6 +262,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
         surface: 'admin_assistant',
         approvalId: '99999999-9999-4999-8999-999999999999',
         approvedCapabilityVersion: 1,
+        expectedArgsHash: 'hash-forged',
         outboxEvent: REMINDER_OUTBOX,
         execute,
       })
@@ -349,6 +351,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       surface: 'admin_assistant',
       approvalId: 'ap-res-throw',
       approvedCapabilityVersion: 1,
+      expectedArgsHash: 'h-rt',
       outboxEvent: {
         eventType: 'merchant_agent.approval.proposed',
         aggregateType: 'order',
@@ -424,6 +427,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       surface: 'admin_assistant',
       approvalId: 'ap-retry',
       approvedCapabilityVersion: 1,
+      expectedArgsHash: 'h-1',
       outboxEvent: REMINDER_OUTBOX,
       execute: async () => ({ approvalId: 'ap-retry' }),
     });
@@ -549,6 +553,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       surface: 'admin_assistant',
       approvalId: 'ap-cost-throw',
       approvedCapabilityVersion: 1,
+      expectedArgsHash: 'h-ct',
       resolveActualCostMicros: () => {
         throw new Error('cost_resolver_boom');
       },
@@ -607,6 +612,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       surface: 'admin_assistant',
       approvalId: 'ap-timeout',
       approvedCapabilityVersion: 1,
+      expectedArgsHash: 'h-to',
       executionDeadlineMs: 15,
       outboxEvent: REMINDER_OUTBOX,
       execute: async (_desc, execCtx) => {

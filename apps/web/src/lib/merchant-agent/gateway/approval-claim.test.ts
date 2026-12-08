@@ -97,13 +97,17 @@ describe('approval-claim', () => {
       await claimGatewayApproval(makeCtx(rpc), 'ap-bad-args', cap, 'wrong-hash')
     ).toMatchObject({ claimed: false, code: 'APPROVAL_ARGS_MISMATCH' });
 
-    expect(await claimGatewayApproval(makeCtx(rpc), 'ap-2', cap)).toMatchObject(
-      { claimed: false, code: 'CAPABILITY_VERSION_MISMATCH' }
-    );
+    expect(
+      await claimGatewayApproval(makeCtx(rpc), 'ap-2', cap, 'hash-v2')
+    ).toMatchObject({ claimed: false, code: 'CAPABILITY_VERSION_MISMATCH' });
 
     expect(
-      await claimGatewayApproval(makeCtx(rpc), 'ap-forged', cap)
+      await claimGatewayApproval(makeCtx(rpc), 'ap-forged', cap, 'hash-forged')
     ).toMatchObject({ claimed: false, code: 'APPROVAL_VERIFICATION_FAILED' });
+
+    expect(
+      await claimGatewayApproval(makeCtx(rpc), 'ap-no-hash', cap, '   ')
+    ).toMatchObject({ claimed: false, code: 'APPROVAL_ARGS_MISMATCH' });
   });
 
   it('finalizes claimed approvals and returns false when RPC reports finalized:false', async () => {

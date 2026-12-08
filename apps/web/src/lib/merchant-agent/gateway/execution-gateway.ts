@@ -105,11 +105,19 @@ export async function executeCapability<TResult>(
   const claimedApprovalId = request.approvalId?.trim() || null;
   let claimedApproval: ClaimedGatewayApproval | undefined;
   if (claimedApprovalId) {
+    const expectedHash = request.expectedArgsHash?.trim() ?? '';
+    if (!expectedHash) {
+      return {
+        ok: false,
+        code: 'APPROVAL_ARGS_MISMATCH',
+        message: `Approval "${claimedApprovalId}" requires a non-empty expectedArgsHash bound to sealed args.`,
+      };
+    }
     const claim = await claimGatewayApproval(
       ctx,
       claimedApprovalId,
       descriptor,
-      request.expectedArgsHash
+      expectedHash
     );
     if (!claim.claimed) {
       return { ok: false, code: claim.code, message: claim.message };
@@ -227,6 +235,19 @@ export async function executeCapability<TResult>(
         capabilityId: descriptor.id,
         reservationId,
       });
+      if (isMutatingOrProposal || descriptor.idempotency === 'client_key') {
+        await finalizeApprovalWithWarning(
+          ctx,
+          claimedApproval,
+          'delivery_uncertain'
+        );
+        return {
+          ok: false,
+          code: 'POST_COMMIT_FINALIZATION_FAILED',
+          message:
+            'Execution completed but spend reconciliation failed. Verify state before retrying.',
+        };
+      }
     }
     if (costResolverFailed) {
       await finalizeApprovalWithWarning(

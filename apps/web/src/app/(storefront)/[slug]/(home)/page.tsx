@@ -38,7 +38,7 @@ import { OgabasseyHomeCommittedLcp } from './ogabassey-home-committed-lcp';
 import { OgabasseyStaticHomePage } from './ogabassey-static-home-page';
 import {
   buildOgabasseyStaticHomeMetadata,
-  isGenericOfficialStoreTitle,
+  needsStorefrontHomeCategoryFallback,
 } from './page-metadata';
 
 function warmOgabasseyHomeHeroShell(): void {
@@ -134,11 +134,16 @@ export async function generateMetadata({
     };
   }
 
-  const hasCustomSiteTitle =
-    Boolean(merchant.site_title?.trim()) &&
-    !isGenericOfficialStoreTitle(merchant.site_title);
+  const explicitSeparator =
+    resolveExplicitStorefrontSeoTitleSeparator(merchant);
   const categories =
-    !hasCustomSiteTitle && !merchant.site_tagline?.trim() && merchant.id
+    merchant.id &&
+    needsStorefrontHomeCategoryFallback({
+      businessName: merchant.business_name,
+      separator: explicitSeparator,
+      siteTagline: merchant.site_tagline,
+      siteTitle: merchant.site_title,
+    })
       ? await getStorefrontNavigationCategories(merchant.id)
       : [];
   const socialMedia = merchant.social_media as Record<
@@ -151,7 +156,7 @@ export async function generateMetadata({
     businessName: merchant.business_name,
     categories,
     country: merchant.country,
-    explicitSeparator: resolveExplicitStorefrontSeoTitleSeparator(merchant),
+    explicitSeparator,
     faviconAppleTouchUrl: merchant.favicon_apple_touch_url,
     faviconPng32Url: merchant.favicon_png_32_url,
     faviconSvgUrl: merchant.favicon_svg_url,

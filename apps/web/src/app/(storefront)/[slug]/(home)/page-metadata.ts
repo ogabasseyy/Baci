@@ -37,6 +37,34 @@ export function isGenericOfficialStoreTitle(
   return Boolean(trimmed && GENERIC_OFFICIAL_STORE_TITLE_PATTERN.test(trimmed));
 }
 
+export function needsStorefrontHomeCategoryFallback(input: {
+  businessName?: string | null;
+  separator?: SeoTitleSeparator;
+  siteTagline?: string | null;
+  siteTitle?: string | null;
+}): boolean {
+  const customTitle = input.siteTitle?.trim();
+  if (customTitle && !isGenericOfficialStoreTitle(customTitle)) {
+    return false;
+  }
+
+  const businessName = input.businessName?.trim() || '';
+  if (!businessName) {
+    return false;
+  }
+
+  const tagline = input.siteTagline?.trim() || '';
+  if (!tagline) {
+    return true;
+  }
+
+  const separator = input.separator ?? '—';
+  const candidate = tagline.toLowerCase().startsWith(businessName.toLowerCase())
+    ? tagline
+    : `${businessName} ${separator} ${tagline}`;
+  return candidate.length > STOREFRONT_HOME_TITLE_MAX_LENGTH;
+}
+
 function formatCategoryList(names: string[]): string {
   if (names.length <= 1) {
     return names[0] ?? '';
@@ -104,10 +132,6 @@ export function buildGenericStorefrontHomeTitle(input: {
     if (candidate.length <= STOREFRONT_HOME_TITLE_MAX_LENGTH) {
       return candidate;
     }
-    return truncateHomeTitleAtWordBoundary(
-      businessName,
-      STOREFRONT_HOME_TITLE_MAX_LENGTH
-    );
   }
 
   const seenCategories = new Set<string>();

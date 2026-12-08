@@ -394,4 +394,30 @@ describe('storefront homepage metadata', () => {
     expect(title.length).toBeLessThanOrEqual(60);
     expect(title).not.toContain('...');
   });
+
+  it('falls through to Shop top categories when business name plus tagline exceeds 60 characters', async () => {
+    mockGetStorefrontNavigationCategories.mockResolvedValueOnce([
+      { name: 'Phones', slug: 'phones' },
+      { name: 'Laptops', slug: 'laptops' },
+    ]);
+    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce({
+      ...baseMerchant,
+      id: 'merchant-long-tagline-with-cats',
+      business_name: 'Ada Tech',
+      custom_domain: 'adatech.example.com',
+      site_title: '',
+      site_tagline:
+        'Certified Smartphones, Workstations & Same-Day Nationwide Delivery Across West Africa',
+      slug: 'ada-tech',
+    } as unknown as Awaited<ReturnType<typeof getRequestScopedMerchant>>);
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'ada-tech' }),
+    });
+
+    const title = (metadata.title as { absolute: string }).absolute;
+    expect(title).toBe('Ada Tech — Shop Phones & Laptops');
+    expect(title.length).toBeLessThanOrEqual(60);
+    expect(title).not.toContain('...');
+  });
 });

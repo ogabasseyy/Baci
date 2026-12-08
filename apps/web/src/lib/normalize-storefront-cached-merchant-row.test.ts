@@ -8,6 +8,7 @@ function makeSnapshotRow(
   return {
     custom_domain: 'shop.example.com',
     feature_settings: null,
+    resolution_status: 'resolved',
     merchant_data: {
       id: 'merchant-1',
       slug: 'acme',
@@ -36,7 +37,7 @@ describe('normalizeResolvedStorefrontCachedMerchantRow', () => {
     expect(
       normalizeResolvedStorefrontCachedMerchantRow(
         makeSnapshotRow({
-          merchant_data: [] as unknown as Record<string, unknown>,
+          merchant_data: [],
         })
       )
     ).toBeNull();

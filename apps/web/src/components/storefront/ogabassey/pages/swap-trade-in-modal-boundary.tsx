@@ -1,6 +1,12 @@
 'use client';
 
-import { Component, createRef, type ErrorInfo, type ReactNode } from 'react';
+import {
+  Component,
+  createRef,
+  type ErrorInfo,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type ReactNode,
+} from 'react';
 
 interface SwapTradeInModalBoundaryProps {
   children: ReactNode;
@@ -15,13 +21,15 @@ interface SwapTradeInModalBoundaryState {
 
 /**
  * Catches dynamic chunk-load or render failures inside the lazy TradeInModal
- * so shoppers can retry, reload, or dismiss instead of being stuck on the loading pill.
+ * and renders a modal error dialog with focus trapping so shoppers can retry,
+ * reload, or dismiss instead of being stuck on the loading pill.
  */
 export class SwapTradeInModalBoundary extends Component<
   SwapTradeInModalBoundaryProps,
   SwapTradeInModalBoundaryState
 > {
   state: SwapTradeInModalBoundaryState = { hasError: false };
+  private readonly dialogRef = createRef<HTMLDivElement>();
   private readonly retryButtonRef = createRef<HTMLButtonElement>();
 
   static getDerivedStateFromError(): SwapTradeInModalBoundaryState {
@@ -38,7 +46,6 @@ export class SwapTradeInModalBoundary extends Component<
 
   componentDidMount(): void {
     if (this.state.hasError) {
-      document.addEventListener('keydown', this.handleDocumentKeyDown);
       this.retryButtonRef.current?.focus();
     }
   }
@@ -48,21 +55,41 @@ export class SwapTradeInModalBoundary extends Component<
     prevState: SwapTradeInModalBoundaryState
   ): void {
     if (!prevState.hasError && this.state.hasError) {
-      document.addEventListener('keydown', this.handleDocumentKeyDown);
       this.retryButtonRef.current?.focus();
-    } else if (prevState.hasError && !this.state.hasError) {
-      document.removeEventListener('keydown', this.handleDocumentKeyDown);
     }
   }
 
-  componentWillUnmount(): void {
-    document.removeEventListener('keydown', this.handleDocumentKeyDown);
-  }
-
-  private handleDocumentKeyDown = (event: KeyboardEvent): void => {
-    if (event.key === 'Escape' && this.state.hasError) {
+  private handleDialogKeyDown = (
+    event: ReactKeyboardEvent<HTMLDivElement>
+  ): void => {
+    if (event.key === 'Escape') {
       event.preventDefault();
       this.handleClose();
+      return;
+    }
+
+    if (event.key !== 'Tab' || !this.dialogRef.current) {
+      return;
+    }
+
+    const focusables = Array.from(
+      this.dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], [tabindex]:not([tabindex="-1"])'
+      )
+    );
+    if (focusables.length === 0) {
+      event.preventDefault();
+      return;
+    }
+
+    const first = focusables[0];
+    const last = focusables[focusables.length - 1];
+    if (event.shiftKey && document.activeElement === first) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && document.activeElement === last) {
+      event.preventDefault();
+      first.focus();
     }
   };
 
@@ -91,49 +118,70 @@ export class SwapTradeInModalBoundary extends Component<
 
     return (
       <div
-        role="alert"
-        aria-live="assertive"
+        ref={this.dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Trade-in estimator error"
+        onKeyDown={this.handleDialogKeyDown}
         style={{
           position: 'fixed',
-          insetBlockEnd: '1rem',
-          insetInlineEnd: '1rem',
+          inset: 0,
           zIndex: 50,
-          maxWidth: '24rem',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
           padding: '1rem',
-          borderRadius: '0.75rem',
-          border: '1px solid var(--swap-line, rgba(43, 33, 28, 0.16))',
-          background: 'var(--swap-paper, #fffaf6)',
-          color: 'var(--swap-ink, #2b211c)',
-          boxShadow: '0 16px 36px rgba(43, 33, 28, 0.18)',
+          background: 'rgba(20, 15, 13, 0.48)',
         }}
       >
-        <p style={{ margin: '0 0 0.75rem', fontSize: '0.875rem', fontWeight: 600 }}>
-          Unable to open the trade-in estimator. Try again, or reload the page
-          if the issue persists.
-        </p>
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          <button
-            ref={this.retryButtonRef}
-            type="button"
-            className="swap-button swap-button--primary"
-            onClick={this.handleRetry}
+        <div
+          role="alert"
+          aria-live="assertive"
+          style={{
+            maxWidth: '24rem',
+            width: '100%',
+            padding: '1rem',
+            borderRadius: '0.75rem',
+            border: '1px solid var(--swap-line, rgba(43, 33, 28, 0.16))',
+            background: 'var(--swap-paper, #fffaf6)',
+            color: 'var(--swap-ink, #2b211c)',
+            boxShadow: '0 16px 36px rgba(43, 33, 28, 0.18)',
+          }}
+        >
+          <p
+            style={{
+              margin: '0 0 0.75rem',
+              fontSize: '0.875rem',
+              fontWeight: 600,
+            }}
           >
-            Try again
-          </button>
-          <button
-            type="button"
-            className="swap-button"
-            onClick={this.handleReload}
-          >
-            Reload page
-          </button>
-          <button
-            type="button"
-            className="swap-button"
-            onClick={this.handleClose}
-          >
-            Close
-          </button>
+            Unable to open the trade-in estimator. Try again, or reload the page
+            if the issue persists.
+          </p>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+            <button
+              ref={this.retryButtonRef}
+              type="button"
+              className="swap-button swap-button--primary"
+              onClick={this.handleRetry}
+            >
+              Try again
+            </button>
+            <button
+              type="button"
+              className="swap-button"
+              onClick={this.handleReload}
+            >
+              Reload page
+            </button>
+            <button
+              type="button"
+              className="swap-button"
+              onClick={this.handleClose}
+            >
+              Close
+            </button>
+          </div>
         </div>
       </div>
     );

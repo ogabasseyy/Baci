@@ -169,11 +169,25 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
       expect(screen.queryByRole('alert')).not.toBeInTheDocument();
       expect(startButton).toHaveFocus();
 
-      // Reopen while still failing: Escape dismisses the reopened alert too,
+      // Reopen while still failing: modal error dialog traps focus and Escape dismisses it cleanly,
       // and a subsequent Try again succeeds once the chunk is reachable.
       fireEvent.click(startButton);
-      await screen.findByRole('alert');
-      fireEvent.keyDown(document, { key: 'Escape' });
+      const errorDialog = await screen.findByRole('dialog', {
+        name: /trade-in estimator error/i,
+      });
+      expect(errorDialog).toHaveAttribute('aria-modal', 'true');
+      const reopenedTryAgain = screen.getByRole('button', {
+        name: /try again/i,
+      });
+      const closeButton = screen.getByRole('button', { name: /^close$/i });
+      expect(reopenedTryAgain).toHaveFocus();
+
+      fireEvent.keyDown(errorDialog, { key: 'Tab', shiftKey: true });
+      expect(closeButton).toHaveFocus();
+      fireEvent.keyDown(errorDialog, { key: 'Tab' });
+      expect(reopenedTryAgain).toHaveFocus();
+
+      fireEvent.keyDown(errorDialog, { key: 'Escape' });
       await waitFor(() =>
         expect(screen.queryByRole('alert')).not.toBeInTheDocument()
       );

@@ -220,4 +220,44 @@ describe('CdnFormatImage raw-origin fallback', () => {
 
     expect(onError).toHaveBeenCalledTimes(1);
   });
+
+  it('keeps initial preload tiers transformed and preserves explicit dimensions on raw AVIF fallback', () => {
+    const onError = vi.fn();
+    const { container } = render(
+      <CdnFormatImage
+        alt="Hero Showcase"
+        height={280}
+        onError={onError}
+        preload
+        sizes="(max-width: 768px) 100vw, 280px"
+        src={RAW_AVIF}
+        width={280}
+      />
+    );
+
+    const avifSource = container.querySelector('source[type="image/avif"]');
+    expect(avifSource?.getAttribute('srcset')).toContain('format=avif');
+
+    const img = container.querySelector('img') as HTMLImageElement;
+    expect(img.getAttribute('src')).toContain('format=jpeg');
+
+    Object.defineProperty(img, 'currentSrc', {
+      configurable: true,
+      value: `${CDN}/image/width=384,quality=75,format=avif/core-assets/products/maxitech-f0hm00hcus-20261207.avif`,
+    });
+    fireEvent.error(img);
+
+    const jpegImg = container.querySelector('img') as HTMLImageElement;
+    Object.defineProperty(jpegImg, 'currentSrc', {
+      configurable: true,
+      value: `${CDN}/image/width=384,quality=75,format=jpeg/core-assets/products/maxitech-f0hm00hcus-20261207.avif`,
+    });
+    fireEvent.error(jpegImg);
+
+    const rawImg = container.querySelector('img') as HTMLImageElement;
+    expect(rawImg.getAttribute('src')).toBe(RAW_AVIF);
+    expect(rawImg.getAttribute('width')).toBe('280');
+    expect(rawImg.getAttribute('height')).toBe('280');
+    expect(onError).not.toHaveBeenCalled();
+  });
 });

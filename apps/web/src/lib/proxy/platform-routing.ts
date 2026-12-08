@@ -123,8 +123,16 @@ export async function runPlatformRoutingStage(
     const segments = pathname.split('/').filter(Boolean);
     if (segments.length >= 1) {
       const slug = segments[0];
+      const normalizedSlug =
+        segments.length === 1 && slug.toLowerCase().endsWith('.md')
+          ? slug.slice(0, -'.md'.length)
+          : slug;
       const rest = pathname.slice(`/${slug}`.length);
       if (
+        !normalizedSlug ||
+        !isValidSubdomain(normalizedSlug) ||
+        RESERVED_SUBDOMAINS.has(normalizedSlug.toLowerCase()) ||
+        PLATFORM_ROOT_ROUTE_SEGMENTS.has(normalizedSlug.toLowerCase()) ||
         !isStorefrontMarkdownNegotiablePath(
           rest || '/',
           request.nextUrl.searchParams
@@ -137,22 +145,16 @@ export async function runPlatformRoutingStage(
           userAgent
         );
       }
-      if (
-        isValidSubdomain(slug) &&
-        !RESERVED_SUBDOMAINS.has(slug) &&
-        !PLATFORM_ROOT_ROUTE_SEGMENTS.has(slug.toLowerCase())
-      ) {
-        const aliasRedirect = await resolveRetiredSlugRedirect(
-          slug,
-          rest || '/',
-          request.nextUrl.search,
-          request.method
-        );
-        if (aliasRedirect) return NextResponse.redirect(aliasRedirect, 302);
-      }
+      const aliasRedirect = await resolveRetiredSlugRedirect(
+        normalizedSlug,
+        rest || '/',
+        request.nextUrl.search,
+        request.method
+      );
+      if (aliasRedirect) return NextResponse.redirect(aliasRedirect, 302);
       return buildLlmMarkdownRewriteResponse({
         request,
-        targetPathname: toLlmApiPath(rest, slug),
+        targetPathname: toLlmApiPath(rest, normalizedSlug),
         headers: buildProxyRequestHeaders(request),
         pathname,
         hostname,

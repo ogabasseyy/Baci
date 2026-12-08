@@ -159,6 +159,10 @@ describe('platform routing stages', () => {
     for (const url of [
       'https://usebaci.com/acme/phones.md?page=2',
       'https://usebaci.com/acme/cart.md',
+      'https://usebaci.com/blog/best-phones.md',
+      'https://usebaci.com/about.md',
+      'https://usebaci.com/www/faq.md',
+      'https://usebaci.com/invalid_slug/faq.md',
     ]) {
       const req = new NextRequest(url);
       const res = await runPlatformRoutingStage(
@@ -170,6 +174,7 @@ describe('platform routing stages', () => {
       expect(res?.status).toBe(404);
       expect(res?.headers.get('x-middleware-rewrite')).toBeNull();
       expect(res?.headers.get('Cache-Control')).toBe('no-store');
+      expect(res?.headers.get('Vary')).toContain('Accept');
     }
 
     for (const platformHtmlPath of [

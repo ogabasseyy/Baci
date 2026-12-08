@@ -235,7 +235,7 @@ describe('cross-pillar storefront_brand_settings integration', () => {
     ).toBe(404);
   });
 
-  it('fails closed across all agent-discovery routes when storefront merchant resolution fails', async () => {
+  it('fails closed with retryable 503 across all agent-discovery routes when storefront merchant resolution fails', async () => {
     vi.mocked(resolveStorefrontAgentMerchant).mockResolvedValue({
       hostname: 'ogabassey.com',
       isOgabasseyHost: true,
@@ -262,12 +262,14 @@ describe('cross-pillar storefront_brand_settings integration', () => {
         ogaReq('/.well-known/oauth-protected-resource')
       ),
     ]) {
-      expect(response.status).toBe(404);
+      expect(response.status).toBe(503);
       expect(response.headers.get('Cache-Control')).toBe(
         'no-store, max-age=0, must-revalidate'
       );
       expect(response.headers.get('CDN-Cache-Control')).toBe('no-store');
       expect(response.headers.get('Vercel-CDN-Cache-Control')).toBe('no-store');
+      expect(response.headers.get('Retry-After')).toBe('60');
+      expect(response.headers.get('X-Robots-Tag')).toBe('noarchive');
       expect(response.headers.get('Vary')).toBe('Accept');
     }
   });

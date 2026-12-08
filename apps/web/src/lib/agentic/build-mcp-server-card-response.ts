@@ -3,10 +3,7 @@ import { BACI_MCP_SERVER_URL } from '@/config/agent-readiness';
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { PUBLIC_MCP_TOOLS } from '@/config/mcp-server-card-tools';
 import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
-import {
-  buildAgentDiscoveryDisabledResponse,
-  shouldBlockStorefrontAgentDiscovery,
-} from '@/lib/storefront-brand-settings';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/storefront-brand-settings';
 
 function buildMcpUnavailableResponse(): NextResponse {
   return NextResponse.json(
@@ -31,10 +28,11 @@ export async function createMcpServerCardResponse(
   const resolved = await resolveStorefrontAgentMerchant(request);
 
   const { isOgabasseyHost } = resolved;
-  if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-    return buildAgentDiscoveryDisabledResponse({
-      contentType: 'application/json',
-    });
+  const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
+    contentType: 'application/json',
+  });
+  if (blocked) {
+    return blocked;
   }
 
   // The hosted MCP server runtime (`apps/web/mcp-server/server.ts`) currently

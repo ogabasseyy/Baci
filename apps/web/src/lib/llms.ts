@@ -11,10 +11,8 @@ import {
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { buildStorefrontLlms, formatLlmsLinkList } from '@/lib/llms-storefront';
-import {
-  buildAgentDiscoveryDisabledResponse,
-  shouldBlockStorefrontAgentDiscovery,
-} from '@/lib/storefront-brand-settings';
+import { acceptsMarkdown } from '@/lib/proxy/markdown-negotiation';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/storefront-brand-settings';
 
 export type LlmsSurface = 'platform-admin' | 'merchant-storefront';
 
@@ -132,10 +130,11 @@ export async function createLlmsResponse(
   let merchant: CachedMerchant | null = null;
   if (surface === 'merchant-storefront') {
     const resolved = await resolveStorefrontAgentMerchant(request);
-    if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-      return buildAgentDiscoveryDisabledResponse({
-        contentType: 'text/markdown',
-      });
+    const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
+      contentType: 'text/markdown',
+    });
+    if (blocked) {
+      return blocked;
     }
     merchant = resolved.merchant;
   }
@@ -149,7 +148,7 @@ export async function createLlmsResponse(
   );
 
   const negotiatesMarkdown =
-    full && (request.headers.get('accept')?.includes('text/markdown') ?? false);
+    full && acceptsMarkdown(request.headers.get('accept'));
   const cacheHeaders: Record<string, string> =
     surface === 'merchant-storefront'
       ? { ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS }

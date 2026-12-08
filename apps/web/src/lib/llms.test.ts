@@ -227,7 +227,7 @@ describe('buildLlmsText()', () => {
     );
   });
 
-  it('fails closed with 404 when storefront merchant lookup throws or resolves to null', async () => {
+  it('returns retryable 503 on transient lookup failures and 404 when storefront merchant is missing', async () => {
     mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
       new Error('transient db failure')
     );
@@ -237,7 +237,7 @@ describe('buildLlmsText()', () => {
       }),
       false
     );
-    expect(erroredResponse.status).toBe(404);
+    expect(erroredResponse.status).toBe(503);
     expect(erroredResponse.headers.get('cache-control')).toBe(
       'no-store, max-age=0, must-revalidate'
     );
@@ -245,6 +245,8 @@ describe('buildLlmsText()', () => {
     expect(erroredResponse.headers.get('vercel-cdn-cache-control')).toBe(
       'no-store'
     );
+    expect(erroredResponse.headers.get('retry-after')).toBe('60');
+    expect(erroredResponse.headers.get('x-robots-tag')).toBe('noarchive');
     expect(erroredResponse.headers.get('vary')).toBe('Accept');
 
     mockGetMerchantByIdentifierOrAlias.mockResolvedValueOnce(null);
@@ -297,5 +299,36 @@ describe('buildLlmsText()', () => {
     expect(response.headers.get('vercel-cdn-cache-control')).toBe(
       'public, s-maxage=86400, stale-while-revalidate=86400'
     );
+  });
+
+  it('uses RFC 9110 Accept q-values when switching cache headers on platform llms-full.txt', async () => {
+    for (const accept of [
+      'text/html, text/markdown;q=0',
+      'text/markdown;q=0.1, text/html;q=0.9',
+    ]) {
+      const htmlPreferred = await createLlmsResponse(
+        new Request('https://usebaci.com/llms-full.txt', {
+          headers: { host: 'usebaci.com', accept },
+        }),
+        true
+      );
+      expect(htmlPreferred.headers.get('cache-control')).toBe(
+        'public, max-age=3600, s-maxage=86400, stale-while-revalidate=86400'
+      );
+    }
+
+    const markdownPreferred = await createLlmsResponse(
+      new Request('https://usebaci.com/llms-full.txt', {
+        headers: {
+          host: 'usebaci.com',
+          accept: 'text/markdown;q=0.9, text/html;q=0.5',
+        },
+      }),
+      true
+    );
+    expect(markdownPreferred.headers.get('cache-control')).toBe(
+      'private, no-store'
+    );
+    expect(markdownPreferred.headers.get('cdn-cache-control')).toBe('no-store');
   });
 });

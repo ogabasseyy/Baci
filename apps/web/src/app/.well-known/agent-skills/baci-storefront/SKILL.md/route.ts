@@ -3,20 +3,18 @@ import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-pay
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import { resolveStorefrontAgentMerchant } from '@/lib/agentic/resolve-storefront-agent-merchant';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
-import {
-  buildAgentDiscoveryDisabledResponse,
-  shouldBlockStorefrontAgentDiscovery,
-} from '@/lib/storefront-brand-settings';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 export async function GET(request: Request): Promise<Response> {
   const baseUrl = buildRequestBaseUrl(request);
   const resolved = await resolveStorefrontAgentMerchant(request);
   const { merchant, isOgabasseyHost } = resolved;
-  if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-    return buildAgentDiscoveryDisabledResponse({
-      contentType: 'text/markdown',
-    });
+  const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
+    contentType: 'text/markdown',
+  });
+  if (blocked) {
+    return blocked;
   }
   const storeName =
     merchant?.business_name?.trim() ||

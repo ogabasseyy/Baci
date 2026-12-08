@@ -3,10 +3,7 @@ import {
   resolveStorefrontAgentDisplayName,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
-import {
-  buildAgentDiscoveryDisabledResponse,
-  shouldBlockStorefrontAgentDiscovery,
-} from '@/lib/storefront-brand-settings';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 function buildAuthMarkdown(
@@ -76,10 +73,11 @@ access through browser sessions.
 export async function GET(request: Request): Promise<Response> {
   const resolved = await resolveStorefrontAgentMerchant(request);
   const { merchant, hostname, isOgabasseyHost } = resolved;
-  if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-    return buildAgentDiscoveryDisabledResponse({
-      contentType: 'text/markdown',
-    });
+  const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
+    contentType: 'text/markdown',
+  });
+  if (blocked) {
+    return blocked;
   }
   const storeName = resolveStorefrontAgentDisplayName({
     merchant,

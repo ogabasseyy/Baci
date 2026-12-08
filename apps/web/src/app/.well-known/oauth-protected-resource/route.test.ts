@@ -151,7 +151,7 @@ describe('GET /.well-known/oauth-protected-resource', () => {
         { headers: { host: 'merchant.example' } }
       )
     );
-    expect(failedResponse.status).toBe(404);
+    expect(failedResponse.status).toBe(503);
     expect(failedResponse.headers.get('content-type')).toContain(
       'application/json'
     );
@@ -162,6 +162,7 @@ describe('GET /.well-known/oauth-protected-resource', () => {
     expect(failedResponse.headers.get('vercel-cdn-cache-control')).toBe(
       'no-store'
     );
+    expect(failedResponse.headers.get('retry-after')).toBe('60');
   });
 
   it('withholds OAuth metadata with 404 on platform root and non-agentic hosts', async () => {

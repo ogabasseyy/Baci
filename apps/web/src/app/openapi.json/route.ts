@@ -17,10 +17,7 @@ import {
   resolveStorefrontAgentDisplayName,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
-import {
-  buildAgentDiscoveryDisabledResponse,
-  shouldBlockStorefrontAgentDiscovery,
-} from '@/lib/storefront-brand-settings';
+import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 function buildOpenApiDocument(baseUrl: string, storeName: string) {
@@ -264,10 +261,11 @@ function buildOpenApiDocument(baseUrl: string, storeName: string) {
 export async function GET(request: Request): Promise<NextResponse> {
   const resolved = await resolveStorefrontAgentMerchant(request);
   const { merchant, hostname, isOgabasseyHost } = resolved;
-  if (shouldBlockStorefrontAgentDiscovery(resolved)) {
-    return buildAgentDiscoveryDisabledResponse({
-      contentType: 'application/json',
-    });
+  const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
+    contentType: 'application/json',
+  });
+  if (blocked) {
+    return blocked;
   }
 
   // The `/api/agentic/*` route handlers currently resolve the single configured

@@ -106,7 +106,7 @@ describe('GET /auth.md', () => {
     expect(body).toContain('https://ogabassey.com/.well-known/mcp.json');
   });
 
-  it('fails closed with 404 when storefront merchant resolution fails', async () => {
+  it('fails closed with retryable 503 when storefront merchant resolution fails', async () => {
     mockGetMerchantByIdentifierOrAlias.mockRejectedValueOnce(
       new Error('db unreachable')
     );
@@ -118,11 +118,12 @@ describe('GET /auth.md', () => {
       })
     );
 
-    expect(response.status).toBe(404);
+    expect(response.status).toBe(503);
     expect(response.headers.get('cache-control')).toBe(
       'no-store, max-age=0, must-revalidate'
     );
     expect(response.headers.get('cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('retry-after')).toBe('60');
   });
 });

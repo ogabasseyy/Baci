@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
   "reviewed_at": "2026-12-08T14:21:00Z",
-  "source_revision": "bc407034b67de8042daeb93d7bc809be851c1acd",
-  "evidence_digest": "5680a92c308c799de2fb9c15dbe3fbfd1c18abe87ec0a4cf1af3e4325fb2466b",
-  "claims_digest": "16fcdb99d6d301b93f31f4cf229574a3485adb5c5c17e0fc19dc7a341dcea7aa",
+  "source_revision": "ba1495958ac6ed8b2721091281159336c177d7a1",
+  "evidence_digest": "87b69d0ad91b53e183aebe18c5007f481768e2d90dff3e2b54b954892b55eaec",
+  "claims_digest": "f92616b38f8eae7620fe29dda5fc02e535206a6fecb522e74e9f7f0555e5dce3",
   "review_scope": "Source evidence only. Re-reviewed storefront ACP/UCP discovery routes and /api/agentic/* handlers after adding IETF RateLimit-* and Api-Version response headers alongside the public read-only Streamable HTTP MCP endpoint (/api/mcp, /.well-known/mcp.json) and platform /developers documentation. Existing allow_agent_discovery opt-out, shipping, paid-order, invoice, receipt, and Pay on Delivery evidence preserved. No production capability promotion.",
   "capabilities": [
     {

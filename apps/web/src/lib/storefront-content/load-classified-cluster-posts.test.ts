@@ -272,4 +272,88 @@ describe('loadClassifiedClusterPosts', () => {
     expect(rpc).toHaveBeenCalledTimes(7);
     warning.mockRestore();
   });
+
+  it('does not trip the breaker on deterministic DB errors and logs safe reason and code', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    respond(null, {
+      code: 'PGRST202',
+      message: 'Could not find function in schema cache',
+    });
+
+    for (let i = 0; i < 6; i += 1) {
+      const degraded = await loadClassifiedClusterPosts('merchant-1', [post]);
+      expect(degraded[0].merchant_intent).toBeUndefined();
+    }
+
+    expect(rpc).toHaveBeenCalledTimes(6);
+    expect(warning).toHaveBeenCalledWith(
+      'Optional merchant blog classification unavailable',
+      {
+        merchantId: 'merchant-1',
+        reason: 'has-error',
+        code: 'PGRST202',
+      }
+    );
+    expect(JSON.stringify(warning.mock.calls)).not.toContain(
+      'Could not find function'
+    );
+    warning.mockRestore();
+  });
+
+  it('recovers via half-open probe after 30s cooldown and preserves open breakers across 500-entry eviction', async () => {
+    vi.useFakeTimers();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.setSystemTime(new Date('2026-12-08T00:00:00Z'));
+      respond(null, { code: '57014', message: 'statement timeout' });
+
+      for (let i = 0; i < 5; i += 1) {
+        await loadClassifiedClusterPosts('merchant-1', [post]);
+      }
+      expect(rpc).toHaveBeenCalledTimes(5);
+
+      // Eviction across 500 other healthy merchants must not drop merchant-1's open breaker.
+      respond([classification]);
+      for (let i = 0; i < 500; i += 1) {
+        await loadClassifiedClusterPosts(`other-merchant-${i}`, [post]);
+      }
+      expect(rpc).toHaveBeenCalledTimes(505);
+
+      // Still inside 30s cooldown: merchant-1 fast-fails without hitting RPC.
+      vi.advanceTimersByTime(29_999);
+      const stillOpen = await loadClassifiedClusterPosts('merchant-1', [post]);
+      expect(stillOpen[0].merchant_intent).toBeUndefined();
+      expect(rpc).toHaveBeenCalledTimes(505);
+
+      // Half-open probe at t = 30_000ms fails -> re-opens immediately for another 30s.
+      vi.advanceTimersByTime(1);
+      respond(null, { code: '57014', message: 'statement timeout' });
+      const failedProbe = await loadClassifiedClusterPosts('merchant-1', [
+        post,
+      ]);
+      expect(failedProbe[0].merchant_intent).toBeUndefined();
+      expect(rpc).toHaveBeenCalledTimes(506);
+
+      vi.advanceTimersByTime(29_999);
+      const reopened = await loadClassifiedClusterPosts('merchant-1', [post]);
+      expect(reopened[0].merchant_intent).toBeUndefined();
+      expect(rpc).toHaveBeenCalledTimes(506);
+
+      // Half-open probe at next 30s boundary succeeds -> closes breaker permanently.
+      vi.advanceTimersByTime(1);
+      respond([classification]);
+      const probeRecovered = await loadClassifiedClusterPosts('merchant-1', [
+        post,
+      ]);
+      expect(probeRecovered[0].merchant_intent).toBe('buying-guide');
+      const postRecovery = await loadClassifiedClusterPosts('merchant-1', [
+        post,
+      ]);
+      expect(postRecovery[0].merchant_intent).toBe('buying-guide');
+      expect(rpc).toHaveBeenCalledTimes(508);
+    } finally {
+      warning.mockRestore();
+      vi.useRealTimers();
+    }
+  });
 });

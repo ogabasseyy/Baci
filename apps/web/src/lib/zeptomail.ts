@@ -223,6 +223,10 @@ function getAuditClient() {
   }
 }
 
+function collapseAuditText(value: string, maxLength: number): string {
+  return value.replace(/\s+/g, ' ').trim().slice(0, maxLength);
+}
+
 function summarizeEmailAuditError(error: unknown): Record<string, string> {
   if (error instanceof Error) {
     const cause =
@@ -235,12 +239,14 @@ function summarizeEmailAuditError(error: unknown): Record<string, string> {
         : typeof cause?.code === 'string'
           ? cause.code
           : undefined;
+    const causeText =
+      typeof cause?.message === 'string'
+        ? collapseAuditText(cause.message, 160)
+        : undefined;
     return {
-      message: error.message.slice(0, 240),
+      message: collapseAuditText(error.message, 240),
       ...(code ? { code } : {}),
-      ...(typeof cause?.message === 'string'
-        ? { cause: cause.message.slice(0, 160) }
-        : {}),
+      ...(causeText ? { cause: causeText } : {}),
     };
   }
   if (error && typeof error === 'object') {
@@ -250,26 +256,29 @@ function summarizeEmailAuditError(error: unknown): Record<string, string> {
     const causeMatch = rawDetails?.match(/Caused by:\s*([^\n]+)/);
     const details =
       !causeMatch && rawDetails
-        ? rawDetails.replace(/\s+/g, ' ').slice(0, 200)
+        ? collapseAuditText(rawDetails, 200)
         : undefined;
     const hint =
       typeof record.hint === 'string' && record.hint.trim()
-        ? record.hint.trim().replace(/\s+/g, ' ').slice(0, 160)
+        ? collapseAuditText(record.hint, 160)
         : undefined;
     const code =
       typeof record.code === 'string' && record.code ? record.code : undefined;
+    const cause = causeMatch?.[1]
+      ? collapseAuditText(causeMatch[1], 160)
+      : undefined;
     return {
       message:
         typeof record.message === 'string'
-          ? record.message.slice(0, 240)
+          ? collapseAuditText(record.message, 240)
           : 'Unknown audit storage error',
       ...(code ? { code } : {}),
-      ...(causeMatch?.[1] ? { cause: causeMatch[1].slice(0, 160) } : {}),
+      ...(cause ? { cause } : {}),
       ...(details ? { details } : {}),
       ...(hint ? { hint } : {}),
     };
   }
-  return { message: String(error).slice(0, 240) };
+  return { message: collapseAuditText(String(error), 240) };
 }
 
 async function insertEmailAttempts(

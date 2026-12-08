@@ -878,6 +878,32 @@ describe('zeptomail audit logging', () => {
       details: 'Failing row contains (id=attempt-2).',
       hint: 'Check merchant_id claim.',
     });
+
+    errSpy.mockClear();
+    vi.mocked(adminModule.createAdminClient).mockImplementation((() => ({
+      from: () => ({
+        insert: () => ({
+          select: () =>
+            Promise.reject(
+              Object.assign(new Error('audit failed\n  at line 1'), {
+                cause: new Error('socket closed\n\tat internal'),
+              })
+            ),
+        }),
+        update: () => ({ in: () => Promise.resolve({ error: null }) }),
+      }),
+    })) as never);
+
+    await sendEmail({
+      to: 'customer@example.com',
+      subject: 'Test',
+      htmlContent: '<p>Hello</p>',
+    });
+
+    expect(errSpy).toHaveBeenCalledWith('Failed to log email attempts:', {
+      message: 'audit failed at line 1',
+      cause: 'socket closed at internal',
+    });
     errSpy.mockRestore();
   });
 });

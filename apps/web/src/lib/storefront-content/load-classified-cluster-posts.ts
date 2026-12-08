@@ -6,6 +6,7 @@ import {
   createStorefrontPreflightCircuitBreaker,
   type StorefrontPreflightCircuitBreaker,
 } from '@/lib/storefront-preflight-circuit-breaker';
+import { classifyRpcErrorReason } from '@/lib/storefront-preflight-rpc-error';
 import { createPublicClient } from '@/lib/supabase/public';
 import type {
   MerchantBlogIntent,
@@ -29,12 +30,25 @@ function getMerchantClassificationBreaker(
 ): StorefrontPreflightCircuitBreaker {
   const existing = merchantClassificationBreakers.get(merchantId);
   if (existing) {
+    // Refresh insertion order so active merchants stay resident (LRU).
+    merchantClassificationBreakers.delete(merchantId);
+    merchantClassificationBreakers.set(merchantId, existing);
     return existing;
   }
   if (merchantClassificationBreakers.size >= MAX_BREAKER_ENTRIES) {
-    const oldestKey = merchantClassificationBreakers.keys().next().value;
-    if (oldestKey) {
-      merchantClassificationBreakers.delete(oldestKey);
+    const now = Date.now();
+    let evictKey: string | undefined;
+    for (const [key, entry] of merchantClassificationBreakers) {
+      if (!entry.peekOpen(now)) {
+        evictKey = key;
+        break;
+      }
+    }
+    if (!evictKey) {
+      evictKey = merchantClassificationBreakers.keys().next().value;
+    }
+    if (evictKey) {
+      merchantClassificationBreakers.delete(evictKey);
     }
   }
   const breaker = createStorefrontPreflightCircuitBreaker({
@@ -43,6 +57,18 @@ function getMerchantClassificationBreaker(
   });
   merchantClassificationBreakers.set(merchantId, breaker);
   return breaker;
+}
+
+class BlogClassificationReadError extends Error {
+  readonly code?: string;
+  readonly reason: string;
+
+  constructor(message: string, reason: string, code?: string) {
+    super(message);
+    this.name = 'BlogClassificationReadError';
+    this.reason = reason;
+    this.code = code;
+  }
 }
 
 export function resetBlogClassificationsCircuitBreaker(): void {
@@ -106,31 +132,53 @@ async function fetchCurrentClassificationsFromRpc(
   const breakerAttempt =
     getMerchantClassificationBreaker(merchantId).tryAcquire();
   if (!breakerAttempt) {
-    throw new Error('Blog classification circuit open');
+    throw new BlogClassificationReadError(
+      'Blog classification circuit open',
+      'circuit-open'
+    );
   }
 
   try {
-    const supabase = createPublicClient({
-      clientInfo: 'baci-web-blog-classifications',
-      timeoutMs: CLASSIFICATION_TIMEOUT_MS,
-    }) as SupabaseClient<ClassificationDatabase>;
-    const query = supabase
-      .rpc('get_storefront_blog_classifications_v1', {
-        p_merchant_id: merchantId,
-        p_post_ids: postIds,
-      })
-      .abortSignal(AbortSignal.timeout(CLASSIFICATION_TIMEOUT_MS));
-    // A timeout must remain a single optional read, not four retry attempts.
-    const { data, error } = await query.retry(false);
-    if (error) {
+    let result: {
+      data: unknown;
+      error: { code?: string; message?: string; name?: string } | null;
+    };
+    try {
+      const supabase = createPublicClient({
+        clientInfo: 'baci-web-blog-classifications',
+        timeoutMs: CLASSIFICATION_TIMEOUT_MS,
+      }) as SupabaseClient<ClassificationDatabase>;
+      const query = supabase
+        .rpc('get_storefront_blog_classifications_v1', {
+          p_merchant_id: merchantId,
+          p_post_ids: postIds,
+        })
+        .abortSignal(AbortSignal.timeout(CLASSIFICATION_TIMEOUT_MS));
+      // A timeout must remain a single optional read, not four retry attempts.
+      result = await query.retry(false);
+    } catch (error) {
       breakerAttempt.recordFailure();
-      throw new Error('Blog classification read failed');
+      throw error;
     }
+
+    if (result.error) {
+      const reason = classifyRpcErrorReason(result.error);
+      // Only transport/timeout outcomes trip the breaker; deterministic DB
+      // errors (missing RPC, permissions, invalid args) must stay visible.
+      if (reason === 'timeout' || reason === 'fetch-error') {
+        breakerAttempt.recordFailure();
+      }
+      throw new BlogClassificationReadError(
+        'Blog classification read failed',
+        reason,
+        result.error.code?.trim() || undefined
+      );
+    }
+
     breakerAttempt.recordSuccess();
-    return (data ?? []).filter(isCurrentClassification);
-  } catch (error) {
-    breakerAttempt.recordFailure();
-    throw error;
+    return (Array.isArray(result.data) ? result.data : []).filter(
+      isCurrentClassification
+    );
   } finally {
     breakerAttempt.release();
   }
@@ -219,9 +267,23 @@ export async function loadClassifiedClusterPosts(
         merchant_intent_source: classification.source,
       };
     });
-  } catch {
+  } catch (error) {
+    const reason =
+      error instanceof BlogClassificationReadError ? error.reason : 'thrown';
+    const code =
+      error instanceof BlogClassificationReadError
+        ? error.code
+        : error &&
+            typeof error === 'object' &&
+            'code' in error &&
+            typeof error.code === 'string' &&
+            error.code.trim()
+          ? error.code.trim()
+          : undefined;
     console.warn('Optional merchant blog classification unavailable', {
       merchantId,
+      reason,
+      ...(code ? { code } : {}),
     });
     return projected;
   }

@@ -14,16 +14,30 @@ describe('summarizeSlugLookupError', () => {
     ).toEqual({
       message: 'Upstream HTML error response',
     });
+    expect(
+      summarizeSlugLookupError(
+        new Error(
+          '\uFEFF<!-- cloudflare edge -->\n<!DOCTYPE html><html><head><title>502 Bad Gateway</title></head></html>'
+        )
+      )
+    ).toEqual({
+      message: 'Upstream HTML error: 502 Bad Gateway',
+    });
   });
 
-  it('preserves short error codes and truncates oversized plain messages', () => {
+  it('preserves bounded PostgREST code, details, and hint with collapsed whitespace', () => {
     const longMsg = 'a'.repeat(300);
     const result = summarizeSlugLookupError({
       code: '57014',
-      message: longMsg,
+      message: `line 1\n  ${longMsg}`,
+      details: 'Statement\n  exceeded\ttimeout',
+      hint: 'Check\n  query index',
     });
 
     expect(result.code).toBe('57014');
     expect(result.message).toHaveLength(240);
+    expect(result.message).not.toContain('\n');
+    expect(result.details).toBe('Statement exceeded timeout');
+    expect(result.hint).toBe('Check query index');
   });
 });

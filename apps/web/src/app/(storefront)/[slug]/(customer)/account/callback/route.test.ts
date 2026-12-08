@@ -16,9 +16,10 @@ vi.mock('@/lib/supabase/server', () => ({
 }));
 
 vi.mock('@/lib/logger', () => ({
-  logger: { error: vi.fn(), info: vi.fn() },
+  logger: { error: vi.fn(), info: vi.fn(), warn: vi.fn() },
 }));
 
+import { logger } from '@/lib/logger';
 import { GET } from './route';
 
 const ORIGIN = 'https://ogabassey.com';
@@ -55,6 +56,30 @@ describe('GET [slug]/(customer)/account/callback', () => {
       `${ORIGIN}/ogabassey/account/login?error=${encodeURIComponent('Denied by user')}`
     );
     expect(mockExchangeCodeForSession).not.toHaveBeenCalled();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: 'access_denied',
+        message: 'OAuth callback cancelled by user',
+      })
+    );
+    expect(logger.error).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    const serverErrResponse = await GET(
+      request(
+        '/ogabassey/account/callback?error=server_error&error_description=Provider+down'
+      ),
+      { params: Promise.resolve({ slug: 'ogabassey' }) }
+    );
+    expect(locationOf(serverErrResponse)).toBe(
+      `${ORIGIN}/ogabassey/account/login?error=${encodeURIComponent('Provider down')}`
+    );
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        error: 'server_error',
+        message: 'OAuth callback error',
+      })
+    );
   });
 
   it('redirects to the slug login page when no code is provided', async () => {

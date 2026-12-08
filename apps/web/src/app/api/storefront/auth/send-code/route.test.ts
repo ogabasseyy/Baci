@@ -30,6 +30,7 @@ vi.mock('@/lib/supabase/server', () => ({
   })),
 }));
 
+import { logger } from '@/lib/logger';
 import { POST } from './route';
 
 interface MockMerchant {
@@ -274,6 +275,12 @@ describe('POST /api/storefront/auth/send-code', () => {
   });
 
   it('returns 429 when Supabase reports the OTP email rate limit by status and code', async () => {
+    const warnSpy = vi
+      .spyOn(logger, 'warn')
+      .mockImplementation(() => undefined);
+    const errorSpy = vi
+      .spyOn(logger, 'error')
+      .mockImplementation(() => undefined);
     sendCodeMocks.mockSignInWithOtp.mockResolvedValue({
       error: {
         code: 'over_email_send_rate_limit',
@@ -292,6 +299,14 @@ describe('POST /api/storefront/auth/send-code', () => {
     expect(body).toEqual({
       error: 'Too many requests. Please wait a moment and try again.',
     });
+    expect(warnSpy).toHaveBeenCalledWith({
+      message: 'OTP send rate-limited',
+      code: 'over_email_send_rate_limit',
+      status: 429,
+    });
+    expect(errorSpy).not.toHaveBeenCalled();
+    warnSpy.mockRestore();
+    errorSpy.mockRestore();
   });
 
   it('does not treat unrelated Supabase errors containing the substring rate as throttling', async () => {

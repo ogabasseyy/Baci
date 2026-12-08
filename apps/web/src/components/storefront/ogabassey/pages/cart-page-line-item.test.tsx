@@ -36,12 +36,18 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
   CdnFormatImage: ({
     alt,
     fill: _fill,
-    preload: _preload,
+    preload,
     ...props
   }: React.ImgHTMLAttributes<HTMLImageElement> & {
     fill?: boolean;
     preload?: boolean;
-  }) => <img alt={alt} {...props} />,
+  }) => (
+    <img
+      alt={alt}
+      data-preload={preload ? 'true' : undefined}
+      {...props}
+    />
+  ),
 }));
 
 const cartItem = {
@@ -70,7 +76,7 @@ function renderLineItem(
   propOverrides: Partial<
     Pick<
       React.ComponentProps<typeof CartPageLineItem>,
-      'shippingInsuranceEnabled' | 'hasPriceNegotiation'
+      'isFirstItem' | 'shippingInsuranceEnabled' | 'hasPriceNegotiation'
     >
   > = {}
 ) {
@@ -205,4 +211,86 @@ it('omits the empty extras area when protection and negotiation are unavailable'
   expect(
     screen.queryByRole('group', { name: 'Product extras' })
   ).not.toBeInTheDocument();
+});
+
+it('prioritizes the first cart item image and keeps subsequent item images lazy', () => {
+  const { rerender } = render(
+    <CartPageLineItem
+      hasPriceNegotiation={false}
+      isFirstItem
+      item={cartItem}
+      merchantSlug="ogabassey"
+      onOpenItemNegotiation={vi.fn()}
+      onRemove={vi.fn()}
+      onToggleAssurance={vi.fn()}
+      onUpdateQuantity={vi.fn()}
+      productHref="/ogabassey/electronics/test-gadget"
+    />
+  );
+
+  const firstImg = screen.getByRole('img', { name: 'Test Gadget' });
+  expect(firstImg).toHaveAttribute('loading', 'eager');
+  expect(firstImg).toHaveAttribute('fetchpriority', 'high');
+  expect(firstImg).toHaveAttribute('data-preload', 'true');
+
+  rerender(
+    <CartPageLineItem
+      hasPriceNegotiation={false}
+      isFirstItem={false}
+      item={cartItem}
+      merchantSlug="ogabassey"
+      onOpenItemNegotiation={vi.fn()}
+      onRemove={vi.fn()}
+      onToggleAssurance={vi.fn()}
+      onUpdateQuantity={vi.fn()}
+      productHref="/ogabassey/electronics/test-gadget"
+    />
+  );
+
+  const nextImg = screen.getByRole('img', { name: 'Test Gadget' });
+  expect(nextImg).toHaveAttribute('loading', 'lazy');
+  expect(nextImg).not.toHaveAttribute('fetchpriority');
+  expect(nextImg).not.toHaveAttribute('data-preload');
+
+  rerender(
+    <CartPageLineItem
+      hasPriceNegotiation={false}
+      isFirstItem
+      item={{ ...cartItem, image: '' }}
+      merchantSlug="ogabassey"
+      onOpenItemNegotiation={vi.fn()}
+      onRemove={vi.fn()}
+      onToggleAssurance={vi.fn()}
+      onUpdateQuantity={vi.fn()}
+      productHref="/ogabassey/electronics/test-gadget"
+    />
+  );
+
+  const placeholderImg = screen.getByRole('img', { name: 'Test Gadget' });
+  expect(placeholderImg).toHaveAttribute('loading', 'lazy');
+  expect(placeholderImg).not.toHaveAttribute('fetchpriority');
+  expect(placeholderImg).not.toHaveAttribute('data-preload');
+
+  for (const explicitPlaceholder of ['/placeholder.png', '/placeholder.svg?v=1']) {
+    rerender(
+      <CartPageLineItem
+        hasPriceNegotiation={false}
+        isFirstItem
+        item={{ ...cartItem, image: explicitPlaceholder }}
+        merchantSlug="ogabassey"
+        onOpenItemNegotiation={vi.fn()}
+        onRemove={vi.fn()}
+        onToggleAssurance={vi.fn()}
+        onUpdateQuantity={vi.fn()}
+        productHref="/ogabassey/electronics/test-gadget"
+      />
+    );
+
+    const explicitPlaceholderImg = screen.getByRole('img', {
+      name: 'Test Gadget',
+    });
+    expect(explicitPlaceholderImg).toHaveAttribute('loading', 'lazy');
+    expect(explicitPlaceholderImg).not.toHaveAttribute('fetchpriority');
+    expect(explicitPlaceholderImg).not.toHaveAttribute('data-preload');
+  }
 });

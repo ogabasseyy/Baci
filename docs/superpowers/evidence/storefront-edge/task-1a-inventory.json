@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "4973e23b42240937f25d28fdb8b69569884b9d5d",
+  "originMainSha": "a1cd50c3d67f4a8dd95bda1df63a3e84ae9a6280",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
   "routeTreeSha256": "a9b49fd61ba1df21f8dd3ff98a0a0be79cbf2bc4df65949bfbc64ddb107ac52f",
-  "routingProxyInputSha256": "ec7a0315c53e70caaeabce59ba762ab843da78c1b0bbae7c8f2dbe0c216ef2f0",
+  "routingProxyInputSha256": "bffb6e9ed577c612eec2fa9f0bc4b578f01b277db07fa8889b4d3d810ba88b95",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -5963,6 +5963,32 @@
     },
     {
       "decision": "origin_dynamic",
+      "id": "machine:well-known-mcp",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "explicit_storefront_machine_family",
+      "routePattern": "/.well-known/mcp",
+      "sourceKind": "machine_family",
+      "sourcePath": "apps/web/src/app/.well-known/mcp/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "machine:well-known-mcp-json",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "explicit_storefront_machine_family",
+      "routePattern": "/.well-known/mcp.json",
+      "sourceKind": "machine_family",
+      "sourcePath": "apps/web/src/app/.well-known/mcp.json/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "machine:well-known-oauth-authorization-server",
       "methods": [
         "GET",
@@ -9723,5 +9749,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "742f68d102a215445ed3086379a493c605637c5c64883022ec20831c093dfb2e"
+  "inventorySha256": "9afc740f20b69c2882a614fe118327ec94427c8dae4539b75fdcceb9f68a69cc"
 }

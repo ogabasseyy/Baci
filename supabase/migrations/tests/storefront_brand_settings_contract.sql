@@ -581,8 +581,10 @@ END $settings_authorized_staff_test$;
 
 -- Verify authenticated INSERT posture on public.merchants:
 -- 1. Non-owner staff cannot INSERT a merchant row owned by another user (RLS 42501).
--- 2. Onboarding owner (user_id = auth.uid()) is subject to the CHECK constraint
---    on storefront_brand_settings and may only initialize their own row.
+-- 2. Onboarding owner (user_id = auth.uid()) cannot pre-populate non-empty
+--    storefront_brand_settings on direct INSERT (42501 guard trigger), may
+--    initialize their row with default '{}'::jsonb, and must use the guarded
+--    OCC RPC to set storefront_brand_settings.
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
@@ -592,15 +594,14 @@ DO $authenticated_insert_rls_test$
 BEGIN
   BEGIN
     INSERT INTO public.merchants (
-      id, user_id, email, business_name, slug, is_published, storefront_brand_settings
+      id, user_id, email, business_name, slug, is_published
     ) VALUES (
       '9b9b9b9b-0000-4000-8000-000000000009',
       '9b9b9b9b-0000-4000-8000-0000000000a1',
       'spoof-insert@example.com',
       'Spoof Insert Store',
       'brand-settings-spoof-insert',
-      false,
-      '{"allow_agent_discovery":true}'::jsonb
+      false
     );
     RAISE EXCEPTION 'non-owner authenticated INSERT into public.merchants should have been blocked by RLS';
   EXCEPTION WHEN insufficient_privilege THEN
@@ -616,40 +617,55 @@ SELECT set_config('request.jwt.claim.sub', '9b9b9b9b-0000-4000-8000-0000000000a6
 DO $authenticated_owner_insert_check_test$
 DECLARE
   v_owner_ctx jsonb;
+  v_receipt jsonb;
 BEGIN
+  -- Direct authenticated INSERT attempting to pre-populate storefront_brand_settings
+  -- must be blocked by guard_storefront_brand_settings_insert (42501).
   BEGIN
     INSERT INTO public.merchants (
       id, user_id, email, business_name, slug, is_published, storefront_brand_settings
     ) VALUES (
       '9b9b9b9b-0000-4000-8000-000000000010',
       '9b9b9b9b-0000-4000-8000-0000000000a6',
-      'invalid-onboarding@example.com',
-      'Invalid Onboarding Store',
-      'brand-settings-invalid-onboarding',
+      'bypass-onboarding@example.com',
+      'Bypass Onboarding Store',
+      'brand-settings-bypass-onboarding',
       false,
-      '{"unexpected_key":true}'::jsonb
+      '{"allow_agent_discovery":false,"assistant_name":"DirectInsertBypass"}'::jsonb
     );
-    RAISE EXCEPTION 'owner INSERT with invalid storefront_brand_settings should fail CHECK';
-  EXCEPTION WHEN check_violation THEN
-    NULL;
+    RAISE EXCEPTION 'owner direct INSERT with non-empty storefront_brand_settings should fail guard trigger';
+  EXCEPTION WHEN insufficient_privilege THEN
+    IF SQLERRM <> 'storefront_brand_settings_insert_not_authorized' THEN
+      RAISE;
+    END IF;
   END;
 
+  -- Normal onboarding INSERT with default empty '{}' succeeds.
   INSERT INTO public.merchants (
-    id, user_id, email, business_name, slug, is_published, storefront_brand_settings
+    id, user_id, email, business_name, slug, is_published
   ) VALUES (
     '9b9b9b9b-0000-4000-8000-000000000011',
     '9b9b9b9b-0000-4000-8000-0000000000a6',
     'valid-onboarding@example.com',
     'Valid Onboarding Store',
     'brand-settings-valid-onboarding',
-    false,
-    '{"allow_agent_discovery":false,"assistant_name":"Tunde"}'::jsonb
+    false
   );
 
   v_owner_ctx := public.get_user_merchant_context();
-  IF v_owner_ctx -> 'merchant' -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Tunde'
-    OR (v_owner_ctx -> 'merchant' -> 'storefront_brand_settings' ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false THEN
-    RAISE EXCEPTION 'owner onboarding INSERT did not persist validated storefront_brand_settings: %', v_owner_ctx;
+  IF v_owner_ctx -> 'merchant' -> 'storefront_brand_settings' IS DISTINCT FROM '{}'::jsonb THEN
+    RAISE EXCEPTION 'owner onboarding INSERT did not default storefront_brand_settings to {}: %', v_owner_ctx;
+  END IF;
+
+  -- First-set of storefront_brand_settings succeeds through the guarded OCC RPC.
+  v_receipt := public.update_merchant_identity_settings(
+    '9b9b9b9b-0000-4000-8000-000000000011',
+    '{"storefront_brand_settings":{"allow_agent_discovery":false,"assistant_name":"Tunde"}}'::jsonb,
+    (v_owner_ctx -> 'merchant' ->> 'updated_at')::timestamptz
+  );
+  IF v_receipt -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Tunde'
+    OR (v_receipt -> 'storefront_brand_settings' ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'owner guarded RPC first-set did not persist storefront_brand_settings: %', v_receipt;
   END IF;
 END $authenticated_owner_insert_check_test$;
 

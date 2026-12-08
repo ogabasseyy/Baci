@@ -99,6 +99,12 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain(
       'authenticated UPDATE privilege on storefront_brand_settings requires enabled BEFORE UPDATE guard_storefront_brand_settings_update trigger'
     );
+    expect(MIGRATION_SOURCE).toContain(
+      'CREATE TRIGGER guard_storefront_brand_settings_insert'
+    );
+    expect(MIGRATION_SOURCE).toContain(
+      'storefront_brand_settings_insert_not_authorized'
+    );
 
     const actualSha = createHash('sha256')
       .update(MIGRATION_SOURCE)

@@ -5001,4 +5001,76 @@ describe('blog subdomain migration redirects', () => {
     expect(res.headers.get('content-type')).toContain('text/markdown');
     expect(res.headers.get('Vary')).toContain('Accept');
   });
+
+  it('never triggers markdown rewrites for non-GET/HEAD or RSC/prefetch requests and preserves API/auth stage ordering', async () => {
+    const postPlatformReq = new NextRequest('https://usebaci.com/pricing', {
+      method: 'POST',
+      headers: {
+        host: 'usebaci.com',
+        accept: 'text/markdown',
+      },
+    });
+    const postPlatformRes = await proxy(postPlatformReq);
+    expect(postPlatformRes.headers.get('x-middleware-rewrite')).not.toBe(
+      'https://usebaci.com/pricing.md'
+    );
+
+    const postExplicitMdReq = new NextRequest(
+      'https://usebaci.com/ogabassey/about.md',
+      {
+        method: 'POST',
+        headers: {
+          host: 'usebaci.com',
+        },
+      }
+    );
+    const postExplicitMdRes = await proxy(postExplicitMdReq);
+    expect(
+      postExplicitMdRes.headers.get('x-middleware-rewrite') ?? ''
+    ).not.toContain('/api/llm/');
+
+    const navHeaders: Record<string, string>[] = [
+      { rsc: '1' },
+      { 'next-router-prefetch': '1' },
+    ];
+    for (const navHeader of navHeaders) {
+      const rscPlatformRes = await proxy(
+        new NextRequest('https://usebaci.com/pricing', {
+          headers: {
+            host: 'usebaci.com',
+            accept: 'text/markdown',
+            ...navHeader,
+          },
+        })
+      );
+      expect(rscPlatformRes.headers.get('x-middleware-rewrite')).toBeNull();
+
+      const rscCustomDomainRes = await proxy(
+        new NextRequest('https://ogabassey.com/faq', {
+          headers: {
+            host: 'ogabassey.com',
+            accept: 'text/markdown',
+            ...navHeader,
+          },
+        })
+      );
+      expect(
+        rscCustomDomainRes.headers.get('x-middleware-rewrite') ?? ''
+      ).not.toContain('/api/llm/');
+    }
+
+    // API CSRF/security stage runs before platform markdown stage
+    const apiPostRes = await proxy(
+      new NextRequest('https://usebaci.com/api/orders', {
+        method: 'POST',
+        headers: {
+          host: 'usebaci.com',
+          origin: 'https://evil.example',
+          accept: 'text/markdown',
+        },
+      })
+    );
+    expect(apiPostRes.status).toBe(403);
+    expect(apiPostRes.headers.get('x-middleware-rewrite')).toBeNull();
+  });
 });

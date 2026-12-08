@@ -71,10 +71,16 @@ END $constraint$;
 -- Table-level UPDATE on `public.merchants` remains managed by
 -- `20260722150000_s1_merchants_authenticated_containment.sql` for non-sensitive
 -- merchant fields, so `private.guard_storefront_brand_settings_update()`
--- enforces the write boundary on `storefront_brand_settings`: direct
--- `authenticated` UPDATEs always fail (42501), and only `service_role` or the
--- `postgres`-owned guarded `settings:edit` + OCC RPC (with per-statement GUC
--- cleared immediately after UPDATE and on exception) can modify the column.
+-- enforces the write boundary on `storefront_brand_settings` across BOTH
+-- `BEFORE INSERT` and `BEFORE UPDATE`:
+--   * Direct `authenticated`/`anon` INSERTs may only leave the column empty
+--     (`'{}'::jsonb`, preserving merchant onboarding) and cannot pre-populate
+--     non-empty brand settings (42501); `service_role`/superuser seeds remain
+--     allowed.
+--   * Direct `authenticated` UPDATEs always fail (42501), and only
+--     `service_role` or the `postgres`-owned guarded `settings:edit` + OCC RPC
+--     (with per-statement GUC cleared immediately after UPDATE and on
+--     exception) can modify the column.
 REVOKE SELECT (storefront_brand_settings)
   ON TABLE public.merchants FROM PUBLIC, anon, authenticated;
 
@@ -84,6 +90,19 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
+  IF TG_OP = 'INSERT' THEN
+    IF COALESCE(NEW.storefront_brand_settings, '{}'::jsonb) = '{}'::jsonb THEN
+      RETURN NEW;
+    END IF;
+
+    IF current_user IN ('service_role', 'postgres', 'supabase_admin') THEN
+      RETURN NEW;
+    END IF;
+
+    RAISE EXCEPTION 'storefront_brand_settings_insert_not_authorized'
+      USING ERRCODE = '42501';
+  END IF;
+
   IF NEW.storefront_brand_settings IS NOT DISTINCT FROM OLD.storefront_brand_settings THEN
     RETURN NEW;
   END IF;
@@ -118,6 +137,13 @@ ALTER FUNCTION private.guard_storefront_brand_settings_update()
   OWNER TO postgres;
 REVOKE ALL ON FUNCTION private.guard_storefront_brand_settings_update()
   FROM PUBLIC, anon, authenticated, service_role;
+
+DROP TRIGGER IF EXISTS guard_storefront_brand_settings_insert ON public.merchants;
+CREATE TRIGGER guard_storefront_brand_settings_insert
+BEFORE INSERT
+ON public.merchants
+FOR EACH ROW
+EXECUTE FUNCTION private.guard_storefront_brand_settings_update();
 
 DROP TRIGGER IF EXISTS guard_storefront_brand_settings_update ON public.merchants;
 CREATE TRIGGER guard_storefront_brand_settings_update
@@ -1913,6 +1939,20 @@ BEGIN
          AND NOT t.tgisinternal
     ) THEN
     RAISE EXCEPTION 'post-apply security contract failed: authenticated UPDATE privilege on storefront_brand_settings requires enabled BEFORE UPDATE guard_storefront_brand_settings_update trigger';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1
+      FROM pg_catalog.pg_trigger AS t
+     WHERE t.tgrelid = 'public.merchants'::pg_catalog.regclass
+       AND t.tgname = 'guard_storefront_brand_settings_insert'
+       AND t.tgfoid = 'private.guard_storefront_brand_settings_update()'::pg_catalog.regprocedure
+       AND t.tgenabled IN ('O', 'A')
+       AND (t.tgtype & 1) <> 0
+       AND (t.tgtype & 2) <> 0
+       AND (t.tgtype & 4) <> 0
+       AND NOT t.tgisinternal
+  ) THEN
+    RAISE EXCEPTION 'post-apply security contract failed: enabled BEFORE INSERT guard_storefront_brand_settings_insert trigger missing';
   END IF;
   IF NOT EXISTS (
     SELECT 1

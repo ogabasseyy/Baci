@@ -84,16 +84,18 @@ async function resolveMatchingCategoryIds(
   return { categoryIds, error: null };
 }
 
-async function searchWithQuery(
-  supabase: SupabaseClient,
-  merchantId: string,
-  args: PublicMcpSearchProductsArgs
-): Promise<{
+interface SearchQueryRowsResult {
   error: boolean;
   rows: PublicMcpProductRow[];
   scannedCandidates?: number;
   truncated?: boolean;
-}> {
+}
+
+async function searchWithQuery(
+  supabase: SupabaseClient,
+  merchantId: string,
+  args: PublicMcpSearchProductsArgs
+): Promise<SearchQueryRowsResult> {
   const categoryFilter = args.category;
   const pageSize = categoryFilter ? RANKED_SEARCH_PAGE_SIZE : args.limit;
   const matchedRows: PublicMcpProductRow[] = [];
@@ -187,7 +189,7 @@ async function browseWithoutQuery(
   supabase: SupabaseClient,
   merchantId: string,
   args: PublicMcpSearchProductsArgs
-): Promise<{ error: boolean; rows: PublicMcpProductRow[] }> {
+): Promise<SearchQueryRowsResult> {
   if (!args.category) {
     const query = applyCommonFilters(
       supabase
@@ -287,7 +289,7 @@ export async function runPublicMcpSearchProducts(
       products: result.rows.map((row) =>
         projectPublicMcpProduct(row, baseUrl, currency, false)
       ),
-      ...('truncated' in result && result.truncated
+      ...(result.truncated
         ? {
             truncated: true,
             scanned_candidates: result.scannedCandidates,

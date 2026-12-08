@@ -10,7 +10,6 @@ import { abortIfCartPricesStale } from './abort-if-cart-prices-stale';
 import { acquireCheckoutSubmitFence } from './acquire-checkout-submit-fence';
 import { captureSubmittedCheckoutCart } from './capture-submitted-checkout-cart';
 import { createCheckoutSnapshot } from './checkout-order-builders';
-import { blockIfOpenOxygenOrderConflict } from './checkout-oxygen-conflict';
 import {
   blockIfMixedPrizeCart,
   cartHasVoucherLine,
@@ -24,7 +23,7 @@ import { validateCheckoutSubmission } from './checkout-submit-validation';
 import { completeOxygenCheckout } from './complete-oxygen-checkout';
 import { completeSubmittedOrder } from './complete-submitted-order';
 import { createOrSubmitCheckoutOrder } from './create-or-submit-checkout-order';
-import { isBnplPayment } from './is-bnpl-payment';
+import { resolvePaymentMethodAndGuardOxygen } from './resolve-payment-method-and-guard-oxygen';
 import { resolveSharedCartCheckoutBinding } from './resolve-shared-cart-checkout-binding';
 import { restoreEmptiedCheckoutCart } from './restore-emptied-checkout-cart';
 import { trackSubmittedCheckoutGeneration } from './track-submitted-checkout-generation';
@@ -72,8 +71,7 @@ export function useCheckoutSubmit({
   walletSelection,
   ...finalization
 }: UseCheckoutSubmitParams) {
-  const { data: merchant } = useMerchant();
-  const merchantId = merchant?.id || CHECKOUT_MERCHANT_ID;
+  const merchantId = useMerchant().data?.id || CHECKOUT_MERCHANT_ID;
   const isMountedRef = useIsMountedRef();
   return async (address: ShippingAddressInput) => {
     if (scopedGroupBlocked) return;
@@ -145,8 +143,8 @@ export function useCheckoutSubmit({
         setStep,
       });
       if (!resolvedBinding) return;
-      const sharedCartBinding = resolvedBinding.binding;
-      const boundItemsSnapshot = resolvedBinding.items;
+      const { binding: sharedCartBinding, items: boundItemsSnapshot } =
+        resolvedBinding;
       const snapshot = createCheckoutSnapshot(
         boundItemsSnapshot,
         deliveryFee,
@@ -163,26 +161,17 @@ export function useCheckoutSubmit({
           walletBalance,
           walletSelection,
         });
-      const creditCoverage =
-        (liveWalletSelection?.amount ?? 0) +
-        (liveSavingsSelection?.amount ?? 0);
-      const isZeroBalanceOrder =
-        isVoucherOnlyCart || snapshot.total - creditCoverage <= 0;
-      const isBNPL = isBnplPayment(selectedPayment);
-      const paymentMethodForOrder =
-        isVoucherOnlyCart ||
-        (isZeroBalanceOrder && (selectedPayment === 'oxygen' || isBNPL))
-          ? 'card'
-          : selectedPayment;
-      if (
-        paymentMethodForOrder === 'oxygen' &&
-        (await blockIfOpenOxygenOrderConflict({
-          merchantId,
-          expectedUserId: finalization.user?.id ?? undefined,
-        }))
-      ) {
-        return;
-      }
+      const paymentPlan = await resolvePaymentMethodAndGuardOxygen({
+        expectedUserId: finalization.user?.id ?? undefined,
+        isVoucherOnlyCart,
+        liveSavingsSelection,
+        liveWalletSelection,
+        merchantId,
+        selectedPayment,
+        snapshotTotal: snapshot.total,
+      });
+      if (!paymentPlan) return;
+      const { isBNPL, isZeroBalanceOrder, paymentMethodForOrder } = paymentPlan;
       trackCheckoutStep('review');
       const submittedOrder = await createOrSubmitCheckoutOrder({
         address,
@@ -234,8 +223,7 @@ export function useCheckoutSubmit({
       }
       submitCreditFields = rollbackCapture.creditFields;
       submitHadSortMarker = rollbackCapture.hadSortMarker;
-      const { order } = orderResponse;
-      recordScopedOrderCartCleanup(order.id, scopedItemIds);
+      recordScopedOrderCartCleanup(orderResponse.order.id, scopedItemIds);
       if (
         selectedPayment === 'oxygen' &&
         !isZeroBalanceOrder &&
@@ -245,23 +233,21 @@ export function useCheckoutSubmit({
           clearCart,
           generation: submittedGeneration.current(),
           itemsSnapshot,
-          orderId: order.id,
+          orderId: orderResponse.order.id,
           scopedItemIds,
           sharedCartBinding,
         });
         return;
       }
-      const completedPaymentMethod =
-        getFullyPaidStoreCreditPaymentMethod(orderResponse) ?? selectedPayment;
-      const orderNumber =
-        order.order_number || order.id.slice(0, 8).toUpperCase();
       await completeSubmittedOrder({
         accountPassword,
         address,
         checkoutCartIdentity: submittedCart.checkoutCartIdentity,
         checkoutGeneration: submittedGeneration.current(),
         clearCart,
-        completedPaymentMethod,
+        completedPaymentMethod:
+          getFullyPaidStoreCreditPaymentMethod(orderResponse) ??
+          selectedPayment,
         customer,
         customerEmail,
         customerName,
@@ -272,8 +258,10 @@ export function useCheckoutSubmit({
         itemsSnapshot: boundItemsSnapshot,
         merchantId,
         onRedvaultOrder,
-        order,
-        orderNumber,
+        order: orderResponse.order,
+        orderNumber:
+          orderResponse.order.order_number ||
+          orderResponse.order.id.slice(0, 8).toUpperCase(),
         orderResponse,
         saveAsDefaultAddress,
         saveDetails,
@@ -293,9 +281,11 @@ export function useCheckoutSubmit({
           itemsSnapshot,
         });
       }
-      const orderId = orderIdentity.createdOrderId;
-      handleCheckoutSubmitError(error, selectedPayment, orderId, () =>
-        isMountedRef.current ? onShippingQuoteRejected?.() : undefined
+      handleCheckoutSubmitError(
+        error,
+        selectedPayment,
+        orderIdentity.createdOrderId,
+        () => (isMountedRef.current ? onShippingQuoteRejected?.() : undefined)
       );
     } finally {
       setIsProcessing(false);

@@ -78,6 +78,20 @@ export async function cancelOxygenBookingAfterOrderCancel(
       workflowId: workflow.id,
       error,
     });
+    try {
+      const worker = await connection.worker();
+      await worker.rpc('oxygen_booking_cancellation_background', {
+        p_operation: 'record_failure',
+        p_partner: connection.partnerReference,
+        p_environment: connection.environment,
+        p_payload: {
+          workflowId: workflow.id,
+          error: error instanceof Error ? error.message : String(error),
+        },
+      });
+    } catch {
+      // The durable pending row is already committed by cancel_order_as_customer.
+    }
     return { released: false, reason: 'cancel_booking_failed' };
   }
 }

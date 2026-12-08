@@ -109,10 +109,14 @@ describe('cancelOxygenBookingAfterOrderCancel', () => {
       )
     ).resolves.toEqual({ released: false, reason: 'runtime_unavailable' });
 
+    const workerRpc = vi
+      .fn()
+      .mockResolvedValue({ data: { recorded: true }, error: null });
     mocks.connectOxygenRuntime.mockReturnValue({
-      worker: vi.fn(),
+      worker: vi.fn().mockResolvedValue({ rpc: workerRpc }),
       provider: {},
       partnerReference: 'partner-1',
+      environment: 'staging',
       hosts: new Set(),
     });
     mocks.performOxygenAction.mockRejectedValue(
@@ -127,6 +131,18 @@ describe('cancelOxygenBookingAfterOrderCancel', () => {
         'order-1'
       )
     ).resolves.toEqual({ released: false, reason: 'cancel_booking_failed' });
+    expect(workerRpc).toHaveBeenCalledWith(
+      'oxygen_booking_cancellation_background',
+      {
+        p_operation: 'record_failure',
+        p_partner: 'partner-1',
+        p_environment: 'staging',
+        p_payload: {
+          workflowId: 'wf-1',
+          error: 'Paid booking requires reconciliation',
+        },
+      }
+    );
     expect(mocks.error).toHaveBeenCalledTimes(2);
   });
 });

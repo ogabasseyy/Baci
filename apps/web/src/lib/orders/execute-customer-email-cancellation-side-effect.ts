@@ -30,10 +30,11 @@ export async function executeCustomerEmailCancellationSideEffect({
   reason?: string;
   sendCancellationEmail?: CancellationEmailSender;
 }): Promise<{ messageId: string | null }> {
-  // A "cancel only" order is refunded outside Baci: the email must not
-  // present a refund amount or imply an automatic refund.
+  // A "cancel only" order is refunded outside Baci, and unpaid orders
+  // never had money captured: neither may present a refund amount.
   const refundAmount =
-    order.cancellation_refund_mode === 'manual'
+    order.cancellation_refund_mode === 'manual' ||
+    order.payment_status === 'unpaid'
       ? 0
       : Number(order.amount_paid) || 0;
   if (!sendCancellationEmail) {

@@ -305,8 +305,11 @@ BEGIN
   IF NOT EXISTS (
     SELECT 1 FROM public.order_cancellation_side_effects
     WHERE order_id = 'c1000000-0000-4000-8000-000000000101' AND step = 'refund'
+  ) OR NOT EXISTS (
+    SELECT 1 FROM public.order_cancellation_side_effects
+    WHERE order_id = 'c1000000-0000-4000-8000-000000000101' AND step = 'customer_email'
   ) THEN
-    RAISE EXCEPTION 'Expected refund side effect queued for paid paystack customer cancel';
+    RAISE EXCEPTION 'Expected refund and customer_email side effects queued for paid paystack customer cancel';
   END IF;
   IF NOT EXISTS (
     SELECT 1 FROM public.order_cancellation_side_effects
@@ -316,6 +319,200 @@ BEGIN
     WHERE order_id = 'c1000000-0000-4000-8000-000000000106' AND step = 'refund'
   ) THEN
     RAISE EXCEPTION 'Expected refund and customer_email side effects for paid guest cancel';
+  END IF;
+END $$;
+
+-- Regression checks:
+-- 1. Paid non-external (wallet-only / manual) customer cancel persists cancellation_refund_mode='manual' and queues customer_email only.
+-- 2. Guest REDVAULT cancel reverses wallet + savings and records reversed amounts in audit metadata.
+-- 3. Post-cancel Oxygen booking release failure stays durably retryable and drains to completed via worker background RPC.
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
+DO $$
+DECLARE
+  v_open_order_id uuid := (public.get_open_oxygen_checkout_order('c1000000-0000-4000-8000-000000000011','production')->>'orderId')::uuid;
+BEGIN
+  IF v_open_order_id IS NOT NULL THEN
+    PERFORM public.cancel_order_as_customer(v_open_order_id, 'Close duplicate fixture order before regression fixtures');
+  END IF;
+END $$;
+RESET ROLE;
+
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+
+INSERT INTO public.customer_wallets(id, customer_id, merchant_id, available_balance, total_redeemed)
+VALUES ('c1000000-0000-4000-8000-000000000043','c1000000-0000-4000-8000-000000000022','c1000000-0000-4000-8000-000000000011',2000,3000);
+INSERT INTO public.customer_savings_goals(id, merchant_id, customer_id, product_id, variant_id, title, target_amount, current_amount, contribution_amount, contribution_frequency, start_date, maturity_date, source_mode, status, spent_at, terms_accepted_at, non_withdrawable_accepted_at)
+VALUES ('c1000000-0000-4000-8000-000000000044','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000032','Guest Goal',100000,0,1000,'daily',current_date,current_date + 30,'manual','spent',now(),now(),now());
+
+INSERT INTO private.uba_redvault_write_context VALUES (pg_catalog.txid_current())
+ON CONFLICT DO NOTHING;
+
+INSERT INTO public.orders(id, merchant_id, customer_id, customer_email, order_number, total, amount_paid, currency, payment_status, payment_method, shipping_status, tracking_token, shipped_at)
+VALUES
+  ('c1000000-0000-4000-8000-000000000110','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-OXY-RETRY',100000,0,'NGN','unpaid','oxygen','pending','uc-tok-110',NULL),
+  ('c1000000-0000-4000-8000-000000000111','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-MANUAL-PAID',15000,15000,'NGN','paid','wallet','pending','uc-tok-111',NULL),
+  ('c1000000-0000-4000-8000-000000000112','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','uc-guest@example.test','UC-GUEST-RV',20000,0,'NGN','unpaid','uba_redvault','pending','uc-guest-rv-112',NULL);
+
+INSERT INTO public.order_items(id, order_id, product_id, variant_id, name, price, quantity)
+VALUES ('c1000000-0000-4000-8000-000000000212','c1000000-0000-4000-8000-000000000112','c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000032','Phone',20000,1);
+
+DELETE FROM private.uba_redvault_write_context
+WHERE transaction_id = pg_catalog.txid_current();
+
+INSERT INTO public.customer_wallet_transactions(wallet_id, customer_id, merchant_id, type, amount, balance_after, source_type, source_id, status, description)
+VALUES ('c1000000-0000-4000-8000-000000000043','c1000000-0000-4000-8000-000000000022','c1000000-0000-4000-8000-000000000011','redemption',3000,2000,'order_redemption','c1000000-0000-4000-8000-000000000112','completed','Guest RV wallet');
+
+INSERT INTO public.customer_savings_redemptions(goal_id, merchant_id, customer_id, order_id, amount, idempotency_key, metadata)
+VALUES ('c1000000-0000-4000-8000-000000000044','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','c1000000-0000-4000-8000-000000000112',4000,'uc-savings-redemption-112','{}'::jsonb);
+
+INSERT INTO public.oxygen_workflows(id, order_id, merchant_id, customer_id, created_channel, environment, stage, version)
+VALUES ('c1000000-0000-4000-8000-000000000310','c1000000-0000-4000-8000-000000000110','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','web','production','booked',1);
+
+INSERT INTO oxygen_private.provider_states(workflow_id, state)
+VALUES ('c1000000-0000-4000-8000-000000000310','{"bookingReference":"c1000000-0000-4000-8000-000000000910","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000910","product_amount":100000}}'::jsonb);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
+
+DO $$
+BEGIN
+  IF NOT public.cancel_order_as_customer('c1000000-0000-4000-8000-000000000111', 'No external refund') THEN
+    RAISE EXCEPTION 'Wallet-only customer cancel returned false';
+  END IF;
+  IF NOT public.cancel_order_as_customer('c1000000-0000-4000-8000-000000000110', 'Release later') THEN
+    RAISE EXCEPTION 'Booked Oxygen retry cancel returned false';
+  END IF;
+END $$;
+
+SET LOCAL ROLE anon;
+SELECT set_config('request.jwt.claim.sub','',true);
+
+DO $$
+BEGIN
+  IF NOT public.cancel_storefront_order_as_guest('c1000000-0000-4000-8000-000000000112', 'uc-guest-rv-112', 'Guest RV cancel') THEN
+    RAISE EXCEPTION 'Guest REDVAULT cancel returned false';
+  END IF;
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+
+DO $$
+DECLARE
+  v_claim jsonb;
+  v_command_id uuid;
+  v_claimed jsonb;
+BEGIN
+  PERFORM public.oxygen_booking_cancellation_background(
+    'record_failure', 'uc-partner', 'production',
+    jsonb_build_object('workflowId', 'c1000000-0000-4000-8000-000000000310', 'error', 'transient failure')
+  );
+  v_claim := public.oxygen_booking_cancellation_background('claim', 'uc-partner', 'production', '{}'::jsonb);
+  IF v_claim IS NULL OR (v_claim->>'workflowId')::uuid <> 'c1000000-0000-4000-8000-000000000310' THEN
+    RAISE EXCEPTION 'Expected worker claim for 0310, got %', v_claim;
+  END IF;
+  v_command_id := (v_claim->>'commandId')::uuid;
+  v_claimed := public.oxygen_runtime('claim', v_command_id, jsonb_build_object('commandId', v_command_id));
+  IF v_claimed IS NULL THEN
+    RAISE EXCEPTION 'Expected runtime claim for booking cancellation command %', v_command_id;
+  END IF;
+  PERFORM public.oxygen_runtime(
+    'finish', v_command_id,
+    jsonb_build_object('commandId', v_command_id, 'outcome', 'succeeded', 'stage', 'plan_required', 'state', '{}'::jsonb)
+  );
+  PERFORM public.oxygen_booking_cancellation_background(
+    'finish', 'uc-partner', 'production',
+    jsonb_build_object('workflowId', 'c1000000-0000-4000-8000-000000000310', 'outcome', 'completed')
+  );
+END $$;
+
+RESET ROLE;
+
+DO $$
+DECLARE
+  v_refund_mode text;
+  v_guest_wallet numeric;
+  v_guest_goal numeric;
+  v_audit_meta jsonb;
+  v_job_status text;
+  v_job_error text;
+BEGIN
+  SELECT cancellation_refund_mode INTO v_refund_mode
+  FROM public.orders WHERE id = 'c1000000-0000-4000-8000-000000000111';
+  IF v_refund_mode IS DISTINCT FROM 'manual' THEN
+    RAISE EXCEPTION 'Expected cancellation_refund_mode=manual for wallet-only cancel, got %', v_refund_mode;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.order_cancellation_side_effects
+    WHERE order_id = 'c1000000-0000-4000-8000-000000000111' AND step = 'customer_email'
+  ) OR EXISTS (
+    SELECT 1 FROM public.order_cancellation_side_effects
+    WHERE order_id = 'c1000000-0000-4000-8000-000000000111' AND step = 'refund'
+  ) THEN
+    RAISE EXCEPTION 'Expected customer_email-only side effect for wallet-only cancel';
+  END IF;
+
+  SELECT available_balance INTO v_guest_wallet
+  FROM public.customer_wallets WHERE id = 'c1000000-0000-4000-8000-000000000043';
+  IF v_guest_wallet <> 5000 THEN
+    RAISE EXCEPTION 'Expected guest REDVAULT wallet balance 5000, got %', v_guest_wallet;
+  END IF;
+  SELECT current_amount INTO v_guest_goal
+  FROM public.customer_savings_goals WHERE id = 'c1000000-0000-4000-8000-000000000044';
+  IF v_guest_goal <> 4000 THEN
+    RAISE EXCEPTION 'Expected guest REDVAULT savings 4000, got %', v_guest_goal;
+  END IF;
+  SELECT metadata INTO v_audit_meta
+  FROM public.order_audit_events
+  WHERE order_id = 'c1000000-0000-4000-8000-000000000112'
+    AND metadata->>'operation' = 'redvault_guest_order_cancellation'
+  LIMIT 1;
+  IF COALESCE((v_audit_meta->>'wallet_reversed')::numeric, 0) <> 3000
+     OR COALESCE((v_audit_meta->>'savings_reversed')::numeric, 0) <> 4000 THEN
+    RAISE EXCEPTION 'Expected reversed amounts in guest REDVAULT audit metadata, got %', v_audit_meta;
+  END IF;
+
+  SELECT status, last_error INTO v_job_status, v_job_error
+  FROM oxygen_private.booking_cancellation_jobs
+  WHERE workflow_id = 'c1000000-0000-4000-8000-000000000310';
+  IF v_job_status IS DISTINCT FROM 'completed' OR v_job_error IS NOT NULL THEN
+    RAISE EXCEPTION 'Expected completed oxygen booking cancellation job for 0310, got status=% error=%', v_job_status, v_job_error;
+  END IF;
+END $$;
+
+UPDATE oxygen_private.booking_cancellation_jobs
+   SET status = 'pending',
+       attempts = 12,
+       next_retry_at = pg_catalog.now() - interval '1 minute',
+       last_error = NULL
+ WHERE workflow_id = 'c1000000-0000-4000-8000-000000000309';
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+
+DO $$
+DECLARE
+  v_claim jsonb;
+BEGIN
+  v_claim := public.oxygen_booking_cancellation_background('claim', 'uc-partner', 'production', '{}'::jsonb);
+  IF v_claim IS NOT NULL THEN
+    RAISE EXCEPTION 'Expected no remaining pending claims after sweeping exhausted job 0309, got %', v_claim;
+  END IF;
+END $$;
+
+RESET ROLE;
+
+DO $$
+DECLARE
+  v_job_status text;
+  v_job_error text;
+BEGIN
+  SELECT status, last_error INTO v_job_status, v_job_error
+  FROM oxygen_private.booking_cancellation_jobs
+  WHERE workflow_id = 'c1000000-0000-4000-8000-000000000309';
+  IF v_job_status IS DISTINCT FROM 'exhausted' OR v_job_error IS DISTINCT FROM 'booking_cancellation_claim_abandoned' THEN
+    RAISE EXCEPTION 'Expected abandoned final claim for 0309 to sweep to exhausted, got status=% error=%', v_job_status, v_job_error;
   END IF;
 END $$;
 

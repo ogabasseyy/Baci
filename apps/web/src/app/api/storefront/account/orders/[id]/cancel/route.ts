@@ -3,7 +3,6 @@ import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { logger } from '@/lib/logger';
-import { sendOrderCancellationEmail } from '@/lib/order-cancellation-email';
 import { checkRateLimit } from '@/lib/rate-limiter';
 import { storefrontOrderCancellationSchema } from '@/schemas/storefront-order-cancellation';
 import { cancelOxygenBookingAfterOrderCancel } from './cancel-oxygen-booking-after-order-cancel';
@@ -16,13 +15,12 @@ const RETRY_AFTER_SECONDS = String(RATE_LIMIT_WINDOW_MINUTES * 60);
 /**
  * POST /api/storefront/account/orders/[id]/cancel
  *
- * Lets an authenticated storefront customer cancel their own order while it is
- * still unpaid and not yet shipped. Serves both web (cookie) and mobile (Bearer)
- * via authenticateApiRequest. The state transition + restock + instrument
- * voiding happen atomically in the cancel_order_as_customer RPC (or the
- * REDVAULT-scoped cancel_uba_redvault_order_as_customer RPC, which additionally
- * runs under the protected write path and releases the fenced reservation);
- * the email is best-effort.
+ * Lets an authenticated storefront customer cancel their own order until it is
+ * shipped or under an active fulfillment/financial lock. Serves both web
+ * (cookie) and mobile (Bearer) via authenticateApiRequest. State transition,
+ * wallet/savings reversals, restock, instrument voiding, and durable
+ * cancellation email / refund side effects commit atomically inside
+ * cancel_order_as_customer (or the REDVAULT-scoped RPC).
  */
 export async function POST(
   request: NextRequest,
@@ -90,9 +88,7 @@ export async function POST(
   // cancellation into the generic RPC and 500.
   const { data: orderRow, error: orderLookupError } = await auth.supabase
     .from('orders')
-    .select(
-      'payment_method, payment_status, amount_paid, merchant_id, order_items(product_id, variant_id)'
-    )
+    .select('payment_method, merchant_id, order_items(product_id, variant_id)')
     .eq('id', id)
     .maybeSingle();
   if (orderLookupError) {
@@ -111,8 +107,6 @@ export async function POST(
   }
   const preCancelOrder = orderRow as {
     payment_method?: string;
-    payment_status?: string | null;
-    amount_paid?: number | string | null;
     merchant_id?: string | null;
     order_items?: unknown;
   } | null;
@@ -187,32 +181,6 @@ export async function POST(
       orderId: id,
       preCancelSnapshot,
     });
-  }
-
-  // 5. Best-effort cancellation email. The order is already cancelled, so an
-  // email failure must NOT fail the request.
-  if (didCancel) {
-    const parsedPaid = Number(preCancelOrder?.amount_paid ?? 0);
-    const refundAmount =
-      preCancelOrder?.payment_status !== 'unpaid' &&
-      Number.isFinite(parsedPaid) &&
-      parsedPaid > 0
-        ? parsedPaid
-        : 0;
-    const emailResult = await sendOrderCancellationEmail({
-      supabase: auth.supabase,
-      orderId: id,
-      cancelledBy: 'customer',
-      reason: parsed.data.reason,
-      refundAmount,
-    });
-    if (!emailResult.success) {
-      logger.error({
-        message: 'Order cancelled but cancellation email failed',
-        orderId: id,
-        error: emailResult.error,
-      });
-    }
   }
 
   return NextResponse.json({ success: true, cancelled: didCancel });

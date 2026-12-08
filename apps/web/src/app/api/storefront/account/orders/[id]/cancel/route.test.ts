@@ -220,7 +220,7 @@ describe('POST /api/storefront/account/orders/[id]/cancel', () => {
     expect(mockSendOrderCancellationEmail).not.toHaveBeenCalled();
   });
 
-  it('cancels and sends the cancellation email on success', async () => {
+  it('cancels via cancel_order_as_customer and delegates email delivery to the outbox', async () => {
     authOk();
     mockRpc.mockResolvedValue({ data: true, error: null });
 
@@ -233,16 +233,10 @@ describe('POST /api/storefront/account/orders/[id]/cancel', () => {
       p_order_id: ORDER_ID,
       p_reason: 'Ordered by mistake',
     });
-    expect(mockSendOrderCancellationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        orderId: ORDER_ID,
-        cancelledBy: 'customer',
-        reason: 'Ordered by mistake',
-      })
-    );
+    expect(mockSendOrderCancellationEmail).not.toHaveBeenCalled();
   });
 
-  it('does not send an email when the order was already cancelled (no-op)', async () => {
+  it('returns 200 without duplicating direct email on already cancelled (no-op)', async () => {
     authOk();
     mockRpc.mockResolvedValue({ data: false, error: null });
 
@@ -252,20 +246,7 @@ describe('POST /api/storefront/account/orders/[id]/cancel', () => {
     expect(mockSendOrderCancellationEmail).not.toHaveBeenCalled();
   });
 
-  it('still returns 200 when the cancellation email fails (best-effort)', async () => {
-    authOk();
-    mockRpc.mockResolvedValue({ data: true, error: null });
-    mockSendOrderCancellationEmail.mockResolvedValue({
-      success: false,
-      error: 'zeptomail down',
-    });
-
-    const res = await POST(makeRequest({}), { params });
-
-    expect(res.status).toBe(200);
-  });
-
-  it('routes REDVAULT orders through the scoped cancellation RPC', async () => {
+  it('routes REDVAULT orders through the scoped cancellation RPC without synchronous email', async () => {
     authOk('uba_redvault');
     mockRpc.mockResolvedValue({ data: true, error: null });
 
@@ -281,9 +262,7 @@ describe('POST /api/storefront/account/orders/[id]/cancel', () => {
         p_reason: 'Changed my mind',
       }
     );
-    expect(mockSendOrderCancellationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({ orderId: ORDER_ID, cancelledBy: 'customer' })
-    );
+    expect(mockSendOrderCancellationEmail).not.toHaveBeenCalled();
   });
 
   it('maps a REDVAULT funds-in-flight rejection to 409', async () => {
@@ -340,20 +319,14 @@ describe('POST /api/storefront/account/orders/[id]/cancel', () => {
     expect(mockSendOrderCancellationEmail).not.toHaveBeenCalled();
   });
 
-  it('passes paid amount_paid as refundAmount for paid customer cancellations', async () => {
+  it('does not send direct email for paid customer cancellations (queued by SQL outbox)', async () => {
     authOk('paystack', { payment_status: 'paid', amount_paid: 42500 });
     mockRpc.mockResolvedValue({ data: true, error: null });
 
     const res = await POST(makeRequest({}), { params });
 
     expect(res.status).toBe(200);
-    expect(mockSendOrderCancellationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        orderId: ORDER_ID,
-        cancelledBy: 'customer',
-        refundAmount: 42500,
-      })
-    );
+    expect(mockSendOrderCancellationEmail).not.toHaveBeenCalled();
   });
 
   it('releases Oxygen booking ONLY after cancel_order_as_customer succeeds, never on 409', async () => {
@@ -406,6 +379,6 @@ describe('POST /api/storefront/account/orders/[id]/cancel', () => {
       success: true,
       cancelled: true,
     });
-    expect(mockSendOrderCancellationEmail).toHaveBeenCalledTimes(1);
+    expect(mockSendOrderCancellationEmail).not.toHaveBeenCalled();
   });
 });

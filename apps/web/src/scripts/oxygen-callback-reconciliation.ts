@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import { runOxygenBookingCancellationBackground } from '@/lib/payments/oxygen/background-booking-cancellation';
 import { runOxygenEligibilityBackground } from '@/lib/payments/oxygen/background-eligibility';
 import { readOxygenCallbackBacklog } from '@/lib/payments/oxygen/runtime-callback-backlog';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
@@ -12,7 +13,11 @@ const BACKLOG_ALERT_AGE_SECONDS = 15 * 60;
 export async function runOxygenCallbackReconciliationCli(): Promise<number> {
   const callbacks = process.env.OXYGEN_CALLBACK_DRAIN_ENABLED === 'true';
   const eligibility = process.env.OXYGEN_ELIGIBILITY_BACKGROUND_ENABLED === 'true';
-  if (!callbacks && !eligibility) {
+  const bookingCancellation =
+    process.env.OXYGEN_BOOKING_CANCELLATION_DRAIN_ENABLED === 'true' ||
+    callbacks ||
+    eligibility;
+  if (!callbacks && !eligibility && !bookingCancellation) {
     console.log(JSON.stringify({ enabled: false }));
     return 0;
   }
@@ -24,7 +29,24 @@ export async function runOxygenCallbackReconciliationCli(): Promise<number> {
   }
 
   const worker = await connection.worker();
-  let eligibilityFailed = false;
+  let backgroundFailed = false;
+  if (bookingCancellation) {
+    try {
+      await runOxygenBookingCancellationBackground({
+        worker,
+        provider: connection.provider,
+        partner: connection.partnerReference,
+        environment: connection.environment,
+        hosts: connection.hosts,
+        deadlineMs: callbacks || eligibility ? deadlineMs - 180_000 : deadlineMs,
+      });
+    } catch {
+      console.error(
+        JSON.stringify({ error: 'Oxygen booking cancellation worker failed' })
+      );
+      backgroundFailed = true;
+    }
+  }
   if (eligibility) {
     try {
       await runOxygenEligibilityBackground({
@@ -37,10 +59,10 @@ export async function runOxygenCallbackReconciliationCli(): Promise<number> {
       });
     } catch {
       console.error(JSON.stringify({ error: 'Oxygen eligibility worker failed' }));
-      eligibilityFailed = true;
+      backgroundFailed = true;
     }
   }
-  if (!callbacks) return eligibilityFailed ? 1 : 0;
+  if (!callbacks) return backgroundFailed ? 1 : 0;
   await reconcileOxygenCallbacks(
     worker,
     connection.provider,
@@ -74,7 +96,7 @@ export async function runOxygenCallbackReconciliationCli(): Promise<number> {
   }
 
   console.log(JSON.stringify({ enabled: true, backlog }));
-  return eligibilityFailed ? 1 : 0;
+  return backgroundFailed ? 1 : 0;
 }
 
 const currentFile = process.argv[1]

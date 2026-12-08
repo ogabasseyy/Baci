@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
+import { runOxygenBookingCancellationBackground } from '@/lib/payments/oxygen/background-booking-cancellation';
 import { readOxygenCallbackBacklog } from '@/lib/payments/oxygen/runtime-callback-backlog';
 import { readOxygenRuntimeConfiguration } from '@/lib/payments/oxygen/runtime-configuration';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
@@ -131,6 +132,14 @@ export async function GET(request: Request) {
       undefined,
       { deadlineMs }
     );
+    await runOxygenBookingCancellationBackground({
+      worker,
+      provider: connection.provider,
+      partner: connection.partnerReference,
+      environment: connection.environment ?? connection.provider?.environment,
+      hosts: connection.hosts,
+      deadlineMs,
+    });
     const backlog = await readOxygenCallbackBacklog(
       worker,
       connection.partnerReference

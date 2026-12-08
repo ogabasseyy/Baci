@@ -1,4 +1,3 @@
-import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import {
   getAgentRequestHostname,
   getAgentRequestPort,
@@ -40,21 +39,6 @@ function notFound() {
   return notFoundMarkdownResponse(
     '# Not Found\n\nThe requested page could not be found.\n',
     { noStore: true }
-  );
-}
-
-function noStoreNotFound() {
-  return new Response(
-    '# Not Found\n\nThe requested page could not be found.\n',
-    {
-      status: 404,
-      headers: {
-        'Content-Type': 'text/markdown; charset=utf-8',
-        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
-        Vary: 'Accept',
-        'X-Robots-Tag': 'noindex, noarchive',
-      },
-    }
   );
 }
 
@@ -155,14 +139,15 @@ async function handleLlmRequest(
 
   const slug = segments[0];
   if (!evaluateStorefrontSlugSafety(slug).safe) {
-    return noStoreNotFound();
+    return notFound();
   }
   const hostname = getAgentRequestHostname(request);
   const origin = buildCanonicalLlmOrigin(request, hostname);
   const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'usebaci.com';
 
+  const isPlatformHost = isPlatformAgentHost(hostname, rootDomain);
   let merchant: CachedMerchant | null = null;
-  if (!isPlatformAgentHost(hostname, rootDomain)) {
+  if (!isPlatformHost) {
     const resolved = await resolveStorefrontAgentMerchant(request);
     if (resolved.lookupFailed) {
       return unavailable();
@@ -171,7 +156,7 @@ async function handleLlmRequest(
       !resolved.merchant ||
       !matchesHostMerchantSegment(slug, resolved.merchant, hostname)
     ) {
-      return noStoreNotFound();
+      return notFound();
     }
     merchant = resolved.merchant;
   } else {
@@ -188,10 +173,11 @@ async function handleLlmRequest(
   }
 
   const merchantSlug = merchant.slug || slug;
+  const baseUrl = isPlatformHost ? `${origin}/${merchantSlug}` : origin;
 
   // 1 segment: /api/llm/[slug] → storefront home
   if (segments.length === 1) {
-    return storefrontMarkdown(buildStorefrontHomeMarkdown(merchant, origin));
+    return storefrontMarkdown(buildStorefrontHomeMarkdown(merchant, baseUrl));
   }
 
   const page = segments[1];
@@ -201,7 +187,7 @@ async function handleLlmRequest(
     switch (page.toLowerCase()) {
       case 'about':
         return storefrontMarkdown(
-          buildStorefrontAboutMarkdown(merchant, origin)
+          buildStorefrontAboutMarkdown(merchant, baseUrl)
         );
 
       case 'contact':
@@ -212,11 +198,13 @@ async function handleLlmRequest(
         )
           return notFound();
         return storefrontMarkdown(
-          buildStorefrontContactMarkdown(merchant, origin)
+          buildStorefrontContactMarkdown(merchant, baseUrl)
         );
 
       case 'faq': {
-        return storefrontMarkdown(buildStorefrontFaqMarkdown(merchant, origin));
+        return storefrontMarkdown(
+          buildStorefrontFaqMarkdown(merchant, baseUrl)
+        );
       }
 
       case 'blog': {
@@ -226,7 +214,7 @@ async function handleLlmRequest(
         return storefrontMarkdown(
           buildBlogIndexMarkdown(
             data.merchant,
-            origin,
+            baseUrl,
             publicPosts,
             filterPublicBlogCategories(data.categories)
           )
@@ -242,7 +230,7 @@ async function handleLlmRequest(
         if (!evaluateStorefrontSlugSafety(page).safe) {
           return notFound();
         }
-        return serveCategoryMarkdown(merchant, merchantSlug, origin, page);
+        return serveCategoryMarkdown(merchant, merchantSlug, baseUrl, page);
     }
   }
 
@@ -265,7 +253,7 @@ async function handleLlmRequest(
       const data = await getCachedBlogPost(merchantSlug, item);
       if (!data) return notFound();
       return storefrontMarkdown(
-        buildBlogPostMarkdown(data.merchant, origin, data.post)
+        buildBlogPostMarkdown(data.merchant, baseUrl, data.post)
       );
     }
 
@@ -273,9 +261,9 @@ async function handleLlmRequest(
     const product = await getCachedProductWithDetails(merchant.id, item);
     if (!product) return notFound();
     if (!matchesStorefrontProductCategorySection(section, product)) {
-      return noStoreNotFound();
+      return notFound();
     }
-    return storefrontMarkdown(buildProductMarkdown(merchant, origin, product));
+    return storefrontMarkdown(buildProductMarkdown(merchant, baseUrl, product));
   }
 
   return notFound();

@@ -13,8 +13,9 @@ export function buildStorefrontLanguageAlternates(
   country: string | null | undefined
 ): Record<string, string> {
   const languages: Record<string, string> = { 'x-default': baseUrl };
-  if (country?.trim().toUpperCase() === 'NG') {
-    languages['en-NG'] = baseUrl;
+  const normalizedCountry = country?.trim().toUpperCase();
+  if (normalizedCountry && /^[A-Z]{2}$/.test(normalizedCountry)) {
+    languages[`en-${normalizedCountry}`] = baseUrl;
   }
   return languages;
 }

@@ -101,6 +101,8 @@ describe('GET /api/llm/[...segments]', () => {
           status: 404,
           headers: {
             'content-type': 'text/markdown; charset=utf-8',
+            vary: 'Accept',
+            'x-robots-tag': 'noindex, noarchive',
             ...(options?.noStore
               ? {
                   'cache-control': 'no-store, max-age=0, must-revalidate',
@@ -247,15 +249,63 @@ describe('GET /api/llm/[...segments]', () => {
         );
       }
 
-      // Platform path-based host continues serving any published tenant slug.
+      // Platform path-based host continues serving any published tenant slug
+      // and passes a tenant-scoped base URL so emitted Markdown links keep
+      // `/tenant-b` across home, category, and product pages.
+      buildStorefrontHomeMarkdown.mockClear();
       buildStorefrontHomeMarkdown.mockReturnValue('# Tenant B\n');
       const platformRes = await GET(
         new Request('https://usebaci.com/api/llm/tenant-b', {
-          headers: { host: 'usebaci.com' },
+          headers: { host: 'usebaci.com', accept: 'text/markdown' },
         }),
         makeParams(['tenant-b'])
       );
       expect(platformRes.status).toBe(200);
+      expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+        tenantB,
+        'https://usebaci.com/tenant-b'
+      );
+
+      getCachedCategoryPageData.mockResolvedValueOnce({
+        isCollection: false,
+        name: 'Phones',
+        products: [{ id: 'p-1', name: 'Pixel 9', slug: 'pixel-9', price: 100 }],
+      });
+      buildCategoryMarkdown.mockReturnValue('# Phones\n');
+      const platformCategoryRes = await GET(
+        new Request('https://usebaci.com/api/llm/tenant-b/phones', {
+          headers: { host: 'usebaci.com', accept: 'text/markdown' },
+        }),
+        makeParams(['tenant-b', 'phones'])
+      );
+      expect(platformCategoryRes.status).toBe(200);
+      expect(buildCategoryMarkdown).toHaveBeenCalledWith(
+        tenantB,
+        'https://usebaci.com/tenant-b',
+        'phones',
+        expect.anything()
+      );
+
+      getCachedProductWithDetails.mockResolvedValueOnce({
+        id: 'p-1',
+        name: 'Pixel 9',
+        slug: 'pixel-9',
+        category_slug: 'phones',
+        price: 100,
+      });
+      buildProductMarkdown.mockReturnValue('# Pixel 9\n');
+      const platformProductRes = await GET(
+        new Request('https://usebaci.com/api/llm/tenant-b/phones/pixel-9', {
+          headers: { host: 'usebaci.com', accept: 'text/markdown' },
+        }),
+        makeParams(['tenant-b', 'phones', 'pixel-9'])
+      );
+      expect(platformProductRes.status).toBe(200);
+      expect(buildProductMarkdown).toHaveBeenCalledWith(
+        tenantB,
+        'https://usebaci.com/tenant-b',
+        expect.objectContaining({ slug: 'pixel-9' })
+      );
 
       // Comma-form and non-canonical Host headers normalize origin from the
       // same hostname used for tenant binding (preserving valid ports only).
@@ -282,7 +332,7 @@ describe('GET /api/llm/[...segments]', () => {
       expect(portHostRes.status).toBe(200);
       expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
         tenantB,
-        'http://localhost:3000'
+        'http://localhost:3000/tenant-b'
       );
 
       buildStorefrontHomeMarkdown.mockClear();

@@ -12,9 +12,6 @@ const IN_STOCK_AVAILABILITY_TOKENS = new Set([
   'instock',
   'limitedavailability',
   'onlineonly',
-  'preorder',
-  'presale',
-  'backorder',
   'instoreonly',
 ]);
 

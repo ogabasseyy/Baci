@@ -5,7 +5,7 @@ import {
 } from './generic-home-metadata';
 
 describe('generic-home-metadata', () => {
-  it('adds en-NG alternate only for NG storefronts alongside x-default', () => {
+  it('emits en-<country> alternate for valid ISO-2 storefronts and x-default only when country is absent or invalid', () => {
     expect(
       buildStorefrontLanguageAlternates('https://acme.example.com', 'ng')
     ).toEqual({
@@ -14,7 +14,27 @@ describe('generic-home-metadata', () => {
     });
 
     expect(
+      buildStorefrontLanguageAlternates('https://acme.example.com', 'gh')
+    ).toEqual({
+      'en-GH': 'https://acme.example.com',
+      'x-default': 'https://acme.example.com',
+    });
+
+    expect(
       buildStorefrontLanguageAlternates('https://acme.example.com', 'US')
+    ).toEqual({
+      'en-US': 'https://acme.example.com',
+      'x-default': 'https://acme.example.com',
+    });
+
+    expect(
+      buildStorefrontLanguageAlternates('https://acme.example.com', null)
+    ).toEqual({
+      'x-default': 'https://acme.example.com',
+    });
+
+    expect(
+      buildStorefrontLanguageAlternates('https://acme.example.com', 'Nigeria')
     ).toEqual({
       'x-default': 'https://acme.example.com',
     });
@@ -38,7 +58,10 @@ describe('generic-home-metadata', () => {
     });
     expect(metadata.alternates).toEqual({
       canonical: 'https://acme.example.com',
-      languages: { 'x-default': 'https://acme.example.com' },
+      languages: {
+        'en-US': 'https://acme.example.com',
+        'x-default': 'https://acme.example.com',
+      },
     });
     expect(metadata.twitter).toBeDefined();
     expect(metadata.twitter).not.toHaveProperty('site');

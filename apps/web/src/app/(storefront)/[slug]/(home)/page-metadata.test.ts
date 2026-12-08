@@ -135,7 +135,7 @@ describe('storefront homepage metadata', () => {
     );
   });
 
-  it('omits Nigerian hreflang for storefronts outside Nigeria', async () => {
+  it('emits merchant-country hreflang without Nigerian en-NG for storefronts outside Nigeria', async () => {
     vi.mocked(getRequestScopedMerchant).mockResolvedValue({
       ...baseMerchant,
       slug: 'ghana-store',
@@ -150,6 +150,7 @@ describe('storefront homepage metadata', () => {
     expect(metadata.alternates).toEqual({
       canonical: 'https://ghana.example.com',
       languages: {
+        'en-GH': 'https://ghana.example.com',
         'x-default': 'https://ghana.example.com',
       },
     });

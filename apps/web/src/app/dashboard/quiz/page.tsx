@@ -22,6 +22,7 @@ import {
   quizPrizeProductsResponseSchema,
 } from '@/schemas/quiz-prize-product';
 import { QuizAdminClient } from './quiz-admin-client';
+import { loadRecentQuizEvents } from './quiz-events-loader';
 
 export const metadata: Metadata = {
   title: 'Quiz | Baci Dashboard',
@@ -168,12 +169,14 @@ export default async function QuizDashboardPage() {
     redirect('/dashboard');
   }
 
-  const prizeProductResult = await loadPrizeProducts(
-    permissionContext.merchant.id
-  );
+  const [prizeProductResult, initialEvents] = await Promise.all([
+    loadPrizeProducts(permissionContext.merchant.id),
+    loadRecentQuizEvents(permissionContext.merchant.id),
+  ]);
 
   return (
     <QuizAdminClient
+      initialEvents={initialEvents}
       initialNextCursor={prizeProductResult.nextCursor}
       initialPrizeProducts={prizeProductResult.products}
       initialPrizeProductsError={prizeProductResult.error}

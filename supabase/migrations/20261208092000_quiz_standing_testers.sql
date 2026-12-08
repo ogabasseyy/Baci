@@ -200,3 +200,18 @@ BEGIN
   RETURN v_invite.event_id;
 END;
 $$;
+
+-- A draft can change from test to live. Keep its test revocation records for
+-- a future return to test mode, without exposing them to live edge admission.
+DO $migration$
+DECLARE
+  definition text := pg_catalog.pg_get_functiondef('public.read_quiz_edge_source_control_v2(uuid)'::regprocedure);
+  tester_filter text := 'WHERE tester.event_id = e.id AND tester.revoked_at IS NOT NULL';
+BEGIN
+  IF pg_catalog.strpos(definition, tester_filter) = 0 THEN
+    RAISE EXCEPTION 'unexpected quiz edge tester revocation projection';
+  END IF;
+  EXECUTE pg_catalog.replace(definition, tester_filter, tester_filter
+    || ' AND (e.mode = ''test'' OR NOT tester.granted_by_standing_membership)');
+END;
+$migration$;

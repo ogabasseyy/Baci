@@ -8,6 +8,7 @@ DECLARE
   v_customer uuid := gen_random_uuid();
   v_other_user uuid := gen_random_uuid();
   v_event record;
+  v_mode_changed_event uuid;
   v_token text := repeat('fixture-token-', 4);
   v_start timestamptz := date_trunc('second', clock_timestamp());
 BEGIN
@@ -117,6 +118,26 @@ BEGIN
   END IF;
   IF (SELECT status FROM public.quiz_attempts WHERE customer_id = v_customer) IS DISTINCT FROM 'tester_revoked' THEN
     RAISE EXCEPTION 'An in-progress attempt survived standing revocation';
+  END IF;
+
+  -- Existing live-edge responder controls still honor explicit removals. A
+  -- prior test-only revocation cannot appear in a live coordinator snapshot.
+  SET LOCAL session_replication_role = replica;
+  UPDATE public.quiz_events
+  SET mode = 'live', backend_mode = 'edge_rooms', expected_room_count = 1,
+    admission_settlement_version = 'v2_edge_manifest'
+  WHERE merchant_id = v_merchant AND slug = 'change-to-test'
+  RETURNING id INTO v_mode_changed_event;
+  INSERT INTO private.quiz_edge_event_manifests (
+    event_id, admission_settlement_version, expected_room_ids
+  ) VALUES (v_mode_changed_event, 'v2_edge_manifest', ARRAY['fixture-room']);
+  INSERT INTO public.quiz_event_testers (event_id, merchant_id, user_id, revoked_at)
+  VALUES (v_mode_changed_event, v_merchant, v_other_user, v_start);
+  SET LOCAL session_replication_role = origin;
+
+  IF public.read_quiz_edge_source_control_v2(v_mode_changed_event)->'revokedTesterKeys'
+    IS DISTINCT FROM jsonb_build_array(v_mode_changed_event::text || ':' || v_other_user::text) THEN
+    RAISE EXCEPTION 'Live coordinator snapshot mixed standing and explicit revocations';
   END IF;
 
   PERFORM private.set_quiz_standing_tester(v_merchant, v_user, true);

@@ -277,7 +277,11 @@ BEGIN
     submitted_at, attempt_status
   ) VALUES (
     v_held_event, v_customer, v_held_attempt, 4, 15000, v_start, 'submitted'
-  );
+  )
+  ON CONFLICT (event_id, customer_id) DO UPDATE
+  SET attempt_id = EXCLUDED.attempt_id,
+      score = EXCLUDED.score,
+      attempt_status = EXCLUDED.attempt_status;
 
   -- Apply an explicit hold before removing standing membership.
   UPDATE public.quiz_event_testers

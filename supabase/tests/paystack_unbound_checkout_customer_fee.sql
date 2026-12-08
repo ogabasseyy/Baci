@@ -56,7 +56,7 @@ BEGIN
     RAISE EXCEPTION 'integration customer fee was not certified';
   END IF;
 
-  -- Reject split sum mismatch or subaccount+integration exceeding principal
+  -- Reject split sum mismatch or paystack share differing from customer surcharge
   IF private.paystack_unbound_checkout_customer_fee(
     v_receipt_direct_split || jsonb_build_object(
       'fees_split', jsonb_build_object('paystack', 100000, 'integration', 100000, 'subaccount', 28680478)
@@ -65,6 +65,26 @@ BEGIN
     'BAC-DIRECT0001'
   ) IS NOT NULL THEN
     RAISE EXCEPTION 'oversubscribed direct_split fee must be rejected';
+  END IF;
+
+  IF private.paystack_unbound_checkout_customer_fee(
+    v_receipt_direct_split || jsonb_build_object(
+      'fees_split', jsonb_build_object('paystack', 300000, 'integration', 0, 'subaccount', 28580478)
+    ),
+    28680478,
+    'BAC-DIRECT0001'
+  ) IS NOT NULL THEN
+    RAISE EXCEPTION 'direct_split with paystack share != surcharge must be rejected';
+  END IF;
+
+  IF private.paystack_unbound_checkout_customer_fee(
+    v_receipt_integration || jsonb_build_object(
+      'fees_split', jsonb_build_object('paystack', 300000, 'integration', 29900000, 'subaccount', 0)
+    ),
+    30000000,
+    'BAC-INTEG0001'
+  ) IS NOT NULL THEN
+    RAISE EXCEPTION 'integration split with paystack share != surcharge must be rejected';
   END IF;
 
   -- Exact payment without surcharge returns 0
@@ -87,7 +107,11 @@ DECLARE
   v_merchant uuid := gen_random_uuid();
   v_order uuid := gen_random_uuid();
   v_txn uuid;
+  v_txn_heal uuid;
+  v_txn_str uuid;
   v_ref text := 'BAC-UNBOUNDTEST01';
+  v_ref_heal text := 'BAC-UNBOUNDHEAL01';
+  v_ref_str text := 'BAC-UNBOUNDSTR01';
   v_receipt jsonb;
   v_stored jsonb;
 BEGIN
@@ -148,19 +172,66 @@ BEGIN
     RAISE EXCEPTION 'completed unbound surcharge transaction lost verified customer fee marker (%)', v_stored;
   END IF;
 
-  -- Heal path: already-completed row whose gateway_response previously lacked marker
-  UPDATE public.transactions
-  SET status = 'pending', gateway_response = v_receipt - 'baci_paystack_checkout_customer_fee_minor'
-  WHERE id = v_txn;
-
-  -- Insert a completed row directly without service_role spoofing, then service_role heals split
+  -- Retention test: once certified, updating without changing gateway_response keeps marker
   UPDATE public.transactions
   SET status = 'completed', gateway_response = v_receipt - 'baci_paystack_checkout_customer_fee_minor'
   WHERE id = v_txn
   RETURNING gateway_response INTO v_stored;
 
   IF (v_stored->>'baci_paystack_checkout_customer_fee_minor')::bigint IS DISTINCT FROM 200000 THEN
-    RAISE EXCEPTION 'service_role completion without pre-stamped marker did not compute customer fee';
+    RAISE EXCEPTION 'marker retention failed (%)', v_stored;
+  END IF;
+
+  -- Stringified money fields are normalized to JSON numbers when certified
+  INSERT INTO public.transactions(
+    merchant_id, order_id, transaction_type, amount, currency, status, gateway, gateway_reference
+  ) VALUES (
+    v_merchant, v_order, 'payment', 286804.78, 'NGN', 'pending', 'paystack', v_ref_str
+  )
+  RETURNING id INTO v_txn_str;
+
+  UPDATE public.transactions
+  SET status = 'completed',
+      gateway_response = (
+        v_receipt
+        - 'baci_paystack_checkout_customer_fee_minor'
+        || jsonb_build_object(
+          'reference', v_ref_str,
+          'amount', '28880478',
+          'requested_amount', '28680478',
+          'fees', '200000'
+        )
+      )
+  WHERE id = v_txn_str
+  RETURNING gateway_response INTO v_stored;
+
+  IF jsonb_typeof(v_stored->'fees') IS DISTINCT FROM 'number'
+    OR jsonb_typeof(v_stored->'amount') IS DISTINCT FROM 'number'
+    OR jsonb_typeof(v_stored->'requested_amount') IS DISTINCT FROM 'number'
+    OR (v_stored->>'baci_paystack_checkout_customer_fee_minor')::bigint IS DISTINCT FROM 200000 THEN
+    RAISE EXCEPTION 'stringified money fields were not normalized to JSON numbers (%)', v_stored;
+  END IF;
+
+  -- Genuine same-status heal test starting from an unstamped completed row
+  INSERT INTO public.transactions(
+    merchant_id, order_id, transaction_type, amount, currency, status, gateway, gateway_reference, gateway_response
+  ) VALUES (
+    v_merchant, v_order, 'payment', 286804.78, 'NGN', 'completed', 'paystack', v_ref_heal, '{}'::jsonb
+  )
+  RETURNING id, gateway_response INTO v_txn_heal, v_stored;
+
+  IF v_stored ? 'baci_paystack_checkout_customer_fee_minor' THEN
+    RAISE EXCEPTION 'unstamped completed heal fixture unexpectedly had marker (%)', v_stored;
+  END IF;
+
+  UPDATE public.transactions
+  SET status = 'completed',
+      gateway_response = (v_receipt - 'baci_paystack_checkout_customer_fee_minor') || jsonb_build_object('reference', v_ref_heal)
+  WHERE id = v_txn_heal
+  RETURNING gateway_response INTO v_stored;
+
+  IF (v_stored->>'baci_paystack_checkout_customer_fee_minor')::bigint IS DISTINCT FROM 200000 THEN
+    RAISE EXCEPTION 'same-status completed heal did not certify customer fee (%)', v_stored;
   END IF;
 END;
 $$;

@@ -12,8 +12,10 @@ const verifyGatewayModuleMocks = vi.hoisted(() => ({
   getVerifiedAmount: vi.fn(() => null) as ReturnType<typeof vi.fn>,
 }));
 
+type VerifyGatewayPaymentModule = typeof import('./verify-gateway-payment');
+
 vi.mock('./verify-gateway-payment', async (importOriginal) => ({
-  ...(await importOriginal()),
+  ...(await importOriginal<VerifyGatewayPaymentModule>()),
   getVerifiedAmount: verifyGatewayModuleMocks.getVerifiedAmount,
   verifyGatewayPayment: vi.fn(),
 }));

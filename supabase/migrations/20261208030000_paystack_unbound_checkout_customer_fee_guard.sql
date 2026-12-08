@@ -82,8 +82,8 @@ BEGIN
       v_sub_share := (v_fees_split->>'subaccount')::bigint;
       v_int_share := (v_fees_split->>'integration')::bigint;
       v_pay_share := (v_fees_split->>'paystack')::bigint;
-      IF v_sub_share + v_int_share > v_requested
-        OR v_sub_share + v_int_share + v_pay_share <> v_charged THEN
+      IF v_sub_share + v_int_share <> v_requested
+        OR v_pay_share <> v_fee THEN
         RETURN NULL;
       END IF;
     ELSE
@@ -100,17 +100,17 @@ BEGIN
             RETURN NULL;
           END IF;
           v_int_share := (v_fees_split->>'integration')::bigint;
-          IF v_int_share > v_requested THEN
+          IF v_int_share <> v_requested THEN
             RETURN NULL;
           END IF;
-          IF (v_fees_split ? 'paystack') AND v_fees_split->'paystack' <> 'null'::jsonb THEN
-            IF COALESCE(v_fees_split->>'paystack', '') !~ '^(0|[1-9][0-9]{0,14})$' THEN
-              RETURN NULL;
-            END IF;
-            v_pay_share := (v_fees_split->>'paystack')::bigint;
-            IF v_int_share + v_pay_share <> v_charged THEN
-              RETURN NULL;
-            END IF;
+        END IF;
+        IF (v_fees_split ? 'paystack') AND v_fees_split->'paystack' <> 'null'::jsonb THEN
+          IF COALESCE(v_fees_split->>'paystack', '') !~ '^(0|[1-9][0-9]{0,14})$' THEN
+            RETURN NULL;
+          END IF;
+          v_pay_share := (v_fees_split->>'paystack')::bigint;
+          IF v_pay_share <> v_fee THEN
+            RETURN NULL;
           END IF;
         END IF;
       END IF;
@@ -183,6 +183,9 @@ BEGIN
           RAISE EXCEPTION 'paid_order_capture_requires_reconciliation';
         END IF;
         NEW.gateway_response := NEW.gateway_response || jsonb_build_object(
+          'amount', (NEW.gateway_response->>'amount')::bigint,
+          'requested_amount', (NEW.gateway_response->>'requested_amount')::bigint,
+          'fees', customer_fee,
           'baci_paystack_checkout_customer_fee_minor', customer_fee
         );
       END IF;
@@ -225,6 +228,9 @@ BEGIN
           RAISE EXCEPTION 'paid_order_capture_requires_reconciliation';
         END IF;
         NEW.gateway_response := NEW.gateway_response || jsonb_build_object(
+          'amount', (NEW.gateway_response->>'amount')::bigint,
+          'requested_amount', (NEW.gateway_response->>'requested_amount')::bigint,
+          'fees', customer_fee,
           'baci_paystack_checkout_customer_fee_minor', customer_fee
         );
       END IF;

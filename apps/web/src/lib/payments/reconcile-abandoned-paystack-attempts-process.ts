@@ -196,6 +196,9 @@ export async function processAbandonedPaystackAttempt(
       supabase,
     });
     if (evidence.action === 'hold') {
+      if (evidence.reason === 'verification_unavailable') {
+        summary.failed = true;
+      }
       await hold(evidence.reason);
       return;
     }

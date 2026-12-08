@@ -1,4 +1,5 @@
 import { paystackTextIdPaymentIdentitySchema } from '@/schemas/paystack-text-id-payment-identity';
+import { paystackMinorIntSchema } from '@/schemas/paystack-verification-numbers';
 import { logger } from './logger';
 import {
   type PaymentVerificationResponse,
@@ -7,6 +8,50 @@ import {
 } from './paystack';
 import { paystackRequest } from './paystack-request';
 import { selectPaystackRefundReference } from './select-paystack-refund-reference';
+
+function normalizeMinorField(value: unknown): number | undefined {
+  const parsed = paystackMinorIntSchema.safeParse(value);
+  return parsed.success ? parsed.data : undefined;
+}
+
+function normalizePaystackMoneyFields(
+  raw: PaymentVerificationResponse | TextIdPaymentVerificationResponse
+): PaymentVerificationResponse | TextIdPaymentVerificationResponse {
+  const record = raw as Record<string, unknown>;
+  const amount = normalizeMinorField(record.amount);
+  const requestedAmount = normalizeMinorField(record.requested_amount);
+  const fees = normalizeMinorField(record.fees);
+
+  let feesSplit = record.fees_split;
+  if (
+    feesSplit !== null &&
+    typeof feesSplit === 'object' &&
+    !Array.isArray(feesSplit)
+  ) {
+    const splitRecord = feesSplit as Record<string, unknown>;
+    const paystackShare = normalizeMinorField(splitRecord.paystack);
+    const integrationShare = normalizeMinorField(splitRecord.integration);
+    const subaccountShare = normalizeMinorField(splitRecord.subaccount);
+    feesSplit = {
+      ...splitRecord,
+      ...(paystackShare !== undefined ? { paystack: paystackShare } : {}),
+      ...(integrationShare !== undefined
+        ? { integration: integrationShare }
+        : {}),
+      ...(subaccountShare !== undefined ? { subaccount: subaccountShare } : {}),
+    };
+  }
+
+  return {
+    ...raw,
+    ...(amount !== undefined ? { amount } : {}),
+    ...(requestedAmount !== undefined
+      ? { requested_amount: requestedAmount }
+      : {}),
+    ...(fees !== undefined ? { fees } : {}),
+    ...(feesSplit !== undefined ? { fees_split: feesSplit } : {}),
+  } as PaymentVerificationResponse | TextIdPaymentVerificationResponse;
+}
 
 export type TextIdPaymentVerificationResponse = Omit<
   PaymentVerificationResponse,
@@ -91,7 +136,10 @@ export async function verifyTransaction(
       message: 'Payment verification response validation warning',
       issues: parsed.error.issues,
     });
-    return { success: true, data: result.data };
+    return {
+      success: true,
+      data: normalizePaystackMoneyFields(result.data),
+    };
   }
 
   return {

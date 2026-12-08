@@ -261,4 +261,96 @@ describe('verifyTransaction', () => {
       });
     }
   });
+
+  it('normalizes valid money fields even when unrelated metadata fails schema validation', async () => {
+    const { verifyTransaction } = await import(
+      '@/lib/verify-paystack-transaction'
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          status: true,
+          message: 'Verification successful',
+          data: {
+            id: 456789,
+            status: 'success',
+            reference: 'BAC-EMPTYMETA',
+            amount: '28880478',
+            requested_amount: '28680478',
+            currency: 'NGN',
+            channel: 'bank_transfer',
+            paid_at: '2026-12-07T10:00:00.000Z',
+            created_at: '2026-12-07T09:59:00.000Z',
+            customer: {
+              id: 789,
+              email: 'buyer@example.com',
+              customer_code: 'CUS_789',
+            },
+            metadata: '',
+            fees: '200000',
+            fees_split: {
+              paystack: '200000',
+              integration: '0',
+              subaccount: '28680478',
+            },
+          },
+        }),
+      })
+    );
+
+    const result = await verifyTransaction('BAC-EMPTYMETA');
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.amount).toBe(28880478);
+      expect(result.data.requested_amount).toBe(28680478);
+      expect(result.data.fees).toBe(200000);
+      expect(result.data.fees_split).toEqual({
+        paystack: 200000,
+        integration: 0,
+        subaccount: 28680478,
+      });
+    }
+  });
+
+  it('does not coerce invalid non-integer string money amounts when metadata fails validation', async () => {
+    const { verifyTransaction } = await import(
+      '@/lib/verify-paystack-transaction'
+    );
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        json: async () => ({
+          status: true,
+          message: 'Verification successful',
+          data: {
+            id: 456789,
+            status: 'success',
+            reference: 'BAC-BADMONEY',
+            amount: '288804.78',
+            currency: 'NGN',
+            channel: 'card',
+            paid_at: null,
+            created_at: '2026-12-07T09:59:00.000Z',
+            customer: {
+              id: 789,
+              email: 'buyer@example.com',
+              customer_code: 'CUS_789',
+            },
+            metadata: '',
+            fees: '100.5',
+          },
+        }),
+      })
+    );
+
+    const result = await verifyTransaction('BAC-BADMONEY');
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.amount).toBe('288804.78');
+      expect(result.data.fees).toBe('100.5');
+    }
+  });
 });

@@ -101,8 +101,21 @@ describe('readVerifiedPaystackCustomerFeeMinor & certifyUnboundPaystackCustomerF
     },
     {
       ...unboundReceipt,
+      fees_split: {
+        paystack: 300_000,
+        integration: 0,
+        subaccount: 28_580_478,
+      },
+    },
+    {
+      ...unboundReceipt,
       subaccount: null,
       fees_split: { subaccount: 1, integration: 28_680_477, paystack: 200_000 },
+    },
+    {
+      ...unboundReceipt,
+      subaccount: null,
+      fees_split: { subaccount: 0, integration: 28_580_478, paystack: 300_000 },
     },
     {
       ...unboundReceipt,

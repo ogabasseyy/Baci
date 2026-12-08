@@ -91,7 +91,7 @@ export function readVerifiedPaystackCustomerFeeMinor(
     if (
       collection.mode === 'direct_split' &&
       (collection.amountKobo !== amount ||
-        collection.subaccountShareKobo + collection.integrationShareKobo >
+        collection.subaccountShareKobo + collection.integrationShareKobo !==
           requestedAmount)
     ) {
       return 0;
@@ -116,19 +116,15 @@ export function readVerifiedPaystackCustomerFeeMinor(
         const integrationShareKobo = parseKobo(feesSplit.integration);
         if (
           integrationShareKobo === null ||
-          subaccountShareKobo + integrationShareKobo > requestedAmount
+          subaccountShareKobo + integrationShareKobo !== requestedAmount
         ) {
           return 0;
         }
-        if (feesSplit.paystack !== undefined && feesSplit.paystack !== null) {
-          const paystackShareKobo = parseKobo(feesSplit.paystack);
-          if (
-            paystackShareKobo === null ||
-            subaccountShareKobo + integrationShareKobo + paystackShareKobo !==
-              amount
-          ) {
-            return 0;
-          }
+      }
+      if (feesSplit.paystack !== undefined && feesSplit.paystack !== null) {
+        const paystackShareKobo = parseKobo(feesSplit.paystack);
+        if (paystackShareKobo === null || paystackShareKobo !== fees) {
+          return 0;
         }
       }
     }

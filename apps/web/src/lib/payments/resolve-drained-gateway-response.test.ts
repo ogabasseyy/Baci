@@ -9,8 +9,11 @@ vi.mock('@/lib/payments/retire-terminal-side-effect-drain', () => ({
   retireTerminalSideEffectDrain: mocks.retireTerminalSideEffectDrain,
 }));
 
+type VerifyGatewayChargeModule =
+  typeof import('@/lib/payments/verify-gateway-charge');
+
 vi.mock('@/lib/payments/verify-gateway-charge', async (importOriginal) => ({
-  ...(await importOriginal()),
+  ...(await importOriginal<VerifyGatewayChargeModule>()),
   verifyGatewayCharge: mocks.verifyGatewayCharge,
 }));
 

@@ -11,6 +11,10 @@
  */
 
 import z from 'zod';
+import {
+  paystackIdNumberSchema,
+  paystackMinorIntSchema,
+} from '@/schemas/paystack-verification-numbers';
 import { logger } from './logger';
 import { isValidChannel, type PaymentChannel } from './paystack-channels';
 import { paystackRequest } from './paystack-request';
@@ -83,26 +87,6 @@ const PaymentInitResponseSchema = z.object({
   access_code: z.string(),
   reference: z.string(),
 });
-
-const paystackMinorIntSchema = z.union([
-  z.number().int().nonnegative().refine(Number.isSafeInteger),
-  z
-    .string()
-    .trim()
-    .regex(/^\d{1,15}$/)
-    .transform(Number)
-    .refine(Number.isSafeInteger),
-]);
-
-const paystackIdNumberSchema = z.union([
-  z.number().int().positive().refine(Number.isSafeInteger),
-  z
-    .string()
-    .trim()
-    .regex(/^[1-9][0-9]*$/)
-    .transform(Number)
-    .refine(Number.isSafeInteger),
-]);
 
 const CustomerSchema = z.object({
   id: paystackIdNumberSchema,

@@ -33,6 +33,7 @@ import { useQuizResultPolling } from './use-quiz-result-polling';
 import { useQuizAccountChangeReset } from './useQuizAccountChangeReset';
 import { useQuizFinalResultRefresh } from './useQuizFinalResultRefresh';
 import { useQuizLobbyNavigation } from './useQuizLobbyNavigation';
+import { useQuizLobbyRefresh } from './useQuizLobbyRefresh';
 import { useQuizPersistedRecovery } from './useQuizPersistedRecovery';
 import { useQuizStartFlow } from './useQuizStartFlow';
 
@@ -105,10 +106,10 @@ export function QuizScreen({
   );
   const authUserId = useAuthStore((state) => state.user?.id ?? null);
   useQuizAccountChangeReset();
+  useQuizLobbyRefresh({ authUserId });
   const { allowRecovery, dismissRecovery, retryRecovery } =
     useQuizPersistedRecovery({
-      canRecover: (eventId) =>
-        isQuizRecoveryCurrent(useQuizStore.getState(), eventId),
+      canRecover: (id) => isQuizRecoveryCurrent(useQuizStore.getState(), id),
       enabled: status === 'ready',
       recoverEvent,
       userId: authUserId,
@@ -141,10 +142,9 @@ export function QuizScreen({
   useEffect(() => {
     let mounted = true;
     if (status === 'idle') {
-      const loadPublicLobby = authUserId ? fetchQuizEvents : async () => [];
-      loadEvents(loadPublicLobby).catch((error) => {
-        log.warn('Failed to load quiz events', error);
-        if (mounted) setError(getQuizErrorMessage(error, 'Quiz action failed'));
+      loadEvents(authUserId ? fetchQuizEvents : async () => []).catch((err) => {
+        log.warn('Failed to load quiz events', err);
+        if (mounted) setError(getQuizErrorMessage(err, 'Quiz action failed'));
       });
     }
     return () => {

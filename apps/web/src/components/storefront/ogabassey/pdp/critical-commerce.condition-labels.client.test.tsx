@@ -117,6 +117,6 @@ describe('OgabasseyPdpCriticalCommerce condition labels', () => {
     );
 
     expect(screen.getByText('Open Box')).toBeInTheDocument();
-    expect(screen.getByText('Used')).toBeInTheDocument();
+    expect(screen.getByText('Tested UK Used')).toBeInTheDocument();
   });
 });

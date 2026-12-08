@@ -10,12 +10,11 @@ import {
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
-import {
-  getStorefrontOpenGraphImages,
-  getStorefrontTwitterImages,
-} from '@/lib/storefront-social-images';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -51,10 +50,16 @@ export async function generateMetadata({
   const canonicalUrl = `${baseUrl}/imei-check`;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
     title: 'Phone IMEI Check & Verification',
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
+    suffix: merchant.business_name,
     fallback: 'Phone IMEI Check & Verification',
   });
   const description =
     'Check phone IMEI status, review verification requirements, and confirm device identity before buying, swapping, repairing or reselling a phone.';
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: metadataTitle,
@@ -68,12 +73,14 @@ export async function generateMetadata({
       siteName: merchant.business_name,
       images: getStorefrontOpenGraphImages(baseUrl, title, merchant.logo_url),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
       description,
-      images: getStorefrontTwitterImages(baseUrl, merchant.logo_url),
-    },
+      images: [merchant.logo_url],
+      socialMedia,
+      title,
+    }),
   };
 }
 

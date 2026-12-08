@@ -26,8 +26,8 @@ vi.mock('@/lib/experience/published-manifest', () => ({
 vi.mock('@/components/checkout-theme-provider', () => ({
   CheckoutThemeProvider: ({ children }: { children: ReactNode }) => children,
 }));
-vi.mock('@/components/storefront/new-template', () => ({
-  NewTemplateCheckoutPage: () => <p>Legacy demo checkout</p>,
+vi.mock('@/components/storefront/new-template/checkout-page', () => ({
+  CheckoutPage: () => <p>Legacy demo checkout</p>,
 }));
 vi.mock('@/components/storefront/ogabassey/pages/checkout-page', () => ({
   CheckoutPage: () => <p>Baci commerce checkout</p>,

@@ -79,7 +79,10 @@ vi.mock('./ProductGridItem', () => ({
   ),
 }));
 
-import { HomeProductGrid } from './HomeProductGrid';
+import {
+  DEFAULT_HOME_GRID_EMPTY_MESSAGE,
+  HomeProductGrid,
+} from './HomeProductGrid';
 
 describe('HomeProductGrid preview catalog', () => {
   beforeEach(() => {
@@ -123,7 +126,9 @@ describe('HomeProductGrid preview catalog', () => {
     render(<HomeProductGrid loadPreviewCatalog={loadPreviewCatalog} />);
 
     // Before the async catalog resolves the grid renders its empty shell.
-    expect(screen.getByText('No products found.')).toBeInTheDocument();
+    expect(
+      screen.getByText(DEFAULT_HOME_GRID_EMPTY_MESSAGE)
+    ).toBeInTheDocument();
 
     await act(async () => {
       await Promise.resolve();
@@ -132,6 +137,8 @@ describe('HomeProductGrid preview catalog', () => {
     expect(loadPreviewCatalog).toHaveBeenCalledOnce();
     expect(screen.getByText('Product 101')).toBeInTheDocument();
     expect(screen.getByText('Product 102')).toBeInTheDocument();
-    expect(screen.queryByText('No products found.')).not.toBeInTheDocument();
+    expect(
+      screen.queryByText(DEFAULT_HOME_GRID_EMPTY_MESSAGE)
+    ).not.toBeInTheDocument();
   });
 });

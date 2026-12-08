@@ -1,3 +1,4 @@
+import { normalizeStorefrontBrandSettings } from '@baci/shared';
 import type { MerchantData } from '@/hooks/use-merchant';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { parseXEventIds } from '@/lib/x-ads/parse-x-event-ids';
@@ -185,6 +186,9 @@ export function toTemplateMerchantData(merchant: CachedMerchant): MerchantData {
     user_id: '',
     business_name: merchant.business_name,
     business_type: merchant.business_type,
+    site_title: merchant.site_title,
+    site_tagline: merchant.site_tagline,
+    site_description: merchant.site_description,
     email: merchant.email,
     phone: merchant.phone,
     logo_url: merchant.logo_url,
@@ -217,6 +221,10 @@ export function toTemplateMerchantData(merchant: CachedMerchant): MerchantData {
     registered_address: merchant.registered_address,
     tax_identification_number: merchant.tax_identification_number,
     trust_profile: merchant.trust_profile,
+    storefront_brand_settings:
+      merchant.storefront_brand_settings != null
+        ? normalizeStorefrontBrandSettings(merchant.storefront_brand_settings)
+        : merchant.storefront_brand_settings,
     is_published: merchant.is_published,
     feature_settings: pickPublicFeatureSettings(merchant.feature_settings),
     template_id: merchant.template_id,

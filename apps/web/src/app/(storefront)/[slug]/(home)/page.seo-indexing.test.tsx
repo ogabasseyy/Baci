@@ -107,9 +107,9 @@ describe('homepage SEO indexing', () => {
       params: Promise.resolve({ slug: 'zorvexa' }),
     });
 
-    expect(metadata.openGraph?.title).toBe('Zorvexa - Official Online Store');
+    expect(metadata.openGraph?.title).toBe('Zorvexa');
     expect(metadata.openGraph?.title).not.toMatch(
-      /pay later|premium|fresh food|secure checkout/i
+      /official online store|pay later|premium|fresh food|secure checkout/i
     );
   });
 });

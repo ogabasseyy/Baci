@@ -1,4 +1,8 @@
 import { AccessFooterIntro } from '../redesign/access-footer-intro';
+import {
+  OGABASSEY_BRAND_NAME,
+  OGABASSEY_SUPPORT_EMAIL,
+} from '@/config/ogabassey';
 import type { MerchantData } from '@/hooks/merchant/types';
 import { asRoute } from '@/lib/routes';
 import { normalizeSocialUrl } from '@/lib/social';
@@ -74,7 +78,8 @@ const DEFAULT_OGABASSEY_SOCIAL_LINKS: Record<string, string> = {
 
 export const Footer: React.FC<FooterProps> = ({ merchant, storeSlug }) => {
   const basePath = normalizeStoreSlug(storeSlug);
-  const businessName = merchant?.business_name || 'Ogabassey';
+  const businessName =
+    firstNonEmptyTrimmed(merchant?.business_name) ?? OGABASSEY_BRAND_NAME;
   const socialLinks =
     merchant?.social_media && Object.keys(merchant.social_media).length > 0
       ? merchant.social_media
@@ -83,7 +88,7 @@ export const Footer: React.FC<FooterProps> = ({ merchant, storeSlug }) => {
   // private account email, so admin edits surface and the account email isn't exposed.
   const contactEmail =
     firstNonEmptyTrimmed(merchant?.support_email, merchant?.email) ??
-    'support@ogabassey.com';
+    OGABASSEY_SUPPORT_EMAIL;
   const contactPhone =
     firstNonEmptyTrimmed(merchant?.support_phone, merchant?.phone) ??
     '+234 814 697 8921';

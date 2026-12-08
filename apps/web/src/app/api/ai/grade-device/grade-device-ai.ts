@@ -49,25 +49,53 @@ function getErrorStatus(error: unknown): number | undefined {
   return undefined;
 }
 
+function getErrorCode(error: unknown): string | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  const code = (error as { code?: unknown }).code;
+  return typeof code === 'string' ? code.toUpperCase() : undefined;
+}
+
+function isModelNotFoundError(error: unknown): boolean {
+  if (getErrorStatus(error) === 404) return true;
+  return (
+    error instanceof Error &&
+    /\b(?:not found|unknown model|invalid model|unsupported model|not supported for (?:this |the )?model|model\b[^.\n]*\bnot (?:found|supported|available))\b/i.test(
+      error.message
+    )
+  );
+}
+
 export function isTerminalDeviceGradingError(error: unknown): boolean {
+  // Model-specific unavailability/incompatibility (including 400 invalid-model
+  // errors on preview models) must advance through the Gemini fallback chain.
+  if (isModelNotFoundError(error)) {
+    return false;
+  }
+
   const status = getErrorStatus(error);
   if (status === 400 || status === 401 || status === 403) {
     return true;
   }
+
+  const code = getErrorCode(error);
+  if (
+    code === 'API_KEY_INVALID' ||
+    code === 'PERMISSION_DENIED' ||
+    code === 'UNAUTHENTICATED'
+  ) {
+    return true;
+  }
+
   if (!(error instanceof Error)) return false;
   const msg = error.message.toLowerCase();
   return (
     msg.includes('device grading is not configured') ||
     msg.includes('api_key_invalid') ||
     msg.includes('api key not valid') ||
-    msg.includes('invalid_argument') ||
-    msg.includes('invalid argument') ||
-    msg.includes('bad request') ||
     msg.includes('unauthorized') ||
     msg.includes('forbidden') ||
     msg.includes('permission_denied') ||
-    msg.includes('permission denied') ||
-    msg.includes('invalid')
+    msg.includes('permission denied')
   );
 }
 
@@ -76,13 +104,6 @@ function isQuotaOrRateLimitError(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
   return /quota|rate.?limit|too many requests|resource_exhausted/i.test(
     error.message
-  );
-}
-
-function isModelNotFoundError(error: unknown): boolean {
-  if (getErrorStatus(error) === 404) return true;
-  return (
-    error instanceof Error && error.message.toLowerCase().includes('not found')
   );
 }
 

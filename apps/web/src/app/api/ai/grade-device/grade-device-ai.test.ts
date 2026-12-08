@@ -177,6 +177,46 @@ describe('gradeDeviceWithGemini', () => {
     expect(mocks.getGenerativeModel).toHaveBeenCalledTimes(1);
   });
 
+  it('falls back across models when a model returns an invalid-model 400 or transient invalid message', async () => {
+    mocks.generateContent
+      .mockRejectedValueOnce(
+        Object.assign(
+          new Error('400 INVALID_ARGUMENT: invalid model for task'),
+          {
+            status: 400,
+          }
+        )
+      )
+      .mockRejectedValueOnce(
+        Object.assign(
+          new Error('503 Service Unavailable: invalid upstream response'),
+          {
+            status: 503,
+          }
+        )
+      )
+      .mockResolvedValueOnce(okResult({ model: 'iPhone 13', grade: 'Good' }));
+
+    const pending = gradeDeviceWithGemini(SAMPLE_PARTS, {
+      retryConfig: {
+        maxRetries: 0,
+        initialDelayMs: 0,
+        maxDelayMs: 0,
+        backoffMultiplier: 1,
+      },
+    });
+    const result = await pending;
+
+    expect(JSON.parse(result)).toEqual({ model: 'iPhone 13', grade: 'Good' });
+    expect(
+      mocks.getGenerativeModel.mock.calls.map(([arg]) => arg.model)
+    ).toEqual([
+      'gemini-3-flash-preview',
+      ACTIVE_TEXT_MODEL_NAME,
+      FALLBACK_TEXT_MODEL_NAME,
+    ]);
+  });
+
   it('aborts a hanging attempt after the per-attempt timeout and falls back', async () => {
     vi.useFakeTimers();
     mocks.generateContent

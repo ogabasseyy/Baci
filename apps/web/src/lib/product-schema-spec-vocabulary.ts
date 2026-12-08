@@ -92,9 +92,19 @@ export function getProductSchemaSpecKeyForLabel(
       return SPEC_LABEL_TO_KEY[normalizedLabel];
     }
     if (
+      normalizedSection?.includes('selfie') ||
+      normalizedSection?.includes('front')
+    ) {
+      return 'front_camera_mp';
+    }
+    if (
       normalizedSection === 'imaging' ||
       normalizedSection === 'camera' ||
-      normalizedSection?.includes('imaging')
+      normalizedSection?.includes('imaging') ||
+      normalizedSection?.includes('main') ||
+      normalizedSection?.includes('rear') ||
+      normalizedSection?.includes('back') ||
+      normalizedSection?.includes('primary')
     ) {
       return 'main_camera_mp';
     }

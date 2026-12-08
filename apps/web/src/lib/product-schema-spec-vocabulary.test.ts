@@ -20,6 +20,12 @@ describe('getProductSchemaSpecKeyForLabel', () => {
     expect(
       getProductSchemaSpecKeyForLabel('Resolution', 'Imaging and recording')
     ).toBe('main_camera_mp');
+    expect(getProductSchemaSpecKeyForLabel('Resolution', 'Main Camera')).toBe(
+      'main_camera_mp'
+    );
+    expect(getProductSchemaSpecKeyForLabel('Resolution', 'Selfie Camera')).toBe(
+      'front_camera_mp'
+    );
   });
 
   it('maps formatted schema labels to their canonical keys', () => {

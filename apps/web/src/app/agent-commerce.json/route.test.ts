@@ -387,4 +387,20 @@ describe('GET /agent-commerce.json', () => {
       error: 'Agent discovery is disabled for this storefront.',
     });
   });
+
+  it('returns no-store 404 on *.vercel.app preview hosts without merchant lookup', async () => {
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('https://preview-branch.vercel.app/agent-commerce.json', {
+        headers: { host: 'preview-branch.vercel.app' },
+      })
+    );
+
+    expect(response.status).toBe(404);
+    expect(response.headers.get('cache-control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive');
+    expect(mockGetMerchantByIdentifier).not.toHaveBeenCalled();
+  });
 });

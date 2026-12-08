@@ -469,4 +469,44 @@ describe('collectProductSchemaSpecProperties', () => {
       { '@type': 'PropertyValue', name: 'Screen Size', value: '6.8 inches' },
     ]);
   });
+
+  it('preserves Selfie Camera and Main Camera Resolution separately from Display Resolution in legacy specs', () => {
+    const collector = collectProductSchemaSpecProperties(
+      makeSeoProduct({
+        category: 'Smartphones',
+        specifications: [
+          {
+            category: 'Display',
+            items: [{ label: 'Resolution', value: '1080 x 2400 pixels' }],
+          },
+          {
+            category: 'Main Camera',
+            items: [{ label: 'Resolution', value: '50MP' }],
+          },
+          {
+            category: 'Selfie Camera',
+            items: [{ label: 'Resolution', value: '12MP' }],
+          },
+        ],
+      })
+    );
+
+    expect(collector.getProperties()).toEqual([
+      {
+        '@type': 'PropertyValue',
+        name: 'Resolution',
+        value: '1080 x 2400 pixels',
+      },
+      {
+        '@type': 'PropertyValue',
+        name: 'Resolution',
+        value: '50MP',
+      },
+      {
+        '@type': 'PropertyValue',
+        name: 'Resolution',
+        value: '12MP',
+      },
+    ]);
+  });
 });

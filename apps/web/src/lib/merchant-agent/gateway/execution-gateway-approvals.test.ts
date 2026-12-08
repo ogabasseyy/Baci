@@ -322,7 +322,10 @@ describe('executeCapability (approvals, deadlines & post-commit)', () => {
 
     let payoutSignal: AbortSignal | undefined;
     const payoutTimeout = await executeCapability(
-      makeCtx(rpcUnclaimedTimeout, { stepUpVerifiedAtMs: Date.now() - 1_000 }),
+      makeCtx(rpcUnclaimedTimeout, {
+        stepUpVerifiedAtMs: Date.now() - 1_000,
+        humanInteractiveVerified: true,
+      }),
       {
         capabilityId: 'changePayoutBank',
         surface: 'admin_interactive',
@@ -461,7 +464,10 @@ describe('executeCapability (approvals, deadlines & post-commit)', () => {
 
     await expect(
       executeCapability(
-        makeCtx(rpcClientKeyThrow, { stepUpVerifiedAtMs: Date.now() - 1_000 }),
+        makeCtx(rpcClientKeyThrow, {
+          stepUpVerifiedAtMs: Date.now() - 1_000,
+          humanInteractiveVerified: true,
+        }),
         {
           capabilityId: 'changePayoutBank',
           surface: 'admin_interactive',

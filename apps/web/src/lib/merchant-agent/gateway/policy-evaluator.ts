@@ -13,6 +13,8 @@ export interface PolicyEvaluationInput {
   access: UserAccess;
   /** Timestamp (epoch ms) of the caller's most recent 2FA/biometric step-up verification. */
   stepUpVerifiedAtMs?: number | null;
+  /** True only when the call originated from a direct human Baci Admin UI route. */
+  humanInteractiveVerified?: boolean;
   /** Whether an OAuth token was verified for scoped_oauth surfaces. */
   scopedOAuthVerified?: boolean;
   /** Approval record ID when executing a previously approved capability. */
@@ -118,6 +120,16 @@ export function evaluateCapabilityPolicy(
         message: `Capability "${capability.id}" requires recent step-up 2FA verification.`,
       };
     }
+    if (
+      surface === 'admin_interactive' &&
+      input.humanInteractiveVerified !== true
+    ) {
+      return {
+        allowed: false,
+        code: 'STEP_UP_AUTH_REQUIRED',
+        message: `Capability "${capability.id}" requires a server-verified direct human UI gesture.`,
+      };
+    }
   }
 
   if (
@@ -134,9 +146,7 @@ export function evaluateCapabilityPolicy(
   const hasApprovalId =
     typeof input.approvalId === 'string' && input.approvalId.trim().length > 0;
   const requiresBoundApproval =
-    capability.effect === 'execute' &&
-    policy.approval !== 'none' &&
-    policy.autonomy === 'never';
+    capability.effect === 'execute' && policy.approval !== 'none';
 
   if (requiresBoundApproval && !hasApprovalId) {
     return {

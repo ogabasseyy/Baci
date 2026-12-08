@@ -96,6 +96,7 @@ export async function executeCapability<TResult>(
     surface: request.surface,
     access: ctx.access,
     stepUpVerifiedAtMs: ctx.attestations?.stepUpVerifiedAtMs,
+    humanInteractiveVerified: ctx.attestations?.humanInteractiveVerified,
     scopedOAuthVerified: ctx.attestations?.scopedOAuthVerified,
     approvalId: request.approvalId,
     approvedCapabilityVersion: request.approvedCapabilityVersion,
@@ -241,7 +242,7 @@ export async function executeCapability<TResult>(
       });
       if (!settled) {
         logger.warn({
-          message: 'Failed to settle merchant agent spend reservation on error',
+          message: 'Failed to settle spend reservation on error',
           merchantId: ctx.merchantId,
           capabilityId: descriptor.id,
           reservationId,

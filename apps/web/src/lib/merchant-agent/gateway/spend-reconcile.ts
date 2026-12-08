@@ -64,6 +64,7 @@ export async function runPreExecutionClaimAndSpendGate(params: {
         surface: params.surface,
         access: ctx.access,
         stepUpVerifiedAtMs: attestations?.stepUpVerifiedAtMs,
+        humanInteractiveVerified: attestations?.humanInteractiveVerified,
         scopedOAuthVerified: attestations?.scopedOAuthVerified,
         approvalId: params.approvalId,
         approvedCapabilityVersion: params.approvedCapabilityVersion,

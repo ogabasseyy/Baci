@@ -24,7 +24,14 @@ describe('applyOutputExposurePolicy', () => {
     internalComment:
       'Call +234 809 555 1234 or 08012345678 or email ada.obi@store.ng on arrival.',
     shippingAddress: { street: '12 Allen Ave', city: 'Lagos' },
-    delivery: { line1: '12 Allen Ave', city: 'Lagos' },
+    delivery: {
+      line1: '12 Allen Ave',
+      city: 'Lagos',
+      town: 'Ikeja',
+      apartment: 'Flat 3B',
+      landmark: 'Opposite Ada Obi house',
+      status: 'pending',
+    },
     addr: '12 Allen Ave, Ikeja',
     mailingAddr: 'PO Box 42, Lagos',
     givenName: 'Ada',
@@ -82,6 +89,10 @@ describe('applyOutputExposurePolicy', () => {
     expect(redacted.delivery).toEqual({
       line1: '[REDACTED]',
       city: '[REDACTED]',
+      town: '[REDACTED]',
+      apartment: '[REDACTED]',
+      landmark: '[REDACTED]',
+      status: 'pending',
     });
     expect(redacted.addr).toBe('[REDACTED]');
     expect(redacted.mailingAddr).toBe('[REDACTED]');

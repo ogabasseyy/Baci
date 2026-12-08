@@ -27,6 +27,8 @@ export interface MerchantAgentMerchantMeta {
 export interface MerchantAgentServerAttestations {
   /** Server-verified epoch ms of the caller's most recent step-up 2FA/biometric verification. */
   stepUpVerifiedAtMs?: number | null;
+  /** True only when the call originated from a direct human Baci Admin UI route (never an agent/tool route). */
+  humanInteractiveVerified?: boolean;
   /** True only when the server verified a scoped OAuth token for external MCP/automation access. */
   scopedOAuthVerified?: boolean;
   /** True only when the server verified a healthy merchant BYOK credential. */

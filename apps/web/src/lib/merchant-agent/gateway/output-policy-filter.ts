@@ -93,18 +93,17 @@ const PERSON_CONTEXT_KEY_SUBSTRINGS: readonly string[] = [
   'payee',
 ];
 
-const PERSON_CHILD_SENSITIVE_KEYS = new Set([
-  'name',
-  'label',
-  'value',
-  'line1',
-  'line2',
-  'city',
-  'state',
-  'zip',
-  'postal',
-  'postalcode',
-  'note',
+/** Safe non-PII structural keys allowed inside a person/delivery/contact object; all other child keys fail closed. */
+const SAFE_PERSON_CHILD_KEYS = new Set([
+  'id',
+  'type',
+  'status',
+  'verified',
+  'count',
+  'createdat',
+  'updatedat',
+  'countrycode',
+  'currency',
 ]);
 
 const EMAIL_VALUE_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
@@ -128,7 +127,7 @@ function isSensitiveKey(key: string, inPersonContext: boolean): boolean {
   const normalized = normalizeKey(key);
   const tokens = splitKeyTokens(key);
   if (tokens.some((tok) => SENSITIVE_TOKEN_KEYS.has(tok))) return true;
-  if (inPersonContext && PERSON_CHILD_SENSITIVE_KEYS.has(normalized)) {
+  if (inPersonContext && !SAFE_PERSON_CHILD_KEYS.has(normalized)) {
     return true;
   }
   if (

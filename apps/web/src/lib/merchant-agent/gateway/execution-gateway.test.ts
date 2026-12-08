@@ -59,7 +59,10 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     const execute = vi.fn();
 
     const missingIdem = await executeCapability(
-      makeCtx(rpc, { stepUpVerifiedAtMs: Date.now() - 1_000 }),
+      makeCtx(rpc, {
+        stepUpVerifiedAtMs: Date.now() - 1_000,
+        humanInteractiveVerified: true,
+      }),
       {
         capabilityId: 'changePayoutBank',
         surface: 'admin_interactive',
@@ -196,7 +199,10 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     const execute = vi.fn();
 
     const result = await executeCapability(
-      makeCtx(rpc, { stepUpVerifiedAtMs: Date.now() - 1_000 }),
+      makeCtx(rpc, {
+        stepUpVerifiedAtMs: Date.now() - 1_000,
+        humanInteractiveVerified: true,
+      }),
       {
         capabilityId: 'changePayoutBank',
         surface: 'admin_interactive',

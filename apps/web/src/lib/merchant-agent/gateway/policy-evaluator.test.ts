@@ -87,6 +87,7 @@ describe('evaluateCapabilityPolicy', () => {
       surface: 'admin_interactive',
       access: OWNER_ACCESS,
       stepUpVerifiedAtMs: now - 5_000,
+      humanInteractiveVerified: true,
       nowMs: now,
     });
     expect(fresh2fa.allowed).toBe(true);
@@ -149,11 +150,23 @@ describe('evaluateCapabilityPolicy', () => {
       code: 'INSUFFICIENT_PERMISSION',
     });
 
+    const missingHumanGesture = evaluateCapabilityPolicy({
+      capability: refundCap,
+      surface: 'admin_interactive',
+      access: OWNER_ACCESS,
+      stepUpVerifiedAtMs: Date.now() - 1_000,
+    });
+    expect(missingHumanGesture).toMatchObject({
+      allowed: false,
+      code: 'STEP_UP_AUTH_REQUIRED',
+    });
+
     const allowed = evaluateCapabilityPolicy({
       capability: refundCap,
       surface: 'admin_interactive',
       access: OWNER_ACCESS,
       stepUpVerifiedAtMs: Date.now() - 1_000,
+      humanInteractiveVerified: true,
     });
     expect(allowed.allowed).toBe(true);
 

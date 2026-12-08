@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+import type { WedgedOrderSweepSummary } from './reconcile-wedged-gateway-orders.types';
 import { verifyWedgedGatewayEvidence } from './verify-wedged-gateway-evidence';
 
 function makeCandidate() {
@@ -13,17 +14,18 @@ function makeCandidate() {
     metadata: null,
     order_id: 'order-1',
     platform_fee: 0,
+    status: 'pending',
   };
 }
 
-function makeSummary() {
+function makeSummary(): WedgedOrderSweepSummary {
   return {
     checked: 0,
     detectedUnhealable: [],
     failed: [],
     healed: [],
+    reviewsFiled: [],
     skipped: [],
-    staleUnverified: [],
   };
 }
 

@@ -94,7 +94,7 @@ export function normalizeStorefrontBrandSettings(
   }
 
   if (
-    Object.hasOwn(record, 'allow_agent_discovery') &&
+    Object.keys(record).includes('allow_agent_discovery') &&
     record.allow_agent_discovery !== undefined
   ) {
     normalized.allow_agent_discovery =

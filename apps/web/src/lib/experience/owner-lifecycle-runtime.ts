@@ -71,11 +71,7 @@ export function createOwnerLifecycleRuntime(
           }
           return finalReceipt;
         }
-        if (
-          edgeLifecycle &&
-          receipt.status === 'live' &&
-          existing.status !== 'live'
-        ) {
+        if (edgeLifecycle && receipt.status === 'live') {
           await edgeLifecycle.onConfirmedPublication(client, existing, receipt);
         }
         return receipt;
@@ -85,11 +81,7 @@ export function createOwnerLifecycleRuntime(
         if (existing.status === 'confirmation-required')
           await verifier.attest(client, id, 'lifecycle');
         const receipt = await confirmExperienceModeExit(client, id);
-        if (
-          edgeLifecycle &&
-          existing.effect !== 'draft-only' &&
-          existing.status !== 'legacy'
-        ) {
+        if (edgeLifecycle && existing.effect !== 'draft-only') {
           await edgeLifecycle.onConfirmedModeExit(client, existing, receipt);
         }
         return receipt;

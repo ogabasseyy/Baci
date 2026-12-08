@@ -176,6 +176,54 @@ describe('proxyPlatformOriginRequest', () => {
       referer: 'https://evil-store.mybaci.store/',
       cookie: null,
     });
+
+    // Row 6 /api/* responses NEVER retain upstream public/s-maxage Cache-Control, while static /_next/static/* chunks do
+    vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(
+        new Response('{"products":[]}', {
+          status: 200,
+          headers: {
+            'content-type': 'application/json; charset=utf-8',
+            'cache-control': 'public, s-maxage=60, stale-while-revalidate=300',
+          },
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response('console.log(1)', {
+          status: 200,
+          headers: {
+            'content-type': 'application/javascript; charset=utf-8',
+            'cache-control': 'public, max-age=31536000, immutable',
+          },
+        })
+      );
+    const apiSearchReq = new Request(
+      `https://orbit-gadgets.mybaci.store/api/storefront/products?q=iphone&merchant_id=${TENANT.merchantId}`
+    );
+    const apiSearchRes = await proxyPlatformOriginRequest(
+      apiSearchReq,
+      new URL(apiSearchReq.url),
+      TENANT,
+      BASE_ENV,
+      "default-src 'none'",
+      false
+    );
+    expect(apiSearchRes.headers.get('cache-control')).toBe('private, no-store');
+
+    const staticChunkReq = new Request(
+      'https://orbit-gadgets.mybaci.store/_next/static/chunks/app.js'
+    );
+    const staticChunkRes = await proxyPlatformOriginRequest(
+      staticChunkReq,
+      new URL(staticChunkReq.url),
+      TENANT,
+      BASE_ENV,
+      "default-src 'none'",
+      false
+    );
+    expect(staticChunkRes.headers.get('cache-control')).toBe(
+      'public, max-age=31536000, immutable'
+    );
   });
 
   it('serves >2 MiB origin HTML with unsafe-inline CSP as a governed 200 (not 502) while stripping unsafe-inline', async () => {

@@ -192,6 +192,16 @@ export async function proxyPlatformOriginRequest(
       await extractNextBootstrapInlineScriptHashes(originRes);
     const previewSlug = await expectedPreviewSlugPart(tenant.merchantSlug);
     const previewHostOrigin = `https://${previewSlug}--${tenant.buildDigest.slice(0, 12).toLowerCase()}.${env.BACI_PREVIEW_DOMAIN}`;
+    const hasForwardedCreds = Boolean(
+      forwardedCredentials?.hasDraftCookie ||
+        forwardedCredentials?.hasAuthSession ||
+        forwardedCredentials?.hasOriginApiCredential
+    );
+    const isRead =
+      request.method.toUpperCase() === 'GET' ||
+      request.method.toUpperCase() === 'HEAD';
+    const isApiRoute =
+      decodedPath.ok && (decodedPath.segments[0] ?? '').toLowerCase() === 'api';
     const governed = applyGovernedOriginResponseHeaders(inspectedOriginRes, {
       cspHeader,
       merchantId: tenant.merchantId,
@@ -205,12 +215,10 @@ export async function proxyPlatformOriginRequest(
       cspAllowlist: tenant.cspAllowlist,
       verifiedInlineHashes: sha256Tokens,
       isPreview,
+      preserveTrustedCacheControl:
+        isRead && !isPreview && !hasForwardedCreds && !isApiRoute,
     });
-    if (
-      forwardedCredentials?.hasDraftCookie ||
-      forwardedCredentials?.hasAuthSession ||
-      forwardedCredentials?.hasOriginApiCredential
-    ) {
+    if (hasForwardedCreds) {
       governed.headers.set('cache-control', 'private, no-store');
     }
     return governed;

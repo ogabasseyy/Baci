@@ -9,30 +9,45 @@ import type { WorkerReleaseArtifacts } from './worker-release-artifacts';
 async function resolveAuthenticatedOwnerMerchant(
   client: SupabaseClient,
   merchantId?: string
-): Promise<{ actorUserId: string; merchantId: string; merchantSlug: string }> {
+) {
   const auth = await client.auth.getUser();
   if (auth.error || !auth.data.user?.id) throw new Error('UNAUTHORIZED');
   const actorUserId = auth.data.user.id;
   let query = client
     .from('merchants')
-    .select('id, slug, user_id')
+    .select('id, slug, user_id, custom_storefront_edge_enabled')
     .eq('user_id', actorUserId);
   if (merchantId) query = query.eq('id', merchantId);
   const res = await query.maybeSingle();
-  const row = res.data as
-    | { id?: unknown; slug?: unknown; user_id?: unknown }
-    | null
-    | undefined;
+  const row = res.data as Record<string, unknown> | null | undefined;
   if (
     res.error ||
-    !row ||
-    typeof row.id !== 'string' ||
-    typeof row.slug !== 'string' ||
+    typeof row?.id !== 'string' ||
+    typeof row?.slug !== 'string' ||
     !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(row.slug)
   ) {
     throw new Error('NOT_FOUND');
   }
-  return { actorUserId, merchantId: row.id, merchantSlug: row.slug };
+  return {
+    actorUserId,
+    merchantId: row.id,
+    merchantSlug: row.slug,
+    edgeEnabled: row.custom_storefront_edge_enabled === true,
+  };
+}
+
+function parseJsonSafe(
+  bytes: Uint8Array | null
+): Record<string, unknown> | null {
+  if (!bytes) return null;
+  try {
+    return JSON.parse(new TextDecoder().decode(bytes)) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    return null;
+  }
 }
 
 function decodeByteaColumn(raw: unknown): Uint8Array {
@@ -127,17 +142,12 @@ async function loadOwnedWorkerReleaseWithAssets(
   return { release, declaredAssets };
 }
 
-/**
- * Adapts `createWfpExperienceBroker` to `ExperienceOwnerRuntime` (`createPreviewLaunch`
- * + `createOwnerLifecycleRuntime` `edgeLifecycle` hooks for `/api/builder-experience/preview`
- * and `/api/builder-experience/approval`) under the merchant owner's normal RLS session,
- * serializing per-merchant edge transitions and fencing promotions against superseded
- * `experience_published_heads` revisions.
- */
+/** Adapts `createWfpExperienceBroker` to `ExperienceOwnerRuntime` under normal owner RLS with per-merchant serialization and published-head fencing. */
 export function createWfpOwnerLifecycleIntegration(options: {
   broker: ReturnType<typeof createWfpExperienceBroker>;
   workerArtifacts: WorkerReleaseArtifacts;
   baseCreatePreviewLaunch: ExperienceOwnerRuntime['createPreviewLaunch'];
+  getR2Object?: (key: string) => Promise<Uint8Array | null>;
 }): {
   createPreviewLaunch: ExperienceOwnerRuntime['createPreviewLaunch'];
   edgeLifecycle: OwnerEdgeLifecycleHooks;
@@ -210,12 +220,14 @@ export function createWfpOwnerLifecycleIntegration(options: {
           parsed.merchantId
         );
         await runSerializedForMerchant(owner.merchantId, async () => {
-          const isCurrentHead = await isCurrentPublishedBuildHead(
-            client,
-            owner.merchantId,
-            parsed.buildId
-          );
-          if (!isCurrentHead) return;
+          if (
+            !(await isCurrentPublishedBuildHead(
+              client,
+              owner.merchantId,
+              parsed.buildId
+            ))
+          )
+            return;
           const { release, declaredAssets } =
             await loadOwnedWorkerReleaseWithAssets(
               client,
@@ -223,6 +235,22 @@ export function createWfpOwnerLifecycleIntegration(options: {
               owner.merchantId,
               parsed.buildId
             );
+          if (
+            binding.status === 'live' &&
+            owner.edgeEnabled &&
+            options.getR2Object
+          ) {
+            const cur = parseJsonSafe(
+              await options.getR2Object(
+                `routing/slugs/${owner.merchantSlug}.json`
+              )
+            );
+            if (
+              cur?.merchantId === owner.merchantId &&
+              cur?.buildDigest === release.buildDigest
+            )
+              return;
+          }
           await options.broker.promoteConfirmedRelease({
             action: parsed.action,
             actorUserId: owner.actorUserId,
@@ -235,15 +263,26 @@ export function createWfpOwnerLifecycleIntegration(options: {
         });
       },
       async onConfirmedModeExit(client, binding) {
-        const rawMerchantId =
-          typeof binding.merchantId === 'string'
-            ? binding.merchantId
-            : undefined;
         const owner = await resolveAuthenticatedOwnerMerchant(
           client,
-          rawMerchantId
+          typeof binding.merchantId === 'string'
+            ? binding.merchantId
+            : undefined
         );
         await runSerializedForMerchant(owner.merchantId, async () => {
+          if (
+            binding.status === 'legacy' &&
+            !owner.edgeEnabled &&
+            options.getR2Object
+          ) {
+            const [slugObj, routeRecon] = await Promise.all([
+              options.getR2Object(`routing/slugs/${owner.merchantSlug}.json`),
+              options.getR2Object(
+                `reconciliation/unpublish-routes/${owner.merchantId.toLowerCase()}/${owner.merchantSlug}.json`
+              ),
+            ]);
+            if (!slugObj && !routeRecon) return;
+          }
           await options.broker.unpublishProductionRelease({
             actorUserId: owner.actorUserId,
             merchantId: owner.merchantId,

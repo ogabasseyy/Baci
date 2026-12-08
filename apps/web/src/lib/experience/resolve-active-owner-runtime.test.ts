@@ -77,6 +77,7 @@ describe('resolveActiveExperienceOwnerRuntime via preview & approval routes', ()
     const seenBearerTokens: string[] = [];
     let edgeEnabled = false;
     let merchantIsPublished = false;
+    let failNextProdUpload = false;
 
     fetchSpy = vi
       .spyOn(globalThis, 'fetch')
@@ -110,6 +111,10 @@ describe('resolveActiveExperienceOwnerRuntime via preview & approval routes', ()
           }
         }
         if (url.includes('/workers/dispatch/namespaces/')) {
+          if (failNextProdUpload && url.includes('baci-storefront-prod')) {
+            failNextProdUpload = false;
+            return new Response('cf transient 503', { status: 503 });
+          }
           cfUploads.push(`${method} ${new URL(url).pathname}`);
           seenBearerTokens.push(headers.get('authorization') ?? '');
           return Response.json({ success: true, result: {} });
@@ -219,8 +224,14 @@ describe('resolveActiveExperienceOwnerRuntime via preview & approval routes', ()
         load: async () => ({ status: 'confirmation-required' }),
         confirm: async () => ({ version: 1 }),
         loadLifecycle: async () => lifecycleLoadRow,
-        confirmPublication: async () => ({ status: 'live' }),
-        confirmModeExit: async () => ({ status: 'legacy' }),
+        confirmPublication: async () => {
+          lifecycleLoadRow = { ...lifecycleLoadRow, status: 'live' };
+          return { status: 'live' };
+        },
+        confirmModeExit: async () => {
+          lifecycleLoadRow = { ...lifecycleLoadRow, status: 'legacy' };
+          return { status: 'legacy' };
+        },
       },
     });
 
@@ -244,9 +255,24 @@ describe('resolveActiveExperienceOwnerRuntime via preview & approval routes', ()
       ) as { requirePublishedState?: unknown };
       expect(prevDescriptor.requirePublishedState).toBe(false);
 
-      // Rotating CF_WFP_PROD_TOKEN without changing account/access-key IDs invalidates cached runtime wrapper immediately
+      // Rotating CF_WFP_PROD_TOKEN without changing account/access-key IDs invalidates cached runtime wrapper immediately,
+      // and a transient edge-promotion failure after SQL commits to `live` recovers cleanly on retry without duplicating on subsequent replay
       merchantIsPublished = true;
       process.env.CF_WFP_PROD_TOKEN = 'rotated-prod-tok';
+      failNextProdUpload = true;
+
+      const failedPubRes = await approvalPost(
+        new NextRequest('http://localhost/api/builder-experience/approval', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'confirm-publication',
+            approvalId: APPROVAL_ID,
+          }),
+        })
+      );
+      expect(failedPubRes.status).not.toBe(200);
+      expect(lifecycleLoadRow.status).toBe('live');
+      expect(edgeEnabled).toBe(false);
 
       const pubRes = await approvalPost(
         new NextRequest('http://localhost/api/builder-experience/approval', {
@@ -260,6 +286,18 @@ describe('resolveActiveExperienceOwnerRuntime via preview & approval routes', ()
       expect(pubRes.status).toBe(200);
       expect(r2Objects.has('routing/slugs/orbit-gadgets.json')).toBe(true);
       expect(edgeEnabled).toBe(true);
+
+      // Replay after convergence (`prior.status === 'live'`) short-circuits without re-uploading to Cloudflare
+      const replayPubRes = await approvalPost(
+        new NextRequest('http://localhost/api/builder-experience/approval', {
+          method: 'POST',
+          body: JSON.stringify({
+            action: 'confirm-publication',
+            approvalId: APPROVAL_ID,
+          }),
+        })
+      );
+      expect(replayPubRes.status).toBe(200);
       expect(seenBearerTokens).toEqual([
         'Bearer preview-tok',
         'Bearer rotated-prod-tok',

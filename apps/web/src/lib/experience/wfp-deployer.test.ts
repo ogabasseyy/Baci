@@ -178,9 +178,9 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     );
     expect(
       uploadedAssets.some((k) =>
-        k.startsWith(`releases/${MERCHANT_ID}/bundles/client.`)
+        k.startsWith(`releases/${MERCHANT_ID}/bundles/`)
       )
-    ).toBe(true);
+    ).toBe(false);
     expect(auditRows).toHaveLength(1);
     expect(auditRows[0]?.broker_token_param).toBe('b'.repeat(32));
     expect(auditRows[0]?.changes).not.toHaveProperty('brokerToken');

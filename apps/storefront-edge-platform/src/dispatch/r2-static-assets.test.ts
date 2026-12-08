@@ -52,7 +52,8 @@ describe('r2-static-assets', () => {
           };
         }
         if (
-          key === `releases/${TENANT.merchantId}/bundles/client.001122334455.js`
+          key ===
+          `releases/${TENANT.merchantId}/${'b'.repeat(64)}/assets/client.001122334455.js`
         ) {
           return {
             body: 'console.log("prior-release-bundle")',
@@ -146,10 +147,10 @@ describe('r2-static-assets', () => {
         )
       ).status
     ).toBe(404);
-    // Content-hashed client.<12hex>.js from an in-flight prior release resolves via tenant bundles/ index across promotions
+    // Content-hashed client.<12hex>.js from an in-flight prior release resolves ONLY when listed as previousBuildDigest, and returns 404 once rolled back or superseded
     const priorBundle = await serveR2StaticAsset(
       bucket,
-      TENANT,
+      { ...TENANT, previousBuildDigest: 'b'.repeat(64) },
       'client.001122334455.js',
       undefined,
       'GET',
@@ -159,6 +160,15 @@ describe('r2-static-assets', () => {
     expect(priorBundle.headers.get('cache-control')).toBe(
       'public, max-age=31536000, immutable'
     );
+    const rolledBackBundle = await serveR2StaticAsset(
+      bucket,
+      TENANT,
+      'client.001122334455.js',
+      undefined,
+      'GET',
+      false
+    );
+    expect(rolledBackBundle.status).toBe(404);
 
     // Mismatched expectedSlug, preview build-digest mismatch, and missing object all fail closed with 404
     expect(

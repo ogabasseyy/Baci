@@ -149,8 +149,12 @@ export function applyGovernedOriginResponseHeaders(
     cspAllowlist?: EdgeCspAllowlist;
     verifiedInlineHashes?: readonly string[];
     isPreview: boolean;
+    preserveTrustedCacheControl?: boolean;
   }
 ): Response {
+  const allowUpstreamCache =
+    options.preserveTrustedCacheControl === true &&
+    !originResponse.headers.has('set-cookie');
   const preservedSetCookies = options.isPreview
     ? []
     : extractAllowedOriginSetCookies(
@@ -174,7 +178,7 @@ export function applyGovernedOriginResponseHeaders(
       applyGovernedWorkerResponseHeaders(originResponse, {
         cspHeader: options.cspHeader,
         isPreview: options.isPreview,
-        preserveTrustedCacheControl: true,
+        preserveTrustedCacheControl: allowUpstreamCache,
       })
     );
   }
@@ -261,7 +265,7 @@ export function applyGovernedOriginResponseHeaders(
     applyGovernedWorkerResponseHeaders(originResponse, {
       cspHeader: governedHtmlCsp,
       isPreview: options.isPreview,
-      preserveTrustedCacheControl: true,
+      preserveTrustedCacheControl: allowUpstreamCache,
     })
   );
 }

@@ -197,8 +197,11 @@ export async function serveR2StaticAsset(
     ? `releases/${tenant.merchantId}/previews/${digest}/assets/${relPath}`
     : `releases/${tenant.merchantId}/${digest}/assets/${relPath}`;
   const bundleFallbackKey =
-    !isPreview && explicitDigest === undefined && isHashedBundle
-      ? `releases/${tenant.merchantId}/bundles/${relPath}`
+    !isPreview &&
+    explicitDigest === undefined &&
+    isHashedBundle &&
+    tenant.previousBuildDigest
+      ? `releases/${tenant.merchantId}/${tenant.previousBuildDigest}/assets/${relPath}`
       : null;
   const makeAssetHeaders = (
     meta?: AssetHttpMetadata,

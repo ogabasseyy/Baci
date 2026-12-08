@@ -101,6 +101,7 @@ export function resolveActiveExperienceOwnerRuntime(options?: {
       broker,
       workerArtifacts,
       baseCreatePreviewLaunch: base.createPreviewLaunch,
+      getR2Object: storage.getR2Object,
     });
     const baseApproval = base.approval;
     const readLifecycle = baseApproval?.loadLifecycle ?? loadLifecycleApproval;
@@ -124,10 +125,7 @@ export function resolveActiveExperienceOwnerRuntime(options?: {
                         approvalId
                       );
                       const finalRec = asRecord(receipt);
-                      if (
-                        finalRec.status === 'live' &&
-                        prior.status !== 'live'
-                      ) {
+                      if (finalRec.status === 'live') {
                         await wfp.edgeLifecycle.onConfirmedPublication(
                           client,
                           prior,
@@ -148,10 +146,7 @@ export function resolveActiveExperienceOwnerRuntime(options?: {
                         client,
                         approvalId
                       );
-                      if (
-                        prior.effect !== 'draft-only' &&
-                        prior.status !== 'legacy'
-                      ) {
+                      if (prior.effect !== 'draft-only') {
                         await wfp.edgeLifecycle.onConfirmedModeExit(
                           client,
                           prior,

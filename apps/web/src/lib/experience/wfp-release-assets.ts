@@ -154,12 +154,6 @@ export async function stageWfpReleaseAssetsToR2(options: {
   const r2Jobs: [string, Uint8Array, string][] = [
     [`${base}/${clientRel}`, clientBytes, jsType],
     [`${base}/${cssRel}`, cssBytes, cssType],
-    ...(environment === 'production'
-      ? ([
-          [`releases/${merchantId}/bundles/${clientRel}`, clientBytes, jsType],
-          [`releases/${merchantId}/bundles/${cssRel}`, cssBytes, cssType],
-        ] as [string, Uint8Array, string][])
-      : []),
     ...validatedDeclaredAssets.map((item): [string, Uint8Array, string] => [
       `${base}/declared/${item.assetId}`,
       item.bytes,

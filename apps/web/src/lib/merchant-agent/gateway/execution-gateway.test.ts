@@ -464,7 +464,10 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       .mockResolvedValueOnce({ data: { reconciled: true }, error: null })
       .mockResolvedValueOnce({ data: { finalized: true }, error: null });
 
-    const res = await executeCapability(makeCtx(rpcByok), {
+    const res = await executeCapability<{
+      approvalId: string;
+      customerEmail: string;
+    }>(makeCtx(rpcByok), {
       capabilityId: 'proposePaymentReminder',
       surface: 'external_mcp',
       scopedOAuthVerified: true,
@@ -473,7 +476,15 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       approvedCapabilityVersion: 1,
       expectedArgsHash: 'h-byok',
       resolveActualCostMicros: () => 1_000,
-      outboxEvent: REMINDER_OUTBOX,
+      outboxEvent: {
+        eventType: 'merchant_agent.approval.proposed',
+        aggregateType: 'order',
+        resolveAggregateId: (r) => r.approvalId,
+        resolvePayload: (r) => ({
+          approvalId: r.approvalId,
+          customerEmail: r.customerEmail,
+        }),
+      },
       execute: async (_desc, execCtx) => {
         expect(execCtx.claimedApproval?.args).toEqual({ orderId: 'ord-byok' });
         return { approvalId: 'ap-byok', customerEmail: 'ada@example.com' };
@@ -498,7 +509,124 @@ describe('executeCapability (Universal Execution Gateway)', () => {
         p_outcome: 'consumed',
         p_outbox: expect.objectContaining({
           event_type: 'merchant_agent.approval.proposed',
+          payload: { approvalId: 'ap-byok', customerEmail: '[REDACTED]' },
         }),
+      })
+    );
+  });
+
+  it('guards throwing resolveActualCostMicros and enforces claimed execution lease deadlines via delivery_uncertain', async () => {
+    // 1. Throwing resolveActualCostMicros post-commit
+    const rpcCostThrow = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-cost-throw',
+          lease_token: 'lease-cost-throw',
+          capability_version: 1,
+          args_json: {},
+          args_hash: 'h-ct',
+          expected_state_json: {},
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          allowed: true,
+          reservation_id: 'res-ct',
+          billing_policy: 'baci_funded',
+          reserved_micros: 1000,
+          remaining_micros: 4_999_000,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { reconciled: true }, error: null })
+      .mockResolvedValueOnce({ data: { finalized: true }, error: null });
+
+    const costRes = await executeCapability(makeCtx(rpcCostThrow), {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      approvalId: 'ap-cost-throw',
+      approvedCapabilityVersion: 1,
+      resolveActualCostMicros: () => {
+        throw new Error('cost_resolver_boom');
+      },
+      outboxEvent: REMINDER_OUTBOX,
+      execute: async () => ({ approvalId: 'ap-cost-throw' }),
+    });
+    expect(costRes).toMatchObject({
+      ok: false,
+      code: 'POST_COMMIT_FINALIZATION_FAILED',
+    });
+    expect(rpcCostThrow).toHaveBeenNthCalledWith(
+      3,
+      'reconcile_merchant_agent_spend',
+      expect.objectContaining({ p_actual_micros: 1000 })
+    );
+    expect(rpcCostThrow).toHaveBeenNthCalledWith(
+      4,
+      'finalize_merchant_agent_approval_for_gateway',
+      expect.objectContaining({
+        p_outcome: 'delivery_uncertain',
+        p_lease_token: 'lease-cost-throw',
+      })
+    );
+
+    // 2. Claimed handler exceeding lease deadline aborts signal and marks delivery_uncertain
+    const rpcTimeout = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-timeout',
+          lease_token: 'lease-timeout',
+          capability_version: 1,
+          args_json: {},
+          args_hash: 'h-to',
+          expected_state_json: {},
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          allowed: true,
+          reservation_id: 'res-to',
+          billing_policy: 'baci_funded',
+          reserved_micros: 1000,
+          remaining_micros: 4_999_000,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { finalized: true }, error: null })
+      .mockResolvedValueOnce({ data: { reconciled: true }, error: null });
+
+    let capturedSignal: AbortSignal | undefined;
+    const timeoutRes = await executeCapability(makeCtx(rpcTimeout), {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      approvalId: 'ap-timeout',
+      approvedCapabilityVersion: 1,
+      executionDeadlineMs: 15,
+      outboxEvent: REMINDER_OUTBOX,
+      execute: async (_desc, execCtx) => {
+        capturedSignal = execCtx.signal;
+        return await new Promise((resolve) =>
+          setTimeout(() => resolve({ approvalId: 'ap-timeout' }), 200)
+        );
+      },
+    });
+    expect(timeoutRes).toMatchObject({
+      ok: false,
+      code: 'EXECUTION_DEADLINE_EXCEEDED',
+    });
+    expect(capturedSignal?.aborted).toBe(true);
+    expect(rpcTimeout).toHaveBeenNthCalledWith(
+      3,
+      'finalize_merchant_agent_approval_for_gateway',
+      expect.objectContaining({
+        p_outcome: 'delivery_uncertain',
+        p_lease_token: 'lease-timeout',
       })
     );
   });

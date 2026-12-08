@@ -3,30 +3,38 @@ import type { DataExposurePolicy } from '@baci/shared/contracts';
 const MAX_TRAVERSAL_DEPTH = 8;
 
 const SENSITIVE_KEY_SUBSTRINGS: readonly string[] = [
-  'email',
+  'mail',
   'phone',
   'mobile',
   'msisdn',
   'whatsapp',
-  'address',
+  'addr',
   'street',
   'customername',
   'recipientname',
   'buyername',
   'contactname',
+  'givenname',
+  'familyname',
+  'legalname',
+  'displayname',
+  'holdername',
   'fullname',
   'firstname',
   'lastname',
+  'middlename',
+  'nickname',
   'surname',
   'username',
   'bankaccount',
   'accountnumber',
+  'acct',
   'cardnumber',
   'creditcard',
   'iban',
   'routingnumber',
   'passport',
-  'dateofbirth',
+  'birth',
   'dob',
   'nationalid',
   'bvn',
@@ -39,6 +47,25 @@ const SENSITIVE_KEY_SUBSTRINGS: readonly string[] = [
   'password',
   'token',
 ];
+
+const SAFE_NON_PERSON_NAME_KEYS = new Set([
+  'productname',
+  'businessname',
+  'storename',
+  'merchantname',
+  'brandname',
+  'categoryname',
+  'branchname',
+  'itemname',
+  'planname',
+  'filename',
+  'hostname',
+  'domainname',
+  'eventname',
+  'capabilityname',
+  'toolname',
+  'bankname',
+]);
 
 const SENSITIVE_EXACT_KEYS = new Set(['tel', 'cell', 'fax', 'handle']);
 
@@ -81,6 +108,13 @@ function isSensitiveKey(key: string, inPersonContext: boolean): boolean {
   const normalized = normalizeKey(key);
   if (SENSITIVE_EXACT_KEYS.has(normalized)) return true;
   if (inPersonContext && PERSON_CHILD_SENSITIVE_KEYS.has(normalized)) {
+    return true;
+  }
+  if (
+    normalized.endsWith('name') &&
+    normalized !== 'name' &&
+    !SAFE_NON_PERSON_NAME_KEYS.has(normalized)
+  ) {
     return true;
   }
   return SENSITIVE_KEY_SUBSTRINGS.some((sub) => normalized.includes(sub));

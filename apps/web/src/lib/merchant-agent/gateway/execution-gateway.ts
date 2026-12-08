@@ -1,21 +1,20 @@
-import type { DomainOutboxEvent } from '@baci/shared/contracts';
 import { z } from 'zod';
 import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import {
   type ClaimedGatewayApproval,
   claimGatewayApproval,
-  finalizeGatewayApproval,
+  ExecutionDeadlineError,
+  finalizeApprovalWithWarning,
+  MAX_CLAIMED_EXECUTION_DEADLINE_MS,
+  runWithLeaseDeadline,
 } from './approval-claim';
 import { getCapabilityDescriptor } from './capability-registry';
 import type {
   GatewayExecutionRequest,
   GatewayExecutionResult,
 } from './execution-gateway-types';
-import {
-  buildValidatedOutboxPayload,
-  emitMerchantAgentOutboxEvent,
-} from './outbox-emitter';
+import { finalizePostCommitOutboxAndApproval } from './outbox-emitter';
 import { applyOutputExposurePolicy } from './output-policy-filter';
 import { evaluateCapabilityPolicy } from './policy-evaluator';
 import {
@@ -30,27 +29,6 @@ export type {
 } from './execution-gateway-types';
 
 const uuidSchema = z.string().uuid();
-
-async function finalizeApprovalWithWarning(
-  ctx: MerchantAgentAuthContext,
-  approval: ClaimedGatewayApproval | undefined,
-  outcome: 'pending' | 'failed' | 'delivery_uncertain'
-): Promise<void> {
-  if (!approval) return;
-  const ok = await finalizeGatewayApproval(
-    ctx,
-    approval.approvalId,
-    approval.leaseToken,
-    outcome
-  );
-  if (!ok) {
-    logger.warn({
-      message: `Failed to mark claimed approval as ${outcome}`,
-      merchantId: ctx.merchantId,
-      approvalId: approval.approvalId,
-    });
-  }
-}
 
 /** Universal Capability Execution Gateway (post-commit outbox + atomic approval finalization). */
 export async function executeCapability<TResult>(
@@ -162,11 +140,42 @@ export async function executeCapability<TResult>(
 
   let data: TResult;
   try {
-    data = await request.execute(descriptor, {
-      claimedApproval,
-      outputPolicy: decision.policy.outputPolicy,
-    });
+    if (claimedApproval) {
+      const deadlineMs =
+        request.executionDeadlineMs ?? MAX_CLAIMED_EXECUTION_DEADLINE_MS;
+      data = await runWithLeaseDeadline(deadlineMs, (signal) =>
+        request.execute(descriptor, {
+          claimedApproval,
+          outputPolicy: decision.policy.outputPolicy,
+          signal,
+        })
+      );
+    } else {
+      data = await request.execute(descriptor, {
+        outputPolicy: decision.policy.outputPolicy,
+      });
+    }
   } catch (err) {
+    if (err instanceof ExecutionDeadlineError) {
+      // Mark delivery_uncertain before the 5-min SQL lease expires so retries cannot duplicate.
+      await finalizeApprovalWithWarning(
+        ctx,
+        claimedApproval,
+        'delivery_uncertain'
+      );
+      if (reservationId !== 'zero-cost') {
+        await reconcileMerchantAgentSpend(ctx, {
+          reservationId,
+          actualCostMicros: reservedMicros,
+        });
+      }
+      return {
+        ok: false,
+        code: 'EXECUTION_DEADLINE_EXCEEDED',
+        message:
+          'Execution exceeded the approval lease deadline; marked delivery_uncertain to prevent duplicate retries.',
+      };
+    }
     await finalizeApprovalWithWarning(ctx, claimedApproval, 'failed');
     if (reservationId !== 'zero-cost') {
       const released = await reconcileMerchantAgentSpend(ctx, {
@@ -188,16 +197,28 @@ export async function executeCapability<TResult>(
 
   let spendReconciled = true;
   if (reservationId !== 'zero-cost') {
-    const rawActual = request.resolveActualCostMicros
-      ? request.resolveActualCostMicros(data)
-      : reservedMicros;
+    let rawActual = reservedMicros;
+    let costResolverFailed = false;
+    if (request.resolveActualCostMicros) {
+      try {
+        rawActual = request.resolveActualCostMicros(data);
+      } catch (err) {
+        costResolverFailed = true;
+        logger.error({
+          message: 'Post-commit resolveActualCostMicros threw',
+          merchantId: ctx.merchantId,
+          capabilityId: descriptor.id,
+          reason: err instanceof Error ? err.message : 'cost_resolver_threw',
+        });
+      }
+    }
     const boundedActual = Math.min(
       reservedMicros,
       Math.max(0, Math.trunc(Number.isFinite(rawActual) ? rawActual : 0))
     );
     spendReconciled = await reconcileMerchantAgentSpend(ctx, {
       reservationId,
-      actualCostMicros: boundedActual,
+      actualCostMicros: costResolverFailed ? reservedMicros : boundedActual,
     });
     if (!spendReconciled) {
       logger.warn({
@@ -207,28 +228,7 @@ export async function executeCapability<TResult>(
         reservationId,
       });
     }
-  }
-
-  let outboxPayload: DomainOutboxEvent | undefined;
-  if (request.outboxEvent) {
-    const built = buildValidatedOutboxPayload({
-      eventType: request.outboxEvent.eventType,
-      aggregateType: request.outboxEvent.aggregateType,
-      resolveAggregateId: request.outboxEvent.resolveAggregateId,
-      resolvePayload: request.outboxEvent.resolvePayload,
-      capabilityId: descriptor.id,
-      capabilityVersion: descriptor.version,
-      surface: request.surface,
-      branchId: request.branchId,
-      result: data,
-    });
-    if (!built.ok) {
-      logger.error({
-        message: 'Post-commit outbox payload construction/validation failed',
-        merchantId: ctx.merchantId,
-        capabilityId: descriptor.id,
-        reason: built.reason,
-      });
+    if (costResolverFailed) {
       await finalizeApprovalWithWarning(
         ctx,
         claimedApproval,
@@ -238,54 +238,28 @@ export async function executeCapability<TResult>(
         ok: false,
         code: 'POST_COMMIT_FINALIZATION_FAILED',
         message:
-          'Execution completed but outbox payload construction failed. Verify state before retrying.',
+          'Execution completed but cost reconciliation resolver threw. Verify state before retrying.',
       };
     }
-    outboxPayload = built.payload;
   }
 
-  let outboxEmitted = false;
-  if (claimedApproval) {
-    const finalized = await finalizeGatewayApproval(
-      ctx,
-      claimedApproval.approvalId,
-      claimedApproval.leaseToken,
-      'consumed',
-      outboxPayload
-    );
-    if (!finalized) {
-      logger.error({
-        message: 'Atomic approval consumption + outbox emission failed',
-        merchantId: ctx.merchantId,
-        capabilityId: descriptor.id,
-        approvalId: claimedApproval.approvalId,
-      });
-      return {
-        ok: false,
-        code: 'POST_COMMIT_FINALIZATION_FAILED',
-        message:
-          'Execution completed but atomic approval/outbox finalization failed. Verify state before retrying.',
-      };
-    }
-    outboxEmitted = Boolean(outboxPayload);
-  } else if (outboxPayload) {
-    const outboxResult = await emitMerchantAgentOutboxEvent(ctx, outboxPayload);
-    if (!outboxResult.emitted) {
-      logger.error({
-        message: 'Post-commit merchant agent domain outbox emission failed',
-        merchantId: ctx.merchantId,
-        capabilityId: descriptor.id,
-        eventType: outboxPayload.eventType,
-        error: outboxResult.error,
-      });
-      return {
-        ok: false,
-        code: 'POST_COMMIT_FINALIZATION_FAILED',
-        message:
-          'Execution completed but domain outbox event emission failed. Verify state before retrying.',
-      };
-    }
-    outboxEmitted = true;
+  const postCommit = await finalizePostCommitOutboxAndApproval({
+    ctx,
+    claimedApproval,
+    capabilityId: descriptor.id,
+    capabilityVersion: descriptor.version,
+    surface: request.surface,
+    outputPolicy: decision.policy.outputPolicy,
+    branchId: request.branchId,
+    outboxEvent: request.outboxEvent,
+    result: data,
+  });
+  if (!postCommit.ok) {
+    return {
+      ok: false,
+      code: 'POST_COMMIT_FINALIZATION_FAILED',
+      message: postCommit.message,
+    };
   }
 
   return {
@@ -294,7 +268,7 @@ export async function executeCapability<TResult>(
     capabilityVersion: descriptor.version,
     outputPolicy: decision.policy.outputPolicy,
     spendReconciled,
-    outboxEmitted,
+    outboxEmitted: postCommit.outboxEmitted,
     data: applyOutputExposurePolicy(data, decision.policy.outputPolicy),
   };
 }

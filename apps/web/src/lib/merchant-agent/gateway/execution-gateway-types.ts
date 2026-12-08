@@ -8,6 +8,8 @@ import type { ClaimedGatewayApproval } from './approval-claim';
 export interface GatewayExecutionContext {
   claimedApproval?: ClaimedGatewayApproval;
   outputPolicy: DataExposurePolicy;
+  /** Aborted before the 5-minute SQL approval lease expires. */
+  signal?: AbortSignal;
 }
 
 export interface GatewayExecutionRequest<TResult> {
@@ -25,6 +27,8 @@ export interface GatewayExecutionRequest<TResult> {
   idempotencyKey?: string;
   /** True only when the server verified a healthy merchant BYOK key. */
   byokVerified?: boolean;
+  /** Optional execution deadline (ms); capped at 240_000ms for claimed approvals (< 5-min SQL lease). */
+  executionDeadlineMs?: number;
   onSideEffectStarted?: () => void;
   /** Optional actual metered cost resolver (clamped to [0, reservedMicros]). */
   resolveActualCostMicros?: (result: TResult) => number;
@@ -75,6 +79,7 @@ export type GatewayExecutionResult<TResult> =
         | 'IDEMPOTENT_REPLAY_ALREADY_EXECUTED'
         | 'IDEMPOTENT_REPLAY_IN_PROGRESS'
         | 'SPEND_CHECK_UNAVAILABLE'
+        | 'EXECUTION_DEADLINE_EXCEEDED'
         | 'POST_COMMIT_FINALIZATION_FAILED';
       message: string;
       deepLinkPath?: string;

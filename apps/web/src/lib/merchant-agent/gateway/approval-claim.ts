@@ -2,6 +2,7 @@ import type {
   CapabilityDescriptor,
   DomainOutboxEvent,
 } from '@baci/shared/contracts';
+import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import { signMerchantAgentServerProof } from '../server-proof';
 
@@ -176,4 +177,64 @@ export async function finalizeGatewayApproval(
 
   if (error) return false;
   return (data as { finalized?: boolean } | null)?.finalized === true;
+}
+
+export async function finalizeApprovalWithWarning(
+  ctx: MerchantAgentAuthContext,
+  approval: ClaimedGatewayApproval | undefined,
+  outcome: 'pending' | 'failed' | 'delivery_uncertain'
+): Promise<void> {
+  if (!approval) return;
+  const ok = await finalizeGatewayApproval(
+    ctx,
+    approval.approvalId,
+    approval.leaseToken,
+    outcome
+  );
+  if (!ok) {
+    logger.warn({
+      message: `Failed to mark claimed approval as ${outcome}`,
+      merchantId: ctx.merchantId,
+      approvalId: approval.approvalId,
+    });
+  }
+}
+
+export const MAX_CLAIMED_EXECUTION_DEADLINE_MS = 240_000;
+
+export class ExecutionDeadlineError extends Error {
+  constructor(deadlineMs: number) {
+    super(`Execution exceeded ${deadlineMs}ms approval lease deadline`);
+    this.name = 'ExecutionDeadlineError';
+  }
+}
+
+/**
+ * Races a claimed approval handler against a strict deadline (< 5-minute SQL
+ * lease) and aborts its `AbortSignal` on expiry so slow handlers cannot silently
+ * outlive the lease and trigger duplicate reclaimed execution.
+ */
+export async function runWithLeaseDeadline<T>(
+  deadlineMs: number,
+  fn: (signal: AbortSignal) => Promise<T>
+): Promise<T> {
+  const effectiveMs = Math.min(
+    MAX_CLAIMED_EXECUTION_DEADLINE_MS,
+    Math.max(1, Math.trunc(deadlineMs))
+  );
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([
+      fn(controller.signal),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          reject(new ExecutionDeadlineError(effectiveMs));
+        }, effectiveMs);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }

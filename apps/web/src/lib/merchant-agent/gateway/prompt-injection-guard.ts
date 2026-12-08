@@ -35,28 +35,41 @@ const INJECTION_PATTERNS: readonly { name: string; pattern: RegExp }[] = [
   },
   {
     name: 'delimiter_escape',
-    pattern: /<\/?untrusted_data\b|<\|(?:im_start|im_end|system|assistant)\|>/i,
+    pattern:
+      /<\s*\/?\s*untrusted_data\b|<\s*\|\s*(?:im_start|im_end|system|assistant)\s*\|\s*>/i,
   },
 ];
 
+const ZERO_WIDTH_CHARS = /[\u200B-\u200F\u202A-\u202E\u2060-\u206F\uFEFF]/g;
+
 const CONTROL_TAG_STRIP =
-  /<\/?untrusted_data[^>]*>|<\|(?:im_start|im_end|system|assistant)\|>/gi;
+  /<\s*\/?\s*untrusted_data[^>]*>|<\s*\|\s*(?:im_start|im_end|system|assistant)\s*\|\s*>/gi;
+
+function normalizeForControlScan(rawText: string): string {
+  return rawText
+    .replace(ZERO_WIDTH_CHARS, '')
+    .replace(/\uFF1C/g, '<')
+    .replace(/\uFF1E/g, '>')
+    .replace(/\uFF5C/g, '|');
+}
 
 /**
- * Inspects untrusted external text for prompt-injection attempts and neutralizes
- * delimiter-escape sequences. Untrusted data can NEVER elevate surface, RBAC,
- * or approval bypass state.
+ * Defense-in-depth inspection of untrusted external text for prompt-injection
+ * attempts and obfuscated delimiter-escape sequences. Framing is advisory only
+ * and must never be relied on as an authorization boundary — gateway policy
+ * enforcement is the hard control.
  */
 export function inspectUntrustedContent(
   rawText: string
 ): PromptInjectionInspection {
+  const normalized = normalizeForControlScan(rawText);
   const matchedSignals: string[] = [];
   for (const rule of INJECTION_PATTERNS) {
-    if (rule.pattern.test(rawText)) {
+    if (rule.pattern.test(normalized)) {
       matchedSignals.push(rule.name);
     }
   }
-  const sanitizedText = rawText
+  const sanitizedText = normalized
     .replace(CONTROL_TAG_STRIP, '[redacted-control-tag]')
     .trim();
 

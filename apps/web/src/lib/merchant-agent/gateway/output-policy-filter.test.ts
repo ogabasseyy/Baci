@@ -18,6 +18,15 @@ describe('applyOutputExposurePolicy', () => {
     deliveryNote:
       'Call +234 809 555 1234 or email ada.obi@store.ng on arrival.',
     shippingAddress: { street: '12 Allen Ave', city: 'Lagos' },
+    addr: '12 Allen Ave, Ikeja',
+    mailingAddr: 'PO Box 42, Lagos',
+    givenName: 'Ada',
+    familyName: 'Obi',
+    legalName: 'Adaeze Obi',
+    birthDate: '1992-04-15',
+    acctNumber: '0123456789',
+    mail: 'ada.short@example.com',
+    productName: 'iPhone 16 Pro',
     recipientName: 'Chidi Eze',
     buyerName: 'Tunde Balogun',
     msisdn: '+2348023456789',
@@ -51,6 +60,15 @@ describe('applyOutputExposurePolicy', () => {
     expect(redacted.dateOfBirth).toBe('[REDACTED]');
     expect(redacted.nationalId).toBe('[REDACTED]');
     expect(redacted.shippingAddress).toBe('[REDACTED]');
+    expect(redacted.addr).toBe('[REDACTED]');
+    expect(redacted.mailingAddr).toBe('[REDACTED]');
+    expect(redacted.givenName).toBe('[REDACTED]');
+    expect(redacted.familyName).toBe('[REDACTED]');
+    expect(redacted.legalName).toBe('[REDACTED]');
+    expect(redacted.birthDate).toBe('[REDACTED]');
+    expect(redacted.acctNumber).toBe('[REDACTED]');
+    expect(redacted.mail).toBe('[REDACTED]');
+    expect(redacted.productName).toBe('iPhone 16 Pro');
     expect(redacted.recipientName).toBe('[REDACTED]');
     expect(redacted.buyerName).toBe('[REDACTED]');
     expect(redacted.msisdn).toBe('[REDACTED]');

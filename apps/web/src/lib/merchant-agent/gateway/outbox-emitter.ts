@@ -1,10 +1,18 @@
 import {
   type CapabilitySurface,
+  type DataExposurePolicy,
   type DomainOutboxEvent,
   domainOutboxEventSchema,
 } from '@baci/shared/contracts';
+import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import { signMerchantAgentServerProof } from '../server-proof';
+import {
+  type ClaimedGatewayApproval,
+  finalizeApprovalWithWarning,
+  finalizeGatewayApproval,
+} from './approval-claim';
+import { applyOutputExposurePolicy } from './output-policy-filter';
 
 export interface OutboxEmitResult {
   emitted: boolean;
@@ -28,6 +36,7 @@ export function buildValidatedOutboxPayload<TResult>(params: {
   capabilityId: string;
   capabilityVersion: number;
   surface: CapabilitySurface;
+  outputPolicy: DataExposurePolicy;
   branchId?: string | null;
   result: TResult;
 }): OutboxBuildResult {
@@ -41,7 +50,10 @@ export function buildValidatedOutboxPayload<TResult>(params: {
       capabilityVersion: params.capabilityVersion,
       surface: params.surface,
       branchId: params.branchId ?? null,
-      payload: params.resolvePayload(params.result),
+      payload: applyOutputExposurePolicy(
+        params.resolvePayload(params.result),
+        params.outputPolicy
+      ),
     };
     const parsed = domainOutboxEventSchema.safeParse(candidate);
     if (!parsed.success) {
@@ -123,4 +135,108 @@ export async function emitMerchantAgentOutboxEvent(
     emitted: true,
     eventId: row.event_id,
   };
+}
+
+/**
+ * Builds/validates the surface-filtered outbox event and performs atomic
+ * approval consumption + outbox insertion (or standalone outbox emission).
+ */
+export async function finalizePostCommitOutboxAndApproval<TResult>(params: {
+  ctx: MerchantAgentAuthContext;
+  claimedApproval: ClaimedGatewayApproval | undefined;
+  capabilityId: string;
+  capabilityVersion: number;
+  surface: CapabilitySurface;
+  outputPolicy: DataExposurePolicy;
+  branchId?: string | null;
+  outboxEvent?: {
+    eventType: string;
+    aggregateType: string;
+    resolveAggregateId: (result: TResult) => string;
+    resolvePayload: (result: TResult) => Record<string, unknown>;
+  };
+  result: TResult;
+}): Promise<
+  { ok: true; outboxEmitted: boolean } | { ok: false; message: string }
+> {
+  const { ctx, claimedApproval, capabilityId } = params;
+  let outboxPayload: DomainOutboxEvent | undefined;
+  if (params.outboxEvent) {
+    const built = buildValidatedOutboxPayload({
+      eventType: params.outboxEvent.eventType,
+      aggregateType: params.outboxEvent.aggregateType,
+      resolveAggregateId: params.outboxEvent.resolveAggregateId,
+      resolvePayload: params.outboxEvent.resolvePayload,
+      capabilityId,
+      capabilityVersion: params.capabilityVersion,
+      surface: params.surface,
+      outputPolicy: params.outputPolicy,
+      branchId: params.branchId,
+      result: params.result,
+    });
+    if (!built.ok) {
+      logger.error({
+        message: 'Post-commit outbox payload construction/validation failed',
+        merchantId: ctx.merchantId,
+        capabilityId,
+        reason: built.reason,
+      });
+      await finalizeApprovalWithWarning(
+        ctx,
+        claimedApproval,
+        'delivery_uncertain'
+      );
+      return {
+        ok: false,
+        message:
+          'Execution completed but outbox payload construction failed. Verify state before retrying.',
+      };
+    }
+    outboxPayload = built.payload;
+  }
+
+  if (claimedApproval) {
+    const finalized = await finalizeGatewayApproval(
+      ctx,
+      claimedApproval.approvalId,
+      claimedApproval.leaseToken,
+      'consumed',
+      outboxPayload
+    );
+    if (!finalized) {
+      logger.error({
+        message: 'Atomic approval consumption + outbox emission failed',
+        merchantId: ctx.merchantId,
+        capabilityId,
+        approvalId: claimedApproval.approvalId,
+      });
+      return {
+        ok: false,
+        message:
+          'Execution completed but atomic approval/outbox finalization failed. Verify state before retrying.',
+      };
+    }
+    return { ok: true, outboxEmitted: Boolean(outboxPayload) };
+  }
+
+  if (outboxPayload) {
+    const outboxResult = await emitMerchantAgentOutboxEvent(ctx, outboxPayload);
+    if (!outboxResult.emitted) {
+      logger.error({
+        message: 'Post-commit merchant agent domain outbox emission failed',
+        merchantId: ctx.merchantId,
+        capabilityId,
+        eventType: outboxPayload.eventType,
+        error: outboxResult.error,
+      });
+      return {
+        ok: false,
+        message:
+          'Execution completed but domain outbox event emission failed. Verify state before retrying.',
+      };
+    }
+    return { ok: true, outboxEmitted: true };
+  }
+
+  return { ok: true, outboxEmitted: false };
 }

@@ -74,6 +74,10 @@ describe('runProvisionFromEnv', () => {
     expect(workflowYaml).toContain(
       'SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}'
     );
+    expect(workflowYaml).toContain(
+      'COPY _baci_broker_secret_in (token_b64, retain_previous) FROM STDIN;'
+    );
+    expect(workflowYaml).not.toContain('bootstrap-wfp-audit-secret.sql');
   });
 
   it('executes the exact deploy workflow print-canonical-supabase-url.ts command for valid and invalid URLs', () => {

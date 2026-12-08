@@ -108,17 +108,26 @@ jobs:
             echo "Missing SUPABASE_DB_URL or >=32-char WFP_BROKER_AUDIT_TOKEN in production-storefront-edge environment" >&2
             exit 1
           fi
-          umask 077
-          BROKER_SQL_FILE="${RUNNER_TEMP}/bootstrap-wfp-audit-secret.sql"
-          trap 'rm -f "${BROKER_SQL_FILE}"' EXIT
+          # Stream the broker attestation secret over psql COPY FROM STDIN (base64-encoded CopyData wire frame,
+          # never a SQL string literal and never written to disk) with session statement logging suppressed so
+          # pg_stat_statements, pg_stat_activity, and statement logs never record secret material.
           node -e '
-            const fs = require("node:fs");
             const token = process.env.WFP_BROKER_AUDIT_TOKEN || "";
             const retain = process.env.REVOKE_PREVIOUS_AUDIT_TOKEN === "true" ? "false" : "true";
-            const literal = "\x27" + token.replace(/\x27/g, "\x27\x27") + "\x27";
-            fs.writeFileSync(process.argv[1], "SELECT private.set_storefront_worker_audit_secret(" + literal + ", " + retain + ", 900);\n");
-          ' "${BROKER_SQL_FILE}"
-          psql "${SUPABASE_DB_URL}" -X -v ON_ERROR_STOP=1 -f "${BROKER_SQL_FILE}"
+            const tokenB64 = Buffer.from(token, "utf8").toString("base64");
+            process.stdout.write([
+              "BEGIN;",
+              "SET LOCAL log_statement = \x27none\x27;",
+              "SET LOCAL log_min_duration_statement = -1;",
+              "CREATE TEMP TABLE _baci_broker_secret_in (token_b64 text NOT NULL, retain_previous boolean NOT NULL) ON COMMIT DROP;",
+              "COPY _baci_broker_secret_in (token_b64, retain_previous) FROM STDIN;",
+              tokenB64 + "\t" + retain,
+              "\\.",
+              "SELECT private.set_storefront_worker_audit_secret(pg_catalog.convert_from(pg_catalog.decode(token_b64, \x27base64\x27), \x27UTF8\x27), retain_previous, 900) FROM _baci_broker_secret_in;",
+              "COMMIT;",
+              ""
+            ].join("\n"));
+          ' | psql "${SUPABASE_DB_URL}" -X -q -v ON_ERROR_STOP=1
       - name: Deploy Outbound and Dispatch Workers
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

@@ -194,6 +194,7 @@ export function applyGovernedOriginResponseHeaders(
         cspHeader: options.cspHeader,
         isPreview: options.isPreview,
         preserveTrustedCacheControl: allowUpstreamCache,
+        allowTrustedOriginHeaders: true,
       })
     );
   }
@@ -281,6 +282,7 @@ export function applyGovernedOriginResponseHeaders(
       cspHeader: governedHtmlCsp,
       isPreview: options.isPreview,
       preserveTrustedCacheControl: allowUpstreamCache,
+      allowTrustedOriginHeaders: true,
     })
   );
 }

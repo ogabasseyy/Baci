@@ -156,11 +156,15 @@ export function createStreamingInlineScriptNonceResponse(options: {
     },
   });
 
+  const outHeaders = new Headers(options.originResponse.headers);
+  outHeaders.delete('content-length');
+  outHeaders.delete('content-encoding');
+
   return {
     response: new Response(body, {
       status: options.originResponse.status,
       statusText: options.originResponse.statusText,
-      headers: options.originResponse.headers,
+      headers: outHeaders,
     }),
     nonceToken: `'nonce-${nonce}'`,
   };

@@ -332,6 +332,12 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(homeRes.status).toBe(200);
       expect(homeRes.headers.get('set-cookie')).toBeNull();
       expect(homeRes.headers.get('service-worker-allowed')).toBeNull();
+      expect(homeRes.headers.get('clear-site-data')).toBeNull();
+      expect(homeRes.headers.get('access-control-allow-origin')).toBeNull();
+      expect(
+        homeRes.headers.get('access-control-allow-credentials')
+      ).toBeNull();
+      expect(homeRes.headers.get('strict-transport-security')).toBeNull();
       expect(homeRes.headers.get('content-security-policy')).toContain(
         "default-src 'none'"
       );
@@ -609,6 +615,8 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         'https://orbit-gadgets.mybaci.store/products/fizz-huge'
       );
       expect(hugeFizzRes.status).toBe(200);
+      expect(hugeFizzRes.headers.get('content-length')).toBeNull();
+      expect(hugeFizzRes.headers.get('content-encoding')).toBeNull();
       const hugeCsp = hugeFizzRes.headers.get('content-security-policy') ?? '';
       const hugeNonceMatch = /'nonce-([A-Za-z0-9+/=]{24})'/.exec(hugeCsp);
       expect(hugeNonceMatch).not.toBeNull();

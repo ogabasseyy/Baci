@@ -71,7 +71,12 @@ describe('csp-policy and unconditional header sanitization', () => {
         headers: {
           'content-security-policy': "default-src * 'unsafe-eval'",
           'set-cookie': 'evil=1; Path=/',
+          'set-cookie2': 'evil2=1; Path=/',
           'service-worker-allowed': '/',
+          'clear-site-data': '"cookies", "storage"',
+          'access-control-allow-origin': '*',
+          'access-control-allow-credentials': 'true',
+          'strict-transport-security': 'max-age=0',
         },
       });
       const sanitized = applyGovernedWorkerResponseHeaders(workerRes, {
@@ -82,11 +87,38 @@ describe('csp-policy and unconditional header sanitization', () => {
       expect(sanitized.headers.get('content-security-policy')).toBe(
         "default-src 'none'"
       );
-      expect(sanitized.headers.get('set-cookie')).toBeNull();
-      expect(sanitized.headers.get('service-worker-allowed')).toBeNull();
+      for (const dropped of [
+        'set-cookie',
+        'set-cookie2',
+        'service-worker-allowed',
+        'clear-site-data',
+        'access-control-allow-origin',
+        'access-control-allow-credentials',
+        'strict-transport-security',
+      ]) {
+        expect(sanitized.headers.get(dropped)).toBeNull();
+      }
       expect(sanitized.headers.get('x-robots-tag')).toBe('noindex, nofollow');
       expect(sanitized.headers.get('cache-control')).toBe('private, no-store');
     }
+    const evilRedir = applyGovernedWorkerResponseHeaders(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'https://e.co' },
+      }),
+      { cspHeader: "default-src 'none'", isPreview: false }
+    );
+    expect(evilRedir.status).toBe(502);
+    expect(evilRedir.headers.get('location')).toBeNull();
+    const relRedir = applyGovernedWorkerResponseHeaders(
+      new Response(null, {
+        status: 307,
+        headers: { location: '/products/p1' },
+      }),
+      { cspHeader: "default-src 'none'", isPreview: false }
+    );
+    expect(relRedir.status).toBe(307);
+    expect(relRedir.headers.get('location')).toBe('/products/p1');
 
     // Production User Worker responses also overwrite tenant-supplied public/immutable Cache-Control
     const prodWorkerRes = applyGovernedWorkerResponseHeaders(
@@ -142,6 +174,15 @@ describe('csp-policy and unconditional header sanitization', () => {
     expect(outCsp).toContain("object-src 'none'");
     expect(outCsp).toContain("worker-src 'none'");
 
+    const baseOriginGovOpts = {
+      cspHeader: "default-src 'none'",
+      merchantSlug: 'ogabassey',
+      platformRootDomain: 'usebaci.com',
+      isolatedStoreDomain: 'mybaci.store',
+      previewDomain: 'baci-preview.com',
+      isPreview: false,
+    };
+
     // Preserves refreshed Supabase auth / draft Set-Cookie on trusted origin responses while stripping unapproved cookies
     const refreshHeaders = new Headers({
       'content-type': 'text/html; charset=utf-8',
@@ -154,14 +195,7 @@ describe('csp-policy and unconditional header sanitization', () => {
     refreshHeaders.append('set-cookie', 'tracking=blocked; Path=/');
     const refreshedHtml = applyGovernedOriginResponseHeaders(
       new Response('<!doctype html>', { status: 200, headers: refreshHeaders }),
-      {
-        cspHeader: "default-src 'none'",
-        merchantSlug: 'ogabassey',
-        platformRootDomain: 'usebaci.com',
-        isolatedStoreDomain: 'mybaci.store',
-        previewDomain: 'baci-preview.com',
-        isPreview: false,
-      }
+      baseOriginGovOpts
     );
     expect(refreshedHtml.headers.getSetCookie()).toEqual([
       'sb-proj-auth-token=refreshed; Path=/; HttpOnly; Secure',
@@ -180,14 +214,7 @@ describe('csp-policy and unconditional header sanitization', () => {
             "default-src 'self'; script-src 'self' 'unsafe-inline' https://vercel.live",
         },
       }),
-      {
-        cspHeader: "default-src 'none'",
-        merchantSlug: 'ogabassey',
-        platformRootDomain: 'usebaci.com',
-        isolatedStoreDomain: 'mybaci.store',
-        previewDomain: 'baci-preview.com',
-        isPreview: false,
-      }
+      baseOriginGovOpts
     );
     const strippedInlineCsp =
       unsafeInlineHtml.headers.get('content-security-policy') ?? '';
@@ -206,14 +233,7 @@ describe('csp-policy and unconditional header sanitization', () => {
               "default-src 'self'; script-src-elem 'self' 'nonce-elem1'",
           },
         }),
-        {
-          cspHeader: "default-src 'none'",
-          merchantSlug: 'ogabassey',
-          platformRootDomain: 'usebaci.com',
-          isolatedStoreDomain: 'mybaci.store',
-          previewDomain: 'baci-preview.com',
-          isPreview: false,
-        }
+        baseOriginGovOpts
       ).headers.get('content-security-policy') ?? '';
     expect(elemNonceCsp).toContain("script-src 'self' 'nonce-elem1'");
 
@@ -227,14 +247,7 @@ describe('csp-policy and unconditional header sanitization', () => {
             'content-security-policy': "default-src 'self' 'unsafe-inline'",
           },
         }),
-        {
-          cspHeader: "default-src 'none'",
-          merchantSlug: 'ogabassey',
-          platformRootDomain: 'usebaci.com',
-          isolatedStoreDomain: 'mybaci.store',
-          previewDomain: 'baci-preview.com',
-          isPreview: false,
-        }
+        baseOriginGovOpts
       ).headers.get('content-security-policy') ?? '';
     expect(defaultOnlyCsp).toContain("script-src 'self';");
     expect(defaultOnlyCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
@@ -254,13 +267,8 @@ describe('csp-policy and unconditional header sanitization', () => {
         }
       ),
       {
-        cspHeader: "default-src 'none'",
-        merchantSlug: 'ogabassey',
-        platformRootDomain: 'usebaci.com',
-        isolatedStoreDomain: 'mybaci.store',
-        previewDomain: 'baci-preview.com',
+        ...baseOriginGovOpts,
         verifiedInlineHashes: [sampleHash, "'unsafe-inline'"],
-        isPreview: false,
       }
     );
     const hashCsp =

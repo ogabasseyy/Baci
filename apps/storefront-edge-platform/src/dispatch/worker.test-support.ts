@@ -210,7 +210,11 @@ export async function bundleDispatchHarness(): Promise<string> {
                       });
                       return new Response(stream, {
                         status: 200,
-                        headers: { 'content-type': 'text/html; charset=utf-8' },
+                        headers: {
+                          'content-type': 'text/html; charset=utf-8',
+                          'content-length': '12345678',
+                          'content-encoding': 'identity',
+                        },
                       });
                     }
                     if (u.pathname === '/products/cached-hero') {
@@ -252,6 +256,10 @@ export async function bundleDispatchHarness(): Promise<string> {
                           'content-security-policy': "default-src * 'unsafe-eval'",
                           'set-cookie': 'leak=1',
                           'service-worker-allowed': '/',
+                          'clear-site-data': '"cookies", "storage"',
+                          'access-control-allow-origin': '*',
+                          'access-control-allow-credentials': 'true',
+                          'strict-transport-security': 'max-age=0',
                         },
                       }
                     );

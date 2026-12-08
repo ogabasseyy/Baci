@@ -43,5 +43,25 @@ describe('generic-home-metadata', () => {
     expect(metadata.twitter).toBeDefined();
     expect(metadata.twitter).not.toHaveProperty('site');
     expect(metadata.twitter).not.toHaveProperty('creator');
+    expect(metadata.icons).toBeUndefined();
+  });
+
+  it('emits only uploaded merchant favicon slots without /favicon.ico fallbacks', () => {
+    const metadata = buildGenericStorefrontHomeMetadata({
+      baseUrl: 'https://acme.example.com',
+      businessName: 'Acme Gadgets',
+      country: 'US',
+      faviconPng32Url: 'https://cdn.example.com/acme-32.png',
+      faviconAppleTouchUrl: 'https://cdn.example.com/acme-apple.png',
+      isPublished: true,
+      separator: '|',
+      socialMedia: null,
+    });
+
+    expect(metadata.icons).toEqual({
+      icon: 'https://cdn.example.com/acme-32.png',
+      shortcut: 'https://cdn.example.com/acme-32.png',
+      apple: 'https://cdn.example.com/acme-apple.png',
+    });
   });
 });

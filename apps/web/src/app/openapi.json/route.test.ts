@@ -311,4 +311,17 @@ describe('GET /openapi.json', () => {
     expect(paymentData.properties.provider.enum).toEqual(['pay_on_delivery']);
     expect(paymentData.required).toEqual(['provider']);
   });
+
+  it('advertises https server URLs on production hosts even when the internal request URL uses http', async () => {
+    const { GET } = await import('./route');
+    const response = await GET(
+      new Request('http://ogabassey.com/openapi.json', {
+        headers: { host: 'ogabassey.com' },
+      })
+    );
+    const body = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(body.servers).toEqual([{ url: 'https://ogabassey.com' }]);
+  });
 });

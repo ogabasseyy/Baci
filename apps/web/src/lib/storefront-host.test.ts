@@ -21,6 +21,32 @@ describe('storefront host helpers', () => {
     expect(buildRequestBaseUrl(request)).toBe('https://ogabassey.com');
   });
 
+  it('forces https on production hosts even when internal proxy request URLs use http, while keeping http on localhost', () => {
+    expect(
+      buildRequestBaseUrl(
+        new Request('http://ogabassey.com/openapi.json', {
+          headers: { host: 'ogabassey.com' },
+        })
+      )
+    ).toBe('https://ogabassey.com');
+
+    expect(
+      buildRequestBaseUrl(
+        new Request('http://ogabassey.localhost:3000/openapi.json', {
+          headers: { host: 'ogabassey.localhost:3000' },
+        })
+      )
+    ).toBe('http://ogabassey.localhost:3000');
+
+    expect(
+      buildRequestBaseUrl(
+        new Request('http://localhost:3000/openapi.json', {
+          headers: { host: 'localhost:3000' },
+        })
+      )
+    ).toBe('http://localhost:3000');
+  });
+
   it('strips ports from bracketed IPv6 and regular hosts', () => {
     expect(stripPort('[::1]:3000')).toBe('[::1]');
     expect(stripPort('[::1]')).toBe('[::1]');

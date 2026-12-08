@@ -344,17 +344,33 @@ BEGIN
     NULL;
   END;
 
+  -- Unknown keys via guarded RPC must fail with named invalid_storefront_brand_settings (22023).
+  BEGIN
+    PERFORM public.update_merchant_identity_settings(
+      '9b9b9b9b-0000-4000-8000-000000000001',
+      '{"storefront_brand_settings":{"assistant_name":"Bola","secret_key":"nope"}}'::jsonb,
+      v_updated_at
+    );
+    RAISE EXCEPTION 'unknown brand-settings key via RPC should have failed';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'invalid_storefront_brand_settings' THEN
+      RAISE;
+    END IF;
+  END;
+
   -- Owner A updates merchant A through the guarded settings:edit + OCC RPC.
+  -- Whitespace-padded strings must be trimmed and blank strings omitted on persist.
   v_receipt := public.update_merchant_identity_settings(
     '9b9b9b9b-0000-4000-8000-000000000001',
-    '{"storefront_brand_settings":{"seo_title_separator":"-","assistant_name":"Bola","allow_agent_discovery":false}}'::jsonb,
+    '{"storefront_brand_settings":{"seo_title_separator":"-","assistant_name":"  Bola  ","chat_greeting":"   ","allow_agent_discovery":false}}'::jsonb,
     v_updated_at
   );
 
   v_updated_at := (v_receipt ->> 'updated_at')::timestamptz;
   IF v_receipt -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola'
+    OR (v_receipt -> 'storefront_brand_settings' ? 'chat_greeting')
     OR (v_receipt -> 'storefront_brand_settings' ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false THEN
-    RAISE EXCEPTION 'guarded RPC UPDATE did not persist storefront_brand_settings: %', v_receipt;
+    RAISE EXCEPTION 'guarded RPC UPDATE did not normalize/persist storefront_brand_settings: %', v_receipt;
   END IF;
 
   -- Authorization GUC must be cleared immediately after the RPC (no same-tx leakage).
@@ -404,9 +420,11 @@ BEGIN
       '{"storefront_brand_settings":{"unknown_key":"bad"}}'::jsonb,
       v_updated_at
     );
-    RAISE EXCEPTION 'expected invalid guarded RPC UPDATE to fail CHECK constraint';
-  EXCEPTION WHEN check_violation THEN
-    NULL;
+    RAISE EXCEPTION 'expected invalid guarded RPC UPDATE to fail validation';
+  EXCEPTION WHEN invalid_parameter_value THEN
+    IF SQLERRM <> 'invalid_storefront_brand_settings' THEN
+      RAISE;
+    END IF;
   END;
 END $authenticated_rls_update_tests$;
 

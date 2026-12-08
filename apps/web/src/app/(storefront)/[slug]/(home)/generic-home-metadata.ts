@@ -63,6 +63,18 @@ export function buildGenericStorefrontHomeMetadata(input: {
     })
   );
 
+  const iconUrl = input.faviconSvgUrl || input.faviconPng32Url || undefined;
+  const icons =
+    iconUrl || input.faviconPng32Url || input.faviconAppleTouchUrl
+      ? {
+          ...(iconUrl ? { icon: iconUrl } : {}),
+          ...(input.faviconPng32Url ? { shortcut: input.faviconPng32Url } : {}),
+          ...(input.faviconAppleTouchUrl
+            ? { apple: input.faviconAppleTouchUrl }
+            : {}),
+        }
+      : undefined;
+
   return {
     metadataBase: new URL(input.baseUrl),
     title: metadataTitle,
@@ -93,10 +105,6 @@ export function buildGenericStorefrontHomeMetadata(input: {
       socialMedia: input.socialMedia,
       title,
     }),
-    icons: {
-      icon: input.faviconSvgUrl || input.faviconPng32Url || '/favicon.ico',
-      shortcut: input.faviconPng32Url || '/favicon.ico',
-      apple: input.faviconAppleTouchUrl || '/favicon.ico',
-    },
+    ...(icons ? { icons } : {}),
   };
 }

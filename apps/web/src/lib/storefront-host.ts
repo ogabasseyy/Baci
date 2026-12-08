@@ -117,6 +117,10 @@ function resolveStorefrontRouteIdentifierContext({
 }
 
 export function buildRequestBaseUrl(request: Request): string {
-  const requestUrl = new URL(request.url);
-  return `${requestUrl.protocol}//${getRequestHost(request)}`;
+  const host = getRequestHost(request);
+  const hostname = stripPort(host);
+  const isLocal =
+    isLocalhostIdentifier(hostname) || hostname.endsWith(LOCALHOST_SUFFIX);
+  const protocol = isLocal ? new URL(request.url).protocol : 'https:';
+  return `${protocol}//${host}`;
 }

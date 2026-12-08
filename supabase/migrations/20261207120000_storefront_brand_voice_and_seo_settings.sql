@@ -1361,6 +1361,11 @@ DECLARE
   v_headers jsonb;
   v_sensitive_change boolean;
   v_updated boolean := false;
+  v_brand_settings jsonb := '{}'::jsonb;
+  v_brand_key text;
+  v_brand_val jsonb;
+  v_brand_text text;
+  v_brand_max integer;
 BEGIN
   IF p_merchant_id IS NULL THEN
     RAISE EXCEPTION 'merchant_id_required' USING ERRCODE = '22023';
@@ -1413,9 +1418,71 @@ BEGIN
     RAISE EXCEPTION 'invalid_settings_value' USING ERRCODE = '22023';
   END IF;
 
-  IF p_settings ? 'storefront_brand_settings'
-    AND pg_catalog.jsonb_typeof(p_settings -> 'storefront_brand_settings') NOT IN ('object', 'null') THEN
-    RAISE EXCEPTION 'invalid_settings_value' USING ERRCODE = '22023';
+  IF p_settings ? 'storefront_brand_settings' THEN
+    IF pg_catalog.jsonb_typeof(p_settings -> 'storefront_brand_settings') = 'null'
+      OR (p_settings -> 'storefront_brand_settings') IS NULL THEN
+      v_brand_settings := '{}'::jsonb;
+    ELSIF pg_catalog.jsonb_typeof(p_settings -> 'storefront_brand_settings') <> 'object' THEN
+      RAISE EXCEPTION 'invalid_storefront_brand_settings' USING ERRCODE = '22023';
+    ELSE
+      v_brand_settings := '{}'::jsonb;
+      FOR v_brand_key, v_brand_val IN
+        SELECT key, value
+          FROM pg_catalog.jsonb_each(p_settings -> 'storefront_brand_settings')
+      LOOP
+        IF v_brand_key = 'seo_title_separator' THEN
+          IF pg_catalog.jsonb_typeof(v_brand_val) <> 'string'
+            OR (v_brand_val #>> '{}') NOT IN ('|', '—', '-') THEN
+            RAISE EXCEPTION 'invalid_storefront_brand_settings' USING ERRCODE = '22023';
+          END IF;
+          v_brand_settings := v_brand_settings || pg_catalog.jsonb_build_object(v_brand_key, v_brand_val);
+        ELSIF v_brand_key = 'condition_label_preset' THEN
+          IF pg_catalog.jsonb_typeof(v_brand_val) <> 'string'
+            OR (v_brand_val #>> '{}') NOT IN ('standard', 'nigerian_electronics') THEN
+            RAISE EXCEPTION 'invalid_storefront_brand_settings' USING ERRCODE = '22023';
+          END IF;
+          v_brand_settings := v_brand_settings || pg_catalog.jsonb_build_object(v_brand_key, v_brand_val);
+        ELSIF v_brand_key = 'allow_agent_discovery' THEN
+          IF pg_catalog.jsonb_typeof(v_brand_val) <> 'boolean' THEN
+            RAISE EXCEPTION 'invalid_storefront_brand_settings' USING ERRCODE = '22023';
+          END IF;
+          v_brand_settings := v_brand_settings || pg_catalog.jsonb_build_object(v_brand_key, v_brand_val);
+        ELSIF v_brand_key IN (
+          'assistant_name',
+          'chat_greeting',
+          'chat_fallback_copy',
+          'zero_result_heading',
+          'zero_result_body',
+          'negotiation_processing_copy',
+          'negotiation_non_negotiable_copy',
+          'llms_summary'
+        ) THEN
+          IF pg_catalog.jsonb_typeof(v_brand_val) <> 'string' THEN
+            RAISE EXCEPTION 'invalid_storefront_brand_settings' USING ERRCODE = '22023';
+          END IF;
+          v_brand_max := CASE v_brand_key
+            WHEN 'assistant_name' THEN 40
+            WHEN 'chat_greeting' THEN 240
+            WHEN 'chat_fallback_copy' THEN 280
+            WHEN 'zero_result_heading' THEN 120
+            WHEN 'zero_result_body' THEN 280
+            WHEN 'negotiation_processing_copy' THEN 120
+            WHEN 'negotiation_non_negotiable_copy' THEN 240
+            WHEN 'llms_summary' THEN 400
+          END;
+          v_brand_text := pg_catalog.btrim(v_brand_val #>> '{}');
+          IF pg_catalog.length(v_brand_text) > v_brand_max THEN
+            RAISE EXCEPTION 'invalid_storefront_brand_settings' USING ERRCODE = '22023';
+          END IF;
+          IF v_brand_text <> '' THEN
+            v_brand_settings := v_brand_settings
+              || pg_catalog.jsonb_build_object(v_brand_key, pg_catalog.to_jsonb(v_brand_text));
+          END IF;
+        ELSE
+          RAISE EXCEPTION 'invalid_storefront_brand_settings' USING ERRCODE = '22023';
+        END IF;
+      END LOOP;
+    END IF;
   END IF;
 
   IF p_settings ? 'support_email'
@@ -1616,12 +1683,7 @@ BEGIN
            END,
            storefront_brand_settings = CASE
              WHEN p_settings ? 'storefront_brand_settings'
-               THEN CASE
-                 WHEN p_settings -> 'storefront_brand_settings' = 'null'::jsonb
-                   OR p_settings -> 'storefront_brand_settings' IS NULL
-                   THEN '{}'::jsonb
-                 ELSE p_settings -> 'storefront_brand_settings'
-               END
+               THEN v_brand_settings
              ELSE m.storefront_brand_settings
            END,
            updated_at = pg_catalog.now()

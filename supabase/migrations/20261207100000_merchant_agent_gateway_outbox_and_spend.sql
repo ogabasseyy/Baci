@@ -6,7 +6,8 @@
 -- 1. Bind pending approvals to capability_version so capability upgrades
 --    invalidate unexecuted approvals and require reapproval.
 ALTER TABLE private.merchant_agent_approvals
-  ADD COLUMN IF NOT EXISTS capability_version integer NOT NULL DEFAULT 1;
+  ADD COLUMN IF NOT EXISTS capability_version integer NOT NULL DEFAULT 1,
+  ADD COLUMN IF NOT EXISTS executing_lease_expires_at timestamptz;
 
 -- 2. Per-merchant AI billing & atomic spend policy
 CREATE TABLE IF NOT EXISTS private.merchant_agent_spend_policies (
@@ -213,22 +214,23 @@ BEGIN
   IF p_estimated_micros < 0 THEN
     RAISE EXCEPTION 'invalid_estimated_micros' USING ERRCODE = '22023';
   END IF;
+  IF NOT private.is_merchant_agent_pilot_enabled(p_merchant_id) THEN
+    RAISE EXCEPTION 'merchant_agent_pilot_disabled' USING ERRCODE = '42501';
+  END IF;
   IF NOT private.is_merchant_agent_actor_authorized(v_actor, p_merchant_id) THEN
     RAISE EXCEPTION 'insufficient_privilege' USING ERRCODE = '42501';
   END IF;
 
   -- Unconditional HMAC server proof prevents direct authenticated PostgREST
   -- callers from exhausting merchant budgets or poisoning idempotency keys.
-  v_proof_hash := private.sha256_hex(
-    private.canonical_jsonb(
-      pg_catalog.jsonb_build_object(
-        'byok_verified', COALESCE(p_byok_verified, false),
-        'capability_id', p_capability_id,
-        'checkpoint', p_checkpoint,
-        'estimated_micros', p_estimated_micros,
-        'idempotency_key', p_idempotency_key,
-        'merchant_id', p_merchant_id
-      )
+  v_proof_hash := private.merchant_agent_payload_hash(
+    pg_catalog.jsonb_build_object(
+      'byok_verified', COALESCE(p_byok_verified, false),
+      'capability_id', p_capability_id,
+      'checkpoint', p_checkpoint,
+      'estimated_micros', p_estimated_micros,
+      'idempotency_key', p_idempotency_key,
+      'merchant_id', p_merchant_id
     )
   );
   IF NOT private.verify_merchant_agent_server_proof(
@@ -423,15 +425,16 @@ BEGIN
   IF p_actual_micros < 0 THEN
     RAISE EXCEPTION 'invalid_actual_micros' USING ERRCODE = '22023';
   END IF;
+  IF NOT private.is_merchant_agent_pilot_enabled(p_merchant_id) THEN
+    RAISE EXCEPTION 'merchant_agent_pilot_disabled' USING ERRCODE = '42501';
+  END IF;
 
-  v_proof_hash := private.sha256_hex(
-    private.canonical_jsonb(
-      pg_catalog.jsonb_build_object(
-        'actual_micros', p_actual_micros,
-        'merchant_id', p_merchant_id,
-        'release', COALESCE(p_release, false),
-        'reservation_id', p_reservation_id
-      )
+  v_proof_hash := private.merchant_agent_payload_hash(
+    pg_catalog.jsonb_build_object(
+      'actual_micros', p_actual_micros,
+      'merchant_id', p_merchant_id,
+      'release', COALESCE(p_release, false),
+      'reservation_id', p_reservation_id
     )
   );
   IF NOT private.verify_merchant_agent_server_proof(
@@ -537,6 +540,9 @@ BEGIN
   IF p_merchant_id IS NULL THEN
     RAISE EXCEPTION 'merchant_id_required' USING ERRCODE = '22023';
   END IF;
+  IF NOT private.is_merchant_agent_pilot_enabled(p_merchant_id) THEN
+    RAISE EXCEPTION 'merchant_agent_pilot_disabled' USING ERRCODE = '42501';
+  END IF;
   IF NOT private.is_merchant_agent_actor_authorized(v_actor, p_merchant_id) THEN
     RAISE EXCEPTION 'insufficient_privilege' USING ERRCODE = '42501';
   END IF;
@@ -544,20 +550,18 @@ BEGIN
     RAISE EXCEPTION 'undeclared_outbox_event' USING ERRCODE = '22023';
   END IF;
 
-  v_proof_hash := private.sha256_hex(
-    private.canonical_jsonb(
-      pg_catalog.jsonb_build_object(
-        'aggregate_id', p_aggregate_id,
-        'aggregate_type', p_aggregate_type,
-        'branch_id', p_branch_id,
-        'capability_id', p_capability_id,
-        'capability_version', GREATEST(COALESCE(p_capability_version, 1), 1),
-        'event_type', p_event_type,
-        'event_version', GREATEST(COALESCE(p_event_version, 1), 1),
-        'merchant_id', p_merchant_id,
-        'payload', COALESCE(p_payload, '{}'::jsonb),
-        'surface', p_surface
-      )
+  v_proof_hash := private.merchant_agent_payload_hash(
+    pg_catalog.jsonb_build_object(
+      'aggregate_id', p_aggregate_id,
+      'aggregate_type', p_aggregate_type,
+      'branch_id', p_branch_id,
+      'capability_id', p_capability_id,
+      'capability_version', GREATEST(COALESCE(p_capability_version, 1), 1),
+      'event_type', p_event_type,
+      'event_version', GREATEST(COALESCE(p_event_version, 1), 1),
+      'merchant_id', p_merchant_id,
+      'payload', COALESCE(p_payload, '{}'::jsonb),
+      'surface', p_surface
     )
   );
   IF NOT private.verify_merchant_agent_server_proof(
@@ -641,19 +645,20 @@ BEGIN
   IF p_merchant_id IS NULL OR p_approval_id IS NULL OR p_capability_id IS NULL THEN
     RAISE EXCEPTION 'invalid_arguments' USING ERRCODE = '22023';
   END IF;
+  IF NOT private.is_merchant_agent_pilot_enabled(p_merchant_id) THEN
+    RAISE EXCEPTION 'merchant_agent_pilot_disabled' USING ERRCODE = '42501';
+  END IF;
   IF NOT private.is_merchant_agent_actor_authorized(v_actor, p_merchant_id) THEN
     RAISE EXCEPTION 'insufficient_privilege' USING ERRCODE = '42501';
   END IF;
 
-  v_proof_hash := private.sha256_hex(
-    private.canonical_jsonb(
-      pg_catalog.jsonb_build_object(
-        'approval_id', p_approval_id,
-        'capability_id', p_capability_id,
-        'expected_args_hash', p_expected_args_hash,
-        'expected_version', p_expected_version,
-        'merchant_id', p_merchant_id
-      )
+  v_proof_hash := private.merchant_agent_payload_hash(
+    pg_catalog.jsonb_build_object(
+      'approval_id', p_approval_id,
+      'capability_id', p_capability_id,
+      'expected_args_hash', p_expected_args_hash,
+      'expected_version', p_expected_version,
+      'merchant_id', p_merchant_id
     )
   );
   IF NOT private.verify_merchant_agent_server_proof(
@@ -694,18 +699,27 @@ BEGIN
      AND v_row.args_hash IS DISTINCT FROM p_expected_args_hash THEN
     RETURN pg_catalog.jsonb_build_object('claimed', false, 'reason', 'args_mismatch');
   END IF;
-  IF v_row.status <> 'pending' THEN
+  IF v_row.status <> 'pending'
+     AND NOT (
+       v_row.status = 'executing'
+       AND v_row.executing_lease_expires_at IS NOT NULL
+       AND v_row.executing_lease_expires_at <= pg_catalog.clock_timestamp()
+     ) THEN
     RETURN pg_catalog.jsonb_build_object('claimed', false, 'reason', 'invalid_status');
   END IF;
   IF v_row.expires_at <= pg_catalog.clock_timestamp() THEN
     UPDATE private.merchant_agent_approvals
-    SET status = 'expired', updated_at = pg_catalog.now()
+    SET status = 'expired',
+        executing_lease_expires_at = NULL,
+        updated_at = pg_catalog.now()
     WHERE id = v_row.id;
     RETURN pg_catalog.jsonb_build_object('claimed', false, 'reason', 'expired');
   END IF;
 
   UPDATE private.merchant_agent_approvals
-  SET status = 'executing', updated_at = pg_catalog.now()
+  SET status = 'executing',
+      executing_lease_expires_at = pg_catalog.clock_timestamp() + interval '5 minutes',
+      updated_at = pg_catalog.now()
   WHERE id = v_row.id;
 
   RETURN pg_catalog.jsonb_build_object(
@@ -751,18 +765,19 @@ BEGIN
   IF p_merchant_id IS NULL OR p_approval_id IS NULL OR p_outcome NOT IN ('pending', 'consumed', 'failed') THEN
     RAISE EXCEPTION 'invalid_arguments' USING ERRCODE = '22023';
   END IF;
+  IF NOT private.is_merchant_agent_pilot_enabled(p_merchant_id) THEN
+    RAISE EXCEPTION 'merchant_agent_pilot_disabled' USING ERRCODE = '42501';
+  END IF;
   IF NOT private.is_merchant_agent_actor_authorized(v_actor, p_merchant_id) THEN
     RAISE EXCEPTION 'insufficient_privilege' USING ERRCODE = '42501';
   END IF;
 
-  v_proof_hash := private.sha256_hex(
-    private.canonical_jsonb(
-      pg_catalog.jsonb_build_object(
-        'approval_id', p_approval_id,
-        'merchant_id', p_merchant_id,
-        'outbox', p_outbox,
-        'outcome', p_outcome
-      )
+  v_proof_hash := private.merchant_agent_payload_hash(
+    pg_catalog.jsonb_build_object(
+      'approval_id', p_approval_id,
+      'merchant_id', p_merchant_id,
+      'outbox', p_outbox,
+      'outcome', p_outcome
     )
   );
   IF NOT private.verify_merchant_agent_server_proof(
@@ -777,6 +792,7 @@ BEGIN
 
   UPDATE private.merchant_agent_approvals
   SET status = p_outcome,
+      executing_lease_expires_at = NULL,
       consumed_at = CASE WHEN p_outcome = 'consumed' THEN pg_catalog.now() ELSE consumed_at END,
       updated_at = pg_catalog.now()
   WHERE id = p_approval_id

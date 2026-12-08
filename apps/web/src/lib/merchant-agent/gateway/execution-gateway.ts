@@ -1,3 +1,5 @@
+import { domainOutboxEventSchema } from '@baci/shared/contracts';
+import { z } from 'zod';
 import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import {
@@ -25,13 +27,9 @@ export type {
   GatewayExecutionResult,
 };
 
-/**
- * Universal Capability Execution Gateway.
- * Enforces per-surface permissions, step-up auth, mandatory client-key
- * idempotency, atomic args-bound approval claiming, Checkpoint 2 spend/BYOK
- * controls, metered cost reconciliation, post-commit outbox emission before
- * approval consumption, and declared outputPolicy filtering.
- */
+const uuidSchema = z.string().uuid();
+
+/** Universal Capability Execution Gateway (post-commit outbox + atomic approval finalization). */
 export async function executeCapability<TResult>(
   ctx: MerchantAgentAuthContext,
   request: GatewayExecutionRequest<TResult>
@@ -51,6 +49,17 @@ export async function executeCapability<TResult>(
       ok: false,
       code: 'IDEMPOTENCY_KEY_REQUIRED',
       message: `Capability "${descriptor.id}" requires a non-empty idempotencyKey.`,
+    };
+  }
+
+  if (
+    request.branchId != null &&
+    !uuidSchema.safeParse(request.branchId).success
+  ) {
+    return {
+      ok: false,
+      code: 'INVALID_BRANCH_ID',
+      message: 'branchId must be a valid UUID when provided.',
     };
   }
 
@@ -121,10 +130,16 @@ export async function executeCapability<TResult>(
       byokVerified: request.byokVerified,
     });
     if (!spend.allowed) {
-      if (claimedApprovalId) {
-        // Pre-execution gate denial: release claim back to `pending` so the
-        // merchant's approval is not permanently lost on a transient budget/RPC error.
-        await finalizeGatewayApproval(ctx, claimedApprovalId, 'pending');
+      if (
+        claimedApprovalId &&
+        !(await finalizeGatewayApproval(ctx, claimedApprovalId, 'pending'))
+      ) {
+        logger.warn({
+          message:
+            'Failed to release claimed approval to pending; 5-minute lease will auto-recover',
+          merchantId: ctx.merchantId,
+          approvalId: claimedApprovalId,
+        });
       }
       return { ok: false, code: spend.code, message: spend.message };
     }
@@ -143,8 +158,16 @@ export async function executeCapability<TResult>(
       outputPolicy: decision.policy.outputPolicy,
     });
   } catch (err) {
-    if (claimedApprovalId) {
-      await finalizeGatewayApproval(ctx, claimedApprovalId, 'failed');
+    if (
+      claimedApprovalId &&
+      !(await finalizeGatewayApproval(ctx, claimedApprovalId, 'failed'))
+    ) {
+      logger.warn({
+        message:
+          'Failed to mark claimed approval as failed; 5-minute lease will auto-recover',
+        merchantId: ctx.merchantId,
+        approvalId: claimedApprovalId,
+      });
     }
     if (reservationId !== 'zero-cost') {
       const released = await reconcileMerchantAgentSpend(ctx, {
@@ -187,7 +210,7 @@ export async function executeCapability<TResult>(
     }
   }
 
-  const outboxPayload = request.outboxEvent
+  const rawOutboxPayload = request.outboxEvent
     ? {
         eventType: request.outboxEvent.eventType,
         eventVersion: 1,
@@ -201,10 +224,28 @@ export async function executeCapability<TResult>(
       }
     : undefined;
 
+  let outboxPayload = rawOutboxPayload;
+  if (rawOutboxPayload) {
+    const validatedOutbox = domainOutboxEventSchema.safeParse(rawOutboxPayload);
+    if (!validatedOutbox.success) {
+      if (claimedApprovalId) {
+        await finalizeGatewayApproval(ctx, claimedApprovalId, 'failed');
+      }
+      return {
+        ok: false,
+        code: 'INVALID_OUTBOX_PAYLOAD',
+        message: 'Constructed domain outbox payload failed schema validation.',
+      };
+    }
+    outboxPayload = {
+      ...validatedOutbox.data,
+      branchId: validatedOutbox.data.branchId ?? null,
+    };
+  }
+
   let outboxEmitted = false;
   if (claimedApprovalId) {
-    // Atomic single-transaction RPC: inserts outbox row (if declared) AND marks
-    // approval `consumed` together so neither can succeed without the other.
+    // Atomic RPC: inserts outbox row (if declared) and marks approval `consumed` together.
     const finalized = await finalizeGatewayApproval(
       ctx,
       claimedApprovalId,

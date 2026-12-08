@@ -198,9 +198,18 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     expect(execute).not.toHaveBeenCalled();
   });
 
-  it('rejects missing required outboxEvent, undeclared eventType, forged approvals, and already_executed replays before execute runs', async () => {
+  it('rejects invalid branchId, missing required outboxEvent, undeclared eventType, forged approvals, and already_executed replays before execute runs', async () => {
     const rpc = vi.fn();
     const execute = vi.fn();
+
+    expect(
+      await executeCapability(makeCtx(rpc), {
+        capabilityId: 'listOrders',
+        surface: 'admin_assistant',
+        branchId: 'not-a-uuid',
+        execute,
+      })
+    ).toMatchObject({ ok: false, code: 'INVALID_BRANCH_ID' });
 
     expect(
       await executeCapability(makeCtx(rpc), {

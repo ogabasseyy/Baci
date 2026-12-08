@@ -14,8 +14,14 @@ const SENSITIVE_KEY_SUBSTRINGS: readonly string[] = [
   'lastname',
   'bankaccount',
   'accountnumber',
+  'cardnumber',
+  'creditcard',
   'iban',
   'routingnumber',
+  'passport',
+  'dateofbirth',
+  'dob',
+  'nationalid',
   'bvn',
   'nin',
   'ssn',
@@ -37,9 +43,20 @@ const SUMMARY_STRIP_ARRAY_KEYS = new Set([
   'metadata',
 ]);
 
+const EMAIL_VALUE_PATTERN = /[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi;
+const CARD_VALUE_PATTERN = /(?<!\+)(?<!\d)(?:\d[ -]?){13,19}(?!\d)/g;
+const PHONE_VALUE_PATTERN = /(?:\+?\d[\d\s\-()]{8,}\d)/g;
+
 function isSensitiveKey(key: string): boolean {
   const normalized = key.toLowerCase().replace(/[^a-z0-9]/g, '');
   return SENSITIVE_KEY_SUBSTRINGS.some((sub) => normalized.includes(sub));
+}
+
+function scrubFreeTextPii(value: string): string {
+  return value
+    .replace(EMAIL_VALUE_PATTERN, '[REDACTED_EMAIL]')
+    .replace(CARD_VALUE_PATTERN, '[REDACTED_NUMBER]')
+    .replace(PHONE_VALUE_PATTERN, '[REDACTED_PHONE]');
 }
 
 function transformValue(
@@ -50,6 +67,9 @@ function transformValue(
   if (value === null || value === undefined) return value;
   if (depth > MAX_TRAVERSAL_DEPTH) {
     return '[REDACTED_DEPTH_LIMIT]';
+  }
+  if (typeof value === 'string') {
+    return scrubFreeTextPii(value);
   }
   if (Array.isArray(value)) {
     return value.map((entry) => transformValue(entry, policy, depth + 1));
@@ -77,7 +97,9 @@ function transformValue(
 
 /**
  * Enforces the capability's declared `DataExposurePolicy` on returned data
- * before leaving the Universal Execution Gateway. Fails closed past depth 8.
+ * before leaving the Universal Execution Gateway. Redacts sensitive keys,
+ * scrubs free-text PII patterns (emails, phones, card numbers), and fails
+ * closed past depth 8.
  */
 export function applyOutputExposurePolicy<T>(
   data: T,

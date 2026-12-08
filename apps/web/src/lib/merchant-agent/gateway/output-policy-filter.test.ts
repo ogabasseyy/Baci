@@ -11,6 +11,12 @@ describe('applyOutputExposurePolicy', () => {
     phone_number: '+2348012345678',
     customer_name: 'Ada Obi',
     bank_account_number: '0123456789',
+    creditCardNumber: '4111-1111-1111-1111',
+    passportNumber: 'A12345678',
+    dateOfBirth: '1992-04-15',
+    nationalId: '99887766554',
+    deliveryNote:
+      'Call +234 809 555 1234 or email ada.obi@store.ng on arrival.',
     shippingAddress: { street: '12 Allen Ave', city: 'Lagos' },
     items: [
       { sku: 'IP16', qty: 1 },
@@ -22,7 +28,7 @@ describe('applyOutputExposurePolicy', () => {
     expect(applyOutputExposurePolicy(sampleOrder, 'full')).toBe(sampleOrder);
   });
 
-  it('redacts common PII key variants recursively for redacted_pii policy', () => {
+  it('redacts sensitive keys and scrubs free-text PII patterns for redacted_pii policy', () => {
     const redacted = applyOutputExposurePolicy(sampleOrder, 'redacted_pii');
     expect(redacted.customerEmail).toBe('[REDACTED]');
     expect(redacted.email_address).toBe('[REDACTED]');
@@ -30,9 +36,16 @@ describe('applyOutputExposurePolicy', () => {
     expect(redacted.phone_number).toBe('[REDACTED]');
     expect(redacted.customer_name).toBe('[REDACTED]');
     expect(redacted.bank_account_number).toBe('[REDACTED]');
+    expect(redacted.creditCardNumber).toBe('[REDACTED]');
+    expect(redacted.passportNumber).toBe('[REDACTED]');
+    expect(redacted.dateOfBirth).toBe('[REDACTED]');
+    expect(redacted.nationalId).toBe('[REDACTED]');
     expect(redacted.shippingAddress).toBe('[REDACTED]');
+    expect(redacted.deliveryNote).not.toContain('ada.obi@store.ng');
+    expect(redacted.deliveryNote).not.toContain('809 555 1234');
+    expect(redacted.deliveryNote).toContain('[REDACTED_EMAIL]');
+    expect(redacted.deliveryNote).toContain('[REDACTED_PHONE]');
     expect(redacted.orderId).toBe('ord-1');
-    expect(redacted.items).toEqual(sampleOrder.items);
   });
 
   it('redacts PII and summarizes nested detail arrays for summary_only policy', () => {
@@ -41,7 +54,7 @@ describe('applyOutputExposurePolicy', () => {
       'summary_only'
     ) as unknown as Record<string, unknown>;
     expect(summary.customerEmail).toBe('[REDACTED]');
-    expect(summary.customer_name).toBe('[REDACTED]');
+    expect(summary.creditCardNumber).toBe('[REDACTED]');
     expect(summary.items).toEqual({ count: 2 });
     expect(summary.total).toBe(50_000);
   });

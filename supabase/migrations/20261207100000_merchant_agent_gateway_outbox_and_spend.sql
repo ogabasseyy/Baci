@@ -456,8 +456,31 @@ BEGIN
     RETURN pg_catalog.jsonb_build_object('reconciled', false, 'reason', 'not_found');
   END IF;
 
-  IF v_res.status <> 'reserved' THEN
+  IF v_res.status = 'reconciled' THEN
     RETURN pg_catalog.jsonb_build_object('reconciled', true, 'already_finalized', true);
+  END IF;
+
+  IF v_res.status = 'released' THEN
+    IF p_release THEN
+      RETURN pg_catalog.jsonb_build_object('reconciled', true, 'already_finalized', true);
+    END IF;
+    -- Long-running execution finished after the expiry sweeper released the
+    -- reservation: still charge the bounded actual cost so metered spend cannot escape.
+    IF p_actual_micros > v_res.reserved_micros THEN
+      RAISE EXCEPTION 'actual_exceeds_reserved' USING ERRCODE = '22023';
+    END IF;
+    UPDATE private.merchant_agent_spend_reservations
+    SET status = 'reconciled',
+        actual_micros = p_actual_micros,
+        reconciled_at = pg_catalog.now()
+    WHERE id = v_res.id;
+
+    UPDATE private.merchant_agent_spend_policies
+    SET monthly_spent_micros = monthly_spent_micros + p_actual_micros,
+        updated_at = pg_catalog.now()
+    WHERE merchant_id = p_merchant_id;
+
+    RETURN pg_catalog.jsonb_build_object('reconciled', true, 'late_reconciliation', true);
   END IF;
 
   IF NOT p_release AND p_actual_micros > v_res.reserved_micros THEN
@@ -701,11 +724,13 @@ REVOKE ALL ON FUNCTION public.claim_merchant_agent_approval_for_gateway(uuid, uu
 GRANT EXECUTE ON FUNCTION public.claim_merchant_agent_approval_for_gateway(uuid, uuid, text, integer, text, jsonb)
   TO authenticated;
 
--- 9. RPC: Finalize claimed approval (`executing` -> `consumed` | `failed`)
+-- 9. RPC: Atomically finalize claimed approval (`executing` -> `pending` | `consumed` | `failed`)
+--    and optionally emit its declared outbox event inside the same transaction.
 CREATE OR REPLACE FUNCTION public.finalize_merchant_agent_approval_for_gateway(
   p_merchant_id uuid,
   p_approval_id uuid,
   p_outcome text,
+  p_outbox jsonb DEFAULT NULL,
   p_server_proof jsonb DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
@@ -716,11 +741,14 @@ DECLARE
   v_actor uuid := (SELECT auth.uid());
   v_proof_hash text;
   v_updated integer;
+  v_cap_id text;
+  v_evt_type text;
+  v_branch_id uuid;
 BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
   END IF;
-  IF p_merchant_id IS NULL OR p_approval_id IS NULL OR p_outcome NOT IN ('consumed', 'failed') THEN
+  IF p_merchant_id IS NULL OR p_approval_id IS NULL OR p_outcome NOT IN ('pending', 'consumed', 'failed') THEN
     RAISE EXCEPTION 'invalid_arguments' USING ERRCODE = '22023';
   END IF;
   IF NOT private.is_merchant_agent_actor_authorized(v_actor, p_merchant_id) THEN
@@ -732,6 +760,7 @@ BEGIN
       pg_catalog.jsonb_build_object(
         'approval_id', p_approval_id,
         'merchant_id', p_merchant_id,
+        'outbox', p_outbox,
         'outcome', p_outcome
       )
     )
@@ -756,11 +785,56 @@ BEGIN
     AND status = 'executing';
 
   GET DIAGNOSTICS v_updated = ROW_COUNT;
-  RETURN pg_catalog.jsonb_build_object('finalized', v_updated > 0);
+  IF v_updated = 0 THEN
+    RETURN pg_catalog.jsonb_build_object('finalized', false);
+  END IF;
+
+  IF p_outcome = 'consumed' AND p_outbox IS NOT NULL THEN
+    v_cap_id := p_outbox->>'capability_id';
+    v_evt_type := p_outbox->>'event_type';
+    IF NOT private.is_declared_merchant_agent_outbox_event(v_cap_id, v_evt_type) THEN
+      RAISE EXCEPTION 'undeclared_outbox_event' USING ERRCODE = '22023';
+    END IF;
+    v_branch_id := NULLIF(p_outbox->>'branch_id', '')::uuid;
+    IF v_branch_id IS NOT NULL AND NOT EXISTS (
+      SELECT 1 FROM public.branches AS b
+      WHERE b.id = v_branch_id AND b.merchant_id = p_merchant_id
+    ) THEN
+      RAISE EXCEPTION 'branch_not_owned' USING ERRCODE = '42501';
+    END IF;
+    INSERT INTO private.merchant_agent_domain_outbox (
+      merchant_id,
+      branch_id,
+      event_type,
+      event_version,
+      aggregate_type,
+      aggregate_id,
+      capability_id,
+      capability_version,
+      actor_user_id,
+      surface,
+      payload_json
+    )
+    VALUES (
+      p_merchant_id,
+      v_branch_id,
+      v_evt_type,
+      GREATEST(COALESCE((p_outbox->>'event_version')::integer, 1), 1),
+      p_outbox->>'aggregate_type',
+      p_outbox->>'aggregate_id',
+      v_cap_id,
+      GREATEST(COALESCE((p_outbox->>'capability_version')::integer, 1), 1),
+      v_actor,
+      p_outbox->>'surface',
+      COALESCE(p_outbox->'payload', '{}'::jsonb)
+    );
+  END IF;
+
+  RETURN pg_catalog.jsonb_build_object('finalized', true);
 END;
 $$;
-ALTER FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, jsonb) OWNER TO postgres;
-REVOKE ALL ON FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, jsonb)
+ALTER FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, jsonb, jsonb) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, jsonb, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, jsonb)
+GRANT EXECUTE ON FUNCTION public.finalize_merchant_agent_approval_for_gateway(uuid, uuid, text, jsonb, jsonb)
   TO authenticated;

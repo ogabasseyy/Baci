@@ -1,8 +1,3 @@
-import type {
-  CapabilityDescriptor,
-  CapabilitySurface,
-  DataExposurePolicy,
-} from '@baci/shared/contracts';
 import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import {
@@ -11,6 +6,11 @@ import {
   finalizeGatewayApproval,
 } from './approval-claim';
 import { getCapabilityDescriptor } from './capability-registry';
+import type {
+  GatewayExecutionContext,
+  GatewayExecutionRequest,
+  GatewayExecutionResult,
+} from './execution-gateway-types';
 import { emitMerchantAgentOutboxEvent } from './outbox-emitter';
 import { applyOutputExposurePolicy } from './output-policy-filter';
 import { evaluateCapabilityPolicy } from './policy-evaluator';
@@ -19,78 +19,11 @@ import {
   reserveMerchantAgentSpend,
 } from './spend-gate';
 
-export interface GatewayExecutionContext {
-  claimedApproval?: ClaimedGatewayApproval;
-  outputPolicy: DataExposurePolicy;
-}
-
-export interface GatewayExecutionRequest<TResult> {
-  capabilityId: string;
-  surface: CapabilitySurface;
-  branchId?: string | null;
-  stepUpVerifiedAtMs?: number | null;
-  scopedOAuthVerified?: boolean;
-  /** Server-sealed approval ID atomically claimed (`pending` -> `executing`) before execution. */
-  approvalId?: string | null;
-  approvedCapabilityVersion?: number;
-  /** Optional expected SHA-256 args_hash bound to the claimed approval. */
-  expectedArgsHash?: string;
-  /** Required whenever `descriptor.idempotency === 'client_key'`. */
-  idempotencyKey?: string;
-  /** True only when the server verified a healthy merchant BYOK key. */
-  byokVerified?: boolean;
-  onSideEffectStarted?: () => void;
-  /** Optional actual metered cost resolver (clamped to [0, reservedMicros]). */
-  resolveActualCostMicros?: (result: TResult) => number;
-  /** Required when `descriptor.emitsEvents.length > 0`; must declare a registered eventType. */
-  outboxEvent?: {
-    eventType: string;
-    aggregateType: string;
-    resolveAggregateId: (result: TResult) => string;
-    resolvePayload: (result: TResult) => Record<string, unknown>;
-  };
-  execute: (
-    descriptor: CapabilityDescriptor,
-    execCtx: GatewayExecutionContext
-  ) => Promise<TResult>;
-}
-
-export type GatewayExecutionResult<TResult> =
-  | {
-      ok: true;
-      capabilityId: string;
-      capabilityVersion: number;
-      outputPolicy: DataExposurePolicy;
-      spendReconciled: boolean;
-      outboxEmitted: boolean;
-      outboxError?: string;
-      data: TResult;
-    }
-  | {
-      ok: false;
-      code:
-        | 'UNKNOWN_CAPABILITY'
-        | 'SURFACE_NOT_ENABLED'
-        | 'INSUFFICIENT_PERMISSION'
-        | 'STEP_UP_AUTH_REQUIRED'
-        | 'SCOPED_OAUTH_REQUIRED'
-        | 'APPROVAL_REQUIRED'
-        | 'APPROVAL_VERIFICATION_FAILED'
-        | 'APPROVAL_ARGS_MISMATCH'
-        | 'CAPABILITY_VERSION_REQUIRED'
-        | 'CAPABILITY_VERSION_MISMATCH'
-        | 'IDEMPOTENCY_KEY_REQUIRED'
-        | 'MISSING_REQUIRED_OUTBOX_EVENT'
-        | 'UNDECLARED_OUTBOX_EVENT'
-        | 'BUDGET_EXCEEDED'
-        | 'EMERGENCY_KILL_SWITCH'
-        | 'BYOK_KEY_REQUIRED'
-        | 'IDEMPOTENT_REPLAY_ALREADY_EXECUTED'
-        | 'IDEMPOTENT_REPLAY_IN_PROGRESS'
-        | 'SPEND_CHECK_UNAVAILABLE';
-      message: string;
-      deepLinkPath?: string;
-    };
+export type {
+  GatewayExecutionContext,
+  GatewayExecutionRequest,
+  GatewayExecutionResult,
+};
 
 /**
  * Universal Capability Execution Gateway.
@@ -189,7 +122,9 @@ export async function executeCapability<TResult>(
     });
     if (!spend.allowed) {
       if (claimedApprovalId) {
-        await finalizeGatewayApproval(ctx, claimedApprovalId, 'failed');
+        // Pre-execution gate denial: release claim back to `pending` so the
+        // merchant's approval is not permanently lost on a transient budget/RPC error.
+        await finalizeGatewayApproval(ctx, claimedApprovalId, 'pending');
       }
       return { ok: false, code: spend.code, message: spend.message };
     }
@@ -252,38 +187,63 @@ export async function executeCapability<TResult>(
     }
   }
 
+  const outboxPayload = request.outboxEvent
+    ? {
+        eventType: request.outboxEvent.eventType,
+        eventVersion: 1,
+        aggregateType: request.outboxEvent.aggregateType,
+        aggregateId: request.outboxEvent.resolveAggregateId(data),
+        capabilityId: descriptor.id,
+        capabilityVersion: descriptor.version,
+        surface: request.surface,
+        branchId: request.branchId ?? null,
+        payload: request.outboxEvent.resolvePayload(data),
+      }
+    : undefined;
+
   let outboxEmitted = false;
-  let outboxError: string | undefined;
-  if (request.outboxEvent) {
-    const outboxResult = await emitMerchantAgentOutboxEvent(ctx, {
-      eventType: request.outboxEvent.eventType,
-      eventVersion: 1,
-      aggregateType: request.outboxEvent.aggregateType,
-      aggregateId: request.outboxEvent.resolveAggregateId(data),
-      capabilityId: descriptor.id,
-      capabilityVersion: descriptor.version,
-      surface: request.surface,
-      branchId: request.branchId ?? null,
-      payload: request.outboxEvent.resolvePayload(data),
-    });
-    outboxEmitted = outboxResult.emitted;
+  if (claimedApprovalId) {
+    // Atomic single-transaction RPC: inserts outbox row (if declared) AND marks
+    // approval `consumed` together so neither can succeed without the other.
+    const finalized = await finalizeGatewayApproval(
+      ctx,
+      claimedApprovalId,
+      'consumed',
+      outboxPayload
+    );
+    if (!finalized) {
+      logger.error({
+        message: 'Atomic approval consumption + outbox emission failed',
+        merchantId: ctx.merchantId,
+        capabilityId: descriptor.id,
+        approvalId: claimedApprovalId,
+      });
+      return {
+        ok: false,
+        code: 'POST_COMMIT_FINALIZATION_FAILED',
+        message:
+          'Execution completed but atomic approval/outbox finalization failed. Verify state before retrying.',
+      };
+    }
+    outboxEmitted = Boolean(outboxPayload);
+  } else if (outboxPayload) {
+    const outboxResult = await emitMerchantAgentOutboxEvent(ctx, outboxPayload);
     if (!outboxResult.emitted) {
-      outboxError = outboxResult.error;
       logger.error({
         message: 'Post-commit merchant agent domain outbox emission failed',
         merchantId: ctx.merchantId,
         capabilityId: descriptor.id,
-        eventType: request.outboxEvent.eventType,
+        eventType: outboxPayload.eventType,
         error: outboxResult.error,
       });
+      return {
+        ok: false,
+        code: 'POST_COMMIT_FINALIZATION_FAILED',
+        message:
+          'Execution completed but domain outbox event emission failed. Verify state before retrying.',
+      };
     }
-  }
-
-  // Only consume claimed approvals after durable outbox emission succeeds
-  // (when an outbox event is required), leaving failed outbox emissions in
-  // `executing` for reconciliation instead of silently losing events.
-  if (claimedApprovalId && (!request.outboxEvent || outboxEmitted)) {
-    await finalizeGatewayApproval(ctx, claimedApprovalId, 'consumed');
+    outboxEmitted = true;
   }
 
   return {
@@ -293,7 +253,6 @@ export async function executeCapability<TResult>(
     outputPolicy: decision.policy.outputPolicy,
     spendReconciled,
     outboxEmitted,
-    ...(outboxError ? { outboxError } : {}),
     data: applyOutputExposurePolicy(data, decision.policy.outputPolicy),
   };
 }

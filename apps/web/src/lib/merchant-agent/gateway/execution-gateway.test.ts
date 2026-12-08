@@ -295,14 +295,46 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       execute: async () => ({ approvalId: 'ap-3' }),
     });
     expect(failRes).toMatchObject({
-      ok: true,
-      spendReconciled: false,
-      outboxEmitted: false,
-      outboxError: 'outbox down',
+      ok: false,
+      code: 'POST_COMMIT_FINALIZATION_FAILED',
     });
   });
 
-  it('reconciles BYOK zero-debit reservations at 0 micros, redacts external_mcp PII, and withholds approval consumption on outbox failure', async () => {
+  it('atomically consumes approval + emits outbox, reconciles BYOK at 0 micros, redacts PII, and releases approval to pending on transient spend denial', async () => {
+    const rpcTransient = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-retry',
+          capability_version: 1,
+          args_json: { orderId: 'ord-1' },
+          args_hash: 'h-1',
+          expected_state_json: {},
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: { message: 'db timeout' } })
+      .mockResolvedValueOnce({ data: { finalized: true }, error: null });
+
+    const deniedRes = await executeCapability(makeCtx(rpcTransient), {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      approvalId: 'ap-retry',
+      approvedCapabilityVersion: 1,
+      outboxEvent: REMINDER_OUTBOX,
+      execute: async () => ({ approvalId: 'ap-retry' }),
+    });
+    expect(deniedRes).toMatchObject({
+      ok: false,
+      code: 'SPEND_CHECK_UNAVAILABLE',
+    });
+    expect(rpcTransient).toHaveBeenNthCalledWith(
+      3,
+      'finalize_merchant_agent_approval_for_gateway',
+      expect.objectContaining({ p_outcome: 'pending' })
+    );
+
     const rpcByok = vi
       .fn()
       .mockResolvedValueOnce({
@@ -327,7 +359,7 @@ describe('executeCapability (Universal Execution Gateway)', () => {
         error: null,
       })
       .mockResolvedValueOnce({ data: { reconciled: true }, error: null })
-      .mockResolvedValueOnce({ data: null, error: { message: 'outbox err' } });
+      .mockResolvedValueOnce({ data: { finalized: true }, error: null });
 
     const res = await executeCapability(makeCtx(rpcByok), {
       capabilityId: 'proposePaymentReminder',
@@ -348,16 +380,23 @@ describe('executeCapability (Universal Execution Gateway)', () => {
     expect(res).toMatchObject({
       ok: true,
       spendReconciled: true,
-      outboxEmitted: false,
+      outboxEmitted: true,
       data: { approvalId: 'ap-byok', customerEmail: '[REDACTED]' },
     });
-    // BYOK reservation had reserved_micros = 0, so reconcile clamps to 0.
     expect(rpcByok).toHaveBeenNthCalledWith(
       3,
       'reconcile_merchant_agent_spend',
       expect.objectContaining({ p_actual_micros: 0 })
     );
-    // Outbox failed, so finalize_merchant_agent_approval_for_gateway('consumed') was NOT called.
-    expect(rpcByok).toHaveBeenCalledTimes(4);
+    expect(rpcByok).toHaveBeenNthCalledWith(
+      4,
+      'finalize_merchant_agent_approval_for_gateway',
+      expect.objectContaining({
+        p_outcome: 'consumed',
+        p_outbox: expect.objectContaining({
+          event_type: 'merchant_agent.approval.proposed',
+        }),
+      })
+    );
   });
 });

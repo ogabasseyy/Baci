@@ -1,4 +1,7 @@
-import type { CapabilityDescriptor } from '@baci/shared/contracts';
+import type {
+  CapabilityDescriptor,
+  DomainOutboxEvent,
+} from '@baci/shared/contracts';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import { signMerchantAgentServerProof } from '../server-proof';
 
@@ -111,13 +114,30 @@ export async function claimGatewayApproval(
 }
 
 /**
- * Finalizes a claimed gateway approval (`executing` -> `consumed` or `failed`).
+ * Finalizes a claimed gateway approval (`executing` -> `pending` | `consumed` | `failed`).
+ * When `outcome === 'consumed'` and `outboxEvent` is provided, inserts the outbox
+ * event and marks the approval `consumed` inside ONE atomic SQL transaction.
  */
 export async function finalizeGatewayApproval(
   ctx: MerchantAgentAuthContext,
   approvalId: string,
-  outcome: 'consumed' | 'failed'
+  outcome: 'pending' | 'consumed' | 'failed',
+  outboxEvent?: DomainOutboxEvent
 ): Promise<boolean> {
+  const outboxPayload = outboxEvent
+    ? {
+        aggregate_id: outboxEvent.aggregateId,
+        aggregate_type: outboxEvent.aggregateType,
+        branch_id: outboxEvent.branchId ?? null,
+        capability_id: outboxEvent.capabilityId,
+        capability_version: outboxEvent.capabilityVersion,
+        event_type: outboxEvent.eventType,
+        event_version: outboxEvent.eventVersion,
+        payload: outboxEvent.payload,
+        surface: outboxEvent.surface,
+      }
+    : null;
+
   const serverProof = signMerchantAgentServerProof({
     action: 'gateway_finalize_approval',
     merchantId: ctx.merchantId,
@@ -125,6 +145,7 @@ export async function finalizeGatewayApproval(
     payload: {
       approval_id: approvalId,
       merchant_id: ctx.merchantId,
+      outbox: outboxPayload,
       outcome,
     },
   });
@@ -135,6 +156,7 @@ export async function finalizeGatewayApproval(
       p_merchant_id: ctx.merchantId,
       p_approval_id: approvalId,
       p_outcome: outcome,
+      p_outbox: outboxPayload,
       p_server_proof: serverProof,
     }
   );

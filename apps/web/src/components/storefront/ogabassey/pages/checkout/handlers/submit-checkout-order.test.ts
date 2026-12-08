@@ -230,4 +230,60 @@ describe('submitCheckoutOrder', () => {
     ).rejects.toThrow('Failed to create order');
     expect(onVoucherRejected).toHaveBeenCalledWith({});
   });
+
+  it.each([
+    { code: 'INTERNATIONAL_QUOTE_ORDER_MISMATCH' },
+    { code: 'INTERNATIONAL_QUOTE_EXPIRED' },
+    { details: 'shipping_quote_required' },
+  ])('invokes onShippingRateRejected with rejection code for %j', async (payload) => {
+    const onShippingRateRejected = vi.fn();
+    await expect(
+      submitCheckoutOrder({
+        resolvedPendingOrder: { reusableOrder: null, clearStoredOrder: false },
+        getIdempotencyKey: async () => 'retained-key',
+        orderRequest: orderRequest(),
+        paymentMethod: 'paystack',
+        total: 5000,
+        onVoucherRejected: vi.fn(),
+        onPendingOrderInvalidated: vi.fn(async () => undefined),
+        onShippingRateRejected,
+        getOrderErrorMessage: getCheckoutOrderErrorMessage,
+        request: vi.fn(async () =>
+          response({ error: 'Failed to create order', ...payload }, 400)
+        ) as unknown as typeof fetch,
+      })
+    ).rejects.toThrow();
+
+    const expectedCode =
+      'code' in payload ? payload.code : payload.details.toUpperCase();
+    expect(onShippingRateRejected).toHaveBeenCalledWith(expectedCode);
+  });
+
+  it('does not invoke onShippingRateRejected on INTERNATIONAL_QUOTE_LOOKUP_FAILED', async () => {
+    const onShippingRateRejected = vi.fn();
+    await expect(
+      submitCheckoutOrder({
+        resolvedPendingOrder: { reusableOrder: null, clearStoredOrder: false },
+        getIdempotencyKey: async () => 'retained-key',
+        orderRequest: orderRequest(),
+        paymentMethod: 'paystack',
+        total: 5000,
+        onVoucherRejected: vi.fn(),
+        onPendingOrderInvalidated: vi.fn(async () => undefined),
+        onShippingRateRejected,
+        getOrderErrorMessage: getCheckoutOrderErrorMessage,
+        request: vi.fn(async () =>
+          response(
+            {
+              error: 'Lookup failed',
+              code: 'INTERNATIONAL_QUOTE_LOOKUP_FAILED',
+            },
+            500
+          )
+        ) as unknown as typeof fetch,
+      })
+    ).rejects.toThrow();
+
+    expect(onShippingRateRejected).not.toHaveBeenCalled();
+  });
 });

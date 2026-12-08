@@ -31,7 +31,7 @@ export async function refreshWalletOrderShipmentQuote(
   const { data: order, error: orderError } = await supabase
     .from('orders')
     .select(
-      'id, source, selected_quote_id, shipping_provider, shipping_address, order_items(name, quantity, price, product:products!order_items_product_id_fkey(weight_value, weight_unit, dimensions))'
+      'id, source, selected_quote_id, shipping_provider, shipping_address, order_items(name, quantity, price, product:products!order_items_product_id_fkey(weight_value, weight_unit, dimensions, name))'
     )
     .eq('id', orderId)
     .eq('merchant_id', merchantId)

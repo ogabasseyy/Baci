@@ -1231,4 +1231,81 @@ describe('useCheckoutSubmit', () => {
     expect(mockCreateOrder).not.toHaveBeenCalled();
     expect(params.setIsProcessing).not.toHaveBeenCalled();
   });
+
+  it('returns undefined instead of false from onShippingQuoteRejected when unmounted', async () => {
+    mockRepriceCartItems.mockResolvedValue({
+      changes: [],
+      priceById: {},
+      conditionById: {},
+      conditionChanges: [],
+      offerIdById: {},
+      adoptions: [],
+      unavailable: [],
+    });
+    let rejectOrder!: (error: Error) => void;
+    mockCreateOrder.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectOrder = reject;
+        })
+    );
+    const { handleCheckoutSubmitError } = jest.requireMock(
+      './checkout-submit-error'
+    ) as { handleCheckoutSubmitError: jest.Mock };
+    handleCheckoutSubmitError.mockClear();
+    const onShippingQuoteRejected = jest.fn(() => true);
+    const params = createParams({
+      onShippingQuoteRejected,
+      selectedPayment: 'paystack',
+    });
+
+    const { result, unmount } = renderHook(() => useCheckoutSubmit(params));
+
+    let submitPromise!: Promise<void>;
+    act(() => {
+      submitPromise = result.current(address);
+    });
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    unmount();
+    await act(async () => {
+      rejectOrder(new Error('quote mismatch'));
+      await submitPromise;
+    });
+
+    const onReject = handleCheckoutSubmitError.mock.calls.at(-1)?.[3] as
+      | (() => boolean | undefined)
+      | undefined;
+    expect(onReject?.()).toBeUndefined();
+    expect(onShippingQuoteRejected).not.toHaveBeenCalled();
+  });
+
+  it('invokes onShippingQuoteAccepted when createOrder commits an order', async () => {
+    mockRepriceCartItems.mockResolvedValue({
+      changes: [],
+      priceById: {},
+      conditionById: {},
+      conditionChanges: [],
+      offerIdById: {},
+      adoptions: [],
+      unavailable: [],
+    });
+    const onShippingQuoteAccepted = jest.fn();
+    mockCreateOrder.mockImplementationOnce(async () =>
+      createOrderResponseFixture({ orderId: 'order-accepted-1' })
+    );
+    const params = createParams({
+      onShippingQuoteAccepted,
+      selectedPayment: 'paystack',
+    });
+
+    const { result } = renderHook(() => useCheckoutSubmit(params));
+    await act(async () => {
+      await result.current(address);
+    });
+
+    expect(onShippingQuoteAccepted).toHaveBeenCalledTimes(1);
+  });
 });

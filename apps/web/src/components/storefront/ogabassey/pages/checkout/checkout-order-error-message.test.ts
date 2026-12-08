@@ -47,6 +47,17 @@ describe('getCheckoutOrderErrorMessage', () => {
     );
   });
 
+  it('maps shipping_quote_required to actionable delivery quote copy', () => {
+    const message = getCheckoutOrderErrorMessage({
+      error: 'Failed to create order',
+      details: 'shipping_quote_required',
+    });
+
+    expect(message).toBe(
+      'Your delivery quote changed or expired — please select a fresh shipping option and try again.'
+    );
+  });
+
   it('falls back to the raw code when no friendly mapping exists', () => {
     const message = getCheckoutOrderErrorMessage({
       error: 'Failed to create order',

@@ -34,6 +34,7 @@ export type { UseCheckoutSubmitParams };
 export function useCheckoutSubmit({
   accountPassword,
   onRedvaultOrder,
+  onShippingQuoteAccepted,
   onShippingQuoteRejected,
   appliedDiscountCode,
   billingCompanyName,
@@ -119,9 +120,7 @@ export function useCheckoutSubmit({
       selectedPayment,
       selectedSavedAddressId,
     });
-    if (!submitFence) {
-      return;
-    }
+    if (!submitFence) return;
     const { customerEmail, customerName, customerPhone } = submitFence;
     setIsProcessing(true);
     const orderIdentity = createSubmittedOrderIdentity();
@@ -144,9 +143,7 @@ export function useCheckoutSubmit({
         itemsSnapshot,
         setStep,
       });
-      if (!resolvedBinding) {
-        return;
-      }
+      if (!resolvedBinding) return;
       const sharedCartBinding = resolvedBinding.binding;
       const boundItemsSnapshot = resolvedBinding.items;
       const snapshot = createCheckoutSnapshot(
@@ -200,6 +197,7 @@ export function useCheckoutSubmit({
         onOrderCreated: (createdOrderId) => {
           orderIdentity.captureCreatedOrder(createdOrderId);
           recordScopedOrderCartCleanup(createdOrderId, scopedItemIds);
+          onShippingQuoteAccepted?.();
         },
         paymentMethodForOrder,
         paymentSettings,
@@ -210,9 +208,7 @@ export function useCheckoutSubmit({
         snapshot,
         walletSelection,
       });
-      if (!submittedOrder) {
-        return;
-      }
+      if (!submittedOrder) return;
       const { creditFields, orderResponse } = submittedOrder;
       submittedGeneration.track(orderResponse);
       const rollbackCapture = await tryCaptureCheckoutSubmitRollbackState(
@@ -288,9 +284,9 @@ export function useCheckoutSubmit({
         });
       }
       const orderId = orderIdentity.createdOrderId;
-      const onReject = () =>
-        isMountedRef.current && onShippingQuoteRejected?.();
-      handleCheckoutSubmitError(error, selectedPayment, orderId, onReject);
+      handleCheckoutSubmitError(error, selectedPayment, orderId, () =>
+        isMountedRef.current ? onShippingQuoteRejected?.() : undefined
+      );
     } finally {
       setIsProcessing(false);
       isOrderInFlight.current = false;

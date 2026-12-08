@@ -179,8 +179,8 @@ export function OgabasseyV2PurchaseHistory({
                   className="oga-account-order-link"
                   prefetch={false}
                 >
-                  <ShieldCheck size={16} aria-hidden="true" /> View Insurance
-                  Policy
+                  <ShieldCheck size={16} aria-hidden="true" /> Manage Ogabassey
+                  Assurance
                 </Link>
               )}
             </div>

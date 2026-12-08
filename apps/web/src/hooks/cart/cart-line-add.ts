@@ -1,3 +1,7 @@
+import {
+  isAccessoryOrGiftItem,
+  isAssuranceEligibleItem,
+} from '@baci/shared/insurance';
 import { resolveAddedLineAssurance } from '@baci/shared/lib';
 import type { Product } from '@/lib/products';
 import {
@@ -99,6 +103,27 @@ export function applyStorefrontCartLineAdd({
   if ('keepPrevious' in capped) {
     return previousCart;
   }
+  const assuranceInput = {
+    name: productForCart.name,
+    brand: productForCart.brand,
+    category:
+      productForCart.category ?? productForCart.categories?.name ?? null,
+    categorySlug:
+      productForCart.category_slug ?? productForCart.categories?.slug ?? null,
+    price: productForCart.price,
+    isQuizGift: assurance.hasQuizVoucher,
+  };
+  const freshHasAssurance =
+    normalizedOptions?.hasAssurance === undefined &&
+    (isAccessoryOrGiftItem(assuranceInput) ||
+      !isAssuranceEligibleItem(assuranceInput))
+      ? false
+      : resolveAddedLineAssurance(
+          normalizedOptions?.hasAssurance,
+          undefined,
+          assurance
+        );
+
   return [
     ...previousCart,
     {
@@ -123,11 +148,7 @@ export function applyStorefrontCartLineAdd({
       quizAwardId: normalizedOptions?.quizAwardId,
       quizVoucherToken: normalizedOptions?.quizVoucherToken,
       negotiationStatus: 'none',
-      hasAssurance: resolveAddedLineAssurance(
-        normalizedOptions?.hasAssurance,
-        undefined,
-        assurance
-      ),
+      hasAssurance: freshHasAssurance,
       assuranceRate: DEFAULT_ASSURANCE_RATE,
     },
   ];

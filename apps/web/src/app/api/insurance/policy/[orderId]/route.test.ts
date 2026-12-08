@@ -1,17 +1,20 @@
+import { randomBytes } from 'node:crypto';
 import type { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 // ---- Mocks ----
 
 const mockFrom = vi.fn();
 const mockAuthGetUser = vi.fn();
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: vi.fn(() =>
-    Promise.resolve({
-      auth: { getUser: mockAuthGetUser },
-      from: mockFrom,
-    })
-  ),
+vi.mock('@/lib/api-auth', () => ({
+  authenticateApiRequest: vi.fn(async () => {
+    const res = await mockAuthGetUser();
+    return {
+      user: res?.data?.user ?? null,
+      error: res?.data?.user ? null : 'Unauthorized',
+      supabase: res?.data?.user ? { from: mockFrom } : null,
+    };
+  }),
 }));
 
 // Import after mocks
@@ -85,8 +88,12 @@ function mockDb({
                         scopedByCustomer &&
                         shippingStatus !== null
                           ? {
+                              id: ORDER_ID,
+                              order_number: 'ORD-100',
                               customer_id: orderCustomerId,
                               shipping_status: shippingStatus,
+                              payment_status: 'paid',
+                              order_items: [],
                             }
                           : null,
                       error: ordersError,
@@ -153,6 +160,10 @@ describe('GET /api/insurance/policy/[orderId]', () => {
       data: { user: { id: 'user-1' } },
       error: null,
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it('returns 401 before reading policy data when the customer is not authenticated', async () => {
@@ -442,6 +453,75 @@ describe('GET /api/insurance/policy/[orderId]', () => {
       const response = await GET(createMockRequest(), createParams(ORDER_ID));
 
       expect(response.status).toBe(500);
+    });
+
+    it('gates sdkClaimToken strictly to claimable active unexpired policies', async () => {
+      vi.stubEnv(
+        'INSURANCE_SDK_CLAIM_TOKEN_SECRET',
+        randomBytes(32).toString('hex')
+      );
+      const futureExpiry = new Date(Date.now() + 90 * 86_400_000).toISOString();
+
+      mockDb({
+        shippingStatus: 'delivered',
+        policies: [
+          {
+            ...mockPolicyRow,
+            id: 'pol-claimable',
+            mycover_product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+            status: 'active',
+            policy_expiry_date: futureExpiry,
+            inspection_status: 'completed',
+            inspection_link: null,
+            claim_status: 'None',
+          },
+          {
+            ...mockPolicyRow,
+            id: 'pol-processing',
+            mycover_product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+            status: 'processing',
+            policy_expiry_date: futureExpiry,
+            inspection_status: 'completed',
+            inspection_link: null,
+            claim_status: 'None',
+          },
+          {
+            ...mockPolicyRow,
+            id: 'pol-inspection-pending',
+            mycover_product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+            status: 'active',
+            policy_expiry_date: futureExpiry,
+            inspection_status: 'pending',
+            inspection_link: 'https://mycover.ai/inspect',
+            claim_status: 'None',
+          },
+          {
+            ...mockPolicyRow,
+            id: 'pol-date-expired',
+            mycover_product_id: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+            status: 'active',
+            policy_expiry_date: '2024-01-01T00:00:00.000Z',
+            inspection_status: 'completed',
+            inspection_link: null,
+            claim_status: 'None',
+          },
+        ],
+      });
+
+      const response = await GET(createMockRequest(), createParams(ORDER_ID));
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      const byId = new Map<string, { sdkClaimToken: string | null }>(
+        body.policies.map((p: { id: string; sdkClaimToken: string | null }) => [
+          p.id,
+          p,
+        ])
+      );
+
+      expect(byId.get('pol-claimable')?.sdkClaimToken).toMatch(/^v2\./);
+      expect(byId.get('pol-processing')?.sdkClaimToken).toBeNull();
+      expect(byId.get('pol-inspection-pending')?.sdkClaimToken).toBeNull();
+      expect(byId.get('pol-date-expired')?.sdkClaimToken).toBeNull();
     });
   });
 

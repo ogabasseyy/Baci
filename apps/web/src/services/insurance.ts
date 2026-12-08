@@ -1,17 +1,23 @@
+import {
+  isLaptopAssuranceItem,
+  resolveAssuranceMyCoverProductId,
+} from '@baci/shared';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { cookies } from 'next/headers';
+import { getMyCoverGadgetProductId, getMyCoverLaptopProductId } from '@/env';
+import { resolveMyCoverDeviceImage } from '@/lib/insurance/upload-device-photo';
 import { logger } from '@/lib/logger';
-import { createMyCoverClient, MYCOVER_PRODUCTS } from '@/lib/mycover';
+import {
+  createMyCoverClient,
+  MYCOVER_PRODUCTS,
+  normalizeMyCoverDeviceColor,
+} from '@/lib/mycover';
 import { formatPhoneForMyCover } from '@/lib/phone';
 import { createClient } from '@/lib/supabase/server';
 
 // Claim-status reconciliation (cron) lives in its own module to keep this file
 // under the 300-line cap; re-exported so the import path stays stable.
 export { syncClaimsStatus } from './insurance-claim-sync';
-
-const DEFAULT_GADGET_PRODUCT_ID =
-  process.env.MYCOVER_GADGET_PRODUCT_ID ||
-  'eec0711c-1e4a-453b-a26c-2726e0a1a7cc';
 
 export interface DeviceInsuranceDetails {
   imei: string;
@@ -38,6 +44,7 @@ export interface DeviceInsuranceDetails {
 
 interface DatabaseOrderItem {
   id: string;
+  product_id?: string | null;
   has_assurance: boolean;
   assurance_fee?: number;
   price?: number;
@@ -49,6 +56,7 @@ interface DatabaseOrderItem {
 interface DatabaseOrder {
   id: string;
   merchant_id: string;
+  customer_id?: string | null;
   customer_name: string;
   customer_email: string;
   customer_phone: string;
@@ -77,9 +85,9 @@ export async function purchaseOrderInsurance(
   const { data: order, error: orderError } = await supabase
     .from('orders')
     .select(`
-      id, merchant_id, customer_name, customer_email, customer_phone,
+      id, merchant_id, customer_id, customer_name, customer_email, customer_phone,
       shipping_address,
-      order_items (id, name, has_assurance, assurance_fee, price, quantity)
+      order_items (id, product_id, name, has_assurance, assurance_fee, price, quantity)
     `)
     .eq('id', orderId)
     .single();
@@ -149,8 +157,6 @@ export async function purchaseOrderInsurance(
     );
   }
 
-  const productId = DEFAULT_GADGET_PRODUCT_ID;
-  const productConfig = MYCOVER_PRODUCTS[productId];
   const results = [];
   const [firstName = typedOrder.customer_name, ...remainingNames] =
     typedOrder.customer_name.trim().split(/\s+/);
@@ -182,7 +188,27 @@ export async function purchaseOrderInsurance(
       });
       continue;
     }
+    const isLaptop =
+      deviceDetails.deviceType === 'Laptop' ||
+      isLaptopAssuranceItem({ name: item.name });
+    const productId = resolveAssuranceMyCoverProductId({
+      isLaptop,
+      insuredValue,
+      gadgetProductId: getMyCoverGadgetProductId(),
+      laptopProductId: getMyCoverLaptopProductId(),
+    });
+    const productConfig = MYCOVER_PRODUCTS[productId];
+    const resolvedDeviceType = isLaptop ? 'Laptop' : deviceDetails.deviceType;
+    const normalizedColor = normalizeMyCoverDeviceColor(
+      deviceDetails.deviceColor
+    );
+
     try {
+      const resolvedImageId = await resolveMyCoverDeviceImage({
+        myCover,
+        imageUrlOrUploadId: deviceDetails.devicePhotos.about,
+      });
+
       const policy = await myCover.purchaseGadgetInsurance({
         product_id: productId,
         first_name: firstName,
@@ -192,13 +218,17 @@ export async function purchaseOrderInsurance(
         address: typedOrder.shipping_address?.address || 'Lagos, Nigeria',
         gender,
         date_of_birth: dateOfBirth,
-        device_type: deviceDetails.deviceType,
+        device_type: resolvedDeviceType,
         device_make: deviceDetails.deviceMake,
         device_model: deviceDetails.deviceModel,
-        device_color: deviceDetails.deviceColor,
+        device_color: normalizedColor,
         serial_number: deviceDetails.serialNumber,
+        ...(resolvedDeviceType !== 'Laptop' && deviceDetails.imei?.trim()
+          ? { imei: deviceDetails.imei.trim() }
+          : {}),
+        bought_for_self: true,
         device_purchase_date: deviceDetails.purchaseDate,
-        image_url: deviceDetails.devicePhotos.about,
+        image_url: resolvedImageId,
         value: insuredValue,
       });
 
@@ -209,6 +239,8 @@ export async function purchaseOrderInsurance(
         .from('order_insurance_policies')
         .insert({
           order_id: typedOrder.id,
+          order_item_id: item.id,
+          customer_id: typedOrder.customer_id ?? null,
           merchant_id: typedOrder.merchant_id,
           mycover_policy_id: policy.id,
           mycover_policy_number: policy.policy_number,
@@ -218,7 +250,7 @@ export async function purchaseOrderInsurance(
           coverage_amount: insuredValue,
           premium_amount: premiumAmount,
           status: 'active',
-          policy_type: 'gadget',
+          policy_type: isLaptop ? 'laptop' : 'gadget',
           provider_name:
             productConfig?.providerName || 'Sovereign Trust Insurance Plc',
           certificate_url: policy.certificate_url,
@@ -227,9 +259,16 @@ export async function purchaseOrderInsurance(
           customer_phone: typedOrder.customer_phone,
           items_insured: {
             item_id: item.id,
+            product_id: item.product_id ?? null,
             product_name: item.name,
             serial_number: deviceDetails.serialNumber,
+            imei: deviceDetails.imei || null,
+            device_type: resolvedDeviceType,
+            device_make: deviceDetails.deviceMake,
+            device_model: deviceDetails.deviceModel,
+            device_color: normalizedColor,
           },
+          source: 'merchant_confirm',
           policy_start_date: policy.start_date,
           policy_expiry_date: policy.expiration_date,
         });

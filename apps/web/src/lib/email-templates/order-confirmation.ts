@@ -21,6 +21,10 @@ export interface OrderConfirmationData extends MerchantRegistrationInfo {
   items: OrderItem[];
   subtotal: number;
   shippingFee: number;
+  assuranceFee?: number;
+  hasAssurance?: boolean;
+  insuredItems?: string[];
+  assuranceHubUrl?: string;
   total: number;
   shippingAddress: {
     address: string;
@@ -99,6 +103,50 @@ export function generateOrderConfirmationEmail(
     ? buildConfirmationBalanceIntroHtml(data, proforma)
     : buildProformaIntroHtml(data, proforma);
   const itemsHtml = buildOrderItemsHtml(data.items, data.currency);
+  const showAssurance = Boolean(
+    data.hasAssurance ||
+      (typeof data.assuranceFee === 'number' && data.assuranceFee > 0)
+  );
+  const resolvedAssuranceHubUrl =
+    (data.assuranceHubUrl ? sanitizeUrl(data.assuranceHubUrl) : '') ||
+    `${sanitizeUrl(data.merchantUrl).replace(/\/$/, '')}/account/assurance`;
+  const assuranceFeeRow =
+    typeof data.assuranceFee === 'number' && data.assuranceFee > 0
+      ? `
+                  <tr>
+                    <td align="right" style="padding-top: 8px; color: #64748b; font-size: 14px;">Ogabassey Assurance</td>
+                    <td align="right" style="padding-top: 8px; width: 120px; font-weight: 600; color: #059669; font-size: 14px;">${formatEmailMoney(data.assuranceFee, data.currency)}</td>
+                  </tr>`
+      : '';
+  const assuranceGuideHtml = showAssurance
+    ? `
+          <!-- Ogabassey Assurance Guide -->
+          <tr>
+            <td style="padding: 24px 40px 0 40px;">
+              <div style="background-color: #ecfdf5; border: 1px solid #a7f3d0; border-radius: 10px; padding: 20px;">
+                <h3 style="margin: 0 0 8px 0; font-size: 15px; color: #065f46; font-weight: 700;">
+                  🛡️ Ogabassey Assurance — How to Activate &amp; Claim
+                </h3>
+                ${
+                  data.insuredItems && data.insuredItems.length > 0
+                    ? `<p style="margin: 0 0 10px 0; font-size: 13px; color: #047857;">Covered device(s): <strong>${escapeHtmlText(data.insuredItems.join(', '))}</strong></p>`
+                    : ''
+                }
+                <p style="margin: 0 0 10px 0; font-size: 13px; color: #065f46; line-height: 1.5;">
+                  Your device protection fee is included with this order. Protection activates right after your order is delivered:
+                </p>
+                <ol style="margin: 0 0 14px 18px; padding: 0; font-size: 13px; color: #065f46; line-height: 1.6;">
+                  <li>Once delivered, open <strong>Profile → Ogabassey Assurance</strong> on the app or web and tap <strong>Activate Protection</strong>.</li>
+                  <li>Confirm your date of birth, gender, device IMEI/serial number, and upload/confirm a quick device photo.</li>
+                  <li>Complete the instant pre-loss check to unlock your certificate — and tap <strong>Report Damage / File a Claim</strong> anytime inside the app if you ever need support.</li>
+                </ol>
+                <a href="${escapeHtmlAttribute(resolvedAssuranceHubUrl)}" style="background-color: #059669; color: #ffffff; padding: 10px 20px; border-radius: 6px; text-decoration: none; font-size: 13px; font-weight: 600; display: inline-block;">
+                  Manage Ogabassey Assurance
+                </a>
+              </div>
+            </td>
+          </tr>`
+    : '';
 
   return `
 <!DOCTYPE html>
@@ -183,7 +231,7 @@ export function generateOrderConfirmationEmail(
                   <tr>
                     <td align="right" style="padding-top: 8px; color: #64748b; font-size: 14px;">Shipping</td>
                     <td align="right" style="padding-top: 8px; width: 120px; font-weight: 600; color: #334155; font-size: 14px;">${formatEmailMoney(data.shippingFee, data.currency)}</td>
-                  </tr>
+                  </tr>${assuranceFeeRow}
                   <tr>
                     <td align="right" style="padding-top: 16px; color: #0f172a; font-size: 16px; font-weight: 700;">Total</td>
                     <td align="right" style="padding-top: 16px; width: 120px; color: #ca8a04; font-size: 18px; font-weight: 800;">${formatEmailMoney(data.total, data.currency)}</td>
@@ -192,7 +240,7 @@ export function generateOrderConfirmationEmail(
               </div>
             </td>
           </tr>
-          ${proformaPaymentHtml}
+          ${proformaPaymentHtml}${assuranceGuideHtml}
 
           <!-- Addresses -->
           <tr>

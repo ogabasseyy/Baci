@@ -141,7 +141,7 @@ describe('InsurancePolicyPage', () => {
     // The scoped policy renders for the customer.
     render(element);
     expect(
-      screen.getByRole('heading', { name: 'Standard Insurance Policy' })
+      screen.getByRole('heading', { name: 'Ogabassey Assurance' })
     ).toBeInTheDocument();
     expect(screen.getByText('MC-2048')).toBeInTheDocument();
   });

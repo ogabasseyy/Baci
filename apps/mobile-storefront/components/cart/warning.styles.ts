@@ -137,6 +137,24 @@ const warningStyles = {
     fontSize: 14,
     fontFamily: 'Inter_700Bold',
   },
+  upsellSection: { marginBottom: 14 },
+  upsellHeading: {
+    fontSize: 11,
+    fontFamily: 'Inter_600SemiBold',
+    textTransform: 'uppercase' as const,
+    marginBottom: 8,
+  },
+  upsellList: { maxHeight: 160, marginBottom: 0 },
+  accessoryMeta: { flex: 1 },
+  accessoryName: { fontSize: 13, fontFamily: 'Inter_600SemiBold' },
+  accessoryPrice: { fontSize: 12, marginTop: 2 },
+  upsellAddButton: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  upsellAddButtonText: { fontSize: 12, fontFamily: 'Inter_600SemiBold' },
 } as const;
 
 export default warningStyles;

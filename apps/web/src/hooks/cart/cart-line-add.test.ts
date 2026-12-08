@@ -7,7 +7,7 @@ const product = {
   id: 'prod-1',
   merchant_id: 'merch-1',
   name: 'Test Product',
-  price: 100,
+  price: 150000,
   manage_stock: true,
   stock: 10,
 } as Product;
@@ -190,5 +190,43 @@ describe('applyStorefrontCartLineAdd', () => {
     });
 
     expect(result[0].hasAssurance).toBe(false);
+  });
+
+  it('excludes accessories and sub-threshold items from default assurance', () => {
+    const accessory = {
+      ...product,
+      id: 'acc-1',
+      name: '20W USB-C Charger',
+      category: 'Accessories',
+      price: 150000,
+    } as Product;
+    const subThreshold = {
+      ...product,
+      id: 'low-1',
+      name: 'Feature Phone',
+      price: 25000,
+    } as Product;
+
+    const accessoryResult = applyStorefrontCartLineAdd({
+      previousCart: [],
+      product: accessory,
+      productForCart: accessory,
+      normalizedOptions: undefined,
+      quantity: 1,
+      caps: openCaps,
+      assurance,
+    });
+    const subThresholdResult = applyStorefrontCartLineAdd({
+      previousCart: [],
+      product: subThreshold,
+      productForCart: subThreshold,
+      normalizedOptions: undefined,
+      quantity: 1,
+      caps: openCaps,
+      assurance,
+    });
+
+    expect(accessoryResult[0].hasAssurance).toBe(false);
+    expect(subThresholdResult[0].hasAssurance).toBe(false);
   });
 });

@@ -22,10 +22,13 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { isMyCoverTestMode } from '@/env';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { isBaciPaystackSettlementCountry } from '@/lib/checkout/payment-gateway-availability';
 import { getMerchantForUser } from '@/lib/merchant-server';
 import { createClient } from '@/lib/supabase/server';
+import { countExpiringAssurancePolicies } from '@/services/insurance-expiry-reminders';
+import { AssuranceSyncCard } from './components/assurance-sync-card';
 
 export const metadata: Metadata = {
   title: 'Settings | Baci',
@@ -42,18 +45,20 @@ export default async function SettingsPage() {
   // Fetch feature settings server-side
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
-  const [featureResult, profileResult] = await Promise.all([
-    supabase
-      .from('merchant_feature_settings')
-      .select('blog_enabled')
-      .eq('merchant_id', merchant.id)
-      .maybeSingle(),
-    supabase
-      .from('merchants')
-      .select('site_description')
-      .eq('id', merchant.id)
-      .maybeSingle(),
-  ]);
+  const [featureResult, profileResult, expiringAssuranceCount] =
+    await Promise.all([
+      supabase
+        .from('merchant_feature_settings')
+        .select('blog_enabled')
+        .eq('merchant_id', merchant.id)
+        .maybeSingle(),
+      supabase
+        .from('merchants')
+        .select('site_description')
+        .eq('id', merchant.id)
+        .maybeSingle(),
+      countExpiringAssurancePolicies(supabase, merchant.id),
+    ]);
 
   if (featureResult.error) {
     console.error('Failed to fetch feature settings:', featureResult.error);
@@ -219,6 +224,11 @@ export default async function SettingsPage() {
             </Button>
           </CardContent>
         </Card>
+
+        <AssuranceSyncCard
+          isTestMode={isMyCoverTestMode()}
+          expiringSoonCount={expiringAssuranceCount}
+        />
 
         {/* Team Management Card */}
         <Card className="glass">

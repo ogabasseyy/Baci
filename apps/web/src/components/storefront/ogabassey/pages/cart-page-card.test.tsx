@@ -224,4 +224,43 @@ describe('CartPageCard', () => {
     expect(screen.getAllByText('₦3,000,000')).toHaveLength(1);
     expect(screen.queryByText('₦2,800,000')).not.toBeInTheDocument();
   });
+
+  it('keeps opt-out visible for already-assured accessories while hiding unassured accessories', () => {
+    const onOpenItemNegotiation = vi.fn();
+    const { rerender } = render(
+      <CartPageCard
+        basePath="/ogabassey"
+        item={{
+          ...sampleItem,
+          name: 'Silicone Case',
+          category: 'Accessories',
+          price: 150000,
+          hasAssurance: true,
+        }}
+        onOpenItemNegotiation={onOpenItemNegotiation}
+        shippingInsuranceEnabled={true}
+        cartMerchantContextMatches={true}
+      />
+    );
+
+    expect(screen.getByRole('checkbox')).toBeChecked();
+
+    rerender(
+      <CartPageCard
+        basePath="/ogabassey"
+        item={{
+          ...sampleItem,
+          name: 'Silicone Case',
+          category: 'Accessories',
+          price: 150000,
+          hasAssurance: false,
+        }}
+        onOpenItemNegotiation={onOpenItemNegotiation}
+        shippingInsuranceEnabled={true}
+        cartMerchantContextMatches={true}
+      />
+    );
+
+    expect(screen.queryByRole('checkbox')).not.toBeInTheDocument();
+  });
 });

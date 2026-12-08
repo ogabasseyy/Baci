@@ -14,6 +14,11 @@ export const myCoverWebhookSchema = z.object({
       policy_number: z.string().optional(),
       status: z.string().optional(),
       reference: z.string().optional(),
+      reference_id: z.string().optional(),
+      request_id: z.string().optional(),
+      customer_id: z.string().optional(),
+      failure_reason: z.string().optional(),
+      reason: z.string().optional(),
       customer: z
         .object({
           email: z.email().optional(),
@@ -57,6 +62,9 @@ export const myCoverWebhookSchema = z.object({
           amount: z.union([z.string(), z.number()]).optional(),
           product_id: z.string().optional(),
           customer_id: z.string().optional(),
+          reference_id: z.string().optional(),
+          request_id: z.string().optional(),
+          failure_reason: z.string().optional(),
           // Claim / inspection fields.
           category: z.string().optional(),
           status: z.string().optional(),

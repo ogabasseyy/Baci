@@ -10,6 +10,7 @@ import mycoverai from '@mycoverai/mca-javascript-sdk';
 import { AlertTriangle, ShieldCheck } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useState } from 'react';
+import { AssuranceActivationDialog } from '@/app/(storefront)/[slug]/(customer)/account/assurance/assurance-activation-dialog';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -20,6 +21,7 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
+import type { ActivatableAssuranceItemDto } from '@/lib/insurance/customer-insurance-data';
 import {
   resolveClaimUrl,
   resolveInspectionUrl,
@@ -62,7 +64,14 @@ export function InsurancePolicyClient({
   const [claimFallbackError, setClaimFallbackError] = useState<string | null>(
     null
   );
-  const { policy, error } = initialResult;
+  const [activatingItem, setActivatingItem] =
+    useState<ActivatableAssuranceItemDto | null>(null);
+  const {
+    policy,
+    activatableItems = [],
+    mycoverPublicKey,
+    error,
+  } = initialResult;
 
   const openHostedFlow = (url: string) => {
     // Claim/inspection links live on MyCover's hosted-FLOW hosts, which differ
@@ -95,7 +104,8 @@ export function InsurancePolicyClient({
       }
     }
 
-    const publicKey = process.env.NEXT_PUBLIC_MYCOVER_PUBLIC_KEY;
+    const publicKey =
+      mycoverPublicKey || process.env.NEXT_PUBLIC_MYCOVER_PUBLIC_KEY;
     if (!publicKey) {
       setClaimFallbackError(
         'Claims system is currently unavailable (Missing Configuration). Please contact support.'
@@ -104,6 +114,7 @@ export function InsurancePolicyClient({
     }
 
     const claimProductId =
+      policy?.mycoverProductId ||
       policy?.itemsInsured?.product_id ||
       process.env.NEXT_PUBLIC_MYCOVER_GADGET_PRODUCT_ID;
     if (!claimProductId) {
@@ -126,6 +137,62 @@ export function InsurancePolicyClient({
     });
   };
 
+  if (!policy && activatableItems.length > 0) {
+    return (
+      <div className="oga-insurance container max-w-3xl py-8 space-y-6">
+        <div className="oga-insurance-heading">
+          <h1 className="text-2xl font-bold tracking-tight">
+            Ogabassey Assurance
+          </h1>
+          <p className="text-muted-foreground">
+            Your order is delivered — activate protection for your device below
+            to unlock coverage &amp; in-app claims.
+          </p>
+        </div>
+
+        <div className="grid gap-4">
+          {activatableItems.map((item) => (
+            <Card key={item.orderItemId}>
+              <CardHeader>
+                <CardTitle className="text-base">{item.name}</CardTitle>
+                <CardDescription>
+                  Coverage Amount: ₦{item.price.toLocaleString(POLICY_LOCALE)}
+                </CardDescription>
+              </CardHeader>
+              <CardContent className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-xs text-muted-foreground">
+                  {item.imei
+                    ? `IMEI: ${item.imei}`
+                    : item.serialNumber
+                      ? `S/N: ${item.serialNumber}`
+                      : 'Complete your device KYC & photo to activate'}
+                </span>
+                <Button onClick={() => setActivatingItem(item)}>
+                  <ShieldCheck className="mr-2 size-4" />
+                  Activate Protection
+                </Button>
+              </CardContent>
+            </Card>
+          ))}
+        </div>
+
+        {activatingItem && (
+          <AssuranceActivationDialog
+            key={activatingItem.orderItemId}
+            item={activatingItem}
+            open={Boolean(activatingItem)}
+            onOpenChange={(open) => {
+              if (!open) setActivatingItem(null);
+            }}
+            onActivated={() => {
+              router.refresh();
+            }}
+          />
+        )}
+      </div>
+    );
+  }
+
   if (error || !policy) {
     return (
       <div className="oga-insurance oga-insurance-empty container mx-auto flex max-w-3xl flex-col items-center gap-4 px-4 py-12">
@@ -147,10 +214,10 @@ export function InsurancePolicyClient({
     <div className="oga-insurance container max-w-3xl py-8 space-y-8">
       <div className="oga-insurance-heading">
         <h1 className="text-2xl font-bold tracking-tight">
-          Standard Insurance Policy
+          Ogabassey Assurance
         </h1>
         <p className="text-muted-foreground">
-          Managed by MyCover.ai • Underwritten by {policy.provider}
+          Device Protection • Underwritten by {policy.provider}
         </p>
       </div>
 
@@ -221,9 +288,12 @@ export function InsurancePolicyClient({
               <span className="font-medium">
                 {policy.itemsInsured?.product_name || 'Device'}
               </span>
-              {policy.itemsInsured?.imei && (
+              {(policy.itemsInsured?.imei ||
+                policy.itemsInsured?.serial_number) && (
                 <span className="text-xs text-muted-foreground sm:ml-auto">
-                  IMEI: {policy.itemsInsured.imei}
+                  {policy.itemsInsured?.imei
+                    ? `IMEI: ${policy.itemsInsured.imei}`
+                    : `S/N: ${policy.itemsInsured?.serial_number}`}
                 </span>
               )}
             </div>

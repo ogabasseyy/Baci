@@ -1,22 +1,28 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
+import { getMyCoverPublicKey, isMyCoverTestMode } from '@/env';
+import { authenticateApiRequest } from '@/lib/api-auth';
+import {
+  buildActivatableAssuranceItems,
+  type EligibleOrderForActivation,
+  type InsurancePolicyDbRow,
+  isOrderDeliveredStatus,
+  loadProductAssuranceMetadata,
+  mapPolicyToCustomerDto,
+} from '@/lib/insurance/customer-insurance-data';
+import { mintSdkClaimTokenForPolicy } from '@/lib/insurance/sdk-claim-token';
 import { orderPolicyRouteParamsSchema } from '@/schemas/insurance-route-params';
 
 export async function GET(
-  _request: NextRequest,
+  request: NextRequest,
   { params }: { params: Promise<{ orderId: string }> }
 ) {
   try {
-    const supabase = await createClient();
-
-    const {
-      data: { user },
-      error: authError,
-    } = await supabase.auth.getUser();
-
-    if (authError || !user) {
+    const auth = await authenticateApiRequest(request);
+    if (auth.error || !auth.user || !auth.supabase) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
+
+    const { supabase, user } = auth;
 
     const routeParams = orderPolicyRouteParamsSchema.safeParse(await params);
     if (!routeParams.success) {
@@ -35,7 +41,7 @@ export async function GET(
       supabase
         .from('order_insurance_policies')
         .select(
-          'id, order_id, mycover_policy_number, status, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status'
+          'id, order_id, order_item_id, created_at, updated_at, customer_email, mycover_request_id, mycover_policy_number, mycover_product_id, status, source, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, policy_type, claim_link, inspection_link, inspection_status, activation_failure_reason'
         )
         .eq('order_id', orderId),
     ]);
@@ -59,11 +65,16 @@ export async function GET(
     }
 
     // Verify this session can read the order through RLS before returning any
-    // policy metadata or hosted claim/inspection links. The explicit
-    // customer_id filter is defense in depth on top of RLS.
+    // policy metadata or hosted claim/inspection links.
     const { data: order, error: orderError } = await supabase
       .from('orders')
-      .select('shipping_status, customer_id')
+      .select(`
+        id, order_number, shipping_status, payment_status, customer_id,
+        delivered_at, created_at, fulfillment_details,
+        order_items (
+          id, product_id, name, variant_name, price, has_assurance, assurance_fee, image_url, fulfillment_data
+        )
+      `)
       .eq('id', orderId)
       .in('customer_id', customerIds)
       .maybeSingle();
@@ -89,43 +100,42 @@ export async function GET(
       );
     }
 
-    if (!policies || policies.length === 0) {
+    const typedOrder = order as unknown as EligibleOrderForActivation;
+    const typedPolicies = (policies ?? []) as unknown as InsurancePolicyDbRow[];
+    const orderDelivered = isOrderDeliveredStatus(typedOrder.shipping_status);
+    const productMetaById = await loadProductAssuranceMetadata(supabase, [
+      typedOrder,
+    ]);
+    const activatableItems = buildActivatableAssuranceItems(
+      [typedOrder],
+      typedPolicies,
+      productMetaById
+    );
+
+    if (typedPolicies.length === 0 && activatableItems.length === 0) {
       return NextResponse.json({
         found: false,
         policies: [],
       });
     }
 
-    // Pre-loss inspection (which activates protection) can only happen once the
-    // device is in the customer's hands, so the activation CTA is gated on
-    // delivery.
-    const orderDelivered =
-      order?.shipping_status === 'delivered' ||
-      order?.shipping_status === 'completed';
-
     return NextResponse.json({
       found: true,
-      policies: policies.map((policy) => ({
-        id: policy.id,
-        policyType: policy.policy_type || 'gadget',
-        policyNumber: policy.mycover_policy_number,
-        provider: policy.provider_name || 'Sovereign Trust Insurance Plc',
-        status: policy.status,
-        startDate: policy.policy_start_date,
-        expiryDate: policy.policy_expiry_date,
-        premium: policy.premium_amount,
-        coverage: policy.coverage_amount,
-        itemsInsured: policy.items_insured,
-        claimStatus: policy.claim_status || 'None',
-        claimStage: policy.claim_stage ?? null,
-        claimProgress: policy.claim_progress ?? null,
-        claimComment: policy.claim_comment ?? null,
-        certificateUrl: policy.certificate_url,
-        claimLink: policy.claim_link ?? null,
-        inspectionLink: policy.inspection_link ?? null,
-        inspectionStatus: policy.inspection_status ?? null,
-        orderDelivered,
-      })),
+      orderDelivered,
+      mycoverPublicKey: getMyCoverPublicKey() ?? null,
+      isTestMode: isMyCoverTestMode(),
+      activatableItems,
+      policies: typedPolicies.map((policy) => {
+        const sdkClaimToken = mintSdkClaimTokenForPolicy(policy, {
+          orderDelivered,
+          fallbackEmail: user.email,
+        });
+        return mapPolicyToCustomerDto(policy, {
+          orderDelivered,
+          orderNumber: typedOrder.order_number ?? null,
+          sdkClaimToken,
+        });
+      }),
     });
   } catch (_error: unknown) {
     return NextResponse.json(

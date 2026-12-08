@@ -14,7 +14,9 @@ export type MerchantDetails = {
 };
 
 export type RichOrderItem = {
+  assurance_fee?: number | string | null;
   condition?: string | null;
+  has_assurance?: boolean | null;
   id?: string | null;
   name: string | null;
   price: number | string | null;

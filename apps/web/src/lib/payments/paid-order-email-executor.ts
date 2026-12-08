@@ -4,6 +4,7 @@ import {
   generateOrderConfirmationEmail,
   generateOrderConfirmationText,
 } from '@/lib/email-templates';
+import { summarizeOrderAssuranceForEmail } from '@/lib/insurance/order-assurance-email-summary';
 import type { StepExecutor } from '@/lib/payments/apply-paid-order-side-effects';
 import {
   getFromName,
@@ -42,7 +43,9 @@ const richOrderEmailSchema = z.looseObject({
   order_items: z
     .array(
       z.strictObject({
+        assurance_fee: z.union([z.number(), z.string(), z.null()]).optional(),
         condition: nullableStringSchema.optional(),
+        has_assurance: z.boolean().nullable().optional(),
         id: nullableStringSchema.optional(),
         name: nullableStringSchema,
         price: z.union([z.number(), z.string(), z.null()]),
@@ -119,7 +122,16 @@ export function buildEmailExecutor({
       mapOrderItemToEmailItem
     );
     const shippingAddress = validatedOrder.shipping_address ?? {};
+    const merchantUrl = resolveMerchantUrl({
+      merchantDetails: validatedMerchantDetails,
+      rootDomain,
+    });
+    const assuranceSummary = summarizeOrderAssuranceForEmail(
+      validatedOrder.order_items,
+      merchantUrl
+    );
     const emailData = {
+      ...assuranceSummary,
       currency: validatedOrder.currency || 'NGN',
       customerName: validatedOrder.customer_name ?? '',
       items: emailItems,
@@ -127,10 +139,7 @@ export function buildEmailExecutor({
       merchantRcNumber: validatedMerchantDetails.cac_rc_number ?? undefined,
       merchantTin:
         validatedMerchantDetails.tax_identification_number ?? undefined,
-      merchantUrl: resolveMerchantUrl({
-        merchantDetails: validatedMerchantDetails,
-        rootDomain,
-      }),
+      merchantUrl,
       orderNumber:
         validatedOrder.order_number ||
         validatedOrder.id.slice(0, 8).toUpperCase(),

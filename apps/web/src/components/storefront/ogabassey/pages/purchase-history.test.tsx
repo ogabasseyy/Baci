@@ -72,7 +72,7 @@ describe('OgabasseyV2PurchaseHistory', () => {
       screen.getByRole('link', { name: 'Buy iPad Air again' })
     ).toHaveAttribute('href', '/ogabassey/search?q=iPad%20Air');
     expect(
-      screen.getByRole('link', { name: /view insurance policy/i })
+      screen.getByRole('link', { name: /manage ogabassey assurance/i })
     ).toHaveAttribute('href', '/ogabassey/account/orders/order-1/insurance');
   });
 

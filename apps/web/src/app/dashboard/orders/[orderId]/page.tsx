@@ -1,8 +1,12 @@
+import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { getMerchantForUser } from '@/lib/merchant-server';
 import { shouldShowOrderRefundPanel } from '@/lib/orders/should-show-order-refund-panel';
+import { createClient } from '@/lib/supabase/server';
 import { getOrder, type Order } from '../actions';
-import OrderDetailsClientPage from './client-page';
+import OrderDetailsClientPage, {
+  type DashboardOrderPolicySummary,
+} from './client-page';
 import { getInitialRefundSummary } from './initial-refund-summary';
 
 export const metadata = {
@@ -41,9 +45,20 @@ export default async function OrderDetailsPage({ params }: Props) {
   const initialRefundSummary = shouldShowOrderRefundPanel(order)
     ? await getInitialRefundSummary(order.id, merchant.id)
     : null;
+  const supabase = createClient(await cookies());
+  const { data: policies } = await supabase
+    .from('order_insurance_policies')
+    .select(
+      'id, mycover_policy_number, status, source, provider_name, coverage_amount, premium_amount, inspection_status, claim_status'
+    )
+    .eq('order_id', order.id)
+    .eq('merchant_id', merchant.id)
+    .order('created_at', { ascending: false });
+
   return (
     <OrderDetailsClientPage
       initialOrder={order}
+      initialPolicies={(policies ?? []) as DashboardOrderPolicySummary[]}
       initialRefundSummary={initialRefundSummary}
     />
   );

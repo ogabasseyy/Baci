@@ -1,7 +1,8 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import type { ComponentProps } from 'react';
-import { Text, View } from 'react-native';
-import { styles } from './OrderDetailsInsuranceCard.styles';
+import { Text, TouchableOpacity, View } from 'react-native';
+import { BRAND } from '@/constants/Colors';
+import { INSURANCE_COLORS, styles } from './OrderDetailsInsuranceCard.styles';
 import type { OrderDetailsInsuranceCardColors } from './OrderDetailsInsuranceCard.types';
 
 type IoniconsName = ComponentProps<typeof Ionicons>['name'];
@@ -25,7 +26,7 @@ export function InsuranceCardHeader({
           { color: colors.text, marginBottom: 0, marginLeft: 8 },
         ]}
       >
-        Insurance Coverage
+        Ogabassey Assurance
       </Text>
     </View>
   );
@@ -74,6 +75,71 @@ export function InsuranceClaimRow({
       >
         {claimLabel}
       </Text>
+    </View>
+  );
+}
+
+export function OptionBActivationCard({
+  colors,
+  isDelivered,
+  onActivateProtection,
+}: {
+  colors: OrderDetailsInsuranceCardColors;
+  isDelivered: boolean;
+  onActivateProtection?: () => void;
+}) {
+  return (
+    <View style={[styles.card, { backgroundColor: colors.card }]}>
+      <InsuranceCardHeader
+        colors={colors}
+        iconColor={
+          isDelivered && onActivateProtection
+            ? INSURANCE_COLORS.active.foreground
+            : colors.textSecondary
+        }
+        iconName={
+          isDelivered && onActivateProtection
+            ? 'shield-checkmark-outline'
+            : 'shield-outline'
+        }
+      />
+      <Text
+        style={[
+          styles.insuranceProvider,
+          { color: colors.textSecondary, marginTop: 12 },
+        ]}
+      >
+        {isDelivered && onActivateProtection
+          ? 'Your order has been delivered. Activate protection now to unlock pre-loss verification & in-app claims.'
+          : isDelivered
+            ? 'Your Ogabassey Assurance policy is being processed…'
+            : 'Protection activates right after your order is delivered.'}
+      </Text>
+      {isDelivered && onActivateProtection && (
+        <TouchableOpacity
+          style={[
+            styles.fileClaimButton,
+            { backgroundColor: BRAND.primary, marginTop: 12 },
+          ]}
+          onPress={onActivateProtection}
+          accessibilityRole="button"
+          accessibilityLabel="Activate protection for this order"
+        >
+          <Ionicons
+            name="shield-checkmark-outline"
+            size={18}
+            color={INSURANCE_COLORS.cta.foreground}
+          />
+          <Text
+            style={[
+              styles.trackButtonText,
+              { color: INSURANCE_COLORS.cta.foreground },
+            ]}
+          >
+            Activate Protection
+          </Text>
+        </TouchableOpacity>
+      )}
     </View>
   );
 }

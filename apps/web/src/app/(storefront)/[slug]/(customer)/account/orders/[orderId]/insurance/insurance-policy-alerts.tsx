@@ -58,9 +58,8 @@ export function InsurancePolicyAlerts({ ctaKind }: InsurancePolicyAlertsProps) {
             Activation link is being prepared
           </p>
           <p>
-            We&apos;re waiting for MyCover to send the inspection link for this
-            policy. You&apos;ll be able to file a claim after activation is
-            complete.
+            We&apos;re preparing your device inspection link for this policy.
+            You&apos;ll be able to file a claim after activation is complete.
           </p>
         </div>
       </div>

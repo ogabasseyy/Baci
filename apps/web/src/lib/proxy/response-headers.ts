@@ -68,6 +68,11 @@ export function applySecurityHeaders(
     isStorefrontCheckoutPath(launcherPath.slice(0, -5));
   const isCreditDirectRoute =
     isCheckoutRoute || (routeType === 'storefront' && isBnplLauncher);
+  const isAssuranceSdkRoute =
+    routeType === 'storefront' &&
+    /^\/(?:insurance(?:\/|$)|(?:[^/]+\/)?account\/assurance(?:\/|$))/.test(
+      pathname
+    );
   const isOxygenRoute =
     oxygenOwned &&
     routeType === 'storefront' &&
@@ -79,9 +84,11 @@ export function applySecurityHeaders(
     : '';
   const cameraAllowlist = isCreditDirectRoute
     ? `camera=(self ${selfieOrigins}"https://checkout.creditdirect.ng" "https://app.creditdirect.ng" "https://cdl.test.lendastack.io"), microphone=(self "https://checkout.creditdirect.ng" "https://app.creditdirect.ng" "https://cdl.test.lendastack.io")`
-    : isOxygenRoute && selfieOrigins
-      ? `camera=(self ${selfieOrigins.trimEnd()}), microphone=()`
-      : 'camera=(), microphone=()';
+    : isAssuranceSdkRoute
+      ? 'camera=(self "https://sdk.mycover.ai"), microphone=(self "https://sdk.mycover.ai")'
+      : isOxygenRoute && selfieOrigins
+        ? `camera=(self ${selfieOrigins.trimEnd()}), microphone=()`
+        : 'camera=(), microphone=()';
   response.headers.set(
     'Permissions-Policy',
     `${cameraAllowlist}, geolocation=(), browsing-topics=()`

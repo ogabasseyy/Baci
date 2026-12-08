@@ -1,0 +1,209 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mockMycoverSdk = vi.fn();
+
+vi.mock('@mycoverai/mca-javascript-sdk', () => ({
+  default: (...args: unknown[]) => mockMycoverSdk(...args),
+}));
+
+vi.mock('@/hooks/use-merchant-client', () => ({
+  useMerchant: () => ({
+    merchant: { id: 'merch-1' },
+    basePath: '/ogabassey',
+  }),
+}));
+
+vi.mock('next/link', () => ({
+  default: ({ children, href }: { children: ReactNode; href: string }) => (
+    <a href={href}>{children}</a>
+  ),
+}));
+
+vi.mock('./assurance-activation-dialog', () => ({
+  AssuranceActivationDialog: ({
+    item,
+    open,
+  }: {
+    item: { name: string } | null;
+    open: boolean;
+  }) =>
+    open && item ? (
+      <div data-testid="mock-activation-dialog">Activating {item.name}</div>
+    ) : null,
+}));
+
+import { AssuranceHubClient } from './assurance-hub-client';
+
+describe('AssuranceHubClient', () => {
+  beforeEach(() => {
+    vi.restoreAllMocks();
+    mockMycoverSdk.mockReset();
+  });
+
+  it('renders activatable items, expiring warning, inspection CTA, and claim actions', async () => {
+    const expiringSoon = new Date(
+      Date.now() + 5 * 24 * 60 * 60 * 1000
+    ).toISOString();
+
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          mycoverPublicKey: 'mc_pk_test_1',
+          isTestMode: true,
+          activatableItems: [
+            {
+              orderId: 'order-1',
+              orderNumber: 'OG-1001',
+              orderItemId: 'item-1',
+              productId: 'prod-1',
+              name: 'iPhone 16 Pro Max',
+              price: 1_800_000,
+              assuranceFee: 90_000,
+              deviceType: 'Phone',
+              deviceMake: 'Apple',
+              deviceModel: 'iPhone 16 Pro Max',
+              deviceColor: 'Black',
+              imei: '356938035643809',
+              serialNumber: null,
+              imageUrl: null,
+              deliveredAt: '2026-12-01T10:00:00Z',
+              mycoverProductId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+            },
+          ],
+          policies: [
+            {
+              id: 'pol-inspect',
+              orderId: 'order-2',
+              orderItemId: 'item-2',
+              orderNumber: 'OG-1002',
+              policyType: 'gadget',
+              mycoverProductId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+              policyNumber: 'MCA-INSP-1',
+              provider: 'Sovereign Trust Insurance Plc',
+              status: 'active',
+              source: 'customer_activation',
+              startDate: '2026-01-01T00:00:00Z',
+              expiryDate: expiringSoon,
+              premium: 40_000,
+              coverage: 800_000,
+              itemsInsured: {
+                product_name: 'MacBook Air M3',
+                serial_number: 'C02YM1234567',
+              },
+              claimStatus: 'None',
+              claimStage: null,
+              claimProgress: null,
+              claimComment: null,
+              certificateUrl: null,
+              claimLink: null,
+              inspectionLink: 'https://inspect.mycover.ai/check-1',
+              inspectionStatus: 'pending',
+              activationFailureReason: null,
+              orderDelivered: true,
+            },
+            {
+              id: 'pol-sdk-claim',
+              orderId: null,
+              orderItemId: null,
+              orderNumber: null,
+              policyType: 'gadget',
+              mycoverProductId: 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+              policyNumber: 'MCA-CLM-2',
+              provider: 'Sovereign Trust Insurance Plc',
+              status: 'active',
+              source: 'mycover_import',
+              startDate: '2026-01-01T00:00:00Z',
+              expiryDate: '2028-01-01T00:00:00Z',
+              premium: 50_000,
+              coverage: 1_000_000,
+              itemsInsured: { product_name: 'Samsung Galaxy S24' },
+              claimStatus: 'None',
+              claimStage: null,
+              claimProgress: null,
+              claimComment: null,
+              certificateUrl: null,
+              claimLink: null,
+              inspectionLink: null,
+              inspectionStatus: 'completed',
+              activationFailureReason: null,
+              orderDelivered: true,
+            },
+          ],
+        }),
+        { status: 200, headers: { 'Content-Type': 'application/json' } }
+      )
+    );
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    render(<AssuranceHubClient />);
+
+    expect(await screen.findByText('Ready to Activate')).toBeInTheDocument();
+    expect(screen.getByText('iPhone 16 Pro Max')).toBeInTheDocument();
+    expect(screen.getByText(/Protection Expiring Soon:/)).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Complete Pre-Loss Inspection' })
+    );
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://inspect.mycover.ai/check-1',
+      '_blank',
+      'noopener,noreferrer'
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Report Damage / File a Claim' })
+    );
+    expect(mockMycoverSdk).toHaveBeenCalledWith(
+      expect.objectContaining({
+        action: 'claim',
+        pk: 'mc_pk_test_1',
+        pid: ['eec0711c-1e4a-453b-a26c-2726e0a1a7cc'],
+        policy_number: 'MCA-CLM-2',
+      })
+    );
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Activate Protection' })
+    );
+    expect(screen.getByTestId('mock-activation-dialog')).toHaveTextContent(
+      'Activating iPhone 16 Pro Max'
+    );
+    openSpy.mockRestore();
+  });
+
+  it('shows sign-in message on 401 and retries successfully when Try Again is clicked', async () => {
+    const fetchSpy = vi
+      .spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(new Response(null, { status: 401 }))
+      .mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            policies: [],
+            activatableItems: [],
+            mycoverPublicKey: null,
+            isTestMode: false,
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } }
+        )
+      );
+
+    render(<AssuranceHubClient />);
+
+    expect(
+      await screen.findByText(
+        'Please sign in to view and manage your Ogabassey Assurance.'
+      )
+    ).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Try Again' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('No active protection policies yet')
+      ).toBeInTheDocument();
+    });
+    expect(fetchSpy).toHaveBeenCalledTimes(2);
+  });
+});

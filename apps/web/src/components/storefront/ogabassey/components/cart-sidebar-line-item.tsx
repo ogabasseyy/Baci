@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  isAccessoryOrGiftItem,
+  isAssuranceEligibleItem,
+} from '@baci/shared/insurance';
 import { isProductNegotiable } from '@baci/shared/lib';
 import {
   Check,
@@ -54,6 +58,19 @@ export function CartSidebarLineItem({
   const assuranceRate = item.assuranceRate ?? DEFAULT_ASSURANCE_RATE;
   const assuranceRateLabel = `${Number((assuranceRate * 100).toFixed(2))}%`;
   const assuranceCost = itemTotal * assuranceRate;
+  const assuranceInput = {
+    name: item.name,
+    brand: item.brand,
+    category: item.category ?? item.categories?.name ?? null,
+    categorySlug: item.category_slug ?? item.categories?.slug ?? null,
+    price: priceToUse,
+    isQuizGift,
+  };
+  const showAssuranceControl =
+    Boolean(item.hasAssurance) ||
+    (Boolean(shippingInsuranceEnabled) &&
+      !isAccessoryOrGiftItem(assuranceInput) &&
+      isAssuranceEligibleItem(assuranceInput));
 
   const conditionBadge = getCartItemConditionBadge(item);
 
@@ -194,8 +211,7 @@ export function CartSidebarLineItem({
             assurance keeps its removal control even when the merchant
             has since disabled the setting, so the fee can never be
             charged without a pre-checkout opt-out. */}
-      {cartMerchantContextMatches &&
-        (shippingInsuranceEnabled || item.hasAssurance) && (
+      {cartMerchantContextMatches && showAssuranceControl && (
           <div className="ogab-cart-drawer__assurance">
             {merchantSlug === 'ogabassey' ? (
               <CartAssuranceRow

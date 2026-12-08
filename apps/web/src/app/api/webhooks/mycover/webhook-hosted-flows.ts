@@ -1,5 +1,13 @@
 import { normalizeInsuranceFlowUrl } from '@baci/shared/insurance';
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { maybeNotifyActivateProtection } from '@/lib/insurance/notify-activate-protection';
+import {
+  getCertificateUrl,
+  getExplicitPolicyId,
+  getPolicyExpiryDate,
+  getPolicyNumber,
+  getPolicyStartDate,
+} from './webhook-policy-lookups';
 import type {
   MyCoverPolicyInspectionState,
   MyCoverPolicyLookup,
@@ -28,7 +36,7 @@ export async function getCurrentPolicyInspectionState(
 ): Promise<MyCoverPolicyInspectionState | null> {
   const { data, error } = await supabase
     .from('order_insurance_policies')
-    .select('inspection_status, inspection_link')
+    .select('status, inspection_status, inspection_link, policy_expiry_date')
     .eq(lookup.column, lookup.value)
     .maybeSingle<MyCoverPolicyInspectionState>();
 
@@ -38,6 +46,129 @@ export async function getCurrentPolicyInspectionState(
   }
 
   return data ?? null;
+}
+
+export function isPastPolicyExpiryDate(
+  expiryDate: string | null | undefined,
+  nowMs = Date.now()
+): boolean {
+  if (!expiryDate) return false;
+  const parsedMs = Date.parse(expiryDate);
+  return !Number.isNaN(parsedMs) && parsedMs <= nowMs;
+}
+
+export function isSamePolicyExpiryDate(
+  currentExpiry: string | null | undefined,
+  nextExpiry: string | null | undefined
+): boolean {
+  const current = currentExpiry?.trim();
+  const next = nextExpiry?.trim();
+  if (!current || !next) return false;
+  if (current === next) return true;
+  const currentMs = Date.parse(current);
+  const nextMs = Date.parse(next);
+  return (
+    !Number.isNaN(currentMs) && !Number.isNaN(nextMs) && currentMs === nextMs
+  );
+}
+
+export function isTerminalPolicyStatus(
+  status: string | null | undefined
+): boolean {
+  const normalized = status?.trim().toLowerCase();
+  return normalized === 'expired' || normalized === 'cancelled';
+}
+
+export async function notifyActivateProtectionIfDelivered(orderId: string) {
+  try {
+    await maybeNotifyActivateProtection(orderId);
+  } catch (error) {
+    console.error(
+      '[MyCover Webhook] Failed to check activation reminder after hosted link update:',
+      error
+    );
+  }
+}
+
+export function buildPolicyUpdatedPayload(
+  data: MyCoverWebhookData,
+  hostedFlowLinks: { claim_link?: string; inspection_link?: string },
+  currentState: MyCoverPolicyInspectionState | null
+): Record<string, unknown> {
+  const update: Record<string, unknown> = {
+    updated_at: new Date().toISOString(),
+    ...hostedFlowUpdateColumns(hostedFlowLinks, currentState),
+  };
+  const certificateUrl = getCertificateUrl(data);
+  const policyNumber = getPolicyNumber(data);
+  const expiryDate = getPolicyExpiryDate(data);
+  if (certificateUrl) update.certificate_url = certificateUrl;
+  if (policyNumber) update.mycover_policy_number = policyNumber;
+  if (expiryDate) {
+    update.policy_expiry_date = expiryDate;
+    if (
+      !isPastPolicyExpiryDate(expiryDate) &&
+      !isTerminalPolicyStatus(currentState?.status) &&
+      !isSamePolicyExpiryDate(currentState?.policy_expiry_date, expiryDate)
+    ) {
+      update.expiry_reminder_sent_at = null;
+    }
+  }
+  return update;
+}
+
+export function buildPolicyRenewalUpdatePayload(
+  hostedFlowLinks: { claim_link?: string; inspection_link?: string },
+  currentState: MyCoverPolicyInspectionState | null,
+  renewalExpiry: string | null | undefined,
+  nextStatus: 'active' | 'expired'
+): Record<string, unknown> {
+  const shouldClearExpiryReminder =
+    nextStatus === 'active' &&
+    !(
+      currentState?.status?.trim().toLowerCase() === 'active' &&
+      isSamePolicyExpiryDate(currentState?.policy_expiry_date, renewalExpiry)
+    );
+  return {
+    policy_expiry_date: renewalExpiry,
+    status: nextStatus,
+    ...(shouldClearExpiryReminder ? { expiry_reminder_sent_at: null } : {}),
+    updated_at: new Date().toISOString(),
+    ...hostedFlowUpdateColumns(hostedFlowLinks, currentState),
+  };
+}
+
+export function buildPolicyPurchaseUpdatePayload(
+  data: MyCoverWebhookData,
+  hostedFlowLinks: { claim_link?: string; inspection_link?: string },
+  currentState: MyCoverPolicyInspectionState | null,
+  expiryDate: string | null | undefined,
+  nextStatus: 'active' | 'expired'
+): Record<string, unknown> {
+  const explicitPolicyId = getExplicitPolicyId(data);
+  const customerId = data.essential?.customer_id || data.customer_id;
+  const shouldClearExpiryReminder =
+    nextStatus === 'active' &&
+    !(
+      currentState?.status?.trim().toLowerCase() === 'active' &&
+      isSamePolicyExpiryDate(currentState?.policy_expiry_date, expiryDate)
+    );
+
+  const updatePayload: Record<string, unknown> = {
+    mycover_policy_number: getPolicyNumber(data),
+    policy_start_date: getPolicyStartDate(data),
+    policy_expiry_date: expiryDate,
+    certificate_url: getCertificateUrl(data),
+    status: nextStatus,
+    activation_failure_reason: null,
+    updated_at: new Date().toISOString(),
+    ...(shouldClearExpiryReminder ? { expiry_reminder_sent_at: null } : {}),
+    ...hostedFlowUpdateColumns(hostedFlowLinks, currentState),
+  };
+  if (explicitPolicyId) updatePayload.mycover_policy_id = explicitPolicyId;
+  if (data.purchase_id) updatePayload.mycover_purchase_id = data.purchase_id;
+  if (customerId) updatePayload.mycover_customer_id = customerId;
+  return updatePayload;
 }
 
 export function shouldResetInspectionToPending(

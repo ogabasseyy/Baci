@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  isAccessoryOrGiftItem,
+  isAssuranceEligibleItem,
+} from '@baci/shared/insurance';
 import type { Dispatch, RefObject, SetStateAction } from 'react';
 import type { CartItem } from './cart-types';
 import type { useStorefrontCartDelegation } from './use-storefront-cart-delegation';
@@ -118,11 +122,27 @@ export function useStorefrontCartNegotiationHandlers({
       return;
     }
     setCart((previousCart) =>
-      previousCart.map((item) =>
-        item.cartItemId === cartItemId
-          ? { ...item, hasAssurance: !item.hasAssurance }
-          : item
-      )
+      previousCart.map((item) => {
+        if (item.cartItemId !== cartItemId) return item;
+        if (item.hasAssurance) {
+          return { ...item, hasAssurance: false };
+        }
+        const assuranceInput = {
+          name: item.name,
+          brand: item.brand,
+          category: item.category ?? item.categories?.name ?? null,
+          categorySlug: item.category_slug ?? item.categories?.slug ?? null,
+          price: item.negotiatedPrice ?? item.price,
+          isQuizGift: Boolean(item.quizAwardId || item.quizVoucherToken),
+        };
+        if (
+          isAccessoryOrGiftItem(assuranceInput) ||
+          !isAssuranceEligibleItem(assuranceInput)
+        ) {
+          return { ...item, hasAssurance: false };
+        }
+        return { ...item, hasAssurance: true };
+      })
     );
   };
 

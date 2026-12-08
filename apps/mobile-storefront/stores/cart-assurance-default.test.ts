@@ -102,4 +102,26 @@ describe('resolveNativeAddedLineAssurance', () => {
       })
     ).toBe(true);
   });
+
+  it('excludes accessories and sub-threshold items from default assurance', () => {
+    expect(
+      resolveNativeAddedLineAssurance({
+        name: 'iPhone 15 MagSafe Case',
+        category: 'Accessories',
+        price: 150000,
+      })
+    ).toBe(false);
+    expect(
+      resolveNativeAddedLineAssurance({
+        name: 'Feature Phone',
+        price: 25000,
+      })
+    ).toBe(false);
+    expect(
+      resolveNativeAddedLineAssurance({
+        name: 'MacBook Pro 14',
+        price: 150000,
+      })
+    ).toBe(true);
+  });
 });

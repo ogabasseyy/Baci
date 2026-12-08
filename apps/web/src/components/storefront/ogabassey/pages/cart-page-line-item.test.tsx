@@ -161,7 +161,7 @@ describe('CartPageLineItem', () => {
       return (
         <CartPageLineItem
           hasPriceNegotiation={false}
-          item={{ ...cartItem, hasAssurance }}
+          item={{ ...cartItem, price: 150000, hasAssurance }}
           merchantSlug="ogabassey"
           onOpenItemNegotiation={vi.fn()}
           onRemove={vi.fn()}
@@ -211,6 +211,25 @@ it('omits the empty extras area when protection and negotiation are unavailable'
   expect(
     screen.queryByRole('group', { name: 'Product extras' })
   ).not.toBeInTheDocument();
+});
+
+it('preserves opt-out for already-assured accessories while hiding new opt-ins', () => {
+  renderLineItem({
+    name: 'MagSafe Case',
+    category: 'Accessories',
+    price: 150000,
+    hasAssurance: true,
+  });
+  expect(screen.getByRole('checkbox')).toBeChecked();
+
+  renderLineItem({
+    cartItemId: 'ci-acc-off',
+    name: 'MagSafe Case',
+    category: 'Accessories',
+    price: 150000,
+    hasAssurance: false,
+  });
+  expect(screen.getAllByRole('checkbox')).toHaveLength(1);
 });
 
 it('prioritizes the first cart item image and keeps subsequent item images lazy', () => {

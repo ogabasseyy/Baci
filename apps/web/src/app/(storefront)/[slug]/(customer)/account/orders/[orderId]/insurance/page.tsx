@@ -1,4 +1,10 @@
+import { getMyCoverPublicKey } from '@/env';
 import { getMerchantSafe } from '@/lib/cached-data';
+import {
+  buildActivatableAssuranceItems,
+  type EligibleOrderForActivation,
+  loadProductAssuranceMetadata,
+} from '@/lib/insurance/customer-insurance-data';
 import { createClient } from '@/lib/supabase/server';
 import { insuranceOrderIdParamSchema } from '@/schemas/insurance-route-params';
 import { InsurancePolicyClient } from './insurance-policy-client';
@@ -11,6 +17,7 @@ interface InsurancePolicyPageProps {
 interface PolicyRow {
   id: string;
   mycover_policy_number: string | null;
+  mycover_product_id?: string | null;
   status: Policy['status'];
   policy_start_date: string;
   policy_expiry_date: string;
@@ -53,6 +60,7 @@ function mapPolicy(row: PolicyRow, orderDelivered: boolean): Policy {
     inspectionLink: row.inspection_link ?? null,
     inspectionStatus: row.inspection_status ?? null,
     itemsInsured: row.items_insured ?? null,
+    mycoverProductId: row.mycover_product_id ?? null,
     orderDelivered,
     policyNumber: row.mycover_policy_number ?? '',
     premium: row.premium_amount,
@@ -111,7 +119,7 @@ async function fetchPolicyForOrder(
       supabase
         .from('order_insurance_policies')
         .select(
-          'id, mycover_policy_number, status, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, claim_link, inspection_link, inspection_status'
+          'id, mycover_policy_number, mycover_product_id, status, policy_start_date, policy_expiry_date, premium_amount, coverage_amount, items_insured, claim_status, claim_stage, claim_progress, claim_comment, certificate_url, provider_name, claim_link, inspection_link, inspection_status'
         )
         .eq('order_id', scopedOrderId)
         // Deterministically pick the most recent policy — an order can
@@ -153,6 +161,35 @@ async function fetchPolicyForOrder(
       return { policy: null, error: 'Failed to fetch policies' };
     }
     if (!policies || policies.length === 0) {
+      const { data: orderForActivation } = await supabase
+        .from('orders')
+        .select(`
+          id, order_number, payment_status, shipping_status, delivered_at, created_at, fulfillment_details,
+          order_items (
+            id, product_id, name, variant_name, price, has_assurance, assurance_fee, image_url, fulfillment_data
+          )
+        `)
+        .eq('id', scopedOrderId)
+        .maybeSingle();
+
+      const typedOrder =
+        orderForActivation as unknown as EligibleOrderForActivation | null;
+      const productMetaById = typedOrder
+        ? await loadProductAssuranceMetadata(supabase, [typedOrder])
+        : undefined;
+      const activatableItems = typedOrder
+        ? buildActivatableAssuranceItems([typedOrder], [], productMetaById)
+        : [];
+
+      if (activatableItems.length > 0) {
+        return {
+          policy: null,
+          activatableItems,
+          mycoverPublicKey: getMyCoverPublicKey() ?? null,
+          error: '',
+        };
+      }
+
       return {
         policy: null,
         error: 'No active insurance policy found for this order.',
@@ -170,6 +207,7 @@ async function fetchPolicyForOrder(
         ...mapPolicy(policies[0] as PolicyRow, orderDelivered),
         customer_email: user.email ?? undefined,
       },
+      mycoverPublicKey: getMyCoverPublicKey() ?? null,
       error: '',
     };
   } catch (error) {

@@ -9,16 +9,22 @@ vi.mock('@/lib/insurance/notify-activate-protection', () => ({
 import {
   handlePolicyExpired,
   handlePolicyPurchased,
+  handlePolicyPurchaseFailed,
   handlePolicyRenewed,
   handlePolicyUpdated,
 } from './webhook-policy-handlers';
 
 /** A from()/update()/eq()/select()/maybeSingle() chain returning `result`. */
-function makePolicyChain(result: { data: unknown; error: unknown }) {
+function makePolicyChain(
+  result: { data: unknown; error: unknown },
+  selectResult?: { data: unknown; error: unknown }
+) {
+  let lastOp: 'select' | 'update' = 'select';
   const calls: { update?: Record<string, unknown>; eq?: [string, unknown] } =
     {};
   const chain = {
     update: (payload: Record<string, unknown>) => {
+      lastOp = 'update';
       calls.update = payload;
       return chain;
     },
@@ -26,8 +32,17 @@ function makePolicyChain(result: { data: unknown; error: unknown }) {
       calls.eq = [column, value];
       return chain;
     },
-    select: () => chain,
-    maybeSingle: () => Promise.resolve(result),
+    neq: () => chain,
+    select: () => {
+      if (calls.update) lastOp = 'update';
+      return chain;
+    },
+    maybeSingle: () =>
+      Promise.resolve(
+        lastOp === 'select' && selectResult !== undefined
+          ? selectResult
+          : result
+      ),
   };
   return {
     calls,
@@ -116,8 +131,60 @@ describe('MyCover policy webhook handlers', () => {
         'policy.activated'
       );
 
-      expect(calls.update).toMatchObject({ status: 'active' });
+      expect(calls.update).toMatchObject({
+        status: 'active',
+        expiry_reminder_sent_at: null,
+      });
       expect(calls.eq).toEqual(['mycover_policy_id', 'pol-1']);
+    });
+
+    it('ignores out-of-order purchase webhooks when policy is already expired', async () => {
+      const warnSpy = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+      const { supabase, calls } = makePolicyChain(
+        { data: { id: 'row-1', order_id: 'order-1' }, error: null },
+        {
+          data: { status: 'expired', inspection_status: 'completed' },
+          error: null,
+        }
+      );
+
+      await handlePolicyPurchased(
+        supabase,
+        {
+          policy_id: 'pol-1',
+          policy_number: 'MC-9',
+          expiration_date: '2028-06-30',
+        },
+        'purchase.successful'
+      );
+
+      expect(calls.update).toBeUndefined();
+      warnSpy.mockRestore();
+    });
+
+    it('records expired status instead of active when purchase payload has a past expiry date', async () => {
+      const { supabase, calls } = makePolicyChain(
+        { data: { id: 'row-1', order_id: 'order-1' }, error: null },
+        {
+          data: { status: 'processing', inspection_status: 'completed' },
+          error: null,
+        }
+      );
+
+      await handlePolicyPurchased(
+        supabase,
+        {
+          policy_id: 'pol-1',
+          policy_number: 'MC-9',
+          expiration_date: '2024-01-01T00:00:00.000Z',
+        },
+        'policy.activated'
+      );
+
+      expect(calls.update).toMatchObject({ status: 'expired' });
+      expect(calls.update).not.toHaveProperty('expiry_reminder_sent_at');
     });
 
     it('throws when the purchase webhook matches no stored policy', async () => {
@@ -162,8 +229,54 @@ describe('MyCover policy webhook handlers', () => {
         'cfg-secret'
       );
 
-      expect(calls.update).toMatchObject({ status: 'active' });
+      expect(calls.update).toMatchObject({
+        status: 'active',
+        expiry_reminder_sent_at: null,
+      });
       expect(calls.eq).toEqual(['mycover_policy_id', 'pol-1']);
+    });
+
+    it('marks stale renewal with past expiry date as expired without clearing reminder timestamp', async () => {
+      const { supabase, calls } = makePolicyChain(
+        { data: { id: 'row-1', order_id: 'order-1' }, error: null },
+        {
+          data: { status: 'active', inspection_status: 'completed' },
+          error: null,
+        }
+      );
+
+      await handlePolicyRenewed(
+        supabase,
+        { policy_id: 'pol-1', expiration_date: '2024-01-01T00:00:00.000Z' },
+        'policy.renewed',
+        'cfg-secret'
+      );
+
+      expect(calls.update).toMatchObject({ status: 'expired' });
+      expect(calls.update).not.toHaveProperty('expiry_reminder_sent_at');
+    });
+
+    it('ignores renewal webhooks when policy is already cancelled or expired', async () => {
+      const warnSpy = vi
+        .spyOn(console, 'warn')
+        .mockImplementation(() => undefined);
+
+      for (const status of ['cancelled', 'expired']) {
+        const { supabase, calls } = makePolicyChain(
+          { data: { id: 'row-1', order_id: 'order-1' }, error: null },
+          { data: { status, inspection_status: 'completed' }, error: null }
+        );
+
+        await handlePolicyRenewed(
+          supabase,
+          { policy_id: 'pol-1', expiration_date: '2028-06-30' },
+          'purchase.renewed',
+          'cfg-secret'
+        );
+
+        expect(calls.update).toBeUndefined();
+      }
+      warnSpy.mockRestore();
     });
 
     it('throws when the renewal matches no stored policy or identifier', async () => {
@@ -176,20 +289,101 @@ describe('MyCover policy webhook handlers', () => {
   });
 
   describe('handlePolicyUpdated', () => {
-    it('applies certificate / policy detail updates', async () => {
-      const { supabase, calls } = makePolicyChain({
-        data: { id: 'row-1', order_id: 'order-1' },
-        error: null,
-      });
+    it('applies certificate / policy detail updates when expiry changed', async () => {
+      const { supabase, calls } = makePolicyChain(
+        {
+          data: { id: 'row-1', order_id: 'order-1' },
+          error: null,
+        },
+        {
+          data: {
+            status: 'active',
+            inspection_link: null,
+            inspection_status: 'completed',
+            policy_expiry_date: '2027-06-01T00:00:00+00:00',
+          },
+          error: null,
+        }
+      );
 
       await handlePolicyUpdated(supabase, {
         policy_id: 'pol-1',
         certificate_url: 'https://mycover.ai/cert.pdf',
+        expiration_date: '2028-01-01T00:00:00Z',
       });
 
       expect(calls.update).toMatchObject({
         certificate_url: 'https://mycover.ai/cert.pdf',
+        policy_expiry_date: '2028-01-01T00:00:00Z',
+        expiry_reminder_sent_at: null,
       });
+    });
+
+    it('preserves expiry_reminder_sent_at when policy.updated replays the same expiry', async () => {
+      const { supabase, calls } = makePolicyChain(
+        {
+          data: { id: 'row-1', order_id: 'order-1' },
+          error: null,
+        },
+        {
+          data: {
+            status: 'active',
+            inspection_link: null,
+            inspection_status: 'completed',
+            policy_expiry_date: '2028-01-01T00:00:00+00:00',
+          },
+          error: null,
+        }
+      );
+
+      await handlePolicyUpdated(supabase, {
+        policy_id: 'pol-1',
+        certificate_url: 'https://mycover.ai/cert-v2.pdf',
+        expiration_date: '2028-01-01T00:00:00Z',
+      });
+
+      expect(calls.update).toMatchObject({
+        certificate_url: 'https://mycover.ai/cert-v2.pdf',
+        policy_expiry_date: '2028-01-01T00:00:00Z',
+      });
+      expect(calls.update).not.toHaveProperty('expiry_reminder_sent_at');
+    });
+
+    it('does not clear expiry_reminder_sent_at on terminal or past-expiry policy.updated events', async () => {
+      for (const scenario of [
+        {
+          status: 'expired',
+          expiration_date: '2028-06-01T00:00:00Z',
+        },
+        {
+          status: 'cancelled',
+          expiration_date: '2028-06-01T00:00:00Z',
+        },
+        {
+          status: 'active',
+          expiration_date: '2024-01-01T00:00:00Z',
+        },
+      ]) {
+        const { supabase, calls } = makePolicyChain(
+          { data: { id: 'row-1', order_id: 'order-1' }, error: null },
+          {
+            data: {
+              status: scenario.status,
+              inspection_link: null,
+              inspection_status: 'completed',
+              policy_expiry_date: '2026-06-01T00:00:00Z',
+            },
+            error: null,
+          }
+        );
+
+        await handlePolicyUpdated(supabase, {
+          policy_id: 'pol-1',
+          expiration_date: scenario.expiration_date,
+        });
+
+        expect(calls.update).not.toHaveProperty('expiry_reminder_sent_at');
+      }
     });
 
     it('is a no-op when no policy identifier is present', async () => {
@@ -209,6 +403,46 @@ describe('MyCover policy webhook handlers', () => {
       await expect(
         handlePolicyUpdated(supabase, { policy_id: 'pol-1' })
       ).rejects.toMatchObject({ message: 'db down' });
+    });
+  });
+
+  describe('handlePolicyPurchaseFailed', () => {
+    it('marks processing policy as failed with failure_reason while guarding active policies', async () => {
+      const calls: {
+        update?: Record<string, unknown>;
+        eq?: [string, unknown];
+        neq?: [string, unknown];
+      } = {};
+      const chain = {
+        update: (payload: Record<string, unknown>) => {
+          calls.update = payload;
+          return chain;
+        },
+        eq: (column: string, value: unknown) => {
+          calls.eq = [column, value];
+          return chain;
+        },
+        neq: (column: string, value: unknown) => {
+          calls.neq = [column, value];
+          return chain;
+        },
+        select: () => chain,
+        maybeSingle: () =>
+          Promise.resolve({ data: { id: 'row-1' }, error: null }),
+      };
+      const supabase = { from: () => chain } as unknown as SupabaseClient;
+
+      await handlePolicyPurchaseFailed(supabase, {
+        reference_id: 'baci-act-1',
+        failure_reason: 'Invalid serial number',
+      });
+
+      expect(calls.eq).toEqual(['mycover_reference_id', 'baci-act-1']);
+      expect(calls.neq).toEqual(['status', 'active']);
+      expect(calls.update).toMatchObject({
+        status: 'failed',
+        activation_failure_reason: 'Invalid serial number',
+      });
     });
   });
 });

@@ -1,5 +1,6 @@
 'use client';
 
+import { inferDeviceMakeFromItem, inferDeviceTypeFromItem } from '@baci/shared';
 import { Loader2 } from 'lucide-react';
 import { useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -78,8 +79,7 @@ export default function ConfirmInsuranceDialog({
   const [serialNumber, setSerialNumber] = useState('');
   const [gender, setGender] = useState<'Male' | 'Female' | ''>('');
   const [dateOfBirth, setDateOfBirth] = useState('');
-  // TODO: Make device color selectable from product variants
-  // const [deviceColor, setDeviceColor] = useState('Black');
+  const [deviceColor, setDeviceColor] = useState('');
 
   // Files
   const [aboutFiles, setAboutFiles] = useState<File[]>([]);
@@ -92,22 +92,26 @@ export default function ConfirmInsuranceDialog({
   const isAssuranceOrder = assuranceItems.length > 0;
   const maxDateOfBirth = getMaxDateOfBirth();
 
+  const handleDeferToCustomerActivation = async () => {
+    setLoading(true);
+    try {
+      await onConfirm({});
+      onClose();
+    } catch (error) {
+      console.error('Confirmation failed', error);
+      toast({
+        variant: 'destructive',
+        title: 'Error',
+        description: 'Failed to confirm order. Please try again.',
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const handleConfirm = async () => {
     if (!isAssuranceOrder) {
-      setLoading(true);
-      try {
-        await onConfirm({});
-        onClose();
-      } catch (error) {
-        console.error('Confirmation failed', error);
-        toast({
-          variant: 'destructive',
-          title: 'Error',
-          description: 'Failed to confirm order. Please try again.',
-        });
-      } finally {
-        setLoading(false);
-      }
+      await handleDeferToCustomerActivation();
       return;
     }
 
@@ -150,18 +154,25 @@ export default function ConfirmInsuranceDialog({
         return;
       }
 
+      const primaryItem = assuranceItems[0];
+      const inferredType = inferDeviceTypeFromItem({ name: primaryItem?.name });
       const payload: ConfirmInsurancePayload = {
         // Insurance fields
         imei,
         serialNumber,
         // Bind to the same item these details describe so the service insures
         // this SKU, not whichever order_items row the DB returns first.
-        itemId: assuranceItems[0]?.id,
-        deviceColor: 'Black', // Default color, TODO: extract from product variant
-        deviceModel: assuranceItems[0]?.name || 'Unknown Device',
-        deviceMake: 'Generic', // TODO: Extract from product name
-        deviceType: 'Phone' as const,
-        deviceValue: assuranceItems[0]?.price || 0,
+        itemId: primaryItem?.id,
+        deviceColor: deviceColor.trim() || 'Black',
+        deviceModel: primaryItem?.name || 'Unknown Device',
+        deviceMake: inferDeviceMakeFromItem({ name: primaryItem?.name }),
+        deviceType:
+          inferredType === 'Laptop'
+            ? 'Laptop'
+            : inferredType === 'Phone'
+              ? 'Phone'
+              : 'Others',
+        deviceValue: primaryItem?.price || 0,
         purchaseDate: toLocalDateOnly(new Date()),
         devicePhotos: {
           about: uploadedUrl,
@@ -195,7 +206,7 @@ export default function ConfirmInsuranceDialog({
           <DialogTitle>Confirm Order & Activate Insurance</DialogTitle>
           <DialogDescription>
             {isAssuranceOrder
-              ? 'This order includes Ogabassey Assurance. Please provide device details to activate the insurance policy.'
+              ? 'This order includes Ogabassey Assurance. Under post-delivery activation, customers supply their own KYC and device photo right after delivery — or you can enter details below to issue now.'
               : 'Confirm this order for processing.'}
           </DialogDescription>
         </DialogHeader>
@@ -203,6 +214,21 @@ export default function ConfirmInsuranceDialog({
         <div className="grid gap-4 py-4">
           {isAssuranceOrder && (
             <>
+              <div className="rounded-md border border-emerald-200 bg-emerald-50/60 p-3 text-xs text-emerald-900">
+                <p className="font-medium mb-2">
+                  Recommended (Option B): Confirm now and let the customer
+                  activate protection after delivery.
+                </p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={handleDeferToCustomerActivation}
+                  disabled={loading}
+                >
+                  Confirm Order (Customer Activates After Delivery)
+                </Button>
+              </div>
               <div className="grid grid-cols-2 gap-4">
                 <div className="space-y-2">
                   <Label htmlFor="imei">IMEI Number *</Label>
@@ -250,6 +276,16 @@ export default function ConfirmInsuranceDialog({
                     onChange={(e) => setDateOfBirth(e.target.value)}
                   />
                 </div>
+              </div>
+
+              <div className="space-y-2">
+                <Label htmlFor="device-color">Device Color (Optional)</Label>
+                <Input
+                  id="device-color"
+                  placeholder="e.g. Black, Silver, Gold"
+                  value={deviceColor}
+                  onChange={(e) => setDeviceColor(e.target.value)}
+                />
               </div>
 
               <div className="space-y-2">

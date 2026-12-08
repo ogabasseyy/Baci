@@ -1,8 +1,15 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Stack } from 'expo-router';
+import { useState } from 'react';
 import { ScrollView, Text, TouchableOpacity, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import type { ActivatableAssuranceItem } from '@/components/assurance/assurance-api';
 import { OrderDetailsActionsCard } from '@/components/orders/OrderDetailsActionsCard';
+import {
+  OrderDetailsAssuranceModals,
+  openOrderSdkClaimWebFlow,
+  promptOrderAssuranceActivation,
+} from '@/components/orders/OrderDetailsAssuranceModals';
 import { OrderDetailsClosedStateCard } from '@/components/orders/OrderDetailsClosedStateCard';
 import { OrderDetailsHeaderCard } from '@/components/orders/OrderDetailsHeaderCard';
 import { OrderDetailsInsuranceCard } from '@/components/orders/OrderDetailsInsuranceCard';
@@ -48,6 +55,11 @@ export function OrderDetailsScreen() {
   const colorScheme = useColorScheme();
   const isDark = colorScheme === 'dark';
   const colors = Colors[colorScheme ?? 'light'];
+  const [activatingItem, setActivatingItem] =
+    useState<ActivatableAssuranceItem | null>(null);
+  const [webFlow, setWebFlow] = useState<{ url: string; title: string } | null>(
+    null
+  );
   const {
     canCancel,
     error,
@@ -65,6 +77,7 @@ export function OrderDetailsScreen() {
     merchantInfo,
     order,
     receiptPreview,
+    refetch,
     userId,
   } = useOrderDetailsController();
 
@@ -113,11 +126,12 @@ export function OrderDetailsScreen() {
         insurancePolicy?.premium_amount
       ),
     });
-  const {
-    openInsuranceCertificateUrl,
-    openInsuranceClaimFallback,
-    openInsuranceFlowUrl,
-  } = createInsuranceFlowActions(handleContactSupport);
+  const insuranceFlows = createInsuranceFlowActions(handleContactSupport, {
+    onOpenInAppUrl: (url, title) => setWebFlow({ url, title }),
+    onOpenSdkClaim: () => {
+      void openOrderSdkClaimWebFlow(order.id, setWebFlow);
+    },
+  });
 
   return (
     <>
@@ -188,10 +202,13 @@ export function OrderDetailsScreen() {
               order.shipping_status === 'completed'
             }
             isPaid={order.payment_status === 'paid'}
-            onCompleteInspection={openInsuranceFlowUrl}
-            onFileClaim={openInsuranceFlowUrl}
-            onFileClaimFallback={openInsuranceClaimFallback}
-            onOpenCertificate={openInsuranceCertificateUrl}
+            onActivateProtection={() =>
+              void promptOrderAssuranceActivation(order, setActivatingItem)
+            }
+            onCompleteInspection={insuranceFlows.openInsuranceFlowUrl}
+            onFileClaim={insuranceFlows.openInsuranceFlowUrl}
+            onFileClaimFallback={insuranceFlows.openInsuranceClaimFallback}
+            onOpenCertificate={insuranceFlows.openInsuranceCertificateUrl}
           />
 
           <OrderDetailsShippingAddressCard
@@ -264,6 +281,15 @@ export function OrderDetailsScreen() {
         isPaid={receiptPreview.isPaid}
         documentType={receiptPreview.documentKind}
         onClose={receiptPreview.closePreview}
+      />
+
+      <OrderDetailsAssuranceModals
+        activatingItem={activatingItem}
+        webFlow={webFlow}
+        onCloseActivation={() => setActivatingItem(null)}
+        onCloseWebFlow={() => setWebFlow(null)}
+        onOpenInspectionUrl={insuranceFlows.openInsuranceFlowUrl}
+        onRefresh={refetch}
       />
     </>
   );

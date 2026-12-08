@@ -1,0 +1,367 @@
+-- =============================================
+-- REGRESSION TEST: Option B activation retry, legacy overload retirement,
+-- and attempt-scoped Vault HMAC attestation on finalize_customer_insurance_activation.
+--
+-- USAGE:
+--   psql $DATABASE_URL -v ON_ERROR_STOP=1 -f supabase/migrations/tests/assurance_activation_finalize_proof.sql
+--
+-- Runs completely inside a transaction and rolls back.
+-- =============================================
+
+BEGIN;
+
+-- 1. Verify legacy unattested 13-arg finalize_customer_insurance_activation overload was retired
+--    and insurance_activation_server_proof_valid is locked down from anon/authenticated.
+DO $$
+DECLARE
+  v_legacy_count integer;
+  v_hardened_count integer;
+BEGIN
+  SELECT count(*) INTO v_legacy_count
+  FROM pg_proc p
+  WHERE p.proname = 'finalize_customer_insurance_activation'
+    AND p.pronamespace = 'public'::regnamespace
+    AND p.pronargs = 13;
+  ASSERT v_legacy_count = 0, 'legacy 13-arg finalize_customer_insurance_activation overload must not exist';
+
+  SELECT count(*) INTO v_hardened_count
+  FROM pg_proc p
+  WHERE p.proname = 'finalize_customer_insurance_activation'
+    AND p.pronamespace = 'public'::regnamespace
+    AND p.pronargs = 15;
+  ASSERT v_hardened_count = 1, 'hardened 15-arg finalize_customer_insurance_activation must exist';
+
+  ASSERT NOT has_function_privilege(
+    'authenticated',
+    'public.insurance_activation_server_proof_valid(jsonb,uuid,text,text,text,text,text,text,text,numeric,timestamptz,timestamptz,text,text)',
+    'EXECUTE'
+  ), 'authenticated must not have EXECUTE on insurance_activation_server_proof_valid';
+END;
+$$;
+
+-- 2. Seed synthetic fixtures + ensure a transaction-scoped vault `service_role_key` for HMAC testing.
+DO $$
+DECLARE
+  v_secret text;
+  v_user_id uuid := gen_random_uuid();
+  v_merchant_id uuid := gen_random_uuid();
+  v_customer_id uuid := gen_random_uuid();
+  v_order_id uuid := gen_random_uuid();
+  v_item_id uuid := gen_random_uuid();
+  v_product_id uuid := gen_random_uuid();
+  v_ref text := 'baci-act-' || v_order_id::text || '-' || v_item_id::text;
+  v_claim_res jsonb;
+  v_policy_id uuid;
+  v_retry_claim jsonb;
+  v_retry_ref text;
+  v_issued_at text;
+  v_canonical text;
+  v_sig text;
+  v_finalized boolean;
+BEGIN
+  SELECT decrypted_secret INTO v_secret
+  FROM vault.decrypted_secrets
+  WHERE name = 'service_role_key'
+  LIMIT 1;
+
+  IF v_secret IS NULL THEN
+    v_secret := encode(extensions.gen_random_bytes(32), 'hex');
+    PERFORM vault.create_secret(v_secret, 'service_role_key');
+  END IF;
+
+  INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+  VALUES (v_user_id, 'assurance-test@example.com', 'x', now(), now(), now());
+
+  INSERT INTO public.merchants (id, user_id, business_name, slug, email)
+  VALUES (v_merchant_id, v_user_id, 'Ogabassey Test', 'ogabassey-test-' || substr(v_merchant_id::text, 1, 8), 'store@example.com');
+
+  INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
+  VALUES (v_customer_id, v_merchant_id, v_user_id, 'assurance-test@example.com', 'Ada', 'Okafor');
+
+  INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
+  VALUES (v_order_id, v_merchant_id, v_customer_id, 'Ada Okafor', 'assurance-test@example.com', 'paid', 'delivered', 500000, 500000);
+
+  INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
+  VALUES (v_item_id, v_order_id, v_product_id, 'iPhone 16 Pro', 500000, 1, true, 25000);
+
+  PERFORM set_config('request.jwt.claim.sub', v_user_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  -- Preflight proof check rejects unsigned payloads and accepts signed preflight proof
+  v_issued_at := to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  ASSERT public.verify_insurance_activation_proof_ready(v_ref, NULL) = false,
+    'unsigned preflight proof must return false';
+  v_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || '00000000-0000-0000-0000-000000000000'
+    || E'\n' || 'preflight'
+    || E'\n' || v_ref
+    || E'\n\n\n\n\n\n\n\n\n\n'
+    || E'\n' || v_issued_at;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  ASSERT public.verify_insurance_activation_proof_ready(
+    v_ref,
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+  ) = true, 'valid signed preflight proof must return true';
+
+  v_claim_res := public.claim_customer_insurance_activation(
+    v_order_id,
+    v_item_id,
+    v_ref,
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+    'Sovereign Trust Insurance Plc',
+    '{"product_name":"iPhone 16 Pro"}'::jsonb
+  );
+  v_policy_id := (v_claim_res->>'policy_id')::uuid;
+  ASSERT (v_claim_res->>'already_exists')::boolean = false, 'initial claim should create processing row';
+
+  -- Reject unattested call (forbidden_unattested_finalization / 42501)
+  BEGIN
+    PERFORM public.finalize_customer_insurance_activation(
+      v_policy_id, 'active', v_ref, 'req_1', 'mc_pol_1', 'MCA-1', NULL, NULL,
+      25000, '2026-12-07T00:00:00Z'::timestamptz, '2027-12-07T00:00:00Z'::timestamptz,
+      NULL, NULL, NULL, NULL
+    );
+    ASSERT false, 'expected forbidden_unattested_finalization for unsigned proof';
+  EXCEPTION WHEN SQLSTATE '42501' THEN
+    NULL;
+  END;
+
+  -- Attested `failed` transition on initial attempt
+  v_issued_at := to_char(now() AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS"Z"');
+  v_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || v_policy_id::text
+    || E'\n' || 'failed'
+    || E'\n' || v_ref
+    || E'\n\n\n\n\n\n\n\n\n\n' || 'Provider rejected initial attempt'
+    || E'\n' || v_issued_at;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_finalized := public.finalize_customer_insurance_activation(
+    v_policy_id, 'failed', v_ref, NULL, NULL, NULL, NULL, NULL,
+    NULL, NULL, NULL, NULL, NULL, 'Provider rejected initial attempt',
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+  );
+  ASSERT v_finalized = true, 'signed failed transition should succeed';
+
+  -- Retry claim reuses the failed row with a distinct -r reference
+  v_retry_claim := public.claim_customer_insurance_activation(
+    v_order_id,
+    v_item_id,
+    v_ref,
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc',
+    'Sovereign Trust Insurance Plc',
+    '{"product_name":"iPhone 16 Pro"}'::jsonb
+  );
+  v_retry_ref := v_retry_claim->>'mycover_reference_id';
+  ASSERT (v_retry_claim->>'policy_id')::uuid = v_policy_id, 'retry must reuse failed row id';
+  ASSERT v_retry_ref <> v_ref AND v_retry_ref LIKE v_ref || '-r%', 'retry must allocate a distinct reference id';
+
+  -- Stale reference from earlier attempt must not update the active retry
+  v_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || v_policy_id::text
+    || E'\n' || 'failed'
+    || E'\n' || v_ref
+    || E'\n\n\n\n\n\n\n\n\n\n' || 'Delayed stale poll'
+    || E'\n' || v_issued_at;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_finalized := public.finalize_customer_insurance_activation(
+    v_policy_id, 'failed', v_ref, NULL, NULL, NULL, NULL, NULL,
+    NULL, NULL, NULL, NULL, NULL, 'Delayed stale poll',
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+  );
+  ASSERT v_finalized = false, 'stale attempt reference must return false without mutating retry';
+
+  -- Attested active call missing provider ids raises 22023
+  v_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || v_policy_id::text
+    || E'\n' || 'active'
+    || E'\n' || v_retry_ref
+    || E'\n\n\n\n\n\n\n\n\n\n'
+    || E'\n' || v_issued_at;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  BEGIN
+    PERFORM public.finalize_customer_insurance_activation(
+      v_policy_id, 'active', v_retry_ref, NULL, NULL, NULL, NULL, NULL,
+      NULL, NULL, NULL, NULL, NULL, NULL,
+      jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+    );
+    ASSERT false, 'expected provider_confirmation_required';
+  EXCEPTION WHEN SQLSTATE '22023' THEN
+    NULL;
+  END;
+
+  -- Attested active call with matching retry reference & provider id succeeds
+  v_canonical := 'insurance-activation-finalize:v1'
+    || E'\n' || v_policy_id::text
+    || E'\n' || 'active'
+    || E'\n' || v_retry_ref
+    || E'\n' || 'req_retry_1'
+    || E'\n' || 'mc_pol_retry_1'
+    || E'\n' || 'MCA-RETRY-1'
+    || E'\n\n\n' || '25000.00'
+    || E'\n\n\n\n\n' || v_issued_at;
+  v_sig := encode(extensions.hmac(v_canonical, v_secret, 'sha256'), 'hex');
+  v_finalized := public.finalize_customer_insurance_activation(
+    v_policy_id, 'active', v_retry_ref, 'req_retry_1', 'mc_pol_retry_1', 'MCA-RETRY-1',
+    NULL, NULL, 25000, NULL, NULL, NULL, NULL, NULL,
+    jsonb_build_object('version', 'insurance-activation-finalize:v1', 'issued_at', v_issued_at, 'signature', v_sig)
+  );
+  ASSERT v_finalized = true, 'matching retry attempt with valid Vault HMAC proof should finalize active';
+END;
+$$;
+
+-- 3. Verify failed-row retry clears stale provider fields, stale unstarted
+--    processing claims reclaim with the original reference, and staff RLS
+--    separates orders:view (SELECT) from orders:edit (DELETE/write).
+DO $$
+DECLARE
+  v_owner_id uuid := gen_random_uuid();
+  v_staff_no_perm_id uuid := gen_random_uuid();
+  v_staff_view_id uuid := gen_random_uuid();
+  v_staff_edit_id uuid := gen_random_uuid();
+  v_buyer_id uuid := gen_random_uuid();
+  v_merchant_id uuid := gen_random_uuid();
+  v_customer_id uuid := gen_random_uuid();
+  v_order_id uuid := gen_random_uuid();
+  v_item_retry_id uuid := gen_random_uuid();
+  v_item_stale_id uuid := gen_random_uuid();
+  v_retry_policy_id uuid := gen_random_uuid();
+  v_stale_policy_id uuid := gen_random_uuid();
+  v_retry_res jsonb;
+  v_stale_res jsonb;
+  v_cleared_check integer;
+  v_visible_count integer;
+  v_deleted_count integer;
+BEGIN
+  RESET ROLE;
+
+  INSERT INTO auth.users (id, email, encrypted_password, email_confirmed_at, created_at, updated_at)
+  VALUES
+    (v_owner_id, 'owner-rls@example.com', 'x', now(), now(), now()),
+    (v_staff_no_perm_id, 'staff-none@example.com', 'x', now(), now(), now()),
+    (v_staff_view_id, 'staff-view@example.com', 'x', now(), now(), now()),
+    (v_staff_edit_id, 'staff-edit@example.com', 'x', now(), now(), now()),
+    (v_buyer_id, 'buyer-rls@example.com', 'x', now(), now(), now());
+
+  INSERT INTO public.merchants (id, user_id, business_name, slug, email)
+  VALUES (v_merchant_id, v_owner_id, 'RLS Test Merchant', 'rls-test-' || substr(v_merchant_id::text, 1, 8), 'owner-rls@example.com');
+
+  INSERT INTO public.staff_members (id, merchant_id, user_id, email, role, permissions, status)
+  VALUES
+    (gen_random_uuid(), v_merchant_id, v_staff_no_perm_id, 'staff-none@example.com', 'sales_rep', '{"orders":{"view":false,"edit":false}}'::jsonb, 'active'),
+    (gen_random_uuid(), v_merchant_id, v_staff_view_id, 'staff-view@example.com', 'sales_rep', '{"orders":{"view":true,"edit":false}}'::jsonb, 'active'),
+    (gen_random_uuid(), v_merchant_id, v_staff_edit_id, 'staff-edit@example.com', 'sales_rep', '{"orders":{"view":true,"edit":true}}'::jsonb, 'active');
+
+  INSERT INTO public.customers (id, merchant_id, user_id, email, first_name, last_name)
+  VALUES (v_customer_id, v_merchant_id, v_buyer_id, 'buyer-rls@example.com', 'Bola', 'Ade');
+
+  INSERT INTO public.orders (id, merchant_id, customer_id, customer_name, customer_email, payment_status, shipping_status, subtotal, total)
+  VALUES (v_order_id, v_merchant_id, v_customer_id, 'Bola Ade', 'buyer-rls@example.com', 'paid', 'delivered', 500000, 500000);
+
+  INSERT INTO public.order_items (id, order_id, product_id, name, price, quantity, has_assurance, assurance_fee)
+  VALUES
+    (v_item_retry_id, v_order_id, gen_random_uuid(), 'iPhone 16', 500000, 1, true, 25000),
+    (v_item_stale_id, v_order_id, gen_random_uuid(), 'MacBook Air', 1200000, 1, true, 60000);
+
+  -- Failed policy with stale provider/hosted columns
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_policy_number, mycover_purchase_id, mycover_customer_id,
+    mycover_product_id, mycover_reference_id, certificate_url, inspection_link, claim_link,
+    policy_start_date, policy_expiry_date, coverage_amount, premium_amount, status,
+    items_insured, source
+  ) VALUES (
+    v_retry_policy_id, v_order_id, v_item_retry_id, v_customer_id, v_merchant_id,
+    'stale_pol_id', 'STALE-POL-1', 'stale_pur_1', 'stale_cust_1',
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'baci-act-' || v_order_id::text || '-' || v_item_retry_id::text,
+    'https://mycover.ai/stale-cert.pdf', 'https://mycover.ai/stale-inspect', 'https://mycover.ai/stale-claim',
+    now() - interval '1 day', now() + interval '364 days', 500000, 25000, 'failed',
+    '{"product_name":"iPhone 16"}'::jsonb, 'customer_activation'
+  );
+
+  -- Stale unstarted processing policy (> 2 min old, no request/policy id)
+  INSERT INTO public.order_insurance_policies (
+    id, order_id, order_item_id, customer_id, merchant_id,
+    mycover_policy_id, mycover_product_id, mycover_reference_id,
+    coverage_amount, premium_amount, status, items_insured, source, created_at, updated_at
+  ) VALUES (
+    v_stale_policy_id, v_order_id, v_item_stale_id, v_customer_id, v_merchant_id,
+    NULL, 'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'baci-act-' || v_order_id::text || '-' || v_item_stale_id::text,
+    1200000, 60000, 'processing', '{"product_name":"MacBook Air"}'::jsonb, 'customer_activation',
+    now() - interval '5 minutes', now() - interval '5 minutes'
+  );
+
+  -- Test retry clearing + stale claim recovery as buyer
+  PERFORM set_config('request.jwt.claim.sub', v_buyer_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+
+  v_retry_res := public.claim_customer_insurance_activation(
+    v_order_id, v_item_retry_id, 'baci-act-' || v_order_id::text || '-' || v_item_retry_id::text,
+    'eec0711c-1e4a-453b-a26c-2726e0a1a7cc', 'Sovereign Trust Insurance Plc', '{"product_name":"iPhone 16"}'::jsonb
+  );
+  ASSERT (v_retry_res->>'already_exists')::boolean = false, 'failed row retry should return already_exists = false';
+
+  v_stale_res := public.claim_customer_insurance_activation(
+    v_order_id, v_item_stale_id, 'new-ignored-ref',
+    '5776bfc5-a387-4980-8ca4-708c0f083314', 'Sovereign Trust Insurance Plc', '{"product_name":"MacBook Air","device_type":"Laptop"}'::jsonb
+  );
+  ASSERT (v_stale_res->>'already_exists')::boolean = false, 'stale unstarted processing row must reclaim cleanly';
+  ASSERT (v_stale_res->>'mycover_reference_id') = ('baci-act-' || v_order_id::text || '-' || v_item_stale_id::text),
+    'reclaimed processing row must preserve original idempotency reference';
+
+  RESET ROLE;
+  SELECT count(*) INTO v_cleared_check
+  FROM public.order_insurance_policies p
+  WHERE p.id = v_retry_policy_id
+    AND p.status = 'processing'
+    AND p.policy_type = 'gadget'
+    AND p.mycover_policy_id IS NULL
+    AND p.mycover_policy_number IS NULL
+    AND p.mycover_purchase_id IS NULL
+    AND p.mycover_customer_id IS NULL
+    AND p.certificate_url IS NULL
+    AND p.inspection_link IS NULL
+    AND p.claim_link IS NULL
+    AND p.policy_expiry_date IS NULL;
+  ASSERT v_cleared_check = 1, 'failed-row retry must clear stale provider and hosted-link fields';
+
+  SELECT count(*) INTO v_cleared_check
+  FROM public.order_insurance_policies p
+  WHERE p.id = v_stale_policy_id
+    AND p.policy_type = 'laptop';
+  ASSERT v_cleared_check = 1, 'laptop activation claim must persist policy_type = laptop';
+
+  -- Staff without orders permission cannot SELECT or DELETE
+  PERFORM set_config('request.jwt.claim.sub', v_staff_no_perm_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  SELECT count(*) INTO v_visible_count FROM public.order_insurance_policies WHERE id = v_retry_policy_id;
+  ASSERT v_visible_count = 0, 'staff without orders:view must not select order_insurance_policies';
+  WITH del AS (DELETE FROM public.order_insurance_policies WHERE id = v_retry_policy_id RETURNING id)
+  SELECT count(*) INTO v_deleted_count FROM del;
+  ASSERT v_deleted_count = 0, 'staff without orders:edit must not delete order_insurance_policies';
+
+  -- Staff with orders:view only can SELECT but still cannot DELETE
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', v_staff_view_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  SELECT count(*) INTO v_visible_count FROM public.order_insurance_policies WHERE id = v_retry_policy_id;
+  ASSERT v_visible_count = 1, 'staff with orders:view should select merchant policies';
+  WITH del AS (DELETE FROM public.order_insurance_policies WHERE id = v_retry_policy_id RETURNING id)
+  SELECT count(*) INTO v_deleted_count FROM del;
+  ASSERT v_deleted_count = 0, 'staff with orders:view only must not delete policies';
+
+  -- Staff with orders:edit can DELETE
+  RESET ROLE;
+  PERFORM set_config('request.jwt.claim.sub', v_staff_edit_id::text, true);
+  PERFORM set_config('request.jwt.claim.role', 'authenticated', true);
+  EXECUTE 'SET LOCAL ROLE authenticated';
+  WITH del AS (DELETE FROM public.order_insurance_policies WHERE id = v_retry_policy_id RETURNING id)
+  SELECT count(*) INTO v_deleted_count FROM del;
+  ASSERT v_deleted_count = 1, 'staff with orders:edit should delete policies';
+END;
+$$;
+
+ROLLBACK;

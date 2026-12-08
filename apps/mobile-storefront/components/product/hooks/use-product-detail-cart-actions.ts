@@ -169,6 +169,7 @@ export function useProductDetailCartActions(
         Object.keys(variantAttrs).length > 0 ? variantAttrs : undefined,
       name: product.name,
       brand: product.brand,
+      category: product.category,
       price: purchaseState.effectivePrice,
       compare_at_price: purchaseState.effectiveComparePrice,
       quantity: 1,

@@ -1,7 +1,11 @@
 import type { MyCoverWebhookPayload } from '@/schemas/mycover-webhook';
 
 export type MyCoverPolicyLookup = {
-  column: 'mycover_policy_id' | 'mycover_purchase_id';
+  column:
+    | 'mycover_policy_id'
+    | 'mycover_purchase_id'
+    | 'mycover_reference_id'
+    | 'mycover_request_id';
   value: string;
 };
 
@@ -11,8 +15,10 @@ export type MyCoverUpdatedPolicy = {
 };
 
 export type MyCoverPolicyInspectionState = {
+  status?: string | null;
   inspection_link?: string | null;
   inspection_status?: string | null;
+  policy_expiry_date?: string | null;
 };
 
 export type MyCoverWebhookData = MyCoverWebhookPayload['data'];

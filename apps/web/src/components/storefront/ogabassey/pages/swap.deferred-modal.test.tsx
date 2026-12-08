@@ -109,8 +109,12 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
       });
       fireEvent.click(startButton);
 
-      const alert = await screen.findByRole('alert');
-      expect(alert).toHaveTextContent(/unable to open the trade-in estimator/i);
+      const errorDialog = await screen.findByRole('dialog', {
+        name: /trade-in estimator error/i,
+      });
+      expect(errorDialog).toHaveTextContent(
+        /unable to open the trade-in estimator/i
+      );
       const tryAgainButton = screen.getByRole('button', { name: /try again/i });
       expect(tryAgainButton).toHaveFocus();
       expect(
@@ -161,16 +165,20 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
       });
       fireEvent.click(startButton);
 
-      await screen.findByRole('alert');
+      await screen.findByRole('dialog', {
+        name: /trade-in estimator error/i,
+      });
       const tryAgainButton = screen.getByRole('button', { name: /try again/i });
       expect(tryAgainButton).toHaveFocus();
 
       fireEvent.click(screen.getByRole('button', { name: /^close$/i }));
-      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('dialog', { name: /trade-in estimator error/i })
+      ).not.toBeInTheDocument();
       expect(startButton).toHaveFocus();
 
-      // Reopen while still failing: modal error dialog traps focus and Escape dismisses it cleanly,
-      // and a subsequent Try again succeeds once the chunk is reachable.
+      // Reopen while still failing: document-level trap pulls outside focus back in
+      // and Escape dismisses cleanly; subsequent Try again succeeds.
       fireEvent.click(startButton);
       const errorDialog = await screen.findByRole('dialog', {
         name: /trade-in estimator error/i,
@@ -182,20 +190,24 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
       const closeButton = screen.getByRole('button', { name: /^close$/i });
       expect(reopenedTryAgain).toHaveFocus();
 
-      fireEvent.keyDown(errorDialog, { key: 'Tab', shiftKey: true });
+      fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
       expect(closeButton).toHaveFocus();
-      fireEvent.keyDown(errorDialog, { key: 'Tab' });
+      fireEvent.keyDown(document, { key: 'Tab' });
       expect(reopenedTryAgain).toHaveFocus();
 
-      // Clicking the backdrop focuses the dialog container; Tab keeps focus inside.
-      errorDialog.focus();
-      expect(errorDialog).toHaveFocus();
-      fireEvent.keyDown(errorDialog, { key: 'Tab' });
+      // Focus moves outside the dialog (e.g. background control); Tab brings it back in.
+      startButton.focus();
+      expect(startButton).toHaveFocus();
+      fireEvent.keyDown(document, { key: 'Tab' });
       expect(reopenedTryAgain).toHaveFocus();
 
-      fireEvent.keyDown(errorDialog, { key: 'Escape' });
+      // Escape dismisses even when dispatched at document level.
+      startButton.focus();
+      fireEvent.keyDown(document, { key: 'Escape' });
       await waitFor(() =>
-        expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('dialog', { name: /trade-in estimator error/i })
+        ).not.toBeInTheDocument()
       );
       expect(startButton).toHaveFocus();
 

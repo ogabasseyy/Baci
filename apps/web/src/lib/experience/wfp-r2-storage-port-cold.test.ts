@@ -95,6 +95,7 @@ describe('createCloudflareR2StoragePort cold-instance ETag HEAD fallback', () =>
     const snap = await preparePromotionRollbackSnapshot({
       slugKey: 'routing/slugs/orbit.json',
       effectiveDomains: [],
+      previousR2Domain: null,
       previousR2Domains: [],
       pendingSupersededDomains: [],
       getR2Object: coldSnapshotPort.getR2Object,

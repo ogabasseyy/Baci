@@ -1,0 +1,104 @@
+import { describe, expect, it } from 'vitest';
+import {
+  generateSanta2026CountdownEmail,
+  generateSanta2026FinalHoursEmail,
+  generateSanta2026LaunchEmail,
+  generateSanta2026NewYear2027Email,
+  generateSanta2026VipWarmupEmail,
+  SANTA_2026_CAMPAIGN_TEMPLATES,
+} from './santa-2026-campaigns';
+import {
+  generateSantaNonOpenerResendEmail,
+  generateSantaWishDeniedBnplFollowUpEmail,
+  generateSantaWishGrantedFollowUpEmail,
+} from './santa-2026-followups';
+
+function assertCleanCampaignQa(email: {
+  subject: string;
+  previewText: string;
+  html: string;
+  text: string;
+}) {
+  const combined = `${email.subject}\n${email.previewText}\n${email.html}\n${email.text}`;
+  expect(combined).not.toContain('$[FNAME');
+  expect(combined).not.toContain('FNAME');
+  expect(combined).not.toContain('{{');
+  expect(combined).not.toContain('2024');
+  expect(combined).not.toContain('2025');
+  expect(email.html).toContain('Unsubscribe');
+  expect(email.text).toContain('Unsubscribe:');
+  expect(email.html).toContain('https://');
+}
+
+describe('Santa 2026 email campaigns', () => {
+  it('renders all 5 staged Santa 2026 campaigns cleanly without legacy Zoho QA bugs', () => {
+    const builders = [
+      generateSanta2026VipWarmupEmail,
+      generateSanta2026CountdownEmail,
+      generateSanta2026LaunchEmail,
+      generateSanta2026FinalHoursEmail,
+      generateSanta2026NewYear2027Email,
+    ];
+
+    expect(SANTA_2026_CAMPAIGN_TEMPLATES).toHaveLength(5);
+
+    for (const build of builders) {
+      const result = build({ customerName: 'Ada' });
+      assertCleanCampaignQa(result);
+      expect(result.html).toContain('Ada');
+      expect(result.text).toContain('Ada');
+    }
+
+    const newYear = generateSanta2026NewYear2027Email({ customerName: 'Ada' });
+    expect(newYear.subject).toContain('2027');
+    expect(newYear.html).toContain('2027');
+    expect(newYear.html).toContain('&copy; 2027 Ogabassey');
+  });
+
+  it('falls back gracefully when customerName is omitted and escapes XSS', () => {
+    const fallback = generateSanta2026LaunchEmail();
+    assertCleanCampaignQa(fallback);
+    expect(fallback.html).toContain('there');
+
+    const malicious = generateSanta2026VipWarmupEmail({
+      customerName: '<script>alert("xss")</script>',
+      storeUrl: 'javascript:alert(1)',
+    });
+    expect(malicious.html).not.toContain('<script>');
+    expect(malicious.html).toContain('&lt;script&gt;');
+    expect(malicious.html).not.toContain('javascript:alert');
+  });
+});
+
+describe('Santa 2026 smart behavioral follow-ups', () => {
+  it('renders wish-granted, BNPL fallback, and non-opener resend templates safely', () => {
+    const granted = generateSantaWishGrantedFollowUpEmail({
+      customerName: 'Tunde',
+      productName: 'iPhone 15 Pro Max <256GB>',
+      approvedPrice: 1_850_000,
+      originalPrice: 2_050_000,
+    });
+    assertCleanCampaignQa(granted);
+    expect(granted.html).not.toContain('<256GB>');
+    expect(granted.html).toContain('&lt;256GB&gt;');
+    expect(granted.subject).toContain('₦1,850,000');
+
+    const bnpl = generateSantaWishDeniedBnplFollowUpEmail({
+      customerName: 'Chidi',
+      productName: 'MacBook Air M2',
+      sellingPrice: 1_500_000,
+    });
+    assertCleanCampaignQa(bnpl);
+    expect(bnpl.subject).toContain('₦450,000');
+
+    const resend = generateSantaNonOpenerResendEmail({
+      customerName: 'Amaka',
+      freshSubject: 'Did you see Santa is live at Ogabassey?',
+      campaignTitle: 'Santa 2026 Launch',
+      headline: 'Santa Workshop is open through Dec 31',
+      summary: 'Pick your gadget and budget directly on our site.',
+    });
+    assertCleanCampaignQa(resend);
+    expect(resend.subject).toBe('Did you see Santa is live at Ogabassey?');
+  });
+});

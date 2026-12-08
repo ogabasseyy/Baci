@@ -103,6 +103,36 @@ export async function subscribeZohoContactToList({
   );
 }
 
+export async function unsubscribeZohoContactFromList({
+  accessToken,
+  apiRootUrl,
+  contactInfo,
+  fetchImpl,
+  listKey,
+}: {
+  accessToken: string;
+  apiRootUrl: string;
+  contactInfo: Record<string, string>;
+  fetchImpl: FetchImplementation;
+  listKey: string;
+}) {
+  const normalizedListKey = listKey.trim();
+  if (!normalizedListKey) {
+    throw new ZohoCampaignsError('Missing Zoho Campaigns list key');
+  }
+
+  await postZohoForm(
+    `${trimTrailingSlash(apiRootUrl)}/listunsubscribe`,
+    toFormBody({
+      contactinfo: JSON.stringify(contactInfo),
+      listkey: normalizedListKey,
+      resfmt: 'JSON',
+    }),
+    accessToken,
+    fetchImpl
+  );
+}
+
 export async function createZohoBlogCampaign({
   accessToken,
   blogUrl,

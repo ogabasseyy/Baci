@@ -25,6 +25,7 @@ export interface SantaInteraction {
   product_name?: string;
   approved_price?: number;
   discount_percentage?: number;
+  customer_email?: string | null;
   session_id: string;
 }
 
@@ -151,7 +152,7 @@ export async function getRecentInteractions(
   const { data, error } = await supabase
     .from('santa_interactions')
     .select(
-      'id, created_at, interaction_type, user_message, santa_response, product_name, approved_price, discount_percentage, session_id'
+      'id, created_at, interaction_type, user_message, santa_response, product_name, approved_price, discount_percentage, customer_email, session_id'
     )
     .eq('merchant_id', authorizedMerchantId)
     .order('created_at', { ascending: false })

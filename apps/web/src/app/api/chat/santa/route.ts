@@ -29,6 +29,11 @@ const santaChatSchema = z.object({
     )
     .min(1)
     .max(50),
+  customerEmail: z.preprocess((value) => {
+    if (typeof value !== 'string') return undefined;
+    const trimmed = value.trim().toLowerCase();
+    return trimmed || undefined;
+  }, z.email().max(254).optional()),
 });
 
 /**
@@ -173,6 +178,7 @@ export async function POST(req: Request) {
     // event to this configured merchant and signed session.
     void logSantaInteraction({
       clientIp,
+      customerEmail: validation.data.customerEmail,
       response: text,
       tenant,
       userMessage: latestUserMessage,

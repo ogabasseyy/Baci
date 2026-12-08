@@ -2,8 +2,10 @@
 
 import { Gift, Loader2, Mail, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { TurnstileWidget } from '@/components/storefront/turnstile-widget';
 import { ThemedButton } from '@/components/themed';
 import { Input } from '@/components/ui/input';
+import { getPublicTurnstileSiteKey } from '@/env';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
 import { cn } from '@/lib/utils';
@@ -40,7 +42,8 @@ function isNewsletterSuppressed(): boolean {
  */
 async function submitNewsletterSubscription(
   email: string,
-  merchantId: string | undefined
+  merchantId: string | undefined,
+  turnstileToken?: string
 ): Promise<boolean> {
   try {
     const response = await fetch('/api/newsletter/subscribe', {
@@ -50,6 +53,7 @@ async function submitNewsletterSubscription(
         email,
         merchantId,
         source: 'widget',
+        ...(turnstileToken ? { turnstileToken } : {}),
       }),
     });
     return response.ok;
@@ -86,6 +90,9 @@ export function NewsletterWidget({
   const [email, setEmail] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubscribed, setIsSubscribed] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
+  const hasTurnstile = Boolean(getPublicTurnstileSiteKey());
   const { toast } = useToast();
   const merchantContext = useMerchantSafe();
   const merchant = merchantContext?.merchant;
@@ -131,8 +138,13 @@ export function NewsletterWidget({
 
     setIsSubmitting(true);
 
-    const subscribed = await submitNewsletterSubscription(email, merchant?.id);
+    const subscribed = await submitNewsletterSubscription(
+      email,
+      merchant?.id,
+      turnstileToken
+    );
     setIsSubmitting(false);
+    setTurnstileResetNonce((n) => n + 1);
 
     if (subscribed) {
       setIsSubscribed(true);
@@ -271,11 +283,17 @@ export function NewsletterWidget({
               required
             />
           </div>
+          <TurnstileWidget
+            action="newsletter_subscribe"
+            onTokenChange={setTurnstileToken}
+            resetNonce={turnstileResetNonce}
+            size="compact"
+          />
           <ThemedButton
             type="submit"
             colorRole="accent"
             className="w-full"
-            disabled={isSubmitting}
+            disabled={isSubmitting || (hasTurnstile && !turnstileToken)}
           >
             {isSubmitting ? (
               <>

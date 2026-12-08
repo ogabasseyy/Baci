@@ -1,4 +1,5 @@
 import { getZeptoMailFromDomain, getZeptoMailToken } from '@/env';
+import { isEmailSuppressed } from '@/lib/email-suppression';
 import { getActiveMerchantSendingDomain } from '@/lib/merchant-sending-domain';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { isValidEmail } from '@/lib/zeptomail-email-address';
@@ -61,7 +62,11 @@ function getSenderAddress(
 // sending domain (e.g. orders@ogabassey.com) when one is configured. Platform→
 // merchant mail (settlement, sales summaries — sent as `noreply`) deliberately
 // stays on the platform domain even though it carries a merchantId.
-const MERCHANT_DOMAIN_EMAIL_TYPES: ReadonlySet<EmailType> = new Set(['orders']);
+const MERCHANT_DOMAIN_EMAIL_TYPES: ReadonlySet<EmailType> = new Set([
+  'orders',
+  'newsletter',
+  'welcome',
+]);
 
 /**
  * Resolve the From address for a send, preferring the merchant's verified
@@ -488,6 +493,34 @@ export async function sendEmail({
     };
   }
 
+  const resolvedMerchantId = merchantId ?? auditContext?.merchantId;
+  if (
+    emailType === 'newsletter' &&
+    (await isEmailSuppressed(recipientEmail, resolvedMerchantId))
+  ) {
+    await insertEmailAttempts([
+      createAuditAttempt({
+        transportType: 'html',
+        emailType,
+        recipientEmail,
+        recipientName: toName,
+        fromAddress: sender.address,
+        fromName: sender.name,
+        replyTo,
+        subject,
+        auditContext,
+        status: 'failed',
+        providerErrorMessage: `Recipient is suppressed: ${recipientEmail}`,
+      }),
+    ]);
+
+    return {
+      success: false,
+      error: 'Recipient is suppressed',
+      errorCode: 'EMAIL_SUPPRESSED',
+    };
+  }
+
   const auditIds = await insertEmailAttempts([
     createAuditAttempt({
       transportType: 'html',
@@ -632,6 +665,34 @@ export async function sendEmailWithTemplate({
 
   let lastError: { message: string; code?: string; details?: unknown } | null =
     null;
+  const resolvedMerchantId = merchantId ?? auditContext?.merchantId;
+  if (
+    emailType === 'newsletter' &&
+    (await isEmailSuppressed(recipientEmail, resolvedMerchantId))
+  ) {
+    await insertEmailAttempts([
+      createAuditAttempt({
+        transportType: 'template',
+        emailType,
+        recipientEmail,
+        recipientName: toName,
+        fromAddress: sender.address,
+        fromName: sender.name,
+        replyTo,
+        templateKey,
+        auditContext,
+        status: 'failed',
+        providerErrorMessage: `Recipient is suppressed: ${recipientEmail}`,
+      }),
+    ]);
+
+    return {
+      success: false,
+      error: 'Recipient is suppressed',
+      errorCode: 'EMAIL_SUPPRESSED',
+    };
+  }
+
   const auditIds = await insertEmailAttempts([
     createAuditAttempt({
       transportType: 'template',

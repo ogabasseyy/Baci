@@ -48,6 +48,8 @@
     "capture-screenshots": "node scripts/capture-template-screenshots.mjs",
     "backfill:image-format-cache": "tsx src/scripts/backfill-image-format-cache.ts",
     "process:import-jobs": "tsx src/scripts/process-import-jobs.ts",
+    "process:email-campaigns": "NODE_OPTIONS=--conditions=react-server tsx src/scripts/process-email-campaigns.ts",
+    "import:email-contacts": "NODE_OPTIONS=--conditions=react-server tsx src/scripts/import-email-contacts.ts",
     "process:domain-events": "tsx src/scripts/process-domain-events.ts",
     "process:event-deliveries": "tsx src/scripts/process-event-deliveries.ts",
     "reconcile:paystack-dva": "NODE_OPTIONS=--conditions=react-server tsx src/scripts/reconcile-paystack-dva.ts",

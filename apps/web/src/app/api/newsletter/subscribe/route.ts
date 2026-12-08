@@ -1,8 +1,12 @@
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { sanitizeText } from '@/lib/sanitize-core';
 import { createAnonClient } from '@/lib/supabase/anon';
+import { verifyTurnstileToken } from '@/lib/turnstile';
 import { sendEmail } from '@/lib/zeptomail';
-import { syncZohoNewsletterSubscriber } from '@/lib/zoho-newsletter-subscription';
+import {
+  syncZohoNewsletterSubscriber,
+  syncZohoNewsletterUnsubscribe,
+} from '@/lib/zoho-newsletter-subscription';
 import { subscribeSchema, unsubscribeSchema } from '@/schemas/newsletter';
 
 function escapeHtml(value: string): string {
@@ -74,7 +78,23 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const { email, merchantId, source } = validation.data;
+    const { email, merchantId, source, turnstileToken } = validation.data;
+    const remoteIp =
+      request.headers.get('cf-connecting-ip')?.trim() ||
+      request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
+      undefined;
+    const turnstileCheck = await verifyTurnstileToken({
+      token: turnstileToken,
+      expectedAction: 'newsletter_subscribe',
+      remoteIp,
+    });
+    if (!turnstileCheck.ok) {
+      return NextResponse.json(
+        { error: 'Bot verification failed. Please try again.' },
+        { status: 403 }
+      );
+    }
+
     const normalizedEmail = email.toLowerCase().trim();
 
     const supabase = createAnonClient();
@@ -186,6 +206,11 @@ export async function POST(request: NextRequest) {
         textContent: `Welcome to ${merchantName}!\n\nThanks for subscribing to our newsletter. You'll be the first to know about new product launches, exclusive discounts, and special promotions.\n\nStay tuned for exciting updates!`,
         emailType: 'newsletter',
         fromName: merchantName,
+        merchantId: merchantId ?? null,
+        auditContext: {
+          merchantId: merchantId ?? null,
+          metadata: { source },
+        },
       }).catch((err) => console.error('Newsletter welcome email error:', err));
       runZohoNewsletterSync({
         email: normalizedEmail,
@@ -258,6 +283,15 @@ export async function DELETE(request: NextRequest) {
         { status: 500 }
       );
     }
+
+    after(() => {
+      void syncZohoNewsletterUnsubscribe({
+        email: normalizedEmail,
+        merchantId,
+      }).catch((err) => {
+        console.error('Zoho newsletter unsubscribe sync failed:', err);
+      });
+    });
 
     return NextResponse.json({
       success: true,

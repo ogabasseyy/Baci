@@ -31,14 +31,24 @@ vi.mock('@/lib/zeptomail', () => ({
   sendEmail: (...args: unknown[]) => mockSendEmail(...args),
 }));
 
+const mockVerifyTurnstileToken = vi.fn();
+
+vi.mock('@/lib/turnstile', () => ({
+  verifyTurnstileToken: (...args: unknown[]) =>
+    mockVerifyTurnstileToken(...args),
+}));
+
 const mockSyncZohoNewsletterSubscriber = vi.fn();
+const mockSyncZohoNewsletterUnsubscribe = vi.fn();
 
 vi.mock('@/lib/zoho-newsletter-subscription', () => ({
   syncZohoNewsletterSubscriber: (...args: unknown[]) =>
     mockSyncZohoNewsletterSubscriber(...args),
+  syncZohoNewsletterUnsubscribe: (...args: unknown[]) =>
+    mockSyncZohoNewsletterUnsubscribe(...args),
 }));
 
-import { POST } from './route';
+import { DELETE, POST } from './route';
 
 const merchantId = '4db63f48-3577-4ef3-9e09-e3ec6af7a5a2';
 
@@ -70,7 +80,9 @@ describe('POST /api/newsletter/subscribe', () => {
       }),
     });
     mockSendEmail.mockResolvedValue({ success: true });
+    mockVerifyTurnstileToken.mockResolvedValue({ ok: true, skipped: true });
     mockSyncZohoNewsletterSubscriber.mockResolvedValue({ status: 'synced' });
+    mockSyncZohoNewsletterUnsubscribe.mockResolvedValue({ status: 'synced' });
   });
 
   afterEach(() => {
@@ -97,6 +109,11 @@ describe('POST /api/newsletter/subscribe', () => {
       expect.objectContaining({
         emailType: 'newsletter',
         fromName: 'Ogabassey',
+        merchantId,
+        auditContext: {
+          merchantId,
+          metadata: { source: 'footer' },
+        },
         to: 'customer@example.com',
       })
     );
@@ -170,5 +187,108 @@ describe('POST /api/newsletter/subscribe', () => {
     expect(res.status).toBe(200);
     expect(mockSyncZohoNewsletterSubscriber).toHaveBeenCalledTimes(1);
     expect(consoleErrorSpy).not.toHaveBeenCalled();
+  });
+
+  it('accepts santa as a valid newsletter subscription source', async () => {
+    const res = await POST(
+      makeRequest({
+        email: 'santa-fan@example.com',
+        merchantId,
+        source: 'santa',
+      })
+    );
+    await flushAfterCallbacks();
+
+    expect(res.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith('subscribe_newsletter', {
+      p_email: 'santa-fan@example.com',
+      p_merchant_id: merchantId,
+      p_source: 'santa',
+    });
+    expect(mockSyncZohoNewsletterSubscriber).toHaveBeenCalledWith({
+      email: 'santa-fan@example.com',
+      merchantId,
+      source: 'santa',
+    });
+  });
+
+  it('rejects requests when Turnstile verification fails', async () => {
+    mockVerifyTurnstileToken.mockResolvedValue({
+      ok: false,
+      reason: 'verification_failed',
+    });
+
+    const res = await POST(
+      makeRequest({
+        email: 'bot@example.com',
+        merchantId,
+        source: 'footer',
+        turnstileToken: 'bad-token',
+      })
+    );
+
+    expect(res.status).toBe(403);
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  it('forwards turnstileToken and client IP header to verifyTurnstileToken', async () => {
+    const req = new NextRequest(
+      'http://localhost:3000/api/newsletter/subscribe',
+      {
+        body: JSON.stringify({
+          email: 'human@example.com',
+          merchantId,
+          source: 'widget',
+          turnstileToken: 'cf-tok-123',
+        }),
+        headers: {
+          'Content-Type': 'application/json',
+          'cf-connecting-ip': '203.0.113.42',
+        },
+        method: 'POST',
+      }
+    );
+
+    const res = await POST(req);
+    await flushAfterCallbacks();
+
+    expect(res.status).toBe(200);
+    expect(mockVerifyTurnstileToken).toHaveBeenCalledWith({
+      token: 'cf-tok-123',
+      expectedAction: 'newsletter_subscribe',
+      remoteIp: '203.0.113.42',
+    });
+  });
+});
+
+describe('DELETE /api/newsletter/subscribe', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockRpc.mockResolvedValue({ data: true, error: null });
+    mockSyncZohoNewsletterUnsubscribe.mockResolvedValue({ status: 'synced' });
+  });
+
+  it('unsubscribes in Supabase and schedules Zoho list unsubscribe sync', async () => {
+    const res = await DELETE(
+      new NextRequest('http://localhost:3000/api/newsletter/subscribe', {
+        body: JSON.stringify({
+          email: 'Leave@Example.com',
+          merchantId,
+        }),
+        headers: { 'Content-Type': 'application/json' },
+        method: 'DELETE',
+      })
+    );
+    await flushAfterCallbacks();
+
+    expect(res.status).toBe(200);
+    expect(mockRpc).toHaveBeenCalledWith('unsubscribe_newsletter', {
+      p_email: 'leave@example.com',
+      p_merchant_id: merchantId,
+    });
+    expect(mockSyncZohoNewsletterUnsubscribe).toHaveBeenCalledWith({
+      email: 'leave@example.com',
+      merchantId,
+    });
   });
 });

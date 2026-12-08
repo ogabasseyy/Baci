@@ -297,4 +297,21 @@ describe('POST /api/chat/santa', () => {
       'Santa is taking a break. Please try again later!'
     );
   });
+
+  it('forwards normalized customerEmail to logSantaInteraction', async () => {
+    const { logSantaInteraction } = await import('./santa-analytics');
+    const response = await POST(
+      makeRequest({
+        messages: [{ role: 'user', content: 'Hi Santa!' }],
+        customerEmail: ' Festive@Example.com ',
+      })
+    );
+
+    expect(response.status).toBe(200);
+    expect(logSantaInteraction).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customerEmail: 'festive@example.com',
+      })
+    );
+  });
 });

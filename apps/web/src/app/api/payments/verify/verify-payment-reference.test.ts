@@ -110,3 +110,129 @@ it('returns an unavailable lookup without attempting settlement', async () => {
   expect(load).toHaveBeenCalledWith('BAC-123');
   expect(finalize).not.toHaveBeenCalled();
 });
+
+it('certifies valid unbound Paystack surcharge orders before amount check and finalization', async () => {
+  const reference = 'BAC-DSZWX09QSUY3';
+  const gatewayResponse = {
+    id: 12345,
+    reference,
+    domain: 'live',
+    amount: 28_880_478,
+    requested_amount: 28_680_478,
+    fees: 200_000,
+    currency: 'NGN',
+    status: 'success',
+    channel: 'bank_transfer',
+    subaccount: { subaccount_code: 'ACCT_store' },
+    fees_split: {
+      paystack: 200_000,
+      integration: 0,
+      subaccount: 28_680_478,
+    },
+  };
+  vi.mocked(verifyGatewayPayment).mockResolvedValueOnce({
+    gatewayResponse,
+    status: 'success',
+    success: true,
+  });
+  const rpc = vi.fn().mockResolvedValue({
+    data: null,
+    error: null,
+  });
+  const supabase = {
+    rpc,
+    from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          maybeSingle: vi
+            .fn()
+            .mockResolvedValue({ data: { payment_status: 'unpaid' } }),
+        })),
+      })),
+    })),
+  };
+  const load = vi.fn().mockResolvedValue({
+    ok: true,
+    supabase,
+    transaction: {
+      amount: 286804.78,
+      currency: 'NGN',
+      gateway: 'paystack',
+      gateway_reference: reference,
+      metadata: null,
+      order_id: 'order-1',
+      status: 'pending',
+    },
+  });
+  const finalize = vi.fn().mockResolvedValue(Response.json({ success: true }));
+  const response = await verifyPaymentReference(reference, { load, finalize });
+
+  expect(response.status).toBe(200);
+  expect(finalize).toHaveBeenCalledWith(
+    expect.objectContaining({
+      gatewayResponse: expect.objectContaining({
+        baci_paystack_checkout_customer_fee_minor: 200_000,
+      }),
+    })
+  );
+});
+
+it('fails closed with amount_mismatch when an unbound Paystack surcharge splits inconsistently', async () => {
+  const reference = 'BAC-DSZWX09QSUY3-BAD';
+  const gatewayResponse = {
+    id: 12345,
+    reference,
+    domain: 'live',
+    amount: 28_880_478,
+    requested_amount: 28_680_478,
+    fees: 200_000,
+    currency: 'NGN',
+    status: 'success',
+    subaccount: { subaccount_code: 'ACCT_store' },
+    fees_split: {
+      paystack: 100_000,
+      integration: 0,
+      subaccount: 28_780_478,
+    },
+  };
+  vi.mocked(verifyGatewayPayment).mockResolvedValueOnce({
+    gatewayResponse,
+    status: 'success',
+    success: true,
+  });
+  const supabase = {
+    rpc: vi.fn().mockResolvedValue({
+      data: null,
+      error: null,
+    }),
+    from: vi.fn(() => ({
+      select: vi.fn(() => ({
+        eq: vi.fn(() => ({
+          maybeSingle: vi
+            .fn()
+            .mockResolvedValue({ data: { payment_status: 'unpaid' } }),
+        })),
+      })),
+    })),
+  };
+  const load = vi.fn().mockResolvedValue({
+    ok: true,
+    supabase,
+    transaction: {
+      amount: 286804.78,
+      currency: 'NGN',
+      gateway: 'paystack',
+      gateway_reference: reference,
+      metadata: null,
+      order_id: 'order-1',
+      status: 'pending',
+    },
+  });
+  const finalize = vi.fn();
+  const response = await verifyPaymentReference(reference, { load, finalize });
+  const body = await response.json();
+
+  expect(response.status).toBe(400);
+  expect(body.code).toBe('amount_mismatch');
+  expect(finalize).not.toHaveBeenCalled();
+});

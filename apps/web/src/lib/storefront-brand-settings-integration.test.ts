@@ -439,10 +439,7 @@ describe('cross-pillar storefront_brand_settings integration', () => {
     );
     expect(oauthRes.status).toBe(404);
 
-    const llmsRes = await createLlmsResponse(
-      previewReq('/llms.txt'),
-      'summary'
-    );
+    const llmsRes = await createLlmsResponse(previewReq('/llms.txt'), false);
     expect(llmsRes.status).toBe(200);
     const llmsBody = await llmsRes.text();
     expect(llmsBody).toContain('Baci');

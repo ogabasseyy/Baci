@@ -86,7 +86,7 @@ export function resolveQuizPacingProfile(
       scoreboardTickMs: 1_000,
       edgeCacheMaxAgeSeconds: 2,
       livePollAfterMs: n <= 5_000 ? 4_000 : 5_500,
-      closeJitterMs: clampInt(n * 0.2, 500, 3_000),
+      closeJitterMs,
       postClosePollAfterMs: 3_000,
     };
   }
@@ -97,11 +97,7 @@ export function resolveQuizPacingProfile(
       scoreboardTickMs: 2_000,
       edgeCacheMaxAgeSeconds: 3,
       livePollAfterMs: 8_000,
-      closeJitterMs: clampInt(
-        3_000 + ((n - 15_000) / 135_000) * 3_000,
-        3_000,
-        6_000
-      ),
+      closeJitterMs,
       postClosePollAfterMs: 6_000,
     };
   }
@@ -111,11 +107,7 @@ export function resolveQuizPacingProfile(
     scoreboardTickMs: 3_000,
     edgeCacheMaxAgeSeconds: 5,
     livePollAfterMs: 12_000,
-    closeJitterMs: clampInt(
-      6_000 + ((n - 150_000) / 850_000) * 4_000,
-      6_000,
-      10_000
-    ),
+    closeJitterMs,
     postClosePollAfterMs: 10_000,
   };
 }

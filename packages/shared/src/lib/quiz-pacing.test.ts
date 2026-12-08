@@ -23,11 +23,12 @@ describe('quiz-pacing', () => {
     const tenK = resolveQuizPacingProfile(10_000);
     expect(tenK.tier).toBe('fast');
     expect(tenK.livePollAfterMs).toBe(5_500);
-    expect(tenK.closeJitterMs).toBe(2_000);
+    expect(tenK.closeJitterMs).toBe(5_000);
 
     const hundredK = resolveQuizPacingProfile(100_000);
     expect(hundredK.tier).toBe('scaled');
     expect(hundredK.livePollAfterMs).toBe(8_000);
+    expect(hundredK.closeJitterMs).toBe(10_000);
 
     const million = resolveQuizPacingProfile(1_000_000);
     expect(million.tier).toBe('mega');

@@ -464,7 +464,7 @@ export class QuizRoomEngine {
   private getEffectiveScoreboardTickMsSync(config: QuizEventConfig): number {
     if (config.scoreboardTickMs !== undefined) return config.scoreboardTickMs;
     const row = this.storage.exec<{ c: number }>(
-      `SELECT count(*) AS c FROM room_attempts`
+      `SELECT count(*) AS c FROM (SELECT 1 FROM room_attempts LIMIT 1001)`
     ).rows[0];
     return resolveRoomScoreboardTickMs(Number(row?.c ?? 0));
   }

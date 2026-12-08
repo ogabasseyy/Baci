@@ -119,6 +119,7 @@ export function useQuizResultPolling({
     let resumeAfterFlight = false;
     let consecutiveFailures = 0;
     let hasObservedPollHint = false;
+    let hasObservedOverload = false;
     let postCloseRatchet = createQuizPacingRatchet(
       QUIZ_RESULT_POLL_INTERVAL_MS
     );
@@ -156,10 +157,11 @@ export function useQuizResultPolling({
                 : Math.max(closeJitterHintMs, update.closeJitterMs);
           }
           if (update.pollAfterMs !== null) {
-            if (!hasObservedPollHint) {
+            if (!hasObservedPollHint && !hasObservedOverload) {
               hasObservedPollHint = true;
               postCloseRatchet = createQuizPacingRatchet(update.pollAfterMs);
             } else {
+              hasObservedPollHint = true;
               postCloseRatchet.observeHint(update.pollAfterMs);
             }
           }
@@ -183,9 +185,10 @@ export function useQuizResultPolling({
               : edgeEndsAtHint;
           nextDelayMs = getPendingPollDelayMs(effectiveAvailableAt, attemptId, {
             closeJitterMs: closeJitterHintMs,
-            postClosePollMs: hasObservedPollHint
-              ? postCloseRatchet.current()
-              : null,
+            postClosePollMs:
+              hasObservedPollHint || hasObservedOverload
+                ? postCloseRatchet.current()
+                : null,
           });
         }
         if (cancelled) return;
@@ -202,7 +205,10 @@ export function useQuizResultPolling({
       } catch (error) {
         shouldContinue = true;
         consecutiveFailures += 1;
-        if (isOverloadError(error)) postCloseRatchet.observeOverload();
+        if (isOverloadError(error)) {
+          hasObservedOverload = true;
+          postCloseRatchet.observeOverload();
+        }
         nextDelayMs = getFailedPollDelayMs(consecutiveFailures, error);
       } finally {
         inFlight = false;

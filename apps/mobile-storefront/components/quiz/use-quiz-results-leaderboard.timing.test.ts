@@ -89,6 +89,35 @@ describe('useQuizResultsLeaderboard', () => {
       expect(liveCalls()).toBe(3);
     });
 
+    it('preserves the 15 s overload ratchet when the first server hint arrives after a 503', async () => {
+      jest.useFakeTimers();
+      jest.spyOn(Math, 'random').mockReturnValue(0.5);
+      jest
+        .mocked(fetchQuizLiveLeaderboard)
+        .mockRejectedValueOnce(new QuizServiceError('busy', 'overloaded', 503))
+        .mockImplementationOnce(async (input) => {
+          input.onPacingHints?.({
+            closeJitterMs: 250,
+            pollAfterMs: 2_500,
+            tier: 'instant',
+          });
+          return liveBoard;
+        })
+        .mockResolvedValue(liveBoard);
+
+      renderLive();
+      await advance(0);
+      expect(liveCalls()).toBe(1);
+      // 1st overload waits at least 15 s
+      await advance(15_000);
+      expect(liveCalls()).toBe(2);
+      // First hint (2.5 s) arrives after overload: ratchet stays at 15 s
+      await advance(14_999);
+      expect(liveCalls()).toBe(2);
+      await advance(1);
+      expect(liveCalls()).toBe(3);
+    });
+
     it('re-polls quickly (1.2 s) when awaitingSelfEntry is true and returns to 10 s once synced', async () => {
       jest.useFakeTimers();
       jest.spyOn(Math, 'random').mockReturnValue(0.5);

@@ -102,6 +102,7 @@ export function useQuizResultsLeaderboard({
     let loadFailures = 0;
     let selfSyncPolls = 0;
     let hasObservedServerHint = false;
+    let hasObservedOverload = false;
     let liveRatchet = createQuizPacingRatchet(LIVE_REFRESH_INTERVAL_MS);
     let retryId: ReturnType<typeof setTimeout> | undefined;
     const schedule = (delayMs: number) => {
@@ -133,11 +134,12 @@ export function useQuizResultsLeaderboard({
               expectedUserId,
               onPacingHints: (hints) => {
                 if (hints.pollAfterMs === null) return;
-                if (!hasObservedServerHint) {
+                if (!hasObservedServerHint && !hasObservedOverload) {
                   hasObservedServerHint = true;
                   liveRatchet = createQuizPacingRatchet(hints.pollAfterMs);
                   return;
                 }
+                hasObservedServerHint = true;
                 liveRatchet.observeHint(hints.pollAfterMs);
               },
             })
@@ -233,7 +235,10 @@ export function useQuizResultsLeaderboard({
         } else {
           loadFailures += 1;
           const overloaded = isOverloadError(error);
-          if (isLive && overloaded) liveRatchet.observeOverload();
+          if (isLive && overloaded) {
+            hasObservedOverload = true;
+            liveRatchet.observeOverload();
+          }
           retryDelayMs = backoffDelay({
             baseMs: currentBaseMs(),
             failures: loadFailures,

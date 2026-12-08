@@ -310,4 +310,59 @@ describe('fetchGiglQuote', () => {
       vi.useRealTimers();
     }
   });
+
+  it('uses the refreshed apiClient.currentToken on retry after an in-flight token update', async () => {
+    const log = vi.fn();
+    const initialToken = { token: 'expired-token' };
+    const refreshedToken = { token: 'refreshed-token' };
+    const seenTokens: Array<string | undefined> = [];
+    const apiClient = {
+      baseUrl: 'https://gigl.example',
+      currentToken: initialToken,
+      parseEnvelopeData: vi.fn(
+        (envelope: { data?: unknown }) => envelope?.data
+      ),
+      safeFetchEnvelopeWithAccessToken: vi.fn(
+        async (_url: string, tokenArg: { token?: string }) => {
+          seenTokens.push(tokenArg.token);
+          if (seenTokens.length === 1) {
+            apiClient.currentToken = refreshedToken;
+            return {
+              envelope: null,
+              response: new Response('upstream unavailable', { status: 503 }),
+            };
+          }
+          return {
+            envelope: { status: 200, data: { GrandTotal: 3000 } },
+            response: new Response('{}', { status: 200 }),
+          };
+        }
+      ),
+    };
+
+    const quote = await fetchGiglQuote(
+      apiClient as unknown as Parameters<typeof fetchGiglQuote>[0],
+      {
+        generateQuoteId: () => 'quote-refreshed-token',
+        getQuoteExpiry: () => new Date('2026-12-09T00:00:00.000Z'),
+        log,
+        safeFetch: vi.fn(),
+      },
+      initialToken as unknown as Parameters<typeof fetchGiglQuote>[2],
+      quoteRequest,
+      { StationId: 1, StationName: 'Lagos' } as Parameters<
+        typeof fetchGiglQuote
+      >[4],
+      { StationId: 2, StationName: 'Ikeja' } as Parameters<
+        typeof fetchGiglQuote
+      >[5],
+      PickupOptions.HomeDelivery,
+      GiglDeliveryType.GoStandard,
+      1,
+      new AbortController().signal
+    );
+
+    expect(seenTokens).toEqual(['expired-token', 'refreshed-token']);
+    expect(quote).toMatchObject({ currency: 'NGN', price: 3300 });
+  });
 });

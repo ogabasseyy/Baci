@@ -66,7 +66,7 @@ export const analyticsDeliveryAuthorityManifest = {
     'apps/web/src/app/api/events/resolve-legacy-fanout-context.ts':
       '84abded5972fbab0b42db7e5e4321ea67d89b2ebced97b9d6b46d787bfd84967',
     'apps/web/src/lib/events/analytics-context-client.ts':
-      '8c07c9ab706effd3942bf70da242599864e104e76a92f959d35bb3ab1022422f',
+      'df1016cfe8017159fea0ccd4f1fa249bcf5ba6a0bc5a8f7fcc08406da52230b8',
     'apps/web/src/lib/events/event-ingress-context.ts':
       'f47e6d124467b7464fbb267c3874f9f5a35ab74b2cad5e3115da67b8df5211ea',
   },

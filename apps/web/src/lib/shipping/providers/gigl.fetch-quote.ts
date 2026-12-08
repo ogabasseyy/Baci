@@ -109,11 +109,10 @@ export async function fetchGiglQuote(
   signal: AbortSignal
 ): Promise<ShippingQuote | null> {
   try {
-    const activeTokenData = apiClient.currentToken ?? tokenData;
     const { envelope } = await fetchGiglQuoteWithRetry(io, signal, () =>
       apiClient.safeFetchEnvelopeWithAccessToken(
         `${apiClient.baseUrl}/price/v3`,
-        activeTokenData,
+        apiClient.currentToken ?? tokenData,
         () => ({
           method: 'POST',
           headers: {

@@ -6,19 +6,43 @@ import { createPublicClient } from '@/lib/supabase/public';
 import type { Database } from '@/types/supabase';
 
 const ANALYTICS_CONTEXT_TIMEOUT_MS = 10_000;
-// Match GoTrue's expiry margin so near-expired sessions fall back cleanly
-// without triggering background refresh requests.
-const SESSION_EXPIRY_MARGIN_MS = 90_000;
+// Match GoTrue's 90s expiry margin plus request headroom so active sessions do
+// not cross GoTrue's proactive-refresh threshold mid-request.
+const SESSION_EXPIRY_MARGIN_MS = 120_000;
 
 function isSupabaseAuthCookieName(cookieName: string): boolean {
   const normalized = cookieName.toLowerCase();
+  const baseName = normalized.replace(/\.\d+$/, '');
   return (
-    normalized === 'supabase-auth-token' ||
-    normalized.startsWith('supabase-auth-token.') ||
-    (normalized.startsWith('sb-') &&
-      normalized.includes('auth-token') &&
-      !normalized.endsWith('-code-verifier'))
+    baseName === 'supabase-auth-token' ||
+    (baseName.startsWith('sb-') &&
+      baseName.includes('auth-token') &&
+      !baseName.endsWith('-code-verifier'))
   );
+}
+
+function decodeJwtExpirySeconds(accessToken: string): number | null {
+  const parts = accessToken.split('.');
+  if (parts.length !== 3) {
+    return null;
+  }
+  try {
+    const payload = JSON.parse(
+      Buffer.from(parts[1], 'base64url').toString('utf8')
+    ) as unknown;
+    if (
+      payload &&
+      typeof payload === 'object' &&
+      'exp' in payload &&
+      typeof payload.exp === 'number' &&
+      Number.isFinite(payload.exp)
+    ) {
+      return payload.exp;
+    }
+  } catch {
+    // Malformed JWT payloads must not be trusted.
+  }
+  return -1;
 }
 
 function decodeSessionCookiePayload(rawValue: string): unknown {
@@ -57,11 +81,13 @@ function hasActiveSupabaseSessionCookie(
         continue;
       }
       const expiresAt = 'expires_at' in parsed ? parsed.expires_at : undefined;
-      if (
-        typeof expiresAt !== 'number' ||
-        !Number.isFinite(expiresAt) ||
-        expiresAt * 1_000 <= Date.now() + SESSION_EXPIRY_MARGIN_MS
-      ) {
+      if (typeof expiresAt !== 'number' || !Number.isFinite(expiresAt)) {
+        continue;
+      }
+      const jwtExp = decodeJwtExpirySeconds(accessToken);
+      const effectiveExpiresAt =
+        jwtExp === null ? expiresAt : Math.min(expiresAt, jwtExp);
+      if (effectiveExpiresAt * 1_000 <= Date.now() + SESSION_EXPIRY_MARGIN_MS) {
         continue;
       }
       return true;

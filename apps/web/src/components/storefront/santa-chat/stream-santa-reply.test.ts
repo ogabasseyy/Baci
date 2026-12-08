@@ -319,4 +319,43 @@ describe('streamSantaReply', () => {
     expect(options.onCartAction).not.toHaveBeenCalled();
     expect(options.onMerchantSlug).not.toHaveBeenCalled();
   });
+
+  it.each([
+    [
+      'truncated JSON',
+      () =>
+        new Response('{invalid json', {
+          status: 200,
+          headers: {
+            'Content-Type': `${SANTA_WISH_OFFER_MEDIA_TYPE}; charset=utf-8`,
+            'x-baci-storefront-slug': 'winter-store',
+          },
+        }),
+    ],
+    [
+      'schema-invalid JSON',
+      () =>
+        Response.json(
+          { reply: '', offers: [{ bad: true }] },
+          {
+            status: 200,
+            headers: {
+              'Content-Type': SANTA_WISH_OFFER_MEDIA_TYPE,
+              'x-baci-storefront-slug': 'winter-store',
+            },
+          }
+        ),
+    ],
+  ])('suppresses %s structured Santa responses gracefully', async (_name, makeResponse) => {
+    vi.stubGlobal('fetch', vi.fn(makeResponse));
+    const { messages, options } = makeOptions();
+
+    await expect(streamSantaReply(options)).resolves.toBeUndefined();
+
+    expect(messages[0]?.content).toBe(
+      'Santa couldn’t verify an offer just now. Please try again in a moment.'
+    );
+    expect(options.onCartAction).not.toHaveBeenCalled();
+    expect(options.onMerchantSlug).not.toHaveBeenCalled();
+  });
 });

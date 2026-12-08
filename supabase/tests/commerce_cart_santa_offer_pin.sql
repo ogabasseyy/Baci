@@ -187,7 +187,7 @@ BEGIN
     'type', 'add',
     'item', jsonb_build_object('productId', v_product),
     'quantity', 1,
-    'negotiatedUnitPriceMinor', 90000,
+    'negotiatedUnitPriceMinor', 98000,
     'negotiationStatus', 'accepted',
     'isSantaOffer', true
   ));
@@ -201,7 +201,7 @@ BEGIN
       jsonb_build_object(
         'item', jsonb_build_object('productId', v_product),
         'quantity', 2,
-        'negotiatedUnitPriceMinor', 90000,
+        'negotiatedUnitPriceMinor', 98000,
         'negotiationStatus', 'accepted'
       )
     )
@@ -217,7 +217,7 @@ BEGIN
       jsonb_build_object(
         'item', jsonb_build_object('productId', v_product),
         'quantity', 3,
-        'negotiatedUnitPriceMinor', 91000,
+        'negotiatedUnitPriceMinor', 98500,
         'negotiationStatus', 'accepted'
       )
     )
@@ -234,7 +234,7 @@ BEGIN
       jsonb_build_object(
         'item', jsonb_build_object('productId', v_product),
         'quantity', 1,
-        'negotiatedUnitPriceMinor', 90000,
+        'negotiatedUnitPriceMinor', 98000,
         'negotiationStatus', 'accepted',
         'isSantaOffer', true
       ),
@@ -254,6 +254,18 @@ BEGIN
       AND l.value ->> 'available' = 'true'
   ) THEN
     RAISE EXCEPTION 'checkout snapshot must preserve available Santa line marker: %', v_checkout;
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM jsonb_array_elements(v_checkout -> 'lines') l
+    WHERE l.value ->> 'isSantaOffer' = 'true'
+      AND l.value ->> 'available' = 'true'
+      AND l.value ->> 'quantity' = '1'
+      AND l.value ->> 'negotiationStatus' = 'accepted'
+      AND l.value ->> 'negotiationInvalidated' = 'false'
+      AND l.value ->> 'negotiatedUnitPriceMinor' = '98000'
+      AND l.value ->> 'effectiveUnitPriceMinor' = '98000'
+  ) THEN
+    RAISE EXCEPTION 'checkout snapshot must preserve discounted Santa unit price: %', v_checkout;
   END IF;
 
   -- Direct storage check constraint blocks setting quantity > 1 on a Santa line.

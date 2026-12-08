@@ -11,6 +11,20 @@ import { stripSantaActions } from './types';
 const UNSUPPORTED_OFFER_NOTICE =
   'Santa couldn’t verify an offer just now. Please try again in a moment.';
 
+async function parseStructuredSantaReply(response: Response): Promise<{
+  reply: string;
+  offers: SantaWishOffer[];
+  structured: boolean;
+}> {
+  try {
+    const parsed = santaWishOfferReplySchema.safeParse(await response.json());
+    if (parsed.success) return { ...parsed.data, structured: true };
+  } catch {
+    // Suppress malformed JSON bodies instead of surfacing a connection error.
+  }
+  return { reply: UNSUPPORTED_OFFER_NOTICE, offers: [], structured: false };
+}
+
 export interface SantaDialogMessage {
   id: string;
   role: 'user' | 'assistant';
@@ -100,15 +114,15 @@ export async function streamSantaReply({
 
   // During a rollback an older server can still return text with a
   // proposed price. A structured response is required to present an offer.
-  const { reply, offers } =
+  const { reply, offers, structured } =
     contentType === SANTA_WISH_OFFER_MEDIA_TYPE
-      ? santaWishOfferReplySchema.parse(await response.json())
-      : { reply: UNSUPPORTED_OFFER_NOTICE, offers: [] };
+      ? await parseStructuredSantaReply(response)
+      : { reply: UNSUPPORTED_OFFER_NOTICE, offers: [], structured: false };
   if (controller.signal.aborted) return;
   if (!merchantSlug && offers.length) {
     throw new Error('Santa offer has no storefront');
   }
-  if (merchantSlug && contentType === SANTA_WISH_OFFER_MEDIA_TYPE) {
+  if (merchantSlug && structured) {
     onMerchantSlug(merchantSlug);
   }
   const content =

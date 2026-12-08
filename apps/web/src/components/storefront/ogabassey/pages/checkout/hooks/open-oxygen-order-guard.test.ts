@@ -135,4 +135,59 @@ describe('checkOpenOxygenOrderConflict', () => {
     );
     expect(releaseSubmission).toHaveBeenCalledTimes(1);
   });
+
+  it('fails closed on RPC error, thrown exception, or malformed payload', async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'network timeout' },
+    });
+    const first = makeContext(vi.fn());
+    await expect(
+      checkOpenOxygenOrderConflict(first.context, 'merchant-1')
+    ).resolves.toBe(true);
+    expect(first.releaseSubmission).toHaveBeenCalledTimes(1);
+
+    mocks.rpc.mockRejectedValueOnce(new Error('offline'));
+    const second = makeContext(vi.fn());
+    await expect(
+      checkOpenOxygenOrderConflict(second.context, 'merchant-1')
+    ).resolves.toBe(true);
+    expect(second.releaseSubmission).toHaveBeenCalledTimes(1);
+
+    mocks.rpc.mockResolvedValueOnce({
+      data: { orderId: 'not-a-uuid' },
+      error: null,
+    });
+    const third = makeContext(vi.fn());
+    await expect(
+      checkOpenOxygenOrderConflict(third.context, 'merchant-1')
+    ).resolves.toBe(true);
+    expect(third.releaseSubmission).toHaveBeenCalledTimes(1);
+    expect(mocks.toast).toHaveBeenCalledTimes(3);
+  });
+
+  it('blocks concurrent duplicate conflict checks while one check is active', async () => {
+    let resolveRpc!: (value: { data: null; error: null }) => void;
+    mocks.rpc.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRpc = resolve;
+      })
+    );
+    const first = makeContext(vi.fn());
+    const second = makeContext(vi.fn());
+
+    const p1 = checkOpenOxygenOrderConflict(
+      first.context,
+      'merchant-concurrent'
+    );
+    const p2 = checkOpenOxygenOrderConflict(
+      second.context,
+      'merchant-concurrent'
+    );
+
+    await expect(p2).resolves.toBe(true);
+    resolveRpc({ data: null, error: null });
+    await expect(p1).resolves.toBe(false);
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
 });

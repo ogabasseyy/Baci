@@ -257,10 +257,81 @@ it('keeps a confirmed home address out of the durable booking command', async ()
   expect(rpc).toHaveBeenCalledWith(
     'oxygen_runtime',
     expect.objectContaining({
+      p_operation: 'status',
+      p_payload: {
+        includeEligibilityFailureReason: true,
+        includeEligibilityProgress: true,
+      },
+    })
+  );
+  expect(rpc).toHaveBeenCalledWith(
+    'oxygen_runtime',
+    expect.objectContaining({
       p_operation: 'enqueue',
       p_payload: expect.objectContaining({
         command: { action: 'book', equityPercentage: 25, tenure: 3 },
       }),
+    })
+  );
+});
+
+it('requests forBookingCancellation status flag only when running cancel_booking', async () => {
+  const bookedState = {
+    workflowId: id,
+    stage: 'booked',
+    version: 1,
+    environment: 'staging',
+    executionEnabled: true,
+    state: {
+      bookingReference: id,
+      booking: {
+        loan_reference: id,
+        product_amount: 100000,
+        loan_amount: 75000,
+        equity_percentage: 25,
+        equity_amount: 25000,
+        loan_tenure: 3,
+        status: 'BOOKED',
+      },
+    },
+    approvalOtpReady: false,
+    activationEnabled: false,
+    settlementEnabled: false,
+  };
+  const rpc = vi.fn(async (_name: string, args: Record<string, unknown>) => ({
+    data:
+      args.p_operation === 'enqueue'
+        ? { commandId: id, status: 'queued' }
+        : bookedState,
+    error: null,
+  }));
+  const worker = async () => ({
+    rpc: async () => ({ data: null, error: null }),
+  });
+
+  await performOxygenAction(
+    { rpc },
+    worker,
+    { call: vi.fn() },
+    'partner',
+    new Set(),
+    {
+      workflowId: id,
+      version: 1,
+      idempotencyKey: id,
+      command: { action: 'cancel_booking' },
+    }
+  );
+
+  expect(rpc).toHaveBeenCalledWith(
+    'oxygen_runtime',
+    expect.objectContaining({
+      p_operation: 'status',
+      p_payload: {
+        includeEligibilityFailureReason: true,
+        includeEligibilityProgress: true,
+        forBookingCancellation: true,
+      },
     })
   );
 });

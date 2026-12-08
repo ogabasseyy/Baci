@@ -17,7 +17,9 @@ VALUES
   ('c1000000-0000-4000-8000-000000000022','c1000000-0000-4000-8000-000000000011',NULL,'Guest','Buyer','uc-guest@example.test');
 
 INSERT INTO public.products(id, merchant_id, name, price, status, has_variants, manage_stock, inventory_tracking_policy, stock_quantity)
-VALUES ('c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000011','Phone',100000,'active',true,true,'serialized_strict',0);
+VALUES
+  ('c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000011','Phone',100000,'active',true,true,'serialized_strict',0),
+  ('c1000000-0000-4000-8000-000000000033','c1000000-0000-4000-8000-000000000011','Charger',25000,'active',false,false,'off',10);
 INSERT INTO public.product_variants(id, product_id, merchant_id, inventory_tracking_policy, stock_quantity, attributes)
 VALUES ('c1000000-0000-4000-8000-000000000032','c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000011','inherit',0,'{"color":"black"}'::jsonb);
 
@@ -41,7 +43,19 @@ VALUES
   -- 6. Paid guest juicyway order (must be guest-cancellable + enqueue refund & customer_email!)
   ('c1000000-0000-4000-8000-000000000106','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','uc-guest@example.test','UC-GUEST-PAID',100000,100000,'NGN','paid','juicyway','pending','uc-guest-tok-106',NULL),
   -- 7. Credit Direct BNPL order before shipping (must be cancellable!)
-  ('c1000000-0000-4000-8000-000000000107','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-CD',100000,0,'NGN','pending','credit_direct','pending','uc-tok-107',NULL);
+  ('c1000000-0000-4000-8000-000000000107','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-CD',100000,0,'NGN','pending','credit_direct','pending','uc-tok-107',NULL),
+  -- 8. Guest booked Oxygen order (tracking token must NOT expose can_cancel=true!)
+  ('c1000000-0000-4000-8000-000000000108','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','uc-guest@example.test','UC-GUEST-OXY-BOOKED',100000,0,'NGN','unpaid','oxygen','pending','uc-guest-tok-108',NULL);
+
+INSERT INTO oxygen_private.partner_workers(partner_reference, worker_user_id)
+VALUES ('uc-partner','c1000000-0000-4000-8000-000000000001');
+
+INSERT INTO oxygen_private.runtime_bindings(merchant_id, worker_user_id, partner_reference, merchant_reference, environment, enabled)
+VALUES ('c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000001','uc-partner','uc-merch-ref','production',true);
+
+INSERT INTO public.oxygen_workflows(id, order_id, merchant_id, customer_id, created_channel, environment, stage, version)
+VALUES
+  ('c1000000-0000-4000-8000-000000000308','c1000000-0000-4000-8000-000000000108','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','web','production','booked',1);
 
 INSERT INTO public.order_items(id, order_id, product_id, variant_id, name, price, quantity)
 VALUES ('c1000000-0000-4000-8000-000000000201','c1000000-0000-4000-8000-000000000101','c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000032','Phone',100000,1);
@@ -120,6 +134,124 @@ BEGIN
 END $$;
 
 RESET ROLE;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+
+-- Booked Oxygen customer order: direct SQL UPDATE stays blocked, whereas
+-- cancel_order_as_customer commits DB cancellation first and allows ONLY post-commit cancel_booking.
+INSERT INTO public.orders(id, merchant_id, customer_id, customer_email, order_number, total, amount_paid, currency, payment_status, payment_method, shipping_status, tracking_token, shipped_at)
+VALUES ('c1000000-0000-4000-8000-000000000109','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-CUST-OXY-BOOKED',100000,0,'NGN','unpaid','oxygen','pending','uc-tok-109',NULL);
+
+INSERT INTO public.oxygen_workflows(id, order_id, merchant_id, customer_id, created_channel, environment, stage, version)
+VALUES ('c1000000-0000-4000-8000-000000000309','c1000000-0000-4000-8000-000000000109','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','web','production','booked',1);
+
+INSERT INTO oxygen_private.provider_states(workflow_id, state)
+VALUES ('c1000000-0000-4000-8000-000000000309','{"bookingReference":"c1000000-0000-4000-8000-000000000909","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000909","product_amount":100000}}'::jsonb);
+
+DO $$
+BEGIN
+  BEGIN
+    UPDATE public.orders
+    SET shipping_status = 'cancelled', cancelled_by = 'customer'
+    WHERE id = 'c1000000-0000-4000-8000-000000000109';
+    RAISE EXCEPTION 'Direct SQL cancel of booked Oxygen order must remain blocked';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'order_not_cancellable' THEN RAISE; END IF;
+  END;
+END $$;
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
+
+DO $$
+BEGIN
+  IF NOT public.cancel_order_as_customer('c1000000-0000-4000-8000-000000000109', 'Release booked loan') THEN
+    RAISE EXCEPTION 'Booked Oxygen customer cancel returned false';
+  END IF;
+  IF public.get_open_oxygen_checkout_order('c1000000-0000-4000-8000-000000000011','production') IS NOT NULL THEN
+    RAISE EXCEPTION 'Cancelled booked Oxygen order must not remain open';
+  END IF;
+  IF (public.oxygen_runtime('status', 'c1000000-0000-4000-8000-000000000309', '{}'::jsonb)->>'executionEnabled') IS DISTINCT FROM 'false' THEN
+    RAISE EXCEPTION 'Default status executionEnabled must remain false after cancellation';
+  END IF;
+  IF (public.oxygen_runtime('status', 'c1000000-0000-4000-8000-000000000309', '{"forBookingCancellation":true}'::jsonb)->>'executionEnabled') IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'forBookingCancellation status must allow post-cancel booking release';
+  END IF;
+  BEGIN
+    PERFORM public.oxygen_runtime('enqueue', 'c1000000-0000-4000-8000-000000000309', '{"version":1,"idempotencyKey":"c1000000-0000-4000-8000-000000000401","command":{"action":"book","equityPercentage":25,"tenure":3}}'::jsonb);
+    RAISE EXCEPTION 'Cancelled booked workflow must reject non-cancel actions';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'Order unavailable' THEN RAISE; END IF;
+  END;
+  IF (public.oxygen_runtime('enqueue', 'c1000000-0000-4000-8000-000000000309', '{"version":1,"idempotencyKey":"c1000000-0000-4000-8000-000000000402","command":{"action":"cancel_booking"}}'::jsonb)->>'status') IS DISTINCT FROM 'queued' THEN
+    RAISE EXCEPTION 'Cancelled booked workflow must enqueue cancel_booking';
+  END IF;
+END $$;
+
+RESET ROLE;
+
+-- DB duplicate open-Oxygen checkout fence + registered-customer token lookup gate.
+DO $$
+DECLARE
+  v_first_tok text;
+  v_can_reg boolean;
+  v_can_guest_booked boolean;
+BEGIN
+  PERFORM set_config(
+    'request.jwt.claims',
+    jsonb_build_object(
+      'sub', 'c1000000-0000-4000-8000-000000000002',
+      'role', 'authenticated',
+      'storefront_order_context', 'route',
+      'storefront_order_merchant_id', 'c1000000-0000-4000-8000-000000000011'
+    )::text,
+    true
+  );
+  PERFORM set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
+  PERFORM set_config('request.jwt.claim.role','authenticated',true);
+
+  SELECT t.tracking_token INTO v_first_tok
+  FROM private.create_storefront_order(
+    p_merchant_id := 'c1000000-0000-4000-8000-000000000011',
+    p_customer_email := 'uc-customer@example.test',
+    p_customer_name := 'Ada Lovelace',
+    p_items := '[{"product_id":"c1000000-0000-4000-8000-000000000033","quantity":1,"price":25000,"name":"Charger"}]'::jsonb,
+    p_payment_method := 'oxygen',
+    p_payment_status := 'unpaid',
+    p_user_id := 'c1000000-0000-4000-8000-000000000002',
+    p_expected_total := 25000
+  ) t;
+
+  BEGIN
+    PERFORM private.create_storefront_order(
+      p_merchant_id := 'c1000000-0000-4000-8000-000000000011',
+      p_customer_email := 'uc-customer@example.test',
+      p_customer_name := 'Ada Lovelace',
+      p_items := '[{"product_id":"c1000000-0000-4000-8000-000000000033","quantity":1,"price":25000,"name":"Charger"}]'::jsonb,
+      p_payment_method := 'oxygen',
+      p_payment_status := 'unpaid',
+      p_user_id := 'c1000000-0000-4000-8000-000000000002',
+      p_expected_total := 25000
+    );
+    RAISE EXCEPTION 'Duplicate open Oxygen checkout must be rejected at DB boundary';
+  EXCEPTION WHEN OTHERS THEN
+    IF SQLERRM <> 'duplicate_open_oxygen_order' THEN RAISE; END IF;
+  END;
+
+  SELECT t.can_cancel INTO v_can_reg
+  FROM public.get_order_tracking('uc-store', NULL, NULL, NULL, v_first_tok) t;
+  IF v_can_reg IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Token tracking lookup must NOT expose can_cancel=true on registered-user order, got %', v_can_reg;
+  END IF;
+
+  SELECT t.can_cancel INTO v_can_guest_booked
+  FROM public.get_order_tracking('uc-store', NULL, NULL, NULL, 'uc-guest-tok-108') t;
+  IF v_can_guest_booked IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'Token tracking lookup must NOT expose can_cancel=true on booked Oxygen order, got %', v_can_guest_booked;
+  END IF;
+
+  PERFORM set_config('request.jwt.claims','',true);
+  PERFORM set_config('request.jwt.claim.role','',true);
+END $$;
 SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claim.sub','',true);
 

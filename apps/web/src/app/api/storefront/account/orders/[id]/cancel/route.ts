@@ -6,7 +6,7 @@ import { logger } from '@/lib/logger';
 import { sendOrderCancellationEmail } from '@/lib/order-cancellation-email';
 import { checkRateLimit } from '@/lib/rate-limiter';
 import { storefrontOrderCancellationSchema } from '@/schemas/storefront-order-cancellation';
-import { cancelOxygenBookingBeforeOrderCancel } from './cancel-oxygen-booking-before-order-cancel';
+import { cancelOxygenBookingAfterOrderCancel } from './cancel-oxygen-booking-after-order-cancel';
 import { revalidateCancelledOrderCaches } from './revalidate-cancelled-order-caches';
 
 const orderIdSchema = z.uuid();
@@ -116,18 +116,6 @@ export async function POST(
     merchant_id?: string | null;
     order_items?: unknown;
   } | null;
-  if (preCancelOrder?.payment_method === 'oxygen') {
-    const bookingCancel = await cancelOxygenBookingBeforeOrderCancel(
-      auth.supabase,
-      id
-    );
-    if (!bookingCancel.ok) {
-      return NextResponse.json(
-        { error: bookingCancel.error, code: bookingCancel.code },
-        { status: bookingCancel.status }
-      );
-    }
-  }
   // Snapshot the merchant + items BEFORE the RPC commits: if the
   // post-cancellation reread below fails, this snapshot still identifies the
   // caches to evict (neither value can change across the cancel RPC).
@@ -177,6 +165,15 @@ export async function POST(
   }
 
   const didCancel = data === true;
+
+  // Release any booked Oxygen loan ONLY AFTER Postgres commits the
+  // cancellation so 409/race rejections never cancel an active booking. If
+  // provider release fails transiently, log for reconciliation and keep 200
+  // because the order cancellation itself already committed (idempotent retry
+  // will also re-attempt release when stage remains booked/approval_required).
+  if (preCancelOrder?.payment_method === 'oxygen') {
+    await cancelOxygenBookingAfterOrderCancel(auth.supabase, id);
+  }
 
   // The customer cancellation RPC restocks managed inventory, but it cannot
   // invalidate the storefront's Next/Cloudflare caches. Resolve the owning

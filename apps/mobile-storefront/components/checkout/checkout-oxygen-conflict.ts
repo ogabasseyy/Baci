@@ -52,11 +52,14 @@ function promptOpenOxygenChoice(
   });
 }
 
+const activeMobileOxygenChecks = new Set<string>();
+
 /**
  * Checks whether the signed-in mobile customer already has an open
  * pre-shipment unpaid Oxygen order for this merchant (including orders without
- * an `oxygen_workflows` row yet). Returns `true` when submission should be
- * halted (resumed existing order, kept existing, or cancellation failed).
+ * an `oxygen_workflows` row yet). Fails closed on RPC/parse errors and blocks
+ * overlapping conflict checks. Returns `true` when submission should be halted
+ * (resumed existing order, kept existing, verification failed, or cancellation failed).
  */
 export async function blockIfOpenOxygenOrderConflict({
   merchantId,
@@ -65,59 +68,84 @@ export async function blockIfOpenOxygenOrderConflict({
   merchantId: string;
   expectedUserId?: string;
 }): Promise<boolean> {
-  const environment = getOxygenMobileProfile()?.environment ?? 'production';
-
-  let rawData: unknown = null;
-  try {
-    const { data, error } = await supabase.rpc(
-      'get_open_oxygen_checkout_order',
-      {
-        p_merchant_id: merchantId,
-        p_environment: environment,
-      }
-    );
-    if (error || !data) {
-      return false;
-    }
-    rawData = data;
-  } catch {
-    return false;
-  }
-
-  const parsed = openOxygenCheckoutOrderSchema.safeParse(rawData);
-  if (!parsed.success) {
-    return false;
-  }
-
-  const openOrder = parsed.data;
-  const choice = await promptOpenOxygenChoice(openOrder);
-
-  if (choice === 'resume') {
-    router.push({
-      pathname: '/oxygen-checkout',
-      params: { orderId: openOrder.orderId },
-    });
+  const checkKey = `${merchantId}:${expectedUserId ?? ''}`;
+  if (activeMobileOxygenChecks.has(checkKey)) {
     return true;
   }
+  activeMobileOxygenChecks.add(checkKey);
 
-  if (choice === 'cancel_and_continue') {
+  try {
+    const environment = getOxygenMobileProfile()?.environment ?? 'production';
+
+    let rawData: unknown = null;
     try {
-      const apiClient = createStorefrontCustomerApiClient();
-      await apiClient.fetchJson({
-        method: 'POST',
-        path: `/api/storefront/account/orders/${openOrder.orderId}/cancel`,
-        body: { reason: 'Superseded by a new checkout order' },
-        expectedUserId,
-      });
-      return false;
+      const { data, error } = await supabase.rpc(
+        'get_open_oxygen_checkout_order',
+        {
+          p_merchant_id: merchantId,
+          p_environment: environment,
+        }
+      );
+      if (error) {
+        Alert.alert(
+          'Unable to Verify Existing Orders',
+          'Please check your connection and try again before starting a new Oxygen order.'
+        );
+        return true;
+      }
+      if (data === null || data === undefined) {
+        return false;
+      }
+      rawData = data;
     } catch {
       Alert.alert(
-        'Could Not Cancel Previous Order',
-        'Please resume or cancel your existing Oxygen order before creating a new one.'
+        'Unable to Verify Existing Orders',
+        'Please check your connection and try again before starting a new Oxygen order.'
       );
       return true;
     }
-  }
 
-  return true;
+    const parsed = openOxygenCheckoutOrderSchema.safeParse(rawData);
+    if (!parsed.success) {
+      Alert.alert(
+        'Unable to Verify Existing Orders',
+        'We could not verify your existing Oxygen order status. Please try again.'
+      );
+      return true;
+    }
+
+    const openOrder = parsed.data;
+    const choice = await promptOpenOxygenChoice(openOrder);
+
+    if (choice === 'resume') {
+      router.push({
+        pathname: '/oxygen-checkout',
+        params: { orderId: openOrder.orderId },
+      });
+      return true;
+    }
+
+    if (choice === 'cancel_and_continue') {
+      try {
+        const apiClient = createStorefrontCustomerApiClient();
+        await apiClient.fetchJson({
+          method: 'POST',
+          path: `/api/storefront/account/orders/${openOrder.orderId}/cancel`,
+          body: { reason: 'Superseded by a new checkout order' },
+          expectedUserId,
+        });
+        return false;
+      } catch {
+        Alert.alert(
+          'Could Not Cancel Previous Order',
+          'Please resume or cancel your existing Oxygen order before creating a new one.'
+        );
+        return true;
+      }
+    }
+
+    return true;
+  } finally {
+    activeMobileOxygenChecks.delete(checkKey);
+  }
 }

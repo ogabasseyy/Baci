@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { cancelOxygenBookingBeforeOrderCancel } from './cancel-oxygen-booking-before-order-cancel';
+import { cancelOxygenBookingAfterOrderCancel } from './cancel-oxygen-booking-after-order-cancel';
 
 const mocks = vi.hoisted(() => ({
   connectOxygenRuntime: vi.fn(),
@@ -30,7 +30,7 @@ function makeSupabase(result: { data: unknown; error: unknown }) {
   };
 }
 
-describe('cancelOxygenBookingBeforeOrderCancel', () => {
+describe('cancelOxygenBookingAfterOrderCancel', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.connectOxygenRuntime.mockReturnValue({
@@ -41,35 +41,33 @@ describe('cancelOxygenBookingBeforeOrderCancel', () => {
     });
   });
 
-  it('fails closed with 503 when workflow lookup errors', async () => {
-    const res = await cancelOxygenBookingBeforeOrderCancel(
+  it('returns lookup_failed without throwing when workflow lookup errors', async () => {
+    const res = await cancelOxygenBookingAfterOrderCancel(
       makeSupabase({ data: null, error: { message: 'db down' } }) as never,
       'order-1'
     );
-    expect(res).toMatchObject({
-      ok: false,
-      status: 503,
-      code: 'order_lookup_failed',
-    });
+    expect(res).toEqual({ released: false, reason: 'lookup_failed' });
+    expect(mocks.error).toHaveBeenCalledTimes(1);
+    expect(mocks.performOxygenAction).not.toHaveBeenCalled();
   });
 
-  it('returns ok immediately when no workflow or a pre-booking stage exists', async () => {
+  it('returns released immediately when no workflow or a pre-booking stage exists', async () => {
     await expect(
-      cancelOxygenBookingBeforeOrderCancel(
+      cancelOxygenBookingAfterOrderCancel(
         makeSupabase({ data: null, error: null }) as never,
         'order-1'
       )
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ released: true });
 
     await expect(
-      cancelOxygenBookingBeforeOrderCancel(
+      cancelOxygenBookingAfterOrderCancel(
         makeSupabase({
           data: { id: 'wf-1', stage: 'eligibility_required', version: 2 },
           error: null,
         }) as never,
         'order-1'
       )
-    ).resolves.toEqual({ ok: true });
+    ).resolves.toEqual({ released: true });
 
     expect(mocks.performOxygenAction).not.toHaveBeenCalled();
   });
@@ -82,8 +80,8 @@ describe('cancelOxygenBookingBeforeOrderCancel', () => {
     });
 
     await expect(
-      cancelOxygenBookingBeforeOrderCancel(supabase as never, 'order-1')
-    ).resolves.toEqual({ ok: true });
+      cancelOxygenBookingAfterOrderCancel(supabase as never, 'order-1')
+    ).resolves.toEqual({ released: true });
 
     expect(mocks.performOxygenAction).toHaveBeenCalledWith(
       supabase,
@@ -99,21 +97,17 @@ describe('cancelOxygenBookingBeforeOrderCancel', () => {
     );
   });
 
-  it('fails closed with 409 if runtime is unavailable or cancel_booking throws', async () => {
+  it('logs and reports reconciliation reason if runtime is unavailable or cancel_booking throws', async () => {
     mocks.connectOxygenRuntime.mockReturnValue(null);
     await expect(
-      cancelOxygenBookingBeforeOrderCancel(
+      cancelOxygenBookingAfterOrderCancel(
         makeSupabase({
           data: { id: 'wf-1', stage: 'approval_required', version: 4 },
           error: null,
         }) as never,
         'order-1'
       )
-    ).resolves.toMatchObject({
-      ok: false,
-      status: 409,
-      code: 'order_not_cancellable',
-    });
+    ).resolves.toEqual({ released: false, reason: 'runtime_unavailable' });
 
     mocks.connectOxygenRuntime.mockReturnValue({
       worker: vi.fn(),
@@ -125,17 +119,14 @@ describe('cancelOxygenBookingBeforeOrderCancel', () => {
       new Error('Paid booking requires reconciliation')
     );
     await expect(
-      cancelOxygenBookingBeforeOrderCancel(
+      cancelOxygenBookingAfterOrderCancel(
         makeSupabase({
           data: { id: 'wf-1', stage: 'booked', version: 4 },
           error: null,
         }) as never,
         'order-1'
       )
-    ).resolves.toMatchObject({
-      ok: false,
-      status: 409,
-      code: 'order_not_cancellable',
-    });
+    ).resolves.toEqual({ released: false, reason: 'cancel_booking_failed' });
+    expect(mocks.error).toHaveBeenCalledTimes(2);
   });
 });

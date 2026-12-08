@@ -96,4 +96,64 @@ describe('blockIfOpenOxygenOrderConflict', () => {
     });
     alertSpy.mockRestore();
   });
+
+  it('fails closed on RPC error, thrown exception, or malformed payload', async () => {
+    const alertSpy = jest.spyOn(Alert, 'alert').mockImplementation(() => {});
+
+    mockRpc.mockResolvedValueOnce({
+      data: null,
+      error: { message: 'timeout' },
+    });
+    await expect(
+      blockIfOpenOxygenOrderConflict({
+        merchantId: 'merchant-1',
+        expectedUserId: 'user-1',
+      })
+    ).resolves.toBe(true);
+
+    mockRpc.mockRejectedValueOnce(new Error('network error'));
+    await expect(
+      blockIfOpenOxygenOrderConflict({
+        merchantId: 'merchant-1',
+        expectedUserId: 'user-1',
+      })
+    ).resolves.toBe(true);
+
+    mockRpc.mockResolvedValueOnce({
+      data: { orderId: 'bad-id' },
+      error: null,
+    });
+    await expect(
+      blockIfOpenOxygenOrderConflict({
+        merchantId: 'merchant-1',
+        expectedUserId: 'user-1',
+      })
+    ).resolves.toBe(true);
+
+    expect(alertSpy).toHaveBeenCalledTimes(3);
+    alertSpy.mockRestore();
+  });
+
+  it('blocks concurrent duplicate conflict checks while one check is active', async () => {
+    let resolveRpc!: (value: { data: null; error: null }) => void;
+    mockRpc.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveRpc = resolve;
+      })
+    );
+
+    const p1 = blockIfOpenOxygenOrderConflict({
+      merchantId: 'merchant-concurrent',
+      expectedUserId: 'user-1',
+    });
+    const p2 = blockIfOpenOxygenOrderConflict({
+      merchantId: 'merchant-concurrent',
+      expectedUserId: 'user-1',
+    });
+
+    await expect(p2).resolves.toBe(true);
+    resolveRpc({ data: null, error: null });
+    await expect(p1).resolves.toBe(false);
+    expect(mockRpc).toHaveBeenCalledTimes(1);
+  });
 });

@@ -30,8 +30,8 @@ vi.mock('@/lib/logger', () => ({
   logger: { error: vi.fn(), warn: vi.fn(), info: vi.fn() },
 }));
 
-vi.mock('./cancel-oxygen-booking-before-order-cancel', () => ({
-  cancelOxygenBookingBeforeOrderCancel: (...args: unknown[]) =>
+vi.mock('./cancel-oxygen-booking-after-order-cancel', () => ({
+  cancelOxygenBookingAfterOrderCancel: (...args: unknown[]) =>
     mockCancelOxygenBooking(...args),
 }));
 
@@ -88,7 +88,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockCheckCsrfProtection.mockResolvedValue({ valid: true, response: null });
   mockCheckRateLimit.mockResolvedValue(true);
-  mockCancelOxygenBooking.mockResolvedValue({ ok: true });
+  mockCancelOxygenBooking.mockResolvedValue({ released: true });
   mockSendOrderCancellationEmail.mockResolvedValue({ success: true });
 });
 
@@ -356,32 +356,56 @@ describe('POST /api/storefront/account/orders/[id]/cancel', () => {
     );
   });
 
-  it('releases Oxygen booking before cancelling an Oxygen order and fails closed if booking cancel fails', async () => {
+  it('releases Oxygen booking ONLY after cancel_order_as_customer succeeds, never on 409', async () => {
     authOk('oxygen', { payment_status: 'unpaid', amount_paid: 0 });
-    mockRpc.mockResolvedValue({ data: true, error: null });
-
-    const okRes = await POST(makeRequest({}), { params });
-    expect(okRes.status).toBe(200);
-    expect(mockCancelOxygenBooking).toHaveBeenCalledWith(
-      expect.anything(),
-      ORDER_ID
-    );
-    expect(mockRpc).toHaveBeenCalledWith('cancel_order_as_customer', {
-      p_order_id: ORDER_ID,
-      p_reason: null,
-    });
-
-    vi.clearAllMocks();
-    authOk('oxygen', { payment_status: 'unpaid', amount_paid: 0 });
-    mockCancelOxygenBooking.mockResolvedValue({
-      ok: false,
-      status: 409,
-      code: 'order_not_cancellable',
-      error: 'This order can no longer be cancelled',
+    mockRpc.mockResolvedValue({
+      data: null,
+      error: { message: 'order_not_cancellable', code: 'P0001' },
     });
 
     const blockedRes = await POST(makeRequest({}), { params });
     expect(blockedRes.status).toBe(409);
-    expect(mockRpc).not.toHaveBeenCalled();
+    expect(mockRpc).toHaveBeenCalledWith('cancel_order_as_customer', {
+      p_order_id: ORDER_ID,
+      p_reason: null,
+    });
+    expect(mockCancelOxygenBooking).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    authOk('oxygen', { payment_status: 'unpaid', amount_paid: 0 });
+    const callOrder: string[] = [];
+    mockRpc.mockImplementation(async () => {
+      callOrder.push('rpc');
+      return { data: true, error: null };
+    });
+    mockCancelOxygenBooking.mockImplementation(async () => {
+      callOrder.push('oxygen');
+      return { released: true };
+    });
+
+    const okRes = await POST(makeRequest({}), { params });
+    expect(okRes.status).toBe(200);
+    expect(callOrder).toEqual(['rpc', 'oxygen']);
+    expect(mockCancelOxygenBooking).toHaveBeenCalledWith(
+      expect.anything(),
+      ORDER_ID
+    );
+  });
+
+  it('still returns 200 when post-cancel Oxygen booking release fails transiently', async () => {
+    authOk('oxygen', { payment_status: 'unpaid', amount_paid: 0 });
+    mockRpc.mockResolvedValue({ data: true, error: null });
+    mockCancelOxygenBooking.mockResolvedValue({
+      released: false,
+      reason: 'cancel_booking_failed',
+    });
+
+    const res = await POST(makeRequest({ reason: 'Changed mind' }), { params });
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      success: true,
+      cancelled: true,
+    });
+    expect(mockSendOrderCancellationEmail).toHaveBeenCalledTimes(1);
   });
 });

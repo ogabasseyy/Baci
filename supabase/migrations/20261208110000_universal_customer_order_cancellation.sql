@@ -566,10 +566,12 @@ REVOKE ALL ON FUNCTION private.order_customer_cancellable(uuid)
   FROM PUBLIC, anon, authenticated, service_role;
 
 -- Keep the write-boundary trigger aligned with the workflow safety boundary:
--- pre-booking Oxygen drafts can be cancelled directly, whereas booked or
--- approval-pending loans must be cancelled at Oxygen first (returning stage to
--- 'plan_required'), and payment_recovery / general_activations / paid bookings
--- remain blocked.
+-- pre-booking Oxygen drafts can be cancelled directly. Booked or
+-- approval-pending loans can be cancelled atomically by customers only inside
+-- public.cancel_order_as_customer (which sets the tx-local release GUC so
+-- post-commit Oxygen cancel_booking can release the provider booking cleanly),
+-- whereas direct SQL updates on booked/approval_required workflows and
+-- payment_recovery / general_activations / paid bookings remain blocked.
 CREATE OR REPLACE FUNCTION oxygen_private.guard_customer_cancellation()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -578,6 +580,7 @@ SET search_path = ''
 AS $$
 DECLARE
   v_workflow public.oxygen_workflows%ROWTYPE;
+  v_customer_booking_release boolean := false;
 BEGIN
   IF NEW.cancelled_by IN ('customer', 'merchant')
      AND NEW.shipping_status = 'cancelled'
@@ -588,10 +591,19 @@ BEGIN
     WHERE order_id = OLD.id
     FOR UPDATE;
 
+    v_customer_booking_release := FOUND
+      AND NEW.cancelled_by = 'customer'
+      AND v_workflow.stage IN ('booked', 'approval_required')
+      AND pg_catalog.current_setting('baci.oxygen_customer_booking_release', true)
+        IS NOT DISTINCT FROM OLD.id::text;
+
     IF FOUND AND (
-      v_workflow.stage NOT IN (
-        'application_required', 'eligibility_required',
-        'kyc_required', 'plan_required'
+      (
+        NOT v_customer_booking_release
+        AND v_workflow.stage NOT IN (
+          'application_required', 'eligibility_required',
+          'kyc_required', 'plan_required'
+        )
       )
       OR EXISTS (
         SELECT 1 FROM oxygen_private.commands c
@@ -610,8 +622,7 @@ BEGIN
         SELECT 1 FROM oxygen_private.provider_states s
         WHERE s.workflow_id = v_workflow.id
           AND (
-            s.state ? 'bookingReference'
-            OR s.state ? 'booking'
+            (NOT v_customer_booking_release AND (s.state ? 'bookingReference' OR s.state ? 'booking'))
             OR COALESCE(s.state->>'paymentComplete', '') = 'true'
           )
       )
@@ -626,6 +637,46 @@ $$;
 REVOKE ALL ON FUNCTION oxygen_private.guard_customer_cancellation()
   FROM PUBLIC, anon, authenticated;
 
+DO $oxygen_runtime_cancel$
+DECLARE
+  definition text;
+  needle text;
+  occurrences integer;
+BEGIN
+  definition := pg_catalog.pg_get_functiondef('oxygen_private.runtime(text,uuid,jsonb)'::regprocedure);
+
+  needle := 'o.currency,o.payment_status,o.cancelled_at,o.shipping_address,o.payment_method';
+  occurrences := (length(definition) - length(replace(definition, needle, ''))) / length(needle);
+  IF occurrences <> 1 THEN
+    RAISE EXCEPTION 'Unexpected Oxygen runtime projection count for cancelled_by: %', occurrences;
+  END IF;
+  definition := replace(definition, needle, 'o.currency,o.payment_status,o.cancelled_at,o.shipping_address,o.payment_method,o.cancelled_by');
+
+  needle := 'AND v_order.payment_method=''oxygen'' AND COALESCE(NULLIF(pg_catalog.lower(pg_catalog.btrim(v_order.payment_status)),''''),''unpaid'') IN (''unpaid'',''pending'') AND v_order.cancelled_at IS NULL';
+  occurrences := (length(definition) - length(replace(definition, needle, ''))) / length(needle);
+  IF occurrences <> 1 THEN
+    RAISE EXCEPTION 'Unexpected Oxygen runtime executionEnabled cancelled_at pattern count: %', occurrences;
+  END IF;
+  definition := replace(
+    definition,
+    needle,
+    'AND v_order.payment_method=''oxygen'' AND COALESCE(NULLIF(pg_catalog.lower(pg_catalog.btrim(v_order.payment_status)),''''),''unpaid'') IN (''unpaid'',''pending'') AND (v_order.cancelled_at IS NULL OR (coalesce((p_payload->>''forBookingCancellation'')::boolean,false) AND v_order.cancelled_by IN (''customer'',''merchant'') AND w.stage IN (''booked'',''approval_required'') AND NOT EXISTS (SELECT 1 FROM oxygen_private.payment_recovery pr WHERE pr.workflow_id=w.id) AND NOT EXISTS (SELECT 1 FROM oxygen_private.general_activations ga WHERE ga.workflow_id=w.id) AND NOT EXISTS (SELECT 1 FROM oxygen_private.provider_states ps WHERE ps.workflow_id=w.id AND COALESCE(ps.state->>''paymentComplete'','''')=''true'')))'
+  );
+
+  needle := 'IF v_order.cancelled_at IS NOT NULL OR v_order.currency<>''NGN''';
+  occurrences := (length(definition) - length(replace(definition, needle, ''))) / length(needle);
+  IF occurrences <> 1 THEN
+    RAISE EXCEPTION 'Unexpected Oxygen runtime enqueue cancelled_at pattern count: %', occurrences;
+  END IF;
+  definition := replace(
+    definition,
+    needle,
+    'IF (v_order.cancelled_at IS NOT NULL AND NOT (p_operation=''enqueue'' AND v_action=''cancel_booking'' AND v_order.cancelled_by IN (''customer'',''merchant'') AND v_order.payment_method=''oxygen'' AND COALESCE(NULLIF(pg_catalog.lower(pg_catalog.btrim(v_order.payment_status)),''''),''unpaid'') IN (''unpaid'',''pending'') AND w.stage IN (''booked'',''approval_required'') AND NOT EXISTS (SELECT 1 FROM oxygen_private.payment_recovery pr WHERE pr.workflow_id=w.id) AND NOT EXISTS (SELECT 1 FROM oxygen_private.general_activations ga WHERE ga.workflow_id=w.id) AND NOT EXISTS (SELECT 1 FROM oxygen_private.provider_states ps WHERE ps.workflow_id=w.id AND COALESCE(ps.state->>''paymentComplete'','''')=''true''))) OR v_order.currency<>''NGN'''
+  );
+
+  EXECUTE definition;
+END $oxygen_runtime_cancel$;
+
 CREATE OR REPLACE FUNCTION public.cancel_order_as_customer(
   p_order_id uuid,
   p_reason text DEFAULT NULL
@@ -638,6 +689,7 @@ AS $$
 DECLARE
   v_actor uuid := (SELECT auth.uid());
   v_order public.orders%ROWTYPE;
+  v_oxygen_workflow public.oxygen_workflows%ROWTYPE;
   v_reason text;
   v_wallet_reversed numeric := 0;
   v_savings_reversed numeric := 0;
@@ -652,6 +704,16 @@ BEGIN
   PERFORM pg_catalog.pg_advisory_xact_lock(
     pg_catalog.hashtextextended('baci_order_payment:' || p_order_id::text, 0)
   );
+
+  -- Match oxygen_private.runtime lock order (oxygen_workflows -> orders)
+  -- when an Oxygen workflow exists for an owned order to prevent lock inversion.
+  SELECT w.* INTO v_oxygen_workflow
+  FROM public.oxygen_workflows w
+  JOIN public.orders o ON o.id = w.order_id
+  JOIN public.customers c ON c.id = o.customer_id
+  WHERE w.order_id = p_order_id
+    AND c.user_id = (SELECT auth.uid())
+  FOR UPDATE OF w;
 
   SELECT o.* INTO v_order
   FROM public.orders o
@@ -689,6 +751,16 @@ BEGIN
     v_refund_mode := v_order.cancellation_refund_mode;
   END IF;
 
+  IF v_order.payment_method = 'oxygen'
+     AND v_oxygen_workflow.id IS NOT NULL
+     AND v_oxygen_workflow.stage IN ('booked', 'approval_required') THEN
+    PERFORM pg_catalog.set_config(
+      'baci.oxygen_customer_booking_release',
+      p_order_id::text,
+      true
+    );
+  END IF;
+
   UPDATE public.orders o
   SET shipping_status = 'cancelled',
       cancelled_at = pg_catalog.now(),
@@ -697,6 +769,12 @@ BEGIN
       cancellation_refund_mode = v_refund_mode,
       updated_at = pg_catalog.now()
   WHERE o.id = p_order_id;
+
+  PERFORM pg_catalog.set_config(
+    'baci.oxygen_customer_booking_release',
+    '',
+    true
+  );
 
   UPDATE public.order_payment_accounts a
   SET expires_at = pg_catalog.now()
@@ -1219,7 +1297,7 @@ AS $$
     AND o.merchant_id = p_merchant_id
     AND p_environment IN ('staging', 'production')
     AND o.payment_method = 'oxygen'
-    AND o.payment_status = 'unpaid'
+    AND o.payment_status IN ('unpaid', 'pending')
     AND o.cancelled_at IS NULL
     AND o.shipped_at IS NULL
     AND o.delivered_at IS NULL
@@ -1246,6 +1324,97 @@ REVOKE ALL ON FUNCTION public.get_open_oxygen_checkout_order(uuid, text)
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.get_open_oxygen_checkout_order(uuid, text)
   TO authenticated;
+
+-- Serialize concurrent new Oxygen checkouts per (merchant_id, user_id) when
+-- inserting via create_storefront_order so a customer cannot create duplicate
+-- open Oxygen orders from parallel requests or fail-open clients. Direct SQL
+-- fixture inserts in rollback tests remain unaffected.
+CREATE OR REPLACE FUNCTION oxygen_private.guard_duplicate_open_oxygen_checkout_order()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_user_id uuid;
+BEGIN
+  IF pg_catalog.current_setting('baci.storefront_order_replay_context', true)
+       IS DISTINCT FROM 'create_storefront_order'
+     OR NEW.payment_method IS DISTINCT FROM 'oxygen'
+     OR COALESCE(
+       NULLIF(pg_catalog.lower(pg_catalog.btrim(NEW.payment_status::text)), ''),
+       'unpaid'
+     ) NOT IN ('unpaid', 'pending')
+     OR NEW.cancelled_at IS NOT NULL
+     OR NEW.shipped_at IS NOT NULL
+     OR NEW.delivered_at IS NOT NULL
+     OR COALESCE(NEW.shipping_status, 'pending') NOT IN ('pending', 'processing')
+     OR NEW.customer_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  SELECT c.user_id INTO v_user_id
+  FROM public.customers c
+  WHERE c.id = NEW.customer_id
+    AND c.merchant_id = NEW.merchant_id;
+
+  IF v_user_id IS NULL THEN
+    RETURN NEW;
+  END IF;
+
+  PERFORM pg_catalog.pg_advisory_xact_lock(
+    pg_catalog.hashtextextended(
+      'baci_open_oxygen_checkout:' || NEW.merchant_id::text || ':' || v_user_id::text,
+      0
+    )
+  );
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.orders o
+    JOIN public.customers c
+      ON c.id = o.customer_id AND c.merchant_id = o.merchant_id
+    LEFT JOIN public.oxygen_workflows w
+      ON w.order_id = o.id
+    LEFT JOIN oxygen_private.provider_states s
+      ON s.workflow_id = w.id
+    WHERE c.user_id = v_user_id
+      AND o.merchant_id = NEW.merchant_id
+      AND o.payment_method = 'oxygen'
+      AND o.payment_status IN ('unpaid', 'pending')
+      AND o.cancelled_at IS NULL
+      AND o.shipped_at IS NULL
+      AND o.delivered_at IS NULL
+      AND o.shipping_status IN ('pending', 'processing')
+      AND (
+        w.id IS NULL
+        OR w.stage IN (
+          'application_required', 'eligibility_required', 'kyc_required',
+          'plan_required', 'booked', 'approval_required',
+          'payment_required', 'ready_for_activation'
+        )
+      )
+      AND NOT (
+        COALESCE(s.state->>'eligibilityStatus', '') = 'completed'
+        AND COALESCE(s.state->>'eligible', '') = 'false'
+      )
+  ) THEN
+    RAISE EXCEPTION 'duplicate_open_oxygen_order' USING ERRCODE = 'P0001';
+  END IF;
+
+  RETURN NEW;
+END;
+$$;
+
+ALTER FUNCTION oxygen_private.guard_duplicate_open_oxygen_checkout_order() OWNER TO postgres;
+REVOKE ALL ON FUNCTION oxygen_private.guard_duplicate_open_oxygen_checkout_order()
+  FROM PUBLIC, anon, authenticated;
+
+DROP TRIGGER IF EXISTS trg_guard_duplicate_open_oxygen_checkout_order ON public.orders;
+CREATE TRIGGER trg_guard_duplicate_open_oxygen_checkout_order
+  BEFORE INSERT ON public.orders
+  FOR EACH ROW
+  EXECUTE FUNCTION oxygen_private.guard_duplicate_open_oxygen_checkout_order();
 
 -- Extend get_order_tracking with SSoT can_cancel (computed only for token lookups).
 DROP FUNCTION IF EXISTS public.get_order_tracking(text, uuid, text, text, text);
@@ -1532,7 +1701,23 @@ BEGIN
     ) AS notification_delivered,
     o.payment_due_date,
     CASE
-      WHEN v_is_token_lookup THEN private.order_customer_cancellable(o.id)
+      WHEN v_is_token_lookup
+        AND EXISTS (
+          SELECT 1
+          FROM public.customers cust
+          WHERE cust.id = o.customer_id
+            AND cust.user_id IS NULL
+        )
+        AND NOT (
+          o.payment_method IS NOT DISTINCT FROM 'oxygen'
+          AND EXISTS (
+            SELECT 1
+            FROM public.oxygen_workflows w
+            WHERE w.order_id = o.id
+              AND w.stage IN ('booked', 'approval_required')
+          )
+        )
+      THEN private.order_customer_cancellable(o.id)
       ELSE FALSE
     END AS can_cancel
   FROM public.orders o

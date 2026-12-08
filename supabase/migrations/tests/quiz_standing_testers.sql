@@ -11,6 +11,9 @@ DECLARE
   v_overridden_user uuid := gen_random_uuid();
   v_event record;
   v_mode_changed_event uuid;
+  v_held_event uuid;
+  v_submitted_attempt uuid;
+  v_held_attempt uuid;
   v_revoked_tester_keys jsonb;
   v_token text := repeat('fixture-token-', 4);
   v_start timestamptz := date_trunc('second', clock_timestamp());
@@ -231,27 +234,55 @@ BEGIN
   PERFORM private.set_quiz_standing_tester(v_merchant, v_user, true);
 
   -- A submitted attempt with a populated provisional standing must be voided
-  -- and removed from quiz_live_standings_v2 even when an explicit hold already
-  -- exists on the standing-granted tester row.
+  -- (remaining in quiz_attempts with status tester_revoked) and removed from
+  -- quiz_live_standings_v2 both for active standing rows and for standing rows
+  -- that already carry an explicit hold.
   INSERT INTO public.quiz_attempts (
     event_id, customer_id, status, score, submitted_at
   ) VALUES (
     v_mode_changed_event, v_customer, 'submitted', 5, v_start
-  );
+  )
+  RETURNING id INTO v_submitted_attempt;
   INSERT INTO public.quiz_live_standings_v2 (
     event_id, customer_id, attempt_id, score, total_time_milliseconds,
     submitted_at, attempt_status
+  ) VALUES (
+    v_mode_changed_event, v_customer, v_submitted_attempt, 5, 12000, v_start, 'submitted'
   )
-  SELECT v_mode_changed_event, v_customer, id, 5, 12000, v_start, 'submitted'
-  FROM public.quiz_attempts
-  WHERE event_id = v_mode_changed_event AND customer_id = v_customer
-    AND status = 'submitted'
-  ORDER BY created_at DESC
-  LIMIT 1
   ON CONFLICT (event_id, customer_id) DO UPDATE
   SET attempt_id = EXCLUDED.attempt_id,
       score = EXCLUDED.score,
       attempt_status = EXCLUDED.attempt_status;
+
+  INSERT INTO public.quiz_events (
+    merchant_id, slug, title, mode, status, contract_version, starts_at, ends_at,
+    question_count, time_per_question_seconds, maximum_play_seconds,
+    live_window_seconds, max_attempts, time_zone, rules_version,
+    compliance_verified, regulatory_basis, regulatory_jurisdiction, regulatory_evidence_ref
+  ) VALUES (
+    v_merchant, 'explicit-hold-submitted', 'explicit-hold-submitted', 'test', 'active', 2,
+    v_start, v_start + interval '5 minutes', 1, 10, 10, 300, 1,
+    'Africa/Lagos', 'test-v1', true, 'free_skill_competition', 'Nigeria', 'test-ref'
+  )
+  RETURNING id INTO v_held_event;
+
+  INSERT INTO public.quiz_attempts (
+    event_id, customer_id, status, score, submitted_at
+  ) VALUES (
+    v_held_event, v_customer, 'submitted', 4, v_start
+  )
+  RETURNING id INTO v_held_attempt;
+  INSERT INTO public.quiz_live_standings_v2 (
+    event_id, customer_id, attempt_id, score, total_time_milliseconds,
+    submitted_at, attempt_status
+  ) VALUES (
+    v_held_event, v_customer, v_held_attempt, 4, 15000, v_start, 'submitted'
+  );
+
+  -- Apply an explicit hold before removing standing membership.
+  UPDATE public.quiz_event_testers
+  SET revoked_at = v_start, revoked_by = v_other_user
+  WHERE event_id = v_held_event AND user_id = v_user;
 
   PERFORM private.set_quiz_standing_tester(v_merchant, v_user, false);
   IF NOT EXISTS (
@@ -265,16 +296,36 @@ BEGIN
   END IF;
   IF EXISTS (
     SELECT 1 FROM public.quiz_live_standings_v2
-    WHERE event_id = v_mode_changed_event AND customer_id = v_customer
+    WHERE attempt_id = v_submitted_attempt
   ) THEN
     RAISE EXCEPTION 'Standing removal left a provisional standing for a voided attempt';
   END IF;
-  IF EXISTS (
+  IF NOT EXISTS (
     SELECT 1 FROM public.quiz_attempts
-    WHERE event_id = v_mode_changed_event AND customer_id = v_customer
-      AND status <> 'tester_revoked'
+    WHERE id = v_submitted_attempt AND status = 'tester_revoked'
   ) THEN
-    RAISE EXCEPTION 'Standing removal did not void unpublished submitted attempt';
+    RAISE EXCEPTION 'Standing removal did not retain submitted attempt as tester_revoked';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.quiz_event_testers
+    WHERE event_id = v_held_event AND user_id = v_user
+      AND revoked_at = v_start
+      AND revoked_by = v_other_user
+      AND NOT revoked_by_standing_membership
+  ) THEN
+    RAISE EXCEPTION 'Standing removal overwrote explicit hold on event with submitted attempt';
+  END IF;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.quiz_attempts
+    WHERE id = v_held_attempt AND status = 'tester_revoked'
+  ) THEN
+    RAISE EXCEPTION 'Standing removal did not void submitted attempt on explicitly held row';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.quiz_live_standings_v2
+    WHERE attempt_id = v_held_attempt
+  ) THEN
+    RAISE EXCEPTION 'Standing removal left a provisional standing on explicitly held row';
   END IF;
 END;
 $$;

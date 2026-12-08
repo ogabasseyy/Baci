@@ -1,5 +1,4 @@
 import { cacheLife, cacheTag } from 'next/cache';
-import { createStorefrontReadDeadline } from '@/lib/create-storefront-read-deadline';
 import { hydrateAndSanitizePublicProducts } from '@/lib/hydrate-public-products';
 import { getMerchantPublicationIdCacheTag } from '@/lib/merchant-publication-data-cache-tags';
 import { normalizeMerchantId } from '@/lib/normalize-merchant-id';
@@ -14,6 +13,10 @@ import type { BrandAuthorityEntry } from '@/lib/storefront-category/category-hub
 import { buildBrandAuthorityProductFilter } from './build-brand-authority-product-filter';
 import { hydrateProjectedBrandAuthorityStock } from './projected-brand-authority-stock';
 import { readBrandAuthorityEligibilityPool } from './read-brand-authority-eligibility-pool';
+import {
+  BRAND_AUTHORITY_CACHE_TIMEOUT_MS,
+  runBoundedBrandAuthorityCacheRead,
+} from './run-bounded-brand-authority-cache-read';
 
 export { BRAND_AUTHORITY_PRODUCT_LIMIT } from '@/lib/storefront-category/brand-authority-product-limit';
 export const BRAND_AUTHORITY_MAX_QUERY_PAGES = 20;
@@ -76,10 +79,11 @@ export function matchesBrandAuthorityCategory(
   return false;
 }
 
+export { BRAND_AUTHORITY_CACHE_TIMEOUT_MS };
+
 /** Optional enrichment must prove a complete pool within a fixed work budget. */
 export interface BrandAuthorityInventoryBudget {
   maxProducts: number;
-  timeoutMs: number;
 }
 
 async function readCachedBrandAuthorityInventory(
@@ -87,12 +91,12 @@ async function readCachedBrandAuthorityInventory(
   publicationTag: string,
   categorySlug: string,
   entry: BrandAuthorityEntry,
-  budget?: BrandAuthorityInventoryBudget
+  maxProducts?: number
 ) {
   'use cache';
 
   try {
-    if (budget) {
+    if (maxProducts !== undefined) {
       // The bounded pool joins the published merchant, so publish and
       // unpublish must expire both available and unavailable results.
       cacheLife('storefront-page');
@@ -111,69 +115,53 @@ async function readCachedBrandAuthorityInventory(
     // Unit tests run without Cache Components enabled.
   }
 
-  const deadline = budget
-    ? createStorefrontReadDeadline(budget.timeoutMs)
-    : null;
-  try {
-    return await (deadline
-      ? Promise.race([
-          readInventory(
-            merchantId,
-            categorySlug,
-            entry,
-            budget,
-            deadline.signal
-          ),
-          deadline.promise,
-        ])
-      : readInventory(merchantId, categorySlug, entry));
-  } finally {
-    deadline?.cleanup();
-  }
+  return await runBoundedBrandAuthorityCacheRead(
+    maxProducts !== undefined,
+    (signal) =>
+      readInventory(merchantId, categorySlug, entry, maxProducts, signal)
+  );
 }
 
 async function readInventory(
   merchantId: string,
   categorySlug: string,
   entry: BrandAuthorityEntry,
-  budget?: BrandAuthorityInventoryBudget,
+  maxProducts?: number,
   signal?: AbortSignal
 ) {
   if (
-    budget &&
-    (!Number.isInteger(budget.maxProducts) ||
-      budget.maxProducts < 1 ||
-      budget.maxProducts > OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS ||
-      !Number.isFinite(budget.timeoutMs) ||
-      budget.timeoutMs <= 0)
+    maxProducts !== undefined &&
+    (!Number.isInteger(maxProducts) ||
+      maxProducts < 1 ||
+      maxProducts > OPTIONAL_AUTHORITY_INVENTORY_MAX_PRODUCTS)
   ) {
     throw new Error('Invalid brand authority inventory budget');
   }
   const supabase = brandAuthorityPublicData.createClient(signal);
   const brandValues = brandAuthorityTaxonomy.getBrandQueryValues(entry);
 
-  if (budget) {
-    const rows = await readBrandAuthorityEligibilityPool(
+  if (maxProducts !== undefined) {
+    const pool = await readBrandAuthorityEligibilityPool(
       supabase,
       merchantId,
       categorySlug,
       brandValues,
-      budget.maxProducts
+      maxProducts
     );
     signal?.throwIfAborted();
-    if (rows === null) {
+    if (pool === null) {
       return {
         ok: false as const,
         errorMessage: 'Brand authority category unavailable',
       };
     }
-    if (rows.length > budget.maxProducts) {
+    if (pool.truncated || pool.products.length > maxProducts) {
       return {
         ok: false as const,
         errorMessage: 'Brand authority inventory exceeds complete-pool budget',
       };
     }
-    const matchingRows = rows.filter((product) =>
+    const matchingRows = pool.products.filter((product) =>
       matchesBrandAuthorityCategory(product, categorySlug)
     );
     const products = await hydrateProjectedBrandAuthorityStock(
@@ -287,7 +275,7 @@ export async function getCachedBrandAuthorityInventory(
     publicationTag,
     categorySlug,
     entry,
-    budget
+    budget?.maxProducts
   );
   if (!result.ok) {
     throw new ExpectedBrandAuthorityInventoryRejectionError(

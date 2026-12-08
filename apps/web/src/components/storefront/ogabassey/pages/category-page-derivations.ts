@@ -19,7 +19,7 @@ export function getCategoryProductColorName(
 }
 
 // Special collection routes whose products are NOT ordered by created_at
-// (best-sellers → rating, on-sale → price, featured → updated_at), so the
+// (best-sellers → average_rating, on-sale → price, featured → updated_at), so the
 // recently-added "Just in" carousel would mislabel them. (new-arrivals IS
 // created_at-ordered, so it keeps the carousel.)
 export const NON_RECENCY_COLLECTION_SLUGS = new Set([

@@ -809,4 +809,43 @@ describe('zeptomail audit logging', () => {
     expect(result.success).toBe(false);
     expect(result).not.toHaveProperty('deliveryOutcome');
   });
+
+  it('summarizes transient socket errors cleanly when audit logging fails', async () => {
+    const errSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    sendMailMock.mockResolvedValue({ request_id: 'zepto-ok' });
+    const adminModule = await import('@/lib/supabase/admin');
+    vi.mocked(adminModule.createAdminClient).mockImplementation((() => ({
+      from: () => ({
+        insert: () => ({
+          select: () =>
+            Promise.resolve({
+              data: null,
+              error: {
+                message: 'TypeError: fetch failed',
+                details:
+                  'TypeError: fetch failed\nCaused by: SocketError: other side closed (UND_ERR_SOCKET)\n    at TLSSocket.onHttpSocketEnd',
+                code: '',
+              },
+            }),
+        }),
+        update: () => ({ in: () => Promise.resolve({ error: null }) }),
+      }),
+    })) as never);
+    const { sendEmail } = await import('./zeptomail');
+
+    const result = await sendEmail({
+      to: 'customer@example.com',
+      subject: 'Test',
+      htmlContent: '<p>Hello</p>',
+    });
+
+    expect(result).toEqual({ success: true, messageId: 'zepto-ok' });
+    expect(errSpy).toHaveBeenCalledWith('Failed to log email attempts:', {
+      message: 'TypeError: fetch failed',
+      cause: 'SocketError: other side closed (UND_ERR_SOCKET)',
+    });
+    errSpy.mockRestore();
+  });
 });

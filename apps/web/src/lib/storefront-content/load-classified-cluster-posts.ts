@@ -2,6 +2,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { cacheLife, cacheTag } from 'next/cache';
 import { getBlogContentLinksCacheTag } from '@/lib/blog-content-link-cache-tags';
 import { resolveBlogPostKeywords } from '@/lib/resolve-blog-post-keywords';
+import { createStorefrontPreflightCircuitBreaker } from '@/lib/storefront-preflight-circuit-breaker';
 import { createPublicClient } from '@/lib/supabase/public';
 import type {
   MerchantBlogIntent,
@@ -11,6 +12,17 @@ import type {
 
 const CLASSIFICATION_BATCH_LIMIT = 200;
 const CLASSIFICATION_TIMEOUT_MS = 3_000;
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+const blogClassificationBreaker = createStorefrontPreflightCircuitBreaker({
+  threshold: 5,
+  cooldownMs: 30_000,
+});
+
+export function resetBlogClassificationsCircuitBreaker(): void {
+  blogClassificationBreaker.reset();
+}
 
 interface ClusterPostInput
   extends Omit<PublishedClusterPost, 'tags' | 'keywords'> {
@@ -51,9 +63,7 @@ function isCurrentClassification(
   return (
     typeof row.post_id === 'string' &&
     typeof row.post_revision === 'string' &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      row.post_revision
-    ) &&
+    UUID_REGEX.test(row.post_revision) &&
     (row.intent === 'news' ||
       row.intent === 'comparison' ||
       row.intent === 'repair-guide' ||
@@ -125,9 +135,7 @@ export async function loadClassifiedClusterPosts(
         .filter(
           (post) =>
             post.classification_revision &&
-            /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-              post.classification_revision
-            )
+            UUID_REGEX.test(post.classification_revision)
         )
         .map((post) => post.id)
     ),
@@ -136,8 +144,14 @@ export async function loadClassifiedClusterPosts(
     return projected;
   }
 
+  const breakerAttempt = blogClassificationBreaker.tryAcquire();
+  if (!breakerAttempt) {
+    return projected;
+  }
+
   try {
     const rows = await getCurrentClassifications(merchantId, postIds);
+    breakerAttempt.recordSuccess();
     const byPost = new Map(rows.map((row) => [row.post_id, row]));
     return projected.map((post, index) => {
       const original = posts[index];
@@ -159,9 +173,12 @@ export async function loadClassifiedClusterPosts(
       };
     });
   } catch {
+    breakerAttempt.recordFailure();
     console.warn('Optional merchant blog classification unavailable', {
       merchantId,
     });
     return projected;
+  } finally {
+    breakerAttempt.release();
   }
 }

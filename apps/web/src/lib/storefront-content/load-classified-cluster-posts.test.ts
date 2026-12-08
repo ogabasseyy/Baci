@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildBlogClusterCollections } from './build-blog-cluster-collections';
 import { inferContentClusterContext } from './infer-content-cluster-context';
-import { loadClassifiedClusterPosts } from './load-classified-cluster-posts';
+import {
+  loadClassifiedClusterPosts,
+  resetBlogClassificationsCircuitBreaker,
+} from './load-classified-cluster-posts';
 
 const { rpc, retry, abortSignal, createPublicClient, cacheLife, cacheTag } =
   vi.hoisted(() => ({
@@ -49,6 +52,7 @@ function respond(data: unknown, error: unknown = null) {
 describe('loadClassifiedClusterPosts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetBlogClassificationsCircuitBreaker();
     createPublicClient.mockReturnValue({ rpc });
     respond([classification]);
   });
@@ -229,5 +233,21 @@ describe('loadClassifiedClusterPosts', () => {
       'blog-content-links-merchant-1',
       'features-merchant-1'
     );
+  });
+
+  it('opens a 30s circuit breaker after 5 consecutive failures so outages fail open without spamming RPC', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    respond(null, { code: '57014', message: 'statement timeout' });
+
+    for (let i = 0; i < 5; i += 1) {
+      const degraded = await loadClassifiedClusterPosts('merchant-1', [post]);
+      expect(degraded[0].merchant_intent).toBeUndefined();
+    }
+    expect(rpc).toHaveBeenCalledTimes(5);
+
+    const sixth = await loadClassifiedClusterPosts('merchant-1', [post]);
+    expect(sixth[0].merchant_intent).toBeUndefined();
+    expect(rpc).toHaveBeenCalledTimes(5);
+    warning.mockRestore();
   });
 });

@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 
 const mockWebViewProps: Array<{
   source?: { uri?: string };
+  allowsInlineMediaPlayback?: boolean;
+  mediaCapturePermissionGrantType?: string;
   onMessage?: (event: { nativeEvent: { data: string } }) => void;
 }> = [];
 
@@ -22,6 +24,8 @@ jest.mock('react-native-safe-area-context', () => ({
 jest.mock('react-native-webview', () => ({
   WebView: (props: {
     source?: { uri?: string };
+    allowsInlineMediaPlayback?: boolean;
+    mediaCapturePermissionGrantType?: string;
     onMessage?: (event: { nativeEvent: { data: string } }) => void;
   }) => {
     mockWebViewProps.push(props);
@@ -54,6 +58,10 @@ describe('AssuranceFlowWebViewModal', () => {
     expect(screen.getByText('File a Claim')).toBeTruthy();
     expect(mockWebViewProps[0]?.source?.uri).toBe(
       'https://claim.mycover.ai/session-1'
+    );
+    expect(mockWebViewProps[0]?.allowsInlineMediaPlayback).toBe(true);
+    expect(mockWebViewProps[0]?.mediaCapturePermissionGrantType).toBe(
+      'grantIfSameHostElsePrompt'
     );
 
     mockWebViewProps[0]?.onMessage?.({

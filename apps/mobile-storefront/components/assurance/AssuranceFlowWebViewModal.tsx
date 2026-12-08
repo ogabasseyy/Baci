@@ -133,6 +133,8 @@ export function AssuranceFlowWebViewModal({
             onMessage={handleMessage}
             javaScriptEnabled
             domStorageEnabled
+            allowsInlineMediaPlayback
+            mediaCapturePermissionGrantType="grantIfSameHostElsePrompt"
             mediaPlaybackRequiresUserAction={false}
           />
           {loading && (

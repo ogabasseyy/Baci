@@ -9,7 +9,6 @@ import {
 } from './approval-claim';
 import { getCapabilityDescriptor } from './capability-registry';
 import type {
-  GatewayExecutionContext,
   GatewayExecutionRequest,
   GatewayExecutionResult,
 } from './execution-gateway-types';
@@ -28,7 +27,7 @@ export type {
   GatewayExecutionContext,
   GatewayExecutionRequest,
   GatewayExecutionResult,
-};
+} from './execution-gateway-types';
 
 const uuidSchema = z.string().uuid();
 

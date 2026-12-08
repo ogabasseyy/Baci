@@ -47,7 +47,10 @@ import { finalizeOrderGatewayPayment } from '@/lib/payments/finalize-order-gatew
 import { isMerchantInvoicePartialBalanceReview } from '@/lib/payments/is-merchant-invoice-partial-balance-review';
 import { normalizeCurrencyCode } from '@/lib/payments/normalize-currency-code';
 import { routePaystackAmendmentRefund } from '@/lib/payments/paystack-amendment-refund';
-import { readPaystackCheckoutCustomerFeeMinor } from '@/lib/payments/paystack-checkout-customer-fee';
+import {
+  certifyUnboundPaystackCustomerFee,
+  readPaystackCheckoutCustomerFeeMinor,
+} from '@/lib/payments/paystack-checkout-customer-fee';
 import { readPaystackWalletTopUpAmount } from '@/lib/payments/paystack-wallet-top-up-amount';
 import { processMerchantInvoicePartialPayment } from '@/lib/payments/process-merchant-invoice-partial-payment';
 import { processWalletFundedOrderPayment } from '@/lib/payments/process-wallet-funded-order-payment';
@@ -879,6 +882,9 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    let paystackCaptureOutcome: Awaited<
+      ReturnType<typeof resolvePaidOrderCheckoutCapture>
+    > | null = null;
     if (gateway === 'paystack') {
       const capture = await resolvePaidOrderCheckoutCapture({
         gatewayResponse,
@@ -886,6 +892,7 @@ export async function POST(request: NextRequest) {
         signedEvent: body.data,
         supabase,
       });
+      paystackCaptureOutcome = capture;
       if (capture === 'unavailable' || capture === 'awaiting_evidence') {
         return NextResponse.json(
           { error: 'Payment capture reconciliation temporarily unavailable' },
@@ -1357,17 +1364,25 @@ export async function POST(request: NextRequest) {
 
     let transaction: AgenticPaystackDvaTransaction | null =
       resolvedAgenticTransaction;
+    let rawTransactionType: string | null = null;
     let transactionError: unknown = null;
 
     if (!transaction) {
       const transactionResult = await supabase
         .from('transactions')
-        .select(AGENTIC_PAYSTACK_DVA_TRANSACTION_SELECT)
+        .select(`${AGENTIC_PAYSTACK_DVA_TRANSACTION_SELECT},transaction_type`)
         .eq('gateway_reference', reference)
         .single();
       transaction = transactionResult.data
         ? normalizeAgenticPaystackDvaTransaction(transactionResult.data)
         : null;
+      const txnRow = transactionResult.data as {
+        transaction_type?: unknown;
+      } | null;
+      rawTransactionType =
+        typeof txnRow?.transaction_type === 'string'
+          ? txnRow.transaction_type
+          : null;
       transactionError = transactionResult.error;
     }
 
@@ -1423,6 +1438,18 @@ export async function POST(request: NextRequest) {
     }
 
     const metadata = transaction.metadata as Record<string, unknown>;
+
+    if (
+      gateway === 'paystack' &&
+      paystackCaptureOutcome === 'untracked' &&
+      !resolvedAgenticTransaction &&
+      transaction.order_id &&
+      (rawTransactionType === null || rawTransactionType === 'payment') &&
+      metadata?.transaction_type !== WALLET_TOP_UP_TRANSACTION_TYPE
+    ) {
+      certifyUnboundPaystackCustomerFee(gatewayResponse, reference);
+      verifiedAmount = getVerifiedAmount(gateway, gatewayResponse);
+    }
 
     if (verifiedAmount) {
       const transactionAmount = Number(transaction.amount) || 0;

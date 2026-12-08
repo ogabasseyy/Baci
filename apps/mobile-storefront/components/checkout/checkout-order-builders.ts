@@ -7,7 +7,10 @@ import {
   getPickupStationMode,
   isProviderStationPickupQuote,
 } from '@/components/checkout/checkout-station-pickup';
-import { isGiglGoFasterQuote } from '@/components/checkout/checkout-step-helpers';
+import {
+  isGiglGoFasterQuote,
+  isRoadDeliveryQuote,
+} from '@/components/checkout/checkout-step-helpers';
 import type {
   DeliveryMethod,
   ShippingQuote,
@@ -202,8 +205,7 @@ export function buildCheckoutOrderRequest({
   const canUseCarrierQuote =
     !isMerchantRateQuote &&
     selectedQuote?.id != null &&
-    ((deliveryMethod === 'door' &&
-      !isProviderStationPickupQuote(selectedQuote)) ||
+    ((deliveryMethod === 'door' && isRoadDeliveryQuote(selectedQuote)) ||
       (deliveryMethod === 'airport' && isGiglGoFasterQuote(selectedQuote)) ||
       (deliveryMethod === 'pickup_station' &&
         isProviderStationPickupQuote(selectedQuote)));
@@ -250,7 +252,7 @@ export function buildCheckoutOrderRequest({
         ? String(selectedQuote.id)
         : undefined,
     ...(merchantRateId ? { shipping_rate_id: merchantRateId } : {}),
-    shipping_provider: isMerchantRateQuote ? undefined : shippingProvider,
+    shipping_provider: canUseCarrierQuote ? shippingProvider : undefined,
     payment_method: paymentMethodForOrder,
     shipping_address: buildOrderShippingAddress(
       address,

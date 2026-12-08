@@ -124,7 +124,8 @@ export function useCheckoutPaymentSession({
     pendingCheckoutOrder,
     merchantId,
   ]);
-  const walletRedemptionAllowed = hasCheckoutCartItems || !resumeOrderId;
+  const walletRedemptionAllowed =
+    hasCheckoutCartItems || (!resumeOrderId && !resumedOrder);
   const updatePayWithWallet = (nextValue: boolean) => {
     if (walletRedemptionAllowed || !nextValue) {
       setPayWithWallet(nextValue);
@@ -205,7 +206,7 @@ export function useCheckoutPaymentSession({
   // checkout can render while the resume request is pending, so ignore any
   // discount entered during that brief loading window once resume is known.
   const resumedOrderSuppliesPaymentBase =
-    Boolean(resumeOrderId) && !hasCheckoutCartItems;
+    Boolean(resumeOrderId || resumedOrder) && !hasCheckoutCartItems;
   const discountAmount =
     appliedDiscount && discountCodeAllowed && !resumedOrderSuppliesPaymentBase
       ? (appliedDiscount.discount_amount ??

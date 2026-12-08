@@ -95,6 +95,9 @@ export function deriveCheckoutScreenModel({
       preferredGateway: attempt.preferredGateway,
       checkoutItemCount: display.checkoutCart.length,
     }) ||
+    Boolean(
+      attempt.resumedOrder?.tracking_token && display.checkoutCart.length === 0
+    ) ||
     terminalRedvaultReview;
   const productIds = display.checkoutCart.map((item) => item.id);
 

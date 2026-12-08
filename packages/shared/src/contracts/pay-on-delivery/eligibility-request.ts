@@ -1,3 +1,4 @@
+import { isValidUuid } from '../../lib/uuid';
 import {
   type PartitionedPayOnDeliveryCart,
   type PayOnDeliveryCartItemLike,
@@ -5,9 +6,6 @@ import {
 } from './cart-groups';
 import type { PayOnDeliveryDestinationInput } from './locations';
 import type { PayOnDeliveryEligibilityResult } from './policy';
-
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface PayOnDeliveryEligibilitySourceItem {
   productId?: string | null;
@@ -96,10 +94,10 @@ export function buildPayOnDeliveryEligibilityRequest({
 
       return {
         productId,
-        variantId: UUID_REGEX.test(rawVariantId)
+        variantId: isValidUuid(rawVariantId)
           ? rawVariantId.toLowerCase()
           : null,
-        ...(UUID_REGEX.test(rawOfferId)
+        ...(isValidUuid(rawOfferId)
           ? { offerId: rawOfferId.toLowerCase() }
           : {}),
         ...(rawCondition.length > 0 ? { condition: rawCondition } : {}),
@@ -107,11 +105,11 @@ export function buildPayOnDeliveryEligibilityRequest({
         negotiatedPrice,
       };
     })
-    .filter((item) => UUID_REGEX.test(item.productId));
+    .filter((item) => isValidUuid(item.productId));
 
   const hasEvaluableItems = normalizedItems.length > 0;
   const trimmedMerchantId = (merchantId ?? '').trim();
-  const hasValidMerchantId = UUID_REGEX.test(trimmedMerchantId);
+  const hasValidMerchantId = isValidUuid(trimmedMerchantId);
   const trimmedMerchantSlug = (merchantSlug ?? '').trim();
   const normalizedCurrency = currency?.trim().toUpperCase() || null;
 

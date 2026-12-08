@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('next/server', async () => {
   const actual =
@@ -73,6 +73,10 @@ describe('POST /api/newsletter/subscribe', () => {
     mockSyncZohoNewsletterSubscriber.mockResolvedValue({ status: 'synced' });
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   it('sends a ZeptoMail welcome email and syncs new subscribers to Zoho Campaigns', async () => {
     const res = await POST(
       makeRequest({
@@ -139,5 +143,32 @@ describe('POST /api/newsletter/subscribe', () => {
     expect(res.status).toBe(200);
     expect(mockSendEmail).not.toHaveBeenCalled();
     expect(mockSyncZohoNewsletterSubscriber).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'subscribed',
+    'resubscribed',
+  ] as const)('does not emit duplicate console.error logs when %s Zoho sync returns failed', async (rpcOutcome) => {
+    const consoleErrorSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    mockRpc.mockResolvedValue({ data: rpcOutcome, error: null });
+    mockSyncZohoNewsletterSubscriber.mockResolvedValue({
+      error: 'Zoho Campaigns request timed out after 15000ms',
+      status: 'failed',
+    });
+
+    const res = await POST(
+      makeRequest({
+        email: 'customer@example.com',
+        merchantId,
+        source: 'footer',
+      })
+    );
+    await flushAfterCallbacks();
+
+    expect(res.status).toBe(200);
+    expect(mockSyncZohoNewsletterSubscriber).toHaveBeenCalledTimes(1);
+    expect(consoleErrorSpy).not.toHaveBeenCalled();
   });
 });

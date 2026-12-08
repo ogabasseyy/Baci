@@ -12,6 +12,7 @@ import { isClosedOxygenShippingStatus } from './oxygen-order-status';
 const orderSchema = z.object({
   id: z.uuid(),
   order_number: z.string().nullish(),
+  currency: z.string().nullish(),
   total: z.coerce.number().positive(),
   amount_paid: z.coerce.number().finite().nonnegative().optional(),
   wallet_amount_used: z.coerce.number().finite().nonnegative().optional(),
@@ -20,8 +21,11 @@ const orderSchema = z.object({
   shipping_status: z.string(),
   cancelled_at: z.string().nullish(),
   customer_email: z.unknown().optional(),
+  customer_name: z.string().nullish(),
+  customer_phone: z.string().nullish(),
   shipping_address: z.unknown().optional(),
   delivery_method: z.unknown().optional(),
+  tracking_token: z.string().nullish(),
 });
 export class ZeroBalanceOxygenOrderError extends Error {
   readonly orderId: string;
@@ -51,7 +55,7 @@ export async function readOwnedOxygenOrder(
     supabase
       .from('orders')
       .select(
-        'id,order_number,total,amount_paid,wallet_amount_used,payment_method,payment_status,shipping_status,cancelled_at,customer_email,shipping_address,delivery_method'
+        'id,order_number,currency,total,amount_paid,wallet_amount_used,payment_method,payment_status,shipping_status,cancelled_at,customer_email,customer_name,customer_phone,shipping_address,delivery_method,tracking_token'
       )
       .eq('id', orderId)
       .eq('customer_id', customerId)

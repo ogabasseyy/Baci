@@ -1,4 +1,5 @@
 import { classifyPaystackSettlementCollection } from '@/lib/payments/classify-paystack-settlement-collection';
+import { readPaystackCheckoutCustomerFeeMinor } from '@/lib/payments/paystack-checkout-customer-fee';
 
 // The payload lacks Paystack's split fields: re-verifying can heal it, so the
 // drain retries it with a fresh payload.
@@ -66,10 +67,24 @@ export function resolveSettlementRpcRouting(args: {
   }
   if (
     collection.mode === 'direct_split' &&
-    args.grossAmountKobo !== undefined &&
-    collection.amountKobo !== args.grossAmountKobo
+    args.grossAmountKobo !== undefined
   ) {
-    throw new Error(PAYSTACK_SETTLEMENT_COLLECTION_INCONSISTENT);
+    const gatewayRecord =
+      args.gatewayResponse !== null &&
+      typeof args.gatewayResponse === 'object' &&
+      !Array.isArray(args.gatewayResponse)
+        ? (args.gatewayResponse as Record<string, unknown>)
+        : null;
+    const customerFeeMinor = gatewayRecord
+      ? readPaystackCheckoutCustomerFeeMinor(gatewayRecord)
+      : 0;
+    if (
+      collection.amountKobo - customerFeeMinor !== args.grossAmountKobo ||
+      collection.subaccountShareKobo + collection.integrationShareKobo >
+        args.grossAmountKobo
+    ) {
+      throw new Error(PAYSTACK_SETTLEMENT_COLLECTION_INCONSISTENT);
+    }
   }
   if (collection.mode === 'integration') {
     return {

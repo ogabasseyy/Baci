@@ -3,14 +3,10 @@ import { logger } from '@/lib/logger';
 import { assertRefundNotificationSendTime } from '@/lib/payments/assert-refund-notification-send-time';
 import { awaitRefundNotificationDeadline } from '@/lib/payments/await-refund-notification-deadline';
 import type { finalizeOrderGatewayPayment } from '@/lib/payments/finalize-order-gateway-payment';
+import { resolveDrainedGatewayResponse } from '@/lib/payments/resolve-drained-gateway-response';
 import { retireTerminalSideEffectDrain } from '@/lib/payments/retire-terminal-side-effect-drain';
 import type { retireWedgeWithReview } from '@/lib/payments/retire-wedge-with-review';
-import {
-  buildJuicywayVerificationContext,
-  isHealableGateway,
-  isTerminalGatewayVerificationReason,
-  verifyGatewayCharge,
-} from '@/lib/payments/verify-gateway-charge';
+import { isHealableGateway } from '@/lib/payments/verify-gateway-charge';
 import { zeptomailSendAdmissionBudgetMs } from '@/lib/zeptomail-send-budget';
 
 // One attempt per sender: pass 2's 90s incremental share cannot fit
@@ -119,65 +115,24 @@ export async function drainFailedPaidOrderSideEffectRow({
       return { action: 'skipped', reason: 'missing_gateway_reference' };
     }
 
-    let gatewayResponse = txn.gateway_response;
-    if (
-      !gatewayResponse ||
-      lacksPaystackSplitEvidence(gateway, gatewayResponse)
-    ) {
-      // Bound the in-flight provider read to the remaining pass share so
-      // a hung verification cannot overrun the route budget. Aborts
-      // surface as transient-unavailable and retry next run.
-      const verifyRemaining =
-        deadlineMs === undefined ? undefined : deadlineMs - Date.now();
-      if (verifyRemaining !== undefined && verifyRemaining <= 0) {
-        logger.info({
-          message: 'Stopping paid side-effect drain at pass deadline',
-          orderId,
-        });
-        return { action: 'stop' };
-      }
-      const verifySignal =
-        verifyRemaining === undefined
-          ? undefined
-          : AbortSignal.timeout(verifyRemaining);
-      const verification =
-        gateway === 'juicyway'
-          ? await verifyGatewayCharge(
-              gateway,
-              txn.gateway_reference,
-              buildJuicywayVerificationContext(txn.metadata, txn.created_at),
-              verifySignal
-            )
-          : await verifyGatewayCharge(
-              gateway,
-              txn.gateway_reference,
-              undefined,
-              verifySignal
-            );
-      if (!verification.ok) {
-        if (isTerminalGatewayVerificationReason(verification.reason)) {
-          await retireTerminalSideEffectDrain({
-            fileWedgeReview,
-            orderId,
-            reason: `Paid-order side-effect drain: ${gateway} could not safely confirm reference ${txn.gateway_reference} (${verification.reason}${verification.gatewayStatus ? `: ${verification.gatewayStatus}` : ''}); manual reconciliation required`,
-            resolution:
-              verification.reason === 'gateway_status_not_success'
-                ? 'gateway_verification_negative'
-                : verification.reason,
-            supabase,
-            transaction: {
-              gateway,
-              gateway_reference: txn.gateway_reference,
-              id: txn.id,
-              metadata: txn.metadata,
-              order_id: orderId,
-            },
-          });
-        }
-        return { action: 'skipped', reason: verification.reason };
-      }
-      gatewayResponse = verification.response;
+    const resolved = await resolveDrainedGatewayResponse({
+      deadlineMs,
+      fileWedgeReview,
+      gateway,
+      orderId,
+      supabase,
+      txn: {
+        created_at: txn.created_at,
+        gateway_reference: txn.gateway_reference,
+        gateway_response: txn.gateway_response,
+        id: txn.id,
+        metadata: txn.metadata,
+      },
+    });
+    if (!resolved.ok) {
+      return resolved.outcome;
     }
+    const { gatewayResponse } = resolved;
 
     // This path runs in pass 2, whose 90s incremental share can never
     // fit the default four-attempt sender budget: admit on a single
@@ -272,17 +227,4 @@ export async function drainFailedPaidOrderSideEffectRow({
         drainError instanceof Error ? drainError.message : 'unknown_error',
     };
   }
-}
-
-// Settlement classifies a Paystack sale from the split fields of the verified
-// payload (subaccount and fees_split). A stored payload without them can
-// never be classified, so re-verify: a fresh verification carries both.
-function lacksPaystackSplitEvidence(
-  gateway: string,
-  gatewayResponse: Record<string, unknown>
-): boolean {
-  return (
-    gateway === 'paystack' &&
-    (!('subaccount' in gatewayResponse) || !('fees_split' in gatewayResponse))
-  );
 }

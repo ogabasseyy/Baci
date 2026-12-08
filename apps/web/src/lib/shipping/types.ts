@@ -83,6 +83,7 @@ export interface ShippingAddress {
 // =============================================================================
 
 export interface ShipmentItem {
+  product_id?: string;
   name: string;
   quantity: number;
   weight: number; // kg

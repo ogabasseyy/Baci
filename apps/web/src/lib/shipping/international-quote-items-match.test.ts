@@ -79,4 +79,31 @@ describe('assertQuoteItemsMatchOrder', () => {
       expect.objectContaining({ code: 'SHIPPING_QUOTE_ITEMS_MISMATCH' })
     );
   });
+
+  it('matches custom order item names when catalogName matches the hydrated quote name', () => {
+    expect(() =>
+      assertQuoteItemsMatchOrder(
+        {
+          ...baseQuote,
+          items: [
+            {
+              name: 'iPhone 15 Pro',
+              quantity: 1,
+              weight: 0.45,
+              value: 900_000,
+            },
+          ],
+        },
+        [
+          {
+            name: 'Custom Gift Phone',
+            catalogName: 'iPhone 15 Pro',
+            quantity: 1,
+            price: 900_000,
+            weight: 0.45,
+          },
+        ]
+      )
+    ).not.toThrow();
+  });
 });

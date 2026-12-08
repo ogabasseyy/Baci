@@ -9,6 +9,7 @@ export class OxygenClientError extends Error {
       | 'scope'
       | 'busy'
       | 'statement_link_sent'
+      | 'existing_bvn'
       | 'recovery',
     public readonly status?: number,
     public readonly dispatchState: 'not_dispatched' | 'unknown' = 'unknown'
@@ -16,7 +17,9 @@ export class OxygenClientError extends Error {
     super(
       code === 'auth'
         ? 'Please sign in to your account.'
-        : 'Oxygen progress could not be confirmed. Check for an update.'
+        : code === 'existing_bvn'
+          ? 'Oxygen found an existing BVN profile that cannot finish selfie verification on this application. Choose another payment method or contact support.'
+          : 'Oxygen progress could not be confirmed. Check for an update.'
     );
     this.name = 'OxygenClientError';
   }

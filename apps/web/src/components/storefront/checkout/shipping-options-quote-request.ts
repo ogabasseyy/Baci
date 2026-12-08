@@ -1,11 +1,7 @@
 import { apiPost } from '@/lib/api-client';
+import type { ClientQuoteItemPayload } from '@/lib/shipping/to-client-quote-item-payload';
 
-interface ShippingQuoteItem {
-  name: string;
-  quantity: number;
-  weight: number;
-  value: number;
-}
+type ShippingQuoteItem = ClientQuoteItemPayload;
 
 interface ShippingOptionsQuoteRequest {
   merchantId: string;

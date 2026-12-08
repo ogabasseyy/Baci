@@ -244,4 +244,38 @@ describe('submitPreparedCheckout', () => {
     expect(options.lifecycle.redvault.enabled).toBe(true);
     expect(options.createPaymentOptions(paymentReady).signupBeforePayment).toBeUndefined();
   });
+
+  it.each([
+    'INTERNATIONAL_QUOTE_ORDER_MISMATCH',
+    'INTERNATIONAL_QUOTE_EXPIRED',
+    'SHIPPING_QUOTE_REQUIRED',
+  ])('invalidates stale quotes and returns to delivery step on %s', async (rejectionCode) => {
+    const context = createContext();
+    const resetForAddressChange = vi.fn();
+    context.delivery.session.quotes.resetForAddressChange =
+      resetForAddressChange;
+
+    await submitPreparedCheckout(context, prepareReadySubmission('paystack'));
+    const options = vi.mocked(submitFreshCheckout).mock.calls[0]?.[0];
+    expect(options).toBeDefined();
+    if (!options) return;
+
+    expect(() =>
+      options.lifecycle.actions.onShippingRateRejected(rejectionCode)
+    ).toThrow(
+      expect.objectContaining({
+        name: 'CheckoutShippingRejectionError',
+      })
+    );
+    expect(resetForAddressChange).toHaveBeenCalledWith({
+      preserveDeliveryMethod: true,
+      preserveDeliveryCoordinates: true,
+      clearProviderRate: true,
+    });
+    expect(context.navigation.setCurrentStep).toHaveBeenCalledWith('delivery');
+    expect(context.navigation.setCompletedSteps).toHaveBeenCalledWith({
+      contact: true,
+      delivery: false,
+    });
+  });
 });

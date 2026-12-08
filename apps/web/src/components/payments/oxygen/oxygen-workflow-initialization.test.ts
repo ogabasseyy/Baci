@@ -58,6 +58,7 @@ it('fetches and validates an uncached snapshot', async () => {
       headers: {
         'x-oxygen-eligibility-reason': '1',
         'x-oxygen-eligibility-progress': '1',
+        'x-oxygen-selfie-block': '1',
       },
     }
   );

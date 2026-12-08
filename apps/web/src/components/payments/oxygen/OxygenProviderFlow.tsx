@@ -1,26 +1,27 @@
 'use client';
 import { useContext, useEffect, useRef, useState } from 'react';
-import { oxygenActiveLoanMessage } from '@/lib/payments/oxygen/booking-rejection';
 import { oxygenCustomerStep } from '@/lib/payments/oxygen/customer-step';
+import { oxygenExistingBvnMessage } from '@/lib/payments/oxygen/existing-bvn';
 import { trackOxygenJourney } from '@/lib/payments/oxygen/journey-events';
 import { OxygenApplicationLoading } from './OxygenApplicationLoading';
-import { OxygenBookedPlanReview } from './OxygenBookedPlanReview';
+import { OxygenBookedPlanReviewSection } from './OxygenBookedPlanReviewSection';
 import { OxygenBookingHomeScope } from './OxygenBookingHomeScope';
 import { OxygenCompletedApplication } from './OxygenCompletedApplication';
+import { OxygenPaymentExitButton } from './OxygenPaymentExitButton';
 import { OxygenPendingConfirmation } from './OxygenPendingConfirmation';
-import { OxygenProductSummary } from './OxygenProductSummary';
 import { OxygenProviderStages } from './OxygenProviderStages';
 import { OxygenSignIn } from './OxygenSignIn';
 import { OxygenWorkflowError } from './OxygenWorkflowError';
 import { OxygenBookingHomeContext } from './oxygen-booking-home-context';
 import { shouldReviewOxygenBooking } from './oxygen-booking-review';
-import { canRefreshSavedOxygenOffers } from './oxygen-offer-refresh';
+import { deriveOxygenProviderBannerState } from './oxygen-provider-banner-state';
 import type { OxygenProviderFlowProps } from './oxygen-provider-flow-types';
 import { awaitingOxygenConfirmation } from './oxygen-read-recovery';
 import { submitOxygenVerificationForm } from './submit-oxygen-verification-form';
 import { useOxygenApprovedPayment } from './use-oxygen-approved-payment';
 import { useOxygenBookingProgress } from './use-oxygen-booking-progress';
 import { useOxygenConfirmationUpdates } from './use-oxygen-confirmation-updates';
+import { useOxygenPaymentExit } from './use-oxygen-payment-exit';
 import { useOxygenPlanAcceptance } from './use-oxygen-plan-acceptance';
 import { useOxygenProvider } from './use-oxygen-provider';
 import { useOxygenResidentialSubmission } from './use-oxygen-residential-submission';
@@ -44,6 +45,8 @@ function OxygenProviderSession({
   conversational,
   active = true,
   onProgress,
+  onChooseAnotherPaymentMethod,
+  onCanChooseAnotherPaymentMethodChange,
 }: OxygenProviderFlowProps) {
   const {
     snapshot,
@@ -57,18 +60,28 @@ function OxygenProviderSession({
     readSaved,
     needsSignIn,
   } = useOxygenProvider(orderId);
+  const existingBvnError =
+    snapshot?.selfieBlock === 'existing_bvn' ||
+    error === oxygenExistingBvnMessage;
   const selfieConfirmed = useOxygenSelfieHandoff(
     snapshot,
     active,
     busy,
     submit,
-    refresh
+    refresh,
+    existingBvnError
   );
   const wasActive = useRef(active);
   useEffect(() => {
     if (active && !wasActive.current) void refresh();
     wasActive.current = active;
   }, [active, refresh]);
+  const { chooseAnotherPaymentMethod } = useOxygenPaymentExit({
+    busy,
+    snapshot,
+    onChooseAnotherPaymentMethod,
+    onCanChooseAnotherPaymentMethodChange,
+  });
   const s = snapshot?.state;
   const [acceptedPlanReference, setAcceptedPlanReference] = useState<string>();
   const acceptance = useOxygenPlanAcceptance();
@@ -144,16 +157,19 @@ function OxygenProviderSession({
   );
   if (snapshot?.stage === 'activated' && s?.bookingReference)
     return <OxygenCompletedApplication products={products} />;
-  const activeLoanError =
-    snapshot?.bookingBlock === 'active_loan' ||
-    error === oxygenActiveLoanMessage;
-  const phoneError =
-    snapshot?.stage === 'eligibility_required' &&
-    !s?.validated &&
-    (errorAction === 'validate_customer' ||
-      errorAction === 'resend_customer_otp')
-      ? error
-      : '';
+  const {
+    activeLoanError,
+    phoneError,
+    showErrorBanner,
+    inlineErrorHandlesExit,
+    unavailableHandlesExit,
+  } = deriveOxygenProviderBannerState({
+    snapshot,
+    error,
+    errorAction,
+    needsSignIn,
+    existingBvnError,
+  });
   if (awaitingConfirmation && !needsSignIn)
     return (
       <OxygenPendingConfirmation
@@ -171,73 +187,52 @@ function OxygenProviderSession({
     );
   if (reviewBookedPlan && snapshot && s?.bookingReference)
     return (
-      <section
-        className="space-y-5 p-6 pt-0"
-        aria-label="Oxygen finance application"
-      >
-        {products && (
-          <OxygenProductSummary products={products} currency={currency} />
-        )}
-        {error && (
-          <OxygenWorkflowError
-            snapshot={snapshot}
-            activeLoan={activeLoanError}
-            action={errorAction}
-            safeSelfieRetry={safeSelfieRetry}
-            error={error}
-            merchantSlug={merchantSlug}
-            busy={busy}
-            submit={submit}
-            refresh={refresh}
-          />
-        )}
-        {acceptance.error && <p role="alert">{acceptance.error}</p>}
-        <OxygenBookedPlanReview
-          key={s.bookingReference}
-          workflowId={snapshot.workflowId}
-          state={s}
-          busy={disabled || acceptance.busy}
-          cancelUnavailablePlan={() => submit({ action: 'cancel_booking' })}
-          refreshOffers={
-            canRefreshSavedOxygenOffers(snapshot)
-              ? () => submit({ action: 'refresh_eligibility' })
-              : undefined
-          }
-          onAccept={(reference) => {
-            void acceptance
-              .accept(snapshot.workflowId, reference, readSaved)
-              .then((confirmed) => {
-                if (confirmed) setAcceptedPlanReference(reference);
-              });
-          }}
-        />
-      </section>
+      <OxygenBookedPlanReviewSection
+        snapshot={snapshot}
+        products={products}
+        currency={currency}
+        error={error}
+        activeLoanError={activeLoanError}
+        existingBvnError={existingBvnError}
+        errorAction={errorAction}
+        safeSelfieRetry={safeSelfieRetry}
+        merchantSlug={merchantSlug}
+        busy={busy}
+        disabled={disabled}
+        acceptanceBusy={acceptance.busy}
+        acceptanceError={acceptance.error}
+        submit={submit}
+        refresh={refresh}
+        chooseAnotherPaymentMethod={chooseAnotherPaymentMethod}
+        onAcceptPlan={(reference) => {
+          void acceptance
+            .accept(snapshot.workflowId, reference, readSaved)
+            .then((confirmed) => {
+              if (confirmed) setAcceptedPlanReference(reference);
+            });
+        }}
+      />
     );
   return (
     <section
       className="space-y-5 p-6 pt-0"
       aria-label="Oxygen finance application"
     >
-      {(error || activeLoanError) &&
-        !phoneError &&
-        !needsSignIn &&
-        !(
-          snapshot?.stage === 'payment_required' &&
-          snapshot.executionEnabled &&
-          s?.bookingReference
-        ) && (
-          <OxygenWorkflowError
-            snapshot={snapshot}
-            activeLoan={activeLoanError}
-            action={errorAction}
-            safeSelfieRetry={safeSelfieRetry}
-            error={error}
-            merchantSlug={merchantSlug}
-            busy={busy}
-            submit={submit}
-            refresh={refresh}
-          />
-        )}
+      {showErrorBanner && (
+        <OxygenWorkflowError
+          snapshot={snapshot}
+          activeLoan={activeLoanError}
+          existingBvn={existingBvnError}
+          action={errorAction}
+          safeSelfieRetry={safeSelfieRetry}
+          error={error || (existingBvnError ? oxygenExistingBvnMessage : '')}
+          merchantSlug={merchantSlug}
+          busy={busy}
+          submit={submit}
+          refresh={refresh}
+          onChooseAnotherPaymentMethod={chooseAnotherPaymentMethod}
+        />
+      )}
       {busy && !snapshot && <OxygenApplicationLoading />}
       {needsSignIn && (
         <OxygenSignIn
@@ -245,7 +240,7 @@ function OxygenProviderSession({
           onSignedIn={() => window.location.reload()}
         />
       )}
-      {snapshot && (
+      {snapshot && !existingBvnError && (
         <OxygenProviderStages
           snapshot={snapshot}
           bookingAddress={bookingAddress}
@@ -278,10 +273,16 @@ function OxygenProviderSession({
             clearError,
             setReplacingAddress,
             setComparingPlans,
+            onChooseAnotherPaymentMethod: chooseAnotherPaymentMethod,
           }}
           approval={approval}
           bookingProgress={bookingProgress}
           residential={residential}
+        />
+      )}
+      {!inlineErrorHandlesExit && !unavailableHandlesExit && (
+        <OxygenPaymentExitButton
+          onChooseAnotherPaymentMethod={chooseAnotherPaymentMethod}
         />
       )}
     </section>

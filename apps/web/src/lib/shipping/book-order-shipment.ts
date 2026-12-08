@@ -55,7 +55,7 @@ export async function bookOrderShipment(
   const { data: order, error: orderError } = await supabase
     .from('orders')
     .select(
-      'id, source, customer_name, customer_email, customer_phone, shipping_fee, selected_quote_id, shipping_provider, shipping_funding_source, payment_method, payment_status, shipping_address, order_items(name, quantity, price, fulfillment_data, product_id, product:products!order_items_product_id_fkey(weight_value, weight_unit, dimensions, commodity_code))'
+      'id, source, customer_name, customer_email, customer_phone, shipping_fee, selected_quote_id, shipping_provider, shipping_funding_source, payment_method, payment_status, shipping_address, order_items(name, quantity, price, fulfillment_data, product_id, product:products!order_items_product_id_fkey(weight_value, weight_unit, dimensions, commodity_code, name))'
     )
     .eq('id', orderId)
     .eq('merchant_id', merchantId)
@@ -222,11 +222,13 @@ export async function bookOrderShipment(
     bookingOrder,
     effectiveQuoteRequest
   );
+  let validatedInternationalQuoteAssignment: number[] | undefined;
   if (isInternationalQuote && effectiveQuoteRequest) {
-    assertInternationalQuoteMatchesOrder(
-      effectiveQuoteRequest,
-      orderWithEconomics
-    );
+    validatedInternationalQuoteAssignment =
+      assertInternationalQuoteMatchesOrder(
+        effectiveQuoteRequest,
+        orderWithEconomics
+      );
   } else if (effectiveQuoteRequest) {
     assertQuoteReceiverMatchesOrder(effectiveQuoteRequest, bookingOrder);
     assertDomesticQuoteItemsMatchOrder(
@@ -241,6 +243,7 @@ export async function bookOrderShipment(
     isInternationalQuote,
     merchantSender,
     orderItems,
+    validatedQuoteAssignment: validatedInternationalQuoteAssignment,
   });
   if (!sender) {
     throw new OrderShipmentBookingError(

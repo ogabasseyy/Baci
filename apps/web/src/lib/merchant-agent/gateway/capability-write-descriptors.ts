@@ -22,6 +22,13 @@ function proposeSurfacePolicy(
   };
 }
 
+/**
+ * Restricted finance/staff surface policy: `admin_interactive` is reserved
+ * exclusively for direct human UI gestures verified with server-side step-up
+ * 2FA (never AI/agent-initiated calls). All agent/automation surfaces
+ * (`admin_assistant`, `external_mcp`, `voice_assistant`, `automation`) are
+ * disabled (`autonomy: 'never'`) and may only emit a deep link to Baci Admin.
+ */
 function restrictedInteractiveOnly(
   permissions: SurfacePolicy['permissions'],
   deepLinkPath: string,

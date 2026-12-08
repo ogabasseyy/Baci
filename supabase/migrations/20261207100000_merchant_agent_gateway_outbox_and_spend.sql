@@ -746,6 +746,11 @@ BEGIN
     RETURN pg_catalog.jsonb_build_object('claimed', false, 'reason', 'not_found');
   END IF;
 
+  -- Defense-in-depth: re-verify Phase 1 SQL capability RBAC (including post-creation revocation and price vs stock perms).
+  IF NOT private.merchant_agent_tool_permitted(v_actor, p_merchant_id, v_row.tool_name, v_row.args_json) THEN
+    RAISE EXCEPTION 'insufficient_privilege' USING ERRCODE = '42501';
+  END IF;
+
   v_expected_tool := private.resolve_merchant_agent_approval_tool_name(p_capability_id);
   IF v_row.tool_name IS DISTINCT FROM v_expected_tool
      AND v_row.tool_name IS DISTINCT FROM p_capability_id THEN

@@ -291,7 +291,7 @@ BEGIN
     'outbox', jsonb_build_object(
       'aggregate_id', 'bank-1', 'aggregate_type', 'merchant', 'branch_id', NULL,
       'capability_id', 'changePayoutBank', 'capability_version', 1,
-      'event_type', 'merchant_agent.payout_bank.changed', 'event_version', 1,
+      'event_type', 'finance.payout_bank.changed', 'event_version', 1,
       'payload', '{}'::jsonb, 'surface', 'admin_interactive'
     ),
     'outcome', 'consumed'

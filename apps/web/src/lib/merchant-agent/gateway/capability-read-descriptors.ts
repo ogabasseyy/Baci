@@ -191,6 +191,7 @@ export const READ_CAPABILITY_DESCRIPTORS: readonly CapabilityDescriptor[] = [
         [{ resource: 'products', action: 'view' }],
         {
           authentication: 'scoped_oauth',
+          outputPolicy: 'redacted_pii',
         }
       ),
       automation: readSurfacePolicy(

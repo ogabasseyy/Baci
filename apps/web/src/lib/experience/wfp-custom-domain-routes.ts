@@ -73,6 +73,33 @@ function normalizeDomains(domains: readonly string[] | undefined): string[] {
   );
 }
 
+export function assertCustomDomainRouteTokenReady(options: {
+  saasZoneId?: string;
+  cloudflareRouteToken?: string;
+  prodToken?: string;
+  previewToken?: string;
+  domains: readonly string[];
+}): void {
+  if (normalizeDomains(options.domains).length === 0) return;
+  const zoneId =
+    options.saasZoneId?.trim() ||
+    process.env.CLOUDFLARE_SAAS_ZONE_ID?.trim() ||
+    '';
+  if (!ZONE_ID_RE.test(zoneId)) {
+    throw new Error('WFP_CUSTOM_DOMAIN_SAAS_ZONE_REQUIRED');
+  }
+  const routeToken = options.cloudflareRouteToken?.trim() ?? '';
+  if (!routeToken) {
+    throw new Error('MISSING_CLOUDFLARE_SAAS_ROUTE_TOKEN');
+  }
+  if (
+    (options.prodToken?.trim() && routeToken === options.prodToken.trim()) ||
+    (options.previewToken?.trim() && routeToken === options.previewToken.trim())
+  ) {
+    throw new Error('WFP_TOKEN_REUSE_FORBIDDEN');
+  }
+}
+
 async function callCfZoneRoutesApi<T>(options: {
   fetchFn: typeof fetch;
   apiToken: string;
@@ -80,19 +107,16 @@ async function callCfZoneRoutesApi<T>(options: {
   path: string;
   body?: unknown;
 }): Promise<T> {
+  const hasBody = options.body !== undefined;
   const res = await options.fetchFn(
     `https://api.cloudflare.com/client/v4${options.path}`,
     {
       method: options.method,
       headers: {
         authorization: `Bearer ${options.apiToken}`,
-        ...(options.body !== undefined
-          ? { 'content-type': 'application/json' }
-          : {}),
+        ...(hasBody ? { 'content-type': 'application/json' } : {}),
       },
-      ...(options.body !== undefined
-        ? { body: JSON.stringify(options.body) }
-        : {}),
+      ...(hasBody ? { body: JSON.stringify(options.body) } : {}),
     }
   );
   const parsed = (await res
@@ -131,36 +155,30 @@ export async function reconcileWfpCustomDomainWorkerRoutes(options: {
       rollbackRoutes: () => Promise.resolve(),
     };
   }
-  const zoneId =
+  assertCustomDomainRouteTokenReady({
+    saasZoneId: options.saasZoneId,
+    cloudflareRouteToken: options.apiToken,
+    domains: [...attach, ...detach],
+  });
+  const zoneId = (
     options.saasZoneId?.trim() ||
     process.env.CLOUDFLARE_SAAS_ZONE_ID?.trim() ||
-    '';
-  if (!ZONE_ID_RE.test(zoneId)) {
-    throw new Error('WFP_CUSTOM_DOMAIN_SAAS_ZONE_REQUIRED');
-  }
-  const apiToken = options.apiToken?.trim() ?? '';
-  if (!apiToken) {
-    throw new Error('MISSING_CF_WFP_PROD_TOKEN');
-  }
+    ''
+  ).trim();
+  const apiToken = (options.apiToken ?? '').trim();
   const fetchFn = options.fetchImpl ?? fetch;
   const script = options.dispatchScriptName ?? BACI_DISPATCH_WORKER_SCRIPT;
   const basePath = `/zones/${zoneId}/workers/routes`;
-  const existingList = await callCfZoneRoutesApi<CfWorkerRouteEntry[]>({
-    fetchFn,
-    apiToken,
-    method: 'GET',
-    path: basePath,
-  });
+  const callRoutes = <T>(
+    method: 'GET' | 'POST' | 'DELETE',
+    path: string,
+    body?: unknown
+  ) => callCfZoneRoutesApi<T>({ fetchFn, apiToken, method, path, body });
+  const existingList = await callRoutes<CfWorkerRouteEntry[]>('GET', basePath);
   const byPattern = new Map<string, CfWorkerRouteEntry>();
-  if (Array.isArray(existingList)) {
-    for (const entry of existingList) {
-      if (
-        entry &&
-        typeof entry.id === 'string' &&
-        typeof entry.pattern === 'string'
-      ) {
-        byPattern.set(entry.pattern.trim().toLowerCase(), entry);
-      }
+  for (const entry of Array.isArray(existingList) ? existingList : []) {
+    if (typeof entry?.id === 'string' && typeof entry?.pattern === 'string') {
+      byPattern.set(entry.pattern.trim().toLowerCase(), entry);
     }
   }
 
@@ -173,22 +191,17 @@ export async function reconcileWfpCustomDomainWorkerRoutes(options: {
       const pattern = `${dom}/*`;
       const existing = byPattern.get(pattern);
       if (!existing) {
-        const created = await callCfZoneRoutesApi<{ id?: string }>({
-          fetchFn,
-          apiToken,
-          method: 'POST',
-          path: basePath,
-          body: { pattern, script },
+        const created = await callRoutes<{ id?: string }>('POST', basePath, {
+          pattern,
+          script,
         });
         const createdId = typeof created?.id === 'string' ? created.id : '';
         if (createdId) {
           undoSteps.push(async () => {
-            await callCfZoneRoutesApi({
-              fetchFn,
-              apiToken,
-              method: 'DELETE',
-              path: `${basePath}/${encodeURIComponent(createdId)}`,
-            });
+            await callRoutes(
+              'DELETE',
+              `${basePath}/${encodeURIComponent(createdId)}`
+            );
           });
         }
       } else if (existing.script !== script) {
@@ -201,20 +214,12 @@ export async function reconcileWfpCustomDomainWorkerRoutes(options: {
       const pattern = `${dom}/*`;
       const existing = byPattern.get(pattern);
       if (existing && existing.script === script) {
-        await callCfZoneRoutesApi({
-          fetchFn,
-          apiToken,
-          method: 'DELETE',
-          path: `${basePath}/${encodeURIComponent(existing.id)}`,
-        });
+        await callRoutes(
+          'DELETE',
+          `${basePath}/${encodeURIComponent(existing.id)}`
+        );
         undoSteps.push(async () => {
-          await callCfZoneRoutesApi({
-            fetchFn,
-            apiToken,
-            method: 'POST',
-            path: basePath,
-            body: { pattern, script },
-          });
+          await callRoutes('POST', basePath, { pattern, script });
         });
         detachedPatterns.push(pattern);
       }

@@ -103,18 +103,16 @@ export default {
         });
         if (!stagedPreview)
           throw new Error('PREVIEW_CATALOG_SNAPSHOT_UNAVAILABLE');
-        return jsonResponse(
-          method,
-          isPageOutOfRange
-            ? buildOutOfRangeSearchEnvelope(trustedMerchantId, 1, 1)
-            : sanitizePublicCatalogEnvelope(
-                stagedPreview,
-                envelopeKind,
-                sanitizeOpts
-              ),
-          200,
-          { 'x-baci-edge-cache': 'PREVIEW-R2' }
-        );
+        const body = isPageOutOfRange
+          ? buildOutOfRangeSearchEnvelope(trustedMerchantId, 1, 1)
+          : sanitizePublicCatalogEnvelope(
+              stagedPreview,
+              envelopeKind,
+              sanitizeOpts
+            );
+        return jsonResponse(method, body, 200, {
+          'x-baci-edge-cache': 'PREVIEW-R2',
+        });
       }
 
       const rpc = (fn: string, args: Record<string, unknown>) =>
@@ -129,10 +127,19 @@ export default {
         p_merchant_id: trustedMerchantId,
         p_product_ids: [],
       })) as { generation?: unknown; availabilityGeneration?: unknown } | null;
-      const numOr = (v: unknown, fb: number) =>
-        typeof v === 'number' ? v : fb;
-      const structureGen = numOr(genRaw?.generation, 1);
-      const liveAvailGen = numOr(genRaw?.availabilityGeneration, 1);
+      const isFiniteNum = (v: unknown): v is number =>
+        typeof v === 'number' && Number.isFinite(v);
+      const numOr = (v: unknown, fb: number) => (isFiniteNum(v) ? v : fb);
+      if (
+        !genRaw ||
+        typeof genRaw !== 'object' ||
+        Array.isArray(genRaw) ||
+        !isFiniteNum(genRaw.generation) ||
+        !isFiniteNum(genRaw.availabilityGeneration)
+      )
+        throw new Error('INVALID_AVAILABILITY_ENVELOPE');
+      const { generation: structureGen, availabilityGeneration: liveAvailGen } =
+        genRaw;
       if (structureGen <= 0 || liveAvailGen <= 0) {
         return jsonResponse(
           method,
@@ -142,15 +149,12 @@ export default {
         );
       }
       if (isPageOutOfRange) {
-        return jsonResponse(
-          method,
-          buildOutOfRangeSearchEnvelope(
-            trustedMerchantId,
-            structureGen,
-            liveAvailGen
-          ),
-          200
+        const outEnv = buildOutOfRangeSearchEnvelope(
+          trustedMerchantId,
+          structureGen,
+          liveAvailGen
         );
+        return jsonResponse(method, outEnv, 200);
       }
       const cache = caches.default;
       const makeCacheKey = (gen: number) =>
@@ -174,19 +178,18 @@ export default {
             envelopeKind,
             sanitizeOpts
           );
-          const hasPreferredVariant = cachedEnvelopeSatisfiesPreferredVariant(
+          const hasPref = cachedEnvelopeSatisfiesPreferredVariant(
             cachedEnvelope,
             sanitizeOpts
           );
-          const cachedAvailGen = numOr(
-            cachedEnvelope.availabilityGeneration,
-            0
-          );
-          if (hasPreferredVariant && cachedAvailGen === liveAvailGen)
+          if (
+            hasPref &&
+            numOr(cachedEnvelope.availabilityGeneration, 0) === liveAvailGen
+          )
             return jsonResponse(method, cachedEnvelope, 200, {
               'x-baci-edge-cache': 'HIT',
             });
-          const productIds = hasPreferredVariant
+          const productIds = hasPref
             ? extractEnvelopeProductIds(cachedEnvelope)
             : [];
           if (productIds.length > 0) {
@@ -201,10 +204,7 @@ export default {
               cachedEnvelope.generation,
               structureGen
             );
-            const overlayStructGen = numOr(
-              overlayRaw?.generation,
-              cachedStructGen
-            );
+            const overlayStructGen = numOr(overlayRaw?.generation, -1);
             const overlayAvailGen = numOr(
               overlayRaw?.availabilityGeneration,
               -1

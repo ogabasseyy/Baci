@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { invalidateEdgeStorefrontRoutingCacheForSlug } from '@/lib/proxy/edge-storefront-routing';
 import {
+  assertCustomDomainRouteTokenReady,
   detachRetiredCustomDomainRoutes,
   type WfpLifecycleBrokerDeps,
   type WfpTenantDescriptorPayload,
@@ -182,6 +183,18 @@ export async function executeBrokerUnpublish(
         ...pendingRouteDetach.domains,
       ])
     );
+    if (
+      deps.saasZoneId?.trim() ||
+      process.env.CLOUDFLARE_SAAS_ZONE_ID?.trim()
+    ) {
+      assertCustomDomainRouteTokenReady({
+        saasZoneId: deps.saasZoneId,
+        cloudflareRouteToken: deps.cloudflareRouteToken,
+        prodToken: deps.prodToken,
+        previewToken: deps.previewToken,
+        domains: domainsToRetire,
+      });
+    }
     const previewContentTypes = new Map<string, string>();
     const previewKeysToRetire = await buildPreviewKeysToRetire(
       input.merchantId,
@@ -259,7 +272,7 @@ export async function executeBrokerUnpublish(
       detachFn: () =>
         detachRetiredCustomDomainRoutes({
           saasZoneId: deps.saasZoneId,
-          apiToken: deps.cloudflareRouteToken ?? deps.prodToken,
+          apiToken: deps.cloudflareRouteToken,
           fetchImpl: deps.fetchImpl,
           domainsToRetire,
         }),

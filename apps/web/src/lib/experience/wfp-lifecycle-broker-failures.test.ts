@@ -218,6 +218,8 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
     const failRoutingMap = new Map<string, { b: Uint8Array; etag: string }>();
     const failingRoutingBroker = createWfpExperienceBroker({
       accountId: ACCOUNT_ID,
+      saasZoneId: 'f'.repeat(32),
+      cloudflareRouteToken: 'saas-route-placeholder',
       previewToken: 'preview-ns-placeholder',
       prodToken: 'prod-ns-placeholder',
       fetchImpl: (async () =>
@@ -588,6 +590,7 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
     const routeDetachBroker = createWfpExperienceBroker({
       accountId: ACCOUNT_ID,
       saasZoneId,
+      cloudflareRouteToken: 'saas-route-placeholder',
       previewToken: 'preview-ns-placeholder',
       prodToken: 'prod-ns-placeholder',
       fetchImpl: (async (url, init) => {

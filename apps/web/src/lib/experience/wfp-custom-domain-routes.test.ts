@@ -1,6 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
-import { reconcileWfpCustomDomainWorkerRoutes } from './wfp-custom-domain-routes';
+import {
+  assertCustomDomainRouteTokenReady,
+  reconcileWfpCustomDomainWorkerRoutes,
+} from './wfp-custom-domain-routes';
 
 const ZONE_ID = 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4';
 
@@ -13,6 +16,21 @@ describe('reconcileWfpCustomDomainWorkerRoutes', () => {
         attachDomains: ['orbit.example'],
       })
     ).rejects.toThrow('WFP_CUSTOM_DOMAIN_SAAS_ZONE_REQUIRED');
+    await expect(
+      reconcileWfpCustomDomainWorkerRoutes({
+        saasZoneId: ZONE_ID,
+        apiToken: '',
+        attachDomains: ['orbit.example'],
+      })
+    ).rejects.toThrow('MISSING_CLOUDFLARE_SAAS_ROUTE_TOKEN');
+    expect(() =>
+      assertCustomDomainRouteTokenReady({
+        saasZoneId: ZONE_ID,
+        cloudflareRouteToken: 'shared-tok',
+        prodToken: 'shared-tok',
+        domains: ['orbit.example'],
+      })
+    ).toThrow('WFP_TOKEN_REUSE_FORBIDDEN');
 
     const routes = new Map<
       string,

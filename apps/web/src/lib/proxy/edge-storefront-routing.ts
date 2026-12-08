@@ -174,12 +174,15 @@ export async function getEdgeStorefrontRoutingForSlug(
             : null;
         if (!routingFlagEnabled) {
           return cacheIfCurrent(
-            edgeSwitchedAt
+            edgeSwitchedAt || killSwitchExplicit
               ? {
                   edgeEnabled: false,
                   customDomain,
                   edgeSwitchedAt,
                   ...(customDomain === null ? { rpcBypassed: true } : {}),
+                  ...(killSwitchExplicit
+                    ? { forceTemporaryRedirect: true }
+                    : {}),
                 }
               : bypassState,
             EDGE_ROUTING_CACHE_TTL_MS

@@ -153,7 +153,30 @@ describe('tenant-routing', () => {
       })
     ).toBeNull();
 
-    // Preview descriptor missing explicit boolean requirePublishedState fails closed
+    // Preview descriptor missing explicit boolean requirePublishedState or missing previewExpiresAt fails closed
+    expect(
+      validateTenantEdgeDescriptor({
+        merchantId,
+        merchantSlug: 'orbit-gadgets',
+        scriptName: sfV1,
+        buildDigest: digestA,
+        requirePublishedState: false,
+      })
+    ).toBeNull();
+    expect(
+      await verifyDescriptorMatchesHost(
+        {
+          ...(valid as NonNullable<typeof valid>),
+          requirePublishedState: false,
+        },
+        {
+          hostKind: 'preview',
+          slug: 'orbit-gadgets',
+          previewBuildPrefix: 'a'.repeat(12),
+          previewHostLabel: `orbit-gadgets--${'a'.repeat(12)}`,
+        }
+      )
+    ).toBeNull();
     const previewWithoutPosture = validateTenantEdgeDescriptor({
       merchantId,
       merchantSlug: 'orbit-gadgets',

@@ -75,6 +75,14 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         previewExpiresAt,
         requirePublishedState: true,
       },
+      [`routing/previews/hosts/no-expiry--${previewPrefix}.json`]: {
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'no-expiry',
+        scriptName: orbitScript,
+        buildDigest: DIGEST,
+        claimedRoutes: ['/'],
+        requirePublishedState: false,
+      },
       'routing/slugs/cross-tenant-script.json': {
         merchantId: MERCHANT_ID,
         merchantSlug: 'cross-tenant-script',
@@ -755,6 +763,12 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         cookie: '__Host-csrf-token=csrf123',
         originHeader: 'https://orbit-gadgets.usebaci.com',
       });
+
+      // Preview descriptor missing previewExpiresAt fails closed with 404 at dispatch
+      const missingExpiryPreviewRes = await mf.dispatchFetch(
+        `https://no-expiry--${previewPrefix}.baci-preview.com/`
+      );
+      expect(missingExpiryPreviewRes.status).toBe(404);
     } finally {
       await mf.dispose();
     }

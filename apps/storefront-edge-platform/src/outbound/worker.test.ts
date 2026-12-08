@@ -42,6 +42,7 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
   it('blocks external SSRF egress, pins p_merchant_id to env.merchantId, and runs Strategy B MISS -> HIT -> OVERLAY', async () => {
     let availabilityGen = 1;
     let inStockState = true;
+    let malformedAvailabilityOverride: { value: unknown } | null = null;
     const rpcCalls: Array<{ rpc: string; body: Record<string, unknown> }> = [];
 
     const mockSupabase = createServer(async (req, res) => {
@@ -55,6 +56,11 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
       rpcCalls.push({ rpc, body });
 
       if (rpc === 'get_edge_storefront_availability') {
+        if (malformedAvailabilityOverride) {
+          res.writeHead(200, { 'content-type': 'application/json' });
+          res.end(JSON.stringify(malformedAvailabilityOverride.value));
+          return;
+        }
         const ids = Array.isArray(body.p_product_ids) ? body.p_product_ids : [];
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
@@ -335,6 +341,19 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
       expect(
         ((await unpubRes.json()) as { products: unknown[] }).products
       ).toEqual([]);
+
+      // 8. Malformed availability RPC envelopes ({} or null) fail closed with 502 instead of defaulting to generation 1
+      for (const badPayload of [{}, null]) {
+        malformedAvailabilityOverride = { value: badPayload };
+        const beforeCount = rpcCalls.length;
+        const badRes = await mf.dispatchFetch(
+          'https://catalog.baci.internal/v1/search?q=orbit'
+        );
+        expect(badRes.status).toBe(502);
+        expect(rpcCalls.slice(beforeCount).map((c) => c.rpc)).toEqual([
+          'get_edge_storefront_availability',
+        ]);
+      }
     } finally {
       if (mf) await mf.dispose();
       await new Promise<void>((resolve) => mockSupabase.close(() => resolve()));

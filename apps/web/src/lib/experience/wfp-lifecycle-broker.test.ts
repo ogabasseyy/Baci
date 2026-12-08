@@ -167,6 +167,7 @@ describe('createWfpExperienceBroker', () => {
     const broker = createWfpExperienceBroker({
       accountId: ACCOUNT_ID,
       saasZoneId: 'f'.repeat(32),
+      cloudflareRouteToken: 'saas-route-placeholder',
       previewToken: 'preview-ns-placeholder',
       prodToken: 'prod-ns-placeholder',
       fetchImpl: mockFetch as typeof fetch,
@@ -393,5 +394,38 @@ describe('createWfpExperienceBroker', () => {
       false
     );
     expect(Array.from(liveZoneRoutes.values())).toEqual([]);
+
+    // Custom-domain promotion without a dedicated CLOUDFLARE_SAAS_ROUTE_TOKEN fails fast before any WfP script upload
+    const noRouteTokenCalls: string[] = [];
+    const brokerMissingRouteToken = createWfpExperienceBroker({
+      accountId: ACCOUNT_ID,
+      saasZoneId: 'f'.repeat(32),
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      fetchImpl: (async (url) => {
+        noRouteTokenCalls.push(String(url));
+        return Response.json({ success: true, result: {} });
+      }) as typeof fetch,
+      putR2Object: async (key, bytes) => {
+        r2Objects.set(key, new TextDecoder().decode(bytes));
+      },
+      putR2ObjectIfMatch: async () => true,
+      getR2Object: async () => null,
+      getR2ObjectEtag: () => null,
+      deleteR2Object: async () => undefined,
+    });
+    await expect(
+      brokerMissingRouteToken.promoteConfirmedRelease({
+        action: 'publish',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        customDomain: 'orbit-next.example',
+        release,
+        claimedRoutes: ['/', '/collections/:category', '/products/:slug'],
+        supabase: mockSupabase,
+      })
+    ).rejects.toThrow('MISSING_CLOUDFLARE_SAAS_ROUTE_TOKEN');
+    expect(noRouteTokenCalls).toEqual([]);
   });
 });

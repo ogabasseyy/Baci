@@ -182,6 +182,12 @@ export function validateTenantEdgeDescriptor(
   ) {
     return null;
   }
+  if (
+    typeof rec.requirePublishedState === 'boolean' &&
+    previewExpiry.ms === null
+  ) {
+    return null;
+  }
 
   return {
     merchantId,
@@ -253,7 +259,8 @@ export async function verifyDescriptorMatchesHost(
       return null;
     }
     if (
-      typeof desc.previewExpiresAtMs === 'number' &&
+      typeof desc.previewExpiresAtMs !== 'number' ||
+      !Number.isFinite(desc.previewExpiresAtMs) ||
       Date.now() > desc.previewExpiresAtMs
     ) {
       return null;

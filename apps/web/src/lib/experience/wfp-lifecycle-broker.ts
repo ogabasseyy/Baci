@@ -1,6 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { VerifiedWorkerRelease } from './verify-worker-release';
-import { syncPromotedCustomDomainRoutes } from './wfp-custom-domain-routes';
+import {
+  assertCustomDomainRouteTokenReady,
+  syncPromotedCustomDomainRoutes,
+} from './wfp-custom-domain-routes';
 import {
   deployStorefrontWorkerToWfp,
   type WfpDeployRequest,
@@ -115,6 +118,18 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
             getR2Object: deps.getR2Object,
             supabase: input.supabase,
           });
+          assertCustomDomainRouteTokenReady({
+            saasZoneId: deps.saasZoneId,
+            cloudflareRouteToken: deps.cloudflareRouteToken,
+            prodToken: deps.prodToken,
+            previewToken: deps.previewToken,
+            domains: [
+              ...ctx.effectiveDomains,
+              ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
+              ...ctx.previousR2Domains,
+              ...ctx.pendingSupersededDomains,
+            ],
+          });
           const switchedAtToPersist =
             ctx.effectiveSwitchedAt ?? new Date().toISOString();
           const snapshot = await preparePromotionRollbackSnapshot({
@@ -213,7 +228,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
               rollbackCustomDomainRoutes = await syncPromotedCustomDomainRoutes(
                 {
                   saasZoneId: deps.saasZoneId,
-                  apiToken: deps.cloudflareRouteToken ?? deps.prodToken,
+                  apiToken: deps.cloudflareRouteToken,
                   fetchImpl: deps.fetchImpl,
                   effectiveDomains: ctx.effectiveDomains,
                   previousR2Domain: ctx.previousR2Domain,

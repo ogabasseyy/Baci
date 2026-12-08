@@ -283,6 +283,46 @@ describe('edge-storefront-routing', () => {
       expect(res?.status).toBe(307);
       expect(res?.headers.get('cache-control')).toBe('private, no-store');
     }
+
+    // Explicit kill switch (STOREFRONT_EDGE_ROUTING_ENABLED='false') propagates forceTemporaryRedirect=true
+    // even for a merchant row with custom_domain and no persisted edge_switched_at, preventing cached 301s
+    resetEdgeStorefrontRoutingCacheForTests();
+    process.env.STOREFRONT_EDGE_ROUTING_ENABLED = 'false';
+    rpc.mockResolvedValueOnce({
+      data: [
+        {
+          edge_enabled: false,
+          custom_domain: 'never-switched.example',
+          edge_switched_at: null,
+        },
+      ],
+      error: null,
+    });
+    const killSwitchNeverSwitched =
+      await getEdgeStorefrontRoutingForSlug('orbit');
+    expect(killSwitchNeverSwitched).toEqual({
+      edgeEnabled: false,
+      customDomain: 'never-switched.example',
+      edgeSwitchedAt: null,
+      forceTemporaryRedirect: true,
+    });
+    const killSwitchRes = buildReversibleEdgeStorefrontRedirect({
+      request: new NextRequest('https://orbit.usebaci.com/products/pro'),
+      subdomain: 'orbit',
+      pathname: '/products/pro',
+      customDomain: killSwitchNeverSwitched.customDomain,
+      edgeEnabled: killSwitchNeverSwitched.edgeEnabled,
+      edgeSwitchedAt: killSwitchNeverSwitched.edgeSwitchedAt,
+      forceTemporaryRedirect: killSwitchNeverSwitched.forceTemporaryRedirect,
+      isMachineOrSitemapPath: false,
+    });
+    expect(killSwitchRes?.status).toBe(307);
+    expect(killSwitchRes?.headers.get('cache-control')).toBe(
+      'private, no-store'
+    );
+    expect(killSwitchRes?.headers.get('location')).toBe(
+      'https://never-switched.example/products/pro'
+    );
   });
 
   it('short-caches transient RPC failure (5s) and fails open on <slug>.usebaci.com even when a separate stale customDomain is passed', async () => {

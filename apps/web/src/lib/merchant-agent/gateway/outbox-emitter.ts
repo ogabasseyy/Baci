@@ -41,6 +41,7 @@ export async function emitMerchantAgentOutboxEvent(
       event_type: e.eventType,
       event_version: e.eventVersion,
       merchant_id: ctx.merchantId,
+      payload: e.payload,
       surface: e.surface,
     },
   });

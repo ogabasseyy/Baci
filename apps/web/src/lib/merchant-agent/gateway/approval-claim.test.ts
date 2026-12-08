@@ -38,13 +38,27 @@ describe('approval-claim', () => {
     );
   });
 
-  it('claims a pending approval with server proof and rejects version mismatch or forged IDs', async () => {
+  it('claims a pending approval with sealed args and rejects version/args mismatch or forged IDs', async () => {
     const cap = getCapabilityDescriptor('proposePaymentReminder');
     if (!cap) throw new Error('missing cap');
 
     const rpc = vi
       .fn()
-      .mockResolvedValueOnce({ data: { claimed: true }, error: null })
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-1',
+          capability_version: 1,
+          args_json: { orderId: 'ord-1' },
+          args_hash: 'hash-abc',
+          expected_state_json: { status: 'unpaid' },
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: { claimed: false, reason: 'args_mismatch' },
+        error: null,
+      })
       .mockResolvedValueOnce({
         data: { claimed: false, reason: 'version_mismatch' },
         error: null,
@@ -54,20 +68,32 @@ describe('approval-claim', () => {
         error: null,
       });
 
-    expect(await claimGatewayApproval(makeCtx(rpc), 'ap-1', cap)).toEqual({
+    expect(
+      await claimGatewayApproval(makeCtx(rpc), 'ap-1', cap, 'hash-abc')
+    ).toEqual({
       claimed: true,
+      approval: {
+        approvalId: 'ap-1',
+        capabilityVersion: 1,
+        args: { orderId: 'ord-1' },
+        argsHash: 'hash-abc',
+        expectedState: { status: 'unpaid' },
+      },
     });
     expect(rpc).toHaveBeenCalledWith(
       'claim_merchant_agent_approval_for_gateway',
       expect.objectContaining({
         p_approval_id: 'ap-1',
-        p_capability_id: 'proposePaymentReminder',
-        p_expected_version: 1,
+        p_expected_args_hash: 'hash-abc',
         p_server_proof: expect.objectContaining({
           action: 'gateway_claim_approval',
         }),
       })
     );
+
+    expect(
+      await claimGatewayApproval(makeCtx(rpc), 'ap-bad-args', cap, 'wrong-hash')
+    ).toMatchObject({ claimed: false, code: 'APPROVAL_ARGS_MISMATCH' });
 
     expect(await claimGatewayApproval(makeCtx(rpc), 'ap-2', cap)).toMatchObject(
       { claimed: false, code: 'CAPABILITY_VERSION_MISMATCH' }

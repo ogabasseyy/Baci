@@ -301,4 +301,63 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       outboxError: 'outbox down',
     });
   });
+
+  it('reconciles BYOK zero-debit reservations at 0 micros, redacts external_mcp PII, and withholds approval consumption on outbox failure', async () => {
+    const rpcByok = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-byok',
+          capability_version: 1,
+          args_json: { orderId: 'ord-byok' },
+          args_hash: 'h-byok',
+          expected_state_json: {},
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          allowed: true,
+          reservation_id: 'res-byok',
+          billing_policy: 'merchant_funded',
+          reserved_micros: 0,
+          remaining_micros: 5_000_000,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { reconciled: true }, error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: 'outbox err' } });
+
+    const res = await executeCapability(makeCtx(rpcByok), {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'external_mcp',
+      scopedOAuthVerified: true,
+      byokVerified: true,
+      approvalId: 'ap-byok',
+      approvedCapabilityVersion: 1,
+      expectedArgsHash: 'h-byok',
+      resolveActualCostMicros: () => 1_000,
+      outboxEvent: REMINDER_OUTBOX,
+      execute: async (_desc, execCtx) => {
+        expect(execCtx.claimedApproval?.args).toEqual({ orderId: 'ord-byok' });
+        return { approvalId: 'ap-byok', customerEmail: 'ada@example.com' };
+      },
+    });
+
+    expect(res).toMatchObject({
+      ok: true,
+      spendReconciled: true,
+      outboxEmitted: false,
+      data: { approvalId: 'ap-byok', customerEmail: '[REDACTED]' },
+    });
+    // BYOK reservation had reserved_micros = 0, so reconcile clamps to 0.
+    expect(rpcByok).toHaveBeenNthCalledWith(
+      3,
+      'reconcile_merchant_agent_spend',
+      expect.objectContaining({ p_actual_micros: 0 })
+    );
+    // Outbox failed, so finalize_merchant_agent_approval_for_gateway('consumed') was NOT called.
+    expect(rpcByok).toHaveBeenCalledTimes(4);
+  });
 });

@@ -117,6 +117,7 @@ describe('spend-gate', () => {
       allowed: true,
       reservationId: 'res-1',
       billingPolicy: 'baci_funded',
+      reservedMicros: 5_000,
       remainingBudgetMicros: 4_995_000,
     });
 

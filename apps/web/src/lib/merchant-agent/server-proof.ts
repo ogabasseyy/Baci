@@ -14,6 +14,7 @@ export type MerchantAgentProofAction =
   | 'create_order'
   | 'create_product'
   | 'gateway_reserve_spend'
+  | 'gateway_reconcile_spend'
   | 'gateway_emit_outbox'
   | 'gateway_claim_approval'
   | 'gateway_finalize_approval';

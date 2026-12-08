@@ -217,29 +217,28 @@ BEGIN
     RAISE EXCEPTION 'insufficient_privilege' USING ERRCODE = '42501';
   END IF;
 
-  -- Server proof required whenever caller claims verified BYOK to prevent spoofing.
-  IF p_byok_verified IS TRUE THEN
-    v_proof_hash := private.sha256_hex(
-      private.canonical_jsonb(
-        pg_catalog.jsonb_build_object(
-          'byok_verified', true,
-          'capability_id', p_capability_id,
-          'checkpoint', p_checkpoint,
-          'estimated_micros', p_estimated_micros,
-          'idempotency_key', p_idempotency_key,
-          'merchant_id', p_merchant_id
-        )
+  -- Unconditional HMAC server proof prevents direct authenticated PostgREST
+  -- callers from exhausting merchant budgets or poisoning idempotency keys.
+  v_proof_hash := private.sha256_hex(
+    private.canonical_jsonb(
+      pg_catalog.jsonb_build_object(
+        'byok_verified', COALESCE(p_byok_verified, false),
+        'capability_id', p_capability_id,
+        'checkpoint', p_checkpoint,
+        'estimated_micros', p_estimated_micros,
+        'idempotency_key', p_idempotency_key,
+        'merchant_id', p_merchant_id
       )
-    );
-    IF NOT private.verify_merchant_agent_server_proof(
-      p_server_proof,
-      'gateway_reserve_spend',
-      p_merchant_id,
-      v_actor,
-      v_proof_hash
-    ) THEN
-      RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
-    END IF;
+    )
+  );
+  IF NOT private.verify_merchant_agent_server_proof(
+    p_server_proof,
+    'gateway_reserve_spend',
+    p_merchant_id,
+    v_actor,
+    v_proof_hash
+  ) THEN
+    RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
   END IF;
 
   INSERT INTO private.merchant_agent_spend_policies (merchant_id)
@@ -387,6 +386,7 @@ BEGIN
     'allowed', true,
     'reservation_id', v_new_id,
     'billing_policy', v_policy.billing_policy,
+    'reserved_micros', v_debit_micros,
     'remaining_micros', v_remaining
   );
 END;
@@ -397,12 +397,13 @@ REVOKE ALL ON FUNCTION public.reserve_merchant_agent_spend(uuid, text, text, big
 GRANT EXECUTE ON FUNCTION public.reserve_merchant_agent_spend(uuid, text, text, bigint, text, boolean, jsonb)
   TO authenticated;
 
--- 6. RPC: Reconcile or Release Spend Reservation (server-capped to reserved_micros)
+-- 6. RPC: Reconcile or Release Spend Reservation (server-proof-gated + server-capped)
 CREATE OR REPLACE FUNCTION public.reconcile_merchant_agent_spend(
   p_merchant_id uuid,
   p_reservation_id uuid,
   p_actual_micros bigint DEFAULT 0,
-  p_release boolean DEFAULT false
+  p_release boolean DEFAULT false,
+  p_server_proof jsonb DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
@@ -411,6 +412,7 @@ AS $$
 DECLARE
   v_actor uuid := (SELECT auth.uid());
   v_res private.merchant_agent_spend_reservations%ROWTYPE;
+  v_proof_hash text;
 BEGIN
   IF v_actor IS NULL THEN
     RAISE EXCEPTION 'not_authenticated' USING ERRCODE = '28000';
@@ -420,6 +422,26 @@ BEGIN
   END IF;
   IF p_actual_micros < 0 THEN
     RAISE EXCEPTION 'invalid_actual_micros' USING ERRCODE = '22023';
+  END IF;
+
+  v_proof_hash := private.sha256_hex(
+    private.canonical_jsonb(
+      pg_catalog.jsonb_build_object(
+        'actual_micros', p_actual_micros,
+        'merchant_id', p_merchant_id,
+        'release', COALESCE(p_release, false),
+        'reservation_id', p_reservation_id
+      )
+    )
+  );
+  IF NOT private.verify_merchant_agent_server_proof(
+    p_server_proof,
+    'gateway_reconcile_spend',
+    p_merchant_id,
+    v_actor,
+    v_proof_hash
+  ) THEN
+    RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
   END IF;
 
   SELECT *
@@ -457,10 +479,10 @@ BEGIN
   RETURN pg_catalog.jsonb_build_object('reconciled', true);
 END;
 $$;
-ALTER FUNCTION public.reconcile_merchant_agent_spend(uuid, uuid, bigint, boolean) OWNER TO postgres;
-REVOKE ALL ON FUNCTION public.reconcile_merchant_agent_spend(uuid, uuid, bigint, boolean)
+ALTER FUNCTION public.reconcile_merchant_agent_spend(uuid, uuid, bigint, boolean, jsonb) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.reconcile_merchant_agent_spend(uuid, uuid, bigint, boolean, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.reconcile_merchant_agent_spend(uuid, uuid, bigint, boolean)
+GRANT EXECUTE ON FUNCTION public.reconcile_merchant_agent_spend(uuid, uuid, bigint, boolean, jsonb)
   TO authenticated;
 
 -- 7. RPC: Emit Domain Outbox Event (server-proof-gated + capability/event allowlisted)
@@ -510,6 +532,7 @@ BEGIN
         'event_type', p_event_type,
         'event_version', GREATEST(COALESCE(p_event_version, 1), 1),
         'merchant_id', p_merchant_id,
+        'payload', COALESCE(p_payload, '{}'::jsonb),
         'surface', p_surface
       )
     )
@@ -570,12 +593,13 @@ REVOKE ALL ON FUNCTION public.emit_merchant_agent_outbox_event(uuid, uuid, text,
 GRANT EXECUTE ON FUNCTION public.emit_merchant_agent_outbox_event(uuid, uuid, text, integer, text, text, text, integer, text, jsonb, jsonb)
   TO authenticated;
 
--- 8. RPC: Atomic approval claim (`pending` -> `executing`) bound to actor, capability, and version
+-- 8. RPC: Atomic approval claim (`pending` -> `executing`) bound to actor, capability, version, and args_hash
 CREATE OR REPLACE FUNCTION public.claim_merchant_agent_approval_for_gateway(
   p_merchant_id uuid,
   p_approval_id uuid,
   p_capability_id text,
   p_expected_version integer,
+  p_expected_args_hash text DEFAULT NULL,
   p_server_proof jsonb DEFAULT NULL
 ) RETURNS jsonb
 LANGUAGE plpgsql
@@ -603,6 +627,7 @@ BEGIN
       pg_catalog.jsonb_build_object(
         'approval_id', p_approval_id,
         'capability_id', p_capability_id,
+        'expected_args_hash', p_expected_args_hash,
         'expected_version', p_expected_version,
         'merchant_id', p_merchant_id
       )
@@ -642,6 +667,10 @@ BEGIN
       'bound_version', v_row.capability_version
     );
   END IF;
+  IF p_expected_args_hash IS NOT NULL
+     AND v_row.args_hash IS DISTINCT FROM p_expected_args_hash THEN
+    RETURN pg_catalog.jsonb_build_object('claimed', false, 'reason', 'args_mismatch');
+  END IF;
   IF v_row.status <> 'pending' THEN
     RETURN pg_catalog.jsonb_build_object('claimed', false, 'reason', 'invalid_status');
   END IF;
@@ -659,14 +688,17 @@ BEGIN
   RETURN pg_catalog.jsonb_build_object(
     'claimed', true,
     'approval_id', v_row.id,
-    'capability_version', v_row.capability_version
+    'capability_version', v_row.capability_version,
+    'args_json', v_row.args_json,
+    'args_hash', v_row.args_hash,
+    'expected_state_json', v_row.expected_state_json
   );
 END;
 $$;
-ALTER FUNCTION public.claim_merchant_agent_approval_for_gateway(uuid, uuid, text, integer, jsonb) OWNER TO postgres;
-REVOKE ALL ON FUNCTION public.claim_merchant_agent_approval_for_gateway(uuid, uuid, text, integer, jsonb)
+ALTER FUNCTION public.claim_merchant_agent_approval_for_gateway(uuid, uuid, text, integer, text, jsonb) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.claim_merchant_agent_approval_for_gateway(uuid, uuid, text, integer, text, jsonb)
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.claim_merchant_agent_approval_for_gateway(uuid, uuid, text, integer, jsonb)
+GRANT EXECUTE ON FUNCTION public.claim_merchant_agent_approval_for_gateway(uuid, uuid, text, integer, text, jsonb)
   TO authenticated;
 
 -- 9. RPC: Finalize claimed approval (`executing` -> `consumed` | `failed`)

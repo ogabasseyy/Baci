@@ -2,24 +2,38 @@ import type { CapabilityDescriptor } from '@baci/shared/contracts';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import { signMerchantAgentServerProof } from '../server-proof';
 
+export interface ClaimedGatewayApproval {
+  approvalId: string;
+  capabilityVersion: number;
+  args: Record<string, unknown>;
+  argsHash: string;
+  expectedState: Record<string, unknown>;
+}
+
 export type ApprovalClaimResult =
-  | { claimed: true }
+  | { claimed: true; approval: ClaimedGatewayApproval }
   | {
       claimed: false;
-      code: 'APPROVAL_VERIFICATION_FAILED' | 'CAPABILITY_VERSION_MISMATCH';
+      code:
+        | 'APPROVAL_VERIFICATION_FAILED'
+        | 'CAPABILITY_VERSION_MISMATCH'
+        | 'APPROVAL_ARGS_MISMATCH';
       message: string;
     };
 
 /**
  * Atomically claims a pending approval row (`pending` -> `executing`) scoped to
- * `merchant_id` and `user_id` via server-proof-verified SQL RPC, preventing
- * concurrent or repeated execution of a single approval.
+ * `merchant_id` and `user_id` via server-proof-verified SQL RPC, binding to
+ * capability version and optional `expectedArgsHash`, and returning the sealed
+ * `args_json` and `expected_state_json` for execution.
  */
 export async function claimGatewayApproval(
   ctx: MerchantAgentAuthContext,
   approvalId: string,
-  capability: CapabilityDescriptor
+  capability: CapabilityDescriptor,
+  expectedArgsHash?: string
 ): Promise<ApprovalClaimResult> {
+  const normalizedExpectedHash = expectedArgsHash?.trim() || null;
   const serverProof = signMerchantAgentServerProof({
     action: 'gateway_claim_approval',
     merchantId: ctx.merchantId,
@@ -27,6 +41,7 @@ export async function claimGatewayApproval(
     payload: {
       approval_id: approvalId,
       capability_id: capability.id,
+      expected_args_hash: normalizedExpectedHash,
       expected_version: capability.version,
       merchant_id: ctx.merchantId,
     },
@@ -39,6 +54,7 @@ export async function claimGatewayApproval(
       p_approval_id: approvalId,
       p_capability_id: capability.id,
       p_expected_version: capability.version,
+      p_expected_args_hash: normalizedExpectedHash,
       p_server_proof: serverProof,
     }
   );
@@ -51,15 +67,40 @@ export async function claimGatewayApproval(
     };
   }
 
-  const row = (data ?? {}) as { claimed?: boolean; reason?: string };
+  const row = (data ?? {}) as {
+    claimed?: boolean;
+    reason?: string;
+    approval_id?: string;
+    capability_version?: number;
+    args_json?: Record<string, unknown>;
+    args_hash?: string;
+    expected_state_json?: Record<string, unknown>;
+  };
+
   if (row.claimed === true) {
-    return { claimed: true };
+    return {
+      claimed: true,
+      approval: {
+        approvalId: row.approval_id ?? approvalId,
+        capabilityVersion: row.capability_version ?? capability.version,
+        args: row.args_json ?? {},
+        argsHash: row.args_hash ?? '',
+        expectedState: row.expected_state_json ?? {},
+      },
+    };
   }
   if (row.reason === 'version_mismatch') {
     return {
       claimed: false,
       code: 'CAPABILITY_VERSION_MISMATCH',
       message: `Stored approval version does not match capability "${capability.id}" v${capability.version}.`,
+    };
+  }
+  if (row.reason === 'args_mismatch') {
+    return {
+      claimed: false,
+      code: 'APPROVAL_ARGS_MISMATCH',
+      message: `Execution arguments do not match sealed approval "${approvalId}".`,
     };
   }
   return {

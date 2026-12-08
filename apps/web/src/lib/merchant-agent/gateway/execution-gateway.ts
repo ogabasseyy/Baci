@@ -6,16 +6,23 @@ import type {
 import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
 import {
+  type ClaimedGatewayApproval,
   claimGatewayApproval,
   finalizeGatewayApproval,
 } from './approval-claim';
 import { getCapabilityDescriptor } from './capability-registry';
 import { emitMerchantAgentOutboxEvent } from './outbox-emitter';
+import { applyOutputExposurePolicy } from './output-policy-filter';
 import { evaluateCapabilityPolicy } from './policy-evaluator';
 import {
   reconcileMerchantAgentSpend,
   reserveMerchantAgentSpend,
 } from './spend-gate';
+
+export interface GatewayExecutionContext {
+  claimedApproval?: ClaimedGatewayApproval;
+  outputPolicy: DataExposurePolicy;
+}
 
 export interface GatewayExecutionRequest<TResult> {
   capabilityId: string;
@@ -26,12 +33,14 @@ export interface GatewayExecutionRequest<TResult> {
   /** Server-sealed approval ID atomically claimed (`pending` -> `executing`) before execution. */
   approvalId?: string | null;
   approvedCapabilityVersion?: number;
+  /** Optional expected SHA-256 args_hash bound to the claimed approval. */
+  expectedArgsHash?: string;
   /** Required whenever `descriptor.idempotency === 'client_key'`. */
   idempotencyKey?: string;
   /** True only when the server verified a healthy merchant BYOK key. */
   byokVerified?: boolean;
   onSideEffectStarted?: () => void;
-  /** Optional actual metered cost resolver (clamped to [0, descriptor.estimatedCostMicros]). */
+  /** Optional actual metered cost resolver (clamped to [0, reservedMicros]). */
   resolveActualCostMicros?: (result: TResult) => number;
   /** Required when `descriptor.emitsEvents.length > 0`; must declare a registered eventType. */
   outboxEvent?: {
@@ -40,7 +49,10 @@ export interface GatewayExecutionRequest<TResult> {
     resolveAggregateId: (result: TResult) => string;
     resolvePayload: (result: TResult) => Record<string, unknown>;
   };
-  execute: (descriptor: CapabilityDescriptor) => Promise<TResult>;
+  execute: (
+    descriptor: CapabilityDescriptor,
+    execCtx: GatewayExecutionContext
+  ) => Promise<TResult>;
 }
 
 export type GatewayExecutionResult<TResult> =
@@ -64,6 +76,7 @@ export type GatewayExecutionResult<TResult> =
         | 'SCOPED_OAUTH_REQUIRED'
         | 'APPROVAL_REQUIRED'
         | 'APPROVAL_VERIFICATION_FAILED'
+        | 'APPROVAL_ARGS_MISMATCH'
         | 'CAPABILITY_VERSION_REQUIRED'
         | 'CAPABILITY_VERSION_MISMATCH'
         | 'IDEMPOTENCY_KEY_REQUIRED'
@@ -82,8 +95,9 @@ export type GatewayExecutionResult<TResult> =
 /**
  * Universal Capability Execution Gateway.
  * Enforces per-surface permissions, step-up auth, mandatory client-key
- * idempotency, atomic DB approval claiming, Checkpoint 2 spend/BYOK controls,
- * metered cost reconciliation, and server-proof-gated post-commit outbox events.
+ * idempotency, atomic args-bound approval claiming, Checkpoint 2 spend/BYOK
+ * controls, metered cost reconciliation, post-commit outbox emission before
+ * approval consumption, and declared outputPolicy filtering.
  */
 export async function executeCapability<TResult>(
   ctx: MerchantAgentAuthContext,
@@ -146,24 +160,24 @@ export async function executeCapability<TResult>(
   }
 
   const claimedApprovalId = request.approvalId?.trim() || null;
+  let claimedApproval: ClaimedGatewayApproval | undefined;
   if (claimedApprovalId) {
     const claim = await claimGatewayApproval(
       ctx,
       claimedApprovalId,
-      descriptor
+      descriptor,
+      request.expectedArgsHash
     );
     if (!claim.claimed) {
-      return {
-        ok: false,
-        code: claim.code,
-        message: claim.message,
-      };
+      return { ok: false, code: claim.code, message: claim.message };
     }
+    claimedApproval = claim.approval;
   }
 
   const isMutatingOrProposal =
     descriptor.effect === 'propose' || descriptor.effect === 'execute';
   let reservationId = 'zero-cost';
+  let reservedMicros = 0;
   if (descriptor.estimatedCostMicros > 0 || isMutatingOrProposal) {
     const spend = await reserveMerchantAgentSpend(ctx, {
       checkpoint: 'capability',
@@ -177,13 +191,10 @@ export async function executeCapability<TResult>(
       if (claimedApprovalId) {
         await finalizeGatewayApproval(ctx, claimedApprovalId, 'failed');
       }
-      return {
-        ok: false,
-        code: spend.code,
-        message: spend.message,
-      };
+      return { ok: false, code: spend.code, message: spend.message };
     }
     reservationId = spend.reservationId;
+    reservedMicros = spend.reservedMicros;
   }
 
   if (isMutatingOrProposal) {
@@ -192,7 +203,10 @@ export async function executeCapability<TResult>(
 
   let data: TResult;
   try {
-    data = await request.execute(descriptor);
+    data = await request.execute(descriptor, {
+      claimedApproval,
+      outputPolicy: decision.policy.outputPolicy,
+    });
   } catch (err) {
     if (claimedApprovalId) {
       await finalizeGatewayApproval(ctx, claimedApprovalId, 'failed');
@@ -215,17 +229,13 @@ export async function executeCapability<TResult>(
     throw err;
   }
 
-  if (claimedApprovalId) {
-    await finalizeGatewayApproval(ctx, claimedApprovalId, 'consumed');
-  }
-
   let spendReconciled = true;
   if (reservationId !== 'zero-cost') {
     const rawActual = request.resolveActualCostMicros
       ? request.resolveActualCostMicros(data)
-      : descriptor.estimatedCostMicros;
+      : reservedMicros;
     const boundedActual = Math.min(
-      descriptor.estimatedCostMicros,
+      reservedMicros,
       Math.max(0, Math.trunc(Number.isFinite(rawActual) ? rawActual : 0))
     );
     spendReconciled = await reconcileMerchantAgentSpend(ctx, {
@@ -269,6 +279,13 @@ export async function executeCapability<TResult>(
     }
   }
 
+  // Only consume claimed approvals after durable outbox emission succeeds
+  // (when an outbox event is required), leaving failed outbox emissions in
+  // `executing` for reconciliation instead of silently losing events.
+  if (claimedApprovalId && (!request.outboxEvent || outboxEmitted)) {
+    await finalizeGatewayApproval(ctx, claimedApprovalId, 'consumed');
+  }
+
   return {
     ok: true,
     capabilityId: descriptor.id,
@@ -277,6 +294,6 @@ export async function executeCapability<TResult>(
     spendReconciled,
     outboxEmitted,
     ...(outboxError ? { outboxError } : {}),
-    data,
+    data: applyOutputExposurePolicy(data, decision.policy.outputPolicy),
   };
 }

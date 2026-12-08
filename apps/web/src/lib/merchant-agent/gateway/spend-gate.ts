@@ -20,6 +20,7 @@ export type SpendReservationResult =
       allowed: true;
       reservationId: string;
       billingPolicy: BillingPolicy;
+      reservedMicros: number;
       remainingBudgetMicros: number;
     }
   | {
@@ -131,21 +132,19 @@ export async function reserveMerchantAgentSpend(
 
   const estimatedMicros = Math.max(0, Math.trunc(input.estimatedCostMicros));
   const byokVerified = input.byokVerified === true;
-  const serverProof = byokVerified
-    ? signMerchantAgentServerProof({
-        action: 'gateway_reserve_spend',
-        merchantId: ctx.merchantId,
-        userId: ctx.userId,
-        payload: {
-          byok_verified: true,
-          capability_id: input.capabilityId ?? null,
-          checkpoint: input.checkpoint,
-          estimated_micros: estimatedMicros,
-          idempotency_key: input.idempotencyKey ?? null,
-          merchant_id: ctx.merchantId,
-        },
-      })
-    : null;
+  const serverProof = signMerchantAgentServerProof({
+    action: 'gateway_reserve_spend',
+    merchantId: ctx.merchantId,
+    userId: ctx.userId,
+    payload: {
+      byok_verified: byokVerified,
+      capability_id: input.capabilityId ?? null,
+      checkpoint: input.checkpoint,
+      estimated_micros: estimatedMicros,
+      idempotency_key: input.idempotencyKey ?? null,
+      merchant_id: ctx.merchantId,
+    },
+  });
 
   const { data, error } = await ctx.supabase.rpc(
     'reserve_merchant_agent_spend',
@@ -172,6 +171,7 @@ export async function reserveMerchantAgentSpend(
     allowed?: boolean;
     reservation_id?: string;
     billing_policy?: BillingPolicy;
+    reserved_micros?: number;
     remaining_micros?: number;
     reason?: string;
   };
@@ -181,6 +181,7 @@ export async function reserveMerchantAgentSpend(
       allowed: true,
       reservationId: row.reservation_id,
       billingPolicy: row.billing_policy ?? 'baci_funded',
+      reservedMicros: Number(row.reserved_micros ?? estimatedMicros),
       remainingBudgetMicros: Number(row.remaining_micros ?? 0),
     };
   }
@@ -230,13 +231,28 @@ export async function reconcileMerchantAgentSpend(
     return true;
   }
 
+  const actualMicros = Math.max(0, Math.trunc(input.actualCostMicros));
+  const release = input.release === true;
+  const serverProof = signMerchantAgentServerProof({
+    action: 'gateway_reconcile_spend',
+    merchantId: ctx.merchantId,
+    userId: ctx.userId,
+    payload: {
+      actual_micros: actualMicros,
+      merchant_id: ctx.merchantId,
+      release,
+      reservation_id: input.reservationId,
+    },
+  });
+
   const { data, error } = await ctx.supabase.rpc(
     'reconcile_merchant_agent_spend',
     {
       p_merchant_id: ctx.merchantId,
       p_reservation_id: input.reservationId,
-      p_actual_micros: Math.max(0, Math.trunc(input.actualCostMicros)),
-      p_release: input.release === true,
+      p_actual_micros: actualMicros,
+      p_release: release,
+      p_server_proof: serverProof,
     }
   );
 

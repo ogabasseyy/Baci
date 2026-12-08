@@ -55,7 +55,7 @@ export function generateCSP(
   const socialScripts =
     'https://connect.facebook.net https://analytics.tiktok.com https://sc-static.net https://tr.snapchat.com https://static.ads-twitter.com';
   const socialCollectors =
-    'https://www.facebook.com https://analytics.tiktok.com https://tr.snapchat.com https://tr6.snapchat.com https://analytics.twitter.com https://analytics.x.com https://t.co';
+    'https://www.facebook.com https://analytics.tiktok.com https://analytics-ipv6.tiktokw.us https://tr.snapchat.com https://tr6.snapchat.com https://analytics.twitter.com https://analytics.x.com https://t.co';
 
   const directives =
     routeType === 'admin' || routeType === 'auth'

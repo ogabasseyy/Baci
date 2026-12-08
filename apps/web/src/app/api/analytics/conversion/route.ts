@@ -18,7 +18,7 @@ import { recordAnalyticsDomainEvent } from '@/lib/events/record-analytics-domain
 import { redactStoredPageUrl } from '@/lib/events/redact-stored-page-url';
 import { generateEventId } from '@/lib/facebook-capi';
 import { logger } from '@/lib/logger';
-import { createClient as createServerClient } from '@/lib/supabase/server';
+import { createPublicClient } from '@/lib/supabase/public';
 import { createServiceClient } from '@/lib/supabase/service';
 import { conversionEventRequestSchema } from '@/schemas/conversion-event';
 import { resolveConversionRouteMerchantContext } from './conversion-route-merchant-context';
@@ -94,7 +94,9 @@ export async function POST(request: NextRequest) {
   const eventId = input.event_id ?? generateEventId();
   const durableEnqueue = isEventPipelineEnqueueEnabled();
   try {
-    const contextSupabase = await createServerClient();
+    const contextSupabase = createPublicClient({
+      clientInfo: 'analytics-context',
+    });
     const merchantContext = await resolveConversionRouteMerchantContext({
       claimedMerchantId: input.merchant_id,
       request,

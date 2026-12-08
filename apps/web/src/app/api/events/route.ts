@@ -22,7 +22,7 @@ import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { recordAnalyticsDomainEvent } from '@/lib/events/record-analytics-domain-event';
 import { shopperIp } from '@/lib/events/shopper-ip';
 import { logger } from '@/lib/logger';
-import { createClient as createServerClient } from '@/lib/supabase/server';
+import { createPublicClient } from '@/lib/supabase/public';
 import { createServiceClient } from '@/lib/supabase/service';
 import {
   type AnalyticsEventRequest,
@@ -127,7 +127,9 @@ export async function POST(request: NextRequest) {
   let verifiedFanoutMerchantId: string | null = null;
   try {
     if (durableEnqueue) {
-      const contextSupabase = await createServerClient();
+      const contextSupabase = createPublicClient({
+        clientInfo: 'analytics-context',
+      });
       const context = await resolveEventIngressContext({
         merchantId: input.merchant_id,
         pageUrl: input.page_url ?? request.headers.get('referer') ?? undefined,
@@ -234,7 +236,9 @@ export async function POST(request: NextRequest) {
         marketing: input.marketing_consent,
       }).length > 0
     ) {
-      const contextSupabase = await createServerClient();
+      const contextSupabase = createPublicClient({
+        clientInfo: 'analytics-context',
+      });
       verifiedFanoutMerchantId = await resolveLegacyFanoutContext({
         merchantId: input.merchant_id,
         request,

@@ -8,7 +8,7 @@ import {
 const mocks = vi.hoisted(() => ({
   after: vi.fn(),
   build: vi.fn(),
-  createServerClient: vi.fn(),
+  createPublicClient: vi.fn(),
   createServiceClient: vi.fn(),
   fanout: vi.fn(),
   insert: vi.fn(),
@@ -25,8 +25,8 @@ vi.mock('@/lib/events/event-ingress-capability', () => ({
     from: () => ({ insert: mocks.insert, upsert: mocks.insert }),
   }),
 }));
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: mocks.createServerClient,
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: mocks.createPublicClient,
 }));
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: mocks.createServiceClient,
@@ -70,7 +70,7 @@ describe('POST /api/events fanout authority', () => {
     mocks.insert.mockResolvedValue({ error: null });
     mocks.after.mockImplementation((callback) => callback());
     mocks.legacyFanoutDisabled.mockReturnValue(false);
-    mocks.createServerClient.mockResolvedValue(
+    mocks.createPublicClient.mockReturnValue(
       lookupClient({ id: EVENT_ROUTE_MERCHANT_ID })
     );
     mocks.createServiceClient.mockReturnValue({ authority: 'service' });
@@ -110,7 +110,7 @@ describe('POST /api/events fanout authority', () => {
   });
 
   it('preserves persistence and response while skipping mismatched authority', async () => {
-    mocks.createServerClient.mockResolvedValue(
+    mocks.createPublicClient.mockReturnValue(
       lookupClient({ id: 'different-merchant' })
     );
     const response = await POST(
@@ -130,7 +130,7 @@ describe('POST /api/events fanout authority', () => {
   it('does not resolve tenant context for non-conversion page_view', async () => {
     const response = await POST(eventRouteRequest());
     expect(response.status).toBe(200);
-    expect(mocks.createServerClient).not.toHaveBeenCalled();
+    expect(mocks.createPublicClient).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -248,7 +248,7 @@ describe('POST /api/events fanout authority', () => {
     expect(response.status).toBe(200);
     expect(await response.json()).toMatchObject({ success: true });
     expect(mocks.insert).toHaveBeenCalled();
-    expect(mocks.createServerClient).not.toHaveBeenCalled();
+    expect(mocks.createPublicClient).not.toHaveBeenCalled();
     expect(mocks.after).not.toHaveBeenCalled();
     expect(mocks.createServiceClient).not.toHaveBeenCalled();
     expect(mocks.fanout).not.toHaveBeenCalled();

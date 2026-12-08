@@ -9,9 +9,9 @@ export const analyticsDeliveryAuthorityManifest = {
     eventPipelineAuthorityCutover.queueOnlyDeliveryActivated,
   authorityClosureHashes: {
     'apps/web/src/app/api/analytics/conversion/route.ts':
-      '0382cfd476b65bb5ce3020387db2bc35623da13878d73f98c392336c8e23e74e',
+      'a350b83a030825a793b43cc9c90b076103e04ca108a476923402ccc19747298b',
     'apps/web/src/app/api/events/route.ts':
-      '6be2f0a7c5919446ba68568637340aa6e99225f3394deeb45bcb3f43da12d892',
+      '0c9f4fde2be7c70653e5dcc771f3702346e64ecefa805357e223e28b0beb67ac',
     'apps/web/src/lib/analytics/fetch-analytics-platform-config.ts':
       '95cc62af2d374bfed4b9b89b5b745e2dbd4c34ada1f3a25cf0c398e3cb376c1e',
     'apps/web/src/lib/analytics/trusted-server-ad-platform-fanout.ts':

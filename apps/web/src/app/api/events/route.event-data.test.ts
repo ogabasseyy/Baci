@@ -7,7 +7,7 @@ vi.mock('@/lib/events/event-ingress-capability', () => ({
     from: () => ({ insert: mocks.insert }),
   }),
 }));
-vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
+vi.mock('@/lib/supabase/public', () => ({ createPublicClient: vi.fn() }));
 vi.mock('@/lib/analytics/send-to-ad-platforms', () => ({
   isConversionEvent: () => false,
   normalizeEventType: (value: string) => value,

@@ -146,6 +146,9 @@ export async function fetchQuizResult(
     if (edgeResult) return edgeResult;
   }
 
+  const shouldReadHeaders = Boolean(
+    input.onResponseHeaders || input.onPacingUpdate
+  );
   return requestQuizV2(
     resultPath,
     { method: 'GET' },
@@ -153,13 +156,17 @@ export async function fetchQuizResult(
     {
       baseUrl,
       expectedUserId,
-      onResponseHeaders: (headers) => {
-        input.onResponseHeaders?.(headers);
-        input.onPacingUpdate?.({
-          ...parseQuizPacingHeaders(headers),
-          edgeEndsAt: ownedSession?.endsAt ?? null,
-        });
-      },
+      ...(shouldReadHeaders
+        ? {
+            onResponseHeaders: (headers: Headers) => {
+              input.onResponseHeaders?.(headers);
+              input.onPacingUpdate?.({
+                ...parseQuizPacingHeaders(headers),
+                edgeEndsAt: ownedSession?.endsAt ?? null,
+              });
+            },
+          }
+        : {}),
     }
   );
 }

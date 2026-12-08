@@ -187,6 +187,12 @@ describe('OgabasseyV2Swap deferred modal loading', () => {
       fireEvent.keyDown(errorDialog, { key: 'Tab' });
       expect(reopenedTryAgain).toHaveFocus();
 
+      // Clicking the backdrop focuses the dialog container; Tab keeps focus inside.
+      errorDialog.focus();
+      expect(errorDialog).toHaveFocus();
+      fireEvent.keyDown(errorDialog, { key: 'Tab' });
+      expect(reopenedTryAgain).toHaveFocus();
+
       fireEvent.keyDown(errorDialog, { key: 'Escape' });
       await waitFor(() =>
         expect(screen.queryByRole('alert')).not.toBeInTheDocument()

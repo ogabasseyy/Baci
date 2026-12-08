@@ -84,6 +84,11 @@ export class SwapTradeInModalBoundary extends Component<
 
     const first = focusables[0];
     const last = focusables[focusables.length - 1];
+    if (document.activeElement === this.dialogRef.current) {
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+      return;
+    }
     if (event.shiftKey && document.activeElement === first) {
       event.preventDefault();
       last.focus();
@@ -119,6 +124,7 @@ export class SwapTradeInModalBoundary extends Component<
     return (
       <div
         ref={this.dialogRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-label="Trade-in estimator error"

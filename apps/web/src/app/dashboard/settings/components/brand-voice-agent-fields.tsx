@@ -19,7 +19,9 @@ import { cn } from '@/lib/utils';
 
 export type BrandVoiceAgentFieldErrors = Partial<
   Record<keyof StorefrontBrandSettings, string>
->;
+> & {
+  _form?: string;
+};
 
 interface BrandVoiceAgentFieldsProps {
   value: StorefrontBrandSettings;
@@ -61,6 +63,11 @@ export function BrandVoiceAgentFields({
         </CardDescription>
       </CardHeader>
       <CardContent className="grid gap-4">
+        {errors?._form ? (
+          <p role="alert" className="text-sm text-destructive">
+            {errors._form}
+          </p>
+        ) : null}
         <div className="grid gap-4 md:grid-cols-2">
           <div className="grid gap-2">
             <Label htmlFor="brand_seo_title_separator">

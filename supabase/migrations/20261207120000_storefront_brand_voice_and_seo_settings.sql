@@ -1824,13 +1824,41 @@ BEGIN
   -- authenticated UPDATE denial on `storefront_brand_settings` is therefore enforced by the
   -- enabled `BEFORE UPDATE OF storefront_brand_settings` guard trigger verified below (matching
   -- `guard_merchant_sensitive_columns_update`) and proven live in `storefront_brand_settings_contract.sql`.
+  IF pg_catalog.has_column_privilege(
+      'authenticated',
+      'public.merchants',
+      'storefront_brand_settings',
+      'UPDATE'
+    )
+    AND NOT EXISTS (
+      SELECT 1
+        FROM pg_catalog.pg_trigger AS t
+        JOIN pg_catalog.pg_attribute AS a
+          ON a.attrelid = t.tgrelid
+         AND a.attname = 'storefront_brand_settings'
+         AND NOT a.attisdropped
+       WHERE t.tgrelid = 'public.merchants'::pg_catalog.regclass
+         AND t.tgname = 'guard_storefront_brand_settings_update'
+         AND t.tgfoid = 'private.guard_storefront_brand_settings_update()'::pg_catalog.regprocedure
+         AND t.tgenabled IN ('O', 'A')
+         AND (t.tgtype & 1) <> 0
+         AND (t.tgtype & 2) <> 0
+         AND (t.tgtype & 16) <> 0
+         AND (
+           cardinality(t.tgattr::smallint[]) = 0
+           OR a.attnum = ANY(t.tgattr::smallint[])
+         )
+         AND NOT t.tgisinternal
+    ) THEN
+    RAISE EXCEPTION 'post-apply security contract failed: authenticated UPDATE privilege on storefront_brand_settings requires enabled BEFORE UPDATE guard_storefront_brand_settings_update trigger';
+  END IF;
   IF NOT EXISTS (
     SELECT 1
       FROM pg_catalog.pg_trigger AS t
      WHERE t.tgrelid = 'public.merchants'::pg_catalog.regclass
        AND t.tgname = 'guard_storefront_brand_settings_update'
        AND t.tgfoid = 'private.guard_storefront_brand_settings_update()'::pg_catalog.regprocedure
-       AND t.tgenabled = 'O'
+       AND t.tgenabled IN ('O', 'A')
        AND NOT t.tgisinternal
   ) THEN
     RAISE EXCEPTION 'post-apply security contract failed: enabled guard_storefront_brand_settings_update trigger missing';

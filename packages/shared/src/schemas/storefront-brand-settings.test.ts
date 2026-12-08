@@ -111,16 +111,13 @@ describe('StorefrontBrandSettingsSchema', () => {
     }
   });
 
-  it('strips unknown keys during parsing', () => {
+  it('rejects unknown keys strictly to match the DB CHECK allowlist', () => {
     const result = StorefrontBrandSettingsSchema.safeParse({
       assistant_name: 'Helper',
       secret_api_key: 'should-not-persist',
     });
 
-    expect(result.success).toBe(true);
-    if (result.success) {
-      expect(result.data).toEqual({ assistant_name: 'Helper' });
-    }
+    expect(result.success).toBe(false);
   });
   it('re-exports normalizeStorefrontBrandSettings from the shared schema entry', () => {
     expect(

@@ -26,67 +26,78 @@ export const PLATFORM_MARKDOWN_ROUTE_PATHS = new Set<string>(
  * Storefront HTML-only first segments without `/api/llm/[...segments]` mirrors.
  * Staying on HTML avoids false 404s for negotiated requests and 404s `.md` URLs.
  */
-const STOREFRONT_HTML_ONLY_ROOT_SEGMENTS = new Set<string>([
-  'account',
-  'admin',
-  'auth',
-  'black-friday',
-  'cart',
-  'checkout',
-  'compare',
-  'dashboard',
-  'delete-account',
-  'gift-cards',
-  'imei-check',
-  'login',
-  'member-status',
-  'my-account',
-  'order-success',
-  'orders',
-  'pages',
-  'privacy',
-  'privacy-policy',
-  'quiz',
-  'receipts',
-  'register',
-  'repair',
-  'repairs',
-  'returns',
-  'reviews',
-  'santa-savings',
-  'search',
-  'shipping',
-  'signup',
-  'swap',
-  'terms',
-  'terms-and-conditions',
-  'terms-of-service',
-  'track-order',
-  'unlock-orders',
-  'wallet',
-  'warranty',
-  'wishlist',
-]);
+export const STOREFRONT_HTML_ONLY_ROOT_SEGMENTS: ReadonlySet<string> =
+  new Set<string>([
+    'account',
+    'admin',
+    'auth',
+    'black-friday',
+    'cart',
+    'checkout',
+    'collections',
+    'compare',
+    'dashboard',
+    'delete-account',
+    'favicon.ico',
+    'gift-cards',
+    'imei-check',
+    'login',
+    'member-status',
+    'my-account',
+    'news-sitemap.xml',
+    'order-success',
+    'orders',
+    'pages',
+    'privacy',
+    'privacy-policy',
+    'product',
+    'quiz',
+    'receipts',
+    'register',
+    'repair',
+    'repairs',
+    'returns',
+    'reviews',
+    'santa-savings',
+    'search',
+    'shipping',
+    'signup',
+    'sitemap',
+    'storefront',
+    'swap',
+    'terms',
+    'terms-and-conditions',
+    'terms-of-service',
+    'track-order',
+    'unlock-orders',
+    'wallet',
+    'warranty',
+    'wishlist',
+  ]);
 
-const STOREFRONT_STATIC_MARKDOWN_SEGMENTS = new Set<string>([
-  'about',
-  'blog',
-  'contact',
-  'faq',
-]);
+export const STOREFRONT_STATIC_MARKDOWN_SEGMENTS: ReadonlySet<string> =
+  new Set<string>(['about', 'blog', 'contact', 'faq']);
 
-const STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES = new Set<string>([
-  'best-under',
-  'brands',
-  'compare',
-  'graphics',
-]);
+export const STOREFRONT_HTML_ONLY_BLOG_SUBROUTES: ReadonlySet<string> =
+  new Set<string>([
+    'author',
+    'category',
+    'feed.xml',
+    'news-sitemap.xml',
+    'rss.xml',
+    'sitemap.xml',
+  ]);
+
+export const STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES: ReadonlySet<string> =
+  new Set<string>(['best-under', 'brands', 'compare', 'graphics']);
 
 /**
- * Explicit allowlist of storefront paths backed by `/api/llm/[...segments]`:
+ * Classifies storefront paths backed by `/api/llm/[...segments]`:
  * `/` (home), `/{about|contact|faq|blog}`, `/{category}`, `/blog/{postSlug}`,
  * `/products/{productSlug}`, and `/{category}/{productSlug}` (no query params).
- * Deeper hubs (`/blog/category/*`, `/{category}/brands/*`, etc.) are HTML-only.
+ * Dynamic merchant category slugs live at `/{category}`, so every static
+ * storefront route folder under `(storefront)/[slug]/` is exhaustively
+ * classified and enforced by `markdown-negotiation.test.ts`.
  */
 export function isStorefrontMarkdownNegotiablePath(
   pathname: string,
@@ -119,7 +130,7 @@ export function isStorefrontMarkdownNegotiablePath(
   if (segments.length === 2) {
     const [first, second] = segments;
     if (first === 'blog') {
-      return second !== 'category' && second !== 'sitemap.xml';
+      return !STOREFRONT_HTML_ONLY_BLOG_SUBROUTES.has(second);
     }
     if (first === 'products') {
       return true;

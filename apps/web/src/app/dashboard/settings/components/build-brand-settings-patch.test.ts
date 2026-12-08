@@ -26,6 +26,17 @@ describe('validateBrandSettingsDraft', () => {
     expect(errors?.assistant_name).toBeDefined();
     expect(errors?.llms_summary).toBeDefined();
   });
+  it('rejects unknown keys in validateBrandSettingsDraft to match the DB CHECK allowlist', () => {
+    const errors = validateBrandSettingsDraft({
+      assistant_name: 'Amina',
+      rogue_setting: 'nope',
+    } as Record<string, unknown> as Parameters<
+      typeof validateBrandSettingsDraft
+    >[0]);
+
+    expect(errors).not.toBeNull();
+    expect(errors?._form).toMatch(/rogue_setting|unrecognized/i);
+  });
 });
 
 describe('buildNormalizedBrandSettingsPatch', () => {
@@ -96,5 +107,19 @@ describe('buildNormalizedBrandSettingsPatch', () => {
         undefined
       )
     ).toThrow();
+  });
+
+  it('throws a validation error when an unknown key is present in the draft', () => {
+    expect(() =>
+      buildNormalizedBrandSettingsPatch(
+        {
+          assistant_name: 'Bola',
+          secret_token: 'do-not-save',
+        } as Record<string, unknown> as Parameters<
+          typeof buildNormalizedBrandSettingsPatch
+        >[0],
+        undefined
+      )
+    ).toThrow(/secret_token|unrecognized/i);
   });
 });

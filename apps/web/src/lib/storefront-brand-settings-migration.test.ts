@@ -96,6 +96,9 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain(
       "OR pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT')"
     );
+    expect(MIGRATION_SOURCE).toContain(
+      'authenticated UPDATE privilege on storefront_brand_settings requires enabled BEFORE UPDATE guard_storefront_brand_settings_update trigger'
+    );
 
     const actualSha = createHash('sha256')
       .update(MIGRATION_SOURCE)
@@ -269,7 +272,7 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain(
       'CREATE OR REPLACE FUNCTION public.update_merchant_identity_settings('
     );
-    expect(MIGRATION_SOURCE).toContain("AND t.tgenabled = 'O'");
+    expect(MIGRATION_SOURCE).toContain("AND t.tgenabled IN ('O', 'A')");
   });
 
   it('preserves every prior column in the merchant cache invalidation trigger and verifies security contracts', () => {

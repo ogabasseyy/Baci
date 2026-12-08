@@ -350,4 +350,26 @@ describe('storefront homepage metadata', () => {
       (metadata.title as { absolute: string }).absolute.length
     ).toBeLessThanOrEqual(60);
   });
+
+  it('falls back cleanly to the brand name without ellipsis when business name and tagline exceed 60 characters', async () => {
+    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce({
+      ...baseMerchant,
+      id: 'merchant-long-tagline',
+      business_name: 'Victoria Island Premium Electronics Depot',
+      custom_domain: 'viped.example.com',
+      site_title: '',
+      site_tagline:
+        'Certified Smartphones, Workstations & Same-Day Nationwide Delivery',
+      slug: 'viped',
+    } as unknown as Awaited<ReturnType<typeof getRequestScopedMerchant>>);
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'viped' }),
+    });
+
+    const title = (metadata.title as { absolute: string }).absolute;
+    expect(title).toBe('Victoria Island Premium Electronics Depot');
+    expect(title.length).toBeLessThanOrEqual(60);
+    expect(title).not.toContain('...');
+  });
 });

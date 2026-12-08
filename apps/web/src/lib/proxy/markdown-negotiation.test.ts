@@ -1,3 +1,6 @@
+import { readdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { NextRequest } from 'next/server';
 import { describe, expect, it } from 'vitest';
 import {
@@ -6,6 +9,10 @@ import {
   isMarkdownNegotiableRequest,
   isStorefrontMarkdownNegotiablePath,
   resolvePlatformMarkdownPath,
+  STOREFRONT_HTML_ONLY_BLOG_SUBROUTES,
+  STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES,
+  STOREFRONT_HTML_ONLY_ROOT_SEGMENTS,
+  STOREFRONT_STATIC_MARKDOWN_SEGMENTS,
 } from './markdown-negotiation';
 
 describe('markdown content negotiation', () => {
@@ -206,5 +213,83 @@ describe('markdown content negotiation', () => {
     expect(headResponse.status).toBe(404);
     expect(headResponse.headers.get('Vary')).toBe('Accept');
     await expect(headResponse.text()).resolves.toBe('');
+  });
+
+  it('exhaustively classifies every static route folder under apps/web/src/app/(storefront)/[slug]', () => {
+    const storefrontRoot = join(
+      dirname(fileURLToPath(import.meta.url)),
+      '../../app/(storefront)/[slug]'
+    );
+    const staticFirstSegments = new Set<string>();
+    const staticBlogSubroutes = new Set<string>();
+    const staticCategorySubroutes = new Set<string>();
+
+    function collectRoutes(dir: string, urlSegments: string[]) {
+      for (const entry of readdirSync(dir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const name = entry.name;
+        const nextDir = join(dir, name);
+        if (name.startsWith('(') && name.endsWith(')')) {
+          collectRoutes(nextDir, urlSegments);
+          continue;
+        }
+        const nextSegments = [...urlSegments, name];
+        if (nextSegments.length === 1 && !name.startsWith('[')) {
+          staticFirstSegments.add(name.toLowerCase());
+        } else if (
+          nextSegments.length === 2 &&
+          nextSegments[0] === 'blog' &&
+          !name.startsWith('[')
+        ) {
+          staticBlogSubroutes.add(name.toLowerCase());
+        } else if (
+          nextSegments.length === 2 &&
+          nextSegments[0] === '[category]' &&
+          !name.startsWith('[')
+        ) {
+          staticCategorySubroutes.add(name.toLowerCase());
+        }
+        collectRoutes(nextDir, nextSegments);
+      }
+    }
+
+    collectRoutes(storefrontRoot, []);
+
+    const unclassifiedRoot = [...staticFirstSegments].filter(
+      (segment) =>
+        segment !== 'products' &&
+        !STOREFRONT_STATIC_MARKDOWN_SEGMENTS.has(segment) &&
+        !STOREFRONT_HTML_ONLY_ROOT_SEGMENTS.has(segment)
+    );
+    expect(unclassifiedRoot).toEqual([]);
+
+    const unclassifiedBlog = [...staticBlogSubroutes].filter(
+      (segment) => !STOREFRONT_HTML_ONLY_BLOG_SUBROUTES.has(segment)
+    );
+    expect(unclassifiedBlog).toEqual([]);
+
+    const unclassifiedCategory = [...staticCategorySubroutes].filter(
+      (segment) => !STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES.has(segment)
+    );
+    expect(unclassifiedCategory).toEqual([]);
+
+    for (const segment of staticFirstSegments) {
+      if (STOREFRONT_HTML_ONLY_ROOT_SEGMENTS.has(segment)) {
+        expect(
+          isStorefrontMarkdownNegotiablePath(`/${segment}`),
+          `/${segment} must remain HTML-only`
+        ).toBe(false);
+        expect(
+          isStorefrontMarkdownNegotiablePath(`/${segment}/item`),
+          `/${segment}/item must remain HTML-only`
+        ).toBe(false);
+      }
+    }
+    for (const subroute of staticBlogSubroutes) {
+      expect(
+        isStorefrontMarkdownNegotiablePath(`/blog/${subroute}`),
+        `/blog/${subroute} must remain HTML-only`
+      ).toBe(false);
+    }
   });
 });

@@ -151,6 +151,19 @@ async function runSubdomainRoutingInternal(
     });
   if (matchesMainAppRoute(pathname))
     return NextResponse.redirect(new URL(pathname, `https://${ROOT_DOMAIN}`));
+  const isExplicitMarkdown = isExplicitMarkdownRequest(request, pathname);
+  const isNegotiablePath = isStorefrontMarkdownNegotiablePath(
+    pathname,
+    request.nextUrl.searchParams
+  );
+  if (isExplicitMarkdown && !isNegotiablePath) {
+    return buildNegotiatedMarkdownNotFoundResponse(
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
+  }
   if (
     !isLocalhost(hostname) &&
     !pathname.startsWith('/api') &&
@@ -193,19 +206,6 @@ async function runSubdomainRoutingInternal(
       routeIdentifier: subdomain,
       merchantSlug: subdomain,
     });
-  const isExplicitMarkdown = isExplicitMarkdownRequest(request, pathname);
-  const isNegotiablePath = isStorefrontMarkdownNegotiablePath(
-    pathname,
-    request.nextUrl.searchParams
-  );
-  if (isExplicitMarkdown && !isNegotiablePath) {
-    return buildNegotiatedMarkdownNotFoundResponse(
-      request,
-      pathname,
-      hostname,
-      userAgent
-    );
-  }
   if (
     isExplicitMarkdown ||
     (isMarkdownNegotiableRequest(request, pathname) && isNegotiablePath)

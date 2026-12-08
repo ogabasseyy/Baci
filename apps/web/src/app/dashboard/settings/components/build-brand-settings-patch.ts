@@ -13,9 +13,13 @@ export function validateBrandSettingsDraft(
 
   const errors: BrandVoiceAgentFieldErrors = {};
   for (const issue of parsed.error.issues) {
-    const field = issue.path[0] as keyof StorefrontBrandSettings;
-    if (field && !errors[field]) {
-      errors[field] = issue.message;
+    const field = issue.path[0] as keyof StorefrontBrandSettings | undefined;
+    if (field) {
+      if (!errors[field]) {
+        errors[field] = issue.message;
+      }
+    } else if (!errors._form) {
+      errors._form = issue.message;
     }
   }
   return errors;

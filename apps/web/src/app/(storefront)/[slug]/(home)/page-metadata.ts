@@ -86,11 +86,23 @@ export function buildGenericStorefrontHomeTitle(input: {
 
   if (tagline) {
     if (!businessName) {
-      return tagline;
+      return truncateHomeTitleAtWordBoundary(
+        tagline,
+        STOREFRONT_HOME_TITLE_MAX_LENGTH
+      );
     }
-    return tagline.toLowerCase().startsWith(businessName.toLowerCase())
+    const candidate = tagline
+      .toLowerCase()
+      .startsWith(businessName.toLowerCase())
       ? tagline
       : `${businessName} ${separator} ${tagline}`;
+    if (candidate.length <= STOREFRONT_HOME_TITLE_MAX_LENGTH) {
+      return candidate;
+    }
+    return truncateHomeTitleAtWordBoundary(
+      businessName,
+      STOREFRONT_HOME_TITLE_MAX_LENGTH
+    );
   }
 
   const seenCategories = new Set<string>();
@@ -125,7 +137,12 @@ export function buildGenericStorefrontHomeTitle(input: {
     );
   }
 
-  return businessName || 'Online Store';
+  return businessName
+    ? truncateHomeTitleAtWordBoundary(
+        businessName,
+        STOREFRONT_HOME_TITLE_MAX_LENGTH
+      )
+    : 'Online Store';
 }
 
 export interface OgabasseyStaticHomeMetadataMerchant {

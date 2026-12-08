@@ -231,4 +231,36 @@ describe('subdomain routing', () => {
       '/api/llm/'
     );
   });
+
+  it('returns markdown 404 directly for invalid .md paths even when the merchant has a custom domain, while preserving 301 canonical redirects for valid .md paths', async () => {
+    vi.mocked(getCustomDomainForSlug).mockResolvedValue('shop.example');
+
+    const invalidMd = await runSubdomainRouting(
+      new NextRequest('https://shop.usebaci.com/checkout.md'),
+      '/checkout.md',
+      'shop.usebaci.com',
+      'is-agentic/1.0',
+      'shop'
+    );
+    expect(invalidMd?.status).toBe(404);
+    expect(invalidMd?.headers.get('location')).toBeNull();
+    expect(invalidMd?.headers.get('Content-Type')).toBe(
+      'text/markdown; charset=utf-8'
+    );
+    expect(invalidMd?.headers.get('Cache-Control')).toBe('no-store');
+    expect(getCustomDomainForSlug).not.toHaveBeenCalled();
+
+    const validMd = await runSubdomainRouting(
+      new NextRequest('https://shop.usebaci.com/about.md'),
+      '/about.md',
+      'shop.usebaci.com',
+      'is-agentic/1.0',
+      'shop'
+    );
+    expect(validMd?.status).toBe(301);
+    expect(validMd?.headers.get('location')).toBe(
+      'https://shop.example/about.md'
+    );
+    expect(getCustomDomainForSlug).toHaveBeenCalledExactlyOnceWith('shop');
+  });
 });

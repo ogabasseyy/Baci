@@ -1,5 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
+  normalizePaystackMoneyFieldsInPlace,
+  normalizePaystackMoneyRecord,
+} from './normalize-paystack-money-fields';
+import {
   certifyUnboundPaystackCustomerFee,
   readPaystackCheckoutCustomerFeeMinor,
 } from './paystack-checkout-customer-fee';
@@ -27,13 +31,28 @@ export function lacksPaystackSplitEvidence(
   ) {
     return true;
   }
+  const normalized = normalizePaystackMoneyRecord(gatewayResponse);
+  if (readPaystackCheckoutCustomerFeeMinor(normalized) > 0) {
+    return false;
+  }
+  const hasMalformedMoneyField =
+    (normalized.requested_amount !== undefined &&
+      normalized.requested_amount !== null &&
+      typeof normalized.requested_amount !== 'number') ||
+    (normalized.amount !== undefined &&
+      normalized.amount !== null &&
+      typeof normalized.amount !== 'number') ||
+    (normalized.fees !== undefined &&
+      normalized.fees !== null &&
+      typeof normalized.fees !== 'number');
+  if (hasMalformedMoneyField) {
+    return true;
+  }
   return (
-    readPaystackCheckoutCustomerFeeMinor(gatewayResponse) === 0 &&
-    typeof gatewayResponse.requested_amount === 'number' &&
-    typeof gatewayResponse.amount === 'number' &&
-    gatewayResponse.requested_amount < gatewayResponse.amount &&
-    gatewayResponse.fees ===
-      gatewayResponse.amount - gatewayResponse.requested_amount
+    typeof normalized.requested_amount === 'number' &&
+    typeof normalized.amount === 'number' &&
+    normalized.requested_amount < normalized.amount &&
+    normalized.fees === normalized.amount - normalized.requested_amount
   );
 }
 
@@ -50,6 +69,22 @@ export async function certifyPaystackCheckoutCapture({
   reference: string;
   supabase: SupabaseClient;
 }): Promise<CertifiedPaystackCaptureOutcome> {
+  normalizePaystackMoneyFieldsInPlace(gatewayResponse);
+
+  const hasMalformedAmount =
+    (gatewayResponse.requested_amount !== undefined &&
+      gatewayResponse.requested_amount !== null &&
+      typeof gatewayResponse.requested_amount !== 'number') ||
+    (gatewayResponse.amount !== undefined &&
+      gatewayResponse.amount !== null &&
+      typeof gatewayResponse.amount !== 'number') ||
+    (typeof gatewayResponse.requested_amount === 'number' &&
+      typeof gatewayResponse.amount !== 'number');
+  if (hasMalformedAmount) {
+    delete gatewayResponse.baci_paystack_checkout_customer_fee_minor;
+    return { status: 'review', reason: 'review' };
+  }
+
   if (
     typeof gatewayResponse.requested_amount !== 'number' ||
     gatewayResponse.requested_amount === gatewayResponse.amount

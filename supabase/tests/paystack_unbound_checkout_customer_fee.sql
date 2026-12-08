@@ -87,6 +87,22 @@ BEGIN
     RAISE EXCEPTION 'integration split with paystack share != surcharge must be rejected';
   END IF;
 
+  IF private.paystack_unbound_checkout_customer_fee(
+    v_receipt_integration - 'fees_split',
+    30000000,
+    'BAC-INTEG0001'
+  ) IS NOT NULL THEN
+    RAISE EXCEPTION 'integration receipt with null subaccount and absent fees_split must be rejected';
+  END IF;
+
+  IF private.paystack_unbound_checkout_customer_fee(
+    (v_receipt_integration - 'fees_split') || jsonb_build_object('subaccount', '{}'::jsonb),
+    30000000,
+    'BAC-INTEG0001'
+  ) IS NOT NULL THEN
+    RAISE EXCEPTION 'integration receipt with empty subaccount object and absent fees_split must be rejected';
+  END IF;
+
   -- Exact payment without surcharge returns 0
   IF private.paystack_unbound_checkout_customer_fee(
     v_receipt_direct_split || jsonb_build_object('amount', 28680478, 'fees', 150000),

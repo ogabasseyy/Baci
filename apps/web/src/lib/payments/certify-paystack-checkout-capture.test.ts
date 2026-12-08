@@ -43,6 +43,28 @@ describe('lacksPaystackSplitEvidence', () => {
     expect(lacksPaystackSplitEvidence('korapay', { status: 'success' })).toBe(
       false
     );
+    expect(
+      lacksPaystackSplitEvidence('paystack', {
+        ...baseSurcharge,
+        amount: '28880478',
+        requested_amount: '28680478',
+        fees: '200000',
+        fees_split: {
+          paystack: '200000',
+          integration: '0',
+          subaccount: '28680478',
+        },
+      })
+    ).toBe(true);
+    expect(
+      lacksPaystackSplitEvidence('paystack', {
+        ...baseSurcharge,
+        amount: '28880478',
+        requested_amount: '28680478',
+        fees: '200000',
+        baci_paystack_checkout_customer_fee_minor: 200_000,
+      })
+    ).toBe(false);
   });
 });
 
@@ -100,5 +122,69 @@ describe('certifyPaystackCheckoutCapture', () => {
         })
       ).resolves.toEqual(expected);
     }
+  });
+
+  it('normalizes stringified minor amounts before bound RPC routing and unbound certification', async () => {
+    const gatewayResponse: Record<string, unknown> = {
+      ...baseSurcharge,
+      amount: '28880478',
+      requested_amount: '28680478',
+      fees: '200000',
+      fees_split: {
+        paystack: '200000',
+        integration: '0',
+        subaccount: '28680478',
+      },
+    };
+    const rpc = vi.fn().mockResolvedValue({
+      data: null,
+      error: null,
+    });
+
+    const outcome = await certifyPaystackCheckoutCapture({
+      gatewayResponse,
+      reference: 'BAC-DSZWX09QSUY3',
+      supabase: { rpc } as never,
+    });
+
+    expect(rpc).toHaveBeenCalledWith(
+      'resolve_paid_order_checkout_capture',
+      expect.objectContaining({
+        p_reference: 'BAC-DSZWX09QSUY3',
+        p_verified: expect.objectContaining({
+          amount: 28_880_478,
+          requested_amount: 28_680_478,
+          fees: 200_000,
+        }),
+      })
+    );
+    expect(outcome).toEqual({
+      status: 'certified',
+      customerFeeMinor: 200_000,
+    });
+    expect(gatewayResponse.baci_paystack_checkout_customer_fee_minor).toBe(
+      200_000
+    );
+  });
+
+  it('fails closed for review when present minor amounts are non-numeric', async () => {
+    const rpc = vi.fn();
+    const gatewayResponse: Record<string, unknown> = {
+      ...baseSurcharge,
+      requested_amount: 'invalid-kobo',
+      baci_paystack_checkout_customer_fee_minor: 200_000,
+    };
+
+    const outcome = await certifyPaystackCheckoutCapture({
+      gatewayResponse,
+      reference: 'BAC-DSZWX09QSUY3',
+      supabase: { rpc } as never,
+    });
+
+    expect(outcome).toEqual({ status: 'review', reason: 'review' });
+    expect('baci_paystack_checkout_customer_fee_minor' in gatewayResponse).toBe(
+      false
+    );
+    expect(rpc).not.toHaveBeenCalled();
   });
 });

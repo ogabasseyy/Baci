@@ -124,6 +124,16 @@ describe('readVerifiedPaystackCustomerFeeMinor & certifyUnboundPaystackCustomerF
     },
     {
       ...unboundReceipt,
+      subaccount: null,
+      fees_split: undefined,
+    },
+    {
+      ...unboundReceipt,
+      subaccount: {},
+      fees_split: undefined,
+    },
+    {
+      ...unboundReceipt,
       fees_split: { paystack: 200_000, integration: 0, subaccount: 28_680_478 },
       subaccount: undefined,
     },
@@ -131,6 +141,9 @@ describe('readVerifiedPaystackCustomerFeeMinor & certifyUnboundPaystackCustomerF
     const clean = { ...payload } as Record<string, unknown>;
     if (clean.subaccount === undefined) {
       delete clean.subaccount;
+    }
+    if (clean.fees_split === undefined) {
+      delete clean.fees_split;
     }
     expect(
       readVerifiedPaystackCustomerFeeMinor(clean, 'BAC-DSZWX09QSUY3')

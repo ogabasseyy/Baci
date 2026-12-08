@@ -96,35 +96,36 @@ export function readVerifiedPaystackCustomerFeeMinor(
     ) {
       return 0;
     }
-    if (
-      collection.mode === 'integration' &&
-      response.fees_split !== null &&
-      response.fees_split !== undefined
-    ) {
-      const feesSplit = asRecord(response.fees_split);
-      if (!feesSplit) {
+    if (collection.mode === 'integration') {
+      if (response.fees_split === undefined) {
         return 0;
       }
-      const subaccountShareKobo = parseKobo(feesSplit.subaccount);
-      if (subaccountShareKobo !== 0) {
-        return 0;
-      }
-      if (
-        feesSplit.integration !== undefined &&
-        feesSplit.integration !== null
-      ) {
-        const integrationShareKobo = parseKobo(feesSplit.integration);
-        if (
-          integrationShareKobo === null ||
-          subaccountShareKobo + integrationShareKobo !== requestedAmount
-        ) {
+      if (response.fees_split !== null) {
+        const feesSplit = asRecord(response.fees_split);
+        if (!feesSplit) {
           return 0;
         }
-      }
-      if (feesSplit.paystack !== undefined && feesSplit.paystack !== null) {
-        const paystackShareKobo = parseKobo(feesSplit.paystack);
-        if (paystackShareKobo === null || paystackShareKobo !== fees) {
+        const subaccountShareKobo = parseKobo(feesSplit.subaccount);
+        if (subaccountShareKobo !== 0) {
           return 0;
+        }
+        if (
+          feesSplit.integration !== undefined &&
+          feesSplit.integration !== null
+        ) {
+          const integrationShareKobo = parseKobo(feesSplit.integration);
+          if (
+            integrationShareKobo === null ||
+            subaccountShareKobo + integrationShareKobo !== requestedAmount
+          ) {
+            return 0;
+          }
+        }
+        if (feesSplit.paystack !== undefined && feesSplit.paystack !== null) {
+          const paystackShareKobo = parseKobo(feesSplit.paystack);
+          if (paystackShareKobo === null || paystackShareKobo !== fees) {
+            return 0;
+          }
         }
       }
     }

@@ -150,4 +150,62 @@ describe('resolveDrainedGatewayResponse', () => {
       })
     );
   });
+
+  it('does not skip certification for drained payloads with stringified amount, requested_amount, and fees', async () => {
+    const stringifiedPayload = {
+      ...surchargePayload,
+      amount: '28880478',
+      requested_amount: '28680478',
+      fees: '200000',
+      fees_split: {
+        paystack: '200000',
+        integration: '0',
+        subaccount: '28680478',
+      },
+    };
+    mocks.verifyGatewayCharge.mockResolvedValue({
+      ok: true,
+      response: { ...stringifiedPayload },
+    });
+    const rpc = vi.fn().mockResolvedValue({
+      data: { outcome: 'ready', customerFeeMinor: 200_000 },
+      error: null,
+    });
+
+    const result = await resolveDrainedGatewayResponse({
+      fileWedgeReview: vi.fn() as never,
+      gateway: 'paystack',
+      orderId: 'order-1',
+      supabase: { rpc } as never,
+      txn: {
+        created_at: '2026-12-07T10:00:00.000Z',
+        gateway_reference: 'BAC-DSZWX09QSUY3',
+        gateway_response: { ...stringifiedPayload },
+        id: 'txn-1',
+        metadata: null,
+      },
+    });
+
+    expect(mocks.verifyGatewayCharge).toHaveBeenCalledTimes(1);
+    expect(rpc).toHaveBeenCalledWith(
+      'resolve_paid_order_checkout_capture',
+      expect.objectContaining({
+        p_reference: 'BAC-DSZWX09QSUY3',
+        p_verified: expect.objectContaining({
+          amount: 28_880_478,
+          requested_amount: 28_680_478,
+          fees: 200_000,
+        }),
+      })
+    );
+    expect(result).toEqual({
+      ok: true,
+      gatewayResponse: expect.objectContaining({
+        amount: 28_880_478,
+        requested_amount: 28_680_478,
+        fees: 200_000,
+        baci_paystack_checkout_customer_fee_minor: 200_000,
+      }),
+    });
+  });
 });

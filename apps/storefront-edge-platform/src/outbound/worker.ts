@@ -12,6 +12,7 @@ import {
   ALLOWED_SEARCH_PARAMS,
   callAnonSupabaseRpc,
   emptyCatalogFallback,
+  emptyUnpublishedCatalog,
   extractEnvelopeProductIds,
   isValidTenantUuid,
   outboundJsonResponse as jsonResponse,
@@ -90,19 +91,12 @@ export default {
     try {
       const limitNum = Number(normalizedParams.get('limit') ?? '24');
       const pageNum = Number(normalizedParams.get('page') ?? '1');
-      if (isSearch && Number.isFinite(pageNum) && Math.trunc(pageNum) > 200) {
+      if (isSearch && Number.isFinite(pageNum) && Math.trunc(pageNum) > 200)
         return jsonResponse(
           method,
-          {
-            merchantId: trustedMerchantId,
-            generation: 1,
-            availabilityGeneration: 1,
-            products: [],
-            facets: { brands: [], conditions: [], totalMatches: 0 },
-          },
+          emptyUnpublishedCatalog(trustedMerchantId, true, 1),
           200
         );
-      }
       const envelopeKind = isSearch ? 'search' : 'product';
       const sanitizeOpts = {
         expectedMerchantId: trustedMerchantId,
@@ -141,16 +135,22 @@ export default {
         p_merchant_id: trustedMerchantId,
         p_product_ids: [],
       })) as { generation?: unknown; availabilityGeneration?: unknown } | null;
-      const rawStructGen =
+      const structureGen =
         typeof genRaw?.generation === 'number' ? genRaw.generation : 1;
-      if (isPreviewMode && rawStructGen <= 0)
-        throw new Error('PREVIEW_CATALOG_SNAPSHOT_UNAVAILABLE');
-      const structureGen = rawStructGen > 0 ? rawStructGen : 1;
       const liveAvailGen =
-        typeof genRaw?.availabilityGeneration === 'number' &&
-        genRaw.availabilityGeneration > 0
+        typeof genRaw?.availabilityGeneration === 'number'
           ? genRaw.availabilityGeneration
           : 1;
+      if (structureGen <= 0 || liveAvailGen <= 0) {
+        if (isPreviewMode)
+          throw new Error('PREVIEW_CATALOG_SNAPSHOT_UNAVAILABLE');
+        return jsonResponse(
+          method,
+          emptyUnpublishedCatalog(trustedMerchantId, isSearch),
+          200,
+          { 'x-baci-edge-cache': 'UNPUBLISHED' }
+        );
+      }
       const cache = caches.default;
       const cacheKeyUrl = `https://cache.baci.internal/prod/catalog/${trustedMerchantId}/s/${structureGen}${url.pathname}?${normalizedParams.toString()}`;
       const cacheKey = new Request(cacheKeyUrl, { method: 'GET' });

@@ -225,6 +225,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
               merchantId: input.merchantId,
               merchantSlug: input.merchantSlug,
               edgeEnabled: false,
+              clearSwitchedAt: ctx.effectiveSwitchedAt === null,
               brokerAuditToken: deps.brokerAuditToken,
               errorCode: 'WFP_EDGE_STATE_ROLLBACK_FAILED',
             })

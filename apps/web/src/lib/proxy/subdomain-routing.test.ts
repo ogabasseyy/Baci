@@ -215,4 +215,65 @@ describe('subdomain routing', () => {
       spy.mockRestore();
     }
   });
+
+  it('trusts authoritative RPC null or primary custom_domain over stale domain-cache and emits Clear-Site-Data for isolated-only edge merchants', async () => {
+    vi.mocked(getCustomDomainForSlug).mockResolvedValue('stale-domain.example');
+    const edgeMod = await import('./edge-storefront-routing');
+    const spy = vi
+      .spyOn(edgeMod, 'getEdgeStorefrontRoutingForSlug')
+      .mockResolvedValueOnce({
+        edgeEnabled: false,
+        customDomain: null,
+        edgeSwitchedAt: null,
+      })
+      .mockResolvedValueOnce({
+        edgeEnabled: false,
+        customDomain: 'primary-a.example',
+        edgeSwitchedAt: null,
+      })
+      .mockResolvedValueOnce({
+        edgeEnabled: true,
+        customDomain: null,
+        edgeSwitchedAt: new Date(Date.now() - 60_000).toISOString(),
+      });
+    try {
+      const releasedRes = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/products/phone'),
+        '/products/phone',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(releasedRes?.headers.get('location')).toBeNull();
+
+      const primaryRes = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/products/phone'),
+        '/products/phone',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(primaryRes?.status).toBe(301);
+      expect(primaryRes?.headers.get('location')).toBe(
+        'https://primary-a.example/products/phone'
+      );
+
+      const isolatedRes = await runSubdomainRouting(
+        new NextRequest('https://shop.usebaci.com/products/phone'),
+        '/products/phone',
+        'shop.usebaci.com',
+        'Mozilla',
+        'shop'
+      );
+      expect(isolatedRes?.status).toBe(307);
+      expect(isolatedRes?.headers.get('location')).toBe(
+        'https://shop.mybaci.store/products/phone'
+      );
+      expect(isolatedRes?.headers.get('clear-site-data')).toBe(
+        '"cache", "executionContexts"'
+      );
+    } finally {
+      spy.mockRestore();
+    }
+  });
 });

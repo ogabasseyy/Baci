@@ -34,21 +34,19 @@ function filterVettedOrigins(
   const accepted: string[] = [];
   for (const raw of origins) {
     try {
-      const parsed = new URL(raw);
+      const p = new URL(raw);
       if (
-        parsed.protocol !== 'https:' ||
-        parsed.username ||
-        parsed.password ||
-        parsed.pathname !== '/' ||
-        parsed.search ||
-        parsed.hash
-      ) {
+        p.protocol !== 'https:' ||
+        p.username ||
+        p.password ||
+        p.pathname !== '/' ||
+        p.search ||
+        p.hash
+      )
         continue;
-      }
-      const canonical = parsed.origin.toLowerCase();
-      if (vettedSet.has(canonical) && !accepted.includes(canonical)) {
+      const canonical = p.origin.toLowerCase();
+      if (vettedSet.has(canonical) && !accepted.includes(canonical))
         accepted.push(canonical);
-      }
     } catch {
       // Drop malformed origin entries fail-closed.
     }
@@ -77,7 +75,6 @@ export function buildEdgeStorefrontCsp(options: {
     options.cspAllowlist?.imgOrigins,
     VETTED_IMG_ORIGINS
   );
-
   const scriptSrc = ["'self'", ...scriptAllowed].join(' ');
   const imgSrc = Array.from(
     new Set(["'self'", 'https://cdn.usebaci.com', 'data:', ...imgAllowed])
@@ -97,7 +94,6 @@ export function buildEdgeStorefrontCsp(options: {
       ...connectAllowed,
     ])
   ).join(' ');
-
   const composableAncestors =
     options.mode === 'composable'
       ? [shellOrigin, isolatedOrigin, reqOrigin]
@@ -123,10 +119,6 @@ export function buildEdgeStorefrontCsp(options: {
       }),
     ])
   ).join(' ');
-
-  // Composable-mode documents run as opaque-origin iframes (`sandbox allow-scripts`) inside
-  // the `<slug>.usebaci.com` shell over `@baci/experience-sdk` postMessage; `webrtc 'block'`
-  // mirrors `@baci/storefront-compiler` while `connect-src` + zero bindings enforce egress.
   return [
     "default-src 'none'",
     ...(options.mode === 'composable' ? ['sandbox allow-scripts'] : []),
@@ -188,6 +180,7 @@ export function applyGovernedOriginResponseHeaders(
       applyGovernedWorkerResponseHeaders(originResponse, {
         cspHeader: options.cspHeader,
         isPreview: options.isPreview,
+        preserveTrustedCacheControl: true,
       })
     );
   }
@@ -271,6 +264,7 @@ export function applyGovernedOriginResponseHeaders(
     applyGovernedWorkerResponseHeaders(htmlResToGovern, {
       cspHeader: governedHtmlCsp,
       isPreview: options.isPreview,
+      preserveTrustedCacheControl: true,
     })
   );
 }
@@ -280,6 +274,7 @@ export function applyGovernedWorkerResponseHeaders(
   options: {
     cspHeader: string;
     isPreview: boolean;
+    preserveTrustedCacheControl?: boolean;
   }
 ): Response {
   const headers = new Headers(workerResponse.headers);
@@ -290,6 +285,8 @@ export function applyGovernedWorkerResponseHeaders(
   headers.set('referrer-policy', 'strict-origin-when-cross-origin');
   if (options.isPreview) {
     headers.set('x-robots-tag', 'noindex, nofollow');
+    headers.set('cache-control', 'private, no-store');
+  } else if (!options.preserveTrustedCacheControl) {
     headers.set('cache-control', 'private, no-store');
   }
   return new Response(workerResponse.body, {

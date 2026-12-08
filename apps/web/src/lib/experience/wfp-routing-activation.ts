@@ -8,6 +8,7 @@ export async function syncBrokerEdgeServingState(options: {
   edgeEnabled: boolean;
   brokerAuditToken?: string;
   switchedAt?: string | null;
+  clearSwitchedAt?: boolean;
   errorCode: string;
 }): Promise<void> {
   const brokerToken =
@@ -19,6 +20,7 @@ export async function syncBrokerEdgeServingState(options: {
     p_edge_enabled: options.edgeEnabled,
     p_broker_token: brokerToken,
     p_switched_at: options.switchedAt ?? null,
+    ...(options.clearSwitchedAt ? { p_clear_switched_at: true } : {}),
   });
   if (res.error) throw new Error(options.errorCode);
   invalidateEdgeStorefrontRoutingCacheForSlug(options.merchantSlug);

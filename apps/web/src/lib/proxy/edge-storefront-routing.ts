@@ -10,6 +10,7 @@ export interface EdgeStorefrontRoutingState {
   customDomain: string | null;
   edgeSwitchedAt: string | null;
   lookupFailed?: boolean;
+  rpcBypassed?: boolean;
 }
 
 interface RoutingCacheEntry {
@@ -65,6 +66,13 @@ const DEFAULT_DISABLED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   edgeSwitchedAt: null,
 });
 
+const RPC_BYPASSED_STATE: EdgeStorefrontRoutingState = Object.freeze({
+  edgeEnabled: false,
+  customDomain: null,
+  edgeSwitchedAt: null,
+  rpcBypassed: true,
+});
+
 // Never carry forward an expired cached customDomain onto LOOKUP_FAILED_STATE, and
 // fail open on `<slug>.usebaci.com` whenever `lookupFailed` is true (even if a caller
 // passes a separately-cached domain from Edge Config / in-memory cache) so a removed or
@@ -107,10 +115,10 @@ export async function getEdgeStorefrontRoutingForSlug(
   merchantSlug: string
 ): Promise<EdgeStorefrontRoutingState> {
   if (process.env.STOREFRONT_EDGE_ROUTING_ENABLED !== 'true') {
-    return DEFAULT_DISABLED_STATE;
+    return RPC_BYPASSED_STATE;
   }
   const slug = merchantSlug.trim().toLowerCase();
-  if (!slug) return DEFAULT_DISABLED_STATE;
+  if (!slug) return RPC_BYPASSED_STATE;
 
   const now = Date.now();
   const cached = edgeRoutingCache.get(slug);

@@ -253,6 +253,35 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
     assert.equal(afterBrokerEnable.rows[0].edge_enabled, true);
     assert.ok(afterBrokerEnable.rows[0].edge_switched_at);
 
+    // Isolated-only merchant (no custom/purchased rows in public.domains) also receives merchant-level edge_switched_at
+    const isolatedMerchantId = '00000000-0000-4000-8000-000000000109';
+    await f.pool.query(
+      `INSERT INTO public.merchants (id, user_id, slug, is_published)
+       VALUES ($1, $2, 'isolated-only', true)`,
+      [isolatedMerchantId, otherUserId]
+    );
+    await f.pool.query(
+      `SELECT public.set_storefront_edge_serving_state($1, true, $2, '2026-12-10T01:00:00Z'::timestamptz)`,
+      [isolatedMerchantId, emergencySecret]
+    );
+    const isolatedRouting = await f.pool.query(
+      `SELECT custom_domain, edge_enabled, edge_switched_at
+       FROM public.resolve_storefront_edge_routing('isolated-only', NULL)`
+    );
+    assert.equal(isolatedRouting.rows[0].custom_domain, null);
+    assert.equal(isolatedRouting.rows[0].edge_enabled, true);
+    assert.ok(isolatedRouting.rows[0].edge_switched_at);
+    await f.pool.query(
+      `SELECT public.set_storefront_edge_serving_state($1, false, $2, NULL, true)`,
+      [isolatedMerchantId, emergencySecret]
+    );
+    const clearedIsolated = await f.pool.query(
+      `SELECT edge_enabled, edge_switched_at
+       FROM public.resolve_storefront_edge_routing('isolated-only', NULL)`
+    );
+    assert.equal(clearedIsolated.rows[0].edge_enabled, false);
+    assert.equal(clearedIsolated.rows[0].edge_switched_at, null);
+
     const previewState = await f.pool.query(
       `SELECT merchant_slug, is_published
        FROM public.resolve_storefront_preview_routing($1::uuid)`,

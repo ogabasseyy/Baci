@@ -64,6 +64,21 @@ describe('csp-policy and unconditional header sanitization', () => {
       expect(sanitized.headers.get('cache-control')).toBe('private, no-store');
     }
 
+    // Production User Worker responses also overwrite tenant-supplied public/immutable Cache-Control
+    const prodWorkerRes = applyGovernedWorkerResponseHeaders(
+      new Response('<html>ok</html>', {
+        status: 200,
+        headers: {
+          'cache-control': 'public, max-age=31536000, immutable',
+        },
+      }),
+      { cspHeader: "default-src 'none'", isPreview: false }
+    );
+    expect(prodWorkerRes.headers.get('cache-control')).toBe(
+      'private, no-store'
+    );
+    expect(prodWorkerRes.headers.get('x-robots-tag')).toBeNull();
+
     // Extracts valid nonce from Next.js HTML while stripping wildcards (*) and unvetted script origins
     const nextHtmlRes = new Response(
       '<!doctype html><script nonce="n1">1</script>',

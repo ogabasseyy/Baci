@@ -156,14 +156,10 @@ async function runSubdomainRoutingInternal(
     !isTrustedPlatformCommercePath(pathname) &&
     (request.method === 'GET' || request.method === 'HEAD')
   ) {
-    const [customDomain, edgeRouting] = await Promise.all([
-      getCustomDomainForSlug(subdomain),
-      getEdgeStorefrontRoutingForSlug(subdomain),
-    ]);
-    const effectiveDomain =
-      edgeRouting.edgeEnabled || edgeRouting.lookupFailed
-        ? edgeRouting.customDomain
-        : (customDomain ?? edgeRouting.customDomain);
+    const edgeRouting = await getEdgeStorefrontRoutingForSlug(subdomain);
+    const effectiveDomain = edgeRouting.rpcBypassed
+      ? await getCustomDomainForSlug(subdomain)
+      : edgeRouting.customDomain;
     const terms = buildLegacyTermsAliasRedirectResponse(
       request,
       pathname,

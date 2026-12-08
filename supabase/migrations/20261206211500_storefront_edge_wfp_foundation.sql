@@ -2,7 +2,8 @@
 -- and append-only audit_logs guard for storefront_worker_* deployment records.
 
 ALTER TABLE public.merchants
-  ADD COLUMN IF NOT EXISTS custom_storefront_edge_enabled boolean NOT NULL DEFAULT false;
+  ADD COLUMN IF NOT EXISTS custom_storefront_edge_enabled boolean NOT NULL DEFAULT false,
+  ADD COLUMN IF NOT EXISTS custom_storefront_edge_switched_at timestamptz;
 
 ALTER TABLE public.domains
   ADD COLUMN IF NOT EXISTS edge_switched_at timestamptz;
@@ -287,7 +288,8 @@ AS $$
     SELECT
       m.id,
       pg_catalog.lower(pg_catalog.btrim(m.slug)) AS merchant_slug,
-      COALESCE(m.custom_storefront_edge_enabled, false) AS edge_enabled
+      COALESCE(m.custom_storefront_edge_enabled, false) AS edge_enabled,
+      m.custom_storefront_edge_switched_at AS merchant_edge_switched_at
     FROM public.merchants AS m
     CROSS JOIN normalized_input AS input
     WHERE m.is_published IS TRUE
@@ -333,7 +335,7 @@ AS $$
   SELECT
     cd.domain AS custom_domain,
     tm.edge_enabled,
-    cd.edge_switched_at,
+    COALESCE(cd.edge_switched_at, tm.merchant_edge_switched_at) AS edge_switched_at,
     aad.domains AS active_domains,
     tm.merchant_slug
   FROM target_merchant AS tm
@@ -376,12 +378,14 @@ GRANT EXECUTE ON FUNCTION public.resolve_storefront_preview_routing(uuid)
   TO anon, authenticated;
 
 DROP FUNCTION IF EXISTS public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz);
+DROP FUNCTION IF EXISTS public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz, boolean);
 
 CREATE OR REPLACE FUNCTION public.set_storefront_edge_serving_state(
   p_merchant_id uuid,
   p_edge_enabled boolean,
   p_broker_token text,
-  p_switched_at timestamptz DEFAULT NULL
+  p_switched_at timestamptz DEFAULT NULL,
+  p_clear_switched_at boolean DEFAULT false
 )
 RETURNS void
 LANGUAGE plpgsql
@@ -437,7 +441,16 @@ BEGIN
   END IF;
 
   UPDATE public.merchants AS m
-  SET custom_storefront_edge_enabled = p_edge_enabled
+  SET custom_storefront_edge_enabled = p_edge_enabled,
+      custom_storefront_edge_switched_at = CASE
+        WHEN p_edge_enabled IS TRUE THEN COALESCE(
+          p_switched_at,
+          m.custom_storefront_edge_switched_at,
+          pg_catalog.now()
+        )
+        WHEN COALESCE(p_clear_switched_at, false) IS TRUE THEN NULL
+        ELSE m.custom_storefront_edge_switched_at
+      END
   WHERE m.id = p_merchant_id;
 
   IF p_edge_enabled IS TRUE THEN
@@ -446,11 +459,17 @@ BEGIN
     WHERE d.merchant_id = p_merchant_id
       AND d.status = 'active'
       AND d.domain_type IN ('custom', 'purchased');
+  ELSIF COALESCE(p_clear_switched_at, false) IS TRUE THEN
+    UPDATE public.domains AS d
+    SET edge_switched_at = NULL
+    WHERE d.merchant_id = p_merchant_id
+      AND d.status = 'active'
+      AND d.domain_type IN ('custom', 'purchased');
   END IF;
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz)
+REVOKE ALL ON FUNCTION public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz, boolean)
   FROM PUBLIC, anon;
-GRANT EXECUTE ON FUNCTION public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz)
+GRANT EXECUTE ON FUNCTION public.set_storefront_edge_serving_state(uuid, boolean, text, timestamptz, boolean)
   TO authenticated, service_role;

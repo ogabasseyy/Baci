@@ -60,7 +60,7 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
         res.end(
           JSON.stringify({
             merchantId: body.p_merchant_id,
-            generation: 1,
+            generation: availabilityGen === 0 ? 0 : 1,
             availabilityGeneration: availabilityGen,
             products:
               ids.length === 0
@@ -109,7 +109,7 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
         res.end(
           JSON.stringify({
             merchantId: body.p_merchant_id,
-            generation: 1,
+            generation: availabilityGen === 0 ? 0 : 1,
             availabilityGeneration: availabilityGen,
             product: {
               id: PRODUCT_1,
@@ -276,6 +276,16 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
         }
       ).product.variants;
       expect(overlayVariants[0]?.id).toBe('v-deep-115');
+
+      // 7. Unpublish sentinel (generation=0, availabilityGeneration=0) never serves warm generation=1 Cache HIT
+      availabilityGen = 0;
+      const unpubRes = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/search?q=orbit'
+      );
+      expect(unpubRes.headers.get('x-baci-edge-cache')).toBe('UNPUBLISHED');
+      expect(
+        ((await unpubRes.json()) as { products: unknown[] }).products
+      ).toEqual([]);
     } finally {
       if (mf) await mf.dispose();
       await new Promise<void>((resolve) => mockSupabase.close(() => resolve()));

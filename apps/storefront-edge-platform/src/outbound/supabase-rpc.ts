@@ -51,6 +51,27 @@ export function emptyCatalogFallback(merchantId: string, isSearch: boolean) {
     : { merchantId, generation: 0, availabilityGeneration: 0, product: null };
 }
 
+export function emptyUnpublishedCatalog(
+  merchantId: string,
+  isSearch: boolean,
+  gen = 0
+) {
+  return isSearch
+    ? {
+        merchantId,
+        generation: gen,
+        availabilityGeneration: gen,
+        products: [],
+        facets: { brands: [], conditions: [], totalMatches: 0 },
+      }
+    : {
+        merchantId,
+        generation: gen,
+        availabilityGeneration: gen,
+        product: null,
+      };
+}
+
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 

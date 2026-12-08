@@ -1,31 +1,30 @@
 'use client';
 
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import dynamic from 'next/dynamic';
 import type { Route } from 'next';
 import Link from 'next/link';
 import type React from 'react';
-import { Fragment, startTransition, useEffect, useRef, useState } from 'react';
+import { Fragment, useRef } from 'react';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import type { CurrencyConfig } from '@/lib/currency';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
-import { useDeferredActivation } from './deferred-shell-feature';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import type { ProductGridInteractionBindingsValue } from './ProductGridInteractionBindings';
 import { DeferredAdUnit } from './deferred-ad-unit';
 import type { HomeGridProductSort } from './build-home-grid-products-endpoint';
 import type { fetchHomeGridProducts } from './fetch-home-grid-products';
 import { FALLBACK_RENDERED_IMAGE_COUNT } from './home-product-grid-constants';
-import {
-  loadDefaultInteractionBindingsModule,
-  loadDefaultInteractiveCardModule,
-  type PreviewCatalogModule,
-  type ProductGridInteractionBindingsModule,
-  type ProductGridItemModule,
+import type {
+  PreviewCatalogModule,
+  ProductGridInteractionBindingsModule,
+  ProductGridItemModule,
 } from './home-product-grid-interaction-loaders';
 import { STATIC_BINDINGS } from './home-product-grid-static-bindings';
+import { useHomeProductGridInteractions } from './use-home-product-grid-interactions';
 import { useHomeProductGridPagination } from './use-home-product-grid-pagination';
 import { HomeProductGridCard } from './HomeProductGridCard';
 import { useHomePreviewCatalog } from './useHomePreviewCatalog';
-import { useActivationFocusRestore } from './use-activation-focus-restore';
 import type { Product } from '../types';
 import { joinRouteBasePath, normalizeRouteBasePath } from '@/lib/routes';
 
@@ -34,11 +33,17 @@ const DeferredFloatingParticles = dynamic(
   { loading: () => null }
 );
 
+export const DEFAULT_HOME_GRID_EMPTY_MESSAGE =
+  'Fresh stock is on the way. Browse all products or check back shortly.';
+
 interface HomeProductGridProps {
   basePath?: string;
   merchantId?: string;
   storeSlug?: string;
   currency?: CurrencyConfig;
+  conditionPreset?: ProductConditionLabelPreset;
+  ctaLabel?: string;
+  emptyMessage?: string;
   products?: Product[];
   totalProductCount?: number;
   remainingProductIds?: readonly string[];
@@ -66,6 +71,9 @@ export function HomeProductGrid({
   merchantId,
   storeSlug,
   currency,
+  conditionPreset,
+  ctaLabel,
+  emptyMessage,
   products,
   totalProductCount,
   remainingProductIds,
@@ -88,12 +96,11 @@ export function HomeProductGrid({
     (merchantContext?.merchant
       ? resolveMerchantCurrencyConfig(merchantContext.merchant)
       : undefined);
-  const [InteractionBindings, setInteractionBindings] = useState<
-    ProductGridInteractionBindingsModule['ProductGridInteractionBindings'] | null
-  >(null);
-  const [InteractiveCard, setInteractiveCard] = useState<
-    ProductGridItemModule['ProductGridItem'] | null
-  >(null);
+  const resolvedConditionPreset =
+    conditionPreset ??
+    (merchantContext?.merchant
+      ? resolveStorefrontConditionLabelPreset(merchantContext.merchant)
+      : undefined);
   const previewCatalog = useHomePreviewCatalog({ products, loadPreviewCatalog });
   const {
     effectiveTotalCount,
@@ -119,56 +126,12 @@ export function HomeProductGrid({
     fetchMoreProducts,
   });
   const gridRef = useRef<HTMLElement | null>(null);
-  // Grid-scoped focusin activation can swap the subtree out from under a
-  // keyboard user's focused element — capture before the swap, restore after.
-  const { capture: captureFocusBeforeSwap } = useActivationFocusRestore(
-    gridRef,
-    Boolean(InteractionBindings && InteractiveCard)
-  );
-  // Scope activation to fine-pointer/keyboard activity inside the grid itself
-  // so touch scrolling or tapping a card on mobile web keeps the clean card
-  // without swapping in desktop overlay buttons mid-tap.
-  const interactionsActivated = useDeferredActivation({
-    timeoutMs: 0,
-    activateOnIdle: false,
-    deferInteractionActivationUntilNextPaint: true,
-    ignoreTouchInteraction: true,
-    interactionTargetRef: gridRef,
-  });
-  useEffect(() => {
-    if (!interactionsActivated || (InteractionBindings && InteractiveCard)) {
-      return;
-    }
-
-    let cancelled = false;
-    const resolveBindingsModule = InteractionBindings
-      ? Promise.resolve({ ProductGridInteractionBindings: InteractionBindings })
-      : (loadInteractionBindings ?? loadDefaultInteractionBindingsModule)();
-    const resolveInteractiveCardModule = InteractiveCard
-      ? Promise.resolve({ ProductGridItem: InteractiveCard })
-      : (loadInteractiveCard ?? loadDefaultInteractiveCardModule)();
-
-    void Promise.all([resolveBindingsModule, resolveInteractiveCardModule]).then(
-      ([bindingsModule, interactiveCardModule]) => {
-        if (cancelled) return;
-        captureFocusBeforeSwap();
-        startTransition(() => {
-          setInteractionBindings(() => bindingsModule.ProductGridInteractionBindings);
-          setInteractiveCard(() => interactiveCardModule.ProductGridItem);
-        });
-      }
-    );
-
-    return () => {
-      cancelled = true;
-    };
-  }, [
-    InteractiveCard,
-    InteractionBindings,
-    interactionsActivated,
-    loadInteractionBindings,
-    loadInteractiveCard,
-  ]);
+  const { InteractionBindings, InteractiveCard } =
+    useHomeProductGridInteractions({
+      gridRef,
+      loadInteractionBindings,
+      loadInteractiveCard,
+    });
 
   const rawBasePath = explicitBasePath ?? (storeSlug ? `/${storeSlug}` : '');
   const basePath = normalizeRouteBasePath(rawBasePath);
@@ -199,7 +162,9 @@ export function HomeProductGrid({
 
       {featuredProducts.length === 0 ? (
         <div className="ogabassey-home-products__empty">
-          <p className="ogabassey-home-products__empty-text">No products found.</p>
+          <p className="ogabassey-home-products__empty-text">
+            {emptyMessage?.trim() || DEFAULT_HOME_GRID_EMPTY_MESSAGE}
+          </p>
         </div>
       ) : (
         <div className="ogabassey-home-products__grid">
@@ -208,6 +173,8 @@ export function HomeProductGrid({
               {deferInteractiveChrome || !InteractiveCard ? (
                 <HomeProductGridCard
                   basePath={basePath}
+                  conditionPreset={resolvedConditionPreset}
+                  ctaLabel={ctaLabel}
                   product={product}
                   deferImageLoading={index >= FALLBACK_RENDERED_IMAGE_COUNT}
                   disableAvifTier={isFallbackTierIndex(index)}
@@ -215,6 +182,8 @@ export function HomeProductGrid({
               ) : (
                 <InteractiveCard
                   basePath={basePath}
+                  conditionPreset={resolvedConditionPreset}
+                  ctaLabel={ctaLabel}
                   product={product}
                   onAddToCart={(event, selectedProduct) =>
                     bindings.onAddToCart(event, selectedProduct)

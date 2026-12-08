@@ -3,19 +3,24 @@ import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-pay
 import { getRootDomain } from '@/env';
 import { buildAgentCommerceManifest } from '@/lib/agentic/agent-commerce-manifest';
 import { buildBaciPlatformUcpProfile } from '@/lib/agentic/baci-platform-ucp-profile';
-import { buildUcpDiscoveryProfile } from '@/lib/agentic/ucp-discovery-profile';
 import {
-  buildRequestBaseUrl,
-  getRequestHost,
-  stripPort,
-} from '@/lib/storefront-host';
+  getAgentRequestHostname,
+  isPlatformAgentHost,
+} from '@/lib/agentic/resolve-storefront-agent-merchant';
+import {
+  buildAgentDiscoveryDisabledResponse,
+  buildAgentDiscoveryUnavailableResponse,
+} from '@/lib/agentic/storefront-agent-discovery-response';
+import { buildUcpDiscoveryProfile } from '@/lib/agentic/ucp-discovery-profile';
+import { isStorefrontAgentDiscoveryAllowed } from '@/lib/storefront-brand-settings';
+import { buildRequestBaseUrl } from '@/lib/storefront-host';
 import { resolveStorefrontMerchantFromRequest } from '@/lib/storefront-merchant';
 
 const ROOT_DOMAIN = (getRootDomain() || 'usebaci.com').toLowerCase();
 
 export async function GET(request: Request) {
-  const hostname = stripPort(getRequestHost(request));
-  if (hostname === ROOT_DOMAIN || hostname === `www.${ROOT_DOMAIN}`) {
+  const hostname = getAgentRequestHostname(request);
+  if (isPlatformAgentHost(hostname, ROOT_DOMAIN)) {
     return NextResponse.json(
       buildBaciPlatformUcpProfile(buildRequestBaseUrl(request)),
       {
@@ -34,12 +39,29 @@ export async function GET(request: Request) {
   if (!merchantResolution.success) {
     if (merchantResolution.status === 500) {
       console.error('UCP_PROFILE_ERROR:', merchantResolution.cause);
+      return buildAgentDiscoveryUnavailableResponse({
+        contentType: 'application/json',
+      });
     }
 
     return NextResponse.json(
       { error: merchantResolution.error },
-      { status: merchantResolution.status }
+      {
+        status: merchantResolution.status,
+        headers: {
+          ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+          ...(merchantResolution.status === 404
+            ? { 'X-Robots-Tag': 'noindex, noarchive' }
+            : {}),
+        },
+      }
     );
+  }
+
+  if (!isStorefrontAgentDiscoveryAllowed(merchantResolution.merchant)) {
+    return buildAgentDiscoveryDisabledResponse({
+      contentType: 'application/json',
+    });
   }
 
   const manifest = buildAgentCommerceManifest(

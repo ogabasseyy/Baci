@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-08T01:24:00Z",
-  "source_revision": "4b6d41fe80cef0131e27efe4679458b389452496",
-  "evidence_digest": "42d38d194396f8b288589277c33147d1177ce3ae5e0fa8a2ee1150d6680a9682",
-  "claims_digest": "670d73602227c71999f63141cc9ab03b472689c303cb6bc50c906c7225fe78c9",
-  "review_scope": "Source evidence only. Re-reviewed shipping quote matching and shipment booking (apps/web/src/lib/shipping/book-order-shipment.ts) after forwarding validated international quote assignments to shipment conversion. No production capability promotion.",
+  "reviewed_at": "2026-12-08T11:19:00Z",
+  "source_revision": "ebe3644ef23a5d1ccd2faace265fd43c4b4c9d48",
+  "evidence_digest": "727dfafdc774cea5f5c4682c38a1366b572d87f18f5b13520348f7ea2d12fa7a",
+  "claims_digest": "16dc308f5e52a324d11c5ccb57cea7781cfd0142fc3445875554a6eeff68adcc",
+  "review_scope": "Source evidence only. Re-reviewed storefront ACP and UCP discovery routes after gating on published storefronts and merchant storefront_brand_settings.allow_agent_discovery opt-out alongside shipping quote matching and shipment booking (apps/web/src/lib/shipping/book-order-shipment.ts) and existing paid-order, invoice, receipt, and Pay on Delivery evidence. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",
@@ -242,7 +242,7 @@
       "title": "ACP and UCP commerce foundations",
       "status": "code_evidenced",
       "claim": "Baci implements ACP and UCP discovery profiles, structured catalog interfaces, UCP carts, checkout-session operations and order-reading interfaces for authorized agents.",
-      "limitations": "Protocol implementation is not certification, partner approval or universal merchant activation. Discovery is merchant-scoped and capability-gated; checkout requires readiness, signed authorization and enabled payment configuration. Do not claim automatic ChatGPT/Google shopping inclusion, independently executable Google Pay, unconstrained autonomous payments or complete current-spec conformance without separate verification. The future-of-commerce mission is positioning, not measured impact.",
+      "limitations": "Protocol implementation is not certification, partner approval or universal merchant activation. Discovery is merchant-scoped, published-only, capability-gated, and respects storefront_brand_settings.allow_agent_discovery opt-out; checkout requires readiness, signed authorization and enabled payment configuration. Do not claim automatic ChatGPT/Google shopping inclusion, independently executable Google Pay, unconstrained autonomous payments or complete current-spec conformance without separate verification. The future-of-commerce mission is positioning, not measured impact.",
       "source_refs": [
         "apps/web/src/app/.well-known/acp.json/route.ts",
         "apps/web/src/app/.well-known/ucp/route.ts",

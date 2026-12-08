@@ -13,7 +13,7 @@
  * falls back to the platform display name so prompts always carry an
  * attribution.
  */
-const FALLBACK_STOREFRONT_DISPLAY_NAME = 'Ogabassey';
+const FALLBACK_STOREFRONT_DISPLAY_NAME = 'Storefront';
 
 export function buildStorefrontDisplayData(merchantName?: string): string {
   const normalized = (merchantName ?? '')

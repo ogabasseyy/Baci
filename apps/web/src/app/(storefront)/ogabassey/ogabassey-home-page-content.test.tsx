@@ -151,6 +151,7 @@ vi.mock('next/link', () => ({
   ),
 }));
 
+import { OGABASSEY_TITLE } from '@/config/ogabassey';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { OgabasseyHomePageContent } from './ogabassey-home-page-content';
 
@@ -284,7 +285,7 @@ describe('OgabasseyHomePageContent', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: 'OgaBassey - Official Online Store',
+        name: OGABASSEY_TITLE,
       })
     ).toBeInTheDocument();
   });

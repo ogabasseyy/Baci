@@ -1,3 +1,4 @@
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import type { Route } from 'next';
 import { Suspense } from 'react';
 import {
@@ -10,6 +11,7 @@ import { ProductOwnershipLinks } from './product-ownership-links';
 interface OgabasseyPdpCriticalCommerceProps {
   cartBasePathPromise?: Promise<string>;
   cartHref?: Route;
+  conditionPreset?: ProductConditionLabelPreset;
   product: Pick<
     OgabasseyPdpCriticalProduct,
     | 'brand'
@@ -51,6 +53,7 @@ async function OgabasseyPdpResolvedCriticalCommerceControls({
 export function OgabasseyPdpCriticalCommerce({
   cartBasePathPromise,
   cartHref,
+  conditionPreset,
   product,
 }: OgabasseyPdpCriticalCommerceProps) {
   const controls = cartHref ? (
@@ -75,6 +78,7 @@ export function OgabasseyPdpCriticalCommerce({
       <div data-ogabassey-pdp-commerce-facts>
         <p data-ogabassey-pdp-commerce-eyebrow>Ready to buy</p>
         <OgabasseyPdpCriticalCommerceConditionFact
+          conditionPreset={conditionPreset}
           fallbackCondition={product.condition}
         />
         <p data-ogabassey-pdp-commerce-fact>

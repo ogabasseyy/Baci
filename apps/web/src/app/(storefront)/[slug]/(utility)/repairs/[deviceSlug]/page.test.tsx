@@ -246,8 +246,69 @@ describe('RepairDeviceDetailPage', () => {
     expect(metadata.title).toMatchObject({
       absolute: expect.stringContaining('iPhone 13 Pro Max'),
     });
+    expect(metadata.title).toEqual({
+      absolute: 'Fix Apple iPhone 13 Pro Max — Screen Replacement | Ogabassey',
+    });
+    expect(metadata.description).toContain(
+      'Book an Apple iPhone 13 Pro Max repair with Ogabassey.'
+    );
+    expect(metadata.description).not.toContain('Book a Apple');
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Fix Apple iPhone 13 Pro Max — Screen Replacement | Ogabassey',
+    });
     expect(metadata.alternates?.canonical).toBe(
       'https://ogabassey.com/repairs/apple-iphone-13-pro-max'
+    );
+  });
+
+  it('preserves the | Ogabassey suffix without ellipsis when a device has many repair services and uses proper a/an articles', async () => {
+    mockGetRepairDeviceDetailBySlug.mockResolvedValueOnce({
+      ...deviceDetail,
+      device: {
+        ...deviceDetail.device,
+        brand: 'Samsung',
+        model: 'Galaxy S24 Ultra',
+        slug: 'samsung-galaxy-s24-ultra',
+      },
+      quotes: [
+        {
+          ...deviceDetail.quotes[0],
+          id: 'q1',
+          serviceTypeName: 'Screen Replacement',
+        },
+        {
+          ...deviceDetail.quotes[0],
+          id: 'q2',
+          serviceTypeName: 'Battery Replacement',
+        },
+        {
+          ...deviceDetail.quotes[0],
+          id: 'q3',
+          serviceTypeName: 'Charging Port Repair',
+        },
+      ],
+    });
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({
+        slug: 'ogabassey',
+        deviceSlug: 'samsung-galaxy-s24-ultra',
+      }),
+    });
+
+    const absoluteTitle =
+      typeof metadata.title === 'object' &&
+      metadata.title !== null &&
+      'absolute' in metadata.title
+        ? metadata.title.absolute
+        : '';
+
+    expect(absoluteTitle).toMatch(/\| Ogabassey$/);
+    expect(absoluteTitle.length).toBeLessThanOrEqual(60);
+    expect(absoluteTitle).not.toContain('...');
+    expect(metadata.description).toContain(
+      'Book a Samsung Galaxy S24 Ultra repair with Ogabassey.'
     );
   });
 

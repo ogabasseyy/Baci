@@ -27,6 +27,9 @@ describe('blog listing metadata builder', () => {
       searchParams: {},
     });
 
+    expect(metadata.title).toEqual({
+      absolute: 'Tech Buying Guides & News | Ogabassey Electronics Store',
+    });
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
     expect(metadata.alternates?.canonical).toBe(
       'https://test-store.usebaci.com/blog'
@@ -35,9 +38,14 @@ describe('blog listing metadata builder', () => {
       'https://test-store.usebaci.com/api/blog/feed/test-store'
     );
     expect(metadata.description?.length).toBeGreaterThanOrEqual(110);
+    expect(metadata.description?.endsWith('...')).toBe(false);
     expect(metadata.description).toContain(
       'Read the latest tech news, smartphone and laptop reviews'
     );
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Tech Buying Guides & News | Ogabassey Electronics Store',
+    });
   });
 
   it('uses neutral default description copy for non-Ogabassey storefronts', async () => {
@@ -54,9 +62,13 @@ describe('blog listing metadata builder', () => {
       searchParams: {},
     });
 
+    expect(metadata.title).toEqual({
+      absolute: 'Buying Guides & Articles | Bella Fashion House',
+    });
     expect(metadata.description).toContain(
       'Read the latest articles, guides, and updates from Bella Fashion House.'
     );
+    expect(metadata.description?.endsWith('...')).toBe(false);
     expect(metadata.description).not.toContain('tech news');
     expect(metadata.description).not.toContain('maintenance guides');
   });

@@ -10,8 +10,12 @@ import {
   parseSantaActions,
   stripSantaActions,
 } from '@/components/storefront/santa-chat/types';
-import type { ChatMessage, SantaCartAction } from './types';
-import { PROACTIVE_MESSAGES } from './types';
+import type { ChatCopyOptions, ChatMessage, SantaCartAction } from './types';
+import {
+  PROACTIVE_MESSAGES,
+  resolveChatErrorFallback,
+  resolveChatGreeting,
+} from './types';
 import { requestOgabasseyChatReply } from './request-ogabassey-chat-reply';
 import { santaProductLookupResponseSchema } from '@/schemas/santa-product-lookup';
 
@@ -30,13 +34,16 @@ interface UseOgabasseyChat {
   handleAddSantaWishToCart: (messageIndex: number, actionIndex?: number) => void;
 }
 
+export type UseOgabasseyChatOptions = ChatCopyOptions;
+
 export function useOgabasseyChat({
   isSanta,
   storefrontSlug,
-}: {
-  isSanta: boolean;
-  storefrontSlug?: string;
-}): UseOgabasseyChat {
+  merchantName,
+  assistantName,
+  greeting,
+  errorFallback,
+}: UseOgabasseyChatOptions): UseOgabasseyChat {
   const { addToCart, applyNegotiatedPrice, setIsCartOpen, setMerchantSlug } =
     useCart();
 
@@ -76,9 +83,13 @@ export function useOgabasseyChat({
           : [
               {
                 role: 'model',
-                text: isSanta
-                  ? 'Ho ho ho! How can Santa AI help you today?'
-                  : 'Hello! How can I help you today?',
+                text: resolveChatGreeting({
+                  isSanta,
+                  storefrontSlug,
+                  merchantName,
+                  assistantName,
+                  greeting,
+                }),
               },
             ]
       );
@@ -145,9 +156,7 @@ export function useOgabasseyChat({
         {
           role: 'model',
           requestFailed: true,
-          text: isSanta
-            ? "Ho ho ho! Santa's workshop is a bit busy right now. Please try again!"
-            : "I'm having trouble connecting right now. Please try again later.",
+          text: resolveChatErrorFallback({ isSanta, errorFallback }),
         },
       ]);
     }

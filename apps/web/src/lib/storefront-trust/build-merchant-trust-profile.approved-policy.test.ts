@@ -31,8 +31,8 @@ describe('owner-approved Ogabassey policies', () => {
       'undisclosed technical defect within 14 days of delivery'
     );
     expect(profile.returnPolicy?.summary).not.toContain('Unused');
-    expect(profile.returnPolicy?.returnMethod).toBeUndefined();
-    expect(profile.returnPolicy?.returnFees).toBeUndefined();
+    expect(profile.returnPolicy?.returnMethod).toBe('in_store');
+    expect(profile.returnPolicy?.returnFees).toBe('free');
     expect(profile.warrantyPolicy?.summary).toContain(
       'one-year Ogabassey store warranty'
     );
@@ -43,8 +43,12 @@ describe('owner-approved Ogabassey policies', () => {
     expect(profile.derivedLinks.warranty).toBe(
       'https://ogabassey.com/warranty'
     );
-    expect(profile.shippingPolicy?.regions).toEqual(['Nigeria']);
+    expect(profile.shippingPolicy?.regions).toEqual(['NG']);
     expect(profile.shippingPolicy?.shippingFeeType).toBe('calculated');
+    expect(profile.shippingPolicy?.handlingDaysMin).toBe(0);
+    expect(profile.shippingPolicy?.handlingDaysMax).toBe(1);
+    expect(profile.shippingPolicy?.transitDaysMin).toBe(1);
+    expect(profile.shippingPolicy?.transitDaysMax).toBe(5);
   });
 
   it('keeps the screen, liquid and power-surge exclusions in the warranty details copy', () => {

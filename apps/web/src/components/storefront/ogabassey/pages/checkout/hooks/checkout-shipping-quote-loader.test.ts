@@ -417,11 +417,13 @@ describe('loadCheckoutShippingQuotes', () => {
       );
     const state = createState();
     const firstRequest = loadCheckoutShippingQuotes(receiver, cart, state);
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
     const secondRequest = loadCheckoutShippingQuotes(
       { ...receiver, city: 'Obio-Akpor' },
       cart,
       state
     );
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
     const firstSignal = (global.fetch as ReturnType<typeof vi.fn>).mock
       .calls[0]?.[1]?.signal as AbortSignal;
     expect(firstSignal.aborted).toBe(true);
@@ -482,6 +484,7 @@ describe('loadCheckoutShippingQuotes', () => {
     expect(state.setSelectedQuoteId).toHaveBeenCalledWith('');
     expect(state.setSelectedProviderRateId).toHaveBeenCalledWith('');
 
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
     resolveRequest(quoteResponse('new-quote'));
     await pending;
   });

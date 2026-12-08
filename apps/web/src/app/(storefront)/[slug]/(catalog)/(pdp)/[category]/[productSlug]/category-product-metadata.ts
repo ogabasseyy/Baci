@@ -8,6 +8,7 @@ import {
   getIndexableRobotsMetadata,
   getValidatedProductUrl,
 } from '@/lib/seo-utils';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { buildProductPriceSeoCopy } from '@/lib/storefront-product-price-seo';
 import { normalizeSeoProductText } from '@/lib/storefront-product-slug-disambiguation';
@@ -91,6 +92,7 @@ export function buildCategoryProductMetadata({
   const { metadataTitle, title: metadataTitleText } =
     buildStorefrontMetadataTitle({
       dropSuffixWhenTooLong: true,
+      separator: resolveStorefrontSeoTitleSeparator(merchant),
       title: metadataTitleSource,
       suffix: merchantDisplayName,
       fallback:

@@ -22,6 +22,7 @@ interface AccessHomeHeroProps {
   slides: LaunchProductSlide[];
   basePath?: string;
   omitDocumentHeading?: boolean;
+  omitHeroIllustrationPreload?: boolean;
   omitMobileCarousel?: boolean;
   prioritizeMobileHeroImage?: boolean;
   reserve?: boolean;
@@ -34,13 +35,18 @@ export function Hero({
   slides,
   basePath = '',
   omitDocumentHeading = false,
+  omitHeroIllustrationPreload = false,
   omitMobileCarousel = false,
   prioritizeMobileHeroImage = true,
   reserve = false,
   searchPlacement = 'below-description',
 }: AccessHomeHeroProps) {
-  const slide = reserve ? undefined : slides[0];
+  const slide = reserve
+    ? undefined
+    : (slides.find((candidate) => candidate.inStock !== false) ?? slides[0]);
   const Heading = omitDocumentHeading ? 'h2' : 'h1';
+  const shouldPreloadIllustration =
+    !reserve && !omitHeroIllustrationPreload && !omitDocumentHeading;
   const href = (path: string) => asRoute(`${basePath}${path}`);
   const action = (path: string, className: string, children: ReactNode) =>
     reserve ? (
@@ -58,7 +64,7 @@ export function Hero({
       data-ogabassey-access-hero="true"
       data-search-placement={searchPlacement}
     >
-      {!reserve && !omitDocumentHeading && <AccessHeroIllustrationPreload />}
+      {shouldPreloadIllustration && <AccessHeroIllustrationPreload />}
       <div className="oa-wrap">
         <section className="oa-hero" aria-label="Technology within reach">
           <div className="oa-intro">

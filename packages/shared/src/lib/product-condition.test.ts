@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   formatCanonicalProductConditionLabel,
+  formatProductConditionDisplayLabel,
   getCanonicalProductConditionPreferenceRank,
   normalizeCanonicalProductCondition,
   sortCanonicalProductConditionsByPreference,
@@ -36,6 +37,48 @@ describe('formatCanonicalProductConditionLabel', () => {
       'Open Box'
     );
     expect(formatCanonicalProductConditionLabel('open_box')).toBe('Open Box');
+  });
+});
+
+describe('formatProductConditionDisplayLabel', () => {
+  it('defaults to standard labels for generic merchants', () => {
+    expect(formatProductConditionDisplayLabel('new')).toBe('New');
+    expect(formatProductConditionDisplayLabel('open_box')).toBe('Open Box');
+    expect(formatProductConditionDisplayLabel('used')).toBe('Used');
+    expect(formatProductConditionDisplayLabel('uk_used', 'standard')).toBe(
+      'Used'
+    );
+    expect(formatProductConditionDisplayLabel('refurbished', 'standard')).toBe(
+      'Open Box'
+    );
+  });
+
+  it('formats Nigerian electronics display labels without changing canonical mapping', () => {
+    expect(
+      formatProductConditionDisplayLabel('new', 'nigerian_electronics')
+    ).toBe('Brand New');
+    expect(
+      formatProductConditionDisplayLabel('open_box', 'nigerian_electronics')
+    ).toBe('Open Box');
+    expect(
+      formatProductConditionDisplayLabel('refurbished', 'nigerian_electronics')
+    ).toBe('Open Box');
+    expect(
+      formatProductConditionDisplayLabel('used', 'nigerian_electronics')
+    ).toBe('Tested UK Used');
+    expect(
+      formatProductConditionDisplayLabel('uk_used', 'nigerian_electronics')
+    ).toBe('Tested UK Used');
+  });
+
+  it('returns undefined for unsupported or blank values', () => {
+    expect(
+      formatProductConditionDisplayLabel('premium_used', 'nigerian_electronics')
+    ).toBeUndefined();
+    expect(
+      formatProductConditionDisplayLabel(null, 'nigerian_electronics')
+    ).toBeUndefined();
+    expect(formatProductConditionDisplayLabel(undefined)).toBeUndefined();
   });
 });
 

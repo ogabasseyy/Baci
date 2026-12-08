@@ -246,3 +246,27 @@ it('preserves the derived growth capability and public Facebook ID but no token'
   expect(merchant.feature_settings?.facebook_pixel_id).toBe('2099259280261589');
   expect(merchant.feature_settings).not.toHaveProperty('facebook_capi_token');
 });
+
+it('threads site metadata and normalized storefront_brand_settings into template data', () => {
+  const merchant = toTemplateMerchantData({
+    ...BASE_MERCHANT,
+    storefront_brand_settings: {
+      seo_title_separator: '—',
+      condition_label_preset: 'nigerian_electronics',
+      assistant_name: '  Ekaette  ',
+      allow_agent_discovery: true,
+      secret_field: 'never-serialize',
+    } as unknown as CachedMerchant['storefront_brand_settings'],
+  });
+
+  expect(merchant.site_title).toBe('Ogabassey');
+  expect(merchant.site_tagline).toBe('Best gadgets in Lagos');
+  expect(merchant.site_description).toBe('We sell quality electronics.');
+  expect(merchant.storefront_brand_settings).toEqual({
+    seo_title_separator: '—',
+    condition_label_preset: 'nigerian_electronics',
+    assistant_name: 'Ekaette',
+    allow_agent_discovery: true,
+  });
+  expect(JSON.stringify(merchant)).not.toContain('never-serialize');
+});

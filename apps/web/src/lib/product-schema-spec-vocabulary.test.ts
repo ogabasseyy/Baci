@@ -133,4 +133,16 @@ describe('resolveProductSchemaSpecConcept', () => {
     );
     expect(resolveProductSchemaSpecConcept('Notes')).toBe('notes');
   });
+
+  it('disambiguates bare Display labels between screen size, panel type, and resolution', () => {
+    expect(
+      resolveProductSchemaSpecConcept('Display', 'Key Specs', '6.8 inches')
+    ).toBe('screen_size_inches');
+    expect(
+      resolveProductSchemaSpecConcept('Display', 'Display', '6.8-inch AMOLED')
+    ).toBe('display_type');
+    expect(
+      resolveProductSchemaSpecConcept('Display', 'Display', '2796 x 1290')
+    ).toBe('display_resolution');
+  });
 });

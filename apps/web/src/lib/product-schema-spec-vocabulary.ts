@@ -121,7 +121,6 @@ export function getProductSchemaSpecKeyForPropertyId(propertyId: string) {
 const SPEC_CONCEPT_ALIASES: Record<string, string> = {
   battery: 'battery_mah',
   'battery capacity': 'battery_mah',
-  display: 'display_type',
   'display type': 'display_type',
   durability: 'ip_rating',
   'dust and water resistance': 'ip_rating',
@@ -136,6 +135,31 @@ const SPEC_CONCEPT_ALIASES: Record<string, string> = {
   'wi fi': 'wifi_bands',
   wlan: 'wifi_bands',
 };
+
+const DISPLAY_PANEL_TECH_PATTERN =
+  /\b(?:amoled|oled|lcd|ips|tft|ltpo|retina|mini[\s-]?led|micro[\s-]?led|qled|poled|panel|hz)\b/i;
+const DISPLAY_SIZE_PATTERN =
+  /^\s*\d+(?:\.\d+)?\s*(?:"|''|″|in(?:ch(?:es)?)?|-?inch(?:es)?|cm|mm)\b/i;
+const DISPLAY_RESOLUTION_PATTERN = /\b\d{3,5}\s*[x×]\s*\d{3,5}\b/i;
+
+function resolveDisplayLabelConcept(
+  value: unknown,
+  normalizedSection?: string
+): string {
+  if (typeof value === 'string') {
+    if (DISPLAY_PANEL_TECH_PATTERN.test(value)) {
+      return 'display_type';
+    }
+    if (DISPLAY_SIZE_PATTERN.test(value)) {
+      return 'screen_size_inches';
+    }
+    if (DISPLAY_RESOLUTION_PATTERN.test(value)) {
+      return 'display_resolution';
+    }
+    return normalizedSection ? `${normalizedSection}:display` : 'display';
+  }
+  return 'display_type';
+}
 
 function resolveCameraSectionConcept(
   normalizedSection: string | undefined,
@@ -165,7 +189,8 @@ function resolveCameraSectionConcept(
 
 export function resolveProductSchemaSpecConcept(
   label: string,
-  sectionName?: string
+  sectionName?: string,
+  value?: unknown
 ): string {
   const canonicalKey = getProductSchemaSpecKeyForLabel(label, sectionName);
   if (canonicalKey) {
@@ -177,6 +202,9 @@ export function resolveProductSchemaSpecConcept(
     ? normalizeProductSchemaSpecLabel(sectionName)
     : undefined;
 
+  if (normalizedLabel === 'display') {
+    return resolveDisplayLabelConcept(value, normalizedSection);
+  }
   if (normalizedLabel === 'protection') {
     return normalizedSection === 'display' ||
       normalizedSection?.includes('screen')

@@ -210,7 +210,11 @@ export function collectProductSchemaSpecProperties(product: Product) {
           continue;
         }
 
-        const specConcept = resolveProductSchemaSpecConcept(label, sectionName);
+        const specConcept = resolveProductSchemaSpecConcept(
+          label,
+          sectionName,
+          item.value
+        );
         if (specConcept && populatedSpecKeys.has(specConcept)) {
           continue;
         }

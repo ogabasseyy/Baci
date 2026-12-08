@@ -426,4 +426,47 @@ describe('collectProductSchemaSpecProperties', () => {
       },
     ]);
   });
+
+  it('retains Display screen-size specs alongside keyed display_type while deduplicating keyed screen_size_inches', () => {
+    const withDisplayTypeOnly = collectProductSchemaSpecProperties(
+      makeSeoProduct({
+        category: 'Smartphones',
+        product_key_specs: {
+          display_type: 'AMOLED',
+        },
+        specifications: [
+          {
+            category: 'Key Specs',
+            items: [{ label: 'Display', value: '6.8 inches' }],
+          },
+        ],
+      })
+    );
+
+    expect(withDisplayTypeOnly.getProperties()).toEqual([
+      { '@type': 'PropertyValue', name: 'Display Type', value: 'AMOLED' },
+      { '@type': 'PropertyValue', name: 'Display', value: '6.8 inches' },
+    ]);
+
+    const withScreenSize = collectProductSchemaSpecProperties(
+      makeSeoProduct({
+        category: 'Smartphones',
+        product_key_specs: {
+          display_type: 'AMOLED',
+          screen_size_inches: 6.8,
+        },
+        specifications: [
+          {
+            category: 'Key Specs',
+            items: [{ label: 'Display', value: '6.8 inches' }],
+          },
+        ],
+      })
+    );
+
+    expect(withScreenSize.getProperties()).toEqual([
+      { '@type': 'PropertyValue', name: 'Display Type', value: 'AMOLED' },
+      { '@type': 'PropertyValue', name: 'Screen Size', value: '6.8 inches' },
+    ]);
+  });
 });

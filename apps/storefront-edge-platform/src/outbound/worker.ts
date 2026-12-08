@@ -123,6 +123,11 @@ export default {
           args,
           request.signal
         );
+      // Intentional fail-closed posture: `get_edge_storefront_availability` (p_product_ids: [])
+      // executes ahead of `caches.default` as both the O(1) structural-generation cache-key
+      // resolver and the 5s unpublish/suspension revocation gate (returning 502 on RPC outage
+      // rather than serving potentially revoked 300s cached envelopes, while HIT/OVERLAY avoid
+      // full catalog/product SQL queries).
       const genRaw = (await rpc('get_edge_storefront_availability', {
         p_merchant_id: trustedMerchantId,
         p_product_ids: [],
@@ -256,34 +261,28 @@ export default {
             p_category_id: catIdParam ?? null,
           });
 
-      const cleanEnvelope = sanitizePublicCatalogEnvelope(
+      const clean = sanitizePublicCatalogEnvelope(
         rpcData,
         envelopeKind,
         sanitizeOpts
       );
       const writeGen =
-        typeof cleanEnvelope.generation === 'number'
-          ? cleanEnvelope.generation
-          : structureGen;
+        typeof clean.generation === 'number' ? clean.generation : structureGen;
       const writeKey =
         writeGen === structureGen ? cacheKey : makeCacheKey(writeGen);
+      const cacheInit = {
+        status: 200,
+        headers: {
+          'content-type': 'application/json; charset=utf-8',
+          'cache-control': 'public, max-age=300',
+        },
+      };
       ctx.waitUntil(
         cache
-          .put(
-            writeKey,
-            new Response(JSON.stringify(cleanEnvelope), {
-              status: 200,
-              headers: {
-                'content-type': 'application/json; charset=utf-8',
-                'cache-control': 'public, max-age=300',
-              },
-            })
-          )
+          .put(writeKey, new Response(JSON.stringify(clean), cacheInit))
           .catch(() => undefined)
       );
-      return jsonResponse(method, cleanEnvelope, 200, {
-        'x-baci-edge-cache': 'MISS',
-      });
+      return jsonResponse(method, clean, 200, { 'x-baci-edge-cache': 'MISS' });
     } catch (err) {
       console.error(
         JSON.stringify({

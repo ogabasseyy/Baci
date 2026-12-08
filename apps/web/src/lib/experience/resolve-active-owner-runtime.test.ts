@@ -114,13 +114,16 @@ describe('resolveActiveExperienceOwnerRuntime via preview & approval routes', ()
               headers: { etag },
             });
           }
-          if (method === 'GET') {
+          if (method === 'GET' || method === 'HEAD') {
             const obj = r2Objects.get(key);
             return obj
-              ? new Response(obj.bytes.slice().buffer, {
-                  status: 200,
-                  headers: { 'content-type': obj.ct, etag: obj.etag },
-                })
+              ? new Response(
+                  method === 'HEAD' ? null : obj.bytes.slice().buffer,
+                  {
+                    status: 200,
+                    headers: { 'content-type': obj.ct, etag: obj.etag },
+                  }
+                )
               : new Response('NoSuchKey', { status: 404 });
           }
           if (method === 'DELETE') {

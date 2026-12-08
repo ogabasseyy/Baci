@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
+import { parseRedactedPsqlConnection } from './exec-psql-with-db-url';
 import { runProvisionFromEnv } from './run-provision';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -77,7 +78,23 @@ describe('runProvisionFromEnv', () => {
     expect(workflowYaml).toContain(
       'COPY _baci_broker_secret_in (token_b64, retain_previous) FROM STDIN;'
     );
+    expect(workflowYaml).toContain(
+      'node --experimental-strip-types apps/storefront-edge-platform/scripts/exec-psql-with-db-url.ts --'
+    );
+    expect(workflowYaml).not.toContain('psql "${SUPABASE_DB_URL}"');
     expect(workflowYaml).not.toContain('bootstrap-wfp-audit-secret.sql');
+
+    const redacted = parseRedactedPsqlConnection(
+      'postgresql://postgres.proj:p%40ss%23w0rd%3A1@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?sslmode=require'
+    );
+    expect(redacted).toEqual({
+      redactedUri:
+        'postgresql://postgres.proj@aws-0-eu-west-1.pooler.supabase.com:6543/postgres?sslmode=require',
+      pgPassword: 'p@ss#w0rd:1',
+    });
+    expect(() =>
+      parseRedactedPsqlConnection('https://not-postgres.example/db')
+    ).toThrow('Invalid SUPABASE_DB_URL');
   });
 
   it('executes the exact deploy workflow print-canonical-supabase-url.ts command for valid and invalid URLs', () => {

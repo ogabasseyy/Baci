@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { verifyMerchantBlogPreviewToken } from '@/lib/blog-preview-token';
 
 const mocks = vi.hoisted(() => ({
   getMerchantForApiRequest: vi.fn(),
@@ -80,9 +81,31 @@ describe('getPreviewUrl', () => {
       'user-1',
       { requestedMerchantId: selectedMerchantId }
     );
-    expect(url).toBe(
-      '/api/blog/preview?secret=secret%2B%2F%3D&slug=draft%2Fpost&merchantSlug=store%20slug'
-    );
+    expect(url).not.toContain('secret%2B%2F%3D');
+    expect(url).not.toContain('secret+/=');
+    const parsed = new URL(url, 'https://usebaci.com');
+    expect(parsed.pathname).toBe('/api/blog/preview');
+    expect(parsed.searchParams.get('slug')).toBe('draft/post');
+    expect(parsed.searchParams.get('merchantSlug')).toBe('store slug');
+    const token = parsed.searchParams.get('secret');
+    expect(
+      verifyMerchantBlogPreviewToken({
+        token,
+        secret: 'secret+/=',
+        merchantId: selectedMerchantId,
+        merchantSlug: 'store slug',
+        postSlug: 'draft/post',
+      })
+    ).toBe(true);
+    expect(
+      verifyMerchantBlogPreviewToken({
+        token,
+        secret: 'secret+/=',
+        merchantId: '99999999-9999-4999-8999-999999999999',
+        merchantSlug: 'other-store',
+        postSlug: 'draft/post',
+      })
+    ).toBe(false);
   });
 
   it('rejects a malformed merchant ID before resolving merchant access', async () => {

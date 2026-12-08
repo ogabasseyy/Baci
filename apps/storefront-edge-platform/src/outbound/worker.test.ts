@@ -42,6 +42,7 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
   it('blocks external SSRF egress, pins p_merchant_id to env.merchantId, and runs Strategy B MISS -> HIT -> OVERLAY', async () => {
     let availabilityGen = 1;
     let inStockState = true;
+    let availabilityHttpStatus = 200;
     let malformedAvailabilityOverride: { value: unknown } | null = null;
     const rpcCalls: Array<{ rpc: string; body: Record<string, unknown> }> = [];
 
@@ -56,6 +57,13 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
       rpcCalls.push({ rpc, body });
 
       if (rpc === 'get_edge_storefront_availability') {
+        if (availabilityHttpStatus !== 200) {
+          res.writeHead(availabilityHttpStatus, {
+            'content-type': 'application/json',
+          });
+          res.end(JSON.stringify({ message: 'upstream_unavailable' }));
+          return;
+        }
         if (malformedAvailabilityOverride) {
           res.writeHead(200, { 'content-type': 'application/json' });
           res.end(JSON.stringify(malformedAvailabilityOverride.value));
@@ -354,6 +362,14 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
           'get_edge_storefront_availability',
         ]);
       }
+
+      // 9. Intentional fail-closed posture: when Supabase availability RPC returns 500, fails closed with 502 even if a generation=1 HIT is warm in caches.default
+      malformedAvailabilityOverride = null;
+      availabilityHttpStatus = 500;
+      const outageWithWarmCacheRes = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/product?productSlug=orbit-pro&sku=SKU-DEEP-116'
+      );
+      expect(outageWithWarmCacheRes.status).toBe(502);
     } finally {
       if (mf) await mf.dispose();
       await new Promise<void>((resolve) => mockSupabase.close(() => resolve()));

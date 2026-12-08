@@ -64,7 +64,7 @@ jobs:
             echo "Missing SUPABASE_DB_URL or >=32-char WFP_BROKER_AUDIT_TOKEN in production-storefront-edge environment" >&2
             exit 1
           fi
-          psql "${SUPABASE_DB_URL}" -X -v ON_ERROR_STOP=1 <<'SQL'
+          node --experimental-strip-types apps/storefront-edge-platform/scripts/exec-psql-with-db-url.ts -- -X -v ON_ERROR_STOP=1 <<'SQL'
           DO $$
           BEGIN
             IF pg_catalog.to_regprocedure('private.set_storefront_worker_audit_secret(text,boolean,integer)') IS NULL
@@ -127,7 +127,7 @@ jobs:
               "COMMIT;",
               ""
             ].join("\n"));
-          ' | psql "${SUPABASE_DB_URL}" -X -q -v ON_ERROR_STOP=1
+          ' | node --experimental-strip-types apps/storefront-edge-platform/scripts/exec-psql-with-db-url.ts -- -X -q -v ON_ERROR_STOP=1
       - name: Deploy Outbound and Dispatch Workers
         env:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

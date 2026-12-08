@@ -170,6 +170,31 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     );
     expect(badAcceptRes.status).toBe(406);
 
+    const missingContentTypeRes = await POST(
+      new Request('https://ogabassey.com/api/mcp', {
+        method: 'POST',
+        headers: {
+          host: 'ogabassey.com',
+          accept: 'application/json, text/event-stream',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+      })
+    );
+    expect(missingContentTypeRes.status).toBe(415);
+
+    const textPlainContentTypeRes = await POST(
+      new Request('https://ogabassey.com/api/mcp', {
+        method: 'POST',
+        headers: {
+          host: 'ogabassey.com',
+          accept: 'application/json, text/event-stream',
+          'content-type': 'text/plain',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
+      })
+    );
+    expect(textPlainContentTypeRes.status).toBe(415);
+
     const missingHeaderListRes = await POST(
       createMcpRequest('ogabassey.com', {
         jsonrpc: '2.0',

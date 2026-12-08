@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import {
   acceptsMcpStreamableHttp,
   buildMcpResponseHeaders,
+  hasMcpJsonContentType,
   isSupportedMcpProtocolVersion,
   MCP_ALLOWED_METHODS,
   mcpJsonRpcError,
@@ -63,6 +64,16 @@ export async function POST(request: Request): Promise<NextResponse> {
           'Not Acceptable: Accept header must include both application/json and text/event-stream',
       },
       { status: 406, headers: baseHeaders }
+    );
+  }
+
+  if (!hasMcpJsonContentType(request)) {
+    return NextResponse.json(
+      {
+        error:
+          'Unsupported Media Type: Content-Type header must be application/json',
+      },
+      { status: 415, headers: baseHeaders }
     );
   }
 

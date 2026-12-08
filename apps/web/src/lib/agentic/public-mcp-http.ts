@@ -95,6 +95,13 @@ export function acceptsMcpStreamableHttp(request: Request): boolean {
   return acceptsJson && acceptsEventStream;
 }
 
+export function hasMcpJsonContentType(request: Request): boolean {
+  const raw = request.headers.get('content-type');
+  if (!raw) return false;
+  const mediaType = raw.split(';', 1)[0]?.trim().toLowerCase();
+  return mediaType === 'application/json';
+}
+
 export function isSupportedMcpProtocolVersion(
   version?: string | null
 ): boolean {

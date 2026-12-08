@@ -42,6 +42,20 @@ describe('public-mcp-request schemas', () => {
     expect(
       publicMcpJsonRpcRequestSchema.safeParse({
         jsonrpc: '2.0',
+        id: 1.5,
+        method: 'ping',
+      }).success
+    ).toBe(false);
+    expect(
+      publicMcpJsonRpcRequestSchema.safeParse({
+        jsonrpc: '2.0',
+        id: '',
+        method: 'ping',
+      }).success
+    ).toBe(false);
+    expect(
+      publicMcpJsonRpcRequestSchema.safeParse({
+        jsonrpc: '2.0',
         method: 'notifications/initialized',
       }).success
     ).toBe(true);

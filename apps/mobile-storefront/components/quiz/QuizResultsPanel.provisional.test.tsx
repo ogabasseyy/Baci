@@ -63,6 +63,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: false,
       participantCount: 2,
+      isSelfSyncing: false,
     });
   });
   it('shows only the authenticated personal provisional best score', () => {
@@ -86,6 +87,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: false,
       participantCount: 1,
+      isSelfSyncing: false,
     });
     const view = render(<QuizResultsPanel {...props} />);
     expect(screen.queryByText('Provisional best score')).toBeNull();
@@ -99,6 +101,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: false,
       participantCount: 1,
+      isSelfSyncing: false,
     });
     view.rerender(
       <QuizResultsPanel
@@ -143,6 +146,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: false,
       participantCount: 1,
+      isSelfSyncing: false,
     });
     render(<QuizResultsPanel {...props} />);
     expect(screen.queryByText('Provisional best score')).toBeNull();
@@ -166,6 +170,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: false,
       participantCount: 4,
+      isSelfSyncing: false,
     });
     render(
       <QuizResultsPanel
@@ -190,6 +195,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: true,
       participantCount: null,
+      isSelfSyncing: false,
     });
     render(<QuizResultsPanel {...props} />);
 

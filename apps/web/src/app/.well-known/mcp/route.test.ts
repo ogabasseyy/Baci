@@ -59,7 +59,7 @@ describe('GET /.well-known/mcp', () => {
       version: '1.0',
       serverInfo: {
         name: 'ogabassey-store',
-        title: 'Ogabassey Store MCP Server',
+        title: 'Ogabassey MCP Server',
       },
       transport: {
         type: 'streamable-http',
@@ -80,7 +80,7 @@ describe('GET /.well-known/mcp', () => {
     expect(body).toMatchObject({
       serverInfo: {
         name: 'acme-store',
-        title: 'Acme Store MCP Server',
+        title: 'Acme MCP Server',
       },
       transport: {
         type: 'streamable-http',

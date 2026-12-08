@@ -71,7 +71,7 @@ read-only catalog queries remain signed but do not require an idempotency key.
 ## Versioning, Deprecation & Rate Limits
 
 - Current \`Api-Version\`: \`${AGENTIC_API_VERSION}\` (sent in requests and echoed in responses).
-- Breaking contract changes ship under a new \`YYYY-MM-DD\` version with at least ${AGENTIC_DEPRECATION_MINIMUM_NOTICE_DAYS} days advance notice using RFC 8594 \`Deprecation\`, \`Sunset\`, and \`Link\` (\`rel="deprecation"\`) headers.
+- Breaking contract changes ship under a new \`YYYY-MM-DD\` version with at least ${AGENTIC_DEPRECATION_MINIMUM_NOTICE_DAYS} days advance notice using RFC 8594 \`Deprecation\`, \`Sunset\`, and \`Link\` (\`rel="sunset"\`) headers.
 - Policy reference: ${AGENTIC_DEPRECATION_POLICY_URL}
 - API and discovery endpoints emit IETF \`RateLimit-Limit\` and \`RateLimit-Policy\` headers (plus \`Retry-After\` on \`429 Too Many Requests\`).
 

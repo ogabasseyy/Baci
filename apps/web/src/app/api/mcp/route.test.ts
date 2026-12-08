@@ -102,7 +102,7 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
         capabilities: { tools: { listChanged: false } },
         serverInfo: {
           name: 'acme-store',
-          title: 'Acme Store Store MCP Server',
+          title: 'Acme Store MCP Server',
           version: '1.0.0',
         },
       },
@@ -123,7 +123,12 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     const sameOriginRes = await POST(
       createMcpRequest(
         'ogabassey.com',
-        { jsonrpc: '2.0', id: 1, method: 'initialize' },
+        {
+          jsonrpc: '2.0',
+          id: 1,
+          method: 'initialize',
+          params: { protocolVersion: '2025-06-18' },
+        },
         { origin: 'https://ogabassey.com' }
       )
     );
@@ -275,6 +280,27 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     );
     expect(invalidReq.status).toBe(400);
     expect((await invalidReq.json()).error.code).toBe(-32600);
+
+    const idLessCall = await POST(
+      createMcpRequest('ogabassey.com', {
+        jsonrpc: '2.0',
+        method: 'tools/call',
+        params: { name: 'get_store_info' },
+      })
+    );
+    expect(idLessCall.status).toBe(400);
+    expect((await idLessCall.json()).error.code).toBe(-32600);
+
+    const malformedInit = await POST(
+      createMcpRequest('ogabassey.com', {
+        jsonrpc: '2.0',
+        id: 10,
+        method: 'initialize',
+        params: { protocolVersion: 12345 },
+      })
+    );
+    expect(malformedInit.status).toBe(200);
+    expect((await malformedInit.json()).error.code).toBe(-32602);
 
     const methodNotFound = await POST(
       createMcpRequest('ogabassey.com', {

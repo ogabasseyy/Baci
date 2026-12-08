@@ -126,7 +126,7 @@ export async function createPublicMcpManifestResponse(
       protocolVersion: PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
       serverInfo: {
         name: `${merchant.slug}-store`,
-        title: `${storeName} Store MCP Server`,
+        title: `${storeName} MCP Server`,
         version: '1.0.0',
       },
       description: `Read-only public catalog, category, and policy MCP server for ${storeName}.`,

@@ -3,6 +3,8 @@ import {
   acceptsMcpStreamableHttp,
   buildMcpResponseHeaders,
   MCP_ALLOWED_METHODS,
+  mcpJsonRpcError,
+  mcpJsonRpcResult,
   PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
   SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS,
   validateMcpOrigin,
@@ -18,35 +20,10 @@ import { buildStorefrontAgentDiscoveryGateResponse } from '@/lib/agentic/storefr
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {
-  type PublicMcpJsonRpcId,
   publicMcpInitializeParamsSchema,
   publicMcpJsonRpcRequestSchema,
   publicMcpToolCallParamsSchema,
 } from '@/schemas/public-mcp-request';
-
-function jsonRpcResult(
-  id: PublicMcpJsonRpcId,
-  result: Record<string, unknown>,
-  headers: Record<string, string>
-): NextResponse {
-  return NextResponse.json(
-    { jsonrpc: '2.0', id, result },
-    { status: 200, headers }
-  );
-}
-
-function jsonRpcError(
-  id: PublicMcpJsonRpcId,
-  code: number,
-  message: string,
-  status: number,
-  headers: Record<string, string>
-): NextResponse {
-  return NextResponse.json(
-    { jsonrpc: '2.0', id, error: { code, message } },
-    { status, headers }
-  );
-}
 
 export function OPTIONS(request: Request): NextResponse {
   const baseUrl = buildRequestBaseUrl(request);
@@ -140,7 +117,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   try {
     rawBody = await request.json();
   } catch {
-    return jsonRpcError(
+    return mcpJsonRpcError(
       null,
       -32700,
       'Parse error: invalid JSON',
@@ -151,7 +128,7 @@ export async function POST(request: Request): Promise<NextResponse> {
 
   const parsedRequest = publicMcpJsonRpcRequestSchema.safeParse(rawBody);
   if (!parsedRequest.success) {
-    return jsonRpcError(
+    return mcpJsonRpcError(
       null,
       -32600,
       'Invalid Request: expected JSON-RPC 2.0 object',
@@ -164,7 +141,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (method !== 'initialize') {
     const protocolHeader = validateMcpProtocolHeader(request);
     if (!protocolHeader.ok) {
-      return jsonRpcError(
+      return mcpJsonRpcError(
         id ?? null,
         -32600,
         `Unsupported MCP-Protocol-Version header "${protocolHeader.requested}". Supported versions: ${SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS.join(', ')}`,
@@ -174,10 +151,28 @@ export async function POST(request: Request): Promise<NextResponse> {
     }
   }
 
-  const isNotification =
-    id === undefined || method.startsWith('notifications/');
+  const isNotification = method.startsWith('notifications/');
   if (isNotification) {
+    if (id !== undefined) {
+      return mcpJsonRpcError(
+        id,
+        -32600,
+        'Invalid Request: notifications must not include an id',
+        400,
+        baseHeaders
+      );
+    }
     return new NextResponse(null, { status: 202, headers: baseHeaders });
+  }
+
+  if (id === undefined) {
+    return mcpJsonRpcError(
+      null,
+      -32600,
+      'Invalid Request: request id is required for non-notification methods',
+      400,
+      baseHeaders
+    );
   }
 
   const { merchant, hostname } = resolved;
@@ -188,15 +183,24 @@ export async function POST(request: Request): Promise<NextResponse> {
   });
 
   if (method === 'initialize') {
-    publicMcpInitializeParamsSchema.safeParse(params ?? {});
-    return jsonRpcResult(
+    const parsedInit = publicMcpInitializeParamsSchema.safeParse(params ?? {});
+    if (!parsedInit.success) {
+      return mcpJsonRpcError(
+        id,
+        -32602,
+        'Invalid params: malformed initialize parameters',
+        200,
+        baseHeaders
+      );
+    }
+    return mcpJsonRpcResult(
       id,
       {
         protocolVersion: PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: {
           name: `${merchant.slug}-store`,
-          title: `${storeName} Store MCP Server`,
+          title: `${storeName} MCP Server`,
           version: '1.0.0',
         },
         instructions: `Read-only public catalog, category, and policy tools for ${storeName} (${baseUrl}).`,
@@ -206,11 +210,11 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   if (method === 'ping') {
-    return jsonRpcResult(id, {}, baseHeaders);
+    return mcpJsonRpcResult(id, {}, baseHeaders);
   }
 
   if (method === 'tools/list') {
-    return jsonRpcResult(
+    return mcpJsonRpcResult(
       id,
       { tools: PUBLIC_STOREFRONT_MCP_TOOLS },
       baseHeaders
@@ -220,7 +224,7 @@ export async function POST(request: Request): Promise<NextResponse> {
   if (method === 'tools/call') {
     const parsedCall = publicMcpToolCallParamsSchema.safeParse(params ?? {});
     if (!parsedCall.success) {
-      return jsonRpcError(
+      return mcpJsonRpcError(
         id,
         -32602,
         'Invalid params: unsupported tool name or malformed arguments',
@@ -239,7 +243,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         toolName: parsedCall.data.name,
       });
     } catch {
-      return jsonRpcError(
+      return mcpJsonRpcError(
         id,
         -32603,
         'Internal error while executing MCP tool',
@@ -248,10 +252,10 @@ export async function POST(request: Request): Promise<NextResponse> {
       );
     }
     if (!outcome.ok) {
-      return jsonRpcError(id, -32602, outcome.error, 200, baseHeaders);
+      return mcpJsonRpcError(id, -32602, outcome.error, 200, baseHeaders);
     }
 
-    return jsonRpcResult(
+    return mcpJsonRpcResult(
       id,
       {
         content: [
@@ -264,7 +268,7 @@ export async function POST(request: Request): Promise<NextResponse> {
     );
   }
 
-  return jsonRpcError(
+  return mcpJsonRpcError(
     id,
     -32601,
     `Method not found: ${method}`,

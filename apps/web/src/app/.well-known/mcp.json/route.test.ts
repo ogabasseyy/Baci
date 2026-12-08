@@ -62,7 +62,7 @@ describe('GET /.well-known/mcp.json', () => {
       protocolVersion: '2025-06-18',
       serverInfo: {
         name: 'ogabassey-store',
-        title: 'Ogabassey Store MCP Server',
+        title: 'Ogabassey MCP Server',
       },
       transport: {
         type: 'streamable-http',
@@ -90,7 +90,7 @@ describe('GET /.well-known/mcp.json', () => {
     expect(body).toMatchObject({
       serverInfo: {
         name: 'acme-store',
-        title: 'Acme Store MCP Server',
+        title: 'Acme MCP Server',
       },
       transport: {
         type: 'streamable-http',

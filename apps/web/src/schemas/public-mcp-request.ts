@@ -23,12 +23,13 @@ export const publicMcpJsonRpcRequestSchema = z.object({
 });
 
 export const publicMcpInitializeParamsSchema = z.object({
-  protocolVersion: z.string().trim().min(1).max(40).optional(),
+  protocolVersion: z.string().trim().min(1).max(40),
   capabilities: z.record(z.string(), z.unknown()).optional(),
   clientInfo: z
     .object({
-      name: z.string().max(120).optional(),
-      version: z.string().max(64).optional(),
+      name: z.string().trim().min(1).max(120),
+      version: z.string().trim().min(1).max(64),
+      title: z.string().trim().max(120).optional(),
     })
     .optional(),
 });

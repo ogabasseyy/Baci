@@ -1,4 +1,6 @@
+import { NextResponse } from 'next/server';
 import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
+import type { PublicMcpJsonRpcId } from '@/schemas/public-mcp-request';
 
 export const PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION = '2025-06-18';
 export const SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS = [
@@ -133,4 +135,28 @@ export function buildMcpResponseHeaders(
     'MCP-Protocol-Version': protocolVersion,
     ...options.extra,
   });
+}
+
+export function mcpJsonRpcResult(
+  id: PublicMcpJsonRpcId,
+  result: Record<string, unknown>,
+  headers: Record<string, string>
+): NextResponse {
+  return NextResponse.json(
+    { jsonrpc: '2.0', id, result },
+    { status: 200, headers }
+  );
+}
+
+export function mcpJsonRpcError(
+  id: PublicMcpJsonRpcId,
+  code: number,
+  message: string,
+  status: number,
+  headers: Record<string, string>
+): NextResponse {
+  return NextResponse.json(
+    { jsonrpc: '2.0', id, error: { code, message } },
+    { status, headers }
+  );
 }

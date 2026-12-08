@@ -77,7 +77,12 @@ export function isNonExpiredSyntacticJwt(token: string): boolean {
   }
 }
 
-export function extractValidatedBearerHeader(raw: string | null): {
+/**
+ * Syntactic-only JWS shape & expiry pre-filter at the edge (no signature check).
+ * Downstream origin API routes MUST perform real cryptographic Supabase JWT signature
+ * verification before trusting any forwarded `Authorization` or `x-supabase-auth-token`.
+ */
+export function extractSyntacticBearerHeader(raw: string | null): {
   header: string | null;
   isCartProof: boolean;
 } {
@@ -96,7 +101,7 @@ export function extractValidatedBearerHeader(raw: string | null): {
   return { header: null, isCartProof: false };
 }
 
-export function extractValidatedCompactJwt(raw: string | null): string | null {
+export function extractSyntacticCompactJwt(raw: string | null): string | null {
   if (!raw || raw.length > 8_192 || /[\r\n\0]/.test(raw)) return null;
   const trimmed = raw.trim();
   return isNonExpiredSyntacticJwt(trimmed) ? trimmed : null;

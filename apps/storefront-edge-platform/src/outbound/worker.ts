@@ -7,6 +7,7 @@ import {
   applyAvailabilityOverlayToEnvelope,
   sanitizePublicCatalogEnvelope,
 } from './catalog-overlay';
+import { buildOutOfRangeSearchEnvelope } from './out-of-range-search';
 import {
   type PreviewCatalogBucketLike,
   queryStagedPreviewCatalogFromR2,
@@ -84,12 +85,8 @@ export default {
     try {
       const limitNum = Number(normalizedParams.get('limit') ?? '24');
       const pageNum = Number(normalizedParams.get('page') ?? '1');
-      if (isSearch && Number.isFinite(pageNum) && Math.trunc(pageNum) > 200)
-        return jsonResponse(
-          method,
-          emptyUnpublishedCatalog(trustedMerchantId, true, 1),
-          200
-        );
+      const isPageOutOfRange =
+        isSearch && Number.isFinite(pageNum) && Math.trunc(pageNum) > 200;
       const envelopeKind = isSearch ? 'search' : 'product';
       const sanitizeOpts = {
         expectedMerchantId: trustedMerchantId,
@@ -108,11 +105,13 @@ export default {
           throw new Error('PREVIEW_CATALOG_SNAPSHOT_UNAVAILABLE');
         return jsonResponse(
           method,
-          sanitizePublicCatalogEnvelope(
-            stagedPreview,
-            envelopeKind,
-            sanitizeOpts
-          ),
+          isPageOutOfRange
+            ? buildOutOfRangeSearchEnvelope(trustedMerchantId, 1, 1)
+            : sanitizePublicCatalogEnvelope(
+                stagedPreview,
+                envelopeKind,
+                sanitizeOpts
+              ),
           200,
           { 'x-baci-edge-cache': 'PREVIEW-R2' }
         );
@@ -142,6 +141,17 @@ export default {
           { 'x-baci-edge-cache': 'UNPUBLISHED' }
         );
       }
+      if (isPageOutOfRange) {
+        return jsonResponse(
+          method,
+          buildOutOfRangeSearchEnvelope(
+            trustedMerchantId,
+            structureGen,
+            liveAvailGen
+          ),
+          200
+        );
+      }
       const cache = caches.default;
       const makeCacheKey = (gen: number) =>
         new Request(
@@ -156,79 +166,70 @@ export default {
           { method: 'GET' }
         );
       const cacheKey = makeCacheKey(structureGen);
-      if (!isPreviewMode) {
-        try {
-          const cachedRes = await cache.match(cacheKey);
-          if (cachedRes) {
-            const cachedEnvelope = sanitizePublicCatalogEnvelope(
-              await readBoundedResponseJson(cachedRes),
-              envelopeKind,
-              sanitizeOpts
+      try {
+        const cachedRes = await cache.match(cacheKey);
+        if (cachedRes) {
+          const cachedEnvelope = sanitizePublicCatalogEnvelope(
+            await readBoundedResponseJson(cachedRes),
+            envelopeKind,
+            sanitizeOpts
+          );
+          const hasPreferredVariant = cachedEnvelopeSatisfiesPreferredVariant(
+            cachedEnvelope,
+            sanitizeOpts
+          );
+          const cachedAvailGen = numOr(
+            cachedEnvelope.availabilityGeneration,
+            0
+          );
+          if (hasPreferredVariant && cachedAvailGen === liveAvailGen)
+            return jsonResponse(method, cachedEnvelope, 200, {
+              'x-baci-edge-cache': 'HIT',
+            });
+          const productIds = hasPreferredVariant
+            ? extractEnvelopeProductIds(cachedEnvelope)
+            : [];
+          if (productIds.length > 0) {
+            const overlayRaw = (await rpc('get_edge_storefront_availability', {
+              p_merchant_id: trustedMerchantId,
+              p_product_ids: productIds,
+            })) as {
+              generation?: unknown;
+              availabilityGeneration?: unknown;
+            } | null;
+            const cachedStructGen = numOr(
+              cachedEnvelope.generation,
+              structureGen
             );
-            const hasPreferredVariant = cachedEnvelopeSatisfiesPreferredVariant(
-              cachedEnvelope,
-              sanitizeOpts
+            const overlayStructGen = numOr(
+              overlayRaw?.generation,
+              cachedStructGen
             );
-            const cachedAvailGen =
-              typeof cachedEnvelope.availabilityGeneration === 'number'
-                ? cachedEnvelope.availabilityGeneration
-                : 0;
-            if (hasPreferredVariant && cachedAvailGen === liveAvailGen) {
-              return jsonResponse(method, cachedEnvelope, 200, {
-                'x-baci-edge-cache': 'HIT',
+            const overlayAvailGen = numOr(
+              overlayRaw?.availabilityGeneration,
+              -1
+            );
+            if (
+              overlayStructGen === cachedStructGen &&
+              overlayAvailGen >= liveAvailGen &&
+              !overlayRevealsOmittedPurchasableVariant(
+                cachedEnvelope,
+                overlayRaw
+              )
+            ) {
+              const overlaid = sanitizePublicCatalogEnvelope(
+                applyAvailabilityOverlayToEnvelope(cachedEnvelope, overlayRaw),
+                envelopeKind,
+                sanitizeOpts
+              );
+              return jsonResponse(method, overlaid, 200, {
+                'x-baci-edge-cache': 'OVERLAY',
               });
             }
-            const productIds = hasPreferredVariant
-              ? extractEnvelopeProductIds(cachedEnvelope)
-              : [];
-            if (productIds.length > 0) {
-              const overlayRaw = (await rpc(
-                'get_edge_storefront_availability',
-                {
-                  p_merchant_id: trustedMerchantId,
-                  p_product_ids: productIds,
-                }
-              )) as {
-                generation?: unknown;
-                availabilityGeneration?: unknown;
-              } | null;
-              const cachedStructGen = numOr(
-                cachedEnvelope.generation,
-                structureGen
-              );
-              const overlayStructGen = numOr(
-                overlayRaw?.generation,
-                cachedStructGen
-              );
-              const overlayAvailGen = numOr(
-                overlayRaw?.availabilityGeneration,
-                -1
-              );
-              if (
-                overlayStructGen === cachedStructGen &&
-                overlayAvailGen >= liveAvailGen &&
-                !overlayRevealsOmittedPurchasableVariant(
-                  cachedEnvelope,
-                  overlayRaw
-                )
-              ) {
-                const overlaid = sanitizePublicCatalogEnvelope(
-                  applyAvailabilityOverlayToEnvelope(
-                    cachedEnvelope,
-                    overlayRaw
-                  ),
-                  envelopeKind,
-                  sanitizeOpts
-                );
-                return jsonResponse(method, overlaid, 200, {
-                  'x-baci-edge-cache': 'OVERLAY',
-                });
-              }
-            }
           }
-        } catch {
-          // Degrade Cache API / corrupt cached body / overlay errors to a clean live MISS.
         }
+      } catch {
+        // Degrade Cache API / corrupt cached body / overlay errors to a clean live MISS.
       }
 
       const rpcData = isSearch
@@ -260,28 +261,26 @@ export default {
         envelopeKind,
         sanitizeOpts
       );
-      if (!isPreviewMode) {
-        const writeGen =
-          typeof cleanEnvelope.generation === 'number'
-            ? cleanEnvelope.generation
-            : structureGen;
-        const writeKey =
-          writeGen === structureGen ? cacheKey : makeCacheKey(writeGen);
-        ctx.waitUntil(
-          cache
-            .put(
-              writeKey,
-              new Response(JSON.stringify(cleanEnvelope), {
-                status: 200,
-                headers: {
-                  'content-type': 'application/json; charset=utf-8',
-                  'cache-control': 'public, max-age=300',
-                },
-              })
-            )
-            .catch(() => undefined)
-        );
-      }
+      const writeGen =
+        typeof cleanEnvelope.generation === 'number'
+          ? cleanEnvelope.generation
+          : structureGen;
+      const writeKey =
+        writeGen === structureGen ? cacheKey : makeCacheKey(writeGen);
+      ctx.waitUntil(
+        cache
+          .put(
+            writeKey,
+            new Response(JSON.stringify(cleanEnvelope), {
+              status: 200,
+              headers: {
+                'content-type': 'application/json; charset=utf-8',
+                'cache-control': 'public, max-age=300',
+              },
+            })
+          )
+          .catch(() => undefined)
+      );
       return jsonResponse(method, cleanEnvelope, 200, {
         'x-baci-edge-cache': 'MISS',
       });

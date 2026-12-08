@@ -84,11 +84,13 @@ export interface OutboundTenantParameters {
   merchantSlug?: string;
   isPreview?: boolean | string | number;
   buildDigest?: string;
+  ALLOW_LOCAL_HARNESS_CTX_PROPS?: boolean | string;
 }
 
 // Cloudflare Workers for Platforms delivers `dispatch_namespaces[].outbound.parameters`
 // (configured in `wrangler.dispatch.jsonc` and passed via `namespace.get(..., { outbound })`)
-// on `env.<parameter>`; `ctxProps` supports workerd `ServiceDesignator.props` local harnesses.
+// on `env.<parameter>`. `ctxProps` is honored ONLY when `ALLOW_LOCAL_HARNESS_CTX_PROPS` is
+// explicitly enabled in local workerd test harnesses and never in production.
 export function resolveTrustedOutboundTenantBinding(
   env: OutboundTenantParameters,
   ctxProps?: unknown
@@ -98,8 +100,14 @@ export function resolveTrustedOutboundTenantBinding(
   isPreviewMode: boolean;
   trustedBuildDigest: string;
 } | null {
+  const allowHarnessProps =
+    env.ALLOW_LOCAL_HARNESS_CTX_PROPS === true ||
+    env.ALLOW_LOCAL_HARNESS_CTX_PROPS === 'true';
   const props =
-    ctxProps && typeof ctxProps === 'object' && !Array.isArray(ctxProps)
+    allowHarnessProps &&
+    ctxProps &&
+    typeof ctxProps === 'object' &&
+    !Array.isArray(ctxProps)
       ? (ctxProps as Partial<OutboundTenantParameters>)
       : undefined;
   const rawId = env.merchantId ?? props?.merchantId;

@@ -208,6 +208,7 @@ describe('Workers for Platforms dispatch -> user worker -> outbound multi-tenant
             bindings: {
               SUPABASE_URL: 'https://orbit-e2e.supabase.co',
               SUPABASE_ANON_KEY: 'anon-key',
+              ALLOW_LOCAL_HARNESS_CTX_PROPS: 'true',
             },
           },
         ],

@@ -3,6 +3,7 @@ import {
   callAnonSupabaseRpc,
   isValidTenantUuid,
   readBoundedResponseJson,
+  resolveTrustedOutboundTenantBinding,
   validateSupabaseRpcOrigin,
 } from './supabase-rpc';
 
@@ -12,6 +13,29 @@ describe('supabase-rpc helpers', () => {
       true
     );
     expect(isValidTenantUuid('not-a-uuid')).toBe(false);
+
+    // Production mode ignores caller-controlled ctxProps unless ALLOW_LOCAL_HARNESS_CTX_PROPS is explicitly set
+    expect(
+      resolveTrustedOutboundTenantBinding(
+        {},
+        {
+          merchantId: '11111111-1111-4111-8111-111111111111',
+          merchantSlug: 'orbit-gadgets',
+        }
+      )
+    ).toBeNull();
+    expect(
+      resolveTrustedOutboundTenantBinding(
+        { ALLOW_LOCAL_HARNESS_CTX_PROPS: 'true' },
+        {
+          merchantId: '11111111-1111-4111-8111-111111111111',
+          merchantSlug: 'orbit-gadgets',
+        }
+      )
+    ).toMatchObject({
+      trustedMerchantId: '11111111-1111-4111-8111-111111111111',
+      trustedMerchantSlug: 'orbit-gadgets',
+    });
 
     const ok = await readBoundedResponseJson(new Response('{"ok":true}'));
     expect(ok).toEqual({ ok: true });

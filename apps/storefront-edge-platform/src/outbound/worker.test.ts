@@ -244,14 +244,19 @@ describe('baci-storefront-outbound workerd runtime (Miniflare)', () => {
           .length
       ).toBe(beforeHitCalls);
 
-      // 5. Pages beyond the 200-page RPC ceiling return empty products without repeating page 200
+      // 5. Pages beyond the 200-page RPC ceiling return sanitized search envelope shape with live generation values and empty products
       const page250Res = await mf.dispatchFetch(
         'https://catalog.baci.internal/v1/search?q=orbit&page=250'
       );
       expect(page250Res.status).toBe(200);
-      expect(
-        ((await page250Res.json()) as { products: unknown[] }).products
-      ).toEqual([]);
+      expect(await page250Res.json()).toMatchObject({
+        merchantId: MERCHANT_A,
+        generation: 1,
+        availabilityGeneration: 2,
+        title: null,
+        categoryExists: true,
+        products: [],
+      });
 
       // 6. >100-variant product lookup preserves preferredVariantId pinning across MISS -> HIT -> OVERLAY
       const pdpUrl =

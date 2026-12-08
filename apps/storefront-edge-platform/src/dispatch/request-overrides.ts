@@ -1,6 +1,6 @@
 import {
-  extractValidatedBearerHeader,
-  extractValidatedCompactJwt,
+  extractSyntacticBearerHeader,
+  extractSyntacticCompactJwt,
 } from './edge-jwt-validator';
 import {
   EDGE_AUTH_COOKIE_NAME,
@@ -114,8 +114,8 @@ function parseRawForwardedCredentials(headers: Headers, merchantId?: string) {
       }
     }
   }
-  const bearer = extractValidatedBearerHeader(headers.get('authorization'));
-  const supabaseAuthTokenHeader = extractValidatedCompactJwt(
+  const bearer = extractSyntacticBearerHeader(headers.get('authorization'));
+  const supabaseAuthTokenHeader = extractSyntacticCompactJwt(
     headers.get('x-supabase-auth-token')
   );
   const authParts = [

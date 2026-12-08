@@ -14,6 +14,8 @@ import { syncBrokerEdgeServingState } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 import {
   collectPreviewDigestKeysToRetire,
+  detachOrRecordUnpublishRoutes,
+  readPendingRouteDetachDomains,
   recordAndRethrowEdgeStateRollbackError,
   restoreRetiredSnapshotsOrRecord,
   WFP_UNPUBLISH_ROLLBACK_INCOMPLETE_PREFIX,
@@ -195,11 +197,18 @@ export async function executeBrokerUnpublish(
     getR2Object: deps.getR2Object,
     supabase: input.supabase,
   });
+  const pendingRouteDetach = await readPendingRouteDetachDomains(
+    input.merchantId,
+    input.merchantSlug,
+    deps.getR2Object
+  );
   const domainsToRetire = Array.from(
     new Set([
       ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
       ...ctx.previousR2Domains,
       ...ctx.pendingSupersededDomains,
+      ...ctx.effectiveDomains,
+      ...pendingRouteDetach.domains,
     ])
   );
   const previewKeysToRetire = await buildPreviewKeysToRetire(
@@ -267,11 +276,20 @@ export async function executeBrokerUnpublish(
     }
     throw err;
   }
-  await detachRetiredCustomDomainRoutes({
-    saasZoneId: deps.saasZoneId,
-    apiToken: deps.cloudflareRouteToken ?? deps.prodToken,
-    fetchImpl: deps.fetchImpl,
+  await detachOrRecordUnpublishRoutes({
+    merchantId: input.merchantId,
+    merchantSlug: input.merchantSlug,
     domainsToRetire,
+    hadPendingMarker: pendingRouteDetach.hasMarker,
+    detachFn: () =>
+      detachRetiredCustomDomainRoutes({
+        saasZoneId: deps.saasZoneId,
+        apiToken: deps.cloudflareRouteToken ?? deps.prodToken,
+        fetchImpl: deps.fetchImpl,
+        domainsToRetire,
+      }),
+    putR2Object: deps.putR2Object,
+    deleteR2Object: deps.deleteR2Object,
   });
   invalidateEdgeStorefrontRoutingCacheForSlug(input.merchantSlug);
   return retired;

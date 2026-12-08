@@ -1,3 +1,4 @@
+import { validateSupabaseRpcOrigin } from '../outbound/supabase-rpc';
 import type {
   StorefrontHostLookup,
   TenantEdgeDescriptor,
@@ -44,6 +45,12 @@ export async function verifyProductionEdgeServingState(options: {
 }): Promise<EdgeServingAuthorityResult> {
   const { supabaseUrl, supabaseAnonKey, tenant, lookup, signal, ctx } = options;
   if (!supabaseUrl?.trim() || !supabaseAnonKey?.trim()) {
+    return { state: 'unavailable' };
+  }
+  let canonicalSupabaseOrigin: string;
+  try {
+    canonicalSupabaseOrigin = validateSupabaseRpcOrigin(supabaseUrl.trim());
+  } catch {
     return { state: 'unavailable' };
   }
   const isPreview = lookup.hostKind === 'preview';
@@ -95,7 +102,7 @@ export async function verifyProductionEdgeServingState(options: {
             p_build_digest: tenant.buildDigest,
           }
         : { p_slug: tenant.merchantSlug, p_merchant_id: tenant.merchantId };
-      const rpcUrl = new URL(rpcPath, supabaseUrl);
+      const rpcUrl = new URL(rpcPath, canonicalSupabaseOrigin);
       const res = await fetch(rpcUrl.toString(), {
         method: 'POST',
         headers: {

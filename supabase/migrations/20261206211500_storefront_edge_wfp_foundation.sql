@@ -290,8 +290,8 @@ BEGIN
   END IF;
   DELETE FROM public.audit_logs AS a
   WHERE a."timestamp" < p_before
-    AND a.resource_type <> 'storefront_worker'
-    AND NOT pg_catalog.starts_with(a.action, 'storefront_worker_');
+    AND COALESCE(a.resource_type, '') <> 'storefront_worker'
+    AND NOT COALESCE(pg_catalog.starts_with(a.action, 'storefront_worker_'), false);
   GET DIAGNOSTICS v_deleted = ROW_COUNT;
   RETURN v_deleted;
 END;

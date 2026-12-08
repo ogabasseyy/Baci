@@ -449,10 +449,27 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
       () => f.pool.query(`TRUNCATE TABLE public.audit_logs`),
       /append-only/
     );
+    // Verify NULL resource_type and NULL action non-worker rows are also pruned cleanly under SQL three-valued logic
+    await f.pool.query(
+      `ALTER TABLE public.audit_logs ALTER COLUMN resource_type DROP NOT NULL, ALTER COLUMN action DROP NOT NULL`
+    );
+    const nullNonWorkerInsert = await f.pool.query(
+      `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, status)
+       VALUES ($1, $2, NULL, 'legacy_nullable', 'r_null_action', 'success'),
+              ($1, $2, 'legacy_action', NULL, 'r_null_resource', 'success'),
+              ($1, $2, NULL, NULL, 'r_both_null', 'success')
+       RETURNING id`,
+      [ownerId, merchantId]
+    );
+    assert.equal(nullNonWorkerInsert.rows.length, 3);
     const prunedCount = await f.pool.query(
       `SELECT private.prune_non_worker_audit_logs(now() + interval '1 minute') AS deleted`
     );
-    assert.ok(Number(prunedCount.rows[0].deleted) >= 1);
+    assert.ok(Number(prunedCount.rows[0].deleted) >= 4);
+    const remainingNonWorkerRows = await f.pool.query(
+      `SELECT count(*)::int AS cnt FROM public.audit_logs WHERE COALESCE(resource_type, '') <> 'storefront_worker'`
+    );
+    assert.equal(remainingNonWorkerRows.rows[0].cnt, 0);
     const remainingWorkerRows = await f.pool.query(
       `SELECT count(*)::int AS cnt FROM public.audit_logs WHERE resource_type = 'storefront_worker'`
     );

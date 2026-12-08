@@ -60,6 +60,81 @@ export async function collectPreviewDigestKeysToRetire(
   return out;
 }
 
+export function buildUnpublishRouteReconKey(
+  merchantId: string,
+  merchantSlug: string
+): string {
+  return `reconciliation/unpublish-routes/${merchantId.toLowerCase()}/${merchantSlug}.json`;
+}
+
+export async function readPendingRouteDetachDomains(
+  merchantId: string,
+  merchantSlug: string,
+  getR2Object?: (key: string) => Promise<Uint8Array | null>
+): Promise<{ hasMarker: boolean; domains: string[] }> {
+  if (!getR2Object) return { hasMarker: false, domains: [] };
+  const bytes = await getR2Object(
+    buildUnpublishRouteReconKey(merchantId, merchantSlug)
+  );
+  if (!bytes) return { hasMarker: false, domains: [] };
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
+      domainsToRetire?: unknown;
+    };
+    const domains = Array.isArray(parsed.domainsToRetire)
+      ? parsed.domainsToRetire
+          .filter((d): d is string => typeof d === 'string')
+          .map((d) => d.trim().toLowerCase())
+          .filter((d) => d.length > 0 && !d.includes('/'))
+      : [];
+    return { hasMarker: true, domains };
+  } catch {
+    return { hasMarker: true, domains: [] };
+  }
+}
+
+export async function detachOrRecordUnpublishRoutes(options: {
+  merchantId: string;
+  merchantSlug: string;
+  domainsToRetire: readonly string[];
+  hadPendingMarker: boolean;
+  detachFn: () => Promise<unknown>;
+  putR2Object: (
+    key: string,
+    bytes: Uint8Array,
+    contentType: string
+  ) => Promise<void>;
+  deleteR2Object: (key: string) => Promise<void>;
+}): Promise<void> {
+  const reconKey = buildUnpublishRouteReconKey(
+    options.merchantId,
+    options.merchantSlug
+  );
+  try {
+    await options.detachFn();
+  } catch (err) {
+    await options
+      .putR2Object(
+        reconKey,
+        new TextEncoder().encode(
+          JSON.stringify({
+            merchantId: options.merchantId,
+            merchantSlug: options.merchantSlug,
+            domainsToRetire: options.domainsToRetire,
+            reason: err instanceof Error ? err.message : 'route_detach_failed',
+            recordedAt: new Date().toISOString(),
+          })
+        ),
+        'application/json; charset=utf-8'
+      )
+      .catch(() => undefined);
+    throw err;
+  }
+  if (options.hadPendingMarker) {
+    await options.deleteR2Object(reconKey).catch(() => undefined);
+  }
+}
+
 export async function writeUnpublishReconciliationMarker(options: {
   merchantId: string;
   merchantSlug: string;

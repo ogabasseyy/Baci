@@ -397,5 +397,95 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
       'routing/domains/shop.orbit.example.json',
     ]);
     expect(reconJson.reason).toBe('WFP_AUDIT_LOG_WRITE_FAILED');
+
+    // Custom-domain route detach failure after R2 retirement writes reconciliation/unpublish-routes/* and retries cleanly on subsequent unpublish even after R2 descriptors were already retired
+    const routeStore = new Map<string, Uint8Array>([
+      [
+        'routing/slugs/orbit-gadgets.json',
+        new TextEncoder().encode(
+          JSON.stringify({
+            merchantId: MERCHANT_ID,
+            merchantSlug: 'orbit-gadgets',
+            customDomain: 'retired-later.example',
+          })
+        ),
+      ],
+      [
+        'routing/domains/retired-later.example.json',
+        new TextEncoder().encode(JSON.stringify({ merchantId: MERCHANT_ID })),
+      ],
+    ]);
+    const deletedRouteIds: string[] = [];
+    let failNextRouteDelete = true;
+    const saasZoneId = '33333333333333333333333333333333';
+    const routeDetachBroker = createWfpExperienceBroker({
+      accountId: ACCOUNT_ID,
+      saasZoneId,
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      fetchImpl: (async (url, init) => {
+        const method = init?.method ?? 'GET';
+        if (String(url).includes(`/zones/${saasZoneId}/workers/routes`)) {
+          if (method === 'GET') {
+            return Response.json({
+              success: true,
+              result: [
+                {
+                  id: 'route-retired-1',
+                  pattern: 'retired-later.example/*',
+                  script: 'baci-storefront-dispatch',
+                },
+              ],
+            });
+          }
+          if (method === 'DELETE') {
+            if (failNextRouteDelete) {
+              failNextRouteDelete = false;
+              return Response.json(
+                { success: false, errors: [{ message: 'cf api 503' }] },
+                { status: 503 }
+              );
+            }
+            deletedRouteIds.push(String(url).split('/').pop() ?? '');
+            return Response.json({
+              success: true,
+              result: { id: 'route-retired-1' },
+            });
+          }
+        }
+        return Response.json({ success: true, result: {} });
+      }) as typeof fetch,
+      putR2Object: async (k, v) => {
+        routeStore.set(k, v);
+      },
+      getR2Object: async (k) => routeStore.get(k) ?? null,
+      deleteR2Object: async (k) => {
+        routeStore.delete(k);
+      },
+    });
+    const routeReconKey = `reconciliation/unpublish-routes/${MERCHANT_ID}/orbit-gadgets.json`;
+    await expect(
+      routeDetachBroker.unpublishProductionRelease({
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        supabase: makeSupabase(false),
+      })
+    ).rejects.toThrow('WFP_CUSTOM_DOMAIN_ROUTE_DELETE_FAILED');
+    expect(routeStore.has('routing/slugs/orbit-gadgets.json')).toBe(false);
+    expect(routeStore.has('routing/domains/retired-later.example.json')).toBe(
+      false
+    );
+    expect(routeStore.has(routeReconKey)).toBe(true);
+
+    // Retry succeeds using persisted reconciliation/unpublish-routes/* marker even after R2 descriptors were already deleted
+    await routeDetachBroker.unpublishProductionRelease({
+      actorUserId: ACTOR_ID,
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      supabase: makeSupabase(false),
+    });
+    expect(deletedRouteIds).toEqual(['route-retired-1']);
+    expect(routeStore.has(routeReconKey)).toBe(false);
   });
 });

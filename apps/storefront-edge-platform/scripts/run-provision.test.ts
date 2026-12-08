@@ -1,4 +1,5 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
@@ -7,7 +8,7 @@ import { runProvisionFromEnv } from './run-provision';
 const here = dirname(fileURLToPath(import.meta.url));
 
 describe('runProvisionFromEnv', () => {
-  it('forwards trimmed CLOUDFLARE_ACCOUNT_ID and CLOUDFLARE_API_TOKEN to provisioner', async () => {
+  it('validates SUPABASE_URL against Outbound allowlist before provisioning and rejects non-Supabase hosts without remote writes', async () => {
     const runner = vi.fn().mockResolvedValue({
       accountId: '17f9bcc57406cccc35f867a0545fa5ed',
       r2Bucket: 'exists',
@@ -16,10 +17,35 @@ describe('runProvisionFromEnv', () => {
         'baci-storefront-prod': 'exists',
       },
     });
+    await expect(
+      runProvisionFromEnv(
+        {
+          CLOUDFLARE_ACCOUNT_ID: '17f9bcc57406cccc35f867a0545fa5ed',
+          CLOUDFLARE_API_TOKEN: 'token-xyz',
+          SUPABASE_URL: 'https://custom-db.usebaci.com',
+        },
+        runner
+      )
+    ).rejects.toThrow('INVALID_SUPABASE_URL');
+    expect(runner).not.toHaveBeenCalled();
+
+    await expect(
+      runProvisionFromEnv(
+        {
+          CLOUDFLARE_ACCOUNT_ID: '17f9bcc57406cccc35f867a0545fa5ed',
+          CLOUDFLARE_API_TOKEN: 'token-xyz',
+          SUPABASE_URL: '',
+        },
+        runner
+      )
+    ).rejects.toThrow('INVALID_SUPABASE_URL');
+    expect(runner).not.toHaveBeenCalled();
+
     const res = await runProvisionFromEnv(
       {
         CLOUDFLARE_ACCOUNT_ID: ' 17f9bcc57406cccc35f867a0545fa5ed ',
         CLOUDFLARE_API_TOKEN: ' token-xyz ',
+        SUPABASE_URL: ' https://orbit-prod.supabase.co ',
       },
       runner
     );
@@ -28,6 +54,15 @@ describe('runProvisionFromEnv', () => {
       apiToken: 'token-xyz',
     });
     expect(res.r2Bucket).toBe('exists');
+
+    const workflowYaml = readFileSync(
+      join(here, '../../../.github/workflows/deploy-storefront-edge.yml'),
+      'utf8'
+    );
+    expect(workflowYaml).toContain('validateSupabaseRpcOrigin');
+    expect(workflowYaml).toContain(
+      'SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}'
+    );
   });
 
   it('resolves native Node ESM imports under --experimental-strip-types', () => {

@@ -1,36 +1,18 @@
-import { readFileSync } from 'node:fs';
 import { createServer } from 'node:http';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { Miniflare } from 'miniflare';
 import { describe, expect, it } from 'vitest';
-import { buildWfpE2eWorkerScripts } from './wfp-outbound-e2e.test-support';
+import {
+  buildWfpE2eWorkerScripts,
+  loadWranglerDispatchConfig,
+} from './wfp-outbound-e2e.test-support';
 
-const here = dirname(fileURLToPath(import.meta.url));
-const TEST_MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
-const TEST_DIGEST = 'a'.repeat(64);
+const MERCHANT_ORBIT = '11111111-1111-4111-8111-111111111111';
+const MERCHANT_NOVA = '44444444-4444-4444-8444-444444444444';
+const DIGEST_ORBIT = 'a'.repeat(64);
+const DIGEST_NOVA = 'b'.repeat(64);
 
-interface WranglerDispatchConfig {
-  dispatch_namespaces: Array<{
-    binding: string;
-    namespace: string;
-    outbound: {
-      service: string;
-      parameters: string[];
-    };
-  }>;
-}
-
-function loadWranglerDispatchConfig(): WranglerDispatchConfig {
-  const raw = readFileSync(
-    join(here, '../../wrangler.dispatch.jsonc'),
-    'utf8'
-  ).replace(/^\s*\/\/.*$/gm, '');
-  return JSON.parse(raw) as WranglerDispatchConfig;
-}
-
-describe('Workers for Platforms dispatch -> user worker -> outbound e2e (Miniflare workerd)', () => {
-  it('routes isolated zero-binding tenant global fetch() through workerd outboundService into baci-storefront-outbound using wrangler.dispatch.jsonc outbound.parameters', async () => {
+describe('Workers for Platforms dispatch -> user worker -> outbound multi-tenant isolation (Miniflare workerd)', () => {
+  it('isolates concurrent tenant catalog subrequests through workerd outboundService without shared state and verifies wrangler.dispatch.jsonc outbound.parameters', async () => {
     const wranglerCfg = loadWranglerDispatchConfig();
     expect(wranglerCfg.dispatch_namespaces).toEqual([
       {
@@ -78,8 +60,8 @@ describe('Workers for Platforms dispatch -> user worker -> outbound e2e (Minifla
         res.end(
           JSON.stringify([
             {
-              custom_domain: 'orbit.example',
-              active_domains: ['orbit.example'],
+              custom_domain: null,
+              active_domains: [],
               edge_enabled: true,
             },
           ])
@@ -87,6 +69,10 @@ describe('Workers for Platforms dispatch -> user worker -> outbound e2e (Minifla
         return;
       }
       if (rpc === 'get_edge_storefront_availability') {
+        // Interleave Tenant A and Tenant B execution windows to prove zero cross-tenant parameter bleed
+        if (body.p_merchant_id === MERCHANT_ORBIT) {
+          await new Promise((r) => setTimeout(r, 25));
+        }
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -99,6 +85,7 @@ describe('Workers for Platforms dispatch -> user worker -> outbound e2e (Minifla
         return;
       }
       if (rpc === 'search_edge_storefront_catalog') {
+        const isOrbit = body.p_merchant_id === MERCHANT_ORBIT;
         res.writeHead(200, { 'content-type': 'application/json' });
         res.end(
           JSON.stringify({
@@ -107,9 +94,11 @@ describe('Workers for Platforms dispatch -> user worker -> outbound e2e (Minifla
             availabilityGeneration: 1,
             products: [
               {
-                id: '22222222-2222-4222-8222-222222222222',
-                slug: 'orbit-pro',
-                name: 'Orbit Pro',
+                id: isOrbit
+                  ? '22222222-2222-4222-8222-222222222222'
+                  : '55555555-5555-4555-8555-555555555555',
+                slug: isOrbit ? 'orbit-pro' : 'nova-max',
+                name: isOrbit ? 'Orbit Pro' : 'Nova Max',
                 priceNgn: 900_000,
                 cost_price: 550_000,
                 inStock: true,
@@ -133,7 +122,22 @@ describe('Workers for Platforms dispatch -> user worker -> outbound e2e (Minifla
     try {
       const addr = mockSupabase.address();
       const port = typeof addr === 'object' && addr ? addr.port : 0;
-      const scripts = await buildWfpE2eWorkerScripts(port, allowedParams);
+      const scripts = await buildWfpE2eWorkerScripts(port, allowedParams, {
+        'storefront-prod-orbit': {
+          scriptName: 'storefront-prod-orbit',
+          merchantId: MERCHANT_ORBIT,
+          merchantSlug: 'orbit-gadgets',
+          isPreview: false,
+          buildDigest: DIGEST_ORBIT,
+        },
+        'storefront-prod-nova': {
+          scriptName: 'storefront-prod-nova',
+          merchantId: MERCHANT_NOVA,
+          merchantSlug: 'nova-labs',
+          isPreview: false,
+          buildDigest: DIGEST_NOVA,
+        },
+      });
 
       mf = new Miniflare({
         workers: [
@@ -144,8 +148,8 @@ describe('Workers for Platforms dispatch -> user worker -> outbound e2e (Minifla
             compatibilityDate: '2026-07-29',
             r2Buckets: ['RELEASE_ASSETS'],
             serviceBindings: {
-              WFP_RUNTIME: 'wfp-runtime',
-              DIRECT_TENANT: 'storefront-prod-orbit-direct',
+              TENANT_ORBIT: 'storefront-prod-orbit',
+              TENANT_NOVA: 'storefront-prod-nova',
             },
             bindings: {
               BACI_ORIGIN_URL: 'https://usebaci.com',
@@ -158,51 +162,39 @@ describe('Workers for Platforms dispatch -> user worker -> outbound e2e (Minifla
             },
           },
           {
-            name: 'wfp-runtime',
-            modules: true,
-            script: scripts.wfpRuntimeScript,
-            compatibilityDate: '2026-07-29',
-            serviceBindings: {
-              TENANT_WORKER: 'storefront-prod-orbit',
-              OUTBOUND_WORKER: 'baci-storefront-outbound',
-            },
-          },
-          {
             name: 'storefront-prod-orbit',
             modules: true,
             script: scripts.untrustedTenantUserWorker,
             compatibilityDate: '2026-07-29',
-            outboundService: 'wfp-runtime',
-          },
-          {
-            name: 'baci-storefront-outbound',
-            modules: true,
-            script: scripts.outboundWfpEnvScript,
-            compatibilityDate: '2026-07-29',
-            bindings: {
-              SUPABASE_URL: 'https://orbit-e2e.supabase.co',
-              SUPABASE_ANON_KEY: 'anon-key',
-            },
-          },
-          {
-            name: 'storefront-prod-orbit-direct',
-            modules: true,
-            script: scripts.untrustedTenantUserWorker,
-            compatibilityDate: '2026-07-29',
             outboundService: {
-              name: 'baci-storefront-outbound-direct',
+              name: 'baci-storefront-outbound',
               props: {
-                merchantId: TEST_MERCHANT_ID,
+                merchantId: MERCHANT_ORBIT,
                 merchantSlug: 'orbit-gadgets',
                 isPreview: false,
-                buildDigest: TEST_DIGEST,
+                buildDigest: DIGEST_ORBIT,
               },
             },
           },
           {
-            name: 'baci-storefront-outbound-direct',
+            name: 'storefront-prod-nova',
             modules: true,
-            script: scripts.outboundDirectPropsScript,
+            script: scripts.untrustedTenantUserWorker,
+            compatibilityDate: '2026-07-29',
+            outboundService: {
+              name: 'baci-storefront-outbound',
+              props: {
+                merchantId: MERCHANT_NOVA,
+                merchantSlug: 'nova-labs',
+                isPreview: false,
+                buildDigest: DIGEST_NOVA,
+              },
+            },
+          },
+          {
+            name: 'baci-storefront-outbound',
+            modules: true,
+            script: scripts.outboundScript,
             compatibilityDate: '2026-07-29',
             bindings: {
               SUPABASE_URL: 'https://orbit-e2e.supabase.co',
@@ -215,21 +207,37 @@ describe('Workers for Platforms dispatch -> user worker -> outbound e2e (Minifla
       await mf.dispatchFetch('https://orbit-gadgets.mybaci.store/__seed_r2', {
         method: 'POST',
         body: JSON.stringify({
-          merchantId: TEST_MERCHANT_ID,
-          merchantSlug: 'orbit-gadgets',
-          scriptName: 'storefront-prod-orbit',
-          buildDigest: TEST_DIGEST,
-          claimedRoutes: ['/'],
+          'routing/slugs/orbit-gadgets.json': {
+            merchantId: MERCHANT_ORBIT,
+            merchantSlug: 'orbit-gadgets',
+            scriptName: 'storefront-prod-orbit',
+            buildDigest: DIGEST_ORBIT,
+            claimedRoutes: ['/'],
+          },
+          'routing/slugs/nova-labs.json': {
+            merchantId: MERCHANT_NOVA,
+            merchantSlug: 'nova-labs',
+            scriptName: 'storefront-prod-nova',
+            buildDigest: DIGEST_NOVA,
+            claimedRoutes: ['/'],
+          },
         }),
       });
 
-      const e2eRes = await mf.dispatchFetch(
-        'https://orbit-gadgets.mybaci.store/',
-        { headers: { cookie: 'sb-secret=should-strip' } }
-      );
-      expect(e2eRes.status).toBe(200);
-      expect(e2eRes.headers.get('cache-control')).toBe('private, no-store');
-      const payload = (await e2eRes.json()) as {
+      const [orbitRes, novaRes] = await Promise.all([
+        mf.dispatchFetch('https://orbit-gadgets.mybaci.store/', {
+          headers: { cookie: 'sb-secret=strip-orbit' },
+        }),
+        mf.dispatchFetch('https://nova-labs.mybaci.store/', {
+          headers: { cookie: 'sb-secret=strip-nova' },
+        }),
+      ]);
+      expect(orbitRes.status).toBe(200);
+      expect(novaRes.status).toBe(200);
+      expect(orbitRes.headers.get('cache-control')).toBe('private, no-store');
+      expect(novaRes.headers.get('cache-control')).toBe('private, no-store');
+
+      type E2ePayload = {
         envKeys: string[];
         incomingCookie: string | null;
         ssrfStatus: number;
@@ -237,41 +245,39 @@ describe('Workers for Platforms dispatch -> user worker -> outbound e2e (Minifla
         catalogCache: string;
         catalogJson: {
           merchantId: string;
-          products: Record<string, unknown>[];
+          products: Array<{ slug?: string; cost_price?: unknown }>;
         };
       };
-      expect(payload.envKeys).toEqual([]);
-      expect(payload.incomingCookie).toBeNull();
-      expect(payload.ssrfStatus).toBe(403);
-      expect(payload.catalogStatus).toBe(200);
-      expect(payload.catalogCache).toBe('MISS');
-      expect(payload.catalogJson.merchantId).toBe(TEST_MERCHANT_ID);
-      expect(payload.catalogJson.products[0]).not.toHaveProperty('cost_price');
+      const orbitPayload = (await orbitRes.json()) as E2ePayload;
+      const novaPayload = (await novaRes.json()) as E2ePayload;
 
-      const directRes = await mf.dispatchFetch(
-        'https://orbit-gadgets.mybaci.store/__direct_props'
+      expect(orbitPayload.envKeys).toEqual([]);
+      expect(orbitPayload.incomingCookie).toBeNull();
+      expect(orbitPayload.ssrfStatus).toBe(403);
+      expect(orbitPayload.catalogStatus).toBe(200);
+      expect(orbitPayload.catalogJson.merchantId).toBe(MERCHANT_ORBIT);
+      expect(orbitPayload.catalogJson.products[0]?.slug).toBe('orbit-pro');
+      expect(orbitPayload.catalogJson.products[0]).not.toHaveProperty(
+        'cost_price'
       );
-      expect(directRes.status).toBe(200);
-      const directPayload = (await directRes.json()) as {
-        envKeys: string[];
-        ssrfStatus: number;
-        catalogStatus: number;
-        catalogJson: { merchantId: string };
-      };
-      expect(directPayload.envKeys).toEqual([]);
-      expect(directPayload.ssrfStatus).toBe(403);
-      expect(directPayload.catalogStatus).toBe(200);
-      expect(directPayload.catalogJson.merchantId).toBe(TEST_MERCHANT_ID);
 
-      expect(
-        rpcCalls.some((c) => c.rpc === 'search_edge_storefront_catalog')
-      ).toBe(true);
-      const catalogRpcs = rpcCalls.filter(
-        (c) => c.rpc !== 'resolve_storefront_edge_routing'
+      expect(novaPayload.envKeys).toEqual([]);
+      expect(novaPayload.incomingCookie).toBeNull();
+      expect(novaPayload.ssrfStatus).toBe(403);
+      expect(novaPayload.catalogStatus).toBe(200);
+      expect(novaPayload.catalogJson.merchantId).toBe(MERCHANT_NOVA);
+      expect(novaPayload.catalogJson.products[0]?.slug).toBe('nova-max');
+      expect(novaPayload.catalogJson.products[0]).not.toHaveProperty(
+        'cost_price'
       );
-      expect(
-        catalogRpcs.every((c) => c.body.p_merchant_id === TEST_MERCHANT_ID)
-      ).toBe(true);
+
+      const searchRpcs = rpcCalls.filter(
+        (c) => c.rpc === 'search_edge_storefront_catalog'
+      );
+      expect(searchRpcs.map((c) => c.body.p_merchant_id).sort()).toEqual([
+        MERCHANT_ORBIT,
+        MERCHANT_NOVA,
+      ]);
     } finally {
       try {
         if (mf) await mf.dispose();

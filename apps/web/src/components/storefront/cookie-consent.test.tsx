@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import type React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -127,6 +129,26 @@ describe('CookieConsent', () => {
     );
     expect(screen.getByRole('button', { name: 'Accept All' })).toHaveClass(
       'min-h-11'
+    );
+  });
+
+  it('widens the desktop horizontal bar to 52rem, keeps actions nowrap, and resets bottom offset at 1200px including cart routes', async () => {
+    render(<CookieConsent />);
+    await showConsentBanner();
+
+    const dialog = screen.getByRole('dialog', { name: 'Cookie consent' });
+    const card = dialog.firstElementChild;
+    expect(card).toHaveClass('px-4', 'py-3');
+
+    const css = readFileSync(
+      resolve(import.meta.dirname, 'cookie-consent.module.css'),
+      'utf8'
+    );
+    expect(css).toMatch(
+      /@media\s*\(min-width:\s*768px\)\s*\{[\s\S]*?\.banner\s*\{[\s\S]*?max-width:\s*52rem;[\s\S]*?\.actions\s*\{[\s\S]*?flex-wrap:\s*nowrap;/
+    );
+    expect(css).toMatch(
+      /@media\s*\(min-width:\s*1200px\)\s*\{[\s\S]*?\[data-mobile-offset="cart"\][\s\S]*?--storefront-consent-bottom:\s*calc\(env\(safe-area-inset-bottom,\s*0px\)\s*\+\s*1rem\);/
     );
   });
 });

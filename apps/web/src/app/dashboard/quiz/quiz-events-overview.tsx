@@ -21,13 +21,42 @@ function formatEventInstant(iso: string | null, timeZone: string): string {
   if (!iso) return 'Not set';
   const parsed = Date.parse(iso);
   if (Number.isNaN(parsed)) return iso;
-  return new Date(parsed).toLocaleString(undefined, {
+  const date = new Date(parsed);
+  const options: Intl.DateTimeFormatOptions = {
     day: 'numeric',
     hour: 'numeric',
     minute: '2-digit',
     month: 'short',
     timeZone,
-  });
+  };
+  try {
+    return date.toLocaleString(undefined, options);
+  } catch {
+    return date.toLocaleString(undefined, {
+      ...options,
+      timeZone: QUIZ_DEFAULT_TIME_ZONE,
+    });
+  }
+}
+
+function deriveEffectiveStatus(
+  event: QuizDashboardEvent,
+  nowMs: number
+): string {
+  if (event.status !== 'active' && event.status !== 'scheduled') {
+    return event.status;
+  }
+  const endsMs = event.endsAt ? Date.parse(event.endsAt) : Number.NaN;
+  if (!Number.isNaN(endsMs) && nowMs >= endsMs) {
+    return 'completed';
+  }
+  if (event.status === 'scheduled') {
+    const startsMs = event.startsAt ? Date.parse(event.startsAt) : Number.NaN;
+    if (!Number.isNaN(startsMs) && nowMs >= startsMs) {
+      return 'active';
+    }
+  }
+  return event.status;
 }
 
 function formatRelativeCountdown(
@@ -81,25 +110,53 @@ function statusLabel(status: string): string {
 }
 
 export function QuizEventsOverview({
+  error = null,
   events,
 }: {
+  error?: string | null;
   events: QuizDashboardEvent[];
 }) {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const [showHistory, setShowHistory] = useState(false);
 
-  const liveOrUpcoming = events.filter(
-    (event) => event.status === 'active' || event.status === 'scheduled'
+  const classified = events.map((event) => ({
+    effectiveStatus: deriveEffectiveStatus(event, nowMs),
+    event,
+  }));
+  const liveOrUpcoming = classified.filter(
+    ({ effectiveStatus }) =>
+      effectiveStatus === 'active' || effectiveStatus === 'scheduled'
   );
-  const pastEvents = events.filter(
-    (event) => event.status !== 'active' && event.status !== 'scheduled'
+  const pastEvents = classified.filter(
+    ({ effectiveStatus }) =>
+      effectiveStatus !== 'active' && effectiveStatus !== 'scheduled'
   );
+
+  const needsSecondTick = liveOrUpcoming.some(({ effectiveStatus, event }) => {
+    const targetIso =
+      effectiveStatus === 'active' ? event.endsAt : event.startsAt;
+    if (!targetIso) return false;
+    const targetMs = Date.parse(targetIso);
+    return !Number.isNaN(targetMs) && targetMs - nowMs <= 60_000;
+  });
 
   useEffect(() => {
     if (liveOrUpcoming.length === 0) return;
-    const id = window.setInterval(() => setNowMs(Date.now()), 30_000);
+    const intervalMs = needsSecondTick ? 1_000 : 30_000;
+    const id = window.setInterval(() => setNowMs(Date.now()), intervalMs);
     return () => window.clearInterval(id);
-  }, [liveOrUpcoming.length]);
+  }, [liveOrUpcoming.length, needsSecondTick]);
+
+  if (error) {
+    return (
+      <p
+        className="rounded-xl border border-destructive/30 bg-destructive/10 p-4 text-sm text-destructive"
+        role="alert"
+      >
+        {error}
+      </p>
+    );
+  }
 
   if (events.length === 0) return null;
 
@@ -114,9 +171,9 @@ export function QuizEventsOverview({
             </h2>
           </div>
           <ul className="grid gap-3 md:grid-cols-2">
-            {liveOrUpcoming.map((event) => {
+            {liveOrUpcoming.map(({ effectiveStatus, event }) => {
               const tz = event.timeZone || QUIZ_DEFAULT_TIME_ZONE;
-              const isActive = event.status === 'active';
+              const isActive = effectiveStatus === 'active';
               const countdown = isActive
                 ? formatRelativeCountdown(event.endsAt, 'Ends in', nowMs)
                 : formatRelativeCountdown(event.startsAt, 'Starts in', nowMs);
@@ -135,7 +192,7 @@ export function QuizEventsOverview({
                       <span
                         className={cn(
                           'inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-semibold',
-                          statusPillClasses(event.status)
+                          statusPillClasses(effectiveStatus)
                         )}
                       >
                         {isActive ? (
@@ -149,7 +206,7 @@ export function QuizEventsOverview({
                             aria-hidden="true"
                           />
                         )}
-                        {statusLabel(event.status)}
+                        {statusLabel(effectiveStatus)}
                       </span>
                       <span className="inline-flex items-center gap-1 rounded-full border bg-muted/60 px-2.5 py-0.5 text-xs font-medium text-muted-foreground">
                         {event.mode === 'live' ? (
@@ -226,7 +283,7 @@ export function QuizEventsOverview({
           </button>
           {showHistory ? (
             <ul className="divide-y border-t">
-              {pastEvents.map((event) => {
+              {pastEvents.map(({ effectiveStatus, event }) => {
                 const tz = event.timeZone || QUIZ_DEFAULT_TIME_ZONE;
                 return (
                   <li
@@ -254,15 +311,15 @@ export function QuizEventsOverview({
                       <span
                         className={cn(
                           'inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium',
-                          statusPillClasses(event.status)
+                          statusPillClasses(effectiveStatus)
                         )}
                       >
-                        {event.status === 'completed' ? (
+                        {effectiveStatus === 'completed' ? (
                           <CheckCircle2 className="size-3" aria-hidden="true" />
                         ) : (
                           <Sparkles className="size-3" aria-hidden="true" />
                         )}
-                        {statusLabel(event.status)}
+                        {statusLabel(effectiveStatus)}
                       </span>
                     </div>
                   </li>

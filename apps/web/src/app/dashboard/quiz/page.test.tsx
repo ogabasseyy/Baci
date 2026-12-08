@@ -11,6 +11,7 @@ const mockRedirect = vi.fn((target: string) => {
 });
 const mockProductsQuery = {
   eq: vi.fn(() => mockProductsQuery),
+  in: vi.fn(() => mockProductsQuery),
   limit: vi.fn(),
   order: vi.fn(() => mockProductsQuery),
   select: vi.fn(() => mockProductsQuery),

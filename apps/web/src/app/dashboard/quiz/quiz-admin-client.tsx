@@ -24,11 +24,13 @@ import { QuizWorkflowSteps } from './quiz-workflow-steps';
 
 export function QuizAdminClient({
   initialEvents = [],
+  initialEventsError = null,
   initialNextCursor = null,
   initialPrizeProducts,
   initialPrizeProductsError = null,
 }: {
   initialEvents?: QuizDashboardEvent[];
+  initialEventsError?: string | null;
   initialNextCursor?: string | null;
   initialPrizeProducts: QuizPrizeProduct[];
   initialPrizeProductsError?: string | null;
@@ -182,12 +184,7 @@ export function QuizAdminClient({
             edgeOptions?.backendMode === 'edge_rooms'
               ? 'edge_rooms'
               : 'postgres',
-          endsAt:
-            timing.kind === 'scheduled'
-              ? timing.endsAt
-              : new Date(
-                  Date.now() + timing.liveWindowSeconds * 1000
-                ).toISOString(),
+          endsAt: timing.kind === 'scheduled' ? timing.endsAt : null,
           id: data.event.id,
           mode: configuration.mode,
           questionCount: result.questions.length,
@@ -231,7 +228,7 @@ export function QuizAdminClient({
         <QuizWorkflowSteps currentStep={currentStep} />
       </header>
 
-      <QuizEventsOverview events={events} />
+      <QuizEventsOverview error={initialEventsError} events={events} />
 
       {result && configuration && isLaunched ? (
         <QuizAdminResult

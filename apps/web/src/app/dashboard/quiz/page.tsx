@@ -169,14 +169,15 @@ export default async function QuizDashboardPage() {
     redirect('/dashboard');
   }
 
-  const [prizeProductResult, initialEvents] = await Promise.all([
+  const [prizeProductResult, recentEventsResult] = await Promise.all([
     loadPrizeProducts(permissionContext.merchant.id),
     loadRecentQuizEvents(permissionContext.merchant.id),
   ]);
 
   return (
     <QuizAdminClient
-      initialEvents={initialEvents}
+      initialEvents={recentEventsResult.events}
+      initialEventsError={recentEventsResult.error}
       initialNextCursor={prizeProductResult.nextCursor}
       initialPrizeProducts={prizeProductResult.products}
       initialPrizeProductsError={prizeProductResult.error}

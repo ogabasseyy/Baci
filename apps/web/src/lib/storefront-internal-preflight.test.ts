@@ -440,4 +440,41 @@ describe('storefrontInternalPreflight', () => {
       consoleWarnSpy.mockRestore();
     }
   });
+
+  it('suppresses PostHog capture when captureException is false while preserving console.warn', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+    const consoleWarnSpy = vi
+      .spyOn(console, 'warn')
+      .mockImplementation(() => undefined);
+
+    try {
+      storefrontInternalPreflight.warnRpcFailOpen(
+        CONTEXT,
+        {
+          attemptId: 'b2db3763-0bca-4bfb-b7eb-c53041ad9a45',
+          deadlineMs: 2_000,
+          elapsedMs: 2_001,
+          outcome: 'client-timeout',
+          rpcName: 'get_storefront_blog_post_status',
+          surface: 'blog-post-status',
+        },
+        'timeout',
+        'TimeoutError timed out',
+        { captureException: false }
+      );
+      await Promise.resolve();
+      await Promise.resolve();
+
+      expect(consoleWarnSpy).toHaveBeenCalledWith(
+        '[storefront-internal-preflight] fail-open',
+        expect.objectContaining({
+          reason: 'timeout',
+          detail: 'TimeoutError timed out',
+        })
+      );
+      expect(mocks.captureServerException).not.toHaveBeenCalled();
+    } finally {
+      consoleWarnSpy.mockRestore();
+    }
+  });
 });

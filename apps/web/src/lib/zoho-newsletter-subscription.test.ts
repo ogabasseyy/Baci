@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { baseConfig } from './zoho-blog-campaign-dispatch.test-utils';
 import { syncZohoNewsletterSubscriber } from './zoho-newsletter-subscription';
 
@@ -32,6 +32,15 @@ function createSupabaseMock(customSettings: unknown = merchantZohoSettings) {
 }
 
 describe('syncZohoNewsletterSubscriber', () => {
+  beforeEach(() => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
   it('subscribes the email to the merchant Zoho list', async () => {
     const fetchImpl = vi
       .fn()
@@ -88,5 +97,141 @@ describe('syncZohoNewsletterSubscriber', () => {
       status: 'skipped',
     });
     expect(fetchImpl).not.toHaveBeenCalled();
+  });
+
+  it('enforces config.requestTimeoutMs, retries once, and reports timeout on persistent hang', async () => {
+    vi.useFakeTimers();
+    const fetchImpl = vi.fn(
+      (_input: RequestInfo | URL, init?: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        })
+    ) as unknown as typeof fetch;
+
+    const pending = syncZohoNewsletterSubscriber({
+      config: { ...baseConfig, requestTimeoutMs: 5 },
+      email: 'customer@example.com',
+      fetchImpl,
+      merchantId: 'merchant-1',
+      retryDelayMs: 10,
+      source: 'footer',
+      supabase: createSupabaseMock(),
+    });
+    await vi.runAllTimersAsync();
+    const result = await pending;
+
+    expect(result).toEqual({
+      error: 'Zoho Campaigns request timed out after 5ms',
+      status: 'failed',
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
+      'Zoho newsletter subscriber sync failed',
+      {
+        error: 'Zoho Campaigns request timed out after 5ms',
+        merchantId: 'merchant-1',
+      }
+    );
+  });
+
+  it('retries transient 5xx/network failures during listsubscribe without re-refreshing token', async () => {
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ access_token: 'access-token' }), {
+          status: 200,
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ message: 'upstream error' }), {
+          status: 503,
+        })
+      )
+      .mockResolvedValueOnce(
+        new Response(JSON.stringify({ code: '200', status: 'success' }), {
+          status: 200,
+        })
+      );
+
+    const result = await syncZohoNewsletterSubscriber({
+      config: baseConfig,
+      email: 'customer@example.com',
+      fetchImpl,
+      merchantId: 'merchant-1',
+      retryDelayMs: 0,
+      source: 'footer',
+      supabase: createSupabaseMock(),
+    });
+
+    expect(result).toEqual({ status: 'synced' });
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+    expect(fetchImpl.mock.calls[0]?.[0]).toContain('/oauth/v2/token');
+    expect(fetchImpl.mock.calls[1]?.[0]).toContain('/listsubscribe');
+    expect(fetchImpl.mock.calls[2]?.[0]).toContain('/listsubscribe');
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it('unwraps undici error.cause and code into the logged and returned error message', async () => {
+    const cause = Object.assign(new Error('Connect Timeout Error'), {
+      name: 'ConnectTimeoutError',
+      code: 'UND_ERR_CONNECT_TIMEOUT',
+    });
+    const fetchImpl = vi
+      .fn()
+      .mockRejectedValue(new TypeError('fetch failed', { cause }));
+
+    const result = await syncZohoNewsletterSubscriber({
+      config: baseConfig,
+      email: 'customer@example.com',
+      fetchImpl,
+      merchantId: 'merchant-1',
+      retryDelayMs: 0,
+      source: 'footer',
+      supabase: createSupabaseMock(),
+    });
+
+    expect(result).toEqual({
+      error:
+        'fetch failed: ConnectTimeoutError [UND_ERR_CONNECT_TIMEOUT]: Connect Timeout Error',
+      status: 'failed',
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(console.error).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledWith(
+      'Zoho newsletter subscriber sync failed',
+      {
+        error:
+          'fetch failed: ConnectTimeoutError [UND_ERR_CONNECT_TIMEOUT]: Connect Timeout Error',
+        merchantId: 'merchant-1',
+      }
+    );
+  });
+
+  it('does not retry non-transient 400 Zoho errors', async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(
+      new Response(JSON.stringify({ error: 'invalid_grant' }), {
+        status: 400,
+      })
+    );
+
+    const result = await syncZohoNewsletterSubscriber({
+      config: baseConfig,
+      email: 'customer@example.com',
+      fetchImpl,
+      merchantId: 'merchant-1',
+      retryDelayMs: 0,
+      source: 'footer',
+      supabase: createSupabaseMock(),
+    });
+
+    expect(result).toEqual({
+      error: 'Zoho OAuth token refresh failed: invalid_grant',
+      status: 'failed',
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(console.error).toHaveBeenCalledTimes(1);
   });
 });

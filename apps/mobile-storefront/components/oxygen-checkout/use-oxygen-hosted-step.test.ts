@@ -219,3 +219,18 @@ it('records a status-read failure without claiming selfie rejection', async () =
   );
   expect(execute).not.toHaveBeenCalled();
 });
+
+it('never dispatches selfie_link when snapshot carries selfieBlock existing_bvn', () => {
+  const { options, execute } = setup(false);
+  const { result } = renderHook(() =>
+    useOxygenHostedStep({
+      ...options,
+      snapshot: {
+        ...snapshot,
+        selfieBlock: 'existing_bvn',
+      },
+    })
+  );
+  expect(result.current.hosted).toBeNull();
+  expect(execute).not.toHaveBeenCalled();
+});

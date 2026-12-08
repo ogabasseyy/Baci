@@ -6,10 +6,19 @@ import {
   oxygenProviderStateSchema,
   oxygenRuntimeSubmissionSchema,
 } from '@/schemas/oxygen-runtime';
+import {
+  type OxygenRuntimeSnapshot,
+  oxygenRuntimeSnapshotSchema,
+} from '@/schemas/oxygen-runtime-view';
 import { OxygenActionExecutionError } from './action-execution-error';
 import { OxygenActionPreflightError } from './action-preflight-error';
 import { OxygenActiveLoanPreflightError } from './booking-rejection';
 import { classifyOxygenExecutionError } from './classify-oxygen-execution-error';
+import { readOxygenErrorReport } from './error-report';
+import {
+  hasOxygenExistingBvnReport,
+  OxygenExistingBvnPreflightError,
+} from './existing-bvn';
 import { oxygenLocalValidationDiagnostic } from './local-validation-diagnostic';
 import {
   isOxygenPaymentOriginError,
@@ -30,11 +39,6 @@ export interface OxygenRuntimeRpc {
   }>;
 }
 export {
-  type OxygenRuntimeSnapshot,
-  oxygenRuntimeSnapshotSchema,
-} from '@/schemas/oxygen-runtime-view';
-
-import {
   type OxygenRuntimeSnapshot,
   oxygenRuntimeSnapshotSchema,
 } from '@/schemas/oxygen-runtime-view';
@@ -85,6 +89,11 @@ export async function performOxygenAction(
     current.bookingBlock === 'active_loan'
   )
     throw new OxygenActiveLoanPreflightError();
+  if (
+    request.command.action === 'selfie_link' &&
+    current.selfieBlock === 'existing_bvn'
+  )
+    throw new OxygenExistingBvnPreflightError();
   // This preflight uses only public facts. The worker rechecks its private context.
   if (
     !oxygenActionAllowed(
@@ -92,11 +101,30 @@ export async function performOxygenAction(
         stage: current.stage,
         environment: current.environment,
         state: current.state,
+        bookingBlock: current.bookingBlock,
+        selfieBlock: current.selfieBlock,
       },
       request.command
     )
   )
     throw new OxygenActionPreflightError();
+  if (
+    request.command.action === 'selfie_link' &&
+    current.state.applicationReference
+  ) {
+    const reports = await readOxygenErrorReport(
+      await workerClient(),
+      request.workflowId
+    );
+    if (
+      hasOxygenExistingBvnReport(
+        reports,
+        request.workflowId,
+        current.state.applicationReference
+      )
+    )
+      throw new OxygenExistingBvnPreflightError();
+  }
   if (request.command.action === 'approve_booking' && !current.approvalOtpReady)
     throw new OxygenActionPreflightError();
   const { action } = request.command;

@@ -1,5 +1,6 @@
-import { render, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { fireEvent, render, screen } from '@testing-library/react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { oxygenExistingBvnMessage } from '@/lib/payments/oxygen/existing-bvn';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn() }));
 vi.mock('@/lib/api-client', () => ({ fetchWithCsrf: mocks.fetch }));
@@ -8,6 +9,10 @@ vi.mock('@/lib/posthog/capture-client-event', () => ({
 }));
 
 import { OxygenProviderFlow } from './OxygenProviderFlow';
+
+beforeEach(() => {
+  mocks.fetch.mockReset();
+});
 
 it('restores the active-loan recovery screen after reopening and a fresh page mount', async () => {
   const id = '60000000-0000-4000-8000-000000000001';
@@ -83,4 +88,67 @@ it('tells the customer to contact support when an existing payment needs checkin
   expect(
     screen.queryByRole('button', { name: 'Check for an update' })
   ).toBeNull();
+});
+
+it('shows terminal existing-BVN error state from GET selfieBlock without auto-firing selfie_link', async () => {
+  const onChooseAnotherPaymentMethod = vi.fn();
+  const id = '60000000-0000-4000-8000-000000000001';
+  mocks.fetch.mockImplementation(async (url: string) =>
+    Response.json(
+      url.includes('?')
+        ? {
+            workflowId: id,
+            stage: 'kyc_required',
+            version: 3,
+            environment: 'staging',
+            executionEnabled: true,
+            selfieBlock: 'existing_bvn',
+            state: {
+              applicationReference: '60000000-0000-4000-8000-000000000009',
+              validated: true,
+              kyc: {
+                phone_status: 'DONE',
+                bvn_status: 'DONE',
+                selfie_status: 'NOT_DONE',
+                nin_status: 'NOT_DONE',
+                bank_status: 'NOT_DONE',
+                address_status: 'NOT_DONE',
+              },
+            },
+            checkoutPhone: '',
+            checkoutAddress: {},
+            approvalOtpReady: false,
+            activationEnabled: false,
+            settlementEnabled: false,
+          }
+        : { workflow: { id } }
+    )
+  );
+  render(
+    <OxygenProviderFlow
+      orderId="60000000-0000-4000-8000-000000000001"
+      merchantSlug="shop"
+      onChooseAnotherPaymentMethod={onChooseAnotherPaymentMethod}
+    />
+  );
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    oxygenExistingBvnMessage
+  );
+  expect(
+    screen.queryByRole('button', { name: 'Try selfie verification again' })
+  ).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Check for an update' })
+  ).toBeNull();
+  expect(screen.getByRole('link', { name: 'Contact support' })).toHaveAttribute(
+    'href',
+    '/shop/contact'
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Choose another payment method' })
+  );
+  expect(onChooseAnotherPaymentMethod).toHaveBeenCalledTimes(1);
+  // Only the workflow start POST + GET should have run — never selfie_link.
+  expect(mocks.fetch).toHaveBeenCalledTimes(2);
 });

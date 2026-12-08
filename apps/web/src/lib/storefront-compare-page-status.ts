@@ -255,8 +255,8 @@ async function resolveStorefrontComparePageStatus(
   )}`;
   const fetchImpl = opts.fetchImpl ?? fetch;
 
-  // Do not join a hanging probe after the breaker opens.
-  if (comparePageStatusBreaker.isOpen()) {
+  // Do not join a hanging probe after the breaker opens (non-mutating peek).
+  if (comparePageStatusBreaker.peekOpen()) {
     return skipForComparePageStatusCircuit(failOpenContext);
   }
 

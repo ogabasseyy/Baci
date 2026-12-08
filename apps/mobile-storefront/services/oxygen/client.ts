@@ -8,11 +8,13 @@ import {
   oxygenDraftResponseSchema,
   oxygenDraftWriteSchema,
   oxygenEligibilityProgressHeader,
+  oxygenExistingBvnCode,
   oxygenMobileCapabilitiesSchema,
   oxygenResidentialContextSchema,
   oxygenRuntimeSnapshotSchema,
   oxygenRuntimeSubmissionSchema,
   oxygenRuntimeUnavailableCode,
+  oxygenSelfieBlockHeader,
   oxygenWorkflowRequestSchema,
   oxygenWorkflowSnapshotSchema,
   validateOxygenFile,
@@ -86,6 +88,7 @@ export function createOxygenClient(options: {
     if (path === 'workflows/actions' || path.startsWith('workflows/actions?')) {
       headers['x-oxygen-eligibility-reason'] = '1';
       headers[oxygenEligibilityProgressHeader] = '1';
+      headers[oxygenSelfieBlockHeader] = '1';
     }
     let payload: BodyInit | undefined;
     let multipart: ReturnType<typeof prepareOxygenMultipart> | undefined;
@@ -144,6 +147,13 @@ export function createOxygenClient(options: {
           .safeParse(actionRejection).success
       )
         throw new OxygenClientError('statement_link_sent', 409);
+      if (
+        response.status === 409 &&
+        z
+          .object({ code: z.literal(oxygenExistingBvnCode) })
+          .safeParse(actionRejection).success
+      )
+        throw new OxygenClientError('existing_bvn', 409, 'not_dispatched');
       const definitiveRejection =
         actionRejection !== null
           ? z

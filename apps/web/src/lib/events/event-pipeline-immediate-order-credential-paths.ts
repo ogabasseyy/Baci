@@ -1,6 +1,9 @@
 const envPath = 'apps/web/src/env.ts';
 const adminPath = 'apps/web/src/lib/supabase/admin.ts';
 const ordersRoutePath = 'apps/web/src/app/api/orders/route.ts';
+const reuseOrdersRoutePath = 'apps/web/src/app/api/orders/reuse/route.ts';
+const provisionReusedPayformePath =
+  'apps/web/src/app/api/orders/reuse/provision-reused-payforme-order.ts';
 const notificationPath = 'apps/web/src/lib/immediate-order-notification.ts';
 const confirmationEmailPath =
   'apps/web/src/lib/immediate-order/confirmation-email.ts';
@@ -141,4 +144,75 @@ export const eventPipelineImmediateOrderCredentialPaths = [
   [deliverClaimedPath, invoiceArtifactsPath, piggyvestInvoicePath, envPath],
   [invoiceArtifactsPath, piggyvestInvoicePath, envPath],
   [piggyvestInvoicePath, envPath],
+  // Pay for Me order-reuse provisioning reaches the same audited
+  // immediate-order notification and DVA senders without going through
+  // the immediate-order barrel.
+  [
+    provisionReusedPayformePath,
+    deliverClaimedPath,
+    confirmationEmailPath,
+    zeptomailPath,
+    envPath,
+  ],
+  [
+    provisionReusedPayformePath,
+    deliverClaimedPath,
+    confirmationEmailPath,
+    zeptomailPath,
+    adminPath,
+    envPath,
+  ],
+  [
+    provisionReusedPayformePath,
+    deliverClaimedPath,
+    invoiceArtifactsPath,
+    piggyvestInvoicePath,
+    envPath,
+  ],
+  [
+    provisionReusedPayformePath,
+    merchantNotificationsPath,
+    dispatchPath,
+    expoPushPath,
+    envPath,
+  ],
+  [
+    provisionReusedPayformePath,
+    payformeDvaPath,
+    persistPath,
+    reservePath,
+    envPath,
+  ],
+  [
+    reuseOrdersRoutePath,
+    provisionReusedPayformePath,
+    deliverClaimedPath,
+    confirmationEmailPath,
+    zeptomailPath,
+    envPath,
+  ],
+  [
+    reuseOrdersRoutePath,
+    provisionReusedPayformePath,
+    deliverClaimedPath,
+    invoiceArtifactsPath,
+    piggyvestInvoicePath,
+    envPath,
+  ],
+  [
+    reuseOrdersRoutePath,
+    provisionReusedPayformePath,
+    merchantNotificationsPath,
+    dispatchPath,
+    expoPushPath,
+    envPath,
+  ],
+  [
+    reuseOrdersRoutePath,
+    provisionReusedPayformePath,
+    payformeDvaPath,
+    persistPath,
+    reservePath,
+    envPath,
+  ],
 ] as const;

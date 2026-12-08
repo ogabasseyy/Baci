@@ -153,7 +153,7 @@ export function assertQuoteReceiverMatchesOrder(
 export function assertInternationalQuoteMatchesOrder(
   quoteRequest: QuoteRequest,
   order: InternationalQuoteOrder
-): void {
+): number[] {
   try {
     assertQuoteReceiverMatchesOrder(quoteRequest, order);
   } catch (error) {
@@ -169,7 +169,7 @@ export function assertInternationalQuoteMatchesOrder(
   // International quote creation/refresh retains original quantities; actual
   // shipment construction separately removes refunded units. Keep package and
   // product validation against the same complete snapshot as those quotes.
-  assertQuoteItemsMatchOrder(
+  return assertQuoteItemsMatchOrder(
     quoteRequest,
     toQuoteComparableOrderItems(order.order_items, {
       quantityMode: 'original',

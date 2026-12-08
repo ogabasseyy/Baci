@@ -152,4 +152,78 @@ describe('createStorefrontPreflightCircuitBreaker', () => {
 
     expect(breaker.isOpen(0)).toBe(true);
   });
+
+  it('admits only ONE half-open probe per cooldown window and fast-fails concurrent callers', () => {
+    const breaker = createBreaker();
+
+    breaker.recordFailure(0);
+    breaker.recordFailure(0);
+    breaker.recordFailure(0);
+
+    // First caller after cooldown claims the single half-open probe.
+    expect(breaker.isOpen(COOLDOWN_MS)).toBe(false);
+    // Concurrent callers arriving before the probe settles fast-fail as open.
+    expect(breaker.isOpen(COOLDOWN_MS)).toBe(true);
+    expect(breaker.isOpen(COOLDOWN_MS + 500)).toBe(true);
+
+    // Once the probe succeeds, normal traffic resumes.
+    breaker.recordSuccess();
+    expect(breaker.isOpen(COOLDOWN_MS + 500)).toBe(false);
+  });
+
+  it('provides non-mutating peekOpen and atomic tryAcquire/release probe ownership', () => {
+    const breaker = createBreaker();
+
+    breaker.recordFailure(0);
+    breaker.recordFailure(0);
+    breaker.recordFailure(0);
+
+    // peekOpen inspects eligibility without claiming the half-open probe.
+    expect(breaker.peekOpen(COOLDOWN_MS - 1)).toBe(true);
+    expect(breaker.peekOpen(COOLDOWN_MS)).toBe(false);
+
+    const probe = breaker.tryAcquire(COOLDOWN_MS);
+    expect(probe).not.toBeNull();
+    expect(breaker.peekOpen(COOLDOWN_MS)).toBe(true);
+    expect(breaker.tryAcquire(COOLDOWN_MS)).toBeNull();
+
+    // If the probe exits without settling, release() unlocks the half-open slot.
+    probe?.release();
+    const retryProbe = breaker.tryAcquire(COOLDOWN_MS + 10);
+    expect(retryProbe).not.toBeNull();
+    expect(breaker.tryAcquire(COOLDOWN_MS + 10)).toBeNull();
+
+    // Failure re-opens immediately for another cooldown window.
+    retryProbe?.recordFailure(COOLDOWN_MS + 10);
+    expect(breaker.isOpen(COOLDOWN_MS + 10)).toBe(true);
+    expect(breaker.consumeOpenTransition()).toBe(true);
+    expect(breaker.isOpen(COOLDOWN_MS * 2 + 9)).toBe(true);
+    expect(breaker.isOpen(COOLDOWN_MS * 2 + 10)).toBe(false);
+  });
+
+  it('prevents a stale pre-open attempt from hijacking an active half-open probe', () => {
+    const breaker = createBreaker();
+
+    const staleAttempt = breaker.tryAcquire(0);
+    expect(staleAttempt).not.toBeNull();
+
+    // Threshold consecutive failures open the breaker.
+    breaker.recordFailure(0);
+    breaker.recordFailure(0);
+    breaker.recordFailure(0);
+    expect(breaker.consumeOpenTransition()).toBe(true);
+
+    // Cooldown expires and a fresh half-open probe is claimed.
+    const halfOpenProbe = breaker.tryAcquire(COOLDOWN_MS);
+    expect(halfOpenProbe).not.toBeNull();
+
+    // Stale pre-open request finishing late must neither close nor release the probe.
+    staleAttempt?.recordSuccess();
+    expect(breaker.peekOpen(COOLDOWN_MS)).toBe(true);
+    expect(breaker.tryAcquire(COOLDOWN_MS)).toBeNull();
+
+    // Active probe settling closes cleanly.
+    halfOpenProbe?.recordSuccess();
+    expect(breaker.isOpen(COOLDOWN_MS)).toBe(false);
+  });
 });

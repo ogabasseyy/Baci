@@ -5,6 +5,7 @@ export * from './customer';
 export * from './draft';
 export * from './eligibility-prerequisites';
 export * from './eligibility-progress';
+export * from './existing-bvn';
 export * from './is-oxygen-bank-linking-pending';
 export * from './plan';
 export * from './recovery';

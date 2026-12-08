@@ -28,6 +28,7 @@ import {
 import { resolveSemanticCandidateStock } from '@/lib/storefront-product/resolve-semantic-candidate-stock';
 import { resolveStorefrontProductCategoryName } from '@/lib/storefront-product-category-name';
 import { buildProductPriceSeoCopy } from '@/lib/storefront-product-price-seo';
+import { STOREFRONT_SPECIAL_COLLECTION_SLUGS } from '@/lib/storefront-special-collection-slugs';
 import { isUnsupportedSpecValue } from '@/lib/storefront-specs/is-unsupported-spec-value';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { isDomainIdentifier } from '@/lib/validation';
@@ -147,9 +148,18 @@ export async function ProductPageBelowFold({
     categorySlug in CONTENT_CLUSTER_SUPPORT
       ? (categorySlug as SupportedClusterCategory)
       : null;
-  // The repair-device link is independent of every other read here, so it
-  // runs inside this batch: a slow optional read (including the hub scan
-  // below) must not hold it up serially.
+  const isSpecialCollection = STOREFRONT_SPECIAL_COLLECTION_SLUGS.includes(
+    categorySlug
+      .trim()
+      .toLowerCase() as (typeof STOREFRONT_SPECIAL_COLLECTION_SLUGS)[number]
+  );
+  // getCachedCategoryPageShellData only sets `isCollection: true` for
+  // STOREFRONT_SPECIAL_COLLECTION_SLUGS (`isSpecialCollection`), and
+  // loadPdpBrandHubEligibilityInventorySafely also exits synchronously with
+  // zero I/O when `categorySlug` has no brandAuthorityTaxonomy entry. Running
+  // it inside the main Promise.all therefore eliminates the serial waterfall
+  // without speculative collection DB reads; keeping `scopedInventory.isCollection`
+  // below acts as an invariant guard.
   // Awaited directly (not rendered as `<PdpRepairDeviceLink />`) because this
   // is an async component: React's client renderer (used by
   // @testing-library/react in tests) cannot invoke async components as JSX,
@@ -160,6 +170,7 @@ export async function ProductPageBelowFold({
     scopedInventory,
     guidePosts,
     repairDeviceLink,
+    rawHubEligibilityInventory,
   ] = await Promise.all([
     getCachedProductRatingStats(product.id),
     getCachedProductReviews(product.id, { limit: 10 }),
@@ -184,20 +195,19 @@ export async function ProductPageBelowFold({
         merchant,
         productId: product.id,
       }))(),
+    isSpecialCollection
+      ? Promise.resolve([])
+      : loadPdpBrandHubEligibilityInventorySafely({
+          merchantId: merchant.id,
+          categorySlug,
+          productBrand: product.brand,
+          timeoutMs: PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
+        }),
   ]);
 
-  // Hub eligibility is discarded for collection scopes, so only pay the
-  // brand-authority inventory scan for real categories. This deferred
-  // below-fold read runs after the parallel batch; the inventory is the
-  // destination's cached read, so the serial tail is normally milliseconds.
   const hubEligibilityInventory = scopedInventory.isCollection
     ? []
-    : await loadPdpBrandHubEligibilityInventorySafely({
-        merchantId: merchant.id,
-        categorySlug,
-        productBrand: product.brand,
-        timeoutMs: PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
-      });
+    : rawHubEligibilityInventory;
 
   const reviewEnhancementSchema = buildProductReviewEnhancementSchema({
     productName: product.name,

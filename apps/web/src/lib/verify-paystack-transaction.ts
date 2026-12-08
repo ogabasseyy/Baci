@@ -1,5 +1,6 @@
 import { paystackTextIdPaymentIdentitySchema } from '@/schemas/paystack-text-id-payment-identity';
 import { logger } from './logger';
+import { normalizePaystackMoneyRecord } from './payments/normalize-paystack-money-fields';
 import {
   type PaymentVerificationResponse,
   PaymentVerificationSchema,
@@ -68,24 +69,64 @@ export async function verifyTransaction(
 
   // Text-ID consumers validate the remaining fields for each outcome.
   // Keep the legacy response warning for callers using numeric IDs.
-  const parsed = (
-    options.textIds
-      ? paystackTextIdPaymentIdentitySchema
-      : PaymentVerificationSchema
-  ).safeParse(result.data);
-  if (!parsed.success) {
-    logger.warn({
-      message: 'Payment verification response validation warning',
-      issues: parsed.error.issues,
-    });
-    if (options.textIds) {
+  if (options.textIds) {
+    const parsed = paystackTextIdPaymentIdentitySchema.safeParse(result.data);
+    if (!parsed.success) {
+      logger.warn({
+        message: 'Payment verification response validation warning',
+        issues: parsed.error.issues,
+      });
       return {
         success: false,
         error: 'Invalid Paystack transaction identity',
         code: 'INVALID_VERIFICATION_RESPONSE',
       };
     }
+
+    return { success: true, data: result.data };
   }
 
-  return { success: true, data: result.data };
+  const parsed = PaymentVerificationSchema.safeParse(result.data);
+  if (!parsed.success) {
+    logger.warn({
+      message: 'Payment verification response validation warning',
+      issues: parsed.error.issues,
+    });
+    return {
+      success: true,
+      data: normalizePaystackMoneyRecord(
+        result.data as unknown as Record<string, unknown>
+      ) as unknown as
+        | PaymentVerificationResponse
+        | TextIdPaymentVerificationResponse,
+    };
+  }
+
+  return {
+    success: true,
+    data: {
+      ...result.data,
+      ...parsed.data,
+      customer: {
+        ...result.data.customer,
+        ...parsed.data.customer,
+      },
+      ...(parsed.data.authorization
+        ? {
+            authorization: {
+              ...result.data.authorization,
+              ...parsed.data.authorization,
+            },
+          }
+        : {}),
+      ...(parsed.data.fees_split
+        ? {
+            fees_split: {
+              ...result.data.fees_split,
+              ...parsed.data.fees_split,
+            },
+          }
+        : {}),
+    },
+  };
 }

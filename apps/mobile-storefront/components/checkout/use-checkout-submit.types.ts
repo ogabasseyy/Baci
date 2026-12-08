@@ -32,7 +32,8 @@ export interface UseCheckoutSubmitParams {
   onRedvaultOrder?: (
     input: import('./redvault/RedvaultOrderReview').RedvaultReviewInput
   ) => void;
-  onShippingQuoteRejected?: () => void;
+  onShippingQuoteAccepted?: () => void;
+  onShippingQuoteRejected?: () => boolean | undefined;
   accountPassword: string;
   appliedDiscountCode?: string | null;
   billingCompanyName?: string;

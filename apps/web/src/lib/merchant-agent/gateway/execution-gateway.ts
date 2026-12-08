@@ -19,10 +19,11 @@ import type {
 import { finalizePostCommitOutboxAndApproval } from './outbox-emitter';
 import { applyOutputExposurePolicy } from './output-policy-filter';
 import { evaluateCapabilityPolicy } from './policy-evaluator';
+import { reconcileMerchantAgentSpend } from './spend-gate';
 import {
-  reconcileMerchantAgentSpend,
-  reserveMerchantAgentSpend,
-} from './spend-gate';
+  reconcilePostCommitSpend,
+  runPreExecutionClaimAndSpendGate,
+} from './spend-reconcile';
 
 export type {
   GatewayExecutionContext,
@@ -143,35 +144,27 @@ export async function executeCapability<TResult>(
       return { ok: false, code: claim.code, message: claim.message };
     }
     claimedApproval = claim.approval;
-    if (
-      request.verifyExpectedState &&
-      !(await request.verifyExpectedState(claimedApproval.expectedState))
-    ) {
-      await finalizeApprovalWithWarning(ctx, claimedApproval, 'stale');
-      return {
-        ok: false,
-        code: 'APPROVAL_STATE_STALE',
-        message: `Underlying state changed since approval "${claimedApprovalId}" was sealed.`,
-      };
-    }
   }
 
   const isMutatingOrProposal =
     descriptor.effect === 'propose' || descriptor.effect === 'execute';
-  // Enforce spend policy and emergency kill-switch on every gateway call (including reads/drafts).
-  const spend = await reserveMerchantAgentSpend(ctx, {
-    checkpoint: 'capability',
-    capabilityId: descriptor.id,
-    estimatedCostMicros: descriptor.estimatedCostMicros,
-    idempotencyKey: trimmedIdemKey,
-    alwaysEnforcePolicy: true,
+  const preExec = await runPreExecutionClaimAndSpendGate({
+    ctx,
+    descriptor,
+    surface: request.surface,
+    claimedApproval,
+    stepUpVerifiedAtMs: request.stepUpVerifiedAtMs,
+    scopedOAuthVerified: request.scopedOAuthVerified,
+    approvalId: request.approvalId,
+    approvedCapabilityVersion: request.approvedCapabilityVersion,
+    verifyExpectedState: request.verifyExpectedState,
+    trimmedIdemKey,
     byokVerified: request.byokVerified,
   });
-  if (!spend.allowed) {
-    await finalizeApprovalWithWarning(ctx, claimedApproval, 'pending');
-    return { ok: false, code: spend.code, message: spend.message };
+  if (!preExec.ok) {
+    return preExec.failure;
   }
-  const { reservationId, reservedMicros } = spend;
+  const { reservationId, reservedMicros } = preExec;
 
   let sideEffectCallbackFailed = false;
   let data: TResult;
@@ -250,66 +243,24 @@ export async function executeCapability<TResult>(
     throw err;
   }
 
-  let spendReconciled = true;
-  if (reservationId !== 'zero-cost') {
-    let rawActual = reservedMicros;
-    let costResolverFailed = false;
-    if (request.resolveActualCostMicros) {
-      try {
-        rawActual = request.resolveActualCostMicros(data);
-      } catch (err) {
-        costResolverFailed = true;
-        logger.error({
-          message: 'Post-commit resolveActualCostMicros threw',
-          merchantId: ctx.merchantId,
-          capabilityId: descriptor.id,
-          reason: err instanceof Error ? err.message : 'cost_resolver_threw',
-        });
-      }
-    }
-    const boundedActual = Math.min(
-      reservedMicros,
-      Math.max(0, Math.trunc(Number.isFinite(rawActual) ? rawActual : 0))
-    );
-    spendReconciled = await reconcileMerchantAgentSpend(ctx, {
-      reservationId,
-      actualCostMicros: costResolverFailed ? reservedMicros : boundedActual,
-    });
-    if (!spendReconciled) {
-      logger.warn({
-        message: 'Failed to reconcile merchant agent spend reservation',
-        merchantId: ctx.merchantId,
-        capabilityId: descriptor.id,
-        reservationId,
-      });
-      if (isMutatingOrProposal || descriptor.idempotency === 'client_key') {
-        await finalizeApprovalWithWarning(
-          ctx,
-          claimedApproval,
-          'delivery_uncertain'
-        );
-        return {
-          ok: false,
-          code: 'POST_COMMIT_FINALIZATION_FAILED',
-          message:
-            'Execution completed but spend reconciliation failed. Verify state before retrying.',
-        };
-      }
-    }
-    if (costResolverFailed) {
-      await finalizeApprovalWithWarning(
-        ctx,
-        claimedApproval,
-        'delivery_uncertain'
-      );
-      return {
-        ok: false,
-        code: 'POST_COMMIT_FINALIZATION_FAILED',
-        message:
-          'Execution completed but cost reconciliation resolver threw. Verify state before retrying.',
-      };
-    }
+  const spendPost = await reconcilePostCommitSpend({
+    ctx,
+    descriptor,
+    reservationId,
+    reservedMicros,
+    isMutatingOrProposal,
+    claimedApproval,
+    resolveActualCostMicros: request.resolveActualCostMicros,
+    data,
+  });
+  if (!spendPost.ok) {
+    return {
+      ok: false,
+      code: 'POST_COMMIT_FINALIZATION_FAILED',
+      message: spendPost.message,
+    };
   }
+  const { spendReconciled } = spendPost;
 
   const postCommit = await finalizePostCommitOutboxAndApproval({
     ctx,

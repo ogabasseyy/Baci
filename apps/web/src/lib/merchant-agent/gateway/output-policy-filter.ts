@@ -169,6 +169,13 @@ function transformValue(
   }
   if (typeof value !== 'object') return value;
 
+  if (policy === 'summary_only' && depth >= 1) {
+    return {
+      summarized: true,
+      keys: Object.keys(value as Record<string, unknown>).length,
+    };
+  }
+
   const out: Record<string, unknown> = {};
   for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
     if (isSensitiveKey(key, inPersonContext)) {
@@ -201,8 +208,10 @@ function transformValue(
 /**
  * Enforces the capability's declared `DataExposurePolicy` on returned data
  * before leaving the Universal Execution Gateway. Redacts sensitive keys,
- * scrubs free-text PII patterns (emails, phones, card numbers), and fails
- * closed past depth 8.
+ * scrubs pattern-based free-text PII (emails, phones, card numbers), collapses
+ * nested arrays and nested detail objects under `summary_only`, and fails
+ * closed past depth 8. Note: free-text scrubbing is pattern-based; handlers on
+ * `redacted_pii`/`summary_only` surfaces should project structured non-PII fields.
  */
 export function applyOutputExposurePolicy<T>(
   data: T,

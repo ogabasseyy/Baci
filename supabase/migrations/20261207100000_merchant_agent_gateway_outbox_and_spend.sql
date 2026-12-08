@@ -875,7 +875,10 @@ BEGIN
     RETURN pg_catalog.jsonb_build_object('finalized', false, 'reason', 'lease_token_mismatch_or_not_executing');
   END IF;
 
-  IF p_outcome = 'consumed' AND p_outbox IS NOT NULL THEN
+  IF p_outcome = 'consumed' THEN
+    IF p_outbox IS NULL THEN
+      RAISE EXCEPTION 'outbox_required_for_consumed' USING ERRCODE = '22023';
+    END IF;
     v_cap_id := p_outbox->>'capability_id';
     v_evt_type := p_outbox->>'event_type';
     v_expected_tool := private.resolve_merchant_agent_approval_tool_name(v_cap_id);

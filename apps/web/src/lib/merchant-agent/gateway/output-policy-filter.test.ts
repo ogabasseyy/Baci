@@ -107,15 +107,16 @@ describe('applyOutputExposurePolicy', () => {
     expect(redacted.orderId).toBe('ord-1');
   });
 
-  it('redacts PII and summarizes nested detail arrays for summary_only policy', () => {
+  it('redacts PII and summarizes nested detail arrays and objects for summary_only policy', () => {
     const summary = applyOutputExposurePolicy(
-      sampleOrder,
+      { ...sampleOrder, orderDetail: { lineTotal: 50_000, status: 'paid' } },
       'summary_only'
     ) as unknown as Record<string, unknown>;
     expect(summary.customerEmail).toBe('[REDACTED]');
     expect(summary.creditCardNumber).toBe('[REDACTED]');
     expect(summary.items).toEqual({ count: 2 });
     expect(summary.orders).toEqual({ count: 3 });
+    expect(summary.orderDetail).toEqual({ summarized: true, keys: 2 });
     expect(summary.total).toBe(50_000);
   });
 

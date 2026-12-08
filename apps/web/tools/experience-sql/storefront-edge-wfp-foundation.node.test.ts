@@ -364,6 +364,14 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
       () => f.pool.query(`TRUNCATE TABLE public.audit_logs`),
       /append-only/
     );
+    const prunedCount = await f.pool.query(
+      `SELECT private.prune_non_worker_audit_logs(now() + interval '1 minute') AS deleted`
+    );
+    assert.ok(Number(prunedCount.rows[0].deleted) >= 1);
+    const remainingWorkerRows = await f.pool.query(
+      `SELECT count(*)::int AS cnt FROM public.audit_logs WHERE resource_type = 'storefront_worker'`
+    );
+    assert.ok(remainingWorkerRows.rows[0].cnt >= 1);
     const anonTrunc = await f.pool.connect();
     try {
       await anonTrunc.query('BEGIN');

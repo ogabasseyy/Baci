@@ -165,12 +165,11 @@ describe('csp-policy and unconditional header sanitization', () => {
         isPreview: false,
       }
     );
-    const noncedCsp =
+    const strippedInlineCsp =
       unsafeInlineHtml.headers.get('content-security-policy') ?? '';
-    expect(noncedCsp).toMatch(
-      /script-src 'self' 'nonce-[A-Za-z0-9+/=]{16,64}'/
-    );
-    expect(noncedCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(strippedInlineCsp).toContain("script-src 'self';");
+    expect(strippedInlineCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(strippedInlineCsp).not.toContain('vercel.live');
 
     // Extracts nonce from script-src-elem and mints nonce when only default-src 'unsafe-inline' was present
     const elemNonceCsp =
@@ -194,9 +193,10 @@ describe('csp-policy and unconditional header sanitization', () => {
       ).headers.get('content-security-policy') ?? '';
     expect(elemNonceCsp).toContain("script-src 'self' 'nonce-elem1'");
 
+    // Upstream 'unsafe-inline' without verified Next.js bootstrap hashes fails closed to script-src 'self' (never mints or stamps a blanket nonce)
     const defaultOnlyCsp =
       applyGovernedOriginResponseHeaders(
-        new Response('<!doctype html><script>1</script>', {
+        new Response('<!doctype html><script>window.__unverified=1</script>', {
           status: 200,
           headers: {
             'content-type': 'text/html; charset=utf-8',
@@ -212,70 +212,37 @@ describe('csp-policy and unconditional header sanitization', () => {
           isPreview: false,
         }
       ).headers.get('content-security-policy') ?? '';
-    expect(defaultOnlyCsp).toMatch(
-      /script-src 'self' 'nonce-[A-Za-z0-9+/=]{16,64}'/
-    );
+    expect(defaultOnlyCsp).toContain("script-src 'self';");
+    expect(defaultOnlyCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(defaultOnlyCsp).not.toContain("'nonce-");
 
-    // Overwrites pre-existing script nonce attributes absent from the parsed upstream directive with the governed minted nonce
-    const stampedValues: string[] = [];
-    const g = globalThis as { HTMLRewriter?: unknown };
-    const prevRewriter = g.HTMLRewriter;
-    g.HTMLRewriter = class {
-      private fn?: (el: {
-        getAttribute(n: string): string | null;
-        setAttribute(n: string, v: string): void;
-      }) => void;
-      on(
-        _sel: string,
-        h: {
-          element(el: {
-            getAttribute(n: string): string | null;
-            setAttribute(n: string, v: string): void;
-          }): void;
-        }
-      ) {
-        this.fn = h.element;
-        return this;
-      }
-      transform(res: Response) {
-        let val: string | null = 'orphan-upstream-nonce';
-        this.fn?.({
-          getAttribute: () => val,
-          setAttribute: (_n, v) => {
-            val = v;
-          },
-        });
-        if (val) stampedValues.push(val);
-        return res;
-      }
-    };
-    try {
-      const overwrittenRes = applyGovernedOriginResponseHeaders(
-        new Response(
-          '<!doctype html><script nonce="orphan-upstream-nonce">1</script>',
-          {
-            status: 200,
-            headers: {
-              'content-type': 'text/html; charset=utf-8',
-              'content-security-policy': "script-src 'self' 'unsafe-inline'",
-            },
-          }
-        ),
+    // Accepts verified SHA-256 platform bootstrap script hashes while dropping malformed tokens
+    const sampleHash = "'sha256-47DEQpj8HBSa+/TImW+5JCeuQeRkm5NMpJWZG3hSuFU='";
+    const hashAllowlistedRes = applyGovernedOriginResponseHeaders(
+      new Response(
+        '<!doctype html><script>self.__next_f=[]</script><script>evil()</script>',
         {
-          cspHeader: "default-src 'none'",
-          merchantSlug: 'ogabassey',
-          platformRootDomain: 'usebaci.com',
-          isolatedStoreDomain: 'mybaci.store',
-          previewDomain: 'baci-preview.com',
-          isPreview: false,
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-security-policy': "script-src 'self' 'unsafe-inline'",
+          },
         }
-      );
-      expect(stampedValues).toHaveLength(1);
-      expect(overwrittenRes.headers.get('content-security-policy')).toContain(
-        `'nonce-${stampedValues[0]}'`
-      );
-    } finally {
-      g.HTMLRewriter = prevRewriter;
-    }
+      ),
+      {
+        cspHeader: "default-src 'none'",
+        merchantSlug: 'ogabassey',
+        platformRootDomain: 'usebaci.com',
+        isolatedStoreDomain: 'mybaci.store',
+        previewDomain: 'baci-preview.com',
+        verifiedInlineHashes: [sampleHash, "'unsafe-inline'"],
+        isPreview: false,
+      }
+    );
+    const hashCsp =
+      hashAllowlistedRes.headers.get('content-security-policy') ?? '';
+    expect(hashCsp).toContain(`script-src 'self' ${sampleHash};`);
+    expect(hashCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
+    expect(hashCsp).not.toContain("'nonce-");
   });
 });

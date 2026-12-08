@@ -49,7 +49,16 @@ describe('provisionStorefrontEdgeResources', () => {
           const z = new URL(url).searchParams.get('name') ?? '';
           return Response.json({
             success: true,
-            result: [{ name: z, status: 'active' }],
+            result: [{ id: `zone_${z}`, name: z, status: 'active' }],
+          });
+        }
+        if (
+          method === 'GET' &&
+          url.endsWith('/custom_hostnames/fallback_origin')
+        ) {
+          return Response.json({
+            success: true,
+            result: { origin: 'customers.usebaci.com', status: 'active' },
           });
         }
         return Response.json({ success: false }, { status: 404 });
@@ -69,7 +78,8 @@ describe('provisionStorefrontEdgeResources', () => {
         'baci-storefront-preview': 'exists',
         'baci-storefront-prod': 'created',
       },
-      verifiedZones: ['mybaci.store', 'baci-preview.com'],
+      verifiedZones: ['mybaci.store', 'baci-preview.com', 'usebaci.com'],
+      saasFallbackOrigin: 'customers.usebaci.com',
     });
     const nsPostCall = calls.find(
       (c) => c.method === 'POST' && c.url.endsWith('/workers/dispatch/namespaces')
@@ -152,7 +162,16 @@ describe('provisionStorefrontEdgeResources', () => {
           const z = new URL(url).searchParams.get('name') ?? '';
           return Response.json({
             success: true,
-            result: [{ name: z, status: 'active' }],
+            result: [{ id: `zone_${z}`, name: z, status: 'active' }],
+          });
+        }
+        if (
+          method === 'GET' &&
+          url.endsWith('/custom_hostnames/fallback_origin')
+        ) {
+          return Response.json({
+            success: true,
+            result: { origin: 'customers.usebaci.com', status: 'active' },
           });
         }
         return Response.json(
@@ -216,5 +235,45 @@ describe('provisionStorefrontEdgeResources', () => {
       { pattern: '*.mybaci.store/*', zone_name: 'mybaci.store' },
       { pattern: '*.baci-preview.com/*', zone_name: 'baci-preview.com' },
     ]);
+  });
+
+  it('rejects inactive or misconfigured Cloudflare for SaaS fallback origin on usebaci.com', async () => {
+    const mockFetch = vi.fn(async (input: string | URL | Request) => {
+      const url = String(input);
+      if (url.endsWith('/r2/buckets/baci-storefront-releases')) {
+        return Response.json({ success: true, result: {} });
+      }
+      if (url.endsWith('/workers/dispatch/namespaces')) {
+        return Response.json({
+          success: true,
+          result: [
+            { namespace_name: 'baci-storefront-preview' },
+            { namespace_name: 'baci-storefront-prod' },
+          ],
+        });
+      }
+      if (url.includes('/zones?')) {
+        const z = new URL(url).searchParams.get('name') ?? '';
+        return Response.json({
+          success: true,
+          result: [{ id: `z_${z}`, name: z, status: 'active' }],
+        });
+      }
+      if (url.endsWith('/custom_hostnames/fallback_origin')) {
+        return Response.json({
+          success: true,
+          result: { origin: 'wrong.example.com', status: 'pending' },
+        });
+      }
+      return Response.json({ success: false }, { status: 404 });
+    });
+
+    await expect(
+      provisionStorefrontEdgeResources({
+        accountId: ACCOUNT_ID,
+        apiToken: 'cf-test-token',
+        fetchImpl: mockFetch as typeof fetch,
+      })
+    ).rejects.toThrow(/SAAS_FALLBACK_ORIGIN_REQUIRED/);
   });
 });

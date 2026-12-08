@@ -1,47 +1,16 @@
 import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { invalidateEdgeStorefrontRoutingCacheForSlug } from '@/lib/proxy/edge-storefront-routing';
+import {
+  detachRetiredCustomDomainRoutes,
+  type WfpLifecycleBrokerDeps,
+  type WfpTenantDescriptorPayload,
+} from './wfp-custom-domain-routes';
 import { syncBrokerEdgeServingState } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 
+export type { WfpLifecycleBrokerDeps, WfpTenantDescriptorPayload };
 export const DEFAULT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
-
-export interface WfpTenantDescriptorPayload {
-  merchantId: string;
-  merchantSlug: string;
-  mode?: 'composable' | 'full-code';
-  scriptName: string;
-  buildDigest: string;
-  previousBuildDigest?: string | null;
-  claimedRoutes: readonly string[];
-  customDomain?: string | null;
-  frameAncestorOrigins?: readonly string[];
-  cspAllowlist?: {
-    scriptOrigins: readonly string[];
-    connectOrigins: readonly string[];
-    imgOrigins: readonly string[];
-  };
-  edgeSwitchedAt?: string | null;
-  previewExpiresAt?: string | null;
-  requirePublishedState?: boolean;
-}
-
-export interface WfpLifecycleBrokerDeps {
-  accountId: string;
-  previewToken?: string;
-  prodToken?: string;
-  brokerAuditToken?: string;
-  previewDomain?: string;
-  isolatedStoreDomain?: string;
-  fetchImpl?: typeof fetch;
-  putR2Object: (
-    key: string,
-    bytes: Uint8Array,
-    contentType: string
-  ) => Promise<void>;
-  getR2Object?: (key: string) => Promise<Uint8Array | null>;
-  deleteR2Object?: (key: string) => Promise<void>;
-}
 
 export function buildVersionedPreviewHostLabel(
   merchantSlug: string,
@@ -174,29 +143,25 @@ export async function retirePublishedRoutingDescriptors(options: {
       ...(errorMessage ? { error_message: errorMessage } : {}),
     });
 
-  // Delete custom-domain and preview descriptors BEFORE slug descriptor so `slugKey` stays discoverable on retry.
   try {
-    for (const dom of options.domainsToRetire) {
+    for (const dom of options.domainsToRetire)
       await snapshotAndDelete(`routing/domains/${dom}.json`);
-    }
-    for (const previewKey of options.previewKeysToRetire ?? []) {
+    for (const previewKey of options.previewKeysToRetire ?? [])
       await snapshotAndDelete(previewKey);
-    }
     await snapshotAndDelete(options.slugKey);
   } catch {
     const failAudit = await writeUnpublishAudit(
       'failure',
       'R2 routing descriptor deletion failed during storefront unpublish'
     );
-    if (failAudit.error) {
-      throw new Error('WFP_UNPUBLISH_AND_AUDIT_FAILED');
-    }
-    throw new Error('WFP_UNPUBLISH_FAILED');
+    throw new Error(
+      failAudit.error
+        ? 'WFP_UNPUBLISH_AND_AUDIT_FAILED'
+        : 'WFP_UNPUBLISH_FAILED'
+    );
   }
   let auditInsert = await writeUnpublishAudit('success');
-  if (auditInsert.error) {
-    auditInsert = await writeUnpublishAudit('success');
-  }
+  if (auditInsert.error) auditInsert = await writeUnpublishAudit('success');
   if (auditInsert.error) {
     const failedRestoreKeys: string[] = [];
     if (options.putR2Object) {
@@ -251,6 +216,13 @@ export async function executeBrokerUnpublish(
     brokerAuditToken: deps.brokerAuditToken,
     errorCode: 'WFP_EDGE_STATE_DEACTIVATION_FAILED',
   });
+  const domainsToRetire = Array.from(
+    new Set([
+      ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
+      ...ctx.previousR2Domains,
+      ...ctx.pendingSupersededDomains,
+    ])
+  );
   let retired: { retiredKeys: string[] };
   try {
     retired = await retirePublishedRoutingDescriptors({
@@ -259,13 +231,7 @@ export async function executeBrokerUnpublish(
       merchantId: input.merchantId,
       merchantSlug: input.merchantSlug,
       brokerAuditToken: deps.brokerAuditToken,
-      domainsToRetire: Array.from(
-        new Set([
-          ...(ctx.previousR2Domain ? [ctx.previousR2Domain] : []),
-          ...ctx.previousR2Domains,
-          ...ctx.pendingSupersededDomains,
-        ])
-      ),
+      domainsToRetire,
       previewKeysToRetire: await buildPreviewKeysToRetire(
         input.merchantId,
         input.merchantSlug,
@@ -295,6 +261,12 @@ export async function executeBrokerUnpublish(
     }
     throw err;
   }
+  await detachRetiredCustomDomainRoutes({
+    saasZoneId: deps.saasZoneId,
+    apiToken: deps.cloudflareRouteToken ?? deps.prodToken,
+    fetchImpl: deps.fetchImpl,
+    domainsToRetire,
+  });
   invalidateEdgeStorefrontRoutingCacheForSlug(input.merchantSlug);
   return retired;
 }

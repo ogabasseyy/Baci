@@ -34,7 +34,13 @@ export async function bundleDispatchHarness(): Promise<string> {
                 merchant_slug: 'renamed-new',
               }]);
             }
-            return Response.json([{ custom_domain: null, edge_enabled: true }]);
+            return Response.json([
+              {
+                custom_domain: 'orbit.example',
+                active_domains: ['orbit.example'],
+                edge_enabled: true,
+              },
+            ]);
           }
           if (
             u.hostname === 'orbit-gadgets.usebaci.com' ||
@@ -43,7 +49,7 @@ export async function bundleDispatchHarness(): Promise<string> {
           ) {
             if (u.pathname === '/blog/origin-down') throw new Error('DNS timeout');
             if (u.pathname === '/blog/html-fallback') {
-              return new Response('<!doctype html><html><body><script>self.__next_f=[]</script></body></html>', {
+              return new Response('<!doctype html><html><body><script>self.__next_f=[]</script><script>window.__unrelatedInline=1</script></body></html>', {
                 status: 200,
                 headers: {
                   'content-type': 'text/html; charset=utf-8',

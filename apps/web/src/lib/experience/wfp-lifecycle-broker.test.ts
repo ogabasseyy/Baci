@@ -109,12 +109,51 @@ describe('createWfpExperienceBroker', () => {
       },
     } as never as SupabaseClient;
 
-    const mockFetch = vi.fn(async () =>
-      Response.json({ success: true, result: {} })
+    const liveZoneRoutes = new Map<
+      string,
+      { id: string; pattern: string; script: string | null }
+    >();
+    let routeSeq = 1;
+    const mockFetch = vi.fn(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const method = init?.method ?? 'GET';
+        if (url.includes('/workers/routes')) {
+          if (method === 'GET') {
+            return Response.json({
+              success: true,
+              result: Array.from(liveZoneRoutes.values()),
+            });
+          }
+          if (method === 'POST' && init?.body) {
+            const b = JSON.parse(String(init.body)) as {
+              pattern: string;
+              script: string;
+            };
+            const id = `cf_route_${routeSeq++}`;
+            liveZoneRoutes.set(id, {
+              id,
+              pattern: b.pattern,
+              script: b.script,
+            });
+            return Response.json({ success: true, result: { id } });
+          }
+          const delMatch = /\/workers\/routes\/([^/]+)$/.exec(url);
+          if (method === 'DELETE' && delMatch?.[1]) {
+            liveZoneRoutes.delete(delMatch[1]);
+            return Response.json({
+              success: true,
+              result: { id: delMatch[1] },
+            });
+          }
+        }
+        return Response.json({ success: true, result: {} });
+      }
     );
 
     const broker = createWfpExperienceBroker({
       accountId: ACCOUNT_ID,
+      saasZoneId: 'f'.repeat(32),
       previewToken: 'preview-ns-placeholder',
       prodToken: 'prod-ns-placeholder',
       fetchImpl: mockFetch as typeof fetch,
@@ -176,6 +215,9 @@ describe('createWfpExperienceBroker', () => {
     expect(writeLog.indexOf('routing/domains/orbit.example.json')).toBeLessThan(
       writeLog.indexOf('routing/slugs/orbit-gadgets.json')
     );
+    expect(Array.from(liveZoneRoutes.values()).map((r) => r.pattern)).toEqual([
+      'orbit.example/*',
+    ]);
 
     const rolledBack = await broker.promoteConfirmedRelease({
       action: 'rollback',
@@ -236,6 +278,9 @@ describe('createWfpExperienceBroker', () => {
     ).rejects.toThrow('WFP_ASSET_DIGEST_MISMATCH');
     expect(r2Objects.has('routing/domains/orbit.example.json')).toBe(false);
     expect(r2Objects.has('routing/domains/orbit-next.example.json')).toBe(true);
+    expect(Array.from(liveZoneRoutes.values()).map((r) => r.pattern)).toEqual([
+      'orbit-next.example/*',
+    ]);
     expect(
       Array.from(r2Objects.keys()).some((k) =>
         k.endsWith('/assets/declared/hero-banner')
@@ -302,5 +347,6 @@ describe('createWfpExperienceBroker', () => {
     expect(r2Objects.has('routing/domains/orbit-next.example.json')).toBe(
       false
     );
+    expect(Array.from(liveZoneRoutes.values())).toEqual([]);
   });
 });

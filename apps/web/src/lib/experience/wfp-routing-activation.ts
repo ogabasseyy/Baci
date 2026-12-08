@@ -1,5 +1,21 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { invalidateEdgeStorefrontRoutingCacheForSlug } from '@/lib/proxy/edge-storefront-routing';
+import {
+  extractVerifiedReleaseIdentity,
+  resolveVerifiedClaimedRoutes,
+  type VerifiedWorkerRelease,
+} from './verify-worker-release';
+
+export function verifySignedBrokerRelease(
+  rel: VerifiedWorkerRelease,
+  routes?: readonly string[]
+) {
+  const claimedRoutes = resolveVerifiedClaimedRoutes(rel, routes);
+  const identity = extractVerifiedReleaseIdentity(rel);
+  if (!identity?.cspAllowlist)
+    throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
+  return { claimedRoutes, identity, cspAllowlist: identity.cspAllowlist };
+}
 
 export async function syncBrokerEdgeServingState(options: {
   supabase: SupabaseClient;
@@ -29,14 +45,23 @@ export async function syncBrokerEdgeServingState(options: {
 export async function runDualPromotionRollback(
   rollbackR2: () => Promise<void>,
   shouldDisableDbState: () => boolean,
-  disableDbState: () => Promise<void>
+  disableDbState: () => Promise<void>,
+  rollbackRoutes?: () => Promise<void>
 ): Promise<void> {
   let r2Err: unknown;
+  let routeErr: unknown;
   let dbErr: unknown;
   try {
     await rollbackR2();
   } catch (err) {
     r2Err = err;
+  }
+  if (rollbackRoutes) {
+    try {
+      await rollbackRoutes();
+    } catch (err) {
+      routeErr = err;
+    }
   }
   if (shouldDisableDbState()) {
     try {
@@ -45,7 +70,8 @@ export async function runDualPromotionRollback(
       dbErr = err;
     }
   }
-  if (r2Err ?? dbErr) throw r2Err ?? dbErr;
+  const firstErr = r2Err ?? routeErr ?? dbErr;
+  if (firstErr) throw firstErr;
 }
 
 export async function writeMerchantPreviewGrantIndex(options: {

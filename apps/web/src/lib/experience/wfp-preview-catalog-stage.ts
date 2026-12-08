@@ -33,6 +33,45 @@ interface PreviewSupabaseLike {
 const MAX_PREVIEW_CATALOG_OBJECT_BYTES = 1_500_000;
 const MAX_PREVIEW_CATALOG_SHARDS = 64;
 
+const ALLOWED_PREVIEW_PRODUCT_KEYS = new Set(
+  'id,slug,sku,name,categorySlug,categoryId,categorySlugs,categoryIds,categoryName,brand,condition,priceNgn,price,compareAtPrice,compareAtPriceNgn,currency,inStock,available,has_variants,requiresVariant,imageUrl,imageAlt,image,shortSpecs,description,canonicalPath,variants'.split(
+    ','
+  )
+);
+const ALLOWED_PREVIEW_VARIANT_KEYS = new Set(
+  'id,sku,label,priceNgn,price,inStock,available,storage,color,condition'.split(
+    ','
+  )
+);
+
+export function projectPublicPreviewProduct(
+  raw: Record<string, unknown>
+): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const key of ALLOWED_PREVIEW_PRODUCT_KEYS) {
+    if (!(key in raw)) continue;
+    if (key === 'variants') {
+      out.variants = Array.isArray(raw.variants)
+        ? raw.variants
+            .filter(
+              (v): v is Record<string, unknown> =>
+                Boolean(v) && typeof v === 'object' && !Array.isArray(v)
+            )
+            .map((v) => {
+              const cleanVar: Record<string, unknown> = {};
+              for (const vk of ALLOWED_PREVIEW_VARIANT_KEYS) {
+                if (vk in v) cleanVar[vk] = v[vk];
+              }
+              return cleanVar;
+            })
+        : [];
+    } else {
+      out[key] = raw[key];
+    }
+  }
+  return out;
+}
+
 function compactOversizePreviewProduct(
   prod: Record<string, unknown>,
   aggressive = false
@@ -179,12 +218,14 @@ export async function stageWfpPreviewCatalogSnapshot(
       typeof prod.categorySlug === 'string' && prod.categorySlug
         ? prod.categorySlug
         : (cat?.slug ?? '');
-    products.push({
-      ...prod,
-      categorySlug: catSlug,
-      categoryName: cat?.name ?? 'General',
-      canonicalPath: catSlug ? `/${catSlug}/${slug}` : `/products/${slug}`,
-    });
+    products.push(
+      projectPublicPreviewProduct({
+        ...prod,
+        categorySlug: catSlug,
+        categoryName: cat?.name ?? 'General',
+        canonicalPath: catSlug ? `/${catSlug}/${slug}` : `/products/${slug}`,
+      })
+    );
   }
 
   const normalizedMerchantId = options.merchantId.toLowerCase();

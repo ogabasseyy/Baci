@@ -1,7 +1,10 @@
 // @vitest-environment node
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { describe, expect, it } from 'vitest';
-import { stageWfpPreviewCatalogSnapshot } from './wfp-preview-catalog-stage';
+import {
+  projectPublicPreviewProduct,
+  stageWfpPreviewCatalogSnapshot,
+} from './wfp-preview-catalog-stage';
 
 const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
 const PRODUCT_ID = '22222222-2222-4222-8222-222222222222';
@@ -27,6 +30,8 @@ describe('stageWfpPreviewCatalogSnapshot', () => {
                   brand: 'Orbit',
                   condition: 'new',
                   price: 450_000,
+                  cost_price: 250_000,
+                  supplier_notes: 'internal-wholesale-secret',
                   images: ['https://cdn.usebaci.com/p1.webp'],
                   stock: 5,
                   stock_quantity: 5,
@@ -87,6 +92,35 @@ describe('stageWfpPreviewCatalogSnapshot', () => {
     expect(parsed.products[0]).toMatchObject({
       slug: 'draft-orbit-phone',
       categorySlug: 'phones',
+    });
+    const rawStagedJson = stored.get(key) ?? '';
+    expect(rawStagedJson).not.toContain('cost_price');
+    expect(rawStagedJson).not.toContain('supplier_notes');
+    expect(rawStagedJson).not.toContain('internal-wholesale-secret');
+
+    const projected = projectPublicPreviewProduct({
+      id: PRODUCT_ID,
+      slug: 'draft-orbit-phone',
+      name: 'Draft Orbit Phone',
+      priceNgn: 450_000,
+      cost_price: 250_000,
+      supplier_notes: 'internal-only',
+      variants: [
+        {
+          id: 'v1',
+          sku: 'SKU-1',
+          priceNgn: 450_000,
+          cost_price: 240_000,
+          internal_margin: 0.45,
+        },
+      ],
+    });
+    expect(projected).not.toHaveProperty('cost_price');
+    expect(projected).not.toHaveProperty('supplier_notes');
+    expect((projected.variants as Record<string, unknown>[])[0]).toEqual({
+      id: 'v1',
+      sku: 'SKU-1',
+      priceNgn: 450_000,
     });
   });
 

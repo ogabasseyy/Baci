@@ -1,77 +1,81 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { describe, expect, it } from 'vitest';
 import {
-  mintPerResponseCspNonce,
-  stampScriptNoncesIfSupported,
+  extractNextBootstrapInlineScriptHashes,
+  isRecognizedNextBootstrapScript,
 } from './html-script-nonce';
 
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+describe('html-script-nonce Next.js RSC bootstrap SHA-256 allowlist', () => {
+  it('computes SHA-256 CSP hashes for Next.js Flight init + continuation scripts, scopes directive checks, and rejects smuggled or unrelated payloads', async () => {
+    expect(isRecognizedNextBootstrapScript('self.__next_f=[]')).toBe(true);
+    expect(
+      isRecognizedNextBootstrapScript(
+        '(self.__next_f=self.__next_f||[]).push([1,"rsc"]);'
+      )
+    ).toBe(true);
+    expect(
+      isRecognizedNextBootstrapScript('self.__next_f.push([1,"chunk-2"])')
+    ).toBe(true);
+    expect(
+      isRecognizedNextBootstrapScript('self.__next_f.push([1,"x"]);alert(1)')
+    ).toBe(false);
+    expect(
+      isRecognizedNextBootstrapScript('self.__next_f.push(alert(1))')
+    ).toBe(false);
+    expect(isRecognizedNextBootstrapScript('window.__xss=1')).toBe(false);
 
-describe('html-script-nonce', () => {
-  it('mints unique 128-bit base64 nonces and overwrites script nonce attributes with the minted governed nonce', async () => {
-    const n1 = mintPerResponseCspNonce();
-    const n2 = mintPerResponseCspNonce();
-    expect(n1).toMatch(/^[A-Za-z0-9+/]{22}==$/);
-    expect(n2).toMatch(/^[A-Za-z0-9+/]{22}==$/);
-    expect(n1).not.toBe(n2);
+    const initScript = '(self.__next_f=self.__next_f||[]).push([0])';
+    const contScript = 'self.__next_f.push([1,"flight-chunk"])';
+    const html = [
+      '<!doctype html><html><body>',
+      '<script src="/_next/static/chunks/main.js"></script>',
+      `<script>${initScript}</script>`,
+      `<script>${contScript}</script>`,
+      '<script>window.__unrelatedInlinePayload=1</script>',
+      '<script nonce="orphan-nonce">evilPayload()</script>',
+      '</body></html>',
+    ].join('');
 
-    const rawRes = new Response('<script>1</script>', { status: 200 });
-    expect(stampScriptNoncesIfSupported(rawRes, null)).toBe(rawRes);
-
-    const bodyless = new Response(null, { status: 204 });
-    expect(stampScriptNoncesIfSupported(bodyless, n1)).toBe(bodyless);
-
-    vi.stubGlobal('HTMLRewriter', undefined);
-    expect(stampScriptNoncesIfSupported(rawRes, n1)).toBe(rawRes);
-
-    const seenAttrs: Array<{ initial: string | null; final: string | null }> =
-      [];
-    class FakeHtmlRewriter {
-      private handler?: (el: {
-        getAttribute(name: string): string | null;
-        setAttribute(name: string, value: string): void;
-      }) => void;
-      on(
-        selector: string,
-        handlers: {
-          element(el: {
-            getAttribute(name: string): string | null;
-            setAttribute(name: string, value: string): void;
-          }): void;
-        }
-      ) {
-        if (selector === 'script') this.handler = handlers.element;
-        return this;
-      }
-      transform(res: Response): Response {
-        for (const initial of [null, 'existing-nonce']) {
-          let current = initial;
-          this.handler?.({
-            getAttribute: (name) => (name === 'nonce' ? current : null),
-            setAttribute: (name, val) => {
-              if (name === 'nonce') current = val;
-            },
-          });
-          seenAttrs.push({ initial, final: current });
-        }
-        return new Response('transformed', {
-          status: res.status,
-          headers: res.headers,
-        });
-      }
-    }
-    vi.stubGlobal('HTMLRewriter', FakeHtmlRewriter);
-    const transformed = stampScriptNoncesIfSupported(
-      new Response(
-        '<script>a</script><script nonce="existing-nonce">b</script>'
+    // Style-src nonce must NOT suppress extraction when script-src uses 'unsafe-inline'
+    const [resA, resB] = await Promise.all([
+      extractNextBootstrapInlineScriptHashes(
+        new Response(html, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-security-policy':
+              "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'nonce-styleOnly'",
+          },
+        })
       ),
-      'minted-nonce'
-    );
-    expect(await transformed.text()).toBe('transformed');
-    expect(seenAttrs).toEqual([
-      { initial: null, final: 'minted-nonce' },
-      { initial: 'existing-nonce', final: 'minted-nonce' },
+      extractNextBootstrapInlineScriptHashes(
+        new Response(html, {
+          status: 200,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'content-security-policy': "script-src 'self' 'unsafe-inline'",
+          },
+        })
+      ),
     ]);
+
+    const expectedHashes = [initScript, contScript].map(
+      (s) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`
+    );
+    expect(resA.sha256Tokens).toEqual(expectedHashes);
+    expect(resB.sha256Tokens).toEqual(expectedHashes);
+    expect(await resA.response.text()).toBe(html);
+
+    // Script-directive nonce passes through unbuffered with zero minted hashes
+    const passthrough = new Response('<script>self.__next_f=[]</script>', {
+      status: 200,
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'content-security-policy': "script-src 'self' 'nonce-ssr123'",
+      },
+    });
+    const skipped = await extractNextBootstrapInlineScriptHashes(passthrough);
+    expect(skipped.response).toBe(passthrough);
+    expect(skipped.sha256Tokens).toEqual([]);
   });
 });

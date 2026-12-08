@@ -1,7 +1,3 @@
-import {
-  mintPerResponseCspNonce,
-  stampScriptNoncesIfSupported,
-} from './html-script-nonce';
 import { extractAllowedOriginSetCookies } from './request-overrides';
 
 export interface EdgeCspAllowlist {
@@ -154,6 +150,7 @@ export function applyGovernedOriginResponseHeaders(
     previewDomain: string;
     supabaseUrl?: string;
     cspAllowlist?: EdgeCspAllowlist;
+    verifiedInlineHashes?: readonly string[];
     isPreview: boolean;
   }
 ): Response {
@@ -200,13 +197,20 @@ export function applyGovernedOriginResponseHeaders(
   const hashes = Array.from(
     new Set(scriptDirective.match(HASH_TOKEN_RE) ?? [])
   );
-  let generatedNonce: string | null = null;
   let inlineTokens: string[] = [];
   if (nonces.length > 0 || hashes.length > 0) {
     inlineTokens = [...nonces, ...hashes];
-  } else if (scriptDirective.includes("'unsafe-inline'")) {
-    generatedNonce = mintPerResponseCspNonce();
-    inlineTokens = [`'nonce-${generatedNonce}'`];
+  } else if (
+    scriptDirective.includes("'unsafe-inline'") &&
+    options.verifiedInlineHashes?.length
+  ) {
+    inlineTokens = Array.from(
+      new Set(
+        options.verifiedInlineHashes.flatMap(
+          (t) => t.match(HASH_TOKEN_RE) ?? []
+        )
+      )
+    );
   }
   const scriptAllowed = filterVettedOrigins(
     options.cspAllowlist?.scriptOrigins,
@@ -256,12 +260,8 @@ export function applyGovernedOriginResponseHeaders(
     "object-src 'none'",
     "base-uri 'self'",
   ].join('; ');
-  const htmlResToGovern = stampScriptNoncesIfSupported(
-    originResponse,
-    generatedNonce
-  );
   return attachOriginCookies(
-    applyGovernedWorkerResponseHeaders(htmlResToGovern, {
+    applyGovernedWorkerResponseHeaders(originResponse, {
       cspHeader: governedHtmlCsp,
       isPreview: options.isPreview,
       preserveTrustedCacheControl: true,

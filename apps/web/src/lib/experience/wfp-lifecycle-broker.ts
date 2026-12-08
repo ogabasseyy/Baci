@@ -1,9 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import {
-  extractVerifiedReleaseIdentity,
-  resolveVerifiedClaimedRoutes,
-  type VerifiedWorkerRelease,
-} from './verify-worker-release';
+import type { VerifiedWorkerRelease } from './verify-worker-release';
+import { syncPromotedCustomDomainRoutes } from './wfp-custom-domain-routes';
 import {
   deployStorefrontWorkerToWfp,
   type WfpDeployRequest,
@@ -15,6 +12,7 @@ import {
   preparePromotionRollbackSnapshot,
   runDualPromotionRollback,
   syncBrokerEdgeServingState,
+  verifySignedBrokerRelease,
   writeMerchantPreviewGrantIndex,
 } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
@@ -31,7 +29,7 @@ export {
   DEFAULT_PREVIEW_TTL_MS,
   type WfpLifecycleBrokerDeps,
   type WfpTenantDescriptorPayload,
-} from './wfp-routing-retirement';
+};
 export interface WfpPreviewPromotionResult extends WfpDeployResult {
   previewOrigin: string;
   routingKey: string;
@@ -59,16 +57,6 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
     fetchImpl: deps.fetchImpl,
     uploadReleaseAsset: deps.putR2Object,
   };
-  const verifySignedRelease = (
-    rel: VerifiedWorkerRelease,
-    routes?: readonly string[]
-  ) => {
-    const claimedRoutes = resolveVerifiedClaimedRoutes(rel, routes);
-    const identity = extractVerifiedReleaseIdentity(rel);
-    if (!identity?.cspAllowlist)
-      throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
-    return { claimedRoutes, identity, cspAllowlist: identity.cspAllowlist };
-  };
   return {
     async deployPreviewBuild(input: {
       actorUserId: string;
@@ -80,10 +68,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       previewTtlMs?: number;
       supabase: SupabaseClient;
     }): Promise<WfpPreviewPromotionResult> {
-      const { claimedRoutes, identity, cspAllowlist } = verifySignedRelease(
-        input.release,
-        input.claimedRoutes
-      );
+      const { claimedRoutes, identity, cspAllowlist } =
+        verifySignedBrokerRelease(input.release, input.claimedRoutes);
       if (!deps.getR2Object || !deps.deleteR2Object)
         throw new Error('WFP_DOMAIN_ROLLBACK_SNAPSHOT_REQUIRED');
       const getR2 = deps.getR2Object;
@@ -99,7 +85,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         supabase: input.supabase,
       });
       const ttlMs =
-        typeof input.previewTtlMs === 'number' && input.previewTtlMs > 0
+        input.previewTtlMs && input.previewTtlMs > 0
           ? input.previewTtlMs
           : DEFAULT_PREVIEW_TTL_MS;
       const previewExpiresAt = new Date(Date.now() + ttlMs).toISOString();
@@ -108,15 +94,12 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       let grantKey = '';
       let priorPreviewBytes: Uint8Array | null | undefined;
       let priorGrantBytes: Uint8Array | null | undefined;
-      const restoreOrDelete = async (
-        key: string,
-        prior: Uint8Array | null | undefined
-      ) => {
-        if (!key || prior === undefined) return;
-        if (prior !== null)
-          await deps.putR2Object(key, prior, 'application/json; charset=utf-8');
-        else await delR2(key);
-      };
+      const restoreOrDelete = (k: string, p: Uint8Array | null | undefined) =>
+        !k || p === undefined
+          ? Promise.resolve()
+          : p !== null
+            ? deps.putR2Object(k, p, 'application/json; charset=utf-8')
+            : delR2(k);
       const deployed = await deployStorefrontWorkerToWfp({
         ...sharedDeployDeps,
         environment: 'preview',
@@ -186,10 +169,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       declaredAssets?: WfpDeployRequest['declaredAssets'];
       supabase: SupabaseClient;
     }): Promise<WfpProductionPromotionResult> {
-      const { claimedRoutes, identity, cspAllowlist } = verifySignedRelease(
-        input.release,
-        input.claimedRoutes
-      );
+      const { claimedRoutes, identity, cspAllowlist } =
+        verifySignedBrokerRelease(input.release, input.claimedRoutes);
       const slugKey = `routing/slugs/${input.merchantSlug}.json`;
       const ctx = await resolveAndVerifyBrokerRoutingContext({
         slugKey,
@@ -214,6 +195,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         deleteR2Object: deps.deleteR2Object,
       });
       let activatedDbState = false;
+      let rollbackCustomDomainRoutes: (() => Promise<void>) | undefined;
       const rollbackPromotion = () =>
         runDualPromotionRollback(
           rollbackR2,
@@ -227,7 +209,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
               clearSwitchedAt: ctx.effectiveSwitchedAt === null,
               brokerAuditToken: deps.brokerAuditToken,
               errorCode: 'WFP_EDGE_STATE_ROLLBACK_FAILED',
-            })
+            }),
+          () => rollbackCustomDomainRoutes?.() ?? Promise.resolve()
         );
       const routingKeys: string[] = [];
       const deployed = await deployStorefrontWorkerToWfp({
@@ -244,6 +227,12 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         canDeleteUploadedScriptOnRollback: (res) =>
           ctx.previousBuildDigest !== res.buildDigest,
         afterUploadBeforeAudit: async (res) => {
+          const prevDigest =
+            input.action === 'publish' &&
+            ctx.previousBuildDigest &&
+            ctx.previousBuildDigest !== res.buildDigest
+              ? ctx.previousBuildDigest
+              : null;
           const placed = await activatePromotedRoutingDescriptors({
             slugKey,
             effectiveDomain: ctx.effectiveDomain,
@@ -257,12 +246,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
               mode: identity.mode ?? 'full-code',
               scriptName: res.scriptName,
               buildDigest: res.buildDigest,
-              previousBuildDigest:
-                input.action === 'publish' &&
-                ctx.previousBuildDigest &&
-                ctx.previousBuildDigest !== res.buildDigest
-                  ? ctx.previousBuildDigest
-                  : null,
+              previousBuildDigest: prevDigest,
               claimedRoutes,
               customDomain: ctx.effectiveDomain,
               frameAncestorOrigins: identity.frameAncestorOrigins,
@@ -273,6 +257,15 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
             getR2Object: deps.getR2Object,
             putR2Object: deps.putR2Object,
             deleteR2Object: deps.deleteR2Object,
+          });
+          rollbackCustomDomainRoutes = await syncPromotedCustomDomainRoutes({
+            saasZoneId: deps.saasZoneId,
+            apiToken: deps.cloudflareRouteToken ?? deps.prodToken,
+            fetchImpl: deps.fetchImpl,
+            effectiveDomains: ctx.effectiveDomains,
+            previousR2Domain: ctx.previousR2Domain,
+            previousR2Domains: ctx.previousR2Domains,
+            pendingSupersededDomains: ctx.pendingSupersededDomains,
           });
           await syncBrokerEdgeServingState({
             supabase: input.supabase,

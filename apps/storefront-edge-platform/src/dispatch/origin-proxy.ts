@@ -2,6 +2,7 @@ import {
   applyGovernedOriginResponseHeaders,
   applyGovernedWorkerResponseHeaders,
 } from './csp-policy';
+import { extractNextBootstrapInlineScriptHashes } from './html-script-nonce';
 import { readBoundedRequestBody, terminalResponse } from './r2-static-assets';
 import {
   extractOriginForwardedCredentials,
@@ -172,9 +173,11 @@ export async function proxyPlatformOriginRequest(
         redirect: 'manual',
       })
     );
+    const { response: inspectedOriginRes, sha256Tokens } =
+      await extractNextBootstrapInlineScriptHashes(originRes);
     const previewSlug = await expectedPreviewSlugPart(tenant.merchantSlug);
     const previewHostOrigin = `https://${previewSlug}--${tenant.buildDigest.slice(0, 12).toLowerCase()}.${env.BACI_PREVIEW_DOMAIN}`;
-    const governed = applyGovernedOriginResponseHeaders(originRes, {
+    const governed = applyGovernedOriginResponseHeaders(inspectedOriginRes, {
       cspHeader,
       merchantId: tenant.merchantId,
       merchantSlug: tenant.merchantSlug,
@@ -185,6 +188,7 @@ export async function proxyPlatformOriginRequest(
       previewDomain: env.BACI_PREVIEW_DOMAIN,
       supabaseUrl: env.SUPABASE_URL,
       cspAllowlist: tenant.cspAllowlist,
+      verifiedInlineHashes: sha256Tokens,
       isPreview,
     });
     if (

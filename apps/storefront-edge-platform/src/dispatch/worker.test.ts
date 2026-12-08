@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Miniflare } from 'miniflare';
 import { describe, expect, it } from 'vitest';
 import {
@@ -19,6 +20,21 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         scriptName: 'storefront_orbit_prod',
         buildDigest: DIGEST,
         claimedRoutes: ['/', '/products/:slug', '/blog/:postSlug'],
+        customDomain: 'orbit.example',
+        activeDomains: ['orbit.example'],
+        cspAllowlist: {
+          scriptOrigins: ['https://www.googletagmanager.com'],
+        },
+        edgeSwitchedAt: recentSwitch,
+      },
+      'routing/domains/orbit.example.json': {
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        scriptName: 'storefront_orbit_prod',
+        buildDigest: DIGEST,
+        claimedRoutes: ['/', '/products/:slug', '/blog/:postSlug'],
+        customDomain: 'orbit.example',
+        requiresSlugPointer: true,
         cspAllowlist: {
           scriptOrigins: ['https://www.googletagmanager.com'],
         },
@@ -184,19 +200,38 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         'https://orbit-gadgets.usebaci.com/checkout?step=pay'
       );
 
-      // Proxied HTML documents using upstream 'unsafe-inline' receive a stamped HTMLRewriter nonce and drop 'unsafe-inline'
+      // Proxied HTML documents using upstream 'unsafe-inline' receive a SHA-256 CSP hash ONLY for Next.js RSC bootstrap scripts and never stamp nonces on unrelated inline scripts
       const htmlFallbackRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/blog/html-fallback'
       );
       expect(htmlFallbackRes.status).toBe(200);
       const htmlCsp =
         htmlFallbackRes.headers.get('content-security-policy') ?? '';
-      const nonceMatch = /'nonce-([A-Za-z0-9+/=]+)'/.exec(htmlCsp);
-      expect(nonceMatch?.[1]).toBeTruthy();
+      const expectedNextBootstrapHash = `'sha256-${createHash('sha256').update('self.__next_f=[]').digest('base64')}'`;
+      const shaMatches = htmlCsp.match(/'sha256-[A-Za-z0-9+/=]+'/g) ?? [];
+      expect(shaMatches).toEqual([expectedNextBootstrapHash]);
       expect(htmlCsp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
-      expect(await htmlFallbackRes.text()).toContain(
-        `<script nonce="${nonceMatch?.[1]}">self.__next_f=[]</script>`
+      expect(htmlCsp).not.toContain("'nonce-");
+      const htmlBody = await htmlFallbackRes.text();
+      expect(htmlBody).toContain('<script>self.__next_f=[]</script>');
+      expect(htmlBody).toContain('<script>window.__unrelatedInline=1</script>');
+      expect(htmlBody).not.toContain('nonce=');
+
+      // Active custom domain routed to baci-storefront-dispatch executes the tenant User Worker with governed headers
+      const activeCustomRes = await mf.dispatchFetch('https://orbit.example/');
+      expect(activeCustomRes.status).toBe(200);
+      expect(activeCustomRes.headers.get('cache-control')).toBe(
+        'private, no-store'
       );
+      expect(await activeCustomRes.json()).toMatchObject({
+        scriptName: 'storefront_orbit_prod',
+        outbound: {
+          merchantId: MERCHANT_ID,
+          merchantSlug: 'orbit-gadgets',
+          isPreview: false,
+          buildDigest: DIGEST,
+        },
+      });
 
       const assetRes = await mf.dispatchFetch(
         `https://orbit-gadgets.mybaci.store/_baci/assets/${DIGEST}/client.js`

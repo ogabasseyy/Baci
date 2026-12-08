@@ -227,8 +227,25 @@ LANGUAGE plpgsql
 SET search_path TO ''
 AS $$
 BEGIN
-  RAISE EXCEPTION 'public.audit_logs cannot be truncated because storefront_worker audit_logs records are append-only'
-    USING ERRCODE = '55000';
+  -- TRUNCATE holds ACCESS EXCLUSIVE on public.audit_logs, so under READ COMMITTED a
+  -- fresh statement snapshot sees every committed storefront_worker row. Fail closed
+  -- under REPEATABLE READ / SERIALIZABLE where a stale transaction snapshot could
+  -- predate concurrent commits that landed before lock acquisition.
+  IF pg_catalog.lower(pg_catalog.current_setting('transaction_isolation')) <> 'read committed' THEN
+    RAISE EXCEPTION 'public.audit_logs TRUNCATE requires READ COMMITTED isolation to verify append-only storefront_worker evidence'
+      USING ERRCODE = '55000';
+  END IF;
+  IF EXISTS (
+    SELECT 1
+    FROM public.audit_logs AS a
+    WHERE a.resource_type = 'storefront_worker'
+       OR pg_catalog.starts_with(a.action, 'storefront_worker_')
+    LIMIT 1
+  ) THEN
+    RAISE EXCEPTION 'public.audit_logs cannot be truncated while append-only storefront_worker audit_logs records exist'
+      USING ERRCODE = '55000';
+  END IF;
+  RETURN NULL;
 END;
 $$;
 
@@ -238,15 +255,41 @@ CREATE TRIGGER trg_audit_logs_storefront_worker_no_truncate
   FOR EACH STATEMENT
   EXECUTE FUNCTION public.prevent_storefront_worker_audit_log_truncate();
 
--- `TRUNCATE` is unconditionally prohibited across all roles (no trigger exemption):
--- client roles lose TRUNCATE privilege directly via REVOKE, and privileged roles
--- (`service_role`, table owner) are blocked by `trg_audit_logs_storefront_worker_no_truncate`.
--- Routine retention/archival of non-worker rows executes via filtered `DELETE`:
--- `DELETE FROM public.audit_logs WHERE resource_type <> 'storefront_worker' AND action NOT LIKE 'storefront_worker_%'`,
--- which `trg_audit_logs_storefront_worker_append_only` permits while preserving all `storefront_worker` evidence.
+-- Client roles lose TRUNCATE privilege directly via REVOKE, while privileged maintenance/fixture
+-- roles may truncate `public.audit_logs` ONLY when zero `storefront_worker` evidence rows exist.
+-- Routine retention/archival of non-worker rows executes via `private.prune_non_worker_audit_logs`,
+-- which deletes non-worker rows while preserving all `storefront_worker` evidence intact.
 REVOKE TRUNCATE ON TABLE public.audit_logs FROM PUBLIC, anon, authenticated;
 COMMENT ON FUNCTION public.prevent_storefront_worker_audit_log_truncate() IS
-  'Unconditionally blocks TRUNCATE on public.audit_logs across all roles; archive non-worker audit rows via filtered DELETE (`WHERE resource_type <> ''storefront_worker'' AND action NOT LIKE ''storefront_worker_%''`).';
+  'Blocks TRUNCATE on public.audit_logs whenever append-only storefront_worker evidence rows exist; archive non-worker audit rows via private.prune_non_worker_audit_logs(timestamptz).';
+
+DROP FUNCTION IF EXISTS private.prune_non_worker_audit_logs(timestamptz);
+CREATE OR REPLACE FUNCTION private.prune_non_worker_audit_logs(
+  p_before timestamptz
+)
+RETURNS bigint
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path TO ''
+AS $$
+DECLARE
+  v_deleted bigint := 0;
+BEGIN
+  IF p_before IS NULL THEN
+    RAISE EXCEPTION 'p_before cutoff timestamp is required'
+      USING ERRCODE = '22023';
+  END IF;
+  DELETE FROM public.audit_logs AS a
+  WHERE a."timestamp" < p_before
+    AND a.resource_type <> 'storefront_worker'
+    AND NOT pg_catalog.starts_with(a.action, 'storefront_worker_');
+  GET DIAGNOSTICS v_deleted = ROW_COUNT;
+  RETURN v_deleted;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.prune_non_worker_audit_logs(timestamptz)
+  FROM PUBLIC, anon, authenticated, service_role;
 
 DROP FUNCTION IF EXISTS public.resolve_storefront_edge_routing(text);
 DROP FUNCTION IF EXISTS public.resolve_storefront_edge_routing(text, uuid);

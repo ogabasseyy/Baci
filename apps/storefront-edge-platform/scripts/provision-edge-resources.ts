@@ -8,7 +8,11 @@ export const BACI_RELEASES_R2_BUCKET = 'baci-storefront-releases';
 export const BACI_REQUIRED_EDGE_ZONES = [
   'mybaci.store',
   'baci-preview.com',
+  'usebaci.com',
 ] as const;
+
+export const BACI_SAAS_CUSTOM_HOSTNAME_ZONE = 'usebaci.com';
+export const BACI_SAAS_FALLBACK_ORIGIN = 'customers.usebaci.com';
 
 export interface ProvisionCloudflareResult {
   accountId: string;
@@ -18,6 +22,7 @@ export interface ProvisionCloudflareResult {
     'exists' | 'created'
   >;
   verifiedZones: readonly string[];
+  saasFallbackOrigin: string;
 }
 
 interface CfEnvelope<T> {
@@ -170,20 +175,44 @@ export async function provisionStorefrontEdgeResources(options: {
   }
 
   const verifiedZones: string[] = [];
+  let saasZoneId = '';
   for (const zoneName of BACI_REQUIRED_EDGE_ZONES) {
-    const zones = await cfRequest<Array<{ name?: string; status?: string }>>(
+    const zones = await cfRequest<
+      Array<{ id?: string; name?: string; status?: string }>
+    >(
       'GET',
       `/zones?account.id=${accountId}&name=${encodeURIComponent(zoneName)}&status=active&per_page=50`
     );
-    const active = (zones ?? []).some(
+    const matched = (zones ?? []).find(
       (z) => z.name === zoneName && z.status === 'active'
     );
-    if (!active) {
+    if (!matched) {
       throw new Error(
         `[EDGE_ZONES_REQUIRED] Active Cloudflare zone "${zoneName}" is required on account ${accountId} before attaching baci-storefront-dispatch routes`
       );
     }
+    if (zoneName === BACI_SAAS_CUSTOM_HOSTNAME_ZONE && matched.id) {
+      saasZoneId = matched.id;
+    }
     verifiedZones.push(zoneName);
+  }
+
+  let saasFallbackOrigin = BACI_SAAS_FALLBACK_ORIGIN;
+  if (saasZoneId) {
+    const fb = await cfRequest<{ origin?: string; status?: string }>(
+      'GET',
+      `/zones/${encodeURIComponent(saasZoneId)}/custom_hostnames/fallback_origin`
+    );
+    if (
+      !fb?.origin ||
+      fb.origin.trim().toLowerCase() !== BACI_SAAS_FALLBACK_ORIGIN ||
+      (fb.status && fb.status !== 'active')
+    ) {
+      throw new Error(
+        `[SAAS_FALLBACK_ORIGIN_REQUIRED] Cloudflare for SaaS fallback origin on zone "${BACI_SAAS_CUSTOM_HOSTNAME_ZONE}" must be active on "${BACI_SAAS_FALLBACK_ORIGIN}"`
+      );
+    }
+    saasFallbackOrigin = fb.origin.trim().toLowerCase();
   }
 
   return {
@@ -191,5 +220,6 @@ export async function provisionStorefrontEdgeResources(options: {
     r2Bucket: hasBucket ? 'exists' : 'created',
     namespaces,
     verifiedZones,
+    saasFallbackOrigin,
   };
 }

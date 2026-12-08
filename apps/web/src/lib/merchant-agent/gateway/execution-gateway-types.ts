@@ -37,6 +37,10 @@ export interface GatewayExecutionRequest<TResult> {
   byokVerified?: boolean;
   /** Optional execution deadline (ms); capped at 240_000ms for claimed approvals (< 5-min SQL lease). */
   executionDeadlineMs?: number;
+  /** Optional expected-state verifier for claimed approvals; returning false marks the approval `stale` before execution. */
+  verifyExpectedState?: (
+    expectedState: Record<string, unknown>
+  ) => Promise<boolean> | boolean;
   onSideEffectStarted?: () => void;
   /** Optional actual metered cost resolver (clamped to [0, reservedMicros]). */
   resolveActualCostMicros?: (result: TResult) => number;
@@ -74,6 +78,7 @@ export type GatewayExecutionResult<TResult> =
         | 'APPROVAL_REQUIRED'
         | 'APPROVAL_VERIFICATION_FAILED'
         | 'APPROVAL_ARGS_MISMATCH'
+        | 'APPROVAL_STATE_STALE'
         | 'CAPABILITY_VERSION_REQUIRED'
         | 'CAPABILITY_VERSION_MISMATCH'
         | 'IDEMPOTENCY_KEY_REQUIRED'

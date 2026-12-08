@@ -143,7 +143,7 @@ export async function finalizeGatewayApproval(
   ctx: MerchantAgentAuthContext,
   approvalId: string,
   leaseToken: string,
-  outcome: 'pending' | 'consumed' | 'failed' | 'delivery_uncertain',
+  outcome: 'pending' | 'consumed' | 'failed' | 'delivery_uncertain' | 'stale',
   outboxEvent?: DomainOutboxEvent
 ): Promise<boolean> {
   const outboxPayload = outboxEvent
@@ -215,7 +215,7 @@ export function resolveClaimArgsHash(
 export async function finalizeApprovalWithWarning(
   ctx: MerchantAgentAuthContext,
   approval: ClaimedGatewayApproval | undefined,
-  outcome: 'pending' | 'failed' | 'delivery_uncertain'
+  outcome: 'pending' | 'failed' | 'delivery_uncertain' | 'stale'
 ): Promise<void> {
   if (!approval) return;
   const ok = await finalizeGatewayApproval(

@@ -56,21 +56,15 @@ export async function executeCapability<TResult>(
   }
 
   const verifiedBranchId = request.branchId ?? null;
-  if (verifiedBranchId !== null) {
-    if (!uuidSchema.safeParse(verifiedBranchId).success) {
-      return {
-        ok: false,
-        code: 'INVALID_BRANCH_ID',
-        message: 'branchId must be a valid UUID when provided.',
-      };
-    }
-    if (!(await verifyMerchantBranchOwnership(ctx, verifiedBranchId))) {
-      return {
-        ok: false,
-        code: 'BRANCH_NOT_OWNED',
-        message: `Branch "${verifiedBranchId}" does not belong to merchant "${ctx.merchantId}".`,
-      };
-    }
+  if (
+    verifiedBranchId !== null &&
+    !uuidSchema.safeParse(verifiedBranchId).success
+  ) {
+    return {
+      ok: false,
+      code: 'INVALID_BRANCH_ID',
+      message: 'branchId must be a valid UUID when provided.',
+    };
   }
 
   if (descriptor.emitsEvents.length > 0 && !request.outboxEvent) {
@@ -100,6 +94,7 @@ export async function executeCapability<TResult>(
     scopedOAuthVerified: request.scopedOAuthVerified,
     approvalId: request.approvalId,
     approvedCapabilityVersion: request.approvedCapabilityVersion,
+    args: request.args,
   });
 
   if (!decision.allowed) {
@@ -108,6 +103,18 @@ export async function executeCapability<TResult>(
       code: decision.code,
       message: decision.message,
       ...(decision.deepLinkPath ? { deepLinkPath: decision.deepLinkPath } : {}),
+    };
+  }
+
+  // Verify branch ownership AFTER policy evaluation to prevent branch-existence oracle for unauthorized callers.
+  if (
+    verifiedBranchId !== null &&
+    !(await verifyMerchantBranchOwnership(ctx, verifiedBranchId))
+  ) {
+    return {
+      ok: false,
+      code: 'BRANCH_NOT_OWNED',
+      message: `Branch "${verifiedBranchId}" does not belong to merchant "${ctx.merchantId}".`,
     };
   }
 
@@ -136,6 +143,17 @@ export async function executeCapability<TResult>(
       return { ok: false, code: claim.code, message: claim.message };
     }
     claimedApproval = claim.approval;
+    if (
+      request.verifyExpectedState &&
+      !(await request.verifyExpectedState(claimedApproval.expectedState))
+    ) {
+      await finalizeApprovalWithWarning(ctx, claimedApproval, 'stale');
+      return {
+        ok: false,
+        code: 'APPROVAL_STATE_STALE',
+        message: `Underlying state changed since approval "${claimedApprovalId}" was sealed.`,
+      };
+    }
   }
 
   const isMutatingOrProposal =
@@ -211,14 +229,18 @@ export async function executeCapability<TResult>(
       sideEffectCallbackFailed ? 'pending' : 'failed'
     );
     if (reservationId !== 'zero-cost') {
-      const released = await reconcileMerchantAgentSpend(ctx, {
+      // For client_key capabilities, an exception during execute may occur after an
+      // external side effect committed; keep the idempotency key locked (release=false).
+      const shouldLockIdemKey =
+        !sideEffectCallbackFailed && descriptor.idempotency === 'client_key';
+      const settled = await reconcileMerchantAgentSpend(ctx, {
         reservationId,
-        actualCostMicros: 0,
-        release: true,
+        actualCostMicros: shouldLockIdemKey ? reservedMicros : 0,
+        release: !shouldLockIdemKey,
       });
-      if (!released) {
+      if (!settled) {
         logger.warn({
-          message: 'Failed to release merchant agent spend reservation',
+          message: 'Failed to settle merchant agent spend reservation on error',
           merchantId: ctx.merchantId,
           capabilityId: descriptor.id,
           reservationId,

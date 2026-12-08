@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS private.merchant_agent_spend_reservations (
   reserved_micros bigint NOT NULL CHECK (reserved_micros >= 0),
   actual_micros bigint CHECK (actual_micros IS NULL OR actual_micros >= 0),
   status text NOT NULL DEFAULT 'reserved'
-    CHECK (status IN ('reserved', 'reconciled', 'released')),
+    CHECK (status IN ('reserved', 'reconciled', 'released', 'late_reconciled')),
   expires_at timestamptz NOT NULL,
   created_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
   reconciled_at timestamptz
@@ -63,7 +63,7 @@ CREATE INDEX IF NOT EXISTS idx_merchant_agent_spend_res_merchant_status
   ON private.merchant_agent_spend_reservations (merchant_id, status, expires_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_merchant_agent_spend_res_idem
   ON private.merchant_agent_spend_reservations (merchant_id, user_id, checkpoint, COALESCE(capability_id, ''), idempotency_key)
-  WHERE idempotency_key IS NOT NULL AND status <> 'released';
+  WHERE idempotency_key IS NOT NULL AND status NOT IN ('released', 'late_reconciled');
 
 -- 4. Foundational Transactional Domain Event Outbox
 CREATE TABLE IF NOT EXISTS private.merchant_agent_domain_outbox (
@@ -338,7 +338,7 @@ BEGIN
       AND r.checkpoint = p_checkpoint
       AND COALESCE(r.capability_id, '') = COALESCE(p_capability_id, '')
       AND r.idempotency_key = p_idempotency_key
-      AND r.status <> 'released'
+      AND r.status NOT IN ('released', 'late_reconciled')
     LIMIT 1;
     IF FOUND THEN
       RETURN pg_catalog.jsonb_build_object(
@@ -439,7 +439,9 @@ SET search_path = ''
 AS $$
 DECLARE
   v_actor uuid := (SELECT auth.uid());
+  v_policy private.merchant_agent_spend_policies%ROWTYPE;
   v_res private.merchant_agent_spend_reservations%ROWTYPE;
+  v_month_start date := date_trunc('month', pg_catalog.now())::date;
   v_proof_hash text;
 BEGIN
   IF v_actor IS NULL THEN
@@ -476,6 +478,32 @@ BEGIN
     RAISE EXCEPTION 'invalid_server_proof' USING ERRCODE = '42501';
   END IF;
 
+  -- Lock policy FIRST (matching reserve_merchant_agent_spend lock order to prevent deadlocks)
+  -- and normalize billing period before reconciling cross-month completions.
+  SELECT *
+  INTO v_policy
+  FROM private.merchant_agent_spend_policies
+  WHERE merchant_id = p_merchant_id
+  FOR UPDATE;
+
+  IF FOUND AND v_policy.period_start < v_month_start THEN
+    UPDATE private.merchant_agent_spend_policies
+    SET monthly_spent_micros = 0,
+        monthly_reserved_micros = COALESCE(
+          (
+            SELECT SUM(r.reserved_micros)
+            FROM private.merchant_agent_spend_reservations AS r
+            WHERE r.merchant_id = p_merchant_id
+              AND r.status = 'reserved'
+          ),
+          0
+        ),
+        period_start = v_month_start,
+        updated_at = pg_catalog.now()
+    WHERE merchant_id = p_merchant_id
+    RETURNING * INTO v_policy;
+  END IF;
+
   SELECT *
   INTO v_res
   FROM private.merchant_agent_spend_reservations
@@ -488,7 +516,7 @@ BEGIN
     RETURN pg_catalog.jsonb_build_object('reconciled', false, 'reason', 'not_found');
   END IF;
 
-  IF v_res.status = 'reconciled' THEN
+  IF v_res.status IN ('reconciled', 'late_reconciled') THEN
     RETURN pg_catalog.jsonb_build_object('reconciled', true, 'already_finalized', true);
   END IF;
 
@@ -497,12 +525,13 @@ BEGIN
       RETURN pg_catalog.jsonb_build_object('reconciled', true, 'already_finalized', true);
     END IF;
     -- Long-running execution finished after the expiry sweeper released the
-    -- reservation: still charge the bounded actual cost so metered spend cannot escape.
+    -- reservation: record `late_reconciled` (excluded from active idempotency index
+    -- so replacement retries do not cause rollback) and charge bounded actual cost.
     IF p_actual_micros > v_res.reserved_micros THEN
       RAISE EXCEPTION 'actual_exceeds_reserved' USING ERRCODE = '22023';
     END IF;
     UPDATE private.merchant_agent_spend_reservations
-    SET status = 'reconciled',
+    SET status = 'late_reconciled',
         actual_micros = p_actual_micros,
         reconciled_at = pg_catalog.now()
     WHERE id = v_res.id;
@@ -803,7 +832,7 @@ BEGIN
   IF p_merchant_id IS NULL
      OR p_approval_id IS NULL
      OR p_lease_token IS NULL
-     OR p_outcome NOT IN ('pending', 'consumed', 'failed', 'delivery_uncertain') THEN
+     OR p_outcome NOT IN ('pending', 'consumed', 'failed', 'delivery_uncertain', 'stale') THEN
     RAISE EXCEPTION 'invalid_arguments' USING ERRCODE = '22023';
   END IF;
   IF NOT private.is_merchant_agent_pilot_enabled(p_merchant_id) THEN

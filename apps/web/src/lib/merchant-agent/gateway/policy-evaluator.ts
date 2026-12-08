@@ -19,6 +19,8 @@ export interface PolicyEvaluationInput {
   approvalId?: string | null;
   /** When executing a previously approved action, the capability version bound to the approval. */
   approvedCapabilityVersion?: number;
+  /** Optional capability arguments for args-aware permission checks (e.g. price vs stock changes). */
+  args?: Record<string, unknown>;
   /** Override current clock (epoch ms) for deterministic tests. */
   nowMs?: number;
 }
@@ -84,6 +86,21 @@ export function evaluateCapabilityPolicy(
         message: `Caller lacks required permission for "${capability.id}".`,
       };
     }
+  }
+
+  // Match Phase 1 SQL private.merchant_agent_tool_permitted: price adjustments require products:edit.
+  if (
+    capability.id === 'proposeProductStockOrPriceAdjustment' &&
+    input.args &&
+    (input.args.newPrice !== undefined || input.args.price !== undefined) &&
+    !hasPermission(access, 'products', 'edit')
+  ) {
+    return {
+      allowed: false,
+      code: 'INSUFFICIENT_PERMISSION',
+      message:
+        'Price adjustments require products:edit permission (manage_inventory only permits stock changes).',
+    };
   }
 
   if (policy.authentication === 'step_up_2fa') {

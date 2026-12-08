@@ -796,5 +796,79 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       })
     ).toMatchObject({ ok: false, code: 'BRANCH_NOT_OWNED' });
     expect(executeUnused).not.toHaveBeenCalled();
+
+    // 5. Client-key execution throwing preserves idempotency lock (release=false)
+    const rpcClientKeyThrow = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          allowed: true,
+          reservation_id: 'res-payout-err',
+          billing_policy: 'baci_funded',
+          reserved_micros: 0,
+          remaining_micros: 5_000_000,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { reconciled: true }, error: null });
+
+    await expect(
+      executeCapability(makeCtx(rpcClientKeyThrow), {
+        capabilityId: 'changePayoutBank',
+        surface: 'admin_interactive',
+        idempotencyKey: 'idem-payout-err',
+        stepUpVerifiedAtMs: Date.now() - 1_000,
+        outboxEvent: PAYOUT_OUTBOX,
+        execute: async () => {
+          throw new Error('network_drop_after_commit');
+        },
+      })
+    ).rejects.toThrow('network_drop_after_commit');
+    expect(rpcClientKeyThrow).toHaveBeenNthCalledWith(
+      2,
+      'reconcile_merchant_agent_spend',
+      expect.objectContaining({
+        p_reservation_id: 'res-payout-err',
+        p_release: false,
+      })
+    );
+
+    // 6. Claimed approval state drift marks approval stale before execute runs
+    const rpcStale = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-stale',
+          lease_token: 'lease-stale',
+          capability_version: 1,
+          args_json: { orderId: 'ord-1' },
+          args_hash: 'h-stale',
+          expected_state_json: { paymentStatus: 'unpaid' },
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { finalized: true }, error: null });
+
+    const staleRes = await executeCapability(makeCtx(rpcStale), {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      approvalId: 'ap-stale',
+      approvedCapabilityVersion: 1,
+      expectedArgsHash: 'h-stale',
+      verifyExpectedState: async () => false,
+      outboxEvent: REMINDER_OUTBOX,
+      execute: executeUnused,
+    });
+    expect(staleRes).toMatchObject({ ok: false, code: 'APPROVAL_STATE_STALE' });
+    expect(executeUnused).not.toHaveBeenCalled();
+    expect(rpcStale).toHaveBeenNthCalledWith(
+      2,
+      'finalize_merchant_agent_approval_for_gateway',
+      expect.objectContaining({
+        p_outcome: 'stale',
+        p_lease_token: 'lease-stale',
+      })
+    );
   });
 });

@@ -172,6 +172,31 @@ describe('evaluateCapabilityPolicy', () => {
         access: productsOnlyStaff,
       })
     ).toMatchObject({ allowed: false, code: 'INSUFFICIENT_PERMISSION' });
+
+    const stockPriceCap = requireCap('proposeProductStockOrPriceAdjustment');
+    const inventoryOnlyStaff: UserAccess = {
+      merchantId: 'm-1',
+      role: 'staff',
+      isOwner: false,
+      isStaff: true,
+      permissions: { products: { manage_inventory: true } },
+    };
+    expect(
+      evaluateCapabilityPolicy({
+        capability: stockPriceCap,
+        surface: 'admin_assistant',
+        access: inventoryOnlyStaff,
+        args: { productId: 'p-1', newPrice: 99_000 },
+      })
+    ).toMatchObject({ allowed: false, code: 'INSUFFICIENT_PERMISSION' });
+    expect(
+      evaluateCapabilityPolicy({
+        capability: stockPriceCap,
+        surface: 'admin_assistant',
+        access: inventoryOnlyStaff,
+        args: { productId: 'p-1', newStock: 10 },
+      }).allowed
+    ).toBe(true);
   });
 
   it('requires approvalId and approvedCapabilityVersion on approval-gated executions', () => {

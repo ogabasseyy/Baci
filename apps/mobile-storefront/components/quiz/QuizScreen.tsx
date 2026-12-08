@@ -106,16 +106,10 @@ export function QuizScreen({
   );
   const authUserId = useAuthStore((state) => state.user?.id ?? null);
   useQuizAccountChangeReset();
-  useQuizLobbyRefresh({
-    authUserId,
-    fetchEvents: fetchQuizEvents,
-    onError: (refreshError) =>
-      log.warn('Failed to refresh quiz events', refreshError),
-  });
+  useQuizLobbyRefresh({ authUserId });
   const { allowRecovery, dismissRecovery, retryRecovery } =
     useQuizPersistedRecovery({
-      canRecover: (eventId) =>
-        isQuizRecoveryCurrent(useQuizStore.getState(), eventId),
+      canRecover: (id) => isQuizRecoveryCurrent(useQuizStore.getState(), id),
       enabled: status === 'ready',
       recoverEvent,
       userId: authUserId,

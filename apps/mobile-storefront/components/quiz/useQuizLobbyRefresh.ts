@@ -1,13 +1,17 @@
 import { useIsFocused } from 'expo-router';
 import { type MutableRefObject, useEffect, useRef } from 'react';
 import { AppState, type AppStateStatus } from 'react-native';
+import { createLogger } from '@/lib/logger';
+import { fetchQuizEvents } from '@/services/quiz';
 import type { QuizEvent } from '@/services/quiz-types';
 import { useAuthStore } from '@/stores/auth-store';
 import { useQuizStore } from '@/stores/quiz-store';
 
+const log = createLogger('Quiz');
+
 interface UseQuizLobbyRefreshOptions {
   authUserId: string | null;
-  fetchEvents: () => Promise<QuizEvent[]>;
+  fetchEvents?: () => Promise<QuizEvent[]>;
   onError?: (error: unknown) => void;
 }
 
@@ -50,8 +54,8 @@ function runSilentLobbyRefresh(
  */
 export function useQuizLobbyRefresh({
   authUserId,
-  fetchEvents,
-  onError,
+  fetchEvents = fetchQuizEvents,
+  onError = (error) => log.warn('Failed to refresh quiz events', error),
 }: UseQuizLobbyRefreshOptions) {
   const isFocused = useIsFocused();
   const isFocusedRef = useRef(isFocused);
@@ -69,7 +73,8 @@ export function useQuizLobbyRefresh({
 
   useEffect(() => {
     if (!authUserId) return;
-    let previousAppState: AppStateStatus = AppState.currentState;
+    let previousAppState: AppStateStatus | string | null | undefined =
+      AppState.currentState;
 
     const subscription = AppState.addEventListener('change', (nextState) => {
       const wasBackground =

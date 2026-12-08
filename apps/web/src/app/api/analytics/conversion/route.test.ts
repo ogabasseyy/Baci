@@ -8,6 +8,7 @@ import {
 const mocks = vi.hoisted(() => ({
   enqueueEnabled: false,
   fanoutDisabled: false,
+  createPublicClient: vi.fn(),
   createServiceClient: vi.fn(),
   from: vi.fn(),
   fanout: vi.fn(),
@@ -20,8 +21,8 @@ vi.mock('@supabase/supabase-js', () => ({
 vi.mock('@/lib/events/event-ingress-capability', () => ({
   createEventIngressClient: () => ({ from: mocks.from }),
 }));
-vi.mock('@/lib/supabase/server', () => ({
-  createClient: () => ({ from: mocks.from }),
+vi.mock('@/lib/supabase/public', () => ({
+  createPublicClient: mocks.createPublicClient,
 }));
 vi.mock('@/lib/supabase/service', () => ({
   createServiceClient: mocks.createServiceClient,
@@ -70,6 +71,7 @@ describe('POST /api/analytics/conversion', () => {
     mocks.from.mockImplementation((table: string) =>
       table === 'analytics_events' ? analytics : merchant
     );
+    mocks.createPublicClient.mockReturnValue({ from: mocks.from });
     mocks.createServiceClient.mockReturnValue({ from: mocks.from });
     mocks.fanout.mockResolvedValue({ facebook: { success: true } });
     mocks.record.mockResolvedValue({ queue_message_id: 1 });

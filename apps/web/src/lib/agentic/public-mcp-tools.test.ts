@@ -30,25 +30,53 @@ const sampleMerchant = {
 
 function createMockSupabase(options: {
   productsData?: unknown[];
+  productsByIds?: (ids: string[]) => unknown[];
   singleProduct?: unknown | null;
   categoriesData?: unknown[];
+  productCategoriesData?: unknown[];
   error?: { message: string } | null;
 }) {
   const from = vi.fn((table: string) => {
+    let lastInCol: string | null = null;
+    let lastInIds: string[] | null = null;
     const chain = {
       select: vi.fn().mockReturnThis(),
       eq: vi.fn().mockReturnThis(),
       ilike: vi.fn().mockReturnThis(),
       gte: vi.fn().mockReturnThis(),
       lte: vi.fn().mockReturnThis(),
-      in: vi.fn().mockReturnThis(),
+      in: vi.fn((col: string, vals: string[]) => {
+        lastInCol = col;
+        lastInIds = vals;
+        return chain;
+      }),
       order: vi.fn().mockReturnThis(),
-      limit: vi.fn().mockResolvedValue({
-        data:
-          table === 'categories'
-            ? (options.categoriesData ?? [])
-            : (options.productsData ?? []),
-        error: options.error ?? null,
+      limit: vi.fn(async () => {
+        if (table === 'categories') {
+          return {
+            data: options.categoriesData ?? [],
+            error: options.error ?? null,
+          };
+        }
+        if (
+          lastInCol === 'product_categories.category_id' &&
+          options.productCategoriesData
+        ) {
+          return {
+            data: options.productCategoriesData,
+            error: options.error ?? null,
+          };
+        }
+        if (options.productsByIds && lastInIds) {
+          return {
+            data: options.productsByIds(lastInIds),
+            error: options.error ?? null,
+          };
+        }
+        return {
+          data: options.productsData ?? [],
+          error: options.error ?? null,
+        };
       }),
       maybeSingle: vi.fn().mockResolvedValue({
         data: options.singleProduct ?? null,
@@ -66,47 +94,128 @@ describe('executePublicStorefrontMcpTool', () => {
     vi.clearAllMocks();
   });
 
-  it('searches products via ranked RPC and filters by category when both query and category are supplied', async () => {
-    mockSearchStorefrontProducts.mockResolvedValueOnce({
-      count: 2,
-      didYouMean: null,
-      productIds: ['prod-2', 'prod-1'],
-      query: 'iphone',
-    });
+  it('pages past limit*3 ranked results and matches products assigned via product_categories junction', async () => {
+    const pageOneIds = Array.from({ length: 100 }, (_, i) => `acc-${i}`);
+    const pageTwoIds = ['junction-laptop-1'];
+
+    mockSearchStorefrontProducts
+      .mockResolvedValueOnce({
+        count: 101,
+        didYouMean: null,
+        productIds: pageOneIds,
+        query: 'apple',
+      })
+      .mockResolvedValueOnce({
+        count: 101,
+        didYouMean: null,
+        productIds: pageTwoIds,
+        query: 'apple',
+      });
 
     const supabase = createMockSupabase({
-      productsData: [
-        {
-          id: 'prod-1',
-          name: 'iPhone Case',
-          slug: 'iphone-case',
+      productsByIds: (ids) => {
+        if (ids.includes('junction-laptop-1')) {
+          return [
+            {
+              id: 'junction-laptop-1',
+              name: 'Apple MacBook Pro M4',
+              slug: 'apple-macbook-pro-m4',
+              brand: 'Apple',
+              category: 'Featured',
+              price: 2_800_000,
+              condition: 'new',
+              stock: 3,
+              manage_stock: true,
+              images: ['https://cdn.acme.example/mbp.jpg'],
+              categories: {
+                id: 'cat-feat',
+                name: 'Featured',
+                slug: 'featured',
+              },
+              product_categories: [
+                {
+                  category_id: 'cat-laptops',
+                  categories: {
+                    id: 'cat-laptops',
+                    name: 'Laptops',
+                    slug: 'laptops',
+                  },
+                },
+              ],
+            },
+          ];
+        }
+        return ids.map((id) => ({
+          id,
+          name: `Apple Accessory ${id}`,
+          slug: id,
           brand: 'Apple',
           category: 'Accessories',
           price: 15_000,
           condition: 'new',
-          stock: 10,
+          stock: 5,
           manage_stock: true,
-          images: ['https://cdn.acme.example/case.jpg'],
-          categories: { name: 'Accessories', slug: 'accessories' },
-        },
-        {
-          id: 'prod-2',
-          name: 'iPhone 16 Pro',
-          slug: 'iphone-16-pro',
-          brand: 'Apple',
-          category: 'Smartphones',
-          price: 1_450_000,
-          condition: 'new',
-          stock: 4,
-          manage_stock: true,
-          images: ['https://cdn.acme.example/iphone16.jpg'],
-          categories: { name: 'Smartphones', slug: 'smartphones' },
-        },
-      ],
+          categories: {
+            id: 'cat-acc',
+            name: 'Accessories',
+            slug: 'accessories',
+          },
+          product_categories: [],
+        }));
+      },
     });
 
     const outcome = await executePublicStorefrontMcpTool({
-      args: { query: 'iphone', category: 'smartphones', limit: 5 },
+      args: { query: 'apple', category: 'laptops', limit: 2 },
+      baseUrl: 'https://acme.example',
+      merchant: sampleMerchant,
+      supabase,
+      toolName: 'search_products',
+    });
+
+    expect(mockSearchStorefrontProducts).toHaveBeenCalledTimes(2);
+    expect(mockSearchStorefrontProducts).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ offset: 100 })
+    );
+    expect(outcome.ok).toBe(true);
+    if (!outcome.ok) return;
+    expect(outcome.result.isError).toBeUndefined();
+    expect(outcome.result.payload).toMatchObject({
+      store: 'Acme Gadgets',
+      count: 1,
+      products: [
+        expect.objectContaining({
+          id: 'junction-laptop-1',
+          name: 'Apple MacBook Pro M4',
+        }),
+      ],
+    });
+  });
+
+  it('finds junction-assigned products during category browse without a text query', async () => {
+    const supabase = createMockSupabase({
+      categoriesData: [{ id: 'cat-laptops', name: 'Laptops', slug: 'laptops' }],
+      productCategoriesData: [
+        {
+          id: 'junction-prod-1',
+          name: 'ThinkPad X1 Carbon',
+          slug: 'thinkpad-x1-carbon',
+          brand: 'Lenovo',
+          category: 'Featured',
+          price: 1_750_000,
+          condition: 'new',
+          stock: 2,
+          manage_stock: true,
+          created_at: '2026-12-01T00:00:00Z',
+          categories: { name: 'Laptops', slug: 'laptops' },
+        },
+      ],
+      productsByIds: () => [],
+    });
+
+    const outcome = await executePublicStorefrontMcpTool({
+      args: { category: 'laptops', limit: 5 },
       baseUrl: 'https://acme.example',
       merchant: sampleMerchant,
       supabase,
@@ -115,19 +224,9 @@ describe('executePublicStorefrontMcpTool', () => {
 
     expect(outcome.ok).toBe(true);
     if (!outcome.ok) return;
-    expect(outcome.result.isError).toBeUndefined();
     expect(outcome.result.payload).toMatchObject({
-      store: 'Acme Gadgets',
-      currency: 'NGN',
       count: 1,
-      products: [
-        expect.objectContaining({
-          id: 'prod-2',
-          name: 'iPhone 16 Pro',
-          price: 1_450_000,
-          url: 'https://acme.example/smartphones/iphone-16-pro',
-        }),
-      ],
+      products: [expect.objectContaining({ id: 'junction-prod-1' })],
     });
   });
 

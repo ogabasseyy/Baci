@@ -5,100 +5,33 @@ import { PlatformFooter } from '@/components/platform/footer';
 import { PlatformHeader } from '@/components/platform/header';
 import { JsonLd } from '@/components/seo/json-ld';
 import { Button } from '@/components/ui/button';
-import { PLATFORM_CONFIG } from '@/config/platform';
 import {
   AGENTIC_API_VERSION,
   SUPPORTED_AGENTIC_API_VERSIONS,
 } from '@/lib/agentic/api-versions';
-
-const canonicalBase = PLATFORM_CONFIG.url.replace(/\/+$/, '');
-const developersUrl = `${canonicalBase}/developers`;
+import {
+  DEVELOPERS_JSON_LD,
+  DEVELOPERS_PAGE_DESCRIPTION,
+  DEVELOPERS_PAGE_TITLE,
+  DEVELOPERS_PAGE_URL,
+  DISCOVERY_ENDPOINTS,
+  MCP_INITIALIZE_CURL_EXAMPLE,
+  RATE_LIMIT_HEADERS,
+  REST_DISCOVERY_CURL_EXAMPLE,
+} from './developers-data';
 
 export const metadata: Metadata = {
-  title: 'Baci Developers — API, MCP & Agent Integration Docs',
-  description:
-    'Public developer documentation for the Baci commerce API, OpenAPI schema, Model Context Protocol (MCP) storefront endpoints, rate limits, and deprecation policy.',
-  alternates: {
-    canonical: developersUrl,
-  },
+  title: DEVELOPERS_PAGE_TITLE,
+  description: DEVELOPERS_PAGE_DESCRIPTION,
+  alternates: { canonical: DEVELOPERS_PAGE_URL },
 };
 
-const DISCOVERY_ENDPOINTS = [
-  {
-    name: 'OpenAPI 3.1 Specification',
-    path: '/openapi.json',
-    description:
-      'Machine-readable REST schema for catalog search, lookup, checkout sessions, and typed error models.',
-  },
-  {
-    name: 'MCP Discovery Manifest',
-    path: '/.well-known/mcp.json',
-    description:
-      'Model Context Protocol server card exposing public read-only Streamable HTTP storefront tools at /api/mcp.',
-  },
-  {
-    name: 'Agent Skills Index',
-    path: '/.well-known/agent-skills/index.json',
-    description:
-      'Skill index with SHA-256 digests and when-to-use guidance for AI shopping and browsing agents.',
-  },
-  {
-    name: 'LLM Context & Markdown Negotiation',
-    path: '/llms.txt',
-    description:
-      'Domain-scoped guide for AI agents. Public pages also support Accept: text/markdown with Vary: Accept.',
-  },
-  {
-    name: 'Agent Commerce & UCP Profiles',
-    path: '/.well-known/ucp',
-    description:
-      'Universal Commerce Protocol and ACP capability manifests scoped per published storefront host.',
-  },
-] as const;
-
-const RATE_LIMIT_HEADERS = [
-  {
-    header: 'RateLimit-Limit',
-    meaning: 'Maximum requests permitted within the route quota window.',
-  },
-  {
-    header: 'RateLimit-Policy',
-    meaning:
-      'Structured IETF quota policy (for example, 50;w=60 for 50 requests per 60 seconds).',
-  },
-  {
-    header: 'RateLimit-Remaining',
-    meaning: 'Remaining quota in the active window (included on HTTP 429).',
-  },
-  {
-    header: 'RateLimit-Reset & Retry-After',
-    meaning:
-      'Seconds until the current quota window resets; honor Retry-After before retrying a 429 response.',
-  },
-] as const;
+const CODE_BADGE = 'rounded bg-muted px-1.5 py-0.5 text-sm';
 
 export default function DevelopersPage() {
   return (
     <AppBody>
-      <JsonLd
-        data={{
-          '@context': 'https://schema.org',
-          '@type': 'TechArticle',
-          headline: 'Baci Developers — API, MCP & Agent Integration Docs',
-          description: metadata.description,
-          url: developersUrl,
-          publisher: {
-            '@type': 'Organization',
-            name: PLATFORM_CONFIG.name,
-            url: canonicalBase,
-          },
-          isPartOf: {
-            '@type': 'WebSite',
-            name: PLATFORM_CONFIG.name,
-            url: canonicalBase,
-          },
-        }}
-      />
+      <JsonLd data={DEVELOPERS_JSON_LD} />
       <div className="flex min-h-screen flex-col bg-background font-sans text-foreground selection:bg-accent/30">
         <PlatformHeader />
         <main id="main-content" className="flex-1 pt-24 pb-20">
@@ -165,40 +98,18 @@ export default function DevelopersPage() {
               <p className="text-muted-foreground leading-relaxed">
                 Published Baci storefronts with agent discovery enabled expose a
                 public, read-only Streamable HTTP MCP endpoint at{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  POST /api/mcp
-                </code>{' '}
-                (protocol version{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  2025-06-18
-                </code>
-                ), discoverable from{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  /.well-known/mcp.json
-                </code>
-                . Supported read-only tools include{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  search_products
-                </code>
-                ,{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  get_product
-                </code>
-                ,{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  browse_categories
-                </code>
-                , and{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  get_store_info
-                </code>
-                .
+                <code className={CODE_BADGE}>POST /api/mcp</code> (protocol
+                version <code className={CODE_BADGE}>2025-06-18</code>),
+                discoverable from{' '}
+                <code className={CODE_BADGE}>/.well-known/mcp.json</code>.
+                Supported read-only tools include{' '}
+                <code className={CODE_BADGE}>search_products</code>,{' '}
+                <code className={CODE_BADGE}>get_product</code>,{' '}
+                <code className={CODE_BADGE}>browse_categories</code>, and{' '}
+                <code className={CODE_BADGE}>get_store_info</code>.
               </p>
               <pre className="overflow-x-auto rounded-xl border border-border bg-muted p-4 text-xs leading-relaxed">
-                <code>{`curl -sS -X POST https://<storefront-domain>/api/mcp \\
-  -H "Content-Type: application/json" \\
-  -H "Accept: application/json" \\
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"my-agent","version":"1.0"}}}'`}</code>
+                <code>{MCP_INITIALIZE_CURL_EXAMPLE}</code>
               </pre>
             </section>
 
@@ -209,22 +120,12 @@ export default function DevelopersPage() {
               <p className="text-muted-foreground leading-relaxed">
                 Public discovery documents, Markdown mirrors, and read-only MCP
                 tools require no API key. Approved partner checkout routes under{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  /api/agentic/*
-                </code>{' '}
-                require a Bearer token, HMAC request signature headers, and a
-                supported{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  Api-Version
-                </code>{' '}
-                header.
+                <code className={CODE_BADGE}>/api/agentic/*</code> require a
+                Bearer token, HMAC request signature headers, and a supported{' '}
+                <code className={CODE_BADGE}>Api-Version</code> header.
               </p>
               <pre className="overflow-x-auto rounded-xl border border-border bg-muted p-4 text-xs leading-relaxed">
-                <code>{`# Fetch Markdown directly via content negotiation
-curl -sS -H "Accept: text/markdown" https://<storefront-domain>/
-
-# Inspect public catalog products with standard rate-limit headers
-curl -sS -i "https://<storefront-domain>/api/storefront/products?limit=10"`}</code>
+                <code>{REST_DISCOVERY_CURL_EXAMPLE}</code>
               </pre>
             </section>
 
@@ -266,16 +167,11 @@ curl -sS -i "https://<storefront-domain>/api/storefront/products?limit=10"`}</co
               </h2>
               <p className="text-muted-foreground leading-relaxed">
                 Agentic commerce API contracts use date-based versions sent via
-                the{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  Api-Version
-                </code>{' '}
-                request header. The current version is{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
-                  {AGENTIC_API_VERSION}
-                </code>{' '}
-                and currently supported versions are{' '}
-                <code className="rounded bg-muted px-1.5 py-0.5 text-sm">
+                the <code className={CODE_BADGE}>Api-Version</code> request
+                header. The current version is{' '}
+                <code className={CODE_BADGE}>{AGENTIC_API_VERSION}</code> and
+                currently supported versions are{' '}
+                <code className={CODE_BADGE}>
                   {SUPPORTED_AGENTIC_API_VERSIONS.join(', ')}
                 </code>
                 .
@@ -302,8 +198,8 @@ curl -sS -i "https://<storefront-domain>/api/storefront/products?limit=10"`}</co
                   <code className="rounded bg-muted px-1 py-0.5">Sunset</code>{' '}
                   HTTP headers alongside a{' '}
                   <code className="rounded bg-muted px-1 py-0.5">
-                    Link: &lt;{developersUrl}#versioning-and-deprecation&gt;;
-                    rel=&quot;sunset&quot;
+                    Link: &lt;{DEVELOPERS_PAGE_URL}#versioning-and-deprecation
+                    &gt;; rel=&quot;sunset&quot;
                   </code>{' '}
                   header.
                 </li>

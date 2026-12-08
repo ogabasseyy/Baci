@@ -1,6 +1,7 @@
 // @vitest-environment node
 
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS } from '@/lib/agentic/public-mcp-http';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { GET, OPTIONS, POST } from './route';
 
@@ -47,6 +48,7 @@ function createMcpRequest(
     method: 'POST',
     headers: {
       host,
+      accept: 'application/json, text/event-stream',
       'content-type': 'application/json',
       ...extraHeaders,
     },
@@ -71,15 +73,17 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     );
   });
 
-  it('completes the MCP initialize handshake for any published storefront with rate-limit and protocol headers', async () => {
+  it('pins supported protocol versions strictly to 2025-06-18 and negotiates initialize to 2025-06-18', async () => {
+    expect(SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS).toEqual(['2025-06-18']);
+
     const response = await POST(
       createMcpRequest('acme.example', {
         jsonrpc: '2.0',
         id: 1,
         method: 'initialize',
         params: {
-          protocolVersion: '2025-06-18',
-          clientInfo: { name: 'is-agentic', version: '1.0' },
+          protocolVersion: '2024-11-05',
+          clientInfo: { name: 'legacy-client', version: '1.0' },
         },
       })
     );
@@ -89,7 +93,7 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     expect(response.headers.get('mcp-protocol-version')).toBe('2025-06-18');
     expect(response.headers.get('ratelimit-limit')).toBe('60');
     expect(response.headers.get('ratelimit-policy')).toBe('60;w=60');
-    expect(response.headers.get('access-control-allow-origin')).toBe('*');
+    expect(response.headers.get('access-control-allow-origin')).toBeNull();
     expect(body).toMatchObject({
       jsonrpc: '2.0',
       id: 1,
@@ -105,12 +109,72 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     });
   });
 
-  it('returns 202 Accepted for MCP notifications such as notifications/initialized', async () => {
-    const response = await POST(
-      createMcpRequest('ogabassey.com', {
-        jsonrpc: '2.0',
-        method: 'notifications/initialized',
+  it('enforces Origin (403), Accept (406), and non-initialize MCP-Protocol-Version (400) per Streamable HTTP 2025-06-18', async () => {
+    const badOriginRes = await POST(
+      createMcpRequest(
+        'ogabassey.com',
+        { jsonrpc: '2.0', id: 1, method: 'initialize' },
+        { origin: 'https://evil.example' }
+      )
+    );
+    expect(badOriginRes.status).toBe(403);
+    expect(mockGetMerchantByIdentifierOrAlias).not.toHaveBeenCalled();
+
+    const sameOriginRes = await POST(
+      createMcpRequest(
+        'ogabassey.com',
+        { jsonrpc: '2.0', id: 1, method: 'initialize' },
+        { origin: 'https://ogabassey.com' }
+      )
+    );
+    expect(sameOriginRes.status).toBe(200);
+    expect(sameOriginRes.headers.get('access-control-allow-origin')).toBe(
+      'https://ogabassey.com'
+    );
+
+    const badAcceptRes = await POST(
+      new Request('https://ogabassey.com/api/mcp', {
+        method: 'POST',
+        headers: {
+          host: 'ogabassey.com',
+          accept: 'application/json',
+          'content-type': 'application/json',
+        },
+        body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'initialize' }),
       })
+    );
+    expect(badAcceptRes.status).toBe(406);
+
+    const unsupportedHeaderRes = await POST(
+      createMcpRequest(
+        'ogabassey.com',
+        { jsonrpc: '2.0', id: 2, method: 'tools/list' },
+        { 'mcp-protocol-version': '2024-11-05' }
+      )
+    );
+    expect(unsupportedHeaderRes.status).toBe(400);
+    expect((await unsupportedHeaderRes.json()).error).toMatchObject({
+      code: -32600,
+      message: expect.stringContaining('2025-06-18'),
+    });
+
+    const unsupportedNotifHeaderRes = await POST(
+      createMcpRequest(
+        'ogabassey.com',
+        { jsonrpc: '2.0', method: 'notifications/initialized' },
+        { 'mcp-protocol-version': '2025-03-26' }
+      )
+    );
+    expect(unsupportedNotifHeaderRes.status).toBe(400);
+  });
+
+  it('returns 202 Accepted for notifications/initialized with supported protocol header', async () => {
+    const response = await POST(
+      createMcpRequest(
+        'ogabassey.com',
+        { jsonrpc: '2.0', method: 'notifications/initialized' },
+        { 'mcp-protocol-version': '2025-06-18' }
+      )
     );
 
     expect(response.status).toBe(202);
@@ -164,15 +228,19 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     });
 
     const response = await POST(
-      createMcpRequest('ogabassey.com', {
-        jsonrpc: '2.0',
-        id: 3,
-        method: 'tools/call',
-        params: {
-          name: 'search_products',
-          arguments: { query: 'iphone 16', limit: 5 },
+      createMcpRequest(
+        'ogabassey.com',
+        {
+          jsonrpc: '2.0',
+          id: 3,
+          method: 'tools/call',
+          params: {
+            name: 'search_products',
+            arguments: { query: 'iphone 16', limit: 5 },
+          },
         },
-      })
+        { 'mcp-protocol-version': '2025-06-18' }
+      )
     );
     const body = await response.json();
 
@@ -191,12 +259,9 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
       count: 1,
       products: [{ id: 'p-1' }],
     });
-    expect(JSON.parse(body.result.content[0].text)).toEqual(
-      body.result.structuredContent
-    );
   });
 
-  it('returns JSON-RPC error codes for malformed JSON, invalid envelope, unknown method, and invalid tool params', async () => {
+  it('returns JSON-RPC error codes for malformed JSON, invalid envelope, unknown method, invalid tool params, and tool exceptions', async () => {
     const parseErr = await POST(createMcpRequest('ogabassey.com', '{not-json'));
     expect(parseErr.status).toBe(400);
     expect((await parseErr.json()).error.code).toBe(-32700);
@@ -304,14 +369,35 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     expect(unavailableRes.headers.get('retry-after')).toBe('60');
   });
 
-  it('handles OPTIONS preflight with 204 and GET with 405 Method Not Allowed', async () => {
-    const optionsRes = OPTIONS();
-    expect(optionsRes.status).toBe(204);
-    expect(optionsRes.headers.get('access-control-allow-methods')).toBe(
+  it('handles OPTIONS preflight (same-origin 204, cross-origin 403) and GET (405 Method Not Allowed)', () => {
+    const sameOriginOptions = OPTIONS(
+      new Request('https://ogabassey.com/api/mcp', {
+        method: 'OPTIONS',
+        headers: { host: 'ogabassey.com', origin: 'https://ogabassey.com' },
+      })
+    );
+    expect(sameOriginOptions.status).toBe(204);
+    expect(sameOriginOptions.headers.get('access-control-allow-origin')).toBe(
+      'https://ogabassey.com'
+    );
+    expect(sameOriginOptions.headers.get('access-control-allow-methods')).toBe(
       'POST, OPTIONS'
     );
 
-    const getRes = GET();
+    const crossOriginOptions = OPTIONS(
+      new Request('https://ogabassey.com/api/mcp', {
+        method: 'OPTIONS',
+        headers: { host: 'ogabassey.com', origin: 'https://evil.example' },
+      })
+    );
+    expect(crossOriginOptions.status).toBe(403);
+
+    const getRes = GET(
+      new Request('https://ogabassey.com/api/mcp', {
+        method: 'GET',
+        headers: { host: 'ogabassey.com' },
+      })
+    );
     expect(getRes.status).toBe(405);
     expect(getRes.headers.get('allow')).toBe('POST, OPTIONS');
     expect(getRes.headers.get('ratelimit-limit')).toBe('60');

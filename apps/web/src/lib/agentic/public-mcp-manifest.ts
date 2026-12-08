@@ -3,6 +3,10 @@ import { z } from 'zod';
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
 import {
+  PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
+  SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS,
+} from '@/lib/agentic/public-mcp-http';
+import {
   resolveStorefrontAgentDisplayName,
   resolveStorefrontAgentMerchant,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
@@ -15,12 +19,10 @@ import {
   publicMcpSearchProductsArgsSchema,
 } from '@/schemas/public-mcp-request';
 
-export const PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION = '2025-06-18';
-export const SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS = [
+export {
   PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
-  '2025-03-26',
-  '2024-11-05',
-] as const;
+  SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS,
+};
 
 const READ_ONLY_TOOL_ANNOTATIONS = {
   readOnlyHint: true,

@@ -70,5 +70,8 @@ describe('DevelopersPage', () => {
     ).toBeInTheDocument();
     expect(screen.getByText('RateLimit-Limit')).toBeInTheDocument();
     expect(screen.getByText('RateLimit-Policy')).toBeInTheDocument();
+    expect(
+      screen.getByText(/Accept: application\/json, text\/event-stream/)
+    ).toBeInTheDocument();
   });
 });

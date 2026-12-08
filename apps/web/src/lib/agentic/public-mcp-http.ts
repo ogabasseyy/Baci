@@ -1,0 +1,136 @@
+import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
+
+export const PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION = '2025-06-18';
+export const SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS = [
+  PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
+] as const;
+
+const SUPPORTED_PROTOCOL_SET = new Set<string>(
+  SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS
+);
+
+export const MCP_ALLOWED_METHODS = 'POST, OPTIONS';
+export const MCP_ALLOWED_HEADERS =
+  'Content-Type, Accept, MCP-Protocol-Version, Mcp-Session-Id';
+export const MCP_EXPOSED_HEADERS =
+  'MCP-Protocol-Version, RateLimit-Limit, RateLimit-Policy';
+
+export type McpOriginValidationResult =
+  | { ok: true; allowedOrigin: string | null }
+  | { ok: false };
+
+/**
+ * Validates the incoming `Origin` header per the MCP 2025-06-18 Streamable
+ * HTTP security guidance (DNS rebinding protection). Server-to-server MCP
+ * clients without an `Origin` header pass with `allowedOrigin: null`; browser
+ * requests carrying an `Origin` header must exactly match the storefront's
+ * authoritative origin.
+ */
+export function validateMcpOrigin(
+  request: Request,
+  expectedBaseUrl: string
+): McpOriginValidationResult {
+  const rawOrigin = request.headers.get('origin')?.trim();
+  if (!rawOrigin) {
+    return { ok: true, allowedOrigin: null };
+  }
+
+  try {
+    const incomingOrigin = new URL(rawOrigin).origin;
+    const expectedOrigin = new URL(expectedBaseUrl).origin;
+    if (incomingOrigin === expectedOrigin) {
+      return { ok: true, allowedOrigin: incomingOrigin };
+    }
+    return { ok: false };
+  } catch {
+    return { ok: false };
+  }
+}
+
+/**
+ * Checks that the client's `Accept` header lists both `application/json` and
+ * `text/event-stream` with non-zero quality weights, as required by MCP
+ * 2025-06-18 Streamable HTTP POST.
+ */
+export function acceptsMcpStreamableHttp(request: Request): boolean {
+  const rawAccept = request.headers.get('accept');
+  if (!rawAccept) {
+    return false;
+  }
+
+  let acceptsJson = false;
+  let acceptsEventStream = false;
+
+  for (const part of rawAccept.split(',')) {
+    const [rawType, ...params] = part.trim().toLowerCase().split(';');
+    const mediaType = rawType?.trim();
+    if (!mediaType) continue;
+
+    let rejectedByQuality = false;
+    for (const param of params) {
+      const [key, value] = param.split('=').map((item) => item.trim());
+      if (key === 'q') {
+        const parsedQ = Number(value);
+        if (!Number.isFinite(parsedQ) || parsedQ <= 0) {
+          rejectedByQuality = true;
+        }
+      }
+    }
+    if (rejectedByQuality) continue;
+
+    if (mediaType === 'application/json') {
+      acceptsJson = true;
+    } else if (mediaType === 'text/event-stream') {
+      acceptsEventStream = true;
+    }
+  }
+
+  return acceptsJson && acceptsEventStream;
+}
+
+export function isSupportedMcpProtocolVersion(
+  version?: string | null
+): boolean {
+  const trimmed = version?.trim();
+  return Boolean(trimmed && SUPPORTED_PROTOCOL_SET.has(trimmed));
+}
+
+export function validateMcpProtocolHeader(
+  request: Request
+): { ok: true; protocolVersion: string } | { ok: false; requested: string } {
+  const rawHeader = request.headers.get('mcp-protocol-version')?.trim();
+  if (!rawHeader) {
+    return {
+      ok: true,
+      protocolVersion: PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
+    };
+  }
+  if (SUPPORTED_PROTOCOL_SET.has(rawHeader)) {
+    return { ok: true, protocolVersion: rawHeader };
+  }
+  return { ok: false, requested: rawHeader };
+}
+
+export function buildMcpResponseHeaders(
+  options: {
+    allowedOrigin?: string | null;
+    extra?: Record<string, string>;
+    protocolVersion?: string;
+  } = {}
+): Record<string, string> {
+  const protocolVersion =
+    options.protocolVersion ?? PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION;
+  return buildAgenticDiscoveryHeaders('/api/mcp', {
+    ...(options.allowedOrigin
+      ? {
+          'Access-Control-Allow-Origin': options.allowedOrigin,
+          'Access-Control-Allow-Methods': MCP_ALLOWED_METHODS,
+          'Access-Control-Allow-Headers': MCP_ALLOWED_HEADERS,
+          'Access-Control-Expose-Headers': MCP_EXPOSED_HEADERS,
+        }
+      : {}),
+    Vary: 'Origin, Accept',
+    'MCP-Protocol-Version': protocolVersion,
+    ...options.extra,
+  });
+}

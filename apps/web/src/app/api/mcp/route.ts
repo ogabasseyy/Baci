@@ -1,10 +1,14 @@
 import { NextResponse } from 'next/server';
-import { buildAgenticDiscoveryHeaders } from '@/lib/agentic/agentic-response-headers';
 import {
+  acceptsMcpStreamableHttp,
+  buildMcpResponseHeaders,
+  MCP_ALLOWED_METHODS,
   PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
-  PUBLIC_STOREFRONT_MCP_TOOLS,
   SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS,
-} from '@/lib/agentic/public-mcp-manifest';
+  validateMcpOrigin,
+  validateMcpProtocolHeader,
+} from '@/lib/agentic/public-mcp-http';
+import { PUBLIC_STOREFRONT_MCP_TOOLS } from '@/lib/agentic/public-mcp-manifest';
 import { executePublicStorefrontMcpTool } from '@/lib/agentic/public-mcp-tools';
 import {
   resolveStorefrontAgentDisplayName,
@@ -20,46 +24,14 @@ import {
   publicMcpToolCallParamsSchema,
 } from '@/schemas/public-mcp-request';
 
-const MCP_CORS_HEADERS = {
-  'Access-Control-Allow-Origin': '*',
-  'Access-Control-Allow-Methods': 'POST, OPTIONS',
-  'Access-Control-Allow-Headers':
-    'Content-Type, Accept, Mcp-Protocol-Version, Mcp-Session-Id',
-  'Access-Control-Expose-Headers':
-    'Mcp-Protocol-Version, RateLimit-Limit, RateLimit-Policy',
-} as const;
-
-const SUPPORTED_PROTOCOL_SET = new Set<string>(
-  SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS
-);
-
-function buildMcpResponseHeaders(
-  protocolVersion = PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
-  extra: Record<string, string> = {}
-): Record<string, string> {
-  return buildAgenticDiscoveryHeaders('/api/mcp', {
-    ...MCP_CORS_HEADERS,
-    'Mcp-Protocol-Version': protocolVersion,
-    ...extra,
-  });
-}
-
-function negotiateProtocolVersion(requested?: string | null): string {
-  const trimmed = requested?.trim();
-  if (trimmed && SUPPORTED_PROTOCOL_SET.has(trimmed)) {
-    return trimmed;
-  }
-  return PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION;
-}
-
 function jsonRpcResult(
   id: PublicMcpJsonRpcId,
   result: Record<string, unknown>,
-  protocolVersion: string
+  headers: Record<string, string>
 ): NextResponse {
   return NextResponse.json(
     { jsonrpc: '2.0', id, result },
-    { status: 200, headers: buildMcpResponseHeaders(protocolVersion) }
+    { status: 200, headers }
   );
 }
 
@@ -68,45 +40,82 @@ function jsonRpcError(
   code: number,
   message: string,
   status: number,
-  protocolVersion: string
+  headers: Record<string, string>
 ): NextResponse {
   return NextResponse.json(
     { jsonrpc: '2.0', id, error: { code, message } },
-    { status, headers: buildMcpResponseHeaders(protocolVersion) }
+    { status, headers }
   );
 }
 
-export function OPTIONS(): NextResponse {
+export function OPTIONS(request: Request): NextResponse {
+  const baseUrl = buildRequestBaseUrl(request);
+  const originCheck = validateMcpOrigin(request, baseUrl);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { error: 'Forbidden: untrusted Origin header' },
+      { status: 403, headers: buildMcpResponseHeaders() }
+    );
+  }
   return new NextResponse(null, {
     status: 204,
-    headers: buildMcpResponseHeaders(),
+    headers: buildMcpResponseHeaders({
+      allowedOrigin: originCheck.allowedOrigin,
+    }),
   });
 }
 
-export function GET(): NextResponse {
+export function GET(request: Request): NextResponse {
+  const baseUrl = buildRequestBaseUrl(request);
+  const originCheck = validateMcpOrigin(request, baseUrl);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { error: 'Forbidden: untrusted Origin header' },
+      { status: 403, headers: buildMcpResponseHeaders() }
+    );
+  }
   return NextResponse.json(
     { error: 'Method Not Allowed. Send JSON-RPC 2.0 requests via POST.' },
     {
       status: 405,
-      headers: buildMcpResponseHeaders(PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION, {
-        Allow: 'POST, OPTIONS',
+      headers: buildMcpResponseHeaders({
+        allowedOrigin: originCheck.allowedOrigin,
+        extra: { Allow: MCP_ALLOWED_METHODS },
       }),
     }
   );
 }
 
 export async function POST(request: Request): Promise<NextResponse> {
-  const headerProtocol = negotiateProtocolVersion(
-    request.headers.get('mcp-protocol-version')
-  );
+  const baseUrl = buildRequestBaseUrl(request);
+  const originCheck = validateMcpOrigin(request, baseUrl);
+  if (!originCheck.ok) {
+    return NextResponse.json(
+      { error: 'Forbidden: untrusted Origin header' },
+      { status: 403, headers: buildMcpResponseHeaders() }
+    );
+  }
+
+  const baseHeaders = buildMcpResponseHeaders({
+    allowedOrigin: originCheck.allowedOrigin,
+  });
+
+  if (!acceptsMcpStreamableHttp(request)) {
+    return NextResponse.json(
+      {
+        error:
+          'Not Acceptable: Accept header must include both application/json and text/event-stream',
+      },
+      { status: 406, headers: baseHeaders }
+    );
+  }
+
   const resolved = await resolveStorefrontAgentMerchant(request);
   const blocked = buildStorefrontAgentDiscoveryGateResponse(resolved, {
     contentType: 'application/json',
   });
   if (blocked) {
-    for (const [key, value] of Object.entries(
-      buildMcpResponseHeaders(headerProtocol)
-    )) {
+    for (const [key, value] of Object.entries(baseHeaders)) {
       if (!blocked.headers.has(key)) {
         blocked.headers.set(key, value);
       }
@@ -119,8 +128,9 @@ export async function POST(request: Request): Promise<NextResponse> {
       { error: 'MCP endpoint is only available on published storefront hosts' },
       {
         status: 404,
-        headers: buildMcpResponseHeaders(headerProtocol, {
-          'X-Robots-Tag': 'noindex, noarchive',
+        headers: buildMcpResponseHeaders({
+          allowedOrigin: originCheck.allowedOrigin,
+          extra: { 'X-Robots-Tag': 'noindex, noarchive' },
         }),
       }
     );
@@ -135,7 +145,7 @@ export async function POST(request: Request): Promise<NextResponse> {
       -32700,
       'Parse error: invalid JSON',
       400,
-      headerProtocol
+      baseHeaders
     );
   }
 
@@ -146,18 +156,28 @@ export async function POST(request: Request): Promise<NextResponse> {
       -32600,
       'Invalid Request: expected JSON-RPC 2.0 object',
       400,
-      headerProtocol
+      baseHeaders
     );
   }
 
   const { id, method, params } = parsedRequest.data;
+  if (method !== 'initialize') {
+    const protocolHeader = validateMcpProtocolHeader(request);
+    if (!protocolHeader.ok) {
+      return jsonRpcError(
+        id ?? null,
+        -32600,
+        `Unsupported MCP-Protocol-Version header "${protocolHeader.requested}". Supported versions: ${SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS.join(', ')}`,
+        400,
+        baseHeaders
+      );
+    }
+  }
+
   const isNotification =
     id === undefined || method.startsWith('notifications/');
   if (isNotification) {
-    return new NextResponse(null, {
-      status: 202,
-      headers: buildMcpResponseHeaders(headerProtocol),
-    });
+    return new NextResponse(null, { status: 202, headers: baseHeaders });
   }
 
   const { merchant, hostname } = resolved;
@@ -166,17 +186,13 @@ export async function POST(request: Request): Promise<NextResponse> {
     hostname,
     fallback: 'Storefront',
   });
-  const baseUrl = buildRequestBaseUrl(request);
 
   if (method === 'initialize') {
-    const parsedInit = publicMcpInitializeParamsSchema.safeParse(params ?? {});
-    const negotiated = negotiateProtocolVersion(
-      parsedInit.success ? parsedInit.data.protocolVersion : headerProtocol
-    );
+    publicMcpInitializeParamsSchema.safeParse(params ?? {});
     return jsonRpcResult(
       id,
       {
-        protocolVersion: negotiated,
+        protocolVersion: PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
         capabilities: { tools: { listChanged: false } },
         serverInfo: {
           name: `${merchant.slug}-store`,
@@ -185,19 +201,19 @@ export async function POST(request: Request): Promise<NextResponse> {
         },
         instructions: `Read-only public catalog, category, and policy tools for ${storeName} (${baseUrl}).`,
       },
-      negotiated
+      baseHeaders
     );
   }
 
   if (method === 'ping') {
-    return jsonRpcResult(id, {}, headerProtocol);
+    return jsonRpcResult(id, {}, baseHeaders);
   }
 
   if (method === 'tools/list') {
     return jsonRpcResult(
       id,
       { tools: PUBLIC_STOREFRONT_MCP_TOOLS },
-      headerProtocol
+      baseHeaders
     );
   }
 
@@ -209,7 +225,7 @@ export async function POST(request: Request): Promise<NextResponse> {
         -32602,
         'Invalid params: unsupported tool name or malformed arguments',
         200,
-        headerProtocol
+        baseHeaders
       );
     }
 
@@ -228,26 +244,23 @@ export async function POST(request: Request): Promise<NextResponse> {
         -32603,
         'Internal error while executing MCP tool',
         500,
-        headerProtocol
+        baseHeaders
       );
     }
     if (!outcome.ok) {
-      return jsonRpcError(id, -32602, outcome.error, 200, headerProtocol);
+      return jsonRpcError(id, -32602, outcome.error, 200, baseHeaders);
     }
 
     return jsonRpcResult(
       id,
       {
         content: [
-          {
-            type: 'text',
-            text: JSON.stringify(outcome.result.payload),
-          },
+          { type: 'text', text: JSON.stringify(outcome.result.payload) },
         ],
         structuredContent: outcome.result.payload,
         ...(outcome.result.isError ? { isError: true } : {}),
       },
-      headerProtocol
+      baseHeaders
     );
   }
 
@@ -256,6 +269,6 @@ export async function POST(request: Request): Promise<NextResponse> {
     -32601,
     `Method not found: ${method}`,
     200,
-    headerProtocol
+    baseHeaders
   );
 }

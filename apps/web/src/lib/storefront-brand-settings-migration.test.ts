@@ -72,7 +72,7 @@ describe('storefront brand voice and SEO settings migration', () => {
     expect(MIGRATION_SOURCE).toContain('<= 40))');
     expect(MIGRATION_SOURCE).toContain('<= 400)));');
     expect(MIGRATION_SOURCE).toContain(
-      'GRANT SELECT (storefront_brand_settings)\n  ON TABLE public.merchants TO authenticated;'
+      'REVOKE SELECT (storefront_brand_settings)\n  ON TABLE public.merchants FROM PUBLIC, anon, authenticated;'
     );
     expect(MIGRATION_SOURCE).toContain(
       'CREATE OR REPLACE FUNCTION private.guard_storefront_brand_settings_update()'
@@ -81,11 +81,14 @@ describe('storefront brand voice and SEO settings migration', () => {
       'storefront_brand_settings_update_not_authorized'
     );
     expect(MIGRATION_SOURCE).not.toContain('TO anon, authenticated;');
+    expect(MIGRATION_SOURCE).not.toContain(
+      'GRANT SELECT (storefront_brand_settings)'
+    );
     expect(MIGRATION_SOURCE).toContain(
       "pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'SELECT')"
     );
     expect(MIGRATION_SOURCE).toContain(
-      "pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT')"
+      "OR pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT')"
     );
 
     const actualSha = createHash('sha256')

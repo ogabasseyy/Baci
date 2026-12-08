@@ -247,9 +247,19 @@ DECLARE
   v_updated_at timestamptz;
   v_row_count integer;
 BEGIN
-  IF NOT has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
-    RAISE EXCEPTION 'authenticated must hold direct SELECT privilege on storefront_brand_settings';
+  IF has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
+    RAISE EXCEPTION 'authenticated must not hold direct SELECT privilege on storefront_brand_settings (reads must flow through settings-gated RPCs)';
   END IF;
+
+  -- Direct PostgREST-style SELECT of storefront_brand_settings must be rejected even for the owner.
+  BEGIN
+    PERFORM storefront_brand_settings
+      FROM public.merchants
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'direct authenticated SELECT on storefront_brand_settings should have failed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 
   -- Direct PostgREST-style UPDATE of storefront_brand_settings must be rejected even for the owner.
   BEGIN
@@ -309,14 +319,10 @@ BEGIN
     v_updated_at
   );
 
-  SELECT storefront_brand_settings, updated_at INTO v_updated, v_updated_at
-    FROM public.merchants
-   WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
-
-  IF v_updated ->> 'assistant_name' IS DISTINCT FROM 'Bola'
-    OR (v_updated ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false
-    OR v_receipt -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola' THEN
-    RAISE EXCEPTION 'guarded RPC UPDATE did not persist storefront_brand_settings: % / %', v_updated, v_receipt;
+  v_updated_at := (v_receipt ->> 'updated_at')::timestamptz;
+  IF v_receipt -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Bola'
+    OR (v_receipt -> 'storefront_brand_settings' ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'guarded RPC UPDATE did not persist storefront_brand_settings: %', v_receipt;
   END IF;
 
   -- Authorization GUC must be cleared immediately after the RPC (no same-tx leakage).
@@ -374,8 +380,9 @@ END $authenticated_rls_update_tests$;
 
 -- Verify products-only staff without settings permission:
 --  1. receive NULL for storefront_brand_settings, site_title, site_tagline, site_description
---  2. cannot directly UPDATE storefront_brand_settings (blocked by trigger)
---  3. cannot UPDATE via update_merchant_identity_settings RPC (blocked by settings:edit check)
+--  2. cannot directly SELECT storefront_brand_settings via PostgREST (blocked by column privilege revocation)
+--  3. cannot directly UPDATE storefront_brand_settings (blocked by trigger)
+--  4. cannot UPDATE via update_merchant_identity_settings RPC (blocked by settings:edit check)
 RESET ROLE;
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.role', 'authenticated', true);
@@ -394,6 +401,15 @@ BEGIN
     OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'site_description') IS DISTINCT FROM 'null' THEN
     RAISE EXCEPTION 'products-only staff without settings permission must not receive brand or SEO settings: %', v_staff_ctx;
   END IF;
+
+  BEGIN
+    PERFORM storefront_brand_settings
+      FROM public.merchants
+     WHERE id = '9b9b9b9b-0000-4000-8000-000000000001';
+    RAISE EXCEPTION 'products-only staff direct SELECT on storefront_brand_settings should have failed';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
 
   BEGIN
     UPDATE public.merchants

@@ -22,12 +22,18 @@ const markdownResponse = vi.fn();
 const notFoundMarkdownResponse = vi.fn();
 const unavailableMarkdownResponse = vi.fn();
 
+const getCurrentSlugForAlias = vi.fn();
+
 vi.mock('@/lib/cached-data', () => ({
   getMerchantByIdentifier,
   getCachedBlogListing,
   getCachedBlogPost,
   getCachedCategoryPageData,
   getCachedProductWithDetails,
+}));
+
+vi.mock('@/lib/slug-alias-cache', () => ({
+  getCurrentSlugForAlias,
 }));
 
 vi.mock('@/lib/llms-markdown', () => ({
@@ -80,6 +86,7 @@ const baseMerchant = {
 describe('GET /api/llm/[...segments]', () => {
   beforeEach(() => {
     vi.resetAllMocks();
+    getCurrentSlugForAlias.mockResolvedValue(null);
     markdownResponse.mockImplementation(
       (body: string) =>
         new Response(body, {
@@ -114,19 +121,101 @@ describe('GET /api/llm/[...segments]', () => {
     });
   });
 
-  /* ------ Merchant not found ------ */
-  describe('merchant not found', () => {
-    it('returns 404 when merchant does not exist', async () => {
+  /* ------ Merchant not found & host binding ------ */
+  describe('merchant not found and host binding', () => {
+    it('returns 404 when merchant does not exist on the platform host', async () => {
       getMerchantByIdentifier.mockResolvedValue(null);
 
       const { GET } = await import('./route');
       const response = await GET(
-        makeRequest('/api/llm/unknown-store'),
+        new Request('https://usebaci.com/api/llm/unknown-store', {
+          headers: { host: 'usebaci.com' },
+        }),
         makeParams(['unknown-store'])
       );
 
       expect(response.status).toBe(404);
       expect(getMerchantByIdentifier).toHaveBeenCalledWith('unknown-store');
+    });
+
+    it('rejects cross-tenant path slugs on storefront custom-domain and subdomain hosts with no-store 404', async () => {
+      const tenantA = {
+        ...baseMerchant,
+        id: 'm-tenant-a',
+        business_name: 'Tenant A',
+        slug: 'tenant-a',
+        custom_domain: 'tenant-a.example',
+      };
+      const tenantB = {
+        ...baseMerchant,
+        id: 'm-tenant-b',
+        business_name: 'Tenant B',
+        slug: 'tenant-b',
+        custom_domain: 'tenant-b.example',
+      };
+      getMerchantByIdentifier.mockImplementation(async (identifier: string) => {
+        if (identifier === 'tenant-a.example' || identifier === 'tenant-a') {
+          return tenantA;
+        }
+        if (identifier === 'tenant-b.example' || identifier === 'tenant-b') {
+          return tenantB;
+        }
+        return null;
+      });
+      buildStorefrontHomeMarkdown.mockReturnValue('# Tenant A\n');
+
+      const { GET } = await import('./route');
+
+      for (const req of [
+        new Request('https://tenant-a.example/api/llm/tenant-b', {
+          headers: { host: 'tenant-a.example' },
+        }),
+        new Request('https://tenant-a.usebaci.com/api/llm/tenant-b', {
+          headers: { host: 'tenant-a.usebaci.com' },
+        }),
+        new Request('https://unknown-host.example/api/llm/tenant-b', {
+          headers: { host: 'unknown-host.example' },
+        }),
+      ]) {
+        const res = await GET(req, makeParams(['tenant-b']));
+        expect(res.status).toBe(404);
+        expect(res.headers.get('content-type')).toBe(
+          'text/markdown; charset=utf-8'
+        );
+        expect(res.headers.get('cache-control')).toBe(
+          'no-store, max-age=0, must-revalidate'
+        );
+        expect(res.headers.get('cdn-cache-control')).toBe('no-store');
+        expect(res.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+        expect(res.headers.get('vary')).toBe('Accept');
+        expect(res.headers.get('x-robots-tag')).toBe('noindex, noarchive');
+      }
+      expect(getMerchantByIdentifier).not.toHaveBeenCalledWith('tenant-b');
+
+      // Matching host-to-slug and host-to-domain requests succeed.
+      for (const segment of ['tenant-a', 'tenant-a.example']) {
+        const okRes = await GET(
+          new Request(`https://tenant-a.example/api/llm/${segment}`, {
+            headers: { host: 'tenant-a.example' },
+          }),
+          makeParams([segment])
+        );
+        expect(okRes.status).toBe(200);
+        expect(buildStorefrontHomeMarkdown).toHaveBeenCalledWith(
+          tenantA,
+          'http://tenant-a.example'
+        );
+      }
+
+      // Platform path-based host continues serving any published tenant slug.
+      buildStorefrontHomeMarkdown.mockReturnValue('# Tenant B\n');
+      const platformRes = await GET(
+        new Request('https://usebaci.com/api/llm/tenant-b', {
+          headers: { host: 'usebaci.com' },
+        }),
+        makeParams(['tenant-b'])
+      );
+      expect(platformRes.status).toBe(200);
     });
   });
 

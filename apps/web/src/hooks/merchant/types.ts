@@ -140,6 +140,7 @@ export interface MerchantData {
   };
   // Structured FAQ items (used by storefront Help/Support template)
   faq_items?: Array<{ question: string; answer: string }>;
+  updated_at?: string | null;
 }
 
 export type StaffRole =

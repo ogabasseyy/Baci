@@ -62,7 +62,12 @@ BEGIN
   END IF;
 END $constraint$;
 
--- Direct column read for `authenticated` only; anon uses published snapshot RPCs.
+-- Direct column SELECT on `storefront_brand_settings` is revoked from PUBLIC,
+-- `anon`, and `authenticated` so all reads flow strictly through SECURITY
+-- DEFINER RPCs: published-only snapshot RPCs for storefronts, and
+-- `public.get_user_merchant_context()` (`v_is_owner OR v_can_settings`) for
+-- dashboard users (preventing products-only/inventory staff from bypassing
+-- settings-view redaction via direct PostgREST SELECT).
 -- Table-level UPDATE on `public.merchants` remains managed by
 -- `20260722150000_s1_merchants_authenticated_containment.sql` for non-sensitive
 -- merchant fields, so `private.guard_storefront_brand_settings_update()`
@@ -70,8 +75,8 @@ END $constraint$;
 -- `authenticated` UPDATEs always fail (42501), and only `service_role` or the
 -- `postgres`-owned guarded `settings:edit` + OCC RPC (with per-statement GUC
 -- cleared immediately after UPDATE and on exception) can modify the column.
-GRANT SELECT (storefront_brand_settings)
-  ON TABLE public.merchants TO authenticated;
+REVOKE SELECT (storefront_brand_settings)
+  ON TABLE public.merchants FROM PUBLIC, anon, authenticated;
 
 CREATE OR REPLACE FUNCTION private.guard_storefront_brand_settings_update()
 RETURNS trigger
@@ -1765,11 +1770,9 @@ DECLARE
   );
 BEGIN
   IF pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'SELECT')
-    OR pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'UPDATE') THEN
-    RAISE EXCEPTION 'post-apply security contract failed: anon must not directly access storefront_brand_settings';
-  END IF;
-  IF NOT pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
-    RAISE EXCEPTION 'post-apply security contract failed: authenticated missing select on storefront_brand_settings';
+    OR pg_catalog.has_column_privilege('anon', 'public.merchants', 'storefront_brand_settings', 'UPDATE')
+    OR pg_catalog.has_column_privilege('authenticated', 'public.merchants', 'storefront_brand_settings', 'SELECT') THEN
+    RAISE EXCEPTION 'post-apply security contract failed: direct anon/authenticated select on storefront_brand_settings must be revoked';
   END IF;
   IF NOT EXISTS (
     SELECT 1

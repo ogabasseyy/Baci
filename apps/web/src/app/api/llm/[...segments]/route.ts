@@ -1,4 +1,11 @@
+import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
 import {
+  getAgentRequestHostname,
+  isPlatformAgentHost,
+  resolveStorefrontAgentMerchant,
+} from '@/lib/agentic/resolve-storefront-agent-merchant';
+import {
+  type CachedMerchant,
   getCachedBlogListing,
   getCachedBlogPost,
   getCachedCategoryPageData,
@@ -32,6 +39,42 @@ import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 function notFound() {
   return notFoundMarkdownResponse(
     '# Not Found\n\nThe requested page could not be found.\n'
+  );
+}
+
+function hostMismatchNotFound() {
+  return new Response(
+    '# Not Found\n\nThe requested page could not be found.\n',
+    {
+      status: 404,
+      headers: {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        ...AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+        Vary: 'Accept',
+        'X-Robots-Tag': 'noindex, noarchive',
+      },
+    }
+  );
+}
+
+function matchesHostMerchantSegment(
+  requestedSlug: string,
+  hostMerchant: Pick<CachedMerchant, 'slug' | 'custom_domain'>,
+  hostname: string
+): boolean {
+  const normalizedSegment = requestedSlug
+    .trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
+  const merchantSlug = hostMerchant.slug?.trim().toLowerCase();
+  const merchantDomain = hostMerchant.custom_domain
+    ?.trim()
+    .toLowerCase()
+    .replace(/^www\./, '');
+  return (
+    (Boolean(merchantSlug) && normalizedSegment === merchantSlug) ||
+    (Boolean(merchantDomain) && normalizedSegment === merchantDomain) ||
+    normalizedSegment === hostname
   );
 }
 
@@ -96,15 +139,36 @@ async function handleLlmRequest(
   }
 
   const slug = segments[0];
-  const merchant = await getMerchantByIdentifier(slug);
-  if (!merchant) {
-    return notFound();
+  const hostname = getAgentRequestHostname(request);
+  const rootDomain = process.env.NEXT_PUBLIC_ROOT_DOMAIN || 'usebaci.com';
+
+  let merchant: CachedMerchant | null = null;
+  if (!isPlatformAgentHost(hostname, rootDomain)) {
+    const resolved = await resolveStorefrontAgentMerchant(request);
+    if (resolved.lookupFailed) {
+      return unavailable();
+    }
+    if (
+      !resolved.merchant ||
+      !matchesHostMerchantSegment(slug, resolved.merchant, hostname)
+    ) {
+      return hostMismatchNotFound();
+    }
+    merchant = resolved.merchant;
+  } else {
+    merchant = await getMerchantByIdentifier(slug);
+    if (!merchant) {
+      return notFound();
+    }
   }
+
   if (!isStorefrontAgentDiscoveryAllowed(merchant)) {
     return buildAgentDiscoveryDisabledResponse({
       contentType: 'text/markdown',
     });
   }
+
+  const merchantSlug = merchant.slug || slug;
 
   // 1 segment: /api/llm/[slug] → storefront home
   if (segments.length === 1) {
@@ -137,7 +201,7 @@ async function handleLlmRequest(
       }
 
       case 'blog': {
-        const data = await getCachedBlogListing(slug);
+        const data = await getCachedBlogListing(merchantSlug);
         const publicPosts = data ? filterPublicBlogPosts(data.posts) : [];
         if (!data || publicPosts.length === 0) return notFound();
         return storefrontMarkdown(
@@ -159,7 +223,7 @@ async function handleLlmRequest(
         if (!evaluateStorefrontSlugSafety(page).safe) {
           return notFound();
         }
-        return serveCategoryMarkdown(merchant, slug, origin, page);
+        return serveCategoryMarkdown(merchant, merchantSlug, origin, page);
     }
   }
 
@@ -177,7 +241,7 @@ async function handleLlmRequest(
     }
 
     if (section === 'blog') {
-      const data = await getCachedBlogPost(slug, item);
+      const data = await getCachedBlogPost(merchantSlug, item);
       if (!data) return notFound();
       return storefrontMarkdown(
         buildBlogPostMarkdown(data.merchant, origin, data.post)

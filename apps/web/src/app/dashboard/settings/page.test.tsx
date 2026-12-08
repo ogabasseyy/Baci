@@ -80,16 +80,36 @@ function createQueryMock(
 }
 
 function createSettingsClientMock(
-  profileData: Record<string, unknown> | null = { site_description: '' },
+  profileData: Record<string, unknown> | null = {
+    id: 'merchant-1',
+    site_description: '',
+  },
   profileError: { message: string } | null = null
 ) {
   const featureQuery = createQueryMock({ blog_enabled: false });
-  const profileQuery = createQueryMock(profileData, profileError);
+  const rpc = vi.fn().mockResolvedValue({
+    data: profileData
+      ? {
+          merchant: { id: 'merchant-1', ...profileData },
+          primaryDomain: null,
+          staffAccess: {
+            isStaff: false,
+            isOwner: true,
+            role: null,
+            permissions: { full_access: { all: true } },
+          },
+        }
+      : null,
+    error: profileError,
+  });
   return {
-    from: vi.fn((table: string) =>
-      table === 'merchants' ? profileQuery : featureQuery
-    ),
-    profileQuery,
+    from: vi.fn((table: string) => {
+      if (table === 'merchants') {
+        throw new Error('Must not query merchants table directly');
+      }
+      return featureQuery;
+    }),
+    rpc,
   };
 }
 
@@ -156,9 +176,8 @@ describe('dashboard settings page', () => {
 
     render(await SettingsPage());
 
-    expect(client.profileQuery.select).toHaveBeenCalledWith(
-      'site_title, site_tagline, site_description, registered_address, social_media, storefront_brand_settings, updated_at'
-    );
+    expect(client.rpc).toHaveBeenCalledWith('get_user_merchant_context');
+    expect(client.from).not.toHaveBeenCalledWith('merchants');
     const form = screen.getByTestId('settings-form');
     expect(form).toHaveAttribute(
       'data-description',

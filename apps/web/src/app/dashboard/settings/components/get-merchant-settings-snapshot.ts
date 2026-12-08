@@ -3,6 +3,8 @@ import {
   type RegisteredAddress,
   type StorefrontBrandSettings,
 } from '@baci/shared';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { fetchDashboardMerchantContext } from '@/hooks/merchant/fetch-dashboard-merchant-context';
 import { createClient } from '@/lib/supabase/client';
 import { buildSocialMediaDraftFromRecord } from './settings-social-media-draft';
 import {
@@ -42,36 +44,31 @@ function readTwitterHandle(socialMedia: unknown): string {
 export async function getMerchantSettingsSnapshot(
   merchantId: string
 ): Promise<MerchantSettingsSnapshot> {
-  const { data, error } = await createClient()
-    .from('merchants')
-    .select(
-      'business_name, country, phone, registered_address, site_description, site_tagline, site_title, social_media, storefront_brand_settings, support_email, support_phone, updated_at'
-    )
-    .eq('id', merchantId)
-    .single();
+  const { merchant } = await fetchDashboardMerchantContext(
+    createClient() as SupabaseClient
+  );
 
-  if (error) throw error;
-  if (!data.updated_at) {
+  if (!merchant || merchant.id !== merchantId || !merchant.updated_at) {
     throw new Error('Store settings changed. Reload before saving again.');
   }
 
   return {
-    business_name: data.business_name ?? '',
-    country: data.country ?? 'NG',
-    phone: data.phone ?? '',
+    business_name: merchant.business_name ?? '',
+    country: merchant.country ?? 'NG',
+    phone: merchant.phone ?? '',
     registered_address: toRegisteredAddressFormValues(
-      data.registered_address as RegisteredAddress | null | undefined
+      merchant.registered_address as RegisteredAddress | null | undefined
     ),
-    site_description: data.site_description ?? '',
-    site_tagline: data.site_tagline ?? '',
-    site_title: data.site_title ?? '',
-    social_media: buildSocialMediaDraftFromRecord(data.social_media),
-    social_media_twitter: readTwitterHandle(data.social_media),
+    site_description: merchant.site_description ?? '',
+    site_tagline: merchant.site_tagline ?? '',
+    site_title: merchant.site_title ?? '',
+    social_media: buildSocialMediaDraftFromRecord(merchant.social_media),
+    social_media_twitter: readTwitterHandle(merchant.social_media),
     storefront_brand_settings: normalizeStorefrontBrandSettings(
-      data.storefront_brand_settings
+      merchant.storefront_brand_settings
     ),
-    support_email: data.support_email ?? '',
-    support_phone: data.support_phone ?? '',
-    updated_at: data.updated_at,
+    support_email: merchant.support_email ?? '',
+    support_phone: merchant.support_phone ?? '',
+    updated_at: merchant.updated_at,
   };
 }

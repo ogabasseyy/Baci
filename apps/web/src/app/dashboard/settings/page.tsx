@@ -22,6 +22,7 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { fetchDashboardMerchantContext } from '@/hooks/merchant/fetch-dashboard-merchant-context';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { isBaciPaystackSettlementCountry } from '@/lib/checkout/payment-gateway-availability';
 import { getMerchantForUser } from '@/lib/merchant-server';
@@ -32,6 +33,17 @@ export const metadata: Metadata = {
   description: "Manage your store's branding, features, and configuration.",
 };
 
+async function loadFreshMerchantProfile(
+  supabase: ReturnType<typeof createClient>
+) {
+  try {
+    const context = await fetchDashboardMerchantContext(supabase);
+    return { merchant: context.merchant, error: null as unknown };
+  } catch (error) {
+    return { merchant: null, error };
+  }
+}
+
 export default async function SettingsPage() {
   const { merchant } = await getMerchantForUser();
 
@@ -39,7 +51,9 @@ export default async function SettingsPage() {
     redirect('/login');
   }
 
-  // Fetch feature settings server-side
+  // Fetch feature settings and settings-gated profile fields server-side via
+  // get_user_merchant_context() (direct table SELECT on storefront_brand_settings
+  // is revoked at the DB layer so products-only staff cannot bypass redaction).
   const cookieStore = await cookies();
   const supabase = createClient(cookieStore);
   const [featureResult, profileResult] = await Promise.all([
@@ -48,19 +62,15 @@ export default async function SettingsPage() {
       .select('blog_enabled')
       .eq('merchant_id', merchant.id)
       .maybeSingle(),
-    supabase
-      .from('merchants')
-      .select(
-        'site_title, site_tagline, site_description, registered_address, social_media, storefront_brand_settings, updated_at'
-      )
-      .eq('id', merchant.id)
-      .maybeSingle(),
+    loadFreshMerchantProfile(supabase),
   ]);
 
   if (featureResult.error) {
     console.error('Failed to fetch feature settings:', featureResult.error);
   }
-  if (profileResult.error || !profileResult.data) {
+  const profile =
+    profileResult.merchant?.id === merchant.id ? profileResult.merchant : null;
+  if (profileResult.error || !profile) {
     if (profileResult.error) {
       console.error('Failed to fetch storefront profile:', profileResult.error);
     }
@@ -90,7 +100,6 @@ export default async function SettingsPage() {
   }
 
   const blogEnabled = featureResult.data?.blog_enabled ?? false;
-  const profile = profileResult.data;
   const settingsMerchant = {
     ...merchant,
     site_title: profile.site_title ?? '',

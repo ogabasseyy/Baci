@@ -124,4 +124,25 @@ describe('normalizeStorefrontBrandSettings', () => {
       allow_agent_discovery: false,
     });
   });
+
+  it('drops over-length display copy without altering default-allow discovery when allow_agent_discovery is absent, and never re-enables an explicit false opt-out', () => {
+    expect(
+      normalizeStorefrontBrandSettings({
+        chat_greeting: 'g'.repeat(
+          STOREFRONT_BRAND_TEXT_MAX_LENGTHS.chat_greeting + 10
+        ),
+      })
+    ).toEqual({});
+
+    expect(
+      normalizeStorefrontBrandSettings({
+        chat_greeting: 'g'.repeat(
+          STOREFRONT_BRAND_TEXT_MAX_LENGTHS.chat_greeting + 10
+        ),
+        allow_agent_discovery: false,
+      })
+    ).toEqual({
+      allow_agent_discovery: false,
+    });
+  });
 });

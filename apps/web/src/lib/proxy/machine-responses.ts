@@ -216,6 +216,14 @@ export function buildLlmMarkdownRewriteResponse({
   );
 }
 
+const STATIC_LLM_FIRST_SEGMENTS = new Set([
+  'about',
+  'blog',
+  'contact',
+  'faq',
+  'products',
+]);
+
 export function toLlmApiPath(pathname: string, slug: string): string {
   // Strip trailing /index.html.md or .md suffix case-insensitively
   let clean = pathname;
@@ -228,7 +236,18 @@ export function toLlmApiPath(pathname: string, slug: string): string {
 
   // Remove leading and trailing slashes
   clean = clean.replace(/^\/+|\/+$/g, '');
+  if (!clean) {
+    return `/api/llm/${slug}`;
+  }
+
+  // Normalize known static markdown segments case-insensitively so mixed-case
+  // requests such as `/About.MD` or `/Blog/post` route to their static handler.
+  const parts = clean.split('/');
+  const lowerFirst = parts[0]?.toLowerCase() ?? '';
+  if (STATIC_LLM_FIRST_SEGMENTS.has(lowerFirst)) {
+    parts[0] = lowerFirst;
+  }
 
   // Build the API path
-  return clean ? `/api/llm/${slug}/${clean}` : `/api/llm/${slug}`;
+  return `/api/llm/${slug}/${parts.join('/')}`;
 }

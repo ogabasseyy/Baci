@@ -463,5 +463,29 @@ describe('custom-domain routing', () => {
     expect(postRes.headers.get('x-middleware-rewrite')).not.toContain(
       '/api/llm/'
     );
+
+    const mixedCaseExplicitRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/About.MD'),
+      '/About.MD',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['About.MD'] }
+    );
+    expect(mixedCaseExplicitRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey/about'
+    );
+
+    const mixedCaseNegotiatedRes = await runCustomDomainRouting(
+      new NextRequest('https://ogabassey.com/About', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/About',
+      'ogabassey.com',
+      'is-agentic/1.0',
+      { ...context, domainPathSegments: ['About'] }
+    );
+    expect(mixedCaseNegotiatedRes.headers.get('x-middleware-rewrite')).toBe(
+      'https://ogabassey.com/api/llm/ogabassey/about'
+    );
   });
 });

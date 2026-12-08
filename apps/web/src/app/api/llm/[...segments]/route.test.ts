@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { toLlmApiPath } from '@/lib/proxy/machine-responses';
 import { StorefrontReadUnavailableError } from '@/lib/storefront-read-result';
 
 /* ------------------------------------------------------------------ */
@@ -1018,21 +1019,6 @@ describe('GET /api/llm/[...segments]', () => {
 /*  while documenting the contract between proxy and the route handler. */
 /* ------------------------------------------------------------------ */
 describe('toLlmApiPath (contract tests)', () => {
-  /**
-   * Reference implementation matching proxy.ts toLlmApiPath.
-   * Kept in sync manually — if proxy changes, these tests catch drift.
-   */
-  function toLlmApiPath(pathname: string, slug: string): string {
-    let clean = pathname;
-    if (clean.endsWith('/index.html.md')) {
-      clean = clean.slice(0, -'/index.html.md'.length);
-    } else if (clean.endsWith('.md')) {
-      clean = clean.slice(0, -'.md'.length);
-    }
-    clean = clean.replace(/^\//, '');
-    return clean ? `/api/llm/${slug}/${clean}` : `/api/llm/${slug}`;
-  }
-
   it('maps /index.html.md to home', () => {
     expect(toLlmApiPath('/index.html.md', 'ogabassey')).toBe(
       '/api/llm/ogabassey'
@@ -1082,6 +1068,18 @@ describe('toLlmApiPath (contract tests)', () => {
   it('preserves nested path segments', () => {
     expect(toLlmApiPath('/electronics/laptops/macbook.md', 'store')).toBe(
       '/api/llm/store/electronics/laptops/macbook'
+    );
+  });
+
+  it('lowercases known static first segments while preserving dynamic slug case', () => {
+    expect(toLlmApiPath('/About.MD', 'ogabassey')).toBe(
+      '/api/llm/ogabassey/about'
+    );
+    expect(toLlmApiPath('/Blog/My-Post.MD', 'ogabassey')).toBe(
+      '/api/llm/ogabassey/blog/My-Post'
+    );
+    expect(toLlmApiPath('/Products/iPhone-16.md', 'ogabassey')).toBe(
+      '/api/llm/ogabassey/products/iPhone-16'
     );
   });
 });

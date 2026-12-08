@@ -263,4 +263,30 @@ describe('subdomain routing', () => {
     );
     expect(getCustomDomainForSlug).toHaveBeenCalledExactlyOnceWith('shop');
   });
+
+  it('lowercases known static segments for mixed-case explicit .MD and negotiated markdown on subdomains', async () => {
+    const mixedExplicit = await runSubdomainRouting(
+      new NextRequest('https://shop.usebaci.com/About.MD'),
+      '/About.MD',
+      'shop.usebaci.com',
+      'is-agentic/1.0',
+      'shop'
+    );
+    expect(mixedExplicit?.headers.get('x-middleware-rewrite')).toBe(
+      'https://shop.usebaci.com/api/llm/shop/about'
+    );
+
+    const mixedNegotiated = await runSubdomainRouting(
+      new NextRequest('https://shop.usebaci.com/About', {
+        headers: { accept: 'text/markdown' },
+      }),
+      '/About',
+      'shop.usebaci.com',
+      'is-agentic/1.0',
+      'shop'
+    );
+    expect(mixedNegotiated?.headers.get('x-middleware-rewrite')).toBe(
+      'https://shop.usebaci.com/api/llm/shop/about'
+    );
+  });
 });

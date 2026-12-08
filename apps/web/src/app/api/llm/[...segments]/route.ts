@@ -192,7 +192,7 @@ async function handleLlmRequest(
 
   // 2 segments: /api/llm/[slug]/[page]
   if (segments.length === 2) {
-    switch (page) {
+    switch (page.toLowerCase()) {
       case 'about':
         return storefrontMarkdown(
           buildStorefrontAboutMarkdown(merchant, origin)
@@ -255,7 +255,7 @@ async function handleLlmRequest(
       return notFound();
     }
 
-    if (section === 'blog') {
+    if (section.toLowerCase() === 'blog') {
       const data = await getCachedBlogPost(merchantSlug, item);
       if (!data) return notFound();
       return storefrontMarkdown(

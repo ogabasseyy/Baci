@@ -219,6 +219,13 @@ BEGIN
   IF v_published -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Amina' THEN
     RAISE EXCEPTION 'published snapshot missing expected storefront_brand_settings: %', v_published;
   END IF;
+  IF v_published ->> 'business_name' IS DISTINCT FROM 'Brand Published Store'
+    OR v_published ->> 'slug' IS DISTINCT FROM 'brand-settings-published-test'
+    OR v_published ->> 'site_title' IS DISTINCT FROM 'Brand Published Title'
+    OR v_published ->> 'site_tagline' IS DISTINCT FROM 'Fast nationwide delivery'
+    OR (v_published ->> 'is_published')::boolean IS DISTINCT FROM true THEN
+    RAISE EXCEPTION 'published snapshot regressed pre-existing merchant projections: %', v_published;
+  END IF;
 
   SELECT merchant_data INTO v_unpublished
     FROM public.resolve_storefront_public_snapshot_v2('brand-settings-unpublished-test');
@@ -233,13 +240,25 @@ SELECT set_config('request.jwt.claim.role', 'service_role', true);
 
 DO $cached_rpc_redaction_test$
 DECLARE
+  v_cached_published jsonb;
   v_cached_unpublished jsonb;
 BEGIN
+  SELECT merchant_data INTO v_cached_published
+    FROM public.resolve_storefront_cached_merchant('brand-settings-published-test');
+  IF v_cached_published IS NULL
+    OR v_cached_published ->> 'business_name' IS DISTINCT FROM 'Brand Published Store'
+    OR v_cached_published ->> 'slug' IS DISTINCT FROM 'brand-settings-published-test'
+    OR v_cached_published ->> 'site_title' IS DISTINCT FROM 'Brand Published Title'
+    OR v_cached_published -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Amina' THEN
+    RAISE EXCEPTION 'published cached merchant RPC regressed expected projections: %', v_cached_published;
+  END IF;
+
   SELECT merchant_data INTO v_cached_unpublished
     FROM public.resolve_storefront_cached_merchant('brand-settings-unpublished-test');
   IF v_cached_unpublished IS NULL
+    OR v_cached_unpublished ->> 'business_name' IS DISTINCT FROM 'Brand Unpublished Store'
     OR pg_catalog.jsonb_typeof(v_cached_unpublished -> 'storefront_brand_settings') IS DISTINCT FROM 'null' THEN
-    RAISE EXCEPTION 'unpublished cached merchant RPC must redact storefront_brand_settings to null: %', v_cached_unpublished;
+    RAISE EXCEPTION 'unpublished cached merchant RPC must preserve core projections and redact storefront_brand_settings to null: %', v_cached_unpublished;
   END IF;
 END $cached_rpc_redaction_test$;
 
@@ -409,11 +428,13 @@ DECLARE
 BEGIN
   v_staff_ctx := public.get_user_merchant_context();
   IF v_staff_ctx IS NULL
+    OR v_staff_ctx -> 'merchant' ->> 'business_name' IS DISTINCT FROM 'Brand Published Store'
+    OR v_staff_ctx -> 'merchant' ->> 'slug' IS DISTINCT FROM 'brand-settings-published-test'
     OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'storefront_brand_settings') IS DISTINCT FROM 'null'
     OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'site_title') IS DISTINCT FROM 'null'
     OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'site_tagline') IS DISTINCT FROM 'null'
     OR pg_catalog.jsonb_typeof(v_staff_ctx -> 'merchant' -> 'site_description') IS DISTINCT FROM 'null' THEN
-    RAISE EXCEPTION 'products-only staff without settings permission must not receive brand or SEO settings: %', v_staff_ctx;
+    RAISE EXCEPTION 'products-only staff without settings permission must preserve core projections while redacting brand/SEO settings: %', v_staff_ctx;
   END IF;
 
   BEGIN

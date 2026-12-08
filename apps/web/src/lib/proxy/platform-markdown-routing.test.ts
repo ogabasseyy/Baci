@@ -154,4 +154,26 @@ describe('platform-markdown-routing', () => {
       expect(mockResolveRetiredSlugRedirect).not.toHaveBeenCalled();
     }
   });
+
+  it('lowercases known static segments for mixed-case explicit .MD and negotiated markdown requests', async () => {
+    const explicitMixed = await runPlatformMarkdownRoutingStage(
+      makePlatformRequest('/Ogabassey/About.MD'),
+      '/Ogabassey/About.MD',
+      'usebaci.com',
+      'TestAgent/1.0'
+    );
+    expect(explicitMixed?.headers.get('x-middleware-rewrite')).toBe(
+      'https://usebaci.com/api/llm/ogabassey/about'
+    );
+
+    const negotiatedMixed = await runPlatformMarkdownRoutingStage(
+      makePlatformRequest('/Ogabassey/About', { accept: 'text/markdown' }),
+      '/Ogabassey/About',
+      'usebaci.com',
+      'TestAgent/1.0'
+    );
+    expect(negotiatedMixed?.headers.get('x-middleware-rewrite')).toBe(
+      'https://usebaci.com/api/llm/ogabassey/about'
+    );
+  });
 });

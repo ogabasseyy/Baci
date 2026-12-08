@@ -83,13 +83,7 @@ export function QuizResultsPanel({
     Boolean(eventId && expectedUserId);
   const awaitingSelfEntry =
     lifecycle === 'pending_results' && Boolean(submittedAt);
-  const {
-    isSelfSyncing = true,
-    leaderboard,
-    leaderboardError,
-    liveBoardHidden,
-    participantCount,
-  } = useQuizResultsLeaderboard({
+  const board = useQuizResultsLeaderboard({
     awaitingSelfEntry,
     enabled: shouldLoadLeaderboard,
     eventHasEnded: eventTimer.hasEnded,
@@ -99,6 +93,9 @@ export function QuizResultsPanel({
     getCurrentUserId,
     deferFinalUntilPublished: true,
   });
+  const { leaderboard, leaderboardError, liveBoardHidden, participantCount } =
+    board;
+  const isSelfSyncing = board.isSelfSyncing ?? true;
   const currentPlayer =
     leaderboard?.currentPlayer ??
     leaderboard?.entries.find((entry) => entry.isCurrentCustomer);

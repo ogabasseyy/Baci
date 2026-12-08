@@ -33,8 +33,8 @@ export const PLATFORM_PRIMARY_LINKS: readonly LlmsLink[] = [
   },
   {
     title: 'Developers',
-    path: '/developers/submit',
-    note: 'Integration and partner entry point',
+    path: '/developers',
+    note: 'API, MCP, rate limits, deprecation policy, and storefront template submissions',
   },
   {
     title: 'OpenAPI',

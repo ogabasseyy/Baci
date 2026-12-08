@@ -65,7 +65,14 @@ describe('GET /auth.md', () => {
     expect(body).not.toMatch(/ogabassey/i);
     expect(body).not.toContain('/openapi.json');
     expect(body).not.toContain('/.well-known/mcp/server-card.json');
-    expect(body).not.toContain('/.well-known/mcp.json');
+    expect(body).toContain('https://merchant.example.com/.well-known/mcp.json');
+    expect(body).toContain('https://merchant.example.com/api/mcp');
+    expect(body).toContain('## Versioning, Deprecation & Rate Limits');
+    expect(body).toContain(
+      'https://usebaci.com/developers#versioning-and-deprecation'
+    );
+    expect(response.headers.get('ratelimit-limit')).toBe('50');
+    expect(response.headers.get('ratelimit-policy')).toBe('50;w=60');
     expect(body).toContain('https://merchant.example.com/agent-commerce.json');
     expect(body).toContain(
       'https://merchant.example.com/.well-known/oauth-protected-resource'

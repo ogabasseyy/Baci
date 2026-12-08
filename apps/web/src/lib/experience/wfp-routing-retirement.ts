@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { invalidateEdgeStorefrontRoutingCacheForSlug } from '@/lib/proxy/edge-storefront-routing';
 import {
@@ -13,7 +12,11 @@ import {
 import { syncBrokerEdgeServingState } from './wfp-routing-activation';
 import { resolveAndVerifyBrokerRoutingContext } from './wfp-routing-context';
 import {
-  collectPreviewDigestKeysToRetire,
+  buildPreviewKeysToRetire,
+  buildVersionedPreviewHostLabel,
+  inferR2SnapshotContentType,
+} from './wfp-snapshot-content-type';
+import {
   detachOrRecordUnpublishRoutes,
   readPendingRouteDetachDomains,
   recordAndRethrowEdgeStateRollbackError,
@@ -22,65 +25,13 @@ import {
 } from './wfp-unpublish-rollback';
 import { createBrokerUnpublishAuditWriter } from './wfp-worker-audit-log';
 
-export type { WfpLifecycleBrokerDeps, WfpTenantDescriptorPayload };
+export {
+  buildPreviewKeysToRetire,
+  buildVersionedPreviewHostLabel,
+  type WfpLifecycleBrokerDeps,
+  type WfpTenantDescriptorPayload,
+};
 export const DEFAULT_PREVIEW_TTL_MS = 24 * 60 * 60 * 1000;
-
-export function buildVersionedPreviewHostLabel(
-  merchantSlug: string,
-  buildDigest: string
-): string {
-  const prefix = buildDigest.slice(0, 12).toLowerCase();
-  if (merchantSlug.length <= 49) return `${merchantSlug}--${prefix}`;
-  const slugHash = createHash('sha256')
-    .update(merchantSlug)
-    .digest('hex')
-    .slice(0, 8);
-  const head = merchantSlug.slice(0, 39).replace(/-+$/, '') || 'store';
-  return `${head}-${slugHash}--${prefix}`;
-}
-
-export async function buildPreviewKeysToRetire(
-  merchantId: string,
-  merchantSlug: string,
-  previewBuildDigests?: readonly string[],
-  getR2Object?: (key: string) => Promise<Uint8Array | null>
-): Promise<string[]> {
-  const normId = merchantId.toLowerCase();
-  const dec = new TextDecoder();
-  const grantKey = `routing/previews/merchants/${normId}.json`;
-  const digestSet = new Set<string>();
-  const addDigest = (raw: unknown) => {
-    if (typeof raw === 'string' && /^[a-f0-9]{64}$/i.test(raw))
-      digestSet.add(raw.toLowerCase());
-  };
-  for (const raw of previewBuildDigests ?? []) addDigest(raw);
-  let hasGrantIndex = false;
-  if (getR2Object) {
-    const grantBytes = await getR2Object(grantKey);
-    if (grantBytes) {
-      hasGrantIndex = true;
-      try {
-        const parsed = JSON.parse(dec.decode(grantBytes)) as {
-          activeDigests?: unknown;
-        };
-        if (Array.isArray(parsed.activeDigests))
-          for (const d of parsed.activeDigests) addDigest(d);
-      } catch {
-        // Still retire grantKey below even if index JSON was corrupt.
-      }
-    }
-  }
-  const keys: string[] = [];
-  for (const clean of digestSet) {
-    const label = buildVersionedPreviewHostLabel(merchantSlug, clean);
-    keys.push(`routing/previews/hosts/${label}.json`);
-    keys.push(
-      ...(await collectPreviewDigestKeysToRetire(normId, clean, getR2Object))
-    );
-  }
-  if (hasGrantIndex) keys.push(grantKey);
-  return keys;
-}
 
 export async function retirePublishedRoutingDescriptors(options: {
   slugKey: string;
@@ -90,7 +41,11 @@ export async function retirePublishedRoutingDescriptors(options: {
   brokerAuditToken?: string;
   domainsToRetire: readonly string[];
   previewKeysToRetire?: readonly string[];
+  previewContentTypes?: ReadonlyMap<string, string>;
   getR2Object?: (key: string) => Promise<Uint8Array | null>;
+  getR2ObjectContentType?: (
+    key: string
+  ) => Promise<string | null> | string | null;
   putR2Object?: (k: string, b: Uint8Array, ct: string) => Promise<void>;
   deleteR2Object: (key: string) => Promise<void>;
   insertAuditRow: (
@@ -100,11 +55,21 @@ export async function retirePublishedRoutingDescriptors(options: {
 }): Promise<{ retiredKeys: string[] }> {
   const auditAttemptId = crypto.randomUUID();
   const retiredKeys: string[] = [];
-  const priorDeleted: [string, Uint8Array][] = [];
+  const priorDeleted: [string, Uint8Array, string][] = [];
   const snapshotAndDelete = async (key: string) => {
     if (options.getR2Object) {
       const prior = await options.getR2Object(key);
-      if (prior !== null) priorDeleted.push([key, prior]);
+      if (prior !== null) {
+        const metaCt =
+          (await options.getR2ObjectContentType?.(key)) ??
+          options.previewContentTypes?.get(key) ??
+          null;
+        priorDeleted.push([
+          key,
+          prior,
+          inferR2SnapshotContentType(key, prior, metaCt),
+        ]);
+      }
     }
     await options.deleteR2Object(key);
     retiredKeys.push(key);
@@ -211,11 +176,13 @@ export async function executeBrokerUnpublish(
       ...pendingRouteDetach.domains,
     ])
   );
+  const previewContentTypes = new Map<string, string>();
   const previewKeysToRetire = await buildPreviewKeysToRetire(
     input.merchantId,
     input.merchantSlug,
     input.previewBuildDigests,
-    deps.getR2Object
+    deps.getR2Object,
+    previewContentTypes
   );
   const setEdgeState = (edgeEnabled: boolean, errorCode: string) =>
     syncBrokerEdgeServingState({
@@ -238,7 +205,9 @@ export async function executeBrokerUnpublish(
       brokerAuditToken: deps.brokerAuditToken,
       domainsToRetire,
       previewKeysToRetire,
+      previewContentTypes,
       getR2Object: deps.getR2Object,
+      getR2ObjectContentType: deps.getR2ObjectContentType,
       putR2Object: deps.putR2Object,
       deleteR2Object: deps.deleteR2Object,
       insertAuditRow: createBrokerUnpublishAuditWriter({

@@ -1,4 +1,5 @@
 import {
+  deriveExpectedTenantWorkerScriptName,
   type StorefrontHostLookup,
   type TenantEdgeDescriptor,
   validateTenantEdgeDescriptor,
@@ -75,8 +76,13 @@ export async function resolveTenantDescriptor(
       env.RELEASE_ASSETS,
       `routing/slugs/${domDesc.merchantSlug}.json`
     );
-    if (!slugDesc) return domDesc.requiresSlugPointer ? null : domDesc;
+    if (!slugDesc) return null;
     if (slugDesc.merchantId !== domDesc.merchantId) return null;
+    const expectedSlugScript = await deriveExpectedTenantWorkerScriptName(
+      slugDesc.merchantId,
+      slugDesc.buildDigest
+    );
+    if (slugDesc.scriptName !== expectedSlugScript) return null;
     const authorized =
       slugDesc.customDomain === lookup.hostname ||
       (slugDesc.activeDomains?.includes(lookup.hostname) ?? false);

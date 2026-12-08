@@ -36,6 +36,9 @@ export interface WfpLifecycleBrokerDeps {
     contentType: string
   ) => Promise<void>;
   getR2Object?: (key: string) => Promise<Uint8Array | null>;
+  getR2ObjectContentType?: (
+    key: string
+  ) => Promise<string | null> | string | null;
   deleteR2Object?: (key: string) => Promise<void>;
 }
 

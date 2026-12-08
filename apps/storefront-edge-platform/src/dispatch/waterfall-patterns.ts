@@ -40,6 +40,7 @@ export const ROW6_API_METHODS: Readonly<Record<string, readonly string[]>> = {
   '/api/storefront/cart/realtime': ['GET', 'HEAD', 'OPTIONS'],
   '/api/storefront/cart/session/revoke': ['POST', 'OPTIONS'],
   '/api/storefront/product-requests': ['POST', 'OPTIONS'],
+  '/api/storefront/products': ['GET', 'HEAD', 'OPTIONS'],
   '/api/storefront/social-proof': ['GET', 'HEAD', 'OPTIONS'],
 };
 

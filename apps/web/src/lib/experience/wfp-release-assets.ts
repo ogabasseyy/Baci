@@ -168,9 +168,10 @@ export async function stageWfpReleaseAssetsToR2(options: {
   ];
   for (const [k, b, ct] of r2Jobs) await uploadReleaseAsset(k, b, ct);
   if (environment === 'preview') {
+    const assets = r2Jobs.map(([key, , contentType]) => ({ key, contentType }));
     await uploadReleaseAsset(
       `releases/${normMerchantId}/previews/${normDigest}/assets-manifest.json`,
-      enc.encode(JSON.stringify({ assetKeys: r2Jobs.map(([k]) => k) })),
+      enc.encode(JSON.stringify({ assetKeys: r2Jobs.map(([k]) => k), assets })),
       'application/json; charset=utf-8'
     );
   }

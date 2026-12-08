@@ -248,7 +248,12 @@ export async function deployStorefrontWorkerToWfp(
     environment: input.environment,
   };
   const cleanupUnactivatedUpload = async (res: WfpDeployResult) => {
-    await input.rollbackAfterAuditFailure?.(res).catch(() => undefined);
+    const rollbackOk = input.rollbackAfterAuditFailure
+      ? await input.rollbackAfterAuditFailure(res).then(
+          () => true,
+          () => false
+        )
+      : true;
     await reconcileUnactivatedWfpScript({
       uploadUrl,
       token,
@@ -257,7 +262,8 @@ export async function deployStorefrontWorkerToWfp(
       scriptName,
       merchantId: input.merchantId,
       buildDigest: verified.buildDigest,
-      canDeleteScript: input.canDeleteUploadedScriptOnRollback?.(res) ?? false,
+      canDeleteScript:
+        rollbackOk && (input.canDeleteUploadedScriptOnRollback?.(res) ?? false),
       uploadReleaseAsset: input.uploadReleaseAsset,
     });
   };

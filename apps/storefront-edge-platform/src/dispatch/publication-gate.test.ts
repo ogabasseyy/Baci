@@ -284,13 +284,22 @@ describe('verifyProductionEdgeServingState', () => {
         })
       ).toEqual({ state: 'unavailable' });
 
-      // Preview host deployed while published (`requirePublishedState: true`) revokes to unpublished (404) within 5s when merchant unpublishes, while pre-launch draft previews (`requirePublishedState` absent) remain active until merchant deletion
+      // Preview host deployed while published (`requirePublishedState: true`) revokes to unpublished (404) within 5s when merchant unpublishes, explicit pre-launch draft previews (`requirePublishedState: false`) remain active until merchant deletion, and preview descriptors missing `requirePublishedState` fail closed
       const previewLookup = {
         hostKind: 'preview' as const,
         slug: 'orbit-gadgets',
         previewBuildPrefix: 'a'.repeat(12),
         previewHostLabel: `orbit-gadgets--${'a'.repeat(12)}`,
       };
+      expect(
+        await verifyProductionEdgeServingState({
+          supabaseUrl: 'https://example.supabase.co',
+          supabaseAnonKey: 'anon-key',
+          tenant: TENANT,
+          lookup: previewLookup,
+          signal: new AbortController().signal,
+        })
+      ).toEqual({ state: 'unpublished' });
       vi.setSystemTime(new Date('2026-12-07T12:01:00.000Z'));
       fetchSpy
         .mockResolvedValueOnce(Response.json([{ is_published: true }]))
@@ -320,7 +329,7 @@ describe('verifyProductionEdgeServingState', () => {
         await verifyProductionEdgeServingState({
           supabaseUrl: 'https://example.supabase.co',
           supabaseAnonKey: 'anon-key',
-          tenant: TENANT,
+          tenant: { ...TENANT, requirePublishedState: false },
           lookup: previewLookup,
           signal: new AbortController().signal,
         })
@@ -331,7 +340,7 @@ describe('verifyProductionEdgeServingState', () => {
         await verifyProductionEdgeServingState({
           supabaseUrl: 'https://example.supabase.co',
           supabaseAnonKey: 'anon-key',
-          tenant: TENANT,
+          tenant: { ...TENANT, requirePublishedState: false },
           lookup: previewLookup,
           signal: new AbortController().signal,
         })

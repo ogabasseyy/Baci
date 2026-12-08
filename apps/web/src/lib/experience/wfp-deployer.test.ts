@@ -348,6 +348,40 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
     ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
     expect(deleteMethods).toEqual(['PUT', 'DELETE']);
 
+    // Preserves the uploaded script and records reconciliation marker when routing rollback fails even if canDeleteUploadedScriptOnRollback returns true
+    const failedRollbackMethods: string[] = [];
+    const failedRollbackReconKeys: string[] = [];
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: failingAuditSupabase,
+        fetchImpl: (async (_u, init) => {
+          failedRollbackMethods.push(init?.method ?? 'GET');
+          return Response.json({ success: true, result: {} });
+        }) as typeof fetch,
+        uploadReleaseAsset: async (k) => {
+          failedRollbackReconKeys.push(k);
+        },
+        rollbackAfterAuditFailure: async () => {
+          throw new Error('R2 slug descriptor rollback failed');
+        },
+        canDeleteUploadedScriptOnRollback: () => true,
+      })
+    ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
+    expect(failedRollbackMethods).toEqual(['PUT']);
+    expect(
+      failedRollbackReconKeys.some((k) =>
+        k.startsWith('reconciliation/unactivated/baci-storefront-prod/')
+      )
+    ).toBe(true);
+
     // Ambiguous PostgREST insert error that already committed auditAttemptId is detected via probe without writing a duplicate success row
     const committedRows: Record<string, unknown>[] = [];
     let insertCalls = 0;

@@ -2,7 +2,7 @@ import type { NextRequest } from 'next/server';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { requireExperienceOwner } from '@/lib/experience/authorization';
-import { getExperienceOwnerRuntime } from '@/lib/experience/owner-runtime';
+import { resolveActiveExperienceOwnerRuntime } from '@/lib/experience/resolve-active-owner-runtime';
 import { getMerchantForApiRequest } from '@/lib/get-merchant-for-api-request';
 import { createClient } from '@/lib/supabase/server';
 import {
@@ -67,7 +67,7 @@ export async function POST(request: NextRequest) {
       { error: 'Sign in to preview.' },
       { status: 401, headers }
     );
-  const runtime = getExperienceOwnerRuntime();
+  const runtime = resolveActiveExperienceOwnerRuntime();
   if (!runtime)
     return Response.json(
       { error: 'Private preview is not installed.' },

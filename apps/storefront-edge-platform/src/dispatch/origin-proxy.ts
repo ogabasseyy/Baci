@@ -12,6 +12,7 @@ import {
   expectedPreviewSlugPart,
   type TenantEdgeDescriptor,
 } from './tenant-routing';
+import { decodeAndNormalizeWaterfallPathname } from './waterfall-patterns';
 
 export const MAX_DISPATCH_BODY_BYTES = 262_144;
 export const MAX_ORIGIN_PROXY_BODY_BYTES = 2 * 1024 * 1024;
@@ -104,6 +105,20 @@ export async function proxyPlatformOriginRequest(
   const targetUrl = new URL(
     `${originBase.protocol}//${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${portPart}${url.pathname}${url.search}`
   );
+  const decodedPath = decodeAndNormalizeWaterfallPathname(url.pathname);
+  if (
+    decodedPath.ok &&
+    decodedPath.normPath.toLowerCase() === '/api/storefront/products'
+  ) {
+    const requestedMerchant = targetUrl.searchParams.get('merchant_id')?.trim();
+    if (
+      requestedMerchant &&
+      requestedMerchant.toLowerCase() !== tenant.merchantId.toLowerCase()
+    ) {
+      return terminalResponse(403, isPreview);
+    }
+    targetUrl.searchParams.set('merchant_id', tenant.merchantId);
+  }
   const fwdHeaders = new Headers(request.headers);
   fwdHeaders.delete('host');
   fwdHeaders.delete('cookie');

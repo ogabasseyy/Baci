@@ -356,6 +356,112 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
     expect(r2Store.has('routing/slugs/orbit-gadgets.json')).toBe(true);
     expect(r2Store.has('routing/domains/shop.orbit.example.json')).toBe(true);
 
+    // Restores preview JS, CSS, and declared binary assets with their exact original Content-Type metadata when unpublish rolls back
+    const previewDigest = 'c'.repeat(64);
+    const previewBase = `releases/${MERCHANT_ID.toLowerCase()}/previews/${previewDigest}`;
+    const previewTypes = new Map<string, string>();
+    const previewBytes = new Map<string, Uint8Array>();
+    const seedPreview = (
+      k: string,
+      textOrBytes: string | Uint8Array,
+      ct: string
+    ) => {
+      previewBytes.set(
+        k,
+        typeof textOrBytes === 'string'
+          ? new TextEncoder().encode(textOrBytes)
+          : textOrBytes
+      );
+      previewTypes.set(k, ct);
+    };
+    const jsKey = `${previewBase}/assets/client.111111111111.js`;
+    const cssKey = `${previewBase}/assets/styles.222222222222.css`;
+    const pngKey = `${previewBase}/assets/declared/hero-banner`;
+    const fontKey = `${previewBase}/assets/declared/brand-sans`;
+    seedPreview(
+      'routing/slugs/orbit-gadgets.json',
+      JSON.stringify({
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+      }),
+      'application/json; charset=utf-8'
+    );
+    seedPreview(
+      `routing/previews/merchants/${MERCHANT_ID.toLowerCase()}.json`,
+      JSON.stringify({
+        merchantId: MERCHANT_ID,
+        activeDigests: [previewDigest],
+      }),
+      'application/json; charset=utf-8'
+    );
+    seedPreview(
+      `routing/previews/hosts/orbit-gadgets--${previewDigest.slice(0, 12)}.json`,
+      JSON.stringify({ merchantId: MERCHANT_ID }),
+      'application/json; charset=utf-8'
+    );
+    seedPreview(
+      `${previewBase}/catalog.json`,
+      JSON.stringify({ shardCount: 0 }),
+      'application/json; charset=utf-8'
+    );
+    seedPreview(
+      jsKey,
+      'export default 1;',
+      'application/javascript; charset=utf-8'
+    );
+    seedPreview(cssKey, 'body{margin:0}', 'text/css; charset=utf-8');
+    seedPreview(
+      pngKey,
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2]),
+      'image/png'
+    );
+    seedPreview(fontKey, new TextEncoder().encode('wOF2font'), 'font/woff2');
+    seedPreview(
+      `${previewBase}/assets-manifest.json`,
+      JSON.stringify({
+        assetKeys: [jsKey, cssKey, pngKey, fontKey],
+        assets: [
+          { key: jsKey, contentType: 'application/javascript; charset=utf-8' },
+          { key: cssKey, contentType: 'text/css; charset=utf-8' },
+          { key: pngKey, contentType: 'image/png' },
+          { key: fontKey, contentType: 'font/woff2' },
+        ],
+      }),
+      'application/json; charset=utf-8'
+    );
+    const previewRestoreTypes = new Map<string, string>();
+    const previewRollbackBroker = createWfpExperienceBroker({
+      accountId: ACCOUNT_ID,
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      fetchImpl: (async () =>
+        Response.json({ success: true, result: {} })) as typeof fetch,
+      putR2Object: async (k, v, ct) => {
+        previewBytes.set(k, v);
+        previewTypes.set(k, ct);
+        previewRestoreTypes.set(k, ct);
+      },
+      getR2Object: async (k) => previewBytes.get(k) ?? null,
+      deleteR2Object: async (k) => {
+        previewBytes.delete(k);
+        previewTypes.delete(k);
+      },
+    });
+    await expect(
+      previewRollbackBroker.unpublishProductionRelease({
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        supabase: failingAuditUnpublishSupabase,
+      })
+    ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
+    expect(previewRestoreTypes.get(jsKey)).toBe(
+      'application/javascript; charset=utf-8'
+    );
+    expect(previewRestoreTypes.get(cssKey)).toBe('text/css; charset=utf-8');
+    expect(previewRestoreTypes.get(pngKey)).toBe('image/png');
+    expect(previewRestoreTypes.get(fontKey)).toBe('font/woff2');
+
     // Reports WFP_UNPUBLISH_ROLLBACK_INCOMPLETE listing failed keys, writes durable reconciliation/unpublish/* marker, and keeps DB disabled when R2 restore fails
     const transitionsBeforeIncomplete = edgeStateTransitions.length;
     const failingRestoreBroker = createWfpExperienceBroker({

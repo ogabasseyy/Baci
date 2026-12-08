@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import { Miniflare } from 'miniflare';
 import { describe, expect, it } from 'vitest';
+import { deriveExpectedTenantWorkerScriptName } from './tenant-routing';
 import {
   buildWfpE2eWorkerScripts,
   loadWranglerDispatchConfig,
@@ -122,16 +123,24 @@ describe('Workers for Platforms dispatch -> user worker -> outbound multi-tenant
     try {
       const addr = mockSupabase.address();
       const port = typeof addr === 'object' && addr ? addr.port : 0;
+      const orbitScript = await deriveExpectedTenantWorkerScriptName(
+        MERCHANT_ORBIT,
+        DIGEST_ORBIT
+      );
+      const novaScript = await deriveExpectedTenantWorkerScriptName(
+        MERCHANT_NOVA,
+        DIGEST_NOVA
+      );
       const scripts = await buildWfpE2eWorkerScripts(port, allowedParams, {
-        'storefront-prod-orbit': {
-          scriptName: 'storefront-prod-orbit',
+        [orbitScript]: {
+          scriptName: orbitScript,
           merchantId: MERCHANT_ORBIT,
           merchantSlug: 'orbit-gadgets',
           isPreview: false,
           buildDigest: DIGEST_ORBIT,
         },
-        'storefront-prod-nova': {
-          scriptName: 'storefront-prod-nova',
+        [novaScript]: {
+          scriptName: novaScript,
           merchantId: MERCHANT_NOVA,
           merchantSlug: 'nova-labs',
           isPreview: false,
@@ -210,14 +219,14 @@ describe('Workers for Platforms dispatch -> user worker -> outbound multi-tenant
           'routing/slugs/orbit-gadgets.json': {
             merchantId: MERCHANT_ORBIT,
             merchantSlug: 'orbit-gadgets',
-            scriptName: 'storefront-prod-orbit',
+            scriptName: orbitScript,
             buildDigest: DIGEST_ORBIT,
             claimedRoutes: ['/'],
           },
           'routing/slugs/nova-labs.json': {
             merchantId: MERCHANT_NOVA,
             merchantSlug: 'nova-labs',
-            scriptName: 'storefront-prod-nova',
+            scriptName: novaScript,
             buildDigest: DIGEST_NOVA,
             claimedRoutes: ['/'],
           },

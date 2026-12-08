@@ -184,6 +184,12 @@ export function validateTenantEdgeDescriptor(
   const previousBuildDigest = BUILD_DIGEST_PATTERN.test(rawPrev)
     ? rawPrev
     : null;
+  if (
+    rec.requirePublishedState !== undefined &&
+    typeof rec.requirePublishedState !== 'boolean'
+  ) {
+    return null;
+  }
 
   return {
     merchantId,
@@ -202,10 +208,24 @@ export function validateTenantEdgeDescriptor(
     ...(previewExpiry.ms !== null
       ? { previewExpiresAtMs: previewExpiry.ms }
       : {}),
-    ...(rec.requirePublishedState === true
-      ? { requirePublishedState: true }
+    ...(typeof rec.requirePublishedState === 'boolean'
+      ? { requirePublishedState: rec.requirePublishedState }
       : {}),
   };
+}
+
+export async function deriveExpectedTenantWorkerScriptName(
+  merchantId: string,
+  buildDigest: string
+): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(merchantId.trim().toLowerCase())
+  );
+  const merchantHash = Array.from(new Uint8Array(digest).slice(0, 6))
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+  return `sf_${merchantHash}_${buildDigest.trim().toLowerCase().slice(0, 32)}`;
 }
 
 export async function expectedPreviewSlugPart(
@@ -228,10 +248,18 @@ export async function verifyDescriptorMatchesHost(
   lookup: StorefrontHostLookup
 ): Promise<TenantEdgeDescriptor | null> {
   if (!desc) return null;
+  const expectedScript = await deriveExpectedTenantWorkerScriptName(
+    desc.merchantId,
+    desc.buildDigest
+  );
+  if (desc.scriptName !== expectedScript) return null;
   if (lookup.hostKind === 'isolated') {
     return desc.merchantSlug === lookup.slug ? desc : null;
   }
   if (lookup.hostKind === 'preview') {
+    if (typeof desc.requirePublishedState !== 'boolean') {
+      return null;
+    }
     if (
       typeof desc.previewExpiresAtMs === 'number' &&
       Date.now() > desc.previewExpiresAtMs

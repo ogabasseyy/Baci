@@ -101,7 +101,7 @@ export async function buildWfpE2eWorkerScripts(
                 return new Response('mismatched outbound parameters on namespace.get', { status: 500 });
               }
               const targetBinding =
-                scriptName === 'storefront-prod-orbit'
+                expected.merchantSlug === 'orbit-gadgets'
                   ? env.TENANT_ORBIT
                   : env.TENANT_NOVA;
               return targetBinding.fetch(workerReq);

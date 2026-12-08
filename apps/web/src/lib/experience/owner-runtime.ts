@@ -1,7 +1,9 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { PerformanceReader } from './performance-read';
+import type { WorkerReleaseArtifacts } from './worker-release-artifacts';
 export interface ExperienceOwnerRuntime {
   readPerformance?: PerformanceReader;
+  workerArtifacts?: WorkerReleaseArtifacts;
   approval?: {
     load(client: SupabaseClient, approvalId: string): Promise<unknown>;
     confirm(client: SupabaseClient, approvalId: string): Promise<unknown>;

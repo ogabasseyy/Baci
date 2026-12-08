@@ -54,18 +54,18 @@ export async function verifyProductionEdgeServingState(options: {
     return { state: 'unavailable' };
   }
   const isPreview = lookup.hostKind === 'preview';
+  if (isPreview && typeof tenant.requirePublishedState !== 'boolean') {
+    return { state: 'unpublished' };
+  }
 
   const cache =
     typeof caches !== 'undefined' && 'default' in caches
       ? (caches as CacheStorage & { default?: Cache }).default
       : undefined;
-  const cacheScope = isPreview
-    ? `edge-preview-serving/${encodeURIComponent(tenant.buildDigest)}`
-    : 'edge-serving';
-  const cacheReq = new Request(
-    `https://cache.baci.internal/${cacheScope}/${encodeURIComponent(tenant.merchantId)}/${encodeURIComponent(tenant.merchantSlug)}`,
-    { method: 'GET' }
-  );
+  const cacheUrl = isPreview
+    ? `https://cache.baci.internal/preview-gate/v1/${encodeURIComponent(tenant.merchantId)}/${encodeURIComponent(tenant.merchantSlug)}/${encodeURIComponent(tenant.buildDigest)}`
+    : `https://cache.baci.internal/prod-gate/v1/${encodeURIComponent(tenant.merchantId)}/${encodeURIComponent(tenant.merchantSlug)}`;
+  const cacheReq = new Request(cacheUrl, { method: 'GET' });
 
   let rows: unknown = null;
   let hasCachedRows = false;

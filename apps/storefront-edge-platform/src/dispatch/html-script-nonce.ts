@@ -1,3 +1,5 @@
+import { isRecognizedReactFizzInlineScript } from './fizz-inline-scripts';
+
 const MAX_HASHABLE_ORIGIN_HTML_BYTES = 8 * 1024 * 1024;
 const EXTERNAL_SRC_ATTR_RE = /\bsrc\s*=/i;
 const NONCE_OR_HASH_RE =
@@ -34,7 +36,8 @@ export function isRecognizedNextBootstrapScript(scriptBody: string): boolean {
   }
   return (
     hasValidJsonArrayCallArg(trimmed, INIT_PUSH_PREFIX) ||
-    hasValidJsonArrayCallArg(trimmed, CONT_PUSH_PREFIX)
+    hasValidJsonArrayCallArg(trimmed, CONT_PUSH_PREFIX) ||
+    isRecognizedReactFizzInlineScript(trimmed)
   );
 }
 

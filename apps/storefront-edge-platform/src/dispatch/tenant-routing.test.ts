@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  deriveExpectedTenantWorkerScriptName,
   parseIncomingStorefrontHost,
   resolveTenantDescriptor,
   validateTenantEdgeDescriptor,
@@ -42,17 +43,35 @@ describe('tenant-routing', () => {
     expect(parseIncomingStorefrontHost('a.b.mybaci.store', DOMAINS)).toBeNull();
   });
 
-  it('validates tenant descriptors fail-closed against malformed UUIDs, digests, or script names', async () => {
+  it('validates tenant descriptors fail-closed against malformed UUIDs, digests, cross-tenant script names, or missing preview requirePublishedState', async () => {
+    const merchantId = '11111111-1111-4111-8111-111111111111';
+    const digestA = 'a'.repeat(64);
+    const digestB = 'b'.repeat(64);
+    const sfV1 = await deriveExpectedTenantWorkerScriptName(
+      merchantId,
+      digestA
+    );
+    const sfV2 = await deriveExpectedTenantWorkerScriptName(
+      merchantId,
+      digestB
+    );
     const valid = validateTenantEdgeDescriptor({
-      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantId,
       merchantSlug: 'orbit-gadgets',
-      scriptName: 'storefront_orbit_1',
-      buildDigest: 'a'.repeat(64),
+      scriptName: sfV1,
+      buildDigest: digestA,
       claimedRoutes: ['/', '/products/:slug'],
       edgeSwitchedAt: '2026-12-06T00:00:00Z',
     });
     expect(valid?.merchantSlug).toBe('orbit-gadgets');
     expect(typeof valid?.edgeSwitchedAtMs).toBe('number');
+    // Cross-tenant or un-derived scriptName fails closed
+    expect(
+      await verifyDescriptorMatchesHost(
+        { ...(valid as NonNullable<typeof valid>), scriptName: 'sf_foreign_1' },
+        { hostKind: 'isolated', slug: 'orbit-gadgets' }
+      )
+    ).toBeNull();
     // Custom-domain lookup requires explicit customDomain match (rejects null)
     expect(
       await verifyDescriptorMatchesHost(valid, {
@@ -136,14 +155,32 @@ describe('tenant-routing', () => {
       })
     ).toBeNull();
     const expiredPreview = validateTenantEdgeDescriptor({
-      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantId,
       merchantSlug: 'orbit-gadgets',
-      scriptName: 'storefront_orbit_1',
-      buildDigest: 'a'.repeat(64),
+      scriptName: sfV1,
+      buildDigest: digestA,
       previewExpiresAt: new Date(Date.now() - 60_000).toISOString(),
+      requirePublishedState: false,
     });
     expect(
       await verifyDescriptorMatchesHost(expiredPreview, {
+        hostKind: 'preview',
+        slug: 'orbit-gadgets',
+        previewBuildPrefix: 'a'.repeat(12),
+        previewHostLabel: `orbit-gadgets--${'a'.repeat(12)}`,
+      })
+    ).toBeNull();
+
+    // Preview descriptor missing explicit boolean requirePublishedState fails closed
+    const previewWithoutPosture = validateTenantEdgeDescriptor({
+      merchantId,
+      merchantSlug: 'orbit-gadgets',
+      scriptName: sfV1,
+      buildDigest: digestA,
+      previewExpiresAt: new Date(Date.now() + 60_000).toISOString(),
+    });
+    expect(
+      await verifyDescriptorMatchesHost(previewWithoutPosture, {
         hostKind: 'preview',
         slug: 'orbit-gadgets',
         previewBuildPrefix: 'a'.repeat(12),
@@ -156,10 +193,10 @@ describe('tenant-routing', () => {
       [
         'routing/domains/d1.orbit.example.json',
         {
-          merchantId: '11111111-1111-4111-8111-111111111111',
+          merchantId,
           merchantSlug: 'orbit-gadgets',
-          scriptName: 'sf_v2',
-          buildDigest: 'b'.repeat(64),
+          scriptName: sfV2,
+          buildDigest: digestB,
           claimedRoutes: ['/'],
           customDomain: 'd1.orbit.example',
           requiresSlugPointer: true,
@@ -189,10 +226,10 @@ describe('tenant-routing', () => {
 
     // Crash during v1 -> v2 update before slugKey flips -> d1 still serves v1 from slugKey atomically
     r2Map.set('routing/slugs/orbit-gadgets.json', {
-      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantId,
       merchantSlug: 'orbit-gadgets',
-      scriptName: 'sf_v1',
-      buildDigest: 'a'.repeat(64),
+      scriptName: sfV1,
+      buildDigest: digestA,
       claimedRoutes: ['/'],
       customDomain: 'd1.orbit.example',
       activeDomains: ['d1.orbit.example', 'd2.orbit.example'],
@@ -201,7 +238,7 @@ describe('tenant-routing', () => {
       { RELEASE_ASSETS: r2Bucket },
       { hostKind: 'custom-domain', hostname: 'd1.orbit.example' }
     );
-    expect(resolvedBeforeFlip?.scriptName).toBe('sf_v1');
-    expect(resolvedBeforeFlip?.buildDigest).toBe('a'.repeat(64));
+    expect(resolvedBeforeFlip?.scriptName).toBe(sfV1);
+    expect(resolvedBeforeFlip?.buildDigest).toBe(digestA);
   });
 });

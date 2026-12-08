@@ -331,6 +331,17 @@ describe('classifyDispatchWaterfall (9-row edge waterfall)', () => {
       row: 6,
       action: 'proxy-origin',
     });
+    expect(cw('GET', '/api/storefront/products', 'custom-domain')).toEqual({
+      row: 6,
+      action: 'proxy-origin',
+    });
+    expect(
+      cw('POST', '/api/storefront/products', 'custom-domain')
+    ).toMatchObject({
+      row: 9,
+      action: 'terminal',
+      status: 405,
+    });
     expect(cw('GET', '/%61pi/secret', 'isolated')).toEqual({
       row: 9,
       action: 'terminal',

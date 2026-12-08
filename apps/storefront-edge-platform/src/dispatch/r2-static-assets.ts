@@ -40,7 +40,7 @@ function sanitizeAssetContentType(raw?: string): string {
 }
 
 export function terminalResponse(
-  status: 404 | 405 | 413 | 500 | 502,
+  status: 403 | 404 | 405 | 413 | 500 | 502,
   isPreview: boolean,
   allow?: string
 ): Response {
@@ -53,15 +53,17 @@ export function terminalResponse(
   if (allow) headers.set('allow', allow);
   if (isPreview) headers.set('x-robots-tag', 'noindex, nofollow');
   const body =
-    status === 405
-      ? 'Method Not Allowed'
-      : status === 413
-        ? 'Payload Too Large'
-        : status === 500
-          ? 'Internal Server Error'
-          : status === 502
-            ? 'Bad Gateway'
-            : 'Not Found';
+    status === 403
+      ? 'Forbidden'
+      : status === 405
+        ? 'Method Not Allowed'
+        : status === 413
+          ? 'Payload Too Large'
+          : status === 500
+            ? 'Internal Server Error'
+            : status === 502
+              ? 'Bad Gateway'
+              : 'Not Found';
   return new Response(body, { status, headers });
 }
 

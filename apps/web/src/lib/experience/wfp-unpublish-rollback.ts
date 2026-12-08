@@ -1,64 +1,12 @@
+import {
+  collectPreviewDigestKeysToRetire,
+  inferR2SnapshotContentType,
+} from './wfp-snapshot-content-type';
+
+export { collectPreviewDigestKeysToRetire, inferR2SnapshotContentType };
+
 export const WFP_UNPUBLISH_ROLLBACK_INCOMPLETE_PREFIX =
   'WFP_UNPUBLISH_ROLLBACK_INCOMPLETE:';
-
-export async function collectPreviewDigestKeysToRetire(
-  normMerchantId: string,
-  cleanDigest: string,
-  getR2Object?: (key: string) => Promise<Uint8Array | null>
-): Promise<string[]> {
-  const base = `releases/${normMerchantId}/previews/${cleanDigest}`;
-  const catalogKey = `${base}/catalog.json`;
-  const out: string[] = [];
-  if (getR2Object) {
-    const catBytes = await getR2Object(catalogKey);
-    if (catBytes) {
-      try {
-        const parsed = JSON.parse(new TextDecoder().decode(catBytes)) as {
-          shardCount?: unknown;
-        };
-        if (
-          typeof parsed.shardCount === 'number' &&
-          Number.isInteger(parsed.shardCount) &&
-          parsed.shardCount > 0 &&
-          parsed.shardCount <= 512
-        ) {
-          for (let i = 0; i < parsed.shardCount; i++) {
-            out.push(`${base}/shards/shard-${i}.json`);
-          }
-        }
-      } catch {
-        // Proceed to delete catalog.json even if manifest JSON was malformed.
-      }
-    }
-  }
-  out.push(catalogKey);
-  if (!getR2Object) return out;
-  const manifestKey = `${base}/assets-manifest.json`;
-  const bytes = await getR2Object(manifestKey);
-  if (!bytes) return out;
-  const assetPrefix = `${base}/assets/`;
-  try {
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
-      assetKeys?: unknown;
-    };
-    if (Array.isArray(parsed.assetKeys)) {
-      for (const k of parsed.assetKeys) {
-        if (
-          typeof k === 'string' &&
-          k.startsWith(assetPrefix) &&
-          !k.includes('..') &&
-          !out.includes(k)
-        ) {
-          out.push(k);
-        }
-      }
-    }
-  } catch {
-    // Still retire assets-manifest.json below if manifest JSON was malformed.
-  }
-  out.push(manifestKey);
-  return out;
-}
 
 export function buildUnpublishRouteReconKey(
   merchantId: string,
@@ -200,7 +148,10 @@ export async function recordAndRethrowEdgeStateRollbackError(options: {
 }
 
 export async function restoreRetiredSnapshotsOrRecord(options: {
-  priorDeleted: readonly [string, Uint8Array][];
+  priorDeleted: readonly (
+    | readonly [string, Uint8Array]
+    | readonly [string, Uint8Array, string]
+  )[];
   retiredKeys: readonly string[];
   merchantId: string;
   merchantSlug: string;
@@ -216,9 +167,13 @@ export async function restoreRetiredSnapshotsOrRecord(options: {
   if (!options.putR2Object) {
     for (const [k] of [...options.priorDeleted].reverse()) failed.push(k);
   } else {
-    for (const [k, b] of [...options.priorDeleted].reverse()) {
+    for (const [k, b, ct] of [...options.priorDeleted].reverse()) {
       try {
-        await options.putR2Object(k, b, 'application/json; charset=utf-8');
+        await options.putR2Object(
+          k,
+          b,
+          inferR2SnapshotContentType(k, b, ct ?? null)
+        );
       } catch {
         failed.push(k);
       }

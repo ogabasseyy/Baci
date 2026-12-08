@@ -1,7 +1,7 @@
 import type { NextRequest } from 'next/server';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { createOwnerApprovalHandler } from '@/lib/experience/owner-approval-handler';
-import { getExperienceOwnerRuntime } from '@/lib/experience/owner-runtime';
+import { resolveActiveExperienceOwnerRuntime } from '@/lib/experience/resolve-active-owner-runtime';
 import { createClient } from '@/lib/supabase/server';
 
 async function handle(request: NextRequest) {
@@ -16,7 +16,7 @@ async function handle(request: NextRequest) {
       { error: 'Sign in to review.' },
       { status: 401, headers }
     );
-  const runtime = getExperienceOwnerRuntime()?.approval;
+  const runtime = resolveActiveExperienceOwnerRuntime()?.approval;
   if (!runtime)
     return Response.json(
       { error: 'Owner approval is not installed.' },

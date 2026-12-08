@@ -6,6 +6,7 @@ import {
 export interface WfpR2StoragePort {
   putR2Object: WfpLifecycleBrokerDeps['putR2Object'];
   getR2Object: NonNullable<WfpLifecycleBrokerDeps['getR2Object']>;
+  getR2ObjectContentType?: WfpLifecycleBrokerDeps['getR2ObjectContentType'];
   deleteR2Object: NonNullable<WfpLifecycleBrokerDeps['deleteR2Object']>;
 }
 
@@ -35,6 +36,7 @@ export function createWfpExperienceBrokerFromEnv(options: {
     fetchImpl: options.fetchImpl,
     putR2Object: options.storage.putR2Object,
     getR2Object: options.storage.getR2Object,
+    getR2ObjectContentType: options.storage.getR2ObjectContentType,
     deleteR2Object: options.storage.deleteR2Object,
   });
 }

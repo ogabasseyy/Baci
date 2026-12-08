@@ -24,11 +24,39 @@ describe('html-script-nonce Next.js RSC bootstrap SHA-256 allowlist', () => {
     ).toBe(false);
     expect(isRecognizedNextBootstrapScript('window.__xss=1')).toBe(false);
 
+    // React 19 / Next.js 16 Fizz Suspense streaming completion scripts ($RC, $RS, $RX, $RR, $RT bootstrap)
+    const fizzRaf = 'requestAnimationFrame(function(){$RT=performance.now()});';
+    const fizzRcDef =
+      '$RB=[];$RV=function(a){$RT=performance.now();for(var b=0;b<a.length;b+=2){var c=a[b],e=a[b+1];null!==e.parentNode&&e.parentNode.removeChild(e);var f=c.parentNode;if(f){var g=c.previousSibling,h=0;do{if(c&&8===c.nodeType){var d=c.data;if("/$"===d||"/&"===d)if(0===h)break;else h--;else"$"!==d&&"$?"!==d&&"$~"!==d&&"$!"!==d&&"&"!==d||h++}d=c.nextSibling;f.removeChild(c);c=d}while(c);for(;e.firstChild;)f.insertBefore(e.firstChild,c);g.data="$";g._reactRetry&&requestAnimationFrame(g._reactRetry)}}a.length=0};\n$RC=function(a,b){if(b=document.getElementById(b))(a=document.getElementById(a))?(a.previousSibling.data="$~",$RB.push(a,b),2===$RB.length&&("number"!==typeof $RT?requestAnimationFrame($RV.bind(null,$RB)):(a=performance.now(),setTimeout($RV.bind(null,$RB),2300>a&&2E3<a?2300-a:$RT+300-a)))):b.parentNode.removeChild(b)};';
+    const fizzRcCall = '$RC("B:1","S:1")';
+    expect(isRecognizedNextBootstrapScript(fizzRaf)).toBe(true);
+    expect(isRecognizedNextBootstrapScript(fizzRcDef)).toBe(true);
+    expect(isRecognizedNextBootstrapScript(`${fizzRcDef}${fizzRcCall}`)).toBe(
+      true
+    );
+    expect(isRecognizedNextBootstrapScript(fizzRcCall)).toBe(true);
+    expect(isRecognizedNextBootstrapScript('$RS("S:0","P:0")')).toBe(true);
+    expect(
+      isRecognizedNextBootstrapScript('$RX("B:2","digest-1",null,null,null)')
+    ).toBe(true);
+    expect(
+      isRecognizedNextBootstrapScript(
+        '$RR("B:0","S:0",[["/_next/static/css/app.css","next"]])'
+      )
+    ).toBe(true);
+    expect(isRecognizedNextBootstrapScript('$RC("B:1","S:1");alert(1)')).toBe(
+      false
+    );
+    expect(isRecognizedNextBootstrapScript('$RC(alert(1),"S:1")')).toBe(false);
+
     const initScript = '(self.__next_f=self.__next_f||[]).push([0])';
     const contScript = 'self.__next_f.push([1,"flight-chunk"])';
     const html = [
       '<!doctype html><html><body>',
       '<script src="/_next/static/chunks/main.js"></script>',
+      `<script>${fizzRaf}</script>`,
+      `<script>${fizzRcDef}</script>`,
+      `<script>${fizzRcCall}</script>`,
       `<script>${initScript}</script>`,
       `<script>${contScript}</script>`,
       '<script>window.__unrelatedInlinePayload=1</script>',
@@ -59,9 +87,13 @@ describe('html-script-nonce Next.js RSC bootstrap SHA-256 allowlist', () => {
       ),
     ]);
 
-    const expectedHashes = [initScript, contScript].map(
-      (s) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`
-    );
+    const expectedHashes = [
+      fizzRaf,
+      fizzRcDef,
+      fizzRcCall,
+      initScript,
+      contScript,
+    ].map((s) => `'sha256-${createHash('sha256').update(s).digest('base64')}'`);
     expect(resA.sha256Tokens).toEqual(expectedHashes);
     expect(resB.sha256Tokens).toEqual(expectedHashes);
     expect(await resA.response.text()).toBe(html);

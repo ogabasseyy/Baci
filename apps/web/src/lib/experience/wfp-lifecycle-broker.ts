@@ -149,9 +149,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
             cspAllowlist,
             edgeSwitchedAt: null,
             previewExpiresAt,
-            ...(previewCtx.isPublished === true
-              ? { requirePublishedState: true }
-              : {}),
+            requirePublishedState: previewCtx.isPublished === true,
           } satisfies WfpTenantDescriptorPayload);
         },
       });

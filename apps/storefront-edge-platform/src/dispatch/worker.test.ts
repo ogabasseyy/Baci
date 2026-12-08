@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { Miniflare } from 'miniflare';
 import { describe, expect, it } from 'vitest';
+import { deriveExpectedTenantWorkerScriptName } from './tenant-routing';
 import {
   bundleDispatchHarness,
   TEST_DIGEST as DIGEST,
@@ -13,11 +14,25 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
     const previewExpiresAt = new Date(Date.now() + 86_400_000).toISOString();
     const previewPrefix = DIGEST.slice(0, 12);
     const previewHost = `orbit-gadgets--${previewPrefix}.baci-preview.com`;
+    const renamedMerchantId = '33333333-3333-4333-8333-333333333333';
+    const unpubMerchantId = '44444444-4444-4444-8444-444444444444';
+    const orbitScript = await deriveExpectedTenantWorkerScriptName(
+      MERCHANT_ID,
+      DIGEST
+    );
+    const renamedScript = await deriveExpectedTenantWorkerScriptName(
+      renamedMerchantId,
+      DIGEST
+    );
+    const unpubScript = await deriveExpectedTenantWorkerScriptName(
+      unpubMerchantId,
+      DIGEST
+    );
     const seededDescriptors = {
       'routing/slugs/orbit-gadgets.json': {
         merchantId: MERCHANT_ID,
         merchantSlug: 'orbit-gadgets',
-        scriptName: 'storefront_orbit_prod',
+        scriptName: orbitScript,
         buildDigest: DIGEST,
         claimedRoutes: ['/', '/products/:slug', '/blog/:postSlug'],
         customDomain: 'orbit.example',
@@ -30,7 +45,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       'routing/domains/orbit.example.json': {
         merchantId: MERCHANT_ID,
         merchantSlug: 'orbit-gadgets',
-        scriptName: 'storefront_orbit_prod',
+        scriptName: orbitScript,
         buildDigest: DIGEST,
         claimedRoutes: ['/', '/products/:slug', '/blog/:postSlug'],
         customDomain: 'orbit.example',
@@ -48,15 +63,24 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       [`routing/previews/hosts/orbit-gadgets--${previewPrefix}.json`]: {
         merchantId: MERCHANT_ID,
         merchantSlug: 'orbit-gadgets',
-        scriptName: 'storefront_orbit_preview',
+        scriptName: orbitScript,
         buildDigest: DIGEST,
         claimedRoutes: ['/', '/products/:slug', '/blog/:postSlug'],
         previewExpiresAt,
+        requirePublishedState: true,
+      },
+      'routing/slugs/cross-tenant-script.json': {
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'cross-tenant-script',
+        scriptName: unpubScript,
+        buildDigest: DIGEST,
+        claimedRoutes: ['/'],
+        edgeSwitchedAt: recentSwitch,
       },
       'routing/slugs/disabled-custom.json': {
         merchantId: MERCHANT_ID,
         merchantSlug: 'disabled-custom',
-        scriptName: 'storefront_disabled_prod',
+        scriptName: orbitScript,
         buildDigest: DIGEST,
         claimedRoutes: ['/'],
         customDomain: 'disabled.example',
@@ -66,16 +90,16 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       'routing/domains/disabled.example.json': {
         merchantId: MERCHANT_ID,
         merchantSlug: 'disabled-custom',
-        scriptName: 'storefront_disabled_prod',
+        scriptName: orbitScript,
         buildDigest: DIGEST,
         claimedRoutes: ['/'],
         customDomain: 'disabled.example',
         edgeSwitchedAt: null,
       },
       'routing/slugs/renamed-old.json': {
-        merchantId: '33333333-3333-4333-8333-333333333333',
+        merchantId: renamedMerchantId,
         merchantSlug: 'renamed-old',
-        scriptName: 'storefront_renamed_prod',
+        scriptName: renamedScript,
         buildDigest: DIGEST,
         claimedRoutes: ['/'],
         customDomain: 'renamed.example',
@@ -83,18 +107,18 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         edgeSwitchedAt: null,
       },
       'routing/domains/renamed.example.json': {
-        merchantId: '33333333-3333-4333-8333-333333333333',
+        merchantId: renamedMerchantId,
         merchantSlug: 'renamed-old',
-        scriptName: 'storefront_renamed_prod',
+        scriptName: renamedScript,
         buildDigest: DIGEST,
         claimedRoutes: ['/'],
         customDomain: 'renamed.example',
         edgeSwitchedAt: null,
       },
       'routing/slugs/unpublished-custom.json': {
-        merchantId: '44444444-4444-4444-8444-444444444444',
+        merchantId: unpubMerchantId,
         merchantSlug: 'unpublished-custom',
-        scriptName: 'storefront_unpublished_prod',
+        scriptName: unpubScript,
         buildDigest: DIGEST,
         claimedRoutes: ['/'],
         customDomain: 'unpublished.example',
@@ -102,9 +126,9 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         edgeSwitchedAt: null,
       },
       'routing/domains/unpublished.example.json': {
-        merchantId: '44444444-4444-4444-8444-444444444444',
+        merchantId: unpubMerchantId,
         merchantSlug: 'unpublished-custom',
-        scriptName: 'storefront_unpublished_prod',
+        scriptName: unpubScript,
         buildDigest: DIGEST,
         claimedRoutes: ['/'],
         customDomain: 'unpublished.example',
@@ -224,7 +248,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         'private, no-store'
       );
       expect(await activeCustomRes.json()).toMatchObject({
-        scriptName: 'storefront_orbit_prod',
+        scriptName: orbitScript,
         outbound: {
           merchantId: MERCHANT_ID,
           merchantSlug: 'orbit-gadgets',
@@ -232,6 +256,25 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
           buildDigest: DIGEST,
         },
       });
+
+      // Descriptor with cross-tenant scriptName is rejected fail-closed with 404 before namespace.get()
+      const crossTenantRes = await mf.dispatchFetch(
+        'https://cross-tenant-script.mybaci.store/'
+      );
+      expect(crossTenantRes.status).toBe(404);
+
+      // Origin-rendered /compare product-search API (/api/storefront/products) proxies pinned to tenant.merchantId and blocks cross-tenant merchant_id
+      const cmpSearchRes = await mf.dispatchFetch(
+        'https://orbit-gadgets.mybaci.store/api/storefront/products?q=iphone&limit=5&compact=false'
+      );
+      expect(cmpSearchRes.status).toBe(200);
+      expect(await cmpSearchRes.json()).toMatchObject({
+        proxiedUrl: `https://orbit-gadgets.usebaci.com/api/storefront/products?q=iphone&limit=5&compact=false&merchant_id=${MERCHANT_ID}`,
+      });
+      const crossSearchRes = await mf.dispatchFetch(
+        `https://orbit-gadgets.mybaci.store/api/storefront/products?q=iphone&merchant_id=${unpubMerchantId}`
+      );
+      expect(crossSearchRes.status).toBe(403);
 
       const assetRes = await mf.dispatchFetch(
         `https://orbit-gadgets.mybaci.store/_baci/assets/${DIGEST}/client.js`

@@ -1,0 +1,127 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createCloudflareR2StoragePort,
+  createCloudflareR2StoragePortFromEnv,
+} from './wfp-r2-storage-port';
+
+const ACCOUNT_ID = '17f9bcc57406cccc35f867a0545fa5ed';
+
+describe('createCloudflareR2StoragePort', () => {
+  it('signs PUT, GET, and DELETE requests with AWS SigV4 against Cloudflare R2 and caches Content-Type metadata', async () => {
+    const objects = new Map<string, { bytes: Uint8Array; ct: string }>();
+    const seenRequests: Array<{
+      url: string;
+      method: string;
+      auth: string;
+      amzDate: string;
+      sha256: string;
+      ct: string | null;
+    }> = [];
+
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = String(input);
+      const method = init?.method ?? 'GET';
+      const headers = new Headers(init?.headers);
+      seenRequests.push({
+        url,
+        method,
+        auth: headers.get('authorization') ?? '',
+        amzDate: headers.get('x-amz-date') ?? '',
+        sha256: headers.get('x-amz-content-sha256') ?? '',
+        ct: headers.get('content-type'),
+      });
+      const key = decodeURIComponent(
+        new URL(url).pathname.replace(/^\/baci-storefront-releases\//, '')
+      );
+      if (method === 'PUT') {
+        const buf = init?.body as ArrayBuffer;
+        objects.set(key, {
+          bytes: new Uint8Array(buf),
+          ct: headers.get('content-type') ?? 'application/octet-stream',
+        });
+        return new Response(null, { status: 200 });
+      }
+      if (method === 'GET') {
+        const found = objects.get(key);
+        if (!found) return new Response('NoSuchKey', { status: 404 });
+        return new Response(found.bytes.slice().buffer, {
+          status: 200,
+          headers: { 'content-type': found.ct },
+        });
+      }
+      if (method === 'DELETE') {
+        objects.delete(key);
+        return new Response(null, { status: 204 });
+      }
+      return new Response(null, { status: 405 });
+    };
+
+    const port = createCloudflareR2StoragePortFromEnv({
+      env: {
+        CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID,
+        R2_ACCESS_KEY_ID: 'r2-key-id-123',
+        R2_SECRET_ACCESS_KEY: 'r2-secret-key-456',
+      },
+      fetchImpl,
+      now: () => new Date('2026-12-08T12:00:00.000Z'),
+    });
+
+    const jsBytes = new TextEncoder().encode('export default 42;');
+    await port.putR2Object(
+      'releases/m-1/previews/abc/assets/client.js',
+      jsBytes,
+      'application/javascript; charset=utf-8'
+    );
+    expect(seenRequests[0]?.url).toBe(
+      `https://${ACCOUNT_ID}.r2.cloudflarestorage.com/baci-storefront-releases/releases/m-1/previews/abc/assets/client.js`
+    );
+    expect(seenRequests[0]?.auth).toMatch(
+      /^AWS4-HMAC-SHA256 Credential=r2-key-id-123\/20261208\/auto\/s3\/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=[a-f0-9]{64}$/
+    );
+
+    const fetched = await port.getR2Object(
+      'releases/m-1/previews/abc/assets/client.js'
+    );
+    expect(new TextDecoder().decode(fetched ?? new Uint8Array())).toBe(
+      'export default 42;'
+    );
+    expect(
+      port.getR2ObjectContentType?.(
+        'releases/m-1/previews/abc/assets/client.js'
+      )
+    ).toBe('application/javascript; charset=utf-8');
+
+    await port.deleteR2Object('releases/m-1/previews/abc/assets/client.js');
+    expect(
+      await port.getR2Object('releases/m-1/previews/abc/assets/client.js')
+    ).toBeNull();
+    expect(
+      port.getR2ObjectContentType?.(
+        'releases/m-1/previews/abc/assets/client.js'
+      )
+    ).toBeNull();
+  });
+
+  it('rejects traversal object keys and missing credentials fail-closed', async () => {
+    expect(() =>
+      createCloudflareR2StoragePortFromEnv({
+        env: { CLOUDFLARE_ACCOUNT_ID: ACCOUNT_ID },
+      })
+    ).toThrow('WFP_R2_CREDENTIALS_MISSING');
+
+    const port = createCloudflareR2StoragePort({
+      accountId: ACCOUNT_ID,
+      accessKeyId: 'ak',
+      secretAccessKey: 'sk',
+      fetchImpl: (async () =>
+        new Response(null, { status: 200 })) as typeof fetch,
+    });
+    await expect(
+      port.putR2Object(
+        '../escape.json',
+        new Uint8Array([1]),
+        'application/json'
+      )
+    ).rejects.toThrow('WFP_R2_INVALID_OBJECT_KEY');
+  });
+});

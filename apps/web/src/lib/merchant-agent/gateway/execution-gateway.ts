@@ -7,6 +7,7 @@ import {
   ExecutionDeadlineError,
   finalizeApprovalWithWarning,
   MAX_CLAIMED_EXECUTION_DEADLINE_MS,
+  resolveClaimArgsHash,
   runWithLeaseDeadline,
 } from './approval-claim';
 import { getCapabilityDescriptor } from './capability-registry';
@@ -105,19 +106,23 @@ export async function executeCapability<TResult>(
   const claimedApprovalId = request.approvalId?.trim() || null;
   let claimedApproval: ClaimedGatewayApproval | undefined;
   if (claimedApprovalId) {
-    const expectedHash = request.expectedArgsHash?.trim() ?? '';
-    if (!expectedHash) {
+    const resolvedHash = resolveClaimArgsHash(
+      claimedApprovalId,
+      request.args,
+      request.expectedArgsHash
+    );
+    if (!resolvedHash.ok) {
       return {
         ok: false,
         code: 'APPROVAL_ARGS_MISMATCH',
-        message: `Approval "${claimedApprovalId}" requires a non-empty expectedArgsHash bound to sealed args.`,
+        message: resolvedHash.message,
       };
     }
     const claim = await claimGatewayApproval(
       ctx,
       claimedApprovalId,
       descriptor,
-      expectedHash
+      resolvedHash.hash
     );
     if (!claim.claimed) {
       return { ok: false, code: claim.code, message: claim.message };
@@ -142,30 +147,32 @@ export async function executeCapability<TResult>(
   }
   const { reservationId, reservedMicros } = spend;
 
-  if (isMutatingOrProposal) {
-    request.onSideEffectStarted?.();
-  }
-
+  let sideEffectCallbackFailed = false;
   let data: TResult;
   try {
-    if (claimedApproval) {
-      const deadlineMs =
-        request.executionDeadlineMs ?? MAX_CLAIMED_EXECUTION_DEADLINE_MS;
-      data = await runWithLeaseDeadline(deadlineMs, (signal) =>
-        request.execute(descriptor, {
-          claimedApproval,
-          outputPolicy: decision.policy.outputPolicy,
-          signal,
-        })
-      );
-    } else {
-      data = await request.execute(descriptor, {
-        outputPolicy: decision.policy.outputPolicy,
-      });
+    if (isMutatingOrProposal) {
+      try {
+        request.onSideEffectStarted?.();
+      } catch (cbErr) {
+        sideEffectCallbackFailed = true;
+        throw cbErr;
+      }
     }
+    const deadlineMs =
+      request.executionDeadlineMs ?? MAX_CLAIMED_EXECUTION_DEADLINE_MS;
+    const boundArgs = claimedApproval
+      ? claimedApproval.args
+      : (request.args ?? {});
+    data = await runWithLeaseDeadline(deadlineMs, (signal) =>
+      request.execute(descriptor, {
+        args: boundArgs,
+        claimedApproval,
+        outputPolicy: decision.policy.outputPolicy,
+        signal,
+      })
+    );
   } catch (err) {
     if (err instanceof ExecutionDeadlineError) {
-      // Mark delivery_uncertain before the 5-min SQL lease expires so retries cannot duplicate.
       await finalizeApprovalWithWarning(
         ctx,
         claimedApproval,
@@ -181,10 +188,14 @@ export async function executeCapability<TResult>(
         ok: false,
         code: 'EXECUTION_DEADLINE_EXCEEDED',
         message:
-          'Execution exceeded the approval lease deadline; marked delivery_uncertain to prevent duplicate retries.',
+          'Execution exceeded the lease deadline; locked reservation and marked delivery_uncertain to prevent duplicate retries.',
       };
     }
-    await finalizeApprovalWithWarning(ctx, claimedApproval, 'failed');
+    await finalizeApprovalWithWarning(
+      ctx,
+      claimedApproval,
+      sideEffectCallbackFailed ? 'pending' : 'failed'
+    );
     if (reservationId !== 'zero-cost') {
       const released = await reconcileMerchantAgentSpend(ctx, {
         reservationId,

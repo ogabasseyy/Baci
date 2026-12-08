@@ -180,7 +180,20 @@ function transformValue(
       out[key] = { count: val.length };
       continue;
     }
-    const childPersonContext = inPersonContext || isPersonContextKey(key);
+    const isPersonKey = isPersonContextKey(key);
+    if (isPersonKey && typeof val === 'string') {
+      out[key] = '[REDACTED]';
+      continue;
+    }
+    if (isPersonKey && Array.isArray(val)) {
+      out[key] = val.map((entry) =>
+        typeof entry === 'string'
+          ? '[REDACTED]'
+          : transformValue(entry, policy, depth + 1, true)
+      );
+      continue;
+    }
+    const childPersonContext = inPersonContext || isPersonKey;
     out[key] = transformValue(val, policy, depth + 1, childPersonContext);
   }
   return out;

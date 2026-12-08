@@ -6,15 +6,19 @@ import type {
 import type { ClaimedGatewayApproval } from './approval-claim';
 
 export interface GatewayExecutionContext {
+  /** Authoritative execution arguments: server-sealed `claimedApproval.args` when an approval is claimed, otherwise `request.args ?? {}`. */
+  args: Record<string, unknown>;
   claimedApproval?: ClaimedGatewayApproval;
   outputPolicy: DataExposurePolicy;
-  /** Aborted before the 5-minute SQL approval lease expires. */
-  signal?: AbortSignal;
+  /** Aborted strictly before SQL approval lease / spend reservation expiry. */
+  signal: AbortSignal;
 }
 
 export interface GatewayExecutionRequest<TResult> {
   capabilityId: string;
   surface: CapabilitySurface;
+  /** Execution arguments; hashed gateway-side against `claimedApproval.args_hash` when `approvalId` is present. */
+  args?: Record<string, unknown>;
   branchId?: string | null;
   stepUpVerifiedAtMs?: number | null;
   scopedOAuthVerified?: boolean;

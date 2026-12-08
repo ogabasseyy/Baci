@@ -36,6 +36,9 @@ describe('applyOutputExposurePolicy', () => {
     buyerName: 'Tunde Balogun',
     msisdn: '+2348023456789',
     customer: { name: 'Ada Obi', tel: '08012345678', id: 'cust-1' },
+    buyer: 'Tunde Balogun',
+    recipient: 'Chidi Eze',
+    payers: ['Ada Obi', 'Tunde Balogun'],
     contact: { value: 'Ada Private', label: 'VIP' },
     items: [
       { sku: 'IP16', qty: 1 },
@@ -87,6 +90,9 @@ describe('applyOutputExposurePolicy', () => {
       tel: '[REDACTED]',
       id: 'cust-1',
     });
+    expect(redacted.buyer).toBe('[REDACTED]');
+    expect(redacted.recipient).toBe('[REDACTED]');
+    expect(redacted.payers).toEqual(['[REDACTED]', '[REDACTED]']);
     expect(redacted.contact).toEqual({
       value: '[REDACTED]',
       label: '[REDACTED]',

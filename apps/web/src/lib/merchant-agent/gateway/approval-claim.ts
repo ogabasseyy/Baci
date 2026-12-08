@@ -4,7 +4,10 @@ import type {
 } from '@baci/shared/contracts';
 import { logger } from '@/lib/logger';
 import type { MerchantAgentAuthContext } from '../auth-context';
-import { signMerchantAgentServerProof } from '../server-proof';
+import {
+  hashMerchantAgentPayload,
+  signMerchantAgentServerProof,
+} from '../server-proof';
 
 export interface ClaimedGatewayApproval {
   approvalId: string;
@@ -184,6 +187,29 @@ export async function finalizeGatewayApproval(
 
   if (error) return false;
   return (data as { finalized?: boolean } | null)?.finalized === true;
+}
+
+export function resolveClaimArgsHash(
+  approvalId: string,
+  args: Record<string, unknown> | undefined,
+  expectedArgsHash: string | undefined
+): { ok: true; hash: string } | { ok: false; message: string } {
+  const computed = args ? hashMerchantAgentPayload(args) : '';
+  const explicit = expectedArgsHash?.trim() ?? '';
+  if (computed && explicit && computed !== explicit) {
+    return {
+      ok: false,
+      message: `Request args hash does not match expectedArgsHash for approval "${approvalId}".`,
+    };
+  }
+  const hash = computed || explicit;
+  if (!hash) {
+    return {
+      ok: false,
+      message: `Approval "${approvalId}" requires args or expectedArgsHash bound to sealed args.`,
+    };
+  }
+  return { ok: true, hash };
 }
 
 export async function finalizeApprovalWithWarning(

@@ -636,4 +636,130 @@ describe('executeCapability (Universal Execution Gateway)', () => {
       })
     );
   });
+
+  it('binds args hash gateway-side, enforces deadlines on unclaimed client_key calls, and cleans up if onSideEffectStarted throws', async () => {
+    // 1. Mismatched args vs expectedArgsHash rejected before execute
+    const rpcUnused = vi.fn();
+    const executeUnused = vi.fn();
+    const mismatchRes = await executeCapability(makeCtx(rpcUnused), {
+      capabilityId: 'proposePaymentReminder',
+      surface: 'admin_assistant',
+      approvalId: 'ap-mismatch',
+      approvedCapabilityVersion: 1,
+      args: { orderId: 'ord-tampered' },
+      expectedArgsHash: 'different-hash',
+      outboxEvent: REMINDER_OUTBOX,
+      execute: executeUnused,
+    });
+    expect(mismatchRes).toMatchObject({
+      ok: false,
+      code: 'APPROVAL_ARGS_MISMATCH',
+    });
+    expect(executeUnused).not.toHaveBeenCalled();
+
+    // 2. Unclaimed client_key execution exceeding deadline aborts signal and reconciles spend (locking idempotency)
+    const rpcUnclaimedTimeout = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          allowed: true,
+          reservation_id: 'res-payout-timeout',
+          billing_policy: 'baci_funded',
+          reserved_micros: 0,
+          remaining_micros: 5_000_000,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { reconciled: true }, error: null });
+
+    let payoutSignal: AbortSignal | undefined;
+    const payoutTimeout = await executeCapability(
+      makeCtx(rpcUnclaimedTimeout),
+      {
+        capabilityId: 'changePayoutBank',
+        surface: 'admin_interactive',
+        idempotencyKey: 'idem-payout-timeout',
+        stepUpVerifiedAtMs: Date.now() - 1_000,
+        executionDeadlineMs: 15,
+        outboxEvent: PAYOUT_OUTBOX,
+        execute: async (_desc, execCtx) => {
+          payoutSignal = execCtx.signal;
+          return await new Promise((resolve) =>
+            setTimeout(() => resolve({ bankAccountId: 'b-1' }), 200)
+          );
+        },
+      }
+    );
+    expect(payoutTimeout).toMatchObject({
+      ok: false,
+      code: 'EXECUTION_DEADLINE_EXCEEDED',
+    });
+    expect(payoutSignal?.aborted).toBe(true);
+    expect(rpcUnclaimedTimeout).toHaveBeenNthCalledWith(
+      2,
+      'reconcile_merchant_agent_spend',
+      expect.objectContaining({
+        p_reservation_id: 'res-payout-timeout',
+        p_release: false,
+      })
+    );
+
+    // 3. Throwing onSideEffectStarted returns claimed approval to pending and releases spend
+    const rpcCbThrow = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: {
+          claimed: true,
+          approval_id: 'ap-cb',
+          lease_token: 'lease-cb',
+          capability_version: 1,
+          args_json: { orderId: 'ord-cb' },
+          args_hash: 'h-cb',
+          expected_state_json: {},
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          allowed: true,
+          reservation_id: 'res-cb',
+          billing_policy: 'baci_funded',
+          reserved_micros: 1000,
+          remaining_micros: 4_999_000,
+        },
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: { finalized: true }, error: null })
+      .mockResolvedValueOnce({ data: { reconciled: true }, error: null });
+
+    await expect(
+      executeCapability(makeCtx(rpcCbThrow), {
+        capabilityId: 'proposePaymentReminder',
+        surface: 'admin_assistant',
+        approvalId: 'ap-cb',
+        approvedCapabilityVersion: 1,
+        expectedArgsHash: 'h-cb',
+        onSideEffectStarted: () => {
+          throw new Error('signal_cb_boom');
+        },
+        outboxEvent: REMINDER_OUTBOX,
+        execute: executeUnused,
+      })
+    ).rejects.toThrow('signal_cb_boom');
+
+    expect(executeUnused).not.toHaveBeenCalled();
+    expect(rpcCbThrow).toHaveBeenNthCalledWith(
+      3,
+      'finalize_merchant_agent_approval_for_gateway',
+      expect.objectContaining({
+        p_outcome: 'pending',
+        p_lease_token: 'lease-cb',
+      })
+    );
+    expect(rpcCbThrow).toHaveBeenNthCalledWith(
+      4,
+      'reconcile_merchant_agent_spend',
+      expect.objectContaining({ p_reservation_id: 'res-cb', p_release: true })
+    );
+  });
 });

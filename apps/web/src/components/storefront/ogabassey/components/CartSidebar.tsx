@@ -7,6 +7,7 @@ import type React from 'react';
 import { useEffect, useId, useRef } from 'react';
 import { useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import { analytics } from '@/lib/analytics';
 import { asRoute } from '@/lib/routes';
 import { usePayOnDeliveryEligibility } from '../hooks/use-pay-on-delivery-eligibility';
@@ -229,6 +230,11 @@ export const CartSidebar: React.FC = () => {
             cartHref={getHref('/cart')}
             cartMerchantContextMatches={cartMerchantContextMatches}
             closeRef={closeRef}
+            conditionPreset={
+              merchant
+                ? resolveStorefrontConditionLabelPreset(merchant)
+                : undefined
+            }
             displayCart={displayCart}
             hasPriceNegotiation={hasPriceNegotiation}
             merchantSlug={merchant?.slug}

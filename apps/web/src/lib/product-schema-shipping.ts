@@ -27,6 +27,9 @@ export function buildOfferShippingDetails(
     return undefined;
   }
 
+  // Google Merchant Listing structured data requires `shippingRate` whenever
+  // `OfferShippingDetails` is emitted; omit shippingDetails for calculated or
+  // flat_rate policies until a concrete monetary rate can be expressed.
   const shippingPolicy = trustProfile?.shippingPolicy;
   if (
     shippingPolicy?.shippingFeeType !== 'free' ||

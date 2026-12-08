@@ -35,6 +35,7 @@
     "./lib/reset-refinements-for-query": "./src/lib/reset-refinements-for-query.ts",
     "./lib/santa-holiday": "./src/lib/santa-holiday.ts",
     "./lib/search-sort-options": "./src/lib/search-sort-options.ts",
+    "./lib/storefront-brand-settings": "./src/lib/storefront-brand-settings.ts",
     "./lib/string-values": "./src/lib/string-values.ts",
     "./lib/uuid": "./src/lib/uuid.ts",
     "./piggyvest": "./src/piggyvest/index.ts",

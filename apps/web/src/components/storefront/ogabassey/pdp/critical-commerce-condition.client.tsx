@@ -1,17 +1,24 @@
 'use client';
 
 import {
-  formatCanonicalProductConditionLabel,
+  formatProductConditionDisplayLabel,
+  type ProductConditionLabelPreset,
   sortCanonicalProductConditionsByPreference,
 } from '@baci/shared/lib';
 import { useOptionalOgabasseyPdpCriticalCommerce } from './critical-commerce-state.client';
 import { getVariantAxisOptions } from './critical-variant-selector-options';
 
-function formatCriticalCondition(condition: string | null | undefined) {
-  return formatCanonicalProductConditionLabel(condition) || null;
+function formatCriticalCondition(
+  condition: string | null | undefined,
+  conditionPreset: ProductConditionLabelPreset
+) {
+  return formatProductConditionDisplayLabel(condition, conditionPreset) || null;
 }
 
-function getCriticalMixedConditionLabel(conditions: string[]) {
+function getCriticalMixedConditionLabel(
+  conditions: string[],
+  conditionPreset: ProductConditionLabelPreset
+) {
   const sortedConditions =
     sortCanonicalProductConditionsByPreference(conditions);
 
@@ -19,17 +26,25 @@ function getCriticalMixedConditionLabel(conditions: string[]) {
     return null;
   }
 
-  return sortedConditions.length === 2 &&
+  if (
+    sortedConditions.length === 2 &&
     sortedConditions.includes('new') &&
     sortedConditions.includes('used')
-    ? 'New & Used'
-    : 'Multiple Conditions';
+  ) {
+    return conditionPreset === 'nigerian_electronics'
+      ? 'Brand New & Tested UK Used'
+      : 'New & Used';
+  }
+
+  return 'Multiple Conditions';
 }
 
 export function OgabasseyPdpCriticalConditionBadge({
   fallbackCondition,
+  conditionPreset = 'nigerian_electronics',
 }: {
   fallbackCondition?: string | null;
+  conditionPreset?: ProductConditionLabelPreset;
 }) {
   const commerceState = useOptionalOgabasseyPdpCriticalCommerce();
   const conditionOptions = commerceState
@@ -40,9 +55,10 @@ export function OgabasseyPdpCriticalConditionBadge({
       )
     : [];
   const condition =
-    getCriticalMixedConditionLabel(conditionOptions) ||
+    getCriticalMixedConditionLabel(conditionOptions, conditionPreset) ||
     formatCriticalCondition(
-      commerceState?.productForCart.condition ?? fallbackCondition
+      commerceState?.productForCart.condition ?? fallbackCondition,
+      conditionPreset
     );
 
   if (!condition) {
@@ -54,12 +70,15 @@ export function OgabasseyPdpCriticalConditionBadge({
 
 export function OgabasseyPdpCriticalCommerceConditionFact({
   fallbackCondition,
+  conditionPreset = 'nigerian_electronics',
 }: {
   fallbackCondition?: string | null;
+  conditionPreset?: ProductConditionLabelPreset;
 }) {
   const commerceState = useOptionalOgabasseyPdpCriticalCommerce();
   const condition = formatCriticalCondition(
-    commerceState?.productForCart.condition ?? fallbackCondition
+    commerceState?.productForCart.condition ?? fallbackCondition,
+    conditionPreset
   );
 
   if (!condition) {

@@ -5,6 +5,7 @@ import dynamic from 'next/dynamic';
 import Link from 'next/link';
 import type React from 'react';
 import { useState } from 'react';
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import { getProductImageAlt } from '@baci/shared/lib/product-image-alt';
 import { CdnFormatImage } from '@/components/storefront/cdn-format-image';
 import type { Product } from '../types';
@@ -19,6 +20,7 @@ import {
   HOME_PRODUCT_GRID_CARD_MAX_SRCSET_WIDTH,
   HOME_PRODUCT_GRID_CARD_MIN_SRCSET_WIDTH,
 } from './product-grid-image-sizes';
+import { resolveProductConditionPresentation } from './product-condition-presentation';
 import { resolveProductImageSource } from './product-image-source';
 
 const DeferredProductGridImageChrome = dynamic(
@@ -61,6 +63,8 @@ export interface ProductGridItemProps {
   isWishlisted: boolean;
   onToggleWishlist: (e: React.MouseEvent) => void;
   basePath?: string;
+  conditionPreset?: ProductConditionLabelPreset;
+  ctaLabel?: string;
   deferInteractiveChrome?: boolean;
   interactiveChromeTimeoutMs?: number;
   interactiveChromeActivateOnIdle?: boolean;
@@ -81,6 +85,8 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
   isWishlisted,
   onToggleWishlist,
   basePath = '',
+  conditionPreset = 'nigerian_electronics',
+  ctaLabel = 'Check Price',
   deferInteractiveChrome = false,
   interactiveChromeTimeoutMs = 1400,
   interactiveChromeActivateOnIdle = true,
@@ -124,6 +130,8 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
   const teaserDescription = stripHtml(product.description || '')
     .replace(/What is the .*? Price in Nigeria\??/i, '')
     .trim();
+  const { badgeClass: conditionBadgeClass, label: conditionLabel } =
+    resolveProductConditionPresentation(product.condition, conditionPreset);
 
   // Reset loading state when image source changes — adjusted inline during
   // render with a prev-compare so the skeleton shows on the very next commit.
@@ -218,20 +226,11 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
         )}
 
         {/* Condition Badge - Top Left */}
-        {product.condition && (
+        {product.condition && conditionLabel && (
           <div
-            className={`absolute top-3 left-3 text-white text-[9px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wide shadow-sm z-10 whitespace-nowrap ${product.condition === 'New'
-              ? 'bg-gray-900'
-              : product.condition === 'Open Box'
-                ? 'bg-indigo-600'
-                : product.condition === 'New & Used'
-                  ? 'bg-purple-600'
-                  : product.condition === 'Multiple Conditions'
-                    ? 'bg-store-primary'
-                  : 'bg-stone-500'
-              }`}
+            className={`absolute top-3 left-3 text-white text-[9px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wide shadow-sm z-10 whitespace-nowrap ${conditionBadgeClass}`}
           >
-            {product.condition}
+            {conditionLabel}
           </div>
         )}
 
@@ -282,7 +281,7 @@ export const ProductGridItem: React.FC<ProductGridItemProps> = ({
             {product.price}
           </span>
           <span className="text-xs font-semibold text-gray-900 mb-0.5 md:hover:text-primary pointer-events-auto cursor-pointer active:text-primary">
-            Details
+            {ctaLabel}
           </span>
         </div>
       </div>

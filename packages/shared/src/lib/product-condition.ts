@@ -1,5 +1,6 @@
 export type CanonicalProductCondition = 'new' | 'open_box' | 'used';
 export type GoogleListingCondition = 'new' | 'refurbished' | 'used';
+export type ProductConditionLabelPreset = 'standard' | 'nigerian_electronics';
 
 export const CANONICAL_PRODUCT_CONDITION_PREFERENCE = [
   'used',
@@ -93,6 +94,29 @@ export function formatCanonicalProductConditionLabel(
     default:
       return undefined;
   }
+}
+
+export function formatProductConditionDisplayLabel(
+  value: string | null | undefined,
+  preset: ProductConditionLabelPreset = 'standard'
+): string | undefined {
+  const canonical = normalizeCanonicalProductCondition(value);
+  if (!canonical) {
+    return undefined;
+  }
+
+  if (preset === 'nigerian_electronics') {
+    switch (canonical) {
+      case 'new':
+        return 'Brand New';
+      case 'open_box':
+        return 'Open Box';
+      case 'used':
+        return 'Tested UK Used';
+    }
+  }
+
+  return formatCanonicalProductConditionLabel(canonical);
 }
 
 export function toGoogleListingCondition(

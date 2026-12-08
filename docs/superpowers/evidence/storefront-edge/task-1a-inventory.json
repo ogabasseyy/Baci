@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "92eb57568c9b2c4852bd7fb619d67448ef39743a",
+  "originMainSha": "e1e4de2cf86984bd7f04f8237b94bad8e4d51e29",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "19cb36480c88a06a0db9f98a75d51492025a4c0d6f8ea972739ef6ab80109828",
-  "routingProxyInputSha256": "a6a54525e0dc8086fe8bdcacb94151200b5b34057bf29175f469e9e02d731bcf",
+  "routeTreeSha256": "41e8d5f57baa0fc1881e78bd324bf931506240434e60031f1107d61934a09848",
+  "routingProxyInputSha256": "7d61ce5466654a875d12c50bea4bb81e6be51c76fecc1e5931cc798e138d9da2",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -5963,6 +5963,32 @@
     },
     {
       "decision": "origin_dynamic",
+      "id": "machine:well-known-mcp",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "explicit_storefront_machine_family",
+      "routePattern": "/.well-known/mcp",
+      "sourceKind": "machine_family",
+      "sourcePath": "apps/web/src/app/.well-known/mcp/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
+      "id": "machine:well-known-mcp-json",
+      "methods": [
+        "GET",
+        "HEAD",
+        "OPTIONS"
+      ],
+      "reason": "explicit_storefront_machine_family",
+      "routePattern": "/.well-known/mcp.json",
+      "sourceKind": "machine_family",
+      "sourcePath": "apps/web/src/app/.well-known/mcp.json/route.ts"
+    },
+    {
+      "decision": "origin_dynamic",
       "id": "machine:well-known-oauth-authorization-server",
       "methods": [
         "GET",
@@ -9723,5 +9749,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "b4ef5be3c25965a6b1adef2979670c13737a9278372683f32e8b3db9871d7097"
+  "inventorySha256": "5d5a671b9d43ac66ffa1e6cfc228dd311692b42230b3aa8661be7ae6a229a743"
 }

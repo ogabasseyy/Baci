@@ -3,6 +3,7 @@ import { notFound } from 'next/navigation';
 import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { isValidMerchantIdentifier } from '@/lib/validation';
 import { buildCategoryProductMetadata } from './category-product-metadata';
@@ -74,7 +75,11 @@ export async function resolveCategoryProductPageMetadata({
       notFound();
     }
 
-    return PRODUCT_NOT_FOUND_METADATA;
+    if (isStorefrontUnpublished(merchant)) {
+      return PRODUCT_NOT_FOUND_METADATA;
+    }
+
+    notFound();
   }
 
   // Don't redirect from generateMetadata — Next.js can't change HTTP status

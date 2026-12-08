@@ -6,6 +6,7 @@ import { useEffect, useState } from 'react';
 import { useAuthSafe } from '@/contexts/auth-context';
 import { type CartItem, useCart } from '@/hooks/cart';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 import { hasStorefrontPriceNegotiation } from '@/lib/storefront-price-negotiation';
 import {
   calculateCartTotal,
@@ -175,6 +176,9 @@ export const CartPage: React.FC<CartPageProps> = ({
   ) => (
     <CartPageLineItem
       key={item.cartItemId || `${item.id}-${index}`}
+      conditionPreset={
+        merchant ? resolveStorefrontConditionLabelPreset(merchant) : undefined
+      }
       hasPriceNegotiation={hasPriceNegotiation}
       isFirstItem={isFirstItem}
       item={item}

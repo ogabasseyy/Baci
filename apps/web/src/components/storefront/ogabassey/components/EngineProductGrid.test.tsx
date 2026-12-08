@@ -532,4 +532,35 @@ describe('EngineProductGrid', () => {
       ]);
     });
   });
+
+  it('shows warm filter-empty copy and supports merchant overrides', async () => {
+    render(
+      <EngineProductGrid
+        emptyBody="Clear a filter or ask us to source what you need."
+        emptyHeading="Nothing matched those filters right now."
+        externalProducts={[
+          createTestProduct({
+            id: 'phone-new',
+            name: 'iPhone 16 New',
+            category: 'Smartphones',
+            stock: 3,
+            condition: 'new',
+            available_conditions: ['new'],
+          }),
+        ]}
+        categories={[{ name: 'Smartphones', slug: 'smartphones' }]}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Filter Used' }));
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Nothing matched those filters right now.')
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Clear a filter or ask us to source what you need.')
+      ).toBeInTheDocument();
+    });
+  });
 });

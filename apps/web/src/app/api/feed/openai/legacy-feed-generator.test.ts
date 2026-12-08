@@ -212,4 +212,131 @@ describe('generateOpenAIFeed', () => {
 
     expect(parsed).toMatchObject({ price: '50000.00 NGN' });
   });
+
+  it('preserves valid fractional NGN and USD prices while rounding zero-decimal currencies', () => {
+    const [ngnLine] = generateOpenAIFeed(
+      [product({ price: 123_456.89 })],
+      merchant,
+      'https://ogabassey.com'
+    );
+    expect(parseLine(ngnLine)).toMatchObject({ price: '123456.89 NGN' });
+
+    const jpyMerchant: Merchant = {
+      id: 'merchant-jpy',
+      business_name: 'Tokyo Store',
+      country: 'JP',
+      payout_currency: 'JPY',
+      slug: 'tokyo-store',
+    };
+    const [jpyLine] = generateOpenAIFeed(
+      [product({ price: 1999.6 })],
+      jpyMerchant,
+      'https://tokyo-store.example'
+    );
+    expect(parseLine(jpyLine)).toMatchObject({ price: '2000.00 JPY' });
+
+    const usdMerchant: Merchant = {
+      id: 'merchant-usd',
+      business_name: 'US Store',
+      country: 'US',
+      payout_currency: 'USD',
+      slug: 'us-store',
+    };
+    const [usdLine] = generateOpenAIFeed(
+      [product({ price: 99.89 })],
+      usdMerchant,
+      'https://us-store.example'
+    );
+    expect(parseLine(usdLine)).toMatchObject({ price: '99.89 USD' });
+  });
+
+  it('prioritizes in-stock rows ahead of out-of-stock rows in stable order', () => {
+    const lines = generateOpenAIFeed(
+      [
+        product({
+          id: 'oos-1',
+          name: 'Sold Out One',
+          manage_stock: true,
+          stock: 0,
+        }),
+        product({
+          id: 'in-1',
+          name: 'In Stock One',
+          manage_stock: true,
+          stock: 4,
+        }),
+        product({
+          id: 'oos-2',
+          name: 'Sold Out Two',
+          manage_stock: true,
+          stock: 0,
+        }),
+        product({
+          id: 'in-2',
+          name: 'In Stock Two',
+          manage_stock: false,
+          stock: 0,
+        }),
+      ],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(lines.map((line) => parseLine(line).id)).toEqual([
+      'in-1',
+      'in-2',
+      'oos-1',
+      'oos-2',
+    ]);
+  });
+
+  it('emits per-variant normalized conditions and falls back to the product condition when omitted', () => {
+    const lines = generateOpenAIFeed(
+      [
+        product({
+          condition: 'new',
+          manage_stock: true,
+          variants: [
+            {
+              id: 'var-used',
+              sku: 'SKU-USED',
+              attributes: { color: 'Blue' },
+              condition: 'used',
+              price_override: 45_000,
+              stock_quantity: 2,
+            },
+            {
+              id: 'var-open-box',
+              sku: 'SKU-OB',
+              attributes: { color: 'Silver' },
+              condition: 'open_box',
+              price_override: 48_000,
+              stock_quantity: 2,
+            },
+            {
+              id: 'var-fallback',
+              sku: 'SKU-FALLBACK',
+              attributes: { color: 'Black' },
+              condition: null,
+              price_override: 50_000,
+              stock_quantity: 2,
+            },
+          ],
+        }),
+      ],
+      merchant,
+      'https://ogabassey.com'
+    );
+
+    expect(
+      lines.map((line) => {
+        const parsed = parseLine(line);
+        return { id: parsed.id, condition: parsed.condition };
+      })
+    ).toEqual([
+      { id: 'SKU-USED', condition: 'used' },
+      { id: 'SKU-OB', condition: 'refurbished' },
+      { id: 'SKU-FALLBACK', condition: 'new' },
+    ]);
+  });
 });

@@ -403,6 +403,44 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
         ((await disabledCustomRes.json()) as { proxiedUrl: string }).proxiedUrl
       ).toBe('https://disabled-custom.usebaci.com/products/x');
 
+      // Disabled isolated host (*.mybaci.store) 307-redirects document GET, proxies Row 3 /robots.txt & Row 6 POST API, and returns 405 on POST storefront paths
+      const disabledIsoDoc = await mf.dispatchFetch(
+        'https://disabled-custom.mybaci.store/products/x',
+        { redirect: 'manual' }
+      );
+      expect(disabledIsoDoc.status).toBe(307);
+      expect(disabledIsoDoc.headers.get('location')).toBe(
+        'https://disabled.example/products/x'
+      );
+      const disabledIsoRobots = await mf.dispatchFetch(
+        'https://disabled-custom.mybaci.store/robots.txt',
+        { redirect: 'manual' }
+      );
+      expect(disabledIsoRobots.status).toBe(200);
+      expect(await disabledIsoRobots.json()).toMatchObject({
+        proxiedUrl: 'https://disabled-custom.usebaci.com/robots.txt',
+      });
+      const disabledIsoApiPost = await mf.dispatchFetch(
+        'https://disabled-custom.mybaci.store/api/newsletter/subscribe',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: '{"email":"a@b.co"}',
+          redirect: 'manual',
+        }
+      );
+      expect(disabledIsoApiPost.status).toBe(200);
+      expect(await disabledIsoApiPost.json()).toMatchObject({
+        proxiedUrl:
+          'https://disabled-custom.usebaci.com/api/newsletter/subscribe',
+        method: 'POST',
+      });
+      const disabledIso405 = await mf.dispatchFetch(
+        'https://disabled-custom.mybaci.store/products/x',
+        { method: 'POST', body: 'x', redirect: 'manual' }
+      );
+      expect(disabledIso405.status).toBe(405);
+
       // Custom domain with stale merchantSlug after rename_merchant_slug proxies to resolvedMerchantSlug instead of 404
       const renamedCustomRes = await mf.dispatchFetch(
         'https://renamed.example/products/x',

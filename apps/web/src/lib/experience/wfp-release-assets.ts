@@ -162,3 +162,52 @@ export async function stageWfpReleaseAssetsToR2(options: {
   ];
   for (const [k, b, ct] of r2Jobs) await uploadReleaseAsset(k, b, ct);
 }
+
+export async function reconcileUnactivatedWfpScript(options: {
+  uploadUrl: string;
+  token: string;
+  fetchImpl: typeof fetch;
+  namespace: string;
+  scriptName: string;
+  merchantId: string;
+  buildDigest: string;
+  canDeleteScript?: boolean;
+  uploadReleaseAsset: (
+    key: string,
+    bytes: Uint8Array,
+    contentType: string
+  ) => Promise<void>;
+}): Promise<void> {
+  let deleted = false;
+  if (options.canDeleteScript !== false) {
+    try {
+      const delRes = await options.fetchImpl(options.uploadUrl, {
+        method: 'DELETE',
+        headers: { authorization: `Bearer ${options.token}` },
+      });
+      await delRes.body?.cancel().catch(() => undefined);
+      deleted = delRes.ok || delRes.status === 404;
+    } catch {
+      deleted = false;
+    }
+  }
+  if (!deleted) {
+    const marker = new TextEncoder().encode(
+      JSON.stringify({
+        namespace: options.namespace,
+        scriptName: options.scriptName,
+        merchantId: options.merchantId,
+        buildDigest: options.buildDigest,
+        requiresJanitorReconciliation: true,
+        recordedAt: new Date().toISOString(),
+      })
+    );
+    await options
+      .uploadReleaseAsset(
+        `reconciliation/unactivated/${options.namespace}/${options.scriptName}.json`,
+        marker,
+        'application/json; charset=utf-8'
+      )
+      .catch(() => undefined);
+  }
+}

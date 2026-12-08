@@ -26,6 +26,12 @@ async function bundlePreviewHarness(port: number): Promise<string> {
         export default {
           async fetch(request, env, ctx) {
             const u = new URL(request.url);
+            if (u.pathname === '/__delete_preview_catalog') {
+              await env.RELEASE_ASSETS.delete(
+                'releases/${MERCHANT_A}/previews/${DIGEST}/catalog.json'
+              );
+              return new Response('deleted', { status: 200 });
+            }
             if (u.pathname === '/__seed_preview_catalog') {
               const slugOverride = u.searchParams.get('slug') || 'unpublished-orbit';
               await env.RELEASE_ASSETS.put(
@@ -196,6 +202,17 @@ describe('baci-storefront-outbound unpublished preview catalog & cache isolation
         'https://catalog.baci.internal/v1/search?q=unpublished'
       );
       expect(outageProdRes.status).toBe(502);
+
+      // Missing R2 preview catalog snapshot fails closed (502) in preview mode instead of falling back to live Supabase RPCs
+      simulateSupabase500 = false;
+      await mf.dispatchFetch(
+        'https://catalog.baci.internal/__delete_preview_catalog'
+      );
+      const missingSnapPreviewRes = await mf.dispatchFetch(
+        'https://catalog.baci.internal/v1/search?q=unpublished',
+        { headers: { 'x-test-preview': '1' } }
+      );
+      expect(missingSnapPreviewRes.status).toBe(502);
     } finally {
       if (mf) await mf.dispose();
       await new Promise<void>((resolve) =>

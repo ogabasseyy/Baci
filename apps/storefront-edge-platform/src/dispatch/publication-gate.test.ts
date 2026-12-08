@@ -293,16 +293,8 @@ describe('verifyProductionEdgeServingState', () => {
       };
       vi.setSystemTime(new Date('2026-12-07T12:01:00.000Z'));
       fetchSpy
-        .mockResolvedValueOnce(
-          Response.json([
-            { merchant_slug: 'orbit-gadgets', is_published: true },
-          ])
-        )
-        .mockResolvedValueOnce(
-          Response.json([
-            { merchant_slug: 'orbit-gadgets', is_published: false },
-          ])
-        )
+        .mockResolvedValueOnce(Response.json([{ is_published: true }]))
+        .mockResolvedValueOnce(Response.json([{ is_published: false }]))
         .mockResolvedValueOnce(Response.json([]));
       expect(
         await verifyProductionEdgeServingState({

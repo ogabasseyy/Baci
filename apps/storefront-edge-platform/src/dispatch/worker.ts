@@ -68,7 +68,6 @@ export default {
       );
       if (sw) return sw;
     }
-
     let tenant: TenantEdgeDescriptor | null;
     try {
       tenant = await resolveTenantDescriptor(env, hostParsed);
@@ -83,14 +82,12 @@ export default {
       return terminalResponse(502, isPreview);
     }
     if (!tenant) return terminalResponse(404, isPreview);
-
     const customDomainSw = maybeServeEarlySwTombstone(
       url.pathname,
       request.method,
       isPreview
     );
     if (customDomainSw) return customDomainSw;
-
     let serving: Awaited<ReturnType<typeof verifyProductionEdgeServingState>>;
     try {
       serving = await verifyProductionEdgeServingState({
@@ -157,23 +154,30 @@ export default {
       });
 
     if (serving.state === 'disabled') {
-      if (hostParsed.hostKind === 'custom-domain') {
-        if (decision.action === 'redirect-platform') {
-          return buildPlatformRedirectResponse(
-            `https://${effectiveTenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${decision.targetPath}${url.search}`,
-            effectiveTenant.edgeSwitchedAtMs
-          );
-        }
-        if (decision.action === 'terminal' && decision.status === 405) {
-          return terminalResponse(405, false, decision.allow);
-        }
+      if (decision.action === 'redirect-platform') {
+        return buildPlatformRedirectResponse(
+          `https://${effectiveTenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${decision.targetPath}${url.search}`,
+          effectiveTenant.edgeSwitchedAtMs
+        );
+      }
+      if (
+        decision.action === 'terminal' &&
+        (decision.status === 405 || pathSegments[0]?.toLowerCase() === 'api')
+      ) {
+        return terminalResponse(decision.status, isPreview, decision.allow);
+      }
+      if (
+        hostParsed.hostKind === 'custom-domain' ||
+        decision.action === 'proxy-origin' ||
+        decision.row === 3
+      ) {
         return proxyPlatformOriginRequest(
           request,
           canonicalUrl,
           effectiveTenant,
           env,
           cspHeader,
-          false,
+          isPreview,
           forwardedCredentials
         );
       }
@@ -194,7 +198,6 @@ export default {
 
     if (decision.action === 'sw-tombstone')
       return terminalResponse(404, isPreview);
-
     if (decision.action === 'r2-asset') {
       try {
         return await serveR2StaticAsset(
@@ -216,14 +219,12 @@ export default {
         return terminalResponse(502, isPreview);
       }
     }
-
     if (decision.action === 'redirect-platform') {
       return buildPlatformRedirectResponse(
         `https://${tenant.merchantSlug}.${env.BACI_PLATFORM_ROOT_DOMAIN}${decision.targetPath}${url.search}`,
         tenant.edgeSwitchedAtMs
       );
     }
-
     if (
       decision.action === 'proxy-origin' ||
       (overrideToOrigin && decision.action === 'user-worker')
@@ -239,10 +240,8 @@ export default {
       );
     }
 
-    if (decision.action === 'terminal') {
+    if (decision.action === 'terminal')
       return terminalResponse(decision.status, isPreview, decision.allow);
-    }
-
     const workerBody = isBodylessMethod(request.method)
       ? ({ ok: true, bytes: null } as const)
       : await readBoundedRequestBody(request, MAX_DISPATCH_BODY_BYTES);

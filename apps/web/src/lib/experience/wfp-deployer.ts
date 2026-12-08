@@ -7,6 +7,7 @@ import {
 } from './verify-worker-release';
 import {
   buildZeroBindingWfpMetadata,
+  reconcileUnactivatedWfpScript,
   stageWfpReleaseAssetsToR2,
   validateDeclaredReleaseAssets,
 } from './wfp-release-assets';
@@ -49,6 +50,7 @@ export interface WfpDeployRequest {
   }>;
   afterUploadBeforeAudit?: (result: WfpDeployResult) => Promise<void>;
   rollbackAfterAuditFailure?: (result: WfpDeployResult) => Promise<void>;
+  canDeleteUploadedScriptOnRollback?: (result: WfpDeployResult) => boolean;
 }
 
 export interface WfpDeployResult {
@@ -139,7 +141,6 @@ export async function deployStorefrontWorkerToWfp(
     input.merchantId,
     verified.buildDigest
   );
-
   const auditAction =
     input.action === 'rollback'
       ? 'storefront_worker_rollback'
@@ -183,9 +184,6 @@ export async function deployStorefrontWorkerToWfp(
     const res = await writeAudit('failure', message, extraChanges);
     throw new Error(res.error ? combinedCode : primaryCode);
   };
-
-  // Upload content-addressed R2 release assets BEFORE the WfP namespace PUT so an asset write
-  // failure never leaves a reachable script without its JS/CSS/declared assets in R2.
   try {
     await stageWfpReleaseAssetsToR2({
       merchantId: input.merchantId,
@@ -201,7 +199,6 @@ export async function deployStorefrontWorkerToWfp(
       'WFP_ASSET_UPLOAD_AND_AUDIT_FAILED'
     );
   }
-
   const form = new FormData();
   form.append(
     'metadata',
@@ -253,7 +250,6 @@ export async function deployStorefrontWorkerToWfp(
       'WFP_UPLOAD_ENVELOPE_AND_AUDIT_FAILED'
     );
   }
-
   const deployResult: WfpDeployResult = {
     namespace,
     scriptName,
@@ -261,16 +257,25 @@ export async function deployStorefrontWorkerToWfp(
     environment: input.environment,
   };
 
+  const cleanupUnactivatedUpload = async (res: WfpDeployResult) => {
+    await input.rollbackAfterAuditFailure?.(res).catch(() => undefined);
+    await reconcileUnactivatedWfpScript({
+      uploadUrl,
+      token,
+      fetchImpl: fetchFn,
+      namespace,
+      scriptName,
+      merchantId: input.merchantId,
+      buildDigest: verified.buildDigest,
+      canDeleteScript: input.canDeleteUploadedScriptOnRollback?.(res) ?? false,
+      uploadReleaseAsset: input.uploadReleaseAsset,
+    });
+  };
   if (input.afterUploadBeforeAudit) {
     try {
       await input.afterUploadBeforeAudit(deployResult);
     } catch {
-      await input
-        .rollbackAfterAuditFailure?.(deployResult)
-        .catch(() => undefined);
-      // Content-addressed script names (`sf_<merchant>_<digest>`) may already be
-      // referenced by an active R2 descriptor during idempotent retries; restore prior
-      // R2 descriptors and record `unactivatedScriptName` for janitor reconciliation.
+      await cleanupUnactivatedUpload(deployResult);
       return failWithAudit(
         'R2 routing descriptor activation failed after Cloudflare WfP upload',
         'WFP_ROUTING_WRITE_FAILED',
@@ -282,17 +287,11 @@ export async function deployStorefrontWorkerToWfp(
       );
     }
   }
-
   let auditInsert = await writeAudit('success');
+  if (auditInsert.error) auditInsert = await writeAudit('success');
   if (auditInsert.error) {
-    auditInsert = await writeAudit('success');
-  }
-  if (auditInsert.error) {
-    await input
-      .rollbackAfterAuditFailure?.(deployResult)
-      .catch(() => undefined);
+    await cleanupUnactivatedUpload(deployResult);
     throw new Error('WFP_AUDIT_LOG_WRITE_FAILED');
   }
-
   return deployResult;
 }

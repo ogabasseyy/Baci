@@ -41,7 +41,6 @@ export interface WfpProductionPromotionResult extends WfpDeployResult {
   isolatedOrigin: string;
   routingKeys: string[];
 }
-
 export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
   const previewDomain = deps.previewDomain ?? 'baci-preview.com';
   const isolatedStoreDomain = deps.isolatedStoreDomain ?? 'mybaci.store';
@@ -70,7 +69,6 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
       throw new Error('WFP_RELEASE_UNSIGNED_CSP_ALLOWLIST');
     return { claimedRoutes, identity, cspAllowlist: identity.cspAllowlist };
   };
-
   return {
     async deployPreviewBuild(input: {
       actorUserId: string;
@@ -133,6 +131,7 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
           await restoreOrDelete(routingKey, priorPreviewBytes);
           await restoreOrDelete(grantKey, priorGrantBytes);
         },
+        canDeleteUploadedScriptOnRollback: () => priorPreviewBytes === null,
         afterUploadBeforeAudit: async (res) => {
           await stageWfpPreviewCatalogSnapshot({
             merchantId: input.merchantId,
@@ -242,6 +241,8 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         supabase: input.supabase,
         declaredAssets: input.declaredAssets,
         rollbackAfterAuditFailure: rollbackPromotion,
+        canDeleteUploadedScriptOnRollback: (res) =>
+          ctx.previousBuildDigest !== res.buildDigest,
         afterUploadBeforeAudit: async (res) => {
           const placed = await activatePromotedRoutingDescriptors({
             slugKey,

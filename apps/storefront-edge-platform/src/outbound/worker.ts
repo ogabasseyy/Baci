@@ -111,16 +111,16 @@ export default {
           isSearch,
           normalizedParams,
         });
-        if (stagedPreview) {
-          const cleanPreview = sanitizePublicCatalogEnvelope(
-            stagedPreview,
-            envelopeKind,
-            sanitizeOpts
-          );
-          return jsonResponse(method, cleanPreview, 200, {
-            'x-baci-edge-cache': 'PREVIEW-R2',
-          });
-        }
+        if (!stagedPreview)
+          throw new Error('PREVIEW_CATALOG_SNAPSHOT_UNAVAILABLE');
+        const cleanPreview = sanitizePublicCatalogEnvelope(
+          stagedPreview,
+          envelopeKind,
+          sanitizeOpts
+        );
+        return jsonResponse(method, cleanPreview, 200, {
+          'x-baci-edge-cache': 'PREVIEW-R2',
+        });
       }
 
       const rpc = (fn: string, args: Record<string, unknown>) =>
@@ -142,8 +142,6 @@ export default {
           ? genRaw.availabilityGeneration
           : 1;
       if (structureGen <= 0 || liveAvailGen <= 0) {
-        if (isPreviewMode)
-          throw new Error('PREVIEW_CATALOG_SNAPSHOT_UNAVAILABLE');
         return jsonResponse(
           method,
           emptyUnpublishedCatalog(trustedMerchantId, isSearch),

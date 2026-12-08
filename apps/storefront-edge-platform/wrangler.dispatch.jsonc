@@ -3,11 +3,10 @@
   "main": "src/dispatch/worker.ts",
   "compatibility_date": "2026-07-29",
   "workers_dev": false,
-  // Per Cloudflare Workers for Platforms hostname-routing docs, "*/*" on the dedicated SaaS fallback zone (mybaci.store)
-  // routes both *.mybaci.store subdomains and Cloudflare for SaaS Custom Hostnames (DNS-only or proxied CNAMEs).
-  // Platform traffic lives on usebaci.com; the bare mybaci.store apex intentionally serves no content and fails closed (404).
+  // Scope attached zone routes strictly to isolated merchant subdomains (*.mybaci.store/*)
+  // and preview subdomains (*.baci-preview.com/*). Customer custom domains use Cloudflare
+  // for SaaS on customers.usebaci.com (usebaci.com zone) rather than a mybaci.store/* catch-all.
   "routes": [
-    { "pattern": "*/*", "zone_name": "mybaci.store" },
     { "pattern": "*.mybaci.store/*", "zone_name": "mybaci.store" },
     { "pattern": "*.baci-preview.com/*", "zone_name": "baci-preview.com" }
   ],

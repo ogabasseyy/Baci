@@ -52,7 +52,9 @@ export async function verifyProductionEdgeServingState(options: {
     typeof caches !== 'undefined' && 'default' in caches
       ? (caches as CacheStorage & { default?: Cache }).default
       : undefined;
-  const cacheScope = isPreview ? 'edge-preview-serving' : 'edge-serving';
+  const cacheScope = isPreview
+    ? `edge-preview-serving/${encodeURIComponent(tenant.buildDigest)}`
+    : 'edge-serving';
   const cacheReq = new Request(
     `https://cache.baci.internal/${cacheScope}/${encodeURIComponent(tenant.merchantId)}/${encodeURIComponent(tenant.merchantSlug)}`,
     { method: 'GET' }
@@ -87,7 +89,11 @@ export async function verifyProductionEdgeServingState(options: {
         ? '/rest/v1/rpc/resolve_storefront_preview_routing'
         : '/rest/v1/rpc/resolve_storefront_edge_routing';
       const rpcBody = isPreview
-        ? { p_merchant_id: tenant.merchantId }
+        ? {
+            p_merchant_id: tenant.merchantId,
+            p_slug: tenant.merchantSlug,
+            p_build_digest: tenant.buildDigest,
+          }
         : { p_slug: tenant.merchantSlug, p_merchant_id: tenant.merchantId };
       const rpcUrl = new URL(rpcPath, supabaseUrl);
       const res = await fetch(rpcUrl.toString(), {

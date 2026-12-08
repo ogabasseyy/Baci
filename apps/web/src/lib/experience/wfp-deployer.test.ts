@@ -285,8 +285,9 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
       }),
     });
 
-    // Retries post-activation success audit once and invokes rollbackAfterAuditFailure if both attempts fail
+    // Retries post-activation success audit once, invokes rollbackAfterAuditFailure, writes durable R2 reconciliation record on double audit failure, and DELETEs brand-new unactivated script when authorized
     const rollbackSpy = vi.fn(async () => {});
+    const reconciliationKeys: string[] = [];
     await expect(
       deployStorefrontWorkerToWfp({
         accountId: ACCOUNT_ID,
@@ -300,12 +301,42 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         supabase: failingAuditSupabase,
         fetchImpl: (async () =>
           Response.json({ success: true, result: {} })) as typeof fetch,
-        uploadReleaseAsset: async () => {},
+        uploadReleaseAsset: async (k) => {
+          reconciliationKeys.push(k);
+        },
         afterUploadBeforeAudit: async () => {},
         rollbackAfterAuditFailure: rollbackSpy,
       })
     ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
     expect(rollbackSpy).toHaveBeenCalledTimes(1);
+    expect(
+      reconciliationKeys.some((k) =>
+        k.startsWith('reconciliation/unactivated/baci-storefront-prod/')
+      )
+    ).toBe(true);
+
+    const deleteMethods: string[] = [];
+    await expect(
+      deployStorefrontWorkerToWfp({
+        accountId: ACCOUNT_ID,
+        environment: 'production',
+        actorUserId: ACTOR_ID,
+        merchantId: MERCHANT_ID,
+        merchantSlug: 'orbit-gadgets',
+        release,
+        previewToken: 'preview-ns-placeholder',
+        prodToken: 'prod-ns-placeholder',
+        supabase: failingAuditSupabase,
+        fetchImpl: (async (_u, init) => {
+          deleteMethods.push(init?.method ?? 'GET');
+          return Response.json({ success: true, result: {} });
+        }) as typeof fetch,
+        uploadReleaseAsset: async () => {},
+        rollbackAfterAuditFailure: rollbackSpy,
+        canDeleteUploadedScriptOnRollback: () => true,
+      })
+    ).rejects.toThrow('WFP_AUDIT_LOG_WRITE_FAILED');
+    expect(deleteMethods).toEqual(['PUT', 'DELETE']);
 
     // Rejects HTTP 200 Cloudflare responses with `{ success: false }` before activating R2 descriptors or logging success
     const activationAfterEnvelopeFail = vi.fn(async () => {});

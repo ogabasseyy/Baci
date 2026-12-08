@@ -1,5 +1,10 @@
+import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { provisionStorefrontEdgeResources } from './provision-edge-resources';
+
+const here = dirname(fileURLToPath(import.meta.url));
 
 const ACCOUNT_ID = '17f9bcc57406cccc35f867a0545fa5ed';
 
@@ -195,5 +200,21 @@ describe('provisionStorefrontEdgeResources', () => {
         fetchImpl: mockFetch as typeof fetch,
       })
     ).rejects.toThrow(/WFP_TRUSTED_NAMESPACE_FORBIDDEN/);
+  });
+
+  it('scopes wrangler.dispatch.jsonc routes strictly to *.mybaci.store/* and *.baci-preview.com/* without zone-wide */* catch-alls', () => {
+    const raw = readFileSync(
+      join(here, '../wrangler.dispatch.jsonc'),
+      'utf8'
+    ).replace(/^\s*\/\/.*$/gm, '');
+    const parsed = JSON.parse(raw) as {
+      workers_dev?: boolean;
+      routes?: Array<{ pattern: string; zone_name: string }>;
+    };
+    expect(parsed.workers_dev).toBe(false);
+    expect(parsed.routes).toEqual([
+      { pattern: '*.mybaci.store/*', zone_name: 'mybaci.store' },
+      { pattern: '*.baci-preview.com/*', zone_name: 'baci-preview.com' },
+    ]);
   });
 });

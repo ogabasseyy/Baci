@@ -282,14 +282,51 @@ test('storefront-edge-wfp-foundation enforces append-only storefront_worker_* au
     assert.equal(clearedIsolated.rows[0].edge_enabled, false);
     assert.equal(clearedIsolated.rows[0].edge_switched_at, null);
 
+    // resolve_storefront_preview_routing never discloses merchant_slug or unpublished merchant existence without an active broker-attested 64-hex preview buildDigest, and revokes upon storefront_worker_unpublish
+    const previewDigest = 'f'.repeat(64);
+    const unattestedProbe = await f.pool.query(
+      `SELECT * FROM public.resolve_storefront_preview_routing($1::uuid, 'draft-store', $2)`,
+      [unpubMerchantId, previewDigest]
+    );
+    assert.equal(unattestedProbe.rows.length, 0);
+    assert.equal(
+      (
+        await f.pool.query(
+          `SELECT * FROM public.resolve_storefront_preview_routing($1::uuid, 'orbit-renamed', $2)`,
+          [merchantId, previewDigest]
+        )
+      ).rows.length,
+      0
+    );
+    await f.pool.query(
+      `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, status, changes)
+       VALUES ($1, $2, 'storefront_worker_preview_deploy', 'storefront_worker', 'sf_preview_1', 'success',
+               jsonb_build_object('brokerToken', $3::text, 'buildDigest', $4::text))`,
+      [ownerId, merchantId, emergencySecret, previewDigest]
+    );
+    const wrongSlugProbe = await f.pool.query(
+      `SELECT * FROM public.resolve_storefront_preview_routing($1::uuid, 'wrong-slug', $2)`,
+      [merchantId, previewDigest]
+    );
+    assert.equal(wrongSlugProbe.rows.length, 0);
     const previewState = await f.pool.query(
-      `SELECT merchant_slug, is_published
-       FROM public.resolve_storefront_preview_routing($1::uuid)`,
-      [merchantId]
+      `SELECT * FROM public.resolve_storefront_preview_routing($1::uuid, 'orbit-renamed', $2)`,
+      [merchantId, previewDigest]
     );
     assert.equal(previewState.rows.length, 1);
-    assert.equal(previewState.rows[0].merchant_slug, 'orbit-renamed');
+    assert.deepEqual(Object.keys(previewState.rows[0]), ['is_published']);
     assert.equal(previewState.rows[0].is_published, true);
+    await f.pool.query(
+      `INSERT INTO public.audit_logs (user_id, merchant_id, action, resource_type, resource_id, status, changes)
+       VALUES ($1, $2, 'storefront_worker_unpublish', 'storefront_worker', 'sf_unpub_1', 'success',
+               jsonb_build_object('brokerToken', $3::text))`,
+      [ownerId, merchantId, emergencySecret]
+    );
+    const revokedPreview = await f.pool.query(
+      `SELECT * FROM public.resolve_storefront_preview_routing($1::uuid, 'orbit-renamed', $2)`,
+      [merchantId, previewDigest]
+    );
+    assert.equal(revokedPreview.rows.length, 0);
 
     await assert.rejects(
       () =>

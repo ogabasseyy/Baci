@@ -1,15 +1,123 @@
+import type { SupabaseClient } from '@supabase/supabase-js';
 import { getPrimaryProductImage } from '@/lib/product-image';
-import {
-  coerceStorefrontManageStock,
-  getStorefrontAgentAvailability,
-} from '@/lib/storefront-agent-availability';
 import { buildAgentProductUrl } from '@/lib/storefront-agent-urls';
 
 export const PUBLIC_MCP_PRODUCT_SELECT =
-  'id, name, slug, description, brand, category, price, compare_at_price, condition, stock, stock_quantity, manage_stock, low_stock_threshold, images, canonical_url, has_variants, available_conditions, created_at, categories:category_id(id, name, slug), product_categories:product_categories(category_id, categories(id, name, slug))';
+  'id, name, slug, description, brand, category, price, compare_at_price, condition, images, canonical_url, has_variants, available_conditions, created_at, categories:category_id(id, name, slug), product_categories:product_categories(category_id, categories(id, name, slug))';
 
 export const PUBLIC_MCP_PRODUCT_SELECT_INNER_CATEGORY =
-  'id, name, slug, description, brand, category, price, compare_at_price, condition, stock, stock_quantity, manage_stock, low_stock_threshold, images, canonical_url, has_variants, available_conditions, created_at, categories:category_id(id, name, slug), product_categories:product_categories!inner(category_id, categories(id, name, slug))';
+  'id, name, slug, description, brand, category, price, compare_at_price, condition, images, canonical_url, has_variants, available_conditions, created_at, categories:category_id(id, name, slug), product_categories:product_categories!inner(category_id, categories(id, name, slug))';
+
+const PUBLIC_MCP_CONDITION_FAMILIES: Record<string, readonly string[]> = {
+  new: ['new'],
+  used: ['used', 'uk_used'],
+  open_box: ['open_box', 'refurbished'],
+  refurbished: ['open_box', 'refurbished'],
+};
+
+export function expandPublicMcpConditionFilter(condition: string): string[] {
+  const family = PUBLIC_MCP_CONDITION_FAMILIES[condition];
+  return family ? [...family] : [condition];
+}
+
+export interface CanonicalMcpVariantProjection {
+  id: string;
+  label: string;
+  price: number;
+  in_stock: boolean;
+  sku?: string;
+  storage?: string;
+  color?: string;
+}
+
+export interface CanonicalMcpInventory {
+  inStock: boolean;
+  hasVariants: boolean;
+  variants: CanonicalMcpVariantProjection[];
+}
+
+interface RawEdgeProjectedVariant {
+  id?: unknown;
+  label?: unknown;
+  price?: unknown;
+  inStock?: unknown;
+  sku?: unknown;
+  storage?: unknown;
+  color?: unknown;
+}
+
+interface RawEdgeProjectedProductRow {
+  product_id?: unknown;
+  projected?: {
+    inStock?: unknown;
+    has_variants?: unknown;
+    variants?: unknown;
+  } | null;
+}
+
+function parseProjectedVariants(raw: unknown): CanonicalMcpVariantProjection[] {
+  if (!Array.isArray(raw)) return [];
+  const variants: CanonicalMcpVariantProjection[] = [];
+  for (const item of raw as RawEdgeProjectedVariant[]) {
+    if (
+      !item ||
+      typeof item.id !== 'string' ||
+      typeof item.label !== 'string' ||
+      typeof item.price !== 'number'
+    ) {
+      continue;
+    }
+    variants.push({
+      id: item.id,
+      label: item.label,
+      price: item.price,
+      in_stock: Boolean(item.inStock),
+      ...(typeof item.sku === 'string' && item.sku ? { sku: item.sku } : {}),
+      ...(typeof item.storage === 'string' && item.storage
+        ? { storage: item.storage }
+        : {}),
+      ...(typeof item.color === 'string' && item.color
+        ? { color: item.color }
+        : {}),
+    });
+  }
+  return variants;
+}
+
+export async function resolveCanonicalMcpInventory(
+  supabase: SupabaseClient,
+  merchantId: string,
+  productIds: string[]
+): Promise<
+  { ok: true; byProductId: Map<string, CanonicalMcpInventory> } | { ok: false }
+> {
+  const uniqueIds = Array.from(new Set(productIds));
+  if (uniqueIds.length === 0) {
+    return { ok: true, byProductId: new Map() };
+  }
+
+  const { data, error } = await supabase.rpc(
+    'project_edge_storefront_products',
+    {
+      p_merchant_id: merchantId,
+      p_product_ids: uniqueIds,
+    }
+  );
+  if (error || !Array.isArray(data)) {
+    return { ok: false };
+  }
+
+  const byProductId = new Map<string, CanonicalMcpInventory>();
+  for (const row of data as RawEdgeProjectedProductRow[]) {
+    if (typeof row?.product_id !== 'string' || !row.projected) continue;
+    byProductId.set(row.product_id, {
+      inStock: Boolean(row.projected.inStock),
+      hasVariants: Boolean(row.projected.has_variants),
+      variants: parseProjectedVariants(row.projected.variants),
+    });
+  }
+  return { ok: true, byProductId };
+}
 
 interface CategoryRef {
   id?: string | null;
@@ -101,19 +209,49 @@ export function matchesPublicMcpCategoryFilter(
   );
 }
 
+export async function resolvePublicMcpMatchingCategoryIds(
+  supabase: SupabaseClient,
+  merchantId: string,
+  categoryFilter: string
+): Promise<{ categoryIds: string[]; error: unknown | null }> {
+  const { data, error } = await supabase
+    .from('categories')
+    .select('id, name, slug')
+    .eq('merchant_id', merchantId)
+    .eq('is_active', true)
+    .limit(200);
+  if (error) return { categoryIds: [], error };
+
+  const needle = categoryFilter.trim().toLowerCase();
+  const rows = (data ?? []) as Array<{
+    id: string;
+    name?: string | null;
+    slug?: string | null;
+  }>;
+  return {
+    categoryIds: rows
+      .filter(
+        (cat) =>
+          cat.name?.toLowerCase().includes(needle) ||
+          cat.slug?.toLowerCase().includes(needle)
+      )
+      .map((cat) => cat.id),
+    error: null,
+  };
+}
+
 export function projectPublicMcpProduct(
   row: PublicMcpProductRow,
   baseUrl: string,
   currency: string,
-  includeDescription: boolean
+  includeDescription: boolean,
+  canonical: CanonicalMcpInventory
 ) {
   const primaryCategory = getPrimaryCategory(row.categories);
-  const availability = getStorefrontAgentAvailability({
-    manage_stock: coerceStorefrontManageStock(row.manage_stock),
-    stock: row.stock,
-    stock_quantity: row.stock_quantity,
-    low_stock_threshold: row.low_stock_threshold,
-  });
+  const availability = {
+    availability: canonical.inStock ? 'in_stock' : 'out_of_stock',
+    is_purchasable: canonical.inStock,
+  } as const;
 
   return {
     id: row.id,
@@ -126,7 +264,7 @@ export function projectPublicMcpProduct(
     currency,
     condition: row.condition ?? 'new',
     availability,
-    has_variants: Boolean(row.has_variants),
+    has_variants: canonical.hasVariants,
     available_conditions: row.available_conditions ?? [],
     image: getPrimaryProductImage(row.images),
     url: buildAgentProductUrl({
@@ -141,5 +279,8 @@ export function projectPublicMcpProduct(
       },
     }),
     ...(includeDescription ? { description: row.description ?? null } : {}),
+    ...(includeDescription && canonical.variants.length > 0
+      ? { variants: canonical.variants }
+      : {}),
   };
 }

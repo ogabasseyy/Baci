@@ -14,13 +14,13 @@ export const DEVELOPERS_PAGE_DESCRIPTION =
 export const DISCOVERY_ENDPOINTS = [
   {
     name: 'OpenAPI 3.1 Specification',
-    path: '/openapi.json',
+    path: 'https://<storefront-domain>/openapi.json',
     description:
-      'Machine-readable REST schema for catalog search, lookup, checkout sessions, and typed error models.',
+      'Storefront-scoped REST schema for catalog search, lookup, checkout sessions, and typed error models on enabled agentic commerce storefronts.',
   },
   {
     name: 'MCP Discovery Manifest',
-    path: '/.well-known/mcp.json',
+    path: 'https://<storefront-domain>/.well-known/mcp.json',
     description:
       'Model Context Protocol server card exposing public read-only Streamable HTTP storefront tools at /api/mcp.',
   },
@@ -34,11 +34,11 @@ export const DISCOVERY_ENDPOINTS = [
     name: 'LLM Context & Markdown Negotiation',
     path: '/llms.txt',
     description:
-      'Domain-scoped guide for AI agents. Public pages also support Accept: text/markdown with Vary: Accept.',
+      'Domain-scoped guide for AI agents (served on both usebaci.com and published storefronts). Public pages also support Accept: text/markdown with Vary: Accept.',
   },
   {
     name: 'Agent Commerce & UCP Profiles',
-    path: '/.well-known/ucp',
+    path: 'https://<storefront-domain>/.well-known/ucp',
     description:
       'Universal Commerce Protocol and ACP capability manifests scoped per published storefront host.',
   },

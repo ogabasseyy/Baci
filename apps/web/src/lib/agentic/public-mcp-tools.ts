@@ -19,6 +19,7 @@ import {
   PUBLIC_MCP_PRODUCT_SELECT,
   type PublicMcpProductRow,
   projectPublicMcpProduct,
+  resolveCanonicalMcpInventory,
 } from './public-mcp-product-projection';
 import { runPublicMcpSearchProducts } from './public-mcp-search-products';
 
@@ -53,16 +54,23 @@ async function runGetProduct(
     return { isError: true, payload: { error: 'Product not found' } };
   }
 
+  const row = data as PublicMcpProductRow;
+  const inventory = await resolveCanonicalMcpInventory(supabase, merchant.id, [
+    row.id,
+  ]);
+  if (!inventory.ok) {
+    return { isError: true, payload: { error: 'Product lookup failed' } };
+  }
+  const canonical = inventory.byProductId.get(row.id);
+  if (!canonical) {
+    return { isError: true, payload: { error: 'Product not found' } };
+  }
+
   const currency = merchant.payout_currency || 'NGN';
   return {
     payload: {
       store: merchant.business_name,
-      product: projectPublicMcpProduct(
-        data as PublicMcpProductRow,
-        baseUrl,
-        currency,
-        true
-      ),
+      product: projectPublicMcpProduct(row, baseUrl, currency, true, canonical),
     },
   };
 }

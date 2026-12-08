@@ -107,8 +107,8 @@ export function validateMcpProtocolHeader(
   const rawHeader = request.headers.get('mcp-protocol-version')?.trim();
   if (!rawHeader) {
     return {
-      ok: true,
-      protocolVersion: PUBLIC_STOREFRONT_MCP_PROTOCOL_VERSION,
+      ok: false,
+      requested: '2025-03-26 (omitted MCP-Protocol-Version header)',
     };
   }
   if (SUPPORTED_PROTOCOL_SET.has(rawHeader)) {

@@ -60,8 +60,9 @@ describe('DevelopersPage', () => {
       })
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('link', { name: /View OpenAPI Schema/i })
-    ).toHaveAttribute('href', '/openapi.json');
+      screen.getByRole('link', { name: /Read Platform llms\.txt/i })
+    ).toHaveAttribute('href', '/llms.txt');
+    expect(container.querySelector('a[href="/openapi.json"]')).toBeNull();
     expect(
       screen.getByRole('link', { name: /Submit a Storefront Template/i })
     ).toHaveAttribute('href', '/developers/submit');

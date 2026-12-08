@@ -4,11 +4,14 @@ import { searchStorefrontProducts } from '@/lib/storefront-search';
 import type { PublicMcpSearchProductsArgs } from '@/schemas/public-mcp-request';
 import {
   escapePublicMcpIlike,
+  expandPublicMcpConditionFilter,
   matchesPublicMcpCategoryFilter,
   PUBLIC_MCP_PRODUCT_SELECT,
   PUBLIC_MCP_PRODUCT_SELECT_INNER_CATEGORY,
   type PublicMcpProductRow,
   projectPublicMcpProduct,
+  resolveCanonicalMcpInventory,
+  resolvePublicMcpMatchingCategoryIds,
   sortPublicMcpBrowseRows,
 } from './public-mcp-product-projection';
 
@@ -22,9 +25,9 @@ export interface PublicMcpSearchOutcome {
 
 function applyCommonFilters<T>(query: T, args: PublicMcpSearchProductsArgs): T {
   let builder = query as {
-    eq: (col: string, val: unknown) => typeof builder;
     gte: (col: string, val: number) => typeof builder;
     ilike: (col: string, val: string) => typeof builder;
+    in: (col: string, val: string[]) => typeof builder;
     lte: (col: string, val: number) => typeof builder;
     order: (col: string, opts: { ascending: boolean }) => typeof builder;
   };
@@ -32,7 +35,10 @@ function applyCommonFilters<T>(query: T, args: PublicMcpSearchProductsArgs): T {
     builder = builder.ilike('brand', `%${escapePublicMcpIlike(args.brand)}%`);
   }
   if (args.condition) {
-    builder = builder.eq('condition', args.condition);
+    builder = builder.in(
+      'condition',
+      expandPublicMcpConditionFilter(args.condition)
+    );
   }
   if (args.min_price !== undefined) {
     builder = builder.gte('price', args.min_price);
@@ -48,40 +54,6 @@ function applyCommonFilters<T>(query: T, args: PublicMcpSearchProductsArgs): T {
     builder = builder.order('created_at', { ascending: false });
   }
   return builder as T;
-}
-
-async function resolveMatchingCategoryIds(
-  supabase: SupabaseClient,
-  merchantId: string,
-  categoryFilter: string
-): Promise<{ categoryIds: string[]; error: unknown | null }> {
-  const { data, error } = await supabase
-    .from('categories')
-    .select('id, name, slug')
-    .eq('merchant_id', merchantId)
-    .eq('is_active', true)
-    .limit(200);
-
-  if (error) {
-    return { categoryIds: [], error };
-  }
-
-  const needle = categoryFilter.trim().toLowerCase();
-  const categoryIds = (
-    (data ?? []) as Array<{
-      id: string;
-      name?: string | null;
-      slug?: string | null;
-    }>
-  )
-    .filter(
-      (cat) =>
-        cat.name?.toLowerCase().includes(needle) ||
-        cat.slug?.toLowerCase().includes(needle)
-    )
-    .map((cat) => cat.id);
-
-  return { categoryIds, error: null };
 }
 
 interface SearchQueryRowsResult {
@@ -205,11 +177,12 @@ async function browseWithoutQuery(
       : { error: false, rows: (data ?? []) as PublicMcpProductRow[] };
   }
 
-  const { categoryIds, error: catError } = await resolveMatchingCategoryIds(
-    supabase,
-    merchantId,
-    args.category
-  );
+  const { categoryIds, error: catError } =
+    await resolvePublicMcpMatchingCategoryIds(
+      supabase,
+      merchantId,
+      args.category
+    );
   if (catError) return { error: true, rows: [] };
 
   const deduped = new Map<string, PublicMcpProductRow>();
@@ -281,19 +254,29 @@ export async function runPublicMcpSearchProducts(
     return { isError: true, payload: { error: 'Product search failed' } };
   }
 
+  const inventory = await resolveCanonicalMcpInventory(
+    supabase,
+    merchant.id,
+    result.rows.map((row) => row.id)
+  );
+  if (!inventory.ok) {
+    return { isError: true, payload: { error: 'Product search failed' } };
+  }
+
+  const products = result.rows.flatMap((row) => {
+    const canonical = inventory.byProductId.get(row.id);
+    if (!canonical) return [];
+    return [projectPublicMcpProduct(row, baseUrl, currency, false, canonical)];
+  });
+
   return {
     payload: {
       store: merchant.business_name,
       currency,
-      count: result.rows.length,
-      products: result.rows.map((row) =>
-        projectPublicMcpProduct(row, baseUrl, currency, false)
-      ),
+      count: products.length,
+      products,
       ...(result.truncated
-        ? {
-            truncated: true,
-            scanned_candidates: result.scannedCandidates,
-          }
+        ? { truncated: true, scanned_candidates: result.scannedCandidates }
         : {}),
     },
   };

@@ -150,6 +150,19 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     );
     expect(badAcceptRes.status).toBe(406);
 
+    const missingHeaderRes = await POST(
+      createMcpRequest('ogabassey.com', {
+        jsonrpc: '2.0',
+        id: 2,
+        method: 'tools/list',
+      })
+    );
+    expect(missingHeaderRes.status).toBe(400);
+    expect((await missingHeaderRes.json()).error).toMatchObject({
+      code: -32600,
+      message: expect.stringContaining('2025-06-18'),
+    });
+
     const unsupportedHeaderRes = await POST(
       createMcpRequest(
         'ogabassey.com',
@@ -188,11 +201,15 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
 
   it('handles ping and tools/list with read-only public catalog tools', async () => {
     const pingRes = await POST(
-      createMcpRequest('ogabassey.com', {
-        jsonrpc: '2.0',
-        id: 'p-1',
-        method: 'ping',
-      })
+      createMcpRequest(
+        'ogabassey.com',
+        {
+          jsonrpc: '2.0',
+          id: 'p-1',
+          method: 'ping',
+        },
+        { 'mcp-protocol-version': '2025-06-18' }
+      )
     );
     expect(await pingRes.json()).toEqual({
       jsonrpc: '2.0',
@@ -201,11 +218,15 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     });
 
     const listRes = await POST(
-      createMcpRequest('ogabassey.com', {
-        jsonrpc: '2.0',
-        id: 2,
-        method: 'tools/list',
-      })
+      createMcpRequest(
+        'ogabassey.com',
+        {
+          jsonrpc: '2.0',
+          id: 2,
+          method: 'tools/list',
+        },
+        { 'mcp-protocol-version': '2025-06-18' }
+      )
     );
     const listBody = await listRes.json();
 
@@ -289,11 +310,15 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     expect((await invalidReq.json()).error.code).toBe(-32600);
 
     const idLessCall = await POST(
-      createMcpRequest('ogabassey.com', {
-        jsonrpc: '2.0',
-        method: 'tools/call',
-        params: { name: 'get_store_info' },
-      })
+      createMcpRequest(
+        'ogabassey.com',
+        {
+          jsonrpc: '2.0',
+          method: 'tools/call',
+          params: { name: 'get_store_info' },
+        },
+        { 'mcp-protocol-version': '2025-06-18' }
+      )
     );
     expect(idLessCall.status).toBe(400);
     expect((await idLessCall.json()).error.code).toBe(-32600);
@@ -321,34 +346,46 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     expect((await malformedInit.json()).error.code).toBe(-32602);
 
     const methodNotFound = await POST(
-      createMcpRequest('ogabassey.com', {
-        jsonrpc: '2.0',
-        id: 4,
-        method: 'resources/list',
-      })
+      createMcpRequest(
+        'ogabassey.com',
+        {
+          jsonrpc: '2.0',
+          id: 4,
+          method: 'resources/list',
+        },
+        { 'mcp-protocol-version': '2025-06-18' }
+      )
     );
     expect(methodNotFound.status).toBe(200);
     expect((await methodNotFound.json()).error.code).toBe(-32601);
 
     const invalidTool = await POST(
-      createMcpRequest('ogabassey.com', {
-        jsonrpc: '2.0',
-        id: 5,
-        method: 'tools/call',
-        params: { name: 'delete_database' },
-      })
+      createMcpRequest(
+        'ogabassey.com',
+        {
+          jsonrpc: '2.0',
+          id: 5,
+          method: 'tools/call',
+          params: { name: 'delete_database' },
+        },
+        { 'mcp-protocol-version': '2025-06-18' }
+      )
     );
     expect(invalidTool.status).toBe(200);
     expect((await invalidTool.json()).error.code).toBe(-32602);
 
     mockExecuteTool.mockRejectedValueOnce(new Error('unexpected failure'));
     const internalErr = await POST(
-      createMcpRequest('ogabassey.com', {
-        jsonrpc: '2.0',
-        id: 6,
-        method: 'tools/call',
-        params: { name: 'get_store_info' },
-      })
+      createMcpRequest(
+        'ogabassey.com',
+        {
+          jsonrpc: '2.0',
+          id: 6,
+          method: 'tools/call',
+          params: { name: 'get_store_info' },
+        },
+        { 'mcp-protocol-version': '2025-06-18' }
+      )
     );
     expect(internalErr.status).toBe(500);
     expect((await internalErr.json()).error).toEqual({

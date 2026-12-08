@@ -34,8 +34,18 @@ function createMockSupabase(options: {
   singleProduct?: unknown | null;
   categoriesData?: unknown[];
   productCategoriesData?: unknown[];
+  canonicalInventory?: (ids: string[]) => Array<{
+    product_id: string;
+    projected: {
+      inStock: boolean;
+      has_variants?: boolean;
+      variants?: Record<string, unknown>[];
+    };
+  }>;
+  rpcError?: { message: string } | null;
   error?: { message: string } | null;
 }) {
+  const inCalls: [string, string[]][] = [];
   const from = vi.fn((table: string) => {
     let lastInCol: string | null = null;
     let lastInIds: string[] | null = null;
@@ -46,6 +56,7 @@ function createMockSupabase(options: {
       gte: vi.fn().mockReturnThis(),
       lte: vi.fn().mockReturnThis(),
       in: vi.fn((col: string, vals: string[]) => {
+        inCalls.push([col, vals]);
         lastInCol = col;
         lastInIds = vals;
         return chain;
@@ -86,7 +97,37 @@ function createMockSupabase(options: {
     return chain;
   });
 
-  return { from } as unknown as SupabaseClient;
+  const rpc = vi.fn(
+    async (
+      fn: string,
+      params: { p_merchant_id: string; p_product_ids: string[] }
+    ) => {
+      if (fn !== 'project_edge_storefront_products') {
+        return { data: [], error: null };
+      }
+      if (options.rpcError) {
+        return { data: null, error: options.rpcError };
+      }
+      if (options.canonicalInventory) {
+        return {
+          data: options.canonicalInventory(params.p_product_ids),
+          error: null,
+        };
+      }
+      return {
+        data: params.p_product_ids.map((id) => ({
+          product_id: id,
+          projected: { inStock: true, has_variants: false, variants: [] },
+        })),
+        error: null,
+      };
+    }
+  );
+
+  return Object.assign({ from, rpc } as unknown as SupabaseClient, {
+    inCalls,
+    rpcMock: rpc,
+  });
 }
 
 describe('executePublicStorefrontMcpTool', () => {
@@ -452,5 +493,174 @@ describe('executePublicStorefrontMcpTool', () => {
     expect(serialized).toContain('+2348012345678');
     expect(serialized).not.toContain('private-owner@acme.example');
     expect(serialized).not.toContain('+2348000000000');
+  });
+
+  it('uses canonical project_edge_storefront_products inventory for variant and serialized products and fails closed on RPC error', async () => {
+    const variantSupabase = createMockSupabase({
+      singleProduct: {
+        id: 'prod-variant',
+        name: 'iPhone 16 Pro',
+        slug: 'iphone-16-pro',
+        description: 'Flagship phone',
+        brand: 'Apple',
+        category: 'Smartphones',
+        price: 1_500_000,
+        condition: 'new',
+        stock: 0,
+        stock_quantity: 0,
+        manage_stock: true,
+        has_variants: true,
+        categories: { name: 'Smartphones', slug: 'smartphones' },
+      },
+      canonicalInventory: () => [
+        {
+          product_id: 'prod-variant',
+          projected: {
+            inStock: true,
+            has_variants: true,
+            variants: [
+              {
+                id: 'var-256',
+                label: '256GB / Black',
+                price: 1_500_000,
+                inStock: true,
+                storage: '256GB',
+                color: 'Black',
+              },
+            ],
+          },
+        },
+      ],
+    });
+
+    const variantOutcome = await executePublicStorefrontMcpTool({
+      args: { slug: 'iphone-16-pro' },
+      baseUrl: 'https://acme.example',
+      merchant: sampleMerchant,
+      supabase: variantSupabase,
+      toolName: 'get_product',
+    });
+    expect(variantSupabase.rpcMock).toHaveBeenCalledWith(
+      'project_edge_storefront_products',
+      {
+        p_merchant_id: sampleMerchant.id,
+        p_product_ids: ['prod-variant'],
+      }
+    );
+    expect(variantOutcome.ok).toBe(true);
+    if (variantOutcome.ok) {
+      expect(variantOutcome.result.payload).toMatchObject({
+        product: {
+          id: 'prod-variant',
+          has_variants: true,
+          availability: {
+            availability: 'in_stock',
+            is_purchasable: true,
+          },
+          variants: [
+            expect.objectContaining({
+              id: 'var-256',
+              label: '256GB / Black',
+              in_stock: true,
+            }),
+          ],
+        },
+      });
+    }
+
+    const soldOutSerializedSupabase = createMockSupabase({
+      productsData: [
+        {
+          id: 'prod-serialized',
+          name: 'Serialized MacBook',
+          slug: 'serialized-macbook',
+          price: 2_000_000,
+          stock: 5,
+          stock_quantity: 5,
+          manage_stock: true,
+          categories: { name: 'Laptops', slug: 'laptops' },
+        },
+      ],
+      canonicalInventory: () => [
+        {
+          product_id: 'prod-serialized',
+          projected: { inStock: false, has_variants: false, variants: [] },
+        },
+      ],
+    });
+    const serializedOutcome = await executePublicStorefrontMcpTool({
+      args: { limit: 5 },
+      baseUrl: 'https://acme.example',
+      merchant: sampleMerchant,
+      supabase: soldOutSerializedSupabase,
+      toolName: 'search_products',
+    });
+    expect(serializedOutcome.ok).toBe(true);
+    if (serializedOutcome.ok) {
+      expect(serializedOutcome.result.payload).toMatchObject({
+        count: 1,
+        products: [
+          expect.objectContaining({
+            id: 'prod-serialized',
+            availability: {
+              availability: 'out_of_stock',
+              is_purchasable: false,
+            },
+          }),
+        ],
+      });
+    }
+
+    const failedRpcSupabase = createMockSupabase({
+      singleProduct: {
+        id: 'prod-err',
+        name: 'Failed Product',
+        slug: 'failed-product',
+        price: 100_000,
+      },
+      rpcError: { message: 'rpc failed' },
+    });
+    const failedOutcome = await executePublicStorefrontMcpTool({
+      args: { slug: 'failed-product' },
+      baseUrl: 'https://acme.example',
+      merchant: sampleMerchant,
+      supabase: failedRpcSupabase,
+      toolName: 'get_product',
+    });
+    expect(failedOutcome).toEqual({
+      ok: true,
+      result: {
+        isError: true,
+        payload: { error: 'Product lookup failed' },
+      },
+    });
+  });
+
+  it('expands condition families (used/uk_used and open_box/refurbished) on keyword-less browse', async () => {
+    const usedSupabase = createMockSupabase({ productsData: [] });
+    await executePublicStorefrontMcpTool({
+      args: { condition: 'used', limit: 5 },
+      baseUrl: 'https://acme.example',
+      merchant: sampleMerchant,
+      supabase: usedSupabase,
+      toolName: 'search_products',
+    });
+    expect(usedSupabase.inCalls).toContainEqual([
+      'condition',
+      ['used', 'uk_used'],
+    ]);
+
+    const openBoxSupabase = createMockSupabase({ productsData: [] });
+    await executePublicStorefrontMcpTool({
+      args: { condition: 'open_box', limit: 5 },
+      baseUrl: 'https://acme.example',
+      merchant: sampleMerchant,
+      supabase: openBoxSupabase,
+      toolName: 'search_products',
+    });
+    expect(openBoxSupabase.inCalls).toContainEqual([
+      'condition',
+      ['open_box', 'refurbished'],
+    ]);
   });
 });

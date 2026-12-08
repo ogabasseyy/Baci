@@ -51,6 +51,7 @@ export function useQuizResultsLeaderboard({
   const [leaderboardError, setLeaderboardError] = useState(false);
   const [participantCount, setParticipantCount] = useState<number | null>(null);
   const [liveBoardHidden, setLiveBoardHidden] = useState(false);
+  const [isSelfSyncing, setIsSelfSyncing] = useState(false);
   const currentUserIdRef = useRef(getCurrentUserId);
   useLayoutEffect(() => {
     currentUserIdRef.current = getCurrentUserId;
@@ -69,12 +70,14 @@ export function useQuizResultsLeaderboard({
       previousEventKey.current = eventKey;
       setLeaderboard(null);
       setParticipantCount(null);
+      setIsSelfSyncing(false);
       hasLeaderboard.current = false;
       boardStatus.current = null;
     }
     if (lifecycle === 'final' && boardStatus.current === 'live') {
       setLeaderboard(null);
       setParticipantCount(null);
+      setIsSelfSyncing(false);
       hasLeaderboard.current = false;
       boardStatus.current = null;
     }
@@ -83,6 +86,7 @@ export function useQuizResultsLeaderboard({
     if (!enabled || !eventId || !expectedUserId) {
       setLeaderboard(null);
       setParticipantCount(null);
+      setIsSelfSyncing(false);
       hasLeaderboard.current = false;
       boardStatus.current = null;
       return;
@@ -157,6 +161,7 @@ export function useQuizResultsLeaderboard({
           hasLeaderboard.current = true;
           setLeaderboardError(false);
           if (result.status !== 'live') {
+            setIsSelfSyncing(false);
             retryDelayMs = null;
           } else if (
             awaitingSelfEntry &&
@@ -164,8 +169,10 @@ export function useQuizResultsLeaderboard({
             selfSyncPolls < MAX_SELF_SYNC_FAST_POLLS
           ) {
             selfSyncPolls += 1;
+            setIsSelfSyncing(true);
             const fastBaseMs =
-              (result.participantCount ?? 0) <= SELF_SYNC_INSTANT_PLAYER_CAP
+              typeof result.participantCount === 'number' &&
+              result.participantCount <= SELF_SYNC_INSTANT_PLAYER_CAP
                 ? SELF_SYNC_INSTANT_INTERVAL_MS
                 : SELF_SYNC_SCALED_INTERVAL_MS;
             retryDelayMs = backoffDelay({
@@ -173,6 +180,8 @@ export function useQuizResultsLeaderboard({
               failures: 0,
               capMs: FAILURE_BACKOFF_CAP_MS,
             });
+          } else {
+            setIsSelfSyncing(false);
           }
           return;
         }
@@ -242,6 +251,7 @@ export function useQuizResultsLeaderboard({
   const showBoard =
     visible && !(lifecycle === 'final' && leaderboard?.status === 'live');
   return {
+    isSelfSyncing: showBoard && isSelfSyncing,
     leaderboard: showBoard ? leaderboard : null,
     leaderboardError: visible && leaderboardError,
     liveBoardHidden: visible && liveBoardHidden,

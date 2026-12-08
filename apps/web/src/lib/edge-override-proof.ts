@@ -4,8 +4,6 @@ export const EDGE_DRAFT_COOKIE_NAME = 'baci-edge-draft';
 export const EDGE_AUTH_COOKIE_NAME = 'baci-edge-auth';
 export const CANONICAL_DRAFT_PROOF_MATERIAL = 'baci-draft-mode-enabled:v1';
 export const DEFAULT_EDGE_OVERRIDE_TTL_SECONDS = 3_600;
-const CLOCK_SKEW_TOLERANCE_SECONDS = 30;
-const BEARER_TOKEN_RE = /^Bearer\s+([A-Za-z0-9_.-]+)$/i;
 const CART_PROOF_BEARER_RE =
   /^Bearer\s+(cp1\.[A-Za-z0-9_-]{2,}\.[A-Za-z0-9_-]{2,})$/i;
 
@@ -20,61 +18,20 @@ function isSupabaseAuthCookieName(cookieName: string): boolean {
   );
 }
 
-function isNonExpiredSyntacticJwt(token: string): boolean {
-  const parts = token.split('.');
-  if (parts.length !== 3) return false;
-  const [rawHeader, rawPayload, rawSig] = parts;
-  if (
-    !rawHeader ||
-    !rawPayload ||
-    !rawSig ||
-    rawSig.length < 8 ||
-    !/^[A-Za-z0-9_-]+$/.test(rawSig) ||
-    !/^[A-Za-z0-9_-]+$/.test(rawHeader) ||
-    !/^[A-Za-z0-9_-]+$/.test(rawPayload)
-  ) {
-    return false;
-  }
-  try {
-    const header = JSON.parse(
-      Buffer.from(rawHeader, 'base64url').toString('utf8')
-    ) as { alg?: unknown };
-    const payload = JSON.parse(
-      Buffer.from(rawPayload, 'base64url').toString('utf8')
-    ) as { sub?: unknown; exp?: unknown };
-    if (
-      !header ||
-      typeof header !== 'object' ||
-      typeof header.alg !== 'string' ||
-      !header.alg.trim() ||
-      header.alg.toLowerCase() === 'none'
-    ) {
-      return false;
-    }
-    if (
-      !payload ||
-      typeof payload !== 'object' ||
-      typeof payload.sub !== 'string' ||
-      !payload.sub.trim()
-    ) {
-      return false;
-    }
-    if (payload.exp !== undefined) {
-      if (typeof payload.exp !== 'number' || !Number.isFinite(payload.exp)) {
-        return false;
-      }
-      const nowSec = Math.floor(Date.now() / 1000);
-      if (payload.exp + CLOCK_SKEW_TOLERANCE_SECONDS <= nowSec) return false;
-    }
-    return true;
-  } catch {
-    return false;
-  }
-}
-
+/**
+ * Extracts ONLY Supabase auth cookies authenticated on the origin session.
+ * Never binds signature-unverified `Authorization` or `x-supabase-auth-token`
+ * headers, and refuses to mint cookie proof material when a non-`cp1.`
+ * `Authorization` header was supplied (preventing forged-Bearer binding or
+ * mobile Bearer requests from attesting unverified cookies).
+ */
 export function extractCanonicalEdgeAuthMaterial(
   headers: Headers
 ): string | null {
+  const rawAuth = headers.get('authorization')?.trim() ?? '';
+  if (rawAuth && !CART_PROOF_BEARER_RE.test(rawAuth)) {
+    return null;
+  }
   const rawCookie = headers.get('cookie');
   const authPairs: string[] = [];
   if (rawCookie && rawCookie.length <= 8_192) {
@@ -90,35 +47,7 @@ export function extractCanonicalEdgeAuthMaterial(
       }
     }
   }
-  const rawAuth = headers.get('authorization');
-  let bearerHeader: string | null = null;
-  if (
-    rawAuth &&
-    rawAuth.length <= 8_192 &&
-    !/[\r\n\0]/.test(rawAuth) &&
-    !CART_PROOF_BEARER_RE.test(rawAuth.trim())
-  ) {
-    const match = BEARER_TOKEN_RE.exec(rawAuth.trim());
-    if (match?.[1] && isNonExpiredSyntacticJwt(match[1])) {
-      bearerHeader = `Bearer ${match[1]}`;
-    }
-  }
-  const rawSupa = headers.get('x-supabase-auth-token');
-  let supaHeader: string | null = null;
-  if (
-    rawSupa &&
-    rawSupa.length <= 8_192 &&
-    !/[\r\n\0]/.test(rawSupa) &&
-    isNonExpiredSyntacticJwt(rawSupa.trim())
-  ) {
-    supaHeader = rawSupa.trim();
-  }
-  const parts = [
-    ...authPairs,
-    ...(bearerHeader ? [bearerHeader] : []),
-    ...(supaHeader ? [`x-supabase-auth-token=${supaHeader}`] : []),
-  ];
-  return parts.length > 0 ? parts.join('\n') : null;
+  return authPairs.length > 0 ? authPairs.join('\n') : null;
 }
 
 export function signOriginEdgeOverrideProofToken(options: {

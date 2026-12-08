@@ -33,7 +33,11 @@ export async function writeMerchantPreviewGrantIndex(options: {
     expectedEtag: string | null
   ) => Promise<boolean>;
   writeJsonObject?: (key: string, value: unknown) => Promise<void>;
-}): Promise<{ grantKey: string; priorGrantBytes: Uint8Array | null }> {
+}): Promise<{
+  grantKey: string;
+  priorGrantBytes: Uint8Array | null;
+  evictedDigests: string[];
+}> {
   if (
     typeof options.putR2ObjectIfMatch !== 'function' ||
     typeof options.getR2ObjectEtag !== 'function'
@@ -55,9 +59,11 @@ export async function writeMerchantPreviewGrantIndex(options: {
     if (priorGrantBytes !== null && !expectedEtag) {
       throw new Error('WFP_R2_MISSING_ETAG');
     }
-    const activeDigests = Array.from(
+    const mergedDigests = Array.from(
       new Set([targetDigest, ...parseGrantDigests(priorGrantBytes)])
-    ).slice(0, MAX_ACTIVE_PREVIEW_DIGESTS);
+    );
+    const activeDigests = mergedDigests.slice(0, MAX_ACTIVE_PREVIEW_DIGESTS);
+    const evictedDigests = mergedDigests.slice(MAX_ACTIVE_PREVIEW_DIGESTS);
     const payload = {
       merchantId: options.merchantId,
       merchantSlug: options.merchantSlug,
@@ -70,7 +76,11 @@ export async function writeMerchantPreviewGrantIndex(options: {
       expectedEtag
     );
     if (ok) {
-      return { grantKey, priorGrantBytes: firstPriorBytes ?? null };
+      return {
+        grantKey,
+        priorGrantBytes: firstPriorBytes ?? null,
+        evictedDigests,
+      };
     }
   }
   throw new Error('WFP_PREVIEW_GRANT_CONFLICT');

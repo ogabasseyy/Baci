@@ -510,5 +510,59 @@ describe('wfp-deployer (zero-binding upload & split preview/prod tokens)', () =>
         }),
       }),
     ]);
+
+    // Treats PostgreSQL 23505 unique_violation on retry as already-committed even when commit probe misses (no duplicate rows or false rollback)
+    let uniqueCalls = 0;
+    const uniqueConflictRetrySupabase = {
+      rpc: async (fn: string, args: Record<string, unknown>) => {
+        if (
+          fn === 'record_storefront_worker_audit_log' &&
+          args.p_status === 'success'
+        ) {
+          uniqueCalls += 1;
+          if (uniqueCalls === 1) {
+            return {
+              data: null,
+              error: { message: 'post-commit HTTP socket reset' },
+            };
+          }
+          return {
+            data: null,
+            error: {
+              code: '23505',
+              message:
+                'duplicate key value violates unique constraint "idx_audit_logs_storefront_worker_attempt_unique"',
+            },
+          };
+        }
+        return { data: null, error: null };
+      },
+      from: () => {
+        const tbl = {
+          select: () => tbl,
+          eq: () => tbl,
+          contains: () => ({
+            limit: async () => ({ data: [], error: null }),
+          }),
+        };
+        return tbl;
+      },
+    } as never as SupabaseClient;
+    const idempotentRes = await deployStorefrontWorkerToWfp({
+      accountId: ACCOUNT_ID,
+      environment: 'production',
+      actorUserId: ACTOR_ID,
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+      release,
+      previewToken: 'preview-ns-placeholder',
+      prodToken: 'prod-ns-placeholder',
+      supabase: uniqueConflictRetrySupabase,
+      fetchImpl: (async () =>
+        Response.json({ success: true, result: {} })) as typeof fetch,
+      uploadReleaseAsset: async () => {},
+    });
+    expect(idempotentRes.buildDigest).toBe(release.buildDigest);
+    expect(uniqueCalls).toBe(2);
   });
 });

@@ -184,24 +184,29 @@ describe('request-overrides (frozen inventory request & query parity)', () => {
     const authProof = await signEdgeOverrideProofToken({
       kind: 'auth',
       merchantId: MERCHANT_ID,
-      credentialMaterial: validJwt,
+      credentialMaterial: 'sb-proj-auth-token=verified-cookie-jwt',
       sharedSecret: SHARED_SECRET,
       expEpochSec: expSec,
     });
     const verifiedAuthCreds = await verifyOriginForwardedCredentials(
       new Headers({
         authorization: validJwt,
-        cookie: `${EDGE_AUTH_COOKIE_NAME}=${authProof}`,
+        'x-supabase-auth-token': buildSyntacticJwt(3600),
+        cookie: `sb-proj-auth-token=verified-cookie-jwt; ${EDGE_AUTH_COOKIE_NAME}=${authProof}`,
       }),
       MERCHANT_ID,
       SHARED_SECRET
     );
     expect(verifiedAuthCreds.hasAuthSession).toBe(true);
-    const substitutedJwt = `Bearer ${buildSyntacticJwt(1800)}`;
+    // Non-cp1 Authorization and x-supabase-auth-token headers are always dropped even when baci-edge-auth verifies
+    expect(verifiedAuthCreds.authorizationHeader).toBeNull();
+    expect(verifiedAuthCreds.supabaseAuthTokenHeader).toBeNull();
+    expect(verifiedAuthCreds.cookieHeader).toBe(
+      'sb-proj-auth-token=verified-cookie-jwt'
+    );
     const substitutedAuthCreds = await verifyOriginForwardedCredentials(
       new Headers({
-        authorization: substitutedJwt,
-        cookie: `${EDGE_AUTH_COOKIE_NAME}=${authProof}`,
+        cookie: `sb-proj-auth-token=substituted-cookie-jwt; ${EDGE_AUTH_COOKIE_NAME}=${authProof}`,
       }),
       MERCHANT_ID,
       SHARED_SECRET
@@ -212,7 +217,7 @@ describe('request-overrides (frozen inventory request & query parity)', () => {
         method: 'GET',
         normPath: '/',
         segments: [],
-        headers: new Headers({ authorization: validJwt }),
+        headers: new Headers(),
         isPreview: false,
         credentials: verifiedAuthCreds,
       })
@@ -268,47 +273,22 @@ describe('request-overrides (frozen inventory request & query parity)', () => {
       })
     ).toBe(false);
 
-    expect(
-      isQueryDependentOriginOverride(
-        '/products',
-        ['products'],
-        new URLSearchParams('minPrice=100&maxPrice=200')
-      )
-    ).toBe(true);
-    expect(
-      isQueryDependentOriginOverride(
-        '/products',
-        ['products'],
-        new URLSearchParams('utm_source=ig')
-      )
-    ).toBe(false);
-    expect(
-      isQueryDependentOriginOverride(
+    for (const [normPath, segs, qs, expected] of [
+      ['/products', ['products'], 'minPrice=100&maxPrice=200', true],
+      ['/products', ['products'], 'utm_source=ig', false],
+      ['/products/iphone-17', ['products', 'iphone-17'], 'variantId=v1', true],
+      [
         '/products/iphone-17',
         ['products', 'iphone-17'],
-        new URLSearchParams('variantId=v1')
-      )
-    ).toBe(true);
-    expect(
-      isQueryDependentOriginOverride(
-        '/products/iphone-17',
-        ['products', 'iphone-17'],
-        new URLSearchParams('__baci_metadata_cache_bucket=1')
-      )
-    ).toBe(false);
-    expect(
-      isQueryDependentOriginOverride(
-        '/blog/launch',
-        ['blog', 'launch'],
-        new URLSearchParams('thumbnail_id=1819')
-      )
-    ).toBe(true);
-    expect(
-      isQueryDependentOriginOverride(
-        '/blog/launch',
-        ['blog', 'launch'],
-        new URLSearchParams('_thumbnail_id=1819')
-      )
-    ).toBe(true);
+        '__baci_metadata_cache_bucket=1',
+        false,
+      ],
+      ['/blog/launch', ['blog', 'launch'], 'thumbnail_id=1819', true],
+      ['/blog/launch', ['blog', 'launch'], '_thumbnail_id=1819', true],
+    ] as const) {
+      expect(
+        isQueryDependentOriginOverride(normPath, segs, new URLSearchParams(qs))
+      ).toBe(expected);
+    }
   });
 });

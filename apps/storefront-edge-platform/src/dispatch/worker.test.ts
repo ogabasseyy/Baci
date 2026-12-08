@@ -495,7 +495,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       const authProof = await signEdgeOverrideProofToken({
         kind: 'auth',
         merchantId: MERCHANT_ID,
-        credentialMaterial: `sb-proj-auth-token=jwt-tok\n${sampleJwt}`,
+        credentialMaterial: 'sb-proj-auth-token=jwt-tok',
         sharedSecret: 's'.repeat(32),
         expEpochSec: proofExpSec,
       });
@@ -514,7 +514,7 @@ describe('baci-storefront-dispatch workerd runtime (Miniflare)', () => {
       expect(await authShopperRes.json()).toMatchObject({
         proxiedUrl: 'https://orbit-gadgets.usebaci.com/products/orbit-pro',
         cookie: 'sb-proj-auth-token=jwt-tok',
-        auth: sampleJwt,
+        auth: null,
       });
       const rscFlightRes = await mf.dispatchFetch(
         'https://orbit-gadgets.mybaci.store/products/orbit-pro',

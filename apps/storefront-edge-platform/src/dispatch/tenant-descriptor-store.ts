@@ -77,7 +77,12 @@ export async function resolveTenantDescriptor(
       `routing/slugs/${domDesc.merchantSlug}.json`
     );
     if (!slugDesc) return null;
-    if (slugDesc.merchantId !== domDesc.merchantId) return null;
+    if (
+      slugDesc.merchantId !== domDesc.merchantId ||
+      slugDesc.merchantSlug !== domDesc.merchantSlug
+    ) {
+      return null;
+    }
     const expectedSlugScript = await deriveExpectedTenantWorkerScriptName(
       slugDesc.merchantId,
       slugDesc.buildDigest

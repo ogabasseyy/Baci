@@ -25,17 +25,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+const runProxy = (
+  req: Request,
+  env: typeof BASE_ENV = BASE_ENV,
+  isPreview = false
+) =>
+  proxyPlatformOriginRequest(
+    req,
+    new URL(req.url),
+    TENANT,
+    env,
+    "default-src 'none'",
+    isPreview
+  );
+
 describe('proxyPlatformOriginRequest', () => {
   it('fails closed with 500 when EDGE_PROXY_SHARED_SECRET is short and enforces the 2 MiB origin body cap', async () => {
     const req = new Request('https://orbit.example/blog');
-    const missingSecret = await proxyPlatformOriginRequest(
-      req,
-      new URL(req.url),
-      TENANT,
-      { ...BASE_ENV, EDGE_PROXY_SHARED_SECRET: 'short' },
-      "default-src 'none'",
-      false
-    );
+    const missingSecret = await runProxy(req, {
+      ...BASE_ENV,
+      EDGE_PROXY_SHARED_SECRET: 'short',
+    });
     expect(missingSecret.status).toBe(500);
 
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
@@ -43,34 +53,15 @@ describe('proxyPlatformOriginRequest', () => {
     );
     const mediumFormReq = new Request(
       'https://orbit.example/api/forms/submit',
-      {
-        method: 'POST',
-        body: new Uint8Array(300_000),
-      }
+      { method: 'POST', body: new Uint8Array(300_000) }
     );
-    const mediumAllowed = await proxyPlatformOriginRequest(
-      mediumFormReq,
-      new URL(mediumFormReq.url),
-      TENANT,
-      BASE_ENV,
-      "default-src 'none'",
-      false
-    );
-    expect(mediumAllowed.status).toBe(200);
+    expect((await runProxy(mediumFormReq)).status).toBe(200);
 
     const bigReq = new Request('https://orbit.example/api/forms/submit', {
       method: 'POST',
       body: new Uint8Array(2 * 1024 * 1024 + 1),
     });
-    const tooLarge = await proxyPlatformOriginRequest(
-      bigReq,
-      new URL(bigReq.url),
-      TENANT,
-      BASE_ENV,
-      "default-src 'none'",
-      false
-    );
-    expect(tooLarge.status).toBe(413);
+    expect((await runProxy(bigReq)).status).toBe(413);
   });
 
   it('translates same-origin Origin/Referer for cart & CSRF APIs, preserves tenant cart Set-Cookie, and leaves cross-origin Origin untouched', async () => {
@@ -239,14 +230,7 @@ describe('proxyPlatformOriginRequest', () => {
       })
     );
     const req = new Request('https://orbit-gadgets.mybaci.store/blog/huge');
-    const res = await proxyPlatformOriginRequest(
-      req,
-      new URL(req.url),
-      TENANT,
-      BASE_ENV,
-      "default-src 'none'",
-      false
-    );
+    const res = await runProxy(req);
     expect(res.status).toBe(200);
     const expectedBootstrapHash = `'sha256-${createHash('sha256').update('self.__next_f=[]').digest('base64')}'`;
     const csp = res.headers.get('content-security-policy') ?? '';
@@ -254,8 +238,8 @@ describe('proxyPlatformOriginRequest', () => {
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
     expect((await res.text()).length).toBe(largeHtml.length);
 
-    // >8 MiB streaming threshold also preserves prefix Next.js bootstrap hashes and streams full 200 body
-    const streamHtml = `<!doctype html><html><body><script>self.__next_f=[]</script>${'B'.repeat(8 * 1024 * 1024 + 2048)}</body></html>`;
+    // >8 MiB HTML fails closed with a governed 502 rather than serving an incomplete prefix CSP that breaks late Fizz scripts
+    const streamHtml = `<!doctype html><html><body><script>self.__next_f=[]</script>${'B'.repeat(8 * 1024 * 1024 + 2048)}<script>$RC("B:9","S:9")</script></body></html>`;
     vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
       new Response(streamHtml, {
         status: 200,
@@ -265,18 +249,32 @@ describe('proxyPlatformOriginRequest', () => {
         },
       })
     );
-    const streamRes = await proxyPlatformOriginRequest(
-      req,
-      new URL(req.url),
-      TENANT,
-      BASE_ENV,
-      "default-src 'none'",
-      false
+    const streamRes = await runProxy(req, BASE_ENV, true);
+    expect(streamRes.status).toBe(502);
+    expect(streamRes.headers.get('content-security-policy')).toBe(
+      "default-src 'none'"
     );
-    expect(streamRes.status).toBe(200);
-    expect(streamRes.headers.get('content-security-policy') ?? '').toContain(
-      `script-src 'self' ${expectedBootstrapHash};`
+    expect(streamRes.headers.get('cache-control')).toBe('private, no-store');
+    expect(streamRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
+
+    // Aborted/erroring request body stream returns governed 502 instead of unhandled exception
+    const erroringReq = new Request(
+      'https://orbit-gadgets.mybaci.store/api/newsletter/subscribe',
+      {
+        method: 'POST',
+        body: new ReadableStream<Uint8Array>({
+          pull(controller) {
+            controller.error(new Error('client body stream aborted'));
+          },
+        }),
+        duplex: 'half',
+      } as RequestInit
     );
-    expect((await streamRes.text()).length).toBe(streamHtml.length);
+    const abortedRes = await runProxy(erroringReq, BASE_ENV, true);
+    expect(abortedRes.status).toBe(502);
+    expect(abortedRes.headers.get('content-security-policy')).toBe(
+      "default-src 'none'"
+    );
+    expect(abortedRes.headers.get('x-robots-tag')).toBe('noindex, nofollow');
   });
 });

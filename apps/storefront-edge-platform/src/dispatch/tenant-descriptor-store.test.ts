@@ -142,5 +142,35 @@ describe('tenant-descriptor-store', () => {
         { hostKind: 'isolated', slug: 'oversized' }
       )
     ).toBeNull();
+
+    // Fails closed when custom-domain descriptor and slug descriptor disagree on merchantSlug for the same merchantId
+    const slugDisagreementBucket = makeBucket({
+      'routing/domains/shop.orbit.example.json': {
+        value: {
+          merchantId: MERCHANT_A,
+          merchantSlug: 'orbit-new',
+          scriptName: sfA,
+          buildDigest: DIGEST,
+          claimedRoutes: ['/'],
+          customDomain: 'shop.orbit.example',
+        },
+      },
+      'routing/slugs/orbit-new.json': {
+        value: {
+          merchantId: MERCHANT_A,
+          merchantSlug: 'orbit-stale',
+          scriptName: sfA,
+          buildDigest: DIGEST,
+          claimedRoutes: ['/'],
+          customDomain: 'shop.orbit.example',
+        },
+      },
+    });
+    expect(
+      await resolveTenantDescriptor(
+        { RELEASE_ASSETS: slugDisagreementBucket },
+        { hostKind: 'custom-domain', hostname: 'shop.orbit.example' }
+      )
+    ).toBeNull();
   });
 });

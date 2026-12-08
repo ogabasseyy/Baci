@@ -56,6 +56,7 @@ export async function executeBrokerPreviewDeploy(
     throw new Error('WFP_PREVIEW_GRANT_CAS_REQUIRED');
   }
   const getR2 = deps.getR2Object;
+  const delR2 = deps.deleteR2Object;
   const getEtag = deps.getR2ObjectEtag;
   const putIfMatch = deps.putR2ObjectIfMatch;
   const enc = new TextEncoder();
@@ -137,7 +138,7 @@ export async function executeBrokerPreviewDeploy(
       if (priorPreviewBytes !== null && !priorHostEtag) {
         throw new Error('WFP_R2_MISSING_ETAG');
       }
-      await writeMerchantPreviewGrantIndex({
+      const { evictedDigests } = await writeMerchantPreviewGrantIndex({
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
         buildDigest: res.buildDigest,
@@ -146,6 +147,16 @@ export async function executeBrokerPreviewDeploy(
         putR2ObjectIfMatch: putIfMatch,
       });
       wroteGrantDigest = res.buildDigest;
+      for (const evictedDigest of evictedDigests) {
+        const evictedLabel = buildVersionedPreviewHostLabel(
+          input.merchantSlug,
+          evictedDigest
+        );
+        await delR2(`routing/previews/hosts/${evictedLabel}.json`);
+        await delR2(
+          `releases/${input.merchantId.toLowerCase()}/previews/${evictedDigest}/catalog.json`
+        );
+      }
       const hostPayload: WfpTenantDescriptorPayload = {
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,

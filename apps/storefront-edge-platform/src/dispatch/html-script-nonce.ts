@@ -123,36 +123,9 @@ export async function extractNextBootstrapInlineScriptHashes(
   };
 
   if (exceededBudget) {
-    const { tokens } = await collectPrefixBootstrapHashes(chunks, total);
-    let idx = 0;
-    const passthrough = new ReadableStream<Uint8Array>({
-      async pull(controller) {
-        if (idx < chunks.length) {
-          const nextChunk = chunks[idx++];
-          if (nextChunk) controller.enqueue(nextChunk);
-          return;
-        }
-        const { done, value } = await reader.read();
-        if (done) {
-          reader.releaseLock();
-          controller.close();
-        } else if (value) {
-          controller.enqueue(value);
-        }
-      },
-      async cancel(reason) {
-        await reader.cancel(reason).catch(() => undefined);
-        reader.releaseLock();
-      },
-    });
-    return {
-      response: new Response(passthrough, {
-        status: originResponse.status,
-        statusText: originResponse.statusText,
-        headers: originResponse.headers,
-      }),
-      sha256Tokens: tokens,
-    };
+    await reader.cancel().catch(() => undefined);
+    reader.releaseLock();
+    throw new Error('HTML_INLINE_HASH_BUDGET_EXCEEDED');
   }
   reader.releaseLock();
   const { merged, tokens } = await collectPrefixBootstrapHashes(chunks, total);

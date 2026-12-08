@@ -162,9 +162,14 @@ export async function proxyPlatformOriginRequest(
     fwdHeaders.set('x-baci-edge-visitor-ip', ingressVisitorIp);
   }
   fwdHeaders.set('x-forwarded-host', url.hostname);
-  const bodyResult = isBodylessMethod(request.method)
-    ? ({ ok: true, bytes: null } as const)
-    : await readBoundedRequestBody(request, MAX_ORIGIN_PROXY_BODY_BYTES);
+  let bodyResult: { ok: true; bytes: Uint8Array | null } | { ok: false };
+  try {
+    bodyResult = isBodylessMethod(request.method)
+      ? ({ ok: true, bytes: null } as const)
+      : await readBoundedRequestBody(request, MAX_ORIGIN_PROXY_BODY_BYTES);
+  } catch {
+    return governedBadGatewayResponse(cspHeader, isPreview);
+  }
   if (!bodyResult.ok) {
     return terminalResponse(413, isPreview);
   }

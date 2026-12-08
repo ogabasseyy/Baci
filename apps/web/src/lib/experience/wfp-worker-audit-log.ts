@@ -57,3 +57,88 @@ export function createBrokerUnpublishAuditWriter(options: {
         typeof row.error_message === 'string' ? row.error_message : undefined,
     });
 }
+
+interface AuditLogsProbeTableLike {
+  select?: (cols: string) => {
+    eq: (
+      col: string,
+      val: string
+    ) => {
+      eq: (
+        col: string,
+        val: string
+      ) => {
+        contains: (
+          col: string,
+          val: Record<string, unknown>
+        ) => {
+          limit: (
+            n: number
+          ) => PromiseLike<{ data?: unknown; error?: unknown }>;
+        };
+      };
+    };
+  };
+}
+
+const NON_RETRYABLE_AUDIT_CODES = new Set(['42501', '22023', '55000']);
+
+function extractAuditErrorCode(err: unknown): string {
+  return typeof err === 'object' && err !== null && 'code' in err
+    ? String((err as { code?: unknown }).code ?? '')
+    : '';
+}
+
+export async function probeCommittedWorkerAuditAttempt(
+  auditTable: unknown,
+  merchantId: string,
+  auditAttemptId: string
+): Promise<boolean> {
+  const tbl = auditTable as AuditLogsProbeTableLike | null | undefined;
+  if (typeof tbl?.select !== 'function') return false;
+  const res = await tbl
+    .select('id')
+    .eq('merchant_id', merchantId)
+    .eq('resource_type', 'storefront_worker')
+    .contains('changes', { auditAttemptId })
+    .limit(1);
+  return !res.error && Array.isArray(res.data) && res.data.length > 0;
+}
+
+/**
+ * Performs a bounded single-retry insert of the authoritative `storefront_worker`
+ * success audit row. Treats PostgreSQL `23505` (`unique_violation` on
+ * `idx_audit_logs_storefront_worker_attempt_unique` keyed by `(merchant_id, changes->>'auditAttemptId')`)
+ * as already committed (`{ error: null }`), so even if the post-commit probe
+ * cannot observe the first insert (read lag / transient probe failure), the
+ * retry cannot insert a duplicate row or falsely fail the deployment.
+ */
+export async function insertWorkerAuditIdempotently(options: {
+  insertFn: () => PromiseLike<{ error: unknown }>;
+  hasCommittedAttempt?: () => Promise<boolean>;
+}): Promise<{ error: unknown }> {
+  const first = await options.insertFn();
+  if (!first.error) return first;
+  const firstCode = extractAuditErrorCode(first.error);
+  if (firstCode === '23505') return { error: null };
+  if (NON_RETRYABLE_AUDIT_CODES.has(firstCode)) return first;
+  if (options.hasCommittedAttempt) {
+    try {
+      if (await options.hasCommittedAttempt()) return { error: null };
+    } catch {
+      // Proceed to bounded single retry when read probe fails transiently.
+    }
+  }
+  const second = await options.insertFn();
+  if (!second.error) return second;
+  if (extractAuditErrorCode(second.error) === '23505') {
+    return { error: null };
+  }
+  if (!options.hasCommittedAttempt) return second;
+  try {
+    if (await options.hasCommittedAttempt()) return { error: null };
+  } catch {
+    // Preserve second.error when post-retry probe cannot confirm commit.
+  }
+  return second;
+}

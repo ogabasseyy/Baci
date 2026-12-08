@@ -1,7 +1,4 @@
-import {
-  extractSyntacticBearerHeader,
-  extractSyntacticCompactJwt,
-} from './edge-jwt-validator';
+import { extractSyntacticBearerHeader } from './edge-jwt-validator';
 import {
   CANONICAL_DRAFT_PROOF_MATERIAL,
   EDGE_AUTH_COOKIE_NAME,
@@ -72,25 +69,14 @@ function parseRawForwardedCredentials(headers: Headers, merchantId?: string) {
     }
   }
   const bearer = extractSyntacticBearerHeader(headers.get('authorization'));
-  const supabaseAuthTokenHeader = extractSyntacticCompactJwt(
-    headers.get('x-supabase-auth-token')
-  );
-  const authParts = [
-    ...authPairs,
-    ...(bearer.header && !bearer.isCartProof ? [bearer.header] : []),
-    ...(supabaseAuthTokenHeader
-      ? [`x-supabase-auth-token=${supabaseAuthTokenHeader}`]
-      : []),
-  ];
   return {
     forwardedPairs,
     draftPairs,
     rawDraftProof,
     rawAuthProof,
-    authorizationHeader: bearer.header,
+    authorizationHeader: bearer.isCartProof ? bearer.header : null,
     isCartProofBearer: bearer.isCartProof,
-    supabaseAuthTokenHeader,
-    authMaterial: authParts.length > 0 ? authParts.join('\n') : null,
+    authMaterial: authPairs.length > 0 ? authPairs.join('\n') : null,
     hasOriginApiCookie,
   };
 }
@@ -135,36 +121,33 @@ export async function verifyOriginForwardedCredentials(
       sharedSecret: edgeProxySharedSecret,
       nowMs,
     }));
-  const hasAuthSession = await verifyEdgeOverrideProofToken({
-    kind: 'auth',
-    rawToken: parsed.rawAuthProof,
-    merchantId,
-    credentialMaterial: parsed.authMaterial,
-    sharedSecret: edgeProxySharedSecret,
-    nowMs,
-  });
+  const hasAuthSession =
+    parsed.authMaterial !== null &&
+    (await verifyEdgeOverrideProofToken({
+      kind: 'auth',
+      rawToken: parsed.rawAuthProof,
+      merchantId,
+      credentialMaterial: parsed.authMaterial,
+      sharedSecret: edgeProxySharedSecret,
+      nowMs,
+    }));
   const allCookies = hasDraftCookie
     ? [...parsed.forwardedPairs, ...parsed.draftPairs]
     : parsed.forwardedPairs;
-  const forwardedAuthHeader =
-    parsed.isCartProofBearer || hasAuthSession
-      ? parsed.authorizationHeader
-      : null;
-  const forwardedSupaHeader = hasAuthSession
-    ? parsed.supabaseAuthTokenHeader
+  const forwardedAuthHeader = parsed.isCartProofBearer
+    ? parsed.authorizationHeader
     : null;
   return {
     cookieHeader: allCookies.length > 0 ? allCookies.join('; ') : null,
     authorizationHeader: forwardedAuthHeader,
-    supabaseAuthTokenHeader: forwardedSupaHeader,
+    supabaseAuthTokenHeader: null,
     hasDraftCookie,
     hasAuthSession,
     hasOriginApiCredential:
       parsed.hasOriginApiCookie ||
       parsed.isCartProofBearer ||
       parsed.forwardedPairs.length > 0 ||
-      forwardedAuthHeader !== null ||
-      forwardedSupaHeader !== null,
+      forwardedAuthHeader !== null,
   };
 }
 

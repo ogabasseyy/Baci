@@ -85,6 +85,7 @@ jobs:
               ) <> 4
               OR pg_catalog.has_table_privilege('authenticated', 'public.audit_logs', 'UPDATE')
               OR pg_catalog.has_table_privilege('authenticated', 'public.audit_logs', 'DELETE')
+              OR pg_catalog.to_regclass('public.idx_audit_logs_storefront_worker_attempt_unique') IS NULL
             THEN
               RAISE EXCEPTION 'Missing 20261206211500_storefront_edge_wfp_foundation migration objects; apply Supabase migrations before Gate 2 provisioning.';
             END IF;

@@ -238,21 +238,21 @@ export default {
 
     if (decision.action === 'terminal')
       return terminalResponse(decision.status, isPreview, decision.allow);
-    const workerBody = isBodylessMethod(request.method)
-      ? ({ ok: true, bytes: null } as const)
-      : await readBoundedRequestBody(request, MAX_DISPATCH_BODY_BYTES);
-    if (!workerBody.ok) return terminalResponse(413, isPreview);
-    const cleanHeaders = buildSanitizedUserWorkerHeaders(
-      request.headers,
-      isBodylessMethod(request.method)
-    );
-    const workerReq = new Request(canonicalUrl.toString(), {
-      method: request.method,
-      headers: cleanHeaders,
-      body: workerBody.bytes ? workerBody.bytes.slice().buffer : null,
-    });
 
     try {
+      const workerBody = isBodylessMethod(request.method)
+        ? ({ ok: true, bytes: null } as const)
+        : await readBoundedRequestBody(request, MAX_DISPATCH_BODY_BYTES);
+      if (!workerBody.ok) return terminalResponse(413, isPreview);
+      const cleanHeaders = buildSanitizedUserWorkerHeaders(
+        request.headers,
+        isBodylessMethod(request.method)
+      );
+      const workerReq = new Request(canonicalUrl.toString(), {
+        method: request.method,
+        headers: cleanHeaders,
+        body: workerBody.bytes ? workerBody.bytes.slice().buffer : null,
+      });
       const namespace = isPreview
         ? env.STOREFRONT_PREVIEW
         : env.STOREFRONT_PROD;

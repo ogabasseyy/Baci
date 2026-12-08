@@ -89,5 +89,50 @@ describe('edge-override-proof origin minter <-> dispatch verifier compatibility'
     expect(clearRes.headers.get('set-cookie')).toContain(
       `${EDGE_AUTH_COOKIE_NAME}=; Path=/; Max-Age=0`
     );
+
+    // Refuses to mint baci-edge-auth when a signed-in cookie customer attaches a forged non-cp1 Authorization header
+    const b64u = (obj: unknown) =>
+      Buffer.from(JSON.stringify(obj), 'utf8').toString('base64url');
+    const forgedJwt = `${b64u({ alg: 'HS256', typ: 'JWT' })}.${b64u({
+      sub: 'victim-user-b',
+      exp: Math.floor(Date.now() / 1000) + 3600,
+    })}.forgedSignature123`;
+    const smuggledRes = new Response('{"authenticated":true}', { status: 200 });
+    appendEdgeAuthOverrideProofCookie(
+      smuggledRes,
+      new Headers({
+        cookie: 'sb-proj-auth-token=verified-session-cookie',
+        authorization: `Bearer ${forgedJwt}`,
+      }),
+      MERCHANT_ID
+    );
+    expect(smuggledRes.headers.get('set-cookie')).toBeNull();
+
+    // Ignores x-supabase-auth-token when minting cookie proof and drops forged headers at Dispatch
+    const supaSmuggledRes = new Response('{"authenticated":true}', {
+      status: 200,
+    });
+    appendEdgeAuthOverrideProofCookie(
+      supaSmuggledRes,
+      new Headers({
+        cookie: 'sb-proj-auth-token=verified-session-cookie',
+        'x-supabase-auth-token': forgedJwt,
+      }),
+      MERCHANT_ID
+    );
+    const cookieOnlyTokenPair =
+      (supaSmuggledRes.headers.get('set-cookie') ?? '').split(';')[0] ?? '';
+    const dispatchVerified = await verifyOriginForwardedCredentials(
+      new Headers({
+        cookie: `sb-proj-auth-token=verified-session-cookie; ${cookieOnlyTokenPair}`,
+        authorization: `Bearer ${forgedJwt}`,
+        'x-supabase-auth-token': forgedJwt,
+      }),
+      MERCHANT_ID,
+      SHARED_SECRET
+    );
+    expect(dispatchVerified.hasAuthSession).toBe(true);
+    expect(dispatchVerified.authorizationHeader).toBeNull();
+    expect(dispatchVerified.supabaseAuthTokenHeader).toBeNull();
   });
 });

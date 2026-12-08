@@ -374,4 +374,56 @@ describe('collectProductSchemaSpecProperties', () => {
       },
     ]);
   });
+
+  it('preserves Main Camera and Selfie Camera Features separately and scopes unknown fallback concepts by section', () => {
+    const collector = collectProductSchemaSpecProperties(
+      makeSeoProduct({
+        category: 'Smartphones',
+        specifications: [
+          {
+            category: 'Main Camera',
+            items: [{ label: 'Features', value: 'LED flash, HDR, panorama' }],
+          },
+          {
+            category: 'Selfie Camera',
+            items: [{ label: 'Features', value: 'HDR, autofocus' }],
+          },
+          {
+            category: 'Display',
+            items: [
+              { label: 'Notes', value: 'Anti-reflective coating' },
+              { label: 'Notes', value: 'Duplicate display note' },
+            ],
+          },
+          {
+            category: 'Sound',
+            items: [{ label: 'Notes', value: 'Dolby Atmos tuned' }],
+          },
+        ],
+      })
+    );
+
+    expect(collector.getProperties()).toEqual([
+      {
+        '@type': 'PropertyValue',
+        name: 'Features',
+        value: 'LED flash, HDR, panorama',
+      },
+      {
+        '@type': 'PropertyValue',
+        name: 'Features',
+        value: 'HDR, autofocus',
+      },
+      {
+        '@type': 'PropertyValue',
+        name: 'Notes',
+        value: 'Anti-reflective coating',
+      },
+      {
+        '@type': 'PropertyValue',
+        name: 'Notes',
+        value: 'Dolby Atmos tuned',
+      },
+    ]);
+  });
 });

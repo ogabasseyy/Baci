@@ -324,4 +324,63 @@ describe('generateCurrentOpenAIProductFeed', () => {
       'oos-2',
     ]);
   });
+
+  it('emits per-variant normalized conditions and falls back to the product condition when omitted', () => {
+    const [line] = generateCurrentOpenAIProductFeed(
+      [
+        product({
+          condition: 'new',
+          variants: [
+            {
+              id: 'var-new',
+              sku: 'SKU-NEW',
+              attributes: { color: 'Black' },
+              condition: 'new',
+              price_override: 900_000,
+              stock_quantity: 2,
+            },
+            {
+              id: 'var-used',
+              sku: 'SKU-USED',
+              attributes: { color: 'Blue' },
+              condition: 'used',
+              price_override: 620_000,
+              stock_quantity: 1,
+            },
+            {
+              id: 'var-open-box',
+              sku: 'SKU-OB',
+              attributes: { color: 'Silver' },
+              condition: 'open_box',
+              price_override: 780_000,
+              stock_quantity: 1,
+            },
+            {
+              id: 'var-fallback',
+              sku: 'SKU-FALLBACK',
+              attributes: { color: 'Gold' },
+              condition: null,
+              price_override: 850_000,
+              stock_quantity: 1,
+            },
+          ],
+        }),
+      ],
+      merchant,
+      'https://ogabassey.com'
+    );
+    const parsed = parseLine(line);
+
+    expect(
+      parsed.variants.map((variant) => ({
+        id: variant.id,
+        condition: variant.condition,
+      }))
+    ).toEqual([
+      { id: 'SKU-NEW', condition: ['new'] },
+      { id: 'SKU-USED', condition: ['used'] },
+      { id: 'SKU-OB', condition: ['refurbished'] },
+      { id: 'SKU-FALLBACK', condition: ['new'] },
+    ]);
+  });
 });

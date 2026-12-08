@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   getProductSchemaSpecKeyForLabel,
   getProductSchemaSpecKeyForPropertyId,
+  resolveProductSchemaSpecConcept,
 } from './product-schema-spec-vocabulary';
 
 describe('getProductSchemaSpecKeyForLabel', () => {
@@ -98,5 +99,38 @@ describe('getProductSchemaSpecKeyForPropertyId', () => {
 
     expect(getProductSchemaSpecKeyForPropertyId('has_5g')).not.toBeUndefined();
     expect(getProductSchemaSpecKeyForLabel('has 5g')).toBeUndefined();
+  });
+});
+
+describe('resolveProductSchemaSpecConcept', () => {
+  it('separates camera-section features/video and display vs body protection', () => {
+    expect(resolveProductSchemaSpecConcept('Features', 'Main Camera')).toBe(
+      'rear_camera_features'
+    );
+    expect(resolveProductSchemaSpecConcept('Features', 'Selfie Camera')).toBe(
+      'front_camera_features'
+    );
+    expect(resolveProductSchemaSpecConcept('Video', 'Main Camera')).toBe(
+      'rear_camera_video'
+    );
+    expect(resolveProductSchemaSpecConcept('Video', 'Selfie Camera')).toBe(
+      'front_camera_video'
+    );
+    expect(resolveProductSchemaSpecConcept('Protection', 'Display')).toBe(
+      'display_protection'
+    );
+    expect(resolveProductSchemaSpecConcept('Protection', 'Body')).toBe(
+      'ip_rating'
+    );
+  });
+
+  it('scopes unrecognized fallback labels by section to prevent cross-section collisions', () => {
+    expect(resolveProductSchemaSpecConcept('Notes', 'Display')).toBe(
+      'display:notes'
+    );
+    expect(resolveProductSchemaSpecConcept('Notes', 'Sound')).toBe(
+      'sound:notes'
+    );
+    expect(resolveProductSchemaSpecConcept('Notes')).toBe('notes');
   });
 });

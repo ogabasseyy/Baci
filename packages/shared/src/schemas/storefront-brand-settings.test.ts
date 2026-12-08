@@ -122,64 +122,15 @@ describe('StorefrontBrandSettingsSchema', () => {
       expect(result.data).toEqual({ assistant_name: 'Helper' });
     }
   });
-});
-
-describe('normalizeStorefrontBrandSettings', () => {
-  it('omits blank string values while keeping explicit false booleans and enums', () => {
+  it('re-exports normalizeStorefrontBrandSettings from the shared schema entry', () => {
     expect(
       normalizeStorefrontBrandSettings({
-        seo_title_separator: '|',
-        condition_label_preset: 'standard',
-        assistant_name: '   ',
-        chat_greeting: 'Hello!',
-        llms_summary: '',
-        allow_agent_discovery: false,
-      })
-    ).toEqual({
-      seo_title_separator: '|',
-      condition_label_preset: 'standard',
-      chat_greeting: 'Hello!',
-      allow_agent_discovery: false,
-    });
-  });
-
-  it('returns an empty object for null/undefined/invalid non-discovery keys and fails closed on corrupt containers or malformed allow_agent_discovery', () => {
-    expect(normalizeStorefrontBrandSettings(null)).toEqual({});
-    expect(normalizeStorefrontBrandSettings(undefined)).toEqual({});
-    expect(
-      normalizeStorefrontBrandSettings({ seo_title_separator: 'bad' })
-    ).toEqual({});
-    expect(normalizeStorefrontBrandSettings('invalid')).toEqual({
-      allow_agent_discovery: false,
-    });
-    expect(normalizeStorefrontBrandSettings([])).toEqual({
-      allow_agent_discovery: false,
-    });
-    for (const malformedFlag of ['false', 'yes', 0, 1, null, {}]) {
-      expect(
-        normalizeStorefrontBrandSettings({
-          allow_agent_discovery: malformedFlag,
-        })
-      ).toEqual({ allow_agent_discovery: false });
-    }
-  });
-
-  it('preserves valid fields including allow_agent_discovery: false when another field is invalid', () => {
-    expect(
-      normalizeStorefrontBrandSettings({
-        seo_title_separator: '::',
-        condition_label_preset: 'nigerian_electronics',
-        assistant_name: 'a'.repeat(41),
-        chat_greeting: '  Welcome back!  ',
-        zero_result_heading: '   ',
-        llms_summary: 'Trusted electronics storefront.',
+        assistant_name: '  Helper  ',
         allow_agent_discovery: false,
         unknown_key: 'dropped',
       })
     ).toEqual({
-      condition_label_preset: 'nigerian_electronics',
-      chat_greeting: 'Welcome back!',
-      llms_summary: 'Trusted electronics storefront.',
+      assistant_name: 'Helper',
       allow_agent_discovery: false,
     });
   });

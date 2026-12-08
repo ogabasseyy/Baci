@@ -117,3 +117,101 @@ export function getProductSchemaSpecKeyForPropertyId(propertyId: string) {
 
   return getProductSchemaSpecKeyForLabel(normalizedId.replace(/_/g, ' '));
 }
+
+const SPEC_CONCEPT_ALIASES: Record<string, string> = {
+  battery: 'battery_mah',
+  'battery capacity': 'battery_mah',
+  display: 'display_type',
+  'display type': 'display_type',
+  durability: 'ip_rating',
+  'dust and water resistance': 'ip_rating',
+  'ingress protection': 'ip_rating',
+  'ip rating': 'ip_rating',
+  loudspeaker: 'has_stereo_speakers',
+  panel: 'display_type',
+  'panel type': 'display_type',
+  'screen type': 'display_type',
+  'water and dust resistance': 'ip_rating',
+  'water resistance': 'ip_rating',
+  'wi fi': 'wifi_bands',
+  wlan: 'wifi_bands',
+};
+
+function resolveCameraSectionConcept(
+  normalizedSection: string | undefined,
+  frontKey: string,
+  rearKey: string,
+  allowUnsectionedRear: boolean
+): string | undefined {
+  if (
+    normalizedSection?.includes('selfie') ||
+    normalizedSection?.includes('front')
+  ) {
+    return frontKey;
+  }
+  if (
+    (allowUnsectionedRear && !normalizedSection) ||
+    normalizedSection === 'camera' ||
+    normalizedSection?.includes('main') ||
+    normalizedSection?.includes('rear') ||
+    normalizedSection?.includes('back') ||
+    normalizedSection?.includes('primary') ||
+    (allowUnsectionedRear && normalizedSection?.includes('video'))
+  ) {
+    return rearKey;
+  }
+  return undefined;
+}
+
+export function resolveProductSchemaSpecConcept(
+  label: string,
+  sectionName?: string
+): string {
+  const canonicalKey = getProductSchemaSpecKeyForLabel(label, sectionName);
+  if (canonicalKey) {
+    return canonicalKey;
+  }
+
+  const normalizedLabel = normalizeProductSchemaSpecLabel(label);
+  const normalizedSection = sectionName
+    ? normalizeProductSchemaSpecLabel(sectionName)
+    : undefined;
+
+  if (normalizedLabel === 'protection') {
+    return normalizedSection === 'display' ||
+      normalizedSection?.includes('screen')
+      ? 'display_protection'
+      : 'ip_rating';
+  }
+  if (normalizedLabel === 'video') {
+    const cameraVideo = resolveCameraSectionConcept(
+      normalizedSection,
+      'front_camera_video',
+      'rear_camera_video',
+      true
+    );
+    if (cameraVideo) {
+      return cameraVideo;
+    }
+  }
+  if (normalizedLabel === 'features') {
+    const cameraFeatures = resolveCameraSectionConcept(
+      normalizedSection,
+      'front_camera_features',
+      'rear_camera_features',
+      false
+    );
+    if (cameraFeatures) {
+      return cameraFeatures;
+    }
+  }
+
+  const aliasedConcept = SPEC_CONCEPT_ALIASES[normalizedLabel];
+  if (aliasedConcept) {
+    return aliasedConcept;
+  }
+
+  return normalizedSection
+    ? `${normalizedSection}:${normalizedLabel}`
+    : normalizedLabel;
+}

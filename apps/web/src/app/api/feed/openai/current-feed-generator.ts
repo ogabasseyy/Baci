@@ -1,3 +1,4 @@
+import { toGoogleListingCondition } from '@baci/shared/lib/product-condition';
 import { collectOfferClaimedImageUrls } from '@/lib/collect-offer-claimed-image-urls';
 import {
   resolveGmcAdditionalImages,
@@ -15,7 +16,12 @@ import { normalizeSeoCurrencyPrice } from '@/lib/storefront-currency-price';
 import type { ImageManifestMap } from '../google-merchant/feed-builder';
 import { PRODUCT_DESCRIPTION_MAX_LENGTH } from './feed-constants';
 import type { OpenAIFeedVariant } from './feed-data';
-import type { CurrentOpenAIFeedItem, Merchant, Product } from './feed-types';
+import type {
+  CurrentOpenAIFeedItem,
+  Merchant,
+  Product,
+  ProductCondition,
+} from './feed-types';
 
 function isString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
@@ -23,6 +29,17 @@ function isString(value: unknown): value is string {
 
 function normalizeFeedPrice(price: number, currency: string): number {
   return normalizeSeoCurrencyPrice(price, currency);
+}
+
+function resolveOpenAIFeedCondition(
+  variantCondition?: string | null,
+  productCondition?: string | null
+): ProductCondition {
+  return (
+    toGoogleListingCondition(variantCondition) ??
+    toGoogleListingCondition(productCondition) ??
+    'new'
+  );
 }
 
 function getOpenAIFeedImageUrls(
@@ -114,7 +131,7 @@ function buildCurrentFeedVariants(
           status: productAvailability.availability,
           quantity: productAvailability.quantity_available,
         },
-        condition: [product.condition || 'new'],
+        condition: [resolveOpenAIFeedCondition(undefined, product.condition)],
         categories: [
           {
             value: getCurrentFeedCategoryValue(product),
@@ -157,7 +174,9 @@ function buildCurrentFeedVariants(
           status: availability.availability,
           quantity: availability.quantity_available,
         },
-        condition: [product.condition || 'new'],
+        condition: [
+          resolveOpenAIFeedCondition(variant.condition, product.condition),
+        ],
         categories: [
           {
             value: getCurrentFeedCategoryValue(product),

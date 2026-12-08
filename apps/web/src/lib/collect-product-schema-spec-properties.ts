@@ -1,71 +1,8 @@
-import { normalizeProductSchemaSpecLabel } from './normalize-product-schema-spec-label';
 import { createProductSchemaAdditionalPropertyCollector } from './product-schema-additional-properties';
-import { getProductSchemaSpecKeyForLabel } from './product-schema-spec-vocabulary';
+import { resolveProductSchemaSpecConcept } from './product-schema-spec-vocabulary';
 import { shouldIncludeProductSchemaSpec } from './product-schema-specs';
 import type { Product } from './products';
 import { hasSupportedCardSlotType } from './storefront-specs/has-supported-card-slot-type';
-
-const SPEC_CONCEPT_ALIASES: Record<string, string> = {
-  battery: 'battery_mah',
-  'battery capacity': 'battery_mah',
-  display: 'display_type',
-  'display type': 'display_type',
-  durability: 'ip_rating',
-  'dust and water resistance': 'ip_rating',
-  'ingress protection': 'ip_rating',
-  'ip rating': 'ip_rating',
-  loudspeaker: 'has_stereo_speakers',
-  panel: 'display_type',
-  'panel type': 'display_type',
-  'screen type': 'display_type',
-  'water and dust resistance': 'ip_rating',
-  'water resistance': 'ip_rating',
-  'wi fi': 'wifi_bands',
-  wlan: 'wifi_bands',
-};
-
-function resolveSpecConcept(label: string, sectionName?: string): string {
-  const canonicalKey = getProductSchemaSpecKeyForLabel(label, sectionName);
-  if (canonicalKey) {
-    return canonicalKey;
-  }
-
-  const normalizedLabel = normalizeProductSchemaSpecLabel(label);
-  const normalizedSection = sectionName
-    ? normalizeProductSchemaSpecLabel(sectionName)
-    : undefined;
-  if (normalizedLabel === 'protection') {
-    if (
-      normalizedSection === 'display' ||
-      normalizedSection?.includes('screen')
-    ) {
-      return 'display_protection';
-    }
-    return 'ip_rating';
-  }
-  if (normalizedLabel === 'video') {
-    if (
-      normalizedSection?.includes('selfie') ||
-      normalizedSection?.includes('front')
-    ) {
-      return 'front_camera_video';
-    }
-    if (
-      !normalizedSection ||
-      normalizedSection === 'camera' ||
-      normalizedSection.includes('main') ||
-      normalizedSection.includes('rear') ||
-      normalizedSection.includes('back') ||
-      normalizedSection.includes('primary') ||
-      normalizedSection.includes('video')
-    ) {
-      return 'rear_camera_video';
-    }
-    return normalizedLabel;
-  }
-
-  return SPEC_CONCEPT_ALIASES[normalizedLabel] ?? normalizedLabel;
-}
 
 interface SpecMapping {
   key: string;
@@ -273,7 +210,7 @@ export function collectProductSchemaSpecProperties(product: Product) {
           continue;
         }
 
-        const specConcept = resolveSpecConcept(label, sectionName);
+        const specConcept = resolveProductSchemaSpecConcept(label, sectionName);
         if (specConcept && populatedSpecKeys.has(specConcept)) {
           continue;
         }

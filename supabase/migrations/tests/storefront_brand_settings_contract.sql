@@ -78,6 +78,19 @@ INSERT INTO auth.users (
     now(),
     '{}'::jsonb,
     '{}'::jsonb
+  ),
+  (
+    '9b9b9b9b-0000-4000-8000-0000000000a6',
+    '00000000-0000-0000-0000-000000000000',
+    'authenticated',
+    'authenticated',
+    'brand-onboarding-owner@example.com',
+    'test',
+    now(),
+    now(),
+    now(),
+    '{}'::jsonb,
+    '{}'::jsonb
   );
 
 INSERT INTO public.merchants (
@@ -526,6 +539,80 @@ BEGIN
     RAISE EXCEPTION 'guarded RPC JSON null did not clear storefront_brand_settings to {}: %', v_receipt;
   END IF;
 END $settings_authorized_staff_test$;
+
+-- Verify authenticated INSERT posture on public.merchants:
+-- 1. Non-owner staff cannot INSERT a merchant row owned by another user (RLS 42501).
+-- 2. Onboarding owner (user_id = auth.uid()) is subject to the CHECK constraint
+--    on storefront_brand_settings and may only initialize their own row.
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+SELECT set_config('request.jwt.claim.sub', '9b9b9b9b-0000-4000-8000-0000000000a3', true);
+
+DO $authenticated_insert_rls_test$
+BEGIN
+  BEGIN
+    INSERT INTO public.merchants (
+      id, user_id, email, business_name, slug, is_published, storefront_brand_settings
+    ) VALUES (
+      '9b9b9b9b-0000-4000-8000-000000000009',
+      '9b9b9b9b-0000-4000-8000-0000000000a1',
+      'spoof-insert@example.com',
+      'Spoof Insert Store',
+      'brand-settings-spoof-insert',
+      false,
+      '{"allow_agent_discovery":true}'::jsonb
+    );
+    RAISE EXCEPTION 'non-owner authenticated INSERT into public.merchants should have been blocked by RLS';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END $authenticated_insert_rls_test$;
+
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.role', 'authenticated', true);
+SELECT set_config('request.jwt.claim.sub', '9b9b9b9b-0000-4000-8000-0000000000a6', true);
+
+DO $authenticated_owner_insert_check_test$
+DECLARE
+  v_owner_ctx jsonb;
+BEGIN
+  BEGIN
+    INSERT INTO public.merchants (
+      id, user_id, email, business_name, slug, is_published, storefront_brand_settings
+    ) VALUES (
+      '9b9b9b9b-0000-4000-8000-000000000010',
+      '9b9b9b9b-0000-4000-8000-0000000000a6',
+      'invalid-onboarding@example.com',
+      'Invalid Onboarding Store',
+      'brand-settings-invalid-onboarding',
+      false,
+      '{"unexpected_key":true}'::jsonb
+    );
+    RAISE EXCEPTION 'owner INSERT with invalid storefront_brand_settings should fail CHECK';
+  EXCEPTION WHEN check_violation THEN
+    NULL;
+  END;
+
+  INSERT INTO public.merchants (
+    id, user_id, email, business_name, slug, is_published, storefront_brand_settings
+  ) VALUES (
+    '9b9b9b9b-0000-4000-8000-000000000011',
+    '9b9b9b9b-0000-4000-8000-0000000000a6',
+    'valid-onboarding@example.com',
+    'Valid Onboarding Store',
+    'brand-settings-valid-onboarding',
+    false,
+    '{"allow_agent_discovery":false,"assistant_name":"Tunde"}'::jsonb
+  );
+
+  v_owner_ctx := public.get_user_merchant_context();
+  IF v_owner_ctx -> 'merchant' -> 'storefront_brand_settings' ->> 'assistant_name' IS DISTINCT FROM 'Tunde'
+    OR (v_owner_ctx -> 'merchant' -> 'storefront_brand_settings' ->> 'allow_agent_discovery')::boolean IS DISTINCT FROM false THEN
+    RAISE EXCEPTION 'owner onboarding INSERT did not persist validated storefront_brand_settings: %', v_owner_ctx;
+  END IF;
+END $authenticated_owner_insert_check_test$;
 
 RESET ROLE;
 SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);

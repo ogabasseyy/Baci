@@ -1,3 +1,4 @@
+import { toGoogleListingCondition } from '@baci/shared/lib/product-condition';
 import { getEffectiveStock } from '@/lib/product-stock';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { stripHtmlTags } from '@/lib/sanitize-core';
@@ -14,7 +15,12 @@ import {
   PRODUCT_DESCRIPTION_MAX_LENGTH,
 } from './feed-constants';
 import type { OpenAIFeedVariant } from './feed-data';
-import type { Merchant, OpenAIFeedItem, Product } from './feed-types';
+import type {
+  Merchant,
+  OpenAIFeedItem,
+  Product,
+  ProductCondition,
+} from './feed-types';
 import { resolveLegacyFeedImages } from './legacy-feed-images';
 
 const UNLIMITED_STOCK_QUANTITY = 9999;
@@ -23,6 +29,17 @@ const { normalizeParentProductIdentifiers, resolveVariantProductIdentifiers } =
 
 function normalizeFeedPrice(price: number, currency: string): number {
   return normalizeSeoCurrencyPrice(price, currency);
+}
+
+function resolveOpenAIFeedCondition(
+  variantCondition?: string | null,
+  productCondition?: string | null
+): ProductCondition {
+  return (
+    toGoogleListingCondition(variantCondition) ??
+    toGoogleListingCondition(productCondition) ??
+    'new'
+  );
 }
 
 function getVariantStockCount(
@@ -100,7 +117,7 @@ function buildVariantFeedItem({
     title: buildVariantTitle(product, variant),
     description: buildPlainDescription(product),
     link: buildAgentProductUrl({ baseUrl, product }),
-    condition: product.condition || 'new',
+    condition: resolveOpenAIFeedCondition(variant.condition, product.condition),
     product_type: product.category || product.google_product_category,
     brand: product.brand || merchant.business_name,
     ...resolveLegacyFeedImages(product, variant, imageManifest),
@@ -173,7 +190,7 @@ function buildSimpleFeedItem({
     title: product.name,
     description: buildPlainDescription(product),
     link: buildAgentProductUrl({ baseUrl, product }),
-    condition: product.condition || 'new',
+    condition: resolveOpenAIFeedCondition(undefined, product.condition),
     product_type: product.category || product.google_product_category,
     brand: product.brand || merchant.business_name,
     ...resolveLegacyFeedImages(product, undefined, imageManifest),

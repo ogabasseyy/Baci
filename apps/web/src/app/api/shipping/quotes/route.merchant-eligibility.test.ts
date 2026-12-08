@@ -100,6 +100,15 @@ function buildSupabaseMock(
       if (table === 'shipping_quotes') {
         return shippingQuotesTable;
       }
+      if (table === 'products') {
+        return {
+          select: vi.fn().mockReturnThis(),
+          eq: vi.fn().mockReturnThis(),
+          in: vi.fn().mockReturnThis(),
+          ilike: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue({ data: [], error: null }),
+        };
+      }
       throw new Error(`Unexpected table: ${table}`);
     }),
     // Merchant-configured rates RPC: no rates by default, so the historical

@@ -79,4 +79,19 @@ describe('deriveCheckoutCartModel', () => {
       deriveCheckoutCartModel(negotiatedCart, true, null).sharedCartRef
     ).toBeNull();
   });
+
+  it('uses zero value in quoteItemsFingerprint for quiz voucher lines', () => {
+    const voucherCart: CartItem[] = [
+      {
+        ...negotiatedCart[0],
+        negotiatedPrice: undefined,
+        quizAwardId: 'award-1',
+        quizVoucherToken: 'token-1',
+      } as CartItem,
+    ];
+
+    expect(
+      deriveCheckoutCartModel(voucherCart, true).quoteItemsFingerprint
+    ).toBe('phone:2:0');
+  });
 });

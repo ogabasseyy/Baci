@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-06T11:11:21Z",
-  "source_revision": "4574804c77531db5d7651af13319a079e4e98f04",
-  "evidence_digest": "7d63f69db5f76c1545c588e4129573427e2f4993cd28e9bda1f76325766470e3",
-  "claims_digest": "1c6b3de9b0a3c43f27cc3eb859d288702cd6dfefe555d71e1e20ec3570965772",
-  "review_scope": "Source evidence only. Re-reviewed paid-order item changes, staff and customer invoice reads, shared receipt rendering and payment recording after default merchant-recorded enablement and Pay on Delivery server preload sync. No production capability promotion.",
+  "reviewed_at": "2026-12-08T01:24:00Z",
+  "source_revision": "4b6d41fe80cef0131e27efe4679458b389452496",
+  "evidence_digest": "42d38d194396f8b288589277c33147d1177ce3ae5e0fa8a2ee1150d6680a9682",
+  "claims_digest": "670d73602227c71999f63141cc9ab03b472689c303cb6bc50c906c7225fe78c9",
+  "review_scope": "Source evidence only. Re-reviewed shipping quote matching and shipment booking (apps/web/src/lib/shipping/book-order-shipment.ts) after forwarding validated international quote assignments to shipment conversion. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

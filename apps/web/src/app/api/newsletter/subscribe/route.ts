@@ -13,7 +13,7 @@ function escapeHtml(value: string): string {
     .replace(/"/g, '&quot;');
 }
 
-function scheduleZohoNewsletterSync({
+function runZohoNewsletterSync({
   email,
   merchantId,
   source,
@@ -22,16 +22,24 @@ function scheduleZohoNewsletterSync({
   merchantId?: string | null;
   source: string;
 }) {
+  // syncZohoNewsletterSubscriber catches and logs sync failures with
+  // merchantId context; only catch unexpected promise rejections here.
+  void syncZohoNewsletterSubscriber({
+    email,
+    merchantId,
+    source,
+  }).catch((err) => {
+    console.error('Zoho newsletter subscriber sync failed:', err);
+  });
+}
+
+function scheduleZohoNewsletterSync(params: {
+  email: string;
+  merchantId?: string | null;
+  source: string;
+}) {
   after(() => {
-    syncZohoNewsletterSubscriber({
-      email,
-      merchantId,
-      source,
-    }).then((result) => {
-      if (result.status === 'failed') {
-        console.error('Zoho newsletter subscriber sync failed:', result.error);
-      }
-    });
+    runZohoNewsletterSync(params);
   });
 }
 
@@ -179,17 +187,10 @@ export async function POST(request: NextRequest) {
         emailType: 'newsletter',
         fromName: merchantName,
       }).catch((err) => console.error('Newsletter welcome email error:', err));
-      syncZohoNewsletterSubscriber({
+      runZohoNewsletterSync({
         email: normalizedEmail,
         merchantId,
         source,
-      }).then((result) => {
-        if (result.status === 'failed') {
-          console.error(
-            'Zoho newsletter subscriber sync failed:',
-            result.error
-          );
-        }
       });
     });
 

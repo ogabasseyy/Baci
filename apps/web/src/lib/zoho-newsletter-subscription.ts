@@ -9,6 +9,12 @@ import {
   requireZohoTokenRefreshFields,
   subscribeZohoContactToList,
 } from '@/lib/zoho-campaigns-api';
+import {
+  DEFAULT_ZOHO_REQUEST_TIMEOUT_MS,
+  formatZohoErrorMessage,
+  retryZohoOperation,
+  withZohoRequestTimeout,
+} from '@/lib/zoho-campaigns-fetch';
 import type { FetchImplementation } from '@/lib/zoho-campaigns-types';
 import { resolveMerchantZohoCampaignConfig } from './merchant-zoho-campaign-settings';
 
@@ -26,6 +32,7 @@ export async function syncZohoNewsletterSubscriber({
   email,
   fetchImpl = fetch,
   merchantId,
+  retryDelayMs,
   source,
   supabase = createServiceClient(),
 }: {
@@ -33,6 +40,7 @@ export async function syncZohoNewsletterSubscriber({
   email: string;
   fetchImpl?: FetchImplementation;
   merchantId?: string | null;
+  retryDelayMs?: number;
   source: string;
   supabase?: SupabaseClient;
 }): Promise<ZohoNewsletterSyncResult> {
@@ -69,25 +77,33 @@ export async function syncZohoNewsletterSubscriber({
       };
     }
 
-    const accessToken = await refreshZohoCampaignsAccessToken(
-      merchantConfig.config,
-      fetchImpl
-    );
-    await subscribeZohoContactToList({
-      accessToken,
-      apiRootUrl: merchantConfig.config.apiRootUrl,
-      contactInfo: {
-        ContactEmail: normalizeEmail(email),
-        Source: source,
-      },
+    const timedFetch = withZohoRequestTimeout(
       fetchImpl,
-      listKey,
-    });
+      merchantConfig.config.requestTimeoutMs || DEFAULT_ZOHO_REQUEST_TIMEOUT_MS
+    );
+
+    const accessToken = await retryZohoOperation(
+      () => refreshZohoCampaignsAccessToken(merchantConfig.config, timedFetch),
+      { retryDelayMs }
+    );
+    await retryZohoOperation(
+      () =>
+        subscribeZohoContactToList({
+          accessToken,
+          apiRootUrl: merchantConfig.config.apiRootUrl,
+          contactInfo: {
+            ContactEmail: normalizeEmail(email),
+            Source: source,
+          },
+          fetchImpl: timedFetch,
+          listKey,
+        }),
+      { retryDelayMs }
+    );
 
     return { status: 'synced' };
   } catch (error) {
-    const message =
-      error instanceof Error ? error.message : 'Unknown Zoho sync error';
+    const message = formatZohoErrorMessage(error, 'Unknown Zoho sync error');
     console.error('Zoho newsletter subscriber sync failed', {
       error: message,
       merchantId,

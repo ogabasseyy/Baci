@@ -5,7 +5,10 @@ import { createPublicClient } from '@/lib/supabase/public';
 import { createAbortSignalTimeout } from './abort-signal-timeout';
 import type { StorefrontInternalPreflightSurface } from './storefront-internal-preflight';
 import { storefrontInternalPreflight } from './storefront-internal-preflight';
-import { createStorefrontPreflightCircuitBreaker } from './storefront-preflight-circuit-breaker';
+import {
+  createStorefrontPreflightCircuitBreaker,
+  type StorefrontPreflightCircuitBreakerAttempt,
+} from './storefront-preflight-circuit-breaker';
 import {
   createStorefrontPreflightRpcAttemptRecorder,
   type StorefrontPreflightRpcAttempt,
@@ -164,8 +167,9 @@ async function runStorefrontPreflightRpcAttempt(
   timeoutMs: number
 ): Promise<StorefrontPreflightRpcSuccess | null> {
   const { failOpenContext } = options;
-  if (breaker.isOpen()) {
-    // Console-only: the transition itself was captured once below.
+  const breakerAttempt = breaker.tryAcquire();
+  if (!breakerAttempt) {
+    // Console-only: the open transition itself was captured once below.
     storefrontInternalPreflight.warnSkip({
       ...failOpenContext,
       reason: 'circuit-open',
@@ -173,81 +177,88 @@ async function runStorefrontPreflightRpcAttempt(
     return null;
   }
 
-  const recordAttempt = createStorefrontPreflightRpcAttemptRecorder({
-    deadlineMs: timeoutMs,
-    rpcName: fn,
-    surface: failOpenContext.surface,
-  });
-  const timeout = createAbortSignalTimeout(timeoutMs);
-
-  let result: StorefrontPreflightRpcResult;
   try {
-    result = await rpcImpl(fn, args, timeout.signal);
-  } catch (error) {
-    const reason = isAbortLikeError(error) ? 'timeout' : 'fetch-error';
-    return handleRpcFailure(
-      key,
-      failOpenContext,
-      recordAttempt,
-      reason,
-      getStorefrontPreflightRpcThrownErrorDetail(error)
-    );
-  } finally {
-    timeout.clear();
-  }
+    const recordAttempt = createStorefrontPreflightRpcAttemptRecorder({
+      deadlineMs: timeoutMs,
+      rpcName: fn,
+      surface: failOpenContext.surface,
+    });
+    const timeout = createAbortSignalTimeout(timeoutMs);
 
-  if (result.error) {
-    const reason = classifyRpcErrorReason(result.error);
-    return handleRpcFailure(
-      key,
-      failOpenContext,
-      recordAttempt,
-      reason,
-      boundedStorefrontPreflightRpcErrorDetail(
-        result.error.code ?? '',
-        result.error.message ?? ''
-      ),
-      result.error.code
-    );
-  }
-
-  breaker.recordSuccess();
-
-  const row = Array.isArray(result.data) ? result.data[0] : result.data;
-  if (row === null || row === undefined || typeof row !== 'object') {
-    if (
-      options.emptyResult === 'unknown' &&
-      Array.isArray(result.data) &&
-      result.data.length === 0
-    ) {
-      recordAttempt('empty-result');
-      storefrontPreflightRpcMemo.write(
+    let result: StorefrontPreflightRpcResult;
+    try {
+      result = await rpcImpl(fn, args, timeout.signal);
+    } catch (error) {
+      const reason = isAbortLikeError(error) ? 'timeout' : 'fetch-error';
+      return handleRpcFailure(
         key,
-        storefrontPreflightRpcMemo.emptyResult
+        failOpenContext,
+        recordAttempt,
+        breakerAttempt,
+        reason,
+        getStorefrontPreflightRpcThrownErrorDetail(error)
+      );
+    } finally {
+      timeout.clear();
+    }
+
+    if (result.error) {
+      const reason = classifyRpcErrorReason(result.error);
+      return handleRpcFailure(
+        key,
+        failOpenContext,
+        recordAttempt,
+        breakerAttempt,
+        reason,
+        boundedStorefrontPreflightRpcErrorDetail(
+          result.error.code ?? '',
+          result.error.message ?? ''
+        ),
+        result.error.code
+      );
+    }
+
+    breakerAttempt.recordSuccess();
+
+    const row = Array.isArray(result.data) ? result.data[0] : result.data;
+    if (row === null || row === undefined || typeof row !== 'object') {
+      if (
+        options.emptyResult === 'unknown' &&
+        Array.isArray(result.data) &&
+        result.data.length === 0
+      ) {
+        recordAttempt('empty-result');
+        storefrontPreflightRpcMemo.write(
+          key,
+          storefrontPreflightRpcMemo.emptyResult
+        );
+        return null;
+      }
+      const attemptContext = recordAttempt('parse-error');
+      storefrontInternalPreflight.warnRpcFailOpen(
+        failOpenContext,
+        attemptContext,
+        'parse'
       );
       return null;
     }
-    const attemptContext = recordAttempt('parse-error');
-    storefrontInternalPreflight.warnRpcFailOpen(
-      failOpenContext,
-      attemptContext,
-      'parse'
-    );
-    return null;
-  }
 
-  const memoDecision = getStorefrontPreflightMemoWriteDecision(fn, row);
-  if (memoDecision.shouldMemoize) {
-    storefrontPreflightRpcMemo.write(key, row, memoDecision.ttlMs);
+    const memoDecision = getStorefrontPreflightMemoWriteDecision(fn, row);
+    if (memoDecision.shouldMemoize) {
+      storefrontPreflightRpcMemo.write(key, row, memoDecision.ttlMs);
+    }
+    const attempt = recordAttempt('success');
+    return { data: row, attempt };
+  } finally {
+    breakerAttempt.release();
   }
-  const attempt = recordAttempt('success');
-  return { data: row, attempt };
 }
 
 function handleRpcFailure(
   key: string,
   failOpenContext: StorefrontPreflightRpcContext,
   recordAttempt: ReturnType<typeof createStorefrontPreflightRpcAttemptRecorder>,
+  breakerAttempt: StorefrontPreflightCircuitBreakerAttempt,
   reason: 'timeout' | 'fetch-error' | 'has-error',
   detail?: string,
   databaseErrorCode?: string
@@ -258,31 +269,26 @@ function handleRpcFailure(
   if (reason === 'timeout') {
     storefrontPreflightRpcMemo.write(key, storefrontPreflightRpcMemo.timeout);
   }
-  breaker.recordFailure();
+  breakerAttempt.recordFailure();
+  const openedCircuit = breaker.consumeOpenTransition();
   storefrontInternalPreflight.warnRpcFailOpen(
     failOpenContext,
     attemptContext,
     reason,
-    detail
+    detail,
+    { captureException: !openedCircuit }
   );
-  captureBreakerOpenTransition(failOpenContext, attemptContext);
-  return null;
-}
-
-function captureBreakerOpenTransition(
-  failOpenContext: StorefrontPreflightRpcContext,
-  attempt: StorefrontPreflightRpcAttempt
-): void {
-  if (breaker.consumeOpenTransition()) {
-    // Exactly one capture per open transition — its own fingerprint makes a
-    // brownout alertable without a capture per suppressed navigation. Carries
-    // the tripping attempt so it joins the attempt that caused it.
+  if (openedCircuit) {
+    // Exactly one capture per open transition — carries the tripping attempt
+    // so PostHog correlates it without emitting both reason + circuit-open.
     storefrontInternalPreflight.warnRpcFailOpen(
       failOpenContext,
-      attempt,
-      'circuit-open'
+      attemptContext,
+      'circuit-open',
+      detail
     );
   }
+  return null;
 }
 
 /** Test hook: clears the verdict memo, breaker state, and client singleton. */

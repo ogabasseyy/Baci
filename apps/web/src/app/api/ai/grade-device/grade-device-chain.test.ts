@@ -5,21 +5,15 @@ const mocks = vi.hoisted(() => ({
   gradeDeviceWithGemini: vi.fn(),
 }));
 
-vi.mock('./grade-device-openai', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./grade-device-openai')>();
-  return {
-    ...actual,
-    gradeDeviceWithOpenAI: mocks.gradeDeviceWithOpenAI,
-  };
-});
+vi.mock('./grade-device-openai', async (importOriginal) => ({
+  ...(await importOriginal()),
+  gradeDeviceWithOpenAI: mocks.gradeDeviceWithOpenAI,
+}));
 
-vi.mock('./grade-device-ai', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('./grade-device-ai')>();
-  return {
-    ...actual,
-    gradeDeviceWithGemini: mocks.gradeDeviceWithGemini,
-  };
-});
+vi.mock('./grade-device-ai', async (importOriginal) => ({
+  ...(await importOriginal()),
+  gradeDeviceWithGemini: mocks.gradeDeviceWithGemini,
+}));
 
 import { gradeDeviceMedia } from './grade-device-chain';
 

@@ -29,6 +29,7 @@ export interface OrderData {
     discount_amount: number;
     total: number;
     currency: string;
+    can_cancel?: boolean;
   };
   customer: {
     name: string;

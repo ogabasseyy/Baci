@@ -51,7 +51,8 @@ export async function executeCustomerEmailCancellationSideEffect({
     emailResult = await awaitRefundNotificationDeadline(
       sendCancellationEmail({
         ...buildOrderCancellationEmailMessage({
-          cancelledBy: 'merchant',
+          cancelledBy:
+            order.cancelled_by === 'customer' ? 'customer' : 'merchant',
           merchant,
           order,
           reason,

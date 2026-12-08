@@ -160,4 +160,20 @@ describe('executeCustomerEmailCancellationSideEffect', () => {
     );
     expect(sendCancellationEmail).toHaveBeenCalledTimes(1);
   });
+
+  it('labels customer-initiated cancellations as customer in the email copy', async () => {
+    const sendCancellationEmail = vi
+      .fn()
+      .mockResolvedValue({ messageId: 'msg-3', success: true });
+
+    await executeCustomerEmailCancellationSideEffect({
+      merchant: merchant as never,
+      order: { ...order, cancelled_by: 'customer' } as never,
+      sendCancellationEmail: sendCancellationEmail as never,
+    });
+
+    expect(mocks.buildOrderCancellationEmailMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ cancelledBy: 'customer' })
+    );
+  });
 });

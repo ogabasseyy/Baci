@@ -10,6 +10,7 @@ import { abortIfCartPricesStale } from './abort-if-cart-prices-stale';
 import { acquireCheckoutSubmitFence } from './acquire-checkout-submit-fence';
 import { captureSubmittedCheckoutCart } from './capture-submitted-checkout-cart';
 import { createCheckoutSnapshot } from './checkout-order-builders';
+import { blockIfOpenOxygenOrderConflict } from './checkout-oxygen-conflict';
 import {
   blockIfMixedPrizeCart,
   cartHasVoucherLine,
@@ -173,6 +174,15 @@ export function useCheckoutSubmit({
         (isZeroBalanceOrder && (selectedPayment === 'oxygen' || isBNPL))
           ? 'card'
           : selectedPayment;
+      if (
+        paymentMethodForOrder === 'oxygen' &&
+        (await blockIfOpenOxygenOrderConflict({
+          merchantId,
+          expectedUserId: finalization.user?.id ?? undefined,
+        }))
+      ) {
+        return;
+      }
       trackCheckoutStep('review');
       const submittedOrder = await createOrSubmitCheckoutOrder({
         address,

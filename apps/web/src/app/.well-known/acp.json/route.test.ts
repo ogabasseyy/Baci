@@ -140,7 +140,7 @@ describe('GET /.well-known/acp.json', () => {
     expect(body.capabilities.supported_locales).toEqual([]);
   });
 
-  it('returns 500 when merchant lookup fails', async () => {
+  it('returns retryable 503 when merchant lookup fails', async () => {
     const errorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
@@ -156,14 +156,18 @@ describe('GET /.well-known/acp.json', () => {
       );
       const body = await response.json();
 
-      expect(response.status).toBe(500);
+      expect(response.status).toBe(503);
       expect(response.headers.get('cache-control')).toBe(
         'no-store, max-age=0, must-revalidate'
       );
       expect(response.headers.get('cdn-cache-control')).toBe('no-store');
       expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
-      expect(response.headers.get('x-robots-tag')).toBeNull();
-      expect(body.error).toBe('Failed to build ACP discovery');
+      expect(response.headers.get('retry-after')).toBe('60');
+      expect(response.headers.get('vary')).toBe('Accept');
+      expect(response.headers.get('x-robots-tag')).toBe('noarchive');
+      expect(body.error).toBe(
+        'Storefront discovery is temporarily unavailable.'
+      );
       expect(errorSpy).toHaveBeenCalledWith(
         'ACP_DISCOVERY_ERROR:',
         lookupError

@@ -1,6 +1,5 @@
 'use client';
 
-import { normalizeStorefrontBrandSettings } from '@baci/shared';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState, useTransition } from 'react';
@@ -37,7 +36,10 @@ import { StoreFeaturesCard } from './store-features-card';
 import { StorefrontProfileFields } from './storefront-profile-fields';
 import {
   applyPartialSaveToProfileForm,
+  createStorefrontProfileBaseline,
+  getEditedInFlightProfileFields,
   getStorefrontProfileValues,
+  recordProfileFieldRevision,
 } from './storefront-profile-values';
 import { useBrandSettingsDraft } from './use-brand-settings-draft';
 import { useSocialMediaDraftSync } from './use-social-media-draft-sync';
@@ -61,7 +63,7 @@ export function SettingsFormContents({
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const saveGenerationRef = useRef(0);
-  const profileDraftRevisionRef = useRef(0);
+  const profileFieldRevisionsRef = useRef(new Map<string, number>());
   const heroDraftRevisionRef = useRef(0);
   const profileBaselineMerchantIdRef = useRef(initialMerchant.id);
   const [isUploading, setIsUploading] = useState(false);
@@ -74,25 +76,20 @@ export function SettingsFormContents({
     initialMerchant.storefront_brand_settings
   );
   const socialSync = useSocialMediaDraftSync(initialMerchant);
-  const profileBaselineRef = useRef<StorefrontProfileBaseline>({
-    ...getStorefrontProfileValues(initialMerchant),
-    storefront_brand_settings: normalizeStorefrontBrandSettings(
-      initialMerchant.storefront_brand_settings
-    ),
-    updated_at: initialMerchant.updated_at,
-  });
+  const profileBaselineRef = useRef<StorefrontProfileBaseline>(
+    createStorefrontProfileBaseline(initialMerchant)
+  );
   const form = useForm<
     z.input<typeof settingsSchema>,
     unknown,
     SettingsFormValues
   >({
-    // Validates against the baseline the save compares with, read at
-    // validation time, so an untouched legacy phone never blocks a save.
-    resolver: (values, context, options) =>
+    // Validates against the live save baseline so untouched legacy phones pass.
+    resolver: (v, ctx, opts) =>
       zodResolver(createSettingsSchema(profileBaselineRef.current))(
-        values,
-        context,
-        options
+        v,
+        ctx,
+        opts
       ),
     defaultValues: getStorefrontProfileValues(initialMerchant),
   });
@@ -101,17 +98,19 @@ export function SettingsFormContents({
     form,
     profileBaselineRef,
   });
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       saveGenerationRef.current += 1;
-    };
-  }, []);
-  useEffect(() => {
-    const subscription = form.watch((_values, { name }) => {
-      if (name) profileDraftRevisionRef.current += 1;
-    });
-    return () => subscription.unsubscribe();
-  }, [form]);
+    },
+    []
+  );
+  useEffect(
+    () =>
+      form.watch((_values, { name }) =>
+        recordProfileFieldRevision(profileFieldRevisionsRef.current, name)
+      ).unsubscribe,
+    [form]
+  );
   const hasUnsavedDraftEdits =
     isDirty ||
     form.formState.isDirty ||
@@ -130,18 +129,13 @@ export function SettingsFormContents({
     setIsDirty(false);
     setHeroSlides(initialMerchant.hero_slides || []);
     setHeroSlidesEdited(false);
-    const nextBrandSettings = brandDraft.reset(
-      initialMerchant.storefront_brand_settings
-    );
+    brandDraft.reset(initialMerchant.storefront_brand_settings);
     socialSync.resetForMerchant(initialMerchant);
-    profileDraftRevisionRef.current = 0;
+    profileFieldRevisionsRef.current.clear();
     heroDraftRevisionRef.current = 0;
     profileBaselineMerchantIdRef.current = initialMerchant.id;
-    profileBaselineRef.current = {
-      ...getStorefrontProfileValues(initialMerchant),
-      storefront_brand_settings: nextBrandSettings,
-      updated_at: initialMerchant.updated_at,
-    };
+    profileBaselineRef.current =
+      createStorefrontProfileBaseline(initialMerchant);
     form.reset(getStorefrontProfileValues(initialMerchant));
   }
   const handleLogoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -176,7 +170,7 @@ export function SettingsFormContents({
   async function onSubmit(data: SettingsFormValues) {
     if (!brandDraft.validateForSubmit()) return;
     const saveGeneration = ++saveGenerationRef.current;
-    const profileDraftRevision = profileDraftRevisionRef.current;
+    const profileFieldRevisions = new Map(profileFieldRevisionsRef.current);
     const socialRevisions = socialSync.captureRevisions();
     const heroDraftRevision = heroDraftRevisionRef.current;
     const brandDraftRevision = brandDraft.getRevision();
@@ -218,14 +212,16 @@ export function SettingsFormContents({
           savedSnapshot.social_media_twitter
         );
       }
-      if (profileDraftRevision === profileDraftRevisionRef.current) {
-        applyPartialSaveToProfileForm({
-          form,
-          previousBaseline,
-          result: { ...result, snapshot: savedSnapshot },
-          submittedData: data,
-        });
-      }
+      applyPartialSaveToProfileForm({
+        editedInFlightFields: getEditedInFlightProfileFields(
+          profileFieldRevisions,
+          profileFieldRevisionsRef.current
+        ),
+        form,
+        previousBaseline,
+        result: { ...result, snapshot: savedSnapshot },
+        submittedData: data,
+      });
     }
   }
   return (

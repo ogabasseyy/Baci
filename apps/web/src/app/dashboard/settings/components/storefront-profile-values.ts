@@ -1,4 +1,5 @@
 import type { RegisteredAddress } from '@baci/shared';
+import { normalizeStorefrontBrandSettings } from '@baci/shared';
 import type { UseFormReturn } from 'react-hook-form';
 import type { z } from 'zod';
 import type { CachedMerchant } from '@/lib/cached-data';
@@ -132,22 +133,57 @@ const PROFILE_SCALAR_FIELD_KEYS = [
   'support_phone',
 ] as const;
 
+export function createStorefrontProfileBaseline(merchant: CachedMerchant) {
+  return {
+    ...getStorefrontProfileValues(merchant),
+    storefront_brand_settings: normalizeStorefrontBrandSettings(
+      merchant.storefront_brand_settings
+    ),
+    updated_at: merchant.updated_at,
+  };
+}
+
+export function recordProfileFieldRevision(
+  revisions: Map<string, number>,
+  fieldName?: string
+): void {
+  const rootField = fieldName?.split('.')[0];
+  if (!rootField) return;
+  revisions.set(rootField, (revisions.get(rootField) ?? 0) + 1);
+}
+
+export function getEditedInFlightProfileFields(
+  snapshotRevisions: ReadonlyMap<string, number>,
+  currentRevisions: ReadonlyMap<string, number>
+): Set<string> {
+  const edited = new Set<string>();
+  for (const [field, rev] of currentRevisions) {
+    if (snapshotRevisions.get(field) !== rev) {
+      edited.add(field);
+    }
+  }
+  return edited;
+}
+
 type StorefrontProfileResetForm = Pick<
   UseFormReturn<z.input<typeof settingsSchema>, unknown, SettingsFormValues>,
-  'reset' | 'setValue'
+  'getValues' | 'reset' | 'setValue'
 >;
 
 /**
- * Resets form fields to the newly saved snapshot while preserving submitted
- * edits for any channel that failed during a partial save so the user can retry
- * without retyping lost values.
+ * Resets form fields to the newly saved snapshot while preserving:
+ * 1. Any field the user actively edited while the save was in flight.
+ * 2. Submitted edits for any channel that failed during a partial save so the
+ *    user can retry without retyping lost values.
  */
 export function applyPartialSaveToProfileForm({
+  editedInFlightFields,
   form,
   previousBaseline,
   result,
   submittedData,
 }: {
+  editedInFlightFields?: ReadonlySet<string>;
   form: StorefrontProfileResetForm;
   previousBaseline: Omit<MerchantSettingsSnapshot, 'updated_at'>;
   result: Pick<
@@ -156,10 +192,20 @@ export function applyPartialSaveToProfileForm({
   > & { snapshot: MerchantSettingsSnapshot };
   submittedData: SettingsFormValues;
 }): void {
+  const currentValues = editedInFlightFields?.size
+    ? form.getValues()
+    : undefined;
   form.reset(toStorefrontProfileValuesFromSnapshot(result.snapshot));
 
-  if (!result.profileSaved) {
-    for (const key of PROFILE_SCALAR_FIELD_KEYS) {
+  for (const key of PROFILE_SCALAR_FIELD_KEYS) {
+    if (editedInFlightFields?.has(key) && currentValues) {
+      const currentValue = currentValues[key];
+      if (currentValue !== undefined) {
+        form.setValue(key, currentValue, { shouldDirty: true });
+      }
+      continue;
+    }
+    if (!result.profileSaved) {
       const submittedValue = submittedData[key];
       if (
         submittedValue !== undefined &&
@@ -170,7 +216,15 @@ export function applyPartialSaveToProfileForm({
     }
   }
 
-  if (
+  if (editedInFlightFields?.has('social_media_twitter') && currentValues) {
+    if (currentValues.social_media_twitter !== undefined) {
+      form.setValue(
+        'social_media_twitter',
+        currentValues.social_media_twitter,
+        { shouldDirty: true }
+      );
+    }
+  } else if (
     !result.socialSaved &&
     submittedData.social_media_twitter !== undefined &&
     isStorefrontProfileValueChanged(
@@ -183,7 +237,13 @@ export function applyPartialSaveToProfileForm({
     });
   }
 
-  if (
+  if (editedInFlightFields?.has('registered_address') && currentValues) {
+    if (currentValues.registered_address !== undefined) {
+      form.setValue('registered_address', currentValues.registered_address, {
+        shouldDirty: true,
+      });
+    }
+  } else if (
     !result.addressSaved &&
     submittedData.registered_address !== undefined &&
     isRegisteredAddressChanged(

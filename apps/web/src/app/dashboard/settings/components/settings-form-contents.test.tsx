@@ -607,4 +607,89 @@ describe('SettingsFormContents', () => {
       })
     );
   });
+
+  it('reconciles saved Twitter in React Hook Form while preserving an unrelated in-flight description edit', async () => {
+    let resolveFirstSave!: (value: Record<string, unknown>) => void;
+    saveSettings.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveFirstSave = resolve;
+        })
+    );
+    saveSettings.mockResolvedValueOnce({
+      heroSaved: false,
+      profileSaved: true,
+      socialSaved: false,
+      snapshot: {
+        business_name: 'Merchant A',
+        country: 'NG',
+        phone: '',
+        site_description: 'In-flight description edit',
+        social_media: { twitter: '@newer-draft' },
+        social_media_twitter: '@newer-draft',
+        support_email: '',
+        support_phone: '',
+        updated_at: '2026-08-05T12:02:00.000Z',
+      },
+    });
+
+    render(
+      <SettingsFormContents
+        initialMerchant={{
+          ...merchant,
+          social_media: { twitter: '@old-handle' },
+        }}
+        initialBlogEnabled={false}
+      />
+    );
+
+    // Change Twitter in Social Media card and start saving.
+    fireEvent.click(screen.getByRole('button', { name: 'Edit social links' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(1));
+
+    // Edit an unrelated profile field while the save is still in flight.
+    fireEvent.change(screen.getByLabelText('Store description'), {
+      target: { value: 'In-flight description edit' },
+    });
+
+    resolveFirstSave({
+      heroSaved: false,
+      profileSaved: false,
+      socialSaved: true,
+      snapshot: {
+        business_name: 'Merchant A',
+        country: 'NG',
+        phone: '',
+        site_description: '',
+        social_media: { twitter: '@newer-draft' },
+        social_media_twitter: '@newer-draft',
+        support_email: '',
+        support_phone: '',
+        updated_at: '2026-08-05T12:01:00.000Z',
+      },
+    });
+
+    await waitFor(() =>
+      expect(screen.getByLabelText('X (Twitter) handle')).toHaveValue(
+        '@newer-draft'
+      )
+    );
+    expect(screen.getByLabelText('Store description')).toHaveValue(
+      'In-flight description edit'
+    );
+
+    // Subsequent save must submit the reconciled Twitter handle, not '@old-handle'.
+    fireEvent.click(screen.getByRole('button', { name: 'Save Changes' }));
+    await waitFor(() => expect(saveSettings).toHaveBeenCalledTimes(2));
+    expect(saveSettings.mock.calls[1]?.[0]).toMatchObject({
+      data: expect.objectContaining({
+        site_description: 'In-flight description edit',
+        social_media_twitter: '@newer-draft',
+      }),
+      profileBaseline: expect.objectContaining({
+        social_media_twitter: '@newer-draft',
+      }),
+    });
+  });
 });

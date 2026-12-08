@@ -4,6 +4,7 @@ import { getRootDomain } from '@/env';
 import { buildAgentCommerceManifest } from '@/lib/agentic/agent-commerce-manifest';
 import {
   buildAgentDiscoveryDisabledResponse,
+  buildAgentDiscoveryUnavailableResponse,
   isStorefrontAgentDiscoveryAllowed,
 } from '@/lib/storefront-brand-settings';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
@@ -23,6 +24,9 @@ export async function GET(request: Request) {
   if (!merchantResolution.success) {
     if (merchantResolution.status === 500) {
       console.error('AGENT_COMMERCE_MANIFEST_ERROR:', merchantResolution.cause);
+      return buildAgentDiscoveryUnavailableResponse({
+        contentType: 'application/json',
+      });
     }
 
     return NextResponse.json(

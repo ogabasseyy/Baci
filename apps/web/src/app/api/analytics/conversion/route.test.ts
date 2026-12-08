@@ -426,4 +426,40 @@ describe('POST /api/analytics/conversion', () => {
       vi.unstubAllGlobals();
     }
   });
+
+  it('returns 403 in durable mode for an unpublished store when the owner cookie is expired (noise-free anon fallback)', async () => {
+    const expiredSession = {
+      access_token: 'expired-owner-jwt',
+      expires_at: Math.floor(Date.now() / 1_000) - 300,
+      expires_in: 3_600,
+      refresh_token: 'still-valid-refresh-token',
+      token_type: 'bearer',
+      user: { id: '019bbd89-8f5f-7f8c-a4fd-42b5d7e7a001' },
+    };
+    const expiredCookie = `sb-mock-auth-token=base64-${Buffer.from(
+      JSON.stringify(expiredSession),
+      'utf8'
+    ).toString('base64url')}`;
+    const merchant = {
+      eq: vi.fn().mockReturnThis(),
+      maybeSingle: vi.fn().mockResolvedValue({ data: null, error: null }),
+      select: vi.fn().mockReturnThis(),
+    };
+    mocks.from.mockImplementation(() => merchant);
+    mocks.enqueueEnabled = true;
+    mocks.resolveContext.mockResolvedValue({
+      merchantId: '019bbd89-8f5f-7f8c-a4fd-42b5d7e7a235',
+      ok: true,
+      trustLevel: 'anonymous_client',
+      verified: false,
+    });
+
+    const response = await POST(request({}, { cookie: expiredCookie }));
+
+    expect(response.status).toBe(403);
+    expect(mocks.createPublicClient).toHaveBeenCalledWith({
+      clientInfo: 'analytics-context',
+    });
+    expect(mocks.record).not.toHaveBeenCalled();
+  });
 });

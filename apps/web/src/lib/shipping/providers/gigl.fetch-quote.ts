@@ -78,6 +78,11 @@ async function fetchGiglQuoteWithRetry(
       continue;
     }
 
+    if (signal.aborted) {
+      await discardRetryableResponseBody(response);
+      throw signal.reason ?? new DOMException('Aborted', 'AbortError');
+    }
+
     const error = response.bodyUsed
       ? ''
       : await response.text().catch(() => '');

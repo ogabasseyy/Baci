@@ -236,14 +236,10 @@ describe('fetchGiglQuote', () => {
         controller.signal,
         'quote-aborted'
       )
-    ).rejects.toThrow('GIGL quote request failed (503)');
+    ).rejects.toMatchObject({ message: 'Timed out', name: 'TimeoutError' });
 
     expect(safeFetchEnvelopeWithAccessToken).toHaveBeenCalledTimes(1);
-    expect(log).not.toHaveBeenCalledWith(
-      'error',
-      'Error fetching GIGL quote',
-      expect.anything()
-    );
+    expect(log).not.toHaveBeenCalled();
   });
 
   it('exhausts the single retry on repeated 503 responses and logs final failure', async () => {
@@ -272,5 +268,46 @@ describe('fetchGiglQuote', () => {
     expect(log).toHaveBeenCalledWith('error', 'Error fetching GIGL quote', {
       error: 'Error: GIGL quote request failed (503)',
     });
+  });
+
+  it('aborts during the retry delay without issuing a second attempt', async () => {
+    vi.useFakeTimers();
+    try {
+      const log = vi.fn();
+      const controller = new AbortController();
+      const safeFetchEnvelopeWithAccessToken = vi.fn().mockResolvedValueOnce({
+        envelope: null,
+        response: new Response('unavailable', { status: 503 }),
+      });
+
+      const quotePromise = callFetchQuoteWithMock(
+        safeFetchEnvelopeWithAccessToken,
+        log,
+        controller.signal,
+        'quote-backoff-abort'
+      );
+      const rejection = expect(quotePromise).rejects.toMatchObject({
+        message: 'Cancelled mid-backoff',
+        name: 'AbortError',
+      });
+
+      await vi.advanceTimersByTimeAsync(10);
+      controller.abort(new DOMException('Cancelled mid-backoff', 'AbortError'));
+      await rejection;
+
+      expect(safeFetchEnvelopeWithAccessToken).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith(
+        'warn',
+        'GIGL quote request failed; retrying',
+        { attempt: 1, status: 503 }
+      );
+      expect(log).not.toHaveBeenCalledWith(
+        'error',
+        'Error fetching GIGL quote',
+        expect.anything()
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

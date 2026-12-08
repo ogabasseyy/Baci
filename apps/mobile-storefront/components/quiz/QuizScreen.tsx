@@ -33,6 +33,7 @@ import { useQuizResultPolling } from './use-quiz-result-polling';
 import { useQuizAccountChangeReset } from './useQuizAccountChangeReset';
 import { useQuizFinalResultRefresh } from './useQuizFinalResultRefresh';
 import { useQuizLobbyNavigation } from './useQuizLobbyNavigation';
+import { useQuizLobbyRefresh } from './useQuizLobbyRefresh';
 import { useQuizPersistedRecovery } from './useQuizPersistedRecovery';
 import { useQuizStartFlow } from './useQuizStartFlow';
 
@@ -105,6 +106,12 @@ export function QuizScreen({
   );
   const authUserId = useAuthStore((state) => state.user?.id ?? null);
   useQuizAccountChangeReset();
+  useQuizLobbyRefresh({
+    authUserId,
+    fetchEvents: fetchQuizEvents,
+    onError: (refreshError) =>
+      log.warn('Failed to refresh quiz events', refreshError),
+  });
   const { allowRecovery, dismissRecovery, retryRecovery } =
     useQuizPersistedRecovery({
       canRecover: (eventId) =>

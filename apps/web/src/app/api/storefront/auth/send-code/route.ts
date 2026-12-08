@@ -204,16 +204,21 @@ export async function POST(request: Request) {
     });
 
     if (otpError) {
-      logger.error({ message: 'OTP send error', error: otpError });
-
       // Handle Supabase Auth rate limiting. Supabase exposes a stable
       // status/code pair; the human-readable message is not stable enough.
       if (isOtpRateLimitError(otpError)) {
+        logger.warn({
+          message: 'OTP send rate-limited',
+          code: otpError.code,
+          status: otpError.status,
+        });
         return NextResponse.json(
           { error: 'Too many requests. Please wait a moment and try again.' },
           { status: 429 }
         );
       }
+
+      logger.error({ message: 'OTP send error', error: otpError });
 
       return NextResponse.json(
         { error: 'Failed to send verification code. Please try again.' },

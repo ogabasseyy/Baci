@@ -120,7 +120,7 @@ export async function reserveMerchantAgentSpend(
   if (
     input.estimatedCostMicros <= 0 &&
     input.checkpoint === 'capability' &&
-    !input.alwaysEnforcePolicy
+    input.alwaysEnforcePolicy === false
   ) {
     return {
       allowed: true,

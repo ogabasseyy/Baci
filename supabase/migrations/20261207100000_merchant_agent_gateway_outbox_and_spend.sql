@@ -62,7 +62,7 @@ CREATE POLICY merchant_agent_spend_reservations_deny_all
 CREATE INDEX IF NOT EXISTS idx_merchant_agent_spend_res_merchant_status
   ON private.merchant_agent_spend_reservations (merchant_id, status, expires_at);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_merchant_agent_spend_res_idem
-  ON private.merchant_agent_spend_reservations (merchant_id, user_id, checkpoint, COALESCE(capability_id, ''), idempotency_key)
+  ON private.merchant_agent_spend_reservations (merchant_id, checkpoint, COALESCE(capability_id, ''), idempotency_key)
   WHERE idempotency_key IS NOT NULL AND status NOT IN ('released', 'late_reconciled');
 
 -- 4. Foundational Transactional Domain Event Outbox
@@ -334,7 +334,6 @@ BEGIN
     INTO v_existing
     FROM private.merchant_agent_spend_reservations AS r
     WHERE r.merchant_id = p_merchant_id
-      AND r.user_id = v_actor
       AND r.checkpoint = p_checkpoint
       AND COALESCE(r.capability_id, '') = COALESCE(p_capability_id, '')
       AND r.idempotency_key = p_idempotency_key

@@ -18,7 +18,10 @@ describe('applyOutputExposurePolicy', () => {
     nationalId: '99887766554',
     deliveryNote:
       'Call +234 809 555 1234 or 08012345678 or email ada.obi@store.ng on arrival.',
+    internalComment:
+      'Call +234 809 555 1234 or 08012345678 or email ada.obi@store.ng on arrival.',
     shippingAddress: { street: '12 Allen Ave', city: 'Lagos' },
+    delivery: { line1: '12 Allen Ave', city: 'Lagos' },
     addr: '12 Allen Ave, Ikeja',
     mailingAddr: 'PO Box 42, Lagos',
     givenName: 'Ada',
@@ -70,6 +73,10 @@ describe('applyOutputExposurePolicy', () => {
     expect(redacted.dateOfBirth).toBe('[REDACTED]');
     expect(redacted.nationalId).toBe('[REDACTED]');
     expect(redacted.shippingAddress).toBe('[REDACTED]');
+    expect(redacted.delivery).toEqual({
+      line1: '[REDACTED]',
+      city: '[REDACTED]',
+    });
     expect(redacted.addr).toBe('[REDACTED]');
     expect(redacted.mailingAddr).toBe('[REDACTED]');
     expect(redacted.givenName).toBe('[REDACTED]');
@@ -100,11 +107,12 @@ describe('applyOutputExposurePolicy', () => {
       value: '[REDACTED]',
       label: '[REDACTED]',
     });
-    expect(redacted.deliveryNote).not.toContain('ada.obi@store.ng');
-    expect(redacted.deliveryNote).not.toContain('809 555 1234');
-    expect(redacted.deliveryNote).not.toContain('08012345678');
-    expect(redacted.deliveryNote).toContain('[REDACTED_EMAIL]');
-    expect(redacted.deliveryNote).toContain('[REDACTED_PHONE]');
+    expect(redacted.deliveryNote).toBe('[REDACTED]');
+    expect(redacted.internalComment).not.toContain('ada.obi@store.ng');
+    expect(redacted.internalComment).not.toContain('809 555 1234');
+    expect(redacted.internalComment).not.toContain('08012345678');
+    expect(redacted.internalComment).toContain('[REDACTED_EMAIL]');
+    expect(redacted.internalComment).toContain('[REDACTED_PHONE]');
     expect(redacted.name).toBe('[REDACTED]');
     expect(redacted.orderId).toBe('ord-1');
   });

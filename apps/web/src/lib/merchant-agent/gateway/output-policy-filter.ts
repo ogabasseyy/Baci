@@ -83,6 +83,8 @@ const PERSON_CONTEXT_KEY_SUBSTRINGS: readonly string[] = [
   'profile',
   'shipping',
   'billing',
+  'delivery',
+  'destination',
   'payer',
   'payee',
 ];

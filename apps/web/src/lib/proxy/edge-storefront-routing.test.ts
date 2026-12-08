@@ -1,5 +1,10 @@
 import { NextRequest } from 'next/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getBlogPreviewSecret } from '@/env';
+import {
+  BLOG_DRAFT_SESSION_COOKIE_NAME,
+  mintMerchantBlogDraftCookie,
+} from '@/lib/blog-preview-token';
 import { ROW4_COMMERCE_SEGMENTS } from '../../../../storefront-edge-platform/src/dispatch/waterfall-patterns';
 import {
   buildReversibleEdgeStorefrontRedirect,
@@ -165,13 +170,43 @@ describe('edge-storefront-routing', () => {
       })
     ).toBeNull();
 
-    // Next.js draft-mode cookies, authenticated sessions, RSC router-data, and Markdown negotiation stay on <slug>.usebaci.com
-    const draftReq = new NextRequest('https://orbit.usebaci.com/blog/post', {
-      headers: { cookie: '__prerender_bypass=draft-token' },
+    // Unverified or cross-merchant __prerender_bypass cookies CANNOT bypass 307 edge routing; only an HMAC-verified tenant draft cookie stays on <slug>.usebaci.com
+    const activeBlogSecret = getBlogPreviewSecret();
+    for (const badCookie of [
+      '__prerender_bypass=forged-by-visitor',
+      `__prerender_bypass=draft-token; ${BLOG_DRAFT_SESSION_COOKIE_NAME}=${mintMerchantBlogDraftCookie({ secret: activeBlogSecret, merchantId: '99999999-9999-4999-8999-999999999999', merchantSlug: 'other-merchant' })}`,
+    ]) {
+      const badReq = new NextRequest('https://orbit.usebaci.com/blog/post', {
+        headers: { cookie: badCookie },
+      });
+      expect(
+        buildReversibleEdgeStorefrontRedirect({
+          request: badReq,
+          subdomain: 'orbit',
+          pathname: '/blog/post',
+          customDomain: 'orbit.example',
+          edgeEnabled: true,
+          isMachineOrSitemapPath: false,
+        })?.status
+      ).toBe(307);
+    }
+
+    const orbitProof = mintMerchantBlogDraftCookie({
+      secret: activeBlogSecret,
+      merchantId: '11111111-1111-4111-8111-111111111111',
+      merchantSlug: 'orbit',
     });
+    const verifiedDraftReq = new NextRequest(
+      'https://orbit.usebaci.com/blog/post',
+      {
+        headers: {
+          cookie: `__prerender_bypass=draft-token; ${BLOG_DRAFT_SESSION_COOKIE_NAME}=${orbitProof}`,
+        },
+      }
+    );
     expect(
       buildReversibleEdgeStorefrontRedirect({
-        request: draftReq,
+        request: verifiedDraftReq,
         subdomain: 'orbit',
         pathname: '/blog/post',
         customDomain: 'orbit.example',

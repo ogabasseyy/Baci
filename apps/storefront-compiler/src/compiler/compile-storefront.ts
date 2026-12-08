@@ -15,8 +15,8 @@ import {
   createClosedStorefrontGraphPlugin,
   StorefrontCompilerError,
 } from './closed-graph-plugin';
-import { rewriteJsDeclaredAssetUrls } from './css-asset-rewriter';
 import {
+  computeManifestSourceDigest,
   finalizeCompiledStorefrontArtifacts,
   sha256Hex,
 } from './manifest-source-digest';
@@ -98,11 +98,13 @@ export async function compileStorefrontWorker(
   ]);
   const declaredAssetIds = new Set(manifest.assets.map((a) => a.assetId));
   const hasDeclaredAssets = declaredAssetIds.size > 0;
+  const sourceDigest = computeManifestSourceDigest(manifest);
+  const assetMapSentinel = `/__baci_asset_map_${sourceDigest.slice(0, 32)}__`;
   const digestPrefixPlaceholder = `/published/${manifest.merchantSlug}/__BACI_BUILD_DIGEST__`;
   const assetsMap = buildDeclaredAssetsMap(
     declaredAssetIds,
     options?.assetIdAliases,
-    hasDeclaredAssets ? `${digestPrefixPlaceholder}/assets` : '/assets'
+    hasDeclaredAssets ? `${assetMapSentinel}/assets` : '/assets'
   );
   const canonicalHostOrigin =
     manifest.hostOrigin ??
@@ -177,15 +179,11 @@ export async function compileStorefrontWorker(
     },
     'Client bundle failed'
   );
-  const clientTemplateCode = rewriteJsDeclaredAssetUrls(
-    clientBuild.outputFiles?.[0]?.text ?? '',
-    digestPrefixPlaceholder,
-    declaredAssetIds
-  );
+  const rawClientCode = clientBuild.outputFiles?.[0]?.text ?? '';
   const clientPathPlaceholder = '/_baci/assets/client.__CLIHASH12_.js';
   const provisionalClientPath = hasDeclaredAssets
     ? clientPathPlaceholder
-    : `/_baci/assets/client.${sha256Hex([clientTemplateCode]).slice(0, 12)}.js`;
+    : `/_baci/assets/client.${sha256Hex([rawClientCode]).slice(0, 12)}.js`;
   const workerVirtualFiles = new Map(
     manifest.files.map((f) => [f.path, f.content])
   );
@@ -231,13 +229,11 @@ export async function compileStorefrontWorker(
     'Worker bundle failed'
   );
 
-  const workerTemplateBody = rewriteJsDeclaredAssetUrls(
-    workerBuild.outputFiles?.[0]?.text ?? '',
-    digestPrefixPlaceholder,
-    declaredAssetIds
-  );
+  const rawWorkerBody = workerBuild.outputFiles?.[0]?.text ?? '';
   return finalizeCompiledStorefrontArtifacts({
     manifest,
+    sourceDigest,
+    assetMapSentinel,
     compiledCssText: compiledCss.css,
     declaredAssetIds,
     hasDeclaredAssets,
@@ -245,8 +241,8 @@ export async function compileStorefrontWorker(
     clientPathPlaceholder,
     cssPathPlaceholder,
     provisionalClientPath,
-    clientTemplateCode,
-    workerTemplateBody,
+    rawClientCode,
+    rawWorkerBody,
     cspGovernance,
   });
 }

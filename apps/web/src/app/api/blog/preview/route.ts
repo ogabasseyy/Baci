@@ -2,6 +2,9 @@ import { cookies, draftMode } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { getBlogPreviewSecret } from '@/env';
 import {
+  BLOG_DRAFT_SESSION_COOKIE_NAME,
+  BLOG_DRAFT_SESSION_TTL_SECONDS,
+  mintMerchantBlogDraftCookie,
   parseUnexpiredBlogPreviewToken,
   verifyMerchantBlogPreviewToken,
 } from '@/lib/blog-preview-token';
@@ -67,6 +70,22 @@ export async function GET(request: Request) {
 
   const draft = await draftMode();
   draft.enable();
+
+  cookieStore.set(
+    BLOG_DRAFT_SESSION_COOKIE_NAME,
+    mintMerchantBlogDraftCookie({
+      secret: expectedSecret,
+      merchantId,
+      merchantSlug: normalizedMerchantSlug,
+    }),
+    {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === 'production',
+      sameSite: 'lax',
+      path: '/',
+      maxAge: BLOG_DRAFT_SESSION_TTL_SECONDS,
+    }
+  );
 
   if ((process.env.STOREFRONT_EDGE_PROXY_SECRET?.trim().length ?? 0) >= 32) {
     setEdgeDraftOverrideProofOnCookieStore(cookieStore, merchantId);

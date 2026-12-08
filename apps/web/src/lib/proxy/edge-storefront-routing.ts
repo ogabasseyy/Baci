@@ -1,4 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { getBlogPreviewSecret } from '@/env';
+import {
+  BLOG_DRAFT_SESSION_COOKIE_NAME,
+  verifyMerchantBlogDraftCookie,
+} from '@/lib/blog-preview-token';
 import { hasStorefrontAuthSessionHint } from '@/lib/proxy/request-classification';
 import { SingleFlight } from '@/lib/single-flight';
 import { isStorefrontDocumentNavigation } from '@/lib/storefront-document-navigation';
@@ -62,19 +67,13 @@ const DEFAULT_DISABLED_STATE: EdgeStorefrontRoutingState = Object.freeze({
   customDomain: null,
   edgeSwitchedAt: null,
 });
-
 const RPC_BYPASSED_STATE: EdgeStorefrontRoutingState = Object.freeze({
-  edgeEnabled: false,
-  customDomain: null,
-  edgeSwitchedAt: null,
+  ...DEFAULT_DISABLED_STATE,
   rpcBypassed: true,
 });
-
 // Never carry forward an expired cached customDomain onto LOOKUP_FAILED_STATE; fail open on `<slug>.usebaci.com` during an RPC outage.
 const LOOKUP_FAILED_STATE: EdgeStorefrontRoutingState = Object.freeze({
-  edgeEnabled: false,
-  customDomain: null,
-  edgeSwitchedAt: null,
+  ...DEFAULT_DISABLED_STATE,
   lookupFailed: true,
 });
 
@@ -208,12 +207,6 @@ export async function getEdgeStorefrontRoutingForSlug(
   );
 }
 
-function hasNextDraftModeCookie(request: NextRequest): boolean {
-  const bypass = request.cookies.get('__prerender_bypass')?.value;
-  const preview = request.cookies.get('__next_preview_data')?.value;
-  return Boolean(bypass?.length || preview?.length);
-}
-
 export function buildReversibleEdgeStorefrontRedirect(options: {
   request: NextRequest;
   subdomain: string;
@@ -225,23 +218,27 @@ export function buildReversibleEdgeStorefrontRedirect(options: {
   forceTemporaryRedirect?: boolean;
   isMachineOrSitemapPath: boolean;
 }): NextResponse | null {
-  const {
-    request,
-    subdomain,
-    pathname,
-    customDomain,
-    edgeEnabled,
-    edgeSwitchedAt = null,
-    lookupFailed = false,
-    forceTemporaryRedirect = false,
-    isMachineOrSitemapPath,
-  } = options;
+  const { request, subdomain, pathname, customDomain, edgeEnabled } = options;
+  const edgeSwitchedAt = options.edgeSwitchedAt ?? null;
+  const lookupFailed = options.lookupFailed ?? false;
+  const forceTemporaryRedirect = options.forceTemporaryRedirect ?? false;
+  const hasDraftCookie = Boolean(
+    request.cookies.get('__prerender_bypass')?.value?.length ||
+      request.cookies.get('__next_preview_data')?.value?.length
+  );
+  const hasVerifiedDraft =
+    hasDraftCookie &&
+    verifyMerchantBlogDraftCookie({
+      cookieValue: request.cookies.get(BLOG_DRAFT_SESSION_COOKIE_NAME)?.value,
+      secret: getBlogPreviewSecret(),
+      expectedMerchantSlug: subdomain,
+    }) !== null;
 
   if (
     hasVerifiedEdgeProxyToken(request) ||
-    hasNextDraftModeCookie(request) ||
+    hasVerifiedDraft ||
     isEdgeDelegatedPlatformPath(pathname) ||
-    isMachineOrSitemapPath
+    options.isMachineOrSitemapPath
   ) {
     return null;
   }

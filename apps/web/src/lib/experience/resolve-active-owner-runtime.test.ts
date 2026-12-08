@@ -319,8 +319,10 @@ describe('resolveActiveExperienceOwnerRuntime via preview & approval routes', ()
         })
       );
       expect(replayPubRes.status).toBe(200);
+      // 1 preview PUT, 1 ambiguous-503 reconciliation DELETE, 1 successful retry PUT, and 0 calls on replay
       expect(seenBearerTokens).toEqual([
         'Bearer preview-tok',
+        'Bearer rotated-prod-tok',
         'Bearer rotated-prod-tok',
       ]);
 
@@ -341,7 +343,8 @@ describe('resolveActiveExperienceOwnerRuntime via preview & approval routes', ()
       expect(exitRes.status).toBe(200);
       expect(r2Objects.has('routing/slugs/orbit-gadgets.json')).toBe(false);
       expect(edgeEnabled).toBe(false);
-      expect(cfUploads).toHaveLength(2);
+      // 1 preview PUT + 1 ambiguous-503 reconciliation DELETE + 1 successful prod PUT
+      expect(cfUploads).toHaveLength(3);
 
       // Fails closed with 503 when STOREFRONT_WFP_LIFECYCLE_ENABLED=true has missing R2 credentials
       delete process.env.R2_ACCESS_KEY_ID;

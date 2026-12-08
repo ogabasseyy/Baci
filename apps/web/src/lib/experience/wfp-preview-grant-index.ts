@@ -11,36 +11,50 @@ export function parsePreviewGrantState(
   bytes: Uint8Array | null
 ): ParsedPreviewGrantState {
   if (!bytes) return { digests: [], expiresAtByDigest: {} };
+  let rawParsed: unknown;
   try {
-    const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
-      activeDigests?: unknown;
-      expiresAtByDigest?: unknown;
-    };
-    const digests = Array.isArray(parsed.activeDigests)
-      ? parsed.activeDigests
-          .filter(
-            (d): d is string => typeof d === 'string' && DIGEST_RE.test(d)
-          )
-          .map((d) => d.toLowerCase())
-      : [];
-    const rawExp = parsed.expiresAtByDigest;
-    const expEntries =
-      rawExp && typeof rawExp === 'object' && !Array.isArray(rawExp)
-        ? Object.entries(rawExp as Record<string, unknown>)
-        : [];
-    const expiresAtByDigest = Object.fromEntries(
-      expEntries.flatMap(([k, v]) =>
-        DIGEST_RE.test(k) &&
-        typeof v === 'string' &&
-        Number.isFinite(Date.parse(v))
-          ? [[k.toLowerCase(), v]]
-          : []
-      )
-    );
-    return { digests, expiresAtByDigest };
+    rawParsed = JSON.parse(new TextDecoder().decode(bytes));
   } catch {
-    return { digests: [], expiresAtByDigest: {} };
+    throw new Error('WFP_PREVIEW_GRANT_CORRUPT');
   }
+  if (!rawParsed || typeof rawParsed !== 'object' || Array.isArray(rawParsed)) {
+    throw new Error('WFP_PREVIEW_GRANT_CORRUPT');
+  }
+  const parsed = rawParsed as {
+    activeDigests?: unknown;
+    expiresAtByDigest?: unknown;
+  };
+  if (
+    parsed.activeDigests !== undefined &&
+    !Array.isArray(parsed.activeDigests)
+  ) {
+    throw new Error('WFP_PREVIEW_GRANT_CORRUPT');
+  }
+  const digests = Array.isArray(parsed.activeDigests)
+    ? parsed.activeDigests
+        .filter((d): d is string => typeof d === 'string' && DIGEST_RE.test(d))
+        .map((d) => d.toLowerCase())
+    : [];
+  const rawExp = parsed.expiresAtByDigest;
+  if (
+    rawExp !== undefined &&
+    (!rawExp || typeof rawExp !== 'object' || Array.isArray(rawExp))
+  ) {
+    throw new Error('WFP_PREVIEW_GRANT_CORRUPT');
+  }
+  const expEntries = rawExp
+    ? Object.entries(rawExp as Record<string, unknown>)
+    : [];
+  const expiresAtByDigest = Object.fromEntries(
+    expEntries.flatMap(([k, v]) =>
+      DIGEST_RE.test(k) &&
+      typeof v === 'string' &&
+      Number.isFinite(Date.parse(v))
+        ? [[k.toLowerCase(), v]]
+        : []
+    )
+  );
+  return { digests, expiresAtByDigest };
 }
 
 export function serializePreviewGrantPayload(

@@ -1,6 +1,7 @@
 import { cookies, draftMode } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { sanitizeRelativeRedirectPath } from '@/lib/auth-redirect';
+import { BLOG_DRAFT_SESSION_COOKIE_NAME } from '@/lib/blog-preview-token';
 import { clearEdgeDraftOverrideProofOnCookieStore } from '@/lib/edge-override-proof';
 
 /**
@@ -14,8 +15,9 @@ export async function GET(request: Request) {
 
   const draft = await draftMode();
   draft.disable();
+  const cookieStore = await cookies();
+  cookieStore.delete?.(BLOG_DRAFT_SESSION_COOKIE_NAME);
   if ((process.env.STOREFRONT_EDGE_PROXY_SECRET?.trim().length ?? 0) >= 32) {
-    const cookieStore = await cookies();
     clearEdgeDraftOverrideProofOnCookieStore(cookieStore);
   }
 

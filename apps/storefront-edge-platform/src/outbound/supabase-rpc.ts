@@ -226,6 +226,8 @@ export async function callAnonSupabaseRpc(
   const rpcUrl = `${trustedOrigin}/rest/v1/rpc/${rpcName}`;
   const res = await fetch(rpcUrl, {
     method: 'POST',
+    // workerd rejects redirect: "error"; use "manual" and fail closed on 3xx so headers never leave the pinned Supabase origin.
+    redirect: 'manual',
     headers: {
       'content-type': 'application/json',
       apikey: supabaseAnonKey,
@@ -234,6 +236,10 @@ export async function callAnonSupabaseRpc(
     body: JSON.stringify(args),
     signal,
   });
+  if (res.status >= 300 && res.status < 400) {
+    await res.body?.cancel();
+    throw new Error('SUPABASE_RPC_REDIRECT_BLOCKED');
+  }
   if (!res.ok) {
     await res.body?.cancel();
     throw new Error(`RPC_${rpcName}_HTTP_${res.status}`);

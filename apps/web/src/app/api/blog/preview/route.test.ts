@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { mintMerchantBlogPreviewToken } from '@/lib/blog-preview-token';
+import {
+  BLOG_DRAFT_SESSION_COOKIE_NAME,
+  mintMerchantBlogPreviewToken,
+  verifyMerchantBlogDraftCookie,
+} from '@/lib/blog-preview-token';
 import { EDGE_DRAFT_COOKIE_NAME } from '@/lib/edge-override-proof';
 import { verifyOriginForwardedCredentials } from '../../../../../../storefront-edge-platform/src/dispatch/request-overrides';
 
@@ -105,8 +109,27 @@ describe('GET /api/blog/preview first-entry edge draft proof minting', () => {
 
     const bypassVal = outgoingCookies.get('__prerender_bypass');
     const mintedProof = outgoingCookies.get(EDGE_DRAFT_COOKIE_NAME);
+    const mintedBlogDraft = outgoingCookies.get(BLOG_DRAFT_SESSION_COOKIE_NAME);
     expect(bypassVal).toBe('next-first-entry-bypass-id');
     expect(mintedProof).toMatch(/^\d{10,12}\.[A-Za-z0-9_-]{43}$/);
+    expect(
+      verifyMerchantBlogDraftCookie({
+        cookieValue: mintedBlogDraft,
+        secret: BLOG_SECRET,
+        expectedMerchantId: MERCHANT_ID,
+        expectedMerchantSlug: 'orbit-gadgets',
+      })
+    ).toMatchObject({
+      merchantId: MERCHANT_ID,
+      merchantSlug: 'orbit-gadgets',
+    });
+    expect(
+      verifyMerchantBlogDraftCookie({
+        cookieValue: mintedBlogDraft,
+        secret: BLOG_SECRET,
+        expectedMerchantSlug: 'other-gadgets',
+      })
+    ).toBeNull();
 
     const verified = await verifyOriginForwardedCredentials(
       new Headers({

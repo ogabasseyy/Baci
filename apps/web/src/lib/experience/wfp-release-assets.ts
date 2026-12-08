@@ -246,6 +246,36 @@ export async function reconcileUnactivatedWfpScript(options: {
   return deleted;
 }
 
+export const WFP_NAMESPACE_BY_ENV: Readonly<
+  Record<'preview' | 'production', string>
+> = Object.freeze({
+  preview: 'baci-storefront-preview',
+  production: 'baci-storefront-prod',
+});
+
+export function deriveWfpScriptName(
+  merchantId: string,
+  buildDigest: string
+): string {
+  const merchantHash = createHash('sha256')
+    .update(merchantId.trim().toLowerCase())
+    .digest('hex')
+    .slice(0, 12);
+  const name = `sf_${merchantHash}_${buildDigest.toLowerCase().slice(0, 32)}`;
+  if (!/^[a-z0-9_][a-z0-9-_]{0,62}$/.test(name))
+    throw new Error('WFP_INVALID_SCRIPT_NAME');
+  return name;
+}
+
+export function isSuccessfulCloudflareEnvelope(value: unknown): boolean {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    !Array.isArray(value) &&
+    (value as { success?: unknown }).success !== false
+  );
+}
+
 export {
   insertWorkerAuditIdempotently,
   probeCommittedWorkerAuditAttempt,

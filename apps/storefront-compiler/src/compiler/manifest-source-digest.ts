@@ -6,7 +6,10 @@ import {
   type WorkerStorefrontManifest,
 } from '../schemas/worker-manifest';
 import { StorefrontCompilerError } from './closed-graph-plugin';
-import { rewriteCssDeclaredAssetUrls } from './css-asset-rewriter';
+import {
+  rewriteBundleDeclaredAssetSpans,
+  rewriteCssDeclaredAssetUrls,
+} from './css-asset-rewriter';
 
 export function sha256Hex(chunks: readonly string[]): string {
   const hash = createHash('sha256');
@@ -108,6 +111,8 @@ export function computeManifestSourceDigest(
 
 export function finalizeCompiledStorefrontArtifacts(options: {
   manifest: WorkerStorefrontManifest;
+  sourceDigest?: string;
+  assetMapSentinel: string;
   compiledCssText: string;
   declaredAssetIds: ReadonlySet<string>;
   hasDeclaredAssets: boolean;
@@ -115,12 +120,26 @@ export function finalizeCompiledStorefrontArtifacts(options: {
   clientPathPlaceholder: string;
   cssPathPlaceholder: string;
   provisionalClientPath: string;
-  clientTemplateCode: string;
-  workerTemplateBody: string;
+  rawClientCode: string;
+  rawWorkerBody: string;
   cspGovernance: CspGovernanceSummary;
 }) {
-  const workerTemplateCode = `${formatReleaseIdentityBanner(options.manifest)}${options.workerTemplateBody}`;
-  const sourceDigest = computeManifestSourceDigest(options.manifest);
+  const banner = formatReleaseIdentityBanner(options.manifest);
+  const sourceDigest =
+    options.sourceDigest ?? computeManifestSourceDigest(options.manifest);
+  const clientTemplateCode = rewriteBundleDeclaredAssetSpans(
+    options.rawClientCode,
+    options.assetMapSentinel,
+    options.digestPrefixPlaceholder,
+    options.declaredAssetIds
+  );
+  const workerTemplateBody = rewriteBundleDeclaredAssetSpans(
+    options.rawWorkerBody,
+    options.assetMapSentinel,
+    options.digestPrefixPlaceholder,
+    options.declaredAssetIds
+  );
+  const workerTemplateCode = `${banner}${workerTemplateBody}`;
   const cssTemplate = rewriteCssDeclaredAssetUrls(
     options.compiledCssText,
     options.digestPrefixPlaceholder,
@@ -129,17 +148,18 @@ export function finalizeCompiledStorefrontArtifacts(options: {
   const buildDigest = sha256Hex([
     sourceDigest,
     workerTemplateCode,
-    options.clientTemplateCode,
+    clientTemplateCode,
     cssTemplate,
   ]);
-  const assetPlaceholderPrefix = `${options.digestPrefixPlaceholder}/assets/`;
-  const assetResolvedPrefix = `/published/${options.manifest.merchantSlug}/${buildDigest}/assets/`;
+  const resolvedBasePrefix = `/published/${options.manifest.merchantSlug}/${buildDigest}`;
   const clientCode = options.hasDeclaredAssets
-    ? options.clientTemplateCode.replaceAll(
-        assetPlaceholderPrefix,
-        assetResolvedPrefix
+    ? rewriteBundleDeclaredAssetSpans(
+        options.rawClientCode,
+        options.assetMapSentinel,
+        resolvedBasePrefix,
+        options.declaredAssetIds
       )
-    : options.clientTemplateCode;
+    : options.rawClientCode;
   const clientRawBytes = Buffer.byteLength(clientCode, 'utf8');
   const clientGzipBytes = gzipSync(Buffer.from(clientCode, 'utf8')).byteLength;
   if (
@@ -156,7 +176,7 @@ export function finalizeCompiledStorefrontArtifacts(options: {
     : options.provisionalClientPath;
   const cssCode = rewriteCssDeclaredAssetUrls(
     options.compiledCssText,
-    `/published/${options.manifest.merchantSlug}/${buildDigest}`,
+    resolvedBasePrefix,
     options.declaredAssetIds
   );
   const cssRawBytes = Buffer.byteLength(cssCode, 'utf8');
@@ -172,7 +192,12 @@ export function finalizeCompiledStorefrontArtifacts(options: {
   }
   const cssAssetPath = `/_baci/assets/styles.${sha256Hex([cssCode]).slice(0, 12)}.css`;
   const workerWithAssets = options.hasDeclaredAssets
-    ? workerTemplateCode.replaceAll(assetPlaceholderPrefix, assetResolvedPrefix)
+    ? `${banner}${rewriteBundleDeclaredAssetSpans(
+        options.rawWorkerBody,
+        options.assetMapSentinel,
+        resolvedBasePrefix,
+        options.declaredAssetIds
+      )}`
     : workerTemplateCode;
   const workerCode = workerWithAssets
     .replaceAll(options.clientPathPlaceholder, clientAssetPath)

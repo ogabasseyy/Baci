@@ -89,6 +89,38 @@ describe('supabase-rpc helpers', () => {
       )
     ).rejects.toThrow('INVALID_SUPABASE_RPC_NAME');
     expect(fetchSpy).not.toHaveBeenCalled();
+
+    fetchSpy.mockResolvedValueOnce(new Response('{"items":[]}'));
+    await callAnonSupabaseRpc(
+      'https://orbit.supabase.co',
+      'anon-key',
+      'search_edge_storefront_catalog',
+      { p_merchant_id: '11111111-1111-4111-8111-111111111111' },
+      new AbortController().signal
+    );
+    expect(fetchSpy).toHaveBeenCalledWith(
+      'https://orbit.supabase.co/rest/v1/rpc/search_edge_storefront_catalog',
+      expect.objectContaining({
+        method: 'POST',
+        redirect: 'manual',
+      })
+    );
+
+    fetchSpy.mockResolvedValueOnce(
+      new Response(null, {
+        status: 302,
+        headers: { location: 'https://evil.example/leak' },
+      })
+    );
+    await expect(
+      callAnonSupabaseRpc(
+        'https://orbit.supabase.co',
+        'anon-key',
+        'search_edge_storefront_catalog',
+        { p_merchant_id: '11111111-1111-4111-8111-111111111111' },
+        new AbortController().signal
+      )
+    ).rejects.toThrow('SUPABASE_RPC_REDIRECT_BLOCKED');
     fetchSpy.mockRestore();
   });
 });

@@ -169,4 +169,35 @@ describe('compileStorefrontWorker capability & closed-graph enforcement', () => 
       `/published/ogabassey/${compiled.buildDigest}/assets/hero-banner`
     );
   });
+
+  it('preserves literal /published/<slug>/__BACI_BUILD_DIGEST__/assets/ strings in merchant JS without rewriting undeclared or non-token occurrences', async () => {
+    const manifest = createOgabasseyStorefrontManifest();
+    manifest.assets = [{ assetId: 'hero-banner', alt: 'Hero' }];
+    const literalDeclaredLike =
+      '/published/ogabassey/__BACI_BUILD_DIGEST__/assets/hero-banner';
+    const literalUndeclared =
+      '/published/ogabassey/__BACI_BUILD_DIGEST__/assets/not-declared';
+    manifest.files = manifest.files.map((f) =>
+      f.path === manifest.entry
+        ? {
+            ...f,
+            content: `${f.content}\nexport const __baciLiteralCheck = [${JSON.stringify(literalDeclaredLike)}, ${JSON.stringify(literalUndeclared)}, "/assets/hero-banner"];\nconsole.log(__baciLiteralCheck);`,
+          }
+        : f
+    );
+    const compiled = await compileStorefrontWorker(manifest);
+    expect(compiled.clientCode).toContain(literalDeclaredLike);
+    expect(compiled.clientCode).toContain(literalUndeclared);
+    expect(compiled.workerCode).toContain(literalDeclaredLike);
+    expect(compiled.workerCode).toContain(literalUndeclared);
+    expect(compiled.clientCode).not.toContain(
+      `/published/ogabassey/${compiled.buildDigest}/assets/not-declared`
+    );
+    expect(compiled.workerCode).not.toContain(
+      `/published/ogabassey/${compiled.buildDigest}/assets/not-declared`
+    );
+    expect(compiled.clientCode).toContain(
+      `/published/ogabassey/${compiled.buildDigest}/assets/hero-banner`
+    );
+  });
 });

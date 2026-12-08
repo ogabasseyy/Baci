@@ -1,16 +1,24 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  BLOG_DRAFT_SESSION_COOKIE_NAME,
+  mintMerchantBlogDraftCookie,
+} from '@/lib/blog-preview-token';
 
 const {
   mockBlogClassificationRead,
+  mockCookies,
   mockDraftMode,
   mockHeaders,
+  mockGetLiveBlogPost,
   mockGetRequestScopedBlogPost,
 } = vi.hoisted(() => ({
   mockBlogClassificationRead: vi.fn(),
+  mockCookies: vi.fn(),
   mockDraftMode: vi.fn(),
   mockHeaders: vi.fn(),
+  mockGetLiveBlogPost: vi.fn(),
   mockGetRequestScopedBlogPost: vi.fn(),
 }));
 
@@ -18,7 +26,11 @@ vi.mock('lucide-react', () => ({
   AlertTriangle: () => null,
   ArrowLeft: () => null,
 }));
+vi.mock('@/env', () => ({
+  getBlogPreviewSecret: () => 'blog-preview-test-secret',
+}));
 vi.mock('next/headers', () => ({
+  cookies: () => mockCookies(),
   draftMode: () => mockDraftMode(),
   headers: () => mockHeaders(),
 }));
@@ -49,7 +61,7 @@ vi.mock('@/lib/cached-data', () => ({
     mockGetRequestScopedBlogPost(...args),
 }));
 vi.mock('@/lib/live-blog-post', () => ({
-  getLiveBlogPost: vi.fn(),
+  getLiveBlogPost: (...args: unknown[]) => mockGetLiveBlogPost(...args),
 }));
 vi.mock('@/lib/supabase/public', () => ({
   createPublicClient: () => ({
@@ -119,6 +131,7 @@ describe('BlogPostPageContent TECNO click tracker gate', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockDraftMode.mockResolvedValue({ isEnabled: false });
+    mockCookies.mockResolvedValue({ get: () => undefined });
     mockHeaders.mockResolvedValue(new Headers([['x-locale', 'en-US']]));
     mockBlogClassificationRead.mockResolvedValue({ data: [], error: null });
   });
@@ -128,8 +141,20 @@ describe('BlogPostPageContent TECNO click tracker gate', () => {
     postSlug: string;
     draft?: boolean;
   }) {
-    mockDraftMode.mockResolvedValue({ isEnabled: Boolean(options.draft) });
-    mockGetRequestScopedBlogPost.mockResolvedValue({
+    const isDraft = Boolean(options.draft);
+    mockDraftMode.mockResolvedValue({ isEnabled: isDraft });
+    const draftProof = mintMerchantBlogDraftCookie({
+      secret: 'blog-preview-test-secret',
+      merchantId: 'merchant-1',
+      merchantSlug: 'ogabassey',
+    });
+    mockCookies.mockResolvedValue({
+      get: (name: string) =>
+        isDraft && name === BLOG_DRAFT_SESSION_COOKIE_NAME
+          ? { value: draftProof }
+          : undefined,
+    });
+    const postFixture = {
       merchant: {
         id: 'merchant-1',
         business_name: 'Ogabassey',
@@ -145,7 +170,9 @@ describe('BlogPostPageContent TECNO click tracker gate', () => {
       },
       relatedPosts: [],
       relatedProducts: [],
-    });
+    };
+    mockGetRequestScopedBlogPost.mockResolvedValue(postFixture);
+    mockGetLiveBlogPost.mockResolvedValue(postFixture);
 
     render(
       await BlogPostPageContent({

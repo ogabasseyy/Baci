@@ -116,3 +116,31 @@ export function rewriteJsDeclaredAssetUrls(
         : full
   );
 }
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export function rewriteBundleDeclaredAssetSpans(
+  jsCode: string,
+  assetMapSentinel: string,
+  assetBasePrefix: string,
+  declaredAssetIds: ReadonlySet<string>
+): string {
+  if (declaredAssetIds.size === 0) return jsCode;
+  const normalizedBase = assetBasePrefix.replace(/\/+$/, '');
+  const withLiterals = rewriteJsDeclaredAssetUrls(
+    jsCode,
+    normalizedBase,
+    declaredAssetIds
+  );
+  const sentinelPrefix = `${assetMapSentinel.replace(/\/+$/, '')}/assets/`;
+  if (!withLiterals.includes(sentinelPrefix)) return withLiterals;
+  const sentinelRe = new RegExp(
+    `${escapeRegExp(sentinelPrefix)}([a-z0-9-]{1,80})(?=["'\`?#\\\\\\s)]|$)`,
+    'g'
+  );
+  return withLiterals.replace(sentinelRe, (full, assetId: string) =>
+    declaredAssetIds.has(assetId) ? `${normalizedBase}/assets/${assetId}` : full
+  );
+}

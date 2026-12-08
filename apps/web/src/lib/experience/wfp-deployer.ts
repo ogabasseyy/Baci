@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import {
   extractVerifiedReleaseIdentity,
@@ -8,12 +7,15 @@ import {
 import {
   buildWfpUploadForm,
   buildZeroBindingWfpMetadata,
+  deriveWfpScriptName,
   insertWorkerAuditIdempotently,
+  isSuccessfulCloudflareEnvelope,
   probeCommittedWorkerAuditAttempt,
   reconcileUnactivatedWfpScript,
   selectScopedWfpToken,
   stageWfpReleaseAssetsToR2,
   validateDeclaredReleaseAssets,
+  WFP_NAMESPACE_BY_ENV,
 } from './wfp-release-assets';
 import {
   assertDeployerActorOwnsMerchant,
@@ -22,15 +24,11 @@ import {
 
 export {
   buildZeroBindingWfpMetadata,
+  deriveWfpScriptName,
+  WFP_NAMESPACE_BY_ENV,
   type WfpWorkerUploadMetadata,
 } from './wfp-release-assets';
 export type WfpDeployEnvironment = 'preview' | 'production';
-export const WFP_NAMESPACE_BY_ENV: Readonly<
-  Record<WfpDeployEnvironment, string>
-> = Object.freeze({
-  preview: 'baci-storefront-preview',
-  production: 'baci-storefront-prod',
-});
 export interface WfpDeployRequest {
   accountId: string;
   environment: WfpDeployEnvironment;
@@ -64,20 +62,6 @@ const ACCOUNT_ID_RE = /^[a-f0-9]{32}$/i;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/;
-export function deriveWfpScriptName(
-  merchantId: string,
-  buildDigest: string
-): string {
-  const merchantHash = createHash('sha256')
-    .update(merchantId.trim().toLowerCase())
-    .digest('hex')
-    .slice(0, 12);
-  const cleanDigest = buildDigest.toLowerCase().slice(0, 32);
-  const name = `sf_${merchantHash}_${cleanDigest}`;
-  if (!/^[a-z0-9_][a-z0-9-_]{0,62}$/.test(name))
-    throw new Error('WFP_INVALID_SCRIPT_NAME');
-  return name;
-}
 export async function deployStorefrontWorkerToWfp(
   input: WfpDeployRequest
 ): Promise<WfpDeployResult> {
@@ -109,11 +93,12 @@ export async function deployStorefrontWorkerToWfp(
     input.declaredAssets,
     releaseIdentity.assetHashes
   );
+  const { supabase, actorUserId, merchantId, merchantSlug } = input;
   await assertDeployerActorOwnsMerchant({
-    supabase: input.supabase,
-    actorUserId: input.actorUserId,
-    merchantId: input.merchantId,
-    merchantSlug: input.merchantSlug,
+    supabase,
+    actorUserId,
+    merchantId,
+    merchantSlug,
   });
   const namespace = WFP_NAMESPACE_BY_ENV[input.environment];
   const scriptName = deriveWfpScriptName(
@@ -181,6 +166,38 @@ export async function deployStorefrontWorkerToWfp(
   const form = buildWfpUploadForm(metadata, verified.workerCode);
   const fetchFn = input.fetchImpl ?? fetch;
   const uploadUrl = `https://api.cloudflare.com/client/v4/accounts/${input.accountId}/workers/dispatch/namespaces/${encodeURIComponent(namespace)}/scripts/${encodeURIComponent(scriptName)}`;
+  const deployResult: WfpDeployResult = {
+    namespace,
+    scriptName,
+    buildDigest: verified.buildDigest,
+    environment: input.environment,
+  };
+  const baseReconOpts = {
+    uploadUrl,
+    token,
+    fetchImpl: fetchFn,
+    namespace,
+    scriptName,
+    merchantId: input.merchantId,
+    buildDigest: verified.buildDigest,
+    uploadReleaseAsset: input.uploadReleaseAsset,
+  };
+  const reconcileScript = (canDeleteScript: boolean) =>
+    reconcileUnactivatedWfpScript({ ...baseReconOpts, canDeleteScript });
+  const failAmbiguousUpload = async (
+    reason: string,
+    errCode: string,
+    dualErrCode: string
+  ): Promise<never> => {
+    const scriptDeleted = await reconcileScript(
+      input.canDeleteUploadedScriptOnRollback?.(deployResult) ?? false
+    );
+    return failWithAudit(reason, errCode, dualErrCode, {
+      unactivatedScriptName: scriptName,
+      scriptDeleted,
+      requiresJanitorReconciliation: !scriptDeleted,
+    });
+  };
   let cfRes: Response;
   try {
     cfRes = await fetchFn(uploadUrl, {
@@ -189,7 +206,7 @@ export async function deployStorefrontWorkerToWfp(
       body: form,
     });
   } catch {
-    return failWithAudit(
+    return failAmbiguousUpload(
       'Cloudflare WfP upload network request failed',
       'WFP_UPLOAD_NETWORK_FAILED',
       'WFP_UPLOAD_AND_AUDIT_FAILED_NETWORK'
@@ -197,31 +214,20 @@ export async function deployStorefrontWorkerToWfp(
   }
   if (!cfRes.ok) {
     await cfRes.body?.cancel().catch(() => undefined);
-    return failWithAudit(
+    return failAmbiguousUpload(
       `Cloudflare WfP upload failed with HTTP ${cfRes.status}`,
       `WFP_UPLOAD_FAILED_${cfRes.status}`,
       `WFP_UPLOAD_AND_AUDIT_FAILED_${cfRes.status}`
     );
   }
   const cfEnvelope = await cfRes.json().catch(() => null);
-  if (
-    !cfEnvelope ||
-    typeof cfEnvelope !== 'object' ||
-    Array.isArray(cfEnvelope) ||
-    (cfEnvelope as { success?: unknown }).success === false
-  ) {
-    return failWithAudit(
+  if (!isSuccessfulCloudflareEnvelope(cfEnvelope)) {
+    return failAmbiguousUpload(
       'Cloudflare WfP upload returned an unsuccessful API envelope',
       'WFP_UPLOAD_ENVELOPE_FAILED',
       'WFP_UPLOAD_ENVELOPE_AND_AUDIT_FAILED'
     );
   }
-  const deployResult: WfpDeployResult = {
-    namespace,
-    scriptName,
-    buildDigest: verified.buildDigest,
-    environment: input.environment,
-  };
   const cleanupUnactivatedUpload = async (res: WfpDeployResult) => {
     const rollbackOk = input.rollbackAfterAuditFailure
       ? await input.rollbackAfterAuditFailure(res).then(
@@ -229,18 +235,9 @@ export async function deployStorefrontWorkerToWfp(
           () => false
         )
       : true;
-    const scriptDeleted = await reconcileUnactivatedWfpScript({
-      uploadUrl,
-      token,
-      fetchImpl: fetchFn,
-      namespace,
-      scriptName,
-      merchantId: input.merchantId,
-      buildDigest: verified.buildDigest,
-      canDeleteScript:
-        rollbackOk && (input.canDeleteUploadedScriptOnRollback?.(res) ?? false),
-      uploadReleaseAsset: input.uploadReleaseAsset,
-    });
+    const scriptDeleted = await reconcileScript(
+      rollbackOk && (input.canDeleteUploadedScriptOnRollback?.(res) ?? false)
+    );
     return { rollbackOk, scriptDeleted };
   };
   if (input.afterUploadBeforeAudit) {
@@ -261,14 +258,15 @@ export async function deployStorefrontWorkerToWfp(
       );
     }
   }
+  const hasCommittedAttempt = () =>
+    probeCommittedWorkerAuditAttempt(
+      input.supabase.from('audit_logs'),
+      input.merchantId,
+      auditAttemptId
+    );
   const auditInsert = await insertWorkerAuditIdempotently({
     insertFn: () => writeAudit('success'),
-    hasCommittedAttempt: () =>
-      probeCommittedWorkerAuditAttempt(
-        input.supabase.from('audit_logs'),
-        input.merchantId,
-        auditAttemptId
-      ),
+    hasCommittedAttempt,
   });
   if (auditInsert.error) {
     const { rollbackOk, scriptDeleted } =

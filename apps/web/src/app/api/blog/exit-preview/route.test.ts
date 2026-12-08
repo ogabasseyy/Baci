@@ -37,6 +37,7 @@ describe('GET /api/blog/exit-preview', () => {
     );
 
     expect(mockDisableDraft).toHaveBeenCalledTimes(1);
+    expect(mockDeleteCookie).toHaveBeenCalledWith('baci-blog-draft');
     expect(mockRedirect).toHaveBeenCalledWith('/merchant/blog/post-1');
   });
 

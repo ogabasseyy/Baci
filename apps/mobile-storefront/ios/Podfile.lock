@@ -557,15 +557,15 @@ PODS:
     - ReactCommon/turbomodule/core
     - SocketRocket
     - Yoga
-  - PostHog (3.69.12)
-  - posthog-react-native-plugin (2.2.4):
+  - PostHog (3.98.2)
+  - posthog-react-native-plugin (2.13.3):
     - boost
     - DoubleConversion
     - fast_float
     - fmt
     - glog
     - hermes-engine
-    - PostHog (~> 3.69.0)
+    - PostHog (~> 3.98.1)
     - RCT-Folly
     - RCT-Folly/Fabric
     - RCTRequired
@@ -4763,8 +4763,8 @@ SPEC CHECKSUMS:
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   NitroMmkv: 5dd8d50e58623bfa58e096435e6b0c0e966809e3
   NitroModules: 3b26faa99ece98b5a7189a608a1953086f5cd672
-  PostHog: 74932903a73c9108417df6bb293fc711244052e0
-  posthog-react-native-plugin: 728b302cafdefa219ed985fcd6b50f9de94eee7c
+  PostHog: 5c282f8dad4937abfe451db73dd42975253b13fa
+  posthog-react-native-plugin: 67e322f9d4d1c90c1fc92a775bb8a047aa735989
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
   PromisesSwift: 217dea0fd5d2ad65222a109c48698add13cc1c5b
   RCT-Folly: 36c4f904fb6cd0219dcb76b94e9502d2a72fab0b

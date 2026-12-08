@@ -13,7 +13,34 @@ ALTER TABLE private.quiz_standing_testers ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON TABLE private.quiz_standing_testers FROM PUBLIC, anon, authenticated, service_role;
 
 ALTER TABLE public.quiz_event_testers
-  ADD COLUMN granted_by_standing_membership boolean NOT NULL DEFAULT false;
+  ADD COLUMN granted_by_standing_membership boolean NOT NULL DEFAULT false,
+  ADD COLUMN revoked_by_standing_membership boolean NOT NULL DEFAULT false,
+  ADD CONSTRAINT quiz_event_testers_standing_revocation_check CHECK (
+    NOT revoked_by_standing_membership
+    OR (granted_by_standing_membership AND revoked_at IS NOT NULL AND revoked_by IS NULL)
+  );
+
+-- An explicit event override can replace an existing standing revocation.
+-- Record that change even when its caller does not set an actor UUID.
+CREATE FUNCTION private.preserve_explicit_quiz_tester_revocation()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF OLD.revoked_by_standing_membership AND NEW.revoked_by_standing_membership THEN
+    NEW.revoked_by_standing_membership := false;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION private.preserve_explicit_quiz_tester_revocation()
+  FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE TRIGGER preserve_explicit_quiz_tester_revocation
+  BEFORE UPDATE OF revoked_at, revoked_by ON public.quiz_event_testers
+  FOR EACH ROW EXECUTE FUNCTION private.preserve_explicit_quiz_tester_revocation();
 
 CREATE FUNCTION private.materialize_quiz_standing_testers()
 RETURNS trigger
@@ -42,7 +69,9 @@ BEGIN
   SELECT NEW.id, NEW.merchant_id, membership.user_id, true
   FROM private.quiz_standing_testers AS membership
   WHERE membership.merchant_id = NEW.merchant_id AND membership.revoked_at IS NULL
-  ON CONFLICT (event_id, user_id) DO NOTHING;
+  ON CONFLICT (event_id, user_id) DO UPDATE
+  SET revoked_at = NULL, revoked_by_standing_membership = false
+  WHERE quiz_event_testers.revoked_by_standing_membership;
 
   RETURN NEW;
 END;
@@ -88,7 +117,9 @@ BEGIN
     WHERE event.merchant_id = p_merchant_id AND event.mode = 'test'
       AND event.contract_version = 2 AND event.status IN ('draft', 'scheduled', 'active')
       AND event.results_published_at IS NULL
-    ON CONFLICT (event_id, user_id) DO NOTHING;
+    ON CONFLICT (event_id, user_id) DO UPDATE
+    SET revoked_at = NULL, revoked_by_standing_membership = false
+    WHERE quiz_event_testers.revoked_by_standing_membership;
     RETURN;
   END IF;
 
@@ -108,11 +139,11 @@ BEGIN
   ORDER BY event.id
   FOR NO KEY UPDATE OF event NOWAIT;
 
-  -- Preserve an individual revocation row so future automatic enrollment
-  -- cannot reopen it. Retain independent invitations and published results.
+  -- Revoke access even to completed tests, as with event-level removal.
+  -- Leave published results frozen and void only unpublished test attempts.
   WITH revoked AS (
     UPDATE public.quiz_event_testers
-    SET revoked_at = pg_catalog.clock_timestamp()
+    SET revoked_at = pg_catalog.clock_timestamp(), revoked_by_standing_membership = true
     WHERE merchant_id = p_merchant_id AND user_id = p_user_id
       AND granted_by_standing_membership AND revoked_at IS NULL
     RETURNING event_id
@@ -125,7 +156,7 @@ BEGIN
   WHERE attempt.event_id = event.id AND attempt.customer_id = customer.id
     AND customer.merchant_id = p_merchant_id AND customer.user_id = p_user_id
     AND event.mode = 'test' AND event.contract_version = 2
-    AND event.results_published_at IS NULL AND event.status <> 'completed'
+    AND event.results_published_at IS NULL
     AND attempt.status IN ('started', 'submitted', 'scored');
 END;
 $$;
@@ -134,7 +165,7 @@ REVOKE ALL ON FUNCTION private.set_quiz_standing_tester(uuid, uuid, boolean)
   FROM PUBLIC, anon, authenticated, service_role;
 
 COMMENT ON FUNCTION private.set_quiz_standing_tester(uuid, uuid, boolean) IS
-  'SQL operator only. Enrollment fills open v2 test events and future test events. Re-enrollment preserves all existing event overrides, including revocations. Retry the transaction on lock_not_available.';
+  'SQL operator only. Enrollment fills open v2 test events and future test events. Re-enrollment restores eligible standing grants and preserves explicit event revocations. Retry the transaction on lock_not_available.';
 
 -- Explicit invite redemption supersedes a standing grant and continues to be
 -- an independent event-level authorization even if standing access is removed.
@@ -189,6 +220,7 @@ BEGIN
   )
   ON CONFLICT (event_id, user_id) DO UPDATE
   SET granted_by_standing_membership = false,
+      revoked_by_standing_membership = false,
       revoked_at = NULL,
       revoked_by = NULL;
 

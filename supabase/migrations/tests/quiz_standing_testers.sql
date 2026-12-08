@@ -39,6 +39,8 @@ BEGIN
     ('existing-independent', 'test', 'scheduled', 2, v_merchant),
     ('existing-revoked', 'test', 'draft', 2, v_merchant),
     ('existing-completed', 'test', 'completed', 2, v_merchant),
+    ('completed-after-grant', 'test', 'active', 2, v_merchant),
+    ('published-after-grant', 'test', 'active', 2, v_merchant),
     ('existing-legacy', 'test', 'draft', 1, v_merchant),
     ('existing-other', 'test', 'draft', 2, v_other_merchant),
     ('change-to-test', 'live', 'draft', 2, v_merchant),
@@ -80,12 +82,22 @@ BEGIN
       JOIN public.quiz_events AS event ON event.id = tester.event_id
       WHERE tester.user_id = v_user AND tester.granted_by_standing_membership
         AND tester.revoked_at IS NULL)
-    IS DISTINCT FROM ARRAY['change-to-test','existing-active','existing-draft','existing-scheduled','future-scheduled'] THEN
+    IS DISTINCT FROM ARRAY['change-to-test','completed-after-grant','existing-active','existing-draft','existing-scheduled','future-scheduled','published-after-grant'] THEN
     RAISE EXCEPTION 'Standing grants differ from the expected eligible test events';
   END IF;
 
   INSERT INTO public.quiz_attempts (event_id, customer_id)
   SELECT id, v_customer FROM public.quiz_events WHERE merchant_id = v_merchant AND slug = 'existing-active';
+
+  INSERT INTO public.quiz_attempts (event_id, customer_id, status, score)
+  SELECT id, v_customer, 'scored', 10 FROM public.quiz_events
+  WHERE merchant_id = v_merchant AND slug IN ('completed-after-grant', 'published-after-grant');
+
+  SET LOCAL session_replication_role = replica;
+  UPDATE public.quiz_events SET status = 'completed',
+    results_published_at = CASE WHEN slug = 'published-after-grant' THEN v_start END
+  WHERE merchant_id = v_merchant AND slug IN ('completed-after-grant', 'published-after-grant');
+  SET LOCAL session_replication_role = origin;
 
   -- Redeeming an independent invitation after automatic membership grants it
   -- replaces the source of authority for this event only.
@@ -116,9 +128,21 @@ BEGIN
     IS DISTINCT FROM ARRAY['existing-independent','future-scheduled'] THEN
     RAISE EXCEPTION 'Revocation affected independent grants or left standing access';
   END IF;
-  IF (SELECT status FROM public.quiz_attempts WHERE customer_id = v_customer) IS DISTINCT FROM 'tester_revoked' THEN
-    RAISE EXCEPTION 'An in-progress attempt survived standing revocation';
+  IF (SELECT array_agg(attempt.status ORDER BY event.slug)
+      FROM public.quiz_attempts AS attempt
+      JOIN public.quiz_events AS event ON event.id = attempt.event_id
+      WHERE attempt.customer_id = v_customer)
+    IS DISTINCT FROM ARRAY['tester_revoked','tester_revoked','scored'] THEN
+    RAISE EXCEPTION 'Revocation did not preserve published results and void unpublished attempts';
   END IF;
+
+  -- An operator can override a standing revocation with an explicit event
+  -- hold before re-enrolling the user.
+  UPDATE public.quiz_event_testers AS tester
+  SET revoked_at = v_start, revoked_by = v_other_user
+  FROM public.quiz_events AS event
+  WHERE event.id = tester.event_id AND event.merchant_id = v_merchant
+    AND event.slug = 'existing-draft' AND tester.user_id = v_user;
 
   -- Existing live-edge responder controls still honor explicit removals. A
   -- prior test-only revocation cannot appear in a live coordinator snapshot.
@@ -141,17 +165,26 @@ BEGIN
   END IF;
 
   PERFORM private.set_quiz_standing_tester(v_merchant, v_user, true);
-  IF EXISTS (
-    SELECT 1 FROM public.quiz_event_testers AS tester
-    JOIN public.quiz_events AS event ON event.id = tester.event_id
-    WHERE tester.user_id = v_user AND event.slug = 'existing-revoked' AND tester.revoked_at IS NULL
-  ) OR NOT EXISTS (
-    SELECT 1 FROM public.quiz_event_testers AS tester
-    JOIN public.quiz_events AS event ON event.id = tester.event_id
-    WHERE tester.user_id = v_user AND event.slug = 'future-revoked'
-      AND tester.granted_by_standing_membership AND tester.revoked_at IS NULL
+  IF (SELECT array_agg(event.slug ORDER BY event.slug)
+      FROM public.quiz_event_testers AS tester
+      JOIN public.quiz_events AS event ON event.id = tester.event_id
+      WHERE tester.user_id = v_user AND tester.revoked_at IS NULL)
+    IS DISTINCT FROM ARRAY['existing-active','existing-independent','existing-scheduled','future-revoked','future-scheduled'] THEN
+    RAISE EXCEPTION 'Re-enrollment did not restore eligible standing grants while preserving event overrides';
+  END IF;
+
+  SET LOCAL session_replication_role = replica;
+  DELETE FROM private.quiz_edge_event_manifests WHERE event_id = v_mode_changed_event;
+  UPDATE public.quiz_events
+  SET backend_mode = 'postgres', admission_settlement_version = 'v1_pg_admissions'
+  WHERE id = v_mode_changed_event;
+  SET LOCAL session_replication_role = origin;
+  UPDATE public.quiz_events SET mode = 'test' WHERE id = v_mode_changed_event;
+  IF NOT EXISTS (
+    SELECT 1 FROM public.quiz_event_testers
+    WHERE event_id = v_mode_changed_event AND user_id = v_user AND revoked_at IS NULL
   ) THEN
-    RAISE EXCEPTION 'Re-enrollment failed to add new grants or reopened an individual revocation';
+    RAISE EXCEPTION 'A standing grant was not restored when the event returned to test mode';
   END IF;
 END;
 $$;

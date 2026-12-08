@@ -38,6 +38,7 @@ function assertCleanCampaignQa(email: {
   expect(email.html).toContain('@media (prefers-color-scheme: dark)');
   expect(email.html).toContain('[data-ogsc]');
   expect(email.html).toContain('gmail-blend-screen');
+  expect(email.html).toContain('dm-santa-tile');
   expect(email.html).toContain('linear-gradient(#D62027, #D62027)');
   expect(email.html).toContain('bgcolor="#FFF7EB"');
   expect(email.html).toContain('<!--[if mso]>');
@@ -72,6 +73,7 @@ describe('Santa 2026 email campaigns', () => {
     expect(warmup.html).toContain('Work Laptops');
     expect(warmup.html).toContain('AI Deal Maker');
     expect(warmup.html).toContain('30% Cheer Plan');
+    expect(warmup.html).toContain('dm-glyph-bnpl');
 
     const newYear = generateSanta2026NewYear2027Email({ customerName: 'Ada' });
     expect(newYear.subject).toContain('2027');

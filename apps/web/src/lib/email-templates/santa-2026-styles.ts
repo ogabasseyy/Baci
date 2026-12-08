@@ -21,6 +21,14 @@ const DARK_MODE_RULES = [
     '.dm-approved-seal',
     'background-color: #064E3B !important; border-color: #34D399 !important; color: #A7F3D0 !important;',
   ],
+  [
+    '.dm-santa-tile',
+    'background-color: #2B1214 !important; border-color: #F7C948 !important; box-shadow: 3px 3px 0 #F7C948 !important;',
+  ],
+  [
+    '.dm-ai-pill',
+    'background-color: #064E3B !important; border-color: #34D399 !important; color: #A7F3D0 !important;',
+  ],
   ['.dm-text', 'color: #FFF7EB !important;'],
   ['.dm-subtext', 'color: #E7DDD6 !important;'],
   ['.dm-muted', 'color: #C4B5AD !important;'],
@@ -40,7 +48,7 @@ const DARK_MODE_RULES = [
   ['.dm-pill-rose span', 'color: #FFE4E6 !important;'],
   [
     '.dm-pill-gold',
-    'background-color: #F7C948 !important; border-color: #FFF7EB !important; box-shadow: 2px 2px 0 #D62027 !important;',
+    'background-color: #F7C948 !important; border-color: #D62027 !important; box-shadow: 2px 2px 0 #D62027 !important;',
   ],
   ['.dm-pill-gold span', 'color: #1F1210 !important;'],
   [
@@ -74,18 +82,47 @@ const DARK_MODE_RULES = [
   ['.dm-tile-code-sky', 'color: #7DD3FC !important;'],
   ['.dm-tile-code-indigo', 'color: #A5B4FC !important;'],
   [
+    '.dm-glyph-phone',
+    'background-color: #4A1922 !important; border-color: #FB7185 !important; box-shadow: 2px 2px 0 #FB7185 !important;',
+  ],
+  [
+    '.dm-glyph-laptop',
+    'background-color: #0E3A2D !important; border-color: #34D399 !important; box-shadow: 2px 2px 0 #34D399 !important;',
+  ],
+  [
+    '.dm-glyph-sparkle',
+    'background-color: #140D0B !important; border-color: #F7C948 !important; box-shadow: 2px 2px 0 #F7C948 !important;',
+  ],
+  [
+    '.dm-glyph-bnpl',
+    'background-color: #102A3F !important; border-color: #38BDF8 !important; box-shadow: 2px 2px 0 #38BDF8 !important;',
+  ],
+  ['.dm-glyph-bnpl span', 'color: #F7C948 !important;'],
+  [
+    '.dm-glyph-shield',
+    'background-color: #232A4F !important; border-color: #818CF8 !important; box-shadow: 2px 2px 0 #818CF8 !important;',
+  ],
+  [
     '.dm-cta',
     'background-color: #D62027 !important; border-color: #F7C948 !important; box-shadow: 4px 4px 0 #F7C948 !important;',
   ],
 ] as const;
 
-const PREFERS_DARK_BLOCK = DARK_MODE_RULES.map(
-  ([sel, css]) => `${sel}{${css}}`
-).join('\n');
+const COMPACT_RULES = DARK_MODE_RULES.map(([sel, css]) => [
+  sel,
+  css
+    .replace(/:\s+/g, ':')
+    .replace(/;\s+/g, ';')
+    .replace(/\s+!important/g, '!important'),
+]);
 
-const OUTLOOK_DARK_BLOCK = DARK_MODE_RULES.map(
+const PREFERS_DARK_BLOCK = COMPACT_RULES.map(
+  ([sel, css]) => `${sel}{${css}}`
+).join('');
+
+const OUTLOOK_DARK_BLOCK = COMPACT_RULES.map(
   ([sel, css]) => `[data-ogsc] ${sel},[data-ogsb] ${sel}{${css}}`
-).join('\n');
+).join('');
 
 export const SANTA_EMAIL_HEAD_STYLES = `    :root { color-scheme: light dark; supported-color-schemes: light dark; }
     u + .body .gmail-blend-screen { background: #000000; mix-blend-mode: screen; }

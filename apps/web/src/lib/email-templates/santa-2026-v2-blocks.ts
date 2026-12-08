@@ -162,12 +162,12 @@ export function renderHeroBannerHtml(_params: {
                 <td width="34%" align="center" valign="middle" class="stack-col hero-right-col">
                   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto 8px auto; border-collapse: separate;">
                     <tr>
-                      <td align="center" valign="middle" bgcolor="#FFF7EB" style="width: 84px; min-width: 84px; height: 84px; border-radius: 20px; background-color: #FFF7EB; ${TACTILE_BORDER} box-shadow: 3px 3px 0 #1F1210;">
+                      <td align="center" valign="middle" bgcolor="#FFF7EB" class="dm-santa-tile" style="width: 84px; min-width: 84px; height: 84px; border-radius: 20px; background-color: #FFF7EB; ${TACTILE_BORDER} box-shadow: 3px 3px 0 #1F1210;">
                         <span style="font-size: 46px; line-height: 80px;">&#127877;&#127998;</span>
                       </td>
                     </tr>
                   </table>
-                  <span style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #045736; color: #FFFFFF; font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; border: 1px solid #FFF7EB; white-space: nowrap;">${wrapGmailWhite('AI DEAL-MAKER')}</span>
+                  <span class="dm-ai-pill" style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #045736; color: #FFFFFF; font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; border: 1px solid #FFF7EB; white-space: nowrap;">${wrapGmailWhite('AI DEAL-MAKER')}</span>
                 </td>
               </tr>
             </table>
@@ -265,7 +265,7 @@ function renderStickerCardCell(
               <td width="68" valign="top" style="width: 68px; min-width: 68px; padding-right: 12px;">
                 <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="border-collapse: separate;">
                   <tr>
-                    <td align="center" valign="middle" bgcolor="${glyph.bg}" style="width: 56px; min-width: 56px; height: 48px; padding: 0 4px; border-radius: 12px; background-color: ${glyph.bg}; border: 2px solid #1F1210; box-shadow: 2px 2px 0 #1F1210; white-space: nowrap;">${glyphInner}</td>
+                    <td align="center" valign="middle" bgcolor="${glyph.bg}" class="dm-glyph-${card.icon}" style="width: 56px; min-width: 56px; height: 48px; padding: 0 4px; border-radius: 12px; background-color: ${glyph.bg}; border: 2px solid #1F1210; box-shadow: 2px 2px 0 #1F1210; white-space: nowrap;">${glyphInner}</td>
                   </tr>
                 </table>
               </td>

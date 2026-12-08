@@ -21,7 +21,16 @@ import {
 import { applySecurityHeaders } from '@/lib/proxy/response-headers';
 import { resolveRetiredSlugRedirect } from '@/lib/proxy/retired-slug';
 import { PLATFORM_ROOT_ROUTE_SEGMENTS } from '@/lib/proxy/routing-constants';
+import { matchesMainAppRoute } from '@/lib/proxy/routing-policy';
 import { appendVaryHeader, buildProxyRequestHeaders } from './request-headers';
+
+function isPlatformRootOrMainAppSegment(segment: string): boolean {
+  const normalized = segment.toLowerCase();
+  return (
+    PLATFORM_ROOT_ROUTE_SEGMENTS.has(normalized) ||
+    matchesMainAppRoute(`/${normalized}`)
+  );
+}
 
 /** True when a platform host request enters the explicit or negotiated markdown branch. */
 export function isPlatformMarkdownRoutingEligible(
@@ -103,7 +112,7 @@ export async function runPlatformMarkdownRoutingStage(
         !normalizedSlug ||
         !isValidSubdomain(normalizedSlug) ||
         RESERVED_SUBDOMAINS.has(normalizedSlug) ||
-        PLATFORM_ROOT_ROUTE_SEGMENTS.has(normalizedSlug) ||
+        isPlatformRootOrMainAppSegment(normalizedSlug) ||
         !isStorefrontMarkdownNegotiablePath(
           rest || '/',
           request.nextUrl.searchParams
@@ -152,9 +161,10 @@ export async function runPlatformMarkdownRoutingStage(
 
   const segments = pathname.split('/').filter(Boolean);
   const slug = segments[0];
-  if (slug && PLATFORM_ROOT_ROUTE_SEGMENTS.has(slug.toLowerCase())) {
+  if (slug && isPlatformRootOrMainAppSegment(slug)) {
     // Valid platform HTML route without a markdown mirror (e.g. /about,
-    // /blog/<post>, /for/<audience>, /products/<slug>): stay on HTML.
+    // /blog/<post>, /dashboard, /for/<audience>, /products/<slug>, /staff):
+    // stay on HTML.
     return null;
   }
 
@@ -164,7 +174,7 @@ export async function runPlatformMarkdownRoutingStage(
     normalizedSlug &&
     isValidSubdomain(normalizedSlug) &&
     !RESERVED_SUBDOMAINS.has(normalizedSlug) &&
-    !PLATFORM_ROOT_ROUTE_SEGMENTS.has(normalizedSlug)
+    !isPlatformRootOrMainAppSegment(normalizedSlug)
   ) {
     const rest = pathname.slice(`/${slug}`.length) || '/';
     if (

@@ -131,4 +131,27 @@ describe('platform-markdown-routing', () => {
       'https://usebaci.com/api/llm/ogabassey/phones'
     );
   });
+
+  it('never rewrites MAIN_APP_ROUTES such as /dashboard or /staff to /api/llm on explicit .md or negotiated markdown', async () => {
+    for (const appPath of ['/dashboard', '/staff']) {
+      const explicitRes = await runPlatformMarkdownRoutingStage(
+        makePlatformRequest(`${appPath}.md`),
+        `${appPath}.md`,
+        'usebaci.com',
+        'TestAgent/1.0'
+      );
+      expect(explicitRes?.status).toBe(404);
+      expect(explicitRes?.headers.get('x-middleware-rewrite')).toBeNull();
+      expect(mockResolveRetiredSlugRedirect).not.toHaveBeenCalled();
+
+      const negotiatedRes = await runPlatformMarkdownRoutingStage(
+        makePlatformRequest(appPath, { accept: 'text/markdown' }),
+        appPath,
+        'usebaci.com',
+        'TestAgent/1.0'
+      );
+      expect(negotiatedRes).toBeNull();
+      expect(mockResolveRetiredSlugRedirect).not.toHaveBeenCalled();
+    }
+  });
 });

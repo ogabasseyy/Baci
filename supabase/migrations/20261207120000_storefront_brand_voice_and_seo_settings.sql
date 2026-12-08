@@ -1616,7 +1616,12 @@ BEGIN
            END,
            storefront_brand_settings = CASE
              WHEN p_settings ? 'storefront_brand_settings'
-               THEN COALESCE(p_settings -> 'storefront_brand_settings', '{}'::jsonb)
+               THEN CASE
+                 WHEN p_settings -> 'storefront_brand_settings' = 'null'::jsonb
+                   OR p_settings -> 'storefront_brand_settings' IS NULL
+                   THEN '{}'::jsonb
+                 ELSE p_settings -> 'storefront_brand_settings'
+               END
              ELSE m.storefront_brand_settings
            END,
            updated_at = pg_catalog.now()

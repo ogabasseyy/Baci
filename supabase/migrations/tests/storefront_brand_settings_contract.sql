@@ -506,6 +506,17 @@ BEGIN
   IF v_receipt -> 'storefront_brand_settings' ->> 'zero_result_heading' IS DISTINCT FROM 'Try another model' THEN
     RAISE EXCEPTION 'settings-authorized staff RPC update did not persist: %', v_receipt;
   END IF;
+
+  -- Sending JSON null for storefront_brand_settings through the guarded RPC
+  -- must cleanly reset the column to '{}'::jsonb rather than failing CHECK/NOT NULL.
+  v_receipt := public.update_merchant_identity_settings(
+    '9b9b9b9b-0000-4000-8000-000000000001',
+    '{"storefront_brand_settings":null}'::jsonb,
+    (v_receipt ->> 'updated_at')::timestamptz
+  );
+  IF v_receipt -> 'storefront_brand_settings' IS DISTINCT FROM '{}'::jsonb THEN
+    RAISE EXCEPTION 'guarded RPC JSON null did not clear storefront_brand_settings to {}: %', v_receipt;
+  END IF;
 END $settings_authorized_staff_test$;
 
 RESET ROLE;

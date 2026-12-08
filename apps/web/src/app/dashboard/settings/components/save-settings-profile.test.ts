@@ -392,4 +392,45 @@ describe('saveSettings storefront profile', () => {
     expect(mockUpdateStorefrontProfile).not.toHaveBeenCalled();
     expect(updateMerchant).not.toHaveBeenCalled();
   });
+
+  it('ignores brandSettingsEdited when brandSettings draft is undefined so existing opt-out and settings are never wiped', async () => {
+    const updateMerchant = vi.fn();
+    mockUpdateStorefrontProfile.mockResolvedValue(undefined);
+
+    const baselineWithOptOut = {
+      ...profileBaseline,
+      storefront_brand_settings: {
+        allow_agent_discovery: false,
+        seo_title_separator: '-' as const,
+        condition_label_preset: 'nigerian_electronics' as const,
+        negotiation_processing_copy: 'Keep me',
+      },
+    };
+
+    const result = await saveSettings({
+      brandSettings: undefined,
+      brandSettingsEdited: true,
+      data: { ...baselineWithOptOut, site_title: 'Updated Title Only' },
+      heroSlides: [],
+      heroSlidesEdited: false,
+      merchantId: 'merchant-1',
+      profileBaseline: baselineWithOptOut,
+      socialMedia: null,
+      updateMerchant,
+      reloadMerchant: vi.fn(),
+      isCurrentSave: () => true,
+      toast: vi.fn(),
+      setIsSaving: vi.fn(),
+    });
+
+    expect(result.profileSaved).toBe(true);
+    expect(result.brandSettingsSaved).toBeUndefined();
+    expect(mockUpdateStorefrontProfile).toHaveBeenCalledWith({
+      merchantId: 'merchant-1',
+      expectedUpdatedAt: '2026-08-04T05:00:00.000Z',
+      settings: {
+        site_title: 'Updated Title Only',
+      },
+    });
+  });
 });

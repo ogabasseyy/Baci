@@ -191,12 +191,13 @@ export async function saveSettings({
 
   try {
     const profilePatch = getStorefrontProfilePatch(data, profileBaseline);
-    const brandSettingsPatch = brandSettingsEdited
-      ? buildNormalizedBrandSettingsPatch(
-          brandSettings,
-          profileBaseline?.storefront_brand_settings
-        )
-      : null;
+    const brandSettingsPatch =
+      brandSettingsEdited && brandSettings !== undefined
+        ? buildNormalizedBrandSettingsPatch(
+            brandSettings,
+            profileBaseline?.storefront_brand_settings
+          )
+        : null;
     if (profilePatch || brandSettingsPatch !== null) {
       if (!profileBaseline?.updated_at) {
         throw new Error('Store settings changed. Reload before saving again.');

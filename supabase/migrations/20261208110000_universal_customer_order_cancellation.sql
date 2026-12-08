@@ -815,6 +815,8 @@ DECLARE
   v_error text;
   v_reconcile_required boolean := false;
   v_filter_order_id uuid;
+  v_claim_attempt integer := 0;
+  v_poison_error text;
 BEGIN
   IF (SELECT auth.uid()) IS NULL OR p_environment NOT IN ('staging', 'production')
      OR NOT EXISTS (
@@ -958,84 +960,107 @@ BEGIN
        AND c.started_at IS NULL
        AND c.command->>'action' = 'cancel_booking';
 
-    SELECT w.id, w.order_id, w.version, c.id AS current_command_id, c.status AS current_command_status
-      INTO v_candidate
-      FROM oxygen_private.booking_cancellation_jobs j
-      JOIN public.oxygen_workflows w ON w.id = j.workflow_id
-      JOIN oxygen_private.runtime_bindings b ON b.merchant_id = w.merchant_id
-      JOIN public.orders o ON o.id = w.order_id AND o.merchant_id = w.merchant_id
-      LEFT JOIN oxygen_private.commands c
-        ON c.id = j.command_id
-       AND c.workflow_id = w.id
-       AND c.command->>'action' = 'cancel_booking'
-       AND c.expected_version = w.version
-       AND c.status = 'queued'
-     WHERE b.worker_user_id = (SELECT auth.uid())
-       AND b.partner_reference = p_partner
-       AND b.enabled
-       AND b.environment = p_environment
-       AND w.environment = p_environment
-       AND (v_filter_order_id IS NULL OR w.order_id = v_filter_order_id)
-       AND j.status = 'pending'
-       AND j.attempts < 12
-       AND j.next_retry_at <= pg_catalog.now()
-       AND w.stage IN ('booked', 'approval_required')
-       AND o.cancelled_at IS NOT NULL
-       AND o.cancelled_by IN ('customer', 'merchant')
-       AND o.payment_method = 'oxygen'
-       AND COALESCE(NULLIF(pg_catalog.lower(pg_catalog.btrim(o.payment_status)), ''), 'unpaid') IN ('unpaid', 'pending')
-       AND NOT EXISTS (SELECT 1 FROM oxygen_private.payment_recovery pr WHERE pr.workflow_id = w.id)
-       AND NOT EXISTS (SELECT 1 FROM oxygen_private.general_activations ga WHERE ga.workflow_id = w.id)
-       AND NOT EXISTS (
-         SELECT 1 FROM oxygen_private.provider_states ps
-         WHERE ps.workflow_id = w.id AND COALESCE(ps.state->>'paymentComplete', '') = 'true'
-       )
-       AND NOT EXISTS (
-         SELECT 1 FROM oxygen_private.commands active
-         WHERE active.workflow_id = w.id
-           AND active.status IN ('queued', 'executing', 'indeterminate')
-           AND active.id IS DISTINCT FROM c.id
-       )
-     ORDER BY j.next_retry_at, w.id
-     LIMIT 1
-     FOR UPDATE OF j, w SKIP LOCKED;
+    v_claim_attempt := 0;
+    LOOP
+      v_claim_attempt := v_claim_attempt + 1;
+      EXIT WHEN v_claim_attempt > 5;
 
-    IF NOT FOUND THEN
-      RETURN NULL;
-    END IF;
+      SELECT w.id, w.order_id, w.version, c.id AS current_command_id, c.status AS current_command_status
+        INTO v_candidate
+        FROM oxygen_private.booking_cancellation_jobs j
+        JOIN public.oxygen_workflows w ON w.id = j.workflow_id
+        JOIN oxygen_private.runtime_bindings b ON b.merchant_id = w.merchant_id
+        JOIN public.orders o ON o.id = w.order_id AND o.merchant_id = w.merchant_id
+        LEFT JOIN oxygen_private.commands c
+          ON c.id = j.command_id
+         AND c.workflow_id = w.id
+         AND c.command->>'action' = 'cancel_booking'
+         AND c.expected_version = w.version
+         AND c.status = 'queued'
+       WHERE b.worker_user_id = (SELECT auth.uid())
+         AND b.partner_reference = p_partner
+         AND b.enabled
+         AND b.environment = p_environment
+         AND w.environment = p_environment
+         AND (v_filter_order_id IS NULL OR w.order_id = v_filter_order_id)
+         AND j.status = 'pending'
+         AND j.attempts < 12
+         AND j.next_retry_at <= pg_catalog.now()
+         AND w.stage IN ('booked', 'approval_required')
+         AND o.cancelled_at IS NOT NULL
+         AND o.cancelled_by IN ('customer', 'merchant')
+         AND o.payment_method = 'oxygen'
+         AND COALESCE(NULLIF(pg_catalog.lower(pg_catalog.btrim(o.payment_status)), ''), 'unpaid') IN ('unpaid', 'pending')
+         AND NOT EXISTS (SELECT 1 FROM oxygen_private.payment_recovery pr WHERE pr.workflow_id = w.id)
+         AND NOT EXISTS (SELECT 1 FROM oxygen_private.general_activations ga WHERE ga.workflow_id = w.id)
+         AND NOT EXISTS (
+           SELECT 1 FROM oxygen_private.provider_states ps
+           WHERE ps.workflow_id = w.id AND COALESCE(ps.state->>'paymentComplete', '') = 'true'
+         )
+         AND NOT EXISTS (
+           SELECT 1 FROM oxygen_private.commands active
+           WHERE active.workflow_id = w.id
+             AND active.status IN ('queued', 'executing', 'indeterminate')
+             AND active.id IS DISTINCT FROM c.id
+         )
+       ORDER BY j.next_retry_at, w.id
+       LIMIT 1
+       FOR UPDATE OF j, w SKIP LOCKED;
 
-    IF v_candidate.current_command_status IS DISTINCT FROM 'queued' THEN
-      v_new_key := extensions.gen_random_uuid();
+      IF NOT FOUND THEN
+        RETURN NULL;
+      END IF;
+
+      IF v_candidate.current_command_status IS DISTINCT FROM 'queued' THEN
+        v_new_key := extensions.gen_random_uuid();
+        UPDATE oxygen_private.booking_cancellation_jobs
+           SET claim_key = v_new_key
+         WHERE workflow_id = v_candidate.id;
+
+        BEGIN
+          v_queued := oxygen_private.runtime(
+            'reconcile',
+            v_candidate.id,
+            jsonb_build_object(
+              'version', v_candidate.version,
+              'idempotencyKey', v_new_key,
+              'command', jsonb_build_object('action', 'cancel_booking')
+            )
+          );
+        EXCEPTION WHEN OTHERS THEN
+          -- Never let a poison workflow rollback its retry bookkeeping and
+          -- head-of-line block healthy booking releases behind it.
+          v_poison_error := pg_catalog.left(NULLIF(pg_catalog.btrim(SQLERRM), ''), 240);
+          UPDATE oxygen_private.booking_cancellation_jobs j
+             SET claim_key = NULL,
+                 attempts = j.attempts + 1,
+                 status = CASE WHEN j.attempts + 1 >= 12 THEN 'exhausted' ELSE 'pending' END,
+                 next_retry_at = pg_catalog.now() + pg_catalog.make_interval(mins => LEAST(60, 5 * (1 << LEAST(j.attempts, 4)))),
+                 last_error = COALESCE(v_poison_error, 'booking_cancellation_claim_poisoned'),
+                 updated_at = pg_catalog.now()
+           WHERE j.workflow_id = v_candidate.id;
+          CONTINUE;
+        END;
+      ELSE
+        v_queued := jsonb_build_object('commandId', v_candidate.current_command_id, 'status', 'queued');
+      END IF;
+
       UPDATE oxygen_private.booking_cancellation_jobs
-         SET claim_key = v_new_key
+         SET claim_key = NULL,
+             attempts = attempts + 1,
+             command_id = (v_queued->>'commandId')::uuid,
+             next_retry_at = pg_catalog.now() + pg_catalog.make_interval(mins => LEAST(60, 5 * (1 << LEAST(attempts, 4)))),
+             updated_at = pg_catalog.now()
        WHERE workflow_id = v_candidate.id;
 
-      v_queued := oxygen_private.runtime(
-        'reconcile',
-        v_candidate.id,
-        jsonb_build_object(
-          'version', v_candidate.version,
-          'idempotencyKey', v_new_key,
-          'command', jsonb_build_object('action', 'cancel_booking')
-        )
+      RETURN v_queued || jsonb_build_object(
+        'workflowId', v_candidate.id,
+        'orderId', v_candidate.order_id,
+        'version', v_candidate.version
       );
-    ELSE
-      v_queued := jsonb_build_object('commandId', v_candidate.current_command_id, 'status', 'queued');
-    END IF;
+    END LOOP;
 
-    UPDATE oxygen_private.booking_cancellation_jobs
-       SET claim_key = NULL,
-           attempts = attempts + 1,
-           command_id = (v_queued->>'commandId')::uuid,
-           next_retry_at = pg_catalog.now() + pg_catalog.make_interval(mins => LEAST(60, 5 * (1 << LEAST(attempts, 4)))),
-           updated_at = pg_catalog.now()
-     WHERE workflow_id = v_candidate.id;
-
-    RETURN v_queued || jsonb_build_object(
-      'workflowId', v_candidate.id,
-      'orderId', v_candidate.order_id,
-      'version', v_candidate.version
-    );
+    RETURN NULL;
   ELSIF p_operation = 'finish' THEN
     v_workflow_id := NULLIF(pg_catalog.btrim(p_payload->>'workflowId'), '')::uuid;
     v_outcome := p_payload->>'outcome';
@@ -1925,8 +1950,20 @@ DECLARE
   v_guest_email text;
   v_target_env text;
 BEGIN
-  IF pg_catalog.current_setting('baci.storefront_order_replay_context', true)
-       IS DISTINCT FROM 'create_storefront_order'
+  IF pg_catalog.current_setting('baci.skip_open_oxygen_duplicate_guard', true) = 'true'
+     OR (
+       COALESCE(
+         pg_catalog.current_setting('baci.storefront_order_replay_context', true),
+         ''
+       ) <> 'create_storefront_order'
+       AND COALESCE((SELECT auth.jwt()) ->> 'storefront_order_context', '') <> 'route'
+       AND COALESCE((SELECT auth.jwt()) ->> 'agentic_context', '') <> 'checkout'
+       AND COALESCE((SELECT auth.role()), '') NOT IN ('anon', 'authenticated')
+       AND COALESCE(
+         NULLIF(pg_catalog.current_setting('role', true), ''),
+         ''
+       ) NOT IN ('anon', 'authenticated')
+     )
      OR NEW.payment_method IS DISTINCT FROM 'oxygen'
      OR COALESCE(
        NULLIF(pg_catalog.lower(pg_catalog.btrim(NEW.payment_status::text)), ''),

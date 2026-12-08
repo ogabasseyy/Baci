@@ -11,6 +11,7 @@ import { executeOxygenAction } from './runtime-executor';
 import { trackOxygenExecution } from './runtime-failure';
 import { type OxygenRuntimeRpc, oxygenRuntimeRpc } from './runtime-service';
 
+const BOOKING_CLEANUP_GRACE_MS = 3_000;
 const command = { action: 'cancel_booking' } as const;
 const claimSchema = z.object({
   workflowId: z.uuid(),
@@ -33,46 +34,54 @@ type Options = {
   orderId?: string;
 };
 
+async function withDeadline<T>(
+  task: () => PromiseLike<T>,
+  deadlineMs: number,
+  message = 'Oxygen booking cancellation deadline exceeded'
+): Promise<T> {
+  const remainingMs = deadlineMs - Date.now();
+  if (remainingMs <= 0) {
+    throw new Error(message);
+  }
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      reject(new Error(message));
+    }, remainingMs);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([Promise.resolve(task()), timeoutPromise]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
 async function queueRpc(
-  { worker, partner, environment }: Options,
+  { worker, partner, environment, deadlineMs }: Options,
   operation: string,
-  payload: Record<string, unknown> = {}
+  payload: Record<string, unknown> = {},
+  rpcDeadlineMs = deadlineMs
 ) {
-  const { data, error } = await worker.rpc(
-    'oxygen_booking_cancellation_background',
-    {
-      p_operation: operation,
-      p_partner: partner,
-      p_environment: environment,
-      p_payload: payload,
-    }
+  const { data, error } = await withDeadline(
+    () =>
+      worker.rpc('oxygen_booking_cancellation_background', {
+        p_operation: operation,
+        p_partner: partner,
+        p_environment: environment,
+        p_payload: payload,
+      }),
+    rpcDeadlineMs
   );
   if (error) throw new Error('Oxygen booking cancellation queue unavailable');
   return data;
 }
 
-async function callWithDeadline(
-  source: OxygenProvider,
-  operation: Parameters<OxygenProvider['call']>[0],
-  input: Parameters<OxygenProvider['call']>[1],
-  deadlineMs: number
-): Promise<unknown> {
-  const remainingMs = deadlineMs - Date.now();
-  if (remainingMs <= 0) {
-    throw new Error('Oxygen booking cancellation deadline exceeded');
-  }
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeoutPromise = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      reject(new Error('Oxygen booking cancellation deadline exceeded'));
-    }, remainingMs);
-    timer.unref?.();
-  });
-  try {
-    return await Promise.race([source.call(operation, input), timeoutPromise]);
-  } finally {
-    if (timer !== undefined) clearTimeout(timer);
-  }
+function completionDeadlineMs(deadlineMs: number): number {
+  return Math.min(
+    deadlineMs + BOOKING_CLEANUP_GRACE_MS,
+    Date.now() + BOOKING_CLEANUP_GRACE_MS
+  );
 }
 
 function withDeadlineProvider(
@@ -85,7 +94,7 @@ function withDeadlineProvider(
       ? { responseMetadata: () => source.responseMetadata?.() }
       : {}),
     call(operation, input) {
-      return callWithDeadline(source, operation, input, deadlineMs);
+      return withDeadline(() => source.call(operation, input), deadlineMs);
     },
   };
 }
@@ -94,24 +103,78 @@ async function releaseBooking(
   options: Options,
   item: z.infer<typeof claimSchema>
 ): Promise<boolean> {
-  const { worker, partner, environment, hosts, provider } = options;
+  const { worker, partner, environment, hosts, provider, deadlineMs } = options;
   const { commandId, workflowId } = item;
-  const raw = await oxygenRuntimeRpc(worker, 'claim', commandId, { commandId });
-  if (raw === null) return false;
-  const { context } = claimContextSchema.parse(raw);
-  if (
-    context.workflowId !== workflowId ||
-    context.partnerReference !== partner ||
-    context.environment !== environment
-  ) {
-    throw new Error('Oxygen booking cancellation binding mismatch');
+  const startedAt = Date.now();
+  let context: z.infer<typeof claimContextSchema>['context'];
+  try {
+    const raw = await withDeadline(
+      () => oxygenRuntimeRpc(worker, 'claim', commandId, { commandId }),
+      deadlineMs
+    );
+    if (raw === null) return false;
+    ({ context } = claimContextSchema.parse(raw));
+    if (
+      context.workflowId !== workflowId ||
+      context.partnerReference !== partner ||
+      context.environment !== environment
+    ) {
+      throw new Error('Oxygen booking cancellation binding mismatch');
+    }
+  } catch (claimFailure) {
+    // Only mark `reconciliationRequired: true` if we confirm the claim had moved
+    // the runtime command to `executing` and recover it to `indeterminate`; if
+    // the claim rejected cleanly before committing, keep the job retryable.
+    const cleanupDeadlineMs = Math.min(
+      deadlineMs + BOOKING_CLEANUP_GRACE_MS,
+      Date.now() + BOOKING_CLEANUP_GRACE_MS
+    );
+    const diagnostic = oxygenLocalValidationDiagnostic(
+      claimFailure,
+      null,
+      undefined,
+      startedAt,
+      true
+    );
+    let claimRecoveredToIndeterminate = false;
+    try {
+      await withDeadline(
+        () =>
+          recordOxygenFailure(
+            worker,
+            commandId,
+            workflowId,
+            'reconciliation_required',
+            'indeterminate',
+            diagnostic
+          ),
+        cleanupDeadlineMs
+      );
+      claimRecoveredToIndeterminate = true;
+    } catch {
+      // Claim either never committed (`queued`) or persistence timed out.
+    }
+    await queueRpc(
+      options,
+      'finish',
+      {
+        workflowId,
+        outcome: 'failed',
+        reconciliationRequired: claimRecoveredToIndeterminate,
+        error:
+          claimFailure instanceof Error
+            ? claimFailure.message
+            : String(claimFailure),
+      },
+      cleanupDeadlineMs
+    );
+    return false;
   }
   const scopedProvider =
     provider.forCommand?.(worker, workflowId, commandId) ?? provider;
   const execution = trackOxygenExecution(
-    withDeadlineProvider(scopedProvider, options.deadlineMs)
+    withDeadlineProvider(scopedProvider, deadlineMs)
   );
-  const startedAt = Date.now();
   let result: Awaited<ReturnType<typeof executeOxygenAction>>;
   try {
     result = await executeOxygenAction(
@@ -122,6 +185,9 @@ async function releaseBooking(
     );
     result.state = oxygenProviderStateSchema.parse(result.state);
   } catch (failure) {
+    // Allow brief bounded cleanup if the provider call just consumed the
+    // slice, while capping hanging failure RPCs so callback headroom holds.
+    const cleanupDeadlineMs = completionDeadlineMs(deadlineMs);
     const reconciliationRequired = execution.uncertain();
     const diagnostic =
       failure instanceof OxygenProviderFailure && failure.diagnostic
@@ -133,31 +199,50 @@ async function releaseBooking(
             startedAt,
             reconciliationRequired
           );
-    await recordOxygenFailure(
-      worker,
-      commandId,
-      workflowId,
-      reconciliationRequired ? 'reconciliation_required' : context.stage,
-      reconciliationRequired ? 'indeterminate' : 'failed',
-      diagnostic
+    await withDeadline(
+      () =>
+        recordOxygenFailure(
+          worker,
+          commandId,
+          workflowId,
+          reconciliationRequired ? 'reconciliation_required' : context.stage,
+          reconciliationRequired ? 'indeterminate' : 'failed',
+          diagnostic
+        ),
+      cleanupDeadlineMs
     );
-    await queueRpc(options, 'finish', {
-      workflowId,
-      outcome: 'failed',
-      reconciliationRequired,
-      error: failure instanceof Error ? failure.message : String(failure),
-    });
+    await queueRpc(
+      options,
+      'finish',
+      {
+        workflowId,
+        outcome: 'failed',
+        reconciliationRequired,
+        error: failure instanceof Error ? failure.message : String(failure),
+      },
+      cleanupDeadlineMs
+    );
     return false;
   }
-  await oxygenRuntimeRpc(worker, 'finish', commandId, {
-    commandId,
-    outcome: 'succeeded',
-    ...result,
-  });
-  await queueRpc(options, 'finish', {
-    workflowId,
-    outcome: 'completed',
-  });
+  const persistDeadlineMs = completionDeadlineMs(deadlineMs);
+  await withDeadline(
+    () =>
+      oxygenRuntimeRpc(worker, 'finish', commandId, {
+        commandId,
+        outcome: 'succeeded',
+        ...result,
+      }),
+    persistDeadlineMs
+  );
+  await queueRpc(
+    options,
+    'finish',
+    {
+      workflowId,
+      outcome: 'completed',
+    },
+    persistDeadlineMs
+  );
   return true;
 }
 

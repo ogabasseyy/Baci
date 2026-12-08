@@ -31,12 +31,13 @@ const guestCancelSchema = storefrontOrderCancellationSchema.extend({
  * and the token-gated SECURITY DEFINER RPC (guest-owned rows only), which
  * performs the state transition + restock + instrument voiding atomically.
  *
- * No notification email is sent here: the tracking-token RPC authorizes the
- * transition, not a general backend client, so this endpoint deliberately
- * constructs no service-role client and reaches no mail authority. Callers
- * confirm the cancellation in-app from the response. If guest cancellation
- * mail is ever required, enqueue it from inside the constrained RPC (or a
- * dedicated outbox), not from this request graph.
+ * Guest cancellation email and refund side effects are enqueued inside
+ * `cancel_storefront_order_as_guest` and drained out-of-band by the
+ * cancellation side-effect worker; this endpoint deliberately constructs no
+ * service-role client and reaches no mail authority directly. Immediate
+ * release of an unpaid `booked`/`approval_required` Oxygen booking runs
+ * post-response via `after()` when `didCancel` is true, with the durable
+ * `booking_cancellation_jobs` queue as automatic retry fallback.
  */
 export async function POST(
   request: NextRequest,

@@ -151,7 +151,8 @@ describe('POST /api/storefront/orders/[id]/cancel', () => {
     );
     expect(mockConnectOxygenRuntime).not.toHaveBeenCalled();
     // No service-role client is constructed: the anon client is the only
-    // database client, so no notification side effects can ride this graph.
+    // database client in this request graph, while notification/refund side
+    // effects are drained out-of-band from the SQL-enqueued outbox.
     expect(mockCreateAnonClient).toHaveBeenCalledTimes(1);
   });
 

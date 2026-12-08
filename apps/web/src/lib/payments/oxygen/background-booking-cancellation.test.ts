@@ -181,10 +181,11 @@ describe('runOxygenBookingCancellationBackground', () => {
     expect(call).not.toHaveBeenCalled();
   });
 
-  it('aborts a hanging provider call when the deadline expires and stops further claims', async () => {
+  it('reserves bounded completion time when provider cancellation succeeds right at deadlineMs', async () => {
     vi.useFakeTimers();
     try {
       vi.setSystemTime(new Date('2026-12-08T12:00:00Z'));
+      const deadlineMs = Date.now() + 50_000;
       const rpc = vi
         .fn()
         .mockResolvedValueOnce(
@@ -198,47 +199,53 @@ describe('runOxygenBookingCancellationBackground', () => {
         )
         .mockResolvedValueOnce(result({ context }))
         .mockResolvedValueOnce(result({ recorded: true }))
-        .mockResolvedValueOnce(result({ recorded: true }))
-        .mockResolvedValueOnce(result(null));
+        .mockResolvedValueOnce(result({ recorded: true }));
 
-      const call = vi.fn().mockImplementation(
-        () =>
-          new Promise(() => {
-            // Simulate a stalled upstream request that never settles on its own.
-          })
-      );
+      const call = vi
+        .fn()
+        .mockResolvedValueOnce({
+          split_payment: { completed: false },
+          repayment_setup: { completed: false },
+        })
+        .mockImplementationOnce(async () => {
+          vi.advanceTimersByTime(50_000);
+          return { message: 'Loan cancelled successfully' };
+        });
 
-      const pendingSummary = runOxygenBookingCancellationBackground({
+      const summary = await runOxygenBookingCancellationBackground({
         worker: { rpc },
         provider: { call },
         partner: 'partner',
         environment: 'staging',
         hosts: new Set(),
-        deadlineMs: Date.now() + 50_000,
+        deadlineMs,
       });
 
-      await vi.advanceTimersByTimeAsync(50_001);
-      const summary = await pendingSummary;
-
-      expect(summary).toEqual({ completed: 0, failed: 1 });
+      expect(summary).toEqual({ completed: 1, failed: 0 });
       expect(rpc).toHaveBeenCalledWith(
-        'oxygen_booking_cancellation_background',
+        'oxygen_runtime',
         expect.objectContaining({
           p_operation: 'finish',
+          p_id: commandId,
           p_payload: expect.objectContaining({
-            workflowId,
-            outcome: 'failed',
-            reconciliationRequired: false,
-            error: 'Oxygen booking cancellation deadline exceeded',
+            commandId,
+            outcome: 'succeeded',
+            stage: 'plan_required',
           }),
         })
       );
-      const claimCalls = rpc.mock.calls.filter(
-        ([fn, args]) =>
-          fn === 'oxygen_booking_cancellation_background' &&
-          args?.p_operation === 'claim'
+      expect(rpc).toHaveBeenCalledWith(
+        'oxygen_booking_cancellation_background',
+        {
+          p_operation: 'finish',
+          p_partner: 'partner',
+          p_environment: 'staging',
+          p_payload: {
+            workflowId,
+            outcome: 'completed',
+          },
+        }
       );
-      expect(claimCalls).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }

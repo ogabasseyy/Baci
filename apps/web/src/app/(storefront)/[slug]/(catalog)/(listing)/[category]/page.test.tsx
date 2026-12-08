@@ -583,6 +583,48 @@ describe('category page route', () => {
     expect(notFound).toHaveBeenCalledOnce();
   });
 
+  it('calls notFound() in generateMetadata before Suspense on static OgaBassey PPR routes for inactive and unknown categories', async () => {
+    vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
+      isCollection: false,
+      category: null,
+      products: [],
+      fallbackName: 'Inactive Category',
+      fallbackDescription: 'Inactive category',
+      isInactiveCategory: true,
+    } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'inactive-category',
+        }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
+      isCollection: false,
+      category: null,
+      products: [],
+      fallbackName: 'Totally Made Up',
+      fallbackDescription: 'Totally made up',
+      isInactiveCategory: false,
+    } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
+
+    await expect(
+      generateMetadata({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'totally-made-up-slug',
+        }),
+        searchParams: Promise.resolve({}),
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+
+    expect(notFound).toHaveBeenCalledTimes(2);
+  });
+
   it('does not notFound a real category that has products', async () => {
     vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
       isCollection: false,
@@ -858,6 +900,33 @@ describe('category page route', () => {
     expect(
       screen.getByRole('link', { name: 'Continue shopping' })
     ).toHaveAttribute('href', '/');
+  });
+
+  it('keeps hoisted noindex soft-not-found UI if a pre-flushed static OgaBassey PPR shell encounters an inactive category inside Suspense', async () => {
+    vi.mocked(getCachedCategoryPageData).mockResolvedValueOnce({
+      isCollection: false,
+      category: null,
+      products: [],
+      fallbackName: 'Inactive Category',
+      fallbackDescription: 'Inactive category',
+      isInactiveCategory: true,
+    } as unknown as Awaited<ReturnType<typeof getCachedCategoryPageData>>);
+
+    render(
+      await actualCategoryPageContentModule.CategoryPageContent({
+        emitStaticQuerySeoTags: true,
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'inactive-category',
+        }),
+        searchParams: Promise.resolve({ page: '1' }),
+      })
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Category page not found' })
+    ).toBeInTheDocument();
+    expect(notFound).not.toHaveBeenCalled();
     expect(notFound).not.toHaveBeenCalled();
   });
 

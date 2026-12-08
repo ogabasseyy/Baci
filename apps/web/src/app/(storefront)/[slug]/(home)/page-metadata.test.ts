@@ -372,4 +372,26 @@ describe('storefront homepage metadata', () => {
     expect(title.length).toBeLessThanOrEqual(60);
     expect(title).not.toContain('...');
   });
+
+  it('caps legacy authored site_title values over 60 characters cleanly at a word boundary without ellipsis', async () => {
+    vi.mocked(getRequestScopedMerchant).mockResolvedValueOnce({
+      ...baseMerchant,
+      id: 'merchant-legacy-long-title',
+      business_name: 'Ada Tech',
+      custom_domain: 'adatech.example.com',
+      site_title:
+        'Ada Tech Lagos Flagship Electronics Phones Laptops Accessories & Repairs',
+      site_tagline: '',
+      slug: 'ada-tech',
+    } as unknown as Awaited<ReturnType<typeof getRequestScopedMerchant>>);
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'ada-tech' }),
+    });
+
+    const title = (metadata.title as { absolute: string }).absolute;
+    expect(title).toBe('Ada Tech Lagos Flagship Electronics Phones Laptops');
+    expect(title.length).toBeLessThanOrEqual(60);
+    expect(title).not.toContain('...');
+  });
 });

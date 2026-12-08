@@ -64,4 +64,22 @@ describe('generic-home-metadata', () => {
       apple: 'https://cdn.example.com/acme-apple.png',
     });
   });
+
+  it('truncates legacy authored siteTitle over 60 chars cleanly without ellipsis', () => {
+    const metadata = buildGenericStorefrontHomeMetadata({
+      baseUrl: 'https://acme.example.com',
+      businessName: 'Acme Gadgets',
+      country: 'US',
+      isPublished: true,
+      separator: '|',
+      siteTitle:
+        'Acme Gadgets Flagship Store for Certified Smartphones, Laptops, Audio & Accessories',
+      socialMedia: null,
+    });
+
+    const title = (metadata.title as { absolute: string }).absolute;
+    expect(title.length).toBeLessThanOrEqual(60);
+    expect(title).not.toContain('...');
+    expect(title).toBe('Acme Gadgets Flagship Store for Certified Smartphones');
+  });
 });

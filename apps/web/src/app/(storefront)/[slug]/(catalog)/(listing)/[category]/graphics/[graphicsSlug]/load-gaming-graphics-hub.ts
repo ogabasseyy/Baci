@@ -63,8 +63,18 @@ export async function loadGamingGraphicsHub({
     STOREFRONT_PRODUCTS_PER_PAGE,
     { graphics: matchingGraphics }
   );
-  if (data.productsQueryFailed || data.productIdsQueryFailed) {
+  if (
+    data.productsQueryFailed ||
+    data.productIdsQueryFailed ||
+    data.categoryQueryFailed
+  ) {
     throw new Error('Gaming graphics hub inventory is temporarily unavailable');
+  }
+  if (!data.isCollection && data.isInactiveCategory) {
+    return null;
+  }
+  if (!data.isCollection && !data.category?.id && data.products.length === 0) {
+    return null;
   }
 
   const productCount = data.productCount ?? data.products.length;

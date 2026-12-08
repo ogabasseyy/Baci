@@ -111,7 +111,15 @@ export async function CategoryPageContent({
       trustedHubSlug: typeof graphicsHub === 'string' ? graphicsHub : undefined,
     });
 
+  // `resolveCategoryPageMetadata` and `loadGamingGraphicsHub` both reject
+  // inactive or unknown empty categories in `generateMetadata` before headers
+  // flush so normal requests return a true HTTP 404. If a static PPR shell
+  // already flushed headers before Suspense reaches this check, render the
+  // hoisted `noindex, follow` soft-not-found UI instead of throwing after flush.
   if (!data.isCollection && data.isInactiveCategory) {
+    if (useStaticPprPaginationSoftNotFound) {
+      return renderMissingCategoryPageContent(slug, true);
+    }
     notFound();
   }
 
@@ -122,6 +130,9 @@ export async function CategoryPageContent({
     !data.productsQueryFailed &&
     !data.categoryQueryFailed
   ) {
+    if (useStaticPprPaginationSoftNotFound) {
+      return renderMissingCategoryPageContent(slug, true);
+    }
     notFound();
   }
 

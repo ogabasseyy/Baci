@@ -56,9 +56,11 @@ function truncateHomeTitleAtWordBoundary(
   }
   const clipped = value.slice(0, maxLength).trimEnd();
   const lastSpace = clipped.lastIndexOf(' ');
-  return lastSpace > Math.floor(maxLength * 0.5)
-    ? clipped.slice(0, lastSpace).trimEnd()
-    : clipped;
+  const candidate =
+    lastSpace > Math.floor(maxLength * 0.5)
+      ? clipped.slice(0, lastSpace).trimEnd()
+      : clipped;
+  return candidate.replace(/[,;:|—–-]+$/, '').trimEnd() || candidate;
 }
 
 /**
@@ -77,7 +79,10 @@ export function buildGenericStorefrontHomeTitle(input: {
 }): string {
   const customTitle = input.siteTitle?.trim();
   if (customTitle && !isGenericOfficialStoreTitle(customTitle)) {
-    return customTitle;
+    return truncateHomeTitleAtWordBoundary(
+      customTitle,
+      STOREFRONT_HOME_TITLE_MAX_LENGTH
+    );
   }
 
   const businessName = input.businessName?.trim() || '';

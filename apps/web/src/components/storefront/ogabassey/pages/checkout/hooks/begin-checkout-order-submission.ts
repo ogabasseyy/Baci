@@ -148,6 +148,37 @@ export async function beginCheckoutOrderSubmission(
   }
 
   if (
+    resumed.order &&
+    !resumed.preferredGateway &&
+    cart.checkoutCart.length === 0
+  ) {
+    processing.setIsProcessing(true);
+    try {
+      const { submitResumedCheckoutOrder } = await loadCheckoutModule(
+        () => import('../handlers/submit-resumed-checkout-order')
+      );
+      await submitResumedCheckoutOrder(
+        { ...context, merchant },
+        resumed.order
+      );
+    } catch (error) {
+      if (error instanceof CheckoutChunkLoadError) {
+        notifyCheckoutChunkLoadError(
+          error,
+          processing.releaseSubmission,
+          'Failed to resume checkout order chunk:'
+        );
+        return;
+      }
+      processing.releaseSubmission();
+      throw error;
+    } finally {
+      processing.isOrderInFlightRef.current = false;
+    }
+    return;
+  }
+
+  if (
     !delivery.session.validation.isValid &&
     !isTerminalRedvaultReview({
       merchantId: merchant.id,

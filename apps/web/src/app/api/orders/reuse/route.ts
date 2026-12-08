@@ -12,6 +12,9 @@ import {
   type ReuseCheckoutOrderInput,
   reuseCheckoutOrderSchema,
 } from '@/schemas/orders';
+import { persistInvoiceBillingCompany } from '../persist-invoice-billing-company';
+import { persistInvoicePaymentDueDate } from '../persist-invoice-payment-due-date';
+import { provisionReusedPayformeOrder } from './provision-reused-payforme-order';
 import {
   readOptionalShippingFee,
   readReuseQuoteValidationContext,
@@ -225,7 +228,44 @@ export async function POST(request: NextRequest) {
       });
     }
 
-    return NextResponse.json({ order });
+    const reusedOrderRecord: Record<string, unknown> & {
+      id: string;
+      tracking_token?: string | null;
+    } = { ...order };
+
+    const effectivePaymentMethod =
+      typeof order.payment_method === 'string'
+        ? order.payment_method
+        : parsed.data.payment_method;
+
+    if (effectivePaymentMethod === 'invoice') {
+      await persistInvoiceBillingCompany({
+        supabase,
+        order: reusedOrderRecord,
+        merchantId: parsed.data.merchant_id,
+        effectivePaymentMethod,
+        billingCompanyName: parsed.data.billing_company_name,
+      });
+      await persistInvoicePaymentDueDate({
+        supabase,
+        order: reusedOrderRecord,
+        merchantId: parsed.data.merchant_id,
+        effectivePaymentMethod,
+        invoiceDueDays: parsed.data.invoice_due_days,
+      });
+    }
+
+    if (effectivePaymentMethod === 'payforme') {
+      await provisionReusedPayformeOrder({
+        supabase,
+        order: reusedOrderRecord,
+        merchantId: parsed.data.merchant_id,
+        customerEmail: parsed.data.customer_email,
+        trackingToken: parsed.data.tracking_token,
+      });
+    }
+
+    return NextResponse.json({ order: reusedOrderRecord });
   } catch (error) {
     console.warn('POST /api/orders/reuse failed', {
       message: getSafeReuseOrderErrorMessage(

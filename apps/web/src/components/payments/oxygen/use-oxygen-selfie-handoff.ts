@@ -17,28 +17,36 @@ export function useOxygenSelfieHandoff(
   active: boolean,
   busy: boolean,
   submit: SubmitOxygenForm,
-  refresh: () => Promise<unknown>
+  refresh: () => Promise<unknown>,
+  blocked = false
 ) {
+  const selfieBlocked =
+    blocked ||
+    (snapshot?.selfieBlock === 'existing_bvn' &&
+      snapshot.state.kyc?.selfie_status !== 'DONE');
   const open = useContext(OxygenSelfieSurfaceContext);
   const confirmed = useContext(OxygenSelfieConfirmedContext);
   const register = useContext(OxygenSelfieRenewalContext);
   const dismissed = useContext(OxygenSelfieDismissedContext);
   const hostedOpen = useContext(OxygenSelfieOpenContext);
   const renew = useOxygenSelfieRenewalBridge(
-    snapshot,
+    selfieBlocked ? null : snapshot,
     busy,
     submit,
     open,
     hostedOpen
   );
-  useEffect(() => register?.(renew), [register, renew]);
+  useEffect(
+    () => (!snapshot || selfieBlocked ? undefined : register?.(renew)),
+    [snapshot, register, renew, selfieBlocked]
+  );
   const opened = useRef('');
   const synced = useRef('');
   useEffect(() => {
-    if (!active) {
+    if (!active || selfieBlocked) {
       // The application also becomes inactive while the hosted camera is open.
-      // Only a full close should let the same link open on the next visit.
-      if (!hostedOpen) opened.current = '';
+      // Only a full close or terminal block should let the link reset safely.
+      if (!hostedOpen || selfieBlocked) opened.current = '';
       return;
     }
     if (!snapshot || busy) return;
@@ -87,6 +95,9 @@ export function useOxygenSelfieHandoff(
     register,
     dismissed,
     hostedOpen,
+    selfieBlocked,
   ]);
-  return Boolean(snapshot && confirmed === snapshot.workflowId);
+  return (
+    !selfieBlocked && Boolean(snapshot && confirmed === snapshot.workflowId)
+  );
 }

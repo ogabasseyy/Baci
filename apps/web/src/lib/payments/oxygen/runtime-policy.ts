@@ -56,7 +56,7 @@ export function oxygenActionAllowed(
   c: Pick<
     OxygenProviderContext,
     'stage' | 'environment' | 'state' | 'bookingBlock'
-  >,
+  > & { selfieBlock?: 'existing_bvn' | null },
   a: OxygenRuntimeAction
 ): boolean {
   const stage = c.stage;
@@ -89,7 +89,8 @@ export function oxygenActionAllowed(
       );
     case 'selfie_link':
       return Boolean(
-        c.state.applicationReference &&
+        c.selfieBlock !== 'existing_bvn' &&
+          c.state.applicationReference &&
           c.state.validated &&
           !c.state.bookingReference
       );

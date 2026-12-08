@@ -276,3 +276,37 @@ it('keeps the allowlisted statement-link instruction without trusting provider t
     message: expect.not.stringContaining('provider details'),
   });
 });
+
+it('maps 409 OXYGEN_EXISTING_BVN to existing_bvn with not_dispatched dispatchState and sends selfie-block header', async () => {
+  const fetcher = jest.fn().mockResolvedValue(
+    Response.json(
+      {
+        code: 'OXYGEN_EXISTING_BVN',
+        error: 'provider bvn secret',
+      },
+      { status: 409 }
+    )
+  );
+  const client = createOxygenClient({
+    profile,
+    getSession: session,
+    fetch: fetcher,
+  });
+
+  await expect(
+    client.action({
+      workflowId: id,
+      version: 1,
+      idempotencyKey: id,
+      command: { action: 'selfie_link' },
+    })
+  ).rejects.toMatchObject({
+    code: 'existing_bvn',
+    status: 409,
+    dispatchState: 'not_dispatched',
+    message: expect.not.stringContaining('provider bvn secret'),
+  });
+
+  const [, init] = fetcher.mock.calls[0] as [string, RequestInit];
+  expect(new Headers(init.headers).get('x-oxygen-selfie-block')).toBe('1');
+});

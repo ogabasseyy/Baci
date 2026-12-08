@@ -211,4 +211,42 @@ describe('deriveCheckoutScreenModel', () => {
       false
     );
   });
+
+  it('keeps payment delivery validation unlocked when switching payment method on a resumed order without a live cart', () => {
+    const order: ResumedOrder = {
+      id: 'order-oxy-1',
+      short_id: 'ORD-101',
+      tracking_token: 'tracking-token',
+      total: 107_500,
+      shipping_cost: 2_500,
+      customer_name: 'Ada Okon',
+      customer_email: 'ada@example.test',
+      customer_phone: '+2348031234567',
+      shipping_address: {
+        address: '12 Broad Street',
+        city: 'Lagos Island',
+        state: 'Lagos',
+        phone: '+2348031234567',
+      },
+      items: [
+        {
+          id: 'item-1',
+          product_id: 'product-1',
+          product_name: 'Phone',
+          quantity: 1,
+          price: 105_000,
+        },
+      ],
+    };
+    const input = makeInput({
+      resumedOrder: order,
+      hasCheckoutCartItems: false,
+    });
+    input.display.checkoutCart = [];
+    input.sessions.attempt.preferredGateway = null;
+    input.sessions.delivery.validation.isValid = false;
+    expect(deriveCheckoutScreenModel(input).steps.payment.isDeliveryValid).toBe(
+      true
+    );
+  });
 });

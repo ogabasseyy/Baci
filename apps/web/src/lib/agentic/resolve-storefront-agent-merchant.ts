@@ -180,6 +180,9 @@ export async function resolveStorefrontAgentMerchant(
         break;
       }
     } catch {
+      // Keep lookupFailed=true unless a later candidate resolves a merchant:
+      // if the primary apex lookup throws transiently and a www.* fallback
+      // misses, the storefront may still exist and must fail closed with 503.
       lookupFailed = true;
     }
   }

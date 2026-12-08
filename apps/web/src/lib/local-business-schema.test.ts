@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { generateLocalBusinessSchema } from './local-business-schema';
+import { safeJsonLdStringify } from './sanitize-json-ld';
 
 describe('generateLocalBusinessSchema', () => {
   it('builds a Store schema delegating PostalAddress resolution and plain-text descriptions', () => {
@@ -62,6 +63,27 @@ describe('generateLocalBusinessSchema', () => {
       '@type': 'PostalAddress',
       streetAddress: '10 Admiralty Way',
       addressLocality: 'Lekki',
+      addressRegion: 'Lagos',
+      addressCountry: 'NG',
+    });
+  });
+
+  it('round-trips ampersands and apostrophes in PostalAddress through safeJsonLdStringify without HTML entity corruption', () => {
+    const schema = generateLocalBusinessSchema({
+      name: 'Ogabassey',
+      url: 'https://ogabassey.com',
+      address: {
+        street: "Plot 12 A & B Close, O'Connor Layout, Ikeja, Lagos, Nigeria",
+      },
+    });
+
+    const serialized = safeJsonLdStringify(schema);
+    expect(serialized).not.toContain('&amp;');
+    expect(serialized).not.toContain('&#39;');
+    expect(JSON.parse(serialized).address).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: "Plot 12 A & B Close, O'Connor Layout",
+      addressLocality: 'Ikeja',
       addressRegion: 'Lagos',
       addressCountry: 'NG',
     });

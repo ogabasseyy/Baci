@@ -50,6 +50,9 @@ export function buildNormalizedBrandSettingsPatch(
     ...(brandSettings ?? {}),
   };
 
+  // Closed 11-key allowlist mirrors PostgreSQL CHECK constraint
+  // `merchants_storefront_brand_settings_object` (unknown keys are rejected at
+  // the DB layer); non-UI keys (`negotiation_*`) are preserved above.
   const parsed = StorefrontBrandSettingsSchema.safeParse(mergedInput);
   if (!parsed.success) {
     throw new Error(

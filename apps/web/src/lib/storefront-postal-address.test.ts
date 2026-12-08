@@ -204,4 +204,20 @@ describe('buildLocalBusinessPostalAddress', () => {
   it('returns undefined when no address source is provided', () => {
     expect(buildLocalBusinessPostalAddress({})).toBeUndefined();
   });
+
+  it('preserves raw ampersands and apostrophes for JSON-LD serialization without HTML-entity corruption', () => {
+    expect(
+      buildLocalBusinessPostalAddress({
+        address: {
+          street: "Plot 12 A & B Close, O'Connor Layout, Ikeja, Lagos, Nigeria",
+        },
+      })
+    ).toEqual({
+      '@type': 'PostalAddress',
+      streetAddress: "Plot 12 A & B Close, O'Connor Layout",
+      addressLocality: 'Ikeja',
+      addressRegion: 'Lagos',
+      addressCountry: 'NG',
+    });
+  });
 });

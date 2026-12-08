@@ -1,6 +1,5 @@
 import type { RegisteredAddress } from '@baci/shared';
 import { normalizeCountryCode } from './normalize-country-code';
-import { escapeHtml } from './sanitize-core';
 
 export interface StructuredPostalAddress {
   street?: string;
@@ -270,20 +269,22 @@ export function buildLocalBusinessPostalAddress(input: {
     resolvedAddress.country?.trim() ||
     'NG';
 
+  // Return raw JSON-LD data strings; safeJsonLdStringify handles script-context
+  // escaping at render time so `&` and apostrophes are not double-encoded.
   return {
     '@type': 'PostalAddress',
-    ...(resolvedAddress.street && {
-      streetAddress: escapeHtml(resolvedAddress.street),
+    ...(resolvedAddress.street?.trim() && {
+      streetAddress: resolvedAddress.street.trim(),
     }),
-    ...(resolvedAddress.city && {
-      addressLocality: escapeHtml(resolvedAddress.city),
+    ...(resolvedAddress.city?.trim() && {
+      addressLocality: resolvedAddress.city.trim(),
     }),
-    ...(resolvedAddress.state && {
-      addressRegion: escapeHtml(resolvedAddress.state),
+    ...(resolvedAddress.state?.trim() && {
+      addressRegion: resolvedAddress.state.trim(),
     }),
-    ...(resolvedAddress.postalCode && {
-      postalCode: escapeHtml(resolvedAddress.postalCode),
+    ...(resolvedAddress.postalCode?.trim() && {
+      postalCode: resolvedAddress.postalCode.trim(),
     }),
-    addressCountry: escapeHtml(normalizedCountry),
+    addressCountry: normalizedCountry,
   };
 }

@@ -22,7 +22,10 @@ export const publicMcpJsonRpcRequestSchema = z.object({
 });
 
 export const publicMcpInitializeParamsSchema = z.object({
-  protocolVersion: z.string().trim().min(1).max(40),
+  protocolVersion: z
+    .string()
+    .trim()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, 'protocolVersion must use YYYY-MM-DD format'),
   capabilities: z.record(z.string(), z.unknown()).optional(),
   clientInfo: z
     .object({

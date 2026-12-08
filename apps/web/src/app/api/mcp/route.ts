@@ -90,20 +90,23 @@ export async function POST(request: Request): Promise<NextResponse> {
   }
 
   const { id, method, params } = parsedRequest.data;
+  const isNotification = method.startsWith('notifications/');
   if (method !== 'initialize') {
     const protocolHeader = validateMcpProtocolHeader(request);
     if (!protocolHeader.ok) {
+      if (isNotification && id === undefined) {
+        return new NextResponse(null, { status: 400, headers: baseHeaders });
+      }
       return mcpJsonRpcError(
         id ?? null,
         -32600,
-        `Unsupported MCP-Protocol-Version header "${protocolHeader.requested}". Supported versions: ${SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS.join(', ')}`,
+        `Unsupported MCP-Protocol-Version "${protocolHeader.requested}". Supported versions: ${SUPPORTED_PUBLIC_MCP_PROTOCOL_VERSIONS.join(', ')}`,
         400,
         baseHeaders
       );
     }
   }
 
-  const isNotification = method.startsWith('notifications/');
   if (isNotification) {
     if (id !== undefined) {
       return mcpJsonRpcError(

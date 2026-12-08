@@ -150,17 +150,30 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     );
     expect(badAcceptRes.status).toBe(406);
 
-    const missingHeaderRes = await POST(
+    const missingHeaderListRes = await POST(
       createMcpRequest('ogabassey.com', {
         jsonrpc: '2.0',
         id: 2,
         method: 'tools/list',
       })
     );
-    expect(missingHeaderRes.status).toBe(400);
-    expect((await missingHeaderRes.json()).error).toMatchObject({
+    expect(missingHeaderListRes.status).toBe(400);
+    expect((await missingHeaderListRes.json()).error).toMatchObject({
       code: -32600,
-      message: expect.stringContaining('2025-06-18'),
+      message: expect.stringContaining('2025-03-26'),
+    });
+
+    const missingHeaderPingRes = await POST(
+      createMcpRequest('ogabassey.com', {
+        jsonrpc: '2.0',
+        id: 3,
+        method: 'ping',
+      })
+    );
+    expect(missingHeaderPingRes.status).toBe(400);
+    expect((await missingHeaderPingRes.json()).error).toMatchObject({
+      code: -32600,
+      message: expect.stringContaining('2025-03-26'),
     });
 
     const unsupportedHeaderRes = await POST(
@@ -184,6 +197,16 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
       )
     );
     expect(unsupportedNotifHeaderRes.status).toBe(400);
+    expect(await unsupportedNotifHeaderRes.text()).toBe('');
+
+    const missingNotifHeaderRes = await POST(
+      createMcpRequest('ogabassey.com', {
+        jsonrpc: '2.0',
+        method: 'notifications/initialized',
+      })
+    );
+    expect(missingNotifHeaderRes.status).toBe(400);
+    expect(await missingNotifHeaderRes.text()).toBe('');
   });
 
   it('returns 202 Accepted for notifications/initialized with supported protocol header', async () => {
@@ -344,6 +367,17 @@ describe('/api/mcp Streamable HTTP MCP route', () => {
     );
     expect(malformedInit.status).toBe(200);
     expect((await malformedInit.json()).error.code).toBe(-32602);
+
+    const garbageVersionInit = await POST(
+      createMcpRequest('ogabassey.com', {
+        jsonrpc: '2.0',
+        id: 11,
+        method: 'initialize',
+        params: { protocolVersion: 'not-a-version' },
+      })
+    );
+    expect(garbageVersionInit.status).toBe(200);
+    expect((await garbageVersionInit.json()).error.code).toBe(-32602);
 
     const methodNotFound = await POST(
       createMcpRequest(

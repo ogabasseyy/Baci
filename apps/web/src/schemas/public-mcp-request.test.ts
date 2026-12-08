@@ -5,6 +5,7 @@ import {
   publicMcpBrowseCategoriesArgsSchema,
   publicMcpGetProductArgsSchema,
   publicMcpGetStoreInfoArgsSchema,
+  publicMcpInitializeParamsSchema,
   publicMcpJsonRpcRequestSchema,
   publicMcpSearchProductsArgsSchema,
   publicMcpToolCallParamsSchema,
@@ -44,6 +45,16 @@ describe('public-mcp-request schemas', () => {
         method: 'notifications/initialized',
       }).success
     ).toBe(true);
+    expect(
+      publicMcpInitializeParamsSchema.safeParse({
+        protocolVersion: '2024-11-05',
+      }).success
+    ).toBe(true);
+    expect(
+      publicMcpInitializeParamsSchema.safeParse({
+        protocolVersion: 'not-a-version',
+      }).success
+    ).toBe(false);
   });
 
   it('rejects inverted price ranges in search_products', () => {

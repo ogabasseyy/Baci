@@ -101,20 +101,25 @@ export function isSupportedMcpProtocolVersion(
   return Boolean(trimmed && SUPPORTED_PROTOCOL_SET.has(trimmed));
 }
 
+export const MCP_MISSING_HEADER_ASSUMED_PROTOCOL_VERSION = '2025-03-26';
+
+/**
+ * Validates `MCP-Protocol-Version` on non-`initialize` Streamable HTTP requests.
+ * Per the MCP 2025-06-18 transport spec, a stateless server with no session
+ * state assumes `2025-03-26` when the header is omitted; because this endpoint
+ * only supports `2025-06-18`, both omitted headers (assumed `2025-03-26`) and
+ * other unsupported values are rejected with HTTP 400.
+ */
 export function validateMcpProtocolHeader(
   request: Request
 ): { ok: true; protocolVersion: string } | { ok: false; requested: string } {
   const rawHeader = request.headers.get('mcp-protocol-version')?.trim();
-  if (!rawHeader) {
-    return {
-      ok: false,
-      requested: '2025-03-26 (omitted MCP-Protocol-Version header)',
-    };
+  const effectiveVersion =
+    rawHeader || MCP_MISSING_HEADER_ASSUMED_PROTOCOL_VERSION;
+  if (SUPPORTED_PROTOCOL_SET.has(effectiveVersion)) {
+    return { ok: true, protocolVersion: effectiveVersion };
   }
-  if (SUPPORTED_PROTOCOL_SET.has(rawHeader)) {
-    return { ok: true, protocolVersion: rawHeader };
-  }
-  return { ok: false, requested: rawHeader };
+  return { ok: false, requested: effectiveVersion };
 }
 
 export function buildMcpResponseHeaders(

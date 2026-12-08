@@ -11,6 +11,7 @@ vi.mock('next/image', async (importOriginal) => {
 
 const CDN = 'https://cdn.ogabassey.com';
 const RAW_AVIF = `${CDN}/core-assets/products/maxitech-f0hm00hcus-20261207.avif`;
+const RAW_AVIF_ALT = `${CDN}/core-assets/products/maxitech-364k5ua-20261207.avif`;
 
 describe('CdnFormatImage raw-origin fallback', () => {
   beforeEach(() => {
@@ -70,5 +71,96 @@ describe('CdnFormatImage raw-origin fallback', () => {
     fireEvent.error(rawImg);
 
     expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to the raw AVIF asset when disableAvifTier is true and the JPEG transform fails', () => {
+    const onError = vi.fn();
+    const { container } = render(
+      <CdnFormatImage
+        alt="Lenovo IdeaCentre AIO"
+        disableAvifTier
+        height={280}
+        onError={onError}
+        sizes="(max-width: 768px) 50vw, 280px"
+        src={RAW_AVIF}
+        width={280}
+      />
+    );
+
+    expect(container.querySelector('source[type="image/avif"]')).toBeNull();
+    const img = container.querySelector('img') as HTMLImageElement;
+    Object.defineProperty(img, 'currentSrc', {
+      configurable: true,
+      value: `${CDN}/image/width=384,quality=75,format=jpeg/core-assets/products/maxitech-f0hm00hcus-20261207.avif`,
+    });
+    fireEvent.error(img);
+
+    const rawImg = container.querySelector('img') as HTMLImageElement;
+    expect(rawImg.getAttribute('src')).toBe(RAW_AVIF);
+    expect(rawImg.getAttribute('srcset')).toBeNull();
+    expect(onError).not.toHaveBeenCalled();
+
+    Object.defineProperty(rawImg, 'currentSrc', {
+      configurable: true,
+      value: RAW_AVIF,
+    });
+    fireEvent.error(rawImg);
+
+    expect(onError).toHaveBeenCalledTimes(1);
+  });
+
+  it('resets raw-fallback state when src cycles from A to B and back to A on a reused instance', () => {
+    const { container, rerender } = render(
+      <CdnFormatImage
+        alt="Lenovo IdeaCentre AIO"
+        height={280}
+        sizes="(max-width: 768px) 50vw, 280px"
+        src={RAW_AVIF}
+        width={280}
+      />
+    );
+
+    const imgA = container.querySelector('img') as HTMLImageElement;
+    Object.defineProperty(imgA, 'currentSrc', {
+      configurable: true,
+      value: `${CDN}/image/width=384,quality=75,format=avif/core-assets/products/maxitech-f0hm00hcus-20261207.avif`,
+    });
+    fireEvent.error(imgA);
+
+    const jpegA = container.querySelector('img') as HTMLImageElement;
+    Object.defineProperty(jpegA, 'currentSrc', {
+      configurable: true,
+      value: `${CDN}/image/width=384,quality=75,format=jpeg/core-assets/products/maxitech-f0hm00hcus-20261207.avif`,
+    });
+    fireEvent.error(jpegA);
+
+    expect(container.querySelector('img')?.getAttribute('src')).toBe(RAW_AVIF);
+
+    // Cycle to B, then back to A.
+    rerender(
+      <CdnFormatImage
+        alt="Lenovo ThinkCentre"
+        height={280}
+        sizes="(max-width: 768px) 50vw, 280px"
+        src={RAW_AVIF_ALT}
+        width={280}
+      />
+    );
+    expect(container.querySelector('source[type="image/avif"]')).not.toBeNull();
+
+    rerender(
+      <CdnFormatImage
+        alt="Lenovo IdeaCentre AIO"
+        height={280}
+        sizes="(max-width: 768px) 50vw, 280px"
+        src={RAW_AVIF}
+        width={280}
+      />
+    );
+
+    expect(container.querySelector('source[type="image/avif"]')).not.toBeNull();
+    expect(container.querySelector('img')?.getAttribute('src')).toContain(
+      'format=jpeg'
+    );
   });
 });

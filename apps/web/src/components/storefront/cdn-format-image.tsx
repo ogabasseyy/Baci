@@ -77,12 +77,22 @@ export function CdnFormatImage({
   const [failedTransformSrc, setFailedTransformSrc] = useState<string | null>(
     null
   );
+  const [prevImgSrc, setPrevImgSrc] = useState(imgProps.src);
+  if (prevImgSrc !== imgProps.src) {
+    setPrevImgSrc(imgProps.src);
+    if (failedAvifSrcSet !== null) {
+      setFailedAvifSrcSet(null);
+    }
+    if (failedTransformSrc !== null) {
+      setFailedTransformSrc(null);
+    }
+  }
   const isAvifDisabled =
     avifSource !== null && failedAvifSrcSet === avifSource.srcSet;
   const rawFallbackSrc = normalizeOgabasseyCdnImageUrl(imgProps.src);
   // cdn-transformer can return HTTP 500 on .avif origin files while the raw
-  // CDN asset is HTTP 200; only retry raw origin after the AVIF tier already
-  // ran (so the browser proved AVIF support via isAvifDisabled).
+  // CDN asset is HTTP 200; allow raw fallback after the AVIF tier failed or
+  // when the caller explicitly disabled the AVIF tier.
   const hasRawFallback =
     rawFallbackSrc !== imgProps.src && /\.avif(?:$|[?#])/i.test(rawFallbackSrc);
   const useRawFallback = hasRawFallback && failedTransformSrc === imgProps.src;
@@ -109,7 +119,11 @@ export function CdnFormatImage({
       return;
     }
 
-    if (isAvifDisabled && hasRawFallback && !useRawFallback) {
+    if (
+      (isAvifDisabled || disableAvifTier) &&
+      hasRawFallback &&
+      !useRawFallback
+    ) {
       // Both transformed tiers failed (e.g., cdn-transformer HTTP 500 on an
       // .avif origin asset); fall back to the direct unresized CDN asset URL.
       setFailedTransformSrc(imgProps.src);

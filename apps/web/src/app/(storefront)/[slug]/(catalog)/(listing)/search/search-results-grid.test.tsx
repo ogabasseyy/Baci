@@ -33,7 +33,7 @@ vi.mock('./search-compare-button', () => ({
 }));
 
 describe('SearchResultsGrid', () => {
-  it('formats unavailable match prices, prioritizes only the LCP image, and eagerly loads the first four OgaBassey cards', () => {
+  it('formats unavailable match prices, prioritizes only the LCP image, and eagerly loads only the first two OgaBassey cards', () => {
     const formatter = new Intl.NumberFormat('en-NG', {
       style: 'currency',
       currency: 'NGN',
@@ -71,9 +71,9 @@ describe('SearchResultsGrid', () => {
     expect(cards[1]).toHaveAttribute('data-loading', 'eager');
     expect(cards[1]).toHaveAttribute('data-price', 'Price unavailable');
     expect(cards[2]).toHaveAttribute('data-priority', 'false');
-    expect(cards[2]).toHaveAttribute('data-loading', 'eager');
+    expect(cards[2]).toHaveAttribute('data-loading', 'lazy');
     expect(cards[3]).toHaveAttribute('data-priority', 'false');
-    expect(cards[3]).toHaveAttribute('data-loading', 'eager');
+    expect(cards[3]).toHaveAttribute('data-loading', 'lazy');
     expect(cards[4]).toHaveAttribute('data-priority', 'false');
     expect(cards[4]).toHaveAttribute('data-loading', 'lazy');
     expect(screen.getByText('Phone A')).toBeInTheDocument();

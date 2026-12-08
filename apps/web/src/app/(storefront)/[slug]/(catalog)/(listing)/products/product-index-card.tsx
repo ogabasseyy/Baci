@@ -191,6 +191,7 @@ export function ProductIndexCard({
               height={STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION}
               loading={imagePriority ? 'eager' : (imageLoading ?? 'lazy')}
               fetchPriority={imagePriority ? 'high' : 'auto'}
+              preload={imagePriority}
               sizes={imageSizes}
               maxSrcSetWidth={STOREFRONT_PRODUCT_CARD_MAX_SRCSET_WIDTH}
               src={product.image}

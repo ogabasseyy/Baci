@@ -8,6 +8,7 @@ import {
 import { compileExperienceWorkerRelease } from '../../../tools/experience-runner/storefront-compiler-bridge';
 import { executeBrokerPreviewDeploy } from './wfp-preview-deploy';
 import { writeMerchantPreviewGrantIndex } from './wfp-preview-grant-index';
+import { reapExpiredMerchantPreviewSnapshots } from './wfp-preview-reaper';
 import { buildVersionedPreviewHostLabel } from './wfp-routing-retirement';
 
 const ACCOUNT_ID = '17f9bcc57406cccc35f867a0545fa5ed';
@@ -64,7 +65,7 @@ describe('wfp-preview-grant-index 32-digest cap & oldest-preview retirement', ()
           JSON.stringify({ merchantId: MERCHANT_ID, buildDigest: digest })
         )
       );
-      const basePrefix = `releases/${MERCHANT_ID}/previews/${digest}`;
+      const basePrefix = `previews/releases/${MERCHANT_ID}/${digest}`;
       await store.putR2Object(
         `${basePrefix}/shards/shard-0.json`,
         enc.encode('{"products":[{"id":"p1"}]}')
@@ -106,7 +107,7 @@ describe('wfp-preview-grant-index 32-digest cap & oldest-preview retirement', ()
     ).toBe(true);
     expect(
       store.objects.has(
-        `releases/${MERCHANT_ID}/previews/${oldestDigest}/catalog.json`
+        `previews/releases/${MERCHANT_ID}/${oldestDigest}/catalog.json`
       )
     ).toBe(true);
 
@@ -202,7 +203,7 @@ describe('wfp-preview-grant-index 32-digest cap & oldest-preview retirement', ()
     );
 
     expect(promoted33.buildDigest).toBe(release33.buildDigest);
-    const oldestBase = `releases/${MERCHANT_ID}/previews/${oldestDigest}`;
+    const oldestBase = `previews/releases/${MERCHANT_ID}/${oldestDigest}`;
     for (const retiredKey of [
       `routing/previews/hosts/${oldestLabel}.json`,
       `${oldestBase}/shards/shard-0.json`,
@@ -221,6 +222,65 @@ describe('wfp-preview-grant-index 32-digest cap & oldest-preview retirement', ()
     expect(
       store.objects.has(`routing/previews/hosts/${secondLabel}.json`)
     ).toBe(true);
+    expect(store.objects.has(promoted33.routingKey)).toBe(true);
+
+    // Reaps expired preview snapshots, shards, assets, host descriptor, and grant-index entry keyed off previewExpiresAt
+    const expiredDigest = 'e'.repeat(64);
+    const expiredLabel = buildVersionedPreviewHostLabel(SLUG, expiredDigest);
+    const expiredBase = `previews/releases/${MERCHANT_ID}/${expiredDigest}`;
+    await store.putR2Object(
+      `routing/previews/hosts/${expiredLabel}.json`,
+      enc.encode(
+        JSON.stringify({
+          merchantId: MERCHANT_ID,
+          buildDigest: expiredDigest,
+          previewExpiresAt: '2026-01-01T00:00:00.000Z',
+        })
+      )
+    );
+    await store.putR2Object(
+      `${expiredBase}/catalog.json`,
+      enc.encode('{"products":[]}')
+    );
+    await store.putR2Object(
+      `${expiredBase}/assets/client.js`,
+      enc.encode('console.log(1);')
+    );
+    await store.putR2Object(
+      `${expiredBase}/assets-manifest.json`,
+      enc.encode(
+        JSON.stringify({ assetKeys: [`${expiredBase}/assets/client.js`] })
+      )
+    );
+    await writeMerchantPreviewGrantIndex({
+      merchantId: MERCHANT_ID,
+      merchantSlug: SLUG,
+      buildDigest: expiredDigest,
+      previewExpiresAt: '2026-01-01T00:00:00.000Z',
+      nowMs: Date.parse('2025-12-31T12:00:00.000Z'),
+      getR2Object: store.getR2Object,
+      getR2ObjectEtag: store.getR2ObjectEtag,
+      putR2ObjectIfMatch: store.putR2ObjectIfMatch,
+    });
+
+    const reaped = await reapExpiredMerchantPreviewSnapshots({
+      merchantId: MERCHANT_ID,
+      merchantSlug: SLUG,
+      nowMs: Date.parse('2026-01-02T00:00:00.000Z'),
+      getR2Object: store.getR2Object,
+      getR2ObjectEtag: store.getR2ObjectEtag,
+      putR2ObjectIfMatch: store.putR2ObjectIfMatch,
+      deleteR2Object: store.deleteR2Object,
+    });
+    expect(reaped.reapedDigests).toEqual([expiredDigest]);
+    expect(
+      store.objects.has(`routing/previews/hosts/${expiredLabel}.json`)
+    ).toBe(false);
+    expect(store.objects.has(`${expiredBase}/catalog.json`)).toBe(false);
+    expect(store.objects.has(`${expiredBase}/assets/client.js`)).toBe(false);
+    expect(store.objects.has(`${expiredBase}/assets-manifest.json`)).toBe(
+      false
+    );
     expect(store.objects.has(promoted33.routingKey)).toBe(true);
   });
 });

@@ -28,14 +28,14 @@ async function bundlePreviewHarness(port: number): Promise<string> {
             const u = new URL(request.url);
             if (u.pathname === '/__delete_preview_catalog') {
               await env.RELEASE_ASSETS.delete(
-                'releases/${MERCHANT_A}/previews/${DIGEST}/catalog.json'
+                'previews/releases/${MERCHANT_A}/${DIGEST}/catalog.json'
               );
               return new Response('deleted', { status: 200 });
             }
             if (u.pathname === '/__seed_preview_catalog') {
               const slugOverride = u.searchParams.get('slug') || 'unpublished-orbit';
               await env.RELEASE_ASSETS.put(
-                'releases/${MERCHANT_A}/previews/${DIGEST}/catalog.json',
+                'previews/releases/${MERCHANT_A}/${DIGEST}/catalog.json',
                 JSON.stringify({
                   merchantId: '${MERCHANT_A}',
                   generation: 1,

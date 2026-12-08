@@ -178,8 +178,8 @@ export async function serveR2StaticAsset(
     explicitDigest !== undefined || isHashedBundle || isContentHashedFilename;
   // Production hosts only serve explicit 64-hex build digests matching the promoted
   // `tenant.buildDigest` (or `tenant.previousBuildDigest` during an in-flight forward cutover);
-  // preview assets are staged under an isolated `releases/<merchantId>/previews/<digest>/assets`
-  // prefix so unpromoted preview or rolled-back digests are never cacheable on production.
+  // preview assets are staged under an isolated `previews/releases/<merchantId>/<digest>/assets`
+  // prefix so R2 lifecycle rules can reap expired previews independently of production assets.
   const digest = explicitDigest ?? tenant.buildDigest;
   if (
     explicitDigest !== undefined &&
@@ -194,7 +194,7 @@ export async function serveR2StaticAsset(
       ? 'public, max-age=31536000, immutable'
       : 'public, max-age=0, must-revalidate';
   const r2Key = isPreview
-    ? `releases/${tenant.merchantId}/previews/${digest}/assets/${relPath}`
+    ? `previews/releases/${tenant.merchantId.toLowerCase()}/${digest.toLowerCase()}/assets/${relPath}`
     : `releases/${tenant.merchantId}/${digest}/assets/${relPath}`;
   const bundleFallbackKey =
     !isPreview &&

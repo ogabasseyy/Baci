@@ -81,6 +81,10 @@ describe('runProvisionFromEnv', () => {
     expect(workflowYaml).toContain(
       'node --experimental-strip-types apps/storefront-edge-platform/scripts/exec-psql-with-db-url.ts --'
     );
+    expect(workflowYaml).toContain('pull_request:');
+    expect(workflowYaml).toContain(
+      "if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.inputs.mode == 'deploy'"
+    );
     expect(workflowYaml).not.toContain('psql "${SUPABASE_DB_URL}"');
     expect(workflowYaml).not.toContain('bootstrap-wfp-audit-secret.sql');
 

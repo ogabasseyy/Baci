@@ -231,7 +231,7 @@ export async function stageWfpPreviewCatalogSnapshot(
 
   const normalizedMerchantId = options.merchantId.toLowerCase();
   const normalizedDigest = options.buildDigest.toLowerCase();
-  const basePrefix = `releases/${normalizedMerchantId}/previews/${normalizedDigest}`;
+  const basePrefix = `previews/releases/${normalizedMerchantId}/${normalizedDigest}`;
   const key = `${basePrefix}/catalog.json`;
   const enc = new TextEncoder();
   const inlineBytes = enc.encode(

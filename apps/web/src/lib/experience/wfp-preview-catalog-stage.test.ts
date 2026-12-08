@@ -84,7 +84,7 @@ describe('stageWfpPreviewCatalogSnapshot', () => {
       },
     });
 
-    expect(key).toBe(`releases/${MERCHANT_ID}/previews/${digest}/catalog.json`);
+    expect(key).toBe(`previews/releases/${MERCHANT_ID}/${digest}/catalog.json`);
     const parsed = JSON.parse(stored.get(key) ?? '{}') as {
       products: Array<{ slug: string; categorySlug: string }>;
     };
@@ -206,7 +206,7 @@ describe('stageWfpPreviewCatalogSnapshot', () => {
       expect(bytes.byteLength).toBeLessThanOrEqual(1_500_000);
     }
 
-    const basePrefix = `releases/${MERCHANT_ID}/previews/${digest}`;
+    const basePrefix = `previews/releases/${MERCHANT_ID}/${digest}`;
     const collectedIds: string[] = [];
     for (let idx = 0; idx < (manifest.shardCount ?? 0); idx++) {
       const shardBytes = storedBytes.get(

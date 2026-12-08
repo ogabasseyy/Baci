@@ -174,7 +174,7 @@ export async function stageWfpReleaseAssetsToR2(options: {
       : verified.buildDigest;
   const base =
     environment === 'preview'
-      ? `releases/${normMerchantId}/previews/${normDigest}/assets`
+      ? `previews/releases/${normMerchantId}/${normDigest}/assets`
       : `releases/${merchantId}/${verified.buildDigest}/assets`;
   const r2Jobs: [string, Uint8Array, string][] = [
     [`${base}/${clientRel}`, clientBytes, jsType],
@@ -189,7 +189,7 @@ export async function stageWfpReleaseAssetsToR2(options: {
   if (environment === 'preview') {
     const assets = r2Jobs.map(([key, , contentType]) => ({ key, contentType }));
     await uploadReleaseAsset(
-      `releases/${normMerchantId}/previews/${normDigest}/assets-manifest.json`,
+      `previews/releases/${normMerchantId}/${normDigest}/assets-manifest.json`,
       enc.encode(JSON.stringify({ assetKeys: r2Jobs.map(([k]) => k), assets })),
       'application/json; charset=utf-8'
     );

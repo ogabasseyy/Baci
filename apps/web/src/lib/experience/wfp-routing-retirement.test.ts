@@ -32,9 +32,9 @@ describe('wfp-routing-retirement', () => {
           return new TextEncoder().encode(
             JSON.stringify({
               assetKeys: [
-                `releases/${MERCHANT_ID}/previews/${DIGEST}/assets/client.111111111111.js`,
-                `releases/${MERCHANT_ID}/previews/${DIGEST}/assets/declared/hero`,
-                'releases/other-merchant/previews/ignored/assets/evil.js',
+                `previews/releases/${MERCHANT_ID}/${DIGEST}/assets/client.111111111111.js`,
+                `previews/releases/${MERCHANT_ID}/${DIGEST}/assets/declared/hero`,
+                'previews/releases/other-merchant/ignored/assets/evil.js',
               ],
             })
           );
@@ -44,12 +44,12 @@ describe('wfp-routing-retirement', () => {
     );
     expect(keys).toEqual([
       `routing/previews/hosts/orbit--${'a'.repeat(12)}.json`,
-      `releases/${MERCHANT_ID}/previews/${DIGEST}/shards/shard-0.json`,
-      `releases/${MERCHANT_ID}/previews/${DIGEST}/shards/shard-1.json`,
-      `releases/${MERCHANT_ID}/previews/${DIGEST}/catalog.json`,
-      `releases/${MERCHANT_ID}/previews/${DIGEST}/assets/client.111111111111.js`,
-      `releases/${MERCHANT_ID}/previews/${DIGEST}/assets/declared/hero`,
-      `releases/${MERCHANT_ID}/previews/${DIGEST}/assets-manifest.json`,
+      `previews/releases/${MERCHANT_ID}/${DIGEST}/shards/shard-0.json`,
+      `previews/releases/${MERCHANT_ID}/${DIGEST}/shards/shard-1.json`,
+      `previews/releases/${MERCHANT_ID}/${DIGEST}/catalog.json`,
+      `previews/releases/${MERCHANT_ID}/${DIGEST}/assets/client.111111111111.js`,
+      `previews/releases/${MERCHANT_ID}/${DIGEST}/assets/declared/hero`,
+      `previews/releases/${MERCHANT_ID}/${DIGEST}/assets-manifest.json`,
     ]);
   });
 

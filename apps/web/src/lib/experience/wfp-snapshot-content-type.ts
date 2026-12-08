@@ -69,7 +69,7 @@ export async function collectPreviewDigestKeysToRetire(
   getR2Object?: (key: string) => Promise<Uint8Array | null>,
   recordedContentTypes?: Map<string, string>
 ): Promise<string[]> {
-  const base = `releases/${normMerchantId}/previews/${cleanDigest}`;
+  const base = `previews/releases/${normMerchantId}/${cleanDigest}`;
   const catalogKey = `${base}/catalog.json`;
   const out: string[] = [];
   if (getR2Object) {

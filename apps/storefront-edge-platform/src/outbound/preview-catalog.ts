@@ -80,7 +80,7 @@ function matchesSingleProductQuery(
 
 /**
  * Evaluates `/v1/search` and `/v1/product` against the tenant-and-digest-pinned
- * R2 preview catalog snapshot (`releases/<merchantId>/previews/<buildDigest>/catalog.json`)
+ * R2 preview catalog snapshot (`previews/releases/<merchantId>/<buildDigest>/catalog.json`)
  * when an unpublished merchant previews a WfP Worker build.
  */
 export interface PreviewCatalogBucketLike {
@@ -99,7 +99,7 @@ export async function queryStagedPreviewCatalogFromR2(options: {
   if (!bucket || !/^[a-f0-9]{64}$/i.test(buildDigest)) return null;
   const normalizedMerchantId = merchantId.toLowerCase();
   const normalizedDigest = buildDigest.toLowerCase();
-  const basePrefix = `releases/${normalizedMerchantId}/previews/${normalizedDigest}`;
+  const basePrefix = `previews/releases/${normalizedMerchantId}/${normalizedDigest}`;
   const readTenantPayload = async (k: string) => {
     const o = await bucket.get(k);
     if (!o?.body) return null;

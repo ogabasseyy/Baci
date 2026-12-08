@@ -30,7 +30,7 @@ describe('r2-static-assets', () => {
       async head(key: string) {
         seenKeys.push(`HEAD:${key}`);
         return key ===
-          `releases/${TENANT.merchantId}/previews/${DIGEST}/assets/declared/hero`
+          `previews/releases/${TENANT.merchantId}/${DIGEST}/assets/declared/hero`
           ? { size: 42, httpMetadata: { contentType: 'image/webp' } }
           : null;
       },

@@ -31,7 +31,7 @@ describe('queryStagedPreviewCatalogFromR2', () => {
     });
     const fakeBucket = {
       get: async (key: string) =>
-        key === `releases/${MERCHANT_ID}/previews/${DIGEST}/catalog.json`
+        key === `previews/releases/${MERCHANT_ID}/${DIGEST}/catalog.json`
           ? { body: new Response(snapshotJson).body }
           : null,
     } satisfies PreviewCatalogBucketLike;
@@ -67,7 +67,7 @@ describe('queryStagedPreviewCatalogFromR2', () => {
   });
 
   it('evaluates search and PDP across sharded >2 MiB preview snapshots where each shard fits MAX_OUTBOUND_RPC_RAW_BYTES', async () => {
-    const base = `releases/${MERCHANT_ID}/previews/${DIGEST}`;
+    const base = `previews/releases/${MERCHANT_ID}/${DIGEST}`;
     const objects = new Map<string, string>([
       [
         `${base}/catalog.json`,

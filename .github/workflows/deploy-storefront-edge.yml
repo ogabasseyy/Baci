@@ -1,6 +1,12 @@
 name: Deploy Storefront Edge Platform
 
 on:
+  pull_request:
+    paths:
+      - 'apps/storefront-edge-platform/**'
+      - '.github/workflows/deploy-storefront-edge.yml'
+      - 'package.json'
+      - 'pnpm-lock.yaml'
   workflow_dispatch:
     inputs:
       mode:
@@ -21,8 +27,8 @@ permissions:
   contents: read
 
 concurrency:
-  group: deploy-storefront-edge-${{ github.ref }}
-  cancel-in-progress: false
+  group: deploy-storefront-edge-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   validate:
@@ -45,7 +51,7 @@ jobs:
   deploy:
     name: Deploy Edge Platform (Owner Approval)
     needs: [validate]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'deploy'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.event.inputs.mode == 'deploy'
     runs-on: ubuntu-24.04
     environment: production-storefront-edge
     timeout-minutes: 15
@@ -102,7 +108,7 @@ jobs:
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
           WFP_BROKER_AUDIT_TOKEN: ${{ secrets.WFP_BROKER_AUDIT_TOKEN }}
-          REVOKE_PREVIOUS_AUDIT_TOKEN: ${{ inputs.revoke_previous_audit_token }}
+          REVOKE_PREVIOUS_AUDIT_TOKEN: ${{ github.event.inputs.revoke_previous_audit_token }}
         run: |
           if [ -z "${SUPABASE_DB_URL}" ] || [ "${#WFP_BROKER_AUDIT_TOKEN}" -lt 32 ]; then
             echo "Missing SUPABASE_DB_URL or >=32-char WFP_BROKER_AUDIT_TOKEN in production-storefront-edge environment" >&2

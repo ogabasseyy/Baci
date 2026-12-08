@@ -15,6 +15,10 @@ import {
   type WfpPreviewPromotionResult,
 } from './wfp-preview-deploy';
 import {
+  reapBrokerMerchantPreviews,
+  reapBrokerMerchantPreviewsBestEffort,
+} from './wfp-preview-reaper';
+import {
   activatePromotedRoutingDescriptors,
   preparePromotionRollbackSnapshot,
   runDualPromotionRollback,
@@ -251,6 +255,11 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
               routingKeys.push(...placed);
             },
           });
+          await reapBrokerMerchantPreviewsBestEffort(
+            deps,
+            input.merchantId,
+            input.merchantSlug
+          );
           return {
             ...deployed,
             isolatedOrigin: `https://${input.merchantSlug}.${isolatedStoreDomain}`,
@@ -259,6 +268,17 @@ export function createWfpExperienceBroker(deps: WfpLifecycleBrokerDeps) {
         },
       });
     },
+    reapExpiredPreviews: (input: {
+      merchantId: string;
+      merchantSlug: string;
+      nowMs?: number;
+    }) =>
+      reapBrokerMerchantPreviews(
+        deps,
+        input.merchantId,
+        input.merchantSlug,
+        input.nowMs
+      ),
     unpublishProductionRelease: (
       input: Parameters<typeof executeBrokerUnpublish>[1]
     ) => executeBrokerUnpublish(deps, input),

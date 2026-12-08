@@ -1,29 +1,88 @@
 const MAX_GRANT_CAS_ATTEMPTS = 5;
 const MAX_ACTIVE_PREVIEW_DIGESTS = 32;
+const DIGEST_RE = /^[a-f0-9]{64}$/i;
 
-function parseGrantDigests(bytes: Uint8Array | null): string[] {
-  if (!bytes) return [];
+export interface ParsedPreviewGrantState {
+  digests: string[];
+  expiresAtByDigest: Record<string, string>;
+}
+
+export function parsePreviewGrantState(
+  bytes: Uint8Array | null
+): ParsedPreviewGrantState {
+  if (!bytes) return { digests: [], expiresAtByDigest: {} };
   try {
     const parsed = JSON.parse(new TextDecoder().decode(bytes)) as {
       activeDigests?: unknown;
+      expiresAtByDigest?: unknown;
     };
-    return Array.isArray(parsed.activeDigests)
+    const digests = Array.isArray(parsed.activeDigests)
       ? parsed.activeDigests
           .filter(
-            (d): d is string =>
-              typeof d === 'string' && /^[a-f0-9]{64}$/i.test(d)
+            (d): d is string => typeof d === 'string' && DIGEST_RE.test(d)
           )
           .map((d) => d.toLowerCase())
       : [];
+    const rawExp = parsed.expiresAtByDigest;
+    const expEntries =
+      rawExp && typeof rawExp === 'object' && !Array.isArray(rawExp)
+        ? Object.entries(rawExp as Record<string, unknown>)
+        : [];
+    const expiresAtByDigest = Object.fromEntries(
+      expEntries.flatMap(([k, v]) =>
+        DIGEST_RE.test(k) &&
+        typeof v === 'string' &&
+        Number.isFinite(Date.parse(v))
+          ? [[k.toLowerCase(), v]]
+          : []
+      )
+    );
+    return { digests, expiresAtByDigest };
   } catch {
-    return [];
+    return { digests: [], expiresAtByDigest: {} };
   }
+}
+
+export function serializePreviewGrantPayload(
+  merchantId: string,
+  merchantSlug: string,
+  activeDigests: readonly string[],
+  sourceExpiry: Readonly<Record<string, string>>
+): Uint8Array {
+  const expiresAtByDigest = Object.fromEntries(
+    activeDigests.flatMap((d) =>
+      sourceExpiry[d] ? [[d, sourceExpiry[d]]] : []
+    )
+  );
+  return new TextEncoder().encode(
+    JSON.stringify({
+      merchantId,
+      merchantSlug,
+      activeDigests,
+      ...(Object.keys(expiresAtByDigest).length > 0
+        ? { expiresAtByDigest }
+        : {}),
+    })
+  );
+}
+
+function isDigestExpired(
+  digest: string,
+  expiresAtByDigest: Readonly<Record<string, string>>,
+  nowMs: number
+): boolean {
+  const raw = expiresAtByDigest[digest];
+  if (!raw) return false;
+  const parsed = Date.parse(raw);
+  return Number.isFinite(parsed) && nowMs > parsed;
 }
 
 export async function writeMerchantPreviewGrantIndex(options: {
   merchantId: string;
   merchantSlug: string;
   buildDigest: string;
+  previewExpiresAt?: string;
+  nowMs?: number;
   getR2Object: (key: string) => Promise<Uint8Array | null>;
   getR2ObjectEtag?: (key: string) => Promise<string | null> | string | null;
   putR2ObjectIfMatch?: (
@@ -46,10 +105,11 @@ export async function writeMerchantPreviewGrantIndex(options: {
   }
   const grantKey = `routing/previews/merchants/${options.merchantId.toLowerCase()}.json`;
   const targetDigest = options.buildDigest.toLowerCase();
-  const enc = new TextEncoder();
+  const nowMs = options.nowMs ?? Date.now();
   let firstPriorBytes: Uint8Array | null | undefined;
 
   for (let attempt = 0; attempt < MAX_GRANT_CAS_ATTEMPTS; attempt++) {
+    const etagBefore = (await options.getR2ObjectEtag(grantKey)) ?? null;
     const priorGrantBytes = await options.getR2Object(grantKey);
     if (firstPriorBytes === undefined) firstPriorBytes = priorGrantBytes;
     const expectedEtag =
@@ -59,19 +119,41 @@ export async function writeMerchantPreviewGrantIndex(options: {
     if (priorGrantBytes !== null && !expectedEtag) {
       throw new Error('WFP_R2_MISSING_ETAG');
     }
-    const mergedDigests = Array.from(
-      new Set([targetDigest, ...parseGrantDigests(priorGrantBytes)])
-    );
-    const activeDigests = mergedDigests.slice(0, MAX_ACTIVE_PREVIEW_DIGESTS);
-    const evictedDigests = mergedDigests.slice(MAX_ACTIVE_PREVIEW_DIGESTS);
-    const payload = {
-      merchantId: options.merchantId,
-      merchantSlug: options.merchantSlug,
-      activeDigests,
+    if (etagBefore !== expectedEtag) {
+      continue;
+    }
+    const prior = parsePreviewGrantState(priorGrantBytes);
+    const nextExpiryMap: Record<string, string> = {
+      ...prior.expiresAtByDigest,
+      ...(options.previewExpiresAt &&
+      Number.isFinite(Date.parse(options.previewExpiresAt))
+        ? { [targetDigest]: options.previewExpiresAt }
+        : {}),
     };
+    const expiredPrior = prior.digests.filter(
+      (d) => d !== targetDigest && isDigestExpired(d, nextExpiryMap, nowMs)
+    );
+    const unexpiredMerged = Array.from(
+      new Set([
+        targetDigest,
+        ...prior.digests.filter((d) => !expiredPrior.includes(d)),
+      ])
+    );
+    const activeDigests = unexpiredMerged.slice(0, MAX_ACTIVE_PREVIEW_DIGESTS);
+    const evictedDigests = Array.from(
+      new Set([
+        ...expiredPrior,
+        ...unexpiredMerged.slice(MAX_ACTIVE_PREVIEW_DIGESTS),
+      ])
+    );
     const ok = await options.putR2ObjectIfMatch(
       grantKey,
-      enc.encode(JSON.stringify(payload)),
+      serializePreviewGrantPayload(
+        options.merchantId,
+        options.merchantSlug,
+        activeDigests,
+        nextExpiryMap
+      ),
       'application/json; charset=utf-8',
       expectedEtag
     );
@@ -101,23 +183,23 @@ export async function removeMerchantPreviewGrantDigest(options: {
 }): Promise<void> {
   const grantKey = `routing/previews/merchants/${options.merchantId.toLowerCase()}.json`;
   const targetDigest = options.buildDigest.toLowerCase();
-  const enc = new TextEncoder();
   for (let attempt = 0; attempt < MAX_GRANT_CAS_ATTEMPTS; attempt++) {
+    const etagBefore = (await options.getR2ObjectEtag(grantKey)) ?? null;
     const curBytes = await options.getR2Object(grantKey);
     if (curBytes === null) return;
-    const curDigests = parseGrantDigests(curBytes);
-    if (!curDigests.includes(targetDigest)) return;
-    const expectedEtag = await options.getR2ObjectEtag(grantKey);
+    const cur = parsePreviewGrantState(curBytes);
+    if (!cur.digests.includes(targetDigest)) return;
+    const expectedEtag = (await options.getR2ObjectEtag(grantKey)) ?? null;
     if (!expectedEtag) throw new Error('WFP_R2_MISSING_ETAG');
-    const nextDigests = curDigests.filter((d) => d !== targetDigest);
+    if (etagBefore !== expectedEtag) continue;
+    const nextDigests = cur.digests.filter((d) => d !== targetDigest);
     const ok = await options.putR2ObjectIfMatch(
       grantKey,
-      enc.encode(
-        JSON.stringify({
-          merchantId: options.merchantId,
-          merchantSlug: options.merchantSlug,
-          activeDigests: nextDigests,
-        })
+      serializePreviewGrantPayload(
+        options.merchantId,
+        options.merchantSlug,
+        nextDigests,
+        cur.expiresAtByDigest
       ),
       'application/json; charset=utf-8',
       expectedEtag

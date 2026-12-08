@@ -3,14 +3,20 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import { provisionStorefrontEdgeResources } from './provision-edge-resources';
+import { BACI_R2_PREVIEW_LIFECYCLE_RULES } from './r2-preview-lifecycle-rules';
 
 const here = dirname(fileURLToPath(import.meta.url));
-
 const ACCOUNT_ID = '17f9bcc57406cccc35f867a0545fa5ed';
 
-describe('provisionStorefrontEdgeResources', () => {
-  it('creates missing R2 bucket and untrusted WfP dispatch namespaces idempotently', async () => {
+describe('provisionStorefrontEdgeResources bucket, lifecycle, and zones', () => {
+  it('creates missing R2 bucket, preserves unrelated lifecycle rules while installing preview & 7-day multipart rules, and provisions untrusted namespaces', async () => {
     const calls: Array<{ method: string; url: string; body?: unknown }> = [];
+    const unrelatedRule = {
+      id: 'retain-audit-archives',
+      enabled: true,
+      conditions: { prefix: 'archives/' },
+      deleteObjectsTransition: { condition: { type: 'Age', maxAge: 2_592_000 } },
+    };
     const mockFetch = vi.fn(
       async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
@@ -25,13 +31,42 @@ describe('provisionStorefrontEdgeResources', () => {
           return Response.json(
             {
               success: false,
-              errors: [{ code: 10006, message: 'The specified bucket does not exist.' }],
+              errors: [
+                {
+                  code: 10006,
+                  message: 'The specified bucket does not exist.',
+                },
+              ],
             },
             { status: 404 }
           );
         }
         if (method === 'POST' && url.endsWith('/r2/buckets')) {
           return Response.json({ success: true, result: { name: body.name } });
+        }
+        if (
+          method === 'GET' &&
+          url.endsWith('/r2/buckets/baci-storefront-releases/lifecycle')
+        ) {
+          return Response.json({
+            success: true,
+            result: {
+              rules: [
+                unrelatedRule,
+                {
+                  id: 'expire-preview-release-snapshots',
+                  enabled: false,
+                  conditions: { prefix: 'old/' },
+                },
+              ],
+            },
+          });
+        }
+        if (
+          method === 'PUT' &&
+          url.endsWith('/r2/buckets/baci-storefront-releases/lifecycle')
+        ) {
+          return Response.json({ success: true, result: {} });
         }
         if (method === 'GET' && url.endsWith('/workers/dispatch/namespaces')) {
           return Response.json({
@@ -91,173 +126,32 @@ describe('provisionStorefrontEdgeResources', () => {
       saasFallbackOrigin: 'customers.usebaci.com',
     });
     const nsPostCall = calls.find(
-      (c) => c.method === 'POST' && c.url.endsWith('/workers/dispatch/namespaces')
+      (c) =>
+        c.method === 'POST' && c.url.endsWith('/workers/dispatch/namespaces')
     );
     expect(nsPostCall?.body).toEqual({
       name: 'baci-storefront-prod',
       trusted_workers: false,
     });
-  });
-
-  it('surfaces actionable WFP_SUBSCRIPTION_REQUIRED error on Cloudflare code 10121', async () => {
-    const mockFetch = vi.fn(async (input: string | URL | Request) => {
-      const url = String(input);
-      if (url.endsWith('/r2/buckets/baci-storefront-releases')) {
-        return Response.json({
-          success: true,
-          result: { name: 'baci-storefront-releases' },
-        });
-      }
-      return Response.json(
-        {
-          success: false,
-          errors: [{ code: 10121, message: 'No access to dispatch namespaces' }],
-        },
-        { status: 403 }
-      );
-    });
-
-    await expect(
-      provisionStorefrontEdgeResources({
-        accountId: ACCOUNT_ID,
-        apiToken: 'cf-test-token',
-        fetchImpl: mockFetch as typeof fetch,
-      })
-    ).rejects.toThrow(/WFP_SUBSCRIPTION_REQUIRED/);
-
-    // Also maps code 10121 if returned during the initial R2 bucket check
-    const bucket10121Fetch = vi.fn(async () =>
-      Response.json(
-        {
-          success: false,
-          errors: [{ code: 10121, message: 'Subscription required' }],
-        },
-        { status: 403 }
-      )
+    const lifecyclePutCall = calls.find(
+      (c) =>
+        c.method === 'PUT' &&
+        c.url.endsWith('/r2/buckets/baci-storefront-releases/lifecycle')
     );
-    await expect(
-      provisionStorefrontEdgeResources({
-        accountId: ACCOUNT_ID,
-        apiToken: 'cf-test-token',
-        fetchImpl: bucket10121Fetch as typeof fetch,
-      })
-    ).rejects.toThrow(/WFP_SUBSCRIPTION_REQUIRED/);
-  });
-
-  it('treats HTTP 409 namespace creation conflict as idempotent exists', async () => {
-    const mockFetch = vi.fn(
-      async (input: string | URL | Request, init?: RequestInit) => {
-        const url = String(input);
-        const method = init?.method ?? 'GET';
-        if (url.endsWith('/r2/buckets/baci-storefront-releases')) {
-          return Response.json({
-            success: true,
-            result: { name: 'baci-storefront-releases' },
-          });
-        }
-        if (method === 'GET' && url.endsWith('/workers/dispatch/namespaces')) {
-          return Response.json({ success: true, result: [] });
-        }
-        if (
-          method === 'GET' &&
-          url.includes('/workers/dispatch/namespaces/baci-storefront-')
-        ) {
-          return Response.json({
-            success: true,
-            result: { trusted_workers: false },
-          });
-        }
-        if (method === 'GET' && url.includes('/zones?')) {
-          const z = new URL(url).searchParams.get('name') ?? '';
-          return Response.json({
-            success: true,
-            result: [{ id: `zone_${z}`, name: z, status: 'active' }],
-          });
-        }
-        if (
-          method === 'GET' &&
-          url.endsWith('/custom_hostnames/fallback_origin')
-        ) {
-          return Response.json({
-            success: true,
-            result: { origin: 'customers.usebaci.com', status: 'active' },
-          });
-        }
-        return Response.json(
-          { success: false, errors: [{ code: 10026, message: 'already exists' }] },
-          { status: 409 }
-        );
-      }
-    );
-
-    const res = await provisionStorefrontEdgeResources({
-      accountId: ACCOUNT_ID,
-      apiToken: 'cf-test-token',
-      fetchImpl: mockFetch as typeof fetch,
-    });
-    expect(res.namespaces).toEqual({
-      'baci-storefront-preview': 'exists',
-      'baci-storefront-prod': 'exists',
-    });
-  });
-
-  it('rejects pre-existing dispatch namespaces configured with trusted_workers=true', async () => {
-    const mockFetch = vi.fn(async (input: string | URL | Request) => {
-      const url = String(input);
-      if (url.endsWith('/r2/buckets/baci-storefront-releases')) {
-        return Response.json({
-          success: true,
-          result: { name: 'baci-storefront-releases' },
-        });
-      }
-      return Response.json({
-        success: true,
-        result: [
-          {
-            namespace_name: 'baci-storefront-preview',
-            trusted_workers: true,
+    expect(lifecyclePutCall?.body).toEqual({
+      rules: [
+        unrelatedRule,
+        {
+          id: 'Default Multipart Abort Rule',
+          enabled: true,
+          conditions: { prefix: '' },
+          abortMultipartUploadsTransition: {
+            condition: { type: 'Age', maxAge: 604_800 },
           },
-        ],
-      });
+        },
+        ...BACI_R2_PREVIEW_LIFECYCLE_RULES,
+      ],
     });
-
-    await expect(
-      provisionStorefrontEdgeResources({
-        accountId: ACCOUNT_ID,
-        apiToken: 'cf-test-token',
-        fetchImpl: mockFetch as typeof fetch,
-      })
-    ).rejects.toThrow(/WFP_TRUSTED_NAMESPACE_FORBIDDEN/);
-
-    // Also performs per-namespace GET and fails closed when the list response omits trusted_workers
-    const omittedListFetch = vi.fn(async (input: string | URL | Request) => {
-      const url = String(input);
-      if (url.endsWith('/r2/buckets/baci-storefront-releases')) {
-        return Response.json({ success: true, result: {} });
-      }
-      if (url.endsWith('/workers/dispatch/namespaces')) {
-        return Response.json({
-          success: true,
-          result: [{ namespace_name: 'baci-storefront-preview' }],
-        });
-      }
-      if (
-        url.includes('/workers/dispatch/namespaces/baci-storefront-preview')
-      ) {
-        return Response.json({
-          success: true,
-          result: { trusted_workers: true },
-        });
-      }
-      return Response.json({ success: false }, { status: 404 });
-    });
-    await expect(
-      provisionStorefrontEdgeResources({
-        accountId: ACCOUNT_ID,
-        apiToken: 'cf-test-token',
-        fetchImpl: omittedListFetch as typeof fetch,
-      })
-    ).rejects.toThrow(/WFP_TRUSTED_NAMESPACE_FORBIDDEN/);
   });
 
   it('scopes wrangler.dispatch.jsonc routes strictly to *.mybaci.store/* and *.baci-preview.com/* without zone-wide */* catch-alls', () => {
@@ -279,8 +173,11 @@ describe('provisionStorefrontEdgeResources', () => {
   it('rejects inactive or misconfigured Cloudflare for SaaS fallback origin on usebaci.com', async () => {
     const mockFetch = vi.fn(async (input: string | URL | Request) => {
       const url = String(input);
-      if (url.endsWith('/r2/buckets/baci-storefront-releases')) {
-        return Response.json({ success: true, result: {} });
+      if (
+        url.endsWith('/r2/buckets/baci-storefront-releases') ||
+        url.endsWith('/r2/buckets/baci-storefront-releases/lifecycle')
+      ) {
+        return Response.json({ success: true, result: { rules: [] } });
       }
       if (url.endsWith('/workers/dispatch/namespaces')) {
         return Response.json({

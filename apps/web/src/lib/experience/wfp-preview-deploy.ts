@@ -143,6 +143,7 @@ export async function executeBrokerPreviewDeploy(
         merchantId: input.merchantId,
         merchantSlug: input.merchantSlug,
         buildDigest: res.buildDigest,
+        previewExpiresAt,
         getR2Object: getR2,
         getR2ObjectEtag: getEtag,
         putR2ObjectIfMatch: putIfMatch,

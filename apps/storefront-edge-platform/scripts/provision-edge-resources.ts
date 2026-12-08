@@ -1,3 +1,5 @@
+import { mergeBaciR2LifecycleRules } from './r2-preview-lifecycle-rules.ts';
+
 export const BACI_WFP_NAMESPACES = [
   'baci-storefront-preview',
   'baci-storefront-prod',
@@ -45,7 +47,7 @@ export async function provisionStorefrontEdgeResources(options: {
   }
 
   const cfRequest = async <T>(
-    method: 'GET' | 'POST',
+    method: 'GET' | 'POST' | 'PUT',
     path: string,
     body?: unknown
   ): Promise<T> => {
@@ -99,6 +101,13 @@ export async function provisionStorefrontEdgeResources(options: {
       storageClass: 'Standard',
     });
   }
+  const lifecyclePath = `/accounts/${accountId}/r2/buckets/${BACI_RELEASES_R2_BUCKET}/lifecycle`;
+  const currentLifecycle = await cfRequest<{
+    rules?: Array<Record<string, unknown>>;
+  }>('GET', lifecyclePath);
+  await cfRequest('PUT', lifecyclePath, {
+    rules: mergeBaciR2LifecycleRules(currentLifecycle?.rules),
+  });
 
   const existingNs = await cfRequest<
     Array<{

@@ -421,7 +421,7 @@ describe('createWfpExperienceBroker failure and unsigned-CSP guards', () => {
 
     // Restores preview JS, CSS, and declared binary assets with their exact original Content-Type metadata when unpublish rolls back
     const previewDigest = 'c'.repeat(64);
-    const previewBase = `releases/${MERCHANT_ID.toLowerCase()}/previews/${previewDigest}`;
+    const previewBase = `previews/releases/${MERCHANT_ID.toLowerCase()}/${previewDigest}`;
     const previewTypes = new Map<string, string>();
     const previewBytes = new Map<string, Uint8Array>();
     const seedPreview = (

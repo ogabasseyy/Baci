@@ -333,7 +333,7 @@ describe('createWfpExperienceBroker', () => {
 
     // Unpublish retires slug, custom-domain, and sharded preview R2 descriptors/catalog shards even while custom domain remains configured in Supabase
     r2Objects.set(
-      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/catalog.json`,
+      `previews/releases/${MERCHANT_ID}/${release.buildDigest}/catalog.json`,
       JSON.stringify({
         merchantId: MERCHANT_ID,
         generation: 1,
@@ -342,11 +342,11 @@ describe('createWfpExperienceBroker', () => {
       })
     );
     r2Objects.set(
-      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-0.json`,
+      `previews/releases/${MERCHANT_ID}/${release.buildDigest}/shards/shard-0.json`,
       '[]'
     );
     r2Objects.set(
-      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-1.json`,
+      `previews/releases/${MERCHANT_ID}/${release.buildDigest}/shards/shard-1.json`,
       '[]'
     );
     const unpublished = await broker.unpublishProductionRelease({
@@ -364,18 +364,18 @@ describe('createWfpExperienceBroker', () => {
     expect(unpublished.retiredKeys).toEqual([
       'routing/domains/orbit-next.example.json',
       `routing/previews/hosts/${buildVersionedPreviewHostLabel('orbit-gadgets', release.buildDigest)}.json`,
-      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-0.json`,
-      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-1.json`,
-      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/catalog.json`,
-      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/assets/${previewClientRel}`,
-      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/assets/${previewCssRel}`,
-      `releases/${MERCHANT_ID}/previews/${release.buildDigest}/assets-manifest.json`,
+      `previews/releases/${MERCHANT_ID}/${release.buildDigest}/shards/shard-0.json`,
+      `previews/releases/${MERCHANT_ID}/${release.buildDigest}/shards/shard-1.json`,
+      `previews/releases/${MERCHANT_ID}/${release.buildDigest}/catalog.json`,
+      `previews/releases/${MERCHANT_ID}/${release.buildDigest}/assets/${previewClientRel}`,
+      `previews/releases/${MERCHANT_ID}/${release.buildDigest}/assets/${previewCssRel}`,
+      `previews/releases/${MERCHANT_ID}/${release.buildDigest}/assets-manifest.json`,
       `routing/previews/merchants/${MERCHANT_ID}.json`,
       'routing/slugs/orbit-gadgets.json',
     ]);
     expect(
       r2Objects.has(
-        `releases/${MERCHANT_ID}/previews/${release.buildDigest}/assets/${previewClientRel}`
+        `previews/releases/${MERCHANT_ID}/${release.buildDigest}/assets/${previewClientRel}`
       )
     ).toBe(false);
     expect(edgeStateCalls.map((c) => c.p_edge_enabled)).toEqual([
@@ -386,7 +386,7 @@ describe('createWfpExperienceBroker', () => {
     ]);
     expect(
       r2Objects.has(
-        `releases/${MERCHANT_ID}/previews/${release.buildDigest}/shards/shard-0.json`
+        `previews/releases/${MERCHANT_ID}/${release.buildDigest}/shards/shard-0.json`
       )
     ).toBe(false);
     expect(r2Objects.has('routing/slugs/orbit-gadgets.json')).toBe(false);

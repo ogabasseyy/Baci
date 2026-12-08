@@ -3,6 +3,10 @@ import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-pay
 import { getRootDomain } from '@/env';
 import { buildAgentCommerceManifest } from '@/lib/agentic/agent-commerce-manifest';
 import {
+  buildAgenticDiscoveryHeaders,
+  withDiscoveryRateLimitHeaders,
+} from '@/lib/agentic/agentic-response-headers';
+import {
   getAgentRequestHostname,
   isPlatformAgentHost,
 } from '@/lib/agentic/resolve-storefront-agent-merchant';
@@ -17,6 +21,13 @@ import { resolveStorefrontMerchantFromRequest } from '@/lib/storefront-merchant'
 const ROOT_DOMAIN = (getRootDomain() || 'usebaci.com').toLowerCase();
 
 export async function GET(request: Request) {
+  return withDiscoveryRateLimitHeaders(
+    await handleAgentCommerceGet(request),
+    '/agent-commerce.json'
+  );
+}
+
+async function handleAgentCommerceGet(request: Request) {
   if (isPlatformAgentHost(getAgentRequestHostname(request), ROOT_DOMAIN)) {
     return NextResponse.json(
       {
@@ -71,6 +82,6 @@ export async function GET(request: Request) {
   const baseUrl = buildRequestBaseUrl(request);
 
   return NextResponse.json(buildAgentCommerceManifest(merchant, baseUrl), {
-    headers: AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS,
+    headers: buildAgenticDiscoveryHeaders('/agent-commerce.json'),
   });
 }

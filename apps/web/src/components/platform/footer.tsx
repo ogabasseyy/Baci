@@ -5,6 +5,7 @@ import { PLATFORM_CONFIG } from '@/config/platform';
 export function PlatformFooter() {
   return (
     <footer className="border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950">
+      <h2 className="sr-only">Baci platform footer</h2>
       <div
         className="container py-12 md:py-16"
         style={{
@@ -47,6 +48,14 @@ export function PlatformFooter() {
                   className="hover:text-accent transition-colors"
                 >
                   Pricing
+                </Link>
+              </li>
+              <li>
+                <Link
+                  href="/developers"
+                  className="hover:text-accent transition-colors"
+                >
+                  Developers
                 </Link>
               </li>
             </ul>

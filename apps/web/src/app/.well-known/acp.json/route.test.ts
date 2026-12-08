@@ -201,6 +201,8 @@ describe('GET /.well-known/acp.json', () => {
     );
     expect(response.headers.get('cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('ratelimit-limit')).toBe('50');
+    expect(response.headers.get('ratelimit-policy')).toBe('50;w=60');
     expect(await response.json()).toEqual({
       error: 'Agent discovery is disabled for this storefront.',
     });
@@ -218,6 +220,8 @@ describe('GET /.well-known/acp.json', () => {
     expect(response.headers.get('cache-control')).toBe(
       'no-store, max-age=0, must-revalidate'
     );
+    expect(response.headers.get('ratelimit-limit')).toBe('50');
+    expect(response.headers.get('ratelimit-policy')).toBe('50;w=60');
     expect(response.headers.get('x-robots-tag')).toBe('noindex, noarchive');
     expect(mockGetMerchantByIdentifier).not.toHaveBeenCalled();
   });

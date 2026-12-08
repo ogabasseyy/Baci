@@ -115,9 +115,9 @@ export function DvaModal({
               <Clock size={20} className="text-blue-600" />
             </div>
             <div>
-              <h4 className="text-sm font-bold text-blue-900">
+              <h3 className="text-sm font-bold text-blue-900">
                 Transfer expires in 60:00
-              </h4>
+              </h3>
               <p className="text-xs text-blue-700 mt-1 leading-relaxed">
                 Make your transfer within the next hour. Your order will be
                 confirmed automatically once the payment is detected.

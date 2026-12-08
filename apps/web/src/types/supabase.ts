@@ -12404,31 +12404,37 @@ export type Database = {
         Row: {
           created_at: string;
           event_id: string;
+          granted_by_standing_membership: boolean;
           id: string;
           invited_by: string | null;
           merchant_id: string;
           revoked_at: string | null;
           revoked_by: string | null;
+          revoked_by_standing_membership: boolean;
           user_id: string;
         };
         Insert: {
           created_at?: string;
           event_id: string;
+          granted_by_standing_membership?: boolean;
           id?: string;
           invited_by?: string | null;
           merchant_id: string;
           revoked_at?: string | null;
           revoked_by?: string | null;
+          revoked_by_standing_membership?: boolean;
           user_id: string;
         };
         Update: {
           created_at?: string;
           event_id?: string;
+          granted_by_standing_membership?: boolean;
           id?: string;
           invited_by?: string | null;
           merchant_id?: string;
           revoked_at?: string | null;
           revoked_by?: string | null;
+          revoked_by_standing_membership?: boolean;
           user_id?: string;
         };
         Relationships: [

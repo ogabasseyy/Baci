@@ -196,9 +196,44 @@ describe('accessible tech homepage', () => {
     render(<Hero slides={[outOfStockSlide, inStockSlide]} />);
 
     expect(
-      screen.getByRole('heading', { level: 3, name: 'In Stock iPhone 16' })
+      screen.getByRole('heading', { level: 2, name: 'In Stock iPhone 16' })
     ).toBeInTheDocument();
     expect(screen.getByText('₦1,200,000')).toBeInTheDocument();
     expect(screen.queryByText('Sold Out Flagship')).not.toBeInTheDocument();
+  });
+
+  it('maintains sequential heading hierarchy with no skipped levels on the homepage', () => {
+    const { container } = render(
+      <>
+        <Hero slides={[slide]} />
+        <OwnershipSections />
+      </>
+    );
+
+    const levels = Array.from(
+      container.querySelectorAll('h1, h2, h3, h4, h5, h6')
+    ).map((el) => Number(el.tagName.slice(1)));
+
+    expect(levels[0]).toBe(1);
+    for (let i = 1; i < levels.length; i += 1) {
+      expect(levels[i]).toBeLessThanOrEqual(levels[i - 1] + 1);
+    }
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Premium pre-owned' })
+    ).toBeInTheDocument();
+  });
+
+  it('demotes hero showcase and benefit headings to h3 when omitDocumentHeading is set', () => {
+    render(<Hero slides={[slide]} omitDocumentHeading />);
+
+    expect(
+      screen.getByRole('heading', { level: 2, name: /Big dreams\./ })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'A published device' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { level: 3, name: 'Premium pre-owned' })
+    ).toBeInTheDocument();
   });
 });

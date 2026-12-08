@@ -63,8 +63,30 @@ describe('GET /openapi.json', () => {
     );
     expect(response.headers.get('cdn-cache-control')).toBe('no-store');
     expect(response.headers.get('vercel-cdn-cache-control')).toBe('no-store');
+    expect(response.headers.get('ratelimit-limit')).toBe('50');
+    expect(response.headers.get('ratelimit-policy')).toBe('50;w=60');
+    expect(response.headers.get('api-version')).toBe('2026-04-30');
     expect(body.openapi).toBe('3.1.0');
     expect(body.info.title).toBe('Ogabassey Agentic Commerce API');
+    expect(body.info['x-deprecation-policy']).toMatchObject({
+      minimum_notice_days: 90,
+      headers: ['Deprecation', 'Sunset', 'Link'],
+      policy_url: 'https://usebaci.com/developers#versioning-and-deprecation',
+    });
+    expect(body.externalDocs).toMatchObject({
+      url: 'https://usebaci.com/developers#versioning-and-deprecation',
+    });
+    expect(body.components.headers).toMatchObject({
+      ApiVersion: expect.any(Object),
+      Deprecation: expect.any(Object),
+      Sunset: expect.any(Object),
+      RateLimitLimit: expect.any(Object),
+      RateLimitPolicy: expect.any(Object),
+      RetryAfter: expect.any(Object),
+    });
+    expect(
+      body.components.responses.TooManyRequests.headers
+    ).not.toHaveProperty('Api-Version');
     expect(body.servers).toEqual([{ url: 'https://ogabassey.com' }]);
     expect(body.paths).toMatchObject({
       '/api/agentic/catalog/search': expect.any(Object),

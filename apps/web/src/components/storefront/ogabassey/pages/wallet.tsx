@@ -206,10 +206,10 @@ export function OgabasseyV2Wallet({
 
             {/* Quick Actions / Info */}
             <div className="wallet-panel oga-ticket-card bg-white rounded-2xl p-6 border border-gray-100">
-              <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
+              <h2 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
                 <CreditCard size={18} className="text-gray-400" />
                 Saved Cards
-              </h3>
+              </h2>
               <button
                 type="button"
                 onClick={handleAddCard}
@@ -232,10 +232,10 @@ export function OgabasseyV2Wallet({
           <div className="lg:col-span-7 min-w-0">
             <div className="wallet-panel oga-ticket-card bg-white rounded-2xl border border-gray-100 flex flex-col min-h-64 overflow-hidden">
               <div className="p-6 border-b border-gray-100 oga-ticket-divider flex items-center justify-between">
-                <h3 className="font-bold text-gray-900 flex items-center gap-2">
+                <h2 className="font-bold text-gray-900 flex items-center gap-2">
                   <History size={18} className="text-gray-400" />
                   Recent Transactions
-                </h3>
+                </h2>
                 {/* Disabled verified view-all for now */}
               </div>
 

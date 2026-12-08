@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { type NextRequest, NextResponse } from 'next/server';
 import { verifyAgenticRequestAccess } from '@/lib/agentic/agent-request-controls';
+import { withAgenticRestHeaders } from '@/lib/agentic/agentic-response-headers';
 import { verifyAgenticApiKey } from '@/lib/agentic/auth';
 import { calculateCheckoutSession } from '@/lib/agentic/checkout';
 import { reserveAgenticIdempotencyKey } from '@/lib/agentic/idempotency';
@@ -28,6 +29,10 @@ import { ucpCartCreateRequestSchema } from '@/schemas/ucp-cart-request';
 const CREATE_CART_ROUTE = 'carts.create';
 
 export async function POST(request: NextRequest) {
+  return withAgenticRestHeaders(await handleCreateCartPost(request), request);
+}
+
+async function handleCreateCartPost(request: NextRequest) {
   if (!verifyAgenticApiKey(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

@@ -3,6 +3,7 @@ import {
   AGENT_READINESS_CACHE_CONTROL,
   BACI_MCP_HEALTH_URL,
 } from '@/config/agent-readiness';
+import { buildRouteRateLimitHeaders } from '@/lib/rate-limit-headers';
 import { buildRequestBaseUrl } from '@/lib/storefront-host';
 
 export function GET(request: Request): NextResponse {
@@ -39,6 +40,7 @@ export function GET(request: Request): NextResponse {
       'Content-Type': 'application/linkset+json; charset=utf-8',
       'Cache-Control': AGENT_READINESS_CACHE_CONTROL,
       'Vercel-CDN-Cache-Control': 'no-store',
+      ...buildRouteRateLimitHeaders('/.well-known/api-catalog'),
     },
   });
 }

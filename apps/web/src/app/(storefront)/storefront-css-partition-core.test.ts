@@ -92,10 +92,11 @@ describe('storefront CSS partitioning (core chrome sheets)', () => {
     expect(dynamicBridge).toMatch(/unpublished-storefront/);
   });
 
-  it('restores storefront-core.css on commerce, content, customer, and PDP layouts', () => {
+  it('restores storefront-core.css on commerce, content, customer, utility, and PDP layouts', () => {
     const commerceLayout = readStorefrontFile('[slug]/(commerce)/layout.tsx');
     const contentLayout = readStorefrontFile('[slug]/(content)/layout.tsx');
     const customerLayout = readStorefrontFile('[slug]/(customer)/layout.tsx');
+    const utilityLayout = readStorefrontFile('[slug]/(utility)/layout.tsx');
     const pdpLayout = readStorefrontFile('[slug]/(catalog)/(pdp)/layout.tsx');
 
     expect(commerceLayout).toMatch(
@@ -107,8 +108,25 @@ describe('storefront CSS partitioning (core chrome sheets)', () => {
     expect(customerLayout).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-core\.css['"]/
     );
+    expect(utilityLayout).toMatch(
+      /import\s+['"]@\/app\/\(storefront\)\/storefront-core\.css['"]/
+    );
     expect(pdpLayout).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-core\.css['"]/
+    );
+
+    const coreCss = readStorefrontFile('storefront-core.css');
+    expect(coreCss).toMatch(
+      /@import\s+['"]\.\/storefront-header-loading\.css['"];?/
+    );
+    const headerLoadingCss = readStorefrontFile(
+      'storefront-header-loading.css'
+    );
+    expect(headerLoadingCss).toMatch(
+      /\.storefront-page-skeleton\s*\{[^}]*gap:\s*1rem/s
+    );
+    expect(headerLoadingCss).toMatch(
+      /\.storefront-page-skeleton__hero\s*\{[^}]*gap:\s*0\.75rem/s
     );
   });
 

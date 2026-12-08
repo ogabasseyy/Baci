@@ -3,6 +3,7 @@
 import { RotateCcw } from 'lucide-react';
 import type React from 'react';
 import type { CartItem } from '@/hooks/cart';
+import { cleanUsableImage } from '../components/category-recent-carousel-images';
 import { CartPodGroupSection } from './cart-pod-group-section';
 import { CartPodSplitDivider } from './cart-pod-split-divider';
 import type { CartPagePodSplitController } from './use-cart-page-pod-split';
@@ -54,8 +55,22 @@ export function CartPagePodSplitView({
 }: {
   displayCartTotal: number;
   podSplit: CartPagePodSplitController;
-  renderCartLineItem: (item: CartItem, index: number) => React.ReactNode;
+  renderCartLineItem: (
+    item: CartItem,
+    index: number,
+    isFirstItem: boolean
+  ) => React.ReactNode;
 }) {
+  const firstPodImageIndex = podSplit.podItems.findIndex((item) =>
+    Boolean(cleanUsableImage(item.image))
+  );
+  const firstPrepaidImageIndex =
+    firstPodImageIndex === -1
+      ? podSplit.prepaidItems.findIndex((item) =>
+          Boolean(cleanUsableImage(item.image))
+        )
+      : -1;
+
   return (
     <>
       <CartPodGroupSection
@@ -65,7 +80,9 @@ export function CartPagePodSplitView({
         podGroupSummary={podSplit.podGroupSummary}
         onCheckoutGroup={(event) => podSplit.startCheckout(event, 'pod')}
       >
-        {podSplit.podItems.map(renderCartLineItem)}
+        {podSplit.podItems.map((item, index) =>
+          renderCartLineItem(item, index, index === firstPodImageIndex)
+        )}
       </CartPodGroupSection>
 
       <CartPodSplitDivider
@@ -81,7 +98,9 @@ export function CartPagePodSplitView({
         groupSubtotal={podSplit.prepaidGroupTotal}
         onCheckoutGroup={(event) => podSplit.startCheckout(event, 'prepaid')}
       >
-        {podSplit.prepaidItems.map(renderCartLineItem)}
+        {podSplit.prepaidItems.map((item, index) =>
+          renderCartLineItem(item, index, index === firstPrepaidImageIndex)
+        )}
       </CartPodGroupSection>
     </>
   );

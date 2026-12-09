@@ -150,3 +150,22 @@ it('hides bank-linking email guidance when identity prerequisites are not comple
   expect(screen.getByText('Checking your payment options')).toBeTruthy();
   expect(screen.queryByText('Check your email from Oxygen')).toBeNull();
 });
+
+it('displays bounded redacted failureExplanation when present instead of rubber-stamped fallback', () => {
+  render(
+    <OxygenEligibilityState
+      status="failed"
+      failureExplanation="Bank statement must cover at least 3 months."
+      delayed={false}
+      disabled={false}
+      hasError={false}
+      onRetry={jest.fn()}
+      onViewOrders={jest.fn()}
+    />
+  );
+  expect(
+    screen.getByText(
+      'Bank statement must cover at least 3 months. Try again or contact support for help. Your progress is saved.'
+    )
+  ).toBeTruthy();
+});

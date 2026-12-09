@@ -37,3 +37,34 @@ it('keeps checking and review descriptions when bank linking is not pending', ()
     'Oxygen is still processing your check. Your details are saved, and you can check again when you’re ready.'
   );
 });
+
+it('shows redacted eligibility failure explanations instead of generic copy while keeping mismatch guidance', () => {
+  expect(
+    oxygenVerificationDescription({
+      ...base,
+      eligibilityFailed: true,
+      eligibilityFailureExplanation:
+        'Bank statement must cover at least 3 months.',
+    })
+  ).toBe(
+    'Bank statement must cover at least 3 months. Try again, or contact support for help. Your progress is saved.'
+  );
+
+  expect(
+    oxygenVerificationDescription({
+      ...base,
+      eligibilityFailed: true,
+      eligibilityFailureReason: 'financial_details_mismatch',
+      eligibilityFailureExplanation: 'Ignored when mismatch reason is set',
+    })
+  ).toMatch(/contact your bank/i);
+
+  expect(
+    oxygenVerificationDescription({
+      ...base,
+      eligibilityFailed: true,
+    })
+  ).toBe(
+    'Oxygen couldn’t complete the check. Try again, or contact support for help. Your progress is saved.'
+  );
+});

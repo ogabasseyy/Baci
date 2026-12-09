@@ -5,6 +5,7 @@ import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import {
   OxygenExistingBvnError,
   OxygenInvalidOtpError,
+  OxygenProviderRejectionError,
   OxygenRateLimitError,
   oxygenRateLimitMessage,
 } from './oxygen-provider-response';
@@ -18,6 +19,7 @@ export function oxygenSubmitErrorMessage(
   if (failure instanceof OxygenExistingBvnError)
     return oxygenExistingBvnMessage;
   if (failure instanceof OxygenInvalidOtpError) return oxygenInvalidOtpMessage;
+  if (failure instanceof OxygenProviderRejectionError) return failure.message;
   if (
     action === 'validate_customer' &&
     !recovered?.pending &&

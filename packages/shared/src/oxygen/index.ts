@@ -4,6 +4,7 @@ export * from './capabilities';
 export * from './checkout-conflict';
 export * from './customer';
 export * from './draft';
+export * from './eligibility-explanation';
 export * from './eligibility-prerequisites';
 export * from './eligibility-progress';
 export * from './existing-bvn';

@@ -69,3 +69,25 @@ it('exposes selfieBlock only to clients that advertise support without mutating 
   expect(blocked.selfieBlock).toBe('existing_bvn');
   expect(oxygenSnapshotForClient(blocked, true, true, true)).toBe(blocked);
 });
+
+it('exposes explanation and phoneHandoffAvailable only to supporting clients', () => {
+  const withDetails: OxygenRuntimeSnapshot = {
+    ...snapshot,
+    phoneHandoffAvailable: true,
+    state: {
+      validated: true,
+      eligibilityStatus: 'failed',
+      eligibilityFailureExplanation:
+        'Minimum 3 months bank statement is required.',
+    },
+  };
+  const legacy = oxygenSnapshotForClient(withDetails, true, true, true);
+  expect(legacy.state.eligibilityFailureExplanation).toBeUndefined();
+  expect('phoneHandoffAvailable' in legacy).toBe(false);
+  expect(withDetails.state.eligibilityFailureExplanation).toBe(
+    'Minimum 3 months bank statement is required.'
+  );
+  expect(
+    oxygenSnapshotForClient(withDetails, true, true, true, true, true)
+  ).toBe(withDetails);
+});

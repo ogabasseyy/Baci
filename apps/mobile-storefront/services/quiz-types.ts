@@ -25,6 +25,8 @@ export interface QuizEvent {
   maximumPlaySeconds?: number;
   mode?: 'test' | 'live';
   prizeProduct?: QuizPrizeProduct;
+  sponsorLogoUrl?: string | null;
+  sponsorName?: string | null;
   resultsPublishedAt?: string | null;
   rulesVersion?: string | null;
   serverNow?: string;

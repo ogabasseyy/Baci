@@ -260,6 +260,7 @@ it('keeps a confirmed home address out of the durable booking command', async ()
       p_operation: 'status',
       p_payload: {
         includeEligibilityFailureReason: true,
+        includeEligibilityFailureExplanation: true,
         includeEligibilityProgress: true,
       },
     })
@@ -329,6 +330,7 @@ it('requests forBookingCancellation status flag only when running cancel_booking
       p_operation: 'status',
       p_payload: {
         includeEligibilityFailureReason: true,
+        includeEligibilityFailureExplanation: true,
         includeEligibilityProgress: true,
         forBookingCancellation: true,
       },

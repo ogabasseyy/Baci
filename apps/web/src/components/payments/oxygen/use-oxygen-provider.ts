@@ -14,6 +14,7 @@ import { mayRetryFailedSelfie } from './oxygen-failed-selfie-retry';
 import { oxygenPendingActionBlocked } from './oxygen-pending-action-blocked';
 import {
   decodeOxygenResponse as decode,
+  OxygenProviderRejectionError,
   SignInRequired,
 } from './oxygen-provider-response';
 import { oxygenSubmitErrorMessage } from './oxygen-submit-error-message';
@@ -31,6 +32,7 @@ export function useOxygenProvider(orderId: string) {
   const [snapshot, setSnapshot] = useState<OxygenRuntimeSnapshot | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [providerRejected, setProviderRejected] = useState(false);
   const [safeSelfieRetry, setSafeSelfieRetry] = useState(false);
   const [errorAction, setErrorAction] = useState<
     OxygenRuntimeAction['action'] | null
@@ -63,6 +65,7 @@ export function useOxygenProvider(orderId: string) {
     ++scope.current;
     setSnapshot(null);
     setError('');
+    setProviderRejected(false);
     setSafeSelfieRetry(false);
     setNeedsSignIn(false);
     setBusy(true);
@@ -122,6 +125,7 @@ export function useOxygenProvider(orderId: string) {
     locked.current = lock;
     setBusy(true);
     setError('');
+    setProviderRejected(false);
     setSafeSelfieRetry(false);
     setErrorAction(null);
     trackOxygenJourney(
@@ -176,6 +180,7 @@ export function useOxygenProvider(orderId: string) {
             mayRetryFailedSelfie(snapshot, recovered, failure)
         );
         setErrorAction(command.action);
+        setProviderRejected(failure instanceof OxygenProviderRejectionError);
         setError(oxygenSubmitErrorMessage(failure, command.action, recovered));
       }
       return false;
@@ -205,6 +210,7 @@ export function useOxygenProvider(orderId: string) {
       if (alive.current && result) {
         setNeedsSignIn(false);
         setError('');
+        setProviderRejected(false);
         setErrorAction(null);
         setSafeSelfieRetry(false);
       }
@@ -226,9 +232,13 @@ export function useOxygenProvider(orderId: string) {
     snapshot,
     busy,
     error,
+    providerRejected,
     errorAction,
     safeSelfieRetry,
-    clearError: () => setError(''),
+    clearError: () => {
+      setError('');
+      setProviderRejected(false);
+    },
     submit,
     refresh,
     readSaved,

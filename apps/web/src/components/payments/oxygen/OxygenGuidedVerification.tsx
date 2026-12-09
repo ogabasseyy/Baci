@@ -184,6 +184,7 @@ export function OxygenGuidedVerification({
             bvnDone: state.kyc?.bvn_status === 'DONE',
             eligibilityFailed,
             eligibilityFailureReason: state.eligibilityFailureReason,
+            eligibilityFailureExplanation: state.eligibilityFailureExplanation,
             bankStatementEmailPending,
             review,
           })}

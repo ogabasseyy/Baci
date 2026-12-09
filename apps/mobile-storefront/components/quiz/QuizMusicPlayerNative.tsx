@@ -96,7 +96,7 @@ export function QuizMusicPlayerNative({
         {gameEndsIn ? (
           <View accessibilityLabel="Game deadline" style={styles.deadlinePill}>
             <Ionicons
-              color={colors.primary}
+              color={colors.warning}
               name="hourglass-outline"
               size={14}
             />
@@ -119,12 +119,23 @@ export function QuizMusicPlayerNative({
               safelyControlPlaylist(() => playlist.play());
             else safelyControlPlaylist(() => playlist.pause());
           }}
-          style={styles.playButton}
+          style={[
+            styles.playButton,
+            isPlaying ? styles.playButtonActive : undefined,
+          ]}
         >
+          <Ionicons
+            color={isPlaying ? colors.warning : colors.textSecondary}
+            name={isPlaying ? 'volume-high' : 'volume-mute'}
+            size={16}
+          />
+          <Text style={styles.playButtonLabel}>
+            {isPlaying ? 'Music On' : 'Music Off'}
+          </Text>
           <Ionicons
             color={colors.text}
             name={isPlaying ? 'pause' : 'play'}
-            size={18}
+            size={14}
           />
         </Pressable>
       </View>
@@ -132,7 +143,7 @@ export function QuizMusicPlayerNative({
         accessibilityLabel={`Now playing ${currentTrack.title}`}
         style={styles.musicCopy}
       >
-        <Ionicons color={colors.primary} name="musical-note" size={15} />
+        <Ionicons color={colors.warning} name="musical-notes" size={14} />
         <Text numberOfLines={1} style={styles.musicTitle}>
           {currentTrack.title}
         </Text>
@@ -157,24 +168,26 @@ function createStyles(colors: QuizThemeColors) {
     topRow: {
       alignItems: 'center',
       flexDirection: 'row',
-      justifyContent: 'space-between',
+      flexWrap: 'wrap',
+      gap: 8,
+      justifyContent: 'center',
     },
     musicCopy: {
       alignItems: 'center',
-      flex: 1,
       flexDirection: 'row',
       gap: 6,
-      paddingHorizontal: 2,
+      justifyContent: 'center',
+      paddingHorizontal: 4,
     },
     deadlinePill: {
       alignItems: 'center',
-      backgroundColor: colors.primaryLowOpacity,
-      borderColor: colors.primary,
+      backgroundColor: colors.card,
+      borderColor: colors.border,
       borderRadius: 999,
       borderWidth: 1,
       flexDirection: 'row',
       gap: 5,
-      paddingHorizontal: 10,
+      paddingHorizontal: 12,
       paddingVertical: 7,
     },
     deadlineLabel: {
@@ -183,24 +196,37 @@ function createStyles(colors: QuizThemeColors) {
       fontSize: 12,
     },
     deadline: {
-      color: colors.primary,
+      color: colors.warning,
       fontFamily: 'Inter_700Bold',
       fontSize: 13,
       fontVariant: ['tabular-nums'],
     },
     musicTitle: {
-      color: colors.text,
+      color: colors.textSecondary,
       fontFamily: 'Inter_600SemiBold',
-      fontSize: 13,
+      fontSize: 12,
       flexShrink: 1,
     },
     playButton: {
       alignItems: 'center',
-      backgroundColor: colors.primaryLowOpacity,
+      backgroundColor: colors.card,
+      borderColor: colors.border,
       borderRadius: 999,
-      height: 36,
-      justifyContent: 'center',
-      width: 36,
+      borderWidth: 1,
+      flexDirection: 'row',
+      gap: 6,
+      minHeight: 34,
+      paddingHorizontal: 14,
+      paddingVertical: 6,
+    },
+    playButtonActive: {
+      backgroundColor: colors.primaryLowOpacity,
+      borderColor: colors.warning,
+    },
+    playButtonLabel: {
+      color: colors.text,
+      fontFamily: 'Inter_700Bold',
+      fontSize: 12,
     },
     playbackTrack: {
       backgroundColor: colors.border,
@@ -209,7 +235,7 @@ function createStyles(colors: QuizThemeColors) {
       overflow: 'hidden',
     },
     playbackFill: {
-      backgroundColor: colors.primary,
+      backgroundColor: colors.warning,
       borderRadius: 999,
       height: '100%',
       width: '38%',

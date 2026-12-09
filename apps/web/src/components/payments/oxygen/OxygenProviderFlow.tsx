@@ -47,11 +47,13 @@ function OxygenProviderSession({
   onProgress,
   onChooseAnotherPaymentMethod,
   onCanChooseAnotherPaymentMethodChange,
+  onPhoneHandoffAvailableChange,
 }: OxygenProviderFlowProps) {
   const {
     snapshot,
     busy,
     error,
+    providerRejected,
     errorAction,
     safeSelfieRetry,
     clearError,
@@ -76,6 +78,9 @@ function OxygenProviderSession({
     if (active && !wasActive.current) void refresh();
     wasActive.current = active;
   }, [active, refresh]);
+  useEffect(() => {
+    onPhoneHandoffAvailableChange?.(Boolean(snapshot?.phoneHandoffAvailable));
+  }, [onPhoneHandoffAvailableChange, snapshot?.phoneHandoffAvailable]);
   const { chooseAnotherPaymentMethod } = useOxygenPaymentExit({
     busy,
     snapshot,
@@ -225,6 +230,7 @@ function OxygenProviderSession({
           existingBvn={existingBvnError}
           action={errorAction}
           safeSelfieRetry={safeSelfieRetry}
+          providerRejected={providerRejected}
           error={error || (existingBvnError ? oxygenExistingBvnMessage : '')}
           merchantSlug={merchantSlug}
           busy={busy}

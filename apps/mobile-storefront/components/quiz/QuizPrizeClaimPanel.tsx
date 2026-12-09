@@ -1,3 +1,4 @@
+import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, Text, View } from 'react-native';
 import type { QuizPrizeClaim } from '@/services/quiz';
 import type { createQuizStyles } from './QuizScreen.styles';
@@ -28,22 +29,28 @@ export function QuizPrizeClaimPanel({
   } = useQuizPrizeClaim(prizeClaim);
 
   return (
-    <View>
-      <Text style={styles.prizeWinText}>You won a prize!</Text>
-
-      {error ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {error}
-        </Text>
-      ) : blockedReason ? (
-        <Text accessibilityRole="alert" style={styles.error}>
-          {blockedReason}
-        </Text>
-      ) : (
-        <Text style={styles.prizeClaimHint}>
-          Continue to checkout to complete your claim.
-        </Text>
-      )}
+    <View style={styles.prizeCard}>
+      <View style={styles.prizeCardHeader}>
+        <View style={styles.prizeCardIcon}>
+          <Ionicons name="gift" size={20} color={styles.prizeWinText.color} />
+        </View>
+        <View style={styles.prizeCardHeaderCopy}>
+          <Text style={styles.prizeWinText}>You won a prize!</Text>
+          {error ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {error}
+            </Text>
+          ) : blockedReason ? (
+            <Text accessibilityRole="alert" style={styles.error}>
+              {blockedReason}
+            </Text>
+          ) : (
+            <Text style={styles.prizeClaimHint}>
+              Continue to checkout to complete your claim.
+            </Text>
+          )}
+        </View>
+      </View>
 
       {error ? (
         <Pressable

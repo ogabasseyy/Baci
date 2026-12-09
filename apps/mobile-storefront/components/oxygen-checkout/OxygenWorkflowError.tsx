@@ -8,6 +8,7 @@ export function OxygenWorkflowError({
   capabilityUnavailable,
   statementLinkSent,
   existingBvn = false,
+  providerMessage,
   rateLimited = false,
   onRefresh,
   onChooseAnotherPaymentMethod,
@@ -18,6 +19,7 @@ export function OxygenWorkflowError({
   capabilityUnavailable: boolean;
   statementLinkSent: boolean;
   existingBvn?: boolean;
+  providerMessage?: string;
   rateLimited?: boolean;
   onRefresh: () => void;
   onChooseAnotherPaymentMethod?: () => void;
@@ -64,7 +66,9 @@ export function OxygenWorkflowError({
             ? 'Oxygen emailed you instructions for bank-statement linking. Complete those steps, then return here to check your payment options.'
             : rateLimited
               ? 'You’ve checked several times in a row. Wait a minute before checking your saved progress again.'
-              : 'Check your saved progress before trying again. You don’t need to restart your application.'}
+              : providerMessage
+                ? `${providerMessage} Check your saved progress before trying again.`
+                : 'Check your saved progress before trying again. You don’t need to restart your application.'}
       </Text>
       <OxygenActionFooter>
         {existingBvn ? (

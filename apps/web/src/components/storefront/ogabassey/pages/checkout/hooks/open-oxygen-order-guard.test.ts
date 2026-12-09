@@ -186,8 +186,40 @@ describe('checkOpenOxygenOrderConflict', () => {
     );
 
     await expect(p2).resolves.toBe(true);
+    expect(second.releaseSubmission).toHaveBeenCalledTimes(1);
     resolveRpc({ data: null, error: null });
     await expect(p1).resolves.toBe(false);
     expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  });
+
+  it('fails closed and releases lock when the open-order RPC stalls past deadline', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.rpc.mockReturnValueOnce(
+        new Promise(() => {
+          // Never resolves
+        })
+      );
+      const first = makeContext(vi.fn());
+      const pending = checkOpenOxygenOrderConflict(
+        first.context,
+        'merchant-timeout'
+      );
+      await vi.advanceTimersByTimeAsync(15_001);
+      await expect(pending).resolves.toBe(true);
+      expect(first.releaseSubmission).toHaveBeenCalledTimes(1);
+      expect(mocks.toast).toHaveBeenCalledWith(
+        expect.objectContaining({ variant: 'destructive' })
+      );
+
+      // Lock must be released for a subsequent retry on the same merchant.
+      mocks.rpc.mockResolvedValueOnce({ data: null, error: null });
+      const second = makeContext(vi.fn());
+      await expect(
+        checkOpenOxygenOrderConflict(second.context, 'merchant-timeout')
+      ).resolves.toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

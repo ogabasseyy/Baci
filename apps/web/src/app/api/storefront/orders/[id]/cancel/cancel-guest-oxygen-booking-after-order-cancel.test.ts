@@ -39,39 +39,52 @@ describe('cancelGuestOxygenBookingAfterOrderCancel', () => {
     vi.clearAllMocks();
   });
 
-  it('skips scheduling when the order has no pending Oxygen release', async () => {
+  it('skips worker execution inside after() when the order has no pending Oxygen release', async () => {
+    let scheduledCallback: (() => Promise<void>) | undefined;
+    mocks.after.mockImplementation((cb: () => Promise<void>) => {
+      scheduledCallback = cb;
+    });
     const rpc = vi.fn().mockResolvedValue({ data: false, error: null });
 
-    const result = await cancelGuestOxygenBookingAfterOrderCancel(
+    const result = cancelGuestOxygenBookingAfterOrderCancel(
       { rpc },
       ORDER_ID,
       TRACKING_TOKEN
     );
 
-    expect(result).toEqual({ scheduled: false });
+    expect(result).toEqual({ scheduled: true });
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+    expect(rpc).not.toHaveBeenCalled();
+
+    await scheduledCallback?.();
     expect(rpc).toHaveBeenCalledExactlyOnceWith(
       'guest_order_has_pending_oxygen_release',
       { p_order_id: ORDER_ID, p_tracking_token: TRACKING_TOKEN }
     );
-    expect(mocks.after).not.toHaveBeenCalled();
     expect(mocks.connect).not.toHaveBeenCalled();
     expect(mocks.runBackground).not.toHaveBeenCalled();
   });
 
-  it('returns cleanly with durable fallback when the probe RPC fails', async () => {
+  it('logs a warning inside after() with durable fallback when the probe RPC fails', async () => {
+    let scheduledCallback: (() => Promise<void>) | undefined;
+    mocks.after.mockImplementation((cb: () => Promise<void>) => {
+      scheduledCallback = cb;
+    });
     const rpc = vi
       .fn()
       .mockResolvedValue({ data: null, error: { message: 'timeout' } });
 
-    const result = await cancelGuestOxygenBookingAfterOrderCancel(
+    const result = cancelGuestOxygenBookingAfterOrderCancel(
       { rpc },
       ORDER_ID,
       TRACKING_TOKEN
     );
 
-    expect(result).toEqual({ scheduled: false });
+    expect(result).toEqual({ scheduled: true });
+    expect(mocks.after).toHaveBeenCalledTimes(1);
+
+    await scheduledCallback?.();
     expect(mocks.loggerWarn).toHaveBeenCalledTimes(1);
-    expect(mocks.after).not.toHaveBeenCalled();
     expect(mocks.connect).not.toHaveBeenCalled();
   });
 
@@ -120,15 +133,16 @@ describe('cancelGuestOxygenBookingAfterOrderCancel', () => {
     const rpc = vi.fn().mockResolvedValue({ data: true, error: null });
     mocks.connect.mockReturnValue(null);
 
-    const result = await cancelGuestOxygenBookingAfterOrderCancel(
+    const result = cancelGuestOxygenBookingAfterOrderCancel(
       { rpc },
       ORDER_ID,
       TRACKING_TOKEN
     );
 
-    await Promise.resolve();
     expect(result).toEqual({ scheduled: true });
-    expect(mocks.loggerError).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => {
+      expect(mocks.loggerError).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('logs worker exceptions inside the scheduled release without rejecting', async () => {
@@ -153,5 +167,42 @@ describe('cancelGuestOxygenBookingAfterOrderCancel', () => {
 
     await expect(scheduledCallback?.()).resolves.toBeUndefined();
     expect(mocks.loggerError).toHaveBeenCalledTimes(1);
+  });
+
+  it('catches rejected probe RPC calls in both after() and detached fallback paths', async () => {
+    let scheduledCallback: (() => Promise<void>) | undefined;
+    mocks.after.mockImplementationOnce((cb: () => Promise<void>) => {
+      scheduledCallback = cb;
+    });
+    const rejectingRpc = vi
+      .fn()
+      .mockRejectedValue(new Error('rpc transport crash'));
+
+    const scheduledResult = cancelGuestOxygenBookingAfterOrderCancel(
+      { rpc: rejectingRpc },
+      ORDER_ID,
+      TRACKING_TOKEN
+    );
+    expect(scheduledResult).toEqual({ scheduled: true });
+    await expect(scheduledCallback?.()).resolves.toBeUndefined();
+    expect(mocks.loggerError).toHaveBeenCalledTimes(1);
+
+    mocks.loggerError.mockClear();
+    mocks.after.mockImplementationOnce(() => {
+      throw new Error('outside request scope');
+    });
+    const throwingRpc = vi.fn(() => {
+      throw new Error('sync rpc throw');
+    });
+
+    const detachedResult = cancelGuestOxygenBookingAfterOrderCancel(
+      { rpc: throwingRpc },
+      ORDER_ID,
+      TRACKING_TOKEN
+    );
+    expect(detachedResult).toEqual({ scheduled: true });
+    await vi.waitFor(() => {
+      expect(mocks.loggerError).toHaveBeenCalledTimes(1);
+    });
   });
 });

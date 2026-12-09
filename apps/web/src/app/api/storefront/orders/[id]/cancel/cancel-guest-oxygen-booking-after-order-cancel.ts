@@ -4,22 +4,80 @@ import { logger } from '@/lib/logger';
 import { runOxygenBookingCancellationBackground } from '@/lib/payments/oxygen/background-booking-cancellation';
 import { connectOxygenRuntime } from '@/lib/payments/oxygen/runtime-connection';
 
-export type GuestPostCancelOxygenResult =
-  | { scheduled: false }
-  | { scheduled: true };
+export type GuestPostCancelOxygenResult = { scheduled: true };
 
-async function runScopedGuestBookingRelease(orderId: string): Promise<void> {
-  const connection = connectOxygenRuntime();
-  if (!connection) {
-    logger.error({
-      message:
-        'Oxygen runtime unavailable after guest order cancellation; booked loan remains queued for reconciliation',
-      orderId,
-    });
-    return;
-  }
+const GUEST_PROBE_TIMEOUT_MS = 5_000;
 
+async function hasPendingGuestOxygenRelease(
+  supabase: Pick<SupabaseClient, 'rpc'>,
+  orderId: string,
+  trackingToken: string
+): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
+    const rpcPromise = Promise.resolve(
+      supabase.rpc(
+        'guest_order_has_pending_oxygen_release' as never,
+        {
+          p_order_id: orderId,
+          p_tracking_token: trackingToken,
+        } as never
+      )
+    );
+    const timeoutPromise = new Promise<{
+      data: null;
+      error: { message: string };
+    }>((resolve) => {
+      timer = setTimeout(
+        () => resolve({ data: null, error: { message: 'probe_timeout' } }),
+        GUEST_PROBE_TIMEOUT_MS
+      );
+      timer.unref?.();
+    });
+    const { data: hasPendingRelease, error: probeError } = await Promise.race([
+      rpcPromise,
+      timeoutPromise,
+    ]);
+    if (probeError) {
+      logger.warn({
+        message:
+          'Guest pending Oxygen release probe failed after order cancellation; background drain remains queued',
+        orderId,
+        error: probeError,
+      });
+      return false;
+    }
+    return hasPendingRelease === true;
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+async function runScopedGuestBookingRelease(
+  supabase: Pick<SupabaseClient, 'rpc'>,
+  orderId: string,
+  trackingToken: string
+): Promise<void> {
+  try {
+    const hasPendingRelease = await hasPendingGuestOxygenRelease(
+      supabase,
+      orderId,
+      trackingToken
+    );
+    if (!hasPendingRelease) {
+      return;
+    }
+
+    const connection = connectOxygenRuntime();
+    if (!connection) {
+      logger.error({
+        message:
+          'Oxygen runtime unavailable after guest order cancellation; booked loan remains queued for reconciliation',
+        orderId,
+      });
+      return;
+    }
+
     const worker = await connection.worker();
     await runOxygenBookingCancellationBackground({
       worker,
@@ -42,44 +100,20 @@ async function runScopedGuestBookingRelease(orderId: string): Promise<void> {
 }
 
 /**
- * Confirms via a token-gated anon SQL probe whether a cancelled guest Oxygen
- * order has a pending `booking_cancellation_jobs` row, then schedules the
- * scoped worker release via Next.js `after()` so the HTTP response returns
- * immediately once Postgres commits the cancellation. If `after()` is
- * unavailable outside a request scope, dispatches best-effort asynchronously
- * while the durable queue row remains armed for background drain.
+ * Schedules post-response confirmation and scoped Oxygen booking release inside
+ * Next.js `after()` so the committed cancellation response returns immediately
+ * even if the release probe or provider stalls; the durable
+ * `booking_cancellation_jobs` row remains armed for background retry.
  */
-export async function cancelGuestOxygenBookingAfterOrderCancel(
+export function cancelGuestOxygenBookingAfterOrderCancel(
   supabase: Pick<SupabaseClient, 'rpc'>,
   orderId: string,
   trackingToken: string
-): Promise<GuestPostCancelOxygenResult> {
-  const { data: hasPendingRelease, error: probeError } = await supabase.rpc(
-    'guest_order_has_pending_oxygen_release' as never,
-    {
-      p_order_id: orderId,
-      p_tracking_token: trackingToken,
-    } as never
-  );
-
-  if (probeError) {
-    logger.warn({
-      message:
-        'Guest pending Oxygen release probe failed after order cancellation; background drain remains queued',
-      orderId,
-      error: probeError,
-    });
-    return { scheduled: false };
-  }
-
-  if (hasPendingRelease !== true) {
-    return { scheduled: false };
-  }
-
+): GuestPostCancelOxygenResult {
   try {
-    after(() => runScopedGuestBookingRelease(orderId));
+    after(() => runScopedGuestBookingRelease(supabase, orderId, trackingToken));
   } catch {
-    void runScopedGuestBookingRelease(orderId);
+    void runScopedGuestBookingRelease(supabase, orderId, trackingToken);
   }
 
   return { scheduled: true };

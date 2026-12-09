@@ -1,5 +1,8 @@
 import type { PaymentMethodType } from '@/components/checkout/PaymentMethodSelector';
-import { blockIfOpenOxygenOrderConflict } from './checkout-oxygen-conflict';
+import {
+  blockIfOpenOxygenOrderConflict,
+  type OpenOxygenConflictPrompt,
+} from './checkout-oxygen-conflict';
 import { isBnplPayment } from './is-bnpl-payment';
 
 export async function resolvePaymentMethodAndGuardOxygen({
@@ -8,6 +11,7 @@ export async function resolvePaymentMethodAndGuardOxygen({
   liveSavingsSelection,
   liveWalletSelection,
   merchantId,
+  promptOpenOxygenChoice,
   selectedPayment,
   snapshotTotal,
 }: {
@@ -16,6 +20,7 @@ export async function resolvePaymentMethodAndGuardOxygen({
   liveSavingsSelection?: { amount: number };
   liveWalletSelection?: { amount: number };
   merchantId: string;
+  promptOpenOxygenChoice?: OpenOxygenConflictPrompt;
   selectedPayment: PaymentMethodType;
   snapshotTotal: number;
 }): Promise<{
@@ -35,7 +40,13 @@ export async function resolvePaymentMethodAndGuardOxygen({
       : selectedPayment;
   if (
     paymentMethodForOrder === 'oxygen' &&
-    (await blockIfOpenOxygenOrderConflict({ merchantId, expectedUserId }))
+    (await blockIfOpenOxygenOrderConflict({
+      merchantId,
+      expectedUserId,
+      ...(promptOpenOxygenChoice
+        ? { promptChoice: promptOpenOxygenChoice }
+        : {}),
+    }))
   ) {
     return null;
   }

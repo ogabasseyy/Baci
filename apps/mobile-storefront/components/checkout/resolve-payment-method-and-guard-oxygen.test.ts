@@ -107,4 +107,23 @@ describe('resolvePaymentMethodAndGuardOxygen', () => {
       expectedUserId: 'user-2',
     });
   });
+
+  it('forwards the cross-platform prompt handler when provided', async () => {
+    const promptOpenOxygenChoice = jest.fn(async () => 'keep' as const);
+
+    await resolvePaymentMethodAndGuardOxygen({
+      expectedUserId: 'user-3',
+      isVoucherOnlyCart: false,
+      merchantId: 'merchant-3',
+      promptOpenOxygenChoice,
+      selectedPayment: 'oxygen',
+      snapshotTotal: 75000,
+    });
+
+    expect(mockBlockIfOpenOxygenOrderConflict).toHaveBeenCalledWith({
+      merchantId: 'merchant-3',
+      expectedUserId: 'user-3',
+      promptChoice: promptOpenOxygenChoice,
+    });
+  });
 });

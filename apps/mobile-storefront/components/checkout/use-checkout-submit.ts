@@ -69,6 +69,7 @@ export function useCheckoutSubmit({
   setStep,
   walletBalance,
   walletSelection,
+  promptOpenOxygenChoice,
   ...finalization
 }: UseCheckoutSubmitParams) {
   const merchantId = useMerchant().data?.id || CHECKOUT_MERCHANT_ID;
@@ -167,6 +168,7 @@ export function useCheckoutSubmit({
         liveSavingsSelection,
         liveWalletSelection,
         merchantId,
+        promptOpenOxygenChoice,
         selectedPayment,
         snapshotTotal: snapshot.total,
       });

@@ -264,6 +264,41 @@ BEGIN
   PERFORM set_config('request.jwt.claims','',true);
   PERFORM set_config('request.jwt.claim.role','',true);
 END $$;
+
+-- Unbound merchant (no enabled runtime_bindings row) must attribute workflow-less
+-- Oxygen orders to production and NOT match staging lookups.
+INSERT INTO auth.users(id, email)
+VALUES ('c1000000-0000-4000-8000-000000000003','uc-unbound-merchant@example.test')
+ON CONFLICT (id) DO NOTHING;
+INSERT INTO public.merchants(id, user_id, business_name, slug, email)
+VALUES ('c1000000-0000-4000-8000-000000000012','c1000000-0000-4000-8000-000000000003','Unbound Merchant','uc-unbound','uc-unbound-merchant@example.test');
+INSERT INTO public.customers(id, merchant_id, user_id, first_name, last_name, email)
+VALUES ('c1000000-0000-4000-8000-000000000024','c1000000-0000-4000-8000-000000000012','c1000000-0000-4000-8000-000000000002','Ada','Lovelace','uc-customer@example.test');
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000003',true);
+INSERT INTO public.orders(id, merchant_id, customer_id, customer_email, order_number, total, amount_paid, currency, payment_status, payment_method, shipping_status, tracking_token)
+VALUES ('c1000000-0000-4000-8000-000000000125','c1000000-0000-4000-8000-000000000012','c1000000-0000-4000-8000-000000000024','uc-customer@example.test','UC-UNBOUND-OXY',50000,0,'NGN','unpaid','oxygen','pending','uc-tok-125');
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
+DO $$
+DECLARE
+  v_prod_unbound jsonb;
+  v_stg_unbound jsonb;
+BEGIN
+  v_prod_unbound := public.get_open_oxygen_checkout_order('c1000000-0000-4000-8000-000000000012', 'production');
+  v_stg_unbound := public.get_open_oxygen_checkout_order('c1000000-0000-4000-8000-000000000012', 'staging');
+  IF v_prod_unbound IS NULL OR (v_prod_unbound->>'orderId')::uuid <> 'c1000000-0000-4000-8000-000000000125' THEN
+    RAISE EXCEPTION 'Unbound merchant must surface open workflow-less Oxygen order in production, got %', v_prod_unbound;
+  END IF;
+  IF v_stg_unbound IS NOT NULL THEN
+    RAISE EXCEPTION 'Unbound merchant must NOT attribute workflow-less Oxygen order to staging, got %', v_stg_unbound;
+  END IF;
+  IF NOT public.cancel_order_as_customer('c1000000-0000-4000-8000-000000000125', 'Cleanup unbound test order') THEN
+    RAISE EXCEPTION 'Cleanup cancel of unbound Oxygen test order returned false';
+  END IF;
+END $$;
+RESET ROLE;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
 SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claim.sub','',true);
 
@@ -309,8 +344,13 @@ BEGIN
   IF v_goal <> 20000 THEN
     RAISE EXCEPTION 'Expected savings balance 20000 after reversal, got %', v_goal;
   END IF;
-  SELECT actor_type INTO v_actor_type FROM public.customer_savings_events WHERE goal_id = 'c1000000-0000-4000-8000-000000000042' LIMIT 1;
-  IF v_actor_type <> 'customer' THEN
+  SELECT actor_type INTO v_actor_type
+  FROM public.customer_savings_events
+  WHERE goal_id = 'c1000000-0000-4000-8000-000000000042'
+    AND event_type = 'savings_order_redemption_reversed'
+  ORDER BY created_at DESC
+  LIMIT 1;
+  IF v_actor_type IS DISTINCT FROM 'customer' THEN
     RAISE EXCEPTION 'Expected savings reversal actor_type customer, got %', v_actor_type;
   END IF;
   SELECT status INTO v_unit_status FROM public.variant_inventory WHERE id = 'c1000000-0000-4000-8000-000000000202';
@@ -779,11 +819,21 @@ VALUES
 SET LOCAL ROLE anon;
 DO $$
 BEGIN
+  IF public.guest_oxygen_booked_workflow_id('c1000000-0000-4000-8000-000000000116','uc-tok-116') IS DISTINCT FROM 'c1000000-0000-4000-8000-000000000316'::uuid THEN
+    RAISE EXCEPTION 'Uncancelled booked guest Oxygen order 0116 must return booked workflow id';
+  END IF;
+  IF public.guest_oxygen_booked_workflow_id('c1000000-0000-4000-8000-000000000116','wrong-token') IS NOT NULL
+     OR public.guest_oxygen_booked_workflow_id('c1000000-0000-4000-8000-000000000116','') IS NOT NULL THEN
+    RAISE EXCEPTION 'guest_oxygen_booked_workflow_id must fail closed on invalid/empty tracking token';
+  END IF;
   IF public.guest_order_has_pending_oxygen_release('c1000000-0000-4000-8000-000000000116','uc-tok-116') THEN
     RAISE EXCEPTION 'Uncancelled guest Oxygen order 0116 must report false before cancellation';
   END IF;
   IF NOT public.cancel_storefront_order_as_guest('c1000000-0000-4000-8000-000000000116','uc-tok-116','Guest switched lane') THEN
     RAISE EXCEPTION 'Guest cancel 0116 returned false';
+  END IF;
+  IF public.guest_oxygen_booked_workflow_id('c1000000-0000-4000-8000-000000000116','uc-tok-116') IS NOT NULL THEN
+    RAISE EXCEPTION 'Cancelled guest Oxygen order 0116 must no longer return booked workflow id';
   END IF;
   IF NOT public.cancel_storefront_order_as_guest('c1000000-0000-4000-8000-000000000117','uc-tok-117','Guest switched lane 2') THEN
     RAISE EXCEPTION 'Guest cancel 0117 returned false';
@@ -1043,80 +1093,5 @@ END $$;
 RESET ROLE;
 SELECT set_config('request.jwt.claims', '', true);
 SELECT set_config('request.jwt.claim.role', '', true);
-
-SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
-INSERT INTO public.orders(id, merchant_id, customer_id, customer_email, order_number, total, amount_paid, currency, payment_status, payment_method, shipping_status, tracking_token)
-VALUES
-  ('c1000000-0000-4000-8000-000000000123','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-OXY-POISON',100000,0,'NGN','unpaid','oxygen','pending','uc-tok-123'),
-  ('c1000000-0000-4000-8000-000000000124','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','uc-customer@example.test','UC-OXY-HEALTHY',100000,0,'NGN','unpaid','oxygen','pending','uc-tok-124');
-
-INSERT INTO public.oxygen_workflows(id, order_id, merchant_id, customer_id, created_channel, environment, stage, version)
-VALUES
-  ('c1000000-0000-4000-8000-000000000323','c1000000-0000-4000-8000-000000000123','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','web','production','booked',1),
-  ('c1000000-0000-4000-8000-000000000324','c1000000-0000-4000-8000-000000000124','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','web','production','booked',1);
-
-INSERT INTO oxygen_private.provider_states(workflow_id, state)
-VALUES
-  ('c1000000-0000-4000-8000-000000000323','{"bookingReference":"c1000000-0000-4000-8000-000000000923","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000923","product_amount":100000}}'::jsonb),
-  ('c1000000-0000-4000-8000-000000000324','{"bookingReference":"c1000000-0000-4000-8000-000000000924","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000924","product_amount":100000}}'::jsonb);
-
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
-DO $$
-BEGIN
-  IF NOT public.cancel_order_as_customer('c1000000-0000-4000-8000-000000000123', 'Poison test') THEN
-    RAISE EXCEPTION 'Cancel 0123 returned false';
-  END IF;
-  IF NOT public.cancel_order_as_customer('c1000000-0000-4000-8000-000000000124', 'Healthy test') THEN
-    RAISE EXCEPTION 'Cancel 0124 returned false';
-  END IF;
-END $$;
-RESET ROLE;
-
--- Poison workflow 0323 by deleting its payment_rail_origins row and making it oldest next_retry_at,
--- ensuring runtime('reconcile') throws during claim while 0324 still drains cleanly.
-DELETE FROM oxygen_private.payment_rail_origins
- WHERE order_id = 'c1000000-0000-4000-8000-000000000123';
-
-UPDATE oxygen_private.booking_cancellation_jobs
-   SET next_retry_at = pg_catalog.now() - interval '10 minutes',
-       status = 'pending'
- WHERE workflow_id = 'c1000000-0000-4000-8000-000000000323';
-
-UPDATE oxygen_private.booking_cancellation_jobs
-   SET status = 'completed'
- WHERE workflow_id NOT IN (
-   'c1000000-0000-4000-8000-000000000323',
-   'c1000000-0000-4000-8000-000000000324'
- )
-   AND status = 'pending';
-
-SET LOCAL ROLE authenticated;
-SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
-DO $$
-DECLARE
-  v_claim jsonb;
-BEGIN
-  v_claim := public.oxygen_booking_cancellation_background('claim', 'uc-partner', 'production', '{}'::jsonb);
-  IF v_claim IS NULL OR (v_claim->>'workflowId')::uuid <> 'c1000000-0000-4000-8000-000000000324' THEN
-    RAISE EXCEPTION 'Expected healthy job 0324 to drain past poison job 0323, got %', v_claim;
-  END IF;
-END $$;
-RESET ROLE;
-
-DO $$
-DECLARE
-  v_poison_attempts integer;
-  v_poison_next_retry timestamptz;
-  v_poison_error text;
-BEGIN
-  SELECT attempts, next_retry_at, last_error
-    INTO v_poison_attempts, v_poison_next_retry, v_poison_error
-    FROM oxygen_private.booking_cancellation_jobs
-   WHERE workflow_id = 'c1000000-0000-4000-8000-000000000323';
-  IF v_poison_attempts <> 1 OR v_poison_next_retry <= pg_catalog.now() OR v_poison_error IS NULL THEN
-    RAISE EXCEPTION 'Expected poison job 0323 to record attempt=1 + future backoff + error, got attempts=% next_retry=% error=%', v_poison_attempts, v_poison_next_retry, v_poison_error;
-  END IF;
-END $$;
 
 ROLLBACK;

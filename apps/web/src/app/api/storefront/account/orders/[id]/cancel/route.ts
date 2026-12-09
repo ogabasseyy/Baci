@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { authenticateApiRequest } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { logger } from '@/lib/logger';
+import { verifyUnpaidOxygenBookingBeforeCancel } from '@/lib/payments/oxygen/verify-unpaid-booking-before-cancel';
 import { checkRateLimit } from '@/lib/rate-limiter';
 import { storefrontOrderCancellationSchema } from '@/schemas/storefront-order-cancellation';
 import { cancelOxygenBookingAfterOrderCancel } from './cancel-oxygen-booking-after-order-cancel';
@@ -125,6 +126,50 @@ export async function POST(
     preCancelOrder?.payment_method === 'uba_redvault'
       ? 'cancel_uba_redvault_order_as_customer'
       : 'cancel_order_as_customer';
+
+  if (preCancelOrder?.payment_method === 'oxygen') {
+    const { data: workflowRow, error: workflowLookupError } =
+      await auth.supabase
+        .from('oxygen_workflows')
+        .select('id, stage')
+        .eq('order_id', id)
+        .maybeSingle();
+    if (workflowLookupError) {
+      logger.error({
+        message: 'Oxygen workflow lookup failed before customer cancellation',
+        orderId: id,
+        error: workflowLookupError,
+      });
+      return NextResponse.json(
+        {
+          error:
+            'Could not verify Oxygen loan payment status. Please try again shortly.',
+          code: 'oxygen_payment_check_failed',
+        },
+        { status: 503 }
+      );
+    }
+    const bookedWorkflow = workflowRow as {
+      id?: string;
+      stage?: string;
+    } | null;
+    if (
+      bookedWorkflow?.id &&
+      (bookedWorkflow.stage === 'booked' ||
+        bookedWorkflow.stage === 'approval_required')
+    ) {
+      const preCancelCheck = await verifyUnpaidOxygenBookingBeforeCancel(
+        bookedWorkflow.id
+      );
+      if (!preCancelCheck.allowed) {
+        return NextResponse.json(
+          { error: preCancelCheck.error, code: preCancelCheck.code },
+          { status: preCancelCheck.status }
+        );
+      }
+    }
+  }
+
   const { data, error } = await auth.supabase.rpc(cancelRpc, {
     p_order_id: id,
     p_reason: parsed.data.reason ?? null,

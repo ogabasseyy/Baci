@@ -74,4 +74,13 @@ describe('useOpenOxygenConflictDialog', () => {
     });
     expect(secondChoice).toBe('keep');
   });
+
+  it('immediately resolves late resolveConflict calls as keep after unmount', async () => {
+    const { result, unmount } = renderHook(() => useOpenOxygenConflictDialog());
+    const resolveConflict = result.current.resolveConflict;
+
+    unmount();
+
+    await expect(resolveConflict(OPEN_ORDER)).resolves.toBe('keep');
+  });
 });

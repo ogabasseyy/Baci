@@ -684,6 +684,9 @@ CREATE INDEX IF NOT EXISTS oxygen_booking_cancellation_jobs_order_id_idx
   ON oxygen_private.booking_cancellation_jobs (order_id);
 CREATE INDEX IF NOT EXISTS oxygen_booking_cancellation_jobs_merchant_id_idx
   ON oxygen_private.booking_cancellation_jobs (merchant_id);
+CREATE INDEX IF NOT EXISTS oxygen_booking_cancellation_jobs_command_id_idx
+  ON oxygen_private.booking_cancellation_jobs (command_id)
+  WHERE command_id IS NOT NULL;
 
 CREATE OR REPLACE FUNCTION oxygen_private.sync_booking_cancellation_job()
 RETURNS trigger
@@ -1086,6 +1089,7 @@ BEGIN
       FROM public.oxygen_workflows w
       JOIN oxygen_private.runtime_bindings b ON b.merchant_id = w.merchant_id
      WHERE j.workflow_id = v_workflow_id
+       AND j.status = 'pending'
        AND w.id = j.workflow_id
        AND b.worker_user_id = (SELECT auth.uid())
        AND b.partner_reference = p_partner
@@ -1117,6 +1121,47 @@ BEGIN
        AND w.environment = p_environment;
 
     RETURN jsonb_build_object('recorded', FOUND);
+  ELSIF p_operation = 'flag_paid_booking' THEN
+    v_workflow_id := NULLIF(pg_catalog.btrim(p_payload->>'workflowId'), '')::uuid;
+    IF v_workflow_id IS NULL THEN
+      RAISE EXCEPTION 'Invalid paid booking reconciliation payload' USING ERRCODE = '22023';
+    END IF;
+
+    SELECT w.* INTO v_candidate
+      FROM public.oxygen_workflows w
+      JOIN oxygen_private.runtime_bindings b ON b.merchant_id = w.merchant_id
+     WHERE w.id = v_workflow_id
+       AND b.worker_user_id = (SELECT auth.uid())
+       AND b.partner_reference = p_partner
+       AND b.environment = p_environment
+       AND b.enabled
+       AND w.environment = p_environment
+       AND w.stage IN ('booked', 'approval_required', 'reconciliation_required')
+     FOR UPDATE OF w;
+
+    IF NOT FOUND THEN
+      RETURN jsonb_build_object('recorded', false);
+    END IF;
+
+    UPDATE oxygen_private.provider_states s
+       SET state = s.state || pg_catalog.jsonb_build_object(
+         'paymentComplete', true,
+         'setupComplete', coalesce((p_payload->>'setupComplete')::boolean, false)
+       )
+     WHERE s.workflow_id = v_workflow_id;
+
+    IF v_candidate.stage IN ('booked', 'approval_required') THEN
+      UPDATE public.oxygen_workflows w
+         SET stage = 'reconciliation_required',
+             version = w.version + 1,
+             updated_at = pg_catalog.now()
+       WHERE w.id = v_workflow_id;
+
+      INSERT INTO oxygen_private.history (workflow_id, command_id, stage, version)
+      VALUES (v_workflow_id, NULL, 'reconciliation_required', v_candidate.version + 1);
+    END IF;
+
+    RETURN jsonb_build_object('recorded', true);
   END IF;
 
   RAISE EXCEPTION 'Unsupported booking cancellation operation' USING ERRCODE = '22023';
@@ -1859,6 +1904,41 @@ REVOKE ALL ON FUNCTION public.guest_order_has_pending_oxygen_release(uuid, text)
 GRANT EXECUTE ON FUNCTION public.guest_order_has_pending_oxygen_release(uuid, text)
   TO anon, authenticated;
 
+CREATE OR REPLACE FUNCTION public.guest_oxygen_booked_workflow_id(
+  p_order_id uuid,
+  p_tracking_token text
+)
+RETURNS uuid
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT w.id
+  FROM public.orders o
+  JOIN public.customers c
+    ON c.id = o.customer_id
+   AND c.merchant_id = o.merchant_id
+  JOIN public.oxygen_workflows w
+    ON w.order_id = o.id
+   AND w.merchant_id = o.merchant_id
+  WHERE o.id = p_order_id
+    AND NULLIF(pg_catalog.btrim(p_tracking_token), '') IS NOT NULL
+    AND o.tracking_token = p_tracking_token
+    AND c.user_id IS NULL
+    AND o.payment_method = 'oxygen'
+    AND o.cancelled_at IS NULL
+    AND o.shipping_status NOT IN ('cancelled', 'canceled')
+    AND w.stage IN ('booked', 'approval_required')
+  LIMIT 1;
+$$;
+
+ALTER FUNCTION public.guest_oxygen_booked_workflow_id(uuid, text) OWNER TO postgres;
+REVOKE ALL ON FUNCTION public.guest_oxygen_booked_workflow_id(uuid, text)
+  FROM PUBLIC, authenticated, service_role, postgres;
+GRANT EXECUTE ON FUNCTION public.guest_oxygen_booked_workflow_id(uuid, text)
+  TO anon, authenticated;
+
 -- Detect any open pre-shipment unpaid Oxygen checkout order owned by the signed-in
 -- customer, including orders that have not yet created an oxygen_workflows row.
 -- Environment attribution contract (shared with guard_duplicate_open_oxygen_checkout_order):
@@ -1908,7 +1988,7 @@ AS $$
       w.environment = p_environment
       OR (
         w.id IS NULL
-        AND (b.environment IS NULL OR b.environment = p_environment)
+        AND COALESCE(b.environment, 'production') = p_environment
       )
     )
     AND (
@@ -2050,7 +2130,7 @@ BEGIN
         w.environment = v_target_env
         OR (
           w.id IS NULL
-          AND (b.environment IS NULL OR b.environment = v_target_env)
+          AND COALESCE(b.environment, 'production') = v_target_env
         )
       )
       AND (

@@ -1,55 +1,67 @@
+import {
+  type OpenOxygenCheckoutOrder,
+  type OpenOxygenConflictChoice,
+  openOxygenCheckoutOrderSchema,
+} from '@baci/shared/oxygen';
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
-import { z } from 'zod';
 import { getOxygenMobileProfile } from '@/lib/oxygen-mobile-profile';
 import { createStorefrontCustomerApiClient } from '@/lib/storefront-customer-api-client';
 import { supabase } from '@/lib/supabase';
 
-const openOxygenCheckoutOrderSchema = z.object({
-  orderId: z.uuid(),
-  orderNumber: z.string(),
-  total: z.coerce.number(),
-  currency: z.string().nullable().optional(),
-  createdAt: z.string().optional(),
-  stage: z.string().nullable().optional(),
-  canCancel: z.boolean().optional(),
-});
+const OPEN_OXYGEN_CHECK_TIMEOUT_MS = 15_000;
 
-type OpenOxygenCheckoutOrder = z.infer<typeof openOxygenCheckoutOrderSchema>;
-type ConflictAction = 'resume' | 'cancel_and_continue' | 'keep';
+function attachAbortSignal<T>(
+  task: PromiseLike<T>,
+  signal: AbortSignal
+): PromiseLike<T> {
+  if (
+    task &&
+    typeof task === 'object' &&
+    'abortSignal' in task &&
+    typeof (task as { abortSignal?: unknown }).abortSignal === 'function'
+  ) {
+    return (
+      task as { abortSignal: (abortSignal: AbortSignal) => PromiseLike<T> }
+    ).abortSignal(signal);
+  }
+  return task;
+}
+
+async function withRpcDeadline<T>(
+  run: (signal: AbortSignal) => PromiseLike<T>
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error('Open Oxygen check timed out'));
+    }, OPEN_OXYGEN_CHECK_TIMEOUT_MS);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([
+      Promise.resolve(run(controller.signal)),
+      timeoutPromise,
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
+
+export type OpenOxygenConflictPrompt = (
+  openOrder: OpenOxygenCheckoutOrder
+) => Promise<OpenOxygenConflictChoice>;
 
 function promptOpenOxygenChoice(
-  openOrder: OpenOxygenCheckoutOrder
-): Promise<ConflictAction> {
-  return new Promise((resolve) => {
-    const buttons = [
-      {
-        text: 'Resume Existing Order',
-        onPress: () => resolve('resume'),
-      },
-      ...(openOrder.canCancel !== false
-        ? [
-            {
-              text: 'Cancel Previous & Continue',
-              style: 'destructive' as const,
-              onPress: () => resolve('cancel_and_continue'),
-            },
-          ]
-        : []),
-      {
-        text: 'Keep Previous',
-        style: 'cancel' as const,
-        onPress: () => resolve('keep'),
-      },
-    ];
-
-    Alert.alert(
-      'Open Oxygen Order Found',
-      `You already have an unpaid Oxygen order (#${openOrder.orderNumber}). Resume it or cancel it before starting a new one.`,
-      buttons,
-      { cancelable: true, onDismiss: () => resolve('keep') }
-    );
-  });
+  openOrder: OpenOxygenCheckoutOrder,
+  promptChoice?: OpenOxygenConflictPrompt
+): Promise<OpenOxygenConflictChoice> {
+  if (!promptChoice) {
+    throw new Error('Open Oxygen conflict prompt handler is required');
+  }
+  return promptChoice(openOrder);
 }
 
 const activeMobileOxygenChecks = new Set<string>();
@@ -64,9 +76,11 @@ const activeMobileOxygenChecks = new Set<string>();
 export async function blockIfOpenOxygenOrderConflict({
   merchantId,
   expectedUserId,
+  promptChoice,
 }: {
   merchantId: string;
   expectedUserId?: string;
+  promptChoice?: OpenOxygenConflictPrompt;
 }): Promise<boolean> {
   const checkKey = `${merchantId}:${expectedUserId ?? ''}`;
   if (activeMobileOxygenChecks.has(checkKey)) {
@@ -79,12 +93,14 @@ export async function blockIfOpenOxygenOrderConflict({
 
     let rawData: unknown = null;
     try {
-      const { data, error } = await supabase.rpc(
-        'get_open_oxygen_checkout_order',
-        {
-          p_merchant_id: merchantId,
-          p_environment: environment,
-        }
+      const { data, error } = await withRpcDeadline((signal) =>
+        attachAbortSignal(
+          supabase.rpc('get_open_oxygen_checkout_order', {
+            p_merchant_id: merchantId,
+            p_environment: environment,
+          }),
+          signal
+        )
       );
       if (error) {
         Alert.alert(
@@ -115,7 +131,16 @@ export async function blockIfOpenOxygenOrderConflict({
     }
 
     const openOrder = parsed.data;
-    const choice = await promptOpenOxygenChoice(openOrder);
+    let choice: OpenOxygenConflictChoice;
+    try {
+      choice = await promptOpenOxygenChoice(openOrder, promptChoice);
+    } catch {
+      Alert.alert(
+        'Open Oxygen Order Found',
+        `You already have an unpaid Oxygen order (#${openOrder.orderNumber}). Please resume or cancel it in your orders before starting a new one.`
+      );
+      return true;
+    }
 
     if (choice === 'resume') {
       router.push({
@@ -133,6 +158,7 @@ export async function blockIfOpenOxygenOrderConflict({
           path: `/api/storefront/account/orders/${openOrder.orderId}/cancel`,
           body: { reason: 'Superseded by a new checkout order' },
           expectedUserId,
+          timeoutMs: OPEN_OXYGEN_CHECK_TIMEOUT_MS,
         });
         return false;
       } catch {

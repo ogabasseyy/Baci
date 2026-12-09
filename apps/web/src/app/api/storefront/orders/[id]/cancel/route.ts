@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { z } from 'zod';
 import { logger } from '@/lib/logger';
+import { verifyUnpaidOxygenBookingBeforeCancel } from '@/lib/payments/oxygen/verify-unpaid-booking-before-cancel';
 import { checkRateLimit, createRateLimitResponse } from '@/lib/rate-limit';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { storefrontOrderCancellationSchema } from '@/schemas/storefront-order-cancellation';
@@ -74,6 +75,44 @@ export async function POST(
   // Least privilege: the dispatcher RPC is granted to anon and verifies the
   // tracking token itself, so no service-role client touches the write path.
   const supabase = createAnonClient();
+
+  // Before cancelling an order with an unpaid booked Oxygen workflow, confirm
+  // with Oxygen (non-mutating payment check) that hosted payment did not already
+  // succeed while its webhook/callback was still in flight.
+  const { data: bookedWorkflowId, error: workflowCheckError } =
+    await supabase.rpc(
+      'guest_oxygen_booked_workflow_id' as never,
+      {
+        p_order_id: id,
+        p_tracking_token: parsed.data.tracking_token,
+      } as never
+    );
+  if (workflowCheckError) {
+    logger.error({
+      message: 'Failed to inspect guest Oxygen workflow before cancellation',
+      orderId: id,
+      error: workflowCheckError,
+    });
+    return NextResponse.json(
+      {
+        error:
+          'Could not verify Oxygen loan payment status. Please try again shortly.',
+        code: 'oxygen_payment_check_failed',
+      },
+      { status: 503 }
+    );
+  }
+  if (typeof bookedWorkflowId === 'string' && bookedWorkflowId.length > 0) {
+    const preCancelCheck =
+      await verifyUnpaidOxygenBookingBeforeCancel(bookedWorkflowId);
+    if (!preCancelCheck.allowed) {
+      return NextResponse.json(
+        { error: preCancelCheck.error, code: preCancelCheck.code },
+        { status: preCancelCheck.status }
+      );
+    }
+  }
+
   const { data, error } = await supabase.rpc(
     'cancel_storefront_order_as_guest' as never,
     {
@@ -119,7 +158,7 @@ export async function POST(
   const didCancel = data === true;
 
   if (didCancel) {
-    await cancelGuestOxygenBookingAfterOrderCancel(
+    cancelGuestOxygenBookingAfterOrderCancel(
       supabase,
       id,
       parsed.data.tracking_token

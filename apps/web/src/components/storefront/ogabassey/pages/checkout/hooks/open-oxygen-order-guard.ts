@@ -1,30 +1,57 @@
-import { z } from 'zod';
+import {
+  type OpenOxygenCheckoutOrder,
+  type OpenOxygenConflictChoice,
+  openOxygenCheckoutOrderSchema,
+} from '@baci/shared/oxygen';
 import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
 import { toast } from '@/hooks/use-toast';
 import { createClient } from '@/lib/supabase/client';
 import { cancelStaleCheckoutOrder } from '../cancel-stale-checkout-order';
 import type { CheckoutOrderSubmissionContext } from './checkout-order-submission-types';
 
-const openOxygenCheckoutOrderSchema = z.object({
-  orderId: z.uuid(),
-  orderNumber: z.string(),
-  total: z.coerce.number(),
-  currency: z.string().nullable().optional(),
-  createdAt: z.string().optional(),
-  stage: z.string().nullable().optional(),
-  canCancel: z.boolean().optional(),
-});
+export type { OpenOxygenCheckoutOrder, OpenOxygenConflictChoice };
 
-export type OpenOxygenCheckoutOrder = z.infer<
-  typeof openOxygenCheckoutOrderSchema
->;
-
-export type OpenOxygenConflictChoice =
-  | 'resume'
-  | 'cancel_and_continue'
-  | 'keep';
-
+const OPEN_OXYGEN_CHECK_TIMEOUT_MS = 15_000;
 const activeOpenOxygenChecks = new Set<string>();
+
+function attachAbortSignal<T>(
+  task: PromiseLike<T>,
+  signal: AbortSignal
+): PromiseLike<T> {
+  if (
+    task &&
+    typeof task === 'object' &&
+    'abortSignal' in task &&
+    typeof (task as { abortSignal?: unknown }).abortSignal === 'function'
+  ) {
+    return (
+      task as { abortSignal: (abortSignal: AbortSignal) => PromiseLike<T> }
+    ).abortSignal(signal);
+  }
+  return task;
+}
+
+async function withOpenOxygenTimeout<T>(
+  run: (signal: AbortSignal) => PromiseLike<T>
+): Promise<T> {
+  const controller = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new Error('Open Oxygen check timed out'));
+    }, OPEN_OXYGEN_CHECK_TIMEOUT_MS);
+    timer.unref?.();
+  });
+  try {
+    return await Promise.race([
+      Promise.resolve(run(controller.signal)),
+      timeoutPromise,
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
+}
 
 function failClosedOpenOxygenCheck(
   context: CheckoutOrderSubmissionContext,
@@ -52,6 +79,7 @@ export async function checkOpenOxygenOrderConflict(
   merchantId: string
 ): Promise<boolean> {
   if (activeOpenOxygenChecks.has(merchantId)) {
+    context.processing.releaseSubmission();
     return true;
   }
   activeOpenOxygenChecks.add(merchantId);
@@ -64,12 +92,14 @@ export async function checkOpenOxygenOrderConflict(
 
     let rawData: unknown = null;
     try {
-      const { data, error } = await supabase.rpc(
-        'get_open_oxygen_checkout_order',
-        {
-          p_merchant_id: merchantId,
-          p_environment: environment,
-        }
+      const { data, error } = await withOpenOxygenTimeout((signal) =>
+        attachAbortSignal(
+          supabase.rpc('get_open_oxygen_checkout_order', {
+            p_merchant_id: merchantId,
+            p_environment: environment,
+          }),
+          signal
+        )
       );
       if (error) {
         return failClosedOpenOxygenCheck(

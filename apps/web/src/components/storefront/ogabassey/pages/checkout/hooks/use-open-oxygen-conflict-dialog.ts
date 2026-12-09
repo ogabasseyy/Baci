@@ -14,12 +14,15 @@ export function useOpenOxygenConflictDialog() {
   const [openOrder, setOpenOrder] = useState<OpenOxygenCheckoutOrder | null>(
     null
   );
+  const mountedRef = useRef(true);
   const resolverRef = useRef<
     ((choice: OpenOxygenConflictChoice) => void) | null
   >(null);
 
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
       const resolver = resolverRef.current;
       resolverRef.current = null;
       resolver?.('keep');
@@ -28,12 +31,16 @@ export function useOpenOxygenConflictDialog() {
 
   const resolveConflict = (
     order: OpenOxygenCheckoutOrder
-  ): Promise<OpenOxygenConflictChoice> =>
-    new Promise((resolve) => {
+  ): Promise<OpenOxygenConflictChoice> => {
+    if (!mountedRef.current) {
+      return Promise.resolve('keep');
+    }
+    return new Promise((resolve) => {
       resolverRef.current?.('keep');
       resolverRef.current = resolve;
       setOpenOrder(order);
     });
+  };
 
   const handleChoose = (choice: OpenOxygenConflictChoice) => {
     const resolver = resolverRef.current;

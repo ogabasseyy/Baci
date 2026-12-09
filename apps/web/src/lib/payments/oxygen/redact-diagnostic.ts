@@ -47,7 +47,7 @@ export function redactOxygenDiagnosticText(
   secrets: string[] = [],
   redactNumbers = true
 ): string {
-  let message = text;
+  let message = scrubOxygenCredentialText(text);
   const values = [...secrets];
   function collect(value: unknown, depth = 0, key = '') {
     const sensitive =

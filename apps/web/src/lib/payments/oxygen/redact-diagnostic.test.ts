@@ -19,4 +19,13 @@ describe('redactOxygenDiagnosticText', () => {
       'Basic account check failed'
     );
   });
+
+  it('scrubs Basic credentials before literal payload matching splits the auth scheme', () => {
+    const output = redactOxygenDiagnosticText(
+      'Policy rejected Authorization: Basic dXNlcjpwYXNz at Basic Street',
+      { address: 'Basic Street' }
+    );
+    expect(output).not.toContain('dXNlcjpwYXNz');
+    expect(output).toBe('Policy rejected credential [redacted] at [redacted]');
+  });
 });

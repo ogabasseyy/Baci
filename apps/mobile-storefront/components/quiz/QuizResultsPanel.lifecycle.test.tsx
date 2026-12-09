@@ -85,7 +85,8 @@ describe('QuizResultsPanel lifecycle', () => {
     );
 
     expect(screen.getByTestId('quiz-results-scroll')).toBeTruthy();
-    expect(screen.getByText(/points · 10 questions/)).toBeTruthy();
+    expect(screen.getByText('You placed #3')).toBeTruthy();
+    expect(screen.queryByText(/points · 10 questions/)).toBeNull();
     expect(screen.queryByText('Your quiz attempt is closed.')).toBeNull();
     expect(screen.getByText('Claim your prize')).toBeTruthy();
     expect(
@@ -252,8 +253,9 @@ describe('QuizResultsPanel lifecycle', () => {
       />
     );
 
-    expect(screen.getByText('4')).toBeTruthy();
-    expect(screen.getByText('points · 5 questions')).toBeTruthy();
+    expect(screen.getByText('You placed #1')).toBeTruthy();
+    expect(screen.getByText("Santa's SuperQuiz Champion")).toBeTruthy();
+    expect(screen.queryByText('points · 5 questions')).toBeNull();
     expect(screen.queryByText('Final standings')).toBeNull();
   });
 });

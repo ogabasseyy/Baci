@@ -173,6 +173,34 @@ describe('Oxygen callback reconciliation cron eligibility pass', () => {
     expect(await eligFailRes.text()).not.toContain('secret-eligibility-err');
   });
 
+  it('still reports oxygen_callback_backlog when backlog >= 900s and eligibility throws', async () => {
+    vi.stubEnv('OXYGEN_ELIGIBILITY_BACKGROUND_ENABLED', 'true');
+    const worker = {
+      rpc: vi.fn().mockResolvedValue({
+        error: null,
+        data: { pendingCount: 2, capped: false, oldestAgeSeconds: 950 },
+      }),
+    };
+    mocks.connect.mockReturnValue({
+      worker: vi.fn().mockResolvedValue(worker),
+      provider: { environment: 'production' },
+      environment: 'production',
+      hosts: new Set(['example.test']),
+      partnerReference: 'partner',
+      reconcilePaymentCallback: vi.fn(),
+    });
+    mocks.eligibilityBackground.mockRejectedValueOnce(
+      new Error('secret-eligibility-err')
+    );
+
+    const response = await GET(request('Bearer secret'));
+    expect(response.status).toBe(503);
+    expect(await response.json()).toEqual({
+      error: 'Callback backlog requires attention',
+      code: 'oxygen_callback_backlog',
+    });
+  });
+
   it('runs booking cancellation with reserved eligibility headroom and background eligibility when only OXYGEN_ELIGIBILITY_BACKGROUND_ENABLED is true', async () => {
     vi.useFakeTimers();
     try {

@@ -189,14 +189,12 @@ export async function GET(request: Request) {
         eligibilityFailed = true;
       }
     }
-    if (bookingCancellationFailed || callbackFailed || eligibilityFailed) {
+    if (bookingCancellationFailed || callbackFailed) {
       return Response.json(
         {
           error: callbacksEnabled
             ? 'Callback drain unavailable'
-            : eligibilityFailed
-              ? 'Eligibility background drain unavailable'
-              : 'Booking cancellation drain unavailable',
+            : 'Booking cancellation drain unavailable',
         },
         { status: 503, headers }
       );
@@ -215,6 +213,12 @@ export async function GET(request: Request) {
           { status: 503, headers }
         );
       }
+      if (eligibilityFailed) {
+        return Response.json(
+          { error: 'Callback drain unavailable' },
+          { status: 503, headers }
+        );
+      }
       return Response.json(
         {
           enabled: true,
@@ -222,6 +226,12 @@ export async function GET(request: Request) {
           ...(eligibilityEnabled ? { eligibility: true } : {}),
         },
         { headers }
+      );
+    }
+    if (eligibilityFailed) {
+      return Response.json(
+        { error: 'Eligibility background drain unavailable' },
+        { status: 503, headers }
       );
     }
     return Response.json(

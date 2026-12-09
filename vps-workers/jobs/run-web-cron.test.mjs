@@ -22,7 +22,10 @@ describe('web cron worker', () => {
     try {
       await runWebCron({
         path: '/api/cron/oxygen-callback-reconciliation',
-        env: { BACI_WEB_BASE_URL: 'https://example.test', CRON_SECRET: 'secret' },
+        env: {
+          BACI_WEB_BASE_URL: 'https://example.test',
+          CRON_SECRET: 'secret',
+        },
         fetchFn: () => new Response('{}'),
         logger: noopLogger,
       });
@@ -35,8 +38,14 @@ describe('web cron worker', () => {
     let authorization;
     await runWebCron({
       path: '/api/cron/oxygen-callback-reconciliation',
-      env: { BACI_WEB_BASE_URL: 'https://ogabassey.com', CRON_SECRET: 'secret' },
-      fetchFn: (_url, init) => { authorization = init.headers.Authorization; return new Response('{}'); },
+      env: {
+        BACI_WEB_BASE_URL: 'https://ogabassey.com',
+        CRON_SECRET: 'secret',
+      },
+      fetchFn: (_url, init) => {
+        authorization = init.headers.Authorization;
+        return new Response('{}');
+      },
       logger: noopLogger,
     });
     assert.equal(authorization, 'Bearer secret');
@@ -703,5 +712,52 @@ describe('web cron worker', () => {
         }),
       /CRON_SECRET is required/
     );
+  });
+
+  it('logs an explicit warning when Oxygen cron returns enabled: false', async () => {
+    const warnings = [];
+    const logs = [];
+    await runWebCron({
+      path: '/api/cron/oxygen-callback-reconciliation',
+      env: {
+        BACI_WEB_BASE_URL: 'https://ogabassey.com',
+        CRON_SECRET: 'secret',
+      },
+      fetchFn: () =>
+        new Response(JSON.stringify({ enabled: false }), { status: 200 }),
+      logger: {
+        ...noopLogger,
+        log: (msg) => logs.push(msg),
+        warn: (msg) => warnings.push(msg),
+      },
+    });
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /enabled=false/);
+    assert.equal(logs.length, 0);
+  });
+
+  it('logs the sanitized JSON summary when Oxygen cron returns enabled: true', async () => {
+    const logs = [];
+    await runWebCron({
+      path: '/api/cron/oxygen-callback-reconciliation',
+      env: {
+        BACI_WEB_BASE_URL: 'https://ogabassey.com',
+        CRON_SECRET: 'secret',
+      },
+      fetchFn: () =>
+        new Response(
+          JSON.stringify({
+            enabled: true,
+            backlog: { pendingCount: 0, capped: false, oldestAgeSeconds: null },
+          }),
+          { status: 200 }
+        ),
+      logger: {
+        ...noopLogger,
+        log: (msg) => logs.push(msg),
+      },
+    });
+    assert.equal(logs.length, 1);
+    assert.match(logs[0], /"enabled":true/);
   });
 });

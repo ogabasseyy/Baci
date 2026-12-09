@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import type { QuizV2Attempt } from '@/services/quiz-types';
 import type { createQuizStyles } from './QuizScreen.styles';
+import { QuizSponsorBadge } from './QuizSponsorBadge';
 import { QuizTicketBackdrop } from './QuizTicketBackdrop';
 import {
   getQuizAnswerAccent,
@@ -24,6 +25,8 @@ interface QuizLiveQuestionCardProps {
   onRetryEventExpire?: () => void;
   onRetryLockedAnswer?: () => void;
   expiryRetryable?: boolean;
+  sponsorLogoUrl?: string | null;
+  sponsorName?: string | null;
   styles: QuizStyles;
 }
 
@@ -35,6 +38,8 @@ export function QuizLiveQuestionCard({
   onEventExpire = () => undefined,
   onRetryEventExpire,
   onRetryLockedAnswer,
+  sponsorLogoUrl = null,
+  sponsorName = null,
   styles,
   expiryRetryable = false,
 }: QuizLiveQuestionCardProps) {
@@ -234,6 +239,13 @@ export function QuizLiveQuestionCard({
           />
           <Text style={styles.answerHint}>Your first tap is final</Text>
         </View>
+      ) : null}
+      {sponsorName ? (
+        <QuizSponsorBadge
+          compact
+          sponsorLogoUrl={sponsorLogoUrl}
+          sponsorName={sponsorName}
+        />
       ) : null}
     </View>
   );

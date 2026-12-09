@@ -102,4 +102,61 @@ describe('QuizResultsStandings', () => {
     ).toBeTruthy();
     expect(screen.queryByText('Standings open when the quiz ends.')).toBeNull();
   });
+
+  it('shows optimistic self row and "Loading other player rankings…" instead of "0 participants" right after submit', () => {
+    render(
+      <QuizResultsStandings
+        awaitingSelfEntry
+        currentPlayerDisplayName="bassey"
+        leaderboard={{
+          currentPlayer: null,
+          entries: [],
+          participantCount: 0,
+          status: 'live',
+        }}
+        leaderboardError={false}
+        participantCount={0}
+        styles={createQuizStyles(colors)}
+      />
+    );
+
+    expect(screen.getByText('bassey  (You)')).toBeTruthy();
+    expect(screen.getByText('Pending')).toBeTruthy();
+    expect(screen.getByText('Loading other player rankings…')).toBeTruthy();
+    expect(screen.getByText('1 participant')).toBeTruthy();
+    expect(screen.queryByText('0 participants')).toBeNull();
+  });
+
+  it('shows participantCount and existing entries alongside optimistic self row and "Loading other player rankings…" when others are already listed', () => {
+    render(
+      <QuizResultsStandings
+        awaitingSelfEntry
+        currentPlayerDisplayName="bassey"
+        leaderboard={{
+          currentPlayer: null,
+          entries: [
+            {
+              displayName: 'Ekei',
+              isCurrentCustomer: false,
+              rank: 1,
+              score: 4,
+              status: 'submitted',
+              submittedAt: null,
+              totalTimeSeconds: 21,
+            },
+          ],
+          participantCount: 1,
+          status: 'live',
+        }}
+        leaderboardError={false}
+        participantCount={1}
+        styles={createQuizStyles(colors)}
+      />
+    );
+
+    expect(screen.getByText('bassey  (You)')).toBeTruthy();
+    expect(screen.getByText('Loading other player rankings…')).toBeTruthy();
+    expect(screen.getByText('2 participants')).toBeTruthy();
+    expect(screen.getByText('Ekei')).toBeTruthy();
+  });
 });

@@ -14,6 +14,7 @@ export function oxygenVerificationDescription(input: {
   bvnDone: boolean;
   eligibilityFailed: boolean;
   eligibilityFailureReason?: OxygenRuntimeSnapshot['state']['eligibilityFailureReason'];
+  eligibilityFailureExplanation?: OxygenRuntimeSnapshot['state']['eligibilityFailureExplanation'];
   bankStatementEmailPending?: boolean;
   review: boolean;
 }): string {
@@ -37,9 +38,13 @@ export function oxygenVerificationDescription(input: {
       : 'We’re confirming your BVN with Oxygen.';
   }
   if (input.eligibilityFailed) {
-    return input.eligibilityFailureReason === 'financial_details_mismatch'
-      ? 'Oxygen says your financial details do not match. Please contact your bank to check and update your details, or contact support for help. Then try again.'
-      : 'Oxygen couldn’t complete the check. Try again, or contact support for help. Your progress is saved.';
+    if (input.eligibilityFailureReason === 'financial_details_mismatch') {
+      return 'Oxygen says your financial details do not match. Please contact your bank to check and update your details, or contact support for help. Then try again.';
+    }
+    if (input.eligibilityFailureExplanation) {
+      return `${input.eligibilityFailureExplanation} Try again, or contact support for help. Your progress is saved.`;
+    }
+    return 'Oxygen couldn’t complete the check. Try again, or contact support for help. Your progress is saved.';
   }
   if (input.bankStatementEmailPending)
     return oxygenPendingBankLinkingCopy.description;

@@ -1,4 +1,3 @@
-import Ionicons from '@react-native-vector-icons/ionicons';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import type {
@@ -9,6 +8,7 @@ import type {
 import type { QuizV2LifecycleStatus } from '@/stores/quiz-recovery-envelope';
 import { QuizPrizeClaimPanel } from './QuizPrizeClaimPanel';
 import { QuizResultsActions } from './QuizResultsActions';
+import { QuizResultsHero } from './QuizResultsHero';
 import { QuizResultsStandings } from './QuizResultsStandings';
 import type { createQuizStyles } from './QuizScreen.styles';
 import { QuizTestPrizeSimulationPanel } from './QuizTestPrizeSimulationPanel';
@@ -37,6 +37,7 @@ function formatFinishTime(submittedAt: string | null | undefined) {
 interface QuizResultsPanelProps {
   /** Ad shown under the standings while players wait for the quiz to end. */
   adSlot?: ReactNode;
+  currentPlayerDisplayName?: string | null;
   eventId?: string | null;
   eventEndsAt?: string | null;
   expectedUserId?: string | null;
@@ -54,6 +55,7 @@ interface QuizResultsPanelProps {
 
 export function QuizResultsPanel({
   adSlot = null,
+  currentPlayerDisplayName = null,
   eventId = null,
   eventEndsAt = null,
   expectedUserId = null,
@@ -76,22 +78,25 @@ export function QuizResultsPanel({
     shouldTick: lifecycle === 'pending_results',
     serverClockOffsetMs: offsetMs,
   });
-  // The live board starts loading the moment the player finishes, without
-  // waiting for the first result poll, so standings appear straight away.
+  // Start loading the live board as soon as the player finishes.
   const shouldLoadLeaderboard =
     (lifecycle === 'final' || lifecycle === 'pending_results') &&
     v2Result?.availability !== 'unavailable' &&
     Boolean(eventId && expectedUserId);
+  const awaitingSelfEntry =
+    lifecycle === 'pending_results' && Boolean(submittedAt);
+  const board = useQuizResultsLeaderboard({
+    awaitingSelfEntry,
+    enabled: shouldLoadLeaderboard,
+    eventHasEnded: eventTimer.hasEnded,
+    eventId,
+    expectedUserId,
+    lifecycle,
+    getCurrentUserId,
+    deferFinalUntilPublished: true,
+  });
   const { leaderboard, leaderboardError, liveBoardHidden, participantCount } =
-    useQuizResultsLeaderboard({
-      enabled: shouldLoadLeaderboard,
-      eventHasEnded: eventTimer.hasEnded,
-      eventId,
-      expectedUserId,
-      lifecycle,
-      getCurrentUserId,
-      deferFinalUntilPublished: true,
-    });
+    board;
   const currentPlayer =
     leaderboard?.currentPlayer ??
     leaderboard?.entries.find((entry) => entry.isCurrentCustomer);
@@ -126,6 +131,7 @@ export function QuizResultsPanel({
             : v2Result?.availability === 'final'
               ? `You placed #${v2Result.rank}`
               : 'Quiz complete';
+    const isWinner = v2Result?.availability === 'final' && v2Result.rank === 1;
     return (
       <View accessibilityRole="alert" style={styles.resultsLayout}>
         <ScrollView
@@ -134,26 +140,12 @@ export function QuizResultsPanel({
           testID="quiz-results-scroll"
         >
           <View style={styles.resultCard}>
-            <View style={styles.resultIcon}>
-              <Ionicons
-                name={
-                  lifecycle === 'pending_results'
-                    ? 'checkmark-circle-outline'
-                    : 'trophy-outline'
-                }
-                size={28}
-                color={styles.resultTitle.color}
-              />
-            </View>
-            <Text style={styles.resultTitle}>{title}</Text>
-            {v2Result?.availability === 'final' ? (
-              <View style={styles.scoreSummary}>
-                <Text style={styles.scoreValue}>{v2Result.score}</Text>
-                <Text style={styles.scoreLabel}>
-                  points · {v2Result.totalQuestions} questions
-                </Text>
-              </View>
-            ) : null}
+            <QuizResultsHero
+              isWinner={isWinner}
+              lifecycle={lifecycle}
+              styles={styles}
+              title={title}
+            />
             {lifecycle === 'pending_results' &&
             v2Result?.availability === 'pending' &&
             shouldLoadLeaderboard &&
@@ -199,6 +191,8 @@ export function QuizResultsPanel({
             {(lifecycle === 'final' || lifecycle === 'pending_results') &&
             shouldLoadLeaderboard ? (
               <QuizResultsStandings
+                awaitingSelfEntry={awaitingSelfEntry && !currentPlayer}
+                currentPlayerDisplayName={currentPlayerDisplayName}
                 leaderboard={leaderboard}
                 leaderboardError={leaderboardError}
                 liveBoardHidden={liveBoardHidden}
@@ -215,10 +209,7 @@ export function QuizResultsPanel({
                 Ties go to the faster finish.
               </Text>
             ) : null}
-            {/* No wrapper: when the ad withholds itself the slot renders
-                nothing, so it leaves no empty gap in the card. Keep it visible
-                on final standings for non-winners while keeping prize-claim
-                cards distraction-free. */}
+            {/* Keep ad visible on non-winning boards, hidden on prize claims. */}
             {(lifecycle === 'pending_results' ||
               (lifecycle === 'final' &&
                 !(v2Result?.availability === 'final' && v2Result.prizeClaim) &&

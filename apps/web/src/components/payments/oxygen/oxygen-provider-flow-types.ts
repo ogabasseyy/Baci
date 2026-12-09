@@ -14,4 +14,5 @@ export type OxygenProviderFlowProps = {
   onProgress?: (stage: OxygenJourneyStage) => void;
   onChooseAnotherPaymentMethod?: () => void;
   onCanChooseAnotherPaymentMethodChange?: (canChoose: boolean) => void;
+  onPhoneHandoffAvailableChange?: (available: boolean) => void;
 };

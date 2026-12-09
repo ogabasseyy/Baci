@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 
+import { runWithOxygenCallBudget } from './call-budget';
 import { createOxygenProvider } from './provider';
 
 describe('Oxygen provider boundary', () => {
@@ -307,4 +308,158 @@ it.each([
     code: expectedCode,
   });
   expect(fetcher).toHaveBeenCalledTimes(1);
+});
+
+describe('Oxygen call budget deadline and abort enforcement', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('rejects as not_sent without fetching or acquiring a token if budget is already expired', async () => {
+    const token = vi.fn().mockResolvedValue('tok');
+    const fetcher = vi.fn();
+    const provider = createOxygenProvider({
+      environment: 'staging',
+      token,
+      fetch: fetcher,
+    });
+
+    await expect(
+      runWithOxygenCallBudget({ deadlineMs: Date.now() - 1 }, () =>
+        provider.call('cancel', { loan_reference: 'loan-1' })
+      )
+    ).rejects.toMatchObject({
+      outcome: 'not_sent',
+      diagnostic: {
+        kind: 'transport',
+        outcome: 'not_sent',
+        providerCode: 'timeout',
+      },
+    });
+    expect(token).not.toHaveBeenCalled();
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('aborts waiting on a stalled token acquisition and never calls fetch', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-08T12:00:00Z'));
+    const controller = new AbortController();
+    const fetcher = vi.fn();
+    const provider = createOxygenProvider({
+      environment: 'staging',
+      token: () => new Promise(() => {}),
+      fetch: fetcher,
+    });
+
+    const pending = runWithOxygenCallBudget(
+      { deadlineMs: Date.now() + 2_000, signal: controller.signal },
+      () => provider.call('cancel', { loan_reference: 'loan-1' })
+    );
+    const assertion = expect(pending).rejects.toMatchObject({
+      outcome: 'not_sent',
+      diagnostic: {
+        kind: 'transport',
+        outcome: 'not_sent',
+        providerCode: 'timeout',
+      },
+    });
+
+    await vi.advanceTimersByTimeAsync(2_000);
+    await assertion;
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('aborts waiting on a stalled token acquisition when the budget signal aborts', async () => {
+    const controller = new AbortController();
+    let tokenStarted!: () => void;
+    const tokenStartedPromise = new Promise<void>((resolve) => {
+      tokenStarted = resolve;
+    });
+    const fetcher = vi.fn();
+    const provider = createOxygenProvider({
+      environment: 'staging',
+      token: () => {
+        tokenStarted();
+        return new Promise(() => {});
+      },
+      fetch: fetcher,
+    });
+
+    const pending = runWithOxygenCallBudget(
+      { deadlineMs: Date.now() + 30_000, signal: controller.signal },
+      () => provider.call('cancel', { loan_reference: 'loan-1' })
+    );
+    await tokenStartedPromise;
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({
+      outcome: 'not_sent',
+      diagnostic: {
+        kind: 'transport',
+        outcome: 'not_sent',
+        providerCode: 'timeout',
+      },
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('rechecks deadline right before fetch so slow token completion never dispatches late', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-08T12:00:00Z'));
+    const fetcher = vi.fn();
+    const provider = createOxygenProvider({
+      environment: 'staging',
+      token: async () => {
+        vi.advanceTimersByTime(5_000);
+        return 'late-token';
+      },
+      fetch: fetcher,
+    });
+
+    await expect(
+      runWithOxygenCallBudget({ deadlineMs: Date.now() + 4_000 }, () =>
+        provider.call('cancel', { loan_reference: 'loan-1' })
+      )
+    ).rejects.toMatchObject({
+      outcome: 'not_sent',
+      diagnostic: {
+        kind: 'transport',
+        outcome: 'not_sent',
+        providerCode: 'timeout',
+      },
+    });
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('aborts an in-flight fetch when the active budget signal aborts', async () => {
+    const controller = new AbortController();
+    let fetchStarted!: () => void;
+    const fetchStartedPromise = new Promise<void>((resolve) => {
+      fetchStarted = resolve;
+    });
+    const fetcher = vi.fn(
+      (_url: unknown, init?: RequestInit) =>
+        new Promise<Response>((_, reject) => {
+          fetchStarted();
+          init?.signal?.addEventListener('abort', () => {
+            reject(new DOMException('Aborted', 'AbortError'));
+          });
+        })
+    );
+    const provider = createOxygenProvider({
+      environment: 'staging',
+      token: async () => 'tok',
+      fetch: fetcher,
+    });
+
+    const pending = runWithOxygenCallBudget(
+      { deadlineMs: Date.now() + 30_000, signal: controller.signal },
+      () => provider.call('cancel', { loan_reference: 'loan-1' })
+    );
+    await fetchStartedPromise;
+    controller.abort();
+
+    await expect(pending).rejects.toMatchObject({ outcome: 'indeterminate' });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });

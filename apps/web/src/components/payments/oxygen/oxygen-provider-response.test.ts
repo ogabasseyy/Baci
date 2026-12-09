@@ -9,6 +9,7 @@ import {
   decodeOxygenResponse,
   OxygenExistingBvnError,
   OxygenInvalidOtpError,
+  OxygenProviderRejectionError,
   OxygenRateLimitError,
   SignInRequired,
 } from './oxygen-provider-response';
@@ -55,5 +56,22 @@ describe('decodeOxygenResponse', () => {
     );
     await expect(result).rejects.toThrow('Your progress is saved.');
     await expect(result).rejects.not.toThrow('provider secret');
+  });
+
+  it('surfaces validated OXYGEN_PROVIDER_REJECTION messages', async () => {
+    const result = decodeOxygenResponse(
+      Response.json(
+        {
+          code: 'OXYGEN_PROVIDER_REJECTION',
+          error: 'Date of birth does not match NIN record',
+          providerMessage: 'Date of birth does not match NIN record',
+        },
+        { status: 409 }
+      )
+    );
+    await expect(result).rejects.toBeInstanceOf(OxygenProviderRejectionError);
+    await expect(result).rejects.toThrow(
+      'Date of birth does not match NIN record'
+    );
   });
 });

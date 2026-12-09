@@ -44,9 +44,7 @@ export function QuizScreen({
   locale,
   onSignIn,
 }: QuizScreenProps = {}) {
-  const colors = QUIZ_STAGE_COLORS;
-  const styles = createQuizStyles(colors);
-  const lobbyStyles = createQuizLobbyStyles(colors);
+  const styles = createQuizStyles(QUIZ_STAGE_COLORS);
   const {
     status,
     events,
@@ -126,13 +124,12 @@ export function QuizScreen({
     getCurrentUserId: () => useAuthStore.getState().user?.id ?? null,
     onResult: setV2Result,
   };
-  const pollingBackendMode =
-    events.find((e) => e.id === resultReadContext.eventId)?.backendMode ??
-    v2Attempt?.backendMode ??
-    'postgres';
   useQuizResultPolling({
     ...resultReadContext,
-    backendMode: pollingBackendMode,
+    backendMode:
+      events.find((e) => e.id === resultReadContext.eventId)?.backendMode ??
+      v2Attempt?.backendMode ??
+      'postgres',
     enabled: status === 'result' && v2LifecycleStatus === 'pending_results',
   });
   useQuizFinalResultRefresh({
@@ -186,9 +183,10 @@ export function QuizScreen({
       submitV2Answer: submitQuizAnswerV2,
       v2Attempt,
     });
-  const lifecycleHandlers = createQuizV2LifecycleHandlers({
+  const activeV2Event = events.find((e) => e.id === v2Attempt?.eventId);
+  const { handleExpire, handleRetry } = createQuizV2LifecycleHandlers({
     attempt: v2Attempt,
-    backendMode: events.find((e) => e.id === v2Attempt?.eventId)?.backendMode,
+    backendMode: activeV2Event?.backendMode,
     expire: expireActiveEvent,
     lockedOptionId,
     retry: retryLockedAnswer,
@@ -218,7 +216,7 @@ export function QuizScreen({
         error={error}
         isDobGateVisible={dobGate.isGateVisible}
         onRetry={() => void refreshEvents().then(retryRecovery)}
-        primaryColor={colors.primary}
+        primaryColor={QUIZ_STAGE_COLORS.primary}
         styles={styles}
       />
       {!error && shouldShowEventList(status) ? (
@@ -236,7 +234,7 @@ export function QuizScreen({
           onSignIn={onSignIn}
           {...lobbyNavigation}
           serverNow={v2Attempt?.serverNow}
-          styles={lobbyStyles}
+          styles={createQuizLobbyStyles(QUIZ_STAGE_COLORS)}
         />
       ) : null}
       {(status === 'question' || status === 'submitting') && attempt ? (
@@ -265,10 +263,12 @@ export function QuizScreen({
             isSubmitting={status === 'submitting'}
             lockedOptionId={lockedOptionId}
             onAnswer={handleV2Answer}
-            onEventExpire={lifecycleHandlers.handleExpire}
-            onRetryEventExpire={lifecycleHandlers.handleExpire}
-            onRetryLockedAnswer={lifecycleHandlers.handleRetry}
+            onEventExpire={handleExpire}
+            onRetryEventExpire={handleExpire}
+            onRetryLockedAnswer={handleRetry}
             expiryRetryable={expiryRetryable}
+            sponsorLogoUrl={activeV2Event?.sponsorLogoUrl}
+            sponsorName={activeV2Event?.sponsorName}
             styles={styles}
           />
         </QuizGameplayScrollView>

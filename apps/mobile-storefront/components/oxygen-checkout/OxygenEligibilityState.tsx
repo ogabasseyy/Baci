@@ -13,6 +13,7 @@ export function OxygenEligibilityState({
   status,
   eligible,
   failureReason,
+  failureExplanation,
   progress,
   identityComplete = true,
   bankStatus,
@@ -25,6 +26,7 @@ export function OxygenEligibilityState({
   status?: OxygenRuntimeSnapshot['state']['eligibilityStatus'];
   eligible?: boolean;
   failureReason?: OxygenRuntimeSnapshot['state']['eligibilityFailureReason'];
+  failureExplanation?: OxygenRuntimeSnapshot['state']['eligibilityFailureExplanation'];
   progress?: OxygenRuntimeSnapshot['state']['eligibilityProgress'];
   identityComplete?: boolean;
   bankStatus?: NonNullable<
@@ -89,7 +91,9 @@ export function OxygenEligibilityState({
             : mismatch
               ? 'Oxygen says your financial details do not match. Please contact your bank to check and update your details, or contact support for help. Then try again.'
               : failed
-                ? 'Your progress is saved. Try again or contact support for help.'
+                ? failureExplanation
+                  ? `${failureExplanation} Try again or contact support for help. Your progress is saved.`
+                  : 'Your progress is saved. Try again or contact support for help.'
                 : bankLinkingPending
                   ? oxygenPendingBankLinkingCopy.description
                   : 'Your verification is saved. You can check again when you’re ready.'

@@ -32,6 +32,7 @@ import {
   quizAnswerKeyHash,
   sha256Hex,
 } from './crypto';
+import { resolveRoomScoreboardTickMs } from './quiz-pacing';
 import { getRoomAdmissionConfig } from './room-admission-config';
 import { type AttemptRow, RoomArchiveStore } from './room-archive-store';
 import type { ArchiveProgress } from './room-archive-types';
@@ -133,7 +134,6 @@ export interface QuizRoomHooks {
 }
 
 const DEFAULT_RETENTION_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
-const DEFAULT_SCOREBOARD_TICK_MS = 2_000;
 const DEFAULT_FLUSH_TICK_MS = 1_000;
 
 function quizEffectiveQuestionDeadlineMs(
@@ -461,6 +461,14 @@ export class QuizRoomEngine {
     return minTs;
   }
 
+  private getEffectiveScoreboardTickMsSync(config: QuizEventConfig): number {
+    if (config.scoreboardTickMs !== undefined) return config.scoreboardTickMs;
+    const row = this.storage.exec<{ c: number }>(
+      `SELECT count(*) AS c FROM (SELECT 1 FROM room_attempts LIMIT 1001)`
+    ).rows[0];
+    return resolveRoomScoreboardTickMs(Number(row?.c ?? 0));
+  }
+
   private enqueueSubmittedAttemptSync(
     attemptId: string,
     config: QuizEventConfig,
@@ -493,7 +501,7 @@ export class QuizRoomEngine {
         nowMs + (config.flushTickMs ?? DEFAULT_FLUSH_TICK_MS),
       nextScoreboardTickMs: includeScoreboard
         ? (alarmState.nextScoreboardTickMs ??
-          nowMs + (config.scoreboardTickMs ?? DEFAULT_SCOREBOARD_TICK_MS))
+          nowMs + this.getEffectiveScoreboardTickMsSync(config))
         : alarmState.nextScoreboardTickMs,
     };
     this.writeAlarmStateSync(updatedAlarm);
@@ -2394,8 +2402,7 @@ export class QuizRoomEngine {
             ...latest,
             nextScoreboardTickMs:
               remaining > 0 && nowMs < config.endsAtMs
-                ? nowMs +
-                  (config.scoreboardTickMs ?? DEFAULT_SCOREBOARD_TICK_MS)
+                ? nowMs + this.getEffectiveScoreboardTickMsSync(config)
                 : null,
           };
           this.writeAlarmStateSync(updated);

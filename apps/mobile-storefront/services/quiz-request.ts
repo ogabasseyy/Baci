@@ -98,7 +98,8 @@ export async function requestQuiz<T>(
   init: RequestInit,
   responseSchema: z.ZodType<T>,
   baseUrl?: string,
-  expectedUserId?: string
+  expectedUserId?: string,
+  onResponseHeaders?: (headers: Headers) => void
 ): Promise<T> {
   const { headers: authHeaders, userId } = await getQuizAuthHeaders();
   // Bind the request to the shopper the caller intended: if the account signed
@@ -166,6 +167,7 @@ export async function requestQuiz<T>(
     );
   }
 
+  onResponseHeaders?.(response.headers);
   return parsed.data;
 }
 
@@ -191,6 +193,7 @@ export function requestQuizV2<T>(
     },
     responseSchema,
     options.baseUrl,
-    options.expectedUserId
+    options.expectedUserId,
+    options.onResponseHeaders
   );
 }

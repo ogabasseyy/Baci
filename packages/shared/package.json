@@ -32,6 +32,7 @@
     "./lib/product-inventory": "./src/lib/product-inventory.ts",
     "./lib/product-request-client": "./src/lib/product-request-client.ts",
     "./lib/product-selection-required": "./src/lib/product-selection-required.ts",
+    "./lib/quiz-pacing": "./src/lib/quiz-pacing.ts",
     "./lib/reset-refinements-for-query": "./src/lib/reset-refinements-for-query.ts",
     "./lib/santa-holiday": "./src/lib/santa-holiday.ts",
     "./lib/search-sort-options": "./src/lib/search-sort-options.ts",

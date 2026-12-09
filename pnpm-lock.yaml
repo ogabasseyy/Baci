@@ -911,6 +911,9 @@ importers:
 
   apps/quiz-room-prototype:
     dependencies:
+      '@baci/shared':
+        specifier: workspace:*
+        version: link:../../packages/shared
       jose:
         specifier: ^5.10.0
         version: 5.10.0

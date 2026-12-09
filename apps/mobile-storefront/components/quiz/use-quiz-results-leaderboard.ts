@@ -1,3 +1,4 @@
+import { createQuizPacingRatchet } from '@baci/shared/lib/quiz-pacing';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { fetchQuizLeaderboard } from '@/services/quiz-leaderboard';
@@ -100,6 +101,9 @@ export function useQuizResultsLeaderboard({
     let authFailures = 0;
     let loadFailures = 0;
     let selfSyncPolls = 0;
+    let hasObservedServerHint = false;
+    let hasObservedOverload = false;
+    let liveRatchet = createQuizPacingRatchet(LIVE_REFRESH_INTERVAL_MS);
     let retryId: ReturnType<typeof setTimeout> | undefined;
     const schedule = (delayMs: number) => {
       if (!active || !appIsActive) return;
@@ -115,18 +119,30 @@ export function useQuizResultsLeaderboard({
       // A transient finalization failure must not strand the result screen.
       // Keep a bounded retry loop until the immutable published board arrives;
       // once it succeeds the success path disables further polling.
-      const baseIntervalMs = isLive
-        ? LIVE_REFRESH_INTERVAL_MS
-        : FINAL_RETRY_INTERVAL_MS;
+      const currentBaseMs = () =>
+        isLive ? liveRatchet.current() : FINAL_RETRY_INTERVAL_MS;
       // Spread every schedule so phones drift apart instead of polling in sync.
       let retryDelayMs: number | null = backoffDelay({
-        baseMs: baseIntervalMs,
+        baseMs: currentBaseMs(),
         failures: loadFailures,
         capMs: FAILURE_BACKOFF_CAP_MS,
       });
       try {
         const result = isLive
-          ? await fetchQuizLiveLeaderboard({ eventId, expectedUserId })
+          ? await fetchQuizLiveLeaderboard({
+              eventId,
+              expectedUserId,
+              onPacingHints: (hints) => {
+                if (hints.pollAfterMs === null) return;
+                if (!hasObservedServerHint && !hasObservedOverload) {
+                  hasObservedServerHint = true;
+                  liveRatchet = createQuizPacingRatchet(hints.pollAfterMs);
+                  return;
+                }
+                hasObservedServerHint = true;
+                liveRatchet.observeHint(hints.pollAfterMs);
+              },
+            })
           : await fetchQuizLeaderboard({ eventId, expectedUserId });
         if (
           !active ||
@@ -137,7 +153,7 @@ export function useQuizResultsLeaderboard({
         authFailures = 0;
         loadFailures = 0;
         retryDelayMs = backoffDelay({
-          baseMs: baseIntervalMs,
+          baseMs: currentBaseMs(),
           failures: 0,
           capMs: FAILURE_BACKOFF_CAP_MS,
         });
@@ -218,11 +234,16 @@ export function useQuizResultsLeaderboard({
           }
         } else {
           loadFailures += 1;
+          const overloaded = isOverloadError(error);
+          if (isLive && overloaded) {
+            hasObservedOverload = true;
+            liveRatchet.observeOverload();
+          }
           retryDelayMs = backoffDelay({
-            baseMs: baseIntervalMs,
+            baseMs: currentBaseMs(),
             failures: loadFailures,
             capMs: FAILURE_BACKOFF_CAP_MS,
-            floorMs: isOverloadError(error) ? OVERLOAD_RETRY_FLOOR_MS : 0,
+            floorMs: overloaded ? OVERLOAD_RETRY_FLOOR_MS : 0,
           });
         }
         if (!hasLeaderboard.current) setLeaderboardError(true);

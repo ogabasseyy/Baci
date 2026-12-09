@@ -1,0 +1,53 @@
+export interface SuperQuizGuideStep {
+  readonly description: string;
+  readonly step: number;
+  readonly title: string;
+}
+
+export const SUPERQUIZ_ELIGIBILITY_SUMMARY =
+  'Free to enter for players aged 18+ with a free Ogabassey account. No purchase, payment, loyalty points, or paid membership is required.';
+
+export const SUPERQUIZ_HOW_IT_WORKS_STEPS: readonly SuperQuizGuideStep[] = [
+  {
+    step: 1,
+    title: 'Sign in & confirm you are 18+',
+    description:
+      'Use your free Ogabassey account on web or the mobile app. Creating an account is free — no purchase necessary.',
+  },
+  {
+    step: 2,
+    title: 'Join before the round closes',
+    description:
+      'Every live round runs on a shared schedule and closes for everyone at the displayed end time, even if you join late.',
+  },
+  {
+    step: 3,
+    title: 'Answer fast — taps lock immediately',
+    description:
+      'Each question has a countdown timer. Your answer locks the moment you tap it, and you cannot go back.',
+  },
+  {
+    step: 4,
+    title: 'Top the leaderboard to win',
+    description:
+      'Winners are ranked strictly by score, shortest completion time, and earliest valid submission — never by a random draw.',
+  },
+] as const;
+
+export function getSuperQuizOfficialRules(
+  timePerQuestionSeconds?: number
+): readonly string[] {
+  const timerRule =
+    typeof timePerQuestionSeconds === 'number' && timePerQuestionSeconds > 0
+      ? `You have ${timePerQuestionSeconds} seconds for each question.`
+      : 'Each question has a live countdown timer shown on screen before you start.';
+
+  return [
+    timerRule,
+    'An answer locks as soon as you tap it. You cannot go back.',
+    'The quiz closes for everyone at the displayed end time, even if you join late.',
+    'Fast, correct answers rank highest. One eligible attempt per player and device.',
+    'Entry is free for players aged 18+. No purchase, payment, loyalty points, or paid membership is required.',
+    'Winners are ranked by score, shortest completion time, then earliest valid submission. There is no random draw or random tie-breaker.',
+  ];
+}

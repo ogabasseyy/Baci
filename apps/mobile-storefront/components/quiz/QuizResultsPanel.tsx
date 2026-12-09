@@ -97,7 +97,6 @@ export function QuizResultsPanel({
   });
   const { leaderboard, leaderboardError, liveBoardHidden, participantCount } =
     board;
-  const isSelfSyncing = board.isSelfSyncing ?? true;
   const currentPlayer =
     leaderboard?.currentPlayer ??
     leaderboard?.entries.find((entry) => entry.isCurrentCustomer);
@@ -192,9 +191,7 @@ export function QuizResultsPanel({
             {(lifecycle === 'final' || lifecycle === 'pending_results') &&
             shouldLoadLeaderboard ? (
               <QuizResultsStandings
-                awaitingSelfEntry={
-                  awaitingSelfEntry && !currentPlayer && isSelfSyncing
-                }
+                awaitingSelfEntry={awaitingSelfEntry && !currentPlayer}
                 currentPlayerDisplayName={currentPlayerDisplayName}
                 leaderboard={leaderboard}
                 leaderboardError={leaderboardError}

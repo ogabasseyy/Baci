@@ -244,9 +244,6 @@ export function QuizLiveQuestionCard({
         <QuizSponsorBadge
           compact
           sponsorLogoUrl={sponsorLogoUrl}
-          sponsorMonogram={
-            sponsorName.toLowerCase().includes('xiaomi') ? 'mi' : undefined
-          }
           sponsorName={sponsorName}
         />
       ) : null}

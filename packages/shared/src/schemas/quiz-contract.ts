@@ -76,6 +76,8 @@ export const quizV2EventSchema = z
     questionCount: z.int().positive().max(QUIZ_MAX_LOGICAL_QUESTIONS),
     resultsPublishedAt: quizDateTimeSchema.nullable(),
     rulesVersion: quizIdSchema,
+    sponsorLogoUrl: z.string().trim().min(1).nullable().optional(),
+    sponsorName: z.string().trim().min(1).nullable().optional(),
     startsAt: quizDateTimeSchema,
     status: quizV2EventStatusSchema,
     timePerQuestionSeconds: z

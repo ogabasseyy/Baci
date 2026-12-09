@@ -3,6 +3,33 @@ import { StyleSheet, Text, View } from 'react-native';
 import { createSafeBoundedImageSource } from '@/lib/safe-bounded-image-source';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 
+const DEFAULT_SPONSOR_ACCENT = '#FF6900';
+
+const SPONSOR_BRAND_OVERRIDES: ReadonlyArray<{
+  accentColor: string;
+  match: string;
+  monogram: string;
+}> = [{ accentColor: '#FF6900', match: 'xiaomi', monogram: 'mi' }];
+
+function resolveSponsorBrand(
+  sponsorName: string,
+  explicitMonogram: string | null,
+  explicitAccentColor: string | null
+) {
+  const normalized = sponsorName.toLowerCase();
+  const matched = SPONSOR_BRAND_OVERRIDES.find((brand) =>
+    normalized.includes(brand.match)
+  );
+  const monogram = (
+    explicitMonogram ??
+    matched?.monogram ??
+    sponsorName.slice(0, 2).toUpperCase()
+  ).trim();
+  const accentColor =
+    explicitAccentColor ?? matched?.accentColor ?? DEFAULT_SPONSOR_ACCENT;
+  return { accentColor, monogram };
+}
+
 interface QuizSponsorBadgeProps {
   compact?: boolean;
   sponsorLogoUrl?: string | null;
@@ -15,11 +42,15 @@ export function QuizSponsorBadge({
   compact = false,
   sponsorLogoUrl = null,
   sponsorMonogram = null,
-  sponsorAccentColor = '#FF6900',
+  sponsorAccentColor = null,
   sponsorName,
 }: QuizSponsorBadgeProps) {
   const colors = QUIZ_STAGE_COLORS;
-  const monogram = (sponsorMonogram ?? sponsorName.slice(0, 2)).trim();
+  const { accentColor, monogram } = resolveSponsorBrand(
+    sponsorName,
+    sponsorMonogram,
+    sponsorAccentColor
+  );
 
   return (
     <View
@@ -51,12 +82,7 @@ export function QuizSponsorBadge({
           style={styles.logoImage}
         />
       ) : (
-        <View
-          style={[
-            styles.logoFallback,
-            { backgroundColor: sponsorAccentColor ?? '#FF6900' },
-          ]}
-        >
+        <View style={[styles.logoFallback, { backgroundColor: accentColor }]}>
           <Text style={styles.logoFallbackText}>{monogram}</Text>
         </View>
       )}

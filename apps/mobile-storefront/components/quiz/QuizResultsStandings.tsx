@@ -39,11 +39,9 @@ export function QuizResultsStandings({
     !liveBoardHidden &&
     !rows.some((entry) => entry.isCurrentCustomer);
   const optimisticName = currentPlayerDisplayName?.trim() || 'You';
-  const displayedParticipantCount =
-    showOptimisticSelfRow &&
-    (participantCount === null || participantCount === 0)
-      ? 1
-      : participantCount;
+  const displayedParticipantCount = showOptimisticSelfRow
+    ? Math.max(participantCount ?? 0, rows.length + 1)
+    : participantCount;
 
   // Entries carry no id and tied players can share a name, so a repeat
   // counter keeps every row's key distinct even on an exact tie.

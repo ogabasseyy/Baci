@@ -130,11 +130,6 @@ export function QuizWaitingRoom({
           {currentEvent.sponsorName ? (
             <QuizSponsorBadge
               sponsorLogoUrl={currentEvent.sponsorLogoUrl}
-              sponsorMonogram={
-                currentEvent.sponsorName.toLowerCase().includes('xiaomi')
-                  ? 'mi'
-                  : undefined
-              }
               sponsorName={currentEvent.sponsorName}
             />
           ) : null}

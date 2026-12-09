@@ -156,7 +156,7 @@ describe('QuizResultsStandings', () => {
 
     expect(screen.getByText('bassey  (You)')).toBeTruthy();
     expect(screen.getByText('Loading other player rankings…')).toBeTruthy();
-    expect(screen.getByText('1 participant')).toBeTruthy();
+    expect(screen.getByText('2 participants')).toBeTruthy();
     expect(screen.getByText('Ekei')).toBeTruthy();
   });
 });

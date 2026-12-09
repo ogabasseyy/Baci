@@ -115,11 +115,6 @@ export function QuizLobbyEventCard({
       {event.sponsorName ? (
         <QuizSponsorBadge
           sponsorLogoUrl={event.sponsorLogoUrl}
-          sponsorMonogram={
-            event.sponsorName.toLowerCase().includes('xiaomi')
-              ? 'mi'
-              : undefined
-          }
           sponsorName={event.sponsorName}
         />
       ) : null}

@@ -10,7 +10,7 @@ import {
   QUIZ_TEST_MIN_MAX_ATTEMPTS,
   QUIZ_TEST_MIN_VARIANTS_PER_QUESTION,
 } from '@baci/shared/constants';
-import { quizModeSchema } from '@baci/shared/schemas';
+import { quizModeSchema, quizTimerModeSchema } from '@baci/shared/schemas';
 import { z } from 'zod';
 import {
   quizIsoDatetimeSchema,
@@ -75,6 +75,7 @@ export const merchantQuizActivationV2RequestSchema = z
       .int()
       .min(QUIZ_MIN_TIME_PER_QUESTION_SECONDS)
       .max(QUIZ_MAX_TIME_PER_QUESTION_SECONDS),
+    timerMode: quizTimerModeSchema.optional(),
     timeZone: z.string().trim().min(1).max(100),
     variantsPerQuestion: z.coerce
       .number()

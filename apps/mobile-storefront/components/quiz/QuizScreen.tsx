@@ -253,7 +253,20 @@ export function QuizScreen({
       ) : null}
       {music.shouldPlay ? (
         <View style={styles.musicContainer}>
-          <QuizMusicPlayer gameEndsIn={music.gameEndsIn} />
+          <QuizMusicPlayer
+            customTrack={
+              activeV2Event?.audioUrl
+                ? {
+                    title:
+                      activeV2Event.audioTitle ??
+                      activeV2Event.sponsorName ??
+                      'Sponsor Jingle',
+                    url: activeV2Event.audioUrl,
+                  }
+                : null
+            }
+            gameEndsIn={music.gameEndsIn}
+          />
         </View>
       ) : null}
       {(status === 'question' || status === 'submitting') && v2Attempt ? (
@@ -270,6 +283,7 @@ export function QuizScreen({
             sponsorLogoUrl={activeV2Event?.sponsorLogoUrl}
             sponsorName={activeV2Event?.sponsorName}
             styles={styles}
+            timerMode={activeV2Event?.timerMode}
           />
         </QuizGameplayScrollView>
       ) : null}

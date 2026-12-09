@@ -121,4 +121,38 @@ describe('QuizLiveQuestionCard', () => {
     expect(screen.getByTestId('quiz-answers-list')).toBeTruthy();
     expect(screen.queryByTestId('quiz-answers-grid')).toBeNull();
   });
+
+  it('hides the per-question timer badge when timerMode is total_time_only', () => {
+    render(
+      <QuizLiveQuestionCard
+        attempt={{
+          attemptId: 'attempt-total',
+          eventEndsAt: new Date(Date.now() + 120_000).toISOString(),
+          eventId: 'event-total',
+          question: {
+            deadlineAt: new Date(Date.now() + 15_000).toISOString(),
+            id: 'q-total',
+            index: 1,
+            options: [
+              { id: 'o1', label: 'A' },
+              { id: 'o2', label: 'B' },
+            ],
+            prompt: 'Total timer question',
+            timeLimitSeconds: 15,
+            total: 5,
+          },
+          resultsAvailableAt: null,
+          serverNow: new Date().toISOString(),
+          status: 'in_progress',
+        }}
+        lockedOptionId={null}
+        onAnswer={jest.fn()}
+        styles={createQuizStyles(colors)}
+        timerMode="total_time_only"
+      />
+    );
+
+    expect(screen.queryByText(/s left/)).toBeNull();
+    expect(screen.getByText('Total timer question')).toBeTruthy();
+  });
 });

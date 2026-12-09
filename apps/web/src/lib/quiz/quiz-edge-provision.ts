@@ -29,6 +29,7 @@ export interface QuizEdgeLaunchConfig {
   startsAt: string;
   status: 'scheduled' | 'active';
   timePerQuestionSeconds: number;
+  timerMode?: 'per_question' | 'total_time_only';
 }
 
 export type QuizEdgeProvisionResult =
@@ -207,7 +208,17 @@ export async function provisionQuizEdgeRooms(args: {
       ok: false,
     };
   }
-  const { immediateLaunchToken, ...workerPayload } = parsed.data;
+  const { immediateLaunchToken, ...baseWorkerPayload } = parsed.data;
+  const workerPayload =
+    args.launchConfig?.timerMode === 'total_time_only'
+      ? {
+          ...baseWorkerPayload,
+          config: {
+            ...baseWorkerPayload.config,
+            timerMode: 'total_time_only' as const,
+          },
+        }
+      : baseWorkerPayload;
   const result = await initializeQuizEdgeRooms({
     body: JSON.stringify(workerPayload),
     confirmationRpc: immediate

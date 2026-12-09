@@ -11,6 +11,7 @@ import { QuizResultsActions } from './QuizResultsActions';
 import { QuizResultsHero } from './QuizResultsHero';
 import { QuizResultsStandings } from './QuizResultsStandings';
 import type { createQuizStyles } from './QuizScreen.styles';
+import { QuizSponsorShopCta } from './QuizSponsorShopCta';
 import { QuizTestPrizeSimulationPanel } from './QuizTestPrizeSimulationPanel';
 import { useQuizEventTimer } from './use-quiz-event-timer';
 import { useQuizResultsLeaderboard } from './use-quiz-results-leaderboard';
@@ -47,6 +48,8 @@ interface QuizResultsPanelProps {
   allowPendingResultsExit?: boolean;
   onReturnToQuizList?: () => void;
   serverNow?: string | null;
+  sponsorName?: string | null;
+  sponsorProductSlug?: string | null;
   submittedAt?: string | null;
   simulatedPrize?: QuizPrizeProduct | null;
   styles: QuizStyles;
@@ -65,6 +68,8 @@ export function QuizResultsPanel({
   allowPendingResultsExit = false,
   onReturnToQuizList,
   serverNow = null,
+  sponsorName = null,
+  sponsorProductSlug = null,
   submittedAt = null,
   simulatedPrize = null,
   styles,
@@ -83,8 +88,7 @@ export function QuizResultsPanel({
     (lifecycle === 'final' || lifecycle === 'pending_results') &&
     v2Result?.availability !== 'unavailable' &&
     Boolean(eventId && expectedUserId);
-  const awaitingSelfEntry =
-    lifecycle === 'pending_results' && Boolean(submittedAt);
+  const awaitingSelfEntry = lifecycle === 'pending_results';
   const board = useQuizResultsLeaderboard({
     awaitingSelfEntry,
     enabled: shouldLoadLeaderboard,
@@ -225,6 +229,15 @@ export function QuizResultsPanel({
             ) : v2Result?.availability === 'final' && simulatedPrize ? (
               <QuizTestPrizeSimulationPanel
                 prize={simulatedPrize}
+                styles={styles}
+              />
+            ) : lifecycle === 'final' &&
+              v2Result?.availability === 'final' &&
+              !isWinner &&
+              sponsorProductSlug ? (
+              <QuizSponsorShopCta
+                sponsorName={sponsorName}
+                sponsorProductSlug={sponsorProductSlug}
                 styles={styles}
               />
             ) : null}

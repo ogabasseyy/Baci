@@ -139,8 +139,12 @@ const DEFAULT_FLUSH_TICK_MS = 1_000;
 function quizEffectiveQuestionDeadlineMs(
   issuedAtMs: number,
   eventEndsAtMs: number,
-  timePerQuestionSeconds: number
+  timePerQuestionSeconds: number,
+  timerMode?: 'per_question' | 'total_time_only'
 ): number {
+  if (timerMode === 'total_time_only') {
+    return eventEndsAtMs;
+  }
   const clampedSeconds = Math.max(0, timePerQuestionSeconds);
   return Math.min(eventEndsAtMs, issuedAtMs + clampedSeconds * 1000);
 }
@@ -638,7 +642,8 @@ export class QuizRoomEngine {
     const deadlineMs = quizEffectiveQuestionDeadlineMs(
       issuedAtMs,
       config.endsAtMs,
-      config.timePerQuestionSeconds
+      config.timePerQuestionSeconds,
+      config.timerMode
     );
     return {
       id: plan.questionId,
@@ -770,7 +775,8 @@ export class QuizRoomEngine {
       const deadlineMs = quizEffectiveQuestionDeadlineMs(
         currentIssuedAtMs,
         config.endsAtMs,
-        config.timePerQuestionSeconds
+        config.timePerQuestionSeconds,
+        config.timerMode
       );
       if (nowMs >= deadlineMs) {
         const existingAns = this.storage.exec<{ position: number }>(
@@ -1279,7 +1285,8 @@ export class QuizRoomEngine {
           const prevDeadlineMs = quizEffectiveQuestionDeadlineMs(
             existingAns.issued_at_ms,
             config.endsAtMs,
-            config.timePerQuestionSeconds
+            config.timePerQuestionSeconds,
+            config.timerMode
           );
           if (receivedAtMs < prevDeadlineMs) {
             const variant = this.variantIndex.get(targetPlan.variantId);
@@ -1364,7 +1371,8 @@ export class QuizRoomEngine {
       const deadlineMs = quizEffectiveQuestionDeadlineMs(
         issuedAtMs,
         config.endsAtMs,
-        config.timePerQuestionSeconds
+        config.timePerQuestionSeconds,
+        config.timerMode
       );
       const answeredInMs = Math.min(
         60_000,

@@ -1,7 +1,7 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useRef, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
-import type { QuizV2Attempt } from '@/services/quiz-types';
+import type { QuizTimerMode, QuizV2Attempt } from '@/services/quiz-types';
 import type { createQuizStyles } from './QuizScreen.styles';
 import { QuizSponsorBadge } from './QuizSponsorBadge';
 import { QuizTicketBackdrop } from './QuizTicketBackdrop';
@@ -28,6 +28,7 @@ interface QuizLiveQuestionCardProps {
   sponsorLogoUrl?: string | null;
   sponsorName?: string | null;
   styles: QuizStyles;
+  timerMode?: QuizTimerMode;
 }
 
 export function QuizLiveQuestionCard({
@@ -41,8 +42,10 @@ export function QuizLiveQuestionCard({
   sponsorLogoUrl = null,
   sponsorName = null,
   styles,
+  timerMode = 'per_question',
   expiryRetryable = false,
 }: QuizLiveQuestionCardProps) {
+  const isTotalTimeOnly = timerMode === 'total_time_only';
   const question = attempt.question;
   const [pressedAnswer, setPressedAnswer] = useState<{
     questionId: string;
@@ -70,7 +73,10 @@ export function QuizLiveQuestionCard({
     eventEndsAt: attempt.eventEndsAt,
     hasSelection: lockedOptionId !== null,
     isActive:
-      attempt.status === 'in_progress' && Boolean(question) && !isSubmitting,
+      !isTotalTimeOnly &&
+      attempt.status === 'in_progress' &&
+      Boolean(question) &&
+      !isSubmitting,
     onExpire: () => {
       if (!universalExpiryStartedRef.current) onAnswer('__timeout_no_answer__');
     },
@@ -101,23 +107,25 @@ export function QuizLiveQuestionCard({
           <Text style={styles.questionEyebrow}>QUESTION {question.index}</Text>
           <Text style={styles.questionCount}>of {question.total}</Text>
         </View>
-        <View
-          style={[
-            styles.timerBadge,
-            isUrgent ? styles.timerBadgeUrgent : undefined,
-          ]}
-        >
-          <Ionicons name="timer-outline" size={18} color={timerColor} />
-          <Text
-            accessibilityRole="timer"
+        {!isTotalTimeOnly ? (
+          <View
             style={[
-              styles.timerBadgeText,
-              isUrgent ? styles.timerBadgeUrgentText : undefined,
+              styles.timerBadge,
+              isUrgent ? styles.timerBadgeUrgent : undefined,
             ]}
           >
-            {questionTimer.remainingSeconds}s left
-          </Text>
-        </View>
+            <Ionicons name="timer-outline" size={18} color={timerColor} />
+            <Text
+              accessibilityRole="timer"
+              style={[
+                styles.timerBadgeText,
+                isUrgent ? styles.timerBadgeUrgentText : undefined,
+              ]}
+            >
+              {questionTimer.remainingSeconds}s left
+            </Text>
+          </View>
+        ) : null}
       </View>
       <View
         accessibilityLabel={`Question ${question.index} of ${question.total}`}

@@ -113,6 +113,8 @@ export function QuizResultRoute({
       lifecycle={lifecycle}
       onReturnToQuizList={returnToLobby}
       serverNow={terminalContext?.serverNow}
+      sponsorName={event?.sponsorName}
+      sponsorProductSlug={event?.sponsorProductSlug}
       submittedAt={terminalContext?.submittedAt}
       simulatedPrize={simulatedPrize}
       styles={styles}

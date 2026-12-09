@@ -1,5 +1,6 @@
 'use client';
 
+import type { QuizTimerMode } from '@baci/shared/schemas';
 import { CalendarClock, Layers, Trophy } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
@@ -9,9 +10,19 @@ import {
   clampNumberInput,
   isQuizDifficulty,
   type QuizDraftConfiguration,
+  type QuizSponsorDraftFields,
 } from './quiz-admin-actions';
 import { resolveQuizAuthoringClosesAt } from './quiz-authoring-close-preview';
+import {
+  type CustomQuestionDraft,
+  QuizAuthoringCustomQuestions,
+  toCustomQuestionInputs,
+} from './quiz-authoring-custom-questions';
 import { QuizAuthoringSidebar } from './quiz-authoring-sidebar';
+import {
+  parseStudyNotesText,
+  QuizAuthoringSponsorFields,
+} from './quiz-authoring-sponsor-fields';
 import { QuizAuthoringTimingFields } from './quiz-authoring-timing-fields';
 import { isQuizAuthoringWindowAllowed } from './quiz-authoring-window-allowed';
 import { suggestedQuizDuration } from './quiz-duration';
@@ -55,13 +66,22 @@ export function QuizAuthoringForm({
     'standard'
   );
   const [mode, setMode] = useState<'test' | 'live'>('test');
+  const [timerMode, setTimerMode] = useState<QuizTimerMode>('per_question');
+  const [sponsorFields, setSponsorFields] = useState<QuizSponsorDraftFields>(
+    {}
+  );
+  const [studyNotesText, setStudyNotesText] = useState('');
+  const [customDrafts, setCustomDrafts] = useState<CustomQuestionDraft[]>([]);
   const [timingKind, setTimingKind] = useState<'immediate' | 'scheduled'>(
     'scheduled'
   );
   const { scheduledEnd, scheduledStart, setScheduledEnd, setScheduledStart } =
     useQuizAuthoringSchedule(Date.now());
   const [endTouched, setEndTouched] = useState(false);
-  const questionCount = topics.length * clampNumber(Number(perTopic), 1, 20);
+  const customQuestions = toCustomQuestionInputs(customDrafts);
+  const questionCount =
+    topics.length * clampNumber(Number(perTopic), 1, 20) +
+    customQuestions.length;
   const timePerQuestionSeconds = clampNumber(Number(time), 5, 60);
   const suggestedSeconds = suggestedQuizDuration(
     mode,
@@ -97,7 +117,11 @@ export function QuizAuthoringForm({
     !disabled &&
     !isGenerating &&
     timingValid &&
-    Boolean(title.trim() && topics.length && prizeProduct?.available);
+    Boolean(
+      title.trim() &&
+        (topics.length > 0 || customQuestions.length > 0) &&
+        prizeProduct?.available
+    );
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -117,7 +141,11 @@ export function QuizAuthoringForm({
       retickClock();
       return;
     }
+    const studyNotes = parseStudyNotesText(studyNotesText);
     onGenerate({
+      ...sponsorFields,
+      ...(studyNotes.length > 0 ? { studyNotes } : {}),
+      ...(customQuestions.length > 0 ? { customQuestions } : {}),
       difficulty,
       endTouched,
       liveWindowMinutes,
@@ -128,6 +156,7 @@ export function QuizAuthoringForm({
       scheduledEnd,
       scheduledStart,
       timePerQuestionSeconds: clampNumber(Number(time), 5, 60),
+      timerMode,
       timingKind,
       title: title.trim(),
       topics,
@@ -225,7 +254,31 @@ export function QuizAuthoringForm({
               />
             </label>
             <label className="grid gap-2 text-sm font-medium">
-              Time per question (seconds)
+              Question timer
+              <select
+                className="h-11 min-w-0 rounded-lg border bg-background px-3 text-base md:text-sm"
+                value={timerMode}
+                onChange={(event) =>
+                  setTimerMode(
+                    event.target.value === 'total_time_only'
+                      ? 'total_time_only'
+                      : 'per_question'
+                  )
+                }
+              >
+                <option value="per_question">
+                  Per question — countdown on each question
+                </option>
+                <option value="total_time_only">
+                  Total time only — shared round countdown, no per-question
+                  cutoff
+                </option>
+              </select>
+            </label>
+            <label className="grid gap-2 text-sm font-medium">
+              {timerMode === 'total_time_only'
+                ? 'Target seconds per question (for window estimate)'
+                : 'Time per question (seconds)'}
               <input
                 className="h-11 min-w-0 rounded-lg border bg-background px-3 text-base md:text-sm"
                 min={5}
@@ -238,6 +291,18 @@ export function QuizAuthoringForm({
             </label>
           </div>
         </section>
+
+        <QuizAuthoringSponsorFields
+          onChange={setSponsorFields}
+          onStudyNotesTextChange={setStudyNotesText}
+          studyNotesText={studyNotesText}
+          value={sponsorFields}
+        />
+
+        <QuizAuthoringCustomQuestions
+          drafts={customDrafts}
+          onChange={setCustomDrafts}
+        />
 
         <section className="space-y-4 border-t pt-5">
           <div className="flex items-center gap-2 border-b pb-3">

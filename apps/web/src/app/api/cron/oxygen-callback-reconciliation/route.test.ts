@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   bookingCancel: vi.fn(),
+  eligibilityBackground: vi.fn(),
   connect: vi.fn(),
   reconcile: vi.fn(),
   configuration: vi.fn(),
@@ -12,6 +13,9 @@ const mocks = vi.hoisted(() => ({
 vi.mock('server-only', () => ({}));
 vi.mock('@/lib/payments/oxygen/background-booking-cancellation', () => ({
   runOxygenBookingCancellationBackground: mocks.bookingCancel,
+}));
+vi.mock('@/lib/payments/oxygen/background-eligibility', () => ({
+  runOxygenEligibilityBackground: mocks.eligibilityBackground,
 }));
 vi.mock('@/lib/payments/oxygen/runtime-connection', () => ({
   connectOxygenRuntime: mocks.connect,
@@ -54,6 +58,7 @@ describe('Oxygen callback reconciliation cron', () => {
     mocks.bookingCancel
       .mockReset()
       .mockResolvedValue({ completed: 0, failed: 0 });
+    mocks.eligibilityBackground.mockReset().mockResolvedValue(undefined);
     mocks.reconcile.mockReset().mockResolvedValue(undefined);
   });
   afterEach(() => vi.unstubAllEnvs());

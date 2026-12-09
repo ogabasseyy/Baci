@@ -1,4 +1,3 @@
-import Ionicons from '@react-native-vector-icons/ionicons';
 import type { ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, Text, View } from 'react-native';
 import type {
@@ -9,6 +8,7 @@ import type {
 import type { QuizV2LifecycleStatus } from '@/stores/quiz-recovery-envelope';
 import { QuizPrizeClaimPanel } from './QuizPrizeClaimPanel';
 import { QuizResultsActions } from './QuizResultsActions';
+import { QuizResultsHero } from './QuizResultsHero';
 import { QuizResultsStandings } from './QuizResultsStandings';
 import type { createQuizStyles } from './QuizScreen.styles';
 import { QuizTestPrizeSimulationPanel } from './QuizTestPrizeSimulationPanel';
@@ -37,6 +37,7 @@ function formatFinishTime(submittedAt: string | null | undefined) {
 interface QuizResultsPanelProps {
   /** Ad shown under the standings while players wait for the quiz to end. */
   adSlot?: ReactNode;
+  currentPlayerDisplayName?: string | null;
   eventId?: string | null;
   eventEndsAt?: string | null;
   expectedUserId?: string | null;
@@ -54,6 +55,7 @@ interface QuizResultsPanelProps {
 
 export function QuizResultsPanel({
   adSlot = null,
+  currentPlayerDisplayName = null,
   eventId = null,
   eventEndsAt = null,
   expectedUserId = null,
@@ -130,6 +132,7 @@ export function QuizResultsPanel({
             : v2Result?.availability === 'final'
               ? `You placed #${v2Result.rank}`
               : 'Quiz complete';
+    const isWinner = v2Result?.availability === 'final' && v2Result.rank === 1;
     return (
       <View accessibilityRole="alert" style={styles.resultsLayout}>
         <ScrollView
@@ -138,26 +141,12 @@ export function QuizResultsPanel({
           testID="quiz-results-scroll"
         >
           <View style={styles.resultCard}>
-            <View style={styles.resultIcon}>
-              <Ionicons
-                name={
-                  lifecycle === 'pending_results'
-                    ? 'checkmark-circle-outline'
-                    : 'trophy-outline'
-                }
-                size={28}
-                color={styles.resultTitle.color}
-              />
-            </View>
-            <Text style={styles.resultTitle}>{title}</Text>
-            {v2Result?.availability === 'final' ? (
-              <View style={styles.scoreSummary}>
-                <Text style={styles.scoreValue}>{v2Result.score}</Text>
-                <Text style={styles.scoreLabel}>
-                  points · {v2Result.totalQuestions} questions
-                </Text>
-              </View>
-            ) : null}
+            <QuizResultsHero
+              isWinner={isWinner}
+              lifecycle={lifecycle}
+              styles={styles}
+              title={title}
+            />
             {lifecycle === 'pending_results' &&
             v2Result?.availability === 'pending' &&
             shouldLoadLeaderboard &&
@@ -206,6 +195,7 @@ export function QuizResultsPanel({
                 awaitingSelfEntry={
                   awaitingSelfEntry && !currentPlayer && isSelfSyncing
                 }
+                currentPlayerDisplayName={currentPlayerDisplayName}
                 leaderboard={leaderboard}
                 leaderboardError={leaderboardError}
                 liveBoardHidden={liveBoardHidden}

@@ -11,6 +11,7 @@ import { QuizAdBreakNotice } from './QuizAdBreakNotice';
 import { QuizRewardedBadgeOffer } from './QuizRewardedBadgeOffer';
 import { QuizRulesModal } from './QuizRulesModal';
 import { formatQuizClock, formatRemainingTime } from './QuizScreen.utils';
+import { QuizSponsorBadge } from './QuizSponsorBadge';
 import { QuizTicketBackdrop } from './QuizTicketBackdrop';
 import { createQuizWaitingRoomStyles } from './QuizWaitingRoom.styles';
 import { QUIZ_STAGE_COLORS, QUIZ_TILE } from './quiz-stage-colors';
@@ -126,10 +127,28 @@ export function QuizWaitingRoom({
         style={styles.scrollView}
       >
         <View style={styles.card}>
+          {currentEvent.sponsorName ? (
+            <QuizSponsorBadge
+              sponsorLogoUrl={currentEvent.sponsorLogoUrl}
+              sponsorMonogram={
+                currentEvent.sponsorName.toLowerCase().includes('xiaomi')
+                  ? 'mi'
+                  : undefined
+              }
+              sponsorName={currentEvent.sponsorName}
+            />
+          ) : null}
           <Text style={styles.eyebrow}>Waiting room</Text>
           <Text style={styles.title}>{currentEvent.title}</Text>
-          <View>
-            <Text style={styles.countdownLabel}>Starts in</Text>
+          <View style={styles.countdownBlock}>
+            <View style={styles.countdownLabelRow}>
+              <Ionicons
+                color={colors.warning}
+                name="hourglass-outline"
+                size={15}
+              />
+              <Text style={styles.countdownLabel}>Starts in</Text>
+            </View>
             <Text accessibilityRole="timer" style={styles.countdown}>
               {formatRemainingTime(waitingRoom.remainingSeconds)}
             </Text>
@@ -145,18 +164,33 @@ export function QuizWaitingRoom({
             </View>
           </View>
           <View style={styles.meta}>
-            <Text style={styles.metaText}>
-              Scheduled for{' '}
-              {formatQuizClock(
-                currentEvent.startsAt,
-                locale,
-                currentEvent.timeZone
-              )}
-            </Text>
-            <Text style={styles.metaText}>
-              {currentEvent.questionCount} questions
-            </Text>
-            <Text style={styles.metaText}>{timePerQuestion}s per question</Text>
+            <View style={styles.metaRow}>
+              <Ionicons color={colors.warning} name="time-outline" size={16} />
+              <Text style={styles.metaText}>
+                Scheduled for{' '}
+                {formatQuizClock(
+                  currentEvent.startsAt,
+                  locale,
+                  currentEvent.timeZone
+                )}
+              </Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Ionicons
+                color={colors.warning}
+                name="help-circle-outline"
+                size={16}
+              />
+              <Text style={styles.metaText}>
+                {currentEvent.questionCount} questions
+              </Text>
+            </View>
+            <View style={styles.metaRow}>
+              <Ionicons color={colors.warning} name="timer-outline" size={16} />
+              <Text style={styles.metaText}>
+                {timePerQuestion}s per question
+              </Text>
+            </View>
           </View>
           <QuizRewardedBadgeOffer {...rewardedBadge} />
           {waitingRoom.error ? (

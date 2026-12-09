@@ -10,6 +10,7 @@ import {
 } from '@/components/quiz/quiz-stage-colors';
 import { useQuizRouteNavigation } from '@/components/quiz/useQuizRouteNavigation';
 import { StorefrontScreenShell } from '@/components/storefront/StorefrontScreenShell';
+import { SnowEffect } from '@/components/ui/SnowEffect';
 
 export default function QuizRoute() {
   const router = useRouter();
@@ -21,7 +22,7 @@ export default function QuizRoute() {
       <Stack.Screen
         options={{
           ...QUIZ_STAGE_HEADER_OPTIONS,
-          title: 'SuperQuiz',
+          title: "Santa's SuperQuiz",
           headerBackVisible: false,
           headerLeft: () => (
             <QuizRouteBackButton color={colors.text} onBack={onBack} />
@@ -43,6 +44,7 @@ export default function QuizRoute() {
         }}
       />
       <StorefrontScreenShell style={{ backgroundColor: colors.background }}>
+        <SnowEffect />
         <QuizScreen
           backHandlerRef={backHandlerRef}
           onSignIn={() => router.push('/auth/login')}

@@ -116,7 +116,7 @@ describe('provisional quiz score', () => {
     expect(screen.queryByText('Provisional best score')).toBeNull();
   });
 
-  it('uses the published final score when it differs from the live best', () => {
+  it('hides the provisional best score once final results are published', () => {
     render(
       <QuizResultsPanel
         {...props}
@@ -131,7 +131,7 @@ describe('provisional quiz score', () => {
         }}
       />
     );
-    expect(screen.getByText('7')).toBeTruthy();
+    expect(screen.getByText('You placed #3')).toBeTruthy();
     expect(screen.queryByText('Provisional best score')).toBeNull();
   });
 

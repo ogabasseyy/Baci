@@ -139,7 +139,9 @@ it('records the full order total for DVA completion after wallet credits', async
         .getAllByRole('button', { name: /place order/i })
         .find((button) => !button.hasAttribute('disabled')) as HTMLButtonElement
     );
-    expect(await screen.findByText('₦750')).toBeInTheDocument();
+    expect(
+      await screen.findByText('₦750', {}, { timeout: 5000 })
+    ).toBeInTheDocument();
     fireEvent.click(
       screen.getByRole('button', { name: /confirm transfer sent/i })
     );

@@ -273,6 +273,8 @@ SELECT * FROM (VALUES
   ('public.get_storefront_piggyvest_invoice_account_status(uuid,text,text)',
    'guest or bearer flow; Ogabassey invoice tracking token verified in the body'),
   ('public.fail_storefront_piggyvest_invoice_account_request(uuid,text,text,jsonb)',
-   'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body')
+   'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body'),
+  ('public.guest_order_has_pending_oxygen_release(uuid,text)',
+   'guest tracking-token boolean probe; token and order_id verified in the body before checking pending post-cancel Oxygen release')
 ) AS allowlist(signature, reason);
 ALTER TABLE definer_exposure_allowlist ADD PRIMARY KEY (signature);

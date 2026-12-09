@@ -48,6 +48,16 @@ function alreadyPaidResult(): PreCancelOxygenCheckResult {
   };
 }
 
+function conflictResult(): PreCancelOxygenCheckResult {
+  return {
+    allowed: false,
+    status: 409,
+    code: 'order_not_cancellable',
+    error:
+      'This order cannot be cancelled right now because its Oxygen workflow changed or has an active operation in progress.',
+  };
+}
+
 /**
  * Verifies with Oxygen (via non-mutating `payment` confirmation read) that a
  * booked workflow has NOT been funded before Postgres commits cancellation,
@@ -70,6 +80,7 @@ export async function verifyUnpaidOxygenBookingBeforeCancel(
 
   let worker: Awaited<ReturnType<typeof runtime.worker>>;
   let bookingReference: string;
+  let workflowVersion: number;
   try {
     worker = await runtime.worker();
     const snapshot = oxygenRuntimeSnapshotSchema.parse(
@@ -98,6 +109,7 @@ export async function verifyUnpaidOxygenBookingBeforeCancel(
       return checkFailedResult();
     }
     bookingReference = snapshot.state.bookingReference;
+    workflowVersion = snapshot.version;
   } catch (error) {
     logger.error({
       message: 'Failed to inspect Oxygen workflow state before cancellation',
@@ -114,6 +126,7 @@ export async function verifyUnpaidOxygenBookingBeforeCancel(
   );
   timeout.unref?.();
 
+  const observedAt = new Date().toISOString();
   let paymentStatus: z.infer<typeof paymentConfirmationSchema>;
   try {
     const raw = await runWithOxygenCallBudget(
@@ -166,5 +179,56 @@ export async function verifyUnpaidOxygenBookingBeforeCancel(
     return alreadyPaidResult();
   }
 
-  return { allowed: true };
+  const precheckResult = await worker
+    .rpc('oxygen_booking_cancellation_background', {
+      p_operation: 'record_precheck',
+      p_partner: runtime.partnerReference,
+      p_environment: runtime.environment,
+      p_payload: {
+        workflowId,
+        workflowVersion,
+        bookingReference,
+        observedAt,
+      },
+    })
+    .then(
+      (res) => res,
+      (err) => ({ data: null, error: { message: String(err) } })
+    );
+  if (precheckResult.error) {
+    logger.error({
+      message:
+        'Failed to persist Oxygen unpaid pre-cancel verification before cancellation',
+      workflowId,
+      error: precheckResult.error,
+    });
+    return checkFailedResult();
+  }
+  const rawPrecheck = precheckResult.data;
+  const precheckData =
+    rawPrecheck && typeof rawPrecheck === 'object'
+      ? (rawPrecheck as { recorded?: unknown; reason?: unknown })
+      : null;
+  if (precheckData?.recorded === true) {
+    return { allowed: true };
+  }
+  if (precheckData?.recorded === false && precheckData.reason !== 'expired') {
+    logger.warn({
+      message:
+        'Oxygen unpaid pre-cancel proof rejected because workflow is ineligible or busy',
+      workflowId,
+      result: rawPrecheck,
+    });
+    return conflictResult();
+  }
+
+  logger.error({
+    message:
+      precheckData?.reason === 'expired'
+        ? 'Oxygen unpaid pre-cancel observation expired before persistence lock completed'
+        : 'Oxygen unpaid pre-cancel RPC returned an ambiguous response',
+    workflowId,
+    result: rawPrecheck,
+  });
+  return checkFailedResult();
 }

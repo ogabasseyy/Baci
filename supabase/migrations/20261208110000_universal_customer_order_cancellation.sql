@@ -688,6 +688,116 @@ CREATE INDEX IF NOT EXISTS oxygen_booking_cancellation_jobs_command_id_idx
   ON oxygen_private.booking_cancellation_jobs (command_id)
   WHERE command_id IS NOT NULL;
 
+CREATE TABLE IF NOT EXISTS oxygen_private.precheck_verifications (
+  workflow_id uuid PRIMARY KEY REFERENCES public.oxygen_workflows(id) ON DELETE CASCADE,
+  workflow_version integer NOT NULL,
+  booking_reference text NOT NULL,
+  verified_at timestamptz NOT NULL DEFAULT pg_catalog.now(),
+  expires_at timestamptz NOT NULL
+);
+
+ALTER TABLE oxygen_private.precheck_verifications ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS precheck_verifications_no_direct_access ON oxygen_private.precheck_verifications;
+CREATE POLICY precheck_verifications_no_direct_access ON oxygen_private.precheck_verifications
+  AS RESTRICTIVE TO authenticated USING (false) WITH CHECK (false);
+REVOKE ALL ON oxygen_private.precheck_verifications
+  FROM PUBLIC, anon, authenticated, service_role;
+
+-- Prevent stale in-flight completions (e.g. a slow refresh_details finishing
+-- after flag_paid_booking or reconciliation moved the workflow) from reverting
+-- stage or overwriting paid-booking evidence.
+CREATE OR REPLACE FUNCTION oxygen_private.record_command(
+  p_id uuid,
+  p_outcome text,
+  p_stage text
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = ''
+AS $$
+DECLARE
+  v_workflow uuid;
+  v_version integer;
+  v_current_stage text;
+  v_status text;
+  v_expected_version integer;
+  v_target_stage text;
+  v_ps_state jsonb;
+BEGIN
+  IF p_outcome NOT IN ('succeeded', 'indeterminate', 'failed')
+    OR p_stage = 'activated'
+    OR (p_outcome = 'indeterminate' AND p_stage <> 'reconciliation_required') THEN
+    RAISE EXCEPTION 'Unsupported workflow result' USING ERRCODE = '22023';
+  END IF;
+
+  SELECT w.id, w.version, w.stage
+    INTO v_workflow, v_version, v_current_stage
+    FROM public.oxygen_workflows w
+    JOIN oxygen_private.commands c ON c.workflow_id = w.id
+   WHERE c.id = p_id
+   FOR UPDATE OF w;
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Command not found';
+  END IF;
+
+  SELECT c.status, c.expected_version
+    INTO v_status, v_expected_version
+    FROM oxygen_private.commands c
+   WHERE c.id = p_id
+   FOR UPDATE;
+  IF v_status <> 'executing' THEN
+    RAISE EXCEPTION 'Command is not executing';
+  END IF;
+
+  IF p_outcome = 'succeeded'
+     AND (
+       v_expected_version IS DISTINCT FROM v_version
+       OR v_current_stage IN ('reconciliation_required', 'activated')
+     ) THEN
+    RAISE EXCEPTION 'Stale workflow command' USING ERRCODE = '40001';
+  END IF;
+
+  IF p_outcome = 'indeterminate' AND v_current_stage = 'activated' THEN
+    RAISE EXCEPTION 'Stale workflow command' USING ERRCODE = '40001';
+  END IF;
+
+  UPDATE oxygen_private.commands
+     SET status = p_outcome,
+         completed_at = pg_catalog.now()
+   WHERE id = p_id;
+
+  IF p_outcome = 'failed' THEN
+    v_target_stage := v_current_stage;
+  ELSIF p_outcome = 'indeterminate' THEN
+    v_target_stage := 'reconciliation_required';
+  ELSE
+    v_target_stage := p_stage;
+    IF v_target_stage = 'payment_required' THEN
+      SELECT ps.state
+        INTO v_ps_state
+        FROM oxygen_private.provider_states ps
+       WHERE ps.workflow_id = v_workflow;
+      IF COALESCE((v_ps_state->>'paymentComplete')::boolean, false)
+         AND COALESCE((v_ps_state->>'setupComplete')::boolean, false) THEN
+        v_target_stage := 'ready_for_activation';
+      END IF;
+    END IF;
+  END IF;
+
+  UPDATE public.oxygen_workflows
+     SET stage = v_target_stage,
+         version = v_version + 1,
+         updated_at = pg_catalog.now()
+   WHERE id = v_workflow;
+
+  INSERT INTO oxygen_private.history (workflow_id, command_id, stage, version)
+  VALUES (v_workflow, p_id, v_target_stage, v_version + 1);
+END;
+$$;
+REVOKE ALL ON FUNCTION oxygen_private.record_command(uuid, text, text) FROM PUBLIC, anon, authenticated;
+GRANT EXECUTE ON FUNCTION oxygen_private.record_command(uuid, text, text) TO oxygen_workflow_worker;
+
 CREATE OR REPLACE FUNCTION oxygen_private.sync_booking_cancellation_job()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -794,8 +904,184 @@ BEGIN
     'IF (v_order.cancelled_at IS NOT NULL AND NOT (p_operation IN (''enqueue'',''reconcile'') AND v_action=''cancel_booking'' AND v_order.cancelled_by IN (''customer'',''merchant'') AND v_order.payment_method=''oxygen'' AND COALESCE(NULLIF(pg_catalog.lower(pg_catalog.btrim(v_order.payment_status)),''''),''unpaid'') IN (''unpaid'',''pending'') AND w.stage IN (''booked'',''approval_required'') AND NOT EXISTS (SELECT 1 FROM oxygen_private.payment_recovery pr WHERE pr.workflow_id=w.id) AND NOT EXISTS (SELECT 1 FROM oxygen_private.general_activations ga WHERE ga.workflow_id=w.id) AND NOT EXISTS (SELECT 1 FROM oxygen_private.provider_states ps WHERE ps.workflow_id=w.id AND COALESCE(ps.state->>''paymentComplete'','''')=''true''))) OR v_order.currency<>''NGN'''
   );
 
+  needle := $state_needle$   ON CONFLICT(workflow_id) DO UPDATE SET
+    state=excluded.state,$state_needle$;
+  occurrences := (length(definition) - length(replace(definition, needle, ''))) / length(needle);
+  IF occurrences <> 1 THEN
+    RAISE EXCEPTION 'Unexpected Oxygen runtime provider_states upsert pattern count: %', occurrences;
+  END IF;
+  definition := replace(
+    definition,
+    needle,
+    $state_replacement$   ON CONFLICT(workflow_id) DO UPDATE SET
+    state=
+      CASE WHEN (COALESCE(saved.state->>'paymentComplete','')='true'
+        OR COALESCE(saved.state->>'setupComplete','')='true')
+        AND (
+          NULLIF(pg_catalog.btrim(saved.state->>'bookingReference'),'') IS NULL
+          OR NULLIF(pg_catalog.btrim(excluded.state->>'bookingReference'),'') IS NULL
+          OR NULLIF(pg_catalog.btrim(saved.state->>'bookingReference'),'')
+             = NULLIF(pg_catalog.btrim(excluded.state->>'bookingReference'),'')
+        )
+        THEN excluded.state
+          || pg_catalog.jsonb_build_object(
+               'paymentComplete',
+               COALESCE((saved.state->>'paymentComplete')::boolean, false)
+                 OR COALESCE((excluded.state->>'paymentComplete')::boolean, false)
+             )
+          || CASE WHEN saved.state ? 'setupComplete' OR excluded.state ? 'setupComplete'
+               THEN pg_catalog.jsonb_build_object(
+                 'setupComplete',
+                 COALESCE((saved.state->>'setupComplete')::boolean, false)
+                   OR COALESCE((excluded.state->>'setupComplete')::boolean, false)
+               )
+               ELSE '{}'::jsonb END
+          || CASE WHEN saved.state ? 'paymentCompletedAt'
+               THEN pg_catalog.jsonb_build_object(
+                 'paymentCompletedAt',
+                 COALESCE(excluded.state->'paymentCompletedAt', saved.state->'paymentCompletedAt')
+               )
+               ELSE '{}'::jsonb END
+        ELSE excluded.state
+      END,$state_replacement$
+  );
+
   EXECUTE definition;
 END $oxygen_runtime_cancel$;
+
+CREATE OR REPLACE FUNCTION oxygen_private.record_funded_cancellation_reconciliation(
+  p_workflow_id uuid,
+  p_setup_complete boolean DEFAULT false
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  v_wf record;
+  v_order_rec record;
+  v_booking_ref text;
+BEGIN
+  SELECT w.id, w.order_id, w.stage, w.version
+    INTO v_wf
+    FROM public.oxygen_workflows w
+   WHERE w.id = p_workflow_id
+   FOR UPDATE;
+
+  IF NOT FOUND THEN
+    RETURN;
+  END IF;
+
+  DELETE FROM oxygen_private.precheck_verifications
+   WHERE workflow_id = p_workflow_id;
+
+  UPDATE oxygen_private.provider_states s
+     SET state = s.state || pg_catalog.jsonb_build_object(
+       'paymentComplete', true,
+       'setupComplete',
+       COALESCE((s.state->>'setupComplete')::boolean, false)
+         OR COALESCE(p_setup_complete, false)
+     )
+   WHERE s.workflow_id = p_workflow_id;
+
+  IF v_wf.stage IN ('booked', 'approval_required') THEN
+    UPDATE public.oxygen_workflows w
+       SET stage = 'reconciliation_required',
+           version = w.version + 1,
+           updated_at = pg_catalog.now()
+     WHERE w.id = p_workflow_id;
+
+    INSERT INTO oxygen_private.history (workflow_id, command_id, stage, version)
+    VALUES (p_workflow_id, NULL, 'reconciliation_required', v_wf.version + 1);
+  END IF;
+
+  SELECT o.id, o.merchant_id, o.cancelled_at, o.shipping_status
+    INTO v_order_rec
+    FROM public.orders o
+   WHERE o.id = v_wf.order_id
+   FOR SHARE;
+
+  -- Defined ops resolution when Oxygen funding finished in the window between
+  -- unpaid precheck and DB cancellation commit: preserve cancelled order per
+  -- prevent_cancelled_order_reopen and file an idempotent reconciliation ticket.
+  IF FOUND AND (
+    v_order_rec.cancelled_at IS NOT NULL
+    OR v_order_rec.shipping_status IN ('cancelled', 'canceled')
+  ) THEN
+    SELECT NULLIF(pg_catalog.btrim(s.state->>'bookingReference'), '')
+      INTO v_booking_ref
+      FROM oxygen_private.provider_states s
+     WHERE s.workflow_id = p_workflow_id;
+
+    INSERT INTO public.reconciliation_review (
+      issue_type,
+      merchant_id,
+      order_id,
+      paystack_ref,
+      reason,
+      metadata
+    ) VALUES (
+      'payment_received_after_cancellation',
+      v_order_rec.merchant_id,
+      v_order_rec.id,
+      COALESCE(v_booking_ref, 'oxygen:' || p_workflow_id::text),
+      'Oxygen split payment completed before post-cancel loan release could execute; issue manual refund or operator reconciliation.',
+      pg_catalog.jsonb_build_object(
+        'source', 'oxygen_booking_cancellation',
+        'workflow_id', p_workflow_id,
+        'booking_reference', v_booking_ref,
+        'setup_complete', COALESCE(p_setup_complete, false)
+      )
+    )
+    ON CONFLICT DO NOTHING;
+
+    IF NOT EXISTS (
+      SELECT 1
+      FROM public.order_audit_events e
+      WHERE e.order_id = v_order_rec.id
+        AND e.change_category = 'internal'
+        AND e.metadata->>'operation' = 'oxygen_funded_booking_after_cancellation'
+        AND e.metadata->>'workflow_id' = p_workflow_id::text
+    ) THEN
+      INSERT INTO public.order_audit_events (
+        merchant_id,
+        order_id,
+        actor_user_id,
+        action,
+        change_category,
+        changed_fields,
+        before_snapshot,
+        after_snapshot,
+        metadata
+      ) VALUES (
+        v_order_rec.merchant_id,
+        v_order_rec.id,
+        COALESCE((SELECT auth.uid()), v_order_rec.merchant_id),
+        'order.update',
+        'internal',
+        ARRAY['cancellation_refund_mode'],
+        pg_catalog.jsonb_build_object(
+          'shipping_status', v_order_rec.shipping_status,
+          'cancelled_at', v_order_rec.cancelled_at
+        ),
+        pg_catalog.jsonb_build_object(
+          'reconciliation_issue', 'payment_received_after_cancellation'
+        ),
+        pg_catalog.jsonb_build_object(
+          'operation', 'oxygen_funded_booking_after_cancellation',
+          'workflow_id', p_workflow_id,
+          'booking_reference', v_booking_ref
+        )
+      );
+    END IF;
+  END IF;
+END;
+$$;
+
+ALTER FUNCTION oxygen_private.record_funded_cancellation_reconciliation(uuid, boolean) OWNER TO postgres;
+REVOKE ALL ON FUNCTION oxygen_private.record_funded_cancellation_reconciliation(uuid, boolean)
+  FROM PUBLIC, anon, authenticated, service_role;
 
 CREATE OR REPLACE FUNCTION public.oxygen_booking_cancellation_background(
   p_operation text,
@@ -817,9 +1103,22 @@ DECLARE
   v_outcome text;
   v_error text;
   v_reconcile_required boolean := false;
+  v_funded boolean := false;
+  v_setup_complete boolean := false;
   v_filter_order_id uuid;
   v_claim_attempt integer := 0;
   v_poison_error text;
+  v_recorded boolean := false;
+  v_job_exhausted_reconcile boolean := false;
+  v_retired_cmd boolean := false;
+  v_reconcile_recorded boolean := false;
+  v_job_command_id uuid;
+  v_cmd_status text;
+  v_workflow_version integer;
+  v_booking_ref text;
+  v_observed_at timestamptz;
+  v_expires_at timestamptz;
+  v_now timestamptz;
 BEGIN
   IF (SELECT auth.uid()) IS NULL OR p_environment NOT IN ('staging', 'production')
      OR NOT EXISTS (
@@ -1069,35 +1368,114 @@ BEGIN
     v_outcome := p_payload->>'outcome';
     v_error := pg_catalog.left(NULLIF(pg_catalog.btrim(p_payload->>'error'), ''), 240);
     v_reconcile_required := coalesce((p_payload->>'reconciliationRequired')::boolean, false);
+    v_funded := coalesce((p_payload->>'funded')::boolean, false);
+    v_setup_complete := coalesce((p_payload->>'setupComplete')::boolean, false);
     IF v_workflow_id IS NULL OR v_outcome IS NULL OR v_outcome NOT IN ('completed', 'failed') THEN
       RAISE EXCEPTION 'Invalid booking cancellation status' USING ERRCODE = '22023';
     END IF;
 
-    UPDATE oxygen_private.booking_cancellation_jobs j
-       SET status = CASE
-             WHEN v_outcome = 'completed' THEN 'completed'
-             WHEN v_reconcile_required OR j.attempts >= 12 THEN 'exhausted'
-             ELSE 'pending'
-           END,
-           claim_key = NULL,
-           completed_at = CASE
-             WHEN v_outcome = 'completed' THEN COALESCE(j.completed_at, pg_catalog.now())
-             ELSE j.completed_at
-           END,
-           last_error = CASE WHEN v_outcome = 'completed' THEN NULL ELSE v_error END,
-           updated_at = pg_catalog.now()
+    -- Lock workflow before job to preserve oxygen_workflows -> jobs -> commands order.
+    SELECT w.id, w.stage, w.version, j.command_id, j.status AS job_status
+      INTO v_candidate
       FROM public.oxygen_workflows w
       JOIN oxygen_private.runtime_bindings b ON b.merchant_id = w.merchant_id
-     WHERE j.workflow_id = v_workflow_id
-       AND j.status = 'pending'
-       AND w.id = j.workflow_id
+      JOIN oxygen_private.booking_cancellation_jobs j ON j.workflow_id = w.id
+     WHERE w.id = v_workflow_id
+       AND (
+         j.status = 'pending'
+         OR (
+           v_outcome = 'failed'
+           AND v_reconcile_required
+           AND j.status = 'exhausted'
+           AND w.stage = 'reconciliation_required'
+         )
+       )
        AND b.worker_user_id = (SELECT auth.uid())
        AND b.partner_reference = p_partner
        AND b.environment = p_environment
        AND b.enabled
-       AND w.environment = p_environment;
+       AND w.environment = p_environment
+     FOR UPDATE OF w, j;
 
-    RETURN jsonb_build_object('recorded', FOUND);
+    IF NOT FOUND THEN
+      RETURN jsonb_build_object('recorded', false);
+    END IF;
+
+    v_job_command_id := v_candidate.command_id;
+
+    IF v_candidate.job_status = 'pending' THEN
+      UPDATE oxygen_private.booking_cancellation_jobs j
+         SET status = CASE
+               WHEN v_outcome = 'completed' THEN 'completed'
+               WHEN v_reconcile_required OR j.attempts >= 12 THEN 'exhausted'
+               ELSE 'pending'
+             END,
+             claim_key = NULL,
+             completed_at = CASE
+               WHEN v_outcome = 'completed' THEN COALESCE(j.completed_at, pg_catalog.now())
+               ELSE j.completed_at
+             END,
+             last_error = CASE WHEN v_outcome = 'completed' THEN NULL ELSE v_error END,
+             updated_at = pg_catalog.now()
+       WHERE j.workflow_id = v_workflow_id
+         AND j.status = 'pending';
+
+      v_recorded := FOUND;
+    ELSE
+      v_job_exhausted_reconcile := true;
+    END IF;
+
+    -- Retire any active cancel_booking command and persist late-funded
+    -- reconciliation atomically even if a concurrent stage trigger already
+    -- exhausted the retry job before `finish` arrived.
+    IF (v_recorded OR v_job_exhausted_reconcile) AND v_outcome = 'failed' AND v_reconcile_required THEN
+      IF v_job_command_id IS NOT NULL THEN
+        SELECT c.status
+          INTO v_cmd_status
+          FROM oxygen_private.commands c
+         WHERE c.id = v_job_command_id
+         FOR UPDATE;
+        IF v_cmd_status = 'executing' THEN
+          PERFORM oxygen_private.record_command(
+            v_job_command_id,
+            'indeterminate',
+            'reconciliation_required'
+          );
+          v_retired_cmd := true;
+        ELSIF v_cmd_status = 'queued' THEN
+          UPDATE oxygen_private.commands
+             SET status = 'failed',
+                 completed_at = pg_catalog.now()
+           WHERE id = v_job_command_id;
+          v_retired_cmd := true;
+        END IF;
+      END IF;
+
+      SELECT stage, version
+        INTO v_candidate
+        FROM public.oxygen_workflows
+       WHERE id = v_workflow_id;
+      IF v_candidate.stage IN ('booked', 'approval_required') THEN
+        UPDATE public.oxygen_workflows
+           SET stage = 'reconciliation_required',
+               version = v_candidate.version + 1,
+               updated_at = pg_catalog.now()
+         WHERE id = v_workflow_id;
+
+        INSERT INTO oxygen_private.history (workflow_id, command_id, stage, version)
+        VALUES (v_workflow_id, NULL, 'reconciliation_required', v_candidate.version + 1);
+      END IF;
+
+      IF v_funded THEN
+        PERFORM oxygen_private.record_funded_cancellation_reconciliation(
+          v_workflow_id,
+          v_setup_complete
+        );
+        v_reconcile_recorded := true;
+      END IF;
+    END IF;
+
+    RETURN jsonb_build_object('recorded', v_recorded OR v_retired_cmd OR v_reconcile_recorded);
   ELSIF p_operation = 'record_failure' THEN
     v_workflow_id := NULLIF(pg_catalog.btrim(p_payload->>'workflowId'), '')::uuid;
     v_error := pg_catalog.left(NULLIF(pg_catalog.btrim(p_payload->>'error'), ''), 240);
@@ -1121,6 +1499,88 @@ BEGIN
        AND w.environment = p_environment;
 
     RETURN jsonb_build_object('recorded', FOUND);
+  ELSIF p_operation = 'record_precheck' THEN
+    v_workflow_id := NULLIF(pg_catalog.btrim(p_payload->>'workflowId'), '')::uuid;
+    v_workflow_version := NULLIF(pg_catalog.btrim(p_payload->>'workflowVersion'), '')::integer;
+    v_booking_ref := NULLIF(pg_catalog.btrim(p_payload->>'bookingReference'), '');
+    IF v_workflow_id IS NULL OR v_workflow_version IS NULL OR v_booking_ref IS NULL THEN
+      RAISE EXCEPTION 'Invalid booking precheck payload' USING ERRCODE = '22023';
+    END IF;
+
+    BEGIN
+      v_observed_at := NULLIF(pg_catalog.btrim(p_payload->>'observedAt'), '')::timestamptz;
+    EXCEPTION WHEN invalid_datetime_format OR datetime_field_overflow THEN
+      RAISE EXCEPTION 'Invalid booking precheck payload' USING ERRCODE = '22023';
+    END;
+
+    SELECT w.*
+      INTO v_candidate
+      FROM public.oxygen_workflows w
+      JOIN public.orders o ON o.id = w.order_id
+      JOIN oxygen_private.runtime_bindings b ON b.merchant_id = w.merchant_id
+      JOIN oxygen_private.provider_states s ON s.workflow_id = w.id
+     WHERE w.id = v_workflow_id
+       AND w.version = v_workflow_version
+       AND b.worker_user_id = (SELECT auth.uid())
+       AND b.partner_reference = p_partner
+       AND b.environment = p_environment
+       AND b.enabled
+       AND w.environment = p_environment
+       AND w.stage IN ('booked', 'approval_required')
+       AND o.cancelled_at IS NULL
+       AND o.payment_method = 'oxygen'
+       AND COALESCE(NULLIF(pg_catalog.lower(pg_catalog.btrim(o.payment_status::text)), ''), 'unpaid') IN ('unpaid', 'pending')
+       AND NULLIF(pg_catalog.btrim(s.state->>'bookingReference'), '') = v_booking_ref
+       AND COALESCE(s.state->>'paymentComplete', '') <> 'true'
+       AND NOT EXISTS (
+         SELECT 1 FROM oxygen_private.commands c
+         WHERE c.workflow_id = w.id
+           AND c.status IN ('queued', 'executing', 'indeterminate')
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM oxygen_private.payment_recovery pr
+         WHERE pr.workflow_id = w.id
+       )
+       AND NOT EXISTS (
+         SELECT 1 FROM oxygen_private.general_activations ga
+         WHERE ga.workflow_id = w.id
+       )
+     FOR UPDATE OF w;
+
+    IF NOT FOUND THEN
+      RETURN jsonb_build_object('recorded', false);
+    END IF;
+
+    v_now := pg_catalog.clock_timestamp();
+    v_observed_at := LEAST(COALESCE(v_observed_at, v_now), v_now);
+    v_expires_at := v_observed_at + interval '30 seconds';
+    IF v_expires_at <= v_now THEN
+      RETURN jsonb_build_object('recorded', false, 'reason', 'expired');
+    END IF;
+
+    INSERT INTO oxygen_private.precheck_verifications (
+      workflow_id,
+      workflow_version,
+      booking_reference,
+      verified_at,
+      expires_at
+    ) VALUES (
+      v_workflow_id,
+      v_workflow_version,
+      v_booking_ref,
+      v_observed_at,
+      v_expires_at
+    )
+    ON CONFLICT (workflow_id) DO UPDATE
+      SET workflow_version = EXCLUDED.workflow_version,
+          booking_reference = EXCLUDED.booking_reference,
+          verified_at = EXCLUDED.verified_at,
+          expires_at = EXCLUDED.expires_at
+      WHERE oxygen_private.precheck_verifications.workflow_version IS DISTINCT FROM EXCLUDED.workflow_version
+         OR oxygen_private.precheck_verifications.booking_reference IS DISTINCT FROM EXCLUDED.booking_reference
+         OR EXCLUDED.verified_at >= oxygen_private.precheck_verifications.verified_at;
+
+    RETURN jsonb_build_object('recorded', true);
   ELSIF p_operation = 'flag_paid_booking' THEN
     v_workflow_id := NULLIF(pg_catalog.btrim(p_payload->>'workflowId'), '')::uuid;
     IF v_workflow_id IS NULL THEN
@@ -1143,23 +1603,10 @@ BEGIN
       RETURN jsonb_build_object('recorded', false);
     END IF;
 
-    UPDATE oxygen_private.provider_states s
-       SET state = s.state || pg_catalog.jsonb_build_object(
-         'paymentComplete', true,
-         'setupComplete', coalesce((p_payload->>'setupComplete')::boolean, false)
-       )
-     WHERE s.workflow_id = v_workflow_id;
-
-    IF v_candidate.stage IN ('booked', 'approval_required') THEN
-      UPDATE public.oxygen_workflows w
-         SET stage = 'reconciliation_required',
-             version = w.version + 1,
-             updated_at = pg_catalog.now()
-       WHERE w.id = v_workflow_id;
-
-      INSERT INTO oxygen_private.history (workflow_id, command_id, stage, version)
-      VALUES (v_workflow_id, NULL, 'reconciliation_required', v_candidate.version + 1);
-    END IF;
+    PERFORM oxygen_private.record_funded_cancellation_reconciliation(
+      v_workflow_id,
+      COALESCE((p_payload->>'setupComplete')::boolean, false)
+    );
 
     RETURN jsonb_build_object('recorded', true);
   END IF;
@@ -1233,6 +1680,22 @@ BEGIN
 
   IF NOT private.order_customer_cancellable(p_order_id) THEN
     RAISE EXCEPTION 'order_not_cancellable' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_order.payment_method = 'oxygen'
+     AND v_oxygen_workflow.id IS NOT NULL
+     AND v_oxygen_workflow.stage IN ('booked', 'approval_required') THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM oxygen_private.precheck_verifications pv
+      WHERE pv.workflow_id = v_oxygen_workflow.id
+        AND pv.workflow_version = v_oxygen_workflow.version
+        AND pv.expires_at >= pg_catalog.clock_timestamp()
+    ) THEN
+      RAISE EXCEPTION 'order_not_cancellable' USING ERRCODE = 'P0001';
+    END IF;
+    DELETE FROM oxygen_private.precheck_verifications
+    WHERE workflow_id = v_oxygen_workflow.id;
   END IF;
 
   PERFORM private.transition_verified_abandoned_captures_for_cancel(
@@ -1716,6 +2179,22 @@ BEGIN
 
   IF NOT private.order_customer_cancellable(p_order_id) THEN
     RAISE EXCEPTION 'order_not_cancellable' USING ERRCODE = 'P0001';
+  END IF;
+
+  IF v_order.payment_method = 'oxygen'
+     AND v_oxygen_workflow.id IS NOT NULL
+     AND v_oxygen_workflow.stage IN ('booked', 'approval_required') THEN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM oxygen_private.precheck_verifications pv
+      WHERE pv.workflow_id = v_oxygen_workflow.id
+        AND pv.workflow_version = v_oxygen_workflow.version
+        AND pv.expires_at >= pg_catalog.clock_timestamp()
+    ) THEN
+      RAISE EXCEPTION 'order_not_cancellable' USING ERRCODE = 'P0001';
+    END IF;
+    DELETE FROM oxygen_private.precheck_verifications
+    WHERE workflow_id = v_oxygen_workflow.id;
   END IF;
 
   PERFORM private.transition_verified_abandoned_captures_for_cancel(

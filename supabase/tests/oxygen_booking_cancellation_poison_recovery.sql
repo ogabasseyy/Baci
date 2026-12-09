@@ -157,6 +157,18 @@ INSERT INTO oxygen_private.provider_states (workflow_id, state) VALUES
   ('c2000000-0000-4000-8000-000000000303', '{"bookingReference":"c2000000-0000-4000-8000-000000000903","booking":{"loan_reference":"c2000000-0000-4000-8000-000000000903","product_amount":100000}}'::jsonb);
 
 SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'c2000000-0000-4000-8000-000000000001', true);
+SELECT public.oxygen_booking_cancellation_background(
+  'record_precheck', 'poison-partner', 'production',
+  '{"workflowId":"c2000000-0000-4000-8000-000000000301","workflowVersion":1,"bookingReference":"c2000000-0000-4000-8000-000000000901"}'::jsonb
+);
+SELECT public.oxygen_booking_cancellation_background(
+  'record_precheck', 'poison-partner', 'production',
+  '{"workflowId":"c2000000-0000-4000-8000-000000000302","workflowVersion":1,"bookingReference":"c2000000-0000-4000-8000-000000000902"}'::jsonb
+);
+RESET ROLE;
+
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub', 'c2000000-0000-4000-8000-000000000002', true);
 DO $$
 BEGIN

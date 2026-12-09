@@ -312,6 +312,8 @@ describe('runOxygenBookingCancellationBackground', () => {
         workflowId,
         outcome: 'failed',
         reconciliationRequired: true,
+        funded: true,
+        setupComplete: false,
         error: 'Paid booking requires reconciliation',
       },
     });
@@ -375,6 +377,8 @@ describe('runOxygenBookingCancellationBackground', () => {
         workflowId,
         outcome: 'failed',
         reconciliationRequired: true,
+        funded: true,
+        setupComplete: true,
         error: 'Paid booking requires reconciliation',
       },
     });

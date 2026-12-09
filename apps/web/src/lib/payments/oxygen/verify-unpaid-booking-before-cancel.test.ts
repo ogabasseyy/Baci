@@ -28,11 +28,16 @@ function makeRuntime({
   paymentComplete = false,
   bookingReference = BOOKING_REF as string | undefined,
   paymentResponse,
+  precheckResult = { data: { recorded: true }, error: null },
 }: {
   stage?: string;
   paymentComplete?: boolean;
   bookingReference?: string;
   paymentResponse?: unknown;
+  precheckResult?: {
+    data: { recorded?: unknown; reason?: unknown } | null;
+    error: { message: string } | null;
+  };
 } = {}) {
   const workerRpc = vi.fn(async (fn: string, args: Record<string, unknown>) => {
     if (fn === 'oxygen_runtime' && args.p_operation === 'worker_status') {
@@ -64,7 +69,7 @@ function makeRuntime({
         error: null,
       };
     }
-    return { data: { recorded: true }, error: null };
+    return precheckResult;
   });
 
   const providerCall = vi.fn(async () => paymentResponse);
@@ -114,6 +119,20 @@ describe('verifyUnpaidOxygenBookingBeforeCancel', () => {
     expect(setup.providerCall).toHaveBeenCalledExactlyOnceWith('payment', {
       loan_reference: BOOKING_REF,
     });
+    expect(setup.workerRpc).toHaveBeenCalledWith(
+      'oxygen_booking_cancellation_background',
+      {
+        p_operation: 'record_precheck',
+        p_partner: PARTNER_REF,
+        p_environment: 'production',
+        p_payload: {
+          workflowId: WORKFLOW_ID,
+          workflowVersion: 3,
+          bookingReference: BOOKING_REF,
+          observedAt: expect.any(String),
+        },
+      }
+    );
     expect(mockRunWithOxygenCallBudget).toHaveBeenCalledWith(
       expect.objectContaining({
         deadlineMs: expect.any(Number),
@@ -180,5 +199,88 @@ describe('verifyUnpaidOxygenBookingBeforeCancel', () => {
       code: 'order_not_cancellable',
     });
     expect(setup.providerCall).not.toHaveBeenCalled();
+  });
+
+  it('returns 409 conflict when record_precheck reports recorded=false without an RPC error', async () => {
+    const setup = makeRuntime({
+      stage: 'booked',
+      paymentResponse: {
+        split_payment: { completed: false },
+        repayment_setup: { completed: false },
+      },
+      precheckResult: { data: { recorded: false }, error: null },
+    });
+    mockConnectOxygenRuntime.mockReturnValue(setup.runtime);
+
+    const res = await verifyUnpaidOxygenBookingBeforeCancel(WORKFLOW_ID);
+
+    expect(res).toMatchObject({
+      allowed: false,
+      status: 409,
+      code: 'order_not_cancellable',
+    });
+  });
+
+  it('fails closed with 503 when the record_precheck RPC returns an error', async () => {
+    const setup = makeRuntime({
+      stage: 'booked',
+      paymentResponse: {
+        split_payment: { completed: false },
+        repayment_setup: { completed: false },
+      },
+      precheckResult: { data: null, error: { message: 'db timeout' } },
+    });
+    mockConnectOxygenRuntime.mockReturnValue(setup.runtime);
+
+    const res = await verifyUnpaidOxygenBookingBeforeCancel(WORKFLOW_ID);
+
+    expect(res).toMatchObject({
+      allowed: false,
+      status: 503,
+      code: 'oxygen_payment_check_failed',
+    });
+  });
+
+  it('fails closed with 503 when record_precheck returns an ambiguous non-boolean response', async () => {
+    const setup = makeRuntime({
+      stage: 'booked',
+      paymentResponse: {
+        split_payment: { completed: false },
+        repayment_setup: { completed: false },
+      },
+      precheckResult: { data: {}, error: null },
+    });
+    mockConnectOxygenRuntime.mockReturnValue(setup.runtime);
+
+    const res = await verifyUnpaidOxygenBookingBeforeCancel(WORKFLOW_ID);
+
+    expect(res).toMatchObject({
+      allowed: false,
+      status: 503,
+      code: 'oxygen_payment_check_failed',
+    });
+  });
+
+  it('fails closed with 503 when record_precheck rejects an already-expired observation', async () => {
+    const setup = makeRuntime({
+      stage: 'booked',
+      paymentResponse: {
+        split_payment: { completed: false },
+        repayment_setup: { completed: false },
+      },
+      precheckResult: {
+        data: { recorded: false, reason: 'expired' },
+        error: null,
+      },
+    });
+    mockConnectOxygenRuntime.mockReturnValue(setup.runtime);
+
+    const res = await verifyUnpaidOxygenBookingBeforeCancel(WORKFLOW_ID);
+
+    expect(res).toMatchObject({
+      allowed: false,
+      status: 503,
+      code: 'oxygen_payment_check_failed',
+    });
   });
 });

@@ -60,7 +60,12 @@ const params = Promise.resolve({ id: ORDER_ID });
 
 function orderRow(
   paymentMethod: string | null,
-  extras?: { payment_status?: string; amount_paid?: number },
+  extras?: {
+    payment_status?: string;
+    amount_paid?: number;
+    shipping_status?: string;
+    cancelled_at?: string | null;
+  },
   workflow?: { id: string; stage: string } | null
 ) {
   return {
@@ -84,7 +89,12 @@ function orderRow(
 
 function authOk(
   paymentMethod: string | null = 'card',
-  extras?: { payment_status?: string; amount_paid?: number },
+  extras?: {
+    payment_status?: string;
+    amount_paid?: number;
+    shipping_status?: string;
+    cancelled_at?: string | null;
+  },
   workflow?: { id: string; stage: string } | null
 ) {
   mockAuthenticateApiRequest.mockResolvedValue({
@@ -487,5 +497,25 @@ describe('POST /api/storefront/account/orders/[id]/cancel', () => {
       expect.anything(),
       ORDER_ID
     );
+  });
+
+  it('skips Oxygen pre-cancel verification on idempotent retry of an already-cancelled Oxygen order', async () => {
+    authOk('oxygen', {
+      payment_status: 'unpaid',
+      amount_paid: 0,
+      shipping_status: 'cancelled',
+      cancelled_at: '2026-12-08T12:00:00Z',
+    });
+    mockRpc.mockResolvedValueOnce({ data: false, error: null });
+
+    const res = await POST(makeRequest({}), { params });
+
+    expect(res.status).toBe(200);
+    await expect(res.json()).resolves.toEqual({
+      success: true,
+      cancelled: false,
+    });
+    expect(mockVerifyUnpaidOxygenBookingBeforeCancel).not.toHaveBeenCalled();
+    expect(mockCancelOxygenBooking).not.toHaveBeenCalled();
   });
 });

@@ -89,7 +89,9 @@ export async function POST(
   // cancellation into the generic RPC and 500.
   const { data: orderRow, error: orderLookupError } = await auth.supabase
     .from('orders')
-    .select('payment_method, merchant_id, order_items(product_id, variant_id)')
+    .select(
+      'payment_method, merchant_id, shipping_status, cancelled_at, order_items(product_id, variant_id)'
+    )
     .eq('id', id)
     .maybeSingle();
   if (orderLookupError) {
@@ -109,8 +111,14 @@ export async function POST(
   const preCancelOrder = orderRow as {
     payment_method?: string;
     merchant_id?: string | null;
+    shipping_status?: string | null;
+    cancelled_at?: string | null;
     order_items?: unknown;
   } | null;
+  const alreadyCancelled =
+    preCancelOrder?.cancelled_at != null ||
+    preCancelOrder?.shipping_status === 'cancelled' ||
+    preCancelOrder?.shipping_status === 'canceled';
   // Snapshot the merchant + items BEFORE the RPC commits: if the
   // post-cancellation reread below fails, this snapshot still identifies the
   // caches to evict (neither value can change across the cancel RPC).
@@ -127,7 +135,7 @@ export async function POST(
       ? 'cancel_uba_redvault_order_as_customer'
       : 'cancel_order_as_customer';
 
-  if (preCancelOrder?.payment_method === 'oxygen') {
+  if (preCancelOrder?.payment_method === 'oxygen' && !alreadyCancelled) {
     const { data: workflowRow, error: workflowLookupError } =
       await auth.supabase
         .from('oxygen_workflows')

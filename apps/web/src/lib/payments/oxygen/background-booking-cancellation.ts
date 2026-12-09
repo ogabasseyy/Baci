@@ -202,6 +202,9 @@ async function releaseBooking(
             workflowId,
             outcome: 'failed',
             reconciliationRequired,
+            ...(fundedBooking
+              ? { funded: true, setupComplete: failure.setupCompleted }
+              : {}),
             error: failure instanceof Error ? failure.message : String(failure),
           },
           cleanupDeadlineMs

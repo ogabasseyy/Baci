@@ -151,6 +151,14 @@ VALUES ('c1000000-0000-4000-8000-000000000309','c1000000-0000-4000-8000-00000000
 INSERT INTO oxygen_private.provider_states(workflow_id, state)
 VALUES ('c1000000-0000-4000-8000-000000000309','{"bookingReference":"c1000000-0000-4000-8000-000000000909","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000909","product_amount":100000}}'::jsonb);
 
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+SELECT public.oxygen_booking_cancellation_background(
+  'record_precheck', 'uc-partner', 'production',
+  '{"workflowId":"c1000000-0000-4000-8000-000000000309","workflowVersion":1,"bookingReference":"c1000000-0000-4000-8000-000000000909"}'::jsonb
+);
+RESET ROLE;
+
 DO $$
 BEGIN
   BEGIN
@@ -298,7 +306,13 @@ BEGIN
   END IF;
 END $$;
 RESET ROLE;
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+SELECT public.oxygen_booking_cancellation_background(
+  'record_precheck', 'uc-partner', 'production',
+  '{"workflowId":"c1000000-0000-4000-8000-000000000308","workflowVersion":1,"bookingReference":"c1000000-0000-4000-8000-000000000908"}'::jsonb
+);
+RESET ROLE;
 SET LOCAL ROLE anon;
 SELECT set_config('request.jwt.claim.sub','',true);
 
@@ -474,6 +488,14 @@ INSERT INTO oxygen_private.provider_states(workflow_id, state)
 VALUES ('c1000000-0000-4000-8000-000000000310','{"bookingReference":"c1000000-0000-4000-8000-000000000910","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000910","product_amount":100000}}'::jsonb);
 
 SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+SELECT public.oxygen_booking_cancellation_background(
+  'record_precheck', 'uc-partner', 'production',
+  '{"workflowId":"c1000000-0000-4000-8000-000000000310","workflowVersion":1,"bookingReference":"c1000000-0000-4000-8000-000000000910"}'::jsonb
+);
+RESET ROLE;
+
+SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
 
 DO $$
@@ -634,6 +656,18 @@ INSERT INTO oxygen_private.provider_states(workflow_id, state)
 VALUES
   ('c1000000-0000-4000-8000-000000000313','{"bookingReference":"c1000000-0000-4000-8000-000000000913","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000913","product_amount":100000}}'::jsonb),
   ('c1000000-0000-4000-8000-000000000314','{"bookingReference":"c1000000-0000-4000-8000-000000000914","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000914","product_amount":100000}}'::jsonb);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+SELECT public.oxygen_booking_cancellation_background(
+  'record_precheck', 'uc-partner', 'production',
+  '{"workflowId":"c1000000-0000-4000-8000-000000000313","workflowVersion":1,"bookingReference":"c1000000-0000-4000-8000-000000000913"}'::jsonb
+);
+SELECT public.oxygen_booking_cancellation_background(
+  'record_precheck', 'uc-partner', 'production',
+  '{"workflowId":"c1000000-0000-4000-8000-000000000314","workflowVersion":1,"bookingReference":"c1000000-0000-4000-8000-000000000914"}'::jsonb
+);
+RESET ROLE;
 
 SET LOCAL ROLE authenticated;
 SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000002',true);
@@ -815,6 +849,18 @@ INSERT INTO oxygen_private.provider_states(workflow_id, state)
 VALUES
   ('c1000000-0000-4000-8000-000000000316','{"bookingReference":"c1000000-0000-4000-8000-000000000916","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000916","product_amount":100000}}'::jsonb),
   ('c1000000-0000-4000-8000-000000000317','{"bookingReference":"c1000000-0000-4000-8000-000000000917","booking":{"loan_reference":"c1000000-0000-4000-8000-000000000917","product_amount":100000}}'::jsonb);
+
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001',true);
+SELECT public.oxygen_booking_cancellation_background(
+  'record_precheck', 'uc-partner', 'production',
+  '{"workflowId":"c1000000-0000-4000-8000-000000000316","workflowVersion":1,"bookingReference":"c1000000-0000-4000-8000-000000000916"}'::jsonb
+);
+SELECT public.oxygen_booking_cancellation_background(
+  'record_precheck', 'uc-partner', 'production',
+  '{"workflowId":"c1000000-0000-4000-8000-000000000317","workflowVersion":1,"bookingReference":"c1000000-0000-4000-8000-000000000917"}'::jsonb
+);
+RESET ROLE;
 
 SET LOCAL ROLE anon;
 DO $$

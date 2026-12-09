@@ -105,65 +105,97 @@ type CustomerDeletionPage =
   | { ids: string[]; tail: string | null; reachedEnd: boolean }
   | 'error';
 
-async function readSoftDeletedCustomers(
+type ReadDeletionRows = (
+  cursor: string | null,
+  limit: number,
+  signal: AbortSignal | undefined
+) => PromiseLike<{ data: unknown[] | null; error: unknown }>;
+
+function readSoftDeletedCustomers(
   params: PrivacyRefreshParams,
   cursor: string | null
 ): Promise<CustomerDeletionPage> {
-  let query = params.client
-    .from('customers')
-    .select('id, deleted_at', { count: 'exact' })
-    .eq('merchant_id', params.merchantId)
-    .not('deleted_at', 'is', null)
-    .order('deleted_at', { ascending: true })
-    .order('id', { ascending: true });
-  const parsed = parseFinalizedEventCursor(cursor);
-  if (parsed) {
-    query = query.or(
-      `deleted_at.gt.${parsed.updatedAt},and(deleted_at.eq.${parsed.updatedAt},id.gt.${parsed.id})`
-    );
-  }
-  const { data: rows, error, count } = await query.limit(CHUNK_SIZE);
-  if (error || !rows) return 'error';
-  return parseDeletionPage(rows, count, 'id');
+  return readDeletionPage(params, cursor, 'id', (after, limit, signal) => {
+    let query = params.client
+      .from('customers')
+      .select('id, deleted_at')
+      .eq('merchant_id', params.merchantId)
+      .not('deleted_at', 'is', null)
+      .order('deleted_at', { ascending: true })
+      .order('id', { ascending: true });
+    const parsed = parseFinalizedEventCursor(after);
+    if (parsed) {
+      query = query.or(
+        `deleted_at.gt.${parsed.updatedAt},and(deleted_at.eq.${parsed.updatedAt},id.gt.${parsed.id})`
+      );
+    }
+    return (signal ? query.abortSignal(signal) : query).limit(limit);
+  });
 }
 
-async function readHardDeletedCustomerTombstones(
+function readHardDeletedCustomerTombstones(
   params: PrivacyRefreshParams,
   cursor: string | null
 ): Promise<CustomerDeletionPage> {
   const untyped = params.client as unknown as UntypedTableClient;
-  let query = untyped
-    .from('quiz_deleted_customer_tombstones')
-    .select('customer_id, deleted_at', { count: 'exact' })
-    .eq('merchant_id', params.merchantId)
-    .order('deleted_at', { ascending: true })
-    .order('customer_id', { ascending: true });
-  const parsed = parseFinalizedEventCursor(cursor);
-  if (parsed) {
-    query = query.or(
-      `deleted_at.gt.${parsed.updatedAt},and(deleted_at.eq.${parsed.updatedAt},customer_id.gt.${parsed.id})`
-    );
+  return readDeletionPage(
+    params,
+    cursor,
+    'customer_id',
+    (after, limit, signal) => {
+      let query = untyped
+        .from('quiz_deleted_customer_tombstones')
+        .select('customer_id, deleted_at')
+        .eq('merchant_id', params.merchantId)
+        .order('deleted_at', { ascending: true })
+        .order('customer_id', { ascending: true });
+      const parsed = parseFinalizedEventCursor(after);
+      if (parsed) {
+        query = query.or(
+          `deleted_at.gt.${parsed.updatedAt},and(deleted_at.eq.${parsed.updatedAt},customer_id.gt.${parsed.id})`
+        );
+      }
+      return (signal ? query.abortSignal(signal) : query).limit(limit);
+    }
+  );
+}
+
+async function readDeletionPage(
+  params: PrivacyRefreshParams,
+  cursor: string | null,
+  idColumn: 'id' | 'customer_id',
+  read: ReadDeletionRows
+): Promise<CustomerDeletionPage> {
+  const budget = params.remainingBudgetMs();
+  if (budget <= 0) return 'error';
+  const signal = Number.isFinite(budget)
+    ? AbortSignal.timeout(Math.max(1, Math.ceil(budget)))
+    : undefined;
+  try {
+    const result = await read(cursor, CHUNK_SIZE + 1, signal);
+    if (result.error || !Array.isArray(result.data) || signal?.aborted)
+      return 'error';
+    const page = parseDeletionPage(result.data.slice(0, CHUNK_SIZE), idColumn);
+    if (page === 'error' || (page.tail === cursor && page.tail !== null))
+      return 'error';
+    if (!page.tail || result.data.length > CHUNK_SIZE) return page;
+
+    // A server-side row cap can make a short response look complete.
+    // Confirm EOF with a bounded keyset read rather than counting the whole tail.
+    if (params.remainingBudgetMs() <= 0) return 'error';
+    const next = await read(page.tail, 1, signal);
+    if (next.error || !Array.isArray(next.data) || signal?.aborted)
+      return 'error';
+    return { ...page, reachedEnd: next.data.length === 0 };
+  } catch {
+    return 'error';
   }
-  const { data: rows, error, count } = await query.limit(CHUNK_SIZE);
-  if (error || !rows) return 'error';
-  return parseDeletionPage(rows, count, 'customer_id');
 }
 
 function parseDeletionPage(
   rows: unknown[],
-  count: number | null | undefined,
   idColumn: 'id' | 'customer_id'
 ): CustomerDeletionPage {
-  // The API can return fewer rows than requested. Check the exact count so a
-  // truncated response cannot skip deletions or clear a resume cursor.
-  if (
-    typeof count !== 'number' ||
-    !Number.isSafeInteger(count) ||
-    count < rows.length ||
-    (count > 0 && rows.length === 0)
-  )
-    return 'error';
-
   const ids: string[] = [];
   let tail: string | null = null;
   for (const raw of rows) {
@@ -181,7 +213,7 @@ function parseDeletionPage(
     ids.push(id);
     tail = `${timestamp}|${id}`;
   }
-  return { ids, tail, reachedEnd: count === ids.length };
+  return { ids, tail, reachedEnd: ids.length === 0 };
 }
 
 async function scanCustomerDeletions(

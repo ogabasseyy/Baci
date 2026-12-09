@@ -8,9 +8,14 @@ describe('refreshMaterializedEventPrivacy', () => {
     resetPublishedEdgeEventsState();
   });
 
-  it('pushes suppressions immediately and resumes merchant-wide deleted-customer scans across sweeps', async () => {
+  it.each([
+    500, 1_000,
+  ])('resumes deletion scans with an API row cap of %i', async (rowCap) => {
     let savedCursor: string | null = null;
     const pushedBodies: unknown[] = [];
+    const querySizes: number[] = [];
+    let budget = 2_000;
+    let exhaustAfterFirstPage = true;
 
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
       const urlStr = String(url);
@@ -25,7 +30,11 @@ describe('refreshMaterializedEventPrivacy', () => {
         return new Response('{"ok":true}', { status: 200 });
       }
       if (urlStr.includes('/privacy-state') && init?.method === 'POST') {
-        pushedBodies.push(JSON.parse(String(init.body)));
+        const body = JSON.parse(String(init.body));
+        pushedBodies.push(body);
+        if (exhaustAfterFirstPage && body.deletedCustomerIds.length === 500) {
+          budget = 0;
+        }
         return new Response('{"applied":true}', { status: 200 });
       }
       return new Response('not found', { status: 404 });
@@ -56,6 +65,7 @@ describe('refreshMaterializedEventPrivacy', () => {
           let cursorId: string | null = null;
           const chain = {
             select: () => chain,
+            abortSignal: () => chain,
             eq: () => chain,
             not: () => chain,
             order: () => chain,
@@ -71,6 +81,7 @@ describe('refreshMaterializedEventPrivacy', () => {
               return chain;
             },
             limit: async (n: number) => {
+              querySizes.push(n);
               const sorted = [...deletedCustomers].sort((a, b) =>
                 a.deleted_at === b.deleted_at
                   ? a.id.localeCompare(b.id)
@@ -84,9 +95,8 @@ describe('refreshMaterializedEventPrivacy', () => {
                   (c.deleted_at === cursorTs && c.id > cursorId)
               );
               return {
-                data: filtered.slice(0, n),
+                data: filtered.slice(0, Math.min(n, rowCap)),
                 error: null,
-                count: filtered.length,
               };
             },
           };
@@ -95,9 +105,10 @@ describe('refreshMaterializedEventPrivacy', () => {
         if (table === 'quiz_deleted_customer_tombstones') {
           const chain = {
             select: () => chain,
+            abortSignal: () => chain,
             eq: () => chain,
             order: () => chain,
-            limit: async () => ({ data: [], error: null, count: 0 }),
+            limit: async () => ({ data: [], error: null }),
           };
           return chain;
         }
@@ -106,7 +117,6 @@ describe('refreshMaterializedEventPrivacy', () => {
     } as unknown as QuizFinalizationClient;
 
     // First sweep: allow suppressions + page 0 (500 deleted customers), then exhaust budget before page 1
-    let budgetCalls = 0;
     const firstOk = await refreshMaterializedEventPrivacy({
       client,
       eventId: '11111111-1111-4111-8111-111111111111',
@@ -117,13 +127,11 @@ describe('refreshMaterializedEventPrivacy', () => {
       workerUrl: 'https://edge.test',
       coordinatorSecret: 'secret',
       fetchImpl: fetchMock,
-      remainingBudgetMs: () => {
-        budgetCalls += 1;
-        return budgetCalls <= 7 ? 2_000 : -10;
-      },
+      remainingBudgetMs: () => budget,
     });
 
     expect(firstOk).toBe(false);
+    expect(querySizes).toEqual(rowCap === 500 ? [501, 1] : [501]);
     expect(savedCursor).toBe(`${deletedCustomers[499]?.deleted_at}|cust-0499`);
     // Must NOT publish commit marker while deleted-customer scan is incomplete
     expect(
@@ -147,6 +155,7 @@ describe('refreshMaterializedEventPrivacy', () => {
 
     // Second sweep resumes by (deleted_at, id), finds cust-0500, cust-0501, and newly deleted lower-ID cust-0000-new
     resetPublishedEdgeEventsState();
+    exhaustAfterFirstPage = false;
     const secondOk = await refreshMaterializedEventPrivacy({
       client,
       eventId: '11111111-1111-4111-8111-111111111111',
@@ -191,16 +200,24 @@ describe('refreshMaterializedEventPrivacy', () => {
     ];
     const client = {
       from(table: string) {
+        let isProbe = false;
         const chain = {
           select: () => chain,
+          abortSignal: () => chain,
           eq: () => chain,
           not: () => chain,
           order: () => chain,
+          or: () => {
+            isProbe = true;
+            return chain;
+          },
           range: async () => ({ data: [], error: null }),
           limit: async () => ({
-            data: table === 'customers' ? softDeleted : hardDeleted,
-            count:
-              table === 'customers' ? softDeleted.length : hardDeleted.length,
+            data: isProbe
+              ? []
+              : table === 'customers'
+                ? softDeleted
+                : hardDeleted,
             error: null,
           }),
         };
@@ -245,42 +262,36 @@ describe('refreshMaterializedEventPrivacy', () => {
   });
 
   it.each([
-    { case: 'malformed deletion row', count: 1, deletedAt: 'invalid' },
-    {
-      case: 'truncated deletion rows',
-      count: 2,
-      deletedAt: '2026-12-01T09:10:00Z',
-    },
-    { case: 'expired root read', count: 1, deletedAt: '2026-12-01T09:10:00Z' },
-  ])('keeps publication pending on $case', async ({
-    case: scenario,
-    count,
-    deletedAt,
-  }) => {
-    const fetchMock = vi.fn<typeof fetch>(async () =>
-      Response.json({ cursor: null })
-    );
+    'malformed deletion row',
+    'truncated rows with failed lookahead',
+    'expired root read',
+  ])('keeps publication pending on %s', async (scenario) => {
+    const fetchMock = vi.fn<typeof fetch>();
     let budget = 2_000;
-    let exhaustedPage = false;
     const client = {
       from: () => {
         const chain = {
           select: () => chain,
+          abortSignal: () => chain,
           eq: () => chain,
           not: () => chain,
           order: () => chain,
-          or: () => {
-            exhaustedPage = true;
-            return chain;
-          },
+          or: () => chain,
           range: async () => ({ data: [], error: null }),
-          limit: () => {
+          limit: (limit: number) => {
             if (scenario === 'expired root read') budget = 0;
+            const timestamp =
+              scenario === 'malformed deletion row'
+                ? 'invalid'
+                : '2026-12-01T09:10:00Z';
+            if (limit === 1) {
+              return Promise.resolve({
+                data: null,
+                error: new Error('lookahead failed'),
+              });
+            }
             return Promise.resolve({
-              data: exhaustedPage
-                ? []
-                : [{ id: 'deleted', deleted_at: deletedAt }],
-              count: exhaustedPage ? 1 : count,
+              data: [{ id: 'deleted', deleted_at: timestamp }],
               error: null,
             });
           },
@@ -300,14 +311,7 @@ describe('refreshMaterializedEventPrivacy', () => {
         remainingBudgetMs: () => budget,
       })
     ).resolves.toBe(false);
-    expect(
-      fetchMock.mock.calls.some(([, init]) =>
-        String(init?.body).includes('publishedStatus')
-      )
-    ).toBe(false);
-    expect(
-      fetchMock.mock.calls.some(([, init]) => init?.method === 'GET')
-    ).toBe(scenario === 'truncated deletion rows');
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('returns false when deleting-customer privacy push fails so the caller retries before advancing', async () => {
@@ -336,15 +340,21 @@ describe('refreshMaterializedEventPrivacy', () => {
         }
         const chain = {
           select: () => chain,
+          abortSignal: () => chain,
           eq: () => chain,
           not: () => chain,
           or: () => chain,
           order: () => chain,
-          limit: async () => ({
-            data: [
-              { id: 'cust-del-1', deleted_at: '2026-12-01T09:10:00.000Z' },
-            ],
-            count: 1,
+          limit: async (limit: number) => ({
+            data:
+              limit === 1
+                ? []
+                : [
+                    {
+                      id: 'cust-del-1',
+                      deleted_at: '2026-12-01T09:10:00.000Z',
+                    },
+                  ],
             error: null,
           }),
         };

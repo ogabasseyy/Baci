@@ -68,9 +68,18 @@ describe('Santa 2026 email campaigns', () => {
       expect(result.html).toContain('&rarr;');
     }
 
-    const warmup = generateSanta2026VipWarmupEmail({ customerName: 'Ada' });
-    expect(warmup.html).toContain('Flagship Phones');
-    expect(warmup.html).toContain('Work Laptops');
+    const warmup = generateSanta2026VipWarmupEmail({
+      customerName: 'Ada',
+      storeUrl: 'https://ogabassey.com/',
+    });
+    expect(warmup.subject).toContain('Black Friday');
+    expect(warmup.html).toContain('Black Friday deals came and went');
+    expect(warmup.html).toContain("Santa's SuperQuiz");
+    expect(warmup.html).toContain('Free to enter');
+    expect(warmup.html).toContain('no purchase');
+    expect(warmup.html).toContain('href="https://ogabassey.com/quiz"');
+    expect(warmup.html).not.toContain('//quiz');
+    expect(warmup.html).toContain('Real Tech Prizes');
     expect(warmup.html).toContain('AI Deal Maker');
     expect(warmup.html).toContain('30% Cheer Plan');
     expect(warmup.html).toContain('dm-glyph-bnpl');

@@ -63,6 +63,41 @@ const SANTA_WORKSHOP_STICKERS: SantaStickerCard[] = [
   },
 ];
 
+const POST_BLACK_FRIDAY_STICKERS: SantaStickerCard[] = [
+  {
+    stampCode: 'STAMP 01',
+    title: "Santa's SuperQuiz",
+    description: 'Free timed rounds (18+)',
+    icon: 'sparkle',
+    bgColor: '#FEF9C3',
+    codeColor: '#9A3412',
+  },
+  {
+    stampCode: 'STAMP 02',
+    title: 'Real Tech Prizes',
+    description: 'Top leaderboard winners',
+    icon: 'phone',
+    bgColor: '#FFF1F2',
+    codeColor: '#D62027',
+  },
+  {
+    stampCode: 'STAMP 03',
+    title: 'AI Deal Maker',
+    description: 'Name your wish Dec 22–31',
+    icon: 'laptop',
+    bgColor: '#ECFDF5',
+    codeColor: '#045736',
+  },
+  {
+    stampCode: 'STAMP 04',
+    title: '30% Cheer Plan',
+    description: 'Spread balance monthly',
+    icon: 'bnpl',
+    bgColor: '#E0F2FE',
+    codeColor: '#0369A1',
+  },
+];
+
 const UPGRADE_TRUST_STICKERS: SantaStickerCard[] = [
   {
     stampCode: 'STAMP 01',
@@ -98,62 +133,63 @@ export function generateSanta2026VipWarmupEmail(
 ): SantaCampaignEmail {
   const name = resolveGreetingName(input.customerName, input.useMergeFields);
   const brand = resolveBrandConfig(input);
+  const quizUrl = `${brand.storeUrl.replace(/\/+$/, '')}/quiz`;
   const previewText =
-    'VIP early access to Ogabassey Santa Workshop before Dec 22.';
+    "We heard your feedback on the limited Black Friday deals — play Santa's SuperQuiz free, plus Santa's AI Workshop opens Dec 22.";
 
   return buildCampaignOutput(
     {
       id: 'santa-2026-vip-warmup',
       scheduleWindow: 'Dec 10–12, 2026',
       targetSegment: '2026 buyers and recently active subscribers (warm-up)',
-      subject: `${name}, Santa is loading the sleigh — VIP early wishlist access`,
+      subject: `${name}, we heard you on Black Friday — so we packed something bigger`,
       alternateSubject:
-        'Early access before Dec 22: tell Santa your 2026 gadget wish',
+        "Black Friday moved too fast — Santa's SuperQuiz + Workshop are next",
       previewText,
     },
     {
       ...input,
       copyrightYear: input.copyrightYear ?? 2026,
-      headerBadge: 'VIP PASS • 2026',
-      title: 'Santa 2026 VIP Early Wishlist',
+      headerBadge: 'DECEMBER DROP • 2026',
+      title: "Post-Black Friday — Santa's SuperQuiz & Workshop",
       previewText,
-      eyebrow: '★ NICE LIST EARLY ACCESS • DEC 22–31',
+      eyebrow: '★ POST-BLACK FRIDAY DROP • DEC 2026',
       eyebrowTone: 'rose',
-      headline: `Hi ${name}, Santa's Workshop is warming up early for you`,
+      headline: `Hi ${name}, Black Friday moved fast — so we built something bigger`,
       subtitle:
-        'Tell Santa your dream gadget and budget — our AI workshop checks live inventory and drops custom prices straight into your cart.',
+        "Black Friday deals came and went by very fast, and we heard your feedback on the limited deals — so we've put together something much bigger for December.",
       bodyParagraphs: [
-        `Because you shopped or stayed active with ${brand.brandName} in 2026, you are first on the Nice List this December.`,
-        'Drop your wishlist early so you do not miss limited holiday stock when doors open on Dec 22.',
+        `First up: Santa's SuperQuiz on ${brand.brandName} web & app — live timed rounds to win real tech prizes. Free to enter, no purchase or loyalty points needed (18+).`,
+        "Then Dec 22–31, Santa's AI Workshop opens: tell Santa the phone or laptop you want, negotiate your price live, and pay cash or use our 30% Cheer Plan.",
       ],
       stampTicket: {
-        badgeLabel: 'YOUR WORKSHOP STAMP',
-        codeLabel: 'OG / VIP-2026',
+        badgeLabel: 'YOUR DECEMBER LINEUP',
+        codeLabel: 'OG / DEC-2026',
         rows: [
           { label: 'Nice List Member', value: name },
           {
-            label: 'Workshop Dates',
-            value: 'Dec 22 – Dec 31, 2026',
-            valueColor: '#D62027',
+            label: "Santa's SuperQuiz",
+            value: 'Free entry • No purchase needed (18+)',
+            valueColor: '#045736',
           },
           {
-            label: 'Quick Split Plan',
-            value: '30% Christmas Cheer Downpayment',
-            valueColor: '#045736',
+            label: "Santa's AI Workshop",
+            value: 'Dec 22 – Dec 31 • 30% Cheer Plan',
+            valueColor: '#D62027',
           },
         ],
       },
-      stickerGridTitle: 'COLLECT YOUR SANTA PERKS',
-      stickerCards: SANTA_WORKSHOP_STICKERS,
+      stickerGridTitle: 'WHAT WE PACKED FOR DECEMBER',
+      stickerCards: POST_BLACK_FRIDAY_STICKERS,
       highlights: [
-        'Verified iPhones, Samsung flagships, MacBooks, PS5s, and AirPods',
-        'Instant deal negotiation inside Santa Workshop on our site',
-        'Flexible 30% downpayment Christmas Cheer plans on select gear',
+        "Santa's SuperQuiz: free timed rounds on web & app — no purchase needed (18+)",
+        "Santa's AI Workshop (Dec 22–31): negotiate deals on verified iPhones, Samsungs & MacBooks",
+        'Flexible 30% downpayment Christmas Cheer Plan on select gadgets',
       ],
-      ctaLabel: 'Preview Santa Workshop',
-      ctaUrl: brand.santaUrl,
+      ctaLabel: "Check Out Santa's SuperQuiz",
+      ctaUrl: quizUrl,
       secondaryNote:
-        'Tip: Tell Santa the exact gadget and your realistic December budget for the fastest approval.',
+        'Free to enter (18+, no purchase needed). Sign in on ogabassey.com/quiz or the app before the next round opens.',
     }
   );
 }

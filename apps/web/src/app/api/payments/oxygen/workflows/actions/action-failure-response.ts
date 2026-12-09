@@ -1,5 +1,7 @@
+import { oxygenProviderRejectionCode } from '@baci/shared/oxygen';
 import { NextResponse } from 'next/server';
 import { logOxygenActionFailure } from '@/lib/payments/oxygen/action-error-logging';
+import { OxygenActionExecutionError } from '@/lib/payments/oxygen/action-execution-error';
 import { OxygenActionPreflightError } from '@/lib/payments/oxygen/action-preflight-error';
 import {
   OxygenActiveLoanPreflightError,
@@ -8,6 +10,7 @@ import {
   oxygenStatementRequiredCode,
   oxygenStatementRequiredMessage,
 } from '@/lib/payments/oxygen/booking-rejection';
+import { sanitizeOxygenCustomerExplanation } from '@/lib/payments/oxygen/customer-explanation';
 import {
   OxygenExistingBvnPreflightError,
   oxygenExistingBvnCode,
@@ -129,6 +132,33 @@ export function mapOxygenActionFailureResponse({
   ) {
     return NextResponse.json(
       { error: oxygenActiveLoanMessage, code: oxygenActiveLoanCode },
+      { status: 409, headers }
+    );
+  }
+
+  const rejectedProviderMessage =
+    failure instanceof OxygenActionExecutionError &&
+    failure.metadata.errorKind === 'provider_rejected' &&
+    failure.metadata.httpStatus !== undefined &&
+    failure.metadata.httpStatus >= 400 &&
+    failure.metadata.httpStatus < 500
+      ? sanitizeOxygenCustomerExplanation(failure.metadata.providerMessage)
+      : failure instanceof OxygenProviderFailure &&
+          failure.outcome === 'rejected' &&
+          failure.diagnostic?.httpStatus !== null &&
+          failure.diagnostic?.httpStatus !== undefined &&
+          failure.diagnostic.httpStatus >= 400 &&
+          failure.diagnostic.httpStatus < 500
+        ? sanitizeOxygenCustomerExplanation(failure.diagnostic.providerMessage)
+        : undefined;
+
+  if (rejectedProviderMessage) {
+    return NextResponse.json(
+      {
+        error: rejectedProviderMessage,
+        providerMessage: rejectedProviderMessage,
+        code: oxygenProviderRejectionCode,
+      },
       { status: 409, headers }
     );
   }

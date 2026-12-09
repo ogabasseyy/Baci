@@ -152,3 +152,56 @@ it('shows terminal existing-BVN error state from GET selfieBlock without auto-fi
   // Only the workflow start POST + GET should have run — never selfie_link.
   expect(mocks.fetch).toHaveBeenCalledTimes(2);
 });
+
+it('surfaces validated 4xx OXYGEN_PROVIDER_REJECTION explanations without exposing internal errors', async () => {
+  const id = '60000000-0000-4000-8000-000000000001';
+  mocks.fetch.mockImplementation(async (url: string, init?: RequestInit) => {
+    if (url.endsWith('/actions') && init?.method === 'POST') {
+      return Response.json(
+        {
+          code: 'OXYGEN_PROVIDER_REJECTION',
+          error: 'Date of birth does not match NIN record.',
+          providerMessage: 'Date of birth does not match NIN record.',
+        },
+        { status: 409 }
+      );
+    }
+    if (url.includes('?')) {
+      return Response.json({
+        workflowId: id,
+        stage: 'kyc_required',
+        version: 2,
+        environment: 'staging',
+        executionEnabled: true,
+        state: {
+          applicationReference: '60000000-0000-4000-8000-000000000009',
+          validated: true,
+          kyc: {
+            phone_status: 'DONE',
+            bvn_status: 'DONE',
+            selfie_status: 'DONE',
+            nin_status: 'NOT_DONE',
+            bank_status: 'NOT_DONE',
+            address_status: 'NOT_DONE',
+          },
+        },
+        checkoutPhone: '',
+        checkoutAddress: {},
+        approvalOtpReady: false,
+        activationEnabled: false,
+        settlementEnabled: false,
+      });
+    }
+    return Response.json({ workflow: { id } });
+  });
+
+  render(<OxygenProviderFlow orderId={id} merchantSlug="shop" />);
+  const retryButton = await screen.findByRole('button', {
+    name: /Try again|Verify NIN|Check/i,
+  });
+  fireEvent.click(retryButton);
+
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Date of birth does not match NIN record.'
+  );
+});

@@ -68,6 +68,7 @@ export async function readOxygenSnapshot(
   return oxygenRuntimeSnapshotSchema.parse(
     await oxygenRuntimeRpc(client, 'status', id, {
       includeEligibilityFailureReason: true,
+      includeEligibilityFailureExplanation: true,
       includeEligibilityProgress: true,
       ...(options?.forBookingCancellation
         ? { forBookingCancellation: true }

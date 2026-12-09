@@ -83,8 +83,21 @@ describe('refreshMaterializedEventPrivacy', () => {
                   c.deleted_at > cursorTs ||
                   (c.deleted_at === cursorTs && c.id > cursorId)
               );
-              return { data: filtered.slice(0, n), error: null };
+              return {
+                data: filtered.slice(0, n),
+                error: null,
+                count: filtered.length,
+              };
             },
+          };
+          return chain;
+        }
+        if (table === 'quiz_deleted_customer_tombstones') {
+          const chain = {
+            select: () => chain,
+            eq: () => chain,
+            order: () => chain,
+            limit: async () => ({ data: [], error: null, count: 0 }),
           };
           return chain;
         }
@@ -106,7 +119,7 @@ describe('refreshMaterializedEventPrivacy', () => {
       fetchImpl: fetchMock,
       remainingBudgetMs: () => {
         budgetCalls += 1;
-        return budgetCalls <= 4 ? 2_000 : -10;
+        return budgetCalls <= 7 ? 2_000 : -10;
       },
     });
 
@@ -167,6 +180,136 @@ describe('refreshMaterializedEventPrivacy', () => {
     });
   });
 
+  it('reads fresh deletion rows on every sweep without using Worker cursors for complete pages', async () => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json({ applied: true })
+    );
+    const deletedAt = '2026-12-01T09:10:00.000Z';
+    const softDeleted = [{ id: 'soft-deleted', deleted_at: deletedAt }];
+    const hardDeleted = [
+      { customer_id: 'hard-deleted', deleted_at: deletedAt },
+    ];
+    const client = {
+      from(table: string) {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          not: () => chain,
+          order: () => chain,
+          range: async () => ({ data: [], error: null }),
+          limit: async () => ({
+            data: table === 'customers' ? softDeleted : hardDeleted,
+            count:
+              table === 'customers' ? softDeleted.length : hardDeleted.length,
+            error: null,
+          }),
+        };
+        return chain;
+      },
+    } as unknown as QuizFinalizationClient;
+    const sweep = () =>
+      refreshMaterializedEventPrivacy({
+        client,
+        eventId: '11111111-1111-4111-8111-111111111111',
+        merchantId: 'merch-1',
+        workerUrl: 'https://edge.test',
+        coordinatorSecret: 'secret',
+        fetchImpl: fetchMock,
+        remainingBudgetMs: () => 2_000,
+      });
+
+    await expect(sweep()).resolves.toBe(true);
+    await expect(sweep()).resolves.toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+
+    softDeleted.push({ id: 'another-soft-delete', deleted_at: deletedAt });
+    hardDeleted.push({
+      customer_id: 'another-hard-delete',
+      deleted_at: deletedAt,
+    });
+    await expect(sweep()).resolves.toBe(true);
+
+    expect(
+      fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)
+    ).toEqual(Array(4).fill('/api/quiz/admin/privacy-state'));
+    expect(
+      fetchMock.mock.calls.map(
+        ([, init]) => JSON.parse(String(init?.body)).deletedCustomerIds
+      )
+    ).toEqual([
+      ['soft-deleted'],
+      ['hard-deleted'],
+      ['another-soft-delete', 'soft-deleted'],
+      ['another-hard-delete', 'hard-deleted'],
+    ]);
+  });
+
+  it.each([
+    { case: 'malformed deletion row', count: 1, deletedAt: 'invalid' },
+    {
+      case: 'truncated deletion rows',
+      count: 2,
+      deletedAt: '2026-12-01T09:10:00Z',
+    },
+    { case: 'expired root read', count: 1, deletedAt: '2026-12-01T09:10:00Z' },
+  ])('keeps publication pending on $case', async ({
+    case: scenario,
+    count,
+    deletedAt,
+  }) => {
+    const fetchMock = vi.fn<typeof fetch>(async () =>
+      Response.json({ cursor: null })
+    );
+    let budget = 2_000;
+    let exhaustedPage = false;
+    const client = {
+      from: () => {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          not: () => chain,
+          order: () => chain,
+          or: () => {
+            exhaustedPage = true;
+            return chain;
+          },
+          range: async () => ({ data: [], error: null }),
+          limit: () => {
+            if (scenario === 'expired root read') budget = 0;
+            return Promise.resolve({
+              data: exhaustedPage
+                ? []
+                : [{ id: 'deleted', deleted_at: deletedAt }],
+              count: exhaustedPage ? 1 : count,
+              error: null,
+            });
+          },
+        };
+        return chain;
+      },
+    } as unknown as QuizFinalizationClient;
+    await expect(
+      refreshMaterializedEventPrivacy({
+        client,
+        eventId: '11111111-1111-4111-8111-111111111111',
+        merchantId: 'merch-1',
+        publishedStatus: 'completed',
+        workerUrl: 'https://edge.test',
+        coordinatorSecret: 'secret',
+        fetchImpl: fetchMock,
+        remainingBudgetMs: () => budget,
+      })
+    ).resolves.toBe(false);
+    expect(
+      fetchMock.mock.calls.some(([, init]) =>
+        String(init?.body).includes('publishedStatus')
+      )
+    ).toBe(false);
+    expect(
+      fetchMock.mock.calls.some(([, init]) => init?.method === 'GET')
+    ).toBe(scenario === 'truncated deletion rows');
+  });
+
   it('returns false when deleting-customer privacy push fails so the caller retries before advancing', async () => {
     const fetchMock = vi.fn<typeof fetch>(async (url, init) => {
       const urlStr = String(url);
@@ -201,6 +344,7 @@ describe('refreshMaterializedEventPrivacy', () => {
             data: [
               { id: 'cust-del-1', deleted_at: '2026-12-01T09:10:00.000Z' },
             ],
+            count: 1,
             error: null,
           }),
         };

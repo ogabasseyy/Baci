@@ -1,4 +1,5 @@
 import { redactOxygenDiagnosticText } from './redact-diagnostic';
+import { scrubOxygenCredentialText } from './scrub-credential-text';
 
 const MAX_CUSTOMER_EXPLANATION_LENGTH = 300;
 const BOILERPLATE_RECTIONS = new Set([
@@ -32,12 +33,7 @@ export function sanitizeOxygenCustomerExplanation(
   if (!text) return undefined;
   // Scrub structured patterns (emails, URLs, tokens, long digit IDs) before
   // contextual literal matching so first-name matches cannot fracture emails.
-  const preScrubbed = text
-    .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
-    .replace(
-      /\b(?:token|secret|api[_ -]?key|password|authorization)\b["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi,
-      'credential [redacted]'
-    )
+  const preScrubbed = scrubOxygenCredentialText(text)
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted]')
     .replace(/https?:\/\/[^\s<>]+/gi, '[redacted URL]')
     .replace(SENSITIVE_NUMBER_GROUP, '$1 [redacted]')
@@ -63,5 +59,7 @@ export function sanitizeOxygenCustomerExplanation(
   if (meaningful.length < 8) return undefined;
 
   if (redacted.length <= MAX_CUSTOMER_EXPLANATION_LENGTH) return redacted;
-  return `${redacted.slice(0, MAX_CUSTOMER_EXPLANATION_LENGTH - 1).trimEnd()}…`;
+  let kept = redacted.slice(0, MAX_CUSTOMER_EXPLANATION_LENGTH - 1);
+  if (/[\uD800-\uDBFF]$/.test(kept)) kept = kept.slice(0, -1);
+  return `${kept.trimEnd()}…`;
 }

@@ -57,7 +57,9 @@ it('fetches and validates an uncached snapshot', async () => {
       cache: 'no-store',
       headers: {
         'x-oxygen-eligibility-reason': '1',
+        'x-oxygen-eligibility-explanation': '1',
         'x-oxygen-eligibility-progress': '1',
+        'x-oxygen-phone-handoff': '1',
         'x-oxygen-selfie-block': '1',
       },
     }

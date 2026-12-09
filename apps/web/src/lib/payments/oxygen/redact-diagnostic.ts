@@ -1,3 +1,5 @@
+import { scrubOxygenCredentialText } from './scrub-credential-text';
+
 // Match Unicode simple case folds without interpreting secret text as a pattern.
 function foldCharacter(character: string): string {
   if (character === 'ı') return character;
@@ -74,12 +76,7 @@ export function redactOxygenDiagnosticText(
     .sort((a, b) => b.length - a.length)) {
     message = replaceLiteral(message, value);
   }
-  return message
-    .replace(/\bBearer\s+\S+/gi, 'Bearer [redacted]')
-    .replace(
-      /\b(?:token|secret|api[_ -]?key|password|authorization)\b["']?\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi,
-      'credential [redacted]'
-    )
+  return scrubOxygenCredentialText(message)
     .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted]')
     .replace(/https?:\/\/[^\s<>]+/gi, '[redacted URL]')
     .replace(

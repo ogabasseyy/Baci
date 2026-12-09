@@ -142,6 +142,18 @@ SELECT public.oxygen_booking_cancellation_background(
     'observedAt', (pg_catalog.clock_timestamp() - interval '5 seconds')::text
   )
 );
+RESET ROLE;
+DO $$
+DECLARE v_expires_first timestamptz;
+BEGIN
+  SELECT expires_at INTO v_expires_first FROM oxygen_private.precheck_verifications WHERE workflow_id = 'd1000000-0000-4000-8000-000000000301';
+  IF v_expires_first IS NULL THEN
+    RAISE EXCEPTION 'Expected newer record_precheck write to persist precheck_verifications row';
+  END IF;
+  PERFORM pg_catalog.set_config('baci.test_expires_first', v_expires_first::text, true);
+END $$;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claim.sub', 'd1000000-0000-4000-8000-000000000001', true);
 SELECT public.oxygen_booking_cancellation_background(
   'record_precheck', 'oxp-partner', 'production',
   jsonb_build_object(
@@ -153,11 +165,12 @@ SELECT public.oxygen_booking_cancellation_background(
 );
 RESET ROLE;
 DO $$
-DECLARE v_expires timestamptz;
+DECLARE v_expires_second timestamptz;
 BEGIN
-  SELECT expires_at INTO v_expires FROM oxygen_private.precheck_verifications WHERE workflow_id = 'd1000000-0000-4000-8000-000000000301';
-  IF v_expires <= pg_catalog.clock_timestamp() + interval '20 seconds' THEN
-    RAISE EXCEPTION 'Older observedAt must not overwrite newer precheck expiry, got %', v_expires;
+  SELECT expires_at INTO v_expires_second FROM oxygen_private.precheck_verifications WHERE workflow_id = 'd1000000-0000-4000-8000-000000000301';
+  IF v_expires_second::text IS DISTINCT FROM pg_catalog.current_setting('baci.test_expires_first', true) THEN
+    RAISE EXCEPTION 'Older observedAt must not overwrite newer precheck expiry: expected %, got %',
+      pg_catalog.current_setting('baci.test_expires_first', true), v_expires_second;
   END IF;
 END $$;
 SET LOCAL ROLE authenticated;

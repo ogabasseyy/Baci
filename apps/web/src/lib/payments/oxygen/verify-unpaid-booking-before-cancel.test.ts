@@ -168,6 +168,7 @@ describe('verifyUnpaidOxygenBookingBeforeCancel', () => {
         p_payload: {
           workflowId: WORKFLOW_ID,
           setupComplete: false,
+          bookingReference: BOOKING_REF,
         },
       }
     );

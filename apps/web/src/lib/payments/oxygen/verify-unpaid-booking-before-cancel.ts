@@ -160,6 +160,7 @@ export async function verifyUnpaidOxygenBookingBeforeCancel(
         p_payload: {
           workflowId,
           setupComplete: paymentStatus.repayment_setup.completed,
+          bookingReference,
         },
       })
       .then(

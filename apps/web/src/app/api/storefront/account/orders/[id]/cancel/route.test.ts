@@ -500,11 +500,21 @@ describe('POST /api/storefront/account/orders/[id]/cancel', () => {
   });
 
   it('skips Oxygen pre-cancel verification on idempotent retry of an already-cancelled Oxygen order', async () => {
-    authOk('oxygen', {
-      payment_status: 'unpaid',
-      amount_paid: 0,
-      shipping_status: 'cancelled',
-      cancelled_at: '2026-12-08T12:00:00Z',
+    authOk(
+      'oxygen',
+      {
+        payment_status: 'unpaid',
+        amount_paid: 0,
+        shipping_status: 'cancelled',
+        cancelled_at: '2026-12-08T12:00:00Z',
+      },
+      { id: 'wf-1', stage: 'booked' }
+    );
+    mockVerifyUnpaidOxygenBookingBeforeCancel.mockResolvedValueOnce({
+      allowed: false,
+      status: 503,
+      code: 'oxygen_payment_check_failed',
+      error: 'Oxygen check unavailable',
     });
     mockRpc.mockResolvedValueOnce({ data: false, error: null });
 

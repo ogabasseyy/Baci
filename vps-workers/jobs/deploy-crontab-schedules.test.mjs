@@ -13,15 +13,16 @@ function readDeployScript() {
 }
 
 describe('deploy crontab schedules', () => {
-  it('schedules the gated Oxygen callback drain every five minutes via direct worker', () => {
+  it('schedules the gated Oxygen callback drain every five minutes through run-web-cron', () => {
     const script = readDeployScript();
+    const lines = script
+      .split('\n')
+      .filter((line) => line.includes('oxygen-callback-reconciliation'));
+
+    assert.equal(lines.length, 1);
     assert.match(
-      script,
-      /\*\/5 \* \* \* \* flock -n \$REMOTE_DIR\/locks\/oxygen-callback-reconciliation\.lock/
-    );
-    assert.match(
-      script,
-      /\$REMOTE_DIR\/bin\/oxygen-callback-reconciliation\.sh/
+      lines[0],
+      /^\*\/5 \* \* \* \* flock -n \$REMOTE_DIR\/locks\/oxygen-callback-reconciliation\.lock bash -lc 'cd \$REMOTE_DIR && \$NODE_BIN \$REMOTE_DIR\/jobs\/run-web-cron\.mjs \/api\/cron\/oxygen-callback-reconciliation' >> \$REMOTE_DIR\/logs\/oxygen-callback-reconciliation\.log 2>&1$/
     );
   });
   it('schedules the gateway paid-order reconcile drain hourly through run-web-cron', () => {

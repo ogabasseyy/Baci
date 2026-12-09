@@ -13,7 +13,7 @@ import { QuizGameplayAdFooter } from './QuizGameplayAdFooter';
 import { QuizGameplayScrollView } from './QuizGameplayScrollView';
 import { QuizLiveQuestionCard } from './QuizLiveQuestionCard';
 import { createQuizLobbyStyles } from './QuizLobby.styles';
-import { QuizMusicPlayer } from './QuizMusicPlayer';
+import { QuizMusicPlayer, QuizStageMusicBar } from './QuizMusicPlayer';
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizResultRoute } from './QuizResultRoute';
 import { createQuizStyles } from './QuizScreen.styles';
@@ -251,24 +251,7 @@ export function QuizScreen({
           />
         </QuizGameplayScrollView>
       ) : null}
-      {music.shouldPlay ? (
-        <View style={styles.musicContainer}>
-          <QuizMusicPlayer
-            customTrack={
-              activeV2Event?.audioUrl
-                ? {
-                    title:
-                      activeV2Event.audioTitle ??
-                      activeV2Event.sponsorName ??
-                      'Sponsor Jingle',
-                    url: activeV2Event.audioUrl,
-                  }
-                : null
-            }
-            gameEndsIn={music.gameEndsIn}
-          />
-        </View>
-      ) : null}
+      <QuizStageMusicBar event={activeV2Event} music={music} styles={styles} />
       {(status === 'question' || status === 'submitting') && v2Attempt ? (
         <QuizGameplayScrollView topKey={v2Attempt.question?.id} styles={styles}>
           <QuizLiveQuestionCard

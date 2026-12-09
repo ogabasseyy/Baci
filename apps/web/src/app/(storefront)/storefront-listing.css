@@ -7,7 +7,7 @@
 /*
   Catalog listing CSS entrypoint.
 
-  Keep public catalog listing routes (/products, /search, /compare, /[category],
+  Keep public catalog listing routes (/products, /compare, /[category],
   and category hub subroutes) off the broad 331 KB storefront-full.css render-
   blocking path on initial paint via StorefrontEagerListingCssLayout.
 */

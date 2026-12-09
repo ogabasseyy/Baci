@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useParams } from 'next/navigation';
 import { useEffect, useState } from 'react';
+import { CancelOrderDialog } from '@/app/(storefront)/[slug]/(customer)/account/orders/[orderId]/cancel-order-dialog';
 import { PaidOrderAmendmentNotice } from '@/components/paid-order-amendment-notice';
 import {
   ThemedBadge,
@@ -501,6 +502,16 @@ function OrderTrackContent() {
               />
 
               <div className="flex flex-wrap items-center justify-end gap-4">
+                {orderData.order.can_cancel && qToken ? (
+                  <CancelOrderDialog
+                    orderId={orderData.order.id}
+                    trackingToken={qToken}
+                    triggerClassName="w-auto"
+                    onCancelled={() =>
+                      void handleFetchTracking({ tracking_token: qToken })
+                    }
+                  />
+                ) : null}
                 {orderData.estimated_delivery && (
                   <div className="text-right">
                     <p className="text-sm text-muted-foreground">

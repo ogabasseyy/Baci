@@ -34,6 +34,7 @@ export interface GuestTrackingOrderRow {
   import_job_id?: unknown;
   merchant_id?: unknown;
   notification_delivered?: unknown;
+  can_cancel?: unknown;
 }
 
 export interface GuestOrderResponseInput {
@@ -100,5 +101,6 @@ export function buildGuestOrderResponse(input: GuestOrderResponseInput) {
     // Server-confirmed inventory: the status poll gates confirmation
     // on this instead of the approved status alone.
     inventory_confirmed: inventoryConfirmed,
+    can_cancel: order.can_cancel ?? false,
   });
 }

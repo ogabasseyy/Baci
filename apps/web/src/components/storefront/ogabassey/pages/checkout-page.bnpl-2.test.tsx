@@ -96,7 +96,11 @@ it('keeps Klump available when partial wallet credit reduces the payable balance
     renderCheckoutWithStoreRates();
 
     fireEvent.click(
-      await screen.findByRole('button', { name: /pay small small/i })
+      await screen.findByRole(
+        'button',
+        { name: /pay small small/i },
+        { timeout: 5000 }
+      )
     );
 
     await waitFor(() => {

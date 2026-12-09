@@ -317,4 +317,21 @@ describe('GET /api/storefront/orders/track-order', () => {
       )
     ).toBe(false);
   });
+
+  it('forwards SSoT can_cancel flag from get_order_tracking', async () => {
+    mockAnonClient.rpc.mockResolvedValue({
+      data: [makeTrackedOrder({ can_cancel: true })],
+      error: null,
+    });
+
+    const request = new NextRequest(
+      'https://example.com/api/storefront/orders/track-order?token=track-token-123&merchant_slug=test-store'
+    );
+
+    const response = await GET(request);
+    const data = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(data.order.can_cancel).toBe(true);
+  });
 });

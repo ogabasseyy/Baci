@@ -1,7 +1,7 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useRef, useState } from 'react';
 import { Pressable, Text, useWindowDimensions, View } from 'react-native';
-import type { QuizV2Attempt } from '@/services/quiz-types';
+import type { QuizTimerMode, QuizV2Attempt } from '@/services/quiz-types';
 import type { createQuizStyles } from './QuizScreen.styles';
 import { QuizSponsorBadge } from './QuizSponsorBadge';
 import { QuizTicketBackdrop } from './QuizTicketBackdrop';
@@ -28,6 +28,7 @@ interface QuizLiveQuestionCardProps {
   sponsorLogoUrl?: string | null;
   sponsorName?: string | null;
   styles: QuizStyles;
+  timerMode?: QuizTimerMode;
 }
 
 export function QuizLiveQuestionCard({
@@ -41,8 +42,10 @@ export function QuizLiveQuestionCard({
   sponsorLogoUrl = null,
   sponsorName = null,
   styles,
+  timerMode = 'per_question',
   expiryRetryable = false,
 }: QuizLiveQuestionCardProps) {
+  const isTotalTimeOnly = timerMode === 'total_time_only';
   const question = attempt.question;
   const [pressedAnswer, setPressedAnswer] = useState<{
     questionId: string;
@@ -56,7 +59,7 @@ export function QuizLiveQuestionCard({
     universalExpiryStartedRef.current = false;
   }
   const { offsetMs } = useQuizServerClock(attempt.serverNow);
-  useQuizEventTimer({
+  const eventTimer = useQuizEventTimer({
     eventEndsAt: attempt.eventEndsAt,
     isActive: attempt.status === 'in_progress',
     onExpire: () => {
@@ -70,7 +73,10 @@ export function QuizLiveQuestionCard({
     eventEndsAt: attempt.eventEndsAt,
     hasSelection: lockedOptionId !== null,
     isActive:
-      attempt.status === 'in_progress' && Boolean(question) && !isSubmitting,
+      !isTotalTimeOnly &&
+      attempt.status === 'in_progress' &&
+      Boolean(question) &&
+      !isSubmitting,
     onExpire: () => {
       if (!universalExpiryStartedRef.current) onAnswer('__timeout_no_answer__');
     },
@@ -85,7 +91,15 @@ export function QuizLiveQuestionCard({
     100,
     Math.max(0, (question.index / Math.max(1, question.total)) * 100)
   );
-  const isUrgent = questionTimer.remainingSeconds <= 3;
+  const displayedSeconds = isTotalTimeOnly
+    ? eventTimer.remainingSeconds
+    : questionTimer.remainingSeconds;
+  const isUrgent = isTotalTimeOnly
+    ? displayedSeconds <= 10
+    : displayedSeconds <= 3;
+  const formattedTimerLabel = isTotalTimeOnly
+    ? `${Math.floor(displayedSeconds / 60)}:${String(displayedSeconds % 60).padStart(2, '0')} left`
+    : `${displayedSeconds}s left`;
   const useGrid = shouldUseQuizAnswerGrid(
     question.options.map((option) => option.label),
     windowWidth
@@ -107,7 +121,11 @@ export function QuizLiveQuestionCard({
             isUrgent ? styles.timerBadgeUrgent : undefined,
           ]}
         >
-          <Ionicons name="timer-outline" size={18} color={timerColor} />
+          <Ionicons
+            name={isTotalTimeOnly ? 'hourglass-outline' : 'timer-outline'}
+            size={18}
+            color={timerColor}
+          />
           <Text
             accessibilityRole="timer"
             style={[
@@ -115,7 +133,7 @@ export function QuizLiveQuestionCard({
               isUrgent ? styles.timerBadgeUrgentText : undefined,
             ]}
           >
-            {questionTimer.remainingSeconds}s left
+            {formattedTimerLabel}
           </Text>
         </View>
       </View>

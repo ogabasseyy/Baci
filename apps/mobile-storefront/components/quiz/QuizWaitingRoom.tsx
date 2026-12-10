@@ -135,6 +135,11 @@ export function QuizWaitingRoom({
           ) : null}
           <Text style={styles.eyebrow}>Waiting room</Text>
           <Text style={styles.title}>{currentEvent.title}</Text>
+          {currentEvent.sponsorTagline ? (
+            <Text style={styles.sponsorTagline}>
+              {currentEvent.sponsorTagline}
+            </Text>
+          ) : null}
           <View style={styles.countdownBlock}>
             <View style={styles.countdownLabelRow}>
               <Ionicons
@@ -183,10 +188,39 @@ export function QuizWaitingRoom({
             <View style={styles.metaRow}>
               <Ionicons color={colors.warning} name="timer-outline" size={16} />
               <Text style={styles.metaText}>
-                {timePerQuestion}s per question
+                {currentEvent.timerMode === 'total_time_only'
+                  ? 'Total round countdown (no per-question cutoff)'
+                  : `${timePerQuestion}s per question`}
               </Text>
             </View>
           </View>
+          {currentEvent.studyNotes && currentEvent.studyNotes.length > 0 ? (
+            <View accessibilityLabel="Study card" style={styles.studyCard}>
+              <View style={styles.studyCardHeader}>
+                <Ionicons
+                  color={colors.warning}
+                  name="book-outline"
+                  size={16}
+                />
+                <Text style={styles.studyCardTitle}>
+                  Study before the round
+                </Text>
+              </View>
+              {(() => {
+                const seen = new Map<string, number>();
+                return currentEvent.studyNotes.map((note) => {
+                  const count = (seen.get(note) ?? 0) + 1;
+                  seen.set(note, count);
+                  return (
+                    <View key={`${note}-${count}`} style={styles.studyNoteRow}>
+                      <Text style={styles.studyNoteBullet}>•</Text>
+                      <Text style={styles.studyNoteText}>{note}</Text>
+                    </View>
+                  );
+                });
+              })()}
+            </View>
+          ) : null}
           <QuizRewardedBadgeOffer {...rewardedBadge} />
           {waitingRoom.error ? (
             <Text style={styles.error}>{waitingRoom.error}</Text>

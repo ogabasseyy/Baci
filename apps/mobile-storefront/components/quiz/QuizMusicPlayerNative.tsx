@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
 import nobodyDoesItBetter from '@/assets/quiz/audio/nobody-does-it-better.mp3';
 import noDeyDisappointPartOne from '@/assets/quiz/audio/ogabassey-no-dey-disappoint-1.mp3';
+import type { QuizCustomAudioTrack } from './QuizMusicPlayer';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 import type { QuizThemeColors } from './quiz-theme';
 
@@ -17,6 +18,7 @@ const QUIZ_TRACKS = [
 ] as const;
 
 interface QuizMusicPlayerNativeProps {
+  customTrack?: QuizCustomAudioTrack | null;
   gameEndsIn?: string;
 }
 
@@ -29,9 +31,16 @@ function safelyControlPlaylist(control: () => void) {
 }
 
 export function QuizMusicPlayerNative({
+  customTrack = null,
   gameEndsIn,
 }: QuizMusicPlayerNativeProps) {
   const colors = QUIZ_STAGE_COLORS;
+  const tracks = customTrack
+    ? [
+        { source: { uri: customTrack.url }, title: customTrack.title },
+        ...QUIZ_TRACKS,
+      ]
+    : QUIZ_TRACKS;
   const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const playbackIntentRef = useRef(true);
@@ -41,10 +50,10 @@ export function QuizMusicPlayerNative({
   );
   const playlist = useAudioPlaylist({
     loop: 'all',
-    sources: QUIZ_TRACKS.map((track) => track.source),
+    sources: tracks.map((track) => track.source),
     updateInterval: 10_000,
   });
-  const currentTrack = QUIZ_TRACKS[currentTrackIndex] ?? QUIZ_TRACKS[0];
+  const currentTrack = tracks[currentTrackIndex] ?? tracks[0];
   const styles = createStyles(colors);
 
   useEffect(() => {

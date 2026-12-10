@@ -8,8 +8,11 @@ export type QuizEventStatus =
   | 'cancelled';
 
 export type QuizEventBackendMode = 'postgres' | 'edge_rooms';
+export type QuizTimerMode = 'per_question' | 'total_time_only';
 
 export interface QuizEvent {
+  audioTitle?: string | null;
+  audioUrl?: string | null;
   edgeAdmissionEnabled?: boolean;
   backendMode?: QuizEventBackendMode;
   contractVersion?: 1 | 2;
@@ -27,12 +30,16 @@ export interface QuizEvent {
   prizeProduct?: QuizPrizeProduct;
   sponsorLogoUrl?: string | null;
   sponsorName?: string | null;
+  sponsorProductSlug?: string | null;
+  sponsorTagline?: string | null;
+  studyNotes?: string[];
   resultsPublishedAt?: string | null;
   rulesVersion?: string | null;
   serverNow?: string;
   /** Device time when `serverNow` arrived, so a reused list keeps an accurate clock. */
   serverNowReceivedAtMs?: number;
   timePerQuestionSeconds?: number;
+  timerMode?: QuizTimerMode;
   timeZone?: string;
 }
 

@@ -47,38 +47,54 @@ async function handleGeneration(
     );
   }
 
-  let questions: GeneratedQuizQuestion[];
-  try {
-    questions = await generateQuizQuestionsWithGemma({
-      difficulty: parsed.data.difficulty,
-      merchantName: context.merchantDisplayName,
-      questionCountPerTopic: parsed.data.questionCountPerTopic,
-      topics: parsed.data.topics,
-    });
-  } catch (error) {
-    if (error instanceof QuizQuestionGenerationUnavailableError) {
+  const customQuestions: GeneratedQuizQuestion[] = (
+    parsed.data.customQuestions ?? []
+  ).map((item) => ({
+    correctOptionId: item.correctOptionId,
+    difficulty: parsed.data.difficulty,
+    explanation: item.explanation ?? 'Brand-approved question.',
+    options: item.options,
+    prompt: item.prompt,
+    topic:
+      item.topic ?? (parsed.data.title.slice(0, 80).trim() || 'Brand question'),
+  }));
+
+  let aiQuestions: GeneratedQuizQuestion[] = [];
+  if (parsed.data.topics.length > 0) {
+    try {
+      aiQuestions = await generateQuizQuestionsWithGemma({
+        difficulty: parsed.data.difficulty,
+        merchantName: context.merchantDisplayName,
+        questionCountPerTopic: parsed.data.questionCountPerTopic,
+        topics: parsed.data.topics,
+      });
+    } catch (error) {
+      if (error instanceof QuizQuestionGenerationUnavailableError) {
+        return NextResponse.json(
+          { error: 'Gemma quiz generation is not configured' },
+          { status: 503 }
+        );
+      }
       return NextResponse.json(
-        { error: 'Gemma quiz generation is not configured' },
-        { status: 503 }
+        { error: 'Failed to generate quiz questions' },
+        { status: 502 }
       );
     }
-    return NextResponse.json(
-      { error: 'Failed to generate quiz questions' },
-      { status: 502 }
-    );
+
+    // Check after the provider chain finishes so content rejection never retries it.
+    if (hasUnsupportedQuizQuestionClaim(aiQuestions)) {
+      return NextResponse.json(
+        {
+          code: 'UNSUPPORTED_QUIZ_QUESTION_CLAIM',
+          error:
+            'The generated questions included an unsupported popularity or recency claim. Generate again or choose topics about how products work.',
+        },
+        { status: 422 }
+      );
+    }
   }
 
-  // Check after the provider chain finishes so content rejection never retries it.
-  if (hasUnsupportedQuizQuestionClaim(questions)) {
-    return NextResponse.json(
-      {
-        code: 'UNSUPPORTED_QUIZ_QUESTION_CLAIM',
-        error:
-          'The generated questions included an unsupported popularity or recency claim. Generate again or choose topics about how products work.',
-      },
-      { status: 422 }
-    );
-  }
+  const questions = [...customQuestions, ...aiQuestions];
 
   const slots = createSlotRows(questions);
   const variantRows = createVariantRows(questions, slots);
@@ -86,6 +102,10 @@ async function handleGeneration(
     .rpc('create_merchant_quiz_draft', {
       p_merchant_id: context.merchantId,
       p_settings: {
+        ...(parsed.data.audioTitle
+          ? { audio_title: parsed.data.audioTitle }
+          : {}),
+        ...(parsed.data.audioUrl ? { audio_url: parsed.data.audioUrl } : {}),
         prize_name: prizeProduct.name,
         prize_condition: prizeProduct.condition,
         prize_product_id: prizeProduct.productId,
@@ -93,7 +113,23 @@ async function handleGeneration(
         prize_product_name: prizeProduct.name,
         prize_variant_id: prizeProduct.variantId,
         quiz_mode: parsed.data.mode,
+        ...(parsed.data.sponsorLogoUrl
+          ? { sponsor_logo_url: parsed.data.sponsorLogoUrl }
+          : {}),
+        ...(parsed.data.sponsorName
+          ? { sponsor_name: parsed.data.sponsorName }
+          : {}),
+        ...(parsed.data.sponsorProductSlug
+          ? { sponsor_product_slug: parsed.data.sponsorProductSlug }
+          : {}),
+        ...(parsed.data.sponsorTagline
+          ? { sponsor_tagline: parsed.data.sponsorTagline }
+          : {}),
+        ...(parsed.data.studyNotes?.length
+          ? { study_notes: parsed.data.studyNotes }
+          : {}),
         time_limit_seconds: parsed.data.timeLimitSeconds,
+        ...(parsed.data.timerMode ? { timer_mode: parsed.data.timerMode } : {}),
       },
       p_slug: slugifyTitle(parsed.data.title),
       p_slots: slots,

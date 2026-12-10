@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-08T14:21:00Z",
-  "source_revision": "33c0b1173eef8d456d88aa3be0894c11ec7031c2",
-  "evidence_digest": "99c9137bbd2029449a32a0843006dff520fe2e1d04c92e454b2fd19f2b7e18d8",
-  "claims_digest": "46950aedd2701c118eb6f7a3a952fe319ae73d3c0cdf022ff3f9ff551af9967c",
-  "review_scope": "Source evidence only. Re-reviewed storefront ACP/UCP discovery routes and /api/agentic/* handlers after adding IETF RateLimit-* and Api-Version response headers alongside the public read-only Streamable HTTP MCP endpoint (/api/mcp, /.well-known/mcp.json) and platform /developers documentation. Existing allow_agent_discovery opt-out, shipping, paid-order, invoice, receipt, and Pay on Delivery evidence preserved. No production capability promotion.",
+  "reviewed_at": "2026-12-10T18:29:01Z",
+  "source_revision": "c31032e074676dd9d2a4742049fd207279ec2f11",
+  "evidence_digest": "aaa1670aeb1870b7e2d6d4de775035f782639e96d86afe22540aedb39dcd2a6d",
+  "claims_digest": "e92911e64a388446c1e369d2421e2d7d01d89ecc5e3f272444c21669369346f1",
+  "review_scope": "Source evidence only. Re-reviewed the storefront markdown mirror endpoint (apps/web/src/app/api/llm/[...segments]/route.ts) and markdown rewrite helper (apps/web/src/lib/proxy/machine-responses.ts) after explicit .md mirror URLs began sending X-Robots-Tag: noindex, noarchive plus an HTTP rel=canonical Link to the HTML page. Negotiated Accept: text/markdown responses stay indexable. Existing ACP/UCP discovery, public read-only MCP, allow_agent_discovery opt-out, shipping, paid-order, invoice, receipt, and Pay on Delivery evidence preserved. No production capability promotion.",
   "capabilities": [
     {
       "id": "payments",

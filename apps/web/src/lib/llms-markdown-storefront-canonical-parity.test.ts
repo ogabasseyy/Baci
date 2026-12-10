@@ -4,6 +4,7 @@ import {
   buildCategoryMarkdown,
   buildProductMarkdown,
 } from './llms-markdown-storefront';
+import { buildProductCanonicalUrl } from './storefront-product-canonical-url';
 
 const merchant: CachedMerchant = {
   id: 'merchant-1',
@@ -85,5 +86,28 @@ describe('llms storefront canonical parity', () => {
     expect(result).toContain(
       'Markdown mirror: https://ogabassey.com/accessories/riversong-motive-5t-smart-watch.md'
     );
+  });
+
+  it('returns the same canonical product URL used for the mirror Link header', () => {
+    const product = {
+      id: 'p1',
+      name: 'Riversong Motive 5T Smart Watch',
+      slug: 'riversong-motive-5t-smart-watch',
+      canonical_url: '/smartwatches/riversong-motive-5t-smart-watch',
+      categories: joinedAccessoriesCategory,
+      price: 30_600,
+      category: 'Accessories',
+    };
+    const canonicalUrl = buildProductCanonicalUrl(
+      'https://ogabassey.com/',
+      product
+    );
+
+    expect(canonicalUrl).toBe(
+      'https://ogabassey.com/accessories/riversong-motive-5t-smart-watch'
+    );
+    expect(
+      buildProductMarkdown(merchant, 'https://ogabassey.com', product)
+    ).toContain(`Canonical product URL: ${canonicalUrl}`);
   });
 });

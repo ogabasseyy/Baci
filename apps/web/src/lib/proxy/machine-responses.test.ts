@@ -22,6 +22,43 @@ describe('machine route responses', () => {
     ).toBeNull();
   });
 
+  it('marks explicit .md rewrites as mirrors for the LLM handler', () => {
+    const request = new NextRequest('https://shop.example/phones/x.md');
+    const response = buildLlmMarkdownRewriteResponse({
+      request,
+      targetPathname: '/api/llm/shop/phones/x',
+      headers: new Headers(),
+      pathname: '/phones/x.md',
+      hostname: 'shop.example',
+      userAgent: 'agent/1.0',
+    });
+
+    expect(
+      response.headers.get('x-middleware-request-x-baci-markdown-mirror')
+    ).toBe('explicit');
+  });
+
+  it('strips a spoofed mirror marker from negotiated canonical-URL rewrites', () => {
+    const request = new NextRequest('https://shop.example/phones/x', {
+      headers: {
+        accept: 'text/markdown',
+        'x-baci-markdown-mirror': 'explicit',
+      },
+    });
+    const response = buildLlmMarkdownRewriteResponse({
+      request,
+      targetPathname: '/api/llm/shop/phones/x',
+      headers: new Headers(request.headers),
+      pathname: '/phones/x',
+      hostname: 'shop.example',
+      userAgent: 'agent/1.0',
+    });
+
+    expect(
+      response.headers.get('x-middleware-request-x-baci-markdown-mirror')
+    ).toBeNull();
+  });
+
   it('maps a storefront markdown document to its merchant LLM API path', () => {
     expect(toLlmApiPath('/llms.txt', 'shop')).toBe('/api/llm/shop/llms.txt');
   });

@@ -57,18 +57,33 @@ export function QuizAdminClient({
     setConfiguration(next);
     setIsGenerating(true);
     generateQuizDraft({
+      ...(next.audioTitle ? { audioTitle: next.audioTitle } : {}),
+      ...(next.audioUrl ? { audioUrl: next.audioUrl } : {}),
+      ...(next.customQuestions?.length
+        ? { customQuestions: next.customQuestions }
+        : {}),
       difficulty: next.difficulty,
       mode: next.mode,
       prizeProduct: next.prizeProduct,
       questionCountPerTopic: next.questionCountPerTopic,
+      ...(next.sponsorLogoUrl ? { sponsorLogoUrl: next.sponsorLogoUrl } : {}),
+      ...(next.sponsorName ? { sponsorName: next.sponsorName } : {}),
+      ...(next.sponsorProductSlug
+        ? { sponsorProductSlug: next.sponsorProductSlug }
+        : {}),
+      ...(next.sponsorTagline ? { sponsorTagline: next.sponsorTagline } : {}),
+      ...(next.studyNotes?.length ? { studyNotes: next.studyNotes } : {}),
       timeLimitSeconds: next.timePerQuestionSeconds,
+      ...(next.timerMode ? { timerMode: next.timerMode } : {}),
       title: next.title,
       topics: next.topics,
     })
       .then((draft) => {
         setResult(draft);
         const actualCount = draft.questions.length;
-        const requestedCount = next.topics.length * next.questionCountPerTopic;
+        const requestedCount =
+          next.topics.length * next.questionCountPerTopic +
+          (next.customQuestions?.length ?? 0);
         if (next.timingKind === 'immediate' && !next.windowTouched) {
           setConfiguration({
             ...next,
@@ -169,6 +184,9 @@ export function QuizAdminClient({
       ...(regulatoryCompliance ? { regulatoryCompliance } : {}),
       rulesVersion: launchPolicy.rulesVersion,
       timePerQuestionSeconds: configuration.timePerQuestionSeconds,
+      ...(configuration.timerMode
+        ? { timerMode: configuration.timerMode }
+        : {}),
       timeZone: launchPolicy.timeZone,
       timing,
       variantsPerQuestion: launchPolicy.variantsPerQuestion,

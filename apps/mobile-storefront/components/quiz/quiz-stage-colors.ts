@@ -10,12 +10,12 @@ import type { QuizThemeColors } from './quiz-theme';
  * use `QUIZ_TILE` instead, because stage `text` is white.
  */
 export const QUIZ_STAGE_COLORS: QuizThemeColors = {
-  background: '#4C0D16',
+  background: '#380910',
   border: 'rgba(255,226,168,0.28)',
   card: 'rgba(255,248,240,0.12)',
   error: '#FCA5A5',
   muted: 'rgba(255,248,240,0.18)',
-  primary: '#E63946',
+  primary: '#FF5C6C',
   primaryForeground: '#FFFFFF',
   primaryLowOpacity: 'rgba(251,191,36,0.18)',
   success: '#34D399',

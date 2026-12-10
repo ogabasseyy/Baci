@@ -1,3 +1,4 @@
+import { getSuperQuizOfficialRules } from '@baci/shared/constants';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { useEffect, useState } from 'react';
 import {
@@ -149,29 +150,13 @@ export function QuizRulesModal({
             contentContainerStyle={styles.rulesList}
             testID="quiz-rules-list"
           >
-            <Text style={styles.ruleText}>
-              1. You have {timePerQuestionSeconds} seconds for each question.
-            </Text>
-            <Text style={styles.ruleText}>
-              2. An answer locks as soon as you tap it. You cannot go back.
-            </Text>
-            <Text style={styles.ruleText}>
-              3. The quiz closes for everyone at the displayed end time, even if
-              you join late.
-            </Text>
-            <Text style={styles.ruleText}>
-              4. Fast, correct answers rank highest. One eligible attempt per
-              player and device.
-            </Text>
-            <Text style={styles.ruleText}>
-              5. Entry is free. No purchase, payment, loyalty points, or paid
-              membership is required.
-            </Text>
-            <Text style={styles.ruleText}>
-              6. Winners are ranked by score, shortest completion time, then
-              earliest valid submission. There is no random draw or random
-              tie-breaker.
-            </Text>
+            {getSuperQuizOfficialRules(timePerQuestionSeconds).map(
+              (rule, index) => (
+                <Text key={rule} style={styles.ruleText}>
+                  {index + 1}. {rule}
+                </Text>
+              )
+            )}
           </ScrollView>
 
           {requiresAcceptance ? (

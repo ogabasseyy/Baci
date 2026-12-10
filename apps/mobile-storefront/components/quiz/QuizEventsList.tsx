@@ -5,6 +5,7 @@ import { AdSlot } from '@/components/ads/AdSlot';
 import { useModalDismissed } from '@/hooks/use-modal-dismissed';
 import type { QuizEvent } from '@/services/quiz-types';
 import { GadgetPatternBackground } from '../storefront/GadgetPatternBackground';
+import { QuizGuideCard } from './QuizGuideCard';
 import type { createQuizLobbyStyles } from './QuizLobby.styles';
 import { QuizLobbyEventCard } from './QuizLobbyEventCard';
 import { QuizMissionHero } from './QuizMissionHero';
@@ -141,6 +142,7 @@ export function QuizEventsList({
         }
         ListFooterComponent={
           <>
+            <QuizGuideCard />
             <QuizMissionHero />
             {isRulesModalActive ? null : (
               <AdSlot clearance="wide" placement="FOOTER_ANCHOR" />

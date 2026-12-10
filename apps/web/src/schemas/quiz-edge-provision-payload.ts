@@ -1,3 +1,4 @@
+import { quizTimerModeSchema } from '@baci/shared/schemas';
 import { z } from 'zod';
 
 const edgeVariantSchema = z.object({
@@ -29,6 +30,7 @@ export const quizEdgeProvisionPayloadSchema = z.object({
     rulesVersion: z.string().min(1),
     questionCount: z.number().int().positive(),
     timePerQuestionSeconds: z.number().int().positive(),
+    timerMode: quizTimerModeSchema.optional(),
     maxAttempts: z.number().int().positive(),
     startsAtMs: z.number().int().min(-8.64e15).max(8.64e15),
     endsAtMs: z.number().int().min(-8.64e15).max(8.64e15),

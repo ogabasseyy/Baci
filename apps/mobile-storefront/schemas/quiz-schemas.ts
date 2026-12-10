@@ -96,8 +96,12 @@ const legacyQuizEventSchema = z
     questionCount: value.questionCount,
     resultsPublishedAt: null,
     rulesVersion: null,
-    sponsorLogoUrl: value.sponsorLogoUrl ?? null,
-    sponsorName: value.sponsorName ?? null,
+    ...(value.sponsorLogoUrl !== undefined
+      ? { sponsorLogoUrl: value.sponsorLogoUrl }
+      : {}),
+    ...(value.sponsorName !== undefined
+      ? { sponsorName: value.sponsorName }
+      : {}),
     startsAt: value.startsAt,
     status: value.status,
     timePerQuestionSeconds: QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS,

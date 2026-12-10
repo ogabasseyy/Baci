@@ -1,22 +1,33 @@
 'use client';
 
-import { CalendarClock, Layers, Trophy } from 'lucide-react';
+import type { QuizTimerMode } from '@baci/shared/schemas';
+import { CalendarClock, Trophy } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import type { QuizPrizeProduct } from '@/schemas/quiz-prize-product';
 import {
   clampNumber,
-  clampNumberInput,
   isQuizDifficulty,
   type QuizDraftConfiguration,
+  type QuizSponsorDraftFields,
 } from './quiz-admin-actions';
 import { resolveQuizAuthoringClosesAt } from './quiz-authoring-close-preview';
+import {
+  type CustomQuestionDraft,
+  hasInvalidCustomQuestionDrafts,
+  toCustomQuestionInputs,
+} from './quiz-authoring-custom-question-utils';
+import { QuizAuthoringCustomQuestions } from './quiz-authoring-custom-questions';
+import { QuizAuthoringQuestionFields } from './quiz-authoring-question-fields';
 import { QuizAuthoringSidebar } from './quiz-authoring-sidebar';
+import {
+  parseStudyNotesText,
+  QuizAuthoringSponsorFields,
+} from './quiz-authoring-sponsor-fields';
 import { QuizAuthoringTimingFields } from './quiz-authoring-timing-fields';
 import { isQuizAuthoringWindowAllowed } from './quiz-authoring-window-allowed';
 import { suggestedQuizDuration } from './quiz-duration';
 import { QuizPrizeProductPicker } from './quiz-prize-product-picker';
-import { QuizTopicInput } from './quiz-topic-input';
 import { useQuizAuthoringClock } from './use-quiz-authoring-clock';
 import { useQuizAuthoringSchedule } from './use-quiz-authoring-schedule';
 import { useQuizAuthoringWindowSync } from './use-quiz-authoring-window-sync';
@@ -55,13 +66,22 @@ export function QuizAuthoringForm({
     'standard'
   );
   const [mode, setMode] = useState<'test' | 'live'>('test');
+  const [timerMode, setTimerMode] = useState<QuizTimerMode>('per_question');
+  const [sponsorFields, setSponsorFields] = useState<QuizSponsorDraftFields>(
+    {}
+  );
+  const [studyNotesText, setStudyNotesText] = useState('');
+  const [customDrafts, setCustomDrafts] = useState<CustomQuestionDraft[]>([]);
   const [timingKind, setTimingKind] = useState<'immediate' | 'scheduled'>(
     'scheduled'
   );
   const { scheduledEnd, scheduledStart, setScheduledEnd, setScheduledStart } =
     useQuizAuthoringSchedule(Date.now());
   const [endTouched, setEndTouched] = useState(false);
-  const questionCount = topics.length * clampNumber(Number(perTopic), 1, 20);
+  const customQuestions = toCustomQuestionInputs(customDrafts);
+  const questionCount =
+    topics.length * clampNumber(Number(perTopic), 1, 20) +
+    customQuestions.length;
   const timePerQuestionSeconds = clampNumber(Number(time), 5, 60);
   const suggestedSeconds = suggestedQuizDuration(
     mode,
@@ -93,11 +113,18 @@ export function QuizAuthoringForm({
     timePerQuestionSeconds,
     timingKind,
   });
+  const hasInvalidCustomQuestions =
+    hasInvalidCustomQuestionDrafts(customDrafts);
   const canSubmit =
     !disabled &&
     !isGenerating &&
     timingValid &&
-    Boolean(title.trim() && topics.length && prizeProduct?.available);
+    !hasInvalidCustomQuestions &&
+    Boolean(
+      title.trim() &&
+        (topics.length > 0 || customQuestions.length > 0) &&
+        prizeProduct?.available
+    );
 
   const submit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -117,7 +144,11 @@ export function QuizAuthoringForm({
       retickClock();
       return;
     }
+    const studyNotes = parseStudyNotesText(studyNotesText);
     onGenerate({
+      ...sponsorFields,
+      ...(studyNotes.length > 0 ? { studyNotes } : {}),
+      ...(customQuestions.length > 0 ? { customQuestions } : {}),
       difficulty,
       endTouched,
       liveWindowMinutes,
@@ -128,6 +159,7 @@ export function QuizAuthoringForm({
       scheduledEnd,
       scheduledStart,
       timePerQuestionSeconds: clampNumber(Number(time), 5, 60),
+      timerMode,
       timingKind,
       title: title.trim(),
       topics,
@@ -201,43 +233,29 @@ export function QuizAuthoringForm({
           </div>
         </section>
 
-        <section className="space-y-4 border-t pt-5">
-          <div className="flex items-center gap-2 border-b pb-3">
-            <Layers className="size-4 text-primary" aria-hidden="true" />
-            <h2 className="text-sm font-semibold">Questions &amp; Topics</h2>
-          </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <QuizTopicInput
-              disabled={disabled}
-              onChange={setTopics}
-              topics={topics}
-            />
-            <label className="grid gap-2 text-sm font-medium">
-              Questions per topic
-              <input
-                className="h-11 min-w-0 rounded-lg border bg-background px-3 text-base md:text-sm"
-                min={1}
-                max={20}
-                type="number"
-                value={perTopic}
-                onBlur={() => setPerTopic(clampNumberInput(perTopic, 1, 20))}
-                onChange={(event) => setPerTopic(event.target.value)}
-              />
-            </label>
-            <label className="grid gap-2 text-sm font-medium">
-              Time per question (seconds)
-              <input
-                className="h-11 min-w-0 rounded-lg border bg-background px-3 text-base md:text-sm"
-                min={5}
-                max={60}
-                type="number"
-                value={time}
-                onBlur={() => setTime(clampNumberInput(time, 5, 60))}
-                onChange={(event) => setTime(event.target.value)}
-              />
-            </label>
-          </div>
-        </section>
+        <QuizAuthoringQuestionFields
+          disabled={disabled}
+          onPerTopicChange={setPerTopic}
+          onTimeChange={setTime}
+          onTimerModeChange={setTimerMode}
+          onTopicsChange={setTopics}
+          perTopic={perTopic}
+          time={time}
+          timerMode={timerMode}
+          topics={topics}
+        />
+
+        <QuizAuthoringSponsorFields
+          onChange={setSponsorFields}
+          onStudyNotesTextChange={setStudyNotesText}
+          studyNotesText={studyNotesText}
+          value={sponsorFields}
+        />
+
+        <QuizAuthoringCustomQuestions
+          drafts={customDrafts}
+          onChange={setCustomDrafts}
+        />
 
         <section className="space-y-4 border-t pt-5">
           <div className="flex items-center gap-2 border-b pb-3">

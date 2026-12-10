@@ -1,9 +1,14 @@
+import {
+  hasPositiveOxygenSalary,
+  isValidOxygenEmployerName,
+} from '@baci/shared/oxygen';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { OxygenEmploymentSummary } from './OxygenEmploymentSummary';
 import { OxygenField } from './OxygenFormPrimitives';
 import { OxygenFormSelect } from './OxygenFormSelect';
 import type { OxygenHomeAddressProps } from './OxygenHomeAddress';
+import type { OxygenFields } from './oxygen-form-utils';
 
 const employment = [
   { value: 'EMPLOYED', label: 'Employed' },
@@ -20,17 +25,25 @@ const paydays = Array.from({ length: 31 }, (_, index) => ({
   label: `${ordinal(index + 1)} of every month`,
 }));
 
+function isEmploymentComplete(fields: OxygenFields): boolean {
+  return Boolean(
+    employment.some((item) => item.value === fields.employment_status) &&
+      isValidOxygenEmployerName(
+        fields.employment_status,
+        fields.name_of_employer
+      ) &&
+      hasPositiveOxygenSalary(fields.salary_amount ?? '') &&
+      paydays.some((item) => item.value === fields.salary_date)
+  );
+}
+
 export function OxygenEmploymentFields({
   fields,
   onChange,
   busy,
   errors,
 }: OxygenHomeAddressProps) {
-  const complete = Boolean(
-    employment.some((item) => item.value === fields.employment_status) &&
-      /^\d+(\.\d{1,2})?$/.test(fields.salary_amount ?? '') &&
-      paydays.some((item) => item.value === fields.salary_date)
-  );
+  const complete = isEmploymentComplete(fields);
   const [collapsed, setCollapsed] = useState(complete);
   const invalid = [
     'employment_status',
@@ -73,6 +86,11 @@ export function OxygenEmploymentFields({
       />
       <OxygenField
         label="Employer"
+        hint={
+          fields.employment_status === 'EMPLOYED'
+            ? undefined
+            : 'Optional unless employed'
+        }
         value={fields.name_of_employer}
         onChange={(name_of_employer) => onChange({ name_of_employer })}
         editable={!busy}
@@ -101,13 +119,7 @@ export function OxygenEmploymentFields({
         disabled={busy}
         onChange={(salary_date) => {
           onChange({ salary_date });
-          if (
-            employment.some(
-              (item) => item.value === fields.employment_status
-            ) &&
-            /^\d+(\.\d{1,2})?$/.test(fields.salary_amount ?? '') &&
-            !invalid
-          )
+          if (isEmploymentComplete({ ...fields, salary_date }) && !invalid)
             setCollapsed(true);
         }}
         error={errors?.salary_date}

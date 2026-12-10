@@ -115,12 +115,48 @@ it('guides the customer to check email and spam/junk when pending with bank_stat
   expect(check).toHaveBeenCalledTimes(1);
 });
 
-it('preserves specific eligibilityProgress copy even when bankStatus is NOT_DONE', () => {
-  render(
+it('preserves bank_statement heading and adds unconfirmed reminder while bankStatus is NOT_DONE, then clears reminder when DONE', () => {
+  const { rerender } = render(
     <OxygenEligibilityState
       status="pending"
       progress="bank_statement"
       bankStatus="NOT_DONE"
+      delayed={false}
+      disabled={false}
+      hasError={false}
+      onRetry={jest.fn()}
+      onViewOrders={jest.fn()}
+    />
+  );
+  expect(
+    screen.getByText('Oxygen is checking your bank statement')
+  ).toBeTruthy();
+  expect(screen.getByText(/bank statement is not confirmed yet/i)).toBeTruthy();
+  expect(screen.getByText(/spam or junk/i)).toBeTruthy();
+
+  rerender(
+    <OxygenEligibilityState
+      status="pending"
+      progress="bank_statement"
+      bankStatus="NOT_DONE"
+      delayed
+      disabled={false}
+      hasError={false}
+      onRetry={jest.fn()}
+      onViewOrders={jest.fn()}
+    />
+  );
+  expect(
+    screen.getByText('Oxygen is checking your bank statement')
+  ).toBeTruthy();
+  expect(screen.getByText(/bank statement is not confirmed yet/i)).toBeTruthy();
+  expect(screen.getByText(/spam or junk/i)).toBeTruthy();
+
+  rerender(
+    <OxygenEligibilityState
+      status="pending"
+      progress="bank_statement"
+      bankStatus="DONE"
       delayed
       disabled={false}
       hasError={false}

@@ -1,4 +1,7 @@
-import { oxygenPendingBankLinkingCopy } from '@baci/shared/oxygen';
+import {
+  oxygenBankStatementUnconfirmedDescription,
+  oxygenPendingBankLinkingCopy,
+} from '@baci/shared/oxygen';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 
 /** Supporting copy for each guided Oxygen verification state. */
@@ -16,6 +19,7 @@ export function oxygenVerificationDescription(input: {
   eligibilityFailureReason?: OxygenRuntimeSnapshot['state']['eligibilityFailureReason'];
   eligibilityFailureExplanation?: OxygenRuntimeSnapshot['state']['eligibilityFailureExplanation'];
   bankStatementEmailPending?: boolean;
+  bankStatementAwaitingConfirmation?: boolean;
   review: boolean;
 }): string {
   if (input.selfie)
@@ -48,6 +52,8 @@ export function oxygenVerificationDescription(input: {
   }
   if (input.bankStatementEmailPending)
     return oxygenPendingBankLinkingCopy.description;
+  if (input.bankStatementAwaitingConfirmation)
+    return oxygenBankStatementUnconfirmedDescription;
   if (input.review)
     return 'Oxygen is still processing your check. Your details are saved, and you can check again when you’re ready.';
   if (input.identityComplete)

@@ -1,6 +1,8 @@
 import {
   isOxygenBankLinkingPending,
+  isOxygenBankStatementAwaitingConfirmation,
   type OxygenRuntimeSnapshot,
+  oxygenBankStatementUnconfirmedDescription,
   oxygenEligibilityProgressLabels,
   oxygenPendingBankLinkingCopy,
 } from '@baci/shared/oxygen';
@@ -49,6 +51,14 @@ export function OxygenEligibilityState({
     eligibilityProgress: progress,
     bankStatus,
   });
+  const bankStatementAwaitingConfirmation =
+    isOxygenBankStatementAwaitingConfirmation({
+      identityComplete,
+      eligible,
+      eligibilityStatus: status,
+      eligibilityProgress: progress,
+      bankStatus,
+    });
   if (disabled || (status === 'pending' && !delayed)) {
     return (
       <OxygenVerificationProgress
@@ -61,7 +71,9 @@ export function OxygenEligibilityState({
         description={
           !disabled && bankLinkingPending
             ? oxygenPendingBankLinkingCopy.description
-            : undefined
+            : !disabled && bankStatementAwaitingConfirmation
+              ? oxygenBankStatementUnconfirmedDescription
+              : undefined
         }
       />
     );
@@ -96,7 +108,9 @@ export function OxygenEligibilityState({
                   : 'Your progress is saved. Try again or contact support for help.'
                 : bankLinkingPending
                   ? oxygenPendingBankLinkingCopy.description
-                  : 'Your verification is saved. You can check again when you’re ready.'
+                  : bankStatementAwaitingConfirmation
+                    ? oxygenBankStatementUnconfirmedDescription
+                    : 'Your verification is saved. You can check again when you’re ready.'
         }
       />
       <OxygenAction

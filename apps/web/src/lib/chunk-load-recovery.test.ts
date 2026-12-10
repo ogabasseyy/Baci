@@ -561,4 +561,23 @@ describe('boundary recovery API', () => {
     expect(attemptChunkLoadRecoveryFromBoundary(error)).toBe(false);
     expect(reload).not.toHaveBeenCalled();
   });
+
+  it('deduplicates repeated declined recovery telemetry within a single page load', () => {
+    const { runtime } = createRuntime({ isOffline: () => true });
+    const handlers = createChunkLoadRecoveryHandlers(runtime);
+    const rejection = {
+      reason: new Error(
+        'ChunkLoadError: Failed to load chunk /_next/static/chunks/app.js?dpl=deploy-1'
+      ),
+    };
+
+    handlers.handleUnhandledRejection(rejection);
+    handlers.handleUnhandledRejection(rejection);
+    handlers.handleUnhandledRejection(rejection);
+
+    expect(runtime.sendTelemetry).toHaveBeenCalledTimes(1);
+    expect(runtime.sendTelemetry).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'skipped-offline' })
+    );
+  });
 });

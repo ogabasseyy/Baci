@@ -4,22 +4,29 @@ import {
   SUPERQUIZ_HOW_IT_WORKS_STEPS,
 } from '@baci/shared/constants';
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { StyleSheet, Text, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 
 export function QuizGuideCard() {
   const colors = QUIZ_STAGE_COLORS;
   const rules = getSuperQuizOfficialRules();
+  const [rulesExpanded, setRulesExpanded] = useState(false);
 
   return (
     <View style={styles.shell} testID="quiz-guide-card">
-      <View style={styles.kicker}>
-        <Ionicons
-          color={colors.primaryForeground}
-          name="help-circle-outline"
-          size={14}
-        />
-        <Text style={styles.kickerText}>HOW IT WORKS &amp; RULES</Text>
+      <View style={styles.headerRow}>
+        <View style={styles.kicker}>
+          <Ionicons
+            color={colors.primaryForeground}
+            name="sparkles"
+            size={12}
+          />
+          <Text style={styles.kickerText}>HOW IT WORKS</Text>
+        </View>
+        <View style={styles.eligibilityPill}>
+          <Text style={styles.eligibilityPillText}>FREE • 18+</Text>
+        </View>
       </View>
 
       <Text accessibilityRole="header" style={styles.heading}>
@@ -34,6 +41,7 @@ export function QuizGuideCard() {
               <Text style={styles.stepBadgeText}>{item.step}</Text>
             </View>
             <View style={styles.stepBody}>
+              <Text style={styles.stepKicker}>STEP 0{item.step}</Text>
               <Text style={styles.stepTitle}>{item.title}</Text>
               <Text style={styles.stepDescription}>{item.description}</Text>
             </View>
@@ -41,17 +49,40 @@ export function QuizGuideCard() {
         ))}
       </View>
 
-      <View style={styles.divider} />
+      <View style={styles.rulesTicket}>
+        <Pressable
+          accessibilityLabel="Official rules and eligibility"
+          accessibilityRole="button"
+          accessibilityState={{ expanded: rulesExpanded }}
+          onPress={() => setRulesExpanded((open) => !open)}
+          style={styles.rulesToggle}
+        >
+          <View style={styles.rulesToggleCopy}>
+            <Ionicons
+              color={colors.warning}
+              name="shield-checkmark-outline"
+              size={18}
+            />
+            <Text style={styles.rulesHeading}>
+              Official rules ({rules.length})
+            </Text>
+          </View>
+          <Ionicons
+            color={colors.warning}
+            name={rulesExpanded ? 'chevron-up' : 'chevron-down'}
+            size={20}
+          />
+        </Pressable>
 
-      <Text accessibilityRole="header" style={styles.rulesHeading}>
-        Official rules (18+)
-      </Text>
-      <View style={styles.rulesList}>
-        {rules.map((rule, index) => (
-          <Text key={rule} style={styles.ruleText}>
-            {index + 1}. {rule}
-          </Text>
-        ))}
+        {rulesExpanded ? (
+          <View style={styles.rulesList} testID="quiz-guide-rules-list">
+            {rules.map((rule, index) => (
+              <Text key={rule} style={styles.ruleText}>
+                {index + 1}. {rule}
+              </Text>
+            ))}
+          </View>
+        ) : null}
       </View>
     </View>
   );
@@ -67,9 +98,14 @@ const styles = StyleSheet.create({
     marginBottom: 16,
     padding: 20,
   },
+  headerRow: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 8,
+  },
   kicker: {
     alignItems: 'center',
-    alignSelf: 'flex-start',
     backgroundColor: QUIZ_STAGE_COLORS.primary,
     borderRadius: 999,
     flexDirection: 'row',
@@ -82,6 +118,20 @@ const styles = StyleSheet.create({
     fontFamily: 'Inter_700Bold',
     fontSize: 10,
     letterSpacing: 0.8,
+  },
+  eligibilityPill: {
+    backgroundColor: QUIZ_STAGE_COLORS.primaryLowOpacity,
+    borderColor: QUIZ_STAGE_COLORS.border,
+    borderRadius: 999,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  eligibilityPillText: {
+    color: QUIZ_STAGE_COLORS.warning,
+    fontFamily: 'Inter_700Bold',
+    fontSize: 10,
+    letterSpacing: 0.7,
   },
   heading: {
     color: QUIZ_STAGE_COLORS.text,
@@ -97,31 +147,40 @@ const styles = StyleSheet.create({
   },
   stepsList: {
     gap: 12,
-    marginTop: 4,
+    marginTop: 2,
   },
   stepRow: {
     alignItems: 'flex-start',
+    backgroundColor: 'rgba(0, 0, 0, 0.16)',
+    borderColor: QUIZ_STAGE_COLORS.border,
+    borderRadius: 16,
+    borderWidth: 1,
     flexDirection: 'row',
     gap: 12,
+    padding: 12,
   },
   stepBadge: {
     alignItems: 'center',
-    backgroundColor: QUIZ_STAGE_COLORS.primaryLowOpacity,
-    borderColor: QUIZ_STAGE_COLORS.primary,
+    backgroundColor: QUIZ_STAGE_COLORS.primary,
     borderRadius: 999,
-    borderWidth: 1,
-    height: 26,
+    height: 28,
     justifyContent: 'center',
-    width: 26,
+    width: 28,
   },
   stepBadgeText: {
-    color: QUIZ_STAGE_COLORS.primary,
-    fontFamily: 'Inter_700Bold',
-    fontSize: 12,
+    color: QUIZ_STAGE_COLORS.primaryForeground,
+    fontFamily: 'Inter_800ExtraBold',
+    fontSize: 13,
   },
   stepBody: {
     flex: 1,
     gap: 2,
+  },
+  stepKicker: {
+    color: QUIZ_STAGE_COLORS.warning,
+    fontFamily: 'Inter_700Bold',
+    fontSize: 10,
+    letterSpacing: 0.8,
   },
   stepTitle: {
     color: QUIZ_STAGE_COLORS.text,
@@ -135,19 +194,34 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
   },
-  divider: {
-    backgroundColor: QUIZ_STAGE_COLORS.border,
-    height: 1,
-    marginVertical: 4,
+  rulesTicket: {
+    borderColor: QUIZ_STAGE_COLORS.border,
+    borderRadius: 16,
+    borderStyle: 'dashed',
+    borderWidth: 1,
+    marginTop: 4,
+    padding: 14,
+  },
+  rulesToggle: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    minHeight: 28,
+  },
+  rulesToggleCopy: {
+    alignItems: 'center',
+    flexDirection: 'row',
+    gap: 8,
   },
   rulesHeading: {
     color: QUIZ_STAGE_COLORS.text,
     fontFamily: 'Inter_700Bold',
-    fontSize: 15,
+    fontSize: 14,
     lineHeight: 20,
   },
   rulesList: {
     gap: 8,
+    marginTop: 12,
   },
   ruleText: {
     color: QUIZ_STAGE_COLORS.textSecondary,

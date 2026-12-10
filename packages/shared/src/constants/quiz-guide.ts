@@ -12,7 +12,7 @@ export const SUPERQUIZ_HOW_IT_WORKS_STEPS: readonly SuperQuizGuideStep[] = [
     step: 1,
     title: 'Sign in & confirm you are 18+',
     description:
-      'Use your free Ogabassey account on web or the mobile app. Creating an account is free — no purchase necessary.',
+      'Sign in with your free Ogabassey account. Prize quizzes are played in the free Ogabassey app — no purchase necessary.',
   },
   {
     step: 2,

@@ -223,7 +223,7 @@ describe('POST /api/webhooks/aws-ses', () => {
     });
   });
 
-  it('does not widen unmatched SES bounces to global suppressions when merchant context is absent', async () => {
+  it('does not suppress unmatched SES bounces even when a forged merchant_id tag is present', async () => {
     state.deliveryRow = null;
     const warnSpy = vi
       .spyOn(console, 'warn')
@@ -236,7 +236,10 @@ describe('POST /api/webhooks/aws-ses', () => {
         TopicArn: TOPIC_ARN,
         Message: JSON.stringify({
           eventType: 'Bounce',
-          mail: { messageId: 'ses-test-only' },
+          mail: {
+            messageId: 'ses-test-only',
+            tags: { merchant_id: ['forged-merchant-id'] },
+          },
           bounce: {
             bounceType: 'Permanent',
             bouncedRecipients: [{ emailAddress: 'bad@example.com' }],

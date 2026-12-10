@@ -84,8 +84,48 @@ export async function resolveSegmentRecipients(
     if (error) {
       throw new Error(`Failed to load Santa recipients: ${error.message}`);
     }
+
+    const optedInSet = new Set<string>();
+    const pageSize = 1000;
+    let offset = 0;
+
+    while (true) {
+      const { data: optedInRows, error: optInError } = await supabase
+        .from('newsletter_subscribers')
+        .select('email')
+        .eq('merchant_id', merchantId)
+        .eq('status', 'subscribed')
+        .range(offset, offset + pageSize - 1);
+      if (optInError) {
+        throw new Error(
+          `Failed to verify Santa recipient opt-in: ${optInError.message}`
+        );
+      }
+
+      const batch = optedInRows ?? [];
+      for (const row of batch) {
+        if (typeof row.email === 'string') {
+          const normalized = row.email.trim().toLowerCase();
+          if (normalized) {
+            optedInSet.add(normalized);
+          }
+        }
+      }
+
+      if (batch.length < pageSize) {
+        break;
+      }
+      offset += pageSize;
+    }
+
     for (const row of data ?? []) {
-      addRecipient(recipients, row.customer_email);
+      const normalized =
+        typeof row.customer_email === 'string'
+          ? row.customer_email.trim().toLowerCase()
+          : '';
+      if (normalized && optedInSet.has(normalized)) {
+        addRecipient(recipients, normalized);
+      }
     }
   }
 

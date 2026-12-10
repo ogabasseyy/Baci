@@ -5,8 +5,10 @@ import { createUnsubscribeToken } from '@/lib/aws-ses/unsubscribe-token';
 const getAwsSesConfigMock = vi.fn();
 const recordEmailSuppressionMock = vi.fn();
 const newsletterUpdates: unknown[] = [];
+const deliveryUpdates: unknown[] = [];
 const rpcCalls: Array<{ fn: string; params: Record<string, unknown> }> = [];
 let transitionedDelivery: { id: string } | null = { id: 'del-1' };
+let deliveryUpdateError: { message: string } | null = null;
 
 vi.mock('@/env', () => ({
   getAwsSesConfig: () => getAwsSesConfigMock(),
@@ -34,14 +36,16 @@ vi.mock('@/lib/supabase/service', () => ({
       }
       if (table === 'email_campaign_deliveries') {
         return {
-          update: () => {
+          update: (values: unknown) => {
+            deliveryUpdates.push(values);
             const chain = {
               eq: () => chain,
+              in: () => chain,
               neq: () => chain,
               select: () => ({
                 maybeSingle: async () => ({
-                  data: transitionedDelivery,
-                  error: null,
+                  data: deliveryUpdateError ? null : transitionedDelivery,
+                  error: deliveryUpdateError,
                 }),
               }),
             };
@@ -68,8 +72,10 @@ describe('/api/webhooks/email-unsubscribe', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     newsletterUpdates.length = 0;
+    deliveryUpdates.length = 0;
     rpcCalls.length = 0;
     transitionedDelivery = { id: 'del-1' };
+    deliveryUpdateError = null;
     getAwsSesConfigMock.mockReturnValue({
       region: 'eu-west-1',
       unsubscribeSecret: SECRET,
@@ -78,7 +84,7 @@ describe('/api/webhooks/email-unsubscribe', () => {
     recordEmailSuppressionMock.mockResolvedValue({ recorded: true });
   });
 
-  it('handles RFC 8058 POST one-click unsubscribe and updates suppression + campaign stats', async () => {
+  it('handles RFC 8058 POST one-click unsubscribe with CHECK-valid suppressed delivery status', async () => {
     const token = createUnsubscribeToken(
       {
         email: 'shopper@example.com',
@@ -108,6 +114,7 @@ describe('/api/webhooks/email-unsubscribe', () => {
       source: 'one_click_unsubscribe',
     });
     expect(newsletterUpdates[0]).toMatchObject({ status: 'unsubscribed' });
+    expect(deliveryUpdates[0]).toMatchObject({ status: 'suppressed' });
     expect(rpcCalls).toEqual([
       {
         fn: 'increment_email_campaign_counter',
@@ -116,7 +123,35 @@ describe('/api/webhooks/email-unsubscribe', () => {
     ]);
   });
 
-  it('rejects invalid tokens and renders confirmation HTML on valid GET', async () => {
+  it('does not increment unsubscribe_count when delivery update returns a database error', async () => {
+    deliveryUpdateError = { message: 'constraint violation' };
+    const errorSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+
+    const token = createUnsubscribeToken(
+      {
+        email: 'shopper@example.com',
+        merchantId: 'merchant-1',
+        campaignId: 'camp-1',
+      },
+      SECRET
+    );
+
+    const res = await POST(
+      new NextRequest(
+        `http://localhost:3000/api/webhooks/email-unsubscribe?token=${encodeURIComponent(token)}`,
+        { method: 'POST' }
+      )
+    );
+
+    expect(res.status).toBe(200);
+    expect(rpcCalls).toHaveLength(0);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it('keeps GET read-only and renders a POST confirmation form so prefetchers cannot unsubscribe users', async () => {
     const badRes = await GET(
       new NextRequest(
         'http://localhost:3000/api/webhooks/email-unsubscribe?token=invalid'
@@ -125,7 +160,11 @@ describe('/api/webhooks/email-unsubscribe', () => {
     expect(badRes.status).toBe(400);
 
     const token = createUnsubscribeToken(
-      { email: 'shopper@example.com', merchantId: 'merchant-1' },
+      {
+        email: 'shopper@example.com',
+        merchantId: 'merchant-1',
+        campaignId: 'camp-1',
+      },
       SECRET
     );
     const okRes = await GET(
@@ -136,7 +175,12 @@ describe('/api/webhooks/email-unsubscribe', () => {
     const html = await okRes.text();
 
     expect(okRes.status).toBe(200);
-    expect(html).toContain('You have been unsubscribed');
+    expect(html).toContain('method="POST"');
+    expect(html).toContain('Confirm Unsubscribe');
     expect(html).toContain('shopper@example.com');
+    expect(recordEmailSuppressionMock).not.toHaveBeenCalled();
+    expect(newsletterUpdates).toHaveLength(0);
+    expect(deliveryUpdates).toHaveLength(0);
+    expect(rpcCalls).toHaveLength(0);
   });
 });

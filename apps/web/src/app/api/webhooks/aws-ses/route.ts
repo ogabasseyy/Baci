@@ -95,8 +95,7 @@ export async function POST(request: NextRequest) {
     .eq('ses_message_id', sesEvent.messageId)
     .maybeSingle<DeliveryLookupRow>();
 
-  const resolvedMerchantId =
-    delivery?.merchant_id ?? sesEvent.merchantIdTag ?? null;
+  const resolvedMerchantId = delivery?.merchant_id ?? null;
   const now = new Date().toISOString();
 
   if (sesEvent.eventType === 'Bounce') {

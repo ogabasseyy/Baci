@@ -71,10 +71,11 @@ export function planQuizBatches(
 }
 
 function normalizePrompt(prompt: string): string {
+  // Keep symbols such as + and # so "C++" and "C#" stay distinct.
   return prompt
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, ' ')
-    .trim();
+    .replace(/\s+/g, ' ')
+    .replace(/[\s?.!]+$/, '');
 }
 
 async function runSlot(

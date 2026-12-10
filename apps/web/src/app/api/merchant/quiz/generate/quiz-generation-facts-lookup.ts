@@ -57,9 +57,9 @@ export async function resolveQuizProductContext(
   ]);
 
   const facts = buildQuizFacts({
-    catalogDescription: [sponsorRow?.description, prizeRow?.description]
-      .filter(Boolean)
-      .join('\n'),
+    catalogProducts: [sponsorRow, prizeRow].flatMap((row) =>
+      row ? [{ description: row.description, name: row.name }] : []
+    ),
     prizeName: prize.name,
     sponsorName: input.sponsorName,
     sponsorProductName: sponsorRow?.name,

@@ -33,6 +33,7 @@ import { parseGeneratedContent } from './gemma-question-parser';
 
 const TEMPERATURE = 0.35;
 const GEMMA_TIMEOUT_MS = 90_000;
+const HOSTED_BUDGET_SHARE = 0.7;
 
 export { QuizQuestionGenerationUnavailableError };
 
@@ -88,11 +89,9 @@ export async function generateQuizQuestionsWithGemma(
     }
   }
 
+  const totalTimeoutMs = input.timeoutMs ?? GEMMA_TIMEOUT_MS;
   const abortController = new AbortController();
-  const timeoutId = setTimeout(
-    () => abortController.abort(),
-    input.timeoutMs ?? GEMMA_TIMEOUT_MS
-  );
+  const timeoutId = setTimeout(() => abortController.abort(), totalTimeoutMs);
   const userPrompt = buildQuizQuestionPrompt(input);
   const maxOutputTokens = getQuizQuestionCompletionTokenBudget(input);
 
@@ -105,7 +104,9 @@ export async function generateQuizQuestionsWithGemma(
           maxOutputTokens,
           temperature: TEMPERATURE,
           abortSignal: createHostedQuizQuestionProviderSignal(
-            abortController.signal
+            abortController.signal,
+            // Leave a share of the budget for the self-hosted fallback.
+            Math.floor(totalTimeoutMs * HOSTED_BUDGET_SHARE)
           ),
           parseContent: parseGeneratedContent,
         });

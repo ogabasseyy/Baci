@@ -100,4 +100,23 @@ describe('quiz question provider chain preferred providers', () => {
       expect.objectContaining({ model: CEREBRAS.model })
     );
   });
+
+  it('reports a structured-output failure as invalid output, not a provider error', async () => {
+    getOgabasseyPreferredProvidersMock.mockReturnValue([OPENAI_LUNA]);
+    getCopilotTextProviderChainMock.mockReturnValue([]);
+    const sdkError = new Error('No object generated');
+    sdkError.name = 'AI_NoObjectGeneratedError';
+    generateTextMock.mockRejectedValueOnce(sdkError);
+
+    const { runQuizQuestionProviderChain } = await import(
+      './quiz-question-provider-chain'
+    );
+    const { QuizGenerationInvalidOutputError } = await import(
+      './quiz-generation-errors'
+    );
+
+    await expect(
+      runQuizQuestionProviderChain(runOptions())
+    ).rejects.toBeInstanceOf(QuizGenerationInvalidOutputError);
+  });
 });

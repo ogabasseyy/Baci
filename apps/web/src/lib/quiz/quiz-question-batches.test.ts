@@ -202,4 +202,35 @@ describe('generateQuizQuestionsInBatches', () => {
       expect(request.productContext).toBe(productContext);
     }
   });
+
+  it('does not treat prompts that differ only by symbols as duplicates', async () => {
+    const generate: QuizBatchGenerator = vi.fn(async () => [
+      question('Alpha', 1, {
+        prompt: 'Which keyword declares a class in C++?',
+      }),
+      question('Alpha', 2, { prompt: 'Which keyword declares a class in C#?' }),
+    ]);
+
+    const result = await generateQuizQuestionsInBatches(
+      { ...input, questionCountPerTopic: 2, topics: ['Alpha'] },
+      { generate }
+    );
+
+    expect(result.questions).toHaveLength(2);
+  });
+
+  it('still drops identical prompts across batches', async () => {
+    const generate: QuizBatchGenerator = vi.fn(async (request) =>
+      Array.from({ length: request.questionCountPerTopic }, () =>
+        question('Alpha', 1, { prompt: 'Same prompt here?' })
+      )
+    );
+
+    const result = await generateQuizQuestionsInBatches(
+      { ...input, questionCountPerTopic: 5, topics: ['Alpha'] },
+      { generate }
+    );
+
+    expect(result.questions).toHaveLength(1);
+  });
 });

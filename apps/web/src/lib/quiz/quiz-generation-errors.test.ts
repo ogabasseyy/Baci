@@ -41,6 +41,18 @@ describe('classifyQuizGenerationError', () => {
     });
   });
 
+  it('maps a self-hosted 503 carrying statusCode to provider unavailable', () => {
+    const error = Object.assign(
+      new Error('Gemma quiz generation failed with 503'),
+      {
+        statusCode: 503,
+      }
+    );
+    expect(classifyQuizGenerationError(error).code).toBe(
+      'QUIZ_GENERATION_PROVIDER_UNAVAILABLE'
+    );
+  });
+
   it('maps missing configuration to 503', () => {
     expect(
       classifyQuizGenerationError(new QuizQuestionGenerationUnavailableError())

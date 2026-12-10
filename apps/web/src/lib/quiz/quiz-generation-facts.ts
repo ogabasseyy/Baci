@@ -9,7 +9,10 @@ export interface QuizProductContext {
 }
 
 export interface BuildQuizFactsInput {
-  catalogDescription?: string | null;
+  catalogProducts?: readonly {
+    description: string | null;
+    name: string | null;
+  }[];
   prizeName?: string | null;
   sponsorName?: string | null;
   sponsorProductName?: string | null;
@@ -65,12 +68,19 @@ export function buildQuizFacts(input: BuildQuizFactsInput): QuizFact[] {
   const sponsorProduct = clean(input.sponsorProductName);
   if (sponsorProduct) {
     candidates.push({
-      source: 'catalog',
+      source: 'brand',
       text: `The sponsor's featured product is ${sponsorProduct}.`,
     });
   }
-  for (const sentence of splitSentences(input.catalogDescription ?? '')) {
-    candidates.push({ source: 'catalog', text: sentence });
+  for (const product of input.catalogProducts ?? []) {
+    const name = clean(product.name);
+    for (const sentence of splitSentences(product.description ?? '')) {
+      // Tie every sentence to its product so "It has 5000 mAh" stays attributable.
+      candidates.push({
+        source: 'catalog',
+        text: name ? `${name}: ${sentence}` : sentence,
+      });
+    }
   }
 
   const seen = new Set<string>();

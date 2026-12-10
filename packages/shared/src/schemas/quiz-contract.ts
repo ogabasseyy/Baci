@@ -16,6 +16,8 @@ const quizUuidSchema = z.uuid();
 const quizDateTimeSchema = z.iso.datetime({ offset: true });
 
 export const quizModeSchema = z.enum(QUIZ_MODES);
+export const quizTimerModeSchema = z.enum(['per_question', 'total_time_only']);
+export type QuizTimerMode = z.infer<typeof quizTimerModeSchema>;
 export const quizContractVersionSchema = z.literal(QUIZ_CONTRACT_VERSION);
 export const quizPrizeConditionSchema = z.enum([
   'new',
@@ -53,6 +55,8 @@ export const quizV2QuestionSchema = z.strictObject({
 
 export const quizV2EventSchema = z
   .strictObject({
+    audioTitle: z.string().trim().min(1).max(80).nullable().optional(),
+    audioUrl: z.string().trim().url().nullable().optional(),
     backendMode: z.enum(['postgres', 'edge_rooms']).optional(),
     edgeAdmissionEnabled: z.boolean().optional(),
     contractVersion: quizContractVersionSchema,
@@ -78,8 +82,12 @@ export const quizV2EventSchema = z
     rulesVersion: quizIdSchema,
     sponsorLogoUrl: z.string().trim().min(1).nullable().optional(),
     sponsorName: z.string().trim().min(1).nullable().optional(),
+    sponsorProductSlug: z.string().trim().min(1).max(160).nullable().optional(),
+    sponsorTagline: z.string().trim().min(1).max(80).nullable().optional(),
     startsAt: quizDateTimeSchema,
     status: quizV2EventStatusSchema,
+    studyNotes: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
+    timerMode: quizTimerModeSchema.optional(),
     timePerQuestionSeconds: z
       .int()
       .min(QUIZ_MIN_TIME_PER_QUESTION_SECONDS)

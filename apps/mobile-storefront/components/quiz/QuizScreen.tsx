@@ -25,6 +25,7 @@ import {
 } from './QuizScreen.utils';
 import { QuizScreenFeedback } from './QuizScreenFeedback';
 import { QuizScreenModals } from './QuizScreenModals';
+import { QuizStageMusicBar } from './QuizStageMusicBar';
 import { createQuizAnswerHandlers } from './quiz-answer-handlers';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 import { useQuizMusicState } from './use-quiz-music-state';
@@ -251,11 +252,7 @@ export function QuizScreen({
           />
         </QuizGameplayScrollView>
       ) : null}
-      {music.shouldPlay ? (
-        <View style={styles.musicContainer}>
-          <QuizMusicPlayer gameEndsIn={music.gameEndsIn} />
-        </View>
-      ) : null}
+      <QuizStageMusicBar event={activeV2Event} music={music} styles={styles} />
       {(status === 'question' || status === 'submitting') && v2Attempt ? (
         <QuizGameplayScrollView topKey={v2Attempt.question?.id} styles={styles}>
           <QuizLiveQuestionCard
@@ -270,6 +267,7 @@ export function QuizScreen({
             sponsorLogoUrl={activeV2Event?.sponsorLogoUrl}
             sponsorName={activeV2Event?.sponsorName}
             styles={styles}
+            timerMode={activeV2Event?.timerMode}
           />
         </QuizGameplayScrollView>
       ) : null}

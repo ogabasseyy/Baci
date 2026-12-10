@@ -245,6 +245,32 @@ describe('QuizWaitingRoom', () => {
     expect(screen.queryByTestId('quiz-ad-break-notice')).toBeNull();
     expect(countTestIdOccurrences('ad-slot-FOOTER_ANCHOR')).toBe(1);
   });
+
+  it('renders study card notes, sponsor tagline, and total-timer copy when configured', () => {
+    const sponsored = {
+      ...scheduled,
+      sponsorName: 'Xiaomi · REDMI Nigeria',
+      sponsorTagline: 'Find Your Fit',
+      studyNotes: ['120W HyperCharge', '200MP Pro camera'],
+      timerMode: 'total_time_only' as const,
+    };
+    render(
+      <QuizWaitingRoom
+        event={sponsored}
+        onExit={jest.fn()}
+        onStart={jest.fn()}
+        refresh={jest.fn(async () => [sponsored])}
+      />
+    );
+
+    expect(screen.getByText('Find Your Fit')).toBeTruthy();
+    expect(screen.getByText('Study before the round')).toBeTruthy();
+    expect(screen.getByText('120W HyperCharge')).toBeTruthy();
+    expect(screen.getByText('200MP Pro camera')).toBeTruthy();
+    expect(
+      screen.getByText('Total round countdown (no per-question cutoff)')
+    ).toBeTruthy();
+  });
 });
 
 it('only prewarms a waiting-room event with the edge admission opt-in', () => {

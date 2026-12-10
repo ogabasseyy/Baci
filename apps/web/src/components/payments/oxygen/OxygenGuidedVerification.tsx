@@ -1,6 +1,9 @@
 'use client';
 
-import { isOxygenBankLinkingPending } from '@baci/shared/oxygen';
+import {
+  isOxygenBankLinkingPending,
+  isOxygenBankStatementAwaitingConfirmation,
+} from '@baci/shared/oxygen';
 import { Camera, CloudSun } from 'lucide-react';
 import { useContext } from 'react';
 import { oxygenEligibilityPrerequisites } from '@/lib/payments/oxygen/eligibility-prerequisites';
@@ -139,6 +142,14 @@ export function OxygenGuidedVerification({
     eligibilityProgress,
     bankStatus: state.kyc?.bank_status,
   });
+  const bankStatementAwaitingConfirmation =
+    isOxygenBankStatementAwaitingConfirmation({
+      identityComplete,
+      eligible: state.eligible,
+      eligibilityStatus: state.eligibilityStatus,
+      eligibilityProgress,
+      bankStatus: state.kyc?.bank_status,
+    });
   const checking = busy || retrying;
 
   return (
@@ -186,6 +197,7 @@ export function OxygenGuidedVerification({
             eligibilityFailureReason: state.eligibilityFailureReason,
             eligibilityFailureExplanation: state.eligibilityFailureExplanation,
             bankStatementEmailPending,
+            bankStatementAwaitingConfirmation,
             review,
           })}
         </p>

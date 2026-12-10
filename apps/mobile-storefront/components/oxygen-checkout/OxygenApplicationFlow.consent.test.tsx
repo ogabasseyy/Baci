@@ -46,6 +46,7 @@ it('reports and clears consentError when submitting without consent', async () =
             bank_code: '058',
             account_number: '0123456789',
             employment_status: 'EMPLOYED',
+            name_of_employer: 'Test Company',
             salary_amount: '250000',
             salary_date: '25',
           },

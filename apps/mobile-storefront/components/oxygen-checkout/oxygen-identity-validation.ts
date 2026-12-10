@@ -29,7 +29,10 @@ export function oxygenIdentityErrors(
       errors.middle_name = 'Middle name must be 100 characters or fewer.';
     if (key === 'email') errors.email = 'Enter a valid email address.';
     if (key === 'date_of_birth')
-      errors.date_of_birth = 'Enter a valid date of birth.';
+      errors.date_of_birth =
+        issue.code === 'custom'
+          ? 'Enter a valid date of birth (you must be at least 18 years old).'
+          : 'Enter a valid date of birth.';
   }
   return errors;
 }

@@ -56,6 +56,14 @@ it('accepts manual dates, rejects impossible dates and never submits a stale sav
   fireEvent.change(field, { target: { value: '01/01/2999' } });
   expect(field.checkValidity()).toBe(false);
   expect(new FormData(form).get('date_of_birth')).toBe('');
+  const currentYear = String(new Date().getFullYear());
+  fireEvent.change(field, { target: { value: `01/01/${currentYear}` } });
+  expect(field.checkValidity()).toBe(false);
+  expect(field.validationMessage).toMatch(/at least 18 years old/i);
+  expect(new FormData(form).get('date_of_birth')).toBe('');
+  fireEvent.change(field, { target: { value: '01/01/1899' } });
+  expect(field.checkValidity()).toBe(false);
+  expect(new FormData(form).get('date_of_birth')).toBe('');
 });
 
 it('keeps the calendar control connected to the date field', () => {

@@ -232,6 +232,8 @@ const generatedQuizQuestionBaseSchema = z.object({
   correctOptionId: z.string().trim().min(1).max(20),
   difficulty: quizDifficultySchema,
   explanation: z.string().trim().min(1).max(500),
+  // Optional so existing consumers and ungrounded questions keep working.
+  factIds: z.array(z.string().trim().min(1).max(20)).max(6).optional(),
   options: z.array(generatedQuizOptionSchema).min(2).max(6),
   prompt: z.string().trim().min(8).max(300),
   topic: quizTopicSchema,
@@ -265,6 +267,8 @@ const merchantQuizEventSummarySchema = z.object({
 
 export const merchantQuizGenerationResponseSchema = z.object({
   event: merchantQuizEventSummarySchema,
+  // AI questions that could not be generated or were filtered out.
+  missingCount: z.number().int().min(0).optional(),
   questions: z.array(generatedQuizQuestionBaseSchema).min(1),
 });
 

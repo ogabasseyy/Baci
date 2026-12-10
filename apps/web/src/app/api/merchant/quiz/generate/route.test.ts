@@ -215,12 +215,21 @@ describe('POST /api/merchant/quiz/generate', () => {
     const body = await response.json();
 
     expect(response.status).toBe(201);
-    expect(mockGenerateQuizQuestionsWithGemma).toHaveBeenCalledWith({
-      difficulty: 'standard',
-      merchantName: 'OgaBassey Gadgets',
-      questionCountPerTopic: 1,
-      topics: ['iPhone buying advice'],
-    });
+    expect(mockGenerateQuizQuestionsWithGemma).toHaveBeenCalledWith(
+      expect.objectContaining({
+        difficulty: 'standard',
+        merchantName: 'OgaBassey Gadgets',
+        productContext: {
+          facts: expect.arrayContaining([
+            expect.objectContaining({
+              text: 'The prize is: iPhone 15 Pro Max.',
+            }),
+          ]),
+        },
+        questionCountPerTopic: 1,
+        topics: ['iPhone buying advice'],
+      })
+    );
     expect(mockRpc).toHaveBeenCalledWith('create_merchant_quiz_draft', {
       p_merchant_id: 'merchant-1',
       p_settings: {

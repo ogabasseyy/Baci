@@ -7,6 +7,8 @@ export type GenerateQuizQuestionsOptions = Pick<
 > & {
   /** Position of this request within a larger split batch plan. */
   batch?: { part: number; parts: number };
+  /** True when productContext.facts are exclusive to this batch. */
+  factsExclusive?: boolean;
   merchantName: string;
   productContext?: string | QuizProductContext;
   /** Absolute budget for this request; defaults to the generator timeout. */
@@ -52,6 +54,11 @@ export function buildQuizQuestionPrompt(
         'Use an exact model specification (such as resolution, battery capacity, RAM, or camera megapixels) only if productContext explicitly supplies that fact for the precise model and variant. This requirement applies to the question, options, and explanation.',
         grounded ? GROUNDED_INSTRUCTIONS[0] : UNGROUNDED_FALLBACK_INSTRUCTION,
         ...(grounded ? GROUNDED_INSTRUCTIONS.slice(1) : []),
+        ...(grounded && input.factsExclusive
+          ? [
+              `Write exactly ${input.questionCountPerTopic} question(s), each built from a different fact in productContext.facts. Use each fact at most once and never ask the same thing twice. Do not write questions from brand-identity facts such as the prize or sponsor name.`,
+            ]
+          : []),
         ...(input.batch && input.batch.parts > 1
           ? [
               `This is part ${input.batch.part} of ${input.batch.parts} for this topic. Other parts are generated separately, so cover a distinct angle and avoid the most obvious question.`,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { GeneratedQuizQuestion } from '@/schemas/quiz';
 import { QuizGenerationTimeoutError } from './quiz-generation-errors';
+import type { QuizFact } from './quiz-generation-facts';
 import {
   generateQuizQuestionsInBatches,
   planQuizBatches,
@@ -25,7 +26,7 @@ function question(
       { id: 'a', label: `Option ${n}` },
       { id: 'b', label: 'Other' },
     ],
-    prompt: `${topic} question number ${n}?`,
+    prompt: `${topic} subject ${n} concerning widget${n} gadget${n}?`,
     topic,
     ...overrides,
   };
@@ -199,7 +200,7 @@ describe('generateQuizQuestionsInBatches', () => {
     );
 
     for (const [request] of vi.mocked(generate).mock.calls) {
-      expect(request.productContext).toBe(productContext);
+      expect(request.productContext).toEqual(productContext);
     }
   });
 
@@ -232,5 +233,101 @@ describe('generateQuizQuestionsInBatches', () => {
     );
 
     expect(result.questions).toHaveLength(1);
+  });
+
+  describe('with catalog facts', () => {
+    const facts = Array.from({ length: 6 }, (_, i) => ({
+      id: `f${i + 1}`,
+      source: 'catalog' as const,
+      text: `Phone: spec number ${i + 1}.`,
+    }));
+    const grounded = {
+      ...input,
+      productContext: { facts },
+      questionCountPerTopic: 6,
+      topics: ['Phone specs'],
+    };
+
+    // Writes one distinct question per assigned fact, citing it.
+    const factualGenerator = (): QuizBatchGenerator =>
+      vi.fn(async (request) => {
+        const ctx =
+          typeof request.productContext === 'object'
+            ? request.productContext.facts
+            : [];
+        return ctx
+          .slice(0, request.questionCountPerTopic)
+          .map((fact: QuizFact, i: number) =>
+            question('Phone specs', i, {
+              factIds: [fact.id],
+              options: [
+                { id: 'a', label: `Answer for ${fact.id}` },
+                { id: 'b', label: 'Other' },
+              ],
+              prompt: `Distinct topic ${fact.id} zebra${fact.id}?`,
+            })
+          );
+      });
+
+    it('gives parallel batches disjoint facts and marks them exclusive', async () => {
+      const generate = factualGenerator();
+      const result = await generateQuizQuestionsInBatches(grounded, {
+        generate,
+      });
+
+      const seen = new Set<string>();
+      for (const [request] of vi.mocked(generate).mock.calls) {
+        expect(request.factsExclusive).toBe(true);
+        const ctx =
+          typeof request.productContext === 'object'
+            ? request.productContext.facts
+            : [];
+        for (const fact of ctx) {
+          expect(seen.has(fact.id)).toBe(false);
+          seen.add(fact.id);
+        }
+      }
+      expect(seen.size).toBe(6);
+      expect(result.questions).toHaveLength(6);
+      expect(result.missingCount).toBe(0);
+    });
+
+    it('returns fewer questions with insufficient_distinct_facts instead of padding', async () => {
+      const generate = factualGenerator();
+      const result = await generateQuizQuestionsInBatches(
+        {
+          ...grounded,
+          productContext: { facts: facts.slice(0, 3) },
+          questionCountPerTopic: 6,
+        },
+        { generate }
+      );
+
+      expect(result.questions).toHaveLength(3);
+      expect(result.missingCount).toBe(3);
+      expect(result.missingReason).toBe('insufficient_distinct_facts');
+      expect(
+        new Set(result.questions.flatMap((item) => item.factIds ?? [])).size
+      ).toBe(3);
+    });
+
+    it('drops questions that repeat a fact set across batches and reports generation_incomplete', async () => {
+      const generate: QuizBatchGenerator = vi.fn(async (request) =>
+        Array.from({ length: request.questionCountPerTopic }, (_, i) =>
+          question('Phone specs', i, {
+            factIds: ['f1'],
+            prompt: `Unique wording ${i} about ${request.batch?.part} flux${i}?`,
+          })
+        )
+      );
+
+      const result = await generateQuizQuestionsInBatches(grounded, {
+        generate,
+      });
+
+      expect(result.questions).toHaveLength(1);
+      expect(result.missingCount).toBe(5);
+      expect(result.missingReason).toBe('generation_incomplete');
+    });
   });
 });

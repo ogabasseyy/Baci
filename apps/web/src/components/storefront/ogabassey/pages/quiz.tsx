@@ -15,6 +15,7 @@ import { QUIZ_AGE_RESTRICTED_MESSAGE } from '@/schemas/quiz-age-gate-message';
 import { getQuizErrorMessage } from './get-quiz-error-message';
 import { QuizAgeGateModal } from './quiz-age-gate-modal';
 import { QuizEventsSection } from './quiz-events-section';
+import { QuizGuideSection } from './quiz-guide-section';
 import { QuizPlayInAppPanel } from './quiz-play-in-app-panel';
 import {
   loadQuizEvents,
@@ -273,6 +274,10 @@ export function OgabasseyV2Quiz({ merchantSlug }: OgabasseyV2QuizProps) {
             onBackToQuizzes={() => void loadEvents()}
             result={result}
           />
+        ) : null}
+
+        {status !== 'question' && status !== 'submitting' ? (
+          <QuizGuideSection />
         ) : null}
       </div>
 

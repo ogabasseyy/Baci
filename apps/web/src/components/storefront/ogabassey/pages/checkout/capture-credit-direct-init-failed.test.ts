@@ -40,14 +40,14 @@ describe('captureCreditDirectInitFailed', () => {
     );
   });
 
-  it('captures pre-popup init failure telemetry on web without touching funnel events', () => {
+  it('emits allowlisted diagnostic metadata without forwarding arbitrary SDK text', () => {
     captureCreditDirectInitFailed({
       amount: 530168.18,
       currency: 'NGN',
       merchantSlug: 'ogabassey',
       orderId: 'order-1',
       orderNumber: 'ORD-100',
-      reason: 'Failed to load Credit Direct script for ada@example.com',
+      reason: 'Unexpected SDK payload secret=abc123 customer=ada@example.com',
       source: 'bnpl_launcher',
     });
 
@@ -61,17 +61,17 @@ describe('captureCreditDirectInitFailed', () => {
         order_id: 'order-1',
         order_number: 'ORD-100',
         payment_method: 'credit_direct',
-        reason_code: 'script_load_failed',
-        error_message:
-          'Failed to load Credit Direct script for [redacted-email]',
+        reason_code: 'init_failed',
+        error_message: 'Credit Direct checkout initialization failed',
         source: 'bnpl_launcher',
       }
     );
   });
 
   it('still emits inside native BNPL WebView with is_native_webview=true', () => {
-    (window as { ReactNativeWebView?: { postMessage: () => void } }).ReactNativeWebView =
-      { postMessage: vi.fn() };
+    (
+      window as { ReactNativeWebView?: { postMessage: () => void } }
+    ).ReactNativeWebView = { postMessage: vi.fn() };
 
     captureCreditDirectInitFailed({
       amount: 530168.18,
@@ -86,6 +86,7 @@ describe('captureCreditDirectInitFailed', () => {
       expect.objectContaining({
         is_native_webview: true,
         reason_code: 'script_load_failed',
+        error_message: 'Failed to load Credit Direct checkout script',
         source: 'bnpl_launcher',
       })
     );

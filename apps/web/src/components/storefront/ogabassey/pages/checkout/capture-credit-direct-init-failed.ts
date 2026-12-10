@@ -6,6 +6,17 @@ export type CreditDirectInitFailureSource =
   | 'checkout_redirect'
   | 'place_order_checkout';
 
+const CREDIT_DIRECT_INIT_FAILURE_DETAILS = {
+  script_load_failed: 'Failed to load Credit Direct checkout script',
+  sdk_missing_after_load: 'Credit Direct Connect SDK missing after script load',
+  sign_request_failed: 'Failed to initialize Credit Direct signature',
+  popup_setup_failed: 'Failed to prepare Credit Direct checkout popup',
+  init_failed: 'Credit Direct checkout initialization failed',
+} as const;
+
+export type CreditDirectInitFailureReasonCode =
+  keyof typeof CREDIT_DIRECT_INIT_FAILURE_DETAILS;
+
 interface CreditDirectInitFailedInput {
   amount?: number;
   currency?: string;
@@ -16,9 +27,9 @@ interface CreditDirectInitFailedInput {
   source: CreditDirectInitFailureSource;
 }
 
-const MAX_INIT_ERROR_LENGTH = 160;
-
-export function classifyCreditDirectInitFailureReason(reason: string): string {
+export function classifyCreditDirectInitFailureReason(
+  reason: string
+): CreditDirectInitFailureReasonCode {
   const normalized = reason.trim().toLowerCase();
   if (normalized.includes('failed to load credit direct script')) {
     return 'script_load_failed';
@@ -41,19 +52,10 @@ export function classifyCreditDirectInitFailureReason(reason: string): string {
   return 'init_failed';
 }
 
-function sanitizeInitFailureMessage(reason: string): string {
-  const trimmed = reason.trim();
-  if (!trimmed) return 'Checkout failed';
-  return trimmed
-    .replaceAll(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, '[redacted-email]')
-    .slice(0, MAX_INIT_ERROR_LENGTH);
-}
-
 /**
- * Emits non-funnel diagnostics when Credit Direct fails before onPopup fires.
+ * Emits allowlisted non-funnel diagnostics when Credit Direct fails before onPopup fires.
  * Keeps checkout_funnel payment_started / payment_failed strictly paired while
- * making pre-popup failures (such as script load drops) visible on web and in
- * the native BNPL WebView shell.
+ * making pre-popup failures visible without forwarding arbitrary SDK exception text.
  */
 export function captureCreditDirectInitFailed({
   amount,
@@ -66,6 +68,7 @@ export function captureCreditDirectInitFailed({
 }: CreditDirectInitFailedInput): void {
   try {
     const safeReason = typeof reason === 'string' ? reason : '';
+    const reasonCode = classifyCreditDirectInitFailureReason(safeReason);
     const trimmedSlug = merchantSlug?.trim();
     const trimmedCurrency = currency?.trim();
     const trimmedOrderNumber = orderNumber?.trim();
@@ -79,8 +82,8 @@ export function captureCreditDirectInitFailed({
       order_id: orderId,
       ...(trimmedOrderNumber ? { order_number: trimmedOrderNumber } : {}),
       payment_method: 'credit_direct',
-      reason_code: classifyCreditDirectInitFailureReason(safeReason),
-      error_message: sanitizeInitFailureMessage(safeReason),
+      reason_code: reasonCode,
+      error_message: CREDIT_DIRECT_INIT_FAILURE_DETAILS[reasonCode],
       source,
     });
   } catch {

@@ -1,52 +1,8 @@
 import { z } from 'zod';
-
-export const OXYGEN_MINIMUM_APPLICANT_AGE = 18;
-const OXYGEN_MINIMUM_BIRTH_YEAR = 1900;
-const OXYGEN_SALARY_PATTERN = /^\d+(\.\d{1,2})?$/;
-
-/** Validates an ISO `YYYY-MM-DD` date of birth for a real calendar date at least 18 years old. */
-export function isValidOxygenBirthDate(
-  value: string,
-  today = new Date()
-): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
-  const [year, month, day] = value.split('-').map(Number);
-  if (!year || !month || !day || year < OXYGEN_MINIMUM_BIRTH_YEAR) {
-    return false;
-  }
-  const calendarDate = new Date(Date.UTC(year, month - 1, day));
-  if (
-    calendarDate.getUTCFullYear() !== year ||
-    calendarDate.getUTCMonth() !== month - 1 ||
-    calendarDate.getUTCDate() !== day
-  ) {
-    return false;
-  }
-  const cutoffYear = today.getUTCFullYear() - OXYGEN_MINIMUM_APPLICANT_AGE;
-  const cutoffMonth = today.getUTCMonth() + 1;
-  const cutoffDay = today.getUTCDate();
-  if (year > cutoffYear) return false;
-  if (year < cutoffYear) return true;
-  if (month !== cutoffMonth) return month < cutoffMonth;
-  return day <= cutoffDay;
-}
-
-/** Ensures salary matches Oxygen's decimal format and is strictly positive (`> 0`). */
-export function hasPositiveOxygenSalary(value: string): boolean {
-  if (!OXYGEN_SALARY_PATTERN.test(value)) return false;
-  const amount = Number(value);
-  return Number.isFinite(amount) && amount > 0;
-}
-
-/** Requires an employer name when employment status is `EMPLOYED`. */
-export function isValidOxygenEmployerName(
-  employmentStatus: string | undefined,
-  employerName: string | undefined
-): boolean {
-  const normalized = (employerName ?? '').trim();
-  if ((employerName ?? '').length > 150) return false;
-  return employmentStatus !== 'EMPLOYED' || normalized.length > 0;
-}
+import { isValidOxygenBirthDate } from './birth-date-validation';
+import { OXYGEN_MAX_EMPLOYER_NAME_LENGTH } from './customer-constants';
+import { isValidOxygenEmployerName } from './employer-name-validation';
+import { hasPositiveOxygenSalary } from './positive-salary';
 
 // Manual probe mirrors published fields, not an asserted required-field matrix.
 export const oxygenProbeCustomerSchema = z.object({
@@ -82,7 +38,7 @@ export const oxygenProbeCustomerSchema = z.object({
         'SELF_EMPLOYED',
         'UNEMPLOYED',
       ]),
-      name_of_employer: z.string().max(150),
+      name_of_employer: z.string().max(OXYGEN_MAX_EMPLOYER_NAME_LENGTH),
       salary_amount: z
         .string()
         .refine(

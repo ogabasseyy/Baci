@@ -257,4 +257,29 @@ describe('loadCreditDirectScript resilience', () => {
     expect(setup).toHaveBeenCalledTimes(1);
     expect(open).toHaveBeenCalledTimes(1);
   });
+
+  it('resolves instead of rejecting if window.Connect initializes while the final attempt fails', async () => {
+    const { appendedScripts } = spyHeadAppend();
+
+    const promise = loadCreditDirectScript();
+
+    // Attempt 1 & Attempt 2 fail
+    expect(appendedScripts).toHaveLength(1);
+    appendedScripts[0].dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(300);
+
+    expect(appendedScripts).toHaveLength(2);
+    appendedScripts[1].dispatchEvent(new Event('error'));
+    await vi.advanceTimersByTimeAsync(600);
+
+    // Attempt 3 is pending; an earlier timed-out script initializes Connect late
+    // before attempt 3 times out.
+    expect(appendedScripts).toHaveLength(3);
+    const resolutionExpectation = expect(promise).resolves.toBeUndefined();
+    window.Connect = createMockConnect();
+    await vi.advanceTimersByTimeAsync(10_000);
+
+    await resolutionExpectation;
+    expect(isCreditDirectLoaded()).toBe(true);
+  });
 });

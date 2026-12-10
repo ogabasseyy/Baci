@@ -161,6 +161,10 @@ async function loadScriptWithRetries(): Promise<void> {
     }
   }
 
+  if (isCreditDirectLoaded()) {
+    return;
+  }
+
   throw lastError instanceof Error
     ? lastError
     : new Error('Failed to load Credit Direct script');

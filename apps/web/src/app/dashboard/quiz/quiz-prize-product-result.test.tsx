@@ -66,7 +66,10 @@ describe('QuizPrizeProductResult', () => {
       'data-fallback-src',
       '/placeholder.png'
     );
-    expect(screen.getByRole('img')).toHaveAttribute('data-unoptimized', 'true');
+    // Regression: `unoptimized` bypasses the custom image loader, which
+    // normalizes legacy catalogue URLs (e.g. cdn.ogabassey.com/products/...)
+    // that 404 when requested raw, leaving the prize picker without images.
+    expect(screen.getByRole('img')).not.toHaveAttribute('data-unoptimized');
   });
 
   it('selects available exact variants but blocks parent placeholders', async () => {

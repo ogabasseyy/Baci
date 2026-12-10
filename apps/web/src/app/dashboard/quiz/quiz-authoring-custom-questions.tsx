@@ -27,28 +27,50 @@ export function createEmptyCustomQuestionDraft(
   };
 }
 
+export function getCustomQuestionDraftError(
+  draft: CustomQuestionDraft
+): string | null {
+  const options = [
+    { id: 'a', label: draft.optionA.trim() },
+    { id: 'b', label: draft.optionB.trim() },
+    { id: 'c', label: draft.optionC.trim() },
+    { id: 'd', label: draft.optionD.trim() },
+  ].filter((option) => option.label.length > 0);
+  const prompt = draft.prompt.trim();
+  if (prompt.length < 8) {
+    return 'Prompt must be at least 8 characters.';
+  }
+  if (options.length < 2) {
+    return 'Enter at least 2 answer options.';
+  }
+  if (!options.some((option) => option.id === draft.correctOptionId)) {
+    return `Selected correct answer (Option ${draft.correctOptionId.toUpperCase()}) cannot be empty.`;
+  }
+  return null;
+}
+
+export function hasInvalidCustomQuestionDrafts(
+  drafts: CustomQuestionDraft[]
+): boolean {
+  return drafts.some((draft) => getCustomQuestionDraftError(draft) !== null);
+}
+
 export function toCustomQuestionInputs(
   drafts: CustomQuestionDraft[]
 ): CustomQuizQuestionInput[] {
   return drafts
-    .map((draft) => {
+    .map<CustomQuizQuestionInput | null>((draft) => {
+      if (getCustomQuestionDraftError(draft) !== null) return null;
       const options = [
         { id: 'a', label: draft.optionA.trim() },
         { id: 'b', label: draft.optionB.trim() },
         { id: 'c', label: draft.optionC.trim() },
         { id: 'd', label: draft.optionD.trim() },
       ].filter((option) => option.label.length > 0);
-      const prompt = draft.prompt.trim();
-      if (prompt.length < 8 || options.length < 2) return null;
-      const validCorrect = options.some(
-        (option) => option.id === draft.correctOptionId
-      )
-        ? draft.correctOptionId
-        : options[0].id;
       return {
-        correctOptionId: validCorrect,
+        correctOptionId: draft.correctOptionId,
         options,
-        prompt,
+        prompt: draft.prompt.trim(),
       };
     })
     .filter((item): item is CustomQuizQuestionInput => item !== null);
@@ -161,6 +183,11 @@ export function QuizAuthoringCustomQuestions({
                 <option value="d">Option D</option>
               </select>
             </label>
+            {getCustomQuestionDraftError(draft) ? (
+              <p className="text-xs text-destructive" role="alert">
+                {getCustomQuestionDraftError(draft)}
+              </p>
+            ) : null}
           </div>
         ))}
         <button

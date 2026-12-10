@@ -38,6 +38,14 @@ export const customQuizQuestionInputSchema = z
     topic: quizTopicSchema.optional(),
   })
   .superRefine((value, context) => {
+    const optionIds = value.options.map((option) => option.id);
+    if (new Set(optionIds).size !== optionIds.length) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Option ids must be unique',
+        path: ['options'],
+      });
+    }
     if (!value.options.some((option) => option.id === value.correctOptionId)) {
       context.addIssue({
         code: 'custom',

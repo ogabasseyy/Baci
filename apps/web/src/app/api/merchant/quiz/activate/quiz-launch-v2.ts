@@ -149,7 +149,6 @@ export async function launchMerchantQuizDraftV2(args: {
         startsAt: timing.startsAt,
         status: timing.status,
         timePerQuestionSeconds: input.timePerQuestionSeconds,
-        ...(input.timerMode ? { timerMode: input.timerMode } : {}),
       },
       merchantId,
       supabase,

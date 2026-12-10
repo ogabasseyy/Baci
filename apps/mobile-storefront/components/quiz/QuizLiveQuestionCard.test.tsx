@@ -122,7 +122,7 @@ describe('QuizLiveQuestionCard', () => {
     expect(screen.queryByTestId('quiz-answers-grid')).toBeNull();
   });
 
-  it('hides the per-question timer badge when timerMode is total_time_only', () => {
+  it('shows the universal round countdown instead of a per-question countdown when timerMode is total_time_only', () => {
     render(
       <QuizLiveQuestionCard
         attempt={{
@@ -152,7 +152,8 @@ describe('QuizLiveQuestionCard', () => {
       />
     );
 
-    expect(screen.queryByText(/s left/)).toBeNull();
+    expect(screen.queryByText(/^\d+s left$/)).toBeNull();
+    expect(screen.getByText(/^\d+:\d{2} left$/)).toBeTruthy();
     expect(screen.getByText('Total timer question')).toBeTruthy();
   });
 });

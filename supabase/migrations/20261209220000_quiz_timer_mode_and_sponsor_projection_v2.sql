@@ -80,6 +80,7 @@ BEGIN
           END,
           'backendMode', visible.backend_mode,
           'contractVersion', 2,
+          'edgeAdmissionEnabled', visible.edge_admission_enabled,
           'endsAt', visible.ends_at,
           'id', visible.id,
           'liveWindowSeconds', visible.live_window_seconds,
@@ -142,3 +143,56 @@ BEGIN
   );
 END;
 $$;
+
+-- Honor persisted settings.timer_mode ('total_time_only') in canonical edge
+-- scoring (private.score_quiz_edge_batches_core_v2) and emit timerMode from
+-- persisted settings in public.prepare_quiz_edge_rooms_v2.
+DO $migration$
+DECLARE
+  v_score_def text;
+  v_score_target text := $target$WHEN ans.received_at >= LEAST(
+              v_event.ends_at,
+              ans.issued_at + pg_catalog.make_interval(
+                secs => GREATEST(v_event.time_per_question_seconds, 0)
+              )
+            ) THEN 0$target$;
+  v_score_replacement text := $replacement$WHEN ans.received_at >= CASE
+              WHEN COALESCE(v_event.settings->>'timer_mode', 'per_question') = 'total_time_only'
+                THEN v_event.ends_at
+              ELSE LEAST(
+                v_event.ends_at,
+                ans.issued_at + pg_catalog.make_interval(
+                  secs => GREATEST(v_event.time_per_question_seconds, 0)
+                )
+              )
+            END THEN 0$replacement$;
+  v_prep_def text;
+  v_prep_target text := $prep_target$'timePerQuestionSeconds', v_time_per_question,$prep_target$;
+  v_prep_replacement text := $prep_replacement$'timePerQuestionSeconds', v_time_per_question,
+      'timerMode', CASE
+        WHEN COALESCE(v_event.settings->>'timer_mode', 'per_question') = 'total_time_only'
+          THEN 'total_time_only'
+        ELSE 'per_question'
+      END,$prep_replacement$;
+BEGIN
+  SELECT pg_catalog.pg_get_functiondef('private.score_quiz_edge_batches_core_v2(uuid, integer)'::regprocedure)
+    INTO v_score_def;
+  IF pg_catalog.strpos(v_score_def, 'timer_mode') = 0 THEN
+    IF pg_catalog.strpos(v_score_def, v_score_target) = 0 THEN
+      RAISE EXCEPTION 'score_quiz_edge_batches_core_v2 deadline anchor not found';
+    END IF;
+    EXECUTE pg_catalog.replace(v_score_def, v_score_target, v_score_replacement);
+  END IF;
+
+  SELECT pg_catalog.pg_get_functiondef(
+    'public.prepare_quiz_edge_rooms_v2(uuid, uuid, integer, timestamptz, timestamptz, text, text, integer, integer, integer, text)'::regprocedure
+  )
+    INTO v_prep_def;
+  IF pg_catalog.strpos(v_prep_def, '''timerMode''') = 0 THEN
+    IF pg_catalog.strpos(v_prep_def, v_prep_target) = 0 THEN
+      RAISE EXCEPTION 'prepare_quiz_edge_rooms_v2 timePerQuestionSeconds anchor not found';
+    END IF;
+    EXECUTE pg_catalog.replace(v_prep_def, v_prep_target, v_prep_replacement);
+  END IF;
+END;
+$migration$;

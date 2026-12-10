@@ -13,7 +13,7 @@ import { QuizGameplayAdFooter } from './QuizGameplayAdFooter';
 import { QuizGameplayScrollView } from './QuizGameplayScrollView';
 import { QuizLiveQuestionCard } from './QuizLiveQuestionCard';
 import { createQuizLobbyStyles } from './QuizLobby.styles';
-import { QuizMusicPlayer, QuizStageMusicBar } from './QuizMusicPlayer';
+import { QuizMusicPlayer } from './QuizMusicPlayer';
 import { QuizQuestionCard } from './QuizQuestionCard';
 import { QuizResultRoute } from './QuizResultRoute';
 import { createQuizStyles } from './QuizScreen.styles';
@@ -25,6 +25,7 @@ import {
 } from './QuizScreen.utils';
 import { QuizScreenFeedback } from './QuizScreenFeedback';
 import { QuizScreenModals } from './QuizScreenModals';
+import { QuizStageMusicBar } from './QuizStageMusicBar';
 import { createQuizAnswerHandlers } from './quiz-answer-handlers';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 import { useQuizMusicState } from './use-quiz-music-state';

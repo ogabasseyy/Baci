@@ -59,13 +59,14 @@ export function QuizLiveQuestionCard({
     universalExpiryStartedRef.current = false;
   }
   const { offsetMs } = useQuizServerClock(attempt.serverNow);
-  useQuizEventTimer({
+  const eventTimer = useQuizEventTimer({
     eventEndsAt: attempt.eventEndsAt,
     isActive: attempt.status === 'in_progress',
     onExpire: () => {
       universalExpiryStartedRef.current = true;
       onEventExpire();
     },
+    shouldTick: isTotalTimeOnly && attempt.status === 'in_progress',
     serverClockOffsetMs: offsetMs,
   });
   const questionTimer = useQuizQuestionTimer({
@@ -91,7 +92,15 @@ export function QuizLiveQuestionCard({
     100,
     Math.max(0, (question.index / Math.max(1, question.total)) * 100)
   );
-  const isUrgent = questionTimer.remainingSeconds <= 3;
+  const displayedSeconds = isTotalTimeOnly
+    ? eventTimer.remainingSeconds
+    : questionTimer.remainingSeconds;
+  const isUrgent = isTotalTimeOnly
+    ? displayedSeconds <= 10
+    : displayedSeconds <= 3;
+  const formattedTimerLabel = isTotalTimeOnly
+    ? `${Math.floor(displayedSeconds / 60)}:${String(displayedSeconds % 60).padStart(2, '0')} left`
+    : `${displayedSeconds}s left`;
   const useGrid = shouldUseQuizAnswerGrid(
     question.options.map((option) => option.label),
     windowWidth
@@ -107,25 +116,27 @@ export function QuizLiveQuestionCard({
           <Text style={styles.questionEyebrow}>QUESTION {question.index}</Text>
           <Text style={styles.questionCount}>of {question.total}</Text>
         </View>
-        {!isTotalTimeOnly ? (
-          <View
+        <View
+          style={[
+            styles.timerBadge,
+            isUrgent ? styles.timerBadgeUrgent : undefined,
+          ]}
+        >
+          <Ionicons
+            name={isTotalTimeOnly ? 'hourglass-outline' : 'timer-outline'}
+            size={18}
+            color={timerColor}
+          />
+          <Text
+            accessibilityRole="timer"
             style={[
-              styles.timerBadge,
-              isUrgent ? styles.timerBadgeUrgent : undefined,
+              styles.timerBadgeText,
+              isUrgent ? styles.timerBadgeUrgentText : undefined,
             ]}
           >
-            <Ionicons name="timer-outline" size={18} color={timerColor} />
-            <Text
-              accessibilityRole="timer"
-              style={[
-                styles.timerBadgeText,
-                isUrgent ? styles.timerBadgeUrgentText : undefined,
-              ]}
-            >
-              {questionTimer.remainingSeconds}s left
-            </Text>
-          </View>
-        ) : null}
+            {formattedTimerLabel}
+          </Text>
+        </View>
       </View>
       <View
         accessibilityLabel={`Question ${question.index} of ${question.total}`}

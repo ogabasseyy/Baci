@@ -55,7 +55,8 @@ async function handleGeneration(
     explanation: item.explanation ?? 'Brand-approved question.',
     options: item.options,
     prompt: item.prompt,
-    topic: item.topic ?? parsed.data.title,
+    topic:
+      item.topic ?? (parsed.data.title.slice(0, 80).trim() || 'Brand question'),
   }));
 
   let aiQuestions: GeneratedQuizQuestion[] = [];

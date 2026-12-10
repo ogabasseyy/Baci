@@ -85,6 +85,16 @@ export const merchantQuizActivationV2RequestSchema = z
   })
   .superRefine((value, context) => {
     if (
+      value.timerMode === 'total_time_only' &&
+      value.backendMode !== 'edge_rooms'
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['timerMode'],
+        message: 'Total-time-only quizzes require Edge Rooms.',
+      });
+    }
+    if (
       value.mode === 'test' &&
       value.admissionSettlementVersion === 'v2_edge_manifest'
     ) {

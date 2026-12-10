@@ -1,13 +1,12 @@
 'use client';
 
 import type { QuizTimerMode } from '@baci/shared/schemas';
-import { CalendarClock, Layers, Trophy } from 'lucide-react';
+import { CalendarClock, Trophy } from 'lucide-react';
 import type { FormEvent } from 'react';
 import { useState } from 'react';
 import type { QuizPrizeProduct } from '@/schemas/quiz-prize-product';
 import {
   clampNumber,
-  clampNumberInput,
   isQuizDifficulty,
   type QuizDraftConfiguration,
   type QuizSponsorDraftFields,
@@ -15,9 +14,11 @@ import {
 import { resolveQuizAuthoringClosesAt } from './quiz-authoring-close-preview';
 import {
   type CustomQuestionDraft,
+  hasInvalidCustomQuestionDrafts,
   QuizAuthoringCustomQuestions,
   toCustomQuestionInputs,
 } from './quiz-authoring-custom-questions';
+import { QuizAuthoringQuestionFields } from './quiz-authoring-question-fields';
 import { QuizAuthoringSidebar } from './quiz-authoring-sidebar';
 import {
   parseStudyNotesText,
@@ -27,7 +28,6 @@ import { QuizAuthoringTimingFields } from './quiz-authoring-timing-fields';
 import { isQuizAuthoringWindowAllowed } from './quiz-authoring-window-allowed';
 import { suggestedQuizDuration } from './quiz-duration';
 import { QuizPrizeProductPicker } from './quiz-prize-product-picker';
-import { QuizTopicInput } from './quiz-topic-input';
 import { useQuizAuthoringClock } from './use-quiz-authoring-clock';
 import { useQuizAuthoringSchedule } from './use-quiz-authoring-schedule';
 import { useQuizAuthoringWindowSync } from './use-quiz-authoring-window-sync';
@@ -113,10 +113,13 @@ export function QuizAuthoringForm({
     timePerQuestionSeconds,
     timingKind,
   });
+  const hasInvalidCustomQuestions =
+    hasInvalidCustomQuestionDrafts(customDrafts);
   const canSubmit =
     !disabled &&
     !isGenerating &&
     timingValid &&
+    !hasInvalidCustomQuestions &&
     Boolean(
       title.trim() &&
         (topics.length > 0 || customQuestions.length > 0) &&
@@ -230,67 +233,17 @@ export function QuizAuthoringForm({
           </div>
         </section>
 
-        <section className="space-y-4 border-t pt-5">
-          <div className="flex items-center gap-2 border-b pb-3">
-            <Layers className="size-4 text-primary" aria-hidden="true" />
-            <h2 className="text-sm font-semibold">Questions &amp; Topics</h2>
-          </div>
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-            <QuizTopicInput
-              disabled={disabled}
-              onChange={setTopics}
-              topics={topics}
-            />
-            <label className="grid gap-2 text-sm font-medium">
-              Questions per topic
-              <input
-                className="h-11 min-w-0 rounded-lg border bg-background px-3 text-base md:text-sm"
-                min={1}
-                max={20}
-                type="number"
-                value={perTopic}
-                onBlur={() => setPerTopic(clampNumberInput(perTopic, 1, 20))}
-                onChange={(event) => setPerTopic(event.target.value)}
-              />
-            </label>
-            <label className="grid gap-2 text-sm font-medium">
-              Question timer
-              <select
-                className="h-11 min-w-0 rounded-lg border bg-background px-3 text-base md:text-sm"
-                value={timerMode}
-                onChange={(event) =>
-                  setTimerMode(
-                    event.target.value === 'total_time_only'
-                      ? 'total_time_only'
-                      : 'per_question'
-                  )
-                }
-              >
-                <option value="per_question">
-                  Per question — countdown on each question
-                </option>
-                <option value="total_time_only">
-                  Total time only — shared round countdown, no per-question
-                  cutoff
-                </option>
-              </select>
-            </label>
-            <label className="grid gap-2 text-sm font-medium">
-              {timerMode === 'total_time_only'
-                ? 'Target seconds per question (for window estimate)'
-                : 'Time per question (seconds)'}
-              <input
-                className="h-11 min-w-0 rounded-lg border bg-background px-3 text-base md:text-sm"
-                min={5}
-                max={60}
-                type="number"
-                value={time}
-                onBlur={() => setTime(clampNumberInput(time, 5, 60))}
-                onChange={(event) => setTime(event.target.value)}
-              />
-            </label>
-          </div>
-        </section>
+        <QuizAuthoringQuestionFields
+          disabled={disabled}
+          onPerTopicChange={setPerTopic}
+          onTimeChange={setTime}
+          onTimerModeChange={setTimerMode}
+          onTopicsChange={setTopics}
+          perTopic={perTopic}
+          time={time}
+          timerMode={timerMode}
+          topics={topics}
+        />
 
         <QuizAuthoringSponsorFields
           onChange={setSponsorFields}

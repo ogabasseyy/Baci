@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildQuizFacts } from './quiz-generation-facts';
+import { buildQuizFacts, splitAtomicFacts } from './quiz-generation-facts';
 
 describe('buildQuizFacts', () => {
   it('numbers merchant notes first, then brand and catalog facts', () => {
@@ -69,5 +69,45 @@ describe('buildQuizFacts', () => {
     const facts = buildQuizFacts({ sponsorProductName: 'Phone A' });
     expect(facts).toHaveLength(1);
     expect(facts[0]?.source).toBe('brand');
+  });
+
+  it('splits a spec-heavy description into atomic facts', () => {
+    const texts = buildQuizFacts({
+      catalogProducts: [
+        {
+          description:
+            '6.8 inch AMOLED display, 120Hz refresh rate, 6500 mAh battery; UFS 4.1 storage. 32 MP front camera',
+          name: 'Phone A',
+        },
+      ],
+    }).map((fact) => fact.text);
+
+    expect(texts).toEqual([
+      'Phone A: 6.8 inch AMOLED display.',
+      'Phone A: 120Hz refresh rate.',
+      'Phone A: 6500 mAh battery.',
+      'Phone A: UFS 4.1 storage.',
+      'Phone A: 32 MP front camera.',
+    ]);
+  });
+
+  it('splits bullet lists and keeps short prose clauses whole', () => {
+    const facts = splitAtomicFacts(
+      'Fast, light design\n- 8 GB LPDDR5X RAM\n- 256 GB storage'
+    );
+    expect(facts).toEqual([
+      'Fast, light design',
+      '8 GB LPDDR5X RAM',
+      '256 GB storage',
+    ]);
+  });
+
+  it('keeps prose lists with a shared negative qualifier intact', () => {
+    const facts = splitAtomicFacts(
+      'This phone is not compatible with chargers, cables, or adapters.'
+    );
+    expect(facts).toEqual([
+      'This phone is not compatible with chargers, cables, or adapters',
+    ]);
   });
 });

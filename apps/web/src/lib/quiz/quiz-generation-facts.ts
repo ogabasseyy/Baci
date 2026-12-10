@@ -20,25 +20,43 @@ export interface BuildQuizFactsInput {
   studyNotes?: readonly string[];
 }
 
-const MAX_FACTS = 16;
+const MAX_FACTS = 24;
 const MAX_FACT_LENGTH = 240;
-const MAX_CATALOG_SENTENCES = 5;
+const MAX_CATALOG_FACTS = 14;
+const MIN_ATOMIC_FACT_LENGTH = 6;
 
 function clean(value: string | null | undefined): string | null {
   const text = value?.replace(/\s+/g, ' ').trim();
   return text ? text.slice(0, MAX_FACT_LENGTH) : null;
 }
 
-function splitSentences(description: string): string[] {
+function splitCommaList(clause: string): string[] {
+  const parts = clause
+    .split(/,\s+(?:and\s+)?/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  const standalone = parts.every(
+    (part) => part.length >= MIN_ATOMIC_FACT_LENGTH
+  );
+  const allSpecs = parts.every((part) => /\d/.test(part));
+  // Only split comma lists when every item carries a numeric specification;
+  // prose lists with a shared subject or qualifier (e.g. "not compatible with
+  // chargers, cables, or adapters") stay intact.
+  return standalone && parts.length >= 2 && allSpecs ? parts : [clause];
+}
+
+/** Splits a description into one fact per sentence, bullet, or spec clause. */
+export function splitAtomicFacts(description: string): string[] {
   return description
     .replace(/<[^>]*>/g, ' ')
-    .split(/(?<=[.!?])\s+|\n+/)
-    .map((sentence) => clean(sentence))
+    .split(/(?<=[.!?])\s+|\n+|\s[|•·]\s|^[-*•]\s|;\s*/)
+    .flatMap((sentence) => splitCommaList(sentence))
+    .map((fact) => clean(fact.replace(/^[-*•\s]+/, '').replace(/[.;]+$/, '')))
     .filter(
-      (sentence): sentence is string =>
-        sentence !== null && sentence.length >= 12
+      (fact): fact is string =>
+        fact !== null && fact.length >= MIN_ATOMIC_FACT_LENGTH
     )
-    .slice(0, MAX_CATALOG_SENTENCES);
+    .slice(0, MAX_CATALOG_FACTS);
 }
 
 /**
@@ -74,11 +92,11 @@ export function buildQuizFacts(input: BuildQuizFactsInput): QuizFact[] {
   }
   for (const product of input.catalogProducts ?? []) {
     const name = clean(product.name);
-    for (const sentence of splitSentences(product.description ?? '')) {
+    for (const sentence of splitAtomicFacts(product.description ?? '')) {
       // Tie every sentence to its product so "It has 5000 mAh" stays attributable.
       candidates.push({
         source: 'catalog',
-        text: name ? `${name}: ${sentence}` : sentence,
+        text: name ? `${name}: ${sentence}.` : `${sentence}.`,
       });
     }
   }

@@ -11,12 +11,26 @@ export function getOxygenFormCorrection(
       field,
       message: 'Please verify your bank account again before continuing.',
     };
-  if (section === 'customer_employment_details')
+  if (section === 'customer_employment_details') {
+    if (field === 'name_of_employer')
+      return {
+        step: 2 as const,
+        field,
+        message: 'Please enter your employer name before continuing.',
+      };
     return {
       step: 2 as const,
       field,
       message:
         'Please review your income and monthly payday before continuing.',
+    };
+  }
+  if (field === 'date_of_birth')
+    return {
+      step: 0 as const,
+      field,
+      message:
+        'Please enter a valid date of birth (you must be at least 18 years old).',
     };
   return {
     step: 0 as const,

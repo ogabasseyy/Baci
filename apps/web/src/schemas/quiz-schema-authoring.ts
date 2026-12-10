@@ -38,11 +38,11 @@ export const customQuizQuestionInputSchema = z
     topic: quizTopicSchema.optional(),
   })
   .superRefine((value, context) => {
-    const optionIds = value.options.map((option) => option.id);
+    const optionIds = value.options.map((option) => option.id.toLowerCase());
     if (new Set(optionIds).size !== optionIds.length) {
       context.addIssue({
         code: 'custom',
-        message: 'Option ids must be unique',
+        message: 'Option ids must be unique (case-insensitive)',
         path: ['options'],
       });
     }

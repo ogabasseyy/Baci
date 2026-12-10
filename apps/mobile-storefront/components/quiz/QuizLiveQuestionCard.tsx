@@ -66,7 +66,6 @@ export function QuizLiveQuestionCard({
       universalExpiryStartedRef.current = true;
       onEventExpire();
     },
-    shouldTick: isTotalTimeOnly && attempt.status === 'in_progress',
     serverClockOffsetMs: offsetMs,
   });
   const questionTimer = useQuizQuestionTimer({

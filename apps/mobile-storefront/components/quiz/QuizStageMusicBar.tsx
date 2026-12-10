@@ -1,21 +1,9 @@
 import { View, type ViewStyle } from 'react-native';
-import { type QuizCustomAudioTrack, QuizMusicPlayer } from './QuizMusicPlayer';
-
-interface QuizMusicEventAudio {
-  audioTitle?: string | null;
-  audioUrl?: string | null;
-  sponsorName?: string | null;
-}
-
-export function resolveQuizCustomAudioTrack(
-  event?: QuizMusicEventAudio
-): QuizCustomAudioTrack | null {
-  if (!event?.audioUrl) return null;
-  return {
-    title: event.audioTitle ?? event.sponsorName ?? 'Sponsor Jingle',
-    url: event.audioUrl,
-  };
-}
+import { QuizMusicPlayer } from './QuizMusicPlayer';
+import {
+  type QuizMusicEventAudio,
+  resolveQuizCustomAudioTrack,
+} from './resolve-quiz-custom-audio-track';
 
 export function QuizStageMusicBar({
   event,

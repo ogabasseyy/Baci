@@ -15,9 +15,9 @@ import { resolveQuizAuthoringClosesAt } from './quiz-authoring-close-preview';
 import {
   type CustomQuestionDraft,
   hasInvalidCustomQuestionDrafts,
-  QuizAuthoringCustomQuestions,
   toCustomQuestionInputs,
-} from './quiz-authoring-custom-questions';
+} from './quiz-authoring-custom-question-utils';
+import { QuizAuthoringCustomQuestions } from './quiz-authoring-custom-questions';
 import { QuizAuthoringQuestionFields } from './quiz-authoring-question-fields';
 import { QuizAuthoringSidebar } from './quiz-authoring-sidebar';
 import {

@@ -5,10 +5,10 @@
  * Server-side signing is done via /api/payments/credit-direct/sign
  */
 import { prepareCreditDirectAmounts } from './credit-direct-products';
-
-// Credit Direct SDK script URL
-const CREDIT_DIRECT_SCRIPT_URL =
-  'https://checkout.creditdirect.ng/bnpl/checkout.min.js';
+import {
+  isCreditDirectLoaded,
+  loadCreditDirectScript,
+} from './credit-direct-script-loader';
 
 export interface CreditDirectProduct {
   productName: string;
@@ -89,44 +89,7 @@ declare global {
   }
 }
 
-/**
- * Check if Credit Direct SDK is loaded
- */
-export function isCreditDirectLoaded(): boolean {
-  return typeof window !== 'undefined' && 'Connect' in window;
-}
-
-/**
- * Load the Credit Direct checkout script
- */
-export function loadCreditDirectScript(): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (isCreditDirectLoaded()) {
-      resolve();
-      return;
-    }
-
-    const existingScript = document.querySelector(
-      `script[src="${CREDIT_DIRECT_SCRIPT_URL}"]`
-    );
-    if (existingScript) {
-      existingScript.addEventListener('load', () => resolve());
-      existingScript.addEventListener('error', () =>
-        reject(new Error('Failed to load Credit Direct script'))
-      );
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = CREDIT_DIRECT_SCRIPT_URL;
-    script.type = 'text/javascript';
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () =>
-      reject(new Error('Failed to load Credit Direct script'));
-    document.head.appendChild(script);
-  });
-}
+export { isCreditDirectLoaded, loadCreditDirectScript };
 
 /**
  * Open Credit Direct checkout popup

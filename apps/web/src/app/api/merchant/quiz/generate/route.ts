@@ -1,9 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import {
-  generateQuizQuestionsWithGemma,
-  QuizQuestionGenerationUnavailableError,
-} from '@/lib/quiz/gemma-question-generator';
-import { hasUnsupportedQuizQuestionClaim } from '@/lib/quiz/quiz-question-claim-check';
+import { generateQuizQuestionsWithGemma } from '@/lib/quiz/gemma-question-generator';
+import { classifyQuizGenerationError } from '@/lib/quiz/quiz-generation-errors';
+import { generateQuizQuestionsInBatches } from '@/lib/quiz/quiz-question-batches';
 import {
   type GeneratedQuizQuestion,
   merchantQuizGenerationRequestSchema,
@@ -16,6 +14,7 @@ import {
   type MerchantAuthContext,
   slugifyTitle,
 } from './quiz-generate-helpers';
+import { resolveQuizProductContext } from './quiz-generation-facts-lookup';
 import { resolveQuizPrizeSelection } from './quiz-prize-selection';
 
 export const maxDuration = 120;
@@ -60,36 +59,32 @@ async function handleGeneration(
   }));
 
   let aiQuestions: GeneratedQuizQuestion[] = [];
+  let missingCount = 0;
   if (parsed.data.topics.length > 0) {
+    const productContext = await resolveQuizProductContext(
+      context.supabase,
+      context.merchantId,
+      parsed.data,
+      { name: prizeProduct.name, productId: prizeProduct.productId }
+    );
     try {
-      aiQuestions = await generateQuizQuestionsWithGemma({
-        difficulty: parsed.data.difficulty,
-        merchantName: context.merchantDisplayName,
-        questionCountPerTopic: parsed.data.questionCountPerTopic,
-        topics: parsed.data.topics,
-      });
-    } catch (error) {
-      if (error instanceof QuizQuestionGenerationUnavailableError) {
-        return NextResponse.json(
-          { error: 'Gemma quiz generation is not configured' },
-          { status: 503 }
-        );
-      }
-      return NextResponse.json(
-        { error: 'Failed to generate quiz questions' },
-        { status: 502 }
-      );
-    }
-
-    // Check after the provider chain finishes so content rejection never retries it.
-    if (hasUnsupportedQuizQuestionClaim(aiQuestions)) {
-      return NextResponse.json(
+      const generated = await generateQuizQuestionsInBatches(
         {
-          code: 'UNSUPPORTED_QUIZ_QUESTION_CLAIM',
-          error:
-            'The generated questions included an unsupported popularity or recency claim. Generate again or choose topics about how products work.',
+          difficulty: parsed.data.difficulty,
+          merchantName: context.merchantDisplayName,
+          ...(productContext ? { productContext } : {}),
+          questionCountPerTopic: parsed.data.questionCountPerTopic,
+          topics: parsed.data.topics,
         },
-        { status: 422 }
+        { generate: generateQuizQuestionsWithGemma }
+      );
+      aiQuestions = generated.questions;
+      missingCount = generated.missingCount;
+    } catch (error) {
+      const failure = classifyQuizGenerationError(error);
+      return NextResponse.json(
+        { code: failure.code, error: failure.error },
+        { status: failure.status }
       );
     }
   }
@@ -149,7 +144,10 @@ async function handleGeneration(
   // admin can review it before deliberately opening the event via the separate
   // POST /api/merchant/quiz/activate route (kept off this expensive-generation
   // rate-limit bucket).
-  return NextResponse.json({ event, questions }, { status: 201 });
+  return NextResponse.json(
+    { event, ...(missingCount > 0 ? { missingCount } : {}), questions },
+    { status: 201 }
+  );
 }
 
 export async function POST(request: NextRequest) {

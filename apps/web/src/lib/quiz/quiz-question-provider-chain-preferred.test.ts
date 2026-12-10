@@ -7,7 +7,10 @@ const MOCK_PROVIDER_OPTIONS = vi.hoisted(() => ({
   openai: { reasoningEffort: 'none', store: false, service_tier: 'default' },
 }));
 
-vi.mock('ai', () => ({ generateText: generateTextMock }));
+vi.mock('ai', () => ({
+  generateText: generateTextMock,
+  Output: { object: (options: unknown) => ({ kind: 'object', options }) },
+}));
 vi.mock('@/ai/copilot-provider-chain', () => ({
   getCopilotTextProviderChain: getCopilotTextProviderChainMock,
 }));
@@ -64,6 +67,7 @@ describe('quiz question provider chain preferred providers', () => {
     expect(generateTextMock).toHaveBeenCalledWith(
       expect.objectContaining({
         model: OPENAI_LUNA.model,
+        output: expect.objectContaining({ kind: 'object' }),
         providerOptions: MOCK_PROVIDER_OPTIONS,
       })
     );

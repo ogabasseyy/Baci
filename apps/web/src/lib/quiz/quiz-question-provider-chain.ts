@@ -1,10 +1,11 @@
-import { generateText } from 'ai';
+import { generateText, Output } from 'ai';
 import { getCopilotTextProviderChain } from '@/ai/copilot-provider-chain';
 import {
   buildOgabasseyModelProviderOptions,
   getOgabasseyPreferredProviders,
 } from '@/app/api/chat/ogabassey-model-providers';
 import { logger } from '@/lib/logger';
+import { quizQuestionStructuredOutputSchema } from '@/lib/quiz/quiz-question-output-schema';
 
 /**
  * Runs quiz question generation on the hosted provider chain — putting the
@@ -132,6 +133,15 @@ export async function runQuizQuestionProviderChain<TResult>({
         system,
         prompt,
         abortSignal: attemptSignal,
+        // OpenAI gets schema-constrained output; the other providers keep the
+        // prompt-only JSON contract and are validated by the caller.
+        ...(provider.name.startsWith('openai:')
+          ? {
+              output: Output.object({
+                schema: quizQuestionStructuredOutputSchema,
+              }),
+            }
+          : {}),
         maxOutputTokens,
         maxRetries: 0,
         providerOptions: buildOgabasseyModelProviderOptions({

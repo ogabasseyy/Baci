@@ -3,6 +3,7 @@ import {
   hasCatalogProductCue,
   isShortProductType,
 } from './fast-catalog-language';
+import { getFastCatalogBudgetCues } from './get-fast-catalog-budget-cues';
 
 /** Recognize only complete requests for another set of catalog options. */
 export function isCatalogMoreOptionsRequest(text: string): boolean {
@@ -93,8 +94,13 @@ export function parseCatalogContinuation(
     !budget.hasBudget &&
     (isShortProductType(productType) ||
       /^(?:laptops?|macbooks?|notebooks?|tablets?|ipads?)$/i.test(productType))
-  )
-    return { kind: 'more-results', refinement };
+  ) {
+    // The anchor already supplies the product category. Repeating it can look like a bundle.
+    const reference = getFastCatalogBudgetCues(refinement)
+      .referenceSpans.map(({ start, end }) => refinement.slice(start, end))
+      .join(' ');
+    return { kind: 'more-results', refinement: reference };
+  }
   if (startsBudget || startsPreference) {
     const remainder = budget.searchText.replace(/[?!.]+/g, ' ').trim();
     if (

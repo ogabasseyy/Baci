@@ -1,3 +1,4 @@
+import { PRODUCT_CARD_READ_BUDGET_MS } from '@/config/product-card-read-budget';
 import 'server-only';
 
 import { generateChatAutoReply } from '@/ai/chat-auto-reply';
@@ -36,10 +37,7 @@ import {
 } from './chat-event-intake';
 import { alertMerchantOfHandover } from './chat-handover-alert';
 import { MERCHANT_INBOX_REQUEST_TIMEOUT_MS } from './merchant-inbox-provider-read';
-import {
-  PRODUCT_CARD_READ_BUDGET_MS,
-  prepareChatwootProductCards,
-} from './prepare-product-cards';
+import { prepareChatwootProductCards } from './prepare-product-cards';
 
 const HANDOVER_MESSAGE =
   "Thanks for your message. I'm passing this to our team, and someone will reply here shortly.";

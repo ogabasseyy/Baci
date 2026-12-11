@@ -1,3 +1,4 @@
+import { PRODUCT_CARD_READ_BUDGET_MS } from '@/config/product-card-read-budget';
 import 'server-only';
 
 import type { ChatAutoReplyProduct } from '@/ai/chat-auto-reply';
@@ -6,7 +7,6 @@ import { createPublicClient } from '@/lib/supabase/public';
 import { projectChatwootProductCard } from './product-card-projection';
 import { resolveChatwootProductDestination } from './resolve-chatwoot-product-destination';
 
-export const PRODUCT_CARD_READ_BUDGET_MS = 3_000;
 const MAX_SNAPSHOT_BYTES = 24_000;
 
 /** Only the same public fields exposed by the existing product picker. */

@@ -2,6 +2,10 @@ import { expect, it } from 'vitest';
 import { startsFreshCatalogSearch } from './starts-fresh-catalog-search';
 
 it.each([
+  ['Show me a cheaper one', false],
+  ['Recommend a cheaper one', false],
+  ['Recommend a cheaper printer', true],
+  ['Show me different options', false],
   ['What printers can I get?', true],
   ['Which projectors could we buy?', true],
   ['Do you carry printers?', true],

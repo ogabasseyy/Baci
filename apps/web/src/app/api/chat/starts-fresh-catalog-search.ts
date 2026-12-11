@@ -38,9 +38,8 @@ export function startsFreshCatalogSearch(
   if (
     !target ||
     EXISTING_SELECTION.test(target) ||
-    (!subject &&
-      (ALTERNATIVE_REFINEMENT.test(target) ||
-        CONTEXTUAL_ATTRIBUTE.test(target)))
+    ALTERNATIVE_REFINEMENT.test(target) ||
+    (!subject && CONTEXTUAL_ATTRIBUTE.test(target))
   )
     return false;
   if (bareSubject) {

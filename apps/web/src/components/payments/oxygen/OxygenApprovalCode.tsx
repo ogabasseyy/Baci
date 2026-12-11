@@ -12,12 +12,17 @@ import { oxygenApprovalDueDate } from './oxygen-approval-due-date';
 import { oxygenApprovalWindowUsable } from './oxygen-approval-window-usable';
 import { useOxygenApprovalSignature } from './use-oxygen-approval-signature';
 import { useOxygenApprovalWindow } from './use-oxygen-approval-window';
+
+const unconfirmedApproval =
+  'Approval was not confirmed. Check your saved application status before trying again.';
 export function OxygenApprovalCode({
   workflowId,
   reference,
   state,
   requestCode,
   approvePlan,
+  approvalRejection,
+  onClearApprovalRejection,
   busy,
   resumeQueuedApproval = false,
 }: {
@@ -31,6 +36,8 @@ export function OxygenApprovalCode({
     signature: File,
     onConfirmed?: () => Promise<void>
   ) => Promise<boolean>;
+  approvalRejection?: string;
+  onClearApprovalRejection?: () => void;
   busy: boolean;
   resumeQueuedApproval?: boolean;
 }) {
@@ -40,10 +47,9 @@ export function OxygenApprovalCode({
   const [codeStep, setCodeStep] = useState(false);
   const codeHeading = useRef<HTMLHeadingElement>(null);
   useEffect(() => {
-    if (codeStep) {
-      codeHeading.current?.focus({ preventScroll: true });
-      codeHeading.current?.scrollIntoView?.({ block: 'start' });
-    }
+    if (!codeStep) return;
+    codeHeading.current?.focus({ preventScroll: true });
+    codeHeading.current?.scrollIntoView?.({ block: 'start' });
   }, [codeStep]);
   const [sending, setSending] = useState(false);
   const mounted = useRef(true);
@@ -57,10 +63,15 @@ export function OxygenApprovalCode({
   const { verified, showSuccess } = useOtpSuccessTransition();
   const [error, setError] = useState('');
   const lock = useRef(false);
-  const attempted = useRef('');
+  const approvalLocked = Boolean(error && !approvalRejection);
+  const attempts = useRef({ sentAt: '', codes: new Set<string>() });
   const timing = useOxygenApprovalWindow(workflowId, reference);
   const nextPaymentDate = oxygenApprovalDueDate(state.schedule?.[0]?.dueDate);
-  async function complete(otp: string, file: File) {
+  function clearCodeError() {
+    setError('');
+    if (approvalRejection) onClearApprovalRejection?.();
+  }
+  async function complete(otp: string) {
     const window = timing.window;
     if (
       !approvePlan ||
@@ -81,9 +92,10 @@ export function OxygenApprovalCode({
       !/^\d{6}$/.test(otp)
     )
       return;
-    const attempt = `${window.sentAt}:${otp}`;
-    if (attempted.current === attempt) return;
-    attempted.current = attempt;
+    if (attempts.current.sentAt !== window.sentAt)
+      attempts.current = { sentAt: window.sentAt, codes: new Set() };
+    if (attempts.current.codes.has(otp)) return;
+    attempts.current.codes.add(otp);
     lock.current = true;
     setPending(true);
     setError('');
@@ -94,16 +106,11 @@ export function OxygenApprovalCode({
         setPending(false);
         await showSuccess();
       };
-      if (await approvePlan(reference, otp, file, confirmed)) {
+      if (await approvePlan(reference, otp, signature, confirmed)) {
         if (!animated) await confirmed();
-      } else
-        setError(
-          'Approval was not confirmed. Check your saved application status before trying again.'
-        );
+      } else setError(unconfirmedApproval);
     } catch {
-      setError(
-        'Approval was not confirmed. Check your saved application status before trying again.'
-      );
+      setError(unconfirmedApproval);
     } finally {
       lock.current = false;
       setPending(false);
@@ -121,7 +128,7 @@ export function OxygenApprovalCode({
     const accepted = await requestCode(reference);
     if (!accepted) return false;
     setCode('');
-    setError('');
+    clearCodeError();
     timing.reload();
     return true;
   }
@@ -173,9 +180,7 @@ export function OxygenApprovalCode({
         );
     } finally {
       lock.current = false;
-      if (mounted.current) {
-        setSending(false);
-      }
+      if (mounted.current) setSending(false);
     }
   }
   return (
@@ -231,9 +236,8 @@ export function OxygenApprovalCode({
               value={code}
               onChange={(value) => {
                 setCode(value);
-              }}
-              onComplete={(otp) => {
-                if (signature) void complete(otp, signature);
+                if (approvalRejection) clearCodeError();
+                void complete(value);
               }}
               disabled={busy || saving || timing.loading}
               pending={pending}
@@ -244,10 +248,10 @@ export function OxygenApprovalCode({
                 !accepted ||
                 !nextPaymentDate ||
                 !approvePlan ||
-                Boolean(error)
+                approvalLocked
               }
               verified={verified}
-              error={error}
+              error={approvalRejection || error}
               sentAt={
                 timing.window ? Date.parse(timing.window.sentAt) : undefined
               }
@@ -266,9 +270,10 @@ export function OxygenApprovalCode({
           <button
             type="button"
             className={styles.backButton}
-            disabled={busy || pending || verified || Boolean(error)}
+            disabled={busy || pending || verified || approvalLocked}
             onClick={() => {
               setCode('');
+              clearCodeError();
               setCodeStep(false);
             }}
           >

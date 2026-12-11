@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { type ComponentProps, useEffect, useState } from 'react';
 import { bookedPlanIsOffered } from '@/lib/payments/oxygen/booked-plan-offer';
 import type { OxygenProviderState } from '@/schemas/oxygen-runtime';
 import { OxygenApprovalCode } from './OxygenApprovalCode';
@@ -23,6 +23,8 @@ export function OxygenSavedPlans({
   requestApprovalCode,
   approvePlan,
   approvalBusy = false,
+  approvalRejection,
+  onClearApprovalRejection,
   resumeQueuedApproval = false,
   onAccept,
   refreshOffers,
@@ -34,19 +36,16 @@ export function OxygenSavedPlans({
   onReady?: (ready: boolean) => void;
   approvalReference?: string;
   requestApprovalCode?: (reference: string) => Promise<boolean>;
-  approvePlan?: (
-    reference: string,
-    otp: string,
-    signature: File,
-    onConfirmed?: () => Promise<void>
-  ) => Promise<boolean>;
   approvalBusy?: boolean;
   resumeQueuedApproval?: boolean;
   onAccept?: (reference: string) => void;
   refreshOffers?: () => Promise<boolean>;
   approvalCodeStarted?: boolean;
   cancelUnavailablePlan?: () => Promise<boolean>;
-}) {
+} & Pick<
+  ComponentProps<typeof OxygenApprovalCode>,
+  'approvePlan' | 'approvalRejection' | 'onClearApprovalRejection'
+>) {
   const [signingReference, setSigningReference] = useState<string>();
   const { data, selected, error, select, reload, quote, quoting } =
     useOxygenSavedPlans(workflowId);
@@ -145,6 +144,8 @@ export function OxygenSavedPlans({
         state={state}
         requestCode={requestApprovalCode}
         approvePlan={approvePlan}
+        approvalRejection={approvalRejection}
+        onClearApprovalRejection={onClearApprovalRejection}
         busy={approvalBusy}
         resumeQueuedApproval={resumeQueuedApproval}
       />

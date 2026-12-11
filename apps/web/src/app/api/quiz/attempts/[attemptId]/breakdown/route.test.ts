@@ -109,3 +109,12 @@ it('allows retry after an Edge transport failure', async () => {
   );
   expect((await request()).status).toBe(503);
 });
+
+it('returns a generic server error when the database call fails', async () => {
+  rpc.mockResolvedValue({
+    data: null,
+    error: new Error('Database unavailable'),
+  });
+  expect((await request()).status).toBe(500);
+  expect(readQuizManifestAttempt).not.toHaveBeenCalled();
+});

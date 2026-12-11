@@ -88,6 +88,7 @@ export function QuizResultRoute({
     eligible:
       lifecycle === 'final' &&
       v2Result?.availability === 'final' &&
+      v2Result.rank !== 1 &&
       !hasPrizeOffer &&
       !adsPrewarmFailed,
     eventId: terminalContext?.eventId,

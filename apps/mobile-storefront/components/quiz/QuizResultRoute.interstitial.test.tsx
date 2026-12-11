@@ -141,6 +141,15 @@ describe('results fullscreen interstitial', () => {
     expect(mockInterstitialLoad).not.toHaveBeenCalled();
   });
 
+  it('skips the first-place finisher when a prize claim is no longer available', async () => {
+    if (props.v2Result?.availability !== 'final') throw new Error('Fixture');
+    render(
+      <QuizResultRoute {...props} v2Result={{ ...props.v2Result, rank: 1 }} />
+    );
+    await act(flushConsentGate);
+    expect(mockInterstitialLoad).not.toHaveBeenCalled();
+  });
+
   it.each([
     'event',
     'another-event',

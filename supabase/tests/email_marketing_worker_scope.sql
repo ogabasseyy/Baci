@@ -1,13 +1,20 @@
 BEGIN;
 
-INSERT INTO public.merchants (id, email, business_name, slug) VALUES
-  ('62a00000-0000-4000-8000-000000000001', 'one@example.com', 'Email worker one', 'email-worker-scope-1'),
-  ('62a00000-0000-4000-8000-000000000002', 'two@example.com', 'Email worker two', 'email-worker-scope-2');
+INSERT INTO auth.users (
+  id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
+  created_at, updated_at, raw_app_meta_data, raw_user_meta_data
+) VALUES (
+  '62a00000-0000-4000-8000-000000000032', '00000000-0000-0000-0000-000000000000',
+  'authenticated', 'authenticated', 'email-worker-owner@example.com', 'test',
+  now(), now(), now(), '{}', '{}'
+);
 
-INSERT INTO auth.users (id, email)
-VALUES ('62a00000-0000-4000-8000-000000000032', 'email-worker-owner@example.com');
-UPDATE public.merchants SET user_id = '62a00000-0000-4000-8000-000000000032'
-WHERE id = '62a00000-0000-4000-8000-000000000002';
+SELECT set_config('app.audit_actor_user_id', '62a00000-0000-4000-8000-000000000032', true);
+INSERT INTO public.merchants (id, user_id, email, business_name, slug) VALUES
+  ('62a00000-0000-4000-8000-000000000001', NULL, 'one@example.com', 'Email worker one', 'email-worker-scope-1'),
+  ('62a00000-0000-4000-8000-000000000002', '62a00000-0000-4000-8000-000000000032',
+    'two@example.com', 'Email worker two', 'email-worker-scope-2');
+SELECT set_config('app.audit_actor_user_id', '', true);
 
 INSERT INTO public.email_tenants (id, merchant_id, aws_tenant_name) VALUES
   ('62a00000-0000-4000-8000-000000000011', '62a00000-0000-4000-8000-000000000001', 'email-worker-scope-1'),

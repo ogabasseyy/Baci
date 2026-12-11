@@ -36,6 +36,7 @@ interface QuizResultsPanelProps {
   lifecycle: QuizV2LifecycleStatus;
   allowPendingResultsExit?: boolean;
   onReturnToQuizList?: () => void;
+  prizeName?: string | null;
   serverNow?: string | null;
   sponsorName?: string | null;
   sponsorProductSlug?: string | null;
@@ -56,6 +57,7 @@ export function QuizResultsPanel({
   lifecycle,
   allowPendingResultsExit = false,
   onReturnToQuizList,
+  prizeName = null,
   serverNow = null,
   sponsorName = null,
   sponsorProductSlug = null,
@@ -189,8 +191,9 @@ export function QuizResultsPanel({
             ) : lifecycle === 'final' &&
               v2Result?.availability === 'final' &&
               !isWinner &&
-              sponsorProductSlug ? (
+              (sponsorProductSlug || sponsorName || prizeName) ? (
               <QuizSponsorShopCta
+                prizeName={prizeName}
                 sponsorName={sponsorName}
                 sponsorProductSlug={sponsorProductSlug}
                 styles={styles}

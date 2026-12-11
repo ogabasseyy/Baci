@@ -1,21 +1,9 @@
-import { z } from 'zod';
+import { quizAnswerBreakdownSchema } from '@baci/shared/schemas/quiz-answer-breakdown';
+import type { z } from 'zod';
 import { requestQuizV2 } from './quiz-request';
 
-const quizBreakdownResponseSchema = z.object({
-  breakdown: z
-    .array(
-      z.object({
-        questionText: z.string(),
-        selectedOptionLabel: z.string().nullable(),
-        correctOptionLabel: z.string(),
-        isCorrect: z.boolean(),
-      })
-    )
-    .min(1),
-});
-
 export type QuizBreakdown = z.infer<
-  typeof quizBreakdownResponseSchema
+  typeof quizAnswerBreakdownSchema
 >['breakdown'];
 
 export interface QuizBreakdownScope {
@@ -32,7 +20,7 @@ export async function fetchQuizBreakdown(
   const response = await requestQuizV2(
     `/api/quiz/attempts/${encodeURIComponent(attemptId)}/breakdown?${query}`,
     { method: 'GET', signal },
-    quizBreakdownResponseSchema,
+    quizAnswerBreakdownSchema,
     { expectedUserId }
   );
   return response.breakdown;

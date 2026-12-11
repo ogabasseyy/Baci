@@ -1,3 +1,4 @@
+import { quizAnswerBreakdownSchema } from '@baci/shared/schemas/quiz-answer-breakdown';
 import { type NextRequest, NextResponse } from 'next/server';
 import { requireQuizV2Contract } from '@/app/api/quiz/_shared/quiz-v2-contract';
 import {
@@ -10,7 +11,6 @@ import {
   quizActiveAttemptQuerySchema,
   quizAttemptParamsSchema,
 } from '@/schemas/quiz';
-import { quizAnswerBreakdownSchema } from '@/schemas/quiz-answer-breakdown';
 import { quizAnswerBreakdownScopeSchema } from '@/schemas/quiz-answer-breakdown-scope';
 
 const headers = { 'Cache-Control': 'private, no-store' };

@@ -90,6 +90,7 @@ export const checkoutScreenCryptoStyles = StyleSheet.create({
   cryptoAddressText: {
     flex: 1,
     fontSize: 13,
+    // Use the iOS system monospace face to keep wallet addresses readable.
     fontFamily: Platform.OS === 'ios' ? 'Menlo' : 'monospace',
     lineHeight: 20,
   },

@@ -1,5 +1,5 @@
+import { quizAnswerBreakdownSchema } from '@baci/shared/schemas/quiz-answer-breakdown';
 import { z } from 'zod';
-import { quizAnswerBreakdownSchema } from './quiz-answer-breakdown';
 
 export const quizAnswerBreakdownScopeSchema = z.discriminatedUnion('kind', [
   quizAnswerBreakdownSchema.extend({ kind: z.literal('postgres') }),

@@ -107,6 +107,7 @@ export function QuizMusicPlayerNative({
   }, [playlist]);
 
   useEffect(() => {
+    // Recover from iOS audio-session interruptions caused by video ads.
     if (Platform.OS !== 'ios' || !isPlaying || !isAppActive) return;
 
     let cancelled = false;

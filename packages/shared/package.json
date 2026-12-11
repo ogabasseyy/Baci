@@ -43,6 +43,7 @@
     "./schemas": "./src/schemas/index.ts",
     "./schemas/merchant-settings": "./src/schemas/merchant-settings.ts",
     "./schemas/oxygen-order-plan": "./src/schemas/oxygen-order-plan.ts",
+    "./schemas/quiz-answer-breakdown": "./src/schemas/quiz-answer-breakdown.ts",
     "./receipt": "./src/receipt/index.ts",
     "./money": "./src/money/index.ts",
     "./oxygen": "./src/oxygen/index.ts",

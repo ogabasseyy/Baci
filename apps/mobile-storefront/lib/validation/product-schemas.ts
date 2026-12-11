@@ -37,6 +37,7 @@ export const OrderRowSchema = z.object({
   order_number: z.string().nullable().optional(),
   total: z.number().optional(),
   payment_status: z.string().optional(),
+  payment_method: z.string().nullable().optional(),
   shipping_status: z.string().optional(),
   tracking_number: z.string().nullable().optional(),
   shipping_provider: z.string().nullable().optional(),

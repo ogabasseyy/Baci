@@ -6,6 +6,7 @@ const ORDER_SUCCESS_NAVIGATION_DELAY_MS = 1000;
 type BNPLOrderSuccessNavigationInput = {
   gateway?: string;
   orderId?: string;
+  paymentConfirmed?: boolean;
   reference?: string | null;
   trackingToken?: string;
 };
@@ -28,6 +29,7 @@ export function createBNPLCheckoutAppNavigation() {
   const scheduleOrderSuccess = ({
     gateway,
     orderId,
+    paymentConfirmed = false,
     reference,
     trackingToken,
   }: BNPLOrderSuccessNavigationInput): void => {
@@ -43,6 +45,7 @@ export function createBNPLCheckoutAppNavigation() {
         params: {
           orderId,
           paymentMethod: gateway,
+          ...(paymentConfirmed && { paymentConfirmed: 'true' }),
           ...(reference && { reference }),
           ...(trackingToken && { trackingToken }),
         },

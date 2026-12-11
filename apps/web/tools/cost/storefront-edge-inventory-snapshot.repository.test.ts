@@ -20,7 +20,7 @@ it('binds the checked-in inventory snapshot to current committed source content'
   expect(result).toEqual({
     validationKind: 'repository_snapshot',
     snapshotSha256:
-      '9b51ef66d5ef329ee55810190da6b7bc80244611d8458741579034770cf7f45c',
+      '99b3344ad3e022bb9c0e94cc06a45251b1b680bd942474932cf4d3d4af4f5682',
     validatedSourceSha: expect.stringMatching(/^[a-f0-9]{40}$/),
     rowCount: 670,
   });

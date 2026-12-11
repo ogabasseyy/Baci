@@ -36,8 +36,8 @@ export function createDispatcherSupabaseMock(options?: {
   const tenant = {
     id: 'tenant-1',
     merchant_id: 'merchant-1',
-    aws_tenant_name: 'baci-ogabassey-mercha',
-    aws_configuration_set: 'baci-marketing',
+    aws_tenant_name: 'baci-merchant-1',
+    aws_configuration_set: '',
     sending_domain: 'ogabassey.com',
     from_email: 'newsletter@ogabassey.com',
     from_name: 'Ogabassey',

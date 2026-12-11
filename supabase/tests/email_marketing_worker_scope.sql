@@ -235,6 +235,26 @@ DECLARE
   campaign uuid := '62a00000-0000-4000-8000-000000000022';
   merchant uuid := '62a00000-0000-4000-8000-000000000002';
 BEGIN
+  BEGIN
+    UPDATE public.email_tenants SET aws_tenant_name = '' WHERE merchant_id = merchant;
+    RAISE EXCEPTION 'Merchant could blank the SES tenant name';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    UPDATE public.email_tenants SET aws_configuration_set = 'untracked' WHERE merchant_id = merchant;
+    RAISE EXCEPTION 'Merchant could replace the SES feedback configuration';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    INSERT INTO public.email_tenants (merchant_id, aws_tenant_name)
+    VALUES (merchant, 'another-merchants-tenant');
+    RAISE EXCEPTION 'Merchant could provision a different SES tenant';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
   IF (SELECT outcome FROM public.reserve_email_campaign_test(campaign, merchant, 'global@example.com')) <> 'suppressed'
     OR (SELECT outcome FROM public.reserve_email_campaign_test(campaign, merchant, 'local@example.com')) <> 'suppressed'
   THEN

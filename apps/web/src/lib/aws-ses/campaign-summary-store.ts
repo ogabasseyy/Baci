@@ -65,7 +65,7 @@ export async function dispatchTestCampaignEmail(params: {
     html: rendered.html,
     text: rendered.text,
     tenantName: params.tenant.aws_tenant_name,
-    configurationSetName: params.tenant.aws_configuration_set ?? undefined,
+    configurationSetName: params.config.configurationSet,
     listUnsubscribeUrl,
     tags: {
       merchant_id: params.merchantId,

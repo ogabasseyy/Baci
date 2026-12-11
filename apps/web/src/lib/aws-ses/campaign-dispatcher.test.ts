@@ -45,11 +45,26 @@ describe('dispatchEmailCampaign', () => {
       expect.objectContaining({
         to: 'boss@ogabassey.com',
         subject: '[TEST] Santa is LIVE!',
-        tenantName: 'baci-ogabassey-mercha',
+        tenantName: 'baci-merchant-1',
+        configurationSetName: 'baci-marketing',
       })
     );
     expect(deliveryOutcomes).toHaveLength(0);
     expect(campaignUpdates).toHaveLength(0);
+  });
+
+  it('fails before SES when the server has no feedback configuration set', async () => {
+    const { supabase } = createDispatcherSupabaseMock();
+    await expect(
+      dispatchEmailCampaign({
+        campaignId: 'camp-1',
+        merchantId: 'merchant-1',
+        supabase,
+        testEmail: 'tester@example.com',
+        config: { ...sesConfig, configurationSet: undefined },
+      })
+    ).rejects.toThrow('AWS_SES_CONFIGURATION_SET');
+    expect(sendSesEmailMock).not.toHaveBeenCalled();
   });
 
   it('refuses test sends without a durable quota reservation', async () => {

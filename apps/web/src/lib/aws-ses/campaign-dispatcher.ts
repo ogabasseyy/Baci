@@ -221,7 +221,7 @@ export async function dispatchEmailCampaign({
         html: rendered.html,
         text: rendered.text,
         tenantName: tenant.aws_tenant_name,
-        configurationSetName: tenant.aws_configuration_set ?? undefined,
+        configurationSetName: config.configurationSet,
         listUnsubscribeUrl,
         tags: { merchant_id: merchantId, campaign_id: campaignId },
         fetchImpl,

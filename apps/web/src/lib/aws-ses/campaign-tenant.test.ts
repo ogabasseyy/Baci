@@ -135,11 +135,11 @@ describe('campaign-tenant helpers', () => {
     );
 
     expect(callOrder).toEqual([
-      'create:baci-ogabassey-6b5cb8',
+      'create:baci-6b5cb8a4-5575-456c-b936-8cdfae30db74',
       'associate:arn:aws:ses:eu-west-1:123456789012:identity/ogabassey.com',
       'associate:arn:aws:ses:eu-west-1:123456789012:identity/usebaci.com',
       'associate:arn:aws:ses:eu-west-1:123456789012:configuration-set/baci-marketing-events',
-      'insert:baci-ogabassey-6b5cb8',
+      'insert:baci-6b5cb8a4-5575-456c-b936-8cdfae30db74',
     ]);
   });
 

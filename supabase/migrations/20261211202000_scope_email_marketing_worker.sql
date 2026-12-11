@@ -58,7 +58,7 @@ CREATE POLICY email_worker_santa_read ON public.santa_interactions
 GRANT SELECT (id, merchant_id, aws_tenant_name, aws_configuration_set, sending_domain,
   from_email, from_name, reply_to_email, verification_status, reputation_status,
   reputation_pause_reason, plan_contact_limit, monthly_send_limit, daily_warmup_limit),
-  INSERT (merchant_id, aws_tenant_name, aws_configuration_set, sending_domain,
+  INSERT (merchant_id, aws_tenant_name, sending_domain,
     from_email, from_name, reply_to_email, verification_status),
   UPDATE (reputation_status, reputation_pause_reason, updated_at)
   ON public.email_tenants TO email_marketing_worker;
@@ -161,6 +161,22 @@ LANGUAGE plpgsql
 SET search_path = public, pg_temp
 AS $$
 BEGIN
+  IF current_user IN ('authenticated', 'email_marketing_worker') THEN
+    IF TG_OP = 'INSERT' AND (
+      NEW.merchant_id IS NULL
+      OR NEW.aws_tenant_name IS DISTINCT FROM ('baci-' || NEW.merchant_id::text)
+      OR NEW.aws_configuration_set IS NOT NULL
+    ) THEN
+      RAISE EXCEPTION 'SES resources are assigned by the email service' USING ERRCODE = '42501';
+    ELSIF TG_OP = 'UPDATE' AND (
+      NEW.merchant_id IS DISTINCT FROM OLD.merchant_id
+      OR NEW.aws_tenant_name IS DISTINCT FROM OLD.aws_tenant_name
+      OR NEW.aws_configuration_set IS DISTINCT FROM OLD.aws_configuration_set
+    ) THEN
+      RAISE EXCEPTION 'SES resources are assigned by the email service' USING ERRCODE = '42501';
+    END IF;
+  END IF;
+
   IF NOT (
     COALESCE((SELECT auth.role()) = 'service_role', false)
     OR current_user = 'email_marketing_worker'

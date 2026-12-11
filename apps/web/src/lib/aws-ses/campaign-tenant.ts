@@ -80,6 +80,12 @@ export async function ensureMerchantEmailTenant(
   sesConfig: AwsSesConfig = getAwsSesConfig(),
   fetchImpl?: SesFetchImplementation
 ): Promise<EmailTenantRow> {
+  const awsTenantName = `baci-${merchantId.toLowerCase()}`;
+  if (sesConfig.configured && !sesConfig.configurationSet?.trim()) {
+    throw new Error(
+      'AWS_SES_CONFIGURATION_SET is required for marketing email'
+    );
+  }
   const { data: existing, error: lookupError } = await supabase
     .from('email_tenants')
     .select(EMAIL_TENANT_SELECT)
@@ -87,12 +93,17 @@ export async function ensureMerchantEmailTenant(
     .maybeSingle<EmailTenantRow>();
   if (lookupError)
     throw new Error(`Failed to load email tenant: ${lookupError.message}`);
-  if (existing) return existing;
+  if (existing) {
+    if (existing.aws_tenant_name !== awsTenantName) {
+      throw new Error('Stored SES tenant does not match its merchant');
+    }
+    return existing;
+  }
 
   const [{ data: merchant }, { data: customDomain }] = await Promise.all([
     supabase
       .from('merchants')
-      .select('business_name, slug, email, support_email')
+      .select('business_name, email, support_email')
       .eq('id', merchantId)
       .maybeSingle(),
     supabase
@@ -115,14 +126,6 @@ export async function ensureMerchantEmailTenant(
   const sendingDomain = hasVerifiedCustomDomain
     ? (customDomain.domain as string)
     : fallbackDomain;
-  const rawSlug =
-    typeof merchant?.slug === 'string' && merchant.slug.trim()
-      ? merchant.slug
-          .trim()
-          .toLowerCase()
-          .replace(/[^a-z0-9-]/g, '-')
-      : merchantId.slice(0, 8);
-  const awsTenantName = `baci-${rawSlug}-${merchantId.slice(0, 6)}`;
   const fromName =
     typeof merchant?.business_name === 'string' && merchant.business_name.trim()
       ? merchant.business_name.trim()
@@ -153,7 +156,6 @@ export async function ensureMerchantEmailTenant(
     .insert({
       merchant_id: merchantId,
       aws_tenant_name: awsTenantName,
-      aws_configuration_set: sesConfig.configurationSet ?? null,
       sending_domain: sendingDomain,
       from_email: `newsletter@${sendingDomain}`,
       from_name: fromName,

@@ -53,7 +53,7 @@ export function QuizLaunchDialog({
   ) => void;
 }) {
   const [backendMode, setBackendMode] = useState<'postgres' | 'edge_rooms'>(
-    configuration.mode === 'test' ? 'edge_rooms' : 'postgres'
+    'edge_rooms'
   );
   const [edgeRoomCount, setEdgeRoomCount] = useState(
     configuration.mode === 'live' ? 16 : 1

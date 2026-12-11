@@ -10,6 +10,7 @@ import { QuizPrizeClaimPanel } from './QuizPrizeClaimPanel';
 import { QuizResultsActions } from './QuizResultsActions';
 import { QuizResultsHero } from './QuizResultsHero';
 import { QuizResultsStandings } from './QuizResultsStandings';
+import { QuizRewardedBreakdown } from './QuizRewardedBreakdown';
 import type { createQuizStyles } from './QuizScreen.styles';
 import { QuizSponsorShopCta } from './QuizSponsorShopCta';
 import { QuizTestPrizeSimulationPanel } from './QuizTestPrizeSimulationPanel';
@@ -164,6 +165,20 @@ export function QuizResultsPanel({
                 leaderboardError={leaderboardError}
                 liveBoardHidden={liveBoardHidden}
                 participantCount={participantCount}
+                styles={styles}
+              />
+            ) : null}
+            {lifecycle === 'final' &&
+            v2Result?.availability === 'final' &&
+            v2Result.totalQuestions > 0 &&
+            eventId &&
+            expectedUserId ? (
+              <QuizRewardedBreakdown
+                attemptId={v2Result.attemptId}
+                eventId={eventId}
+                expectedUserId={expectedUserId}
+                getCurrentUserId={getCurrentUserId}
+                key={`${expectedUserId}:${eventId}:${v2Result.attemptId}`}
                 styles={styles}
               />
             ) : null}

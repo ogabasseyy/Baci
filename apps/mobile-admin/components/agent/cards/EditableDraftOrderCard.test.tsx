@@ -2,7 +2,8 @@ import {
   type ManualOrderDraft,
   MERCHANT_AGENT_CONTRACT_VERSION,
 } from '@baci/shared/contracts';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { LIGHT_COLORS } from '@/constants/theme';
 
@@ -48,11 +49,13 @@ const DRAFT: ManualOrderDraft = {
 
 describe('EditableDraftOrderCard', () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    apiClientMock.mockReset();
+    invalidateQueriesMock.mockClear();
     clearPersistedAgentDrafts();
   });
 
   it('submits manual order and reuses idempotencyKey cleanly on retry', async () => {
+    const user = userEvent.setup();
     apiClientMock
       .mockRejectedValueOnce(new Error('Timeout after commit'))
       .mockResolvedValueOnce({
@@ -73,16 +76,19 @@ describe('EditableDraftOrderCard', () => {
       />
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Create Order' }));
+    await user.click(screen.getByRole('button', { name: 'Create Order' }));
 
+    await screen.findByText('Timeout after commit');
     const retryBtn = await screen.findByRole('button', {
       name: 'Retry Create Order',
     });
-    fireEvent.click(retryBtn);
+    await user.click(retryBtn);
 
-    await waitFor(() => {
-      expect(screen.getByText(/Order #ORD-501 created/)).toBeTruthy();
-    });
+    await screen.findByText(
+      (_text, element) =>
+        element?.textContent === 'Order #ORD-501 created (recovered).'
+    );
+    expect(apiClientMock).toHaveBeenCalledTimes(2);
 
     const firstBody = JSON.parse(
       apiClientMock.mock.calls[0]?.[1]?.body as string
@@ -132,9 +138,10 @@ describe('EditableDraftOrderCard', () => {
     fireEvent.change(partialInput, { target: { value: '10000' } });
     fireEvent.click(screen.getByRole('button', { name: 'Create Order' }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Order #ORD-502 created/)).toBeTruthy();
-    });
+    await screen.findByText(
+      (_text, element) =>
+        element?.textContent === 'Order #ORD-502 created (saved).'
+    );
 
     const submitted = JSON.parse(
       apiClientMock.mock.calls[0]?.[1]?.body as string
@@ -165,9 +172,10 @@ describe('EditableDraftOrderCard', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Create Order' }));
 
-    await waitFor(() => {
-      expect(screen.getByText(/Order #ORD-503 created/)).toBeTruthy();
-    });
+    await screen.findByText(
+      (_text, element) =>
+        element?.textContent === 'Order #ORD-503 created (saved).'
+    );
 
     firstRender.unmount();
 
@@ -180,7 +188,12 @@ describe('EditableDraftOrderCard', () => {
       />
     );
 
-    expect(screen.getByText(/Order #ORD-503 created/)).toBeTruthy();
+    expect(
+      screen.getByText(
+        (_text, element) =>
+          element?.textContent === 'Order #ORD-503 created (saved).'
+      )
+    ).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Create Order' })).toBeNull();
     expect(apiClientMock).toHaveBeenCalledTimes(1);
   });

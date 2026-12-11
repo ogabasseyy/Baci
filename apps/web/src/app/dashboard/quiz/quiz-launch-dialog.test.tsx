@@ -177,7 +177,7 @@ describe('QuizLaunchDialog', () => {
     ).toHaveTextContent('Launch service unavailable');
   });
 
-  it('requires documented regulatory evidence for a live launch', async () => {
+  it('defaults live launches to 16 Cloudflare rooms and keeps Postgres available', async () => {
     const onConfirm = vi.fn();
     const user = userEvent.setup();
     render(
@@ -198,10 +198,21 @@ describe('QuizLaunchDialog', () => {
     );
     await user.click(launch);
 
-    expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), {
+    const compliance = {
       basis: 'free_skill_competition',
       evidenceReference: 'Free-entry rules and counsel note 2026-08',
       jurisdiction: 'NG-LA',
+    };
+    expect(onConfirm).toHaveBeenCalledWith(expect.any(Object), compliance, {
+      backendMode: 'edge_rooms',
+      edgeRoomCount: 16,
     });
+
+    await user.selectOptions(
+      screen.getByRole('combobox', { name: /execution engine/i }),
+      'postgres'
+    );
+    await user.click(launch);
+    expect(onConfirm).toHaveBeenLastCalledWith(expect.any(Object), compliance);
   });
 });

@@ -105,8 +105,10 @@ export function QuizScreen({
     }))
   );
   const authUserId = useAuthStore((state) => state.user?.id ?? null);
+  const fetchLobbyEvents = () =>
+    authUserId ? fetchQuizEvents({ focusedEventId }) : Promise.resolve([]);
   useQuizAccountChangeReset();
-  useQuizLobbyRefresh({ authUserId });
+  useQuizLobbyRefresh({ authUserId, fetchEvents: fetchLobbyEvents });
   const { allowRecovery, dismissRecovery, retryRecovery } =
     useQuizPersistedRecovery({
       canRecover: (id) => isQuizRecoveryCurrent(useQuizStore.getState(), id),
@@ -221,8 +223,6 @@ export function QuizScreen({
     serverNow: v2Attempt?.serverNow ?? terminalContext?.serverNow,
     status,
   });
-  const fetchLobbyEvents = () =>
-    authUserId ? fetchQuizEvents({ focusedEventId }) : Promise.resolve([]);
   const refreshEvents = () => loadEvents(fetchLobbyEvents);
   return (
     <View style={styles.screen}>

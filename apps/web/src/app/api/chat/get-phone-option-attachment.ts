@@ -14,8 +14,9 @@ export function getPhoneOptionAttachment(
   text: string,
   omitOptions: (value: string) => string
 ) {
+  const namedModels = matchOgabasseyPhoneModels(text);
   const subjects = [
-    ...matchOgabasseyPhoneModels(text),
+    ...namedModels,
     ...Array.from(text.matchAll(REFERENCE), ({ index, 0: reference }) => ({
       start: index,
       end: index + reference.length,
@@ -25,7 +26,7 @@ export function getPhoneOptionAttachment(
     /^\s*(?:i|we)\s+(?:want|need|prefer|would like)\b/i,
     ''
   );
-  const lookup = subjects.length ? null : getPhoneLookupSubject(text);
+  const lookup = namedModels.length ? null : getPhoneLookupSubject(text);
   const standalone = isPhoneOptionOnlyText(refinement);
   const lookupOptions =
     lookup && isPhoneOptionOnlyText(omitOptions(lookup.value)) ? lookup : null;

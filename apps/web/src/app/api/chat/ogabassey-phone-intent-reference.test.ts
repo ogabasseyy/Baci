@@ -72,6 +72,23 @@ it.each([
 });
 
 it.each([
+  'Is the yellow 128GB in stock? I want it in new condition.',
+  'How much does the 128GB yellow cost? I want it in new condition.',
+  'Show me the yellow 128GB. I want it in new condition.',
+])('combines a lookup configuration with a later reference: %s', (question) => {
+  const intent = resolvePhoneIntent([
+    user('How much is an iPhone 11 in blue with 64GB?'),
+    user(question),
+  ]);
+  expect(intent?.targets).toEqual(['iphone 11']);
+  expect(intent?.selectionFor('iphone 11')).toMatchObject({
+    storage: [128],
+    colors: ['yellow'],
+    conditions: ['new'],
+  });
+});
+
+it.each([
   'Do you have a PS5 in any condition?',
   'Do you have a PS5? I want it in white.',
 ])('does not carry the active phone into a different product lookup: %s', (question) => {

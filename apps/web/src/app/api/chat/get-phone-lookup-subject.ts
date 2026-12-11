@@ -15,10 +15,13 @@ function readSubject(match: RegExpExecArray | null, group = 1) {
 }
 
 export function getPhoneLookupSubject(text: string) {
-  const price = readSubject(PRICE_SUBJECT.exec(text));
+  // Later sentences can refine the lookup without becoming part of its subject.
+  const boundary = text.search(/[.?!;](?=\s)/);
+  const question = boundary === -1 ? text : text.slice(0, boundary + 1);
+  const price = readSubject(PRICE_SUBJECT.exec(question));
   if (price) {
-    const value = /^(?:please\s+)?how much does\b/i.test(text)
-      ? price.value.replace(/\s+cost[.!?\s]*$/i, '')
+    const value = /^(?:please\s+)?how much does\b/i.test(question)
+      ? price.value.replace(/\s+cost[.!?;\s]*$/i, '')
       : price.value;
     return {
       kind: 'price',
@@ -27,12 +30,12 @@ export function getPhoneLookupSubject(text: string) {
       end: price.start + value.length,
     } as const;
   }
-  const availability = AVAILABILITY_SUBJECT.exec(text);
+  const availability = AVAILABILITY_SUBJECT.exec(question);
   const stockSubject =
     readSubject(availability) ?? readSubject(availability, 2);
   if (stockSubject) return { kind: 'availability', ...stockSubject } as const;
-  const direct = readSubject(DIRECT_SHOPPING_SUBJECT.exec(text));
+  const direct = readSubject(DIRECT_SHOPPING_SUBJECT.exec(question));
   if (direct) return { kind: 'direct', ...direct } as const;
-  const postfix = readSubject(POSTFIX_DETAIL_SUBJECT.exec(text));
+  const postfix = readSubject(POSTFIX_DETAIL_SUBJECT.exec(question));
   return postfix ? ({ kind: 'postfix', ...postfix } as const) : null;
 }

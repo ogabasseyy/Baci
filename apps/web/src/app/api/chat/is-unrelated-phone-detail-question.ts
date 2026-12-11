@@ -27,7 +27,7 @@ export function isUnrelatedPhoneDetailQuestion(text: string) {
       : undefined;
   const configurationOptions =
     subject && isPhoneOptionOnlyText(omitPhoneOptions(subject))
-      ? parseRequestedPhoneOptions(text)
+      ? parseRequestedPhoneOptions(subject)
       : undefined;
   return Boolean(
     subject &&

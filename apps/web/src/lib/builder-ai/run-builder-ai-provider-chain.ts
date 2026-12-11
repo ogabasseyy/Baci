@@ -201,7 +201,8 @@ export async function runBuilderAiProviderChain({
       remainingMs,
       reliableProviderTailMs(providersToAttempt, providerIndex)
     );
-    const attempts = provider.opportunistic ? 1 : 2;
+    const attempts =
+      provider.opportunistic || providerChain.length === 1 ? 1 : 2;
 
     for (let attempt = 0; attempt < attempts; attempt++) {
       if (signal.aborted || signalForAttempt.aborted) break;

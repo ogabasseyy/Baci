@@ -77,7 +77,7 @@ it('applies a strict budget reference only to the selected phone', () => {
       })),
     },
     'NGN',
-    comparison,
+    shoppingStateSchema.parse(comparison),
     'Compare them and keep the first one under my budget'
   );
   expect(intent?.selectionFor('iphone 15', 0).budget).toEqual({

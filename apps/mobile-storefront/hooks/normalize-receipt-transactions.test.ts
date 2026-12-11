@@ -17,6 +17,7 @@ describe('normalizeReceiptTransactions', () => {
         description: 'Partial refund',
         metadata: null,
         transaction_type: 'refund',
+        status: 'completed',
       },
       {
         amount: 500,
@@ -40,6 +41,29 @@ describe('normalizeReceiptTransactions', () => {
       undefined,
       undefined,
     ]);
+  });
+
+  it.each([
+    'pending',
+    'refund_pending',
+    'processing',
+    'failed',
+    'success',
+    null,
+    undefined,
+  ])('omits refunds with status %s', (status) => {
+    expect(
+      normalizeReceiptTransactions([
+        {
+          amount: 250,
+          created_at: null,
+          description: 'Partial refund',
+          metadata: null,
+          transaction_type: 'refund',
+          status,
+        },
+      ])
+    ).toEqual([]);
   });
 
   it('returns undefined when transactions are absent', () => {

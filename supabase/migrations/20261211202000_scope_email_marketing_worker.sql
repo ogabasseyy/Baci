@@ -9,15 +9,17 @@ END;
 $$;
 
 GRANT email_marketing_worker TO authenticator;
-GRANT USAGE ON SCHEMA public, auth TO email_marketing_worker;
+GRANT USAGE ON SCHEMA public TO email_marketing_worker;
 
 CREATE FUNCTION public.email_worker_merchant()
 RETURNS uuid
 LANGUAGE sql STABLE
 SET search_path = ''
 AS $$
-  SELECT CASE WHEN auth.jwt()->>'role' = 'email_marketing_worker'
-    THEN (auth.jwt()->>'merchant_id')::uuid END;
+  -- PostgREST sets the verified claims before assuming the worker role.
+  SELECT CASE WHEN claims->>'role' = 'email_marketing_worker'
+    THEN (claims->>'merchant_id')::uuid END
+  FROM (SELECT nullif(current_setting('request.jwt.claims', true), '')::jsonb AS claims) jwt;
 $$;
 REVOKE ALL ON FUNCTION public.email_worker_merchant() FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.email_worker_merchant() TO email_marketing_worker;
@@ -160,6 +162,11 @@ RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+  claims jsonb := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
+  request_role text := coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), claims->>'role');
+  worker_merchant text := CASE WHEN claims->>'role' = 'email_marketing_worker'
+    THEN lower(claims->>'merchant_id') END;
 BEGIN
   IF current_user IN ('authenticated', 'email_marketing_worker') THEN
     IF TG_OP = 'INSERT' AND (
@@ -177,16 +184,15 @@ BEGIN
     END IF;
   END IF;
 
-  IF NOT (
-    COALESCE((SELECT auth.role()) = 'service_role', false)
-    OR current_user = 'email_marketing_worker'
+  IF current_user <> 'email_marketing_worker'
+    AND request_role IS DISTINCT FROM 'service_role'
     -- The event RPC runs as its database owner after checking merchant scope.
-    OR (
+    AND NOT (
       current_user IN ('postgres', 'supabase_admin')
-      AND (SELECT auth.jwt()->>'role') = 'email_marketing_worker'
-      AND lower((SELECT auth.jwt()->>'merchant_id')) = NEW.merchant_id::text
+      AND worker_merchant IS NOT DISTINCT FROM NEW.merchant_id::text
+      AND worker_merchant IS NOT NULL
     )
-  ) THEN
+  THEN
     IF TG_OP = 'INSERT' THEN
       IF NEW.reputation_status IS DISTINCT FROM 'healthy'
         OR NEW.reputation_pause_reason IS NOT NULL
@@ -216,6 +222,11 @@ RETURNS trigger
 LANGUAGE plpgsql
 SET search_path = public, pg_temp
 AS $$
+DECLARE
+  claims jsonb := nullif(current_setting('request.jwt.claims', true), '')::jsonb;
+  request_role text := coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), claims->>'role');
+  worker_merchant text := CASE WHEN claims->>'role' = 'email_marketing_worker'
+    THEN lower(claims->>'merchant_id') END;
 BEGIN
   IF NEW.tenant_id IS NOT NULL AND NOT EXISTS (
     SELECT 1
@@ -226,16 +237,15 @@ BEGIN
     RAISE EXCEPTION 'Campaign tenant_id must belong to the same merchant';
   END IF;
 
-  IF NOT (
-    COALESCE((SELECT auth.role()) = 'service_role', false)
-    OR current_user = 'email_marketing_worker'
+  IF current_user <> 'email_marketing_worker'
+    AND request_role IS DISTINCT FROM 'service_role'
     -- The event RPC runs as its database owner after checking merchant scope.
-    OR (
+    AND NOT (
       current_user IN ('postgres', 'supabase_admin')
-      AND (SELECT auth.jwt()->>'role') = 'email_marketing_worker'
-      AND lower((SELECT auth.jwt()->>'merchant_id')) = NEW.merchant_id::text
+      AND worker_merchant IS NOT DISTINCT FROM NEW.merchant_id::text
+      AND worker_merchant IS NOT NULL
     )
-  ) THEN
+  THEN
     IF TG_OP = 'INSERT' THEN
       IF NEW.sent_count IS DISTINCT FROM 0
         OR NEW.delivered_count IS DISTINCT FROM 0
@@ -368,7 +378,10 @@ LANGUAGE plpgsql
 SET search_path = ''
 AS $$
 BEGIN
-  IF current_user <> 'email_marketing_worker' AND auth.role() IS DISTINCT FROM 'service_role' THEN
+  IF current_user <> 'email_marketing_worker' AND coalesce(
+    nullif(current_setting('request.jwt.claim.role', true), ''),
+    nullif(current_setting('request.jwt.claims', true), '')::jsonb->>'role'
+  ) IS DISTINCT FROM 'service_role' THEN
     RETURN NEW;
   END IF;
   IF OLD.status = 'sent' OR (

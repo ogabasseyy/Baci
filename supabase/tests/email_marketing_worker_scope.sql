@@ -225,7 +225,10 @@ BEGIN
     RAISE EXCEPTION 'The worker could not retry a delivery explicitly rejected by SES';
   END IF;
 
-  IF auth.role() <> 'email_marketing_worker' THEN
+  IF current_user <> 'email_marketing_worker'
+    OR nullif(current_setting('request.jwt.claim.role', true), '') IS NOT NULL
+    OR (current_setting('request.jwt.claims', true)::jsonb->>'role') <> 'email_marketing_worker'
+  THEN
     RAISE EXCEPTION 'Wrapper role leaked into its caller';
   END IF;
 END;

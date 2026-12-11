@@ -9,6 +9,7 @@ RETURNS TABLE (
   sent_count integer,
   delivered_count integer,
   bounce_count integer,
+  permanent_bounce_count integer,
   complaint_count integer,
   unsubscribe_count integer
 )
@@ -20,6 +21,7 @@ BEGIN
   IF p_counter NOT IN (
     'delivered_count',
     'bounce_count',
+    'permanent_bounce_count',
     'complaint_count',
     'unsubscribe_count'
   ) THEN
@@ -34,8 +36,12 @@ BEGIN
       ELSE ec.delivered_count
     END,
     bounce_count = CASE
-      WHEN p_counter = 'bounce_count' THEN ec.bounce_count + 1
+      WHEN p_counter IN ('bounce_count', 'permanent_bounce_count') THEN ec.bounce_count + 1
       ELSE ec.bounce_count
+    END,
+    permanent_bounce_count = CASE
+      WHEN p_counter = 'permanent_bounce_count' THEN ec.permanent_bounce_count + 1
+      ELSE ec.permanent_bounce_count
     END,
     complaint_count = CASE
       WHEN p_counter = 'complaint_count' THEN ec.complaint_count + 1
@@ -52,6 +58,7 @@ BEGIN
     ec.sent_count,
     ec.delivered_count,
     ec.bounce_count,
+    ec.permanent_bounce_count,
     ec.complaint_count,
     ec.unsubscribe_count;
 END;

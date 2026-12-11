@@ -1,5 +1,4 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getAwsSesConfig } from '@/env';
 import {
   authenticateApiRequest,
   getUserAccess,
@@ -11,11 +10,13 @@ import {
   type EmailCampaignRow,
   type EmailTenantRow,
 } from '@/lib/aws-ses/campaign-dispatcher';
+import { getAwsSesConfig } from '@/lib/aws-ses/config';
 import { checkCsrfProtection } from '@/lib/csrf';
 import {
   generateSanta2026CountdownEmail,
   generateSanta2026FinalHoursEmail,
   generateSanta2026LaunchEmail,
+  generateSanta2026NewCustomerIntroEmail,
   generateSanta2026NewYear2027Email,
   generateSanta2026VipWarmupEmail,
   type SantaCampaignEmail,
@@ -32,6 +33,7 @@ const SANTA_PRESET_RENDERERS: Record<
   (input?: SantaCampaignInput) => SantaCampaignEmail
 > = {
   'santa-2026-vip-warmup': generateSanta2026VipWarmupEmail,
+  'santa-2026-new-customer-intro': generateSanta2026NewCustomerIntroEmail,
   'santa-2026-countdown': generateSanta2026CountdownEmail,
   'santa-2026-launch': generateSanta2026LaunchEmail,
   'santa-2026-final-hours': generateSanta2026FinalHoursEmail,
@@ -43,6 +45,7 @@ const PRESET_DEFAULT_SEGMENTS: Record<
   EmailCampaignRow['segment']
 > = {
   'santa-2026-vip-warmup': 'recent_buyers_2026',
+  'santa-2026-new-customer-intro': 'recent_buyers_2026',
   'santa-2026-countdown': 'all_active',
   'santa-2026-launch': 'all_active',
   'santa-2026-final-hours': 'santa_wishers',
@@ -52,7 +55,12 @@ const PRESET_DEFAULT_SEGMENTS: Record<
 const SANTA_PRESETS_SUMMARY = [
   {
     id: 'santa-2026-vip-warmup',
-    label: '1. VIP Warm-Up (Dec 10–12)',
+    label: '1A. Returning VIP Warm-Up (Dec 11–13)',
+    segment: 'recent_buyers_2026',
+  },
+  {
+    id: 'santa-2026-new-customer-intro',
+    label: '1B. New 2026 Customer Intro (Dec 11–13)',
     segment: 'recent_buyers_2026',
   },
   {
@@ -157,22 +165,42 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { data: merchant } = await auth.supabase
-    .from('merchants')
-    .select('business_name, brand_colors, slug, custom_domain, support_email')
-    .eq('id', access.merchantId)
-    .maybeSingle();
+  const [merchantRes, primaryDomainRes] = await Promise.all([
+    auth.supabase
+      .from('merchants')
+      .select('business_name, brand_colors, slug, support_email')
+      .eq('id', access.merchantId)
+      .maybeSingle(),
+    auth.supabase
+      .from('domains')
+      .select('domain')
+      .eq('merchant_id', access.merchantId)
+      .eq('is_primary', true)
+      .eq('status', 'active')
+      .maybeSingle(),
+  ]);
+
+  if (merchantRes.error) {
+    return NextResponse.json(
+      { error: 'Failed to load merchant branding' },
+      { status: 500 }
+    );
+  }
+
+  const merchant = merchantRes.data;
+  const primaryDomain = primaryDomainRes.error
+    ? undefined
+    : typeof primaryDomainRes.data?.domain === 'string' &&
+        primaryDomainRes.data.domain.trim()
+      ? primaryDomainRes.data.domain.trim()
+      : undefined;
 
   const brandName =
     typeof merchant?.business_name === 'string' && merchant.business_name.trim()
       ? merchant.business_name.trim()
       : 'Ogabassey';
-  const customDomain =
-    typeof merchant?.custom_domain === 'string' && merchant.custom_domain.trim()
-      ? merchant.custom_domain.trim()
-      : undefined;
-  const storeUrl = customDomain
-    ? `https://${customDomain}`
+  const storeUrl = primaryDomain
+    ? `https://${primaryDomain}`
     : `https://usebaci.com/${merchant?.slug ?? 'ogabassey'}`;
   const replyToEmail =
     typeof merchant?.support_email === 'string' && merchant.support_email.trim()
@@ -211,6 +239,7 @@ export async function POST(request: NextRequest) {
         brandName,
         storeUrl,
         replyToEmail,
+        useMergeFields: true,
         title: parsed.data.subject,
         previewText: parsed.data.previewText ?? parsed.data.subject,
         eyebrow: brandName,

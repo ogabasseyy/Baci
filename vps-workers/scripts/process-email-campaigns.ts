@@ -1,17 +1,30 @@
 import 'dotenv/config';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   getAwsSesConfig,
   getEmailCampaignWorkerBatchSize,
   getEmailCampaignWorkerMaxBatches,
   getEmailCampaignWorkerPaceMs,
-} from '@/env';
+} from '../../apps/web/src/lib/aws-ses/config';
 import {
   type CampaignQueueItemSummary,
   processEmailCampaignQueue,
-} from '@/lib/aws-ses/process-email-campaign-queue';
-import { createServiceClient } from '@/lib/supabase/service';
+} from '../../apps/web/src/lib/aws-ses/process-email-campaign-queue';
+
+function createWorkerSupabaseClient(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !serviceKey) {
+    throw new Error(
+      'NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required'
+    );
+  }
+  return createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -61,7 +74,7 @@ export async function runProcessEmailCampaignsCli({
     );
   }
 
-  const supabase = createServiceClient();
+  const supabase = createWorkerSupabaseClient();
   const results = await processEmailCampaignQueue(supabase, {
     campaignId,
     batchSize: getEmailCampaignWorkerBatchSize(),
@@ -81,7 +94,9 @@ export async function runProcessEmailCampaignsCli({
     )
   );
 
-  return results.some((item) => item.status === 'failed') ? 1 : 0;
+  return results.some((item) => item.status === 'failed' || item.failed > 0)
+    ? 1
+    : 0;
 }
 
 const currentFile = process.argv[1]

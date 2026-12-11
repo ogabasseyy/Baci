@@ -1,198 +1,22 @@
 import {
-  renderSantaEmailHtml,
-  renderSantaEmailText,
-  resolveBrandConfig,
-  resolveGreetingName,
-  type SantaBrandOptions,
-  type SantaLayoutParams,
-} from './santa-2026-layout';
-import type { SantaStickerCard } from './santa-2026-v2-blocks';
+  buildCampaignOutput,
+  SANTA_WORKSHOP_STICKERS,
+  type SantaCampaignEmail,
+  type SantaCampaignInput,
+  UPGRADE_TRUST_STICKERS,
+} from './santa-2026-campaign-presets';
+import { resolveBrandConfig, resolveGreetingName } from './santa-2026-layout';
+import {
+  generateSanta2026NewCustomerIntroEmail,
+  generateSanta2026VipWarmupEmail,
+} from './santa-2026-warmup-campaigns';
 
-export interface SantaCampaignInput extends SantaBrandOptions {
-  customerName?: string | null;
-}
-
-export interface SantaCampaignEmail {
-  id:
-    | 'santa-2026-vip-warmup'
-    | 'santa-2026-countdown'
-    | 'santa-2026-launch'
-    | 'santa-2026-final-hours'
-    | 'santa-2026-new-year-2027';
-  scheduleWindow: string;
-  targetSegment: string;
-  subject: string;
-  alternateSubject: string;
-  previewText: string;
-  html: string;
-  text: string;
-}
-
-const SANTA_WORKSHOP_STICKERS: SantaStickerCard[] = [
-  {
-    stampCode: 'STAMP 01',
-    title: 'Flagship Phones',
-    description: 'Verified iPhones & Samsung deals',
-    icon: 'phone',
-    bgColor: '#FFF1F2',
-    codeColor: '#D62027',
-  },
-  {
-    stampCode: 'STAMP 02',
-    title: 'Work Laptops',
-    description: 'MacBooks, Dell & iPads',
-    icon: 'laptop',
-    bgColor: '#ECFDF5',
-    codeColor: '#045736',
-  },
-  {
-    stampCode: 'STAMP 03',
-    title: 'AI Deal Maker',
-    description: 'Instant cart price locks',
-    icon: 'sparkle',
-    bgColor: '#FEF9C3',
-    codeColor: '#9A3412',
-  },
-  {
-    stampCode: 'STAMP 04',
-    title: '30% Cheer Plan',
-    description: 'Spread balance monthly',
-    icon: 'bnpl',
-    bgColor: '#E0F2FE',
-    codeColor: '#0369A1',
-  },
-];
-
-const POST_BLACK_FRIDAY_STICKERS: SantaStickerCard[] = [
-  {
-    stampCode: 'STAMP 01',
-    title: "Santa's SuperQuiz",
-    description: 'Free timed rounds (18+)',
-    icon: 'sparkle',
-    bgColor: '#FEF9C3',
-    codeColor: '#9A3412',
-  },
-  {
-    stampCode: 'STAMP 02',
-    title: 'Real Tech Prizes',
-    description: 'Top leaderboard winners',
-    icon: 'phone',
-    bgColor: '#FFF1F2',
-    codeColor: '#D62027',
-  },
-  {
-    stampCode: 'STAMP 03',
-    title: 'AI Deal Maker',
-    description: 'Name your wish Dec 22–31',
-    icon: 'laptop',
-    bgColor: '#ECFDF5',
-    codeColor: '#045736',
-  },
-  {
-    stampCode: 'STAMP 04',
-    title: '30% Cheer Plan',
-    description: 'Spread balance monthly',
-    icon: 'bnpl',
-    bgColor: '#E0F2FE',
-    codeColor: '#0369A1',
-  },
-];
-
-const UPGRADE_TRUST_STICKERS: SantaStickerCard[] = [
-  {
-    stampCode: 'STAMP 01',
-    title: 'Verified Warranty',
-    description: 'Optional Ogabassey Assurance',
-    icon: 'shield',
-    bgColor: '#EEF2FF',
-    codeColor: '#1E40AF',
-  },
-  {
-    stampCode: 'STAMP 02',
-    title: '30% Cheer Plan',
-    description: 'Spread January payments monthly',
-    icon: 'bnpl',
-    bgColor: '#ECFDF5',
-    codeColor: '#045736',
-  },
-];
-
-function buildCampaignOutput(
-  meta: Omit<SantaCampaignEmail, 'html' | 'text'>,
-  layout: SantaLayoutParams
-): SantaCampaignEmail {
-  return {
-    ...meta,
-    html: renderSantaEmailHtml(layout),
-    text: renderSantaEmailText(layout),
-  };
-}
-
-export function generateSanta2026VipWarmupEmail(
-  input: SantaCampaignInput = {}
-): SantaCampaignEmail {
-  const name = resolveGreetingName(input.customerName, input.useMergeFields);
-  const brand = resolveBrandConfig(input);
-  const quizUrl = `${brand.storeUrl.replace(/\/+$/, '')}/quiz`;
-  const previewText =
-    "We heard your feedback on the limited Black Friday deals — play Santa's SuperQuiz free, plus Santa's AI Workshop opens Dec 22.";
-
-  return buildCampaignOutput(
-    {
-      id: 'santa-2026-vip-warmup',
-      scheduleWindow: 'Dec 10–12, 2026',
-      targetSegment: '2026 buyers and recently active subscribers (warm-up)',
-      subject: `${name}, we heard you on Black Friday — so we packed something bigger`,
-      alternateSubject:
-        "Black Friday moved too fast — Santa's SuperQuiz + Workshop are next",
-      previewText,
-    },
-    {
-      ...input,
-      copyrightYear: input.copyrightYear ?? 2026,
-      headerBadge: 'DECEMBER DROP • 2026',
-      title: "Post-Black Friday — Santa's SuperQuiz & Workshop",
-      previewText,
-      eyebrow: '★ POST-BLACK FRIDAY DROP • DEC 2026',
-      eyebrowTone: 'rose',
-      headline: `Hi ${name}, Black Friday moved fast — so we built something bigger`,
-      subtitle:
-        "Black Friday deals came and went by very fast, and we heard your feedback on the limited deals — so we've put together something much bigger for December.",
-      bodyParagraphs: [
-        `First up: Santa's SuperQuiz on ${brand.brandName} web & app — live timed rounds to win real tech prizes. Free to enter, no purchase or loyalty points needed (18+).`,
-        "Then Dec 22–31, Santa's AI Workshop opens: tell Santa the phone or laptop you want, negotiate your price live, and pay cash or use our 30% Cheer Plan.",
-      ],
-      stampTicket: {
-        badgeLabel: 'YOUR DECEMBER LINEUP',
-        codeLabel: 'OG / DEC-2026',
-        rows: [
-          { label: 'Nice List Member', value: name },
-          {
-            label: "Santa's SuperQuiz",
-            value: 'Free entry • No purchase needed (18+)',
-            valueColor: '#045736',
-          },
-          {
-            label: "Santa's AI Workshop",
-            value: 'Dec 22 – Dec 31 • 30% Cheer Plan',
-            valueColor: '#D62027',
-          },
-        ],
-      },
-      stickerGridTitle: 'WHAT WE PACKED FOR DECEMBER',
-      stickerCards: POST_BLACK_FRIDAY_STICKERS,
-      highlights: [
-        "Santa's SuperQuiz: free timed rounds on web & app — no purchase needed (18+)",
-        "Santa's AI Workshop (Dec 22–31): negotiate deals on verified iPhones, Samsungs & MacBooks",
-        'Flexible 30% downpayment Christmas Cheer Plan on select gadgets',
-      ],
-      ctaLabel: "Check Out Santa's SuperQuiz",
-      ctaUrl: quizUrl,
-      secondaryNote:
-        'Free to enter (18+, no purchase needed). Sign in on ogabassey.com/quiz or the app before the next round opens.',
-    }
-  );
-}
+export {
+  generateSanta2026NewCustomerIntroEmail,
+  generateSanta2026VipWarmupEmail,
+  type SantaCampaignEmail,
+  type SantaCampaignInput,
+};
 
 export function generateSanta2026CountdownEmail(
   input: SantaCampaignInput = {}
@@ -438,6 +262,7 @@ export function generateSanta2026NewYear2027Email(
 
 export const SANTA_2026_CAMPAIGN_TEMPLATES = [
   generateSanta2026VipWarmupEmail,
+  generateSanta2026NewCustomerIntroEmail,
   generateSanta2026CountdownEmail,
   generateSanta2026LaunchEmail,
   generateSanta2026FinalHoursEmail,

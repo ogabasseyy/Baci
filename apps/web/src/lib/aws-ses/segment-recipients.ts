@@ -15,6 +15,7 @@ export interface CampaignRecipient {
 }
 
 const SAFE_EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const PAGE_SIZE = 1000;
 
 function addRecipient(
   map: Map<string, CampaignRecipient>,
@@ -30,6 +31,32 @@ function addRecipient(
   map.set(email, { email, ...(name ? { name } : {}) });
 }
 
+async function fetchAllPages<T>(
+  label: string,
+  fetchPage: (
+    from: number,
+    to: number
+  ) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+): Promise<T[]> {
+  const rows: T[] = [];
+  let offset = 0;
+
+  while (true) {
+    const { data, error } = await fetchPage(offset, offset + PAGE_SIZE - 1);
+    if (error) {
+      throw new Error(`Failed to ${label}: ${error.message}`);
+    }
+    const batch = data ?? [];
+    rows.push(...batch);
+    if (batch.length < PAGE_SIZE) {
+      break;
+    }
+    offset += PAGE_SIZE;
+  }
+
+  return rows;
+}
+
 export async function resolveSegmentRecipients(
   supabase: SupabaseClient,
   merchantId: string,
@@ -38,113 +65,137 @@ export async function resolveSegmentRecipients(
   const recipients = new Map<string, CampaignRecipient>();
 
   if (segment === 'all_active') {
-    const { data, error } = await supabase
-      .from('newsletter_subscribers')
-      .select('email')
-      .eq('merchant_id', merchantId)
-      .eq('status', 'subscribed')
-      .limit(5000);
-    if (error) {
-      throw new Error(`Failed to load subscribers: ${error.message}`);
-    }
-    for (const row of data ?? []) {
+    const rows = await fetchAllPages<{ email: string }>(
+      'load subscribers',
+      (from, to) =>
+        supabase
+          .from('newsletter_subscribers')
+          .select('email')
+          .eq('merchant_id', merchantId)
+          .eq('status', 'subscribed')
+          .order('email', { ascending: true })
+          .range(from, to)
+    );
+    for (const row of rows) {
       addRecipient(recipients, row.email);
     }
   } else if (segment === 'recent_buyers_2026') {
-    const { data, error } = await supabase
-      .from('orders')
-      .select('customer_email, customer_name')
-      .eq('merchant_id', merchantId)
-      .eq('payment_status', 'paid')
-      .gte('created_at', '2026-01-01T00:00:00Z')
-      .order('created_at', { ascending: false })
-      .limit(5000);
-    if (error) {
-      throw new Error(`Failed to load 2026 buyers: ${error.message}`);
-    }
-    for (const row of data ?? []) {
+    const rows = await fetchAllPages<{
+      customer_email: string | null;
+      customer_name: string | null;
+    }>('load 2026 buyers', (from, to) =>
+      supabase
+        .from('orders')
+        .select('customer_email, customer_name')
+        .eq('merchant_id', merchantId)
+        .eq('payment_status', 'paid')
+        .gte('created_at', '2026-01-01T00:00:00Z')
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: true })
+        .range(from, to)
+    );
+    for (const row of rows) {
       addRecipient(recipients, row.customer_email, row.customer_name);
     }
   } else {
-    let query = supabase
-      .from('santa_interactions')
-      .select('customer_email')
-      .eq('merchant_id', merchantId)
-      .not('customer_email', 'is', null);
+    const rows = await fetchAllPages<{ customer_email: string | null }>(
+      'load Santa recipients',
+      (from, to) => {
+        let query = supabase
+          .from('santa_interactions')
+          .select('customer_email')
+          .eq('merchant_id', merchantId)
+          .not('customer_email', 'is', null);
 
-    if (segment === 'santa_granted_unpurchased') {
-      query = query.eq('interaction_type', 'wish_granted').is('order_id', null);
-    } else if (segment === 'santa_denied_bnpl') {
-      query = query.eq('interaction_type', 'wish_denied');
-    }
+        if (segment === 'santa_granted_unpurchased') {
+          query = query
+            .eq('interaction_type', 'wish_granted')
+            .is('order_id', null);
+        } else if (segment === 'santa_denied_bnpl') {
+          query = query.eq('interaction_type', 'wish_denied');
+        }
 
-    const { data, error } = await query
-      .order('created_at', { ascending: false })
-      .limit(5000);
-    if (error) {
-      throw new Error(`Failed to load Santa recipients: ${error.message}`);
-    }
+        return query
+          .order('created_at', { ascending: false })
+          .order('id', { ascending: true })
+          .range(from, to);
+      }
+    );
+
+    const optedInRows = await fetchAllPages<{ email: string }>(
+      'verify Santa recipient opt-in',
+      (from, to) =>
+        supabase
+          .from('newsletter_subscribers')
+          .select('email')
+          .eq('merchant_id', merchantId)
+          .eq('status', 'subscribed')
+          .order('email', { ascending: true })
+          .range(from, to)
+    );
 
     const optedInSet = new Set<string>();
-    const pageSize = 1000;
-    let offset = 0;
-
-    while (true) {
-      const { data: optedInRows, error: optInError } = await supabase
-        .from('newsletter_subscribers')
-        .select('email')
-        .eq('merchant_id', merchantId)
-        .eq('status', 'subscribed')
-        .range(offset, offset + pageSize - 1);
-      if (optInError) {
-        throw new Error(
-          `Failed to verify Santa recipient opt-in: ${optInError.message}`
-        );
+    for (const row of optedInRows) {
+      if (typeof row.email === 'string') {
+        const normalized = row.email.trim().toLowerCase();
+        if (normalized) optedInSet.add(normalized);
       }
-
-      const batch = optedInRows ?? [];
-      for (const row of batch) {
-        if (typeof row.email === 'string') {
-          const normalized = row.email.trim().toLowerCase();
-          if (normalized) {
-            optedInSet.add(normalized);
-          }
-        }
-      }
-
-      if (batch.length < pageSize) {
-        break;
-      }
-      offset += pageSize;
     }
 
-    for (const row of data ?? []) {
+    const paidBuyerEmails = new Set<string>();
+    if (segment === 'santa_granted_unpurchased') {
+      const paidOrders = await fetchAllPages<{ customer_email: string | null }>(
+        'load paid buyer exclusions',
+        (from, to) =>
+          supabase
+            .from('orders')
+            .select('customer_email')
+            .eq('merchant_id', merchantId)
+            .eq('payment_status', 'paid')
+            .not('customer_email', 'is', null)
+            .order('id', { ascending: true })
+            .range(from, to)
+      );
+      for (const order of paidOrders) {
+        if (typeof order.customer_email === 'string') {
+          const normalized = order.customer_email.trim().toLowerCase();
+          if (normalized) paidBuyerEmails.add(normalized);
+        }
+      }
+    }
+
+    for (const row of rows) {
       const normalized =
         typeof row.customer_email === 'string'
           ? row.customer_email.trim().toLowerCase()
           : '';
-      if (normalized && optedInSet.has(normalized)) {
+      if (
+        normalized &&
+        optedInSet.has(normalized) &&
+        !paidBuyerEmails.has(normalized)
+      ) {
         addRecipient(recipients, normalized);
       }
     }
   }
 
-  const allEmails = Array.from(recipients.keys());
-  if (allEmails.length === 0) {
+  if (recipients.size === 0) {
     return [];
   }
 
-  const { data: suppressedRows, error: supError } = await supabase
-    .from('email_suppressions')
-    .select('email')
-    .or(`merchant_id.eq.${merchantId},merchant_id.is.null`);
-
-  if (supError) {
-    throw new Error(`Failed to load email suppressions: ${supError.message}`);
-  }
+  const suppressedRows = await fetchAllPages<{ email: string }>(
+    'load email suppressions',
+    (from, to) =>
+      supabase
+        .from('email_suppressions')
+        .select('email')
+        .or(`merchant_id.eq.${merchantId},merchant_id.is.null`)
+        .order('id', { ascending: true })
+        .range(from, to)
+  );
 
   const suppressedSet = new Set(
-    (suppressedRows ?? [])
+    suppressedRows
       .map((row) =>
         typeof row.email === 'string' ? row.email.trim().toLowerCase() : ''
       )

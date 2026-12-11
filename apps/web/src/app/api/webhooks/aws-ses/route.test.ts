@@ -2,31 +2,16 @@ import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const verifySnsMessageSignatureMock = vi.fn();
-const recordEmailSuppressionMock = vi.fn();
+const forwardVerifiedEmailWebhookMock = vi.fn();
 const getAwsSesConfigMock = vi.fn();
 
-const state = {
-  deliveryRow: {
-    id: 'del-1',
-    campaign_id: 'camp-1',
-    merchant_id: 'merchant-1',
-  } as Record<string, unknown> | null,
-  transitionedRow: { id: 'del-1' } as Record<string, unknown> | null,
-  rpcRow: {
-    tenant_id: 'tenant-1',
-    sent_count: 50,
-    delivered_count: 45,
-    bounce_count: 3,
-    complaint_count: 0,
-    unsubscribe_count: 0,
-  } as Record<string, unknown> | null,
-  deliveryUpdates: [] as unknown[],
-  rpcCalls: [] as Array<{ fn: string; params: Record<string, unknown> }>,
-  tenantUpdates: [] as unknown[],
-};
-
-vi.mock('@/env', () => ({
+vi.mock('@/lib/aws-ses/config', () => ({
   getAwsSesConfig: () => getAwsSesConfigMock(),
+}));
+
+vi.mock('@/lib/aws-ses/forward-email-webhook', () => ({
+  forwardVerifiedEmailWebhook: (...args: unknown[]) =>
+    forwardVerifiedEmailWebhookMock(...args),
 }));
 
 vi.mock('@/lib/aws-ses/sns-verifier', async () => {
@@ -39,64 +24,6 @@ vi.mock('@/lib/aws-ses/sns-verifier', async () => {
       verifySnsMessageSignatureMock(...args),
   };
 });
-
-vi.mock('@/lib/email-suppression', () => ({
-  recordEmailSuppression: (...args: unknown[]) =>
-    recordEmailSuppressionMock(...args),
-}));
-
-vi.mock('@/lib/supabase/service', () => ({
-  createServiceClient: () => ({
-    from: (table: string) => {
-      if (table === 'email_campaign_deliveries') {
-        return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({
-                data: state.deliveryRow,
-                error: null,
-              }),
-            }),
-          }),
-          update: (values: unknown) => {
-            state.deliveryUpdates.push(values);
-            const transitionChain = {
-              eq: () => transitionChain,
-              neq: () => transitionChain,
-              select: () => ({
-                maybeSingle: async () => ({
-                  data: state.transitionedRow,
-                  error: null,
-                }),
-              }),
-            };
-            return transitionChain;
-          },
-        };
-      }
-      if (table === 'email_tenants') {
-        return {
-          update: (values: unknown) => ({
-            eq: async () => {
-              state.tenantUpdates.push(values);
-              return { error: null };
-            },
-          }),
-        };
-      }
-      throw new Error(`Unexpected table ${table}`);
-    },
-    rpc: (fn: string, params: Record<string, unknown>) => {
-      state.rpcCalls.push({ fn, params });
-      return {
-        single: async () => ({
-          data: state.rpcRow,
-          error: null,
-        }),
-      };
-    },
-  }),
-}));
 
 import { POST } from './route';
 
@@ -119,24 +46,10 @@ describe('POST /api/webhooks/aws-ses', () => {
       configured: true,
     });
     verifySnsMessageSignatureMock.mockResolvedValue(true);
-    recordEmailSuppressionMock.mockResolvedValue({ recorded: true });
-    state.deliveryRow = {
-      id: 'del-1',
-      campaign_id: 'camp-1',
-      merchant_id: 'merchant-1',
-    };
-    state.transitionedRow = { id: 'del-1' };
-    state.rpcRow = {
-      tenant_id: 'tenant-1',
-      sent_count: 50,
-      delivered_count: 45,
-      bounce_count: 3,
-      complaint_count: 0,
-      unsubscribe_count: 0,
-    };
-    state.deliveryUpdates = [];
-    state.rpcCalls = [];
-    state.tenantUpdates = [];
+    forwardVerifiedEmailWebhookMock.mockResolvedValue({
+      forwarded: true,
+      status: 202,
+    });
   });
 
   it('fails closed with 503 when AWS_SES_SNS_TOPIC_ARN is unset', async () => {
@@ -182,7 +95,7 @@ describe('POST /api/webhooks/aws-ses', () => {
     expect(badSigRes.status).toBe(403);
   });
 
-  it('records permanent bounces, updates counters, and auto-pauses tenant above 5% bounce rate', async () => {
+  it('forwards verified SES bounce notifications to the worker relay', async () => {
     const res = await POST(
       makeSnsRequest({
         Type: 'Notification',
@@ -205,61 +118,26 @@ describe('POST /api/webhooks/aws-ses', () => {
     );
 
     expect(res.status).toBe(200);
-    expect(recordEmailSuppressionMock).toHaveBeenCalledWith({
-      email: 'bad@example.com',
-      merchantId: 'merchant-1',
-      reason: 'hard_bounce',
-      source: 'aws_ses_sns',
-    });
-    expect(state.deliveryUpdates[0]).toMatchObject({ status: 'bounced' });
-    expect(state.rpcCalls).toEqual([
-      {
-        fn: 'increment_email_campaign_counter',
-        params: { p_campaign_id: 'camp-1', p_counter: 'bounce_count' },
+    expect(forwardVerifiedEmailWebhookMock).toHaveBeenCalledWith({
+      type: 'ses_event',
+      event: {
+        eventType: 'Bounce',
+        messageId: 'ses-1',
+        recipients: ['bad@example.com'],
+        isPermanent: true,
       },
-    ]);
-    expect(state.tenantUpdates[0]).toMatchObject({
-      reputation_status: 'paused',
     });
   });
 
-  it('does not suppress unmatched SES bounces even when a forged merchant_id tag is present', async () => {
-    state.deliveryRow = null;
-    const warnSpy = vi
-      .spyOn(console, 'warn')
+  it('returns 503 so SNS retries when the webhook relay is unavailable', async () => {
+    const errorSpy = vi
+      .spyOn(console, 'error')
       .mockImplementation(() => undefined);
-
-    const res = await POST(
-      makeSnsRequest({
-        Type: 'Notification',
-        MessageId: 'sns-unmatched',
-        TopicArn: TOPIC_ARN,
-        Message: JSON.stringify({
-          eventType: 'Bounce',
-          mail: {
-            messageId: 'ses-test-only',
-            tags: { merchant_id: ['forged-merchant-id'] },
-          },
-          bounce: {
-            bounceType: 'Permanent',
-            bouncedRecipients: [{ emailAddress: 'bad@example.com' }],
-          },
-        }),
-        Timestamp: '2026-12-08T12:00:00Z',
-        SignatureVersion: '2',
-        Signature: 'valid',
-        SigningCertURL:
-          'https://sns.eu-west-1.amazonaws.com/SimpleNotificationService-1.pem',
-      })
-    );
-
-    expect(res.status).toBe(200);
-    expect(recordEmailSuppressionMock).not.toHaveBeenCalled();
-    warnSpy.mockRestore();
-  });
-
-  it('skips counter increments when an SNS bounce redelivery is already recorded', async () => {
-    state.transitionedRow = null;
+    forwardVerifiedEmailWebhookMock.mockResolvedValue({
+      forwarded: false,
+      reason: 'upstream_error',
+      status: 502,
+    });
 
     const res = await POST(
       makeSnsRequest({
@@ -267,12 +145,9 @@ describe('POST /api/webhooks/aws-ses', () => {
         MessageId: 'sns-retry',
         TopicArn: TOPIC_ARN,
         Message: JSON.stringify({
-          eventType: 'Bounce',
+          eventType: 'Delivery',
           mail: { messageId: 'ses-1' },
-          bounce: {
-            bounceType: 'Permanent',
-            bouncedRecipients: [{ emailAddress: 'bad@example.com' }],
-          },
+          delivery: { recipients: ['ok@example.com'] },
         }),
         Timestamp: '2026-12-08T12:00:00Z',
         SignatureVersion: '2',
@@ -282,8 +157,8 @@ describe('POST /api/webhooks/aws-ses', () => {
       })
     );
 
-    expect(res.status).toBe(200);
-    expect(state.rpcCalls).toHaveLength(0);
-    expect(state.tenantUpdates).toHaveLength(0);
+    expect(res.status).toBe(503);
+    expect(errorSpy).toHaveBeenCalled();
+    errorSpy.mockRestore();
   });
 });

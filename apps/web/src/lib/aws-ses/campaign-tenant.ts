@@ -1,0 +1,198 @@
+import 'server-only';
+
+import type { SupabaseClient } from '@supabase/supabase-js';
+import {
+  type AwsSesConfig,
+  getAwsSesConfig,
+  getRootDomain,
+  getZeptoMailFromDomain,
+} from '@/lib/aws-ses/config';
+import { createSesTenant, type SesFetchImplementation } from './client';
+import { renderEmailMergeFields } from './merge-fields';
+import type { EmailCampaignSegment } from './segment-recipients';
+import { createUnsubscribeToken } from './unsubscribe-token';
+
+export interface EmailTenantRow {
+  id: string;
+  merchant_id: string | null;
+  aws_tenant_name: string;
+  aws_configuration_set: string | null;
+  sending_domain: string | null;
+  from_email: string | null;
+  from_name: string | null;
+  reply_to_email: string | null;
+  verification_status: 'pending' | 'verified' | 'failed';
+  reputation_status: 'healthy' | 'warning' | 'paused';
+  reputation_pause_reason: string | null;
+  plan_contact_limit: number;
+  monthly_send_limit: number;
+  daily_warmup_limit: number;
+}
+
+export interface EmailCampaignRow {
+  id: string;
+  merchant_id: string;
+  tenant_id: string | null;
+  name: string;
+  template_key: string | null;
+  subject: string;
+  preview_text: string | null;
+  html_body: string;
+  text_body: string;
+  segment: EmailCampaignSegment;
+  status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'paused' | 'failed';
+  total_recipients: number;
+  sent_count: number;
+  delivered_count: number;
+  bounce_count: number;
+  complaint_count: number;
+  unsubscribe_count: number;
+  created_at: string;
+}
+
+export interface DispatchCampaignResult {
+  mode: 'test' | 'batch' | 'queued';
+  campaignId: string;
+  attempted: number;
+  sent: number;
+  failed: number;
+  remainingEligible: number;
+  status: EmailCampaignRow['status'];
+  quotaReached?: boolean;
+}
+
+export const EMAIL_TENANT_SELECT =
+  'id, merchant_id, aws_tenant_name, aws_configuration_set, sending_domain, from_email, from_name, reply_to_email, verification_status, reputation_status, reputation_pause_reason, plan_contact_limit, monthly_send_limit, daily_warmup_limit' as const;
+
+export const EMAIL_CAMPAIGN_SELECT =
+  'id, merchant_id, tenant_id, name, template_key, subject, preview_text, html_body, text_body, segment, status, total_recipients, sent_count, delivered_count, bounce_count, complaint_count, unsubscribe_count, created_at' as const;
+
+export async function ensureMerchantEmailTenant(
+  supabase: SupabaseClient,
+  merchantId: string,
+  sesConfig: AwsSesConfig = getAwsSesConfig(),
+  fetchImpl?: SesFetchImplementation
+): Promise<EmailTenantRow> {
+  const { data: existing, error: lookupError } = await supabase
+    .from('email_tenants')
+    .select(EMAIL_TENANT_SELECT)
+    .eq('merchant_id', merchantId)
+    .maybeSingle<EmailTenantRow>();
+
+  if (lookupError) {
+    throw new Error(`Failed to load email tenant: ${lookupError.message}`);
+  }
+  if (existing) {
+    return existing;
+  }
+
+  const [{ data: merchant }, { data: customDomain }] = await Promise.all([
+    supabase
+      .from('merchants')
+      .select('business_name, slug, email, support_email')
+      .eq('id', merchantId)
+      .maybeSingle(),
+    supabase
+      .from('merchant_email_domains')
+      .select('domain, status, enabled')
+      .eq('merchant_id', merchantId)
+      .maybeSingle(),
+  ]);
+
+  const fallbackDomain = getZeptoMailFromDomain();
+  const hasVerifiedCustomDomain =
+    customDomain?.status === 'verified' &&
+    customDomain.enabled === true &&
+    typeof customDomain.domain === 'string';
+  const sendingDomain = hasVerifiedCustomDomain
+    ? (customDomain.domain as string)
+    : fallbackDomain;
+  const rawSlug =
+    typeof merchant?.slug === 'string' && merchant.slug.trim()
+      ? merchant.slug
+          .trim()
+          .toLowerCase()
+          .replace(/[^a-z0-9-]/g, '-')
+      : merchantId.slice(0, 8);
+  const awsTenantName = `baci-${rawSlug}-${merchantId.slice(0, 6)}`;
+  const fromName =
+    typeof merchant?.business_name === 'string' && merchant.business_name.trim()
+      ? merchant.business_name.trim()
+      : 'Baci Store';
+  const replyToEmail =
+    (typeof merchant?.support_email === 'string' &&
+      merchant.support_email.trim()) ||
+    (typeof merchant?.email === 'string' && merchant.email.trim()) ||
+    undefined;
+
+  if (sesConfig.configured) {
+    await createSesTenant({
+      config: sesConfig,
+      tenantName: awsTenantName,
+      fetchImpl,
+    });
+  }
+
+  const { data: created, error: insertError } = await supabase
+    .from('email_tenants')
+    .insert({
+      merchant_id: merchantId,
+      aws_tenant_name: awsTenantName,
+      aws_configuration_set: sesConfig.configurationSet ?? null,
+      sending_domain: sendingDomain,
+      from_email: `newsletter@${sendingDomain}`,
+      from_name: fromName,
+      reply_to_email: replyToEmail ?? null,
+      verification_status: hasVerifiedCustomDomain ? 'verified' : 'pending',
+    })
+    .select(EMAIL_TENANT_SELECT)
+    .single<EmailTenantRow>();
+
+  if (insertError || !created) {
+    throw new Error(
+      `Failed to initialize email tenant: ${insertError?.message ?? 'unknown error'}`
+    );
+  }
+  return created;
+}
+
+export function buildUnsubscribeUrl(
+  config: AwsSesConfig,
+  params: { email: string; merchantId: string; campaignId: string }
+): string | undefined {
+  if (!config.unsubscribeSecret) return undefined;
+  const token = createUnsubscribeToken(params, config.unsubscribeSecret);
+  return `https://${getRootDomain()}/api/webhooks/email-unsubscribe?token=${encodeURIComponent(token)}`;
+}
+
+export function renderCampaignForRecipient(params: {
+  config: AwsSesConfig;
+  campaign: Pick<
+    EmailCampaignRow,
+    'id' | 'subject' | 'html_body' | 'text_body'
+  >;
+  merchantId: string;
+  storeName: string;
+  recipientEmail: string;
+  recipientName?: string | null;
+}) {
+  const listUnsubscribeUrl = buildUnsubscribeUrl(params.config, {
+    email: params.recipientEmail,
+    merchantId: params.merchantId,
+    campaignId: params.campaign.id,
+  });
+  const rendered = renderEmailMergeFields(
+    {
+      subject: params.campaign.subject,
+      html: params.campaign.html_body,
+      text: params.campaign.text_body,
+    },
+    {
+      recipientEmail: params.recipientEmail,
+      recipientName: params.recipientName ?? null,
+      storeName: params.storeName,
+      unsubscribeUrl: listUnsubscribeUrl,
+    }
+  );
+  return { rendered, listUnsubscribeUrl };
+}

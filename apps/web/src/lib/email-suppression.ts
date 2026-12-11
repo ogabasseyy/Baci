@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { createAdminClient } from '@/lib/supabase/admin';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type EmailSuppressionReason =
   | 'hard_bounce'
@@ -13,6 +13,7 @@ export interface RecordEmailSuppressionInput {
   merchantId?: string | null;
   reason: EmailSuppressionReason;
   source?: string;
+  supabase?: SupabaseClient | null;
 }
 
 const SAFE_SCOPE_ID_REGEX = /^[a-zA-Z0-9-]+$/;
@@ -21,31 +22,18 @@ function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
-function getSuppressionClient() {
-  try {
-    return createAdminClient();
-  } catch (error) {
-    console.error('Email suppression client unavailable:', error);
-    return null;
-  }
-}
-
 /**
  * Checks whether an email address is suppressed for a merchant (or globally).
- * Fails open (`false`) if the suppression store is unavailable so transient
- * DB issues do not block outbound mail.
+ * Fails open (`false`) if no suppression client is provided or if the store
+ * is unavailable so transient DB issues do not block outbound mail.
  */
 export async function isEmailSuppressed(
   email: string,
-  merchantId?: string | null
+  merchantId?: string | null,
+  supabase?: SupabaseClient | null
 ): Promise<boolean> {
   const normalizedEmail = normalizeEmail(email);
-  if (!normalizedEmail) {
-    return false;
-  }
-
-  const supabase = getSuppressionClient();
-  if (!supabase) {
+  if (!normalizedEmail || !supabase) {
     return false;
   }
 
@@ -82,14 +70,10 @@ export async function recordEmailSuppression({
   merchantId = null,
   reason,
   source = 'system',
+  supabase = null,
 }: RecordEmailSuppressionInput): Promise<{ recorded: boolean }> {
   const normalizedEmail = normalizeEmail(email);
-  if (!normalizedEmail) {
-    return { recorded: false };
-  }
-
-  const supabase = getSuppressionClient();
-  if (!supabase) {
+  if (!normalizedEmail || !supabase) {
     return { recorded: false };
   }
 

@@ -29,6 +29,14 @@ function getRequiredToken(): string {
   return token;
 }
 
+function getSafeAdminSuppressionClient() {
+  try {
+    return createAdminClient();
+  } catch {
+    return null;
+  }
+}
+
 // Email type to sender address mapping
 export type EmailType =
   | 'orders'
@@ -496,7 +504,11 @@ export async function sendEmail({
   const resolvedMerchantId = merchantId ?? auditContext?.merchantId;
   if (
     emailType === 'newsletter' &&
-    (await isEmailSuppressed(recipientEmail, resolvedMerchantId))
+    (await isEmailSuppressed(
+      recipientEmail,
+      resolvedMerchantId,
+      getSafeAdminSuppressionClient()
+    ))
   ) {
     await insertEmailAttempts([
       createAuditAttempt({
@@ -668,7 +680,11 @@ export async function sendEmailWithTemplate({
   const resolvedMerchantId = merchantId ?? auditContext?.merchantId;
   if (
     emailType === 'newsletter' &&
-    (await isEmailSuppressed(recipientEmail, resolvedMerchantId))
+    (await isEmailSuppressed(
+      recipientEmail,
+      resolvedMerchantId,
+      getSafeAdminSuppressionClient()
+    ))
   ) {
     await insertEmailAttempts([
       createAuditAttempt({

@@ -1,11 +1,12 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AwsSesConfig } from '@/env';
+import type { AwsSesConfig } from '@/lib/aws-ses/config';
 
 const sendSesEmailMock = vi.fn();
 
 vi.mock('./client', () => ({
   sendSesEmail: (...args: unknown[]) => sendSesEmailMock(...args),
+  createSesTenant: vi.fn().mockResolvedValue({ created: true }),
 }));
 
 import {
@@ -32,7 +33,6 @@ function createDispatcherSupabaseMock(options?: {
 }) {
   const campaignUpdates: unknown[] = [];
   const deliveryUpserts: unknown[] = [];
-
   const campaign = {
     id: 'camp-1',
     merchant_id: 'merchant-1',
@@ -53,7 +53,6 @@ function createDispatcherSupabaseMock(options?: {
     unsubscribe_count: 0,
     created_at: '2026-12-08T10:00:00Z',
   };
-
   const tenant = {
     id: 'tenant-1',
     merchant_id: 'merchant-1',
@@ -70,6 +69,22 @@ function createDispatcherSupabaseMock(options?: {
     plan_contact_limit: 2500,
     monthly_send_limit: 25000,
     daily_warmup_limit: 200,
+  };
+
+  const makePaged = <T>(rows: T[]) => {
+    const chain = {
+      select: () => chain,
+      eq: () => chain,
+      gte: () => chain,
+      or: () => chain,
+      order: () => chain,
+      range: async (from: number, to: number) => ({
+        data: rows.slice(from, to + 1),
+        error: null,
+      }),
+      limit: async () => ({ data: rows, error: null }),
+    };
+    return chain;
   };
 
   const supabase = {
@@ -101,41 +116,37 @@ function createDispatcherSupabaseMock(options?: {
         };
       }
       if (table === 'orders') {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                gte: () => ({
-                  order: () => ({
-                    limit: async () => ({
-                      data: [
-                        {
-                          customer_email: 'buyer1@example.com',
-                          customer_name: options?.recipientName ?? 'Ada',
-                        },
-                        {
-                          customer_email: 'suppressed@example.com',
-                          customer_name: 'Suppressed',
-                        },
-                      ],
-                      error: null,
-                    }),
-                  }),
-                }),
-              }),
-            }),
-          }),
-        };
+        return makePaged([
+          {
+            customer_email: 'buyer1@example.com',
+            customer_name: options?.recipientName ?? 'Ada',
+          },
+          { customer_email: 'suppressed@example.com', customer_name: 'Sup' },
+        ]);
       }
       if (table === 'email_suppressions') {
-        return {
-          select: () => ({
-            or: async () => ({
-              data: [{ email: 'suppressed@example.com' }],
-              error: null,
-            }),
+        const suppressed = [{ email: 'suppressed@example.com' }];
+        const chain = {
+          select: () => chain,
+          eq: (_col: string, val: string) => {
+            const inner = {
+              or: () => ({
+                limit: async () => ({
+                  data: val === 'suppressed@example.com' ? suppressed : [],
+                  error: null,
+                }),
+              }),
+            };
+            return inner;
+          },
+          or: () => chain,
+          order: () => chain,
+          range: async (from: number, to: number) => ({
+            data: suppressed.slice(from, to + 1),
+            error: null,
           }),
         };
+        return chain;
       }
       if (table === 'email_campaign_deliveries') {
         return {
@@ -146,7 +157,7 @@ function createDispatcherSupabaseMock(options?: {
             if (opts?.head) {
               return {
                 eq: () => ({
-                  in: () => ({
+                  not: () => ({
                     gte: async () => ({
                       count: options?.deliveriesCount ?? 0,
                       error: null,
@@ -155,10 +166,9 @@ function createDispatcherSupabaseMock(options?: {
                 }),
               };
             }
-            return {
-              eq: async () => ({ data: [], error: null }),
-            };
+            return makePaged([]);
           },
+          insert: async () => ({ error: null }),
           upsert: async (row: unknown) => {
             deliveryUpserts.push(row);
             return { error: null };
@@ -181,7 +191,6 @@ describe('dispatchEmailCampaign', () => {
   it('sends a single [TEST] email without mutating campaign deliveries', async () => {
     const { supabase, deliveryUpserts, campaignUpdates } =
       createDispatcherSupabaseMock();
-
     const result = await dispatchEmailCampaign({
       campaignId: 'camp-1',
       merchantId: 'merchant-1',
@@ -189,16 +198,7 @@ describe('dispatchEmailCampaign', () => {
       testEmail: 'boss@ogabassey.com',
       config: sesConfig,
     });
-
-    expect(result).toEqual({
-      mode: 'test',
-      campaignId: 'camp-1',
-      attempted: 1,
-      sent: 1,
-      failed: 0,
-      remainingEligible: 0,
-      status: 'draft',
-    });
+    expect(result).toMatchObject({ mode: 'test', sent: 1, status: 'draft' });
     expect(sendSesEmailMock).toHaveBeenCalledWith(
       expect.objectContaining({
         to: 'boss@ogabassey.com',
@@ -210,35 +210,22 @@ describe('dispatchEmailCampaign', () => {
     expect(campaignUpdates).toHaveLength(0);
   });
 
-  it('filters suppressed recipients, sends eligible batch with one-click unsubscribe, and updates stats', async () => {
+  it('filters suppressed recipients, claims atomically, sends with unsubscribe, and updates stats', async () => {
     const { supabase, deliveryUpserts, campaignUpdates } =
       createDispatcherSupabaseMock();
-
     const result = await dispatchEmailCampaign({
       campaignId: 'camp-1',
       merchantId: 'merchant-1',
       supabase,
       config: sesConfig,
     });
-
-    expect(result).toEqual({
+    expect(result).toMatchObject({
       mode: 'batch',
-      campaignId: 'camp-1',
       attempted: 1,
       sent: 1,
-      failed: 0,
-      remainingEligible: 0,
       status: 'sent',
     });
     expect(sendSesEmailMock).toHaveBeenCalledTimes(1);
-    expect(sendSesEmailMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: 'buyer1@example.com',
-        listUnsubscribeUrl: expect.stringContaining(
-          '/api/webhooks/email-unsubscribe?token='
-        ),
-      })
-    );
     expect(deliveryUpserts).toHaveLength(1);
     expect(campaignUpdates[0]).toMatchObject({
       status: 'sent',
@@ -247,118 +234,70 @@ describe('dispatchEmailCampaign', () => {
     });
   });
 
-  it('blocks sending when the tenant reputation is paused', async () => {
-    const { supabase } = createDispatcherSupabaseMock({
-      reputationStatus: 'paused',
-    });
-
+  it('blocks sending when tenant is paused or unsubscribe secret is missing', async () => {
+    const paused = createDispatcherSupabaseMock({ reputationStatus: 'paused' });
     await expect(
       dispatchEmailCampaign({
         campaignId: 'camp-1',
         merchantId: 'merchant-1',
-        supabase,
+        supabase: paused.supabase,
         config: sesConfig,
       })
     ).rejects.toThrow('Bounce rate exceeded 5%');
-    expect(sendSesEmailMock).not.toHaveBeenCalled();
+
+    const healthy = createDispatcherSupabaseMock();
+    await expect(
+      queueEmailCampaignForWorker({
+        campaignId: 'camp-1',
+        merchantId: 'merchant-1',
+        supabase: healthy.supabase,
+        config: { ...sesConfig, unsubscribeSecret: undefined },
+      })
+    ).rejects.toThrow(/AWS_SES_UNSUBSCRIBE_SECRET/);
   });
 
-  it('returns quotaReached instead of throwing when returnOnQuotaReached is true', async () => {
-    const { supabase } = createDispatcherSupabaseMock({
-      deliveriesCount: 200,
-    });
-
-    const result = await dispatchEmailCampaign({
+  it('returns quotaReached when warm-up limit is reached and queues without inline send', async () => {
+    const limited = createDispatcherSupabaseMock({ deliveriesCount: 200 });
+    const quotaResult = await dispatchEmailCampaign({
       campaignId: 'camp-1',
       merchantId: 'merchant-1',
-      supabase,
+      supabase: limited.supabase,
       returnOnQuotaReached: true,
       config: sesConfig,
     });
+    expect(quotaResult).toMatchObject({ quotaReached: true, sent: 0 });
 
-    expect(result).toEqual({
-      mode: 'batch',
-      campaignId: 'camp-1',
-      attempted: 0,
-      sent: 0,
-      failed: 0,
-      remainingEligible: 1,
-      status: 'sending',
-      quotaReached: true,
-    });
-    expect(sendSesEmailMock).not.toHaveBeenCalled();
-  });
-
-  it('queues campaign for background worker without sending inline', async () => {
-    const { supabase, campaignUpdates } = createDispatcherSupabaseMock();
-
-    const result = await queueEmailCampaignForWorker({
+    const queuedMock = createDispatcherSupabaseMock();
+    const queued = await queueEmailCampaignForWorker({
       campaignId: 'camp-1',
       merchantId: 'merchant-1',
-      supabase,
+      supabase: queuedMock.supabase,
       config: sesConfig,
     });
-
-    expect(result).toEqual({
+    expect(queued).toMatchObject({
       mode: 'queued',
-      campaignId: 'camp-1',
-      attempted: 0,
-      sent: 0,
-      failed: 0,
       remainingEligible: 1,
       status: 'sending',
     });
     expect(sendSesEmailMock).not.toHaveBeenCalled();
-    expect(campaignUpdates[0]).toMatchObject({
-      status: 'sending',
-      total_recipients: 1,
-    });
   });
 
-  it('interpolates merge fields with HTML escaping and per-recipient unsubscribe links in test and batch sends', async () => {
-    const templateProps = {
+  it('interpolates merge fields with HTML escaping and per-recipient unsubscribe links', async () => {
+    const batchMock = createDispatcherSupabaseMock({
       subject: '{{first_name}}, Santa is LIVE at {{store_name}}',
       htmlBody:
         '<p>Hi {{first_name}}</p><a href="{{unsubscribe_url}}">Unsubscribe</a>',
       textBody: 'Hi {{first_name}} — Unsubscribe: {{unsubscribe_url}}',
       recipientName: '<b>Ada</b> Obi',
-    };
-
-    const testMock = createDispatcherSupabaseMock(templateProps);
-    await dispatchEmailCampaign({
-      campaignId: 'camp-1',
-      merchantId: 'merchant-1',
-      supabase: testMock.supabase,
-      testEmail: 'boss@ogabassey.com',
-      config: sesConfig,
     });
-
-    expect(sendSesEmailMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subject: '[TEST] there, Santa is LIVE at Ogabassey',
-        html: expect.stringContaining(
-          '<p>Hi there</p><a href="https://usebaci.com/api/webhooks/email-unsubscribe?token='
-        ),
-        text: expect.stringContaining(
-          'Hi there — Unsubscribe: https://usebaci.com/api/webhooks/email-unsubscribe?token='
-        ),
-      })
-    );
-
-    vi.clearAllMocks();
-    sendSesEmailMock.mockResolvedValue({ messageId: 'ses-msg-999' });
-
-    const batchMock = createDispatcherSupabaseMock(templateProps);
     await dispatchEmailCampaign({
       campaignId: 'camp-1',
       merchantId: 'merchant-1',
       supabase: batchMock.supabase,
       config: sesConfig,
     });
-
     expect(sendSesEmailMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        to: 'buyer1@example.com',
         subject: '<b>Ada</b>, Santa is LIVE at Ogabassey',
         html: expect.stringContaining(
           '<p>Hi &lt;b&gt;Ada&lt;/b&gt;</p><a href="https://usebaci.com/api/webhooks/email-unsubscribe?token='

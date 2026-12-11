@@ -2,7 +2,7 @@
 
 import Script from 'next/script';
 import { useEffect, useRef } from 'react';
-import { getPublicTurnstileSiteKey } from '@/env';
+import { getPublicTurnstileSiteKey } from '@/lib/turnstile-config';
 
 type TurnstileWidgetId = string;
 

@@ -244,40 +244,6 @@ const serverSchema = z
     ZOHO_REFRESH_TOKEN: optionalTrimmedStringSchema,
     ZEPTOMAIL_MAILAGENT_KEY: optionalTrimmedStringSchema,
 
-    // AWS SES (Multi-tenant Marketing Email Engine)
-    AWS_SES_REGION: defaultedTrimmedStringSchema('eu-west-1'),
-    AWS_SES_ACCESS_KEY_ID: optionalTrimmedStringSchema,
-    AWS_SES_SECRET_ACCESS_KEY: optionalTrimmedStringSchema,
-    AWS_SES_CONFIGURATION_SET: optionalTrimmedStringSchema,
-    AWS_SES_SNS_TOPIC_ARN: optionalTrimmedStringSchema,
-    AWS_SES_UNSUBSCRIBE_SECRET: optionalTrimmedStringSchema,
-    EMAIL_CAMPAIGN_WORKER_TRIGGER_URL: httpsOrLocalhostUrl(
-      'EMAIL_CAMPAIGN_WORKER_TRIGGER_URL'
-    ).optional(),
-    EMAIL_CAMPAIGN_WORKER_TRIGGER_SECRET: optionalTrimmedStringSchema,
-    EMAIL_CAMPAIGN_WORKER_BATCH_SIZE: z.coerce
-      .number()
-      .int()
-      .positive()
-      .max(500)
-      .default(200),
-    EMAIL_CAMPAIGN_WORKER_PACE_MS: z.coerce
-      .number()
-      .int()
-      .min(0)
-      .max(5000)
-      .default(100),
-    EMAIL_CAMPAIGN_WORKER_MAX_BATCHES: z.coerce
-      .number()
-      .int()
-      .positive()
-      .max(100)
-      .default(10),
-
-    // Cloudflare Turnstile
-    TURNSTILE_SECRET_KEY: optionalTrimmedStringSchema,
-    TURNSTILE_HOSTNAMES: optionalTrimmedStringSchema,
-
     // Zoho Campaigns
     ZOHO_CAMPAIGNS_ENABLED: optionalTrimmedStringSchema,
     ZOHO_CAMPAIGNS_AUTO_SEND: optionalTrimmedStringSchema,
@@ -628,7 +594,6 @@ const clientSchema = z.object({
   NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY: z.string().optional(),
   KORAPAY_PUBLIC_KEY: z.string().optional(), // Ideally should be NEXT_PUBLIC_ but keeping legacy name for compatibility
   CREDIT_DIRECT_PUBLIC_KEY: z.string().optional(),
-  NEXT_PUBLIC_TURNSTILE_SITE_KEY: optionalTrimmedStringSchema,
 });
 
 // Helper to format validation errors
@@ -696,7 +661,6 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
       process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY,
     KORAPAY_PUBLIC_KEY: process.env.KORAPAY_PUBLIC_KEY,
     CREDIT_DIRECT_PUBLIC_KEY: process.env.CREDIT_DIRECT_PUBLIC_KEY,
-    NEXT_PUBLIC_TURNSTILE_SITE_KEY: process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
   };
 
   const serverEnv = isServer
@@ -770,24 +734,6 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
         ZOHO_REFRESH_TOKEN: process.env.ZOHO_REFRESH_TOKEN,
         ZEPTOMAIL_MAILAGENT_KEY: process.env.ZEPTOMAIL_MAILAGENT_KEY,
         ZEPTOMAIL_FROM_DOMAIN: process.env.ZEPTOMAIL_FROM_DOMAIN,
-        AWS_SES_REGION: process.env.AWS_SES_REGION,
-        AWS_SES_ACCESS_KEY_ID: process.env.AWS_SES_ACCESS_KEY_ID,
-        AWS_SES_SECRET_ACCESS_KEY: process.env.AWS_SES_SECRET_ACCESS_KEY,
-        AWS_SES_CONFIGURATION_SET: process.env.AWS_SES_CONFIGURATION_SET,
-        AWS_SES_SNS_TOPIC_ARN: process.env.AWS_SES_SNS_TOPIC_ARN,
-        AWS_SES_UNSUBSCRIBE_SECRET: process.env.AWS_SES_UNSUBSCRIBE_SECRET,
-        EMAIL_CAMPAIGN_WORKER_TRIGGER_URL:
-          process.env.EMAIL_CAMPAIGN_WORKER_TRIGGER_URL,
-        EMAIL_CAMPAIGN_WORKER_TRIGGER_SECRET:
-          process.env.EMAIL_CAMPAIGN_WORKER_TRIGGER_SECRET,
-        EMAIL_CAMPAIGN_WORKER_BATCH_SIZE:
-          process.env.EMAIL_CAMPAIGN_WORKER_BATCH_SIZE,
-        EMAIL_CAMPAIGN_WORKER_PACE_MS:
-          process.env.EMAIL_CAMPAIGN_WORKER_PACE_MS,
-        EMAIL_CAMPAIGN_WORKER_MAX_BATCHES:
-          process.env.EMAIL_CAMPAIGN_WORKER_MAX_BATCHES,
-        TURNSTILE_SECRET_KEY: process.env.TURNSTILE_SECRET_KEY,
-        TURNSTILE_HOSTNAMES: process.env.TURNSTILE_HOSTNAMES,
         ZOHO_CAMPAIGNS_ENABLED: process.env.ZOHO_CAMPAIGNS_ENABLED,
         ZOHO_CAMPAIGNS_AUTO_SEND: process.env.ZOHO_CAMPAIGNS_AUTO_SEND,
         ZOHO_CAMPAIGNS_CLIENT_ID: process.env.ZOHO_CAMPAIGNS_CLIENT_ID,
@@ -1860,160 +1806,6 @@ export const getLlmChatModel = () => {
   if (isBrowserRuntime())
     throw new Error('LLM_CHAT_MODEL cannot be accessed on the client');
   return validateSanitizedModel(env.LLM_CHAT_MODEL, 'LLM_CHAT_MODEL');
-};
-
-export interface AwsSesConfig {
-  region: string;
-  accessKeyId?: string;
-  secretAccessKey?: string;
-  configurationSet?: string;
-  snsTopicArn?: string;
-  unsubscribeSecret?: string;
-  configured: boolean;
-}
-
-export const getAwsSesConfig = (): AwsSesConfig => {
-  if (isBrowserRuntime()) {
-    throw new Error('AWS SES configuration cannot be accessed on the client');
-  }
-  const region =
-    getRuntimeEnvValue(process.env.AWS_SES_REGION, env?.AWS_SES_REGION) ??
-    'eu-west-1';
-  const accessKeyId = getRuntimeEnvValue(
-    process.env.AWS_SES_ACCESS_KEY_ID,
-    env?.AWS_SES_ACCESS_KEY_ID
-  );
-  const secretAccessKey = getRuntimeEnvValue(
-    process.env.AWS_SES_SECRET_ACCESS_KEY,
-    env?.AWS_SES_SECRET_ACCESS_KEY
-  );
-  const configurationSet = getRuntimeEnvValue(
-    process.env.AWS_SES_CONFIGURATION_SET,
-    env?.AWS_SES_CONFIGURATION_SET
-  );
-  const snsTopicArn = getRuntimeEnvValue(
-    process.env.AWS_SES_SNS_TOPIC_ARN,
-    env?.AWS_SES_SNS_TOPIC_ARN
-  );
-  const unsubscribeSecret = getRuntimeEnvValue(
-    process.env.AWS_SES_UNSUBSCRIBE_SECRET,
-    env?.AWS_SES_UNSUBSCRIBE_SECRET
-  );
-
-  return {
-    region,
-    accessKeyId,
-    secretAccessKey,
-    configurationSet,
-    snsTopicArn,
-    unsubscribeSecret,
-    configured: Boolean(accessKeyId && secretAccessKey),
-  };
-};
-
-export const getEmailCampaignWorkerTriggerUrl = (): string | undefined => {
-  if (isBrowserRuntime()) {
-    throw new Error(
-      'EMAIL_CAMPAIGN_WORKER_TRIGGER_URL cannot be accessed on the client'
-    );
-  }
-  return getRuntimeEnvValue(
-    process.env.EMAIL_CAMPAIGN_WORKER_TRIGGER_URL,
-    env?.EMAIL_CAMPAIGN_WORKER_TRIGGER_URL
-  );
-};
-
-export const getEmailCampaignWorkerTriggerSecret = (): string | undefined => {
-  if (isBrowserRuntime()) {
-    throw new Error(
-      'EMAIL_CAMPAIGN_WORKER_TRIGGER_SECRET cannot be accessed on the client'
-    );
-  }
-  return getRuntimeEnvValue(
-    process.env.EMAIL_CAMPAIGN_WORKER_TRIGGER_SECRET,
-    env?.EMAIL_CAMPAIGN_WORKER_TRIGGER_SECRET
-  );
-};
-
-export const getEmailCampaignWorkerBatchSize = (): number => {
-  if (isBrowserRuntime()) {
-    throw new Error(
-      'EMAIL_CAMPAIGN_WORKER_BATCH_SIZE cannot be accessed on the client'
-    );
-  }
-  const raw = Number(process.env.EMAIL_CAMPAIGN_WORKER_BATCH_SIZE);
-  if (Number.isInteger(raw) && raw > 0 && raw <= 500) {
-    return raw;
-  }
-  return env?.EMAIL_CAMPAIGN_WORKER_BATCH_SIZE ?? 200;
-};
-
-export const getEmailCampaignWorkerPaceMs = (): number => {
-  if (isBrowserRuntime()) {
-    throw new Error(
-      'EMAIL_CAMPAIGN_WORKER_PACE_MS cannot be accessed on the client'
-    );
-  }
-  const raw = process.env.EMAIL_CAMPAIGN_WORKER_PACE_MS;
-  if (raw !== undefined && raw.trim() !== '') {
-    const parsed = Number(raw);
-    if (Number.isInteger(parsed) && parsed >= 0 && parsed <= 5000) {
-      return parsed;
-    }
-  }
-  return env?.EMAIL_CAMPAIGN_WORKER_PACE_MS ?? 100;
-};
-
-export const getEmailCampaignWorkerMaxBatches = (): number => {
-  if (isBrowserRuntime()) {
-    throw new Error(
-      'EMAIL_CAMPAIGN_WORKER_MAX_BATCHES cannot be accessed on the client'
-    );
-  }
-  const raw = Number(process.env.EMAIL_CAMPAIGN_WORKER_MAX_BATCHES);
-  if (Number.isInteger(raw) && raw > 0 && raw <= 100) {
-    return raw;
-  }
-  return env?.EMAIL_CAMPAIGN_WORKER_MAX_BATCHES ?? 10;
-};
-
-export const getPublicTurnstileSiteKey = (): string | undefined =>
-  getRuntimeEnvValue(
-    process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY,
-    env?.NEXT_PUBLIC_TURNSTILE_SITE_KEY
-  );
-
-export interface TurnstileConfig {
-  siteKey?: string;
-  secretKey?: string;
-  allowedHostnames: string[];
-  configured: boolean;
-}
-
-export const getTurnstileConfig = (): TurnstileConfig => {
-  if (isBrowserRuntime()) {
-    throw new Error('TURNSTILE_SECRET_KEY cannot be accessed on the client');
-  }
-  const siteKey = getPublicTurnstileSiteKey();
-  const secretKey = getRuntimeEnvValue(
-    process.env.TURNSTILE_SECRET_KEY,
-    env?.TURNSTILE_SECRET_KEY
-  );
-  const rawHostnames = getRuntimeEnvValue(
-    process.env.TURNSTILE_HOSTNAMES,
-    env?.TURNSTILE_HOSTNAMES
-  );
-  const allowedHostnames = (rawHostnames ?? '')
-    .split(',')
-    .map((host) => host.trim().toLowerCase())
-    .filter(Boolean);
-
-  return {
-    siteKey,
-    secretKey,
-    allowedHostnames,
-    configured: Boolean(secretKey),
-  };
 };
 
 // Deprecated: No longer needed as we validate on import.

@@ -4,9 +4,9 @@ import { Mail } from 'lucide-react';
 import { useState } from 'react';
 import { TurnstileWidget } from '@/components/storefront/turnstile-widget';
 import { ThemedButton } from '@/components/themed';
-import { getPublicTurnstileSiteKey } from '@/env';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { fetchWithCsrf } from '@/lib/api-client';
+import { getPublicTurnstileSiteKey } from '@/lib/turnstile-config';
 
 export interface NewsletterProps {
   title?: string;

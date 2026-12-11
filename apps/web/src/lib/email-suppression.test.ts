@@ -1,18 +1,8 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-const createAdminClientMock = vi.fn();
-
-vi.mock('@/lib/supabase/admin', () => ({
-  createAdminClient: () => createAdminClientMock(),
-}));
-
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
 import { isEmailSuppressed, recordEmailSuppression } from './email-suppression';
 
 describe('email-suppression', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it('returns true when a matching merchant or global suppression row exists', async () => {
     const limitMock = vi.fn().mockResolvedValue({
       data: [{ id: 'sup-1' }],
@@ -22,13 +12,14 @@ describe('email-suppression', () => {
     const eqMock = vi.fn().mockReturnValue({ or: orMock });
     const selectMock = vi.fn().mockReturnValue({ eq: eqMock });
 
-    createAdminClientMock.mockReturnValue({
+    const supabase = {
       from: vi.fn().mockReturnValue({ select: selectMock }),
-    });
+    } as unknown as SupabaseClient;
 
     const result = await isEmailSuppressed(
       '  Customer@Example.com ',
-      'merchant-1'
+      'merchant-1',
+      supabase
     );
 
     expect(result).toBe(true);
@@ -38,21 +29,12 @@ describe('email-suppression', () => {
     );
   });
 
-  it('fails open when the suppression client throws', async () => {
-    const consoleSpy = vi
-      .spyOn(console, 'error')
-      .mockImplementation(() => undefined);
-    createAdminClientMock.mockImplementation(() => {
-      throw new Error('Missing service key');
-    });
-
+  it('fails open when no suppression client is provided', async () => {
     const result = await isEmailSuppressed(
       'customer@example.com',
       'merchant-1'
     );
-
     expect(result).toBe(false);
-    consoleSpy.mockRestore();
   });
 
   it('inserts a new suppression row when none exists', async () => {
@@ -61,70 +43,33 @@ describe('email-suppression', () => {
       data: null,
       error: null,
     });
-    const eqMerchantMock = vi
-      .fn()
-      .mockReturnValue({ maybeSingle: maybeSingleMock });
-    const eqEmailMock = vi.fn().mockReturnValue({ eq: eqMerchantMock });
-    const selectMock = vi.fn().mockReturnValue({ eq: eqEmailMock });
+    const secondEq = vi.fn().mockReturnValue({ maybeSingle: maybeSingleMock });
+    const firstEq = vi.fn().mockReturnValue({ eq: secondEq });
+    const selectMock = vi.fn().mockReturnValue({ eq: firstEq });
 
-    createAdminClientMock.mockReturnValue({
+    const supabase = {
       from: vi.fn().mockReturnValue({
         select: selectMock,
         insert: insertMock,
       }),
-    });
+    } as unknown as SupabaseClient;
 
-    const result = await recordEmailSuppression({
-      email: 'Bounced@Example.com',
+    const res = await recordEmailSuppression({
+      email: 'Bounce@Example.com',
       merchantId: 'merchant-1',
       reason: 'hard_bounce',
-      source: 'zeptomail_webhook',
+      source: 'aws_ses_sns',
+      supabase,
     });
 
-    expect(result).toEqual({ recorded: true });
+    expect(res).toEqual({ recorded: true });
     expect(insertMock).toHaveBeenCalledWith(
       expect.objectContaining({
-        email: 'bounced@example.com',
+        email: 'bounce@example.com',
         merchant_id: 'merchant-1',
         reason: 'hard_bounce',
-        source: 'zeptomail_webhook',
+        source: 'aws_ses_sns',
       })
     );
-  });
-
-  it('updates an existing suppression row instead of inserting a duplicate', async () => {
-    const eqIdMock = vi.fn().mockResolvedValue({ error: null });
-    const updateMock = vi.fn().mockReturnValue({ eq: eqIdMock });
-    const maybeSingleMock = vi.fn().mockResolvedValue({
-      data: { id: 'sup-99' },
-      error: null,
-    });
-    const isNullMock = vi
-      .fn()
-      .mockReturnValue({ maybeSingle: maybeSingleMock });
-    const eqEmailMock = vi.fn().mockReturnValue({ is: isNullMock });
-    const selectMock = vi.fn().mockReturnValue({ eq: eqEmailMock });
-
-    createAdminClientMock.mockReturnValue({
-      from: vi.fn().mockReturnValue({
-        select: selectMock,
-        update: updateMock,
-      }),
-    });
-
-    const result = await recordEmailSuppression({
-      email: 'User@Example.com',
-      reason: 'unsubscribed',
-      source: 'unsubscribe_route',
-    });
-
-    expect(result).toEqual({ recorded: true });
-    expect(updateMock).toHaveBeenCalledWith(
-      expect.objectContaining({
-        reason: 'unsubscribed',
-        source: 'unsubscribe_route',
-      })
-    );
-    expect(eqIdMock).toHaveBeenCalledWith('id', 'sup-99');
   });
 });

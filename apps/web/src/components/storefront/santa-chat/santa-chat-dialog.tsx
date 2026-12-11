@@ -3,8 +3,8 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import { TurnstileWidget } from '@/components/storefront/turnstile-widget';
-import { getPublicTurnstileSiteKey } from '@/env';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { getPublicTurnstileSiteKey } from '@/lib/turnstile-config';
 import { ChatInput } from './chat-input';
 import { ChatMessage } from './chat-message';
 import { SantaChatHeader } from './santa-chat-header';

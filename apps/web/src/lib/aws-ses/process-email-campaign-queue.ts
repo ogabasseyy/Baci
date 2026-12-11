@@ -1,7 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { type AwsSesConfig, getAwsSesConfig } from '@/env';
+import { type AwsSesConfig, getAwsSesConfig } from '@/lib/aws-ses/config';
 import {
   dispatchEmailCampaign,
   type EmailCampaignRow,
@@ -34,7 +34,7 @@ interface QueuedCampaignCandidate {
   id: string;
   merchant_id: string;
   status: 'scheduled' | 'sending';
-  scheduled_for: string | null;
+  scheduled_at: string | null;
 }
 
 export async function processEmailCampaignQueue(
@@ -53,7 +53,7 @@ export async function processEmailCampaignQueue(
 
   let query = supabase
     .from('email_campaigns')
-    .select('id, merchant_id, status, scheduled_for')
+    .select('id, merchant_id, status, scheduled_at')
     .in('status', ['scheduled', 'sending'])
     .order('created_at', { ascending: true });
 
@@ -70,8 +70,8 @@ export async function processEmailCampaignQueue(
   for (const row of (candidates ?? []) as QueuedCampaignCandidate[]) {
     if (
       row.status === 'scheduled' &&
-      row.scheduled_for &&
-      new Date(row.scheduled_for).getTime() > now.getTime()
+      row.scheduled_at &&
+      new Date(row.scheduled_at).getTime() > now.getTime()
     ) {
       results.push({
         campaignId: row.id,
@@ -122,15 +122,20 @@ export async function processEmailCampaignQueue(
       } catch (err) {
         const message = err instanceof Error ? err.message : String(err);
         if (message.toLowerCase().includes('paused')) {
-          pauseReason = message;
-          finalStatus = 'paused';
-          await supabase
+          const { error: pauseError } = await supabase
             .from('email_campaigns')
             .update({
               status: 'paused',
               updated_at: new Date().toISOString(),
             })
             .eq('id', row.id);
+          if (pauseError) {
+            throw new Error(
+              `Failed to mark campaign ${row.id} paused: ${pauseError.message}`
+            );
+          }
+          pauseReason = message;
+          finalStatus = 'paused';
           break;
         }
         throw err;

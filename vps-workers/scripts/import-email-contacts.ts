@@ -2,14 +2,26 @@ import 'dotenv/config';
 import { readFile } from 'node:fs/promises';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import type { SupabaseClient } from '@supabase/supabase-js';
+import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 import {
   cleanZohoContactCsvs,
   type ParsedActiveContact,
   type ParsedSuppressedContact,
   type ZohoContactCsvSummary,
-} from '@/lib/aws-ses/zoho-contact-csv';
-import { createServiceClient } from '@/lib/supabase/service';
+} from '../../apps/web/src/lib/aws-ses/zoho-contact-csv';
+
+function createWorkerSupabaseClient(): SupabaseClient {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
+  if (!url || !serviceKey) {
+    throw new Error(
+      'NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for --apply'
+    );
+  }
+  return createClient(url, serviceKey, {
+    auth: { autoRefreshToken: false, persistSession: false },
+  });
+}
 
 const DEFAULT_OGABASSEY_MERCHANT_ID = '3bc72679-c0f7-4db4-9054-6a4a4a95a498';
 const UUID_REGEX =
@@ -224,7 +236,7 @@ export async function runImportEmailContacts({
     };
   }
 
-  const db = supabase ?? createServiceClient();
+  const db = supabase ?? createWorkerSupabaseClient();
   const suppressionStats = await applySuppressions(
     db,
     options.merchantId,

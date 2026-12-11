@@ -3,7 +3,7 @@ import 'server-only';
 import {
   getEmailCampaignWorkerTriggerSecret,
   getEmailCampaignWorkerTriggerUrl,
-} from '@/env';
+} from '@/lib/aws-ses/config';
 
 const MAX_ERROR_BODY_PREVIEW_CHARS = 500;
 

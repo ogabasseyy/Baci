@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AwsSesConfig } from '@/env';
+import type { AwsSesConfig } from '@/lib/aws-ses/config';
 
 const dispatchEmailCampaignMock = vi.fn();
 
@@ -24,7 +24,7 @@ interface CandidateRow {
   id: string;
   merchant_id: string;
   status: 'scheduled' | 'sending';
-  scheduled_for: string | null;
+  scheduled_at: string | null;
 }
 
 function createQueueSupabaseMock(candidates: CandidateRow[]) {
@@ -69,7 +69,7 @@ describe('processEmailCampaignQueue', () => {
         id: 'camp-1',
         merchant_id: 'merchant-1',
         status: 'sending',
-        scheduled_for: null,
+        scheduled_at: null,
       },
     ]);
 
@@ -128,13 +128,13 @@ describe('processEmailCampaignQueue', () => {
         id: 'camp-future',
         merchant_id: 'merchant-1',
         status: 'scheduled',
-        scheduled_for: '2026-12-10T12:00:00Z',
+        scheduled_at: '2026-12-10T12:00:00Z',
       },
       {
         id: 'camp-active',
         merchant_id: 'merchant-2',
         status: 'sending',
-        scheduled_for: null,
+        scheduled_at: null,
       },
     ]);
 
@@ -183,7 +183,7 @@ describe('processEmailCampaignQueue', () => {
         id: 'camp-paused',
         merchant_id: 'merchant-1',
         status: 'sending',
-        scheduled_for: null,
+        scheduled_at: null,
       },
     ]);
 

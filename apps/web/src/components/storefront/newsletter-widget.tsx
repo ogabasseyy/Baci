@@ -5,62 +5,16 @@ import { useEffect, useState } from 'react';
 import { TurnstileWidget } from '@/components/storefront/turnstile-widget';
 import { ThemedButton } from '@/components/themed';
 import { Input } from '@/components/ui/input';
-import { getPublicTurnstileSiteKey } from '@/env';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
+import { getPublicTurnstileSiteKey } from '@/lib/turnstile-config';
 import { cn } from '@/lib/utils';
-
-const NEWSLETTER_DISMISSED_KEY = 'baci-newsletter-dismissed';
-const NEWSLETTER_SUBSCRIBED_KEY = 'baci-newsletter-subscribed';
-
-/**
- * Returns true when the widget should stay hidden: the visitor already
- * subscribed or dismissed it within the last 7 days.
- */
-function isNewsletterSuppressed(): boolean {
-  if (localStorage.getItem(NEWSLETTER_SUBSCRIBED_KEY)) {
-    return true;
-  }
-
-  const dismissed = localStorage.getItem(NEWSLETTER_DISMISSED_KEY);
-  if (dismissed) {
-    // Check if dismissal was more than 7 days ago
-    const dismissedDate = new Date(dismissed);
-    const daysSinceDismissed =
-      (Date.now() - dismissedDate.getTime()) / (1000 * 60 * 60 * 24);
-    if (daysSinceDismissed < 7) {
-      return true;
-    }
-  }
-
-  return false;
-}
-
-/**
- * Module-scope helper so the component body stays free of try/finally
- * (React Compiler cannot lower try statements with finalizers yet).
- */
-async function submitNewsletterSubscription(
-  email: string,
-  merchantId: string | undefined,
-  turnstileToken?: string
-): Promise<boolean> {
-  try {
-    const response = await fetch('/api/newsletter/subscribe', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email,
-        merchantId,
-        source: 'widget',
-        ...(turnstileToken ? { turnstileToken } : {}),
-      }),
-    });
-    return response.ok;
-  } catch {
-    return false;
-  }
-}
+import {
+  isNewsletterSuppressed,
+  NEWSLETTER_DISMISSED_KEY,
+  NEWSLETTER_SUBSCRIBED_KEY,
+  submitNewsletterSubscription,
+} from './newsletter-widget-helpers';
 
 interface NewsletterWidgetProps {
   /**

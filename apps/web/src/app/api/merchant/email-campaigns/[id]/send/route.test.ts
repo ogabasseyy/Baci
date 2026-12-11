@@ -10,7 +10,7 @@ const dispatchEmailCampaignMock = vi.fn();
 const queueEmailCampaignForWorkerMock = vi.fn();
 const triggerEmailCampaignWorkerMock = vi.fn();
 
-vi.mock('@/env', () => ({
+vi.mock('@/lib/aws-ses/config', () => ({
   getAwsSesConfig: () => getAwsSesConfigMock(),
 }));
 

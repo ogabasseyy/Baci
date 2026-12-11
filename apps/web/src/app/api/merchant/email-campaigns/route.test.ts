@@ -9,7 +9,7 @@ const getAwsSesConfigMock = vi.fn();
 
 const insertedPayloads: unknown[] = [];
 
-vi.mock('@/env', () => ({
+vi.mock('@/lib/aws-ses/config', () => ({
   getAwsSesConfig: () => getAwsSesConfigMock(),
 }));
 
@@ -80,7 +80,6 @@ function makeSupabaseMock() {
                 data: {
                   business_name: 'Ogabassey',
                   slug: 'ogabassey',
-                  custom_domain: 'ogabassey.com',
                   support_email: 'support@ogabassey.com',
                 },
                 error: null,
@@ -88,6 +87,17 @@ function makeSupabaseMock() {
             }),
           }),
         };
+      }
+      if (table === 'domains') {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          maybeSingle: async () => ({
+            data: { domain: 'ogabassey.com' },
+            error: null,
+          }),
+        };
+        return chain;
       }
       throw new Error(`Unexpected table ${table}`);
     },
@@ -120,7 +130,7 @@ describe('/api/merchant/email-campaigns', () => {
     expect(res.status).toBe(200);
     expect(json.sesConfigured).toBe(false);
     expect(json.campaigns).toHaveLength(1);
-    expect(json.santaPresets).toHaveLength(5);
+    expect(json.santaPresets).toHaveLength(6);
   });
 
   it('creates a staged Santa 2026 preset campaign draft', async () => {

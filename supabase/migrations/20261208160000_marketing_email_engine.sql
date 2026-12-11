@@ -81,6 +81,44 @@ CREATE POLICY "Service role full access to email tenants"
   USING (true)
   WITH CHECK (true);
 
+CREATE OR REPLACE FUNCTION public.enforce_email_tenants_protected_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN
+    IF TG_OP = 'INSERT' THEN
+      IF NEW.reputation_status IS DISTINCT FROM 'healthy'
+        OR NEW.reputation_pause_reason IS NOT NULL
+        OR NEW.plan_contact_limit IS DISTINCT FROM 2500
+        OR NEW.monthly_send_limit IS DISTINCT FROM 25000
+        OR NEW.daily_warmup_limit IS DISTINCT FROM 200
+      THEN
+        RAISE EXCEPTION 'Protected email tenant safeguard columns can only be set by service_role';
+      END IF;
+    ELSIF TG_OP = 'UPDATE' THEN
+      IF NEW.reputation_status IS DISTINCT FROM OLD.reputation_status
+        OR NEW.reputation_pause_reason IS DISTINCT FROM OLD.reputation_pause_reason
+        OR NEW.plan_contact_limit IS DISTINCT FROM OLD.plan_contact_limit
+        OR NEW.monthly_send_limit IS DISTINCT FROM OLD.monthly_send_limit
+        OR NEW.daily_warmup_limit IS DISTINCT FROM OLD.daily_warmup_limit
+      THEN
+        RAISE EXCEPTION 'Protected email tenant safeguard columns can only be modified by service_role';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_email_tenants_protected_columns
+  ON public.email_tenants;
+CREATE TRIGGER trg_email_tenants_protected_columns
+  BEFORE INSERT OR UPDATE ON public.email_tenants
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_email_tenants_protected_columns();
+
 CREATE TABLE IF NOT EXISTS public.email_campaigns (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   merchant_id uuid NOT NULL REFERENCES public.merchants(id) ON DELETE CASCADE,
@@ -110,10 +148,12 @@ CREATE TABLE IF NOT EXISTS public.email_campaigns (
   sent_count integer NOT NULL DEFAULT 0,
   delivered_count integer NOT NULL DEFAULT 0,
   bounce_count integer NOT NULL DEFAULT 0,
+  permanent_bounce_count integer NOT NULL DEFAULT 0,
   complaint_count integer NOT NULL DEFAULT 0,
   unsubscribe_count integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (merchant_id, id)
 );
 
 CREATE INDEX IF NOT EXISTS idx_email_campaigns_merchant_created_at
@@ -207,8 +247,12 @@ CREATE TABLE IF NOT EXISTS public.email_campaign_deliveries (
   ses_message_id text,
   error_message text,
   sent_at timestamptz,
+  delivered_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
-  updated_at timestamptz NOT NULL DEFAULT now()
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  FOREIGN KEY (merchant_id, campaign_id)
+    REFERENCES public.email_campaigns (merchant_id, id)
+    ON DELETE CASCADE
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS idx_email_campaign_deliveries_campaign_email
@@ -248,6 +292,12 @@ CREATE POLICY "Merchants can insert own campaign deliveries"
     merchant_id IN (
       SELECT id FROM public.merchants WHERE user_id = auth.uid()
     )
+    AND EXISTS (
+      SELECT 1
+      FROM public.email_campaigns ec
+      WHERE ec.id = campaign_id
+        AND ec.merchant_id = email_campaign_deliveries.merchant_id
+    )
   );
 
 DROP POLICY IF EXISTS "Merchants can update own campaign deliveries"
@@ -264,6 +314,12 @@ CREATE POLICY "Merchants can update own campaign deliveries"
   WITH CHECK (
     merchant_id IN (
       SELECT id FROM public.merchants WHERE user_id = auth.uid()
+    )
+    AND EXISTS (
+      SELECT 1
+      FROM public.email_campaigns ec
+      WHERE ec.id = campaign_id
+        AND ec.merchant_id = email_campaign_deliveries.merchant_id
     )
   );
 

@@ -1,6 +1,6 @@
 import 'server-only';
 
-import type { AwsSesConfig } from '@/env';
+import type { AwsSesConfig } from '@/lib/aws-ses/config';
 import { signAwsRequest } from './sigv4';
 
 export type SesFetchImplementation = (

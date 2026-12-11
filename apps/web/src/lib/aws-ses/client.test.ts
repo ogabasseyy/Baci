@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { AwsSesConfig } from '@/env';
+import type { AwsSesConfig } from '@/lib/aws-ses/config';
 import {
   AwsSesError,
   createSesTenant,

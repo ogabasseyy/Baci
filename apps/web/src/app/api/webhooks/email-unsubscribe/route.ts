@@ -1,9 +1,8 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getAwsSesConfig } from '@/env';
+import { getAwsSesConfig } from '@/lib/aws-ses/config';
+import { forwardVerifiedEmailWebhook } from '@/lib/aws-ses/forward-email-webhook';
 import { verifyUnsubscribeToken } from '@/lib/aws-ses/unsubscribe-token';
-import { recordEmailSuppression } from '@/lib/email-suppression';
 import { escapeHtmlAttribute, escapeHtmlText } from '@/lib/sanitize';
-import { createServiceClient } from '@/lib/supabase/service';
 
 function verifyRequestToken(request: NextRequest, fallbackToken = '') {
   const sesConfig = getAwsSesConfig();
@@ -47,50 +46,31 @@ async function processUnsubscribe(request: NextRequest) {
   }
 
   const { verified } = tokenCheck;
-
-  await recordEmailSuppression({
-    email: verified.email,
-    merchantId: verified.merchantId,
-    reason: 'unsubscribed',
-    source: 'one_click_unsubscribe',
+  const relay = await forwardVerifiedEmailWebhook({
+    type: 'unsubscribe',
+    payload: {
+      email: verified.email,
+      merchantId: verified.merchantId,
+      ...(verified.campaignId ? { campaignId: verified.campaignId } : {}),
+    },
   });
 
-  const supabase = createServiceClient();
-  const now = new Date().toISOString();
-
-  await supabase
-    .from('newsletter_subscribers')
-    .update({
-      status: 'unsubscribed',
-      unsubscribed_at: now,
-      updated_at: now,
-    })
-    .eq('email', verified.email)
-    .eq('merchant_id', verified.merchantId);
-
-  if (verified.campaignId) {
-    const { data: transitioned, error: deliveryError } = await supabase
-      .from('email_campaign_deliveries')
-      .update({ status: 'suppressed', updated_at: now })
-      .eq('campaign_id', verified.campaignId)
-      .eq('recipient_email', verified.email)
-      .in('status', ['sent', 'delivered'])
-      .select('id')
-      .maybeSingle<{ id: string }>();
-
-    if (deliveryError) {
-      console.error(
-        '[Email Unsubscribe] Failed to update campaign delivery status',
-        { campaignId: verified.campaignId, error: deliveryError.message }
-      );
-    } else if (transitioned) {
-      await supabase
-        .rpc('increment_email_campaign_counter', {
-          p_campaign_id: verified.campaignId,
-          p_counter: 'unsubscribe_count',
-        })
-        .single();
-    }
+  if (!relay.forwarded) {
+    console.error(
+      '[Email Unsubscribe] Failed to forward verified unsubscribe request',
+      {
+        merchantId: verified.merchantId,
+        reason: relay.reason,
+        status: relay.status,
+      }
+    );
+    return {
+      ok: false as const,
+      response: NextResponse.json(
+        { error: 'Unsubscribe service temporarily unavailable' },
+        { status: 503 }
+      ),
+    };
   }
 
   return { ok: true as const, verified };

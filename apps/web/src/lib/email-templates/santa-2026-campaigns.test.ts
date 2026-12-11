@@ -3,6 +3,7 @@ import {
   generateSanta2026CountdownEmail,
   generateSanta2026FinalHoursEmail,
   generateSanta2026LaunchEmail,
+  generateSanta2026NewCustomerIntroEmail,
   generateSanta2026NewYear2027Email,
   generateSanta2026VipWarmupEmail,
   SANTA_2026_CAMPAIGN_TEMPLATES,
@@ -46,16 +47,17 @@ function assertCleanCampaignQa(email: {
 }
 
 describe('Santa 2026 email campaigns', () => {
-  it('renders all 5 staged Santa 2026 campaigns with V2 stamp assets and Gmail/Yahoo hardening', () => {
+  it('renders all 6 staged Santa 2026 campaigns with V2 stamp assets and Gmail/Yahoo hardening', () => {
     const builders = [
       generateSanta2026VipWarmupEmail,
+      generateSanta2026NewCustomerIntroEmail,
       generateSanta2026CountdownEmail,
       generateSanta2026LaunchEmail,
       generateSanta2026FinalHoursEmail,
       generateSanta2026NewYear2027Email,
     ];
 
-    expect(SANTA_2026_CAMPAIGN_TEMPLATES).toHaveLength(5);
+    expect(SANTA_2026_CAMPAIGN_TEMPLATES).toHaveLength(6);
 
     for (const build of builders) {
       const result = build({ customerName: 'Ada' });
@@ -77,12 +79,25 @@ describe('Santa 2026 email campaigns', () => {
     expect(warmup.html).toContain("Santa's SuperQuiz");
     expect(warmup.html).toContain('Free to enter');
     expect(warmup.html).toContain('no purchase');
-    expect(warmup.html).toContain('href="https://ogabassey.com/quiz"');
+    expect(warmup.html).toContain('href="https://ogabassey.com/santa-savings"');
+    expect(warmup.html).toContain('https://ogabassey.com/quiz');
     expect(warmup.html).not.toContain('//quiz');
-    expect(warmup.html).toContain('Real Tech Prizes');
+    expect(warmup.html).toContain('Savings Challenge');
     expect(warmup.html).toContain('AI Deal Maker');
     expect(warmup.html).toContain('30% Cheer Plan');
     expect(warmup.html).toContain('dm-glyph-bnpl');
+
+    const newCustomer = generateSanta2026NewCustomerIntroEmail({
+      customerName: 'Ada',
+      storeUrl: 'https://ogabassey.com',
+    });
+    expect(newCustomer.html).toContain('1.3M+');
+    expect(newCustomer.html).toContain('Ama Udofa');
+    expect(newCustomer.html).toContain('Maraji');
+    expect(newCustomer.html).toContain('100% yours');
+    expect(newCustomer.html).toContain(
+      'href="https://ogabassey.com/santa-savings"'
+    );
 
     const newYear = generateSanta2026NewYear2027Email({ customerName: 'Ada' });
     expect(newYear.subject).toContain('2027');

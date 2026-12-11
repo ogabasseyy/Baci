@@ -1,5 +1,4 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { getAwsSesConfig } from '@/env';
 import {
   authenticateApiRequest,
   getUserAccess,
@@ -9,6 +8,7 @@ import {
   dispatchEmailCampaign,
   queueEmailCampaignForWorker,
 } from '@/lib/aws-ses/campaign-dispatcher';
+import { getAwsSesConfig } from '@/lib/aws-ses/config';
 import { triggerEmailCampaignWorker } from '@/lib/aws-ses/trigger-email-campaign-worker';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { logger } from '@/lib/logger';
@@ -51,8 +51,25 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
   }
 
-  const body = await request.json().catch(() => null);
-  const parsedBody = sendEmailCampaignSchema.safeParse(body ?? {});
+  const rawBody = await request.text();
+  let body: unknown = {};
+  if (rawBody.trim().length > 0) {
+    try {
+      body = JSON.parse(rawBody);
+    } catch {
+      return NextResponse.json(
+        { error: 'Malformed JSON body' },
+        { status: 400 }
+      );
+    }
+    if (body === null || typeof body !== 'object' || Array.isArray(body)) {
+      return NextResponse.json(
+        { error: 'Request body must be a JSON object' },
+        { status: 400 }
+      );
+    }
+  }
+  const parsedBody = sendEmailCampaignSchema.safeParse(body);
   if (!parsedBody.success) {
     return NextResponse.json(
       { error: 'Invalid input', details: parsedBody.error.flatten() },
@@ -103,7 +120,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
       if (!triggerResult.triggered) {
         logger.warn({
           message:
-            'Email campaign queued; worker trigger not configured, cron sweep will process',
+            'Email campaign queued; worker trigger not configured — run the VPS email campaign worker to process queued campaigns',
           campaignId: parsedParams.data.id,
           merchantId: access.merchantId,
           reason: triggerResult.reason,
@@ -112,7 +129,7 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
     } catch (triggerError) {
       logger.warn({
         message:
-          'Email campaign queued; worker trigger failed, cron sweep will process',
+          'Email campaign queued; worker trigger failed — run the VPS email campaign worker to process queued campaigns',
         campaignId: parsedParams.data.id,
         merchantId: access.merchantId,
         error: triggerError,

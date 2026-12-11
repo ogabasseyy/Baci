@@ -10,6 +10,7 @@ export const emailCampaignSegmentSchema = z.enum([
 
 export const santaPresetIdSchema = z.enum([
   'santa-2026-vip-warmup',
+  'santa-2026-new-customer-intro',
   'santa-2026-countdown',
   'santa-2026-launch',
   'santa-2026-final-hours',

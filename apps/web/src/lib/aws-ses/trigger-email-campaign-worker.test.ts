@@ -7,13 +7,19 @@ describe('triggerEmailCampaignWorker', () => {
   });
 
   it('returns not_configured when URL or secret is missing', async () => {
+    vi.stubEnv('EMAIL_CAMPAIGN_WORKER_TRIGGER_URL', '');
+    vi.stubEnv('EMAIL_CAMPAIGN_WORKER_TRIGGER_SECRET', '');
+    const fetchSpy = vi.fn();
+
     const result = await triggerEmailCampaignWorker({
       campaignId: 'camp-1',
       merchantId: 'merchant-1',
       source: 'api',
+      fetchFn: fetchSpy,
     });
 
     expect(result).toEqual({ triggered: false, reason: 'not_configured' });
+    expect(fetchSpy).not.toHaveBeenCalled();
   });
 
   it('posts a signed trigger payload and expects 202 Accepted', async () => {

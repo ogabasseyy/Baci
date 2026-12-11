@@ -1,9 +1,9 @@
 import type { ExpoPushMessage } from 'expo-server-sdk';
-import { getExpoAccessToken } from '@/env';
 import { sendPushNotificationChunks } from '@/lib/expo-push-chunk-delivery';
 import { createLazyExpoGetter } from '@/lib/expo-push-lazy-client';
+import { getQuizExpoAccessToken } from './quiz-runtime-env';
 
-const getExpo = createLazyExpoGetter(getExpoAccessToken);
+const getExpo = createLazyExpoGetter(() => getQuizExpoAccessToken());
 const sendPushNotifications = (messages: ExpoPushMessage[]) =>
   sendPushNotificationChunks(getExpo(), messages);
 

@@ -164,6 +164,12 @@ BEGIN
   IF NOT (
     COALESCE((SELECT auth.role()) = 'service_role', false)
     OR current_user = 'email_marketing_worker'
+    -- The event RPC runs as its database owner after checking merchant scope.
+    OR (
+      current_user IN ('postgres', 'supabase_admin')
+      AND (SELECT auth.jwt()->>'role') = 'email_marketing_worker'
+      AND lower((SELECT auth.jwt()->>'merchant_id')) = NEW.merchant_id::text
+    )
   ) THEN
     IF TG_OP = 'INSERT' THEN
       IF NEW.reputation_status IS DISTINCT FROM 'healthy'
@@ -207,6 +213,12 @@ BEGIN
   IF NOT (
     COALESCE((SELECT auth.role()) = 'service_role', false)
     OR current_user = 'email_marketing_worker'
+    -- The event RPC runs as its database owner after checking merchant scope.
+    OR (
+      current_user IN ('postgres', 'supabase_admin')
+      AND (SELECT auth.jwt()->>'role') = 'email_marketing_worker'
+      AND lower((SELECT auth.jwt()->>'merchant_id')) = NEW.merchant_id::text
+    )
   ) THEN
     IF TG_OP = 'INSERT' THEN
       IF NEW.sent_count IS DISTINCT FROM 0
@@ -241,14 +253,13 @@ END;
 $$;
 
 -- Reuse the existing atomic transitions without granting their unrestricted
--- service-role entrypoints. The role setting is restored when a wrapper exits.
+-- service-role entrypoints or overriding the verified JWT role.
 CREATE FUNCTION public.email_worker_claim_delivery(
   p_campaign_id uuid, p_merchant_id uuid, p_recipient_email text, p_recipient_name text DEFAULT NULL
 )
 RETURNS TABLE (outcome text, claimed boolean, claim_token uuid)
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
-SET "request.jwt.claim.role" TO 'service_role'
 AS $$
 DECLARE
   v_outcome text;
@@ -304,7 +315,6 @@ RETURNS TABLE (
 )
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
-SET "request.jwt.claim.role" TO 'service_role'
 AS $$
 DECLARE
   worker_merchant uuid := public.email_worker_merchant();

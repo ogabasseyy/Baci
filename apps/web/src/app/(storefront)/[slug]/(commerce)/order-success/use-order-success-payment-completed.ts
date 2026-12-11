@@ -12,14 +12,21 @@ const PROOF_REFRESH_INTERVAL_MS = 5000;
 const PROOF_REFRESH_MAX_ATTEMPTS = 12;
 const PROOF_REFRESH_LOOKUP_TIMEOUT_MS = 10000;
 
+// Persisted manual sales channels and legacy merchant-entered source aliases.
 const NON_STOREFRONT_ORDER_SOURCES = new Set([
   'admin',
+  'facebook',
   'instagram',
+  'jiji',
+  'jumia',
+  'konga',
   'manual',
   'phone',
   'physical',
   'pos',
   'staff',
+  'staff_entry',
+  'tiktok',
   'whatsapp',
 ]);
 

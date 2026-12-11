@@ -230,6 +230,16 @@ describe('useOrderSuccessPaymentCompleted (synthetic payment validation)', () =>
       }),
       null,
     ],
+    ...['facebook', 'tiktok', 'jumia', 'jiji', 'konga', 'staff_entry'].map(
+      (source): [string, StorefrontOrderData, null] => [
+        `a manually recorded ${source} order`,
+        makeOrder({
+          id: `order-manual-${source}`,
+          source: `  ${source.toUpperCase()}  `,
+        }),
+        null,
+      ]
+    ),
     [
       'imported external order',
       makeOrder({

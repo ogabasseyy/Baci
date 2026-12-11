@@ -1,5 +1,7 @@
 import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { hasUnrecognizedHandset } from './has-unrecognized-handset';
+import { isPhoneOptionOnlyText } from './is-phone-option-only-text';
+import { omitPhoneOptions } from './omit-phone-options';
 import { parseRequestedPhoneOptions } from './parse-requested-phone-options';
 
 const PHONE_REFERENT =
@@ -16,21 +18,26 @@ export function isUnrelatedPhoneDetailQuestion(text: string) {
   if (hasUnrecognizedHandset(text)) return true;
   const lookup = getPhoneLookupSubject(text);
   const subject = lookup?.value;
-  const qualifiedReference = subject
-    ? parseRequestedPhoneOptions(text)
-    : undefined;
-  // Relaxing an option does not itself identify a phone. Keep the explicit
-  // reference required for clear-only lookup subjects.
-  const clearsReferencedOption =
-    subject &&
-    /^(?:this|that)\s+(?:in|with)\b/i.test(subject) &&
-    parseRequestedPhoneOptions(subject).cleared?.length;
+  // Explicit pronoun lookups preserve the previous behavior. A new lookup
+  // can apply options to the active phone only when its subject consists
+  // entirely of recognized configuration terms.
+  const qualifiedReference =
+    subject && /^(?:this|that)\s+(?:in|with)\b/i.test(subject)
+      ? parseRequestedPhoneOptions(subject)
+      : undefined;
+  const configurationOptions =
+    subject && isPhoneOptionOnlyText(omitPhoneOptions(subject))
+      ? parseRequestedPhoneOptions(text)
+      : undefined;
   return Boolean(
     subject &&
       !qualifiedReference?.storage.length &&
       !qualifiedReference?.colors.length &&
       !qualifiedReference?.conditions.length &&
-      !clearsReferencedOption &&
+      !qualifiedReference?.cleared?.length &&
+      !configurationOptions?.storage.length &&
+      !configurationOptions?.colors.length &&
+      !configurationOptions?.conditions.length &&
       !PHONE_REFERENT.test(subject) &&
       !BARE_CONFIGURATION.test(subject) &&
       !(lookup?.kind === 'postfix' && PRICE_REFINEMENT.test(subject)) &&

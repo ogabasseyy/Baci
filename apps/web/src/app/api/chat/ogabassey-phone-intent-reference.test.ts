@@ -71,11 +71,14 @@ it.each([
   });
 });
 
-it('does not carry the active phone into a different product lookup with an unrestricted condition', () => {
+it.each([
+  'Do you have a PS5 in any condition?',
+  'Do you have a PS5? I want it in white.',
+])('does not carry the active phone into a different product lookup: %s', (question) => {
   expect(
     resolvePhoneIntent([
       user('How much is an iPhone 11 in blue with 64GB?'),
-      user('Do you have a PS5 in any condition?'),
+      user(question),
     ])
   ).toBeNull();
 });

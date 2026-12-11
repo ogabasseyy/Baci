@@ -159,7 +159,7 @@ it('resumes a verified Chatwoot comparison after asking which phone the shopper 
     {
       role: 'assistant' as const,
       content: 'iPhone 15 and Galaxy S22 Ultra',
-      productCard: true,
+      productCard: true as const,
       shoppingState,
     },
   ];

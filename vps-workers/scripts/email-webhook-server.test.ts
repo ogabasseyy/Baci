@@ -122,4 +122,33 @@ describe('email-webhook-server', () => {
     });
     expect(errRes.status).toBe(500);
   });
+
+  it('returns retryable 503 when an SES event arrives before delivery persistence', async () => {
+    const handleSesEvent = vi.fn(async () => ({ matchedDelivery: false }));
+    const url = await startTestServer({ handleSesEvent });
+
+    const res = await fetch(url, {
+      method: 'POST',
+      headers: {
+        authorization: 'Bearer worker-secret-token',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        type: 'ses_event',
+        event: {
+          eventType: 'Bounce',
+          messageId: 'ses-pending',
+          recipients: ['early@example.com'],
+          isPermanent: true,
+        },
+      }),
+    });
+
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({
+      ok: false,
+      matchedDelivery: false,
+      retryable: true,
+    });
+  });
 });

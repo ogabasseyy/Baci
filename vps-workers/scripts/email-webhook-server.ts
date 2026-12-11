@@ -154,6 +154,15 @@ export function createEmailWebhookServer(
     try {
       if (parsed.type === 'ses_event') {
         const result = await handleSesEvent(deps.supabase, parsed.event);
+        if (!result.matchedDelivery) {
+          sendJson(res, 503, {
+            ok: false,
+            matchedDelivery: false,
+            retryable: true,
+            error: 'Delivery context not yet available; retry later',
+          });
+          return;
+        }
         sendJson(res, 200, { ok: true, ...result });
         return;
       }

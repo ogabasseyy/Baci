@@ -82,7 +82,10 @@ describe('MarketingPage', () => {
     expect(
       screen.getByRole('link', { name: /open social platforms/i })
     ).toHaveAttribute('href', '/dashboard/integrations');
-    expect(screen.getAllByRole('link', { name: /open/i })).toHaveLength(2);
+    expect(
+      screen.getByRole('link', { name: /open email campaigns/i })
+    ).toHaveAttribute('href', '/dashboard/marketing/email');
+    expect(screen.getAllByRole('link', { name: /open/i })).toHaveLength(3);
   });
 
   it('redirects to login when no merchant is available', async () => {

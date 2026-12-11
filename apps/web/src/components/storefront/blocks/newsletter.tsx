@@ -2,9 +2,11 @@
 
 import { Mail } from 'lucide-react';
 import { useState } from 'react';
+import { TurnstileWidget } from '@/components/storefront/turnstile-widget';
 import { ThemedButton } from '@/components/themed';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { fetchWithCsrf } from '@/lib/api-client';
+import { getPublicTurnstileSiteKey } from '@/lib/turnstile-config';
 
 export interface NewsletterProps {
   title?: string;
@@ -20,6 +22,7 @@ interface NewsletterSubscriptionPayload {
   email: string;
   merchantId: string | undefined;
   source: NonNullable<NewsletterProps['source']>;
+  turnstileToken?: string;
 }
 
 // Module-scope helper: throw-inside-try/catch in the component body blocks
@@ -53,6 +56,9 @@ export function Newsletter({
     'idle'
   );
   const [error, setError] = useState<string | null>(null);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
+  const hasTurnstile = Boolean(getPublicTurnstileSiteKey());
   const merchantContext = useMerchantSafe();
   const merchant = merchantContext?.merchant;
 
@@ -65,7 +71,9 @@ export function Newsletter({
       email,
       merchantId: merchant?.id,
       source,
+      ...(turnstileToken ? { turnstileToken } : {}),
     });
+    setTurnstileResetNonce((n) => n + 1);
 
     if (subscribed) {
       setEmail('');
@@ -110,10 +118,21 @@ export function Newsletter({
             disabled={isSubmitting}
             className="flex-1 px-4 py-3 rounded-lg border border-gray-300 focus:outline-hidden focus:ring-2 focus:ring-primary focus:border-transparent"
           />
-          <ThemedButton type="submit" size="lg" disabled={isSubmitting}>
+          <ThemedButton
+            type="submit"
+            size="lg"
+            disabled={isSubmitting || (hasTurnstile && !turnstileToken)}
+          >
             {isSubmitting ? 'Subscribing…' : buttonText}
           </ThemedButton>
         </form>
+        <div className="mt-3 flex justify-center">
+          <TurnstileWidget
+            action="newsletter_subscribe"
+            onTokenChange={setTurnstileToken}
+            resetNonce={turnstileResetNonce}
+          />
+        </div>
         {status === 'success' ? (
           <p className="mt-4 text-sm" role="status">
             You are subscribed. Check your email for updates.

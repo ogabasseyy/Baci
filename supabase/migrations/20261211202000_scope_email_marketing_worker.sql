@@ -33,6 +33,16 @@ GRANT SELECT (id, merchant_id, customer_email, customer_name, payment_status, cr
 GRANT SELECT (id, merchant_id, customer_email, interaction_type, order_id, created_at)
   ON public.santa_interactions TO email_marketing_worker;
 
+-- The worker has column-level SELECT grants and only uses its own policies.
+-- PUBLIC policies can otherwise require columns it cannot read or OR away its checks.
+ALTER POLICY "Merchants can view own subscribers" ON public.newsletter_subscribers TO anon, authenticated;
+ALTER POLICY "Public can subscribe" ON public.newsletter_subscribers TO anon, authenticated;
+ALTER POLICY "Unified update access for subscribers" ON public.newsletter_subscribers TO anon, authenticated;
+ALTER POLICY "Merchants can view their santa interactions" ON public.santa_interactions TO anon, authenticated;
+ALTER POLICY domains_select_policy ON public.domains TO anon, authenticated;
+ALTER POLICY merchant_email_domains_owner_select ON public.merchant_email_domains TO authenticated;
+ALTER POLICY orders_select_policy ON public.orders TO anon, authenticated;
+
 CREATE POLICY email_worker_merchant_read ON public.merchants
   FOR SELECT TO email_marketing_worker USING (id = (SELECT public.email_worker_merchant()));
 CREATE POLICY email_worker_domain_config_read ON public.merchant_email_domains
@@ -100,11 +110,6 @@ GRANT SELECT (email, merchant_id, status), INSERT (email, merchant_id, status, s
 GRANT SELECT (id, merchant_id, email, reason),
   INSERT (merchant_id, email, reason, source, updated_at), UPDATE (reason, source, updated_at)
   ON public.email_suppressions TO email_marketing_worker;
-
--- Legacy permissive policies apply to PUBLIC. Limit them to the original
--- application roles so they cannot OR away the new worker's scope checks.
-ALTER POLICY "Public can subscribe" ON public.newsletter_subscribers TO anon, authenticated;
-ALTER POLICY "Unified update access for subscribers" ON public.newsletter_subscribers TO anon, authenticated;
 
 CREATE POLICY email_worker_subscriber_read ON public.newsletter_subscribers
   FOR SELECT TO email_marketing_worker USING (merchant_id = (SELECT public.email_worker_merchant()));

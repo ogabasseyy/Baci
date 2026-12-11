@@ -83,6 +83,22 @@ BEGIN
     NULL;
   END;
 
+  UPDATE public.newsletter_subscribers SET status = 'unsubscribed'
+  WHERE merchant_id = merchant AND email = 'imported@example.com';
+  IF NOT EXISTS (
+    SELECT email FROM public.newsletter_subscribers
+    WHERE merchant_id = merchant AND email = 'imported@example.com' AND status = 'unsubscribed'
+  ) THEN
+    RAISE EXCEPTION 'Scoped worker could not read or opt out a subscriber';
+  END IF;
+
+  -- These worker reads must not require the ungranted columns referenced by
+  -- legacy application policies; the database checks them even on empty tables.
+  PERFORM id FROM public.santa_interactions WHERE merchant_id = merchant;
+  PERFORM id FROM public.domains WHERE merchant_id = merchant;
+  PERFORM domain FROM public.merchant_email_domains WHERE merchant_id = merchant;
+  PERFORM id FROM public.orders WHERE merchant_id = merchant;
+
   INSERT INTO public.email_suppressions (merchant_id, email, reason) VALUES (
     '62a00000-0000-4000-8000-000000000001', 'Mixed@Example.com', 'manual'
   );

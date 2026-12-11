@@ -26,6 +26,7 @@ const SETTLEMENT_POLL_METHODS = new Set([
   // Klump returns carry no settlement proof, so every Klump checkout
   // defers completion to the tracked order.
   'klump',
+  'oxygen',
 ]);
 
 const SETTLEMENT_LOOKUP_TIMEOUT_MS = 15_000;
@@ -186,6 +187,9 @@ export function useSettlementCompletion({
             reportedPayment = true;
             onPaymentConfirmed?.({ orderId, trackingToken });
           }
+          // Oxygen uses this lookup for the notification only.
+          if (paymentMethod === 'oxygen') return;
+
           // The paid row alone is not completion proof: the finalizer
           // flips payment_status before serialized-inventory confirmation
           // converges, and consuming the durable claim now would block a

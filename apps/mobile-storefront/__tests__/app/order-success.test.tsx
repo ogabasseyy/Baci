@@ -71,6 +71,7 @@ describe('OrderSuccessScreen', () => {
     'credpal',
     'klump',
     'juicyway',
+    'oxygen',
   ])('does not schedule Order Received notification for unconfirmed %s arrivals before payment settles', async (paymentMethod) => {
     mockSearchParamsHolder.current = {
       orderId: 'order-unpaid-1',
@@ -90,6 +91,7 @@ describe('OrderSuccessScreen', () => {
     'credpal',
     'klump',
     'juicyway',
+    'oxygen',
   ])('schedules the local notification once when %s settlement is confirmed', async (paymentMethod) => {
     jest.useFakeTimers();
     const tracking = (paymentStatus: string) =>
@@ -122,6 +124,21 @@ describe('OrderSuccessScreen', () => {
       fetchSpy.mockRestore();
       jest.useRealTimers();
     }
+  });
+
+  it('schedules a notification for an already confirmed Oxygen order without a tracking token', async () => {
+    mockSearchParamsHolder.current = {
+      orderId: 'order-1',
+      orderNumber: 'BAC-001',
+      paymentMethod: 'oxygen',
+      paymentConfirmed: 'true',
+    };
+
+    render(<OrderSuccessScreen />);
+
+    await waitFor(() => {
+      expect(mockScheduleLocalNotification).toHaveBeenCalledTimes(1);
+    });
   });
 
   it('falls back to orderId when orderNumber is blank', async () => {

@@ -12,7 +12,6 @@ DECLARE
   v_wrong uuid := gen_random_uuid();
   v_question uuid;
   v_start timestamptz := clock_timestamp();
-  v_def text;
 BEGIN
   SET LOCAL session_replication_role = replica;
   INSERT INTO public.customers (id, merchant_id, email)
@@ -71,14 +70,93 @@ BEGIN
       IS DISTINCT FROM v_wrong THEN
     RAISE EXCEPTION 'Staged answers did not determine eligibility before backfill';
   END IF;
-  SELECT pg_get_functiondef(
-    'private.start_quiz_attempt_v2_core(uuid,text,text,boolean,uuid,text,text,jsonb,uuid,boolean)'::regprocedure
-  ) INTO v_def;
-  IF strpos(v_def, 'v_now + pg_catalog.make_interval(secs => v_event.time_per_question_seconds) > v_event.ends_at')
-      NOT BETWEEN strpos(v_def, 'attempt.start_request_id = p_start_request_id')
-                  AND strpos(v_def, 'INSERT INTO public.quiz_attempts') THEN
-    RAISE EXCEPTION 'Start cutoff must follow resume/retry checks and precede attempt insertion';
+
+  -- A pre-issue choice gets a hash and a clamped timestamp during backfill.
+  -- Its faster attempt must not displace the timely wrong answer.
+  UPDATE private.quiz_edge_attempt_staging
+  SET answers = jsonb_build_array(jsonb_build_object(
+    'raw_answer', 'wrong', 'timeout', false, 'issued_at', v_start,
+    'received_at', v_start - interval '1 millisecond'))
+  WHERE event_id = v_event AND attempt_id = v_late;
+  IF (SELECT attempt_id FROM private.quiz_ranked_candidates_v2(v_event) WHERE rank = 1)
+      IS DISTINCT FROM v_wrong THEN
+    RAISE EXCEPTION 'Pre-issue choice qualified before backfill';
   END IF;
+  INSERT INTO public.quiz_attempt_answers (attempt_question_id, answered_at, answer_payload)
+  SELECT id, v_start, jsonb_build_object(
+    'selected_answer_hash', repeat('f',64), 'timeout', false, 'late', false)
+  FROM public.quiz_attempt_questions WHERE attempt_id IN (v_late, v_wrong);
+  IF (SELECT attempt_id FROM private.quiz_ranked_candidates_v2(v_event) WHERE rank = 1)
+      IS DISTINCT FROM v_wrong THEN
+    RAISE EXCEPTION 'Canonical backfill overrode staged issuance evidence';
+  END IF;
+  DELETE FROM private.quiz_edge_attempt_staging
+  WHERE event_id = v_event AND attempt_id = v_wrong;
+  IF (SELECT attempt_id FROM private.quiz_ranked_candidates_v2(v_event) WHERE rank = 1)
+      IS DISTINCT FROM v_wrong THEN
+    RAISE EXCEPTION 'Missing staging evidence blocked an eligible canonical answer';
+  END IF;
+END;
+$$;
+
+-- As in the age-gate suite, isolate route HMAC validation within this rollback.
+CREATE OR REPLACE FUNCTION public.quiz_route_proof_valid(
+  p_route_proof jsonb,
+  p_expected_action text DEFAULT NULL,
+  p_expected_subject_id text DEFAULT NULL,
+  p_expected_user_id uuid DEFAULT NULL
+) RETURNS boolean LANGUAGE sql AS 'SELECT true';
+
+DO $$
+DECLARE
+  merchant uuid := gen_random_uuid();
+  player uuid := gen_random_uuid();
+  actor uuid := gen_random_uuid();
+  event uuid := gen_random_uuid();
+  attempt uuid := gen_random_uuid();
+  request uuid := gen_random_uuid();
+  result jsonb;
+  observed_at timestamptz := clock_timestamp();
+BEGIN
+  PERFORM set_config('request.jwt.claim.sub', actor::text, true);
+  PERFORM set_config('request.jwt.claims',
+    jsonb_build_object('sub', actor, 'role', 'authenticated')::text, true);
+  SET LOCAL session_replication_role = replica;
+  INSERT INTO public.customers (id, merchant_id, user_id, username, date_of_birth, email)
+  VALUES (player, merchant, actor, 'fairtester', '1990-01-01', 'fair-start@example.invalid');
+  INSERT INTO public.quiz_events (
+    id, merchant_id, slug, title, mode, status, contract_version, starts_at, ends_at,
+    question_count, time_per_question_seconds, maximum_play_seconds,
+    live_window_seconds, max_attempts, time_zone, rules_version
+  ) VALUES (
+    event, merchant, 'fair-start', 'Fair start', 'test', 'active', 2,
+    observed_at - interval '295 seconds', observed_at + interval '5 seconds',
+    1, 10, 10, 300, 2, 'Africa/Lagos', 'v2'
+  );
+  INSERT INTO public.quiz_event_testers (event_id, merchant_id, user_id)
+  VALUES (event, merchant, actor);
+  INSERT INTO public.quiz_attempts (id, customer_id, event_id, start_request_id, status)
+  VALUES (attempt, player, event, request, 'started');
+  SET LOCAL session_replication_role = origin;
+
+  result := private.start_quiz_attempt_v2_core(
+    event, 'standard', 'v2', true, gen_random_uuid(), '1', 'ios', '{}', actor, false);
+  IF result->>'attemptId' IS DISTINCT FROM attempt::text OR result->>'resumed' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'Active attempt did not resume inside cutoff';
+  END IF;
+  UPDATE public.quiz_attempts SET status = 'submitted', submitted_at = clock_timestamp()
+  WHERE id = attempt;
+  result := private.start_quiz_attempt_v2_core(
+    event, 'standard', 'v2', true, request, '1', 'ios', '{}', actor, false);
+  IF result->>'attemptId' IS DISTINCT FROM attempt::text OR result->>'resumed' IS DISTINCT FROM 'true' THEN
+    RAISE EXCEPTION 'Matching start request did not resume inside cutoff';
+  END IF;
+  BEGIN
+    PERFORM private.start_quiz_attempt_v2_core(
+      event, 'standard', 'v2', true, gen_random_uuid(), '1', 'ios', '{}', actor, false);
+    RAISE EXCEPTION 'Fresh attempt started inside cutoff';
+  EXCEPTION WHEN SQLSTATE 'QZ002' THEN NULL;
+  END;
 END;
 $$;
 ROLLBACK;

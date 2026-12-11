@@ -28,6 +28,20 @@ it.each([
 });
 
 it.each([
+  'yellow 128GB',
+  '128GB yellow',
+])('applies a pricing refinement when the active phone was configured differently: %s', (configuration) => {
+  const intent = resolvePhoneIntent([
+    user('How much is an iPhone 11 in blue with 64GB?'),
+    user(`How much is the ${configuration}?`),
+  ]);
+  expect(intent?.selectionFor('iphone 11')).toMatchObject({
+    storage: [128],
+    colors: ['yellow'],
+  });
+});
+
+it.each([
   'Is the iPhone 15 available for Black Friday?',
   'The sky is blue. Is the iPhone 15 in stock?',
   'Does the iPhone 15 camera capture green birds well?',

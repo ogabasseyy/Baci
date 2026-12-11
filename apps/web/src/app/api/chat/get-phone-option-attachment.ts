@@ -14,6 +14,9 @@ const STANDALONE =
 const IMPLICIT_STOCK_QUESTION =
   /^\s*(?:and\s+)?(?:is|are)\s+the\s+[\s,:/+–-]+(?:(?:one|version|variant)\s+)?\s*(?:(?:still|currently)\s+)?(?:in stock|available)(?:\s+or not)?[.?!\s]*$/i;
 
+const IMPLICIT_PRICE_QUESTION =
+  /^\s*(?:and\s+)?(?:how much (?:is|are)|what(?:['’]s| is) (?:the )?(?:price|cost) (?:of|for))\s+the\s+[\s,:/+–-]+(?:(?:one|version|variant)\s*)?[.?!\s]*$/i;
+
 /** Recognize a selection from its attachment to the model or active choice. */
 export function getPhoneOptionAttachment(
   text: string,
@@ -32,7 +35,9 @@ export function getPhoneOptionAttachment(
   );
   const standalone =
     STANDALONE.test(refinement) ||
-    (!subjects.length && IMPLICIT_STOCK_QUESTION.test(refinement));
+    (!subjects.length &&
+      (IMPLICIT_STOCK_QUESTION.test(refinement) ||
+        IMPLICIT_PRICE_QUESTION.test(refinement)));
   return (start: number, end: number): boolean => {
     if (isPhoneOptionExcluded(text.slice(0, start))) return false;
     return (

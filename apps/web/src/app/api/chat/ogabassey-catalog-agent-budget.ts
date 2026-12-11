@@ -88,7 +88,8 @@ export function hasInvalidLatestBudget(
 export function resolveConversationBudgetLimit(
   messages: CatalogChatMessage[],
   currencyCode: string,
-  knownTopicGroup?: string
+  knownTopicGroup?: string,
+  contextualReference = false
 ): CatalogBudgetLimit | undefined {
   const userMessages = messages.filter((message) => message.role === 'user');
   const latestUser = userMessages.at(-1);
@@ -111,7 +112,12 @@ export function resolveConversationBudgetLimit(
     return undefined;
   }
 
-  const detectedLatestGroup = detectProductTopicGroup(latestUser.content);
+  const referencesBudget =
+    latestBudget.referencesPriorBudget || contextualReference;
+  const detectedLatestGroup =
+    contextualReference && !latestBudget.referencesPriorBudget
+      ? undefined
+      : detectProductTopicGroup(latestUser.content);
   if (
     !detectedLatestGroup &&
     latestBudget.referencesPriorBudget &&
@@ -122,8 +128,7 @@ export function resolveConversationBudgetLimit(
     return undefined;
   const latestGroup = knownTopicGroup ?? detectedLatestGroup;
   const hasContinuationCue =
-    CONTINUATION_FOLLOW_UP_CUE.test(latestUser.content) ||
-    latestBudget.referencesPriorBudget;
+    CONTINUATION_FOLLOW_UP_CUE.test(latestUser.content) || referencesBudget;
 
   let activeGroup = latestGroup;
   let referenceComparison = latestBudget.priorBudgetComparison;
@@ -131,9 +136,9 @@ export function resolveConversationBudgetLimit(
     const priorContent = userMessages[i].content;
     if (
       hasNegatedBudget(priorContent) ||
-      ((knownTopicGroup || latestBudget.referencesPriorBudget) &&
+      ((knownTopicGroup || referencesBudget) &&
         isIndependentTopic(priorContent)) ||
-      (latestBudget.referencesPriorBudget && isCatalogBoundary(priorContent))
+      (referencesBudget && isCatalogBoundary(priorContent))
     )
       return undefined;
     const detectedGroup = detectProductTopicGroup(priorContent);
@@ -159,7 +164,7 @@ export function resolveConversationBudgetLimit(
         return undefined;
       if (
         !priorGroup &&
-        latestBudget.referencesPriorBudget &&
+        referencesBudget &&
         startsFreshCatalogSearch(priorContent)
       )
         return undefined;

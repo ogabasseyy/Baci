@@ -200,7 +200,9 @@ export function interpretFastCatalogIntent(
   const priorBudgetLimit = referencesPriorBudget
     ? resolveConversationBudgetLimit(
         userMessages.map((content) => ({ role: 'user', content })),
-        currencyCode ?? 'NGN'
+        currencyCode ?? 'NGN',
+        undefined,
+        contextualBudget.referencesPriorBudget
       )
     : undefined;
   if (continuation?.kind === 'more-results')
@@ -216,9 +218,7 @@ export function interpretFastCatalogIntent(
     return { kind: 'clarify', reason: 'product-type' };
   const priceLimit =
     latestBudget.price ?? priorBudgetLimit ?? contextualBudget.price;
-  if (latestBudget.referencesPriorBudget && !priorBudgetLimit)
-    return { kind: 'clarify' };
-  if (contextualBudget.referencesPriorBudget && !priceLimit)
+  if (referencesPriorBudget && !latestBudget.price && !priorBudgetLimit)
     return { kind: 'clarify' };
   const wirelessEarbudsOnly =
     category?.slug.toLowerCase() === 'earbuds' &&

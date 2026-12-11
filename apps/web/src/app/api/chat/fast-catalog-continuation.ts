@@ -94,7 +94,7 @@ export function parseCatalogContinuation(
     (isShortProductType(productType) ||
       /^(?:laptops?|macbooks?|notebooks?|tablets?|ipads?)$/i.test(productType))
   )
-    return { kind: 'more-results' };
+    return { kind: 'more-results', refinement };
   if (startsBudget || startsPreference) {
     const remainder = budget.searchText.replace(/[?!.]+/g, ' ').trim();
     if (

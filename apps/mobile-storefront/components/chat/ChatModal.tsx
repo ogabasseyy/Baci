@@ -127,14 +127,15 @@ function ChatModalContent({
             style={[
               styles.headerAvatar,
               {
-                backgroundColor: santaMode
-                  ? 'rgba(255,255,255,0.2)'
-                  : colors.muted,
+                backgroundColor: santaMode ? 'transparent' : colors.muted,
               },
             ]}
           >
             {santaMode ? (
-              <SantaAvatar size={28} testID="santa-head-header" />
+              <SantaAvatar
+                size={styles.headerAvatar.width}
+                testID="santa-head-header"
+              />
             ) : (
               <Text style={styles.headerAvatarEmoji}>✨</Text>
             )}

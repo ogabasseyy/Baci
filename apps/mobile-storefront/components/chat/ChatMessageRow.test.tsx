@@ -101,11 +101,16 @@ describe('ChatMessageRow', () => {
   });
 
   it('uses the Santa avatar in santa mode', () => {
-    const { UNSAFE_getByProps } = render(
+    render(
       <ChatMessageRow item={baseMessage} santaMode={true} colors={colors} />
     );
 
-    expect(UNSAFE_getByProps({ testID: 'santa-head-avatar' })).toBeTruthy();
+    expect(
+      screen.getByTestId('santa-head-avatar', { includeHiddenElements: true })
+    ).toHaveStyle({
+      width: 32,
+      height: 32,
+    });
   });
 
   it('opens verified storefront product links in assistant messages', () => {

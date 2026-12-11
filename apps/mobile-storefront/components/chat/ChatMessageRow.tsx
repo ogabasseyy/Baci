@@ -108,11 +108,14 @@ export function ChatMessageRow({
           importantForAccessibility="no-hide-descendants"
           style={[
             styles.avatar,
-            { backgroundColor: santaMode ? BRAND.primary : colors.muted },
+            { backgroundColor: santaMode ? 'transparent' : colors.muted },
           ]}
         >
           {santaMode ? (
-            <SantaAvatar size={22} testID="santa-head-avatar" />
+            <SantaAvatar
+              size={styles.avatar.width}
+              testID="santa-head-avatar"
+            />
           ) : (
             <Text style={styles.avatarEmoji}>✨</Text>
           )}

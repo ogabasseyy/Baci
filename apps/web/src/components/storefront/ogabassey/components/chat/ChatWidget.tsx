@@ -114,7 +114,6 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
   const buttonClasses = [
     'ogabassey-chat-button',
     isOpen && 'ogabassey-chat-button--open',
-    showSantaLauncher && 'ogabassey-chat-button--santa',
   ]
     .filter(Boolean)
     .join(' ');

@@ -56,7 +56,7 @@ export function ChatPanelHeader({
             alt="Santa"
             width={36}
             height={36}
-            className="size-9 object-contain rounded-full border-2 border-store-primary/40"
+            className="size-9 scale-[1.47] object-contain"
           />
         ) : (
           <Sparkles size={24} className="text-store-primary" />

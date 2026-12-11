@@ -3,6 +3,7 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { ChatModal } from './ChatModal';
 import { ChatWidget } from './ChatWidget';
+import { FAB_SIZE } from './constants';
 import type { ChatMessage } from './types';
 import { useChat } from './use-chat';
 
@@ -206,7 +207,10 @@ describe('Ogabassey holiday chat', () => {
 
     jest.setSystemTime(new Date('2026-11-30T23:00:00Z'));
     render(<ChatWidget />);
-    expect(screen.getByTestId('santa-head-fab')).toBeTruthy();
+    expect(screen.getByTestId('santa-head-fab')).toHaveStyle({
+      width: FAB_SIZE,
+      height: FAB_SIZE,
+    });
     const launcher = screen.getByRole('button', {
       name: /open chat assistant/i,
     });

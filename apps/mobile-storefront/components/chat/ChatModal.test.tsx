@@ -281,16 +281,15 @@ describe('ChatModal', () => {
     });
   });
 
-  it('renders circular Santa header avatar when santaMode is enabled', () => {
+  it('renders full-size Santa header avatar when santaMode is enabled', () => {
     renderChatModal({ santaMode: true, messages: [] });
 
     const headerAvatar = screen.getByTestId('santa-head-header');
     expect(headerAvatar).toBeTruthy();
     expect(headerAvatar).toHaveProp('accessible', false);
     expect(StyleSheet.flatten(headerAvatar.props.style)).toMatchObject({
-      width: 28,
-      height: 28,
-      borderRadius: 14,
+      width: 40,
+      height: 40,
     });
   });
 });

@@ -9,6 +9,37 @@ const categories = [
 
 describe('pending complete search after a more-options product switch', () => {
   it.each([
+    ['chargers', 'cases'],
+    ['cases', 'chargers'],
+    ['phone cases', 'phones'],
+    ['earbuds', 'cases'],
+  ])('asks for a fresh search when more %s changes to %s', (original, next) => {
+    const turns = [
+      `Show ${original} under ₦20,000`,
+      `Show me more ${next}, same budget`,
+    ];
+    for (const followUp of [[], ['How much?'], ['More options', 'How much?']]) {
+      expect(
+        interpretFastCatalogIntent([...turns, ...followUp], categories, 'NGN')
+      ).toMatchObject({ kind: 'clarify', reason: 'more-needs-search' });
+    }
+  });
+
+  it('retains a matching accessory subject and budget for the next price question', () => {
+    expect(
+      interpretFastCatalogIntent(
+        [
+          'Show chargers under ₦20,000',
+          'Show me more chargers, same budget',
+          'How much?',
+        ],
+        categories,
+        'NGN'
+      )
+    ).toMatchObject({ kind: 'search', query: 'charger', maxPrice: 20_000 });
+  });
+
+  it.each([
     'up to',
     'at most',
     'no more than',

@@ -1,7 +1,12 @@
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import {
+  hasAccessorySignal,
   hasCatalogProductCue,
   isShortProductType,
+  LAPTOP_SIGNAL,
+  normalizeAccessoryNouns,
+  PHONE_SIGNAL,
+  TABLET_SIGNAL,
 } from './fast-catalog-language';
 import { getFastCatalogBudgetCues } from './get-fast-catalog-budget-cues';
 
@@ -22,6 +27,7 @@ export function isCatalogDetailFollowUp(text: string): boolean {
 export type CatalogContinuation = {
   kind: 'more-results' | 'product-details';
   refinement?: string;
+  matchesAnchor?: (anchor: string) => boolean;
   requiresFreshSearch?: boolean;
 };
 
@@ -51,6 +57,26 @@ export function createCompleteSearchVerifier(options: {
     },
     needsCategoryVerification: () => needsVerification,
   };
+}
+
+function matchesProductType(subject: string, anchor: string): boolean {
+  if (hasAccessorySignal(anchor)) {
+    if (/\baccessor(?:y|ies)\b/i.test(subject)) return true;
+    const requested = normalizeAccessoryNouns(subject)
+      .toLowerCase()
+      .split(/\W+/)
+      .find((word) => hasAccessorySignal(word));
+    return Boolean(
+      requested &&
+        normalizeAccessoryNouns(anchor)
+          .toLowerCase()
+          .split(/\W+/)
+          .includes(requested)
+    );
+  }
+  return [LAPTOP_SIGNAL, PHONE_SIGNAL, TABLET_SIGNAL].some(
+    (signal) => signal.test(subject) && signal.test(anchor)
+  );
 }
 
 /** Preserve only supported refinements attached to a more-options request. */
@@ -99,7 +125,11 @@ export function parseCatalogContinuation(
     const reference = getFastCatalogBudgetCues(refinement)
       .referenceSpans.map(({ start, end }) => refinement.slice(start, end))
       .join(' ');
-    return { kind: 'more-results', refinement: reference };
+    return {
+      kind: 'more-results',
+      refinement: reference,
+      matchesAnchor: (anchor) => matchesProductType(productType, anchor),
+    };
   }
   if (startsBudget || startsPreference) {
     const remainder = budget.searchText.replace(/[?!.]+/g, ' ').trim();

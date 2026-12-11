@@ -11,6 +11,7 @@ export const shoppingStateSchema = z.strictObject({
         .extend({
           model:
             shoppingPlanSchema.shape.targets.element.shape.model.toLowerCase(),
+          originalBudgetExclusive: z.boolean().optional(),
           unverifiedRequirements: z.literal(true).optional(),
         })
     )

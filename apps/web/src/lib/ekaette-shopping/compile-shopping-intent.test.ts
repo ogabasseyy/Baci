@@ -1,5 +1,6 @@
 import { expect, it } from 'vitest';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import { shoppingStateSchema } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 
 const prior = {
@@ -88,10 +89,60 @@ it('applies a strict budget reference only to the selected phone', () => {
 });
 
 it.each([
+  [false, 700_000, true],
+  [false, 400_000, true],
+  [true, 400_000, false],
+] as const)('remembers each phone’s initial ceiling through a strict refinement (%s, %s, %s)', (exclusive, amount, otherExclusive) => {
+  const first = { currency: 'NGN', amount: 400_000, exclusive };
+  const second = { ...first, amount, exclusive: otherExclusive };
+  const original = compileShoppingIntent(
+    {
+      ...plan,
+      intent: 'compare',
+      budget: null,
+      targets: plan.targets.map((target, index) => ({
+        ...target,
+        budget: index ? second : first,
+      })),
+    },
+    'NGN'
+  );
+  const lookup = {
+    ...plan,
+    budget: null,
+    targets: [{ ...plan.targets[0], reference: 0 }],
+  };
+  const strict = compileShoppingIntent(
+    lookup,
+    'NGN',
+    original?.state,
+    'Show the first one under my budget'
+  );
+  expect(strict?.state.targets[0]?.budget?.exclusive).toBe(true);
+  const stored = shoppingStateSchema.parse(strict?.state);
+  const again = compileShoppingIntent(
+    lookup,
+    'NGN',
+    stored,
+    'What about its camera?'
+  );
+  const restored = compileShoppingIntent(
+    lookup,
+    'NGN',
+    again?.state,
+    'Show it within my budget',
+    [],
+    second
+  );
+  expect(restored?.state.targets[0]?.budget).toEqual(first);
+  expect(restored?.budget).toBeUndefined();
+});
+
+it.each([
   [400_000, false, false],
   [400_000, true, true],
   [500_000, false, true],
-] as const)('restores the scoped comparator only for the matching transcript ceiling %s %s', (amount, exclusive, expected) => {
+] as const)('restores legacy scoped state only for the matching transcript ceiling %s %s', (amount, exclusive, expected) => {
   const budget = { currency: 'NGN', amount: 400_000, exclusive: false };
   const saved = {
     version: 1 as const,
@@ -103,17 +154,14 @@ it.each([
     targets: [{ ...plan.targets[0], reference: 0 }],
     budget: null,
   };
-  const strict = compileShoppingIntent(
-    lookup,
-    'NGN',
-    saved,
-    'Show it under my budget'
-  );
-  expect(strict?.state.targets[0]?.budget?.exclusive).toBe(true);
+  const legacy = {
+    ...saved,
+    targets: [{ ...prior.targets[0], budget: { ...budget, exclusive: true } }],
+  };
   const original = compileShoppingIntent(
     lookup,
     'NGN',
-    strict?.state,
+    legacy,
     'Show it within my budget',
     [],
     { amount, exclusive }

@@ -82,11 +82,20 @@ export function compileShoppingIntent(
     const comparison = budget
       ? analyzeFastCatalogBudget(clause, currency).priorBudgetComparison
       : undefined;
-    const restoreOriginal =
-      comparison === 'original' &&
-      item.budget === undefined &&
-      transcriptBudget &&
-      transcriptBudget.amount === budget?.amount;
+    // A comparison can have two ceilings, even equal amounts with different
+    // comparators. Only legacy states need a matching transcript fallback.
+    const originalBudgetExclusive =
+      item.budget !== undefined
+        ? item.budget?.exclusive
+        : (previous?.originalBudgetExclusive ??
+          (comparison === 'strict' ? budget?.exclusive : undefined));
+    const restoredExclusive =
+      comparison === 'original' && item.budget === undefined
+        ? (originalBudgetExclusive ??
+          (transcriptBudget?.amount === budget?.amount
+            ? transcriptBudget?.exclusive
+            : undefined))
+        : undefined;
     const retainsRequirement =
       retainsComparison || !named.some(({ model }) => model === matched.model);
     const unverifiedRequirements =
@@ -115,11 +124,12 @@ export function compileShoppingIntent(
         : {}),
       ...(budget?.currency === currency
         ? {
+            originalBudgetExclusive,
             budget: {
               ...budget,
-              exclusive: restoreOriginal
-                ? transcriptBudget.exclusive
-                : budget.exclusive || comparison === 'strict',
+              exclusive:
+                restoredExclusive ??
+                (budget.exclusive || comparison === 'strict'),
             },
           }
         : {}),

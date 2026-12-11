@@ -2,11 +2,13 @@ import { ChatModal } from './ChatModal';
 import { useChat } from './use-chat';
 
 export function ChatConversation({
+  festive,
   hidden,
   visible,
   santaMode,
   onClose,
 }: {
+  festive?: boolean;
   hidden: boolean;
   visible: boolean;
   santaMode: boolean;
@@ -17,6 +19,7 @@ export function ChatConversation({
 
   return (
     <ChatModal
+      festive={festive}
       visible={visible}
       santaMode={santaMode}
       messages={chat.messages}

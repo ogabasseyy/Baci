@@ -7,7 +7,7 @@ interface SantaAvatarProps {
   testID?: string;
 }
 
-/** Circular Santa avatar used across mobile storefront chat surfaces. */
+/** The head occupies 68% of the original square SVG. Fill the slot without clipping the hat. */
 export function SantaAvatar({ size, testID }: SantaAvatarProps) {
   return (
     <Image
@@ -17,9 +17,9 @@ export function SantaAvatar({ size, testID }: SantaAvatarProps) {
       style={{
         width: size,
         height: size,
-        borderRadius: size / 2,
+        transform: [{ scale: 1.47 }],
       }}
-      contentFit="cover"
+      contentFit="contain"
     />
   );
 }

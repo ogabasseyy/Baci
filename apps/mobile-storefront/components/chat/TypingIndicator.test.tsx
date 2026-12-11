@@ -42,3 +42,8 @@ describe('TypingIndicator', () => {
     expect(screen.getAllByTestId('typing-indicator-dot')).toHaveLength(3);
   });
 });
+
+it('announces Santa while the festive assistant replies', () => {
+  render(<TypingIndicator festive />);
+  expect(screen.getByLabelText('Santa is typing')).toBeTruthy();
+});

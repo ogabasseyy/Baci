@@ -117,7 +117,10 @@ export async function requestChatReply({
               : {}),
             ...(santaMode
               ? {}
-              : { [storefrontAgentUiContract.viewOnlyCartHeader]: '1' }),
+              : {
+                  [storefrontAgentUiContract.viewOnlyCartHeader]: '1',
+                  [storefrontAgentUiContract.productSelectionHeader]: '1',
+                }),
             [STOREFRONT_MERCHANT_SLUG_HEADER]: CONFIG.MERCHANT_SLUG.trim(),
           },
           signal: controller.signal,

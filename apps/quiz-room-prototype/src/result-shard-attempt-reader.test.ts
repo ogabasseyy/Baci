@@ -4,7 +4,10 @@ import {
   QuizControlStateStore,
 } from './control-state';
 import { NodeSqliteAdapter } from './node-sqlite-adapter';
-import { ResultShardEngine } from './result-shard';
+import {
+  type PublishedShardEventMetadata,
+  ResultShardEngine,
+} from './result-shard';
 import {
   sampleEventMeta,
   sampleRecord,

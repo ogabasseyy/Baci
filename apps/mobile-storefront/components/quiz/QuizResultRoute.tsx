@@ -112,6 +112,7 @@ export function QuizResultRoute({
       legacyResult={result}
       lifecycle={lifecycle}
       onReturnToQuizList={returnToLobby}
+      prizeName={event?.prizeProduct?.name ?? event?.prizeName}
       serverNow={terminalContext?.serverNow}
       sponsorName={event?.sponsorName}
       sponsorProductSlug={event?.sponsorProductSlug}

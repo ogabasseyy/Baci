@@ -193,6 +193,25 @@ describe('verifySantaAnswer', () => {
     expect((await verifySantaAnswer(input(grant(100001)))).dropped).toBe(true);
   });
 
+  it('does not grant a price for a product with storefront condition offers', async () => {
+    mocks.row.mockResolvedValueOnce({
+      data: {
+        id: 'p-1',
+        name: 'Demo Phone X',
+        slug: 'demo-phone-x',
+        price: 100000,
+        has_variants: false,
+        has_condition_offers: true,
+      },
+      error: null,
+    });
+    expect(await verifySantaAnswer(input(grant(90000)))).toMatchObject({
+      offers: [],
+      dropped: true,
+    });
+    expect(mocks.stock).not.toHaveBeenCalled();
+  });
+
   it('drops an unknown product, a variant product and a failed lookup', async () => {
     mocks.catalog.mockResolvedValueOnce([]);
     expect((await verifySantaAnswer(input(grant(95000)))).dropped).toBe(true);

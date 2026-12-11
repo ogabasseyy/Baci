@@ -1,67 +1,8 @@
-import { beforeEach, expect, it, vi } from 'vitest';
-import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { expect, it } from 'vitest';
+import { phoneShoppingFixture } from './run-phone-shopping-history.test-support';
 import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 
-const mock = vi.hoisted(() => ({
-  plan: vi.fn(),
-  snapshot: vi.fn(),
-  admit: vi.fn(),
-}));
-vi.mock('./plan-shopping-turn', () => ({ planShoppingTurn: mock.plan }));
-vi.mock('@/lib/tenant-rate-limit', () => ({
-  checkTenantRateLimit: mock.admit,
-}));
-vi.mock('@/ai/chat-catalog-handlers', () => ({
-  handleSearchProducts: async () => ({ products: [item] }),
-}));
-vi.mock('@/lib/storefront-pdp-core-snapshot', () => ({
-  readStorefrontPdpCoreSnapshot: mock.snapshot,
-}));
-vi.mock('@/lib/supabase/public', () => ({ createPublicClient: vi.fn() }));
-
-const merchantId = '11111111-1111-4111-8111-111111111111';
-const item = {
-  id: '22222222-2222-4222-8222-222222222222',
-  name: 'iPhone 15',
-  slug: 'iphone-15',
-  price: 450000,
-  category: 'Phones',
-  merchant_id: merchantId,
-  status: 'active',
-  manage_stock: true,
-  stock_quantity: 2,
-  stock: 2,
-  has_variants: false,
-  has_condition_offers: false,
-  product_variants: [],
-};
-const tenant = {
-  merchantId,
-  merchantSlug: 'ogabassey',
-  currencyCode: 'NGN',
-} as AgenticChatTenant;
-const options = () => ({
-  tenant,
-  deadlineMs: Date.now() + 12000,
-  signal: new AbortController().signal,
-});
-const user = (content: string) => ({ role: 'user' as const, content });
-const plan = {
-  intent: 'lookup',
-  targets: [{ model: 'iPhone 15', storage: [], colors: [], conditions: [] }],
-  priority: 'price',
-  budget: null,
-};
-
-beforeEach(() => {
-  vi.resetAllMocks();
-  mock.plan.mockResolvedValue(plan);
-  mock.admit.mockResolvedValue('allowed');
-  mock.snapshot.mockResolvedValue({
-    status: 'found',
-    value: { kind: 'product', product: item },
-  });
-});
+const { mock, options, plan, user } = phoneShoppingFixture;
 
 it.each([
   'Show me a factory-sealed iPhone 15',
@@ -111,6 +52,63 @@ it('retains a catalog budget from safe transcript history', async () => {
   });
   expect(turn?.state?.budget?.amount).toBe(400000);
   expect(turn?.reply.events).toEqual([]);
+});
+
+it('uses the saved ceiling when a shopper switches to a named model', async () => {
+  mock.plan.mockResolvedValue({
+    ...plan,
+    targets: [{ ...plan.targets[0], model: 'galaxy s24' }],
+  });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    messages: [
+      user('Show me an iPhone 15 under ₦400,000'),
+      user('Show me Samsung S24 within my budget'),
+    ],
+  });
+  expect(turn?.state?.budget).toEqual({
+    amount: 400_000,
+    currency: 'NGN',
+    exclusive: true,
+  });
+});
+
+it.each([
+  ['Show Galaxy S24', 400_000],
+  ['Show Galaxy S24 without a budget', undefined],
+] as const)('honors only the available transcript ceiling after %s', async (middle, amount) => {
+  const galaxy = { ...plan.targets[0], model: 'galaxy s24' };
+  mock.plan.mockResolvedValue({ ...plan, targets: [galaxy] });
+  const turn = await runPhoneShoppingTurn({
+    ...options(),
+    prior: { version: 1, targets: [galaxy], budget: null },
+    messages: [
+      user('Show phones under ₦400,000'),
+      user(middle),
+      user('Show it within my budget'),
+    ],
+  });
+  expect(turn?.state?.budget?.amount).toBe(amount);
+  if (amount === undefined) expect(turn?.reply.text).toMatch(/maximum budget/i);
+});
+
+it.each([
+  'Show me a Galaxy S24 not within my budget',
+  'Show me a Galaxy S24 not within my budget, which is ₦400,000',
+])('defers the request %s without spending shopping quota', async (question) => {
+  await expect(
+    runPhoneShoppingTurn({
+      ...options(),
+      prior: {
+        version: 1,
+        targets: [{ ...plan.targets[0], model: 'iphone 15' }],
+        budget: { amount: 400_000, currency: 'NGN', exclusive: false },
+      },
+      messages: [user(question)],
+    })
+  ).resolves.toBeNull();
+  expect(mock.admit).not.toHaveBeenCalled();
+  expect(mock.plan).not.toHaveBeenCalled();
 });
 
 it.each([
@@ -237,6 +235,9 @@ it.each([
   'Who played in the new season?',
   'Is the stock market open?',
   'What is a blue whale?',
+  'Do they deliver?',
+  'Do it now',
+  'Does it arrive today?',
 ])('does not spend the shopping quota on %s after a phone discussion', async (latest) => {
   const turn = await runPhoneShoppingTurn({
     ...options(),

@@ -53,10 +53,10 @@ export function QuizLaunchDialog({
   ) => void;
 }) {
   const [backendMode, setBackendMode] = useState<'postgres' | 'edge_rooms'>(
-    'postgres'
+    configuration.mode === 'test' ? 'edge_rooms' : 'postgres'
   );
   const [edgeRoomCount, setEdgeRoomCount] = useState(
-    configuration.mode === 'live' ? 16 : 4
+    configuration.mode === 'live' ? 16 : 1
   );
   const [allowRetries, setAllowRetries] = useState(false);
   const [retryMaxAttempts, setRetryMaxAttempts] = useState(
@@ -162,9 +162,7 @@ export function QuizLaunchDialog({
               value={backendMode}
             >
               <option value="postgres">Standard Postgres</option>
-              <option value="edge_rooms">
-                Cloudflare Edge Rooms (100k+ scale)
-              </option>
+              <option value="edge_rooms">Cloudflare Edge Rooms</option>
             </select>
           </label>
           {backendMode === 'edge_rooms' ? (

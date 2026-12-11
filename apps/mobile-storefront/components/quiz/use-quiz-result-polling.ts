@@ -12,6 +12,8 @@ import { randomDelay } from './quiz-random-delay';
 import { withSpread } from './quiz-with-spread';
 import { useQuizResultRealtimeWakeup } from './use-quiz-result-realtime-wakeup';
 
+import { useQuizServerClock } from './use-quiz-server-clock';
+
 export const QUIZ_RESULT_POLL_INTERVAL_MS = 5_000;
 export const QUIZ_RESULT_POLL_MAX_INTERVAL_MS = 30_000;
 export const QUIZ_RESULT_POST_DEADLINE_FALLBACK_MIN_MS = 8_000;
@@ -19,6 +21,8 @@ const QUIZ_RESULT_POST_DEADLINE_FALLBACK_JITTER_MS = 4_000;
 // Spread of the realtime "results ready" wake-up so thousands of phones do
 // not all poll in the same instant.
 export const QUIZ_RESULT_WAKEUP_MAX_DELAY_MS = 4_000;
+// An attempt with no timely answers never receives a published rank.
+const EDGE_RANK_GRACE_MS = 5 * 60_000;
 const QUIZ_RESULT_OVERLOAD_RETRY_FLOOR_MS = 15_000;
 
 function getStableFallbackDelayMs(attemptId: string): number {
@@ -86,19 +90,24 @@ export function useQuizResultPolling({
   attemptId,
   backendMode = 'postgres',
   enabled,
+  eventEndsAt = null,
   eventId,
   expectedUserId,
   getCurrentUserId,
   onResult,
+  serverNow = null,
 }: {
   attemptId: string | null;
   backendMode?: QuizEventBackendMode;
   enabled: boolean;
+  eventEndsAt?: string | null;
   eventId: string | null;
   expectedUserId: string | null;
   getCurrentUserId?: () => string | null;
+  serverNow?: string | null;
   onResult: (result: QuizV2Result) => void;
 }) {
+  const { offsetMs } = useQuizServerClock(serverNow);
   const currentUserIdRef = useRef(getCurrentUserId);
   const pollNowRef = useRef<() => void>(() => undefined);
   currentUserIdRef.current = getCurrentUserId;
@@ -124,7 +133,8 @@ export function useQuizResultPolling({
       QUIZ_RESULT_POLL_INTERVAL_MS
     );
     let closeJitterHintMs: number | null = null;
-    let edgeEndsAtHint: string | null = null;
+    let edgeEndsAtHint = eventEndsAt;
+    const pollingStartedAt = Date.now() + offsetMs;
     let appIsActive =
       AppState.currentState !== 'background' &&
       AppState.currentState !== 'inactive';
@@ -173,10 +183,15 @@ export function useQuizResultPolling({
           onPacingUpdate: handlePacingUpdate,
         });
         consecutiveFailures = 0;
+        const closeMs = Date.parse(edgeEndsAtHint ?? '');
+        const rankDeadlineMs =
+          (Number.isFinite(closeMs) ? closeMs : pollingStartedAt) +
+          EDGE_RANK_GRACE_MS;
         const isPendingEdgeMaterialization =
           backendMode === 'edge_rooms' &&
           result.availability === 'unavailable' &&
-          result.reason === 'not_found';
+          result.reason === 'not_found' &&
+          Date.now() + offsetMs < rankDeadlineMs;
         if (result.availability === 'pending' || isPendingEdgeMaterialization) {
           shouldContinue = true;
           const effectiveAvailableAt =
@@ -185,6 +200,7 @@ export function useQuizResultPolling({
               : edgeEndsAtHint;
           nextDelayMs = getPendingPollDelayMs(effectiveAvailableAt, attemptId, {
             closeJitterMs: closeJitterHintMs,
+            nowMs: Date.now() + offsetMs,
             postClosePollMs:
               hasObservedPollHint || hasObservedOverload
                 ? postCloseRatchet.current()
@@ -261,5 +277,14 @@ export function useQuizResultPolling({
       if (timeoutId) clearTimeout(timeoutId);
       subscription.remove();
     };
-  }, [attemptId, backendMode, enabled, eventId, expectedUserId, onResult]);
+  }, [
+    attemptId,
+    backendMode,
+    enabled,
+    eventEndsAt,
+    eventId,
+    expectedUserId,
+    onResult,
+    offsetMs,
+  ]);
 }

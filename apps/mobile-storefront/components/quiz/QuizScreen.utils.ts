@@ -1,3 +1,4 @@
+import { QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS } from '@baci/shared/constants';
 import type { QuizEvent } from '@/services/quiz';
 import { QuizServiceError } from '@/services/quiz-types';
 
@@ -193,6 +194,15 @@ export function isQuizRecoveryCurrent(
   return state.status === 'ready';
 }
 
+export function quizLastEntryMs(event: QuizEvent): number {
+  if (!event.endsAt) return Number.POSITIVE_INFINITY;
+  return (
+    Date.parse(event.endsAt) -
+    (event.timePerQuestionSeconds ?? QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS) *
+      1000
+  );
+}
+
 export function canPlayAnotherQuizAttempt(
   event: QuizEvent | undefined,
   serverNow?: string | null
@@ -205,10 +215,10 @@ export function canPlayAnotherQuizAttempt(
     return false;
   }
   if (!event.endsAt) return true;
-  const endsAt = Date.parse(event.endsAt);
-  if (Number.isNaN(endsAt)) return false;
+  const lastEntry = quizLastEntryMs(event);
+  if (Number.isNaN(lastEntry)) return false;
   const authoritativeNow = serverNow ?? event.serverNow;
   if (!authoritativeNow) return true;
   const now = Date.parse(authoritativeNow);
-  return !Number.isNaN(now) && endsAt > now;
+  return !Number.isNaN(now) && now <= lastEntry;
 }

@@ -60,7 +60,7 @@ export function QuizPlanSummary({
       </p>
       <p className="mt-1.5 text-xs text-muted-foreground">
         Universal close: {closesAt ? `${closesAt}.` : 'Set the launch window.'}{' '}
-        Late players get only the time remaining.
+        New attempts require at least one full question timer remaining.
       </p>
     </aside>
   );

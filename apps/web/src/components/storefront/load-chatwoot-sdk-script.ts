@@ -27,6 +27,38 @@ function ensureScriptBookkeeping(script: HTMLScriptElement) {
   );
 }
 
+function watchScript(
+  script: HTMLScriptElement,
+  onLoad: () => void,
+  onError: () => void
+) {
+  const timeout = window.setTimeout(() => {
+    detach();
+    script.remove();
+    onError();
+  }, 5_000);
+
+  function detach() {
+    window.clearTimeout(timeout);
+    script.removeEventListener('load', loaded);
+    script.removeEventListener('error', failed);
+  }
+
+  function loaded() {
+    detach();
+    onLoad();
+  }
+
+  function failed() {
+    detach();
+    onError();
+  }
+
+  script.addEventListener('load', loaded);
+  script.addEventListener('error', failed);
+  return detach;
+}
+
 /**
  * Loads or attaches to the singleton Chatwoot SDK script element while
  * preserving load/error state across lifecycle cleanup.
@@ -62,12 +94,7 @@ export function loadChatwootSdkScript({
       onError();
       return noop;
     }
-    existingScript.addEventListener('load', onLoad, { once: true });
-    existingScript.addEventListener('error', onError, { once: true });
-    return () => {
-      existingScript.removeEventListener('load', onLoad);
-      existingScript.removeEventListener('error', onError);
-    };
+    return watchScript(existingScript, onLoad, onError);
   }
 
   const script = document.createElement('script');
@@ -76,11 +103,7 @@ export function loadChatwootSdkScript({
   script.async = true;
   script.defer = true;
   ensureScriptBookkeeping(script);
-  script.addEventListener('load', onLoad, { once: true });
-  script.addEventListener('error', onError, { once: true });
+  const detach = watchScript(script, onLoad, onError);
   document.head.appendChild(script);
-  return () => {
-    script.removeEventListener('load', onLoad);
-    script.removeEventListener('error', onError);
-  };
+  return detach;
 }

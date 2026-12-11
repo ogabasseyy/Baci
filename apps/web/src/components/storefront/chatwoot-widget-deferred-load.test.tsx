@@ -76,6 +76,7 @@ describe('ChatwootWidget deferred initialization', () => {
     fireEvent.pointerDown(window);
     fireEvent.keyDown(window);
     fireEvent.touchStart(window);
+    fireEvent.load(scriptsAfterScroll[0]);
     act(() => {
       vi.advanceTimersByTime(DEFAULT_CHATWOOT_IDLE_DELAY_MS + 5_000);
     });

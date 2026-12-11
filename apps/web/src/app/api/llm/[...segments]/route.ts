@@ -22,7 +22,6 @@ import {
   buildStorefrontContactMarkdown,
   buildStorefrontFaqMarkdown,
   buildStorefrontHomeMarkdown,
-  markdownResponse,
   notFoundMarkdownResponse,
   unavailableMarkdownResponse,
 } from '@/lib/llms-markdown';
@@ -32,8 +31,13 @@ import {
 } from '@/lib/public-blog-content-quality';
 import { matchesStorefrontProductCategorySection } from '@/lib/storefront-agent-urls';
 import { isStorefrontAgentDiscoveryAllowed } from '@/lib/storefront-brand-settings';
+import { buildProductCanonicalUrl } from '@/lib/storefront-product-canonical-url';
 import { StorefrontReadUnavailableError } from '@/lib/storefront-read-result';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
+import {
+  createStorefrontMarkdownResponder,
+  type StorefrontMarkdownResponder,
+} from './storefront-markdown-responder';
 
 function notFound() {
   return notFoundMarkdownResponse(
@@ -65,10 +69,6 @@ function matchesHostMerchantSegment(
 
 function unavailable() {
   return unavailableMarkdownResponse('# Temporarily Unavailable\n');
-}
-
-function storefrontMarkdown(body: string) {
-  return markdownResponse(body, { noStore: true });
 }
 
 /**
@@ -174,10 +174,14 @@ async function handleLlmRequest(
 
   const merchantSlug = merchant.slug || slug;
   const baseUrl = isPlatformHost ? `${origin}/${merchantSlug}` : origin;
+  const storefrontMarkdown = createStorefrontMarkdownResponder(request);
 
   // 1 segment: /api/llm/[slug] → storefront home
   if (segments.length === 1) {
-    return storefrontMarkdown(buildStorefrontHomeMarkdown(merchant, baseUrl));
+    return storefrontMarkdown(
+      buildStorefrontHomeMarkdown(merchant, baseUrl),
+      baseUrl
+    );
   }
 
   const page = segments[1];
@@ -187,7 +191,8 @@ async function handleLlmRequest(
     switch (page.toLowerCase()) {
       case 'about':
         return storefrontMarkdown(
-          buildStorefrontAboutMarkdown(merchant, baseUrl)
+          buildStorefrontAboutMarkdown(merchant, baseUrl),
+          `${baseUrl}/about`
         );
 
       case 'contact':
@@ -198,12 +203,14 @@ async function handleLlmRequest(
         )
           return notFound();
         return storefrontMarkdown(
-          buildStorefrontContactMarkdown(merchant, baseUrl)
+          buildStorefrontContactMarkdown(merchant, baseUrl),
+          `${baseUrl}/contact`
         );
 
       case 'faq': {
         return storefrontMarkdown(
-          buildStorefrontFaqMarkdown(merchant, baseUrl)
+          buildStorefrontFaqMarkdown(merchant, baseUrl),
+          `${baseUrl}/faq`
         );
       }
 
@@ -217,7 +224,8 @@ async function handleLlmRequest(
             baseUrl,
             publicPosts,
             filterPublicBlogCategories(data.categories)
-          )
+          ),
+          `${baseUrl}/blog`
         );
       }
 
@@ -230,7 +238,13 @@ async function handleLlmRequest(
         if (!evaluateStorefrontSlugSafety(page).safe) {
           return notFound();
         }
-        return serveCategoryMarkdown(merchant, merchantSlug, baseUrl, page);
+        return serveCategoryMarkdown(
+          merchant,
+          merchantSlug,
+          baseUrl,
+          page,
+          storefrontMarkdown
+        );
     }
   }
 
@@ -253,7 +267,8 @@ async function handleLlmRequest(
       const data = await getCachedBlogPost(merchantSlug, item);
       if (!data) return notFound();
       return storefrontMarkdown(
-        buildBlogPostMarkdown(data.merchant, baseUrl, data.post)
+        buildBlogPostMarkdown(data.merchant, baseUrl, data.post),
+        `${baseUrl}/blog/${item}`
       );
     }
 
@@ -263,7 +278,10 @@ async function handleLlmRequest(
     if (!matchesStorefrontProductCategorySection(section, product)) {
       return notFound();
     }
-    return storefrontMarkdown(buildProductMarkdown(merchant, baseUrl, product));
+    return storefrontMarkdown(
+      buildProductMarkdown(merchant, baseUrl, product),
+      buildProductCanonicalUrl(baseUrl, product)
+    );
   }
 
   return notFound();
@@ -273,13 +291,15 @@ async function serveCategoryMarkdown(
   merchant: NonNullable<Awaited<ReturnType<typeof getMerchantByIdentifier>>>,
   slug: string,
   origin: string,
-  category: string
+  category: string,
+  storefrontMarkdown: StorefrontMarkdownResponder
 ) {
   const data = await getCachedCategoryPageData(merchant.id, category, slug);
   if (!data || !Array.isArray(data.products) || data.products.length === 0) {
     return notFound();
   }
   return storefrontMarkdown(
-    buildCategoryMarkdown(merchant, origin, category, data)
+    buildCategoryMarkdown(merchant, origin, category, data),
+    `${origin}/${category}`
   );
 }

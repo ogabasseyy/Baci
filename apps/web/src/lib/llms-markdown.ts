@@ -1,14 +1,34 @@
 import { AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS } from '@/config/agentic-payment-discovery-cache';
+import { buildCanonicalLinkHeader } from '@/lib/llms-markdown-mirror';
 
 const CACHE_CONTROL = 'public, max-age=3600, s-maxage=3600';
 
+interface MarkdownResponseOptions {
+  noStore?: boolean;
+  /**
+   * Set ONLY for explicit `.md` mirror URLs: adds `noindex` and an HTTP
+   * canonical `Link` to the HTML page. Never set for negotiated markdown on
+   * the canonical URL, or the indexed HTML page itself could be dropped.
+   */
+  mirrorCanonicalUrl?: string;
+}
+
 function createMarkdownResponse(
   body: string,
-  options?: { noStore?: boolean }
+  options?: MarkdownResponseOptions
 ): Response {
   const cacheHeaders = options?.noStore
     ? AGENTIC_PAYMENT_DISCOVERY_NO_STORE_HEADERS
     : { 'Cache-Control': CACHE_CONTROL };
+  const canonicalLink = options?.mirrorCanonicalUrl
+    ? buildCanonicalLinkHeader(options.mirrorCanonicalUrl)
+    : null;
+  const indexingHeaders: Record<string, string> = options?.mirrorCanonicalUrl
+    ? { 'X-Robots-Tag': 'noindex, noarchive' }
+    : { 'X-Robots-Tag': 'noarchive' };
+  if (canonicalLink) {
+    indexingHeaders.Link = canonicalLink;
+  }
 
   return new Response(body, {
     status: 200,
@@ -16,14 +36,14 @@ function createMarkdownResponse(
       'Content-Type': 'text/markdown; charset=utf-8',
       ...cacheHeaders,
       Vary: 'Accept',
-      'X-Robots-Tag': 'noarchive',
+      ...indexingHeaders,
     },
   });
 }
 
 export function markdownResponse(
   body: string,
-  options?: { noStore?: boolean }
+  options?: MarkdownResponseOptions
 ): Response {
   return createMarkdownResponse(body, options);
 }

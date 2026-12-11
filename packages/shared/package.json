@@ -20,6 +20,7 @@
     "./insurance": "./src/insurance/index.ts",
     "./lib": "./src/lib/index.ts",
     "./lib/commerce-variant-axis": "./src/lib/commerce-variant-axis.ts",
+    "./lib/customer-order-status": "./src/lib/customer-order-status.ts",
     "./lib/empty-search-refinements": "./src/lib/empty-search-refinements.ts",
     "./lib/filter-by-location-phrase": "./src/lib/filter-by-location-phrase.ts",
     "./lib/gigl-tracking-status": "./src/lib/gigl-tracking-status.ts",

@@ -1,4 +1,5 @@
 import {
+  act,
   continueToPaymentAfterPickupCheck,
   expect,
   fireEvent,
@@ -6,7 +7,6 @@ import {
   mockCaptureCheckoutFunnelEventOnce,
   renderCheckoutWithStoreRates,
   screen,
-  toast,
   useCart,
   useMerchantSafe,
   usePersistedForm,
@@ -136,9 +136,6 @@ it('confirms DVA transfers only after the server detects payment', async () => {
   } as unknown as ReturnType<typeof useMerchantSafe>);
   vi.mocked(usePersistedForm).mockReturnValue(paymentForm);
 
-  // This test exercises settlement. Warm the real modal module before the
-  // interaction so a cold CI worker's transform time cannot mask that flow.
-  await import('./checkout/components/DvaModal');
   renderCheckoutWithStoreRates();
   fireEvent.click(screen.getByRole('button', { name: /delivery method/i }));
   fireEvent.click(screen.getByRole('button', { name: /store pickup/i }));
@@ -148,11 +145,23 @@ it('confirms DVA transfers only after the server detects payment', async () => {
     .find((radio) => radio.getAttribute('value') === 'bank_transfer');
   expect(paymentRadio).toBeDefined();
   fireEvent.click(paymentRadio as HTMLInputElement);
-  fireEvent.click(
-    screen
-      .getAllByRole('button', { name: /place order/i })
-      .find((button) => !button.hasAttribute('disabled')) as HTMLButtonElement
-  );
+  await act(async () => {
+    fireEvent.click(
+      screen
+        .getAllByRole('button', { name: /place order/i })
+        .find((button) => !button.hasAttribute('disabled')) as HTMLButtonElement
+    );
+  });
+  await waitFor(() => {
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/payments/initialize',
+      expect.objectContaining({ method: 'POST' })
+    );
+  });
+  // Finish loading the real modal before waiting for Suspense to reveal it.
+  await act(async () => {
+    await import('./checkout/components/DvaModal');
+  });
   const confirmButton = await screen.findByRole(
     'button',
     { name: /confirm transfer sent/i },
@@ -161,14 +170,12 @@ it('confirms DVA transfers only after the server detects payment', async () => {
 
   // Still pending: no completion, no navigation — the modal stays open.
   fireEvent.click(confirmButton);
+  expect(
+    screen.getByRole('button', { name: /verifying transfer/i })
+  ).toBeDisabled();
   await waitFor(() => {
     expect(fetchMock).toHaveBeenCalledWith(
       expect.stringContaining('/api/storefront/orders/track-order')
-    );
-  });
-  await waitFor(() => {
-    expect(toast).toHaveBeenCalledWith(
-      expect.objectContaining({ title: 'Transfer not detected yet' })
     );
   });
   const retryButton = await screen.findByRole('button', {

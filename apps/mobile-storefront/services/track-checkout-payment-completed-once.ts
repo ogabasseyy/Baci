@@ -142,8 +142,26 @@ export async function trackCheckoutPaymentCompletedOnce(
     }
     // After the fallible emission succeeds: a rolled-back attempt must
     // not leave a funnel payment_completed behind, or its retry would
-    // double-count the conversion.
-    trackCheckoutPaymentCompleted(input);
+    // double-count the conversion. If PostHog capture explicitly reports
+    // unavailable/failed (`false`), release the claim so a later poll can retry.
+    const funnelCaptured = trackCheckoutPaymentCompleted(input);
+    if (funnelCaptured === false) {
+      log.warn(
+        'Checkout payment_completed capture failed or unavailable; claim released.'
+      );
+      // If this call already dispatched the ad purchase, persist its claim
+      // before releasing payment_completed so a later retry does not
+      // double-send the ad purchase.
+      if (!purchaseAlreadySent) {
+        await claimCheckoutPurchaseTracking(input.orderId);
+        await markCheckoutPurchaseEmitted(input.orderId);
+      }
+      await releaseCheckoutPurchaseTracking(
+        input.orderId,
+        PAYMENT_COMPLETED_CLAIM_EVENT
+      );
+      return 'released';
+    }
     // Emission proof for crash recovery: a restart after this point reads
     // the claim as recorded at any age. Without it, a crash between grant
     // and dispatch would orphan the claim and a later poll could

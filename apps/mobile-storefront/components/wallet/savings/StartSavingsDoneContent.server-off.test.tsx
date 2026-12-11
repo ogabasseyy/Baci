@@ -25,6 +25,25 @@ describe('StartSavingsDoneContent with PiggyVest off', () => {
     });
   });
 
+  it('confirms a partial one-time deposit without suggesting a recurring amount', () => {
+    render(
+      <StartSavingsDoneContent
+        colors={Colors.light}
+        controller={createStartSavingsController({
+          contributionValue: 200000,
+          effectiveInitialContribution: 200000,
+          isLumpSumMode: true,
+        })}
+      />
+    );
+    expect(
+      screen.getByText(
+        'Your ₦200,000 deposit is in. You can add more anytime from your wallet.'
+      )
+    ).toBeOnTheScreen();
+    expect(screen.queryByText(/a day/)).toBeNull();
+  });
+
   it('mentions a real head start and goes to the wallet', () => {
     const controller = createStartSavingsController({
       effectiveInitialContribution: 5000,

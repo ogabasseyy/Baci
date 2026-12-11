@@ -34,6 +34,11 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
   const startDate = completeToday ? today : controller.startDate;
   const phoneDate = completeToday ? today : controller.maturityDate;
   const startLabel = formatDateTimeDisplay(startDate, 'date');
+  const endTitle = santa
+    ? 'Letter deadline'
+    : controller.isLumpSumMode && !completeToday
+      ? 'Goal date'
+      : "It's yours";
   const endLabel =
     (santa ? formatSantaScheduleTime(controller.santaClosesAt) : null) ??
     formatDateTimeDisplay(phoneDate, 'date');
@@ -59,17 +64,22 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
       </View>
       <View>
         <Text style={[styles.headline, { color: colors.text }]}>
-          {formatNgnCurrency(controller.contributionValue)}{' '}
-          {savingsPaceWords(controller.frequency)}
+          {controller.isLumpSumMode
+            ? `${formatNgnCurrency(controller.effectiveInitialContribution || controller.contributionValue)} one-time deposit`
+            : `${formatNgnCurrency(controller.contributionValue)} ${savingsPaceWords(controller.frequency)}`}
         </Text>
         <Text style={[styles.sub, { color: colors.textSecondary }]}>
-          {santa
-            ? 'Save toward your device through the Santa letter deadline.'
-            : yoursLine(
-                daysToGo,
-                controller.maturityDate,
-                headStartShare(controller)
-              )}
+          {controller.isLumpSumMode
+            ? santa
+              ? 'One-time deposit toward your Santa challenge goal.'
+              : 'Add more anytime from your wallet.'
+            : santa
+              ? 'Save toward your device through the Santa letter deadline.'
+              : yoursLine(
+                  daysToGo,
+                  controller.maturityDate,
+                  headStartShare(controller)
+                )}
         </Text>
       </View>
       <View
@@ -89,12 +99,7 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
         </View>
         <View style={styles.barLabels}>
           <DateLabel colors={colors} label="Start" value={startLabel} />
-          <DateLabel
-            colors={colors}
-            label={santa ? 'Letter deadline' : "It's yours"}
-            value={endLabel}
-            end
-          />
+          <DateLabel colors={colors} label={endTitle} value={endLabel} end />
         </View>
       </View>
       <View style={[styles.rows, { borderColor: colors.border }]}>

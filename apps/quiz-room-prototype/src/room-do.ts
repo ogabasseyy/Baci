@@ -1,3 +1,4 @@
+import { acknowledgeScoreboardOutbox } from './acknowledge-scoreboard-outbox';
 import { assertAdmissionEligible } from './assert-admission-eligible';
 import {
   computeAttemptBundleChecksumSha256,
@@ -42,10 +43,7 @@ import {
   type ManifestAttemptReader,
   readManifestAttemptPendingAt,
 } from './room-manifest-recovery';
-import {
-  acknowledgeScoreboardOutbox,
-  readScoreboardOutbox,
-} from './room-scoreboard-outbox';
+import { readScoreboardOutbox } from './room-scoreboard-outbox';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 import { usesEdgeAdmissions } from './uses-edge-admissions';
 

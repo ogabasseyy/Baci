@@ -26,7 +26,7 @@ VALUES ('c1000000-0000-4000-8000-000000000032','c1000000-0000-4000-8000-00000000
 INSERT INTO public.customer_wallets(id, customer_id, merchant_id, available_balance, total_redeemed)
 VALUES ('c1000000-0000-4000-8000-000000000041','c1000000-0000-4000-8000-000000000021','c1000000-0000-4000-8000-000000000011',5000,10000);
 INSERT INTO public.customer_savings_goals(id, merchant_id, customer_id, product_id, variant_id, title, target_amount, current_amount, contribution_amount, contribution_frequency, start_date, maturity_date, source_mode, status, spent_at, terms_accepted_at, non_withdrawable_accepted_at)
-VALUES ('c1000000-0000-4000-8000-000000000042','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000032','Device Goal',100000,0,1000,'daily',current_date,current_date + 30,'manual','spent',now(),now(),now());
+VALUES ('c1000000-0000-4000-8000-000000000042','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000021','c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000032','Device Goal',100000,0,1000,'daily',(statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date,(statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date + 30,'manual','spent',now(),now(),now());
 
 INSERT INTO public.orders(id, merchant_id, customer_id, customer_email, order_number, total, amount_paid, currency, payment_status, payment_method, shipping_status, tracking_token, shipped_at)
 VALUES
@@ -458,7 +458,7 @@ SELECT set_config('request.jwt.claim.sub','c1000000-0000-4000-8000-000000000001'
 INSERT INTO public.customer_wallets(id, customer_id, merchant_id, available_balance, total_redeemed)
 VALUES ('c1000000-0000-4000-8000-000000000043','c1000000-0000-4000-8000-000000000022','c1000000-0000-4000-8000-000000000011',2000,3000);
 INSERT INTO public.customer_savings_goals(id, merchant_id, customer_id, product_id, variant_id, title, target_amount, current_amount, contribution_amount, contribution_frequency, start_date, maturity_date, source_mode, status, spent_at, terms_accepted_at, non_withdrawable_accepted_at)
-VALUES ('c1000000-0000-4000-8000-000000000044','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000032','Guest Goal',100000,0,1000,'daily',current_date,current_date + 30,'manual','spent',now(),now(),now());
+VALUES ('c1000000-0000-4000-8000-000000000044','c1000000-0000-4000-8000-000000000011','c1000000-0000-4000-8000-000000000022','c1000000-0000-4000-8000-000000000031','c1000000-0000-4000-8000-000000000032','Guest Goal',100000,0,1000,'daily',(statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date,(statement_timestamp() AT TIME ZONE 'Africa/Lagos')::date + 30,'manual','spent',now(),now(),now());
 
 INSERT INTO private.uba_redvault_write_context VALUES (pg_catalog.txid_current())
 ON CONFLICT DO NOTHING;

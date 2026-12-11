@@ -28,13 +28,16 @@ export function getPhoneOptionAttachment(
     ''
   );
   const lookup = subjects.length ? null : getPhoneLookupSubject(text);
-  const standalone =
-    STANDALONE.test(refinement) ||
-    (lookup !== null && STANDALONE.test(omitOptions(lookup.value)));
+  const standalone = STANDALONE.test(refinement);
+  const lookupOptions =
+    lookup && STANDALONE.test(omitOptions(lookup.value)) ? lookup : null;
   return (start: number, end: number): boolean => {
     if (isPhoneOptionExcluded(text.slice(0, start))) return false;
     return (
       standalone ||
+      (lookupOptions &&
+        start >= lookupOptions.start &&
+        end <= lookupOptions.end) ||
       subjects.some((subject) => {
         if (end <= subject.start) {
           const gap = text.slice(end, subject.start);

@@ -57,6 +57,21 @@ it.each([
 });
 
 it.each([
+  'Is the yellow 128GB in stock for Black Friday?',
+  'Is the yellow 128GB available for my new job?',
+])('only applies options from the lookup subject: %s', (question) => {
+  const intent = resolvePhoneIntent([
+    user('How much is an iPhone 11?'),
+    user(question),
+  ]);
+  expect(intent?.selectionFor('iphone 11')).toMatchObject({
+    storage: [128],
+    colors: ['yellow'],
+    conditions: [],
+  });
+});
+
+it.each([
   'Is the iPhone 15 available for Black Friday?',
   'The sky is blue. Is the iPhone 15 in stock?',
   'Does the iPhone 15 camera capture green birds well?',

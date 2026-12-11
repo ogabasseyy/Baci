@@ -327,6 +327,15 @@ LANGUAGE plpgsql
 SET search_path = public, pg_temp
 AS $$
 BEGIN
+  IF NEW.tenant_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+    FROM public.email_tenants AS et
+    WHERE et.id = NEW.tenant_id
+      AND et.merchant_id = NEW.merchant_id
+  ) THEN
+    RAISE EXCEPTION 'Campaign tenant_id must belong to the same merchant';
+  END IF;
+
   IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN
     IF TG_OP = 'INSERT' THEN
       IF NEW.sent_count IS DISTINCT FROM 0
@@ -340,7 +349,10 @@ BEGIN
         RAISE EXCEPTION 'Protected email campaign counter columns can only be set by service_role';
       END IF;
     ELSIF TG_OP = 'UPDATE' THEN
-      IF NEW.sent_count IS DISTINCT FROM OLD.sent_count
+      IF NEW.merchant_id IS DISTINCT FROM OLD.merchant_id
+        OR (OLD.tenant_id IS NOT NULL AND NEW.tenant_id IS DISTINCT FROM OLD.tenant_id)
+        OR (OLD.status IN ('sending', 'sent', 'paused', 'failed') AND NEW.tenant_id IS DISTINCT FROM OLD.tenant_id)
+        OR NEW.sent_count IS DISTINCT FROM OLD.sent_count
         OR NEW.delivered_count IS DISTINCT FROM OLD.delivered_count
         OR NEW.bounce_count IS DISTINCT FROM OLD.bounce_count
         OR NEW.permanent_bounce_count IS DISTINCT FROM OLD.permanent_bounce_count
@@ -348,7 +360,7 @@ BEGIN
         OR NEW.unsubscribe_count IS DISTINCT FROM OLD.unsubscribe_count
         OR NEW.completed_at IS DISTINCT FROM OLD.completed_at
       THEN
-        RAISE EXCEPTION 'Protected email campaign counter columns can only be modified by service_role';
+        RAISE EXCEPTION 'Protected email campaign columns can only be modified by service_role';
       END IF;
     END IF;
   END IF;

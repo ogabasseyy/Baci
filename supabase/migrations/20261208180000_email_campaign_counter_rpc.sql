@@ -177,6 +177,15 @@ BEGIN
     v_unsubscribe_count
   FROM public.increment_email_campaign_counter(v_campaign_id, v_counter) AS c;
 
+  IF v_tenant_id IS NULL THEN
+    SELECT et.id
+    INTO v_tenant_id
+    FROM public.email_campaigns AS ec
+    JOIN public.email_tenants AS et
+      ON et.merchant_id = ec.merchant_id
+    WHERE ec.id = v_campaign_id;
+  END IF;
+
   IF p_event_type = 'permanent_bounce'
     AND v_tenant_id IS NOT NULL
     AND v_sent_count >= 50

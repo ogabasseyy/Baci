@@ -70,6 +70,24 @@ function createMockSupabase(fixtures: {
 }
 
 describe('resolveSegmentRecipients', () => {
+  it('keeps ordinary subscriber addresses and rejects whitespace or a missing domain dot', async () => {
+    const supabase = createMockSupabase({
+      subscribedRows: [
+        { email: 'alice@example.com' },
+        { email: '  Sam@Stores.example  ' },
+        { email: 'invalid address@example.com' },
+        { email: 'invalid@example' },
+      ],
+    });
+
+    await expect(
+      resolveSegmentRecipients(supabase, 'merchant-1', 'all_active')
+    ).resolves.toEqual([
+      { email: 'alice@example.com' },
+      { email: 'sam@stores.example' },
+    ]);
+  });
+
   it('excludes unverified Santa chat emails that lack an active newsletter opt-in', async () => {
     const supabase = createMockSupabase({
       santaRows: [

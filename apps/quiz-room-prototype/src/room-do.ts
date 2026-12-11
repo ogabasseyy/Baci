@@ -1,3 +1,4 @@
+import { acknowledgeScoreboardOutbox } from './acknowledge-scoreboard-outbox';
 import { assertAdmissionEligible } from './assert-admission-eligible';
 import {
   computeAttemptBundleChecksumSha256,
@@ -42,6 +43,7 @@ import {
   type ManifestAttemptReader,
   readManifestAttemptPendingAt,
 } from './room-manifest-recovery';
+import { readScoreboardOutbox } from './room-scoreboard-outbox';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 import { usesEdgeAdmissions } from './uses-edge-admissions';
 
@@ -1069,6 +1071,11 @@ export class QuizRoomEngine {
         throw new QuizRoomError('QZ030', 'attempt_limit_reached', 409);
       }
 
+      // Resume and start-request replays above do not consume a new window.
+      if (config.endsAtMs - nowMs < config.timePerQuestionSeconds * 1000) {
+        throw new QuizRoomError('QZ002', 'quiz_event_not_open', 409);
+      }
+
       const maxNum = existingRows.reduce(
         (max, r) => (r.attempt_number > max ? r.attempt_number : max),
         0
@@ -1335,16 +1342,14 @@ export class QuizRoomEngine {
                 attemptRow.attempt_id
               );
             }
-            const nextAlarmState =
-              isRepairedFinalQuestion ||
-              (canRecoverTimelyFinalAnswer && timelyScoreDelta > 0)
-                ? this.enqueueSubmittedAttemptSync(
-                    attemptRow.attempt_id,
-                    config,
-                    alarmState,
-                    nowMs
-                  )
-                : alarmState;
+            const nextAlarmState = canRecoverTimelyFinalAnswer
+              ? this.enqueueSubmittedAttemptSync(
+                  attemptRow.attempt_id,
+                  config,
+                  alarmState,
+                  nowMs
+                )
+              : alarmState;
             const refreshed = {
               ...attemptRow,
               score: attemptRow.score + timelyScoreDelta,
@@ -2353,14 +2358,8 @@ export class QuizRoomEngine {
       alarmState.nextScoreboardTickMs !== null &&
       nowMs >= alarmState.nextScoreboardTickMs
     ) {
-      const pending = this.storage.exec<AttemptRow>(
-        `SELECT a.*
-         FROM room_scoreboard_outbox o
-         INNER JOIN room_attempts a ON a.attempt_id = o.attempt_id
-         WHERE a.status = 'submitted' AND a.submitted_at_ms IS NOT NULL
-         ORDER BY o.attempt_id ASC`
-      ).rows;
-      if (pending.length > 0) {
+      const { competitive, pending } = readScoreboardOutbox(this.storage);
+      if (competitive.length > 0) {
         scoreboardTicked = true;
         if (this.hooks.onScoreboardTick) {
           await this.hooks.onScoreboardTick({
@@ -2368,7 +2367,7 @@ export class QuizRoomEngine {
             merchantId: config.merchantId,
             roomId: this.roomId,
             tickAtMs: nowMs,
-            submissions: pending.map((a) => ({
+            submissions: competitive.map((a) => ({
               attemptId: a.attempt_id,
               customerId: a.customer_id,
               userId: a.user_id,
@@ -2383,14 +2382,8 @@ export class QuizRoomEngine {
           });
         }
       }
-      const deliveredIds = pending.map((a) => a.attempt_id);
       this.storage.transactionSync(() => {
-        for (const attemptId of deliveredIds) {
-          this.storage.exec(
-            `DELETE FROM room_scoreboard_outbox WHERE attempt_id = ?`,
-            attemptId
-          );
-        }
+        acknowledgeScoreboardOutbox(this.storage, pending);
         this.storage.exec(
           `DELETE FROM room_scoreboard_outbox
            WHERE NOT EXISTS (

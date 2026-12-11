@@ -4,6 +4,8 @@ export const actionRequest =
   /\b(?:order|orders|payment|payments|paid|pay|transfer|cancel|refund|receipt|delivery|deliver|shipping|track|tracking|cart|checkout|support|buy\s+(?:it|that|this))\b/i;
 export const nonCatalogRequest =
   /\b(?:negotiat\w*|discount\w*|haggl\w*|(?:last|final)\s+price|(?:reduce|lower)\s+(?:the\s+|your\s+)?(?:price|cost)|bargain|deal|warrant(?:y|ies)|instal{1,2}ments?|returns?|refund\w*|polic(?:y|ies)|contact|address|location|(?:sell|trade|swap)\s+(?:my|this|that)|carry\b[^?]{0,80}\b(?:airport|airplane|plane|flight))\b/i;
+export const optionNegation =
+  /\b(?:not|no|without|avoid|exclude|except|never|don['’]?t)\b/i;
 
 // These conditions require evidence beyond the catalog's recommendation tags.
 export const uncheckedOption =
@@ -225,13 +227,8 @@ export function resolveWifiOnly(text: string): {
     /(?:\b(?:not|no|without|avoid|exclude|except|never|don['’]?t)\s+(?:an?\s+)?)?\bwi[\s-]*fi[\s-]*only\b/gi;
   const last = [...text.matchAll(directive)].at(-1)?.[0] ?? '';
   return {
-    wifiOnly:
-      Boolean(last) &&
-      !/^(?:not|no|without|avoid|exclude|except|never|don['’]?t)\b/i.test(last),
-    otherNegation:
-      /\b(?:not|no|without|avoid|exclude|except|never|don['’]?t)\b/i.test(
-        text.replace(directive, ' ')
-      ),
+    wifiOnly: Boolean(last) && !optionNegation.test(last),
+    otherNegation: optionNegation.test(text.replace(directive, ' ')),
   };
 }
 

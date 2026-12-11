@@ -34,7 +34,7 @@ const configuration = {
 };
 
 describe('QuizLaunchDialog', () => {
-  it('summarizes and confirms the launch', async () => {
+  it('defaults private tests to one Cloudflare room', async () => {
     const onConfirm = vi.fn();
     const review = { questions: [{ correctOptionId: 'a', position: 1 }] };
     const user = userEvent.setup();
@@ -54,7 +54,18 @@ describe('QuizLaunchDialog', () => {
     await user.click(
       within(dialog).getByRole('button', { name: /launch quiz/i })
     );
-    expect(onConfirm).toHaveBeenCalledWith(review);
+    expect(onConfirm).toHaveBeenCalledWith(review, undefined, {
+      backendMode: 'edge_rooms',
+      edgeRoomCount: 1,
+    });
+    await user.selectOptions(
+      within(dialog).getByRole('combobox', { name: /execution engine/i }),
+      'postgres'
+    );
+    await user.click(
+      within(dialog).getByRole('button', { name: /launch quiz/i })
+    );
+    expect(onConfirm).toHaveBeenLastCalledWith(review);
   });
 
   it('allows enabling retries with a custom maxAttempts count in test mode', async () => {
@@ -83,6 +94,8 @@ describe('QuizLaunchDialog', () => {
       within(dialog).getByRole('button', { name: /launch quiz/i })
     );
     expect(onConfirm).toHaveBeenCalledWith(review, undefined, {
+      backendMode: 'edge_rooms',
+      edgeRoomCount: 1,
       maxAttempts: 5,
     });
   });

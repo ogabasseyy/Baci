@@ -1,0 +1,1 @@
+supabase/migrations/tests/quiz_fair_entry_and_ranking.sql

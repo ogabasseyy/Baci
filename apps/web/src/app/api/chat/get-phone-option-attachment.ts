@@ -1,3 +1,4 @@
+import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { isPhoneOptionExcluded } from './is-phone-option-excluded';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
@@ -9,13 +10,6 @@ const AFTER =
   /^(?:(?:\s+(?:in|with)\b)?\s*(?:[.,!?;:]|$)|\s+(?:and|or|but|thanks|please|instead|now|today|currently|in stock|available|(?:of )?storage|capacity|version|variant|finish|colou?rs?|condition|under|below|within|cost|price)\b)/i;
 const STANDALONE =
   /^(?:[\s.!?,:;+/–-]*\b(?:please|pls|thanks|and|or|in|a|an|the|one|ones|iphone|phone|yes|okay|actually|storage|capacity|condition|colour|color|finish|version|variant)\b)*[\s.!?,:;+/–-]*$/i;
-
-// A stock question can describe the active phone by its options alone.
-const IMPLICIT_STOCK_QUESTION =
-  /^\s*(?:and\s+)?(?:is|are)\s+the\s+[\s,:/+–-]+(?:(?:one|version|variant)\s+)?\s*(?:(?:still|currently)\s+)?(?:in stock|available)(?:\s+or not)?[.?!\s]*$/i;
-
-const IMPLICIT_PRICE_QUESTION =
-  /^\s*(?:and\s+)?(?:how much (?:is|are)|what(?:['’]s| is) (?:the )?(?:price|cost) (?:of|for))\s+the\s+[\s,:/+–-]+(?:(?:one|version|variant)\s*)?[.?!\s]*$/i;
 
 /** Recognize a selection from its attachment to the model or active choice. */
 export function getPhoneOptionAttachment(
@@ -33,11 +27,10 @@ export function getPhoneOptionAttachment(
     /^\s*(?:i|we)\s+(?:want|need|prefer|would like)\b/i,
     ''
   );
+  const lookup = subjects.length ? null : getPhoneLookupSubject(text);
   const standalone =
     STANDALONE.test(refinement) ||
-    (!subjects.length &&
-      (IMPLICIT_STOCK_QUESTION.test(refinement) ||
-        IMPLICIT_PRICE_QUESTION.test(refinement)));
+    (lookup !== null && STANDALONE.test(omitOptions(lookup.value)));
   return (start: number, end: number): boolean => {
     if (isPhoneOptionExcluded(text.slice(0, start))) return false;
     return (

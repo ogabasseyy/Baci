@@ -10,6 +10,10 @@ const AFTER =
 const STANDALONE =
   /^(?:[\s.!?,:;+/–-]*\b(?:please|pls|thanks|and|or|in|a|an|the|one|ones|iphone|phone|yes|okay|actually|storage|capacity|condition|colour|color|finish|version|variant)\b)*[\s.!?,:;+/–-]*$/i;
 
+// A stock question can describe the active phone by its options alone.
+const IMPLICIT_STOCK_QUESTION =
+  /^\s*(?:and\s+)?(?:is|are)\s+the\s+[\s,:/+–-]+(?:(?:one|version|variant)\s+)?\s*(?:(?:still|currently)\s+)?(?:in stock|available)(?:\s+or not)?[.?!\s]*$/i;
+
 /** Recognize a selection from its attachment to the model or active choice. */
 export function getPhoneOptionAttachment(
   text: string,
@@ -26,7 +30,9 @@ export function getPhoneOptionAttachment(
     /^\s*(?:i|we)\s+(?:want|need|prefer|would like)\b/i,
     ''
   );
-  const standalone = STANDALONE.test(refinement);
+  const standalone =
+    STANDALONE.test(refinement) ||
+    (!subjects.length && IMPLICIT_STOCK_QUESTION.test(refinement));
   return (start: number, end: number): boolean => {
     if (isPhoneOptionExcluded(text.slice(0, start))) return false;
     return (

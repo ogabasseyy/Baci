@@ -30,10 +30,9 @@ export function isUnrelatedPhoneDetailQuestion(text: string) {
     availability?.[2] ??
     direct ??
     postfix;
-  const qualifiedReference =
-    subject && /^(?:this|that)\s+(?:in|with)\b/i.test(subject)
-      ? parseRequestedPhoneOptions(subject)
-      : undefined;
+  const qualifiedReference = subject
+    ? parseRequestedPhoneOptions(subject)
+    : undefined;
   return Boolean(
     subject &&
       !qualifiedReference?.storage.length &&

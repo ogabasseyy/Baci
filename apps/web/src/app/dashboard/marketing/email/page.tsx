@@ -3,7 +3,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { getUserAccess, hasPermission } from '@/lib/api-auth';
+import {
+  type EmailCampaignDashboard,
+  loadEmailCampaignDashboard,
+} from '@/lib/aws-ses/email-campaign-dashboard';
 import { getMerchantForUser } from '@/lib/merchant-server';
+import { createClient } from '@/lib/supabase/server';
 import { EmailCampaignsClient } from './email-campaigns-client';
 
 export const metadata: Metadata = {
@@ -17,6 +23,24 @@ export default async function MarketingEmailPage() {
 
   if (!merchant) {
     redirect('/login');
+  }
+
+  let initialState: EmailCampaignDashboard | undefined;
+  try {
+    const supabase = await createClient();
+    const access = await getUserAccess(supabase);
+    if (
+      access &&
+      access.merchantId === merchant.id &&
+      hasPermission(access, 'marketing', 'view')
+    ) {
+      initialState = await loadEmailCampaignDashboard(
+        supabase,
+        access.merchantId
+      );
+    }
+  } catch {
+    // The client can retry the authenticated API if this initial read fails.
   }
 
   return (
@@ -48,7 +72,7 @@ export default async function MarketingEmailPage() {
         </div>
       </div>
 
-      <EmailCampaignsClient />
+      <EmailCampaignsClient initialState={initialState} />
     </div>
   );
 }

@@ -1,12 +1,19 @@
 'use client';
 
-import { Mail, Send } from 'lucide-react';
+import { AlertTriangle, Mail, Send, ShieldCheck } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import type { EmailCampaignDashboard } from '@/lib/aws-ses/email-campaign-dashboard';
 
 export interface CampaignItem {
   id: string;
@@ -195,6 +202,54 @@ export function CampaignListCard({
           ))
         )}
       </CardContent>
+    </Card>
+  );
+}
+
+export function CampaignTenantCard({
+  tenant,
+  sesConfigured,
+}: {
+  tenant: EmailCampaignDashboard['tenant'];
+  sesConfigured: boolean;
+}) {
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <CardTitle className="flex items-center gap-2">
+              <ShieldCheck className="size-5 text-primary" />
+              Isolated AWS SES Sender Tenant
+            </CardTitle>
+            <CardDescription>
+              {tenant
+                ? `${tenant.aws_tenant_name} • Daily warm-up cap: ${tenant.daily_warmup_limit} • Monthly fair-use cap: ${tenant.monthly_send_limit.toLocaleString()}`
+                : 'Tenant provisions automatically on first campaign send with isolated bounce & complaint protection.'}
+            </CardDescription>
+          </div>
+          <Badge
+            variant={
+              tenant?.reputation_status === 'paused' ? 'destructive' : 'default'
+            }
+          >
+            {tenant?.reputation_status ?? 'ready'}
+          </Badge>
+        </div>
+      </CardHeader>
+      {!sesConfigured && (
+        <CardContent>
+          <div className="flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50/70 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" />
+            <span>
+              AWS SES credentials are not configured yet. Drafts can be staged
+              now; run <code>aws login</code> and set{' '}
+              <code>AWS_SES_ACCESS_KEY_ID</code> /{' '}
+              <code>AWS_SES_SECRET_ACCESS_KEY</code> to send.
+            </span>
+          </div>
+        </CardContent>
+      )}
     </Card>
   );
 }

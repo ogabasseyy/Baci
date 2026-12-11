@@ -3,7 +3,13 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Button } from '@/components/ui/button';
+import { getMerchantEmailDomain } from '@/lib/merchant-email-domain';
+import {
+  emailDomainGate,
+  resolveMerchantForEmailDomain,
+} from '@/lib/merchant-email-domain-access';
 import { getMerchantForUser } from '@/lib/merchant-server';
+import { createClient } from '@/lib/supabase/server';
 import { EmailDomainManager } from './email-domain-manager';
 
 export const metadata: Metadata = {
@@ -17,6 +23,23 @@ export default async function EmailDomainSettingsPage() {
 
   if (!merchant) {
     redirect('/login');
+  }
+
+  let initialConfig:
+    | Awaited<ReturnType<typeof getMerchantEmailDomain>>
+    | undefined;
+  try {
+    const supabase = await createClient();
+    const access = await resolveMerchantForEmailDomain(supabase);
+    if (
+      !('error' in access) &&
+      access.merchantId === merchant.id &&
+      !emailDomainGate(access)
+    ) {
+      initialConfig = await getMerchantEmailDomain(access.merchantId, supabase);
+    }
+  } catch {
+    // The client preserves the authenticated API's retry behavior.
   }
 
   return (
@@ -48,7 +71,7 @@ export default async function EmailDomainSettingsPage() {
         </div>
       </div>
 
-      <EmailDomainManager />
+      <EmailDomainManager initialConfig={initialConfig} />
     </div>
   );
 }

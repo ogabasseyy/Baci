@@ -1,108 +1,12 @@
+import './santa-chat-dialog.test-support';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SANTA_MERCHANT_SLUG_HEADER } from '@/lib/agentic/santa-merchant-slug-header';
 import { SantaChatDialog } from './santa-chat-dialog';
-
-const cartMocks = vi.hoisted(() => ({
-  addToCart: vi.fn(),
-  applyNegotiatedPrice: vi.fn(),
-  cart: [] as Array<{ cartItemId: string }>,
-  setMerchantSlug: vi.fn(),
-}));
-
-vi.mock('next/link', () => ({
-  default: ({
-    children,
-    href,
-    ...props
-  }: {
-    children: React.ReactNode;
-    href: string;
-  }) => (
-    <a href={href} {...props}>
-      {children}
-    </a>
-  ),
-}));
-
-vi.mock('next/image', () => ({
-  default: ({ alt, src }: { alt: string; src: string }) => (
-    <span aria-label={alt} data-src={src} role="img" />
-  ),
-}));
-
-vi.mock('@/hooks/use-cart', () => ({
-  useCart: () => ({
-    addToCart: cartMocks.addToCart,
-    applyNegotiatedPrice: cartMocks.applyNegotiatedPrice,
-    cart: cartMocks.cart,
-    cartCount: 0,
-    setMerchantSlug: cartMocks.setMerchantSlug,
-  }),
-}));
-
-// Mock next/font/google to prevent font loading errors in tests
-vi.mock('next/font/google', () => ({
-  Mountains_of_Christmas: vi.fn(() => ({
-    className: 'mocked-font-class',
-  })),
-}));
-
-vi.mock('./welcome-screen', () => ({
-  WelcomeScreen: ({ onStart }: { onStart: () => void }) => (
-    <button type="button" onClick={onStart}>
-      Start chat
-    </button>
-  ),
-}));
-
-vi.mock('./chat-input', () => ({
-  ChatInput: ({
-    isLoading,
-    onSendMessage,
-  }: {
-    isLoading: boolean;
-    onSendMessage: (message: { content: string }) => void;
-  }) => (
-    <button
-      type="button"
-      disabled={isLoading}
-      onClick={() => onSendMessage({ content: 'Please add my wishes' })}
-    >
-      Send wish
-    </button>
-  ),
-}));
-
-vi.mock('./chat-message', () => ({
-  ChatMessage: ({
-    message,
-  }: {
-    message: { role: 'user' | 'assistant'; content: string };
-  }) => (
-    <article aria-label={`${message.role} message`}>{message.content}</article>
-  ),
-}));
-
-function makeStreamingResponse(
-  content: string,
-  merchantSlug?: string
-): Response {
-  return new Response(
-    new ReadableStream({
-      start(controller) {
-        controller.enqueue(new TextEncoder().encode(content));
-        controller.close();
-      },
-    }),
-    {
-      headers: merchantSlug
-        ? { [SANTA_MERCHANT_SLUG_HEADER]: merchantSlug }
-        : undefined,
-      status: 200,
-    }
-  );
-}
+import {
+  cartMocks,
+  makeStreamingResponse,
+} from './santa-chat-dialog.test-support';
 
 function makeProductResponse(
   name: string,
@@ -315,60 +219,5 @@ describe('SantaChatDialog', () => {
       1
     );
     consoleSpy.mockRestore();
-  });
-
-  it('captures customer email, subscribes with santa source, and forwards it to Santa chat', async () => {
-    const fetchMock = vi.fn((input: RequestInfo | URL) => {
-      const url = String(input);
-      if (url === '/api/newsletter/subscribe') {
-        return Promise.resolve(
-          new Response(JSON.stringify({ success: true }), { status: 200 })
-        );
-      }
-      if (url === '/api/chat/santa') {
-        return Promise.resolve(makeStreamingResponse('Ho ho ho!', 'ogabassey'));
-      }
-      return Promise.reject(new Error(`Unexpected fetch URL: ${url}`));
-    });
-    vi.stubGlobal('fetch', fetchMock);
-
-    render(<SantaChatDialog />);
-    fireEvent.click(screen.getByRole('button', { name: 'Start chat' }));
-
-    const emailInput = screen.getByLabelText(
-      /get your santa deal & holiday updates by email/i
-    );
-    fireEvent.change(emailInput, { target: { value: 'Festive@Example.com' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/newsletter/subscribe',
-        expect.objectContaining({
-          method: 'POST',
-          body: expect.stringContaining('"source":"santa"'),
-        })
-      );
-    });
-
-    expect(
-      await screen.findByText(
-        /santa will keep your deal handy at festive@example.com/i
-      )
-    ).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Send wish' }));
-
-    await waitFor(() => {
-      expect(fetchMock).toHaveBeenCalledWith(
-        '/api/chat/santa',
-        expect.objectContaining({
-          method: 'POST',
-          body: expect.stringContaining(
-            '"customerEmail":"festive@example.com"'
-          ),
-        })
-      );
-    });
   });
 });

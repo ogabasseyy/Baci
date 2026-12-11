@@ -1,8 +1,7 @@
 'use client';
 
-import { AlertTriangle, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
+import { Loader2, Sparkles } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
   Card,
@@ -12,50 +11,34 @@ import {
   CardTitle,
 } from '@/components/ui/card';
 import { fetchWithCsrf } from '@/lib/api-client';
+import type { EmailCampaignDashboard } from '@/lib/aws-ses/email-campaign-dashboard';
 import {
-  type CampaignItem,
   CampaignListCard,
+  CampaignTenantCard,
   CustomCampaignFormCard,
 } from './email-campaign-sections';
 
-interface TenantSummary {
-  id: string;
-  aws_tenant_name: string;
-  from_email: string | null;
-  reputation_status: 'healthy' | 'warning' | 'paused';
-  daily_warmup_limit: number;
-  monthly_send_limit: number;
-}
-
-interface SantaPreset {
-  id: string;
-  label: string;
-  segment: string;
-}
-
-interface DashboardPayload {
-  sesConfigured: boolean;
-  tenant: TenantSummary | null;
-  campaigns: CampaignItem[];
-  santaPresets: SantaPreset[];
-  error?: string;
-}
-
-async function fetchEmailCampaignState(): Promise<DashboardPayload> {
+async function fetchEmailCampaignState(): Promise<EmailCampaignDashboard> {
   const response = await fetch('/api/merchant/email-campaigns', {
     credentials: 'include',
     cache: 'no-store',
   });
-  const payload = (await response.json().catch(() => ({}))) as DashboardPayload;
+  const payload = (await response
+    .json()
+    .catch(() => ({}))) as EmailCampaignDashboard & { error?: string };
   if (!response.ok) {
     throw new Error(payload.error || 'Failed to load email campaigns');
   }
   return payload;
 }
 
-export function EmailCampaignsClient() {
-  const [state, setState] = useState<DashboardPayload | null>(null);
-  const [loading, setLoading] = useState(true);
+export function EmailCampaignsClient({
+  initialState,
+}: {
+  initialState?: EmailCampaignDashboard;
+} = {}) {
+  const [state, setState] = useState(initialState ?? null);
+  const [loading, setLoading] = useState(initialState === undefined);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
   const busy = useRef(false);
@@ -78,6 +61,7 @@ export function EmailCampaignsClient() {
   const [testEmails, setTestEmails] = useState<Record<string, string>>({});
 
   useEffect(() => {
+    if (initialState !== undefined) return;
     let active = true;
     fetchEmailCampaignState()
       .then((payload) => {
@@ -96,7 +80,7 @@ export function EmailCampaignsClient() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialState]);
 
   const refreshState = async () => {
     setState(await fetchEmailCampaignState());
@@ -203,45 +187,10 @@ export function EmailCampaignsClient() {
 
   return (
     <div className="space-y-6">
-      <Card>
-        <CardHeader>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <CardTitle className="flex items-center gap-2">
-                <ShieldCheck className="size-5 text-primary" />
-                Isolated AWS SES Sender Tenant
-              </CardTitle>
-              <CardDescription>
-                {state?.tenant
-                  ? `${state.tenant.aws_tenant_name} • Daily warm-up cap: ${state.tenant.daily_warmup_limit} • Monthly fair-use cap: ${state.tenant.monthly_send_limit.toLocaleString()}`
-                  : 'Tenant provisions automatically on first campaign send with isolated bounce & complaint protection.'}
-              </CardDescription>
-            </div>
-            <Badge
-              variant={
-                state?.tenant?.reputation_status === 'paused'
-                  ? 'destructive'
-                  : 'default'
-              }
-            >
-              {state?.tenant?.reputation_status ?? 'ready'}
-            </Badge>
-          </div>
-        </CardHeader>
-        {!state?.sesConfigured && (
-          <CardContent>
-            <div className="flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50/70 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
-              <AlertTriangle className="mt-0.5 size-4 shrink-0" />
-              <span>
-                AWS SES credentials are not configured yet. Drafts can be staged
-                now; run <code>aws login</code> and set{' '}
-                <code>AWS_SES_ACCESS_KEY_ID</code> /{' '}
-                <code>AWS_SES_SECRET_ACCESS_KEY</code> to send.
-              </span>
-            </div>
-          </CardContent>
-        )}
-      </Card>
+      <CampaignTenantCard
+        tenant={state?.tenant ?? null}
+        sesConfigured={state?.sesConfigured ?? false}
+      />
 
       <Card>
         <CardHeader>

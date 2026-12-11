@@ -28,9 +28,13 @@ import {
 
 export type { EmailDomainConfig, EmailDomainDnsRecord };
 
-export function EmailDomainManager() {
-  const [config, setConfig] = useState<EmailDomainConfig | null>(null);
-  const [loading, setLoading] = useState(true);
+export function EmailDomainManager({
+  initialConfig,
+}: {
+  initialConfig?: EmailDomainConfig | null;
+} = {}) {
+  const [config, setConfig] = useState(initialConfig ?? null);
+  const [loading, setLoading] = useState(initialConfig === undefined);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [domainInput, setDomainInput] = useState('');
@@ -57,6 +61,7 @@ export function EmailDomainManager() {
   };
 
   useEffect(() => {
+    if (initialConfig !== undefined) return;
     let active = true;
     setLoading(true);
     setLoadError(null);
@@ -79,7 +84,7 @@ export function EmailDomainManager() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialConfig]);
 
   const handleRegister = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();

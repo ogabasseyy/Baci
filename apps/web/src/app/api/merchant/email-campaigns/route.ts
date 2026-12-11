@@ -1,8 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import {
-  getSantaPresetSegment,
-  SANTA_PRESETS_SUMMARY,
-} from '@/config/santa-email-presets';
+import { getSantaPresetSegment } from '@/config/santa-email-presets';
 import {
   authenticateApiRequest,
   getUserAccess,
@@ -10,11 +7,9 @@ import {
 } from '@/lib/api-auth';
 import {
   EMAIL_CAMPAIGN_SELECT,
-  EMAIL_TENANT_SELECT,
   type EmailCampaignRow,
-  type EmailTenantRow,
 } from '@/lib/aws-ses/campaign-dispatcher';
-import { getAwsSesConfig } from '@/lib/aws-ses/config';
+import { loadEmailCampaignDashboard } from '@/lib/aws-ses/email-campaign-dashboard';
 import { checkCsrfProtection } from '@/lib/csrf';
 import {
   generateSanta2026CountdownEmail,
@@ -61,33 +56,16 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: 'Permission denied' }, { status: 403 });
   }
 
-  const [tenantRes, campaignsRes] = await Promise.all([
-    auth.supabase
-      .from('email_tenants')
-      .select(EMAIL_TENANT_SELECT)
-      .eq('merchant_id', access.merchantId)
-      .maybeSingle<EmailTenantRow>(),
-    auth.supabase
-      .from('email_campaigns')
-      .select(EMAIL_CAMPAIGN_SELECT)
-      .eq('merchant_id', access.merchantId)
-      .order('created_at', { ascending: false })
-      .limit(50),
-  ]);
-
-  if (tenantRes.error || campaignsRes.error) {
+  try {
+    return NextResponse.json(
+      await loadEmailCampaignDashboard(auth.supabase, access.merchantId)
+    );
+  } catch {
     return NextResponse.json(
       { error: 'Failed to load email campaigns' },
       { status: 500 }
     );
   }
-
-  return NextResponse.json({
-    sesConfigured: getAwsSesConfig().configured,
-    tenant: tenantRes.data ?? null,
-    campaigns: (campaignsRes.data ?? []) as EmailCampaignRow[],
-    santaPresets: SANTA_PRESETS_SUMMARY,
-  });
 }
 
 export async function POST(request: NextRequest) {

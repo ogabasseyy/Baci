@@ -24,7 +24,7 @@ describe('email-campaign-sections', () => {
         <CampaignListCard
           campaigns={[]}
           testEmails={{}}
-          busyKey={null}
+          busy={false}
           onTestEmailChange={vi.fn()}
           onSend={vi.fn()}
         />

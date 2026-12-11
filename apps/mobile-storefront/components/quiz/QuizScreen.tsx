@@ -1,9 +1,8 @@
-import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { createLogger } from '@/lib/logger';
 import { prepareQuizMobileAds } from '@/services/prepare-quiz-mobile-ads';
-import { fetchQuizEvents, submitQuizAnswer } from '@/services/quiz';
+import { submitQuizAnswer } from '@/services/quiz';
 import { submitQuizAnswerV2 } from '@/services/quiz-attempts';
 import { useAuthStore } from '@/stores/auth-store';
 import { useQuizStore } from '@/stores/quiz-store';
@@ -33,8 +32,8 @@ import { useQuizQuestionTimer } from './use-quiz-question-timer';
 import { useQuizResultPolling } from './use-quiz-result-polling';
 import { useQuizAccountChangeReset } from './useQuizAccountChangeReset';
 import { useQuizFinalResultRefresh } from './useQuizFinalResultRefresh';
+import { useQuizLobbyEvents } from './useQuizLobbyEvents';
 import { useQuizLobbyNavigation } from './useQuizLobbyNavigation';
-import { useQuizLobbyRefresh } from './useQuizLobbyRefresh';
 import { useQuizPersistedRecovery } from './useQuizPersistedRecovery';
 import { useQuizStartFlow } from './useQuizStartFlow';
 
@@ -61,7 +60,6 @@ export function QuizScreen({
     result,
     error,
     terminalContext,
-    loadEvents,
     recoverEvent,
     startEvent,
     startEventV2,
@@ -89,7 +87,6 @@ export function QuizScreen({
       result: state.result,
       error: state.error,
       terminalContext: state.terminalContext,
-      loadEvents: state.loadEvents,
       recoverEvent: state.recoverEvent,
       startEvent: state.startEvent,
       startEventV2: state.startEventV2,
@@ -105,10 +102,11 @@ export function QuizScreen({
     }))
   );
   const authUserId = useAuthStore((state) => state.user?.id ?? null);
-  const fetchLobbyEvents = () =>
-    authUserId ? fetchQuizEvents({ focusedEventId }) : Promise.resolve([]);
   useQuizAccountChangeReset();
-  useQuizLobbyRefresh({ authUserId, fetchEvents: fetchLobbyEvents });
+  const { fetchEvents, refreshEvents } = useQuizLobbyEvents(
+    authUserId,
+    focusedEventId
+  );
   const { allowRecovery, dismissRecovery, retryRecovery } =
     useQuizPersistedRecovery({
       canRecover: (id) => isQuizRecoveryCurrent(useQuizStore.getState(), id),
@@ -142,28 +140,6 @@ export function QuizScreen({
     ...resultReadContext,
     enabled: status === 'result' && v2LifecycleStatus === 'final',
   });
-  const loadedFocus = useRef<string | null>(null);
-  useEffect(() => {
-    let mounted = true;
-    const focus =
-      focusedEventId && authUserId ? `${authUserId}:${focusedEventId}` : null;
-    if (!focus) loadedFocus.current = null;
-    if (
-      status === 'idle' ||
-      (status === 'ready' && focus && loadedFocus.current !== focus)
-    ) {
-      loadedFocus.current = focus;
-      loadEvents(() =>
-        authUserId ? fetchQuizEvents({ focusedEventId }) : Promise.resolve([])
-      ).catch((err) => {
-        log.warn('Failed to load quiz events', err);
-        if (mounted) setError(getQuizErrorMessage(err, 'Quiz action failed'));
-      });
-    }
-    return () => {
-      mounted = false;
-    };
-  }, [authUserId, focusedEventId, loadEvents, setError, status]);
   const { adsPrewarmFailed, dobGate, requestStart, usernameGate } =
     useQuizStartFlow({
       events,
@@ -223,7 +199,6 @@ export function QuizScreen({
     serverNow: v2Attempt?.serverNow ?? terminalContext?.serverNow,
     status,
   });
-  const refreshEvents = () => loadEvents(fetchLobbyEvents);
   return (
     <View style={styles.screen}>
       <QuizScreenFeedback
@@ -237,7 +212,7 @@ export function QuizScreen({
       {!error && shouldShowEventList(status) ? (
         <QuizEventsList
           events={events}
-          fetchEvents={authUserId ? fetchLobbyEvents : undefined}
+          fetchEvents={fetchEvents}
           focusedEventId={focusedEventId}
           isStarting={status === 'starting'}
           isSignedIn={authUserId !== null}

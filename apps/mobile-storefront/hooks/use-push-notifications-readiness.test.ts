@@ -168,6 +168,21 @@ describe('usePushNotifications navigation readiness', () => {
     );
   });
 
+  it('ignores a notification with no data', () => {
+    const { handleNotificationResponse } =
+      jest.requireActual<PushNotificationsModule>(
+        '@/services/push-notifications'
+      );
+    const navigate =
+      jest.fn<Parameters<typeof handleNotificationResponse>[1]>();
+    const response = {
+      notification: { request: { content: {} } },
+    } as unknown as Parameters<typeof handleNotificationResponse>[0];
+
+    expect(handleNotificationResponse(response, navigate)).toBeUndefined();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   it('opens a cold-start quiz once when navigation readiness flaps', async () => {
     const eventId = 'b9fd6e7c-6f23-446f-8a96-218bd18ab9ca';
     const { handleNotificationResponse } =

@@ -1,7 +1,4 @@
-import {
-  type CustomerOrderStatusKey,
-  getCustomerOrderStatusKey,
-} from '@baci/shared/lib/customer-order-status';
+import type { CustomerOrderStatusKey } from '@baci/shared/lib/customer-order-status';
 
 interface TimelineEvent {
   status: string;
@@ -20,7 +17,6 @@ interface TimelineEvent {
 export function generateTrackedOrderTimeline(
   order: {
     payment_status: string;
-    payment_method?: string | null;
     created_at: string;
     updated_at: string;
     paid_at?: string;
@@ -63,12 +59,7 @@ export function generateTrackedOrderTimeline(
       timestamp: order.created_at,
       icon: 'payment',
     });
-  } else if (
-    getCustomerOrderStatusKey(undefined, {
-      paymentStatus: order.payment_status,
-      paymentMethod: order.payment_method,
-    }) === 'awaiting_payment'
-  ) {
+  } else if (status === 'awaiting_payment') {
     timeline.push({
       status: 'current',
       title: 'Awaiting Payment',

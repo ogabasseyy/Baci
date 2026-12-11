@@ -1,4 +1,5 @@
 import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
+import { CONTEXTUAL_ATTRIBUTE } from '@/config/contextual-product-attribute';
 import { analyzeFastCatalogBudget } from './fast-catalog-budget';
 import { hasNegatedBudget, isCatalogBoundary } from './fast-catalog-language';
 import { isIndependentTopic } from './is-ogabassey-independent-topic';
@@ -144,7 +145,10 @@ export function resolveConversationBudgetLimit(
     const detectedGroup = detectProductTopicGroup(priorContent);
     const asksAboutCurrentProduct =
       (detectedGroup === 'camera' || detectedGroup === 'audio') &&
-      CONTEXTUAL_PRODUCT_ATTRIBUTE.test(priorContent);
+      (CONTEXTUAL_PRODUCT_ATTRIBUTE.test(priorContent) ||
+        CONTEXTUAL_ATTRIBUTE.test(
+          priorContent.trim().replace(/^(?:how|what)\s+about\s+/i, '')
+        ));
     const priorGroup =
       asksAboutCurrentProduct && !requestsPhoneListingFacts(priorContent)
         ? activeGroup

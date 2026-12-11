@@ -184,7 +184,8 @@ export async function runPhoneShoppingTurn(input: {
         tenant.currencyCode,
         prior,
         latest.content,
-        historyIntent?.inheritedRequests
+        historyIntent?.inheritedRequests,
+        transcriptBudget
       )
     : null;
   if (grounded && !plannedIntent) return null;

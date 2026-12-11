@@ -38,7 +38,8 @@ export function compileShoppingIntent(
   currency: string,
   prior?: ShoppingState,
   latest = '',
-  inheritedRequests: readonly string[] = []
+  inheritedRequests: readonly string[] = [],
+  transcriptBudget?: { amount: number; exclusive: boolean }
 ) {
   if (
     plan.intent === 'other' ||
@@ -78,6 +79,14 @@ export function compileShoppingIntent(
           : undefined;
     const budget = item.budget === undefined ? previous?.budget : item.budget;
     const clause = clauses[index];
+    const comparison = budget
+      ? analyzeFastCatalogBudget(clause, currency).priorBudgetComparison
+      : undefined;
+    const restoreOriginal =
+      comparison === 'original' &&
+      item.budget === undefined &&
+      transcriptBudget &&
+      transcriptBudget.amount === budget?.amount;
     const retainsRequirement =
       retainsComparison || !named.some(({ model }) => model === matched.model);
     const unverifiedRequirements =
@@ -108,10 +117,9 @@ export function compileShoppingIntent(
         ? {
             budget: {
               ...budget,
-              exclusive:
-                budget.exclusive ||
-                analyzeFastCatalogBudget(clause, currency)
-                  .priorBudgetComparison === 'strict',
+              exclusive: restoreOriginal
+                ? transcriptBudget.exclusive
+                : budget.exclusive || comparison === 'strict',
             },
           }
         : {}),

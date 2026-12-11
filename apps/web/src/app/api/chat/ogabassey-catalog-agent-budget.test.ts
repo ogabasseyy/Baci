@@ -11,6 +11,22 @@ import {
 
 describe('ogabassey-catalog-agent-budget', () => {
   it.each([
+    'How about camera quality?',
+    'Camera quality?',
+    'What about camera quality?',
+  ])('keeps the selected phone budget after %s', (question) => {
+    const messages = [
+      'Show phones under ₦400,000',
+      question,
+      'How much is it?',
+    ].map((content) => ({ role: 'user' as const, content }));
+    expect(resolveConversationBudgetLimit(messages, 'NGN', 'phone')).toEqual({
+      amount: 400_000,
+      exclusive: true,
+    });
+  });
+
+  it.each([
     ['How is its camera?', undefined],
     ['How is its camera?', 'phone'],
     ['How is the camera?', undefined],

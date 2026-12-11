@@ -87,6 +87,44 @@ it('applies a strict budget reference only to the selected phone', () => {
   expect(intent?.state.targets[0]?.budget?.exclusive).toBe(true);
 });
 
+it.each([
+  [400_000, false, false],
+  [400_000, true, true],
+  [500_000, false, true],
+] as const)('restores the scoped comparator only for the matching transcript ceiling %s %s', (amount, exclusive, expected) => {
+  const budget = { currency: 'NGN', amount: 400_000, exclusive: false };
+  const saved = {
+    version: 1 as const,
+    targets: [{ ...prior.targets[0], budget }],
+    budget: null,
+  };
+  const lookup = {
+    ...plan,
+    targets: [{ ...plan.targets[0], reference: 0 }],
+    budget: null,
+  };
+  const strict = compileShoppingIntent(
+    lookup,
+    'NGN',
+    saved,
+    'Show it under my budget'
+  );
+  expect(strict?.state.targets[0]?.budget?.exclusive).toBe(true);
+  const original = compileShoppingIntent(
+    lookup,
+    'NGN',
+    strict?.state,
+    'Show it within my budget',
+    [],
+    { amount, exclusive }
+  );
+  expect(original?.state.targets[0]?.budget).toEqual({
+    ...budget,
+    exclusive: expected,
+  });
+  expect(original?.budget).toBeUndefined();
+});
+
 it('does not block the second phone when only the first has an unverified requirement', () => {
   const intent = compileShoppingIntent(
     { ...plan, intent: 'compare', priority: 'price' },

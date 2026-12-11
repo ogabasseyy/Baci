@@ -42,6 +42,7 @@ import {
   type ManifestAttemptReader,
   readManifestAttemptPendingAt,
 } from './room-manifest-recovery';
+import { readScoreboardOutbox } from './room-scoreboard-outbox';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 import { usesEdgeAdmissions } from './uses-edge-admissions';
 
@@ -2356,17 +2357,7 @@ export class QuizRoomEngine {
       alarmState.nextScoreboardTickMs !== null &&
       nowMs >= alarmState.nextScoreboardTickMs
     ) {
-      const pending = this.storage.exec<AttemptRow & { has_answer: number }>(
-        `SELECT a.*, EXISTS (
-           SELECT 1 FROM room_answers r WHERE r.attempt_id = a.attempt_id AND r.timeout = 0
-         ) AS has_answer
-         FROM room_scoreboard_outbox o
-         INNER JOIN room_attempts a ON a.attempt_id = o.attempt_id
-         WHERE a.status = 'submitted' AND a.submitted_at_ms IS NOT NULL
-         ORDER BY o.attempt_id ASC`
-      ).rows;
-      // Drain the whole outbox below, including timeout-only submissions.
-      const competitive = pending.filter((row) => row.has_answer === 1);
+      const { competitive, pending } = readScoreboardOutbox(this.storage);
       if (competitive.length > 0) {
         scoreboardTicked = true;
         if (this.hooks.onScoreboardTick) {

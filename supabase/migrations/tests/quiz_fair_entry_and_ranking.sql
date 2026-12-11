@@ -8,6 +8,7 @@ DECLARE
   v_player uuid := gen_random_uuid();
   v_empty uuid := gen_random_uuid();
   v_timeout uuid := gen_random_uuid();
+  v_late uuid := gen_random_uuid();
   v_wrong uuid := gen_random_uuid();
   v_question uuid;
   v_start timestamptz := clock_timestamp();
@@ -22,19 +23,20 @@ BEGIN
     live_window_seconds, max_attempts, time_zone, rules_version
   ) VALUES (
     v_event, gen_random_uuid(), 'fair-quiz', 'Fair quiz', 'test', 'active', 2,
-    v_start, v_start + interval '5 minutes', 1, 10, 10, 300, 3, 'Africa/Lagos', 'v2'
+    v_start, v_start + interval '5 minutes', 1, 10, 10, 300, 4, 'Africa/Lagos', 'v2'
   );
   INSERT INTO public.quiz_attempts (id, event_id, customer_id, started_at, attempt_number, status)
   VALUES (v_empty, v_event, v_player, v_start, 1, 'submitted'),
          (v_timeout, v_event, v_player, v_start, 2, 'submitted'),
-         (v_wrong, v_event, v_player, v_start, 3, 'submitted');
-  FOREACH v_question IN ARRAY ARRAY[v_timeout, v_wrong] LOOP
+         (v_late, v_event, v_player, v_start, 3, 'submitted'),
+         (v_wrong, v_event, v_player, v_start, 4, 'submitted');
+  FOREACH v_question IN ARRAY ARRAY[v_timeout, v_late, v_wrong] LOOP
     INSERT INTO public.quiz_attempt_questions (
       attempt_id, slot_id, variant_id, position, time_limit_ms
     ) VALUES (v_question, gen_random_uuid(), gen_random_uuid(), 1, 10000);
     INSERT INTO public.quiz_attempt_answers (attempt_question_id, answer_payload)
     SELECT id, CASE WHEN attempt_id = v_timeout THEN '{"timeout":true}'::jsonb
-      ELSE jsonb_build_object('selected_answer_hash', repeat('f',64), 'late', false) END
+      ELSE jsonb_build_object('selected_answer_hash', repeat('f',64), 'late', attempt_id = v_late) END
     FROM public.quiz_attempt_questions WHERE attempt_id = v_question;
   END LOOP;
   SET LOCAL session_replication_role = origin;
@@ -52,7 +54,7 @@ BEGIN
   SET LOCAL session_replication_role = replica;
   UPDATE public.quiz_attempts SET backend_mode = 'edge_rooms' WHERE event_id = v_event;
   DELETE FROM public.quiz_attempt_answers WHERE attempt_question_id IN (
-    SELECT id FROM public.quiz_attempt_questions WHERE attempt_id IN (v_wrong, v_timeout)
+    SELECT id FROM public.quiz_attempt_questions WHERE attempt_id IN (v_wrong, v_timeout, v_late)
   );
   INSERT INTO private.quiz_edge_attempt_staging (
     event_id, attempt_id, room_id, batch_id, started_at, close_reason, bundle_checksum_sha256, answers

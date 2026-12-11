@@ -1,6 +1,6 @@
 'use client';
 // Migrated from temp-source/components/CategoryFiltersSidebar.tsx
-import { Check, ChevronDown, ChevronUp, Search } from 'lucide-react';
+import { Check, ChevronDown, ChevronUp, Filter, Search } from 'lucide-react';
 import type React from 'react';
 import { useState } from 'react';
 
@@ -27,19 +27,19 @@ const FilterSection: React.FC<FilterSectionProps> = ({
   );
 
   return (
-    <div data-filter-group
-      className="border-b border-gray-100 py-4 last:border-0">
-      <button type="button"
+    <div data-filter-group className="border-b border-store-background-text/15 py-4 last:border-0">
+      <button
+        type="button"
         onClick={() => setIsOpen(!isOpen)}
         className="flex items-center justify-between w-full text-left mb-2 group"
       >
-        <span className="font-bold text-sm text-gray-900 group-hover:text-red-600 transition-colors">
+        <span className="font-bold text-sm text-store-background-text group-hover:text-red-600 transition-colors">
           {title}
         </span>
         {isOpen ? (
-          <ChevronUp size={16} className="text-gray-400" />
+          <ChevronUp size={16} className="text-store-background-text/70" />
         ) : (
-          <ChevronDown size={16} className="text-gray-400" />
+          <ChevronDown size={16} className="text-store-background-text/70" />
         )}
       </button>
 
@@ -53,11 +53,11 @@ const FilterSection: React.FC<FilterSectionProps> = ({
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder={`Search ${title}...`}
               aria-label={`Search ${title}`}
-              className="w-full pl-8 pr-3 py-1.5 text-xs bg-gray-50 border border-gray-200 rounded-lg focus:outline-hidden focus:border-red-500 focus:ring-1 focus:ring-red-100"
+              className="w-full pl-8 pr-3 py-1.5 text-xs bg-store-background-text/5 border border-store-background-text/25 rounded-lg focus:outline-hidden focus:border-red-500 focus:ring-1 focus:ring-red-100"
             />
             <Search
               size={12}
-              className="absolute left-2.5 top-2 text-gray-400"
+              className="absolute left-2.5 top-2 text-store-background-text/70"
             />
           </div>
 
@@ -71,7 +71,7 @@ const FilterSection: React.FC<FilterSectionProps> = ({
                     className="flex items-start gap-2.5 cursor-pointer group/label"
                   >
                     <div
-                      className={`relative w-4 h-4 rounded border mt-0.5 flex items-center justify-center transition-colors ${isSelected ? 'bg-red-600 border-red-600' : 'bg-white border-gray-300 group-hover/label:border-red-400'}`}
+                      className={`relative focus-within:outline-2 focus-within:outline-offset-2 w-4 h-4 rounded border mt-0.5 flex items-center justify-center transition-colors ${isSelected ? 'bg-red-600 border-red-600' : 'bg-store-background border-store-background-text/30 group-hover/label:border-red-400'}`}
                     >
                       <input
                         type="checkbox"
@@ -88,7 +88,7 @@ const FilterSection: React.FC<FilterSectionProps> = ({
                       )}
                     </div>
                     <span
-                      className={`text-sm ${isSelected ? 'text-gray-900 font-medium' : 'text-gray-600'}`}
+                      className={`text-sm ${isSelected ? 'text-store-background-text font-medium' : 'text-store-background-text/80'}`}
                     >
                       {title === 'Condition' && option === 'refurbished'
                         ? 'Refurbished'
@@ -98,7 +98,7 @@ const FilterSection: React.FC<FilterSectionProps> = ({
                 );
               })
             ) : (
-              <p className="text-xs text-gray-400 italic py-1">
+              <p className="text-xs text-store-background-text/70 italic py-1">
                 No matches found
               </p>
             )}
@@ -147,66 +147,67 @@ export const CategoryFiltersSidebar: React.FC<CategoryFiltersSidebarProps> = ({
 }) => {
   return (
     <div
-      className={`bg-white rounded-xl shadow-sm border border-gray-100 p-5 ${className}`}
+      className={`bg-store-background rounded-2xl border border-store-background-text/15 p-5 ${className}`}
     >
       {showHeading && (
-        <div className="flex items-center justify-between mb-4 border-b border-gray-100 pb-4">
-          <h2 className="font-bold text-gray-900 flex items-center gap-2">
-            <Search size={16} className="text-red-600" />
-            Filters
-          </h2>
-          <button type="button"
-            onClick={onClearFilters}
-            className="text-xs font-bold text-red-600 hover:text-red-700 hover:underline"
-          >
-            Clear All
-          </button>
-        </div>
+      <div className="flex items-center justify-between mb-4 border-b border-store-background-text/15 pb-4">
+        <h2 className="font-bold text-store-background-text flex items-center gap-2">
+          <Filter size={16} className="text-red-600" />
+          Filters
+        </h2>
+        <button
+          type="button"
+          onClick={onClearFilters}
+          className="text-xs font-bold text-red-600 hover:text-red-700 hover:underline"
+        >
+          Clear All
+        </button>
+      </div>
       )}
 
       {/* Price Range Filter */}
       {showPriceFilter && (
-        <div data-filter-group className="border-b border-gray-100 pb-6 mb-2">
-        <h3 className="font-bold text-sm text-gray-900 mb-3">
-          Price Range (₦)
-        </h3>
-        <div className="flex items-center gap-2 mb-4">
-          <div className="relative flex-1">
-            <input
-              type="number"
-              id="sidebar-min-price"
-              name="sidebar-min-price"
-              aria-label="Minimum Price"
-              value={filters.minPrice || ''}
-              onChange={(e) =>
-                onFilterChange(
-                  'minPrice',
-                  Number.parseInt(e.target.value, 10) || 0
-                )
-              }
-              placeholder="Min"
-              className="w-full px-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-lg focus:outline-hidden focus:border-red-500"
-            />
+        <div data-filter-group className="border-b border-store-background-text/15 pb-6 mb-2">
+          <h3 className="font-bold text-sm text-store-background-text mb-3">
+            Price Range (₦)
+          </h3>
+          <div className="flex items-center gap-2 mb-4">
+            <div className="relative flex-1">
+              <input
+                type="number"
+                id="sidebar-min-price"
+                name="sidebar-min-price"
+                aria-label="Minimum Price"
+                value={filters.minPrice || ''}
+                onChange={(e) =>
+                  onFilterChange(
+                    'minPrice',
+                    Number.parseInt(e.target.value, 10) || 0
+                  )
+                }
+                placeholder="Min"
+                className="w-full px-3 py-2 text-xs bg-store-background-text/5 border border-store-background-text/25 rounded-lg focus:outline-hidden focus:border-red-500"
+              />
+            </div>
+            <span className="text-store-background-text/70 text-xs">-</span>
+            <div className="relative flex-1">
+              <input
+                type="number"
+                id="sidebar-max-price"
+                name="sidebar-max-price"
+                aria-label="Maximum Price"
+                value={filters.maxPrice || ''}
+                onChange={(e) =>
+                  onFilterChange(
+                    'maxPrice',
+                    Number.parseInt(e.target.value, 10) || 0
+                  )
+                }
+                placeholder="Max"
+                className="w-full px-3 py-2 text-xs bg-store-background-text/5 border border-store-background-text/25 rounded-lg focus:outline-hidden focus:border-red-500"
+              />
+            </div>
           </div>
-          <span className="text-gray-400 text-xs">-</span>
-          <div className="relative flex-1">
-            <input
-              type="number"
-              id="sidebar-max-price"
-              name="sidebar-max-price"
-              aria-label="Maximum Price"
-              value={filters.maxPrice || ''}
-              onChange={(e) =>
-                onFilterChange(
-                  'maxPrice',
-                  Number.parseInt(e.target.value, 10) || 0
-                )
-              }
-              placeholder="Max"
-              className="w-full px-3 py-2 text-xs bg-gray-50 border border-gray-200 rounded-lg focus:outline-hidden focus:border-red-500"
-            />
-          </div>
-        </div>
         </div>
       )}
 

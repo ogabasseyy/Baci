@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
 import { Suspense } from 'react';
+import { repairsPageStyles } from '@/components/storefront/ogabassey/pages/repairs-page-styles';
 import type { RepairBookingPreselection } from '@/components/storefront/RepairBookingWizard';
 import {
   type CachedMerchant,
@@ -8,13 +9,13 @@ import {
 } from '@/lib/cached-data';
 import { getRepairDeviceDetailBySlug } from '@/lib/repairs/repairs-catalog-data';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
+import { getStoreRepairProduct } from '@/lib/repairs/store-repair-products';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
-import {
-  getStorefrontOpenGraphImages,
-  getStorefrontTwitterImages,
-} from '@/lib/storefront-social-images';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -42,8 +43,22 @@ export async function getRepairMerchant(slug: string) {
 
 async function resolveBookingPreselection(
   merchant: CachedMerchant,
-  searchParams: { device?: string; quote?: string }
+  searchParams: { device?: string; quote?: string; product?: string }
 ): Promise<RepairBookingPreselection | undefined> {
+  const parsedProduct = repairBookingSearchParamsSchema.safeParse(searchParams);
+  if (
+    parsedProduct.success &&
+    parsedProduct.data.product &&
+    !parsedProduct.data.device
+  ) {
+    const product = await getStoreRepairProduct(
+      merchant.id,
+      parsedProduct.data.product
+    );
+    return product
+      ? { deviceLabel: product.displayName, deviceType: product.deviceType }
+      : undefined;
+  }
   if (
     !isRepairsCatalogEnabled({
       businessType: merchant.business_type,
@@ -98,10 +113,16 @@ export async function generateMetadata({
   const baseUrl = buildStoreUrl(merchant);
   const canonicalUrl = `${baseUrl}/repair`;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
-    title: `Book a Repair - ${merchant.business_name}`,
-    fallback: 'Book a Repair',
+    title: 'Book a Device Repair',
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
+    suffix: merchant.business_name,
+    fallback: 'Book a Device Repair',
   });
-  const description = `Book phone, laptop, console and gadget repairs with ${merchant.business_name}. Check diagnosis, fault details, service expectations and support before submitting a repair request.`;
+  const description = `Book phone, laptop, console and gadget repairs with ${merchant.business_name}. Submit fault details, choose drop-off or pickup, and track your repair booking.`;
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: metadataTitle,
@@ -117,12 +138,14 @@ export async function generateMetadata({
       siteName: merchant.business_name,
       images: getStorefrontOpenGraphImages(baseUrl, title, merchant.logo_url),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
       description,
-      images: getStorefrontTwitterImages(baseUrl, merchant.logo_url),
-    },
+      images: [merchant.logo_url],
+      socialMedia,
+      title,
+    }),
   };
 }
 
@@ -136,7 +159,13 @@ export async function RepairPageResolved(props: RepairPageRouteProps) {
     './repair-page-content'
   );
   const preselection = canUseRepairBooking(merchant)
-    ? await resolveBookingPreselection(merchant, await props.searchParams)
+    ? await resolveBookingPreselection(
+        merchant,
+        await props.searchParams
+      ).catch(() => {
+        console.warn('Storefront repair booking preselection unavailable');
+        return undefined;
+      })
     : undefined;
 
   return RepairPageContent({
@@ -150,7 +179,10 @@ export async function RepairPageResolved(props: RepairPageRouteProps) {
 
 export default function RepairPage(props: RepairPageRouteProps) {
   return (
-    <div className="container mx-auto px-4 pt-6 pb-10 sm:pt-8">
+    <div className="ogabassey-repairs-surface px-4 pt-6 pb-10 sm:px-6 sm:pt-8">
+      <style href="ogabassey-repairs-design" precedence="default">
+        {repairsPageStyles}
+      </style>
       <div className="mx-auto max-w-5xl">
         <RepairBookingLcpIntro />
         <Suspense fallback={<RepairBookingFallback hideIntro />}>

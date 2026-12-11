@@ -15,6 +15,8 @@ import {
 } from '@/lib/seo-utils';
 import { buildRequestScopedStoreUrl, buildStoreUrl } from '@/lib/store-url';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import { isLegalPagePublishable } from '../../is-legal-page-publishable';
 import { PrivacyPageClient } from '../pages/privacy/privacy-page-client';
 
@@ -36,20 +38,38 @@ export async function generateMetadata({
 
   const baseUrl = buildStoreUrl(merchant);
   const canonicalUrl = `${baseUrl}/privacy`;
+  const socialTitle = `Privacy Policy | ${merchant.business_name}`;
   const description = generateMetaDescription(
-    `Privacy Policy for ${merchant.business_name}. Learn how we collect, use, and protect your personal information.`
+    `Read ${merchant.business_name}'s Privacy Policy to see how customer contact, order, and payment details are collected, protected, and used.`
   );
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: 'Privacy Policy',
     description,
     openGraph: {
-      title: `Privacy Policy | ${merchant.business_name}`,
+      title: socialTitle,
       description,
       type: 'website',
       url: canonicalUrl,
-      ...(merchant.logo_url && { images: [{ url: merchant.logo_url }] }),
+      siteName: merchant.business_name,
+      images: getStorefrontOpenGraphImages(
+        baseUrl,
+        socialTitle,
+        merchant.logo_url
+      ),
     },
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
+      description,
+      images: [merchant.logo_url],
+      socialMedia,
+      title: socialTitle,
+    }),
     alternates: {
       canonical: canonicalUrl,
     },

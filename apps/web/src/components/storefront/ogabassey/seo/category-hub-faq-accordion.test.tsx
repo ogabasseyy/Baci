@@ -1,41 +1,9 @@
 import { render, screen } from '@testing-library/react';
-import { type ReactNode, useState } from 'react';
-import { describe, expect, it, vi } from 'vitest';
-import { cn } from '@/lib/utils';
+import { describe, expect, it } from 'vitest';
 import {
   CategoryHubFaqAccordion,
   type CategoryHubFaqAccordionItem,
 } from './category-hub-faq-accordion';
-
-const ACCORDION_TRIGGER_BASE_CLASSES =
-  'flex flex-1 items-center justify-between py-4 font-medium transition-all hover:underline focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 [&[data-state=open]>svg]:rotate-180';
-
-// Mock the Radix accordion primitive. AccordionItem snapshots its children on
-// first mount (mirroring Radix's internal per-item state) so we can assert that
-// content-derived keys avoid stale state when items reorder. AccordionTrigger
-// runs the real `cn()` merge against its base classes so tailwind-merge behavior
-// (e.g. `transition-none` dropping `transition-all`) is exercised directly.
-vi.mock('@/components/ui/accordion', () => ({
-  Accordion: ({ children }: { children: ReactNode }) => <div>{children}</div>,
-  AccordionContent: ({ children }: { children: ReactNode }) => (
-    <div>{children}</div>
-  ),
-  AccordionItem: ({ children }: { children: ReactNode }) => {
-    const [initialChildren] = useState(children);
-    return <div>{initialChildren}</div>;
-  },
-  AccordionTrigger: ({
-    children,
-    className,
-  }: {
-    children: ReactNode;
-    className?: string;
-  }) => (
-    <button type="button" className={cn(ACCORDION_TRIGGER_BASE_CLASSES, className)}>
-      {children}
-    </button>
-  ),
-}));
 
 function buildItems(): CategoryHubFaqAccordionItem[] {
   return [
@@ -55,9 +23,13 @@ function buildItems(): CategoryHubFaqAccordionItem[] {
 }
 
 describe('CategoryHubFaqAccordion', () => {
-  it('renders each question with its pre-rendered answer node', () => {
-    render(<CategoryHubFaqAccordion items={buildItems()} />);
+  it('renders each question inside a native exclusive details disclosure with its answer', () => {
+    const { container } = render(
+      <CategoryHubFaqAccordion items={buildItems()} />
+    );
 
+    const details = container.querySelectorAll('details[name="category-hub-faq"]');
+    expect(details).toHaveLength(2);
     expect(screen.getByText('What matters most?')).toBeInTheDocument();
     expect(
       screen.getByText('Battery, camera, and storage.')
@@ -69,6 +41,7 @@ describe('CategoryHubFaqAccordion', () => {
   it('renders nothing meaningful when there are no items', () => {
     const { container } = render(<CategoryHubFaqAccordion items={[]} />);
 
+    expect(container.querySelector('details')).toBeNull();
     expect(container.querySelector('p')).toBeNull();
     expect(screen.queryByText(/deliver/i)).not.toBeInTheDocument();
   });
@@ -89,32 +62,56 @@ describe('CategoryHubFaqAccordion', () => {
       },
     ];
 
-    const { rerender } = render(<CategoryHubFaqAccordion items={first} />);
+    const { container, rerender } = render(
+      <CategoryHubFaqAccordion items={first} />
+    );
 
     expect(
       screen.getAllByText(/Battery\.|Camera\./).map((node) => node.textContent)
     ).toEqual(['Battery.', 'Camera.']);
+
+    const detailsBefore = container.querySelectorAll('details');
+    detailsBefore[0].open = true;
 
     rerender(
       <CategoryHubFaqAccordion items={[first[1], first[0]] as typeof first} />
     );
 
     // Content-derived keys move with their content, so the reordered array
-    // renders Camera before Battery instead of reusing stale item state.
+    // preserves open state on the Battery <details> element rather than index 0.
     expect(
       screen.getAllByText(/Battery\.|Camera\./).map((node) => node.textContent)
     ).toEqual(['Camera.', 'Battery.']);
+    const detailsAfter = container.querySelectorAll('details');
+    expect(detailsAfter[0].open).toBe(false);
+    expect(detailsAfter[1].open).toBe(true);
   });
 
-  it('disables color transitions on accordion triggers so dark-mode tokens resolve immediately inside content-auto sections', () => {
-    render(<CategoryHubFaqAccordion items={buildItems()} />);
+  it('scopes the native details group name when groupName is provided', () => {
+    const { container } = render(
+      <CategoryHubFaqAccordion
+        groupName="deferred-category-hub-faq"
+        items={buildItems()}
+      />
+    );
 
-    const triggers = screen.getAllByRole('button');
-    expect(triggers).toHaveLength(2);
-    for (const trigger of triggers) {
-      expect(trigger).toHaveClass('text-store-background-text/80');
-      expect(trigger).toHaveClass('transition-none');
-      expect(trigger).not.toHaveClass('transition-all');
+    const details = container.querySelectorAll(
+      'details[name="deferred-category-hub-faq"]'
+    );
+    expect(details).toHaveLength(2);
+  });
+
+  it('disables color transitions on disclosure summaries so dark-mode tokens resolve immediately inside content-auto sections', () => {
+    const { container } = render(
+      <CategoryHubFaqAccordion items={buildItems()} />
+    );
+
+    const summaries = container.querySelectorAll('summary');
+    expect(summaries).toHaveLength(2);
+    for (const summary of summaries) {
+      expect(summary).toHaveClass('text-store-background-text/80');
+      expect(summary).toHaveClass('transition-none');
+      expect(summary).not.toHaveClass('transition-all');
     }
   });
 });

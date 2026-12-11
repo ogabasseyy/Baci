@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -14,6 +14,8 @@ describe('storefront CSS partitioning (route sheets)', () => {
     'storefront-utility.css',
     'storefront-content.css',
     'storefront-not-found.css',
+    'storefront-cart.css',
+    'storefront-checkout.css',
   ])('includes the shared consent prompt and button dependency closure in %s before it mounts', (file) => {
     const content = readStorefrontFile(file);
     expect(content).toContain(
@@ -44,6 +46,8 @@ describe('storefront CSS partitioning (route sheets)', () => {
     'storefront-utility.css',
     'storefront-pdp.css',
     'storefront-ogabassey-pdp-deferred.css',
+    'storefront-cart.css',
+    'storefront-checkout.css',
   ])('includes the shared layout chrome and footer sources in %s for semantic fallback and footer touch targets', (file) => {
     const content = readStorefrontFile(file);
     for (const sourcePath of [
@@ -58,14 +62,20 @@ describe('storefront CSS partitioning (route sheets)', () => {
     }
   });
 
-  it('loads OgaBassey below-fold PDP styles through the deferred PDP stylesheet', () => {
+  it('ships semantic styles with the below-fold server markup and keeps interactive styles deferred', () => {
     const deferredPdpCss = readStorefrontFile(
       'storefront-ogabassey-pdp-deferred.css'
     );
 
-    expect(deferredPdpCss).toMatch(
-      /@import\s+['"]\.\/storefront-pdp-semantic\.css['"];?/
-    );
+    expect(deferredPdpCss).not.toContain('storefront-pdp-semantic.css');
+    for (const file of [
+      '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx',
+      '[slug]/(catalog)/(pdp)/products/[productSlug]/product-page-runtime.tsx',
+    ]) {
+      expect(readStorefrontFile(file)).toContain(
+        '<StorefrontPdpSemanticStyle />'
+      );
+    }
     expect(deferredPdpCss).toMatch(
       /@import\s+['"]\.\/storefront-pdp-tabs\.css['"];?/
     );
@@ -74,7 +84,7 @@ describe('storefront CSS partitioning (route sheets)', () => {
     );
   });
 
-  it('validates OgaBassey category PDP route imports critical CSS in page, excludes PDP loading boundary, and keeps full PDP CSS on fallback renderer only', () => {
+  it('validates OgaBassey category PDP route imports critical CSS in page, excludes PDP loading boundary, and keeps full PDP CSS on the generic client implementation', () => {
     const categoryPdpPage = readStorefrontFile(
       '[slug]/(catalog)/(pdp)/[category]/[productSlug]/page.tsx'
     );
@@ -113,7 +123,12 @@ describe('storefront CSS partitioning (route sheets)', () => {
         )
       )
     ).toBe(false);
-    expect(defaultRenderer).toMatch(
+    const genericProductDetail = readStorefrontFile(
+      '[slug]/(catalog)/(pdp)/products/[productSlug]/product-detail-client.tsx'
+    );
+    expect(categoryPdpPage).not.toMatch(/storefront-pdp\.css/);
+    expect(defaultRenderer).not.toMatch(/storefront-pdp\.css/);
+    expect(genericProductDetail).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-pdp\.css['"];?/
     );
     expect(defaultDetailClient).not.toMatch(/storefront-pdp\.css/);
@@ -147,6 +162,7 @@ describe('storefront CSS partitioning (route sheets)', () => {
     expect(homeCss).toMatch(
       /@source\s+["'][^"']*hero-mobile-carousel\.tsx["']/
     );
+    expect(homeCss).toMatch(/@source\s+["'][^"']*hero-big-image\.tsx["']/);
     expect(homeCss).toMatch(/@source\s+["'][^"']*hero-desktop-grid\.tsx["']/);
   });
 
@@ -251,10 +267,12 @@ describe('storefront CSS partitioning (route sheets)', () => {
   it('tracks wildcard autocomplete sources and overlay/panel sources across storefront sheets', () => {
     const homeCss = readStorefrontFile('storefront-home.css');
     const listingCss = readStorefrontFile('storefront-listing.css');
+    const cartCss = readStorefrontFile('storefront-cart.css');
+    const checkoutCss = readStorefrontFile('storefront-checkout.css');
     const blogCss = readStorefrontFile('storefront-blog.css');
     const blogPostCss = readStorefrontFile('storefront-blog-post.css');
 
-    for (const sheet of [homeCss, listingCss, blogCss]) {
+    for (const sheet of [homeCss, listingCss, cartCss, checkoutCss, blogCss]) {
       expect(sheet).toContain(
         '@source "../../components/storefront/search-autocomplete*.tsx";'
       );
@@ -265,6 +283,12 @@ describe('storefront CSS partitioning (route sheets)', () => {
         '@source "../../components/storefront/ogabassey/pages/cart-assurance-row.tsx";'
       );
       expect(sheet).toContain('@source not "../../**/*.test.tsx";');
+    }
+
+    for (const commerceSheet of [cartCss, checkoutCss]) {
+      expect(commerceSheet).toContain(
+        '@source "../../components/storefront/ogabassey/components/chat";'
+      );
     }
 
     expect(homeCss).toContain(
@@ -292,5 +316,60 @@ describe('storefront CSS partitioning (route sheets)', () => {
     expect(blogPostCss).toContain(
       '@source "../../components/storefront/ogabassey/seo/informational-cluster-panel.tsx";'
     );
+  });
+
+  it('maps every (commerce) child route to exactly one route stylesheet while (commerce)/layout.tsx loads only core CSS', () => {
+    const commerceDir = join(
+      dirname(fileURLToPath(import.meta.url)),
+      '[slug]/(commerce)'
+    );
+    const commerceLayout = readStorefrontFile('[slug]/(commerce)/layout.tsx');
+    expect(commerceLayout).toContain('storefront-core.css');
+    expect(commerceLayout).not.toContain('storefront-full.css');
+    expect(commerceLayout).not.toContain('storefront-cart.css');
+    expect(commerceLayout).not.toContain('storefront-checkout.css');
+
+    const childDirs = readdirSync(commerceDir, { withFileTypes: true })
+      .filter((entry) => entry.isDirectory())
+      .map((entry) => entry.name)
+      .sort();
+
+    expect(childDirs).toEqual(
+      expect.arrayContaining([
+        'cart',
+        'checkout',
+        'gift-cards',
+        'order-success',
+        'track-order',
+        'wallet',
+        'wishlist',
+      ])
+    );
+
+    const expectedSheets: Record<string, string> = {
+      cart: 'storefront-cart.css',
+      checkout: 'storefront-checkout.css',
+    };
+    const allRouteSheets = [
+      'storefront-cart.css',
+      'storefront-checkout.css',
+      'storefront-full.css',
+    ];
+
+    for (const child of childDirs) {
+      const childLayoutPath = `[slug]/(commerce)/${child}/layout.tsx`;
+      expect(
+        existsSync(join(commerceDir, child, 'layout.tsx')),
+        `Expected ${childLayoutPath} to exist`
+      ).toBe(true);
+      const childLayout = readStorefrontFile(childLayoutPath);
+      const expectedSheet = expectedSheets[child] ?? 'storefront-full.css';
+      expect(childLayout).toContain(expectedSheet);
+      for (const sheet of allRouteSheets) {
+        if (sheet !== expectedSheet) {
+          expect(childLayout).not.toContain(sheet);
+        }
+      }
+    }
   });
 });

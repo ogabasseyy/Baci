@@ -19,9 +19,9 @@ describe('analytics delivery authority manifest', () => {
   it('hash-binds the reviewed temporary authority closure', () => {
     expect(manifest.authorityClosureHashes).toEqual({
       'apps/web/src/app/api/analytics/conversion/route.ts':
-        '0382cfd476b65bb5ce3020387db2bc35623da13878d73f98c392336c8e23e74e',
+        'c76deb53d934650a43554fab5604a78b12e962f1d4ff6863048e169c759eac11',
       'apps/web/src/app/api/events/route.ts':
-        '10d065156d7ac4c801555c92e08b92f5f85c3ea3eb01cdf63d83cf745b84adc3',
+        '413ef8969353810ae48a7d6bf89af14140f52dd42f1f677589c2e78dde8ff5a0',
       'apps/web/src/lib/analytics/fetch-analytics-platform-config.ts':
         '95cc62af2d374bfed4b9b89b5b745e2dbd4c34ada1f3a25cf0c398e3cb376c1e',
       'apps/web/src/lib/analytics/trusted-server-ad-platform-fanout.ts':
@@ -63,6 +63,8 @@ describe('analytics delivery authority manifest', () => {
         'fd3686f696b06eb137804956af72c35c11e4578e4580c5e992364d4bda143cef',
       'apps/web/src/app/api/events/resolve-legacy-fanout-context.ts':
         '84abded5972fbab0b42db7e5e4321ea67d89b2ebced97b9d6b46d787bfd84967',
+      'apps/web/src/lib/events/analytics-context-client.ts':
+        'df1016cfe8017159fea0ccd4f1fa249bcf5ba6a0bc5a8f7fcc08406da52230b8',
       'apps/web/src/lib/events/event-ingress-context.ts':
         'f47e6d124467b7464fbb267c3874f9f5a35ab74b2cad5e3115da67b8df5211ea',
     });

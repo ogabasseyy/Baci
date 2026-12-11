@@ -28,17 +28,27 @@ describe('storefront CSS partitioning (core chrome sheets)', () => {
     );
   });
 
-  it('keeps the cart empty-state styles in the shared storefront core stylesheet', () => {
-    const coreCss = readStorefrontFile('storefront-core.css');
-
-    expect(coreCss).toMatch(/\.ogabassey-cart-empty-state\b/);
-    expect(coreCss).toMatch(
+  it('ships empty cart styles with the cart page, outside shared first paint', () => {
+    const sheet = 'storefront-cart-empty.css';
+    const core = readStorefrontFile('storefront-core.css');
+    expect(core).not.toContain('ogabassey-cart-empty-state');
+    expect(core).not.toContain(sheet);
+    expect(readStorefrontFile('[slug]/(commerce)/cart/page.tsx')).toContain(
+      `import '@/app/(storefront)/${sheet}'`
+    );
+    const cartCss = readStorefrontFile(sheet);
+    expect(cartCss).toContain('@media (max-width: 640px)');
+    expect(cartCss).toContain(
+      '.ogabassey-cart-empty-state__primary-action:focus-visible'
+    );
+    expect(cartCss).toMatch(/\.ogabassey-cart-empty-state\b/);
+    expect(cartCss).toMatch(
       /\.ogabassey-cart-empty-state\s*\{[^}]*var\(--ogabassey-surface\)/s
     );
-    expect(coreCss).toMatch(
+    expect(cartCss).toMatch(
       /\.ogabassey-cart-empty-state__primary-action\s*\{[^}]*var\(--ogabassey-brand\)/s
     );
-    expect(coreCss).not.toMatch(
+    expect(cartCss).not.toMatch(
       /\.ogabassey-cart-empty-state\s*\{[^}]*background:\s*#fff/s
     );
   });
@@ -70,18 +80,23 @@ describe('storefront CSS partitioning (core chrome sheets)', () => {
 
   it('does not statically import storefront-core.css from the shared slug layout', () => {
     const layout = readStorefrontFile('[slug]/layout.tsx');
+    const dynamicBridge = readStorefrontFile(
+      '[slug]/storefront-layout-dynamic-bridge.tsx'
+    );
 
     expect(layout).not.toMatch(/storefront-core\.css/);
     expect(layout).not.toMatch(/storefront-lcp-copy\.css/);
     expect(layout).toContain('StorefrontLcpCopyStyle');
     expect(layout).not.toMatch(/store-not-published/);
-    expect(layout).toMatch(/unpublished-storefront/);
+    expect(dynamicBridge).not.toMatch(/store-not-published/);
+    expect(dynamicBridge).toMatch(/unpublished-storefront/);
   });
 
-  it('restores storefront-core.css on commerce, content, customer, and PDP layouts', () => {
+  it('restores storefront-core.css on commerce, content, customer, utility, and PDP layouts', () => {
     const commerceLayout = readStorefrontFile('[slug]/(commerce)/layout.tsx');
     const contentLayout = readStorefrontFile('[slug]/(content)/layout.tsx');
     const customerLayout = readStorefrontFile('[slug]/(customer)/layout.tsx');
+    const utilityLayout = readStorefrontFile('[slug]/(utility)/layout.tsx');
     const pdpLayout = readStorefrontFile('[slug]/(catalog)/(pdp)/layout.tsx');
 
     expect(commerceLayout).toMatch(
@@ -93,8 +108,25 @@ describe('storefront CSS partitioning (core chrome sheets)', () => {
     expect(customerLayout).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-core\.css['"]/
     );
+    expect(utilityLayout).toMatch(
+      /import\s+['"]@\/app\/\(storefront\)\/storefront-core\.css['"]/
+    );
     expect(pdpLayout).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-core\.css['"]/
+    );
+
+    const coreCss = readStorefrontFile('storefront-core.css');
+    expect(coreCss).toMatch(
+      /@import\s+['"]\.\/storefront-header-loading\.css['"];?/
+    );
+    const headerLoadingCss = readStorefrontFile(
+      'storefront-header-loading.css'
+    );
+    expect(headerLoadingCss).toMatch(
+      /\.storefront-page-skeleton\s*\{[^}]*gap:\s*1rem/s
+    );
+    expect(headerLoadingCss).toMatch(
+      /\.storefront-page-skeleton__hero\s*\{[^}]*gap:\s*0\.75rem/s
     );
   });
 
@@ -122,6 +154,9 @@ describe('storefront CSS partitioning (core chrome sheets)', () => {
     expect(chatCss).toMatch(/\.ogabassey-chat-anchor/);
     expect(chatCss).toMatch(/\.ogabassey-chat-button/);
     expect(chatCss).toMatch(/\.ogabassey-chat-badge/);
+    expect(chatCss).toMatch(
+      /\.ogabassey-chat-panel\s*\{[^}]*\binline-size:\s*min\(calc\(100vw - 2rem\), 25rem\);/
+    );
     expect(deferredChat).not.toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-chat\.css['"]/
     );

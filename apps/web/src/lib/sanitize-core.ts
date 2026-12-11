@@ -11,6 +11,8 @@ const SEARCH_QUERY_SANITIZATION_REGEX = /[<>'"`;\\,()|]/g;
 const LOG_CONTROL_CHARS_REGEX = /[\r\n\t]/g;
 const LOG_NON_PRINTABLE_REGEX = /[^\x20-\x7E]/g;
 const LIKE_ESCAPE_REGEX = /[\\%_]/g;
+// Keep self-contained (zero workspace imports): imported by standalone
+// `--ignore-workspace` tools/builder-auth under native Node ESM and Intl-mocked tests.
 const UUID_REGEX =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FILENAME_TRAVERSAL_REGEX = /\.\./g;
@@ -225,7 +227,7 @@ export function sanitizeLikePattern(pattern: string): string {
  * Validate UUID format
  */
 export function isValidUuid(uuid: string): boolean {
-  return UUID_REGEX.test(uuid);
+  return typeof uuid === 'string' && UUID_REGEX.test(uuid);
 }
 
 /**

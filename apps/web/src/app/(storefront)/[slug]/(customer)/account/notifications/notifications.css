@@ -1,0 +1,195 @@
+.oga-inbox {
+  padding: clamp(1rem, 3vw, 2.5rem) clamp(1rem, 3vw, 2.5rem)
+    clamp(3rem, 6vw, 6rem);
+}
+
+.oga-inbox-heading,
+.oga-inbox-item,
+.oga-inbox-message {
+  border: 1px solid var(--account-line, var(--border));
+  overflow-wrap: anywhere;
+}
+
+.oga-inbox-heading {
+  border-radius: 1.5rem;
+  padding: clamp(1rem, 3vw, 2.5rem);
+  background: var(--account-soft, var(--muted));
+}
+
+.oga-inbox-heading h1 {
+  font-size: clamp(2rem, 4.5vw, 3.75rem);
+  font-weight: 800;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+}
+
+.oga-inbox-heading p {
+  margin-top: 0.625rem;
+}
+
+.oga-inbox-heading p,
+.oga-inbox-back,
+.oga-inbox-message p,
+.oga-inbox-content :is(p, time) {
+  color: var(--account-muted, var(--muted-foreground));
+}
+
+.oga-inbox-back,
+.oga-inbox-action,
+.oga-inbox-filters button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.75rem;
+  font-weight: 650;
+}
+
+.oga-inbox-back {
+  margin-bottom: 0.375rem;
+}
+
+.oga-inbox-action,
+.oga-inbox-filters button {
+  padding: 0.625rem 0.875rem;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+}
+
+.oga-inbox-action {
+  color: var(--account-accent, var(--foreground));
+}
+
+.oga-inbox-action:hover,
+.oga-inbox-filters button:hover {
+  background: var(--account-soft, var(--muted));
+}
+
+.oga-inbox-action:disabled {
+  opacity: 0.55;
+  cursor: wait;
+}
+
+.oga-inbox-controls {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 1.5rem;
+}
+
+.oga-inbox-filters {
+  display: flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border: 1px solid var(--account-line, var(--border));
+  border-radius: 1rem;
+  background: var(--account-card, var(--card));
+}
+
+.oga-inbox-filters [aria-pressed="true"] {
+  background: var(--account-soft, var(--muted));
+}
+
+.oga-inbox-date,
+.oga-inbox-message {
+  margin-top: 1.5rem;
+}
+
+.oga-inbox-date h2,
+.oga-inbox-content time {
+  font-size: 0.8125rem;
+}
+
+.oga-inbox-date h2 {
+  margin-bottom: 0.625rem;
+  font-weight: 750;
+  color: var(--account-muted, var(--muted-foreground));
+}
+
+.oga-inbox-date ul {
+  display: grid;
+  gap: 0.625rem;
+}
+
+.oga-inbox-item {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 1rem;
+  border-radius: 1.25rem;
+  padding: clamp(0.875rem, 2vw, 1.25rem);
+  background: var(--account-card, var(--card));
+}
+
+.oga-inbox-item[data-unread="true"] {
+  border-inline-start: 3px solid var(--account-accent, var(--foreground));
+}
+
+.oga-inbox-icon {
+  display: grid;
+  width: 2.75rem;
+  height: 2.75rem;
+  place-items: center;
+  border-radius: 0.875rem;
+}
+
+.oga-inbox-icon,
+.oga-inbox-unread {
+  background: var(--account-soft, var(--muted));
+  color: var(--account-accent, var(--foreground));
+}
+
+.oga-inbox-item-heading,
+.oga-inbox-item-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem 0.625rem;
+}
+
+.oga-inbox-content h3,
+.oga-inbox-message h2 {
+  font-weight: 750;
+}
+
+.oga-inbox-content :is(p, time) {
+  margin-top: 0.25rem;
+}
+
+.oga-inbox-unread {
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.oga-inbox-message {
+  display: grid;
+  justify-items: center;
+  gap: 0.5rem;
+  border-radius: 1.5rem;
+  padding: clamp(1.5rem, 4vw, 3rem) 1rem;
+  text-align: center;
+  background: var(--account-card, var(--card));
+}
+
+.oga-inbox-error,
+.oga-inbox-message svg {
+  color: var(--account-accent, var(--foreground));
+}
+
+.oga-inbox-error {
+  margin-top: 1rem;
+}
+
+@media (max-width: 40rem) {
+  .oga-inbox-item {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .oga-inbox-item-actions {
+    grid-column: 2;
+  }
+}

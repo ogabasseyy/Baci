@@ -17,6 +17,7 @@ import { getCurrencySymbol } from '@/components/product/product-edit.helpers';
 import { VariantInventoryUnitsSheet } from '@/components/product/VariantInventoryUnitsSheet';
 import { AppFormScreen } from '@/components/ui/AppFormScreen';
 import { InvalidRouteScreen } from '@/components/ui/InvalidRouteScreen';
+import { useRegisterAgentScreenContext } from '@/hooks/agent/useRegisterAgentScreenContext';
 import { useProductEditController } from '@/hooks/useProductEditController';
 import { useTheme } from '@/hooks/useTheme';
 
@@ -24,6 +25,11 @@ export default function ProductEditScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const controller = useProductEditController();
+  useRegisterAgentScreenContext({
+    screen: 'product_detail',
+    entityId: controller.isEditing ? controller.id : undefined,
+    entityLabel: controller.formData.name || undefined,
+  });
   const [isRestockSheetVisible, setIsRestockSheetVisible] = useState(false);
   const [isUnitsSheetVisible, setIsUnitsSheetVisible] = useState(false);
 

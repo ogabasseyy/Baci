@@ -1,10 +1,12 @@
-import { generateText } from 'ai';
+import { generateText, Output } from 'ai';
 import { getCopilotTextProviderChain } from '@/ai/copilot-provider-chain';
 import {
   buildOgabasseyModelProviderOptions,
   getOgabasseyPreferredProviders,
 } from '@/app/api/chat/ogabassey-model-providers';
 import { logger } from '@/lib/logger';
+import { QuizGenerationInvalidOutputError } from '@/lib/quiz/quiz-generation-errors';
+import { quizQuestionStructuredOutputSchema } from '@/lib/quiz/quiz-question-output-schema';
 
 /**
  * Runs quiz question generation on the hosted provider chain — putting the
@@ -42,11 +44,12 @@ const PROVIDER_ATTEMPT_TIMEOUT_MS = 12_000;
 const HOSTED_CHAIN_TIMEOUT_MS = 60_000;
 
 export function createHostedQuizQuestionProviderSignal(
-  routeSignal: AbortSignal
+  routeSignal: AbortSignal,
+  hostedTimeoutMs: number = HOSTED_CHAIN_TIMEOUT_MS
 ): AbortSignal {
   return AbortSignal.any([
     routeSignal,
-    AbortSignal.timeout(HOSTED_CHAIN_TIMEOUT_MS),
+    AbortSignal.timeout(Math.min(HOSTED_CHAIN_TIMEOUT_MS, hostedTimeoutMs)),
   ]);
 }
 
@@ -86,6 +89,12 @@ function getSafeErrorFields(error: unknown) {
     errorName: error instanceof Error ? error.name : 'UnknownError',
     statusCode,
   };
+}
+
+// The AI SDK validates structured output itself; a truncated or off-schema
+// completion is invalid model output, not a provider outage.
+function isStructuredOutputFailure(error: unknown): boolean {
+  return error instanceof Error && error.name === 'AI_NoObjectGeneratedError';
 }
 
 /** True when at least one hosted provider (e.g. Cerebras) has an API key set. */
@@ -132,6 +141,15 @@ export async function runQuizQuestionProviderChain<TResult>({
         system,
         prompt,
         abortSignal: attemptSignal,
+        // OpenAI gets schema-constrained output; the other providers keep the
+        // prompt-only JSON contract and are validated by the caller.
+        ...(provider.name.startsWith('openai:')
+          ? {
+              output: Output.object({
+                schema: quizQuestionStructuredOutputSchema,
+              }),
+            }
+          : {}),
         maxOutputTokens,
         maxRetries: 0,
         providerOptions: buildOgabasseyModelProviderOptions({
@@ -166,7 +184,9 @@ export async function runQuizQuestionProviderChain<TResult>({
         throw error;
       }
 
-      lastError = error;
+      lastError = isStructuredOutputFailure(error)
+        ? new QuizGenerationInvalidOutputError()
+        : error;
       logger.warn({
         ...getSafeErrorFields(error),
         event: 'quiz_question_generation',

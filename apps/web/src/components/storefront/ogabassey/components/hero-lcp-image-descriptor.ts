@@ -63,7 +63,8 @@ function getLastSrcSetCandidateUrl(
 }
 
 export function getOgabasseyHeroLcpImage(
-  slideOrSrc: string | OgabasseyHeroLcpSlideSource | null | undefined
+  slideOrSrc: string | OgabasseyHeroLcpSlideSource | null | undefined,
+  delivery: 'same-origin' | 'cdn' = 'same-origin'
 ): OgabasseyHeroLcpImageDescriptor | null {
   const rawSrc =
     typeof slideOrSrc === 'string' ? slideOrSrc : slideOrSrc?.imageUrl;
@@ -111,14 +112,25 @@ export function getOgabasseyHeroLcpImage(
   const rawAvifSrcSet = buildOgabasseyAvifSrcSet(
     inlineSrc ? rawSourceSrcSet : rawFullSrcSet
   );
-  const fallbackSrc = toOgabasseySameOriginTransformUrl(rawFallbackSrc);
-  const sourceSrcSet =
-    toOgabasseySameOriginSrcSet(rawSourceSrcSet) ?? fallbackSrc;
-  const srcSet = toOgabasseySameOriginSrcSet(rawFullSrcSet) ?? fallbackSrc;
-  const avifSrc = rawAvifSrc
-    ? toOgabasseySameOriginTransformUrl(rawAvifSrc)
-    : null;
-  const avifSrcSet = toOgabasseySameOriginSrcSet(rawAvifSrcSet) ?? null;
+  // Only the original above-the-fold hero shares a connection with its
+  // same-origin preload. Secondary artwork can go straight to the media CDN.
+  const direct = delivery === 'cdn';
+  const fallbackSrc = direct
+    ? rawFallbackSrc
+    : toOgabasseySameOriginTransformUrl(rawFallbackSrc);
+  const sourceSrcSet = direct
+    ? rawSourceSrcSet
+    : (toOgabasseySameOriginSrcSet(rawSourceSrcSet) ?? fallbackSrc);
+  const srcSet = direct
+    ? rawFullSrcSet
+    : (toOgabasseySameOriginSrcSet(rawFullSrcSet) ?? fallbackSrc);
+  const avifSrc =
+    rawAvifSrc && !direct
+      ? toOgabasseySameOriginTransformUrl(rawAvifSrc)
+      : rawAvifSrc;
+  const avifSrcSet = direct
+    ? rawAvifSrcSet
+    : (toOgabasseySameOriginSrcSet(rawAvifSrcSet) ?? null);
 
   return {
     avifSrc,

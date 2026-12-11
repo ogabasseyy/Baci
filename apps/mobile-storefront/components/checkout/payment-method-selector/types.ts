@@ -1,3 +1,4 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared/lib';
 import type { IoniconsIconName } from '@react-native-vector-icons/ionicons';
 import type { RefObject } from 'react';
 import type { ScrollViewInstance } from 'react-native';
@@ -83,6 +84,9 @@ export interface PaymentMethodSelectorProps {
   /** Optional company name billed on a proforma invoice order. */
   billingCompanyName?: string;
   onBillingCompanyNameChange?: (value: string) => void;
+  /** Customer-selected due date preset (days) for a proforma invoice order. */
+  invoiceDueDays?: ProformaInvoiceDueDays;
+  onInvoiceDueDaysChange?: (value: ProformaInvoiceDueDays) => void;
 }
 
 export const BNPL_MIN_AMOUNT = 10000;

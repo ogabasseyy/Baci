@@ -12,4 +12,7 @@ export type OxygenProviderFlowProps = {
   prefill?: OxygenCustomerPrefill;
   conversational?: boolean;
   onProgress?: (stage: OxygenJourneyStage) => void;
+  onChooseAnotherPaymentMethod?: () => void;
+  onCanChooseAnotherPaymentMethodChange?: (canChoose: boolean) => void;
+  onPhoneHandoffAvailableChange?: (available: boolean) => void;
 };

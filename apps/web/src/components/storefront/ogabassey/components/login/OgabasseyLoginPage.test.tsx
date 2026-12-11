@@ -617,36 +617,18 @@ describe('OgabasseyLoginPage', () => {
   });
 
   describe('Layout structure', () => {
-    it('renders background gradient elements when not loading', () => {
-      // Arrange
+    it('keeps the sign-in heading in the main landmark', () => {
       mockUseMerchant.mockReturnValue({ loading: false });
       mockUseCustomerAuth.mockReturnValue({
         isAuthenticated: false,
         isLoading: false,
       });
 
-      // Act
-      const { container } = render(<OgabasseyLoginPage />);
+      render(<OgabasseyLoginPage />);
 
-      // Assert
-      const gradients = container.querySelectorAll('.bg-\\[\\#D62027\\]\\/5');
-      expect(gradients.length).toBeGreaterThan(0);
-    });
-
-    it('renders primary accent line at top when not loading', () => {
-      // Arrange
-      mockUseMerchant.mockReturnValue({ loading: false });
-      mockUseCustomerAuth.mockReturnValue({
-        isAuthenticated: false,
-        isLoading: false,
-      });
-
-      // Act
-      const { container } = render(<OgabasseyLoginPage />);
-
-      // Assert
-      const accentLine = container.querySelector('.bg-\\[\\#D62027\\].h-1\\.5');
-      expect(accentLine).toBeInTheDocument();
+      expect(screen.getByRole('main')).toContainElement(
+        screen.getByRole('heading', { name: 'Sign in or Create account' })
+      );
     });
 
     it('does not render layout elements when loading', () => {

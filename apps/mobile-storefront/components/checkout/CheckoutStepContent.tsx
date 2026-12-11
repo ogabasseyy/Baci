@@ -153,6 +153,8 @@ export function CheckoutStepContent({
         onSelectPaymentTab={paymentController.handleSelectPaymentTab}
         billingCompanyName={paymentController.billingCompanyName}
         onBillingCompanyNameChange={paymentController.setBillingCompanyName}
+        invoiceDueDays={paymentController.invoiceDueDays}
+        onInvoiceDueDaysChange={paymentController.setInvoiceDueDays}
         onWalletToggle={paymentController.setWalletSelection}
         paymentTab={paymentController.paymentTab}
         podReasonMessage={paymentController.podReasonMessage}

@@ -26,7 +26,10 @@ import {
   STOREFRONT_SEARCH_MAX_PAGE,
 } from '@/lib/storefront-search-params';
 import { getStorefrontSearchFacets } from '@/lib/storefront-search-refined-products';
-import { isValidMerchantIdentifier } from '@/lib/validation';
+import {
+  isDomainIdentifier,
+  isValidMerchantIdentifier,
+} from '@/lib/validation';
 
 export interface SearchPageDataInput {
   params: Promise<{ slug: string }>;
@@ -103,7 +106,9 @@ export async function loadSearchPageData({
   }
 
   const headersList = await headers();
-  const pathPrefix = getStorefrontPathPrefix(headersList, merchant);
+  const pathPrefix = isDomainIdentifier(slug)
+    ? ''
+    : getStorefrontPathPrefix(headersList, merchant);
   const searchBasePath = `${pathPrefix}/search`;
   const storeUrl = buildRequestScopedStoreUrl(merchant, headersList);
   const href = (targetQuery: string, targetPage: number) =>

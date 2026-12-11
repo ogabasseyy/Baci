@@ -11,6 +11,8 @@ import {
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import type { MerchantAboutPage } from '@/types/about-page';
 import { ContentPageCrawlSummary } from '../content-page-crawl-summary';
 import { AboutPageClient } from '../pages/about/about-page-client';
@@ -37,21 +39,40 @@ export async function generateMetadata({
     aboutPage.story ||
     aboutPage.mission ||
     legacyAboutContent ||
-    `Learn more about ${merchant.business_name}`;
+    merchant.site_description ||
+    `Discover ${merchant.business_name}'s story, mission, verified store details, and customer support commitments before you shop.`;
   const baseUrl = buildStoreUrl(merchant);
   const canonicalUrl = `${baseUrl}/about`;
   const seoDescription = generateMetaDescription(description);
+  const socialTitle = `About ${merchant.business_name}`;
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: 'About Us',
     description: seoDescription,
     openGraph: {
-      title: `About ${merchant.business_name}`,
+      title: socialTitle,
       description: seoDescription,
       type: 'website',
       url: canonicalUrl,
-      ...(merchant.logo_url && { images: [{ url: merchant.logo_url }] }),
+      siteName: merchant.business_name,
+      images: getStorefrontOpenGraphImages(
+        baseUrl,
+        socialTitle,
+        merchant.logo_url
+      ),
     },
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
+      description: seoDescription,
+      images: [merchant.logo_url],
+      socialMedia,
+      title: socialTitle,
+    }),
     alternates: {
       canonical: canonicalUrl,
     },

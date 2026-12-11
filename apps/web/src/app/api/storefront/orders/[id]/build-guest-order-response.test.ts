@@ -31,6 +31,7 @@ describe('buildGuestOrderResponse', () => {
         import_job_id: null,
         merchant_id: 'merchant-1',
         notification_delivered: true,
+        can_cancel: true,
       },
       token: 'tok-1',
       items: [{ id: 'item-1' }],
@@ -51,6 +52,7 @@ describe('buildGuestOrderResponse', () => {
       savings_ledger_used: 10000,
       wallet_reversal_completed: true,
       wallet_reversed_credit: 20000,
+      can_cancel: true,
     });
   });
 
@@ -81,6 +83,7 @@ describe('buildGuestOrderResponse', () => {
       inventory_confirmed: false,
       wallet_amount_used: 0,
       wallet_reversal_completed: false,
+      can_cancel: false,
     });
     expect(response.wallet_ledger_used).toBeUndefined();
     expect(response.savings_ledger_used).toBeUndefined();

@@ -2,6 +2,9 @@ import { toast } from '@/hooks/use-toast';
 import { toCreditDirectItems } from '@/lib/checkout/credit-direct-items';
 import { openCreditDirectCheckout } from '@/lib/credit-direct-client';
 import { writeCreditDirectPopupMarker } from '../credit-direct-popup-return';
+import { captureBnplPaymentFailed } from '../capture-bnpl-payment-failed';
+import { captureBnplPaymentStarted } from '../capture-bnpl-payment-started';
+import { captureCreditDirectInitFailed } from '../capture-credit-direct-init-failed';
 import { captureCreditDirectClientCompletion } from '../credit-direct-client-completion';
 import { persistCreditDirectPopupReference } from '../persist-credit-direct-popup-reference';
 import type { CheckoutOrderItem } from '@/lib/checkout/build-order-items';
@@ -18,6 +21,8 @@ export async function routePlaceOrderFinancing(
   const {
     paymentMethod,
     cart,
+    currency,
+    total,
     resumedOrder,
     customerEmail,
     customerPhone,
@@ -42,6 +47,20 @@ export async function routePlaceOrderFinancing(
             price: item.price,
             quantity: item.quantity,
           }));
+
+    const attributionCurrency =
+      order.currency ??
+      (cart.length === 0 ? resumedOrder?.currency : undefined) ??
+      currency;
+    const attributionTotal =
+      order.total ??
+      (cart.length === 0 ? resumedOrder?.total : undefined) ??
+      total;
+    const attributionOrderNumber =
+      order.order_number ??
+      (cart.length === 0 ? resumedOrder?.short_id : undefined);
+    let paymentStarted = false;
+    let initializedReference: string | undefined;
 
     await openCreditDirectCheckout({
       merchantSlug: merchant.slug || '',
@@ -79,6 +98,27 @@ export async function routePlaceOrderFinancing(
       },
       onError: (error) => {
         console.error('Credit Direct error:', error);
+        if (paymentStarted) {
+          captureBnplPaymentFailed({
+            currency: attributionCurrency,
+            orderId: order.id,
+            orderNumber: attributionOrderNumber,
+            paymentMethod: 'credit_direct',
+            reason: 'credit_direct_error',
+            reference: initializedReference,
+            value: attributionTotal,
+          });
+        } else {
+          captureCreditDirectInitFailed({
+            amount: paymentAmount,
+            currency: attributionCurrency,
+            merchantSlug: merchant.slug || '',
+            orderId: order.id,
+            orderNumber: attributionOrderNumber,
+            reason: error,
+            source: 'place_order_checkout',
+          });
+        }
         toast({
           title: 'Credit Direct Failed',
           description:
@@ -93,10 +133,17 @@ export async function routePlaceOrderFinancing(
         isOrderInFlightRef.current = false;
       },
       onPopup: async ({ checkoutTransactionId, sessionId }) => {
-        writeCreditDirectPopupMarker(
-          order.id,
-          checkoutTransactionId || sessionId
-        );
+        initializedReference = checkoutTransactionId || sessionId;
+        paymentStarted = true;
+        captureBnplPaymentStarted({
+          currency: attributionCurrency,
+          orderId: order.id,
+          orderNumber: attributionOrderNumber,
+          paymentMethod: 'credit_direct',
+          reference: initializedReference,
+          value: attributionTotal,
+        });
+        writeCreditDirectPopupMarker(order.id, initializedReference);
         if (!checkoutTransactionId) {
           return;
         }

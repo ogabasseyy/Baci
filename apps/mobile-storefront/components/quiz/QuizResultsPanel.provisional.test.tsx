@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, jest } from '@jest/globals';
-import { render, screen } from '@testing-library/react-native';
+import { fireEvent, render, screen } from '@testing-library/react-native';
+import { router } from 'expo-router';
 import { Text } from 'react-native';
 import { QuizResultsPanel } from './QuizResultsPanel';
 import { createQuizStyles } from './QuizScreen.styles';
@@ -12,7 +13,10 @@ jest.mock('@/stores/auth-store', () => ({
   useAuthStore: { getState: () => ({ user: { id: 'user-1' } }) },
 }));
 jest.mock('./QuizPrizeClaimPanel', () => ({ QuizPrizeClaimPanel: () => null }));
-jest.mock('expo-router', () => ({ useRouter: () => ({ push: jest.fn() }) }));
+jest.mock('expo-router', () => ({
+  router: { push: jest.fn() },
+  useRouter: () => ({ push: jest.fn() }),
+}));
 
 const colors = {
   background: '#000',
@@ -63,12 +67,12 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: false,
       participantCount: 2,
+      isSelfSyncing: false,
     });
   });
-  it('shows only the authenticated personal provisional best score', () => {
+  it('omits duplicate provisional best score text above live standings', () => {
     render(<QuizResultsPanel {...props} />);
-    expect(screen.getByText('Provisional best score')).toBeTruthy();
-    expect(screen.getByText('4')).toBeTruthy();
+    expect(screen.queryByText('Provisional best score')).toBeNull();
     expect(screen.queryByText('Other')).toBeNull();
     expect(screen.queryByText('#2')).toBeNull();
     expect(
@@ -86,6 +90,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: false,
       participantCount: 1,
+      isSelfSyncing: false,
     });
     const view = render(<QuizResultsPanel {...props} />);
     expect(screen.queryByText('Provisional best score')).toBeNull();
@@ -99,6 +104,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: false,
       participantCount: 1,
+      isSelfSyncing: false,
     });
     view.rerender(
       <QuizResultsPanel
@@ -113,7 +119,7 @@ describe('provisional quiz score', () => {
     expect(screen.queryByText('Provisional best score')).toBeNull();
   });
 
-  it('uses the published final score when it differs from the live best', () => {
+  it('hides the provisional best score once final results are published', () => {
     render(
       <QuizResultsPanel
         {...props}
@@ -128,7 +134,7 @@ describe('provisional quiz score', () => {
         }}
       />
     );
-    expect(screen.getByText('7')).toBeTruthy();
+    expect(screen.getByText('You placed #3')).toBeTruthy();
     expect(screen.queryByText('Provisional best score')).toBeNull();
   });
 
@@ -143,6 +149,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: false,
       participantCount: 1,
+      isSelfSyncing: false,
     });
     render(<QuizResultsPanel {...props} />);
     expect(screen.queryByText('Provisional best score')).toBeNull();
@@ -166,6 +173,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: false,
       participantCount: 4,
+      isSelfSyncing: false,
     });
     render(
       <QuizResultsPanel
@@ -190,6 +198,7 @@ describe('provisional quiz score', () => {
       leaderboardError: false,
       liveBoardHidden: true,
       participantCount: null,
+      isSelfSyncing: false,
     });
     render(<QuizResultsPanel {...props} />);
 
@@ -221,5 +230,72 @@ describe('provisional quiz score', () => {
       jest.mocked(useQuizResultsLeaderboard).mock.lastCall?.[0].enabled
     ).toBe(true);
     expect(screen.getByText('Live standings')).toBeTruthy();
+  });
+
+  it('bugfix: shows optimistic self row and enables fast self-sync even when submittedAt is null on buzzer finish', () => {
+    jest.mocked(useQuizResultsLeaderboard).mockReturnValue({
+      leaderboard: {
+        currentPlayer: null,
+        entries: [
+          {
+            displayName: 'O.T.I.T.O',
+            isCurrentCustomer: false,
+            rank: 1,
+            score: 3,
+            status: 'submitted',
+            submittedAt: null,
+            totalTimeSeconds: 20,
+          },
+        ],
+        participantCount: 1,
+        status: 'live',
+      },
+      leaderboardError: false,
+      liveBoardHidden: false,
+      participantCount: 1,
+      isSelfSyncing: true,
+    });
+    render(
+      <QuizResultsPanel
+        {...props}
+        currentPlayerDisplayName="bassey"
+        submittedAt={null}
+      />
+    );
+
+    expect(
+      jest.mocked(useQuizResultsLeaderboard).mock.lastCall?.[0]
+        .awaitingSelfEntry
+    ).toBe(true);
+    expect(screen.getByText('bassey  (You)')).toBeTruthy();
+    expect(screen.getByText('Updating rankings with your score…')).toBeTruthy();
+  });
+
+  it('shows an in-app shop CTA for finalized non-winners when sponsorProductSlug is set', () => {
+    render(
+      <QuizResultsPanel
+        {...props}
+        lifecycle="final"
+        sponsorName="REDMI Nigeria"
+        sponsorProductSlug="redmi-note-17-pro-max-5g"
+        v2Result={{
+          attemptId: 'attempt-1',
+          availability: 'final',
+          availableAt: new Date().toISOString(),
+          rank: 2,
+          score: 1,
+          totalQuestions: 5,
+        }}
+      />
+    );
+
+    const shopButton = screen.getByRole('button', {
+      name: 'Shop REDMI Nigeria on Ogabassey',
+    });
+    expect(shopButton).toBeTruthy();
+    fireEvent.press(shopButton);
+    expect(router.push).toHaveBeenCalledWith(
+      '/product/redmi-note-17-pro-max-5g'
+    );
   });
 });

@@ -1,4 +1,9 @@
-import { oxygenEligibilityProgressHeader } from '@baci/shared/oxygen';
+import {
+  oxygenEligibilityExplanationHeader,
+  oxygenEligibilityProgressHeader,
+  oxygenPhoneHandoffHeader,
+  oxygenSelfieBlockHeader,
+} from '@baci/shared/oxygen';
 import { z } from 'zod';
 import { fetchWithCsrf } from '@/lib/api-client';
 import { oxygenEligibilityReasonHeader } from '@/lib/payments/oxygen/eligibility-reason-contract';
@@ -31,7 +36,10 @@ export async function fetchOxygenSnapshot(
           cache: 'no-store',
           headers: {
             [oxygenEligibilityReasonHeader]: '1',
+            [oxygenEligibilityExplanationHeader]: '1',
             [oxygenEligibilityProgressHeader]: '1',
+            [oxygenSelfieBlockHeader]: '1',
+            [oxygenPhoneHandoffHeader]: '1',
           },
         }
       )

@@ -86,6 +86,8 @@ interface TrackedOrder {
   notification_delivered?: boolean | null;
   // Stored payment method. Optional: older RPC projections omit it.
   payment_method?: string | null;
+  // SSoT cancellation gate from get_order_tracking (true only on token lookups).
+  can_cancel?: boolean | null;
 }
 
 function getCustomerOrderStatusKey(status: string): string {
@@ -309,6 +311,7 @@ export async function GET(request: NextRequest) {
         // exactly like the storefront lookup branch.
         payment_method: order.payment_method ?? null,
         shipping_status: order.shipping_status,
+        can_cancel: Boolean(order.can_cancel),
       },
       customer: {
         name: order.customer_name,

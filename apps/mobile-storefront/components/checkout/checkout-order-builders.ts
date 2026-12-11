@@ -1,12 +1,16 @@
 import {
   areLocationStateLabelsEquivalent,
+  type ProformaInvoiceDueDays,
   parseMerchantRateQuoteId,
 } from '@baci/shared/lib';
 import {
   getPickupStationMode,
   isProviderStationPickupQuote,
 } from '@/components/checkout/checkout-station-pickup';
-import { isGiglGoFasterQuote } from '@/components/checkout/checkout-step-helpers';
+import {
+  isGiglGoFasterQuote,
+  isRoadDeliveryQuote,
+} from '@/components/checkout/checkout-step-helpers';
 import type {
   DeliveryMethod,
   ShippingQuote,
@@ -29,6 +33,7 @@ export interface CheckoutSnapshot {
 interface BuildOrderRequestParams {
   address: ShippingAddressInput;
   billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -177,6 +182,7 @@ export function mapCartItemsToOrderItems(
 export function buildCheckoutOrderRequest({
   address,
   billingCompanyName,
+  invoiceDueDays,
   customerEmail,
   customerName,
   customerPhone,
@@ -199,8 +205,7 @@ export function buildCheckoutOrderRequest({
   const canUseCarrierQuote =
     !isMerchantRateQuote &&
     selectedQuote?.id != null &&
-    ((deliveryMethod === 'door' &&
-      !isProviderStationPickupQuote(selectedQuote)) ||
+    ((deliveryMethod === 'door' && isRoadDeliveryQuote(selectedQuote)) ||
       (deliveryMethod === 'airport' && isGiglGoFasterQuote(selectedQuote)) ||
       (deliveryMethod === 'pickup_station' &&
         isProviderStationPickupQuote(selectedQuote)));
@@ -218,6 +223,10 @@ export function buildCheckoutOrderRequest({
 
   const trimmedBillingCompanyName =
     paymentMethodForOrder === 'invoice' ? billingCompanyName?.trim() || '' : '';
+  const invoiceDueDaysForOrder =
+    paymentMethodForOrder === 'invoice' && invoiceDueDays !== undefined
+      ? invoiceDueDays
+      : undefined;
 
   return {
     customer_email: customerEmail,
@@ -225,6 +234,9 @@ export function buildCheckoutOrderRequest({
     customer_phone: customerPhone,
     ...(trimmedBillingCompanyName
       ? { billing_company_name: trimmedBillingCompanyName }
+      : {}),
+    ...(invoiceDueDaysForOrder !== undefined
+      ? { invoice_due_days: invoiceDueDaysForOrder }
       : {}),
     items: mapCartItemsToOrderItems(itemsSnapshot, sharedCartBinding),
     ...(sharedCartBinding ? { shared_cart: sharedCartBinding } : {}),
@@ -240,7 +252,7 @@ export function buildCheckoutOrderRequest({
         ? String(selectedQuote.id)
         : undefined,
     ...(merchantRateId ? { shipping_rate_id: merchantRateId } : {}),
-    shipping_provider: isMerchantRateQuote ? undefined : shippingProvider,
+    shipping_provider: canUseCarrierQuote ? shippingProvider : undefined,
     payment_method: paymentMethodForOrder,
     shipping_address: buildOrderShippingAddress(
       address,

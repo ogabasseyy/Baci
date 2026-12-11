@@ -3,7 +3,7 @@ import { eventPipelineImmediateOrderCredentialPaths } from './event-pipeline-imm
 
 describe('eventPipelineImmediateOrderCredentialPaths', () => {
   it('allows only the audited immediate-order notification edges', () => {
-    expect(eventPipelineImmediateOrderCredentialPaths).toHaveLength(30);
+    expect(eventPipelineImmediateOrderCredentialPaths).toHaveLength(39);
     expect(eventPipelineImmediateOrderCredentialPaths).toContainEqual([
       'apps/web/src/app/api/orders/route.ts',
       'apps/web/src/lib/immediate-order-notification.ts',
@@ -114,6 +114,37 @@ describe('eventPipelineImmediateOrderCredentialPaths', () => {
     ]);
     expect(eventPipelineImmediateOrderCredentialPaths).toContainEqual([
       'apps/web/src/lib/immediate-order/provision-ogabassey-piggyvest-invoice-account.ts',
+      'apps/web/src/env.ts',
+    ]);
+    expect(eventPipelineImmediateOrderCredentialPaths).toContainEqual([
+      'apps/web/src/app/api/orders/reuse/provision-reused-payforme-order.ts',
+      'apps/web/src/lib/immediate-order/payforme-dva.ts',
+      'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
+      'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
+      'apps/web/src/env.ts',
+    ]);
+    expect(eventPipelineImmediateOrderCredentialPaths).toContainEqual([
+      'apps/web/src/app/api/orders/reuse/route.ts',
+      'apps/web/src/app/api/orders/reuse/provision-reused-payforme-order.ts',
+      'apps/web/src/lib/immediate-order/deliver-claimed-notification.ts',
+      'apps/web/src/lib/immediate-order/confirmation-email.ts',
+      'apps/web/src/lib/zeptomail.ts',
+      'apps/web/src/env.ts',
+    ]);
+    expect(eventPipelineImmediateOrderCredentialPaths).toContainEqual([
+      'apps/web/src/app/api/orders/reuse/route.ts',
+      'apps/web/src/app/api/orders/reuse/provision-reused-payforme-order.ts',
+      'apps/web/src/lib/immediate-order/merchant-notifications.ts',
+      'apps/web/src/lib/order-notification-dispatch.ts',
+      'apps/web/src/lib/expo-push.ts',
+      'apps/web/src/env.ts',
+    ]);
+    expect(eventPipelineImmediateOrderCredentialPaths).toContainEqual([
+      'apps/web/src/app/api/orders/reuse/route.ts',
+      'apps/web/src/app/api/orders/reuse/provision-reused-payforme-order.ts',
+      'apps/web/src/lib/immediate-order/payforme-dva.ts',
+      'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
+      'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
       'apps/web/src/env.ts',
     ]);
   });

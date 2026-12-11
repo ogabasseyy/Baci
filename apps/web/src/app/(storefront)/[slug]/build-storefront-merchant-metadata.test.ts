@@ -66,4 +66,45 @@ describe('buildStorefrontMerchantMetadata', () => {
     );
     expect(thirdPartyMetadata.verification).toEqual({ google: 'verify-123' });
   });
+
+  it('emits merchant-scoped twitter metadata with normalized brand-matched handle to prevent @usebaci leaks', () => {
+    const metadata = buildStorefrontMerchantMetadata(
+      {
+        ...merchant,
+        social_media: { twitter: 'https://x.com/ogabasseyy' },
+      },
+      'ogabassey'
+    );
+
+    expect(metadata.twitter).toEqual({
+      card: 'summary_large_image',
+      title: 'Ogabassey | Gadgets in Nigeria',
+      description: expect.any(String),
+      images: ['https://cdn.example.com/logo.png'],
+      site: '@ogabasseyy',
+      creator: '@ogabasseyy',
+    });
+  });
+
+  it('overrides root twitter metadata without leaking @usebaci when a merchant has no matching handle', () => {
+    const metadata = buildStorefrontMerchantMetadata(
+      {
+        ...merchant,
+        business_name: 'Ada Fashion',
+        site_title: 'Ada Fashion',
+        slug: 'ada-fashion',
+        social_media: { twitter: '@usebaci' },
+      },
+      'ada-fashion'
+    );
+
+    expect(metadata.twitter).toEqual({
+      card: 'summary_large_image',
+      title: 'Ada Fashion',
+      description: expect.any(String),
+      images: ['https://cdn.example.com/logo.png'],
+    });
+    expect(metadata.twitter).not.toHaveProperty('site');
+    expect(metadata.twitter).not.toHaveProperty('creator');
+  });
 });

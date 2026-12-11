@@ -4,62 +4,12 @@ import {
   invalidatePendingQuoteRequests,
   loadCheckoutShippingQuotes,
 } from './checkout-shipping-quote-loader';
-
-const receiver = {
-  address: '1 Airport Road',
-  city: 'Port Harcourt',
-  deliveryPreference: 'door' as const,
-  email: 'customer@example.com',
-  fName: 'Ada',
-  lName: 'Lovelace',
-  latitude: 4.8156,
-  longitude: 7.0498,
-  phone: '08012345678',
-  state: 'Rivers',
-  country: 'Nigeria',
-  countryCode: 'NG',
-  cartSubtotal: 500_000,
-};
-const cart = [
-  { name: 'iPhone 13', negotiatedPrice: 0, price: 500_000, quantity: 1 },
-];
-
-function quoteResponse(id = 'road-quote') {
-  return new Response(
-    JSON.stringify({
-      quotes: {
-        all: [
-          {
-            carrierName: 'GIG Logistics',
-            currency: 'NGN',
-            displayName: 'GIG Logistics - Home Delivery',
-            estimatedDays: 3,
-            id,
-            insuranceIncluded: true,
-            pickupIncluded: true,
-            price: 5659,
-            provider: 'GIGL',
-            serviceTier: 'Standard',
-          },
-        ],
-      },
-    }),
-    { status: 200 }
-  );
-}
-
-function createState() {
-  return {
-    activeAbortController: { current: null as AbortController | null },
-    currentRequestKey: '',
-    force: false,
-    requestSequence: { current: 0 },
-    setIsLoadingQuotes: vi.fn(),
-    setResolvedQuoteRequestKey: vi.fn(),
-    setSelectedQuoteId: vi.fn(),
-    setShippingQuotes: vi.fn(),
-  };
-}
+import {
+  cart,
+  createQuoteLoaderTestState as createState,
+  quoteResponse,
+  receiver,
+} from './checkout-shipping-quote-loader.test-helpers';
 
 describe('loadCheckoutShippingQuotes', () => {
   it.each([
@@ -467,11 +417,13 @@ describe('loadCheckoutShippingQuotes', () => {
       );
     const state = createState();
     const firstRequest = loadCheckoutShippingQuotes(receiver, cart, state);
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
     const secondRequest = loadCheckoutShippingQuotes(
       { ...receiver, city: 'Obio-Akpor' },
       cart,
       state
     );
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(2));
     const firstSignal = (global.fetch as ReturnType<typeof vi.fn>).mock
       .calls[0]?.[1]?.signal as AbortSignal;
     expect(firstSignal.aborted).toBe(true);
@@ -532,6 +484,7 @@ describe('loadCheckoutShippingQuotes', () => {
     expect(state.setSelectedQuoteId).toHaveBeenCalledWith('');
     expect(state.setSelectedProviderRateId).toHaveBeenCalledWith('');
 
+    await vi.waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
     resolveRequest(quoteResponse('new-quote'));
     await pending;
   });

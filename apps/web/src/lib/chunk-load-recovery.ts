@@ -23,6 +23,7 @@ const RELOAD_SUPPRESSION_WINDOW_MS = 10_000;
 let chunkLoadRecoveryInitialized = false;
 let browserRuntime: ChunkLoadRecoveryRuntime | undefined;
 let reloadScheduledAtMs: number | null = null;
+let declinedTelemetryRuntimes = new WeakSet<ChunkLoadRecoveryRuntime>();
 
 export interface ChunkLoadRecoveryRuntime {
   getDeploymentId: () => string;
@@ -58,6 +59,7 @@ export function resetChunkLoadRecoveryStateForTests(): void {
   reloadScheduledAtMs = null;
   browserRuntime = undefined;
   chunkLoadRecoveryInitialized = false;
+  declinedTelemetryRuntimes = new WeakSet<ChunkLoadRecoveryRuntime>();
 }
 
 function resolveGuardDecision(
@@ -84,18 +86,26 @@ function runRecovery(
   triggerSource: ChunkRecoveryTriggerSource
 ): boolean {
   const decision = resolveGuardDecision(runtime, true);
+  const shouldSendTelemetry =
+    decision === 'reload' || !declinedTelemetryRuntimes.has(runtime);
 
-  try {
-    runtime.sendTelemetry?.({
-      action: decision === 'reload' ? 'reload' : decision,
-      failedAssetDeploymentId: details.failedAssetDeploymentId,
-      failedAssetUrl: details.failedAssetUrl,
-      pageDeploymentId: runtime.getDeploymentId(),
-      pathname: runtime.getPathname(),
-      triggerSource,
-    });
-  } catch {
-    // Telemetry is best-effort; it must never block the recovery reload.
+  if (decision !== 'reload') {
+    declinedTelemetryRuntimes.add(runtime);
+  }
+
+  if (shouldSendTelemetry) {
+    try {
+      runtime.sendTelemetry?.({
+        action: decision === 'reload' ? 'reload' : decision,
+        failedAssetDeploymentId: details.failedAssetDeploymentId,
+        failedAssetUrl: details.failedAssetUrl,
+        pageDeploymentId: runtime.getDeploymentId(),
+        pathname: runtime.getPathname(),
+        triggerSource,
+      });
+    } catch {
+      // Telemetry is best-effort; it must never block the recovery reload.
+    }
   }
 
   if (decision !== 'reload') {

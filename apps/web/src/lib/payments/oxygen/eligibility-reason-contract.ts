@@ -6,11 +6,38 @@ export const oxygenEligibilityReasonHeader = 'x-oxygen-eligibility-reason';
 export function oxygenSnapshotForClient(
   snapshot: OxygenRuntimeSnapshot,
   supportsReason: boolean,
-  supportsProgress = false
+  supportsProgress = false,
+  supportsSelfieBlock = false,
+  supportsExplanation = false,
+  supportsPhoneHandoff = false
 ): OxygenRuntimeSnapshot {
-  if (supportsReason && supportsProgress) return snapshot;
-  const state = { ...snapshot.state };
-  if (!supportsReason) delete state.eligibilityFailureReason;
-  if (!supportsProgress) delete state.eligibilityProgress;
-  return { ...snapshot, state };
+  const dropReason =
+    !supportsReason && snapshot.state?.eligibilityFailureReason !== undefined;
+  const dropExplanation =
+    !supportsExplanation &&
+    snapshot.state?.eligibilityFailureExplanation !== undefined;
+  const dropProgress =
+    !supportsProgress && snapshot.state?.eligibilityProgress !== undefined;
+  const dropSelfieBlock = !supportsSelfieBlock && 'selfieBlock' in snapshot;
+  const dropPhoneHandoff =
+    !supportsPhoneHandoff && 'phoneHandoffAvailable' in snapshot;
+  if (
+    !dropReason &&
+    !dropExplanation &&
+    !dropProgress &&
+    !dropSelfieBlock &&
+    !dropPhoneHandoff
+  )
+    return snapshot;
+  const state =
+    dropReason || dropExplanation || dropProgress
+      ? { ...snapshot.state }
+      : snapshot.state;
+  if (dropReason) delete state.eligibilityFailureReason;
+  if (dropExplanation) delete state.eligibilityFailureExplanation;
+  if (dropProgress) delete state.eligibilityProgress;
+  const next = { ...snapshot, state };
+  if (dropSelfieBlock) delete next.selfieBlock;
+  if (dropPhoneHandoff) delete next.phoneHandoffAvailable;
+  return next;
 }

@@ -15,6 +15,9 @@ jest.mock('expo-router', () => ({
 jest.mock('@/components/quiz/QuizRouteBackButton', () => ({
   QuizRouteBackButton: () => null,
 }));
+jest.mock('@/components/ui/SnowEffect', () => ({
+  SnowEffect: () => null,
+}));
 jest.mock('@/components/quiz/QuizScreen', () => ({
   QuizScreen: ({ onSignIn }: { onSignIn?: () => void }) => {
     const {

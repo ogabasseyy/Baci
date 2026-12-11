@@ -6,6 +6,7 @@ export interface MaterializeShardsPayload {
   eventMeta: PublishedShardEventMetadata;
   records: QuizPrivateResultRecord[];
   initializeEmptyShards?: boolean;
+  skipEmptyAttemptShards?: boolean;
   publishMetadata?: boolean;
   nextOffset?: number;
   markComplete?: boolean;
@@ -72,6 +73,7 @@ export const materializeShardsPayloadSchema = z
     eventMeta: eventMetaSchema,
     records: z.array(privateResultRecordSchema).max(MAX_RECORDS_PER_REQUEST),
     initializeEmptyShards: z.boolean().optional(),
+    skipEmptyAttemptShards: z.boolean().optional(),
     publishMetadata: z.boolean().optional(),
     nextOffset: nonNegativeInteger.optional(),
     markComplete: z.boolean().optional(),
@@ -112,6 +114,9 @@ export function parseMaterializeShardsPayload(
     eventMeta: parsed.data.eventMeta,
     records: parsed.data.records,
     initializeEmptyShards: parsed.data.initializeEmptyShards ?? true,
+    ...(parsed.data.skipEmptyAttemptShards !== undefined
+      ? { skipEmptyAttemptShards: parsed.data.skipEmptyAttemptShards }
+      : {}),
     publishMetadata: parsed.data.publishMetadata ?? true,
     ...(parsed.data.nextOffset !== undefined
       ? { nextOffset: parsed.data.nextOffset }

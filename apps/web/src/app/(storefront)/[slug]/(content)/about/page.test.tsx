@@ -229,6 +229,12 @@ describe('generateMetadata', () => {
     });
 
     expect(metadata.title).toBe('About Us');
+    expect(metadata.description).not.toContain('Learn more about');
+    expect(metadata.description).toContain("Test Store's story");
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'About Test Store',
+    });
     expect(notFound).not.toHaveBeenCalled();
   });
 

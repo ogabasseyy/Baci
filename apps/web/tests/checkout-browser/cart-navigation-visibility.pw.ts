@@ -48,10 +48,12 @@ test('desktop cart checkout action survives a product CSS route transition', asy
     name: /Proceed to Checkout/,
   });
   await expect(checkoutAction).toBeVisible();
-  await expect(checkoutAction).toContainText('₦100,000');
+  await expect(
+    page.getByRole('region', { name: 'Order summary' })
+  ).toContainText('₦100,000');
   await checkoutAction.click({ trial: true });
   await expect(
-    page.getByRole('button', { name: /^Checkout • ₦100,000$/ })
+    page.getByRole('button', { name: /^Checkout\s*₦100,000$/ })
   ).toBeHidden();
   // Let the current document finish validation before tearing it down.
   await initialValidation;
@@ -79,14 +81,14 @@ test('cart summary checkout action remains hidden on mobile', async ({
     page.getByRole('button', { name: /Proceed to Checkout/ })
   ).toBeHidden();
   const mobileCheckout = page.getByRole('button', {
-    name: /^Checkout • ₦100,000$/,
+    name: /^Checkout\s*₦100,000$/,
   });
   await expect(mobileCheckout).toBeVisible();
   await mobileCheckout.click();
   await expect(page).toHaveURL(/\/checkout$/);
 });
 
-test('cart keeps the compact checkout action visible at tablet widths', async ({
+test('the tablet cart uses the summary checkout action and merchant theme', async ({
   page,
 }) => {
   await page.setViewportSize({ width: 850, height: 900 });
@@ -96,25 +98,23 @@ test('cart keeps the compact checkout action visible at tablet widths', async ({
   await page.goto('/cart-navigation-start');
   await page.getByRole('link', { name: 'View test phone' }).click();
   await page.getByRole('link', { name: 'View cart' }).click();
-  await expect(
-    page.getByRole('button', { name: /Proceed to Checkout/ })
-  ).toBeHidden();
-  const checkout = page.getByRole('button', { name: /^Checkout • ₦100,000$/ });
+
+  const checkout = page.getByRole('button', { name: 'Proceed to Checkout' });
   await expect(checkout).toBeVisible();
-  await expect(checkout).toHaveCSS('background-color', 'rgb(0, 0, 0)');
-  await expect(checkout).toHaveCSS('color', 'rgb(255, 255, 255)');
-  await page.evaluate(() => {
-    document.documentElement.style.setProperty(
-      '--store-checkout-button-bg',
-      '#123456'
-    );
+  await expect(
+    page.locator('.ogabassey-cart-page__mobile-checkout')
+  ).toBeHidden();
+  await page.locator('.ogabassey-cart-page').evaluate((cart) => {
+    cart.style.setProperty('--store-primary', '#123456');
+    cart.style.setProperty('--store-primary-text', '#fff');
   });
   await expect(checkout).toHaveCSS('background-color', 'rgb(18, 52, 86)');
+  await expect(checkout).toHaveCSS('color', 'rgb(255, 255, 255)');
   await checkout.click();
   await expect(page).toHaveURL(/\/checkout$/);
 });
 
-for (const width of [1023, 1024]) {
+for (const width of [767, 768]) {
   test(`cart checkout handoff works at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.addInitScript((item) => {
@@ -123,9 +123,9 @@ for (const width of [1023, 1024]) {
     await page.goto('/cart-navigation-start');
     await page.getByRole('link', { name: 'View test phone' }).click();
     await page.getByRole('link', { name: 'View cart' }).click();
-    const compact = page.getByRole('button', { name: /^Checkout • ₦100,000$/ });
+    const compact = page.getByRole('button', { name: /^Checkout\s*₦100,000$/ });
     const desktop = page.getByRole('button', { name: /Proceed to Checkout/ });
-    if (width === 1023) {
+    if (width === 767) {
       await expect(compact).toBeVisible();
       await expect(desktop).toBeHidden();
       await compact.click();

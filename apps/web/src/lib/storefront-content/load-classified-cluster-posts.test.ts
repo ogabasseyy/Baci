@@ -1,7 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { buildBlogClusterCollections } from './build-blog-cluster-collections';
 import { inferContentClusterContext } from './infer-content-cluster-context';
-import { loadClassifiedClusterPosts } from './load-classified-cluster-posts';
+import {
+  loadClassifiedClusterPosts,
+  resetBlogClassificationsCircuitBreaker,
+} from './load-classified-cluster-posts';
 
 const { rpc, retry, abortSignal, createPublicClient, cacheLife, cacheTag } =
   vi.hoisted(() => ({
@@ -49,6 +52,7 @@ function respond(data: unknown, error: unknown = null) {
 describe('loadClassifiedClusterPosts', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetBlogClassificationsCircuitBreaker();
     createPublicClient.mockReturnValue({ rpc });
     respond([classification]);
   });
@@ -229,5 +233,191 @@ describe('loadClassifiedClusterPosts', () => {
       'blog-content-links-merchant-1',
       'features-merchant-1'
     );
+  });
+
+  it('opens a 30s per-merchant circuit breaker after 5 consecutive failures without affecting other merchants', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    respond(null, { code: '57014', message: 'statement timeout' });
+
+    for (let i = 0; i < 4; i += 1) {
+      const degraded = await loadClassifiedClusterPosts('merchant-1', [post]);
+      expect(degraded[0].merchant_intent).toBeUndefined();
+    }
+
+    // Interleaved success on another merchant must neither be blocked nor
+    // reset merchant-1's consecutive failure count.
+    respond([classification]);
+    const otherMerchant = await loadClassifiedClusterPosts('merchant-2', [
+      post,
+    ]);
+    expect(otherMerchant[0].merchant_intent).toBe('buying-guide');
+
+    // Fifth failure for merchant-1 opens merchant-1's circuit only.
+    respond(null, { code: '57014', message: 'statement timeout' });
+    const fifth = await loadClassifiedClusterPosts('merchant-1', [post]);
+    expect(fifth[0].merchant_intent).toBeUndefined();
+    expect(rpc).toHaveBeenCalledTimes(6);
+
+    // Subsequent calls for merchant-1 fail open immediately without hitting RPC.
+    const sixth = await loadClassifiedClusterPosts('merchant-1', [post]);
+    expect(sixth[0].merchant_intent).toBeUndefined();
+    expect(rpc).toHaveBeenCalledTimes(6);
+
+    // merchant-2 remains unaffected and can still fetch classifications.
+    respond([classification]);
+    const otherAfterOpen = await loadClassifiedClusterPosts('merchant-2', [
+      post,
+    ]);
+    expect(otherAfterOpen[0].merchant_intent).toBe('buying-guide');
+    expect(rpc).toHaveBeenCalledTimes(7);
+    warning.mockRestore();
+  });
+
+  it('does not trip the breaker on deterministic DB errors and logs safe reason and code', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    respond(null, {
+      code: 'PGRST202',
+      message: 'Could not find function in schema cache',
+    });
+
+    for (let i = 0; i < 6; i += 1) {
+      const degraded = await loadClassifiedClusterPosts('merchant-1', [post]);
+      expect(degraded[0].merchant_intent).toBeUndefined();
+    }
+
+    expect(rpc).toHaveBeenCalledTimes(6);
+    expect(warning).toHaveBeenCalledWith(
+      'Optional merchant blog classification unavailable',
+      {
+        merchantId: 'merchant-1',
+        reason: 'has-error',
+        code: 'PGRST202',
+      }
+    );
+    expect(JSON.stringify(warning.mock.calls)).not.toContain(
+      'Could not find function'
+    );
+    warning.mockRestore();
+  });
+
+  it('recovers via half-open probe after 30s cooldown and preserves open breakers across 500-entry eviction', async () => {
+    vi.useFakeTimers();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.setSystemTime(new Date('2026-12-08T00:00:00Z'));
+      respond(null, { code: '57014', message: 'statement timeout' });
+
+      for (let i = 0; i < 5; i += 1) {
+        await loadClassifiedClusterPosts('merchant-1', [post]);
+      }
+      expect(rpc).toHaveBeenCalledTimes(5);
+
+      // Eviction across 500 other healthy merchants must not drop merchant-1's open breaker.
+      respond([classification]);
+      for (let i = 0; i < 500; i += 1) {
+        await loadClassifiedClusterPosts(`other-merchant-${i}`, [post]);
+      }
+      expect(rpc).toHaveBeenCalledTimes(505);
+
+      // Still inside 30s cooldown: merchant-1 fast-fails without hitting RPC.
+      vi.advanceTimersByTime(29_999);
+      const stillOpen = await loadClassifiedClusterPosts('merchant-1', [post]);
+      expect(stillOpen[0].merchant_intent).toBeUndefined();
+      expect(rpc).toHaveBeenCalledTimes(505);
+
+      // Half-open probe at t = 30_000ms fails -> re-opens immediately for another 30s.
+      vi.advanceTimersByTime(1);
+      respond(null, { code: '57014', message: 'statement timeout' });
+      const failedProbe = await loadClassifiedClusterPosts('merchant-1', [
+        post,
+      ]);
+      expect(failedProbe[0].merchant_intent).toBeUndefined();
+      expect(rpc).toHaveBeenCalledTimes(506);
+
+      vi.advanceTimersByTime(29_999);
+      const reopened = await loadClassifiedClusterPosts('merchant-1', [post]);
+      expect(reopened[0].merchant_intent).toBeUndefined();
+      expect(rpc).toHaveBeenCalledTimes(506);
+
+      // Half-open probe at next 30s boundary succeeds -> closes breaker permanently.
+      vi.advanceTimersByTime(1);
+      respond([classification]);
+      const probeRecovered = await loadClassifiedClusterPosts('merchant-1', [
+        post,
+      ]);
+      expect(probeRecovered[0].merchant_intent).toBe('buying-guide');
+      const postRecovery = await loadClassifiedClusterPosts('merchant-1', [
+        post,
+      ]);
+      expect(postRecovery[0].merchant_intent).toBe('buying-guide');
+      expect(rpc).toHaveBeenCalledTimes(508);
+    } finally {
+      warning.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('never evicts unexpired open breakers when all 500 entries are open', async () => {
+    vi.useFakeTimers();
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      vi.setSystemTime(new Date('2026-12-08T00:00:00Z'));
+      respond(null, { code: '57014', message: 'statement timeout' });
+
+      for (let m = 0; m < 500; m += 1) {
+        for (let attempt = 0; attempt < 5; attempt += 1) {
+          await loadClassifiedClusterPosts(`open-merchant-${m}`, [post]);
+        }
+      }
+      const callsAfterFill = rpc.mock.calls.length;
+      expect(callsAfterFill).toBe(2500);
+
+      // Additional merchants beyond 500 use the overflow breaker rather than
+      // evicting an unexpired open per-merchant entry.
+      await loadClassifiedClusterPosts('overflow-merchant-1', [post]);
+      await loadClassifiedClusterPosts('overflow-merchant-2', [post]);
+      expect(rpc).toHaveBeenCalledTimes(callsAfterFill + 2);
+
+      // Every original merchant-0..499 breaker must still be open and fast-fail.
+      await loadClassifiedClusterPosts('open-merchant-0', [post]);
+      await loadClassifiedClusterPosts('open-merchant-499', [post]);
+      expect(rpc).toHaveBeenCalledTimes(callsAfterFill + 2);
+    } finally {
+      warning.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+
+  it('does not count deterministic thrown errors toward opening the breaker', async () => {
+    const warning = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    createPublicClient.mockImplementation(() => {
+      throw new Error('Missing Supabase env config');
+    });
+
+    for (let i = 0; i < 6; i += 1) {
+      const degraded = await loadClassifiedClusterPosts('merchant-1', [post]);
+      expect(degraded[0].merchant_intent).toBeUndefined();
+    }
+
+    expect(createPublicClient).toHaveBeenCalledTimes(6);
+    expect(warning).toHaveBeenCalledWith(
+      'Optional merchant blog classification unavailable',
+      {
+        merchantId: 'merchant-1',
+        reason: 'thrown',
+      }
+    );
+
+    // Transport-class throws (fetch failed) still open the breaker at threshold 5.
+    createPublicClient.mockImplementation(() => ({ rpc }));
+    retry.mockRejectedValue(new TypeError('fetch failed'));
+    abortSignal.mockReturnValue({ retry });
+    rpc.mockReturnValue({ abortSignal });
+
+    for (let i = 0; i < 6; i += 1) {
+      await loadClassifiedClusterPosts('merchant-1', [post]);
+    }
+    expect(rpc).toHaveBeenCalledTimes(5);
+    warning.mockRestore();
   });
 });

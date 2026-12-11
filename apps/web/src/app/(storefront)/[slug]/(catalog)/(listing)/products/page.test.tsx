@@ -9,7 +9,7 @@ vi.mock(
   })
 );
 
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import type React from 'react';
 import { Suspense } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -226,6 +226,12 @@ describe('products index page', () => {
     expect(notFound).toHaveBeenCalled();
   });
 
+  it('leaves the canonical for the static tenant to the metadata API', async () => {
+    await renderProductsPageContent('2', 'ogabassey.com');
+    const links = document.head.querySelectorAll('link[rel="canonical"]');
+    expect(links).toHaveLength(0);
+  });
+
   it('calls notFound when the slug is invalid before lookup', async () => {
     await expect(renderProductsPageContent('1', 'images', {})).rejects.toThrow(
       'NEXT_NOT_FOUND'
@@ -269,13 +275,15 @@ describe('products index page', () => {
     expect(mockConnection).not.toHaveBeenCalled();
   });
 
-  it('renders product listings without calling connection()', () => {
-    render(
-      ProductsPage({
-        params: Promise.resolve({ slug: 'test-store' }),
-        searchParams: Promise.resolve({}),
-      })
-    );
+  it('renders product listings without calling connection()', async () => {
+    await act(async () => {
+      render(
+        ProductsPage({
+          params: Promise.resolve({ slug: 'test-store' }),
+          searchParams: Promise.resolve({}),
+        })
+      );
+    });
 
     expect(screen.getByText('Products page content')).toBeInTheDocument();
     expect(mockConnection).not.toHaveBeenCalled();

@@ -6,6 +6,10 @@ import {
   normalizeStorefrontBaseUrl,
   buildStorefrontEntityId as schemaId,
 } from '@/lib/storefront-entity-id';
+import {
+  isRecord,
+  prioritizeInStockFeaturedList,
+} from '@/lib/storefront-featured-product-order';
 
 const DEFAULT_CATEGORY_LIMIT = 12;
 const DEFAULT_PRODUCT_LINK_LIMIT = 8;
@@ -21,9 +25,6 @@ interface StorefrontHomeSemanticGraphInput {
   products: Product[];
   topicalFocus?: string;
 }
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
 
 function isJsonLdGraphNode(value: unknown): value is JsonLdGraphNode {
   return (
@@ -31,18 +32,14 @@ function isJsonLdGraphNode(value: unknown): value is JsonLdGraphNode {
     (typeof value['@type'] === 'string' || typeof value['@id'] === 'string')
   );
 }
-function stripContext(
-  schema: Record<string, unknown>
-): Record<string, unknown> {
+function stripContext(schema: Record<string, unknown>) {
   const { '@context': _context, ...rest } = schema;
   return rest;
 }
 function storeUrl(baseUrl: string, path = ''): string {
   const normalizedBaseUrl = normalizeStorefrontBaseUrl(baseUrl);
   const normalizedPath = path.trim();
-  if (!normalizedPath || normalizedPath === '/') {
-    return normalizedBaseUrl;
-  }
+  if (!normalizedPath || normalizedPath === '/') return normalizedBaseUrl;
   if (/^https?:\/\//i.test(normalizedPath)) {
     try {
       return new URL(normalizedPath).toString().replace(/\/+$/g, '');
@@ -240,7 +237,7 @@ function buildCollectionNode(
     about: buildAboutTopics(input),
     ...(isRecord(mainEntity) && {
       mainEntity: {
-        ...mainEntity,
+        ...prioritizeInStockFeaturedList(mainEntity),
         '@id': schemaId(input.baseUrl, 'featured-products'),
         name: `${input.merchantName} featured products`,
       },

@@ -17,6 +17,7 @@ describe('parseInitRoomsPayload', () => {
           retentionPeriodMs: 600_000,
           scoreboardTickMs: 2_000,
           flushTickMs: 5_000,
+          timerMode: 'total_time_only',
         },
       })
     );
@@ -27,6 +28,7 @@ describe('parseInitRoomsPayload', () => {
     expect(parsed.config.retentionPeriodMs).toBe(600_000);
     expect(parsed.config.scoreboardTickMs).toBe(2_000);
     expect(parsed.config.flushTickMs).toBe(5_000);
+    expect(parsed.config.timerMode).toBe('total_time_only');
   });
 
   it('rejects non-object top-level payload and invalid roomIds bounds/scoping', () => {

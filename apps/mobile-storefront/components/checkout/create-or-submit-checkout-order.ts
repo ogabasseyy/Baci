@@ -1,3 +1,4 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared/lib';
 import type { MutableRefObject } from 'react';
 import type { PaymentMethodType } from '@/components/checkout/PaymentMethodSelector';
 import type {
@@ -22,6 +23,7 @@ interface CreateOrSubmitCheckoutOrderParams {
   address: ShippingAddressInput;
   appliedDiscountCode?: string | null;
   billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   boundItemsSnapshot: CartItem[];
   checkoutGeneration: string;
   customerEmail: string;
@@ -52,6 +54,7 @@ export async function createOrSubmitCheckoutOrder({
   address,
   appliedDiscountCode,
   billingCompanyName,
+  invoiceDueDays,
   boundItemsSnapshot,
   checkoutGeneration,
   customerEmail,
@@ -118,6 +121,7 @@ export async function createOrSubmitCheckoutOrder({
       address,
       appliedDiscountCode,
       billingCompanyName,
+      invoiceDueDays,
       customerEmail,
       customerName,
       customerPhone,

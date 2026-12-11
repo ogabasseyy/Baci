@@ -87,3 +87,35 @@ it('keeps the modal and printed document labelled Invoice for a paid invoice req
   expect(preview.result.current.html).toContain('4 Mar 2026');
   expect(preview.result.current.html).toContain('Phone: +2348000000123');
 });
+
+it('normalizes nullable transaction_type values before rendering payment history', () => {
+  mockReceiptDetail = {
+    ...unpaidProformaDetail('NGN'),
+    payment_status: 'paid',
+    transactions: [
+      {
+        amount: 5000,
+        created_at: null,
+        description: null,
+        transaction_type: 'refund',
+        metadata: { payment_method: 'bank_transfer' },
+      },
+      {
+        amount: 10000,
+        created_at: null,
+        description: 'Settlement',
+        transaction_type: null,
+        metadata: null,
+      },
+    ],
+  };
+
+  const preview = renderHook(() => useReceiptPreview());
+  act(() => {
+    preview.result.current.openPreviewByOrderId('order-1');
+  });
+
+  expect(preview.result.current.html).toContain('Refund');
+  expect(preview.result.current.html).toContain('Bank Transfer');
+  expect(preview.result.current.html).toContain('Settlement');
+});

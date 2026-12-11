@@ -9,10 +9,9 @@ import {
   useLayoutEffect,
   useState,
 } from 'react';
-import { useChatwootCustomerLink } from '@/hooks/use-chatwoot-customer-link';
 import { preloadChatwootInlineCartBridge } from './chatwoot-inline-cart-bridge-loader';
 import { ChatwootLauncherOverlayStyle } from './chatwoot-launcher-overlay-style';
-import { useChatwootInlineCartBridge } from './use-chatwoot-inline-cart-bridge';
+import { useChatwootActiveAddons } from './use-chatwoot-active-addons';
 import {
   type ChatwootWidgetConfig,
   getChatwootWidgetConfigKey,
@@ -60,11 +59,6 @@ function ChatwootWidgetRuntime({
     onFallbackKeyChange,
     onLoadStart: preloadChatwootInlineCartBridge,
   });
-  useChatwootCustomerLink(config?.storeSlug, widgetStarted);
-  const ChatwootInlineCartBridge = useChatwootInlineCartBridge(
-    widgetStarted && Boolean(config)
-  );
-
   useLayoutEffect(() => {
     onWidgetStartedChange(widgetStarted);
   }, [onWidgetStartedChange, widgetStarted]);
@@ -76,17 +70,15 @@ function ChatwootWidgetRuntime({
     };
   }, [onFallbackKeyChange, onWidgetStartedChange]);
 
+  const ChatwootActiveAddons = useChatwootActiveAddons(
+    Boolean(widgetStarted && config)
+  );
+
   return (
     <>
       {widgetStarted ? <ChatwootLauncherOverlayStyle /> : null}
-      {widgetStarted && config && ChatwootInlineCartBridge ? (
-        <ChatwootInlineCartBridge
-          storeSlug={config.storeSlug}
-          widgetOrigin={config.platformOrigin}
-          checkoutEnabled={config.checkoutEnabled === true}
-          oxygenHostedOrigins={config.oxygenHostedOrigins}
-          oxygenSelfieOrigins={config.oxygenSelfieOrigins}
-        />
+      {widgetStarted && config && ChatwootActiveAddons ? (
+        <ChatwootActiveAddons config={config} />
       ) : null}
     </>
   );

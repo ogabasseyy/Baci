@@ -69,6 +69,7 @@ const NON_CACHEABLE_BROWSER_CACHE_CONTROL =
 export type StorefrontDocumentCacheKind =
   | 'cacheable'
   | 'cacheable-imei-document'
+  | 'cacheable-utility-document'
   | 'cacheable-pdp'
   | 'cacheable-self-healing'
   | 'cacheable-vercel-only'
@@ -94,12 +95,15 @@ export type StorefrontDocumentCacheHeaders = {
 export function buildStorefrontDocumentCacheHeaders(
   kind: StorefrontDocumentCacheKind
 ): StorefrontDocumentCacheHeaders {
-  if (kind === 'cacheable-imei-document') {
+  if (
+    kind === 'cacheable-imei-document' ||
+    kind === 'cacheable-utility-document'
+  ) {
     return {
       cacheControl: CACHEABLE_BROWSER_CACHE_CONTROL,
-      // Vercel can reuse a document before the proxy checks session cookies.
-      // The Vercel cache key includes the deployment URL. Cloudflare checks
-      // the request's eligibility before any shared document lookup.
+      // Vercel can reuse a prerendered document before the proxy checks cookies.
+      // Keep Vercel's CDN private while Cloudflare honors CDN-Cache-Control
+      // only for eligible anonymous browser document navigations.
       vercelCdnCacheControl: IMEI_DOCUMENT_VERCEL_CACHE_CONTROL,
       cdnCacheControl: IMEI_DOCUMENT_CDN_CACHE_CONTROL,
     };

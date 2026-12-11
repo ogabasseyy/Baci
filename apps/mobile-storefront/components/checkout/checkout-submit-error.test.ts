@@ -492,4 +492,41 @@ describe('handleCheckoutSubmitError', () => {
       expect.objectContaining({ errorCode: 'PAYMENT_INIT_TIMEOUT' })
     );
   });
+
+  it('surfaces a blocking alert when consecutive quote rejections trip the loop guard', () => {
+    const { trackCheckoutPaymentFailed, trackError } = jest.requireMock(
+      '@/services/analytics'
+    );
+    const onRejected = jest.fn(() => false);
+    trackCheckoutPaymentFailed.mockClear();
+    trackError.mockClear();
+
+    handleCheckoutSubmitError(
+      new OrderError(
+        'quote mismatch',
+        'VALIDATION_ERROR',
+        'INTERNATIONAL_QUOTE_ORDER_MISMATCH'
+      ),
+      'paystack' as Parameters<typeof handleCheckoutSubmitError>[1],
+      undefined,
+      onRejected
+    );
+
+    expect(onRejected).toHaveBeenCalledTimes(1);
+    expect(Alert.alert).toHaveBeenCalledWith(
+      'Unable to verify delivery quote',
+      expect.stringContaining('delivery method'),
+      expect.any(Array)
+    );
+    expect(trackError).toHaveBeenCalledWith(
+      'checkout_shipping_quote_rejected',
+      expect.stringContaining('loop'),
+      expect.objectContaining({
+        error_code: 'INTERNATIONAL_QUOTE_ORDER_MISMATCH',
+        payment_method: 'paystack',
+        requote_loop_blocked: true,
+      })
+    );
+    expect(trackCheckoutPaymentFailed).not.toHaveBeenCalled();
+  });
 });

@@ -6,6 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
+import { oxygenExistingBvnMessage } from '@/lib/payments/oxygen/existing-bvn';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import { OxygenWorkflowError } from './OxygenWorkflowError';
 import { oxygenBookedSnapshot } from './oxygen-booked-snapshot.test-support';
@@ -184,4 +185,47 @@ it.each([
   fireEvent.click(screen.getByRole('button', { name: 'Check for an update' }));
   await waitFor(() => expect(refresh).toHaveBeenCalledOnce());
   expect(submit).not.toHaveBeenCalled();
+});
+
+it('renders terminal existing-BVN guidance without selfie retry or status update buttons', () => {
+  const submit = vi.fn();
+  const refresh = vi.fn();
+  const onChooseAnotherPaymentMethod = vi.fn();
+  render(
+    <OxygenWorkflowError
+      snapshot={{
+        ...snapshot,
+        stage: 'kyc_required',
+        selfieBlock: 'existing_bvn',
+      }}
+      action="selfie_link"
+      safeSelfieRetry={false}
+      activeLoan={false}
+      existingBvn
+      error={oxygenExistingBvnMessage}
+      merchantSlug="shop"
+      busy={false}
+      submit={submit}
+      refresh={refresh}
+      onChooseAnotherPaymentMethod={onChooseAnotherPaymentMethod}
+    />
+  );
+
+  expect(screen.getByRole('alert')).toHaveTextContent(oxygenExistingBvnMessage);
+  expect(
+    screen.queryByRole('button', { name: 'Try selfie verification again' })
+  ).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Check for an update' })
+  ).toBeNull();
+  expect(screen.getByRole('link', { name: 'Contact support' })).toHaveAttribute(
+    'href',
+    '/shop/contact'
+  );
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Choose another payment method' })
+  );
+  expect(onChooseAnotherPaymentMethod).toHaveBeenCalledTimes(1);
+  expect(submit).not.toHaveBeenCalled();
+  expect(refresh).not.toHaveBeenCalled();
 });

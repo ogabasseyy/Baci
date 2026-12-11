@@ -94,4 +94,29 @@ describe('orchestrateMaterializeShards', () => {
     expect(result.eventShardsUpdated).toBe(1);
     expect(calls.every((c) => !c.publishMetadata)).toBe(true);
   });
+
+  it('skips empty attempt shards on single-page commits while seeding all event shards', async () => {
+    const calls: string[] = [];
+    const payload = parseMaterializeShardsPayload({
+      eventMeta: sampleEventMeta(),
+      records: [sampleRecord(1)],
+      publishMetadata: true,
+      initializeEmptyShards: true,
+      skipEmptyAttemptShards: true,
+    });
+
+    const result = await orchestrateMaterializeShards(payload, {
+      shardCount: 4,
+      materializeShard: async (shardName) => {
+        calls.push(shardName);
+      },
+    });
+
+    expect(result.attemptShardsUpdated).toBe(1);
+    expect(result.eventShardsUpdated).toBe(4);
+    expect(
+      calls.filter((name) => name.startsWith('attempt-shard:'))
+    ).toHaveLength(1);
+    expect(calls.filter((name) => name.includes(':shard:'))).toHaveLength(4);
+  });
 });

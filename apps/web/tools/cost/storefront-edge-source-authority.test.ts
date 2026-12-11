@@ -81,7 +81,7 @@ describe('readStorefrontEdgeSourceAuthority', () => {
       'apps/web/src/app/api/events/route.ts',
       'apps/web/src/app/api/orders/route.ts',
     ]);
-    expect(snapshot.routeSources).toHaveLength(113);
+    expect(snapshot.routeSources).toHaveLength(114);
     expect(snapshot.routeSources).toEqual(
       expect.arrayContaining([
         expect.objectContaining({

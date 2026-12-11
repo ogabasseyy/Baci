@@ -205,7 +205,7 @@ export const BlogSnippet: React.FC<BlogSnippetProps> = ({
     <aside aria-label="Related Articles" className="mt-16 mb-8">
       <div className="flex items-center gap-2 mb-6">
         <BookOpen className="text-red-600" size={20} />
-        <h3 className="text-xl font-bold text-gray-900">From the Blog</h3>
+        <h2 className="text-xl font-bold text-gray-900">From the Blog</h2>
       </div>
 
       <Link href={`${basePath}/blog/${post.slug}` as any} className="block">
@@ -235,9 +235,9 @@ export const BlogSnippet: React.FC<BlogSnippetProps> = ({
                 <span>•</span>
                 <span>{readTime}</span>
               </div>
-              <h4 className="text-2xl font-bold text-gray-900 mb-3 group-hover:text-red-600 transition-colors line-clamp-2">
+              <h3 className="text-2xl font-bold text-gray-900 mb-3 group-hover:text-red-600 transition-colors line-clamp-2">
                 {post.title}
-              </h4>
+              </h3>
               {post.excerpt && (
                 <p className="text-gray-600 mb-6 line-clamp-2 md:line-clamp-none">
                   {post.excerpt}

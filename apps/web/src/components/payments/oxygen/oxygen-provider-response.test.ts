@@ -3,10 +3,13 @@ import {
   oxygenActiveLoanMessage,
   oxygenStatementRequiredMessage,
 } from '@/lib/payments/oxygen/booking-rejection';
+import { oxygenExistingBvnMessage } from '@/lib/payments/oxygen/existing-bvn';
 import { oxygenInvalidOtpMessage } from '@/lib/payments/oxygen/otp-rejection';
 import {
   decodeOxygenResponse,
+  OxygenExistingBvnError,
   OxygenInvalidOtpError,
+  OxygenProviderRejectionError,
   OxygenRateLimitError,
   SignInRequired,
 } from './oxygen-provider-response';
@@ -35,6 +38,7 @@ describe('decodeOxygenResponse', () => {
       'Oxygen sent bank-statement linking instructions to the applicant’s email. Check your email, then return here to check your payment options. Your application is saved.',
     ],
     ['OXYGEN_OTP_INVALID', oxygenInvalidOtpMessage],
+    ['OXYGEN_EXISTING_BVN', oxygenExistingBvnMessage],
   ])('maps %s to safe copy', async (code, message) => {
     const result = decodeOxygenResponse(
       Response.json({ code, detail: 'provider secret' }, { status: 409 })
@@ -42,6 +46,8 @@ describe('decodeOxygenResponse', () => {
     await expect(result).rejects.toThrow(message);
     if (code === 'OXYGEN_OTP_INVALID')
       await expect(result).rejects.toBeInstanceOf(OxygenInvalidOtpError);
+    if (code === 'OXYGEN_EXISTING_BVN')
+      await expect(result).rejects.toBeInstanceOf(OxygenExistingBvnError);
   });
 
   it('does not expose unknown or malformed upstream errors', async () => {
@@ -50,5 +56,22 @@ describe('decodeOxygenResponse', () => {
     );
     await expect(result).rejects.toThrow('Your progress is saved.');
     await expect(result).rejects.not.toThrow('provider secret');
+  });
+
+  it('surfaces validated OXYGEN_PROVIDER_REJECTION messages', async () => {
+    const result = decodeOxygenResponse(
+      Response.json(
+        {
+          code: 'OXYGEN_PROVIDER_REJECTION',
+          error: 'Date of birth does not match NIN record',
+          providerMessage: 'Date of birth does not match NIN record',
+        },
+        { status: 409 }
+      )
+    );
+    await expect(result).rejects.toBeInstanceOf(OxygenProviderRejectionError);
+    await expect(result).rejects.toThrow(
+      'Date of birth does not match NIN record'
+    );
   });
 });

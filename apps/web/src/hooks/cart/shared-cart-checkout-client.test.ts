@@ -7,7 +7,7 @@ import {
   prepareSharedCartCheckout,
   reviewedCheckoutItems,
   type SharedCartCheckoutReview,
-} from './shared-cart-client';
+} from './shared-cart-checkout-client';
 
 vi.mock('@/lib/api-client', () => ({
   fetchWithCsrf: vi.fn(),

@@ -21,12 +21,14 @@ export function resolveOrderShipmentParties({
   isInternationalQuote,
   merchantSender,
   orderItems,
+  validatedQuoteAssignment,
 }: {
   bookingContext: { receiver: ShippingAddress; defaultWeight?: number };
   effectiveQuoteRequest: QuoteRequest | null;
   isInternationalQuote: boolean;
   merchantSender: ShippingAddress | undefined;
   orderItems: InternationalShipmentOrderItem[];
+  validatedQuoteAssignment?: number[];
 }): {
   receiver: ShippingAddress;
   sender: ShippingAddress | undefined;
@@ -49,7 +51,8 @@ export function resolveOrderShipmentParties({
     isInternationalQuote && effectiveQuoteRequest
       ? toInternationalShipmentItemsFromOrder(
           orderItems,
-          effectiveQuoteRequest.items
+          effectiveQuoteRequest.items,
+          validatedQuoteAssignment
         )
       : toDomesticBookingItems(
           orderItems,

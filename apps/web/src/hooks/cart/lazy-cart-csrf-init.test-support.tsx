@@ -2,6 +2,7 @@ import type { CartSnapshot } from '@baci/shared/cart';
 import type { ReactNode } from 'react';
 import { resetCustomerSessionHintForTests } from '@/contexts/customer-session-hint';
 import type { Product } from '@/lib/products';
+import { setTestCookie } from '@/test-support/set-test-cookie';
 import { resetCartSessionHintForTests } from './cart-session-hint';
 import { StorefrontCartProvider } from './storefront-cart-provider';
 
@@ -81,8 +82,8 @@ function makeSnapshot(overrides: Partial<CartSnapshot> = {}): CartSnapshot {
 }
 
 function clearAllCookies() {
-  document.cookie = 'csrf-token=; Path=/; Max-Age=0';
-  document.cookie = '__Host-csrf-token=; Path=/; Max-Age=0';
+  setTestCookie('csrf-token=; Path=/; Max-Age=0');
+  setTestCookie('__Host-csrf-token=; Path=/; Max-Age=0; Secure');
   resetCartSessionHintForTests();
   resetCustomerSessionHintForTests();
 }

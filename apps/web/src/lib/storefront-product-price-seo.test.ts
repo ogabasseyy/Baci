@@ -149,6 +149,30 @@ describe('formatProductPriceRange', () => {
       )
     ).toBe('$199.99 - $249.50');
   });
+
+  it('preserves fractional NGN prices while rounding zero-decimal currencies like JPY', () => {
+    expect(
+      formatProductPriceRange(
+        { min: 443181.82, max: 443181.82, hasRange: false },
+        'NGN',
+        'en-NG'
+      )
+    ).toBe('₦443,181.82');
+    expect(
+      formatProductPriceRange(
+        { min: 99.5, max: 520499.4, hasRange: true },
+        'NGN',
+        'en-NG'
+      )
+    ).toBe('₦99.50 - ₦520,499.40');
+    expect(
+      formatProductPriceRange(
+        { min: 12999.8, max: 12999.8, hasRange: false },
+        'JPY',
+        'ja-JP'
+      )
+    ).toBe('￥13,000');
+  });
 });
 
 describe('buildProductPriceSeoCopy', () => {

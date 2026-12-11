@@ -27,6 +27,28 @@ function stubRequestIdleCallback(): IdleCallbackStub {
   };
 }
 
+function stubRequestAnimationFrame(): {
+  request: ReturnType<typeof vi.fn>;
+  cancel: ReturnType<typeof vi.fn>;
+  runFrame: () => void;
+} {
+  let pending: FrameRequestCallback | undefined;
+  const request = vi.fn((callback: FrameRequestCallback) => {
+    pending = callback;
+    return 1;
+  });
+  const cancel = vi.fn();
+
+  vi.stubGlobal('requestAnimationFrame', request);
+  vi.stubGlobal('cancelAnimationFrame', cancel);
+
+  return {
+    request,
+    cancel,
+    runFrame: () => pending?.(16),
+  };
+}
+
 function setDocumentPrerendering(value: boolean): void {
   Object.defineProperty(document, 'prerendering', {
     configurable: true,
@@ -61,10 +83,11 @@ describe('scheduleIdleBoot', () => {
     const callback = vi.fn();
 
     // Act
-    scheduleIdleBoot(callback, { timeoutMs: 4000 });
+    const cancel = scheduleIdleBoot(callback, { timeoutMs: 4000 });
 
     // Assert
     expect(callback).not.toHaveBeenCalled();
+    cancel();
   });
 
   it('runs the callback once the browser reports an idle period', () => {
@@ -82,22 +105,35 @@ describe('scheduleIdleBoot', () => {
     expect(callback).toHaveBeenCalledOnce();
   });
 
-  it('boots immediately on the first pointer interaction before idle', () => {
+  it('defers interaction boot until after the next paint frame on pointerdown', () => {
     // Arrange
+    vi.useFakeTimers();
     stubRequestIdleCallback();
+    const raf = stubRequestAnimationFrame();
     const callback = vi.fn();
 
     // Act
     scheduleIdleBoot(callback, { timeoutMs: 4000 });
     window.dispatchEvent(new Event('pointerdown'));
 
-    // Assert
+    // Assert: neither synchronous nor pre-paint timer runs before rAF
+    vi.advanceTimersByTime(0);
+    expect(callback).not.toHaveBeenCalled();
+    expect(raf.request).toHaveBeenCalledOnce();
+
+    raf.runFrame();
+    expect(callback).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(0);
     expect(callback).toHaveBeenCalledOnce();
+    expect(callback).toHaveBeenCalledWith('interaction');
   });
 
-  it('boots on the first keydown interaction', () => {
+  it('defers interaction boot until after the next paint frame on keydown', () => {
     // Arrange
+    vi.useFakeTimers();
     stubRequestIdleCallback();
+    const raf = stubRequestAnimationFrame();
     const callback = vi.fn();
 
     // Act
@@ -105,7 +141,50 @@ describe('scheduleIdleBoot', () => {
     window.dispatchEvent(new Event('keydown'));
 
     // Assert
+    vi.advanceTimersByTime(0);
+    expect(callback).not.toHaveBeenCalled();
+
+    raf.runFrame();
+    vi.advanceTimersByTime(0);
     expect(callback).toHaveBeenCalledOnce();
+    expect(callback).toHaveBeenCalledWith('interaction');
+  });
+
+  it('falls back to a bounded timer if requestAnimationFrame does not fire (e.g. background tab)', () => {
+    // Arrange
+    vi.useFakeTimers();
+    const raf = stubRequestAnimationFrame();
+    const callback = vi.fn();
+
+    // Act
+    scheduleIdleBoot(callback, { timeoutMs: 4000 });
+    window.dispatchEvent(new Event('pointerdown'));
+    expect(callback).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(100);
+
+    // Assert
+    expect(callback).toHaveBeenCalledOnce();
+    expect(callback).toHaveBeenCalledWith('interaction');
+    expect(raf.cancel).toHaveBeenCalledOnce();
+  });
+
+  it('yields via macrotask timer when requestAnimationFrame is unavailable', () => {
+    // Arrange
+    vi.useFakeTimers();
+    vi.stubGlobal('requestAnimationFrame', undefined);
+    const callback = vi.fn();
+
+    // Act
+    scheduleIdleBoot(callback, { timeoutMs: 4000 });
+    window.dispatchEvent(new Event('pointerdown'));
+    expect(callback).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(0);
+
+    // Assert
+    expect(callback).toHaveBeenCalledOnce();
+    expect(callback).toHaveBeenCalledWith('interaction');
   });
 
   it('runs via the idle fallback timer when requestIdleCallback is unavailable', () => {
@@ -153,10 +232,15 @@ describe('scheduleIdleBoot', () => {
     expect(idleCallback).toHaveBeenCalledWith('idle');
     cancelIdle();
 
-    // Act: first interaction → 'interaction'.
+    // Act: first interaction → 'interaction' after next paint frame.
+    vi.useFakeTimers();
+    const raf = stubRequestAnimationFrame();
     const interactionCallback = vi.fn();
     scheduleIdleBoot(interactionCallback, { timeoutMs: 4000 });
     window.dispatchEvent(new Event('pointerdown'));
+    expect(interactionCallback).not.toHaveBeenCalled();
+    raf.runFrame();
+    vi.advanceTimersByTime(0);
 
     // Assert
     expect(interactionCallback).toHaveBeenCalledOnce();
@@ -181,8 +265,12 @@ describe('scheduleIdleBoot', () => {
     readyState.mockRestore();
   });
 
-  it('runs the callback at most once across triggers', () => {
+  it('runs the callback at most once across triggers and prevents idle/timeout races after interaction', () => {
     // Arrange
+    vi.useFakeTimers();
+    const readyState = vi
+      .spyOn(document, 'readyState', 'get')
+      .mockReturnValue('loading');
     const idle = stubRequestIdleCallback();
     const callback = vi.fn();
 
@@ -191,9 +279,30 @@ describe('scheduleIdleBoot', () => {
     window.dispatchEvent(new Event('pointerdown'));
     idle.run();
     window.dispatchEvent(new Event('keydown'));
+    vi.advanceTimersByTime(4000);
 
     // Assert
     expect(callback).toHaveBeenCalledOnce();
+    expect(callback).toHaveBeenCalledWith('interaction');
+    readyState.mockRestore();
+  });
+
+  it('cancels a pending interaction animation frame and timers when unmounted before paint', () => {
+    // Arrange
+    vi.useFakeTimers();
+    const raf = stubRequestAnimationFrame();
+    const callback = vi.fn();
+
+    // Act
+    const cancel = scheduleIdleBoot(callback, { timeoutMs: 4000 });
+    window.dispatchEvent(new Event('pointerdown'));
+    cancel();
+    raf.runFrame();
+    vi.advanceTimersByTime(4000);
+
+    // Assert
+    expect(raf.cancel).toHaveBeenCalledOnce();
+    expect(callback).not.toHaveBeenCalled();
   });
 
   it('does not run the callback after the canceller fires', () => {

@@ -1,8 +1,5 @@
 import { notFound } from 'next/navigation';
 import { CheckoutThemeProvider } from '@/components/checkout-theme-provider';
-import { OxygenOrderConfirmationRedirect } from '@/components/payments/oxygen/OxygenOrderConfirmationRedirect';
-import { OxygenStorefrontCheckout } from '@/components/payments/oxygen/OxygenStorefrontCheckout';
-import { NewTemplateCheckoutPage } from '@/components/storefront/new-template';
 import { CheckoutCartCapacityGate } from '@/components/storefront/ogabassey/pages/checkout/components/CheckoutCartCapacityGate';
 import { CheckoutPage as OgabasseyCheckoutPage } from '@/components/storefront/ogabassey/pages/checkout-page';
 import {
@@ -48,6 +45,12 @@ export async function CheckoutContent({
 
   // Resume the existing order before choosing a fresh-checkout template.
   if (oxygenOrderId) {
+    const [{ OxygenOrderConfirmationRedirect }, { OxygenStorefrontCheckout }] =
+      await Promise.all([
+        import('@/components/payments/oxygen/OxygenOrderConfirmationRedirect'),
+        import('@/components/payments/oxygen/OxygenStorefrontCheckout'),
+      ]);
+
     return (
       <CheckoutMerchantShell merchant={merchant} storeSlug={slug}>
         <CheckoutThemeProvider>
@@ -68,12 +71,20 @@ export async function CheckoutContent({
   }
 
   let experience: Awaited<ReturnType<typeof loadPublishedExperience>> = null;
-  try {
-    experience = await loadPublishedExperience(merchant);
-  } catch {
-    /* Native checkout remains available. */
+  // Only the legacy demo template needs a manifest to select its checkout.
+  // Native templates always use the commerce engine, even with an experience.
+  if (merchant.template_id === 'new-template') {
+    try {
+      experience = await loadPublishedExperience(merchant);
+    } catch {
+      /* Native checkout remains available. */
+    }
   }
   if (selectTrustedExperienceCheckout(merchant, experience) === 'legacy-demo') {
+    const { CheckoutPage: NewTemplateCheckoutPage } = await import(
+      '@/components/storefront/new-template/checkout-page'
+    );
+
     return (
       <CheckoutMerchantShell merchant={merchant} storeSlug={slug}>
         <CheckoutThemeProvider>

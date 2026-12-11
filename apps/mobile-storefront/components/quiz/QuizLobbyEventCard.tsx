@@ -13,6 +13,7 @@ import {
   getEventStartButtonText,
   getPrizeMomentLabel,
 } from './QuizScreen.utils';
+import { QuizSponsorBadge } from './QuizSponsorBadge';
 import { QuizTicketBackdrop } from './QuizTicketBackdrop';
 import { QUIZ_STAGE_COLORS, QUIZ_TILE } from './quiz-stage-colors';
 import { useQuizEventTimer } from './use-quiz-event-timer';
@@ -111,10 +112,27 @@ export function QuizLobbyEventCard({
         </View>
       </View>
 
+      {event.sponsorName ? (
+        <QuizSponsorBadge
+          sponsorLogoUrl={event.sponsorLogoUrl}
+          sponsorName={event.sponsorName}
+        />
+      ) : null}
+
       <View style={styles.prizeStage}>
         <QuizTicketBackdrop color={QUIZ_TILE.background} />
         <View style={styles.prizeCopy}>
-          <Text style={styles.eventTitle}>{event.title}</Text>
+          {event.title.includes('·') ? (
+            <Text style={styles.eventTitle}>
+              {event.title.split('·')[0]?.trim()}
+              {' · '}
+              <Text style={styles.eventTitleAccent}>
+                {event.title.split('·').slice(1).join('·').trim()}
+              </Text>
+            </Text>
+          ) : (
+            <Text style={styles.eventTitle}>{event.title}</Text>
+          )}
           <Text numberOfLines={3} style={styles.eventPrize}>
             Win {event.prizeName}
           </Text>
@@ -154,23 +172,36 @@ export function QuizLobbyEventCard({
       ) : null}
 
       <View style={styles.timingStrip}>
-        <Text style={styles.timingFact}>{event.questionCount} questions</Text>
+        <View style={styles.timingItem}>
+          <Ionicons
+            name="help-circle-outline"
+            size={14}
+            color={colors.warning}
+          />
+          <Text style={styles.timingFact}>{event.questionCount} questions</Text>
+        </View>
         <Text style={styles.timingDot}>•</Text>
-        <Text style={styles.timingFact}>
-          {event.timePerQuestionSeconds ??
-            QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS}
-          s each
-        </Text>
+        <View style={styles.timingItem}>
+          <Ionicons name="timer-outline" size={14} color={colors.warning} />
+          <Text style={styles.timingFact}>
+            {event.timePerQuestionSeconds ??
+              QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS}
+            s each
+          </Text>
+        </View>
         <Text style={styles.timingDot}>•</Text>
-        <Text style={styles.timingFact}>
-          {isClosed ? 'Closed' : 'Closes'}{' '}
-          {formatQuizClockWithDay(
-            event.endsAt,
-            locale,
-            event.timeZone,
-            serverClock.serverNowMs
-          )}
-        </Text>
+        <View style={styles.timingItem}>
+          <Ionicons name="time-outline" size={14} color={colors.warning} />
+          <Text style={styles.timingFact}>
+            {isClosed ? 'Closed' : 'Closes'}{' '}
+            {formatQuizClockWithDay(
+              event.endsAt,
+              locale,
+              event.timeZone,
+              serverClock.serverNowMs
+            )}
+          </Text>
+        </View>
       </View>
 
       <View style={canAct ? styles.primaryButtonBox : styles.disabledButtonBox}>

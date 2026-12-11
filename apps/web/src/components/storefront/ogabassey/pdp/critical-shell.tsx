@@ -1,24 +1,27 @@
-import Link from 'next/link';
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import type { Route } from 'next';
-import { Suspense, type ReactNode } from 'react';
+import Link from 'next/link';
+import { type ReactNode, Suspense } from 'react';
+import { StorefrontRouteAppearance } from '@/app/(storefront)/storefront-route-appearance';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import {
   COMPACT_OPTIONS,
   type CurrencyConfig,
   formatCurrencyWithConfig,
 } from '@/lib/currency';
-import {
-  OgabasseyPdpCriticalConditionBadge,
-  OgabasseyPdpCriticalProductImage,
-} from './critical-commerce.client';
+import { OgabasseyPdpCriticalConditionBadge } from './critical-commerce-condition.client';
 import { DEFAULT_CRITICAL_PRICE_CURRENCY } from './critical-commerce-selection';
+import { OgabasseyPdpCriticalProductImage } from './critical-product-image';
 import type { OgabasseyPdpCriticalProduct } from './critical-product';
 
 interface OgabasseyPdpCriticalShellProps {
   basePath?: string;
   basePathPromise?: Promise<string>;
   children?: ReactNode;
+  conditionPreset?: ProductConditionLabelPreset;
   currency?: CurrencyConfig;
   fallbackImage?: string | null;
+  initialImage?: string | null;
   product: OgabasseyPdpCriticalProduct;
   summaryCommerce?: ReactNode;
 }
@@ -96,13 +99,14 @@ async function OgabasseyPdpResolvedCriticalBreadcrumbs({
   );
 }
 
-
 export function OgabasseyPdpCriticalShell({
   basePath = '',
   basePathPromise,
   children,
+  conditionPreset,
   currency = DEFAULT_CRITICAL_PRICE_CURRENCY,
   fallbackImage,
+  initialImage,
   product,
   summaryCommerce,
 }: OgabasseyPdpCriticalShellProps) {
@@ -124,7 +128,8 @@ export function OgabasseyPdpCriticalShell({
           aggregateRatingCount === 1 ? 'Rating' : 'Ratings'
         }`;
   return (
-    <section data-ogabassey-pdp-critical-shell>
+    <StorefrontRouteAppearance identifier={OGABASSEY_TEMPLATE_ID}>
+      <section data-ogabassey-pdp-critical-shell>
       <div data-ogabassey-pdp-critical-inner>
         <nav data-ogabassey-pdp-breadcrumbs aria-label="Breadcrumb">
           {basePathPromise ? (
@@ -147,17 +152,32 @@ export function OgabasseyPdpCriticalShell({
         </nav>
         <div data-ogabassey-pdp-grid>
           <div data-ogabassey-pdp-image-frame>
+            {product.brand ? (
+              <span data-ogabassey-pdp-image-eyebrow>{product.brand}</span>
+            ) : null}
             <OgabasseyPdpCriticalProductImage
               alt={product.name}
               fallbackImage={fallbackImage || product.image}
+              initialImage={initialImage || product.image}
             />
             <OgabasseyPdpCriticalConditionBadge
+              conditionPreset={conditionPreset}
               fallbackCondition={product.condition}
             />
+            <div data-ogabassey-pdp-gallery-note>
+              <span>Made for your next chapter.</span>
+              <span>Keep good tech going.</span>
+            </div>
           </div>
           <div data-ogabassey-pdp-summary>
+            <p data-ogabassey-pdp-editorial-eyebrow>
+              Learn. Create. Earn. Your way.
+            </p>
             <p data-ogabassey-pdp-brand>{product.brand}</p>
             <h1 data-ogabassey-pdp-title>{product.name}</h1>
+            {product.descriptionExcerpt ? (
+              <p data-ogabassey-pdp-intro>{product.descriptionExcerpt}</p>
+            ) : null}
             {hasRatingRow ? (
               <div data-ogabassey-pdp-rating-row>
                 {hasRatingSignal ? (
@@ -170,9 +190,7 @@ export function OgabasseyPdpCriticalShell({
                   </span>
                 ) : null}
                 {aggregateRatingCount > 0 ? (
-                  <span data-ogabassey-pdp-review-count>
-                    {reviewCountText}
-                  </span>
+                  <span data-ogabassey-pdp-review-count>{reviewCountText}</span>
                 ) : null}
               </div>
             ) : null}
@@ -184,11 +202,10 @@ export function OgabasseyPdpCriticalShell({
               </div>
             )}
           </div>
-          <div data-ogabassey-pdp-commerce-slot>
-            {children}
-          </div>
+          <div data-ogabassey-pdp-commerce-slot>{children}</div>
         </div>
       </div>
-    </section>
+      </section>
+    </StorefrontRouteAppearance>
   );
 }

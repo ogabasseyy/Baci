@@ -1,7 +1,10 @@
 import { render, screen } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { describe, expect, it, vi } from 'vitest';
-import { STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION } from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
+import {
+  SEARCH_RESULTS_CARD_IMAGE_SIZES,
+  STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION,
+} from '@/components/storefront/ogabassey/components/product-grid-image-sizes';
 
 vi.mock('next/image', async (importOriginal) => {
   const actual = await importOriginal<typeof import('next/image')>();
@@ -57,7 +60,7 @@ describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
       String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
     );
     expect(PRODUCT_INDEX_CARD_IMAGE_SIZES).toBe(
-      '(max-width: 1279px) calc(50vw - 24px), 280px'
+      '(max-width: 767px) calc(50vw - 24px), (max-width: 1023px) 33vw, (max-width: 1279px) 25vw, 280px'
     );
     expect(img).toHaveAttribute('sizes', PRODUCT_INDEX_CARD_IMAGE_SIZES);
 
@@ -75,6 +78,14 @@ describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
     expect(avifSource?.getAttribute('height')).toBe(
       String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
     );
+    const preloadLink = document.head.querySelector(
+      'link[rel="preload"][as="image"][type="image/avif"]'
+    );
+    expect(preloadLink).not.toBeNull();
+    expect(preloadLink?.getAttribute('fetchpriority')).toBe('high');
+    expect(preloadLink?.getAttribute('imagesizes')).toBe(
+      PRODUCT_INDEX_CARD_IMAGE_SIZES
+    );
   });
 
   it('supports eager loading without elevating fetchPriority for non-LCP above-the-fold cards', () => {
@@ -91,17 +102,28 @@ describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
     expect(img).toHaveAttribute('fetchpriority', 'auto');
   });
 
-  it('keeps ordinary cards lazy rather than competing with first-screen images', () => {
+  it('keeps ordinary cards lazy and omits preload hints rather than competing with first-screen images', () => {
+    for (const existing of document.head.querySelectorAll(
+      'link[rel="preload"][as="image"]'
+    )) {
+      existing.remove();
+    }
     render(
       <ProductIndexCard
         formattedPrice="₦550,000"
         pathPrefix=""
-        product={makeProduct()}
+        product={makeProduct({
+          image:
+            'https://cdn.ogabassey.com/core-assets/products/iphone-15.avif',
+        })}
       />
     );
     const img = screen.getByRole('img');
     expect(img).toHaveAttribute('loading', 'lazy');
     expect(img).toHaveAttribute('fetchpriority', 'auto');
+    expect(
+      document.head.querySelector('link[rel="preload"][as="image"]')
+    ).toBeNull();
     expect(img).toHaveAttribute(
       'width',
       String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
@@ -110,5 +132,35 @@ describe('ProductIndexCard imagePriority and CDN format negotiation', () => {
       'height',
       String(STOREFRONT_PRODUCT_CARD_IMAGE_DIMENSION)
     );
+  });
+
+  it('forwards SEARCH_RESULTS_CARD_IMAGE_SIZES into the emitted AVIF preload link for /search LCP cards', () => {
+    for (const existing of document.head.querySelectorAll(
+      'link[rel="preload"][as="image"]'
+    )) {
+      existing.remove();
+    }
+    render(
+      <ProductIndexCard
+        modern
+        formattedPrice="₦550,000"
+        pathPrefix=""
+        product={makeProduct({
+          image:
+            'https://cdn.ogabassey.com/core-assets/products/iphone-16.avif',
+        })}
+        imagePriority={true}
+        imageSizes={SEARCH_RESULTS_CARD_IMAGE_SIZES}
+      />
+    );
+
+    const preloadLink = document.head.querySelector(
+      'link[rel="preload"][as="image"][type="image/avif"]'
+    );
+    expect(preloadLink).not.toBeNull();
+    expect(preloadLink?.getAttribute('imagesizes')).toBe(
+      SEARCH_RESULTS_CARD_IMAGE_SIZES
+    );
+    expect(preloadLink?.getAttribute('fetchpriority')).toBe('high');
   });
 });

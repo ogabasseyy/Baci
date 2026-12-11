@@ -9,6 +9,7 @@ import {
   buildProductMarkdown,
   buildStorefrontFaqMarkdown,
   buildStorefrontHomeMarkdown,
+  markdownResponse,
   notFoundMarkdownResponse,
   unavailableMarkdownResponse,
 } from './llms-markdown';
@@ -26,13 +27,48 @@ describe('markdown failure responses', () => {
     // Never cache the failure, and tell the crawler when to come back.
     expect(response.headers.get('Cache-Control')).toBe('no-store');
     expect(response.headers.get('Retry-After')).toBe('60');
+    expect(response.headers.get('Vary')).toBe('Accept');
   });
 
-  it('keeps noindex on a genuine 404 (not a retryable failure)', () => {
+  it('keeps noindex and Vary: Accept on a genuine 404 and supports noStore for dynamic LLM routes', () => {
     const response = notFoundMarkdownResponse('# Not Found\n');
 
     expect(response.status).toBe(404);
     expect(response.headers.get('X-Robots-Tag')).toMatch(/noindex/i);
+    expect(response.headers.get('Vary')).toBe('Accept');
+
+    const noStoreResponse = notFoundMarkdownResponse('# Not Found\n', {
+      noStore: true,
+    });
+    expect(noStoreResponse.status).toBe(404);
+    expect(noStoreResponse.headers.get('Cache-Control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(noStoreResponse.headers.get('CDN-Cache-Control')).toBe('no-store');
+    expect(noStoreResponse.headers.get('Vercel-CDN-Cache-Control')).toBe(
+      'no-store'
+    );
+    expect(noStoreResponse.headers.get('X-Robots-Tag')).toMatch(/noindex/i);
+    expect(noStoreResponse.headers.get('Vary')).toBe('Accept');
+  });
+
+  it('emits Vary: Accept on successful markdown responses and supports noStore for tenant mirrors', () => {
+    const response = markdownResponse('# Home\n');
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('Content-Type')).toBe(
+      'text/markdown; charset=utf-8'
+    );
+    expect(response.headers.get('Vary')).toBe('Accept');
+
+    const tenantResponse = markdownResponse('# Store\n', { noStore: true });
+    expect(tenantResponse.headers.get('Cache-Control')).toBe(
+      'no-store, max-age=0, must-revalidate'
+    );
+    expect(tenantResponse.headers.get('CDN-Cache-Control')).toBe('no-store');
+    expect(tenantResponse.headers.get('Vercel-CDN-Cache-Control')).toBe(
+      'no-store'
+    );
   });
 });
 

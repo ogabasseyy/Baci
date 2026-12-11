@@ -236,4 +236,38 @@ describe('resolveChatwootPlaceDelivery', () => {
       cartSubtotal: 385_000,
     });
   });
+
+  it('threads UUID id as product_id when resolving chatwoot legacy delivery quotes', async () => {
+    const productId = '550e8400-e29b-41d4-a716-446655440000';
+    resolveDeliveryMock.mockResolvedValueOnce({
+      ok: true,
+      method: 'door',
+      quote: SHIPPING_QUOTE,
+      carrier: 'merchant',
+      merchantRateId: 'rate-1',
+      address: { ...CONFIRMED_ADDRESS, phone: '+2348012345678' },
+    });
+
+    await resolveChatwootPlaceDelivery({
+      request: BASE_REQUEST,
+      authorizedCartId: 'cart-1',
+      merchant: MERCHANT,
+      display: [{ ...DISPLAY_ITEMS[0], id: productId }],
+      itemsSubtotalMinor: 38_500_000,
+    });
+
+    expect(resolveDeliveryMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        quoteItems: [
+          {
+            product_id: productId,
+            name: 'iPhone 13',
+            quantity: 1,
+            price: 385_000,
+            negotiatedPrice: undefined,
+          },
+        ],
+      })
+    );
+  });
 });

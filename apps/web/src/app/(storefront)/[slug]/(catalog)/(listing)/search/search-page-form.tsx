@@ -1,6 +1,7 @@
 'use client';
 import {
   buildRefinedSearchHref,
+  type ProductConditionLabelPreset,
   resetRefinementsForQuery,
   type SearchRefinements,
   type SearchSuggestionProduct,
@@ -20,6 +21,7 @@ import { SearchAssistance } from './search-assistance';
 
 interface SearchPageFormProps {
   action: string;
+  conditionPreset?: ProductConditionLabelPreset;
   defaultQuery: string;
   pathPrefix: string;
   currency: string;
@@ -31,6 +33,7 @@ interface SearchPageFormProps {
 
 export function SearchPageForm({
   action,
+  conditionPreset,
   defaultQuery,
   pathPrefix,
   currency,
@@ -132,6 +135,7 @@ export function SearchPageForm({
           products={suggestionProducts}
           criteria={refinements}
           basePath={action}
+          conditionPreset={conditionPreset}
           currency={currency}
         />
       )}

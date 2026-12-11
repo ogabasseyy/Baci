@@ -173,4 +173,27 @@ describe('resolveChatwootCheckoutDelivery', () => {
       });
     });
   });
+
+  it('forwards valid UUID product_id in quote items payload', async () => {
+    const productId = '550e8400-e29b-41d4-a716-446655440000';
+    const { calls } = stub(merchantQuote());
+
+    await resolveChatwootCheckoutDelivery(
+      input({
+        quoteItems: [
+          { id: productId, name: 'Phone', quantity: 2, price: 1000 },
+        ],
+      })
+    );
+
+    expect(JSON.parse(String(calls[0]?.init.body)).items).toEqual([
+      {
+        product_id: productId,
+        name: 'Phone',
+        quantity: 2,
+        weight: 1,
+        value: 1000,
+      },
+    ]);
+  });
 });

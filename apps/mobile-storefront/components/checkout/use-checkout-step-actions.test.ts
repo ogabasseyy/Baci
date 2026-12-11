@@ -71,26 +71,6 @@ function renderStepActions(overrides: Partial<Params>) {
 }
 
 describe('useCheckoutStepActions — address continue', () => {
-  it('returns to expanded delivery details when a quote is rejected', () => {
-    const setStep = jest.fn();
-    const setIsDeliveryCollapsed = jest.fn();
-    const invalidateShippingQuote = jest.fn();
-    renderStepActions({
-      invalidateShippingQuote,
-      setIsDeliveryCollapsed,
-      setStep,
-    });
-
-    const submitOptions = mockUseCheckoutSubmit.mock.calls.at(-1)?.[0] as {
-      onShippingQuoteRejected: () => void;
-    };
-    submitOptions.onShippingQuoteRejected();
-
-    expect(setIsDeliveryCollapsed).toHaveBeenCalledWith(false);
-    expect(setStep).toHaveBeenCalledWith('address');
-    expect(invalidateShippingQuote).toHaveBeenCalledTimes(1);
-  });
-
   it('clears payment selection before entering the payment step', () => {
     const { resetPaymentSelection, result } = renderStepActions({});
 

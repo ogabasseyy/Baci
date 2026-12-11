@@ -1,5 +1,6 @@
 import type { Metadata } from 'next';
-import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
+import { notFound } from 'next/navigation';
+import { getStorefrontCountryDisplayName } from '@/app/(storefront)/[slug]/seo-helpers';
 import {
   getCachedMerchant,
   getCachedMerchantByDomain,
@@ -12,6 +13,7 @@ import {
   getIndexableRobotsMetadata,
 } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import {
   buildStorefrontPageHref,
@@ -21,10 +23,8 @@ import {
 import { buildCategorySeoDecision } from '@/lib/storefront-seo/build-category-seo-decision';
 import { buildFactualStorefrontDescription } from '@/lib/storefront-seo/build-factual-storefront-description';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
-import {
-  getStorefrontOpenGraphImages,
-  getStorefrontTwitterImages,
-} from '@/lib/storefront-social-images';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import { isDomainIdentifier } from '@/lib/validation';
 import {
   buildCategoryPageHubModel,
@@ -33,6 +33,7 @@ import {
   normalizeCategoryPageProducts,
   resolveCategoryPageName,
 } from './category-page-content-helpers';
+import { usesSearchParamsFreeCategoryMetadata } from './category-static-query-noindex';
 import { loadFilteredCategoryPageData } from './load-filtered-category-page-data';
 
 export interface CategoryPageMetadataProps {
@@ -41,20 +42,6 @@ export interface CategoryPageMetadataProps {
     category: string;
   }>;
   searchParams: Promise<Record<string, string | string[] | undefined>>;
-}
-
-function buildCategoryNotFoundMetadata(
-  title = 'Category not found',
-  description = 'This category is unavailable or has moved.'
-): Metadata {
-  return {
-    title,
-    description,
-    alternates: null,
-    robots: { index: false, follow: true },
-    openGraph: { title, description },
-    twitter: { card: 'summary', title, description },
-  };
 }
 
 export async function resolveCategoryPageMetadata({
@@ -70,7 +57,7 @@ export async function resolveCategoryPageMetadata({
     !evaluateStorefrontSlugSafety(slug).safe ||
     !evaluateStorefrontSlugSafety(category).safe
   ) {
-    return buildCategoryNotFoundMetadata();
+    notFound();
   }
 
   // Cache Components invariant: keep generateMetadata request-searchParams-free
@@ -81,16 +68,17 @@ export async function resolveCategoryPageMetadata({
   // Filtered or invalid-page query URLs on static OgaBassey tenants emit a
   // hoisted <meta name="robots" content="noindex, follow" /> inside Suspense in
   // CategoryPageContent.
-  const resolvedSearchParams = isOgabasseyStaticTenant(slug)
+  const resolvedSearchParams = usesSearchParamsFreeCategoryMetadata(slug)
     ? {}
     : await searchParams;
   const currentPage = parseStorefrontPageParam(resolvedSearchParams.page);
 
+  // Only reachable for dynamic (non-static-OgaBassey) tenants because static
+  // OgaBassey skips `searchParams` above so `currentPage` is always 1 here;
+  // invalid `?page=` on static OgaBassey PPR routes is handled inside Suspense
+  // in `CategoryPageContent` with a hoisted `noindex, follow` meta tag.
   if (!currentPage) {
-    return buildCategoryNotFoundMetadata(
-      'Category page not found',
-      'This category page is unavailable or has moved.'
-    );
+    notFound();
   }
 
   const merchant = isDomainIdentifier(slug)
@@ -98,9 +86,7 @@ export async function resolveCategoryPageMetadata({
     : await getCachedMerchant(slug);
 
   if (!merchant) {
-    return {
-      title: 'Store Not Found',
-    };
+    notFound();
   }
 
   const productOffset = (currentPage - 1) * STOREFRONT_PRODUCTS_PER_PAGE;
@@ -117,7 +103,7 @@ export async function resolveCategoryPageMetadata({
   });
 
   if (!data.isCollection && data.isInactiveCategory) {
-    return buildCategoryNotFoundMetadata();
+    notFound();
   }
 
   if (
@@ -127,7 +113,7 @@ export async function resolveCategoryPageMetadata({
     !data.productsQueryFailed &&
     !data.categoryQueryFailed
   ) {
-    return buildCategoryNotFoundMetadata();
+    notFound();
   }
 
   const categoryName = resolveCategoryPageName(data, category);
@@ -147,11 +133,13 @@ export async function resolveCategoryPageMetadata({
     ? Math.max(computedTotalPages, currentPage)
     : computedTotalPages;
 
+  // Dynamic tenants resolve `searchParams` before headers flush and return a
+  // true HTTP 404 for out-of-range pagination (while still failing open when
+  // `productIdsQueryFailed` makes the true page count unknown). Static
+  // OgaBassey PPR routes stay at `currentPage === 1` here and handle overflow
+  // inside Suspense in `CategoryPageContent`.
   if (!data.productIdsQueryFailed && currentPage > totalPages) {
-    return buildCategoryNotFoundMetadata(
-      'Category page not found',
-      'This category page is unavailable or has moved.'
-    );
+    notFound();
   }
 
   const productSlotOffset = data.productsArePrePaginated ? 0 : productOffset;
@@ -190,16 +178,23 @@ export async function resolveCategoryPageMetadata({
     currentPage > 1 ? `Page ${currentPage} | ${titleFragment}` : titleFragment;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
     title: pageTitleFragment,
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
     suffix: merchant.business_name,
     fallback: categoryName,
   });
-  const fallbackDescription = buildFactualStorefrontDescription({
+  const countryDisplayName = getStorefrontCountryDisplayName(merchant.country);
+  const locationPhrase = countryDisplayName ? ` in ${countryDisplayName}` : '';
+  const factualFallback = buildFactualStorefrontDescription({
     businessName: merchant.business_name,
     siteDescription: null,
     siteTagline: null,
     categoryName,
     country: merchant.country,
   });
+  const fallbackDescription =
+    merchant.business_name?.trim() && categoryName.trim()
+      ? `Shop ${categoryName.toLowerCase()} at ${merchant.business_name}${locationPhrase}. Compare available models, specifications, and current prices before you buy.`
+      : factualFallback;
   const baseDescription =
     hubContent.intro.description.trim() || fallbackDescription;
   const pageAwareDescription =
@@ -216,6 +211,10 @@ export async function resolveCategoryPageMetadata({
   });
   const firstProductImage = paginatedProducts[0]?.image || null;
   const socialImageCandidates = [firstProductImage, merchant.logo_url];
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
   const categoryQueryFailed =
     'categoryQueryFailed' in data && data.categoryQueryFailed === true;
   const existingRobots = getIndexableRobotsMetadata(resolvedSearchParams);
@@ -260,11 +259,13 @@ export async function resolveCategoryPageMetadata({
         ...socialImageCandidates
       ),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
       description,
-      images: getStorefrontTwitterImages(baseUrl, ...socialImageCandidates),
-    },
+      images: socialImageCandidates,
+      socialMedia,
+      title,
+    }),
   };
 }

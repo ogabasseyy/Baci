@@ -3,6 +3,7 @@ import type {
   QuizResult,
   QuizV2Result,
 } from '@/services/quiz-types';
+import { useAuthStore } from '@/stores/auth-store';
 import type {
   QuizTerminalContext,
   QuizV2LifecycleStatus,
@@ -52,6 +53,9 @@ export function QuizResultRoute({
   terminalContext,
   v2Result,
 }: QuizResultRouteProps) {
+  const currentPlayerDisplayName = useAuthStore(
+    (state) => state.customer?.username || state.customer?.first_name || null
+  );
   const event = events.find(
     (candidate) => candidate.id === terminalContext?.eventId
   );
@@ -100,6 +104,7 @@ export function QuizResultRoute({
         />
       }
       allowPendingResultsExit={canPlayAgain}
+      currentPlayerDisplayName={currentPlayerDisplayName}
       eventId={terminalContext?.eventId}
       eventEndsAt={terminalContext?.eventEndsAt}
       expectedUserId={expectedUserId}
@@ -107,7 +112,10 @@ export function QuizResultRoute({
       legacyResult={result}
       lifecycle={lifecycle}
       onReturnToQuizList={returnToLobby}
+      prizeName={event?.prizeProduct?.name ?? event?.prizeName}
       serverNow={terminalContext?.serverNow}
+      sponsorName={event?.sponsorName}
+      sponsorProductSlug={event?.sponsorProductSlug}
       submittedAt={terminalContext?.submittedAt}
       simulatedPrize={simulatedPrize}
       styles={styles}

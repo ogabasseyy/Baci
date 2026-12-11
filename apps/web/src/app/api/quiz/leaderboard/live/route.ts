@@ -1,3 +1,7 @@
+import {
+  buildQuizPacingHeaders,
+  resolveQuizPacingProfile,
+} from '@baci/shared/lib/quiz-pacing';
 import { type NextRequest, NextResponse } from 'next/server';
 import {
   invalidInputResponse,
@@ -93,12 +97,16 @@ export async function GET(request: NextRequest) {
         ? fallback.data
         : null;
   }
-  return NextResponse.json({
-    currentPlayer: projection.data.current_player
-      ? (mapQuizLeaderboardRows([projection.data.current_player])[0] ?? null)
-      : null,
-    entries: mapQuizLeaderboardRows(projection.data.entries),
-    participantCount,
-    status: 'live',
-  });
+  const pacing = resolveQuizPacingProfile(participantCount);
+  return NextResponse.json(
+    {
+      currentPlayer: projection.data.current_player
+        ? (mapQuizLeaderboardRows([projection.data.current_player])[0] ?? null)
+        : null,
+      entries: mapQuizLeaderboardRows(projection.data.entries),
+      participantCount,
+      status: 'live',
+    },
+    { headers: buildQuizPacingHeaders(pacing, 'live') }
+  );
 }

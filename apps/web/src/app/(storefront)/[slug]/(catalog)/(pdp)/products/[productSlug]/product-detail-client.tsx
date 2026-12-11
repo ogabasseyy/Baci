@@ -1,5 +1,9 @@
 'use client';
 
+// Keep these styles with the generic detail implementation. Importing them
+// from its server wrapper puts the sheet in the shared category PDP entry.
+import '@/app/(storefront)/storefront-pdp.css';
+
 import { normalizeCanonicalProductCondition } from '@baci/shared/lib';
 import { useContext, useEffect, useState } from 'react';
 import { Breadcrumbs } from '@/components/storefront/breadcrumbs';

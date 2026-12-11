@@ -1,4 +1,3 @@
-import '@/app/(storefront)/storefront-cart-drawer.css';
 import type { Metadata, Viewport } from 'next';
 import type React from 'react';
 import { Suspense } from 'react';
@@ -9,19 +8,15 @@ import {
   DEFAULT_STOREFRONT_APPEARANCE,
   type StorefrontAppearance,
 } from '@/components/storefront/storefront-appearance';
-import { loadUnpublishedStorefront } from '@/components/storefront/unpublished-storefront';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
 import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
 import { isValidMerchantIdentifier } from '@/lib/validation';
 import { buildStorefrontMerchantMetadata } from './build-storefront-merchant-metadata';
-import { StorefrontClientShell } from './storefront-client-shell';
 import { StorefrontHeaderSlot } from './storefront-header-slot';
 import { createStorefrontLayoutBaseResolver } from './storefront-layout-base-resolver';
 import { StorefrontLayoutDynamicBridge } from './storefront-layout-dynamic-bridge';
-import { resolveStorefrontLayoutTenant } from './storefront-layout-tenant';
 import { StorefrontPprStaticShell } from './storefront-ppr-static-shell';
-import { StorefrontShellFrame } from './storefront-shell-frame';
-import { StorefrontThemeFrame } from './storefront-theme-frame';
+import { StorefrontClientShell } from './storefront-shell-entry';
 
 // Storefront SSR runs next to Supabase primary (eu-west-1 / dub1 via vercel.json).
 
@@ -48,7 +43,7 @@ export async function generateMetadata({
     return STORE_NOT_FOUND_METADATA;
   }
 
-  // Keep metadata cacheable; request-bound validation stays in StorefrontLayoutContent.
+  // Keep metadata cacheable; the streamed shell validates the request separately.
   const merchant = await getRequestScopedMerchant(slug);
 
   if (!merchant) {
@@ -64,36 +59,6 @@ export function generateViewport(): Viewport {
     width: 'device-width',
     initialScale: 1,
   };
-}
-
-export async function StorefrontLayoutContent(props: {
-  children: React.ReactNode;
-  params: Promise<{ slug: string }>;
-}) {
-  const resolution = await resolveStorefrontLayoutTenant(props.params);
-
-  if (resolution.kind === 'unpublished') {
-    const StoreNotPublished = await loadUnpublishedStorefront();
-
-    return (
-      <StorefrontThemeFrame appearance={resolution.appearance}>
-        <StoreNotPublished businessName={resolution.businessName} />
-      </StorefrontThemeFrame>
-    );
-  }
-
-  return (
-    <StorefrontThemeFrame appearance={resolution.appearance}>
-      <StorefrontShellFrame
-        // Page-level resource hints own LCP preloads. Keeping the shared
-        // layout disabled prevents home hero hints from leaking onto nested routes.
-        preloadHeroLcpImages={false}
-        shellSnapshot={resolution.shellSnapshot}
-      >
-        {props.children}
-      </StorefrontShellFrame>
-    </StorefrontThemeFrame>
-  );
 }
 
 export default function StorefrontLayout(props: {

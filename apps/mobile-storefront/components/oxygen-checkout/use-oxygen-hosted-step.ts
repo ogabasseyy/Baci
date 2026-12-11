@@ -33,8 +33,11 @@ export function useOxygenHostedStep({
   const state = snapshot.state;
   // Pending commands need their own recovery controls before a hosted step can resume.
   const selfieDone = state.kyc?.selfie_status === 'DONE';
+  const selfieBlocked = !selfieDone && snapshot.selfieBlock === 'existing_bvn';
   const hosted =
-    snapshot.pending || (selectedHosted === 'selfie' && selfieDone)
+    snapshot.pending ||
+    selfieBlocked ||
+    (selectedHosted === 'selfie' && selfieDone)
       ? null
       : selectedHosted;
   const [approvedPayment, openApprovedPayment] =
@@ -80,9 +83,10 @@ export function useOxygenHostedStep({
       hosted === 'selfie' &&
       ready &&
       snapshot.executionEnabled &&
+      !selfieBlocked &&
       !state.bookingReference &&
       state.kyc?.selfie_status !== 'DONE',
-    blocked: disabled,
+    blocked: disabled || selfieBlocked,
     workflowId: snapshot.workflowId,
     client,
     controller,
@@ -90,6 +94,7 @@ export function useOxygenHostedStep({
   useEffect(() => {
     if (
       !disabled &&
+      !selfieBlocked &&
       ready &&
       !requesting &&
       snapshot.executionEnabled &&
@@ -111,6 +116,7 @@ export function useOxygenHostedStep({
     }
   }, [
     disabled,
+    selfieBlocked,
     ready,
     requesting,
     selfieRetryAttempt,
@@ -130,11 +136,12 @@ export function useOxygenHostedStep({
     ) {
       syncedSelfieWorkflow.current = null;
     }
-    if (selectedHosted === 'selfie' && selfieDone) {
+    if (selectedHosted === 'selfie' && (selfieDone || selfieBlocked)) {
       syncedSelfieWorkflow.current = snapshot.workflowId;
       setHosted(null);
     } else if (
       !disabled &&
+      !selfieBlocked &&
       ready &&
       state.validated &&
       !state.bookingReference &&
@@ -148,6 +155,7 @@ export function useOxygenHostedStep({
     }
   }, [
     disabled,
+    selfieBlocked,
     ready,
     snapshot.workflowId,
     state.validated,

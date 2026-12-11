@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, Loader2, LogOut, Mail, Phone, User } from 'lucide-react';
+import { ArrowLeft, Loader2, Mail, Phone, User } from 'lucide-react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -10,7 +10,6 @@ import {
   CardContent,
   CardDescription,
   CardHeader,
-  CardTitle,
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -19,12 +18,14 @@ import { useCustomerAuth } from '@/contexts/customer-auth-context';
 import { useCurrency } from '@/hooks/use-currency';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
-import { asRoute } from '@/lib/routes';
+import { asRoute, joinRouteBasePath } from '@/lib/routes';
+import { AccountSettingsSidebar } from './account-settings-sidebar';
+import './settings-editorial.css';
 
 export default function CustomerSettingsPage() {
   const router = useRouter();
   const { toast } = useToast();
-  const { loading: merchantLoading } = useMerchant();
+  const { loading: merchantLoading, basePath = '', merchant } = useMerchant();
   const {
     customer,
     isAuthenticated,
@@ -57,13 +58,14 @@ export default function CustomerSettingsPage() {
 
   // Redirect to login if not authenticated
   useEffect(() => {
-    if (!authLoading && !isAuthenticated) {
-      const redirectPath = asRoute('/account/settings');
+    if (!merchantLoading && !authLoading && !isAuthenticated) {
+      const redirectPath = joinRouteBasePath(basePath, '/account/settings');
+      const loginPath = joinRouteBasePath(basePath, '/account/login');
       router.push(
-        asRoute(`/account/login?redirect=${encodeURIComponent(redirectPath)}`)
+        asRoute(`${loginPath}?redirect=${encodeURIComponent(redirectPath)}`)
       );
     }
-  }, [authLoading, isAuthenticated, router]);
+  }, [merchantLoading, authLoading, isAuthenticated, router, basePath]);
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -104,7 +106,7 @@ export default function CustomerSettingsPage() {
   const handleLogout = async () => {
     try {
       await logout();
-      router.push(asRoute('/'));
+      router.push(asRoute(joinRouteBasePath(basePath, '/')));
     } catch {
       toast({
         title: 'Could not sign out',
@@ -117,7 +119,7 @@ export default function CustomerSettingsPage() {
   if (merchantLoading || authLoading) {
     return (
       <div className="min-h-screen bg-linear-to-b from-background to-muted/20">
-        <div className="container mx-auto px-4 py-8 max-w-2xl">
+        <div className="oga-settings-wrap container mx-auto px-4 py-8 max-w-2xl">
           <Skeleton className="h-8 w-48 mb-8" />
           <Skeleton className="h-64" />
         </div>
@@ -131,44 +133,44 @@ export default function CustomerSettingsPage() {
 
   return (
     <div className="min-h-screen bg-linear-to-b from-background to-muted/20">
-      {/* Header */}
-      <header className="border-b bg-background/95 backdrop-blur-sm supports-[backdrop-filter]:bg-background/60">
-        <div className="container mx-auto px-4 h-16 flex items-center">
+      <div className="oga-settings-wrap container mx-auto max-w-2xl px-4 py-8">
+        <header className="oga-settings-heading mb-8">
           <Link
-            href={asRoute('/account')}
-            className="flex items-center gap-2 text-muted-foreground hover:text-foreground transition-colors"
+            href={asRoute(joinRouteBasePath(basePath, '/account'))}
+            className="oga-settings-back text-muted-foreground"
           >
-            <ArrowLeft className="size-4" />
-            <span>Back to account</span>
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            Back to account
           </Link>
-        </div>
-      </header>
-
-      {/* Main content */}
-      <main className="container mx-auto px-4 py-8 max-w-2xl">
-        <div className="mb-8">
           <h1 className="text-2xl font-bold mb-2">Account Settings</h1>
           <p className="text-muted-foreground">
-            Manage your profile and preferences
+            Manage your profile and preferences.
           </p>
-        </div>
+        </header>
 
-        <div className="space-y-6">
+        <div className="oga-settings-grid space-y-6">
           {/* Profile Information */}
           <Card>
             <CardHeader>
-              <CardTitle className="text-lg flex items-center gap-2">
-                <User className="size-5" />
+              <h2 className="text-lg font-semibold flex items-center gap-2">
+                <User
+                  className="size-5 oga-settings-profile-icon"
+                  aria-hidden="true"
+                />
                 Profile Information
-              </CardTitle>
+              </h2>
               <CardDescription>Update your personal details</CardDescription>
             </CardHeader>
             <CardContent>
-              <form onSubmit={handleSave} className="space-y-4">
+              <form
+                onSubmit={handleSave}
+                className="oga-settings-form space-y-4"
+              >
                 <div className="grid gap-2">
                   <Label htmlFor="fullName">Full Name</Label>
                   <Input
                     id="fullName"
+                    autoComplete="name"
                     placeholder="Your name"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
@@ -183,12 +185,16 @@ export default function CustomerSettingsPage() {
                     <Input
                       id="email"
                       type="email"
+                      aria-describedby="settings-email-note"
                       value={customer.email}
                       className="pl-10 bg-muted/50"
                       disabled
                     />
                   </div>
-                  <p className="text-xs text-muted-foreground">
+                  <p
+                    id="settings-email-note"
+                    className="text-xs text-muted-foreground"
+                  >
                     Email cannot be changed. Contact support if you need to
                     update it.
                   </p>
@@ -201,7 +207,8 @@ export default function CustomerSettingsPage() {
                     <Input
                       id="phone"
                       type="tel"
-                      placeholder="+1 (555) 000-0000"
+                      autoComplete="tel"
+                      placeholder="Your phone number"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
                       className="pl-10"
@@ -209,7 +216,11 @@ export default function CustomerSettingsPage() {
                   </div>
                 </div>
 
-                <Button type="submit" disabled={isSaving}>
+                <Button
+                  type="submit"
+                  disabled={isSaving}
+                  className="oga-settings-save"
+                >
                   {isSaving ? (
                     <>
                       <Loader2 className="mr-2 size-4 animate-spin" />
@@ -223,76 +234,15 @@ export default function CustomerSettingsPage() {
             </CardContent>
           </Card>
 
-          {/* Account Stats */}
-          <Card>
-            <CardHeader>
-              <CardTitle className="text-lg">Account Summary</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <dl className="grid grid-cols-2 gap-4">
-                <div>
-                  <dt className="text-sm text-muted-foreground">
-                    Member Since
-                  </dt>
-                  <dd className="text-lg font-medium">
-                    {customer.created_at
-                      ? new Date(customer.created_at).toLocaleDateString(
-                          undefined,
-                          {
-                            month: 'long',
-                            year: 'numeric',
-                          }
-                        )
-                      : 'N/A'}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-muted-foreground">
-                    Total Orders
-                  </dt>
-                  <dd className="text-lg font-medium">
-                    {customer.total_orders || 0}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-muted-foreground">Total Spent</dt>
-                  <dd className="text-lg font-medium">
-                    {currencySymbol}
-                    {(customer.total_spent || 0).toLocaleString()}
-                  </dd>
-                </div>
-                <div>
-                  <dt className="text-sm text-muted-foreground">
-                    Store Credit
-                  </dt>
-                  <dd className="text-lg font-medium">
-                    {currencySymbol}
-                    {(customer.store_credit || 0).toLocaleString()}
-                  </dd>
-                </div>
-              </dl>
-            </CardContent>
-          </Card>
-
-          {/* Danger Zone */}
-          <Card className="border-destructive/50">
-            <CardHeader>
-              <CardTitle className="text-lg text-destructive">
-                Sign Out
-              </CardTitle>
-              <CardDescription>
-                Sign out of your account on this device
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <Button variant="destructive" onClick={handleLogout}>
-                <LogOut className="size-4 mr-2" />
-                Sign Out
-              </Button>
-            </CardContent>
-          </Card>
+          <AccountSettingsSidebar
+            basePath={basePath}
+            currencySymbol={currencySymbol}
+            customer={customer}
+            isOgabassey={merchant?.slug === 'ogabassey'}
+            onLogout={handleLogout}
+          />
         </div>
-      </main>
+      </div>
     </div>
   );
 }

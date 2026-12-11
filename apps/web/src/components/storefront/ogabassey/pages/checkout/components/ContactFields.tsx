@@ -66,7 +66,7 @@ export function ContactFields({
                 required
                 aria-invalid={Boolean(error)}
                 aria-describedby={error ? `${id}-error` : undefined}
-                className={`w-full px-4 py-3 bg-gray-50 border rounded-xl focus:outline-hidden text-sm text-gray-900 placeholder:text-gray-400 ${error ? 'border-red-500 focus:border-red-500 bg-store-primary/5' : values[key].trim() ? 'border-store-primary/40 focus:border-store-primary focus:ring-1 focus:ring-store-primary/20' : 'border-gray-200 focus:border-store-primary focus:ring-1 focus:ring-store-primary/20'}`}
+                className={`w-full px-4 py-3 bg-gray-50 border rounded-xl focus:outline-hidden text-sm text-gray-900 placeholder:text-gray-400 ${error ? 'border-red-500 focus:border-red-500 bg-store-primary/5' : 'border-gray-200 focus:border-store-primary focus:ring-1 focus:ring-store-primary/20'}`}
               />
               {error && (
                 <p id={`${id}-error`} className="text-red-500 text-xs mt-1">

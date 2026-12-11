@@ -54,11 +54,11 @@ describe('preloadOgabasseyBlogPostHeroResources', () => {
     vi.clearAllMocks();
   });
 
-  it('preconnects the CDN and preloads the AVIF tier the blog post hero picture paints', () => {
+  it('prefetches CDN DNS and preloads the AVIF tier the blog post hero picture paints', () => {
     preloadOgabasseyBlogPostHeroResources(CDN_HERO);
 
     expect(prefetchDNS).toHaveBeenCalledWith(CDN_ORIGIN);
-    expect(preconnect).toHaveBeenCalledWith(CDN_ORIGIN);
+    expect(preconnect).not.toHaveBeenCalled();
     // The href/srcSet must be the explicit `format=avif` twin the rendered
     // `<source type="image/avif">` requests — never the poisonable `format=auto`
     // body (Cloudflare Free ignores Vary: Accept). Quality stays 35 so the

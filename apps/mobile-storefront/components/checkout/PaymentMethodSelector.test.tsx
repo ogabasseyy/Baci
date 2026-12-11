@@ -876,5 +876,26 @@ describe('PaymentMethodSelector', () => {
         'Access Bank Plc'
       );
     });
+
+    it('renders the Payment Due Date preset chips when Proforma Invoice is selected', () => {
+      const onInvoiceDueDaysChange = jest.fn();
+      render(
+        <PaymentMethodSelector
+          selectedMethod={'invoice' as PaymentMethodType}
+          onSelectMethod={() => {}}
+          selectedTab="pay_later"
+          onSelectTab={() => {}}
+          orderTotal={120000}
+          invoiceDueDays={14}
+          onInvoiceDueDaysChange={onInvoiceDueDaysChange}
+        />
+      );
+
+      expect(
+        screen.getByTestId('invoice-due-days-14').props.accessibilityState
+      ).toEqual({ checked: true, selected: true });
+      fireEvent.press(screen.getByTestId('invoice-due-days-3'));
+      expect(onInvoiceDueDaysChange).toHaveBeenCalledWith(3);
+    });
   });
 });

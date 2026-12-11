@@ -63,4 +63,14 @@ describe('native checkout replay', () => {
       random.mockRestore();
     }
   });
+
+  it('does not throw when PostHog getSessionId throws a synchronous RangeError', async () => {
+    mockGetSessionId.mockImplementationOnce(() => {
+      throw new RangeError('invalid field value');
+    });
+
+    const { startCheckoutReplay } = await import('./checkout-replay');
+    expect(() => startCheckoutReplay()).not.toThrow();
+    expect(mockStart).not.toHaveBeenCalled();
+  });
 });

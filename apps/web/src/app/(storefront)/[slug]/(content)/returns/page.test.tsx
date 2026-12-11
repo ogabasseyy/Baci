@@ -104,6 +104,26 @@ describe('returns page', () => {
     });
   });
 
+  it('renders the approved Ogabassey returns content from the actual route', async () => {
+    vi.mocked(getRequestScopedMerchant).mockResolvedValue(trustMerchant);
+    const { ReturnsPageContent } = await import('./returns-page-content');
+    render(
+      await ReturnsPageContent({
+        params: Promise.resolve({ slug: 'ogabassey' }),
+      })
+    );
+
+    expect(
+      screen.getByRole('heading', { name: 'Three checks before delivery' })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/undisclosed technical defect within 14 days/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Return shipping and buybacks' })
+    ).toBeInTheDocument();
+  });
+
   it('returns canonical metadata for a merchant with a return policy', async () => {
     vi.mocked(getRequestScopedMerchant).mockResolvedValue(trustMerchant);
     const { generateMetadata } = await import('./page');
@@ -116,6 +136,10 @@ describe('returns page', () => {
       'https://ogabassey.com/returns'
     );
     expect(metadata.robots).toMatchObject({ index: true, follow: true });
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Returns Policy | Ogabassey',
+    });
   });
 
   it('renders when the return summary exists', async () => {

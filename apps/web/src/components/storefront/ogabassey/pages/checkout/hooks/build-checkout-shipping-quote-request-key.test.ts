@@ -69,3 +69,29 @@ it('matches streetless pickup readiness to the locality sent by the loader', () 
     buildKey({ ...pickup, address: 'Ikeja, Lagos' }, items)
   );
 });
+
+it('invalidates the request key when quiz voucher or UUID product_id changes', () => {
+  const withVoucher = buildKey(receiver, [
+    {
+      ...items[0],
+      id: '550e8400-e29b-41d4-a716-446655440000',
+      quizAwardId: 'award-1',
+      quizVoucherToken: 'token-1',
+    } as Parameters<typeof buildKey>[1][number],
+  ]);
+  const withoutVoucher = buildKey(receiver, [
+    {
+      ...items[0],
+      id: '550e8400-e29b-41d4-a716-446655440000',
+    } as Parameters<typeof buildKey>[1][number],
+  ]);
+  const differentId = buildKey(receiver, [
+    {
+      ...items[0],
+      id: '660e8400-e29b-41d4-a716-446655440000',
+    } as Parameters<typeof buildKey>[1][number],
+  ]);
+
+  expect(withVoucher).not.toBe(withoutVoucher);
+  expect(withoutVoucher).not.toBe(differentId);
+});

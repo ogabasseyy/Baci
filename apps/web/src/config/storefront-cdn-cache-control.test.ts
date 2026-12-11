@@ -40,6 +40,19 @@ describe('buildStorefrontDocumentCacheHeaders', () => {
     );
   });
 
+  it.each([
+    'cacheable-imei-document',
+    'cacheable-utility-document',
+  ] as const)('keeps %s private on Vercel CDN while exposing downstream CDN freshness', (kind) => {
+    const headers = buildStorefrontDocumentCacheHeaders(kind);
+
+    expect(headers.cacheControl).toBe('public, max-age=0, must-revalidate');
+    expect(headers.vercelCdnCacheControl).toBe('private, no-store');
+    expect(headers.cdnCacheControl).toBe(
+      'max-age=270, stale-while-revalidate=30'
+    );
+  });
+
   it('keeps storefronts without a purge policy on Vercel-only caching', () => {
     const headers = buildStorefrontDocumentCacheHeaders(
       'cacheable-vercel-only'

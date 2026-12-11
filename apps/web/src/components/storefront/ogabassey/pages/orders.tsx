@@ -176,9 +176,9 @@ export const OgabasseyV2Orders: React.FC = () => {
               <div className="size-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4">
                 <Package className="text-gray-400" size={32} />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-1">
+              <h2 className="text-lg font-bold text-gray-900 mb-1">
                 No orders yet
-              </h3>
+              </h2>
               <p className="text-gray-500 text-sm mb-4">
                 Looks like you haven&apos;t placed any orders yet.
               </p>
@@ -196,9 +196,9 @@ export const OgabasseyV2Orders: React.FC = () => {
               <div className="size-16 bg-gray-100 rounded-full flex items-center justify-center mx-auto mb-4 border border-gray-200">
                 <Search className="text-gray-400" size={32} />
               </div>
-              <h3 className="text-lg font-bold text-gray-900 mb-1">
+              <h2 className="text-lg font-bold text-gray-900 mb-1">
                 No orders found
-              </h3>
+              </h2>
               <p className="text-gray-500 text-sm">
                 We couldn&apos;t find any orders matching &quot;{searchQuery}
                 &quot;
@@ -223,9 +223,9 @@ export const OgabasseyV2Orders: React.FC = () => {
                 <div className="p-4 md:p-6 border-b border-gray-50 flex flex-wrap gap-4 justify-between items-center bg-gray-50/30">
                   <div>
                     <div className="flex items-center gap-3 mb-1">
-                      <h3 className="font-bold text-gray-900 text-sm">
+                      <h2 className="font-bold text-gray-900 text-sm">
                         {order.order_number || order.id?.slice(0, 8)}
-                      </h3>
+                      </h2>
                       <span
                         className={`text-[10px] font-bold px-2 py-0.5 rounded-full border flex items-center gap-1 uppercase tracking-wide ${getStatusColor(order.shipping_status || 'Pending')}`}
                       >
@@ -269,9 +269,9 @@ export const OgabasseyV2Orders: React.FC = () => {
                                 />
                               </div>
                               <div className="flex-1 min-w-0">
-                                <h4 className="font-bold text-sm text-gray-900 line-clamp-1">
+                                <h3 className="font-bold text-sm text-gray-900 line-clamp-1">
                                   {item.name}
-                                </h4>
+                                </h3>
                                 <p className="text-xs text-gray-500 line-clamp-1">
                                   Qty: {item.quantity}
                                 </p>
@@ -300,9 +300,9 @@ export const OgabasseyV2Orders: React.FC = () => {
                               />
                             </div>
                             <div className="flex-1 min-w-0">
-                              <h4 className="font-bold text-sm text-gray-900 line-clamp-1 group-hover/item:text-red-600 transition-colors">
+                              <h3 className="font-bold text-sm text-gray-900 line-clamp-1 group-hover/item:text-red-600 transition-colors">
                                 {item.name}
-                              </h4>
+                              </h3>
                               <p className="text-xs text-gray-500 line-clamp-1">
                                 Qty: {item.quantity}
                               </p>

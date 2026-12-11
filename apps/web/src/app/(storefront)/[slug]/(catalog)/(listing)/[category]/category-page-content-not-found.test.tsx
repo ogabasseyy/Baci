@@ -1,4 +1,3 @@
-import { render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
   CategoryPageContent,
@@ -48,7 +47,7 @@ describe('CategoryPageContent not-found', () => {
     expect(mockGetCachedCategoryPageData).not.toHaveBeenCalled();
   });
 
-  it('renders category not-found content for a repeatedly percent-encoded category slug without hitting the cached category lookup', async () => {
+  it('calls notFound() for a repeatedly percent-encoded category slug without hitting the cached category lookup', async () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       id: 'merchant-1',
       business_name: 'Demo Store',
@@ -61,27 +60,24 @@ describe('CategoryPageContent not-found', () => {
       overEncodedCategory = encodeURIComponent(overEncodedCategory);
     }
 
-    render(
-      await CategoryPageContent({
+    await expect(
+      CategoryPageContent({
         params: Promise.resolve({
           slug: 'demo-store',
           category: overEncodedCategory,
         }),
         searchParams: Promise.resolve({ page: '1' }),
       })
-    );
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(
-      screen.getByRole('heading', { name: 'Category not found' })
-    ).toBeInTheDocument();
-    // The merchant-existence hard-404 still runs first; only the cached
-    // category lookup must be skipped.
+    // The merchant-existence check still runs first; the cached category
+    // lookup must be skipped.
     expect(mockGetMerchantByIdentifier).toHaveBeenCalledWith('demo-store');
     expect(mockGetCachedCategoryPageData).not.toHaveBeenCalled();
     expect(mockGenerateCollectionPageSchema).not.toHaveBeenCalled();
   });
 
-  it('renders category not-found content for an over-long category slug without hitting the cached category lookup', async () => {
+  it('calls notFound() for an over-long category slug without hitting the cached category lookup', async () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       id: 'merchant-1',
       business_name: 'Demo Store',
@@ -90,19 +86,16 @@ describe('CategoryPageContent not-found', () => {
       payout_currency: 'NGN',
     });
 
-    render(
-      await CategoryPageContent({
+    await expect(
+      CategoryPageContent({
         params: Promise.resolve({
           slug: 'demo-store',
           category: 'a'.repeat(4000),
         }),
         searchParams: Promise.resolve({ page: '1' }),
       })
-    );
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(
-      screen.getByRole('heading', { name: 'Category not found' })
-    ).toBeInTheDocument();
     expect(mockGetCachedCategoryPageData).not.toHaveBeenCalled();
   });
 
@@ -122,10 +115,7 @@ describe('CategoryPageContent not-found', () => {
     expect(mockGetCachedCategoryPageData).not.toHaveBeenCalled();
   });
 
-  it('renders stable noindex soft-not-found content for an unknown category slug with no products', async () => {
-    // Unknown/typo slug: merchant resolves, but the category data has no
-    // collection, no category row, and no fuzzy-matched products. Metadata stays
-    // noindex; content must not throw inside the streamed route boundary.
+  it('calls notFound() for an unknown category slug with no products', async () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       id: 'merchant-1',
       business_name: 'Demo Store',
@@ -140,22 +130,16 @@ describe('CategoryPageContent not-found', () => {
       isInactiveCategory: false,
     });
 
-    render(
-      await CategoryPageContent({
+    await expect(
+      CategoryPageContent({
         params: Promise.resolve({
           slug: 'demo-store',
           category: 'totally-made-up-slug',
         }),
         searchParams: Promise.resolve({ page: '1' }),
       })
-    );
+    ).rejects.toThrow('NEXT_NOT_FOUND');
 
-    expect(
-      screen.getByRole('heading', { name: 'Category not found' })
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole('link', { name: 'Continue shopping' })
-    ).toHaveAttribute('href', '/demo-store');
     expect(mockGenerateCollectionPageSchema).not.toHaveBeenCalled();
   });
 });

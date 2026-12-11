@@ -4,6 +4,7 @@ import { checkoutReconciliationCookieName } from './checkout-reconciliation-proo
 import { checkoutRecoveryCookieName } from './checkout-recovery-proof';
 import { safeCartErrorMessage } from './mutation-errors';
 import { cartSessionCookieName } from './principal';
+import { CART_PROBE_STATE_HEADER, type CartProbeState } from './probe-protocol';
 import { setCartSessionHintCookie } from './set-cart-session-hint-cookie';
 
 /**
@@ -12,11 +13,18 @@ import { setCartSessionHintCookie } from './set-cart-session-hint-cookie';
  */
 export const CART_PRIVATE_CACHE_CONTROL = 'private, no-store';
 
-/** Optional browser discovery: no cookie means no session, never a public cart. */
-export function emptyCartProbeResponse(): NextResponse {
+/**
+ * Optional browser discovery: no cookie means no session (omitted state),
+ * while `'bootstrap'` lets v2 probe callers keep quiet 204s without losing
+ * bootstrap-to-session recovery semantics.
+ */
+export function emptyCartProbeResponse(state?: CartProbeState): NextResponse {
   return new NextResponse(null, {
     status: 204,
-    headers: { 'Cache-Control': CART_PRIVATE_CACHE_CONTROL },
+    headers: {
+      'Cache-Control': CART_PRIVATE_CACHE_CONTROL,
+      ...(state ? { [CART_PROBE_STATE_HEADER]: state } : {}),
+    },
   });
 }
 

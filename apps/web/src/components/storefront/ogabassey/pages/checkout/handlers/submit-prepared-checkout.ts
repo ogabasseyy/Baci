@@ -7,6 +7,7 @@ import {
 import { getCheckoutOrderErrorMessage } from '../checkout-order-error-message';
 import { rotateCheckoutAttemptGeneration } from '../checkout-attempt-generation';
 import { signUpCheckoutCustomer } from './sign-up-checkout-customer';
+import { CheckoutShippingRejectionError } from './checkout-shipping-rejection-error';
 import { submitFreshCheckout } from './submit-fresh-checkout';
 import type { CheckoutOrderSubmissionContext } from '../hooks/checkout-order-submission-types';
 import type { PrepareCheckoutOrderSubmissionResult } from '../prepare-checkout-order-submission';
@@ -92,6 +93,7 @@ export async function submitPreparedCheckout(
         newsletterOptIn,
         paymentMethod,
         billingCompanyName: paymentSession.invoice?.companyName,
+        invoiceDueDays: paymentSession.invoice?.dueDays,
         bankCardOffer,
         recoverSavedOffer: payment.recoverSavedOffer,
         total: bankCardOffer ? bankCardOffer.payableKobo / 100 : total,
@@ -117,7 +119,26 @@ export async function submitPreparedCheckout(
         removeFromCart: cart.removeFromCart,
         clearPendingCheckoutOrder: order.clearPending,
         clearCheckoutIdempotencyKey: () => clearCheckoutIdempotencyKey(checkoutFingerprint),
-        onShippingRateRejected: raiseCheckoutError,
+        onShippingRateRejected: (code?: string) => {
+          if (
+            code &&
+            (code.startsWith('INTERNATIONAL_QUOTE_') ||
+              code === 'SHIPPING_QUOTE_REQUIRED')
+          ) {
+            delivery.session.quotes.resetForAddressChange?.({
+              preserveDeliveryMethod: true,
+              preserveDeliveryCoordinates: true,
+              clearProviderRate: true,
+            });
+            navigation.setCurrentStep('delivery');
+            navigation.setCompletedSteps({ contact: true, delivery: false });
+            throw new CheckoutShippingRejectionError(
+              'Your delivery quote changed or expired — please select a shipping option and try again.',
+              code
+            );
+          }
+          raiseCheckoutError();
+        },
         getOrderErrorMessage: getCheckoutOrderErrorMessage,
         waitForResolvedCustomerAuth: account.waitForResolvedCustomerAuth,
         isOrderInFlightRef: processing.isOrderInFlightRef,

@@ -3,10 +3,20 @@ import { router } from 'expo-router';
 import { ActivityIndicator, Pressable, Text, View } from 'react-native';
 import { OrderDetailsScreenContent } from '@/components/orders/OrderDetailsScreenContent';
 import { InvalidRouteScreen } from '@/components/ui/InvalidRouteScreen';
+import { useRegisterAgentScreenContext } from '@/hooks/agent/useRegisterAgentScreenContext';
 import { useOrderDetailsController } from '@/hooks/useOrderDetailsController';
 
 export default function OrderDetailsScreen() {
   const controller = useOrderDetailsController();
+  useRegisterAgentScreenContext(
+    controller.order
+      ? {
+          screen: 'order_detail',
+          entityId: controller.order.id,
+          entityLabel: controller.order.order_number,
+        }
+      : { screen: 'order_detail' }
+  );
 
   if (controller.isInvalidRoute) {
     return (

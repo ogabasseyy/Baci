@@ -1,3 +1,4 @@
+import type { OxygenRuntimeSnapshot } from '@baci/shared/oxygen';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 import { OxygenClientError } from '@/services/oxygen/errors';
@@ -106,5 +107,39 @@ describe('OxygenCheckoutScreen error recovery', () => {
 
     expect(await screen.findByText('Please wait a moment')).toBeTruthy();
     expect(screen.getByText(/Wait a minute before checking/)).toBeTruthy();
+  });
+
+  it('renders terminal existing-BVN exit screen when selfieBlock recovery returns existing_bvn', async () => {
+    jest.mocked(useOxygenWorkflow).mockReturnValue({
+      snapshot: {
+        workflowId: '11111111-1111-4111-8111-111111111111',
+        stage: 'kyc_required',
+        version: 2,
+        environment: 'staging',
+        executionEnabled: true,
+        selfieBlock: 'existing_bvn',
+        state: { validated: true },
+        checkoutAddress: {},
+        checkoutPhone: '',
+        approvalOtpReady: false,
+        activationEnabled: false,
+        settlementEnabled: false,
+      } as unknown as OxygenRuntimeSnapshot,
+      controller: null,
+      capabilities: null,
+      busy: false,
+      error: null,
+      refresh,
+      execute: undefined,
+      recover: undefined,
+    });
+    render(<OxygenCheckoutScreen orderId="order" />);
+
+    expect(
+      await screen.findByText('Verification can’t be completed here')
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Check for an update' })
+    ).toBeNull();
   });
 });

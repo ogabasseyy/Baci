@@ -1,3 +1,5 @@
+import '@/app/(storefront)/storefront-checkout.css';
+import '@/app/(storefront)/storefront-ogabassey-dark-mode-checkout-utilities.css';
 import { type ReactNode, Suspense } from 'react';
 import { CheckoutRecordingGate } from './checkout-recording-gate';
 

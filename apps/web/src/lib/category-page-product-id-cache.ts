@@ -105,7 +105,7 @@ function buildCategoryPageProductIdsQuery(
       break;
     case 'best-sellers':
       query = query
-        .order('rating', { ascending: false })
+        .order('average_rating', { ascending: false })
         .order('id', { ascending: true });
       break;
     case 'on-sale':

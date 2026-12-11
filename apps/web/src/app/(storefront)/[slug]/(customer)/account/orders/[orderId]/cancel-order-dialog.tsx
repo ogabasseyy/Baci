@@ -21,6 +21,10 @@ import { CUSTOMER_CANCELLATION_REASONS } from '@/lib/post-purchase-actions';
 
 interface CancelOrderDialogProps {
   orderId: string;
+  /** Present on guest tracking pages to authenticate via tracking_token instead of session cookies. */
+  trackingToken?: string | null;
+  /** Optional override for the trigger button className (defaults to `'w-full'`). */
+  triggerClassName?: string;
   /**
    * Called after the order view should be refreshed: on a successful
    * cancellation AND on a 409 (the server now considers the order
@@ -61,6 +65,8 @@ function resolveReason(
 
 export function CancelOrderDialog({
   orderId,
+  trackingToken,
+  triggerClassName,
   onCancelled,
 }: CancelOrderDialogProps) {
   const [open, setOpen] = useState(false);
@@ -89,13 +95,22 @@ export function CancelOrderDialog({
     const reason = resolveReason(selectedReason, otherReason);
 
     try {
-      const response = await fetchWithCsrf(
-        `/api/storefront/account/orders/${orderId}/cancel`,
-        {
-          method: 'POST',
-          body: JSON.stringify(reason ? { reason } : {}),
-        }
-      );
+      const response = trackingToken
+        ? await fetch(`/api/storefront/orders/${orderId}/cancel`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              tracking_token: trackingToken,
+              ...(reason ? { reason } : {}),
+            }),
+          })
+        : await fetchWithCsrf(
+            `/api/storefront/account/orders/${orderId}/cancel`,
+            {
+              method: 'POST',
+              body: JSON.stringify(reason ? { reason } : {}),
+            }
+          );
 
       if (response.ok) {
         setState({ status: 'idle' });
@@ -121,7 +136,7 @@ export function CancelOrderDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <Button className="w-full" variant="outline">
+        <Button className={triggerClassName ?? 'w-full'} variant="outline">
           <XCircle className="mr-2 size-4" aria-hidden="true" />
           Cancel Order
         </Button>

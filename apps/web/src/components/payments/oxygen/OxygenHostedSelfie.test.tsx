@@ -49,12 +49,25 @@ it.each([
   expect(screen.getByRole('alert')).toBeVisible();
 });
 
-it('offers a prominent phone handoff below the camera, outside the compact header', () => {
-  render(
+it('hides the phone handoff button unless phone handoff is enabled', () => {
+  const { rerender } = render(
     <OxygenHostedSelfie
       url={url}
       selfieOrigins={selfieOrigins}
       workflowId="same-workflow"
+      onClose={vi.fn()}
+    />
+  );
+  expect(
+    screen.queryByRole('button', { name: /Continue on your phone/ })
+  ).toBeNull();
+
+  rerender(
+    <OxygenHostedSelfie
+      url={url}
+      selfieOrigins={selfieOrigins}
+      workflowId="same-workflow"
+      phoneHandoffAvailable
       onClose={vi.fn()}
     />
   );

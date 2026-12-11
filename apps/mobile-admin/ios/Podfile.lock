@@ -412,10 +412,10 @@ PODS:
     - ReactCommon/turbomodule/core
     - ReactNativeDependencies
     - Yoga
-  - PostHog (3.69.12)
-  - posthog-react-native-plugin (2.2.4):
+  - PostHog (3.98.2)
+  - posthog-react-native-plugin (2.13.3):
     - hermes-engine
-    - PostHog (~> 3.69.0)
+    - PostHog (~> 3.98.1)
     - RCTRequired
     - RCTTypeSafety
     - React-bridging
@@ -3305,8 +3305,8 @@ SPEC CHECKSUMS:
   MMKVCore: 3d16ce9f7d411e135020915fde98a056859a1efa
   NitroMmkv: ff784633d2d72fb3c4965419fb90049360ca435a
   NitroModules: 3d60cbd4897dde39a0faeb84aab12829e41136d3
-  PostHog: 74932903a73c9108417df6bb293fc711244052e0
-  posthog-react-native-plugin: 1b30afca16836fc5a3a9ef31db89ee694ae466bf
+  PostHog: 5c282f8dad4937abfe451db73dd42975253b13fa
+  posthog-react-native-plugin: f3d20b6e41c21e7940f8237a0ea03b369ff0a8c8
   PromisesObjC: 752c3227f599e3467650e47ea36f433eeb10c273
   PromisesSwift: 217dea0fd5d2ad65222a109c48698add13cc1c5b
   PurchasesHybridCommon: 1eb67a6c8997233b35ed9b4eee8205dd8dd92890

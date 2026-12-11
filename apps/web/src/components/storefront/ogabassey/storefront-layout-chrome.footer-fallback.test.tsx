@@ -32,7 +32,7 @@ vi.mock('./components/deferred-shell-feature', () => ({
   ),
 }));
 
-import { OgabasseyLayoutChrome } from './storefront-layout-chrome';
+import { StorefrontChromeRuntime } from './storefront-chrome-runtime';
 
 const merchantWithoutPublishableWarranty = {
   id: 'merchant-1',
@@ -47,14 +47,14 @@ const merchantWithoutPublishableWarranty = {
   },
 } as MerchantData;
 
-describe('OgabasseyLayoutChrome footer fallback reservation', () => {
+describe('StorefrontChromeRuntime footer fallback reservation', () => {
   beforeEach(() => {
     mockUsePathname.mockReset();
     mockUsePathname.mockReturnValue('/ogabassey');
   });
 
   it('reserves the pre-footer ad slot before the semantic footer fallback so activation does not shift', () => {
-    render(<OgabasseyLayoutChrome basePath="/ogabassey" section="footer" />);
+    render(<StorefrontChromeRuntime basePath="/ogabassey" section="footer" />);
 
     const adReserve = screen.getByTestId('footer-ad-fallback-reserve');
     const fallbackFooter = screen.getByRole('contentinfo', {
@@ -75,7 +75,7 @@ describe('OgabasseyLayoutChrome footer fallback reservation', () => {
   });
 
   it('keeps immediate footer links root-relative for domain-routed storefronts', () => {
-    render(<OgabasseyLayoutChrome basePath="" section="footer" />);
+    render(<StorefrontChromeRuntime basePath="" section="footer" />);
 
     expect(screen.getByRole('link', { name: /about us/i })).toHaveAttribute(
       'href',
@@ -85,7 +85,7 @@ describe('OgabasseyLayoutChrome footer fallback reservation', () => {
 
   it('omits non-publishable warranty links from the immediate fallback footer', () => {
     render(
-      <OgabasseyLayoutChrome
+      <StorefrontChromeRuntime
         basePath="/ogabassey"
         merchant={merchantWithoutPublishableWarranty}
         section="footer"

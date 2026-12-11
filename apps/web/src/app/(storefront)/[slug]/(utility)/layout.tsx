@@ -1,5 +1,4 @@
 import '@/app/(storefront)/storefront-core.css';
-import '@/app/(storefront)/storefront-utility.css';
 import { type ReactNode, Suspense } from 'react';
 import { StorefrontFullStyleLoader } from '@/app/(storefront)/storefront-full-style-loader';
 

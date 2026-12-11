@@ -1,4 +1,6 @@
 import { createAnonClient } from '@/lib/supabase/anon';
+import { summarizeSlugLookupError } from './sanitize-slug-cache-error';
+import { LIVENESS_TTL } from './slug-liveness-ttl';
 
 interface LivenessEntry {
   isLive: boolean;
@@ -8,11 +10,6 @@ interface LivenessEntry {
 // slug -> whether a live merchant currently owns it.
 const livenessCache = new Map<string, LivenessEntry>();
 
-// Liveness can flip the instant a merchant renames BACK to a retired slug. This
-// is BOTH the redirect-loop residual bound (a rename-back can be served stale
-// for at most this long) AND the liveness DB-read-rate knob under bot floods.
-// Keep it small; raising it toward POSITIVE_TTL re-grows the loop window.
-const LIVENESS_TTL = 10_000; // 10 seconds
 const MAX_CACHE_SIZE = 1000;
 let invalidationEpoch = 0;
 
@@ -64,7 +61,7 @@ async function fetchSlugIsLive(slug: string, strict = false): Promise<boolean> {
   } catch (err) {
     console.error('[Slug Alias Cache] Error in liveness check', {
       slug,
-      error: err,
+      error: summarizeSlugLookupError(err),
     });
     if (strict) {
       throw err;
@@ -81,7 +78,7 @@ async function fetchSlugIsLive(slug: string, strict = false): Promise<boolean> {
     // The throw stays outside the try so the catch above doesn't double-log.
     console.error('[Slug Alias Cache] Failed liveness check', {
       slug,
-      error: result.error,
+      error: summarizeSlugLookupError(result.error),
     });
     if (strict) {
       throw new Error(

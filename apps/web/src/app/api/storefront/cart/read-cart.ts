@@ -5,6 +5,12 @@ import { finalizeCartCorsResponse } from '@/lib/cart/finalize-cart-cors-response
 import { upgradeLegacySessionPrincipal } from '@/lib/cart/grant-operations';
 import { resolvePreResolutionQuotaCorsOrigin } from '@/lib/cart/pre-resolution-quota-cors-origin';
 import {
+  CART_PROBE_REQUEST_HEADER,
+  CART_PROBE_STATE_BOOTSTRAP,
+  CART_PROBE_VERSION_V1,
+  CART_PROBE_VERSION_V2,
+} from '@/lib/cart/probe-protocol';
+import {
   type CartRequestContextDeps,
   cachedCartMerchantLookups,
   checkCartQuota,
@@ -80,11 +86,30 @@ export async function readCartSnapshotResponse(
         }
         verifiedCrossOrigin = cors.crossOrigin;
       }
-      const probe =
+      const probeVersion = request.headers
+        .get(CART_PROBE_REQUEST_HEADER)
+        ?.trim();
+      if (
         context.error === 'missing_proof' &&
-        request.headers.get('x-baci-cart-probe') === '1';
+        (probeVersion === CART_PROBE_VERSION_V1 ||
+          probeVersion === CART_PROBE_VERSION_V2)
+      ) {
+        return finalizeCartCorsResponse(
+          emptyCartProbeResponse(),
+          verifiedCrossOrigin
+        );
+      }
+      if (
+        context.error === 'not_found' &&
+        probeVersion === CART_PROBE_VERSION_V2
+      ) {
+        return finalizeCartCorsResponse(
+          emptyCartProbeResponse(CART_PROBE_STATE_BOOTSTRAP),
+          verifiedCrossOrigin
+        );
+      }
       return finalizeCartCorsResponse(
-        probe ? emptyCartProbeResponse() : cartErrorResponse(context.error),
+        cartErrorResponse(context.error),
         verifiedCrossOrigin ??
           (context.error === 'temporarily_unavailable' ? preCorsOrigin : null)
       );

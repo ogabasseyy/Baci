@@ -1,5 +1,4 @@
 @import "tailwindcss" source(none);
-@import "./storefront-pdp-semantic.css";
 @import "./storefront-pdp-tabs.css";
 @import "./storefront-pdp-reviews.css";
 
@@ -22,6 +21,8 @@
 @source "../../components/storefront/ogabassey/components/GadgetPattern.tsx";
 @source "../../components/storefront/ogabassey/components/Logo.tsx";
 @source "../../components/storefront/ogabassey/components/NegotiationModal.tsx";
+@source "../../components/storefront/ogabassey/components/NegotiationModalStatusContent.tsx";
+@source "../../components/storefront/ogabassey/components/NegotiationUploadForm.tsx";
 @source "../../components/storefront/ogabassey/components/ProductComparisonTable.tsx";
 @source "../../components/storefront/ogabassey/components/ProductVideo.tsx";
 @source "../../components/storefront/brand-products.tsx";

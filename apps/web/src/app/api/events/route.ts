@@ -5,6 +5,7 @@ import {
   normalizeEventType,
 } from '@/lib/analytics/send-to-ad-platforms';
 import { trustedServerAdPlatformFanout } from '@/lib/analytics/trusted-server-ad-platform-fanout';
+import { createAnalyticsContextClient } from '@/lib/events/analytics-context-client';
 import { buildAnalyticsEventData } from '@/lib/events/build-analytics-event-data';
 import { clientMarketingTargets } from '@/lib/events/client-marketing-targets';
 import { createEventIngressClient } from '@/lib/events/event-ingress-capability';
@@ -22,7 +23,6 @@ import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { recordAnalyticsDomainEvent } from '@/lib/events/record-analytics-domain-event';
 import { shopperIp } from '@/lib/events/shopper-ip';
 import { logger } from '@/lib/logger';
-import { createClient as createServerClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import {
   type AnalyticsEventRequest,
@@ -48,7 +48,7 @@ function deliveryData(input: AnalyticsEventRequest, request: NextRequest) {
     ua: request.headers.get('user-agent') ?? undefined,
   };
 }
-function storeLegacyEvent(
+async function storeLegacyEvent(
   supabase: SupabaseClient,
   input: AnalyticsEventRequest,
   eventType: string,
@@ -56,22 +56,25 @@ function storeLegacyEvent(
   eventTimestamp: string
 ) {
   const row = {
+    ...(input.event_id ? { event_id: input.event_id } : {}),
     event_data: eventData,
     event_timestamp: eventTimestamp,
     merchant_id: input.merchant_id,
     source: input.source ?? 'web',
     event_type: eventType,
   };
-  if (input.event_id) {
-    return supabase.from('analytics_events').upsert(
-      { ...row, event_id: input.event_id },
-      {
-        ignoreDuplicates: true,
-        onConflict: 'merchant_id,event_id,event_type',
-      }
-    );
+  // A targeted upsert also requires SELECT for its conflict columns.
+  // Keep the ingress capability insert-only and accept only this replay.
+  const { error } = await supabase.from('analytics_events').insert(row);
+  if (
+    input.event_id &&
+    error?.code === '23505' &&
+    error.message ===
+      'duplicate key value violates unique constraint "analytics_events_merchant_event_id_type_uidx"'
+  ) {
+    return { error: null };
   }
-  return supabase.from('analytics_events').insert(row);
+  return { error };
 }
 export async function POST(request: NextRequest) {
   const bodyResult = await readBoundedJsonBody(request, MAX_EVENT_BYTES);
@@ -124,7 +127,7 @@ export async function POST(request: NextRequest) {
   let verifiedFanoutMerchantId: string | null = null;
   try {
     if (durableEnqueue) {
-      const contextSupabase = await createServerClient();
+      const contextSupabase = createAnalyticsContextClient(request);
       const context = await resolveEventIngressContext({
         merchantId: input.merchant_id,
         pageUrl: input.page_url ?? request.headers.get('referer') ?? undefined,
@@ -231,7 +234,7 @@ export async function POST(request: NextRequest) {
         marketing: input.marketing_consent,
       }).length > 0
     ) {
-      const contextSupabase = await createServerClient();
+      const contextSupabase = createAnalyticsContextClient(request);
       verifiedFanoutMerchantId = await resolveLegacyFanoutContext({
         merchantId: input.merchant_id,
         request,

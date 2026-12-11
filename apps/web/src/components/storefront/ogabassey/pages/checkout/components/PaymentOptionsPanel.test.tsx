@@ -244,3 +244,33 @@ it('renders an optional Company Name input inside the Proforma Invoice section',
   fireEvent.change(input, { target: { value: 'Access Bank Plc' } });
   expect(setBillingCompanyName).toHaveBeenCalledWith('Access Bank Plc');
 });
+
+it('renders payment due-date preset chips inside the Proforma Invoice section', () => {
+  const setInvoiceDueDays = vi.fn();
+  render(
+    <PaymentOptionsPanel
+      paymentTab="invoice"
+      setPaymentTab={vi.fn()}
+      paymentMethod="invoice"
+      setPaymentMethod={vi.fn()}
+      paystackCheckoutAvailable={true}
+      korapayCheckoutAvailable={false}
+      bankTransferCheckoutAvailable={false}
+      klumpEligible={false}
+      redvaultAvailable={false}
+      redvaultStatus="idle"
+      redvaultSummary={null}
+      hasInstallmentOptions={false}
+      currency="NGN"
+      invoiceDueDays={14}
+      setInvoiceDueDays={setInvoiceDueDays}
+    />
+  );
+
+  expect(screen.getByRole('radio', { name: '14 days' })).toHaveAttribute(
+    'aria-checked',
+    'true'
+  );
+  fireEvent.click(screen.getByRole('radio', { name: '3 days' }));
+  expect(setInvoiceDueDays).toHaveBeenCalledWith(3);
+});

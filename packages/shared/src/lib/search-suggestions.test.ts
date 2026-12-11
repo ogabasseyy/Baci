@@ -84,4 +84,47 @@ describe('catalog search suggestions', () => {
       ]).map((s) => s.label)
     ).toEqual(['Used iphone', 'Open-box iphone', 'iphone up to ₦300,000']);
   });
+
+  it('surfaces Nigerian electronics condition labels when requested while keeping canonical filters', () => {
+    const suggestions = buildCatalogSearchSuggestions(
+      'iphone 15',
+      'iphone 15',
+      [
+        { price: 650000, condition: 'uk_used' },
+        { price: 950000, condition: 'new' },
+        { price: 820000, condition: 'open_box' },
+      ],
+      { conditionPreset: 'nigerian_electronics' }
+    );
+
+    expect(suggestions.map((item) => item.label)).toEqual([
+      'Tested UK Used iphone 15',
+      'Brand New iphone 15',
+      'Open Box iphone 15',
+      'iphone 15 up to ₦900,000',
+    ]);
+    expect(suggestions[0]?.proposal.filters).toEqual({ condition: 'used' });
+    expect(suggestions[1]?.proposal.filters).toEqual({ condition: 'new' });
+    expect(suggestions[2]?.proposal.filters).toEqual({
+      condition: 'open_box',
+    });
+  });
+});
+
+it('only offers mobile refinements that narrow the visible matches', () => {
+  const products = [
+    { price: 370000, condition: 'used' },
+    { price: 540000, condition: 'uk_used' },
+    { price: 710000, condition: 'used' },
+  ];
+  expect(
+    buildCatalogSearchSuggestions('iphone 14', 'iphone 14', products, {
+      activeFilters: {},
+    }).map(({ label }) => label)
+  ).toEqual(['Up to ₦600,000']);
+  expect(
+    buildCatalogSearchSuggestions('iphone 14', 'iphone 14', products, {
+      activeFilters: { condition: 'used', maxPrice: 600000 },
+    })
+  ).toEqual([]);
 });

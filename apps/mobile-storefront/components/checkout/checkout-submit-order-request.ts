@@ -1,3 +1,4 @@
+import type { ProformaInvoiceDueDays } from '@baci/shared/lib';
 import type {
   DeliveryMethod,
   ShippingQuote,
@@ -21,6 +22,7 @@ export type CheckoutSubmitOrderRequestInput = {
   address: ShippingAddressInput;
   appliedDiscountCode?: string | null;
   billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   customerEmail: string;
   customerName: string;
   customerPhone: string;
@@ -46,6 +48,7 @@ export function buildCheckoutSubmitOrderRequest({
   address,
   appliedDiscountCode,
   billingCompanyName,
+  invoiceDueDays,
   customerEmail,
   customerName,
   customerPhone,
@@ -79,6 +82,7 @@ export function buildCheckoutSubmitOrderRequest({
       ...buildCheckoutOrderRequest({
         address,
         billingCompanyName,
+        invoiceDueDays,
         customerEmail,
         customerName,
         customerPhone,

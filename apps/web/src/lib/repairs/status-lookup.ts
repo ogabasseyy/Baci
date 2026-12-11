@@ -48,8 +48,7 @@ export async function lookupRepairStatus(
   });
 
   if (error) {
-    console.error('Repair status lookup failed:', error);
-    return { found: false };
+    throw new Error('Repair status temporarily unavailable');
   }
 
   const row = Array.isArray(data) ? data[0] : data;

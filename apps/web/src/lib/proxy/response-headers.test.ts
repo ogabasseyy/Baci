@@ -333,3 +333,50 @@ it('exempts /api/search/autocomplete from the generic /api no-cache override whi
     'no-cache, must-revalidate, max-age=0'
   );
 });
+
+it('appends Vary: Accept on storefront HTML responses without dropping existing Vary values', () => {
+  const response = applySecurityHeaders(
+    NextResponse.next({
+      headers: {
+        Vary: 'RSC, Accept-Encoding',
+      },
+    }),
+    '/smartphones',
+    'Mozilla',
+    'storefront',
+    false,
+    undefined,
+    new NextRequest('https://ogabassey.com/smartphones'),
+    'ogabassey.com'
+  );
+
+  const varyTokens = (response.headers.get('Vary') ?? '')
+    .split(',')
+    .map((token) => token.trim().toLowerCase());
+  expect(varyTokens).toContain('rsc');
+  expect(varyTokens).toContain('accept-encoding');
+  expect(varyTokens).toContain('accept');
+});
+
+it('does not append Vary: Accept on dashboard admin or auth HTML responses', () => {
+  for (const [path, routeType] of [
+    ['/dashboard/settings', 'admin'],
+    ['/login', 'auth'],
+  ] as const) {
+    const response = applySecurityHeaders(
+      NextResponse.next(),
+      path,
+      'Mozilla',
+      routeType,
+      false,
+      'nonce-123',
+      new NextRequest(`https://usebaci.com${path}`),
+      'usebaci.com'
+    );
+    const varyTokens = (response.headers.get('Vary') ?? '')
+      .split(',')
+      .map((token) => token.trim().toLowerCase())
+      .filter(Boolean);
+    expect(varyTokens).not.toContain('accept');
+  }
+});

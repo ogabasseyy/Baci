@@ -214,7 +214,8 @@ describe('blog sheets compiled in layout order', () => {
     expect(blogCssText).toContain('.tracking-\\[0\\.12em\\]');
     expect(blogCssText).toContain('.max-w-\\[70\\%\\]');
     expect(blogCssText).toContain('.w-screen');
-    expect(blogCssText).toContain('.z-70');
+    expect(blogCssText).toContain('.z-80');
+    expect(blogCssText).toContain('.z-100');
     expect(blogCssText).toContain('.max-w-\\[calc\\(100\\%-2rem\\)\\]');
     expect(blogCssText).toContain('.min-h-\\[900px\\]');
 

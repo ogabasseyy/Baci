@@ -16,9 +16,9 @@ export function RepairBookingSuccess({
   ticketNumber,
 }: RepairBookingSuccessProps) {
   return (
-    <div className="mx-auto max-w-md px-4 py-12 text-center">
+    <div className="repair-wizard-state mx-auto max-w-lg rounded-3xl px-5 py-12 text-center sm:px-10">
       <div className="mx-auto mb-6 flex size-20 items-center justify-center rounded-full bg-green-100">
-        <CheckCircle className="size-10 text-green-600" />
+        <CheckCircle className="size-10 text-green-700" aria-hidden="true" />
       </div>
       <h2 className="mb-2 text-2xl font-bold">Booking Confirmed!</h2>
       {ticketNumber !== null && (

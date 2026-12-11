@@ -107,7 +107,7 @@ describe('QuizResultRoute', () => {
     expect(onRetryRecovery).toHaveBeenCalledTimes(1);
   });
 
-  it('removes play again when the universal event deadline advances past the player', () => {
+  it('removes play again when the time left drops below one question', () => {
     jest.useFakeTimers();
     jest.setSystemTime(0);
     render(
@@ -115,7 +115,7 @@ describe('QuizResultRoute', () => {
         dismissRecovery={jest.fn()}
         events={[
           {
-            endsAt: new Date(5_000).toISOString(),
+            endsAt: new Date(35_000).toISOString(),
             id: 'event-1',
             maxAttempts: 2,
             prizeName: 'Phone',
@@ -133,7 +133,7 @@ describe('QuizResultRoute', () => {
         styles={styles}
         terminalContext={{
           attemptId: 'attempt-1',
-          eventEndsAt: new Date(5_000).toISOString(),
+          eventEndsAt: new Date(35_000).toISOString(),
           eventId: 'event-1',
           serverNow: new Date(0).toISOString(),
           contractVersion: 2,

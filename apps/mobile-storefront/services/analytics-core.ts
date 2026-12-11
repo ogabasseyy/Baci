@@ -258,7 +258,6 @@ export function trackScreen(
 
 export async function isFeatureEnabled(flagKey: string): Promise<boolean> {
   if (!posthogClient) return false;
-
   try {
     const value = await posthogClient.isFeatureEnabled(flagKey);
     return value === true;
@@ -271,7 +270,6 @@ export async function getFeatureFlagValue(
   flagKey: string
 ): Promise<string | boolean | undefined> {
   if (!posthogClient) return undefined;
-
   try {
     return await posthogClient.getFeatureFlag(flagKey);
   } catch {
@@ -281,7 +279,6 @@ export async function getFeatureFlagValue(
 
 export async function reloadFeatureFlags(): Promise<void> {
   if (!posthogClient) return;
-
   try {
     await posthogClient.reloadFeatureFlags();
   } catch (error) {
@@ -291,7 +288,6 @@ export async function reloadFeatureFlags(): Promise<void> {
 
 export async function shutdownAnalytics(): Promise<void> {
   if (!posthogClient) return;
-
   try {
     await posthogClient.flush();
     await posthogClient.shutdown();

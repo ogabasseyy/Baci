@@ -46,6 +46,7 @@ export default function OrderSuccessScreen() {
     orderNumber,
     reference,
     trackingToken,
+    paymentConfirmed,
     paymentMethod,
     deliveryEstimate,
     reconciliation,
@@ -180,16 +181,17 @@ export default function OrderSuccessScreen() {
     receiptPreview.isLoading || receiptPreview.isOpen || !receiptDismissed;
   receiptPreviewActiveRef.current = isReceiptPreviewActive;
 
-  // Purchase-success side effects (order notification, post-purchase
-  // interstitial, permission soft-ask) live in a dedicated hook so this
-  // screen stays under the 300-line limit; all three wait for an
-  // authoritative deferred status.
+  // Purchase-success side effects live in a dedicated hook so this screen
+  // stays under the 300-line limit; all wait for an authoritative status.
+  const isPaymentConfirmed =
+    paymentConfirmed === 'true' || isPaidOrder || bankOfferPaid;
   const {
     handlePermissionDeny,
     handlePermissionGrant,
     isPermissionFlowActive,
     showPermissionModal,
   } = useOrderSuccessSideEffects({
+    isPaymentConfirmed,
     isReconciliation,
     statusAuthoritative:
       deferredStatusAuthoritative && !isParamVerificationUnresolved,

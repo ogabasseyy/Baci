@@ -90,7 +90,23 @@ interface TrackedOrder {
   can_cancel?: boolean | null;
 }
 
-function getCustomerOrderStatusKey(status: string): string {
+const AWAITING_PAYMENT_STATUSES = new Set([
+  'unpaid',
+  'pending',
+  'bnpl_pending',
+  'partially_paid',
+]);
+
+function isPayOnDeliveryMethod(paymentMethod?: string | null): boolean {
+  const normalized = paymentMethod?.trim().toLowerCase();
+  return normalized === 'pay_on_delivery' || normalized === 'pod';
+}
+
+function getCustomerOrderStatusKey(
+  status: string,
+  paymentStatus?: string | null,
+  paymentMethod?: string | null
+): string {
   switch (status) {
     case 'shipped':
     case 'out_for_delivery':
@@ -103,8 +119,28 @@ function getCustomerOrderStatusKey(status: string): string {
       return 'cancelled';
     case 'returned':
       return 'returned';
-    default:
+    default: {
+      const normalizedPayment = paymentStatus?.trim().toLowerCase();
+      if (
+        normalizedPayment === 'refunded' ||
+        normalizedPayment === 'cancelled' ||
+        normalizedPayment === 'canceled'
+      ) {
+        return 'cancelled';
+      }
+      if (!isPayOnDeliveryMethod(paymentMethod)) {
+        if (normalizedPayment === 'failed') {
+          return 'payment_failed';
+        }
+        if (
+          normalizedPayment &&
+          AWAITING_PAYMENT_STATUSES.has(normalizedPayment)
+        ) {
+          return 'awaiting_payment';
+        }
+      }
       return 'placed';
+    }
   }
 }
 
@@ -284,7 +320,11 @@ export async function GET(request: NextRequest) {
         // Outward key, not the raw row: legacy `canceled` rows must read
         // as `cancelled` here (the timeline already normalizes), or
         // tracking consumers treat the order as placed/nonterminal.
-        status: getCustomerOrderStatusKey(order.shipping_status),
+        status: getCustomerOrderStatusKey(
+          order.shipping_status,
+          order.payment_status,
+          order.payment_method
+        ),
         payment_status: order.payment_status,
         created_at: order.created_at,
         updated_at: order.updated_at,
@@ -367,6 +407,7 @@ export async function GET(request: NextRequest) {
 function generateTimeline(order: {
   shipping_status: string;
   payment_status: string;
+  payment_method?: string | null;
   created_at: string;
   updated_at: string;
   paid_at?: string;
@@ -376,19 +417,28 @@ function generateTimeline(order: {
 }): TimelineEvent[] {
   const timeline: TimelineEvent[] = [];
   const rawStatus = order.shipping_status;
-  const status = getCustomerOrderStatusKey(rawStatus);
+  const status = getCustomerOrderStatusKey(
+    rawStatus,
+    order.payment_status,
+    order.payment_method
+  );
+  const normalizedPayment = order.payment_status?.trim().toLowerCase();
+  const isUnpaidPendingOrder =
+    status === 'awaiting_payment' || status === 'payment_failed';
 
-  // Order placed
+  // Order created / placed
   timeline.push({
     status: 'completed',
-    title: 'Order Placed',
-    description: 'Your order has been received',
+    title: isUnpaidPendingOrder ? 'Order Created' : 'Order Placed',
+    description: isUnpaidPendingOrder
+      ? 'Order created — waiting for payment confirmation'
+      : 'Your order has been received',
     timestamp: order.created_at,
     icon: 'order',
   });
 
   // Payment
-  if (order.payment_status === 'paid') {
+  if (normalizedPayment === 'paid') {
     timeline.push({
       status: 'completed',
       title: 'Payment Confirmed',
@@ -396,19 +446,23 @@ function generateTimeline(order: {
       timestamp: order.paid_at || order.created_at,
       icon: 'payment',
     });
-  } else if (order.payment_status === 'pending') {
-    timeline.push({
-      status: 'current',
-      title: 'Awaiting Payment',
-      description: 'We are waiting for payment confirmation',
-      timestamp: order.created_at,
-      icon: 'payment',
-    });
-  } else if (order.payment_status === 'failed') {
+  } else if (normalizedPayment === 'failed') {
     timeline.push({
       status: 'failed',
       title: 'Payment Failed',
       description: 'There was an issue with your payment',
+      timestamp: order.created_at,
+      icon: 'payment',
+    });
+  } else if (
+    normalizedPayment &&
+    AWAITING_PAYMENT_STATUSES.has(normalizedPayment) &&
+    !isPayOnDeliveryMethod(order.payment_method)
+  ) {
+    timeline.push({
+      status: 'current',
+      title: 'Awaiting Payment',
+      description: 'We are waiting for payment confirmation',
       timestamp: order.created_at,
       icon: 'payment',
     });
@@ -491,14 +545,20 @@ function getTrackingUrl(provider: string, trackingNumber: string): string {
 
 function calculateEstimatedDelivery(order: {
   shipping_status: string;
+  payment_status?: string | null;
+  payment_method?: string | null;
   created_at: string;
   shipping_state?: string;
 }): { min: string; max: string } | null {
-  // Normalized: a legacy `canceled` row is still a cancellation, never a
+  // Normalized: a legacy `canceled` row or unpaid/failed order is not a
   // shippable order with a delivery estimate.
   if (
-    ['delivered', 'cancelled'].includes(
-      getCustomerOrderStatusKey(order.shipping_status)
+    ['delivered', 'cancelled', 'awaiting_payment', 'payment_failed'].includes(
+      getCustomerOrderStatusKey(
+        order.shipping_status,
+        order.payment_status,
+        order.payment_method
+      )
     )
   ) {
     return null;

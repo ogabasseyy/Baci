@@ -1,4 +1,6 @@
 export type CustomerOrderStatusKey =
+  | 'awaiting_payment'
+  | 'payment_failed'
   | 'placed'
   | 'confirmed'
   | 'shipped'
@@ -6,9 +8,16 @@ export type CustomerOrderStatusKey =
   | 'cancelled'
   | 'returned';
 
+export interface CustomerOrderPaymentContext {
+  paymentStatus?: string | null;
+  paymentMethod?: string | null;
+}
+
 export type CustomerOrderProgressState = 'completed' | 'current' | 'upcoming';
 
 export type CustomerOrderStatusIconName =
+  | 'time-outline'
+  | 'alert-circle-outline'
   | 'receipt-outline'
   | 'checkmark-circle-outline'
   | 'car-outline'
@@ -57,6 +66,21 @@ const CUSTOMER_ORDER_STATUS_META: Record<
   CustomerOrderStatusKey,
   CustomerOrderStatusMeta
 > = {
+  awaiting_payment: {
+    key: 'awaiting_payment',
+    label: 'Awaiting payment',
+    shortLabel: 'Unpaid',
+    description: 'Complete payment to confirm this order.',
+    icon: 'time-outline',
+  },
+  payment_failed: {
+    key: 'payment_failed',
+    label: 'Payment failed',
+    shortLabel: 'Payment failed',
+    description:
+      'Your payment did not go through. Retry payment or cancel this order.',
+    icon: 'alert-circle-outline',
+  },
   placed: {
     key: 'placed',
     label: 'Order placed',
@@ -106,6 +130,16 @@ const CUSTOMER_ORDER_STATUS_PALETTES: Record<
   CustomerOrderStatusKey,
   CustomerOrderStatusPalette
 > = {
+  awaiting_payment: {
+    accent: '#D97706',
+    surface: 'rgba(217, 119, 6, 0.12)',
+    border: 'rgba(217, 119, 6, 0.24)',
+  },
+  payment_failed: {
+    accent: '#DC2626',
+    surface: 'rgba(220, 38, 38, 0.10)',
+    border: 'rgba(220, 38, 38, 0.18)',
+  },
   placed: {
     accent: '#DC2626',
     surface: 'rgba(220, 38, 38, 0.10)',
@@ -138,16 +172,34 @@ const CUSTOMER_ORDER_STATUS_PALETTES: Record<
   },
 };
 
+const UNPAID_ORDER_PAYMENT_STATUSES = new Set([
+  'unpaid',
+  'pending',
+  'bnpl_pending',
+  'partially_paid',
+]);
+
+function isPayOnDeliveryMethod(method: string | null | undefined): boolean {
+  const normalized = method?.trim().toLowerCase();
+  return normalized === 'pay_on_delivery' || normalized === 'pod';
+}
+
 export function getCustomerOrderStatusKey(
-  status: string | null | undefined
+  status: string | null | undefined,
+  paymentContext?: CustomerOrderPaymentContext
 ): CustomerOrderStatusKey {
   switch (status) {
+    case 'awaiting_payment':
+      return 'awaiting_payment';
+    case 'payment_failed':
+      return 'payment_failed';
     case 'shipped':
     case 'out_for_delivery':
       return 'shipped';
     case 'delivered':
       return 'delivered';
     case 'cancelled':
+    case 'canceled':
     case 'refunded':
       return 'cancelled';
     case 'returned':
@@ -155,8 +207,27 @@ export function getCustomerOrderStatusKey(
     case 'processing':
     case 'confirmed':
       return 'confirmed';
-    default:
+    default: {
+      const paymentStatus = paymentContext?.paymentStatus?.trim().toLowerCase();
+      if (
+        paymentStatus === 'cancelled' ||
+        paymentStatus === 'canceled' ||
+        paymentStatus === 'refunded'
+      ) {
+        return 'cancelled';
+      }
+      if (paymentStatus === 'failed') {
+        return 'payment_failed';
+      }
+      if (
+        paymentStatus &&
+        UNPAID_ORDER_PAYMENT_STATUSES.has(paymentStatus) &&
+        !isPayOnDeliveryMethod(paymentContext?.paymentMethod)
+      ) {
+        return 'awaiting_payment';
+      }
       return 'placed';
+    }
   }
 }
 
@@ -188,22 +259,30 @@ function withMerchantName(
 
 export function getCustomerOrderStatusMeta(
   status: string | null | undefined,
-  merchantName?: string | null
+  merchantName?: string | null,
+  paymentContext?: CustomerOrderPaymentContext
 ): CustomerOrderStatusMeta {
-  const meta = CUSTOMER_ORDER_STATUS_META[getCustomerOrderStatusKey(status)];
+  const meta =
+    CUSTOMER_ORDER_STATUS_META[
+      getCustomerOrderStatusKey(status, paymentContext)
+    ];
   return withMerchantName(meta, merchantName);
 }
 
 export function getCustomerOrderStatusPalette(
-  status: string | null | undefined
+  status: string | null | undefined,
+  paymentContext?: CustomerOrderPaymentContext
 ): CustomerOrderStatusPalette {
-  return CUSTOMER_ORDER_STATUS_PALETTES[getCustomerOrderStatusKey(status)];
+  return CUSTOMER_ORDER_STATUS_PALETTES[
+    getCustomerOrderStatusKey(status, paymentContext)
+  ];
 }
 
 export function getCustomerOrderProgressIndex(
-  status: string | null | undefined
+  status: string | null | undefined,
+  paymentContext?: CustomerOrderPaymentContext
 ): number {
-  const key = getCustomerOrderStatusKey(status);
+  const key = getCustomerOrderStatusKey(status, paymentContext);
 
   switch (key) {
     case 'placed':
@@ -221,9 +300,10 @@ export function getCustomerOrderProgressIndex(
 
 export function getCustomerOrderProgressState(
   status: string | null | undefined,
-  stepKey: (typeof CUSTOMER_ORDER_PROGRESS_STEPS)[number]['key']
+  stepKey: (typeof CUSTOMER_ORDER_PROGRESS_STEPS)[number]['key'],
+  paymentContext?: CustomerOrderPaymentContext
 ): CustomerOrderProgressState {
-  const currentIndex = getCustomerOrderProgressIndex(status);
+  const currentIndex = getCustomerOrderProgressIndex(status, paymentContext);
   const stepIndex = CUSTOMER_ORDER_PROGRESS_STEPS.findIndex(
     (step) => step.key === stepKey
   );

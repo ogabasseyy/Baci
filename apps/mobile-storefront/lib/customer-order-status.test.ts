@@ -87,4 +87,50 @@ describe('customer order status helpers', () => {
       'upcoming',
     ]);
   });
+
+  it('shows Awaiting payment instead of Order placed for unpaid or pending non-POD orders', () => {
+    expect(
+      getCustomerOrderStatusKey('pending', {
+        paymentStatus: 'unpaid',
+        paymentMethod: 'credit_direct',
+      })
+    ).toBe('awaiting_payment');
+    expect(
+      getCustomerOrderStatusMeta('pending', 'Ogabassey', {
+        paymentStatus: 'unpaid',
+        paymentMethod: 'paystack',
+      })
+    ).toMatchObject({
+      key: 'awaiting_payment',
+      label: 'Awaiting payment',
+      shortLabel: 'Unpaid',
+    });
+    expect(
+      getCustomerOrderProgressIndex('pending', {
+        paymentStatus: 'unpaid',
+        paymentMethod: 'bank_transfer',
+      })
+    ).toBe(-1);
+
+    expect(
+      getCustomerOrderStatusKey('pending', {
+        paymentStatus: 'failed',
+        paymentMethod: 'paystack',
+      })
+    ).toBe('payment_failed');
+
+    // Paid orders and Pay on Delivery orders still show Order placed.
+    expect(
+      getCustomerOrderStatusKey('pending', {
+        paymentStatus: 'paid',
+        paymentMethod: 'paystack',
+      })
+    ).toBe('placed');
+    expect(
+      getCustomerOrderStatusKey('pending', {
+        paymentStatus: 'pending',
+        paymentMethod: 'pay_on_delivery',
+      })
+    ).toBe('placed');
+  });
 });

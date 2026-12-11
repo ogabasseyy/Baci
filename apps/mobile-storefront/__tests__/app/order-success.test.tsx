@@ -65,6 +65,27 @@ describe('OrderSuccessScreen', () => {
     });
   });
 
+  it.each([
+    'bank_transfer',
+    'credit_direct',
+    'credpal',
+    'klump',
+    'juicyway',
+  ])('does not schedule Order Received notification for unconfirmed %s arrivals before payment settles', async (paymentMethod) => {
+    mockSearchParamsHolder.current = {
+      orderId: 'order-unpaid-1',
+      orderNumber: 'BAC-UNPAID-1',
+      paymentMethod,
+      trackingToken: 'tracking-token',
+    };
+
+    render(<OrderSuccessScreen />);
+
+    await waitFor(() => {
+      expect(mockScheduleLocalNotification).not.toHaveBeenCalled();
+    });
+  });
+
   it('falls back to orderId when orderNumber is blank', async () => {
     mockSearchParamsHolder.current = {
       orderId: 'order-1',

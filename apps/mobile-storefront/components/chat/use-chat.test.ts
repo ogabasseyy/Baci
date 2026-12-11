@@ -47,7 +47,7 @@ describe('useChat state and suggestions', () => {
     });
 
     expect(result.current.messages[0].text).toBe(
-      'Ho ho ho! How can Santa AI help you today?'
+      'Ho ho ho! How can Santa help you today?'
     );
   });
 

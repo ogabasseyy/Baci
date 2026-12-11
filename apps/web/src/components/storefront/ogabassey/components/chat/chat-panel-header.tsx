@@ -66,18 +66,12 @@ export function ChatPanelHeader({
             id={`${panelId}-title`}
             className="text-base font-semibold flex items-center gap-1"
           >
-            {isSanta ? (
-              <>
-                Santa AI <span className="text-xs ml-1">{'\u{1F384}'}</span>
-              </>
-            ) : (
-              titleText
-            )}
+            {isSanta ? 'Santa' : titleText}
           </h3>
           <p
             className={`text-xs ${isSanta ? 'text-store-primary-text/90' : 'text-store-background-text/70'}`}
           >
-            Shopping assistant
+            {isSanta ? 'Powered by Ekaette' : 'Shopping assistant'}
           </p>
         </div>
       </div>

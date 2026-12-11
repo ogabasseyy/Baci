@@ -285,6 +285,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
         key={santaMode ? 'wish' : 'assistant'}
         hidden={shouldHide && !showSavingsEnquiry}
         visible={isChatOpen}
+        festive={showSantaAvatar}
         santaMode={santaMode}
         onClose={closeChat}
       />

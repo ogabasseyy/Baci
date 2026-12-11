@@ -202,7 +202,7 @@ describe('useOgabasseyChat - welcome message on open', () => {
       expect(result.current.messages.length).toBeGreaterThan(0);
     });
 
-    expect(result.current.messages[0].text).toBe('Ho ho ho! How can Santa AI help you today?');
+    expect(result.current.messages[0].text).toBe('Ho ho ho! How can Santa help you today?');
   });
 
   it('clears the proactive message when chat is opened', async () => {

@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 
+vi.mock('./holiday-chat-link', () => ({ HolidayChatLink: () => null }));
 vi.mock('next/navigation', () => ({
   usePathname: () => '/ogabassey',
   useRouter: () => ({ push: vi.fn() }),
@@ -38,4 +39,11 @@ it('does not claim a provider or online status without a live health check', () 
   expect(screen.queryByText('Online')).toBeNull();
   expect(screen.queryByText(/Powered by Google Gemini/)).toBeNull();
   expect(screen.getByText('Shopping assistant')).toBeDefined();
+});
+
+it('credits Ekaette and names Santa during December shopping before wishes open', () => {
+  render(<ChatWidget holidayCampaignHref="/santa" holidayPhase="coming" />);
+  expect(screen.getByRole('heading', { name: 'Santa' })).toHaveTextContent('Santa');
+  expect(screen.getByText('Powered by Ekaette')).toBeInTheDocument();
+  expect(screen.queryByPlaceholderText(/wish/i)).toBeNull();
 });

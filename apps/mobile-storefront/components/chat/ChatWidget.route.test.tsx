@@ -195,10 +195,7 @@ describe('Ogabassey holiday chat', () => {
 
   afterEach(() => jest.useRealTimers());
 
-  it.each([
-    false,
-    true,
-  ])('announces the December 25 wish opening while opening enquiries (gesture: %s)', (gesture) => {
+  it.each([false, true])('opens festive enquiries (gesture: %s)', (gesture) => {
     mockGestureEnabled = gesture;
     jest.setSystemTime(new Date('2026-11-30T22:59:59Z'));
     const early = render(<ChatWidget />);
@@ -214,6 +211,7 @@ describe('Ogabassey holiday chat', () => {
     const launcher = screen.getByRole('button', {
       name: /open chat assistant/i,
     });
+    expect(chatProps()).toMatchObject({ santaMode: false, festive: true });
     expect(launcher.props.accessibilityHint).toBe(
       'Ask a question. Santa starts taking wishes on December 25.'
     );

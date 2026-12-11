@@ -145,7 +145,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
           <ChatPanelHeader
             assistantName={chatBrand.assistantName}
             closeButtonRef={closeButtonRef}
-            isSanta={isSanta}
+            isSanta={showSantaLauncher}
             merchantName={chatBrand.merchantName}
             onClose={closeChat}
             panelId={panelId}
@@ -172,6 +172,7 @@ export const ChatWidget: FC<ChatWidgetProps> = ({
                     key={idx}
                     message={msg}
                     index={idx}
+                    festive={showSantaLauncher}
                     isSanta={isSanta}
                     onAddToCart={handleAddSantaWishToCart}
                   />

@@ -379,7 +379,7 @@ describe('ChatWidget - chat window when open', () => {
     expect(bouncingDots.length).toBeGreaterThan(0);
   });
 
-  it('renders "Santa AI" header in santa theme mode', () => {
+  it('renders "Santa" header in santa theme mode', () => {
     vi.mocked(useV2Theme).mockReturnValue({
       theme: 'santa',
       setTheme: vi.fn(),
@@ -402,7 +402,7 @@ describe('ChatWidget - chat window when open', () => {
     });
 
     render(<ChatWidget />);
-    expect(screen.getByText(/Santa AI/)).toBeDefined();
+    expect(screen.getByText(/Santa/)).toBeDefined();
     const avatar = screen.getByRole('img', { name: 'Santa' });
     expect(avatar).toHaveAttribute('width', '36');
     expect(avatar).toHaveAttribute('height', '36');

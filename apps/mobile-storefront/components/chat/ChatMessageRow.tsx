@@ -16,6 +16,7 @@ interface ChatMessageTheme {
 
 interface ChatMessageRowProps {
   item: ChatMessage;
+  festive?: boolean;
   santaMode: boolean;
   colors: ChatMessageTheme;
 }
@@ -90,6 +91,7 @@ function assistantMessageText(
 export function ChatMessageRow({
   item,
   santaMode,
+  festive = santaMode,
   colors,
 }: ChatMessageRowProps) {
   const isUser = item.role === 'user';
@@ -108,10 +110,10 @@ export function ChatMessageRow({
           importantForAccessibility="no-hide-descendants"
           style={[
             styles.avatar,
-            { backgroundColor: santaMode ? 'transparent' : colors.muted },
+            { backgroundColor: festive ? 'transparent' : colors.muted },
           ]}
         >
-          {santaMode ? (
+          {festive ? (
             <SantaAvatar
               size={styles.avatar.width}
               testID="santa-head-avatar"

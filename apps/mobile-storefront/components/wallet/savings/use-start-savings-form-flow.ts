@@ -1,4 +1,7 @@
-import type { SavingsFundingOption } from './start-savings.helpers';
+import {
+  normalizeAmountInput,
+  type SavingsFundingOption,
+} from './start-savings.helpers';
 import type {
   SavingsProductChoice,
   SavingsSourceMode,
@@ -28,7 +31,9 @@ export const AUTO_DEBIT_UNAVAILABLE_MESSAGE =
 export function useStartSavingsFormFlow({
   acceptsNonWithdrawableTerms,
   interestChoice,
+  contributionAmount = '',
   contributionValue,
+  initialContributionAmount = '',
   initialContributionEnabled,
   initialContributionValue,
   primaryWallet = false,
@@ -41,6 +46,7 @@ export function useStartSavingsFormFlow({
   setFormError,
   setInitialContributionAmount,
   setInitialContributionEnabled,
+  setIsLumpSumMode,
   setPaymentMethodsError,
   setShowPreviewModal,
   setShowSuccessModal,
@@ -53,7 +59,9 @@ export function useStartSavingsFormFlow({
   acceptsNonWithdrawableTerms: boolean;
   /** PiggyVest plans only: the interest answer; null until chosen. */
   interestChoice?: boolean | null;
+  contributionAmount?: string;
   contributionValue: number;
+  initialContributionAmount?: string;
   initialContributionEnabled: boolean;
   initialContributionValue: number;
   /** The customer's spendable wallet is their PiggyVest main wallet. */
@@ -68,6 +76,7 @@ export function useStartSavingsFormFlow({
   setFormError: (error: string | null) => void;
   setInitialContributionAmount: (value: string) => void;
   setInitialContributionEnabled: (value: boolean) => void;
+  setIsLumpSumMode?: (value: boolean) => void;
   setPaymentMethodsError: (error: string | null) => void;
   setShowPreviewModal: (value: boolean) => void;
   setShowSuccessModal: (value: boolean) => void;
@@ -205,6 +214,29 @@ export function useStartSavingsFormFlow({
     setFormError(null);
     setPaymentMethodsError(null);
     if (nextMode === 'auto_debit') {
+      setIsLumpSumMode?.(false);
+      setInitialContributionEnabled(false);
+      setInitialContributionAmount('');
+    }
+  };
+
+  const setLumpSumAmount = (value: string) => {
+    const normalized = normalizeAmountInput(value);
+    setFormError(null);
+    setInitialContributionAmount(normalized);
+    setInitialContributionEnabled(true);
+  };
+
+  const setSavingsMode = (nextLumpSum: boolean) => {
+    setFormError(null);
+    setIsLumpSumMode?.(nextLumpSum);
+    if (nextLumpSum) {
+      setSourceMode('manual');
+      setInitialContributionEnabled(true);
+      setInitialContributionAmount(
+        initialContributionAmount || contributionAmount
+      );
+    } else {
       setInitialContributionEnabled(false);
       setInitialContributionAmount('');
     }
@@ -215,5 +247,7 @@ export function useStartSavingsFormFlow({
     handleContinue,
     handleFundingContinue,
     handleSourceModeChange,
+    setLumpSumAmount,
+    setSavingsMode,
   };
 }

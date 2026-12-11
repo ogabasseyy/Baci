@@ -14,7 +14,10 @@ import {
 import { createSesTenant, type SesFetchImplementation } from './client';
 import { renderEmailMergeFields } from './merge-fields';
 import type { EmailCampaignSegment } from './segment-recipients';
-import { associateSesTenantSendingResources } from './tenant-resources';
+import {
+  associateSesTenantSendingResources,
+  isDomainVerifiedInSes,
+} from './tenant-resources';
 import { createUnsubscribeToken } from './unsubscribe-token';
 
 export interface EmailTenantRow {
@@ -68,7 +71,6 @@ export interface DispatchCampaignResult {
 
 export const EMAIL_TENANT_SELECT =
   'id, merchant_id, aws_tenant_name, aws_configuration_set, sending_domain, from_email, from_name, reply_to_email, verification_status, reputation_status, reputation_pause_reason, plan_contact_limit, monthly_send_limit, daily_warmup_limit' as const;
-
 export const EMAIL_CAMPAIGN_SELECT =
   'id, merchant_id, tenant_id, name, template_key, subject, preview_text, html_body, text_body, segment, status, total_recipients, sent_count, delivered_count, bounce_count, complaint_count, unsubscribe_count, created_at' as const;
 
@@ -83,13 +85,9 @@ export async function ensureMerchantEmailTenant(
     .select(EMAIL_TENANT_SELECT)
     .eq('merchant_id', merchantId)
     .maybeSingle<EmailTenantRow>();
-
-  if (lookupError) {
+  if (lookupError)
     throw new Error(`Failed to load email tenant: ${lookupError.message}`);
-  }
-  if (existing) {
-    return existing;
-  }
+  if (existing) return existing;
 
   const [{ data: merchant }, { data: customDomain }] = await Promise.all([
     supabase
@@ -108,7 +106,12 @@ export async function ensureMerchantEmailTenant(
   const hasVerifiedCustomDomain =
     customDomain?.status === 'verified' &&
     customDomain.enabled === true &&
-    typeof customDomain.domain === 'string';
+    typeof customDomain.domain === 'string' &&
+    (await isDomainVerifiedInSes({
+      config: sesConfig,
+      domain: customDomain.domain,
+      fetchImpl,
+    }));
   const sendingDomain = hasVerifiedCustomDomain
     ? (customDomain.domain as string)
     : fallbackDomain;
@@ -192,7 +195,9 @@ export async function loadCampaignOrThrow(
 export async function resolveAuthorizedFromAddress(
   supabase: SupabaseClient,
   merchantId: string,
-  tenant: Pick<EmailTenantRow, 'from_email' | 'sending_domain'>
+  tenant: Pick<EmailTenantRow, 'from_email' | 'sending_domain'>,
+  sesConfig?: AwsSesConfig,
+  fetchImpl?: SesFetchImplementation
 ): Promise<string> {
   const fallbackAddress = `newsletter@${getZeptoMailFromDomain()}`;
   const localPart = tenant.from_email?.split('@')[0]?.trim() || 'newsletter';
@@ -234,6 +239,17 @@ export async function resolveAuthorizedFromAddress(
     .limit(1);
 
   if (ownershipError || !Array.isArray(ownedRows) || ownedRows.length === 0) {
+    return fallbackAddress;
+  }
+
+  if (
+    sesConfig?.configured &&
+    !(await isDomainVerifiedInSes({
+      config: sesConfig,
+      domain: domainRow.domain,
+      fetchImpl,
+    }))
+  ) {
     return fallbackAddress;
   }
 

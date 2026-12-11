@@ -84,7 +84,9 @@ export async function dispatchEmailCampaign({
   const fromAddress = await resolveAuthorizedFromAddress(
     supabase,
     merchantId,
-    tenant
+    tenant,
+    config,
+    fetchImpl
   );
   await ensureSenderDomainAssociated({
     config,

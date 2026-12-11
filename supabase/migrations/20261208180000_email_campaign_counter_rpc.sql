@@ -64,7 +64,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.increment_email_campaign_counter(uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.increment_email_campaign_counter(uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.increment_email_campaign_counter(uuid, text) TO service_role;
 
 -- Atomically transition a delivery row, increment its campaign counter, and
@@ -216,7 +216,7 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.record_email_campaign_delivery_event(text, uuid, uuid, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.record_email_campaign_delivery_event(text, uuid, uuid, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.record_email_campaign_delivery_event(text, uuid, uuid, text) TO service_role;
 
 -- Atomically lock the merchant's email_tenants row, enforce daily/monthly
@@ -338,5 +338,5 @@ BEGIN
 END;
 $$;
 
-REVOKE ALL ON FUNCTION public.claim_email_campaign_delivery_with_quota(uuid, uuid, text, text) FROM PUBLIC;
+REVOKE ALL ON FUNCTION public.claim_email_campaign_delivery_with_quota(uuid, uuid, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public.claim_email_campaign_delivery_with_quota(uuid, uuid, text, text) TO service_role;

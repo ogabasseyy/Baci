@@ -149,4 +149,52 @@ describe('import-email-contacts CLI', () => {
       })
     ).rejects.toThrow('Failed to query existing email_suppressions: db offline');
   });
+
+  it('preserves existing permanent suppressions instead of downgrading to unsubscribed', async () => {
+    const csvPath = await writeTempCsv(
+      'contacts.csv',
+      ['Contact Email,Contact Status', 'bounced@example.com,Unsubscribed'].join(
+        '\n'
+      )
+    );
+    const updatedRows: unknown[] = [];
+
+    const supabase = {
+      from: (table: string) => {
+        if (table === 'email_suppressions') {
+          return {
+            select: () => ({
+              eq: () => ({
+                in: async () => ({
+                  data: [
+                    {
+                      id: 'sup-1',
+                      email: 'bounced@example.com',
+                      reason: 'hard_bounce',
+                    },
+                  ],
+                  error: null,
+                }),
+              }),
+            }),
+            update: (values: unknown) => ({
+              eq: async () => {
+                updatedRows.push(values);
+                return { error: null };
+              },
+            }),
+          };
+        }
+        throw new Error(`Unexpected table: ${table}`);
+      },
+    } as unknown as SupabaseClient;
+
+    const result = await runImportEmailContacts({
+      argv: ['--file', csvPath, '--apply'],
+      supabase,
+    });
+
+    expect(result.applied?.suppressionsUpdated).toBe(0);
+    expect(updatedRows).toHaveLength(0);
+  });
 });

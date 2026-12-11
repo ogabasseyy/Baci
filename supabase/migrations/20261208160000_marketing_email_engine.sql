@@ -390,78 +390,8 @@ CREATE POLICY "Merchants can view own campaign deliveries"
 
 DROP POLICY IF EXISTS "Merchants can insert own campaign deliveries"
   ON public.email_campaign_deliveries;
-CREATE POLICY "Merchants can insert own campaign deliveries"
-  ON public.email_campaign_deliveries
-  FOR INSERT
-  TO authenticated
-  WITH CHECK (
-    (
-      merchant_id IN (
-        SELECT id FROM public.merchants WHERE user_id = auth.uid()
-      )
-      OR EXISTS (
-        SELECT 1 FROM public.staff_members sm
-        WHERE sm.merchant_id = email_campaign_deliveries.merchant_id
-          AND sm.user_id = auth.uid()
-          AND sm.status = 'active'
-          AND (
-            sm.role::text IN ('admin', 'manager', 'marketing')
-            OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
-          )
-      )
-    )
-    AND EXISTS (
-      SELECT 1
-      FROM public.email_campaigns ec
-      WHERE ec.id = campaign_id
-        AND ec.merchant_id = email_campaign_deliveries.merchant_id
-    )
-  );
-
 DROP POLICY IF EXISTS "Merchants can update own campaign deliveries"
   ON public.email_campaign_deliveries;
-CREATE POLICY "Merchants can update own campaign deliveries"
-  ON public.email_campaign_deliveries
-  FOR UPDATE
-  TO authenticated
-  USING (
-    merchant_id IN (
-      SELECT id FROM public.merchants WHERE user_id = auth.uid()
-    )
-    OR EXISTS (
-      SELECT 1 FROM public.staff_members sm
-      WHERE sm.merchant_id = email_campaign_deliveries.merchant_id
-        AND sm.user_id = auth.uid()
-        AND sm.status = 'active'
-        AND (
-          sm.role::text IN ('admin', 'manager', 'marketing')
-          OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
-        )
-    )
-  )
-  WITH CHECK (
-    (
-      merchant_id IN (
-        SELECT id FROM public.merchants WHERE user_id = auth.uid()
-      )
-      OR EXISTS (
-        SELECT 1 FROM public.staff_members sm
-        WHERE sm.merchant_id = email_campaign_deliveries.merchant_id
-          AND sm.user_id = auth.uid()
-          AND sm.status = 'active'
-          AND (
-            sm.role::text IN ('admin', 'manager', 'marketing')
-            OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
-          )
-      )
-    )
-    AND EXISTS (
-      SELECT 1
-      FROM public.email_campaigns ec
-      WHERE ec.id = campaign_id
-        AND ec.merchant_id = email_campaign_deliveries.merchant_id
-    )
-  );
 
 DROP POLICY IF EXISTS "Service role full access to campaign deliveries"
   ON public.email_campaign_deliveries;

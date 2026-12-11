@@ -42,6 +42,12 @@ describe('campaign-tenant helpers', () => {
     const fetchImpl = vi.fn(
       async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
+        if (url.includes('/v2/email/email-identities/')) {
+          return new Response(
+            JSON.stringify({ VerifiedForSendingStatus: true }),
+            { status: 200 }
+          );
+        }
         const body = JSON.parse(String(init?.body ?? '{}')) as Record<
           string,
           unknown
@@ -134,6 +140,105 @@ describe('campaign-tenant helpers', () => {
       'associate:arn:aws:ses:eu-west-1:123456789012:identity/usebaci.com',
       'associate:arn:aws:ses:eu-west-1:123456789012:configuration-set/baci-marketing-events',
       'insert:baci-ogabassey-6b5cb8',
+    ]);
+  });
+
+  it('falls back to platform domain when custom domain is not verified in AWS SES', async () => {
+    const associatedResources: string[] = [];
+    const fetchImpl = vi.fn(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/v2/email/email-identities/')) {
+          return new Response(JSON.stringify({ message: 'Not found' }), {
+            status: 404,
+            headers: { 'x-amzn-errortype': 'NotFoundException' },
+          });
+        }
+        if (url.endsWith('/v2/email/tenants/resources')) {
+          const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+            string,
+            unknown
+          >;
+          associatedResources.push(String(body.ResourceArn));
+        }
+        return new Response('{}', { status: 200 });
+      }
+    );
+
+    let insertedTenant: Record<string, unknown> | null = null;
+    const supabase = {
+      from: (table: string) => {
+        if (table === 'email_tenants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: null, error: null }),
+              }),
+            }),
+            insert: (values: Record<string, unknown>) => {
+              insertedTenant = values;
+              return {
+                select: () => ({
+                  single: async () => ({
+                    data: { id: 'tenant-2', ...values },
+                    error: null,
+                  }),
+                }),
+              };
+            },
+          };
+        }
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: { business_name: 'Shop', slug: 'shop' },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          select: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: {
+                  domain: 'unverified-in-ses.com',
+                  status: 'verified',
+                  enabled: true,
+                },
+                error: null,
+              }),
+            }),
+          }),
+        };
+      },
+    } as unknown as SupabaseClient;
+
+    await ensureMerchantEmailTenant(
+      supabase,
+      '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+      {
+        region: 'eu-west-1',
+        accountId: '123456789012',
+        accessKeyId: 'AKIAEXAMPLE123456789',
+        secretAccessKey: 'secret-example-key-1234567890',
+        configurationSet: 'baci-marketing-events',
+        configured: true,
+      },
+      fetchImpl
+    );
+
+    expect(insertedTenant).toMatchObject({
+      sending_domain: 'usebaci.com',
+      from_email: 'newsletter@usebaci.com',
+      verification_status: 'pending',
+    });
+    expect(associatedResources).toEqual([
+      'arn:aws:ses:eu-west-1:123456789012:identity/usebaci.com',
+      'arn:aws:ses:eu-west-1:123456789012:configuration-set/baci-marketing-events',
     ]);
   });
 });

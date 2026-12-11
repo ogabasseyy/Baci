@@ -3,6 +3,7 @@ import 'server-only';
 import type { AwsSesConfig } from '@/lib/aws-ses/config';
 import {
   AwsSesError,
+  getSesDomainIdentityStatus,
   type SesFetchImplementation,
   sanitizeTagValue,
   sesRequest,
@@ -177,4 +178,28 @@ export async function ensureSenderDomainAssociated({
     sendingDomain: fromDomain,
     fetchImpl,
   });
+}
+
+export async function isDomainVerifiedInSes({
+  config,
+  domain,
+  fetchImpl,
+}: {
+  config: AwsSesConfig;
+  domain: string;
+  fetchImpl?: SesFetchImplementation;
+}): Promise<boolean> {
+  if (!config.configured) {
+    return false;
+  }
+  try {
+    const status = await getSesDomainIdentityStatus({
+      config,
+      domain,
+      fetchImpl,
+    });
+    return status.verified === true;
+  } catch {
+    return false;
+  }
 }

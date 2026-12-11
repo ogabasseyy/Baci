@@ -80,6 +80,12 @@ export function parseImportEmailContactsArgs(
   return { files, merchantId, apply };
 }
 
+const PERMANENT_SUPPRESSION_REASONS = new Set([
+  'hard_bounce',
+  'spam_complaint',
+  'manual',
+]);
+
 async function applySuppressions(
   supabase: SupabaseClient,
   merchantId: string,
@@ -95,7 +101,7 @@ async function applySuppressions(
 
     const { data: existingRows, error: lookupError } = await supabase
       .from('email_suppressions')
-      .select('id, email')
+      .select('id, email, reason')
       .eq('merchant_id', merchantId)
       .in('email', emails);
 
@@ -105,15 +111,24 @@ async function applySuppressions(
       );
     }
 
-    const existingByEmail = new Map<string, string>();
+    const existingByEmail = new Map<string, { id: string; reason: string }>();
     for (const row of existingRows ?? []) {
-      existingByEmail.set(String(row.email).toLowerCase(), String(row.id));
+      existingByEmail.set(String(row.email).toLowerCase(), {
+        id: String(row.id),
+        reason: String(row.reason ?? ''),
+      });
     }
 
     const toInsert: Array<Record<string, unknown>> = [];
     for (const item of chunk) {
-      const existingId = existingByEmail.get(item.email);
-      if (existingId) {
+      const existing = existingByEmail.get(item.email);
+      if (existing) {
+        if (
+          PERMANENT_SUPPRESSION_REASONS.has(existing.reason) &&
+          !PERMANENT_SUPPRESSION_REASONS.has(item.reason)
+        ) {
+          continue;
+        }
         const { error: updateError } = await supabase
           .from('email_suppressions')
           .update({
@@ -121,7 +136,7 @@ async function applySuppressions(
             source: 'zoho_import',
             updated_at: now,
           })
-          .eq('id', existingId);
+          .eq('id', existing.id);
         if (updateError) {
           throw new Error(
             `Failed to update email suppression: ${updateError.message}`

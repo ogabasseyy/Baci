@@ -27,7 +27,6 @@ function formatCountdown(seconds: number) {
 interface QuizResultsPanelProps {
   /** Ad shown under the standings while players wait for the quiz to end. */
   adSlot?: ReactNode;
-  currentPlayerDisplayName?: string | null;
   eventId?: string | null;
   eventEndsAt?: string | null;
   expectedUserId?: string | null;
@@ -48,7 +47,6 @@ interface QuizResultsPanelProps {
 
 export function QuizResultsPanel({
   adSlot = null,
-  currentPlayerDisplayName = null,
   eventId = null,
   eventEndsAt = null,
   expectedUserId = null,
@@ -161,8 +159,7 @@ export function QuizResultsPanel({
             {(lifecycle === 'final' || lifecycle === 'pending_results') &&
             shouldLoadLeaderboard ? (
               <QuizResultsStandings
-                awaitingSelfEntry={awaitingSelfEntry && !currentPlayer}
-                currentPlayerDisplayName={currentPlayerDisplayName}
+                awaitingSelfEntry={board.isSelfSyncing && !currentPlayer}
                 leaderboard={leaderboard}
                 leaderboardError={leaderboardError}
                 liveBoardHidden={liveBoardHidden}

@@ -1,6 +1,10 @@
 import posthog from 'posthog-js';
 import { markPostHogBrowserInitialized } from '@/lib/posthog/browser-state';
-import { connectClientEventSink } from '@/lib/posthog/capture-client-event';
+import {
+  clearPendingClientEvents,
+  connectClientEventSink,
+  hasPendingClientEvents,
+} from '@/lib/posthog/capture-client-event';
 import { connectCheckoutRecorder } from '@/lib/posthog/checkout-recording-boundary';
 import {
   getActiveCheckoutSessionRecording,
@@ -117,6 +121,7 @@ export function initializePostHogBrowser(
     pendingPostHogPageviews.length = 0;
     pendingClientExceptionQueue.clear();
     clearPendingPostHogWebVitals();
+    clearPendingClientEvents();
 
     if (isPostHogDevelopmentMode(env)) {
       logger.warn(MISSING_TOKEN_WARNING);
@@ -275,8 +280,11 @@ function markPostHogReadyAndFlush() {
   flushPendingPostHogPageviews();
   // Product events (wallet funding funnel etc.) captured before init queue in
   // the capture helper — connect the live sink and drain them.
-  connectClientEventSink((event, properties) => {
-    posthog.capture(event, properties);
+  connectClientEventSink((event, properties, options) => {
+    const result = options?.sendInstantly
+      ? posthog.capture(event, properties, { send_instantly: true })
+      : posthog.capture(event, properties);
+    return result !== undefined;
   });
 }
 
@@ -294,7 +302,7 @@ function schedulePostHogLoadedStateCheck() {
     postHogLoadedStateCheckTimer !== undefined ||
     isPostHogReadyForCapture ||
     !hasInitializedPostHogBrowser ||
-    pendingPostHogPageviews.length === 0 ||
+    (pendingPostHogPageviews.length === 0 && !hasPendingClientEvents()) ||
     postHogLoadedStateCheckAttempts >= POSTHOG_LOADED_STATE_CHECK_ATTEMPTS
   ) {
     return;
@@ -304,7 +312,10 @@ function schedulePostHogLoadedStateCheck() {
     postHogLoadedStateCheckTimer = undefined;
     flushPendingPostHogPageviewsIfClientLoaded();
 
-    if (isPostHogReadyForCapture || pendingPostHogPageviews.length === 0) {
+    if (
+      isPostHogReadyForCapture ||
+      (pendingPostHogPageviews.length === 0 && !hasPendingClientEvents())
+    ) {
       return;
     }
 

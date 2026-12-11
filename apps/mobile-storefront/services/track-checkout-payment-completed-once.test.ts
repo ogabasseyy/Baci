@@ -338,4 +338,29 @@ describe('trackCheckoutPaymentCompletedOnce', () => {
     );
     expect(completedMock).toHaveBeenCalledTimes(1);
   });
+
+  it('releases the completion claim when PostHog funnel capture returns false so a later poll can retry', async () => {
+    completedMock.mockReturnValueOnce(false).mockReturnValueOnce(true);
+
+    await expect(
+      trackCheckoutPaymentCompletedOnce({
+        orderId: 'order-posthog-down',
+        orderNumber: 'BAC-PH',
+        paymentMethod: 'credit_direct',
+        value: 150000,
+      })
+    ).resolves.toBe('released');
+
+    await expect(
+      trackCheckoutPaymentCompletedOnce({
+        orderId: 'order-posthog-down',
+        orderNumber: 'BAC-PH',
+        paymentMethod: 'credit_direct',
+        value: 150000,
+      })
+    ).resolves.toBe('emitted');
+
+    expect(completedMock).toHaveBeenCalledTimes(2);
+    expect(purchaseMock).toHaveBeenCalledTimes(1);
+  });
 });

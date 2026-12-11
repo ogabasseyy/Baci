@@ -1,3 +1,4 @@
+import { hasBankCardOfferReferencePrefix } from '@baci/shared/constants';
 import { getCustomerOrderStatusKey } from '@baci/shared/lib/customer-order-status';
 import { useEffect } from 'react';
 import { checkReferenceSettled } from '@/components/payment-gateway/verify-order-payment-reference-settlement';
@@ -26,7 +27,9 @@ const SETTLEMENT_POLL_METHODS = new Set([
   // Klump returns carry no settlement proof, so every Klump checkout
   // defers completion to the tracked order.
   'klump',
+  'credit_direct',
   'oxygen',
+  'uba_redvault',
 ]);
 
 const SETTLEMENT_LOOKUP_TIMEOUT_MS = 15_000;
@@ -187,19 +190,9 @@ export function useSettlementCompletion({
             reportedPayment = true;
             onPaymentConfirmed?.({ orderId, trackingToken });
           }
-          // Oxygen uses this lookup for the notification only.
-          if (paymentMethod === 'oxygen') return;
-
-          // The paid row alone is not completion proof: the finalizer
-          // flips payment_status before serialized-inventory confirmation
-          // converges, and consuming the durable claim now would block a
-          // later verified path from correcting it. Require the
-          // proof-bound reference verification (a paid verdict implies
-          // inventory_confirmed) before emitting; without a reference
-          // there is nothing proof-bound to check, so keep polling.
-          // A nonterminal verification is not a negative — the webhook or
-          // finalizer may simply not have converged yet.
-          const verifiedPaid = reference
+          // Analytics also needs inventory proof. Bank card offers require
+          // issuer-verified reference proof even when tracked inventory is confirmed.
+          const referenceVerifiedPaid = reference
             ? (
                 await checkReferenceSettled(
                   orderId,
@@ -208,7 +201,10 @@ export function useSettlementCompletion({
                 ).catch(() => null)
               )?.paid === true
             : false;
-          if (verifiedPaid) {
+          const trackedInventoryVerified =
+            order.inventory_confirmed === true &&
+            !(reference && hasBankCardOfferReferencePrefix(reference));
+          if (referenceVerifiedPaid || trackedInventoryVerified) {
             const { total: verifiedTotal, ...attribution } =
               toTrackedCompletionAttribution(
                 order,
@@ -235,8 +231,7 @@ export function useSettlementCompletion({
             // so fall through and reschedule the next poll instead of
             // returning as though completion had been recorded.
           }
-          // Unverified (or reference-less) paid rows fall through the same
-          // way: the next poll retries proof instead of stopping.
+          // Retry until the proof arrives or the attempt budget runs out.
         }
       } catch {
         // Transient lookup failure: retry until the attempt budget runs out.

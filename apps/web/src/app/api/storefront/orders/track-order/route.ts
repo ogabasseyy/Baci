@@ -7,6 +7,7 @@ import {
   trackOrderEmailSchema,
   trackOrderTokenSchema,
 } from '@/schemas/track-order';
+import { fetchOrderInventoryProof } from '../[id]/fetch-inventory-proof';
 import {
   buildTrackedOrderResponse,
   type TrackedOrder,
@@ -134,12 +135,23 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const inventoryConfirmed =
+      order.payment_status === 'paid'
+        ? await fetchOrderInventoryProof(
+            supabase,
+            order.id,
+            validatedToken,
+            validatedEmail
+          ).catch(() => false)
+        : false;
+
     // Token-based lookups may return PII; email lookups return masked data.
     return NextResponse.json(
       buildTrackedOrderResponse(
         order,
         trackedAmendment?.amendment,
-        !validatedToken
+        !validatedToken,
+        inventoryConfirmed
       )
     );
   } catch (error) {

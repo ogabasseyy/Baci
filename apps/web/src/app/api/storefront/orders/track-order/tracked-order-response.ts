@@ -99,7 +99,8 @@ export function buildTrackedOrderResponse(
         Awaited<ReturnType<typeof loadTrackingAmendment>>
       >['amendment']
     | undefined,
-  shouldMaskPii: boolean
+  shouldMaskPii: boolean,
+  inventoryConfirmed: boolean
 ) {
   const status = getCustomerOrderStatusKey(order.shipping_status, {
     paymentStatus: order.payment_status,
@@ -159,6 +160,7 @@ export function buildTrackedOrderResponse(
       // exactly like the storefront lookup branch.
       payment_method: order.payment_method ?? null,
       shipping_status: order.shipping_status,
+      inventory_confirmed: inventoryConfirmed,
       can_cancel: Boolean(order.can_cancel),
     },
     customer: {

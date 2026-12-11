@@ -7,10 +7,12 @@ import {
 
 export function QuizStageMusicBar({
   event,
+  hideTimer = false,
   music,
   styles,
 }: {
   event?: QuizMusicEventAudio;
+  hideTimer?: boolean;
   music: { gameEndsIn?: string; shouldPlay: boolean };
   styles: { musicContainer: ViewStyle };
 }) {
@@ -19,7 +21,7 @@ export function QuizStageMusicBar({
     <View style={styles.musicContainer}>
       <QuizMusicPlayer
         customTrack={resolveQuizCustomAudioTrack(event)}
-        gameEndsIn={music.gameEndsIn}
+        gameEndsIn={hideTimer ? undefined : music.gameEndsIn}
       />
     </View>
   );

@@ -70,10 +70,9 @@ describe('provisional quiz score', () => {
       isSelfSyncing: false,
     });
   });
-  it('shows only the authenticated personal provisional best score', () => {
+  it('omits duplicate provisional best score text above live standings', () => {
     render(<QuizResultsPanel {...props} />);
-    expect(screen.getByText('Provisional best score')).toBeTruthy();
-    expect(screen.getByText('4')).toBeTruthy();
+    expect(screen.queryByText('Provisional best score')).toBeNull();
     expect(screen.queryByText('Other')).toBeNull();
     expect(screen.queryByText('#2')).toBeNull();
     expect(

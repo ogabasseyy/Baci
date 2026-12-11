@@ -39,13 +39,10 @@ vi.mock('@/lib/turnstile', () => ({
 }));
 
 const mockSyncZohoNewsletterSubscriber = vi.fn();
-const mockSyncZohoNewsletterUnsubscribe = vi.fn();
 
 vi.mock('@/lib/zoho-newsletter-subscription', () => ({
   syncZohoNewsletterSubscriber: (...args: unknown[]) =>
     mockSyncZohoNewsletterSubscriber(...args),
-  syncZohoNewsletterUnsubscribe: (...args: unknown[]) =>
-    mockSyncZohoNewsletterUnsubscribe(...args),
 }));
 
 import { DELETE, POST } from './route';
@@ -82,7 +79,6 @@ describe('POST /api/newsletter/subscribe', () => {
     mockSendEmail.mockResolvedValue({ success: true });
     mockVerifyTurnstileToken.mockResolvedValue({ ok: true, skipped: true });
     mockSyncZohoNewsletterSubscriber.mockResolvedValue({ status: 'synced' });
-    mockSyncZohoNewsletterUnsubscribe.mockResolvedValue({ status: 'synced' });
   });
 
   afterEach(() => {
@@ -265,10 +261,9 @@ describe('DELETE /api/newsletter/subscribe', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockRpc.mockResolvedValue({ data: true, error: null });
-    mockSyncZohoNewsletterUnsubscribe.mockResolvedValue({ status: 'synced' });
   });
 
-  it('unsubscribes in Supabase and schedules Zoho list unsubscribe sync', async () => {
+  it('unsubscribes in Supabase via unsubscribe_newsletter RPC', async () => {
     const res = await DELETE(
       new NextRequest('http://localhost:3000/api/newsletter/subscribe', {
         body: JSON.stringify({
@@ -285,10 +280,6 @@ describe('DELETE /api/newsletter/subscribe', () => {
     expect(mockRpc).toHaveBeenCalledWith('unsubscribe_newsletter', {
       p_email: 'leave@example.com',
       p_merchant_id: merchantId,
-    });
-    expect(mockSyncZohoNewsletterUnsubscribe).toHaveBeenCalledWith({
-      email: 'leave@example.com',
-      merchantId,
     });
   });
 });

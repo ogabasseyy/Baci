@@ -4,7 +4,6 @@ import {
   createZohoBlogCampaign,
   refreshZohoCampaignsAccessToken,
   sendZohoCampaign,
-  unsubscribeZohoContactFromList,
 } from './zoho-campaigns-api';
 
 const config: ZohoCampaignsRuntimeConfig = {
@@ -189,48 +188,6 @@ describe('Zoho Campaigns API client', () => {
 
     const body = fetchImpl.mock.calls[0]?.[1]?.body as URLSearchParams;
     expect(body.get('campaignkey')).toBe('campaign-1');
-  });
-
-  it('unsubscribes a contact email from the Zoho list', async () => {
-    const fetchImpl = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ code: '200', status: 'success' }), {
-        status: 200,
-      })
-    );
-
-    await expect(
-      unsubscribeZohoContactFromList({
-        accessToken: 'access-token',
-        apiRootUrl: config.apiRootUrl,
-        contactInfo: { ContactEmail: 'user@example.com' },
-        fetchImpl,
-        listKey: 'list-key',
-      })
-    ).resolves.toBeUndefined();
-
-    expect(fetchImpl.mock.calls[0]?.[0]).toBe(
-      'https://campaigns.zoho.com/api/v1.1/listunsubscribe'
-    );
-    const body = fetchImpl.mock.calls[0]?.[1]?.body as URLSearchParams;
-    expect(body.get('listkey')).toBe('list-key');
-    expect(body.get('contactinfo')).toBe(
-      JSON.stringify({ ContactEmail: 'user@example.com' })
-    );
-  });
-
-  it('throws before unsubscribing when the list key is missing', async () => {
-    const fetchImpl = vi.fn();
-
-    await expect(
-      unsubscribeZohoContactFromList({
-        accessToken: 'access-token',
-        apiRootUrl: config.apiRootUrl,
-        contactInfo: { ContactEmail: 'user@example.com' },
-        fetchImpl,
-        listKey: '   ',
-      })
-    ).rejects.toThrow('Missing Zoho Campaigns list key');
-    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('throws before sending when the campaign key is missing', async () => {

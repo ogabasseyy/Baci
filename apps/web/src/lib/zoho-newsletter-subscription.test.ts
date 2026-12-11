@@ -1,10 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { baseConfig } from './zoho-blog-campaign-dispatch.test-utils';
-import {
-  syncZohoNewsletterSubscriber,
-  syncZohoNewsletterUnsubscribe,
-} from './zoho-newsletter-subscription';
+import { syncZohoNewsletterSubscriber } from './zoho-newsletter-subscription';
 
 const merchantZohoSettings = {
   zohoCampaigns: {
@@ -273,40 +270,5 @@ describe('syncZohoNewsletterSubscriber', () => {
 
     expect(result).toEqual({ status: 'synced' });
     expect(fetchImpl).toHaveBeenCalledTimes(3);
-  });
-
-  it('unsubscribes the email from the merchant Zoho list', async () => {
-    const fetchImpl = vi
-      .fn()
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ access_token: 'access-token' }), {
-          status: 200,
-        })
-      )
-      .mockResolvedValueOnce(
-        new Response(JSON.stringify({ code: '200', status: 'success' }), {
-          status: 200,
-        })
-      );
-
-    const result = await syncZohoNewsletterUnsubscribe({
-      config: baseConfig,
-      email: 'Leave@Example.com',
-      fetchImpl,
-      merchantId: 'merchant-1',
-      retryDelayMs: 0,
-      supabase: createSupabaseMock(),
-    });
-
-    expect(result.status).toBe('synced');
-    expect(fetchImpl).toHaveBeenCalledTimes(2);
-    expect(fetchImpl.mock.calls[1]?.[0]).toBe(
-      'https://campaigns.zoho.com/api/v1.1/listunsubscribe'
-    );
-    const body = fetchImpl.mock.calls[1]?.[1]?.body as URLSearchParams;
-    expect(body.get('listkey')).toBe('merchant-list-key');
-    expect(body.get('contactinfo')).toBe(
-      JSON.stringify({ ContactEmail: 'leave@example.com' })
-    );
   });
 });

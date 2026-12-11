@@ -13,6 +13,7 @@ import {
   reevaluateCampaignReputation,
 } from './campaign-delivery-store';
 import { queueEmailCampaignForWorker } from './campaign-queue-enqueue';
+import { dispatchTestCampaignEmail } from './campaign-summary-store';
 import {
   type DispatchCampaignResult,
   EMAIL_CAMPAIGN_SELECT,
@@ -95,39 +96,16 @@ export async function dispatchEmailCampaign({
   const fromName = tenant.from_name || 'Baci Store';
 
   if (testEmail) {
-    const normalizedTest = testEmail.trim().toLowerCase();
-    const { rendered, listUnsubscribeUrl } = renderCampaignForRecipient({
+    return dispatchTestCampaignEmail({
       config,
       campaign,
+      tenant,
       merchantId,
-      storeName: fromName,
-      recipientEmail: normalizedTest,
-    });
-    await sendSesEmail({
-      config,
       fromAddress,
       fromName,
-      replyTo: tenant.reply_to_email ?? undefined,
-      to: normalizedTest,
-      subject: `[TEST] ${rendered.subject}`,
-      html: rendered.html,
-      text: rendered.text,
-      tenantName: tenant.aws_tenant_name,
-      configurationSetName: tenant.aws_configuration_set ?? undefined,
-      listUnsubscribeUrl,
-      tags: { merchant_id: merchantId, campaign_id: campaignId, mode: 'test' },
+      testEmail,
       fetchImpl,
     });
-
-    return {
-      mode: 'test',
-      campaignId,
-      attempted: 1,
-      sent: 1,
-      failed: 0,
-      remainingEligible: 0,
-      status: campaign.status,
-    };
   }
 
   if (!config.unsubscribeSecret) {
@@ -148,7 +126,6 @@ export async function dispatchEmailCampaign({
   const pendingRecipients = eligibleRecipients.filter(
     (r) => !alreadyProcessed.has(r.email)
   );
-
   const quota = await getRemainingQuota(
     supabase,
     merchantId,
@@ -178,6 +155,7 @@ export async function dispatchEmailCampaign({
   let failedNow = 0;
   let processedInLoop = 0;
   let stoppedForPause = false;
+  let quotaReachedInLoop = false;
 
   for (let index = 0; index < batch.length; index += 1) {
     if (index > 0 && (await isTenantPaused(supabase, tenant.id))) {
@@ -193,14 +171,22 @@ export async function dispatchEmailCampaign({
       continue;
     }
 
-    const claimed = await claimCampaignDelivery(supabase, {
+    const claim = await claimCampaignDelivery(supabase, {
       campaignId,
       merchantId,
       recipientEmail: recipient.email,
       recipientName: recipient.name,
       now: sentAt,
     });
-    if (!claimed) {
+    if (!claim.claimed) {
+      if (claim.outcome === 'paused') {
+        stoppedForPause = true;
+        break;
+      }
+      if (claim.outcome === 'quota_reached') {
+        quotaReachedInLoop = true;
+        break;
+      }
       processedInLoop += 1;
       continue;
     }
@@ -296,5 +282,6 @@ export async function dispatchEmailCampaign({
     failed: failedNow,
     remainingEligible,
     status: nextStatus,
+    ...(quotaReachedInLoop ? { quotaReached: true } : {}),
   };
 }

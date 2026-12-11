@@ -97,6 +97,11 @@ export async function fetchAllProcessedRecipientEmails(
   return processed;
 }
 
+export interface ClaimCampaignDeliveryResult {
+  claimed: boolean;
+  outcome: 'claimed' | 'already_processed' | 'quota_reached' | 'paused';
+}
+
 export async function claimCampaignDelivery(
   supabase: SupabaseClient,
   params: {
@@ -106,7 +111,31 @@ export async function claimCampaignDelivery(
     recipientName?: string | null;
     now: string;
   }
-): Promise<boolean> {
+): Promise<ClaimCampaignDeliveryResult> {
+  if (typeof supabase.rpc === 'function') {
+    const { data, error } = await supabase
+      .rpc('claim_email_campaign_delivery_with_quota', {
+        p_campaign_id: params.campaignId,
+        p_merchant_id: params.merchantId,
+        p_recipient_email: params.recipientEmail,
+        p_recipient_name: params.recipientName ?? null,
+      })
+      .single<{
+        outcome: ClaimCampaignDeliveryResult['outcome'];
+        claimed: boolean;
+      }>();
+
+    if (error) {
+      throw new Error(
+        `Failed to reserve quota and claim delivery row: ${error.message}`
+      );
+    }
+    return {
+      claimed: data?.claimed === true,
+      outcome: data?.outcome ?? 'already_processed',
+    };
+  }
+
   const { error: insertError } = await supabase
     .from('email_campaign_deliveries')
     .insert({
@@ -119,7 +148,7 @@ export async function claimCampaignDelivery(
     });
 
   if (!insertError) {
-    return true;
+    return { claimed: true, outcome: 'claimed' };
   }
 
   const { data: claimed, error: updateError } = await supabase
@@ -137,7 +166,9 @@ export async function claimCampaignDelivery(
   if (updateError) {
     throw new Error(`Failed to claim delivery row: ${updateError.message}`);
   }
-  return Boolean(claimed);
+  return claimed
+    ? { claimed: true, outcome: 'claimed' }
+    : { claimed: false, outcome: 'already_processed' };
 }
 
 export async function recordCampaignDeliveryOutcome(
@@ -181,108 +212,7 @@ export async function recordCampaignDeliveryOutcome(
   }
 }
 
-export async function reevaluateCampaignReputation(
-  supabase: SupabaseClient,
-  campaignId: string,
-  tenantId: string
-): Promise<boolean> {
-  const { data: stats, error } = await supabase
-    .from('email_campaigns')
-    .select('sent_count, bounce_count, permanent_bounce_count, complaint_count')
-    .eq('id', campaignId)
-    .maybeSingle<{
-      sent_count: number;
-      bounce_count: number;
-      permanent_bounce_count?: number;
-      complaint_count: number;
-    }>();
-
-  if (error || !stats) {
-    return false;
-  }
-
-  const permanentBounces =
-    stats.permanent_bounce_count ?? stats.bounce_count ?? 0;
-  let pauseReason: string | null = null;
-  if (stats.sent_count >= 50 && permanentBounces / stats.sent_count > 0.05) {
-    pauseReason = 'Auto-paused: hard bounce rate exceeded 5%';
-  } else if (
-    stats.sent_count >= 100 &&
-    stats.complaint_count / stats.sent_count > 0.001
-  ) {
-    pauseReason = 'Auto-paused: spam complaint rate exceeded 0.1%';
-  }
-
-  if (!pauseReason) {
-    return false;
-  }
-
-  await supabase
-    .from('email_tenants')
-    .update({
-      reputation_status: 'paused',
-      reputation_pause_reason: pauseReason,
-      updated_at: new Date().toISOString(),
-    })
-    .eq('id', tenantId);
-  return true;
-}
-
-const ACCEPTED_DELIVERY_STATUSES = [
-  'sent',
-  'delivered',
-  'bounced',
-  'complained',
-  'suppressed',
-] as const;
-
-export async function persistCampaignSummary(
-  supabase: SupabaseClient,
-  params: {
-    campaignId: string;
-    tenantId: string;
-    status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'paused' | 'failed';
-    totalRecipients: number;
-    fallbackSentCount: number;
-  }
-): Promise<{ sentCount: number }> {
-  let persistedSentCount = params.fallbackSentCount;
-  const countQuery = supabase
-    .from('email_campaign_deliveries')
-    .select('id', { count: 'exact', head: true })
-    .eq('campaign_id', params.campaignId);
-  if (typeof countQuery.in === 'function') {
-    const { count, error: countError } = await countQuery.in('status', [
-      ...ACCEPTED_DELIVERY_STATUSES,
-    ]);
-    if (countError) {
-      throw new Error(
-        `Failed to reconcile campaign sent count: ${countError.message}`
-      );
-    }
-    if (typeof count === 'number') {
-      persistedSentCount = Math.max(params.fallbackSentCount, count);
-    }
-  }
-
-  const now = new Date().toISOString();
-  const { error: updateError } = await supabase
-    .from('email_campaigns')
-    .update({
-      tenant_id: params.tenantId,
-      status: params.status,
-      total_recipients: params.totalRecipients,
-      sent_count: persistedSentCount,
-      updated_at: now,
-      ...(params.status === 'sent' ? { completed_at: now } : {}),
-    })
-    .eq('id', params.campaignId);
-
-  if (updateError) {
-    throw new Error(
-      `Failed to persist campaign summary: ${updateError.message}`
-    );
-  }
-
-  return { sentCount: persistedSentCount };
-}
+export {
+  persistCampaignSummary,
+  reevaluateCampaignReputation,
+} from './campaign-summary-store';

@@ -8,7 +8,6 @@ import {
   refreshZohoCampaignsAccessToken,
   requireZohoTokenRefreshFields,
   subscribeZohoContactToList,
-  unsubscribeZohoContactFromList,
 } from '@/lib/zoho-campaigns-api';
 import {
   DEFAULT_ZOHO_REQUEST_TIMEOUT_MS,
@@ -106,91 +105,6 @@ export async function syncZohoNewsletterSubscriber({
   } catch (error) {
     const message = formatZohoErrorMessage(error, 'Unknown Zoho sync error');
     console.error('Zoho newsletter subscriber sync failed', {
-      error: message,
-      merchantId,
-    });
-    return { error: message, status: 'failed' };
-  }
-}
-
-export async function syncZohoNewsletterUnsubscribe({
-  config = getZohoCampaignsRuntimeConfig(),
-  email,
-  fetchImpl = fetch,
-  merchantId,
-  retryDelayMs,
-  supabase = createServiceClient(),
-}: {
-  config?: ZohoCampaignsRuntimeConfig;
-  email: string;
-  fetchImpl?: FetchImplementation;
-  merchantId?: string | null;
-  retryDelayMs?: number;
-  supabase?: SupabaseClient;
-}): Promise<ZohoNewsletterSyncResult> {
-  if (!config.enabled) {
-    return { reason: 'Zoho Campaigns disabled', status: 'skipped' };
-  }
-  if (!merchantId) {
-    return { reason: 'Missing merchant id', status: 'skipped' };
-  }
-
-  try {
-    const merchantConfig = await resolveMerchantZohoCampaignConfig({
-      config,
-      merchantId,
-      supabase,
-    });
-
-    if (merchantConfig.status === 'skipped') {
-      return { reason: merchantConfig.reason, status: 'skipped' };
-    }
-
-    const missing = requireZohoTokenRefreshFields(merchantConfig.config);
-    const listKey = merchantConfig.config.listKey;
-    if (!listKey) {
-      return {
-        reason: 'Missing Zoho Campaigns config: ZOHO_CAMPAIGNS_LIST_KEY',
-        status: 'skipped',
-      };
-    }
-    if (missing.length > 0) {
-      return {
-        reason: `Missing Zoho Campaigns config: ${missing.join(', ')}`,
-        status: 'skipped',
-      };
-    }
-
-    const timedFetch = withZohoRequestTimeout(
-      fetchImpl,
-      merchantConfig.config.requestTimeoutMs || DEFAULT_ZOHO_REQUEST_TIMEOUT_MS
-    );
-
-    const accessToken = await retryZohoOperation(
-      () => refreshZohoCampaignsAccessToken(merchantConfig.config, timedFetch),
-      { retryDelayMs }
-    );
-    await retryZohoOperation(
-      () =>
-        unsubscribeZohoContactFromList({
-          accessToken,
-          apiRootUrl: merchantConfig.config.apiRootUrl,
-          contactInfo: {
-            ContactEmail: normalizeEmail(email),
-          },
-          fetchImpl: timedFetch,
-          listKey,
-        }),
-      { retryDelayMs }
-    );
-
-    return { status: 'synced' };
-  } catch (error) {
-    const message = formatZohoErrorMessage(
-      error,
-      'Unknown Zoho unsubscribe error'
-    );
-    console.error('Zoho newsletter unsubscribe sync failed', {
       error: message,
       merchantId,
     });

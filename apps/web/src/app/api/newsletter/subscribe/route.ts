@@ -3,10 +3,7 @@ import { sanitizeText } from '@/lib/sanitize-core';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { verifyTurnstileToken } from '@/lib/turnstile';
 import { sendEmail } from '@/lib/zeptomail';
-import {
-  syncZohoNewsletterSubscriber,
-  syncZohoNewsletterUnsubscribe,
-} from '@/lib/zoho-newsletter-subscription';
+import { syncZohoNewsletterSubscriber } from '@/lib/zoho-newsletter-subscription';
 import { subscribeSchema, unsubscribeSchema } from '@/schemas/newsletter';
 import { buildNewsletterWelcomeEmail } from './welcome-email';
 
@@ -235,17 +232,6 @@ export async function DELETE(request: NextRequest) {
         { status: 500 }
       );
     }
-
-    after(async () => {
-      try {
-        await syncZohoNewsletterUnsubscribe({
-          email: normalizedEmail,
-          merchantId,
-        });
-      } catch (err) {
-        console.error('Zoho newsletter unsubscribe sync failed:', err);
-      }
-    });
 
     return NextResponse.json({
       success: true,

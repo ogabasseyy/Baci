@@ -117,8 +117,37 @@ describe('campaign-delivery-store', () => {
       now: '2026-12-11T12:00:00Z',
     });
 
-    expect(first).toBe(true);
-    expect(second).toBe(false);
+    expect(first).toEqual({ claimed: true, outcome: 'claimed' });
+    expect(second).toEqual({ claimed: false, outcome: 'already_processed' });
+  });
+
+  it('uses atomic quota-reservation RPC when supabase.rpc is available', async () => {
+    const rpcMock = vi.fn().mockReturnValue({
+      single: async () => ({
+        data: { outcome: 'quota_reached', claimed: false },
+        error: null,
+      }),
+    });
+    const supabase = { rpc: rpcMock } as unknown as SupabaseClient;
+
+    const res = await claimCampaignDelivery(supabase, {
+      campaignId: 'camp-1',
+      merchantId: 'merchant-1',
+      recipientEmail: 'a@example.com',
+      recipientName: 'Ada',
+      now: '2026-12-11T12:00:00Z',
+    });
+
+    expect(rpcMock).toHaveBeenCalledWith(
+      'claim_email_campaign_delivery_with_quota',
+      {
+        p_campaign_id: 'camp-1',
+        p_merchant_id: 'merchant-1',
+        p_recipient_email: 'a@example.com',
+        p_recipient_name: 'Ada',
+      }
+    );
+    expect(res).toEqual({ claimed: false, outcome: 'quota_reached' });
   });
 
   it('throws on delivery outcome upsert error and reevaluates reputation thresholds', async () => {

@@ -4,10 +4,8 @@ import type { MutableRefObject } from 'react';
 import type { AppStateStatus } from 'react-native';
 import { maybeShowQuizStartInterstitial } from '@/lib/quiz-start-interstitial';
 import type { QuizEvent } from '@/services/quiz-types';
-import {
-  QUIZ_AD_BREAK_NOTICE_MS,
-  useQuizStartInterstitialRequest,
-} from './use-quiz-start-interstitial-request';
+import { QUIZ_AD_BREAK_NOTICE_MS } from './quiz-ad-break-notice-constants';
+import { useQuizStartInterstitialRequest } from './use-quiz-start-interstitial-request';
 
 jest.mock('@/lib/quiz-start-interstitial', () => ({
   maybeShowQuizStartInterstitial: jest.fn(async () => 'skipped'),

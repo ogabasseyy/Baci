@@ -66,6 +66,7 @@ import {
 import { readArchiveResultRetention } from './read-archive-result-retention';
 import { handleReadFanoutRoute } from './read-fanout-routes';
 import type { QuizReadReplicaDO } from './read-replica';
+import { readResultShardAnswerBreakdown } from './read-result-shard-answer-breakdown';
 import { readSourceControl } from './read-source-control';
 import { authenticateResultShardReader } from './result-read-auth';
 import { computeResultShardIndex, ResultShardEngine } from './result-shard';
@@ -437,6 +438,18 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
             ...body,
             receivedAtMs: nowMs,
           })
+        );
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/answer-breakdown'
+      ) {
+        const reader =
+          await readJsonBody<
+            Parameters<QuizRoomEngine['getManifestAnswerBreakdown']>[0]
+          >(request);
+        return jsonResponse(
+          await this.engine.getManifestAnswerBreakdown(reader)
         );
       }
       if (
@@ -922,6 +935,21 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
           Date.now()
         );
         return jsonResponse(engine.recoverManifestAttempt(reader));
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/answer-breakdown'
+      ) {
+        const reader =
+          await readJsonBody<
+            Parameters<typeof readResultShardAnswerBreakdown>[0]
+          >(request);
+        return await readResultShardAnswerBreakdown(reader, {
+          defaultEngine: this.defaultEngine,
+          refreshEngine: async (eventId) =>
+            (await this.refreshControlStateIfStale(eventId, Date.now())).engine,
+          getRoom: (roomId) => getWeurStub(this.env.QUIZ_ROOM, roomId),
+        });
       }
       if (request.method === 'POST' && url.pathname === '/internal/result') {
         const body = await readJsonBody<{

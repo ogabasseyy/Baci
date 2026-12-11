@@ -36,6 +36,17 @@ export async function readManifestAttempt(
       );
     return readManifestCancelledResult(data, shardCount, getShard, getRoom);
   }
+  if (data.kind === 'answer-breakdown') {
+    const index = await computeResultShardIndex(
+      data.attemptId,
+      data.userId,
+      shardCount
+    );
+    return getShard(`attempt-shard:${index}`).fetch(
+      'https://shard.internal/internal/answer-breakdown',
+      { method: 'POST', body: JSON.stringify(data) }
+    );
+  }
   const active = data.kind === 'active';
   const index = await computeResultShardIndex(
     active ? data.eventId : data.attemptId,

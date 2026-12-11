@@ -9,6 +9,7 @@ export function createDispatcherSupabaseMock(options?: {
   textBody?: string;
   recipientName?: string;
   alreadyStarted?: boolean;
+  testQuotaReached?: boolean;
 }) {
   const campaignUpdates: unknown[] = [];
   const deliveryOutcomes: unknown[] = [];
@@ -67,6 +68,20 @@ export function createDispatcherSupabaseMock(options?: {
   };
 
   const supabase = {
+    rpc: (name: string) => {
+      if (name === 'reserve_email_campaign_test') {
+        return Promise.resolve({
+          data: options?.testQuotaReached ? 'quota_reached' : 'reserved',
+          error: null,
+        });
+      }
+      return {
+        single: async () => ({
+          data: { claimed: true, outcome: 'claimed' },
+          error: null,
+        }),
+      };
+    },
     from: vi.fn((table: string) => {
       if (table === 'email_campaigns') {
         return {

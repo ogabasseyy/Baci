@@ -52,6 +52,22 @@ describe('dispatchEmailCampaign', () => {
     expect(campaignUpdates).toHaveLength(0);
   });
 
+  it('refuses test sends without a durable quota reservation', async () => {
+    const { supabase } = createDispatcherSupabaseMock({
+      testQuotaReached: true,
+    });
+    await expect(
+      dispatchEmailCampaign({
+        campaignId: 'camp-1',
+        merchantId: 'merchant-1',
+        supabase,
+        testEmail: 'tester@example.com',
+        config: sesConfig,
+      })
+    ).rejects.toThrow(/limit reached/i);
+    expect(sendSesEmailMock).not.toHaveBeenCalled();
+  });
+
   it('filters suppressed recipients, claims atomically, sends with unsubscribe, and updates stats', async () => {
     const { supabase, deliveryOutcomes, campaignUpdates } =
       createDispatcherSupabaseMock();

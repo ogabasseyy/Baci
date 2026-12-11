@@ -3,7 +3,6 @@ import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AwsSesConfig } from '@/lib/aws-ses/config';
 import { isEmailSuppressed } from '@/lib/email-suppression';
-import { getRemainingQuota } from './campaign-delivery-store';
 import {
   type DispatchCampaignResult,
   type EmailCampaignRow,
@@ -29,17 +28,6 @@ export async function dispatchTestCampaignEmail(params: {
   ) {
     throw new Error('Cannot send test email to a suppressed address');
   }
-  const remainingQuota = await getRemainingQuota(
-    params.supabase,
-    params.merchantId,
-    params.tenant,
-    1
-  );
-  if (remainingQuota <= 0) {
-    throw new Error(
-      'Daily warm-up or monthly fair-use send limit reached for this tenant'
-    );
-  }
   const { rendered, listUnsubscribeUrl } = renderCampaignForRecipient({
     config: params.config,
     campaign: params.campaign,
@@ -47,6 +35,23 @@ export async function dispatchTestCampaignEmail(params: {
     storeName: params.fromName,
     recipientEmail: normalizedTest,
   });
+  const reservation = await params.supabase.rpc('reserve_email_campaign_test', {
+    p_campaign_id: params.campaign.id,
+    p_merchant_id: params.merchantId,
+  });
+  if (reservation.error) {
+    throw new Error(
+      `Failed to reserve test-send quota: ${reservation.error.message}`
+    );
+  }
+  if (reservation.data === 'paused') {
+    throw new Error('Sending is paused due to bounce or complaint threshold');
+  }
+  if (reservation.data !== 'reserved') {
+    throw new Error(
+      'Daily warm-up or monthly fair-use send limit reached for this tenant'
+    );
+  }
   await sendSesEmail({
     config: params.config,
     fromAddress: params.fromAddress,

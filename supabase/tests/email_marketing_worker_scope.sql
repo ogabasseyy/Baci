@@ -4,6 +4,11 @@ INSERT INTO public.merchants (id, email, business_name, slug) VALUES
   ('62a00000-0000-4000-8000-000000000001', 'one@example.com', 'Email worker one', 'email-worker-scope-1'),
   ('62a00000-0000-4000-8000-000000000002', 'two@example.com', 'Email worker two', 'email-worker-scope-2');
 
+INSERT INTO auth.users (id, email)
+VALUES ('62a00000-0000-4000-8000-000000000032', 'email-worker-owner@example.com');
+UPDATE public.merchants SET user_id = '62a00000-0000-4000-8000-000000000032'
+WHERE id = '62a00000-0000-4000-8000-000000000002';
+
 INSERT INTO public.email_tenants (id, merchant_id, aws_tenant_name) VALUES
   ('62a00000-0000-4000-8000-000000000011', '62a00000-0000-4000-8000-000000000001', 'email-worker-scope-1'),
   ('62a00000-0000-4000-8000-000000000012', '62a00000-0000-4000-8000-000000000002', 'email-worker-scope-2');
@@ -11,6 +16,8 @@ INSERT INTO public.email_tenants (id, merchant_id, aws_tenant_name) VALUES
 SELECT set_config('request.jwt.claim.role', 'service_role', true);
 UPDATE public.email_tenants SET daily_warmup_limit = 2
 WHERE id = '62a00000-0000-4000-8000-000000000011';
+UPDATE public.email_tenants SET monthly_send_limit = 2
+WHERE id = '62a00000-0000-4000-8000-000000000012';
 SELECT set_config('request.jwt.claim.role', '', true);
 
 INSERT INTO public.email_campaigns (id, merchant_id, tenant_id, name, subject, html_body, text_body, status) VALUES
@@ -140,6 +147,49 @@ BEGIN
 
   IF auth.role() <> 'email_marketing_worker' THEN
     RAISE EXCEPTION 'Wrapper role leaked into its caller';
+  END IF;
+END;
+$$;
+
+RESET ROLE;
+SET LOCAL ROLE authenticated;
+SELECT set_config('request.jwt.claims', '{"role":"authenticated","sub":"62a00000-0000-4000-8000-000000000032"}', true);
+
+DO $$
+DECLARE
+  campaign uuid := '62a00000-0000-4000-8000-000000000022';
+  merchant uuid := '62a00000-0000-4000-8000-000000000002';
+BEGIN
+  IF public.reserve_email_campaign_test(campaign, merchant) <> 'reserved'
+    OR public.reserve_email_campaign_test(campaign, merchant) <> 'reserved'
+    OR public.reserve_email_campaign_test(campaign, merchant) <> 'quota_reached'
+  THEN
+    RAISE EXCEPTION 'Test sends did not consume the monthly allowance';
+  END IF;
+  BEGIN
+    PERFORM public.reserve_email_campaign_test(
+      '62a00000-0000-4000-8000-000000000021',
+      '62a00000-0000-4000-8000-000000000001'
+    );
+    RAISE EXCEPTION 'An authenticated test send could reserve quota for a different merchant';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+END;
+$$;
+
+RESET ROLE;
+SET LOCAL ROLE email_marketing_worker;
+SELECT set_config('request.jwt.claims', '{"role":"email_marketing_worker","merchant_id":"62a00000-0000-4000-8000-000000000002"}', true);
+DO $$
+DECLARE claim_outcome text;
+BEGIN
+  SELECT outcome INTO claim_outcome FROM public.email_worker_claim_delivery(
+    '62a00000-0000-4000-8000-000000000022',
+    '62a00000-0000-4000-8000-000000000002', 'newsletter@example.com'
+  );
+  IF claim_outcome IS DISTINCT FROM 'quota_reached' THEN
+    RAISE EXCEPTION 'Test sends did not consume the campaign worker allowance';
   END IF;
 END;
 $$;

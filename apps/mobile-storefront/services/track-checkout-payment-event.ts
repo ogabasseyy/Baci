@@ -14,9 +14,10 @@ export function trackCheckoutPaymentEvent(
     value?: number;
     currency?: string;
   },
-  paymentStatus?: string
-): void {
-  trackEvent(
+  paymentStatus?: string,
+  options?: { flush?: boolean }
+): boolean {
+  return trackEvent(
     event,
     buildCheckoutFunnelProperties({
       channel: 'mobile_app',
@@ -29,6 +30,7 @@ export function trackCheckoutPaymentEvent(
       reference: input.reference,
       source: 'mobile_app',
       total: input.value,
-    })
+    }),
+    options
   );
 }

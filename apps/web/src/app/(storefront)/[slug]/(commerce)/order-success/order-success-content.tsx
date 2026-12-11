@@ -26,6 +26,7 @@ import { OrderSuccessTrackLink } from './order-success-track-link';
 import { useBnplSettlement } from './use-bnpl-settlement';
 import { useInvoiceGeneratedCapture } from './use-invoice-generated-capture';
 import { useOrderSuccessLookup } from './use-order-success-lookup';
+import { useOrderSuccessPaymentCompleted } from './use-order-success-payment-completed';
 import { usePayformeHandoffRefresh } from './use-payforme-handoff-refresh';
 import '@/components/storefront/ogabassey/pages/post-purchase.css';
 
@@ -80,16 +81,29 @@ export function OrderSuccessContent() {
         ? basePath || '/'
         : `${basePath || ''}${path}`;
 
+  const referenceParam = searchParams.get('reference');
+  const credpalRefParam = searchParams.get('credpalRef');
+
   useBnplSettlement({
     checkoutType: _type,
     orderId,
     orderToken,
     merchantSlug: merchant?.slug,
-    referenceParam: searchParams.get('reference'),
-    credpalRefParam: searchParams.get('credpalRef'),
+    referenceParam,
+    credpalRefParam,
     loading,
     order,
     setOrder,
+  });
+
+  useOrderSuccessPaymentCompleted({
+    checkoutType: _type,
+    hasBnplReferenceProof: Boolean(
+      (referenceParam || credpalRefParam) && orderToken
+    ),
+    order,
+    orderId,
+    referenceParam: referenceParam || credpalRefParam,
   });
 
   const isLoading = !isReady || (loading && Boolean(orderId));

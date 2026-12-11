@@ -1,6 +1,6 @@
 import 'server-only';
 
-import { builderOnboardingConfigSchema } from '@/schemas/builder-upstream-oauth';
+import { builderOnboardingConfigSchema } from '@/schemas/builder-onboarding-config';
 
 export function getBuilderOnboardingConfig() {
   const config = builderOnboardingConfigSchema.safeParse({

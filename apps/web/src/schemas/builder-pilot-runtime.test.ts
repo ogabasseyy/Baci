@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import {
-  pilotRunnerDaemonConfig,
-  pilotRunnerPin,
-  pilotVerifierDaemonConfig,
-} from './builder-pilot-runtime';
+import { pilotRunnerDaemonConfig } from './pilot-runner-daemon-config';
+import { pilotRunnerPin } from './pilot-runner-pin';
+import { pilotVerifierDaemonConfig } from './pilot-verifier-daemon-config';
 
 const key = Buffer.alloc(32, 1);
 const encodedKey = key.toString('base64url');

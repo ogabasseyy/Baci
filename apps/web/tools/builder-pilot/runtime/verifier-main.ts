@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { pilotVerifierDaemonConfig } from '@/schemas/builder-pilot-runtime';
+import { pilotVerifierDaemonConfig } from '@/schemas/pilot-verifier-daemon-config';
 import { readPrivateAuthConfig } from '../private-config-file';
 import { startBuilderPilotVerifier } from './verifier';
 

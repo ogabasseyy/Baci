@@ -1,7 +1,5 @@
 import { z } from 'zod';
 
-export const builderInteractionMerchantId = z.uuid();
-
 export const builderInteractionPending = z.object({
   uid: z.string(),
   transaction: z.unknown(),

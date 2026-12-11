@@ -1,10 +1,10 @@
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type Provider from 'oidc-provider';
-import { builderInteractionMerchantId } from '../../src/schemas/builder-interaction-pending.ts';
+import { builderInteractionMerchantId } from '../../src/schemas/builder-interaction-merchant-id.ts';
 import type { createInteractionGrantFinalizer } from './interaction-grant.ts';
 import type { PendingInteraction } from './interaction-state.ts';
+import { getOwnedMerchant } from './owned-merchant.ts';
 import type { ReadEnrolledPilotTarget } from './pilot-policy.ts';
-import { getOwnedMerchant } from './user-client.ts';
 
 export async function completeOnboardingInteraction(
   req: IncomingMessage,

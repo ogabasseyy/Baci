@@ -1,15 +1,13 @@
 import { X509Certificate } from 'node:crypto';
 import { createPilotAuthPool } from '../builder-auth/pilot-pool.ts';
 import { createBuilderAuthRuntime } from '../builder-auth/runtime.ts';
+import { authDatabaseDeadlines } from './auth-database-deadlines';
 import {
   createEnrolledPilotStore,
   type ProvisionPilotDraft,
 } from './enrolled-store.ts';
 import type { parseProductionAuthConfig } from './production-config.ts';
-import {
-  authDatabaseDeadlines,
-  verifyProductionAuthDatabaseRole,
-} from './production-role.ts';
+import { verifyProductionAuthDatabaseRole } from './production-role.ts';
 
 type AuthConfig = ReturnType<typeof parseProductionAuthConfig>;
 const defaultDependencies = {

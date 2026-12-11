@@ -2,7 +2,7 @@ import type { Pool } from 'pg';
 import {
   type PilotEnrollment,
   pilotEnrollmentSchema,
-} from '../../src/schemas/builder-pilot.ts';
+} from '../../src/schemas/pilot-enrollment-schema.ts';
 import { getLinkedUser } from '../builder-auth/user-client.ts';
 
 export type ProvisionPilotDraft = (

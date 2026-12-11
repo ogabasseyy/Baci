@@ -3,7 +3,7 @@ import { digestBytes } from '@/lib/experience/manifest-digest';
 import type { RecordedPrivateCapture } from '@/lib/experience/private-capture-service';
 import { validateSemanticSnapshot } from '@/lib/experience/semantic-data';
 import { snapshotKeyDigest } from '@/lib/experience/snapshot-key';
-import { captureRecordBinding } from '@/schemas/builder-pilot-verifier';
+import { captureRecordBinding } from '@/schemas/capture-record-binding';
 import { verifyVerifierDatabaseRole } from './verifier-database-role';
 
 /** Private verifier worker only: this stores evidence; it does not verify its provenance. */

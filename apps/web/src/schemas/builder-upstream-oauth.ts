@@ -36,23 +36,3 @@ export const upstreamApprovedRedirect = z.object({
   redirect_uri: z.never().optional(),
   scope: z.never().optional(),
 });
-
-export const builderOnboardingConfigSchema = z.object({
-  clientId: z.uuid(),
-  email: z.email().max(254),
-  key: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
-});
-
-const continuationValue = z.string().min(1).max(4096);
-export const builderContinuationSchema = z.discriminatedUnion('kind', [
-  z.strictObject({
-    kind: z.enum(['callback', 'existing', 'cancel']),
-    value: continuationValue,
-  }),
-  z.strictObject({
-    kind: z.literal('onboarding-callback'),
-    value: continuationValue,
-    intent: continuationValue,
-  }),
-]);
-export type BuilderContinuation = z.infer<typeof builderContinuationSchema>;

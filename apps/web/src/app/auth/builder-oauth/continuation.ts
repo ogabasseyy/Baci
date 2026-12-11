@@ -2,7 +2,7 @@ import 'server-only';
 
 import { cookies } from 'next/headers';
 import { redirect } from 'next/navigation';
-import type { BuilderContinuation } from '@/schemas/builder-upstream-oauth';
+import type { BuilderContinuation } from '@/schemas/builder-continuation';
 
 export const continuationCookie = '__Host-baci-builder-continuation';
 export const continuationCookieOptions = {

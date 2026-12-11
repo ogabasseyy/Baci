@@ -5,13 +5,11 @@ import { requireExperienceOwner } from '@/lib/experience/authorization';
 import type { ExperienceBuildDependencies } from '@/lib/experience/local-build-supervisor-types';
 import type { createPrivateExperienceCapture } from '@/lib/experience/private-capture-service';
 import { productionOrigin } from '@/lib/experience/production-origins';
-import {
-  buildMessage,
-  captureMessage,
-  captureResult,
-  captureSelection,
-  verifierReceipt,
-} from '@/schemas/builder-pilot-verifier';
+import { buildMessage } from '@/schemas/build-message';
+import { captureMessage } from '@/schemas/capture-message';
+import { captureResult } from '@/schemas/capture-result';
+import { captureSelection } from '@/schemas/capture-selection';
+import { verifierReceipt } from '@/schemas/verifier-receipt';
 import { getLinkedUser } from '../../builder-auth/user-client';
 import {
   type createRunnerExecutor,

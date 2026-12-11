@@ -9,6 +9,7 @@ import {
   type PendingInteraction,
 } from './interaction-state.ts';
 import { buildConsentDecision, validateConsentPost } from './linking.ts';
+import { getOwnedMerchant } from './owned-merchant.ts';
 import {
   type BuilderPilotTarget,
   builderPilotScopes,
@@ -17,7 +18,7 @@ import {
 import { readForm } from './read-form.ts';
 import type { AuthStorage } from './storage.ts';
 import type { createUpstreamOAuth } from './upstream-client.ts';
-import { getLinkedUser, getOwnedMerchant } from './user-client.ts';
+import { getLinkedUser } from './user-client.ts';
 import { writeConsentPage } from './write-consent-page.ts';
 
 export type VerifyApprovedOnboarding = (input: {

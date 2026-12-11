@@ -10,11 +10,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { join } from 'node:path';
-import {
-  pilotRunnerDaemonConfig,
-  pilotRunnerPin,
-  pilotVerifierDaemonConfig,
-} from '../../../src/schemas/builder-pilot-runtime.ts';
+import { pilotRunnerDaemonConfig } from '../../../src/schemas/pilot-runner-daemon-config.ts';
+import { pilotRunnerPin } from '../../../src/schemas/pilot-runner-pin.ts';
+import { pilotVerifierDaemonConfig } from '../../../src/schemas/pilot-verifier-daemon-config.ts';
 import { parseProductionAuthConfig } from '../production-config.ts';
 
 const state = '/var/lib/baci-builder-pilot';

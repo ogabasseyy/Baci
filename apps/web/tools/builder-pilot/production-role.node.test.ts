@@ -2,10 +2,8 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createPilotAuthPool } from '../builder-auth/pilot-pool.ts';
 import { databaseFixture } from '../builder-auth/test-fixtures.ts';
-import {
-  authDatabaseDeadlines,
-  verifyProductionAuthDatabaseRole,
-} from './production-role.ts';
+import { authDatabaseDeadlines } from './auth-database-deadlines';
+import { verifyProductionAuthDatabaseRole } from './production-role.ts';
 
 test('requires the dedicated least-privilege login and storage execution role on real PostgreSQL', async (t) => {
   const db = await databaseFixture();

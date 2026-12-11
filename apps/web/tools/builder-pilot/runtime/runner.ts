@@ -9,11 +9,11 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { join } from 'node:path';
-import { pilotRunnerPin } from '@/schemas/builder-pilot-runtime';
 import {
   resolveRunnerInputLimit,
   resolveRunnerOutputLimit,
 } from '@/schemas/experience-runner-transport';
+import { pilotRunnerPin } from '@/schemas/pilot-runner-pin';
 import {
   fileDigest,
   inventoryInstallationTree,

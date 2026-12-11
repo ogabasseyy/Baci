@@ -238,6 +238,8 @@ export const runtimeIntegrationSuites: Readonly<Record<string, string>> = {
     'apps/web/tools/builder-auth/server.node.test.ts',
   'apps/web/tools/builder-auth/user-client.ts':
     'apps/web/tools/builder-auth/server.node.test.ts',
+  'apps/web/tools/builder-auth/owned-merchant.ts':
+    'apps/web/tools/builder-auth/owned-merchant.test.ts',
   'apps/web/tools/builder-oauth-spike/cimd.probe.mjs':
     'apps/web/tools/builder-oauth-spike/interruption.test.ts',
   'apps/web/tools/builder-oauth-spike/client-metadata.mjs':

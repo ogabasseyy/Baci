@@ -1,4 +1,4 @@
-import { pilotRunnerDaemonConfig } from '@/schemas/builder-pilot-runtime';
+import { pilotRunnerDaemonConfig } from '@/schemas/pilot-runner-daemon-config';
 import { readPrivateAuthConfig } from '../private-config-file';
 import { startBuilderPilotRunner } from './runner';
 

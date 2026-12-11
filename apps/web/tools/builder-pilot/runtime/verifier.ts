@@ -7,11 +7,9 @@ import {
 } from '@/lib/experience/authorization';
 import { createPrivateExperienceCapture } from '@/lib/experience/private-capture-service';
 import { productionDeliveryOrigins } from '@/lib/experience/production-origins';
-import {
-  buildMessage,
-  captureMessage,
-  captureResult,
-} from '@/schemas/builder-pilot-verifier';
+import { buildMessage } from '@/schemas/build-message';
+import { captureMessage } from '@/schemas/capture-message';
+import { captureResult } from '@/schemas/capture-result';
 import { getLinkedUser } from '../../builder-auth/user-client';
 import { captureExperience } from '../../experience-runner/capture-route';
 import { createRunnerExecutor } from '../../experience-runner/runner-transport';

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builderPilotSchema } from './builder-pilot';
+import { builderPilotSchema } from './builder-pilot-schema';
 
 const actorUserId = '4b980177-1761-44d3-98eb-1d5b8058355a';
 const merchantId = '2bbd3026-e4a0-471e-ae1e-8d731f87dbaf';

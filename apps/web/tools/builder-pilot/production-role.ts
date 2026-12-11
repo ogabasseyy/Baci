@@ -1,12 +1,7 @@
 import type { createPilotAuthPool } from '../builder-auth/pilot-pool.ts';
+import { authDatabaseDeadlines } from './auth-database-deadlines';
 
 type Pool = ReturnType<typeof createPilotAuthPool>;
-
-export const authDatabaseDeadlines = {
-  statement_timeout: 2000,
-  lock_timeout: 1000,
-  query_timeout: 3000,
-} as const;
 
 /** Verify both the dedicated login and the role actually executing broker SQL. */
 export async function verifyProductionAuthDatabaseRole(pool: Pool) {

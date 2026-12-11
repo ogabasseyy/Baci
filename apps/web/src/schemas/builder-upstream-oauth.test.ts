@@ -1,7 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  builderContinuationSchema,
-  builderOnboardingConfigSchema,
   upstreamAuthorizationBindings,
   upstreamAuthorizationConsent,
   upstreamAuthorizationId,
@@ -57,37 +55,4 @@ describe('builder upstream authorization schemas', () => {
       }).success
     ).toBe(false);
   });
-});
-
-it('requires an exact upstream client UUID, an email and a base64url onboarding key', () => {
-  const config = { clientId, email: 'fresh@example.com', key: 'x'.repeat(43) };
-  expect(builderOnboardingConfigSchema.safeParse(config).success).toBe(true);
-  expect(
-    builderOnboardingConfigSchema.safeParse({ ...config, key: '.'.repeat(43) })
-      .success
-  ).toBe(false);
-  expect(
-    builderOnboardingConfigSchema.safeParse({ ...config, clientId: authId })
-      .success
-  ).toBe(false);
-});
-
-it('requires a separate intent to continue the new-account callback', () => {
-  expect(
-    builderContinuationSchema.safeParse({
-      kind: 'onboarding-callback',
-      value: 'callback',
-    }).success
-  ).toBe(false);
-  expect(
-    builderContinuationSchema.safeParse({
-      kind: 'onboarding-callback',
-      value: 'callback',
-      intent: 'intent',
-    }).success
-  ).toBe(true);
-  expect(
-    builderContinuationSchema.safeParse({ kind: 'external', value: 'any' })
-      .success
-  ).toBe(false);
 });

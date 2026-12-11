@@ -82,7 +82,8 @@ review evidence. The register prioritizes the new migrations, lease and
 runner controls within its 20-reference limit.
 
 - `apps/web/src/app/auth/builder-oauth/start/page.tsx`
-- `apps/web/src/schemas/builder-pilot.ts`
+- `apps/web/src/schemas/pilot-enrollment-schema.ts`
+- `apps/web/src/schemas/builder-pilot-schema.ts`
 - `apps/web/tools/builder-pilot/provision-private-store.ts`
 - `apps/web/tools/builder-pilot/runtime/verifier-target.ts`
 - `apps/web/tools/experience-runner/linux-runner.ts`

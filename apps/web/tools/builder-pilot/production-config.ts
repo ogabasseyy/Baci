@@ -2,7 +2,7 @@ import {
   BUILDER_PILOT_ISSUER,
   BUILDER_PILOT_RESOURCE,
 } from '../../src/lib/builder-connector/resource.ts';
-import { builderPilotSchema } from '../../src/schemas/builder-pilot.ts';
+import { builderPilotSchema } from '../../src/schemas/builder-pilot-schema.ts';
 /** Parses only trusted operator input. It never exposes configuration values in errors. */
 export function parseProductionAuthConfig(input: unknown) {
   try {

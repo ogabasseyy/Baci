@@ -18,8 +18,8 @@ import {
 import { qualifyBuildRender } from '@/lib/experience/qualify-build-render';
 import { createExperienceRepository } from '@/lib/experience/repository';
 import { createWorkerReleaseArtifacts } from '@/lib/experience/worker-release-artifacts';
-import { verifierReceipt } from '@/schemas/builder-pilot-verifier';
 import { parseExperienceManifest } from '@/schemas/experience-manifest';
+import { verifierReceipt } from '@/schemas/verifier-receipt';
 import type { QualificationExecutor } from '../../experience-runner/local-oci-executor';
 import { unpackPrerenderBuild } from '../../experience-runner/prerender-artifacts';
 import { packPrivateBuild } from '../../experience-runner/private-build-payload';

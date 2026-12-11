@@ -3,7 +3,6 @@ import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import type { ReactNode } from 'react';
 import { ChatModal } from './ChatModal';
 import { ChatWidget } from './ChatWidget';
-import { FAB_SIZE } from './constants';
 import type { ChatMessage } from './types';
 import { useChat } from './use-chat';
 
@@ -67,6 +66,9 @@ jest.mock('@/constants/Colors', () => ({
   },
 }));
 jest.mock('@/constants/layout', () => ({
+  ...jest.requireActual<typeof import('@/constants/layout')>(
+    '@/constants/layout'
+  ),
   getChatWidgetBottomOffset: jest.fn((offset: number) => offset),
 }));
 jest.mock('@/lib/optional-gesture-handler', () => ({
@@ -89,13 +91,6 @@ jest.mock('@/stores/ui-store', () => ({
   ),
 }));
 jest.mock('./ChatModal', () => ({ ChatModal: jest.fn(() => null) }));
-// The real hidden-route list, so a route dropped from it fails here.
-jest.mock('./constants', () => ({
-  EDGE_MARGIN: 16,
-  isChatHiddenRoute:
-    jest.requireActual<typeof import('./constants')>('./constants')
-      .isChatHiddenRoute,
-}));
 jest.mock('./styles', () => ({
   styles: new Proxy({}, { get: () => ({}) }),
 }));
@@ -205,8 +200,8 @@ describe('Ogabassey holiday chat', () => {
     jest.setSystemTime(new Date('2026-11-30T23:00:00Z'));
     render(<ChatWidget />);
     expect(screen.getByTestId('santa-head-fab')).toHaveStyle({
-      width: FAB_SIZE,
-      height: FAB_SIZE,
+      width: 60,
+      height: 60,
     });
     const launcher = screen.getByRole('button', {
       name: /open chat assistant/i,

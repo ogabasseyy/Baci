@@ -6,8 +6,17 @@ import type { GiftCardCallback } from './petrock-worker';
 import { createGiftCardWorkerStore } from './petrock-worker-store';
 import { readGiftCardPetrockStatus } from './read-gift-card-petrock-status';
 import { reconcileGiftCardOrder } from './reconcile-gift-card-order';
+import { sendGiftCardRefundEmail } from './refund-email';
 
-export async function reconcileGiftCardCallback(callback: GiftCardCallback) {
+export function reconcileGiftCardCallback(callback: GiftCardCallback) {
+  return reconcile(callback.orderId, callback);
+}
+
+export function reconcileGiftCardPilotOrder(orderId: string) {
+  return reconcile(orderId);
+}
+
+async function reconcile(orderId: string, callback?: GiftCardCallback) {
   const configuration = giftCardWebhookConfigSchema.safeParse({
     databaseUrl: process.env.GIFT_CARD_WEBHOOK_DATABASE_URL,
     databaseCa: process.env.GIFT_CARD_WEBHOOK_DATABASE_CA,
@@ -25,8 +34,8 @@ export async function reconcileGiftCardCallback(callback: GiftCardCallback) {
   });
   const { sql, ...store } = createGiftCardWorkerStore(options);
   try {
-    return await reconcileGiftCardOrder(
-      callback.orderId,
+    const result = await reconcileGiftCardOrder(
+      orderId,
       {
         ...store,
         // The persisted supplier ID came from authenticated placement for
@@ -36,6 +45,8 @@ export async function reconcileGiftCardCallback(callback: GiftCardCallback) {
       },
       callback
     );
+    if (!callback) await sendGiftCardRefundEmail(orderId, store);
+    return result;
   } finally {
     await sql.end({ timeout: 5 });
   }

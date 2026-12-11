@@ -1,13 +1,20 @@
 import { afterEach, expect, it, vi } from 'vitest';
-import { reconcileGiftCardCallback } from './petrock-reconciliation';
+import {
+  reconcileGiftCardCallback,
+  reconcileGiftCardPilotOrder,
+} from './petrock-reconciliation';
 
-const { postgres, getOrder } = vi.hoisted(() => ({
+const { postgres, getOrder, sendRefundEmail } = vi.hoisted(() => ({
   postgres: vi.fn(),
   getOrder: vi.fn(),
+  sendRefundEmail: vi.fn(),
 }));
 vi.mock('postgres', () => ({ default: postgres }));
 vi.mock('../imei-providers/petrock/petrock-client', () => ({
   createPetrockClient: () => ({ getOrder }),
+}));
+vi.mock('./refund-email', () => ({
+  sendGiftCardRefundEmail: sendRefundEmail,
 }));
 
 afterEach(() => {
@@ -29,9 +36,10 @@ it('reports invalid webhook configuration without opening a connection', async (
 });
 
 it.each([
-  true,
-  false,
-])('uses the restricted role and closes the webhook pooler when capture succeeds: %s', async (captureSucceeded) => {
+  [true, true],
+  [false, true],
+  [true, false],
+])('uses the restricted role when capture succeeds: %s, webhook: %s', async (captureSucceeded, withWebhook) => {
   const orderId = 'e7d31ac0-c996-4a22-a362-fc9ba7177731';
   const callback = {
     orderId,
@@ -83,7 +91,9 @@ it.each([
     },
   });
 
-  const result = reconcileGiftCardCallback(callback);
+  const result = withWebhook
+    ? reconcileGiftCardCallback(callback)
+    : reconcileGiftCardPilotOrder(orderId);
   if (captureSucceeded) {
     await expect(result).resolves.toMatchObject({ status: 'captured' });
   } else {
@@ -116,4 +126,12 @@ it.each([
     allowLegacyGiftCardRejection: true,
   });
   expect(sql.end).toHaveBeenCalledOnce();
+  if (withWebhook) {
+    expect(sendRefundEmail).not.toHaveBeenCalled();
+  } else {
+    expect(sendRefundEmail).toHaveBeenCalledExactlyOnceWith(
+      orderId,
+      expect.objectContaining({ claimRefundEmail: expect.any(Function) })
+    );
+  }
 });

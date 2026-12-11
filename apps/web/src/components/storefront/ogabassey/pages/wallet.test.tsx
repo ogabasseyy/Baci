@@ -84,6 +84,23 @@ describe('OgabasseyV2Wallet', () => {
     ).not.toBeInTheDocument();
   });
 
+  it('shows a wallet refund as money returned', async () => {
+    vi.mocked(fetch).mockResolvedValue({
+      json: async () => ({
+        balance: 2500,
+        transactions: [{
+          id: 'refund-1',
+          type: 'refund',
+          amount: 750,
+          description: 'Gift card refund',
+          created_at: '2026-12-11T09:00:00Z',
+        }],
+      }),
+    } as Response);
+    render(<OgabasseyV2Wallet />);
+    expect(await screen.findByText('+ ₦750.00')).toBeInTheDocument();
+  });
+
   it('passes a redirected funding reference to the USDT panel', async () => {
     render(
       <OgabasseyV2Wallet

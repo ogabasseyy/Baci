@@ -5,6 +5,8 @@ import postgres from 'postgres';
 import { getPilotGiftCardOffer } from './get-pilot-gift-card-offer';
 import type { GiftCardWorkerDependencies } from './petrock-worker';
 
+export type GiftCardRefundEmailState = 'pending' | 'sent' | 'needs_review';
+
 export function createGiftCardWorkerStore({
   databaseUrl,
   evidenceKey,
@@ -13,9 +15,7 @@ export function createGiftCardWorkerStore({
   databaseUrl: string;
   evidenceKey: string;
   databaseCa?: string;
-}): Pick<GiftCardWorkerDependencies, 'read' | 'recordResult' | 'seal'> & {
-  sql: ReturnType<typeof postgres>;
-} {
+}) {
   const sql = postgres(databaseUrl, {
     ssl: databaseCa
       ? { ca: databaseCa, rejectUnauthorized: true }
@@ -43,8 +43,10 @@ export function createGiftCardWorkerStore({
     });
     return value;
   }
-  return {
-    sql,
+  const evidenceStore: Pick<
+    GiftCardWorkerDependencies,
+    'read' | 'recordResult' | 'seal'
+  > = {
     async read(id) {
       const [row] = await withWorkerRole(
         (connection) => connection<
@@ -96,6 +98,28 @@ export function createGiftCardWorkerStore({
           typeof value === 'string' ? value : value.toString('base64url')
         )
         .join('.');
+    },
+  };
+  return {
+    ...evidenceStore,
+    sql,
+    async claimRefundEmail(id: string) {
+      const [row] = await withWorkerRole(
+        (connection) => connection<
+          { recipient: string; amount_kobo: string }[]
+        >`
+          select recipient, amount_kobo
+          from public.claim_gift_card_refund_email(${id}::uuid)
+        `
+      );
+      return row;
+    },
+    async finishRefundEmail(id: string, state: GiftCardRefundEmailState) {
+      await withWorkerRole(
+        (connection) => connection`
+          select public.finish_gift_card_refund_email(${id}::uuid, ${state})
+        `
+      );
     },
   };
 }

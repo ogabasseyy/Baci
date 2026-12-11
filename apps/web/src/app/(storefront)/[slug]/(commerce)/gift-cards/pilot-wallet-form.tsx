@@ -1,6 +1,9 @@
 'use client';
 
+import Link from 'next/link';
 import { useActionState } from 'react';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { asRoute } from '@/lib/routes';
 import { runPilotWalletAction } from './pilot-wallet-action';
 
 export function PilotWalletForm({
@@ -13,11 +16,18 @@ export function PilotWalletForm({
   const [state, action, pending] = useActionState(runPilotWalletAction, {
     status: 'idle',
   });
+  const basePath = useMerchantSafe()?.basePath || '';
 
-  if (state.status === 'confirmed') {
+  if (state.status === 'confirmed' || state.status === 'refunded') {
     return (
       <p role="status">
-        Wallet payment recorded. Order reference: {state.orderId}
+        {state.status === 'refunded'
+          ? 'This order was refunded to your wallet.'
+          : 'Wallet payment recorded.'}{' '}
+        Order reference: {state.orderId}.{' '}
+        <Link href={asRoute(`${basePath}/gift-cards/orders/${state.orderId}`)}>
+          View gift card order
+        </Link>
       </p>
     );
   }

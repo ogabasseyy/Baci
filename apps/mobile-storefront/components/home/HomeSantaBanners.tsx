@@ -59,7 +59,7 @@ function SantaBanner({
       <Image
         accessible={false}
         source={artwork}
-        style={styles.artwork}
+        style={[styles.artwork, savings ? styles.savingsArt : styles.santaArt]}
         contentFit="contain"
       />
       <View style={styles.copy}>
@@ -83,7 +83,9 @@ const styles = StyleSheet.create({
     padding: 12,
   },
   savings: { backgroundColor: '#7A1937' },
-  artwork: { width: 54, height: 54, borderRadius: 27 },
+  artwork: { width: 54, height: 54 },
+  savingsArt: { borderRadius: 27 },
+  santaArt: { transform: [{ scale: 1.47 }] },
   copy: { flex: 1, gap: 4 },
   title: { color: '#ffffff', fontSize: 18, fontWeight: '800' },
   subtitle: { color: '#f8edef', fontSize: 14, fontWeight: '500' },

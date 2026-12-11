@@ -59,7 +59,10 @@ export function ChatProductCards({ events, colors }: Props) {
           try {
             router.push({
               pathname: '/product/[slug]',
-              params: { slug: routeId.success ? routeId.data : slug },
+              params: {
+                ...product.selection,
+                slug: routeId.success ? routeId.data : slug,
+              },
             });
           } catch {
             Alert.alert('Couldn’t open product', 'Please try again.');

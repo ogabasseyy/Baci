@@ -28,7 +28,10 @@ const baseMessage: ChatMessage = {
 };
 
 describe('ChatMessageRow', () => {
-  it('keeps the answer readable when a product slug cannot be opened', () => {
+  it.each([
+    ['iphone-11', true],
+    ['../checkout', false],
+  ])('keeps festive shopping readable with product slug %s', (slug, hasCard) => {
     render(
       <ChatMessageRow
         item={{
@@ -45,24 +48,32 @@ describe('ChatMessageRow', () => {
                   name: 'iPhone 11',
                   price: 250000,
                   stock: 1,
-                  slug: '../checkout',
+                  slug,
                   brand: null,
                   category: null,
                   description: null,
                   imageUrl: null,
                   manageStock: true,
-                  hasVariants: false,
+                  hasVariants: true,
                 },
               ],
             },
           ],
         }}
+        festive
         santaMode={false}
         colors={colors}
       />
     );
     expect(screen.getByText('The iPhone 11 is available.')).toBeOnTheScreen();
-    expect(screen.queryByRole('button', { name: /View iPhone/ })).toBeNull();
+    expect(
+      screen.getByTestId('santa-head-avatar', { includeHiddenElements: true })
+    ).toBeOnTheScreen();
+    const options = screen.queryByRole('button', {
+      name: 'View iPhone 11, View options',
+    });
+    if (hasCard) expect(options).toBeOnTheScreen();
+    else expect(options).toBeNull();
   });
   it('renders the AI avatar for assistant messages', () => {
     const { UNSAFE_getByProps } = render(
@@ -101,11 +112,16 @@ describe('ChatMessageRow', () => {
   });
 
   it('uses the Santa avatar in santa mode', () => {
-    const { UNSAFE_getByProps } = render(
+    render(
       <ChatMessageRow item={baseMessage} santaMode={true} colors={colors} />
     );
 
-    expect(UNSAFE_getByProps({ testID: 'santa-head-avatar' })).toBeTruthy();
+    expect(
+      screen.getByTestId('santa-head-avatar', { includeHiddenElements: true })
+    ).toHaveStyle({
+      width: 32,
+      height: 32,
+    });
   });
 
   it('opens verified storefront product links in assistant messages', () => {

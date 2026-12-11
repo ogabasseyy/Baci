@@ -1,4 +1,6 @@
+import { getPhoneLookupSubject } from './get-phone-lookup-subject';
 import { isPhoneOptionExcluded } from './is-phone-option-excluded';
+import { isPhoneOptionOnlyText } from './is-phone-option-only-text';
 import { matchOgabasseyPhoneModels } from './match-ogabassey-phone-models';
 
 const REFERENCE =
@@ -7,16 +9,14 @@ const BETWEEN =
   /^(?:[\s,/:+–-]*\b(?:a|an|the|apple|and|or|but|in|with|on|is|are|that|must|should|be|has|have|available|come|comes|stock|currently|still|only|please|storage|colou?rs?|condition|capacity|version|option|finish|of|preferably|ideally|(?:i|we)(?:\s+(?:want|need|prefer)|(?:\s+would|['’]d)\s+(?:like|prefer)))\b)*[\s,/:+–-]*$/i;
 const AFTER =
   /^(?:(?:\s+(?:in|with)\b)?\s*(?:[.,!?;:]|$)|\s+(?:and|or|but|thanks|please|instead|now|today|currently|in stock|available|(?:of )?storage|capacity|version|variant|finish|colou?rs?|condition|under|below|within|cost|price)\b)/i;
-const STANDALONE =
-  /^(?:[\s.!?,:;+/–-]*\b(?:please|pls|thanks|and|or|in|a|an|the|one|ones|iphone|phone|yes|okay|actually|storage|capacity|condition|colour|color|finish|version|variant)\b)*[\s.!?,:;+/–-]*$/i;
-
 /** Recognize a selection from its attachment to the model or active choice. */
 export function getPhoneOptionAttachment(
   text: string,
   omitOptions: (value: string) => string
 ) {
+  const namedModels = matchOgabasseyPhoneModels(text);
   const subjects = [
-    ...matchOgabasseyPhoneModels(text),
+    ...namedModels,
     ...Array.from(text.matchAll(REFERENCE), ({ index, 0: reference }) => ({
       start: index,
       end: index + reference.length,
@@ -26,11 +26,17 @@ export function getPhoneOptionAttachment(
     /^\s*(?:i|we)\s+(?:want|need|prefer|would like)\b/i,
     ''
   );
-  const standalone = STANDALONE.test(refinement);
+  const lookup = namedModels.length ? null : getPhoneLookupSubject(text);
+  const standalone = isPhoneOptionOnlyText(refinement);
+  const lookupOptions =
+    lookup && isPhoneOptionOnlyText(omitOptions(lookup.value)) ? lookup : null;
   return (start: number, end: number): boolean => {
     if (isPhoneOptionExcluded(text.slice(0, start))) return false;
     return (
       standalone ||
+      (lookupOptions &&
+        start >= lookupOptions.start &&
+        end <= lookupOptions.end) ||
       subjects.some((subject) => {
         if (end <= subject.start) {
           const gap = text.slice(end, subject.start);

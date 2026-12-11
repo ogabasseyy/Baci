@@ -13,7 +13,7 @@ import { useSantaHoliday } from '@/hooks/use-santa-holiday';
 import { getOptionalGestureHandlerRuntime } from '@/lib/optional-gesture-handler';
 import { useUIStore } from '@/stores/ui-store';
 import { ChatConversation } from './ChatConversation';
-import { EDGE_MARGIN, isChatHiddenRoute } from './constants';
+import { EDGE_MARGIN, FAB_SIZE, isChatHiddenRoute } from './constants';
 import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import type { ChatWidgetProps } from './types';
@@ -118,8 +118,9 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
 
   const fabStyle = [
     styles.fab,
-    {
-      backgroundColor: showSantaAvatar ? BRAND.primary : colors.card,
+    !showSantaAvatar && styles.standardFab,
+    !showSantaAvatar && {
+      backgroundColor: colors.card,
       borderColor: isDragging ? BRAND.primary : colors.border,
       borderWidth: isDragging ? 2 : 1,
     },
@@ -128,7 +129,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
   const fabContent = (
     <>
       {showSantaAvatar ? (
-        <SantaAvatar size={38} testID="santa-head-fab" />
+        <SantaAvatar size={FAB_SIZE} testID="santa-head-fab" />
       ) : (
         <Ionicons name="sparkles" size={28} color={BRAND.primary} />
       )}
@@ -284,6 +285,7 @@ export function ChatWidget({ bottomOffset = 90 }: ChatWidgetProps) {
         key={santaMode ? 'wish' : 'assistant'}
         hidden={shouldHide && !showSavingsEnquiry}
         visible={isChatOpen}
+        festive={showSantaAvatar}
         santaMode={santaMode}
         onClose={closeChat}
       />

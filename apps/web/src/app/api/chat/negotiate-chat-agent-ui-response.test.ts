@@ -73,6 +73,29 @@ describe('negotiateChatAgentUiResponse', () => {
     });
   });
 
+  it.each([
+    true,
+    false,
+  ])('sends selection only when the client supports it: %s', async (supported) => {
+    const selection = { variant_id: 'af198260-f0d7-4f89-ae4b-f5a055759001' };
+    const request = new Request('https://example.com/api/chat', {
+      headers: {
+        Accept: storefrontAgentUiContract.mediaType,
+        ...(supported
+          ? { [storefrontAgentUiContract.productSelectionHeader]: '1' }
+          : {}),
+      },
+    });
+    const response = await negotiateChatAgentUiResponse(
+      request,
+      new Response('In stock.'),
+      [{ ...event, products: [{ ...event.products[0], selection }] }]
+    );
+    expect((await response.json()).events[0].products[0].selection).toEqual(
+      supported ? selection : undefined
+    );
+  });
+
   it('keeps plain text when the agent UI media type is declined with q=0', async () => {
     const request = new Request('https://example.com/api/chat', {
       headers: {

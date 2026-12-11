@@ -59,7 +59,9 @@ GRANT SELECT (id, merchant_id, tenant_id, name, template_key, subject, preview_t
   ON public.email_campaigns TO email_marketing_worker;
 -- A durable marker distinguishes a crash before the provider call from a
 -- request whose outcome is uncertain. Only the former may expire and retry.
-ALTER TABLE public.email_campaign_deliveries ADD COLUMN send_started_at timestamptz;
+ALTER TABLE public.email_campaign_deliveries
+  ADD COLUMN send_started_at timestamptz,
+  ADD COLUMN claim_token uuid;
 
 GRANT SELECT (id, campaign_id, merchant_id, recipient_email, status, ses_message_id,
   sent_at, delivered_at, updated_at, send_started_at),
@@ -233,11 +235,15 @@ $$;
 CREATE FUNCTION public.email_worker_claim_delivery(
   p_campaign_id uuid, p_merchant_id uuid, p_recipient_email text, p_recipient_name text DEFAULT NULL
 )
-RETURNS TABLE (outcome text, claimed boolean)
+RETURNS TABLE (outcome text, claimed boolean, claim_token uuid)
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
 SET "request.jwt.claim.role" TO 'service_role'
 AS $$
+DECLARE
+  v_outcome text;
+  v_claimed boolean;
+  v_claim_token uuid;
 BEGIN
   IF p_merchant_id IS NULL OR p_merchant_id IS DISTINCT FROM public.email_worker_merchant()
     OR NOT EXISTS (
@@ -254,14 +260,65 @@ BEGIN
       AND d.recipient_email = lower(btrim(p_recipient_email))
       AND d.status = 'processing' AND d.send_started_at IS NOT NULL
   ) THEN
-    RETURN QUERY SELECT 'already_processed'::text, false;
+    RETURN QUERY SELECT 'already_processed'::text, false, NULL::uuid;
     RETURN;
   END IF;
-  RETURN QUERY SELECT * FROM public.claim_email_campaign_delivery_with_quota(
+  SELECT c.outcome, c.claimed INTO v_outcome, v_claimed
+  FROM public.claim_email_campaign_delivery_with_quota(
     p_campaign_id, p_merchant_id, p_recipient_email, p_recipient_name
-  );
+  ) c;
+  IF v_claimed THEN
+    UPDATE public.email_campaign_deliveries d
+    SET claim_token = gen_random_uuid()
+    WHERE d.campaign_id = p_campaign_id AND d.merchant_id = p_merchant_id
+      AND d.recipient_email = lower(btrim(p_recipient_email)) AND d.status = 'processing'
+      AND d.send_started_at IS NULL
+    RETURNING d.claim_token INTO v_claim_token;
+    IF v_claim_token IS NULL THEN
+      RETURN QUERY SELECT 'already_processed'::text, false, NULL::uuid;
+      RETURN;
+    END IF;
+  END IF;
+  RETURN QUERY SELECT v_outcome, v_claimed, v_claim_token;
 END;
 $$;
+
+CREATE FUNCTION public.email_worker_start_delivery(
+  p_campaign_id uuid, p_merchant_id uuid, p_recipient_email text, p_claim_token uuid
+)
+RETURNS timestamptz
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  started_at timestamptz;
+  tenant_status text;
+BEGIN
+  IF p_merchant_id IS NULL OR p_merchant_id IS DISTINCT FROM public.email_worker_merchant()
+    OR p_claim_token IS NULL THEN
+    RAISE EXCEPTION 'Email worker claim is outside its merchant scope' USING ERRCODE = '42501';
+  END IF;
+  -- Claims and test-send reservations take this same tenant lock before
+  -- counting usage, so none can exclude an attempt that starts here.
+  SELECT t.reputation_status INTO tenant_status
+  FROM public.email_tenants t WHERE t.merchant_id = p_merchant_id FOR UPDATE;
+  IF tenant_status IS NULL OR tenant_status = 'paused' THEN RETURN NULL; END IF;
+
+  started_at := clock_timestamp();
+  UPDATE public.email_campaign_deliveries d SET send_started_at = started_at
+  WHERE d.merchant_id = p_merchant_id AND d.campaign_id = p_campaign_id
+    AND d.recipient_email = lower(btrim(p_recipient_email))
+    AND d.status = 'processing' AND d.claim_token = p_claim_token
+    AND d.send_started_at IS NULL AND d.updated_at >= started_at - interval '15 minutes';
+  IF NOT FOUND THEN RETURN NULL; END IF;
+  RETURN started_at;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.email_worker_start_delivery(uuid, uuid, text, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.email_worker_start_delivery(uuid, uuid, text, uuid)
+  TO email_marketing_worker;
 
 CREATE FUNCTION public.email_worker_record_delivery_event(
   p_event_type text, p_delivery_id uuid DEFAULT NULL,

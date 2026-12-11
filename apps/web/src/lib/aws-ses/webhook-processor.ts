@@ -44,6 +44,40 @@ export async function processSesWebhookEvent(
     throw new Error(`Failed to look up SES delivery: ${lookupError.message}`);
   }
 
+  if (!delivery) {
+    const { data: test, error: testError } = await supabase
+      .from('email_campaign_test_reservations')
+      .select('merchant_id, recipient_email')
+      .eq('ses_message_id', sesEvent.messageId)
+      .maybeSingle<{ merchant_id: string; recipient_email: string }>();
+    if (testError) {
+      throw new Error(
+        `Failed to look up SES test delivery: ${testError.message}`
+      );
+    }
+    if (test) {
+      const reason =
+        sesEvent.eventType === 'Complaint'
+          ? 'spam_complaint'
+          : sesEvent.eventType === 'Bounce' && sesEvent.isPermanent
+            ? 'hard_bounce'
+            : null;
+      if (reason && sesEvent.recipients.includes(test.recipient_email)) {
+        const suppression = await recordEmailSuppression({
+          email: test.recipient_email,
+          merchantId: test.merchant_id,
+          reason,
+          source: 'aws_ses_sns',
+          supabase,
+        });
+        if (!suppression.recorded) {
+          throw new Error('Failed to record SES test-send suppression');
+        }
+      }
+      return { matchedDelivery: true };
+    }
+  }
+
   const resolvedMerchantId = delivery?.merchant_id ?? null;
 
   if (sesEvent.eventType === 'Bounce') {

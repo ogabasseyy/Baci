@@ -26,6 +26,9 @@ INSERT INTO public.email_campaigns (id, merchant_id, tenant_id, name, subject, h
 
 INSERT INTO public.email_suppressions (email, reason) VALUES ('global@example.com', 'manual');
 
+INSERT INTO public.email_suppressions (merchant_id, email, reason) VALUES
+  ('62a00000-0000-4000-8000-000000000002', 'local@example.com', 'manual');
+
 SET LOCAL ROLE email_marketing_worker;
 SELECT set_config('request.jwt.claims', '{"role":"email_marketing_worker","merchant_id":"62a00000-0000-4000-8000-000000000001"}', true);
 
@@ -36,6 +39,10 @@ DECLARE
   claim_result boolean;
   delivery_recorded boolean;
   claim_outcome text;
+  old_token uuid;
+  new_token uuid;
+  campaign uuid := '62a00000-0000-4000-8000-000000000021';
+  merchant uuid := '62a00000-0000-4000-8000-000000000001';
 BEGIN
   SELECT count(id) INTO count_visible FROM public.email_campaigns
     WHERE id IN ('62a00000-0000-4000-8000-000000000021', '62a00000-0000-4000-8000-000000000022');
@@ -99,9 +106,8 @@ BEGIN
 
   -- Simulate a worker persisting a summary it calculated before another
   -- worker had committed a newer count and started a new delivery.
-  PERFORM public.email_worker_claim_delivery(
-    '62a00000-0000-4000-8000-000000000021',
-    '62a00000-0000-4000-8000-000000000001', 'buyer-two@example.com'
+  SELECT claim_token INTO STRICT old_token FROM public.email_worker_claim_delivery(
+    campaign, merchant, 'buyer-two@example.com'
   );
   UPDATE public.email_campaigns SET sent_count = 0, status = 'sent', completed_at = now()
     WHERE id = '62a00000-0000-4000-8000-000000000021';
@@ -111,6 +117,25 @@ BEGIN
       AND status = 'sending' AND sent_count = 1 AND completed_at IS NULL
   ) THEN
     RAISE EXCEPTION 'A stale summary lowered the count or completed an in-flight campaign';
+  END IF;
+
+  UPDATE public.email_campaign_deliveries SET updated_at = now() - interval '20 minutes'
+  WHERE campaign_id = campaign AND recipient_email = 'buyer-two@example.com';
+  IF public.email_worker_start_delivery(campaign, merchant, 'buyer-two@example.com', old_token) IS NOT NULL THEN
+    RAISE EXCEPTION 'An expired lease could start a delivery';
+  END IF;
+
+  SELECT claim_token INTO STRICT new_token FROM public.email_worker_claim_delivery(
+    campaign, merchant, 'buyer-two@example.com'
+  );
+  IF new_token IS NULL OR new_token = old_token THEN
+    RAISE EXCEPTION 'Reclaiming an expired lease did not issue a new token';
+  END IF;
+  IF public.email_worker_start_delivery(campaign, merchant, 'buyer-two@example.com', old_token) IS NOT NULL THEN
+    RAISE EXCEPTION 'A replaced claim could start a delivery';
+  END IF;
+  IF public.email_worker_start_delivery(campaign, merchant, 'buyer-two@example.com', new_token) IS NULL THEN
+    RAISE EXCEPTION 'A current claim could not start a delivery';
   END IF;
 
   UPDATE public.email_campaign_deliveries
@@ -157,19 +182,29 @@ SELECT set_config('request.jwt.claims', '{"role":"authenticated","sub":"62a00000
 
 DO $$
 DECLARE
+  result text;
+  reservation uuid;
   campaign uuid := '62a00000-0000-4000-8000-000000000022';
   merchant uuid := '62a00000-0000-4000-8000-000000000002';
 BEGIN
-  IF public.reserve_email_campaign_test(campaign, merchant) <> 'reserved'
-    OR public.reserve_email_campaign_test(campaign, merchant) <> 'reserved'
-    OR public.reserve_email_campaign_test(campaign, merchant) <> 'quota_reached'
+  IF (SELECT outcome FROM public.reserve_email_campaign_test(campaign, merchant, 'global@example.com')) <> 'suppressed'
+    OR (SELECT outcome FROM public.reserve_email_campaign_test(campaign, merchant, 'local@example.com')) <> 'suppressed'
+  THEN
+    RAISE EXCEPTION 'Test sends could bypass global or merchant suppressions';
+  END IF;
+  SELECT outcome, reservation_id INTO STRICT result, reservation
+  FROM public.reserve_email_campaign_test(campaign, merchant, 'test@example.com');
+  IF result IS DISTINCT FROM 'reserved' OR reservation IS NULL
+    OR NOT public.record_email_campaign_test_message(reservation, 'ses-test-receipt')
+    OR (SELECT outcome FROM public.reserve_email_campaign_test(campaign, merchant, 'other@example.com')) <> 'reserved'
+    OR (SELECT outcome FROM public.reserve_email_campaign_test(campaign, merchant, 'other@example.com')) <> 'quota_reached'
   THEN
     RAISE EXCEPTION 'Test sends did not consume the monthly allowance';
   END IF;
   BEGIN
     PERFORM public.reserve_email_campaign_test(
       '62a00000-0000-4000-8000-000000000021',
-      '62a00000-0000-4000-8000-000000000001'
+      '62a00000-0000-4000-8000-000000000001', 'test@example.com'
     );
     RAISE EXCEPTION 'An authenticated test send could reserve quota for a different merchant';
   EXCEPTION WHEN insufficient_privilege THEN
@@ -184,6 +219,12 @@ SELECT set_config('request.jwt.claims', '{"role":"email_marketing_worker","merch
 DO $$
 DECLARE claim_outcome text;
 BEGIN
+  IF NOT EXISTS (
+    SELECT recipient_email FROM public.email_campaign_test_reservations
+    WHERE ses_message_id = 'ses-test-receipt' AND recipient_email = 'test@example.com'
+  ) THEN
+    RAISE EXCEPTION 'The scoped worker could not look up test feedback';
+  END IF;
   SELECT outcome INTO claim_outcome FROM public.email_worker_claim_delivery(
     '62a00000-0000-4000-8000-000000000022',
     '62a00000-0000-4000-8000-000000000002', 'newsletter@example.com'

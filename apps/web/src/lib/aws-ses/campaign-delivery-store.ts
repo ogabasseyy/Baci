@@ -128,6 +128,7 @@ export async function fetchAllProcessedRecipientEmails(
 
 export interface ClaimCampaignDeliveryResult {
   claimed: boolean;
+  claimToken: string | null;
   outcome: 'claimed' | 'already_processed' | 'quota_reached' | 'paused';
 }
 
@@ -138,66 +139,34 @@ export async function claimCampaignDelivery(
     merchantId: string;
     recipientEmail: string;
     recipientName?: string | null;
-    now: string;
   }
 ): Promise<ClaimCampaignDeliveryResult> {
-  if (typeof supabase.rpc === 'function') {
-    const { data, error } = await supabase
-      .rpc('claim_email_campaign_delivery_with_quota', {
-        p_campaign_id: params.campaignId,
-        p_merchant_id: params.merchantId,
-        p_recipient_email: params.recipientEmail,
-        p_recipient_name: params.recipientName ?? null,
-      })
-      .single<{
-        outcome: ClaimCampaignDeliveryResult['outcome'];
-        claimed: boolean;
-      }>();
-
-    if (error) {
-      throw new Error(
-        `Failed to reserve quota and claim delivery row: ${error.message}`
-      );
-    }
-    return {
-      claimed: data?.claimed === true,
-      outcome: data?.outcome ?? 'already_processed',
-    };
-  }
-
-  const { error: insertError } = await supabase
-    .from('email_campaign_deliveries')
-    .insert({
-      campaign_id: params.campaignId,
-      merchant_id: params.merchantId,
-      recipient_email: params.recipientEmail,
-      recipient_name: params.recipientName ?? null,
-      status: 'processing',
-      updated_at: params.now,
-    });
-
-  if (!insertError) {
-    return { claimed: true, outcome: 'claimed' };
-  }
-
-  const { data: claimed, error: updateError } = await supabase
-    .from('email_campaign_deliveries')
-    .update({
-      status: 'processing',
-      updated_at: params.now,
+  const { data, error } = await supabase
+    .rpc('claim_email_campaign_delivery_with_quota', {
+      p_campaign_id: params.campaignId,
+      p_merchant_id: params.merchantId,
+      p_recipient_email: params.recipientEmail,
+      p_recipient_name: params.recipientName ?? null,
     })
-    .eq('campaign_id', params.campaignId)
-    .eq('recipient_email', params.recipientEmail)
-    .in('status', ['pending', 'failed'])
-    .select('id')
-    .maybeSingle<{ id: string }>();
+    .single<{
+      outcome: ClaimCampaignDeliveryResult['outcome'];
+      claimed: boolean;
+      claim_token: string | null;
+    }>();
 
-  if (updateError) {
-    throw new Error(`Failed to claim delivery row: ${updateError.message}`);
+  if (error) {
+    throw new Error(
+      `Failed to reserve quota and claim delivery row: ${error.message}`
+    );
   }
-  return claimed
-    ? { claimed: true, outcome: 'claimed' }
-    : { claimed: false, outcome: 'already_processed' };
+  if (data?.claimed && !data.claim_token) {
+    throw new Error('Campaign worker did not return a delivery claim token');
+  }
+  return {
+    claimed: data?.claimed === true,
+    outcome: data?.outcome ?? 'already_processed',
+    claimToken: data?.claim_token ?? null,
+  };
 }
 
 export async function markCampaignDeliverySendStarted(
@@ -206,23 +175,19 @@ export async function markCampaignDeliverySendStarted(
     campaignId: string;
     merchantId: string;
     recipientEmail: string;
-    startedAt: string;
+    claimToken: string;
   }
-): Promise<boolean> {
-  const { data, error } = await supabase
-    .from('email_campaign_deliveries')
-    .update({ send_started_at: params.startedAt })
-    .eq('campaign_id', params.campaignId)
-    .eq('merchant_id', params.merchantId)
-    .eq('recipient_email', params.recipientEmail)
-    .eq('status', 'processing')
-    .is('send_started_at', null)
-    .select('id')
-    .maybeSingle<{ id: string }>();
+): Promise<string | null> {
+  const { data, error } = await supabase.rpc('email_worker_start_delivery', {
+    p_campaign_id: params.campaignId,
+    p_merchant_id: params.merchantId,
+    p_recipient_email: params.recipientEmail,
+    p_claim_token: params.claimToken,
+  });
   if (error) {
     throw new Error(`Failed to persist delivery send marker: ${error.message}`);
   }
-  return Boolean(data);
+  return typeof data === 'string' ? data : null;
 }
 
 export async function recordCampaignDeliveryOutcome(

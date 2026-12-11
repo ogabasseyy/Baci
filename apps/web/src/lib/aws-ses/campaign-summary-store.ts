@@ -2,7 +2,6 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AwsSesConfig } from '@/lib/aws-ses/config';
-import { isEmailSuppressed } from '@/lib/email-suppression';
 import {
   type DispatchCampaignResult,
   type EmailCampaignRow,
@@ -23,11 +22,6 @@ export async function dispatchTestCampaignEmail(params: {
   fetchImpl?: SesFetchImplementation;
 }): Promise<DispatchCampaignResult> {
   const normalizedTest = params.testEmail.trim().toLowerCase();
-  if (
-    await isEmailSuppressed(normalizedTest, params.merchantId, params.supabase)
-  ) {
-    throw new Error('Cannot send test email to a suppressed address');
-  }
   const { rendered, listUnsubscribeUrl } = renderCampaignForRecipient({
     config: params.config,
     campaign: params.campaign,
@@ -35,24 +29,33 @@ export async function dispatchTestCampaignEmail(params: {
     storeName: params.fromName,
     recipientEmail: normalizedTest,
   });
-  const reservation = await params.supabase.rpc('reserve_email_campaign_test', {
-    p_campaign_id: params.campaign.id,
-    p_merchant_id: params.merchantId,
-  });
+  const reservation = await params.supabase
+    .rpc('reserve_email_campaign_test', {
+      p_campaign_id: params.campaign.id,
+      p_merchant_id: params.merchantId,
+      p_recipient_email: normalizedTest,
+    })
+    .single<{ outcome: string; reservation_id: string | null }>();
   if (reservation.error) {
     throw new Error(
       `Failed to reserve test-send quota: ${reservation.error.message}`
     );
   }
-  if (reservation.data === 'paused') {
+  if (reservation.data?.outcome === 'suppressed') {
+    throw new Error('Cannot send test email to a suppressed address');
+  }
+  if (reservation.data?.outcome === 'paused') {
     throw new Error('Sending is paused due to bounce or complaint threshold');
   }
-  if (reservation.data !== 'reserved') {
+  if (
+    reservation.data?.outcome !== 'reserved' ||
+    !reservation.data.reservation_id
+  ) {
     throw new Error(
       'Daily warm-up or monthly fair-use send limit reached for this tenant'
     );
   }
-  await sendSesEmail({
+  const { messageId } = await sendSesEmail({
     config: params.config,
     fromAddress: params.fromAddress,
     fromName: params.fromName,
@@ -71,6 +74,19 @@ export async function dispatchTestCampaignEmail(params: {
     },
     fetchImpl: params.fetchImpl,
   });
+  const receipt = await params.supabase.rpc(
+    'record_email_campaign_test_message',
+    {
+      p_reservation_id: reservation.data.reservation_id,
+      p_message_id: messageId,
+    }
+  );
+  if (receipt.error || receipt.data !== true) {
+    throw new Error(
+      'SES accepted the test email but its delivery context could not be saved'
+    );
+  }
+
   return {
     mode: 'test',
     campaignId: params.campaign.id,

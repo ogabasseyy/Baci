@@ -4,6 +4,7 @@ import {
   claimCampaignDelivery,
   fetchAllProcessedRecipientEmails,
   getRemainingQuota,
+  markCampaignDeliverySendStarted,
   persistCampaignSummary,
   recordCampaignDeliveryOutcome,
   reevaluateCampaignReputation,
@@ -79,49 +80,70 @@ describe('campaign-delivery-store', () => {
     expect(processed.has('retry@example.com')).toBe(false);
   });
 
-  it('atomically claims a delivery row and skips if another worker already holds it', async () => {
-    const insertMock = vi
+  it('returns the claim token only to the worker that wins the claim', async () => {
+    const single = vi
       .fn()
-      .mockResolvedValueOnce({ error: null })
       .mockResolvedValueOnce({
-        error: { code: '23505', message: 'duplicate' },
-      });
-    const maybeSingleMock = vi.fn().mockResolvedValueOnce({
-      data: null,
-      error: null,
-    });
-    const supabase = {
-      from: () => ({
-        insert: insertMock,
-        update: () => {
-          const chain = {
-            eq: () => chain,
-            in: () => chain,
-            select: () => ({ maybeSingle: maybeSingleMock }),
-          };
-          return chain;
+        data: { outcome: 'claimed', claimed: true, claim_token: 'claim-1' },
+        error: null,
+      })
+      .mockResolvedValueOnce({
+        data: {
+          outcome: 'already_processed',
+          claimed: false,
+          claim_token: null,
         },
-      }),
-    } as unknown as SupabaseClient;
-
-    const first = await claimCampaignDelivery(supabase, {
+        error: null,
+      });
+    const supabase = { rpc: () => ({ single }) } as unknown as SupabaseClient;
+    const params = {
       campaignId: 'camp-1',
       merchantId: 'merchant-1',
       recipientEmail: 'a@example.com',
-      now: '2026-12-11T12:00:00Z',
-    });
-    const second = await claimCampaignDelivery(supabase, {
-      campaignId: 'camp-1',
-      merchantId: 'merchant-1',
-      recipientEmail: 'a@example.com',
-      now: '2026-12-11T12:00:00Z',
-    });
+    };
 
-    expect(first).toEqual({ claimed: true, outcome: 'claimed' });
-    expect(second).toEqual({ claimed: false, outcome: 'already_processed' });
+    await expect(claimCampaignDelivery(supabase, params)).resolves.toEqual({
+      claimed: true,
+      outcome: 'claimed',
+      claimToken: 'claim-1',
+    });
+    await expect(claimCampaignDelivery(supabase, params)).resolves.toEqual({
+      claimed: false,
+      outcome: 'already_processed',
+      claimToken: null,
+    });
   });
 
-  it('uses atomic quota-reservation RPC when supabase.rpc is available', async () => {
+  it('uses the database send start time and returns null when the lease is lost', async () => {
+    const rpc = vi
+      .fn()
+      .mockResolvedValueOnce({
+        data: '2026-12-11T12:00:00.123456Z',
+        error: null,
+      })
+      .mockResolvedValueOnce({ data: null, error: null });
+    const supabase = { rpc } as unknown as SupabaseClient;
+    const params = {
+      campaignId: 'camp-1',
+      merchantId: 'merchant-1',
+      recipientEmail: 'a@example.com',
+      claimToken: 'claim-1',
+    };
+    await expect(
+      markCampaignDeliverySendStarted(supabase, params)
+    ).resolves.toBe('2026-12-11T12:00:00.123456Z');
+    expect(rpc).toHaveBeenCalledWith('email_worker_start_delivery', {
+      p_campaign_id: 'camp-1',
+      p_merchant_id: 'merchant-1',
+      p_recipient_email: 'a@example.com',
+      p_claim_token: 'claim-1',
+    });
+    await expect(
+      markCampaignDeliverySendStarted(supabase, params)
+    ).resolves.toBeNull();
+  });
+
+  it('uses the atomic quota-reservation RPC', async () => {
     const rpcMock = vi.fn().mockReturnValue({
       single: async () => ({
         data: { outcome: 'quota_reached', claimed: false },
@@ -135,7 +157,6 @@ describe('campaign-delivery-store', () => {
       merchantId: 'merchant-1',
       recipientEmail: 'a@example.com',
       recipientName: 'Ada',
-      now: '2026-12-11T12:00:00Z',
     });
 
     expect(rpcMock).toHaveBeenCalledWith(
@@ -147,7 +168,11 @@ describe('campaign-delivery-store', () => {
         p_recipient_name: 'Ada',
       }
     );
-    expect(res).toEqual({ claimed: false, outcome: 'quota_reached' });
+    expect(res).toEqual({
+      claimed: false,
+      outcome: 'quota_reached',
+      claimToken: null,
+    });
   });
 
   it('throws on delivery outcome update error and reevaluates reputation thresholds', async () => {

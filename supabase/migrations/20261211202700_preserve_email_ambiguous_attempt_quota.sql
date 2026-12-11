@@ -4,11 +4,19 @@
 CREATE TABLE public.email_campaign_test_reservations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   merchant_id uuid NOT NULL REFERENCES public.merchants(id) ON DELETE CASCADE,
+  actor_user_id uuid NOT NULL,
+  recipient_email text NOT NULL,
+  ses_message_id text UNIQUE,
   reserved_at timestamptz NOT NULL DEFAULT now()
 );
 
 ALTER TABLE public.email_campaign_test_reservations ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.email_campaign_test_reservations FROM PUBLIC, anon, authenticated;
+GRANT SELECT (merchant_id, recipient_email, ses_message_id)
+  ON public.email_campaign_test_reservations TO email_marketing_worker;
+CREATE POLICY email_worker_test_event_read ON public.email_campaign_test_reservations
+  FOR SELECT TO email_marketing_worker
+  USING (merchant_id = (SELECT public.email_worker_merchant()));
 CREATE INDEX idx_email_campaign_test_reservations_merchant_time
   ON public.email_campaign_test_reservations (merchant_id, reserved_at);
 
@@ -45,8 +53,10 @@ REVOKE ALL ON FUNCTION public.email_campaign_quota_usage(uuid)
 
 -- Reserve before calling SES, even if the provider later rejects a test send.
 -- A rejected call cannot be retried indefinitely to probe arbitrary addresses.
-CREATE FUNCTION public.reserve_email_campaign_test(p_campaign_id uuid, p_merchant_id uuid)
-RETURNS text
+CREATE FUNCTION public.reserve_email_campaign_test(
+  p_campaign_id uuid, p_merchant_id uuid, p_recipient_email text
+)
+RETURNS TABLE (outcome text, reservation_id uuid)
 LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = ''
 AS $$
@@ -54,8 +64,11 @@ DECLARE
   tenant public.email_tenants%ROWTYPE;
   v_day_used integer;
   v_month_used integer;
+  v_reservation_id uuid;
+  v_actor_id uuid := auth.uid();
+  v_email text := lower(btrim(p_recipient_email));
 BEGIN
-  IF NOT EXISTS (
+  IF v_actor_id IS NULL OR v_email IS NULL OR v_email = '' OR NOT EXISTS (
     SELECT 1 FROM public.get_user_access() a
     WHERE a.merchant_id = p_merchant_id AND (
       a.is_owner
@@ -75,21 +88,55 @@ BEGIN
 
   SELECT * INTO STRICT tenant FROM public.email_tenants t
   WHERE t.merchant_id = p_merchant_id FOR UPDATE;
-  IF tenant.reputation_status = 'paused' THEN RETURN 'paused'; END IF;
+  IF tenant.reputation_status = 'paused' THEN
+    RETURN QUERY SELECT 'paused'::text, NULL::uuid;
+    RETURN;
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.email_suppressions s
+    WHERE lower(s.email) = v_email
+      AND (s.merchant_id IS NULL OR s.merchant_id = p_merchant_id)
+  ) THEN
+    RETURN QUERY SELECT 'suppressed'::text, NULL::uuid;
+    RETURN;
+  END IF;
 
   SELECT q.day_used, q.month_used INTO v_day_used, v_month_used
   FROM public.email_campaign_quota_usage(p_merchant_id) q;
   IF v_day_used >= tenant.daily_warmup_limit OR v_month_used >= tenant.monthly_send_limit THEN
-    RETURN 'quota_reached';
+    RETURN QUERY SELECT 'quota_reached'::text, NULL::uuid;
+    RETURN;
   END IF;
 
-  INSERT INTO public.email_campaign_test_reservations (merchant_id) VALUES (p_merchant_id);
-  RETURN 'reserved';
+  INSERT INTO public.email_campaign_test_reservations (merchant_id, actor_user_id, recipient_email)
+  VALUES (p_merchant_id, v_actor_id, v_email)
+  RETURNING id INTO v_reservation_id;
+  RETURN QUERY SELECT 'reserved'::text, v_reservation_id;
 END;
 $$;
-REVOKE ALL ON FUNCTION public.reserve_email_campaign_test(uuid, uuid)
+REVOKE ALL ON FUNCTION public.reserve_email_campaign_test(uuid, uuid, text)
   FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.reserve_email_campaign_test(uuid, uuid) TO authenticated;
+GRANT EXECUTE ON FUNCTION public.reserve_email_campaign_test(uuid, uuid, text) TO authenticated;
+
+CREATE FUNCTION public.record_email_campaign_test_message(p_reservation_id uuid, p_message_id text)
+RETURNS boolean
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+AS $$
+BEGIN
+  IF nullif(btrim(p_message_id), '') IS NULL OR length(p_message_id) > 255 THEN
+    RAISE EXCEPTION 'Invalid SES message ID' USING ERRCODE = '22023';
+  END IF;
+  UPDATE public.email_campaign_test_reservations r
+  SET ses_message_id = p_message_id
+  WHERE r.id = p_reservation_id AND r.actor_user_id = auth.uid()
+    AND (r.ses_message_id IS NULL OR r.ses_message_id = p_message_id);
+  RETURN FOUND;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.record_email_campaign_test_message(uuid, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.record_email_campaign_test_message(uuid, text) TO authenticated;
 
 CREATE OR REPLACE FUNCTION public.claim_email_campaign_delivery_with_quota(
   p_campaign_id uuid,

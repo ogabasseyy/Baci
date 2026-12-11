@@ -6,6 +6,7 @@ describe('processSesWebhookEvent', () => {
   const recordSuppressionInserts: unknown[] = [];
   const rpcCalls: Array<{ fn: string; params: Record<string, unknown> }> = [];
   let deliveryRow: Record<string, unknown> | null;
+  let testDelivery: { merchant_id: string; recipient_email: string } | null;
   let rpcError: { message: string } | null;
 
   function makeSupabase(): SupabaseClient {
@@ -16,6 +17,15 @@ describe('processSesWebhookEvent', () => {
             select: () => ({
               eq: () => ({
                 maybeSingle: async () => ({ data: deliveryRow, error: null }),
+              }),
+            }),
+          };
+        }
+        if (table === 'email_campaign_test_reservations') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: testDelivery, error: null }),
               }),
             }),
           };
@@ -65,6 +75,7 @@ describe('processSesWebhookEvent', () => {
     recordSuppressionInserts.length = 0;
     rpcCalls.length = 0;
     rpcError = null;
+    testDelivery = null;
     deliveryRow = {
       id: 'del-1',
       campaign_id: 'camp-1',
@@ -126,6 +137,30 @@ describe('processSesWebhookEvent', () => {
     ).rejects.toThrow(
       'Failed to record complaint delivery event: serialization failure'
     );
+  });
+
+  it('suppresses a bounced test recipient without updating campaign counters', async () => {
+    deliveryRow = null;
+    testDelivery = {
+      merchant_id: 'merchant-1',
+      recipient_email: 'test@example.com',
+    };
+    const result = await processSesWebhookEvent(makeSupabase(), {
+      eventType: 'Bounce',
+      messageId: 'ses-test',
+      recipients: ['test@example.com', 'other@example.com'],
+      isPermanent: true,
+    });
+
+    expect(result).toEqual({ matchedDelivery: true });
+    expect(recordSuppressionInserts).toEqual([
+      expect.objectContaining({
+        email: 'test@example.com',
+        merchant_id: 'merchant-1',
+        reason: 'hard_bounce',
+      }),
+    ]);
+    expect(rpcCalls).toEqual([]);
   });
 
   it('skips suppression for unmatched bounce without a delivery row', async () => {

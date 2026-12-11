@@ -70,14 +70,30 @@ export function createDispatcherSupabaseMock(options?: {
   const supabase = {
     rpc: (name: string) => {
       if (name === 'reserve_email_campaign_test') {
+        return {
+          single: async () => ({
+            data: {
+              outcome: options?.testQuotaReached ? 'quota_reached' : 'reserved',
+              reservation_id: options?.testQuotaReached
+                ? null
+                : 'test-reservation',
+            },
+            error: null,
+          }),
+        };
+      }
+      if (name === 'record_email_campaign_test_message') {
+        return Promise.resolve({ data: true, error: null });
+      }
+      if (name === 'email_worker_start_delivery') {
         return Promise.resolve({
-          data: options?.testQuotaReached ? 'quota_reached' : 'reserved',
+          data: options?.alreadyStarted ? null : '2026-12-11T12:00:00Z',
           error: null,
         });
       }
       return {
         single: async () => ({
-          data: { claimed: true, outcome: 'claimed' },
+          data: { claimed: true, outcome: 'claimed', claim_token: 'claim-1' },
           error: null,
         }),
       };

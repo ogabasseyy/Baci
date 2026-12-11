@@ -166,7 +166,6 @@ export async function dispatchEmailCampaign({
     }
 
     const recipient = batch[index];
-    const sentAt = new Date().toISOString();
 
     if (await isEmailSuppressed(recipient.email, merchantId, supabase)) {
       processedInLoop += 1;
@@ -178,7 +177,6 @@ export async function dispatchEmailCampaign({
       merchantId,
       recipientEmail: recipient.email,
       recipientName: recipient.name,
-      now: sentAt,
     });
     if (!claim.claimed) {
       if (claim.outcome === 'paused') {
@@ -193,14 +191,15 @@ export async function dispatchEmailCampaign({
       continue;
     }
 
-    processedInLoop += 1;
-    const sendStarted = await markCampaignDeliverySendStarted(supabase, {
+    if (!claim.claimToken) continue;
+    const sentAt = await markCampaignDeliverySendStarted(supabase, {
       campaignId,
       merchantId,
       recipientEmail: recipient.email,
-      startedAt: sentAt,
+      claimToken: claim.claimToken,
     });
-    if (!sendStarted) continue;
+    if (!sentAt) continue;
+    processedInLoop += 1;
     let sesMessageId: string | null = null;
     try {
       const { rendered, listUnsubscribeUrl } = renderCampaignForRecipient({

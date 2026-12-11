@@ -1,9 +1,7 @@
+import { FAST_CATALOG_AMOUNT } from './fast-catalog-amount';
 import { isStandaloneNairaBudget } from './is-standalone-naira-budget';
-import {
-  FAST_CATALOG_AMOUNT,
-  readFastCatalogCurrencySuffix,
-  readFastCatalogCurrencyToken,
-} from './read-fast-catalog-currency-token';
+import { readFastCatalogCurrencySuffix } from './read-fast-catalog-currency-suffix';
+import { readFastCatalogCurrencyToken } from './read-fast-catalog-currency-token';
 
 const RELATIVE_BUDGET_AMOUNT = String.raw`(?:\s*[,;]\s*|\s+)(?:which|that)\s+is\b`;
 const BUDGET_AMOUNT_INTRO = String.raw`(?:\s+(?:of|is|at(?!\s+most\b))\b|\s*[:=]|${RELATIVE_BUDGET_AMOUNT})`;

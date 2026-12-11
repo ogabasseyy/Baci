@@ -16,7 +16,7 @@ const CHOICE_WITH_OPTIONS = `(?:it|(?:this|that)(?: (?:one|phone))?)(?: ${AVAILA
 const OPTION_QUESTION_WORDS =
   'a|an|any|the|of|in|with|and|or|only|storage|capacity|colou?rs?|conditions?|version|variant|finish|please|in stock|available';
 const CONFIGURED_STATUS = new RegExp(
-  `^(?:(?:do you (?:have|stock)|can i (?:get|buy)|is|are) ${CHOICE_WITH_OPTIONS}|(?:the )?(?:first|second|former|latter) (?:one|phone|model|option)(?:[,:]\\s*|\\s+)(?:is|are))\\b(?:[\\s,/:+/-]*\\b(?:${OPTION_QUESTION_WORDS})\\b)*[.!?\\s]*$`,
+  `^(?:(?:do you (?:have|stock)|can i (?:get|buy)|how much (?:is|are)|is|are) ${CHOICE_WITH_OPTIONS}|(?:the )?(?:first|second|former|latter) (?:one|phone|model|option)(?:[,:]\\s*|\\s+)(?:is|are))\\b(?:[\\s,/:+/-]*\\b(?:${OPTION_QUESTION_WORDS})\\b)*[.!?\\s]*$`,
   'i'
 );
 

@@ -4,6 +4,7 @@ import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
 it.each([
   ['How much is the second one?', true],
   ['Is it in stock?', true],
+  ['How much is that in 128GB?', true],
   ['Do you have that in 128GB?', true],
   ['Do you have that in any color?', true],
   ['Do you have that in any storage?', true],

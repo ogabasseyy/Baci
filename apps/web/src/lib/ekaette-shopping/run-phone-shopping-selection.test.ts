@@ -96,6 +96,7 @@ it.each([
 });
 
 it.each([
+  ['How much is that in 128GB?', false],
   ['Do you have that in 128GB?', false],
   ['Is that in 128GB in stock?', false],
   ['Is that available in 128GB?', false],

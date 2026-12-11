@@ -1,9 +1,7 @@
+import { FAST_CATALOG_AMOUNT } from './fast-catalog-amount';
 import { getFastCatalogBudgetCues } from './get-fast-catalog-budget-cues';
-import {
-  readFastCatalogCurrencyToken as currencyToken,
-  FAST_CATALOG_AMOUNT,
-  readFastCatalogCurrencySuffix,
-} from './read-fast-catalog-currency-token';
+import { readFastCatalogCurrencySuffix } from './read-fast-catalog-currency-suffix';
+import { readFastCatalogCurrencyToken as currencyToken } from './read-fast-catalog-currency-token';
 
 type CurrencyToken = NonNullable<ReturnType<typeof currencyToken>>;
 

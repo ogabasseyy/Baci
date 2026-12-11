@@ -111,26 +111,28 @@ async function applySuppressions(
     for (const item of chunk) {
       const existing = existingByEmail.get(item.email);
       if (existing) {
-        if (
-          PERMANENT_SUPPRESSION_REASONS.has(existing.reason) &&
-          !PERMANENT_SUPPRESSION_REASONS.has(item.reason)
-        ) {
+        const updatesPermanentReason = PERMANENT_SUPPRESSION_REASONS.has(item.reason);
+        if (PERMANENT_SUPPRESSION_REASONS.has(existing.reason) && !updatesPermanentReason) {
           continue;
         }
-        const { error: updateError } = await supabase
+        let update = supabase
           .from('email_suppressions')
-          .update({
-            reason: item.reason,
-            source: 'zoho_import',
-            updated_at: now,
-          })
+          .update(
+            { reason: item.reason, source: 'zoho_import', updated_at: now },
+            { count: 'exact' }
+          )
           .eq('id', existing.id);
+        if (!updatesPermanentReason) {
+          const protectedReasons = [...PERMANENT_SUPPRESSION_REASONS].join(',');
+          update = update.not('reason', 'in', `(${protectedReasons})`);
+        }
+        const { count, error: updateError } = await update;
         if (updateError) {
           throw new Error(
             `Failed to update email suppression: ${updateError.message}`
           );
         }
-        updated += 1;
+        updated += count ?? 0;
       } else {
         toInsert.push({
           merchant_id: merchantId,

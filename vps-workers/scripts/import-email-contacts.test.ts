@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   parseImportEmailContactsArgs,
   runImportEmailContacts,
@@ -196,4 +196,40 @@ describe('import-email-contacts CLI', () => {
     expect(result.applied?.suppressionsUpdated).toBe(0);
     expect(updatedRows).toHaveLength(0);
   });
+  it('preserves a permanent suppression recorded between the lookup and import update', async () => {
+    const csvPath = await writeTempCsv(
+      'contacts.csv',
+      'Contact Email,Contact Status\nbounced@example.com,Unsubscribed'
+    );
+    let reason = 'unsubscribed';
+    const reasonFilter = vi.fn(async (_column: string, _operator: string, values: string) => {
+      if (values.includes(reason)) return { count: 0, error: null };
+      reason = 'unsubscribed';
+      return { count: 1, error: null };
+    });
+    const supabase = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            in: async () => {
+              const data = [{ id: 'sup-1', email: 'bounced@example.com', reason }];
+              reason = 'hard_bounce';
+              return { data, error: null };
+            },
+          }),
+        }),
+        update: () => ({ eq: () => ({ not: reasonFilter }) }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const result = await runImportEmailContacts({
+      argv: ['--file', csvPath, '--apply'],
+      supabase,
+    });
+
+    expect(reasonFilter).toHaveBeenCalledWith('reason', 'in', '(hard_bounce,spam_complaint,manual)');
+    expect(reason).toBe('hard_bounce');
+    expect(result.applied?.suppressionsUpdated).toBe(0);
+  });
+
 });

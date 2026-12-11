@@ -85,8 +85,8 @@ describe('QuizLobbyEventCard', () => {
     expect(screen.getByText('open box')).toBeTruthy();
     expect(screen.getByText('20 questions')).toBeTruthy();
     expect(screen.getByText('10s each')).toBeTruthy();
-    expect(screen.getByText('until quiz ends')).toBeTruthy();
-    expect(screen.queryByText('until entries close')).toBeNull();
+    expect(screen.getByText('until entries close')).toBeTruthy();
+    expect(screen.getByText('00:20')).toBeTruthy();
     fireEvent.press(
       screen.getByRole('button', { name: 'Play for free Redmi Warriors' })
     );
@@ -165,7 +165,7 @@ describe('QuizLobbyEventCard', () => {
   it.each([
     false,
     true,
-  ])('closes entries at zero while retaining recovery access: %s', (isResume) => {
+  ])('closes entries before the last question window while retaining recovery access: %s', (isResume) => {
     jest.useFakeTimers();
     jest.setSystemTime(new Date('2026-08-09T18:00:00.000Z'));
     const onExpire = jest.fn<() => void>();
@@ -174,7 +174,7 @@ describe('QuizLobbyEventCard', () => {
     render(
       <QuizLobbyEventCard
         event={{
-          endsAt: '2026-08-09T18:00:01.000Z',
+          endsAt: '2026-08-09T18:00:10.000Z',
           id: 'event-expiring',
           prizeName: 'iPhone XR',
           questionCount: 5,
@@ -200,7 +200,15 @@ describe('QuizLobbyEventCard', () => {
       })
     ).toBeTruthy();
 
-    act(() => jest.advanceTimersByTime(1000));
+    act(() => jest.advanceTimersByTime(250));
+    expect(
+      screen.getByRole('button', {
+        name: `${isResume ? 'Resume quiz' : 'Entries closed'} Expiring quiz`,
+      }).props.accessibilityState
+    ).toEqual({ disabled: !isResume });
+    expect(screen.getByText('until quiz ends')).toBeTruthy();
+    expect(onExpire).not.toHaveBeenCalled();
+    act(() => jest.advanceTimersByTime(9750));
 
     expect(screen.queryByText('until quiz ends')).toBeNull();
     expect(screen.queryByText('LIVE')).toBeNull();
@@ -280,8 +288,8 @@ describe('QuizLobbyEventCard', () => {
         />
       );
 
-      expect(screen.getByText('19:00')).toBeTruthy();
-      expect(screen.queryByText('29:00')).toBeNull();
+      expect(screen.getByText('18:50')).toBeTruthy();
+      expect(screen.queryByText('28:50')).toBeNull();
     });
   });
 });

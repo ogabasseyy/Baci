@@ -232,7 +232,7 @@ describe('provisional quiz score', () => {
     expect(screen.getByText('Live standings')).toBeTruthy();
   });
 
-  it('bugfix: shows optimistic self row and enables fast self-sync even when submittedAt is null on buzzer finish', () => {
+  it('syncs buzzer finishes without adding an unconfirmed player to the board', () => {
     jest.mocked(useQuizResultsLeaderboard).mockReturnValue({
       leaderboard: {
         currentPlayer: null,
@@ -255,20 +255,14 @@ describe('provisional quiz score', () => {
       participantCount: 1,
       isSelfSyncing: true,
     });
-    render(
-      <QuizResultsPanel
-        {...props}
-        currentPlayerDisplayName="bassey"
-        submittedAt={null}
-      />
-    );
+    render(<QuizResultsPanel {...props} submittedAt={null} />);
 
     expect(
       jest.mocked(useQuizResultsLeaderboard).mock.lastCall?.[0]
         .awaitingSelfEntry
     ).toBe(true);
-    expect(screen.getByText('bassey  (You)')).toBeTruthy();
-    expect(screen.getByText('Updating rankings with your score…')).toBeTruthy();
+    expect(screen.queryByText('bassey  (You)')).toBeNull();
+    expect(screen.getByText('1 participant')).toBeTruthy();
   });
 
   it('shows an in-app shop CTA for finalized non-winners when sponsorProductSlug is set', () => {

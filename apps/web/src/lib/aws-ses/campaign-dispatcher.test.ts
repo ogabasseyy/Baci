@@ -107,11 +107,18 @@ function createDispatcherSupabaseMock(options?: {
               }),
             }),
           }),
-          update: (values: unknown) => ({
-            eq: async () => {
-              campaignUpdates.push(values);
-              return { error: null };
-            },
+          update: (values: { status: string }) => ({
+            eq: () => ({
+              select: () => ({
+                maybeSingle: async () => {
+                  campaignUpdates.push(values);
+                  return {
+                    data: { sent_count: 1, status: values.status },
+                    error: null,
+                  };
+                },
+              }),
+            }),
           }),
         };
       }
@@ -268,7 +275,7 @@ describe('dispatchEmailCampaign', () => {
     expect(deliveryUpserts).toHaveLength(1);
     expect(campaignUpdates[0]).toMatchObject({
       status: 'sent',
-      sent_count: 1,
+      sent_count: 0,
       total_recipients: 1,
     });
   });

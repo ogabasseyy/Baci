@@ -54,7 +54,7 @@ GRANT SELECT (id, merchant_id, aws_tenant_name, aws_configuration_set, sending_d
   ON public.email_tenants TO email_marketing_worker;
 GRANT SELECT (id, merchant_id, tenant_id, name, template_key, subject, preview_text,
   html_body, text_body, segment, status, total_recipients, sent_count, delivered_count,
-  bounce_count, permanent_bounce_count, complaint_count, unsubscribe_count, created_at, scheduled_at),
+  bounce_count, permanent_bounce_count, complaint_count, unsubscribe_count, created_at, scheduled_at, completed_at),
   UPDATE (tenant_id, status, total_recipients, sent_count, updated_at, completed_at)
   ON public.email_campaigns TO email_marketing_worker;
 GRANT SELECT (id, campaign_id, merchant_id, recipient_email, status, ses_message_id,
@@ -300,3 +300,43 @@ REVOKE ALL ON FUNCTION public.email_worker_record_delivery_event(text, uuid, uui
   FROM PUBLIC, anon, authenticated, service_role;
 GRANT EXECUTE ON FUNCTION public.email_worker_claim_delivery(uuid, uuid, text, text),
   public.email_worker_record_delivery_event(text, uuid, uuid, text) TO email_marketing_worker;
+
+-- Run after the protected-column trigger while the campaign row is locked by
+-- UPDATE. A late summary cannot roll back another worker's committed progress.
+CREATE FUNCTION public.reconcile_email_campaign_summary()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  IF current_user <> 'email_marketing_worker' AND auth.role() IS DISTINCT FROM 'service_role' THEN
+    RETURN NEW;
+  END IF;
+  IF OLD.status = 'sent' OR (
+    OLD.status IN ('paused', 'failed') AND NEW.status IN ('sending', 'sent')
+  ) THEN
+    NEW.status := OLD.status;
+    NEW.completed_at := OLD.completed_at;
+  ELSIF NEW.status = 'sent' AND EXISTS (
+    SELECT 1 FROM public.email_campaign_deliveries d
+    WHERE d.campaign_id = OLD.id AND d.merchant_id = OLD.merchant_id
+      AND d.status = 'processing'
+  ) THEN
+    NEW.status := 'sending';
+    NEW.completed_at := OLD.completed_at;
+  END IF;
+
+  NEW.sent_count := GREATEST(OLD.sent_count, (
+    SELECT count(*)::integer
+    FROM public.email_campaign_deliveries d
+    WHERE d.campaign_id = OLD.id AND d.merchant_id = OLD.merchant_id
+      AND d.sent_at IS NOT NULL
+  ));
+  RETURN NEW;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.reconcile_email_campaign_summary() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER trg_email_campaigns_reconcile_summary
+  BEFORE UPDATE OF sent_count ON public.email_campaigns
+  FOR EACH ROW EXECUTE FUNCTION public.reconcile_email_campaign_summary();

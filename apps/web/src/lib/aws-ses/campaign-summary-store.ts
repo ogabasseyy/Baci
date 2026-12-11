@@ -77,14 +77,6 @@ export async function dispatchTestCampaignEmail(params: {
   };
 }
 
-const ACCEPTED_DELIVERY_STATUSES = [
-  'sent',
-  'delivered',
-  'bounced',
-  'complained',
-  'suppressed',
-] as const;
-
 export async function reevaluateCampaignReputation(
   supabase: SupabaseClient,
   campaignId: string,
@@ -149,66 +141,43 @@ export async function persistCampaignSummary(
     tenantId: string;
     status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'paused' | 'failed';
     totalRecipients: number;
-    fallbackSentCount: number;
   }
-): Promise<{ sentCount: number }> {
-  let persistedSentCount = params.fallbackSentCount;
-  let effectiveStatus = params.status;
-  const countQuery = supabase
-    .from('email_campaign_deliveries')
-    .select('id', { count: 'exact', head: true })
-    .eq('campaign_id', params.campaignId);
-  if (typeof countQuery.in === 'function') {
-    const { count, error: countError } = await countQuery.in('status', [
-      ...ACCEPTED_DELIVERY_STATUSES,
-    ]);
-    if (countError) {
-      throw new Error(
-        `Failed to reconcile campaign sent count: ${countError.message}`
-      );
-    }
-    if (typeof count === 'number') {
-      persistedSentCount = Math.max(params.fallbackSentCount, count);
-    }
-  }
-
-  if (effectiveStatus === 'sent') {
-    const inFlightQuery = supabase
-      .from('email_campaign_deliveries')
-      .select('id', { count: 'exact', head: true })
-      .eq('campaign_id', params.campaignId);
-    if (typeof inFlightQuery.eq === 'function') {
-      const { count: inFlightCount, error: inFlightError } =
-        await inFlightQuery.eq('status', 'processing');
-      if (inFlightError) {
-        throw new Error(
-          `Failed to verify in-flight deliveries: ${inFlightError.message}`
-        );
-      }
-      if ((inFlightCount ?? 0) > 0) {
-        effectiveStatus = 'sending';
-      }
-    }
-  }
-
+): Promise<{ sentCount: number; status: EmailCampaignRow['status'] }> {
+  type Summary = Pick<EmailCampaignRow, 'sent_count' | 'status'>;
   const now = new Date().toISOString();
-  const { error: updateError } = await supabase
+  const result = await supabase
     .from('email_campaigns')
     .update({
       tenant_id: params.tenantId,
-      status: effectiveStatus,
+      status: params.status,
       total_recipients: params.totalRecipients,
-      sent_count: persistedSentCount,
+      // Updating the counter invokes the database reconciliation trigger.
+      sent_count: 0,
       updated_at: now,
-      ...(effectiveStatus === 'sent' ? { completed_at: now } : {}),
+      ...(params.status === 'sent' ? { completed_at: now } : {}),
     })
-    .eq('id', params.campaignId);
-
-  if (updateError) {
+    .eq('id', params.campaignId)
+    .select('sent_count, status')
+    .maybeSingle<Summary>();
+  if (result.error) {
     throw new Error(
-      `Failed to persist campaign summary: ${updateError.message}`
+      `Failed to persist campaign summary: ${result.error.message}`
     );
   }
 
-  return { sentCount: persistedSentCount };
+  // The worker can read a campaign another worker completed while this batch
+  // was running. Its write policy prevents changing the completed row.
+  const summary = result.data
+    ? result
+    : await supabase
+        .from('email_campaigns')
+        .select('sent_count, status')
+        .eq('id', params.campaignId)
+        .single<Summary>();
+  if (summary.error || !summary.data) {
+    throw new Error(
+      `Failed to read campaign summary: ${summary.error?.message ?? 'campaign not found'}`
+    );
+  }
+  return { sentCount: summary.data.sent_count, status: summary.data.status };
 }

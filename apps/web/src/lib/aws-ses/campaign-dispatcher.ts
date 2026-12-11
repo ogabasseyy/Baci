@@ -265,12 +265,11 @@ export async function dispatchEmailCampaign({
       ? 'sent'
       : 'sending';
 
-  const { sentCount } = await persistCampaignSummary(supabase, {
+  const { sentCount, status } = await persistCampaignSummary(supabase, {
     campaignId,
     tenantId: tenant.id,
     status: nextStatus,
     totalRecipients: eligibleRecipients.length,
-    fallbackSentCount: campaign.sent_count + sentNow,
   });
 
   if (sentNow > 0 || sentCount > campaign.sent_count) {
@@ -284,7 +283,7 @@ export async function dispatchEmailCampaign({
     sent: sentNow,
     failed: failedNow,
     remainingEligible,
-    status: nextStatus,
+    status,
     ...(quotaReachedInLoop ? { quotaReached: true } : {}),
   };
 }

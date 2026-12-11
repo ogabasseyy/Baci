@@ -211,25 +211,21 @@ describe('campaign-delivery-store', () => {
   it('reconciles persisted delivery count and throws if campaign summary update fails', async () => {
     const summaryUpdates: unknown[] = [];
     const okSupabase = {
-      from: (table: string) => {
-        if (table === 'email_campaign_deliveries') {
-          return {
+      from: () => ({
+        update: (values: unknown) => ({
+          eq: () => ({
             select: () => ({
-              eq: () => ({
-                in: async () => ({ count: 42, error: null }),
-              }),
+              maybeSingle: async () => {
+                summaryUpdates.push(values);
+                return {
+                  data: { sent_count: 42, status: 'sent' },
+                  error: null,
+                };
+              },
             }),
-          };
-        }
-        return {
-          update: (values: unknown) => ({
-            eq: async () => {
-              summaryUpdates.push(values);
-              return { error: null };
-            },
           }),
-        };
-      },
+        }),
+      }),
     } as unknown as SupabaseClient;
 
     const result = await persistCampaignSummary(okSupabase, {
@@ -237,28 +233,22 @@ describe('campaign-delivery-store', () => {
       tenantId: 'tenant-1',
       status: 'sent',
       totalRecipients: 42,
-      fallbackSentCount: 10,
     });
-    expect(result).toEqual({ sentCount: 42 });
-    expect(summaryUpdates[0]).toMatchObject({ sent_count: 42, status: 'sent' });
+    expect(result).toEqual({ sentCount: 42, status: 'sent' });
+    expect(summaryUpdates[0]).toMatchObject({ sent_count: 0, status: 'sent' });
 
     const failingSummarySupabase = {
-      from: (table: string) => {
-        if (table === 'email_campaign_deliveries') {
-          return {
+      from: () => ({
+        update: () => ({
+          eq: () => ({
             select: () => ({
-              eq: () => ({
-                in: async () => ({ count: 42, error: null }),
+              maybeSingle: async () => ({
+                error: { message: 'write timeout' },
               }),
             }),
-          };
-        }
-        return {
-          update: () => ({
-            eq: async () => ({ error: { message: 'write timeout' } }),
           }),
-        };
-      },
+        }),
+      }),
     } as unknown as SupabaseClient;
 
     await expect(
@@ -267,7 +257,6 @@ describe('campaign-delivery-store', () => {
         tenantId: 'tenant-1',
         status: 'sent',
         totalRecipients: 42,
-        fallbackSentCount: 42,
       })
     ).rejects.toThrow('Failed to persist campaign summary: write timeout');
   });

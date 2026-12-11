@@ -76,6 +76,22 @@ BEGIN
     RAISE EXCEPTION 'Scoped event did not persist delivery and campaign counter';
   END IF;
 
+  -- Simulate a worker persisting a summary it calculated before another
+  -- worker had committed a newer count and started a new delivery.
+  PERFORM public.email_worker_claim_delivery(
+    '62a00000-0000-4000-8000-000000000021',
+    '62a00000-0000-4000-8000-000000000001', 'buyer-two@example.com'
+  );
+  UPDATE public.email_campaigns SET sent_count = 0, status = 'sent', completed_at = now()
+    WHERE id = '62a00000-0000-4000-8000-000000000021';
+  IF NOT EXISTS (
+    SELECT id FROM public.email_campaigns
+    WHERE id = '62a00000-0000-4000-8000-000000000021'
+      AND status = 'sending' AND sent_count = 1 AND completed_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'A stale summary lowered the count or completed an in-flight campaign';
+  END IF;
+
   IF auth.role() <> 'email_marketing_worker' THEN
     RAISE EXCEPTION 'Wrapper role leaked into its caller';
   END IF;

@@ -113,13 +113,13 @@ export function useOrderDetailsController() {
         },
         (payload) => {
           log.debug('Order updated in realtime:', payload);
-          if (!isOrderRealtimePayload(payload)) {
+          if (!isOrderRealtimePayload(payload) || payload.new.id !== id) {
             log.warn('Invalid order realtime payload:', payload);
             return;
           }
 
           setOrder((prevOrder) =>
-            prevOrder
+            prevOrder?.id === payload.new.id
               ? {
                   ...prevOrder,
                   shipping_status:
@@ -130,6 +130,10 @@ export function useOrderDetailsController() {
                     payload.new.shipping_provider ??
                     prevOrder.shipping_provider,
                   updated_at: payload.new.updated_at ?? prevOrder.updated_at,
+                  payment_status:
+                    payload.new.payment_status ?? prevOrder.payment_status,
+                  payment_method:
+                    payload.new.payment_method ?? prevOrder.payment_method,
                 }
               : prevOrder
           );

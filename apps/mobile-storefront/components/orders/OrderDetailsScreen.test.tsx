@@ -39,9 +39,13 @@ const metrics = {
   insets: { top: 0, right: 0, bottom: 0, left: 0 },
 };
 
-function showOrder(paymentMethod: string, userId: string | undefined) {
+function showOrder(
+  paymentMethod: string,
+  userId: string | undefined,
+  overrides: Partial<OrderDetails> = {}
+) {
   getController.mockReturnValue({
-    order: { ...order, payment_method: paymentMethod },
+    order: { ...order, payment_method: paymentMethod, ...overrides },
     userId,
     canCancel: false,
     error: null,
@@ -105,4 +109,13 @@ it.each([
   expect(screen.getByText('Order Summary')).toBeVisible();
   expect(screen.queryByText('Oxygen payment plan')).toBeNull();
   expect(readPlan).not.toHaveBeenCalled();
+});
+
+it('shows Awaiting payment instead of Order placed for unpaid non-POD orders', () => {
+  showOrder('bank_transfer', 'customer-1', {
+    shipping_status: 'pending',
+    payment_status: 'unpaid',
+  });
+  expect(screen.getByText('Awaiting payment')).toBeVisible();
+  expect(screen.queryByText('Order placed')).toBeNull();
 });

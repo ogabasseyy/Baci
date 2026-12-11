@@ -30,12 +30,18 @@ const orderSchema = z.object({
 export class ZeroBalanceOxygenOrderError extends Error {
   readonly orderId: string;
   readonly orderNumber?: string;
+  readonly trackingToken?: string;
 
-  constructor(orderId: string, orderNumber?: string | null) {
+  constructor(
+    orderId: string,
+    orderNumber?: string | null,
+    trackingToken?: string | null
+  ) {
     super('Choose another payment option for this zero-balance order.');
     this.name = 'ZeroBalanceOxygenOrderError';
     this.orderId = orderId;
     this.orderNumber = orderNumber ?? undefined;
+    this.trackingToken = trackingToken ?? undefined;
   }
 }
 
@@ -108,7 +114,11 @@ export async function readOwnedOxygenOrder(
     walletReversedCredit: walletSummary.reversedCredit,
   });
   if (isPreGateway && payableTotal <= 0) {
-    throw new ZeroBalanceOxygenOrderError(order.id, order.order_number);
+    throw new ZeroBalanceOxygenOrderError(
+      order.id,
+      order.order_number,
+      order.tracking_token
+    );
   }
   const effectiveWalletCredit = walletSummary.hasCompletedReversal
     ? walletSummary.netCredit

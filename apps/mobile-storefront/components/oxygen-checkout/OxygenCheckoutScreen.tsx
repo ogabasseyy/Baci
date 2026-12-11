@@ -79,6 +79,7 @@ function CheckoutSession({
   const [zeroDueOrder, setZeroDueOrder] = useState<{
     orderId: string;
     orderNumber?: string;
+    trackingToken?: string;
   } | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -147,6 +148,7 @@ function CheckoutSession({
         setZeroDueOrder({
           orderId: failure.orderId,
           orderNumber: failure.orderNumber,
+          trackingToken: failure.trackingToken,
         });
         return;
       }
@@ -210,6 +212,7 @@ function CheckoutSession({
                         orderId: zeroDueOrder.orderId,
                         orderNumber: zeroDueOrder.orderNumber,
                         paymentMethod: 'oxygen',
+                        trackingToken: zeroDueOrder.trackingToken,
                       },
                     })
                   }

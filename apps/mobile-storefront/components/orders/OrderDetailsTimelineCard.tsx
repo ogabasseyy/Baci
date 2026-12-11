@@ -23,6 +23,8 @@ interface OrderDetailsTimelineCardStatusPalette {
 
 interface OrderDetailsTimelineCardProps {
   shippingStatus: string;
+  paymentStatus?: string | null;
+  paymentMethod?: string | null;
   statusMeta: CustomerOrderStatusMeta;
   statusPalette: OrderDetailsTimelineCardStatusPalette;
   colors: OrderDetailsTimelineCardColors;
@@ -32,6 +34,8 @@ interface OrderDetailsTimelineCardProps {
 
 export function OrderDetailsTimelineCard({
   shippingStatus,
+  paymentStatus,
+  paymentMethod,
   statusMeta,
   statusPalette,
   colors,
@@ -50,7 +54,8 @@ export function OrderDetailsTimelineCard({
         {CUSTOMER_ORDER_PROGRESS_STEPS.map((step) => {
           const progressState = getCustomerOrderProgressState(
             shippingStatus,
-            step.key
+            step.key,
+            { paymentStatus, paymentMethod }
           );
           const isCompleted = progressState === 'completed';
           const isCurrent = progressState === 'current';

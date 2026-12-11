@@ -25,7 +25,7 @@ describe('QuizPlanSummary', () => {
     );
     expect(
       screen.getByText(
-        'Universal close: After 30m. Late players get only the time remaining.'
+        'Universal close: After 30m. New attempts require at least one full question timer remaining.'
       )
     ).toBeInTheDocument();
   });

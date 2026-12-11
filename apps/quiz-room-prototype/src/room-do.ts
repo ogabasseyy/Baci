@@ -1069,6 +1069,11 @@ export class QuizRoomEngine {
         throw new QuizRoomError('QZ030', 'attempt_limit_reached', 409);
       }
 
+      // Resume and start-request replays above do not consume a new window.
+      if (config.endsAtMs - nowMs < config.timePerQuestionSeconds * 1000) {
+        throw new QuizRoomError('QZ002', 'quiz_event_not_open', 409);
+      }
+
       const maxNum = existingRows.reduce(
         (max, r) => (r.attempt_number > max ? r.attempt_number : max),
         0
@@ -1335,16 +1340,14 @@ export class QuizRoomEngine {
                 attemptRow.attempt_id
               );
             }
-            const nextAlarmState =
-              isRepairedFinalQuestion ||
-              (canRecoverTimelyFinalAnswer && timelyScoreDelta > 0)
-                ? this.enqueueSubmittedAttemptSync(
-                    attemptRow.attempt_id,
-                    config,
-                    alarmState,
-                    nowMs
-                  )
-                : alarmState;
+            const nextAlarmState = canRecoverTimelyFinalAnswer
+              ? this.enqueueSubmittedAttemptSync(
+                  attemptRow.attempt_id,
+                  config,
+                  alarmState,
+                  nowMs
+                )
+              : alarmState;
             const refreshed = {
               ...attemptRow,
               score: attemptRow.score + timelyScoreDelta,
@@ -2353,14 +2356,18 @@ export class QuizRoomEngine {
       alarmState.nextScoreboardTickMs !== null &&
       nowMs >= alarmState.nextScoreboardTickMs
     ) {
-      const pending = this.storage.exec<AttemptRow>(
-        `SELECT a.*
+      const pending = this.storage.exec<AttemptRow & { has_answer: number }>(
+        `SELECT a.*, EXISTS (
+           SELECT 1 FROM room_answers r WHERE r.attempt_id = a.attempt_id AND r.timeout = 0
+         ) AS has_answer
          FROM room_scoreboard_outbox o
          INNER JOIN room_attempts a ON a.attempt_id = o.attempt_id
          WHERE a.status = 'submitted' AND a.submitted_at_ms IS NOT NULL
          ORDER BY o.attempt_id ASC`
       ).rows;
-      if (pending.length > 0) {
+      // Drain the whole outbox below, including timeout-only submissions.
+      const competitive = pending.filter((row) => row.has_answer === 1);
+      if (competitive.length > 0) {
         scoreboardTicked = true;
         if (this.hooks.onScoreboardTick) {
           await this.hooks.onScoreboardTick({
@@ -2368,7 +2375,7 @@ export class QuizRoomEngine {
             merchantId: config.merchantId,
             roomId: this.roomId,
             tickAtMs: nowMs,
-            submissions: pending.map((a) => ({
+            submissions: competitive.map((a) => ({
               attemptId: a.attempt_id,
               customerId: a.customer_id,
               userId: a.user_id,

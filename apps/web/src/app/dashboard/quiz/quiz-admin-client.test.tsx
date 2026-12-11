@@ -117,6 +117,8 @@ describe('QuizAdminClient', () => {
     expect(mockApiPost).toHaveBeenLastCalledWith(
       '/api/merchant/quiz/activate',
       expect.objectContaining({
+        backendMode: 'edge_rooms',
+        edgeRoomCount: 1,
         maxAttempts: 1,
         mode: 'test',
         rulesVersion: 'test-v1',
@@ -161,6 +163,8 @@ describe('QuizAdminClient', () => {
     expect(mockApiPost).toHaveBeenLastCalledWith(
       '/api/merchant/quiz/activate',
       expect.objectContaining({
+        backendMode: 'edge_rooms',
+        edgeRoomCount: 1,
         maxAttempts: 5,
         mode: 'test',
       })

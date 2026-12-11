@@ -1,7 +1,7 @@
 import type { ChatAutoReplyProduct } from '@/ai/chat-auto-reply';
 import { DEFAULT_ROOT_DOMAIN } from '@/lib/default-root-domain';
+import { isStorefrontProductSlugSegment } from '@/lib/is-storefront-product-slug-segment';
 import { ROOT_DOMAIN } from '@/lib/proxy/host';
-import { isStorefrontProductSlugSegment } from '@/lib/serialize-storefront-product-path-segment';
 import { isValidMerchantSlug } from '@/lib/validation';
 import { normalizeHttpsOrigin } from './commerce-context-bindings';
 

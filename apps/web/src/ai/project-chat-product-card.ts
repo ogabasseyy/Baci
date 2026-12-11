@@ -1,6 +1,6 @@
 import { requiresProductSelection } from '@baci/shared/lib';
 import type { ChatProductResult } from '@/ai/chat-product-result';
-import { isStorefrontProductSlugSegment } from '@/lib/serialize-storefront-product-path-segment';
+import { isStorefrontProductSlugSegment } from '@/lib/is-storefront-product-slug-segment';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
 import { isValidMerchantSlug } from '@/lib/validation';
 import { chatwootProductSlugSchema } from '@/schemas/chatwoot-product-slug';

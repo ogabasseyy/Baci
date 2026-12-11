@@ -31,6 +31,8 @@ const UUID_PATTERN =
 
 interface ProcessEmailCampaignsCliOptions {
   env?: Record<string, string | undefined>;
+  supabase?: SupabaseClient;
+  processQueue?: typeof processEmailCampaignQueue;
 }
 
 function getTriggeredCampaignId(
@@ -65,6 +67,8 @@ function summarizeCampaignResults(results: CampaignQueueItemSummary[]) {
 
 export async function runProcessEmailCampaignsCli({
   env = process.env,
+  supabase,
+  processQueue = processEmailCampaignQueue,
 }: ProcessEmailCampaignsCliOptions = {}): Promise<number> {
   const campaignId = getTriggeredCampaignId(env);
   const sesConfig = getAwsSesConfig();
@@ -74,8 +78,8 @@ export async function runProcessEmailCampaignsCli({
     );
   }
 
-  const supabase = createWorkerSupabaseClient();
-  const results = await processEmailCampaignQueue(supabase, {
+  const db = supabase ?? createWorkerSupabaseClient();
+  const results = await processQueue(db, {
     campaignId,
     batchSize: getEmailCampaignWorkerBatchSize(),
     paceDelayMs: getEmailCampaignWorkerPaceMs(),

@@ -53,7 +53,7 @@ function sanitizeHeaderValue(value: string): string {
   return value.replace(CONTROL_CHARS_REGEX, ' ').trim();
 }
 
-function sanitizeTagValue(value: string): string {
+export function sanitizeTagValue(value: string): string {
   return value.replace(TAG_SAFE_REGEX, '_').slice(0, 256) || 'unknown';
 }
 
@@ -75,7 +75,7 @@ function requireSesCredentials(config: AwsSesConfig): {
   };
 }
 
-async function sesRequest<TResponse>(params: {
+export async function sesRequest<TResponse>(params: {
   config: AwsSesConfig;
   method: 'GET' | 'POST';
   path: string;

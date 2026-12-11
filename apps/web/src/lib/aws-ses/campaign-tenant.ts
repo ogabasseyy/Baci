@@ -14,6 +14,7 @@ import {
 import { createSesTenant, type SesFetchImplementation } from './client';
 import { renderEmailMergeFields } from './merge-fields';
 import type { EmailCampaignSegment } from './segment-recipients';
+import { associateSesTenantSendingResources } from './tenant-resources';
 import { createUnsubscribeToken } from './unsubscribe-token';
 
 export interface EmailTenantRow {
@@ -133,6 +134,12 @@ export async function ensureMerchantEmailTenant(
     await createSesTenant({
       config: sesConfig,
       tenantName: awsTenantName,
+      fetchImpl,
+    });
+    await associateSesTenantSendingResources({
+      config: sesConfig,
+      tenantName: awsTenantName,
+      sendingDomain,
       fetchImpl,
     });
   }

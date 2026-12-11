@@ -4,11 +4,9 @@ import { processSesWebhookEvent } from './webhook-processor';
 
 describe('processSesWebhookEvent', () => {
   const recordSuppressionInserts: unknown[] = [];
-  const deliveryUpdates: unknown[] = [];
-  const tenantUpdates: unknown[] = [];
   const rpcCalls: Array<{ fn: string; params: Record<string, unknown> }> = [];
   let deliveryRow: Record<string, unknown> | null;
-  let transitionedRow: Record<string, unknown> | null;
+  let rpcError: { message: string } | null;
 
   function makeSupabase(): SupabaseClient {
     return {
@@ -20,21 +18,6 @@ describe('processSesWebhookEvent', () => {
                 maybeSingle: async () => ({ data: deliveryRow, error: null }),
               }),
             }),
-            update: (values: unknown) => {
-              deliveryUpdates.push(values);
-              const chain = {
-                eq: () => chain,
-                neq: () => chain,
-                is: () => chain,
-                select: () => ({
-                  maybeSingle: async () => ({
-                    data: transitionedRow,
-                    error: null,
-                  }),
-                }),
-              };
-              return chain;
-            },
           };
         }
         if (table === 'email_suppressions') {
@@ -52,30 +35,26 @@ describe('processSesWebhookEvent', () => {
             },
           };
         }
-        if (table === 'email_tenants') {
-          return {
-            update: (values: unknown) => ({
-              eq: async () => {
-                tenantUpdates.push(values);
-                return { error: null };
-              },
-            }),
-          };
-        }
         throw new Error(`Unexpected table ${table}`);
       },
       rpc: (fn: string, params: Record<string, unknown>) => {
         rpcCalls.push({ fn, params });
         return {
           single: async () => ({
-            data: {
-              tenant_id: 'tenant-1',
-              sent_count: 50,
-              bounce_count: 3,
-              permanent_bounce_count: 3,
-              complaint_count: 0,
-            },
-            error: null,
+            data: rpcError
+              ? null
+              : {
+                  transitioned: true,
+                  tenant_id: 'tenant-1',
+                  sent_count: 50,
+                  delivered_count: 0,
+                  bounce_count: 3,
+                  permanent_bounce_count: 3,
+                  complaint_count: 0,
+                  unsubscribe_count: 0,
+                  tenant_paused: true,
+                },
+            error: rpcError,
           }),
         };
       },
@@ -84,9 +63,8 @@ describe('processSesWebhookEvent', () => {
 
   beforeEach(() => {
     recordSuppressionInserts.length = 0;
-    deliveryUpdates.length = 0;
-    tenantUpdates.length = 0;
     rpcCalls.length = 0;
+    rpcError = null;
     deliveryRow = {
       id: 'del-1',
       campaign_id: 'camp-1',
@@ -94,10 +72,9 @@ describe('processSesWebhookEvent', () => {
       status: 'sent',
       delivered_at: null,
     };
-    transitionedRow = { id: 'del-1' };
   });
 
-  it('records hard bounce suppression, increments bounce_count, and auto-pauses above 5%', async () => {
+  it('records hard bounce suppression and invokes atomic delivery event RPC', async () => {
     const res = await processSesWebhookEvent(makeSupabase(), {
       eventType: 'Bounce',
       messageId: 'ses-1',
@@ -112,10 +89,43 @@ describe('processSesWebhookEvent', () => {
       reason: 'hard_bounce',
     });
     expect(rpcCalls[0]).toEqual({
-      fn: 'increment_email_campaign_counter',
-      params: { p_campaign_id: 'camp-1', p_counter: 'permanent_bounce_count' },
+      fn: 'record_email_campaign_delivery_event',
+      params: {
+        p_event_type: 'permanent_bounce',
+        p_delivery_id: 'del-1',
+      },
     });
-    expect(tenantUpdates[0]).toMatchObject({ reputation_status: 'paused' });
+  });
+
+  it('records Delivery events through the atomic delivery event RPC', async () => {
+    const res = await processSesWebhookEvent(makeSupabase(), {
+      eventType: 'Delivery',
+      messageId: 'ses-1',
+      recipients: ['ok@example.com'],
+    });
+
+    expect(res).toEqual({ matchedDelivery: true });
+    expect(rpcCalls[0]).toEqual({
+      fn: 'record_email_campaign_delivery_event',
+      params: {
+        p_event_type: 'delivery',
+        p_delivery_id: 'del-1',
+      },
+    });
+  });
+
+  it('propagates atomic RPC errors so webhooks retry cleanly', async () => {
+    rpcError = { message: 'serialization failure' };
+
+    await expect(
+      processSesWebhookEvent(makeSupabase(), {
+        eventType: 'Complaint',
+        messageId: 'ses-1',
+        recipients: ['spam@example.com'],
+      })
+    ).rejects.toThrow(
+      'Failed to record complaint delivery event: serialization failure'
+    );
   });
 
   it('skips suppression for unmatched bounce without a delivery row', async () => {
@@ -133,6 +143,7 @@ describe('processSesWebhookEvent', () => {
 
     expect(res).toEqual({ matchedDelivery: false });
     expect(recordSuppressionInserts).toHaveLength(0);
+    expect(rpcCalls).toHaveLength(0);
     warnSpy.mockRestore();
   });
 });

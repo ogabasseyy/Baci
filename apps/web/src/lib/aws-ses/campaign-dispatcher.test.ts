@@ -184,6 +184,9 @@ function createDispatcherSupabaseMock(options?: {
         };
         return chain;
       }
+      if (table === 'newsletter_subscribers') {
+        return makePaged([]);
+      }
       if (table === 'email_campaign_deliveries') {
         return {
           select: (

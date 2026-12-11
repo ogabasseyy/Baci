@@ -5,8 +5,12 @@ import { resolveSegmentRecipients } from './segment-recipients';
 function createMockSupabase(fixtures: {
   santaRows?: Array<{ customer_email: string | null }>;
   subscribedRows?: Array<{ email: string }>;
+  unsubscribedRows?: Array<{ email: string }>;
   suppressedRows?: Array<{ email: string }>;
-  paidOrderRows?: Array<{ customer_email: string | null }>;
+  paidOrderRows?: Array<{
+    customer_email: string | null;
+    customer_name?: string | null;
+  }>;
 }): SupabaseClient {
   const makePagedChain = <T>(rows: T[]) => {
     const chain = {
@@ -31,7 +35,28 @@ function createMockSupabase(fixtures: {
         return makePagedChain(fixtures.santaRows ?? []);
       }
       if (table === 'newsletter_subscribers') {
-        return makePagedChain(fixtures.subscribedRows ?? []);
+        let statusFilter: string | undefined;
+        const chain = {
+          select: () => chain,
+          eq: (column: string, value: string) => {
+            if (column === 'status') {
+              statusFilter = value;
+            }
+            return chain;
+          },
+          order: () => chain,
+          range: async (from: number, to: number) => {
+            const rows =
+              statusFilter === 'unsubscribed'
+                ? (fixtures.unsubscribedRows ?? [])
+                : (fixtures.subscribedRows ?? []);
+            return {
+              data: rows.slice(from, to + 1),
+              error: null,
+            };
+          },
+        };
+        return chain;
       }
       if (table === 'email_suppressions') {
         return makePagedChain(fixtures.suppressedRows ?? []);
@@ -66,6 +91,34 @@ describe('resolveSegmentRecipients', () => {
     );
 
     expect(result).toEqual([{ email: 'opted-in@example.com' }]);
+  });
+
+  it('excludes existing newsletter opt-outs from recent_buyers_2026 even without an email_suppressions row', async () => {
+    const supabase = createMockSupabase({
+      paidOrderRows: [
+        { customer_email: 'buyer-active@example.com', customer_name: 'Ada' },
+        {
+          customer_email: 'BUYER-OPTOUT@example.com',
+          customer_name: 'Chidi',
+        },
+        {
+          customer_email: 'buyer-suppressed@example.com',
+          customer_name: 'Tunde',
+        },
+      ],
+      unsubscribedRows: [{ email: 'buyer-optout@example.com' }],
+      suppressedRows: [{ email: 'buyer-suppressed@example.com' }],
+    });
+
+    const result = await resolveSegmentRecipients(
+      supabase,
+      'merchant-1',
+      'recent_buyers_2026'
+    );
+
+    expect(result).toEqual([
+      { email: 'buyer-active@example.com', name: 'Ada' },
+    ]);
   });
 
   it('paginates subscribers and suppressions beyond 1,000 rows and excludes paid buyers from santa_granted_unpurchased', async () => {

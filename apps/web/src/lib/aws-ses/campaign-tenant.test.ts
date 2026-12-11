@@ -1,6 +1,8 @@
-import { describe, expect, it } from 'vitest';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { describe, expect, it, vi } from 'vitest';
 import {
   buildUnsubscribeUrl,
+  ensureMerchantEmailTenant,
   renderCampaignForRecipient,
 } from './campaign-tenant';
 
@@ -33,5 +35,104 @@ describe('campaign-tenant helpers', () => {
     });
     expect(rendered.subject).toBe('Hi Ada');
     expect(rendered.html).toContain('/api/webhooks/email-unsubscribe?token=');
+  });
+
+  it('creates SES tenant and associates identity + configuration set before persisting email_tenants', async () => {
+    const callOrder: string[] = [];
+    const fetchImpl = vi.fn(
+      async (input: string | URL | Request, init?: RequestInit) => {
+        const url = String(input);
+        const body = JSON.parse(String(init?.body ?? '{}')) as Record<
+          string,
+          unknown
+        >;
+        if (url.endsWith('/v2/email/tenants')) {
+          callOrder.push(`create:${String(body.TenantName)}`);
+        } else if (url.endsWith('/v2/email/tenants/resources')) {
+          callOrder.push(`associate:${String(body.ResourceArn)}`);
+        }
+        return new Response('{}', { status: 200 });
+      }
+    );
+
+    const supabase = {
+      from: (table: string) => {
+        if (table === 'email_tenants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({ data: null, error: null }),
+              }),
+            }),
+            insert: (values: Record<string, unknown>) => {
+              callOrder.push(`insert:${String(values.aws_tenant_name)}`);
+              return {
+                select: () => ({
+                  single: async () => ({
+                    data: { id: 'tenant-1', ...values },
+                    error: null,
+                  }),
+                }),
+              };
+            },
+          };
+        }
+        if (table === 'merchants') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    business_name: 'Ogabassey',
+                    slug: 'ogabassey',
+                    email: 'hello@ogabassey.com',
+                    support_email: null,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        if (table === 'merchant_email_domains') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    domain: 'ogabassey.com',
+                    status: 'verified',
+                    enabled: true,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        throw new Error(`Unexpected table ${table}`);
+      },
+    } as unknown as SupabaseClient;
+
+    await ensureMerchantEmailTenant(
+      supabase,
+      '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+      {
+        region: 'eu-west-1',
+        accountId: '123456789012',
+        accessKeyId: 'AKIAEXAMPLE123456789',
+        secretAccessKey: 'secret-example-key-1234567890',
+        configurationSet: 'baci-marketing-events',
+        configured: true,
+      },
+      fetchImpl
+    );
+
+    expect(callOrder).toEqual([
+      'create:baci-ogabassey-6b5cb8',
+      'associate:arn:aws:ses:eu-west-1:123456789012:identity/ogabassey.com',
+      'associate:arn:aws:ses:eu-west-1:123456789012:configuration-set/baci-marketing-events',
+      'insert:baci-ogabassey-6b5cb8',
+    ]);
   });
 });

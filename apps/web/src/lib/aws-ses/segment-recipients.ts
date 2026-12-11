@@ -183,19 +183,30 @@ export async function resolveSegmentRecipients(
     return [];
   }
 
-  const suppressedRows = await fetchAllPages<{ email: string }>(
-    'load email suppressions',
-    (from, to) =>
+  const [suppressedRows, unsubscribedRows] = await Promise.all([
+    fetchAllPages<{ email: string }>('load email suppressions', (from, to) =>
       supabase
         .from('email_suppressions')
         .select('email')
         .or(`merchant_id.eq.${merchantId},merchant_id.is.null`)
         .order('id', { ascending: true })
         .range(from, to)
-  );
+    ),
+    fetchAllPages<{ email: string }>(
+      'load unsubscribed newsletter addresses',
+      (from, to) =>
+        supabase
+          .from('newsletter_subscribers')
+          .select('email')
+          .eq('merchant_id', merchantId)
+          .eq('status', 'unsubscribed')
+          .order('email', { ascending: true })
+          .range(from, to)
+    ),
+  ]);
 
   const suppressedSet = new Set(
-    suppressedRows
+    [...suppressedRows, ...unsubscribedRows]
       .map((row) =>
         typeof row.email === 'string' ? row.email.trim().toLowerCase() : ''
       )

@@ -9,6 +9,10 @@ export interface VerifiedUnsubscribePayload {
   campaignId?: string;
 }
 
+interface AtomicUnsubscribeEventResult {
+  transitioned: boolean;
+}
+
 export async function processEmailUnsubscribe(
   supabase: SupabaseClient,
   verified: VerifiedUnsubscribePayload
@@ -45,34 +49,20 @@ export async function processEmailUnsubscribe(
 
   let incremented = false;
   if (verified.campaignId) {
-    const { data: transitioned, error: deliveryError } = await supabase
-      .from('email_campaign_deliveries')
-      .update({ status: 'suppressed', updated_at: now })
-      .eq('campaign_id', verified.campaignId)
-      .eq('recipient_email', verified.email)
-      .in('status', ['sent', 'delivered'])
-      .select('id')
-      .maybeSingle<{ id: string }>();
+    const { data: result, error: rpcError } = await supabase
+      .rpc('record_email_campaign_delivery_event', {
+        p_event_type: 'unsubscribe',
+        p_campaign_id: verified.campaignId,
+        p_recipient_email: verified.email,
+      })
+      .single<AtomicUnsubscribeEventResult>();
 
-    if (deliveryError) {
+    if (rpcError) {
       throw new Error(
-        `Failed to update campaign delivery status: ${deliveryError.message}`
+        `Failed to record unsubscribe delivery event: ${rpcError.message}`
       );
     }
-    if (transitioned) {
-      const { error: rpcError } = await supabase
-        .rpc('increment_email_campaign_counter', {
-          p_campaign_id: verified.campaignId,
-          p_counter: 'unsubscribe_count',
-        })
-        .single();
-      if (rpcError) {
-        throw new Error(
-          `Failed to increment unsubscribe_count: ${rpcError.message}`
-        );
-      }
-      incremented = true;
-    }
+    incremented = result?.transitioned === true;
   }
 
   return { incremented };

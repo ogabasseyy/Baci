@@ -22,6 +22,24 @@ CREATE UNIQUE INDEX IF NOT EXISTS idx_email_suppressions_scope_email
     lower(email)
   );
 
+-- Backfill pre-existing newsletter opt-outs so buyer/order segments never email
+-- customers who unsubscribed before email_suppressions existed.
+INSERT INTO public.email_suppressions (merchant_id, email, reason, source)
+SELECT
+  ns.merchant_id,
+  lower(btrim(ns.email)),
+  'unsubscribed',
+  'newsletter_backfill'
+FROM public.newsletter_subscribers AS ns
+WHERE ns.status = 'unsubscribed'
+  AND ns.email IS NOT NULL
+  AND btrim(ns.email) <> ''
+ON CONFLICT (
+  COALESCE(merchant_id, '00000000-0000-0000-0000-000000000000'::uuid),
+  lower(email)
+)
+DO NOTHING;
+
 ALTER TABLE public.email_suppressions ENABLE ROW LEVEL SECURITY;
 
 DROP POLICY IF EXISTS "Merchants can view own email suppressions"

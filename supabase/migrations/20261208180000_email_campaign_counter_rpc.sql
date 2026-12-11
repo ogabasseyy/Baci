@@ -66,3 +66,155 @@ $$;
 
 REVOKE ALL ON FUNCTION public.increment_email_campaign_counter(uuid, text) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION public.increment_email_campaign_counter(uuid, text) TO service_role;
+
+-- Atomically transition a delivery row, increment its campaign counter, and
+-- auto-pause the tenant on reputation thresholds within a single transaction.
+CREATE OR REPLACE FUNCTION public.record_email_campaign_delivery_event(
+  p_event_type text,
+  p_delivery_id uuid DEFAULT NULL,
+  p_campaign_id uuid DEFAULT NULL,
+  p_recipient_email text DEFAULT NULL
+)
+RETURNS TABLE (
+  transitioned boolean,
+  tenant_id uuid,
+  sent_count integer,
+  delivered_count integer,
+  bounce_count integer,
+  permanent_bounce_count integer,
+  complaint_count integer,
+  unsubscribe_count integer,
+  tenant_paused boolean
+)
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, pg_temp
+AS $$
+DECLARE
+  v_campaign_id uuid;
+  v_counter text;
+  v_tenant_id uuid;
+  v_sent_count integer;
+  v_delivered_count integer;
+  v_bounce_count integer;
+  v_permanent_bounce_count integer;
+  v_complaint_count integer;
+  v_unsubscribe_count integer;
+  v_tenant_paused boolean := false;
+BEGIN
+  IF p_event_type IN ('bounce', 'permanent_bounce') THEN
+    UPDATE public.email_campaign_deliveries
+    SET status = 'bounced', updated_at = now()
+    WHERE id = p_delivery_id
+      AND status IS DISTINCT FROM 'bounced'
+    RETURNING campaign_id INTO v_campaign_id;
+
+    v_counter := CASE
+      WHEN p_event_type = 'permanent_bounce' THEN 'permanent_bounce_count'
+      ELSE 'bounce_count'
+    END;
+  ELSIF p_event_type = 'complaint' THEN
+    UPDATE public.email_campaign_deliveries
+    SET status = 'complained', updated_at = now()
+    WHERE id = p_delivery_id
+      AND status IS DISTINCT FROM 'complained'
+    RETURNING campaign_id INTO v_campaign_id;
+
+    v_counter := 'complaint_count';
+  ELSIF p_event_type = 'delivery' THEN
+    UPDATE public.email_campaign_deliveries
+    SET
+      delivered_at = now(),
+      status = CASE WHEN status = 'sent' THEN 'delivered' ELSE status END,
+      updated_at = now()
+    WHERE id = p_delivery_id
+      AND delivered_at IS NULL
+    RETURNING campaign_id INTO v_campaign_id;
+
+    v_counter := 'delivered_count';
+  ELSIF p_event_type = 'unsubscribe' THEN
+    UPDATE public.email_campaign_deliveries
+    SET status = 'suppressed', updated_at = now()
+    WHERE campaign_id = p_campaign_id
+      AND lower(recipient_email) = lower(btrim(COALESCE(p_recipient_email, '')))
+      AND status IN ('sent', 'delivered')
+    RETURNING campaign_id INTO v_campaign_id;
+
+    v_counter := 'unsubscribe_count';
+  ELSE
+    RAISE EXCEPTION 'Invalid email campaign delivery event type: %', p_event_type;
+  END IF;
+
+  IF v_campaign_id IS NULL THEN
+    RETURN QUERY SELECT
+      false,
+      NULL::uuid,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      false;
+    RETURN;
+  END IF;
+
+  SELECT
+    c.tenant_id,
+    c.sent_count,
+    c.delivered_count,
+    c.bounce_count,
+    c.permanent_bounce_count,
+    c.complaint_count,
+    c.unsubscribe_count
+  INTO
+    v_tenant_id,
+    v_sent_count,
+    v_delivered_count,
+    v_bounce_count,
+    v_permanent_bounce_count,
+    v_complaint_count,
+    v_unsubscribe_count
+  FROM public.increment_email_campaign_counter(v_campaign_id, v_counter) AS c;
+
+  IF p_event_type = 'permanent_bounce'
+    AND v_tenant_id IS NOT NULL
+    AND v_sent_count >= 50
+    AND (v_permanent_bounce_count::numeric / v_sent_count::numeric) > 0.05
+  THEN
+    UPDATE public.email_tenants
+    SET
+      reputation_status = 'paused',
+      reputation_pause_reason = 'Auto-paused: hard bounce rate exceeded 5%',
+      updated_at = now()
+    WHERE id = v_tenant_id;
+    v_tenant_paused := true;
+  ELSIF p_event_type = 'complaint'
+    AND v_tenant_id IS NOT NULL
+    AND v_sent_count >= 100
+    AND (v_complaint_count::numeric / v_sent_count::numeric) > 0.001
+  THEN
+    UPDATE public.email_tenants
+    SET
+      reputation_status = 'paused',
+      reputation_pause_reason = 'Auto-paused: spam complaint rate exceeded 0.1%',
+      updated_at = now()
+    WHERE id = v_tenant_id;
+    v_tenant_paused := true;
+  END IF;
+
+  RETURN QUERY SELECT
+    true,
+    v_tenant_id,
+    v_sent_count,
+    v_delivered_count,
+    v_bounce_count,
+    v_permanent_bounce_count,
+    v_complaint_count,
+    v_unsubscribe_count,
+    v_tenant_paused;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.record_email_campaign_delivery_event(text, uuid, uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.record_email_campaign_delivery_event(text, uuid, uuid, text) TO service_role;

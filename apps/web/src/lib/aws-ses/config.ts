@@ -1,11 +1,21 @@
 export interface AwsSesConfig {
   region: string;
+  accountId?: string;
   accessKeyId?: string;
   secretAccessKey?: string;
   configurationSet?: string;
   snsTopicArn?: string;
   unsubscribeSecret?: string;
   configured: boolean;
+}
+
+const AWS_ACCOUNT_ID_REGEX = /^\d{12}$/;
+const SNS_ARN_ACCOUNT_REGEX = /^arn:aws[^:]*:sns:[^:]+:(\d{12}):/;
+
+function extractAccountIdFromArn(arn: string | undefined): string | undefined {
+  if (!arn) return undefined;
+  const match = SNS_ARN_ACCOUNT_REGEX.exec(arn);
+  return match?.[1];
 }
 
 function isBrowserRuntime(): boolean {
@@ -39,10 +49,16 @@ export function getAwsSesConfig(): AwsSesConfig {
   const secretAccessKey = trimmed(process.env.AWS_SES_SECRET_ACCESS_KEY);
   const configurationSet = trimmed(process.env.AWS_SES_CONFIGURATION_SET);
   const snsTopicArn = trimmed(process.env.AWS_SES_SNS_TOPIC_ARN);
+  const rawAccountId = trimmed(process.env.AWS_SES_ACCOUNT_ID);
+  const accountId =
+    (rawAccountId && AWS_ACCOUNT_ID_REGEX.test(rawAccountId)
+      ? rawAccountId
+      : undefined) ?? extractAccountIdFromArn(snsTopicArn);
   const unsubscribeSecret = trimmed(process.env.AWS_SES_UNSUBSCRIBE_SECRET);
 
   return {
     region,
+    accountId,
     accessKeyId,
     secretAccessKey,
     configurationSet,

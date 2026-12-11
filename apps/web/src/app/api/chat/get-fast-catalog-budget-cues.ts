@@ -1,4 +1,4 @@
-import { FAST_CATALOG_AMOUNT } from './fast-catalog-amount';
+import { FAST_CATALOG_AMOUNT } from '@/config/fast-catalog-amount';
 import { isStandaloneNairaBudget } from './is-standalone-naira-budget';
 import { readFastCatalogCurrencySuffix } from './read-fast-catalog-currency-suffix';
 import { readFastCatalogCurrencyToken } from './read-fast-catalog-currency-token';

@@ -218,7 +218,8 @@ function sendPublicBlogEvent(
   env: PostHogEnv,
   currentUrl: string,
   event: string,
-  attribution?: PublicBlogAttribution
+  attribution?: PublicBlogAttribution,
+  productPath?: string
 ): void {
   const url = buildSanitizedUrl(currentUrl);
   const sanitizedUrl = url.href;
@@ -238,6 +239,9 @@ function sendPublicBlogEvent(
       $pathname: url.pathname,
       $process_person_profile: false,
       ...attribution,
+      ...(productPath && /^\/smartphones\/[a-z0-9-]+\/?$/.test(productPath)
+        ? { product_path: productPath }
+        : {}),
       ...tenantContext,
       app_surface: 'web',
       capture_mode: 'public_blog_lightweight',
@@ -252,7 +256,8 @@ function sendPublicBlogEvent(
 export function capturePublicBlogInteraction(
   event: string,
   env: PostHogEnv = DEFAULT_PUBLIC_BLOG_POSTHOG_ENV,
-  currentUrl = resolveCurrentUrl()
+  currentUrl = resolveCurrentUrl(),
+  productPath?: string
 ): void {
   const token = env.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN?.trim();
   if (
@@ -271,7 +276,8 @@ export function capturePublicBlogInteraction(
     event,
     getPublicBlogAttribution(
       new URL(currentUrl, getBrowserOrigin() ?? DEFAULT_PUBLIC_BLOG_URL_BASE)
-    )
+    ),
+    productPath
   );
 }
 

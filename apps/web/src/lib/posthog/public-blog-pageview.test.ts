@@ -349,3 +349,28 @@ describe('resolvePublicBlogPageviewAttribution', () => {
     });
   });
 });
+
+it('attaches the public product path to a consented blog click only', () => {
+  const fetch = vi.fn<typeof globalThis.fetch>(async () => new Response(null));
+  vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0' });
+  vi.stubGlobal('fetch', fetch);
+  stubStorage();
+  const env = { NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_public' };
+  capturePublicBlogInteraction(
+    'blog_smartphone_click',
+    env,
+    'https://ogabassey.com/blog/guide',
+    '/smartphones/phone-one'
+  );
+  expect(parseFetchBody(fetch).properties.product_path).toBe(
+    '/smartphones/phone-one'
+  );
+  stubStorage({ __ph_opt_in_out_ph_public: '0' });
+  capturePublicBlogInteraction(
+    'blog_smartphone_click',
+    env,
+    'https://ogabassey.com/blog/guide',
+    '/smartphones/phone-one'
+  );
+  expect(fetch).toHaveBeenCalledTimes(1);
+});

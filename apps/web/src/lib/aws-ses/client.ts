@@ -1,3 +1,4 @@
+import { formatSesMailbox, sanitizeHeaderValue } from './ses-mailbox';
 import 'server-only';
 
 import type { AwsSesConfig } from '@/lib/aws-ses/config';
@@ -46,12 +47,7 @@ export interface SendSesEmailInput {
   fetchImpl?: SesFetchImplementation;
 }
 
-const CONTROL_CHARS_REGEX = /[\r\n\0]+/g;
 const TAG_SAFE_REGEX = /[^a-zA-Z0-9_-]/g;
-
-function sanitizeHeaderValue(value: string): string {
-  return value.replace(CONTROL_CHARS_REGEX, ' ').trim();
-}
 
 export function sanitizeTagValue(value: string): string {
   return value.replace(TAG_SAFE_REGEX, '_').slice(0, 256) || 'unknown';
@@ -230,15 +226,8 @@ export async function sendSesEmail({
   tags,
   fetchImpl,
 }: SendSesEmailInput): Promise<{ messageId: string }> {
-  const safeFromAddress = sanitizeHeaderValue(fromAddress);
-  const safeFromName = fromName ? sanitizeHeaderValue(fromName) : undefined;
-  const formattedFrom = safeFromName
-    ? `${safeFromName} <${safeFromAddress}>`
-    : safeFromAddress;
-  const safeTo = sanitizeHeaderValue(to);
-  const formattedTo = toName
-    ? `${sanitizeHeaderValue(toName)} <${safeTo}>`
-    : safeTo;
+  const formattedFrom = formatSesMailbox(fromAddress, fromName);
+  const formattedTo = formatSesMailbox(to, toName);
 
   const headers: Array<{ Name: string; Value: string }> = [];
   if (listUnsubscribeUrl) {

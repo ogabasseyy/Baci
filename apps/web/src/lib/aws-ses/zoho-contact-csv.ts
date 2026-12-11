@@ -1,4 +1,12 @@
 import type { EmailSuppressionReason } from '@/lib/email-suppression';
+import {
+  classifyStatusColumns,
+  readSuppressionReason,
+  STATUS_HEADERS,
+  SUPPRESSION_PRIORITY,
+} from './zoho-contact-csv-status';
+
+export { classifyZohoStatus } from './zoho-contact-csv-status';
 
 export interface ParsedActiveContact {
   email: string;
@@ -24,13 +32,6 @@ export interface ZohoContactCsvSummary {
 }
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-const SUPPRESSION_PRIORITY: Record<EmailSuppressionReason, number> = {
-  unsubscribed: 1,
-  manual: 2,
-  spam_complaint: 3,
-  hard_bounce: 4,
-};
 
 export function parseCsvRows(csvText: string): string[][] {
   const input = csvText.replace(/^\uFEFF/, '');
@@ -95,72 +96,6 @@ function findColumnIndex(headers: string[], candidates: string[]): number {
   return -1;
 }
 
-const EXPLICIT_ACTIVE_STATUSES = new Set([
-  'active',
-  'subscribed',
-  'confirmed',
-  'valid',
-  'ok',
-]);
-
-export function classifyZohoStatus(
-  rawStatus: string,
-  rawBounceType = ''
-): EmailSuppressionReason | 'active' {
-  const status = rawStatus.trim().toLowerCase();
-  const bounce = rawBounceType.trim().toLowerCase();
-  const combined = `${status} ${bounce}`.trim();
-  if (!combined) return 'active';
-
-  const isSoftBounce =
-    bounce.includes('soft') ||
-    bounce.includes('transient') ||
-    status.includes('soft bounce') ||
-    status.includes('soft_bounce');
-
-  if (
-    !isSoftBounce &&
-    (combined.includes('hard bounce') ||
-      combined.includes('hard_bounce') ||
-      combined.includes('permanent') ||
-      status.includes('bounced') ||
-      status.includes('bounce') ||
-      combined.includes('invalid'))
-  ) {
-    return 'hard_bounce';
-  }
-  if (
-    combined.includes('spam') ||
-    combined.includes('complaint') ||
-    combined.includes('abuse')
-  ) {
-    return 'spam_complaint';
-  }
-  if (
-    combined.includes('unsubscrib') ||
-    combined.includes('not subscribed') ||
-    combined.includes('not_subscribed') ||
-    combined.includes('non-subscribed') ||
-    combined.includes('non subscribed') ||
-    combined.includes('unconfirmed') ||
-    combined.includes('pending') ||
-    combined.includes('do not mail') ||
-    combined.includes('do-not-mail') ||
-    combined.includes('do not email') ||
-    combined.includes('opt out') ||
-    combined.includes('opt-out') ||
-    combined.includes('suppressed') ||
-    combined.includes('inactive') ||
-    combined.includes('cleaned')
-  ) {
-    return 'unsubscribed';
-  }
-
-  return EXPLICIT_ACTIVE_STATUSES.has(status || combined)
-    ? 'active'
-    : 'unsubscribed';
-}
-
 export function cleanZohoContactCsvs(
   csvInputs: string[]
 ): ZohoContactCsvSummary {
@@ -189,15 +124,13 @@ export function cleanZohoContactCsvs(
 
     const firstNameIdx = findColumnIndex(headers, ['first_name', 'firstname']);
     const lastNameIdx = findColumnIndex(headers, ['last_name', 'lastname']);
-    const statusIdx = findColumnIndex(headers, [
-      'contact_status',
-      'subscription_status',
-      'status',
-      'mailing_list_status',
-    ]);
+    const statusIndexes = headers.flatMap((header, index) =>
+      STATUS_HEADERS.has(header) ? [index] : []
+    );
     const bounceTypeIdx = findColumnIndex(headers, ['bounce_type', 'bounce']);
+    const reasonIdx = headers.indexOf('reason');
 
-    for (const cells of rows.slice(1)) {
+    for (const [rowIndex, cells] of rows.slice(1).entries()) {
       totalRows += 1;
       const email = (cells[emailIdx] ?? '').trim().toLowerCase();
       if (!email || !EMAIL_REGEX.test(email)) {
@@ -206,10 +139,13 @@ export function cleanZohoContactCsvs(
       }
       validRowsSeen += 1;
 
-      const classification = classifyZohoStatus(
-        statusIdx >= 0 ? (cells[statusIdx] ?? '') : '',
-        bounceTypeIdx >= 0 ? (cells[bounceTypeIdx] ?? '') : ''
-      );
+      const classification =
+        reasonIdx === -1
+          ? classifyStatusColumns(
+              statusIndexes.map((index) => cells[index] ?? ''),
+              cells[bounceTypeIdx] ?? ''
+            )
+          : readSuppressionReason(cells[reasonIdx] ?? '', rowIndex + 2);
 
       if (classification !== 'active') {
         activeMap.delete(email);

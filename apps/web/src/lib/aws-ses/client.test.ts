@@ -28,10 +28,10 @@ describe('aws-ses client', () => {
     const result = await sendSesEmail({
       config: baseConfig,
       fromAddress: 'hello@ogabassey.com',
-      fromName: 'Ogabassey',
+      fromName: 'Ogabassey, Ltd.',
       replyTo: 'support@ogabassey.com',
       to: 'customer@example.com',
-      toName: 'Ada',
+      toName: 'Ada "A" Okafor',
       subject: 'Santa is LIVE!',
       html: '<p>Hi Ada</p>',
       text: 'Hi Ada',
@@ -54,7 +54,12 @@ describe('aws-ses client', () => {
     >;
     expect(body.TenantName).toBe('baci-ogabassey');
     expect(body.ConfigurationSetName).toBe('baci-marketing');
-    expect(body.FromEmailAddress).toBe('Ogabassey <hello@ogabassey.com>');
+    expect(body.FromEmailAddress).toBe(
+      '"Ogabassey, Ltd." <hello@ogabassey.com>'
+    );
+    expect(body.Destination).toEqual({
+      ToAddresses: ['"Ada \\"A\\" Okafor" <customer@example.com>'],
+    });
     expect(body.ReplyToAddresses).toEqual(['support@ogabassey.com']);
     expect(
       (body.Content as { Simple: { Headers: unknown[] } }).Simple.Headers

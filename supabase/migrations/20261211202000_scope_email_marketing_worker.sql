@@ -1,0 +1,302 @@
+-- Isolate the VPS email worker from the project-wide service role. Each worker
+-- uses an expiring PostgREST JWT for one merchant, using a public gateway key.
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'email_marketing_worker') THEN
+    CREATE ROLE email_marketing_worker NOLOGIN NOINHERIT NOBYPASSRLS;
+  END IF;
+END;
+$$;
+
+GRANT email_marketing_worker TO authenticator;
+GRANT USAGE ON SCHEMA public, auth TO email_marketing_worker;
+
+CREATE FUNCTION public.email_worker_merchant()
+RETURNS uuid
+LANGUAGE sql STABLE
+SET search_path = ''
+AS $$
+  SELECT CASE WHEN auth.jwt()->>'role' = 'email_marketing_worker'
+    THEN (auth.jwt()->>'merchant_id')::uuid END;
+$$;
+REVOKE ALL ON FUNCTION public.email_worker_merchant() FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.email_worker_merchant() TO email_marketing_worker;
+
+GRANT SELECT (id, business_name, slug, email, support_email, plan_tier, plan_expires_at, premium_features)
+  ON public.merchants TO email_marketing_worker;
+GRANT SELECT (merchant_id, domain, status, enabled)
+  ON public.merchant_email_domains TO email_marketing_worker;
+GRANT SELECT (id, merchant_id, domain, status, domain_type)
+  ON public.domains TO email_marketing_worker;
+GRANT SELECT (id, merchant_id, customer_email, customer_name, payment_status, created_at)
+  ON public.orders TO email_marketing_worker;
+GRANT SELECT (id, merchant_id, customer_email, interaction_type, order_id, created_at)
+  ON public.santa_interactions TO email_marketing_worker;
+
+CREATE POLICY email_worker_merchant_read ON public.merchants
+  FOR SELECT TO email_marketing_worker USING (id = (SELECT public.email_worker_merchant()));
+CREATE POLICY email_worker_domain_config_read ON public.merchant_email_domains
+  FOR SELECT TO email_marketing_worker USING (merchant_id = (SELECT public.email_worker_merchant()));
+CREATE POLICY email_worker_domain_read ON public.domains
+  FOR SELECT TO email_marketing_worker USING (merchant_id = (SELECT public.email_worker_merchant()));
+CREATE POLICY email_worker_paid_order_read ON public.orders
+  FOR SELECT TO email_marketing_worker
+  USING (merchant_id = (SELECT public.email_worker_merchant()) AND payment_status = 'paid');
+CREATE POLICY email_worker_santa_read ON public.santa_interactions
+  FOR SELECT TO email_marketing_worker USING (merchant_id = (SELECT public.email_worker_merchant()));
+
+GRANT SELECT (id, merchant_id, aws_tenant_name, aws_configuration_set, sending_domain,
+  from_email, from_name, reply_to_email, verification_status, reputation_status,
+  reputation_pause_reason, plan_contact_limit, monthly_send_limit, daily_warmup_limit),
+  INSERT (merchant_id, aws_tenant_name, aws_configuration_set, sending_domain,
+    from_email, from_name, reply_to_email, verification_status),
+  UPDATE (reputation_status, reputation_pause_reason, updated_at)
+  ON public.email_tenants TO email_marketing_worker;
+GRANT SELECT (id, merchant_id, tenant_id, name, template_key, subject, preview_text,
+  html_body, text_body, segment, status, total_recipients, sent_count, delivered_count,
+  bounce_count, permanent_bounce_count, complaint_count, unsubscribe_count, created_at, scheduled_at),
+  UPDATE (tenant_id, status, total_recipients, sent_count, updated_at, completed_at)
+  ON public.email_campaigns TO email_marketing_worker;
+GRANT SELECT (id, campaign_id, merchant_id, recipient_email, status, ses_message_id,
+  sent_at, delivered_at, updated_at),
+  INSERT (campaign_id, merchant_id, recipient_email, recipient_name, status,
+    ses_message_id, sent_at, error_message, updated_at),
+  UPDATE (campaign_id, merchant_id, recipient_email, recipient_name, status,
+    ses_message_id, sent_at, error_message, updated_at)
+  ON public.email_campaign_deliveries TO email_marketing_worker;
+
+CREATE POLICY email_worker_tenant_read ON public.email_tenants
+  FOR SELECT TO email_marketing_worker USING (merchant_id = (SELECT public.email_worker_merchant()));
+CREATE POLICY email_worker_tenant_insert ON public.email_tenants
+  FOR INSERT TO email_marketing_worker WITH CHECK (merchant_id = (SELECT public.email_worker_merchant()));
+CREATE POLICY email_worker_tenant_pause ON public.email_tenants
+  FOR UPDATE TO email_marketing_worker
+  USING (merchant_id = (SELECT public.email_worker_merchant()))
+  WITH CHECK (merchant_id = (SELECT public.email_worker_merchant()) AND reputation_status = 'paused');
+CREATE POLICY email_worker_campaign_read ON public.email_campaigns
+  FOR SELECT TO email_marketing_worker USING (merchant_id = (SELECT public.email_worker_merchant()));
+CREATE POLICY email_worker_campaign_progress ON public.email_campaigns
+  FOR UPDATE TO email_marketing_worker
+  USING (merchant_id = (SELECT public.email_worker_merchant()) AND status IN ('scheduled', 'sending', 'paused', 'failed'))
+  WITH CHECK (merchant_id = (SELECT public.email_worker_merchant()) AND status IN ('sending', 'sent', 'paused', 'failed'));
+CREATE POLICY email_worker_delivery_read ON public.email_campaign_deliveries
+  FOR SELECT TO email_marketing_worker USING (merchant_id = (SELECT public.email_worker_merchant()));
+CREATE POLICY email_worker_delivery_insert ON public.email_campaign_deliveries
+  FOR INSERT TO email_marketing_worker WITH CHECK (
+    merchant_id = (SELECT public.email_worker_merchant()) AND EXISTS (
+      SELECT 1 FROM public.email_campaigns c
+      WHERE c.id = campaign_id AND c.merchant_id = email_campaign_deliveries.merchant_id
+    )
+  );
+CREATE POLICY email_worker_delivery_update ON public.email_campaign_deliveries
+  FOR UPDATE TO email_marketing_worker
+  USING (merchant_id = (SELECT public.email_worker_merchant()))
+  WITH CHECK (
+    merchant_id = (SELECT public.email_worker_merchant()) AND EXISTS (
+      SELECT 1 FROM public.email_campaigns c
+      WHERE c.id = campaign_id AND c.merchant_id = email_campaign_deliveries.merchant_id
+    )
+  );
+
+GRANT SELECT (email, merchant_id, status), INSERT (email, merchant_id, status, source, updated_at),
+  UPDATE (status, unsubscribed_at, updated_at)
+  ON public.newsletter_subscribers TO email_marketing_worker;
+GRANT SELECT (id, merchant_id, email, reason),
+  INSERT (merchant_id, email, reason, source, updated_at), UPDATE (reason, source, updated_at)
+  ON public.email_suppressions TO email_marketing_worker;
+
+CREATE POLICY email_worker_subscriber_read ON public.newsletter_subscribers
+  FOR SELECT TO email_marketing_worker USING (merchant_id = (SELECT public.email_worker_merchant()));
+CREATE POLICY email_worker_subscriber_import ON public.newsletter_subscribers
+  FOR INSERT TO email_marketing_worker WITH CHECK (
+    merchant_id = (SELECT public.email_worker_merchant()) AND source = 'import' AND status = 'subscribed'
+  );
+CREATE POLICY email_worker_subscriber_optout ON public.newsletter_subscribers
+  FOR UPDATE TO email_marketing_worker
+  USING (merchant_id = (SELECT public.email_worker_merchant()))
+  WITH CHECK (merchant_id = (SELECT public.email_worker_merchant()) AND status = 'unsubscribed');
+
+-- Global suppressions are readable only for existing recipients of this merchant.
+CREATE POLICY email_worker_suppression_read ON public.email_suppressions
+  FOR SELECT TO email_marketing_worker USING (
+    merchant_id = (SELECT public.email_worker_merchant())
+    OR (merchant_id IS NULL AND (
+      EXISTS (SELECT 1 FROM public.newsletter_subscribers n WHERE lower(btrim(n.email)) = lower(email_suppressions.email))
+      OR EXISTS (SELECT 1 FROM public.orders o WHERE lower(btrim(o.customer_email)) = lower(email_suppressions.email))
+      OR EXISTS (SELECT 1 FROM public.santa_interactions s WHERE lower(btrim(s.customer_email)) = lower(email_suppressions.email))
+    ))
+  );
+CREATE POLICY email_worker_suppression_insert ON public.email_suppressions
+  FOR INSERT TO email_marketing_worker WITH CHECK (merchant_id = (SELECT public.email_worker_merchant()));
+CREATE POLICY email_worker_suppression_update ON public.email_suppressions
+  FOR UPDATE TO email_marketing_worker
+  USING (merchant_id = (SELECT public.email_worker_merchant()))
+  WITH CHECK (merchant_id = (SELECT public.email_worker_merchant()));
+
+-- The importer may check a bounded batch of new addresses that do not yet
+-- exist in the merchant's audience. The worker cannot select the global list.
+CREATE FUNCTION public.email_worker_global_suppressions(p_emails text[])
+RETURNS TABLE (email text)
+LANGUAGE sql STABLE SECURITY DEFINER
+SET search_path = ''
+AS $$
+  SELECT s.email FROM public.email_suppressions s
+  WHERE public.email_worker_merchant() IS NOT NULL
+    AND cardinality(p_emails) BETWEEN 1 AND 200
+    AND s.merchant_id IS NULL AND lower(s.email) = ANY (p_emails);
+$$;
+REVOKE ALL ON FUNCTION public.email_worker_global_suppressions(text[]) FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.email_worker_global_suppressions(text[]) TO email_marketing_worker;
+
+-- Column grants and RLS constrain direct worker writes before these triggers.
+CREATE OR REPLACE FUNCTION public.enforce_email_tenants_protected_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NOT (
+    COALESCE((SELECT auth.role()) = 'service_role', false)
+    OR current_user = 'email_marketing_worker'
+  ) THEN
+    IF TG_OP = 'INSERT' THEN
+      IF NEW.reputation_status IS DISTINCT FROM 'healthy'
+        OR NEW.reputation_pause_reason IS NOT NULL
+        OR NEW.plan_contact_limit IS DISTINCT FROM 2500
+        OR NEW.monthly_send_limit IS DISTINCT FROM 25000
+        OR NEW.daily_warmup_limit IS DISTINCT FROM 200
+      THEN
+        RAISE EXCEPTION 'Protected email tenant safeguard columns can only be set by service_role';
+      END IF;
+    ELSIF TG_OP = 'UPDATE' THEN
+      IF NEW.reputation_status IS DISTINCT FROM OLD.reputation_status
+        OR NEW.reputation_pause_reason IS DISTINCT FROM OLD.reputation_pause_reason
+        OR NEW.plan_contact_limit IS DISTINCT FROM OLD.plan_contact_limit
+        OR NEW.monthly_send_limit IS DISTINCT FROM OLD.monthly_send_limit
+        OR NEW.daily_warmup_limit IS DISTINCT FROM OLD.daily_warmup_limit
+      THEN
+        RAISE EXCEPTION 'Protected email tenant safeguard columns can only be modified by service_role';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION public.enforce_email_campaigns_protected_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF NEW.tenant_id IS NOT NULL AND NOT EXISTS (
+    SELECT 1
+    FROM public.email_tenants AS et
+    WHERE et.id = NEW.tenant_id
+      AND et.merchant_id = NEW.merchant_id
+  ) THEN
+    RAISE EXCEPTION 'Campaign tenant_id must belong to the same merchant';
+  END IF;
+
+  IF NOT (
+    COALESCE((SELECT auth.role()) = 'service_role', false)
+    OR current_user = 'email_marketing_worker'
+  ) THEN
+    IF TG_OP = 'INSERT' THEN
+      IF NEW.sent_count IS DISTINCT FROM 0
+        OR NEW.delivered_count IS DISTINCT FROM 0
+        OR NEW.bounce_count IS DISTINCT FROM 0
+        OR NEW.permanent_bounce_count IS DISTINCT FROM 0
+        OR NEW.complaint_count IS DISTINCT FROM 0
+        OR NEW.unsubscribe_count IS DISTINCT FROM 0
+        OR NEW.completed_at IS NOT NULL
+      THEN
+        RAISE EXCEPTION 'Protected email campaign counter columns can only be set by service_role';
+      END IF;
+    ELSIF TG_OP = 'UPDATE' THEN
+      IF NEW.merchant_id IS DISTINCT FROM OLD.merchant_id
+        OR (OLD.status IN ('sending', 'sent', 'paused', 'failed') AND NEW.status = 'draft')
+        OR (OLD.tenant_id IS NOT NULL AND NEW.tenant_id IS DISTINCT FROM OLD.tenant_id)
+        OR (OLD.status IN ('sending', 'sent', 'paused', 'failed') AND NEW.tenant_id IS DISTINCT FROM OLD.tenant_id)
+        OR NEW.sent_count IS DISTINCT FROM OLD.sent_count
+        OR NEW.delivered_count IS DISTINCT FROM OLD.delivered_count
+        OR NEW.bounce_count IS DISTINCT FROM OLD.bounce_count
+        OR NEW.permanent_bounce_count IS DISTINCT FROM OLD.permanent_bounce_count
+        OR NEW.complaint_count IS DISTINCT FROM OLD.complaint_count
+        OR NEW.unsubscribe_count IS DISTINCT FROM OLD.unsubscribe_count
+        OR NEW.completed_at IS DISTINCT FROM OLD.completed_at
+      THEN
+        RAISE EXCEPTION 'Protected email campaign columns can only be modified by service_role';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+-- Reuse the existing atomic transitions without granting their unrestricted
+-- service-role entrypoints. The role setting is restored when a wrapper exits.
+CREATE FUNCTION public.email_worker_claim_delivery(
+  p_campaign_id uuid, p_merchant_id uuid, p_recipient_email text, p_recipient_name text DEFAULT NULL
+)
+RETURNS TABLE (outcome text, claimed boolean)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+SET "request.jwt.claim.role" TO 'service_role'
+AS $$
+BEGIN
+  IF p_merchant_id IS NULL OR p_merchant_id IS DISTINCT FROM public.email_worker_merchant()
+    OR NOT EXISTS (
+      SELECT 1 FROM public.email_campaigns c
+      WHERE c.id = p_campaign_id AND c.merchant_id = p_merchant_id
+        AND c.status IN ('scheduled', 'sending')
+    )
+  THEN
+    RAISE EXCEPTION 'Email worker campaign is outside its active merchant scope' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY SELECT * FROM public.claim_email_campaign_delivery_with_quota(
+    p_campaign_id, p_merchant_id, p_recipient_email, p_recipient_name
+  );
+END;
+$$;
+
+CREATE FUNCTION public.email_worker_record_delivery_event(
+  p_event_type text, p_delivery_id uuid DEFAULT NULL,
+  p_campaign_id uuid DEFAULT NULL, p_recipient_email text DEFAULT NULL
+)
+RETURNS TABLE (
+  transitioned boolean, tenant_id uuid, sent_count integer, delivered_count integer,
+  bounce_count integer, permanent_bounce_count integer, complaint_count integer,
+  unsubscribe_count integer, tenant_paused boolean
+)
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+SET "request.jwt.claim.role" TO 'service_role'
+AS $$
+DECLARE
+  worker_merchant uuid := public.email_worker_merchant();
+BEGIN
+  IF worker_merchant IS NULL OR NOT EXISTS (
+    SELECT 1 FROM public.email_campaign_deliveries d
+    JOIN public.email_campaigns c ON c.id = d.campaign_id AND c.merchant_id = d.merchant_id
+    WHERE d.merchant_id = worker_merchant AND (
+      (p_event_type = 'unsubscribe' AND d.campaign_id = p_campaign_id
+        AND lower(d.recipient_email) = lower(btrim(p_recipient_email)))
+      OR (p_event_type <> 'unsubscribe' AND d.id = p_delivery_id)
+    )
+  ) THEN
+    RETURN QUERY SELECT false, NULL::uuid, 0, 0, 0, 0, 0, 0, false;
+    RETURN;
+  END IF;
+  RETURN QUERY SELECT * FROM public.record_email_campaign_delivery_event(
+    p_event_type, p_delivery_id, p_campaign_id, p_recipient_email
+  );
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.email_worker_claim_delivery(uuid, uuid, text, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+REVOKE ALL ON FUNCTION public.email_worker_record_delivery_event(text, uuid, uuid, text)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.email_worker_claim_delivery(uuid, uuid, text, text),
+  public.email_worker_record_delivery_event(text, uuid, uuid, text) TO email_marketing_worker;

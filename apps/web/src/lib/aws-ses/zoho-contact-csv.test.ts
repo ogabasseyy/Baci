@@ -70,6 +70,50 @@ describe('cleanZohoContactCsvs', () => {
     expect(result.uniqueSuppressed).toBe(2);
   });
 
+  it('keeps suppression-master rows out of active imports', () => {
+    const suppressions = [
+      'email,reason,source',
+      'opt-out@example.com,unsubscribed,export',
+      'bounce@example.com,hard_bounce,export',
+      'invalid@example.com,invalid,export',
+      'complaint@example.com,spam_complaint,export',
+    ].join('\n');
+    const audience = 'email,first_name\nopt-out@example.com,Ada';
+
+    const result = cleanZohoContactCsvs([audience, suppressions]);
+
+    expect(result.active).toEqual([]);
+    expect(result.suppressed).toEqual([
+      { email: 'opt-out@example.com', reason: 'unsubscribed' },
+      { email: 'bounce@example.com', reason: 'hard_bounce' },
+      { email: 'invalid@example.com', reason: 'manual' },
+      { email: 'complaint@example.com', reason: 'spam_complaint' },
+    ]);
+  });
+
+  it('rejects blank or unrecognized suppression reasons', () => {
+    for (const reason of ['', 'unknown_reason']) {
+      expect(() =>
+        cleanZohoContactCsvs([`email,reason\nsuppressed@example.com,${reason}`])
+      ).toThrow('Invalid suppression reason on CSV row 2');
+    }
+  });
+
+  it('honors opt-outs in any recognized status column', () => {
+    const csv = [
+      'Email,Contact Status,Mailing List Status',
+      'opt-out@example.com,Active,Unsubscribed',
+      'okay@example.com,Active,Subscribed',
+    ].join('\n');
+
+    const result = cleanZohoContactCsvs([csv]);
+
+    expect(result.active).toEqual([{ email: 'okay@example.com' }]);
+    expect(result.suppressed).toEqual([
+      { email: 'opt-out@example.com', reason: 'unsubscribed' },
+    ]);
+  });
+
   it('throws when no recognizable email column exists', () => {
     expect(() => cleanZohoContactCsvs(['Name,Status\nAda,Active'])).toThrow(
       /Missing email column/i

@@ -1,4 +1,3 @@
-import 'dotenv/config';
 import { timingSafeEqual } from 'node:crypto';
 import {
   createServer,
@@ -8,7 +7,8 @@ import {
 } from 'node:http';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createEmailWorkerClient } from '../../apps/web/src/lib/aws-ses/email-worker-client';
 import type { EmailWebhookForwardPayload } from '../../apps/web/src/lib/aws-ses/forward-email-webhook';
 import { processEmailUnsubscribe } from '../../apps/web/src/lib/aws-ses/unsubscribe-processor';
 import { processSesWebhookEvent } from '../../apps/web/src/lib/aws-ses/webhook-processor';
@@ -16,18 +16,6 @@ import { processSesWebhookEvent } from '../../apps/web/src/lib/aws-ses/webhook-p
 const MAX_BODY_BYTES = 1024 * 1024;
 const VALID_SES_EVENT_TYPES = new Set(['Bounce', 'Complaint', 'Delivery']);
 
-function createWorkerSupabaseClient(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !serviceKey) {
-    throw new Error(
-      'NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required'
-    );
-  }
-  return createClient(url, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-}
 
 function isAuthorizedBearer(
   headerValue: string | undefined,
@@ -191,7 +179,7 @@ if (import.meta.url === currentFile) {
   const port = Number(process.env.EMAIL_WEBHOOK_SERVER_PORT || '8788');
   const server = createEmailWebhookServer({
     triggerSecret,
-    supabase: createWorkerSupabaseClient(),
+    supabase: createEmailWorkerClient().supabase,
   });
   server.listen(port, host, () => {
     console.log(

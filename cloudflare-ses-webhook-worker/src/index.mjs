@@ -71,6 +71,7 @@ async function fetchSigningCertPem(certUrl) {
   }
   const response = await fetch(certUrl, {
     method: 'GET',
+    redirect: 'error',
     signal: AbortSignal.timeout(5000),
   });
   if (!response.ok) {
@@ -91,8 +92,8 @@ async function verifySnsEnvelope(envelope) {
     return false;
   }
 
+  const pem = await fetchSigningCertPem(envelope.SigningCertURL);
   try {
-    const pem = await fetchSigningCertPem(envelope.SigningCertURL);
     const verifier = createVerify('RSA-SHA256');
     verifier.update(buildCanonicalSigningString(envelope), 'utf8');
     verifier.end();
@@ -142,7 +143,12 @@ export default {
       return jsonResponse({ error: 'Unexpected SNS TopicArn' }, 403);
     }
 
-    const isSignatureValid = await verifySnsEnvelope(envelope);
+    let isSignatureValid;
+    try {
+      isSignatureValid = await verifySnsEnvelope(envelope);
+    } catch {
+      return jsonResponse({ error: 'SNS signing certificate unavailable' }, 503);
+    }
     if (!isSignatureValid) {
       return jsonResponse({ error: 'Invalid SNS message signature' }, 403);
     }
@@ -189,7 +195,7 @@ export default {
     }
 
     const forwardHeaders = new Headers({
-      'content-type': request.headers.get('content-type') || 'application/json',
+      'content-type': 'application/json',
     });
     for (const [key, value] of request.headers.entries()) {
       if (key.toLowerCase().startsWith('x-amz-sns-')) {

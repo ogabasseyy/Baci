@@ -69,7 +69,7 @@ describe('cloudflare-ses-webhook-worker', () => {
       new Request('https://ses-webhook.usebaci.com/', {
         method: 'POST',
         headers: {
-          'content-type': 'application/json',
+          'content-type': 'text/plain; charset=UTF-8',
           'x-amz-sns-message-type': 'Notification',
         },
         body: JSON.stringify(envelope),
@@ -86,10 +86,28 @@ describe('cloudflare-ses-webhook-worker', () => {
       eventType: 'Delivery',
     });
     assert.equal(forwardedRequests.length, 1);
+    assert.equal(forwardedRequests[0].init.headers.get('content-type'), 'application/json');
+    assert.equal(forwardedRequests[0].init.body, JSON.stringify(envelope));
     assert.equal(
       forwardedRequests[0].url,
       'https://usebaci.com/api/webhooks/aws-ses'
     );
+  });
+
+  it('allows SNS to retry when the signing certificate is temporarily unavailable', async () => {
+    const envelope = makeSignedNotification(
+      { eventType: 'Bounce' },
+      { SigningCertURL: 'https://sns.eu-west-1.amazonaws.com/unavailable-test.pem' }
+    );
+    globalThis.fetch = async () => new Response('unavailable', { status: 503 });
+    const response = await worker.fetch(
+      new Request('https://ses-webhook.usebaci.com/', {
+        method: 'POST',
+        body: JSON.stringify(envelope),
+      }),
+      { EXPECTED_SNS_TOPIC_ARN: EXPECTED_TOPIC_ARN }
+    );
+    assert.equal(response.status, 503);
   });
 
   it('rejects non-POST methods, wrong TopicArn, invalid signatures, and upstream errors', async () => {

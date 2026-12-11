@@ -68,8 +68,10 @@ describe('import-email-contacts CLI', () => {
 
     const insertedSuppressions: unknown[] = [];
     const upsertedSubscribers: unknown[] = [];
+    const upsertOptions: unknown[] = [];
 
     const supabase = {
+      rpc: async () => ({ data: [], error: null }),
       from: (table: string) => {
         if (table === 'email_suppressions') {
           return {
@@ -77,12 +79,7 @@ describe('import-email-contacts CLI', () => {
               eq: () => ({
                 in: async () => ({ data: [], error: null }),
               }),
-              or: () => ({
-                in: async () => ({
-                  data: [{ email: 'optout@example.com' }],
-                  error: null,
-                }),
-              }),
+
             }),
             insert: async (rows: unknown[]) => {
               insertedSuppressions.push(...rows);
@@ -92,9 +89,10 @@ describe('import-email-contacts CLI', () => {
         }
         if (table === 'newsletter_subscribers') {
           return {
-            upsert: async (rows: unknown[]) => {
+            upsert: async (rows: unknown[], options: unknown) => {
               upsertedSubscribers.push(...rows);
-              return { error: null };
+              upsertOptions.push(options);
+              return { count: rows.length, error: null };
             },
           };
         }
@@ -122,6 +120,7 @@ describe('import-email-contacts CLI', () => {
     });
     expect(insertedSuppressions).toHaveLength(2);
     expect(upsertedSubscribers).toHaveLength(1);
+    expect(upsertOptions).toEqual([expect.objectContaining({ ignoreDuplicates: true })]);
   });
 
   it('propagates database errors during --apply', async () => {

@@ -1,8 +1,8 @@
-import 'dotenv/config';
 import { readFile } from 'node:fs/promises';
 import process from 'node:process';
 import { pathToFileURL } from 'node:url';
-import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import { createEmailWorkerClient } from '../../apps/web/src/lib/aws-ses/email-worker-client';
 import {
   cleanZohoContactCsvs,
   type ParsedActiveContact,
@@ -10,18 +10,6 @@ import {
   type ZohoContactCsvSummary,
 } from '../../apps/web/src/lib/aws-ses/zoho-contact-csv';
 
-function createWorkerSupabaseClient(): SupabaseClient {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
-  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim();
-  if (!url || !serviceKey) {
-    throw new Error(
-      'NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required for --apply'
-    );
-  }
-  return createClient(url, serviceKey, {
-    auth: { autoRefreshToken: false, persistSession: false },
-  });
-}
 
 const DEFAULT_OGABASSEY_MERCHANT_ID = '3bc72679-c0f7-4db4-9054-6a4a4a95a498';
 const UUID_REGEX =
@@ -183,12 +171,15 @@ async function applyActiveSubscribers(
     const chunk = active.slice(i, i + CHUNK_SIZE);
     const emails = chunk.map((item) => item.email);
 
-    const { data: dbSuppressed, error: checkError } = await supabase
-      .from('email_suppressions')
-      .select('email')
-      .or(`merchant_id.eq.${merchantId},merchant_id.is.null`)
-      .in('email', emails);
-
+    const [local, global] = await Promise.all([
+      supabase
+        .from('email_suppressions')
+        .select('email')
+        .eq('merchant_id', merchantId)
+        .in('email', emails),
+      supabase.rpc('email_worker_global_suppressions', { p_emails: emails }),
+    ]);
+    const checkError = local.error ?? global.error;
     if (checkError) {
       throw new Error(
         `Failed to check existing suppressions: ${checkError.message}`
@@ -196,15 +187,16 @@ async function applyActiveSubscribers(
     }
 
     const suppressedSet = new Set(
-      (dbSuppressed ?? []).map((row) => String(row.email).toLowerCase())
+      [...(local.data ?? []), ...(global.data ?? [])].map((row) =>
+        String(row.email).toLowerCase()
+      )
     );
-
     const eligible = chunk.filter((item) => !suppressedSet.has(item.email));
     skippedSuppressed += chunk.length - eligible.length;
 
     if (eligible.length === 0) continue;
 
-    const { error: upsertError } = await supabase
+    const { count, error: upsertError } = await supabase
       .from('newsletter_subscribers')
       .upsert(
         eligible.map((item) => ({
@@ -214,7 +206,7 @@ async function applyActiveSubscribers(
           source: 'import',
           updated_at: now,
         })),
-        { onConflict: 'email,merchant_id' }
+        { onConflict: 'email,merchant_id', ignoreDuplicates: true, count: 'exact' }
       );
 
     if (upsertError) {
@@ -222,7 +214,7 @@ async function applyActiveSubscribers(
         `Failed to upsert newsletter_subscribers: ${upsertError.message}`
       );
     }
-    upserted += eligible.length;
+    upserted += count ?? 0;
   }
 
   return { upserted, skippedSuppressed };
@@ -251,7 +243,12 @@ export async function runImportEmailContacts({
     };
   }
 
-  const db = supabase ?? createWorkerSupabaseClient();
+  const worker = supabase ? null : createEmailWorkerClient();
+  if (worker && worker.merchantId !== options.merchantId) {
+    throw new Error('The email worker credential does not match --merchant-id');
+  }
+  const db = supabase ?? worker?.supabase;
+  if (!db) throw new Error('Missing email worker database client');
   const suppressionStats = await applySuppressions(
     db,
     options.merchantId,

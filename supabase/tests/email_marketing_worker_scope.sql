@@ -1,0 +1,85 @@
+BEGIN;
+
+INSERT INTO public.merchants (id, email, business_name, slug) VALUES
+  ('62a00000-0000-4000-8000-000000000001', 'one@example.com', 'Email worker one', 'email-worker-scope-1'),
+  ('62a00000-0000-4000-8000-000000000002', 'two@example.com', 'Email worker two', 'email-worker-scope-2');
+
+INSERT INTO public.email_tenants (id, merchant_id, aws_tenant_name) VALUES
+  ('62a00000-0000-4000-8000-000000000011', '62a00000-0000-4000-8000-000000000001', 'email-worker-scope-1'),
+  ('62a00000-0000-4000-8000-000000000012', '62a00000-0000-4000-8000-000000000002', 'email-worker-scope-2');
+
+INSERT INTO public.email_campaigns (id, merchant_id, tenant_id, name, subject, html_body, text_body, status) VALUES
+  ('62a00000-0000-4000-8000-000000000021', '62a00000-0000-4000-8000-000000000001', '62a00000-0000-4000-8000-000000000011', 'One', 'Subject', 'Email', 'Email', 'scheduled'),
+  ('62a00000-0000-4000-8000-000000000022', '62a00000-0000-4000-8000-000000000002', '62a00000-0000-4000-8000-000000000012', 'Two', 'Subject', 'Email', 'Email', 'scheduled');
+
+INSERT INTO public.email_suppressions (email, reason) VALUES ('global@example.com', 'manual');
+
+SET LOCAL ROLE email_marketing_worker;
+SELECT set_config('request.jwt.claims', '{"role":"email_marketing_worker","merchant_id":"62a00000-0000-4000-8000-000000000001"}', true);
+
+DO $$
+DECLARE
+  count_visible integer;
+  delivery_id uuid;
+  claim_result boolean;
+  delivery_recorded boolean;
+BEGIN
+  SELECT count(id) INTO count_visible FROM public.email_campaigns
+    WHERE id IN ('62a00000-0000-4000-8000-000000000021', '62a00000-0000-4000-8000-000000000022');
+  IF count_visible <> 1 THEN
+    RAISE EXCEPTION 'Worker can see the wrong campaigns';
+  END IF;
+
+  IF has_column_privilege(current_user, 'public.orders', 'total', 'SELECT')
+    OR has_column_privilege(current_user, 'public.email_tenants', 'daily_warmup_limit', 'UPDATE')
+    OR has_function_privilege(current_user, 'public.record_email_campaign_delivery_event(text,uuid,uuid,text)', 'EXECUTE')
+    OR has_function_privilege('anon', 'public.email_worker_global_suppressions(text[])', 'EXECUTE')
+  THEN
+    RAISE EXCEPTION 'Worker or public role has excess privileges';
+  END IF;
+
+  IF EXISTS (SELECT email FROM public.email_suppressions WHERE email = 'global@example.com')
+    OR NOT EXISTS (SELECT email FROM public.email_worker_global_suppressions(ARRAY['global@example.com']))
+  THEN
+    RAISE EXCEPTION 'Worker should only find unrelated global suppressions by exact address';
+  END IF;
+
+  BEGIN
+    PERFORM public.email_worker_claim_delivery(
+      '62a00000-0000-4000-8000-000000000022',
+      '62a00000-0000-4000-8000-000000000001', 'buyer@example.com'
+    );
+    RAISE EXCEPTION 'Claim accepted a different merchant campaign';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
+  SELECT claimed INTO claim_result FROM public.email_worker_claim_delivery(
+    '62a00000-0000-4000-8000-000000000021',
+    '62a00000-0000-4000-8000-000000000001', 'buyer@example.com'
+  );
+  IF NOT COALESCE(claim_result, false) THEN
+    RAISE EXCEPTION 'Scoped campaign delivery was not claimed';
+  END IF;
+  SELECT id INTO STRICT delivery_id FROM public.email_campaign_deliveries
+    WHERE campaign_id = '62a00000-0000-4000-8000-000000000021' AND recipient_email = 'buyer@example.com';
+
+  UPDATE public.email_campaign_deliveries SET status = 'sent', sent_at = now() WHERE id = delivery_id;
+  UPDATE public.email_campaigns SET status = 'sending', sent_count = 1
+    WHERE id = '62a00000-0000-4000-8000-000000000021';
+
+  SELECT transitioned INTO delivery_recorded FROM public.email_worker_record_delivery_event('delivery', delivery_id);
+  IF NOT COALESCE(delivery_recorded, false) OR NOT EXISTS (
+    SELECT id FROM public.email_campaigns
+    WHERE id = '62a00000-0000-4000-8000-000000000021' AND delivered_count = 1
+  ) THEN
+    RAISE EXCEPTION 'Scoped event did not persist delivery and campaign counter';
+  END IF;
+
+  IF auth.role() <> 'email_marketing_worker' THEN
+    RAISE EXCEPTION 'Wrapper role leaked into its caller';
+  END IF;
+END;
+$$;
+
+ROLLBACK;

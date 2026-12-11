@@ -7,6 +7,7 @@ Variable purposes:
 
 - `NEXT_PUBLIC_SUPABASE_URL`: Supabase project URL used by web scripts and standalone workers.
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Public Supabase key required by the web runtime configuration.
+- `EMAIL_MARKETING_WORKER_TOKEN`: Expiring PostgREST JWT with `role=email_marketing_worker` and the UUID of exactly one merchant in `merchant_id`. Provide it in the dedicated environment for the VPS campaign worker, webhook receiver, and contact importer. Use the production Supabase URL and its public key. Mint and rotate the token outside the VPS. The database migration must be applied before starting these workers.
 - `SUPABASE_SERVICE_ROLE_KEY`: Server-only Supabase key for worker writes; never expose it to browsers or commit it.
 - `SUPABASE_JUMIA_CREDENTIAL_KEY`: Dedicated server-only Supabase key for the restricted Jumia credential RPC; it must be configured separately from the generic worker service-role key.
 - `IMEI_IDENTIFIER_ENCRYPTION_KEY`: Server-only key used to decrypt identifiers for claimed Petrock reconciliation work.

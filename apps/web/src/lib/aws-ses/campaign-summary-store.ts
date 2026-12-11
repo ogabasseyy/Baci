@@ -2,6 +2,8 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { AwsSesConfig } from '@/lib/aws-ses/config';
+import { isEmailSuppressed } from '@/lib/email-suppression';
+import { getRemainingQuota } from './campaign-delivery-store';
 import {
   type DispatchCampaignResult,
   type EmailCampaignRow,
@@ -11,6 +13,7 @@ import {
 import { type SesFetchImplementation, sendSesEmail } from './client';
 
 export async function dispatchTestCampaignEmail(params: {
+  supabase: SupabaseClient;
   config: AwsSesConfig;
   campaign: EmailCampaignRow;
   tenant: EmailTenantRow;
@@ -21,6 +24,22 @@ export async function dispatchTestCampaignEmail(params: {
   fetchImpl?: SesFetchImplementation;
 }): Promise<DispatchCampaignResult> {
   const normalizedTest = params.testEmail.trim().toLowerCase();
+  if (
+    await isEmailSuppressed(normalizedTest, params.merchantId, params.supabase)
+  ) {
+    throw new Error('Cannot send test email to a suppressed address');
+  }
+  const remainingQuota = await getRemainingQuota(
+    params.supabase,
+    params.merchantId,
+    params.tenant,
+    1
+  );
+  if (remainingQuota <= 0) {
+    throw new Error(
+      'Daily warm-up or monthly fair-use send limit reached for this tenant'
+    );
+  }
   const { rendered, listUnsubscribeUrl } = renderCampaignForRecipient({
     config: params.config,
     campaign: params.campaign,

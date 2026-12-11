@@ -99,6 +99,7 @@ export async function dispatchEmailCampaign({
 
   if (testEmail) {
     return dispatchTestCampaignEmail({
+      supabase,
       config,
       campaign,
       tenant,

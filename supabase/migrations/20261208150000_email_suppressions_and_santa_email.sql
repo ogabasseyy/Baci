@@ -61,39 +61,16 @@ CREATE POLICY "Merchants can insert own email suppressions"
   FOR INSERT
   TO authenticated
   WITH CHECK (
-    merchant_id IN (
+    reason = 'manual'
+    AND merchant_id IN (
       SELECT id FROM public.merchants WHERE user_id = auth.uid()
     )
   );
 
 DROP POLICY IF EXISTS "Merchants can update own email suppressions"
   ON public.email_suppressions;
-CREATE POLICY "Merchants can update own email suppressions"
-  ON public.email_suppressions
-  FOR UPDATE
-  TO authenticated
-  USING (
-    merchant_id IN (
-      SELECT id FROM public.merchants WHERE user_id = auth.uid()
-    )
-  )
-  WITH CHECK (
-    merchant_id IN (
-      SELECT id FROM public.merchants WHERE user_id = auth.uid()
-    )
-  );
-
 DROP POLICY IF EXISTS "Merchants can delete own email suppressions"
   ON public.email_suppressions;
-CREATE POLICY "Merchants can delete own email suppressions"
-  ON public.email_suppressions
-  FOR DELETE
-  TO authenticated
-  USING (
-    merchant_id IN (
-      SELECT id FROM public.merchants WHERE user_id = auth.uid()
-    )
-  );
 
 DROP POLICY IF EXISTS "Service role full access to email suppressions"
   ON public.email_suppressions;

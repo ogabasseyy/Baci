@@ -16,6 +16,8 @@ const mocks = vi.hoisted(() => {
   const posthogStopSessionRecording = vi.fn();
   const posthogSessionRecordingStarted = vi.fn(() => false);
   const webVitalsStartIfEnabled = vi.fn();
+  const scrollResetContext = vi.fn(() => ({ maxScrollY: 10 }));
+  const scrollStartMeasuring = vi.fn();
   const buildPostHogClientConfig = vi.fn(
     (
       _env: unknown,
@@ -33,6 +35,10 @@ const mocks = vi.hoisted(() => {
     captureException: posthogCaptureException,
     init: posthogInit,
     reloadFeatureFlags: posthogReloadFeatureFlags,
+    scrollManager: {
+      resetContext: scrollResetContext,
+      startMeasuringScrollPosition: scrollStartMeasuring,
+    },
     sessionRecordingStarted: posthogSessionRecordingStarted,
     set_config: posthogSetConfig,
     startSessionRecording: posthogStartSessionRecording,
@@ -58,6 +64,8 @@ const mocks = vi.hoisted(() => {
     posthogSetConfig,
     posthogStartSessionRecording,
     posthogStopSessionRecording,
+    scrollResetContext,
+    scrollStartMeasuring,
     webVitalsStartIfEnabled,
   };
 });
@@ -105,6 +113,9 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.useRealTimers();
   mocks.posthogClient.__loaded = false;
+  mocks.posthogClient.scrollManager.resetContext = mocks.scrollResetContext;
+  mocks.posthogClient.scrollManager.startMeasuringScrollPosition =
+    mocks.scrollStartMeasuring;
   vi.clearAllMocks();
   vi.resetModules();
 });
@@ -966,5 +977,101 @@ describe('capturePostHogWebVitals', () => {
     });
 
     expect(mocks.posthogCapture).not.toHaveBeenCalled();
+  });
+
+  it('disables PostHog scrollManager geometry reflows on init and loaded callback', async () => {
+    mocks.buildPostHogClientConfig.mockImplementationOnce(() => ({
+      advanced_disable_flags: false,
+      api_host: '/baci-relay',
+      capture_heatmaps: false,
+      disable_scroll_properties: true,
+      loaded: mocks.clientConfigLoaded,
+    }));
+    const { initializePostHogBrowser } = await importBrowserInitializer();
+
+    initializePostHogBrowser({
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+    });
+
+    expect(mocks.posthogInit).toHaveBeenCalledWith(
+      'ph_project_token',
+      expect.objectContaining({
+        disable_scroll_properties: true,
+      })
+    );
+    expect(mocks.posthogClient.scrollManager.resetContext()).toBeUndefined();
+    expect(
+      mocks.posthogClient.scrollManager.startMeasuringScrollPosition()
+    ).toBeUndefined();
+    expect(mocks.scrollResetContext).not.toHaveBeenCalled();
+    expect(mocks.scrollStartMeasuring).not.toHaveBeenCalled();
+
+    // Restore original spies before verifying the loaded callback re-applies
+    // the guard cleanly too.
+    mocks.posthogClient.scrollManager.resetContext = mocks.scrollResetContext;
+    mocks.posthogClient.scrollManager.startMeasuringScrollPosition =
+      mocks.scrollStartMeasuring;
+    loadPostHogClient();
+
+    expect(mocks.posthogClient.scrollManager.resetContext()).toBeUndefined();
+    expect(mocks.scrollResetContext).not.toHaveBeenCalled();
+  });
+
+  it('flushes queued sendInstantly conversion events when __loaded flips without a queued pageview', async () => {
+    vi.useFakeTimers();
+    try {
+      const { captureClientEvent } = await import('./capture-client-event');
+      const { initializePostHogBrowser } = await importBrowserInitializer();
+
+      captureClientEvent(
+        'payment_completed',
+        { order_id: 'order-no-pv', payment_status: 'paid' },
+        { sendInstantly: true }
+      );
+      initializePostHogBrowser({
+        NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+      });
+      expect(mocks.posthogCapture).not.toHaveBeenCalled();
+
+      // Simulate posthog.__loaded flipping without invoking the loaded callback
+      // while pendingPostHogPageviews is empty.
+      mocks.posthogCapture.mockReturnValueOnce({ event: 'payment_completed' });
+      mocks.posthogClient.__loaded = true;
+      await vi.advanceTimersByTimeAsync(250);
+
+      expect(mocks.posthogCapture).toHaveBeenCalledWith(
+        'payment_completed',
+        {
+          app_surface: 'web',
+          order_id: 'order-no-pv',
+          payment_status: 'paid',
+        },
+        { send_instantly: true }
+      );
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('routes non-throwing PostHog capture rejection (undefined return, e.g. rate limit) to onDropped', async () => {
+    const { captureClientEvent } = await import('./capture-client-event');
+    const { initializePostHogBrowser } = await importBrowserInitializer();
+    const onDelivered = vi.fn();
+    const onDropped = vi.fn();
+
+    initializePostHogBrowser({
+      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
+    });
+    loadPostHogClient();
+
+    mocks.posthogCapture.mockReturnValueOnce(undefined);
+    captureClientEvent(
+      'payment_completed',
+      { order_id: 'order-rate-limited', payment_status: 'paid' },
+      { sendInstantly: true, onDelivered, onDropped }
+    );
+
+    expect(onDelivered).not.toHaveBeenCalled();
+    expect(onDropped).toHaveBeenCalledTimes(1);
   });
 });

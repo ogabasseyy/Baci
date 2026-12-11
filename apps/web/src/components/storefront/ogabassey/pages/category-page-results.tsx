@@ -12,6 +12,7 @@ import {
 import { ProductCard } from '../components/ProductCard';
 import { StorefrontPagination } from '../components/StorefrontPagination';
 import type { Product } from '../types';
+import styles from './category-page.module.css';
 import type { AvailableFilterOptions } from './category-page-derivations';
 import { serializeCategoryAdRefreshKey } from './serialize-category-ad-refresh-key';
 
@@ -68,6 +69,7 @@ interface CategoryPageResultsProps {
   pageTitle: string;
   categoryPath: string;
   prioritizeFirstRowImages?: boolean;
+  preloadFirstCard?: boolean;
 }
 
 /**
@@ -98,6 +100,7 @@ export function CategoryPageResults({
   pageTitle,
   categoryPath,
   prioritizeFirstRowImages = false,
+  preloadFirstCard = false,
 }: CategoryPageResultsProps) {
   // Filtered mode renders every matching product in one page (unbounded) — defer
   // offscreen card work with a correctly-sized reservation per view mode.
@@ -109,20 +112,13 @@ export function CategoryPageResults({
     : '';
 
   return (
-    <div className="max-w-[1400px] mx-auto px-4 md:px-6">
+    <div className="mx-auto px-4 md:px-6">
       <div
-        className={
-          canShowFilters
-            ? 'grid grid-cols-1 gap-8 lg:grid-cols-4 xl:grid-cols-[300px_minmax(0,1fr)]'
-            : 'grid grid-cols-1 gap-8'
-        }
+        className={canShowFilters ? styles.catalogWithFilters : styles.catalog}
       >
-        {/* Sidebar Filters (Desktop). Filter panel scrolls naturally so it
-            never pushes the 600px ad below the viewport; the rail ad only
-            displays and sticks at `xl` (>=1280px) where the sidebar column is
-            guaranteed 300px wide. */}
+        {/* Sidebar Filters (Desktop) */}
         {canShowFilters && (
-          <div className="hidden lg:col-span-1 lg:block xl:col-span-1">
+          <div className="hidden lg:block">
             <CategoryFiltersSidebar
               filters={filters}
               availableOptions={availableOptions}
@@ -147,11 +143,7 @@ export function CategoryPageResults({
         )}
 
         {/* Product Grid */}
-        <div
-          className={
-            canShowFilters ? 'min-w-0 lg:col-span-3 xl:col-span-1' : 'min-w-0'
-          }
-        >
+        <div className={styles.results}>
           <h2 className="sr-only">{pageTitle} Product Catalog</h2>
           {!hasKnownProducts ? (
             <div className="text-center py-20 bg-store-background rounded-2xl border border-store-background-text/10 shadow-sm">
@@ -175,9 +167,7 @@ export function CategoryPageResults({
           ) : hasVisibleProducts ? (
             <div
               className={
-                viewMode === 'grid'
-                  ? 'grid grid-cols-2 md:grid-cols-3 gap-4 md:gap-6'
-                  : 'flex flex-col gap-4'
+                viewMode === 'grid' ? styles.productGrid : 'flex flex-col gap-4'
               }
             >
               {visibleProducts.map((product, index) => {
@@ -185,19 +175,27 @@ export function CategoryPageResults({
                 return (
                   <React.Fragment key={product.id}>
                     <ProductCard
+                      appearance="category"
                       product={product}
                       onAddToCart={onAddToCart}
                       isAdded={isAdded}
                       viewMode={viewMode}
-                      imagePriority={
-                        prioritizeFirstRowImages &&
-                        index < (viewMode === 'grid' ? 2 : 1)
+                      imagePriority={prioritizeFirstRowImages && index === 0}
+                      preloadImage={
+                        preloadFirstCard && !hasActiveFilters && index === 0
                       }
-                      contentVisibilityClassName={cardContentVisibilityClassName}
+                      imageLoading={
+                        prioritizeFirstRowImages && viewMode === 'grid' && index === 1
+                          ? 'eager'
+                          : undefined
+                      }
+                      contentVisibilityClassName={
+                        cardContentVisibilityClassName
+                      }
                     />
                     {/* Ad insertion logic */}
                     {viewMode === 'grid' && (index === 5 || index === 11) && (
-                      <div className="col-span-2 md:col-span-3 my-4">
+                      <div className={styles.gridAd}>
                         <AdUnit
                           placementKey="PRODUCT_GRID_MPU"
                           slotInstance={`category-${index + 1}`}

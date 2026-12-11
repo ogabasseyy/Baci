@@ -104,4 +104,20 @@ describe('storefront-core OgaBassey navbar layering', () => {
     expect(addressLinkRule).toContain('display: inline-block');
     expect(addressLinkRule).toContain('line-height: 1.5rem');
   });
+
+  it('ships page skeleton fallback styles and desktop padding overrides inside core loading CSS', () => {
+    const loadingCss = readFileSync(
+      join(dirname(cssPath), 'storefront-header-loading.css'),
+      'utf8'
+    );
+    expect(cssRuleFor('.storefront-page-skeleton', loadingCss)).toContain(
+      'padding: 2rem 1rem'
+    );
+    expect(cssRuleFor('.storefront-page-skeleton__hero', loadingCss)).toContain(
+      'rgba(17, 24, 39, 0.05)'
+    );
+    expect(loadingCss).toMatch(
+      /@media\s*\(min-width:\s*768px\)\s*\{[\s\S]*\.storefront-page-skeleton\s*\{\s*padding-inline:\s*2rem;[\s\S]*\.storefront-page-skeleton__hero,\s*\.storefront-page-skeleton__body\s*\{\s*padding:\s*2rem;/
+    );
+  });
 });

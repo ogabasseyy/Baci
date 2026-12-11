@@ -1,18 +1,20 @@
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'dotenv';
+import { isEntrypoint } from '../lib/is-entrypoint.mjs';
 import {
   findMultilineDotenvAssignments,
   findTrailingNewlineValues,
 } from './preflight-dotenv-assignments.mjs';
-import { isEntrypoint } from '../lib/is-entrypoint.mjs';
 
 const REQUIRED_ENV = [
   'BACI_REPO_DIR',
   'BACI_WEB_BASE_URL',
+  'CRON_SECRET',
   'INTERNAL_API_SECRET',
   'IMEI_IDENTIFIER_ENCRYPTION_KEY',
   'JUMIA_AUTHORIZATION_ENCRYPTION_KEY',
+  'NEXT_PUBLIC_APP_URL',
   'NEXT_PUBLIC_SUPABASE_ANON_KEY',
   'NEXT_PUBLIC_SUPABASE_URL',
   'PETROCK_API_TOKEN',
@@ -207,6 +209,17 @@ export function getDirectWorkerPreflightProblems(env) {
     }
   }
 
+  if (
+    isConfigured(env, 'NEXT_PUBLIC_APP_URL') &&
+    !['https://usebaci.com', 'https://usebaci.com/'].includes(
+      env.NEXT_PUBLIC_APP_URL.trim()
+    )
+  ) {
+    problems.push(
+      'NEXT_PUBLIC_APP_URL must be https://usebaci.com for quiz publication'
+    );
+  }
+
   const quizPhase = env.QUIZ_PHASE?.trim();
   if (
     isConfigured(env, 'QUIZ_PHASE') &&
@@ -277,8 +290,6 @@ function main() {
   process.exitCode = runDirectWorkerPreflight({ env: parsed, rawText });
 }
 
-if (
-  isEntrypoint(import.meta.url)
-) {
+if (isEntrypoint(import.meta.url)) {
   main();
 }

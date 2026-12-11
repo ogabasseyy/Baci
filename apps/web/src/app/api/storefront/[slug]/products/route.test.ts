@@ -515,6 +515,10 @@ describe('GET /api/storefront/[slug]/products', () => {
 
     expect(limitedResponse.status).toBe(200);
     expect(noLimitResponse.status).toBe(200);
+    expect(noLimitResponse.headers.get('ratelimit-limit')).toBe('100');
+    expect(noLimitResponse.headers.get('ratelimit-policy')).toBe('100;w=60');
+    expect(noLimitResponse.headers.get('ratelimit-remaining')).toBeNull();
+    expect(noLimitResponse.headers.get('ratelimit-reset')).toBeNull();
     expect(data.products).toEqual([
       expect.objectContaining({ id: 'product-after-limit' }),
     ]);
@@ -553,6 +557,8 @@ describe('GET /api/storefront/[slug]/products', () => {
     const data = await response.json();
 
     expect(response.status).toBe(500);
+    expect(response.headers.get('ratelimit-limit')).toBe('100');
+    expect(response.headers.get('ratelimit-policy')).toBe('100;w=60');
     expect(data.error).toBe('Internal server error');
     expect(mockMerchantSingle).toHaveBeenCalled();
     expect(mockProductOrder).toHaveBeenCalled();

@@ -133,9 +133,8 @@ describe('POST /api/events durable pipeline', () => {
     const response = await POST(request());
 
     expect(response.status).toBe(200);
-    expect(mocks.upsert).toHaveBeenCalledWith(
-      expect.objectContaining({ merchant_id: MERCHANT_ID }),
-      expect.any(Object)
+    expect(mocks.insert).toHaveBeenCalledWith(
+      expect.objectContaining({ merchant_id: MERCHANT_ID })
     );
     expect(mocks.after).toHaveBeenCalledTimes(1);
   });
@@ -146,7 +145,7 @@ describe('POST /api/events durable pipeline', () => {
     const response = await POST(request());
 
     expect(response.status).toBe(200);
-    expect(mocks.createServerClient).not.toHaveBeenCalled();
+    expect(mocks.createPublicClient).not.toHaveBeenCalled();
   });
 
   it('reuses durable verified context and constructs authority inside after', async () => {
@@ -223,7 +222,7 @@ describe('POST /api/events durable pipeline', () => {
 
     expect(response.status).toBe(200);
     expect(mocks.insert).toHaveBeenCalled();
-    expect(mocks.createServerClient).toHaveBeenCalledTimes(1);
+    expect(mocks.createPublicClient).toHaveBeenCalledTimes(1);
     await mocks.afterCallbacks[0]?.();
     expect(mocks.fanout).toHaveBeenCalledWith(
       expect.any(Object),
@@ -254,7 +253,7 @@ it('persists a Necessary-only product observation with explicit no-route targets
   vi.clearAllMocks();
   mocks.isPipelineEnabled.mockReturnValue(true);
   mocks.isLegacyFanoutDisabled.mockReturnValue(false);
-  mocks.createServerClient.mockResolvedValue({});
+  mocks.createPublicClient.mockReturnValue({});
   mocks.isConversionEvent.mockReturnValue(true);
   mocks.record.mockResolvedValue({ queue_message_id: 1 });
   mocks.resolveContext.mockResolvedValue({

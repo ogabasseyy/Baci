@@ -1,6 +1,8 @@
 import { Fragment } from 'react';
-import { Linking, Text, View } from 'react-native';
+import { Alert, Linking, Text, View } from 'react-native';
 import { BRAND } from '@/constants/Colors';
+import { isVerifiedChatSource } from '@/lib/is-verified-chat-source';
+import { ChatProductCards } from './ChatProductCards';
 import { SantaAvatar } from './SantaAvatar';
 import { styles } from './styles';
 import type { ChatMessage } from './types';
@@ -14,26 +16,32 @@ interface ChatMessageTheme {
 
 interface ChatMessageRowProps {
   item: ChatMessage;
+  festive?: boolean;
   santaMode: boolean;
   colors: ChatMessageTheme;
 }
 
-function trustedStorefrontLink(value: string): boolean {
+function canOpenAssistantLink(value: string, source: boolean): boolean {
+  if (source && isVerifiedChatSource(value)) return true;
   try {
+    // First-party search links carry the shopper's query in the URL.
     const url = new URL(value);
     return (
       url.protocol === 'https:' &&
-      url.hostname === 'ogabassey.com' &&
       !url.port &&
       !url.username &&
-      !url.password
+      !url.password &&
+      url.hostname === 'ogabassey.com'
     );
   } catch {
     return false;
   }
 }
 
-function assistantMessageText(text: string) {
+function assistantMessageText(
+  text: string,
+  verifiedSources?: readonly string[]
+) {
   const parts = text.split(/(https?:\/\/[^\s<>"']+)/gi);
   return parts.map((part, index) => {
     let parentheses = 0;
@@ -56,21 +64,25 @@ function assistantMessageText(text: string) {
         end--;
       } else break;
     }
-    const url = part.slice(0, end);
-    if (!trustedStorefrontLink(url)) return part;
+    // Punctuation can be part of an exact, verified URL path.
+    const url = verifiedSources?.includes(part) ? part : part.slice(0, end);
+    const source = verifiedSources?.includes(url) === true;
+    if (!canOpenAssistantLink(url, source)) return part;
     return (
       // biome-ignore lint/suspicious/noArrayIndexKey: Message text is immutable.
       <Fragment key={`${index}:${part}`}>
         <Text
           accessibilityRole="link"
           onPress={() => {
-            void Linking.openURL(url).catch(() => undefined);
+            void Linking.openURL(url).catch(() =>
+              Alert.alert('Couldn’t open link', 'Please try again.')
+            );
           }}
           style={{ textDecorationLine: 'underline' }}
         >
           {url}
         </Text>
-        {part.slice(end)}
+        {part.slice(url.length)}
       </Fragment>
     );
   });
@@ -79,6 +91,7 @@ function assistantMessageText(text: string) {
 export function ChatMessageRow({
   item,
   santaMode,
+  festive = santaMode,
   colors,
 }: ChatMessageRowProps) {
   const isUser = item.role === 'user';
@@ -97,11 +110,14 @@ export function ChatMessageRow({
           importantForAccessibility="no-hide-descendants"
           style={[
             styles.avatar,
-            { backgroundColor: santaMode ? BRAND.primary : colors.muted },
+            { backgroundColor: festive ? 'transparent' : colors.muted },
           ]}
         >
-          {santaMode ? (
-            <SantaAvatar size={22} testID="santa-head-avatar" />
+          {festive ? (
+            <SantaAvatar
+              size={styles.avatar.width}
+              testID="santa-head-avatar"
+            />
           ) : (
             <Text style={styles.avatarEmoji}>✨</Text>
           )}
@@ -127,8 +143,13 @@ export function ChatMessageRow({
             { color: isUser ? '#FFFFFF' : colors.text },
           ]}
         >
-          {isUser ? item.text : assistantMessageText(item.text)}
+          {isUser
+            ? item.text
+            : assistantMessageText(item.text, item.verifiedSources)}
         </Text>
+        {!isUser && !santaMode && item.events?.length ? (
+          <ChatProductCards events={item.events} colors={colors} />
+        ) : null}
       </View>
     </View>
   );

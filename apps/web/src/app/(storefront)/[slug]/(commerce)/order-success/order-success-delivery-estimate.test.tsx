@@ -32,7 +32,7 @@ vi.mock('./use-bnpl-settlement', () => ({
   useBnplSettlement: () => undefined,
 }));
 vi.mock('./use-invoice-generated-capture', () => ({
-  useInvoiceGeneratedCapture: () => undefined,
+  useInvoiceGeneratedCapture: () => ({ isPreparationExhausted: false }),
 }));
 vi.mock('./use-payforme-handoff-refresh', () => ({
   usePayformeHandoffRefresh: () => undefined,

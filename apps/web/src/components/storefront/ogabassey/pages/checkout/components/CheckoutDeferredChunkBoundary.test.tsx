@@ -1,0 +1,161 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { lazy, useEffect, useState } from 'react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { CheckoutDeferredChunkBoundary } from './CheckoutDeferredChunkBoundary';
+import { createDeferredSlot } from './create-deferred-slot';
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('CheckoutDeferredChunkBoundary', () => {
+  it('captures opener focus before retry focus, restores it on dismiss, and recovers on retry', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let shouldFail = true;
+
+    function ModalFixture() {
+      const [open, setOpen] = useState(false);
+      const [LazyChild, setLazyChild] = useState(() =>
+        lazy(async () => {
+          if (shouldFail) throw new Error('ChunkLoadError');
+          return {
+            default: () => <button type="button">Loaded payment modal</button>,
+          };
+        })
+      );
+
+      return (
+        <>
+          <button type="button" onClick={() => setOpen(true)}>
+            Open payment
+          </button>
+          {open ? (
+            <CheckoutDeferredChunkBoundary
+              modal
+              manageResolvedFocus
+              errorTitle="Unable to load crypto payment details"
+              onDismiss={() => setOpen(false)}
+              onRetry={() => {
+                shouldFail = false;
+                setLazyChild(() =>
+                  lazy(async () => ({
+                    default: () => (
+                      <button type="button">Loaded payment modal</button>
+                    ),
+                  }))
+                );
+              }}
+              loadingFallback={<span>Loading…</span>}
+            >
+              <LazyChild />
+            </CheckoutDeferredChunkBoundary>
+          ) : null}
+        </>
+      );
+    }
+
+    render(<ModalFixture />);
+    const trigger = screen.getByRole('button', { name: 'Open payment' });
+    trigger.focus();
+    fireEvent.click(trigger);
+
+    expect(
+      await screen.findByRole('dialog', {
+        name: 'Unable to load crypto payment details',
+      })
+    ).toBeInTheDocument();
+    const retryBtn = screen.getByRole('button', { name: 'Try again' });
+    const closeBtn = screen.getByRole('button', { name: 'Close' });
+    expect(retryBtn).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab' });
+    closeBtn.focus();
+    fireEvent.keyDown(document, { key: 'Tab' });
+    expect(retryBtn).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Tab', shiftKey: true });
+    expect(closeBtn).toHaveFocus();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+
+    fireEvent.click(trigger);
+    expect(
+      await screen.findByRole('button', { name: 'Try again' })
+    ).toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+    const loadedModal = await screen.findByRole('button', {
+      name: 'Loaded payment modal',
+    });
+    expect(loadedModal).toBeInTheDocument();
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(trigger).toHaveFocus();
+  });
+
+  it('keeps component identity stable during a resolved mount and unpoisoned across mounts', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    let shouldFail = true;
+    const mountCount = vi.fn();
+
+    const useSlot = createDeferredSlot<{ label: string }>(async () => {
+      if (shouldFail) throw new Error('Network down');
+      return function LoadedPanel({ label }: { label: string }) {
+        useEffect(() => {
+          mountCount();
+        }, []);
+        return <button type="button">{label}</button>;
+      };
+    });
+
+    function SlotHarness({ label }: { label: string }) {
+      const { Component, retry } = useSlot();
+      return (
+        <CheckoutDeferredChunkBoundary
+          errorTitle="Unable to load payment options"
+          onRetry={retry}
+          loadingFallback={<span>Loading…</span>}
+        >
+          <Component label={label} />
+        </CheckoutDeferredChunkBoundary>
+      );
+    }
+
+    const first = render(<SlotHarness label="Initial" />);
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unable to load payment options'
+    );
+    first.unmount();
+
+    shouldFail = false;
+    const second = render(<SlotHarness label="Step A" />);
+    expect(
+      await screen.findByRole('button', { name: 'Step A' })
+    ).toBeInTheDocument();
+    second.rerender(<SlotHarness label="Step B" />);
+    expect(screen.getByRole('button', { name: 'Step B' })).toBeInTheDocument();
+    expect(mountCount).toHaveBeenCalledOnce();
+  });
+
+  it('renders inline alert recovery when modal is false', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const FailingChild = lazy(async () => {
+      throw new Error('Offline');
+    });
+
+    render(
+      <CheckoutDeferredChunkBoundary
+        errorTitle="Unable to load payment options"
+        onRetry={vi.fn()}
+        loadingFallback={<span>Loading…</span>}
+      >
+        <FailingChild />
+      </CheckoutDeferredChunkBoundary>
+    );
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Unable to load payment options'
+    );
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+});

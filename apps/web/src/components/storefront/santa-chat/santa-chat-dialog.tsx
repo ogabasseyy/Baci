@@ -11,6 +11,7 @@ import { WelcomeScreen } from './welcome-screen';
 interface SantaChatDialogProps {
   onClose?: () => void;
   isFullPage?: boolean;
+  storefrontSlug?: string;
 }
 
 /**
@@ -22,6 +23,7 @@ interface SantaChatDialogProps {
 export function SantaChatDialog({
   onClose,
   isFullPage = false,
+  storefrontSlug,
 }: SantaChatDialogProps) {
   const {
     cartCount,
@@ -34,7 +36,7 @@ export function SantaChatDialog({
     messages,
     messagesEndRef,
     showWelcome,
-  } = useSantaChat();
+  } = useSantaChat(storefrontSlug);
 
   if (showWelcome) {
     return (
@@ -107,7 +109,7 @@ export function SantaChatDialog({
                   width={40}
                   height={40}
                   sizes="40px"
-                  className="rounded-full object-cover"
+                  className="scale-[1.47] object-contain"
                 />
                 <div
                   className="bg-red-100 p-3 rounded-t-xl rounded-br-xl shadow-md flex items-center"

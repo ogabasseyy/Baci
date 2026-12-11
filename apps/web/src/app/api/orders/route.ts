@@ -107,6 +107,7 @@ import { rejectMobileOxygenCreditCombination } from './mobile-oxygen-order-admis
 import { resolveOrderCreationMerchant } from './order-creation-merchant';
 import { authenticateOrderRequest } from './order-request-auth';
 import { persistInvoiceBillingCompany } from './persist-invoice-billing-company';
+import { persistInvoicePaymentDueDate } from './persist-invoice-payment-due-date';
 import { prepareBankCardOfferOrder } from './prepare-bank-card-offer-order';
 import { replayAdmittedOxygenOrder } from './replay-admitted-oxygen-order';
 import { resolveOrderCartAuthority } from './resolve-order-cart-authority';
@@ -518,6 +519,7 @@ export async function POST(request: NextRequest) {
       source,
       notes,
       billing_company_name,
+      invoice_due_days,
       delivery_method,
       airport_type,
       // Ad tracking data for offline conversions
@@ -2054,6 +2056,10 @@ export async function POST(request: NextRequest) {
             discount_code: requestedDiscountCode,
             delivery_method: canonicalDeliveryMethod,
             gift_wrapping_fee: giftWrappingFeeValue,
+            invoice_due_days:
+              effectivePaymentMethod === 'invoice'
+                ? invoice_due_days
+                : undefined,
             airport_type: canonicalAirportType,
             items: orderItemsPayload,
             shipping_fee: shippingFeeValue,
@@ -2527,6 +2533,19 @@ export async function POST(request: NextRequest) {
         );
       }
       if (message === 'order_not_reusable') return checkoutOrderNotReusable();
+      if (
+        message === 'duplicate_open_oxygen_order' ||
+        message.includes('duplicate_open_oxygen_order')
+      ) {
+        return NextResponse.json(
+          {
+            code: 'DUPLICATE_OPEN_OXYGEN_ORDER',
+            error:
+              'You already have an unpaid Oxygen order in progress. Please resume or cancel it before starting a new one.',
+          },
+          { status: 409 }
+        );
+      }
       // Discount-code limit outcomes are race/state conflicts, not malformed
       // input — surface as 409 so the client shows "no longer available".
       if (
@@ -2706,6 +2725,14 @@ export async function POST(request: NextRequest) {
       merchantId: merchant_id,
       effectivePaymentMethod,
       billingCompanyName: billing_company_name,
+    });
+
+    await persistInvoicePaymentDueDate({
+      supabase,
+      order,
+      merchantId: merchant_id,
+      effectivePaymentMethod,
+      invoiceDueDays: invoice_due_days,
     });
 
     // Stamp the merchant-rate fulfillment provider post-create. Mirrors the

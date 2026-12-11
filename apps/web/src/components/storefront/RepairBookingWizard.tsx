@@ -141,7 +141,7 @@ export function RepairBookingWizard({
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
+    <div className="ogabassey-repair-wizard mx-auto max-w-3xl px-5 py-6 sm:px-8 sm:py-8">
       <RepairWizardProgressBar currentStep={currentStep} />
 
       {/* biome-ignore lint/suspicious/noExplicitAny: Workaround for react-hook-form/zod generic mismatch */}
@@ -224,7 +224,7 @@ export function RepairBookingWizard({
 
             {currentStep < REPAIR_WIZARD_STEPS.length - 1 ? (
               <button
-                className="inline-flex items-center rounded-md px-6 py-2.5 font-medium text-white transition-colors"
+                className="inline-flex items-center rounded-xl px-6 py-3 font-medium text-store-primary-text transition-colors"
                 onClick={(event) => {
                   event.preventDefault();
                   void nextStep();
@@ -236,7 +236,7 @@ export function RepairBookingWizard({
               </button>
             ) : (
               <button
-                className="inline-flex items-center rounded-md px-6 py-2.5 font-medium text-white transition-colors disabled:opacity-50"
+                className="inline-flex items-center rounded-xl px-6 py-3 font-medium text-store-primary-text transition-colors disabled:opacity-50"
                 disabled={
                   isSubmitting ||
                   (formData.serviceType === 'pickup' &&

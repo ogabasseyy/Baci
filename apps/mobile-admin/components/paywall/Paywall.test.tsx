@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
   capturedCloseTop: 0,
   capturedHeaderPaddingTop: 0,
   capturedStickyPaddingBottom: 0,
+  error: null as string | null,
   insets: { bottom: 34, left: 0, right: 0, top: 44 },
   isMerchantLoading: false,
   isPro: false,
@@ -35,12 +36,23 @@ const mocks = vi.hoisted(() => ({
         identifier: 'monthly',
         packageType: 'MONTHLY',
         product: {
+          price: 9.99,
           priceString: '$9.99',
           title: 'Monthly',
         },
       },
     ],
-  },
+  } as {
+    availablePackages: Array<{
+      identifier: string;
+      packageType: string;
+      product: {
+        price?: number;
+        priceString: string;
+        title: string;
+      };
+    }>;
+  } | null,
 }));
 
 vi.mock('@/hooks/useTheme', () => ({
@@ -62,7 +74,7 @@ vi.mock('@/hooks/useTheme', () => ({
 vi.mock('@/hooks/useRevenueCat', () => ({
   useRevenueCat: () => ({
     currentOffering: mocks.offering,
-    error: null,
+    error: mocks.error,
     isLoading: false,
     isPro: mocks.isPro,
     purchasePackage: mocks.purchasePackage,
@@ -206,6 +218,7 @@ describe('Paywall', () => {
     mocks.capturedCloseTop = 0;
     mocks.capturedHeaderPaddingTop = 0;
     mocks.capturedStickyPaddingBottom = 0;
+    mocks.error = null;
     mocks.hasFullProAccess.mockReset();
     mocks.hasFullProAccess.mockReturnValue(false);
     mocks.insets = { bottom: 34, left: 0, right: 0, top: 44 };
@@ -474,7 +487,7 @@ describe('Paywall', () => {
     ).not.toBeInTheDocument();
   });
 
-  it('shows a working Try again CTA instead of a dead button when the offering has no packages', () => {
+  it('shows Plans are temporarily unavailable with Try again and no purchase button when the offering is empty', () => {
     mocks.hasFullProAccess.mockReturnValue(false);
     mocks.isPro = false;
     mocks.offering = { availablePackages: [] };
@@ -486,13 +499,239 @@ describe('Paywall', () => {
     });
 
     expect(retryButton).not.toBeDisabled();
+    expect(screen.getByText('Try again')).toBeInTheDocument();
     expect(
-      screen.queryByRole('button', { name: /subscribe to monthly/i })
+      screen.getByText('Plans are temporarily unavailable')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /subscribe to/i })
     ).not.toBeInTheDocument();
 
     fireEvent.click(retryButton);
 
     expect(mocks.reload).toHaveBeenCalledTimes(1);
     expect(mocks.purchasePackage).not.toHaveBeenCalled();
+  });
+
+  it('shows Plans are temporarily unavailable with Try again and no purchase button on initialization failure', () => {
+    mocks.hasFullProAccess.mockReturnValue(false);
+    mocks.isPro = false;
+    mocks.error = 'Plans are temporarily unavailable';
+    mocks.offering = null;
+
+    render(<Paywall />);
+
+    expect(
+      screen.getByText('Plans are temporarily unavailable')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /reload subscription options/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /subscribe to/i })
+    ).not.toBeInTheDocument();
+    expect(mocks.reload).toHaveBeenCalledTimes(1);
+    expect(mocks.alert).not.toHaveBeenCalledWith(
+      'Configuration Note',
+      expect.any(String)
+    );
+  });
+
+  it('auto-reloads once on mount when offerings fetch failed and recovers with priced plans on Try again', () => {
+    mocks.hasFullProAccess.mockReturnValue(false);
+    mocks.isPro = false;
+    mocks.error = 'Plans are temporarily unavailable';
+    mocks.offering = { availablePackages: [] };
+
+    const { rerender } = render(<Paywall />);
+
+    expect(mocks.reload).toHaveBeenCalledTimes(1);
+    expect(mocks.alert).not.toHaveBeenCalledWith(
+      'Configuration Note',
+      expect.any(String)
+    );
+    expect(
+      screen.getByText('Plans are temporarily unavailable')
+    ).toBeInTheDocument();
+
+    const retryButton = screen.getByRole('button', {
+      name: /reload subscription options/i,
+    });
+    fireEvent.click(retryButton);
+    expect(mocks.reload).toHaveBeenCalledTimes(2);
+
+    mocks.error = null;
+    mocks.offering = {
+      availablePackages: [
+        {
+          identifier: '$rc_monthly',
+          packageType: 'MONTHLY',
+          product: {
+            price: 5000,
+            priceString: '₦5,000',
+            title: 'Baci Pro Monthly',
+          },
+        },
+        {
+          identifier: '$rc_annual',
+          packageType: 'ANNUAL',
+          product: {
+            price: 50000,
+            priceString: '₦50,000',
+            title: 'Baci Pro Yearly',
+          },
+        },
+      ],
+    };
+
+    rerender(<Paywall />);
+
+    expect(
+      screen.queryByText('Plans are temporarily unavailable')
+    ).not.toBeInTheDocument();
+    expect(screen.getByText('₦5,000')).toBeInTheDocument();
+    expect(screen.getByText('₦50,000')).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', {
+        name: /Subscribe to Baci Pro Yearly for ₦50,000/i,
+      })
+    ).toBeInTheDocument();
+  });
+
+  it('shows Plans are temporarily unavailable with Try again and no purchase button when StoreKit prices are missing', () => {
+    mocks.hasFullProAccess.mockReturnValue(false);
+    mocks.isPro = false;
+    mocks.offering = {
+      availablePackages: [
+        {
+          identifier: '$rc_monthly',
+          packageType: 'MONTHLY',
+          product: {
+            price: 0,
+            priceString: '',
+            title: 'Baci Pro Monthly',
+          },
+        },
+        {
+          identifier: '$rc_annual',
+          packageType: 'ANNUAL',
+          product: {
+            price: 0,
+            priceString: '   ',
+            title: 'Baci Pro Yearly',
+          },
+        },
+      ],
+    };
+
+    render(<Paywall />);
+
+    expect(
+      screen.getByText('Plans are temporarily unavailable')
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /reload subscription options/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /subscribe to/i })
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText('Monthly Access')).not.toBeInTheDocument();
+    expect(screen.queryByText('Yearly Access')).not.toBeInTheDocument();
+  });
+
+  it('shows Purchase Failed alert when purchasePackage returns an error status', async () => {
+    mocks.purchasePackage.mockResolvedValue({
+      error: 'Purchase failed',
+      status: 'error',
+    });
+
+    render(<Paywall />);
+
+    const purchaseButton = screen.getByRole('button', {
+      name: /Subscribe to Monthly for \$9\.99/i,
+    });
+    fireEvent.click(purchaseButton);
+
+    await waitFor(() => {
+      expect(mocks.alert).toHaveBeenCalledWith(
+        'Purchase Failed',
+        'Purchase failed'
+      );
+    });
+    expect(mocks.alert).not.toHaveBeenCalledWith(
+      'Purchase Complete',
+      expect.any(String),
+      expect.any(Array)
+    );
+    expect(mocks.alert).not.toHaveBeenCalledWith(
+      'Configuration Note',
+      expect.any(String)
+    );
+  });
+
+  it('shows Restore Failed alert when restorePurchases returns an error status', async () => {
+    mocks.restorePurchases.mockResolvedValue({
+      error: 'Store lookup timed out',
+      status: 'error',
+    });
+
+    render(<Paywall />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /restore previous purchases/i })
+    );
+
+    await waitFor(() => {
+      expect(mocks.alert).toHaveBeenCalledWith(
+        'Restore Failed',
+        'Store lookup timed out'
+      );
+    });
+    expect(mocks.alert).not.toHaveBeenCalledWith(
+      'Notice',
+      'No active subscriptions found to restore.'
+    );
+  });
+
+  it('shows empty-entitlement notice when restorePurchases succeeds without Pro access', async () => {
+    mocks.restorePurchases.mockResolvedValue({
+      isPro: false,
+      status: 'success',
+    });
+
+    render(<Paywall />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /restore previous purchases/i })
+    );
+
+    await waitFor(() => {
+      expect(mocks.alert).toHaveBeenCalledWith(
+        'Notice',
+        'No active subscriptions found to restore.'
+      );
+    });
+  });
+
+  it('shows Restored alert and closes paywall when restorePurchases restores Pro access', async () => {
+    const onClose = vi.fn();
+    mocks.restorePurchases.mockResolvedValue({
+      isPro: true,
+      status: 'success',
+    });
+
+    render(<Paywall onClose={onClose} />);
+
+    fireEvent.click(
+      screen.getByRole('button', { name: /restore previous purchases/i })
+    );
+
+    await waitFor(() => {
+      expect(mocks.alert).toHaveBeenCalledWith(
+        'Restored',
+        'Your purchases have been restored.',
+        [{ text: 'OK', onPress: onClose }]
+      );
+    });
   });
 });

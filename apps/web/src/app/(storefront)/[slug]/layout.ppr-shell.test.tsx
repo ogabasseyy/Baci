@@ -38,6 +38,7 @@ describe('storefront layout PPR shell', () => {
       await Promise.resolve();
     });
 
+    await screen.findByText('Storefront content');
     expect(getStorefrontShellSnapshotBase).not.toHaveBeenCalled();
     expect(
       container?.querySelector(
@@ -97,7 +98,7 @@ describe('storefront layout PPR shell', () => {
       await Promise.resolve();
     });
 
-    const initialMainElement = screen.getByRole('main');
+    const initialMainElement = await screen.findByRole('main');
     expect(themeProviderDocumentScopes).toEqual([false]);
 
     await act(async () => {

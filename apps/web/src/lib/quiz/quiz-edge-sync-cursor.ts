@@ -59,10 +59,10 @@ export async function saveDurableCursor(params: {
   cursor: string | null;
   fetchImpl: typeof fetch;
   timeoutMs: number;
-}): Promise<void> {
+}): Promise<boolean> {
   const hasPrevious = cursorCache.has(params.key);
   const previous = cursorCache.get(params.key) ?? null;
-  if (hasPrevious && params.cursor === previous) return;
+  if (hasPrevious && params.cursor === previous) return true;
   // Compare-and-set against the cursor value loaded by this sweep so an
   // overlapping slower worker cannot rewind newer durable progress.
   const persisted = await writeDurableEdgeSyncCursor({
@@ -73,6 +73,7 @@ export async function saveDurableCursor(params: {
   if (persisted) {
     cursorCache.set(params.key, params.cursor);
   }
+  return persisted;
 }
 
 export async function readDurableEdgeSyncCursor(params: {

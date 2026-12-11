@@ -157,7 +157,14 @@ export function OxygenWorkflowBody({
           status={s.eligibilityStatus}
           eligible={s.eligible}
           failureReason={s.eligibilityFailureReason}
+          failureExplanation={s.eligibilityFailureExplanation}
           progress={s.eligibilityProgress}
+          identityComplete={Boolean(
+            s.kyc?.phone_status === 'DONE' &&
+              s.kyc?.bvn_status === 'DONE' &&
+              s.kyc?.selfie_status === 'DONE'
+          )}
+          bankStatus={s.kyc?.bank_status}
           delayed={eligibilityProgress.delayed}
           disabled={disabled}
           hasError={Boolean(controller.getState().error)}
@@ -260,7 +267,7 @@ export function OxygenWorkflowBody({
           url={url}
           kind={hosted}
           capabilities={capabilities}
-          active
+          active={focused && snapshot.executionEnabled && !snapshot.pending}
           handlesForeground={hostedHandlesForeground}
           onRefresh={refresh}
           onExit={close}

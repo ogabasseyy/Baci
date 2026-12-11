@@ -119,17 +119,20 @@ export function OgabasseyV2Wallet({
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div className="ogabassey-wallet min-h-screen bg-gray-50 flex items-center justify-center">
+        <h1 id="wallet-page-title" className="sr-only">
+          Wallet
+        </h1>
         <Loader2 className="animate-spin text-gray-400" size={32} />
       </div>
     );
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-24 md:pb-12 pt-4 md:pt-8 flex flex-col">
-      <div className="max-w-[1400px] mx-auto px-4 md:px-6 w-full flex-1 flex flex-col">
-        <h1 className="text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2 shrink-0">
-          <Wallet className="text-red-600 fill-red-600" />
+    <div className="ogabassey-wallet min-h-screen bg-gray-50 pb-24 md:pb-12 pt-4 md:pt-8 flex flex-col">
+      <div className="wallet-content mx-auto px-4 md:px-6 w-full flex-1 flex flex-col">
+        <h1 id="wallet-page-title" className="wallet-heading text-2xl font-bold text-gray-900 mb-6 flex items-center gap-2 shrink-0">
+          <Wallet className="text-red-600" />
           Wallet
         </h1>
 
@@ -137,30 +140,22 @@ export function OgabasseyV2Wallet({
           {/* Left Column: Balance & Actions */}
           <div className="lg:col-span-5 space-y-6">
             {/* Balance Card */}
-            <div className="bg-[#1a1a1a] rounded-2xl p-6 md:p-8 text-white shadow-xl relative overflow-hidden group">
-              {/* Pattern Background */}
-              <div
-                className="absolute inset-0 opacity-10"
-                style={{
-                  backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.4'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-                }}
-              />
-
+            <div className="wallet-balance rounded-3xl p-6 md:p-8 text-white">
               <div className="relative z-10">
-                <p className="text-gray-400 text-sm font-medium uppercase tracking-wider mb-1">
+                <p className="wallet-balance-label text-sm font-medium mb-2">
                   Total Balance
                 </p>
-                <div className="text-4xl md:text-5xl font-bold mb-8">
+                <div className="wallet-balance-amount text-4xl md:text-5xl font-bold mb-6">
                   {wallet
                     ? NGN_CURRENCY_FORMATTER.format(wallet.balance)
                     : '₦0.00'}
                 </div>
 
-                <div className="grid gap-2 sm:grid-cols-2">
+                <div className={usdtWalletEnabled ? 'grid gap-3 sm:grid-cols-2' : 'grid gap-3'}>
                   <button
                     type="button"
                     onClick={handleFundWallet}
-                    className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2 transition-all shadow-lg shadow-red-900/20 active:scale-95"
+                    className="wallet-fund w-full text-white font-bold py-3.5 px-4 rounded-xl flex items-center justify-center gap-2"
                   >
                     <Plus size={20} /> Fund Wallet
                   </button>
@@ -178,17 +173,19 @@ export function OgabasseyV2Wallet({
             </div>
 
             {showFundingPanel ? (
-              <WalletPageFundingPanel
-                customerId={customer?.id}
-                customerPhone={customer?.phone ?? null}
-                merchantSlug={merchant?.slug}
-                onRefresh={() => setRefreshToken((token) => token + 1)}
-                onUpdateCustomerPhone={async (phone) =>
-                  updateCustomer({ phone })
-                }
-                setWallet={setWallet}
-                wallet={wallet}
-              />
+              <div className="wallet-funding">
+                <WalletPageFundingPanel
+                  customerId={customer?.id}
+                  customerPhone={customer?.phone ?? null}
+                  merchantSlug={merchant?.slug}
+                  onRefresh={() => setRefreshToken((token) => token + 1)}
+                  onUpdateCustomerPhone={async (phone) =>
+                    updateCustomer({ phone })
+                  }
+                  setWallet={setWallet}
+                  wallet={wallet}
+                />
+              </div>
             ) : null}
 
             {usdtWalletEnabled && showUsdtFunding ? (
@@ -208,11 +205,11 @@ export function OgabasseyV2Wallet({
             ) : null}
 
             {/* Quick Actions / Info */}
-            <div className="bg-white rounded-2xl p-6 shadow-sm border border-gray-100">
-              <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
+            <div className="wallet-panel oga-ticket-card bg-white rounded-2xl p-6 border border-gray-100">
+              <h2 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
                 <CreditCard size={18} className="text-gray-400" />
                 Saved Cards
-              </h3>
+              </h2>
               <button
                 type="button"
                 onClick={handleAddCard}
@@ -232,13 +229,13 @@ export function OgabasseyV2Wallet({
           </div>
 
           {/* Right Column: Transaction History */}
-          <div className="lg:col-span-7 flex flex-col h-full min-h-[400px]">
-            <div className="bg-white rounded-2xl shadow-sm border border-gray-100 flex flex-col flex-1 h-full overflow-hidden">
-              <div className="p-6 border-b border-gray-100 flex items-center justify-center md:justify-between">
-                <h3 className="font-bold text-gray-900 flex items-center gap-2">
+          <div className="lg:col-span-7 min-w-0">
+            <div className="wallet-panel oga-ticket-card bg-white rounded-2xl border border-gray-100 flex flex-col min-h-64 overflow-hidden">
+              <div className="p-6 border-b border-gray-100 oga-ticket-divider flex items-center justify-between">
+                <h2 className="font-bold text-gray-900 flex items-center gap-2">
                   <History size={18} className="text-gray-400" />
                   Recent Transactions
-                </h3>
+                </h2>
                 {/* Disabled verified view-all for now */}
               </div>
 
@@ -248,11 +245,11 @@ export function OgabasseyV2Wallet({
                     {transactions.map((tx) => (
                       <div
                         key={tx.id}
-                        className="flex items-center justify-between p-4 hover:bg-gray-50 rounded-lg transition-colors"
+                        className="wallet-transaction flex items-center justify-between gap-3 p-4 rounded-lg"
                       >
-                        <div className="flex items-center gap-4">
+                        <div className="flex min-w-0 items-center gap-3">
                           <div
-                            className={`w-10 h-10 rounded-full flex items-center justify-center ${tx.type === 'credit' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}
+                            className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center ${tx.type === 'credit' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}
                           >
                             {tx.type === 'credit' ? (
                               <Plus size={18} />
@@ -261,7 +258,7 @@ export function OgabasseyV2Wallet({
                             )}
                           </div>
                           <div>
-                            <p className="font-medium text-gray-900 text-sm">
+                            <p className="font-medium text-gray-900 text-sm break-words">
                               {tx.description || 'Transaction'}
                             </p>
                             <p className="text-xs text-gray-500">
@@ -270,7 +267,7 @@ export function OgabasseyV2Wallet({
                           </div>
                         </div>
                         <span
-                          className={`font-bold text-sm ${tx.type === 'credit' ? 'text-green-600' : 'text-gray-900'}`}
+                          className={`shrink-0 font-bold text-sm tabular-nums ${tx.type === 'credit' ? 'text-green-600' : 'text-gray-900'}`}
                         >
                           {tx.type === 'credit' ? '+' : '-'}{' '}
                           {NGN_CURRENCY_FORMATTER.format(tx.amount)}

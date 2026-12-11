@@ -18,4 +18,13 @@ export const oxygenEligibilityProgressLabels: Record<
   eligibility_review: 'Oxygen is reviewing your eligibility',
 };
 
+export const oxygenPendingBankLinkingCopy = {
+  heading: 'Check your email from Oxygen',
+  description:
+    'Check your email (including your spam or junk folder) for Oxygen’s bank-statement linking instructions, complete those steps, then return here to refresh your status.',
+} as const;
+
+export const oxygenBankStatementUnconfirmedDescription =
+  'Your bank statement is not confirmed yet. If you haven’t finished the bank-statement linking steps emailed by Oxygen (check your spam or junk folder too), complete them and check again.';
+
 export const oxygenEligibilityProgressHeader = 'x-oxygen-eligibility-progress';

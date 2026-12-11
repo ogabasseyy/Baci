@@ -1,4 +1,4 @@
-import { describe, expect, it } from '@jest/globals';
+import { afterEach, beforeEach, describe, expect, it } from '@jest/globals';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { Keyboard } from 'react-native';
 import * as Reanimated from 'react-native-reanimated';
@@ -38,12 +38,32 @@ describe('HomeScreen', () => {
     render(<HomeScreen />);
 
     expect(screen.getByTestId('home-feed-list')).toBeTruthy();
-    // Hero + injected JustLaunched + CategoryRail + ProductGrid.
-    expect(screen.getAllByTestId('block-renderer')).toHaveLength(4);
+    // Header blocks render together, followed by the product grid and footer blocks.
+    expect(screen.getAllByTestId('block-renderer')).toHaveLength(3);
     expect(screen.getByText('JustLaunched')).toBeTruthy();
     expect(lastFeedProps()?.contentBottomPadding).toBe(
       getHomeContentBottomPadding(34, true)
     );
+  });
+
+  it('shows the Ogabassey concept for its production electronics template', () => {
+    mockGetTemplateConfig.mockReturnValue(
+      createTemplateConfig({ headerStyle: 'elite' })
+    );
+    render(<HomeScreen />);
+    expect(lastFeedProps()?.nextDrop).toBe(true);
+  });
+
+  it('routes directly to the search screen by default when pressing search', () => {
+    render(<HomeScreen />);
+
+    fireEvent.press(screen.getByTestId('mock-header-search'));
+
+    expect(mockRouterPush).toHaveBeenCalledTimes(1);
+    expect(mockRouterPush).toHaveBeenCalledWith({
+      pathname: '/search',
+      params: { focus: '1' },
+    });
   });
 
   it('attributes the focused home performance surface', () => {
@@ -138,82 +158,99 @@ describe('HomeScreen', () => {
     ]);
   });
 
-  it('submits the header query to the search screen and closes the dropdown', () => {
-    const dismissSpy = jest.spyOn(Keyboard, 'dismiss');
-    render(<HomeScreen />);
+  describe('search overlay fallback', () => {
+    let originalComposerEnv: string | undefined;
 
-    fireEvent.press(screen.getByTestId('mock-header-search'));
-    fireEvent.press(screen.getByTestId('mock-header-query-type'));
-    fireEvent.press(screen.getByTestId('mock-header-submit'));
-
-    expect(mockRouterPush).toHaveBeenCalledTimes(1);
-    expect(mockRouterPush).toHaveBeenCalledWith({
-      pathname: '/search',
-      params: { q: 'iphone' },
-    });
-    expect(mockSearchDropdown.mock.calls.at(-1)?.[0]).toMatchObject({
-      isVisible: false,
-    });
-    expect(dismissSpy).toHaveBeenCalled();
-    dismissSpy.mockRestore();
-  });
-
-  it('routes the dropdown "See all results" action to the search screen', () => {
-    render(<HomeScreen />);
-
-    fireEvent.press(screen.getByTestId('mock-header-search'));
-    fireEvent.press(screen.getByTestId('mock-header-query-type'));
-
-    const onSeeAllResults =
-      mockSearchDropdown.mock.calls.at(-1)?.[0]?.onSeeAllResults;
-    expect(onSeeAllResults).toEqual(expect.any(Function));
-
-    act(() => {
-      onSeeAllResults?.('galaxy s24');
+    beforeEach(() => {
+      originalComposerEnv = process.env.EXPO_PUBLIC_SEARCH_COMPOSER_ENABLED;
+      process.env.EXPO_PUBLIC_SEARCH_COMPOSER_ENABLED = 'false';
     });
 
-    expect(mockRouterPush).toHaveBeenCalledWith({
-      pathname: '/search',
-      params: { q: 'galaxy s24' },
+    afterEach(() => {
+      if (originalComposerEnv === undefined) {
+        delete process.env.EXPO_PUBLIC_SEARCH_COMPOSER_ENABLED;
+      } else {
+        process.env.EXPO_PUBLIC_SEARCH_COMPOSER_ENABLED = originalComposerEnv;
+      }
     });
-  });
 
-  it('keeps short queries in the input with a minimum-length hint', () => {
-    render(<HomeScreen />);
+    it('submits the header query to the search screen and closes the dropdown', () => {
+      const dismissSpy = jest.spyOn(Keyboard, 'dismiss');
+      render(<HomeScreen />);
 
-    fireEvent.press(screen.getByTestId('mock-header-search'));
-    fireEvent.press(screen.getByTestId('mock-header-query-type-short'));
-    fireEvent.press(screen.getByTestId('mock-header-submit'));
+      fireEvent.press(screen.getByTestId('mock-header-search'));
+      fireEvent.press(screen.getByTestId('mock-header-query-type'));
+      fireEvent.press(screen.getByTestId('mock-header-submit'));
 
-    expect(mockRouterPush).not.toHaveBeenCalled();
-    expect(screen.getByTestId('mock-header-query')).toHaveTextContent('i');
-    expect(mockSearchDropdown.mock.calls.at(-1)?.[0]).toMatchObject({
-      isVisible: true,
-      showMinLengthHint: true,
+      expect(mockRouterPush).toHaveBeenCalledTimes(1);
+      expect(mockRouterPush).toHaveBeenCalledWith({
+        pathname: '/search',
+        params: { q: 'iphone' },
+      });
+      expect(mockSearchDropdown.mock.calls.at(-1)?.[0]).toMatchObject({
+        isVisible: false,
+      });
+      expect(dismissSpy).toHaveBeenCalled();
+      dismissSpy.mockRestore();
     });
-  });
 
-  it('prevents a second search push while navigation is in flight', () => {
-    const { rerender } = render(<HomeScreen />);
+    it('routes the dropdown "See all results" action to the search screen', () => {
+      render(<HomeScreen />);
 
-    fireEvent.press(screen.getByTestId('mock-header-search'));
-    fireEvent.press(screen.getByTestId('mock-header-query-type'));
-    fireEvent.press(screen.getByTestId('mock-header-submit'));
-    fireEvent.press(screen.getByTestId('mock-header-submit'));
+      fireEvent.press(screen.getByTestId('mock-header-search'));
+      fireEvent.press(screen.getByTestId('mock-header-query-type'));
 
-    expect(mockRouterPush).toHaveBeenCalledTimes(1);
+      const onSeeAllResults =
+        mockSearchDropdown.mock.calls.at(-1)?.[0]?.onSeeAllResults;
+      expect(onSeeAllResults).toEqual(expect.any(Function));
 
-    // Returning focus to home re-arms submission.
-    mockUseIsFocused.mockReturnValue(false);
-    rerender(<HomeScreen />);
-    mockUseIsFocused.mockReturnValue(true);
-    rerender(<HomeScreen />);
+      act(() => {
+        onSeeAllResults?.('galaxy s24');
+      });
 
-    fireEvent.press(screen.getByTestId('mock-header-search'));
-    fireEvent.press(screen.getByTestId('mock-header-query-type'));
-    fireEvent.press(screen.getByTestId('mock-header-submit'));
+      expect(mockRouterPush).toHaveBeenCalledWith({
+        pathname: '/search',
+        params: { q: 'galaxy s24' },
+      });
+    });
 
-    expect(mockRouterPush).toHaveBeenCalledTimes(2);
+    it('keeps short queries in the input with a minimum-length hint', () => {
+      render(<HomeScreen />);
+
+      fireEvent.press(screen.getByTestId('mock-header-search'));
+      fireEvent.press(screen.getByTestId('mock-header-query-type-short'));
+      fireEvent.press(screen.getByTestId('mock-header-submit'));
+
+      expect(mockRouterPush).not.toHaveBeenCalled();
+      expect(screen.getByTestId('mock-header-query')).toHaveTextContent('i');
+      expect(mockSearchDropdown.mock.calls.at(-1)?.[0]).toMatchObject({
+        isVisible: true,
+        showMinLengthHint: true,
+      });
+    });
+
+    it('prevents a second search push while navigation is in flight', () => {
+      const { rerender } = render(<HomeScreen />);
+
+      fireEvent.press(screen.getByTestId('mock-header-search'));
+      fireEvent.press(screen.getByTestId('mock-header-query-type'));
+      fireEvent.press(screen.getByTestId('mock-header-submit'));
+      fireEvent.press(screen.getByTestId('mock-header-submit'));
+
+      expect(mockRouterPush).toHaveBeenCalledTimes(1);
+
+      // Returning focus to home re-arms submission.
+      mockUseIsFocused.mockReturnValue(false);
+      rerender(<HomeScreen />);
+      mockUseIsFocused.mockReturnValue(true);
+      rerender(<HomeScreen />);
+
+      fireEvent.press(screen.getByTestId('mock-header-search'));
+      fireEvent.press(screen.getByTestId('mock-header-query-type'));
+      fireEvent.press(screen.getByTestId('mock-header-submit'));
+
+      expect(mockRouterPush).toHaveBeenCalledTimes(2);
+    });
   });
 
   it('resets the products query and invalidates categories on pull-to-refresh', async () => {

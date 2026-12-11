@@ -96,6 +96,7 @@ export function StartSavingsForm(
             />
           ) : (
             <StartSavingsProductFields
+              collapsibleVariants
               onSearchFocusChange={props.onSearchFocusChange}
               colors={colors}
               controller={props.controller}

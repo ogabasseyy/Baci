@@ -6,14 +6,6 @@ const mockCheckCsrfProtection = vi.fn();
 const mockGenerateQuizQuestionsWithGemma = vi.fn();
 const mockGetUserAccess = vi.fn();
 const mockHasPermission = vi.fn();
-const MockUnavailableError = vi.hoisted(
-  () =>
-    class QuizQuestionGenerationUnavailableError extends Error {
-      constructor() {
-        super('Gemma quiz question generation is not configured');
-      }
-    }
-);
 
 const mockMerchantMaybeSingle = vi.fn();
 const mockPrizeProductMaybeSingle = vi.fn();
@@ -55,9 +47,13 @@ vi.mock('@/lib/csrf', () => ({
 vi.mock('@/lib/quiz/gemma-question-generator', () => ({
   generateQuizQuestionsWithGemma: (...args: unknown[]) =>
     mockGenerateQuizQuestionsWithGemma(...args),
-  QuizQuestionGenerationUnavailableError: MockUnavailableError,
 }));
 
+const {
+  QuizGenerationTimeoutError,
+  QuizGenerationInvalidOutputError,
+  QuizQuestionGenerationUnavailableError,
+} = await import('@/lib/quiz/quiz-generation-errors');
 const { POST } = await import('./route');
 
 const PRIZE_PRODUCT_ID = '55555555-5555-4555-8555-555555555555';
@@ -223,28 +219,68 @@ describe('POST /api/merchant/quiz/generate errors', () => {
     expect(mockQuizDraftSingle).not.toHaveBeenCalled();
   });
 
-  it('maps Gemma configuration and generation failures to client-safe errors', async () => {
-    mockGenerateQuizQuestionsWithGemma.mockRejectedValueOnce(
-      new MockUnavailableError()
-    );
+  it('maps generation failures to distinct client-safe errors', async () => {
+    const cases: [Error, number, string][] = [
+      [
+        new QuizQuestionGenerationUnavailableError(),
+        503,
+        'QUIZ_GENERATION_NOT_CONFIGURED',
+      ],
+      [new QuizGenerationTimeoutError(), 504, 'QUIZ_GENERATION_TIMEOUT'],
+      [
+        new QuizGenerationInvalidOutputError(),
+        422,
+        'QUIZ_GENERATION_INVALID_OUTPUT',
+      ],
+      [
+        new Error('sk-secret upstream failed'),
+        502,
+        'QUIZ_GENERATION_PROVIDER_ERROR',
+      ],
+    ];
 
-    const unavailable = await POST(createRequest(validPayload()));
+    for (const [error, status, code] of cases) {
+      mockGenerateQuizQuestionsWithGemma.mockRejectedValue(error);
+      const response = await POST(createRequest(validPayload()));
+      const body = await response.json();
 
-    expect(unavailable.status).toBe(503);
-    expect(await unavailable.json()).toEqual({
-      error: 'Gemma quiz generation is not configured',
+      expect(response.status).toBe(status);
+      expect(body.code).toBe(code);
+      expect(JSON.stringify(body)).not.toContain('sk-secret');
+    }
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
+
+  const flaggedQuestion = {
+    correctOptionId: 'a',
+    difficulty: 'standard',
+    explanation: 'It was common that year.',
+    options: [
+      { id: 'a', label: '1080 × 2400 pixels' },
+      { id: 'b', label: '720 × 1600 pixels' },
+    ],
+    prompt: 'What was the most common phone resolution in 2023?',
+    topic: 'Android displays',
+  };
+
+  it('returns 422 only when no question survives claim filtering', async () => {
+    mockGenerateQuizQuestionsWithGemma.mockResolvedValue([flaggedQuestion]);
+    const response = await POST(createRequest(validPayload()));
+    expect(response.status).toBe(422);
+    expect(await response.json()).toEqual({
+      code: 'UNSUPPORTED_QUIZ_QUESTION_CLAIM',
+      error:
+        'The generated questions included an unsupported popularity or recency claim. Generate again or choose topics about how products work.',
     });
+    expect(mockRpc).not.toHaveBeenCalled();
+  });
 
-    mockGenerateQuizQuestionsWithGemma.mockRejectedValueOnce(
-      new Error('upstream failed')
-    );
-
-    const failed = await POST(createRequest(validPayload()));
-
-    expect(failed.status).toBe(502);
-    expect(await failed.json()).toEqual({
-      error: 'Failed to generate quiz questions',
-    });
+  it('regenerates a claim-flagged question once and saves the clean one', async () => {
+    mockGenerateQuizQuestionsWithGemma.mockResolvedValueOnce([flaggedQuestion]);
+    const response = await POST(createRequest(validPayload()));
+    expect(response.status).toBe(201);
+    expect(mockGenerateQuizQuestionsWithGemma).toHaveBeenCalledTimes(2);
+    expect(mockRpc).toHaveBeenCalledOnce();
   });
 
   it('returns 500 when the atomic quiz draft RPC fails', async () => {

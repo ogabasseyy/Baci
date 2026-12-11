@@ -16,8 +16,16 @@ const SNAPSHOT_TIMEOUT_MS = 10_000;
 
 export async function pushQuizEventsSnapshotToEdge(
   input: QuizEdgeEventsSnapshotInput,
-  options: { fetchImpl?: typeof fetch; timeoutMs?: number } = {}
-): Promise<{ pushed: boolean; reason?: string }> {
+  options: {
+    fetchImpl?: typeof fetch;
+    timeoutMs?: number;
+    confirmSourceRevision?: true;
+  } = {}
+): Promise<{
+  pushed: boolean;
+  reason?: string;
+  confirmedSourceRevision?: true;
+}> {
   const workerUrl = getQuizEdgeWorkerUrl();
   const coordinatorSecret = getQuizInternalCoordinatorSecret();
   if (!workerUrl || !coordinatorSecret) {
@@ -70,6 +78,23 @@ export async function pushQuizEventsSnapshotToEdge(
           return { pushed: false, reason: 'mirror_pending' };
       }
       return { pushed: false, reason: `http_${response.status}` };
+    }
+    if (options.confirmSourceRevision) {
+      // The Worker may clamp the applied revision to its own clock.
+      const receipt: unknown = await response.json().catch(() => null);
+      if (
+        receipt &&
+        typeof receipt === 'object' &&
+        'applied' in receipt &&
+        receipt.applied === true &&
+        'sourceUpdatedAtMs' in receipt &&
+        typeof receipt.sourceUpdatedAtMs === 'number' &&
+        Number.isSafeInteger(receipt.sourceUpdatedAtMs) &&
+        receipt.sourceUpdatedAtMs > 0 &&
+        receipt.sourceUpdatedAtMs <= (input.sourceUpdatedAtMs ?? 0)
+      )
+        return { pushed: true, confirmedSourceRevision: true };
+      return { pushed: false, reason: 'revision_unconfirmed' };
     }
     return { pushed: true };
   } catch (error) {

@@ -206,6 +206,7 @@ describe('usePaidOrderAmendment', () => {
     'amendment_fulfillment_open',
     'amendment_payment_open',
     'staff_pos_receipt_used',
+    'amendment_delta_receipt_used',
     'scenario_disabled',
     'bank_evidence_required',
     'refund_claim_open',

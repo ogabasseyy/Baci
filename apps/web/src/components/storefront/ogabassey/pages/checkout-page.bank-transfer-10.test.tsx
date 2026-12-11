@@ -1,4 +1,5 @@
 import {
+  act,
   continueToPaymentAfterPickupCheck,
   expect,
   fireEvent,
@@ -127,19 +128,25 @@ it('attaches the guest checkout to the new account before REDVAULT initializatio
   );
   await continueToPaymentAfterPickupCheck();
   fireEvent.click(await screen.findByRole('radio', { name: /pay with uba/i }));
-  fireEvent.click(
-    screen
-      .getAllByRole('button', { name: /place order/i })
-      .find((button) => !button.hasAttribute('disabled')) as HTMLButtonElement
+  await act(async () => {
+    fireEvent.click(
+      screen
+        .getAllByRole('button', { name: /place order/i })
+        .find((button) => !button.hasAttribute('disabled')) as HTMLButtonElement
+    );
+  });
+  await waitFor(() =>
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/orders',
+      expect.objectContaining({ method: 'POST' })
+    )
   );
-  await screen.findAllByRole('button', { name: /review and continue to uba/i });
-  fireEvent.click(
-    (
-      await screen.findAllByRole('button', {
-        name: /review and continue to uba/i,
-      })
-    )[0]
+  const [reviewButton] = await screen.findAllByRole(
+    'button',
+    { name: /review and continue to uba/i },
+    { timeout: 3000 }
   );
+  fireEvent.click(reviewButton);
 
   await waitFor(() => {
     expect(rpcMock).toHaveBeenCalledWith(

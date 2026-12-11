@@ -93,3 +93,30 @@ it.each([
     expected ? 'financial_details_mismatch' : undefined
   );
 });
+
+it.each([
+  [undefined, false],
+  ['1', true],
+])('only sends selfieBlock to clients that advertise support (%s)', async (version, expected) => {
+  const snapshot = {
+    workflowId: id,
+    executionEnabled: true,
+    selfieBlock: 'existing_bvn',
+    state: { validated: true },
+  };
+  m.auth.mockResolvedValue({ user: { id: 'customer' }, supabase: {} });
+  m.read.mockResolvedValue(snapshot);
+  m.connect.mockReturnValue(null);
+  const headers: Record<string, string> = version
+    ? { 'x-oxygen-selfie-block': version }
+    : {};
+  const response = await GET(
+    new NextRequest(
+      `http://localhost/api/payments/oxygen/workflows/actions?workflowId=${id}`,
+      { headers }
+    )
+  );
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.selfieBlock).toBe(expected ? 'existing_bvn' : undefined);
+});

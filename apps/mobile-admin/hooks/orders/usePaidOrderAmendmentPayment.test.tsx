@@ -90,6 +90,49 @@ describe('usePaidOrderAmendmentPayment', () => {
     });
   });
 
+  it.each([
+    { adjustmentMinor: 2000, method: 'cash', expected: { method: 'cash' } },
+    {
+      adjustmentMinor: 2000,
+      method: 'bank_transfer',
+      expected: { method: 'bank_transfer', receiptReference: 'BANK12345' },
+    },
+    {
+      adjustmentMinor: -2000,
+      method: 'pos',
+      expected: { method: 'pos', receiptReference: 'POS12345' },
+    },
+  ] as const)('records a $method difference of $adjustmentMinor', ({
+    adjustmentMinor,
+    method,
+    expected,
+  }) => {
+    const { result } = renderHook(() =>
+      usePaidOrderAmendmentPayment(
+        preview({ adjustmentMinor, canRecordMerchantDelta: true })
+      )
+    );
+
+    expect(result.current.paymentReady).toBe(false);
+    act(() => result.current.selectStaffMethod(method));
+    if ('receiptReference' in expected) {
+      act(() => result.current.setReceiptReference('INVALID'));
+      expect(result.current.paymentReady).toBe(false);
+      expect(result.current.paymentFields).toEqual({});
+
+      act(() =>
+        result.current.setReceiptReference(` ${expected.receiptReference} `)
+      );
+    }
+    expect(result.current.paymentReady).toBe(true);
+    expect(result.current.paymentFields).toEqual({ recordedDelta: expected });
+
+    act(() => result.current.reset());
+    expect(result.current.paymentReady).toBe(false);
+    expect(result.current.paymentFields).toEqual({});
+    expect(result.current.receiptReference).toBe('');
+  });
+
   it('clears tender state when switching to evidence and on reset', () => {
     const { result } = renderHook(() =>
       usePaidOrderAmendmentPayment(

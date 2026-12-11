@@ -1,6 +1,6 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { FlashList, type FlashListRef } from '@shopify/flash-list';
-import type { RefObject } from 'react';
+import type { ReactNode, RefObject } from 'react';
 import type { TextInputInstance } from 'react-native';
 import {
   Keyboard,
@@ -18,6 +18,7 @@ import { PatternedBackground } from '@/components/storefront/PatternedBackground
 import AppKeyboardContainer from '@/components/ui/AppKeyboardContainer';
 import { useColorScheme } from '@/components/useColorScheme';
 import Colors, { BRAND } from '@/constants/Colors';
+import { SANTA_SAVINGS_PALETTE } from '@/constants/santa-savings-palette';
 import { ChatMessageRow } from './ChatMessageRow';
 import { ChatSuggestionsRow } from './ChatSuggestionsRow';
 import { CHAT_POWERED_BY_LABEL } from './constants';
@@ -29,6 +30,11 @@ import type { ChatMessage } from './types';
 interface ChatModalProps {
   visible: boolean;
   santaMode: boolean;
+  festive?: boolean;
+  poweredByLabel?: string;
+  letterMode?: boolean;
+  composerDisabled?: boolean;
+  composerAccessory?: ReactNode;
   messages: ChatMessage[];
   input: string;
   isLoading: boolean;
@@ -65,12 +71,13 @@ export function ChatModal({
   );
 }
 
-type ChatModalContentProps = Omit<ChatModalProps, 'visible' | 'onClose'> & {
-  onClose: () => void;
-};
-
 function ChatModalContent({
   santaMode,
+  festive = false,
+  poweredByLabel = CHAT_POWERED_BY_LABEL,
+  letterMode = false,
+  composerDisabled = false,
+  composerAccessory,
   messages,
   input,
   isLoading,
@@ -81,21 +88,34 @@ function ChatModalContent({
   onChangeInput,
   onSuggestionPress,
   onScrollToBottom,
-}: ChatModalContentProps) {
+}: Omit<ChatModalProps, 'visible'>) {
   const colorScheme = useColorScheme();
   const colors = Colors[colorScheme ?? 'light'];
   const insets = useSafeAreaInsets();
+  const showSanta = festive || santaMode || letterMode;
+  const closeBackground = santaMode ? 'rgba(255,255,255,0.2)' : colors.muted;
+  const santaBackground = letterMode
+    ? SANTA_SAVINGS_PALETTE.surface
+    : '#FFF5F5';
+  const santaAccent = letterMode
+    ? SANTA_SAVINGS_PALETTE.background
+    : BRAND.primary;
 
-  const renderMessage = ({ item }: { item: ChatMessage }) => {
-    return <ChatMessageRow item={item} santaMode={santaMode} colors={colors} />;
-  };
+  const renderMessage = ({ item }: { item: ChatMessage }) => (
+    <ChatMessageRow
+      item={item}
+      festive={showSanta}
+      santaMode={santaMode}
+      colors={colors}
+    />
+  );
 
   return (
     <View
       style={[
         styles.modalContainer,
         {
-          backgroundColor: santaMode ? '#FFF5F5' : colors.background,
+          backgroundColor: santaMode ? santaBackground : colors.background,
           paddingLeft: insets.left,
           paddingRight: insets.right,
         },
@@ -105,29 +125,25 @@ function ChatModalContent({
         style={[
           styles.header,
           {
-            backgroundColor: santaMode ? BRAND.primary : colors.card,
+            backgroundColor: santaMode ? santaAccent : colors.card,
             borderBottomColor: colors.border,
             paddingTop: insets.top + 12,
           },
         ]}
       >
         <View style={styles.headerLeft}>
-          <View
-            style={[
-              styles.headerAvatar,
-              {
-                backgroundColor: santaMode
-                  ? 'rgba(255,255,255,0.2)'
-                  : colors.muted,
-              },
-            ]}
-          >
-            {santaMode ? (
-              <SantaAvatar size={28} testID="santa-head-header" />
-            ) : (
+          {showSanta ? (
+            <SantaAvatar
+              size={styles.headerAvatar.width}
+              testID="santa-head-header"
+            />
+          ) : (
+            <View
+              style={[styles.headerAvatar, { backgroundColor: colors.muted }]}
+            >
               <Text style={styles.headerAvatarEmoji}>✨</Text>
-            )}
-          </View>
+            </View>
+          )}
           <View>
             <Text
               style={[
@@ -135,7 +151,7 @@ function ChatModalContent({
                 { color: santaMode ? '#FFFFFF' : colors.text },
               ]}
             >
-              {santaMode ? 'Santa AI' : 'Ogabassey AI'}
+              {showSanta ? 'Santa' : 'Ogabassey AI'}
             </Text>
             <Text
               style={[
@@ -147,19 +163,12 @@ function ChatModalContent({
                 },
               ]}
             >
-              Online
+              {showSanta ? 'Powered by Ekaette' : 'Online'}
             </Text>
           </View>
         </View>
         <Pressable
-          style={[
-            styles.closeButton,
-            {
-              backgroundColor: santaMode
-                ? 'rgba(255,255,255,0.2)'
-                : colors.muted,
-            },
-          ]}
+          style={[styles.closeButton, { backgroundColor: closeBackground }]}
           onPress={onClose}
           accessibilityRole="button"
           accessibilityLabel="Close chat"
@@ -175,7 +184,7 @@ function ChatModalContent({
       <AppKeyboardContainer style={styles.messagesWrapper} enabled={true}>
         <View style={{ flex: 1, position: 'relative' }}>
           <PatternedBackground
-            backgroundColor={santaMode ? '#FFF5F5' : colors.background}
+            backgroundColor={santaMode ? santaBackground : colors.background}
             isDark={colorScheme === 'dark'}
           />
 
@@ -202,7 +211,7 @@ function ChatModalContent({
                       },
                     ]}
                   >
-                    <TypingIndicator />
+                    <TypingIndicator festive={showSanta} />
                   </View>
                 </View>
               ) : null
@@ -214,65 +223,73 @@ function ChatModalContent({
           style={[
             styles.inputContainer,
             {
-              backgroundColor: santaMode ? '#FFF5F5' : colors.background,
+              backgroundColor: santaMode ? santaBackground : colors.background,
               borderTopColor: colors.border,
               paddingBottom: insets.bottom > 0 ? insets.bottom : 12,
             },
           ]}
           testID="chat-input-container"
         >
-          <ChatSuggestionsRow
-            colors={colors}
-            isLoading={isLoading}
-            messagesCount={messages.length}
-            onSuggestionPress={onSuggestionPress}
-          />
-          <View style={styles.inputRow}>
-            <TextInput
-              ref={inputRef}
-              style={[
-                styles.input,
-                {
-                  backgroundColor: colors.card,
-                  borderColor: santaMode ? BRAND.primaryLight : colors.border,
-                  color: colors.text,
-                },
-              ]}
-              placeholder={
-                santaMode ? 'Tell Santa your wish...' : 'Type your message...'
-              }
-              placeholderTextColor={colors.placeholder}
-              value={input}
-              onChangeText={onChangeInput}
-              onSubmitEditing={() => onSend(input)}
-              returnKeyType="send"
-              editable={!isLoading}
-              multiline={false}
-              accessibilityLabel="Chat message input"
+          {letterMode ? (
+            composerAccessory
+          ) : (
+            <ChatSuggestionsRow
+              colors={colors}
+              isLoading={isLoading}
+              messagesCount={messages.length}
+              onSuggestionPress={onSuggestionPress}
             />
-            <Pressable
-              style={[
-                styles.sendButton,
-                {
-                  backgroundColor: BRAND.primary,
-                  opacity: !input.trim() || isLoading ? 0.5 : 1,
-                },
-              ]}
-              onPress={() => onSend(input)}
-              disabled={!input.trim() || isLoading}
-              accessibilityRole="button"
-              accessibilityLabel="Send message"
-            >
-              <Ionicons
-                name={santaMode ? 'gift' : 'send'}
-                size={18}
-                color="#FFFFFF"
+          )}
+          {!composerDisabled ? (
+            <View style={styles.inputRow}>
+              <TextInput
+                ref={inputRef}
+                style={[
+                  styles.input,
+                  {
+                    backgroundColor: colors.card,
+                    borderColor: santaMode ? BRAND.primaryLight : colors.border,
+                    color: colors.text,
+                  },
+                ]}
+                placeholder={
+                  santaMode ? 'Tell Santa your wish...' : 'Type your message...'
+                }
+                placeholderTextColor={colors.placeholder}
+                value={input}
+                onChangeText={onChangeInput}
+                onSubmitEditing={() => onSend(input)}
+                returnKeyType="send"
+                editable={!isLoading}
+                multiline={false}
+                accessibilityLabel="Chat message input"
               />
-            </Pressable>
-          </View>
-          <Text style={[styles.poweredBy, { color: colors.textSecondary }]}>
-            {CHAT_POWERED_BY_LABEL}
-          </Text>
+              <Pressable
+                style={[
+                  styles.sendButton,
+                  {
+                    backgroundColor: santaMode ? santaAccent : BRAND.primary,
+                    opacity: !input.trim() || isLoading ? 0.5 : 1,
+                  },
+                ]}
+                onPress={() => onSend(input)}
+                disabled={!input.trim() || isLoading}
+                accessibilityRole="button"
+                accessibilityLabel="Send message"
+              >
+                <Ionicons
+                  name={santaMode ? 'gift' : 'send'}
+                  size={18}
+                  color="#FFFFFF"
+                />
+              </Pressable>
+            </View>
+          ) : null}
+          {!showSanta ? (
+            <Text style={[styles.poweredBy, { color: colors.textSecondary }]}>
+              {poweredByLabel}
+            </Text>
+          ) : null}
         </View>
       </AppKeyboardContainer>
     </View>

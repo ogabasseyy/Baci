@@ -16,6 +16,8 @@ export const QUIZ_REQUEST_TIMEOUT_MS = 15_000;
 export const QUIZ_EDGE_READ_TIMEOUT_MS = 4_000;
 export const QUIZ_CONTRACT_HEADER = 'X-Baci-Quiz-Contract';
 export const QUIZ_CONTRACT_VERSION = '2';
+export const QUIZ_CLIENT_FEATURES_HEADER = 'X-Baci-Quiz-Features';
+export const QUIZ_CLIENT_FEATURES_VALUE = 'sponsor-v2,timer-mode';
 
 export function isSafeQuizEdgeBaseUrl(rawUrl: string): boolean {
   try {
@@ -98,7 +100,8 @@ export async function requestQuiz<T>(
   init: RequestInit,
   responseSchema: z.ZodType<T>,
   baseUrl?: string,
-  expectedUserId?: string
+  expectedUserId?: string,
+  onResponseHeaders?: (headers: Headers) => void
 ): Promise<T> {
   const { headers: authHeaders, userId } = await getQuizAuthHeaders();
   // Bind the request to the shopper the caller intended: if the account signed
@@ -147,9 +150,12 @@ export async function requestQuiz<T>(
   const payload = await readQuizJson(response);
 
   if (!response.ok) {
+    const code = getQuizErrorCode(payload);
     throw new QuizServiceError(
       getQuizErrorMessage(payload),
-      getQuizErrorCode(payload),
+      response.status === 409 && code === 'session_changed'
+        ? 'quiz_session_changed'
+        : code,
       response.status
     );
   }
@@ -163,6 +169,7 @@ export async function requestQuiz<T>(
     );
   }
 
+  onResponseHeaders?.(response.headers);
   return parsed.data;
 }
 
@@ -177,6 +184,7 @@ export function requestQuizV2<T>(
 ): Promise<T> {
   const headers = new Headers(init.headers);
   headers.set(QUIZ_CONTRACT_HEADER, QUIZ_CONTRACT_VERSION);
+  headers.set(QUIZ_CLIENT_FEATURES_HEADER, QUIZ_CLIENT_FEATURES_VALUE);
   if (options.deviceFingerprint) {
     headers.set('X-Baci-Quiz-Device-Fingerprint', options.deviceFingerprint);
   }
@@ -188,6 +196,7 @@ export function requestQuizV2<T>(
     },
     responseSchema,
     options.baseUrl,
-    options.expectedUserId
+    options.expectedUserId,
+    options.onResponseHeaders
   );
 }

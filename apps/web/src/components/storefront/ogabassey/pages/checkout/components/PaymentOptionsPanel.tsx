@@ -16,6 +16,7 @@ import { BankCardOfferOptions } from './BankCardOfferOptions';
 import { PaymentInstallmentDetails } from './PaymentInstallmentDetails';
 import { PaymentOptionCard } from './PaymentOptionCard';
 import { PaymentScheduleCard } from './PaymentScheduleCard';
+import { ProformaInvoiceFields } from './ProformaInvoiceFields';
 import { FinanceProviderOption } from './FinanceProviderOption';
 import {
   RedvaultPaymentOption,
@@ -48,6 +49,8 @@ export function PaymentOptionsPanel({
   podReasonMessage = null,
   billingCompanyName = '',
   setBillingCompanyName,
+  invoiceDueDays,
+  setInvoiceDueDays,
 }: PaymentOptionsPanelProps) {
   const bankOfferModel = useContext(BankCardOfferOptionsContext);
   useEffect(() => {
@@ -94,8 +97,8 @@ export function PaymentOptionsPanel({
                 method="paystack"
                 paymentMethod={bankOfferModel?.selectedId || bankOfferModel?.recovery?.active ? '' : paymentMethod}
                 setPaymentMethod={setPaymentMethod}
-                title="Paystack"
-                description="Card, Bank Transfer, USSD"
+                title="Pay with Card"
+                description="Visa, Mastercard, Verve, Apple Pay & Google Pay via Paystack"
                 badge={{
                   label: 'Popular',
                   className: 'bg-store-primary/10 text-store-primary',
@@ -108,8 +111,8 @@ export function PaymentOptionsPanel({
                 method="bank_transfer"
                 paymentMethod={paymentMethod}
                 setPaymentMethod={setPaymentMethod}
-                title="Bank Transfer"
-                description="Pay to a unique virtual account"
+                title="Pay with Bank Transfer"
+                description="Pay to a dedicated virtual account"
                 badge={{
                   label: 'Automatic',
                   className: 'bg-store-primary/10 text-store-primary',
@@ -228,36 +231,16 @@ export function PaymentOptionsPanel({
               setPaymentMethod={setPaymentMethod}
               title="Create Proforma Invoice"
               description="Send it to your company"
-              icon={<FileText className="size-6 text-store-foreground" />}
+              icon={<FileText className="size-6 text-store-background-text" />}
             />
           </div>
-          {setBillingCompanyName && (
-            <div className="pt-1">
-              <label
-                htmlFor="invoice-billing-company-name"
-                className="block text-xs font-medium text-store-foreground mb-1"
-              >
-                Company Name{' '}
-                <span className="font-normal text-store-background-text/60">
-                  (Optional)
-                </span>
-              </label>
-              <input
-                id="invoice-billing-company-name"
-                name="billingCompanyName"
-                type="text"
-                maxLength={200}
-                value={billingCompanyName}
-                onChange={(e) => setBillingCompanyName(e.target.value)}
-                placeholder="e.g. Acme Corporation Ltd"
-                autoComplete="organization"
-                className="w-full rounded-lg border border-store-border bg-store-surface px-3 py-2 text-sm text-store-foreground placeholder:text-store-background-text/45 focus:border-store-primary focus:outline-none focus:ring-1 focus:ring-store-primary"
-              />
-              <p className="mt-1 text-[11px] text-store-background-text/60">
-                Shown on your proforma invoice above your name for company or
-                procurement billing.
-              </p>
-            </div>
+          {(setBillingCompanyName || setInvoiceDueDays) && (
+            <ProformaInvoiceFields
+              billingCompanyName={billingCompanyName}
+              setBillingCompanyName={setBillingCompanyName}
+              invoiceDueDays={invoiceDueDays}
+              setInvoiceDueDays={setInvoiceDueDays}
+            />
           )}
         </div>
       </PaymentScheduleCard>

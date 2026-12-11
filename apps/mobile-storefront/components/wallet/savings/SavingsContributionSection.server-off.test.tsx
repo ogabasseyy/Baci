@@ -4,6 +4,21 @@ import { SavingsContributionSection } from './SavingsContributionSection';
 import { createStartSavingsController } from './start-savings-controller.test-support';
 
 describe('SavingsContributionSection with PiggyVest off', () => {
+  it('explains the fixed daily schedule on a Santa plan', () => {
+    render(
+      <SavingsContributionSection
+        colors={Colors.light}
+        controller={createStartSavingsController({
+          santaTargetPercent: 80,
+          frequency: 'weekly',
+        })}
+      />
+    );
+    expect(
+      screen.getByText('Pick an amount you can save each day.')
+    ).toBeOnTheScreen();
+  });
+
   it('shows the timeline and filled head-start cards', () => {
     const controller = createStartSavingsController();
     render(
@@ -69,6 +84,68 @@ describe('SavingsContributionSection with PiggyVest off', () => {
         />
       );
       expect(screen.queryByText(/head start cannot be more/)).toBeNull();
+    });
+  });
+
+  describe('Santa lump-sum deposit and smart amount chips', () => {
+    it('shows the exact Santa Naira target, quick chips, and Save at once toggle', () => {
+      const controller = createStartSavingsController({
+        santaTargetPercent: 80,
+        targetValue: 1_370_000,
+        startDate: '2026-12-11',
+        maturityDate: '2026-12-25',
+        contributionAmount: '',
+        contributionValue: 0,
+      });
+      render(
+        <SavingsContributionSection
+          colors={Colors.light}
+          controller={controller}
+        />
+      );
+
+      expect(
+        screen.getByText(/Target to unlock Santa letter:.*1,096,000.*\(80%\)/)
+      ).toBeOnTheScreen();
+
+      fireEvent.press(screen.getByRole('radio', { name: 'Save at once' }));
+      expect(controller.setSavingsMode).toHaveBeenCalledWith(true);
+
+      fireEvent.press(
+        screen.getByRole('button', { name: /Set amount to .*73,100\/day/ })
+      );
+      expect(controller.setContributionAmount).toHaveBeenCalledWith('73100');
+    });
+
+    it('renders lump-sum input and 80% target chip when Save at once is active', () => {
+      const controller = createStartSavingsController({
+        santaTargetPercent: 80,
+        isLumpSumMode: true,
+        targetValue: 1_370_000,
+        startDate: '2026-12-11',
+        maturityDate: '2026-12-25',
+        contributionAmount: '1000000',
+        contributionValue: 1_000_000,
+        initialContributionEnabled: true,
+        initialContributionAmount: '1000000',
+        effectiveInitialContribution: 1_000_000,
+      });
+      render(
+        <SavingsContributionSection
+          colors={Colors.light}
+          controller={controller}
+        />
+      );
+
+      expect(
+        screen.getByLabelText('Lump sum deposit amount')
+      ).toBeOnTheScreen();
+      expect(screen.queryByText('Want to give it a head start?')).toBeNull();
+
+      fireEvent.press(
+        screen.getByRole('button', { name: /Set amount to 80% target/ })
+      );
+      expect(controller.setLumpSumAmount).toHaveBeenCalledWith('1096000');
     });
   });
 });

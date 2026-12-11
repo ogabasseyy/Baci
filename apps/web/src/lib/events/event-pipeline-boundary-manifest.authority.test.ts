@@ -69,6 +69,7 @@ describe('event pipeline authority importer boundary', () => {
     expect(manifest.authority.serviceImporters).toEqual([
       'apps/web/src/app/api/cron/drain-cache-invalidations/route.ts',
       'apps/web/src/app/api/cron/process-redvault-refunds/route.ts',
+      'apps/web/src/lib/chatwoot/santa-savings-review-queue.ts',
       'apps/web/src/app/api/analytics/conversion/route.ts',
       'apps/web/src/app/api/events/route.ts',
       'apps/web/src/lib/events/event-pipeline-service-role-test-client.ts',
@@ -96,6 +97,22 @@ describe('event pipeline authority importer boundary', () => {
     expect(manifest.authority.operationalServiceImporters).toEqual([
       'apps/web/src/scripts/reconcile-paystack-unmatched-partial.ts',
     ]);
+  });
+
+  it('keeps the unbranded Santa staff review client exclusive to its queue', () => {
+    const route = 'apps/web/src/lib/chatwoot/santa-savings-review-queue.ts';
+    const sibling = 'apps/web/src/app/api/cron/santa-savings-review/route.ts';
+    const source = ts.createSourceFile(
+      route,
+      "import { createServiceClient } from '@/lib/supabase/service'; createServiceClient();",
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TS
+    );
+    expect(authorityFindings(route, source)).toEqual([]);
+    expect(authorityFindings(sibling, source)).toContain(
+      `${sibling}: unauthorized service factory importer`
+    );
   });
 
   it('allows the dedicated Ads credential sentinel only in its server helper', () => {

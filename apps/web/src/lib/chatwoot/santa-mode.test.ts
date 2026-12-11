@@ -2,15 +2,25 @@ import { describe, expect, it } from 'vitest';
 import { isDecemberInLagos, isSantaModeActive } from './santa-mode';
 
 const MERCHANT = '11111111-1111-4111-8111-111111111111';
-const DEC = new Date('2026-12-10T12:00:00Z');
+const DEC = new Date('2026-12-24T23:00:00.000Z');
 const env = (values: Record<string, string | undefined>) =>
   values as unknown as NodeJS.ProcessEnv;
 const on = env({ EKAETTE_CHATWOOT_SANTA_ENABLED: 'true' });
 const base = { merchantId: MERCHANT, santaTenantMerchantId: MERCHANT };
 
 describe('isSantaModeActive', () => {
-  it('is on with the flag, December and the Santa store', () => {
+  it('opens at midnight on December 25 in Lagos for the enabled Santa store', () => {
     expect(isSantaModeActive({ ...base, env: on, now: DEC })).toBe(true);
+  });
+
+  it('keeps ordinary chat before the Lagos opening', () => {
+    expect(
+      isSantaModeActive({
+        ...base,
+        env: on,
+        now: new Date(DEC.getTime() - 1),
+      })
+    ).toBe(false);
   });
 
   it('is off without the flag, or with any value but true', () => {

@@ -2,11 +2,14 @@ import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import type { BreadcrumbList } from 'schema-dts';
 import { JsonLd, type JsonLdData } from '@/components/seo/json-ld';
+import { CompareHubBuilder } from '@/components/storefront/ogabassey/components/compare-hub-builder';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import {
   getCachedCategoryPageData,
   getRequestScopedMerchant,
   getStorefrontCategories,
 } from '@/lib/cached-data';
+import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { asRoute } from '@/lib/routes';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
@@ -23,6 +26,7 @@ import {
   COMPARE_HUB_PAGE_PRODUCTS_PER_CATEGORY_LIMIT,
   COMPARE_HUB_PAGE_TOTAL_LINK_LIMIT,
 } from './compare-index-discovery';
+import { CompareRouteStyles } from './compare-route-styles';
 
 interface ComparePageContentProps {
   params: Promise<{ slug: string }>;
@@ -83,7 +87,7 @@ export async function ComparePageContent({
 
   const sectionsBody =
     sections.length === 0 ? (
-      <section className="mt-8 rounded-3xl border border-store-background-text/10 bg-store-background px-6 py-16 text-center shadow-xs">
+      <section className="compare-surface mt-8 rounded-3xl border border-store-background-text/10 bg-store-background px-6 py-16 text-center shadow-xs">
         <div className="mx-auto mb-4 flex size-12 items-center justify-center rounded-full bg-store-primary/10 text-store-primary">
           <span aria-hidden="true" className="text-xl font-bold">
             ⇌
@@ -127,14 +131,14 @@ export async function ComparePageContent({
             key={section.categorySlug}
             id={`${section.categorySlug}-section`}
             aria-labelledby={`${section.categorySlug}-compare-links`}
-            className="rounded-3xl border border-store-background-text/10 bg-store-background p-5 shadow-xs transition-shadow hover:shadow-sm md:p-6"
+            className="compare-surface rounded-3xl border border-store-background-text/10 bg-store-background p-5 shadow-xs transition-shadow hover:shadow-sm md:p-6"
           >
             <div className="flex flex-col gap-2 border-b border-store-background-text/5 pb-4 sm:flex-row sm:items-end sm:justify-between">
               <div>
                 <div className="flex items-center gap-2">
                   <h2
                     id={`${section.categorySlug}-compare-links`}
-                    className="text-xl font-bold tracking-tight text-store-background-text md:text-2xl"
+                    className="compare-section-heading text-xl font-bold tracking-tight text-store-background-text md:text-2xl"
                   >
                     {section.categoryName}
                   </h2>
@@ -164,7 +168,7 @@ export async function ComparePageContent({
                     href={asRoute(link.href)}
                     prefetch={false}
                     aria-label={link.label}
-                    className="group flex h-full flex-col justify-between rounded-2xl border border-store-background-text/10 bg-store-background p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-store-primary/50 hover:shadow-md"
+                    className="compare-path group flex h-full flex-col justify-between rounded-2xl border border-store-background-text/10 bg-store-background p-4 transition-all duration-200 hover:-translate-y-0.5 hover:border-store-primary/50 hover:shadow-md"
                   >
                     <div className="flex items-start justify-between gap-3">
                       <span className="text-sm font-semibold text-store-background-text transition-colors group-hover:text-store-primary">
@@ -191,10 +195,20 @@ export async function ComparePageContent({
       </div>
     );
 
+  const builder =
+    merchant.template_id === OGABASSEY_TEMPLATE_ID ? (
+      <CompareHubBuilder
+        merchantId={merchant.id}
+        currency={resolveMerchantCurrencyConfig(merchant)}
+      />
+    ) : null;
+
   if (omitIntro) {
     return (
       <>
+        <CompareRouteStyles />
         <JsonLd data={breadcrumbSchema} />
+        {builder}
         {sectionsBody}
       </>
     );
@@ -202,10 +216,11 @@ export async function ComparePageContent({
 
   return (
     <>
+      <CompareRouteStyles />
       <JsonLd data={breadcrumbSchema} />
 
-      <div className="bg-[color-mix(in_srgb,var(--store-background)_94%,var(--store-background-text)_6%)] pb-20 pt-6">
-        <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+      <div className="compare-route pb-20 pt-6">
+        <div className="compare-wrap">
           <nav
             aria-label="Breadcrumb"
             className="flex items-center gap-2 text-sm text-store-background-text/55"
@@ -225,6 +240,7 @@ export async function ComparePageContent({
 
           <CompareHubIntro />
 
+          {builder}
           {sectionsBody}
         </div>
       </div>

@@ -1,10 +1,16 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { getCachedMerchant } from '@/lib/cached-data';
+import {
+  DEFAULT_NON_NEGOTIABLE_PRICE_MESSAGE,
+  resolveNonNegotiablePriceMessage,
+} from './negotiation-copy';
 import { POST } from './route';
 import { callNegotiate, MERCHANT_ID, PRODUCT_ID } from './route.test-support';
 
 vi.mock('next/headers', () => ({ cookies: () => Promise.resolve({}) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn() }));
+vi.mock('@/lib/cached-data', () => ({ getCachedMerchant: vi.fn() }));
 
 describe('POST /api/storefront/negotiate', () => {
   beforeEach(() => vi.clearAllMocks());
@@ -23,9 +29,24 @@ describe('POST /api/storefront/negotiate', () => {
     );
     expect(body.status).toBe('final');
     expect(body.canContinue).toBe(false);
+    expect(body.message).toBe(DEFAULT_NON_NEGOTIABLE_PRICE_MESSAGE);
     // The non-negotiable short-circuit must still write negotiation_logs.
     expect(insert).toHaveBeenCalledWith(
       expect.objectContaining({ status: 'final' })
+    );
+  });
+
+  it('supports merchant overrides for non-negotiable price copy', () => {
+    expect(resolveNonNegotiablePriceMessage()).toBe(
+      'This item is already at our lowest price, though Pay Small Small or flexible checkout options may still be available.'
+    );
+    expect(
+      resolveNonNegotiablePriceMessage(
+        'Already at our floor price, ask about installment plans.'
+      )
+    ).toBe('Already at our floor price, ask about installment plans.');
+    expect(resolveNonNegotiablePriceMessage('   ')).toBe(
+      DEFAULT_NON_NEGOTIABLE_PRICE_MESSAGE
     );
   });
 
@@ -245,5 +266,39 @@ describe('currency-aware negotiation messages', () => {
     const { body } = await callNegotiate(APPLE_PRODUCT, 985, 1, null);
     expect(body.status).toBe('accepted');
     expect(body.message).toBe('Great news! We can accept your offer of ₦985.');
+  });
+
+  it('uses merchant storefront_brand_settings.negotiation_non_negotiable_copy from the published snapshot cache when set', async () => {
+    vi.mocked(getCachedMerchant).mockResolvedValueOnce({
+      id: MERCHANT_ID,
+      slug: 'acme-gadgets',
+      storefront_brand_settings: {
+        negotiation_non_negotiable_copy:
+          'Fixed catalog price — flexible checkout options may apply.',
+      },
+    } as never);
+
+    const { body } = await callNegotiate(
+      {
+        id: PRODUCT_ID,
+        name: 'Tecno Spark 50',
+        brand: 'Tecno',
+        price: 100000,
+        cost_price: 80000,
+        merchant_id: MERCHANT_ID,
+      },
+      90000,
+      1,
+      {
+        slug: 'acme-gadgets',
+        payout_currency: 'NGN',
+        country: 'NG',
+      }
+    );
+    expect(getCachedMerchant).toHaveBeenCalledWith('acme-gadgets');
+    expect(body.status).toBe('final');
+    expect(body.message).toBe(
+      'Fixed catalog price — flexible checkout options may apply.'
+    );
   });
 });

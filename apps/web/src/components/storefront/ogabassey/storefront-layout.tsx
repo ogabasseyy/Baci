@@ -1,12 +1,11 @@
 import { DeferredGoogleStoreWidget } from '@/components/analytics/deferred-google-store-widget';
-import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
 import { StorefrontChromeRuntime } from '@/components/storefront/ogabassey/storefront-chrome-runtime';
 import { ShellChromeLoading } from '@/components/storefront/ogabassey/storefront-loading-ui';
 import { StorefrontShellLayout } from '@/components/storefront/ogabassey/storefront-shell-layout';
 import { StorefrontSpeculationRules } from '@/components/storefront/ogabassey/storefront-speculation-rules';
 import type { MerchantData } from '@/hooks/merchant/types';
 import type React from 'react';
-import * as ReactDOM from 'react-dom';
 import { Suspense } from 'react';
 import { type V2ThemeMode } from './providers/v2-theme-context';
 import { OgabasseyHeaderCriticalStyle } from './storefront-header-critical-style';
@@ -30,17 +29,8 @@ export function OgabasseyStorefrontLayout({
   initialTheme,
   hideNavigation = false,
   routingMode = 'path',
-  preloadHeroLcpImages = false,
 }: OgabasseyStorefrontLayoutProps) {
-  ReactDOM.prefetchDNS(OGABASSEY_CDN_ORIGIN);
-  ReactDOM.preconnect(OGABASSEY_CDN_ORIGIN);
-  if (preloadHeroLcpImages) {
-    // The hero LCP image is now a dynamic launch-product image (rendered eager
-    // + fetchPriority="high" at the top of the tree, so it is discovered early),
-    // not a single static URL we can <link rel=preload>. Warming the CDN
-    // connection ahead of the streamed hero markup is the portable win here.
-    ReactDOM.preconnect(OGABASSEY_CDN_ORIGIN, { crossOrigin: 'anonymous' });
-  }
+  prefetchOgabasseyCdnDns();
 
   const basePath = getOgabasseyBasePath(merchant?.slug, routingMode);
   const shouldEnableGoogleStoreWidget =

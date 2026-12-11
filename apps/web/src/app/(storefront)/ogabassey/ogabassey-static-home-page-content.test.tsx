@@ -11,12 +11,14 @@ const mockDynamicContentSuspends = vi.hoisted(() => ({ value: false }));
 vi.mock('./ogabassey-home-page-content', () => ({
   OgabasseyHomePageContent: ({
     omitDocumentHeading,
+    omitHeroIllustrationPreload,
     omitMobileCarousel,
     pathPrefix,
     shellMerchantId,
     shellSlides,
   }: {
     omitDocumentHeading?: boolean;
+    omitHeroIllustrationPreload?: boolean;
     omitMobileCarousel?: boolean;
     pathPrefix: string;
     shellMerchantId: string | null;
@@ -30,6 +32,9 @@ vi.mock('./ogabassey-home-page-content', () => ({
       <section
         aria-label="Dynamic home content"
         data-omit-document-heading={omitDocumentHeading ? 'true' : 'false'}
+        data-omit-hero-illustration-preload={
+          omitHeroIllustrationPreload ? 'true' : 'false'
+        }
         data-omit-mobile-carousel={omitMobileCarousel ? 'true' : 'false'}
         data-prefix={pathPrefix}
         data-shell-merchant-id={shellMerchantId ?? 'none'}
@@ -63,7 +68,7 @@ vi.mock('next/image', () => ({
 }));
 
 const mockCriticalHero = vi.hoisted(() => vi.fn());
-vi.mock('@/components/storefront/ogabassey/components/Hero', () => ({
+vi.mock('@/components/storefront/ogabassey/redesign/access-home-hero', () => ({
   Hero: (props: { slides: unknown[] }) => {
     mockCriticalHero(props);
     return (
@@ -127,7 +132,10 @@ describe('OgabasseyStaticHomePageContent', () => {
     ).toHaveAttribute('data-omit-mobile-carousel', 'false');
     expect(
       screen.getByRole('region', { name: /dynamic home content/i })
-    ).toHaveAttribute('data-omit-document-heading', 'true');
+    ).toHaveAttribute('data-omit-document-heading', 'false');
+    expect(
+      screen.getByRole('region', { name: /dynamic home content/i })
+    ).toHaveAttribute('data-omit-hero-illustration-preload', 'true');
     expect(
       document.querySelector('[data-ogabassey-home-lcp-shell="true"]')
     ).toBeInTheDocument();
@@ -136,7 +144,11 @@ describe('OgabasseyStaticHomePageContent', () => {
         '[data-ogabassey-publication-safe-hero-fallback="true"]'
       )
     ).not.toBeInTheDocument();
-    expect(mockPreloadHeroResources).toHaveBeenCalledWith(SHELL_SLIDE.imageUrl);
+    expect(mockPreloadHeroResources).toHaveBeenCalledWith(
+      SHELL_SLIDE.imageUrl,
+      'low',
+      900
+    );
     expect(mockCriticalHero).not.toHaveBeenCalled();
     expect(mockResolveHeroShell).toHaveBeenCalledWith();
   });
@@ -190,9 +202,7 @@ describe('OgabasseyStaticHomePageContent', () => {
     for (const role of ['link', 'button', 'img']) {
       expect(screen.queryByRole(role)).not.toBeInTheDocument();
     }
-    expect(
-      screen.getByRole('heading', { level: 1, name: /OgaBassey/ })
-    ).toHaveClass('sr-only');
+    expect(screen.queryByRole('heading', { level: 1 })).not.toBeInTheDocument();
     expect(
       document.querySelector(
         '[data-ogabassey-publication-safe-utility-fallback="true"]'
@@ -263,7 +273,10 @@ describe('OgabasseyStaticHomePageContent', () => {
     ).toHaveAttribute('data-omit-mobile-carousel', 'false');
     expect(
       screen.getByRole('region', { name: /dynamic home content/i })
-    ).toHaveAttribute('data-omit-document-heading', 'true');
+    ).toHaveAttribute('data-omit-document-heading', 'false');
+    expect(
+      screen.getByRole('region', { name: /dynamic home content/i })
+    ).toHaveAttribute('data-omit-hero-illustration-preload', 'true');
   });
 
   it('keeps the mobile carousel when the parent committed LCP even without a cached hero image', async () => {
@@ -285,6 +298,9 @@ describe('OgabasseyStaticHomePageContent', () => {
     ).toHaveAttribute('data-omit-mobile-carousel', 'false');
     expect(
       screen.getByRole('region', { name: /dynamic home content/i })
-    ).toHaveAttribute('data-omit-document-heading', 'true');
+    ).toHaveAttribute('data-omit-document-heading', 'false');
+    expect(
+      screen.getByRole('region', { name: /dynamic home content/i })
+    ).toHaveAttribute('data-omit-hero-illustration-preload', 'true');
   });
 });

@@ -101,8 +101,11 @@ describe('syncFinalizedEdgeQuizShards privacy & cancellation', () => {
         String(url).includes('/materialize-shards') &&
         (init as RequestInit | undefined)?.method === 'POST'
     );
-    expect(postCalls).toHaveLength(2);
+    expect(postCalls).toHaveLength(1);
     const body = JSON.parse(String((postCalls[0]?.[1] as RequestInit).body));
+    expect(body.publishMetadata).toBe(true);
+    expect(body.markComplete).toBe(true);
+    expect(body.skipEmptyAttemptShards).toBe(true);
     const expectedAliases = [
       computeQuizPublicLeaderboardAlias('evt-3', 'cust-1'),
       computeQuizPublicLeaderboardAlias('evt-3', 'cust-2'),
@@ -141,7 +144,9 @@ describe('syncFinalizedEdgeQuizShards privacy & cancellation', () => {
           merchant_id: 'merch-1',
           mode: 'live',
           status: 'completed',
+          admission_settlement_version: 'v1_pg_admissions',
           ends_at: '2026-12-01T09:15:00.000Z',
+          edge_persisted_close_at: '2026-12-01T09:16:00.000Z',
           question_count: 10,
         },
       ],
@@ -196,6 +201,7 @@ describe('syncFinalizedEdgeQuizShards privacy & cancellation', () => {
     expect(privacyBodies).toContainEqual(
       expect.objectContaining({
         eventId: 'evt-4',
+        retentionExpiresAtMs: Date.parse('2026-12-08T09:15:00.000Z'),
         suppressedAttemptIds: ['att-suppressed-later'],
         deletedCustomerIds: [],
         mode: 'append',

@@ -36,4 +36,24 @@ describe('PlatformFooter', () => {
       PLATFORM_CONFIG.socialMedia.instagram
     );
   });
+
+  it('links to platform developer docs and includes an sr-only h2 landmark before h3 columns', () => {
+    const { container } = render(<PlatformFooter />);
+
+    expect(screen.getByRole('link', { name: 'Developers' })).toHaveAttribute(
+      'href',
+      '/developers'
+    );
+    expect(
+      screen.getByRole('heading', { level: 2, name: 'Baci platform footer' })
+    ).toHaveClass('sr-only');
+
+    const levels = Array.from(
+      container.querySelectorAll('h1, h2, h3, h4, h5, h6')
+    ).map((el) => Number(el.tagName.slice(1)));
+    expect(levels[0]).toBe(2);
+    for (let i = 1; i < levels.length; i += 1) {
+      expect(levels[i]).toBeLessThanOrEqual(levels[i - 1] + 1);
+    }
+  });
 });

@@ -1,3 +1,4 @@
+import type { SeoTitleSeparator } from '@baci/shared';
 import type { Metadata } from 'next';
 import { generateMetaTitle } from '@/lib/seo-utils';
 
@@ -11,6 +12,7 @@ export function buildStorefrontMetadataTitle(input: {
   dropSuffixWhenTooLong?: boolean;
   fallback?: string;
   maxLength?: number;
+  separator?: SeoTitleSeparator;
   suffix?: string;
   title: string;
 }): { metadataTitle: NonNullable<Metadata['title']>; title: string } {
@@ -18,6 +20,7 @@ export function buildStorefrontMetadataTitle(input: {
     dropSuffixWhenTooLong: input.dropSuffixWhenTooLong,
     fallback: input.fallback,
     maxLength: input.maxLength ?? STOREFRONT_SERP_TITLE_MAX_LENGTH,
+    separator: input.separator,
     suffix: input.suffix,
   });
 

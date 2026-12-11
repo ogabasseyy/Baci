@@ -193,3 +193,10 @@ it('keeps anonymous experience reads in their own public bucket', () => {
     config: { maxRequests: 240, windowMs: 60000 },
   });
 });
+
+it('gives public Streamable HTTP MCP traffic its own 60/min bucket', () => {
+  expect(getRateLimitConfig('/api/mcp')).toMatchObject({
+    pattern: '/api/mcp',
+    config: { maxRequests: 60, windowMs: 60_000 },
+  });
+});

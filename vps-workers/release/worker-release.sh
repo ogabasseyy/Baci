@@ -183,7 +183,8 @@ install_schedule() {
 }
 
 preflight() {
-  (cd "$WORKERS" && "$NODE_BIN" "$WORKERS/jobs/preflight-direct-web-workers.mjs") >/dev/null
+  local candidate="$RELEASES/$1/workers/jobs/preflight-direct-web-workers.mjs"
+  (cd "$WORKERS" && BACI_WORKER_ENV="$WORKERS/.env" "$NODE_BIN" "$candidate") >/dev/null
 }
 
 # A half-installed release must never stay live: return to the previous
@@ -229,19 +230,9 @@ activate_release() {
   mkdir -p "$WORKERS/locks"
   exec 8>"$WORKERS/locks/gigl-tracking.lock"
   flock -w "$LOCK_WAIT" 8 || fail "timed out waiting for the GIGL tracking tick to finish."
+  # Validate the candidate before launchers can resolve it through the live links.
+  preflight "$sha" || fail "preflight failed for $sha; live release is unchanged."
   switch_current "$sha"
-  if ! preflight; then
-    echo "worker-release: preflight failed for $sha; restoring ${previous:-nothing}." >&2
-    if [ -z "$previous" ]; then
-      # A rejected first release must not remain the active or rollback target.
-      rm -f "$ROOT/current" "$ROOT/app-live"
-    elif [ "$previous" != "$sha" ]; then
-      switch_current "$previous"
-    fi
-    # Re-running the live SHA leaves its links in place: scheduled jobs keep
-    # running the release that was already serving.
-    exit 1
-  fi
   flock -u 8
   if ! install_release_runtime "$sha"; then
     if restore_after_failed_activation "$sha" "$previous"; then

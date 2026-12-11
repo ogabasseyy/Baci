@@ -2,8 +2,8 @@ import type { NegotiationCartLine, NegotiationItemInfo } from '@baci/shared';
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { Pressable, Text, View } from 'react-native';
 import { palette } from '@/constants/Colors';
-import { formatCurrency as formatPrice } from '@/utils/format';
 import { formatNegotiationItemMeta } from './format-negotiation-item-meta';
+import { formatNegotiationPrice } from './format-negotiation-price';
 import { negotiationCardStyles as styles } from './NegotiationCard.styles';
 import { NegotiationCartSnapshot } from './NegotiationCartSnapshot';
 import { NegotiationContactActions } from './NegotiationContactActions';
@@ -21,10 +21,12 @@ export interface NegotiationCardRequest {
   customer_id: string | null;
   type: 'single' | 'total';
   status: NegotiationStatus;
-  offered_price: number;
+  offered_price: number | null;
   current_price: number | null;
   item_info: NegotiationItemInfo | null;
   cart_snapshot: NegotiationCartLine[] | null;
+  customer_name?: string | null;
+  counter_offer?: number | null;
   customer_email: string | null;
   customer_phone: string | null;
   created_at: string;
@@ -52,8 +54,10 @@ interface NegotiationCardProps {
   actionsDisabled: boolean;
   colors: NegotiationCardColors;
   expanded: boolean;
+  currency?: string;
   item: NegotiationCardRequest;
   onAction: (id: string, status: 'accepted' | 'rejected') => void;
+  onCounterOffer?: (id: string, amount: number) => void;
   onOpenEvidence: (evidenceUrl: string) => void | Promise<void>;
   onOpenExternalUrl: (url: string) => void | Promise<void>;
   onToggleCart: (id: string) => void;
@@ -64,8 +68,10 @@ export function NegotiationCard({
   actionsDisabled,
   colors,
   expanded,
+  currency = 'NGN',
   item,
   onAction,
+  onCounterOffer,
   onOpenEvidence,
   onOpenExternalUrl,
   onToggleCart,
@@ -127,7 +133,7 @@ export function NegotiationCard({
               Current
             </Text>
             <Text style={[styles.oldPrice, { color: colors.textSecondary }]}>
-              {formatPrice(item.current_price)}
+              {formatNegotiationPrice(item.current_price, currency)}
             </Text>
           </View>
         )}
@@ -143,10 +149,13 @@ export function NegotiationCard({
             Offered
           </Text>
           <Text style={[styles.newPrice, { color: colors.primary }]}>
-            {formatPrice(item.offered_price)}
+            {item.offered_price == null
+              ? 'Amount unavailable'
+              : formatNegotiationPrice(item.offered_price, currency)}
           </Text>
         </View>
         {item.current_price != null &&
+          item.offered_price != null &&
           item.current_price > 0 &&
           item.offered_price < item.current_price && (
             <View style={styles.savingsBadge}>
@@ -164,6 +173,7 @@ export function NegotiationCard({
       {item.cart_snapshot && item.cart_snapshot.length > 0 ? (
         <NegotiationCartSnapshot
           cartSnapshot={item.cart_snapshot}
+          currency={currency}
           colors={colors}
           expanded={expanded}
           negotiationId={item.id}
@@ -185,6 +195,25 @@ export function NegotiationCard({
         </Pressable>
       ) : null}
 
+      <Text style={[styles.label, { color: colors.textSecondary }]}>
+        {item.customer_name && !item.customer_id
+          ? 'Name matched by guest email'
+          : 'Customer'}
+      </Text>
+      <Text style={[styles.itemName, { color: colors.text }]}>
+        {item.customer_name || 'Name not available'}
+      </Text>
+      {item.customer_phone ? (
+        <Text style={[styles.contactEmail, { color: colors.textSecondary }]}>
+          {item.customer_phone}
+        </Text>
+      ) : null}
+      {item.status === 'countered' && item.counter_offer != null ? (
+        <Text style={[styles.newPrice, { color: colors.primary }]}>
+          Your counter offer:{' '}
+          {formatNegotiationPrice(item.counter_offer, currency)}
+        </Text>
+      ) : null}
       <NegotiationContactActions
         colors={colors}
         item={item}
@@ -192,11 +221,14 @@ export function NegotiationCard({
       />
 
       <NegotiationDecisionControls
+        key={`${item.id}-${item.status}`}
+        currency={currency}
         actionLoading={actionLoading}
         actionsDisabled={actionsDisabled}
         colors={colors}
         itemId={item.id}
         onAction={onAction}
+        onCounterOffer={onCounterOffer}
         status={item.status}
       />
     </View>

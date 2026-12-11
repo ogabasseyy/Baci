@@ -1,13 +1,15 @@
 import {
   ProductRequestSubmitError,
   submitProductRequest,
-} from '@baci/shared/lib';
+} from '@baci/shared/lib/product-request-client';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { ProductRequest } from './product-request';
 
-vi.mock('@baci/shared/lib', async (original) => ({
-  ...(await original<typeof import('@baci/shared/lib')>()),
+vi.mock('@baci/shared/lib/product-request-client', async (original) => ({
+  ...(await original<
+    typeof import('@baci/shared/lib/product-request-client')
+  >()),
   submitProductRequest: vi.fn(),
 }));
 vi.mock('@/lib/csrf', () => ({ getClientCsrfToken: vi.fn() }));

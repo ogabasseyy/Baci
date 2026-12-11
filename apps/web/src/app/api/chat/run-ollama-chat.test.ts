@@ -71,3 +71,29 @@ it('passes the remaining route budget to the ollama backend', async () => {
     expect.objectContaining({ timeoutMs: 12_345 })
   );
 });
+
+it('does not advertise or execute cart actions for a product-page-only client', async () => {
+  const call = {
+    function: { name: 'addToCart', arguments: { productId: 'p1' } },
+  };
+  mocks.generate.mockImplementation(
+    async ({
+      executeToolCall,
+      tools,
+    }: Pick<typeof options, 'executeToolCall'> & {
+      tools: Array<{ function: { name: string } }>;
+    }) => {
+      expect(tools.map(({ function: tool }) => tool.name)).not.toContain(
+        'addToCart'
+      );
+      return new Response(await executeToolCall(call));
+    }
+  );
+
+  const result = await runOllamaChat(new Request('https://example.com'), [], {
+    ...options,
+    cartCardsEnabled: false,
+  });
+  expect(await result?.text()).toContain('Open the product page');
+  expect(mocks.execute).not.toHaveBeenCalled();
+});

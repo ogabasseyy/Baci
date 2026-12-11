@@ -1,5 +1,4 @@
 import { cartLineIdentity } from '@baci/shared/cart';
-import * as WebBrowser from 'expo-web-browser';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import {
   ActivityIndicator,
@@ -20,6 +19,7 @@ import {
 } from '@/lib/cart/pairing-link';
 import { createNativeCartClient } from '@/lib/cart/shared-cart-client';
 import { CONFIG } from '@/lib/config';
+import { openInAppBrowser } from '@/lib/open-in-app-browser';
 import { useCartStore } from '@/stores/cart-store';
 import { useNativeSharedCartStore } from '@/stores/native-shared-cart-store';
 import { markSharedCartIntent } from '@/stores/shared-cart-writer';
@@ -121,7 +121,7 @@ export function NativeCartPairingPanel() {
       return;
     markSharedCartIntent();
     try {
-      await WebBrowser.openBrowserAsync(current.browserUrl);
+      await openInAppBrowser(current.browserUrl);
     } catch {
       setFailed(true);
     }

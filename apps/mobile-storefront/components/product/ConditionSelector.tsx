@@ -12,13 +12,18 @@ import {
 } from '@baci/shared/lib';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useColorScheme } from '@/components/useColorScheme';
-import Colors, { RADIUS, SPACING } from '@/constants/Colors';
+import Colors, { SPACING } from '@/constants/Colors';
 import {
   formatPrice,
   formatProductConditionDisplay,
   type ProductCondition,
   type ProductConditionOffer,
 } from '@/types/product';
+
+import {
+  getProductOptionChipColors,
+  productOptionChipStyles,
+} from './ProductOptionChip.styles';
 
 const normalize = (
   value: string | undefined | null
@@ -87,6 +92,7 @@ export function ConditionSelector({
       >
         {conditionList.map((condition) => {
           const isSelected = effectiveSelected === condition;
+          const chipColors = getProductOptionChipColors(colors, isSelected);
           const displayLabel = formatProductConditionDisplay(condition);
           const price = priceForCondition(condition);
           const accessibilityLabel = showPrices
@@ -98,24 +104,15 @@ export function ConditionSelector({
               key={condition}
               onPress={() => onSelect(condition)}
               style={[
+                productOptionChipStyles.chip,
                 styles.chip,
-                {
-                  backgroundColor: isSelected
-                    ? `${colors.primary}15`
-                    : colors.card,
-                  borderColor: isSelected ? colors.primary : colors.border,
-                },
+                chipColors.surface,
               ]}
               accessibilityRole="radio"
               accessibilityLabel={accessibilityLabel}
               accessibilityState={{ checked: isSelected }}
             >
-              <Text
-                style={[
-                  styles.chipLabel,
-                  { color: isSelected ? colors.primary : colors.text },
-                ]}
-              >
+              <Text style={[styles.chipLabel, { color: chipColors.label }]}>
                 {displayLabel}
               </Text>
               {showPrices ? (
@@ -123,7 +120,9 @@ export function ConditionSelector({
                   style={[
                     styles.chipPrice,
                     {
-                      color: isSelected ? colors.primary : colors.textSecondary,
+                      color: isSelected
+                        ? chipColors.label
+                        : colors.textSecondary,
                     },
                   ]}
                 >
@@ -153,14 +152,7 @@ const styles = StyleSheet.create({
     gap: SPACING.sm,
   },
   chip: {
-    paddingHorizontal: SPACING.md,
     paddingVertical: SPACING.sm,
-    minHeight: 44,
-    justifyContent: 'center',
-    alignItems: 'center',
-    borderRadius: RADIUS.md,
-    borderWidth: 2,
-    minWidth: 96,
     gap: 2,
   },
   chipLabel: {

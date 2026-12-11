@@ -2,6 +2,7 @@ import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-sta
 import { toast } from '@/hooks/use-toast';
 import { checkOxygenStorefrontAvailability } from '../check-oxygen-storefront-availability';
 import type { CheckoutOrderSubmissionContext } from './checkout-order-submission-types';
+import { checkOpenOxygenOrderConflict } from './open-oxygen-order-guard';
 
 type PaymentSessionWithOptionalSavings =
   CheckoutOrderSubmissionContext['payment']['session'] & {
@@ -58,6 +59,9 @@ export async function guardOxygenOrderSubmission(
       variant: 'destructive',
     });
     context.processing.releaseSubmission();
+    return true;
+  }
+  if (await checkOpenOxygenOrderConflict(context, merchantId)) {
     return true;
   }
   return false;

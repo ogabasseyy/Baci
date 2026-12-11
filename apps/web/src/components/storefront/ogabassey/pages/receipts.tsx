@@ -2,7 +2,6 @@
 
 import {
   ExternalLink,
-  FileText,
   Leaf,
   Loader2,
   ReceiptText,
@@ -17,6 +16,7 @@ import { ReceiptModal } from '../components/ReceiptModal';
 import { ReceiptStatusBadge } from '../components/ReceiptStatusBadge';
 import { ReceiptClaimAppDownloadBanner } from './receipt-claim-app-download-banner';
 import { useReceiptList } from './use-receipt-list';
+import '@/components/storefront/ogabassey/pages/post-purchase.css';
 
 function ReceiptProductThumbnail({
   imageSrc,
@@ -35,7 +35,7 @@ function ReceiptProductThumbnail({
           ? undefined
           : `No product image available for ${productName}`
       }
-      className="ogabassey-product-card-image-surface w-16 h-16 md:w-20 md:h-20 bg-gray-50 rounded-xl p-2 shrink-0 border border-gray-100 flex items-center justify-center relative overflow-hidden"
+      className="oga-post-receipt-image ogabassey-product-card-image-surface w-16 h-16 md:w-20 md:h-20 bg-gray-50 rounded-xl p-2 shrink-0 border border-gray-100 flex items-center justify-center relative overflow-hidden"
       role={shouldRenderImage ? undefined : 'img'}
     >
       {imageSrc && !hasImageError ? (
@@ -79,7 +79,10 @@ export const OgabasseyV2Receipts: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div
+        data-ogabassey-post-purchase="receipts"
+        className="min-h-screen bg-gray-50 flex items-center justify-center"
+      >
         <Loader2 className="animate-spin text-gray-400" size={32} />
       </div>
     );
@@ -87,7 +90,10 @@ export const OgabasseyV2Receipts: React.FC = () => {
 
   if (!isAuthenticated) {
     return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+      <div
+        data-ogabassey-post-purchase="receipts"
+        className="min-h-screen bg-gray-50 flex items-center justify-center"
+      >
         <EmptyState
           title="Sign in to view receipts"
           description="Log in to your account to access your receipts and invoices."
@@ -99,13 +105,18 @@ export const OgabasseyV2Receipts: React.FC = () => {
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pb-24 md:pb-12 pt-4 md:pt-8 flex flex-col">
-      <div className="max-w-[1400px] mx-auto px-4 md:px-6 w-full flex-1 flex flex-col">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-4">
-          <h1 className="text-2xl font-bold text-gray-900 flex items-center gap-2">
-            <FileText className="text-red-600 fill-red-600" />
-            Receipts & Invoices
-          </h1>
+    <div
+      data-ogabassey-post-purchase="receipts"
+      className="min-h-screen bg-gray-50 pb-24 md:pb-12 pt-4 md:pt-8 flex flex-col"
+    >
+      <div className="oga-post-receipts-wrap max-w-[1400px] mx-auto px-4 md:px-6 w-full flex-1 flex flex-col">
+        <header className="oga-post-receipts-heading flex flex-col md:flex-row md:items-end justify-between gap-4 mb-4">
+          <div>
+            <h1>Receipts &amp; Invoices</h1>
+            <p className="oga-post-muted">
+              Find, view, or print your order documents.
+            </p>
+          </div>
 
           <div className="relative w-full md:w-96">
             <input
@@ -114,7 +125,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search ID, Product or Status..."
               aria-label="Search receipts by ID, product, or status"
-              className="w-full pl-10 pr-10 py-2.5 bg-white border border-gray-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-red-100 focus:border-red-200 transition-all text-sm"
+              className="oga-post-receipt-search w-full pl-10 pr-10 py-2.5 bg-white border border-gray-200 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-red-100 focus:border-red-200 transition-all text-sm"
             />
             <Search
               className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400"
@@ -123,6 +134,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
             {searchQuery && (
               <button
                 type="button"
+                aria-label="Clear receipt search"
                 onClick={() => setSearchQuery('')}
                 className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-400 hover:text-gray-600 p-1"
               >
@@ -130,10 +142,10 @@ export const OgabasseyV2Receipts: React.FC = () => {
               </button>
             )}
           </div>
-        </div>
+        </header>
 
         {/* Sustainability Banner */}
-        <div className="bg-green-50 border border-green-100 rounded-xl p-4 mb-8 flex items-center gap-3">
+        <div className="oga-post-paperless bg-green-50 border border-green-100 rounded-xl p-4 mb-8 flex items-center gap-3">
           <div className="p-2 bg-white text-green-600 rounded-lg shrink-0 border border-green-100">
             <Leaf size={18} />
           </div>
@@ -142,8 +154,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
               100% Paperless
             </p>
             <p className="text-sm text-green-700">
-              By using digital receipts, you&apos;ve helped us save over 100k
-              sheets of paper this year.
+              Digital receipts. One less piece of paper.
             </p>
           </div>
         </div>
@@ -172,7 +183,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
             {filteredReceipts.map((receipt) => (
               <div
                 key={receipt.id}
-                className="bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden group"
+                className="oga-post-receipt-row bg-white rounded-2xl border border-gray-100 shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden group"
               >
                 <div className="p-5 md:p-6 flex flex-col md:flex-row gap-6 md:items-center">
                   {/* Product Image */}
@@ -192,7 +203,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
                           {receipt.date}
                         </span>
                       </div>
-                      <h3 className="flex items-center gap-2 min-w-0 font-bold text-gray-900 text-sm md:text-base">
+                      <h2 className="flex items-center gap-2 min-w-0 font-bold text-gray-900 text-sm md:text-base">
                         <span className="truncate">
                           {receipt.firstProductName}
                         </span>
@@ -207,7 +218,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
                             </span>
                           </span>
                         )}
-                      </h3>
+                      </h2>
                       <p className="mt-0.5 text-xs font-medium text-[var(--store-muted-text,#6b7280)] truncate">
                         #{receipt.order_number}
                       </p>
@@ -237,7 +248,7 @@ export const OgabasseyV2Receipts: React.FC = () => {
                       <button
                         type="button"
                         onClick={() => handleViewReceipt(receipt)}
-                        className="flex items-center gap-2 text-xs font-bold text-gray-600 hover:text-red-600 hover:bg-red-50 py-2.5 px-4 rounded-xl transition-colors border border-gray-200 hover:border-red-100 group/btn"
+                        className="oga-post-receipt-action flex items-center gap-2 text-xs font-bold text-gray-600 hover:text-red-600 hover:bg-red-50 py-2.5 px-4 rounded-xl transition-colors border border-gray-200 hover:border-red-100 group/btn"
                       >
                         <ExternalLink
                           size={14}

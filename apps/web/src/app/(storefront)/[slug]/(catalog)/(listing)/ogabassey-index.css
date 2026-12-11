@@ -1,0 +1,201 @@
+[data-ogabassey-index] {
+  --index-paper: var(--store-background, light-dark(#faf8f5, #141414));
+  --index-card: var(--store-surface, light-dark(#fff, #1e1e1e));
+  --index-image: color-mix(
+    in srgb,
+    var(--index-card) 82%,
+    var(--store-secondary, light-dark(#f4efea, #292623))
+  );
+  --index-ink: var(--store-background-text, light-dark(#231f1c, #f8f4ef));
+  --index-muted: color-mix(in srgb, var(--index-ink) 72%, var(--index-paper));
+  --index-line: var(--store-border, light-dark(#e7ded7, #48403a));
+  --index-accent: var(--store-primary, light-dark(#a12127, #ffaaa5));
+  --index-active: color-mix(
+    in srgb,
+    var(--index-accent) 12%,
+    var(--index-card)
+  );
+  background: var(--index-paper);
+  color: var(--index-ink);
+  padding-block: clamp(1.25rem, 3vw, 2.75rem) clamp(3rem, 6vw, 6rem);
+}
+
+.dark [data-ogabassey-index],
+.storefront-dark [data-ogabassey-index] {
+  color-scheme: dark;
+  --index-accent: var(--store-accent, var(--storefront-dark-accent, #ffaaa5));
+}
+
+@media (prefers-color-scheme: dark) {
+  .storefront-variant-ogabassey.storefront-mode-system [data-ogabassey-index] {
+    color-scheme: dark;
+    --index-accent: var(--storefront-dark-accent, var(--store-accent, #ffaaa5));
+  }
+}
+
+[data-ogabassey-index] .oga-index-wrap {
+  width: 100%;
+  max-width: none;
+  padding-inline: clamp(1rem, 3vw, 2.5rem);
+}
+
+[data-ogabassey-index] .oga-index-heading {
+  margin-top: clamp(1.25rem, 3vw, 2.5rem);
+  padding: clamp(1.125rem, 3vw, 2.375rem);
+  border: 1px solid var(--index-line);
+  border-radius: clamp(1.125rem, 3vw, 2rem);
+  background: var(--index-image);
+  overflow-wrap: anywhere;
+}
+
+[data-ogabassey-index] .oga-index-heading h1 {
+  color: var(--index-ink);
+  font-size: clamp(2.125rem, 5vw, 4.75rem);
+  font-weight: 800;
+  letter-spacing: -0.055em;
+  line-height: 1;
+}
+
+[data-ogabassey-index] :is(.oga-index-heading p, nav[aria-label="Breadcrumb"]) {
+  color: var(--index-muted);
+}
+
+[data-ogabassey-index] .oga-index-heading [aria-live] {
+  width: fit-content;
+  padding: 0.5rem 0.875rem;
+  border: 1px solid var(--index-line);
+  border-radius: 999px;
+  background: var(--index-card);
+  font-variant-numeric: tabular-nums;
+}
+
+[data-ogabassey-index]
+  :is(
+    .oga-index-categories,
+    .oga-index-empty,
+    aside[aria-label="Search filters"]
+  ) {
+  border-color: var(--index-line);
+  background: var(--index-card);
+  box-shadow: none;
+}
+
+[data-ogabassey-index] .oga-index-categories a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  border-color: var(--index-line);
+  background: var(--index-paper);
+}
+
+[data-ogabassey-index] .oga-index-categories a:hover {
+  border-color: var(--index-accent);
+  color: var(--index-accent);
+}
+
+[data-ogabassey-index] .oga-index-grid {
+  gap: clamp(0.625rem, 1.55vw, 1.5rem);
+}
+
+[data-ogabassey-index] .oga-index-card {
+  height: 100%;
+  border-color: var(--ogabassey-ticket-border, var(--index-line));
+  border-radius: var(--ogabassey-ticket-radius, 1.25rem);
+  background: var(--index-card);
+  box-shadow: none;
+}
+
+[data-ogabassey-index] .oga-index-card:hover {
+  border-color: var(--index-accent);
+}
+
+[data-ogabassey-index] .oga-index-card-image {
+  background: var(--index-image);
+}
+
+[data-ogabassey-index] .oga-index-card-image img {
+  object-fit: contain;
+  padding: clamp(0.5rem, 2vw, 1.5rem);
+}
+
+[data-ogabassey-index] .oga-index-condition {
+  left: 0.5rem;
+  right: auto;
+  max-width: calc(100% - 1rem);
+  border: 1px solid var(--index-line);
+  border-radius: 999px;
+  background: var(--index-card);
+  color: var(--index-ink);
+  font-size: 0.6875rem;
+  font-weight: 650;
+  text-transform: none;
+}
+
+[data-ogabassey-index] .oga-index-card-copy {
+  padding: clamp(0.625rem, 1.55vw, 1.25rem);
+}
+
+[data-ogabassey-index] .oga-index-card-copy :is(h2, h3) {
+  color: var(--index-ink);
+  font-weight: 700;
+}
+
+[data-ogabassey-index] .oga-index-price {
+  color: var(--index-ink);
+  font-size: clamp(0.875rem, 1.4vw, 1.25rem);
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+
+[data-ogabassey-index] .oga-index-card-actions {
+  border-color: var(--index-line);
+}
+
+[data-ogabassey-index] .oga-index-buy,
+[data-ogabassey-index] [role="toolbar"][aria-label="Sort and filter results"] {
+  background: var(--index-image);
+}
+
+[data-ogabassey-index] .oga-index-buy:hover {
+  background: var(--index-active);
+  color: var(--index-accent);
+}
+
+[data-ogabassey-index] select[aria-label="Sort by"] {
+  min-height: 2.75rem;
+  padding-inline: 0.75rem;
+  border: 1px solid var(--index-line);
+  border-radius: 0.75rem;
+  background: var(--index-card);
+  color: var(--index-ink);
+}
+
+[data-ogabassey-index] :is(a, button, select):focus-visible {
+  outline: 2px solid var(--index-accent);
+  outline-offset: 2px;
+}
+
+[data-ogabassey-index] .oga-index-card > a:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (max-width: 47.99rem) {
+  [data-ogabassey-index] .oga-index-categories {
+    margin-top: 1rem;
+    padding: 0.875rem;
+  }
+
+  [data-ogabassey-index] .oga-index-categories > div {
+    gap: 0.5rem;
+    margin-top: 0.625rem;
+  }
+
+  [data-ogabassey-index] .oga-index-categories a {
+    padding-inline: 0.75rem;
+    font-size: 0.8125rem;
+  }
+
+  [data-ogabassey-index="products"] .oga-index-wrap > section[aria-labelledby] {
+    margin-top: 1rem;
+  }
+}

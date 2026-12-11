@@ -58,6 +58,7 @@ const offer = {
   currency: 'NGN',
 };
 const normal = { reply: 'Wish to Santa!', confidence: 0.9, needsHuman: false };
+const WISH_OPENING = '2026-12-24T23:00:00Z';
 
 function setSanta(on: boolean, date: string, addToCart = true) {
   if (on) vi.stubEnv('EKAETTE_CHATWOOT_SANTA_ENABLED', 'true');
@@ -70,7 +71,10 @@ function setSanta(on: boolean, date: string, addToCart = true) {
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.tenant.mockResolvedValue({ merchantId: MERCHANT });
+  mocks.tenant.mockResolvedValue({
+    merchantId: MERCHANT,
+    merchantSlug: 'ogabassey',
+  });
   mocks.currency.mockResolvedValue({ currency: 'NGN' });
   mocks.search.mockResolvedValue({ products: [], total: 0 });
   mocks.generate.mockResolvedValue({
@@ -96,21 +100,41 @@ describe('generateChatAutoReply in Santa mode', () => {
     expect(result.ok && result.santaOffers).toBeUndefined();
   });
 
-  it('a wish in December returns Santa and the verified offer', async () => {
-    setSanta(true, '2026-12-10T12:00:00Z');
+  it('before opening, replies normally without asking Santa to grant a wish', async () => {
+    setSanta(true, '2026-12-24T22:59:59Z');
+    const result = await generateChatAutoReply(input);
+    expect(mocks.generate.mock.calls[0][0].system).not.toContain('Santa mode');
+    expect(mocks.wish).not.toHaveBeenCalled();
+    expect(result).toMatchObject({
+      ok: true,
+      reply: { reply: 'Wish to Santa!' },
+    });
+    expect(result.ok && result.santaOffers).toBeUndefined();
+  });
+
+  it('a wish after opening returns Santa and the verified offer', async () => {
+    setSanta(true, WISH_OPENING);
     const result = await generateChatAutoReply(input);
     expect(mocks.generate.mock.calls[0][0].system).toContain('Santa mode');
     expect(result).toMatchObject({
       ok: true,
+      storeSlug: 'ogabassey',
       santaOffers: [offer],
-      cards: [{ name: 'Demo Phone X', slug: 's', currency: 'NGN' }],
+      cards: [
+        {
+          name: 'Demo Phone X',
+          slug: 's',
+          currency: 'NGN',
+          storeSlug: 'ogabassey',
+        },
+      ],
     });
     expect(result.ok && result.reply.reply).toContain('Ho ho ho, deal!');
     expect(result.ok && result.reply.reply).toContain('₦90,000');
   });
 
   it('never grants a price when the chat cannot add to cart', async () => {
-    setSanta(true, '2026-12-10T12:00:00Z', false);
+    setSanta(true, WISH_OPENING, false);
     await generateChatAutoReply(input);
     expect(mocks.wish).not.toHaveBeenCalled();
     expect(mocks.generate.mock.calls[0][0].system).not.toContain('Santa mode');
@@ -125,7 +149,7 @@ describe('generateChatAutoReply in Santa mode', () => {
   });
 
   it('a non-wish message gets the normal answer, no offers', async () => {
-    setSanta(true, '2026-12-10T12:00:00Z');
+    setSanta(true, WISH_OPENING);
     mocks.generate.mockResolvedValue({
       object: { ...normal, intent: 'details' },
       providerName: 'x',
@@ -140,7 +164,7 @@ describe('generateChatAutoReply in Santa mode', () => {
   });
 
   it('an unsure wish (low confidence) is treated as normal help', async () => {
-    setSanta(true, '2026-12-10T12:00:00Z');
+    setSanta(true, WISH_OPENING);
     mocks.generate.mockResolvedValue({
       object: { ...normal, confidence: 0.4, intent: 'wish' },
       providerName: 'x',
@@ -150,7 +174,7 @@ describe('generateChatAutoReply in Santa mode', () => {
   });
 
   it('a failed wish falls back to the normal answer', async () => {
-    setSanta(true, '2026-12-10T12:00:00Z');
+    setSanta(true, WISH_OPENING);
     mocks.wish.mockRejectedValue(new Error('providers down'));
     const errors = vi
       .spyOn(console, 'error')

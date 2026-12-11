@@ -113,8 +113,8 @@ if [[ "\${1:-}" == "-list-avds" ]]; then
   echo "${avdName}"
   exit 0
 fi
-echo "$$" > "$STATE_DIR/fake-emulator-pid"
 trap 'echo terminated > "$STATE_DIR/fake-emulator-terminated"; exit 0' EXIT TERM INT
+echo "$$" > "$STATE_DIR/fake-emulator-pid"
 while true; do
   sleep 1
 done
@@ -261,7 +261,8 @@ describe('Android emulator launcher (storefront)', () => {
       });
       try {
         let stdout = '';
-        let sawEmulatorPid = false;
+        let signalSent = false;
+        const pidPath = path.join(harness.stateDir, 'fake-emulator-pid');
         const childStdout = child.stdout;
         if (!childStdout) {
           throw new Error('Expected launcher stdout to be piped.');
@@ -272,29 +273,51 @@ describe('Android emulator launcher (storefront)', () => {
           }
         );
         await new Promise<void>((resolve, reject) => {
-          child.on('error', reject);
-          child.on('exit', () => {
-            if (!sawEmulatorPid) {
+          const interruptWhenReady = () => {
+            if (
+              signalSent ||
+              !stdout.includes('Emulator PID:') ||
+              !fs.existsSync(pidPath)
+            ) {
+              return;
+            }
+            if (!/^\d+$/.test(fs.readFileSync(pidPath, 'utf8').trim())) return;
+            signalSent = child.kill('SIGINT');
+            watcher.close();
+            if (signalSent) resolve();
+            else reject(new Error('Could not interrupt the emulator launcher.'));
+          };
+          const watcher = fs.watch(harness.stateDir, interruptWhenReady);
+          child.once('error', (error) => {
+            watcher.close();
+            reject(error);
+          });
+          child.once('exit', () => {
+            watcher.close();
+            if (!signalSent) {
               reject(new Error(stdout));
             }
           });
           childStdout.on('data', (chunk: Buffer) => {
             stdout += chunk.toString('utf8');
-            if (stdout.includes('Emulator PID:')) {
-              sawEmulatorPid = true;
-              child.kill('SIGINT');
-              resolve();
-            }
+            interruptWhenReady();
           });
         });
         const exit = await exitPromise;
         expect(exit.code).toBe(130);
-        expect(() => process.kill(Number.parseInt(fs.readFileSync(path.join(harness.stateDir, 'fake-emulator-pid'), 'utf8'), 10), 0)).toThrow();
+        const terminationPath = path.join(harness.stateDir, 'fake-emulator-terminated');
+        expect(fs.readFileSync(terminationPath, 'utf8').trim()).toBe('terminated');
+        const pid = fs.readFileSync(pidPath, 'utf8').trim();
+        const processStatus = spawnSync('ps', ['-o', 'stat=', '-p', pid], { encoding: 'utf8' });
+        expect(processStatus.error).toBeUndefined();
+        // A container's init process can leave a terminated process unreaped.
+        expect(processStatus.stdout.trim()).toMatch(/^(?:Z\S*)?$/);
       } finally {
         child.kill('SIGKILL');
         harness.cleanup();
       }
     },
-    12_000
+    // Allow the launcher's 30-second boot window and signal cleanup on busy CI runners.
+    45_000
   );
 });

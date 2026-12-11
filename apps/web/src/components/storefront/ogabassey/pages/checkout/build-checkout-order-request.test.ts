@@ -159,6 +159,18 @@ it('includes trimmed billing_company_name only for invoice orders', () => {
     ...input,
     paymentMethod: 'paystack',
     billingCompanyName: 'Access Bank Plc',
+    invoiceDueDays: 3,
   });
   expect(cardPayload).not.toHaveProperty('billing_company_name');
+  expect(cardPayload).not.toHaveProperty('invoice_due_days');
+
+  const invoiceWithDueDaysPayload = buildCheckoutOrderRequest({
+    ...input,
+    paymentMethod: 'invoice',
+    invoiceDueDays: 3,
+  });
+  expect(invoiceWithDueDaysPayload).toMatchObject({
+    payment_method: 'invoice',
+    invoice_due_days: 3,
+  });
 });

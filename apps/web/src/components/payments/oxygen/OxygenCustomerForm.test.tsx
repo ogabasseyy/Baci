@@ -260,6 +260,9 @@ it('auto-opens collapsed contact details and highlights the invalid email when Z
   fireEvent.click(
     screen.getByRole('button', { name: 'Continue to income details' })
   );
+  fireEvent.change(screen.getByLabelText('Employer'), {
+    target: { value: 'Test Employer' },
+  });
   fireEvent.change(screen.getByLabelText('Monthly income (₦)'), {
     target: { value: '200000' },
   });

@@ -69,7 +69,7 @@ describe('fixture cart page', () => {
     expect(sessionStorage.getItem(storageKeys.pending)).not.toBeNull();
     expect(localStorage.getItem(storageKeys.idempotency)).not.toBeNull();
     const checkoutButton = screen.getByRole('button', {
-      name: /Proceed to Checkout/,
+      name: /Checkout/,
     });
     expect(checkoutButton).toHaveTextContent('₦180,000');
     fireEvent.click(checkoutButton);
@@ -89,7 +89,7 @@ describe('fixture cart page', () => {
     expect(sessionStorage.getItem(storageKeys.pending)).not.toBeNull();
     expect(localStorage.getItem(storageKeys.idempotency)).not.toBeNull();
     const checkoutButton = screen.getByRole('button', {
-      name: /Proceed to Checkout/,
+      name: /Checkout/,
     });
     expect(checkoutButton).toHaveTextContent('₦180,000');
     fireEvent.click(checkoutButton);

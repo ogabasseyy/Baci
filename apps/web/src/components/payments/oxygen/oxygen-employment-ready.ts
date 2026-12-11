@@ -1,7 +1,20 @@
-export function isOxygenEmploymentReady(amount: string, day: string): boolean {
+import {
+  hasPositiveOxygenSalary,
+  isValidOxygenEmployerName,
+} from '@baci/shared/oxygen';
+
+export function isOxygenEmploymentReady(
+  amount: string,
+  day: string,
+  employmentStatus?: string,
+  employerName?: string
+): boolean {
+  const normalizedAmount = amount.replaceAll(',', '');
   return (
-    /^\d+(\.\d{1,2})?$/.test(amount.replaceAll(',', '')) &&
+    hasPositiveOxygenSalary(normalizedAmount) &&
     Number(day) >= 1 &&
-    Number(day) <= 31
+    Number(day) <= 31 &&
+    (employmentStatus === undefined ||
+      isValidOxygenEmployerName(employmentStatus, employerName))
   );
 }

@@ -6,9 +6,10 @@ import type {
 } from '@/lib/shipping/types';
 import { SHIPPING_PROVIDER_CODES } from '@/lib/shipping/types';
 import { matchesQuoteItem } from './international-quote-items-match';
+import { matchQuoteItemsOneToOne } from './match-quote-items-one-to-one';
 import { OrderShipmentBookingError } from './order-shipment-booking-error';
-import { readPackageDimensionsCm } from './package-dimensions';
 import { survivingShipmentQuantity } from './surviving-shipment-quantity';
+import { toQuoteComparableOrderItems } from './to-quote-comparable-order-items';
 
 export { OrderShipmentBookingError };
 
@@ -154,31 +155,37 @@ export function toDomesticBookingItems(
   const survivingItems = orderItems.filter(
     (item) => survivingShipmentQuantity(item) > 0
   );
-  const usesSurvivingQuantities =
-    quoteItems.length === survivingItems.length &&
-    quoteItems.every((item) => {
-      const index = survivingItems.findIndex((orderItem) =>
-        matches(orderItem, item)
+  const survivingAssignment = matchQuoteItemsOneToOne(
+    quoteItems,
+    survivingItems,
+    (item, orderItem) => matches(orderItem, item)
+  );
+  const usesSurvivingQuantities = survivingAssignment !== null;
+  const targetItems = usesSurvivingQuantities ? survivingItems : orderItems;
+  const assignment = usesSurvivingQuantities
+    ? survivingAssignment
+    : matchQuoteItemsOneToOne(quoteItems, orderItems, (item, orderItem) =>
+        matches(orderItem, item, true)
       );
-      if (index === -1) return false;
-      survivingItems.splice(index, 1);
-      return true;
-    });
-  const unmatchedOrderItems = [...orderItems];
+  if (assignment === null && defaultWeight !== undefined) {
+    throw new OrderShipmentBookingError(
+      'The saved shipping quote no longer matches this order.',
+      400,
+      'SHIPPING_QUOTE_ITEMS_MISMATCH'
+    );
+  }
+  const unmatchedOrderItems = [...targetItems];
   return quoteItems
-    .map((item) => {
-      const orderItemIndex = unmatchedOrderItems.findIndex((orderItem) =>
-        matches(orderItem, item, !usesSurvivingQuantities)
-      );
-      if (orderItemIndex === -1 && defaultWeight !== undefined)
-        throw new OrderShipmentBookingError(
-          'The saved shipping quote no longer matches this order.',
-          400,
-          'SHIPPING_QUOTE_ITEMS_MISMATCH'
-        );
+    .map((item, quoteIndex) => {
       const matchedOrderItem =
-        orderItemIndex === -1 ? item : unmatchedOrderItems[orderItemIndex];
-      if (orderItemIndex !== -1) unmatchedOrderItems.splice(orderItemIndex, 1);
+        assignment !== null
+          ? targetItems[assignment[quoteIndex]]
+          : (() => {
+              const idx = unmatchedOrderItems.findIndex((orderItem) =>
+                matches(orderItem, item, !usesSurvivingQuantities)
+              );
+              return idx === -1 ? item : unmatchedOrderItems.splice(idx, 1)[0];
+            })();
       return {
         name: item.name,
         description: item.description || item.name,
@@ -210,90 +217,11 @@ export function assertShippableBookingItems(items: ShipmentItem[]): void {
   }
 }
 
-export function quotedShipmentItemWeight(item: {
-  product?: {
-    weight_value?: number | string | null;
-    weight_unit?: string | null;
-  } | null;
-  products?:
-    | {
-        weight_value?: number | string | null;
-        weight_unit?: string | null;
-      }
-    | Array<{
-        weight_value?: number | string | null;
-        weight_unit?: string | null;
-      }>
-    | null;
-}): number | undefined {
-  const related = item.product ?? item.products;
-  const product = Array.isArray(related) ? related[0] : related;
-  const value = Number(product?.weight_value);
-  if (!Number.isFinite(value) || value <= 0) return undefined;
-  // Match buildOrderGiglQuoteRequest: only kg/g are supported. Unsupported
-  // units (lb/oz/…) fall through to the caller's 1 kg default so booking
-  // comparisons stay aligned with the quoted tariff.
-  const unit = String(product?.weight_unit ?? 'kg').toLowerCase();
-  if (unit !== 'kg' && unit !== 'g') return undefined;
-  return unit === 'g' ? value * 0.001 : value;
-}
-
-export function toQuoteComparableOrderItems(
-  items: unknown,
-  options: { defaultWeight?: number; quantityMode?: 'original' } = {}
-) {
-  if (!Array.isArray(items)) return [];
-  return items.flatMap((item) => {
-    if (!item || typeof item !== 'object') return [];
-    const record = item as {
-      name?: string | null;
-      quantity?: number | null;
-      price?: number | string | null;
-      fulfillment_data?: unknown;
-      length?: number | string | null;
-      width?: number | string | null;
-      height?: number | string | null;
-      product?: Parameters<typeof quotedShipmentItemWeight>[0]['product'] & {
-        dimensions?: unknown;
-      };
-      products?: Parameters<typeof quotedShipmentItemWeight>[0]['products'] & {
-        dimensions?: unknown;
-      };
-    };
-    const related = record.product ?? record.products;
-    const product = Array.isArray(related) ? related[0] : related;
-    const dimensions =
-      readPackageDimensionsCm(
-        product && typeof product === 'object' && 'dimensions' in product
-          ? product.dimensions
-          : undefined
-      ) ??
-      readPackageDimensionsCm({
-        length: record.length,
-        width: record.width,
-        height: record.height,
-      });
-    const quantity =
-      options.quantityMode === 'original'
-        ? Math.max(0, record.quantity ?? 1)
-        : survivingShipmentQuantity({
-            fulfillment_data: record.fulfillment_data,
-            quantity: record.quantity ?? null,
-          });
-    if (quantity <= 0) return [];
-    return [
-      {
-        name: record.name ?? null,
-        quantity,
-        price: record.price,
-        weight: quotedShipmentItemWeight(record) ?? options.defaultWeight,
-        ...(dimensions ?? {}),
-      },
-    ];
-  });
-}
-
 export { buildOrderShipmentReceiver as buildReceiver } from './build-order-shipment-receiver';
 export { deriveMerchantLocation } from './merchant-location';
 export { domesticSendersDiffer } from './merchant-sender-comparison';
 export { selectPreferredQuote } from './select-preferred-quote';
+export {
+  quotedShipmentItemWeight,
+  toQuoteComparableOrderItems,
+} from './to-quote-comparable-order-items';

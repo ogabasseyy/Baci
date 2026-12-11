@@ -1,54 +1,63 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  category,
   counts,
   hydrate,
   load,
+  poolResponse,
   query,
+  readPool,
+  readRpc,
   rows,
+  rpcPoolResponse,
   setupBrandInventoryTest,
 } from './brand-authority-inventory-budget.test-support';
 
 describe('brand authority inventory stock projection', () => {
   setupBrandInventoryTest();
 
-  it('completes an ordinary brand read without the additional stock hydration round trips', async () => {
+  it('completes a single-round-trip RPC brand read without extra stock hydration calls', async () => {
     vi.useFakeTimers();
-    category.mockImplementationOnce(
-      () =>
-        new Promise((resolve) => setTimeout(() => resolve({ id: 'c-1' }), 350))
-    );
-    query.range.mockImplementationOnce(
+    readRpc.mockImplementationOnce(
       () =>
         new Promise((resolve) =>
           setTimeout(
             () =>
-              resolve({
-                data: [
+              resolve(
+                rpcPoolResponse([
                   {
                     ...rows[0],
                     has_variants: false,
-                    inventory_tracking_policy: 'off',
-                    inventory_anchor: [],
+                    inventory_tracking_policy: 'serialized_strict',
+                    serialized_stock_hydrated: true,
                   },
-                ],
-                error: null,
-              }),
-            350
+                ])
+              ),
+            600
           )
         )
     );
     hydrate.mockImplementationOnce(() => new Promise(() => {}));
 
     await Promise.all([
-      expect(load()).resolves.toMatchObject({ products: rows }),
+      expect(load()).resolves.toMatchObject({
+        products: [
+          expect.objectContaining({
+            id: rows[0].id,
+            inventory_tracking_policy: 'serialized_strict',
+          }),
+        ],
+      }),
       vi.advanceTimersByTimeAsync(1000),
     ]);
     expect(hydrate).not.toHaveBeenCalled();
     expect(counts).not.toHaveBeenCalled();
   });
 
-  it('hydrates simple serialized products from their projected anchors', async () => {
+  it('hydrates simple serialized products from their projected anchors in fallback mode', async () => {
+    readRpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: 'PGRST202', message: 'missing function' },
+    });
     const strict = {
       ...rows[0],
       id: 'strict',
@@ -64,10 +73,9 @@ describe('brand authority inventory stock projection', () => {
     };
     const variant = { ...strict, id: 'variant', has_variants: true };
     const wrong = { ...strict, id: 'wrong', category: 'Laptops' };
-    query.range.mockResolvedValueOnce({
-      data: [strict, unlimited, variant, wrong],
-      error: null,
-    });
+    readPool.mockResolvedValueOnce(
+      poolResponse([strict, unlimited, variant, wrong])
+    );
     counts.mockResolvedValueOnce([
       { product_id: 'strict', variant_id: null, public_available_units: 2 },
     ]);
@@ -81,11 +89,11 @@ describe('brand authority inventory stock projection', () => {
       expect.objectContaining({ id: 'variant', stock: 3 }),
     ]);
     expect(query.eq).toHaveBeenCalledWith(
-      'inventory_anchor.merchant_id',
+      'store.pool.inventory_anchor.merchant_id',
       'merchant-1'
     );
     expect(query.eq).toHaveBeenCalledWith(
-      'inventory_anchor.is_inventory_anchor',
+      'store.pool.inventory_anchor.is_inventory_anchor',
       true
     );
     expect(counts).toHaveBeenCalledExactlyOnceWith(
@@ -93,5 +101,33 @@ describe('brand authority inventory stock projection', () => {
       'merchant-1',
       ['strict', 'unlimited']
     );
+  });
+
+  it('preserves root stock for variant-bearing products even when product-level policy is serialized_strict', async () => {
+    readRpc.mockResolvedValueOnce(
+      rpcPoolResponse([
+        {
+          ...rows[0],
+          id: 'variant-strict',
+          has_variants: true,
+          stock: 6,
+          stock_quantity: 6,
+          manage_stock: true,
+          inventory_tracking_policy: 'serialized_strict',
+          serialized_stock_hydrated: true,
+        },
+      ])
+    );
+
+    const result = await load();
+    expect(result.products).toEqual([
+      expect.objectContaining({
+        id: 'variant-strict',
+        stock: 6,
+        stock_quantity: 6,
+        manage_stock: true,
+      }),
+    ]);
+    expect(counts).not.toHaveBeenCalled();
   });
 });

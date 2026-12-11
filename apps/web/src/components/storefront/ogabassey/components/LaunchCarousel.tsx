@@ -19,6 +19,8 @@ export interface LaunchProductSlide {
   imageUrl: string;
   imageAlt: string;
   ctaLabel: string;
+  /** Availability hint so hero surfaces prioritize in-stock items for slide 0. */
+  inStock?: boolean;
 }
 
 /** A purely promotional slide — CSS-only + theme-driven, no image. */
@@ -49,6 +51,8 @@ export interface LaunchCarouselProps {
    *  topmost above-fold content (e.g. category pages), so it's a healthy LCP
    *  candidate. Defaults off (the homepage hero stays the LCP element). */
   prioritizeFirstSlide?: boolean;
+  /** Emit a `<link rel="preload">` hint for the first slide (defaults to `prioritizeFirstSlide`). */
+  preloadFirstSlide?: boolean;
 }
 
 const AUTOPLAY_INTERVAL_MS = 6000;
@@ -59,6 +63,7 @@ export function LaunchCarousel({
   className = 'h-52 md:h-60 lg:h-64',
   regionLabel = 'Just launched products',
   prioritizeFirstSlide = false,
+  preloadFirstSlide = prioritizeFirstSlide,
 }: LaunchCarouselProps) {
   const [currentSlide, setCurrentSlide] = useState(0);
   // Re-arms the active progress fill on a slide change / autoplay resume.
@@ -215,6 +220,7 @@ export function LaunchCarousel({
             index={idx}
             isCurrent={idx === currentSlide}
             key={slide.id}
+            preloadImage={preloadFirstSlide && idx === 0}
             prioritizeImage={prioritizeFirstSlide && idx === 0}
             slide={slide}
           />

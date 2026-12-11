@@ -6,6 +6,7 @@ import { GenericRepairsPage } from '@/components/storefront/repairs/GenericRepai
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { isRepairsCatalogEnabled } from '@/lib/repairs/repairs-feature';
+import type { StoreRepairProduct } from '@/lib/repairs/store-repair-products';
 import { generateBreadcrumbSchema } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
 import { buildRepairsIndexSchema } from '@/lib/storefront-repairs/repairs-schema';
@@ -17,6 +18,7 @@ export interface RepairsPageRouteProps {
 
 export interface RepairsPageContentProps extends RepairsPageRouteProps {
   groups?: RepairDeviceBrandGroup[];
+  storeDevices?: StoreRepairProduct[];
   merchant: CachedMerchant;
   omitHero?: boolean;
 }
@@ -55,6 +57,7 @@ function getRepairsBasePath(
 
 export async function RepairsPageContent({
   groups,
+  storeDevices,
   merchant,
   omitHero = false,
 }: RepairsPageContentProps) {
@@ -83,6 +86,7 @@ export async function RepairsPageContent({
           <OgabasseyV2Repairs
             basePath={basePath}
             groups={groups}
+            storeDevices={storeDevices}
             omitHero={omitHero}
           />
           <UtilitySponsoredBreak

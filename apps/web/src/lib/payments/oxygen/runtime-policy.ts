@@ -7,6 +7,7 @@ import type {
 import type { OxygenWorkflowStage } from '@/schemas/oxygen-workflow';
 import { bookedPlanIsOffered } from './booked-plan-offer';
 import { oxygenEligibilityPrerequisites } from './eligibility-prerequisites';
+import { OxygenUntrustedHostedLinkError } from './untrusted-hosted-link-error';
 export function requireValue<T>(value: T | undefined | null): T {
   if (value === undefined || value === null)
     throw new Error('Required workflow data unavailable');
@@ -21,7 +22,7 @@ export function hosted(value: unknown, hosts: ReadonlySet<string>): string {
     url.port ||
     !hosts.has(url.hostname)
   )
-    throw new Error('Untrusted hosted link');
+    throw new OxygenUntrustedHostedLinkError();
   return url.href;
 }
 export function preBookingKyc(s: OxygenProviderState): boolean {
@@ -55,7 +56,7 @@ export function oxygenActionAllowed(
   c: Pick<
     OxygenProviderContext,
     'stage' | 'environment' | 'state' | 'bookingBlock'
-  >,
+  > & { selfieBlock?: 'existing_bvn' | null },
   a: OxygenRuntimeAction
 ): boolean {
   const stage = c.stage;
@@ -88,7 +89,8 @@ export function oxygenActionAllowed(
       );
     case 'selfie_link':
       return Boolean(
-        c.state.applicationReference &&
+        c.selfieBlock !== 'existing_bvn' &&
+          c.state.applicationReference &&
           c.state.validated &&
           !c.state.bookingReference
       );

@@ -31,7 +31,8 @@ $$;
 CREATE FUNCTION public.check_staff_permission(uuid, uuid, text, text)
 RETURNS boolean LANGUAGE sql STABLE AS $$
   SELECT $1 = '7a100000-0000-4000-8000-000000000101'::uuid
-    AND $2 = '7a100000-0000-4000-8000-000000000001'::uuid
+    AND $2 IN ('7a100000-0000-4000-8000-000000000001'::uuid,
+      '6b5cb8a4-5575-456c-b936-8cdfae30db74'::uuid)
     AND $3 = 'orders' AND $4 IN ('fulfill', 'edit');
 $$;
 

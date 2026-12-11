@@ -75,8 +75,10 @@ describe('OgabasseyHomeHeroPreloadLink', () => {
     const [link] = links;
     expect(link?.getAttribute('rel')).toBe('preload');
     expect(link?.getAttribute('as')).toBe('image');
-    expect(link?.getAttribute('fetchpriority')).toBe('high');
-    expect(link?.getAttribute('media')).toBe('(max-width: 767px)');
+    expect(link?.getAttribute('fetchpriority')).toBe('low');
+    expect(link?.getAttribute('media')).toBe(
+      '(max-width: 767px) and (min-height: 900px)'
+    );
     expect(link?.getAttribute('type')).toBe('image/avif');
     expect(link?.getAttribute('imagesrcset')).toContain('format=avif');
     expect(link?.getAttribute('imagesrcset')).toContain('750w');

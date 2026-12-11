@@ -75,12 +75,15 @@
     "test:experience:lifecycle": "vitest run --config vitest.experience-lifecycle.config.ts"
   },
   "dependencies": {
+    "@ui-sdk/core": "0.1.0-beta.1",
+    "@ui-sdk/react": "0.1.0-beta.1",
     "@ai-sdk/cerebras": "^2.0.62",
     "@ai-sdk/google": "^3.0.82",
     "@ai-sdk/groq": "^3.0.47",
     "@ai-sdk/openai": "3.0.71",
     "@ai-sdk/openai-compatible": "2.0.56",
     "@ai-sdk/rsc": "^2.0.205",
+    "@baci/experience-sdk": "workspace:*",
     "@baci/shared": "workspace:*",
     "@copilotkit/react-core": "^1.60.1",
     "@copilotkit/react-ui": "^1.60.1",
@@ -88,6 +91,7 @@
     "@google/generative-ai": "^0.24.1",
     "@hookform/resolvers": "^5.4.0",
     "@imgly/background-removal": "^1.7.0",
+    "@json-render/core": "^0.23.2",
     "@modelcontextprotocol/node": "^2.1.1",
     "@modelcontextprotocol/server": "^2.3.1",
     "@mycoverai/mca-javascript-sdk": "^0.9.0",
@@ -211,7 +215,6 @@
     "whois-json": "^2.0.4",
     "zod": "4.6.6",
     "zustand": "^5.0.14",
-    "@baci/experience-sdk": "workspace:*",
     "@baci/storefront-compiler": "workspace:*",
     "miniflare": "4.20260722.1",
     "workerd": "1.20260722.1"

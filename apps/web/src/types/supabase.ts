@@ -12404,31 +12404,37 @@ export type Database = {
         Row: {
           created_at: string;
           event_id: string;
+          granted_by_standing_membership: boolean;
           id: string;
           invited_by: string | null;
           merchant_id: string;
           revoked_at: string | null;
           revoked_by: string | null;
+          revoked_by_standing_membership: boolean;
           user_id: string;
         };
         Insert: {
           created_at?: string;
           event_id: string;
+          granted_by_standing_membership?: boolean;
           id?: string;
           invited_by?: string | null;
           merchant_id: string;
           revoked_at?: string | null;
           revoked_by?: string | null;
+          revoked_by_standing_membership?: boolean;
           user_id: string;
         };
         Update: {
           created_at?: string;
           event_id?: string;
+          granted_by_standing_membership?: boolean;
           id?: string;
           invited_by?: string | null;
           merchant_id?: string;
           revoked_at?: string | null;
           revoked_by?: string | null;
+          revoked_by_standing_membership?: boolean;
           user_id?: string;
         };
         Relationships: [
@@ -19129,6 +19135,10 @@ export type Database = {
           token: string;
         }[];
       };
+      get_merchant_quiz_edge_schedule_v2: {
+        Args: { p_merchant_id: string };
+        Returns: Json;
+      };
       get_merchant_signup_policy_health: { Args: never; Returns: Json };
       get_merchant_signup_policy_health_pre_mobile_v2: {
         Args: never;
@@ -19385,8 +19395,11 @@ export type Database = {
           total_count: number;
         }[];
       };
-      get_quiz_attempt_result_v2: {
-        Args: { p_attempt_id: string };
+      get_quiz_attempt_result_v2:
+        | { Args: { p_attempt_id: string }; Returns: Json }
+        | { Args: { p_attempt_id: string; p_event_id: string }; Returns: Json };
+      get_quiz_manifest_result_recovery_scope_v2: {
+        Args: { p_event_id: string };
         Returns: Json;
       };
       get_quiz_event_question_counts: {

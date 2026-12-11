@@ -25,7 +25,8 @@ export function applySecurityHeaders(
   nonce?: string,
   request?: NextRequest,
   hostname?: string,
-  oxygenOwned = false
+  oxygenOwned = false,
+  preserveCacheHeaders = false
 ): NextResponse {
   // Apply Content Security Policy
   const csp = generateCSP(
@@ -101,6 +102,7 @@ export function applySecurityHeaders(
     // overwrite Vary later, so product-like rewrites also carry the internal
     // metadata bucket query param set before Next renders the route.
     appendVaryHeader(response, STOREFRONT_METADATA_CACHE_BUCKET_HEADER);
+    appendVaryHeader(response, 'Accept');
     applyBlogQueryNoindexHeader(
       response,
       pathname,
@@ -133,6 +135,10 @@ export function applySecurityHeaders(
     response.headers.set('Cross-Origin-Embedder-Policy', 'credentialless');
   }
   // Storefront and API routes: no COEP to allow Google Ads iframes
+
+  if (preserveCacheHeaders) {
+    return response;
+  }
 
   return applyResponseCacheHeaders({
     response,

@@ -1,5 +1,9 @@
 'use client';
 
+import {
+  DEFAULT_PROFORMA_INVOICE_DUE_DAYS,
+  type ProformaInvoiceDueDays,
+} from '@baci/shared';
 import { useEffect, useEffectEvent, useState } from 'react';
 import type { DiscountResult } from '@/components/storefront/checkout/discount-code-input';
 import { getCartCookieEpoch } from '@/hooks/cart/cart-cross-tab-lock';
@@ -70,6 +74,9 @@ export function useCheckoutPaymentSession({
     note: '',
   });
   const [billingCompanyName, setBillingCompanyName] = useState('');
+  const [invoiceDueDays, setInvoiceDueDays] = useState<ProformaInvoiceDueDays>(
+    DEFAULT_PROFORMA_INVOICE_DUE_DAYS
+  );
 
   useEffect(() => {
     const fence = pendingCheckoutOrder?.redvaultReview?.recoveryFence;
@@ -115,7 +122,8 @@ export function useCheckoutPaymentSession({
     pendingCheckoutOrder,
     merchantId,
   ]);
-  const walletRedemptionAllowed = hasCheckoutCartItems || !resumeOrderId;
+  const walletRedemptionAllowed =
+    hasCheckoutCartItems || (!resumeOrderId && !resumedOrder);
   const updatePayWithWallet = (nextValue: boolean) => {
     if (walletRedemptionAllowed || !nextValue) {
       setPayWithWallet(nextValue);
@@ -196,7 +204,7 @@ export function useCheckoutPaymentSession({
   // checkout can render while the resume request is pending, so ignore any
   // discount entered during that brief loading window once resume is known.
   const resumedOrderSuppliesPaymentBase =
-    Boolean(resumeOrderId) && !hasCheckoutCartItems;
+    Boolean(resumeOrderId || resumedOrder) && !hasCheckoutCartItems;
   const discountAmount =
     appliedDiscount && !resumedOrderSuppliesPaymentBase
       ? (appliedDiscount.discount_amount ??
@@ -257,6 +265,8 @@ export function useCheckoutPaymentSession({
     invoice: {
       companyName: billingCompanyName,
       setCompanyName: setBillingCompanyName,
+      dueDays: invoiceDueDays,
+      setDueDays: setInvoiceDueDays,
     },
     checkoutValues,
     total: checkoutValues.total,

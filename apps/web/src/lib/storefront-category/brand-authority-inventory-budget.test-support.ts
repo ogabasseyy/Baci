@@ -1,12 +1,24 @@
-import { cacheLife } from 'next/cache';
+import { cacheLife, cacheTag } from 'next/cache';
 import { afterEach, beforeEach, vi } from 'vitest';
 import { brandAuthorityTaxonomy } from './brand-authority-taxonomy';
-import { getCachedBrandAuthorityCategory } from './get-cached-brand-authority-category';
 import { getCachedBrandAuthorityInventory as read } from './get-cached-brand-authority-inventory';
 
 export const hydrate = vi.fn();
 export const counts = vi.fn();
-export const category = vi.fn();
+export const readPool = vi.fn();
+export const readRpc = vi.fn();
+export const poolResponse = (products: unknown[]) => ({
+  data: { store: { pool: products } },
+  error: null,
+});
+export const rpcPoolResponse = (
+  products: unknown[],
+  categoryAvailable = true,
+  truncated = false
+) => ({
+  data: { categoryAvailable, truncated, products },
+  error: null,
+});
 let signal: AbortSignal | undefined;
 export const query = {
   select: vi.fn(),
@@ -15,7 +27,10 @@ export const query = {
   ilike: vi.fn(),
   order: vi.fn(),
   range: vi.fn(),
+  maybeSingle: vi.fn(),
 };
+export const rpcMock = vi.fn();
+
 vi.mock('next/cache', () => ({ cacheLife: vi.fn(), cacheTag: vi.fn() }));
 vi.mock('@/lib/hydrate-public-products', () => ({
   hydrateAndSanitizePublicProducts: (...args: unknown[]) => hydrate(...args),
@@ -30,13 +45,9 @@ vi.mock(
 );
 vi.mock('./brand-authority-public-data', () => ({
   brandAuthorityPublicData: {
-    readCategory: (...args: unknown[]) => {
-      signal = args[2] as AbortSignal;
-      return category(...args);
-    },
     createClient: (s?: AbortSignal) => {
       signal = s;
-      return { from: () => query };
+      return { from: () => query, rpc: rpcMock };
     },
   },
 }));
@@ -44,13 +55,11 @@ const entry = brandAuthorityTaxonomy.getEntry('smartphones', 'apple');
 if (!entry) throw new Error('Missing Apple entry');
 
 export const getCacheLifeMock = () => cacheLife;
-export const readCategoryWithCache = (
-  ...args: Parameters<typeof getCachedBrandAuthorityCategory>
-) => getCachedBrandAuthorityCategory(...args);
-export const readInventory = (timeoutMs: number) =>
-  read('merchant-1', 'smartphones', entry, { maxProducts: 300, timeoutMs });
+export const getCacheTagMock = () => cacheTag;
+export const readInventory = (merchantId = 'merchant-1', maxProducts = 300) =>
+  read(merchantId, 'smartphones', entry, { maxProducts });
 export const getSignal = () => signal;
-export const load = () => readInventory(1000);
+export const load = () => readInventory('merchant-1', 300);
 export const rows = [
   {
     id: 'p-1',
@@ -66,10 +75,26 @@ export function setupBrandInventoryTest() {
   beforeEach(() => {
     vi.resetAllMocks();
     signal = undefined;
-    for (const method of ['select', 'eq', 'or', 'ilike', 'order'] as const)
+    for (const method of [
+      'select',
+      'eq',
+      'or',
+      'ilike',
+      'order',
+      'range',
+    ] as const)
       query[method].mockReturnValue(query);
-    category.mockResolvedValue({ id: 'c-1', name: 'Smartphones' });
-    query.range.mockResolvedValue({ data: rows, count: 1, error: null });
+    query.maybeSingle.mockReturnValue({
+      overrideTypes: () => ({ stripNulls: () => ({ retry: readPool }) }),
+    });
+    rpcMock.mockImplementation((fnName: string) => {
+      if (fnName === 'get_storefront_brand_authority_pool_v1') {
+        return { retry: readRpc };
+      }
+      return { overrideTypes: () => ({ retry: counts }) };
+    });
+    readRpc.mockResolvedValue(rpcPoolResponse(rows));
+    readPool.mockResolvedValue(poolResponse(rows));
     counts.mockResolvedValue([]);
     hydrate.mockImplementation(
       async (_client, _merchantId, products) => products

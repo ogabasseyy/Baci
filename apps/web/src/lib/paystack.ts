@@ -11,7 +11,12 @@
  */
 
 import z from 'zod';
+import {
+  paystackIdNumberSchema,
+  paystackMinorIntSchema,
+} from '@/schemas/paystack-verification-numbers';
 import { logger } from './logger';
+import { isValidChannel, type PaymentChannel } from './paystack-channels';
 import { paystackRequest } from './paystack-request';
 
 // =============================================================================
@@ -37,16 +42,7 @@ const PAYMENT_STATUSES = [
   'reversed',
 ] as const;
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
-
-const PAYMENT_CHANNELS = [
-  'card',
-  'bank',
-  'ussd',
-  'qr',
-  'mobile_money',
-  'bank_transfer',
-] as const;
-export type PaymentChannel = (typeof PAYMENT_CHANNELS)[number];
+export { isValidChannel, type PaymentChannel };
 
 // =============================================================================
 // Zod Schemas
@@ -93,12 +89,13 @@ const PaymentInitResponseSchema = z.object({
 });
 
 const CustomerSchema = z.object({
-  id: z.number(),
+  id: paystackIdNumberSchema,
   email: z.email(),
   customer_code: z.string(),
-  first_name: z.string().nullable(),
-  last_name: z.string().nullable(),
-  phone: z.string().nullable(),
+  first_name: z.string().nullish(),
+  last_name: z.string().nullish(),
+  phone: z.string().nullish(),
+  risk_action: z.string().nullable().optional(),
 });
 
 const AuthorizationSchema = z.object({
@@ -115,29 +112,38 @@ const AuthorizationSchema = z.object({
   country_code: z.string().nullable(),
   brand: z.string().nullable().optional(),
   account_name: z.string().nullable().optional(),
+  receiver_bank_account_number: z.string().nullable().optional(),
 });
 
 export const PaymentVerificationSchema = z.object({
-  id: z.number(),
+  id: paystackIdNumberSchema,
+  domain: z.string().nullable().optional(),
   status: z.enum([...PAYMENT_STATUSES, 'reversal-pending']),
   reference: z.string(),
-  amount: z.number(),
-  requested_amount: z.number().optional(),
+  amount: paystackMinorIntSchema,
+  requested_amount: paystackMinorIntSchema.nullish(),
   currency: z.string(),
-  channel: z.string(),
+  channel: z.string().nullable(),
   paid_at: z.string().nullable(),
   created_at: z.string(),
   customer: CustomerSchema,
   metadata: z.record(z.string(), z.unknown()).nullable(),
   authorization: AuthorizationSchema.nullable().optional(),
-  fees: z.number(),
+  subaccount: z
+    .union([z.string(), z.record(z.string(), z.unknown())])
+    .nullable()
+    .optional(),
+  integration: paystackIdNumberSchema.nullable().optional(),
+  configured_integration: paystackIdNumberSchema.nullable().optional(),
+  fees: paystackMinorIntSchema.nullable(),
   fees_split: z
     .object({
-      paystack: z.number(),
-      integration: z.number(),
-      subaccount: z.number(),
+      paystack: paystackMinorIntSchema,
+      integration: paystackMinorIntSchema,
+      subaccount: paystackMinorIntSchema,
+      params: z.record(z.string(), z.unknown()).nullable().optional(),
     })
-    .nullable(),
+    .nullish(),
 });
 
 // =============================================================================
@@ -1189,13 +1195,6 @@ export function getPublicKey(): string {
  */
 export function isPaystackConfigured(): boolean {
   return Boolean(process.env.PAYSTACK_SECRET_KEY || '');
-}
-
-/**
- * Validate payment channel
- */
-export function isValidChannel(channel: string): channel is PaymentChannel {
-  return PAYMENT_CHANNELS.includes(channel as PaymentChannel);
 }
 
 export { PLATFORM_FEE_PERCENTAGE };

@@ -3,7 +3,10 @@ import { describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import type { OxygenProviderContext } from '@/schemas/oxygen-runtime';
-import { executeOxygenAction } from './runtime-executor';
+import {
+  executeOxygenAction,
+  OxygenPaidBookingRequiresReconciliationError,
+} from './runtime-executor';
 
 const app = '60000000-0000-4000-8000-000000000001';
 const loan = '70000000-0000-4000-8000-000000000001';
@@ -33,6 +36,7 @@ const context: OxygenProviderContext = {
     },
   },
 };
+
 describe('provider workflow execution', () => {
   it('queries Oxygen instead of trusting callback completion fields', async () => {
     const call = vi.fn().mockResolvedValue({
@@ -246,4 +250,64 @@ it('rejects a production provider for a staging context before calling it', asyn
     )
   ).rejects.toThrow();
   expect(call).not.toHaveBeenCalled();
+});
+
+it('throws OxygenPaidBookingRequiresReconciliationError without cancelling when Oxygen already recorded payment', async () => {
+  const call = vi.fn().mockResolvedValueOnce({
+    split_payment: { completed: true },
+    repayment_setup: { completed: true },
+  });
+
+  const error = await executeOxygenAction(
+    context,
+    { action: 'cancel_booking' },
+    { call },
+    new Set()
+  ).catch((err) => err);
+
+  expect(error).toBeInstanceOf(OxygenPaidBookingRequiresReconciliationError);
+  expect(
+    (error as OxygenPaidBookingRequiresReconciliationError).setupCompleted
+  ).toBe(true);
+  expect(call).toHaveBeenCalledExactlyOnceWith('payment', {
+    loan_reference: loan,
+  });
+});
+
+it('cancels an unpaid booking cleanly on Oxygen', async () => {
+  const call = vi
+    .fn()
+    .mockResolvedValueOnce({
+      split_payment: { completed: false },
+      repayment_setup: { completed: false },
+    })
+    .mockResolvedValueOnce({ message: 'Loan cancelled successfully' });
+
+  const result = await executeOxygenAction(
+    {
+      ...context,
+      state: {
+        ...context.state,
+        eligible: true,
+        eligibleAmount: 400000,
+        minimumAmount: 10000,
+        maxTenure: 12,
+        kyc: {
+          bvn_status: 'DONE',
+          nin_status: 'DONE',
+          bank_status: 'DONE',
+          phone_status: 'DONE',
+          selfie_status: 'DONE',
+          address_status: 'DONE',
+        },
+      },
+    },
+    { action: 'cancel_booking' },
+    { call },
+    new Set()
+  );
+
+  expect(result.stage).toBe('plan_required');
+  expect(result.state.bookingReference).toBeUndefined();
+  expect(call).toHaveBeenNthCalledWith(2, 'cancel', { loan_reference: loan });
 });

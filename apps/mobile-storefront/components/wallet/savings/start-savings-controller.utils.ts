@@ -1,3 +1,5 @@
+import type { WalletReturnHref } from '@/lib/sanitize-wallet-return-to';
+import { SANTA_TARGETS } from '@/schemas/santa-savings';
 import { TERMS_REQUIRED_MESSAGE } from './savings-terms-acceptance';
 import type {
   SavingsProductChoice,
@@ -39,6 +41,16 @@ function isErrorWithCode(error: unknown): error is ErrorWithCode {
 
 export function readParam(value?: string | string[]) {
   return Array.isArray(value) ? value[0] : value;
+}
+
+export function getSavingsStartReturnTo(
+  santaTargetPercent?: number
+): WalletReturnHref {
+  if (santaTargetPercent === undefined) return '/wallet/savings/start';
+  const target = SANTA_TARGETS.find((value) => value === santaTargetPercent);
+  return target
+    ? `/wallet/savings/start?santaTarget=${target}`
+    : '/wallet/savings/santa';
 }
 
 export function getErrorMessage(error: unknown, fallback: string) {

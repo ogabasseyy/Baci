@@ -1,5 +1,6 @@
 import { CART_SESSION_HINT_TTL_SECONDS } from '@/lib/cart/cart-session-hint-constants';
 import { cartSessionHintCookieName } from '@/lib/cart/cart-session-hint-cookie-name';
+import { writeSessionHintCookie } from '@/lib/write-session-hint-cookie';
 
 const trackedHintNames = new Set<string>();
 
@@ -49,21 +50,11 @@ export function writeCartSessionHint(
 
   const cookieName = cartSessionHintCookieName(merchantId);
   trackedHintNames.add(cookieName);
-  const secureAttribute =
-    typeof window !== 'undefined' && window.location.protocol === 'https:'
-      ? '; Secure'
-      : '';
-
-  if (value === null) {
-    document.cookie = `${cookieName}=; Path=/; Max-Age=0; SameSite=Lax${secureAttribute}`;
-    return;
-  }
-
   const maxAgeSeconds =
     value === '0'
       ? CART_SESSION_HINT_TTL_SECONDS.empty
       : CART_SESSION_HINT_TTL_SECONDS.active;
-  document.cookie = `${cookieName}=${value}; Path=/; Max-Age=${maxAgeSeconds}; SameSite=Lax${secureAttribute}`;
+  writeSessionHintCookie(cookieName, value, maxAgeSeconds, '/');
 }
 
 export function resetCartSessionHintForTests(): void {
@@ -71,12 +62,8 @@ export function resetCartSessionHintForTests(): void {
     return;
   }
 
-  const secureAttribute =
-    typeof window !== 'undefined' && window.location.protocol === 'https:'
-      ? '; Secure'
-      : '';
   for (const cookieName of trackedHintNames) {
-    document.cookie = `${cookieName}=; Path=/; Max-Age=0; SameSite=Lax${secureAttribute}`;
+    writeSessionHintCookie(cookieName, null, 0, '/');
   }
   trackedHintNames.clear();
 }

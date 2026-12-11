@@ -1,33 +1,50 @@
+import {
+  parseQuizPacingHeaders,
+  type QuizPacingHints,
+} from '@baci/shared/lib/quiz-pacing';
+import { fetch as expoFetch } from 'expo/fetch';
 import { supabase } from '@/lib/supabase';
 import { quizV2ResultResponseSchema } from '@/schemas/quiz-schemas';
+import { getConfiguredQuizEdgeBaseUrl } from './get-configured-quiz-edge-base-url';
 import { requestQuizV2 } from './quiz';
-import { resolveQuizEdgeSessionForAttempt } from './quiz-edge-session';
 import {
-  isSafeQuizEdgeBaseUrl,
-  QUIZ_EDGE_READ_TIMEOUT_MS,
-} from './quiz-request';
+  type QuizEdgeCheckInSession,
+  resolveQuizEdgeSessionForAttempt,
+} from './quiz-edge-session';
+import { QUIZ_EDGE_READ_TIMEOUT_MS } from './quiz-request';
 import type { QuizServiceOptions, QuizV2Result } from './quiz-types';
+
+export interface QuizResultPacingUpdate extends QuizPacingHints {
+  edgeEndsAt: string | null;
+}
 
 export interface FetchQuizResultInput extends QuizServiceOptions {
   attemptId: string;
   expectedUserId: string;
+  eventId?: string | null;
+  onPacingUpdate?: (update: QuizResultPacingUpdate) => void;
 }
 
 async function fetchQuizResultFromEdge(
-  attemptId: string,
-  expectedUserId: string
-): Promise<QuizV2Result | null> {
-  const edgeSession = await resolveQuizEdgeSessionForAttempt(
+  {
     attemptId,
-    expectedUserId
+    expectedUserId,
+    onPacingUpdate,
+    onResponseHeaders,
+  }: FetchQuizResultInput,
+  edgeSession: QuizEdgeCheckInSession,
+  resultPath: string
+): Promise<QuizV2Result | null> {
+  const pinnedEdgeBaseUrl = getConfiguredQuizEdgeBaseUrl(
+    edgeSession.edgeBaseUrl
   );
-  if (
-    !edgeSession ||
-    edgeSession.expectedUserId !== expectedUserId ||
-    !isSafeQuizEdgeBaseUrl(edgeSession.edgeBaseUrl)
-  ) {
-    return null;
-  }
+  const edgeBaseUrl =
+    pinnedEdgeBaseUrl ??
+    getConfiguredQuizEdgeBaseUrl(edgeSession.edgeBaseUrl, {
+      allowUnconfiguredLegacy: edgeSession.requiresWorkerPin !== true,
+    });
+  if (!edgeBaseUrl || !edgeSession.ticket) return null;
+  // The Worker owns result expiry, including any longer retained archive deadline.
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
@@ -40,7 +57,12 @@ async function fetchQuizResultFromEdge(
     if (sessionUserId && sessionUserId !== expectedUserId) {
       return null;
     }
-    if (data.session?.access_token && sessionUserId === expectedUserId) {
+    // A legacy origin-issued destination only receives its own scoped ticket.
+    if (
+      pinnedEdgeBaseUrl &&
+      data.session?.access_token &&
+      sessionUserId === expectedUserId
+    ) {
       headers.Authorization = `Bearer ${data.session.access_token}`;
     }
   } catch {
@@ -54,10 +76,13 @@ async function fetchQuizResultFromEdge(
     controller.abort();
   }, QUIZ_EDGE_READ_TIMEOUT_MS);
   try {
-    const response = await fetch(
-      `${edgeSession.edgeBaseUrl}/api/quiz/attempts/${encodeURIComponent(attemptId)}/result`,
-      { method: 'GET', headers, signal: controller.signal }
-    );
+    const response = await expoFetch(`${edgeBaseUrl}${resultPath}`, {
+      method: 'GET',
+      redirect: 'error',
+      credentials: 'omit',
+      headers,
+      signal: controller.signal,
+    });
     if (!response.ok) {
       if (response.status !== 404) {
         console.warn('[quiz-edge] result read fallback', {
@@ -78,12 +103,16 @@ async function fetchQuizResultFromEdge(
     if (parsed.data.availability !== 'final') {
       return null;
     }
+    onResponseHeaders?.(response.headers);
+    onPacingUpdate?.({
+      ...parseQuizPacingHeaders(response.headers),
+      edgeEndsAt: edgeSession.endsAt ?? null,
+    });
     return parsed.data;
-  } catch (error) {
+  } catch {
     console.warn('[quiz-edge] result read failed', {
       attemptId,
       reason: timedOut ? 'timeout' : 'network_error',
-      error: error instanceof Error ? error.message : 'unknown',
     });
     return null;
   } finally {
@@ -91,18 +120,53 @@ async function fetchQuizResultFromEdge(
   }
 }
 
-export async function fetchQuizResult({
-  attemptId,
-  baseUrl,
-  expectedUserId,
-}: FetchQuizResultInput): Promise<QuizV2Result> {
-  const edgeResult = await fetchQuizResultFromEdge(attemptId, expectedUserId);
-  if (edgeResult) return edgeResult;
+export async function fetchQuizResult(
+  input: FetchQuizResultInput
+): Promise<QuizV2Result> {
+  const { attemptId, baseUrl, eventId, expectedUserId } = input;
+  const storedSession = await resolveQuizEdgeSessionForAttempt(
+    attemptId,
+    expectedUserId
+  );
+  const ownedSession =
+    storedSession?.expectedUserId === expectedUserId
+      ? storedSession
+      : undefined;
+  const scopedEventId = eventId || ownedSession?.eventId;
+  const eventQuery = scopedEventId
+    ? `?eventId=${encodeURIComponent(scopedEventId)}`
+    : '';
+  const resultPath = `/api/quiz/attempts/${encodeURIComponent(attemptId)}/result${eventQuery}`;
+  if (ownedSession && ownedSession.eventId === scopedEventId) {
+    const edgeResult = await fetchQuizResultFromEdge(
+      input,
+      ownedSession,
+      resultPath
+    );
+    if (edgeResult) return edgeResult;
+  }
 
+  const shouldReadHeaders = Boolean(
+    input.onResponseHeaders || input.onPacingUpdate
+  );
   return requestQuizV2(
-    `/api/quiz/attempts/${encodeURIComponent(attemptId)}/result`,
+    resultPath,
     { method: 'GET' },
     quizV2ResultResponseSchema,
-    { baseUrl, expectedUserId }
+    {
+      baseUrl,
+      expectedUserId,
+      ...(shouldReadHeaders
+        ? {
+            onResponseHeaders: (headers: Headers) => {
+              input.onResponseHeaders?.(headers);
+              input.onPacingUpdate?.({
+                ...parseQuizPacingHeaders(headers),
+                edgeEndsAt: ownedSession?.endsAt ?? null,
+              });
+            },
+          }
+        : {}),
+    }
   );
 }

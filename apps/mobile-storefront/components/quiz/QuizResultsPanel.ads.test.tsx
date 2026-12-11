@@ -9,6 +9,7 @@ jest.mock('./QuizPrizeClaimPanel', () => ({
   QuizPrizeClaimPanel: () => null,
 }));
 jest.mock('expo-router', () => ({
+  useNavigation: () => ({ isFocused: () => true, addListener: () => () => {} }),
   useRouter: () => ({ push: jest.fn() }),
 }));
 jest.mock('@/services/quiz-leaderboard', () => ({

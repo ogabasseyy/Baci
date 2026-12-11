@@ -32,6 +32,7 @@
 
 import { createAnonClient } from '@/lib/supabase/anon';
 import { createBackgroundRefresher } from './background-refresh';
+import { summarizeSlugLookupError } from './sanitize-slug-cache-error';
 import { SingleFlight } from './single-flight';
 import { invalidateSlugLiveness, isSlugLive } from './slug-liveness-cache';
 
@@ -226,7 +227,7 @@ async function fetchAliasMapping(
   } catch (err) {
     console.error('[Slug Alias Cache] Error resolving alias', {
       oldSlug,
-      error: err,
+      error: summarizeSlugLookupError(err),
     });
     if (strict) {
       throw err;
@@ -264,7 +265,7 @@ function handleAliasMappingError(
 ): typeof LOOKUP_FAILED {
   console.error('[Slug Alias Cache] Failed to resolve alias', {
     oldSlug,
-    error,
+    error: summarizeSlugLookupError(error),
   });
   if (strict) {
     throw new Error(

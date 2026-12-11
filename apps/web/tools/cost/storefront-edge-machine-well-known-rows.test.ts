@@ -23,7 +23,7 @@ describe('createStorefrontEdgeMachineWellKnownRows', () => {
     const rows = createStorefrontEdgeMachineWellKnownRows(machineFamily);
 
     // Assert
-    expect(rows).toHaveLength(20);
+    expect(rows).toHaveLength(22);
     expect(rows.at(-1)).toEqual(
       expect.objectContaining({
         id: 'machine:well-known-unlisted',

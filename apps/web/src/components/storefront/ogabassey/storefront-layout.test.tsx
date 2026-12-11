@@ -156,7 +156,7 @@ describe('OgabasseyStorefrontLayout', () => {
     );
 
     expect(mocks.prefetchDNS).toHaveBeenCalledWith(OGABASSEY_CDN_ORIGIN);
-    expect(mocks.preconnect).toHaveBeenCalledWith(OGABASSEY_CDN_ORIGIN);
+    expect(mocks.preconnect).not.toHaveBeenCalled();
     expect(mocks.preload).not.toHaveBeenCalled();
     expect(mocks.getOgabasseyBasePath).toHaveBeenCalledWith(
       'ogabassey',
@@ -182,19 +182,15 @@ describe('OgabasseyStorefrontLayout', () => {
     );
   });
 
-  it('warms a crossorigin CDN preconnect instead of a static image preload when hero preload is requested', () => {
+  it('leaves CDN preconnect to the response header even for legacy preload callers', () => {
     render(
       <OgabasseyStorefrontLayout merchant={merchant} preloadHeroLcpImages>
         <div>Storefront body</div>
       </OgabasseyStorefrontLayout>
     );
 
-    // The hero LCP image is now a dynamic launch-product image, so there is no
-    // single static URL to <link rel=preload>; warm the CDN connection instead.
     expect(mocks.preload).not.toHaveBeenCalled();
-    expect(mocks.preconnect).toHaveBeenCalledWith(OGABASSEY_CDN_ORIGIN, {
-      crossOrigin: 'anonymous',
-    });
+    expect(mocks.preconnect).not.toHaveBeenCalled();
   });
 
   it('passes domain routing mode through to the shared shell chrome', () => {

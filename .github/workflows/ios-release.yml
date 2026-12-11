@@ -7,13 +7,24 @@ on:
     paths:
       - 'apps/mobile-admin/**'
       - 'packages/shared/**'
+      - 'packages/tiktok-business/**'
       - 'package.json'
       - 'pnpm-workspace.yaml'
       - '.npmrc'
+      - '.nvmrc'
+      - 'tsconfig.json'
       # pnpm patches ship native code (e.g. expo-modules-jsi); a patch or
       # lockfile-only change must still trigger a release build.
       - 'patches/**'
       - 'pnpm-lock.yaml'
+      - '.github/workflows/ios-release.yml'
+      - '.github/workflows/admin-ota-gate.yml'
+      - '.github/scripts/admin-native-release-gate.mjs'
+      - '.github/scripts/admin-ota-manifest.mjs'
+      - '.github/scripts/admin-release-plan.mjs'
+      - '.github/scripts/publish-admin-ota.mjs'
+      - '.github/scripts/record-admin-native-fingerprint.mjs'
+      - '.github/scripts/patch-ios-activesupport.rb'
     tags:
       # Tag pushes bypass the paths filter above (GitHub Actions behaviour).
       - 'v*-admin-ios'
@@ -25,7 +36,15 @@ on:
         type: string
 
 concurrency:
-  group: ios-release-${{ github.ref }}
+  # A marked holiday hold must never replace an older pending native run.
+  group: >-
+    ios-release-${{
+      (github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]\n"'))))
+      && github.sha || github.ref
+    }}
   cancel-in-progress: true
 
 permissions:
@@ -44,8 +63,48 @@ env:
   APP_VERSION_MAJOR_MINOR: '2.0'
 
 jobs:
+  validate-santa-holiday-native-hold:
+    if: >-
+      ${{ github.event_name == 'push' && github.ref == 'refs/heads/main'
+        && ((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)) == 'feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]'
+          || startsWith((github.event.head_commit.message || (github.event.commits[0].id == github.sha && github.event.commits[0].message)),
+            fromJSON('"feat(storefront): ship Santa holiday banners [santa-holiday-native-hold]\n"'))) }}
+    uses: ./.github/workflows/santa-holiday-native-hold.yml
+    permissions:
+      contents: read
+      pull-requests: read
+
+  ota-gate:
+    # Resolve the hold before scheduling a job in the production OTA group.
+    needs: validate-santa-holiday-native-hold
+    if: ${{ always() && !cancelled() && needs.validate-santa-holiday-native-hold.result == 'skipped' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+    concurrency:
+      group: admin-production-ota-ios
+      cancel-in-progress: true
+    permissions:
+      actions: read
+      contents: read
+    uses: ./.github/workflows/admin-ota-gate.yml
+    with:
+      platform: ios
+    secrets:
+      ADMIN_EAS_UPDATE_TOKEN: ${{ secrets.ADMIN_EAS_UPDATE_TOKEN }}
+      NEXT_PUBLIC_SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: ${{ secrets.NEXT_PUBLIC_SUPABASE_ANON_KEY }}
+      EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_IOS_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID: ${{ secrets.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID }}
+      EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY }}
+      EXPO_PUBLIC_POSTHOG_API_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_API_KEY }}
+      EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}
+      EXPO_PUBLIC_REVENUECAT_API_KEY_IOS: ${{ secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_IOS }}
+      ADMIN_TIKTOK_APP_ID: ${{ secrets.ADMIN_TIKTOK_APP_ID }}
+      ADMIN_TIKTOK_APP_SECRET: ${{ secrets.ADMIN_TIKTOK_APP_SECRET }}
+      IOS_ADMIN_GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.IOS_ADMIN_GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+
   build-and-submit:
     name: Build IPA & Submit to App Store Connect
+    needs: [validate-santa-holiday-native-hold, ota-gate]
+    if: ${{ always() && !cancelled() && needs.validate-santa-holiday-native-hold.result == 'skipped' && (github.event_name != 'push' || github.ref != 'refs/heads/main' || needs.ota-gate.result != 'success' || needs.ota-gate.outputs.skip_native != 'true') }}
     # GitHub's Xcode 27 image is still a preview. To fall back, set the repository
     # variables IOS_XCODE_RUNNER (e.g. macos-26) and IOS_XCODE_VERSION (e.g. 26.2).
     runs-on: ${{ vars.IOS_XCODE_RUNNER || 'xcode-27' }}
@@ -96,11 +155,9 @@ jobs:
         working-directory: ${{ env.WORKING_DIR }}
         run: bundle exec ruby ../../.github/scripts/patch-ios-activesupport.test.rb --verify-installed
 
-      - name: Disable Node type stripping
-        run: echo "NODE_OPTIONS=--no-strip-types" >> "$GITHUB_ENV"
-
       - name: Install JS dependencies
         env:
+          NODE_OPTIONS: '--no-strip-types'
           PUPPETEER_SKIP_DOWNLOAD: 'true'
           PUPPETEER_CHROME_SKIP_DOWNLOAD: 'true'
           PUPPETEER_CHROME_HEADLESS_SHELL_SKIP_DOWNLOAD: 'true'
@@ -108,6 +165,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Verify Expo Router release tree
+        env:
+          NODE_OPTIONS: '--no-strip-types'
         run: >-
           pnpm --filter baci-mobile-admin exec vitest run
           scripts/expo-router-app-tree.test.ts
@@ -229,6 +288,7 @@ jobs:
       - name: Generate iOS project via Expo prebuild
         working-directory: ${{ env.WORKING_DIR }}
         env:
+          NODE_OPTIONS: '--no-strip-types'
           CI: '1'
           IOS_BUILD_NUMBER: ${{ env.IOS_BUILD_NUMBER }}
           IOS_APP_VERSION: ${{ env.IOS_APP_VERSION }}
@@ -244,7 +304,14 @@ jobs:
           EXPO_PUBLIC_REVENUECAT_API_KEY_IOS: ${{ secrets.EXPO_PUBLIC_REVENUECAT_API_KEY_IOS }}
           ADMIN_TIKTOK_APP_ID: ${{ secrets.ADMIN_TIKTOK_APP_ID }}
           ADMIN_TIKTOK_APP_SECRET: ${{ secrets.ADMIN_TIKTOK_APP_SECRET }}
-        run: pnpm exec expo prebuild --platform ios --clean
+        run: |
+          receipt="${RUNNER_TEMP}/admin-ios-fingerprint-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}.json"
+          if node ../../.github/scripts/record-admin-native-fingerprint.mjs ios "$receipt" >/dev/null 2>&1; then
+            echo "ADMIN_NATIVE_FINGERPRINT_PATH=$receipt" >> "$GITHUB_ENV"
+          else
+            echo "::warning::Admin Expo fingerprint could not be recorded for this build"
+          fi
+          pnpm exec expo prebuild --platform ios --clean
 
       - name: Fix prebuild signing style for archive
         # Expo prebuild sets CODE_SIGN_IDENTITY="Apple Distribution"; Fastlane
@@ -270,6 +337,7 @@ jobs:
         id: fastlane_release
         working-directory: ${{ env.WORKING_DIR }}
         env:
+          NODE_OPTIONS: '--no-strip-types'
           CI: '1'
           FASTLANE_DISABLE_COLORS: '1'
           FASTLANE_HIDE_CHANGELOG: '1'
@@ -294,6 +362,15 @@ jobs:
           MATCH_GIT_URL: ${{ secrets.MATCH_GIT_URL }}
           MATCH_PASSWORD: ${{ secrets.MATCH_PASSWORD }}
         run: bundle exec fastlane ios release
+
+      - name: Upload the Admin native fingerprint
+        if: env.ADMIN_NATIVE_FINGERPRINT_PATH != ''
+        continue-on-error: true
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: admin-ios-native-fingerprint
+          path: ${{ env.ADMIN_NATIVE_FINGERPRINT_PATH }}
+          overwrite: true
 
       - name: Upload IPA artifact
         if: success() || failure()
@@ -344,7 +421,28 @@ jobs:
               allow_submit=true
               reason="current main HEAD"
             else
-              RELEVANT_SUCCESSOR_FILES="$(git diff --name-only "${GITHUB_SHA}" "${FETCHED_MAIN_SHA}" -- pnpm-lock.yaml apps/mobile-admin packages/shared)"
+              # Keep these Git pathspecs aligned with the main push paths above.
+              ios_release_inputs=(
+                apps/mobile-admin
+                packages/shared
+                packages/tiktok-business
+                package.json
+                pnpm-workspace.yaml
+                .npmrc
+                .nvmrc
+                tsconfig.json
+                patches
+                pnpm-lock.yaml
+                .github/workflows/ios-release.yml
+                .github/workflows/admin-ota-gate.yml
+                .github/scripts/admin-native-release-gate.mjs
+                .github/scripts/admin-ota-manifest.mjs
+                .github/scripts/admin-release-plan.mjs
+                .github/scripts/publish-admin-ota.mjs
+                .github/scripts/record-admin-native-fingerprint.mjs
+                .github/scripts/patch-ios-activesupport.rb
+              )
+              RELEVANT_SUCCESSOR_FILES="$(git diff --name-only "${GITHUB_SHA}" "${FETCHED_MAIN_SHA}" -- "${ios_release_inputs[@]}")"
               if [ -n "$RELEVANT_SUCCESSOR_FILES" ]; then
                 echo "Relevant successor release files:"
                 printf '%s\n' "$RELEVANT_SUCCESSOR_FILES"

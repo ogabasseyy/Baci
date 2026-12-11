@@ -144,12 +144,15 @@ const enabledMerchant = {
 
 const BASE_URL = 'https://teststore.usebaci.com';
 
-async function renderBelowFold(merchant: typeof enabledMerchant) {
+async function renderBelowFold(
+  merchant: typeof enabledMerchant,
+  categorySlug = 'phones'
+) {
   return render(
     await ProductPageBelowFold({
       baseUrl: BASE_URL,
       categoryName: 'Phones',
-      categorySlug: 'phones',
+      categorySlug,
       currency: 'NGN',
       merchant: merchant as never,
       product,
@@ -265,7 +268,54 @@ describe('ProductPageBelowFold — repair device link integration', () => {
     );
   });
 
-  it('passes empty hubEligibilityInventory when scopedInventory is a collection', async () => {
+  it('invokes loadPdpBrandHubEligibilityInventorySafely in parallel inside Promise.all before scopedInventory resolves', async () => {
+    let resolveScoped: (value: {
+      isCollection: boolean;
+      products: unknown[];
+    }) => void = () => {};
+    mockLoadCategoryScopedSemanticInventorySafely.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveScoped = resolve;
+        })
+    );
+    mockLoadPdpBrandHubEligibilityInventorySafely.mockResolvedValueOnce([]);
+
+    const pending = renderBelowFold(enabledMerchant);
+    // Allow microtasks up to the Promise.all invocation to flush.
+    await Promise.resolve();
+    await Promise.resolve();
+
+    expect(mockLoadPdpBrandHubEligibilityInventorySafely).toHaveBeenCalledWith({
+      categorySlug: 'phones',
+      merchantId: 'merchant-1',
+      productBrand: 'Apple',
+      timeoutMs: 1_000,
+    });
+
+    resolveScoped({ isCollection: false, products: [] });
+    await pending;
+  });
+
+  it('skips loadPdpBrandHubEligibilityInventorySafely for special collection slugs', async () => {
+    mockLoadCategoryScopedSemanticInventorySafely.mockResolvedValueOnce({
+      isCollection: true,
+      products: [],
+    });
+    await renderBelowFold(enabledMerchant, 'new-arrivals');
+
+    expect(
+      mockLoadPdpBrandHubEligibilityInventorySafely
+    ).not.toHaveBeenCalled();
+    expect(mockBuildProductSemanticModel).toHaveBeenCalledWith(
+      expect.objectContaining({
+        inventory: [],
+        hubEligibilityInventory: [],
+      })
+    );
+  });
+
+  it('discards hubEligibilityInventory when scopedInventory resolves as a collection', async () => {
     mockLoadCategoryScopedSemanticInventorySafely.mockResolvedValueOnce({
       isCollection: true,
       products: [
@@ -278,12 +328,19 @@ describe('ProductPageBelowFold — repair device link integration', () => {
         },
       ],
     });
+    mockLoadPdpBrandHubEligibilityInventorySafely.mockResolvedValueOnce([
+      {
+        slug: 'apple-iphone-13',
+        name: 'iPhone 13',
+        brand: 'Apple',
+        price: 450000,
+        availability: 'InStock' as const,
+        stock: 5,
+        category_slug: 'phones',
+      },
+    ]);
     await renderBelowFold(enabledMerchant);
 
-    // Collection scopes discard hub eligibility, so the scan must not run.
-    expect(
-      mockLoadPdpBrandHubEligibilityInventorySafely
-    ).not.toHaveBeenCalled();
     expect(mockBuildProductSemanticModel).toHaveBeenCalledWith(
       expect.objectContaining({
         inventory: [],

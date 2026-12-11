@@ -1,7 +1,11 @@
+import { analyzeFastCatalogBudget } from './fast-catalog-budget';
+
 export const actionRequest =
   /\b(?:order|orders|payment|payments|paid|pay|transfer|cancel|refund|receipt|delivery|deliver|shipping|track|tracking|cart|checkout|support|buy\s+(?:it|that|this))\b/i;
 export const nonCatalogRequest =
   /\b(?:negotiat\w*|discount\w*|haggl\w*|(?:last|final)\s+price|(?:reduce|lower)\s+(?:the\s+|your\s+)?(?:price|cost)|bargain|deal|warrant(?:y|ies)|instal{1,2}ments?|returns?|refund\w*|polic(?:y|ies)|contact|address|location|(?:sell|trade|swap)\s+(?:my|this|that)|carry\b[^?]{0,80}\b(?:airport|airplane|plane|flight))\b/i;
+export const optionNegation =
+  /\b(?:not|no|without|avoid|exclude|except|never|don['’]?t)\b/i;
 
 // These conditions require evidence beyond the catalog's recommendation tags.
 export const uncheckedOption =
@@ -11,12 +15,22 @@ export const PHONE_SIGNAL =
   /^\s*pixels\s*[?!.]*\s*$|\b(?:smartphones?|phones?|iphones?|google\s+pixels?|pixel(?!\s+(?:density|resolution|count|size|dimensions?|pitch|ratio|per\s+inch|ppi|art|shader)\b)(?:\s*(?:\d+[a-z]?|pro|fold|tablet|phones?|smartphones?|devices?|models?))?|(?:show|find|recommend|suggest|buy|shop|sell|carry|have|stock|cheap\w*|affordable)\s+(?:\w+\s+){0,2}pixels(?!\s+(?:density|resolution|count|size|dimensions?|pitch|ratio|per\s+inch|ppi|art|shader)\b)|pixels\s+(?:under|below|within|less\s+than|up\s+to|at\s+most|for|at|around|from|in\s+stock|available)|galaxy\s+(?:[samf]\s*\d+|z\s*(?:fold|flip)\s*\d+))\b/i;
 export const LAPTOP_SIGNAL = /\b(?:laptops?|macbooks?|notebooks?)\b/i;
 export const TABLET_SIGNAL = /\b(?:tablets?|ipads?)\b/i;
-export const ACCESSORY_SIGNAL =
+const ACCESSORY_SIGNAL =
   /\b(?:airpods|earbuds?|headphones?|headsets?|earphones?|chargers?|cables?|adapters?|power[\s-]*banks?|cases?|screen[\s-]*protectors?|speakers?)\b/i;
+const COVER_SIGNAL =
+  /\b(?:covers?(?=\s*(?:$|[?!.,])|\s+(?:for|available|in stock|under|below|within)\b)|(?:phone|device|protective|back|a|the)\s+covers?)\b/i;
+
+export function hasAccessorySignal(text: string): boolean {
+  return (
+    ACCESSORY_SIGNAL.test(text) ||
+    (COVER_SIGNAL.test(text) &&
+      COVER_SIGNAL.test(analyzeFastCatalogBudget(text).searchText))
+  );
+}
 
 export function normalizeAccessoryNouns(value: string): string {
   return value.replace(
-    /\b(?:chargers|cables|adapters|cases|headphones|headsets|earphones|earbuds|speakers|banks|protectors)\b/gi,
+    /\b(?:chargers|cables|adapters|cases|covers|headphones|headsets|earphones|earbuds|speakers|banks|protectors)\b/gi,
     (word) => word.slice(0, -1)
   );
 }
@@ -34,12 +48,12 @@ export function resolveCatalogCategory<T extends { slug: string }>(
   text: string,
   categories: T[]
 ): T | undefined {
-  if (ACCESSORY_SIGNAL.test(text)) {
+  if (hasAccessorySignal(text)) {
     if (/\bearbuds?\b/i.test(text))
       return categories.find(
         (candidate) => candidate.slug.toLowerCase() === 'earbuds'
       );
-    return /\b(?:chargers?|cables?|adapters?|cases?|screen[\s-]*protectors?|power[\s-]*banks?)\b/i.test(
+    return /\b(?:chargers?|cables?|adapters?|cases?|covers?|screen[\s-]*protectors?|power[\s-]*banks?)\b/i.test(
       text
     )
       ? categories.find(
@@ -72,8 +86,10 @@ export function isAvailabilityFollowUp(text: string): boolean {
 }
 
 export function hasCatalogProductCue(text: string): boolean {
-  return [PHONE_SIGNAL, LAPTOP_SIGNAL, TABLET_SIGNAL, ACCESSORY_SIGNAL].some(
-    (signal) => signal.test(text)
+  return (
+    [PHONE_SIGNAL, LAPTOP_SIGNAL, TABLET_SIGNAL].some((signal) =>
+      signal.test(text)
+    ) || hasAccessorySignal(text)
   );
 }
 
@@ -171,7 +187,7 @@ export function hasAmbiguousProductBundle(text: string): boolean {
       'with '
     )
     .replace(
-      /\b(phones?|smartphones?|iphones?|laptops?|notebooks?|macbooks?|tablets?|ipads?|airpods|earbuds?|headphones?|headsets?|earphones?|chargers?|cables?|adapters?|power[\s-]*banks?|cases?|screen[\s-]*protectors?|speakers?)\s*\+/gi,
+      /\b(phones?|smartphones?|iphones?|laptops?|notebooks?|macbooks?|tablets?|ipads?|airpods|earbuds?|headphones?|headsets?|earphones?|chargers?|cables?|adapters?|power[\s-]*banks?|cases?|covers?|screen[\s-]*protectors?|speakers?)\s*\+/gi,
       '$1 + '
     );
   for (const part of separated.split(/\b(?:and|with|plus)\b|\s\+\s|[&,]/i)) {
@@ -182,7 +198,7 @@ export function hasAmbiguousProductBundle(text: string): boolean {
       /\b(?:buds(?:plus)?|earbuds?|airpods|headphones?|headsets?|earphones?)\b/i.test(
         part
       );
-    const accessory = ACCESSORY_SIGNAL.test(part);
+    const accessory = hasAccessorySignal(part);
     if ((device && seenAccessory) || (accessory && seenDevice)) return true;
     seenDevice ||= device;
     seenAccessory ||= accessory;
@@ -211,13 +227,8 @@ export function resolveWifiOnly(text: string): {
     /(?:\b(?:not|no|without|avoid|exclude|except|never|don['’]?t)\s+(?:an?\s+)?)?\bwi[\s-]*fi[\s-]*only\b/gi;
   const last = [...text.matchAll(directive)].at(-1)?.[0] ?? '';
   return {
-    wifiOnly:
-      Boolean(last) &&
-      !/^(?:not|no|without|avoid|exclude|except|never|don['’]?t)\b/i.test(last),
-    otherNegation:
-      /\b(?:not|no|without|avoid|exclude|except|never|don['’]?t)\b/i.test(
-        text.replace(directive, ' ')
-      ),
+    wifiOnly: Boolean(last) && !optionNegation.test(last),
+    otherNegation: optionNegation.test(text.replace(directive, ' ')),
   };
 }
 

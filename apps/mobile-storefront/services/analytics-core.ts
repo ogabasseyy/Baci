@@ -7,6 +7,11 @@ import {
   sanitizeAnalyticsProperties,
 } from './analytics-privacy';
 import { buildAnalyticsTracingHostnames } from './analytics-tracing-hostnames';
+import {
+  clearPendingAnalyticsEvents,
+  drainPendingAnalyticsEvents,
+  enqueuePendingAnalyticsEvent,
+} from './pending-analytics-events';
 
 const log = createLogger('Analytics');
 
@@ -21,12 +26,6 @@ const MERCHANT_DOMAIN = Constants.expoConfig?.extra?.merchantDomain;
 
 let posthogClient: PostHog | null = null;
 let analyticsUnavailable = false;
-const MAX_PENDING_EVENTS = 50;
-const pendingEvents: Array<{
-  name: string;
-  properties?: Record<string, unknown>;
-  timestamp: string;
-}> = [];
 
 function getAnalyticsSuperProperties(): AnalyticsProperties {
   return (
@@ -40,28 +39,36 @@ function getAnalyticsSuperProperties(): AnalyticsProperties {
   );
 }
 
+function runPostHogSafely(action: string, operation: () => unknown): boolean {
+  try {
+    const result = operation();
+    if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
+      void Promise.resolve(result).catch((error) => {
+        log.warn(`PostHog ${action} failed:`, error);
+      });
+    }
+    return true;
+  } catch (error) {
+    log.warn(`PostHog ${action} failed:`, error);
+    return false;
+  }
+}
+
 function registerAnalyticsSuperProperties(): void {
   if (!posthogClient) return;
-  void posthogClient.register(getAnalyticsSuperProperties());
+  const client = posthogClient;
+  runPostHogSafely('register', () =>
+    client.register(getAnalyticsSuperProperties())
+  );
 }
 
 function hasFilteredValue(value: unknown): boolean {
-  if (value === '[Filtered]') {
-    return true;
-  }
-
-  if (typeof value === 'string') {
-    return value.includes('[Filtered]');
-  }
-
-  if (Array.isArray(value)) {
-    return value.some(hasFilteredValue);
-  }
-
+  if (value === '[Filtered]') return true;
+  if (typeof value === 'string') return value.includes('[Filtered]');
+  if (Array.isArray(value)) return value.some(hasFilteredValue);
   if (value && typeof value === 'object') {
     return Object.values(value).some(hasFilteredValue);
   }
-
   return false;
 }
 
@@ -71,10 +78,7 @@ function sanitizeAnalyticsPersonProperties(
   const sanitized = sanitizeAnalyticsProperties(properties) ?? {};
   return Object.entries(sanitized).reduce<AnalyticsProperties>(
     (filteredProperties, [key, value]) => {
-      if (!hasFilteredValue(value)) {
-        filteredProperties[key] = value;
-      }
-
+      if (!hasFilteredValue(value)) filteredProperties[key] = value;
       return filteredProperties;
     },
     {}
@@ -112,44 +116,41 @@ export function initAnalytics(): void {
       },
       flushAt: 20,
       flushInterval: 30000,
-      // Crash/error tracking. Unhandled JS errors and promise rejections are
-      // attributed automatically to the user set via identifyUser(), so each
-      // crash is tied to the merchant who hit it. Capture also requires the
-      // "Enable exception autocapture" toggle in the PostHog project settings.
-      // Native iOS/Android crash capture needs @posthog/react-native-plugin,
-      // the Expo config plugin, and the PostHog project setting enabled.
+      // Unhandled JS/native crash capture; console capture stays off to avoid noise.
       errorTracking: {
         autocapture: {
           uncaughtExceptions: true,
           unhandledRejections: true,
           nativeCrashes: true,
-          // Console capture stays off: it would turn third-party/React
-          // console.error output into noise (this app's logger is dev-only,
-          // so handled errors are not logged in production). To also capture
-          // logged errors as exceptions, set `console: ['error']`.
           console: false,
         },
       },
     });
 
     registerAnalyticsSuperProperties();
-    while (pendingEvents.length > 0) {
-      const event = pendingEvents.shift();
-      if (event) {
-        posthogClient.capture(
+    let shouldFlush = false;
+    for (const event of drainPendingAnalyticsEvents()) {
+      const client = posthogClient;
+      const captured = runPostHogSafely('capture', () =>
+        client.capture(
           event.name,
-          {
-            ...sanitizeAnalyticsProperties(event.properties),
-          },
+          { ...sanitizeAnalyticsProperties(event.properties) },
           { timestamp: new Date(event.timestamp) }
-        );
+        )
+      );
+      if (captured && event.flush) {
+        shouldFlush = true;
       }
+    }
+    if (shouldFlush && posthogClient) {
+      const client = posthogClient;
+      runPostHogSafely('flush', () => client.flush());
     }
 
     log.info('PostHog initialized');
   } catch (error) {
     analyticsUnavailable = true;
-    pendingEvents.length = 0;
+    clearPendingAnalyticsEvents();
     log.error('Failed to initialize PostHog:', error);
   }
 }
@@ -172,17 +173,19 @@ export function identifyUser(
 ): void {
   if (!posthogClient) return;
 
-  posthogClient.identify(userId, {
-    ...sanitizeAnalyticsPersonProperties(properties),
-    $set_once: {
-      first_seen: new Date().toISOString(),
-    },
-  });
+  const client = posthogClient;
+  runPostHogSafely('identify', () =>
+    client.identify(userId, {
+      ...sanitizeAnalyticsPersonProperties(properties),
+      $set_once: { first_seen: new Date().toISOString() },
+    })
+  );
 }
 
 export function resetUser(): void {
   if (!posthogClient) return;
-  posthogClient.reset();
+  const client = posthogClient;
+  runPostHogSafely('reset', () => client.reset());
   registerAnalyticsSuperProperties();
 }
 
@@ -194,48 +197,48 @@ export function setUserProperties(
   if (Object.keys(sanitizedProperties).length === 0) {
     return;
   }
-
-  posthogClient.capture('$set', {
-    $set: sanitizedProperties,
-  });
+  const client = posthogClient;
+  runPostHogSafely('setUserProperties', () =>
+    client.capture('$set', { $set: sanitizedProperties })
+  );
 }
 
 export function trackEvent(
   eventName: string,
-  properties?: Record<string, unknown>
-): void {
+  properties?: Record<string, unknown>,
+  options?: { flush?: boolean }
+): boolean {
   if (!posthogClient) {
-    if (analyticsUnavailable) return;
-    if (pendingEvents.length >= MAX_PENDING_EVENTS) pendingEvents.shift();
-    pendingEvents.push({
+    if (analyticsUnavailable) return false;
+    return enqueuePendingAnalyticsEvent({
       name: eventName,
       properties,
       timestamp: new Date().toISOString(),
+      ...(options?.flush ? { flush: true } : {}),
     });
-    return;
   }
-
-  posthogClient.capture(eventName, {
-    ...sanitizeAnalyticsProperties(properties),
-    timestamp: new Date().toISOString(),
-  });
+  const client = posthogClient;
+  const captured = runPostHogSafely('capture', () =>
+    client.capture(eventName, {
+      ...sanitizeAnalyticsProperties(properties),
+      timestamp: new Date().toISOString(),
+    })
+  );
+  if (captured && options?.flush) {
+    runPostHogSafely('flush', () => client.flush());
+  }
+  return captured;
 }
 
-/**
- * Manually report a handled error to PostHog error tracking. Unhandled errors
- * are captured automatically; use this in catch blocks for errors you recover
- * from but still want visibility into. Attributed to the user set via
- * {@link identifyUser}; pass `properties` to stamp per-event context.
- */
+/** Manually report a handled error to PostHog error tracking. */
 export function captureException(
   error: unknown,
   properties?: Record<string, string | number | boolean | null>
 ): void {
   if (!posthogClient) return;
-
-  posthogClient.captureException(
-    error,
-    sanitizeAnalyticsProperties(properties)
+  const client = posthogClient;
+  runPostHogSafely('captureException', () =>
+    client.captureException(error, sanitizeAnalyticsProperties(properties))
   );
 }
 
@@ -244,16 +247,17 @@ export function trackScreen(
   properties?: Record<string, unknown>
 ): void {
   if (!posthogClient) return;
-
-  posthogClient.screen(screenName, {
-    ...sanitizeAnalyticsProperties(properties),
-    timestamp: new Date().toISOString(),
-  });
+  const client = posthogClient;
+  runPostHogSafely('screen', () =>
+    client.screen(screenName, {
+      ...sanitizeAnalyticsProperties(properties),
+      timestamp: new Date().toISOString(),
+    })
+  );
 }
 
 export async function isFeatureEnabled(flagKey: string): Promise<boolean> {
   if (!posthogClient) return false;
-
   try {
     const value = await posthogClient.isFeatureEnabled(flagKey);
     return value === true;
@@ -266,7 +270,6 @@ export async function getFeatureFlagValue(
   flagKey: string
 ): Promise<string | boolean | undefined> {
   if (!posthogClient) return undefined;
-
   try {
     return await posthogClient.getFeatureFlag(flagKey);
   } catch {
@@ -276,7 +279,6 @@ export async function getFeatureFlagValue(
 
 export async function reloadFeatureFlags(): Promise<void> {
   if (!posthogClient) return;
-
   try {
     await posthogClient.reloadFeatureFlags();
   } catch (error) {
@@ -286,7 +288,6 @@ export async function reloadFeatureFlags(): Promise<void> {
 
 export async function shutdownAnalytics(): Promise<void> {
   if (!posthogClient) return;
-
   try {
     await posthogClient.flush();
     await posthogClient.shutdown();

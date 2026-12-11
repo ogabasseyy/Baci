@@ -8,8 +8,14 @@ import {
 } from '@testing-library/react-native';
 import { Modal } from 'react-native';
 import { maybeShowQuizStartInterstitial } from '@/lib/quiz-start-interstitial';
+import { quizPlayerPrewarm } from '@/services/quiz-player-prewarm';
 import type { QuizEvent } from '@/services/quiz-types';
+import { useAuthStore } from '@/stores/auth-store';
 import { QuizWaitingRoom } from './QuizWaitingRoom';
+
+jest.mock('@/services/quiz-player-prewarm', () => ({
+  quizPlayerPrewarm: { prewarmQuizPlayerPass: jest.fn() },
+}));
 
 jest.mock('@/lib/quiz-start-interstitial', () => ({
   maybeShowQuizStartInterstitial: jest.fn(async () => 'skipped'),
@@ -239,4 +245,73 @@ describe('QuizWaitingRoom', () => {
     expect(screen.queryByTestId('quiz-ad-break-notice')).toBeNull();
     expect(countTestIdOccurrences('ad-slot-FOOTER_ANCHOR')).toBe(1);
   });
+
+  it('renders study card notes, sponsor tagline, and total-timer copy when configured', () => {
+    const sponsored = {
+      ...scheduled,
+      sponsorName: 'Xiaomi · REDMI Nigeria',
+      sponsorTagline: 'Find Your Fit',
+      studyNotes: ['120W HyperCharge', '200MP Pro camera'],
+      timerMode: 'total_time_only' as const,
+    };
+    render(
+      <QuizWaitingRoom
+        event={sponsored}
+        onExit={jest.fn()}
+        onStart={jest.fn()}
+        refresh={jest.fn(async () => [sponsored])}
+      />
+    );
+
+    expect(screen.getByText('Find Your Fit')).toBeTruthy();
+    expect(screen.getByText('Study before the round')).toBeTruthy();
+    expect(screen.getByText('120W HyperCharge')).toBeTruthy();
+    expect(screen.getByText('200MP Pro camera')).toBeTruthy();
+    expect(
+      screen.getByText('Total round countdown (no per-question cutoff)')
+    ).toBeTruthy();
+  });
+});
+
+it('only prewarms a waiting-room event with the edge admission opt-in', () => {
+  const flag = process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
+  const previousUser = useAuthStore.getState().user;
+  process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = 'true';
+  useAuthStore.setState({
+    user: { id: 'reader' } as NonNullable<typeof previousUser>,
+  });
+  jest.mocked(quizPlayerPrewarm.prewarmQuizPlayerPass).mockClear();
+  try {
+    const live = {
+      ...scheduled,
+      mode: 'live',
+      backendMode: 'edge_rooms',
+      rulesVersion: 'live-v1',
+    } as const;
+    const actions = {
+      onExit: jest.fn(),
+      onStart: jest.fn(),
+      refresh: jest.fn(async () => [live]),
+    };
+    const view = render(<QuizWaitingRoom event={live} {...actions} />);
+    expect(quizPlayerPrewarm.prewarmQuizPlayerPass).not.toHaveBeenCalled();
+    view.rerender(
+      <QuizWaitingRoom
+        event={{ ...live, edgeAdmissionEnabled: true }}
+        {...actions}
+      />
+    );
+    expect(quizPlayerPrewarm.prewarmQuizPlayerPass).toHaveBeenCalledTimes(1);
+    expect(quizPlayerPrewarm.prewarmQuizPlayerPass).toHaveBeenCalledWith(
+      live.id,
+      'reader',
+      'live-v1'
+    );
+    view.unmount();
+  } finally {
+    useAuthStore.setState({ user: previousUser });
+    if (flag === undefined)
+      delete process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED;
+    else process.env.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED = flag;
+  }
 });

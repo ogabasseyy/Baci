@@ -48,10 +48,15 @@ const projection = {
   serverNow: '2026-08-05T10:00:01.000Z',
 };
 
-function request(extraQuery = '') {
+function request(extraQuery = '', includeAdmission = false) {
   return new NextRequest(
     `https://shop.test/api/quiz/events?merchantId=${MERCHANT_ID}${extraQuery}`,
-    { headers: { 'X-Baci-Quiz-Contract': '2' } }
+    {
+      headers: {
+        'X-Baci-Quiz-Contract': '2',
+        ...(includeAdmission ? { 'X-Baci-Quiz-Pass-Version': 'bqp1' } : {}),
+      },
+    }
   );
 }
 
@@ -163,5 +168,24 @@ describe('v2 quiz events route', () => {
     const response = await getQuizEventsV2(request('&current=1'));
 
     expect(response.status).toBe(403);
+  });
+});
+
+it('only sends the admission lane to clients that opt in', async () => {
+  authenticated({
+    data: {
+      ...projection,
+      events: [{ ...projection.events[0], edgeAdmissionEnabled: true }],
+    },
+    error: null,
+  });
+  const legacy = await getQuizEventsV2(request());
+  expect((await legacy.json()).events[0]).not.toHaveProperty(
+    'edgeAdmissionEnabled'
+  );
+
+  const current = await getQuizEventsV2(request('', true));
+  expect((await current.json()).events[0]).toMatchObject({
+    edgeAdmissionEnabled: true,
   });
 });

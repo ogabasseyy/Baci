@@ -174,16 +174,20 @@ describe('OrderAuditTrailCard', () => {
     }
   });
 
-  it('shows the merchant-verified refund method', () => {
+  it.each([
+    [undefined, 'Refund completed', 'Verified refund'],
+    [true, 'Refund recorded', 'Item change refund'],
+  ] as const)('shows the refund method for %s merchant recording', (merchantRecorded, title, detail) => {
     render(
       <OrderAuditTrailCard
         colors={colors}
         events={[]}
         amendmentRefunds={[
           {
-            id: 'verified-refund',
+            id: 'refund-1',
             amount: 5000,
             method: 'Bank transfer',
+            merchantRecorded,
             recordedAt: '2026-12-03T12:05:00Z',
           },
         ]}
@@ -193,11 +197,12 @@ describe('OrderAuditTrailCard', () => {
         isLoading={false}
       />
     );
-    expect(screen.getByText('Verified refund')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Refund completed' }));
-    expect(screen.getByText('Refund method')).toBeInTheDocument();
-    expect(screen.getByText('Bank transfer')).toBeInTheDocument();
+    expect(screen.getByText(detail)).toBeInTheDocument();
+    expect(screen.getByText('−₦5,000')).toBeVisible();
+    fireEvent.click(screen.getByRole('button', { name: title }));
+    expect(screen.getByText('Bank transfer')).toBeVisible();
     expect(screen.queryByText('Refund provider')).not.toBeInTheDocument();
+    expect(screen.queryByText('Refund reference')).not.toBeInTheDocument();
   });
 
   it('orders adjustment and audit rows by actual time across UTC offsets', () => {
@@ -265,35 +270,21 @@ describe('OrderAuditTrailCard', () => {
     expect(screen.queryByText('Order details')).not.toBeInTheDocument();
   });
 
-  it('renders a loading state while audit events load', () => {
+  it.each([
+    ['Loading audit trail...', false, true],
+    ['Audit trail could not be loaded.', true, false],
+  ] as const)('renders %s', (message, isError, isLoading) => {
     render(
       <OrderAuditTrailCard
         colors={colors}
         events={[]}
-        formatDate={() => 'Jun 26, 2026'}
+        formatDate={String}
         formatPrice={price}
-        isError={false}
-        isLoading={true}
+        isError={isError}
+        isLoading={isLoading}
       />
     );
 
-    expect(screen.getByText('Loading audit trail...')).toBeInTheDocument();
-  });
-
-  it('renders an error state when audit events cannot be loaded', () => {
-    render(
-      <OrderAuditTrailCard
-        colors={colors}
-        events={[]}
-        formatDate={() => 'Jun 26, 2026'}
-        formatPrice={price}
-        isError={true}
-        isLoading={false}
-      />
-    );
-
-    expect(
-      screen.getByText('Audit trail could not be loaded.')
-    ).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
   });
 });

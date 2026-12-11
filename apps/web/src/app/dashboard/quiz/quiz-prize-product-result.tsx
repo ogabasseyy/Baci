@@ -62,7 +62,6 @@ export function QuizPrizeProductResult({
             fallbackSrc={PRODUCT_IMAGE_PLACEHOLDER_URL}
             sizes="52px"
             src={product.imageUrl}
-            unoptimized
           />
         ) : (
           <ImageIcon

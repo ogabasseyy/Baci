@@ -1,6 +1,7 @@
 'use client';
 
 import {
+  Bell,
   FileText,
   Heart,
   LogOut,
@@ -55,6 +56,12 @@ const accountLinks = [
     icon: Heart,
     title: 'Wishlist',
     description: 'Products you saved for later',
+  },
+  {
+    href: '/account/notifications',
+    icon: Bell,
+    title: 'Notifications',
+    description: 'See updates about your device savings',
   },
   {
     href: '/account/settings',
@@ -164,9 +171,9 @@ export function AccountPageClient({
       </header>
 
       {/* Main content */}
-      <main className="container mx-auto px-4 py-8 max-w-4xl">
+      <main className="account-overview container mx-auto px-4 py-8 max-w-4xl">
         {/* Welcome section */}
-        <div className="mb-8">
+        <div className="account-welcome mb-8">
           <div className="flex items-center gap-4 mb-4">
             <div className="size-16 rounded-full bg-primary/10 flex items-center justify-center">
               <User className="size-8 text-primary" />
@@ -219,7 +226,7 @@ export function AccountPageClient({
         </div>
 
         {/* Quick links */}
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="account-shortcuts grid gap-4 md:grid-cols-2">
           {accountLinks.map((link) => {
             const Icon = link.icon;
             return (
@@ -245,7 +252,7 @@ export function AccountPageClient({
           <Card className="mt-8 bg-primary/5 border-primary/20">
             <CardContent className="p-6 text-center">
               <Package className="size-12 mx-auto mb-4 text-primary/60" />
-              <h3 className="font-semibold mb-2">No orders yet</h3>
+              <h2 className="font-semibold mb-2">No orders yet</h2>
               <p className="text-muted-foreground mb-4">
                 Start shopping and your orders will appear here
               </p>

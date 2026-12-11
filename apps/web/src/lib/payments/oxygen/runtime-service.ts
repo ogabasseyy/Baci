@@ -6,8 +6,19 @@ import {
   oxygenProviderStateSchema,
   oxygenRuntimeSubmissionSchema,
 } from '@/schemas/oxygen-runtime';
+import {
+  type OxygenRuntimeSnapshot,
+  oxygenRuntimeSnapshotSchema,
+} from '@/schemas/oxygen-runtime-view';
+import { OxygenActionExecutionError } from './action-execution-error';
 import { OxygenActionPreflightError } from './action-preflight-error';
 import { OxygenActiveLoanPreflightError } from './booking-rejection';
+import { classifyOxygenExecutionError } from './classify-oxygen-execution-error';
+import { readOxygenErrorReport } from './error-report';
+import {
+  hasOxygenExistingBvnReport,
+  OxygenExistingBvnPreflightError,
+} from './existing-bvn';
 import { oxygenLocalValidationDiagnostic } from './local-validation-diagnostic';
 import {
   isOxygenPaymentOriginError,
@@ -31,11 +42,6 @@ export {
   type OxygenRuntimeSnapshot,
   oxygenRuntimeSnapshotSchema,
 } from '@/schemas/oxygen-runtime-view';
-
-import {
-  type OxygenRuntimeSnapshot,
-  oxygenRuntimeSnapshotSchema,
-} from '@/schemas/oxygen-runtime-view';
 export async function oxygenRuntimeRpc(
   client: OxygenRuntimeRpc,
   operation: string,
@@ -56,12 +62,17 @@ export async function oxygenRuntimeRpc(
 }
 export async function readOxygenSnapshot(
   client: OxygenRuntimeRpc,
-  id: string
+  id: string,
+  options?: { forBookingCancellation?: boolean }
 ): Promise<OxygenRuntimeSnapshot> {
   return oxygenRuntimeSnapshotSchema.parse(
     await oxygenRuntimeRpc(client, 'status', id, {
       includeEligibilityFailureReason: true,
+      includeEligibilityFailureExplanation: true,
       includeEligibilityProgress: true,
+      ...(options?.forBookingCancellation
+        ? { forBookingCancellation: true }
+        : {}),
     })
   );
 }
@@ -75,7 +86,9 @@ export async function performOxygenAction(
   file?: OxygenTransientFile
 ): Promise<OxygenRuntimeSnapshot> {
   const request = oxygenRuntimeSubmissionSchema.parse(input);
-  const current = await readOxygenSnapshot(user, request.workflowId);
+  const current = await readOxygenSnapshot(user, request.workflowId, {
+    forBookingCancellation: request.command.action === 'cancel_booking',
+  });
   if (!current.executionEnabled || current.version !== request.version)
     throw new OxygenActionPreflightError();
   if (
@@ -83,6 +96,11 @@ export async function performOxygenAction(
     current.bookingBlock === 'active_loan'
   )
     throw new OxygenActiveLoanPreflightError();
+  if (
+    request.command.action === 'selfie_link' &&
+    current.selfieBlock === 'existing_bvn'
+  )
+    throw new OxygenExistingBvnPreflightError();
   // This preflight uses only public facts. The worker rechecks its private context.
   if (
     !oxygenActionAllowed(
@@ -90,11 +108,30 @@ export async function performOxygenAction(
         stage: current.stage,
         environment: current.environment,
         state: current.state,
+        bookingBlock: current.bookingBlock,
+        selfieBlock: current.selfieBlock,
       },
       request.command
     )
   )
     throw new OxygenActionPreflightError();
+  if (
+    request.command.action === 'selfie_link' &&
+    current.state.applicationReference
+  ) {
+    const reports = await readOxygenErrorReport(
+      await workerClient(),
+      request.workflowId
+    );
+    if (
+      hasOxygenExistingBvnReport(
+        reports,
+        request.workflowId,
+        current.state.applicationReference
+      )
+    )
+      throw new OxygenExistingBvnPreflightError();
+  }
   if (request.command.action === 'approve_booking' && !current.approvalOtpReady)
     throw new OxygenActionPreflightError();
   const { action } = request.command;
@@ -178,10 +215,11 @@ export async function performOxygenAction(
       failure.code
     )
       throw failure;
-    throw new Error(
+    throw new OxygenActionExecutionError(
       execution.uncertain()
         ? 'Provider result requires reconciliation'
-        : 'Action failed; please check the details and try again'
+        : 'Action failed; please check the details and try again',
+      classifyOxygenExecutionError(failure, execution.uncertain(), diagnostic)
     );
   }
   // A failed durable write leaves executing intent in place; never send again.

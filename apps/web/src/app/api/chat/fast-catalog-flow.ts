@@ -22,6 +22,7 @@ export async function tryFastCatalogChat(options: {
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>;
   tenant: AgenticChatTenant;
   signal: AbortSignal;
+  cartCardsEnabled?: boolean;
 }): Promise<FastCatalogReply | null> {
   if (
     options.tenant.merchantSlug !== 'ogabassey' ||
@@ -98,9 +99,13 @@ export async function tryFastCatalogChat(options: {
           options.tenant.currencyCode
         );
         if (!reply || !addFollowUp || !reply.events.length) return reply;
+        const instruction =
+          options.cartCardsEnabled === false
+            ? 'Open the product page to add it to your cart.'
+            : 'Choose Add to cart on a product card or open the product page to select options.';
         return {
           ...reply,
-          text: `${reply.text} These options match your earlier search. Choose Add to cart on a product card or open the product page to select options.`,
+          text: `${reply.text} These options match your earlier search. ${instruction}`,
         };
       })(),
       FAST_CATALOG_TIMEOUT_MS,

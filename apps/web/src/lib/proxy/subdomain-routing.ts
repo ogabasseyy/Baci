@@ -11,12 +11,19 @@ import {
   ROOT_DOMAIN,
 } from '@/lib/proxy/host';
 import {
+  buildLlmMarkdownRewriteResponse,
   buildMerchantFeedPassThroughResponse,
   buildStorefrontFaviconRewriteResponse,
   buildStorefrontRootSitemapRewriteResponse,
   STOREFRONT_ROOT_SITEMAP_PATH,
   toLlmApiPath,
 } from '@/lib/proxy/machine-responses';
+import {
+  buildNegotiatedMarkdownNotFoundResponse,
+  isExplicitMarkdownRequest,
+  isMarkdownNegotiableRequest,
+  isStorefrontMarkdownNegotiablePath,
+} from '@/lib/proxy/markdown-negotiation';
 import { annotateMerchantTrace } from '@/lib/proxy/merchant-tracing';
 import {
   buildProxyRequestHeaders,
@@ -144,6 +151,19 @@ async function runSubdomainRoutingInternal(
     });
   if (matchesMainAppRoute(pathname))
     return NextResponse.redirect(new URL(pathname, `https://${ROOT_DOMAIN}`));
+  const isExplicitMarkdown = isExplicitMarkdownRequest(request, pathname);
+  const isNegotiablePath = isStorefrontMarkdownNegotiablePath(
+    pathname,
+    request.nextUrl.searchParams
+  );
+  if (isExplicitMarkdown && !isNegotiablePath) {
+    return buildNegotiatedMarkdownNotFoundResponse(
+      request,
+      pathname,
+      hostname,
+      userAgent
+    );
+  }
   if (
     !isLocalhost(hostname) &&
     !pathname.startsWith('/api') &&
@@ -186,12 +206,20 @@ async function runSubdomainRoutingInternal(
       routeIdentifier: subdomain,
       merchantSlug: subdomain,
     });
-  if (pathname.endsWith('.md')) {
-    const url = request.nextUrl.clone();
-    url.pathname = toLlmApiPath(pathname, subdomain);
+  if (
+    isExplicitMarkdown ||
+    (isMarkdownNegotiableRequest(request, pathname) && isNegotiablePath)
+  ) {
     const headers = buildProxyRequestHeaders(request);
     headers.set('x-merchant-slug', subdomain);
-    return NextResponse.rewrite(url, { request: { headers } });
+    return buildLlmMarkdownRewriteResponse({
+      request,
+      targetPathname: toLlmApiPath(pathname, subdomain),
+      headers,
+      pathname,
+      hostname,
+      userAgent,
+    });
   }
   const preflight = await runStorefrontPreflight({
     request,

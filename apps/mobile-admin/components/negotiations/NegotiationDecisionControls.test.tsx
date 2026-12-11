@@ -23,6 +23,21 @@ vi.mock('react-native', async () => {
         { disabled, onClick: () => onPress?.(), type: 'button' },
         children
       ),
+    TextInput: ({
+      accessibilityLabel,
+      value,
+      onChangeText,
+    }: {
+      accessibilityLabel: string;
+      value: string;
+      onChangeText: (value: string) => void;
+    }) =>
+      React.createElement('input', {
+        'aria-label': accessibilityLabel,
+        value,
+        onChange: (event: React.ChangeEvent<HTMLInputElement>) =>
+          onChangeText(event.target.value),
+      }),
     StyleSheet: {
       create: (styles: Record<string, unknown>) => styles,
     },
@@ -50,6 +65,59 @@ const colors: NegotiationCardColors = {
 };
 
 describe('NegotiationDecisionControls', () => {
+  it.each([
+    ' 850,000.50 ',
+    '850000,50',
+    '850.000,50',
+  ])('accepts %s as the same counter amount and rejects invalid input', (validInput) => {
+    const onCounterOffer = vi.fn();
+    render(
+      <NegotiationDecisionControls
+        actionLoading={false}
+        actionsDisabled={false}
+        colors={colors}
+        itemId="negotiation-1"
+        onAction={vi.fn()}
+        onCounterOffer={onCounterOffer}
+        status="pending"
+      />
+    );
+    fireEvent.click(screen.getByText('Counter Offer'));
+    expect(
+      screen.getByRole('button', { name: 'Send Counter Offer' })
+    ).toBeDisabled();
+    const input = screen.getByLabelText('Counter offer amount (NGN)');
+    fireEvent.change(input, { target: { value: '0' } });
+    expect(
+      screen.getByRole('button', { name: 'Send Counter Offer' })
+    ).toBeDisabled();
+    expect(screen.getByText(/Enter a positive amount/)).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: '12.' } });
+    expect(
+      screen.getByRole('button', { name: 'Send Counter Offer' })
+    ).toBeDisabled();
+    fireEvent.change(input, { target: { value: '1,234' } });
+    expect(
+      screen.getByRole('button', { name: 'Send Counter Offer' })
+    ).toBeDisabled();
+    expect(
+      screen.getByText(
+        'Confirm the whole amount or enter up to two decimal places.'
+      )
+    ).toBeInTheDocument();
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Use NGN 1234 as a whole amount' })
+    );
+    expect(input).toHaveValue('1234');
+    expect(
+      screen.getByRole('button', { name: 'Send Counter Offer' })
+    ).toBeEnabled();
+    expect(onCounterOffer).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: validInput } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send Counter Offer' }));
+    expect(onCounterOffer).toHaveBeenCalledWith('negotiation-1', 850000.5);
+  });
+
   it('forwards pending accept and reject actions', () => {
     const onAction = vi.fn();
 
@@ -105,6 +173,14 @@ describe('NegotiationDecisionControls', () => {
 
     expect(screen.getByText('Status')).toBeInTheDocument();
     expect(screen.getByText(label)).toBeInTheDocument();
+    const guidance = screen.queryByText(
+      'The customer can submit a new offer to continue negotiating.'
+    );
+    if (status === 'countered') {
+      expect(guidance).toBeInTheDocument();
+    } else {
+      expect(guidance).toBeNull();
+    }
     expect(screen.queryByRole('button', { name: 'Accept Offer' })).toBeNull();
   });
 

@@ -3,19 +3,16 @@
 // sanitize-html sanitizer out of the route's client bundle (render-weight reduction)
 // and lets the sanitized policy HTML paint in the SSR document instead of hydrating.
 // Do not add 'use client' here without introducing real interactivity.
-import type { MerchantData } from '@/hooks/merchant/types';
 
-import {
-  Cookie,
-  Database,
-  Eye,
-  Lock,
-  Mail,
-  Share2,
-  Shield,
-} from 'lucide-react';
+import { Cookie, Database, Eye, Lock, Share2, Shield } from 'lucide-react';
 import type React from 'react';
 import { SafeHtml } from '@/components/ui/safe-html';
+import type { MerchantData } from '@/hooks/merchant/types';
+import {
+  LegalPolicyContact,
+  LegalPolicyDocument,
+  LegalPolicySection,
+} from './legal-policy-document';
 import { StorefrontChatPrivacyDisclosure } from './storefront-chat-privacy-disclosure';
 import { StorefrontChatProviderLinks } from './storefront-chat-provider-links';
 
@@ -24,7 +21,9 @@ interface PrivacyProps {
   merchant?: Partial<MerchantData>;
 }
 
-export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) => {
+export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({
+  merchant,
+}) => {
   const businessName = merchant?.business_name || 'Ogabassey Limited';
   const email = merchant?.email || 'support@ogabassey.com';
   const address = merchant?.business_address || 'Lagos, Nigeria';
@@ -33,6 +32,7 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
 
   const sections = [
     {
+      id: 'information-we-collect',
       title: 'Information We Collect',
       icon: Database,
       content: (
@@ -41,7 +41,7 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
             We collect information to provide better services to all our users.
             This includes:
           </p>
-          <ul className="list-disc pl-5 space-y-2 text-gray-600">
+          <ul className="list-disc pl-5 space-y-2">
             <li>
               <strong>Personal Information:</strong> Name, email address, phone
               number, and shipping address provided during checkout or account
@@ -61,8 +61,8 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
         </>
       ),
     },
-    // ... (Keep other sections generic or slightly adjusted)
     {
+      id: 'how-we-use-your-information',
       title: 'How We Use Your Information',
       icon: Eye,
       content: (
@@ -70,7 +70,7 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
           <p className="mb-4">
             We use the information we collect for the following purposes:
           </p>
-          <ul className="list-disc pl-5 space-y-2 text-gray-600">
+          <ul className="list-disc pl-5 space-y-2">
             <li>
               To process and fulfill your orders, including sending emails to
               confirm your order status and shipment.
@@ -89,6 +89,7 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
       ),
     },
     {
+      id: 'data-security',
       title: 'Data Security',
       icon: Lock,
       content: (
@@ -101,6 +102,7 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
       ),
     },
     {
+      id: 'sharing-your-information',
       title: 'Sharing Your Information',
       icon: Share2,
       content: isOgabassey ? (
@@ -127,6 +129,7 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
       ),
     },
     {
+      id: 'cookies',
       title: 'Cookies',
       icon: Cookie,
       content: (
@@ -142,6 +145,7 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
     ...(isOgabassey
       ? [
           {
+            id: 'retention',
             title: 'How Long We Keep Your Information',
             icon: Database,
             content: (
@@ -181,6 +185,7 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
             ),
           },
           {
+            id: 'your-privacy-choices',
             title: 'Your Privacy Choices',
             icon: Eye,
             content: (
@@ -188,13 +193,16 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
                 You can ask us to access, correct, or delete your personal
                 information, or object to or restrict processing where the law
                 allows. You can also withdraw consent for optional processing.
-                Email us at <a href={`mailto:${email}`} className="underline">{email}</a>
-                {' '}from your registered address so we can verify your request.
-                If you cannot use that address, email us and provide other
-                information that can help us verify your identity.
-                We may retain the minimum records required for tax, disputes,
-                fraud prevention, or other legal obligations and will explain
-                any limit that applies to your request.
+                Email us at{' '}
+                <a href={`mailto:${email}`} className="underline">
+                  {email}
+                </a>{' '}
+                from your registered address so we can verify your request. If
+                you cannot use that address, email us and provide other
+                information that can help us verify your identity. We may retain
+                the minimum records required for tax, disputes, fraud
+                prevention, or other legal obligations and will explain any
+                limit that applies to your request.
               </p>
             ),
           },
@@ -202,87 +210,52 @@ export const OgabasseyV2PrivacyPolicy: React.FC<PrivacyProps> = ({ merchant }) =
       : []),
   ];
 
+  const contact = {
+    id: 'privacy-contact',
+    title: 'Contact Us regarding Privacy',
+  };
+  const topics = [
+    ...(customContent ? [] : sections),
+    ...(isOgabassey
+      ? [{ id: 'storefront-chat', title: 'Storefront chat' }]
+      : []),
+    contact,
+  ];
+
   return (
-    <div className="min-h-screen bg-gray-50 pb-20">
-      {/* Header */}
-      <div className="bg-[#1a1a1a] text-white py-16 md:py-20 relative overflow-hidden">
-        <div className="absolute inset-0 opacity-10 bg-[url('https://www.transparenttextures.com/patterns/security.png')]" />
-        <div className="max-w-[1400px] mx-auto px-4 md:px-6 relative z-10 text-center">
-          <div className="size-16 bg-white/10 rounded-2xl flex items-center justify-center mx-auto mb-6 backdrop-blur-xs border border-white/10">
-            <Shield size={32} className="text-red-500" />
-          </div>
-          <h1 className="text-3xl md:text-5xl font-extrabold mb-4 tracking-tight">
-            Privacy Policy
-          </h1>
-          <p className="text-gray-400 text-sm md:text-base max-w-2xl mx-auto">
-            Protecting your data and trust.
-          </p>
-        </div>
-      </div>
-
-      <div className="max-w-4xl mx-auto px-4 md:px-6 -mt-10 relative z-20">
-        <div className="bg-white rounded-2xl shadow-xl border border-gray-100 p-6 md:p-12 space-y-12">
-
-          {customContent ? (
-            <SafeHtml html={customContent} className="prose max-w-none" />
-          ) : (
-            <>
-              <div className="prose max-w-none text-gray-600">
-                <p className="lead text-lg">
-                  At <strong>{businessName}</strong>, one of our main priorities is the privacy of our
-                  visitors. This Privacy Policy document contains types of
-                  information that is collected and recorded by us and how we
-                  use it.
-                </p>
-              </div>
-
-              <div className="space-y-10">
-                {sections.map((section) => (
-                  <div key={section.title} className="flex gap-4 md:gap-6">
-                    <div className="shrink-0">
-                      <div className="w-10 h-10 md:w-12 md:h-12 bg-red-50 text-red-600 rounded-xl flex items-center justify-center border border-red-100">
-                        <section.icon size={20} />
-                      </div>
-                    </div>
-                    <div>
-                      <h2 className="text-xl font-bold text-gray-900 mb-3">
-                        {section.title}
-                      </h2>
-                      <div className="text-gray-600 text-sm md:text-base leading-relaxed">
-                        {section.content}
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
-
-          {isOgabassey && <StorefrontChatPrivacyDisclosure />}
-
-          <div className="bg-gray-50 rounded-2xl p-8 border border-gray-100 mt-8">
-            <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
-              <Mail className="text-red-600" size={20} />
-              Contact Us regarding Privacy
-            </h3>
-            <p className="text-gray-600 text-sm mb-4">
-              If you have any questions about this Privacy Policy, please contact us at:
-            </p>
-            <div className="flex flex-col sm:flex-row gap-4">
-              <a
-                href={`mailto:${email}`}
-                className="text-red-600 font-bold hover:underline"
-              >
-                {email}
-              </a>
-              <span className="hidden sm:inline text-gray-300">|</span>
-              <span className="text-gray-700 font-medium">
-                {address}
-              </span>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+    <LegalPolicyDocument
+      title="Privacy Policy"
+      subtitle="Protecting your data and trust."
+      icon={Shield}
+      topics={topics}
+      intro={
+        customContent ? undefined : (
+          <>
+            At <strong>{businessName}</strong>, one of our main priorities is
+            the privacy of our visitors. This Privacy Policy document contains
+            types of information that is collected and recorded by us and how we
+            use it.
+          </>
+        )
+      }
+    >
+      {customContent ? (
+        <SafeHtml
+          html={customContent}
+          className="oga-legal-section oga-legal-custom prose max-w-none"
+        />
+      ) : (
+        sections.map(({ id, title, icon, content }) => (
+          <LegalPolicySection key={id} id={id} title={title} icon={icon}>
+            {content}
+          </LegalPolicySection>
+        ))
+      )}
+      {isOgabassey && <StorefrontChatPrivacyDisclosure />}
+      <LegalPolicyContact {...contact} email={email} address={address}>
+        If you have any questions about this Privacy Policy, please contact us
+        at:
+      </LegalPolicyContact>
+    </LegalPolicyDocument>
   );
 };

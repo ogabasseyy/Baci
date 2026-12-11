@@ -89,6 +89,26 @@ describe('executeCustomerEmailCancellationSideEffect', () => {
     );
   });
 
+  it('does not present a refund amount when payment_status is unpaid', async () => {
+    const sendCancellationEmail = vi
+      .fn()
+      .mockResolvedValue({ messageId: 'msg-unpaid', success: true });
+
+    await executeCustomerEmailCancellationSideEffect({
+      merchant: merchant as never,
+      order: {
+        ...order,
+        amount_paid: 250,
+        payment_status: 'unpaid',
+      } as never,
+      sendCancellationEmail: sendCancellationEmail as never,
+    });
+
+    expect(mocks.buildOrderCancellationEmailMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ refundAmount: 0 })
+    );
+  });
+
   it('throws when no cancellation email sender is provided', async () => {
     await expect(
       executeCustomerEmailCancellationSideEffect({
@@ -159,5 +179,21 @@ describe('executeCustomerEmailCancellationSideEffect', () => {
       'cancellation_email_send_failed: socket hangup'
     );
     expect(sendCancellationEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it('labels customer-initiated cancellations as customer in the email copy', async () => {
+    const sendCancellationEmail = vi
+      .fn()
+      .mockResolvedValue({ messageId: 'msg-3', success: true });
+
+    await executeCustomerEmailCancellationSideEffect({
+      merchant: merchant as never,
+      order: { ...order, cancelled_by: 'customer' } as never,
+      sendCancellationEmail: sendCancellationEmail as never,
+    });
+
+    expect(mocks.buildOrderCancellationEmailMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ cancelledBy: 'customer' })
+    );
   });
 });

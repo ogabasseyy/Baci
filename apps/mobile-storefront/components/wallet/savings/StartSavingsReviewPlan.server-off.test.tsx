@@ -7,6 +7,73 @@ import { createStartSavingsController } from './start-savings-controller.test-su
 jest.mock('expo-image', () => ({ Image: () => null }));
 
 describe('StartSavingsReviewPlan with PiggyVest off', () => {
+  it('describes lump-sum deposits as one-time instead of daily', () => {
+    render(
+      <StartSavingsReviewPlan
+        colors={Colors.light}
+        controller={createStartSavingsController({
+          santaTargetPercent: 80,
+          isLumpSumMode: true,
+          contributionValue: 1_096_000,
+          effectiveInitialContribution: 1_096_000,
+          targetValue: 1_370_000,
+          startDate: '2026-12-11',
+          maturityDate: '2026-12-25',
+        })}
+      />
+    );
+    expect(screen.getByText('₦1,096,000 one-time deposit')).toBeOnTheScreen();
+    expect(screen.queryByText(/a day/i)).toBeNull();
+  });
+
+  it.each([
+    undefined,
+    '2026-12-25T23:00:00Z',
+  ])('keeps the Santa letter deadline as a calendar date for an omitted or midnight cutoff (%s)', (santaClosesAt) => {
+    render(
+      <StartSavingsReviewPlan
+        colors={Colors.light}
+        controller={createStartSavingsController({
+          santaTargetPercent: 95,
+          santaClosesAt,
+          effectiveInitialContribution: 250_000,
+          targetValue: 250_000,
+          startDate: '2026-12-07',
+          maturityDate: '2026-12-25',
+        })}
+      />
+    );
+    const deadline = formatDateTimeDisplay('2026-12-25', 'date');
+    expect(screen.getByText(deadline)).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText(
+        `From ${formatDateTimeDisplay('2026-12-07', 'date')} to the letter deadline on ${deadline}`
+      )
+    ).toBeOnTheScreen();
+  });
+
+  it('shows the exact Lagos deadline when the Santa campaign closes during the day', () => {
+    render(
+      <StartSavingsReviewPlan
+        colors={Colors.light}
+        controller={createStartSavingsController({
+          santaTargetPercent: 95,
+          santaClosesAt: '2026-12-25T11:00:00Z',
+          startDate: '2026-12-07',
+          maturityDate: '2026-12-25',
+        })}
+      />
+    );
+
+    const deadline = '25 December 2026 at 12:00 PM Lagos time';
+    expect(screen.getByText(deadline)).toBeOnTheScreen();
+    expect(
+      screen.getByLabelText(
+        `From ${formatDateTimeDisplay('2026-12-07', 'date')} to the letter deadline on ${deadline}`
+      )
+    ).toBeOnTheScreen();
+  });
+
   beforeEach(() => {
     jest.useFakeTimers({ now: new Date(2026, 10, 12, 10) });
   });

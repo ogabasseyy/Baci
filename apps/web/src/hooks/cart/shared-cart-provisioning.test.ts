@@ -1,5 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest';
 import { getCartFromStorage, saveCartToStorage } from './cart-storage';
 import {
   bootstrapSharedCart,
@@ -30,6 +38,9 @@ vi.mock('./shared-cart-client', () => ({
 }));
 
 describe('useSharedCart legacy import', () => {
+  beforeAll(async () => {
+    await import('./shared-cart-provisioning');
+  });
   afterEach(() => {
     resetCartSessionHintForTests();
     vi.useRealTimers();

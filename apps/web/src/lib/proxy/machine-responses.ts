@@ -1,6 +1,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { isLocalhost } from '@/lib/proxy/host';
 import {
+  appendVaryHeader,
   buildPostHogRelayRequestHeaders,
   buildProxyRequestHeaders,
 } from '@/lib/proxy/request-headers';
@@ -179,18 +180,74 @@ export function buildPostHogRelayPassThroughResponse(
   );
 }
 
+export function buildLlmMarkdownRewriteResponse({
+  request,
+  targetPathname,
+  headers,
+  pathname = request.nextUrl.pathname,
+  hostname = request.nextUrl.hostname,
+  userAgent = request.headers.get('user-agent') ?? '',
+}: {
+  request: NextRequest;
+  targetPathname: string;
+  headers: Headers;
+  pathname?: string;
+  hostname?: string;
+  userAgent?: string;
+}): NextResponse {
+  const url = request.nextUrl.clone();
+  url.pathname = targetPathname;
+
+  const response = NextResponse.rewrite(url, {
+    request: { headers },
+  });
+  appendVaryHeader(response, 'Accept');
+  return applySecurityHeaders(
+    response,
+    pathname,
+    userAgent,
+    'api',
+    isLocalhost(hostname),
+    undefined,
+    request,
+    hostname,
+    false,
+    true
+  );
+}
+
+const STATIC_LLM_FIRST_SEGMENTS = new Set([
+  'about',
+  'blog',
+  'contact',
+  'faq',
+  'products',
+]);
+
 export function toLlmApiPath(pathname: string, slug: string): string {
-  // Strip trailing /index.html.md or .md suffix to get the clean path
+  // Strip trailing /index.html.md or .md suffix case-insensitively
   let clean = pathname;
-  if (clean.endsWith('/index.html.md')) {
+  const lowerClean = clean.toLowerCase();
+  if (lowerClean.endsWith('/index.html.md')) {
     clean = clean.slice(0, -'/index.html.md'.length);
-  } else if (clean.endsWith('.md')) {
+  } else if (lowerClean.endsWith('.md')) {
     clean = clean.slice(0, -'.md'.length);
   }
 
-  // Remove leading slash
-  clean = clean.replace(/^\//, '');
+  // Remove leading and trailing slashes
+  clean = clean.replace(/^\/+|\/+$/g, '');
+  if (!clean) {
+    return `/api/llm/${slug}`;
+  }
+
+  // Normalize known static markdown segments case-insensitively so mixed-case
+  // requests such as `/About.MD` or `/Blog/post` route to their static handler.
+  const parts = clean.split('/');
+  const lowerFirst = parts[0]?.toLowerCase() ?? '';
+  if (STATIC_LLM_FIRST_SEGMENTS.has(lowerFirst)) {
+    parts[0] = lowerFirst;
+  }
 
   // Build the API path
-  return clean ? `/api/llm/${slug}/${clean}` : `/api/llm/${slug}`;
+  return `/api/llm/${slug}/${parts.join('/')}`;
 }

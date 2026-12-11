@@ -190,6 +190,12 @@ async function pollForWebhookAttachment(
   return { outcome: 'pending' };
 }
 
+export function isOgabasseyCheckoutPiggyvestInvoiceEnabled(
+  env: Readonly<Record<string, string | undefined>> = process.env
+): boolean {
+  return env.OGABASSEY_CHECKOUT_PIGGYVEST_INVOICE_ENABLED === 'true';
+}
+
 /**
  * Reserves a 72h PiggyVest (Pocket) one-time account for Ogabassey storefront
  * proforma invoice orders and briefly waits for the signed webhook to attach
@@ -205,12 +211,16 @@ export async function provisionOgabasseyPiggyvestInvoiceAccount({
   pollIntervalMs = DEFAULT_POLL_INTERVAL_MS,
   sleep = defaultSleep,
 }: ProvisionOgabasseyPiggyvestInvoiceInput): Promise<OgabasseyPiggyvestInvoiceProvisionResult> {
-  if (
-    merchantId !== OGABASSEY_MERCHANT_ID ||
-    !trackingToken?.trim() ||
-    isPiggyvestKilled()
-  ) {
+  if (merchantId !== OGABASSEY_MERCHANT_ID || !trackingToken?.trim()) {
     return { outcome: 'fallback' };
+  }
+  if (!isOgabasseyCheckoutPiggyvestInvoiceEnabled() || isPiggyvestKilled()) {
+    const existing = await readAccountStatus(supabase, orderId, trackingToken);
+    if (existing?.status === 'active') return toActiveResult(existing);
+    if (existing?.status === 'received') return { outcome: 'payment_received' };
+    return existing?.status === 'none'
+      ? { outcome: 'fallback' }
+      : { outcome: 'pending' };
   }
   const config = getPiggyvestApiConfig();
   const requestProof = config

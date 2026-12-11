@@ -95,4 +95,30 @@ describe('buildLaunchSlides', () => {
     expect(slide.kind).toBe('product');
     expect(slide.priceLabel).toBe('₦50,000');
   });
+
+  it('orders in-stock slides ahead of out-of-stock slides for slide 0', () => {
+    const slides = buildLaunchSlides(
+      [
+        baseProduct({
+          id: 'sold-out',
+          slug: 'sold-out-phone',
+          name: 'Sold Out Phone',
+          manage_stock: true,
+          stock: 0,
+        }),
+        baseProduct({
+          id: 'available',
+          slug: 'in-stock-phone',
+          name: 'In Stock Phone',
+          manage_stock: true,
+          stock: 4,
+        }),
+      ],
+      ''
+    );
+
+    expect(slides.map((slide) => slide.id)).toEqual(['available', 'sold-out']);
+    expect(slides[0]?.inStock).toBe(true);
+    expect(slides[1]?.inStock).toBe(false);
+  });
 });

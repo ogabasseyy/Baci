@@ -135,7 +135,13 @@ vi.mock('@react-native-vector-icons/ionicons', async () => {
     __esModule: true,
   };
 });
-vi.mock('expo-router', () => ({ router: { push: mocks.push } }));
+vi.mock('expo-router', () => ({
+  router: { push: mocks.push },
+  useNavigation: () => ({
+    addListener: () => () => undefined,
+    isFocused: () => true,
+  }),
+}));
 vi.mock('@/components/ui/DateRangePicker', () => ({ default: () => null }));
 vi.mock('@/components/ui/OrderReportModal', () => ({ default: () => null }));
 vi.mock('@/components/ui/haptics', () => ({ triggerLightHaptic: vi.fn() }));

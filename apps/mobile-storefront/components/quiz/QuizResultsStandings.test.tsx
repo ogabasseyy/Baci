@@ -102,4 +102,156 @@ describe('QuizResultsStandings', () => {
     ).toBeTruthy();
     expect(screen.queryByText('Standings open when the quiz ends.')).toBeNull();
   });
+
+  it('preserves an empty server board while checking for a result', () => {
+    render(
+      <QuizResultsStandings
+        awaitingSelfEntry
+        leaderboard={{
+          currentPlayer: null,
+          entries: [],
+          participantCount: 0,
+          status: 'live',
+        }}
+        leaderboardError={false}
+        participantCount={0}
+        styles={createQuizStyles(colors)}
+      />
+    );
+
+    expect(screen.queryByText('bassey  (You)')).toBeNull();
+    expect(screen.queryByText('Pending')).toBeNull();
+    expect(screen.getByText('Checking standings…')).toBeTruthy();
+    expect(screen.getByText('0 participants')).toBeTruthy();
+  });
+
+  it('preserves the reported count while other players are listed', () => {
+    render(
+      <QuizResultsStandings
+        awaitingSelfEntry
+        leaderboard={{
+          currentPlayer: null,
+          entries: [
+            {
+              displayName: 'Ekei',
+              isCurrentCustomer: false,
+              rank: 1,
+              score: 4,
+              status: 'submitted',
+              submittedAt: null,
+              totalTimeSeconds: 21,
+            },
+          ],
+          participantCount: 1,
+          status: 'live',
+        }}
+        leaderboardError={false}
+        participantCount={1}
+        styles={createQuizStyles(colors)}
+      />
+    );
+
+    expect(screen.queryByText('bassey  (You)')).toBeNull();
+    expect(screen.getByText('Checking standings…')).toBeTruthy();
+    expect(screen.getByText('1 participant')).toBeTruthy();
+    expect(screen.getByText('Ekei')).toBeTruthy();
+  });
+
+  it('does not add a fourth player to a full podium', () => {
+    render(
+      <QuizResultsStandings
+        awaitingSelfEntry
+        leaderboard={{
+          currentPlayer: null,
+          entries: [
+            {
+              displayName: 'O.T.I.T.O',
+              isCurrentCustomer: false,
+              rank: 1,
+              score: 3,
+              status: 'submitted',
+              submittedAt: null,
+              totalTimeSeconds: 20,
+            },
+            {
+              displayName: 'wonder',
+              isCurrentCustomer: false,
+              rank: 2,
+              score: 0,
+              status: 'submitted',
+              submittedAt: null,
+              totalTimeSeconds: 40,
+            },
+            {
+              displayName: 'Ekei',
+              isCurrentCustomer: false,
+              rank: 3,
+              score: 0,
+              status: 'submitted',
+              submittedAt: null,
+              totalTimeSeconds: 50,
+            },
+          ],
+          participantCount: 3,
+          status: 'live',
+        }}
+        leaderboardError={false}
+        participantCount={3}
+        styles={createQuizStyles(colors)}
+      />
+    );
+
+    expect(screen.queryByText('bassey  (You)')).toBeNull();
+    expect(screen.getByText('Checking standings…')).toBeTruthy();
+    expect(screen.getByText('3 participants')).toBeTruthy();
+  });
+
+  it('stops checking when the current player is already on the podium', () => {
+    render(
+      <QuizResultsStandings
+        awaitingSelfEntry
+        leaderboard={{
+          currentPlayer: null,
+          entries: [
+            {
+              displayName: 'O.T.I.T.O',
+              isCurrentCustomer: false,
+              rank: 1,
+              score: 3,
+              status: 'submitted',
+              submittedAt: null,
+              totalTimeSeconds: 20,
+            },
+            {
+              displayName: 'bassey',
+              isCurrentCustomer: true,
+              rank: 2,
+              score: 1,
+              status: 'submitted',
+              submittedAt: null,
+              totalTimeSeconds: 30,
+            },
+            {
+              displayName: 'wonder',
+              isCurrentCustomer: false,
+              rank: 3,
+              score: 0,
+              status: 'submitted',
+              submittedAt: null,
+              totalTimeSeconds: 40,
+            },
+          ],
+          participantCount: 3,
+          status: 'live',
+        }}
+        leaderboardError={false}
+        participantCount={3}
+        styles={createQuizStyles(colors)}
+      />
+    );
+
+    expect(screen.queryByText('Pending')).toBeNull();
+    expect(screen.queryByText('Checking standings…')).toBeNull();
+    expect(screen.getByText('3 participants')).toBeTruthy();
+  });
 });

@@ -13,15 +13,28 @@
     }
 
     .storefront-variant-ogabassey.storefront-mode-system
-      :is(
-        [data-ogabassey-pdp-commerce-variant-option][data-selected="true"],
-        [data-ogabassey-pdp-commerce-secondary-action]
-      ) {
+      [data-ogabassey-pdp-commerce-secondary-action] {
       border-color: var(
         --storefront-dark-accent,
         var(--store-primary, #d62027)
       );
       color: var(--storefront-dark-accent, var(--store-primary, #d62027));
+    }
+
+    .storefront-variant-ogabassey.storefront-mode-system
+      [data-ogabassey-pdp-commerce-variant-option][data-selected="true"] {
+      background: var(
+        --storefront-dark-foreground,
+        var(--store-background-text, #f9fafb)
+      );
+      border-color: var(
+        --storefront-dark-foreground,
+        var(--store-background-text, #f9fafb)
+      );
+      color: var(
+        --storefront-dark-background,
+        var(--store-background, #0a0a0a)
+      );
     }
 
     .storefront-variant-ogabassey.storefront-mode-system

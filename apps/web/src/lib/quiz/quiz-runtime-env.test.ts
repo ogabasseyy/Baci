@@ -3,13 +3,17 @@ import {
   getQuizAppAttestationModeEnv,
   getQuizAppCheckConfigEnv,
   getQuizDeviceHashPepper,
+  getQuizExpoAccessToken,
   getQuizPhaseEnv,
   getQuizProductionApprovedEnv,
   getQuizRpcServerSecret,
   isProductionDeployment,
 } from './quiz-runtime-env';
 
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
+});
 
 describe('quiz runtime environment', () => {
   it('defaults to the fail-closed pre-production phase', () => {
@@ -30,6 +34,21 @@ describe('quiz runtime environment', () => {
     expect(getQuizDeviceHashPepper()).toBe('p'.repeat(32));
     vi.stubEnv('NODE_ENV', 'production');
     expect(isProductionDeployment()).toBe(true);
+  });
+
+  it('reads only the optional Expo token for quiz push delivery', () => {
+    vi.stubEnv('EXPO_ACCESS_TOKEN', '  ');
+    expect(getQuizExpoAccessToken()).toBeUndefined();
+    vi.stubEnv('EXPO_ACCESS_TOKEN', ' synthetic-expo-token ');
+    expect(getQuizExpoAccessToken()).toBe('synthetic-expo-token');
+  });
+
+  it('blocks Expo credential access outside the server runtime', () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    vi.stubGlobal('window', {});
+    expect(() => getQuizExpoAccessToken()).toThrow(
+      'EXPO_ACCESS_TOKEN cannot be accessed on the client'
+    );
   });
 
   it('derives secure-cookie deployment state without consulting quiz phase', () => {

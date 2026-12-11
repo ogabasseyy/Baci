@@ -1,10 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { fetchWithCsrf } from '@/lib/api-client';
 
+import { prepareSharedCartCheckout } from './shared-cart-checkout-client';
 import {
   createSharedCart,
   fetchSharedCartSnapshot,
-  prepareSharedCartCheckout,
   sendSharedCartCommand,
 } from './shared-cart-client';
 import {
@@ -63,7 +63,7 @@ describe('shared-cart-client snapshot', () => {
       '/api/storefront/cart',
       expect.objectContaining({
         headers: expect.objectContaining({
-          'x-baci-cart-probe': '1',
+          'x-baci-cart-probe': '2',
           'x-baci-client-credential': expect.any(String),
         }),
       })

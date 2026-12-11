@@ -16,6 +16,7 @@ export type VatBreakdownOrder = Pick<
   | 'gift_wrapping_fee'
   | 'shipping_fee'
   | 'subtotal'
+  | 'tax_basis'
   | 'tax_amount'
   | 'total'
 >;
@@ -139,6 +140,9 @@ function isTaxInclusiveTotal(
   order: VatBreakdownOrder,
   merchant: VatBreakdownMerchant
 ): boolean {
+  if (order.tax_basis) {
+    return order.tax_basis === 'inclusive' && hasTaxInclusiveTotalShape(order);
+  }
   const vatRate = getReceiptVatRate(merchant, order.currency);
   if (vatRate === null) {
     return false;

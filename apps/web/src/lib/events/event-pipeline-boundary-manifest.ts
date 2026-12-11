@@ -155,8 +155,9 @@ const factoryExports: Readonly<Record<FactoryKind, readonly string[]>> = {
   server: ['createClient'],
   service: ['createServiceClient'],
 };
-const serviceSentinels: Readonly<Record<string, string>> = {
+const serviceSentinels: Readonly<Record<string, string | null>> = {
   'apps/web/src/lib/ads/server-credential-client.ts': 'ads-credentials',
+  'apps/web/src/lib/chatwoot/santa-savings-review-queue.ts': null,
   'apps/web/src/lib/jumia/server-credential-client.ts': 'jumia-credentials',
   'apps/web/src/lib/wallet/server-funding-recovery-hmac-client.ts':
     'wallet-funding-recovery',
@@ -247,14 +248,14 @@ export function authorityFindings(path: string, sourceFile: ts.SourceFile): stri
         node
       ).found;
       if (kind && !shadowed && !exemptFactory) {
+        const scopedSentinel = kind === 'service' ? serviceSentinels[path] : undefined;
         const requiredSentinel =
-          kind === 'service'
-            ? serviceSentinels[path] ?? 'event-pipeline'
-            : 'event-pipeline';
-        const sentinel = node.arguments.some(
-          (argument) =>
-            ts.isStringLiteral(argument) && argument.text === requiredSentinel
-        );
+          scopedSentinel === undefined ? 'event-pipeline' : scopedSentinel;
+        const sentinel = requiredSentinel === null
+          ? node.arguments.length === 0
+          : node.arguments.some(
+              (argument) => ts.isStringLiteral(argument) && argument.text === requiredSentinel
+            );
         if (
           kind === 'sdk' &&
           node.typeArguments?.[0]?.getText(sourceFile) !== 'Database' &&
@@ -269,7 +270,9 @@ export function authorityFindings(path: string, sourceFile: ts.SourceFile): stri
             path.endsWith('/record-platform-order-created-event.ts')) ||
           (kind === 'server' && path.includes('/api/admin/event-pipeline/'));
         if (sentinelRequired && !sentinel)
-          add(`${kind} factory requires ${requiredSentinel} sentinel`);
+          add(requiredSentinel === null
+            ? `${kind} factory requires zero arguments for this worker`
+            : `${kind} factory requires ${requiredSentinel} sentinel`);
         // biome-ignore format: compact authority guard preserves the 300-line verifier gate.
         if ((kind === 'service' || kind === 'admin') && path.includes('/app/api/') && !listed(kind === 'service' ? authority.serviceImporters : privilegedRouteAdminConstructors))
           add('privileged route client construction is forbidden');

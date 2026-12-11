@@ -1,58 +1,12 @@
-import { z } from 'zod';
 import { logger } from '@/lib/logger';
 import {
   getQuizEdgeWorkerUrl,
   getQuizInternalCoordinatorSecret,
 } from '@/lib/quiz/quiz-edge-config';
-import {
-  formatRollbackSuffix,
-  handleInitRoomsWorkerResponse,
-} from '@/lib/quiz/quiz-edge-provision-response';
-
-const edgeVariantSchema = z.object({
-  id: z.string().min(1),
-  slotId: z.string().min(1),
-  prompt: z.string().min(1),
-  options: z.array(
-    z.object({ id: z.string().min(1), label: z.string().min(1) })
-  ),
-  answerKeyHash: z.string().min(1),
-  active: z.boolean(),
-});
-
-const edgeProvisionPayloadSchema = z.object({
-  roomIds: z.array(z.string().min(1)).min(1).max(256),
-  config: z.object({
-    eventId: z.string().min(1),
-    merchantId: z.string().min(1),
-    mode: z.enum(['test', 'live']),
-    contractVersion: z.literal(2),
-    rulesVersion: z.string().min(1),
-    questionCount: z.number().int().positive(),
-    timePerQuestionSeconds: z.number().int().positive(),
-    maxAttempts: z.number().int().positive(),
-    startsAtMs: z.number().finite(),
-    endsAtMs: z.number().finite(),
-    status: z.enum([
-      'draft',
-      'scheduled',
-      'active',
-      'finalizing',
-      'completed',
-      'cancelled',
-    ]),
-    slots: z
-      .array(
-        z.object({
-          id: z.string().min(1),
-          slotIndex: z.number().int().positive(),
-          active: z.boolean(),
-          variants: z.array(edgeVariantSchema).min(1),
-        })
-      )
-      .min(1),
-  }),
-});
+import { expiredImmediateQuizLaunch } from '@/lib/quiz/quiz-edge-provision-response';
+import { quizEdgeProvisionPayloadSchema } from '@/schemas/quiz-edge-provision-payload';
+import { initializeQuizEdgeRooms } from './initialize-quiz-edge-rooms';
+import { quizArchiveLaunchApprovalRequired } from './quiz-archive-launch-approval';
 
 export interface QuizEdgeProvisionSupabase {
   rpc: (
@@ -64,7 +18,9 @@ export interface QuizEdgeProvisionSupabase {
   }>;
 }
 
+export type QuizSettlementVersion = 'v1_pg_admissions' | 'v2_edge_manifest';
 export interface QuizEdgeLaunchConfig {
+  immediateDurationSeconds?: number;
   endsAt: string;
   maxAttempts: number;
   mode: 'test' | 'live';
@@ -76,49 +32,36 @@ export interface QuizEdgeLaunchConfig {
 }
 
 export type QuizEdgeProvisionResult =
-  | { ok: true; roomCount: number }
-  | { code: string; message: string; ok: false };
-
-const PROVISION_TIMEOUT_MS = 10_000;
+  | {
+      ok: true;
+      roomCount: number;
+      preparedTiming?: { startsAt: string; endsAt: string };
+    }
+  | { code: string; message: string; ok: false; retryAfter?: string };
 
 export function isQuizEdgeProvisioningConfigured(): boolean {
   return Boolean(getQuizEdgeWorkerUrl() && getQuizInternalCoordinatorSecret());
 }
 
-export async function rollbackQuizEdgeDraftBackendMode(args: {
-  eventId: string;
-  merchantId: string;
-  supabase: QuizEdgeProvisionSupabase;
-}): Promise<boolean> {
-  try {
-    const { error } = await args.supabase.rpc(
-      'reset_quiz_edge_rooms_draft_v2',
-      { p_event_id: args.eventId, p_merchant_id: args.merchantId }
-    );
-    if (error) {
-      logger.error({
-        code: error.code,
-        event: 'quiz_edge_provision_rollback_failed',
-        eventId: args.eventId,
-        merchantId: args.merchantId,
-        message: 'reset_quiz_edge_rooms_draft_v2 RPC returned an error',
-      });
-      return false;
-    }
-    return true;
-  } catch (cause) {
-    logger.error({
-      cause: cause instanceof Error ? cause.message : String(cause),
-      event: 'quiz_edge_provision_rollback_failed',
-      eventId: args.eventId,
-      merchantId: args.merchantId,
-      message: 'reset_quiz_edge_rooms_draft_v2 RPC threw unexpectedly',
-    });
-    return false;
-  }
-}
-
-function mapPrepareRpcError(code?: string): QuizEdgeProvisionResult {
+function mapPrepareRpcError(
+  code?: string,
+  immediate = false
+): QuizEdgeProvisionResult {
+  if (immediate && code === 'QZ060')
+    return {
+      code: 'QUIZ_EDGE_IMMEDIATE_INTENT_MISMATCH',
+      message: 'Retry with the original quiz settings or create a new draft.',
+      ok: false,
+    };
+  if (code === 'QZ076') return expiredImmediateQuizLaunch;
+  if (code === 'QZ077')
+    return {
+      code: 'QUIZ_EDGE_ADMISSION_DISABLED',
+      message: 'Quiz edge admission is temporarily paused.',
+      ok: false,
+    };
+  if (code === quizArchiveLaunchApprovalRequired.rpcCode)
+    return quizArchiveLaunchApprovalRequired.failure;
   // Defensive mapping for `guard_quiz_event_backend_mode_lock_v2` (QZ060);
   // draft-only gating normally returns QZ061 first for non-draft events.
   if (code === 'QZ060')
@@ -156,6 +99,7 @@ function mapPrepareRpcError(code?: string): QuizEdgeProvisionResult {
 export async function provisionQuizEdgeRooms(args: {
   eventId: string;
   expectedRoomCount: number;
+  admissionSettlementVersion?: QuizSettlementVersion;
   fetchImpl?: typeof fetch;
   launchConfig?: QuizEdgeLaunchConfig;
   merchantId: string;
@@ -172,91 +116,122 @@ export async function provisionQuizEdgeRooms(args: {
     };
   }
 
+  const immediateDuration = args.launchConfig?.immediateDurationSeconds;
+  const immediate = immediateDuration !== undefined;
+  const admissionEnabled = process.env.QUIZ_EDGE_ADMISSION_ENABLED === 'true';
+  const prepareRpc = immediate
+    ? 'prepare_quiz_edge_immediate_launch_v3'
+    : 'prepare_quiz_edge_rooms_v3';
   const rpcArgs: Record<string, unknown> = {
     p_event_id: args.eventId,
     p_expected_room_count: args.expectedRoomCount,
+    ...(args.admissionSettlementVersion && {
+      p_admission_settlement_version: args.admissionSettlementVersion,
+    }),
     p_merchant_id: args.merchantId,
     ...(args.launchConfig
       ? {
-          p_ends_at: args.launchConfig.endsAt,
           p_max_attempts: args.launchConfig.maxAttempts,
           p_mode: args.launchConfig.mode,
           p_question_count: args.launchConfig.questionCount,
           p_rules_version: args.launchConfig.rulesVersion,
-          p_starts_at: args.launchConfig.startsAt,
-          p_target_status: args.launchConfig.status,
+          ...(immediate
+            ? {
+                p_duration_seconds: immediateDuration,
+                p_allow_edge_admission: admissionEnabled,
+              }
+            : {
+                p_starts_at: args.launchConfig.startsAt,
+                p_ends_at: args.launchConfig.endsAt,
+                p_target_status: args.launchConfig.status,
+              }),
           p_time_per_question_seconds: args.launchConfig.timePerQuestionSeconds,
         }
       : {}),
   };
 
-  const { data, error } = await args.supabase.rpc(
-    'prepare_quiz_edge_rooms_v2',
-    rpcArgs
-  );
+  const { data, error } = await args.supabase.rpc(prepareRpc, rpcArgs);
   if (error) {
     logger.error({
       code: error.code,
-      event: 'prepare_quiz_edge_rooms_v2_failed',
+      event: 'prepare_quiz_edge_rooms_v3_failed',
       eventId: args.eventId,
       merchantId: args.merchantId,
-      message: 'prepare_quiz_edge_rooms_v2 RPC failed',
+      message: 'prepare_quiz_edge_rooms_v3 RPC failed',
     });
-    return mapPrepareRpcError(error.code);
+    return mapPrepareRpcError(error.code, immediate);
   }
-
-  const parsed = edgeProvisionPayloadSchema.safeParse(data);
-  if (!parsed.success) {
+  const parsed = quizEdgeProvisionPayloadSchema.safeParse(data);
+  const pinValid =
+    parsed.success &&
+    (!immediate ||
+      (parsed.data.immediateLaunchToken &&
+        parsed.data.config.eventId === args.eventId &&
+        parsed.data.config.merchantId === args.merchantId &&
+        parsed.data.config.status === 'active' &&
+        parsed.data.config.mode === args.launchConfig?.mode &&
+        parsed.data.roomIds.length === args.expectedRoomCount &&
+        parsed.data.config.endsAtMs - parsed.data.config.startsAtMs ===
+          immediateDuration * 1000)) &&
+    (parsed.data.config.admissionSettlementVersion ?? 'v1_pg_admissions') ===
+      (args.admissionSettlementVersion ?? 'v1_pg_admissions') &&
+    (parsed.data.config.admissionSettlementVersion !== 'v2_edge_manifest' ||
+      (parsed.data.config.mode === 'live' &&
+        parsed.data.config.deviceCap === 1 &&
+        parsed.data.config.maxEntrants !== undefined &&
+        parsed.data.config.eventId === args.eventId &&
+        parsed.data.config.merchantId === args.merchantId &&
+        parsed.data.roomIds.length === args.expectedRoomCount &&
+        new Set(parsed.data.roomIds).size === parsed.data.roomIds.length &&
+        JSON.stringify(parsed.data.config.expectedRoomIds) ===
+          JSON.stringify(parsed.data.roomIds)));
+  if (!parsed.success || !pinValid) {
     logger.error({
-      event: 'prepare_quiz_edge_rooms_v2_invalid_payload',
+      event: 'prepare_quiz_edge_rooms_v3_invalid_payload',
       eventId: args.eventId,
-      issues: parsed.error.issues,
+      issues: parsed.success ? [] : parsed.error.issues,
       merchantId: args.merchantId,
-      message: 'prepare_quiz_edge_rooms_v2 returned an invalid payload',
+      message: 'prepare_quiz_edge_rooms_v3 returned an invalid payload',
     });
-    const rolledBack = await rollbackQuizEdgeDraftBackendMode(args);
     return {
       code: 'QUIZ_EDGE_PROVISION_INVALID_PAYLOAD',
-      message: `Quiz question pool is incomplete for Edge Rooms provisioning${formatRollbackSuffix(rolledBack)}.`,
+      message: 'Quiz question pool is incomplete for Edge Rooms provisioning.',
       ok: false,
     };
   }
 
-  const fetchFn = args.fetchImpl ?? fetch;
-  try {
-    const response = await fetchFn(`${edgeBaseUrl}/api/quiz/admin/init-rooms`, {
-      body: JSON.stringify(parsed.data),
-      headers: {
-        Authorization: `Bearer ${coordinatorSecret}`,
-        'Content-Type': 'application/json',
-      },
-      method: 'POST',
-      signal: AbortSignal.timeout(PROVISION_TIMEOUT_MS),
-    });
-
-    return await handleInitRoomsWorkerResponse({
-      eventId: args.eventId,
-      expectedRoomCount: parsed.data.roomIds.length,
-      mapPrepareRpcError,
-      merchantId: args.merchantId,
-      response,
-      rollbackDraft: () => rollbackQuizEdgeDraftBackendMode(args),
-      rpcArgs,
-      supabase: args.supabase,
-    });
-  } catch (cause) {
-    logger.error({
-      cause: cause instanceof Error ? cause.message : String(cause),
-      event: 'quiz_edge_init_rooms_network_error',
-      eventId: args.eventId,
-      merchantId: args.merchantId,
-      message: 'Cloudflare Worker init-rooms request failed',
-    });
-    const rolledBack = await rollbackQuizEdgeDraftBackendMode(args);
+  if (parsed.data.config.edgeAdmissionEnabled && !admissionEnabled) {
     return {
-      code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',
-      message: `Could not reach Cloudflare Edge Worker to initialize quiz rooms${formatRollbackSuffix(rolledBack)}.`,
+      code: 'QUIZ_EDGE_ADMISSION_DISABLED',
+      message: 'Quiz edge admission is temporarily paused.',
       ok: false,
     };
   }
+  const { immediateLaunchToken, ...workerPayload } = parsed.data;
+  const result = await initializeQuizEdgeRooms({
+    body: JSON.stringify(workerPayload),
+    confirmationRpc: immediate
+      ? 'prepare_quiz_edge_immediate_launch_v3'
+      : undefined,
+    coordinatorSecret,
+    edgeBaseUrl,
+    eventId: args.eventId,
+    expectedRoomCount: workerPayload.roomIds.length,
+    fetchImpl: args.fetchImpl ?? fetch,
+    mapPrepareRpcError: (code) => mapPrepareRpcError(code, immediate),
+    merchantId: args.merchantId,
+    rpcArgs: immediate
+      ? { ...rpcArgs, p_expected_launch_token: immediateLaunchToken }
+      : rpcArgs,
+    supabase: args.supabase,
+  });
+  return result.ok && immediate
+    ? {
+        ...result,
+        preparedTiming: {
+          startsAt: new Date(workerPayload.config.startsAtMs).toISOString(),
+          endsAt: new Date(workerPayload.config.endsAtMs).toISOString(),
+        },
+      }
+    : result;
 }

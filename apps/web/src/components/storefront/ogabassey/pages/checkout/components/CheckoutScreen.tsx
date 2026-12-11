@@ -13,6 +13,7 @@ import {
   CheckoutStepComposition,
   type CheckoutStepCompositionSession,
 } from './CheckoutStepComposition';
+import { checkoutScreenStyles } from './checkout-screen-styles';
 import { DeferredCheckoutAuthModal as CheckoutAuthModal } from './DeferredCheckoutAuthModal';
 import { DesktopOrderSummary } from './DesktopOrderSummary';
 
@@ -54,6 +55,7 @@ export function CheckoutScreen({
 
   return (
     <div className="ogabassey-checkout-page min-h-screen bg-gray-50/50 pb-20 flex flex-col">
+      <style>{checkoutScreenStyles}</style>
       <CheckoutHeader onReturnToCart={page.onReturnToCart} />
       {auth.isOpen && (
         <CheckoutAuthModal
@@ -67,7 +69,7 @@ export function CheckoutScreen({
         merchantName={page.merchantName}
         formatCurrency={page.formatCurrency}
       />
-      <div className="w-full max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      <div className="ogabassey-checkout-page__content w-full px-4 sm:px-6 lg:px-8 py-8">
         <CheckoutPageHeading />
         {page.checkoutGroupBanner && (
           <div

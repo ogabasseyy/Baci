@@ -1,5 +1,7 @@
 import { notFound } from 'next/navigation';
 import type { BreadcrumbList, ItemList } from 'schema-dts';
+import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-index.css';
+import '@/app/(storefront)/[slug]/(catalog)/(listing)/ogabassey-discovery.css';
 import { ProductIndexCard } from '@/app/(storefront)/[slug]/(catalog)/(listing)/products/product-index-card';
 import { JsonLd, type JsonLdData } from '@/components/seo/json-ld';
 import { formatDisplayCurrency } from '@/lib/format-display-currency';
@@ -71,6 +73,7 @@ export async function PriceBandPageContent({
     return null;
   }
 
+  const isOgabassey = page.merchant.slug === 'ogabassey';
   const formatProductPrice = (amount: number) =>
     formatDisplayCurrency(amount, page.payoutCurrency, {
       minimumFractionDigits: 0,
@@ -96,9 +99,12 @@ export async function PriceBandPageContent({
         the global shadcn tokens — and establishes its own light surface so the
         content is readable on the dark storefront shell (matching the PDP).
       */}
-      <div className="min-h-[70vh] bg-store-background text-store-background-text">
+      <div
+        data-ogabassey-index={isOgabassey ? 'price-band' : undefined}
+        className="min-h-[70vh] bg-store-background text-store-background-text"
+      >
         <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-          <header className="space-y-3">
+          <header className="oga-index-heading oga-discovery-heading space-y-3">
             <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">
               {page.heading}
             </h1>
@@ -114,6 +120,8 @@ export async function PriceBandPageContent({
                 <ProductIndexCard
                   formattedPrice={formatProductPrice(product.price)}
                   pathPrefix={page.pathPrefix}
+                  modern={isOgabassey}
+                  headingLevel="h3"
                   product={toProductIndexCardModel(product)}
                 />
               </li>
@@ -129,7 +137,7 @@ export async function PriceBandPageContent({
                 {page.guideLinks.map((link) => (
                   <li
                     key={link.href}
-                    className="space-y-1 rounded-2xl border border-store-border p-4"
+                    className="oga-discovery-guide space-y-1 rounded-2xl border border-store-border p-4"
                   >
                     <a
                       href={link.href}

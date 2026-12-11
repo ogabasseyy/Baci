@@ -1,4 +1,4 @@
-import * as WebBrowser from 'expo-web-browser';
+import { openInAppBrowser } from '@/lib/open-in-app-browser';
 
 /** Open only the original Paystack-hosted checkout, never a new payment. */
 export async function openWalletPaystackCheckout(url: string) {
@@ -12,5 +12,5 @@ export async function openWalletPaystackCheckout(url: string) {
   ) {
     throw new Error('Invalid Paystack checkout link');
   }
-  await WebBrowser.openBrowserAsync(url);
+  await openInAppBrowser(url);
 }

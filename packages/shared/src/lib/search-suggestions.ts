@@ -1,5 +1,9 @@
 import { formatMoney } from '../money';
-import { normalizeCanonicalProductCondition } from './product-condition';
+import {
+  formatProductConditionDisplayLabel,
+  normalizeCanonicalProductCondition,
+  type ProductConditionLabelPreset,
+} from './product-condition';
 import { buildProductSearchQuery } from './product-search';
 import type { SearchAssistanceProposal } from './shopping-assistance';
 
@@ -12,7 +16,12 @@ export interface SearchSuggestion {
   proposal: SearchAssistanceProposal;
 }
 export interface CatalogSearchSuggestionOptions {
-  currency?: string;
+  /** Null withholds budget suggestions until the storefront currency is known. */
+  currency?: string | null;
+  /** When supplied, suggest only filters that narrow the current selection. */
+  activeFilters?: SearchAssistanceProposal['filters'];
+  /** Display preset for condition labels (`'standard'` by default). */
+  conditionPreset?: ProductConditionLabelPreset;
 }
 
 function roundBudgetToMagnitude(value: number): number {
@@ -47,23 +56,31 @@ export function buildCatalogSearchSuggestions(
   )
     return [];
   const suggestions: SearchSuggestion[] = [];
+  const active = options?.activeFilters;
   for (const condition of ['used', 'new', 'open_box'] as const) {
     // The RPC returns raw matched conditions including catalog aliases
     // (uk_used, refurbished); canonicalize before comparing so aliased
     // rows still surface their Used / Open-box suggestion.
+    if (active?.condition) break;
+    const matchesCondition = (product: SearchSuggestionProduct) =>
+      normalizeCanonicalProductCondition(product.condition) === condition;
     if (
-      !products.some(
-        (product) =>
-          normalizeCanonicalProductCondition(product.condition) === condition
-      )
-    )
+      !products.some(matchesCondition) ||
+      (active && products.every(matchesCondition))
+    ) {
       continue;
+    }
     const prefix =
-      condition === 'open_box'
-        ? 'Open-box'
-        : condition === 'used'
-          ? 'Used'
-          : 'New';
+      options?.conditionPreset === 'nigerian_electronics'
+        ? (formatProductConditionDisplayLabel(
+            condition,
+            'nigerian_electronics'
+          ) ?? 'New')
+        : condition === 'open_box'
+          ? 'Open-box'
+          : condition === 'used'
+            ? 'Used'
+            : 'New';
     suggestions.push({
       label: `${prefix} ${term}`,
       proposal: {
@@ -77,7 +94,11 @@ export function buildCatalogSearchSuggestions(
     .map((product) => product.price)
     .filter((price) => Number.isFinite(price) && price > 0)
     .sort((a, b) => a - b);
-  if (prices.length > 1 && prices[0] < prices[prices.length - 1]) {
+  if (
+    options?.currency !== null &&
+    prices.length > 1 &&
+    prices[0] < prices[prices.length - 1]
+  ) {
     const currency = options?.currency?.trim() || 'NGN';
     const median = prices[Math.floor((prices.length - 1) / 2)];
     // Fixed ₦100k steps only fit naira-scale catalogs; other currencies
@@ -86,9 +107,15 @@ export function buildCatalogSearchSuggestions(
       currency === 'NGN'
         ? Math.ceil(median / 100000) * 100000
         : roundBudgetToMagnitude(median);
-    if (budget < prices[prices.length - 1]) {
+    if (
+      budget < prices[prices.length - 1] &&
+      (active?.maxPrice === undefined || budget < active.maxPrice) &&
+      (active?.minPrice === undefined || budget >= active.minPrice)
+    ) {
       suggestions.push({
-        label: `${term} up to ${formatBudgetAmount(budget, currency)}`,
+        label: active
+          ? `Up to ${formatBudgetAmount(budget, currency)}`
+          : `${term} up to ${formatBudgetAmount(budget, currency)}`,
         proposal: {
           query: term,
           explanation: 'Refine by your budget.',

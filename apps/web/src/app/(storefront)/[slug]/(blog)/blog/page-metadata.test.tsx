@@ -59,7 +59,9 @@ describe('blog page metadata', () => {
       searchParams: Promise.resolve({}),
     });
 
-    expect(metadata.title).toEqual({ absolute: 'Blog | Ogabassey' });
+    expect(metadata.title).toEqual({
+      absolute: 'Buying Guides & Articles | Ogabassey',
+    });
     expect(String(metadata.description).length).toBeGreaterThan(30);
     expect(metadata.alternates?.canonical).toBe(
       'https://test-store.usebaci.com/blog'
@@ -82,7 +84,9 @@ describe('blog page metadata', () => {
       searchParams: requestSearchParams,
     });
 
-    expect(metadata.title).toEqual({ absolute: 'Blog | Ogabassey' });
+    expect(metadata.title).toEqual({
+      absolute: 'Tech Buying Guides & News | Ogabassey',
+    });
     expect(String(metadata.alternates?.canonical)).toContain('/blog');
     expect(thenSpy).not.toHaveBeenCalled();
   });
@@ -99,7 +103,9 @@ describe('blog page metadata', () => {
       searchParams: Promise.resolve({ page: '2' }),
     });
 
-    expect(metadata.title).toEqual({ absolute: 'Blog | Page 2 | Ogabassey' });
+    expect(metadata.title).toEqual({
+      absolute: 'Buying Guides & Articles | Page 2 | Ogabassey',
+    });
     expect(metadata.robots).toMatchObject({ index: false, follow: true });
     expect(mockGetCachedBlogListing).toHaveBeenCalledWith('test-store', {
       page: 2,
@@ -127,7 +133,9 @@ describe('blog page metadata', () => {
       'https://example.com/blog?page=2'
     );
     expect(metadata.openGraph?.url).toBe('https://example.com/blog?page=2');
-    expect(metadata.title).toEqual({ absolute: 'Blog | Page 2 | Ogabassey' });
+    expect(metadata.title).toEqual({
+      absolute: 'Buying Guides & Articles | Page 2 | Ogabassey',
+    });
     expect(metadata.description).toContain('Page 2:');
     expect(metadata.robots).toMatchObject({ index: false, follow: true });
     expect(metadata.other).toBeUndefined();

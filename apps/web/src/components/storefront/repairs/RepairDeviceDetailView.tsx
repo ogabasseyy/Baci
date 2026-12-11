@@ -60,32 +60,32 @@ export function RepairDeviceDetailView({
   const productHref = buildProductHref(basePath, product);
 
   return (
-    <div className="min-h-screen bg-store-secondary pb-24 pt-8 text-store-background-text md:pb-12">
+    <div className="ogabassey-repairs-surface min-h-screen bg-store-secondary pb-24 pt-8 text-store-background-text md:pb-12">
       <div className="mx-auto flex w-full max-w-4xl flex-col px-4 md:px-6">
         <Link
-          className="mb-6 inline-flex w-fit items-center gap-1.5 text-sm font-medium text-store-background-text/60 hover:text-store-primary"
+          className="mb-5 inline-flex min-h-11 w-fit items-center gap-1.5 text-sm font-medium text-store-background-text/60 hover:text-store-primary"
           href={repairsIndexHref}
         >
           <ArrowLeft aria-hidden="true" size={16} />
           All devices
         </Link>
 
-        <div className="mb-8 flex flex-col gap-5 rounded-3xl border border-store-border bg-store-background p-6 sm:flex-row sm:items-center">
-          <span className="flex size-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-store-secondary text-store-background-text/60">
+        <div className="mb-8 flex flex-col gap-5 rounded-3xl border border-store-border bg-store-background p-6 sm:flex-row sm:items-center sm:gap-8 sm:p-9">
+          <span className="flex size-24 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-store-secondary text-store-background-text/60">
             {device.imageUrl ? (
               <Image
                 alt={label}
-                className="size-20 object-cover"
-                height={80}
+                className="size-24 object-contain"
+                height={96}
                 src={device.imageUrl}
-                width={80}
+                width={96}
               />
             ) : (
               <Icon aria-hidden="true" size={36} />
             )}
           </span>
           <div>
-            <h1 className="text-2xl font-bold text-store-background-text">
+            <h1 className="text-3xl font-bold text-store-background-text sm:text-4xl">
               {label}
             </h1>
             {device.deviceType && (
@@ -95,7 +95,7 @@ export function RepairDeviceDetailView({
             )}
             {product && productHref && (
               <Link
-                className="mt-3 inline-flex items-center text-sm font-semibold text-store-primary underline-offset-2 hover:underline"
+                className="mt-1 inline-flex min-h-11 items-center text-sm font-semibold text-store-primary underline-offset-2 hover:underline"
                 href={productHref}
               >
                 View device
@@ -124,12 +124,12 @@ export function RepairDeviceDetailView({
           </div>
         )}
 
-        <h2 className="mb-4 text-lg font-bold text-store-background-text">
+        <h2 className="mb-4 text-2xl font-bold text-store-background-text">
           Repair options
         </h2>
 
         {quotes.length > 0 ? (
-          <div className="space-y-4">
+          <div className="grid items-stretch gap-4 sm:grid-cols-2">
             {quotes.map((quote) => (
               <RepairQuoteCard
                 bookHref={buildBookHref(basePath, device.slug, quote.id)}

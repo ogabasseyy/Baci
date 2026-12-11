@@ -1,5 +1,7 @@
 import { create } from 'zustand';
 
+type ChatMode = 'assistant' | 'wish' | 'savings-question';
+
 export type NegotiationContext = {
   type: 'single' | 'total';
   itemId?: string;
@@ -22,8 +24,9 @@ export type NegotiationContext = {
 interface UIState {
   isChatOpen: boolean;
   chatInitialMessage: string | null;
+  chatMode: ChatMode;
   isChatDismissed: boolean;
-  openChat: (initialMessage?: string) => void;
+  openChat: (initialMessage?: string, mode?: ChatMode) => void;
   closeChat: () => void;
   clearChatInitialMessage: () => void;
   dismissChat: () => void;
@@ -39,11 +42,13 @@ interface UIState {
 export const useUIStore = create<UIState>((set) => ({
   isChatOpen: false,
   chatInitialMessage: null,
+  chatMode: 'assistant',
   isChatDismissed: false,
-  openChat: (initialMessage) =>
+  openChat: (initialMessage, mode = 'assistant') =>
     set({
       isChatOpen: true,
       chatInitialMessage: initialMessage || null,
+      chatMode: mode,
     }),
   closeChat: () =>
     set({

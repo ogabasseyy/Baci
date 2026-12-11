@@ -89,6 +89,7 @@ describe('GET /agent-commerce.json checkout capabilities', () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       business_name: 'Another Store',
       custom_domain: 'another.example',
+      is_published: true,
       id: 'merchant-2',
       paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
       slug: 'another-store',
@@ -116,6 +117,7 @@ describe('GET /agent-commerce.json checkout capabilities', () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       business_name: 'Another Store',
       custom_domain: 'another.example',
+      is_published: true,
       id: 'merchant-2',
       paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
       slug: 'another-store',
@@ -171,6 +173,7 @@ describe('GET /agent-commerce.json checkout capabilities', () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       business_name: 'Another Store',
       custom_domain: 'another.example',
+      is_published: true,
       id: 'merchant-2',
       paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
       slug: 'another-store',
@@ -196,6 +199,7 @@ describe('GET /agent-commerce.json checkout capabilities', () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       business_name: 'Another Store',
       custom_domain: 'another.example',
+      is_published: true,
       id: 'merchant-2',
       paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
       slug: 'another-store',
@@ -218,6 +222,7 @@ describe('GET /agent-commerce.json checkout capabilities', () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       business_name: 'Another Store',
       custom_domain: 'another.example',
+      is_published: true,
       id: 'merchant-2',
       paystack_subaccount_code: null,
       slug: 'another-store',
@@ -245,6 +250,7 @@ describe('GET /agent-commerce.json checkout capabilities', () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       business_name: 'Another Store',
       custom_domain: 'another.example',
+      is_published: true,
       id: 'merchant-2',
       paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
       slug: 'another-store',
@@ -272,6 +278,7 @@ describe('GET /agent-commerce.json checkout capabilities', () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       business_name: 'Another Store',
       custom_domain: 'another.example',
+      is_published: true,
       feature_settings: { pay_on_delivery_enabled: true },
       id: 'merchant-2',
       paystack_subaccount_code: null,
@@ -303,6 +310,7 @@ describe('GET /agent-commerce.json checkout capabilities', () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       business_name: 'Another Store',
       custom_domain: 'another.example',
+      is_published: true,
       feature_settings: { pay_on_delivery_enabled: true },
       id: 'merchant-2',
       paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
@@ -330,6 +338,7 @@ describe('GET /agent-commerce.json checkout capabilities', () => {
     mockGetMerchantByIdentifier.mockResolvedValue({
       business_name: 'Another Store',
       custom_domain: 'another.example',
+      is_published: true,
       id: 'merchant-2',
       paystack_subaccount_code: 'ACCT_TESTMOCK1234567',
       slug: 'another-store',

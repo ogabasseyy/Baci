@@ -21,6 +21,7 @@ import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
 import { isDomainIdentifier } from '@/lib/validation';
 import { StorefrontRouteNotFoundContent } from '../../../storefront-route-not-found-content';
+import { isOgabasseyBlogStaticTenant } from '../blog-category-routing';
 import { getBlogStorefrontPathPrefix } from '../blog-storefront-path-prefix';
 import { BlogPostBody } from './BlogPostBody';
 import { BlogPostBodyFallback } from './BlogPostBodyFallback';
@@ -259,6 +260,7 @@ async function renderBlogPostContent({
     <BlogPostShell
       beforeChrome={beforeChrome}
       blogHref={`${basePath}/blog`}
+      editorialTheme={isOgabasseyBlogStaticTenant(merchant.slug)}
       header={{
         author_bio: post.author_bio,
         author_name: post.author_name,

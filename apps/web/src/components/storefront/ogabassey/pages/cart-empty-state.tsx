@@ -1,4 +1,4 @@
-import { ArrowRight, ShoppingCart } from 'lucide-react';
+import { ArrowRight, ShoppingBag } from 'lucide-react';
 import Link from 'next/link';
 import type React from 'react';
 import { asRoute } from '@/lib/routes';
@@ -29,20 +29,13 @@ export const CartEmptyState: React.FC<CartEmptyStateProps> = ({ basePath }) => {
       className="ogabassey-cart-empty-state"
     >
       <div className="ogabassey-cart-empty-state__visual" aria-hidden="true">
-        <ShoppingCart size={54} strokeWidth={1.8} />
-        <span className="ogabassey-cart-empty-state__visual-dot" />
-        <span className="ogabassey-cart-empty-state__visual-line" />
+        <ShoppingBag size={36} strokeWidth={1.8} />
       </div>
-
-      <p className="ogabassey-cart-empty-state__eyebrow">
-        Nothing in your cart yet
-      </p>
 
       <h2 id="ogabassey-cart-empty-title">Your cart is empty</h2>
 
       <p className="ogabassey-cart-empty-state__description">
-        Add phones, accessories, or repair services to compare totals and check
-        out when ready.
+        Add phones, accessories, or repair services to get started.
       </p>
 
       <div className="ogabassey-cart-empty-state__actions">

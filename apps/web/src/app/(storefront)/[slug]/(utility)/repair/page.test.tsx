@@ -29,6 +29,11 @@ vi.mock('@/components/storefront/RepairBookingWizard', () => ({
 }));
 
 const mockGetRepairDeviceDetailBySlug = vi.fn();
+const mockGetStoreRepairProduct = vi.fn();
+vi.mock('@/lib/repairs/store-repair-products', () => ({
+  getStoreRepairProduct: (...args: unknown[]) =>
+    mockGetStoreRepairProduct(...args),
+}));
 
 vi.mock('@/lib/repairs/repairs-catalog-data', () => ({
   getRepairDeviceDetailBySlug: (...args: unknown[]) =>
@@ -82,6 +87,77 @@ describe('RepairPage', () => {
     mockRepairBookingWizard.mockClear();
     mockGetRepairDeviceDetailBySlug.mockReset();
     mockGetRepairDeviceDetailBySlug.mockResolvedValue(deviceDetail);
+  });
+
+  it('ignores an unavailable or unpublished product rather than trusting query labels', async () => {
+    vi.mocked(getCachedMerchant).mockResolvedValue(enabledMerchant);
+    mockGetStoreRepairProduct.mockResolvedValue(null);
+    render(
+      await callRepairPage('ogabassey', {
+        product: '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+      })
+    );
+    expect(mockRepairBookingWizard).toHaveBeenCalledWith(
+      expect.objectContaining({ preselection: undefined })
+    );
+  });
+
+  it.each([
+    'product',
+    'device',
+  ])('keeps booking usable when the optional %s lookup fails', async (parameter) => {
+    vi.mocked(getCachedMerchant).mockResolvedValue(enabledMerchant);
+    const isProduct = parameter === 'product';
+    const lookup = isProduct
+      ? mockGetStoreRepairProduct
+      : mockGetRepairDeviceDetailBySlug;
+    lookup.mockRejectedValueOnce(new Error('Catalog unavailable'));
+
+    render(
+      await callRepairPage('ogabassey', {
+        [parameter]: isProduct
+          ? '6b5cb8a4-5575-456c-b936-8cdfae30db74'
+          : 'apple-iphone-13-pro-max',
+      })
+    );
+
+    expect(screen.getByText('Repair booking wizard')).toBeInTheDocument();
+    expect(mockRepairBookingWizard).toHaveBeenCalledWith(
+      expect.objectContaining({ preselection: undefined })
+    );
+  });
+
+  it('rejects malformed product identifiers before querying', async () => {
+    vi.mocked(getCachedMerchant).mockResolvedValue(enabledMerchant);
+    mockGetStoreRepairProduct.mockClear();
+    render(await callRepairPage('ogabassey', { product: 'fake' }));
+    expect(mockGetStoreRepairProduct).not.toHaveBeenCalled();
+  });
+
+  it('prefills a public store product without assigning a repair device or quote id', async () => {
+    vi.mocked(getCachedMerchant).mockResolvedValue(enabledMerchant);
+    mockGetStoreRepairProduct.mockResolvedValue({
+      displayName: 'Apple iPhone 16',
+      deviceType: 'Smartphone',
+    });
+    render(
+      await callRepairPage('ogabassey', {
+        product: '6b5cb8a4-5575-456c-b936-8cdfae30db74',
+      })
+    );
+    expect(mockGetStoreRepairProduct).toHaveBeenCalledWith(
+      enabledMerchant.id,
+      '6b5cb8a4-5575-456c-b936-8cdfae30db74'
+    );
+    expect(mockRepairBookingWizard).toHaveBeenCalledWith(
+      expect.objectContaining({
+        preselection: {
+          deviceLabel: 'Apple iPhone 16',
+          deviceType: 'Smartphone',
+        },
+      })
+    );
+    expect(mockGetRepairDeviceDetailBySlug).not.toHaveBeenCalled();
   });
 
   it('renders crawler-visible repair guidance below the booking wizard', async () => {
@@ -234,10 +310,16 @@ describe('RepairPage', () => {
 
     const metadata = await callGenerateMetadata('ogabassey');
 
-    // Absolute so the platform `%s | Baci` template never applies, and
-    // distinct from the /repairs landing-page title.
-    expect(metadata.title).toEqual({ absolute: 'Book a Repair - Ogabassey' });
+    // Absolute so the platform `%s | Baci` template never applies, uses the
+    // consistent `|` separator, and is distinct from /repairs Repair Lab quotes.
+    expect(metadata.title).toEqual({
+      absolute: 'Book a Device Repair | Ogabassey',
+    });
     expect(metadata.description).toContain('phone, laptop, console');
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Book a Device Repair | Ogabassey',
+    });
     expect(metadata.alternates?.canonical).toBe(
       'https://ogabassey.usebaci.com/repair'
     );

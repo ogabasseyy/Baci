@@ -1,11 +1,14 @@
 import { DEFAULT_MEDIA_CDN_ORIGIN } from '@/config/cdn';
 
+export const OGABASSEY_BRAND_NAME = 'Ogabassey';
 export const OGABASSEY_DOMAIN = 'ogabassey.com';
 export const OGABASSEY_URL = `https://${OGABASSEY_DOMAIN}`;
 export const OGABASSEY_HOME_URL = `${OGABASSEY_URL}/`;
-export const OGABASSEY_TITLE = 'OgaBassey - Official Online Store';
+export const OGABASSEY_SUPPORT_EMAIL = 'support@ogabassey.com';
+export const OGABASSEY_TITLE =
+  'Ogabassey — Phones, Laptops, Swaps & Pay Small Small';
 export const OGABASSEY_DESCRIPTION =
-  'Shop OgaBassey for phones, laptops, gaming consoles, accessories, subscriptions, airtime, data, and flexible payment options in Nigeria.';
+  'Shop new, open-box & tested UK-used iPhones, Samsung, laptops & gaming in Nigeria. Swap devices, book repairs, or Pay Small Small with GIGL delivery.';
 /** First-viewport home extract. Keep this shorter than the H1 box. */
 export const OGABASSEY_HOME_LCP_SUPPORT =
   'Shop phones, laptops, consoles and gadgets in Nigeria.';

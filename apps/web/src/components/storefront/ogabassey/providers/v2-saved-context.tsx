@@ -17,102 +17,23 @@ import {
 import { runWhenPageActivated } from '@/lib/dom/run-when-page-activated';
 import type { Product } from '../types';
 import { readSavedItemsFromStorage } from './read-saved-items-storage';
-
-interface ToastState {
-  show: boolean;
-  message: string;
-  type: 'add' | 'remove';
-}
-
-interface PendingSavedAction {
-  action: 'add' | 'remove';
-  product: Product;
-}
-
-interface V2SavedContextType {
-  savedItems: Product[];
-  toggleSaved: (product: Product) => void;
-  isSaved: (productId: number | string) => boolean;
-  toastState: ToastState;
-  dismissToast: () => void;
-}
+import {
+  type PendingSavedAction,
+  reconcilePendingSavedActions,
+  SAVED_STORAGE_KEY,
+  SERVER_SAVED_CONTEXT_FALLBACK,
+  type ToastState,
+  toggleSavedListItem,
+  type V2SavedContextType,
+  warnMissingSavedProvider,
+  warnSavedStorageUnavailable,
+  writeSavedItemsToStorage,
+} from './v2-saved-storage-helpers';
 
 const V2SavedContext = createContext<
   CommittedSnapshotStore<V2SavedContextType> | undefined
 >(undefined);
-const SAVED_STORAGE_KEY = 'ogabassey_v2_saved';
 const STORAGE_HYDRATION_TIMEOUT_MS = 1200;
-let hasWarnedMissingSavedProvider = false;
-
-const SERVER_SAVED_CONTEXT_FALLBACK: V2SavedContextType = {
-  savedItems: [],
-  toggleSaved: () => undefined,
-  isSaved: () => false,
-  toastState: {
-    show: false,
-    message: '',
-    type: 'add',
-  },
-  dismissToast: () => undefined,
-};
-
-function warnSavedStorageUnavailable(error: unknown) {
-  console.warn('Saved items storage is unavailable', error);
-}
-
-function warnMissingSavedProvider() {
-  if (hasWarnedMissingSavedProvider) {
-    return;
-  }
-
-  hasWarnedMissingSavedProvider = true;
-  console.warn('V2SavedProvider is missing; using inert saved-items fallback');
-}
-
-function writeSavedItemsToStorage(savedItems: Product[]) {
-  try {
-    window.localStorage.setItem(SAVED_STORAGE_KEY, JSON.stringify(savedItems));
-  } catch (error) {
-    warnSavedStorageUnavailable(error);
-  }
-}
-
-function toggleSavedListItem(
-  list: readonly Product[],
-  product: Product
-): { action: 'add' | 'remove'; nextList: Product[] } {
-  const exists = list.some((item) => String(item.id) === String(product.id));
-  if (exists) {
-    return {
-      action: 'remove',
-      nextList: list.filter((item) => String(item.id) !== String(product.id)),
-    };
-  }
-
-  return { action: 'add', nextList: [...list, product] };
-}
-
-function reconcilePendingSavedActions(
-  storedItems: Product[],
-  pendingActions: readonly PendingSavedAction[]
-): Product[] {
-  let nextItems = storedItems;
-
-  for (const pending of pendingActions) {
-    const exists = nextItems.some(
-      (item) => String(item.id) === String(pending.product.id)
-    );
-    if (pending.action === 'add' && !exists) {
-      nextItems = [...nextItems, pending.product];
-    } else if (pending.action === 'remove' && exists) {
-      nextItems = nextItems.filter(
-        (item) => String(item.id) !== String(pending.product.id)
-      );
-    }
-  }
-
-  return nextItems;
-}
 
 export const useV2Saved = () => {
   const store = use(V2SavedContext);
@@ -287,7 +208,14 @@ export const V2SavedProvider: React.FC<{
     setToastState((prev) => ({ ...prev, show: false }));
   };
 
-  const value = { savedItems, toggleSaved, isSaved, toastState, dismissToast };
+  const value = {
+    isHydrated: hasHydratedStorage,
+    savedItems,
+    toggleSaved,
+    isSaved,
+    toastState,
+    dismissToast,
+  };
   const [store] = useState(() => createCommittedSnapshotStore(value));
   useLayoutEffect(() => store.publish(value));
 

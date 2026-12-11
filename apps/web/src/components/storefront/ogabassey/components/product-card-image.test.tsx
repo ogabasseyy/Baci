@@ -10,7 +10,7 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
       alt,
       fill: _fill,
       maxSrcSetWidth,
-      preload: _preload,
+      preload,
       ...imageProps
     } = props;
     // biome-ignore lint/performance/noImgElement: test mock
@@ -23,6 +23,7 @@ vi.mock('@/components/storefront/cdn-format-image', () => ({
             ? String(maxSrcSetWidth)
             : undefined
         }
+        data-preload={String(Boolean(preload))}
       />
     );
   },
@@ -53,10 +54,24 @@ describe('ProductCardImage', () => {
     const img = screen.getByRole('img');
     expect(img).toHaveAttribute('loading', 'eager');
     expect(img).toHaveAttribute('fetchpriority', 'high');
+    expect(img).toHaveAttribute('data-preload', 'false');
     expect(img).toHaveAttribute(
       'src',
       'https://cdn.ogabassey.com/products/iphone-18-pro.avif'
     );
+  });
+
+  it('forwards preloadImage to CdnFormatImage only when explicitly requested', () => {
+    render(
+      <ProductCardImage
+        className="object-cover"
+        imagePriority={true}
+        preloadImage={true}
+        product={baseProduct}
+        sizes="(max-width: 768px) 50vw, 25vw"
+      />
+    );
+    expect(screen.getByRole('img')).toHaveAttribute('data-preload', 'true');
   });
 
   it('defaults to lazy loading and auto fetch priority when imagePriority is omitted', () => {

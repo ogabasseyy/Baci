@@ -7,16 +7,29 @@ const AGENT_AUTH_SCOPES = [
   'agent:checkout:write',
 ] as const;
 
+function resolveDefaultResourceName(normalizedBaseUrl: string): string {
+  const hostname = new URL(normalizedBaseUrl).hostname
+    .toLowerCase()
+    .replace(/^www\./, '');
+  const storeLabel = hostname === 'ogabassey.com' ? 'Ogabassey' : 'Storefront';
+  return `${storeLabel} Agentic Commerce API`;
+}
+
 export function buildOAuthProtectedResourceMetadata({
   baseUrl,
+  storeName,
 }: {
   baseUrl: string;
+  storeName?: string;
 }) {
   const normalizedBaseUrl = normalizeBaseUrl(baseUrl);
+  const trimmedStoreName = storeName?.trim();
 
   return {
     resource: `${normalizedBaseUrl}/api`,
-    resource_name: 'Ogabassey Agentic Commerce API',
+    resource_name: trimmedStoreName
+      ? `${trimmedStoreName} Agentic Commerce API`
+      : resolveDefaultResourceName(normalizedBaseUrl),
     resource_documentation: `${normalizedBaseUrl}/auth.md`,
     authorization_servers: [buildAgentAuthIssuer(normalizedBaseUrl)],
     scopes_supported: [...AGENT_AUTH_SCOPES],

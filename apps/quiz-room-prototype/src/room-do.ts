@@ -1,3 +1,5 @@
+import { acknowledgeScoreboardOutbox } from './acknowledge-scoreboard-outbox';
+import { assertAdmissionEligible } from './assert-admission-eligible';
 import {
   computeAttemptBundleChecksumSha256,
   type PackedMessageWithMetrics,
@@ -31,8 +33,20 @@ import {
   quizAnswerKeyHash,
   sha256Hex,
 } from './crypto';
+import { resolveRoomScoreboardTickMs } from './quiz-pacing';
+import { getRoomAdmissionConfig } from './room-admission-config';
+import { buildRoomAnswerBreakdown } from './room-answer-breakdown';
+import { type AttemptRow, RoomArchiveStore } from './room-archive-store';
+import type { ArchiveProgress } from './room-archive-types';
 import { resolveRoomInitializeTransition } from './room-init-lifecycle';
+import { ownsManifestAttempt } from './room-manifest-ownership';
+import {
+  type ManifestAttemptReader,
+  readManifestAttemptPendingAt,
+} from './room-manifest-recovery';
+import { readScoreboardOutbox } from './room-scoreboard-outbox';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
+import { usesEdgeAdmissions } from './uses-edge-admissions';
 
 interface SelectedQuestionPlan {
   questionId: string;
@@ -51,30 +65,6 @@ interface RoomAlarmState {
   eventStatus: 'active' | 'completed' | 'cancelled';
   retentionExpiresAtMs: number | null;
   nextBatchSeq: number;
-}
-
-interface AttemptRow extends SqlRow {
-  attempt_id: string;
-  admission_id: string;
-  customer_id: string;
-  user_id: string;
-  device_hash: string;
-  leaderboard_username: string;
-  attempt_number: number;
-  rules_version: string;
-  integrity_tier: string;
-  app_version: string;
-  platform: string;
-  start_request_id: string;
-  status: string;
-  started_at_ms: number;
-  submitted_at_ms: number | null;
-  close_reason: string | null;
-  score: number;
-  current_position: number;
-  current_issued_at_ms: number | null;
-  questions_json: string;
-  exported_batch_id: string | null;
 }
 
 interface AnswerRow extends SqlRow {
@@ -147,14 +137,17 @@ export interface QuizRoomHooks {
 }
 
 const DEFAULT_RETENTION_PERIOD_MS = 7 * 24 * 60 * 60 * 1000;
-const DEFAULT_SCOREBOARD_TICK_MS = 2_000;
 const DEFAULT_FLUSH_TICK_MS = 1_000;
 
 function quizEffectiveQuestionDeadlineMs(
   issuedAtMs: number,
   eventEndsAtMs: number,
-  timePerQuestionSeconds: number
+  timePerQuestionSeconds: number,
+  timerMode?: 'per_question' | 'total_time_only'
 ): number {
+  if (timerMode === 'total_time_only') {
+    return eventEndsAtMs;
+  }
   const clampedSeconds = Math.max(0, timePerQuestionSeconds);
   return Math.min(eventEndsAtMs, issuedAtMs + clampedSeconds * 1000);
 }
@@ -234,6 +227,7 @@ function selectQuestionsForAttempt(
  */
 export class QuizRoomEngine {
   readonly roomId: string;
+  private readonly archiveStore: RoomArchiveStore;
   private readonly storage: RoomStorageBackend;
   private readonly controlState: QuizControlStateStore;
   private readonly hooks: QuizRoomHooks;
@@ -258,6 +252,20 @@ export class QuizRoomEngine {
     this.storage = options.storage;
     this.controlState = options.controlState ?? new QuizControlStateStore();
     this.hooks = options.hooks ?? {};
+    this.archiveStore = new RoomArchiveStore(
+      this.storage,
+      {
+        read: (key) => this.readMetaSync(key),
+        write: (key, value) => this.writeMetaSync(key, value),
+      },
+      () => this.requireConfigSync(),
+      (row, config) =>
+        this.finalizeBundleChecksum(
+          row,
+          this.readAttemptAndAnswersSync(row).answerRows,
+          config
+        )
+    );
   }
 
   private ensureSchemaSync(): void {
@@ -385,6 +393,14 @@ export class QuizRoomEngine {
     }
   }
 
+  usesEdgeAdmissions() {
+    return usesEdgeAdmissions(this.requireConfigSync());
+  }
+
+  getAdmissionConfig() {
+    return getRoomAdmissionConfig(this.requireConfigSync(), this.roomId);
+  }
+
   private requireConfigSync(): QuizEventConfig {
     if (this.cachedConfig) return this.cachedConfig;
     const loaded = this.readMetaSync<QuizEventConfig>('config');
@@ -452,6 +468,14 @@ export class QuizRoomEngine {
     return minTs;
   }
 
+  private getEffectiveScoreboardTickMsSync(config: QuizEventConfig): number {
+    if (config.scoreboardTickMs !== undefined) return config.scoreboardTickMs;
+    const row = this.storage.exec<{ c: number }>(
+      `SELECT count(*) AS c FROM (SELECT 1 FROM room_attempts LIMIT 1001)`
+    ).rows[0];
+    return resolveRoomScoreboardTickMs(Number(row?.c ?? 0));
+  }
+
   private enqueueSubmittedAttemptSync(
     attemptId: string,
     config: QuizEventConfig,
@@ -484,7 +508,7 @@ export class QuizRoomEngine {
         nowMs + (config.flushTickMs ?? DEFAULT_FLUSH_TICK_MS),
       nextScoreboardTickMs: includeScoreboard
         ? (alarmState.nextScoreboardTickMs ??
-          nowMs + (config.scoreboardTickMs ?? DEFAULT_SCOREBOARD_TICK_MS))
+          nowMs + this.getEffectiveScoreboardTickMsSync(config))
         : alarmState.nextScoreboardTickMs,
     };
     this.writeAlarmStateSync(updatedAlarm);
@@ -539,6 +563,22 @@ export class QuizRoomEngine {
 
   getNextAlarmMs(): number | null {
     return this.storage.getAlarm();
+  }
+
+  getSealedArchivePage(cursor: string) {
+    return this.archiveStore.getSealedArchivePage(cursor);
+  }
+
+  getArchiveProgress() {
+    return this.archiveStore.getArchiveProgress();
+  }
+
+  recordArchiveProgress(progress: ArchiveProgress) {
+    this.archiveStore.recordArchiveProgress(progress);
+  }
+
+  recordArchiveReceipt(receipt: NonNullable<QuizRoomSealManifest['archive']>) {
+    this.archiveStore.recordArchiveReceipt(receipt);
   }
 
   getSealManifest(): QuizRoomSealManifest | null {
@@ -605,7 +645,8 @@ export class QuizRoomEngine {
     const deadlineMs = quizEffectiveQuestionDeadlineMs(
       issuedAtMs,
       config.endsAtMs,
-      config.timePerQuestionSeconds
+      config.timePerQuestionSeconds,
+      config.timerMode
     );
     return {
       id: plan.questionId,
@@ -737,7 +778,8 @@ export class QuizRoomEngine {
       const deadlineMs = quizEffectiveQuestionDeadlineMs(
         currentIssuedAtMs,
         config.endsAtMs,
-        config.timePerQuestionSeconds
+        config.timePerQuestionSeconds,
+        config.timerMode
       );
       if (nowMs >= deadlineMs) {
         const existingAns = this.storage.exec<{ position: number }>(
@@ -865,7 +907,6 @@ export class QuizRoomEngine {
   startAttempt(input: StartAttemptInput): QuizWireAttemptResponse {
     this.appCounters.roomRequests += 1;
     const nowMs = input.nowMs ?? Date.now();
-    this.controlState.assertFreshForNewStart(nowMs);
 
     if (input.ticket.roomId !== this.roomId) {
       throw new QuizRoomError(
@@ -877,6 +918,17 @@ export class QuizRoomEngine {
 
     return this.storage.transactionSync(() => {
       const config = this.requireConfigSync();
+      const edgeAdmissionEnabled = usesEdgeAdmissions(config);
+      if (edgeAdmissionEnabled) {
+        assertAdmissionEligible(
+          this.controlState.getSnapshot(),
+          input.ticket,
+          nowMs
+        );
+      } else {
+        this.controlState.assertFreshForNewStart(nowMs);
+      }
+
       const alarmState = this.getAlarmStateSync(config);
 
       if (input.ticket.eventId !== config.eventId) {
@@ -902,6 +954,13 @@ export class QuizRoomEngine {
         input.acceptedRulesVersion !== config.rulesVersion
       ) {
         throw new QuizRoomError('QZ400', 'quiz_rules_acceptance_required', 400);
+      }
+      if (edgeAdmissionEnabled && input.ticket.expiresAtMs < config.endsAtMs) {
+        throw new QuizRoomError(
+          'QUIZ_PASS_INVALID',
+          'Refresh your quiz player pass',
+          401
+        );
       }
       if (
         config.mode === 'test' &&
@@ -1011,6 +1070,11 @@ export class QuizRoomEngine {
       ).length;
       if (nonResetCount >= config.maxAttempts) {
         throw new QuizRoomError('QZ030', 'attempt_limit_reached', 409);
+      }
+
+      // Resume and start-request replays above do not consume a new window.
+      if (config.endsAtMs - nowMs < config.timePerQuestionSeconds * 1000) {
+        throw new QuizRoomError('QZ002', 'quiz_event_not_open', 409);
       }
 
       const maxNum = existingRows.reduce(
@@ -1229,7 +1293,8 @@ export class QuizRoomEngine {
           const prevDeadlineMs = quizEffectiveQuestionDeadlineMs(
             existingAns.issued_at_ms,
             config.endsAtMs,
-            config.timePerQuestionSeconds
+            config.timePerQuestionSeconds,
+            config.timerMode
           );
           if (receivedAtMs < prevDeadlineMs) {
             const variant = this.variantIndex.get(targetPlan.variantId);
@@ -1278,16 +1343,14 @@ export class QuizRoomEngine {
                 attemptRow.attempt_id
               );
             }
-            const nextAlarmState =
-              isRepairedFinalQuestion ||
-              (canRecoverTimelyFinalAnswer && timelyScoreDelta > 0)
-                ? this.enqueueSubmittedAttemptSync(
-                    attemptRow.attempt_id,
-                    config,
-                    alarmState,
-                    nowMs
-                  )
-                : alarmState;
+            const nextAlarmState = canRecoverTimelyFinalAnswer
+              ? this.enqueueSubmittedAttemptSync(
+                  attemptRow.attempt_id,
+                  config,
+                  alarmState,
+                  nowMs
+                )
+              : alarmState;
             const refreshed = {
               ...attemptRow,
               score: attemptRow.score + timelyScoreDelta,
@@ -1314,7 +1377,8 @@ export class QuizRoomEngine {
       const deadlineMs = quizEffectiveQuestionDeadlineMs(
         issuedAtMs,
         config.endsAtMs,
-        config.timePerQuestionSeconds
+        config.timePerQuestionSeconds,
+        config.timerMode
       );
       const answeredInMs = Math.min(
         60_000,
@@ -1416,6 +1480,18 @@ export class QuizRoomEngine {
         nowMs
       );
     });
+  }
+
+  ownsManifestAttempt(reader: ManifestAttemptReader): boolean {
+    return ownsManifestAttempt(this.storage, reader);
+  }
+
+  getManifestAttemptPendingAt(reader: ManifestAttemptReader): number | null {
+    return readManifestAttemptPendingAt(
+      this.storage,
+      this.requireConfigSync(),
+      reader
+    );
   }
 
   resumeAttempt(
@@ -1550,6 +1626,19 @@ export class QuizRoomEngine {
     });
   }
 
+  getManifestAnswerBreakdown(reader: ManifestAttemptReader) {
+    if (!this.ownsManifestAttempt(reader) || !this.getSealManifest())
+      return null;
+    const attempt = this.storage.exec<AttemptRow>(
+      'SELECT * FROM room_attempts WHERE attempt_id = ?',
+      reader.attemptId
+    ).rows[0];
+    if (!attempt) return null;
+    this.requireConfigSync();
+    const { answerRows } = this.readAttemptAndAnswersSync(attempt);
+    return buildRoomAnswerBreakdown(answerRows, this.variantIndex, attempt);
+  }
+
   private readAttemptAndAnswersSync(attempt: AttemptRow): {
     attempt: AttemptRow;
     answerRows: AnswerRow[];
@@ -1638,6 +1727,19 @@ export class QuizRoomEngine {
   private async flushPendingBatchesSerialized(
     nowMs: number
   ): Promise<PackedMessageWithMetrics[]> {
+    const config = this.readMetaSync<QuizEventConfig>('config');
+    if (config?.admissionSettlementVersion === 'v2_edge_manifest') {
+      this.storage.transactionSync(() => {
+        this.storage.exec('DELETE FROM room_outbox');
+        const alarm = this.getAlarmStateSync(config);
+        if (alarm.nextFlushTickMs !== null) {
+          const next = { ...alarm, nextFlushTickMs: null };
+          this.writeAlarmStateSync(next);
+          this.scheduleNextAlarmSync(config, next);
+        }
+      });
+      return [];
+    }
     const pendingRaw = this.storage.transactionSync(() => {
       const config = this.readMetaSync<QuizEventConfig>('config');
       if (!config)
@@ -2014,6 +2116,16 @@ export class QuizRoomEngine {
       }
 
       const alarmState = this.getAlarmStateSync(config);
+      if (
+        alarmState.sealed &&
+        (alarmState.persistedCloseAtMs !== persistedCloseAtMs ||
+          alarmState.sealMode !== mode)
+      )
+        throw new QuizRoomError(
+          'QUIZ_SEAL_CONFLICT',
+          'Conflicting concurrent seal',
+          409
+        );
       const effectiveCloseMs =
         mode === 'scheduled_ends_at' ? config.endsAtMs : persistedCloseAtMs;
       const closeReason: QuizAttemptCloseReason =
@@ -2143,6 +2255,9 @@ export class QuizRoomEngine {
     );
 
     const manifest: QuizRoomSealManifest = {
+      ...(prep.admissionSettlementVersion === 'v2_edge_manifest'
+        ? { archiveEvent: { merchantId: prep.merchantId, mode: prep.mode } }
+        : {}),
       eventId: prep.eventId,
       roomId: this.roomId,
       persistedCloseAtMs,
@@ -2155,10 +2270,7 @@ export class QuizRoomEngine {
       roomChecksumSha256,
     };
 
-    this.storage.transactionSync(() => {
-      this.writeMetaSync('seal_manifest', manifest);
-    });
-    return manifest;
+    return this.archiveStore.commitSealManifest(manifest, this.controlState);
   }
 
   /**
@@ -2260,14 +2372,8 @@ export class QuizRoomEngine {
       alarmState.nextScoreboardTickMs !== null &&
       nowMs >= alarmState.nextScoreboardTickMs
     ) {
-      const pending = this.storage.exec<AttemptRow>(
-        `SELECT a.*
-         FROM room_scoreboard_outbox o
-         INNER JOIN room_attempts a ON a.attempt_id = o.attempt_id
-         WHERE a.status = 'submitted' AND a.submitted_at_ms IS NOT NULL
-         ORDER BY o.attempt_id ASC`
-      ).rows;
-      if (pending.length > 0) {
+      const { competitive, pending } = readScoreboardOutbox(this.storage);
+      if (competitive.length > 0) {
         scoreboardTicked = true;
         if (this.hooks.onScoreboardTick) {
           await this.hooks.onScoreboardTick({
@@ -2275,7 +2381,7 @@ export class QuizRoomEngine {
             merchantId: config.merchantId,
             roomId: this.roomId,
             tickAtMs: nowMs,
-            submissions: pending.map((a) => ({
+            submissions: competitive.map((a) => ({
               attemptId: a.attempt_id,
               customerId: a.customer_id,
               userId: a.user_id,
@@ -2290,14 +2396,8 @@ export class QuizRoomEngine {
           });
         }
       }
-      const deliveredIds = pending.map((a) => a.attempt_id);
       this.storage.transactionSync(() => {
-        for (const attemptId of deliveredIds) {
-          this.storage.exec(
-            `DELETE FROM room_scoreboard_outbox WHERE attempt_id = ?`,
-            attemptId
-          );
-        }
+        acknowledgeScoreboardOutbox(this.storage, pending);
         this.storage.exec(
           `DELETE FROM room_scoreboard_outbox
            WHERE NOT EXISTS (
@@ -2317,8 +2417,7 @@ export class QuizRoomEngine {
             ...latest,
             nextScoreboardTickMs:
               remaining > 0 && nowMs < config.endsAtMs
-                ? nowMs +
-                  (config.scoreboardTickMs ?? DEFAULT_SCOREBOARD_TICK_MS)
+                ? nowMs + this.getEffectiveScoreboardTickMsSync(config)
                 : null,
           };
           this.writeAlarmStateSync(updated);
@@ -2369,6 +2468,7 @@ export class QuizRoomEngine {
     if (
       !alarmState.sealed ||
       !sealManifest ||
+      (!!sealManifest.archiveEvent && !sealManifest.archive) ||
       unackedBatches > 0 ||
       alarmState.retentionExpiresAtMs === null
     ) {

@@ -30,4 +30,27 @@ describe('StorefrontSearchReadinessCard', () => {
       screen.getByRole('link', { name: 'products missing image' })
     ).toHaveAttribute('href', '/dashboard/products');
   });
+
+  it('renders actionable guidance linking to storefront profile when site_title is missing or generic', () => {
+    render(
+      <StorefrontSearchReadinessCard
+        assessment={{
+          tier: 'indexable',
+          blockers: [],
+          improvements: [
+            {
+              code: 'missing_custom_site_title',
+              href: '/dashboard/settings#storefront-profile',
+            },
+          ],
+        }}
+      />
+    );
+
+    expect(
+      screen.getByRole('link', {
+        name: /set a custom storefront seo title/i,
+      })
+    ).toHaveAttribute('href', '/dashboard/settings#storefront-profile');
+  });
 });

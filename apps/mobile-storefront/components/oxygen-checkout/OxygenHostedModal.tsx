@@ -1,4 +1,4 @@
-import { type RefObject, useLayoutEffect } from 'react';
+import { type RefObject, useLayoutEffect, useState } from 'react';
 import { Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useOxygenColors } from './OxygenFormPrimitives';
@@ -10,6 +10,9 @@ export function OxygenHostedModal({
   ...props
 }: OxygenHostedSurfaceProps & { handlesForeground?: RefObject<boolean> }) {
   const colors = useOxygenColors();
+  // ReactModalHostManager dispatches onShow from the Android Dialog listener.
+  // iOS fires it after presenting the view controller.
+  const [presented, setPresented] = useState(false);
   useLayoutEffect(() => {
     if (!handlesForeground) return;
     handlesForeground.current = true;
@@ -22,10 +25,11 @@ export function OxygenHostedModal({
       visible
       animationType="none"
       presentationStyle="fullScreen"
+      onShow={() => setPresented(true)}
       onRequestClose={props.onExit}
     >
       <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-        <OxygenHostedSurface {...props} />
+        <OxygenHostedSurface {...props} autoOpenSelfie={presented} />
       </SafeAreaView>
     </Modal>
   );

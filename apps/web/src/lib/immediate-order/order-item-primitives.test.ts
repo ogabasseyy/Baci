@@ -64,5 +64,11 @@ describe('order-item-primitives', () => {
         created_at: '2026-01-01T00:00:00.000Z',
       }).toISOString()
     ).toBe('2026-01-15T00:00:00.000Z');
+    expect(
+      getImmediateInvoiceDueDate({
+        created_at: '2026-12-06T14:28:00.000Z',
+        payment_due_date: '2026-12-09',
+      }).toISOString()
+    ).toBe('2026-12-09T14:28:00.000Z');
   });
 });

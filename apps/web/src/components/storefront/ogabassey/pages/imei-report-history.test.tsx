@@ -131,7 +131,7 @@ describe('completed report reopening', () => {
       screen.getByRole('button', { name: 'My completed reports' })
     );
     fireEvent.click(
-      await screen.findByRole('button', { name: /Open SIM Lock report for/ })
+      await screen.findByRole('button', { name: /Open iPhone SIM Lock Check report for/ })
     );
     expect(
       await screen.findByRole('heading', { name: 'iPhone 17 Pro Max' })
@@ -181,7 +181,7 @@ it('keeps the same checkout key when a timed-out follow-up is retried after reop
   render(<OgabasseyImeiChecker />);
   fireEvent.click(screen.getByRole('button', { name: 'My completed reports' }));
   fireEvent.click(
-    await screen.findByRole('button', { name: /Open SIM Lock report for/ })
+    await screen.findByRole('button', { name: /Open iPhone SIM Lock Check report for/ })
   );
   mocks.check.mockReset().mockResolvedValueOnce({
     ...success(),
@@ -194,7 +194,7 @@ it('keeps the same checkout key when a timed-out follow-up is retried after reop
   const key = mocks.check.mock.calls[0][3];
   fireEvent.click(screen.getByRole('button', { name: 'My completed reports' }));
   fireEvent.click(
-    await screen.findByRole('button', { name: /Open SIM Lock report for/ })
+    await screen.findByRole('button', { name: /Open iPhone SIM Lock Check report for/ })
   );
   mocks.check.mockResolvedValue(
     success({ ...result, blacklistStatus: 'Clean' })

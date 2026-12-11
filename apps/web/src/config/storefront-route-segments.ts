@@ -108,15 +108,13 @@ const STOREFRONT_ROUTE_FIRST_SEGMENTS = new Set<string>([
 // retired alias and redirects non-OgaBassey stores to their home. A suffixed
 // `/unlock-orders/<path>` remains eligible for the proxy's retired-alias redirect.
 //
-// `black-friday` (#4252) follows the same exact-path rule: the
-// (storefront)/[slug]/black-friday page owns `/black-friday` only (falling back
-// to the `black-friday` category listing for other stores). As with
-// `unlock-orders`, a suffixed `/black-friday/<path>` stays eligible for the
-// retired-alias redirect when a merchant's retired slug is `black-friday`;
-// otherwise it reaches the categorized PDP as before.
+// `black-friday` and `santa-savings` follow the same rule. Each page owns
+// its exact path and falls back to the category listing for other stores.
+// Suffixed paths stay eligible for retired-alias redirects or categorized PDPs.
 const RETIRED_SLUG_STRIP_EXACT_LIVE_PAGE_SEGMENTS = new Set<string>([
   'black-friday',
   'gift-cards',
+  'santa-savings',
   'unlock-orders',
 ]);
 

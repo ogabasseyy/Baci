@@ -35,6 +35,44 @@ describe('getStorefrontPathPrefix', () => {
     ).toBe('');
   });
 
+  it('keeps canonical links when a domain rewrite retains only its forwarded host', () => {
+    expect(
+      getStorefrontPathPrefix(
+        new Headers({
+          host: 'localhost:3109',
+          'x-forwarded-host': 'www.ogabassey.com',
+        }),
+        { custom_domain: 'ogabassey.com', slug: 'ogabassey.com' }
+      )
+    ).toBe('');
+  });
+
+  it.each([
+    { host: 'platform.example' },
+    { host: 'ogabassey.com', 'x-custom-domain': 'other.example' },
+    { host: 'ogabassey.com', 'x-merchant-slug': 'other' },
+    { host: 'ogabassey.com', 'x-merchant-domain': 'other.example' },
+  ] as Record<
+    string,
+    string
+  >[])('preserves the path when routing disagrees with the domain slug (%j)', (headers) => {
+    expect(
+      getStorefrontPathPrefix(new Headers(headers), {
+        custom_domain: 'ogabassey.com',
+        slug: 'ogabassey.com',
+      })
+    ).toBe('/ogabassey.com');
+  });
+
+  it('does not infer a domain rewrite from the host alone for a normal slug', () => {
+    expect(
+      getStorefrontPathPrefix(new Headers({ host: 'ogabassey.com' }), {
+        custom_domain: 'ogabassey.com',
+        slug: 'ogabassey',
+      })
+    ).toBe('/ogabassey');
+  });
+
   it('uses root-relative links for trusted custom-domain headers without host fixtures', () => {
     expect(
       getStorefrontPathPrefix(

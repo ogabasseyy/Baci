@@ -20,15 +20,16 @@ export function SantaWidget() {
         <button
           type="button"
           onClick={() => setIsOpen(true)}
-          className="fixed bottom-6 right-6 z-50 size-16 rounded-full bg-red-600 text-white shadow-2xl flex items-center justify-center hover:bg-red-700 transition-all duration-300 hover:scale-110 animate-bounce"
+          className="fixed bottom-6 right-6 z-50 size-16 flex items-center justify-center bg-transparent transition-all duration-300 hover:scale-110 animate-bounce"
           style={{ animationDuration: '2s' }}
           aria-label="Chat with Santa"
         >
           <Image
             src="/african-santa-head.svg"
             alt="Santa"
-            width={48}
-            height={48}
+            width={64}
+            height={64}
+            className="pointer-events-none scale-[1.47] object-contain drop-shadow-lg"
             sizes="64px"
           />
         </button>

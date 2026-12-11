@@ -1,15 +1,14 @@
+import '@/app/(storefront)/storefront-cart-empty.css';
 import type { Metadata } from 'next';
-import { cookies } from 'next/headers';
 import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
-import { CommerceRouteLoading } from '@/app/(storefront)/[slug]/storefront-loading-ui';
+import { CartLoadingShell } from '@/components/storefront/ogabassey/pages/cart-loading-shell';
 import { CartPageWrapper } from '@/components/storefront/ogabassey/pages/cart-page-wrapper';
 import {
   getCachedMerchant,
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
-import { createClient } from '@/lib/supabase/server';
 import { isDomainIdentifier } from '@/lib/validation';
 
 export const metadata: Metadata = {
@@ -24,7 +23,7 @@ export default function CartPage({
   params: Promise<{ slug: string }>;
 }) {
   return (
-    <Suspense fallback={<CommerceRouteLoading />}>
+    <Suspense fallback={<CartLoadingShell />}>
       <ResolvedCartPage params={params} />
     </Suspense>
   );
@@ -49,44 +48,17 @@ export async function ResolvedCartPage({
     return null;
   }
 
+  const vatEnabled = merchant.vat_registration_status === 'registered';
+  const vatRate = merchant.vat_rate ?? 7.5;
+
   return (
-    <Suspense fallback={<CommerceRouteLoading />}>
-      <CartContent merchantId={merchant.id} merchantSlug={merchant.slug} />
+    <Suspense fallback={<CartLoadingShell />}>
+      <CartPageWrapper
+        merchantId={merchant.id}
+        merchantSlug={merchant.slug}
+        vatEnabled={vatEnabled}
+        vatRate={vatRate}
+      />
     </Suspense>
-  );
-}
-
-async function CartContent({
-  merchantId,
-  merchantSlug,
-}: {
-  merchantId: string;
-  merchantSlug: string;
-}) {
-  const cookieStore = await cookies();
-  const supabase = createClient(cookieStore);
-  const { data: vatSettings, error } = await supabase
-    .from('merchants')
-    .select('vat_registration_status, vat_rate')
-    .eq('id', merchantId)
-    .single();
-
-  if (error) {
-    console.error('Failed to fetch VAT settings:', {
-      merchantId,
-      error: error.message,
-    });
-  }
-
-  const vatEnabled = vatSettings?.vat_registration_status === 'registered';
-  const vatRate = vatSettings?.vat_rate ?? 7.5;
-
-  return (
-    <CartPageWrapper
-      merchantId={merchantId}
-      merchantSlug={merchantSlug}
-      vatEnabled={vatEnabled}
-      vatRate={vatRate}
-    />
   );
 }

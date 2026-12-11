@@ -66,7 +66,8 @@ function renderOgabasseyStaticHomePageContentFromShell({
           </div>
           <Suspense fallback={<OgabasseyHomeHeroReserveFallback />}>
             <OgabasseyHomePageContent
-              omitDocumentHeading
+              omitDocumentHeading={false}
+              omitHeroIllustrationPreload
               pathPrefix={pathPrefix}
               shellMerchantId={shellMerchantId}
               shellSlides={shellSlides}
@@ -87,7 +88,8 @@ function renderOgabasseyStaticHomePageContentFromShell({
           {omitCommittedHero ? (
             <OgabasseyHomePageContent
               canonicalDomain={pathPrefix === ''}
-              omitDocumentHeading
+              omitDocumentHeading={false}
+              omitHeroIllustrationPreload
               pathPrefix={pathPrefix}
               shellMerchantId={shellMerchantId}
               shellSlides={shellSlides}

@@ -8,14 +8,15 @@ import {
   isQuizEdgeProvisioningConfigured,
   provisionQuizEdgeRooms,
   type QuizEdgeLaunchConfig,
-  rollbackQuizEdgeDraftBackendMode,
+  type QuizSettlementVersion,
 } from '@/lib/quiz/quiz-edge-provision';
 
 export type QuizEdgeLaunchOutcome =
   | { event: QuizDraftEvent; ok: true }
-  | { code: string; message: string; ok: false };
+  | { code: string; message: string; ok: false; retryAfter?: string };
 
 export type QuizLaunchedWithBackend = QuizDraftEvent & {
+  admission_settlement_version?: string;
   backend_mode?: string;
   expected_room_count?: number | null;
 };
@@ -27,7 +28,9 @@ export async function findLaunchedMerchantQuizWithBackendV2(args: {
 }): Promise<QuizLaunchedWithBackend | null> {
   const { data, error } = await args.supabase
     .from('quiz_events')
-    .select('id, slug, status, title, backend_mode, expected_room_count')
+    .select(
+      'id, slug, status, title, backend_mode, expected_room_count, admission_settlement_version'
+    )
     .eq('id', args.eventId)
     .eq('merchant_id', args.merchantId)
     .eq('contract_version', 2)
@@ -36,10 +39,12 @@ export async function findLaunchedMerchantQuizWithBackendV2(args: {
 
   if (error || !isQuizDraftEvent(data)) return null;
   const row = data as {
+    admission_settlement_version?: string;
     backend_mode?: unknown;
     expected_room_count?: unknown;
   };
   return {
+    admission_settlement_version: row.admission_settlement_version,
     ...(typeof row.backend_mode === 'string'
       ? { backend_mode: row.backend_mode }
       : {}),
@@ -56,7 +61,8 @@ export async function findLaunchedMerchantQuizWithBackendV2(args: {
 
 export function resolveAlreadyLaunchedEdgeResult(
   alreadyLaunched: QuizLaunchedWithBackend,
-  expectedRoomCount: number
+  expectedRoomCount: number,
+  version: QuizSettlementVersion = 'v1_pg_admissions'
 ): QuizEdgeLaunchOutcome {
   if (alreadyLaunched.backend_mode !== 'edge_rooms') {
     return {
@@ -64,6 +70,17 @@ export function resolveAlreadyLaunchedEdgeResult(
       message:
         'This quiz is already launched on Standard Postgres and cannot be switched to Edge Rooms.',
       ok: false,
+    };
+  }
+  if (
+    (alreadyLaunched.admission_settlement_version ?? 'v1_pg_admissions') !==
+    version
+  ) {
+    return {
+      ok: false,
+      code: 'QUIZ_SETTLEMENT_VERSION_LOCKED',
+      message:
+        'This quiz is already launched with a different settlement version.',
     };
   }
   if (alreadyLaunched.expected_room_count !== expectedRoomCount) {
@@ -86,16 +103,21 @@ export function resolveAlreadyLaunchedEdgeResult(
 
 /**
  * Provisions Cloudflare Edge rooms BEFORE launch commits. Returns `null` when
- * the caller should proceed to launch, or a terminal `QuizEdgeLaunchOutcome`
- * (idempotent success or failure).
+ * a scheduled launch can proceed, the pinned timing for immediate launch,
+ * or a terminal idempotent success or failure.
  */
 export async function prepareEdgeRoomsBeforeLaunch(args: {
   eventId: string;
   expectedRoomCount: number;
+  admissionSettlementVersion?: QuizSettlementVersion;
   launchConfig: QuizEdgeLaunchConfig;
   merchantId: string;
   supabase: QuizSupabaseClient;
-}): Promise<QuizEdgeLaunchOutcome | null> {
+}): Promise<
+  | QuizEdgeLaunchOutcome
+  | { preparedTiming: { startsAt: string; endsAt: string } }
+  | null
+> {
   if (!isQuizEdgeProvisioningConfigured()) {
     return {
       code: 'QUIZ_EDGE_NOT_CONFIGURED',
@@ -109,10 +131,14 @@ export async function prepareEdgeRoomsBeforeLaunch(args: {
     eventId: args.eventId,
     expectedRoomCount: args.expectedRoomCount,
     launchConfig: args.launchConfig,
+    admissionSettlementVersion: args.admissionSettlementVersion,
     merchantId: args.merchantId,
     supabase: args.supabase,
   });
-  if (provisioned.ok) return null;
+  if (provisioned.ok)
+    return provisioned.preparedTiming
+      ? { preparedTiming: provisioned.preparedTiming }
+      : null;
 
   if (provisioned.code === 'QUIZ_EVENT_NOT_DRAFT') {
     const alreadyLaunched = await findLaunchedMerchantQuizWithBackendV2({
@@ -123,20 +149,18 @@ export async function prepareEdgeRoomsBeforeLaunch(args: {
     if (alreadyLaunched) {
       return resolveAlreadyLaunchedEdgeResult(
         alreadyLaunched,
-        args.expectedRoomCount
+        args.expectedRoomCount,
+        args.admissionSettlementVersion
       );
     }
   }
-  return {
-    code: provisioned.code,
-    message: provisioned.message,
-    ok: false,
-  };
+  return provisioned;
 }
 
 export async function resolveLateEdgeLaunchFallback(args: {
   eventId: string;
   expectedRoomCount: number;
+  admissionSettlementVersion?: QuizSettlementVersion;
   merchantId: string;
   raceLabel: string;
   supabase: QuizSupabaseClient;
@@ -149,7 +173,8 @@ export async function resolveLateEdgeLaunchFallback(args: {
   if (!alreadyLaunched) return null;
   const resolved = resolveAlreadyLaunchedEdgeResult(
     alreadyLaunched,
-    args.expectedRoomCount
+    args.expectedRoomCount,
+    args.admissionSettlementVersion
   );
   if (!resolved.ok) {
     logger.warn({
@@ -162,23 +187,4 @@ export async function resolveLateEdgeLaunchFallback(args: {
     });
   }
   return resolved;
-}
-
-export async function rollbackEdgeDraftAndAnnotateFailure(args: {
-  eventId: string;
-  failure: { code: string; message: string; ok: false };
-  merchantId: string;
-  supabase: QuizSupabaseClient;
-}): Promise<{ code: string; message: string; ok: false }> {
-  const rolledBack = await rollbackQuizEdgeDraftBackendMode({
-    eventId: args.eventId,
-    merchantId: args.merchantId,
-    supabase: args.supabase,
-  });
-  return rolledBack
-    ? args.failure
-    : {
-        ...args.failure,
-        message: `${args.failure.message} Automatic Edge draft reset also failed.`,
-      };
 }

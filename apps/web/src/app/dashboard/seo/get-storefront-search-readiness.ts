@@ -7,7 +7,10 @@ import { buildStoreUrl } from '@/lib/store-url';
 import { buildHomeSeoDecision } from '@/lib/storefront-seo/build-home-seo-decision';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import { createClient } from '@/lib/supabase/server';
-import { buildStorefrontSearchReadinessAssessment } from './build-storefront-search-readiness-assessment';
+import {
+  buildStorefrontSearchReadinessAssessment,
+  hasCustomSiteTitle,
+} from './build-storefront-search-readiness-assessment';
 import { countProductsMissingEffectivePublicImagesInPages } from './count-products-missing-effective-public-images-in-pages';
 import { countProductsMissingUsableDescriptionsInPages } from './count-products-missing-usable-descriptions-in-pages';
 import { hasPublishableTrustPolicy } from './has-publishable-trust-policy';
@@ -71,7 +74,7 @@ export async function getStorefrontSearchReadiness(merchantId: string) {
     supabase
       .from('merchants')
       .select(
-        'business_name, is_published, slug, site_description, site_tagline, support_email, support_phone, trust_profile'
+        'business_name, is_published, slug, site_title, site_description, site_tagline, support_email, support_phone, trust_profile'
       )
       .eq('id', merchant.id)
       .maybeSingle(),
@@ -129,6 +132,7 @@ export async function getStorefrontSearchReadiness(merchantId: string) {
       canonicalUrl,
       merchantName: merchantFacts.business_name ?? null,
     }),
+    hasCustomSiteTitle: hasCustomSiteTitle(merchantFacts.site_title),
     hasCustomStoreDescription: Boolean(
       merchantFacts.site_description?.trim() ||
         merchantFacts.site_tagline?.trim()

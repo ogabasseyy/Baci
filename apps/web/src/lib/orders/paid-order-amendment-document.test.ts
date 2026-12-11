@@ -58,6 +58,65 @@ describe('loadPaidOrderDocument', () => {
   });
 
   it.each([
+    {
+      amount: -100,
+      created_at: null,
+      status: 'completed',
+      transaction_type: 'payment',
+    },
+    {
+      amount: 100,
+      created_at: null,
+      status: 'pending',
+      transaction_type: 'payment',
+    },
+    {
+      amount: 100,
+      created_at: null,
+      status: 'success',
+      transaction_type: 'refund',
+    },
+  ])('rejects invalid pinned merchant settlement rows (%j)', async (payment) => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: {
+        amendment,
+        documentNumber: 2,
+        inputs: {
+          order,
+          items,
+          merchantRecordedPricing: true,
+          payments: [payment],
+        },
+      },
+      error: null,
+    });
+    await expect(
+      loadPaidOrderDocument({ rpc }, orderId, revision)
+    ).resolves.toEqual({ data: null, error: 'invalid' });
+  });
+
+  it.each([
+    -1, 481,
+  ])('rejects impossible merchant-recorded VAT %s', async (taxAmount) => {
+    const rpc = vi.fn().mockResolvedValue({
+      data: {
+        amendment,
+        documentNumber: 2,
+        inputs: {
+          order: { ...order, tax_amount: taxAmount },
+          items,
+          merchantRecordedPricing: true,
+          payments: [],
+        },
+      },
+      error: null,
+    });
+    await expect(
+      loadPaidOrderDocument({ rpc }, orderId, revision)
+    ).resolves.toEqual({ data: null, error: 'invalid' });
+  });
+
+  it.each([
     ['P0002', 'not_found'],
     ['PGRST202', 'unavailable'],
   ])('maps RPC error %s to %s', async (code, error) => {

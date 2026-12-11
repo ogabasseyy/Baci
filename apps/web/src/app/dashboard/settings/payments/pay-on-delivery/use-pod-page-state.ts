@@ -5,15 +5,13 @@ import {
   buildPodBrandToggleInput,
   buildPodDeactivateRuleInput,
   buildPodSettingsPatch,
-  type PayOnDeliveryLocationInput,
-  type PayOnDeliveryLocationMode,
   type PayOnDeliveryManagementState,
   type PayOnDeliveryRule,
   type PayOnDeliveryRuleEffect,
   type PayOnDeliverySelectorItem,
   resolvePodUpsertInputForExistingTarget,
 } from '@baci/shared/contracts';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useToast } from '@/hooks/use-toast';
 import {
   deletePodRule,
@@ -23,11 +21,27 @@ import {
   upsertPodRule,
 } from './pod-api';
 
-export function usePodPageState(merchantId?: string) {
+export function usePodPageState(
+  merchantId?: string,
+  options?: {
+    initialState?: PayOnDeliveryManagementState | null;
+    initialError?: string | null;
+  }
+) {
   const { toast } = useToast();
-  const [state, setState] = useState<PayOnDeliveryManagementState | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
+  const hasInitialState =
+    options?.initialState !== undefined && options.initialState !== null;
+  const hasInitialError =
+    options?.initialError !== undefined && options.initialError !== null;
+  const hasInitialData = hasInitialState || hasInitialError;
+  const mutationEpochRef = useRef(0);
+  const [state, setState] = useState<PayOnDeliveryManagementState | null>(
+    options?.initialState ?? null
+  );
+  const [loading, setLoading] = useState(!hasInitialData);
+  const [loadError, setLoadError] = useState<string | null>(
+    options?.initialError ?? null
+  );
   const [busy, setBusy] = useState(false);
   const [editorOpen, setEditorOpen] = useState(false);
   const [editingRule, setEditingRule] = useState<PayOnDeliveryRule | null>(
@@ -53,16 +67,21 @@ export function usePodPageState(merchantId?: string) {
   };
 
   useEffect(() => {
-    if (!merchantId) return;
+    if (!merchantId || hasInitialError) return;
     let cancelled = false;
-    setLoading(true);
-    setLoadError(null);
+    const startEpoch = mutationEpochRef.current;
+    if (!hasInitialState) {
+      setLoading(true);
+      setLoadError(null);
+    }
     void fetchPodManagementState(merchantId)
       .then((next) => {
-        if (!cancelled) setState(next);
+        if (!cancelled && mutationEpochRef.current === startEpoch) {
+          setState(next);
+        }
       })
       .catch((error: unknown) => {
-        if (!cancelled) {
+        if (!cancelled && !hasInitialState) {
           setLoadError(
             error instanceof Error
               ? error.message
@@ -71,12 +90,12 @@ export function usePodPageState(merchantId?: string) {
         }
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        if (!cancelled && !hasInitialState) setLoading(false);
       });
     return () => {
       cancelled = true;
     };
-  }, [merchantId]);
+  }, [merchantId, hasInitialState, hasInitialError]);
 
   const handleMutationError = (error: unknown, fallbackTitle: string) => {
     if (error instanceof PodApiConflictError) {
@@ -114,6 +133,7 @@ export function usePodPageState(merchantId?: string) {
   };
 
   const withBusy = async (task: () => Promise<void>, fallbackTitle: string) => {
+    mutationEpochRef.current += 1;
     setBusy(true);
     try {
       await task();
@@ -124,14 +144,9 @@ export function usePodPageState(merchantId?: string) {
     }
   };
 
-  const handleSaveSettings = async (input: {
-    enabled?: boolean;
-    minimumProductSubtotal?: string | null;
-    maximumProductSubtotal?: string | null;
-    locationMode?: PayOnDeliveryLocationMode;
-    locations?: PayOnDeliveryLocationInput[];
-    toastTitle?: string;
-  }) => {
+  const handleSaveSettings = async (
+    input: Parameters<typeof buildPodSettingsPatch>[2] & { toastTitle?: string }
+  ) => {
     if (!merchantId || !state) return;
     const { toastTitle, ...overrides } = input;
     await withBusy(async () => {
@@ -231,16 +246,9 @@ export function usePodPageState(merchantId?: string) {
     }, 'Failed to update brand');
   };
 
-  const handleUpsertRule = async (input: {
-    ruleId: string | null;
-    expectedRowVersion: number;
-    targetType: PayOnDeliveryRule['targetType'];
-    targetId: string | null;
-    effect: PayOnDeliveryRule['effect'];
-    minimumProductSubtotal: string | null;
-    maximumProductSubtotal: string | null;
-    active: boolean;
-  }) => {
+  const handleUpsertRule = async (
+    input: Parameters<typeof resolvePodUpsertInputForExistingTarget>[1]
+  ) => {
     if (!merchantId || !state) return;
     const resolvedInput = resolvePodUpsertInputForExistingTarget(
       state.rules,

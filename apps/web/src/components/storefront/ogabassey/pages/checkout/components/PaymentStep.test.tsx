@@ -1,10 +1,21 @@
 import { useState } from 'react';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { captureClientEvent } from '@/lib/posthog/capture-client-event';
 import { PaymentStep } from './PaymentStep';
+import {
+  createPaymentStepDefaultProps,
+  type FeatureSettings,
+} from './PaymentStep.test-support';
 import type { PaymentMethod, PaymentTab } from '../types';
+
+vi.mock('./DeferredPaymentOptionsPanel', async () => {
+  const { DeferredPaymentOptionsPanel } = await import(
+    './DeferredPaymentOptionsPanel.test-support'
+  );
+  return { DeferredPaymentOptionsPanel };
+});
 
 vi.mock('@/lib/posthog/capture-client-event', () => ({
   captureClientEvent: vi.fn(),
@@ -20,53 +31,8 @@ vi.mock('../../../components/PaymentLogos', () => ({
   BankTransferLogo: vi.fn(({ className }) => <div data-testid="bank-transfer-logo" className={className} />),
 }));
 
-type StepName = 'contact' | 'delivery' | 'payment';
-
-interface CompletedSteps {
-  contact: boolean;
-  delivery: boolean;
-}
-
-interface FeatureSettings {
-  paystack_enabled?: boolean;
-  korapay_enabled?: boolean;
-  juicyway_enabled?: boolean;
-  pay_on_delivery_enabled?: boolean;
-  credpal_enabled?: boolean;
-  credit_direct_enabled?: boolean;
-  klump_enabled?: boolean;
-  klump_min_amount?: number | string | null;
-  klump_max_amount?: number | string | null;
-  wallet_paystack_dva_enabled?: boolean;
-}
-
 describe('PaymentStep', () => {
-  const defaultProps = {
-    currentStep: 'payment' as StepName,
-    completedSteps: { contact: true, delivery: true } as CompletedSteps,
-    paymentTab: 'full' as PaymentTab,
-    setPaymentTab: vi.fn(),
-    paymentMethod: '' as PaymentMethod,
-    setPaymentMethod: vi.fn(),
-    isProcessing: false,
-    isPayForMeValid: true,
-    isDeliveryValid: true,
-    payForMeDetails: { name: '', contact: '', note: '' },
-    setPayForMeDetails: vi.fn(),
-    dva: { isInitializingDva: false },
-    newsletterOptIn: false,
-    setNewsletterOptIn: vi.fn(),
-    handlePlaceOrder: vi.fn(),
-    setCurrentStep: vi.fn(),
-    merchant: { paystack_subaccount_code: 'ACCT_123' },
-    user: null,
-    remainingAmount: 10000,
-    orderAmount: 10000,
-    redvaultAvailable: false,
-    redvaultStatus: 'idle' as const,
-    redvaultSummary: null,
-    redvaultOrderReady: false,
-  };
+  const defaultProps = createPaymentStepDefaultProps();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -243,7 +209,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} />);
 
       // Assert
-      expect(screen.getByText('Paystack')).toBeInTheDocument();
+      expect(screen.getByText('Pay with Card')).toBeInTheDocument();
       expect(screen.getByTestId('paystack-logo')).toBeInTheDocument();
     });
 
@@ -253,7 +219,7 @@ describe('PaymentStep', () => {
 
       // Assert
       expect(
-        screen.queryByRole('radio', { name: /^bank transfer/i })
+        screen.queryByRole('radio', { name: /^pay with bank transfer/i })
       ).not.toBeInTheDocument();
     });
 
@@ -269,7 +235,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       expect(
-        screen.getByRole('radio', { name: /^bank transfer/i })
+        screen.getByRole('radio', { name: /^pay with bank transfer/i })
       ).toBeInTheDocument();
     });
 
@@ -280,7 +246,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} currency="GHS" />);
 
       // Assert
-      expect(screen.queryByText('Paystack')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Card')).not.toBeInTheDocument();
     });
 
     it('hides Bank Transfer on a non-NGN checkout even when DVA is enabled', () => {
@@ -300,7 +266,7 @@ describe('PaymentStep', () => {
 
       // Assert
       expect(
-        screen.queryByRole('radio', { name: /^bank transfer/i })
+        screen.queryByRole('radio', { name: /^pay with bank transfer/i })
       ).not.toBeInTheDocument();
     });
 
@@ -334,8 +300,8 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       // Assert
-      expect(screen.queryByText('Paystack')).not.toBeInTheDocument();
-      expect(screen.queryByText('Bank Transfer')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Card')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Bank Transfer')).not.toBeInTheDocument();
     });
 
     it('hides Korapay when explicitly disabled in feature settings', () => {
@@ -360,8 +326,8 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       // Assert
-      expect(screen.queryByText('Paystack')).not.toBeInTheDocument();
-      expect(screen.queryByText('Bank Transfer')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Card')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Bank Transfer')).not.toBeInTheDocument();
     });
 
     it('shows Pay with Crypto when Juicyway is enabled in feature settings', () => {
@@ -412,7 +378,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} setPaymentMethod={setPaymentMethod} />);
 
       // Act
-      const paystackLabel = screen.getByText('Paystack').closest('label');
+      const paystackLabel = screen.getByText('Pay with Card').closest('label');
       if (paystackLabel) fireEvent.click(paystackLabel);
 
       // Assert
@@ -437,7 +403,7 @@ describe('PaymentStep', () => {
       );
 
       // Act
-      fireEvent.click(screen.getByRole('radio', { name: /^bank transfer/i }));
+      fireEvent.click(screen.getByRole('radio', { name: /^pay with bank transfer/i }));
 
       // Assert
       expect(setPaymentMethod).toHaveBeenCalledWith('bank_transfer');
@@ -1270,7 +1236,7 @@ describe('PaymentStep', () => {
       );
 
       // Assert
-      const paystackLabel = screen.getByText('Paystack').closest('label');
+      const paystackLabel = screen.getByText('Pay with Card').closest('label');
       expect(paystackLabel?.className).toContain('border-store-primary');
       expect(paystackLabel?.className).toContain('bg-store-primary/5');
     });
@@ -1300,7 +1266,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={null} />);
 
       // Assert
-      expect(screen.queryByText('Paystack')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Card')).not.toBeInTheDocument();
     });
 
     it('handles undefined merchant gracefully', () => {
@@ -1308,7 +1274,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={undefined} />);
 
       // Assert
-      expect(screen.queryByText('Paystack')).not.toBeInTheDocument();
+      expect(screen.queryByText('Pay with Card')).not.toBeInTheDocument();
     });
 
     it('handles merchant with null feature_settings', () => {
@@ -1322,7 +1288,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       // Assert
-      expect(screen.getByText('Paystack')).toBeInTheDocument();
+      expect(screen.getByText('Pay with Card')).toBeInTheDocument();
     });
 
     it('handles merchant with undefined feature_settings', () => {
@@ -1336,7 +1302,7 @@ describe('PaymentStep', () => {
       render(<PaymentStep {...defaultProps} merchant={merchant} />);
 
       // Assert
-      expect(screen.getByText('Paystack')).toBeInTheDocument();
+      expect(screen.getByText('Pay with Card')).toBeInTheDocument();
     });
 
     it('handles remainingAmount of 0', () => {

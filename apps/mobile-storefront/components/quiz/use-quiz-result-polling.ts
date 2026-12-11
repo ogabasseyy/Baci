@@ -1,12 +1,18 @@
+import { createQuizPacingRatchet } from '@baci/shared/lib/quiz-pacing';
 import { useEffect, useRef } from 'react';
 import { AppState } from 'react-native';
-import { fetchQuizResult } from '@/services/quiz-results';
+import {
+  fetchQuizResult,
+  type QuizResultPacingUpdate,
+} from '@/services/quiz-results';
 import type { QuizEventBackendMode, QuizV2Result } from '@/services/quiz-types';
 import { backoffDelay } from './quiz-backoff-delay';
 import { isOverloadError } from './quiz-is-overload-error';
 import { randomDelay } from './quiz-random-delay';
 import { withSpread } from './quiz-with-spread';
 import { useQuizResultRealtimeWakeup } from './use-quiz-result-realtime-wakeup';
+
+import { useQuizServerClock } from './use-quiz-server-clock';
 
 export const QUIZ_RESULT_POLL_INTERVAL_MS = 5_000;
 export const QUIZ_RESULT_POLL_MAX_INTERVAL_MS = 30_000;
@@ -15,6 +21,8 @@ const QUIZ_RESULT_POST_DEADLINE_FALLBACK_JITTER_MS = 4_000;
 // Spread of the realtime "results ready" wake-up so thousands of phones do
 // not all poll in the same instant.
 export const QUIZ_RESULT_WAKEUP_MAX_DELAY_MS = 4_000;
+// An attempt with no timely answers never receives a published rank.
+const EDGE_RANK_GRACE_MS = 5 * 60_000;
 const QUIZ_RESULT_OVERLOAD_RETRY_FLOOR_MS = 15_000;
 
 function getStableFallbackDelayMs(attemptId: string): number {
@@ -31,30 +39,35 @@ function getStableFallbackDelayMs(attemptId: string): number {
 function getPendingPollDelayMs(
   availableAt: string | null,
   attemptId: string,
-  nowMs = Date.now()
+  options: {
+    closeJitterMs?: number | null;
+    postClosePollMs?: number | null;
+    nowMs?: number;
+  } = {}
 ): number {
+  const nowMs = options.nowMs ?? Date.now();
   const availableAtMs = availableAt ? Date.parse(availableAt) : Number.NaN;
   if (Number.isFinite(availableAtMs) && availableAtMs > nowMs) {
-    // availableAt is server time while nowMs is device time. A device clock
-    // that is behind can otherwise sleep this hook for hours and miss the
-    // publication. Realtime normally wakes us sooner; this cap is the safe
-    // HTTP fallback when that channel is unavailable.
     const waitMs = availableAtMs - nowMs;
     if (waitMs >= QUIZ_RESULT_POLL_MAX_INTERVAL_MS) {
-      // Spread (+/- 20%) so phones that finished together do not keep
-      // polling in step every 30 s until the event ends.
       return withSpread(QUIZ_RESULT_POLL_MAX_INTERVAL_MS);
     }
-    // availableAt is the event end: the same instant for every player. Spread
-    // this poll like the wake-up so the phones do not all ask at once. The
-    // spread is added after the cap check, so the wait can be up to 4 s over
-    // the cap; the cap is there to stop an hours-long sleep, not as a ceiling.
-    return waitMs + randomDelay(QUIZ_RESULT_WAKEUP_MAX_DELAY_MS);
+    const maxJitter =
+      typeof options.closeJitterMs === 'number' &&
+      Number.isFinite(options.closeJitterMs)
+        ? Math.max(0, options.closeJitterMs)
+        : QUIZ_RESULT_WAKEUP_MAX_DELAY_MS;
+    return waitMs + randomDelay(maxJitter);
+  }
+  if (
+    typeof options.postClosePollMs === 'number' &&
+    Number.isFinite(options.postClosePollMs)
+  ) {
+    return withSpread(options.postClosePollMs);
   }
   if (Number.isFinite(availableAtMs)) {
     return getStableFallbackDelayMs(attemptId);
   }
-  // No time given: same slow fallback, spread for the same reason.
   return withSpread(QUIZ_RESULT_POLL_MAX_INTERVAL_MS);
 }
 
@@ -77,19 +90,24 @@ export function useQuizResultPolling({
   attemptId,
   backendMode = 'postgres',
   enabled,
+  eventEndsAt = null,
   eventId,
   expectedUserId,
   getCurrentUserId,
   onResult,
+  serverNow = null,
 }: {
   attemptId: string | null;
   backendMode?: QuizEventBackendMode;
   enabled: boolean;
+  eventEndsAt?: string | null;
   eventId: string | null;
   expectedUserId: string | null;
   getCurrentUserId?: () => string | null;
+  serverNow?: string | null;
   onResult: (result: QuizV2Result) => void;
 }) {
+  const { offsetMs } = useQuizServerClock(serverNow);
   const currentUserIdRef = useRef(getCurrentUserId);
   const pollNowRef = useRef<() => void>(() => undefined);
   currentUserIdRef.current = getCurrentUserId;
@@ -109,6 +127,14 @@ export function useQuizResultPolling({
     let inFlight = false;
     let resumeAfterFlight = false;
     let consecutiveFailures = 0;
+    let hasObservedPollHint = false;
+    let hasObservedOverload = false;
+    let postCloseRatchet = createQuizPacingRatchet(
+      QUIZ_RESULT_POLL_INTERVAL_MS
+    );
+    let closeJitterHintMs: number | null = null;
+    let edgeEndsAtHint = eventEndsAt;
+    const pollingStartedAt = Date.now() + offsetMs;
     let appIsActive =
       AppState.currentState !== 'background' &&
       AppState.currentState !== 'inactive';
@@ -132,18 +158,54 @@ export function useQuizResultPolling({
       let shouldContinue = false;
       let nextDelayMs = QUIZ_RESULT_POLL_INTERVAL_MS;
       try {
-        const result = await fetchQuizResult({ attemptId, expectedUserId });
+        const handlePacingUpdate = (update: QuizResultPacingUpdate) => {
+          if (update.edgeEndsAt) edgeEndsAtHint = update.edgeEndsAt;
+          if (update.closeJitterMs !== null) {
+            closeJitterHintMs =
+              closeJitterHintMs === null
+                ? update.closeJitterMs
+                : Math.max(closeJitterHintMs, update.closeJitterMs);
+          }
+          if (update.pollAfterMs !== null) {
+            if (!hasObservedPollHint && !hasObservedOverload) {
+              hasObservedPollHint = true;
+              postCloseRatchet = createQuizPacingRatchet(update.pollAfterMs);
+            } else {
+              hasObservedPollHint = true;
+              postCloseRatchet.observeHint(update.pollAfterMs);
+            }
+          }
+        };
+        const result = await fetchQuizResult({
+          attemptId,
+          eventId,
+          expectedUserId,
+          onPacingUpdate: handlePacingUpdate,
+        });
         consecutiveFailures = 0;
+        const closeMs = Date.parse(edgeEndsAtHint ?? '');
+        const rankDeadlineMs =
+          (Number.isFinite(closeMs) ? closeMs : pollingStartedAt) +
+          EDGE_RANK_GRACE_MS;
         const isPendingEdgeMaterialization =
           backendMode === 'edge_rooms' &&
           result.availability === 'unavailable' &&
-          result.reason === 'not_found';
+          result.reason === 'not_found' &&
+          Date.now() + offsetMs < rankDeadlineMs;
         if (result.availability === 'pending' || isPendingEdgeMaterialization) {
           shouldContinue = true;
-          nextDelayMs = getPendingPollDelayMs(
-            result.availability === 'pending' ? result.availableAt : null,
-            attemptId
-          );
+          const effectiveAvailableAt =
+            result.availability === 'pending' && result.availableAt
+              ? result.availableAt
+              : edgeEndsAtHint;
+          nextDelayMs = getPendingPollDelayMs(effectiveAvailableAt, attemptId, {
+            closeJitterMs: closeJitterHintMs,
+            nowMs: Date.now() + offsetMs,
+            postClosePollMs:
+              hasObservedPollHint || hasObservedOverload
+                ? postCloseRatchet.current()
+                : null,
+          });
         }
         if (cancelled) return;
         if (
@@ -159,6 +221,10 @@ export function useQuizResultPolling({
       } catch (error) {
         shouldContinue = true;
         consecutiveFailures += 1;
+        if (isOverloadError(error)) {
+          hasObservedOverload = true;
+          postCloseRatchet.observeOverload();
+        }
         nextDelayMs = getFailedPollDelayMs(consecutiveFailures, error);
       } finally {
         inFlight = false;
@@ -211,5 +277,14 @@ export function useQuizResultPolling({
       if (timeoutId) clearTimeout(timeoutId);
       subscription.remove();
     };
-  }, [attemptId, backendMode, enabled, expectedUserId, onResult]);
+  }, [
+    attemptId,
+    backendMode,
+    enabled,
+    eventEndsAt,
+    eventId,
+    expectedUserId,
+    onResult,
+    offsetMs,
+  ]);
 }

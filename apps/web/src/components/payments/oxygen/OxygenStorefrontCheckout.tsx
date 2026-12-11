@@ -152,6 +152,7 @@ export async function OxygenStorefrontCheckout({
               <OxygenApplicationDialog
                 orderId={orderId}
                 merchantSlug={merchantSlug}
+                allowChooseAnotherPaymentMethod
                 selfieOrigins={selfieOrigins}
                 hostedOrigins={hostedOrigins}
                 prefill={contact}

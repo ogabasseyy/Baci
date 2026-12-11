@@ -225,6 +225,19 @@ describe('chat route helpers', () => {
     );
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
     expect(await response.text()).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
+    expect(CUSTOMER_CHAT_FALLBACK_TEXT).not.toMatch(/temporarily busy/i);
+    expect(CUSTOMER_CHAT_FALLBACK_TEXT).not.toContain('—');
+  });
+
+  it('supports merchant-specific static chat fallback text overrides', async () => {
+    const response = createStaticChatFallbackResponse(
+      'Reach our store desk on WhatsApp while our assistant reconnects.'
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.text()).toBe(
+      'Reach our store desk on WhatsApp while our assistant reconnects.'
+    );
   });
 
   it('counts a route deadline down without going negative', () => {

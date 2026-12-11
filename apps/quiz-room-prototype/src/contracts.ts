@@ -50,6 +50,7 @@ export interface QuizAdmissionTicket {
   leaderboardUsername: string;
   expiresAtMs: number;
   admissionId?: string;
+  emailIdentityRevision?: number;
   mode?: QuizMode;
   issuedAtMs?: number;
 }
@@ -88,6 +89,11 @@ export interface QuizQuestionSlot {
 }
 
 export interface QuizEventConfig {
+  edgeAdmissionEnabled?: boolean;
+  admissionSettlementVersion?: 'v1_pg_admissions' | 'v2_edge_manifest';
+  expectedRoomIds?: readonly string[];
+  maxEntrants?: number | null;
+  deviceCap?: number;
   eventId: string;
   merchantId: string;
   mode: QuizMode;
@@ -95,6 +101,7 @@ export interface QuizEventConfig {
   rulesVersion: string;
   questionCount: number;
   timePerQuestionSeconds: number;
+  timerMode?: 'per_question' | 'total_time_only';
   maxAttempts: number;
   startsAtMs: number;
   endsAtMs: number;
@@ -187,6 +194,8 @@ export interface QuizAttemptBundle {
 }
 
 export interface QuizRoomSealManifest {
+  archiveEvent?: { merchantId: string; mode: QuizMode };
+  archive?: import('./room-archive-types').ArchiveReceipt;
   eventId: string;
   roomId: string;
   persistedCloseAtMs: number;

@@ -1,5 +1,4 @@
-import { prefetchDNS } from 'react-dom';
-import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/storefront-origins';
+import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
 
 /**
  * Warms DNS for the Ogabassey media CDN during the static shell flush.
@@ -8,6 +7,6 @@ import { OGABASSEY_CDN_ORIGIN } from '@/components/storefront/ogabassey/config/s
  * preconnect warning in Lighthouse.
  */
 export function OgabasseyStaticResourceHints() {
-  prefetchDNS(OGABASSEY_CDN_ORIGIN);
+  prefetchOgabasseyCdnDns();
   return null;
 }

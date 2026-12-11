@@ -58,7 +58,7 @@ export async function extractCheckoutNameReply(input: {
     },
     schema: checkoutNameDecisionSchema,
     system:
-      'The assistant just asked the shopper for the first and last name for their new checkout. Extract only the name the shopper wants on this order from their response, regardless of how they say it. Return JSON {"checkoutName":{"firstName":"...", "lastName":"..."}} if both parts are explicitly provided, or {"checkoutName":null} if either part is missing, unclear, or the customer did not supply a checkout name. Never guess.',
+      'The assistant just asked the shopper for the first and last name for their new checkout. Extract only the name the shopper wants on this order from their response, regardless of how they say it. Return JSON {"checkoutName":{"firstName":"...", "lastName":"..."}} if both parts are explicitly provided, or {"checkoutName":null} if either part is missing, unclear, or the customer did not supply a checkout name. Set shoppingQuestion to true only for a clear product question with no personal information or partial name. Never guess.',
     messages: [
       {
         role: 'user',
@@ -71,6 +71,7 @@ export async function extractCheckoutNameReply(input: {
     maxOutputTokens: 120,
     overallTimeoutMs: input.overallTimeoutMs,
   });
+  if (!object.checkoutName && object.shoppingQuestion === true) return null;
   return {
     ok: true as const,
     ...(object.checkoutName

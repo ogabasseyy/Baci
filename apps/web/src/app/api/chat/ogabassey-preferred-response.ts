@@ -1,6 +1,7 @@
 import type { AiChatProvider } from '@/env';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { withChatTenantHeader } from './chat-tenant';
+import { classifyOgabasseyChatTurn } from './classify-ogabassey-chat-turn';
 import { tryFastCatalogResponse } from './fast-catalog-response';
 import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
@@ -68,7 +69,11 @@ export async function tryOgabasseyPreferredResponse(
       );
     }
     commerceContext = resolveOgabasseyCommerceContext(messages);
-    if (commerceContext.explicitPersonal) {
+    const previous = messages.at(-2);
+    if (
+      commerceContext.explicitPersonal ||
+      (previous && classifyOgabasseyChatTurn(previous).collectsContact)
+    ) {
       return withChatTenantHeader(
         await negotiateChatAgentUiResponse(
           request,
@@ -83,7 +88,8 @@ export async function tryOgabasseyPreferredResponse(
     if (!resolveOgabasseyCommerceContext(phoneHistory).guarded) {
       const phone = await tryOgabasseyPhoneResponse(
         request,
-        phoneHistory,
+        // Let the orchestrator see the boundary before resolving a checkpoint.
+        messages,
         tenant,
         remainingRouteMs()
       );

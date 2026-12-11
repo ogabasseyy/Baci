@@ -364,7 +364,9 @@ describe('Ekaette staging product research', () => {
     });
 
     mocks.generate
-      .mockResolvedValueOnce({ object: { checkoutName: null } })
+      .mockResolvedValueOnce({
+        object: { checkoutName: null, shoppingQuestion: true },
+      })
       .mockResolvedValueOnce({
         object: {
           ...reply,

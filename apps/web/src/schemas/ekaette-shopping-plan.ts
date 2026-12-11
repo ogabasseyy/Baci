@@ -39,7 +39,22 @@ const target = z.strictObject({
 });
 
 export const shoppingPlanSchema = z.strictObject({
-  intent: z.enum(['lookup', 'compare', 'recommend', 'clarify', 'other']),
+  intent: z.enum([
+    'lookup',
+    'compare',
+    'recommend',
+    'clarify',
+    'other',
+    'advice',
+    'discover',
+    'recheck',
+  ]),
+  selectionIndex: z.number().int().min(0).max(1).optional(),
+  checks: z
+    .array(z.enum(['activation', 'battery', 'repairs', 'network', 'hardware']))
+    .min(1)
+    .max(3)
+    .optional(),
   targets: z.array(target).max(2),
   budget: budget.nullable(),
   priority: z

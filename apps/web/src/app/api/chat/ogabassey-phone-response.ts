@@ -1,7 +1,7 @@
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { orchestrateShoppingTurn } from '@/lib/ekaette-shopping/orchestrate-shopping-turn';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
 import { rechecksCurrentPhoneChoice } from '@/lib/ekaette-shopping/rechecks-current-phone-choice';
-import { runPhoneShoppingTurn } from '@/lib/ekaette-shopping/run-phone-shopping-turn';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 import { acceptsAgentUi } from './accepts-agent-ui';
 import { withChatTenantHeader } from './chat-tenant';
@@ -17,7 +17,7 @@ import {
 
 export async function tryOgabasseyPhoneResponse(
   request: Request,
-  messages: Parameters<typeof runPhoneShoppingTurn>[0]['messages'],
+  messages: Parameters<typeof orchestrateShoppingTurn>[0]['messages'],
   tenant: AgenticChatTenant,
   remainingMs: number
 ): Promise<Response | null> {
@@ -29,28 +29,30 @@ export async function tryOgabasseyPhoneResponse(
     request.signal,
     AbortSignal.timeout(deadline),
   ]);
-  const prior = readShoppingStateHeader(
-    request.headers.get('x-baci-shopping-state')
-  );
+  const header = request.headers.get('x-baci-shopping-state');
+  const checkpoint = header?.startsWith('ek1.') ? header : undefined;
+  const prior = readShoppingStateHeader(header);
   const turn = await withTimeout(
-    runPhoneShoppingTurn({
+    orchestrateShoppingTurn({
       messages,
       tenant,
       deadlineMs: Date.now() + deadline,
       signal,
       prior,
-      legacyFallback: true,
+      checkpoint,
     }),
     deadline,
     'Phone catalog lookup timed out'
-  ).catch((): { reply: FastCatalogReply; state: undefined } => ({
-    reply: {
-      events: [],
-      text: 'I couldn’t check phone prices and stock right now. Please try again or open the product page.',
-      catalogChecked: false,
-    },
-    state: undefined,
-  }));
+  ).catch(
+    (): { reply: FastCatalogReply; state: undefined; checkpoint?: string } => ({
+      reply: {
+        events: [],
+        text: 'I couldn’t check phone prices and stock right now. Please try again or open the product page.',
+        catalogChecked: false,
+      },
+      state: undefined,
+    })
+  );
   if (request.signal.aborted)
     return withChatTenantHeader(
       createClientClosedRequestResponse(),
@@ -102,10 +104,11 @@ export async function tryOgabasseyPhoneResponse(
       JSON.stringify(reply.verifiedSources)
     );
   }
+  response.headers.set('Cache-Control', 'no-store');
   if (state)
     response.headers.set(
       'x-baci-shopping-state',
-      encodeURIComponent(JSON.stringify(state))
+      turn.checkpoint ?? encodeURIComponent(JSON.stringify(state))
     );
   return response;
 }

@@ -107,6 +107,7 @@ export const checkoutNameSchema = z.object({
 
 export const checkoutNameDecisionSchema = z.object({
   checkoutName: checkoutNameSchema.nullable(),
+  shoppingQuestion: z.boolean().optional(),
 });
 
 export const chatAutoReplySchema = z.object({

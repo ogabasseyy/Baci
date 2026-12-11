@@ -1,0 +1,125 @@
+import 'server-only';
+import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
+import {
+  classifyOgabasseyChatTurn,
+  type OgabasseyChatTurn,
+} from '@/app/api/chat/classify-ogabassey-chat-turn';
+import { tryFastCatalogChat } from '@/app/api/chat/fast-catalog-flow';
+import type { FastCatalogReply } from '@/app/api/chat/fast-catalog-reply';
+import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
+import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
+import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
+import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { recheckShoppingSelection } from './recheck-shopping-selection';
+import { requestShoppingDecision } from './request-shopping-decision';
+import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
+import { shoppingCheckpoint } from './shopping-checkpoint';
+
+const INSPECTION = {
+  activation:
+    'Have the seller remove the previous owner’s account and let you complete setup. Walk away if the phone still asks for their password.',
+  battery:
+    'Check battery health on the actual phone and watch for sudden drops in charge.',
+  repairs:
+    'Ask what has been replaced and check for parts or service warnings in Settings.',
+  network: 'Try your own SIM and make a call before committing.',
+  hardware:
+    'Test the cameras, microphone, charging port and touch response across the screen.',
+};
+type ShoppingReply = {
+  reply: FastCatalogReply;
+  state?: ShoppingState;
+  checkpoint?: string;
+};
+export async function orchestrateShoppingTurn(input: {
+  tenant: AgenticChatTenant;
+  messages: OgabasseyChatTurn[];
+  prior?: ShoppingState;
+  checkpoint?: string;
+  conversationId?: number;
+  deadlineMs: number;
+  signal: AbortSignal;
+}): Promise<ShoppingReply | null> {
+  const { tenant, signal, deadlineMs } = input;
+  const previous = input.messages.at(-2);
+  if (previous && classifyOgabasseyChatTurn(previous).collectsContact)
+    return null;
+  const messages = getOgabasseyShoppingHistory(input.messages);
+  const last = messages.at(-1);
+  if (
+    last?.role !== 'user' ||
+    signal.aborted ||
+    Date.now() >= deadlineMs ||
+    resolveOgabasseyCommerceContext(messages).guarded ||
+    OGABASSEY_NEGOTIATION.test(last.content) ||
+    isStorefrontShoppingAcknowledgement(last.content)
+  )
+    return null;
+  const store = shoppingCheckpoint(tenant.merchantId, input.conversationId);
+  const isolated = messages.length !== input.messages.length;
+  const legacy = input.prior?.checkpoint ? undefined : input.prior;
+  const prior = isolated
+    ? undefined
+    : input.checkpoint
+      ? await store.read(input.checkpoint)
+      : legacy;
+  if (signal.aborted) return null;
+  const { admitted, plan } = await requestShoppingDecision({
+    tenant,
+    signal,
+    deadlineMs,
+    messages: input.checkpoint && prior ? [last] : messages,
+    prior,
+  });
+  if (signal.aborted || plan?.intent === 'other') return null;
+  if (plan?.intent === 'discover') {
+    const reply = await tryFastCatalogChat({
+      tenant,
+      messages,
+      signal,
+      cartCardsEnabled: false,
+    });
+    return reply && !reply.unavailable ? { reply } : null;
+  }
+  let result: ShoppingReply | null;
+  if (plan?.intent === 'advice') {
+    if (!plan.checks?.length) return null;
+    const tips = [...new Set(plan.checks)].map((key) => INSPECTION[key]);
+    result = { reply: { events: [], text: tips.join('\n\n') }, state: prior };
+  } else if (plan?.intent === 'recheck') {
+    result = await recheckShoppingSelection({
+      tenant,
+      signal,
+      deadlineMs,
+      messages,
+      prior,
+      plan,
+    });
+  } else {
+    result = await runPhoneShoppingTurn({
+      tenant,
+      messages,
+      deadlineMs,
+      signal,
+      prior,
+      legacyFallback: true,
+      decision: { plan, admitted },
+    });
+  }
+  if (!result?.state || signal.aborted) return result;
+  const sameSelection =
+    prior?.targets.length === result.state.targets.length &&
+    result.state.targets.every(
+      (target, index) => prior?.targets[index].model === target.model
+    );
+  const priority =
+    plan?.targets.length === result.state.targets.length && plan.priority
+      ? plan.priority
+      : sameSelection
+        ? prior?.priority
+        : undefined;
+  if (priority) result.state = { ...result.state, priority };
+  const checkpoint = await store.write(result.state);
+  return checkpoint ? { ...result, checkpoint } : result;
+}

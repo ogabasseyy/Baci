@@ -51,3 +51,14 @@ it('retains the chosen phone after a wallet capability question', () => {
   ];
   expect(getOgabasseyShoppingHistory(shopping)).toEqual(shopping);
 });
+
+it('removes both a contact prompt and the answer before resuming shopping', () => {
+  const fresh = { role: 'user' as const, content: 'Show me an iPhone 11' };
+  expect(
+    getOgabasseyShoppingHistory([
+      { role: 'assistant', content: 'Please enter your full name.' },
+      { role: 'user', content: 'Ada Example' },
+      fresh,
+    ])
+  ).toEqual([fresh]);
+});

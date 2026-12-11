@@ -1,0 +1,49 @@
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { compileShoppingIntent } from './compile-shopping-intent';
+import { conflictsWithSelection } from './conflicts-with-selection';
+import { executePhoneShopping } from './execute-phone-shopping';
+
+// The planner selects an index. It cannot write preferences, supply an ID
+// or quote a saved price. Conflicts require clarification before a read.
+export function recheckShoppingSelection(
+  input: Parameters<typeof executePhoneShopping>[0] & {
+    prior?: ShoppingState;
+    plan: ShoppingPlan;
+  }
+) {
+  const { plan, prior, tenant } = input;
+  const index =
+    plan.selectionIndex ?? (prior?.targets.length === 1 ? 0 : undefined);
+  const target = index === undefined ? undefined : prior?.targets[index];
+  const clarify = {
+    reply: {
+      events: [],
+      text: 'Which phone and options should I check for you?',
+    },
+    state: prior,
+  };
+  if (
+    !target ||
+    !prior ||
+    plan.targets.length ||
+    plan.budget ||
+    plan.unverifiedRequirements
+  )
+    return clarify;
+  const latest = input.messages.at(-1)?.content ?? '';
+  if (conflictsWithSelection(latest, tenant.currencyCode, target))
+    return clarify;
+  const intent = compileShoppingIntent(
+    {
+      intent: 'lookup',
+      targets: [{ ...target, reference: index }],
+      priority: plan.priority === 'stock' ? 'stock' : 'price',
+      budget: prior.budget,
+    },
+    tenant.currencyCode,
+    prior
+  );
+  if (!intent) return clarify;
+  return executePhoneShopping(input, intent);
+}

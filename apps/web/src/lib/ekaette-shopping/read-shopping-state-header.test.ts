@@ -13,3 +13,17 @@ it('accepts only a small state with recognized fields and rejects client-supplie
   ).toBeUndefined();
   expect(readShoppingStateHeader('%'.repeat(3600))).toBeUndefined();
 });
+it('does not treat a nested checkpoint as client preferences', () => {
+  expect(
+    readShoppingStateHeader(
+      encodeURIComponent(
+        JSON.stringify({
+          version: 1,
+          targets: [],
+          budget: null,
+          checkpoint: 'ek1.02020202-2222-4444-8888-123456789012',
+        })
+      )
+    )
+  ).toBeUndefined();
+});

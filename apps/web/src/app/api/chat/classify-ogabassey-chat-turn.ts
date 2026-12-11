@@ -3,10 +3,12 @@ import { hasOgabasseyTransactionalIntent } from './has-ogabassey-transactional-i
 import { readOgabasseyChatCardContext } from './read-ogabassey-chat-card-context';
 
 const WARRANTY_POLICY = /\bwarrant(?:y|ies)\b/i;
-const PERSONAL_DETAILS =
-  /\b(?:(?:your|the)\s+(?:[\p{L}-]+\s+){0,3}(?:name|phone|address|email|number|details)|recipient|beneficiary)\b/iu;
-const REQUEST_WORD =
-  /\b(?:provide|send|share|enter|give|tell|need|confirm|have|get|collect)\b/i;
+// Older channels have no typed checkout step. Recognize a direct request
+// for a contact field, never a pair of disconnected words in a reply.
+const CONTACT_REQUEST =
+  /\b(?:provide|send|share|enter|give|tell|confirm|collect|(?:can|could|may) (?:i|we) (?:have|get)|what(?:['’]s| is| are)|who(?:['’]s| is)|(?:i|we) need)\s+(?:(?:me|us|with us)\s+)?(?:your|the)\s+(?:(?:full|first|last|delivery|recipient|contact|billing|shipping|home)\s+){0,2}(?:name(?!\s+of\b)|surname|address|email|(?:phone|mobile)(?: number|(?=\s*(?:[.,?!:]|$)))|number|recipient|beneficiary|contact details)\b/iu;
+const CONTACT_FIELD =
+  /\b(?:phone number|email address|delivery address|full name|first name|last name|recipient|beneficiary)\b[^.!?\n]*\?/iu;
 const LIKELY_PERSONAL =
   /\b(?:my|our)\s+(?:full\s+)?(?:name|address|email|account|password|pin|otp|(?:phone|mobile|contact)\s+number|number(?=\s*(?:is\b|[:=])))\b/i;
 const LONG_NUMBER = /(?:\d[\s().+-]*){7,}/;
@@ -49,25 +51,26 @@ function isSensitiveAssistantText(text: string): boolean {
     ASSISTANT_PHONE_DECLARATION.test(text) ||
     STANDALONE_PHONE.test(text.trim()) ||
     EXPLICIT_PROFILE.test(text) ||
-    containsEmail(text) ||
-    (PERSONAL_DETAILS.test(text) &&
-      (REQUEST_WORD.test(text) || text.includes('?')))
+    containsEmail(text)
   );
 }
 
 export type OgabasseyChatTurn = {
   role: 'user' | 'assistant' | 'system';
   content: string;
+  checkoutNameRequested?: true;
 };
 
 export function classifyOgabasseyChatTurn({
   role,
   content,
+  checkoutNameRequested,
 }: OgabasseyChatTurn) {
   if (role === 'user') {
     const commerce = hasOgabasseyTransactionalIntent(content);
     const personal = isLikelyPersonal(content);
     return {
+      collectsContact: false,
       sensitiveContext: commerce,
       isolatesShoppingHistory: commerce || personal,
       currentCommerce: commerce || WARRANTY_POLICY.test(content),
@@ -81,9 +84,16 @@ export function classifyOgabasseyChatTurn({
   }
   const text = role === 'assistant' ? assistantText(content) : '';
   const commerce = hasOgabasseyTransactionalIntent(text);
+  const collectsContact =
+    checkoutNameRequested === true ||
+    CONTACT_REQUEST.test(text) ||
+    CONTACT_FIELD.test(text);
   const sensitiveContext =
-    isSensitiveAssistantText(text) || (commerce && text.includes('?'));
+    collectsContact ||
+    isSensitiveAssistantText(text) ||
+    (commerce && text.includes('?'));
   return {
+    collectsContact,
     sensitiveContext,
     isolatesShoppingHistory: sensitiveContext || commerce,
     currentCommerce: false,

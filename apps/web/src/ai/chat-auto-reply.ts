@@ -30,6 +30,7 @@ import {
   checkRateLimit,
   sanitizePromptInput,
 } from '@/ai/provider';
+import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import {
   buildOgabasseyOpenAIProviderOptions,
   getOgabasseyPreferredProviders,
@@ -94,27 +95,38 @@ export async function generateChatAutoReply(input: {
     const checkoutEnabled =
       process.env.EKAETTE_CHATWOOT_CHECKOUT_ENABLED === 'true';
     const shoppingEnabled = isStaging || checkoutEnabled;
-    const lastAssistantTurn = input.history.findLast(
-      (turn) => turn.role === 'assistant'
-    );
+    const lastAssistantTurn = input.history.at(-1);
     const awaitingCheckoutName =
-      checkoutEnabled && lastAssistantTurn?.checkoutNameRequested === true;
+      lastAssistantTurn?.role === 'assistant' &&
+      lastAssistantTurn.checkoutNameRequested === true;
     const openAIProvider = getOgabasseyPreferredProviders().find((provider) =>
       provider.name.startsWith('openai:')
     );
-    if (openAIProvider && awaitingCheckoutName) {
+    if (awaitingCheckoutName) {
+      if (!openAIProvider || !checkoutEnabled)
+        return { ok: false, reason: 'unavailable' };
       const extracted = await extractCheckoutNameReply({
         openAIProvider,
         question: input.question,
         overallTimeoutMs: budget.generationTime(),
       });
-      if (
-        'checkoutName' in extracted ||
-        /name\s+and\s+surname/i.test(lastAssistantTurn.content)
-      ) {
-        return extracted;
-      }
+      if (extracted) return extracted;
     }
+    // A pasted address is never part of a catalog query or a model prompt.
+    const shoppingQuestion = input.question
+      .split(/\s+/u)
+      .filter((word) => !word.includes('@'))
+      .join(' ')
+      .trim();
+    if (
+      !shoppingQuestion ||
+      classifyOgabasseyChatTurn({ role: 'user', content: shoppingQuestion })
+        .currentPersonal ||
+      (!awaitingCheckoutName &&
+        lastAssistantTurn &&
+        classifyOgabasseyChatTurn(lastAssistantTurn).collectsContact)
+    )
+      return { ok: false, reason: 'unavailable' };
     // Santa also needs in-chat add to cart: never grant a price nobody can use.
     const santa =
       checkoutEnabled &&
@@ -124,9 +136,10 @@ export async function generateChatAutoReply(input: {
       });
     if (!santa && !awaitingCheckoutName) {
       const phone = await tryChatwootPhoneShopping({
+        conversationId: input.conversationId,
         tenant,
         history: input.history,
-        question: input.question,
+        question: shoppingQuestion,
         deadlineMs: budget.phoneDeadline,
         viewOnly: !shoppingEnabled,
       });
@@ -142,7 +155,7 @@ export async function generateChatAutoReply(input: {
     const [search, currency] = await budget.lookup(
       Promise.all([
         searchChatCatalogWithFallback({
-          question: input.question,
+          question: shoppingQuestion,
           history: input.history,
           search: (query) => handleSearchProducts({ query }),
         }),
@@ -159,7 +172,7 @@ export async function generateChatAutoReply(input: {
       shoppingEnabled
     ).trim();
     const question = sanitizePromptInput(
-      input.question,
+      shoppingQuestion,
       CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH
     ).value;
     const namedProduct = shoppingEnabled
@@ -225,6 +238,7 @@ export async function generateChatAutoReply(input: {
     ) {
       const wish = await answerSantaWishSafely(tenant, {
         ...input,
+        question: shoppingQuestion,
         deadlineMs: budget.wishDeadline,
       });
       if (wish) return santaWishOutcome(object, wish, tenant.merchantSlug);

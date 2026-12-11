@@ -139,3 +139,31 @@ describe('isLatestChatMessage', () => {
     expect(await isLatestChatMessage(bot, 7, 3)).toBeNull();
   });
 });
+
+it('does not replay a name into the catalog after a checkout step leaves the history window', async () => {
+  stubFetch((url) =>
+    url.pathname.endsWith('/messages')
+      ? {
+          body: {
+            payload: [
+              message(1, {
+                content: 'Continue checkout',
+                message_type: 1,
+                sender: { type: 'agent_bot' },
+                content_attributes: {
+                  ekaette_follow_ups: { actions: ['review_checkout'] },
+                },
+              }),
+              message(2, { content: 'Ada Example' }),
+              ...Array.from({ length: 7 }, (_, i) =>
+                message(i + 3, { content: 'Phone options' })
+              ),
+            ],
+          },
+        }
+      : { body: conversation(7) }
+  );
+  const result = await loadChatAutoReplyHistory(bot, 7, 10);
+  expect(result).toHaveLength(7);
+  expect(JSON.stringify(result)).not.toContain('Ada Example');
+});

@@ -1,15 +1,19 @@
 import 'server-only';
 
 import { requiresProductSelection } from '@baci/shared/lib';
-import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
+import {
+  formatEkaetteReplyText,
+  isStorefrontShoppingAcknowledgement,
+} from '@baci/shared/storefront';
 import type { ChatAutoReplyResult } from '@/ai/chat-auto-reply';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
+import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { formatCurrency } from '@/lib/currency';
 import { getStorefrontProductHref } from '@/lib/storefront-product-href';
+import { orchestrateShoppingTurn } from './orchestrate-shopping-turn';
 import { rechecksCurrentPhoneChoice } from './rechecks-current-phone-choice';
-import { runPhoneShoppingTurn } from './run-phone-shopping-turn';
 
 export async function tryChatwootPhoneShopping(input: {
   tenant: AgenticChatTenant;
@@ -17,8 +21,12 @@ export async function tryChatwootPhoneShopping(input: {
   question: string;
   deadlineMs: number;
   viewOnly?: boolean;
+  conversationId?: number;
 }): Promise<ChatAutoReplyResult | null> {
   if (input.tenant.merchantSlug !== 'ogabassey') return null;
+  const previous = input.history.at(-1);
+  if (previous && classifyOgabasseyChatTurn(previous).collectsContact)
+    return null;
   const left = input.deadlineMs - Date.now();
   if (left <= 0) return null;
   const cardBoundary = input.history.findLastIndex(
@@ -57,15 +65,16 @@ export async function tryChatwootPhoneShopping(input: {
         }
       : null;
   const signal = AbortSignal.timeout(left);
-  let turn: Awaited<ReturnType<typeof runPhoneShoppingTurn>>;
+  let turn: Awaited<ReturnType<typeof orchestrateShoppingTurn>>;
   try {
-    turn = await runPhoneShoppingTurn({
+    turn = await orchestrateShoppingTurn({
       tenant: input.tenant,
       messages,
       deadlineMs: input.deadlineMs,
       signal,
       prior,
-      legacyFallback: true,
+      conversationId: input.conversationId,
+      checkpoint: prior?.checkpoint,
     });
   } catch {
     return failure;
@@ -117,12 +126,18 @@ export async function tryChatwootPhoneShopping(input: {
   return {
     ok: true,
     reply: {
-      reply: turn.reply.text,
+      reply: formatEkaetteReplyText(turn.reply.text),
       confidence: 0.9,
       needsHuman: false,
       intent: cards.length > 1 ? 'recommend' : 'details',
     },
     ...(cards.length ? { cards } : {}),
-    ...(turn.state ? { shoppingState: turn.state } : {}),
+    ...(turn.state
+      ? {
+          shoppingState: turn.checkpoint
+            ? { ...turn.state, checkpoint: turn.checkpoint }
+            : turn.state,
+        }
+      : {}),
   };
 }

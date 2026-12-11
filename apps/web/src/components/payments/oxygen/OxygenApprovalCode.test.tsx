@@ -5,7 +5,9 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react';
+import { useState } from 'react';
 import { beforeEach, expect, it, vi } from 'vitest';
+import { oxygenInvalidOtpMessage } from '@/lib/payments/oxygen/otp-rejection';
 import type { OxygenProviderState } from '@/schemas/oxygen-runtime';
 
 const m = vi.hoisted(() => ({ fetch: vi.fn() }));
@@ -129,6 +131,61 @@ it('does not show success or repeat an unconfirmed approval', async () => {
     target: { value: '123456' },
   });
   expect(approve).toHaveBeenCalledTimes(1);
+});
+it('clears a definite rejection on edit and completes approval with a different code', async () => {
+  const approve = vi
+    .fn()
+    .mockResolvedValueOnce(false)
+    .mockResolvedValueOnce(true);
+  const requestCode = vi.fn().mockResolvedValue(true);
+  m.fetch.mockImplementation(async () => Response.json(timing(Date.now())));
+  function Approval() {
+    const [approvalRejection, setApprovalRejection] = useState<string>();
+    return (
+      <OxygenApprovalCode
+        workflowId={id}
+        reference={ref}
+        state={state}
+        approvePlan={async (...args) => {
+          const confirmed = await approve(...args);
+          if (!confirmed) setApprovalRejection(oxygenInvalidOtpMessage);
+          return confirmed;
+        }}
+        approvalRejection={approvalRejection}
+        onClearApprovalRejection={() => setApprovalRejection(undefined)}
+        requestCode={requestCode}
+        busy={false}
+      />
+    );
+  }
+  render(<Approval />);
+  const file = continueWithSignature();
+  const input = await screen.findByRole('textbox');
+  await waitFor(() => expect(input).toBeEnabled());
+  fireEvent.change(input, { target: { value: '123456' } });
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    oxygenInvalidOtpMessage
+  );
+  expect(input).toBeEnabled();
+  expect(input).not.toHaveAttribute('readonly');
+  expect(
+    screen.getByRole('button', { name: 'Back to signature' })
+  ).toBeEnabled();
+
+  fireEvent.change(input, { target: { value: '12345' } });
+  expect(screen.queryByRole('alert')).toBeNull();
+  fireEvent.change(input, { target: { value: '123456' } });
+  expect(approve).toHaveBeenCalledTimes(1);
+
+  fireEvent.change(input, { target: { value: '654321' } });
+  await screen.findByText('Code verified.');
+  expect(approve).toHaveBeenCalledTimes(2);
+  expect(approve).toHaveBeenLastCalledWith(
+    ref,
+    '654321',
+    file,
+    expect.any(Function)
+  );
 });
 it('refuses sending or approval for a different canonical reference', () => {
   m.fetch.mockImplementation(async () => Response.json(timing(Date.now(), id)));

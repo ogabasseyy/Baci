@@ -50,18 +50,24 @@ it('preserves the exact inspected variant on a configured in-stock result', () =
   ).toBeUndefined();
 });
 
-it('preserves common requested axes when multiple grades match', () => {
+it('opens the offer quoted in the card when more than one grade matches', () => {
+  const usedId = 'af198260-f0d7-4f89-ae4b-f5a055759001';
+  const openBoxId = 'af198260-f0d7-4f89-ae4b-f5a055759002';
   const card: ChatwootProductCard = {
     ...phone,
     variants: [
-      { ...phone.variants[0], condition: 'used' },
-      { ...phone.variants[0], id: '3', condition: 'open_box' },
+      {
+        ...phone.variants[0],
+        id: openBoxId,
+        condition: 'open_box',
+        price: 400000,
+      },
+      { ...phone.variants[0], id: usedId, condition: 'used' },
     ],
   };
   expect(
     summarizePhoneFacts(card, parsePhoneOptions('128GB blue'), undefined, money)
-      .selection
-  ).toEqual({ storage: '128 GB', color: 'Blue' });
+  ).toMatchObject({ min: 350000, selection: { variant_id: usedId } });
 });
 
 it('does not substitute an in-stock color for a sold-out finish', () => {

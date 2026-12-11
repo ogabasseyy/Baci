@@ -136,42 +136,16 @@ export function summarizePhoneFacts(
     conditions.length ? `Condition: ${conditions.join(', ')}.` : '',
     colors.length ? `Colors: ${colors.join(', ')}.` : '',
   ].filter(Boolean);
-  const routeSelection: NonNullable<StorefrontAgentUiProduct['selection']> = {};
-  if (selected.length) {
-    const [first] = eligible;
-    if (eligible.length === 1 && 'id' in first) {
-      routeSelection.variant_id = first.id;
-    } else {
-      for (const axis of ['storage', 'capacity', 'color', 'colour'] as const) {
-        const requested =
-          axis === 'storage' || axis === 'capacity'
-            ? selection.storage.length
-            : selection.colors.length;
-        const value = first.attributes[axis];
-        if (
-          requested &&
-          value &&
-          eligible.every(({ attributes }) => attributes[axis] === value)
-        ) {
-          routeSelection[axis] = value;
-        }
-      }
-      const condition = conditionOf(first);
-      // The product route requires a unique match for condition plus attributes.
-      if (
-        !Object.keys(routeSelection).length &&
-        selection.conditions.length &&
-        condition &&
-        eligible.every((variant) => conditionOf(variant) === condition)
-      ) {
-        routeSelection.condition = condition;
-      }
-    }
-  }
+  // The card's starting price comes from this in-stock offer. Passing its
+  // ID keeps the PDP on that offer when the same storage and finish have
+  // different condition grades.
+  const quotedVariant = selected.length
+    ? eligible.find((variant) => variant.price === min && 'id' in variant)
+    : undefined;
   return {
     name,
-    ...(Object.keys(routeSelection).length
-      ? { selection: routeSelection }
+    ...(quotedVariant && 'id' in quotedVariant
+      ? { selection: { variant_id: quotedVariant.id } }
       : {}),
     line: `${name} — In stock, ${money.format(min)}${min < max ? `–${money.format(max)}` : ''}.${details.length ? ` ${details.join(' ')}` : ''}`,
     min,

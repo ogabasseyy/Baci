@@ -26,17 +26,7 @@ export const productSchema = z
     name: z.string().trim().min(1).max(200),
     price: z.number().finite().nonnegative().max(1_000_000_000_000),
     quantity: z.number().int().min(1).max(99).optional(),
-    selection: z
-      .object({
-        variant_id: z.guid().optional(),
-        storage: z.string().trim().min(1).max(120).optional(),
-        capacity: z.string().trim().min(1).max(120).optional(),
-        color: z.string().trim().min(1).max(120).optional(),
-        colour: z.string().trim().min(1).max(120).optional(),
-        condition: z.enum(['new', 'used', 'open_box']).optional(),
-      })
-      .strict()
-      .optional(),
+    selection: z.strictObject({ variant_id: z.guid() }).optional(),
     slug: z.string().trim().min(1).max(MAX_PRODUCT_SLUG_LENGTH).nullable(),
     stock: z.number().int().nonnegative().nullable(),
   })

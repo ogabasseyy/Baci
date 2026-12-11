@@ -425,11 +425,13 @@ BEGIN
   VALUES (v_q_id, v_attempt_id, '88000000-0000-4000-8000-000000000511', '88000000-0000-4000-8000-000000000611', 1);
 
   INSERT INTO public.quiz_attempt_answers (attempt_question_id, answer_payload, answered_at, answered_in_ms, score_delta)
-  VALUES (v_q_id, '{"v2":true}'::jsonb, pg_catalog.clock_timestamp(), 500, 1);
+  VALUES (v_q_id, pg_catalog.jsonb_build_object(
+    'v2', true, 'selected_answer_hash', pg_catalog.repeat('a', 64)
+  ), pg_catalog.clock_timestamp(), 500, 1);
 
   SELECT score INTO v_score FROM public.quiz_attempts WHERE id = v_attempt_id;
   SELECT score INTO v_standing_score FROM public.quiz_live_standings_v2 WHERE attempt_id = v_attempt_id;
-  IF v_score <> 1 OR v_standing_score <> 1 THEN
+  IF v_score IS DISTINCT FROM 1 OR v_standing_score IS DISTINCT FROM 1 THEN
     RAISE EXCEPTION 'legacy postgres triggers did not fire (score=%, standing=%)', v_score, v_standing_score;
   END IF;
 

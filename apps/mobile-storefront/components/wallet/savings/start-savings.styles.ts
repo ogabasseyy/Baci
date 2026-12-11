@@ -109,6 +109,42 @@ export const startSavingsStyles = StyleSheet.create({
     fontSize: 11,
     fontWeight: TYPOGRAPHY.weight.bold,
   },
+  variantToggleButton: {
+    alignSelf: 'flex-start',
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 6,
+    borderRadius: RADIUS.full,
+    borderWidth: 1,
+    minHeight: 36,
+    paddingHorizontal: 14,
+    paddingVertical: 6,
+  },
+  variantToggleText: {
+    fontSize: 11,
+    fontWeight: TYPOGRAPHY.weight.semibold,
+  },
+  quickAmountRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: SPACING.xs,
+  },
+  quickAmountChip: {
+    borderRadius: RADIUS.lg,
+    borderWidth: 1,
+    minHeight: 40,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    justifyContent: 'center',
+  },
+  quickAmountLabel: {
+    fontSize: 11,
+    fontWeight: TYPOGRAPHY.weight.semibold,
+  },
+  quickAmountSubtitle: {
+    fontSize: 10,
+    marginTop: 2,
+  },
   selectedProductCard: {
     borderRadius: RADIUS.xl,
     borderWidth: 1,

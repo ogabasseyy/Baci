@@ -63,3 +63,51 @@ it('projects only answer labels in transcript order and preserves recorded scori
   });
   expect(await buildRoomAnswerBreakdown(answers, new Map())).toBeNull();
 });
+
+it.each([
+  ['a', 'b'],
+  ['b', 'a'],
+  ['b', 'missing'],
+])('withholds breakdown for unsafe correct/selected hashes (%s/%s)', async (correctId, selectedId) => {
+  const answerKeyHash = await quizAnswerKeyHash(correctId);
+  const variant: QuizQuestionVariant = {
+    id: 'v1',
+    slotId: 'slot',
+    prompt: 'A question',
+    options: [
+      { id: 'a', label: 'First' },
+      { id: 'A', label: 'Second' },
+      { id: 'b', label: 'Third' },
+    ],
+    active: true,
+    answerKeyHash,
+  };
+  const variants = new Map([[variant.id, variant]]);
+  const answer = {
+    position: 1,
+    variant_id: variant.id,
+    selected_answer_hash: await quizAnswerKeyHash(selectedId),
+    score_delta: 0,
+  };
+  const validVariant = {
+    ...variant,
+    id: 'v2',
+    answerKeyHash: await quizAnswerKeyHash('b'),
+  };
+  variants.set(validVariant.id, validVariant);
+
+  expect(
+    await buildRoomAnswerBreakdown(
+      [
+        answer,
+        {
+          ...answer,
+          position: 2,
+          variant_id: validVariant.id,
+          selected_answer_hash: null,
+        },
+      ],
+      variants
+    )
+  ).toBeNull();
+});

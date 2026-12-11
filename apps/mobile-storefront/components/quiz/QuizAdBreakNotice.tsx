@@ -1,9 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 
-// Give shoppers time to lift a finger before the loaded ad appears.
-export const QUIZ_AD_BREAK_NOTICE_MS = 1_500;
-
 export function QuizAdBreakNotice({ results = false }: { results?: boolean }) {
   const message = results
     ? 'Your results will be here when the ad ends.'

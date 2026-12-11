@@ -41,8 +41,8 @@ export async function GET(
   if (!event.success) {
     return invalidInputResponse(event.error.flatten().fieldErrors);
   }
-  const { attemptId } = attempt.data;
-  const { eventId } = event.data;
+  const attemptId = attempt.data.attemptId.toLowerCase();
+  const eventId = event.data.eventId.toLowerCase();
   const { data, error } = await auth.supabase.rpc(
     'get_quiz_attempt_answer_breakdown_v2',
     {

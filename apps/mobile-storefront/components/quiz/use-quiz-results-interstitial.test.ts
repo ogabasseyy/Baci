@@ -9,7 +9,7 @@ import {
   ORIGINAL_ENV,
   setAdsEnabled,
 } from '@/lib/quiz-start-interstitial-test-harness';
-import { QUIZ_AD_BREAK_NOTICE_MS } from './QuizAdBreakNotice';
+import { QUIZ_AD_BREAK_NOTICE_MS } from './quiz-ad-break-notice-constants';
 import { useQuizResultsInterstitial } from './use-quiz-results-interstitial';
 
 jest.mock('expo-router', () => ({ useIsFocused: () => true }));

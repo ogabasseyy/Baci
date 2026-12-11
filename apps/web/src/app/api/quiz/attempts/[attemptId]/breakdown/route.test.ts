@@ -13,8 +13,8 @@ vi.mock('@/lib/quiz/read-quiz-manifest-attempt', () => ({
   readQuizManifestAttempt: vi.fn(),
 }));
 
-const attemptId = '11111111-1111-4111-8111-111111111111';
-const eventId = '22222222-2222-4222-8222-222222222222';
+const attemptId = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+const eventId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 const userId = '33333333-3333-4333-8333-333333333333';
 const customerId = '44444444-4444-4444-8444-444444444444';
 const roomId = `${eventId}:room-0000`;
@@ -28,15 +28,15 @@ const breakdown = [
   },
 ];
 
-function request(search = `eventId=${eventId}`) {
+function request(search = `eventId=${eventId}`, requestAttemptId = attemptId) {
   return GET(
     new NextRequest(
-      `https://shop.test/api/quiz/attempts/${attemptId}/breakdown?${search}`,
+      `https://shop.test/api/quiz/attempts/${requestAttemptId}/breakdown?${search}`,
       {
         headers: { 'X-Baci-Quiz-Contract': '2' },
       }
     ),
-    { params: Promise.resolve({ attemptId }) }
+    { params: Promise.resolve({ attemptId: requestAttemptId }) }
   );
 }
 
@@ -117,4 +117,33 @@ it('returns a generic server error when the database call fails', async () => {
   });
   expect((await request()).status).toBe(500);
   expect(readQuizManifestAttempt).not.toHaveBeenCalled();
+});
+
+it.each([
+  false,
+  true,
+])('passes canonical IDs to Edge when uppercase = %s', async (uppercase) => {
+  rpc.mockResolvedValue({
+    data: { kind: 'edge', customerId, roomId },
+    error: null,
+  });
+  vi.mocked(readQuizManifestAttempt).mockResolvedValue({ breakdown });
+  const response = await request(
+    `eventId=${uppercase ? eventId.toUpperCase() : eventId}`,
+    uppercase ? attemptId.toUpperCase() : attemptId
+  );
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ breakdown });
+  expect(rpc).toHaveBeenCalledWith('get_quiz_attempt_answer_breakdown_v2', {
+    p_attempt_id: attemptId,
+    p_event_id: eventId,
+  });
+  expect(readQuizManifestAttempt).toHaveBeenCalledWith({
+    kind: 'answer-breakdown',
+    attemptId,
+    eventId,
+    roomId,
+    userId,
+    customerId,
+  });
 });

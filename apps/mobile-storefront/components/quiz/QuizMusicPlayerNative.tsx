@@ -4,16 +4,14 @@ import { useEffect, useRef, useState } from 'react';
 import { AppState, Pressable, Text, View } from 'react-native';
 import nobodyDoesItBetter from '@/assets/quiz/audio/nobody-does-it-better.mp3';
 import noDeyDisappointPartOne from '@/assets/quiz/audio/ogabassey-no-dey-disappoint-1.mp3';
+import { configureQuizAudio } from './configure-quiz-audio';
 import type { QuizCustomAudioTrack } from './QuizMusicPlayer';
 import { createStyles } from './QuizMusicPlayerNative.styles';
+import { QUIZ_MUSIC_VOLUME } from './quiz-music-constants';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
-import {
-  configureQuizAudio,
-  safelyControlPlaylist,
-  useQuizMusicInterruptionRecovery,
-} from './use-quiz-music-interruption-recovery';
+import { safelyControlPlaylist } from './safely-control-playlist';
+import { useQuizMusicInterruptionRecovery } from './use-quiz-music-interruption-recovery';
 
-const QUIZ_MUSIC_VOLUME = 0.16;
 const QUIZ_TRACKS = [
   { source: nobodyDoesItBetter, title: 'Nobody does it better' },
   {

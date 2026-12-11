@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react';
 import { AppState } from 'react-native';
 import { isQuizRewardedFlowActive } from '@/lib/quiz-fullscreen-ownership';
 import { maybeShowQuizStartInterstitial } from '@/lib/quiz-start-interstitial';
-import { QUIZ_AD_BREAK_NOTICE_MS } from './QuizAdBreakNotice';
+import { QUIZ_AD_BREAK_NOTICE_MS } from './quiz-ad-break-notice-constants';
 
 export function useQuizResultsInterstitial({
   eventId,

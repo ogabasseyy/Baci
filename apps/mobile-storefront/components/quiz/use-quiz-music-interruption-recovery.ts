@@ -1,8 +1,9 @@
-import { setAudioModeAsync } from 'expo-audio';
 import { type RefObject, useEffect } from 'react';
 import { Platform } from 'react-native';
 
-const PLAYBACK_RECOVERY_INTERVAL_MS = 3_000;
+import { configureQuizAudio } from './configure-quiz-audio';
+import { PLAYBACK_RECOVERY_INTERVAL_MS } from './quiz-music-constants';
+import { safelyControlPlaylist } from './safely-control-playlist';
 
 interface QuizMusicRecoveryPlaylist {
   addListener(
@@ -20,24 +21,6 @@ interface QuizMusicInterruptionRecoveryOptions {
   enabled: boolean;
   playbackIntentRef: RefObject<boolean>;
   playlist: QuizMusicRecoveryPlaylist;
-}
-
-export function safelyControlPlaylist(control: () => void) {
-  try {
-    control();
-  } catch {
-    // Expo Audio can release the native shared object before React cleanup.
-  }
-}
-
-export function configureQuizAudio() {
-  return setAudioModeAsync({
-    allowsRecording: false,
-    interruptionMode: 'mixWithOthers',
-    playsInSilentMode: true,
-    shouldPlayInBackground: false,
-    shouldRouteThroughEarpiece: false,
-  });
 }
 
 export function useQuizMusicInterruptionRecovery({

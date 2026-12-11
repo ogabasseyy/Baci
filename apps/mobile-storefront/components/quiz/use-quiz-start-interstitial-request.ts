@@ -4,10 +4,8 @@ import type { AppState } from 'react-native';
 import { isQuizRewardedFlowActive } from '@/lib/quiz-fullscreen-ownership';
 import { maybeShowQuizStartInterstitial } from '@/lib/quiz-start-interstitial';
 import type { QuizEvent } from '@/services/quiz-types';
-import { QUIZ_AD_BREAK_NOTICE_MS } from './QuizAdBreakNotice';
+import { QUIZ_AD_BREAK_NOTICE_MS } from './quiz-ad-break-notice-constants';
 import { flushPendingQuizStart } from './quiz-pending-start';
-
-export { QUIZ_AD_BREAK_NOTICE_MS } from './QuizAdBreakNotice';
 
 // Minimum countdown remaining (at lobby open) for the pre-quiz interstitial.
 // Below this the ad could eat into live play, so it is skipped.

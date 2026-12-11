@@ -50,20 +50,30 @@ export async function buildRoomAnswerBreakdown(
           label,
         }))
       );
-      const correct = options.find(
+      const correct = options.filter(
         (option) => option.hash === variant.answerKeyHash.toLowerCase()
       );
-      if (!correct) return null;
+      const selected = options.filter(
+        (option) => option.hash === answer.selected_answer_hash
+      );
+      const [correctOption] = correct;
+      if (
+        !correctOption ||
+        correct.length !== 1 ||
+        (answer.selected_answer_hash !== null && selected.length !== 1)
+      ) {
+        return null;
+      }
       return {
         questionText: variant.prompt,
-        selectedOptionLabel:
-          options.find((option) => option.hash === answer.selected_answer_hash)
-            ?.label ?? null,
-        correctOptionLabel: correct.label,
+        selectedOptionLabel: selected[0]?.label ?? null,
+        correctOptionLabel: correctOption.label,
         isCorrect: answer.score_delta > 0,
       };
     })
   );
   const breakdown = questions.filter((question) => question !== null);
-  return breakdown.length ? { breakdown } : null;
+  return breakdown.length > 0 && breakdown.length === questions.length
+    ? { breakdown }
+    : null;
 }

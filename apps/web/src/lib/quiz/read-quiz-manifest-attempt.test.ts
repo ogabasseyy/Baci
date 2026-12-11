@@ -34,3 +34,28 @@ it('proxies the caller over the scoped Worker transport without redirects or cac
   );
   await expect(readQuizManifestAttempt(caller)).resolves.toBeNull();
 });
+
+it('distinguishes a missing breakdown from a Worker outage', async () => {
+  vi.stubEnv('QUIZ_EDGE_WORKER_URL', 'https://edge.test');
+  vi.stubEnv('QUIZ_INTERNAL_COORDINATOR_SECRET', 'secret');
+  vi.stubGlobal(
+    'fetch',
+    vi
+      .fn()
+      .mockResolvedValueOnce(Response.json(null))
+      .mockResolvedValueOnce(new Response(null, { status: 503 }))
+  );
+  const request = {
+    kind: 'answer-breakdown' as const,
+    eventId: 'event',
+    attemptId: 'attempt',
+    userId: 'user',
+    customerId: 'customer',
+    roomId: 'room',
+  };
+
+  await expect(readQuizManifestAttempt(request)).resolves.toBeNull();
+  await expect(readQuizManifestAttempt(request)).rejects.toThrow(
+    'Quiz Edge breakdown read failed'
+  );
+});

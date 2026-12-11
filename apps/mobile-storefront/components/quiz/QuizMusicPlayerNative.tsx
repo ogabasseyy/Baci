@@ -1,14 +1,15 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
 import { setAudioModeAsync, useAudioPlaylist } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Pressable, StyleSheet, Text, View } from 'react-native';
+import { AppState, Platform, Pressable, Text, View } from 'react-native';
 import nobodyDoesItBetter from '@/assets/quiz/audio/nobody-does-it-better.mp3';
 import noDeyDisappointPartOne from '@/assets/quiz/audio/ogabassey-no-dey-disappoint-1.mp3';
 import type { QuizCustomAudioTrack } from './QuizMusicPlayer';
+import { createStyles } from './QuizMusicPlayerNative.styles';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
-import type { QuizThemeColors } from './quiz-theme';
 
 const QUIZ_MUSIC_VOLUME = 0.16;
+const PLAYBACK_RECOVERY_INTERVAL_MS = 3_000;
 const QUIZ_TRACKS = [
   { source: nobodyDoesItBetter, title: 'Nobody does it better' },
   {
@@ -30,6 +31,16 @@ function safelyControlPlaylist(control: () => void) {
   }
 }
 
+function configureQuizAudio() {
+  return setAudioModeAsync({
+    allowsRecording: false,
+    interruptionMode: 'mixWithOthers',
+    playsInSilentMode: true,
+    shouldPlayInBackground: false,
+    shouldRouteThroughEarpiece: false,
+  });
+}
+
 export function QuizMusicPlayerNative({
   customTrack = null,
   gameEndsIn,
@@ -44,10 +55,11 @@ export function QuizMusicPlayerNative({
   const [currentTrackIndex, setCurrentTrackIndex] = useState(0);
   const [isPlaying, setIsPlaying] = useState(true);
   const playbackIntentRef = useRef(true);
-  const appIsActiveRef = useRef(
+  const [isAppActive, setIsAppActive] = useState(
     AppState.currentState !== 'background' &&
       AppState.currentState !== 'inactive'
   );
+  const appIsActiveRef = useRef(isAppActive);
   const playlist = useAudioPlaylist({
     loop: 'all',
     sources: tracks.map((track) => track.source),
@@ -68,13 +80,7 @@ export function QuizMusicPlayerNative({
     let cancelled = false;
     playlist.volume = QUIZ_MUSIC_VOLUME;
 
-    void setAudioModeAsync({
-      allowsRecording: false,
-      interruptionMode: 'duckOthers',
-      playsInSilentMode: true,
-      shouldPlayInBackground: false,
-      shouldRouteThroughEarpiece: false,
-    })
+    void configureQuizAudio()
       .then(() => {
         if (!cancelled && playbackIntentRef.current && appIsActiveRef.current)
           safelyControlPlaylist(() => playlist.play());
@@ -90,6 +96,7 @@ export function QuizMusicPlayerNative({
   useEffect(() => {
     const subscription = AppState.addEventListener('change', (nextState) => {
       appIsActiveRef.current = nextState === 'active';
+      setIsAppActive(appIsActiveRef.current);
       if (appIsActiveRef.current && playbackIntentRef.current) {
         safelyControlPlaylist(() => playlist.play());
         return;
@@ -98,6 +105,54 @@ export function QuizMusicPlayerNative({
     });
     return () => subscription.remove();
   }, [playlist]);
+
+  useEffect(() => {
+    if (Platform.OS !== 'ios' || !isPlaying || !isAppActive) return;
+
+    let cancelled = false;
+    let recoveryPending = false;
+    let nextRecoveryAt = Date.now() + PLAYBACK_RECOVERY_INTERVAL_MS;
+    const canRecoverPlayback = () =>
+      !cancelled && playbackIntentRef.current && appIsActiveRef.current;
+    const recoverPlayback = () => {
+      if (
+        !canRecoverPlayback() ||
+        recoveryPending ||
+        Date.now() < nextRecoveryAt
+      ) {
+        return;
+      }
+
+      safelyControlPlaylist(() => {
+        if (playlist.playing || playlist.isBuffering || !playlist.isLoaded)
+          return;
+        nextRecoveryAt = Date.now() + PLAYBACK_RECOVERY_INTERVAL_MS;
+        recoveryPending = true;
+        void configureQuizAudio()
+          .then(() => {
+            if (canRecoverPlayback() && !playlist.playing) playlist.play();
+          })
+          .catch(() => undefined)
+          .finally(() => {
+            recoveryPending = false;
+          });
+      });
+    };
+    const subscription = playlist.addListener(
+      'playlistStatusUpdate',
+      ({ playing }) => {
+        if (!playing) recoverPlayback();
+      }
+    );
+    // iOS can stop the time observer with the player without emitting a final
+    // paused status event. Check the native state while the user wants music.
+    const timer = setInterval(recoverPlayback, PLAYBACK_RECOVERY_INTERVAL_MS);
+    return () => {
+      cancelled = true;
+      clearInterval(timer);
+      subscription.remove();
+    };
+  }, [playlist, isPlaying, isAppActive]);
 
   return (
     <View accessibilityLabel="Quiz music" style={styles.musicBar}>
@@ -166,88 +221,4 @@ export function QuizMusicPlayerNative({
       </View>
     </View>
   );
-}
-
-function createStyles(colors: QuizThemeColors) {
-  return StyleSheet.create({
-    musicBar: {
-      gap: 8,
-      paddingVertical: 4,
-    },
-    topRow: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      flexWrap: 'wrap',
-      gap: 8,
-      justifyContent: 'center',
-    },
-    musicCopy: {
-      alignItems: 'center',
-      flexDirection: 'row',
-      gap: 6,
-      justifyContent: 'center',
-      paddingHorizontal: 4,
-    },
-    deadlinePill: {
-      alignItems: 'center',
-      backgroundColor: colors.card,
-      borderColor: colors.border,
-      borderRadius: 999,
-      borderWidth: 1,
-      flexDirection: 'row',
-      gap: 5,
-      paddingHorizontal: 12,
-      paddingVertical: 7,
-    },
-    deadlineLabel: {
-      color: colors.textSecondary,
-      fontFamily: 'Inter_600SemiBold',
-      fontSize: 12,
-    },
-    deadline: {
-      color: colors.warning,
-      fontFamily: 'Inter_700Bold',
-      fontSize: 13,
-      fontVariant: ['tabular-nums'],
-    },
-    musicTitle: {
-      color: colors.textSecondary,
-      fontFamily: 'Inter_600SemiBold',
-      fontSize: 12,
-      flexShrink: 1,
-    },
-    playButton: {
-      alignItems: 'center',
-      backgroundColor: colors.card,
-      borderColor: colors.border,
-      borderRadius: 999,
-      borderWidth: 1,
-      flexDirection: 'row',
-      gap: 6,
-      minHeight: 34,
-      paddingHorizontal: 14,
-      paddingVertical: 6,
-    },
-    playButtonActive: {
-      backgroundColor: colors.primaryLowOpacity,
-      borderColor: colors.warning,
-    },
-    playButtonLabel: {
-      color: colors.text,
-      fontFamily: 'Inter_700Bold',
-      fontSize: 12,
-    },
-    playbackTrack: {
-      backgroundColor: colors.border,
-      borderRadius: 999,
-      height: 3,
-      overflow: 'hidden',
-    },
-    playbackFill: {
-      backgroundColor: colors.warning,
-      borderRadius: 999,
-      height: '100%',
-      width: '38%',
-    },
-  });
 }

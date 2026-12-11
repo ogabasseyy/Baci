@@ -4,16 +4,14 @@ import type { AppState } from 'react-native';
 import { isQuizRewardedFlowActive } from '@/lib/quiz-fullscreen-ownership';
 import { maybeShowQuizStartInterstitial } from '@/lib/quiz-start-interstitial';
 import type { QuizEvent } from '@/services/quiz-types';
+import { QUIZ_AD_BREAK_NOTICE_MS } from './QuizAdBreakNotice';
 import { flushPendingQuizStart } from './quiz-pending-start';
+
+export { QUIZ_AD_BREAK_NOTICE_MS } from './QuizAdBreakNotice';
 
 // Minimum countdown remaining (at lobby open) for the pre-quiz interstitial.
 // Below this the ad could eat into live play, so it is skipped.
 const QUIZ_START_INTERSTITIAL_MIN_REMAINING_SECONDS = 30;
-
-// How long the "ad break" notice covers the waiting room before the loaded
-// interstitial is presented. Long enough to read and to lift a finger that
-// was heading for a button; short enough not to feel like a second ad.
-export const QUIZ_AD_BREAK_NOTICE_MS = 1_500;
 
 /**
  * Requests the pre-quiz interstitial once at lobby open and owns the
@@ -63,6 +61,7 @@ export function useQuizStartInterstitialRequest({
   // biome-ignore lint/correctness/useExhaustiveDependencies: lobby-open request fires once by design
   useEffect(() => {
     let mounted = true;
+    let closed = false;
     let noticeTimer: ReturnType<typeof setTimeout> | null = null;
     let endNotice: (() => void) | null = null;
     // Ends a notice that is still counting down: on unmount, and when the
@@ -109,6 +108,7 @@ export function useQuizStartInterstitialRequest({
           getRemainingSeconds() <=
             QUIZ_START_INTERSTITIAL_MIN_REMAINING_SECONDS,
         onClosed: () => {
+          closed = true;
           settleNotice();
           if (!mounted) return;
           isFullscreenAdActiveRef.current = false;
@@ -140,7 +140,7 @@ export function useQuizStartInterstitialRequest({
           setIsFullscreenAdActive(true);
         },
       }).then((outcome) => {
-        if (!mounted) return;
+        if (!mounted || closed) return;
         if (outcome === 'shown') {
           isFullscreenAdActiveRef.current = true;
           setIsFullscreenAdActive(true);

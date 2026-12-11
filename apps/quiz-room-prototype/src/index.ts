@@ -441,6 +441,18 @@ export class QuizRoomDO extends DurableObject<WorkerEnv> {
       }
       if (
         request.method === 'POST' &&
+        url.pathname === '/internal/answer-breakdown'
+      ) {
+        const reader =
+          await readJsonBody<
+            Parameters<QuizRoomEngine['getManifestAnswerBreakdown']>[0]
+          >(request);
+        return jsonResponse(
+          await this.engine.getManifestAnswerBreakdown(reader)
+        );
+      }
+      if (
+        request.method === 'POST' &&
         url.pathname === '/internal/manifest-attempt-ownership'
       ) {
         const reader =
@@ -922,6 +934,39 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
           Date.now()
         );
         return jsonResponse(engine.recoverManifestAttempt(reader));
+      }
+      if (
+        request.method === 'POST' &&
+        url.pathname === '/internal/answer-breakdown'
+      ) {
+        const reader = await readJsonBody<{
+          eventId: string;
+          attemptId: string;
+          userId: string;
+          customerId: string;
+          roomId: string;
+        }>(request);
+        const query = {
+          attemptId: reader.attemptId,
+          expectedEventId: reader.eventId,
+          callerUserId: reader.userId,
+        };
+        const eventId = this.defaultEngine.getEventIdForAttempt(
+          reader.attemptId,
+          query
+        );
+        if (!eventId) return jsonResponse(null);
+        const { engine } = await this.refreshControlStateIfStale(
+          eventId,
+          Date.now()
+        );
+        const result = await engine.getAttemptResult(query, false);
+        if (result.availability !== 'final') return jsonResponse(null);
+
+        return getWeurStub(this.env.QUIZ_ROOM, reader.roomId).fetch(
+          'https://room.internal/internal/answer-breakdown',
+          { method: 'POST', body: JSON.stringify(reader) }
+        );
       }
       if (request.method === 'POST' && url.pathname === '/internal/result') {
         const body = await readJsonBody<{

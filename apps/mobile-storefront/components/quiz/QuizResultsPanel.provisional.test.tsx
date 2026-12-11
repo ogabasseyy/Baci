@@ -3,14 +3,15 @@ import { fireEvent, render, screen } from '@testing-library/react-native';
 import { router } from 'expo-router';
 import { Text } from 'react-native';
 import { QuizResultsPanel } from './QuizResultsPanel';
+import { QuizRewardedBreakdown } from './QuizRewardedBreakdown';
 import { createQuizStyles } from './QuizScreen.styles';
 import { useQuizResultsLeaderboard } from './use-quiz-results-leaderboard';
 
 jest.mock('./use-quiz-results-leaderboard', () => ({
   useQuizResultsLeaderboard: jest.fn(),
 }));
-jest.mock('@/stores/auth-store', () => ({
-  useAuthStore: { getState: () => ({ user: { id: 'user-1' } }) },
+jest.mock('./QuizRewardedBreakdown', () => ({
+  QuizRewardedBreakdown: jest.fn(() => null),
 }));
 jest.mock('./QuizPrizeClaimPanel', () => ({ QuizPrizeClaimPanel: () => null }));
 jest.mock('expo-router', () => ({
@@ -57,6 +58,7 @@ const props = {
 
 describe('provisional quiz score', () => {
   beforeEach(() => {
+    jest.mocked(QuizRewardedBreakdown).mockClear();
     jest.mocked(useQuizResultsLeaderboard).mockReturnValue({
       leaderboard: {
         currentPlayer,
@@ -73,6 +75,7 @@ describe('provisional quiz score', () => {
   it('omits duplicate provisional best score text above live standings', () => {
     render(<QuizResultsPanel {...props} />);
     expect(screen.queryByText('Provisional best score')).toBeNull();
+    expect(QuizRewardedBreakdown).not.toHaveBeenCalled();
     expect(screen.queryByText('Other')).toBeNull();
     expect(screen.queryByText('#2')).toBeNull();
     expect(
@@ -135,6 +138,7 @@ describe('provisional quiz score', () => {
       />
     );
     expect(screen.getByText('You placed #3')).toBeTruthy();
+    expect(QuizRewardedBreakdown).toHaveBeenCalled();
     expect(screen.queryByText('Provisional best score')).toBeNull();
   });
 

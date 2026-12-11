@@ -13,6 +13,14 @@ type Reader =
       customerId: string;
       merchantId: string;
     }
+  | {
+      kind: 'answer-breakdown';
+      attemptId: string;
+      eventId: string;
+      userId: string;
+      customerId: string;
+      roomId: string;
+    }
   | { kind: 'result'; attemptId: string; userId: string }
   // The legacy Worker rejects this kind instead of reading without the event.
   | {
@@ -36,7 +44,11 @@ export async function readQuizManifestAttempt(
 ): Promise<unknown> {
   const worker = getQuizEdgeWorkerUrl();
   const secret = getQuizInternalCoordinatorSecret();
-  if (!worker || !secret) return null;
+  if (!worker || !secret) {
+    if (reader.kind === 'answer-breakdown')
+      throw new Error('Quiz Edge breakdown is unavailable');
+    return null;
+  }
 
   try {
     const response = await fetch(`${worker}/api/quiz/admin/manifest-attempt`, {
@@ -50,9 +62,14 @@ export async function readQuizManifestAttempt(
       redirect: 'error',
       signal: AbortSignal.timeout(4000),
     });
-    if (!response.ok) return null;
+    if (!response.ok) {
+      if (reader.kind === 'answer-breakdown')
+        throw new Error('Quiz Edge breakdown read failed');
+      return null;
+    }
     return await response.json();
-  } catch {
+  } catch (error) {
+    if (reader.kind === 'answer-breakdown') throw error;
     return null;
   }
 }

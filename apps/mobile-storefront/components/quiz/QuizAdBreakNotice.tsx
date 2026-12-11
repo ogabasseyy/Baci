@@ -1,16 +1,17 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
 
-/**
- * Covers the waiting room for a moment before the pre-quiz full-screen ad
- * appears. It swallows every touch, so the ad can never land under a finger
- * that was heading for "View rules" or "Leave waiting room".
- */
-export function QuizAdBreakNotice() {
+// Give shoppers time to lift a finger before the loaded ad appears.
+export const QUIZ_AD_BREAK_NOTICE_MS = 1_500;
+
+export function QuizAdBreakNotice({ results = false }: { results?: boolean }) {
+  const message = results
+    ? 'Your results will be here when the ad ends.'
+    : 'Your place in the quiz is saved.';
   return (
     <View
       accessible
-      accessibilityLabel="Short ad break. Your place in the quiz is saved."
+      accessibilityLabel={`Short ad break. ${message}`}
       accessibilityLiveRegion="polite"
       accessibilityRole="alert"
       accessibilityViewIsModal
@@ -19,7 +20,7 @@ export function QuizAdBreakNotice() {
       testID="quiz-ad-break-notice"
     >
       <Text style={styles.title}>Short ad break</Text>
-      <Text style={styles.body}>Your place in the quiz is saved.</Text>
+      <Text style={styles.body}>{message}</Text>
     </View>
   );
 }

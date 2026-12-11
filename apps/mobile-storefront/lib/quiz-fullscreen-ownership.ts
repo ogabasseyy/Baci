@@ -1,19 +1,35 @@
-/**
- * Single-owner coordination for fullscreen quiz ads. The rewarded-badge flow
- * claims ownership synchronously on tap (before any rerender) and the
- * quiz-start interstitial yields while it is claimed, so the two placements
- * can never race to present over each other.
- */
+/** Coordinates fullscreen quiz ads before a native presentation starts. */
 let rewardedFlowActive = false;
+let breakdownOwner: symbol | null = null;
+let interstitialFlowActive = false;
 
 export function setQuizRewardedFlowActive(active: boolean): void {
   rewardedFlowActive = active;
 }
 
 export function isQuizRewardedFlowActive(): boolean {
-  return rewardedFlowActive;
+  return rewardedFlowActive || breakdownOwner !== null;
+}
+
+export function claimQuizRewardedBreakdownFlow(): (() => void) | null {
+  if (isQuizRewardedFlowActive() || isQuizInterstitialFlowActive()) return null;
+  const owner = Symbol();
+  breakdownOwner = owner;
+  return () => {
+    if (breakdownOwner === owner) breakdownOwner = null;
+  };
+}
+
+export function setQuizInterstitialFlowActive(active: boolean): void {
+  interstitialFlowActive = active;
+}
+
+export function isQuizInterstitialFlowActive(): boolean {
+  return interstitialFlowActive;
 }
 
 export function resetQuizFullscreenOwnershipForTests(): void {
   rewardedFlowActive = false;
+  breakdownOwner = null;
+  interstitialFlowActive = false;
 }

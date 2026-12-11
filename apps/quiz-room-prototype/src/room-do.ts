@@ -35,6 +35,7 @@ import {
 } from './crypto';
 import { resolveRoomScoreboardTickMs } from './quiz-pacing';
 import { getRoomAdmissionConfig } from './room-admission-config';
+import { buildRoomAnswerBreakdown } from './room-answer-breakdown';
 import { type AttemptRow, RoomArchiveStore } from './room-archive-store';
 import type { ArchiveProgress } from './room-archive-types';
 import { resolveRoomInitializeTransition } from './room-init-lifecycle';
@@ -1623,6 +1624,38 @@ export class QuizRoomEngine {
         submittedAt: projected.submittedAt ?? null,
       };
     });
+  }
+
+  getManifestAnswerBreakdown(reader: ManifestAttemptReader) {
+    if (!this.ownsManifestAttempt(reader) || !this.getSealManifest())
+      return null;
+    const attempt = this.storage.exec<AttemptRow>(
+      'SELECT * FROM room_attempts WHERE attempt_id = ?',
+      reader.attemptId
+    ).rows[0];
+    if (!attempt) return null;
+    this.requireConfigSync();
+    const { answerRows } = this.readAttemptAndAnswersSync(attempt);
+    // At event close the last issued question may have no recorded answer.
+    // The cursor still points to that question even after its timer is cleared.
+    const lastPlan = (
+      JSON.parse(attempt.questions_json) as SelectedQuestionPlan[]
+    )[attempt.current_position - 1];
+    const lastUnanswered =
+      attempt.close_reason === 'event_closed' &&
+      lastPlan &&
+      answerRows.at(-1)?.position !== lastPlan.position;
+    const answers = lastUnanswered
+      ? [
+          ...answerRows,
+          {
+            variant_id: lastPlan.variantId,
+            selected_answer_hash: null,
+            score_delta: 0,
+          },
+        ]
+      : answerRows;
+    return buildRoomAnswerBreakdown(answers, this.variantIndex);
   }
 
   private readAttemptAndAnswersSync(attempt: AttemptRow): {

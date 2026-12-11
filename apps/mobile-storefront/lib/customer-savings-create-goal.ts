@@ -12,7 +12,7 @@ export async function createSavingsGoal(input: {
   contributionAmount: number;
   contributionFrequency: 'daily' | 'weekly' | 'monthly';
   maturityDate: string;
-  metadata?: { santaSavingsTargetPercent: number };
+  metadata?: { oneTimeDeposit?: true; santaSavingsTargetPercent?: number };
   preferredDebitTime?: string;
   nonWithdrawableAccepted: true;
   productId: string;

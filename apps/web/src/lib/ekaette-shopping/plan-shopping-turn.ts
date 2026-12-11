@@ -13,6 +13,7 @@ import { readOgabasseyChatCardContext } from '@/app/api/chat/read-ogabassey-chat
 import { shoppingPlanSchema } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { conflictsWithSelection } from './conflicts-with-selection';
+import { readShoppingAmounts } from './read-shopping-amounts';
 
 const SYSTEM = `Interpret the latest shopper message as a read-only phone-shopping request. Return JSON only. Always return {intent, targets, budget, priority}. Use the whole utterance, including negation, idioms, code switching and informal Nigerian English. A mention is not necessarily a preference.
 Use advice for questions about risks, condition checks, pitfalls or what to inspect before buying a phone. Set checks to one to three relevant keys from activation, battery, repairs, network, hardware in order of importance. For advice, return empty targets, null priority and null budget. Never interpret figurative language or the colour of an accessory as a requested finish. Only change options if the customer actually requests them. If asking about price or stock together with an option change, use lookup and include all changes.
@@ -66,12 +67,23 @@ export async function planShoppingTurn(input: {
         }
       : null;
   const deadline = Date.now() + input.timeoutMs;
+  const amountsMentioned = [
+    ...readShoppingAmounts(safeHistory.at(-1)?.content ?? '', input.currency),
+  ];
   const generate = (system: string, timeoutMs: number) =>
     generateObjectWithChain({
       chain: providers,
       schema: shoppingPlanSchema,
-      system,
-      prompt: JSON.stringify({ currency: input.currency, previous, turns }),
+      system: amountsMentioned.length
+        ? system +
+          '\nThe shopper mentioned a monetary amount. Determine its role from context. If the shopper sets a spending limit, use lookup with the numeric budget and preserve the selected product. A price quote is not necessarily a spending limit. Recheck cannot carry an amount. Ask for clarification if unsure.'
+        : system,
+      prompt: JSON.stringify({
+        currency: input.currency,
+        previous,
+        turns,
+        ...(amountsMentioned.length ? { amountsMentioned } : {}),
+      }),
       overallTimeoutMs: timeoutMs,
       perProviderTimeoutMs: Math.min(timeoutMs, 2500),
       abortSignal: input.signal,

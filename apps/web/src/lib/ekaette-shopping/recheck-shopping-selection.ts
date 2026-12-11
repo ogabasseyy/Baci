@@ -3,6 +3,7 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { compileShoppingIntent } from './compile-shopping-intent';
 import { conflictsWithSelection } from './conflicts-with-selection';
 import { executePhoneShopping } from './execute-phone-shopping';
+import { readShoppingAmounts } from './read-shopping-amounts';
 
 // The planner selects an index. It cannot write preferences, supply an ID
 // or quote a saved price. Conflicts require clarification before a read.
@@ -32,6 +33,15 @@ export function recheckShoppingSelection(
   )
     return clarify;
   const latest = input.messages.at(-1)?.content ?? '';
+  if (readShoppingAmounts(latest, tenant.currencyCode).size) {
+    return {
+      reply: {
+        events: [],
+        text: 'Is that amount your maximum budget, or a price you’d like me to check?',
+      },
+      state: prior,
+    };
+  }
   if (conflictsWithSelection(latest, tenant.currencyCode, target))
     return clarify;
   const intent = compileShoppingIntent(

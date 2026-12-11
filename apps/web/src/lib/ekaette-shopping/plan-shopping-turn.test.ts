@@ -150,3 +150,30 @@ it.each([
     3000
   );
 });
+it('shows a conflicting planner the verified amounts without inventing a spending limit', async () => {
+  mock.generate.mockClear();
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  const target = {
+    model: 'iphone 11',
+    storage: [128],
+    colors: ['yellow'],
+    conditions: [],
+  };
+  mock.generate.mockResolvedValue({
+    object: { intent: 'recheck', targets: [], budget: null, priority: 'price' },
+  });
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [
+      {
+        role: 'user',
+        content: 'I no wan pass 300k. How much be the yellow one?',
+      },
+    ],
+    prior: { version: 1, targets: [target], budget: null },
+    timeoutMs: 3000,
+  });
+  expect(
+    JSON.parse(mock.generate.mock.lastCall?.[0].prompt).amountsMentioned
+  ).toEqual([300000]);
+});

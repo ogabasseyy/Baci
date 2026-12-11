@@ -8,6 +8,7 @@ import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-
 import { CLEAR_SHOPPING_BUDGET } from '@/config/clear-shopping-budget-pattern';
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
+import { projectShoppingPlanTarget } from './project-shopping-plan-target';
 import { referencesPreviousComparison } from './references-previous-comparison';
 
 const REFERENCED_CEILING =
@@ -75,7 +76,7 @@ export function preserveShoppingBudgets(
     const keepPair =
       scope && prior?.targets.length === 2 && KEEP_OTHER_TARGET.test(text);
     const targets = keepPair
-      ? prior.targets.map((target, reference) => ({ ...target, reference }))
+      ? prior.targets.map(projectShoppingPlanTarget)
       : plan.targets;
     const namedModels = matchOgabasseyPhoneModels(text);
     const switchedModel =

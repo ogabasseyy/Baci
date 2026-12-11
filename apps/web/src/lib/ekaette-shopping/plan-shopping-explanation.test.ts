@@ -1,4 +1,5 @@
 import { expect, it } from 'vitest';
+import { shoppingPlanSchema } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { planShoppingExplanation } from './plan-shopping-explanation';
 
@@ -105,4 +106,26 @@ it('leaves a request for unspecified reasoning to the conversational planner', (
   expect(
     planShoppingExplanation('Why?', 'Which phone do you recommend?', selected)
   ).toBeNull();
+});
+
+it('builds a valid explanation plan after a scoped budget refinement', () => {
+  const plan = planShoppingExplanation(
+    'Why?',
+    'Which phone do you recommend for photography?',
+    {
+      ...selected,
+      budget: null,
+      targets: [
+        {
+          ...selected.targets[0],
+          budget: selected.budget,
+          originalBudgetExclusive: false,
+        },
+      ],
+    }
+  );
+  expect(shoppingPlanSchema.parse(plan)).toMatchObject({
+    priority: 'camera',
+    targets: [{ model: 'iphone 15', reference: 0, budget: selected.budget }],
+  });
 });

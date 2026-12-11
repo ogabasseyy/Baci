@@ -1,5 +1,8 @@
 import { expect, it } from 'vitest';
-import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
+import {
+  type ShoppingPlan,
+  shoppingPlanSchema,
+} from '@/schemas/ekaette-shopping-plan';
 import { preserveShoppingBudgets } from './preserve-shopping-budgets';
 
 it.each([
@@ -231,4 +234,25 @@ it('preserves both limits when one phone is named and the other is referenced', 
   expect(result?.targets.map((target) => target.budget?.amount)).toEqual([
     500000, 700000,
   ]);
+});
+
+it('projects both saved targets when removing one phone’s ceiling', () => {
+  const prior = {
+    version: 1 as const,
+    budget: null,
+    targets: [
+      { ...targets[0], originalBudgetExclusive: false },
+      { ...targets[0], model: 'galaxy s24', originalBudgetExclusive: true },
+    ],
+  };
+  const result = preserveShoppingBudgets(
+    plan,
+    'Ignore the budget for the first one; keep the second as before',
+    'NGN',
+    undefined,
+    prior
+  );
+  expect(shoppingPlanSchema.parse(result)).toMatchObject({
+    targets: [{ reference: 0, budget: null }, { reference: 1 }],
+  });
 });

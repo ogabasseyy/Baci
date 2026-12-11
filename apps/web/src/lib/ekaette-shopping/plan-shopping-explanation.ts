@@ -4,6 +4,7 @@ import { shouldDeferPhoneIntent } from '@/app/api/chat/should-defer-phone-intent
 import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { phoneShoppingSpecTopics } from './phone-shopping-spec-topics';
+import { projectShoppingPlanTarget } from './project-shopping-plan-target';
 
 const ASK_FOR_REASON =
   /^why(?:\s+(?:is that|so)|\s+(?:did|do|would|should)\s+you\s+(?:recommend|pick|suggest|choose|favou?r(?:ite)?)\b[^.!?]*)?[.!?\s]*$/i;
@@ -30,7 +31,7 @@ export function planShoppingExplanation(
   if (named.length > 1 || (!named.length && prior.targets.length !== 1))
     return null;
   const selected = prior.targets
-    .map((target, reference) => ({ ...target, reference }))
+    .map(projectShoppingPlanTarget)
     .filter((target) => !named.length || target.model === named[0].model);
   if (selected.length !== 1) return null;
 

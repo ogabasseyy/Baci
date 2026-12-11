@@ -2,6 +2,7 @@ import { timingSafeEqual } from 'node:crypto';
 import type { LanguageModel } from 'ai';
 import { createBuilderAiProviderBindingTag } from './create-builder-ai-provider-binding-tag';
 
+export const BUILDER_AI_OPENAI_MODEL = 'gpt-5.4-mini';
 export const BUILDER_AI_GOOGLE_MODEL = 'gemma-4-31b-it';
 export const BUILDER_AI_CEREBRAS_MODEL = 'gemma-4-31b';
 export const BUILDER_AI_GROQ_MODEL = 'openai/gpt-oss-120b';

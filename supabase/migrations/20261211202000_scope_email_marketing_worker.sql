@@ -380,7 +380,14 @@ BEGIN
   ELSIF NEW.status = 'sent' AND EXISTS (
     SELECT 1 FROM public.email_campaign_deliveries d
     WHERE d.campaign_id = OLD.id AND d.merchant_id = OLD.merchant_id
-      AND d.status = 'processing'
+      AND (
+        d.status = 'processing'
+        OR (d.status IN ('pending', 'failed') AND NOT EXISTS (
+          SELECT 1 FROM public.email_suppressions s
+          WHERE s.email = d.recipient_email
+            AND (s.merchant_id = d.merchant_id OR s.merchant_id IS NULL)
+        ))
+      )
   ) THEN
     NEW.status := 'sending';
     NEW.completed_at := OLD.completed_at;

@@ -113,10 +113,14 @@ export async function recordEmailSuppression({
         return { recorded: true };
       }
 
-      const { error: updateError } = await supabase
+      let update = supabase
         .from('email_suppressions')
         .update({ reason, source, updated_at: now })
         .eq('id', existing.id);
+      if (reason === 'unsubscribed') {
+        update = update.eq('reason', 'unsubscribed');
+      }
+      const { error: updateError } = await update;
 
       if (updateError) {
         console.error(

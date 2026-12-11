@@ -162,6 +162,14 @@ BEGIN
   SET status = 'failed', send_started_at = NULL
   WHERE campaign_id = '62a00000-0000-4000-8000-000000000021'
     AND recipient_email = 'buyer-two@example.com' AND status = 'processing';
+  UPDATE public.email_campaigns SET sent_count = 1, status = 'sent', completed_at = now()
+    WHERE id = campaign;
+  IF NOT EXISTS (
+    SELECT id FROM public.email_campaigns
+    WHERE id = campaign AND status = 'sending' AND completed_at IS NULL
+  ) THEN
+    RAISE EXCEPTION 'A stale summary completed a campaign with a retryable failure';
+  END IF;
   SELECT claimed INTO claim_result FROM public.email_worker_claim_delivery(
     '62a00000-0000-4000-8000-000000000021',
     '62a00000-0000-4000-8000-000000000001', 'buyer-two@example.com'

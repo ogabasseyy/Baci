@@ -102,4 +102,37 @@ describe('email-suppression', () => {
     expect(res).toEqual({ recorded: true });
     expect(updateMock).not.toHaveBeenCalled();
   });
+  it('guards the unsubscribe write against a concurrently upgraded reason', async () => {
+    let reason = 'unsubscribed';
+    const filterReason = vi.fn(async (_column: string, expected: string) => {
+      if (reason === expected) reason = 'unsubscribed';
+      return { error: null };
+    });
+    const supabase = {
+      from: () => ({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              maybeSingle: async () => {
+                const data = { id: 'sup-1', reason };
+                reason = 'hard_bounce';
+                return { data, error: null };
+              },
+            }),
+          }),
+        }),
+        update: () => ({ eq: () => ({ eq: filterReason }) }),
+      }),
+    } as unknown as SupabaseClient;
+
+    const result = await recordEmailSuppression({
+      email: 'bounce@example.com',
+      merchantId: 'merchant-1',
+      reason: 'unsubscribed',
+      supabase,
+    });
+    expect(result).toEqual({ recorded: true });
+    expect(filterReason).toHaveBeenCalledWith('reason', 'unsubscribed');
+    expect(reason).toBe('hard_bounce');
+  });
 });

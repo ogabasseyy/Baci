@@ -8,6 +8,11 @@ INSERT INTO public.email_tenants (id, merchant_id, aws_tenant_name) VALUES
   ('62a00000-0000-4000-8000-000000000011', '62a00000-0000-4000-8000-000000000001', 'email-worker-scope-1'),
   ('62a00000-0000-4000-8000-000000000012', '62a00000-0000-4000-8000-000000000002', 'email-worker-scope-2');
 
+SELECT set_config('request.jwt.claim.role', 'service_role', true);
+UPDATE public.email_tenants SET daily_warmup_limit = 2
+WHERE id = '62a00000-0000-4000-8000-000000000011';
+SELECT set_config('request.jwt.claim.role', '', true);
+
 INSERT INTO public.email_campaigns (id, merchant_id, tenant_id, name, subject, html_body, text_body, status) VALUES
   ('62a00000-0000-4000-8000-000000000021', '62a00000-0000-4000-8000-000000000001', '62a00000-0000-4000-8000-000000000011', 'One', 'Subject', 'Email', 'Email', 'scheduled'),
   ('62a00000-0000-4000-8000-000000000022', '62a00000-0000-4000-8000-000000000002', '62a00000-0000-4000-8000-000000000012', 'Two', 'Subject', 'Email', 'Email', 'scheduled');
@@ -23,6 +28,7 @@ DECLARE
   delivery_id uuid;
   claim_result boolean;
   delivery_recorded boolean;
+  claim_outcome text;
 BEGIN
   SELECT count(id) INTO count_visible FROM public.email_campaigns
     WHERE id IN ('62a00000-0000-4000-8000-000000000021', '62a00000-0000-4000-8000-000000000022');
@@ -110,6 +116,14 @@ BEGIN
   );
   IF COALESCE(claim_result, true) THEN
     RAISE EXCEPTION 'An uncertain SES attempt was reclaimed after the lease expired';
+  END IF;
+
+  SELECT outcome INTO claim_outcome FROM public.email_worker_claim_delivery(
+    '62a00000-0000-4000-8000-000000000021',
+    '62a00000-0000-4000-8000-000000000001', 'buyer-three@example.com'
+  );
+  IF claim_outcome IS DISTINCT FROM 'quota_reached' THEN
+    RAISE EXCEPTION 'An uncertain attempt stopped counting toward quota';
   END IF;
 
   UPDATE public.email_campaign_deliveries

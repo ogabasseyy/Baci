@@ -23,6 +23,20 @@ export const archiveAttemptSchema = z
     submittedAtMs: z.int().nonnegative().max(8_640_000_000_000_000).nullable(),
     blocked: z.boolean(),
     deleted: z.boolean(),
+    bundle: z
+      .object({
+        answers: z.array(z.object({ timeout: z.boolean() })).optional(),
+      })
+      .optional(),
     totalQuestions: z.int().positive(),
   })
-  .refine((row) => row.score <= row.totalQuestions);
+  .refine((row) => row.score <= row.totalQuestions)
+  // Preserve legacy ranking-only rows and never persist private transcripts.
+  .transform(({ bundle, ...row }) =>
+    bundle?.answers
+      ? {
+          ...row,
+          hasTimelyAnswer: bundle.answers.some((answer) => !answer.timeout),
+        }
+      : row
+  );

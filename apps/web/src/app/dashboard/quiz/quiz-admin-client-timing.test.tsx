@@ -211,6 +211,8 @@ describe('QuizAdminClient activation timing', () => {
     expect(mockApiPost).toHaveBeenLastCalledWith(
       '/api/merchant/quiz/activate',
       expect.objectContaining({
+        backendMode: 'edge_rooms',
+        edgeRoomCount: 1,
         timeZone: 'Africa/Lagos',
         timing: {
           endsAt: '2027-08-06T08:05:00.000Z',

@@ -6,6 +6,7 @@ import {
   dispatchEmailCampaign,
   type EmailCampaignRow,
 } from './campaign-dispatcher';
+import { reevaluateCampaignReputation } from './campaign-summary-store';
 import type { SesFetchImplementation } from './client';
 
 export interface ProcessEmailCampaignQueueOptions {
@@ -140,23 +141,45 @@ export async function processEmailCampaignQueue(
           finalStatus = 'paused';
           break;
         }
-        const { error: failUpdateError } = await supabase
+        const { data: summary, error: failUpdateError } = await supabase
           .from('email_campaigns')
           .update({
             status: 'failed',
+            // The campaign trigger derives the count from persisted receipts.
+            sent_count: 0,
             updated_at: new Date().toISOString(),
           })
-          .eq('id', row.id);
+          .eq('id', row.id)
+          .select('status, tenant_id, sent_count')
+          .maybeSingle<{
+            status: EmailCampaignRow['status'];
+            tenant_id: string | null;
+            sent_count: number;
+          }>();
         if (failUpdateError) {
           console.error(
             `[Email Queue] Failed to mark campaign ${row.id} failed: ${failUpdateError.message}`
           );
         }
+        if (summary?.tenant_id && summary.sent_count > 0) {
+          try {
+            await reevaluateCampaignReputation(
+              supabase,
+              row.id,
+              summary.tenant_id
+            );
+          } catch (reputationError) {
+            console.error(
+              `[Email Queue] Failed to reevaluate campaign ${row.id} reputation`,
+              reputationError
+            );
+          }
+        }
         console.error(
           `[Email Queue] Campaign ${row.id} (merchant ${row.merchant_id}) failed: ${message}`
         );
         errorMessage = message;
-        finalStatus = 'failed';
+        finalStatus = summary?.status ?? 'failed';
         totalFailed = Math.max(totalFailed, 1);
         break;
       }

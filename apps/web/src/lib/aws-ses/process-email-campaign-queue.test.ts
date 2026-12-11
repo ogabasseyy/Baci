@@ -3,7 +3,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AwsSesConfig } from '@/lib/aws-ses/config';
 
 const dispatchEmailCampaignMock = vi.fn();
-
+const reevaluateCampaignReputationMock = vi.fn();
+vi.mock('./campaign-summary-store', () => ({
+  reevaluateCampaignReputation: (...args: unknown[]) =>
+    reevaluateCampaignReputationMock(...args),
+}));
 vi.mock('./campaign-dispatcher', () => ({
   dispatchEmailCampaign: (...args: unknown[]) =>
     dispatchEmailCampaignMock(...args),
@@ -27,7 +31,10 @@ interface CandidateRow {
   scheduled_at: string | null;
 }
 
-function createQueueSupabaseMock(candidates: CandidateRow[]) {
+function createQueueSupabaseMock(
+  candidates: CandidateRow[],
+  failedSummary?: { status: 'failed'; sent_count: number; tenant_id: string }
+) {
   const campaignUpdates: Array<{ values: unknown; id: string }> = [];
   const queryBuilder = Object.assign(
     Promise.resolve({ data: candidates, error: null }),
@@ -46,9 +53,16 @@ function createQueueSupabaseMock(candidates: CandidateRow[]) {
       return {
         select: () => queryBuilder,
         update: (values: unknown) => ({
-          eq: async (_col: string, id: string) => {
+          eq: (_col: string, id: string) => {
             campaignUpdates.push({ values, id });
-            return { error: null };
+            return Object.assign(Promise.resolve({ error: null }), {
+              select: () => ({
+                maybeSingle: async () => ({
+                  data: failedSummary ?? null,
+                  error: null,
+                }),
+              }),
+            });
           },
         }),
       };
@@ -194,7 +208,6 @@ describe('processEmailCampaignQueue', () => {
     const results = await processEmailCampaignQueue(supabase, {
       config: sesConfig,
     });
-
     expect(results).toEqual([
       {
         campaignId: 'camp-paused',
@@ -218,23 +231,26 @@ describe('processEmailCampaignQueue', () => {
     const errSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    const { supabase, campaignUpdates } = createQueueSupabaseMock([
-      {
-        id: 'camp-broken',
-        merchant_id: 'merchant-1',
-        status: 'scheduled',
-        scheduled_at: null,
-      },
-      {
-        id: 'camp-healthy',
-        merchant_id: 'merchant-2',
-        status: 'scheduled',
-        scheduled_at: null,
-      },
-    ]);
+    const { supabase, campaignUpdates } = createQueueSupabaseMock(
+      [
+        {
+          id: 'camp-broken',
+          merchant_id: 'merchant-1',
+          status: 'scheduled',
+          scheduled_at: null,
+        },
+        {
+          id: 'camp-healthy',
+          merchant_id: 'merchant-2',
+          status: 'scheduled',
+          scheduled_at: null,
+        },
+      ],
+      { status: 'failed', sent_count: 56, tenant_id: 'tenant-1' }
+    );
 
     dispatchEmailCampaignMock
-      .mockRejectedValueOnce(new Error('Tenant provisioning failed'))
+      .mockRejectedValueOnce(new Error('SES delivery outcome is uncertain'))
       .mockResolvedValueOnce({
         mode: 'batch',
         campaignId: 'camp-healthy',
@@ -248,7 +264,6 @@ describe('processEmailCampaignQueue', () => {
     const results = await processEmailCampaignQueue(supabase, {
       config: sesConfig,
     });
-
     expect(results).toEqual([
       {
         campaignId: 'camp-broken',
@@ -258,7 +273,7 @@ describe('processEmailCampaignQueue', () => {
         failed: 1,
         remainingEligible: 0,
         quotaReached: false,
-        error: 'Tenant provisioning failed',
+        error: 'SES delivery outcome is uncertain',
       },
       {
         campaignId: 'camp-healthy',
@@ -272,8 +287,13 @@ describe('processEmailCampaignQueue', () => {
     ]);
     expect(campaignUpdates[0]).toMatchObject({
       id: 'camp-broken',
-      values: expect.objectContaining({ status: 'failed' }),
+      values: expect.objectContaining({ status: 'failed', sent_count: 0 }),
     });
+    expect(reevaluateCampaignReputationMock).toHaveBeenCalledExactlyOnceWith(
+      supabase,
+      'camp-broken',
+      'tenant-1'
+    );
     errSpy.mockRestore();
   });
 });

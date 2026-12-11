@@ -7,6 +7,7 @@ import {
   trackOrderEmailSchema,
   trackOrderTokenSchema,
 } from '@/schemas/track-order';
+import { fetchOrderInventoryProof } from '../[id]/fetch-inventory-proof';
 
 // Unauthenticated order tracking endpoint.
 // The get_order_tracking RPC is SECURITY DEFINER (bypasses table-level RLS).
@@ -276,6 +277,19 @@ export async function GET(request: NextRequest) {
     // email-based lookups return masked data to limit exposure.
     const shouldMaskPii = !validatedToken;
 
+    // Only compute the inventory reservation proof once the order is paid:
+    // mobile settlement polling uses this alongside payment_status='paid' to
+    // verify DVA/BNPL/delayed settlements without an extra RPC on unpaid rows.
+    const inventoryConfirmed =
+      order.payment_status === 'paid'
+        ? await fetchOrderInventoryProof(
+            supabase,
+            order.id,
+            validatedToken,
+            validatedEmail
+          ).catch(() => false)
+        : false;
+
     return NextResponse.json({
       order: {
         id: order.id,
@@ -311,6 +325,7 @@ export async function GET(request: NextRequest) {
         // exactly like the storefront lookup branch.
         payment_method: order.payment_method ?? null,
         shipping_status: order.shipping_status,
+        inventory_confirmed: inventoryConfirmed,
         can_cancel: Boolean(order.can_cancel),
       },
       customer: {

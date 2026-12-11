@@ -7,6 +7,11 @@ import {
   sanitizeAnalyticsProperties,
 } from './analytics-privacy';
 import { buildAnalyticsTracingHostnames } from './analytics-tracing-hostnames';
+import {
+  clearPendingAnalyticsEvents,
+  drainPendingAnalyticsEvents,
+  enqueuePendingAnalyticsEvent,
+} from './pending-analytics-events';
 
 const log = createLogger('Analytics');
 
@@ -21,12 +26,6 @@ const MERCHANT_DOMAIN = Constants.expoConfig?.extra?.merchantDomain;
 
 let posthogClient: PostHog | null = null;
 let analyticsUnavailable = false;
-const MAX_PENDING_EVENTS = 50;
-const pendingEvents: Array<{
-  name: string;
-  properties?: Record<string, unknown>;
-  timestamp: string;
-}> = [];
 
 function getAnalyticsSuperProperties(): AnalyticsProperties {
   return (
@@ -40,7 +39,7 @@ function getAnalyticsSuperProperties(): AnalyticsProperties {
   );
 }
 
-function runPostHogSafely(action: string, operation: () => unknown): void {
+function runPostHogSafely(action: string, operation: () => unknown): boolean {
   try {
     const result = operation();
     if (result && typeof (result as PromiseLike<unknown>).then === 'function') {
@@ -48,8 +47,10 @@ function runPostHogSafely(action: string, operation: () => unknown): void {
         log.warn(`PostHog ${action} failed:`, error);
       });
     }
+    return true;
   } catch (error) {
     log.warn(`PostHog ${action} failed:`, error);
+    return false;
   }
 }
 
@@ -127,24 +128,29 @@ export function initAnalytics(): void {
     });
 
     registerAnalyticsSuperProperties();
-    while (pendingEvents.length > 0) {
-      const event = pendingEvents.shift();
-      if (event) {
-        const client = posthogClient;
-        runPostHogSafely('capture', () =>
-          client.capture(
-            event.name,
-            { ...sanitizeAnalyticsProperties(event.properties) },
-            { timestamp: new Date(event.timestamp) }
-          )
-        );
+    let shouldFlush = false;
+    for (const event of drainPendingAnalyticsEvents()) {
+      const client = posthogClient;
+      const captured = runPostHogSafely('capture', () =>
+        client.capture(
+          event.name,
+          { ...sanitizeAnalyticsProperties(event.properties) },
+          { timestamp: new Date(event.timestamp) }
+        )
+      );
+      if (captured && event.flush) {
+        shouldFlush = true;
       }
+    }
+    if (shouldFlush && posthogClient) {
+      const client = posthogClient;
+      runPostHogSafely('flush', () => client.flush());
     }
 
     log.info('PostHog initialized');
   } catch (error) {
     analyticsUnavailable = true;
-    pendingEvents.length = 0;
+    clearPendingAnalyticsEvents();
     log.error('Failed to initialize PostHog:', error);
   }
 }
@@ -199,25 +205,29 @@ export function setUserProperties(
 
 export function trackEvent(
   eventName: string,
-  properties?: Record<string, unknown>
-): void {
+  properties?: Record<string, unknown>,
+  options?: { flush?: boolean }
+): boolean {
   if (!posthogClient) {
-    if (analyticsUnavailable) return;
-    if (pendingEvents.length >= MAX_PENDING_EVENTS) pendingEvents.shift();
-    pendingEvents.push({
+    if (analyticsUnavailable) return false;
+    return enqueuePendingAnalyticsEvent({
       name: eventName,
       properties,
       timestamp: new Date().toISOString(),
+      ...(options?.flush ? { flush: true } : {}),
     });
-    return;
   }
   const client = posthogClient;
-  runPostHogSafely('capture', () =>
+  const captured = runPostHogSafely('capture', () =>
     client.capture(eventName, {
       ...sanitizeAnalyticsProperties(properties),
       timestamp: new Date().toISOString(),
     })
   );
+  if (captured && options?.flush) {
+    runPostHogSafely('flush', () => client.flush());
+  }
+  return captured;
 }
 
 /** Manually report a handled error to PostHog error tracking. */
@@ -248,7 +258,6 @@ export function trackScreen(
 
 export async function isFeatureEnabled(flagKey: string): Promise<boolean> {
   if (!posthogClient) return false;
-
   try {
     const value = await posthogClient.isFeatureEnabled(flagKey);
     return value === true;
@@ -261,7 +270,6 @@ export async function getFeatureFlagValue(
   flagKey: string
 ): Promise<string | boolean | undefined> {
   if (!posthogClient) return undefined;
-
   try {
     return await posthogClient.getFeatureFlag(flagKey);
   } catch {
@@ -271,7 +279,6 @@ export async function getFeatureFlagValue(
 
 export async function reloadFeatureFlags(): Promise<void> {
   if (!posthogClient) return;
-
   try {
     await posthogClient.reloadFeatureFlags();
   } catch (error) {
@@ -281,7 +288,6 @@ export async function reloadFeatureFlags(): Promise<void> {
 
 export async function shutdownAnalytics(): Promise<void> {
   if (!posthogClient) return;
-
   try {
     await posthogClient.flush();
     await posthogClient.shutdown();

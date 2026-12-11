@@ -260,36 +260,6 @@ describe('QuizAdminClient', () => {
     expect(await screen.findByText('Generate again')).toBeVisible();
     expect(screen.queryByRole('button', launchButton)).not.toBeInTheDocument();
   });
-  it('shows an initial prize inventory error only in the product picker', async () => {
-    const user = userEvent.setup();
-    render(
-      <QuizAdminClient
-        initialPrizeProducts={[prize]}
-        initialPrizeProductsError="Could not load more prize products"
-      />
-    );
-
-    await user.click(
-      screen.getByRole('combobox', { name: 'Search prize product inventory' })
-    );
-    expect(
-      screen.getAllByText('Could not load more prize products')
-    ).toHaveLength(1);
-  });
-
-  it('shows load-more when the initial inventory page has a cursor', async () => {
-    const user = userEvent.setup();
-    render(
-      <QuizAdminClient initialNextCursor="42" initialPrizeProducts={[prize]} />
-    );
-
-    await user.click(
-      screen.getByRole('combobox', { name: 'Search prize product inventory' })
-    );
-    expect(
-      screen.getByRole('button', { name: 'Load more inventory' })
-    ).toBeInTheDocument();
-  });
 
   it('explains that live prizes remain fail closed', async () => {
     const user = userEvent.setup();

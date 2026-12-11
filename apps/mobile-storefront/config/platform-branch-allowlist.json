@@ -22,7 +22,7 @@
     },
     "components/quiz/QuizPrizeCheckoutSimulationScreen.tsx",
     {
-      "path": "components/quiz/QuizMusicPlayerNative.tsx",
+      "path": "components/quiz/use-quiz-music-interruption-recovery.ts",
       "justification": "Reviewed iOS-only playlist recovery for native audio-session interruptions caused by video ads."
     },
     {

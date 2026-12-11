@@ -1,15 +1,19 @@
 import Ionicons from '@react-native-vector-icons/ionicons';
-import { setAudioModeAsync, useAudioPlaylist } from 'expo-audio';
+import { useAudioPlaylist } from 'expo-audio';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, Platform, Pressable, Text, View } from 'react-native';
+import { AppState, Pressable, Text, View } from 'react-native';
 import nobodyDoesItBetter from '@/assets/quiz/audio/nobody-does-it-better.mp3';
 import noDeyDisappointPartOne from '@/assets/quiz/audio/ogabassey-no-dey-disappoint-1.mp3';
 import type { QuizCustomAudioTrack } from './QuizMusicPlayer';
 import { createStyles } from './QuizMusicPlayerNative.styles';
 import { QUIZ_STAGE_COLORS } from './quiz-stage-colors';
+import {
+  configureQuizAudio,
+  safelyControlPlaylist,
+  useQuizMusicInterruptionRecovery,
+} from './use-quiz-music-interruption-recovery';
 
 const QUIZ_MUSIC_VOLUME = 0.16;
-const PLAYBACK_RECOVERY_INTERVAL_MS = 3_000;
 const QUIZ_TRACKS = [
   { source: nobodyDoesItBetter, title: 'Nobody does it better' },
   {
@@ -21,24 +25,6 @@ const QUIZ_TRACKS = [
 interface QuizMusicPlayerNativeProps {
   customTrack?: QuizCustomAudioTrack | null;
   gameEndsIn?: string;
-}
-
-function safelyControlPlaylist(control: () => void) {
-  try {
-    control();
-  } catch {
-    // Expo Audio can release the native shared object before React cleanup.
-  }
-}
-
-function configureQuizAudio() {
-  return setAudioModeAsync({
-    allowsRecording: false,
-    interruptionMode: 'mixWithOthers',
-    playsInSilentMode: true,
-    shouldPlayInBackground: false,
-    shouldRouteThroughEarpiece: false,
-  });
 }
 
 export function QuizMusicPlayerNative({
@@ -106,54 +92,12 @@ export function QuizMusicPlayerNative({
     return () => subscription.remove();
   }, [playlist]);
 
-  useEffect(() => {
-    // Recover from iOS audio-session interruptions caused by video ads.
-    if (Platform.OS !== 'ios' || !isPlaying || !isAppActive) return;
-
-    let cancelled = false;
-    let recoveryPending = false;
-    let nextRecoveryAt = Date.now() + PLAYBACK_RECOVERY_INTERVAL_MS;
-    const canRecoverPlayback = () =>
-      !cancelled && playbackIntentRef.current && appIsActiveRef.current;
-    const recoverPlayback = () => {
-      if (
-        !canRecoverPlayback() ||
-        recoveryPending ||
-        Date.now() < nextRecoveryAt
-      ) {
-        return;
-      }
-
-      safelyControlPlaylist(() => {
-        if (playlist.playing || playlist.isBuffering || !playlist.isLoaded)
-          return;
-        nextRecoveryAt = Date.now() + PLAYBACK_RECOVERY_INTERVAL_MS;
-        recoveryPending = true;
-        void configureQuizAudio()
-          .then(() => {
-            if (canRecoverPlayback() && !playlist.playing) playlist.play();
-          })
-          .catch(() => undefined)
-          .finally(() => {
-            recoveryPending = false;
-          });
-      });
-    };
-    const subscription = playlist.addListener(
-      'playlistStatusUpdate',
-      ({ playing }) => {
-        if (!playing) recoverPlayback();
-      }
-    );
-    // iOS can stop the time observer with the player without emitting a final
-    // paused status event. Check the native state while the user wants music.
-    const timer = setInterval(recoverPlayback, PLAYBACK_RECOVERY_INTERVAL_MS);
-    return () => {
-      cancelled = true;
-      clearInterval(timer);
-      subscription.remove();
-    };
-  }, [playlist, isPlaying, isAppActive]);
+  useQuizMusicInterruptionRecovery({
+    appIsActiveRef,
+    enabled: isPlaying && isAppActive,
+    playbackIntentRef,
+    playlist,
+  });
 
   return (
     <View accessibilityLabel="Quiz music" style={styles.musicBar}>

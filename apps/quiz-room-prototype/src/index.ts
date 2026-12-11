@@ -66,6 +66,7 @@ import {
 import { readArchiveResultRetention } from './read-archive-result-retention';
 import { handleReadFanoutRoute } from './read-fanout-routes';
 import type { QuizReadReplicaDO } from './read-replica';
+import { readResultShardAnswerBreakdown } from './read-result-shard-answer-breakdown';
 import { readSourceControl } from './read-source-control';
 import { authenticateResultShardReader } from './result-read-auth';
 import { computeResultShardIndex, ResultShardEngine } from './result-shard';
@@ -939,34 +940,16 @@ export class ResultShardDO extends DurableObject<WorkerEnv> {
         request.method === 'POST' &&
         url.pathname === '/internal/answer-breakdown'
       ) {
-        const reader = await readJsonBody<{
-          eventId: string;
-          attemptId: string;
-          userId: string;
-          customerId: string;
-          roomId: string;
-        }>(request);
-        const query = {
-          attemptId: reader.attemptId,
-          expectedEventId: reader.eventId,
-          callerUserId: reader.userId,
-        };
-        const eventId = this.defaultEngine.getEventIdForAttempt(
-          reader.attemptId,
-          query
-        );
-        if (!eventId) return jsonResponse(null);
-        const { engine } = await this.refreshControlStateIfStale(
-          eventId,
-          Date.now()
-        );
-        const result = await engine.getAttemptResult(query, false);
-        if (result.availability !== 'final') return jsonResponse(null);
-
-        return getWeurStub(this.env.QUIZ_ROOM, reader.roomId).fetch(
-          'https://room.internal/internal/answer-breakdown',
-          { method: 'POST', body: JSON.stringify(reader) }
-        );
+        const reader =
+          await readJsonBody<
+            Parameters<typeof readResultShardAnswerBreakdown>[0]
+          >(request);
+        return await readResultShardAnswerBreakdown(reader, {
+          defaultEngine: this.defaultEngine,
+          refreshEngine: async (eventId) =>
+            (await this.refreshControlStateIfStale(eventId, Date.now())).engine,
+          getRoom: (roomId) => getWeurStub(this.env.QUIZ_ROOM, roomId),
+        });
       }
       if (request.method === 'POST' && url.pathname === '/internal/result') {
         const body = await readJsonBody<{

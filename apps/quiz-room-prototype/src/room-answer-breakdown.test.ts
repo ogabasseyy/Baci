@@ -18,10 +18,25 @@ it('projects only answer labels in transcript order and preserves recorded scori
   };
   const variants = new Map([[variant.id, variant]]);
   const answers = [
-    { variant_id: 'v1', selected_answer_hash: answerKeyHash, score_delta: 1 },
+    {
+      position: 1,
+      variant_id: 'v1',
+      selected_answer_hash: answerKeyHash,
+      score_delta: 1,
+    },
     // A correct selection submitted late did not earn a point.
-    { variant_id: 'v1', selected_answer_hash: answerKeyHash, score_delta: 0 },
-    { variant_id: 'v1', selected_answer_hash: null, score_delta: 0 },
+    {
+      position: 2,
+      variant_id: 'v1',
+      selected_answer_hash: answerKeyHash,
+      score_delta: 0,
+    },
+    {
+      position: 3,
+      variant_id: 'v1',
+      selected_answer_hash: null,
+      score_delta: 0,
+    },
   ];
 
   expect(await buildRoomAnswerBreakdown(answers, variants)).toEqual({

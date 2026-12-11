@@ -1636,26 +1636,7 @@ export class QuizRoomEngine {
     if (!attempt) return null;
     this.requireConfigSync();
     const { answerRows } = this.readAttemptAndAnswersSync(attempt);
-    // At event close the last issued question may have no recorded answer.
-    // The cursor still points to that question even after its timer is cleared.
-    const lastPlan = (
-      JSON.parse(attempt.questions_json) as SelectedQuestionPlan[]
-    )[attempt.current_position - 1];
-    const lastUnanswered =
-      attempt.close_reason === 'event_closed' &&
-      lastPlan &&
-      answerRows.at(-1)?.position !== lastPlan.position;
-    const answers = lastUnanswered
-      ? [
-          ...answerRows,
-          {
-            variant_id: lastPlan.variantId,
-            selected_answer_hash: null,
-            score_delta: 0,
-          },
-        ]
-      : answerRows;
-    return buildRoomAnswerBreakdown(answers, this.variantIndex);
+    return buildRoomAnswerBreakdown(answerRows, this.variantIndex, attempt);
   }
 
   private readAttemptAndAnswersSync(attempt: AttemptRow): {

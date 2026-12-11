@@ -18,6 +18,7 @@ type QuizStyles = ReturnType<typeof createQuizLobbyStyles>;
 interface QuizEventsListProps {
   events: QuizEvent[];
   fetchEvents?: () => Promise<QuizEvent[]>;
+  focusedEventId?: string;
   isStarting: boolean;
   isSignedIn?: boolean;
   locale?: string;
@@ -40,6 +41,7 @@ type RulesState = {
 export function QuizEventsList({
   events,
   fetchEvents,
+  focusedEventId,
   isStarting,
   isSignedIn = true,
   locale,
@@ -60,6 +62,9 @@ export function QuizEventsList({
   } = useModalDismissed(rulesVisible);
   const [waitingEvent, setWaitingEvent] = useState<QuizEvent | null>(null);
   const [displayEvents, setDisplayEvents] = useState(events);
+  const lobbyEvents = focusedEventId
+    ? displayEvents.filter(({ id }) => id === focusedEventId)
+    : displayEvents;
   const colors = QUIZ_STAGE_COLORS;
   const isDark = true;
 
@@ -109,19 +114,23 @@ export function QuizEventsList({
       <FlatList
         accessibilityLabel="Available quiz events"
         contentContainerStyle={styles.eventsListContent}
-        data={displayEvents}
+        data={lobbyEvents}
         extraData={`${isStarting}:${resumeEventId ?? ''}:${serverNow ?? ''}`}
         keyExtractor={(event) => event.id}
         ListEmptyComponent={
           <View style={styles.emptyState}>
             <Text style={styles.emptyStateTitle}>
               {isSignedIn
-                ? 'No quiz events available.'
+                ? focusedEventId
+                  ? 'This quiz is no longer available.'
+                  : 'No quiz events available.'
                 : 'Sign in to see available quizzes.'}
             </Text>
             <Text style={styles.emptyStateText}>
               {isSignedIn
-                ? 'Check back soon for the next chance to play.'
+                ? focusedEventId
+                  ? 'It may have ended or may be unavailable for your account.'
+                  : 'Check back soon for the next chance to play.'
                 : 'Create an account or sign in to join the next SuperQuiz.'}
             </Text>
             {!isSignedIn && onSignIn ? (
@@ -151,6 +160,7 @@ export function QuizEventsList({
         }
         ListHeaderComponent={
           isSignedIn &&
+          (!focusedEventId || focusedEventId === resumeEventId) &&
           resumeEventId &&
           onResume &&
           !displayEvents.some((event) => event.id === resumeEventId) ? (

@@ -30,9 +30,9 @@ import {
 } from './quiz-sweep-boundary-state';
 import { resolveQuizSweepWatermarks } from './quiz-sweep-watermarks';
 import {
-  resetQuizEdgeWebPublisher,
-  runQuizEdgeWebPublisher,
-} from './run-quiz-edge-web-publisher';
+  resetQuizVpsPublication,
+  runQuizVpsPublication,
+} from './run-quiz-vps-publication';
 
 type QuizFinalizationClient = SupabaseClient<Database>;
 
@@ -49,7 +49,7 @@ export function resetQuizSweepStateForTests() {
   activeSweepRuns.clear();
   resetQuizSweepBaselineForTests();
   resetQuizEdgeSweepStateForTests();
-  resetQuizEdgeWebPublisher();
+  resetQuizVpsPublication();
 }
 
 function logRpcFailure(name: FinalizationStep['name'], error: PostgrestError) {
@@ -274,15 +274,12 @@ async function runFinalizeDueQuizEvents(deadlineMode: DeadlineMode) {
   if (deadlineMode === 'fallback') {
     await runBestEffortQuizEdgeSync(client);
   } else {
-    const publication = runQuizEdgeWebPublisher(
-      client,
-      hasLocalMutation,
-      sweepWatermarks,
-      deadlineMode === 'vps-failover'
-    ).catch(() =>
-      logger.warn({ message: 'Quiz Edge web publisher task failed' })
-    );
-    if (deadlineMode === 'vps-failover') await publication;
+    await runQuizVpsPublication(client, {
+      force: hasLocalMutation,
+      promoted: summary.scheduledPromoted > 0,
+      wait: deadlineMode === 'vps-failover',
+      watermarks: sweepWatermarks,
+    });
   }
 
   if (summary.failed > 0) {

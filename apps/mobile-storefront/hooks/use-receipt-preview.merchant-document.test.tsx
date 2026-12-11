@@ -98,6 +98,7 @@ it('normalizes nullable transaction_type values before rendering payment history
         created_at: null,
         description: null,
         transaction_type: 'refund',
+        status: 'completed',
         metadata: { payment_method: 'bank_transfer' },
       },
       {

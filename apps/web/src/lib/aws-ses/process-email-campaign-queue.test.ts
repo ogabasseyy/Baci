@@ -213,4 +213,67 @@ describe('processEmailCampaignQueue', () => {
       values: expect.objectContaining({ status: 'paused' }),
     });
   });
+
+  it('marks a failing merchant campaign failed and continues processing subsequent merchants', async () => {
+    const errSpy = vi
+      .spyOn(console, 'error')
+      .mockImplementation(() => undefined);
+    const { supabase, campaignUpdates } = createQueueSupabaseMock([
+      {
+        id: 'camp-broken',
+        merchant_id: 'merchant-1',
+        status: 'scheduled',
+        scheduled_at: null,
+      },
+      {
+        id: 'camp-healthy',
+        merchant_id: 'merchant-2',
+        status: 'scheduled',
+        scheduled_at: null,
+      },
+    ]);
+
+    dispatchEmailCampaignMock
+      .mockRejectedValueOnce(new Error('Tenant provisioning failed'))
+      .mockResolvedValueOnce({
+        mode: 'batch',
+        campaignId: 'camp-healthy',
+        attempted: 10,
+        sent: 10,
+        failed: 0,
+        remainingEligible: 0,
+        status: 'sent',
+      });
+
+    const results = await processEmailCampaignQueue(supabase, {
+      config: sesConfig,
+    });
+
+    expect(results).toEqual([
+      {
+        campaignId: 'camp-broken',
+        merchantId: 'merchant-1',
+        status: 'failed',
+        sent: 0,
+        failed: 1,
+        remainingEligible: 0,
+        quotaReached: false,
+        error: 'Tenant provisioning failed',
+      },
+      {
+        campaignId: 'camp-healthy',
+        merchantId: 'merchant-2',
+        status: 'sent',
+        sent: 10,
+        failed: 0,
+        remainingEligible: 0,
+        quotaReached: false,
+      },
+    ]);
+    expect(campaignUpdates[0]).toMatchObject({
+      id: 'camp-broken',
+      values: expect.objectContaining({ status: 'failed' }),
+    });
+    errSpy.mockRestore();
+  });
 });

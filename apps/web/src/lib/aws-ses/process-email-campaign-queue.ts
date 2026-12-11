@@ -28,6 +28,7 @@ export interface CampaignQueueItemSummary {
   remainingEligible: number;
   quotaReached: boolean;
   pauseReason?: string;
+  error?: string;
 }
 
 interface QueuedCampaignCandidate {
@@ -91,6 +92,7 @@ export async function processEmailCampaignQueue(
     let quotaReached = false;
     let finalStatus: EmailCampaignRow['status'] = row.status;
     let pauseReason: string | undefined;
+    let errorMessage: string | undefined;
 
     for (let batchIndex = 0; batchIndex < maxBatches; batchIndex += 1) {
       try {
@@ -138,7 +140,25 @@ export async function processEmailCampaignQueue(
           finalStatus = 'paused';
           break;
         }
-        throw err;
+        const { error: failUpdateError } = await supabase
+          .from('email_campaigns')
+          .update({
+            status: 'failed',
+            updated_at: new Date().toISOString(),
+          })
+          .eq('id', row.id);
+        if (failUpdateError) {
+          console.error(
+            `[Email Queue] Failed to mark campaign ${row.id} failed: ${failUpdateError.message}`
+          );
+        }
+        console.error(
+          `[Email Queue] Campaign ${row.id} (merchant ${row.merchant_id}) failed: ${message}`
+        );
+        errorMessage = message;
+        finalStatus = 'failed';
+        totalFailed = Math.max(totalFailed, 1);
+        break;
       }
     }
 
@@ -151,6 +171,7 @@ export async function processEmailCampaignQueue(
       remainingEligible,
       quotaReached,
       ...(pauseReason ? { pauseReason } : {}),
+      ...(errorMessage ? { error: errorMessage } : {}),
     });
   }
 

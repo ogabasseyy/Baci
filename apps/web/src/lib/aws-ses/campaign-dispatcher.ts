@@ -8,6 +8,7 @@ import {
   fetchAllProcessedRecipientEmails,
   getRemainingQuota,
   isTenantPaused,
+  persistCampaignSummary,
   recordCampaignDeliveryOutcome,
   reevaluateCampaignReputation,
 } from './campaign-delivery-store';
@@ -25,6 +26,7 @@ import {
 } from './campaign-tenant';
 import { type SesFetchImplementation, sendSesEmail } from './client';
 import { resolveSegmentRecipients } from './segment-recipients';
+import { ensureSenderDomainAssociated } from './tenant-resources';
 
 export {
   type DispatchCampaignResult,
@@ -83,6 +85,13 @@ export async function dispatchEmailCampaign({
     merchantId,
     tenant
   );
+  await ensureSenderDomainAssociated({
+    config,
+    tenantName: tenant.aws_tenant_name,
+    tenantSendingDomain: tenant.sending_domain,
+    fromAddress,
+    fetchImpl,
+  });
   const fromName = tenant.from_name || 'Baci Store';
 
   if (testEmail) {
@@ -267,21 +276,15 @@ export async function dispatchEmailCampaign({
       ? 'sent'
       : 'sending';
 
-  await supabase
-    .from('email_campaigns')
-    .update({
-      tenant_id: tenant.id,
-      status: nextStatus,
-      total_recipients: eligibleRecipients.length,
-      sent_count: campaign.sent_count + sentNow,
-      updated_at: new Date().toISOString(),
-      ...(nextStatus === 'sent'
-        ? { completed_at: new Date().toISOString() }
-        : {}),
-    })
-    .eq('id', campaignId);
+  const { sentCount } = await persistCampaignSummary(supabase, {
+    campaignId,
+    tenantId: tenant.id,
+    status: nextStatus,
+    totalRecipients: eligibleRecipients.length,
+    fallbackSentCount: campaign.sent_count + sentNow,
+  });
 
-  if (sentNow > 0) {
+  if (sentNow > 0 || sentCount > campaign.sent_count) {
     await reevaluateCampaignReputation(supabase, campaignId, tenant.id);
   }
 

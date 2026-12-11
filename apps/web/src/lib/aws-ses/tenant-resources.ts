@@ -90,11 +90,13 @@ export async function associateSesTenantSendingResources({
   config,
   tenantName,
   sendingDomain,
+  fallbackDomain,
   fetchImpl,
 }: {
   config: AwsSesConfig;
   tenantName: string;
   sendingDomain: string;
+  fallbackDomain?: string;
   fetchImpl?: SesFetchImplementation;
 }): Promise<{ associatedArns: string[] }> {
   if (!config.accountId) {
@@ -110,12 +112,22 @@ export async function associateSesTenantSendingResources({
     );
   }
 
-  const identityArn = buildSesResourceArn({
-    region: config.region,
-    accountId: config.accountId,
-    resourceType: 'identity',
-    resourceName: sendingDomain.trim().toLowerCase(),
-  });
+  const uniqueDomains = Array.from(
+    new Set(
+      [sendingDomain, fallbackDomain]
+        .filter((value): value is string => typeof value === 'string')
+        .map((value) => value.trim().toLowerCase())
+        .filter(Boolean)
+    )
+  );
+  const identityArns = uniqueDomains.map((domain) =>
+    buildSesResourceArn({
+      region: config.region,
+      accountId: config.accountId as string,
+      resourceType: 'identity',
+      resourceName: domain,
+    })
+  );
   const configSetArn = buildSesResourceArn({
     region: config.region,
     accountId: config.accountId,
@@ -123,18 +135,46 @@ export async function associateSesTenantSendingResources({
     resourceName: config.configurationSet,
   });
 
-  await associateSesTenantResource({
-    config,
-    tenantName,
-    resourceArn: identityArn,
-    fetchImpl,
-  });
-  await associateSesTenantResource({
-    config,
-    tenantName,
-    resourceArn: configSetArn,
-    fetchImpl,
-  });
+  const allArns = [...identityArns, configSetArn];
+  for (const resourceArn of allArns) {
+    await associateSesTenantResource({
+      config,
+      tenantName,
+      resourceArn,
+      fetchImpl,
+    });
+  }
 
-  return { associatedArns: [identityArn, configSetArn] };
+  return { associatedArns: allArns };
+}
+
+export async function ensureSenderDomainAssociated({
+  config,
+  tenantName,
+  tenantSendingDomain,
+  fromAddress,
+  fetchImpl,
+}: {
+  config: AwsSesConfig;
+  tenantName: string;
+  tenantSendingDomain?: string | null;
+  fromAddress: string;
+  fetchImpl?: SesFetchImplementation;
+}): Promise<void> {
+  const fromDomain = fromAddress.split('@')[1]?.trim().toLowerCase();
+  if (
+    !config.configured ||
+    !config.accountId ||
+    !config.configurationSet ||
+    !fromDomain ||
+    fromDomain === tenantSendingDomain?.trim().toLowerCase()
+  ) {
+    return;
+  }
+  await associateSesTenantSendingResources({
+    config,
+    tenantName,
+    sendingDomain: fromDomain,
+    fetchImpl,
+  });
 }

@@ -4,6 +4,7 @@ import {
   claimCampaignDelivery,
   fetchAllProcessedRecipientEmails,
   getRemainingQuota,
+  persistCampaignSummary,
   recordCampaignDeliveryOutcome,
   reevaluateCampaignReputation,
 } from './campaign-delivery-store';
@@ -176,5 +177,69 @@ describe('campaign-delivery-store', () => {
     );
     expect(paused).toBe(true);
     expect(pausedUpdates[0]).toMatchObject({ reputation_status: 'paused' });
+  });
+
+  it('reconciles persisted delivery count and throws if campaign summary update fails', async () => {
+    const summaryUpdates: unknown[] = [];
+    const okSupabase = {
+      from: (table: string) => {
+        if (table === 'email_campaign_deliveries') {
+          return {
+            select: () => ({
+              eq: () => ({
+                in: async () => ({ count: 42, error: null }),
+              }),
+            }),
+          };
+        }
+        return {
+          update: (values: unknown) => ({
+            eq: async () => {
+              summaryUpdates.push(values);
+              return { error: null };
+            },
+          }),
+        };
+      },
+    } as unknown as SupabaseClient;
+
+    const result = await persistCampaignSummary(okSupabase, {
+      campaignId: 'camp-1',
+      tenantId: 'tenant-1',
+      status: 'sent',
+      totalRecipients: 42,
+      fallbackSentCount: 10,
+    });
+    expect(result).toEqual({ sentCount: 42 });
+    expect(summaryUpdates[0]).toMatchObject({ sent_count: 42, status: 'sent' });
+
+    const failingSummarySupabase = {
+      from: (table: string) => {
+        if (table === 'email_campaign_deliveries') {
+          return {
+            select: () => ({
+              eq: () => ({
+                in: async () => ({ count: 42, error: null }),
+              }),
+            }),
+          };
+        }
+        return {
+          update: () => ({
+            eq: async () => ({ error: { message: 'write timeout' } }),
+          }),
+        };
+      },
+    } as unknown as SupabaseClient;
+
+    await expect(
+      persistCampaignSummary(failingSummarySupabase, {
+        campaignId: 'camp-1',
+        tenantId: 'tenant-1',
+        status: 'sent',
+        totalRecipients: 42,
+        fallbackSentCount: 42,
+      })
+    ).rejects.toThrow('Failed to persist campaign summary: write timeout');
   });
 });

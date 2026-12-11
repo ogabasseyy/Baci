@@ -140,6 +140,7 @@ export async function ensureMerchantEmailTenant(
       config: sesConfig,
       tenantName: awsTenantName,
       sendingDomain,
+      fallbackDomain,
       fetchImpl,
     });
   }

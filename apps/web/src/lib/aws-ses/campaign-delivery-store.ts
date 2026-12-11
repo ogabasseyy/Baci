@@ -227,3 +227,62 @@ export async function reevaluateCampaignReputation(
     .eq('id', tenantId);
   return true;
 }
+
+const ACCEPTED_DELIVERY_STATUSES = [
+  'sent',
+  'delivered',
+  'bounced',
+  'complained',
+  'suppressed',
+] as const;
+
+export async function persistCampaignSummary(
+  supabase: SupabaseClient,
+  params: {
+    campaignId: string;
+    tenantId: string;
+    status: 'draft' | 'scheduled' | 'sending' | 'sent' | 'paused' | 'failed';
+    totalRecipients: number;
+    fallbackSentCount: number;
+  }
+): Promise<{ sentCount: number }> {
+  let persistedSentCount = params.fallbackSentCount;
+  const countQuery = supabase
+    .from('email_campaign_deliveries')
+    .select('id', { count: 'exact', head: true })
+    .eq('campaign_id', params.campaignId);
+  if (typeof countQuery.in === 'function') {
+    const { count, error: countError } = await countQuery.in('status', [
+      ...ACCEPTED_DELIVERY_STATUSES,
+    ]);
+    if (countError) {
+      throw new Error(
+        `Failed to reconcile campaign sent count: ${countError.message}`
+      );
+    }
+    if (typeof count === 'number') {
+      persistedSentCount = Math.max(params.fallbackSentCount, count);
+    }
+  }
+
+  const now = new Date().toISOString();
+  const { error: updateError } = await supabase
+    .from('email_campaigns')
+    .update({
+      tenant_id: params.tenantId,
+      status: params.status,
+      total_recipients: params.totalRecipients,
+      sent_count: persistedSentCount,
+      updated_at: now,
+      ...(params.status === 'sent' ? { completed_at: now } : {}),
+    })
+    .eq('id', params.campaignId);
+
+  if (updateError) {
+    throw new Error(
+      `Failed to persist campaign summary: ${updateError.message}`
+    );
+  }
+
+  return { sentCount: persistedSentCount };
+}

@@ -5,7 +5,7 @@ import { createDispatcherSupabaseMock } from './campaign-dispatcher.test-support
 const sendSesEmailMock = vi.fn();
 
 vi.mock('./client', async (load) => ({
-  ...(await load<typeof import('./client')>()),
+  ...((await load()) as typeof import('./client')),
   sendSesEmail: (...args: unknown[]) => sendSesEmailMock(...args),
   createSesTenant: vi.fn().mockResolvedValue({ created: true }),
 }));

@@ -207,8 +207,7 @@ export function generateSanta2026NewYear2027Email(
 ): SantaCampaignEmail {
   const name = resolveGreetingName(input.customerName, input.useMergeFields);
   const brand = resolveBrandConfig(input);
-  const previewText =
-    'Happy New Year! Start 2027 with a verified device upgrade from Ogabassey.';
+  const previewText = `Happy New Year! Start 2027 with a verified device upgrade from ${brand.brandName}.`;
 
   return buildCampaignOutput(
     {

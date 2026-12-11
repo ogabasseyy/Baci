@@ -1,7 +1,7 @@
 'use client';
 
 import { CheckCircle2, Clock, Loader2, Mail, RefreshCw } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -38,6 +38,8 @@ export function EmailDomainManager() {
   const [submitting, setSubmitting] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [toggling, setToggling] = useState(false);
+  const mutationInFlight = useRef(false);
+  const mutating = submitting || verifying || toggling;
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const loadDomain = async () => {
@@ -87,6 +89,8 @@ export function EmailDomainManager() {
       return;
     }
 
+    if (mutationInFlight.current) return;
+    mutationInFlight.current = true;
     setSubmitting(true);
     setActionError(null);
     try {
@@ -103,11 +107,14 @@ export function EmailDomainManager() {
         error instanceof Error ? error.message : 'Failed to register domain'
       );
     } finally {
+      mutationInFlight.current = false;
       setSubmitting(false);
     }
   };
 
   const handleVerify = async () => {
+    if (mutationInFlight.current) return;
+    mutationInFlight.current = true;
     setVerifying(true);
     setActionError(null);
     try {
@@ -122,11 +129,14 @@ export function EmailDomainManager() {
         error instanceof Error ? error.message : 'Failed to verify DNS records'
       );
     } finally {
+      mutationInFlight.current = false;
       setVerifying(false);
     }
   };
 
   const handleToggleEnabled = async (enabled: boolean) => {
+    if (mutationInFlight.current) return;
+    mutationInFlight.current = true;
     setToggling(true);
     setActionError(null);
     try {
@@ -141,6 +151,7 @@ export function EmailDomainManager() {
         error instanceof Error ? error.message : 'Failed to update setting'
       );
     } finally {
+      mutationInFlight.current = false;
       setToggling(false);
     }
   };
@@ -233,7 +244,7 @@ export function EmailDomainManager() {
             <Switch
               id="email-domain-enabled"
               checked={config.enabled}
-              disabled={config.status !== 'verified' || toggling}
+              disabled={config.status !== 'verified' || mutating}
               onCheckedChange={(checked) => void handleToggleEnabled(checked)}
             />
           </div>
@@ -249,7 +260,7 @@ export function EmailDomainManager() {
               type="button"
               variant="outline"
               onClick={() => void handleVerify()}
-              disabled={verifying}
+              disabled={mutating}
             >
               {verifying ? (
                 <Loader2 className="mr-2 size-4 animate-spin" />
@@ -262,6 +273,7 @@ export function EmailDomainManager() {
               <Button
                 type="button"
                 variant="ghost"
+                disabled={mutating}
                 onClick={() => {
                   setDomainInput(config.domain);
                   setReplacing(true);

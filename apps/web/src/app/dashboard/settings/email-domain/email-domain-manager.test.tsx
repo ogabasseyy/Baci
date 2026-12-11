@@ -149,6 +149,32 @@ describe('EmailDomainManager', () => {
     });
   });
 
+  it('blocks enabling while a verification request is in flight', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(Response.json({ domain: verifiedDomain }))
+    );
+    let finish: (response: Response) => void = () => undefined;
+    fetchWithCsrfMock.mockReturnValue(
+      new Promise<Response>((resolve) => {
+        finish = resolve;
+      })
+    );
+    render(<EmailDomainManager />);
+    fireEvent.click(
+      await screen.findByRole('button', { name: /verify dns records/i })
+    );
+    expect(
+      screen.getByRole('switch', { name: /enable custom domain sending/i })
+    ).toBeDisabled();
+    finish(Response.json({ domain: verifiedDomain }));
+    await waitFor(() =>
+      expect(
+        screen.getByRole('switch', { name: /enable custom domain sending/i })
+      ).toBeEnabled()
+    );
+  });
+
   it('shows API errors when loading fails', async () => {
     vi.stubGlobal(
       'fetch',

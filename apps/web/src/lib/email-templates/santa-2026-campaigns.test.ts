@@ -106,6 +106,14 @@ describe('Santa 2026 email campaigns', () => {
     expect(newYear.html).toContain('Verified Warranty');
   });
 
+  it('uses the tenant name in the New Year preview', () => {
+    const email = generateSanta2026NewYear2027Email({
+      brandName: 'Winter Store',
+    });
+    expect(email.previewText).toContain('Winter Store');
+    expect(email.previewText).not.toContain('Ogabassey');
+  });
+
   it('emits merge tokens when useMergeFields is enabled and falls back cleanly when omitted', () => {
     const fallback = generateSanta2026LaunchEmail();
     assertCleanCampaignQa(fallback);

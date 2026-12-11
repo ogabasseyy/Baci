@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   buildSnsSigningString,
   isValidSnsCertUrl,
-  parseSesNotificationPayload,
   type SnsEnvelope,
   verifySnsMessageSignature,
 } from './sns-verifier';
@@ -56,7 +55,12 @@ describe('sns-verifier', () => {
     };
 
     const signer = crypto.createSign('RSA-SHA256');
-    signer.update(buildSnsSigningString(envelope), 'utf8');
+    const canonical =
+      `Message\n${envelope.Message}\nMessageId\n${envelope.MessageId}\n` +
+      `Subject\n${envelope.Subject}\nTimestamp\n${envelope.Timestamp}\n` +
+      `TopicArn\n${envelope.TopicArn}\nType\n${envelope.Type}\n`;
+    expect(buildSnsSigningString(envelope)).toBe(canonical);
+    signer.update(canonical, 'utf8');
     signer.end();
     envelope.Signature = signer.sign(privateKey, 'base64');
 
@@ -74,56 +78,5 @@ describe('sns-verifier', () => {
         { fetchCertImpl }
       )
     ).resolves.toBe(false);
-  });
-
-  it('parses SES Bounce, Complaint, and Delivery notifications', () => {
-    const bounce = parseSesNotificationPayload(
-      JSON.stringify({
-        eventType: 'Bounce',
-        mail: {
-          messageId: 'ses-b-1',
-          tags: { merchant_id: ['3bc72679-c0f7-4db4-9054-6a4a4a95a498'] },
-        },
-        bounce: {
-          bounceType: 'Permanent',
-          bouncedRecipients: [{ emailAddress: 'Hard@Example.com' }],
-        },
-      })
-    );
-    expect(bounce).toEqual({
-      eventType: 'Bounce',
-      messageId: 'ses-b-1',
-      merchantIdTag: '3bc72679-c0f7-4db4-9054-6a4a4a95a498',
-      isPermanent: true,
-      recipients: ['hard@example.com'],
-    });
-
-    const complaint = parseSesNotificationPayload(
-      JSON.stringify({
-        notificationType: 'Complaint',
-        mail: { messageId: 'ses-c-1' },
-        complaint: {
-          complainedRecipients: [{ emailAddress: 'Spam@Example.com' }],
-        },
-      })
-    );
-    expect(complaint).toEqual({
-      eventType: 'Complaint',
-      messageId: 'ses-c-1',
-      recipients: ['spam@example.com'],
-    });
-
-    const delivery = parseSesNotificationPayload(
-      JSON.stringify({
-        eventType: 'Delivery',
-        mail: { messageId: 'ses-d-1' },
-        delivery: { recipients: ['Ok@Example.com'] },
-      })
-    );
-    expect(delivery).toEqual({
-      eventType: 'Delivery',
-      messageId: 'ses-d-1',
-      recipients: ['ok@example.com'],
-    });
   });
 });

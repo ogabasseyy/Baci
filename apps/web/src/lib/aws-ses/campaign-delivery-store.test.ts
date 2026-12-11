@@ -150,10 +150,17 @@ describe('campaign-delivery-store', () => {
     expect(res).toEqual({ claimed: false, outcome: 'quota_reached' });
   });
 
-  it('throws on delivery outcome upsert error and reevaluates reputation thresholds', async () => {
+  it('throws on delivery outcome update error and reevaluates reputation thresholds', async () => {
     const failingSupabase = {
       from: () => ({
-        upsert: async () => ({ error: { message: 'write failed' } }),
+        update: () => {
+          const chain = {
+            eq: () => chain,
+            select: () => chain,
+            maybeSingle: async () => ({ error: { message: 'write failed' } }),
+          };
+          return chain;
+        },
       }),
     } as unknown as SupabaseClient;
 

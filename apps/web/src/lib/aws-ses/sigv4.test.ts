@@ -19,8 +19,8 @@ describe('signAwsRequest', () => {
     expect(signed.host).toBe('email.eu-west-1.amazonaws.com');
     expect(signed['x-amz-date']).toBe('20261208T120000Z');
     expect(signed['x-amz-content-sha256']).toMatch(/^[a-f0-9]{64}$/);
-    expect(signed.Authorization).toMatch(
-      /^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE123\/20261208\/eu-west-1\/ses\/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=[a-f0-9]{64}$/
+    expect(signed.Authorization).toBe(
+      'AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE123/20261208/eu-west-1/ses/aws4_request, SignedHeaders=content-type;host;x-amz-content-sha256;x-amz-date, Signature=7d7098f40ab67c443306416ca4090f9da13e19c083585bbf4c6d7220bb92132c'
     );
   });
 

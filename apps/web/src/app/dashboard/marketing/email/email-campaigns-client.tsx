@@ -1,7 +1,7 @@
 'use client';
 
 import { AlertTriangle, Loader2, ShieldCheck, Sparkles } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -58,7 +58,19 @@ export function EmailCampaignsClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
-  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const busy = useRef(false);
+  const [isBusy, setIsBusy] = useState(false);
+
+  const beginAction = () => {
+    if (busy.current) return false;
+    busy.current = true;
+    setIsBusy(true);
+    return true;
+  };
+  const endAction = () => {
+    busy.current = false;
+    setIsBusy(false);
+  };
   const [name, setName] = useState('');
   const [subject, setSubject] = useState('');
   const [segment, setSegment] = useState('recent_buyers_2026');
@@ -91,7 +103,7 @@ export function EmailCampaignsClient() {
   };
 
   const handleStagePreset = async (presetId: string) => {
-    setBusyKey(`preset:${presetId}`);
+    if (!beginAction()) return;
     setError(null);
     setStatusMessage(null);
     try {
@@ -106,13 +118,13 @@ export function EmailCampaignsClient() {
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to stage preset');
     } finally {
-      setBusyKey(null);
+      endAction();
     }
   };
 
   const handleCreateCustom = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    setBusyKey('create-custom');
+    if (!beginAction()) return;
     setError(null);
     setStatusMessage(null);
     try {
@@ -132,12 +144,12 @@ export function EmailCampaignsClient() {
         err instanceof Error ? err.message : 'Failed to create campaign'
       );
     } finally {
-      setBusyKey(null);
+      endAction();
     }
   };
 
   const handleSend = async (campaignId: string, testEmail?: string) => {
-    setBusyKey(`${testEmail ? 'test' : 'send'}:${campaignId}`);
+    if (!beginAction()) return;
     setError(null);
     setStatusMessage(null);
     try {
@@ -153,7 +165,6 @@ export function EmailCampaignsClient() {
         summary?: { sent: number; mode: string };
       };
       if (!res.ok) throw new Error(json.error || 'Send failed');
-      await refreshState();
       setStatusMessage(
         json.summary?.mode === 'test'
           ? `Sent test email to ${testEmail}.`
@@ -161,10 +172,19 @@ export function EmailCampaignsClient() {
             ? 'Campaign queued for background delivery via AWS SES worker.'
             : `Sent batch of ${json.summary?.sent ?? 0} emails via AWS SES.`
       );
+      try {
+        await refreshState();
+      } catch (refreshError) {
+        setError(
+          refreshError instanceof Error
+            ? refreshError.message
+            : 'Could not refresh campaigns'
+        );
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Send failed');
     } finally {
-      setBusyKey(null);
+      endAction();
     }
   };
 
@@ -239,7 +259,7 @@ export function EmailCampaignsClient() {
               key={preset.id}
               type="button"
               variant="outline"
-              disabled={busyKey === `preset:${preset.id}`}
+              disabled={isBusy}
               onClick={() => void handleStagePreset(preset.id)}
             >
               {preset.label}
@@ -253,7 +273,7 @@ export function EmailCampaignsClient() {
         subject={subject}
         segment={segment}
         textBody={textBody}
-        busy={busyKey === 'create-custom'}
+        busy={isBusy}
         onNameChange={setName}
         onSubjectChange={setSubject}
         onSegmentChange={setSegment}
@@ -275,7 +295,7 @@ export function EmailCampaignsClient() {
       <CampaignListCard
         campaigns={state?.campaigns ?? []}
         testEmails={testEmails}
-        busyKey={busyKey}
+        busy={isBusy}
         onTestEmailChange={(id, email) =>
           setTestEmails((prev) => ({ ...prev, [id]: email }))
         }

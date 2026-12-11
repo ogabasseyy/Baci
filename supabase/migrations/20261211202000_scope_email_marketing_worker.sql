@@ -63,10 +63,7 @@ ALTER TABLE public.email_campaign_deliveries ADD COLUMN send_started_at timestam
 
 GRANT SELECT (id, campaign_id, merchant_id, recipient_email, status, ses_message_id,
   sent_at, delivered_at, updated_at, send_started_at),
-  INSERT (campaign_id, merchant_id, recipient_email, recipient_name, status,
-    ses_message_id, sent_at, error_message, updated_at),
-  UPDATE (campaign_id, merchant_id, recipient_email, recipient_name, status,
-    ses_message_id, sent_at, error_message, updated_at, send_started_at)
+  UPDATE (status, ses_message_id, sent_at, error_message, updated_at, send_started_at)
   ON public.email_campaign_deliveries TO email_marketing_worker;
 
 CREATE POLICY email_worker_tenant_read ON public.email_tenants
@@ -85,13 +82,6 @@ CREATE POLICY email_worker_campaign_progress ON public.email_campaigns
   WITH CHECK (merchant_id = (SELECT public.email_worker_merchant()) AND status IN ('sending', 'sent', 'paused', 'failed'));
 CREATE POLICY email_worker_delivery_read ON public.email_campaign_deliveries
   FOR SELECT TO email_marketing_worker USING (merchant_id = (SELECT public.email_worker_merchant()));
-CREATE POLICY email_worker_delivery_insert ON public.email_campaign_deliveries
-  FOR INSERT TO email_marketing_worker WITH CHECK (
-    merchant_id = (SELECT public.email_worker_merchant()) AND EXISTS (
-      SELECT 1 FROM public.email_campaigns c
-      WHERE c.id = campaign_id AND c.merchant_id = email_campaign_deliveries.merchant_id
-    )
-  );
 CREATE POLICY email_worker_delivery_update ON public.email_campaign_deliveries
   FOR UPDATE TO email_marketing_worker
   USING (merchant_id = (SELECT public.email_worker_merchant()))
@@ -353,3 +343,22 @@ REVOKE ALL ON FUNCTION public.reconcile_email_campaign_summary() FROM PUBLIC, an
 CREATE TRIGGER trg_email_campaigns_reconcile_summary
   BEFORE UPDATE OF sent_count ON public.email_campaigns
   FOR EACH ROW EXECUTE FUNCTION public.reconcile_email_campaign_summary();
+
+-- The scoped suppression index already compares lowercase emails. Make the
+-- stored value agree so lookup and conflict recovery use that same identity.
+UPDATE public.email_suppressions SET email = lower(email) WHERE email <> lower(email);
+
+CREATE FUNCTION public.normalize_email_suppression_address()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = ''
+AS $$
+BEGIN
+  NEW.email := lower(NEW.email);
+  RETURN NEW;
+END;
+$$;
+REVOKE ALL ON FUNCTION public.normalize_email_suppression_address() FROM PUBLIC, anon, authenticated;
+CREATE TRIGGER trg_normalize_email_suppression_address
+  BEFORE INSERT OR UPDATE OF email ON public.email_suppressions
+  FOR EACH ROW EXECUTE FUNCTION public.normalize_email_suppression_address();

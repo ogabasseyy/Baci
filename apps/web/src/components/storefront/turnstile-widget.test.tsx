@@ -12,6 +12,7 @@ vi.mock('next/script', () => ({
 describe('TurnstileWidget', () => {
   beforeEach(() => {
     vi.unstubAllEnvs();
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '');
     delete window.turnstile;
   });
 
@@ -73,7 +74,9 @@ describe('TurnstileWidget', () => {
     expect(onTokenChange).toHaveBeenCalledWith('');
     expect(resetMock).toHaveBeenCalledWith('widget-1');
 
+    onTokenChange.mockClear();
     unmount();
+    expect(onTokenChange).toHaveBeenCalledWith('');
     expect(removeMock).toHaveBeenCalledWith('widget-1');
   });
 });

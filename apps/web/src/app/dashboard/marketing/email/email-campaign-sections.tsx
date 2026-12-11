@@ -125,13 +125,13 @@ export function CustomCampaignFormCard({
 export function CampaignListCard({
   campaigns,
   testEmails,
-  busyKey,
+  busy,
   onTestEmailChange,
   onSend,
 }: {
   campaigns: CampaignItem[];
   testEmails: Record<string, string>;
-  busyKey: string | null;
+  busy: boolean;
   onTestEmailChange: (campaignId: string, email: string) => void;
   onSend: (campaignId: string, testEmail?: string) => void;
 }) {
@@ -177,16 +177,14 @@ export function CampaignListCard({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={
-                    !testEmails[camp.id] || busyKey === `test:${camp.id}`
-                  }
+                  disabled={!testEmails[camp.id] || busy}
                   onClick={() => onSend(camp.id, testEmails[camp.id])}
                 >
                   Send Test
                 </Button>
                 <Button
                   type="button"
-                  disabled={busyKey === `send:${camp.id}`}
+                  disabled={busy}
                   onClick={() => onSend(camp.id)}
                 >
                   <Send className="mr-1.5 size-3.5" />

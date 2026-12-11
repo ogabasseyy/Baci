@@ -27,6 +27,7 @@ describe('Newsletter', () => {
   beforeEach(() => {
     fetchWithCsrfMock.mockReset();
     vi.unstubAllEnvs();
+    vi.stubEnv('NEXT_PUBLIC_TURNSTILE_SITE_KEY', '');
     delete window.turnstile;
   });
 

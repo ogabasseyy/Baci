@@ -11,7 +11,7 @@ export function createDispatcherSupabaseMock(options?: {
   alreadyStarted?: boolean;
 }) {
   const campaignUpdates: unknown[] = [];
-  const deliveryUpserts: unknown[] = [];
+  const deliveryOutcomes: unknown[] = [];
   const campaign = {
     id: 'camp-1',
     merchant_id: 'merchant-1',
@@ -193,28 +193,27 @@ export function createDispatcherSupabaseMock(options?: {
             }
             return makePaged([]);
           },
-          update: () => {
+          update: (values: { status?: string }) => {
             const chain = {
               eq: () => chain,
               is: () => chain,
               select: () => chain,
-              maybeSingle: async () => ({
-                data: options?.alreadyStarted ? null : { id: 'delivery-1' },
-                error: null,
-              }),
+              maybeSingle: () => {
+                if (values.status) deliveryOutcomes.push(values);
+                return {
+                  data: options?.alreadyStarted ? null : { id: 'delivery-1' },
+                  error: null,
+                };
+              },
             };
             return chain;
           },
           insert: async () => ({ error: null }),
-          upsert: (row: unknown) => {
-            deliveryUpserts.push(row);
-            return { error: null };
-          },
         };
       }
       throw new Error(`Unexpected table ${table}`);
     }),
   } as unknown as SupabaseClient;
 
-  return { supabase, campaignUpdates, deliveryUpserts };
+  return { supabase, campaignUpdates, deliveryOutcomes };
 }

@@ -31,7 +31,7 @@ describe('dispatchEmailCampaign', () => {
   });
 
   it('sends a single [TEST] email without mutating campaign deliveries', async () => {
-    const { supabase, deliveryUpserts, campaignUpdates } =
+    const { supabase, deliveryOutcomes, campaignUpdates } =
       createDispatcherSupabaseMock();
     const result = await dispatchEmailCampaign({
       campaignId: 'camp-1',
@@ -48,12 +48,12 @@ describe('dispatchEmailCampaign', () => {
         tenantName: 'baci-ogabassey-mercha',
       })
     );
-    expect(deliveryUpserts).toHaveLength(0);
+    expect(deliveryOutcomes).toHaveLength(0);
     expect(campaignUpdates).toHaveLength(0);
   });
 
   it('filters suppressed recipients, claims atomically, sends with unsubscribe, and updates stats', async () => {
-    const { supabase, deliveryUpserts, campaignUpdates } =
+    const { supabase, deliveryOutcomes, campaignUpdates } =
       createDispatcherSupabaseMock();
     const result = await dispatchEmailCampaign({
       campaignId: 'camp-1',
@@ -68,7 +68,7 @@ describe('dispatchEmailCampaign', () => {
       status: 'sent',
     });
     expect(sendSesEmailMock).toHaveBeenCalledTimes(1);
-    expect(deliveryUpserts).toHaveLength(1);
+    expect(deliveryOutcomes).toHaveLength(1);
     expect(campaignUpdates[0]).toMatchObject({
       status: 'sent',
       sent_count: 0,
@@ -88,7 +88,7 @@ describe('dispatchEmailCampaign', () => {
   });
 
   it('does not record a retryable failure when a send may already have reached SES', async () => {
-    const { supabase, deliveryUpserts } = createDispatcherSupabaseMock();
+    const { supabase, deliveryOutcomes } = createDispatcherSupabaseMock();
     sendSesEmailMock.mockRejectedValueOnce(new Error('connection closed'));
     await expect(
       dispatchEmailCampaign({
@@ -98,7 +98,7 @@ describe('dispatchEmailCampaign', () => {
         config: sesConfig,
       })
     ).rejects.toThrow('SES delivery outcome is uncertain');
-    expect(deliveryUpserts).toEqual([]);
+    expect(deliveryOutcomes).toEqual([]);
   });
 
   it('blocks sending when tenant is paused or unsubscribe secret is missing', async () => {

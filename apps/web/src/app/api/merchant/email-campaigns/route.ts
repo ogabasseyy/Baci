@@ -1,5 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import {
+  getSantaPresetSegment,
+  SANTA_PRESETS_SUMMARY,
+} from '@/config/santa-email-presets';
+import {
   authenticateApiRequest,
   getUserAccess,
   hasPermission,
@@ -39,51 +43,6 @@ const SANTA_PRESET_RENDERERS: Record<
   'santa-2026-final-hours': generateSanta2026FinalHoursEmail,
   'santa-2026-new-year-2027': generateSanta2026NewYear2027Email,
 };
-
-const PRESET_DEFAULT_SEGMENTS: Record<
-  SantaPresetId,
-  EmailCampaignRow['segment']
-> = {
-  'santa-2026-vip-warmup': 'recent_buyers_2026',
-  'santa-2026-new-customer-intro': 'recent_buyers_2026',
-  'santa-2026-countdown': 'all_active',
-  'santa-2026-launch': 'all_active',
-  'santa-2026-final-hours': 'santa_wishers',
-  'santa-2026-new-year-2027': 'all_active',
-};
-
-const SANTA_PRESETS_SUMMARY = [
-  {
-    id: 'santa-2026-vip-warmup',
-    label: '1A. Returning VIP Warm-Up (Dec 11–13)',
-    segment: 'recent_buyers_2026',
-  },
-  {
-    id: 'santa-2026-new-customer-intro',
-    label: '1B. New 2026 Customer Intro (Dec 11–13)',
-    segment: 'recent_buyers_2026',
-  },
-  {
-    id: 'santa-2026-countdown',
-    label: '2. Countdown (Dec 16–18)',
-    segment: 'all_active',
-  },
-  {
-    id: 'santa-2026-launch',
-    label: '3. Launch Day (Dec 22)',
-    segment: 'all_active',
-  },
-  {
-    id: 'santa-2026-final-hours',
-    label: '4. Final 48h (Dec 29–30)',
-    segment: 'santa_wishers',
-  },
-  {
-    id: 'santa-2026-new-year-2027',
-    label: '5. New Year 2027 (Jan 1)',
-    segment: 'all_active',
-  },
-];
 
 export async function GET(request: NextRequest) {
   const auth = await authenticateApiRequest(request);
@@ -225,7 +184,7 @@ export async function POST(request: NextRequest) {
       html_body: generated.html,
       text_body: generated.text,
       segment:
-        parsed.data.segment ?? PRESET_DEFAULT_SEGMENTS[parsed.data.presetId],
+        parsed.data.segment ?? getSantaPresetSegment(parsed.data.presetId),
       status: 'draft',
     };
   } else {
@@ -256,7 +215,9 @@ export async function POST(request: NextRequest) {
       subject: parsed.data.subject,
       preview_text: parsed.data.previewText ?? null,
       html_body: htmlBody,
-      text_body: parsed.data.textBody,
+      text_body: parsed.data.textBody.includes('{{unsubscribe_url}}')
+        ? parsed.data.textBody
+        : `${parsed.data.textBody}\n\nUnsubscribe: {{unsubscribe_url}}`,
       segment: parsed.data.segment,
       status: 'draft',
     };

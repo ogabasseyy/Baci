@@ -104,6 +104,31 @@ describe('EmailCampaignsClient', () => {
     });
   });
 
+  it('keeps a successful send visible if refreshing the campaign list fails', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValueOnce(Response.json(initialPayload))
+        .mockResolvedValueOnce(
+          Response.json({ error: 'Refresh unavailable' }, { status: 500 })
+        )
+    );
+    fetchWithCsrfMock.mockResolvedValue(
+      Response.json({ summary: { mode: 'test', sent: 1 } })
+    );
+    render(<EmailCampaignsClient />);
+    const email = await screen.findByLabelText(/test email for santa launch/i);
+    fireEvent.change(email, { target: { value: 'tester@example.com' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Send Test' }));
+    expect(
+      await screen.findByText('Sent test email to tester@example.com.')
+    ).toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /refresh unavailable/i
+    );
+  });
+
   it('queues campaign delivery when clicking Send Batch', async () => {
     vi.stubGlobal(
       'fetch',

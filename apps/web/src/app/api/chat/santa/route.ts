@@ -1,6 +1,5 @@
 import { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { headers } from 'next/headers';
-import z from 'zod';
 import { generateTextWithChain } from '@/ai/generate-text-with-chain';
 import { SANTA_ERROR_MESSAGES } from '@/ai/prompts/santa';
 import { AI_RATE_LIMITS, checkRateLimit } from '@/ai/provider';
@@ -12,29 +11,12 @@ import { createRouteDeadline, withTimeout } from '@/app/api/chat/route-helpers';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { SANTA_MERCHANT_SLUG_HEADER } from '@/lib/agentic/santa-merchant-slug-header';
 import { sanitizeHtml } from '@/lib/sanitize';
+import { santaChatSchema } from '@/schemas/santa-chat';
 import { logSantaInteraction } from './santa-analytics';
 
 export const maxDuration = 30;
 const SANTA_ROUTE_DEADLINE_MS = 29_000;
 const SANTA_GENERATION_TIMEOUT_MS = 20_000;
-
-// Define Zod schema for request validation
-const santaChatSchema = z.object({
-  messages: z
-    .array(
-      z.object({
-        role: z.enum(['user', 'assistant']),
-        content: z.string().min(1).max(10000),
-      })
-    )
-    .min(1)
-    .max(50),
-  customerEmail: z.preprocess((value) => {
-    if (typeof value !== 'string') return undefined;
-    const trimmed = value.trim().toLowerCase();
-    return trimmed || undefined;
-  }, z.email().max(254).optional()),
-});
 
 /**
  * Santa Chat API Route

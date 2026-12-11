@@ -95,6 +95,7 @@ export function TurnstileWidget({
       if (widgetIdRef.current !== null) {
         window.turnstile?.remove?.(widgetIdRef.current);
         widgetIdRef.current = null;
+        onTokenChangeRef.current('');
       }
     };
   }, [action, siteKey, size, theme]);

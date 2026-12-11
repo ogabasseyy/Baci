@@ -231,19 +231,15 @@ export async function recordCampaignDeliveryOutcome(
     campaignId: string;
     merchantId: string;
     recipientEmail: string;
-    recipientName?: string | null;
     status: 'sent' | 'failed';
     sentAt: string;
     messageId?: string;
     errorMessage?: string;
   }
 ): Promise<void> {
-  const { error } = await supabase.from('email_campaign_deliveries').upsert(
-    {
-      campaign_id: params.campaignId,
-      merchant_id: params.merchantId,
-      recipient_email: params.recipientEmail,
-      recipient_name: params.recipientName ?? null,
+  const { data, error } = await supabase
+    .from('email_campaign_deliveries')
+    .update({
       status: params.status,
       ...(params.status === 'sent'
         ? {
@@ -256,13 +252,18 @@ export async function recordCampaignDeliveryOutcome(
             send_started_at: null,
           }),
       updated_at: params.sentAt,
-    },
-    { onConflict: 'campaign_id,recipient_email' }
-  );
+    })
+    .eq('campaign_id', params.campaignId)
+    .eq('merchant_id', params.merchantId)
+    .eq('recipient_email', params.recipientEmail)
+    .eq('status', 'processing')
+    .eq('send_started_at', params.sentAt)
+    .select('id')
+    .maybeSingle<{ id: string }>();
 
-  if (error) {
+  if (error || !data) {
     throw new Error(
-      `Failed to persist delivery outcome (${params.status}) for ${params.recipientEmail}: ${error.message}`
+      `Failed to persist delivery outcome (${params.status}): ${error?.message ?? 'delivery claim was not found'}`
     );
   }
 }

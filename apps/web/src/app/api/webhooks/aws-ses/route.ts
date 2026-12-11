@@ -1,9 +1,9 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { getAwsSesConfig } from '@/lib/aws-ses/config';
 import { forwardVerifiedEmailWebhook } from '@/lib/aws-ses/forward-email-webhook';
+import { parseSesNotificationPayload } from '@/lib/aws-ses/ses-notification';
 import {
   isValidSnsSubscribeUrl,
-  parseSesNotificationPayload,
   snsEnvelopeSchema,
   verifySnsMessageSignature,
 } from '@/lib/aws-ses/sns-verifier';
@@ -44,7 +44,15 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const validSignature = await verifySnsMessageSignature(envelope);
+  let validSignature: boolean;
+  try {
+    validSignature = await verifySnsMessageSignature(envelope);
+  } catch {
+    return NextResponse.json(
+      { error: 'SNS signing certificate unavailable' },
+      { status: 503 }
+    );
+  }
   if (!validSignature) {
     return NextResponse.json(
       { error: 'Invalid SNS message signature' },

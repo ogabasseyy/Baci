@@ -52,6 +52,25 @@ describe('POST /api/webhooks/aws-ses', () => {
     });
   });
 
+  it('returns a retryable error when the signing certificate is unavailable', async () => {
+    verifySnsMessageSignatureMock.mockRejectedValueOnce(
+      new Error('certificate unavailable')
+    );
+    const response = await POST(
+      makeSnsRequest({
+        Type: 'Notification',
+        MessageId: '1',
+        TopicArn: TOPIC_ARN,
+        Message: '{}',
+        Timestamp: '2026-12-08T12:00:00Z',
+        SignatureVersion: '2',
+        Signature: 'sig',
+        SigningCertURL: 'https://sns.eu-west-1.amazonaws.com/cert.pem',
+      })
+    );
+    expect(response.status).toBe(503);
+  });
+
   it('fails closed with 503 when AWS_SES_SNS_TOPIC_ARN is unset', async () => {
     getAwsSesConfigMock.mockReturnValue({
       region: 'eu-west-1',

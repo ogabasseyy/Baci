@@ -32,10 +32,18 @@ BEGIN
 
   IF has_column_privilege(current_user, 'public.orders', 'total', 'SELECT')
     OR has_column_privilege(current_user, 'public.email_tenants', 'daily_warmup_limit', 'UPDATE')
+    OR has_column_privilege(current_user, 'public.email_campaign_deliveries', 'send_started_at', 'INSERT')
     OR has_function_privilege(current_user, 'public.record_email_campaign_delivery_event(text,uuid,uuid,text)', 'EXECUTE')
     OR has_function_privilege('anon', 'public.email_worker_global_suppressions(text[])', 'EXECUTE')
   THEN
     RAISE EXCEPTION 'Worker or public role has excess privileges';
+  END IF;
+
+  INSERT INTO public.email_suppressions (merchant_id, email, reason) VALUES (
+    '62a00000-0000-4000-8000-000000000001', 'Mixed@Example.com', 'manual'
+  );
+  IF NOT EXISTS (SELECT email FROM public.email_suppressions WHERE email = 'mixed@example.com') THEN
+    RAISE EXCEPTION 'Mixed-case suppression was not normalized';
   END IF;
 
   IF EXISTS (SELECT email FROM public.email_suppressions WHERE email = 'global@example.com')
@@ -102,6 +110,18 @@ BEGIN
   );
   IF COALESCE(claim_result, true) THEN
     RAISE EXCEPTION 'An uncertain SES attempt was reclaimed after the lease expired';
+  END IF;
+
+  UPDATE public.email_campaign_deliveries
+  SET status = 'failed', send_started_at = NULL
+  WHERE campaign_id = '62a00000-0000-4000-8000-000000000021'
+    AND recipient_email = 'buyer-two@example.com' AND status = 'processing';
+  SELECT claimed INTO claim_result FROM public.email_worker_claim_delivery(
+    '62a00000-0000-4000-8000-000000000021',
+    '62a00000-0000-4000-8000-000000000001', 'buyer-two@example.com'
+  );
+  IF NOT COALESCE(claim_result, false) THEN
+    RAISE EXCEPTION 'The worker could not retry a delivery explicitly rejected by SES';
   END IF;
 
   IF auth.role() <> 'email_marketing_worker' THEN

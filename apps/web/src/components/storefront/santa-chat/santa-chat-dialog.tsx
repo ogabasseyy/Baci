@@ -3,16 +3,16 @@
 import Image from 'next/image';
 import { useState } from 'react';
 import { TurnstileWidget } from '@/components/storefront/turnstile-widget';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { getPublicTurnstileSiteKey } from '@/lib/turnstile-config';
+import { santaCustomerEmail } from '@/schemas/santa-chat';
 import { ChatInput } from './chat-input';
 import { ChatMessage } from './chat-message';
 import { SantaChatHeader } from './santa-chat-header';
 import { stripSantaActions } from './types';
 import { useSantaChat } from './use-santa-chat';
 import { WelcomeScreen } from './welcome-screen';
-
-const OGABASSEY_MERCHANT_ID = '3bc72679-c0f7-4db4-9054-6a4a4a95a498';
 
 async function subscribeSantaEmail(
   email: string,
@@ -64,7 +64,10 @@ export function SantaChatDialog({
   const hasTurnstile = Boolean(getPublicTurnstileSiteKey());
   const merchantContext = useMerchantSafe();
   const targetMerchantId =
-    merchantContext?.merchant?.id ?? OGABASSEY_MERCHANT_ID;
+    merchantContext?.merchant?.id ??
+    (!merchantContext && (!storefrontSlug || storefrontSlug === 'ogabassey')
+      ? OGABASSEY_MERCHANT_ID
+      : undefined);
 
   const {
     cartCount,
@@ -82,7 +85,8 @@ export function SantaChatDialog({
   const handleSaveEmail = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const normalizedEmail = emailInput.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
+    if (!targetMerchantId) return;
+    if (!santaCustomerEmail.safeParse(normalizedEmail).success) {
       setEmailError('Please enter a valid email address.');
       return;
     }
@@ -230,7 +234,11 @@ export function SantaChatDialog({
                   />
                   <button
                     type="submit"
-                    disabled={savingEmail || (hasTurnstile && !turnstileToken)}
+                    disabled={
+                      savingEmail ||
+                      !targetMerchantId ||
+                      (hasTurnstile && !turnstileToken)
+                    }
                     className="rounded-md bg-red-600 px-3 py-1 font-semibold text-white hover:bg-red-700 disabled:opacity-50"
                   >
                     Save

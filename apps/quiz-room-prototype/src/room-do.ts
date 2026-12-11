@@ -42,7 +42,10 @@ import {
   type ManifestAttemptReader,
   readManifestAttemptPendingAt,
 } from './room-manifest-recovery';
-import { readScoreboardOutbox } from './room-scoreboard-outbox';
+import {
+  acknowledgeScoreboardOutbox,
+  readScoreboardOutbox,
+} from './room-scoreboard-outbox';
 import type { RoomStorageBackend, SqlRow } from './sqlite-adapter';
 import { usesEdgeAdmissions } from './uses-edge-admissions';
 
@@ -2381,14 +2384,8 @@ export class QuizRoomEngine {
           });
         }
       }
-      const deliveredIds = pending.map((a) => a.attempt_id);
       this.storage.transactionSync(() => {
-        for (const attemptId of deliveredIds) {
-          this.storage.exec(
-            `DELETE FROM room_scoreboard_outbox WHERE attempt_id = ?`,
-            attemptId
-          );
-        }
+        acknowledgeScoreboardOutbox(this.storage, pending);
         this.storage.exec(
           `DELETE FROM room_scoreboard_outbox
            WHERE NOT EXISTS (

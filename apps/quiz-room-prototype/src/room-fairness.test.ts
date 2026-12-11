@@ -7,10 +7,11 @@ import { NodeSqliteAdapter } from './node-sqlite-adapter';
 import { QuizRoomEngine } from './room-do';
 import { buildEventConfig, makeTicket } from './room-gameplay.test-support';
 
-async function setup() {
+async function setup(duringTick?: () => Promise<void>) {
   const config = await buildEventConfig({
     questionCount: 1,
     scoreboardTickMs: 1000,
+    flushTickMs: duringTick ? 30000 : 1000,
     maxAttempts: 2,
   });
   const storage = new NodeSqliteAdapter(':memory:');
@@ -24,6 +25,7 @@ async function setup() {
     hooks: {
       onScoreboardTick(tick) {
         submitted.push(...tick.submissions.map((s) => s.customerId));
+        return duringTick?.();
       },
     },
   });
@@ -81,6 +83,51 @@ it('keeps a timely wrong answer on the live board and drains timeout-only submis
     start('idle', 20000);
     await room.onAlarm(config.endsAtMs - 18000);
     expect(submitted).toEqual(['wrong']);
+    expect(storage.exec('SELECT * FROM room_scoreboard_outbox').rows).toEqual(
+      []
+    );
+  } finally {
+    storage.close();
+  }
+});
+
+it('reschedules a timeout recovered while another submission is being published', async () => {
+  let recover: (() => Promise<void>) | undefined;
+  const { config, room, storage, submitted, start } = await setup(async () => {
+    await recover?.();
+    recover = undefined;
+  });
+  try {
+    const idle = start('idle', 30000);
+    const played = start('played', 30000);
+    const tick = config.endsAtMs - 18000;
+    await room.submitAnswer({
+      ticket: makeTicket({ customerId: 'played' }),
+      attemptId: played.attemptId,
+      questionId: played.question?.id ?? '',
+      answer: 'opt-b',
+      receivedAtMs: tick - 11000,
+      nowMs: tick - 11000,
+    });
+    start('idle', 20000);
+    recover = async () => {
+      await room.submitAnswer({
+        ticket: makeTicket({ customerId: 'idle' }),
+        attemptId: idle.attemptId,
+        questionId: idle.question?.id ?? '',
+        answer: 'opt-b',
+        receivedAtMs: tick - 2500,
+        nowMs: tick + 1,
+      });
+    };
+    await room.onAlarm(tick);
+    expect(submitted).toEqual(['played']);
+    expect(storage.exec('SELECT * FROM room_scoreboard_outbox').rows).toEqual([
+      { attempt_id: idle.attemptId },
+    ]);
+    expect(storage.getAlarm()).toBe(tick + 1000);
+    await room.onAlarm(tick + 1000);
+    expect(submitted).toEqual(['played', 'idle']);
     expect(storage.exec('SELECT * FROM room_scoreboard_outbox').rows).toEqual(
       []
     );

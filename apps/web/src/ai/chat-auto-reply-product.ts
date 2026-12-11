@@ -5,6 +5,7 @@ export type ChatAutoReplyProduct = {
   slug: string;
   imageUrl?: string;
   productPath?: string;
+  storeSlug?: string;
   brand?: string;
   priceLabel?: string;
   highlight?: string;

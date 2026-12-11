@@ -44,7 +44,7 @@ export async function tryChatwootPhoneShopping(input: {
     );
   })?.shoppingState;
   const failure: ChatAutoReplyResult | null =
-    prior && rechecksCurrentPhoneChoice(input.question)
+    prior?.targets.length && rechecksCurrentPhoneChoice(input.question)
       ? {
           ok: true,
           reply: {
@@ -71,8 +71,11 @@ export async function tryChatwootPhoneShopping(input: {
     return failure;
   }
   if (!turn) return signal.aborted ? failure : null;
-  if (turn.reply.catalogChecked === false)
-    return failure ?? { ok: false, reason: 'unavailable' };
+  if (turn.reply.catalogChecked === false) {
+    return failure
+      ? { ...failure, shoppingState: turn.state ?? prior }
+      : { ok: false, reason: 'unavailable' };
+  }
   const cards = turn.reply.events
     .flatMap(({ products }) => products)
     .map((product) => {
@@ -95,6 +98,7 @@ export async function tryChatwootPhoneShopping(input: {
           product.imageUrl && /^https:\/\//i.test(product.imageUrl)
             ? product.imageUrl
             : undefined,
+        storeSlug: input.tenant.merchantSlug,
         productPath: getStorefrontProductHref(
           {
             id: product.id,

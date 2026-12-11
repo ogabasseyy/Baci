@@ -1,0 +1,108 @@
+import { afterEach, expect, it, vi } from 'vitest';
+import { createPhoneShoppingResearch } from './create-phone-shopping-research';
+
+const mocks = vi.hoisted(() => ({ admit: vi.fn(), research: vi.fn() }));
+vi.mock('./admit-paid-phone-shopping', () => ({
+  admitPaidPhoneShopping: mocks.admit,
+}));
+vi.mock('@/ai/ekaette-product-research', () => ({
+  researchEkaetteProductSpecs: mocks.research,
+}));
+
+const product = {
+  id: 'product-1',
+  name: 'iPhone 15',
+  price: 450000,
+  brand: 'Apple',
+  category: 'Smartphones',
+  description: null,
+  image_url: null,
+  status: 'active',
+  stock: 1,
+};
+const topic = 'camera specifications';
+
+afterEach(() => vi.resetAllMocks());
+
+it('uses an existing paid admission without repeating it', async () => {
+  const controller = new AbortController();
+  await createPhoneShoppingResearch(
+    'merchant-1',
+    controller.signal,
+    true
+  )(product, topic);
+  expect(mocks.admit).not.toHaveBeenCalled();
+  expect(mocks.research).toHaveBeenCalledWith(
+    expect.objectContaining({ product, topic })
+  );
+});
+
+it('does not start research when admission is denied', async () => {
+  mocks.admit.mockResolvedValue(false);
+  const controller = new AbortController();
+  await expect(
+    createPhoneShoppingResearch(
+      'merchant-1',
+      controller.signal,
+      false
+    )(product, topic)
+  ).resolves.toBeNull();
+  expect(mocks.admit).toHaveBeenCalledExactlyOnceWith('merchant-1');
+  expect(mocks.research).not.toHaveBeenCalled();
+});
+
+it('does not request admission if the turn was already aborted', async () => {
+  const controller = new AbortController();
+  controller.abort();
+  await expect(
+    createPhoneShoppingResearch(
+      'merchant-1',
+      controller.signal,
+      false
+    )(product, topic)
+  ).resolves.toBeNull();
+  expect(mocks.admit).not.toHaveBeenCalled();
+  expect(mocks.research).not.toHaveBeenCalled();
+});
+
+it('does not start research if the turn aborts while checking admission', async () => {
+  const controller = new AbortController();
+  mocks.admit.mockImplementation(async () => {
+    controller.abort();
+    return true;
+  });
+  await expect(
+    createPhoneShoppingResearch(
+      'merchant-1',
+      controller.signal,
+      false
+    )(product, topic)
+  ).resolves.toBeNull();
+  expect(mocks.research).not.toHaveBeenCalled();
+});
+
+it.each([
+  'turn',
+  'research timeout',
+] as const)('forwards cancellation from the %s signal', async (source) => {
+  const turn = new AbortController();
+  const timeout = new AbortController();
+  const timeoutSpy = vi
+    .spyOn(AbortSignal, 'timeout')
+    .mockReturnValue(timeout.signal);
+  try {
+    await createPhoneShoppingResearch(
+      'merchant-1',
+      turn.signal,
+      true
+    )(product, topic);
+    expect(timeoutSpy).toHaveBeenCalledWith(6000);
+    const supplied = mocks.research.mock.calls[0]?.[0]
+      .abortSignal as AbortSignal;
+    expect(supplied.aborted).toBe(false);
+    (source === 'turn' ? turn : timeout).abort();
+    expect(supplied.aborted).toBe(true);
+  } finally {
+    timeoutSpy.mockRestore();
+  }
+});

@@ -3,7 +3,14 @@
 import { useEffect } from 'react';
 import { captureCheckoutPaymentCompleted } from '@/components/storefront/ogabassey/pages/checkout/capture-checkout-payment-completed';
 import { isNativeBnplWebView } from '@/components/storefront/ogabassey/pages/checkout/is-native-bnpl-web-view';
-import type { StorefrontOrderData } from './fetch-storefront-order';
+import {
+  fetchStorefrontOrderData,
+  type StorefrontOrderData,
+} from './fetch-storefront-order';
+
+const PROOF_REFRESH_INTERVAL_MS = 5000;
+const PROOF_REFRESH_MAX_ATTEMPTS = 12;
+const PROOF_REFRESH_LOOKUP_TIMEOUT_MS = 10000;
 
 const NON_STOREFRONT_ORDER_SOURCES = new Set([
   'admin',
@@ -42,9 +49,16 @@ function isCancelledOrder(order: StorefrontOrderData): boolean {
   );
 }
 
+interface InventoryProofLookup {
+  lookupEmail: string | null;
+  merchantSlug: string | undefined;
+  orderToken: string | null;
+}
+
 interface UseOrderSuccessPaymentCompletedInput {
   checkoutType: string | null;
   hasBnplReferenceProof: boolean;
+  lookup?: InventoryProofLookup;
   order: StorefrontOrderData | null;
   orderId: string | null;
   referenceParam: string | null;
@@ -64,10 +78,13 @@ interface UseOrderSuccessPaymentCompletedInput {
 export function useOrderSuccessPaymentCompleted({
   checkoutType,
   hasBnplReferenceProof,
+  lookup,
   order,
   orderId,
   referenceParam,
 }: UseOrderSuccessPaymentCompletedInput): void {
+  const { lookupEmail, merchantSlug, orderToken } = lookup ?? {};
+  const mayRefresh = lookup !== undefined;
   const verifiedOrderId = order?.id ?? null;
   const paymentStatus = order?.payment_status;
   const inventoryConfirmed = order?.inventory_confirmed === true;
@@ -86,23 +103,18 @@ export function useOrderSuccessPaymentCompleted({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: primitives stand in for the order object so unrelated field refreshes do not re-trigger the effect.
   useEffect(() => {
-    if (isNativeBnplWebView()) {
-      return;
-    }
     if (
+      isNativeBnplWebView() ||
       !orderId ||
       !order ||
       verifiedOrderId !== orderId ||
       paymentStatus !== 'paid' ||
-      !inventoryConfirmed
+      isCancelledOrder(order) ||
+      isExcludedOrderSource(order)
     ) {
       return;
     }
-    if (isCancelledOrder(order) || isExcludedOrderSource(order)) {
-      return;
-    }
-    // Defer to useBnplSettlementCapture when it has the provider reference +
-    // tracking token needed for explicit reference verification.
+    // The existing reference-verified BNPL lane owns proof retries here.
     if (
       checkoutType &&
       DEFERRED_REF_BNPL_TYPES.has(checkoutType) &&
@@ -110,20 +122,22 @@ export function useOrderSuccessPaymentCompleted({
     ) {
       return;
     }
-
-    const resolvedPaymentMethod =
-      paymentMethod?.trim() ||
-      (checkoutType && checkoutType !== 'standard' ? checkoutType : 'card');
-
-    captureCheckoutPaymentCompleted({
-      currency: currency?.trim() || 'NGN',
-      itemCount,
-      orderId: verifiedOrderId,
-      orderNumber: orderNumber || undefined,
-      paymentMethod: resolvedPaymentMethod,
-      ...(referenceParam ? { reference: referenceParam } : {}),
-      total: typeof total === 'number' && Number.isFinite(total) ? total : 0,
-    });
+    if (inventoryConfirmed) {
+      captureForConfirmedOrder(order, checkoutType, referenceParam);
+      return;
+    }
+    if (mayRefresh) {
+      return refreshInventoryProof(
+        orderId,
+        {
+          lookupEmail: lookupEmail ?? null,
+          merchantSlug,
+          orderToken: orderToken ?? null,
+        },
+        (confirmed) =>
+          captureForConfirmedOrder(confirmed, checkoutType, referenceParam)
+      );
+    }
   }, [
     checkoutType,
     currency,
@@ -132,8 +146,12 @@ export function useOrderSuccessPaymentCompleted({
     importJobId,
     inventoryConfirmed,
     itemCount,
+    lookupEmail,
+    mayRefresh,
+    merchantSlug,
     orderId,
     orderNumber,
+    orderToken,
     paymentMethod,
     paymentStatus,
     referenceParam,
@@ -142,4 +160,87 @@ export function useOrderSuccessPaymentCompleted({
     total,
     verifiedOrderId,
   ]);
+}
+
+function captureForConfirmedOrder(
+  order: StorefrontOrderData,
+  checkoutType: string | null,
+  reference: string | null
+): void {
+  captureCheckoutPaymentCompleted({
+    currency: order.currency?.trim() || 'NGN',
+    itemCount: order.items.reduce(
+      (count, item) => count + (item.quantity || 0),
+      0
+    ),
+    orderId: order.id,
+    orderNumber: order.order_number || undefined,
+    paymentMethod:
+      order.payment_method?.trim() ||
+      (checkoutType && checkoutType !== 'standard' ? checkoutType : 'card'),
+    ...(reference ? { reference } : {}),
+    total: Number.isFinite(order.total) ? order.total : 0,
+  });
+}
+
+/** Refresh just the analytics proof without overwriting page order state. */
+function refreshInventoryProof(
+  orderId: string,
+  lookup: InventoryProofLookup,
+  onConfirmed: (order: StorefrontOrderData) => void
+): () => void {
+  let attempts = 0;
+  let cancelled = false;
+  let controller: AbortController | undefined;
+  let requestTimeout: ReturnType<typeof setTimeout> | undefined;
+  let retryTimer: ReturnType<typeof setTimeout> | undefined;
+
+  function schedule() {
+    retryTimer = setTimeout(() => void refresh(), PROOF_REFRESH_INTERVAL_MS);
+  }
+
+  async function refresh() {
+    attempts += 1;
+    const active = new AbortController();
+    controller = active;
+    requestTimeout = setTimeout(
+      () => active.abort(),
+      PROOF_REFRESH_LOOKUP_TIMEOUT_MS
+    );
+    const order = await fetchStorefrontOrderData(
+      orderId,
+      lookup.merchantSlug,
+      lookup.orderToken,
+      lookup.lookupEmail,
+      active.signal
+    ).catch(() => null);
+    clearTimeout(requestTimeout);
+    controller = undefined;
+    if (cancelled) return;
+
+    if (order?.id === orderId) {
+      if (
+        isCancelledOrder(order) ||
+        isExcludedOrderSource(order) ||
+        order.payment_status === 'refunded'
+      )
+        return;
+      if (
+        order.payment_status === 'paid' &&
+        order.inventory_confirmed === true
+      ) {
+        onConfirmed(order);
+        return;
+      }
+    }
+    if (attempts < PROOF_REFRESH_MAX_ATTEMPTS) schedule();
+  }
+
+  schedule();
+  return () => {
+    cancelled = true;
+    controller?.abort();
+    clearTimeout(retryTimer);
+    clearTimeout(requestTimeout);
+  };
 }

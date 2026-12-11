@@ -101,6 +101,7 @@ export function OrderSuccessContent() {
     hasBnplReferenceProof: Boolean(
       (referenceParam || credpalRefParam) && orderToken
     ),
+    lookup: { lookupEmail, merchantSlug: merchant?.slug, orderToken },
     order,
     orderId,
     referenceParam: referenceParam || credpalRefParam,

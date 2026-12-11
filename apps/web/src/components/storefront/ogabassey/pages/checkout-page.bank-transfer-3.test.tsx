@@ -6,6 +6,7 @@ import {
   mockCaptureCheckoutFunnelEventOnce,
   renderCheckoutWithStoreRates,
   screen,
+  toast,
   useCart,
   useMerchantSafe,
   usePersistedForm,
@@ -135,6 +136,9 @@ it('confirms DVA transfers only after the server detects payment', async () => {
   } as unknown as ReturnType<typeof useMerchantSafe>);
   vi.mocked(usePersistedForm).mockReturnValue(paymentForm);
 
+  // This test exercises settlement. Warm the real modal module before the
+  // interaction so a cold CI worker's transform time cannot mask that flow.
+  await import('./checkout/components/DvaModal');
   renderCheckoutWithStoreRates();
   fireEvent.click(screen.getByRole('button', { name: /delivery method/i }));
   fireEvent.click(screen.getByRole('button', { name: /store pickup/i }));
@@ -149,9 +153,11 @@ it('confirms DVA transfers only after the server detects payment', async () => {
       .getAllByRole('button', { name: /place order/i })
       .find((button) => !button.hasAttribute('disabled')) as HTMLButtonElement
   );
-  const confirmButton = await screen.findByRole('button', {
-    name: /confirm transfer sent/i,
-  });
+  const confirmButton = await screen.findByRole(
+    'button',
+    { name: /confirm transfer sent/i },
+    { timeout: 3000 }
+  );
 
   // Still pending: no completion, no navigation — the modal stays open.
   fireEvent.click(confirmButton);
@@ -160,18 +166,21 @@ it('confirms DVA transfers only after the server detects payment', async () => {
       expect.stringContaining('/api/storefront/orders/track-order')
     );
   });
-  await new Promise((resolve) => setTimeout(resolve, 50));
+  await waitFor(() => {
+    expect(toast).toHaveBeenCalledWith(
+      expect.objectContaining({ title: 'Transfer not detected yet' })
+    );
+  });
+  const retryButton = await screen.findByRole('button', {
+    name: /confirm transfer sent/i,
+  });
+  expect(retryButton).toBeEnabled();
   expect(completedEvents).toHaveLength(0);
   expect(routerPush).not.toHaveBeenCalled();
-  expect(
-    screen.getByRole('button', { name: /confirm transfer sent/i })
-  ).toBeTruthy();
 
   // Detected: completion recorded against the created order, then success.
   transferDetected = true;
-  fireEvent.click(
-    screen.getByRole('button', { name: /confirm transfer sent/i })
-  );
+  fireEvent.click(retryButton);
   await waitFor(() => {
     expect(completedEvents).toHaveLength(1);
   });

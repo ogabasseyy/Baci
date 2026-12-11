@@ -16,10 +16,10 @@ let mockTrackChanged:
 const mockPlaylist = {
   addListener: jest.fn(
     (
-      _event: string,
+      event: string,
       listener: (data: { currentIndex: number; previousIndex: number }) => void
     ) => {
-      mockTrackChanged = listener;
+      if (event === 'trackChanged') mockTrackChanged = listener;
       return { remove: jest.fn() };
     }
   ),
@@ -67,13 +67,11 @@ describe('QuizMusicPlayerNative', () => {
     );
     expect(mockUseAudioPlaylist.mock.calls[0]?.[0]?.sources).toHaveLength(2);
     expect(mockPlaylist.volume).toBe(0.16);
-    await waitFor(() =>
-      expect(mockSetAudioModeAsync).toHaveBeenCalledWith(
-        expect.objectContaining({
-          interruptionMode: 'duckOthers',
-          playsInSilentMode: true,
-        })
-      )
+    expect(mockSetAudioModeAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        interruptionMode: 'mixWithOthers',
+        playsInSilentMode: true,
+      })
     );
     await waitFor(() => expect(mockPlaylist.play).toHaveBeenCalledTimes(1));
 

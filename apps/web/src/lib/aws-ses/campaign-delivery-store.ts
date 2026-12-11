@@ -153,7 +153,7 @@ export async function recordCampaignDeliveryOutcome(
     errorMessage?: string;
   }
 ): Promise<void> {
-  await supabase.from('email_campaign_deliveries').upsert(
+  const { error } = await supabase.from('email_campaign_deliveries').upsert(
     {
       campaign_id: params.campaignId,
       merchant_id: params.merchantId,
@@ -173,4 +173,57 @@ export async function recordCampaignDeliveryOutcome(
     },
     { onConflict: 'campaign_id,recipient_email' }
   );
+
+  if (error) {
+    throw new Error(
+      `Failed to persist delivery outcome (${params.status}) for ${params.recipientEmail}: ${error.message}`
+    );
+  }
+}
+
+export async function reevaluateCampaignReputation(
+  supabase: SupabaseClient,
+  campaignId: string,
+  tenantId: string
+): Promise<boolean> {
+  const { data: stats, error } = await supabase
+    .from('email_campaigns')
+    .select('sent_count, bounce_count, permanent_bounce_count, complaint_count')
+    .eq('id', campaignId)
+    .maybeSingle<{
+      sent_count: number;
+      bounce_count: number;
+      permanent_bounce_count?: number;
+      complaint_count: number;
+    }>();
+
+  if (error || !stats) {
+    return false;
+  }
+
+  const permanentBounces =
+    stats.permanent_bounce_count ?? stats.bounce_count ?? 0;
+  let pauseReason: string | null = null;
+  if (stats.sent_count >= 50 && permanentBounces / stats.sent_count > 0.05) {
+    pauseReason = 'Auto-paused: hard bounce rate exceeded 5%';
+  } else if (
+    stats.sent_count >= 100 &&
+    stats.complaint_count / stats.sent_count > 0.001
+  ) {
+    pauseReason = 'Auto-paused: spam complaint rate exceeded 0.1%';
+  }
+
+  if (!pauseReason) {
+    return false;
+  }
+
+  await supabase
+    .from('email_tenants')
+    .update({
+      reputation_status: 'paused',
+      reputation_pause_reason: pauseReason,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', tenantId);
+  return true;
 }

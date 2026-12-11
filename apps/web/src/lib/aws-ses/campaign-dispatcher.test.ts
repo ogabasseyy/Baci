@@ -96,6 +96,15 @@ function createDispatcherSupabaseMock(options?: {
               eq: () => ({
                 maybeSingle: async () => ({ data: campaign, error: null }),
               }),
+              maybeSingle: async () => ({
+                data: {
+                  sent_count: 1,
+                  bounce_count: 0,
+                  permanent_bounce_count: 0,
+                  complaint_count: 0,
+                },
+                error: null,
+              }),
             }),
           }),
           update: (values: unknown) => ({
@@ -105,6 +114,33 @@ function createDispatcherSupabaseMock(options?: {
             },
           }),
         };
+      }
+      if (table === 'merchant_email_domains') {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          maybeSingle: async () => ({
+            data: {
+              domain: 'ogabassey.com',
+              merchants: {
+                plan_tier: 'pro',
+                plan_expires_at: null,
+                premium_features: ['custom_email_domain'],
+              },
+            },
+            error: null,
+          }),
+        };
+        return chain;
+      }
+      if (table === 'domains') {
+        const chain = {
+          select: () => chain,
+          eq: () => chain,
+          in: () => chain,
+          limit: async () => ({ data: [{ id: 'dom-1' }], error: null }),
+        };
+        return chain;
       }
       if (table === 'email_tenants') {
         return {

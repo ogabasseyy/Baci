@@ -226,8 +226,14 @@ BEGIN
     lower(email)
   )
   DO UPDATE SET
-    reason = EXCLUDED.reason,
-    source = EXCLUDED.source,
+    reason = CASE
+      WHEN public.email_suppressions.reason = 'unsubscribed' THEN EXCLUDED.reason
+      ELSE public.email_suppressions.reason
+    END,
+    source = CASE
+      WHEN public.email_suppressions.reason = 'unsubscribed' THEN EXCLUDED.source
+      ELSE public.email_suppressions.source
+    END,
     updated_at = now();
 
   RETURN v_updated > 0;

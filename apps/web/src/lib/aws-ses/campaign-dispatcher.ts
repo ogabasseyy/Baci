@@ -1,11 +1,7 @@
 import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
-import {
-  type AwsSesConfig,
-  getAwsSesConfig,
-  getZeptoMailFromDomain,
-} from '@/lib/aws-ses/config';
+import { type AwsSesConfig, getAwsSesConfig } from '@/lib/aws-ses/config';
 import { isEmailSuppressed } from '@/lib/email-suppression';
 import {
   claimCampaignDelivery,
@@ -13,6 +9,7 @@ import {
   getRemainingQuota,
   isTenantPaused,
   recordCampaignDeliveryOutcome,
+  reevaluateCampaignReputation,
 } from './campaign-delivery-store';
 import { queueEmailCampaignForWorker } from './campaign-queue-enqueue';
 import {
@@ -22,7 +19,9 @@ import {
   type EmailCampaignRow,
   type EmailTenantRow,
   ensureMerchantEmailTenant,
+  loadCampaignOrThrow,
   renderCampaignForRecipient,
+  resolveAuthorizedFromAddress,
 } from './campaign-tenant';
 import { type SesFetchImplementation, sendSesEmail } from './client';
 import { resolveSegmentRecipients } from './segment-recipients';
@@ -64,19 +63,7 @@ export async function dispatchEmailCampaign({
   fetchImpl?: SesFetchImplementation;
   sleepImpl?: (ms: number) => Promise<void>;
 }): Promise<DispatchCampaignResult> {
-  const { data: campaign, error: campaignError } = await supabase
-    .from('email_campaigns')
-    .select(EMAIL_CAMPAIGN_SELECT)
-    .eq('id', campaignId)
-    .eq('merchant_id', merchantId)
-    .maybeSingle<EmailCampaignRow>();
-
-  if (campaignError) {
-    throw new Error(`Failed to load campaign: ${campaignError.message}`);
-  }
-  if (!campaign) {
-    throw new Error('Campaign not found');
-  }
+  const campaign = await loadCampaignOrThrow(supabase, campaignId, merchantId);
 
   const tenant = await ensureMerchantEmailTenant(
     supabase,
@@ -91,8 +78,11 @@ export async function dispatchEmailCampaign({
     );
   }
 
-  const fromAddress =
-    tenant.from_email || `newsletter@${getZeptoMailFromDomain()}`;
+  const fromAddress = await resolveAuthorizedFromAddress(
+    supabase,
+    merchantId,
+    tenant
+  );
   const fromName = tenant.from_name || 'Baci Store';
 
   if (testEmail) {
@@ -207,6 +197,7 @@ export async function dispatchEmailCampaign({
     }
 
     processedInLoop += 1;
+    let sesMessageId: string | null = null;
     try {
       const { rendered, listUnsubscribeUrl } = renderCampaignForRecipient({
         config,
@@ -232,17 +223,7 @@ export async function dispatchEmailCampaign({
         tags: { merchant_id: merchantId, campaign_id: campaignId },
         fetchImpl,
       });
-
-      await recordCampaignDeliveryOutcome(supabase, {
-        campaignId,
-        merchantId,
-        recipientEmail: recipient.email,
-        recipientName: recipient.name,
-        status: 'sent',
-        sentAt,
-        messageId: result.messageId,
-      });
-      sentNow += 1;
+      sesMessageId = result.messageId;
     } catch (error) {
       failedNow += 1;
       await recordCampaignDeliveryOutcome(supabase, {
@@ -254,7 +235,22 @@ export async function dispatchEmailCampaign({
         sentAt,
         errorMessage: error instanceof Error ? error.message : 'Send failed',
       });
+      if (paceDelayMs > 0 && index < batch.length - 1) {
+        await sleepImpl(paceDelayMs);
+      }
+      continue;
     }
+
+    await recordCampaignDeliveryOutcome(supabase, {
+      campaignId,
+      merchantId,
+      recipientEmail: recipient.email,
+      recipientName: recipient.name,
+      status: 'sent',
+      sentAt,
+      messageId: sesMessageId,
+    });
+    sentNow += 1;
 
     if (paceDelayMs > 0 && index < batch.length - 1) {
       await sleepImpl(paceDelayMs);
@@ -284,6 +280,10 @@ export async function dispatchEmailCampaign({
         : {}),
     })
     .eq('id', campaignId);
+
+  if (sentNow > 0) {
+    await reevaluateCampaignReputation(supabase, campaignId, tenant.id);
+  }
 
   return {
     mode: 'batch',

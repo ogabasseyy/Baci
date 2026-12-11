@@ -3,7 +3,12 @@ import { createVerify } from 'node:crypto';
 const SNS_CERT_URL_RE =
   /^https:\/\/sns\.[a-z0-9-]+\.amazonaws\.com\/[^?#]+\.pem$/i;
 const SNS_SUBSCRIBE_URL_RE = /^https:\/\/sns\.[a-z0-9-]+\.amazonaws\.com\//i;
-const FORWARDED_EVENT_TYPES = new Set(['Bounce', 'Complaint', 'Reject']);
+const FORWARDED_EVENT_TYPES = new Set([
+  'Bounce',
+  'Complaint',
+  'Delivery',
+  'Reject',
+]);
 const certCache = new Map();
 
 function jsonResponse(body, status = 200) {

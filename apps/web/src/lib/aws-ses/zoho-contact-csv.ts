@@ -95,6 +95,14 @@ function findColumnIndex(headers: string[], candidates: string[]): number {
   return -1;
 }
 
+const EXPLICIT_ACTIVE_STATUSES = new Set([
+  'active',
+  'subscribed',
+  'confirmed',
+  'valid',
+  'ok',
+]);
+
 export function classifyZohoStatus(
   rawStatus: string,
   rawBounceType = ''
@@ -120,15 +128,25 @@ export function classifyZohoStatus(
   }
   if (
     combined.includes('unsubscrib') ||
+    combined.includes('not subscribed') ||
+    combined.includes('not_subscribed') ||
+    combined.includes('non-subscribed') ||
+    combined.includes('non subscribed') ||
+    combined.includes('unconfirmed') ||
+    combined.includes('pending') ||
     combined.includes('do not mail') ||
     combined.includes('do-not-mail') ||
+    combined.includes('do not email') ||
     combined.includes('opt out') ||
     combined.includes('opt-out') ||
-    combined.includes('suppressed')
+    combined.includes('suppressed') ||
+    combined.includes('inactive') ||
+    combined.includes('cleaned')
   ) {
     return 'unsubscribed';
   }
-  return 'active';
+
+  return EXPLICIT_ACTIVE_STATUSES.has(combined) ? 'active' : 'unsubscribed';
 }
 
 export function cleanZohoContactCsvs(

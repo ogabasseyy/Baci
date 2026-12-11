@@ -7,6 +7,10 @@ import {
   getRootDomain,
   getZeptoMailFromDomain,
 } from '@/lib/aws-ses/config';
+import {
+  type CustomEmailDomainEntitlementSource,
+  hasCustomEmailDomainEntitlement,
+} from '@/lib/feature-flags';
 import { createSesTenant, type SesFetchImplementation } from './client';
 import { renderEmailMergeFields } from './merge-fields';
 import type { EmailCampaignSegment } from './segment-recipients';
@@ -154,6 +158,78 @@ export async function ensureMerchantEmailTenant(
     );
   }
   return created;
+}
+
+export async function loadCampaignOrThrow(
+  supabase: SupabaseClient,
+  campaignId: string,
+  merchantId: string
+): Promise<EmailCampaignRow> {
+  const { data: campaign, error: campaignError } = await supabase
+    .from('email_campaigns')
+    .select(EMAIL_CAMPAIGN_SELECT)
+    .eq('id', campaignId)
+    .eq('merchant_id', merchantId)
+    .maybeSingle<EmailCampaignRow>();
+
+  if (campaignError) {
+    throw new Error(`Failed to load campaign: ${campaignError.message}`);
+  }
+  if (!campaign) {
+    throw new Error('Campaign not found');
+  }
+  return campaign;
+}
+
+export async function resolveAuthorizedFromAddress(
+  supabase: SupabaseClient,
+  merchantId: string,
+  tenant: Pick<EmailTenantRow, 'from_email' | 'sending_domain'>
+): Promise<string> {
+  const fallbackAddress = `newsletter@${getZeptoMailFromDomain()}`;
+  const localPart = tenant.from_email?.split('@')[0]?.trim() || 'newsletter';
+
+  const { data: domainRow, error: domainError } = await supabase
+    .from('merchant_email_domains')
+    .select(
+      'domain, merchants!inner(plan_tier, plan_expires_at, premium_features)'
+    )
+    .eq('merchant_id', merchantId)
+    .eq('status', 'verified')
+    .eq('enabled', true)
+    .maybeSingle<{
+      domain: string | null;
+      merchants:
+        | CustomEmailDomainEntitlementSource
+        | CustomEmailDomainEntitlementSource[]
+        | null;
+    }>();
+
+  if (domainError || !domainRow?.domain) {
+    return fallbackAddress;
+  }
+
+  const merchantEntitlement = Array.isArray(domainRow.merchants)
+    ? (domainRow.merchants[0] ?? null)
+    : (domainRow.merchants ?? null);
+  if (!hasCustomEmailDomainEntitlement(merchantEntitlement)) {
+    return fallbackAddress;
+  }
+
+  const { data: ownedRows, error: ownershipError } = await supabase
+    .from('domains')
+    .select('id')
+    .eq('merchant_id', merchantId)
+    .eq('domain', domainRow.domain.toLowerCase())
+    .eq('status', 'active')
+    .in('domain_type', ['custom', 'purchased'])
+    .limit(1);
+
+  if (ownershipError || !Array.isArray(ownedRows) || ownedRows.length === 0) {
+    return fallbackAddress;
+  }
+
+  return `${localPart}@${domainRow.domain.toLowerCase()}`;
 }
 
 export function buildUnsubscribeUrl(

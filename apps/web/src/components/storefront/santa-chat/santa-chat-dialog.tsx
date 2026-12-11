@@ -18,9 +18,9 @@ async function subscribeSantaEmail(
   email: string,
   merchantId: string,
   turnstileToken: string
-): Promise<void> {
+): Promise<boolean> {
   try {
-    await fetch('/api/newsletter/subscribe', {
+    const response = await fetch('/api/newsletter/subscribe', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -30,8 +30,10 @@ async function subscribeSantaEmail(
         ...(turnstileToken ? { turnstileToken } : {}),
       }),
     });
+    return response.ok;
   } catch (err) {
     console.error('[Santa Email] Newsletter subscribe failed:', err);
+    return false;
   }
 }
 
@@ -87,14 +89,18 @@ export function SantaChatDialog({
 
     setEmailError(null);
     setSavingEmail(true);
-    setSavedEmail(normalizedEmail);
-    await subscribeSantaEmail(
+    const ok = await subscribeSantaEmail(
       normalizedEmail,
       targetMerchantId,
       turnstileToken
     );
     setSavingEmail(false);
     setTurnstileResetNonce((n) => n + 1);
+    if (ok) {
+      setSavedEmail(normalizedEmail);
+    } else {
+      setEmailError('Could not save your email. Please try again.');
+    }
   };
 
   if (showWelcome) {

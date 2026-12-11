@@ -4,6 +4,8 @@ import {
   claimCampaignDelivery,
   fetchAllProcessedRecipientEmails,
   getRemainingQuota,
+  recordCampaignDeliveryOutcome,
+  reevaluateCampaignReputation,
 } from './campaign-delivery-store';
 import type { EmailTenantRow } from './campaign-tenant';
 
@@ -116,5 +118,63 @@ describe('campaign-delivery-store', () => {
 
     expect(first).toBe(true);
     expect(second).toBe(false);
+  });
+
+  it('throws on delivery outcome upsert error and reevaluates reputation thresholds', async () => {
+    const failingSupabase = {
+      from: () => ({
+        upsert: async () => ({ error: { message: 'write failed' } }),
+      }),
+    } as unknown as SupabaseClient;
+
+    await expect(
+      recordCampaignDeliveryOutcome(failingSupabase, {
+        campaignId: 'camp-1',
+        merchantId: 'merchant-1',
+        recipientEmail: 'a@example.com',
+        status: 'sent',
+        sentAt: '2026-12-11T12:00:00Z',
+        messageId: 'ses-1',
+      })
+    ).rejects.toThrow(/Failed to persist delivery outcome/);
+
+    const pausedUpdates: unknown[] = [];
+    const statsSupabase = {
+      from: (table: string) => {
+        if (table === 'email_campaigns') {
+          return {
+            select: () => ({
+              eq: () => ({
+                maybeSingle: async () => ({
+                  data: {
+                    sent_count: 50,
+                    bounce_count: 3,
+                    permanent_bounce_count: 3,
+                    complaint_count: 0,
+                  },
+                  error: null,
+                }),
+              }),
+            }),
+          };
+        }
+        return {
+          update: (values: unknown) => ({
+            eq: async () => {
+              pausedUpdates.push(values);
+              return { error: null };
+            },
+          }),
+        };
+      },
+    } as unknown as SupabaseClient;
+
+    const paused = await reevaluateCampaignReputation(
+      statsSupabase,
+      'camp-1',
+      'tenant-1'
+    );
+    expect(paused).toBe(true);
+    expect(pausedUpdates[0]).toMatchObject({ reputation_status: 'paused' });
   });
 });

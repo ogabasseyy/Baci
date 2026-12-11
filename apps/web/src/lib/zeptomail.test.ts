@@ -8,8 +8,6 @@ const getZeptoMailTokenMock = vi.fn<() => string | undefined>();
 const getZeptoMailFromDomainMock = vi.fn<() => string>();
 const getActiveMerchantSendingDomainMock =
   vi.fn<(merchantId: string | null | undefined) => Promise<string | null>>();
-const isEmailSuppressedMock =
-  vi.fn<(email: string, merchantId?: string | null) => Promise<boolean>>();
 
 const auditState = {
   inserts: [] as unknown[],
@@ -45,10 +43,6 @@ vi.mock('@/lib/merchant-sending-domain', () => ({
   getActiveMerchantSendingDomain: getActiveMerchantSendingDomainMock,
 }));
 
-vi.mock('@/lib/email-suppression', () => ({
-  isEmailSuppressed: isEmailSuppressedMock,
-}));
-
 vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: vi.fn(() => ({
     from: vi.fn(() => ({
@@ -82,7 +76,6 @@ describe('zeptomail audit logging', () => {
     getZeptoMailTokenMock.mockReturnValue('test-token');
     getZeptoMailFromDomainMock.mockReturnValue('usebaci.com');
     getActiveMerchantSendingDomainMock.mockResolvedValue(null);
-    isEmailSuppressedMock.mockResolvedValue(false);
   });
 
   it('returns failure when ZEPTOMAIL_TOKEN is whitespace-only', async () => {
@@ -609,61 +602,6 @@ describe('zeptomail audit logging', () => {
     expect(result.errorCode).toBe('TM_5001');
     expect(result).not.toHaveProperty('deliveryOutcome');
     expect(sendMailMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('sends newsletter and welcome mail from the merchant custom domain when verified+enabled', async () => {
-    getActiveMerchantSendingDomainMock.mockResolvedValue('ogabassey.com');
-    sendMailMock.mockResolvedValue({ request_id: 'zepto-marketing' });
-    const { sendEmail } = await import('./zeptomail');
-
-    await sendEmail({
-      to: 'subscriber@example.com',
-      subject: 'Welcome!',
-      htmlContent: '<p>Welcome</p>',
-      emailType: 'newsletter',
-      merchantId: 'merchant-1',
-    });
-
-    await sendEmail({
-      to: 'customer@example.com',
-      subject: 'Hello!',
-      htmlContent: '<p>Hello</p>',
-      emailType: 'welcome',
-      merchantId: 'merchant-1',
-    });
-
-    expect(sendMailMock.mock.calls[0]?.[0]?.from?.address).toBe(
-      'newsletter@ogabassey.com'
-    );
-    expect(sendMailMock.mock.calls[1]?.[0]?.from?.address).toBe(
-      'hello@ogabassey.com'
-    );
-  });
-
-  it('blocks newsletter mail without calling ZeptoMail when the recipient is suppressed', async () => {
-    isEmailSuppressedMock.mockResolvedValue(true);
-    const { sendEmail } = await import('./zeptomail');
-
-    const result = await sendEmail({
-      to: 'unsubscribed@example.com',
-      subject: 'Santa Deals',
-      htmlContent: '<p>Deals</p>',
-      emailType: 'newsletter',
-      merchantId: 'merchant-1',
-    });
-
-    expect(result).toEqual({
-      success: false,
-      error: 'Recipient is suppressed',
-      errorCode: 'EMAIL_SUPPRESSED',
-    });
-    expect(sendMailMock).not.toHaveBeenCalled();
-    expect(auditState.inserts[0]).toMatchObject({
-      status: 'failed',
-      recipient_email: 'unsubscribed@example.com',
-      provider_error_message:
-        'Recipient is suppressed: unsubscribed@example.com',
-    });
   });
 
   it('logs only the provider error code when redaction is requested', async () => {

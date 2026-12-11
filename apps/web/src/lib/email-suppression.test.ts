@@ -72,4 +72,34 @@ describe('email-suppression', () => {
       })
     );
   });
+
+  it('preserves permanent hard_bounce suppression when unsubscribe runs later', async () => {
+    const updateMock = vi.fn();
+    const supabase = {
+      from: vi.fn().mockReturnValue({
+        select: () => ({
+          eq: () => ({
+            eq: () => ({
+              maybeSingle: async () => ({
+                data: { id: 'sup-1', reason: 'hard_bounce' },
+                error: null,
+              }),
+            }),
+          }),
+        }),
+        update: updateMock,
+      }),
+    } as unknown as SupabaseClient;
+
+    const res = await recordEmailSuppression({
+      email: 'bounce@example.com',
+      merchantId: 'merchant-1',
+      reason: 'unsubscribed',
+      source: 'one_click_unsubscribe',
+      supabase,
+    });
+
+    expect(res).toEqual({ recorded: true });
+    expect(updateMock).not.toHaveBeenCalled();
+  });
 });

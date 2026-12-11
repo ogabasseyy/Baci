@@ -57,6 +57,19 @@ describe('cleanZohoContactCsvs', () => {
     ]);
   });
 
+  it('excludes Not Subscribed and unconfirmed contacts from active imports', () => {
+    const csv = [
+      'Email,Contact Status',
+      'opted-in@example.com,Active',
+      'not-sub@example.com,Not Subscribed',
+      'pending@example.com,Unconfirmed',
+    ].join('\n');
+
+    const result = cleanZohoContactCsvs([csv]);
+    expect(result.active).toEqual([{ email: 'opted-in@example.com' }]);
+    expect(result.uniqueSuppressed).toBe(2);
+  });
+
   it('throws when no recognizable email column exists', () => {
     expect(() => cleanZohoContactCsvs(['Name,Status\nAda,Active'])).toThrow(
       /Missing email column/i

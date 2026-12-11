@@ -83,7 +83,7 @@ export async function recordEmailSuppression({
   try {
     let existingQuery = supabase
       .from('email_suppressions')
-      .select('id')
+      .select('id, reason')
       .eq('email', normalizedEmail);
 
     existingQuery = scopedMerchantId
@@ -103,6 +103,16 @@ export async function recordEmailSuppression({
 
     const now = new Date().toISOString();
     if (existing?.id) {
+      const existingReason =
+        typeof existing.reason === 'string' ? existing.reason : null;
+      const preservesPermanentReason =
+        reason === 'unsubscribed' &&
+        existingReason !== null &&
+        existingReason !== 'unsubscribed';
+      if (preservesPermanentReason) {
+        return { recorded: true };
+      }
+
       const { error: updateError } = await supabase
         .from('email_suppressions')
         .update({ reason, source, updated_at: now })
@@ -137,6 +147,9 @@ export async function recordEmailSuppression({
         retryUpdate = scopedMerchantId
           ? retryUpdate.eq('merchant_id', scopedMerchantId)
           : retryUpdate.is('merchant_id', null);
+        if (reason === 'unsubscribed') {
+          retryUpdate = retryUpdate.eq('reason', 'unsubscribed');
+        }
         const { error: retryError } = await retryUpdate;
         if (!retryError) {
           return { recorded: true };

@@ -24,17 +24,6 @@ function formatCountdown(seconds: number) {
   return `${Math.floor(safeSeconds / 60)}:${String(safeSeconds % 60).padStart(2, '0')}`;
 }
 
-function formatFinishTime(submittedAt: string | null | undefined) {
-  if (!submittedAt) return null;
-  const timestamp = Date.parse(submittedAt);
-  if (Number.isNaN(timestamp)) return null;
-  return new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric',
-    minute: '2-digit',
-    second: '2-digit',
-  }).format(timestamp);
-}
-
 interface QuizResultsPanelProps {
   /** Ad shown under the standings while players wait for the quiz to end. */
   adSlot?: ReactNode;
@@ -47,6 +36,7 @@ interface QuizResultsPanelProps {
   lifecycle: QuizV2LifecycleStatus;
   allowPendingResultsExit?: boolean;
   onReturnToQuizList?: () => void;
+  prizeName?: string | null;
   serverNow?: string | null;
   sponsorName?: string | null;
   sponsorProductSlug?: string | null;
@@ -67,10 +57,10 @@ export function QuizResultsPanel({
   lifecycle,
   allowPendingResultsExit = false,
   onReturnToQuizList,
+  prizeName = null,
   serverNow = null,
   sponsorName = null,
   sponsorProductSlug = null,
-  submittedAt = null,
   simulatedPrize = null,
   styles,
   v2Result,
@@ -104,18 +94,6 @@ export function QuizResultsPanel({
   const currentPlayer =
     leaderboard?.currentPlayer ??
     leaderboard?.entries.find((entry) => entry.isCurrentCustomer);
-  const personalScore =
-    leaderboard?.status === 'live' &&
-    leaderboard.currentPlayer?.isCurrentCustomer &&
-    ['submitted', 'scored'].includes(leaderboard.currentPlayer.status) &&
-    Number.isFinite(leaderboard.currentPlayer.score)
-      ? leaderboard.currentPlayer.score
-      : null;
-  // Only a real submission timestamp is shown as the finish time; the server
-  // clock is not one, so without it the line stays generic.
-  const finishTime = formatFinishTime(
-    submittedAt ?? currentPlayer?.submittedAt
-  );
   if (lifecycle !== 'idle') {
     const canReturnToQuizList = Boolean(
       onReturnToQuizList &&
@@ -150,15 +128,6 @@ export function QuizResultsPanel({
               styles={styles}
               title={title}
             />
-            {lifecycle === 'pending_results' &&
-            v2Result?.availability === 'pending' &&
-            shouldLoadLeaderboard &&
-            personalScore !== null ? (
-              <View style={styles.scoreSummary}>
-                <Text style={styles.scoreValue}>{personalScore}</Text>
-                <Text style={styles.scoreLabel}>Provisional best score</Text>
-              </View>
-            ) : null}
             {v2Result?.availability === 'unavailable' ? (
               <Text style={styles.eventMeta}>
                 {v2Result.reason === 'tester_revoked'
@@ -178,16 +147,13 @@ export function QuizResultsPanel({
                 </View>
               ) : (
                 <View style={styles.stageCountdownBlock}>
-                  <Text style={styles.stageCountdownLabel}>Quiz ends in</Text>
+                  <Text style={styles.stageCountdownLabel}>Results in</Text>
                   <Text
                     accessibilityRole="timer"
                     style={styles.stageCountdown}
                     testID="quiz-results-countdown"
                   >
                     {formatCountdown(eventTimer.remainingSeconds)}
-                  </Text>
-                  <Text style={styles.stageCountdownHint}>
-                    Winners are announced the moment it hits zero
                   </Text>
                 </View>
               )
@@ -203,15 +169,6 @@ export function QuizResultsPanel({
                 participantCount={participantCount}
                 styles={styles}
               />
-            ) : null}
-            {lifecycle === 'pending_results' &&
-            v2Result?.availability !== 'unavailable' ? (
-              <Text style={styles.finishTimeLine}>
-                {finishTime
-                  ? `You finished at ${finishTime}. `
-                  : 'Your finish time is recorded. '}
-                Ties go to the faster finish.
-              </Text>
             ) : null}
             {/* Keep ad visible on non-winning boards, hidden on prize claims. */}
             {(lifecycle === 'pending_results' ||
@@ -234,8 +191,9 @@ export function QuizResultsPanel({
             ) : lifecycle === 'final' &&
               v2Result?.availability === 'final' &&
               !isWinner &&
-              sponsorProductSlug ? (
+              (sponsorProductSlug || sponsorName || prizeName) ? (
               <QuizSponsorShopCta
+                prizeName={prizeName}
                 sponsorName={sponsorName}
                 sponsorProductSlug={sponsorProductSlug}
                 styles={styles}

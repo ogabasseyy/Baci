@@ -269,6 +269,9 @@ export const merchantQuizGenerationResponseSchema = z.object({
   event: merchantQuizEventSummarySchema,
   // AI questions that could not be generated or were filtered out.
   missingCount: z.number().int().min(0).optional(),
+  missingReason: z
+    .enum(['generation_incomplete', 'insufficient_distinct_facts'])
+    .optional(),
   questions: z.array(generatedQuizQuestionBaseSchema).min(1),
 });
 

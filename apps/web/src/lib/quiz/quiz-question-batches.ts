@@ -1,11 +1,19 @@
 import { logger } from '@/lib/logger';
 import type { GenerateQuizQuestionsOptions } from '@/lib/quiz/gemma-question-prompt';
 import {
+  assignFactsToBatches,
+  isTopicFact,
+} from '@/lib/quiz/quiz-fact-assignment';
+import {
   pickQuizGenerationFailure,
   QuizGenerationClaimRejectedError,
 } from '@/lib/quiz/quiz-generation-errors';
-import type { QuizProductContext } from '@/lib/quiz/quiz-generation-facts';
+import type {
+  QuizFact,
+  QuizProductContext,
+} from '@/lib/quiz/quiz-generation-facts';
 import { partitionQuizQuestionsByClaim } from '@/lib/quiz/quiz-question-claim-partition';
+import { createQuizQuestionDeduper } from '@/lib/quiz/quiz-question-dedupe';
 import type { GeneratedQuizQuestion } from '@/schemas/quiz';
 
 export const QUIZ_BATCH_SIZE = 4;
@@ -40,8 +48,13 @@ export interface GenerateQuizQuestionsInBatchesOptions {
   totalBudgetMs?: number;
 }
 
+export type QuizMissingReason =
+  | 'generation_incomplete'
+  | 'insufficient_distinct_facts';
+
 export interface BatchedQuizGenerationResult {
   missingCount: number;
+  missingReason?: QuizMissingReason;
   questions: GeneratedQuizQuestion[];
   requestedCount: number;
 }
@@ -70,26 +83,35 @@ export function planQuizBatches(
   return slots.filter((slot) => slot.count > 0);
 }
 
-function normalizePrompt(prompt: string): string {
-  // Keep symbols such as + and # so "C++" and "C#" stay distinct.
-  return prompt
-    .toLowerCase()
-    .replace(/\s+/g, ' ')
-    .replace(/[\s?.!]+$/, '');
+interface PlannedBatch extends QuizBatchSlot {
+  /** Facts exclusive to this batch (topic facts only); absent when ungrounded. */
+  facts?: QuizFact[];
 }
 
 async function runSlot(
-  slot: QuizBatchSlot,
+  slot: PlannedBatch,
   input: GenerateQuizQuestionsInBatchesInput,
   count: number,
   timeoutMs: number,
-  generate: QuizBatchGenerator
+  generate: QuizBatchGenerator,
+  usedFactIds: ReadonlySet<string> = new Set()
 ): Promise<GeneratedQuizQuestion[]> {
+  const context = slot.facts
+    ? {
+        facts: [
+          ...(input.productContext?.facts ?? []).filter(
+            (fact) => !isTopicFact(fact)
+          ),
+          ...slot.facts.filter((fact) => !usedFactIds.has(fact.id)),
+        ],
+      }
+    : input.productContext;
   return await generate({
     batch: { part: slot.part, parts: slot.parts },
     difficulty: input.difficulty,
+    ...(slot.facts ? { factsExclusive: true } : {}),
     merchantName: input.merchantName,
-    ...(input.productContext ? { productContext: input.productContext } : {}),
+    ...(context ? { productContext: context } : {}),
     questionCountPerTopic: count,
     timeoutMs,
     topics: [slot.topic],
@@ -112,12 +134,17 @@ export async function generateQuizQuestionsInBatches(
 ): Promise<BatchedQuizGenerationResult> {
   const startedAt = now();
   const remaining = () => totalBudgetMs - (now() - startedAt);
-  const slots = planQuizBatches(
+  const requestedSlots = planQuizBatches(
     input.topics,
     input.questionCountPerTopic,
     batchSize
   );
-  const requestedCount = slots.reduce((sum, slot) => sum + slot.count, 0);
+  const requestedCount = requestedSlots.reduce(
+    (sum, slot) => sum + slot.count,
+    0
+  );
+  const slots = assignFacts(requestedSlots, input.productContext?.facts);
+  const plannedCount = slots.reduce((sum, slot) => sum + slot.count, 0);
 
   const first = await Promise.allSettled(
     slots.map((slot) =>
@@ -134,7 +161,8 @@ export async function generateQuizQuestionsInBatches(
   const errors: unknown[] = [];
   const kept: GeneratedQuizQuestion[][] = slots.map(() => []);
   const shortfall: number[] = slots.map(() => 0);
-  const seen = new Set<string>();
+  const deduper = createQuizQuestionDeduper(getDedupeIgnoreText(input));
+  const usedFactIds = new Set<string>();
 
   const accept = (index: number, questions: GeneratedQuizQuestion[]) => {
     const slot = slots[index];
@@ -142,9 +170,8 @@ export async function generateQuizQuestionsInBatches(
     const { accepted } = partitionQuizQuestionsByClaim(questions);
     for (const question of accepted) {
       if (kept[index]?.length === slot.count) break;
-      const key = normalizePrompt(question.prompt);
-      if (seen.has(key)) continue;
-      seen.add(key);
+      if (!deduper.accept(question)) continue;
+      for (const factId of question.factIds ?? []) usedFactIds.add(factId);
       kept[index]?.push(question);
     }
   };
@@ -162,18 +189,28 @@ export async function generateQuizQuestionsInBatches(
     shortfall.some((count) => count > 0) &&
     remaining() >= QUIZ_MIN_REGENERATION_BUDGET_MS
   ) {
-    const regenIndexes = shortfall.flatMap((count, index) =>
+    // Exclusive-fact batches can only regenerate from facts not yet used.
+    const regenCounts = shortfall.map((count, index) => {
+      const facts = slots[index]?.facts;
+      if (!facts) return count;
+      return Math.min(
+        count,
+        facts.filter((fact) => !usedFactIds.has(fact.id)).length
+      );
+    });
+    const regenIndexes = regenCounts.flatMap((count, index) =>
       count > 0 ? [index] : []
     );
     const regen = await Promise.allSettled(
       regenIndexes.map((index) => {
-        const slot = slots[index] as QuizBatchSlot;
+        const slot = slots[index] as PlannedBatch;
         return runSlot(
           slot,
           input,
-          shortfall[index] ?? 0,
+          regenCounts[index] ?? 0,
           Math.min(QUIZ_BATCH_TIMEOUT_MS, remaining()),
-          generate
+          generate,
+          usedFactIds
         );
       })
     );
@@ -192,15 +229,48 @@ export async function generateQuizQuestionsInBatches(
   }
 
   const missingCount = Math.max(0, requestedCount - questions.length);
-  if (missingCount > 0) {
-    logger.warn({
-      event: 'quiz_question_generation',
-      message: 'Quiz generation returned a partial result',
-      missingCount,
-      requestedCount,
-    });
-  }
-  return { missingCount, questions, requestedCount };
+  if (missingCount === 0) return { missingCount, questions, requestedCount };
+
+  const missingReason: QuizMissingReason =
+    plannedCount < requestedCount
+      ? 'insufficient_distinct_facts'
+      : 'generation_incomplete';
+  logger.warn({
+    event: 'quiz_question_generation',
+    message: 'Quiz generation returned a partial result',
+    missingCount,
+    missingReason,
+    requestedCount,
+  });
+  return { missingCount, missingReason, questions, requestedCount };
+}
+
+/**
+ * With topic facts, each batch gets its own disjoint facts and writes at most
+ * one question per fact. Batches left without facts are dropped, which is what
+ * makes a short fact list return fewer questions instead of repeats.
+ */
+function assignFacts(
+  slots: QuizBatchSlot[],
+  facts: readonly QuizFact[] | undefined
+): PlannedBatch[] {
+  if (!facts?.some(isTopicFact)) return slots;
+  const assigned = assignFactsToBatches(
+    facts,
+    slots.map((slot) => slot.count)
+  );
+  return slots.flatMap((slot, index) => {
+    const batchFacts = assigned[index] ?? [];
+    const count = Math.min(slot.count, batchFacts.length);
+    return count > 0 ? [{ ...slot, count, facts: batchFacts }] : [];
+  });
+}
+
+function getDedupeIgnoreText(input: GenerateQuizQuestionsInBatchesInput) {
+  const productNames = (input.productContext?.facts ?? [])
+    .filter((fact) => fact.source === 'catalog' && fact.text.includes(': '))
+    .map((fact) => fact.text.slice(0, fact.text.indexOf(': ')));
+  return [...input.topics, ...productNames];
 }
 
 /** Re-throws the most actionable underlying error so the route can classify it. */

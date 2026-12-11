@@ -16,6 +16,15 @@ describe('customer order status helpers', () => {
     expect(getCustomerOrderStatusKey('confirmed')).toBe('confirmed');
   });
 
+  it('keeps payment pending while an unpaid transfer is processing', () => {
+    expect(
+      getCustomerOrderStatusKey('processing', {
+        paymentStatus: 'unpaid',
+        paymentMethod: 'bank_transfer',
+      })
+    ).toBe('awaiting_payment');
+  });
+
   it('treats out for delivery as on the way', () => {
     expect(getCustomerOrderStatusKey('out_for_delivery')).toBe('shipped');
     expect(getCustomerOrderStatusMeta('out_for_delivery')).toMatchObject({

@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it } from '@jest/globals';
-import { render, waitFor } from '@testing-library/react-native';
+import { beforeEach, describe, expect, it, jest } from '@jest/globals';
+import { act, render, waitFor } from '@testing-library/react-native';
 import {
   mockAuthCustomerHolder,
   mockOpenPreviewByOrderId,
@@ -84,6 +84,44 @@ describe('OrderSuccessScreen', () => {
     await waitFor(() => {
       expect(mockScheduleLocalNotification).not.toHaveBeenCalled();
     });
+  });
+
+  it.each([
+    'credpal',
+    'klump',
+    'juicyway',
+  ])('schedules the local notification once when %s settlement is confirmed', async (paymentMethod) => {
+    jest.useFakeTimers();
+    const tracking = (paymentStatus: string) =>
+      Response.json({
+        order: { id: 'order-1', payment_status: paymentStatus },
+      });
+    const fetchSpy = jest
+      .spyOn(global, 'fetch')
+      .mockResolvedValueOnce(tracking('pending'))
+      .mockResolvedValueOnce(tracking('paid'));
+    mockSearchParamsHolder.current = {
+      orderId: 'order-1',
+      orderNumber: 'BAC-001',
+      paymentMethod,
+      trackingToken: 'tracking-token',
+    };
+
+    try {
+      render(<OrderSuccessScreen />);
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(0);
+      });
+      expect(mockScheduleLocalNotification).not.toHaveBeenCalled();
+
+      await act(async () => {
+        await jest.advanceTimersByTimeAsync(10_000);
+      });
+      expect(mockScheduleLocalNotification).toHaveBeenCalledTimes(1);
+    } finally {
+      fetchSpy.mockRestore();
+      jest.useRealTimers();
+    }
   });
 
   it('falls back to orderId when orderNumber is blank', async () => {

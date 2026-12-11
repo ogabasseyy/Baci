@@ -1,3 +1,4 @@
+import { getCustomerOrderStatusKey } from '@baci/shared/lib/customer-order-status';
 import { useEffect } from 'react';
 import { checkReferenceSettled } from '@/components/payment-gateway/verify-order-payment-reference-settlement';
 import type { TrackOrderData } from '@/components/track-order/TrackOrderScreen.types';
@@ -42,12 +43,18 @@ const JUICYWAY_SETTLEMENT_MAX_ATTEMPTS = 180;
 const SETTLEMENT_SLOW_POLL_INTERVAL_MS = 60_000;
 const SETTLEMENT_SLOW_MAX_ATTEMPTS = 27;
 
+export interface ConfirmedOrderPayment {
+  orderId: string;
+  trackingToken: string;
+}
+
 interface SettlementCompletionParams {
   orderId?: string;
   orderNumber?: string;
   paymentMethod?: string;
   reference?: string;
   trackingToken?: string;
+  onPaymentConfirmed?: (payment: ConfirmedOrderPayment) => void;
   pollIntervalMs?: number;
   maxAttempts?: number;
   slowPollIntervalMs?: number;
@@ -129,6 +136,7 @@ export function useSettlementCompletion({
   slowPollIntervalMs = SETTLEMENT_SLOW_POLL_INTERVAL_MS,
   slowMaxAttempts = SETTLEMENT_SLOW_MAX_ATTEMPTS,
   disabled = false,
+  onPaymentConfirmed,
 }: SettlementCompletionParams): void {
   useEffect(() => {
     if (
@@ -141,6 +149,7 @@ export function useSettlementCompletion({
       return;
     }
     let cancelled = false;
+    let reportedPayment = false;
     const attemptControllers: AbortController[] = [];
     let retryTimer: ReturnType<typeof setTimeout> | null = null;
     let attempts = 0;
@@ -166,6 +175,17 @@ export function useSettlementCompletion({
           return;
         }
         if (order && order.id === orderId && order.payment_status === 'paid') {
+          const status = getCustomerOrderStatusKey(
+            order.shipping_status ?? order.status
+          );
+          if (status === 'cancelled' || status === 'returned') return;
+
+          // The order lookup confirms payment for notifications even when
+          // there is no provider reference for the stricter analytics proof.
+          if (!reportedPayment) {
+            reportedPayment = true;
+            onPaymentConfirmed?.({ orderId, trackingToken });
+          }
           // The paid row alone is not completion proof: the finalizer
           // flips payment_status before serialized-inventory confirmation
           // converges, and consuming the durable claim now would block a
@@ -252,6 +272,7 @@ export function useSettlementCompletion({
     maxAttempts,
     orderId,
     orderNumber,
+    onPaymentConfirmed,
     paymentMethod,
     pollIntervalMs,
     reference,

@@ -1,10 +1,15 @@
 import {
+  type CustomerOrderPaymentContext,
+  getCustomerOrderStatusKey,
+} from '@baci/shared/lib/customer-order-status';
+
+export { getCustomerOrderStatusKey } from '@baci/shared/lib/customer-order-status';
+
+import {
   CUSTOMER_ORDER_PROGRESS_STEPS,
   CUSTOMER_ORDER_STATUS_META,
   CUSTOMER_ORDER_STATUS_PALETTES,
-  type CustomerOrderPaymentContext,
   type CustomerOrderProgressState,
-  type CustomerOrderStatusKey,
   type CustomerOrderStatusMeta,
   type CustomerOrderStatusPalette,
 } from './customer-order-status-constants';
@@ -18,65 +23,6 @@ export {
   type CustomerOrderStatusMeta,
   type CustomerOrderStatusPalette,
 } from './customer-order-status-constants';
-
-const UNPAID_ORDER_PAYMENT_STATUSES = new Set([
-  'unpaid',
-  'pending',
-  'bnpl_pending',
-  'partially_paid',
-]);
-
-function isPayOnDeliveryMethod(method: string | null | undefined): boolean {
-  const normalized = method?.trim().toLowerCase();
-  return normalized === 'pay_on_delivery' || normalized === 'pod';
-}
-
-export function getCustomerOrderStatusKey(
-  status: string | null | undefined,
-  paymentContext?: CustomerOrderPaymentContext
-): CustomerOrderStatusKey {
-  switch (status) {
-    case 'awaiting_payment':
-      return 'awaiting_payment';
-    case 'payment_failed':
-      return 'payment_failed';
-    case 'shipped':
-    case 'out_for_delivery':
-      return 'shipped';
-    case 'delivered':
-      return 'delivered';
-    case 'cancelled':
-    case 'canceled':
-    case 'refunded':
-      return 'cancelled';
-    case 'returned':
-      return 'returned';
-    case 'processing':
-    case 'confirmed':
-      return 'confirmed';
-    default: {
-      const paymentStatus = paymentContext?.paymentStatus?.trim().toLowerCase();
-      if (
-        paymentStatus === 'cancelled' ||
-        paymentStatus === 'canceled' ||
-        paymentStatus === 'refunded'
-      ) {
-        return 'cancelled';
-      }
-      if (paymentStatus === 'failed') {
-        return 'payment_failed';
-      }
-      if (
-        paymentStatus &&
-        UNPAID_ORDER_PAYMENT_STATUSES.has(paymentStatus) &&
-        !isPayOnDeliveryMethod(paymentContext?.paymentMethod)
-      ) {
-        return 'awaiting_payment';
-      }
-      return 'placed';
-    }
-  }
-}
 
 // Personalize the merchant-referencing copy with the store's name when known,
 // e.g. "Ogabassey has confirmed your order…" instead of "The merchant has…".

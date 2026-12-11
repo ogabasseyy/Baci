@@ -1,17 +1,9 @@
-export type CustomerOrderStatusKey =
-  | 'awaiting_payment'
-  | 'payment_failed'
-  | 'placed'
-  | 'confirmed'
-  | 'shipped'
-  | 'delivered'
-  | 'cancelled'
-  | 'returned';
+import type { CustomerOrderStatusKey } from '@baci/shared/lib/customer-order-status';
 
-export interface CustomerOrderPaymentContext {
-  paymentStatus?: string | null;
-  paymentMethod?: string | null;
-}
+export type {
+  CustomerOrderPaymentContext,
+  CustomerOrderStatusKey,
+} from '@baci/shared/lib/customer-order-status';
 
 export type CustomerOrderProgressState = 'completed' | 'current' | 'upcoming';
 

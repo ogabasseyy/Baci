@@ -168,10 +168,18 @@ describe('usePushNotifications navigation readiness', () => {
     );
   });
 
-  it('only reads the cold-start response once when navigation readiness flaps', async () => {
+  it('opens a cold-start quiz once when navigation readiness flaps', async () => {
+    const eventId = 'b9fd6e7c-6f23-446f-8a96-218bd18ab9ca';
+    const { handleNotificationResponse } =
+      jest.requireActual<PushNotificationsModule>(
+        '@/services/push-notifications'
+      );
+    mockHandleNotificationResponse.mockImplementationOnce(
+      handleNotificationResponse
+    );
     const coldResponse = createResponse(
       'cold-response-readiness-flap',
-      { notification_type: 'promotion' },
+      { type: 'quiz_live', eventId },
       1883
     );
     mockGetLastNotificationResponse.mockResolvedValue(coldResponse);
@@ -191,6 +199,10 @@ describe('usePushNotifications navigation readiness', () => {
 
     expect(mockGetLastNotificationResponse).toHaveBeenCalledTimes(1);
     expect(mockHandleNotificationResponse).toHaveBeenCalledTimes(1);
+    expect(mockRouterPush).toHaveBeenCalledWith({
+      pathname: '/quiz',
+      params: { eventId },
+    });
   });
 
   it('retains a cold-start response when navigation becomes unready during lookup', async () => {

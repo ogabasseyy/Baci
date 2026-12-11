@@ -9,6 +9,9 @@ jest.mock('expo-router/react-navigation', () => ({
 
 jest.mock('expo-router', () => ({
   Stack: { Screen: () => null },
+  useLocalSearchParams: () => ({
+    eventId: 'b9fd6e7c-6f23-446f-8a96-218bd18ab9ca',
+  }),
   useIsFocused: () => true,
   useRouter: () => ({ push: mockPush }),
 }));

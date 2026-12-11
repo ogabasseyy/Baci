@@ -212,6 +212,26 @@ scheduled function executions per week. A nonzero exit is retained in the
 matching persistent cron log, but no
 verified pager transport is configured.
 
+### Super Quiz go-live pushes
+
+Delivery is off unless `QUIZ_GO_LIVE_PUSH_ENABLED=true` is present in the quiz
+finalizer's worker environment. Apply the database migration and release the
+storefront app version that handles `quiz_live` before enabling it. Use the
+existing Expo project credential when required by that project. Enable delivery
+and restart the existing quiz finalizer before creating the first launch you
+intend to notify. Disable it and restart the same service to stop new claims.
+Turning delivery off cannot recall a push Expo has already accepted.
+
+The database queues new transitions to active, including scheduled promotions.
+It does not backfill historical launches. The finalizer uses its existing event
+watermark to wake push delivery and performs one recovery check per quiet
+minute. Busy runs handle 50 dispatches per batch, with at least one second
+between batches. On the minute fallback, each invocation drains one batch.
+Expiry is the earlier of ten minutes after activation and the last entry time.
+An interrupted or ambiguous send does not release its dispatch reservation,
+because Expo could have accepted it already. Check the existing receipt
+processing path for accepted tickets.
+
 Merchant cancellation refund and email outbox work uses the trusted
 `/api/cron/process-settlements?cancellationsOnly=true` mode every five minutes;
 the full settlement run remains daily.

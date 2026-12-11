@@ -41,6 +41,7 @@ import { useQuizStartFlow } from './useQuizStartFlow';
 const log = createLogger('Quiz');
 export function QuizScreen({
   backHandlerRef,
+  focusedEventId,
   integrityTier = 'basic',
   locale,
   onSignIn,
@@ -226,13 +227,12 @@ export function QuizScreen({
         <QuizEventsList
           events={events}
           fetchEvents={authUserId ? fetchQuizEvents : undefined}
+          focusedEventId={focusedEventId}
           isStarting={status === 'starting'}
           isSignedIn={authUserId !== null}
           locale={locale}
           onStart={requestStart}
-          onEventsUpdated={(nextEvents) =>
-            useQuizStore.setState({ events: nextEvents })
-          }
+          onEventsUpdated={(events) => useQuizStore.setState({ events })}
           onRefresh={refreshEvents}
           onSignIn={onSignIn}
           {...lobbyNavigation}

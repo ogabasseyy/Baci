@@ -293,43 +293,6 @@ BEGIN
 END;
 $$;
 
-CREATE FUNCTION public.email_worker_start_delivery(
-  p_campaign_id uuid, p_merchant_id uuid, p_recipient_email text, p_claim_token uuid
-)
-RETURNS timestamptz
-LANGUAGE plpgsql SECURITY DEFINER
-SET search_path = ''
-AS $$
-DECLARE
-  started_at timestamptz;
-  tenant_status text;
-BEGIN
-  IF p_merchant_id IS NULL OR p_merchant_id IS DISTINCT FROM public.email_worker_merchant()
-    OR p_claim_token IS NULL THEN
-    RAISE EXCEPTION 'Email worker claim is outside its merchant scope' USING ERRCODE = '42501';
-  END IF;
-  -- Claims and test-send reservations take this same tenant lock before
-  -- counting usage, so none can exclude an attempt that starts here.
-  SELECT t.reputation_status INTO tenant_status
-  FROM public.email_tenants t WHERE t.merchant_id = p_merchant_id FOR UPDATE;
-  IF tenant_status IS NULL OR tenant_status = 'paused' THEN RETURN NULL; END IF;
-
-  started_at := clock_timestamp();
-  UPDATE public.email_campaign_deliveries d SET send_started_at = started_at
-  WHERE d.merchant_id = p_merchant_id AND d.campaign_id = p_campaign_id
-    AND d.recipient_email = lower(btrim(p_recipient_email))
-    AND d.status = 'processing' AND d.claim_token = p_claim_token
-    AND d.send_started_at IS NULL AND d.updated_at >= started_at - interval '15 minutes';
-  IF NOT FOUND THEN RETURN NULL; END IF;
-  RETURN started_at;
-END;
-$$;
-
-REVOKE ALL ON FUNCTION public.email_worker_start_delivery(uuid, uuid, text, uuid)
-  FROM PUBLIC, anon, authenticated, service_role;
-GRANT EXECUTE ON FUNCTION public.email_worker_start_delivery(uuid, uuid, text, uuid)
-  TO email_marketing_worker;
-
 CREATE FUNCTION public.email_worker_record_delivery_event(
   p_event_type text, p_delivery_id uuid DEFAULT NULL,
   p_campaign_id uuid DEFAULT NULL, p_recipient_email text DEFAULT NULL

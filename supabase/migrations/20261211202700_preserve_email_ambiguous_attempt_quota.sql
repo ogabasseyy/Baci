@@ -20,14 +20,14 @@ CREATE POLICY email_worker_test_event_read ON public.email_campaign_test_reserva
 CREATE INDEX idx_email_campaign_test_reservations_merchant_time
   ON public.email_campaign_test_reservations (merchant_id, reserved_at);
 
-CREATE FUNCTION public.email_campaign_quota_usage(p_merchant_id uuid)
+CREATE FUNCTION public.email_campaign_quota_usage(p_merchant_id uuid, p_as_of timestamptz)
 RETURNS TABLE (day_used integer, month_used integer)
 LANGUAGE sql STABLE
 SET search_path = ''
 AS $$
   WITH quota_periods AS (
-    SELECT date_trunc('day', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS day_start,
-      date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS month_start
+    SELECT date_trunc('day', p_as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS day_start,
+      date_trunc('month', p_as_of AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AS month_start
   ), attempts AS (
     SELECT COALESCE(d.sent_at, d.send_started_at, d.updated_at) AS attempted_at
     FROM public.email_campaign_deliveries d CROSS JOIN quota_periods q
@@ -36,7 +36,7 @@ AS $$
         d.send_started_at >= q.month_start
         OR (
           d.send_started_at IS NULL
-          AND d.updated_at >= GREATEST(q.month_start, now() - interval '15 minutes')
+          AND d.updated_at >= GREATEST(q.month_start, p_as_of - interval '15 minutes')
         )
       ))
     )
@@ -46,10 +46,71 @@ AS $$
   )
   SELECT count(*) FILTER (WHERE a.attempted_at >= q.day_start)::integer,
     count(*) FILTER (WHERE a.attempted_at >= q.month_start)::integer
-  FROM quota_periods q CROSS JOIN attempts a;
+  FROM quota_periods q CROSS JOIN attempts a
+  WHERE a.attempted_at <= p_as_of;
 $$;
-REVOKE ALL ON FUNCTION public.email_campaign_quota_usage(uuid)
+REVOKE ALL ON FUNCTION public.email_campaign_quota_usage(uuid, timestamptz)
   FROM PUBLIC, anon, authenticated, service_role;
+
+CREATE FUNCTION public.email_worker_start_delivery(
+  p_campaign_id uuid, p_merchant_id uuid, p_recipient_email text, p_claim_token uuid
+)
+RETURNS timestamptz
+LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = ''
+AS $$
+DECLARE
+  started_at timestamptz;
+  tenant public.email_tenants%ROWTYPE;
+  delivery_id uuid;
+  claimed_at timestamptz;
+  used_day integer;
+  used_month integer;
+  moves_month boolean;
+BEGIN
+  IF p_merchant_id IS NULL OR p_merchant_id IS DISTINCT FROM public.email_worker_merchant()
+    OR p_claim_token IS NULL THEN
+    RAISE EXCEPTION 'Email worker claim is outside its merchant scope' USING ERRCODE = '42501';
+  END IF;
+  -- Claims and test-send reservations take this same tenant lock before
+  -- counting usage, so none can exclude an attempt that starts here.
+  SELECT * INTO tenant
+  FROM public.email_tenants t WHERE t.merchant_id = p_merchant_id FOR UPDATE;
+  IF NOT FOUND OR tenant.reputation_status = 'paused' THEN RETURN NULL; END IF;
+
+  started_at := clock_timestamp();
+  SELECT d.id, d.updated_at INTO delivery_id, claimed_at
+  FROM public.email_campaign_deliveries d
+  WHERE d.merchant_id = p_merchant_id AND d.campaign_id = p_campaign_id
+    AND d.recipient_email = lower(btrim(p_recipient_email))
+    AND d.status = 'processing' AND d.claim_token = p_claim_token
+    AND d.send_started_at IS NULL AND d.updated_at >= started_at - interval '15 minutes'
+  FOR UPDATE;
+  IF NOT FOUND THEN RETURN NULL; END IF;
+
+  IF (claimed_at AT TIME ZONE 'UTC')::date <> (started_at AT TIME ZONE 'UTC')::date THEN
+    moves_month := date_trunc('month', claimed_at AT TIME ZONE 'UTC')
+      <> date_trunc('month', started_at AT TIME ZONE 'UTC');
+    SELECT q.day_used, q.month_used INTO used_day, used_month
+    FROM public.email_campaign_quota_usage(p_merchant_id, started_at) q;
+    IF used_day >= tenant.daily_warmup_limit
+      OR used_month + (CASE WHEN moves_month THEN 1 ELSE 0 END) > tenant.monthly_send_limit
+    THEN
+      RETURN NULL;
+    END IF;
+  END IF;
+
+  UPDATE public.email_campaign_deliveries SET send_started_at = started_at
+  WHERE id = delivery_id;
+  RETURN started_at;
+END;
+$$;
+
+REVOKE ALL ON FUNCTION public.email_worker_start_delivery(uuid, uuid, text, uuid)
+  FROM PUBLIC, anon, authenticated, service_role;
+GRANT EXECUTE ON FUNCTION public.email_worker_start_delivery(uuid, uuid, text, uuid)
+  TO email_marketing_worker;
+
 
 -- Reserve before calling SES, even if the provider later rejects a test send.
 -- A rejected call cannot be retried indefinitely to probe arbitrary addresses.
@@ -65,6 +126,7 @@ DECLARE
   v_day_used integer;
   v_month_used integer;
   v_reservation_id uuid;
+  v_reserved_at timestamptz;
   v_actor_id uuid := auth.uid();
   v_email text := lower(btrim(p_recipient_email));
 BEGIN
@@ -101,15 +163,16 @@ BEGIN
     RETURN;
   END IF;
 
+  v_reserved_at := clock_timestamp();
   SELECT q.day_used, q.month_used INTO v_day_used, v_month_used
-  FROM public.email_campaign_quota_usage(p_merchant_id) q;
+  FROM public.email_campaign_quota_usage(p_merchant_id, v_reserved_at) q;
   IF v_day_used >= tenant.daily_warmup_limit OR v_month_used >= tenant.monthly_send_limit THEN
     RETURN QUERY SELECT 'quota_reached'::text, NULL::uuid;
     RETURN;
   END IF;
 
-  INSERT INTO public.email_campaign_test_reservations (merchant_id, actor_user_id, recipient_email)
-  VALUES (p_merchant_id, v_actor_id, v_email)
+  INSERT INTO public.email_campaign_test_reservations (merchant_id, actor_user_id, recipient_email, reserved_at)
+  VALUES (p_merchant_id, v_actor_id, v_email, v_reserved_at)
   RETURNING id INTO v_reservation_id;
   RETURN QUERY SELECT 'reserved'::text, v_reservation_id;
 END;
@@ -164,7 +227,7 @@ DECLARE
   v_existing_updated_at timestamptz;
   v_existing_ses_message_id text;
   v_existing_send_started_at timestamptz;
-  v_lease_cutoff timestamptz := now() - interval '15 minutes';
+  v_claimed_at timestamptz;
   v_is_stale_processing boolean := false;
 BEGIN
   SELECT
@@ -195,11 +258,12 @@ BEGIN
     AND recipient_email = v_email
   FOR UPDATE;
 
+  v_claimed_at := clock_timestamp();
   v_is_stale_processing := (
     v_existing_status = 'processing'
     AND v_existing_ses_message_id IS NULL
     AND v_existing_send_started_at IS NULL
-    AND v_existing_updated_at < v_lease_cutoff
+    AND v_existing_updated_at < v_claimed_at - interval '15 minutes'
   );
 
   IF v_existing_id IS NOT NULL
@@ -211,7 +275,7 @@ BEGIN
   END IF;
 
   SELECT q.day_used, q.month_used INTO v_day_used, v_month_used
-  FROM public.email_campaign_quota_usage(p_merchant_id) q;
+  FROM public.email_campaign_quota_usage(p_merchant_id, v_claimed_at) q;
 
   IF v_day_used >= v_daily_limit OR v_month_used >= v_monthly_limit THEN
     RETURN QUERY SELECT 'quota_reached'::text, false;
@@ -223,7 +287,7 @@ BEGIN
     SET
       status = 'processing',
       recipient_name = COALESCE(p_recipient_name, recipient_name),
-      updated_at = now()
+      updated_at = v_claimed_at
     WHERE id = v_existing_id;
   ELSE
     INSERT INTO public.email_campaign_deliveries (
@@ -239,7 +303,7 @@ BEGIN
       v_email,
       p_recipient_name,
       'processing',
-      now()
+      v_claimed_at
     );
   END IF;
 

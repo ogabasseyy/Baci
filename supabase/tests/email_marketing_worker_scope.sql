@@ -283,4 +283,44 @@ BEGIN
 END;
 $$;
 
+RESET ROLE;
+-- Pin the worker clock in this rolled-back fixture to exercise an active
+-- claim across UTC midnight and month-end regardless of the test date.
+DO $$
+DECLARE
+  campaign uuid := '62a00000-0000-4000-8000-000000000022';
+  merchant uuid := '62a00000-0000-4000-8000-000000000002';
+  token uuid := '62a00000-0000-4000-8000-000000000033';
+  definition text;
+  limits record;
+  start_time timestamptz := '2034-02-01 00:03:00+00';
+  result timestamptz;
+BEGIN
+  SELECT pg_get_functiondef('public.email_worker_start_delivery(uuid,uuid,text,uuid)'::regprocedure)
+  INTO definition;
+  EXECUTE replace(definition, 'clock_timestamp()', format('%L::timestamptz', start_time));
+
+  INSERT INTO public.email_campaign_deliveries (campaign_id, merchant_id, recipient_email, status, updated_at, claim_token)
+  VALUES (campaign, merchant, 'rollover@example.com', 'processing', '2034-01-31 23:59:00+00', token);
+  INSERT INTO public.email_campaign_test_reservations (merchant_id, actor_user_id, recipient_email, reserved_at)
+  VALUES (merchant, '62a00000-0000-4000-8000-000000000032', 'other-send@example.com', '2034-02-01 00:02:00+00');
+
+  FOR limits IN SELECT * FROM (VALUES (1, 2, false), (2, 1, false), (2, 2, true))
+    AS scenarios(daily_limit, monthly_limit, can_start)
+  LOOP
+    PERFORM set_config('request.jwt.claim.role', 'service_role', true);
+    UPDATE public.email_tenants SET daily_warmup_limit = limits.daily_limit, monthly_send_limit = limits.monthly_limit
+    WHERE merchant_id = merchant;
+    PERFORM set_config('request.jwt.claim.role', '', true);
+    SET LOCAL ROLE email_marketing_worker;
+    result := public.email_worker_start_delivery(campaign, merchant, 'rollover@example.com', token);
+    RESET ROLE;
+    IF result IS DISTINCT FROM (CASE WHEN limits.can_start THEN start_time ELSE NULL END) THEN
+      RAISE EXCEPTION 'Rollover claim used the wrong quota for daily limit %, monthly limit %',
+        limits.daily_limit, limits.monthly_limit;
+    END IF;
+  END LOOP;
+END;
+$$;
+
 ROLLBACK;

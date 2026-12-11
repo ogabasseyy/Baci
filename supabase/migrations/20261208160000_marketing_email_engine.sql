@@ -299,6 +299,11 @@ CREATE POLICY "Merchants can delete own email campaigns"
   TO authenticated
   USING (
     status = 'draft'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.email_campaign_deliveries AS d
+      WHERE d.campaign_id = email_campaigns.id
+    )
     AND (
       merchant_id IN (
         SELECT id FROM public.merchants WHERE user_id = auth.uid()
@@ -354,6 +359,7 @@ BEGIN
       END IF;
     ELSIF TG_OP = 'UPDATE' THEN
       IF NEW.merchant_id IS DISTINCT FROM OLD.merchant_id
+        OR (OLD.status IN ('sending', 'sent', 'paused', 'failed') AND NEW.status = 'draft')
         OR (OLD.tenant_id IS NOT NULL AND NEW.tenant_id IS DISTINCT FROM OLD.tenant_id)
         OR (OLD.status IN ('sending', 'sent', 'paused', 'failed') AND NEW.tenant_id IS DISTINCT FROM OLD.tenant_id)
         OR NEW.sent_count IS DISTINCT FROM OLD.sent_count

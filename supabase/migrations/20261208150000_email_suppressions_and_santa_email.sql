@@ -32,6 +32,7 @@ SELECT
   'newsletter_backfill'
 FROM public.newsletter_subscribers AS ns
 WHERE ns.status = 'unsubscribed'
+  AND ns.merchant_id IS NOT NULL
   AND ns.email IS NOT NULL
   AND btrim(ns.email) <> ''
 ON CONFLICT (
@@ -205,31 +206,33 @@ BEGIN
 
   GET DIAGNOSTICS v_updated = ROW_COUNT;
 
-  INSERT INTO public.email_suppressions (
-    merchant_id,
-    email,
-    reason,
-    source
-  ) VALUES (
-    p_merchant_id,
-    v_email,
-    'unsubscribed',
-    'unsubscribe_rpc'
-  )
-  ON CONFLICT (
-    COALESCE(merchant_id, '00000000-0000-0000-0000-000000000000'::uuid),
-    lower(email)
-  )
-  DO UPDATE SET
-    reason = CASE
-      WHEN public.email_suppressions.reason = 'unsubscribed' THEN EXCLUDED.reason
-      ELSE public.email_suppressions.reason
-    END,
-    source = CASE
-      WHEN public.email_suppressions.reason = 'unsubscribed' THEN EXCLUDED.source
-      ELSE public.email_suppressions.source
-    END,
-    updated_at = now();
+  IF p_merchant_id IS NOT NULL THEN
+    INSERT INTO public.email_suppressions (
+      merchant_id,
+      email,
+      reason,
+      source
+    ) VALUES (
+      p_merchant_id,
+      v_email,
+      'unsubscribed',
+      'unsubscribe_rpc'
+    )
+    ON CONFLICT (
+      COALESCE(merchant_id, '00000000-0000-0000-0000-000000000000'::uuid),
+      lower(email)
+    )
+    DO UPDATE SET
+      reason = CASE
+        WHEN public.email_suppressions.reason = 'unsubscribed' THEN EXCLUDED.reason
+        ELSE public.email_suppressions.reason
+      END,
+      source = CASE
+        WHEN public.email_suppressions.reason = 'unsubscribed' THEN EXCLUDED.source
+        ELSE public.email_suppressions.source
+      END,
+      updated_at = now();
+  END IF;
 
   RETURN v_updated > 0;
 END;

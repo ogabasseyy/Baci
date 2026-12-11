@@ -52,12 +52,11 @@ export async function answerPhoneShopping(input: {
   if (intent.compareWithMissingReference || !intent.targets.length) {
     return {
       events: [],
-      text: 'Which phone do you mean? Send the model name, or say first or second if we just compared two.',
+      text: 'Which phone do you mean? Tell me which model, or say first or second if we just compared two.',
     };
   }
-  const budget = input.plannedIntent
-    ? undefined
-    : analyzeFastCatalogBudget(intent.latest, input.currency);
+  const parsedBudget = analyzeFastCatalogBudget(intent.latest, input.currency);
+  const budget = input.plannedIntent ? undefined : parsedBudget;
   if (
     budget?.invalid ||
     budget?.unsupportedCurrency ||
@@ -68,6 +67,15 @@ export async function answerPhoneShopping(input: {
     ? input.plannedIntent.budget
     : (budget?.price ??
       resolveConversationBudgetLimit(input.messages, input.currency, 'phone'));
+  if (
+    parsedBudget.referencesPriorBudget &&
+    !budgetLimit &&
+    !intent.targets.every(
+      (model, index) => input.plannedIntent?.selectionFor(model, index).budget
+    )
+  ) {
+    return { events: [], text: 'What is your maximum budget?' };
+  }
   const { topic } = intent;
   const qualitativeComparison =
     topic &&

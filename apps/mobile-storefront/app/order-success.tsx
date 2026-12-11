@@ -181,8 +181,6 @@ export default function OrderSuccessScreen() {
     receiptPreview.isLoading || receiptPreview.isOpen || !receiptDismissed;
   receiptPreviewActiveRef.current = isReceiptPreviewActive;
 
-  // Purchase-success side effects live in a dedicated hook so this screen
-  // stays under the 300-line limit; all wait for an authoritative status.
   const isPaymentConfirmed =
     paymentConfirmed === 'true' || isPaidOrder || bankOfferPaid;
   const {

@@ -27,7 +27,6 @@ function formatCountdown(seconds: number) {
 interface QuizResultsPanelProps {
   /** Ad shown under the standings while players wait for the quiz to end. */
   adSlot?: ReactNode;
-  currentPlayerDisplayName?: string | null;
   eventId?: string | null;
   eventEndsAt?: string | null;
   expectedUserId?: string | null;
@@ -36,6 +35,7 @@ interface QuizResultsPanelProps {
   lifecycle: QuizV2LifecycleStatus;
   allowPendingResultsExit?: boolean;
   onReturnToQuizList?: () => void;
+  prizeName?: string | null;
   serverNow?: string | null;
   sponsorName?: string | null;
   sponsorProductSlug?: string | null;
@@ -47,7 +47,6 @@ interface QuizResultsPanelProps {
 
 export function QuizResultsPanel({
   adSlot = null,
-  currentPlayerDisplayName = null,
   eventId = null,
   eventEndsAt = null,
   expectedUserId = null,
@@ -56,6 +55,7 @@ export function QuizResultsPanel({
   lifecycle,
   allowPendingResultsExit = false,
   onReturnToQuizList,
+  prizeName = null,
   serverNow = null,
   sponsorName = null,
   sponsorProductSlug = null,
@@ -159,8 +159,7 @@ export function QuizResultsPanel({
             {(lifecycle === 'final' || lifecycle === 'pending_results') &&
             shouldLoadLeaderboard ? (
               <QuizResultsStandings
-                awaitingSelfEntry={awaitingSelfEntry && !currentPlayer}
-                currentPlayerDisplayName={currentPlayerDisplayName}
+                awaitingSelfEntry={board.isSelfSyncing && !currentPlayer}
                 leaderboard={leaderboard}
                 leaderboardError={leaderboardError}
                 liveBoardHidden={liveBoardHidden}
@@ -189,8 +188,9 @@ export function QuizResultsPanel({
             ) : lifecycle === 'final' &&
               v2Result?.availability === 'final' &&
               !isWinner &&
-              sponsorProductSlug ? (
+              (sponsorProductSlug || sponsorName || prizeName) ? (
               <QuizSponsorShopCta
+                prizeName={prizeName}
                 sponsorName={sponsorName}
                 sponsorProductSlug={sponsorProductSlug}
                 styles={styles}

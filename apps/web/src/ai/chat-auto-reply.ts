@@ -87,7 +87,7 @@ export async function generateChatAutoReply(input: {
     // store (or none) the assistant has no catalog to ground on, and "no
     // matching products" would be a false claim: hand over instead.
     const tenant = await budget.lookup(resolveAgenticChatTenant());
-    if (tenant?.merchantId !== input.merchantId) {
+    if (!tenant?.merchantSlug || tenant.merchantId !== input.merchantId) {
       return { ok: false, reason: 'unavailable' };
     }
     const isStaging = isOxygenStorefrontStagingEnabled();
@@ -130,7 +130,11 @@ export async function generateChatAutoReply(input: {
         deadlineMs: budget.phoneDeadline,
         viewOnly: !shoppingEnabled,
       });
-      if (phone) return phone;
+      if (phone) {
+        return phone.ok && phone.cards?.length
+          ? { ...phone, storeSlug: tenant.merchantSlug }
+          : phone;
+      }
     }
     if (!openAIProvider) return { ok: false, reason: 'unavailable' };
     // A failed or stalled search throws: an outage must never reach the model
@@ -223,7 +227,7 @@ export async function generateChatAutoReply(input: {
         ...input,
         deadlineMs: budget.wishDeadline,
       });
-      if (wish) return santaWishOutcome(object, wish);
+      if (wish) return santaWishOutcome(object, wish, tenant.merchantSlug);
     }
     const researchTopic = object.researchTopic;
     if (
@@ -257,11 +261,11 @@ export async function generateChatAutoReply(input: {
         };
       }
     }
-    return await buildShoppingAutoReplyOutcome({
+    const outcome = await buildShoppingAutoReplyOutcome({
       object,
       search,
       namedProduct,
-      merchantSlug: tenant.merchantSlug ?? '',
+      merchantSlug: tenant.merchantSlug,
       currency: currency?.currency,
       history: input.history,
       shoppingEnabled,
@@ -273,6 +277,9 @@ export async function generateChatAutoReply(input: {
           handleSearchProducts(params, tenant, signal)
         ),
     });
+    return outcome.cards?.length
+      ? { ...outcome, storeSlug: tenant.merchantSlug }
+      : outcome;
   } catch {
     console.error('[chat-auto-reply] model failed', {
       merchantId: input.merchantId,

@@ -70,7 +70,7 @@ it('answers phone price and stock with checkout disabled and OpenAI unavailable'
       question,
       history: [],
     })
-  ).resolves.toEqual(checked);
+  ).resolves.toEqual({ ...checked, storeSlug: 'ogabassey' });
   expect(mock.phone).toHaveBeenCalledWith(
     expect.objectContaining({ question, viewOnly: true })
   );
@@ -279,6 +279,7 @@ it('only cards the catalog products selected in a multi-product recommendation',
     })
   ).resolves.toMatchObject({
     ok: true,
+    storeSlug: 'ogabassey',
     cards: [
       {
         slug: 'iphone-13',

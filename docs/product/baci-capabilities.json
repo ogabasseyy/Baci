@@ -2,9 +2,9 @@
   "schema_version": 1,
   "reviewed_at": "2026-12-11T23:12:26+00:00",
   "source_revision": "ee0069c1f3403899cbd4ff1c2bd88129876d5185",
-  "evidence_digest": "2dd91d8fed715653dc929997ff4b215b4ecf4ca44562feb35a167db2b8ae20d7",
-  "claims_digest": "1f1ca9b0fe00f7c010e76631039c90cd18cb047b6682157e61146e0ef0e74ed1",
-  "review_scope": "Source evidence only. Re-reviewed storefront ACP/UCP discovery routes and /api/agentic/* handlers after adding IETF RateLimit-* and Api-Version response headers alongside the public read-only Streamable HTTP MCP endpoint (/api/mcp, /.well-known/mcp.json) and platform /developers documentation. Existing allow_agent_discovery opt-out, shipping, paid-order, invoice, receipt, and Pay on Delivery evidence preserved. No production capability promotion. Source evidence only. Re-reviewed the Builder pilot private runtime factory, focused onboarding modules, linked-user credential renewal through independent qualification, renewed capture owner checks, enrolled-owner reconnect with authenticated apex enrollment lookup, cancellation state protection, focused proof/consent/runtime modules, guarded rootless rehearsal, private worker startup readiness, focused pilot tool registries, append-only connection-lifetime claim guard, and exact-attempt retryable runner-busy yield. Retains bounded leases, child sandbox limits, private preview browser-context checks, current-main Pay on Delivery review, and shared invoice and receipt layout evidence. Hosted Auth token lifetime and deployed ChatGPT access require separate verification. No production capability promotion.",
+  "evidence_digest": "dc51c3ddc4378c89c9a4e09f118f10ede6352c663d6439fb0378ee57887e2c9f",
+  "claims_digest": "10c3cd901a864ab46d7cc47736e458c1d737a3f8762b022e7862b0318a9be525",
+  "review_scope": "Source evidence only. Reviewed ACP/UCP discovery, rate-limit and version headers, deprecation metadata, and the private storefront pilot on current main. Verified separate enrollment, verifier and runner schemas, linked owner checks, consent, build leases, retryable runner contention and private preview boundaries. Earlier Pay on Delivery, receipt and invoice evidence retained. Hosted activation and ChatGPT access require separate verification.",
   "capabilities": [
     {
       "id": "payments",

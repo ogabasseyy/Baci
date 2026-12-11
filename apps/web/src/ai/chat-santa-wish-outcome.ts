@@ -58,7 +58,8 @@ function onePerProduct(offers: readonly ChatSantaOffer[]): ChatSantaOffer[] {
  */
 export function santaWishOutcome(
   object: ChatAutoReply,
-  wish: { reply: string; offers: ChatSantaOffer[] }
+  wish: { reply: string; offers: ChatSantaOffer[] },
+  storeSlug: string
 ) {
   const shown = onePerProduct(wish.offers);
   const priced = shown.filter(
@@ -80,11 +81,12 @@ export function santaWishOutcome(
     name: offer.name,
     slug: offer.slug,
     currency: offer.currency,
+    storeSlug,
   }));
   return {
     ok: true as const,
     reply: { ...object, reply: reply.slice(0, CHAT_AUTO_REPLY_MAX_LENGTH) },
     santaOffers: wish.offers,
-    ...(cards.length ? { cards } : {}),
+    ...(cards.length ? { cards, storeSlug } : {}),
   };
 }

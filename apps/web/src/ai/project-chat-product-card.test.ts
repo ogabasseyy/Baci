@@ -2,12 +2,17 @@ import { describe, expect, it } from 'vitest';
 import { projectChatProductCard } from './project-chat-product-card';
 
 describe('projectChatProductCard', () => {
-  it('formats a configurable product with a From price label and storefront path', () => {
+  it.each([
+    ['ogabassey', 'iphone-11', false],
+    ['demo--store', 'iphone-11', false],
+    ['ogabassey', 'iphone-11-r1.1', false],
+    ['ogabassey', 'café-phone', true],
+  ] as const)('formats a product card for %s with slug %s', (storeSlug, slug, storefrontOnly) => {
     const card = projectChatProductCard(
       {
         id: 'p1',
         name: 'iPhone 11',
-        slug: 'iphone-11',
+        slug,
         brand: 'Apple',
         category: 'Smartphones',
         description: 'Apple iPhone 11',
@@ -17,18 +22,21 @@ describe('projectChatProductCard', () => {
         has_variants: true,
         image_url: 'https://cdn.example.com/iphone-11.png',
       },
-      'ogabassey',
+      storeSlug,
       'NGN'
     );
 
     expect(card).toMatchObject({
       name: 'iPhone 11',
-      slug: 'iphone-11',
+      slug,
+      storeSlug,
+      productPath: `/${storeSlug}/smartphones/${encodeURIComponent(slug)}`,
       brand: 'Apple',
       currency: 'NGN',
       imageUrl: 'https://cdn.example.com/iphone-11.png',
       priceLabel: expect.stringContaining('From'),
     });
+    expect(Boolean(card?.storefrontOnly)).toBe(storefrontOnly);
   });
 
   it('returns null when slug is invalid', () => {

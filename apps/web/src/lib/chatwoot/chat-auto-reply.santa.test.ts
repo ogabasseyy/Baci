@@ -3,6 +3,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   generate: vi.fn(),
   post: vi.fn(),
+  readSnapshot: vi.fn(),
+}));
+vi.mock('@/lib/supabase/public', () => ({ createPublicClient: vi.fn() }));
+vi.mock('@/lib/storefront-pdp-core-snapshot', () => ({
+  readStorefrontPdpCoreSnapshot: mocks.readSnapshot,
+}));
+vi.mock('./chat-handover-alert', () => ({
+  alertMerchantOfHandover: vi.fn().mockResolvedValue('notified'),
 }));
 vi.mock('@/ai/chat-auto-reply', () => ({
   generateChatAutoReply: mocks.generate,
@@ -65,6 +73,51 @@ describe('runChatAutoReply with Santa offers', () => {
       content: 'Deal!',
       contentAttributes: { baci_santa_offers: [offer] },
     });
+  });
+
+  it('hands over before promising a price when a granted product now requires storefront options', async () => {
+    const changedOffer = {
+      ...offer,
+      slug: 'reconfigured-phone',
+      productId: 'p-2',
+    };
+    mocks.generate.mockResolvedValue({
+      ok: true,
+      reply,
+      storeSlug: 'ogabassey',
+      santaOffers: [offer, changedOffer],
+      cards: [offer, changedOffer].map(({ name, slug, currency }) => ({
+        name,
+        slug,
+        currency,
+        storeSlug: 'ogabassey',
+      })),
+    });
+    mocks.readSnapshot
+      .mockResolvedValueOnce({ status: 'not_found' })
+      .mockResolvedValueOnce({
+        status: 'found',
+        value: {
+          kind: 'product',
+          product: {
+            merchant_id: binding.merchantId,
+            slug: changedOffer.slug,
+            has_condition_offers: true,
+          },
+        },
+      });
+
+    expect(await runChatAutoReply(binding, event)).toBe('handed_over');
+    expect(mocks.post).not.toHaveBeenCalledWith(
+      binding,
+      expect.objectContaining({ content: expect.stringContaining('Deal!') })
+    );
+    expect(mocks.post).not.toHaveBeenCalledWith(
+      binding,
+      expect.objectContaining({
+        contentAttributes: { baci_santa_offers: expect.anything() },
+      })
+    );
   });
 
   it('sends a plain message when there are no offers', async () => {

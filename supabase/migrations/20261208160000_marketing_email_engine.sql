@@ -321,6 +321,48 @@ CREATE POLICY "Service role full access to email campaigns"
   USING (true)
   WITH CHECK (true);
 
+CREATE OR REPLACE FUNCTION public.enforce_email_campaigns_protected_columns()
+RETURNS trigger
+LANGUAGE plpgsql
+SET search_path = public, pg_temp
+AS $$
+BEGIN
+  IF (SELECT auth.role()) IS DISTINCT FROM 'service_role' THEN
+    IF TG_OP = 'INSERT' THEN
+      IF NEW.sent_count IS DISTINCT FROM 0
+        OR NEW.delivered_count IS DISTINCT FROM 0
+        OR NEW.bounce_count IS DISTINCT FROM 0
+        OR NEW.permanent_bounce_count IS DISTINCT FROM 0
+        OR NEW.complaint_count IS DISTINCT FROM 0
+        OR NEW.unsubscribe_count IS DISTINCT FROM 0
+        OR NEW.completed_at IS NOT NULL
+      THEN
+        RAISE EXCEPTION 'Protected email campaign counter columns can only be set by service_role';
+      END IF;
+    ELSIF TG_OP = 'UPDATE' THEN
+      IF NEW.sent_count IS DISTINCT FROM OLD.sent_count
+        OR NEW.delivered_count IS DISTINCT FROM OLD.delivered_count
+        OR NEW.bounce_count IS DISTINCT FROM OLD.bounce_count
+        OR NEW.permanent_bounce_count IS DISTINCT FROM OLD.permanent_bounce_count
+        OR NEW.complaint_count IS DISTINCT FROM OLD.complaint_count
+        OR NEW.unsubscribe_count IS DISTINCT FROM OLD.unsubscribe_count
+        OR NEW.completed_at IS DISTINCT FROM OLD.completed_at
+      THEN
+        RAISE EXCEPTION 'Protected email campaign counter columns can only be modified by service_role';
+      END IF;
+    END IF;
+  END IF;
+  RETURN NEW;
+END;
+$$;
+
+DROP TRIGGER IF EXISTS trg_email_campaigns_protected_columns
+  ON public.email_campaigns;
+CREATE TRIGGER trg_email_campaigns_protected_columns
+  BEFORE INSERT OR UPDATE ON public.email_campaigns
+  FOR EACH ROW
+  EXECUTE FUNCTION public.enforce_email_campaigns_protected_columns();
+
 CREATE TABLE IF NOT EXISTS public.email_campaign_deliveries (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   campaign_id uuid NOT NULL REFERENCES public.email_campaigns(id) ON DELETE CASCADE,

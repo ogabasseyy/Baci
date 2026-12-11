@@ -127,6 +127,7 @@ export function QuizScreen({
   };
   useQuizResultPolling({
     ...resultReadContext,
+    eventEndsAt: terminalContext?.eventEndsAt ?? v2Attempt?.eventEndsAt,
     backendMode:
       events.find((e) => e.id === resultReadContext.eventId)?.backendMode ??
       v2Attempt?.backendMode ??

@@ -12,6 +12,7 @@ import {
   formatRemainingTime,
   getEventStartButtonText,
   getPrizeMomentLabel,
+  quizLastEntryMs,
 } from './QuizScreen.utils';
 import { QuizSponsorBadge } from './QuizSponsorBadge';
 import { QuizTicketBackdrop } from './QuizTicketBackdrop';
@@ -58,13 +59,14 @@ export function QuizLobbyEventCard({
       ? event.serverNowReceivedAtMs
       : undefined
   );
+  const live = event.status === 'active' || event.status === 'open';
   const { hasEnded, remainingSeconds } = useQuizEventTimer({
     eventEndsAt: event.endsAt,
-    isActive: event.status === 'active',
+    isActive: live,
     onExpire: () => {
       void onExpire?.();
     },
-    shouldTick: event.status === 'active',
+    shouldTick: live,
     serverClockOffsetMs: serverClock.offsetMs,
   });
   const deadlineHasEnded = Boolean(event.endsAt) && hasEnded;
@@ -74,15 +76,20 @@ export function QuizLobbyEventCard({
   const isClosed = ['closed', 'completed', 'cancelled', 'finalizing'].includes(
     effectiveStatus
   );
-  const canAct = isPlayable || isScheduled || isResume;
+  const entryMs = quizLastEntryMs(event) - serverClock.serverNowMs;
+  const entriesClosed = isPlayable && !isResume && entryMs < 0;
+  const showEntryTimer = !isResume && !entriesClosed;
+  const canAct = (isPlayable && !entriesClosed) || isScheduled || isResume;
   const requiresSignIn = !isSignedIn && canAct;
-  const buttonText = requiresSignIn
-    ? 'Sign in to play'
-    : isResume
-      ? getEventStartButtonText('active', isStarting, true)
-      : isScheduled
-        ? 'Enter waiting room'
-        : getEventStartButtonText(effectiveStatus, isStarting);
+  const buttonText = entriesClosed
+    ? 'Entries closed'
+    : requiresSignIn
+      ? 'Sign in to play'
+      : isResume
+        ? getEventStartButtonText('active', isStarting, true)
+        : isScheduled
+          ? 'Enter waiting room'
+          : getEventStartButtonText(effectiveStatus, isStarting);
   const condition = event.prizeProduct?.condition?.replace('_', ' ');
 
   return (
@@ -161,13 +168,17 @@ export function QuizLobbyEventCard({
         </View>
       </View>
 
-      {event.status === 'active' && event.endsAt && !deadlineHasEnded ? (
+      {live && event.endsAt && !deadlineHasEnded ? (
         <View style={styles.countdownRow}>
           <View style={styles.livePulse} />
           <Text accessibilityRole="timer" style={styles.countdownValue}>
-            {formatRemainingTime(remainingSeconds)}
+            {formatRemainingTime(
+              showEntryTimer ? Math.ceil(entryMs / 1000) : remainingSeconds
+            )}
           </Text>
-          <Text style={styles.countdownLabel}>until quiz ends</Text>
+          <Text style={styles.countdownLabel}>
+            {showEntryTimer ? 'until entries close' : 'until quiz ends'}
+          </Text>
         </View>
       ) : null}
 
@@ -233,7 +244,11 @@ export function QuizLobbyEventCard({
         </Pressable>
       </View>
       {isPlayable ? (
-        <Text style={styles.everySecond}>Every second counts.</Text>
+        <Text style={styles.everySecond}>
+          {entriesClosed
+            ? 'There’s no longer time for a full question.'
+            : 'Every second counts.'}
+        </Text>
       ) : null}
       <Pressable
         accessibilityLabel={`View rules for ${event.title}`}

@@ -107,15 +107,25 @@ export function classifyZohoStatus(
   rawStatus: string,
   rawBounceType = ''
 ): EmailSuppressionReason | 'active' {
-  const combined = `${rawStatus} ${rawBounceType}`.trim().toLowerCase();
+  const status = rawStatus.trim().toLowerCase();
+  const bounce = rawBounceType.trim().toLowerCase();
+  const combined = `${status} ${bounce}`.trim();
   if (!combined) return 'active';
 
+  const isSoftBounce =
+    bounce.includes('soft') ||
+    bounce.includes('transient') ||
+    status.includes('soft bounce') ||
+    status.includes('soft_bounce');
+
   if (
-    combined.includes('hard bounce') ||
-    combined.includes('hard_bounce') ||
-    combined.includes('bounced') ||
-    combined.includes('bounce') ||
-    combined.includes('invalid')
+    !isSoftBounce &&
+    (combined.includes('hard bounce') ||
+      combined.includes('hard_bounce') ||
+      combined.includes('permanent') ||
+      status.includes('bounced') ||
+      status.includes('bounce') ||
+      combined.includes('invalid'))
   ) {
     return 'hard_bounce';
   }
@@ -146,7 +156,9 @@ export function classifyZohoStatus(
     return 'unsubscribed';
   }
 
-  return EXPLICIT_ACTIVE_STATUSES.has(combined) ? 'active' : 'unsubscribed';
+  return EXPLICIT_ACTIVE_STATUSES.has(status || combined)
+    ? 'active'
+    : 'unsubscribed';
 }
 
 export function cleanZohoContactCsvs(

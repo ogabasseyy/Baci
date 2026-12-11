@@ -47,9 +47,11 @@ CREATE POLICY "Merchants can view own email tenant"
         AND sm.user_id = auth.uid()
         AND sm.status = 'active'
         AND (
-          sm.role::text IN ('admin', 'manager', 'marketing')
-          OR COALESCE((sm.permissions->'marketing'->>'view')::boolean, false)
-          OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
+          COALESCE(
+            (sm.permissions->'marketing'->>'view')::boolean,
+            (sm.permissions->'marketing'->>'edit')::boolean,
+            sm.role::text IN ('admin', 'manager', 'marketing')
+          )
         )
     )
   );
@@ -69,9 +71,9 @@ CREATE POLICY "Merchants can insert own email tenant"
       WHERE sm.merchant_id = email_tenants.merchant_id
         AND sm.user_id = auth.uid()
         AND sm.status = 'active'
-        AND (
+        AND COALESCE(
+          (sm.permissions->'marketing'->>'edit')::boolean,
           sm.role::text IN ('admin', 'manager', 'marketing')
-          OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
         )
     )
   );
@@ -91,9 +93,9 @@ CREATE POLICY "Merchants can update own email tenant"
       WHERE sm.merchant_id = email_tenants.merchant_id
         AND sm.user_id = auth.uid()
         AND sm.status = 'active'
-        AND (
+        AND COALESCE(
+          (sm.permissions->'marketing'->>'edit')::boolean,
           sm.role::text IN ('admin', 'manager', 'marketing')
-          OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
         )
     )
   )
@@ -106,9 +108,9 @@ CREATE POLICY "Merchants can update own email tenant"
       WHERE sm.merchant_id = email_tenants.merchant_id
         AND sm.user_id = auth.uid()
         AND sm.status = 'active'
-        AND (
+        AND COALESCE(
+          (sm.permissions->'marketing'->>'edit')::boolean,
           sm.role::text IN ('admin', 'manager', 'marketing')
-          OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
         )
     )
   );
@@ -221,9 +223,11 @@ CREATE POLICY "Merchants can view own email campaigns"
         AND sm.user_id = auth.uid()
         AND sm.status = 'active'
         AND (
-          sm.role::text IN ('admin', 'manager', 'marketing')
-          OR COALESCE((sm.permissions->'marketing'->>'view')::boolean, false)
-          OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
+          COALESCE(
+            (sm.permissions->'marketing'->>'view')::boolean,
+            (sm.permissions->'marketing'->>'edit')::boolean,
+            sm.role::text IN ('admin', 'manager', 'marketing')
+          )
         )
     )
   );
@@ -243,9 +247,9 @@ CREATE POLICY "Merchants can insert own email campaigns"
       WHERE sm.merchant_id = email_campaigns.merchant_id
         AND sm.user_id = auth.uid()
         AND sm.status = 'active'
-        AND (
+        AND COALESCE(
+          (sm.permissions->'marketing'->>'edit')::boolean,
           sm.role::text IN ('admin', 'manager', 'marketing')
-          OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
         )
     )
   );
@@ -265,9 +269,9 @@ CREATE POLICY "Merchants can update own email campaigns"
       WHERE sm.merchant_id = email_campaigns.merchant_id
         AND sm.user_id = auth.uid()
         AND sm.status = 'active'
-        AND (
+        AND COALESCE(
+          (sm.permissions->'marketing'->>'edit')::boolean,
           sm.role::text IN ('admin', 'manager', 'marketing')
-          OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
         )
     )
   )
@@ -280,9 +284,9 @@ CREATE POLICY "Merchants can update own email campaigns"
       WHERE sm.merchant_id = email_campaigns.merchant_id
         AND sm.user_id = auth.uid()
         AND sm.status = 'active'
-        AND (
+        AND COALESCE(
+          (sm.permissions->'marketing'->>'edit')::boolean,
           sm.role::text IN ('admin', 'manager', 'marketing')
-          OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
         )
     )
   );
@@ -435,9 +439,11 @@ CREATE POLICY "Merchants can view own campaign deliveries"
         AND sm.user_id = auth.uid()
         AND sm.status = 'active'
         AND (
-          sm.role::text IN ('admin', 'manager', 'marketing')
-          OR COALESCE((sm.permissions->'marketing'->>'view')::boolean, false)
-          OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
+          COALESCE(
+            (sm.permissions->'marketing'->>'view')::boolean,
+            (sm.permissions->'marketing'->>'edit')::boolean,
+            sm.role::text IN ('admin', 'manager', 'marketing')
+          )
         )
     )
   );

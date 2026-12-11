@@ -12,12 +12,14 @@ import {
   OxygenBudgetTimeoutError,
 } from './call-budget';
 import type { oxygenExistingBvnCode } from './existing-bvn';
-import type { oxygenInvalidOtpCode } from './otp-rejection';
+import { oxygenInvalidOtpCode } from './otp-rejection';
 import {
+  oxygenApprovalRejectionDiagnostic,
   oxygenDiagnostic,
   readOxygenFailureDiagnostic,
 } from './provider-diagnostic';
 import {
+  readApprovalOtpRejection,
   readBoundedOxygenJsonBody,
   recognizeOxygenHttpRejectionCode,
 } from './provider-response';
@@ -244,7 +246,32 @@ export function createOxygenProvider(deps: {
             diagnostic
           );
         }
-        return await readBoundedOxygenJsonBody(response, observe);
+        if (operation !== 'approve' || response.status !== 200)
+          return await readBoundedOxygenJsonBody(response, observe);
+        return await readBoundedOxygenJsonBody(
+          response,
+          async (capture, body) => {
+            const rejection = readApprovalOtpRejection(body);
+            if (!rejection) return observe(capture, body);
+            const diagnostic = oxygenApprovalRejectionDiagnostic(
+              response,
+              rejection,
+              input,
+              [token, ...(deps.redactionSecrets ?? [])],
+              startedAt
+            );
+            await observe(capture, undefined, {
+              providerMessage: diagnostic.providerMessage,
+              providerCode: diagnostic.providerCode,
+              details: [],
+            });
+            throw new OxygenProviderFailure(
+              'rejected',
+              oxygenInvalidOtpCode,
+              diagnostic
+            );
+          }
+        );
       } catch (error) {
         if (error instanceof OxygenProviderFailure) throw error;
         throw new OxygenProviderFailure(

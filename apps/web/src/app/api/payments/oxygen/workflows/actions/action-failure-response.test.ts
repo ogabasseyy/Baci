@@ -18,7 +18,12 @@ import {
   oxygenExistingBvnCode,
   oxygenExistingBvnMessage,
 } from '@/lib/payments/oxygen/existing-bvn';
+import {
+  oxygenInvalidOtpCode,
+  oxygenInvalidOtpMessage,
+} from '@/lib/payments/oxygen/otp-rejection';
 import { OxygenProviderFailure } from '@/lib/payments/oxygen/provider';
+import { oxygenDiagnostic } from '@/lib/payments/oxygen/provider-diagnostic';
 import {
   oxygenStatementLinkSentCode,
   oxygenStatementLinkSentMessage,
@@ -28,6 +33,25 @@ import { mapOxygenActionFailureResponse } from './action-failure-response';
 const headers = { 'Cache-Control': 'no-store' };
 
 describe('mapOxygenActionFailureResponse', () => {
+  it('returns the safe invalid-code response even when Oxygen used HTTP 200 for an approval rejection', async () => {
+    const response = mapOxygenActionFailureResponse({
+      action: 'approve_booking',
+      workflowId: 'wf-1',
+      failure: new OxygenProviderFailure('rejected', oxygenInvalidOtpCode, {
+        ...oxygenDiagnostic('approve', 'http', 'rejected', Date.now()),
+        httpStatus: 200,
+        capture: 'parsed',
+        providerMessage: 'Invalid OTP',
+      }),
+      headers,
+    });
+    expect(response.status).toBe(409);
+    expect(await response.json()).toEqual({
+      code: oxygenInvalidOtpCode,
+      error: oxygenInvalidOtpMessage,
+    });
+  });
+
   it('maps existing BVN provider failures on selfie_link to 409 OXYGEN_EXISTING_BVN', async () => {
     const response = mapOxygenActionFailureResponse({
       action: 'selfie_link',

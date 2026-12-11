@@ -71,6 +71,15 @@ it.each([
   });
 });
 
+it('does not carry the active phone into a different product lookup with an unrestricted condition', () => {
+  expect(
+    resolvePhoneIntent([
+      user('How much is an iPhone 11 in blue with 64GB?'),
+      user('Do you have a PS5 in any condition?'),
+    ])
+  ).toBeNull();
+});
+
 it.each([
   'Is the iPhone 15 available for Black Friday?',
   'The sky is blue. Is the iPhone 15 in stock?',

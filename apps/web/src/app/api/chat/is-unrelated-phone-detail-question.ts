@@ -19,12 +19,18 @@ export function isUnrelatedPhoneDetailQuestion(text: string) {
   const qualifiedReference = subject
     ? parseRequestedPhoneOptions(text)
     : undefined;
+  // Relaxing an option does not itself identify a phone. Keep the explicit
+  // reference required for clear-only lookup subjects.
+  const clearsReferencedOption =
+    subject &&
+    /^(?:this|that)\s+(?:in|with)\b/i.test(subject) &&
+    parseRequestedPhoneOptions(subject).cleared?.length;
   return Boolean(
     subject &&
       !qualifiedReference?.storage.length &&
       !qualifiedReference?.colors.length &&
       !qualifiedReference?.conditions.length &&
-      !qualifiedReference?.cleared?.length &&
+      !clearsReferencedOption &&
       !PHONE_REFERENT.test(subject) &&
       !BARE_CONFIGURATION.test(subject) &&
       !(lookup?.kind === 'postfix' && PRICE_REFINEMENT.test(subject)) &&

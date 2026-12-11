@@ -291,36 +291,6 @@ CREATE POLICY "Merchants can update own email campaigns"
     )
   );
 
-DROP POLICY IF EXISTS "Merchants can delete own email campaigns"
-  ON public.email_campaigns;
-CREATE POLICY "Merchants can delete own email campaigns"
-  ON public.email_campaigns
-  FOR DELETE
-  TO authenticated
-  USING (
-    status = 'draft'
-    AND NOT EXISTS (
-      SELECT 1
-      FROM public.email_campaign_deliveries AS d
-      WHERE d.campaign_id = email_campaigns.id
-    )
-    AND (
-      merchant_id IN (
-        SELECT id FROM public.merchants WHERE user_id = auth.uid()
-      )
-      OR EXISTS (
-        SELECT 1 FROM public.staff_members sm
-        WHERE sm.merchant_id = email_campaigns.merchant_id
-          AND sm.user_id = auth.uid()
-          AND sm.status = 'active'
-          AND (
-            sm.role::text IN ('admin', 'manager', 'marketing')
-            OR COALESCE((sm.permissions->'marketing'->>'edit')::boolean, false)
-          )
-      )
-    )
-  );
-
 DROP POLICY IF EXISTS "Service role full access to email campaigns"
   ON public.email_campaigns;
 CREATE POLICY "Service role full access to email campaigns"
@@ -467,3 +437,34 @@ CREATE POLICY "Service role full access to campaign deliveries"
   TO service_role
   USING (true)
   WITH CHECK (true);
+
+-- Created after email_campaign_deliveries exists so the subquery resolves on fresh replay.
+DROP POLICY IF EXISTS "Merchants can delete own email campaigns"
+  ON public.email_campaigns;
+CREATE POLICY "Merchants can delete own email campaigns"
+  ON public.email_campaigns
+  FOR DELETE
+  TO authenticated
+  USING (
+    status = 'draft'
+    AND NOT EXISTS (
+      SELECT 1
+      FROM public.email_campaign_deliveries AS d
+      WHERE d.campaign_id = email_campaigns.id
+    )
+    AND (
+      merchant_id IN (
+        SELECT id FROM public.merchants WHERE user_id = auth.uid()
+      )
+      OR EXISTS (
+        SELECT 1 FROM public.staff_members sm
+        WHERE sm.merchant_id = email_campaigns.merchant_id
+          AND sm.user_id = auth.uid()
+          AND sm.status = 'active'
+          AND COALESCE(
+            (sm.permissions->'marketing'->>'edit')::boolean,
+            sm.role::text IN ('admin', 'manager', 'marketing')
+          )
+      )
+    )
+  );

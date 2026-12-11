@@ -80,7 +80,7 @@ function getQuizEventsPath(
 }
 
 export async function fetchQuizEvents(
-  options: QuizServiceOptions = {}
+  options: QuizServiceOptions & { focusedEventId?: string } = {}
 ): Promise<QuizEvent[]> {
   if (!options.baseUrl) {
     const extra = getExpoExtraConfig(Constants.expoConfig?.extra);
@@ -99,7 +99,19 @@ export async function fetchQuizEvents(
         (pagination) => getQuizEventsPath(pagination),
         { admissionTicket }
       );
-      if (edgeEvents) return edgeEvents;
+      // A push can reach the device before Edge publishes the active event.
+      const { focusedEventId } = options;
+      if (
+        edgeEvents &&
+        (!focusedEventId ||
+          edgeEvents.some(
+            (event) =>
+              event.id === focusedEventId &&
+              (event.status === 'active' || event.status === 'open')
+          ))
+      ) {
+        return edgeEvents;
+      }
     }
   }
 

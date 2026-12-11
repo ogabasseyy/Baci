@@ -64,6 +64,7 @@ import {
 import { sanitizeForLog } from '@/lib/sanitize-core';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient as createServerSupabaseClient } from '@/lib/supabase/server';
+import { buildCheckoutSuccessRedirectUrl } from './build-checkout-success-redirect-url';
 import { initializeBankCardOfferRequest } from './initialize-bank-card-offer-request';
 import {
   getPaystackChannelsForCustomer,
@@ -1568,7 +1569,13 @@ export async function POST(request: NextRequest) {
       gateway === 'juicyway'
         ? generateJuicywayReference('baci')
         : `BAC-${nanoidUppercase()}`;
-    const redirectUrl = `${protocol}://${merchant.slug}.${rootDomain}/checkout/success?reference=${reference}`;
+    const redirectUrl = buildCheckoutSuccessRedirectUrl({
+      merchantSlug: merchant.slug,
+      protocol,
+      reference,
+      request,
+      rootDomain,
+    });
 
     // BNPL launcher URLs carry the order tracking token for post-payment
     // tracking. The payment snapshot no longer returns it (an

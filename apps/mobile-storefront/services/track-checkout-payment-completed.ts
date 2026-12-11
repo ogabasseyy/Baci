@@ -8,10 +8,11 @@ export function trackCheckoutPaymentCompleted(input: {
   reference?: string;
   value?: number;
   currency?: string;
-}): void {
-  trackCheckoutPaymentEvent(
+}): boolean {
+  return trackCheckoutPaymentEvent(
     CHECKOUT_FUNNEL_EVENTS.paymentCompleted,
     input,
-    'paid'
+    'paid',
+    { flush: true }
   );
 }

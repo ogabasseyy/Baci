@@ -1,3 +1,4 @@
+import { hasBankCardOfferReferencePrefix } from '@baci/shared/constants';
 import { useEffect } from 'react';
 import { checkReferenceSettled } from '@/components/payment-gateway/verify-order-payment-reference-settlement';
 import type { TrackOrderData } from '@/components/track-order/TrackOrderScreen.types';
@@ -25,6 +26,11 @@ const SETTLEMENT_POLL_METHODS = new Set([
   // Klump returns carry no settlement proof, so every Klump checkout
   // defers completion to the tracked order.
   'klump',
+  // Credit Direct, Oxygen, and reopened REDVAULT orders can confirm
+  // asynchronously via webhook after checkout navigation.
+  'credit_direct',
+  'oxygen',
+  'uba_redvault',
 ]);
 
 const SETTLEMENT_LOOKUP_TIMEOUT_MS = 15_000;
@@ -175,7 +181,10 @@ export function useSettlementCompletion({
           // there is nothing proof-bound to check, so keep polling.
           // A nonterminal verification is not a negative — the webhook or
           // finalizer may simply not have converged yet.
-          const verifiedPaid = reference
+          const isBankOfferReference = Boolean(
+            reference && hasBankCardOfferReferencePrefix(reference)
+          );
+          const referenceVerifiedPaid = reference
             ? (
                 await checkReferenceSettled(
                   orderId,
@@ -184,6 +193,23 @@ export function useSettlementCompletion({
                 ).catch(() => null)
               )?.paid === true
             : false;
+          // Legacy DVA bank transfers settle under Paystack's dedicated_nuban
+          // reference while the initialized BAC-... placeholder stays pending,
+          // and delayed BNPL/reopened checkouts may carry no gateway reference.
+          // Accept the token-scoped tracked order's own server-computed
+          // inventory_confirmed proof when the order is paid and not cancelled
+          // (bank card offers always require issuer-verified reference proof).
+          const shippingStatus = order.shipping_status?.trim().toLowerCase();
+          const isOrderCancelled =
+            shippingStatus === 'cancelled' ||
+            shippingStatus === 'canceled' ||
+            shippingStatus === 'refunded';
+          const trackedOrderVerifiedPaid =
+            !isBankOfferReference &&
+            !isOrderCancelled &&
+            order.inventory_confirmed === true;
+          const verifiedPaid =
+            referenceVerifiedPaid || trackedOrderVerifiedPaid;
           if (verifiedPaid) {
             const { total: verifiedTotal, ...attribution } =
               toTrackedCompletionAttribution(

@@ -5,6 +5,7 @@ import {
 } from '@/lib/chunk-load-recovery/chunk-failure-detection';
 import { getPageDeploymentId } from '@/lib/chunk-load-recovery/page-deployment-id';
 import {
+  claimDeclinedTelemetryInSession,
   evaluateRecoveryGuard,
   type RecoveryGuardDecision,
   type RecoveryGuardStorage,
@@ -19,6 +20,8 @@ import {
 // that never lands can never silently swallow failures (the reason the
 // original unconditional suppression was removed in PR #2857).
 const RELOAD_SUPPRESSION_WINDOW_MS = 10_000;
+// Defer resource errors so navigation can cancel aborted asset fetches.
+const RESOURCE_ERROR_DEFER_MS = 150;
 
 let chunkLoadRecoveryInitialized = false;
 let browserRuntime: ChunkLoadRecoveryRuntime | undefined;
@@ -35,6 +38,7 @@ export interface ChunkLoadRecoveryRuntime {
   getWindowName?: () => string;
   setWindowName?: (value: string) => void;
   isOffline?: () => boolean;
+  resourceErrorDeferMs?: number;
   sendTelemetry?: typeof sendChunkRecoveryTelemetry;
 }
 
@@ -85,12 +89,29 @@ function runRecovery(
   details: ChunkFailureDetails,
   triggerSource: ChunkRecoveryTriggerSource
 ): boolean {
-  const decision = resolveGuardDecision(runtime, true);
-  const shouldSendTelemetry =
-    decision === 'reload' || !declinedTelemetryRuntimes.has(runtime);
+  const nowMs = getRuntimeNow(runtime);
+  if (isChunkRecoveryReloadPending(nowMs)) {
+    return false;
+  }
 
+  const deploymentId = runtime.getDeploymentId();
+  const pathname = runtime.getPathname();
+  const decision = resolveGuardDecision(runtime, true);
+
+  let shouldSendTelemetry = decision === 'reload';
   if (decision !== 'reload') {
-    declinedTelemetryRuntimes.add(runtime);
+    const claimedInSession = claimDeclinedTelemetryInSession(
+      runtime,
+      deploymentId,
+      pathname,
+      decision
+    );
+    if (claimedInSession !== null) {
+      shouldSendTelemetry = claimedInSession;
+    } else if (!declinedTelemetryRuntimes.has(runtime)) {
+      declinedTelemetryRuntimes.add(runtime);
+      shouldSendTelemetry = true;
+    }
   }
 
   if (shouldSendTelemetry) {
@@ -99,8 +120,8 @@ function runRecovery(
         action: decision === 'reload' ? 'reload' : decision,
         failedAssetDeploymentId: details.failedAssetDeploymentId,
         failedAssetUrl: details.failedAssetUrl,
-        pageDeploymentId: runtime.getDeploymentId(),
-        pathname: runtime.getPathname(),
+        pageDeploymentId: deploymentId,
+        pathname,
         triggerSource,
       });
     } catch {
@@ -112,7 +133,7 @@ function runRecovery(
     return false;
   }
 
-  reloadScheduledAtMs = getRuntimeNow(runtime);
+  reloadScheduledAtMs = nowMs;
   runtime.reload();
   return true;
 }
@@ -120,7 +141,22 @@ function runRecovery(
 export function createChunkLoadRecoveryHandlers(
   runtime: ChunkLoadRecoveryRuntime
 ) {
+  let isPageUnloading = false;
+  let pendingResourceErrorTimer: ReturnType<typeof setTimeout> | null = null;
+
   return {
+    handlePageUnload(): void {
+      isPageUnloading = true;
+      if (pendingResourceErrorTimer !== null) {
+        clearTimeout(pendingResourceErrorTimer);
+        pendingResourceErrorTimer = null;
+      }
+    },
+
+    handlePageShow(): void {
+      isPageUnloading = false;
+    },
+
     handleWindowError(
       event: Pick<ErrorEvent, 'error' | 'message'> & { target?: unknown }
     ): void {
@@ -138,9 +174,30 @@ export function createChunkLoadRecoveryHandlers(
       const resourceDetails = detectChunkFailureFromResourceTarget(
         event.target
       );
-      if (resourceDetails) {
-        runRecovery(runtime, resourceDetails, 'resource-error');
+      if (!resourceDetails || isPageUnloading) {
+        return;
       }
+
+      const deferMs = runtime.resourceErrorDeferMs ?? 0;
+      if (deferMs <= 0) {
+        runRecovery(runtime, resourceDetails, 'resource-error');
+        return;
+      }
+
+      if (
+        pendingResourceErrorTimer !== null ||
+        isChunkRecoveryReloadPending(getRuntimeNow(runtime))
+      ) {
+        return;
+      }
+
+      pendingResourceErrorTimer = setTimeout(() => {
+        pendingResourceErrorTimer = null;
+        if (isPageUnloading) {
+          return;
+        }
+        runRecovery(runtime, resourceDetails, 'resource-error');
+      }, deferMs);
     },
 
     handleUnhandledRejection(
@@ -169,6 +226,7 @@ function getBrowserRuntime(): ChunkLoadRecoveryRuntime | undefined {
       getWindowName: () => window.name,
       isOffline: () => window.navigator.onLine === false,
       reload: () => window.location.reload(),
+      resourceErrorDeferMs: RESOURCE_ERROR_DEFER_MS,
       sendTelemetry: sendChunkRecoveryTelemetry,
       setWindowName: (value) => {
         window.name = value;
@@ -235,4 +293,7 @@ export function initializeChunkLoadRecovery(): void {
     handlers.handleUnhandledRejection,
     { capture: true }
   );
+  window.addEventListener('pagehide', handlers.handlePageUnload);
+  window.addEventListener('pageshow', handlers.handlePageShow);
+  window.addEventListener('beforeunload', handlers.handlePageUnload);
 }

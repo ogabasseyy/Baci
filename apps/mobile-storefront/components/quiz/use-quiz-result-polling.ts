@@ -12,6 +12,8 @@ import { randomDelay } from './quiz-random-delay';
 import { withSpread } from './quiz-with-spread';
 import { useQuizResultRealtimeWakeup } from './use-quiz-result-realtime-wakeup';
 
+import { useQuizServerClock } from './use-quiz-server-clock';
+
 export const QUIZ_RESULT_POLL_INTERVAL_MS = 5_000;
 export const QUIZ_RESULT_POLL_MAX_INTERVAL_MS = 30_000;
 export const QUIZ_RESULT_POST_DEADLINE_FALLBACK_MIN_MS = 8_000;
@@ -93,6 +95,7 @@ export function useQuizResultPolling({
   expectedUserId,
   getCurrentUserId,
   onResult,
+  serverNow = null,
 }: {
   attemptId: string | null;
   backendMode?: QuizEventBackendMode;
@@ -101,8 +104,10 @@ export function useQuizResultPolling({
   eventId: string | null;
   expectedUserId: string | null;
   getCurrentUserId?: () => string | null;
+  serverNow?: string | null;
   onResult: (result: QuizV2Result) => void;
 }) {
+  const { offsetMs } = useQuizServerClock(serverNow);
   const currentUserIdRef = useRef(getCurrentUserId);
   const pollNowRef = useRef<() => void>(() => undefined);
   currentUserIdRef.current = getCurrentUserId;
@@ -129,7 +134,7 @@ export function useQuizResultPolling({
     );
     let closeJitterHintMs: number | null = null;
     let edgeEndsAtHint = eventEndsAt;
-    const pollingStartedAt = Date.now();
+    const pollingStartedAt = Date.now() + offsetMs;
     let appIsActive =
       AppState.currentState !== 'background' &&
       AppState.currentState !== 'inactive';
@@ -186,7 +191,7 @@ export function useQuizResultPolling({
           backendMode === 'edge_rooms' &&
           result.availability === 'unavailable' &&
           result.reason === 'not_found' &&
-          Date.now() < rankDeadlineMs;
+          Date.now() + offsetMs < rankDeadlineMs;
         if (result.availability === 'pending' || isPendingEdgeMaterialization) {
           shouldContinue = true;
           const effectiveAvailableAt =
@@ -195,6 +200,7 @@ export function useQuizResultPolling({
               : edgeEndsAtHint;
           nextDelayMs = getPendingPollDelayMs(effectiveAvailableAt, attemptId, {
             closeJitterMs: closeJitterHintMs,
+            nowMs: Date.now() + offsetMs,
             postClosePollMs:
               hasObservedPollHint || hasObservedOverload
                 ? postCloseRatchet.current()
@@ -279,5 +285,6 @@ export function useQuizResultPolling({
     eventId,
     expectedUserId,
     onResult,
+    offsetMs,
   ]);
 }

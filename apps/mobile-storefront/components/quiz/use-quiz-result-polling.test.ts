@@ -280,9 +280,11 @@ describe('useQuizResultPolling', () => {
   });
 
   it.each([
-    true,
-    false,
-  ])('stops polling a missing edge rank after the publication grace period (known close %s)', async (knownClose) => {
+    [true, 0],
+    [false, 0],
+    [true, 3600000],
+    [true, -3600000],
+  ] as const)('stops polling a missing edge rank after grace (known close %s, clock skew %i)', async (knownClose, skew) => {
     jest.spyOn(Math, 'random').mockReturnValue(0.5);
     const missing = {
       attemptId: 'missing',
@@ -293,6 +295,8 @@ describe('useQuizResultPolling', () => {
     const eventEndsAt = knownClose
       ? new Date(Date.now() + 360_000).toISOString()
       : null;
+    const serverNow = new Date(Date.now()).toISOString();
+    jest.setSystemTime(Date.now() + skew);
     jest.mocked(fetchQuizResult).mockResolvedValue(missing);
     renderHook(() =>
       useQuizResultPolling({
@@ -301,6 +305,7 @@ describe('useQuizResultPolling', () => {
         enabled: true,
         eventId: 'e',
         eventEndsAt,
+        serverNow,
         expectedUserId: 'u',
         onResult,
       })

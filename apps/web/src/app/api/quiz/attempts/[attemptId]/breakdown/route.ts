@@ -1,5 +1,4 @@
 import { type NextRequest, NextResponse } from 'next/server';
-import { z } from 'zod';
 import { requireQuizV2Contract } from '@/app/api/quiz/_shared/quiz-v2-contract';
 import {
   invalidInputResponse,
@@ -11,28 +10,10 @@ import {
   quizActiveAttemptQuerySchema,
   quizAttemptParamsSchema,
 } from '@/schemas/quiz';
+import { quizAnswerBreakdownSchema } from '@/schemas/quiz-answer-breakdown';
+import { quizAnswerBreakdownScopeSchema } from '@/schemas/quiz-answer-breakdown-scope';
 
 const headers = { 'Cache-Control': 'private, no-store' };
-const breakdownSchema = z.object({
-  breakdown: z
-    .array(
-      z.object({
-        questionText: z.string(),
-        selectedOptionLabel: z.string().nullable(),
-        correctOptionLabel: z.string(),
-        isCorrect: z.boolean(),
-      })
-    )
-    .min(1),
-});
-const scopeSchema = z.discriminatedUnion('kind', [
-  breakdownSchema.extend({ kind: z.literal('postgres') }),
-  z.object({
-    kind: z.literal('edge'),
-    customerId: z.uuid(),
-    roomId: z.string().regex(/^[0-9a-f-]{36}:room-[0-9]{4}$/),
-  }),
-]);
 
 function unavailable() {
   return NextResponse.json(
@@ -71,7 +52,7 @@ export async function GET(
   );
   if (error) return rpcErrorResponse();
   if (data === null) return unavailable();
-  const scope = scopeSchema.safeParse(data);
+  const scope = quizAnswerBreakdownScopeSchema.safeParse(data);
   if (!scope.success) return rpcErrorResponse();
 
   if (scope.data.kind === 'postgres') {
@@ -96,7 +77,7 @@ export async function GET(
     );
   }
   if (edgeResult === null) return unavailable();
-  const result = breakdownSchema.safeParse(edgeResult);
+  const result = quizAnswerBreakdownSchema.safeParse(edgeResult);
   return result.success
     ? NextResponse.json(result.data, { headers })
     : rpcErrorResponse();

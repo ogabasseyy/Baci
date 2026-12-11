@@ -20,9 +20,7 @@ import {
 // that never lands can never silently swallow failures (the reason the
 // original unconditional suppression was removed in PR #2857).
 const RELOAD_SUPPRESSION_WINDOW_MS = 10_000;
-// Short grace period for capture-phase <script>/<link> resource errors so
-// browser-aborted asset fetches during normal navigation or gateway redirects
-// are cancelled by `beforeunload`/`pagehide` before triggering a reload.
+// Defer resource errors so navigation can cancel aborted asset fetches.
 const RESOURCE_ERROR_DEFER_MS = 150;
 
 let chunkLoadRecoveryInitialized = false;
@@ -146,17 +144,17 @@ export function createChunkLoadRecoveryHandlers(
   let isPageUnloading = false;
   let pendingResourceErrorTimer: ReturnType<typeof setTimeout> | null = null;
 
-  const cancelPendingResourceError = (): void => {
-    if (pendingResourceErrorTimer !== null) {
-      clearTimeout(pendingResourceErrorTimer);
-      pendingResourceErrorTimer = null;
-    }
-  };
-
   return {
     handlePageUnload(): void {
       isPageUnloading = true;
-      cancelPendingResourceError();
+      if (pendingResourceErrorTimer !== null) {
+        clearTimeout(pendingResourceErrorTimer);
+        pendingResourceErrorTimer = null;
+      }
+    },
+
+    handlePageShow(): void {
+      isPageUnloading = false;
     },
 
     handleWindowError(
@@ -296,5 +294,6 @@ export function initializeChunkLoadRecovery(): void {
     { capture: true }
   );
   window.addEventListener('pagehide', handlers.handlePageUnload);
+  window.addEventListener('pageshow', handlers.handlePageShow);
   window.addEventListener('beforeunload', handlers.handlePageUnload);
 }

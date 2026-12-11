@@ -14,7 +14,7 @@ jest.mock('./use-settlement-completion', () => ({
 it('forwards server-confirmed settlement to the notification caller', () => {
   const mockedSettlement = jest.mocked(useSettlementCompletion);
   const { result, rerender } = renderHook(
-    (trackingToken) =>
+    (trackingToken: string) =>
       useOrderSuccessCompletionPolling({
         disabled: false,
         orderId: 'order-1',

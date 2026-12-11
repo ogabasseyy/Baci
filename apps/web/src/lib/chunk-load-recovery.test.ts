@@ -145,8 +145,9 @@ describe('chunk-load recovery', () => {
     expect(runtime.reload).not.toHaveBeenCalled();
   });
 
-  it('emits telemetry for reloads and declined recoveries', () => {
-    const { runtime } = createRuntime();
+  it('emits telemetry for reloads and declined recoveries after the pending reload window', () => {
+    let nowMs = 1_000_000;
+    const { runtime } = createRuntime({ getNow: () => nowMs });
     const handlers = createChunkLoadRecoveryHandlers(runtime);
     const rejection = {
       reason: new Error(
@@ -155,6 +156,7 @@ describe('chunk-load recovery', () => {
     };
 
     handlers.handleUnhandledRejection(rejection);
+    nowMs += 11_000;
     handlers.handleUnhandledRejection(rejection);
 
     expect(runtime.sendTelemetry).toHaveBeenNthCalledWith(
@@ -369,7 +371,7 @@ describe('browser initialization', () => {
     initializeChunkLoadRecovery();
     initializeChunkLoadRecovery();
 
-    expect(addEventListenerSpy).toHaveBeenCalledTimes(2);
+    expect(addEventListenerSpy).toHaveBeenCalledTimes(4);
     expect(addEventListenerSpy).toHaveBeenCalledWith(
       'error',
       expect.any(Function),
@@ -379,6 +381,14 @@ describe('browser initialization', () => {
       'unhandledrejection',
       expect.any(Function),
       { capture: true }
+    );
+    expect(addEventListenerSpy).toHaveBeenCalledWith(
+      'pagehide',
+      expect.any(Function)
+    );
+    expect(addEventListenerSpy).toHaveBeenCalledWith(
+      'beforeunload',
+      expect.any(Function)
     );
   });
 
@@ -579,5 +589,90 @@ describe('boundary recovery API', () => {
     expect(runtime.sendTelemetry).toHaveBeenCalledWith(
       expect.objectContaining({ action: 'skipped-offline' })
     );
+  });
+
+  it('suppresses sibling chunk failures and duplicate beacons while a reload is already pending', () => {
+    const { runtime } = createRuntime();
+    const handlers = createChunkLoadRecoveryHandlers(runtime);
+    const scriptA = document.createElement('script');
+    scriptA.src = '/_next/static/chunks/a.js?dpl=deploy-1';
+    const scriptB = document.createElement('script');
+    scriptB.src = '/_next/static/chunks/b.js?dpl=deploy-1';
+
+    handlers.handleWindowError({
+      error: undefined,
+      message: undefined as unknown as string,
+      target: scriptA,
+    });
+    handlers.handleWindowError({
+      error: undefined,
+      message: undefined as unknown as string,
+      target: scriptB,
+    });
+
+    expect(runtime.reload).toHaveBeenCalledTimes(1);
+    expect(runtime.sendTelemetry).toHaveBeenCalledTimes(1);
+    expect(runtime.sendTelemetry).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'reload' })
+    );
+  });
+
+  it('cancels deferred resource-error recovery when the page begins unloading', () => {
+    vi.useFakeTimers();
+    try {
+      const { runtime } = createRuntime({ resourceErrorDeferMs: 150 });
+      const handlers = createChunkLoadRecoveryHandlers(runtime);
+      const script = document.createElement('script');
+      script.src = '/_next/static/chunks/nav-abort.js?dpl=deploy-1';
+
+      handlers.handleWindowError({
+        error: undefined,
+        message: undefined as unknown as string,
+        target: script,
+      });
+      handlers.handlePageUnload();
+      vi.advanceTimersByTime(200);
+
+      expect(runtime.reload).not.toHaveBeenCalled();
+      expect(runtime.sendTelemetry).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('deduplicates declined telemetry across reloads for the same storage key', () => {
+    const sharedStorage = new Map<string, string>([
+      ['baci:chunk-load-recovery:deploy-1::/checkout/bnpl', '1'],
+    ]);
+    const makeRuntime = () =>
+      createRuntime({
+        getPathname: () => '/checkout/bnpl',
+        getSessionStorage: () => ({
+          getItem: (key: string) => sharedStorage.get(key) ?? null,
+          setItem: (key: string, value: string) => {
+            sharedStorage.set(key, value);
+          },
+        }),
+      });
+    const rejection = {
+      reason: new Error(
+        'ChunkLoadError: Failed to load chunk /_next/static/chunks/bnpl.js?dpl=deploy-1'
+      ),
+    };
+
+    const first = makeRuntime();
+    createChunkLoadRecoveryHandlers(first.runtime).handleUnhandledRejection(
+      rejection
+    );
+
+    // Simulate a second page load on the same tab/path where in-memory state resets.
+    resetChunkLoadRecoveryStateForTests();
+    const second = makeRuntime();
+    createChunkLoadRecoveryHandlers(second.runtime).handleUnhandledRejection(
+      rejection
+    );
+
+    expect(first.runtime.sendTelemetry).toHaveBeenCalledTimes(1);
+    expect(second.runtime.sendTelemetry).not.toHaveBeenCalled();
   });
 });

@@ -121,7 +121,9 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     effectiveInitialContribution,
     requiredTopUpAmount,
   } = deriveStartSavingsAmounts({
-    contributionAmount,
+    contributionAmount: isLumpSumMode
+      ? initialContributionAmount
+      : contributionAmount,
     frequency,
     initialContributionAmount,
     initialContributionEnabled,
@@ -170,6 +172,7 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     effectiveInitialContribution,
     frequency,
     fundingAccount,
+    isLumpSumMode,
     setCreatedGoalId,
     ...operation,
     maturityDate,
@@ -192,15 +195,12 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     targetValue,
     variantId: selectedProduct?.variantId ?? null,
   });
-  const {
-    confirmPlanTransfer,
-    handleContinue,
-    handleFundingContinue,
-    handleSourceModeChange,
-  } = useStartSavingsFormFlow({
+  const formFlow = useStartSavingsFormFlow({
     acceptsNonWithdrawableTerms,
     interestChoice: primarySetup.formInterestChoice,
+    contributionAmount,
     contributionValue,
+    initialContributionAmount,
     initialContributionEnabled,
     initialContributionValue,
     primaryWallet: primarySetup.askInterest,
@@ -225,8 +225,8 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     ...primarySetup,
     allowAutoDebit,
     ...sheets,
+    ...formFlow,
     acceptsNonWithdrawableTerms,
-    confirmPlanTransfer,
     contributionAmount,
     contributionValue,
     createdGoalId,
@@ -239,10 +239,7 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     fundingAccount,
     goToWallet,
     handleAuthorizeSavingsCard,
-    handleContinue,
     handleCopyFundingAccount,
-    handleFundingContinue,
-    handleSourceModeChange,
     initialContributionAmount,
     initialContributionEnabled,
     isAuthorizingCard,
@@ -286,29 +283,6 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     setInitialContributionAmount: (value: string) =>
       setInitialContributionAmount(normalizeAmountInput(value)),
     setInitialContributionEnabled,
-    setLumpSumAmount: (value: string) => {
-      const normalized = normalizeAmountInput(value);
-      setFormError(null);
-      setContributionAmount(normalized);
-      setInitialContributionAmount(normalized);
-      setInitialContributionEnabled(true);
-    },
-    setSavingsMode: (nextLumpSum: boolean) => {
-      setFormError(null);
-      setIsLumpSumMode(nextLumpSum);
-      if (nextLumpSum) {
-        setSourceMode('manual');
-        setInitialContributionEnabled(true);
-        const existing = initialContributionAmount || contributionAmount;
-        if (existing) {
-          setContributionAmount(existing);
-          setInitialContributionAmount(existing);
-        }
-      } else {
-        setInitialContributionEnabled(false);
-        setInitialContributionAmount('');
-      }
-    },
     setPaymentMethodsError,
     setPreferredDebitTime,
     setSearchValue,

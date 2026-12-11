@@ -59,9 +59,11 @@ export function getInclusiveSavingsDays(
 }
 
 function roundUpFriendlyNaira(amount: number, maxAmount: number): number {
+  const maxWhole = Math.floor(maxAmount);
+  if (maxWhole <= 0) return 0;
   const rounded =
     amount >= 1000 ? Math.ceil(amount / 100) * 100 : Math.ceil(amount);
-  return Math.min(maxAmount, Math.max(1, rounded));
+  return Math.min(maxWhole, Math.max(1, rounded));
 }
 
 export function getQuickSavingsAmounts({
@@ -77,7 +79,8 @@ export function getQuickSavingsAmounts({
   startDate: string;
   targetValue: number;
 }): QuickSavingsAmountChip[] {
-  if (!Number.isFinite(targetValue) || targetValue <= 0) {
+  const maxWholeTarget = Math.floor(targetValue);
+  if (!Number.isFinite(targetValue) || maxWholeTarget <= 0) {
     return [];
   }
 
@@ -86,25 +89,30 @@ export function getQuickSavingsAmounts({
   if (lumpSum) {
     const chips: QuickSavingsAmountChip[] = [];
     if (santaTarget !== null && santaTarget < targetValue) {
-      const wholeSantaTarget = Math.min(targetValue, Math.ceil(santaTarget));
+      const wholeSantaTarget = Math.min(maxWholeTarget, Math.ceil(santaTarget));
       chips.push({
         amount: wholeSantaTarget,
         label: `${santaTargetPercent}% target`,
         subtitle: formatNgnCurrency(wholeSantaTarget),
       });
-    } else if (targetValue >= 2000) {
-      const half = Math.round(targetValue / 2);
+    } else if (maxWholeTarget >= 2000) {
+      const half = Math.floor(maxWholeTarget / 2);
       chips.push({
         amount: half,
         label: '50% now',
         subtitle: formatNgnCurrency(half),
       });
     }
-    chips.push({
-      amount: Math.round(targetValue),
-      label: 'Full price',
-      subtitle: formatNgnCurrency(targetValue),
-    });
+    if (
+      !chips.some((chip) => chip.amount === maxWholeTarget) &&
+      maxWholeTarget === targetValue
+    ) {
+      chips.push({
+        amount: maxWholeTarget,
+        label: 'Full price',
+        subtitle: formatNgnCurrency(maxWholeTarget),
+      });
+    }
     return chips;
   }
 
@@ -116,16 +124,18 @@ export function getQuickSavingsAmounts({
   const days = getInclusiveSavingsDays(startDate, maturityDate);
   if (days !== null) {
     const dailyPace = roundUpFriendlyNaira(santaTarget / days, targetValue);
-    chips.push({
-      amount: dailyPace,
-      label: `${formatNgnCurrency(dailyPace)}/day`,
-      subtitle: `Hits ${santaTargetPercent}%`,
-    });
+    if (dailyPace > 0) {
+      chips.push({
+        amount: dailyPace,
+        label: `${formatNgnCurrency(dailyPace)}/day`,
+        subtitle: `Hits ${santaTargetPercent}%`,
+      });
+    }
   }
 
   for (const preset of SANTA_DAILY_PRESETS) {
     if (chips.length >= 3) break;
-    if (preset > targetValue) continue;
+    if (preset > maxWholeTarget) continue;
     if (chips.some((chip) => chip.amount === preset)) continue;
     chips.push({
       amount: preset,

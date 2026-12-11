@@ -84,8 +84,6 @@ export function SavingsContributionSection({
       icon: 'flash-outline',
     },
   ] as const;
-  const lumpSumInputValue =
-    controller.initialContributionAmount || controller.contributionAmount;
   const activeAmount = isLumpSum
     ? controller.effectiveInitialContribution || controller.contributionValue
     : controller.contributionValue;
@@ -132,7 +130,7 @@ export function SavingsContributionSection({
           <SavingsAmountInput
             colors={colors}
             label="Lump sum deposit amount"
-            value={lumpSumInputValue}
+            value={controller.initialContributionAmount}
             onChangeText={controller.setLumpSumAmount}
           />
           {tooBig ? (

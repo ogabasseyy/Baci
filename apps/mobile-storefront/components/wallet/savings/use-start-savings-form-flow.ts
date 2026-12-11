@@ -1,4 +1,7 @@
-import type { SavingsFundingOption } from './start-savings.helpers';
+import {
+  normalizeAmountInput,
+  type SavingsFundingOption,
+} from './start-savings.helpers';
 import type {
   SavingsProductChoice,
   SavingsSourceMode,
@@ -28,7 +31,9 @@ export const AUTO_DEBIT_UNAVAILABLE_MESSAGE =
 export function useStartSavingsFormFlow({
   acceptsNonWithdrawableTerms,
   interestChoice,
+  contributionAmount = '',
   contributionValue,
+  initialContributionAmount = '',
   initialContributionEnabled,
   initialContributionValue,
   primaryWallet = false,
@@ -54,7 +59,9 @@ export function useStartSavingsFormFlow({
   acceptsNonWithdrawableTerms: boolean;
   /** PiggyVest plans only: the interest answer; null until chosen. */
   interestChoice?: boolean | null;
+  contributionAmount?: string;
   contributionValue: number;
+  initialContributionAmount?: string;
   initialContributionEnabled: boolean;
   initialContributionValue: number;
   /** The customer's spendable wallet is their PiggyVest main wallet. */
@@ -213,10 +220,34 @@ export function useStartSavingsFormFlow({
     }
   };
 
+  const setLumpSumAmount = (value: string) => {
+    const normalized = normalizeAmountInput(value);
+    setFormError(null);
+    setInitialContributionAmount(normalized);
+    setInitialContributionEnabled(true);
+  };
+
+  const setSavingsMode = (nextLumpSum: boolean) => {
+    setFormError(null);
+    setIsLumpSumMode?.(nextLumpSum);
+    if (nextLumpSum) {
+      setSourceMode('manual');
+      setInitialContributionEnabled(true);
+      setInitialContributionAmount(
+        initialContributionAmount || contributionAmount
+      );
+    } else {
+      setInitialContributionEnabled(false);
+      setInitialContributionAmount('');
+    }
+  };
+
   return {
     confirmPlanTransfer,
     handleContinue,
     handleFundingContinue,
     handleSourceModeChange,
+    setLumpSumAmount,
+    setSavingsMode,
   };
 }

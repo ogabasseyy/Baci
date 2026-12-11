@@ -56,4 +56,31 @@ describe('savings-quick-amounts', () => {
     });
     expect(chips.map((c) => c.amount)).toEqual([125_000, 250_000]);
   });
+
+  it('never rounds a chip above a fractional target price', () => {
+    const fractionalTarget = 250_000.5;
+    const lumpSumChips = getQuickSavingsAmounts({
+      lumpSum: true,
+      maturityDate: '2026-12-25',
+      santaTargetPercent: 80,
+      startDate: '2026-12-11',
+      targetValue: fractionalTarget,
+    });
+    expect(lumpSumChips.length).toBeGreaterThan(0);
+    for (const chip of lumpSumChips) {
+      expect(Number.isInteger(chip.amount)).toBe(true);
+      expect(chip.amount).toBeLessThanOrEqual(fractionalTarget);
+    }
+
+    const regularFractionalChips = getQuickSavingsAmounts({
+      lumpSum: true,
+      maturityDate: '2027-03-17',
+      startDate: '2026-12-11',
+      targetValue: fractionalTarget,
+    });
+    expect(regularFractionalChips.map((c) => c.amount)).toEqual([125_000]);
+    for (const chip of regularFractionalChips) {
+      expect(chip.amount).toBeLessThanOrEqual(fractionalTarget);
+    }
+  });
 });

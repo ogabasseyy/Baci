@@ -38,7 +38,7 @@ export function SavingsGoalSummary({
   const cheer = getSavingsEncouragement(percent, goal.current_amount);
   const hasProgress = goal.current_amount > 0;
   const nudge =
-    goal.status === 'completed'
+    goal.status === 'completed' || goal.one_time_deposit
       ? null
       : getSavingsPace({
           contributionAmount: goal.contribution_amount,

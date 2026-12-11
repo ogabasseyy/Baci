@@ -3,11 +3,11 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { redirect } from 'next/navigation';
 import { Button } from '@/components/ui/button';
-import { getMerchantEmailDomain } from '@/lib/merchant-email-domain';
 import {
   emailDomainGate,
   resolveMerchantForEmailDomain,
 } from '@/lib/merchant-email-domain-access';
+import { getMerchantEmailDomain } from '@/lib/merchant-email-domain-read';
 import { getMerchantForUser } from '@/lib/merchant-server';
 import { createClient } from '@/lib/supabase/server';
 import { EmailDomainManager } from './email-domain-manager';

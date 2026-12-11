@@ -10,7 +10,7 @@ vi.mock('@/lib/merchant-email-domain-access', () => ({
   resolveMerchantForEmailDomain: async () => ({ merchantId: 'm-1' }),
   emailDomainGate: () => null,
 }));
-vi.mock('@/lib/merchant-email-domain', () => ({
+vi.mock('@/lib/merchant-email-domain-read', () => ({
   getMerchantEmailDomain: (...args: unknown[]) => loadDomain(...args),
 }));
 

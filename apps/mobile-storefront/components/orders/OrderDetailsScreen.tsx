@@ -94,11 +94,19 @@ export function OrderDetailsScreen() {
     );
   }
 
+  const paymentContext = {
+    paymentStatus: order.payment_status,
+    paymentMethod: order.payment_method,
+  };
   const statusMeta = getCustomerOrderStatusMeta(
     order.shipping_status,
-    merchantInfo?.business_name
+    merchantInfo?.business_name,
+    paymentContext
   );
-  const statusPalette = getCustomerOrderStatusPalette(order.shipping_status);
+  const statusPalette = getCustomerOrderStatusPalette(
+    order.shipping_status,
+    paymentContext
+  );
   const isClosedOrder = isCustomerOrderClosed(order.shipping_status);
   const summaryBreakdown: OrderDetailsSummaryBreakdown =
     getOrderSummaryBreakdown({
@@ -155,6 +163,8 @@ export function OrderDetailsScreen() {
           {!isClosedOrder && (
             <OrderDetailsTimelineCard
               shippingStatus={order.shipping_status}
+              paymentStatus={order.payment_status}
+              paymentMethod={order.payment_method}
               statusMeta={statusMeta}
               statusPalette={statusPalette}
               colors={colors}

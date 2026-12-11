@@ -117,6 +117,7 @@ export function OxygenCheckoutWorkflow({
           orderId,
           orderNumber: context.orderNumber,
           paymentMethod: 'oxygen',
+          paymentConfirmed: 'true',
         },
       });
     }

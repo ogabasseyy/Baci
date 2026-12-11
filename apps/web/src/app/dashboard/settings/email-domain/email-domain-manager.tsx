@@ -63,8 +63,6 @@ export function EmailDomainManager({
   useEffect(() => {
     if (initialConfig !== undefined) return;
     let active = true;
-    setLoading(true);
-    setLoadError(null);
     fetchEmailDomainConfig()
       .then((domain) => {
         if (active) setConfig(domain);

@@ -17,20 +17,19 @@ export function trackCheckoutPaymentEvent(
   paymentStatus?: string,
   options?: { flush?: boolean }
 ): boolean {
-  return trackEvent(
-    event,
-    buildCheckoutFunnelProperties({
-      channel: 'mobile_app',
-      currency: input.currency,
-      orderId: input.orderId,
-      orderNumber: input.orderNumber,
-      paymentIntent: getCheckoutPaymentIntent(input.paymentMethod),
-      paymentMethod: input.paymentMethod,
-      paymentStatus,
-      reference: input.reference,
-      source: 'mobile_app',
-      total: input.value,
-    }),
-    options
-  );
+  const properties = buildCheckoutFunnelProperties({
+    channel: 'mobile_app',
+    currency: input.currency,
+    orderId: input.orderId,
+    orderNumber: input.orderNumber,
+    paymentIntent: getCheckoutPaymentIntent(input.paymentMethod),
+    paymentMethod: input.paymentMethod,
+    paymentStatus,
+    reference: input.reference,
+    source: 'mobile_app',
+    total: input.value,
+  });
+  return options
+    ? trackEvent(event, properties, options)
+    : trackEvent(event, properties);
 }

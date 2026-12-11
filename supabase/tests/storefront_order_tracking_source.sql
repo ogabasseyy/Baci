@@ -8,12 +8,18 @@ SELECT pg_catalog.set_config('app.audit_actor_user_id', 'ab9d1000-0000-4000-8000
 INSERT INTO public.merchants(id, user_id, email, business_name, slug)
 VALUES ('ab9d1000-0000-4000-8000-000000000002', 'ab9d1000-0000-4000-8000-000000000001', 'tracking-source-store@example.test', 'Tracking Source Store', 'tracking-source-store');
 
+-- Fixture inserts must satisfy the production storefront route-context guard.
+SELECT pg_catalog.set_config('request.jwt.claim.role', 'service_role', true);
+SELECT pg_catalog.set_config('request.jwt.claims', '{"role":"service_role"}', true);
+
 INSERT INTO public.orders(id, merchant_id, order_number, subtotal, total, currency, payment_status, payment_method, shipping_status, source, customer_email, tracking_token)
 VALUES
   ('ab9d1000-0000-4000-8000-000000000010', 'ab9d1000-0000-4000-8000-000000000002', 'SRC-1', 50000, 50000, 'NGN', 'paid', 'card', 'pending', 'physical', 'buyer@example.test', 'tracking-source-token'),
   ('ab9d1000-0000-4000-8000-000000000011', 'ab9d1000-0000-4000-8000-000000000002', 'SRC-2', 50000, 50000, 'NGN', 'paid', 'card', 'pending', 'online_store', 'buyer@example.test', 'tracking-storefront-token');
 
 SET LOCAL ROLE anon;
+SELECT pg_catalog.set_config('request.jwt.claim.role', 'anon', true);
+SELECT pg_catalog.set_config('request.jwt.claims', '{"role":"anon"}', true);
 
 DO $test$
 DECLARE

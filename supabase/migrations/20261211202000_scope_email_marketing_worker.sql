@@ -101,6 +101,11 @@ GRANT SELECT (id, merchant_id, email, reason),
   INSERT (merchant_id, email, reason, source, updated_at), UPDATE (reason, source, updated_at)
   ON public.email_suppressions TO email_marketing_worker;
 
+-- Legacy permissive policies apply to PUBLIC. Limit them to the original
+-- application roles so they cannot OR away the new worker's scope checks.
+ALTER POLICY "Public can subscribe" ON public.newsletter_subscribers TO anon, authenticated;
+ALTER POLICY "Unified update access for subscribers" ON public.newsletter_subscribers TO anon, authenticated;
+
 CREATE POLICY email_worker_subscriber_read ON public.newsletter_subscribers
   FOR SELECT TO email_marketing_worker USING (merchant_id = (SELECT public.email_worker_merchant()));
 CREATE POLICY email_worker_subscriber_import ON public.newsletter_subscribers

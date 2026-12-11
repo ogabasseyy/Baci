@@ -59,6 +59,30 @@ BEGIN
     RAISE EXCEPTION 'Worker or public role has excess privileges';
   END IF;
 
+  BEGIN
+    INSERT INTO public.newsletter_subscribers (merchant_id, email, source, status)
+    VALUES ('62a00000-0000-4000-8000-000000000002', 'foreign@example.com', 'import', 'subscribed');
+    RAISE EXCEPTION 'Worker could import a subscriber into another merchant audience';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  BEGIN
+    INSERT INTO public.newsletter_subscribers (merchant_id, email, source, status)
+    VALUES (merchant, 'wrong-source@example.com', 'santa', 'subscribed');
+    RAISE EXCEPTION 'Worker could set a different subscriber source';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+  INSERT INTO public.newsletter_subscribers (merchant_id, email, source, status)
+  VALUES (merchant, 'imported@example.com', 'import', 'subscribed');
+  BEGIN
+    UPDATE public.newsletter_subscribers SET status = 'subscribed'
+    WHERE merchant_id = merchant AND email = 'imported@example.com';
+    RAISE EXCEPTION 'Worker could change subscriber status without opting out';
+  EXCEPTION WHEN insufficient_privilege THEN
+    NULL;
+  END;
+
   INSERT INTO public.email_suppressions (merchant_id, email, reason) VALUES (
     '62a00000-0000-4000-8000-000000000001', 'Mixed@Example.com', 'manual'
   );

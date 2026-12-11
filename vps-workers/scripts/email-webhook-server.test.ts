@@ -12,6 +12,11 @@ vi.mock('../../apps/web/src/lib/aws-ses/unsubscribe-processor', () => ({
 
 import { createEmailWebhookServer } from './email-webhook-server';
 
+const firstMerchant = '6b5cb8a4-5575-456c-b936-8cdfae30db74';
+const secondMerchant = '62a00000-0000-4000-8000-000000000002';
+const firstClient = { name: 'first' } as unknown as SupabaseClient;
+const secondClient = { name: 'second' } as unknown as SupabaseClient;
+
 describe('email-webhook-server', () => {
   let closeServer: (() => Promise<void>) | null = null;
 
@@ -26,14 +31,16 @@ describe('email-webhook-server', () => {
   async function startTestServer(overrides?: {
     handleSesEvent?: ReturnType<typeof vi.fn>;
     handleUnsubscribe?: ReturnType<typeof vi.fn>;
-    campaignWorker?: { merchantId: string; run: ReturnType<typeof vi.fn> };
+    runCampaign?: ReturnType<typeof vi.fn>;
   }) {
     const server = createEmailWebhookServer({
       triggerSecret: 'worker-secret-token',
-      supabase: {} as SupabaseClient,
+      workers: new Map([
+        [firstMerchant, { supabase: firstClient, runCampaign: overrides?.runCampaign }],
+        [secondMerchant, { supabase: secondClient }],
+      ]),
       handleSesEvent: overrides?.handleSesEvent,
       handleUnsubscribe: overrides?.handleUnsubscribe,
-      campaignWorker: overrides?.campaignWorker,
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     closeServer = () =>
@@ -45,10 +52,9 @@ describe('email-webhook-server', () => {
   }
 
   it('accepts a queued campaign wake-up only for the configured merchant', async () => {
-    const merchantId = '6b5cb8a4-5575-456c-b936-8cdfae30db74';
     const campaignId = 'c42a1aba-9e60-4626-951b-739b3a201ca1';
     const run = vi.fn(async () => 0);
-    const url = new URL('./trigger', await startTestServer({ campaignWorker: { merchantId, run } }));
+    const url = new URL('./trigger', await startTestServer({ runCampaign: run }));
     const post = (merchant: string) => fetch(url, {
       method: 'POST',
       headers: { authorization: 'Bearer worker-secret-token' },
@@ -57,7 +63,7 @@ describe('email-webhook-server', () => {
 
     expect((await post('other-merchant')).status).toBe(403);
     expect(run).not.toHaveBeenCalled();
-    expect((await post(merchantId)).status).toBe(202);
+    expect((await post(firstMerchant)).status).toBe(202);
     expect(run).toHaveBeenCalledWith(campaignId);
   });
 
@@ -77,6 +83,7 @@ describe('email-webhook-server', () => {
         event: {
           eventType: 'Bounce',
           messageId: 'ses-1',
+          merchantIdTag: secondMerchant,
           recipients: ['bad@example.com'],
           isPermanent: true,
         },
@@ -84,7 +91,10 @@ describe('email-webhook-server', () => {
     });
     expect(sesRes.status).toBe(200);
     expect(await sesRes.json()).toEqual({ ok: true, matchedDelivery: true });
-    expect(handleSesEvent).toHaveBeenCalledOnce();
+    expect(handleSesEvent).toHaveBeenCalledExactlyOnceWith(
+      secondClient,
+      expect.objectContaining({ messageId: 'ses-1' })
+    );
 
     const unsubRes = await fetch(url, {
       method: 'POST',
@@ -96,14 +106,17 @@ describe('email-webhook-server', () => {
         type: 'unsubscribe',
         payload: {
           email: 'leave@example.com',
-          merchantId: 'merchant-1',
+          merchantId: secondMerchant,
           campaignId: 'camp-1',
         },
       }),
     });
     expect(unsubRes.status).toBe(200);
     expect(await unsubRes.json()).toEqual({ ok: true, incremented: true });
-    expect(handleUnsubscribe).toHaveBeenCalledOnce();
+    expect(handleUnsubscribe).toHaveBeenCalledExactlyOnceWith(
+      secondClient,
+      expect.objectContaining({ merchantId: secondMerchant })
+    );
   });
 
   it('rejects unauthorized requests, invalid payloads, and propagates processor failures as 500', async () => {
@@ -140,6 +153,34 @@ describe('email-webhook-server', () => {
       }),
     });
     expect(errRes.status).toBe(500);
+  });
+
+  it('requires a matching merchant or a persisted receipt for an untagged notification', async () => {
+    const handleSesEvent = vi.fn(async (db: SupabaseClient) => ({
+      matchedDelivery: db === secondClient,
+    }));
+    const handleUnsubscribe = vi.fn();
+    const url = await startTestServer({ handleSesEvent, handleUnsubscribe });
+    const post = (body: object) => fetch(url, {
+      method: 'POST',
+      headers: { authorization: 'Bearer worker-secret-token' },
+      body: JSON.stringify(body),
+    });
+    const unknownMerchant = '62a00000-0000-4000-8000-000000000003';
+    const event = { eventType: 'Delivery', messageId: 'legacy-receipt', recipients: [] };
+
+    expect((await post({
+      type: 'ses_event', event: { ...event, merchantIdTag: unknownMerchant },
+    })).status).toBe(503);
+    expect((await post({
+      type: 'unsubscribe', payload: { email: 'test@example.com', merchantId: unknownMerchant },
+    })).status).toBe(503);
+    expect(handleSesEvent).not.toHaveBeenCalled();
+    expect(handleUnsubscribe).not.toHaveBeenCalled();
+
+    expect((await post({ type: 'ses_event', event })).status).toBe(200);
+    expect(handleSesEvent).toHaveBeenNthCalledWith(1, firstClient, event);
+    expect(handleSesEvent).toHaveBeenNthCalledWith(2, secondClient, event);
   });
 
   it('returns retryable 503 when an SES event arrives before delivery persistence', async () => {

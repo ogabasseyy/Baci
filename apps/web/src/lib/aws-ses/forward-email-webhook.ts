@@ -13,6 +13,7 @@ export type EmailWebhookForwardPayload =
       event: {
         eventType: 'Bounce' | 'Complaint' | 'Delivery';
         messageId: string;
+        merchantIdTag?: string;
         recipients: string[];
         isPermanent?: boolean;
       };

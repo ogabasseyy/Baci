@@ -66,6 +66,8 @@ function isValidPayload(value: unknown): value is EmailWebhookForwardPayload {
       VALID_SES_EVENT_TYPES.has(evt.eventType) &&
       typeof evt.messageId === 'string' &&
       evt.messageId.length > 0 &&
+      (evt.merchantIdTag === undefined ||
+        (typeof evt.merchantIdTag === 'string' && CAMPAIGN_ID_PATTERN.test(evt.merchantIdTag))) &&
       Array.isArray(evt.recipients) &&
       evt.recipients.every((item) => typeof item === 'string')
     );
@@ -103,25 +105,27 @@ function readCampaignTrigger(payload: unknown) {
   return { campaignId: candidate.campaignId, merchantId: candidate.merchantId };
 }
 
-export interface EmailWebhookServerDeps {
-  triggerSecret: string;
+interface EmailWebhookWorker {
   supabase: SupabaseClient;
-  handleSesEvent?: typeof processSesWebhookEvent;
-  handleUnsubscribe?: typeof processEmailUnsubscribe;
-  campaignWorker?: { merchantId: string; run: (campaignId: string) => Promise<number> };
+  runCampaign?: (campaignId: string) => Promise<number>;
 }
 
-export function createEmailWebhookServer(
-  deps: EmailWebhookServerDeps
-): Server {
+export interface EmailWebhookServerDeps {
+  triggerSecret: string;
+  workers: ReadonlyMap<string, EmailWebhookWorker>;
+  handleSesEvent?: typeof processSesWebhookEvent;
+  handleUnsubscribe?: typeof processEmailUnsubscribe;
+}
+
+export function createEmailWebhookServer(deps: EmailWebhookServerDeps): Server {
   const handleSesEvent = deps.handleSesEvent ?? processSesWebhookEvent;
   const handleUnsubscribe = deps.handleUnsubscribe ?? processEmailUnsubscribe;
-  let runningCampaign = false;
+  const runningCampaigns = new Set<string>();
 
   return createServer(async (req, res) => {
     const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
-    const trigger = pathname.endsWith('/trigger') ? deps.campaignWorker : undefined;
-    if (!trigger && !pathname.endsWith('/webhook')) {
+    const isTrigger = pathname.endsWith('/trigger');
+    if (!isTrigger && !pathname.endsWith('/webhook')) {
       sendJson(res, 404, { error: 'Not found' });
       return;
     }
@@ -154,25 +158,27 @@ export function createEmailWebhookServer(
       return;
     }
 
-    if (trigger) {
+    if (isTrigger) {
       const request = readCampaignTrigger(parsed);
       if (!request) {
         sendJson(res, 400, { error: 'Invalid campaign trigger' });
         return;
       }
-      if (request.merchantId !== trigger.merchantId) {
+      const merchantId = request.merchantId.toLowerCase();
+      const runCampaign = deps.workers.get(merchantId)?.runCampaign;
+      if (!runCampaign) {
         sendJson(res, 403, { error: 'Campaign is outside the worker merchant scope' });
         return;
       }
-      if (!runningCampaign) {
-        runningCampaign = true;
+      if (!runningCampaigns.has(merchantId)) {
+        runningCampaigns.add(merchantId);
         void Promise.resolve()
-          .then(() => trigger.run(request.campaignId))
+          .then(() => runCampaign(request.campaignId))
           .then((code) => {
             if (code !== 0) console.error('[Email Webhook Server] Campaign worker reported failures');
           })
           .catch(() => console.error('[Email Webhook Server] Campaign trigger failed'))
-          .finally(() => { runningCampaign = false; });
+          .finally(() => { runningCampaigns.delete(merchantId); });
       }
       // The campaign was queued before the trigger. The timer also picks up
       // work accepted while this process is busy or restarted.
@@ -187,20 +193,34 @@ export function createEmailWebhookServer(
 
     try {
       if (parsed.type === 'ses_event') {
-        const result = await handleSesEvent(deps.supabase, parsed.event);
-        if (!result.matchedDelivery) {
-          sendJson(res, 503, {
-            ok: false,
-            matchedDelivery: false,
-            retryable: true,
-            error: 'Delivery context not yet available; retry later',
-          });
-          return;
+        const tag = parsed.event.merchantIdTag;
+        const taggedWorker = tag ? deps.workers.get(tag.toLowerCase()) : undefined;
+        const candidates = tag
+          ? (taggedWorker ? [taggedWorker] : [])
+          : deps.workers.values();
+        // Older SES notifications may omit message tags. Only a worker with a
+        // persisted message receipt can process one of those notifications.
+        for (const worker of candidates) {
+          const result = await handleSesEvent(worker.supabase, parsed.event);
+          if (result.matchedDelivery) {
+            sendJson(res, 200, { ok: true, ...result });
+            return;
+          }
         }
-        sendJson(res, 200, { ok: true, ...result });
+        sendJson(res, 503, {
+          ok: false,
+          matchedDelivery: false,
+          retryable: true,
+          error: 'Delivery context not yet available; retry later',
+        });
         return;
       }
-      const result = await handleUnsubscribe(deps.supabase, parsed.payload);
+      const worker = deps.workers.get(parsed.payload.merchantId.toLowerCase());
+      if (!worker) {
+        sendJson(res, 503, { error: 'Email webhook worker unavailable' });
+        return;
+      }
+      const result = await handleUnsubscribe(worker.supabase, parsed.payload);
       sendJson(res, 200, { ok: true, ...result });
     } catch (error) {
       const message =
@@ -209,6 +229,20 @@ export function createEmailWebhookServer(
       sendJson(res, 500, { error: 'Webhook processing failed' });
     }
   });
+}
+
+function readAdditionalWorkerTokens(value?: string): string[] {
+  if (!value?.trim()) return [];
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(value);
+  } catch {
+    throw new Error('Additional email webhook worker credentials must be a JSON array');
+  }
+  if (!Array.isArray(parsed) || !parsed.every((token) => typeof token === 'string' && token.trim())) {
+    throw new Error('Additional email webhook worker credentials must be a JSON array of tokens');
+  }
+  return parsed;
 }
 
 const currentFile = process.argv[1]
@@ -223,19 +257,30 @@ if (import.meta.url === currentFile) {
   }
   const host = process.env.EMAIL_WEBHOOK_SERVER_HOST?.trim() || '127.0.0.1';
   const port = Number(process.env.EMAIL_WEBHOOK_SERVER_PORT || '8788');
-  const { supabase, merchantId } = createEmailWorkerClient();
-  const server = createEmailWebhookServer({
-    triggerSecret,
-    supabase,
-    campaignWorker: {
-      merchantId,
-      run: (campaignId) =>
+  const workers = new Map<string, EmailWebhookWorker>();
+  const tokens = [
+    process.env.EMAIL_MARKETING_WORKER_TOKEN,
+    ...readAdditionalWorkerTokens(process.env.EMAIL_MARKETING_WEBHOOK_WORKER_TOKENS),
+  ];
+  for (const token of tokens) {
+    const { supabase, merchantId } = createEmailWorkerClient({
+      ...process.env,
+      EMAIL_MARKETING_WORKER_TOKEN: token,
+    });
+    const merchantKey = merchantId.toLowerCase();
+    if (workers.has(merchantKey)) {
+      throw new Error('Email webhook worker credentials contain a duplicate merchant');
+    }
+    workers.set(merchantKey, {
+      supabase,
+      runCampaign: (campaignId) =>
         runProcessEmailCampaignsCli({
           supabase,
           env: { ...process.env, EMAIL_CAMPAIGN_TRIGGER_ID: campaignId },
         }),
-    },
-  });
+    });
+  }
+  const server = createEmailWebhookServer({ triggerSecret, workers });
   server.listen(port, host, () => {
     console.log(
       `[Email Webhook Server] Listening on http://${host}:${port}/webhook`

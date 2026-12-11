@@ -170,8 +170,11 @@ export async function processEmailCampaignQueue(
             );
           } catch (reputationError) {
             console.error(
-              `[Email Queue] Failed to reevaluate campaign ${row.id} reputation`,
-              reputationError
+              '[Email Queue] Failed to reevaluate campaign reputation',
+              {
+                campaignId: row.id,
+                error: reputationError,
+              }
             );
           }
         }

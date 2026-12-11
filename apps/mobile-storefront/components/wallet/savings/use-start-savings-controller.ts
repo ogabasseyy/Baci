@@ -50,6 +50,7 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     useState(false);
   const [initialContributionAmount, setInitialContributionAmount] =
     useState('');
+  const [isLumpSumMode, setIsLumpSumMode] = useState(false);
   const operation = useInitialContributionOperation();
   const [formError, setFormError] = useState<string | null>(null);
   const [acceptsNonWithdrawableTerms, setAcceptsNonWithdrawableTerms] =
@@ -212,6 +213,7 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     setFormError,
     setInitialContributionAmount,
     setInitialContributionEnabled,
+    setIsLumpSumMode,
     setPaymentMethodsError,
     ...sheets,
     setSourceMode,
@@ -245,6 +247,7 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     initialContributionEnabled,
     isAuthorizingCard,
     isLoadingPaymentMethods,
+    isLumpSumMode,
     isProductsLoading,
     isRefetching,
     isSubmitting,
@@ -283,6 +286,29 @@ export function useStartSavingsController(santa?: SantaPlanSetup) {
     setInitialContributionAmount: (value: string) =>
       setInitialContributionAmount(normalizeAmountInput(value)),
     setInitialContributionEnabled,
+    setLumpSumAmount: (value: string) => {
+      const normalized = normalizeAmountInput(value);
+      setFormError(null);
+      setContributionAmount(normalized);
+      setInitialContributionAmount(normalized);
+      setInitialContributionEnabled(true);
+    },
+    setSavingsMode: (nextLumpSum: boolean) => {
+      setFormError(null);
+      setIsLumpSumMode(nextLumpSum);
+      if (nextLumpSum) {
+        setSourceMode('manual');
+        setInitialContributionEnabled(true);
+        const existing = initialContributionAmount || contributionAmount;
+        if (existing) {
+          setContributionAmount(existing);
+          setInitialContributionAmount(existing);
+        }
+      } else {
+        setInitialContributionEnabled(false);
+        setInitialContributionAmount('');
+      }
+    },
     setPaymentMethodsError,
     setPreferredDebitTime,
     setSearchValue,

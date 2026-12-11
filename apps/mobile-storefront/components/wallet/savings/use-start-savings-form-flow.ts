@@ -41,6 +41,7 @@ export function useStartSavingsFormFlow({
   setFormError,
   setInitialContributionAmount,
   setInitialContributionEnabled,
+  setIsLumpSumMode,
   setPaymentMethodsError,
   setShowPreviewModal,
   setShowSuccessModal,
@@ -68,6 +69,7 @@ export function useStartSavingsFormFlow({
   setFormError: (error: string | null) => void;
   setInitialContributionAmount: (value: string) => void;
   setInitialContributionEnabled: (value: boolean) => void;
+  setIsLumpSumMode?: (value: boolean) => void;
   setPaymentMethodsError: (error: string | null) => void;
   setShowPreviewModal: (value: boolean) => void;
   setShowSuccessModal: (value: boolean) => void;
@@ -205,6 +207,7 @@ export function useStartSavingsFormFlow({
     setFormError(null);
     setPaymentMethodsError(null);
     if (nextMode === 'auto_debit') {
+      setIsLumpSumMode?.(false);
       setInitialContributionEnabled(false);
       setInitialContributionAmount('');
     }

@@ -12,6 +12,7 @@ export interface SantaDialogMessage {
 
 export interface StreamSantaReplyOptions {
   updatedMessages: SantaDialogMessage[];
+  customerEmail?: string | null;
   abortControllerRef: { current: AbortController | null };
   processedActionsRef: { current: Set<string> };
   setMessages: Dispatch<SetStateAction<SantaDialogMessage[]>>;
@@ -39,6 +40,7 @@ export class SantaChatAvailabilityError extends Error {
 // React Compiler can memoize SantaChatDialog.
 export async function streamSantaReply({
   updatedMessages,
+  customerEmail,
   abortControllerRef,
   processedActionsRef,
   setMessages,
@@ -62,6 +64,7 @@ export async function streamSantaReply({
     signal: controller.signal,
     body: JSON.stringify({
       messages: updatedMessages.map(({ role, content }) => ({ role, content })),
+      ...(customerEmail ? { customerEmail } : {}),
     }),
   });
 

@@ -61,8 +61,20 @@ it('applies a strict budget reference only to the selected phone', () => {
   const comparison = {
     version: 1 as const,
     targets: [
-      { ...plan.targets[0], model: 'iphone 15', budget: first },
-      { ...plan.targets[1], model: 'galaxy s24', budget: second },
+      {
+        model: 'iphone 15',
+        storage: [],
+        colors: [],
+        conditions: ['used' as const],
+        budget: first,
+      },
+      {
+        model: 'galaxy s24',
+        storage: [256],
+        colors: ['onyx black'],
+        conditions: [],
+        budget: second,
+      },
     ],
     budget: null,
   };

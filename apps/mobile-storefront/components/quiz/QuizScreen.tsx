@@ -252,12 +252,7 @@ export function QuizScreen({
           />
         </QuizGameplayScrollView>
       ) : null}
-      <QuizStageMusicBar
-        event={activeV2Event}
-        hideTimer={status === 'result'}
-        music={music}
-        styles={styles}
-      />
+      <QuizStageMusicBar event={activeV2Event} music={music} styles={styles} />
       {(status === 'question' || status === 'submitting') && v2Attempt ? (
         <QuizGameplayScrollView topKey={v2Attempt.question?.id} styles={styles}>
           <QuizLiveQuestionCard

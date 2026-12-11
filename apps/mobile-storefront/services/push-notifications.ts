@@ -212,6 +212,7 @@ export function handleNotificationResponse(
   invalidateSavingsWallet?: () => void | Promise<void>
 ): void | Promise<void> {
   const { data } = response.notification.request.content;
+  if (!data) return;
   if (data.type === 'quiz_live' && typeof data.eventId === 'string')
     return navigate('quiz', { eventId: data.eventId });
 

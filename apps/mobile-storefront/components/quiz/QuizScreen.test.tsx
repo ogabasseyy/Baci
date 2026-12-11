@@ -230,6 +230,21 @@ describe('QuizScreen', () => {
     ).toBeTruthy();
   });
 
+  it('loads a new notification target when the lobby is already loaded', async () => {
+    const { rerender } = render(<QuizScreen integrityTier="device" />);
+    expect(await screen.findByText('Daily Prize Quiz')).toBeTruthy();
+
+    const target = { ...quizEvent, id: 'event-push', title: 'New Super Quiz' };
+    jest.mocked(fetchQuizEvents).mockResolvedValueOnce([target]);
+    rerender(<QuizScreen focusedEventId={target.id} integrityTier="device" />);
+
+    expect(await screen.findByText('New Super Quiz')).toBeTruthy();
+    expect(fetchQuizEvents).toHaveBeenLastCalledWith({
+      focusedEventId: target.id,
+    });
+    expect(fetchQuizEvents).toHaveBeenCalledTimes(2);
+  });
+
   it('shows a pending start state and renders the first question after start', async () => {
     const startDeferred = createDeferred<QuizAttempt>();
     jest.mocked(startQuizAttempt).mockReturnValueOnce(startDeferred.promise);

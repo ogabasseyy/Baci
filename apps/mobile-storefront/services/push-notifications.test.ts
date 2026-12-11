@@ -183,6 +183,17 @@ describe('resolveNativeBuildNumber', () => {
 });
 
 describe('handleNotificationResponse', () => {
+  it('ignores a notification with no data', () => {
+    const navigate =
+      jest.fn<Parameters<typeof handleNotificationResponse>[1]>();
+    const response = {
+      notification: { request: { content: {} } },
+    } as unknown as Parameters<typeof handleNotificationResponse>[0];
+
+    expect(handleNotificationResponse(response, navigate)).toBeUndefined();
+    expect(navigate).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     jest.clearAllMocks();
     mockCallOrder.length = 0;

@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { View } from 'react-native';
 import { useShallow } from 'zustand/react/shallow';
 import { createLogger } from '@/lib/logger';
@@ -140,10 +140,20 @@ export function QuizScreen({
     ...resultReadContext,
     enabled: status === 'result' && v2LifecycleStatus === 'final',
   });
+  const loadedFocus = useRef<string | null>(null);
   useEffect(() => {
     let mounted = true;
-    if (status === 'idle') {
-      loadEvents(authUserId ? fetchQuizEvents : async () => []).catch((err) => {
+    const focus =
+      focusedEventId && authUserId ? `${authUserId}:${focusedEventId}` : null;
+    if (!focus) loadedFocus.current = null;
+    if (
+      status === 'idle' ||
+      (status === 'ready' && focus && loadedFocus.current !== focus)
+    ) {
+      loadedFocus.current = focus;
+      loadEvents(() =>
+        authUserId ? fetchQuizEvents({ focusedEventId }) : Promise.resolve([])
+      ).catch((err) => {
         log.warn('Failed to load quiz events', err);
         if (mounted) setError(getQuizErrorMessage(err, 'Quiz action failed'));
       });
@@ -151,7 +161,7 @@ export function QuizScreen({
     return () => {
       mounted = false;
     };
-  }, [authUserId, loadEvents, setError, status]);
+  }, [authUserId, focusedEventId, loadEvents, setError, status]);
   const { adsPrewarmFailed, dobGate, requestStart, usernameGate } =
     useQuizStartFlow({
       events,
@@ -211,8 +221,9 @@ export function QuizScreen({
     serverNow: v2Attempt?.serverNow ?? terminalContext?.serverNow,
     status,
   });
-  const refreshEvents = () =>
-    loadEvents(authUserId ? fetchQuizEvents : async () => []);
+  const fetchLobbyEvents = () =>
+    authUserId ? fetchQuizEvents({ focusedEventId }) : Promise.resolve([]);
+  const refreshEvents = () => loadEvents(fetchLobbyEvents);
   return (
     <View style={styles.screen}>
       <QuizScreenFeedback
@@ -226,7 +237,7 @@ export function QuizScreen({
       {!error && shouldShowEventList(status) ? (
         <QuizEventsList
           events={events}
-          fetchEvents={authUserId ? fetchQuizEvents : undefined}
+          fetchEvents={authUserId ? fetchLobbyEvents : undefined}
           focusedEventId={focusedEventId}
           isStarting={status === 'starting'}
           isSignedIn={authUserId !== null}

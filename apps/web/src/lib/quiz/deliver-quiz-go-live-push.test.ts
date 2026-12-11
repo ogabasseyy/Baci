@@ -35,7 +35,11 @@ describe('deliverQuizGoLivePush', () => {
     });
     await expect(
       deliverQuizGoLivePush(client, { send, now: () => now })
-    ).resolves.toEqual({ claimed: 5, failedCompletions: 0 });
+    ).resolves.toEqual({
+      claimed: 5,
+      failedCompletions: 0,
+      outcomes: { accepted: 1, rejected: 2, unknown: 2 },
+    });
     expect(send).toHaveBeenCalledExactlyOnceWith(
       claims.slice(1).map((claim) => ({
         to: claim.push_token,
@@ -66,7 +70,11 @@ describe('deliverQuizGoLivePush', () => {
     const send = vi.fn().mockRejectedValue(new Error('network'));
     await expect(
       deliverQuizGoLivePush(client, { send, now: () => now })
-    ).resolves.toEqual({ claimed: 5, failedCompletions: 5 });
+    ).resolves.toEqual({
+      claimed: 5,
+      failedCompletions: 5,
+      outcomes: { accepted: 0, rejected: 1, unknown: 4 },
+    });
     expect(send).toHaveBeenCalledTimes(1);
     expect(rpc).toHaveBeenCalledWith('quiz_go_live_finish_push', {
       p_claim_token: 'claim-1',

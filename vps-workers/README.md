@@ -230,7 +230,12 @@ between batches. On the minute fallback, each invocation drains one batch.
 Expiry is the earlier of ten minutes after activation and the last entry time.
 An interrupted or ambiguous send does not release its dispatch reservation,
 because Expo could have accepted it already. Check the existing receipt
-processing path for accepted tickets.
+processing path for accepted tickets. The receipt poller shares a limit of
+1,000 pending tickets every 30 minutes across quiz and transactional pushes.
+Before enabling for a launch, verify available capacity after ordinary receipts
+and outstanding pending tickets. Use separate receipt capacity before exceeding
+that shared budget. Older storefront app builds can show the notification but
+ignore its tap, so verify the supported client versions before broad delivery.
 
 Merchant cancellation refund and email outbox work uses the trusted
 `/api/cron/process-settlements?cancellationsOnly=true` mode every five minutes;

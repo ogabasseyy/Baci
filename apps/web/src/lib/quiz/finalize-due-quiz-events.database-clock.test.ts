@@ -84,7 +84,11 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
 
   it('forwards scheduled promotion to the enabled VPS push worker', async () => {
     vi.stubEnv('QUIZ_GO_LIVE_PUSH_ENABLED', 'true');
-    mocks.deliverPush.mockResolvedValue({ claimed: 0, failedCompletions: 0 });
+    mocks.deliverPush.mockResolvedValue({
+      claimed: 0,
+      failedCompletions: 0,
+      outcomes: { accepted: 0, rejected: 0, unknown: 0 },
+    });
     mocks.rpc.mockImplementation(async (name) => ({
       data:
         name === 'process_due_quiz_deadlines_v2'

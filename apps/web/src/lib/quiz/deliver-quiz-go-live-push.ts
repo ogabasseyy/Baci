@@ -98,6 +98,10 @@ export async function deliverQuizGoLivePush(
   if (error?.code === 'PGRST202') return null;
   if (error || !data) throw new Error('Quiz push claim failed');
   const completions = await getCompletions(data, send, now);
+  const outcomes = { accepted: 0, rejected: 0, unknown: 0 };
+  for (const completion of completions) {
+    outcomes[completion.p_outcome] += 1;
+  }
   let failedCompletions = 0;
   for (let offset = 0; offset < completions.length; offset += 10) {
     const batch = completions.slice(offset, offset + 10);
@@ -113,5 +117,5 @@ export async function deliverQuizGoLivePush(
       ({ status }) => status === 'rejected'
     ).length;
   }
-  return { claimed: data.length, failedCompletions };
+  return { claimed: data.length, failedCompletions, outcomes };
 }

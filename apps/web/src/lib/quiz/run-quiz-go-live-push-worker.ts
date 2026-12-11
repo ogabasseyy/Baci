@@ -31,6 +31,16 @@ export function createQuizGoLivePushWorker<Context>(
       if (result?.failedCompletions) {
         warn('Quiz push dispatch completion failed');
       }
+      if (
+        result &&
+        (result.outcomes.unknown > 0 ||
+          (result.claimed > 0 && result.outcomes.accepted === 0))
+      ) {
+        const { accepted, rejected, unknown } = result.outcomes;
+        warn(
+          `Quiz push outcomes: ${accepted} accepted, ${rejected} rejected, ${unknown} unknown`
+        );
+      }
       dirty ||= result?.claimed === QUIZ_PUSH_BATCH_SIZE;
       nextAllowed =
         now() +

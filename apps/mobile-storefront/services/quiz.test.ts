@@ -50,6 +50,47 @@ describe('quiz event service', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it.each([
+    'scheduled',
+    'missing',
+  ] as const)('reads the origin when a notification event is %s in Edge', async (state) => {
+    mockAuthState.mockReturnValue({ user: { id: 'owner' } });
+    mockResolveTicket.mockResolvedValueOnce('bqt1.owner.sig');
+    const event = {
+      endsAt: '2026-12-11T18:10:00.000Z',
+      id: 'target',
+      prizeName: 'Airtime',
+      questionCount: 5,
+      startsAt: '2026-12-11T18:00:00.000Z',
+      status: 'open' as const,
+      title: 'Super Quiz',
+    };
+    mockFetchEdgeEvents.mockResolvedValueOnce([
+      state === 'scheduled'
+        ? { ...event, status: 'scheduled' }
+        : { ...event, id: 'other' },
+    ]);
+    mockFetch.mockResolvedValueOnce(
+      Response.json({ entryMode: 'free-v1', events: [event] })
+    );
+
+    await expect(
+      fetchQuizEvents({ focusedEventId: event.id })
+    ).resolves.toEqual([
+      expect.objectContaining({ id: event.id, status: 'open' }),
+    ]);
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+
+    mockFetch.mockClear();
+    mockResolveTicket.mockResolvedValueOnce('bqt1.owner.sig');
+    const activeEvent = { ...event, status: 'active' as const };
+    mockFetchEdgeEvents.mockResolvedValueOnce([activeEvent]);
+    await expect(
+      fetchQuizEvents({ focusedEventId: event.id })
+    ).resolves.toEqual([activeEvent]);
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+
   it('does not send a restored ticket when the account changes during lookup', async () => {
     mockAuthState.mockReturnValue({ user: { id: 'owner' } });
     mockResolveTicket.mockImplementationOnce(async () => {

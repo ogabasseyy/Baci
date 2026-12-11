@@ -61,7 +61,12 @@ BEGIN
   ) VALUES
     (v_event, v_empty, 'r', 'b', v_start, 'completed', repeat('a',64), '[]'),
     (v_event, v_timeout, 'r', 'b', v_start, 'completed', repeat('a',64), '[{"timeout":true}]'),
-    (v_event, v_wrong, 'r', 'b', v_start, 'completed', repeat('a',64), '[{"raw_answer":"wrong"}]');
+    (v_event, v_late, 'r', 'b', v_start, 'completed', repeat('a',64),
+      jsonb_build_array(jsonb_build_object('raw_answer','wrong','timeout',false,
+        'issued_at',v_start,'received_at',v_start + interval '10 seconds'))),
+    (v_event, v_wrong, 'r', 'b', v_start, 'completed', repeat('a',64),
+      jsonb_build_array(jsonb_build_object('raw_answer','wrong','timeout',false,
+        'issued_at',v_start,'received_at',v_start + interval '1 second')));
   IF (SELECT attempt_id FROM private.quiz_ranked_candidates_v2(v_event) WHERE rank = 1)
       IS DISTINCT FROM v_wrong THEN
     RAISE EXCEPTION 'Staged answers did not determine eligibility before backfill';

@@ -281,16 +281,17 @@ describe('ChatModal', () => {
     });
   });
 
-  it('renders circular Santa header avatar when santaMode is enabled', () => {
-    renderChatModal({ santaMode: true, messages: [] });
+  it('names Santa above the Ekaette credit and keeps the shopping composer', () => {
+    renderChatModal({ santaMode: false, festive: true, messages: [] });
+    expect(screen.getByText('Santa')).toBeOnTheScreen();
+    expect(screen.getByText('Powered by Ekaette')).toBeTruthy();
+    expect(
+      screen.getByPlaceholderText('Type your message...')
+    ).toBeOnTheScreen();
+    expect(screen.queryByText('Ogabassey AI')).toBeNull();
 
     const headerAvatar = screen.getByTestId('santa-head-header');
-    expect(headerAvatar).toBeTruthy();
     expect(headerAvatar).toHaveProp('accessible', false);
-    expect(StyleSheet.flatten(headerAvatar.props.style)).toMatchObject({
-      width: 28,
-      height: 28,
-      borderRadius: 14,
-    });
+    expect(headerAvatar).toHaveStyle({ width: 40, height: 40 });
   });
 });

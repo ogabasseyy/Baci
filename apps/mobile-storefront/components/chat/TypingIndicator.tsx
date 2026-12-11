@@ -11,7 +11,11 @@ const DOT_ANIMATION_MS = 520;
 // reordered, so positional keys are stable by construction.
 const DOT_KEYS = ['typing-dot-0', 'typing-dot-1', 'typing-dot-2'];
 
-export function TypingIndicator() {
+export function TypingIndicator({
+  festive = false,
+}: {
+  festive?: boolean;
+} = {}) {
   const [animatedValues] = useState(() =>
     Array.from({ length: DOT_COUNT }, () => new Animated.Value(0.35))
   );
@@ -56,7 +60,9 @@ export function TypingIndicator() {
   return (
     <View
       style={styles.container}
-      accessibilityLabel="Ogabassey AI is typing"
+      accessibilityLabel={
+        festive ? 'Santa is typing' : 'Ogabassey AI is typing'
+      }
       accessibilityRole="progressbar"
     >
       {DOT_KEYS.map((key, index) => (

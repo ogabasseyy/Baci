@@ -28,7 +28,7 @@ describe('ChatPanelHeader', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
-  it('renders Santa AI avatar and title in santa mode', () => {
+  it('renders Santa avatar and title in santa mode', () => {
     render(
       <ChatPanelHeader
         closeButtonRef={createRef()}
@@ -39,6 +39,6 @@ describe('ChatPanelHeader', () => {
     );
 
     expect(screen.getByAltText('Santa')).toBeInTheDocument();
-    expect(screen.getByRole('heading')).toHaveTextContent('Santa AI');
+    expect(screen.getByRole('heading')).toHaveTextContent('Santa');
   });
 });

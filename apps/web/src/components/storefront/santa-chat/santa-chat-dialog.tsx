@@ -109,7 +109,7 @@ export function SantaChatDialog({
                   width={40}
                   height={40}
                   sizes="40px"
-                  className="rounded-full object-cover"
+                  className="scale-[1.47] object-contain"
                 />
                 <div
                   className="bg-red-100 p-3 rounded-t-xl rounded-br-xl shadow-md flex items-center"

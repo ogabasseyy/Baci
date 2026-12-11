@@ -19,7 +19,7 @@ const attempt = {
 it('projects the ranking fields without copying the answer bundle', () => {
   expect(
     archiveAttemptSchema.parse({ ...attempt, bundle: { answers: [] } })
-  ).toEqual(attempt);
+  ).toEqual({ ...attempt, hasTimelyAnswer: false });
 });
 
 it('rejects a score outside the question count', () => {

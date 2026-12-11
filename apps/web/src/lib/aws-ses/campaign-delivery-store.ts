@@ -4,6 +4,24 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EmailTenantRow } from './campaign-tenant';
 
 const PAGE_SIZE = 1000;
+const PROCESSING_LEASE_MS = 15 * 60 * 1000;
+
+function isAbandonedProcessingClaim(row: {
+  status?: unknown;
+  updated_at?: unknown;
+  ses_message_id?: unknown;
+}): boolean {
+  if (row.status !== 'processing' || row.ses_message_id) {
+    return false;
+  }
+  if (typeof row.updated_at !== 'string') {
+    return false;
+  }
+  const updatedMs = Date.parse(row.updated_at);
+  return (
+    Number.isFinite(updatedMs) && Date.now() - updatedMs >= PROCESSING_LEASE_MS
+  );
+}
 
 export async function isTenantPaused(
   supabase: SupabaseClient,
@@ -73,7 +91,7 @@ export async function fetchAllProcessedRecipientEmails(
   while (true) {
     const { data, error } = await supabase
       .from('email_campaign_deliveries')
-      .select('recipient_email, status')
+      .select('recipient_email, status, updated_at, ses_message_id')
       .eq('campaign_id', campaignId)
       .order('recipient_email', { ascending: true })
       .range(offset, offset + PAGE_SIZE - 1);
@@ -84,7 +102,11 @@ export async function fetchAllProcessedRecipientEmails(
 
     const batch = data ?? [];
     for (const row of batch) {
-      if (row.status !== 'pending' && row.status !== 'failed') {
+      if (
+        row.status !== 'pending' &&
+        row.status !== 'failed' &&
+        !isAbandonedProcessingClaim(row)
+      ) {
         processed.add(String(row.recipient_email).trim().toLowerCase());
       }
     }

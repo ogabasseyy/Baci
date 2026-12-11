@@ -256,6 +256,10 @@ DECLARE
   v_month_used integer;
   v_existing_id uuid;
   v_existing_status text;
+  v_existing_updated_at timestamptz;
+  v_existing_ses_message_id text;
+  v_lease_cutoff timestamptz := now() - interval '15 minutes';
+  v_is_stale_processing boolean := false;
 BEGIN
   SELECT
     et.reputation_status,
@@ -278,14 +282,23 @@ BEGIN
     RETURN;
   END IF;
 
-  SELECT id, status
-  INTO v_existing_id, v_existing_status
+  SELECT id, status, updated_at, ses_message_id
+  INTO v_existing_id, v_existing_status, v_existing_updated_at, v_existing_ses_message_id
   FROM public.email_campaign_deliveries
   WHERE campaign_id = p_campaign_id
     AND recipient_email = v_email
   FOR UPDATE;
 
-  IF v_existing_id IS NOT NULL AND v_existing_status NOT IN ('pending', 'failed') THEN
+  v_is_stale_processing := (
+    v_existing_status = 'processing'
+    AND v_existing_ses_message_id IS NULL
+    AND v_existing_updated_at < v_lease_cutoff
+  );
+
+  IF v_existing_id IS NOT NULL
+    AND v_existing_status NOT IN ('pending', 'failed')
+    AND NOT v_is_stale_processing
+  THEN
     RETURN QUERY SELECT 'already_processed'::text, false;
     RETURN;
   END IF;
@@ -296,7 +309,10 @@ BEGIN
   WHERE merchant_id = p_merchant_id
     AND (
       (sent_at IS NOT NULL AND sent_at >= v_start_of_day)
-      OR (status = 'processing' AND updated_at >= v_start_of_day)
+      OR (
+        status = 'processing'
+        AND updated_at >= GREATEST(v_start_of_day, v_lease_cutoff)
+      )
     );
 
   IF v_day_used >= v_daily_limit THEN
@@ -310,7 +326,10 @@ BEGIN
   WHERE merchant_id = p_merchant_id
     AND (
       (sent_at IS NOT NULL AND sent_at >= v_start_of_month)
-      OR (status = 'processing' AND updated_at >= v_start_of_month)
+      OR (
+        status = 'processing'
+        AND updated_at >= GREATEST(v_start_of_month, v_lease_cutoff)
+      )
     );
 
   IF v_month_used >= v_monthly_limit THEN

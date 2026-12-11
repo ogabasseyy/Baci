@@ -153,6 +153,7 @@ export async function persistCampaignSummary(
   }
 ): Promise<{ sentCount: number }> {
   let persistedSentCount = params.fallbackSentCount;
+  let effectiveStatus = params.status;
   const countQuery = supabase
     .from('email_campaign_deliveries')
     .select('id', { count: 'exact', head: true })
@@ -171,16 +172,35 @@ export async function persistCampaignSummary(
     }
   }
 
+  if (effectiveStatus === 'sent') {
+    const inFlightQuery = supabase
+      .from('email_campaign_deliveries')
+      .select('id', { count: 'exact', head: true })
+      .eq('campaign_id', params.campaignId);
+    if (typeof inFlightQuery.eq === 'function') {
+      const { count: inFlightCount, error: inFlightError } =
+        await inFlightQuery.eq('status', 'processing');
+      if (inFlightError) {
+        throw new Error(
+          `Failed to verify in-flight deliveries: ${inFlightError.message}`
+        );
+      }
+      if ((inFlightCount ?? 0) > 0) {
+        effectiveStatus = 'sending';
+      }
+    }
+  }
+
   const now = new Date().toISOString();
   const { error: updateError } = await supabase
     .from('email_campaigns')
     .update({
       tenant_id: params.tenantId,
-      status: params.status,
+      status: effectiveStatus,
       total_recipients: params.totalRecipients,
       sent_count: persistedSentCount,
       updated_at: now,
-      ...(params.status === 'sent' ? { completed_at: now } : {}),
+      ...(effectiveStatus === 'sent' ? { completed_at: now } : {}),
     })
     .eq('id', params.campaignId);
 

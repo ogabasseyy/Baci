@@ -48,7 +48,7 @@ describe('analytics event wrappers', () => {
     });
   });
 
-  it('emits the shared checkout funnel events with platform context', () => {
+  it('emits the shared checkout funnel events with platform context', async () => {
     trackCheckoutStarted({ itemCount: 2, subtotal: 450000 });
     trackCheckoutStep('shipping_info');
     trackCheckoutPaymentMethodSelected('invoice');
@@ -58,7 +58,7 @@ describe('analytics event wrappers', () => {
       orderNumber: 'BAC-001',
       total: 450000,
     });
-    trackCheckoutPaymentStarted({
+    await trackCheckoutPaymentStarted({
       orderId: 'order-2',
       paymentMethod: 'paystack',
       value: 450000,
@@ -118,7 +118,8 @@ describe('analytics event wrappers', () => {
         order_id: 'order-2',
         payment_status: 'paid',
         reference: 'ref-1',
-      })
+      }),
+      { flush: true }
     );
     expect(trackEvent).toHaveBeenCalledWith(
       'payment_failed',

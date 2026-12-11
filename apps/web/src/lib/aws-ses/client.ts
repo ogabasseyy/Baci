@@ -22,6 +22,13 @@ export class AwsSesError extends Error {
     this.statusCode = options?.statusCode;
     this.code = options?.code;
   }
+
+  get explicitlyRejected(): boolean {
+    const status = this.statusCode;
+    return (
+      status !== undefined && status >= 400 && status < 500 && status !== 408
+    );
+  }
 }
 
 export interface SesDomainIdentityResult {

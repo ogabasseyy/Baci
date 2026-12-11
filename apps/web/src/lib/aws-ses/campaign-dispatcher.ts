@@ -1,5 +1,7 @@
 import 'server-only';
 
+import { setTimeout as sleep } from 'node:timers/promises';
+
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AwsSesConfig, getAwsSesConfig } from '@/lib/aws-ses/config';
 import { isEmailSuppressed } from '@/lib/email-suppression';
@@ -8,6 +10,7 @@ import {
   fetchAllProcessedRecipientEmails,
   getRemainingQuota,
   isTenantPaused,
+  markCampaignDeliverySendStarted,
   persistCampaignSummary,
   recordCampaignDeliveryOutcome,
   reevaluateCampaignReputation,
@@ -16,16 +19,17 @@ import { queueEmailCampaignForWorker } from './campaign-queue-enqueue';
 import { dispatchTestCampaignEmail } from './campaign-summary-store';
 import {
   type DispatchCampaignResult,
-  EMAIL_CAMPAIGN_SELECT,
-  EMAIL_TENANT_SELECT,
   type EmailCampaignRow,
-  type EmailTenantRow,
   ensureMerchantEmailTenant,
   loadCampaignOrThrow,
   renderCampaignForRecipient,
   resolveAuthorizedFromAddress,
 } from './campaign-tenant';
-import { type SesFetchImplementation, sendSesEmail } from './client';
+import {
+  AwsSesError,
+  type SesFetchImplementation,
+  sendSesEmail,
+} from './client';
 import { resolveSegmentRecipients } from './segment-recipients';
 import { ensureSenderDomainAssociated } from './tenant-resources';
 
@@ -36,12 +40,8 @@ export {
   type EmailCampaignRow,
   type EmailTenantRow,
   ensureMerchantEmailTenant,
-  queueEmailCampaignForWorker,
-};
-
-function defaultSleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
-}
+} from './campaign-tenant';
+export { queueEmailCampaignForWorker };
 
 export async function dispatchEmailCampaign({
   campaignId,
@@ -53,7 +53,7 @@ export async function dispatchEmailCampaign({
   returnOnQuotaReached = false,
   config = getAwsSesConfig(),
   fetchImpl,
-  sleepImpl = defaultSleep,
+  sleepImpl = sleep,
 }: {
   campaignId: string;
   merchantId: string;
@@ -67,7 +67,6 @@ export async function dispatchEmailCampaign({
   sleepImpl?: (ms: number) => Promise<void>;
 }): Promise<DispatchCampaignResult> {
   const campaign = await loadCampaignOrThrow(supabase, campaignId, merchantId);
-
   const tenant = await ensureMerchantEmailTenant(
     supabase,
     merchantId,
@@ -195,6 +194,13 @@ export async function dispatchEmailCampaign({
     }
 
     processedInLoop += 1;
+    const sendStarted = await markCampaignDeliverySendStarted(supabase, {
+      campaignId,
+      merchantId,
+      recipientEmail: recipient.email,
+      startedAt: sentAt,
+    });
+    if (!sendStarted) continue;
     let sesMessageId: string | null = null;
     try {
       const { rendered, listUnsubscribeUrl } = renderCampaignForRecipient({
@@ -224,6 +230,11 @@ export async function dispatchEmailCampaign({
       sesMessageId = result.messageId;
     } catch (error) {
       failedNow += 1;
+      if (!(error instanceof AwsSesError && error.explicitlyRejected)) {
+        // A timeout or service error can still mean SES accepted this message.
+        // Keep the send marker so a later worker cannot automatically resend it.
+        throw new Error('SES delivery outcome is uncertain', { cause: error });
+      }
       await recordCampaignDeliveryOutcome(supabase, {
         campaignId,
         merchantId,

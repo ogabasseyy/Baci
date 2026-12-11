@@ -1,10 +1,11 @@
-import type { SupabaseClient } from '@supabase/supabase-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AwsSesConfig } from '@/lib/aws-ses/config';
+import { createDispatcherSupabaseMock } from './campaign-dispatcher.test-support';
 
 const sendSesEmailMock = vi.fn();
 
-vi.mock('./client', () => ({
+vi.mock('./client', async (load) => ({
+  ...(await load<typeof import('./client')>()),
   sendSesEmail: (...args: unknown[]) => sendSesEmailMock(...args),
   createSesTenant: vi.fn().mockResolvedValue({ created: true }),
 }));
@@ -22,211 +23,6 @@ const sesConfig: AwsSesConfig = {
   unsubscribeSecret: 'unsub-secret-32-chars-minimum-1234',
   configured: true,
 };
-
-function createDispatcherSupabaseMock(options?: {
-  reputationStatus?: 'healthy' | 'paused';
-  deliveriesCount?: number;
-  subject?: string;
-  htmlBody?: string;
-  textBody?: string;
-  recipientName?: string;
-}) {
-  const campaignUpdates: unknown[] = [];
-  const deliveryUpserts: unknown[] = [];
-  const campaign = {
-    id: 'camp-1',
-    merchant_id: 'merchant-1',
-    tenant_id: 'tenant-1',
-    name: 'Santa Launch',
-    template_key: 'santa-2026-launch',
-    subject: options?.subject ?? 'Santa is LIVE!',
-    preview_text: 'Preview',
-    html_body: options?.htmlBody ?? '<p>Santa</p>',
-    text_body: options?.textBody ?? 'Santa',
-    segment: 'recent_buyers_2026',
-    status: 'draft',
-    total_recipients: 0,
-    sent_count: 0,
-    delivered_count: 0,
-    bounce_count: 0,
-    complaint_count: 0,
-    unsubscribe_count: 0,
-    created_at: '2026-12-08T10:00:00Z',
-  };
-  const tenant = {
-    id: 'tenant-1',
-    merchant_id: 'merchant-1',
-    aws_tenant_name: 'baci-ogabassey-mercha',
-    aws_configuration_set: 'baci-marketing',
-    sending_domain: 'ogabassey.com',
-    from_email: 'newsletter@ogabassey.com',
-    from_name: 'Ogabassey',
-    reply_to_email: 'support@ogabassey.com',
-    verification_status: 'verified',
-    reputation_status: options?.reputationStatus ?? 'healthy',
-    reputation_pause_reason:
-      options?.reputationStatus === 'paused' ? 'Bounce rate exceeded 5%' : null,
-    plan_contact_limit: 2500,
-    monthly_send_limit: 25000,
-    daily_warmup_limit: 200,
-  };
-
-  const makePaged = <T>(rows: T[]) => {
-    const chain = {
-      select: () => chain,
-      eq: () => chain,
-      gte: () => chain,
-      or: () => chain,
-      order: () => chain,
-      range: async (from: number, to: number) => ({
-        data: rows.slice(from, to + 1),
-        error: null,
-      }),
-      limit: async () => ({ data: rows, error: null }),
-    };
-    return chain;
-  };
-
-  const supabase = {
-    from: vi.fn((table: string) => {
-      if (table === 'email_campaigns') {
-        return {
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({ data: campaign, error: null }),
-              }),
-              maybeSingle: async () => ({
-                data: {
-                  sent_count: 1,
-                  bounce_count: 0,
-                  permanent_bounce_count: 0,
-                  complaint_count: 0,
-                },
-                error: null,
-              }),
-            }),
-          }),
-          update: (values: { status: string }) => ({
-            eq: () => ({
-              select: () => ({
-                maybeSingle: async () => {
-                  campaignUpdates.push(values);
-                  return {
-                    data: { sent_count: 1, status: values.status },
-                    error: null,
-                  };
-                },
-              }),
-            }),
-          }),
-        };
-      }
-      if (table === 'merchant_email_domains') {
-        const chain = {
-          select: () => chain,
-          eq: () => chain,
-          maybeSingle: async () => ({
-            data: {
-              domain: 'ogabassey.com',
-              merchants: {
-                plan_tier: 'pro',
-                plan_expires_at: null,
-                premium_features: ['custom_email_domain'],
-              },
-            },
-            error: null,
-          }),
-        };
-        return chain;
-      }
-      if (table === 'domains') {
-        const chain = {
-          select: () => chain,
-          eq: () => chain,
-          in: () => chain,
-          limit: async () => ({ data: [{ id: 'dom-1' }], error: null }),
-        };
-        return chain;
-      }
-      if (table === 'email_tenants') {
-        return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({ data: tenant, error: null }),
-            }),
-          }),
-        };
-      }
-      if (table === 'orders') {
-        return makePaged([
-          {
-            customer_email: 'buyer1@example.com',
-            customer_name: options?.recipientName ?? 'Ada',
-          },
-          { customer_email: 'suppressed@example.com', customer_name: 'Sup' },
-        ]);
-      }
-      if (table === 'email_suppressions') {
-        const suppressed = [{ email: 'suppressed@example.com' }];
-        const chain = {
-          select: () => chain,
-          eq: (_col: string, val: string) => {
-            const inner = {
-              or: () => ({
-                limit: async () => ({
-                  data: val === 'suppressed@example.com' ? suppressed : [],
-                  error: null,
-                }),
-              }),
-            };
-            return inner;
-          },
-          or: () => chain,
-          order: () => chain,
-          range: async (from: number, to: number) => ({
-            data: suppressed.slice(from, to + 1),
-            error: null,
-          }),
-        };
-        return chain;
-      }
-      if (table === 'newsletter_subscribers') {
-        return makePaged([]);
-      }
-      if (table === 'email_campaign_deliveries') {
-        return {
-          select: (
-            _cols: string,
-            opts?: { count?: string; head?: boolean }
-          ) => {
-            if (opts?.head) {
-              return {
-                eq: () => ({
-                  not: () => ({
-                    gte: async () => ({
-                      count: options?.deliveriesCount ?? 0,
-                      error: null,
-                    }),
-                  }),
-                }),
-              };
-            }
-            return makePaged([]);
-          },
-          insert: async () => ({ error: null }),
-          upsert: async (row: unknown) => {
-            deliveryUpserts.push(row);
-            return { error: null };
-          },
-        };
-      }
-      throw new Error(`Unexpected table ${table}`);
-    }),
-  } as unknown as SupabaseClient;
-
-  return { supabase, campaignUpdates, deliveryUpserts };
-}
 
 describe('dispatchEmailCampaign', () => {
   beforeEach(() => {
@@ -278,6 +74,31 @@ describe('dispatchEmailCampaign', () => {
       sent_count: 0,
       total_recipients: 1,
     });
+  });
+
+  it('never calls SES when another worker already started the claimed delivery', async () => {
+    const { supabase } = createDispatcherSupabaseMock({ alreadyStarted: true });
+    await dispatchEmailCampaign({
+      campaignId: 'camp-1',
+      merchantId: 'merchant-1',
+      supabase,
+      config: sesConfig,
+    });
+    expect(sendSesEmailMock).not.toHaveBeenCalled();
+  });
+
+  it('does not record a retryable failure when a send may already have reached SES', async () => {
+    const { supabase, deliveryUpserts } = createDispatcherSupabaseMock();
+    sendSesEmailMock.mockRejectedValueOnce(new Error('connection closed'));
+    await expect(
+      dispatchEmailCampaign({
+        campaignId: 'camp-1',
+        merchantId: 'merchant-1',
+        supabase,
+        config: sesConfig,
+      })
+    ).rejects.toThrow('SES delivery outcome is uncertain');
+    expect(deliveryUpserts).toEqual([]);
   });
 
   it('blocks sending when tenant is paused or unsubscribe secret is missing', async () => {

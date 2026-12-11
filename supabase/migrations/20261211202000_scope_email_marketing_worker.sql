@@ -57,12 +57,16 @@ GRANT SELECT (id, merchant_id, tenant_id, name, template_key, subject, preview_t
   bounce_count, permanent_bounce_count, complaint_count, unsubscribe_count, created_at, scheduled_at, completed_at),
   UPDATE (tenant_id, status, total_recipients, sent_count, updated_at, completed_at)
   ON public.email_campaigns TO email_marketing_worker;
+-- A durable marker distinguishes a crash before the provider call from a
+-- request whose outcome is uncertain. Only the former may expire and retry.
+ALTER TABLE public.email_campaign_deliveries ADD COLUMN send_started_at timestamptz;
+
 GRANT SELECT (id, campaign_id, merchant_id, recipient_email, status, ses_message_id,
-  sent_at, delivered_at, updated_at),
+  sent_at, delivered_at, updated_at, send_started_at),
   INSERT (campaign_id, merchant_id, recipient_email, recipient_name, status,
     ses_message_id, sent_at, error_message, updated_at),
   UPDATE (campaign_id, merchant_id, recipient_email, recipient_name, status,
-    ses_message_id, sent_at, error_message, updated_at)
+    ses_message_id, sent_at, error_message, updated_at, send_started_at)
   ON public.email_campaign_deliveries TO email_marketing_worker;
 
 CREATE POLICY email_worker_tenant_read ON public.email_tenants
@@ -253,6 +257,15 @@ BEGIN
     )
   THEN
     RAISE EXCEPTION 'Email worker campaign is outside its active merchant scope' USING ERRCODE = '42501';
+  END IF;
+  IF EXISTS (
+    SELECT 1 FROM public.email_campaign_deliveries d
+    WHERE d.campaign_id = p_campaign_id
+      AND d.recipient_email = lower(btrim(p_recipient_email))
+      AND d.status = 'processing' AND d.send_started_at IS NOT NULL
+  ) THEN
+    RETURN QUERY SELECT 'already_processed'::text, false;
+    RETURN;
   END IF;
   RETURN QUERY SELECT * FROM public.claim_email_campaign_delivery_with_quota(
     p_campaign_id, p_merchant_id, p_recipient_email, p_recipient_name

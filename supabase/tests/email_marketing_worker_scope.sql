@@ -92,6 +92,18 @@ BEGIN
     RAISE EXCEPTION 'A stale summary lowered the count or completed an in-flight campaign';
   END IF;
 
+  UPDATE public.email_campaign_deliveries
+  SET send_started_at = now() - interval '20 minutes', updated_at = now() - interval '20 minutes'
+  WHERE campaign_id = '62a00000-0000-4000-8000-000000000021'
+    AND recipient_email = 'buyer-two@example.com';
+  SELECT claimed INTO claim_result FROM public.email_worker_claim_delivery(
+    '62a00000-0000-4000-8000-000000000021',
+    '62a00000-0000-4000-8000-000000000001', 'buyer-two@example.com'
+  );
+  IF COALESCE(claim_result, true) THEN
+    RAISE EXCEPTION 'An uncertain SES attempt was reclaimed after the lease expired';
+  END IF;
+
   IF auth.role() <> 'email_marketing_worker' THEN
     RAISE EXCEPTION 'Wrapper role leaked into its caller';
   END IF;

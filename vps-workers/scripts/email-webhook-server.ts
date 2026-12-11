@@ -12,6 +12,7 @@ import { createEmailWorkerClient } from '../../apps/web/src/lib/aws-ses/email-wo
 import type { EmailWebhookForwardPayload } from '../../apps/web/src/lib/aws-ses/forward-email-webhook';
 import { processEmailUnsubscribe } from '../../apps/web/src/lib/aws-ses/unsubscribe-processor';
 import { processSesWebhookEvent } from '../../apps/web/src/lib/aws-ses/webhook-processor';
+import { runProcessEmailCampaignsCli } from './process-email-campaigns';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 const VALID_SES_EVENT_TYPES = new Set(['Bounce', 'Complaint', 'Delivery']);
@@ -86,11 +87,28 @@ function isValidPayload(value: unknown): value is EmailWebhookForwardPayload {
   return false;
 }
 
+const CAMPAIGN_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function readCampaignTrigger(payload: unknown) {
+  if (!payload || typeof payload !== 'object') return null;
+  const candidate = payload as Record<string, unknown>;
+  if (
+    candidate.source !== 'api' ||
+    typeof candidate.merchantId !== 'string' ||
+    typeof candidate.campaignId !== 'string' ||
+    !CAMPAIGN_ID_PATTERN.test(candidate.campaignId)
+  ) {
+    return null;
+  }
+  return { campaignId: candidate.campaignId, merchantId: candidate.merchantId };
+}
+
 export interface EmailWebhookServerDeps {
   triggerSecret: string;
   supabase: SupabaseClient;
   handleSesEvent?: typeof processSesWebhookEvent;
   handleUnsubscribe?: typeof processEmailUnsubscribe;
+  campaignWorker?: { merchantId: string; run: (campaignId: string) => Promise<number> };
 }
 
 export function createEmailWebhookServer(
@@ -98,10 +116,12 @@ export function createEmailWebhookServer(
 ): Server {
   const handleSesEvent = deps.handleSesEvent ?? processSesWebhookEvent;
   const handleUnsubscribe = deps.handleUnsubscribe ?? processEmailUnsubscribe;
+  let runningCampaign = false;
 
   return createServer(async (req, res) => {
     const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
-    if (pathname !== '/webhook' && !pathname.endsWith('/webhook')) {
+    const trigger = pathname.endsWith('/trigger') ? deps.campaignWorker : undefined;
+    if (!trigger && !pathname.endsWith('/webhook')) {
       sendJson(res, 404, { error: 'Not found' });
       return;
     }
@@ -131,6 +151,32 @@ export function createEmailWebhookServer(
       parsed = JSON.parse(rawBody);
     } catch {
       sendJson(res, 400, { error: 'Invalid JSON payload' });
+      return;
+    }
+
+    if (trigger) {
+      const request = readCampaignTrigger(parsed);
+      if (!request) {
+        sendJson(res, 400, { error: 'Invalid campaign trigger' });
+        return;
+      }
+      if (request.merchantId !== trigger.merchantId) {
+        sendJson(res, 403, { error: 'Campaign is outside the worker merchant scope' });
+        return;
+      }
+      if (!runningCampaign) {
+        runningCampaign = true;
+        void Promise.resolve()
+          .then(() => trigger.run(request.campaignId))
+          .then((code) => {
+            if (code !== 0) console.error('[Email Webhook Server] Campaign worker reported failures');
+          })
+          .catch(() => console.error('[Email Webhook Server] Campaign trigger failed'))
+          .finally(() => { runningCampaign = false; });
+      }
+      // The campaign was queued before the trigger. The timer also picks up
+      // work accepted while this process is busy or restarted.
+      sendJson(res, 202, { accepted: true });
       return;
     }
 
@@ -177,9 +223,18 @@ if (import.meta.url === currentFile) {
   }
   const host = process.env.EMAIL_WEBHOOK_SERVER_HOST?.trim() || '127.0.0.1';
   const port = Number(process.env.EMAIL_WEBHOOK_SERVER_PORT || '8788');
+  const { supabase, merchantId } = createEmailWorkerClient();
   const server = createEmailWebhookServer({
     triggerSecret,
-    supabase: createEmailWorkerClient().supabase,
+    supabase,
+    campaignWorker: {
+      merchantId,
+      run: (campaignId) =>
+        runProcessEmailCampaignsCli({
+          supabase,
+          env: { ...process.env, EMAIL_CAMPAIGN_TRIGGER_ID: campaignId },
+        }),
+    },
   });
   server.listen(port, host, () => {
     console.log(

@@ -10,8 +10,13 @@ function isAbandonedProcessingClaim(row: {
   status?: unknown;
   updated_at?: unknown;
   ses_message_id?: unknown;
+  send_started_at?: unknown;
 }): boolean {
-  if (row.status !== 'processing' || row.ses_message_id) {
+  if (
+    row.status !== 'processing' ||
+    row.ses_message_id ||
+    row.send_started_at
+  ) {
     return false;
   }
   if (typeof row.updated_at !== 'string') {
@@ -91,7 +96,9 @@ export async function fetchAllProcessedRecipientEmails(
   while (true) {
     const { data, error } = await supabase
       .from('email_campaign_deliveries')
-      .select('recipient_email, status, updated_at, ses_message_id')
+      .select(
+        'recipient_email, status, updated_at, ses_message_id, send_started_at'
+      )
       .eq('campaign_id', campaignId)
       .order('recipient_email', { ascending: true })
       .range(offset, offset + PAGE_SIZE - 1);
@@ -193,6 +200,31 @@ export async function claimCampaignDelivery(
     : { claimed: false, outcome: 'already_processed' };
 }
 
+export async function markCampaignDeliverySendStarted(
+  supabase: SupabaseClient,
+  params: {
+    campaignId: string;
+    merchantId: string;
+    recipientEmail: string;
+    startedAt: string;
+  }
+): Promise<boolean> {
+  const { data, error } = await supabase
+    .from('email_campaign_deliveries')
+    .update({ send_started_at: params.startedAt })
+    .eq('campaign_id', params.campaignId)
+    .eq('merchant_id', params.merchantId)
+    .eq('recipient_email', params.recipientEmail)
+    .eq('status', 'processing')
+    .is('send_started_at', null)
+    .select('id')
+    .maybeSingle<{ id: string }>();
+  if (error) {
+    throw new Error(`Failed to persist delivery send marker: ${error.message}`);
+  }
+  return Boolean(data);
+}
+
 export async function recordCampaignDeliveryOutcome(
   supabase: SupabaseClient,
   params: {
@@ -221,6 +253,7 @@ export async function recordCampaignDeliveryOutcome(
           }
         : {
             error_message: params.errorMessage?.slice(0, 500) ?? 'Send failed',
+            send_started_at: null,
           }),
       updated_at: params.sentAt,
     },

@@ -5,6 +5,7 @@ import { verifyTurnstileToken } from '@/lib/turnstile';
 import { sendEmail } from '@/lib/zeptomail';
 import { syncZohoNewsletterSubscriber } from '@/lib/zoho-newsletter-subscription';
 import { subscribeSchema, unsubscribeSchema } from '@/schemas/newsletter';
+import { subscribeVerifiedNewsletter } from './subscribe-verified-newsletter';
 import { buildNewsletterWelcomeEmail } from './welcome-email';
 
 async function runZohoNewsletterSync({
@@ -70,7 +71,10 @@ export async function POST(request: NextRequest) {
       expectedAction: 'newsletter_subscribe',
       remoteIp,
     });
-    if (!turnstileCheck.ok) {
+    if (
+      !turnstileCheck.ok ||
+      (process.env.NODE_ENV === 'production' && turnstileCheck.skipped)
+    ) {
       return NextResponse.json(
         { error: 'Bot verification failed. Please try again.' },
         { status: 403 }
@@ -78,16 +82,12 @@ export async function POST(request: NextRequest) {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
-    const supabase = createAnonClient();
-
-    const { data: subscribeResult, error: subscribeError } = await supabase.rpc(
-      'subscribe_newsletter',
-      {
+    const { data: subscribeResult, error: subscribeError } =
+      await subscribeVerifiedNewsletter({
         p_email: normalizedEmail,
         p_merchant_id: merchantId || null,
         p_source: source,
-      }
-    );
+      });
 
     if (subscribeError) {
       console.error('Newsletter subscription error:', subscribeError);
@@ -131,7 +131,7 @@ export async function POST(request: NextRequest) {
 
     let merchantName = 'Baci';
     if (merchantId) {
-      const { data: merchant, error: merchantError } = await supabase
+      const { data: merchant, error: merchantError } = await createAnonClient()
         .from('merchants')
         .select('business_name')
         .eq('id', merchantId)

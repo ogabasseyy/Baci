@@ -26,12 +26,14 @@ describe('email-webhook-server', () => {
   async function startTestServer(overrides?: {
     handleSesEvent?: ReturnType<typeof vi.fn>;
     handleUnsubscribe?: ReturnType<typeof vi.fn>;
+    campaignWorker?: { merchantId: string; run: ReturnType<typeof vi.fn> };
   }) {
     const server = createEmailWebhookServer({
       triggerSecret: 'worker-secret-token',
       supabase: {} as SupabaseClient,
       handleSesEvent: overrides?.handleSesEvent,
       handleUnsubscribe: overrides?.handleUnsubscribe,
+      campaignWorker: overrides?.campaignWorker,
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     closeServer = () =>
@@ -41,6 +43,23 @@ describe('email-webhook-server', () => {
     const { port } = server.address() as AddressInfo;
     return `http://127.0.0.1:${port}/webhook`;
   }
+
+  it('accepts a queued campaign wake-up only for the configured merchant', async () => {
+    const merchantId = '6b5cb8a4-5575-456c-b936-8cdfae30db74';
+    const campaignId = 'c42a1aba-9e60-4626-951b-739b3a201ca1';
+    const run = vi.fn(async () => 0);
+    const url = new URL('./trigger', await startTestServer({ campaignWorker: { merchantId, run } }));
+    const post = (merchant: string) => fetch(url, {
+      method: 'POST',
+      headers: { authorization: 'Bearer worker-secret-token' },
+      body: JSON.stringify({ campaignId, merchantId: merchant, source: 'api' }),
+    });
+
+    expect((await post('other-merchant')).status).toBe(403);
+    expect(run).not.toHaveBeenCalled();
+    expect((await post(merchantId)).status).toBe(202);
+    expect(run).toHaveBeenCalledWith(campaignId);
+  });
 
   it('authenticates bearer token and dispatches ses_event and unsubscribe payloads', async () => {
     const handleSesEvent = vi.fn(async () => ({ matchedDelivery: true }));

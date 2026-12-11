@@ -16,6 +16,12 @@ vi.mock('next/server', async () => {
 });
 
 const mockRpc = vi.fn();
+const mockSubscribeVerified = vi.fn();
+
+vi.mock('./subscribe-verified-newsletter', () => ({
+  subscribeVerifiedNewsletter: (...args: unknown[]) =>
+    mockSubscribeVerified(...args),
+}));
 const mockFrom = vi.fn();
 
 vi.mock('@/lib/supabase/anon', () => ({
@@ -65,7 +71,10 @@ async function flushAfterCallbacks() {
 describe('POST /api/newsletter/subscribe', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockRpc.mockResolvedValue({ data: 'subscribed', error: null });
+    mockSubscribeVerified.mockResolvedValue({
+      data: 'subscribed',
+      error: null,
+    });
     mockFrom.mockReturnValue({
       select: () => ({
         eq: () => ({
@@ -83,6 +92,19 @@ describe('POST /api/newsletter/subscribe', () => {
 
   afterEach(() => {
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+  });
+
+  it('rejects a production signup when Turnstile verification was skipped', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    mockVerifyTurnstileToken.mockResolvedValue({ ok: true, skipped: true });
+
+    const response = await POST(
+      makeRequest({ email: 'subscriber@example.com' })
+    );
+
+    expect(response.status).toBe(403);
+    expect(mockSubscribeVerified).not.toHaveBeenCalled();
   });
 
   it('sends a ZeptoMail welcome email and syncs new subscribers to Zoho Campaigns', async () => {
@@ -96,7 +118,7 @@ describe('POST /api/newsletter/subscribe', () => {
     await flushAfterCallbacks();
 
     expect(res.status).toBe(200);
-    expect(mockRpc).toHaveBeenCalledWith('subscribe_newsletter', {
+    expect(mockSubscribeVerified).toHaveBeenCalledWith({
       p_email: 'customer@example.com',
       p_merchant_id: merchantId,
       p_source: 'footer',
@@ -121,7 +143,10 @@ describe('POST /api/newsletter/subscribe', () => {
   });
 
   it('syncs resubscribed contacts to Zoho without resending the welcome email', async () => {
-    mockRpc.mockResolvedValue({ data: 'resubscribed', error: null });
+    mockSubscribeVerified.mockResolvedValue({
+      data: 'resubscribed',
+      error: null,
+    });
 
     const res = await POST(
       makeRequest({
@@ -142,7 +167,10 @@ describe('POST /api/newsletter/subscribe', () => {
   });
 
   it('does not sync already-subscribed contacts again', async () => {
-    mockRpc.mockResolvedValue({ data: 'already_subscribed', error: null });
+    mockSubscribeVerified.mockResolvedValue({
+      data: 'already_subscribed',
+      error: null,
+    });
 
     const res = await POST(
       makeRequest({
@@ -165,7 +193,7 @@ describe('POST /api/newsletter/subscribe', () => {
     const consoleErrorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => undefined);
-    mockRpc.mockResolvedValue({ data: rpcOutcome, error: null });
+    mockSubscribeVerified.mockResolvedValue({ data: rpcOutcome, error: null });
     mockSyncZohoNewsletterSubscriber.mockResolvedValue({
       error: 'Zoho Campaigns request timed out after 15000ms',
       status: 'failed',
@@ -196,7 +224,7 @@ describe('POST /api/newsletter/subscribe', () => {
     await flushAfterCallbacks();
 
     expect(res.status).toBe(200);
-    expect(mockRpc).toHaveBeenCalledWith('subscribe_newsletter', {
+    expect(mockSubscribeVerified).toHaveBeenCalledWith({
       p_email: 'santa-fan@example.com',
       p_merchant_id: merchantId,
       p_source: 'santa',
@@ -224,7 +252,7 @@ describe('POST /api/newsletter/subscribe', () => {
     );
 
     expect(res.status).toBe(403);
-    expect(mockRpc).not.toHaveBeenCalled();
+    expect(mockSubscribeVerified).not.toHaveBeenCalled();
   });
 
   it('forwards turnstileToken and client IP header to verifyTurnstileToken', async () => {

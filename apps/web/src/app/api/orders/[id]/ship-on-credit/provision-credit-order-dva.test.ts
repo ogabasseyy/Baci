@@ -35,6 +35,7 @@ describe('provisionCreditOrderDva', () => {
       },
     });
     vi.mocked(persistPaystackDvaAssignment).mockResolvedValue(null);
+    const signal = new AbortController().signal;
 
     const result = await provisionCreditOrderDva({
       customerEmail: 'ada@example.com',
@@ -43,6 +44,7 @@ describe('provisionCreditOrderDva', () => {
       paymentDueDate: '2026-08-28',
       supabase: {} as SupabaseClient,
       now: new Date('2026-08-27T12:00:00.000Z'),
+      signal,
     });
 
     expect(result).toEqual({
@@ -56,6 +58,7 @@ describe('provisionCreditOrderDva', () => {
       lastName: 'Lovelace',
       phone: '',
       orderId: 'order-1',
+      signal,
     });
     expect(persistPaystackDvaAssignment).toHaveBeenCalledWith(
       expect.anything(),

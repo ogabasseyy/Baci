@@ -3,9 +3,10 @@ info:
   title: Baci Partner Commerce API
   version: 1.0.0
   description: |
-    The catalog is live for the pilot. Delivery quotes, paid-order intake, and tracking are pre-live
-    for CrossRem. Baci confirms live GIG booking and payment and payout verification before enabling
-    these capabilities. Baci supplies connection credentials and the base URL during onboarding.
+    Baci supplies a base URL and scoped credentials for each merchant connection.
+    The Ogabassey catalog and delivery quotes are available to authorized CrossRem clients.
+    Ship on Credit, automatic sync and live fulfillment require separate approval.
+    Confirm order and settlement access before collecting buyer payments.
 servers:
   - url: https://ogabassey.com/api/partners/v1
     description: Ogabassey pilot. Confirm capabilities with Baci before use.

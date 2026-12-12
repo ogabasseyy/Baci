@@ -1,0 +1,141 @@
+.eyebrow,
+.actions,
+.actions a {
+  display: flex;
+  align-items: center;
+}
+.hero {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  scroll-margin-top: 96px;
+  background: #101942;
+  border-radius: 21px;
+  color: white;
+  background-image:
+    radial-gradient(ellipse at 79% 65%, #234dba 0%, transparent 51%),
+    linear-gradient(115deg, #0b1336, #15265e);
+  box-shadow: inset 0 0 0 1px #ffffff18;
+}
+.hero:after {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 47%;
+  background:
+    url("/partners/v1/commerce-stack.svg") center right / contain no-repeat;
+  z-index: -1;
+}
+.intro {
+  padding: clamp(30px, 3.3vw, 56px);
+  width: 60%;
+  max-width: 710px;
+}
+.eyebrow {
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 700;
+  color: #b8ccff;
+  gap: 9px;
+  margin-bottom: 19px;
+  letter-spacing: 0.16em;
+}
+.eyebrow span {
+  width: 19px;
+  height: 2px;
+  background: #ffc375;
+}
+.intro h1 {
+  font-size: clamp(37px, 4.05vw, 67px);
+  letter-spacing: -0.035em;
+  line-height: 1.03;
+  font-weight: 690;
+  color: white;
+}
+.intro em {
+  color: #9ebcff;
+  font-style: normal;
+  display: block;
+}
+.intro p {
+  color: #d2defa;
+  line-height: 1.6;
+  font-size: clamp(15px, 1.19vw, 18px);
+  max-width: 470px;
+  margin: 18px 0 24px;
+}
+.actions {
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.actions a {
+  gap: 10px;
+  font-size: 14px;
+  font-weight: 640;
+  min-height: 42px;
+  justify-content: center;
+  padding: 0 16px;
+  border-radius: 9px;
+  background: #ffdaa1;
+  color: #141b39;
+}
+.actions a + a {
+  color: white;
+  background: #ffffff09;
+  border: 1px solid #ffffff47;
+}
+.actions a:hover {
+  filter: brightness(1.08);
+  box-shadow: 0 0 0 2px #ffffff44;
+}
+@media (max-width: 1149px) {
+  .intro {
+    padding: 32px;
+    width: 65%;
+  }
+  .hero:after {
+    inset-inline-start: 55%;
+    background-position: center left;
+    background-size: 115%;
+  }
+}
+@media (max-width: 700px) {
+  .intro {
+    width: 100%;
+    padding: 25px 22px 0;
+  }
+  .hero {
+    padding-bottom: 178px;
+  }
+  .hero:after {
+    inset: auto 0 -8px;
+    height: 192px;
+    background-position: center;
+    background-size: contain;
+  }
+  .intro h1 {
+    font-size: clamp(31px, 8.95vw, 44px);
+  }
+  .intro p {
+    font-size: 14px;
+    line-height: 1.55;
+    margin: 14px 0 19px;
+  }
+  .eyebrow {
+    font-size: 10px;
+    margin-bottom: 13px;
+  }
+  .actions {
+    gap: 8px;
+  }
+  .actions a {
+    font-size: 12px;
+    padding: 0 11px;
+    gap: 6px;
+  }
+}
+@media (max-width: 374px) {
+  .actions a {
+    padding: 0 8px;
+    font-size: 11px;
+  }
+}

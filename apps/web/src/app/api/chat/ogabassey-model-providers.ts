@@ -10,6 +10,7 @@ import {
   OPENAI_API_BASE_URL,
 } from './ogabassey-openai-failover-fetch';
 
+export const OGABASSEY_CHAT_MODEL_ID = 'gpt-6-sol';
 export const OGABASSEY_OPENAI_MODEL_ID = 'gpt-6-luna';
 
 export const OGABASSEY_NEGOTIATION =
@@ -32,11 +33,11 @@ export interface OgabasseyOpenAIOptionsInput {
 }
 
 /**
- * OpenAI Responses API provider options for `gpt-6-luna`.
+ * OpenAI Responses API provider options for the configured model.
  *
  * `@ai-sdk/openai` only recognizes `o1`/`o3`/`o4-mini`/`gpt-5*` prefixes as
  * reasoning models by default, so `forceReasoning: true` is required for
- * `gpt-6-luna` to forward `reasoning: { effort: 'none' }` on `/v1/responses`.
+ * the model to forward `reasoning: { effort: 'none' }` on `/v1/responses`.
  */
 export function buildOgabasseyOpenAIProviderOptions(
   options: OgabasseyOpenAIOptionsInput = {}
@@ -104,9 +105,17 @@ export function createOgabasseyOpenAIProvider(
 }
 
 export function getOgabasseyPreferredProviders(
-  options: { includeDeepSeek?: boolean; allowOpenAIBackup?: boolean } = {}
+  options: {
+    purpose?: 'quiz';
+    includeDeepSeek?: boolean;
+    allowOpenAIBackup?: boolean;
+  } = {}
 ): TextProvider[] {
   const providers: TextProvider[] = [];
+  const modelId =
+    options.purpose === 'quiz'
+      ? OGABASSEY_OPENAI_MODEL_ID
+      : OGABASSEY_CHAT_MODEL_ID;
   const openaiProvider = createOgabasseyOpenAIProvider(undefined, options);
   // Intentionally require Meta-scoped META_MODEL_API_KEY rather than Meta's
   // generic doc name (MODEL_API_KEY) so multi-provider deployments cannot
@@ -116,8 +125,8 @@ export function getOgabasseyPreferredProviders(
 
   if (openaiProvider) {
     providers.push({
-      name: `openai:${OGABASSEY_OPENAI_MODEL_ID}`,
-      model: openaiProvider.responses(OGABASSEY_OPENAI_MODEL_ID),
+      name: `openai:${modelId}`,
+      model: openaiProvider.responses(modelId),
     });
   }
 

@@ -112,9 +112,7 @@ export async function requestChatReply({
               ? 'text/plain'
               : `${storefrontAgentUiContract.mediaType}, text/plain`,
             'Cache-Control': 'no-cache',
-            ...(!santaMode && previous
-              ? { [SHOPPING_STATE_HEADER]: previous }
-              : {}),
+            ...(previous ? { [SHOPPING_STATE_HEADER]: previous } : {}),
             ...(santaMode
               ? {}
               : {
@@ -170,9 +168,7 @@ export async function requestChatReply({
           length: text.length,
         });
 
-        const state = santaMode
-          ? null
-          : response.headers.get(SHOPPING_STATE_HEADER);
+        const state = response.headers.get(SHOPPING_STATE_HEADER);
         if (state && state.length > MAX_SHOPPING_STATE_LENGTH) {
           log.warn('Shopping reply state exceeded the mobile limit', {
             length: state.length,

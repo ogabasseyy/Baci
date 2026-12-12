@@ -148,10 +148,10 @@ export function projectMerchantInboxMessage(
         : 'other';
   if (!text && kind !== 'other') return null;
 
-  const followUps = message.content_attributes as
-    | { ekaette_follow_ups?: { actions?: unknown } }
+  const attributes = message.content_attributes as
+    | { ekaette_checkout_step?: unknown }
     | undefined;
-  const actions = followUps?.ekaette_follow_ups?.actions;
+
   const richAttachments =
     sender === 'assistant'
       ? extractRichEkaetteAttachments(message.content_attributes)
@@ -162,9 +162,7 @@ export function projectMerchantInboxMessage(
     kind,
     text: truncateByCodePoint(text, MAX_TEXT_LENGTH),
     createdAt,
-    ...(sender === 'assistant' &&
-    Array.isArray(actions) &&
-    actions.includes('review_checkout')
+    ...(sender === 'assistant' && attributes?.ekaette_checkout_step === 'name'
       ? { checkoutNameRequested: true as const }
       : {}),
     ...richAttachments,

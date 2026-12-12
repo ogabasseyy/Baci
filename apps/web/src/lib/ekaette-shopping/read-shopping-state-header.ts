@@ -6,7 +6,7 @@ export function readShoppingStateHeader(value: string | null) {
     const result = shoppingStateSchema.safeParse(
       JSON.parse(decodeURIComponent(value))
     );
-    return result.success ? result.data : undefined;
+    return result.success && !result.data.checkpoint ? result.data : undefined;
   } catch {
     return undefined;
   }

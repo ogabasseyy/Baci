@@ -24,6 +24,7 @@ export const chatwootCheckoutTurnOptionSchema = z.object({
 });
 
 export const chatwootCheckoutTurnRequestSchema = z.object({
+  requestId: z.string().uuid().optional(),
   conversationId: z.number().int().positive().safe(),
   sessionToken: z.string().min(1).max(12_000),
   step: chatwootCheckoutTurnStepSchema,
@@ -43,6 +44,7 @@ export const chatwootCheckoutTurnModelOutputSchema = z.object({
     'reject',
     'select_option',
     'side_question',
+    'handoff',
     'unclear',
   ]),
   selectedCode: z.string().nullable().optional().catch(null),

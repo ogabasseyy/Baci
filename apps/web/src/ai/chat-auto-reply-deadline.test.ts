@@ -1,56 +1,7 @@
-import { afterEach, expect, it, vi } from 'vitest';
+import { expect, it, vi } from 'vitest';
+import { deadlineFixture } from './chat-auto-reply-deadline.test-support';
 
-const mock = vi.hoisted(() => ({
-  phone: vi.fn(),
-  generate: vi.fn(),
-  search: vi.fn(),
-  research: vi.fn(),
-  providers: vi.fn((): { name: string; model: object }[] => [
-    { name: 'openai:gpt-6-luna', model: {} },
-  ]),
-  staging: vi.fn(() => true),
-}));
-const merchantId = '11111111-1111-4111-8111-111111111111';
-vi.mock('@/lib/ekaette-shopping/try-chatwoot-phone-shopping', () => ({
-  tryChatwootPhoneShopping: mock.phone,
-}));
-vi.mock('@/ai/generate-object-with-chain', () => ({
-  generateObjectWithChain: mock.generate,
-}));
-vi.mock('@/ai/chat-catalog-handlers', () => ({
-  handleSearchProducts: mock.search,
-}));
-vi.mock('@/ai/ekaette-product-research', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/ai/ekaette-product-research')>()),
-  researchEkaetteProductSpecs: mock.research,
-}));
-vi.mock('@/lib/agentic/agentic-chat-tenant', () => ({
-  resolveAgenticChatTenant: async () => ({
-    merchantId,
-    merchantSlug: 'ogabassey',
-  }),
-}));
-vi.mock('@/lib/chatwoot/merchant-currency', () => ({
-  loadChatwootMerchantCurrency: async () => ({ currency: 'NGN' }),
-}));
-vi.mock('@/config/oxygen-storefront-staging', () => ({
-  isOxygenStorefrontStagingEnabled: mock.staging,
-}));
-vi.mock('@/app/api/chat/ogabassey-model-providers', async (importOriginal) => ({
-  ...(await importOriginal<
-    typeof import('@/app/api/chat/ogabassey-model-providers')
-  >()),
-  getOgabasseyPreferredProviders: mock.providers,
-}));
-
-import { generateChatAutoReply } from './chat-auto-reply';
-
-afterEach(() => {
-  vi.clearAllMocks();
-  vi.restoreAllMocks();
-  vi.unstubAllEnvs();
-});
-
+const { mock, merchantId, generateChatAutoReply } = deadlineFixture;
 it('answers phone price and stock with checkout disabled and OpenAI unavailable', async () => {
   vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'false');
   mock.staging.mockReturnValueOnce(false);
@@ -227,7 +178,7 @@ it('looks up the product resolved by the assistant from a natural purchase reque
   });
   expect(mock.search).toHaveBeenLastCalledWith(
     { query: 'iPhone 13' },
-    expect.objectContaining({ merchantId: merchantId }),
+    expect.objectContaining({ merchantId }),
     expect.any(AbortSignal)
   );
   expect(mock.generate).toHaveBeenCalledOnce();
@@ -292,7 +243,7 @@ it('only cards the catalog products selected in a multi-product recommendation',
   });
   expect(mock.search).toHaveBeenLastCalledWith(
     { query: '', category: 'smartphones' },
-    expect.objectContaining({ merchantId: merchantId }),
+    expect.objectContaining({ merchantId }),
     expect.any(AbortSignal)
   );
 });

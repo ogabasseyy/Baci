@@ -38,6 +38,9 @@ describe('createEkaetteCheckoutTurnLookup', () => {
       reply: 'Great, keeping Ogabassey Assurance included.',
     });
     await lookup.receive(command({}), post);
+    expect(vi.mocked(postChatwootBridgeJson).mock.calls[0][1]).toMatchObject({
+      requestId: REQ_1,
+    });
     expect(post).toHaveBeenCalledWith({
       requestId: REQ_1,
       status: 'ok',

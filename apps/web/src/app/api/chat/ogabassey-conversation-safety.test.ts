@@ -86,7 +86,7 @@ it.each([
       JSON.stringify({
         id: 'resp_mock',
         created_at: 1_700_000_000,
-        model: 'gpt-6-luna',
+        model: 'gpt-6-sol',
         status: 'completed',
         output: [
           {
@@ -149,7 +149,7 @@ it('does not infer a budget answer from earlier unverified product context', asy
 
 it('does not accept a model claim that a cart action was completed', async () => {
   const mockCompletion = (text: string, model: string) =>
-    model === 'gpt-6-luna'
+    model === 'gpt-6-sol'
       ? new Response(
           JSON.stringify({
             id: 'resp_mock',
@@ -187,7 +187,7 @@ it('does not accept a model claim that a cart action was completed', async () =>
   const fetchMock = vi
     .fn()
     .mockResolvedValueOnce(
-      mockCompletion("Done, it's in your cart.", 'gpt-6-luna')
+      mockCompletion("Done, it's in your cart.", 'gpt-6-sol')
     )
     .mockResolvedValueOnce(
       mockCompletion('How can I help you?', 'deepseek-flash')
@@ -206,7 +206,7 @@ it('rejects an unverified assertion that an item is ready to buy', async () => {
       JSON.stringify({
         id: 'resp_mock',
         created_at: 1_700_000_000,
-        model: 'gpt-6-luna',
+        model: 'gpt-6-sol',
         status: 'completed',
         output: [
           {

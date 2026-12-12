@@ -10,7 +10,7 @@ export interface ProductGroundingTokenSet {
   features: Set<string>;
 }
 
-const NUMERIC_FEATURE_TOKEN =
+export const NUMERIC_FEATURE_TOKEN =
   /^(?:\d+(?:\.\d+)?(?:gb|tb|mb|mah|k?hz|mhz|ghz|nits|ppi|mp|mm|cm|w|watts?)|1080p|720p|1440p|2160p|4k|5k|8k|5g|4g|wifi\d*)$/i;
 
 const FUSED_SPEC_TECH_TOKEN =

@@ -1,6 +1,13 @@
 import { giglTrackingCredentialPaths } from './event-pipeline-credential-paths.gigl-tracking';
 import { eventPipelineVtuReplayCredentialPaths } from './event-pipeline-vtu-replay-credential-paths';
 
+const creditOrderDvaPath = [
+  'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
+  'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
+  'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
+  'apps/web/src/env.ts',
+] as const;
+
 export const eventPipelineCredentialPaths = [
   // One host-verified public observation may mint only the existing
   // short-lived event-ingress capability; it cannot read provider credentials.
@@ -223,33 +230,19 @@ export const eventPipelineCredentialPaths = [
     'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
     'apps/web/src/env.ts',
   ],
-  [
-    'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
-    'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
-    'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
-    'apps/web/src/env.ts',
-  ],
+  creditOrderDvaPath,
   [
     'apps/web/src/app/api/orders/[id]/ship-on-credit/route.ts',
-    'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
-    'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
-    'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
-    'apps/web/src/env.ts',
+    ...creditOrderDvaPath,
   ],
   [
     'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts',
-    'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
-    'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
-    'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
-    'apps/web/src/env.ts',
+    ...creditOrderDvaPath,
   ],
   [
     'apps/web/src/app/api/partners/v1/orders/route.ts',
     'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts',
-    'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts',
-    'apps/web/src/lib/payments/persist-paystack-dva-assignment.ts',
-    'apps/web/src/lib/payments/reserve-paystack-dva-assignment.ts',
-    'apps/web/src/env.ts',
+    ...creditOrderDvaPath,
   ],
   [
     'apps/web/src/app/api/orders/route.ts',

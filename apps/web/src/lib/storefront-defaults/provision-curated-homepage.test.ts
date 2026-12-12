@@ -27,6 +27,9 @@ function createClient() {
   const insert = vi.fn(() => ({ select: insertSelect }));
   const from = vi.fn(() => ({ insert, select }));
   return {
+    rpc: vi.fn().mockResolvedValue({
+      error: { code: 'P0001', message: 'OPERATION_FAILED' },
+    }),
     auth: { getUser: vi.fn() },
     from,
     insert,
@@ -42,6 +45,24 @@ describe('provisionCuratedHomepage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.generateInitialTemplate.mockResolvedValue({ content: [], theme: {} });
+  });
+
+  it('uses the private RPC after cutover without inserting a legacy page', async () => {
+    const client = createClient();
+    client.auth.getUser.mockResolvedValue({
+      data: { user: { id: input.expectedOwnerUserId } },
+    });
+    client.rpc
+      .mockResolvedValueOnce({ error: null, data: null })
+      .mockResolvedValueOnce({ error: null, data: { updated_at: 'stamp' } });
+    await expect(
+      provisionCuratedHomepage({ ...input, supabase: client })
+    ).resolves.toEqual({ status: 'created', updatedAt: 'stamp' });
+    expect(client.rpc).toHaveBeenLastCalledWith('builder_private_onboard', {
+      p_merchant_id: input.merchantId,
+      p_config: expect.any(Object),
+    });
+    expect(client.insert).not.toHaveBeenCalled();
   });
 
   it('authenticates the expected owner before template construction or writes', async () => {

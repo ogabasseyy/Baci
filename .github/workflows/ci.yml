@@ -328,7 +328,9 @@ jobs:
           BACI_SHIPPING_QUOTE_POSTGRES: '1'
         run: |
           node --test supabase/tests/extract-sql-function-definition.test.mjs
-          pnpm --filter @baci/web exec vitest run \
+          # Keep image downloads outside the database hooks and avoid concurrent cold starts.
+          docker image inspect postgres:17-alpine >/dev/null 2>&1 || docker pull postgres:17-alpine
+          pnpm --filter @baci/web exec vitest run --maxWorkers=1 \
             src/lib/shipping/customer-checkout-shipping-recovery-acl.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery.postgres.test.ts \
             src/lib/shipping/customer-checkout-shipping-recovery-concurrency.postgres.test.ts \

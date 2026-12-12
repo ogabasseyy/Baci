@@ -1,3 +1,4 @@
+import { isNegotiatedCheckoutItem } from '@baci/shared/lib/negotiation-policy';
 import type { CartItem } from '@/hooks/cart';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 
@@ -28,8 +29,25 @@ export function sanitizeCartItems(
 /**
  * Calculates the total of the cart, taking into account negotiated price (if entitled) and quantity-aware assurance fees.
  */
-export function isQuizVoucherCartItem(item: CartItem): boolean {
+export function isQuizVoucherCartItem(
+  item: Pick<CartItem, 'quizAwardId' | 'quizVoucherToken'>
+): boolean {
   return Boolean(item.quizAwardId && item.quizVoucherToken);
+}
+
+export function hasNegotiatedCheckoutItem(
+  items: readonly Pick<
+    CartItem,
+    | 'negotiatedPrice'
+    | 'negotiationStatus'
+    | 'price'
+    | 'quizAwardId'
+    | 'quizVoucherToken'
+  >[]
+): boolean {
+  return items.some(
+    (item) => !isQuizVoucherCartItem(item) && isNegotiatedCheckoutItem(item)
+  );
 }
 
 export function getCartItemCheckoutUnitPrice(item: CartItem): number {

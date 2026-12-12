@@ -1,6 +1,8 @@
 import type {
+  CartCommand,
   CartErrorCode,
   CartInputLine,
+  CartLine,
   CartSnapshot,
 } from '@baci/shared/cart';
 
@@ -25,6 +27,7 @@ export interface SharedCartAddAttachments {
   negotiationStatus?: 'pending' | 'accepted' | 'rejected';
   voucherToken?: string;
   voucherAwardId?: string;
+  isSantaOffer?: boolean;
 }
 
 export type SharedCartIntent =
@@ -59,11 +62,31 @@ export type SharedCartIntent =
 
 export type SharedCartEntryState = 'queued' | 'sending' | 'failed';
 
+export interface SharedCartSantaCleanup {
+  operationId: string;
+  cookieEpoch: string | null | undefined;
+  receipt: CartSnapshot;
+  line: CartLine;
+}
+
+export interface SharedCartSantaSent {
+  before: CartSnapshot;
+  envelope: {
+    command: CartCommand;
+    expectedVersion: number;
+    operationId: string;
+  };
+}
+
 export interface SharedCartPendingEntry {
   operationId: string;
   intent: SharedCartIntent;
   attempts: number;
   state: SharedCartEntryState;
+  /** A confirmed add awaiting removal, retained across cleanup retries. */
+  santaCleanup?: SharedCartSantaCleanup;
+  /** Transmitted Santa add awaiting receipt recovery across retries. */
+  santaSent?: SharedCartSantaSent;
   /**
    * Silent entries send through the same queue but never alter the
    * display: the legacy import's effect is already visible via the
@@ -160,6 +183,8 @@ export type SharedCartAction =
       operationId: string;
       code: CartErrorCode;
       retryable: boolean;
+      santaCleanup?: SharedCartSantaCleanup;
+      santaSent?: SharedCartSantaSent;
     }
   | { type: 'command/retry'; generation: number; operationId: string }
   | { type: 'snapshot/polled'; generation: number; snapshot: CartSnapshot }

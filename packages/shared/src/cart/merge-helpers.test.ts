@@ -4,6 +4,7 @@ import {
   attachmentsOf,
   conflictAttachmentsOf,
   hasVoucher,
+  isQuantityPinned,
   planHandoffReferenceMerge,
 } from './merge-helpers';
 import type { CartLine, CartSnapshot } from './types';
@@ -53,6 +54,8 @@ describe('merge-helpers', () => {
     expect(hasVoucher(redacted)).toBe(false);
     expect(attachmentsEqual(full, { ...full })).toBe(true);
     expect(attachmentsEqual(full, redacted)).toBe(false);
+    expect(isQuantityPinned({ isSantaOffer: true })).toBe(true);
+    expect(attachmentsEqual({ isSantaOffer: true }, {})).toBe(false);
   });
 
   it('plans handoff reference merges and rejects duplicate conflicting line IDs', () => {
@@ -97,4 +100,12 @@ describe('merge-helpers', () => {
       ],
     });
   });
+});
+
+it('carries the Santa grant on import but never in conflict details', () => {
+  const santaOfferId = '0ca52fe3-69a3-45d1-9183-5ee2a6ff19b0';
+  const line = makeLine({ isSantaOffer: true, quantity: 1, santaOfferId });
+  expect(attachmentsOf(line)).toEqual({ isSantaOffer: true, santaOfferId });
+  expect(conflictAttachmentsOf(line)).toEqual({ isSantaOffer: true });
+  expect(attachmentsOf({ ...line, isSantaOffer: false })).toEqual({});
 });

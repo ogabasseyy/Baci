@@ -50,3 +50,21 @@ export function retireTerminalReference(
   repairLegacy(legacy.items);
   return { items: legacy.items };
 }
+
+/** Extracts the handoffId from a persisted handoff redemption body. */
+export function committedHandoffId(body: unknown): string | null {
+  if (
+    body &&
+    typeof body === 'object' &&
+    'kind' in body &&
+    body.kind === 'handoff' &&
+    'input' in body &&
+    body.input &&
+    typeof body.input === 'object' &&
+    'handoffId' in body.input &&
+    typeof body.input.handoffId === 'string'
+  ) {
+    return body.input.handoffId;
+  }
+  return null;
+}

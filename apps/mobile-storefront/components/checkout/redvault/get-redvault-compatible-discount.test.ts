@@ -13,6 +13,12 @@ describe('bugfix: ordinary checkout discounts must not alter REDVAULT totals', (
     ).toBeNull();
   });
 
+  it('drops an ordinary discount for non-REDVAULT methods when negotiated items exist', () => {
+    expect(
+      getRedvaultCompatibleDiscount('paystack', ordinaryDiscount, true)
+    ).toBeNull();
+  });
+
   it('preserves an ordinary discount for a compatible payment method', () => {
     expect(getRedvaultCompatibleDiscount('paystack', ordinaryDiscount)).toBe(
       ordinaryDiscount

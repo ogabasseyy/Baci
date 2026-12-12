@@ -1,20 +1,21 @@
 import { Alert, Platform, ToastAndroid } from 'react-native';
 
+const cartAlertTitles = {
+  error: 'Stock Error',
+  info: 'Cart',
+  success: 'Success',
+};
+
 export function showCartToast(
   message: string,
-  type: 'error' | 'success' = 'error'
+  type: keyof typeof cartAlertTitles = 'error'
 ) {
   if (Platform.OS === 'android') {
     ToastAndroid.show(message, ToastAndroid.SHORT);
     return;
   }
 
-  Alert.alert(
-    type === 'error' ? 'Stock Error' : 'Success',
-    message,
-    [{ text: 'OK' }],
-    {
-      cancelable: true,
-    }
-  );
+  Alert.alert(cartAlertTitles[type], message, [{ text: 'OK' }], {
+    cancelable: true,
+  });
 }

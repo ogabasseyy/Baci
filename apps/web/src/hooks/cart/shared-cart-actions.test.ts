@@ -857,3 +857,163 @@ it('preserves queue order when an item is added while the pre-clear snapshot che
     'prod-after-clear',
   ]);
 });
+
+it('pins Santa offer lines to one unit on updateQuantity while permitting removal', async () => {
+  vi.clearAllMocks();
+  window.localStorage.clear();
+  vi.mocked(fetchSharedCartSnapshot).mockResolvedValue({
+    ok: true,
+    warnings: [],
+    snapshot: snapshot({
+      lines: [
+        cartLine({
+          id: 'santa-line',
+          negotiatedUnitPriceMinor: 9800,
+          negotiationStatus: 'accepted',
+          quantity: 1,
+          unitPriceMinor: 9800,
+        }),
+      ],
+      version: 3,
+    }),
+  });
+  const { recordPinnedSantaLine } = await import('./santa-recovery-storage');
+  recordPinnedSantaLine(SLUG, CART_ID, 'santa-line');
+  const { result } = renderHook(() =>
+    useSharedCart({
+      merchantId: MERCHANT_ID,
+      merchantSlug: SLUG,
+      sessionGeneration: 1,
+    })
+  );
+  await waitFor(() => expect(result.current.cart).toHaveLength(1));
+
+  await act(async () => {
+    result.current.updateQuantity('santa-line', 3);
+  });
+  expect(sendSharedCartCommand).not.toHaveBeenCalled();
+
+  vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+    ok: true,
+    replayed: false,
+    snapshot: snapshot({ lines: [], version: 4 }),
+    warnings: [],
+  });
+  await act(async () => {
+    result.current.updateQuantity('santa-line', 0);
+  });
+  await waitFor(() =>
+    expect(vi.mocked(sendSharedCartCommand)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        command: { lineId: 'santa-line', type: 'remove' },
+      }),
+      SLUG
+    )
+  );
+  window.localStorage.clear();
+});
+
+it('enforces the one-unit pin from canonical server isSantaOffer even when localStorage fails, and tags full-price Santa adds', async () => {
+  vi.clearAllMocks();
+  const getItemSpy = vi
+    .spyOn(window.localStorage, 'getItem')
+    .mockImplementation(() => {
+      throw new Error('storage blocked');
+    });
+  const setItemSpy = vi
+    .spyOn(window.localStorage, 'setItem')
+    .mockImplementation(() => {
+      throw new Error('storage blocked');
+    });
+  try {
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValue({
+      ok: true,
+      warnings: [],
+      snapshot: snapshot({
+        lines: [
+          cartLine({
+            id: 'santa-line',
+            isSantaOffer: true,
+            quantity: 1,
+            unitPriceMinor: 10_000,
+            catalogUnitPriceMinor: 10_000,
+            lineTotalMinor: 10_000,
+          }),
+        ],
+        version: 3,
+      }),
+    });
+    const { result } = renderHook(() =>
+      useSharedCart({
+        merchantId: MERCHANT_ID,
+        merchantSlug: SLUG,
+        sessionGeneration: 1,
+      })
+    );
+    await waitFor(() => expect(result.current.cart).toHaveLength(1));
+
+    await act(async () => {
+      result.current.updateQuantity('santa-line', 2);
+    });
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+
+    vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+      ok: true,
+      replayed: false,
+      snapshot: snapshot({
+        lines: [
+          cartLine({
+            id: 'santa-line',
+            isSantaOffer: true,
+            quantity: 1,
+            unitPriceMinor: 10_000,
+            catalogUnitPriceMinor: 10_000,
+            lineTotalMinor: 10_000,
+          }),
+          cartLine({
+            id: 'santa-full-price',
+            item: { productId: 'prod-9' },
+            isSantaOffer: true,
+            quantity: 1,
+            unitPriceMinor: 10_000,
+            catalogUnitPriceMinor: 10_000,
+            lineTotalMinor: 10_000,
+          }),
+        ],
+        version: 4,
+      }),
+      warnings: [],
+    });
+    await act(async () => {
+      result.current.addToCart(
+        product({ id: 'prod-9', slug: 'phone-9', price: 100 }),
+        1,
+        {
+          santaOffer: {
+            productId: 'prod-9',
+            slug: 'phone-9',
+            name: 'Phone 9',
+            currency: 'NGN',
+            catalogPrice: 100,
+            grantedPrice: 100,
+            expiresAt: new Date(Date.now() + 60_000).toISOString(),
+          },
+        }
+      );
+    });
+    await waitFor(() =>
+      expect(vi.mocked(sendSharedCartCommand)).toHaveBeenCalledTimes(1)
+    );
+    expect(vi.mocked(sendSharedCartCommand).mock.calls[0]?.[0]).toMatchObject({
+      command: {
+        type: 'add',
+        item: { productId: 'prod-9' },
+        quantity: 1,
+        isSantaOffer: true,
+      },
+    });
+  } finally {
+    getItemSpy.mockRestore();
+    setItemSpy.mockRestore();
+  }
+});

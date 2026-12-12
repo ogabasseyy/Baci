@@ -72,6 +72,17 @@ describe('cart-persistence', () => {
       expect(getCartFromStorage('other', 'user-1')).toHaveLength(0);
     });
 
+    it('separates a cached Santa line from a regular product ID after reload', () => {
+      const regular = makeLine({ cartItemId: 'prod-1' });
+      const santa = { ...regular, isSantaOffer: true, quantity: 1 };
+      saveCartToStorage([santa, regular], 'acme');
+      const restored = getCartFromStorage('acme');
+      expect(restored[0].cartItemId).not.toBe(restored[1].cartItemId);
+      expect(restored[1].cartItemId).toBe('prod-1');
+      saveCartToStorage(restored, 'acme');
+      expect(getCartFromStorage('acme')).toEqual(restored);
+    });
+
     it('falls back to the guest namespace without a user', () => {
       saveCartToStorage([makeLine()], 'acme');
 

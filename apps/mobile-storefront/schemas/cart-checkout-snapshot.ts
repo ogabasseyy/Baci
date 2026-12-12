@@ -28,6 +28,7 @@ export const nativeCheckoutSnapshotSchema = z.object({
         negotiationInvalidated: z.boolean(),
         voucherToken: z.string().nullable(),
         voucherAwardId: z.string().nullable(),
+        isSantaOffer: z.boolean().optional(),
         hasAssurance: z.boolean(),
         assuranceRate: z.number().nonnegative().nullable(),
         lastUnitPriceMinor: minor.nullable(),

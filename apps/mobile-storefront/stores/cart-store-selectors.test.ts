@@ -28,8 +28,9 @@ function cartItem(id: string, productId: string, quantity: number): CartItem {
 }
 
 describe('selectCartQuantities', () => {
-  it('formats naira prices without fractional digits', () => {
+  it('shows kobo without adding decimal digits to whole naira prices', () => {
     expect(formatPrice(470000)).toBe('₦470,000');
+    expect(formatPrice(470000.05)).toBe('₦470,000.05');
   });
 
   beforeEach(() => {

@@ -18,6 +18,10 @@ export function attachmentsOf(line: CartLine): CartLineAttachments {
     ...(line.negotiationStatus
       ? { negotiationStatus: line.negotiationStatus }
       : null),
+    ...(line.isSantaOffer ? { isSantaOffer: true } : null),
+    ...(line.isSantaOffer && line.santaOfferId
+      ? { santaOfferId: line.santaOfferId }
+      : null),
   };
 }
 
@@ -26,7 +30,11 @@ export function attachmentsOf(line: CartLine): CartLineAttachments {
 // Resolutions re-read the chosen snapshot lane, so redaction here
 // does not affect which line a resolution applies.
 export function conflictAttachmentsOf(line: CartLine): CartLineAttachments {
-  const { voucherToken: _redacted, ...rest } = attachmentsOf(line);
+  const {
+    voucherToken: _redacted,
+    santaOfferId: _grant,
+    ...rest
+  } = attachmentsOf(line);
   return rest;
 }
 
@@ -39,7 +47,8 @@ export function attachmentsEqual(
     (left.voucherAwardId ?? null) === (right.voucherAwardId ?? null) &&
     (left.negotiatedUnitPriceMinor ?? null) ===
       (right.negotiatedUnitPriceMinor ?? null) &&
-    (left.negotiationStatus ?? null) === (right.negotiationStatus ?? null)
+    (left.negotiationStatus ?? null) === (right.negotiationStatus ?? null) &&
+    Boolean(left.isSantaOffer) === Boolean(right.isSantaOffer)
   );
 }
 
@@ -47,6 +56,10 @@ export function hasVoucher(attachments: CartLineAttachments): boolean {
   // Only a complete token-and-award pair is voucher-backed; a partial
   // pair is an ordinary priced line and keeps its stored quantity.
   return Boolean(attachments.voucherToken && attachments.voucherAwardId);
+}
+
+export function isQuantityPinned(attachments: CartLineAttachments): boolean {
+  return hasVoucher(attachments) || Boolean(attachments.isSantaOffer);
 }
 
 export function planHandoffReferenceMerge(

@@ -203,6 +203,44 @@ describe('planCartMerge', () => {
     }
   });
 
+  it('separates sibling Santa and ordinary lanes and pins Santa merges to quantity one', () => {
+    const siblingMerge = planCartMerge(
+      snapshot([line(TECNO, 2), line(TECNO, 1, { isSantaOffer: true })]),
+      snapshot([line(CHARGER, 1)])
+    );
+    expect(siblingMerge.ok).toBe(true);
+    if (siblingMerge.ok) {
+      expect(siblingMerge.lines).toContainEqual(
+        expect.objectContaining({ item: { productId: TECNO }, quantity: 2 })
+      );
+      expect(siblingMerge.lines).toContainEqual(
+        expect.objectContaining({
+          item: { productId: TECNO },
+          quantity: 1,
+          isSantaOffer: true,
+        })
+      );
+    }
+
+    const conflicted = planCartMerge(
+      snapshot([line(TECNO, 2)]),
+      snapshot([line(TECNO, 1, { isSantaOffer: true })])
+    );
+    expect(conflicted.ok).toBe(false);
+
+    const resolved = planCartMerge(
+      snapshot([line(TECNO, 2)]),
+      snapshot([line(TECNO, 1, { isSantaOffer: true })]),
+      [{ item: { productId: TECNO }, keep: 'incoming' }]
+    );
+    expect(resolved.ok).toBe(true);
+    if (resolved.ok) {
+      expect(resolved.lines).toEqual([
+        expect.objectContaining({ quantity: 1, isSantaOffer: true }),
+      ]);
+    }
+  });
+
   it('keeps quantity for partial voucher pairs', () => {
     const awardId = '66666666-6666-4666-8666-666666666666';
     for (const attachments of [

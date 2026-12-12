@@ -99,6 +99,7 @@ export function CheckoutScreenView({
     assuranceFee,
     availablePaymentMethods,
     displayTotal,
+    hasNegotiatedItems,
     orderTotals,
     paymentController,
     paymentSettings,
@@ -134,7 +135,8 @@ export function CheckoutScreenView({
   });
   const compatibleDiscount = getRedvaultCompatibleDiscount(
     selectedPayment,
-    appliedDiscount
+    appliedDiscount,
+    hasNegotiatedItems
   );
   const { handleContinue, handlePlaceOrder, oxygenConflict } =
     useCheckoutStepActions({
@@ -240,7 +242,8 @@ export function CheckoutScreenView({
             visible={
               step === 'payment' &&
               !prizeSimulation &&
-              selectedPayment !== 'uba_redvault'
+              selectedPayment !== 'uba_redvault' &&
+              !hasNegotiatedItems
             }
             subtotal={subtotal}
             productIds={items.map((item) => item.product_id)}

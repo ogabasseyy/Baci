@@ -1,5 +1,6 @@
 import type { CartItem } from '@/hooks/cart';
 import type { MerchantData } from '@/hooks/merchant/types';
+import { hasNegotiatedCheckoutItem } from '@/lib/checkout/cart-entitlement-sanitizer';
 import type { CheckoutScreenProps } from './components/CheckoutScreen';
 import type { deriveCheckoutDisplayModel } from './derive-checkout-display-model';
 import { deriveCheckoutOrderSummaryPresentation } from './derive-checkout-order-summary-presentation';
@@ -133,6 +134,7 @@ export function deriveCheckoutScreenModel({
     productIds,
     resumeOrderId: attempt.resumeOrderId,
     hasResumedOrder: Boolean(attempt.resumedOrder),
+    hasNegotiatedItems: hasNegotiatedCheckoutItem(display.checkoutCart),
   });
 
   const steps: CheckoutScreenProps['steps'] = {

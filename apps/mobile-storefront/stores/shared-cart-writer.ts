@@ -1,7 +1,11 @@
 import type { CartItem } from './cart-store.types';
 
 export type SharedCartWrite =
-  | { type: 'add'; item: Omit<CartItem, 'id'> }
+  | {
+      type: 'add';
+      item: Omit<CartItem, 'id'>;
+      exclusiveOffer?: { currency: string; expiresAt: string };
+    }
   | { type: 'remove'; id: string }
   | { type: 'quantity'; id: string; quantity: number }
   | { type: 'clear' }

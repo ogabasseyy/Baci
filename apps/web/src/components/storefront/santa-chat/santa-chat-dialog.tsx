@@ -46,7 +46,7 @@ interface SantaChatDialogProps {
 /**
  * Main Santa Chat Dialog
  *
- * Uses manual fetch to the streaming API endpoint.
+ * Uses the Santa chat endpoint for messages and verified cart offers.
  * Can be used as a full-page experience or inside a modal/widget.
  */
 export function SantaChatDialog({
@@ -129,25 +129,12 @@ export function SantaChatDialog({
         cartCount={cartCount}
       />
 
-      {/* Cart notification toast */}
       {cartNotification && (
-        <div className="fixed top-20 left-1/2 -translate-x-1/2 z-50 animate-in fade-in slide-in-from-top-2 duration-300">
-          <div className="bg-green-600 text-white px-4 py-2 rounded-lg shadow-lg flex items-center gap-2">
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              viewBox="0 0 20 20"
-              fill="currentColor"
-              className="size-5"
-              aria-hidden="true"
-            >
-              <path
-                fillRule="evenodd"
-                d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.857-9.809a.75.75 0 00-1.214-.882l-3.483 4.79-1.88-1.88a.75.75 0 10-1.06 1.061l2.5 2.5a.75.75 0 001.137-.089l4-5.5z"
-                clipRule="evenodd"
-              />
-            </svg>
-            <span className="text-sm font-medium">{cartNotification}</span>
-          </div>
+        <div
+          role="status"
+          className="fixed top-20 left-1/2 -translate-x-1/2 z-50 bg-gray-900 text-white px-4 py-2 rounded-lg shadow-lg text-sm font-medium"
+        >
+          {cartNotification}
         </div>
       )}
 

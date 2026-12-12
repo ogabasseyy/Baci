@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCartSnapshot } from './pricing';
 import type { RawCartLine, RawCartState } from './repository';
+import { parseLine } from './repository-envelope';
 
 function line(overrides: Partial<RawCartLine> = {}): RawCartLine {
   return {
@@ -91,7 +92,11 @@ describe('buildCartSnapshot', () => {
       ])
     );
 
-    expect(snapshot.lines[0].lineTotalMinor).toBe(2000);
+    expect(snapshot.lines[0]).toMatchObject({
+      catalogUnitPriceMinor: 2500,
+      lineTotalMinor: 2000,
+      unitPriceMinor: 2000,
+    });
     expect(snapshot.totalMinor).toBe(2000);
   });
 
@@ -237,4 +242,37 @@ it.each([
   );
   expect(snapshot.lines[0].unitPriceMinor).toBe(2500);
   expect(snapshot.totalMinor).toBe(5000);
+});
+
+it('preserves authoritative isSantaOffer markers only when true', () => {
+  const { snapshot } = buildCartSnapshot(
+    raw([
+      line({ id: 'santa', quantity: 1, isSantaOffer: true }),
+      line({ id: 'plain', quantity: 2 }),
+    ])
+  );
+  expect(snapshot.lines[0]?.isSantaOffer).toBe(true);
+  expect(snapshot.lines[1]?.isSantaOffer).toBeUndefined();
+});
+
+it('carries only the originating Santa operation from the RPC into the cart snapshot', () => {
+  const source = line({ quantity: 1, isSantaOffer: true });
+  const santaOperationId = 'commit-123';
+  const parsed = parseLine({
+    ...source,
+    santaOperationId,
+    santaOfferId: 'private-grant',
+  });
+  if (!parsed) throw new Error('Unexpected invalid RPC line');
+  const { snapshot } = buildCartSnapshot(raw([parsed]));
+  expect(snapshot.lines[0]?.santaOperationId).toBe(santaOperationId);
+  expect(snapshot.lines[0]).not.toHaveProperty('santaOfferId');
+  for (const data of [
+    { isSantaOffer: false, santaOperationId },
+    { santaOperationId: '' },
+    { santaOperationId: 1 },
+    { santaOperationId: 'a'.repeat(129) },
+  ]) {
+    expect(parseLine({ ...source, ...data })?.santaOperationId).toBeUndefined();
+  }
 });

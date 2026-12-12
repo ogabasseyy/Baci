@@ -1,19 +1,7 @@
 import { hasLinePriceDrift } from '@/services/cart-reprice-offer-lines';
 import type { CartItem } from './cart-store.types';
 
-const NGN_PRICE_FORMATTER = new Intl.NumberFormat('en-NG', {
-  style: 'currency',
-  currency: 'NGN',
-  minimumFractionDigits: 0,
-  maximumFractionDigits: 0,
-});
-
-/**
- * Format price in Naira
- */
-export function formatPrice(amount: number): string {
-  return NGN_PRICE_FORMATTER.format(amount);
-}
+export { formatNgnCurrency as formatPrice } from '@/lib/format-ngn-currency';
 
 let cachedCartItems: CartItem[] | null = null;
 let cachedCartQuantities = new Map<string, number>();

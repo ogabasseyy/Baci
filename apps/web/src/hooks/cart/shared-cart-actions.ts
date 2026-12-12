@@ -4,10 +4,12 @@ import {
   cartLineIdentity,
   SHARED_CART_MAX_QUANTITY_PER_LINE,
 } from '@baci/shared/cart';
-
+import { santaMinorUnits } from '@baci/shared/lib';
 import type { Product } from '@/lib/products';
 
 import type { AddToCartOptions, SharedCartDisplayItem } from './cart-types';
+import { canAddSantaOffer } from './santa-offer-add';
+import { isPinnedSantaLine } from './santa-recovery-storage';
 import {
   findMatchingLineIndex,
   targetForLine,
@@ -20,7 +22,10 @@ import {
 } from './shared-cart-reducer';
 import type { SharedCartRuntime } from './use-shared-cart-runtime';
 
-export function createCartActions(context: SharedCartRuntime) {
+export function createCartActions(
+  context: SharedCartRuntime,
+  merchantCurrency?: string | null
+) {
   const { enabled, dispatch, stateRef, generationRef, tempCounterRef } =
     context;
 
@@ -54,6 +59,18 @@ export function createCartActions(context: SharedCartRuntime) {
     }
     if (options?.variantRequired && !options?.variantId) return;
     const current = stateRef.current;
+    const santaOffer = options?.santaOffer;
+    if (
+      santaOffer &&
+      !canAddSantaOffer(
+        santaOffer,
+        product,
+        quantity,
+        current.display.some((line) => line.id === product.id),
+        current.confirmed?.currency ?? merchantCurrency
+      )
+    )
+      return;
     const key = cartLineIdentity(
       cartItemToIdentity({
         condition: options?.condition,
@@ -89,11 +106,15 @@ export function createCartActions(context: SharedCartRuntime) {
           // A fresh add carries no negotiation attachments, so only
           // the ordinary lane counts toward its per-line cap; a
           // negotiated sibling is a separate server line.
-          displayLineMatchesAddLane(line, { voucherToken, voucherAwardId })
+          displayLineMatchesAddLane(line, {
+            voucherToken,
+            voucherAwardId,
+            isSantaOffer: Boolean(santaOffer),
+          })
       )
       .reduce((sum, line) => sum + line.quantity, 0);
     let sendQuantity = Math.max(1, Math.floor(quantity));
-    if (isVoucherProduct) sendQuantity = 1;
+    if (isVoucherProduct || santaOffer) sendQuantity = 1;
     sendQuantity = Math.min(
       sendQuantity,
       SHARED_CART_MAX_QUANTITY_PER_LINE - existing
@@ -112,6 +133,21 @@ export function createCartActions(context: SharedCartRuntime) {
       product,
       quantity: sendQuantity,
       tempId,
+      ...(santaOffer
+        ? {
+            attachments: {
+              isSantaOffer: true,
+              ...(santaOffer.grantedPrice < product.price
+                ? {
+                    negotiatedUnitPriceMinor: santaMinorUnits(
+                      santaOffer.grantedPrice
+                    ),
+                    negotiationStatus: 'accepted' as const,
+                  }
+                : {}),
+            },
+          }
+        : {}),
     });
   }
 
@@ -156,6 +192,17 @@ export function createCartActions(context: SharedCartRuntime) {
       SHARED_CART_MAX_QUANTITY_PER_LINE,
       Math.max(minimum, Math.floor(quantity))
     );
+    if (
+      clamped > 1 &&
+      (line.isSantaOffer ||
+        isPinnedSantaLine(
+          context.merchantSlug,
+          current.cartId,
+          line.serverLineId
+        ))
+    ) {
+      return;
+    }
     enqueueIntent({
       kind: 'set_quantity',
       quantity: clamped,

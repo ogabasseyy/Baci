@@ -104,3 +104,29 @@ export function isProductNegotiable(input: ProductNegotiabilityInput): boolean {
 
   return !isSamsungASeriesProduct(normalizedBrand, normalizedName);
 }
+
+export interface NegotiatedCheckoutLineLike {
+  price?: number | null;
+  negotiatedPrice?: number | null;
+  negotiationStatus?: string | null;
+}
+
+/** Checks whether a single checkout line carries an active negotiated price. */
+export function isNegotiatedCheckoutItem(
+  item: NegotiatedCheckoutLineLike
+): boolean {
+  return (
+    item.negotiationStatus === 'accepted' ||
+    (item.negotiatedPrice != null &&
+      item.negotiationStatus !== 'pending' &&
+      item.negotiationStatus !== 'rejected' &&
+      item.negotiatedPrice !== item.price)
+  );
+}
+
+/** Checks whether any line in a checkout basket carries an active negotiated price. */
+export function hasNegotiatedCheckoutItem(
+  items: readonly NegotiatedCheckoutLineLike[]
+): boolean {
+  return items.some(isNegotiatedCheckoutItem);
+}

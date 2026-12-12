@@ -1,3 +1,27 @@
+import {
+  SANTA_WISH_OFFER_MEDIA_TYPE,
+  santaWishOfferReplySchema,
+} from '@baci/shared/lib/santa-wish-offer';
+import { createLogger } from '@/lib/logger';
+import { SANTA_MERCHANT_SLUG_HEADER } from './constants';
+
+const log = createLogger('ChatWidget');
+const SANTA_UNCONFIRMED_OFFER_REPLY =
+  'Santa couldn’t confirm an offer. Please try your wish again.';
+
+function rejectSantaWishResponse(
+  merchantSlug: string,
+  reason: 'body_size_limit' | 'invalid_json' | 'invalid_schema'
+) {
+  log.warn('Santa offer reply rejected', { merchantSlug, reason });
+  return {
+    merchantSlug,
+    rejected: true,
+    text: SANTA_UNCONFIRMED_OFFER_REPLY,
+    offers: [],
+  };
+}
+
 type ChatResponseBody = {
   headers?: Pick<Headers, 'get'>;
   body?: {
@@ -56,4 +80,55 @@ export async function readChatResponseText(
     offset += chunk.byteLength;
   }
   return new TextDecoder().decode(bytes).trim();
+}
+
+export async function readSantaWishResponse(
+  response: ChatResponseBody & { headers: Pick<Headers, 'get'> },
+  expectedMerchantSlug: string
+) {
+  const merchantSlug = response.headers.get(SANTA_MERCHANT_SLUG_HEADER)?.trim();
+  const contentType = response.headers
+    .get('content-type')
+    ?.split(';', 1)[0]
+    ?.trim();
+  if (
+    contentType !== SANTA_WISH_OFFER_MEDIA_TYPE ||
+    !merchantSlug ||
+    merchantSlug !== expectedMerchantSlug
+  ) {
+    return {
+      merchantSlug,
+      rejected: true,
+      text: SANTA_UNCONFIRMED_OFFER_REPLY,
+      offers: [],
+    };
+  }
+
+  const body = await readChatResponseText(response);
+  if (body === null) {
+    return rejectSantaWishResponse(merchantSlug, 'body_size_limit');
+  }
+
+  let raw: unknown;
+  try {
+    raw = JSON.parse(body);
+  } catch {
+    return rejectSantaWishResponse(merchantSlug, 'invalid_json');
+  }
+
+  const parsed = santaWishOfferReplySchema.safeParse(raw);
+  if (
+    !parsed.success ||
+    !parsed.data.reply.trim() ||
+    parsed.data.offers.some((offer) => !offer.santaOfferId)
+  ) {
+    return rejectSantaWishResponse(merchantSlug, 'invalid_schema');
+  }
+
+  return {
+    merchantSlug,
+    rejected: false,
+    text: parsed.data.reply.trim(),
+    offers: parsed.data.offers,
+  };
 }

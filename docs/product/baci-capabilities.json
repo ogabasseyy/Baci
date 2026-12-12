@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T20:28:07+00:00",
-  "source_revision": "53280f198712dad18612ada6c251107ea25697d9",
-  "evidence_digest": "56bd4108c637f0eeae0cfbb810068e9d4c03e38c6bbe5b28b41f35806d6fa08b",
-  "claims_digest": "7dd09346313995ac4c1e1e89f5253327c0612af243549fe294a5b41140c04edc",
-  "review_scope": "Source evidence only. Reviewed the Ogabassey category pagination rewrite and HTML route classification alongside the merged pilot changes. API permissions, agent discovery rules and MCP configuration are unchanged. No production status changed.",
+  "reviewed_at": "2026-12-12T20:29:11+00:00",
+  "source_revision": "7866b217f4208673f521e58ae1c01479386c5ae6",
+  "evidence_digest": "e9421f73f375fb5aab7b4650356a1142f305949751f83f01de55b4f7a263a432",
+  "claims_digest": "6eca0116e661f447fc4443f9d12deb7de21d04196b421fca3c3b38d12ebf7fb3",
+  "review_scope": "Source evidence only. Rechecked scoped pilot renewal with optional OpenID identity, blocked-account recovery, RLS-bound source digests, stylesheet guidance and HTML image checks for private builds. No new permissions or claims of public availability.",
   "capabilities": [
     {
       "id": "payments",

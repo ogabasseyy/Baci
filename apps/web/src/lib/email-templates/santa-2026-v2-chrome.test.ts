@@ -48,3 +48,11 @@ it('protects every hero line over the fixed red gradient in Gmail and uses neutr
   expect(hero).toContain('linear-gradient(#045736, #045736)');
   expect(hero).not.toContain('#FDE8E8');
 });
+
+it('keeps Santa in the second table cell on phones', () => {
+  const hero = renderHeroBannerHtml({ brandName: 'Ogabassey' });
+  expect(hero).not.toContain('stack-col');
+  expect(hero).toMatch(
+    /width="66%"[^>]*>[\s\S]*Santa price tags\.[\s\S]*<\/td>\s*<td width="34%"[^>]*>[\s\S]*&#127877;/
+  );
+});

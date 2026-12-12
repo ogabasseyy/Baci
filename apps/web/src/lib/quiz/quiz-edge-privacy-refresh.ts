@@ -67,95 +67,18 @@ export async function refreshMaterializedEventPrivacy(
     if (!ok) return false;
   }
 
-  // Resumable keyset scan of merchant-wide soft-deleted customers so both
-  // deleted participants and deleted nonparticipants are revoked on edge shards.
-  const cursorKey = `del_${params.eventId.replace(/[^a-z0-9]/gi, '').slice(0, 24)}`;
-  const cursorLoad = await loadDurableCursor({
-    workerUrl: params.workerUrl,
-    coordinatorSecret: params.coordinatorSecret,
-    key: cursorKey,
-    fetchImpl: params.fetchImpl,
-    timeoutMs: params.remainingBudgetMs(),
-  });
-  if (!cursorLoad.ok) return false;
+  const softScan = await scanCustomerDeletions(params, 'deleted', (cursor) =>
+    readSoftDeletedCustomers(params, cursor)
+  );
+  if (!softScan) return false;
 
-  let lastCursor = cursorLoad.cursor;
-  let reachedEnd = false;
-  let incomplete = false;
-
-  for (;;) {
-    if (params.remainingBudgetMs() <= 0) {
-      incomplete = true;
-      break;
-    }
-    let query = params.client
-      .from('customers')
-      .select('id, deleted_at')
-      .eq('merchant_id', params.merchantId)
-      .not('deleted_at', 'is', null)
-      .order('deleted_at', { ascending: true })
-      .order('id', { ascending: true });
-    const parsed = parseFinalizedEventCursor(lastCursor);
-    if (parsed) {
-      query = query.or(
-        `deleted_at.gt.${parsed.updatedAt},and(deleted_at.eq.${parsed.updatedAt},id.gt.${parsed.id})`
-      );
-    }
-    const { data: rows, error } = await query.limit(CHUNK_SIZE);
-    if (error || !rows) {
-      incomplete = true;
-      break;
-    }
-    const deletedRows = rows.filter(
-      (row): row is { id: string; deleted_at: string } =>
-        typeof row.id === 'string' &&
-        row.id.length > 0 &&
-        typeof row.deleted_at === 'string' &&
-        row.deleted_at.length > 0
-    );
-    const deletedIds = deletedRows.map((row) => row.id);
-    if (deletedIds.length > 0) {
-      const ok = await pushEventPrivacyStateIfChanged({
-        workerUrl: params.workerUrl,
-        coordinatorSecret: params.coordinatorSecret,
-        eventId: params.eventId,
-        suppressedAttemptIds: [],
-        deletedCustomerIds: deletedIds,
-        mode: 'append',
-        retentionExpiresAtMs: params.retentionExpiresAtMs,
-        cacheKeySuffix: `deleted:${lastCursor ?? 'start'}`,
-        fetchImpl: params.fetchImpl,
-        timeoutMs: params.remainingBudgetMs(),
-      });
-      if (!ok) {
-        incomplete = true;
-        break;
-      }
-      const tail = deletedRows[deletedRows.length - 1];
-      if (tail) {
-        lastCursor = `${tail.deleted_at}|${tail.id}`;
-      }
-    }
-    if (rows.length < CHUNK_SIZE) {
-      reachedEnd = true;
-      break;
-    }
-  }
-
-  if (incomplete) {
-    await saveDurableCursor({
-      workerUrl: params.workerUrl,
-      coordinatorSecret: params.coordinatorSecret,
-      key: cursorKey,
-      cursor: lastCursor,
-      fetchImpl: params.fetchImpl,
-      timeoutMs: params.remainingBudgetMs(),
-    });
-    return false;
-  }
-
-  const tombstoneOk = await scanHardDeletedCustomerTombstones(params);
-  if (!tombstoneOk) return false;
+  const tombstoneScan = await scanCustomerDeletions(
+    params,
+    'tombstone',
+    (cursor) => readHardDeletedCustomerTombstones(params, cursor)
+  );
+  if (!tombstoneScan) return false;
+  if (!(await tombstoneScan.finish())) return false;
 
   if (params.publishedStatus === 'completed') {
     const publishedOk = await pushEventPrivacyStateIfChanged({
@@ -175,102 +98,199 @@ export async function refreshMaterializedEventPrivacy(
     if (!publishedOk) return false;
   }
 
-  await saveDurableCursor({
-    workerUrl: params.workerUrl,
-    coordinatorSecret: params.coordinatorSecret,
-    key: cursorKey,
-    cursor: reachedEnd ? null : lastCursor,
-    fetchImpl: params.fetchImpl,
-    timeoutMs: params.remainingBudgetMs(),
-  });
-  return true;
+  return softScan.finish();
 }
 
-async function scanHardDeletedCustomerTombstones(
-  params: PrivacyRefreshParams
-): Promise<boolean> {
-  const cursorKey = `pdt_${params.eventId.replace(/[^a-z0-9]/gi, '').slice(0, 24)}`;
-  const cursorLoad = await loadDurableCursor({
-    workerUrl: params.workerUrl,
-    coordinatorSecret: params.coordinatorSecret,
-    key: cursorKey,
-    fetchImpl: params.fetchImpl,
-    timeoutMs: params.remainingBudgetMs(),
-  });
-  if (!cursorLoad.ok) return false;
-  const untyped = params.client as unknown as UntypedTableClient;
-  let lastCursor = cursorLoad.cursor;
-  let reachedEnd = false;
-  let incomplete = false;
-  for (;;) {
-    if (params.remainingBudgetMs() <= 0) {
-      incomplete = true;
-      break;
+type CustomerDeletionPage =
+  | { ids: string[]; tail: string | null; reachedEnd: boolean }
+  | 'error';
+
+type ReadDeletionRows = (
+  cursor: string | null,
+  limit: number,
+  signal: AbortSignal | undefined
+) => PromiseLike<{ data: unknown[] | null; error: unknown }>;
+
+function readSoftDeletedCustomers(
+  params: PrivacyRefreshParams,
+  cursor: string | null
+): Promise<CustomerDeletionPage> {
+  return readDeletionPage(params, cursor, 'id', (after, limit, signal) => {
+    let query = params.client
+      .from('customers')
+      .select('id, deleted_at')
+      .eq('merchant_id', params.merchantId)
+      .not('deleted_at', 'is', null)
+      .order('deleted_at', { ascending: true })
+      .order('id', { ascending: true });
+    const parsed = parseFinalizedEventCursor(after);
+    if (parsed) {
+      query = query.or(
+        `deleted_at.gt.${parsed.updatedAt},and(deleted_at.eq.${parsed.updatedAt},id.gt.${parsed.id})`
+      );
     }
-    let queryResult: { data: unknown[] | null; error: unknown };
-    try {
+    return (signal ? query.abortSignal(signal) : query).limit(limit);
+  });
+}
+
+function readHardDeletedCustomerTombstones(
+  params: PrivacyRefreshParams,
+  cursor: string | null
+): Promise<CustomerDeletionPage> {
+  const untyped = params.client as unknown as UntypedTableClient;
+  return readDeletionPage(
+    params,
+    cursor,
+    'customer_id',
+    (after, limit, signal) => {
       let query = untyped
         .from('quiz_deleted_customer_tombstones')
         .select('customer_id, deleted_at')
         .eq('merchant_id', params.merchantId)
         .order('deleted_at', { ascending: true })
         .order('customer_id', { ascending: true });
-      const parsed = parseFinalizedEventCursor(lastCursor);
+      const parsed = parseFinalizedEventCursor(after);
       if (parsed) {
         query = query.or(
           `deleted_at.gt.${parsed.updatedAt},and(deleted_at.eq.${parsed.updatedAt},customer_id.gt.${parsed.id})`
         );
       }
-      queryResult = await query.limit(CHUNK_SIZE);
-    } catch {
-      return true;
+      return (signal ? query.abortSignal(signal) : query).limit(limit);
     }
-    if ((queryResult.error as { code?: string } | null)?.code === '42P01')
-      return true;
-    if (queryResult.error || !queryResult.data) {
-      incomplete = true;
+  );
+}
+
+async function readDeletionPage(
+  params: PrivacyRefreshParams,
+  cursor: string | null,
+  idColumn: 'id' | 'customer_id',
+  read: ReadDeletionRows
+): Promise<CustomerDeletionPage> {
+  const budget = params.remainingBudgetMs();
+  if (budget <= 0) return 'error';
+  const signal = Number.isFinite(budget)
+    ? AbortSignal.timeout(Math.max(1, Math.ceil(budget)))
+    : undefined;
+  try {
+    const result = await read(cursor, CHUNK_SIZE + 1, signal);
+    if (result.error || !Array.isArray(result.data) || signal?.aborted)
+      return 'error';
+    const page = parseDeletionPage(result.data.slice(0, CHUNK_SIZE), idColumn);
+    if (page === 'error' || (page.tail === cursor && page.tail !== null))
+      return 'error';
+    if (!page.tail || result.data.length > CHUNK_SIZE) return page;
+
+    // A server-side row cap can make a short response look complete.
+    // Confirm EOF with a bounded keyset read rather than counting the whole tail.
+    if (params.remainingBudgetMs() <= 0) return 'error';
+    const next = await read(page.tail, 1, signal);
+    if (next.error || !Array.isArray(next.data) || signal?.aborted)
+      return 'error';
+    return { ...page, reachedEnd: next.data.length === 0 };
+  } catch {
+    return 'error';
+  }
+}
+
+function parseDeletionPage(
+  rows: unknown[],
+  idColumn: 'id' | 'customer_id'
+): CustomerDeletionPage {
+  const ids: string[] = [];
+  let tail: string | null = null;
+  for (const raw of rows) {
+    if (!raw || typeof raw !== 'object') return 'error';
+    const row = raw as Record<string, unknown>;
+    const id = row[idColumn];
+    const timestamp = row.deleted_at;
+    if (
+      typeof id !== 'string' ||
+      !id.trim() ||
+      typeof timestamp !== 'string' ||
+      !Number.isFinite(Date.parse(timestamp))
+    )
+      return 'error';
+    ids.push(id);
+    tail = `${timestamp}|${id}`;
+  }
+  return { ids, tail, reachedEnd: ids.length === 0 };
+}
+
+async function scanCustomerDeletions(
+  params: PrivacyRefreshParams,
+  stream: 'deleted' | 'tombstone',
+  readPage: (cursor: string | null) => Promise<CustomerDeletionPage>
+): Promise<{ finish: () => Promise<boolean> } | null> {
+  if (params.remainingBudgetMs() <= 0) return null;
+  const root = await readPage(null);
+  if (root === 'error' || params.remainingBudgetMs() <= 0) return null;
+  const complete = { finish: () => Promise.resolve(true) };
+
+  function pushPage(ids: string[], cursor: string | null) {
+    return ids.length === 0
+      ? Promise.resolve(true)
+      : pushEventPrivacyStateIfChanged({
+          workerUrl: params.workerUrl,
+          coordinatorSecret: params.coordinatorSecret,
+          eventId: params.eventId,
+          suppressedAttemptIds: [],
+          deletedCustomerIds: ids,
+          mode: 'append',
+          retentionExpiresAtMs: params.retentionExpiresAtMs,
+          cacheKeySuffix: `${stream}:${cursor ?? 'start'}`,
+          fetchImpl: params.fetchImpl,
+          timeoutMs: params.remainingBudgetMs(),
+        });
+  }
+
+  // A complete root page applies all current deletions on every sweep. An
+  // incomplete page uses the durable cursor and wraps to the root after the
+  // scan finishes.
+  if (root.reachedEnd)
+    return (await pushPage(root.ids, null)) ? complete : null;
+
+  const prefix = stream === 'deleted' ? 'del_' : 'pdt_';
+  const cursorParams = {
+    workerUrl: params.workerUrl,
+    coordinatorSecret: params.coordinatorSecret,
+    key: prefix + params.eventId.replace(/[^a-z0-9]/gi, '').slice(0, 24),
+    fetchImpl: params.fetchImpl,
+  };
+  const cursorLoad = await loadDurableCursor({
+    ...cursorParams,
+    timeoutMs: params.remainingBudgetMs(),
+  });
+  if (!cursorLoad.ok || params.remainingBudgetMs() <= 0) return null;
+
+  let cursor = cursorLoad.cursor;
+  let reachedEnd = false;
+  let page = cursor === null ? root : await readPage(cursor);
+
+  for (;;) {
+    if (
+      page === 'error' ||
+      params.remainingBudgetMs() <= 0 ||
+      !(await pushPage(page.ids, cursor))
+    )
       break;
-    }
-    const rows = queryResult.data.filter(
-      (row): row is { customer_id: string; deleted_at: string } =>
-        typeof (row as { customer_id?: unknown }).customer_id === 'string' &&
-        typeof (row as { deleted_at?: unknown }).deleted_at === 'string'
-    );
-    const ids = rows.map((row) => row.customer_id);
-    if (ids.length > 0) {
-      const ok = await pushEventPrivacyStateIfChanged({
-        workerUrl: params.workerUrl,
-        coordinatorSecret: params.coordinatorSecret,
-        eventId: params.eventId,
-        suppressedAttemptIds: [],
-        deletedCustomerIds: ids,
-        mode: 'append',
-        retentionExpiresAtMs: params.retentionExpiresAtMs,
-        cacheKeySuffix: `tombstone:${lastCursor ?? 'start'}`,
-        fetchImpl: params.fetchImpl,
-        timeoutMs: params.remainingBudgetMs(),
-      });
-      if (!ok) {
-        incomplete = true;
-        break;
-      }
-      const tail = rows[rows.length - 1];
-      if (tail) lastCursor = `${tail.deleted_at}|${tail.customer_id}`;
-    }
-    if (queryResult.data.length < CHUNK_SIZE) {
+    cursor = page.tail ?? cursor;
+    if (page.reachedEnd) {
       reachedEnd = true;
       break;
     }
+    if (params.remainingBudgetMs() <= 0) break;
+    page = await readPage(cursor);
   }
-  await saveDurableCursor({
-    workerUrl: params.workerUrl,
-    coordinatorSecret: params.coordinatorSecret,
-    key: cursorKey,
-    cursor: reachedEnd ? null : lastCursor,
-    fetchImpl: params.fetchImpl,
-    timeoutMs: params.remainingBudgetMs(),
-  });
-  return !incomplete;
+
+  const save = (next: string | null) =>
+    saveDurableCursor({
+      ...cursorParams,
+      cursor: next,
+      timeoutMs: params.remainingBudgetMs(),
+    });
+  if (reachedEnd) return { finish: () => save(null) };
+  await save(cursor);
+  return null;
 }
 
 export async function revalidateAndRefreshBeforeActivation(

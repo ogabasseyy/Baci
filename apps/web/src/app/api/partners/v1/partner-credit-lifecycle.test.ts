@@ -256,6 +256,23 @@ describe.runIf(fixtureEnabled)(
       const transactionId = payment.transaction.id;
       expect(transactionId).toMatch(/^[a-f0-9-]{36}$/);
 
+      // A concurrent credit after the first RPC changes the balance before finalization.
+      for (const increase of [1, 0.01]) {
+        expect(
+          fixtureSql(`
+            BEGIN;
+            SET LOCAL request.jwt.claims = '{"role":"service_role"}';
+            UPDATE public.orders SET amount_paid = amount_paid + ${increase} WHERE id = '${orderId}';
+            SELECT public.complete_order_gateway_payment('${transactionId}',
+              '${orderId}', NULL, 'fixture-transfer', NULL)->>'error_code';
+            SELECT payment_status, amount_paid < total,
+              (SELECT count(*) FROM public.reconciliation_review WHERE txn_id = '${transactionId}')
+            FROM public.orders WHERE id = '${orderId}';
+            ROLLBACK;
+          `)
+        ).toBe('MERCHANT_INVOICE_PARTIAL_BALANCE_CHANGED\npartially_paid|t|1');
+      }
+
       expect(
         fixtureSql(`
       SET request.jwt.claims = '{"role":"service_role"}';

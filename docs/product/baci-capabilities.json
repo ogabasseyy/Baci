@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T07:55:50+00:00",
-  "source_revision": "2f75e6a7b5a478de679671ceac436e63ce1b2421",
-  "evidence_digest": "db7bf1289d1bab531c1bc6c6b0d39dfd017aee3b5e119aaf1fcfa057f3ba41d0",
-  "claims_digest": "b11e29cb527956f42819a270a6ea97ced39a8b472fb001373d93aa167f5380fd",
-  "review_scope": "Source evidence only. Re-reviewed private pilot admission, confirmed lease handoff, owner-scoped status polling, grant checks, shutdown and runner contention. Retained the existing Jumia, ACP/UCP, private enrollment, preview, payment and receipt reviews. No hosted rollout or general availability claim.",
+  "reviewed_at": "2026-12-12T08:22:23+00:00",
+  "source_revision": "2bc83048f2e680ebc5cc19b3e1d24c394f2b7e07",
+  "evidence_digest": "1572da9dabd88a421dad9f7de15938336ba8962cd82d2c00a51fea817ea0035d",
+  "claims_digest": "ae80f561ac45a755419984982d5a2b51d8449e11692eba06a09b07557c941501",
+  "review_scope": "Source evidence only. Rechecked the merged private pilot admission, confirmed lease handoff, owner-scoped status polling, grant checks, shutdown and runner contention. Retained the existing Jumia, ACP/UCP, private enrollment, preview, payment and receipt reviews. No hosted rollout or general availability claim.",
   "capabilities": [
     {
       "id": "payments",

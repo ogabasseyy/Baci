@@ -1,7 +1,23 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
-`004806f34d3a4dae40484019277fb5c346d492c8`. Reviewed the merchant order summary showing paid percentage and outstanding balance for partner invoices. Shipping remains a manual merchant decision. Live activation requires separate verification.
+`a70d5c8863bfcb8d1af106ea4c84c9e87eae3f1f`. The [pilot runner](../../apps/web/tools/builder-pilot/runtime/runner.ts)
+allows 60 seconds for browser captures. The [offline worker](../../apps/web/tests/experience-browser/checkpoint-b-worker.ts)
+shares 15 seconds between navigation and the first visible heading on virtual HTTPS
+verification runs. Later actions keep six seconds. The [signed transport](../../apps/web/tools/experience-runner/runner-transport.ts)
+retains its 75-second limit. The browser matrix, sandbox resource limits,
+merchant permissions and private pilot scope are unchanged.
+
+Reviewed 12 December 2026 against source revision
+`2bc83048f2e680ebc5cc19b3e1d24c394f2b7e07`. The [pilot handoff](../../apps/web/tools/builder-pilot/build-handoff.ts)
+waits for a confirmed claim before returning a running operation. Poll
+`get_experience_operation` for the [owner-scoped result](../../apps/web/src/lib/experience/build-service.ts).
+The [dispatcher](../../apps/web/src/lib/experience/tool-dispatcher.ts) can include
+sanitized diagnostics for a failed job while retained. This changes no tool
+permissions or public availability.
+
+Reviewed 12 December 2026 against source revision
+`168131e1bbb7ab2e634cdd4f50df15784cf5ce50`. Rechecked the merged merchant order summary showing paid percentage and outstanding balance for partner invoices. Shipping remains a manual merchant decision. Live activation requires separate verification.
 
 Previously reviewed 12 December 2026 against source revision
 `6dfe5e2776c78ffbae1eb7a9fd18f7344536978d`. Re-reviewed Jumia dashboard

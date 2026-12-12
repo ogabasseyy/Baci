@@ -6,6 +6,32 @@ import {
 } from './email-campaign-sections';
 
 describe('email-campaign-sections', () => {
+  it('shows complaints and estimated SES usage for the campaign', () => {
+    render(
+      <CampaignListCard
+        campaigns={[
+          {
+            id: 'one',
+            name: 'Welcome',
+            subject: 'Offer',
+            segment: 'all_active',
+            status: 'sent',
+            total_recipients: 10000,
+            sent_count: 10000,
+            delivered_count: 9800,
+            complaint_count: 2,
+            bounce_count: 30,
+          },
+        ]}
+        testEmails={{}}
+        busy={false}
+        onTestEmailChange={vi.fn()}
+        onSend={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/Estimated SES usage.*1.05/)).toBeInTheDocument();
+    expect(screen.getByText(/Complaints: 2/)).toBeInTheDocument();
+  });
   it('renders the custom campaign form and empty campaign list state', () => {
     render(
       <>

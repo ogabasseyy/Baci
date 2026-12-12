@@ -1,5 +1,5 @@
 import { NextRequest } from 'next/server';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const authenticateApiRequestMock = vi.fn();
 const getUserAccessMock = vi.fn();
@@ -50,6 +50,9 @@ import { POST } from './route';
 const CAMPAIGN_ID = '11111111-1111-4111-8111-111111111111';
 
 describe('POST /api/merchant/email-campaigns/[id]/send', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
   beforeEach(() => {
     vi.clearAllMocks();
     authenticateApiRequestMock.mockResolvedValue({
@@ -89,7 +92,8 @@ describe('POST /api/merchant/email-campaigns/[id]/send', () => {
     });
   });
 
-  it('returns 503 when AWS SES credentials are not configured', async () => {
+  it('allows the designated merchant to queue without web AWS keys', async () => {
+    vi.stubEnv('EMAIL_CAMPAIGN_WORKER_MERCHANT_ID', 'merchant-1');
     getAwsSesConfigMock.mockReturnValue({
       region: 'eu-west-1',
       configured: false,
@@ -102,6 +106,57 @@ describe('POST /api/merchant/email-campaigns/[id]/send', () => {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({}),
+        }
+      ),
+      { params: Promise.resolve({ id: CAMPAIGN_ID }) }
+    );
+    const json = await res.json();
+
+    expect(res.status).toBe(202);
+    expect(json.queued).toBe(true);
+    expect(dispatchEmailCampaignMock).not.toHaveBeenCalled();
+  });
+
+  it('returns 503 when AWS SES credentials are not configured', async () => {
+    vi.stubEnv('EMAIL_CAMPAIGN_WORKER_MERCHANT_ID', 'other-merchant');
+    getAwsSesConfigMock.mockReturnValue({
+      region: 'eu-west-1',
+      configured: false,
+    });
+
+    const res = await POST(
+      new NextRequest(
+        `http://localhost:3000/api/merchant/email-campaigns/${CAMPAIGN_ID}/send`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({}),
+        }
+      ),
+      { params: Promise.resolve({ id: CAMPAIGN_ID }) }
+    );
+    const json = await res.json();
+
+    expect(res.status).toBe(503);
+    expect(json.code).toBe('ses_not_configured');
+  });
+
+  it('keeps direct tests blocked for a worker-only merchant', async () => {
+    vi.stubEnv('EMAIL_CAMPAIGN_WORKER_MERCHANT_ID', 'merchant-1');
+    getAwsSesConfigMock.mockReturnValue({
+      region: 'eu-west-1',
+      configured: false,
+    });
+
+    const res = await POST(
+      new NextRequest(
+        `http://localhost:3000/api/merchant/email-campaigns/${CAMPAIGN_ID}/send`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            testEmail: 'success@simulator.amazonses.com',
+          }),
         }
       ),
       { params: Promise.resolve({ id: CAMPAIGN_ID }) }

@@ -62,6 +62,9 @@ describe('Santa 2026 email campaigns', () => {
     for (const build of builders) {
       const result = build({ customerName: 'Ada' });
       assertCleanCampaignQa(result);
+      expect(JSON.stringify(result)).not.toMatch(
+        /December 31|Dec 31|Dec 22|Dec 29|—|&mdash;/i
+      );
       expect(result.html).toContain('Ada');
       expect(result.text).toContain('Ada');
       expect(result.html).toContain('ga</span>');
@@ -74,8 +77,10 @@ describe('Santa 2026 email campaigns', () => {
       customerName: 'Ada',
       storeUrl: 'https://ogabassey.com/',
     });
-    expect(warmup.subject).toContain('Black Friday');
-    expect(warmup.html).toContain('Black Friday deals came and went');
+    expect(warmup.subject).toContain('what’s on your Christmas list?');
+    expect(warmup.html).toContain(
+      'Thank you for choosing Ogabassey this year.'
+    );
     expect(warmup.html).toContain("Santa's SuperQuiz");
     expect(warmup.html).toContain('Free to enter');
     expect(warmup.html).toContain('no purchase');

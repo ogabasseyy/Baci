@@ -17,9 +17,9 @@ export async function loadChatAutoReplyHistory(
   binding: ChatAutoReplyBinding,
   conversationId: number,
   currentMessageId: number
-): Promise<ChatAutoReplyTurn[]> {
+): Promise<ChatAutoReplyTurn[] | null> {
   const result = await listMerchantInboxMessages(binding, { conversationId });
-  if (!result.ok) return [];
+  if (!result.ok) return null;
   const history: ChatAutoReplyTurn[] = [];
   let pendingContact: ChatAutoReplyTurn | undefined;
   // Keep collection state separate from the rolling transcript. A shopper

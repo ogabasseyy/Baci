@@ -7,6 +7,23 @@ import {
 const { generateChatAutoReply, input, mocks, reply } = chatReplyFixture;
 describe('Ekaette staging checkout', () => {
   setupStagingChat();
+  it('leaves data collection to the active checkout panel', async () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+    mocks.generate.mockResolvedValue({
+      object: { ...reply, checkoutHelp: true },
+    });
+    const result = await generateChatAutoReply({
+      ...input,
+      question: 'I am ready to check out',
+    });
+    expect(result).toMatchObject({
+      ok: true,
+      suggestions: ['review_checkout'],
+    });
+    expect(result).not.toHaveProperty('checkoutNameRequested');
+    if (result.ok)
+      expect(result.reply.reply).not.toMatch(/first and last name/i);
+  });
   it('does not offer the previous product when the requested model is unverified', async () => {
     vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
     mocks.generate.mockResolvedValue({

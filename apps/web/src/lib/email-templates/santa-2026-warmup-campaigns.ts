@@ -15,33 +15,39 @@ export function generateSanta2026VipWarmupEmail(
   const baseUrl = brand.storeUrl.replace(/\/+$/, '');
   const savingsUrl = `${baseUrl}/santa-savings`;
   const quizUrl = `${baseUrl}/quiz`;
+  const personal = brand.brandName.toLowerCase() === 'ogabassey';
   const previewText =
-    "We heard your feedback on Black Friday — our Santa Savings Challenge launches Sun Dec 13, plus free Santa's SuperQuiz & AI Workshop Dec 22.";
+    'Santa’s Workshop runs December 13 to 25. What would you love to unwrap?';
 
   return buildCampaignOutput(
     {
       id: 'santa-2026-vip-warmup',
-      scheduleWindow: 'Dec 11–13, 2026 (Wave 1A & 2A Returning)',
-      targetSegment: 'Returning Zoho & MailerLite repeat openers',
-      subject: `${name}, we heard you on Black Friday — so we packed something bigger`,
-      alternateSubject:
-        'Black Friday moved too fast — Santa Savings Challenge launches Sunday Dec 13',
+      scheduleWindow: 'Dec 11 to 13, 2026',
+      targetSegment: 'Customers with a paid order in 2026',
+      subject:
+        name === 'there'
+          ? 'What’s on your Christmas list?'
+          : `Hi ${name}, what’s on your Christmas list?`,
+      alternateSubject: `A Christmas invitation from ${brand.brandName}`,
       previewText,
     },
     {
       ...input,
       copyrightYear: input.copyrightYear ?? 2026,
-      headerBadge: 'LAUNCHES SUN DEC 13',
-      title: 'Post-Black Friday — Santa Savings Challenge & SuperQuiz',
+      headerBadge: 'DEC 13 TO 25',
+      title: 'Your invitation to Santa’s Workshop',
       previewText,
-      eyebrow: '★ POST-BLACK FRIDAY DROP • DEC 2026',
+      eyebrow: '★ A CHRISTMAS INVITATION',
       eyebrowTone: 'rose',
-      headline: `Hi ${name}, Black Friday moved fast — so we built something bigger`,
-      subtitle:
-        "Black Friday deals came and went by very fast, and we heard your feedback on the limited deals — so we've put together something much bigger for December.",
+      headline: `Hi ${name},`,
+      subtitle: `${personal ? 'It’s Bassey from Ogabassey. ' : ''}Thank you for choosing ${brand.brandName} this year.`,
       bodyParagraphs: [
-        `Launching Sun, Dec 13: the ${brand.brandName} Santa Savings Challenge. Save toward your gadget ahead of our Dec 20 milestone — every Naira remains 100% yours.`,
-        "Play Santa's SuperQuiz (free to enter, no purchase needed, 18+) for tech prizes, then shop Santa's AI Workshop Dec 22–31 with our 30% Cheer Plan.",
+        'If you could unwrap one gadget this Christmas, what would it be? A new phone for yourself, or maybe a laptop for someone you’ve been meaning to surprise?',
+        'Santa’s Workshop runs December 13 to 25. On December 25, you can tell Santa what you want and the price you have in mind.',
+        'In the meantime, you can save towards it at your own pace with the Santa Savings Challenge. Every naira you put aside stays yours.',
+        personal
+          ? 'I’d love to hear what you picked. Just reply to this email.'
+          : 'We’d love to hear what you picked. Just reply to this email.',
       ],
       stampTicket: {
         badgeLabel: 'DECEMBER LINEUP',
@@ -49,7 +55,7 @@ export function generateSanta2026VipWarmupEmail(
         rows: [
           {
             label: 'Savings Challenge',
-            value: 'Sun Dec 13 • 100% yours',
+            value: '100% yours',
             valueColor: '#045736',
           },
           {
@@ -58,8 +64,8 @@ export function generateSanta2026VipWarmupEmail(
             valueColor: '#045736',
           },
           {
-            label: 'AI Workshop',
-            value: 'Dec 22–31 • 30% Cheer Plan',
+            label: 'Santa’s Workshop',
+            value: 'Dec 13 to 25',
             valueColor: '#D62027',
           },
         ],
@@ -67,9 +73,9 @@ export function generateSanta2026VipWarmupEmail(
       stickerGridTitle: 'DECEMBER LINEUP',
       stickerCards: POST_BLACK_FRIDAY_STICKERS,
       highlights: [
-        'Santa Savings Challenge starts Sun Dec 13 — savings remain 100% yours',
+        'Santa Savings Challenge • Your savings stay 100% yours',
         "Santa's SuperQuiz: free timed rounds, no purchase needed (18+)",
-        "Santa's AI Workshop (Dec 22–31) + 30% Cheer Plan",
+        'Santa’s Workshop (December 13 to 25) • 30% Cheer Plan',
       ],
       ctaLabel: 'Join Santa Savings Challenge',
       ctaUrl: savingsUrl,
@@ -86,39 +92,39 @@ export function generateSanta2026NewCustomerIntroEmail(
   const baseUrl = brand.storeUrl.replace(/\/+$/, '');
   const savingsUrl = `${baseUrl}/santa-savings`;
   const previewText =
-    'Meet Ogabassey Santa (1.3M+ creator views) — Santa Savings Challenge launches Sun Dec 13, and every Naira stays 100% yours.';
+    'Meet Ogabassey Santa. Santa’s Workshop runs December 13 to 25.';
 
   return buildCampaignOutput(
     {
       id: 'santa-2026-new-customer-intro',
-      scheduleWindow: 'Dec 11–13, 2026 (Wave 1B & 2B New 2026)',
-      targetSegment: 'New 2026 paid buyers & storefront shoppers',
+      scheduleWindow: 'Dec 11–13, 2026 (Wave 1B & 2B Alternative introduction)',
+      targetSegment: 'Customers with a paid order in 2026',
       subject: `${name}, meet our December Santa tradition (launches Sun Dec 13)`,
       alternateSubject:
-        'Why 1.3M+ people watched Ogabassey Santa — your invite starts Dec 13',
+        'Your invitation to Santa’s Workshop starts December 13',
       previewText,
     },
     {
       ...input,
       copyrightYear: input.copyrightYear ?? 2026,
       headerBadge: 'INVITE • DEC 13',
-      title: 'Meet Ogabassey Santa — Savings Challenge Launches Dec 13',
+      title: 'Meet Ogabassey Santa • December 13 to 25',
       previewText,
       eyebrow: '★ NEW 2026 INVITE • SUN DEC 13',
       eyebrowTone: 'gold',
       headline: `Hi ${name}, welcome to ${brand.brandName}'s December tradition`,
       subtitle:
-        'Since you joined us this year, meet Ogabassey Santa — 1.3M+ creator views across Ama Udofa (603K), Maraji (572K), Kagan (63.9K), Miss Techy (54K+) & Valor Reviews (41K+).',
+        'Meet Ogabassey Santa. 1.3M+ creator views across Ama Udofa (603K), Maraji (572K), Kagan (63.9K), Miss Techy (54K+) & Valor Reviews (41K+).',
       bodyParagraphs: [
-        'Sun, Dec 13 we launch the Santa Savings Challenge ahead of our Dec 20 milestone. Open your wallet and save at your pace — every Naira remains 100% yours.',
-        "Plus play Santa's SuperQuiz free (no purchase needed, 18+) and negotiate deals in Santa's AI Workshop Dec 22–31.",
+        'With the Santa Savings Challenge, you can save at your pace. Every naira remains 100% yours.',
+        "Plus play Santa's SuperQuiz free (no purchase needed, 18+) and tell Santa your wish on December 25.",
       ],
       stampTicket: {
         badgeLabel: 'NEW MEMBER PASS',
         codeLabel: 'OG / NEW-2026',
         rows: [
           {
-            label: 'Challenge Launch',
+            label: 'Workshop opens',
             value: 'Sun, Dec 13, 2026',
             valueColor: '#D62027',
           },
@@ -139,7 +145,7 @@ export function generateSanta2026NewCustomerIntroEmail(
       highlights: [
         '1.3M+ views: Ama Udofa, Maraji, Kagan, Miss Techy & Valor Reviews',
         'Zero risk: your savings deposits remain 100% yours',
-        'Free SuperQuiz (18+, no purchase) + Dec 22–31 AI Workshop',
+        'Free SuperQuiz (18+, no purchase) + Santa’s Workshop December 13 to 25',
       ],
       ctaLabel: 'Start Santa Savings Challenge',
       ctaUrl: savingsUrl,

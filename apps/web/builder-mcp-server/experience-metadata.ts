@@ -16,7 +16,7 @@ export const experienceToolDescriptions: Record<
   begin_experience_upload: {
     title: 'Begin bounded source upload',
     description:
-      'Begin an owner-only upload with manifest and file descriptors. Send source through bounded chunks.',
+      'Begin an owner-only upload with manifest and file descriptors. Default-export a React component from the entry file. Baci mounts it. Do not import react-dom/client or call createRoot. Send source through bounded chunks.',
   },
   write_experience_chunk: {
     title: 'Write source chunk',
@@ -41,12 +41,12 @@ export const experienceToolDescriptions: Record<
   get_experience_operation: {
     title: 'Read build operation',
     description:
-      'Read owner-bound operation status without creating a job or running a provider.',
+      'Read owner-bound operation status without creating a job or running a provider. A finalized job returns buildId and buildDigest for preview. If running, wait before polling again. For failed jobs inspect failure.code and any resource or reason when available.',
   },
   finalize_experience_build: {
     title: 'Qualify and finalize build',
     description:
-      'Run the queued immutable source through the selected isolated runtime and independent verification. Finalization retains a private candidate and never applies or publishes it.',
+      'Run the queued immutable source through the selected isolated runtime and independent verification. If running, poll get_experience_operation with the same storefrontId and jobId until finalized. Do not queue another build. If queued again, retry finalization with the same key. Finalization retains a private candidate and never applies or publishes it.',
   },
   preview_experience: {
     title: 'Capture private experience preview',

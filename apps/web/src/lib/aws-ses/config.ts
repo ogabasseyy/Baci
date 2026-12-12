@@ -113,7 +113,7 @@ export function getEmailCampaignWorkerPaceMs(): number {
       return parsed;
     }
   }
-  return 100;
+  return 1000;
 }
 
 export function getEmailCampaignWorkerMaxBatches(): number {

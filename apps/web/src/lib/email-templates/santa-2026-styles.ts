@@ -133,9 +133,13 @@ export const SANTA_EMAIL_HEAD_STYLES = `    :root { color-scheme: light dark; su
       .content-pad { padding: 22px 16px !important; }
       .header-pad { padding: 14px 16px !important; }
       .stack-col { display: block !important; width: 100% !important; box-sizing: border-box !important; padding: 0 0 12px 0 !important; }
-      .hero-right-col { padding-top: 14px !important; }
+      .dm-hero,.hero-pad{padding:9px!important}
+      .hero-heading{font-size:20px!important}
+      .dm-santa-tile{width:60px!important;min-width:60px!important;height:60px!important}
+      .dm-santa-tile span{font-size:36px!important;line-height:56px!important}
+      .dm-ai-pill{padding:4px!important;letter-spacing:0!important}
       .hero-title { font-size: 23px !important; }
-      .hero-img { width: 100% !important; height: auto !important; }
+
     }
     @media (prefers-color-scheme: dark) {
 ${PREFERS_DARK_BLOCK}

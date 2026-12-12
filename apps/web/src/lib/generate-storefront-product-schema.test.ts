@@ -36,3 +36,57 @@ describe('generateStorefrontProductSchema', () => {
     });
   });
 });
+
+it('describes the actual Ogabassey variant without copying marketing text, price or internal fields', () => {
+  const base = { product_id: 'p', merchant_id: 'm', stock_quantity: 1 };
+  const product = makeSeoProduct({
+    variants: [
+      {
+        ...base,
+        id: 'a',
+        condition: 'open_box',
+        attributes: {
+          Storage: '128GB',
+          ram: '8GB',
+          color: 'Blue',
+          sim_type: 'eSIM LOCKED',
+          pn: 'private',
+        },
+      },
+      {
+        ...base,
+        id: 'b',
+        condition: 'used',
+        attributes: {
+          storage: '256GB',
+          color: '₦90,000',
+          sim_type: '<b>free</b>',
+        },
+      },
+      { ...base, id: 'c', attributes: { pn: 'test' } },
+    ],
+  });
+  const schemaFor = (merchantBaseUrl: string) =>
+    generateStorefrontProductSchema(
+      product,
+      'Store',
+      'NGN',
+      'NG',
+      undefined,
+      undefined,
+      { merchantBaseUrl }
+    );
+  const schema = schemaFor('https://ogabassey.com');
+  expect(schema.hasVariant).toMatchObject([
+    { description: 'Open box, 128GB storage, 8GB RAM, eSIM LOCKED, Blue.' },
+    { description: 'Used, 256GB storage.' },
+    { name: expect.any(String) },
+  ]);
+  const variants = schema.hasVariant as Record<string, unknown>[];
+  expect(variants[2]).not.toHaveProperty('description');
+  const other = schemaFor('https://example.com').hasVariant as Record<
+    string,
+    unknown
+  >[];
+  expect(other[0]).not.toHaveProperty('description');
+});

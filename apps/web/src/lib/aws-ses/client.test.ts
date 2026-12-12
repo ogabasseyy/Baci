@@ -134,6 +134,12 @@ describe('aws-ses client', () => {
       domain: 'ogabassey.com',
       fetchImpl,
     });
+    expect(fetchImpl.mock.calls[0]?.[0]).toBe(
+      'https://email.eu-west-1.amazonaws.com/v2/email/identities'
+    );
+    expect(fetchImpl.mock.calls[1]?.[0]).toBe(
+      'https://email.eu-west-1.amazonaws.com/v2/email/identities/ogabassey.com'
+    );
     expect(status.verified).toBe(true);
   });
 

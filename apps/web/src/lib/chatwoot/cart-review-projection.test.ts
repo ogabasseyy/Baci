@@ -56,6 +56,35 @@ describe('projectChatwootCartReview', () => {
     });
   });
 
+  it('distinguishes variants of the same phone without echoing arbitrary cart options', () => {
+    const cart: CartSnapshot = makeCart(2);
+    cart.lines.forEach((line, i) => {
+      line.item = {
+        productId: 'product-0',
+        variantId: `v${i}`,
+        options: { color: 'private' },
+      };
+    });
+    const review = projectChatwootCartReview(cart, names(1), {
+      'line-0': '256GB / Yellow',
+      'line-1': '128GB / Red',
+    });
+    expect(review?.items.map((item) => item.name)).toEqual([
+      'Server product 0 (256GB / Yellow)',
+      'Server product 0 (128GB / Red)',
+    ]);
+    expect(projectChatwootCartReview(cart, names(1))?.items[0].name).toBe(
+      'Server product 0'
+    );
+    const long = projectChatwootCartReview(
+      cart,
+      { 'product-0': 'P'.repeat(120) },
+      { 'line-0': '256GB / Yellow' }
+    );
+    expect(long?.items[0].name).toHaveLength(120);
+    expect(long?.items[0].name.endsWith('(256GB / Yellow)')).toBe(true);
+  });
+
   it('accepts the shared-cart maximum of 20 lines and rejects more', () => {
     expect(
       projectChatwootCartReview(makeCart(20), names(20))?.items

@@ -1,5 +1,4 @@
 import { createHash, randomUUID } from 'node:crypto';
-import { z } from 'zod';
 import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { getPiggyvestApiConfig } from '@/env';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
@@ -10,48 +9,11 @@ import { reservePiggyvestDisposableAccount } from '@/lib/piggyvest/wallet-fundin
 import { createShippingQuoteRouteProof } from '@/lib/shipping/shipping-quote-route-proof';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { checkTenantRateLimitDetailed } from '@/lib/tenant-rate-limit';
-import { partnerInvoicePaymentSchema } from '@/schemas/partner-order-tracking';
+import { partnerInstallmentInputSchema } from '@/schemas/partner-installment-input';
+import { partnerInstallmentResultSchema } from '@/schemas/partner-installment-result';
+import { orderTrackingSchema } from '@/schemas/partner-order-tracking';
 import { authorizePartnerProfile } from '../../../partner-profile';
 import { getPartnerProfiles } from '../../../partner-profiles';
-
-const inputSchema = z.strictObject({ amount_minor: z.int().positive() });
-const resultSchema = z.discriminatedUnion('outcome', [
-  z.object({
-    outcome: z.literal('created'),
-    reference: z.string().min(1),
-    wallet_id: z.string().min(1),
-    expiry_minutes: z.int().positive(),
-  }),
-  z.object({
-    outcome: z.literal('active'),
-    // Match the labels used by attach_piggyvest_order_account when
-    // the signed reservation event omits the optional display names.
-    account: partnerInvoicePaymentSchema.shape.account.unwrap().extend({
-      account_name: z
-        .string()
-        .nullish()
-        .transform((name) => name?.trim() || 'Account'),
-      bank_name: z
-        .string()
-        .nullish()
-        .transform((name) => name?.trim() || 'Bank transfer'),
-    }),
-  }),
-  z.object({
-    outcome: z.enum([
-      'pending',
-      'received',
-      'paid',
-      'review',
-      'not_found',
-      'conflict',
-      'closed',
-      'expired',
-      'amount_exceeds_balance',
-      'in_progress',
-    ]),
-  }),
-]);
 
 export async function POST(
   request: Request,
@@ -81,7 +43,9 @@ export async function POST(
   ) {
     return fail(403, 'INSTALLMENTS_UNAVAILABLE');
   }
-  const orderId = z.uuid().safeParse((await params).orderId);
+  const orderId = orderTrackingSchema.shape.order_id.safeParse(
+    (await params).orderId
+  );
   const key = request.headers.get('Idempotency-Key');
   if (!key || !/^[A-Za-z0-9_.:-]{16,128}$/.test(key))
     return fail(400, 'INVALID_IDEMPOTENCY_KEY');
@@ -90,7 +54,7 @@ export async function POST(
     return body.reason === 'too_large'
       ? fail(413, 'PAYLOAD_TOO_LARGE')
       : fail(400, 'INVALID_REQUEST');
-  const input = inputSchema.safeParse(body.body);
+  const input = partnerInstallmentInputSchema.safeParse(body.body);
   if (!orderId.success || !input.success) return fail(400, 'INVALID_REQUEST');
   const amount = input.data.amount_minor;
   try {
@@ -129,7 +93,7 @@ export async function POST(
         }),
       }
     );
-    const parsed = resultSchema.safeParse(data);
+    const parsed = partnerInstallmentResultSchema.safeParse(data);
     if (error || !parsed.success) return fail(503, 'INSTALLMENTS_UNAVAILABLE');
     const result = parsed.data;
     switch (result.outcome) {

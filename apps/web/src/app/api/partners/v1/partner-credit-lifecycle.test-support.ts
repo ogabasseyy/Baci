@@ -234,3 +234,57 @@ export async function submitConcurrentInvoiceRequests(
 export function verifyFixtureDvaCreateCount(count: number) {
   expect(fixtureGeneratePaymentAccount).toHaveBeenCalledTimes(count);
 }
+
+export function verifyFinalInvoiceBalance(
+  orderId: string,
+  transactionId: string
+) {
+  // A concurrent credit after the first RPC changes the balance before finalization.
+  for (const increase of [1, 0.01]) {
+    expect(
+      fixtureSql(`
+            BEGIN;
+            SET LOCAL request.jwt.claims = '{"role":"service_role"}';
+            UPDATE public.orders SET amount_paid = amount_paid + ${increase} WHERE id = '${orderId}';
+            SELECT public.complete_order_gateway_payment('${transactionId}',
+              '${orderId}', NULL, 'fixture-transfer', NULL)->>'error_code';
+            SELECT payment_status, amount_paid < total,
+              (SELECT count(*) FROM public.reconciliation_review WHERE txn_id = '${transactionId}')
+            FROM public.orders WHERE id = '${orderId}';
+            ROLLBACK;
+          `)
+    ).toBe('MERCHANT_INVOICE_PARTIAL_BALANCE_CHANGED\npartially_paid|t|1');
+  }
+
+  expect(
+    fixtureSql(`
+      SET request.jwt.claims = '{"role":"service_role"}';
+      SELECT public.complete_order_gateway_payment('${transactionId}',
+        '${orderId}', NULL, 'fixture-transfer', NULL)->>'payment_status';
+      SELECT public.complete_order_gateway_payment('${transactionId}',
+        '${orderId}', NULL, 'fixture-transfer', NULL)->>'already_completed';
+      SELECT amount_paid = total, shipping_status,
+        (SELECT count(*) FROM public.payment_side_effects WHERE order_id = o.id),
+        (SELECT count(*) FROM public.reconciliation_review WHERE order_id = o.id)
+      FROM public.orders o WHERE id = '${orderId}';
+    `)
+  ).toBe('paid\ntrue\nt|delivered|1|0');
+}
+
+export function verifyOneKoboShortDeposit(
+  orderId: string,
+  transactionId: string
+) {
+  expect(
+    fixtureSql(`
+        BEGIN;
+        SET LOCAL request.jwt.claims = '{"role":"service_role"}';
+        UPDATE public.transactions SET amount = 1714.99 WHERE id = '${transactionId}';
+        SELECT public.complete_merchant_invoice_partial_payment_v1(
+          '${transactionId}', '${orderId}', 'fixture-short', 0, 0
+        )->>'outcome';
+        SELECT payment_status, round((total - amount_paid) * 100) FROM public.orders WHERE id = '${orderId}';
+        ROLLBACK;
+      `)
+  ).toBe('partial_recorded\npartially_paid|1');
+}

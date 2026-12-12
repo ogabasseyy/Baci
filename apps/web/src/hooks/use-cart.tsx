@@ -27,6 +27,10 @@ import { useMerchantSafe } from '@/hooks/use-merchant-client';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { logger } from '@/lib/logger';
 import type { Product } from '@/lib/products';
+import {
+  findQuantityEditTargetIndex,
+  matchesLocalCartLine,
+} from './cart/cart-quantity-edit';
 import { projectDefaultVariantProduct } from './cart/project-default-variant-product';
 import {
   canAddSantaOffer,
@@ -220,6 +224,9 @@ export const CartProvider = ({
             | 'refurbished'
             | undefined,
           offerId: normalizedOptions?.offerId,
+          ...(santaOffer
+            ? { isSantaOffer: true, santaOfferId: santaOffer.santaOfferId }
+            : {}),
           ...(santaOffer && santaOffer.grantedPrice < productForCart.price
             ? {
                 negotiatedPrice: santaOffer.grantedPrice,
@@ -252,26 +259,9 @@ export const CartProvider = ({
     variantId?: string
   ) => {
     updateCart((prev) =>
-      prev.filter((item) => {
-        // 1. If variantId provided (Platform style), strictly match ID + Variant
-        if (variantId) {
-          return !(
-            item.id === cartItemIdOrProductId && item.variantId === variantId
-          );
-        }
-
-        // 2. If no variantId provided...
-
-        // Match by cartItemId (V2 style)
-        if (item.cartItemId && item.cartItemId === cartItemIdOrProductId)
-          return false;
-
-        // Match by Product ID (Simple Product - Platform/Legacy style)
-        // Only remove if item definitely has no variant
-        if (item.id === cartItemIdOrProductId && !item.variantId) return false;
-
-        return true;
-      })
+      prev.filter(
+        (item) => !matchesLocalCartLine(item, cartItemIdOrProductId, variantId)
+      )
     );
   };
 
@@ -281,19 +271,11 @@ export const CartProvider = ({
     variantId?: string
   ) => {
     updateCart((prev) => {
-      // Find item logic matches removeFromCart logic
-      const targetIndex = prev.findIndex((item) => {
-        if (variantId) {
-          return (
-            item.id === cartItemIdOrProductId && item.variantId === variantId
-          );
-        }
-        return (
-          item.cartItemId === cartItemIdOrProductId ||
-          (item.id === cartItemIdOrProductId && !item.variantId)
-        );
-      });
-
+      const targetIndex = findQuantityEditTargetIndex(
+        prev,
+        cartItemIdOrProductId,
+        variantId
+      );
       if (targetIndex === -1) return prev;
 
       const item = prev[targetIndex];
@@ -313,6 +295,7 @@ export const CartProvider = ({
         finalQuantity = moq;
       }
 
+      if (item.isSantaOffer && finalQuantity !== 1) return prev;
       const newCart = [...prev];
       newCart[targetIndex] = { ...item, quantity: finalQuantity };
       return newCart;

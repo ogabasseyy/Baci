@@ -111,7 +111,7 @@ describe('useCart - Validation', () => {
     expect(result.current.cart).toEqual([]);
   });
 
-  it('reports the actual Santa add outcome across batched duplicate and removal writes', async () => {
+  async function renderSantaCart() {
     const merchant = {
       merchant: { slug: 'winter-store', payout_currency: 'NGN' },
       loading: false,
@@ -137,6 +137,7 @@ describe('useCart - Validation', () => {
     };
     const options = {
       santaOffer: {
+        santaOfferId: '446f103d-9b08-4cc7-a425-8a36ea8a0543',
         productId: santaProduct.id,
         slug: santaProduct.slug,
         name: santaProduct.name,
@@ -146,6 +147,11 @@ describe('useCart - Validation', () => {
         expiresAt: new Date(Date.now() + 60_000).toISOString(),
       },
     };
+    return { result, santaProduct, options };
+  }
+
+  it('reports the actual Santa add outcome across batched duplicate and removal writes', async () => {
+    const { result, santaProduct, options } = await renderSantaCart();
     const initialResults: unknown[] = [];
     act(() => {
       initialResults.push(result.current.addToCart(mockProduct));
@@ -167,6 +173,31 @@ describe('useCart - Validation', () => {
       { name: santaProduct.name, quantity: 1, negotiatedPrice: 98 },
     ]);
     expect(result.current.lastAddedProduct).toBe(santaProduct);
+  });
+
+  it('keeps a Santa unit independent when the same product is added at catalog price', async () => {
+    const { result, santaProduct, options } = await renderSantaCart();
+    act(() => {
+      result.current.addToCart(santaProduct, 1, options);
+      result.current.addToCart(santaProduct);
+    });
+    const [gift, regular] = result.current.cart;
+    expect(result.current.cart).toHaveLength(2);
+    expect(gift.cartItemId).not.toBe(regular.cartItemId);
+    expect(gift.cartItemId).not.toContain(options.santaOffer.santaOfferId);
+    expect(gift.santaOfferId).toBe(options.santaOffer.santaOfferId);
+    act(() => {
+      result.current.updateQuantity(gift.cartItemId, 2);
+      result.current.updateQuantity(regular.cartItemId, 3);
+    });
+    expect(result.current.cart).toMatchObject([
+      { isSantaOffer: true, quantity: 1, negotiatedPrice: 98 },
+      { quantity: 3, negotiationStatus: 'none' },
+    ]);
+    act(() => result.current.removeFromCart(regular.cartItemId));
+    expect(result.current.cart).toEqual([gift]);
+    act(() => result.current.removeFromCart(gift.cartItemId));
+    expect(result.current.cart).toEqual([]);
   });
 
   it('rejects an add callback captured before a cart account switch', async () => {

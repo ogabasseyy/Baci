@@ -7,6 +7,7 @@ import type { Product } from '@/lib/products';
 import { applyStorefrontCartLineAdd } from './cart-line-add';
 import {
   applyStorefrontCartQuantityEdit,
+  matchesLocalCartLine,
   probeQuantityEditApplied,
 } from './cart-quantity-edit';
 import { resolveSimpleLineAddCaps } from './cart-stock-caps';
@@ -227,19 +228,9 @@ export function useStorefrontCartLineHandlers({
     }
     const wasGroupActive = cartWideNegotiationActiveRef.current;
     setCart((previousCart) => {
-      const filtered = previousCart.filter((item) => {
-        if (variantId) {
-          return !(
-            item.id === cartItemIdOrProductId && item.variantId === variantId
-          );
-        }
-
-        if (item.cartItemId && item.cartItemId === cartItemIdOrProductId) {
-          return false;
-        }
-
-        return !(item.id === cartItemIdOrProductId && !item.variantId);
-      });
+      const filtered = previousCart.filter(
+        (item) => !matchesLocalCartLine(item, cartItemIdOrProductId, variantId)
+      );
 
       // A cart-wide (group) negotiation distributes one negotiated total across
       // all lines; removing a line breaks that total, so reset the group deal

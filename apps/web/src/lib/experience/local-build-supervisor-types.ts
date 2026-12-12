@@ -2,10 +2,10 @@ import type {
   ExperienceManifest,
   PublicBootstrap,
 } from '@baci/shared/experience';
-import type { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import type { QualificationExecutor } from '../../../tools/experience-runner/local-oci-executor';
 import type { LocalPrerenderArtifacts } from '../../../tools/experience-runner/prerender-artifacts';
 import type { TransientOutputStore } from '../../../tools/experience-runner/transient-output-store';
-import type { OwnerRequestContext } from './authorization';
+import type { ExperienceContext, OwnerRequestContext } from './authorization';
 import type { BuildPerformanceDependencies } from './build-performance-types';
 import type { WorkerCompilerSettings } from './compile-worker-release-step';
 
@@ -28,12 +28,21 @@ export type ExperienceBuildDependencies = {
   toolchainDigest: string;
   hostOrigin: string;
   transient: TransientOutputStore;
-  recordVerifiedEvidence: (receipt: VerifierReceipt) => Promise<void>;
+  recordVerifiedEvidence: (
+    receipt: VerifierReceipt,
+    ctx: ExperienceContext,
+    signal?: AbortSignal
+  ) => Promise<void>;
   bootstrap:
     | PublicBootstrap
     | ((
         ctx: OwnerRequestContext,
         manifest: ExperienceManifest
       ) => Promise<PublicBootstrap>);
-  execute?: typeof runLocalQualification;
+  execute?: QualificationExecutor;
+  executePilot?(
+    kind: Parameters<QualificationExecutor>[0],
+    payload: unknown,
+    signal: AbortSignal
+  ): ReturnType<QualificationExecutor>;
 } & BuildPerformanceDependencies;

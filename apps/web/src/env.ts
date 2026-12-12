@@ -1,6 +1,9 @@
 // src/env.ts
 import z from 'zod';
 import { getAddressAutocompleteKvCredentialIssue } from '@/lib/address-autocomplete-kv-credentials';
+import { isPrivateBuilderPilot } from '@/lib/builder-connector/is-private-builder-pilot';
+import { assertBuilderPilotEnvironmentPair } from '@/lib/builder-connector/pilot-environment-pair';
+import { assertPrivateBuilderPilotServerEnvironment } from '@/lib/builder-connector/private-pilot-environment';
 import { DEFAULT_ROOT_DOMAIN } from '@/lib/default-root-domain';
 import { normalizeEnvBoolean } from '@/lib/env-boolean';
 import { readHostedSavingsEnvironment } from '@/lib/hosted-savings-environment';
@@ -174,7 +177,8 @@ const serverSchema = z
     // Supabase (Server Admin)
     SUPABASE_SERVICE_ROLE_KEY: z
       .string()
-      .min(1, 'SUPABASE_SERVICE_ROLE_KEY is required'),
+      .min(1, 'SUPABASE_SERVICE_ROLE_KEY is required')
+      .optional(),
     RECOVERY_CODE_PEPPER: recoveryCodePepperSchema,
     // Wallet PIN hashing key; unset means no PIN can be set or verified. An
     // unusable value reads as unset and never fails boot (dark feature).
@@ -410,6 +414,15 @@ const serverSchema = z
   })
   .strict()
   .superRefine((value, ctx) => {
+    if (!isPrivateBuilderPilot() && !value.SUPABASE_SERVICE_ROLE_KEY) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: 'SUPABASE_SERVICE_ROLE_KEY is required',
+        path: ['SUPABASE_SERVICE_ROLE_KEY'],
+      });
+    }
+  })
+  .superRefine((value, ctx) => {
     const credentialIssue = getAddressAutocompleteKvCredentialIssue(value);
     if (credentialIssue) {
       ctx.addIssue({
@@ -434,6 +447,7 @@ const serverSchema = z
       value.NODE_ENV !== 'production' ||
       isGitHubActionsBuild ||
       isNonAgenticWorker ||
+      isPrivateBuilderPilot() ||
       value.SUPABASE_AGENTIC_JWT_PRIVATE_JWK ||
       value.SUPABASE_JWT_SECRET
     ) {
@@ -458,7 +472,10 @@ const serverSchema = z
     }
   })
   .superRefine((value, ctx) => {
-    if (isNegotiatedCheckoutProofSecretMissing(value)) {
+    if (
+      !isPrivateBuilderPilot() &&
+      isNegotiatedCheckoutProofSecretMissing(value)
+    ) {
       ctx.addIssue({
         code: z.ZodIssueCode.custom,
         message:
@@ -635,7 +652,12 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
   > &
   z.infer<typeof clientSchema> => {
   const isServer = typeof window === 'undefined';
-  const staging = isServer ? readHostedSavingsEnvironment(process.env) : null;
+  if (isServer) assertBuilderPilotEnvironmentPair();
+  const privatePilot = isServer && isPrivateBuilderPilot();
+  const staging =
+    isServer && !privatePilot
+      ? readHostedSavingsEnvironment(process.env)
+      : null;
   if (staging) {
     return {
       ...clientSchema.parse(staging),
@@ -834,6 +856,8 @@ const getEnv = (): Partial<z.infer<typeof serverSchema>> &
         LLM_CHAT_MODEL: process.env.LLM_CHAT_MODEL,
       }
     : {};
+
+  if (privatePilot) assertPrivateBuilderPilotServerEnvironment(serverEnv);
 
   // Validate client side
   const parsedClient = clientSchema.safeParse(clientEnv);

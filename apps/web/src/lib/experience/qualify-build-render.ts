@@ -2,7 +2,7 @@ import type {
   ExperienceManifest,
   PublicBootstrap,
 } from '@baci/shared/experience';
-import type { runLocalQualification } from '../../../tools/experience-runner/local-oci-executor';
+import type { QualificationExecutor } from '../../../tools/experience-runner/local-oci-executor';
 import type { OfflineAsset } from '../../../tools/experience-runner/materialize-assets';
 import type { CompiledCandidate } from './compiled-candidate';
 import { verifyIndependentBuilds } from './finalize-build';
@@ -11,7 +11,7 @@ import { digestBytes } from './manifest-digest';
 /** Render proof only. Owner authorization, attempt checks and durable acceptance
  * remain in the trusted build supervisor before and after this bounded matrix. */
 export async function qualifyBuildRender(input: {
-  execute: typeof runLocalQualification;
+  execute: QualificationExecutor;
   candidate: CompiledCandidate;
   independentOutput: unknown;
   readCandidate(): unknown;

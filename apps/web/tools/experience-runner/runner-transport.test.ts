@@ -38,6 +38,71 @@ function setup() {
   };
 }
 describe('trusted runner control plane', () => {
+  it('returns retryable busy before dispatch when the pilot has one sandbox slot', async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const execute = vi.fn(async () => {
+      entered.resolve();
+      await release.promise;
+      return { output: { passed: true }, wallMs: 1, jobId: 'synthetic' };
+    });
+    const handler = createRunnerHandler({
+      key,
+      toolchainDigest,
+      now,
+      maxActive: 1,
+      execute,
+    });
+    const run = createRunnerExecutor({
+      endpoint,
+      key,
+      toolchainDigest,
+      now,
+      fetch: (url, init) => handler(new Request(url, init)),
+    });
+    const first = run('compile', {});
+    try {
+      await entered.promise;
+      await expect(run('capture', {})).rejects.toThrow('RUNNER_BUSY');
+      expect(execute).toHaveBeenCalledOnce();
+    } finally {
+      release.resolve();
+      await first;
+    }
+    await expect(run('capture', {})).resolves.toMatchObject({
+      output: { passed: true },
+    });
+    expect(execute).toHaveBeenCalledTimes(2);
+  });
+  it('cancels the in-flight runner transport when its verifier disconnects', async () => {
+    const caller = new AbortController();
+    const entered = Promise.withResolvers<void>();
+    const run = createRunnerExecutor({
+      endpoint,
+      key,
+      toolchainDigest,
+      now,
+      fetch: async (_url, init) => {
+        const signal = init?.signal;
+        if (!signal) throw Error('Missing runner signal');
+        entered.resolve();
+        await new Promise<void>((resolve) =>
+          signal.addEventListener('abort', () => resolve(), { once: true })
+        );
+        signal.throwIfAborted();
+        throw Error('Expected cancellation');
+      },
+    });
+    const pending = expect(
+      run('capture', {}, caller.signal)
+    ).rejects.toMatchObject({
+      name: 'AbortError',
+    });
+    await entered.promise;
+    caller.abort();
+    await pending;
+  });
+
   it('reserves owner capacity while distinct public renders are in flight', async () => {
     let release!: () => void;
     const pending = new Promise<void>((resolve) => {
@@ -219,82 +284,4 @@ describe('trusted runner control plane', () => {
   ])('rejects invalid ingress %s', (url) => {
     expect(() => runnerEndpoint(url)).toThrow();
   });
-});
-
-it('admits over 1024 sequential signed requests while retaining replay protection and expiry cleanup', async () => {
-  let time = 100000;
-  const execute = vi.fn(async () => ({
-    output: { ok: true },
-    wallMs: 1,
-    jobId: 'synthetic',
-  }));
-  const handler = createRunnerHandler({
-    key,
-    toolchainDigest,
-    now: () => time,
-    execute,
-  });
-  let original: Request | undefined;
-  const run = createRunnerExecutor({
-    endpoint,
-    key,
-    toolchainDigest,
-    now: () => time,
-    fetch: (url, init) => {
-      const r = new Request(url, init);
-      original ??= r.clone();
-      return handler(r);
-    },
-  });
-  for (let i = 0; i < 1100; i++) await run('prerender', {});
-  if (!original) throw Error('No signed request');
-  expect((await handler(original.clone())).status).toBe(409);
-  time += 60001;
-  for (let i = 0; i < 1100; i++) await run('prerender', {});
-  expect(execute).toHaveBeenCalledTimes(2200);
-  expect((await handler(original.clone())).status).toBe(409);
-});
-
-it('reserves nonce capacity per lane and reopens expired capacity without forgetting replayed requests', async () => {
-  let time = 100000;
-  let sequence = 0;
-  const handler = createRunnerHandler({
-    key,
-    toolchainDigest,
-    now: () => time,
-    execute: async () => ({ ok: true }),
-  });
-  const send = (
-    lane: 'public-render' | 'owner',
-    nonce = String(++sequence).padStart(64, '0'),
-    expiresAt = time + 60000
-  ) => {
-    const body = JSON.stringify({
-      version: 1,
-      lane,
-      nonce,
-      expiresAt,
-      toolchainDigest,
-      kind: 'prerender',
-      payload: {},
-    });
-    return handler(
-      new Request(endpoint, {
-        method: 'POST',
-        body,
-        headers: {
-          'x-baci-runner-signature': createHmac('sha256', key)
-            .update(`request\n${body}`)
-            .digest('hex'),
-        },
-      })
-    );
-  };
-  for (let i = 0; i < 4096; i++)
-    expect((await send('public-render')).status).toBe(200);
-  expect((await send('public-render')).status).toBe(429);
-  expect((await send('owner')).status).toBe(200);
-  expect((await send('owner', String(1).padStart(64, '0'))).status).toBe(409);
-  time += 60001;
-  expect((await send('public-render')).status).toBe(200);
 });

@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { expect, it, vi } from 'vitest';
+import { BUILDER_METADATA_URL } from '@/lib/builder-connector/resource';
 
 vi.mock('server-only', () => ({}));
 
@@ -57,6 +58,7 @@ it('returns the actual retained browser report through owner-authenticated MCP a
       allowCreateStore: false,
     };
     const gateway = createExperienceGateway({
+      metadataUrl: BUILDER_METADATA_URL,
       authenticate: async () => identity,
       execute: createExperienceToolDispatcher({
         resolveUserClient: async () => data.client,

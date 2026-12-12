@@ -1,0 +1,30 @@
+[Unit]
+Description=Baci private builder pilot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=baci-builder-pilot
+Group=baci-builder-pilot
+WorkingDirectory=/opt/baci-builder-pilot/current/apps/web
+Environment=NODE_ENV=production
+Environment=BUILDER_PRIVATE_PILOT=1
+Environment=NODE_EXTRA_CA_CERTS=/var/lib/baci-builder-pilot/config/runner-ca.crt
+Environment=NEXT_PUBLIC_ROOT_DOMAIN=builder-mcp.usebaci.com
+EnvironmentFile=/etc/baci-builder-pilot/web.env
+LoadCredential=origin.env:/etc/baci-builder-pilot/caddy-origin.env
+ExecStart=/opt/baci-ci-node/bin/node --import tsx tools/builder-pilot/start.mjs
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+ReadWritePaths=/var/lib/baci-builder-pilot/artifacts
+InaccessiblePaths=/var/lib/baci-builder-pilot/jobs /var/lib/baci-builder-pilot/runner-config /var/lib/baci-builder-pilot/verifier-config
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

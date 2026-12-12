@@ -65,6 +65,8 @@
     "./test-fixtures/order-wallet-funding-intent": "./src/test-fixtures/order-wallet-funding-intent.ts",
     "./experience": "./src/experience/index.ts",
     "./experience/limits": "./src/experience/limits.ts",
+    "./experience/private-preview-fetch-context": "./src/experience/private-preview-fetch-context.mts",
+    "./experience/canonical-origin-key": "./src/experience/canonical-origin-key.mts",
     "./onboarding-chat": "./src/onboarding-chat/index.ts",
     "./lib/is-product-variant-purchasable": "./src/lib/is-product-variant-purchasable.ts"
   },

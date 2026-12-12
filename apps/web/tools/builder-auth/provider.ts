@@ -5,6 +5,12 @@ type ConnectionScope =
   | 'storefront.write'
   | 'storefront.publish';
 
+import { matchesPilotConnection } from './matches-pilot-connection.ts';
+import {
+  type BuilderPilotTarget,
+  builderPilotScopes,
+  type ReadEnrolledPilotTarget,
+} from './pilot-policy.ts';
 import type { AuthStorage } from './storage.ts';
 export interface ProviderSettings {
   issuer: string;
@@ -22,7 +28,9 @@ function https(value: string) {
 }
 export function createBuilderProvider(
   settings: ProviderSettings,
-  storage: AuthStorage
+  storage: AuthStorage,
+  pilot?: BuilderPilotTarget,
+  readEnrolledTarget?: ReadEnrolledPilotTarget
 ) {
   if (
     https(settings.issuer).pathname !== '/' ||
@@ -34,6 +42,9 @@ export function createBuilderProvider(
     throw new Error('Invalid provider configuration');
   https(settings.resource);
   https(settings.callback);
+  const resourceScopes = pilot
+    ? builderPilotScopes
+    : ['storefront.read', 'storefront.write', 'storefront.publish'];
   const config: Configuration = {
     adapter: storage.providerAdapter,
     jwks: settings.jwks,
@@ -49,13 +60,7 @@ export function createBuilderProvider(
       },
     ],
     clientAuthMethods: ['none'],
-    scopes: [
-      'openid',
-      'offline_access',
-      'storefront.read',
-      'storefront.write',
-      'storefront.publish',
-    ],
+    scopes: ['openid', 'offline_access', ...resourceScopes],
     pkce: { required: () => true },
     rotateRefreshToken: true,
     ttl: {
@@ -78,6 +83,8 @@ export function createBuilderProvider(
         row.revokedAt ||
         Date.parse(row.expiresAt) <= Date.now() ||
         row.actorUserId !== token.accountId ||
+        (pilot &&
+          !(await matchesPilotConnection(row, pilot, readEnrolledTarget))) ||
         [...token.scopes].some(
           (scope) => !row.scopes.includes(scope as ConnectionScope)
         )
@@ -99,7 +106,7 @@ export function createBuilderProvider(
         getResourceServerInfo: (_ctx, value) => {
           if (value !== settings.resource) throw new errors.InvalidTarget();
           return {
-            scope: 'storefront.read storefront.write storefront.publish',
+            scope: resourceScopes.join(' '),
             audience: settings.resource,
             accessTokenFormat: 'jwt',
             jwt: { sign: { alg: 'ES256' } },

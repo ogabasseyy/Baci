@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest';
+import { BUILDER_METADATA_URL } from '../src/lib/builder-connector/resource';
 import { experienceToolPolicy } from '../src/lib/experience/tool-policy';
 import {
   type ExperienceToolName,
@@ -132,11 +133,15 @@ it('strict schemas reject model approval flags, caller URLs and post-base64 chun
 
 it('experience auth failures carry reconnect scope challenges without exposing tokens', async () => {
   const { experienceMcpToolResult } = await import('./experience-tool-result');
-  const result = await experienceMcpToolResult('publish_experience', {
-    status: 'error',
-    code: 'INSUFFICIENT_SCOPE',
-    error: 'Experience request unavailable.',
-  });
+  const result = await experienceMcpToolResult(
+    'publish_experience',
+    {
+      status: 'error',
+      code: 'INSUFFICIENT_SCOPE',
+      error: 'Experience request unavailable.',
+    },
+    BUILDER_METADATA_URL
+  );
   expect(result._meta?.['mcp/www_authenticate']).toEqual([
     expect.stringContaining('scope="storefront.read storefront.publish"'),
   ]);

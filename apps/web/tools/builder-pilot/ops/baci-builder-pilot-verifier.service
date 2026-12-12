@@ -1,0 +1,25 @@
+[Unit]
+Description=Independent build and capture verifier for the Baci builder pilot
+After=network-online.target baci-builder-pilot-runner-tls.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=baci-builder-verifier
+Group=baci-builder-verifier
+WorkingDirectory=/opt/baci-builder-pilot/current
+ExecStart=/opt/baci-ci-node/bin/node --import tsx apps/web/tools/builder-pilot/runtime/verifier-main.ts /var/lib/baci-builder-pilot/verifier-config/verifier.json
+Environment=NODE_ENV=production
+Environment=TSX_TSCONFIG_PATH=./apps/web/tsconfig.builder-pilot.json
+Environment=NODE_EXTRA_CA_CERTS=/var/lib/baci-builder-pilot/verifier-config/runner-ca.crt
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectSystem=strict
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=30
+
+[Install]
+WantedBy=multi-user.target

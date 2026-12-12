@@ -44,12 +44,11 @@ it.each([
     checkoutEnabled: true,
     question: 'Please help me with this',
   });
-  if (intent === 'checkout') {
+  expect(result).not.toHaveProperty('checkoutNameRequested');
+  if (intent === 'checkout')
     expect(result).toMatchObject({
-      checkoutNameRequested: true,
-      reply: { reply: expect.stringMatching(/first and last name/) },
+      reply: { reply: expect.stringMatching(/checkout/i) },
     });
-  } else expect(result).not.toHaveProperty('checkoutNameRequested');
   expect(result).toMatchObject({
     ok: true,
     reply: { needsHuman: intent === 'handoff' },

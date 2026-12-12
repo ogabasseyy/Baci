@@ -41,7 +41,7 @@ export async function loadChatwootLineLabels(
       if (!line.item.variantId) continue;
       const variant = data.find(
         (row) =>
-          row.id === line.item.variantId &&
+          row?.id === line.item.variantId &&
           row.product_id === line.item.productId
       );
       const label = publicLabel(variant?.attributes);

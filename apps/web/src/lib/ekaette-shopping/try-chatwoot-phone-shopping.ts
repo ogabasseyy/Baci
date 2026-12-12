@@ -7,6 +7,7 @@ import {
 } from '@baci/shared/storefront';
 import type { ChatAutoReplyResult } from '@/ai/chat-auto-reply';
 import type { ChatAutoReplyTurn } from '@/ai/chat-auto-reply-prompt';
+import { INLINE_CHECKOUT_GUIDANCE } from '@/ai/chat-auto-reply-shopping-copy';
 import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shopping-history';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
@@ -109,12 +110,12 @@ export async function tryChatwootPhoneShopping(input: {
   const navigation =
     input.checkoutEnabled &&
     (turn.service === 'checkout' || turn.service === 'orders');
-  const askName = navigation && turn.service === 'checkout';
-  const text = askName
-    ? 'Choose Review checkout to continue. What first and last name should I use for this order?'
-    : turn.service === 'orders' && !navigation
-      ? `${turn.reply.text}\n\nhttps://ogabassey.com/account/orders`
-      : turn.reply.text;
+  const text =
+    navigation && turn.service === 'checkout'
+      ? INLINE_CHECKOUT_GUIDANCE
+      : turn.service === 'orders' && !navigation
+        ? `${turn.reply.text}\n\nhttps://ogabassey.com/account/orders`
+        : turn.reply.text;
   const cards = turn.reply.events
     .flatMap(({ products }) => products)
     .map((product) => {
@@ -166,7 +167,6 @@ export async function tryChatwootPhoneShopping(input: {
               cards.length > 1 ? ('recommend' as const) : ('details' as const),
           }),
     },
-    ...(askName ? { checkoutNameRequested: true as const } : {}),
     ...(navigation
       ? {
           suggestions: [

@@ -12,15 +12,7 @@ let mockChatMode: 'assistant' | 'wish' | 'savings-question';
 let mockIsChatOpen = false;
 let mockGestureEnabled = false;
 
-jest.mock('react-native-gesture-handler', () => {
-  const { View } =
-    jest.requireActual<typeof import('react-native')>('react-native');
-  return {
-    GestureDetector: ({ children }: { children?: ReactNode }) => (
-      <View>{children}</View>
-    ),
-  };
-});
+jest.mock('@/stores/auth-store', () => ({ useAuthStore: () => undefined }));
 
 jest.mock('@react-native-vector-icons/ionicons', () => 'Ionicons');
 jest.mock('expo-haptics', () => ({
@@ -190,11 +182,20 @@ describe('Ogabassey holiday chat', () => {
 
   afterEach(() => jest.useRealTimers());
 
-  it.each([false, true])('opens festive enquiries (gesture: %s)', (gesture) => {
+  it.each([
+    false,
+    true,
+  ])('opens the letter writer before Christmas (gesture: %s)', (gesture) => {
     mockGestureEnabled = gesture;
     jest.setSystemTime(new Date('2026-11-30T22:59:59Z'));
     const early = render(<ChatWidget />);
     expect(screen.queryByTestId('santa-head-fab')).toBeNull();
+    fireEvent(
+      screen.getByRole('button', { name: /open chat assistant/i }),
+      gesture ? 'accessibilityTap' : 'press'
+    );
+    expect(mockOpenChat).toHaveBeenCalledWith();
+    mockOpenChat.mockClear();
     early.unmount();
 
     jest.setSystemTime(new Date('2026-11-30T23:00:00Z'));
@@ -204,26 +205,26 @@ describe('Ogabassey holiday chat', () => {
       height: 60,
     });
     const launcher = screen.getByRole('button', {
-      name: /open chat assistant/i,
+      name: /write a letter to santa/i,
     });
     expect(chatProps()).toMatchObject({ santaMode: false, festive: true });
     expect(launcher.props.accessibilityHint).toBe(
-      'Ask a question. Santa starts taking wishes on December 25.'
+      'Save a draft now and send it from 25 December, or ask a question.'
     );
     fireEvent(launcher, gesture ? 'accessibilityTap' : 'press');
-    expect(mockOpenChat).toHaveBeenCalledWith();
+    expect(mockOpenChat).toHaveBeenCalledWith(undefined, 'wish');
     expect(useChat).toHaveBeenLastCalledWith(false);
   });
 
-  it('keeps the festive launcher available for ordinary enquiries when wishes are open', () => {
+  it('opens Santa wishes directly from the floating head on Christmas Day', () => {
     jest.setSystemTime(new Date('2026-12-24T23:00:00Z'));
     const { rerender } = render(<ChatWidget />);
     expect(useChat).toHaveBeenLastCalledWith(false);
     expect(screen.getByTestId('santa-head-fab')).toBeTruthy();
     fireEvent.press(
-      screen.getByRole('button', { name: /open chat assistant/i })
+      screen.getByRole('button', { name: /write a letter to santa/i })
     );
-    expect(mockOpenChat).toHaveBeenCalledWith();
+    expect(mockOpenChat).toHaveBeenCalledWith(undefined, 'wish');
 
     mockChatMode = 'wish';
     rerender(<ChatWidget />);

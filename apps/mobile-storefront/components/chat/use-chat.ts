@@ -57,7 +57,7 @@ export function useChat(santaMode: boolean) {
     setMessages([createWelcomeMessage(santaMode)]);
   }
 
-  const handleSend = (messageText: string) => {
+  const handleSend = (messageText: string, newLetter = false) => {
     const text = messageText
       .trim()
       .slice(0, storefrontChatCardContext.maxMessageLength)
@@ -77,7 +77,11 @@ export function useChat(santaMode: boolean) {
       timestamp: new Date(),
     };
 
-    setMessages((prev) => [...prev, userMessage]);
+    // An edited first letter replaces any failed attempt in Santa's context.
+    const history = santaMode && newLetter ? [] : messages;
+    setMessages((prev) =>
+      santaMode && newLetter ? [userMessage] : [...prev, userMessage]
+    );
     setInput('');
     setIsLoading(true);
     scrollToBottom();
@@ -85,7 +89,7 @@ export function useChat(santaMode: boolean) {
     // Pass the prior history because the request appends this message itself.
     void requestChatReply({
       createMessageId: (prefix) => `${prefix}-${++_msgCounter.current}`,
-      history: messages,
+      history,
       messageText: text,
       onReply: notifyReply,
       santaMode,

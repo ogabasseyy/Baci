@@ -4,6 +4,8 @@ import type { ReactNode } from 'react';
 import { ChatWidget } from './ChatWidget';
 import { useDraggableFab } from './use-draggable-fab';
 
+jest.mock('@/stores/auth-store', () => ({ useAuthStore: () => undefined }));
+
 jest.mock('react-native-gesture-handler', () => {
   const { Pressable, View } =
     jest.requireActual<typeof import('react-native')>('react-native');

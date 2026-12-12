@@ -29,12 +29,10 @@ import {
   CHAT_LABEL_MERCHANT,
   CHAT_LABEL_NEEDS_HUMAN,
 } from './chat-auto-reply-labels';
-import {
-  continuityEnabled,
-  stillLinked,
-  websiteContext,
-} from './chat-continuity';
+import { websiteContext } from './chat-continuity';
 import { chatConversationOwnership } from './chat-conversation-ownership';
+import { continuityEnabled } from './continuity-enabled';
+import { stillLinked } from './continuity-still-linked';
 import { MERCHANT_INBOX_REQUEST_TIMEOUT_MS } from './merchant-inbox-provider-read';
 import { prepareChatwootProductCards } from './prepare-product-cards';
 import { withChatDeadline } from './with-chat-deadline';

@@ -1,7 +1,8 @@
 import { generateKeyPairSync } from 'node:crypto';
 import { afterEach, expect, it, vi } from 'vitest';
-import { continuitySubject, websiteContext } from './chat-continuity';
+import { websiteContext } from './chat-continuity';
 import { issueChatCustomerLinkToken } from './chat-customer-link-token';
+import { continuitySubject } from './continuity-subject';
 
 vi.mock('server-only', () => ({}));
 const merchantId = '11111111-1111-4111-8111-111111111111';

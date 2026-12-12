@@ -1,12 +1,10 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { authenticateApiRequest } from '@/lib/api-auth';
-import {
-  continuitySubject,
-  pairedPilotSubject,
-} from '@/lib/chatwoot/chat-continuity';
 import { issueChatCustomerLinkToken } from '@/lib/chatwoot/chat-customer-link-token';
 import { getChatwootTenantBinding } from '@/lib/chatwoot/commerce-context-config';
+import { continuitySubject } from '@/lib/chatwoot/continuity-subject';
+import { pairedPilotSubject } from '@/lib/chatwoot/paired-pilot-subject';
 import { checkCsrfProtection } from '@/lib/csrf';
 import { readBoundedJsonBody } from '@/lib/events/read-bounded-json-body';
 import { chatCustomerLinkRequestSchema } from '@/schemas/chat-customer-link';

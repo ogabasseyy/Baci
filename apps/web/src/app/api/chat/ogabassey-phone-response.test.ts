@@ -272,3 +272,22 @@ describe('Ogabassey phone response', () => {
     ).toBeNull();
   });
 });
+it('returns a valid checkpoint when a current selection times out', async () => {
+  vi.useFakeTimers();
+  try {
+    mock.shopping.mockImplementation(() => new Promise(() => {}));
+    const token = 'ek1.02020202-2222-4444-8888-123456789012';
+    const pending = tryOgabasseyPhoneResponse(
+      new Request(url, { headers: { 'x-baci-shopping-state': token } }),
+      [{ role: 'user', content: 'How much is it?' }],
+      tenant,
+      1000
+    );
+    await vi.advanceTimersByTimeAsync(1000);
+    const reply = await pending;
+    expect(reply?.headers.get('x-baci-shopping-state')).toBe(token);
+    expect(await reply?.text()).toMatch(/try again/i);
+  } finally {
+    vi.useRealTimers();
+  }
+});

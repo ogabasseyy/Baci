@@ -43,6 +43,7 @@ export const chatwootCheckoutTurnModelOutputSchema = z.object({
     'reject',
     'select_option',
     'side_question',
+    'handoff',
     'unclear',
   ]),
   selectedCode: z.string().nullable().optional().catch(null),

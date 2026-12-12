@@ -64,6 +64,7 @@ function hasGoogleProviderCredentials(): boolean {
 function getConfiguredProviderChain() {
   const preferred = getOgabasseyPreferredProviders({
     allowOpenAIBackup: false,
+    purpose: 'quiz',
   });
   const seen = new Set(preferred.map((provider) => provider.name));
   const fallbacks = getCopilotTextProviderChain().filter(

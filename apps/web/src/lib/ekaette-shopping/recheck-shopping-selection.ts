@@ -13,6 +13,7 @@ export function recheckShoppingSelection(
     plan: ShoppingPlan;
   }
 ) {
+  if (input.signal.aborted || Date.now() >= input.deadlineMs) return null;
   const { plan, prior, tenant } = input;
   const index =
     plan.selectionIndex ?? (prior?.targets.length === 1 ? 0 : undefined);

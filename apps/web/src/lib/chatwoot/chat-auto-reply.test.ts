@@ -140,6 +140,9 @@ describe('runChatAutoReply', () => {
   });
 
   it('drops the assistant label when it hands over, so only one owner label is set', async () => {
+    mocks.generate.mockResolvedValueOnce(
+      draft({ needsHuman: true, reply: '' })
+    );
     mocks.snapshot.mockResolvedValue({
       status: 'pending',
       labels: ['vip', 'handled-by-ai'],
@@ -181,10 +184,13 @@ describe('runChatAutoReply', () => {
     expect(mocks.post).not.toHaveBeenCalled();
   });
 
-  it('hands over without asking the model when the customer wants a person', async () => {
+  it('hands over after the shared decision when the customer wants a person', async () => {
+    mocks.generate.mockResolvedValueOnce(
+      draft({ needsHuman: true, reply: '' })
+    );
     const wants = event({ content: 'let me talk to a human' });
     expect(await runChatAutoReply(binding, wants)).toBe('handed_over');
-    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.generate).toHaveBeenCalledOnce();
     expect(mocks.status).toHaveBeenCalledWith(binding, {
       conversationId: 7,
       status: 'open',
@@ -196,6 +202,9 @@ describe('runChatAutoReply', () => {
   });
 
   it('tells the customer, opens the queue and leaves a private staff note', async () => {
+    mocks.generate.mockResolvedValueOnce(
+      draft({ needsHuman: true, reply: '' })
+    );
     await runChatAutoReply(binding, event({ content: 'real person please' }));
     const [told, note] = mocks.post.mock.calls.map((call) => call[1]);
     expect(told.content).toMatch(/passing this to our team/i);
@@ -205,6 +214,9 @@ describe('runChatAutoReply', () => {
   });
 
   it('does not tell the customer a person is coming when the queue move fails', async () => {
+    mocks.generate.mockResolvedValueOnce(
+      draft({ needsHuman: true, reply: '' })
+    );
     mocks.status.mockResolvedValue(false);
     expect(
       await runChatAutoReply(binding, event({ content: 'agent please' }))

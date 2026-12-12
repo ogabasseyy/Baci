@@ -6,14 +6,20 @@ const mock = vi.hoisted(() => ({
   search: vi.fn(),
   research: vi.fn(),
   providers: vi.fn((): { name: string; model: object }[] => [
-    { name: 'openai:gpt-6-luna', model: {} },
+    { name: 'openai:gpt-6-sol', model: {} },
   ]),
   staging: vi.fn(() => true),
 }));
 const merchantId = '11111111-1111-4111-8111-111111111111';
-vi.mock('@/lib/ekaette-shopping/try-chatwoot-phone-shopping', () => ({
-  tryChatwootPhoneShopping: mock.phone,
-}));
+vi.mock(
+  '@/lib/ekaette-shopping/try-chatwoot-phone-shopping',
+  async (original) => ({
+    ...(await original<
+      typeof import('@/lib/ekaette-shopping/try-chatwoot-phone-shopping')
+    >()),
+    tryChatwootPhoneShopping: mock.phone,
+  })
+);
 vi.mock('@/ai/generate-object-with-chain', () => ({
   generateObjectWithChain: mock.generate,
 }));

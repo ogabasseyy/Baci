@@ -29,5 +29,8 @@ export async function requestShoppingDecision(input: {
           ),
         })
       : null;
-  return { admitted, plan };
+  return {
+    admitted,
+    plan: signal.aborted || Date.now() >= deadlineMs ? null : plan,
+  };
 }

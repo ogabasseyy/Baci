@@ -7,18 +7,9 @@ import type { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import type { ChatProductResult } from '@/ai/chat-product-result';
 import type { EkaetteToolCollector } from '@/ai/ekaette-chatwoot-tools';
 import { findNamedEkaetteProduct } from '@/ai/ekaette-product-research';
-import { generateObjectWithChain } from '@/ai/generate-object-with-chain';
-import { sanitizePromptInput } from '@/ai/provider';
 import {
-  buildOgabasseyOpenAIProviderOptions,
-  type getOgabasseyPreferredProviders,
-} from '@/app/api/chat/ogabassey-model-providers';
-import {
-  CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
   type ChatAutoReply,
-  type ChatSuggestion,
-  checkoutNameDecisionSchema,
 } from '@/schemas/chat-auto-reply';
 import type { ChatAutoReplyResult } from './chat-auto-reply';
 import {
@@ -31,8 +22,6 @@ import { projectChatProductCard } from './project-chat-product-card';
 const CART_ACTION_MIN_CONFIDENCE = 0.85;
 export const LOOKUP_DEADLINE_MS = 10_000;
 
-type OpenAIProvider = ReturnType<typeof getOgabasseyPreferredProviders>[number];
-
 export function withLookupDeadline<T>(
   promise: Promise<T>,
   ms = LOOKUP_DEADLINE_MS
@@ -42,49 +31,6 @@ export function withLookupDeadline<T>(
     timer = setTimeout(() => reject(new Error('Lookup timed out')), ms);
   });
   return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
-}
-
-export async function extractCheckoutNameReply(input: {
-  openAIProvider: OpenAIProvider;
-  question: string;
-  overallTimeoutMs: number;
-}) {
-  const { object } = await generateObjectWithChain({
-    chain: [input.openAIProvider],
-    providerOptions: {
-      openai: buildOgabasseyOpenAIProviderOptions({
-        promptCacheKey: 'ekaette:chatwoot-checkout-name:v1',
-      }),
-    },
-    schema: checkoutNameDecisionSchema,
-    system:
-      'The assistant just asked the shopper for the first and last name for their new checkout. Extract only the name the shopper wants on this order from their response, regardless of how they say it. Return JSON {"checkoutName":{"firstName":"...", "lastName":"..."}} if both parts are explicitly provided, or {"checkoutName":null} if either part is missing, unclear, or the customer did not supply a checkout name. Set shoppingQuestion to true only for a clear product question with no personal information or partial name. Never guess.',
-    messages: [
-      {
-        role: 'user',
-        content: sanitizePromptInput(
-          input.question,
-          CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH
-        ).value,
-      },
-    ],
-    maxOutputTokens: 120,
-    overallTimeoutMs: input.overallTimeoutMs,
-  });
-  if (!object.checkoutName && object.shoppingQuestion === true) return null;
-  return {
-    ok: true as const,
-    ...(object.checkoutName
-      ? { checkoutName: object.checkoutName }
-      : { suggestions: ['review_checkout'] as ChatSuggestion[] }),
-    reply: {
-      reply: object.checkoutName
-        ? 'Thanks. I’ve added your name to the checkout here.'
-        : 'Please, what’s your name and surname?',
-      confidence: 1,
-      needsHuman: false,
-    },
-  };
 }
 
 export async function buildShoppingAutoReplyOutcome(input: {
@@ -127,12 +73,10 @@ export async function buildShoppingAutoReplyOutcome(input: {
       ok: true,
       reply: {
         ...object,
-        reply: resolveShoppingReply({
-          aiReply: object.reply,
-          kind: 'checkout_help',
-          isFirstTurn,
-        }),
+        reply:
+          'Choose Review checkout to continue. What first and last name should I use for this order?',
       },
+      checkoutNameRequested: true,
       suggestions: ['review_checkout'],
     };
   }

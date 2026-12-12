@@ -31,6 +31,7 @@ export async function executePhoneShopping(
   allowResearch = false
 ) {
   const { messages, tenant, signal } = input;
+  if (input.signal.aborted || Date.now() >= input.deadlineMs) return null;
   const reply = await answerPhoneShopping({
     messages,
     currency: tenant.currencyCode,
@@ -96,7 +97,7 @@ export async function executePhoneShopping(
         ? createPhoneShoppingResearch(tenant.merchantId, signal, paidBudget)
         : undefined,
   });
-  if (!reply) return null;
+  if (!reply || signal.aborted || Date.now() >= input.deadlineMs) return null;
   const state =
     attachShoppingProductIds(plannedIntent, reply) ??
     buildCatalogShoppingState(

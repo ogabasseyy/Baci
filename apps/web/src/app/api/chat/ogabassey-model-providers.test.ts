@@ -26,14 +26,14 @@ describe('ogabassey-model-providers', () => {
       getOgabasseyPreferredProviders({ includeDeepSeek: false }).map(
         (p) => p.name
       )
-    ).toEqual(['openai:gpt-6-luna', 'meta:muse-ember-1.0']);
+    ).toEqual(['openai:gpt-6-sol', 'meta:muse-ember-1.0']);
 
     expect(
       getOgabasseyPreferredProviders({ includeDeepSeek: true }).map(
         (p) => p.name
       )
     ).toEqual([
-      'openai:gpt-6-luna',
+      'openai:gpt-6-sol',
       'meta:muse-ember-1.0',
       'deepseek:deepseek-flash',
     ]);
@@ -83,13 +83,13 @@ describe('ogabassey-model-providers', () => {
     expect(resolveChainPerProviderTimeoutMs(0, 3)).toBe(0);
   });
 
-  it('uses @ai-sdk/openai Responses provider for gpt-6-luna', () => {
+  it('uses @ai-sdk/openai Responses provider for gpt-6-sol', () => {
     vi.stubEnv('OPENAI_API_KEY', 'openai-key');
     const [openaiProvider] = getOgabasseyPreferredProviders();
-    expect(openaiProvider?.name).toBe('openai:gpt-6-luna');
+    expect(openaiProvider?.name).toBe('openai:gpt-6-sol');
     expect(openaiProvider?.model).toMatchObject({
       provider: 'openai.responses',
-      modelId: 'gpt-6-luna',
+      modelId: 'gpt-6-sol',
     });
   });
 });

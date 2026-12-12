@@ -151,7 +151,7 @@ it('does not replay a name into the catalog after a checkout step leaves the his
                 message_type: 1,
                 sender: { type: 'agent_bot' },
                 content_attributes: {
-                  ekaette_follow_ups: { actions: ['review_checkout'] },
+                  ekaette_checkout_step: 'name',
                 },
               }),
               message(2, { content: 'Ada Example' }),

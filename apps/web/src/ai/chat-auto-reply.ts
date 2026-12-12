@@ -8,10 +8,7 @@ import {
   type ChatAutoReplyTurn,
   formatChatAutoReplyProducts,
 } from '@/ai/chat-auto-reply-prompt';
-import {
-  buildShoppingAutoReplyOutcome,
-  extractCheckoutNameReply,
-} from '@/ai/chat-auto-reply-shopping';
+import { buildShoppingAutoReplyOutcome } from '@/ai/chat-auto-reply-shopping';
 import { handleSearchProducts } from '@/ai/chat-catalog-handlers';
 import { searchChatCatalogWithFallback } from '@/ai/chat-catalog-query';
 import {
@@ -30,7 +27,6 @@ import {
   checkRateLimit,
   sanitizePromptInput,
 } from '@/ai/provider';
-import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import {
   buildOgabasseyOpenAIProviderOptions,
   getOgabasseyPreferredProviders,
@@ -39,7 +35,10 @@ import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-sta
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { loadChatwootMerchantCurrency } from '@/lib/chatwoot/merchant-currency';
 import { isSantaModeActive } from '@/lib/chatwoot/santa-mode';
-import { tryChatwootPhoneShopping } from '@/lib/ekaette-shopping/try-chatwoot-phone-shopping';
+import {
+  prepareChatwootQuestion,
+  tryChatwootPhoneShopping,
+} from '@/lib/ekaette-shopping/try-chatwoot-phone-shopping';
 import { isChatOxygenMerchantAvailable } from '@/lib/payments/oxygen/chat-availability';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {
@@ -95,38 +94,17 @@ export async function generateChatAutoReply(input: {
     const checkoutEnabled =
       process.env.EKAETTE_CHATWOOT_CHECKOUT_ENABLED === 'true';
     const shoppingEnabled = isStaging || checkoutEnabled;
-    const lastAssistantTurn = input.history.at(-1);
-    const awaitingCheckoutName =
-      lastAssistantTurn?.role === 'assistant' &&
-      lastAssistantTurn.checkoutNameRequested === true;
     const openAIProvider = getOgabasseyPreferredProviders().find((provider) =>
       provider.name.startsWith('openai:')
     );
-    if (awaitingCheckoutName) {
-      if (!openAIProvider || !checkoutEnabled)
-        return { ok: false, reason: 'unavailable' };
-      const extracted = await extractCheckoutNameReply({
-        openAIProvider,
-        question: input.question,
-        overallTimeoutMs: budget.generationTime(),
-      });
-      if (extracted) return extracted;
-    }
-    // A pasted address is never part of a catalog query or a model prompt.
-    const shoppingQuestion = input.question
-      .split(/\s+/u)
-      .filter((word) => !word.includes('@'))
-      .join(' ')
-      .trim();
-    if (
-      !shoppingQuestion ||
-      classifyOgabasseyChatTurn({ role: 'user', content: shoppingQuestion })
-        .currentPersonal ||
-      (!awaitingCheckoutName &&
-        lastAssistantTurn &&
-        classifyOgabasseyChatTurn(lastAssistantTurn).collectsContact)
-    )
-      return { ok: false, reason: 'unavailable' };
+    const prepared = await prepareChatwootQuestion(
+      input,
+      checkoutEnabled,
+      openAIProvider,
+      budget.generationTime()
+    );
+    if ('ok' in prepared) return prepared;
+    const { shoppingQuestion, history } = prepared;
     // Santa also needs in-chat add to cart: never grant a price nobody can use.
     const santa =
       checkoutEnabled &&
@@ -134,14 +112,19 @@ export async function generateChatAutoReply(input: {
         merchantId: input.merchantId,
         santaTenantMerchantId: tenant.merchantId,
       });
-    if (!santa && !awaitingCheckoutName) {
+    let support = false;
+    {
       const phone = await tryChatwootPhoneShopping({
         conversationId: input.conversationId,
         tenant,
-        history: input.history,
+        history,
         question: shoppingQuestion,
         deadlineMs: budget.phoneDeadline,
         viewOnly: !shoppingEnabled,
+        checkoutEnabled,
+        onDecision: (intent) => {
+          support = intent === 'support';
+        },
       });
       if (phone) {
         return phone.ok && phone.cards?.length
@@ -154,11 +137,13 @@ export async function generateChatAutoReply(input: {
     // as "no matching products", so the caller hands over instead.
     const [search, currency] = await budget.lookup(
       Promise.all([
-        searchChatCatalogWithFallback({
-          question: shoppingQuestion,
-          history: input.history,
-          search: (query) => handleSearchProducts({ query }),
-        }),
+        support
+          ? Promise.resolve({ products: [] })
+          : searchChatCatalogWithFallback({
+              question: shoppingQuestion,
+              history,
+              search: (query) => handleSearchProducts({ query }),
+            }),
         loadChatwootMerchantCurrency(input.merchantId),
       ])
     );
@@ -210,7 +195,7 @@ export async function generateChatAutoReply(input: {
         canGuidePaySmallSmall,
       }),
       messages: buildChatAutoReplyMessages({
-        history: input.history,
+        history,
         question,
         products,
       }),
@@ -281,7 +266,7 @@ export async function generateChatAutoReply(input: {
       namedProduct,
       merchantSlug: tenant.merchantSlug,
       currency: currency?.currency,
-      history: input.history,
+      history,
       shoppingEnabled,
       checkoutEnabled,
       canGuidePaySmallSmall,

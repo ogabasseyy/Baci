@@ -1,7 +1,12 @@
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
-import { orchestrateShoppingTurn } from '@/lib/ekaette-shopping/orchestrate-shopping-turn';
+import { orchestrateEkaetteTurn } from '@/lib/ekaette-shopping/orchestrate-ekaette-turn';
+import type {
+  orchestrateShoppingTurn,
+  ServiceIntent,
+} from '@/lib/ekaette-shopping/orchestrate-shopping-turn';
 import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
 import { rechecksCurrentPhoneChoice } from '@/lib/ekaette-shopping/rechecks-current-phone-choice';
+import { checkpointSchema } from '@/schemas/ekaette-shopping-state';
 import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 import { acceptsAgentUi } from './accepts-agent-ui';
 import { withChatTenantHeader } from './chat-tenant';
@@ -9,7 +14,6 @@ import type { FastCatalogReply } from './fast-catalog-reply';
 import { formatFastCatalogText } from './fast-catalog-text';
 import { getOgabasseyShoppingHistory } from './get-ogabassey-shopping-history';
 import { negotiateChatAgentUiResponse } from './negotiate-chat-agent-ui-response';
-import { OGABASSEY_NEGOTIATION } from './ogabassey-model-providers';
 import {
   createClientClosedRequestResponse,
   withTimeout,
@@ -19,10 +23,11 @@ export async function tryOgabasseyPhoneResponse(
   request: Request,
   messages: Parameters<typeof orchestrateShoppingTurn>[0]['messages'],
   tenant: AgenticChatTenant,
-  remainingMs: number
+  remainingMs: number,
+  onDecision?: Parameters<typeof orchestrateShoppingTurn>[0]['onDecision']
 ): Promise<Response | null> {
   const latest = messages.at(-1)?.content ?? '';
-  if (remainingMs <= 0 || OGABASSEY_NEGOTIATION.test(latest)) return null;
+  if (remainingMs <= 0) return null;
 
   const deadline = Math.min(remainingMs, 11_000);
   const signal = AbortSignal.any([
@@ -30,21 +35,32 @@ export async function tryOgabasseyPhoneResponse(
     AbortSignal.timeout(deadline),
   ]);
   const header = request.headers.get('x-baci-shopping-state');
-  const checkpoint = header?.startsWith('ek1.') ? header : undefined;
+  const checkpoint = checkpointSchema.safeParse(header).data;
   const prior = readShoppingStateHeader(header);
+  let recheck = false;
   const turn = await withTimeout(
-    orchestrateShoppingTurn({
+    orchestrateEkaetteTurn({
+      kind: 'chat',
       messages,
       tenant,
       deadlineMs: Date.now() + deadline,
       signal,
       prior,
       checkpoint,
+      onDecision(intent) {
+        recheck = intent === 'recheck';
+        onDecision?.(intent);
+      },
     }),
     deadline,
     'Phone catalog lookup timed out'
   ).catch(
-    (): { reply: FastCatalogReply; state: undefined; checkpoint?: string } => ({
+    (): {
+      service?: ServiceIntent;
+      reply: FastCatalogReply;
+      state: undefined;
+      checkpoint?: string;
+    } => ({
       reply: {
         events: [],
         text: 'I couldn’t check phone prices and stock right now. Please try again or open the product page.',
@@ -60,19 +76,23 @@ export async function tryOgabasseyPhoneResponse(
     );
   if (!turn) return null;
   const { reply } = turn;
-  const retryState =
-    prior &&
+  const retry =
     reply.catalogChecked === false &&
-    rechecksCurrentPhoneChoice(latest) &&
-    getOgabasseyShoppingHistory(messages).length === messages.length
-      ? prior
-      : undefined;
+    (recheck || rechecksCurrentPhoneChoice(latest)) &&
+    getOgabasseyShoppingHistory(messages).length === messages.length;
+  const retryToken = retry ? checkpoint : undefined;
+  const retryState = retry ? prior : undefined;
   const state = turn.state ?? retryState;
   const rich = acceptsAgentUi(request);
+  const orderAction =
+    turn.service === 'orders' &&
+    request.headers.get('x-baci-chat-order-actions') === '1';
   const text =
-    reply.catalogChecked === false && !state
-      ? 'I couldn’t check phone prices and stock right now. Please resend the phone model and any options you want, or open the product page.'
-      : reply.text;
+    turn.service === 'orders' && !orderAction
+      ? `${reply.text}\n\nhttps://ogabassey.com/account/orders`
+      : reply.catalogChecked === false && !state && !retryToken
+        ? 'I couldn’t check phone prices and stock right now. Please resend the phone model and any options you want, or open the product page.'
+        : reply.text;
 
   const response = withChatTenantHeader(
     await negotiateChatAgentUiResponse(
@@ -98,6 +118,7 @@ export async function tryOgabasseyPhoneResponse(
     ),
     tenant.merchantSlug
   );
+  if (orderAction) response.headers.set('x-baci-chat-action', 'orders');
   if (rich && reply.verifiedSources?.length) {
     response.headers.set(
       storefrontAgentUiContract.verifiedSourcesHeader,
@@ -105,10 +126,10 @@ export async function tryOgabasseyPhoneResponse(
     );
   }
   response.headers.set('Cache-Control', 'no-store');
-  if (state)
+  if (state || retryToken)
     response.headers.set(
       'x-baci-shopping-state',
-      turn.checkpoint ?? encodeURIComponent(JSON.stringify(state))
+      turn.checkpoint ?? retryToken ?? encodeURIComponent(JSON.stringify(state))
     );
   return response;
 }

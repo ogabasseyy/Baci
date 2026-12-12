@@ -10,6 +10,7 @@ import { getOgabasseyShoppingHistory } from '@/app/api/chat/get-ogabassey-shoppi
 import { resolveOgabasseyCommerceContext } from '@/app/api/chat/ogabassey-commerce-context';
 import { OGABASSEY_NEGOTIATION } from '@/app/api/chat/ogabassey-model-providers';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import type { ShoppingPlan } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { requestShoppingDecision } from './request-shopping-decision';
@@ -27,7 +28,21 @@ const INSPECTION = {
   hardware:
     'Test the cameras, microphone, charging port and touch response across the screen.',
 };
+const serviceGuidance = {
+  orders:
+    'Open your account orders to check payment or delivery status, or select an order and confirm a cancellation.',
+  checkout:
+    'You can continue from your cart. Review the items, delivery address and total at checkout before paying.',
+  delivery:
+    'Enter your delivery address at checkout to see the available options and fees before paying.',
+  payment_help:
+    'For a new purchase, choose a payment method at checkout in your cart. For a payment you already made, check the order in your account. Please keep payment details out of chat.',
+  handoff:
+    'You can reach the Ogabassey team here: https://ogabassey.com/contact',
+};
+export type ServiceIntent = keyof typeof serviceGuidance;
 type ShoppingReply = {
+  service?: ServiceIntent;
   reply: FastCatalogReply;
   state?: ShoppingState;
   checkpoint?: string;
@@ -38,6 +53,7 @@ export async function orchestrateShoppingTurn(input: {
   prior?: ShoppingState;
   checkpoint?: string;
   conversationId?: number;
+  onDecision?: (intent: ShoppingPlan['intent']) => void;
   deadlineMs: number;
   signal: AbortSignal;
 }): Promise<ShoppingReply | null> {
@@ -51,18 +67,19 @@ export async function orchestrateShoppingTurn(input: {
     last?.role !== 'user' ||
     signal.aborted ||
     Date.now() >= deadlineMs ||
-    resolveOgabasseyCommerceContext(messages).guarded ||
-    OGABASSEY_NEGOTIATION.test(last.content) ||
+    classifyOgabasseyChatTurn(last).currentPersonal ||
     isStorefrontShoppingAcknowledgement(last.content)
   )
     return null;
   const store = shoppingCheckpoint(tenant.merchantId, input.conversationId);
   const isolated = messages.length !== input.messages.length;
   const legacy = input.prior?.checkpoint ? undefined : input.prior;
-  const prior = isolated
-    ? undefined
-    : input.checkpoint
-      ? await store.read(input.checkpoint)
+  // Keep the checkout transcript isolated. Only a server snapshot scoped to
+  // this storefront/conversation can carry product preferences across it.
+  const prior = input.checkpoint
+    ? await store.read(input.checkpoint)
+    : isolated
+      ? undefined
       : legacy;
   if (signal.aborted) return null;
   const { admitted, plan } = await requestShoppingDecision({
@@ -72,7 +89,25 @@ export async function orchestrateShoppingTurn(input: {
     messages: input.checkpoint && prior ? [last] : messages,
     prior,
   });
-  if (signal.aborted || plan?.intent === 'other') return null;
+  if (signal.aborted) return null;
+  if (plan) {
+    input.onDecision?.(plan.intent);
+    if (Object.hasOwn(serviceGuidance, plan.intent)) {
+      const service = plan.intent as ServiceIntent;
+      return {
+        service,
+        reply: { events: [], text: serviceGuidance[service] },
+        state: prior,
+        checkpoint: prior ? input.checkpoint : undefined,
+      };
+    }
+    if (['other', 'support', 'cart', 'offer'].includes(plan.intent))
+      return null;
+  } else if (
+    resolveOgabasseyCommerceContext(messages).guarded ||
+    OGABASSEY_NEGOTIATION.test(last.content)
+  )
+    return null;
   if (plan?.intent === 'discover') {
     const reply = await tryFastCatalogChat({
       tenant,
@@ -107,7 +142,8 @@ export async function orchestrateShoppingTurn(input: {
       decision: { plan, admitted },
     });
   }
-  if (!result?.state || signal.aborted) return result;
+  if (signal.aborted) return null;
+  if (!result?.state) return result;
   const sameSelection =
     prior?.targets.length === result.state.targets.length &&
     result.state.targets.every(

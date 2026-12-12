@@ -2,12 +2,7 @@ import { PRODUCT_CARD_READ_BUDGET_MS } from '@/config/product-card-read-budget';
 import 'server-only';
 
 import { generateChatAutoReply } from '@/ai/chat-auto-reply';
-import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-staging';
-import {
-  CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
-  CHAT_AUTO_REPLY_MIN_CONFIDENCE,
-  type ChatAutoReply,
-} from '@/schemas/chat-auto-reply';
+import { CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH } from '@/schemas/chat-auto-reply';
 import type { ChatWebhookMessageCreated } from '@/schemas/chat-webhook';
 import { buildAssistantReplyAttributes } from './build-assistant-reply-attributes';
 import {
@@ -20,6 +15,7 @@ import type { ChatAutoReplyBinding } from './chat-auto-reply-config';
 import {
   decideChatAutoReply,
   isMerchantReply,
+  needsHandover,
 } from './chat-auto-reply-decision';
 import {
   isLatestChatMessage,
@@ -75,20 +71,35 @@ async function isStillPending(
   binding: ChatAutoReplyBinding,
   conversationId: number
 ): Promise<boolean> {
-  const live = await getConversationSnapshot(binding, conversationId);
-  return live?.status === 'pending';
+  return (
+    (await getConversationSnapshot(binding, conversationId))?.status ===
+    'pending'
+  );
 }
 
-async function handOver(
+function handOver(
   binding: ChatAutoReplyBinding,
   event: ChatWebhookMessageCreated,
   reason: string
 ): Promise<ChatAutoReplyOutcome> {
-  const conversationId = event.conversation.id;
+  return transferToStaff(
+    binding,
+    event.conversation.id,
+    reason,
+    `chat-handover-${event.account.id}-${event.id}`,
+    event.sender?.name
+  );
+}
+
+export async function transferToStaff(
+  binding: ChatAutoReplyBinding,
+  conversationId: number,
+  reason: string,
+  eventKey: string,
+  name?: string | null
+): Promise<ChatAutoReplyOutcome> {
   if (!(await isStillPending(binding, conversationId))) return 'skipped';
-  // The status move comes first: it is what stops the assistant. If it fails
-  // the customer is not told anything, so the next message simply tries again
-  // instead of promising a person who was never notified.
+  // Only acknowledge a transfer after Chatwoot accepts the status change.
   const opened = await setConversationStatus(binding, {
     conversationId,
     status: 'open',
@@ -98,12 +109,9 @@ async function handOver(
   // their alert level, and a slow/failed alert never blocks the reply/labels.
   const alert = alertMerchantOfHandover({
     merchantId: binding.merchantId,
-    eventKey: `chat-handover-${event.account.id}-${event.id}`,
+    eventKey,
     conversationId,
-    customerName: normalizeChatEventText(
-      event.sender?.name,
-      CHAT_EVENT_NAME_MAX_LENGTH
-    ),
+    customerName: normalizeChatEventText(name, CHAT_EVENT_NAME_MAX_LENGTH),
   }).catch(() => undefined);
   await postAssistantMessage(binding, {
     conversationId,
@@ -138,33 +146,19 @@ async function withDeadline<T>(
   }
 }
 
-function needsHandover(draft: ChatAutoReply): string | null {
-  if (draft.needsHuman) return 'the question needs a person';
-  if (draft.confidence < CHAT_AUTO_REPLY_MIN_CONFIDENCE) {
-    return 'the assistant was not confident enough';
-  }
-  return null;
-}
-
 /** Replies in a pending conversation or hands it over to staff. */
 export async function runChatAutoReply(
   binding: ChatAutoReplyBinding,
   event: ChatWebhookMessageCreated
 ): Promise<ChatAutoReplyOutcome> {
-  const decision = decideChatAutoReply(event, {
-    semanticHandoff:
-      isOxygenStorefrontStagingEnabled() ||
-      process.env.EKAETTE_CHATWOOT_CHECKOUT_ENABLED === 'true',
-  });
+  const decision = decideChatAutoReply(event);
   if (decision.action === 'skip') return 'skipped';
   const conversationId = event.conversation.id;
   if (decision.action === 'handover') {
     return handOver(
       binding,
       event,
-      decision.reason === 'customer_sent_attachment'
-        ? 'the customer sent an attachment the assistant cannot read'
-        : 'the customer asked for a person'
+      'the customer sent an attachment the assistant cannot read'
     );
   }
 

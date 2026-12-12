@@ -45,3 +45,29 @@ it('removes email addresses before product search and generation', async () => {
       'buyer@example.invalid'
     );
 });
+
+it('lets the customer leave the name step for staff without capturing a name', async () => {
+  vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+  mocks.generate.mockResolvedValueOnce({
+    object: { checkoutName: null, needsHuman: true },
+  });
+  const result = await generateChatAutoReply({
+    ...input,
+    history: checkout('Name?'),
+    question: 'I need your colleague please',
+  });
+  expect(result).toMatchObject({ ok: true, reply: { needsHuman: true } });
+  expect(result).not.toHaveProperty('checkoutName');
+  expect(mocks.search).not.toHaveBeenCalled();
+});
+
+it('never sends a pasted account number to the name interpreter', async () => {
+  vi.stubEnv('EKAETTE_CHATWOOT_CHECKOUT_ENABLED', 'true');
+  await generateChatAutoReply({
+    ...input,
+    history: checkout('Name?'),
+    question: 'My number is 08012345678',
+  });
+  expect(mocks.generate).not.toHaveBeenCalled();
+  expect(mocks.search).not.toHaveBeenCalled();
+});

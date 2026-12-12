@@ -48,7 +48,7 @@ describe('projectMerchantInboxMessage', () => {
     );
   });
 
-  it('marks review_checkout assistant messages as checkoutNameRequested', () => {
+  it('keeps navigation separate from name collection', () => {
     expect(
       projectMerchantInboxMessage(
         message({
@@ -62,8 +62,29 @@ describe('projectMerchantInboxMessage', () => {
       )
     ).toMatchObject({
       sender: 'assistant',
-      checkoutNameRequested: true,
     });
+    expect(
+      projectMerchantInboxMessage(
+        message({
+          message_type: 1,
+          sender: { type: 'agent_bot' },
+          content: 'Review checkout',
+          content_attributes: {
+            ekaette_follow_ups: { actions: ['review_checkout'] },
+          },
+        })
+      )?.checkoutNameRequested
+    ).toBeUndefined();
+    expect(
+      projectMerchantInboxMessage(
+        message({
+          message_type: 1,
+          sender: { type: 'agent_bot' },
+          content: 'Who is collecting?',
+          content_attributes: { ekaette_checkout_step: 'name' },
+        })
+      )?.checkoutNameRequested
+    ).toBe(true);
   });
 
   it('includes product titles for a product card', () => {

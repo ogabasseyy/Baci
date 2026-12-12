@@ -3,7 +3,7 @@ import { resetProviderCooldowns } from '@/ai/provider-cooldown';
 import { runOgabasseyConversation } from './ogabassey-conversation';
 
 function completion(text: string, model: string) {
-  if (model === 'gpt-6-luna') {
+  if (model === 'gpt-6-sol') {
     return new Response(
       JSON.stringify({
         id: 'resp_test',
@@ -68,7 +68,7 @@ describe('Ogabassey conversational providers', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValue(
-        completion('Hello! How can I help you today?', 'gpt-6-luna')
+        completion('Hello! How can I help you today?', 'gpt-6-sol')
       );
     vi.stubGlobal('fetch', fetchMock);
 
@@ -79,7 +79,7 @@ describe('Ogabassey conversational providers', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(String(url)).toBe('https://api.openai.com/v1/responses');
     const body = JSON.parse(String(init.body));
-    expect(body.model).toBe('gpt-6-luna');
+    expect(body.model).toBe('gpt-6-sol');
     expect(body.reasoning).toEqual({ effort: 'none' });
     expect(body.max_output_tokens).toBe(256);
     expect(body.max_tokens).toBeUndefined();
@@ -96,7 +96,7 @@ describe('Ogabassey conversational providers', () => {
   it('sends the health conversation prompt to the model', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValue(completion('Hello, how may I help?', 'gpt-6-luna'));
+      .mockResolvedValue(completion('Hello, how may I help?', 'gpt-6-sol'));
     vi.stubGlobal('fetch', fetchMock);
     const response = await runOgabasseyConversation({
       ...options(),
@@ -148,7 +148,7 @@ describe('Ogabassey conversational providers', () => {
   it('does not let client-supplied system messages override the safeguards', async () => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValue(completion('Hello there!', 'gpt-6-luna'));
+      .mockResolvedValue(completion('Hello there!', 'gpt-6-sol'));
     vi.stubGlobal('fetch', fetchMock);
 
     await runOgabasseyConversation({
@@ -167,7 +167,7 @@ describe('Ogabassey conversational providers', () => {
     const fetchMock = vi
       .fn()
       .mockResolvedValueOnce(
-        completion('The iPhone 14 is in stock for ₦300,000.', 'gpt-6-luna')
+        completion('The iPhone 14 is in stock for ₦300,000.', 'gpt-6-sol')
       )
       .mockResolvedValueOnce(
         completion(
@@ -186,7 +186,7 @@ describe('Ogabassey conversational providers', () => {
   it('accepts an honest reply that says it cannot confirm what is in stock', async () => {
     const text =
       "I can't confirm what's in stock. Please check the storefront for current details.";
-    const fetchMock = vi.fn().mockResolvedValue(completion(text, 'gpt-6-luna'));
+    const fetchMock = vi.fn().mockResolvedValue(completion(text, 'gpt-6-sol'));
     vi.stubGlobal('fetch', fetchMock);
 
     const response = await runOgabasseyConversation(options());
@@ -201,7 +201,7 @@ describe('Ogabassey conversational providers', () => {
       .mockResolvedValueOnce(
         completion(
           "I can't confirm what's in stock, but the headphones are in stock.",
-          'gpt-6-luna'
+          'gpt-6-sol'
         )
       )
       .mockResolvedValueOnce(
@@ -221,7 +221,7 @@ describe('Ogabassey conversational providers', () => {
       .mockResolvedValueOnce(
         completion(
           'A gift receipt can help if they prefer to exchange it.',
-          'gpt-6-luna'
+          'gpt-6-sol'
         )
       )
       .mockResolvedValueOnce(
@@ -246,7 +246,7 @@ describe('Ogabassey conversational providers', () => {
   ])('does not suggest an unverified generic accessory: %s', async (text) => {
     const fetchMock = vi
       .fn()
-      .mockResolvedValueOnce(completion(text, 'gpt-6-luna'))
+      .mockResolvedValueOnce(completion(text, 'gpt-6-sol'))
       .mockResolvedValueOnce(
         completion('Please check the storefront for ideas.', 'deepseek-flash')
       );

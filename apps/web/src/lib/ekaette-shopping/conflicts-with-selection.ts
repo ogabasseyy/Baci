@@ -3,6 +3,7 @@ import { hasUnsupportedPhoneSelection } from '@/app/api/chat/has-unsupported-pho
 import { matchOgabasseyPhoneModels } from '@/app/api/chat/match-ogabassey-phone-models';
 import { parsePhoneOptions } from '@/app/api/chat/ogabassey-phone-options';
 import { parseRequestedPhoneOptions } from '@/app/api/chat/parse-requested-phone-options';
+import { readFastCatalogCurrencyToken } from '@/app/api/chat/read-fast-catalog-currency-token';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { readShoppingAmounts } from './read-shopping-amounts';
 import { stripShoppingBudgetRemoval } from './strip-shopping-budget-removal';
@@ -14,8 +15,14 @@ export function conflictsWithSelection(
 ) {
   const amount = analyzeFastCatalogBudget(latest, currency);
   const options = parsePhoneOptions(latest);
+  const explicitCurrency = latest.split(/\s+/u).some((word, index, words) => {
+    const token = readFastCatalogCurrencyToken(word);
+    if (!token || token.ambiguous || token.code === currency) return false;
+    return /^\d/.test(word.slice(token.length) || words[index + 1] || '');
+  });
   return Boolean(
-    amount.invalid ||
+    explicitCurrency ||
+      amount.invalid ||
       amount.unsupportedCurrency ||
       amount.ambiguousCurrency ||
       amount.price ||

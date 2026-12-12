@@ -25,8 +25,10 @@ import {
 import { usePartnerLifecycleTransport } from './partner-lifecycle-transport.test-support';
 import { POST as quote } from './quotes/route';
 
+type OgabasseyConfig = typeof import('@/config/ogabassey');
+
 vi.mock('@/config/ogabassey', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/config/ogabassey')>()),
+  ...(await importOriginal<OgabasseyConfig>()),
   OGABASSEY_MERCHANT_ID: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
 }));
 describe.runIf(fixtureEnabled)(

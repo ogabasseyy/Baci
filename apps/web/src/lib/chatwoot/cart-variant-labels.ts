@@ -3,6 +3,10 @@ import 'server-only';
 import type { CartSnapshot } from '@baci/shared/cart';
 import { createAnonClient } from '@/lib/supabase/anon';
 import { projectAttributes } from './product-card-project-attributes';
+import { withChatDeadline } from './with-chat-deadline';
+
+// Label enrichment runs before every inline action, including cart removal.
+const LABEL_BUDGET_MS = 1000;
 
 function publicLabel(attributes: unknown) {
   const values = projectAttributes(attributes);
@@ -26,15 +30,24 @@ export async function loadChatwootLineLabels(
     ),
   ];
   if (!ids.length || cart.lines.length > 20) return {};
+  const controller = new AbortController();
   try {
-    const { data, error } = await createAnonClient()
+    const lookup = createAnonClient()
       .rpc('get_storefront_product_variants', {
         p_product_ids: [
           ...new Set(cart.lines.map(({ item }) => item.productId)),
         ],
       })
       .select('id, product_id, attributes')
+      .abortSignal(controller.signal)
       .in('id', ids);
+    const result = await withChatDeadline(
+      Promise.resolve(lookup),
+      LABEL_BUDGET_MS,
+      null
+    );
+    if (!result) return {};
+    const { data, error } = result;
     if (error || !Array.isArray(data)) return {};
     const labels: Record<string, string> = {};
     for (const line of cart.lines) {
@@ -51,5 +64,7 @@ export async function loadChatwootLineLabels(
   } catch {
     // A missing public display label must not prevent removal of an old line.
     return {};
+  } finally {
+    controller.abort();
   }
 }

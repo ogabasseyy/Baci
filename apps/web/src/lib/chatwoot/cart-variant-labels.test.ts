@@ -6,7 +6,9 @@ const { rpc, filter } = vi.hoisted(() => ({ rpc: vi.fn(), filter: vi.fn() }));
 vi.mock('@/lib/supabase/anon', () => ({ createAnonClient: () => ({ rpc }) }));
 beforeEach(() => {
   vi.clearAllMocks();
-  rpc.mockReturnValue({ select: () => ({ in: filter }) });
+  rpc.mockReturnValue({
+    select: () => ({ abortSignal: () => ({ in: filter }) }),
+  });
 });
 function cart(count = 1): CartSnapshot {
   return {
@@ -75,4 +77,21 @@ it.each([
 ])('degrades safely on unavailable or mismatched data', async (response) => {
   filter.mockResolvedValue(response);
   expect(await loadChatwootLineLabels(cart())).toEqual({});
+});
+
+it('returns promptly and cancels a stalled variant lookup even when the transport ignores abort', async () => {
+  vi.useFakeTimers();
+  try {
+    const abortSignal = vi.fn((_signal: AbortSignal) => ({ in: filter }));
+    rpc.mockReturnValue({ select: () => ({ abortSignal }) });
+    filter.mockReturnValueOnce(new Promise(() => {}));
+    const completed = vi.fn();
+    void loadChatwootLineLabels(cart()).then(completed);
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(completed).toHaveBeenCalledWith({});
+    expect(abortSignal.mock.calls[0][0].aborted).toBe(true);
+    expect(vi.getTimerCount()).toBe(0);
+  } finally {
+    vi.useRealTimers();
+  }
 });

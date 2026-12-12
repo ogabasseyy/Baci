@@ -4,9 +4,11 @@ const mocks = vi.hoisted(() => {
   const productQuery = {
     select: vi.fn(),
     eq: vi.fn(),
+    abortSignal: vi.fn(),
     in: vi.fn(),
   };
   productQuery.select.mockImplementation(() => productQuery);
+  productQuery.abortSignal.mockReturnValue(productQuery);
   productQuery.eq.mockImplementation(() => productQuery);
   productQuery.in.mockImplementation(() =>
     Promise.resolve({
@@ -218,6 +220,33 @@ describe('Chatwoot cart product-name projection', () => {
       productNames: { 'product-1': 'Phone' },
       lineLabels: {},
     });
+  });
+  it('still authorizes the verified base name when the variant lookup hangs', async () => {
+    vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');
+    prepareVerifiedCart('v1');
+    mocks.productQuery.in
+      .mockResolvedValueOnce({
+        data: [{ id: 'product-1', name: 'Phone' }],
+        error: null,
+      })
+      .mockReturnValueOnce(new Promise(() => {}));
+    vi.useFakeTimers();
+    try {
+      const completed = vi.fn();
+      void loadChatwootCartContext(request(), {
+        includeProductNames: true,
+      }).then(completed);
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(completed).toHaveBeenCalledWith(
+        expect.objectContaining({
+          ok: true,
+          productNames: { 'product-1': 'Phone' },
+          lineLabels: {},
+        })
+      );
+    } finally {
+      vi.useRealTimers();
+    }
   });
   it('does not query products by default', async () => {
     vi.stubEnv('EKAETTE_CHATWOOT_CONTEXT_ENABLED', 'true');

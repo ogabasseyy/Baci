@@ -1,5 +1,9 @@
 import type { NextConfig } from 'next';
 import { PHASE_PRODUCTION_BUILD } from 'next/constants';
+import {
+  getRewrittenUrl,
+  unstable_getResponseFromNextConfig,
+} from 'next/experimental/testing/server';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import rawNextConfig from './next.config';
 import {
@@ -48,6 +52,37 @@ describe('next.config rewrites and redirects', () => {
 
   afterAll(() => {
     vi.unstubAllEnvs();
+  });
+
+  it.each([
+    [
+      '/ogabassey.com/accessories?page=8',
+      '/ogabassey.com/accessories/catalog/pages',
+    ],
+    [
+      '/ogabassey/laptops?page=12&sort=price-asc',
+      '/ogabassey/laptops/catalog/pages',
+    ],
+    ['/ogabassey.com/accessories?page=1', null],
+    ['/ogabassey.com/accessories', null],
+    ['/ogabassey.com/blog?page=8', null],
+    ['/ogabassey.com/gift-cards?page=2', null],
+    ['/ogabassey.com/accessories/cable?page=8', null],
+    ['/other-store/accessories?page=8', null],
+  ])('selects a page-aware listing only for later category pages at %s', async (path, target) => {
+    const url = new URL(path, 'https://ogabassey.com');
+    const response = await unstable_getResponseFromNextConfig({
+      url: url.href,
+      nextConfig: { rewrites: nextConfig.rewrites },
+    });
+    const rewritten = getRewrittenUrl(response);
+    if (target === null) {
+      expect(rewritten).toBeNull();
+      return;
+    }
+    const next = new URL(rewritten ?? '');
+    expect(next.pathname).toBe(target);
+    expect(next.searchParams.toString()).toEqual(url.searchParams.toString());
   });
 
   it('rewrites robots probes without a catch-all Accept: text/markdown -> /llms-full.txt rewrite', async () => {

@@ -20,13 +20,13 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "e04b3b676e4f438654177025d289cdff4ee0a92f",
+  "originMainSha": "f14e3fcc4c3cc939a22a357069ea75f94a6b9129",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
   ],
-  "routeTreeSha256": "a62aa6be2dfd5ead720fc4b198d18adc8bc10b1ce4d105e094f52797058a05c8",
-  "routingProxyInputSha256": "658414ba9337dd7a626eefd3a66a63b68917cb15c122358cef6f80cd471ece99",
+  "routeTreeSha256": "035d6b3b94628abdbdde39f2609291df527f8183c12456d6f13ffef7740ff18d",
+  "routingProxyInputSha256": "0f48449dc696ceac83fb8e7ba731fa9e31c0625e1dd74d794cb3e77ca9b526a7",
   "rows": [
     {
       "decision": "origin_dynamic",
@@ -8190,6 +8190,18 @@
       }
     },
     {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(catalog)/(listing)/[category]/catalog/pages/page.tsx",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{category}/catalog/pages",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(catalog)/(listing)/[category]/catalog/pages/page.tsx"
+    },
+    {
       "decision": "edge_release",
       "reason": "public_release_surface",
       "id": "storefront:(catalog)/(listing)/[category]/brands/[brandSlug]/families/[familySlug]/page.tsx",
@@ -9354,6 +9366,22 @@
       }
     },
     {
+      "decision": "origin_dynamic",
+      "reason": "request_state_or_origin_action_required",
+      "id": "storefront:(catalog)/(listing)/[category]/catalog/pages/page.tsx:slug-prefixed",
+      "methods": [
+        "GET",
+        "HEAD"
+      ],
+      "routePattern": "/{storefrontIdentifier}/{category}/catalog/pages",
+      "sourceKind": "storefront_entrypoint",
+      "sourcePath": "apps/web/src/app/(storefront)/[slug]/(catalog)/(listing)/[category]/catalog/pages/page.tsx",
+      "hostCondition": {
+        "hostKind": "platform_root_domain",
+        "precedence": "before_path_decision"
+      }
+    },
+    {
       "decision": "edge_release",
       "reason": "public_release_surface",
       "id": "storefront:(catalog)/(listing)/[category]/best-under/[priceBandSlug]/page.tsx:slug-prefixed",
@@ -9749,5 +9777,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "60b086c359a40e782a7f9101da820afdd7e1fab8acd2107ae80b0e646963b4d3"
+  "inventorySha256": "3dd64e651fd0b3676b29ea250b5a76d9c44c97f7a9c40e2ca468bbf940df2fa4"
 }

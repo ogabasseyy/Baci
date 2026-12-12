@@ -1,6 +1,11 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
+`94dcdf7ed4a648e705646a89fb692fdafd90dc7a`. The category pagination rewrite applies
+to later listing pages on Ogabassey. The existing Vary policy, API and MCP routes,
+and discovery rules are unchanged. This review makes no production rollout claim.
+
+Previously reviewed 12 December 2026 against source revision
 `a70d5c8863bfcb8d1af106ea4c84c9e87eae3f1f`. The [pilot runner](../../apps/web/tools/builder-pilot/runtime/runner.ts)
 allows 60 seconds for browser captures. The [offline worker](../../apps/web/tests/experience-browser/checkpoint-b-worker.ts)
 shares 15 seconds between navigation and the first visible heading on virtual HTTPS

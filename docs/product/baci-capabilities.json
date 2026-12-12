@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T10:02:02+00:00",
-  "source_revision": "a70d5c8863bfcb8d1af106ea4c84c9e87eae3f1f",
-  "evidence_digest": "e9a07aba74539374262c3992e1e86568cb4f35dd6666ef66820b7d4f24cc9a13",
-  "claims_digest": "6f60b6bd2901e17036980f17864b8b7a4d537d6fea88dfcc301d3cbeb98052a4",
-  "review_scope": "Source evidence only. Rechecked the private Contabo pilot capture deadline and offline startup budget against the signed runner transport, cgroup cleanup and verifier deadlines. The browser matrix and resource limits remain intact. No new tools or production readiness claims.",
+  "reviewed_at": "2026-12-12T17:44:00+00:00",
+  "source_revision": "94dcdf7ed4a648e705646a89fb692fdafd90dc7a",
+  "evidence_digest": "7e7854d915d9471b3ce7bfc89d39abee60f15620fada2b2c99569be680b8058e",
+  "claims_digest": "8cf60934c4fda5129b69a8598e9da2416bf61adef3d34e77cdc9dee3880e485a",
+  "review_scope": "Source evidence only. Reviewed the Ogabassey category pagination rewrite in next.config.ts. It preserves the existing Vary policy, API routes, agent discovery rules and MCP configuration. No capability or production status changed.",
   "capabilities": [
     {
       "id": "payments",

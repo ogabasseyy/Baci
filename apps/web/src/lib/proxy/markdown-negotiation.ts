@@ -89,7 +89,7 @@ export const STOREFRONT_HTML_ONLY_BLOG_SUBROUTES: ReadonlySet<string> =
   ]);
 
 export const STOREFRONT_HTML_ONLY_CATEGORY_SUBROUTES: ReadonlySet<string> =
-  new Set<string>(['best-under', 'brands', 'compare', 'graphics']);
+  new Set<string>(['best-under', 'brands', 'catalog', 'compare', 'graphics']);
 
 /**
  * Classifies storefront paths backed by `/api/llm/[...segments]`:

@@ -12,24 +12,24 @@ import { completeCriticalSelectionChange } from './complete-critical-selection-c
 import { useCriticalAddToCartBlocker } from './critical-add-to-cart-blocker.client';
 import { useCriticalCommerceCartActions } from './critical-commerce-cart-actions.client';
 import { useCriticalRouteOfferState } from './critical-commerce-route-offer';
-import {
-  DEFAULT_CRITICAL_PRICE_CURRENCY,
-  getVariantAxesWithMultipleOptions,
-  normalizeCriticalVariantProduct,
-} from './critical-commerce-selection';
+import { DEFAULT_CRITICAL_PRICE_CURRENCY } from './critical-commerce-selection';
 import {
   OgabasseyPdpCriticalCommerceContext,
   type OgabasseyPdpCriticalCommerceProviderProps,
   OgabasseyPdpCriticalQuerySyncContext,
 } from './critical-commerce-state-context.client';
 import { resolveMissingCriticalVariantAxes } from './critical-missing-variant-axes';
-import { getRenderableCriticalVariantAxes } from './critical-variant-selector-options';
+import { getVariantModel } from './critical-variant-model';
 import { useCriticalCommerceQuerySync } from './use-critical-commerce-query-sync.client';
 
 export {
   useOgabasseyPdpCriticalCommerce,
   useOptionalOgabasseyPdpCriticalCommerce,
 } from './critical-commerce-state-context.client';
+
+type AxisOptions = Record<string, string[]>;
+const emptyAxes: string[] = [];
+const emptyOptions: AxisOptions = {};
 
 export function OgabasseyPdpCriticalCommerceProvider({
   awaitingQuerySelectionSync = false,
@@ -39,24 +39,17 @@ export function OgabasseyPdpCriticalCommerceProvider({
   initialVariantSelection,
   initialOfferId,
   routeOfferMissing = false,
-  variantAxes = [],
-  variantAxisOptions = {},
+  variantAxes = emptyAxes,
+  variantAxisOptions = emptyOptions,
   variantCount,
 }: OgabasseyPdpCriticalCommerceProviderProps) {
-  const selectionCartProduct = normalizeCriticalVariantProduct(
-    cartProduct,
-    variantAxisOptions
-  );
-  const variants = selectionCartProduct.variants || [];
-  const renderableVariantAxes = getRenderableCriticalVariantAxes(
-    variantAxes,
+  const {
+    selectionCartProduct,
     variants,
-    variantAxisOptions
-  );
-  const requiredVariantAxes = getVariantAxesWithMultipleOptions(variants);
-  const hiddenRequiredVariantAxes = requiredVariantAxes.filter(
-    (axis) => !renderableVariantAxes.includes(axis)
-  );
+    renderableVariantAxes,
+    requiredVariantAxes,
+    hiddenRequiredVariantAxes,
+  } = getVariantModel(cartProduct, variantAxes, variantAxisOptions);
   const {
     applyUserAttributeSelection,
     defaultVariantSelection,
@@ -90,20 +83,20 @@ export function OgabasseyPdpCriticalCommerceProvider({
         variantId: selectedVariantId,
       })
     : null;
-  const displayVariantSelection = selectionCartProduct.has_variants
-    ? (resolveVariantDisplaySelection(selectionCartProduct, {
-        attributes: resolverSelectedAttributes,
-        condition: selectedVariantCondition,
-        variantId: selectedVariantId,
-      }) ?? defaultVariantSelection)
-    : null;
   const requiresVariantSelection =
     renderableVariantAxes.length > 0 || hiddenRequiredVariantAxes.length > 0;
   const effectivePurchasableVariantSelection =
     purchasableVariantSelection ??
     (requiresVariantSelection ? null : defaultVariantSelection);
   const selectedVariantSelection =
-    effectivePurchasableVariantSelection ?? displayVariantSelection;
+    effectivePurchasableVariantSelection ??
+    (selectionCartProduct.has_variants
+      ? (resolveVariantDisplaySelection(selectionCartProduct, {
+          attributes: resolverSelectedAttributes,
+          condition: selectedVariantCondition,
+          variantId: selectedVariantId,
+        }) ?? defaultVariantSelection)
+      : null);
   const {
     activeRouteOffer,
     dismissRouteOffer,
@@ -164,13 +157,10 @@ export function OgabasseyPdpCriticalCommerceProvider({
       return;
     }
 
-    console.warn(
-      '[Ogabassey PDP] Missing hidden required variant selection.',
-      {
-        axes: missingHiddenRequiredVariantAxisKey.split('|'),
-        productId: selectionCartProduct.id,
-      }
-    );
+    console.warn('[Ogabassey PDP] Missing hidden required variant selection.', {
+      axes: missingHiddenRequiredVariantAxisKey.split('|'),
+      productId: selectionCartProduct.id,
+    });
   }, [missingHiddenRequiredVariantAxisKey, selectionCartProduct.id]);
 
   if (previousMaxQuantity !== maxQuantity) {
@@ -215,8 +205,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
     quantity,
   });
   const activeQuantity = quantityInCart > 0 ? quantityInCart : quantity;
-  const isAtMaxQuantity =
-    maxQuantity !== null && activeQuantity >= maxQuantity;
+  const isAtMaxQuantity = maxQuantity !== null && activeQuantity >= maxQuantity;
   const { clearAddToCartBlockedAttempt, ...addToCartControls } =
     useCriticalAddToCartBlocker({
       canAddToCart,
@@ -280,6 +269,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
           renderableVariantAxes,
           routeOfferMissingActive,
           selectedAttributes,
+          resolvedVariant: purchasableVariantSelection?.variant,
           setQuantity,
           variantAxisOptions,
           variantCount,

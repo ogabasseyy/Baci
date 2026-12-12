@@ -4,7 +4,7 @@ import { usePathname } from 'next/navigation';
 import { useEffect } from 'react';
 import { useCookieConsent } from '@/components/storefront/use-cookie-consent';
 import { useDeferredActivation } from './deferred-shell-feature';
-import { setGoogleAdManagerPath } from './gpt-tag-configuration';
+import { setGoogleAdManagerPath } from './gpt-page-path';
 import { observeGptPageLifecycle } from './gpt-page-lifecycle';
 import { isEditorialOutOfPageRoute } from './is-editorial-out-of-page-route';
 import { isOgabasseyAdTenant } from './is-ogabassey-ad-tenant';

@@ -48,35 +48,6 @@ function setCookie(name: string, value: string): void {
   document.cookie = `${name}=${value};expires=${expires.toUTCString()};path=/;SameSite=Lax`;
 }
 
-/**
- * Cookie/date defaults have no change events; the snapshot only diverges from
- * the server snapshot once, right after hydration, so no subscription is
- * needed. Module scope keeps the subscribe identity stable.
- */
-function subscribeToThemeDefaults(): () => void {
-  return () => {
-    // No external store events to unsubscribe from.
-  };
-}
-
-/**
- * Resolve the client-side default theme from the current month and cookie.
- * CRITICAL: Always force standard theme outside December so Santa mode is
- * NEVER shown from January onwards.
- */
-function resolveClientDefaultTheme(
-  initialTheme: V2ThemeMode | undefined
-): V2ThemeMode {
-  const isDecember = new Date().getMonth() === 11;
-  const cookieTheme = getCookie(THEME_COOKIE_NAME);
-  if (!isDecember) return 'standard';
-  if (cookieTheme === 'standard' || cookieTheme === 'santa') {
-    return cookieTheme;
-  }
-
-  return initialTheme ?? 'standard';
-}
-
 export const useV2Theme = () => {
   const store = use(V2ThemeContext);
   const snapshot = useSyncExternalStore(
@@ -104,22 +75,12 @@ export const V2ThemeProvider: React.FC<V2ThemeProviderProps> = ({
   initialTheme,
 }) => {
   // Explicit user choice (toggle) wins over the resolved default.
-  const [userTheme, setUserTheme] = useState<V2ThemeMode | null>(null);
+  const [userTheme, setUserTheme] = useState<V2ThemeMode>('standard');
 
-  // CRITICAL: The server snapshot mirrors the server-provided initialTheme for
-  // SSR consistency (default 'standard'); React swaps in the client snapshot
-  // (date + cookie based) right after hydration, replacing the previous
-  // setState-in-effect sync without an extra stale committed frame.
-  const defaultTheme = useSyncExternalStore(
-    subscribeToThemeDefaults,
-    () => (enabled ? resolveClientDefaultTheme(initialTheme) : 'standard'),
-    () => (initialTheme === 'santa' ? 'standard' : (initialTheme ?? 'standard'))
-  );
+  // The server and first client render agree. Reading document.cookie in
+  // a snapshot getter forces synchronous browser work on each React retry.
+  const theme = enabled ? userTheme : 'standard';
 
-  const theme = enabled ? (userTheme ?? defaultTheme) : 'standard';
-
-  // Keep the cookie and in-memory theme aligned with the date-based default
-  // after hydration. SSR remains deterministic; seasonal changes apply here.
   useEffect(() => {
     if (!enabled) {
       return undefined;
@@ -150,8 +111,8 @@ export const V2ThemeProvider: React.FC<V2ThemeProviderProps> = ({
     // CRITICAL FIX: Clear the santa cookie outside December
     // This ensures Santa mode is NEVER shown in January onwards
     if (!isDecember) {
+      setUserTheme('standard');
       if (cookieTheme === 'santa' || initialTheme === 'santa') {
-        setUserTheme('standard');
         setCookie(THEME_COOKIE_NAME, 'standard');
       }
       return () => {
@@ -160,14 +121,15 @@ export const V2ThemeProvider: React.FC<V2ThemeProviderProps> = ({
     }
 
     if (cookieTheme === 'standard' || cookieTheme === 'santa') {
+      setUserTheme(cookieTheme);
       return () => {
         if (timer !== undefined) window.clearTimeout(timer);
       };
     }
 
     // If no cookie and no server-provided theme, persist the December default
+    setUserTheme(initialTheme ?? 'santa');
     if (!initialTheme) {
-      setUserTheme('santa');
       setCookie(THEME_COOKIE_NAME, 'santa');
     }
     return () => window.clearTimeout(timer);

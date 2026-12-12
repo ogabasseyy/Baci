@@ -1,8 +1,7 @@
 import { Suspense } from 'react';
 import { buildMerchantAnalyticsSettings } from '@/components/analytics/analytics-merchant-settings';
 import { DeferredGoogleStoreWidget } from '@/components/analytics/deferred-google-store-widget';
-import { GoogleAnalytics } from '@/components/analytics/google-analytics';
-import { StorefrontPixels } from '@/components/analytics/storefront-pixels';
+import { StorefrontMeasurementEntry } from '@/components/analytics/storefront-measurement-entry';
 import { DeferredCookieConsent } from '@/components/storefront/deferred-cookie-consent';
 import { DeferredPageViewTracker } from '@/components/storefront/deferred-page-view-tracker';
 import { prefetchOgabasseyCdnDns } from '@/components/storefront/ogabassey/config/storefront-resource-hints';
@@ -52,12 +51,7 @@ export function StorefrontBridgeHeadEffects({
         merchantId={merchant.id}
         merchantSlug={merchantSlug}
       />
-      {analyticsSettings?.google_analytics_id ? (
-        <GoogleAnalytics
-          measurementId={analyticsSettings.google_analytics_id}
-        />
-      ) : null}
-      <StorefrontPixels settings={pixelSettings} />
+      <StorefrontMeasurementEntry settings={pixelSettings} />
       <DeferredPageViewTracker merchantId={merchant.id} />
       <DeferredCookieConsent />
       {isOgabassey ? (

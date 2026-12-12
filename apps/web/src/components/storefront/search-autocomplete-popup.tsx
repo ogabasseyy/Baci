@@ -57,7 +57,7 @@ export function SearchAutocompletePopup({
   return (
     <div
       data-search-popup=""
-      className="absolute z-50 mt-2 w-full rounded-xl border border-gray-100 shadow-2xl bg-white text-gray-900 overflow-hidden ring-1 ring-black/5"
+      className="absolute z-50 mt-2 w-full rounded-xl border border-store-border bg-store-background text-store-background-text overflow-hidden ring-1 ring-store-background-text/5"
     >
       {/* Product routes omit the utility bundle. Keep popup geometry in
           the lazy autocomplete chunk so it is ready on the first keystroke. */}
@@ -88,7 +88,7 @@ export function SearchAutocompletePopup({
               >
                 <div
                   id="products-group-label"
-                  className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-gray-400"
+                  className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-store-background-text/75"
                 >
                   Products
                 </div>
@@ -106,14 +106,14 @@ export function SearchAutocompletePopup({
                     className={cn(
                       'flex w-full items-center gap-3 px-4 py-2 text-left transition-colors',
                       highlightedIndex === index
-                        ? 'bg-red-50/80 text-gray-900'
-                        : 'hover:bg-gray-50'
+                        ? 'bg-store-primary/10 text-store-background-text'
+                        : 'hover:bg-store-primary/5'
                     )}
                   >
                     {product.image_small ? (
                       <div
                         data-search-thumbnail=""
-                        className="relative size-10 shrink-0 overflow-hidden rounded bg-gray-100 border border-gray-100"
+                        className="relative size-10 shrink-0 overflow-hidden rounded bg-store-secondary border border-store-border"
                       >
                         <Image
                           src={product.image_small}
@@ -127,22 +127,22 @@ export function SearchAutocompletePopup({
                     ) : (
                       <div
                         data-search-thumbnail=""
-                        className="flex size-10 items-center justify-center rounded bg-gray-100 text-gray-400"
+                        className="flex size-10 items-center justify-center rounded bg-store-secondary text-store-secondary-text"
                       >
                         <Search size={16} />
                       </div>
                     )}
                     <div className="flex-1 overflow-hidden">
-                      <div className="truncate font-semibold text-sm text-gray-900">
+                      <div className="truncate font-semibold text-sm text-store-background-text">
                         {product.name}
                       </div>
-                      <div className="flex items-center gap-2 text-xs text-gray-500 mt-0.5">
+                      <div className="flex items-center gap-2 text-xs text-store-background-text/75 mt-0.5">
                         {(product.categories?.name || product.category) && (
-                          <span className="rounded-full bg-gray-100 px-2 py-0.5 text-[10px] font-medium text-gray-600">
+                          <span className="rounded-full bg-store-secondary px-2 py-0.5 text-[10px] font-medium text-store-secondary-text">
                             {product.categories?.name || product.category}
                           </span>
                         )}
-                        <span className="font-bold text-red-600">
+                        <span className="font-bold text-store-primary">
                           <span className="sr-only">Price: </span>
                           {formatCurrencyCompact(product.price)}
                         </span>
@@ -159,7 +159,7 @@ export function SearchAutocompletePopup({
               <div role="group" aria-labelledby="popular-searches-label">
                 <div
                   id="popular-searches-label"
-                  className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-gray-400 border-t border-gray-50 mt-2"
+                  className="px-4 py-2 text-[11px] font-bold uppercase tracking-wider text-store-background-text/75 border-t border-store-border mt-2"
                 >
                   Popular searches
                 </div>
@@ -190,18 +190,18 @@ export function SearchAutocompletePopup({
                       className={cn(
                         'flex w-full items-center gap-3 px-4 py-2 text-left transition-colors',
                         highlightedIndex === optionIndex
-                          ? 'bg-red-50/80 text-gray-900'
-                          : 'hover:bg-gray-50'
+                          ? 'bg-store-primary/10 text-store-background-text'
+                          : 'hover:bg-store-primary/5'
                       )}
                     >
-                      <div className="flex bg-gray-100 rounded-full p-1.5 text-gray-500">
+                      <div className="flex bg-store-secondary rounded-full p-1.5 text-store-secondary-text">
                         <TrendingUp className="size-3.5" aria-hidden="true" />
                       </div>
-                      <span className="flex-1 truncate text-sm font-medium text-gray-700">
+                      <span className="flex-1 truncate text-sm font-medium text-store-background-text">
                         {search.search_query}
                       </span>
                       {search.search_count > 10 && (
-                        <span className="text-[10px] font-medium text-green-600 bg-green-50 px-1.5 py-0.5 rounded-full">
+                        <span className="text-[10px] font-medium text-store-secondary-text bg-store-secondary px-1.5 py-0.5 rounded-full">
                           Trending
                         </span>
                       )}
@@ -214,13 +214,13 @@ export function SearchAutocompletePopup({
         </div>
       )}
       {!hasResults && canSubmitSearch && hasSuggestionsResponse && (
-        <p className="px-4 pt-3 text-sm text-gray-500">
+        <p className="px-4 pt-3 text-sm text-store-background-text/75">
           No suggestions for “{trimmedValue}”
         </p>
       )}
       {loading && (
         <div
-          className="border-t border-gray-100 bg-gray-50 p-2 text-center text-xs font-medium text-gray-500"
+          className="border-t border-store-border bg-store-secondary p-2 text-center text-xs font-medium text-store-secondary-text"
           aria-live="polite"
         >
           Searching…
@@ -230,12 +230,13 @@ export function SearchAutocompletePopup({
   );
 }
 
-// Use low specificity so route-specific colour and focus styles still win.
+// Keep lazy product-route defaults below storefront utilities.
 const popupStyles = `
+@layer components {
 [data-search-popup] {
   position:absolute; inset-inline:0; top:100%; margin-top:8px; z-index:50;
-  background:white; color:#111827; border-radius:12px; overflow:hidden;
-  box-shadow:0 8px 32px #0002;
+  background:var(--store-background, Canvas); color:var(--store-background-text, CanvasText); border-radius:12px; overflow:hidden;
+  box-shadow:0 8px 32px color-mix(in srgb, var(--store-background-text) 13%, transparent);
 }
 [data-search-popup] [role=listbox] > div {
   max-height:min(400px, 48svh); overflow-y:auto; overscroll-behavior:contain;
@@ -245,14 +246,18 @@ const popupStyles = `
   text-align:start; font-size:14px;
 }
 [data-search-popup] > button {
-  justify-content:center; min-height:44px; color:var(--store-primary,#c51e28);
-  background:var(--store-secondary,#fafafa);
+  justify-content:center; min-height:44px; color:var(--store-primary);
+  background:var(--store-secondary);
 }
-[data-search-popup] [role=option][aria-selected=true] { background:#fff1f2; }
+[data-search-popup] button:hover,
+[data-search-popup] [role=option][aria-selected=true] {
+  background:color-mix(in srgb, var(--store-primary) 10%, transparent);
+}
 [data-search-popup] [data-search-thumbnail] {
   position:relative; flex:none; width:40px; height:40px; overflow:hidden; border-radius:4px;
 }
 [data-search-popup] [data-search-thumbnail] + div { min-width:0; }
 [data-search-popup] .truncate { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
 [data-search-popup] [role=group] > div:first-child { padding:8px 16px; font-size:11px; }
+}
 `;

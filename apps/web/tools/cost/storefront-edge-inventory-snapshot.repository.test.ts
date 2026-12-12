@@ -15,14 +15,13 @@ it('binds the checked-in inventory snapshot to current committed source content'
     expectedPilotCandidateHostnames: ['baci-edge-pilot.usebaci.com'],
   });
 
-  // The receipt-policy links endpoint adds one dynamic origin route.
   // The check above regenerates the full inventory from committed bytes.
   expect(result).toEqual({
     validationKind: 'repository_snapshot',
     snapshotSha256:
-      '60b086c359a40e782a7f9101da820afdd7e1fab8acd2107ae80b0e646963b4d3',
+      '4655b23b63b14ca5d3b8c2a383fbda924050ad356b8ea229f29f8442a896370c',
     validatedSourceSha: expect.stringMatching(/^[a-f0-9]{40}$/),
-    rowCount: 670,
+    rowCount: 672,
   });
 });
 

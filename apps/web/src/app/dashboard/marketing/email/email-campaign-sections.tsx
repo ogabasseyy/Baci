@@ -248,10 +248,9 @@ export function CampaignTenantCard({
           <div className="flex items-start gap-2 rounded-lg border border-amber-300/60 bg-amber-50/70 p-3 text-sm text-amber-900 dark:bg-amber-950/30 dark:text-amber-200">
             <AlertTriangle className="mt-0.5 size-4 shrink-0" />
             <span>
-              AWS SES credentials are not configured yet. Drafts can be staged
-              now; run <code>aws login</code> and set{' '}
-              <code>AWS_SES_ACCESS_KEY_ID</code> /{' '}
-              <code>AWS_SES_SECRET_ACCESS_KEY</code> to send.
+              Direct test emails are unavailable. You can save drafts. Batch
+              delivery requires a verified sender and a configured campaign
+              worker.
             </span>
           </div>
         </CardContent>

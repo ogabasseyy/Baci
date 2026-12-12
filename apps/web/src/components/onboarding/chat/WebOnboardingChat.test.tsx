@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { submitOnboarding } from '@/app/(platform)/onboarding/actions';
 import WebOnboardingChat from './WebOnboardingChat';
 
+const mockSignOut = vi.fn();
 const mockGetUser = vi.fn();
 
 vi.mock('next/link', () => ({
@@ -24,6 +25,7 @@ vi.mock('@/lib/supabase/client', () => ({
   createClient: vi.fn(() => ({
     auth: {
       getUser: mockGetUser,
+      signOut: mockSignOut,
       signInWithOAuth: vi.fn(),
       signUp: vi.fn(),
     },
@@ -63,6 +65,38 @@ describe('WebOnboardingChat', () => {
       code: 'slug_unavailable',
       message: 'That store link is already taken. Please choose another.',
     });
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.removeItem('baci_onboarding_entry');
+    sessionStorage.removeItem('baci_onboarding_entry');
+  });
+
+  it('signs out only this browser, clears setup defaults and returns to login', async () => {
+    const replace = vi.fn();
+    mockSignOut.mockResolvedValueOnce({ error: null });
+    render(<WebOnboardingChat />);
+    const button = await screen.findByRole('button', { name: 'Sign out' });
+    vi.stubGlobal('location', { replace });
+    sessionStorage.setItem('baci_onboarding_entry', 'old');
+    localStorage.setItem('baci_onboarding_entry', 'old');
+    fireEvent.click(button);
+    await waitFor(() => expect(replace).toHaveBeenCalledWith('/login'));
+    expect(mockSignOut).toHaveBeenCalledWith({ scope: 'local' });
+    expect(sessionStorage.getItem('baci_onboarding_entry')).toBeNull();
+    expect(localStorage.getItem('baci_onboarding_entry')).toBeNull();
+  });
+
+  it('allows retry without losing setup when sign-out fails', async () => {
+    mockSignOut.mockResolvedValueOnce({ error: new Error('offline') });
+    render(<WebOnboardingChat />);
+    const button = await screen.findByRole('button', { name: 'Sign out' });
+    sessionStorage.setItem('baci_onboarding_entry', 'old');
+    fireEvent.click(button);
+    expect(await screen.findByText(/could not sign out/i)).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
+    expect(sessionStorage.getItem('baci_onboarding_entry')).toBe('old');
   });
 
   it('walks through chat store setup, updates live Puck preview, and recovers from slug_unavailable', async () => {

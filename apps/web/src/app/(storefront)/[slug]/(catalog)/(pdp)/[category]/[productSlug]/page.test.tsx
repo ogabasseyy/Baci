@@ -12,6 +12,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { OGABASSEY_DOMAIN, OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
 import { STOREFRONT_METADATA_CACHE_BUCKET_QUERY_PARAM } from '@/config/storefront-metadata-cache-bots';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
+import {
+  mockOgabasseyPdpCriticalCommerce,
+  mockOgabasseyPdpCriticalCommerceProvider,
+  mockOgabasseyPdpCriticalCommerceSummary,
+} from './page-commerce.test-support';
 
 const PRERENDER_PLACEHOLDER_STORE_SLUG = '__prerender_placeholder_store__';
 const PRERENDER_PLACEHOLDER_PRODUCT_SLUG = '__prerender_placeholder__';
@@ -121,9 +126,6 @@ const {
   mockOgabasseyPdpSemanticSections,
   mockOgabasseyPdpStaticResourceHints,
   mockPreloadOgabasseyPdpStaticResources,
-  mockOgabasseyPdpCriticalCommerce,
-  mockOgabasseyPdpCriticalCommerceProvider,
-  mockOgabasseyPdpCriticalCommerceSummary,
   mockOgabasseyPdpDeferredDetailIsland,
   mockOgabasseyProductDetailsPage,
   mockConnection,
@@ -142,9 +144,6 @@ const {
   mockOgabasseyPdpSemanticSections: vi.fn<(props: unknown) => void>(),
   mockOgabasseyPdpStaticResourceHints: vi.fn<() => void>(),
   mockPreloadOgabasseyPdpStaticResources: vi.fn<() => void>(),
-  mockOgabasseyPdpCriticalCommerce: vi.fn<(props: unknown) => void>(),
-  mockOgabasseyPdpCriticalCommerceProvider: vi.fn<(props: unknown) => void>(),
-  mockOgabasseyPdpCriticalCommerceSummary: vi.fn<() => void>(),
   mockOgabasseyPdpDeferredDetailIsland: vi.fn<(props: unknown) => void>(),
   mockOgabasseyProductDetailsPage: vi.fn<(props: unknown) => void>(),
   mockConnection: vi.fn<() => Promise<void>>(() => Promise.resolve()),
@@ -415,88 +414,6 @@ vi.mock('./ogabassey-pdp-request-scoped-semantic-sections', () => ({
     return <section data-testid="ogabassey-pdp-semantic-sections" />;
   },
 }));
-
-vi.mock('@/components/storefront/ogabassey/pdp/critical-commerce', () => ({
-  OgabasseyPdpCriticalCommerce: (props: unknown) => {
-    mockOgabasseyPdpCriticalCommerce(props);
-    return (
-      <aside aria-label="Purchase options">
-        <button type="button">Mock Add to Cart</button>
-      </aside>
-    );
-  },
-}));
-
-vi.mock(
-  '@/components/storefront/ogabassey/pdp/critical-product-image',
-  async () => {
-    const fixtures = await vi.importMock<Record<string, unknown>>(
-      '@/components/storefront/ogabassey/pdp/critical-commerce-entry.client'
-    );
-    return {
-      OgabasseyPdpCriticalProductImage:
-        fixtures.OgabasseyPdpCriticalProductImage,
-    };
-  }
-);
-
-vi.mock(
-  '@/components/storefront/ogabassey/pdp/critical-commerce-condition.client',
-  async () => {
-    const fixtures = await vi.importMock<Record<string, unknown>>(
-      '@/components/storefront/ogabassey/pdp/critical-commerce-entry.client'
-    );
-    return {
-      OgabasseyPdpCriticalConditionBadge:
-        fixtures.OgabasseyPdpCriticalConditionBadge,
-    };
-  }
-);
-
-vi.mock(
-  '@/components/storefront/ogabassey/pdp/critical-commerce-entry.client',
-  () => ({
-    OgabasseyPdpCriticalProductImage: ({
-      alt,
-      fallbackImage,
-    }: {
-      alt: string;
-      fallbackImage: string;
-    }) => (
-      // biome-ignore lint/performance/noImgElement: next/image-backed critical image test double
-      <img
-        alt={alt}
-        data-fetch-priority="high"
-        data-loader-prop="false"
-        data-loading="eager"
-        data-preload="false"
-        src={`https://cdn.ogabassey.com/image/width=640,quality=35,format=auto/${fallbackImage.replace(
-          /^https:\/\/cdn\.ogabassey\.com\//,
-          ''
-        )}`}
-      />
-    ),
-    OgabasseyPdpCriticalCommerceProvider: ({
-      children,
-      ...props
-    }: {
-      children: ReactNode;
-    }) => {
-      mockOgabasseyPdpCriticalCommerceProvider(props);
-      return <div data-testid="critical-commerce-provider">{children}</div>;
-    },
-    OgabasseyPdpCriticalConditionBadge: ({
-      fallbackCondition,
-    }: {
-      fallbackCondition?: string | null;
-    }) => <span data-ogabassey-pdp-condition>{fallbackCondition}</span>,
-    OgabasseyPdpCriticalCommerceSummary: () => {
-      mockOgabasseyPdpCriticalCommerceSummary();
-      return <div data-testid="critical-commerce-summary" />;
-    },
-    OgabasseyPdpCriticalQuerySync: () => null,
-  })
-);
 
 vi.mock('@/components/storefront/ogabassey/pdp/client-islands', () => ({
   OgabasseyPdpBelowFoldIsland: (props: {

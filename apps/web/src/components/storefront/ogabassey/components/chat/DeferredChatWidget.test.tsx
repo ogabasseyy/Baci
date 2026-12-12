@@ -1,37 +1,10 @@
 // @vitest-environment-options {"url":"https://shop.example.com"}
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { ComponentProps } from 'react';
+import './DeferredChatWidget.test-support';
 import { useState } from 'react';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-
-vi.mock('@/app/(storefront)/storefront-chat-style-loader', () => ({
-  StorefrontChatStyleLoader: ({ children }: ComponentProps<'div'>) => children,
-}));
-
-vi.mock('next/navigation', () => ({
-  usePathname: vi.fn(() => '/ogabassey'),
-}));
-
-vi.mock('next/link', () => ({
-  default: ({ children, ...props }: ComponentProps<'a'>) => (
-    <a {...props}>{children}</a>
-  ),
-}));
-
-vi.mock('@/hooks/cart', () => ({
-  useCart: vi.fn(() => ({
-    isCartOpen: false,
-  })),
-  useCartSafe: vi.fn(() => null),
-}));
-
-vi.mock('../../providers/v2-theme-context', () => ({
-  useV2Theme: vi.fn(() => ({
-    theme: 'standard',
-  })),
-}));
 
 import { OgabasseySantaWishInfo } from '@/app/(storefront)/ogabassey/ogabassey-santa-wish-info';
 import { ChatwootWidget } from '@/components/storefront/chatwoot-widget';

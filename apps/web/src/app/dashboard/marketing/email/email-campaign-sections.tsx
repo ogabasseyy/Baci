@@ -14,6 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import type { EmailCampaignDashboard } from '@/lib/aws-ses/email-campaign-dashboard';
+import { SES_RATE_USD, SES_SEND_UNIT } from './ses-pricing';
 
 export interface CampaignItem {
   id: string;
@@ -174,8 +175,12 @@ export function CampaignListCard({
                 </p>
                 <p className="text-xs text-muted-foreground">
                   Estimated SES usage $
-                  {((camp.sent_count * 0.105) / 1000).toFixed(2)} USD at $0.105
-                  per 1,000 sends, excluding fixed fees and extras.
+                  {((camp.sent_count * SES_RATE_USD) / SES_SEND_UNIT).toFixed(
+                    2
+                  )}{' '}
+                  USD at ${SES_RATE_USD} per{' '}
+                  {SES_SEND_UNIT.toLocaleString('en-US')} sends, excluding fixed
+                  fees and extras.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">

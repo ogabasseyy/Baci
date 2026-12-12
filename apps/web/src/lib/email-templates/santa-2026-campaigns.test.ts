@@ -62,6 +62,9 @@ describe('Santa 2026 email campaigns', () => {
     for (const build of builders) {
       const result = build({ customerName: 'Ada' });
       assertCleanCampaignQa(result);
+      expect(JSON.stringify(result)).not.toMatch(
+        /December 31|Dec 31|Dec 22|Dec 29|—|&mdash;/i
+      );
       expect(result.html).toContain('Ada');
       expect(result.text).toContain('Ada');
       expect(result.html).toContain('ga</span>');

@@ -52,6 +52,8 @@ BEGIN
 
  c:='62a00000-0000-4000-8000-000000000021';
  INSERT INTO public.newsletter_subscribers(merchant_id,email,status,source) VALUES(m,'a@example.com','subscribed','import'),(m,'b@example.com','subscribed','import');
+ INSERT INTO public.newsletter_subscribers(merchant_id,email,status,source) VALUES(m,'blocked@example.com','subscribed','import');
+ INSERT INTO public.email_suppressions(merchant_id,email,reason) VALUES(m,' Blocked@example.com ','manual');
  b:=public.email_worker_batch(c,1);
  ASSERT (b->>'total')::int=2 AND jsonb_array_length(b->'recipients')=1;
  INSERT INTO public.newsletter_subscribers(merchant_id,email,status,source) VALUES(m,'c@example.com','subscribed','import');
@@ -66,13 +68,29 @@ BEGIN
    RAISE EXCEPTION 'cross-merchant batch permitted';
  EXCEPTION WHEN no_data_found THEN NULL;
  END;
+ UPDATE public.email_provider_budget SET available_at=clock_timestamp()+interval '800 milliseconds';
+ UPDATE public.email_campaign_deliveries SET status='processing',claim_token=token WHERE campaign_id=c AND recipient_email='b@example.com';
+ BEGIN
+   PERFORM public.email_worker_start_delivery(c,m,'b@example.com',token);
+   RAISE EXCEPTION 'Expected short pacing rollback';
+ EXCEPTION WHEN SQLSTATE 'PES01' THEN NULL;
+ END;
  UPDATE public.email_provider_budget SET available_at=now()+interval '1 minute';
  UPDATE public.email_campaign_deliveries SET status='processing',claim_token=token WHERE campaign_id=c AND recipient_email='b@example.com';
  ASSERT public.email_worker_start_delivery(c,m,'b@example.com',token) IS NULL;
- ASSERT (public.email_worker_batch(c,2)->>'deferred')::boolean;
+ b:=public.email_worker_batch(c,2);
+ ASSERT (b->>'deferred')::boolean AND (b->>'remaining')::int=1;
  UPDATE public.email_campaign_jobs SET next_run_at=now()+interval '1 day' WHERE campaign_id=c;
  UPDATE public.email_campaign_deliveries SET status='processing',updated_at=now()-interval '10 minutes' WHERE campaign_id=c AND recipient_email='b@example.com';
+ -- Provider backoff is independent of the tenant claim lease.
  UPDATE public.email_campaign_jobs SET next_run_at=now()+interval '1 month' WHERE campaign_id=c;
+ ASSERT (SELECT next_run_at>now()+interval '20 days' FROM public.email_campaign_jobs WHERE campaign_id=c);
+ UPDATE public.email_campaign_jobs SET next_run_at=now() WHERE campaign_id=c;
+ PERFORM set_config('request.jwt.claim.role','service_role',true);
+ UPDATE public.email_tenants SET monthly_send_limit=1 WHERE merchant_id=m;
+ PERFORM set_config('request.jwt.claim.role','',true);
+ b:=public.email_worker_batch(c,2);
+ ASSERT (b->>'deferred')::boolean;
  ASSERT (SELECT next_run_at BETWEEN now()+interval '5 minutes' AND now()+interval '6 minutes' FROM public.email_campaign_jobs WHERE campaign_id=c);
 END $$;
 ROLLBACK;

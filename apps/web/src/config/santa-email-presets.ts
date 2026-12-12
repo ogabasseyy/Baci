@@ -14,15 +14,15 @@ const santaPresets: Record<
     segment: 'recent_buyers_2026',
   },
   'santa-2026-countdown': {
-    label: '2. Countdown (Dec 16–18)',
+    label: '2. Countdown (Dec 11–12)',
     segment: 'all_active',
   },
   'santa-2026-launch': {
-    label: '3. Launch Day (Dec 22)',
+    label: '3. Launch Day (Dec 13)',
     segment: 'all_active',
   },
   'santa-2026-final-hours': {
-    label: '4. Final 48h (Dec 29–30)',
+    label: '4. Final 48h (Dec 24–25)',
     segment: 'santa_wishers',
   },
   'santa-2026-new-year-2027': {

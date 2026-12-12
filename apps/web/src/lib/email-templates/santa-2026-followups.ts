@@ -97,7 +97,7 @@ export function generateSantaWishGrantedFollowUpEmail(
     : null;
   const checkoutUrl =
     getSafeHttpUrl(input.checkoutUrl) ?? `${brand.storeUrl}/cart`;
-  const previewText = `Santa approved ${input.productName} at ${approvedFormatted} — complete checkout while stock lasts.`;
+  const previewText = `Santa approved ${input.productName} at ${approvedFormatted}, complete checkout while stock lasts.`;
 
   const voucherRows: SantaStampRow[] = [
     { label: 'Recipient', value: name },
@@ -127,7 +127,7 @@ export function generateSantaWishGrantedFollowUpEmail(
           },
         ]
       : []),
-    { label: 'Valid Until', value: 'Dec 31, 2026 • 11:59 PM WAT' },
+    { label: 'Valid Until', value: 'Dec 25, 2026 • 11:59 PM WAT' },
   ];
 
   const layout: SantaLayoutParams = {
@@ -140,7 +140,7 @@ export function generateSantaWishGrantedFollowUpEmail(
     eyebrowTone: 'gold',
     headline: `${name}, Santa stamped your ${input.productName} deal!`,
     subtitle:
-      'Your negotiated price is locked in your cart — check out with cash or our 30% Cheer Plan before stock moves.',
+      'Your negotiated price is locked in your cart, check out with cash or our 30% Cheer Plan before stock moves.',
     bodyParagraphs: [
       `You requested ${input.productName} in Santa's Workshop and your special price of ${approvedFormatted}${originalFormatted ? ` (down from ${originalFormatted})` : ''} was approved.`,
     ],
@@ -154,12 +154,12 @@ export function generateSantaWishGrantedFollowUpEmail(
     highlights: [
       `Approved device: ${input.productName}`,
       `Your Santa price: ${approvedFormatted}`,
-      'Valid through Dec 31, 2026 while inventory lasts',
+      'Valid through Dec 25, 2026 while inventory lasts',
     ],
     ctaLabel: 'Complete Your Order',
     ctaUrl: checkoutUrl,
     secondaryNote:
-      'Holiday stock moves fast — reserved workshop deals are held while remaining December inventory lasts.',
+      'Holiday stock moves fast, reserved workshop deals are held while remaining December inventory lasts.',
   };
 
   return {
@@ -199,7 +199,7 @@ export function generateSantaWishDeniedBnplFollowUpEmail(
     headline: `${name}, still thinking about ${input.productName}?`,
     subtitle: `Start with about ${percent}% (${downPaymentFormatted}) and spread the remaining balance monthly.`,
     bodyParagraphs: [
-      `Santa couldn't drop ${input.productName} (${fullPriceFormatted}) all the way to your initial cash target — workshop costs are real!`,
+      `Santa couldn't drop ${input.productName} (${fullPriceFormatted}) all the way to your initial cash target, workshop costs are real!`,
     ],
     stampTicket: {
       badgeLabel: 'CHEER PLAN BREAKDOWN',
@@ -242,7 +242,7 @@ export function generateSantaNonOpenerResendEmail(
 ): SantaFollowUpEmail {
   const name = resolveGreetingName(input.customerName, input.useMergeFields);
   const brand = resolveBrandConfig(input);
-  const previewText = `${input.campaignTitle} — quick reminder from ${brand.brandName}.`;
+  const previewText = `${input.campaignTitle}, quick reminder from ${brand.brandName}.`;
 
   const layout: SantaLayoutParams = {
     ...input,
@@ -263,7 +263,7 @@ export function generateSantaNonOpenerResendEmail(
         { label: 'Campaign', value: input.campaignTitle },
         {
           label: 'Availability',
-          value: 'Dec 22 – Dec 31, 2026 while stock lasts',
+          value: 'Dec 13 – Dec 25, 2026 while stock lasts',
           valueColor: '#D62027',
         },
       ],

@@ -24,7 +24,18 @@ const resultSchema = z.discriminatedUnion('outcome', [
   }),
   z.object({
     outcome: z.literal('active'),
-    account: partnerInvoicePaymentSchema.shape.account.unwrap(),
+    // Match the labels used by attach_piggyvest_order_account when
+    // the signed reservation event omits the optional display names.
+    account: partnerInvoicePaymentSchema.shape.account.unwrap().extend({
+      account_name: z
+        .string()
+        .nullish()
+        .transform((name) => name?.trim() || 'Account'),
+      bank_name: z
+        .string()
+        .nullish()
+        .transform((name) => name?.trim() || 'Bank transfer'),
+    }),
   }),
   z.object({
     outcome: z.enum([

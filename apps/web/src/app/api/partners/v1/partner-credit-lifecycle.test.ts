@@ -189,6 +189,18 @@ describe.runIf(fixtureEnabled)(
       );
       expect(deposit.kind).toBe('match');
       if (deposit.kind !== 'match') throw new Error('Deposit was not matched');
+      expect(
+        fixtureSql(`
+        BEGIN;
+        SET LOCAL request.jwt.claims = '{"role":"service_role"}';
+        UPDATE public.transactions SET amount = 1714.99 WHERE id = '${deposit.transaction.id}';
+        SELECT public.complete_merchant_invoice_partial_payment_v1(
+          '${deposit.transaction.id}', '${orderId}', 'fixture-short', 0, 0
+        )->>'outcome';
+        SELECT payment_status, round((total - amount_paid) * 100) FROM public.orders WHERE id = '${orderId}';
+        ROLLBACK;
+      `)
+      ).toBe('partial_recorded\npartially_paid|1');
       for (let attempt = 0; attempt < 2; attempt += 1) {
         expect(
           await applyInstallment(

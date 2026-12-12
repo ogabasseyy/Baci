@@ -125,8 +125,8 @@ describe.runIf(fixtureEnabled)('Ogabassey PiggyVest installments', () => {
           p_reference: payload.reference,
           p_wallet_identifier: payload.walletId,
           p_account_number: number,
-          p_account_name: 'Fixture invoice',
-          p_bank_name: 'Fixture Bank',
+          p_account_name: index === 0 ? null : 'Fixture invoice',
+          p_bank_name: index === 0 ? null : 'Fixture Bank',
           p_provider_reference: `fixture-assignment-${index}`,
         }
       );
@@ -188,7 +188,11 @@ describe.runIf(fixtureEnabled)('Ogabassey PiggyVest installments', () => {
     ).toMatchObject({
       status: 'active',
       amount_minor: depositMinor,
-      account: { account_number: '1000000001' },
+      account: {
+        account_number: '1000000001',
+        account_name: 'Account',
+        bank_name: 'Bank transfer',
+      },
     });
     expect(
       await receive('1000000001', depositMinor - 1, 'fixture-inexact-pvb')
@@ -243,7 +247,11 @@ describe.runIf(fixtureEnabled)('Ogabassey PiggyVest installments', () => {
     expect(
       await expectJson(await installment(balanceMinor, balance), 200)
     ).toMatchObject({
-      account: { account_number: '1000000002' },
+      account: {
+        account_number: '1000000002',
+        account_name: 'Fixture invoice',
+        bank_name: 'Fixture Bank',
+      },
       amount_minor: balanceMinor,
     });
     expect(

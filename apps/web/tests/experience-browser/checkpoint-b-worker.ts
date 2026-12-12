@@ -1,7 +1,5 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
-import { createServer } from 'node:http';
 import type {
   ExperienceManifest,
   PublicBootstrap,
@@ -23,6 +21,11 @@ import {
   collectSemanticNodes,
   semanticEngine,
 } from '../../tools/experience-runner/semantic-snapshot';
+import {
+  routeOfflineHttps,
+  startCheckpointHost,
+} from './checkpoint-b-host-server';
+
 export async function runCheckpointB(input: {
   engine: 'chromium' | 'firefox' | 'webkit';
   width: number;
@@ -112,47 +115,13 @@ export async function runCheckpointB(input: {
     origin,
     virtualHttps ? executionOrigin : undefined
   );
-  const host = createServer((req, res) => {
-    res.setHeader('Cache-Control', 'no-store');
-    res.setHeader('Referrer-Policy', 'no-referrer');
-    res.setHeader(
-      'Content-Security-Policy',
-      `default-src 'none'; script-src 'self'; connect-src 'self'; frame-src ${executionOrigin}; style-src 'unsafe-inline'`
-    );
-    if (req.url === '/host.js') {
-      res.setHeader('Content-Type', 'text/javascript');
-      res.end(readFileSync('/opt/experience/checkpoint-b-host.js'));
-    } else if (req.url === '/launch') {
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify(launch));
-    } else if (req.url === '/active') {
-      res.setHeader('Content-Type', 'application/json');
-      res.end(JSON.stringify({ active }));
-    } else if (req.url?.startsWith('/qa1/')) {
-      res.setHeader('Content-Type', 'text/html');
-      res.end('<h1>Synthetic canonical destination</h1>');
-    } else {
-      res.setHeader('Content-Type', 'text/html');
-      res.end(
-        '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"></head><body style="margin:0"><div id="root"></div><script type="module" src="/host.js"></script></body></html>'
-      );
-    }
+  const host = await startCheckpointHost({
+    executionOrigin,
+    hostPort,
+    launch,
+    isActive: () => active,
+    gateway,
   });
-  try {
-    await new Promise<void>((resolve, reject) => {
-      host.once('error', reject);
-      host.listen(hostPort, '127.0.0.1', resolve);
-    });
-  } catch (error) {
-    try {
-      await gateway.close();
-    } catch {
-      console.error(
-        'Qualification gateway cleanup failed after host bind failure'
-      );
-    }
-    throw error;
-  }
   let browser: Browser | undefined;
   try {
     phase('browser-launch');
@@ -168,38 +137,26 @@ export async function runCheckpointB(input: {
       locale: input.locale ?? 'en-NG',
     });
     if (virtualHttps) {
-      // Exercise actual HTTPS document origins entirely inside the offline sandbox.
-      // This verifies origin/CSP behavior, not deployed TLS or network performance.
-      await context.route('**/*', async (route) => {
-        const request = route.request();
-        const url = new URL(request.url());
-        const port =
-          url.origin === origin
-            ? hostPort
-            : url.origin === executionOrigin
-              ? 4101
-              : null;
-        if (!port || request.method() !== 'GET') return await route.abort();
-        const response = await fetch(
-          `http://127.0.0.1:${port}${url.pathname}${url.search}`,
-          { redirect: 'error' }
-        );
-        await route.fulfill({
-          status: response.status,
-          headers: Object.fromEntries(response.headers),
-          body: Buffer.from(await response.arrayBuffer()),
-        });
-      });
+      await routeOfflineHttps(context, origin, executionOrigin, hostPort);
     }
     const page = await context.newPage();
     page.setDefaultTimeout(6000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
     phase('page-goto');
-    await page.goto(origin);
+    // Share one cold-start budget between offline navigation and the first
+    // visible heading. Later actions keep their normal six-second deadline.
+    const startup = virtualHttps && input.verificationOnly ? 15_000 : undefined;
+    const started = performance.now();
+    await page.goto(origin, startup ? { timeout: startup } : undefined);
     phase('page-loaded');
     const frame = page.frameLocator('iframe');
-    await frame.getByRole('heading', { level: 1 }).first().waitFor();
+    const heading = frame.getByRole('heading', { level: 1 }).first();
+    const remaining =
+      startup && Math.ceil(startup - (performance.now() - started));
+    if (remaining !== undefined && remaining <= 0)
+      throw Error('Offline startup timed out');
+    await heading.waitFor(remaining ? { timeout: remaining } : undefined);
     phase('frame-ready');
     if (input.verificationOnly) {
       await frame.locator('html').evaluate(async () => {

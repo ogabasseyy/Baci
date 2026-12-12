@@ -12,3 +12,7 @@ export const giftCardOrderSchema = z.object({
 export const giftCardVoucherEvidenceSchema = z.object({
   sealed_replay: z.string(),
 });
+
+export const giftCardVoucherReceiptSchema = z.object({
+  voucher_code: z.string().regex(/^[A-Z0-9][A-Z0-9-]{5,63}$/i),
+});

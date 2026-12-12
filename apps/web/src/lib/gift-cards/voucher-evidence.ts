@@ -1,12 +1,8 @@
 import 'server-only';
 
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { z } from 'zod';
+import { giftCardVoucherReceiptSchema } from '@/schemas/gift-card-order';
 import { parsePetrockPlayStationVoucher } from '../imei-providers/petrock/playstation-voucher';
-
-const voucherReceipt = z.object({
-  voucher_code: z.string().regex(/^[A-Z0-9][A-Z0-9-]{5,63}$/i),
-});
 
 export function sealGiftCardReplay(
   replay: string,
@@ -51,7 +47,7 @@ export function readGiftCardVoucher(
 
     // Only an explicitly identified voucher in the supported receipt shape is
     // deliverable. Unknown Petrock formats stay private for operator review.
-    const receipt = voucherReceipt.safeParse(JSON.parse(replay));
+    const receipt = giftCardVoucherReceiptSchema.safeParse(JSON.parse(replay));
     return receipt.data?.voucher_code;
   } catch {
     return;

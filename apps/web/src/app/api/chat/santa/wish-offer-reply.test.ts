@@ -1,11 +1,10 @@
 import { SANTA_WISH_OFFER_MEDIA_TYPE } from '@baci/shared/lib/santa-wish-offer';
 import { describe, expect, it } from 'vitest';
 import { SANTA_NO_DEAL_REPLY } from '@/ai/chat-santa-offers';
+import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
 import { buildSantaWishOfferReply } from './wish-offer-reply';
 
-const issue = async (
-  offers: import('@/schemas/chat-santa-offer').ChatSantaOffer[]
-) =>
+const issue = async (offers: ChatSantaOffer[]) =>
   offers.map((offer) => ({
     ...offer,
     santaOfferId: 'a87f3602-64f2-4840-8977-b0ca004c21b5',

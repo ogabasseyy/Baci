@@ -29,8 +29,8 @@ vi.mock('@/lib/get-merchant-for-api-request', async () => {
   };
 });
 
-vi.mock('@/config/builder-private-storage', () => ({
-  BUILDER_PRIVATE_STORAGE_ENABLED: true,
+vi.mock('@/lib/website-builder/draft-storage', () => ({
+  isPrivateDraftStorage: async () => true,
 }));
 
 import { POST } from './route';

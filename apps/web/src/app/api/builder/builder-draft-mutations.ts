@@ -1,8 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { NextResponse } from 'next/server';
-import { BUILDER_PRIVATE_STORAGE_ENABLED } from '@/config/builder-private-storage';
 import { denyNativeLegacyMutation } from '@/lib/experience/native-builder-guard';
 import { mutatePrivateBrowserDraft } from '@/lib/website-builder/browser-private-drafts';
+import { isPrivateDraftStorage } from '@/lib/website-builder/draft-storage';
 import type {
   BuilderConfigInput,
   BuilderCreateInput,
@@ -89,7 +89,7 @@ export async function saveBuilderDraft(
   merchantId: string,
   input: Omit<BuilderCreateInput, 'merchantId'>
 ): Promise<MutationResult> {
-  if (BUILDER_PRIVATE_STORAGE_ENABLED)
+  if (await isPrivateDraftStorage(supabase))
     return mutatePrivateBrowserDraft(supabase, merchantId, input);
   const denied = await denyNativeLegacyMutation(supabase, merchantId);
   if (denied) return { response: denied };
@@ -202,7 +202,7 @@ export async function publishBuilderDraft(
   merchantId: string,
   input: Omit<BuilderPublishInput, 'merchantId'>
 ): Promise<MutationResult> {
-  if (BUILDER_PRIVATE_STORAGE_ENABLED)
+  if (await isPrivateDraftStorage(supabase))
     return mutatePrivateBrowserDraft(supabase, merchantId, input);
   const denied = await denyNativeLegacyMutation(supabase, merchantId);
   if (denied) return { response: denied };

@@ -71,10 +71,10 @@ const defaultLedgers: CredentialReaderLedgers = {
     // import authority are unchanged.
     'apps/web/src/env.ts':
       '0fe6ab654afb2edbc5cf347a9e0e61a8b8d132dcc0fbef4412bda63f3b0adebd',
-    // Reviewed private-draft input parsing only (8a1c4cd48a); credential reads
+    // Reviewed #4792 (e5ed59e495): queued job parsing only. Credential reads
     // unchanged. This fingerprint is not a service-role authorization renewal.
     'apps/web/src/scripts/process-ai-storefront-jobs.ts':
-      'a730ed7b56887a231aa4a483526354162ec1dcb514a47fd899e0c347e2268d03',
+      '7059c558bd9c81ff9754a96f19fb50672a80c5f3f55d037dd1765ae9e0fc6586',
     // Reviewed #3847 (1a17a9b900): the five isolated-release jobs below only
     // swapped inline entrypoint detection for vps-workers/lib/is-entrypoint.mjs
     // (symlinked releases); credential reads unchanged. This fingerprint is not

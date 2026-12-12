@@ -131,6 +131,7 @@ async function execute(
           evidenceTool: 'read_experience_performance',
           authoringRequirements: [
             'Provide a React component as the entry file default export. Baci mounts it. Do not import react-dom/client or call createRoot.',
+            "For stylesheets, import './style.css' from the entry file. Do not render <style> elements. Private prerender rejects them.",
             'Keep initial server and browser renders deterministic; use effects for browser-only state.',
             'Reserve image, media and asynchronous section dimensions at every viewport width.',
             'Make the actual hero discoverable in initial HTML; avoid lazy-loading above-the-fold media.',

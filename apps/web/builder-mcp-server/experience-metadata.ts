@@ -11,7 +11,7 @@ export const experienceToolDescriptions: Record<
   read_experience: {
     title: 'Read, patch or adopt uploaded source',
     description:
-      'Read bounded source pages, submit an exact-version patch, or adopt a completed chunk upload by artifact ID and base/version. Changes affect private source only; they do not apply a build, publish, or invoke AI. Use adopt-upload for large files to preserve bounded MCP requests.',
+      'Read bounded source pages with the artifact baseDigest, submit an exact-version patch using that digest, or adopt a completed chunk upload by artifact ID and base/version. Changes affect private source only; they do not apply a build, publish, or invoke AI. Use adopt-upload for large files to preserve bounded MCP requests.',
   },
   begin_experience_upload: {
     title: 'Begin bounded source upload',

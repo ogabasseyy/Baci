@@ -190,7 +190,7 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
           .digest('base64url'),
         code_challenge_method: 'S256',
         resource,
-        ...(scope.includes('openid') ? { prompt: 'consent' } : {}),
+        ...(scope.includes('offline_access') ? { prompt: 'consent' } : {}),
       })}`;
     const oidcScope = 'openid offline_access storefront.read storefront.write';
     const resourceOnlyScope = 'storefront.read storefront.write';
@@ -232,11 +232,12 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
 
     let previousConnectionId: string | undefined;
     let previousState = upstreamState;
-    for (const reconnect of [false, true]) {
-      await begin(reconnect ? resourceOnlyScope : oidcScope);
+    const chatgptScope = `openid ${resourceOnlyScope}`;
+    for (const scope of [oidcScope, resourceOnlyScope, chatgptScope]) {
+      await begin(scope);
       assert.notEqual(upstreamState, previousState);
       previousState = upstreamState;
-      assert.equal(established, reconnect);
+      assert.equal(established, scope !== oidcScope);
       const upstreamResult = await send(
         `/upstream/callback?code=fixture&state=${upstreamState}`
       );
@@ -276,7 +277,7 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
       assert.equal(connection.revokedAt, null);
       assert.notEqual(connection.connectionId, previousConnectionId);
       previousConnectionId = connection.connectionId;
-      if (reconnect) {
+      if (scope !== oidcScope) {
         await verifyPilotRefresh({
           actorUserId: enrolled.actorUserId,
           clientId,

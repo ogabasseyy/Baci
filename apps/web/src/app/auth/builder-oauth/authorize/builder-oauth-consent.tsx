@@ -48,7 +48,23 @@ export async function BuilderOAuthConsent({
     redirect(`/login?${login}`);
   }
   const consent = await readBuilderConsent(supabase, authorizationId, user.id);
-  if (!consent) notFound();
+  if (!consent) {
+    // Avoid disclosing which account, enrollment or request check failed.
+    return (
+      <main id="main-content" className="mx-auto max-w-md space-y-6 px-6 py-16">
+        <h1 className="text-2xl font-semibold">Restart your Baci connection</h1>
+        <p>
+          This request can’t continue with the current session. Return to
+          ChatGPT and start a new connection. Make sure you’re signed in to Baci
+          with the account that owns your store.
+        </p>
+        <p>
+          If another account is signed in, use a private browser window and sign
+          in to ChatGPT and Baci there.
+        </p>
+      </main>
+    );
+  }
 
   // GoTrue can consume an authorization when it recognizes an existing grant.
   // Continue directly to the broker, where store and scope consent is separate.

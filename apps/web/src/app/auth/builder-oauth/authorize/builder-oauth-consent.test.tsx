@@ -142,3 +142,24 @@ it('continues an existing grant to the dedicated broker after exactly one author
   expect(approveAuthorization).not.toHaveBeenCalled();
   expect(denyAuthorization).not.toHaveBeenCalled();
 });
+
+it('offers a safe restart when a signed-in account cannot continue the builder connection', async () => {
+  getUser.mockResolvedValue({ data: { user: { id: otherId } }, error: null });
+  getReconnectIntent.mockReturnValue({ value: 'signed-intent' });
+  readIntent.mockReturnValue({
+    upstreamClientId,
+    intent: { enrollmentId: '20e6bf89-cd0e-46cf-8907-90db5809fdbb' },
+  });
+  checkEnrollment.mockResolvedValue({ data: false, error: null });
+  render(await page());
+  expect(
+    screen.getByRole('heading', { name: 'Restart your Baci connection' })
+  ).toBeVisible();
+  expect(screen.getByText(/return to ChatGPT/i)).toBeVisible();
+  expect(screen.queryByRole('button')).toBeNull();
+  expect(document.body.textContent).not.toContain(otherId);
+  expect(document.body.textContent).not.toContain(authorizationId);
+  expect(getAuthorizationDetails).not.toHaveBeenCalled();
+  expect(approveAuthorization).not.toHaveBeenCalled();
+  expect(redirect).not.toHaveBeenCalled();
+});

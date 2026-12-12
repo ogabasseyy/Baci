@@ -24,20 +24,33 @@ const binding = {
   apiOrigin: 'https://chat.example.test',
 };
 
-it('never transfers a checkout from a different inbox or origin', async () => {
+const store = {
+  merchantId: binding.merchantId,
+  inboxId: binding.inboxId,
+  origin: 'https://shop.example.test',
+  websiteToken: 'synthetic-widget',
+};
+
+it('rejects mismatched checkout sessions or staff inboxes', async () => {
   for (const wrong of [
     { inboxId: binding.inboxId + 1 },
+    { merchantId: 'other' },
     { origin: 'https://other.example' },
+    { websiteToken: 'other' },
   ]) {
     expect(
       await handOverCheckout(
         binding,
-        {
-          merchantId: binding.merchantId,
-          inboxId: binding.inboxId,
-          origin: binding.apiOrigin,
-          ...wrong,
-        },
+        { binding: store, state: { ...store, ...wrong } },
+        7
+      )
+    ).toBe('skipped');
+  }
+  for (const wrong of [{ inboxId: 12 }, { merchantId: 'other' }]) {
+    expect(
+      await handOverCheckout(
+        { ...binding, ...wrong },
+        { binding: store, state: store },
         7
       )
     ).toBe('skipped');
@@ -48,18 +61,10 @@ it('never transfers a checkout from a different inbox or origin', async () => {
 it.each([
   true,
   false,
-])('notifies only after a successful checkout handover (moved: %s)', async (moved) => {
+])('routes the storefront to its distinct Chatwoot server and only confirms a successful transfer (moved: %s)', async (moved) => {
   mocks.status.mockResolvedValueOnce(moved);
   expect(
-    await handOverCheckout(
-      binding,
-      {
-        merchantId: binding.merchantId,
-        inboxId: binding.inboxId,
-        origin: binding.apiOrigin,
-      },
-      7
-    )
+    await handOverCheckout(binding, { binding: store, state: store }, 7)
   ).toBe(moved ? 'handed_over' : 'failed');
   expect(mocks.post).toHaveBeenCalledTimes(moved ? 2 : 0);
 });

@@ -1,16 +1,25 @@
 import 'server-only';
 import { transferToStaff } from './chat-auto-reply';
 import type { ChatAutoReplyBinding } from './chat-auto-reply-config';
+import type { ChatwootTenantBinding } from './commerce-context';
+
 // Called only with the server-loaded cart binding and verified conversation.
 export function handOverCheckout(
   binding: ChatAutoReplyBinding,
-  scope: { merchantId: string; inboxId: number; origin: string },
+  {
+    binding: store,
+    state,
+  }: { binding: ChatwootTenantBinding; state: ChatwootTenantBinding },
   conversationId: number
 ) {
+  // apiOrigin identifies the Chatwoot server. The session origin is the storefront.
   if (
-    binding.merchantId !== scope.merchantId ||
-    binding.inboxId !== scope.inboxId ||
-    binding.apiOrigin !== scope.origin
+    binding.merchantId !== store.merchantId ||
+    binding.inboxId !== store.inboxId ||
+    state.merchantId !== store.merchantId ||
+    state.inboxId !== store.inboxId ||
+    state.origin !== store.origin ||
+    state.websiteToken !== store.websiteToken
   )
     return Promise.resolve('skipped' as const);
   return transferToStaff(

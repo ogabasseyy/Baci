@@ -3,12 +3,11 @@ import { shoppingPlanSchema } from '@/schemas/ekaette-shopping-plan';
 import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 import { planShoppingTurn } from './plan-shopping-turn';
 
+type ModelProviders = typeof import('@/app/api/chat/ogabassey-model-providers');
+
 const configured = vi.hoisted(() => ({ model: 'gpt-6-luna' }));
 vi.mock('@/app/api/chat/ogabassey-model-providers', async (importOriginal) => {
-  const original =
-    await importOriginal<
-      typeof import('@/app/api/chat/ogabassey-model-providers')
-    >();
+  const original = await importOriginal<ModelProviders>();
   const providerOptions = {
     ...original.OGABASSEY_MODEL_PROVIDER_OPTIONS,
     get openai() {

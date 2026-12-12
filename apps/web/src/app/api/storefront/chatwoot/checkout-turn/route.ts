@@ -89,7 +89,7 @@ export async function POST(request: NextRequest) {
         !request.signal.aborted &&
         (await (
           await import('@/lib/chatwoot/checkout-handoff')
-        ).handOverCheckout(binding, cartContext.state, conversationId));
+        ).handOverCheckout(binding, cartContext, conversationId));
       return NextResponse.json(
         {
           intent: 'side_question',

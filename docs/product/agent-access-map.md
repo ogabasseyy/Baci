@@ -1,9 +1,10 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
-`94dcdf7ed4a648e705646a89fb692fdafd90dc7a`. The category pagination rewrite applies
-to later listing pages on Ogabassey. The existing Vary policy, API and MCP routes,
-and discovery rules are unchanged. This review makes no production rollout claim.
+`aa82f0004184716d9a6843e2e7e2dc9e2bb445ba`. The [developer guide](../../apps/web/src/app/(platform)/developers/partner-api.tsx)
+describes merchant-scoped catalog reads, quotes, order submission, invoice
+installments and tracking. The public contract grants no API permissions.
+Merchant approval and credential scopes still govern order access.
 
 Previously reviewed 12 December 2026 against source revision
 `a70d5c8863bfcb8d1af106ea4c84c9e87eae3f1f`. The [pilot runner](../../apps/web/tools/builder-pilot/runtime/runner.ts)

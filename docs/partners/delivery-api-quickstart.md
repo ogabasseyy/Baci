@@ -1,10 +1,10 @@
 # Baci partner delivery API
 
-The Ogabassey catalog feed is live. Delivery quotes, paid-order intake, and tracking are pre-live for CrossRem. Wait for Baci to confirm live GIG booking and the payment and payout evidence workflow before collecting payment through this integration. See the [OpenAPI contract](delivery-api.openapi.yaml) for schemas and status codes.
+The Ogabassey catalog and delivery quotes are available to authorized CrossRem clients. Ship on Credit, automatic sync and live fulfillment require separate approval. Wait for Baci to confirm the order and settlement flow before collecting buyer payments. See the [OpenAPI contract](delivery-api.openapi.yaml) for schemas and status codes.
 
 ## Before making requests
 
-Use the API base URL Baci gives your team. For the Ogabassey connection, the catalog base URL is `https://ogabassey.com/api/partners/v1`. Call from your backend over HTTPS with `Authorization: Bearer <credential>`. Keep credentials out of browser and mobile clients. Baci configures the catalog, quote, and order permissions for your merchant connection. Amounts are integer minor units of the stated currency. NGN uses kobo.
+Use the API base URL Baci gives your team. For the Ogabassey connection, the base URL is `https://ogabassey.com/api/partners/v1`. Call from your backend over HTTPS with `Authorization: Bearer <credential>`. Keep credentials out of browser and mobile clients. Baci configures the catalog, quote, and order permissions for your merchant connection. Amounts are integer minor units of the stated currency. NGN uses kobo.
 
 ## 1. Refresh the catalog
 
@@ -57,6 +57,8 @@ Keep one active quote per purchase and reuse its ID while it remains valid. A qu
 
 ## 3. Submit the purchase
 
+Use the [Ship on Credit handoff](#crossrem-ship-on-credit) for approved CrossRem credit orders. The example below is for the prepaid flow only.
+
 After payment captures, call `POST /orders` using the order credential and an `Idempotency-Key` that matches `^[A-Za-z0-9_.:-]{16,128}$`. A UUID works. Keep that key and the original body for retries. Send the original quote ID and the same partner order reference each time. The paid quote fixes the delivery destination for fulfillment. If the destination changes, reconcile the original payment with Baci before starting a new purchase. Include the recipient’s name, phone number, and email.
 
 ```json
@@ -85,7 +87,7 @@ Submissions that still lack a verified capture are removed after both the quote 
 
 ## 4. Read status and tracking
 
-Call `GET /order-submissions?partner_order_id=example-order-reference`. A receipt reports `pending_verification`, `payment_verified`, `settlement_verified`, `review_required`, or `accepted`. The `accepted` receipt includes `order_id`. The merchant moves the order to processing when it is ready for dispatch. A `review_required` receipt includes a `review_reason`. Retain the original payment and order references. A settlement review can clear when Baci verifies a corrected payout allocation. An order review means the original purchase needs a disposition before a replacement purchase can be attempted.
+For a prepaid receipt, call `GET /order-submissions?partner_order_id=example-order-reference`. A receipt reports `pending_verification`, `payment_verified`, `settlement_verified`, `review_required`, or `accepted`. The `accepted` receipt includes `order_id`. The merchant moves the order to processing when it is ready for dispatch. A `review_required` receipt includes a `review_reason`. Retain the original payment and order references. A settlement review can clear when Baci verifies a corrected payout allocation. An order review means the original purchase needs a disposition before a replacement purchase can be attempted.
 
 Send exactly one `partner_order_id` parameter. Baci rejects duplicate references and additional query parameters.
 

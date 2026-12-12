@@ -56,12 +56,17 @@ describe('DevelopersPage', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: /Baci API, MCP & AI Agent Documentation/i,
+        name: /Build commerce anywhere/i,
       })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /Read Platform llms\.txt/i })
     ).toHaveAttribute('href', '/llms.txt');
+    expect(screen.getByRole('link', { name: 'Partner API' })).toHaveAttribute(
+      'href',
+      '#partner-api'
+    );
+    expect(container.querySelector('#partner-api')).toBeInTheDocument();
     expect(container.querySelector('a[href="/openapi.json"]')).toBeNull();
     expect(
       screen.getByRole('link', { name: /Submit a Storefront Template/i })

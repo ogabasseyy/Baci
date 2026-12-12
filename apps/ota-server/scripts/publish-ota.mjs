@@ -4,13 +4,17 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { normalizeServerBaseUrl, parseCliArgs } from './publish-ota-args.mjs';
 import {
+  generateAndUploadPatches,
+  registerEmbeddedBundle,
+} from './publish-ota-patches.mjs';
+import {
   hashBytes,
   inferAssetContentType,
   readContainedFile,
   sanitizeExpoClientForManifest,
 } from './publish-ota-sanitize.mjs';
 
-export { inferAssetContentType, parseCliArgs };
+export { inferAssetContentType, parseCliArgs, registerEmbeddedBundle };
 
 export async function packageExportDirectory({
   distDir,
@@ -192,6 +196,27 @@ export async function publishOta(options, fetchImpl = fetch) {
     await assertOkResponse(putResp, `Upload asset ${asset.r2Key}`);
   }
 
+  const targetBundleUpload = packaged.uploads.find(
+    (item) => item.r2Key === packaged.payload.launchAsset.r2Key
+  );
+  let patchSummary;
+  if (options.generatePatches && targetBundleUpload) {
+    patchSummary = await generateAndUploadPatches({
+      baseUrl,
+      authHeaders,
+      channel: packaged.payload.channel,
+      platform: packaged.payload.platform,
+      runtimeVersion: packaged.payload.runtimeVersion,
+      targetUpdateId: packaged.payload.updateId,
+      targetLaunchAsset: packaged.payload.launchAsset,
+      targetBundleBytes: targetBundleUpload.bytes,
+      fetchImpl,
+      patchGenerator: options.patchGenerator,
+      maxPatchRatio: options.maxPatchRatio,
+      bsdiffBin: options.bsdiffBin,
+    });
+  }
+
   const publishResp = await fetchImpl(`${baseUrl}/api/admin/publish`, {
     method: 'POST',
     headers: { ...authHeaders, 'content-type': 'application/json' },
@@ -215,18 +240,42 @@ export async function publishOta(options, fetchImpl = fetch) {
       );
     }
     const { createdAt: _staleCreatedAt, ...retryPayload } = packaged.payload;
+    const retryUpdateId = randomUUID().toLowerCase();
+    if (options.generatePatches && targetBundleUpload) {
+      patchSummary = await generateAndUploadPatches({
+        baseUrl,
+        authHeaders,
+        channel: packaged.payload.channel,
+        platform: packaged.payload.platform,
+        runtimeVersion: packaged.payload.runtimeVersion,
+        targetUpdateId: retryUpdateId,
+        targetLaunchAsset: packaged.payload.launchAsset,
+        targetBundleBytes: targetBundleUpload.bytes,
+        fetchImpl,
+        patchGenerator: options.patchGenerator,
+        maxPatchRatio: options.maxPatchRatio,
+        bsdiffBin: options.bsdiffBin,
+      });
+    }
     const retryResp = await fetchImpl(`${baseUrl}/api/admin/publish`, {
       method: 'POST',
       headers: { ...authHeaders, 'content-type': 'application/json' },
       body: JSON.stringify({
         ...retryPayload,
-        updateId: randomUUID().toLowerCase(),
+        updateId: retryUpdateId,
       }),
       redirect: 'error',
     });
-    return assertOkResponse(retryResp, 'Publish OTA manifest');
+    const retryResult = await assertOkResponse(retryResp, 'Publish OTA manifest');
+    return patchSummary ? { ...retryResult, patches: patchSummary } : retryResult;
   }
-  return assertOkResponse(publishResp, 'Publish OTA manifest');
+  const publishResult = await assertOkResponse(
+    publishResp,
+    'Publish OTA manifest'
+  );
+  return patchSummary
+    ? { ...publishResult, patches: patchSummary }
+    : publishResult;
 }
 
 export async function rollbackOta(options, fetchImpl = fetch) {
@@ -268,7 +317,12 @@ if (
   pathToFileURL(path.resolve(process.argv[1])).href === import.meta.url
 ) {
   const options = parseCliArgs(process.argv.slice(2));
-  Promise.resolve(options.rollback ? rollbackOta(options) : publishOta(options))
+  const action = options.rollback
+    ? rollbackOta(options)
+    : options.registerEmbedded
+      ? registerEmbeddedBundle(options)
+      : publishOta(options);
+  Promise.resolve(action)
     .then((result) => console.log(JSON.stringify(result, null, 2)))
     .catch((error) => {
       console.error(error instanceof Error ? error.message : String(error));

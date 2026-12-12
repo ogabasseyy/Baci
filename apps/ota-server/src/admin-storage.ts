@@ -12,7 +12,30 @@ import { errorResponse, isPlainObject, ValidationError } from './validation';
 
 const MAX_POINTER_RETRIES = 5;
 const MAX_ROLLBACK_HISTORY = 20;
+const MAX_RECENT_RELEASE_IDS = 5;
 const MAX_SAFE_TIMESTAMP_MS = 253_402_300_799_000;
+
+export function mergeRecentReleaseIds(
+  existing: ChannelCurrentState | null | undefined,
+  nextUpdateId?: string
+): string[] | undefined {
+  const existingIds = existing?.recentReleaseIds
+    ? [...existing.recentReleaseIds]
+    : existing?.mode === 'update'
+      ? [existing.updateId]
+      : [];
+  if (nextUpdateId) {
+    const normalized = nextUpdateId.toLowerCase();
+    const filtered = existingIds.filter(
+      (id) => id.toLowerCase() !== normalized
+    );
+    filtered.push(normalized);
+    return filtered.slice(-MAX_RECENT_RELEASE_IDS);
+  }
+  return existingIds.length > 0
+    ? existingIds.slice(-MAX_RECENT_RELEASE_IDS)
+    : undefined;
+}
 
 export type RecordedRollbackLookup =
   | { status: 'match'; response: RollbackOperationResult }
@@ -172,11 +195,13 @@ export async function putImmutableAsset(
   bytes: Uint8Array,
   contentType: string,
   sha256HexValue: string,
-  sha256Base64UrlValue: string
+  sha256Base64UrlValue: string,
+  extraCustomMetadata?: Record<string, string>
 ): Promise<'created' | 'matched' | 'conflict'> {
   const created = await env.OTA_BUCKET.put(storageKey, bytes, {
     httpMetadata: { contentType },
     customMetadata: {
+      ...extraCustomMetadata,
       sha256Hex: sha256HexValue,
       sha256Base64Url: sha256Base64UrlValue,
     },
@@ -194,6 +219,13 @@ export async function putImmutableAsset(
     existing.httpMetadata?.contentType?.trim() || 'application/octet-stream';
   if (existingType !== contentType) {
     return 'conflict';
+  }
+  if (extraCustomMetadata) {
+    for (const [key, value] of Object.entries(extraCustomMetadata)) {
+      if (existing.customMetadata?.[key] !== value) {
+        return 'conflict';
+      }
+    }
   }
   const existingBytes = new Uint8Array(
     await new Response(existing.body).arrayBuffer()

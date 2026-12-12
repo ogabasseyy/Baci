@@ -350,7 +350,12 @@ it('does not show disabled checkout controls', async () => {
   expect(result).not.toHaveProperty('checkoutNameRequested');
 });
 
-it('resumes only a verified selection across checkout without replaying checkout messages', async () => {
+it.each([
+  'checkout',
+  'delivery',
+  'payment_help',
+  'orders',
+] as const)('resumes a verified selection across %s without replaying private messages', async (intent) => {
   mock.plan.mockResolvedValueOnce({
     ...plan,
     intent: 'advice',
@@ -360,7 +365,7 @@ it('resumes only a verified selection across checkout without replaying checkout
   const first = await orchestrateShoppingTurn(
     request('What should I inspect?')
   );
-  mock.plan.mockResolvedValueOnce({ ...plan, intent: 'checkout', targets: [] });
+  mock.plan.mockResolvedValueOnce({ ...plan, intent, targets: [] });
   const checkout = await orchestrateShoppingTurn({
     ...options(),
     messages: [user('Start checkout')],

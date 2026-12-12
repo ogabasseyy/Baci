@@ -28,13 +28,15 @@ const INSPECTION = {
   hardware:
     'Test the cameras, microphone, charging port and touch response across the screen.',
 };
+// These navigational replies never collect personal details. Only the
+// checkout channel may ask for them and mark the exact collection step.
 const serviceGuidance = {
   orders:
     'Open your account orders to check payment or delivery status, or select an order and confirm a cancellation.',
   checkout:
     'You can continue from your cart. Review the items, delivery address and total at checkout before paying.',
   delivery:
-    'Enter your delivery address at checkout to see the available options and fees before paying.',
+    'Delivery options and fees depend on your destination. You can review both at checkout before paying.',
   payment_help:
     'For a new purchase, choose a payment method at checkout in your cart. For a payment you already made, check the order in your account. Please keep payment details out of chat.',
   handoff:

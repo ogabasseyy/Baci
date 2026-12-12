@@ -1,4 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
+import { handOverCheckout } from './checkout-handoff';
 
 const mocks = vi.hoisted(() => ({ post: vi.fn(), status: vi.fn() }));
 vi.mock('./chat-auto-reply-client', () => ({
@@ -24,7 +25,6 @@ const binding = {
 };
 
 it('never transfers a checkout from a different inbox or origin', async () => {
-  const { handOverCheckout } = await import('./checkout-handoff');
   for (const wrong of [
     { inboxId: binding.inboxId + 1 },
     { origin: 'https://other.example' },
@@ -49,7 +49,6 @@ it.each([
   true,
   false,
 ])('notifies only after a successful checkout handover (moved: %s)', async (moved) => {
-  const { handOverCheckout } = await import('./checkout-handoff');
   mocks.status.mockResolvedValueOnce(moved);
   expect(
     await handOverCheckout(

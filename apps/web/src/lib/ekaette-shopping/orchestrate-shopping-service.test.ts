@@ -111,3 +111,31 @@ it.each([
     prior,
   });
 });
+
+it('can return to the first option after checking the second, even with no transcript', async () => {
+  const pair = {
+    ...prior,
+    targets: [128, 256].map((storage) => ({
+      ...prior.targets[0],
+      storage: [storage],
+    })),
+  };
+  mock.plan
+    .mockResolvedValueOnce({ ...recheck, selectionIndex: 1 })
+    .mockResolvedValueOnce(recheck);
+  const second = await orchestrateShoppingTurn({
+    ...request('Check the second one'),
+    prior: pair,
+  });
+  const first = await orchestrateShoppingTurn({
+    ...options(),
+    checkpoint: second?.checkpoint,
+    messages: [user('What about the first one?')],
+  });
+  expect(mock.plan.mock.lastCall?.[0].prior).toMatchObject({
+    ...pair,
+    focusedIndex: 1,
+  });
+  expect(first?.state).toMatchObject({ ...pair, focusedIndex: 0 });
+  expect(mock.snapshot).toHaveBeenCalledTimes(2);
+});

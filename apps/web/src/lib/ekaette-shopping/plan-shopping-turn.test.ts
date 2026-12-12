@@ -177,3 +177,37 @@ it('shows a conflicting planner the verified amounts without inventing a spendin
     JSON.parse(mock.generate.mock.lastCall?.[0].prompt).amountsMentioned
   ).toEqual([300000]);
 });
+
+it('gives the planner the active selection independently of comparison order', async () => {
+  mock.generate.mockClear();
+  mock.providers.mockReturnValue([{ name: 'openai:test' }]);
+  mock.generate.mockResolvedValue({
+    object: {
+      intent: 'recheck',
+      selectionIndex: 0,
+      targets: [],
+      budget: null,
+      priority: 'price',
+    },
+  });
+  const prior = {
+    version: 1 as const,
+    targets: [128, 256].map((storage) => ({
+      model: 'iphone 15',
+      storage: [storage],
+      colors: [],
+      conditions: [],
+    })),
+    budget: null,
+    focusedIndex: 1,
+  };
+  await planShoppingTurn({
+    currency: 'NGN',
+    messages: [{ role: 'user', content: 'How much is the first one?' }],
+    prior,
+    timeoutMs: 3000,
+  });
+  expect(JSON.parse(mock.generate.mock.lastCall?.[0].prompt).previous).toEqual(
+    prior
+  );
+});

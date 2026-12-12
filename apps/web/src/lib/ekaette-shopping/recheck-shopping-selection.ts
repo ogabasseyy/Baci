@@ -7,7 +7,7 @@ import { readShoppingAmounts } from './read-shopping-amounts';
 
 // The planner selects an index. It cannot write preferences, supply an ID
 // or quote a saved price. Conflicts require clarification before a read.
-export function recheckShoppingSelection(
+export async function recheckShoppingSelection(
   input: Parameters<typeof executePhoneShopping>[0] & {
     prior?: ShoppingState;
     plan: ShoppingPlan;
@@ -56,5 +56,10 @@ export function recheckShoppingSelection(
     prior
   );
   if (!intent) return clarify;
-  return executePhoneShopping(input, intent);
+  const checked = await executePhoneShopping(input, intent);
+  if (!checked || prior.targets.length !== 2 || index === undefined)
+    return checked;
+  // A read changes focus, not the order or option constraints of the comparison.
+  // The response only describes the requested item. Never cache its quoted facts.
+  return { reply: checked.reply, state: { ...prior, focusedIndex: index } };
 }

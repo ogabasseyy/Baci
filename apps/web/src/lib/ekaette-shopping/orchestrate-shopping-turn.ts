@@ -88,7 +88,11 @@ export async function orchestrateShoppingTurn(input: {
     tenant,
     signal,
     deadlineMs,
-    messages: input.checkpoint && prior ? [last] : messages,
+    // Preserve the shopping discussion alongside the saved choices. After a
+    // privacy boundary, skip any trailing acknowledgement of the private turn.
+    messages: isolated
+      ? messages.slice(messages.findIndex((turn) => turn.role === 'user'))
+      : messages,
     prior,
   });
   if (signal.aborted) return null;

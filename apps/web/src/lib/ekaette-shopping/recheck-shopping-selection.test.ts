@@ -1,7 +1,9 @@
 import { expect, it } from 'vitest';
-import { recheckShoppingSelection } from './recheck-shopping-selection';
 import { phoneShoppingFixture } from './run-phone-shopping-history.test-support';
 
+const { recheckShoppingSelection } = await import(
+  './recheck-shopping-selection'
+);
 const { mock, user, options } = phoneShoppingFixture;
 it.each([
   0, 1,
@@ -27,4 +29,31 @@ it.each([
   });
   expect(result).toBeNull();
   expect(mock.snapshot).not.toHaveBeenCalled();
+});
+
+it('retains both offers in their original order while rechecking a single configuration', async () => {
+  const prior = {
+    version: 1 as const,
+    targets: [128, 256].map((storage) => ({
+      model: 'iphone 15',
+      storage: [storage],
+      conditions: [],
+      colors: [],
+    })),
+    budget: null,
+  };
+  const result = await recheckShoppingSelection({
+    ...options(),
+    messages: [user('How about the second?')],
+    plan: {
+      intent: 'recheck',
+      selectionIndex: 1,
+      targets: [],
+      budget: null,
+      priority: 'stock',
+    },
+    prior,
+  });
+  expect(result?.state).toMatchObject({ ...prior, focusedIndex: 1 });
+  expect(mock.snapshot).toHaveBeenCalledOnce();
 });

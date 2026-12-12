@@ -170,7 +170,7 @@ it('does not send a checkout name or its answer to the planner', async () => {
   });
   expect(mock.plan).not.toHaveBeenCalled();
 });
-it('sends only current text and verified preference data when resuming a checkpoint', async () => {
+it('resumes a checkpoint with safe rationale but no private checkout history', async () => {
   mock.plan.mockResolvedValue({
     ...plan,
     intent: 'advice',
@@ -178,16 +178,25 @@ it('sends only current text and verified preference data when resuming a checkpo
     targets: [],
   });
   const first = await orchestrateShoppingTurn(request('Any concerns?'));
+  const discussion = [
+    user('Which one for photos?'),
+    {
+      role: 'assistant' as const,
+      content: 'The wider lens is better for group shots.',
+    },
+    user('Why?'),
+  ];
   await orchestrateShoppingTurn({
     ...options(),
     checkpoint: first?.checkpoint,
     messages: [
-      user('older conversation'),
-      { role: 'assistant', content: 'older response' },
-      user('What else?'),
+      { role: 'assistant', checkoutNameRequested: true, content: 'Name?' },
+      user('Ada Example'),
+      { role: 'assistant', content: 'Proceed to checkout.' },
+      ...discussion,
     ],
   });
-  expect(mock.plan.mock.lastCall?.[0].messages).toEqual([user('What else?')]);
+  expect(mock.plan.mock.lastCall?.[0].messages).toEqual(discussion);
 });
 it('does not carry a previous priority into a new product', async () => {
   mock.plan.mockResolvedValue({ ...plan, priority: null });

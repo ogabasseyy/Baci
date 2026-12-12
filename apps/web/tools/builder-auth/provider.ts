@@ -45,6 +45,11 @@ export function createBuilderProvider(
   const resourceScopes = pilot
     ? builderPilotScopes
     : ['storefront.read', 'storefront.write', 'storefront.publish'];
+  const isPilotGrant = (clientId: string | undefined, scopes?: Set<string>) =>
+    Boolean(pilot) &&
+    clientId === settings.clientId &&
+    scopes?.size === builderPilotScopes.length &&
+    builderPilotScopes.every((scope) => scopes.has(scope));
   const config: Configuration = {
     adapter: storage.providerAdapter,
     jwks: settings.jwks,
@@ -62,6 +67,16 @@ export function createBuilderProvider(
     clientAuthMethods: ['none'],
     scopes: ['openid', 'offline_access', ...resourceScopes],
     pkce: { required: () => true },
+    // ChatGPT's OAuth-only pilot requests the two storefront scopes without
+    // OIDC offline_access. Both pilot consent screens disclose renewal.
+    // Keep the provider default for OIDC and non-pilot clients.
+    expiresWithSession: (ctx, source) =>
+      !source.scopes.has('offline_access') &&
+      !isPilotGrant(ctx.oidc.client?.clientId, source.scopes),
+    issueRefreshToken: (_ctx, client, source) =>
+      client.grantTypeAllowed('refresh_token') &&
+      (source.scopes.has('offline_access') ||
+        isPilotGrant(client.clientId, source.scopes)),
     rotateRefreshToken: true,
     ttl: {
       AccessToken: 300,
@@ -73,7 +88,18 @@ export function createBuilderProvider(
       IdToken: 300,
     },
     extraTokenClaims: async (ctx, token) => {
-      if (ctx.oidc.params?.resource !== settings.resource)
+      // A refresh can omit resource. Only accept the single audience that
+      // oidc-provider resolved from the original grant in that case.
+      const params = ctx.oidc.params;
+      const boundPilotRefresh =
+        params?.grant_type === 'refresh_token' &&
+        params.resource === undefined &&
+        token.resourceServer?.audience === settings.resource &&
+        isPilotGrant(
+          ctx.oidc.client?.clientId,
+          ctx.oidc.entities.RefreshToken?.scopes
+        );
+      if (!boundPilotRefresh && params?.resource !== settings.resource)
         throw new errors.InvalidTarget();
       if (!('grantId' in token) || !token.grantId)
         throw new errors.InvalidGrant('Missing grant');

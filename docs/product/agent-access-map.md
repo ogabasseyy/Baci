@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
-`5a0d14b74967f6678b34183770d52cde1a2f27ee`. The [pilot issuer](../../apps/web/tools/builder-auth/provider.ts)
+`7866b217f4208673f521e58ae1c01479386c5ae6`. The [pilot issuer](../../apps/web/tools/builder-auth/provider.ts)
 allows the pinned client to renew its read and write grant with or without
 OpenID identity. Store ownership, audience and revocation checks still apply.
 The [consent page](../../apps/web/src/app/auth/builder-oauth/authorize/builder-oauth-consent.tsx)

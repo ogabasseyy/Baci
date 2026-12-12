@@ -12,6 +12,7 @@ import { getCart } from '@/lib/cart/service';
 import { verifyCartSessionProof } from '@/lib/cart/session-proof';
 import { getCurrentSlugForAlias } from '@/lib/slug-alias-cache';
 import { createAnonClient } from '@/lib/supabase/anon';
+import { loadChatwootLineLabels } from './cart-variant-labels';
 import {
   ChatwootCommerceContextError,
   type ChatwootCommerceContextState,
@@ -32,6 +33,7 @@ export type ChatwootCartContextResult =
       cart: CartSnapshot;
       /** Merchant-scoped public catalog names for in-chat cart presentation. */
       productNames?: Record<string, string>;
+      lineLabels?: Record<string, string>;
     }
   | {
       ok: false;
@@ -147,6 +149,7 @@ export async function loadChatwootCartContext(
   }
 
   let productNames: Record<string, string> | undefined;
+  let lineLabels: Record<string, string> | undefined;
   if (options.includeProductNames && snapshot.cart.lines.length > 0) {
     const productIds = [
       ...new Set(snapshot.cart.lines.map((line) => line.item.productId)),
@@ -171,6 +174,7 @@ export async function loadChatwootCartContext(
       if (productIds.some((productId) => !productNames?.[productId])) {
         return cartContextError('temporarily_unavailable');
       }
+      lineLabels = await loadChatwootLineLabels(snapshot.cart);
     } catch {
       return cartContextError('temporarily_unavailable');
     }
@@ -181,7 +185,7 @@ export async function loadChatwootCartContext(
     binding,
     cart: snapshot.cart,
     principal: cartContext.principal,
-    ...(productNames ? { productNames } : {}),
+    ...(productNames ? { productNames, lineLabels } : {}),
     state: {
       cartId: snapshot.cart.cartId,
       cartSessionSha256: hashCartSessionProof(verifiedProof),

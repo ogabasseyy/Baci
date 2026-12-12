@@ -16,7 +16,10 @@ import {
   enrichChatAutoReplyCard,
   resolveAutoReplyCardsAndComparison,
 } from './chat-auto-reply-rich-cards';
-import { resolveShoppingReply } from './chat-auto-reply-shopping-copy';
+import {
+  INLINE_CHECKOUT_GUIDANCE,
+  resolveShoppingReply,
+} from './chat-auto-reply-shopping-copy';
 import { projectChatProductCard } from './project-chat-product-card';
 
 const CART_ACTION_MIN_CONFIDENCE = 0.85;
@@ -73,10 +76,8 @@ export async function buildShoppingAutoReplyOutcome(input: {
       ok: true,
       reply: {
         ...object,
-        reply:
-          'Choose Review checkout to continue. What first and last name should I use for this order?',
+        reply: INLINE_CHECKOUT_GUIDANCE,
       },
-      checkoutNameRequested: true,
       suggestions: ['review_checkout'],
     };
   }

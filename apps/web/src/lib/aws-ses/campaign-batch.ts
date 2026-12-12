@@ -1,16 +1,8 @@
 import 'server-only';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { z } from 'zod';
+import { emailCampaignBatchSchema } from '@/schemas/email-campaign-batch';
 import type { DispatchCampaignResult } from './campaign-tenant';
 
-const batchSchema = z.object({
-  total: z.number().int().nonnegative(),
-  remaining: z.number().int().nonnegative(),
-  deferred: z.boolean(),
-  recipients: z
-    .array(z.object({ email: z.string().min(1), name: z.string().nullable() }))
-    .max(500),
-});
 export async function readCampaignBatch(
   db: SupabaseClient,
   campaignId: string,
@@ -22,7 +14,7 @@ export async function readCampaignBatch(
   });
   if (error)
     throw new Error('Unable to reserve campaign batch', { cause: error });
-  return batchSchema.parse(data);
+  return emailCampaignBatchSchema.parse(data);
 }
 
 export function deferredBatch(

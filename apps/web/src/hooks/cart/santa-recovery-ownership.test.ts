@@ -60,7 +60,7 @@ function sent(age: number, expiresIn: number): PersistedWebSantaSent {
   };
 }
 
-it('requires a recent send even for a matching, reusable grant', () => {
+it('requires the same operation even for a matching, reusable grant', () => {
   const line = makeProviderCartLine({
     isSantaOffer: true,
     santaOfferId: first,
@@ -86,7 +86,7 @@ it('requires a recent send even for a matching, reusable grant', () => {
   expect(
     resolveSentSantaRecovery({ ...snapshot, currency: 'USD' }, record)
   ).toBeNull();
-  expect(resolveSentSantaRecovery(snapshot, sent(65000, 60000))).toBeNull();
+  expect(resolveSentSantaRecovery(snapshot, sent(65000, 60000))).toBe(line);
 });
 
 it.each([
@@ -122,4 +122,54 @@ it.each([
   expect(sendSharedCartCommand).not.toHaveBeenCalled();
   expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
   expect(isPinnedSantaLine(PROVIDER_SLUG, cartId, line.id)).toBe(false);
+});
+
+it.each([
+  { age: 1000, grantedPrice: 100, withSibling: false },
+  { age: 1000, grantedPrice: 98, withSibling: false },
+  { age: 65000, grantedPrice: 98, withSibling: true },
+])('cleans up only the proven operation when the catalog changes %#', async ({
+  age,
+  grantedPrice,
+  withSibling,
+}) => {
+  const record = sent(age, 60000);
+  record.offer.grantedPrice = grantedPrice;
+  savePersistedWebSantaSent(PROVIDER_SLUG, record);
+  const repriced = makeProviderCartLine({
+    isSantaOffer: true,
+    santaOperationId: record.operationId,
+    catalogUnitPriceMinor: 12000,
+    unitPriceMinor: 12000,
+    lineTotalMinor: 12000,
+  });
+  const siblings = withSibling ? [makeProviderCartLine({ id: 'regular' })] : [];
+  const snapshot = makeProviderSnapshot({
+    cartId,
+    version: 5,
+    lines: [...siblings, repriced],
+  });
+  const cleaned = makeProviderSnapshot({ cartId, version: 6, lines: siblings });
+  vi.mocked(sendSharedCartCommand).mockResolvedValueOnce({
+    ok: true,
+    replayed: false,
+    warnings: [],
+    snapshot: cleaned,
+  });
+  expect(
+    await reconcilePersistedWebSantaRecoveries(
+      PROVIDER_SLUG,
+      snapshot,
+      () => true,
+      null
+    )
+  ).toBe(cleaned);
+  expect(sendSharedCartCommand).toHaveBeenCalledExactlyOnceWith(
+    expect.objectContaining({
+      expectedVersion: 5,
+      command: { type: 'remove', lineId: repriced.id },
+    }),
+    PROVIDER_SLUG
+  );
+  expect(hasPersistedWebSantaRecovery(PROVIDER_SLUG)).toBe(false);
 });

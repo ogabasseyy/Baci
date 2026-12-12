@@ -1,5 +1,4 @@
 import type { CartLine, CartSnapshot } from '@baci/shared/cart';
-import { santaMinorUnits } from '@baci/shared/lib';
 import type { PersistedWebSantaSent } from './santa-recovery-validation';
 
 const SENT_IN_FLIGHT_GRACE_MS = 60_000;
@@ -21,79 +20,36 @@ function isSentFenceExpired(
   );
 }
 
-function findOwnAddedLine(
-  snapshot: CartSnapshot,
-  productId: string,
-  beforeLineIds: readonly string[],
-  hasProduct: boolean
-): CartLine | null {
-  if (hasProduct) return null;
-  const matching = snapshot.lines.filter(
-    (line) => line.item.productId === productId
-  );
-  const added = matching[0];
-  if (
-    matching.length !== 1 ||
-    !added ||
-    beforeLineIds.includes(added.id) ||
-    snapshot.lines.filter((line) => line.id === added.id).length !== 1
-  ) {
-    return null;
-  }
-  return added;
-}
-
-function isProvenSentSantaLine(
-  added: CartLine,
-  record: PersistedWebSantaSent
-): boolean {
-  if (
-    added.isSantaOffer !== true ||
-    added.santaOperationId !== record.operationId ||
-    added.quantity !== 1 ||
-    added.voucherToken !== undefined ||
-    added.voucherAwardId !== undefined
-  ) {
-    return false;
-  }
-  const isDiscounted = record.offer.grantedPrice < record.offer.catalogPrice;
-  return isDiscounted
-    ? added.negotiatedUnitPriceMinor ===
-        santaMinorUnits(record.offer.grantedPrice)
-    : added.negotiatedUnitPriceMinor === undefined;
-}
-
 /**
- * A persisted send is not a receipt. After the grace period another tab
- * may have added the same product, even with the same reusable grant.
- * Discard only the old send, never the shopper's current line.
+ * The grace period applies while the add has no receipt. A committed
+ * operation belongs to the same principal and line even when the price has
+ * since changed. The caller validates its price before keeping it.
  */
 export function resolveSentSantaRecovery(
   snapshot: CartSnapshot,
   record: PersistedWebSantaSent
 ): CartLine | 'wait' | null {
-  if (snapshot.version < record.before.version) return 'wait';
-  if (isSentFenceExpired(record)) return null;
-  if (snapshot.version === record.before.version) return 'wait';
-  if (snapshot.currency !== record.offer.currency) return null;
-  const line = findOwnAddedLine(
-    snapshot,
-    record.offer.productId,
-    record.before.lineIds,
-    record.before.hasProduct
+  const { before, offer, operationId } = record;
+  if (snapshot.version < before.version) return 'wait';
+  if (snapshot.version === before.version)
+    return isSentFenceExpired(record) ? null : 'wait';
+  if (before.hasProduct || snapshot.currency !== offer.currency) return null;
+  const matching = snapshot.lines.filter(
+    (line) => line.santaOperationId === operationId
   );
-  if (!line || !isProvenSentSantaLine(line, record)) return null;
+  const line = matching[0];
   if (
-    line.santaOfferId !== undefined &&
-    line.santaOfferId !== record.offer.santaOfferId
-  )
-    return null;
-  // Committed snapshots omit the grant. A full-price line has no
-  // negotiated amount to distinguish it from a newer offer.
-  const catalog = line.catalogUnitPriceMinor ?? line.unitPriceMinor;
-  if (
-    line.santaOfferId === undefined &&
-    catalog !== santaMinorUnits(record.offer.catalogPrice)
+    matching.length !== 1 ||
+    !line ||
+    !line.isSantaOffer ||
+    line.item.productId !== offer.productId ||
+    (line.santaOfferId !== undefined &&
+      line.santaOfferId !== offer.santaOfferId) ||
+    line.quantity !== 1 ||
+    line.voucherToken !== undefined ||
+    line.voucherAwardId !== undefined ||
+    before.lineIds.includes(line.id) ||
+    snapshot.lines.some((other) => other !== line && other.id === line.id)
   )
     return null;
   return line;

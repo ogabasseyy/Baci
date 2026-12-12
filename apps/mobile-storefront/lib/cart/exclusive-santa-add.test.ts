@@ -157,6 +157,81 @@ describe('reconcileExpiredExclusiveAdd', () => {
     expect(deps.coordinator.command).not.toHaveBeenCalled();
   });
 
+  const repriced = {
+    id: 'repriced',
+    item: { productId: meta.productId },
+    quantity: 1,
+    catalogUnitPriceMinor: 11_000_000,
+    unitPriceMinor: 11_000_000,
+    lineTotalMinor: 11_000_000,
+    isSantaOffer: true,
+    santaOperationId: 'op-exp',
+  };
+  const ordinary = {
+    id: 'sibling',
+    item: { productId: meta.productId },
+    quantity: 1,
+    unitPriceMinor: 11_000_000,
+    lineTotalMinor: 11_000_000,
+  };
+
+  it('removes only the proven repriced add when a regular same-product sibling is present', async () => {
+    const advanced = {
+      ...before,
+      version: 5,
+      lines: [...before.lines, ordinary, repriced],
+    };
+    const cleaned = {
+      ...before,
+      version: 6,
+      lines: [...before.lines, ordinary],
+    };
+    const command = jest.fn(async () => cleaned);
+    const deps = makeDeps({
+      coordinator: { command, recover: jest.fn() },
+      readLatest: jest.fn(async () => advanced),
+    });
+    await expect(
+      reconcileExpiredExclusiveAdd(deps, 'op-exp', meta, fence)
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(command).toHaveBeenCalledTimes(1);
+    expect(command).toHaveBeenCalledWith(
+      before.cartId,
+      expect.objectContaining({
+        expectedVersion: 5,
+        command: { type: 'remove', lineId: repriced.id },
+      }),
+      expect.objectContaining({ replaceOperationId: 'op-exp' })
+    );
+    expect(deps.accept).toHaveBeenCalledWith(cleaned);
+  });
+
+  it.each(
+    [
+      [
+        repriced,
+        { ...repriced, id: 'duplicate', item: { productId: 'different' } },
+      ],
+      [{ ...repriced, item: { productId: 'different' } }],
+      [{ ...repriced, quantity: 2 }],
+      [{ ...repriced, voucherToken: 'new-voucher' }],
+    ].map((lines) => ({ lines }))
+  )('does not remove an ambiguous or changed operation target %#', async ({
+    lines,
+  }) => {
+    const advanced = {
+      ...before,
+      version: 5,
+      lines: [...before.lines, ...lines],
+    };
+    const deps = makeDeps({ readLatest: jest.fn(async () => advanced) });
+    await expect(
+      reconcileExpiredExclusiveAdd(deps, 'op-exp', meta, fence)
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(deps.coordinator.command).not.toHaveBeenCalled();
+    expect(deps.accept).toHaveBeenCalledWith(advanced);
+  });
+
   it('cleans up a committed normalized Santa line on expiry even after another device advanced version to n+2', async () => {
     const clearPending = jest.fn(async () => {});
     const otherLine = {

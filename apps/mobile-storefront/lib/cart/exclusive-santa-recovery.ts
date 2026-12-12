@@ -87,8 +87,12 @@ export function receiptMatchesExclusiveMeta(
     | { source: 'snapshot'; operationId: string }
     | { source: 'receipt'; operationId?: string }
 ) {
-  const matching = next.lines.filter(
-    (line) => line.item.productId === meta.productId
+  // Other shoppers may have added an ordinary sibling of the same product.
+  // Check operation uniqueness across the entire snapshot before its product.
+  const matching = next.lines.filter((line) =>
+    evidence.source === 'snapshot'
+      ? line.santaOperationId === evidence.operationId
+      : line.item.productId === meta.productId
   );
   const added = matching[0];
   // A read after expiry is not an acknowledgement, even at version n+1.
@@ -98,7 +102,10 @@ export function receiptMatchesExclusiveMeta(
     evidence.source === 'snapshot'
       ? next.version > before.version &&
         added?.isSantaOffer === true &&
-        added.santaOperationId === evidence.operationId
+        added.item.productId === meta.productId &&
+        added.quantity === 1 &&
+        added.voucherToken === undefined &&
+        added.voucherAwardId === undefined
       : next.version === before.version + 1 &&
         (!added?.santaOperationId ||
           !evidence.operationId ||

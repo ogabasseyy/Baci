@@ -69,6 +69,7 @@ it('reports the fixed starter budget as a ceiling with LCP as guidance only', as
           expect.stringContaining('React commit'),
           expect.stringContaining('default export'),
           expect.stringContaining('react-dom/client'),
+          expect.stringMatching(/import .*\.css.*<style>/),
         ]),
         fieldQualification: 'not-established',
       },

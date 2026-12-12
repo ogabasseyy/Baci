@@ -27,13 +27,17 @@ export async function readSource(
   experienceSourcePath.parse(input.path);
   const r = await ctx.supabase
     .from('experience_source_files')
-    .select('content')
+    .select('content,experience_artifacts!inner(source_digest)')
     .eq('merchant_id', ctx.merchantId)
     .eq('artifact_id', input.artifactId)
     .eq('path', input.path)
-    .maybeSingle();
-  if (r.error || !r.data) throw Error('NOT_FOUND');
-  return sourcePage(r.data.content, input.byteOffset, input.maxBytes);
+    .maybeSingle<{
+      content: string;
+      experience_artifacts: { source_digest: string };
+    }>();
+  const digest = r.data?.experience_artifacts?.source_digest;
+  if (r.error || !r.data || !digest) throw Error('NOT_FOUND');
+  return sourcePage(r.data.content, input.byteOffset, input.maxBytes, digest);
 }
 export async function patchSource(
   inputCtx: OwnerRequestContext,

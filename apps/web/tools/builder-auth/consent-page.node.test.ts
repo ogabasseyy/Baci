@@ -26,6 +26,7 @@ test('escapes interaction values and offers account creation only for eligible f
   assert.match(existing, /<h1>Connect your Baci store<\/h1>/);
   assert.match(existing, /store\\u003c\\u0026\\u003e/);
   assert.doesNotMatch(existing, /name="create"/);
+  assert.match(existing, /ChatGPT can renew this connection in the background/);
   assert.doesNotMatch(
     renderConsentPage(
       { ...state, requestedScopes: ['storefront.read'] },

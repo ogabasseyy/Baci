@@ -14,13 +14,17 @@ export async function loadMaintainedCompareRouteManifestSafely(args: {
   onUnavailable?: () => void;
 }): Promise<ReadonlySet<string>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let localFallback = false;
   try {
     const slugs = await Promise.race([
       getCachedMaintainedCompareRouteManifest(
         args.merchantId,
         args.categorySlug,
         args.storeSlug,
-        args.storeUrl
+        args.storeUrl,
+        () => {
+          localFallback = true;
+        }
       ),
       new Promise<never>((_, reject) => {
         timer = setTimeout(
@@ -29,6 +33,7 @@ export async function loadMaintainedCompareRouteManifestSafely(args: {
         );
       }),
     ]);
+    if (localFallback) args.onUnavailable?.();
     return new Set(slugs);
   } catch (error) {
     console.warn('Failed to load maintained compare route manifest', {

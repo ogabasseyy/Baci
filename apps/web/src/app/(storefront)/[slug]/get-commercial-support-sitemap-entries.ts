@@ -4,6 +4,7 @@ import { normalizeProductKeySpecs } from '@/lib/product-key-specs-normalize';
 import type { RawDbProduct } from '@/lib/raw-db-product';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
 import { buildCommercialSupportDiscoveryLinks } from '@/lib/storefront-compare/build-compare-discovery-links';
+import { loadMaintainedCompareRouteManifestSafely } from '@/lib/storefront-compare/load-maintained-compare-route-manifest-safely';
 import { COMMERCIAL_SUPPORT_PRODUCTS_PER_CATEGORY_LIMIT } from '@/lib/storefront-compare/price-band-taxonomy';
 import { isStorefrontSitemapPublished } from '@/lib/storefront-seo/is-storefront-sitemap-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
@@ -194,13 +195,35 @@ export async function getCommercialSupportSitemapEntries(
           products,
         });
 
-        return links.map((link) => ({
-          url: link.href,
-          lastModified:
-            entry.lastModified instanceof Date ? entry.lastModified : undefined,
-          changeFrequency: 'weekly' as const,
-          priority: 0.6,
-        }));
+        // Discovery and the route can see different inventory windows.
+        // Publish a product pair only if the route also accepts that slug.
+        // Price bands do not depend on the comparison manifest.
+        const comparePrefix = `${context.storeUrl.replace(/\/+$/, '')}/${categorySlug}/compare/`;
+        const manifest = links.some((link) =>
+          link.href.startsWith(comparePrefix)
+        )
+          ? await loadMaintainedCompareRouteManifestSafely({
+              merchantId: context.merchant.id,
+              storeSlug: context.merchant.slug,
+              storeUrl: context.storeUrl,
+              categorySlug,
+            })
+          : null;
+        return links
+          .filter(
+            (link) =>
+              !link.href.startsWith(comparePrefix) ||
+              manifest?.has(link.href.slice(comparePrefix.length))
+          )
+          .map((link) => ({
+            url: link.href,
+            lastModified:
+              entry.lastModified instanceof Date
+                ? entry.lastModified
+                : undefined,
+            changeFrequency: 'weekly' as const,
+            priority: 0.6,
+          }));
       })
     );
 

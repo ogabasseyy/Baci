@@ -71,3 +71,16 @@ it('keeps host-resolved bootstrap independent of named merchant flights', async 
     retirement.release();
   }
 });
+
+it('distinguishes an existing session from permission to create', async () => {
+  vi.mocked(fetchWithCsrf).mockResolvedValue(
+    new Response('{}', {
+      status: 201,
+      headers: { 'X-Baci-Cart-State': 'preserved' },
+    })
+  );
+  await expect(bootstrapSharedCart('shop')).resolves.toEqual({
+    ok: true,
+    preserved: true,
+  });
+});

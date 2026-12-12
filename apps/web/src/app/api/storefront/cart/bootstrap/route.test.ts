@@ -1,130 +1,20 @@
 import { NextRequest } from 'next/server';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { __resetCartQuotaStoreForTesting } from '@/lib/cart/request-context';
-import { getCart } from '@/lib/cart/service';
+import { describe, expect, it } from 'vitest';
 import {
   CART_BOOTSTRAP_PROOF_TTL_SECONDS,
   issueCartSessionProof,
   verifyCartSessionProof,
 } from '@/lib/cart/session-proof';
-import { POST } from './route';
-
-vi.mock('@/lib/cart/scoped-client', () => ({
-  createCartScopedClient: vi.fn(() => ({})),
-}));
-vi.mock('@/lib/cart/service', () => ({ getCart: vi.fn() }));
-
-const MERCHANT_ID = '11111111-1111-4111-8111-111111111111';
-const TEST_SECRET = 'test-cart-session-secret-min-32-chars!!';
-
-const mocks = vi.hoisted(() => ({
-  alias: null as string | null,
-  merchantError: null as unknown,
-  merchantRows: [] as unknown[],
-  rpcCalls: 0,
-}));
-
-vi.mock('@/lib/supabase/anon', () => ({
-  createAnonClient: () => ({
-    from: vi.fn(() => ({
-      select: vi.fn(() => ({
-        eq: vi.fn(() => ({
-          maybeSingle: vi.fn(async () => ({
-            data: { premium_features: ['shared_cart'] },
-            error: null,
-          })),
-        })),
-      })),
-    })),
-    rpc: vi.fn(async () => {
-      mocks.rpcCalls += 1;
-      return {
-        data: mocks.merchantRows,
-        error: mocks.merchantError,
-      };
-    }),
-  }),
-}));
-
-vi.mock('@/lib/slug-alias-cache', () => ({
-  getCurrentSlugForAlias: async () => mocks.alias,
-}));
-
-function merchantRow(overrides: Record<string, unknown> = {}) {
-  return {
-    business_name: 'Oga Store',
-    custom_domain: null,
-    id: MERCHANT_ID,
-    is_published: true,
-    slug: 'ogabassey',
-    ...overrides,
-  };
-}
-
-const savedSecret = process.env.CART_SESSION_SECRET;
-
-beforeEach(() => {
-  vi.clearAllMocks();
-  vi.mocked(getCart).mockResolvedValue({
-    ok: true,
-    cart: { state: 'active' },
-  } as never);
-  __resetCartQuotaStoreForTesting();
-  mocks.alias = null;
-  mocks.merchantError = null;
-  mocks.merchantRows = [merchantRow()];
-  mocks.rpcCalls = 0;
-  process.env.CART_SESSION_SECRET = TEST_SECRET;
-});
-
-afterEach(() => {
-  __resetCartQuotaStoreForTesting();
-  if (savedSecret === undefined) {
-    delete process.env.CART_SESSION_SECRET;
-  } else {
-    process.env.CART_SESSION_SECRET = savedSecret;
-  }
-});
-
-function postBootstrap(init: {
-  url?: string;
-  headers?: Record<string, string>;
-  body?: unknown;
-  rawBody?: string;
-  noCsrf?: boolean;
-}) {
-  const headers: Record<string, string> = {
-    ...(init.noCsrf
-      ? {}
-      : { 'x-csrf-token': 'csrf-1', cookie: 'csrf-token=csrf-1' }),
-    ...init.headers,
-  };
-  return POST(
-    new NextRequest(
-      init.url ?? 'https://ogabassey.usebaci.com/api/storefront/cart/bootstrap',
-      {
-        body:
-          init.rawBody ??
-          (init.body === undefined ? undefined : JSON.stringify(init.body)),
-        headers: {
-          ...headers,
-          'x-merchant-slug': 'ogabassey',
-        },
-        method: 'POST',
-      }
-    )
-  );
-}
-
-function cookieValue(setCookie: string | null, name: string): string | null {
-  if (!setCookie) return null;
-  const prefix = `${name}=`;
-  for (const part of setCookie.split(';')) {
-    const trimmed = part.trim();
-    if (trimmed.startsWith(prefix)) return trimmed.slice(prefix.length);
-  }
-  return null;
-}
+import {
+  cookieValue,
+  MERCHANT_ID,
+  merchantRow,
+  mockGetCart,
+  mocks,
+  postBootstrap,
+  routePost,
+  TEST_SECRET,
+} from './route.test-support';
 
 describe('POST /api/storefront/cart/bootstrap', () => {
   it('mints a verifiable bootstrap proof without creating a cart', async () => {
@@ -132,6 +22,7 @@ describe('POST /api/storefront/cart/bootstrap', () => {
 
     expect(response.status).toBe(201);
     expect(response.headers.get('Cache-Control')).toBe('private, no-store');
+    expect(response.headers.has('X-Baci-Cart-State')).toBe(false);
     const payload = await response.json();
     expect(payload.merchant).toEqual({ id: MERCHANT_ID, slug: 'ogabassey' });
     // Storefront-host web callers never receive the proof in the body:
@@ -156,7 +47,11 @@ describe('POST /api/storefront/cart/bootstrap', () => {
     }
   });
 
-  it('never downgrades a live session cookie to a bootstrap proof', async () => {
+  it.each([
+    'active',
+    'checkout',
+  ])('signals a preserved %s cookie without exposing the proof', async (state) => {
+    mockGetCart.mockResolvedValue({ ok: true, cart: { state } } as never);
     const sessionProof = issueCartSessionProof(
       {
         cartId: '22222222-2222-4222-8222-222222222222',
@@ -175,6 +70,7 @@ describe('POST /api/storefront/cart/bootstrap', () => {
     });
 
     expect(response.status).toBe(201);
+    expect(response.headers.get('X-Baci-Cart-State')).toBe('preserved');
     // The live session cookie is left untouched, and the storefront
     // host receives no body proof either.
     expect((await response.json()).proof).toBeUndefined();
@@ -192,7 +88,7 @@ describe('POST /api/storefront/cart/bootstrap', () => {
       },
       { environment: 'test', secret: TEST_SECRET }
     );
-    vi.mocked(getCart).mockResolvedValue({
+    mockGetCart.mockResolvedValue({
       ok: false,
       code: 'unauthorized',
     } as never);
@@ -204,6 +100,7 @@ describe('POST /api/storefront/cart/bootstrap', () => {
     });
 
     expect(response.status).toBe(201);
+    expect(response.headers.has('X-Baci-Cart-State')).toBe(false);
     // The dead proof is replaced with a fresh bootstrap cookie so the
     // next create can proceed instead of replaying the revoked grant.
     const cookieProof = cookieValue(
@@ -261,7 +158,7 @@ describe('POST /api/storefront/cart/bootstrap', () => {
   });
 
   it('rejects browser requests without a CSRF token', async () => {
-    const response = await POST(
+    const response = await routePost(
       new NextRequest(
         'https://ogabassey.usebaci.com/api/storefront/cart/bootstrap',
         {
@@ -299,7 +196,7 @@ describe('POST /api/storefront/cart/bootstrap', () => {
   });
 
   it('requires a store hint on hosts without trusted headers', async () => {
-    const response = await POST(
+    const response = await routePost(
       new NextRequest('https://usebaci.com/api/storefront/cart/bootstrap', {
         body: JSON.stringify({}),
         headers: { 'x-csrf-token': 'csrf-1', cookie: 'csrf-token=csrf-1' },
@@ -349,7 +246,7 @@ it('replaces a terminal session cookie so the next cart starts with bootstrap au
     },
     { secret: TEST_SECRET, environment: 'test' }
   );
-  vi.mocked(getCart).mockResolvedValue({
+  mockGetCart.mockResolvedValue({
     ok: true,
     cart: { state: 'completed' },
   } as never);

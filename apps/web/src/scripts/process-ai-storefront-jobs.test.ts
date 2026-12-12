@@ -148,13 +148,14 @@ describe('processAiStorefrontJobs', () => {
     vi.unstubAllEnvs();
   });
 
-  it('preserves captured snapshots and rejects jobs without a snapshot', async () => {
+  it('consumes both captured and pre-cutover jobs during deployment', async () => {
     const snapshot = { content: [], root: { title: 'Private' } };
     await processAiStorefrontJobs({ supabase: createRunnerSupabaseMock({ privateSnapshot: snapshot }), workerId: 'private-worker' });
     expect(mocks.processStorefrontLayoutJob).toHaveBeenCalledWith(expect.objectContaining({ input: expect.objectContaining({ starterConfig: snapshot }) }));
     mocks.processStorefrontLayoutJob.mockClear();
     await processAiStorefrontJobs({ supabase: createRunnerSupabaseMock({ legacy: true }), workerId: 'private-worker' });
-    expect(mocks.processStorefrontLayoutJob).not.toHaveBeenCalled();
+    expect(mocks.processStorefrontLayoutJob).toHaveBeenCalledTimes(1);
+    expect(mocks.processStorefrontLayoutJob.mock.calls[0]?.[0].input).not.toHaveProperty('starterConfig');
   });
 
   it('claims only storefront generation jobs with the default batch size', async () => {

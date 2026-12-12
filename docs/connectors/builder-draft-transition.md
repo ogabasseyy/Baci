@@ -1,7 +1,7 @@
 # Private draft transition
 
 This release supports native web requests on both sides of the database switch.
-Deploy the web artifact first. Use the signed-in user's storage check on every
+Deploy the compatible worker before the web artifact. Use the signed-in user's storage check on every
 operation. Only the existing guard's explicit legacy result selects the original
 adapter. A failed private operation never retries against public columns.
 Settings continue through the stable identity RPC, whose implementation changes
@@ -13,7 +13,7 @@ linking and publication flags stay unchanged.
 1. Retain a known working web deployment with this compatibility bridge and
    a worker artifact that consumes captured starters. Verify that every active
    web alias and job launcher points to a compatible release or is drained.
-   Keep the new worker stopped until the database switch. It rejects old jobs.
+   Drain existing jobs with the compatible worker. The database requires a captured starter for every new layout job after the switch.
 2. Snapshot page IDs, merchant IDs, timestamps and all four draft fields in
    operator-only storage. Restore to an isolated table with the private table's
    constraints. Compare both directions with EXCEPT and check public data separately.

@@ -1,4 +1,3 @@
-import { storedStorefrontLayoutJobInputSchema } from '@/schemas/ai-jobs';
 import 'dotenv/config';
 
 import { createClient } from '@supabase/supabase-js';
@@ -7,6 +6,7 @@ import { randomUUID } from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import { getOllamaStorefrontModel } from '@/env';
 import { processStorefrontLayoutJob } from '@/lib/ai-storefront/process-storefront-layout-job';
+import { queuedLayoutJobSchema } from '@/schemas/ai-jobs';
 
 const DEFAULT_BATCH_SIZE = 1;
 const MAX_BATCH_SIZE = 10;
@@ -137,7 +137,7 @@ export async function processAiStorefrontJobs({
         supabase,
         jobId: claimedJob.id,
         merchantId: claimedJob.merchant_id,
-        input: storedStorefrontLayoutJobInputSchema.parse(claimedJob.input),
+        input: queuedLayoutJobSchema.parse(claimedJob.input),
       });
 
       const completedAt = new Date().toISOString();

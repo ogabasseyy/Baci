@@ -18,24 +18,52 @@ export interface ProcessStorefrontLayoutJobArgs {
   input: StorefrontLayoutJobInput;
 }
 
-export function processStorefrontLayoutJob({
+export async function processStorefrontLayoutJob({
   supabase,
   merchantId,
   input,
   jobId,
 }: Omit<ProcessStorefrontLayoutJobArgs, 'input'> & {
-  input: StorefrontLayoutJobInput & { starterConfig: unknown };
+  input: StorefrontLayoutJobInput & { starterConfig?: unknown };
 }) {
-  const { starterConfig, ...semantic } =
-    storedStorefrontLayoutJobInputSchema.parse(input);
+  // Workers roll out before web. Only jobs queued before the database
+  // contract can omit a snapshot. Never retry an invalid snapshot as legacy.
+  if ('starterConfig' in input) {
+    const stored = storedStorefrontLayoutJobInputSchema.parse(input);
+    const { starterConfig, ...semantic } = stored;
+    return processStorefrontLayoutSnapshot({
+      supabase,
+      merchantId,
+      input: semantic,
+      jobId,
+      starterSnapshot: {
+        config: starterConfig,
+        updatedAt: semantic.createdPageConfigUpdatedAt,
+      },
+    });
+  }
+  const { data: pageConfig, error: pageError } = await supabase
+    .from('page_configs')
+    .select('id, draft_config, updated_at')
+    .eq('merchant_id', merchantId)
+    .eq('page_slug', input.pageSlug)
+    .maybeSingle();
+
+  if (pageError) {
+    throw new Error(`Failed to load page config: ${pageError.message}`);
+  }
+  if (!pageConfig?.draft_config) {
+    throw new Error('Starter page config is missing');
+  }
+
   return processStorefrontLayoutSnapshot({
     supabase,
     merchantId,
+    input,
     jobId,
-    input: semantic,
     starterSnapshot: {
-      config: starterConfig,
-      updatedAt: semantic.createdPageConfigUpdatedAt,
+      config: pageConfig.draft_config,
+      updatedAt: pageConfig.updated_at,
     },
   });
 }

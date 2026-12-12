@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T09:09:03+00:00",
-  "source_revision": "53e149e3441bd5ecc0003a9e00ff85a61b737b7a",
-  "evidence_digest": "81a87a877699fd017fee5e693254d0d4aabe531fe0cbf255cc3599ab4a881148",
-  "claims_digest": "a61aaa7d3a4f5d408d0afa2adf103f477f00116b6b08ca7d8c8527c2e9b4ecad",
-  "review_scope": "Source evidence only. Rechecked the private Contabo pilot capture deadline against the signed runner transport, cgroup cleanup and verifier deadlines. The browser matrix and resource limits remain intact. No new tools or production readiness claims.",
+  "reviewed_at": "2026-12-12T09:27:49+00:00",
+  "source_revision": "bce3103602bb7714b6ae5e3c4151765e2aecc0ca",
+  "evidence_digest": "c00b239f07159d3c9497883b3e5d3b2e2e197612792012d98d2148d724f36c45",
+  "claims_digest": "9479ed060a6b8fbfeeb528e157c29daf900551352c39705df35bfce979b4df11",
+  "review_scope": "Source evidence only. Rechecked the private Contabo pilot capture deadline and offline startup budget against the signed runner transport, cgroup cleanup and verifier deadlines. The browser matrix and resource limits remain intact. No new tools or production readiness claims.",
   "capabilities": [
     {
       "id": "payments",

@@ -12,6 +12,7 @@ import type { ShoppingState } from '@/schemas/ekaette-shopping-state';
 export type ChatAutoReplyTurn = {
   role: 'user' | 'assistant';
   content: string;
+  continuityHint?: true;
   productCard?: true;
   shoppingState?: ShoppingState;
   checkoutNameRequested?: true;

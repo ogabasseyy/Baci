@@ -240,11 +240,15 @@ export function setConversationLabels(
 }
 
 const conversationSnapshotSchema = z.object({
+  id: z.number().optional(),
+  account_id: z.number().optional(),
+  inbox_id: z.number().optional(),
+  custom_attributes: z.unknown().optional(),
   status: z.string(),
   labels: z.array(z.string()).max(50).default([]),
 });
 
-export type ConversationSnapshot = { status: string; labels: string[] };
+export type ConversationSnapshot = z.infer<typeof conversationSnapshotSchema>;
 
 /**
  * The conversation's live status and labels. A webhook snapshot can be stale

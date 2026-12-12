@@ -11,6 +11,7 @@ import {
   BUILDER_PILOT_ISSUER as issuer,
   BUILDER_PILOT_RESOURCE as resource,
 } from '../../src/lib/builder-connector/resource.ts';
+import { verifyPilotRefresh } from './pilot-refresh.test-support.ts';
 import { createBuilderProvider } from './provider.ts';
 import { createBuilderAuthHandler } from './server.ts';
 import { createTestBrowser, requireString } from './test-browser.ts';
@@ -189,7 +190,7 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
           .digest('base64url'),
         code_challenge_method: 'S256',
         resource,
-        prompt: 'consent',
+        ...(scope.includes('openid') ? { prompt: 'consent' } : {}),
       })}`;
     const oidcScope = 'openid offline_access storefront.read storefront.write';
     const resourceOnlyScope = 'storefront.read storefront.write';
@@ -257,8 +258,7 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
         access_token: string;
         refresh_token: string;
       };
-      if (reconnect) assert.equal(tokens.refresh_token, undefined);
-      else assert(tokens.refresh_token);
+      assert(tokens.refresh_token, 'Pilot renewal requires a refresh token');
       assert(!tokenResult.text.includes('fixture-upstream'));
       const { payload } = await jwtVerify(
         tokens.access_token,
@@ -269,12 +269,26 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
       const connection = await db.storage.readConnection(
         String(payload.connectionId)
       );
-      assert.deepEqual(connection?.allowedMerchantIds, [enrolled.merchantId]);
-      assert.equal(connection?.allowCreateStore, false);
-      assert.equal(connection?.status, 'active');
-      assert.equal(connection?.revokedAt, null);
-      assert.notEqual(connection?.connectionId, previousConnectionId);
-      previousConnectionId = connection?.connectionId;
+      assert(connection);
+      assert.deepEqual(connection.allowedMerchantIds, [enrolled.merchantId]);
+      assert.equal(connection.allowCreateStore, false);
+      assert.equal(connection.status, 'active');
+      assert.equal(connection.revokedAt, null);
+      assert.notEqual(connection.connectionId, previousConnectionId);
+      previousConnectionId = connection.connectionId;
+      if (reconnect) {
+        await verifyPilotRefresh({
+          actorUserId: enrolled.actorUserId,
+          clientId,
+          connectionId: previousConnectionId,
+          pool: db.pool,
+          publicKey: signing.publicKey,
+          refreshToken: tokens.refresh_token,
+          scope: resourceOnlyScope,
+          send,
+          storage: db.storage,
+        });
+      }
     }
   } finally {
     if (server)

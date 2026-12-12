@@ -27,6 +27,9 @@ function pilotPreviewReturn(raw: string | undefined) {
   ) {
     return previewPath;
   }
+  // ChatGPT appends this attribution when opening a preview from chat.
+  // Check for duplicates first and keep strict validation for every other key.
+  url.searchParams.delete('utm_source', 'chatgpt.com');
   const params = experiencePreviewPageInput
     .strict()
     .safeParse(Object.fromEntries(url.searchParams));

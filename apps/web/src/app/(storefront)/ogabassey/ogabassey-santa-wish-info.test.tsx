@@ -41,6 +41,44 @@ describe('Ogabassey Santa wish information', () => {
     mockRequestChatwootOpen.mockReset();
   });
 
+  it.each([
+    '#wishes',
+    '#black-friday-offers',
+    '',
+  ])('only brings the wish panel into view for a late-mounted campaign target (%s)', (hash) => {
+    const previousUrl = window.location.href;
+    const original = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'scrollIntoView'
+    );
+    const scrollIntoView = vi.fn();
+    try {
+      Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+        configurable: true,
+        value: scrollIntoView,
+      });
+      window.history.replaceState(null, '', `/black-friday${hash}`);
+      render(<OgabasseySantaWishInfo pathPrefix="" />);
+      if (hash !== '#wishes') {
+        expect(scrollIntoView).not.toHaveBeenCalled();
+        return;
+      }
+      const panel = screen.getByRole('region', { name: 'About the campaign' });
+      expect(scrollIntoView.mock.contexts).toContain(panel);
+    } finally {
+      window.history.replaceState(null, '', previousUrl);
+      if (original) {
+        Object.defineProperty(
+          HTMLElement.prototype,
+          'scrollIntoView',
+          original
+        );
+      } else {
+        Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+      }
+    }
+  });
+
   it('uses the December wish phase in the server HTML before hydration', () => {
     const html = renderToString(
       <OgabasseySantaWishInfo

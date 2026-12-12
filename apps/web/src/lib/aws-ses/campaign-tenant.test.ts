@@ -42,7 +42,7 @@ describe('campaign-tenant helpers', () => {
     const fetchImpl = vi.fn(
       async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
-        if (url.includes('/v2/email/email-identities/')) {
+        if (url.includes('/v2/email/identities/')) {
           return new Response(
             JSON.stringify({ VerifiedForSendingStatus: true }),
             { status: 200 }
@@ -148,7 +148,7 @@ describe('campaign-tenant helpers', () => {
     const fetchImpl = vi.fn(
       async (input: string | URL | Request, init?: RequestInit) => {
         const url = String(input);
-        if (url.includes('/v2/email/email-identities/')) {
+        if (url.includes('/v2/email/identities/')) {
           return new Response(JSON.stringify({ message: 'Not found' }), {
             status: 404,
             headers: { 'x-amzn-errortype': 'NotFoundException' },

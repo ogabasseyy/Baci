@@ -68,8 +68,8 @@ export const CheckoutPage: React.FC<
   const paymentRails = checkoutPaymentRails(merchant, currencyCode);
   const user = useCheckoutUser();
   const checkoutFormSession = useCheckoutFormSession({ isHydrated, user });
-  const { form: checkoutFormState, flow: checkoutFlow } = checkoutFormSession;
-  const checkoutForm = checkoutFormState.values;
+  const { form, flow: checkoutFlow } = checkoutFormSession;
+  const checkoutForm = form.values;
   const checkoutAttempt = useCheckoutAttemptSession({
     searchParams,
     merchantId: merchant?.id,
@@ -77,8 +77,8 @@ export const CheckoutPage: React.FC<
     merchantChargeCurrency: currencyCode,
     isHydrated,
     form: {
-      setCheckoutFields: checkoutFormState.setFields,
-      clearCheckoutSession: checkoutFormState.clear,
+      setCheckoutFields: form.setFields,
+      clearCheckoutSession: form.clear,
     },
     navigation: {
       setCurrentStep: checkoutFlow.setCurrentStep,
@@ -100,7 +100,7 @@ export const CheckoutPage: React.FC<
   const delivery = useCheckoutDeliverySession({
     ...checkoutDeliveryFormFields(checkoutForm),
     completedSteps: checkoutFlow.completedSteps,
-    inferredLocation: checkoutFormState.inferredLocation,
+    inferredLocation: form.inferredLocation,
     isHydrated,
     merchantId: merchant?.id,
     merchantCountry,
@@ -110,8 +110,8 @@ export const CheckoutPage: React.FC<
     quoteItemsFingerprint,
     currentStep: checkoutFlow.currentStep,
     setCurrentStep: checkoutFlow.setCurrentStep,
-    setCheckoutField: checkoutFormState.setField,
-    setCheckoutFields: checkoutFormState.setFields,
+    setCheckoutField: form.setField,
+    setCheckoutFields: form.setFields,
   });
   const { orderTotals, paymentSession, summaryAmounts } =
     useCheckoutFinancialSession({
@@ -165,11 +165,7 @@ export const CheckoutPage: React.FC<
     checkoutCart,
     clearCart: cartState.clearCart,
     currencyCode,
-    destination: resolvePodCheckoutDestination(
-      delivery,
-      checkoutFormState,
-      merchantCountry
-    ),
+    destination: resolvePodCheckoutDestination(delivery, form, merchantCountry),
     discountAmount: paymentSession.checkoutValues.discountAmount,
     merchantId: merchant?.id,
     merchantSlug: merchant?.slug,
@@ -186,7 +182,7 @@ export const CheckoutPage: React.FC<
       currencyCode,
     },
     form: {
-      session: checkoutFormState,
+      session: form,
       account: checkoutFormSession.account,
       user,
       openAuthModal: checkoutFormSession.auth.open,

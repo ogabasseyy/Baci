@@ -98,7 +98,8 @@ async function handleProductLookup(
     // A verified offer adds one unit and must identify a purchasable SKU.
     const requiresSelection = productId
       ? requiresProductSelection(product) ||
-        (product.minimum_order_quantity ?? 1) > 1
+        ('minimum_order_quantity' in product &&
+          Number(product.minimum_order_quantity) > 1)
       : product.has_variants;
     if (requiresSelection) {
       logger.info({
@@ -175,7 +176,7 @@ async function handleProductLookup(
           ...(productId
             ? {
                 has_variants: product.has_variants ?? false,
-                minimum_order_quantity: product.minimum_order_quantity ?? 1,
+                minimum_order_quantity: 1,
               }
             : {}),
           brand: product.brand || '',

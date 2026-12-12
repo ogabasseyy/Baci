@@ -76,7 +76,8 @@ export async function loadSantaProductTerms(
   // A chat offer is for one unit of a product that needs no SKU selection.
   if (
     requiresProductSelection(product) ||
-    (product.minimum_order_quantity ?? 1) > 1
+    ('minimum_order_quantity' in product &&
+      Number(product.minimum_order_quantity) > 1)
   ) {
     return null;
   }

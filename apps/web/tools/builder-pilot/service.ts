@@ -11,6 +11,7 @@ import { installProductionExperiencePilotPreview } from '../../src/lib/experienc
 import { createProductionExperiencePilot } from '../../src/lib/experience/production-pilot';
 import { builderRuntimeSchema } from '../../src/schemas/builder-runtime';
 import { openPilotAuth } from './auth-service';
+import { createPilotBuildHandoff } from './build-handoff';
 import { pilotLifecycle } from './lifecycle';
 import { listenPilot } from './listeners';
 import { openPilotNext } from './next-service';
@@ -105,8 +106,15 @@ export async function startPilot() {
     });
     const next = await openPilotNext();
     life.add(next.close);
+    const builds = createPilotBuildHandoff((ctx, input) =>
+      pilot.dispatcher.finalizeBuild(ctx, input)
+    );
+    life.add(builds.close);
     const mcp = createBuilderPilotMcpHttpHandler(
-      gateway.createMcpDependencies(pilot.dispatcher)
+      gateway.createMcpDependencies({
+        ...pilot.dispatcher,
+        startPilotBuild: builds.start,
+      })
     );
     life.add(
       await listenPilot({

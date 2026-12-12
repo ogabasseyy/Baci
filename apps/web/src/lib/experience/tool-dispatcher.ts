@@ -44,6 +44,17 @@ export interface ExperienceDispatcherDependencies {
     identity: BuilderIdentity,
     operation?: ExperienceToolName
   ): Promise<SupabaseClient>;
+  startPilotBuild?(
+    ctx: OwnerRequestContext,
+    input: { jobId: string; idempotencyKey: string }
+  ): Promise<
+    | { buildId: string; buildDigest: string }
+    | {
+        jobId: string;
+        status: 'running';
+        poll: 'get_experience_operation';
+      }
+  >;
   finalizeBuild(
     ctx: OwnerRequestContext,
     input: { jobId: string; idempotencyKey: string }
@@ -140,6 +151,7 @@ async function execute(
         performance: {
           evidenceTool: 'read_experience_performance',
           authoringRequirements: [
+            'Provide a React component as the entry file default export. Baci mounts it. Do not import react-dom/client or call createRoot.',
             'Keep initial server and browser renders deterministic; use effects for browser-only state.',
             'Reserve image, media and asynchronous section dimensions at every viewport width.',
             'Make the actual hero discoverable in initial HTML; avoid lazy-loading above-the-fold media.',
@@ -218,6 +230,7 @@ async function execute(
     case 'finalize_experience_build': {
       const { storefrontId: _, ...input } =
         experienceToolInputs.finalize_experience_build.parse(raw);
+      if (deps.startPilotBuild) return deps.startPilotBuild(ctx, input);
       return deps.finalizeBuild(ctx, input);
     }
     case 'preview_experience': {

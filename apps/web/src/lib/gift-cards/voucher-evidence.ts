@@ -1,7 +1,7 @@
 import 'server-only';
 
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
-import { giftCardVoucherReceiptSchema } from '@/schemas/gift-card-order';
+import { giftCardVoucherReceiptSchema } from '@/schemas/gift-card-voucher-receipt';
 import { parsePetrockPlayStationVoucher } from '../imei-providers/petrock/playstation-voucher';
 
 export function sealGiftCardReplay(

@@ -3,7 +3,6 @@ import {
   giftCardOrderIdSchema,
   giftCardOrderSchema,
   giftCardVoucherEvidenceSchema,
-  giftCardVoucherReceiptSchema,
 } from './gift-card-order';
 
 const order = {
@@ -49,23 +48,4 @@ it('requires encrypted evidence in the voucher projection', () => {
   expect(
     giftCardVoucherEvidenceSchema.safeParse({ replay: 'plaintext' }).success
   ).toBe(false);
-});
-
-it('accepts a tagged voucher and drops other supplier fields', () => {
-  expect(
-    giftCardVoucherReceiptSchema.parse({
-      voucher_code: 'FAKE-0123-ABCD',
-      internal: 'not for the buyer',
-    })
-  ).toEqual({ voucher_code: 'FAKE-0123-ABCD' });
-});
-
-it.each([
-  {},
-  { voucher_code: 123456 },
-  { voucher_code: 'SHORT' },
-  { voucher_code: 'WITH A SPACE' },
-  { voucher_code: 'A'.repeat(65) },
-])('withholds invalid structured receipts', (receipt) => {
-  expect(giftCardVoucherReceiptSchema.safeParse(receipt).success).toBe(false);
 });

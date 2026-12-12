@@ -2,6 +2,7 @@ import { PRODUCT_CARD_READ_BUDGET_MS } from '@/config/product-card-read-budget';
 import 'server-only';
 
 import { generateChatAutoReply } from '@/ai/chat-auto-reply';
+import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
@@ -103,7 +104,7 @@ export async function runChatAutoReply(
       const last = history.at(-1);
       const collecting =
         last?.role === 'assistant' &&
-        (last.checkoutNameRequested ||
+        (classifyOgabasseyChatTurn(last).collectsContact ||
           /\b(?:name|address|number|e-?mail|recipient|contact details)\b/i.test(
             last.content
           ));

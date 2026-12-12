@@ -1,12 +1,14 @@
-import { beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sendGiftCardVoucherEmail } from './voucher-email';
 import { readGiftCardVoucher, sealGiftCardReplay } from './voucher-evidence';
 
 const send = vi.hoisted(() => vi.fn());
-vi.mock('@/env', () => ({
-  getZeptoMailFromDomain: () => 'example.test',
-  getZeptoMailToken: () => 'fake-token',
-}));
+beforeEach(() => {
+  vi.stubEnv('ZEPTOMAIL_TOKEN', 'fake-token');
+  vi.stubEnv('ZEPTOMAIL_FROM_DOMAIN', 'example.test');
+  send.mockReset();
+});
+afterEach(() => vi.unstubAllEnvs());
 vi.mock('@/lib/zeptomail-transport', () => ({
   zeptoMailRequest: send,
   ZEPTOMAIL_REQUEST_NOT_SENT_CODE: 'not-sent',
@@ -16,10 +18,6 @@ const id = '50000000-0000-4000-8000-000000000001';
 const key = 'a'.repeat(64);
 const code = 'FAKE0CODE123';
 const replay = `${code}\n SN`;
-
-beforeEach(() => {
-  send.mockReset();
-});
 
 it('emails the verified code once across overlapping and repeated checks', async () => {
   const store = {

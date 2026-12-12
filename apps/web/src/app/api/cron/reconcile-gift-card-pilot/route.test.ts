@@ -2,7 +2,6 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { GET } from './route';
 
 const reconcile = vi.hoisted(() => vi.fn());
-vi.mock('@/env', () => ({ getCronSecret: () => 'cron-test' }));
 vi.mock('@/lib/gift-cards/petrock-reconciliation', () => ({
   reconcileGiftCardPilotOrder: reconcile,
 }));
@@ -21,6 +20,7 @@ it('refuses a request without the cron secret', async () => {
 
 it('checks the configured order even while buying is disabled', async () => {
   const id = '50000000-0000-4000-8000-000000000001';
+  vi.stubEnv('CRON_SECRET', 'cron-test');
   vi.stubEnv('GIFT_CARD_PILOT_ORDER_ID', id);
   vi.stubEnv('OGABASSEY_GIFT_CARD_PILOT', 'false');
   reconcile.mockResolvedValue({ status: 'captured', replay: '[redacted]' });

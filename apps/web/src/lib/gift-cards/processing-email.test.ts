@@ -1,11 +1,13 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sendGiftCardProcessingEmail } from './processing-email';
 
 const send = vi.hoisted(() => vi.fn());
-vi.mock('@/env', () => ({
-  getZeptoMailFromDomain: () => 'example.test',
-  getZeptoMailToken: () => 'fake-token',
-}));
+beforeEach(() => {
+  vi.stubEnv('ZEPTOMAIL_TOKEN', 'fake-token');
+  vi.stubEnv('ZEPTOMAIL_FROM_DOMAIN', 'example.test');
+  send.mockReset();
+});
+afterEach(() => vi.unstubAllEnvs());
 vi.mock('@/lib/zeptomail-transport', () => ({ zeptoMailRequest: send }));
 
 it('sends one update for an eligible reminder under overlapping checks', async () => {

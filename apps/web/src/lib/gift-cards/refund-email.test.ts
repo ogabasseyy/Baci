@@ -1,11 +1,13 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { sendGiftCardRefundEmail } from './refund-email';
 
 const send = vi.hoisted(() => vi.fn());
-vi.mock('@/env', () => ({
-  getZeptoMailToken: () => 'mock-token',
-  getZeptoMailFromDomain: () => 'example.com',
-}));
+beforeEach(() => {
+  vi.stubEnv('ZEPTOMAIL_TOKEN', 'mock-token');
+  vi.stubEnv('ZEPTOMAIL_FROM_DOMAIN', 'example.com');
+  send.mockReset();
+});
+afterEach(() => vi.unstubAllEnvs());
 vi.mock('@/lib/zeptomail-transport', () => ({
   ZEPTOMAIL_REQUEST_NOT_SENT_CODE: 'NOT_SENT',
   zeptoMailRequest: send,

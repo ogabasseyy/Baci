@@ -1,11 +1,11 @@
 import 'server-only';
 
-import { getZeptoMailFromDomain, getZeptoMailToken } from '@/env';
 import { isValidEmail } from '@/lib/zeptomail-email-address';
 import {
   ZEPTOMAIL_REQUEST_NOT_SENT_CODE,
   zeptoMailRequest,
 } from '@/lib/zeptomail-transport';
+import { getGiftCardEmailConfig } from './email-config';
 import type { createGiftCardWorkerStore } from './petrock-worker-store';
 import { readGiftCardVoucher } from './voucher-evidence';
 
@@ -19,10 +19,8 @@ export async function sendGiftCardVoucherEmail(
   store: VoucherEmailStore,
   evidenceKey: string
 ) {
-  const token = getZeptoMailToken();
-  const fromDomain = getZeptoMailFromDomain();
-  if (!token || !fromDomain)
-    throw new Error('Voucher email configuration is unavailable');
+  const config = getGiftCardEmailConfig(id);
+  if (!config) throw new Error('Voucher email configuration is unavailable');
 
   const order = await store.claimVoucherEmail(id);
   if (!order) return;
@@ -33,18 +31,17 @@ export async function sendGiftCardVoucherEmail(
     return;
   }
 
-  const url = `https://ogabassey.com/gift-cards/orders/${id}`;
   try {
     await zeptoMailRequest(
       'email',
       {
-        from: { address: `orders@${fromDomain}`, name: 'Ogabassey Orders' },
+        from: config.from,
         to: [{ email_address: { address: order.recipient } }],
         subject: 'Your Ogabassey gift card is ready',
-        textbody: `Your gift card code is ${voucher}. View your order: ${url}`,
+        textbody: `Your gift card code is ${voucher}. View your order: ${config.orderUrl}`,
         client_reference: `gift-card-voucher:${id}`,
       },
-      token
+      config.token
     );
   } catch (error) {
     const notSent =

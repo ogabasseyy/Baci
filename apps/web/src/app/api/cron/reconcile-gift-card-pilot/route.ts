@@ -1,4 +1,3 @@
-import { getCronSecret } from '@/env';
 import { hasValidCronSecret } from '@/lib/cron-secret-auth';
 import { reconcileGiftCardPilotOrder } from '@/lib/gift-cards/petrock-reconciliation';
 import { giftCardOrderIdSchema } from '@/schemas/gift-card-order';
@@ -6,7 +5,7 @@ import { giftCardOrderIdSchema } from '@/schemas/gift-card-order';
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
-  if (!hasValidCronSecret(request.headers, getCronSecret())) {
+  if (!hasValidCronSecret(request.headers, process.env.CRON_SECRET)) {
     return Response.json({ error: 'Unauthorized' }, { status: 401 });
   }
 

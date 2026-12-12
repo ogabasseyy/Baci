@@ -1,11 +1,11 @@
 import 'server-only';
 
-import { getZeptoMailFromDomain, getZeptoMailToken } from '@/env';
 import { isValidEmail } from '@/lib/zeptomail-email-address';
 import {
   ZEPTOMAIL_REQUEST_NOT_SENT_CODE,
   zeptoMailRequest,
 } from '@/lib/zeptomail-transport';
+import { getGiftCardEmailConfig } from './email-config';
 import type { createGiftCardWorkerStore } from './petrock-worker-store';
 
 type RefundEmailStore = Pick<
@@ -17,10 +17,8 @@ export async function sendGiftCardRefundEmail(
   id: string,
   store: RefundEmailStore
 ) {
-  const token = getZeptoMailToken();
-  const fromDomain = getZeptoMailFromDomain();
-  if (!token || !fromDomain)
-    throw new Error('Refund email configuration is unavailable');
+  const config = getGiftCardEmailConfig(id);
+  if (!config) throw new Error('Refund email configuration is unavailable');
   const order = await store.claimRefundEmail(id);
   if (!order) return;
 
@@ -37,18 +35,17 @@ export async function sendGiftCardRefundEmail(
     style: 'currency',
     currency: 'NGN',
   }).format(amountKobo / 100);
-  const url = `https://ogabassey.com/gift-cards/orders/${id}`;
   try {
     await zeptoMailRequest(
       'email',
       {
-        from: { address: `orders@${fromDomain}`, name: 'Ogabassey Orders' },
+        from: config.from,
         to: [{ email_address: { address: order.recipient } }],
         subject: 'Your Ogabassey gift card order was refunded',
-        textbody: `We couldn’t complete your gift card order. ${amount} was returned to your Ogabassey wallet. View your order: ${url}`,
+        textbody: `We couldn’t complete your gift card order. ${amount} was returned to your Ogabassey wallet. View your order: ${config.orderUrl}`,
         client_reference: `gift-card-refund:${id}`,
       },
-      token
+      config.token
     );
   } catch (error) {
     // Only retry when the connection never dispatched the email.

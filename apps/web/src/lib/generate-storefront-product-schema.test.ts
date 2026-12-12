@@ -165,3 +165,94 @@ it('keeps prices, prose, hidden fields and markup out of option text and leaves 
     [undefined]
   );
 });
+
+it('separates Milanese band sizes, screen sizes, and common laptop configuration formats', () => {
+  expect(
+    descriptionsFor([
+      { band: 'Black Titanium Milanese Loop', band_size: 'M' },
+      { band: 'Black Titanium Milanese Loop', band_size: 'L' },
+      { size: '55' },
+      { size: '65' },
+      {
+        storage: '512GB PCIe NVMe SSD (🧩 UPGRADABLE)',
+        ram: '16GB DDR5-5600 RAM (2×8GB, 🧩 UPGRADABLE)',
+        gpu: '8GB NVIDIA RTX 4070 Graphics',
+      },
+      { storage: '1TB SSD', ram: '32GB RAM', display_type: 'FHD Non-Touch' },
+      {
+        storage: '512GB + 1TB',
+        ram: '8GB free shipping',
+        size: '999999',
+        band_size: '<b>',
+      },
+    ])
+  ).toEqual([
+    'New, Black Titanium Milanese Loop, band size M.',
+    'New, Black Titanium Milanese Loop, band size L.',
+    'New, size 55.',
+    'New, size 65.',
+    'New, 512GB storage, 16GB RAM, 8GB NVIDIA RTX 4070 Graphics.',
+    'New, 1TB storage, 32GB RAM, FHD Non-Touch.',
+    'New.',
+  ]);
+});
+
+it('preserves the distinction between touch and non-touch screens and names console regions', () => {
+  expect(
+    descriptionsFor([
+      { display: '15.6-inch FHD non-touch display' },
+      { display_type: '14" TOUCHSCREEN Display' },
+      { display: '15.6-inch UHD+ 3840x2400 Touch' },
+      { platform: 'PS5', region: 'Japan' },
+      { platform: 'PS5', region: 'Europe' },
+      { series: 'Crystal UHD', size: '43' },
+      { region: 'Buy now', display_type: 'Touchscreen at ₦90,000' },
+    ])
+  ).toEqual([
+    'New, Non-touch.',
+    'New, Touchscreen.',
+    'New, Touchscreen.',
+    'New, PS5, Japan.',
+    'New, PS5, Europe.',
+    'New, size 43, Crystal UHD.',
+    'New.',
+  ]);
+});
+
+it('does not infer a touchscreen from negated prose or cut a long option in half', () => {
+  expect(descriptionsFor([{ display: 'Without touch display' }])).toEqual([
+    'New.',
+  ]);
+  const [text] = descriptionsFor([
+    {
+      storage: '512GB',
+      ram: '32GB',
+      color: 'Natural Titanium',
+      sim_type: 'Physical + eSIM',
+      case_size: '49mm',
+      band: 'Natural Titanium Milanese Loop',
+      band_size: 'M',
+      connectivity: 'GPS + Cellular',
+      platform: 'PlayStation 5',
+      processor: '11th Gen Intel Core i7',
+    },
+  ]);
+  expect(String(text).length).toBeLessThanOrEqual(150);
+  expect(String(text)).toMatch(/(?:49mm|Loop|size M|Core i7)\.$/);
+});
+
+it('checks the second screen field and avoids partial compound capacities', () => {
+  expect(
+    descriptionsFor([
+      { display_type: 'FHD', display: '14" TOUCHSCREEN Display' },
+      { storage: '512GB SSD + 1TB HDD', ram: '8GB RAM + 8GB extended' },
+      { storage: '512GB SSD / 256GB SSD', ram: '8GB DDR4 or 16GB' },
+    ])
+  ).toEqual(['New, FHD, Touchscreen.', 'New.', 'New.']);
+});
+
+it('recognises a WQXGA touchscreen in the secondary display field', () => {
+  expect(
+    descriptionsFor([{ display: '14" WQXGA Touchscreen Display' }])
+  ).toEqual(['New, Touchscreen.']);
+});

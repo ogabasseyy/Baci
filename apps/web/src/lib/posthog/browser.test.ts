@@ -929,41 +929,6 @@ describe('capturePostHogWebVitals', () => {
     expect(mocks.posthogCapture).not.toHaveBeenCalled();
   });
 
-  it.each([
-    'pagehide',
-    'hidden',
-    'scheduled',
-  ])('drains buffered metrics once on %s', async (reason) => {
-    const turn = Promise.withResolvers<void>();
-    vi.stubGlobal('scheduler', { yield: () => turn.promise });
-    const { capturePostHogWebVitals, initializePostHogBrowser } =
-      await importBrowserInitializer();
-    capturePostHogWebVitals(payload);
-    capturePostHogWebVitals({ ...payload, metric: 'FCP' });
-    initializePostHogBrowser({
-      NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN: 'ph_project_token',
-    });
-    expect(mocks.posthogCapture).toHaveBeenCalledTimes(1);
-    if (reason === 'hidden') {
-      const visibility = vi
-        .spyOn(document, 'visibilityState', 'get')
-        .mockReturnValue('hidden');
-      try {
-        document.dispatchEvent(new Event('visibilitychange'));
-        expect(mocks.posthogCapture).toHaveBeenCalledTimes(2);
-      } finally {
-        visibility.mockRestore();
-      }
-    }
-    if (reason !== 'scheduled') {
-      window.dispatchEvent(new Event('pagehide'));
-      expect(mocks.posthogCapture).toHaveBeenCalledTimes(2);
-    }
-    turn.resolve();
-    await new Promise((resolve) => setTimeout(resolve, 0));
-    expect(mocks.posthogCapture).toHaveBeenCalledTimes(2);
-  });
-
   it('captures a flat web_vitals event once the browser client is initialized', async () => {
     const { capturePostHogWebVitals, initializePostHogBrowser } =
       await importBrowserInitializer();

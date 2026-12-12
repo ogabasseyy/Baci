@@ -29,7 +29,7 @@ describe('critical PDP description geometry', () => {
     );
   });
   it('reserves the wrapped note while mobile purchase controls resolve', () => {
-    expect(readStorefrontFile('storefront-pdp-critical-commerce.css')).toMatch(
+    expect(readStorefrontFile('storefront-pdp-critical-summary.css')).toMatch(
       /@media \(width < 1024px\)[^{]*\{\s*\[data-ogabassey-pdp-commerce-controls\]:has\(\s*> \[data-ogabassey-pdp-commerce-primary-action\]\[aria-busy="true"\]\s*\)\s*\{[^}]*min-block-size: 7\.25rem/
     );
   });

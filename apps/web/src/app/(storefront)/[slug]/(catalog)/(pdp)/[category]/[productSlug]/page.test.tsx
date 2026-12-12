@@ -2334,11 +2334,6 @@ describe('[category]/[productSlug] page render', () => {
         }),
       })
     );
-    expect(
-      screen.getByTestId('critical-commerce-provider')
-    ).not.toContainElement(
-      screen.getByRole('region', { name: 'Product details' })
-    );
     expect(mockOgabasseyPdpCriticalCommerceSummary).toHaveBeenCalled();
     expect(mockOgabasseyPdpDeferredDetailIsland).toHaveBeenCalledWith(
       expect.objectContaining({

@@ -214,6 +214,7 @@ jobs:
         id: builder-auth-tests
         run: |
           node --test .github/scripts/ci-builder-container-labels.test.mjs .github/scripts/cleanup-builder-ci-containers.test.mjs .github/scripts/ci-typecheck-runner-contract.test.mjs
+          pnpm --dir apps/web/tools/builder-auth typecheck
           pnpm --dir apps/web/tools/builder-auth test
           node --test apps/builder-execution-proxy/worker.*.test.mjs
           python3 -m unittest apps/web/tools/builder-pilot/ops/test_install_origin_key.py

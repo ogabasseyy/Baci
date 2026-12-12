@@ -13,6 +13,7 @@ const MERCHANT_SLUG = 'ogabassey';
 const CART_ID = '22222222-2222-4222-8222-222222222222';
 const LINE_ID = 'aaaaaaaa-aaaa-4aaa-8aaa-000000000001';
 const SESSION_ID = '55555555-5555-4555-8555-555555555555';
+const OFFER_ID = 'bbbbbbbb-bbbb-4bbb-8bbb-000000000002';
 const OFFER_PRICE = 98500;
 const CATALOG_MINOR = cartItem.price * 100;
 const OFFER_MINOR = OFFER_PRICE * 100;
@@ -62,7 +63,7 @@ test('the verified Santa quote is the same price in cart and checkout', async ({
     );
   }, CART_ID);
   // Serve placeholders for images referenced by Santa's production UI.
-  await page.route('https://img.icons8.com/plasticine/100/santa.png', (route) =>
+  await page.route('**/african-santa-head.svg', (route) =>
     route.fulfill({
       contentType: 'image/svg+xml',
       body: '<svg xmlns="http://www.w3.org/2000/svg" width="1" height="1"/>',
@@ -81,6 +82,7 @@ test('the verified Santa quote is the same price in cart and checkout', async ({
         reply: quote,
         offers: [
           {
+            santaOfferId: OFFER_ID,
             productId: product.id,
             slug: product.slug,
             name: product.name,
@@ -95,8 +97,12 @@ test('the verified Santa quote is the same price in cart and checkout', async ({
   });
   await page.route('**/api/chat/santa/product', (route) => {
     expect(route.request().method()).toBe('POST');
-    expect(route.request().postDataJSON()).toMatchObject({
+    expect(route.request().postDataJSON()).toEqual({
+      name: product.name,
       productId: product.id,
+      santaOfferId: OFFER_ID,
+      catalogPrice: product.price,
+      grantedPrice: OFFER_PRICE,
     });
     return route.fulfill({
       headers: { 'x-baci-santa-merchant-slug': MERCHANT_SLUG },
@@ -117,6 +123,8 @@ test('the verified Santa quote is the same price in cart and checkout', async ({
       expectedVersion: 3,
       command: {
         type: 'add',
+        isSantaOffer: true,
+        santaOfferId: OFFER_ID,
         item: { productId: product.id },
         quantity: 1,
         negotiatedUnitPriceMinor: OFFER_MINOR,
@@ -125,6 +133,7 @@ test('the verified Santa quote is the same price in cart and checkout', async ({
     });
     const line: RawCartLine = {
       id: LINE_ID,
+      isSantaOffer: true,
       productId: product.id,
       available: true,
       quantity: 1,
@@ -154,6 +163,8 @@ test('the verified Santa quote is the same price in cart and checkout', async ({
       expectedVersion: 4,
     });
     const [line] = makeCartResponse().cart.lines;
+    expect(line.isSantaOffer).toBe(true);
+    expect(line.quantity).toBe(1);
     expect(line.catalogUnitPriceMinor).toBe(CATALOG_MINOR);
     expect(line.unitPriceMinor).toBe(OFFER_MINOR);
     // Apply the same pure negotiation policy used before an order is made.
@@ -174,6 +185,7 @@ test('the verified Santa quote is the same price in cart and checkout', async ({
     expect(allocation?.merchandiseDiscount).toBe(1500);
     const effectiveUnitPriceMinor =
       CATALOG_MINOR - Math.round((allocation?.merchandiseDiscount ?? 0) * 100);
+    expect(effectiveUnitPriceMinor).toBe(OFFER_MINOR);
     return route.fulfill({
       headers: { date: new Date().toUTCString() },
       json: {

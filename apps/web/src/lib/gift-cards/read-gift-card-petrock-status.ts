@@ -7,5 +7,6 @@ export function readGiftCardPetrockStatus(
   return provider.getOrder(providerOrderId, {
     requireTerminalOrderUuid: true,
     allowLegacyGiftCardRejection: true,
+    allowLegacyPlayStationSuccess: true,
   });
 }

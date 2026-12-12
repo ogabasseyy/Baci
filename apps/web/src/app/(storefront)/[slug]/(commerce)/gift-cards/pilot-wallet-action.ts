@@ -16,7 +16,7 @@ type PilotWalletState =
   | { status: 'idle' }
   | { status: 'error'; message: string }
   | { status: 'quote'; totalKobo: number; expiresAt: number; token: string }
-  | { status: 'confirmed'; orderId: string };
+  | { status: 'confirmed' | 'refunded'; orderId: string };
 
 const customerMessages = new Set([
   'Sign in to use your wallet.',
@@ -77,8 +77,8 @@ export async function runPilotWalletAction(
       );
       if (order?.order_status === 'refunded') {
         return {
-          status: 'error',
-          message: 'This order was refunded to your wallet.',
+          status: 'refunded',
+          orderId: order.order_id,
         };
       }
       if (order) return { status: 'confirmed', orderId: order.order_id };

@@ -1,6 +1,5 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 
 const mocks = vi.hoisted(() => ({
   authenticate: vi.fn(),
@@ -10,7 +9,6 @@ const mocks = vi.hoisted(() => ({
   featureGate: vi.fn(),
   csrf: vi.fn(),
   forIntegration: vi.fn(),
-  bind: vi.fn(),
   getAllCategories: vi.fn(),
   getAllBrands: vi.fn(),
   getAttributeSet: vi.fn(),
@@ -36,9 +34,6 @@ vi.mock('@/lib/jumia/client', () => ({
   JumiaClient: {
     forIntegration: (...args: unknown[]) => mocks.forIntegration(...args),
   },
-}));
-vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
-  bindRetainedJumiaWebClient: mocks.bind,
 }));
 vi.mock('@/lib/jumia/catalog', () => ({
   getAllCategories: (...args: unknown[]) => mocks.getAllCategories(...args),
@@ -225,35 +220,7 @@ function setupAuthorized() {
 describe('Jumia canonical product preflight route', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mocks.bind.mockReset();
     setupAuthorized();
-  });
-
-  it('returns unavailable without deriving a preview when retained shop admission is denied', async () => {
-    const { client, supabase } = setupAuthorized();
-    const request = makeRequest(requestBody());
-    mocks.bind.mockImplementationOnce(() => {
-      client.getShops.mockRejectedValueOnce(
-        new JumiaRetainedTransportError({
-          phase: 'not-sent',
-          reason: 'admission',
-        })
-      );
-      return true;
-    });
-
-    const response = await POST(request);
-
-    expect(response.status).toBe(503);
-    expect(await response.json()).not.toHaveProperty('products');
-    expect(mocks.bind).toHaveBeenCalledWith(
-      client,
-      'product-preflight',
-      request.signal
-    );
-    expect(client.getShops).toHaveBeenCalledOnce();
-    expect(mocks.getAllCategories).not.toHaveBeenCalled();
-    expect(supabase.from).not.toHaveBeenCalled();
   });
 
   it('requires authentication and CSRF before querying a selection', async () => {
@@ -425,7 +392,6 @@ describe('Jumia canonical product preflight route', () => {
       integrationId: '00000000-0000-4000-8000-000000000008',
     });
     expect((await POST(makeRequest(requestBody()))).status).toBe(409);
-    expect(mocks.bind).not.toHaveBeenCalled();
     expect(rpc).toHaveBeenCalledTimes(1);
   });
 

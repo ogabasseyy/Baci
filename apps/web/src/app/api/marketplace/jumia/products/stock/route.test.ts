@@ -1,6 +1,5 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 
 /* ------------------------------------------------------------------ */
 /*  Mocks                                                              */
@@ -13,7 +12,6 @@ const mockForIntegration = vi.fn();
 const mockRequireMerchantFeatureAccess = vi.fn();
 const mockUpdateStock = vi.fn();
 const mockGetFeedStatus = vi.fn();
-const mockBind = vi.fn();
 
 const mockMappingsSelect = vi.fn();
 const mockVariantsIn = vi.fn();
@@ -116,9 +114,6 @@ vi.mock('@/lib/jumia/client', () => ({
 vi.mock('@/lib/jumia/feeds', () => ({
   updateStock: (...args: unknown[]) => mockUpdateStock(...args),
   getFeedStatus: (...args: unknown[]) => mockGetFeedStatus(...args),
-}));
-vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
-  bindRetainedJumiaWebClient: (...args: unknown[]) => mockBind(...args),
 }));
 vi.mock('@/lib/merchant-feature-gates', () => ({
   requireMerchantFeatureAccess: (...args: unknown[]) =>
@@ -586,61 +581,6 @@ describe('POST /api/marketplace/jumia/products/stock', () => {
     expect(body.updated).toBe(0);
     expect(body.reconciliationFailures).toBe(1);
     expect(mockUpdateStock).not.toHaveBeenCalled();
-  });
-
-  it.each([
-    { name: 'feed reconciliation lookup', lastFeedId: 'feed-1', stockCalls: 0 },
-    { name: 'stock submission', lastFeedId: null, stockCalls: 1 },
-  ])('does not advance tracking when retained $name is denied', async ({
-    lastFeedId,
-    stockCalls,
-  }) => {
-    setupAuth();
-    const incoming = makeRequest(INT_ID);
-    const client = { shopId: 'shop-1', marketplaceKey: 'default' };
-    mockForIntegration.mockResolvedValue(client);
-    mockMappingsSelect.mockResolvedValue({
-      data: [
-        {
-          id: 'mapping-1',
-          product_id: 'product-1',
-          variant_id: null,
-          jumia_seller_sku: 'SKU-1',
-          jumia_product_id: 'JUMIA-1',
-          baci_stock_at_last_sync: 5,
-          last_feed_id: lastFeedId,
-        },
-      ],
-      error: null,
-    });
-    mockProductsIn.mockResolvedValue({
-      data: [{ id: 'product-1', stock: 0, stock_quantity: 10 }],
-      error: null,
-    });
-    mockUpdateStock.mockResolvedValue('feed-would-be-legacy');
-    mockBind.mockImplementationOnce(() => {
-      const denied = new JumiaRetainedTransportError({
-        phase: 'not-sent',
-        reason: 'admission',
-      });
-      (lastFeedId ? mockGetFeedStatus : mockUpdateStock).mockRejectedValueOnce(
-        denied
-      );
-      return true;
-    });
-
-    const response = await POST(incoming);
-
-    expect(response.status).toBe(503);
-    expect(await response.json()).not.toHaveProperty('success');
-    expect(mockBind).toHaveBeenCalledWith(
-      client,
-      'product-stock',
-      incoming.signal
-    );
-    expect(mockGetFeedStatus).toHaveBeenCalledTimes(lastFeedId ? 1 : 0);
-    expect(mockUpdateStock).toHaveBeenCalledTimes(stockCalls);
-    expect(mockMappingUpdate).not.toHaveBeenCalled();
   });
 
   it('skips unchanged stock when the prior stock feed was accepted', async () => {

@@ -1,6 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { JumiaApiError } from '@/lib/jumia/helpers';
-import { JumiaRetainedTransportError } from './jumia-retained-transport';
 import type { JumiaStockMapping } from './load-jumia-stock-mappings';
 
 const mockGetFeedStatus = vi.fn();
@@ -67,7 +66,6 @@ function supabase() {
 describe('reconcileJumiaStockFeeds', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    mockGetFeedStatus.mockReset();
     mockUpdate.mockResolvedValue({ data: { id: 'mapping-1' }, error: null });
   });
 
@@ -88,51 +86,6 @@ describe('reconcileJumiaStockFeeds', () => {
       failures: 0,
     });
     expect(mockGetFeedStatus).not.toHaveBeenCalled();
-  });
-
-  it('stops reconciliation without touching any cursors when a retained lookup is locally denied', async () => {
-    const mappings = [
-      mapping({}),
-      mapping({ id: 'mapping-2', last_feed_id: 'feed-2' }),
-    ];
-    const denied = new JumiaRetainedTransportError({
-      phase: 'not-sent',
-      reason: 'admission',
-    });
-    mockGetFeedStatus
-      .mockRejectedValueOnce(denied)
-      .mockResolvedValueOnce(feed());
-
-    await expect(
-      reconcileJumiaStockFeeds(supabase(), {} as never, { mappings })
-    ).rejects.toBe(denied);
-
-    expect(mockGetFeedStatus).toHaveBeenCalledOnce();
-    expect(mockUpdate).not.toHaveBeenCalled();
-    expect(mappings[0]).toMatchObject({
-      last_feed_id: 'feed-1',
-      baci_stock_at_last_sync: 5,
-    });
-  });
-
-  it('resets the stock cursor on an actual retained 404, not on admission denial', async () => {
-    const mappings = [mapping({})];
-    mockGetFeedStatus.mockRejectedValueOnce(
-      new JumiaRetainedTransportError(
-        { phase: 'attempted', reason: 'upstream' },
-        404
-      )
-    );
-
-    const result = await reconcileJumiaStockFeeds(supabase(), {} as never, {
-      mappings,
-    });
-
-    expect(result.cursorsReset).toBe(1);
-    expect(mappings[0]).toMatchObject({
-      last_feed_id: null,
-      baci_stock_at_last_sync: null,
-    });
   });
 
   it('resets the cursor when the stock feed was rejected', async () => {

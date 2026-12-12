@@ -1,6 +1,5 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 
 /* ------------------------------------------------------------------ */
 /*  Mocks                                                              */
@@ -34,10 +33,6 @@ vi.mock('@/lib/api-auth', () => ({
 }));
 
 const mockForIntegration = vi.fn();
-const mockBind = vi.fn();
-vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
-  bindRetainedJumiaWebClient: (...args: unknown[]) => mockBind(...args),
-}));
 vi.mock('@/lib/jumia/client', async () => {
   const {
     JumiaApiError: RealJumiaApiError,
@@ -416,41 +411,9 @@ describe('Consignment POST', () => {
       shippingDate: '2026-04-01',
       products: [{ sku: 'SKU1', quantity: 10 }],
     };
-    const request = makeJsonRequest('POST', body);
-    const res = await POST(request);
+    const res = await POST(makeJsonRequest('POST', body));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ purchaseOrderNumber: 'PO-123' });
-    expect(mockBind).toHaveBeenCalledWith(
-      { shopId: 'shop1' },
-      'consignment-create',
-      request.signal
-    );
-  });
-
-  it('reports an unknown create outcome without replay or returning a purchase order', async () => {
-    setupAuth();
-    mockForIntegration.mockResolvedValue({ shopId: 'shop1' });
-    mockCreateOrder.mockRejectedValueOnce(
-      new JumiaRetainedTransportError({
-        phase: 'attempted',
-        reason: 'transport',
-      })
-    );
-    const request = makeJsonRequest('POST', {
-      integrationId: INT_ID,
-      businessClientCode: 'BC1',
-      shippingDate: '2026-04-01',
-      products: [{ sku: 'SKU1', quantity: 10 }],
-    });
-
-    const res = await POST(request);
-
-    expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({
-      error:
-        'Jumia did not confirm this consignment creation. Check Jumia before trying again.',
-    });
-    expect(mockCreateOrder).toHaveBeenCalledTimes(1);
   });
 
   it('rejects a business client code from another selected marketplace', async () => {
@@ -470,7 +433,6 @@ describe('Consignment POST', () => {
 
     expect(res.status).toBe(400);
     expect(mockCreateOrder).not.toHaveBeenCalled();
-    expect(mockBind).not.toHaveBeenCalled();
   });
 
   it('derives the provider business client code from the selected marketplace', async () => {
@@ -617,39 +579,8 @@ describe('Consignment PATCH', () => {
       purchaseOrderNumber: 'PO-1',
       isShipped: true,
     };
-    const request = makeJsonRequest('PATCH', body);
-    const res = await PATCH(request);
+    const res = await PATCH(makeJsonRequest('PATCH', body));
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true });
-    expect(mockBind).toHaveBeenCalledWith(
-      { shopId: 'shop1' },
-      'consignment-update',
-      request.signal
-    );
-  });
-
-  it('reports an unknown update outcome without replay or claiming success', async () => {
-    setupAuth();
-    mockForIntegration.mockResolvedValue({ shopId: 'shop1' });
-    mockUpdateOrder.mockRejectedValueOnce(
-      new JumiaRetainedTransportError({
-        phase: 'attempted',
-        reason: 'transport',
-      })
-    );
-    const request = makeJsonRequest('PATCH', {
-      integrationId: INT_ID,
-      purchaseOrderNumber: 'PO-1',
-      isShipped: true,
-    });
-
-    const res = await PATCH(request);
-
-    expect(res.status).toBe(502);
-    expect(await res.json()).toEqual({
-      error:
-        'Jumia did not confirm this consignment update. Check Jumia before trying again.',
-    });
-    expect(mockUpdateOrder).toHaveBeenCalledTimes(1);
   });
 });

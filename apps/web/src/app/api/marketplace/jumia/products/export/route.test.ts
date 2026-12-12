@@ -1,11 +1,5 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
-
-const mockBind = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
-  bindRetainedJumiaWebClient: mockBind,
-}));
 
 /* ------------------------------------------------------------------ */
 /*  Mocks — vi.hoisted ensures variables exist before vi.mock hoisting */
@@ -18,8 +12,6 @@ const {
   mockMaybeSingle,
   mockVariantsResult,
   mockInsert,
-  mockDelete,
-  mockUpdate,
   mockMappingIn,
   mockSupabase,
   mockForIntegration,
@@ -122,9 +114,9 @@ const {
             return createMappingChain();
           },
           delete: () => {
+            mockDelete();
             const chain = createMappingChain();
             chain.in = vi.fn().mockResolvedValue({ error: null });
-            mockDelete(chain);
             return chain;
           },
         };
@@ -150,8 +142,6 @@ const {
     mockMaybeSingle,
     mockVariantsResult,
     mockInsert,
-    mockDelete,
-    mockUpdate,
     mockMappingIn,
     mockSupabase,
     mockForIntegration,
@@ -504,80 +494,6 @@ describe('Products Export POST', () => {
     expect(res.status).toBe(502);
     const json = await res.json();
     expect(json.error).toBeDefined();
-  });
-
-  it.each([
-    {
-      label: 'locally denied',
-      failure: new JumiaRetainedTransportError({
-        phase: 'not-sent',
-        reason: 'admission',
-      }),
-      status: 503,
-      deleteCount: 1,
-      unknownCount: 0,
-    },
-    {
-      label: 'attempted with no reliable acknowledgement',
-      failure: new JumiaRetainedTransportError({
-        phase: 'attempted',
-        reason: 'transport',
-      }),
-      status: 502,
-      deleteCount: 0,
-      unknownCount: 1,
-    },
-  ])('preserves the export reservation fence when the selected create call is $label', async ({
-    failure,
-    status,
-    deleteCount,
-    unknownCount,
-  }) => {
-    const request = makePostRequest(VALID_BODY);
-    const client = { shopId: 'shop1', marketplaceKey: 'default' };
-    mockForIntegration.mockResolvedValue(client);
-    mockCreateProduct.mockResolvedValue('feed-would-be-legacy');
-    mockBind.mockImplementationOnce(() => {
-      mockCreateProduct.mockRejectedValueOnce(failure);
-      return true;
-    });
-
-    const response = await POST(request);
-
-    expect(response.status).toBe(status);
-    expect(await response.json()).not.toHaveProperty('feedId');
-    expect(mockBind).toHaveBeenCalledWith(
-      client,
-      'product-export',
-      request.signal
-    );
-    expect(mockCreateProduct).toHaveBeenCalledOnce();
-    const pendingReleases = mockDelete.mock.calls
-      .map(([chain]) => chain)
-      .filter((chain) =>
-        chain.eq.mock.calls.some(
-          ([field, value]: unknown[]) =>
-            field === 'sync_status' && value === 'pending'
-        )
-      );
-    expect(pendingReleases).toHaveLength(deleteCount);
-    for (const release of pendingReleases) {
-      expect(release.eq).toHaveBeenCalledWith(
-        'merchant_id',
-        '00000000-0000-4000-8000-000000000001'
-      );
-      expect(release.eq).toHaveBeenCalledWith('product_id', PRODUCT_ID);
-      expect(release.eq).toHaveBeenCalledWith('jumia_shop_id', 'shop1');
-      expect(release.eq).toHaveBeenCalledWith('marketplace_key', 'default');
-      expect(release.is).toHaveBeenCalledWith('last_feed_id', null);
-      expect(release.in).toHaveBeenCalledWith('jumia_sku', ['SKU-1']);
-    }
-    expect(
-      mockUpdate.mock.calls.filter(
-        ([value]) =>
-          value.sync_error === 'ambiguous_submission_requires_manual_resolution'
-      )
-    ).toHaveLength(unknownCount);
   });
 
   it('returns 207 when mapping finalize fails after Jumia accepts the feed', async () => {

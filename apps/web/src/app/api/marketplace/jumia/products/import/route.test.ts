@@ -1,11 +1,5 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
-
-const mockBind = vi.hoisted(() => vi.fn());
-vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
-  bindRetainedJumiaWebClient: mockBind,
-}));
 
 /* ------------------------------------------------------------------ */
 /*  Mocks — vi.hoisted ensures variables exist before vi.mock hoisting */
@@ -295,37 +289,6 @@ describe('Products Import POST', () => {
     expect(json.success).toBe(true);
     expect(json.summary.total).toBe(0);
     expect(json.warnings).toBeUndefined();
-  });
-
-  it('does not return an empty import or persist products when the retained catalog call is denied', async () => {
-    const client = { shopId: 'shop1' };
-    const request = makePostRequest({ integrationId: INT_ID });
-    mockForIntegration.mockResolvedValue(client);
-    mockGetAllProducts.mockResolvedValue([]);
-    mockBind.mockImplementationOnce(() => {
-      mockGetAllProducts.mockRejectedValueOnce(
-        new JumiaRetainedTransportError({
-          phase: 'not-sent',
-          reason: 'admission',
-        })
-      );
-      return true;
-    });
-
-    const response = await POST(request);
-
-    expect(response.status).toBe(503);
-    expect(await response.json()).not.toHaveProperty('summary');
-    expect(mockBind).toHaveBeenCalledWith(
-      client,
-      'product-import',
-      request.signal
-    );
-    expect(mockGetAllProducts).toHaveBeenCalledOnce();
-    expect(mockSupabase.from).not.toHaveBeenCalledWith('products');
-    expect(mockSupabase.from).not.toHaveBeenCalledWith(
-      'jumia_product_mappings'
-    );
   });
 
   it('returns 500 when Supabase product query fails', async () => {

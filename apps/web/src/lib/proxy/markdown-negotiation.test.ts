@@ -173,6 +173,8 @@ describe('markdown content negotiation', () => {
       '/imei-check',
       '/compare',
       '/smartphones/compare',
+      '/smartphones/catalog/pages',
+      '/smartphones/catalog/pages.md',
       '/smartphones/brands/apple',
       '/gaming-laptops/graphics/rtx-4070',
       '/blog/category/guides',
@@ -215,6 +217,15 @@ describe('markdown content negotiation', () => {
     await expect(headResponse.text()).resolves.toBe('');
   });
 
+  it('keeps a product named catalog negotiable below a category', () => {
+    expect(isStorefrontMarkdownNegotiablePath('/smartphones/catalog')).toBe(
+      true
+    );
+    expect(isStorefrontMarkdownNegotiablePath('/smartphones/catalog.md')).toBe(
+      true
+    );
+  });
+
   it('exhaustively classifies every static route folder under apps/web/src/app/(storefront)/[slug]', () => {
     const storefrontRoot = join(
       dirname(fileURLToPath(import.meta.url)),
@@ -247,7 +258,15 @@ describe('markdown content negotiation', () => {
           nextSegments[0] === '[category]' &&
           !name.startsWith('[')
         ) {
-          staticCategorySubroutes.add(name.toLowerCase());
+          // /:category/catalog/pages is internal. The parent directory has
+          // no page of its own, so /:category/catalog remains a product URL.
+          if (name === 'catalog') {
+            expect(readdirSync(nextDir)).not.toContainEqual(
+              expect.stringMatching(/^(?:page|route)\.[jt]sx?$/)
+            );
+          } else {
+            staticCategorySubroutes.add(name.toLowerCase());
+          }
         }
         collectRoutes(nextDir, nextSegments);
       }

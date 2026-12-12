@@ -1,6 +1,12 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
+`edfdd8bf6e88a59c42024dc2cacb2f796cb3cb7b`. The category pagination rewrite applies
+to later listing pages on Ogabassey. The internal listing route only serves HTML.
+The existing Vary policy, API and MCP routes, and discovery rules are unchanged.
+This review makes no production rollout claim.
+
+Previously reviewed 12 December 2026 against source revision
 `7866b217f4208673f521e58ae1c01479386c5ae6`. The [pilot issuer](../../apps/web/tools/builder-auth/provider.ts)
 allows the pinned client to renew its read and write grant with or without
 OpenID identity. Store ownership, audience and revocation checks still apply.

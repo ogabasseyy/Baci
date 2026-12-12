@@ -132,6 +132,74 @@ describe('resolveCategoryPageMetadata', () => {
     });
   });
 
+  it('gives page 8 its own canonical and title when the category uses the paginated route', async () => {
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+    mockLoadFilteredCategoryPageData.mockResolvedValue({
+      ...activeCategoryResult,
+      data: {
+        ...activeCategoryResult.data,
+        productCount: 320,
+        productsArePrePaginated: true,
+      },
+    });
+    const metadata = await resolveCategoryPageMetadata({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'accessories',
+      }),
+      searchParams: Promise.resolve({ page: '8' }),
+      paginatedRoute: true,
+    });
+    expect(metadata.alternates?.canonical).toBe(
+      'https://ogabassey.com/accessories?page=8'
+    );
+    expect(metadata.openGraph?.url).toBe(metadata.alternates?.canonical);
+    expect(metadata.description).toContain('Page 8 of 16');
+    expect(metadata.robots).toMatchObject({ index: true });
+  });
+
+  it.each([
+    { page: '1' },
+    { page: 'bad' },
+    { page: ['2', '3'] },
+    { page: '99' },
+  ])('rejects invalid or out-of-range pagination on the paginated route ($page)', async ({
+    page,
+  }) => {
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+    await expect(
+      resolveCategoryPageMetadata({
+        params: Promise.resolve({
+          slug: 'ogabassey.com',
+          category: 'accessories',
+        }),
+        searchParams: Promise.resolve({ page }),
+        paginatedRoute: true,
+      })
+    ).rejects.toThrow('NEXT_NOT_FOUND');
+  });
+
+  it('retains noindex on paginated category filters', async () => {
+    mockGetCachedMerchantByDomain.mockResolvedValue(ogabasseyMerchant);
+    mockLoadFilteredCategoryPageData.mockResolvedValue({
+      ...activeCategoryResult,
+      data: {
+        ...activeCategoryResult.data,
+        productCount: 320,
+        productsArePrePaginated: true,
+      },
+    });
+    const metadata = await resolveCategoryPageMetadata({
+      params: Promise.resolve({
+        slug: 'ogabassey.com',
+        category: 'accessories',
+      }),
+      searchParams: Promise.resolve({ page: '2', sort: 'price-asc' }),
+      paginatedRoute: true,
+    });
+    expect(metadata.robots).toMatchObject({ index: false, follow: true });
+  });
+
   it('awaits searchParams for non-static tenants so filtered queries emit noindex', async () => {
     mockGetCachedMerchant.mockResolvedValue(dynamicMerchant);
 

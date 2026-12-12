@@ -36,6 +36,7 @@ const RELEASE_ENTRYPOINTS = [
 ] as const;
 
 const DYNAMIC_ENTRYPOINTS = [
+  '(catalog)/(listing)/[category]/catalog/pages/page.tsx',
   // Ogabassey Black Friday (#4252): awaits connection()/headers() and reads
   // filter searchParams, falling back to the category listing elsewhere.
   'black-friday/page.tsx',

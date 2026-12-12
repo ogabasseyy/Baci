@@ -46,14 +46,6 @@ not imply every merchant can access every integration by default.
    regenerated. `source_revision` records the reviewed tree for provenance;
    when it resolves in the local history, the binding test also verifies the
    cited contents match that revision.
-   After a squash merge, check the push run on main. Automatic branch
-   deletion can leave a branch-only revision available locally and missing in
-   CI. For a register-only refresh, cite the reviewed main commit directly.
-   If a source change was squashed, compare the reviewed revision with the
-   merged tree and recheck any differences in cited evidence. For a missing
-   revision, bind the register and access map to the verified merged commit,
-   advance the review time and regenerate both digests in a follow-up PR.
-   Verify the push with a fresh single-branch clone that excludes PR history.
 4. Copy the reviewed register to the VPS writer's
    `data/baci-platform-research/capabilities.json`. The prompt records its SHA256,
    source revision and review date; after 14 days it is treated as stale.

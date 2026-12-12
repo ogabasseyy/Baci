@@ -19,13 +19,27 @@ trust_base_flag="$(trust_base "${MUSE_BASE_REF}" "${MUSE_DEFAULT_BRANCH:-}" "${M
 guidance_file="${RUNNER_TEMP}/muse-guidance.md"
 : > "${guidance_file}"
 guidance_bytes=0
-guidance_budget=96000
-guidance_cap=32000
+guidance_budget=32000
+guidance_cap=16000
 guidance_capped=false
+root_primary_emitted=false
+is_root_primary() {
+  case "$1" in
+    AGENTS.md|CLAUDE.md|.github/copilot-instructions.md) return 0 ;;
+    *) return 1 ;;
+  esac
+}
 emit_guidance() {
   candidate="$1"
   phase="$2"
   if [[ "${guidance_capped}" == "true" ]]; then return 0; fi
+  # Root AGENTS.md, CLAUDE.md, and .github/copilot-instructions.md are
+  # projections of the same repo rules. Emit only the first available one
+  # (trusted base first, since base_list runs before head_list) so we don't
+  # inject duplicate root instructions and starve scoped app guidance.
+  if is_root_primary "${candidate}" && [[ "${root_primary_emitted}" == "true" ]]; then
+    return 0
+  fi
   content=""
   source=""
   # Phase is pre-classified by the caller (one git show per candidate), so
@@ -98,6 +112,9 @@ emit_guidance() {
     return 0
   fi
   guidance_bytes=$(( guidance_bytes + block_len ))
+  if is_root_primary "${candidate}"; then
+    root_primary_emitted=true
+  fi
   printf '%s\n' "${block}" >> "${guidance_file}"
 }
 seen_reset

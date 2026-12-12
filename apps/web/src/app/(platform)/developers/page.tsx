@@ -24,6 +24,8 @@ import {
   REST_DISCOVERY_CURL_EXAMPLE,
 } from './developers-data';
 
+import { PartnerApi } from './partner-api';
+
 export const metadata: Metadata = {
   title: DEVELOPERS_PAGE_TITLE,
   description: DEVELOPERS_PAGE_DESCRIPTION,
@@ -48,14 +50,17 @@ export default function DevelopersPage() {
                 Baci API, MCP &amp; AI Agent Documentation
               </h1>
               <p className="text-lg text-muted-foreground leading-relaxed">
-                Integrate AI agents, shopping assistants, and storefront
-                templates with Baci. Every published merchant storefront can
-                expose host-scoped discovery manifests, Markdown mirrors, and a
+                Integrate partner checkouts, AI agents, and storefront templates
+                with Baci. Every published merchant storefront can expose
+                host-scoped discovery manifests, Markdown mirrors, and a
                 read-only Streamable HTTP MCP server unless the merchant opts
                 out in dashboard settings.
               </p>
               <div className="flex flex-wrap gap-3 pt-2">
                 <Button asChild>
+                  <a href="#partner-api">Partner API</a>
+                </Button>
+                <Button asChild variant="outline">
                   <a href="/llms.txt">Read Platform llms.txt</a>
                 </Button>
                 <Button asChild variant="outline">
@@ -65,6 +70,8 @@ export default function DevelopersPage() {
                 </Button>
               </div>
             </header>
+
+            <PartnerApi />
 
             <section aria-labelledby="discovery-heading" className="space-y-6">
               <h2 id="discovery-heading" className="text-2xl font-bold">

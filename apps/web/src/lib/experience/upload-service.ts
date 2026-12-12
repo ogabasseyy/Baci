@@ -41,7 +41,8 @@ export function assembleSource(
 export function sourcePage(
   content: string,
   byteOffset: number,
-  maxBytes: number
+  maxBytes: number,
+  baseDigest?: string
 ) {
   const b = Buffer.from(content);
   if (
@@ -57,6 +58,7 @@ export function sourcePage(
   let end = Math.min(b.length, byteOffset + maxBytes);
   while (end > byteOffset && end < b.length && (b[end] & 192) === 128) end--;
   const make = (end: number) => ({
+    ...(baseDigest ? { baseDigest } : {}),
     content: b.subarray(byteOffset, end).toString('utf8'),
     byteOffset,
     nextCursor: end < b.length ? end : null,

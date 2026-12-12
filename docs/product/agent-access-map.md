@@ -1,10 +1,17 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
-`ff17332476c908a512bb89530350e00a1daf4940`. The category pagination rewrite applies
-to later listing pages on Ogabassey. The internal listing route only serves HTML.
-The existing Vary policy, API and MCP routes, and discovery rules are unchanged.
-This review makes no production rollout claim.
+`5a0d14b74967f6678b34183770d52cde1a2f27ee`. The [pilot issuer](../../apps/web/tools/builder-auth/provider.ts)
+allows the pinned client to renew its read and write grant with or without
+OpenID identity. Store ownership, audience and revocation checks still apply.
+The [consent page](../../apps/web/src/app/auth/builder-oauth/authorize/builder-oauth-consent.tsx)
+offers restart instructions when the signed-in session cannot continue.
+[Source reads](../../apps/web/src/lib/experience/source-service.ts) return
+the artifact digest for exact-version edits. The [authoring guidance](../../apps/web/src/lib/experience/tool-dispatcher.ts)
+uses imported stylesheets in place of style elements. The [capture worker](../../apps/web/tests/experience-browser/checkpoint-b-worker.ts)
+decodes HTML images and accepts inline SVG illustrations with image roles.
+The tool list and private merchant limits remain unchanged. Hosted verification
+is separate.
 
 Previously reviewed 12 December 2026 against source revision
 `c63097446ae17a8dd1434410271196f36095dcb5`. The [developer guide](../../apps/web/src/app/(platform)/developers/partner-api.tsx)

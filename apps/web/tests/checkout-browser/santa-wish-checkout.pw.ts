@@ -235,8 +235,10 @@ test('the verified Santa quote is the same price in cart and checkout', async ({
   await expect(page.getByText(quote, { exact: true })).toBeVisible();
 
   const cartSummary = page.getByRole('region', { name: 'Santa wish cart' });
+  await expect(cartSummary.getByRole('definition')).toHaveText('₦98,500');
   const proceed = cartSummary.getByRole('button', {
-    name: /Proceed to Checkout.*₦98,500/,
+    name: 'Proceed to Checkout',
+    exact: true,
   });
   await expect(proceed).toBeVisible();
   await cartSummary.getByRole('button', { name: 'Review checkout' }).click();

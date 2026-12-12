@@ -1,7 +1,6 @@
 import type { NextRequest } from 'next/server';
 import {
   getConfiguredAppUrl,
-  getExplicitJumiaEnvironment,
   getJumiaClientId,
   getJumiaClientSecret,
 } from '@/env';
@@ -11,6 +10,7 @@ import {
   getUserAccess,
   hasPermission,
 } from '@/lib/api-auth';
+import { getExplicitJumiaEnvironment } from '@/lib/jumia/explicit-jumia-environment';
 import { getJumiaRedirectUri } from '@/lib/jumia/helpers';
 import {
   discoverFreshJumiaOAuthShops,

@@ -5,6 +5,7 @@ import { resolveLexicalModuleSpecifier } from './analytics-delivery-module-speci
 import { jumiaR3IssuerInspection } from './jumia-r3-issuer-inspection';
 
 const root = 'apps/web/src/lib/jumia/';
+const config = `${root}explicit-jumia-environment.ts`;
 const coordinator = `${root}run-jumia-protected-preflight.ts`;
 const issuer = `${root}jumia-preflight-credential-rpc.ts`;
 const preparer = `${root}jumia-preflight-credential-preparation.ts`;
@@ -56,6 +57,7 @@ const coordinatorDependencies = new Map([
 // Exact privileged source receipt. Changing this seam requires a fresh
 // independent review and a deliberate re-pin of the resulting bytes.
 const reviewedSources = new Map([
+  [config, '50ad992f89e0caaf6366cbb0d3f7dc055a5e2c0a66f99cecb4260063caff16b2'],
   ...reviewedWebWires,
   [issuer, '3e258a956f1a91bdaa60e6021bd0c513f9b9b6e0b62a9620db605b917f0b1f5a'],
   [wire, '143aa373d7e77e400c7c2351f6f3e0751c20ed959d6726035c221b20a481a58e'],

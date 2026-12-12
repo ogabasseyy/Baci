@@ -206,6 +206,20 @@ describe('Jumia credential read static scope', () => {
     );
   });
 
+  it('rejects a fallback added to the explicit OAuth environment lookup', () => {
+    const path = `${root}explicit-jumia-environment.ts`;
+    const source = readFileSync(join(repoRoot, path), 'utf8');
+    const changed = source.replace(
+      'process.env.JUMIA_ENVIRONMENT;',
+      "process.env.JUMIA_ENVIRONMENT ?? 'staging';"
+    );
+    expect(changed).not.toBe(source);
+    expect(jumiaR3AuthorityFindings(new Map([[path, source]]))).toEqual([]);
+    expect(jumiaR3AuthorityFindings(new Map([[path, changed]]))).toContain(
+      `${path}: Jumia R3 unreviewed scheduler credential source`
+    );
+  });
+
   it('pins the two fixed shop transports and rejects ignoring a refused permit', () => {
     const fresh = `${root}jumia-fresh-oauth-shops.ts`;
     const destination = `${root}jumia-retained-destination-shops.ts`;

@@ -59,7 +59,7 @@ const sourcePins = new Map<string, string | undefined>([
   ],
   [
     browserImplementation,
-    '00a703eca46b56b2df26976e64cde345152ee1b2d1027ef8a3a242d9e15cf9aa',
+    'becb372694bb30c522e12168ecd9eb3e7b4aaa15d6d2bbc562cf3c4895514b91',
   ],
   [
     exchange,

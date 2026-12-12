@@ -37,7 +37,7 @@ const dormantQuotaConsumers = new Set([
 // Reviewed Q1 and environment hardening: pin auth, selection, exchange and
 // discovery as one flow. Repin only after reviewing changes to that flow.
 const oauthFlowReceipts = new Map([
-  [browser, '00a703eca46b56b2df26976e64cde345152ee1b2d1027ef8a3a242d9e15cf9aa'],
+  [browser, 'becb372694bb30c522e12168ecd9eb3e7b4aaa15d6d2bbc562cf3c4895514b91'],
   [mobile, '43a0ac898c0a61ad4363a831862dcb979333b1cd3e65fd75e03befb8cdef8b1e'],
 ]);
 

@@ -1714,12 +1714,6 @@ export const isProduction = () => env?.NODE_ENV === 'production';
 
 // Jumia
 export const getJumiaEnvironment = () => env?.JUMIA_ENVIRONMENT;
-/** Quota-selected OAuth requires an explicit environment, not the staging default. */
-export const getExplicitJumiaEnvironment = () => {
-  if (isBrowserRuntime()) return undefined;
-  const value = process.env.JUMIA_ENVIRONMENT;
-  return value === 'staging' || value === 'production' ? value : undefined;
-};
 export const getJumiaClientId = () => env?.JUMIA_CLIENT_ID;
 export const getJumiaClientSecret = () => {
   if (typeof window !== 'undefined')

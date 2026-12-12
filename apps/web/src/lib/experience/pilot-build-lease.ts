@@ -29,6 +29,7 @@ export async function claimPilotBuildLease(
   };
   try {
     await renew(true);
+    ctx.onPilotClaimed?.();
   } catch (error) {
     controller.abort();
     throw error;

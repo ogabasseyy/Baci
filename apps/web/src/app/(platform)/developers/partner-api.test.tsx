@@ -35,7 +35,11 @@ describe('Partner API documentation', () => {
     for (const [path, methods] of Object.entries(spec.paths)) {
       for (const method of Object.keys(methods as object)) {
         expect(
-          screen.getByText(`${method.toUpperCase()} ${path}`)
+          screen.getByText(
+            (_, el) =>
+              el?.tagName === 'CODE' &&
+              el.textContent === `${method.toUpperCase()} ${path}`
+          )
         ).toBeInTheDocument();
       }
     }

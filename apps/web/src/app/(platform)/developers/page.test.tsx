@@ -56,7 +56,7 @@ describe('DevelopersPage', () => {
     expect(
       screen.getByRole('heading', {
         level: 1,
-        name: /Baci API, MCP & AI Agent Documentation/i,
+        name: /Build commerce anywhere/i,
       })
     ).toBeInTheDocument();
     expect(

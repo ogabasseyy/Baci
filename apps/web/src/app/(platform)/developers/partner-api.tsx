@@ -1,26 +1,6 @@
 import { Button } from '@/components/ui/button';
 
-const quote = {
-  items: [{ listing_id: 'listing-one', quantity: 1 }],
-  destination: {
-    address_line1: '10 Example Street',
-    city: 'Ikeja',
-    state: 'Lagos',
-    country_code: 'NG',
-  },
-};
-
-const creditOrder = {
-  quote_id: '20000000-0000-4000-8000-000000000001',
-  partner_order_id: 'example-order-42',
-  settlement_method: 'ship_on_credit',
-  square_payment_reference: 'example-capture-42',
-  recipient: {
-    name: 'Example Recipient',
-    phone: '+2348000000000',
-    email: 'recipient@example.invalid',
-  },
-};
+import { examples } from './request-examples';
 
 function RequestBody({ body }: { body: object }) {
   return (
@@ -36,9 +16,10 @@ function RequestBody({ body }: { body: object }) {
 }
 
 function Endpoint({ children }: { children: string }) {
+  const [verb, ...rest] = children.split(' ');
   return (
-    <code className="block break-all font-mono text-sm font-semibold text-primary">
-      {children}
+    <code data-verb={verb} className="break-all">
+      <span>{verb}</span> {rest.join(' ')}
     </code>
   );
 }
@@ -82,7 +63,7 @@ export function PartnerApi() {
         identifiers.
       </p>
       <ol className="space-y-7 text-sm leading-6 text-muted-foreground">
-        <li className="space-y-2">
+        <li id="catalog" className="space-y-2">
           <h3 className="text-base font-semibold text-foreground">
             1. Import the catalog
           </h3>
@@ -96,7 +77,7 @@ export function PartnerApi() {
             after validating a full 200 response.
           </p>
         </li>
-        <li className="space-y-2">
+        <li id="quotes" className="space-y-2">
           <h3 className="text-base font-semibold text-foreground">
             2. Quote delivery before charging
           </h3>
@@ -108,9 +89,9 @@ export function PartnerApi() {
             quote reserves no stock. Request a new quote if it expires or the
             destination or items change.
           </p>
-          <RequestBody body={quote} />
+          <RequestBody body={examples.quotes.body} />
         </li>
-        <li className="space-y-2">
+        <li id="orders" className="space-y-2">
           <h3 className="text-base font-semibold text-foreground">
             3. Submit the captured order
           </h3>
@@ -128,7 +109,7 @@ export function PartnerApi() {
             payment to the partner is separate from the partner’s payment to the
             merchant.
           </p>
-          <RequestBody body={creditOrder} />
+          <RequestBody body={examples.orders.body} />
           <p>
             <strong>Prepaid orders.</strong> Send the <code>payment</code>{' '}
             object defined in the contract instead of the credit fields. A 202
@@ -136,13 +117,15 @@ export function PartnerApi() {
             following endpoint and the <code>partner_order_id</code> query
             parameter.
           </p>
-          <Endpoint>GET /order-submissions</Endpoint>
+          <div id="prepaid">
+            <Endpoint>GET /order-submissions</Endpoint>
+          </div>
           <p>
             Wait for <code>accepted</code> and an order ID. Keep the original
             references if the receipt enters <code>review_required</code>.
           </p>
         </li>
-        <li className="space-y-2">
+        <li id="payments" className="space-y-2">
           <h3 className="text-base font-semibold text-foreground">
             4. Pay an invoice in installments
           </h3>
@@ -154,7 +137,7 @@ export function PartnerApi() {
             For example, a ₦40,000 deposit on a ₦100,000 invoice leaves ₦60,000
             due.
           </p>
-          <RequestBody body={{ amount_minor: 4000000 }} />
+          <RequestBody body={examples.payments.body} />
           <p>
             Repeat the same key and amount while <code>pending</code>. Transfer
             the exact amount once to the <code>active</code> account before
@@ -168,7 +151,7 @@ export function PartnerApi() {
             <code>invoice_payment.account</code>. Skip the PiggyVest endpoint.
           </p>
         </li>
-        <li className="space-y-2">
+        <li id="tracking" className="space-y-2">
           <h3 className="text-base font-semibold text-foreground">
             5. Track delivery and settlement
           </h3>

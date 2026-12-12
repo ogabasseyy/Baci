@@ -1,0 +1,265 @@
+/* Keep the docs rails sticky inside AppBody's horizontal clipping wrapper. */
+[class~="overflow-x-hidden"]:has(> div > .portal) {
+  overflow-x: clip;
+}
+.portal {
+  --ink: #121c39;
+  --secondary-ink: #53617a;
+  --paper: #fff;
+  --line: #dde3ed;
+  --surface: #f5f7fc;
+  --accent-ink: #304ec9;
+  --hover: #ecf0ff;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 15px;
+  min-height: 100vh;
+}
+.portal[data-theme="dark"] {
+  --ink: #eef2ff;
+  --secondary-ink: #b3bfd4;
+  --paper: #0d1323;
+  --line: #2c374e;
+  --surface: #151e32;
+  --accent-ink: #a6baff;
+  --hover: #202f55;
+  color-scheme: dark;
+}
+.portal[data-theme="dark"] .brand img {
+  filter: brightness(0) invert(1);
+}
+.portal[data-theme="light"] .brand img:first-child {
+  display: block;
+}
+.portal[data-theme="light"] .brand img:last-child {
+  display: none;
+}
+.portal :is(a, button, summary, select, input, pre):focus-visible {
+  outline: 3px solid #719bff;
+  outline-offset: 3px;
+}
+.portal button {
+  cursor: pointer;
+}
+.portal svg {
+  flex-shrink: 0;
+  stroke-width: 1.8;
+}
+.header {
+  position: sticky;
+  top: 0;
+  z-index: 38;
+  background: var(--paper);
+  border-bottom: 1px solid var(--line);
+}
+.bar,
+.layout {
+  max-width: 1600px;
+  margin: auto;
+}
+.bar,
+.bar button,
+.wordmark,
+.nav a {
+  display: flex;
+  align-items: center;
+}
+.bar {
+  height: 69px;
+  gap: 16px;
+  padding-inline: clamp(20px, 3vw, 54px);
+}
+.wordmark {
+  gap: 16px;
+  font-size: 16px;
+  font-weight: 620;
+  letter-spacing: -0.03em;
+}
+.wordmark:before {
+  content: "";
+  width: 1px;
+  height: 21px;
+  transform: rotate(20deg);
+  background: var(--line);
+}
+.bar button {
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  border-radius: 9px;
+  font-size: 14px;
+  font-weight: 550;
+}
+.bar .menu {
+  display: none;
+}
+.search {
+  margin-left: auto;
+  padding: 0 10px;
+  width: min(30vw, 335px);
+  color: var(--secondary-ink);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.search kbd {
+  font-size: 11px;
+  line-height: 19px;
+  padding: 0 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  margin-left: auto;
+}
+.theme {
+  width: 38px;
+}
+.ask {
+  background: var(--hover);
+  color: var(--accent-ink);
+  padding: 0 14px;
+}
+.bar button:hover {
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.layout {
+  display: grid;
+  grid-template-columns: clamp(218px, 18vw, 275px) minmax(0, 1fr);
+}
+.nav {
+  position: sticky;
+  align-self: start;
+  top: 70px;
+  height: calc(100dvh - 70px);
+  overflow-y: auto;
+  padding: 30px 18px 26px clamp(16px, 2vw, 32px);
+  border-right: 1px solid var(--line);
+  background: var(--paper);
+  scrollbar-width: thin;
+}
+.nav :where(div + div) {
+  margin-top: 27px;
+}
+.nav p {
+  font-size: 11px;
+  text-transform: uppercase;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  padding: 0 12px;
+  margin: 0 0 9px;
+  color: var(--secondary-ink);
+}
+.nav a {
+  font-size: 14px;
+  line-height: 1.4;
+  min-height: 37px;
+  border-radius: 8px;
+  padding: 8px 12px;
+  gap: 11px;
+  color: var(--secondary-ink);
+  font-weight: 510;
+}
+.nav a:hover {
+  color: var(--ink);
+  background: var(--surface);
+}
+.nav a[aria-current] {
+  color: var(--accent-ink);
+  background: var(--hover);
+  font-weight: 650;
+}
+.nav div:last-child {
+  border-top: 1px solid var(--line);
+  padding-top: 14px;
+}
+.nav div:last-child a {
+  font-size: 12px;
+  justify-content: space-between;
+}
+.main {
+  padding: clamp(20px, 2.4vw, 40px);
+  min-width: 0;
+}
+@media (max-width: 940px) {
+  .layout {
+    display: block;
+  }
+  .bar .menu {
+    display: flex;
+  }
+  .nav {
+    display: none;
+    position: fixed;
+    width: min(325px, 93vw);
+    z-index: 37;
+    box-shadow: 0 25px 40px #18203b30;
+  }
+  .nav[data-open="true"] {
+    display: block;
+  }
+  .main {
+    max-width: 850px;
+    margin: auto;
+  }
+  .nav a {
+    min-height: 44px;
+  }
+}
+@media (max-width: 700px) {
+  .bar {
+    gap: 9px;
+    padding: 0 14px;
+    height: 60px;
+  }
+  .nav {
+    top: 61px;
+    height: calc(100dvh - 61px);
+  }
+  .bar button {
+    min-width: 31px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .brand > div {
+    max-width: 56px;
+  }
+  .wordmark {
+    font-size: 13px;
+    gap: 9px;
+  }
+  .wordmark:before {
+    height: 15px;
+  }
+  .search span,
+  .search kbd {
+    display: none;
+  }
+  .search,
+  .theme {
+    width: auto;
+    background: none;
+    border: none;
+    padding: 0;
+  }
+  .ask {
+    padding: 0 8px;
+  }
+  .main {
+    padding: 16px;
+  }
+}
+@media (max-width: 374px) {
+  .bar {
+    gap: 6px;
+    padding: 0 8px;
+  }
+  .bar button {
+    min-width: 26px;
+  }
+  .wordmark {
+    font-size: 12px;
+  }
+  .ask svg {
+    display: none;
+  }
+}

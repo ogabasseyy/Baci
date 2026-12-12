@@ -5,13 +5,14 @@ const partnerProofRoutes = [
   'apps/web/src/app/api/partners/v1/quotes/route.ts',
   'apps/web/src/app/api/partners/v1/orders/route.ts',
   'apps/web/src/app/api/partners/v1/orders/[orderId]/route.ts',
+  'apps/web/src/app/api/partners/v1/orders/[orderId]/installments/route.ts',
   'apps/web/src/app/api/partners/v1/order-submissions/route.ts',
   'apps/web/src/app/api/internal/partner-order-reconciliation/route.ts',
 ];
 
 describe('eventPipelineShippingCredentialPaths', () => {
   it('allows only the audited shipping quote proof credential paths', () => {
-    expect(eventPipelineShippingCredentialPaths).toHaveLength(38);
+    expect(eventPipelineShippingCredentialPaths).toHaveLength(39);
     expect(eventPipelineShippingCredentialPaths).toContainEqual([
       'apps/web/src/lib/shipping/shipping-quote-route-proof.ts',
       'apps/web/src/env.ts',

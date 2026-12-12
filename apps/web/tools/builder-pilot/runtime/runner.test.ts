@@ -232,6 +232,7 @@ it('cleans up after sandbox failure and accepts a later capture', async () => {
     'RUNNER_UNAVAILABLE'
   );
   expect(io.rm).toHaveBeenCalledTimes(1);
+  const timer = vi.spyOn(globalThis, 'setTimeout');
   await expect(run('capture', {})).resolves.toMatchObject({
     output: { captured: true },
   });
@@ -246,6 +247,7 @@ it('cleans up after sandbox failure and accepts a later capture', async () => {
       ]),
     },
   });
+  expect(timer).toHaveBeenCalledWith(expect.any(Function), 60_000);
   const captureJob = io.mkdir.mock.calls[1]?.[0];
   expect(io.writeFile).toHaveBeenCalledWith(
     `${captureJob}/memory.max`,

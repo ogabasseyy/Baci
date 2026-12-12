@@ -19,10 +19,27 @@ it('binds the checked-in inventory snapshot to current committed source content'
   expect(result).toEqual({
     validationKind: 'repository_snapshot',
     snapshotSha256:
-      '21205e73e1bcdb6cc3ed73ed68cc57a9610cdf34b8de08eed1f2214cb3627c91',
+      '3d1964f77ca9bf3e400e3c9b9692a9438c4b6a37fb05d00109ff047598221fb4',
     validatedSourceSha: expect.stringMatching(/^[a-f0-9]{40}$/),
-    rowCount: 672,
+    rowCount: 674,
   });
+});
+
+it('keeps query-dependent category pagination on the dynamic origin', async () => {
+  const repoRoot = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
+  const inventory = await readStorefrontEdgeInventory(
+    join(
+      repoRoot,
+      'docs/superpowers/evidence/storefront-edge/task-1a-inventory.json'
+    )
+  );
+  expect(inventory.rows).toContainEqual(
+    expect.objectContaining({
+      routePattern: '/{category}/catalog/pages',
+      decision: 'origin_dynamic',
+      reason: 'request_state_or_origin_action_required',
+    })
+  );
 });
 
 it('keeps every private cart endpoint on the dynamic origin', async () => {

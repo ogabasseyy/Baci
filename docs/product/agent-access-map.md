@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
-`aa82f0004184716d9a6843e2e7e2dc9e2bb445ba`. The [developer guide](../../apps/web/src/app/(platform)/developers/partner-api.tsx)
+`c63097446ae17a8dd1434410271196f36095dcb5`. The [developer guide](../../apps/web/src/app/(platform)/developers/partner-api.tsx)
 describes merchant-scoped catalog reads, quotes, order submission, invoice
 installments and tracking. The public contract grants no API permissions.
 Merchant approval and credential scopes still govern order access.

@@ -89,10 +89,10 @@ describe('loadChatAutoReplyHistory', () => {
     expect(await loadChatAutoReplyHistory(bot, 7, 9)).toEqual([]);
   });
 
-  it('returns nothing when the history cannot be read', async () => {
+  it('distinguishes an unavailable history from an empty conversation', async () => {
     vi.spyOn(console, 'error').mockImplementation(() => {});
     stubFetch(() => ({ status: 500 }));
-    expect(await loadChatAutoReplyHistory(bot, 7, 3)).toEqual([]);
+    expect(await loadChatAutoReplyHistory(bot, 7, 3)).toBeNull();
   });
 });
 

@@ -6,6 +6,7 @@ const routeHeadersState = vi.hoisted(() => ({
 
 const mockResolveStorefrontSitemapContext = vi.fn();
 const mockGetNamedSitemapEntries = vi.fn();
+const mockCommercialEntries = vi.fn();
 const mockGetSitemapIndexLinks = vi.fn();
 const mockCreateSitemapResponse = vi.fn();
 const mockCreateSitemapIndexResponse = vi.fn();
@@ -19,6 +20,8 @@ vi.mock('next/headers', () => ({
 vi.mock('../../sitemap-data', () => ({
   resolveStorefrontSitemapContextResult: (...args: unknown[]) =>
     mockResolveStorefrontSitemapContext(...args),
+  getCommercialSupportSitemapEntries: (...args: unknown[]) =>
+    mockCommercialEntries(...args),
   getNamedSitemapEntries: (...args: unknown[]) =>
     mockGetNamedSitemapEntries(...args),
   getSitemapIndexLinks: (...args: unknown[]) =>
@@ -95,8 +98,7 @@ describe('GET /[slug]/sitemap/[id].xml', () => {
     );
     expect(mockGetNamedSitemapEntries).toHaveBeenCalledWith(
       { merchant: { id: 'm1' } },
-      'categories',
-      expect.any(Function)
+      'categories'
     );
     expect(body).toContain('https://ogabassey.com/smartphones');
   });
@@ -110,12 +112,10 @@ describe('GET /[slug]/sitemap/[id].xml', () => {
       context: { merchant: { id: 'm1' } },
     });
     const url = 'https://ogabassey.com/audio/best-under/under-50k';
-    mockGetNamedSitemapEntries.mockImplementationOnce(
-      (_context, _id, onUnavailable) => {
-        if (degraded) onUnavailable();
-        return [{ url }];
-      }
-    );
+    mockCommercialEntries.mockImplementationOnce((_context, onUnavailable) => {
+      if (degraded) onUnavailable();
+      return [{ url }];
+    });
     const { GET } = await import('./route');
     const response = await GET(
       new Request('https://ogabassey.com/sitemap/commercial-support.xml'),
@@ -178,8 +178,7 @@ describe('GET /[slug]/sitemap/[id].xml', () => {
 
     expect(mockGetNamedSitemapEntries).toHaveBeenCalledWith(
       { merchant: { id: 'm1' } },
-      'products',
-      expect.any(Function)
+      'products'
     );
   });
 

@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { createCommercialSitemapResponse } from '../../create-commercial-sitemap-response';
 import {
   createSitemapIndexResponse,
   createSitemapNotFoundResponse,
@@ -42,16 +43,9 @@ export async function GET(
     );
   }
 
-  let degraded = false;
-  const entries = await getNamedSitemapEntries(sitemapContext, id, () => {
-    degraded = true;
-  });
-  const response = createSitemapResponse(entries, sitemapContext.merchant.id);
-  // Still serve price guides, but let the next request retry the manifest.
-  if (degraded) {
-    response.headers.set('cache-control', 'no-store');
-    response.headers.set('cdn-cache-control', 'no-store');
-    response.headers.set('vercel-cdn-cache-control', 'no-store');
+  if (id === 'commercial-support') {
+    return createCommercialSitemapResponse(sitemapContext);
   }
-  return response;
+  const entries = await getNamedSitemapEntries(sitemapContext, id);
+  return createSitemapResponse(entries, sitemapContext.merchant.id);
 }

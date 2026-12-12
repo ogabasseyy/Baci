@@ -48,6 +48,7 @@ test('builder fixture containers are scoped and cleaned after interruption', asy
   const builder = job.steps.find((step) => step.name === 'Run isolated builder auth tests');
   const cleanup = job.steps.find((step) => step.name === 'Clean builder auth test containers');
   assert.equal(builder.id, 'builder-auth-tests');
+  assert.ok(builder.run.includes('pnpm --dir apps/web/tools/builder-auth typecheck'));
   assert.match(cleanup.if, /always\(\)/);
   assert.match(cleanup.if, /self-hosted/);
   assert.match(cleanup.if, /builder-auth-tests/);

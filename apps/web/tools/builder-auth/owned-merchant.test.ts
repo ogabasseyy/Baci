@@ -1,8 +1,8 @@
 import { expect, it, vi } from 'vitest';
-import { getOwnedMerchant } from './owned-merchant';
-import { getLinkedUser } from './user-client';
+import { getOwnedMerchant } from './owned-merchant.ts';
+import { getLinkedUser } from './user-client.ts';
 
-vi.mock('./user-client', () => ({ getLinkedUser: vi.fn() }));
+vi.mock('./user-client.ts', () => ({ getLinkedUser: vi.fn() }));
 
 const config = { url: 'https://synthetic.supabase.co', anonKey: 'synthetic' };
 const actor = 'synthetic-owner';

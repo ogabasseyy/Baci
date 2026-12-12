@@ -20,6 +20,8 @@ import {
 import { createClient } from '@/lib/supabase/server';
 import { jumiaConnectRequestSchema } from '@/schemas/jumia/connect-request';
 import { jumiaOAuthInitiationDiagnostic } from './oauth-diagnostic';
+import { bindRetainedSelfAuthorization } from './retained-self-authorization';
+import { retainedSelfAuthorizationQuotaEnabled } from './retained-self-authorization-quota-enabled';
 import { handleJumiaSelfAuthorizationConnectRequest } from './self-authorization-connect-request';
 
 interface JumiaConnectPostDependencies {
@@ -132,6 +134,12 @@ export function createJumiaConnectPost(
             encryptionKey,
             merchantId,
             supabase,
+            retained: retainedSelfAuthorizationQuotaEnabled
+              ? bindRetainedSelfAuthorization(
+                  parsed.data.clientId,
+                  request.signal
+                )
+              : undefined,
           });
         } catch (error) {
           if (error instanceof JumiaApiError) {

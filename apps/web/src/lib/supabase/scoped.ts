@@ -2,7 +2,10 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { createClient as createSupabaseClient } from '@supabase/supabase-js';
 import { getSupabaseAnonKey, getSupabaseUrl } from '@/env';
 
-export function createScopedClient(token: string): SupabaseClient {
+export function createScopedClient(
+  token: string,
+  fetch?: typeof globalThis.fetch
+): SupabaseClient {
   const supabaseUrl = getSupabaseUrl();
   if (process.env.NODE_ENV === 'production') {
     let parsedUrl: URL;
@@ -23,6 +26,7 @@ export function createScopedClient(token: string): SupabaseClient {
       detectSessionInUrl: false,
     },
     global: {
+      ...(fetch ? { fetch } : {}),
       headers: {
         Authorization: `Bearer ${token}`,
       },

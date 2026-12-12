@@ -1,5 +1,6 @@
 import { NextRequest } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 
 const mockGetUser = vi.fn();
 const mockGetMerchant = vi.fn();
@@ -8,7 +9,11 @@ const mockHasPermission = vi.fn();
 const mockRequireFeature = vi.fn();
 const mockForIntegration = vi.fn();
 const mockGetStock = vi.fn();
+const mockBind = vi.fn();
 
+vi.mock('@/lib/jumia/bind-retained-jumia-web-client', () => ({
+  bindRetainedJumiaWebClient: (...args: unknown[]) => mockBind(...args),
+}));
 vi.mock('next/headers', () => ({ cookies: vi.fn().mockResolvedValue({}) }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(() => ({ auth: { getUser: mockGetUser } })),
@@ -70,6 +75,7 @@ describe('getJumiaConsignmentStock', () => {
     const response = await getJumiaConsignmentStock(request);
     expect(response.status).toBe(403);
     expect(mockForIntegration).not.toHaveBeenCalled();
+    expect(mockBind).not.toHaveBeenCalled();
   });
 
   it('allows a manage-authorized caller to retrieve stock', async () => {
@@ -81,5 +87,26 @@ describe('getJumiaConsignmentStock', () => {
       'NG',
       'SKU-1'
     );
+  });
+
+  it('binds the exact authorized stock read and preserves quota denial', async () => {
+    const jumiaClient = { shopId: 'shop-1', marketplaceKey: 'NG' };
+    mockForIntegration.mockResolvedValueOnce(jumiaClient);
+    mockBind.mockImplementationOnce((client, scope, signal) => {
+      expect(client).toBe(jumiaClient);
+      expect(scope).toBe('consignment-stock');
+      expect(signal).toBe(request.signal);
+      mockGetStock.mockRejectedValueOnce(
+        new JumiaRetainedTransportError({
+          phase: 'not-sent',
+          reason: 'admission',
+        })
+      );
+    });
+
+    const response = await getJumiaConsignmentStock(request);
+
+    expect(response.status).toBe(503);
+    expect(await response.json()).not.toHaveProperty('available');
   });
 });

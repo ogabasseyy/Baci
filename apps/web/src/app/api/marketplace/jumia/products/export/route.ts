@@ -7,12 +7,14 @@ import {
   hasPermission,
 } from '@/lib/api-auth';
 import { checkCsrfProtection } from '@/lib/csrf';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import { JumiaClient } from '@/lib/jumia/client';
 import { JumiaApiError } from '@/lib/jumia/helpers';
 import {
   loadJumiaMarketplaceCurrency,
   validateJumiaMarketplaceCurrencyForMerchant,
 } from '@/lib/jumia/jumia-marketplace-currency';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import { logger } from '@/lib/logger';
 import { requireMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
 import { jumiaExportProductSchema } from '@/schemas/jumia/export-product';
@@ -187,6 +189,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    bindRetainedJumiaWebClient(jumia, 'product-export', req.signal);
     const reservation = await reserveJumiaExportMappings({
       supabase,
       merchantId,
@@ -232,6 +235,15 @@ export async function POST(req: NextRequest) {
       note: `Product mapping reserved for SKU "${primarySku}".`,
     });
   } catch (error) {
+    if (
+      error instanceof JumiaRetainedTransportError &&
+      error.phase === 'not-sent'
+    ) {
+      return NextResponse.json(
+        { error: 'Jumia product submission was not sent. Try again later.' },
+        { status: error.status }
+      );
+    }
     logger.error({ message: 'Export error', error });
     return NextResponse.json({ error: 'Export failed' }, { status: 500 });
   }

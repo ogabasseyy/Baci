@@ -1,8 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { resolveJumiaConsignmentBusinessClientCode } from '@/app/api/marketplace/jumia/consignment/resolve-jumia-consignment-business-client-code';
 import { JumiaApiError } from '@/lib/jumia/helpers';
+import { reserveJumiaRequestSlot } from '@/lib/jumia/jumia-quota-client';
 import { authorizeJumiaMetadata } from '@/lib/jumia/metadata-request';
 import { JumiaShopSchema } from '@/schemas/jumia/shops';
+import { retainedDestinationQuotaEnabled } from './retained-destination-quota-enabled';
 
 export async function GET(request: NextRequest) {
   try {
@@ -17,7 +19,13 @@ export async function GET(request: NextRequest) {
         },
         { status: 409 }
       );
-    const shops = JumiaShopSchema.array().parse(await client.getShops());
+    const shops = retainedDestinationQuotaEnabled
+      ? await client.getRetainedDestinationShops({
+          environment: process.env.JUMIA_ENVIRONMENT,
+          signal: request.signal,
+          reserveVendorSlot: reserveJumiaRequestSlot,
+        })
+      : JumiaShopSchema.array().parse(await client.getShops());
     const matches = shops.filter((shop) => shop.id === client.shopId);
     if (matches.length !== 1)
       return NextResponse.json(

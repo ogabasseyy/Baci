@@ -1,0 +1,2 @@
+supabase/tests/jumia_preflight_claim_scope.sql
+supabase/tests/jumia_preflight_intent_e2e.sql

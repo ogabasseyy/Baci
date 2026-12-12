@@ -1,5 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { type NotificationSendResult, notifyMerchant } from '@/lib/expo-push';
+import type { NotificationSendResult, notifyMerchant } from '@/lib/expo-push';
 import type { JumiaOrder, JumiaOrderItem } from '@/schemas/jumia';
 import type {
   ExistingJumiaOrderRow,
@@ -237,28 +237,36 @@ function getJumiaOrderAmount(order: JumiaOrder) {
   };
 }
 
-export async function notifySyncedJumiaOrder(
+export type JumiaMerchantNotificationSender = typeof notifyMerchant;
+
+export type JumiaOrderNotifier = (
   merchantId: string,
   order: JumiaOrder,
   baciOrderId: string,
   options?: { excludeTokens?: string[] }
-): Promise<NotificationSendResult> {
-  const amount = getJumiaOrderAmount(order);
-  const result = await notifyMerchant(
-    merchantId,
-    'Jumia Order',
-    `Order #${order.number} from ${getCustomerName(order)} - ${formatJumiaOrderAmount(order)}`,
-    {
-      type: 'new_order',
-      source: JUMIA_EXTERNAL_SOURCE,
-      order_id: baciOrderId,
-      order_number: buildJumiaOrderNumber(order.number),
-      jumia_order_id: order.id,
-      amount: amount.value,
-      currency: amount.currency,
-    },
-    'orders',
-    options
-  );
-  return result ?? { sent: 0, failed: 0, errors: [] };
+) => Promise<NotificationSendResult>;
+
+export function createJumiaOrderNotifier(
+  send: JumiaMerchantNotificationSender
+): JumiaOrderNotifier {
+  return async (merchantId, order, baciOrderId, options) => {
+    const amount = getJumiaOrderAmount(order);
+    const result = await send(
+      merchantId,
+      'Jumia Order',
+      `Order #${order.number} from ${getCustomerName(order)} - ${formatJumiaOrderAmount(order)}`,
+      {
+        type: 'new_order',
+        source: JUMIA_EXTERNAL_SOURCE,
+        order_id: baciOrderId,
+        order_number: buildJumiaOrderNumber(order.number),
+        jumia_order_id: order.id,
+        amount: amount.value,
+        currency: amount.currency,
+      },
+      'orders',
+      options
+    );
+    return result ?? { sent: 0, failed: 0, errors: [] };
+  };
 }

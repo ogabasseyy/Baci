@@ -1,0 +1,1 @@
+supabase/tests/jumia_stock_remote_target_fence.sql

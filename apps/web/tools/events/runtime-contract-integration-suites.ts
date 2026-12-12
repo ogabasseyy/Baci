@@ -1,6 +1,8 @@
+import { jumiaIntegrationSuites } from './runtime-contract-jumia-integration-suites';
 import { oxygenIntegrationSuites } from './runtime-contract-oxygen-integration-suites';
 /** Reviewed behavioral suites for split modules; each association must resolve through real imports. */
 export const runtimeIntegrationSuites: Readonly<Record<string, string>> = {
+  ...jumiaIntegrationSuites,
   ...oxygenIntegrationSuites,
   'apps/web/src/components/storefront/ogabassey/redesign/access-search-dock.tsx':
     'apps/web/src/components/storefront/ogabassey/redesign/access-search-experiments.test.tsx',

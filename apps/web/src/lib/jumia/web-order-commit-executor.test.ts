@@ -1,0 +1,269 @@
+import { expect, it, vi } from 'vitest';
+import { createJumiaWebOrderCommitExecutor } from './web-order-commit-executor';
+import {
+  attestSql,
+  begin,
+  canonical,
+  durability,
+  finishSql,
+  importArgs,
+  importSql,
+  lease,
+  sampleSql,
+  sampleValues,
+  upper,
+  window,
+} from './web-order-commit-executor.test-fixture';
+import type { ExecuteJumiaOrderSql } from './web-order-durable-ports';
+
+const result = (command: string, rows: unknown[] = []) => ({ command, rows });
+type WireStatus = 'I' | 'T' | 'E' | null;
+
+function setup(initial: WireStatus = 'I') {
+  let state = initial;
+  const getTransactionStatus = vi.fn(() => state);
+  const query =
+    vi.fn<
+      (sql: string, values?: unknown[]) => Promise<ReturnType<typeof result>>
+    >();
+  const dispose = vi.fn<(use: 'reuse' | 'discard') => void>();
+  const session = { query, dispose, getTransactionStatus };
+  const acquire = vi.fn(async (_signal: AbortSignal) => session);
+  const controller = new AbortController();
+  const execute = createJumiaWebOrderCommitExecutor(acquire);
+  const reply = (command: string, nextState: WireStatus, rows?: unknown[]) =>
+    query.mockImplementationOnce(async () => {
+      state = nextState;
+      return result(command, rows);
+    });
+  return {
+    acquire,
+    controller,
+    dispose,
+    execute,
+    getTransactionStatus,
+    query,
+    reply,
+    session,
+    setState: (next: WireStatus) => {
+      state = next;
+    },
+    start: (fsync: 'on' | 'off' = 'on') => {
+      reply('BEGIN', 'T');
+      reply('SET', 'T');
+      reply('SHOW', 'T', [{ fsync }]);
+    },
+    finish: () =>
+      execute(
+        'finish_work_window',
+        { p_lease: lease, p_upper: upper },
+        controller.signal
+      ),
+  };
+}
+
+it('does not issue work when PostgreSQL reports fsync off', async () => {
+  const job = setup();
+  job.start('off');
+  await expect(job.finish()).rejects.toThrow('unconfirmed');
+  expect(job.query.mock.calls).toEqual([[begin], [durability], ['SHOW fsync']]);
+  expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
+});
+it.each([
+  [
+    ['attest_work_window', { p_request: window }],
+    attestSql,
+    [JSON.stringify(window)],
+    { ...window, status: 'ready' },
+  ],
+  [
+    ['import_work_member_with_cache', importArgs],
+    importSql,
+    sampleValues,
+    canonical,
+  ],
+  [
+    ['verify_completed_work_member_sample', importArgs],
+    sampleSql,
+    sampleValues,
+    true,
+  ],
+  [
+    ['finish_work_window', { p_lease: lease, p_upper: upper }],
+    finishSql,
+    [lease, upper],
+    true,
+  ],
+] as const)('sends fixed named SQL and emits the scalar only after COMMIT for %j', async (call, sql, values, value) => {
+  const job = setup();
+  job.start();
+  job.reply('SELECT', 'T', [{ result: value }]);
+  const pending = Promise.withResolvers<ReturnType<typeof result>>();
+  const commitSent = Promise.withResolvers<void>();
+  job.query.mockImplementationOnce(() => {
+    commitSent.resolve();
+    return pending.promise;
+  });
+  const waiting = job.execute(...call, job.controller.signal);
+  const settled = vi.fn();
+  void waiting.then(settled);
+  await commitSent.promise;
+  expect(job.acquire).toHaveBeenCalledExactlyOnceWith(job.controller.signal);
+  expect(job.query.mock.calls).toEqual([
+    [begin],
+    [durability],
+    ['SHOW fsync'],
+    [sql, values],
+    ['COMMIT'],
+  ]);
+  expect(settled).not.toHaveBeenCalled();
+  expect(job.dispose).not.toHaveBeenCalled();
+  job.setState('I');
+  pending.resolve(result('COMMIT'));
+  expect(await waiting).toEqual(value);
+  expect(job.dispose).toHaveBeenCalledExactlyOnceWith('reuse');
+});
+
+it.each([
+  [['attest_work_window', { p_request: window }], null],
+  [['import_work_member_with_cache', importArgs], null],
+  [['verify_completed_work_member_sample', importArgs], false],
+  [['finish_work_window', { p_lease: lease, p_upper: upper }], false],
+] as const)('commits a correctly typed held result for %j', async (call, value) => {
+  const job = setup();
+  job.start();
+  job.reply('SELECT', 'T', [{ result: value }]);
+  job.reply('COMMIT', 'I');
+  expect(await job.execute(...call, job.controller.signal)).toBe(value);
+  expect(job.query.mock.calls.at(-1)).toEqual(['COMMIT']);
+  expect(job.query).toHaveBeenCalledTimes(5);
+  expect(job.dispose).toHaveBeenCalledExactlyOnceWith('reuse');
+});
+
+it.each([
+  'T',
+  'E',
+  null,
+] as const)('refuses inherited transaction status %s before any SQL', async (state) => {
+  const job = setup(state);
+  await expect(job.finish()).rejects.toThrow(
+    'Jumia order transaction unconfirmed'
+  );
+  expect(job.acquire).toHaveBeenCalledOnce();
+  expect(job.query).not.toHaveBeenCalled();
+  expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
+});
+
+it.each([
+  ['SQL type mismatch', 'SELECT', 'T', [{ result: 'true' }]],
+  ['no row', 'SELECT', 'T', []],
+  ['multiple rows', 'SELECT', 'T', [{ result: true }, { result: true }]],
+  ['foreign row keys', 'SELECT', 'T', [{ result: true, value: true }]],
+  ['wrong tag', 'UPDATE', 'T', [{ result: true }]],
+  ['transaction lost', 'SELECT', 'I', [{ result: true }]],
+] as const)('throws and destroys without committing %s', async (_label, tag, state, rows) => {
+  const job = setup();
+  job.start();
+  job.reply(tag, state, [...rows]);
+  await expect(job.finish()).rejects.toThrow(
+    'Jumia order transaction unconfirmed'
+  );
+  expect(job.query.mock.calls.map(([sql]) => sql)).toEqual([
+    begin,
+    durability,
+    'SHOW fsync',
+    finishSql,
+  ]);
+  expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
+});
+
+it.each([
+  'lost response',
+  'ROLLBACK',
+  'wrong commit state',
+  'extra commit rows',
+])('never exposes or retries a provisional result after %s', async (kind) => {
+  const job = setup();
+  job.start();
+  job.reply('SELECT', 'T', [{ result: canonical }]);
+  if (kind === 'lost response')
+    job.query.mockRejectedValueOnce(Error('synthetic private response'));
+  else
+    job.reply(
+      kind === 'ROLLBACK' ? 'ROLLBACK' : 'COMMIT',
+      kind === 'wrong commit state' ? 'T' : 'I',
+      kind === 'extra commit rows' ? [{}] : []
+    );
+  await expect(
+    job.execute(
+      'import_work_member_with_cache',
+      importArgs,
+      job.controller.signal
+    )
+  ).rejects.toThrow(/^Jumia order transaction unconfirmed$/);
+  expect(job.query.mock.calls.map(([sql]) => sql)).toEqual([
+    begin,
+    durability,
+    'SHOW fsync',
+    importSql,
+    'COMMIT',
+  ]);
+  expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
+});
+
+it('tears down a late acquisition and removes the abort listener without issuing SQL', async () => {
+  const job = setup();
+  const pending = Promise.withResolvers<typeof job.session>();
+  job.acquire.mockReturnValueOnce(pending.promise);
+  const remove = vi.spyOn(job.controller.signal, 'removeEventListener');
+  const waiting = job.finish();
+  job.controller.abort();
+  await expect(waiting).rejects.toThrow('Jumia order transaction unconfirmed');
+  expect(job.dispose).not.toHaveBeenCalled();
+  pending.resolve(job.session);
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(job.query).not.toHaveBeenCalled();
+  expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
+  expect(remove).toHaveBeenCalledExactlyOnceWith('abort', expect.any(Function));
+});
+
+it.each([
+  'select',
+  'commit',
+] as const)('discards on cancellation without waiting for a noncooperative %s', async (phase) => {
+  const job = setup();
+  job.start();
+  if (phase === 'commit') job.reply('SELECT', 'T', [{ result: true }]);
+  const pending = Promise.withResolvers<ReturnType<typeof result>>();
+  const started = Promise.withResolvers<void>();
+  job.query.mockImplementationOnce(() => {
+    started.resolve();
+    return pending.promise;
+  });
+  const waiting = job.finish();
+  await started.promise;
+  job.controller.abort();
+  await expect(waiting).rejects.toThrow('Jumia order transaction unconfirmed');
+  expect(job.dispose).toHaveBeenCalledExactlyOnceWith('discard');
+  if (phase === 'select') pending.reject(Error('late synthetic failure'));
+  else pending.resolve(result('COMMIT'));
+  await new Promise<void>((resolve) => setImmediate(resolve));
+  expect(job.query).toHaveBeenCalledTimes(phase === 'select' ? 4 : 5);
+  expect(job.acquire).toHaveBeenCalledOnce();
+  expect(job.dispose).toHaveBeenCalledTimes(1);
+});
+
+it('does not acquire a session for pre-cancelled or unsupported calls', async () => {
+  const job = setup();
+  job.controller.abort();
+  await expect(job.finish()).rejects.toThrow(
+    'Jumia order transaction unconfirmed'
+  );
+  const unsupported = job.execute as unknown as (
+    ...call: [string, object, AbortSignal]
+  ) => ReturnType<ExecuteJumiaOrderSql>;
+  await expect(
+    unsupported('select-anything', {}, new AbortController().signal)
+  ).rejects.toThrow('Jumia order transaction unconfirmed');
+  expect(job.acquire).not.toHaveBeenCalled();
+});

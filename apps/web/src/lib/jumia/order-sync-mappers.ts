@@ -2,15 +2,23 @@ import { randomBytes } from 'node:crypto';
 import { sanitizeText } from '@/lib/sanitize-core';
 import type { JumiaOrder, JumiaOrderItem } from '@/schemas/jumia';
 import {
-  calculateJumiaOrderMoney,
-  mapJumiaPaymentStatus,
-} from './order-sync-money';
+  buildJumiaCanonicalFields,
+  buildJumiaImportItemFields,
+  getCustomerName,
+  JUMIA_EXTERNAL_SOURCE,
+  sanitizeHttpsUrl,
+  sanitizeShippingAddress,
+} from './order-sync-import-fields';
 
-export const JUMIA_EXTERNAL_SOURCE = 'jumia';
+export {
+  buildJumiaOrderNumber,
+  type CanonicalShippingStatus,
+  getCustomerName,
+  JUMIA_EXTERNAL_SOURCE,
+  mapJumiaShippingStatus,
+} from './order-sync-import-fields';
+
 const JUMIA_DEFAULT_SHOP_ID = 'oauth';
-const JUMIA_MARKETPLACE_EMAIL_DOMAIN = '@marketplace.usebaci.local';
-const JUMIA_MARKETPLACE_EMAIL_PREFIX = 'jumia-';
-const JUMIA_ORDER_NUMBER_PREFIX = 'JUMIA-';
 
 const DEFAULT_LOOKBACK_MS = 7 * 24 * 60 * 60 * 1000;
 const SYNC_OVERLAP_MS = 10 * 60 * 1000;
@@ -88,75 +96,6 @@ export function getJumiaSyncLowerBound(
   return formatJumiaOrderTimestamp(Math.max(0, parsed - SYNC_OVERLAP_MS));
 }
 
-export function getCustomerName(order: JumiaOrder): string {
-  const address = order.shippingAddress;
-  const name = `${address.firstName || ''} ${address.lastName || ''}`.trim();
-  return sanitizeText(name || 'Jumia Customer', 200);
-}
-
-export type CanonicalShippingStatus =
-  | 'delivered'
-  | 'shipped'
-  | 'cancelled'
-  | 'returned'
-  | 'processing'
-  | 'pending';
-
-export function mapJumiaShippingStatus(
-  status: string
-): CanonicalShippingStatus {
-  const normalized = status.toLowerCase();
-  if (normalized.includes('cancel') || normalized.includes('fail')) {
-    return 'cancelled';
-  }
-  if (normalized.includes('return')) return 'returned';
-  if (normalized.includes('delivered')) return 'delivered';
-  if (normalized.includes('shipped') || normalized.includes('ready')) {
-    return 'shipped';
-  }
-  if (normalized.includes('pack') || normalized.includes('process')) {
-    return 'processing';
-  }
-  return 'pending';
-}
-
-export function buildJumiaOrderNumber(orderNumber: string): string {
-  const normalized = sanitizeText(orderNumber, 120).trim().toUpperCase();
-  if (!normalized) {
-    throw new Error('Cannot build Jumia order number from empty input');
-  }
-  return normalized.startsWith(JUMIA_ORDER_NUMBER_PREFIX)
-    ? normalized
-    : `${JUMIA_ORDER_NUMBER_PREFIX}${normalized}`;
-}
-
-function buildMarketplaceEmail(orderId: string) {
-  const safeId = orderId.replace(/[^a-zA-Z0-9._-]/g, '-').toLowerCase();
-  return `${JUMIA_MARKETPLACE_EMAIL_PREFIX}${safeId}${JUMIA_MARKETPLACE_EMAIL_DOMAIN}`;
-}
-
-function sanitizeShippingAddress(address: JumiaOrder['shippingAddress']) {
-  return {
-    firstName: sanitizeText(address.firstName, 120),
-    lastName: sanitizeText(address.lastName, 120),
-    address: sanitizeText(address.address, 500),
-    city: sanitizeText(address.city, 160),
-    postalCode: sanitizeText(address.postalCode || '', 40),
-    ward: sanitizeText(address.ward || '', 160),
-    region: sanitizeText(address.region, 160),
-    countryName: sanitizeText(address.countryName, 160),
-  };
-}
-
-function sanitizeHttpsUrl(value: string): string | null {
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' ? url.toString() : null;
-  } catch {
-    return null;
-  }
-}
-
 export function resolveJumiaOrderMarketplaceKey(
   integration: MarketplaceIntegrationRow
 ): string {
@@ -165,19 +104,14 @@ export function resolveJumiaOrderMarketplaceKey(
     : integration.marketplace_key?.trim() || 'default';
 }
 
-export function buildJumiaCacheRow(
-  integration: MarketplaceIntegrationRow,
+/** Provider data only. The protected import binds tenant/order IDs and
+ * notification state independently, never from this projection. */
+export function buildJumiaProviderCacheFrame(
   order: JumiaOrder,
-  items: JumiaOrderItem[] | null,
-  existing: ExistingJumiaOrderRow | undefined,
-  baciOrderId: string
+  items: readonly JumiaOrderItem[] | null
 ) {
   return {
-    merchant_id: integration.merchant_id,
-    jumia_order_id: order.id,
     jumia_order_number: sanitizeText(order.number, 120),
-    jumia_shop_id: integration.shop_id || JUMIA_DEFAULT_SHOP_ID,
-    marketplace_key: resolveJumiaOrderMarketplaceKey(integration),
     status: sanitizeText(order.status, 80),
     customer_name: getCustomerName(order),
     customer_phone: '',
@@ -198,6 +132,27 @@ export function buildJumiaCacheRow(
     total_amount: order.totalAmount.value,
     currency: order.totalAmount.currency,
     created_at_jumia: order.createdAt,
+  };
+}
+
+export function buildJumiaCacheRow(
+  integration: MarketplaceIntegrationRow,
+  order: JumiaOrder,
+  items: JumiaOrderItem[] | null,
+  existing: ExistingJumiaOrderRow | undefined,
+  baciOrderId: string
+) {
+  const { jumia_order_number, ...provider } = buildJumiaProviderCacheFrame(
+    order,
+    items
+  );
+  return {
+    merchant_id: integration.merchant_id,
+    jumia_order_id: order.id,
+    jumia_order_number,
+    jumia_shop_id: integration.shop_id || JUMIA_DEFAULT_SHOP_ID,
+    marketplace_key: resolveJumiaOrderMarketplaceKey(integration),
+    ...provider,
     baci_order_id: baciOrderId,
     notification_sent: existing?.notification_sent ?? false,
   };
@@ -210,52 +165,27 @@ export function buildCanonicalJumiaOrderPayload(
   items: JumiaOrderItem[],
   importedAt = new Date().toISOString()
 ) {
-  if (items.length === 0) {
-    throw new Error(
-      `Cannot build canonical Jumia order ${order.id} (${order.number}) without order items`
-    );
-  }
-
-  const money = calculateJumiaOrderMoney(
-    order.id,
-    order.totalAmount.value,
-    items
-  );
-  const shippingAddress = sanitizeShippingAddress(order.shippingAddress);
-  const orderNumber = sanitizeText(order.number, 120);
-  const jumiaStatus = sanitizeText(order.status, 80);
-  const shippingStatus = mapJumiaShippingStatus(jumiaStatus);
+  const {
+    notes,
+    shipping_address,
+    created_at,
+    updated_at,
+    jumia_order_number,
+    jumia_status,
+    expected_item_count: _expectedItemCount,
+    ...fields
+  } = buildJumiaCanonicalFields(order, items);
 
   return {
     merchant_id: integration.merchant_id,
-    order_number: buildJumiaOrderNumber(order.number),
-    customer_name: getCustomerName(order),
-    customer_email: buildMarketplaceEmail(order.id),
-    customer_phone: '',
-    shipping_status: shippingStatus,
-    payment_status: mapJumiaPaymentStatus(shippingStatus, order.isPrepayment),
-    total: money.total,
-    subtotal: money.subtotal,
-    shipping_fee: money.shippingFee,
-    tax_amount: money.taxAmount,
-    discount_amount: money.discountAmount,
-    currency: order.totalAmount.currency,
-    original_currency: order.totalAmount.currency,
-    original_total: money.originalTotal,
+    ...fields,
     source: JUMIA_EXTERNAL_SOURCE,
     payment_method: JUMIA_EXTERNAL_SOURCE,
-    notes: `Imported from Jumia order ${orderNumber}`,
-    shipping_address: {
-      address: shippingAddress.address,
-      address_line1: shippingAddress.address,
-      city: shippingAddress.city,
-      state: shippingAddress.region,
-      postal_code: shippingAddress.postalCode,
-      country: shippingAddress.countryName,
-    },
+    notes,
+    shipping_address,
     tracking_token: trackingToken,
-    created_at: order.createdAt,
-    updated_at: order.updatedAt,
+    created_at,
+    updated_at,
     external_source: JUMIA_EXTERNAL_SOURCE,
     external_id: order.id,
     imported_at: importedAt,
@@ -264,8 +194,8 @@ export function buildCanonicalJumiaOrderPayload(
       shopId: integration.shop_id || JUMIA_DEFAULT_SHOP_ID,
       marketplaceKey: resolveJumiaOrderMarketplaceKey(integration),
       jumiaOrderId: order.id,
-      jumiaOrderNumber: orderNumber,
-      jumiaStatus,
+      jumiaOrderNumber: jumia_order_number,
+      jumiaStatus: jumia_status,
       jumiaUpdatedAt: order.updatedAt,
     },
   };
@@ -278,23 +208,9 @@ export function buildOrderItems(
   items: JumiaOrderItem[],
   importedAt = new Date().toISOString()
 ) {
-  return items.map((item, index) => ({
+  return buildJumiaImportItemFields(items).map((fields) => ({
     order_id: orderId,
-    product_id: null,
-    name: sanitizeText(item.product.name, 300),
-    price: item.paidPrice ?? item.itemPrice,
-    quantity: 1,
-    image_url: sanitizeHttpsUrl(item.product.imageUrl),
-    line_id: index + 1,
-    line_extension_amount: item.paidPrice ?? item.itemPrice,
-    item_description: sanitizeText(item.product.name, 300),
-    sellers_item_id: sanitizeText(item.product.sellerSku, 120),
-    fulfillment_data: {
-      source_platform: JUMIA_EXTERNAL_SOURCE,
-      jumia_order_item_id: item.id,
-      seller_sku: sanitizeText(item.product.sellerSku, 120),
-      status: sanitizeText(item.status, 80),
-    },
+    ...fields,
     created_at: importedAt,
   }));
 }

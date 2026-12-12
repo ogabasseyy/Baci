@@ -14,12 +14,14 @@ import {
   getMerchantForApiRequest,
   toUserAccess,
 } from '@/lib/get-merchant-for-api-request';
+import { bindRetainedJumiaWebClient } from '@/lib/jumia/bind-retained-jumia-web-client';
 import {
   JumiaApiError,
   JumiaClient,
   jumiaErrorResponse,
 } from '@/lib/jumia/client';
 import { updateStock } from '@/lib/jumia/feeds';
+import { JumiaRetainedTransportError } from '@/lib/jumia/jumia-retained-transport';
 import {
   getPushReadyJumiaStockMappings,
   loadJumiaStockMappings,
@@ -143,6 +145,7 @@ export async function POST(request: NextRequest) {
 
     // Settle previously accepted stock feeds first: a later rejection resets
     // the cursor so the mapping is retried instead of skipped forever.
+    bindRetainedJumiaWebClient(jumiaClient, 'product-stock', request.signal);
     const reconciliation = await reconcileJumiaStockFeeds(
       supabase,
       jumiaClient,
@@ -236,6 +239,15 @@ export async function POST(request: NextRequest) {
       message: `Pushed ${stockUpdates.length} stock updates to Jumia`,
     });
   } catch (error) {
+    if (
+      error instanceof JumiaRetainedTransportError &&
+      error.phase === 'not-sent'
+    ) {
+      return NextResponse.json(
+        { error: 'Jumia stock sync could not complete. Try again later.' },
+        { status: error.status }
+      );
+    }
     if (error instanceof JumiaApiError) {
       return jumiaErrorResponse(error);
     }

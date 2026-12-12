@@ -10,10 +10,16 @@ import {
   getUserAccess,
   hasPermission,
 } from '@/lib/api-auth';
+import { getExplicitJumiaEnvironment } from '@/lib/jumia/explicit-jumia-environment';
 import { getJumiaRedirectUri } from '@/lib/jumia/helpers';
+import {
+  discoverFreshJumiaOAuthShops,
+  isJumiaFreshOAuthShopQuotaSelected,
+} from '@/lib/jumia/jumia-fresh-oauth-shops';
 import { jumiaOAuthDiagnostic } from '@/lib/jumia/oauth-diagnostic';
 import { logger } from '@/lib/logger';
 import { getMerchantFeatureAccess } from '@/lib/merchant-feature-gates';
+import type { JumiaShop } from '@/schemas/jumia';
 import { runJumiaOAuthCallbackDiagnostic } from './oauth-diagnostic';
 import { parseJumiaOAuthDiagnosticContext } from './oauth-diagnostic-context';
 import { exchangeJumiaOAuthTokens } from './oauth-exchange';
@@ -21,22 +27,15 @@ import { persistJumiaOAuthConnection } from './oauth-persistence';
 import { redirectForJumiaOAuthPersistence } from './oauth-persistence-redirect';
 import { jumiaOAuthCallbackRedirect } from './oauth-redirect';
 
-/** RFC 6749 standard error codes plus common Jumia-specific ones. */
-const KNOWN_OAUTH_ERRORS = new Set([
-  'access_denied',
-  'invalid_request',
-  'unauthorized_client',
-  'server_error',
-  'temporarily_unavailable',
-  'invalid_scope',
-]);
 // react-doctor-disable-next-line react-doctor/nextjs-no-side-effect-in-get-handler -- OAuth providers call callbacks with GET; state cookie, authenticated merchant, and merchant-cookie checks gate persistence.
 export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const code = searchParams.get('code');
     const state = searchParams.get('state');
-    const rawError = searchParams.get('error');
+    const safeError = jumiaOAuthCallbackRedirect.safeOAuthError(
+      searchParams.get('error')
+    );
     const cookieMerchantId = request.cookies.get('jumia_merchant_id')?.value;
     const diagnosticId = request.cookies.get(
       jumiaOAuthDiagnostic.cookieName
@@ -57,34 +56,7 @@ export async function GET(request: NextRequest) {
     }
     // Mobile flow: pass code back via deep link, don't exchange here
     if (request.cookies.get('jumia_oauth_platform')?.value === 'mobile') {
-      if (rawError) {
-        const safeError = KNOWN_OAUTH_ERRORS.has(rawError)
-          ? rawError
-          : 'oauth_error';
-        return jumiaOAuthCallbackRedirect.clear(
-          jumiaOAuthCallbackRedirect.create(request, { error: safeError })
-        );
-      }
-      if (!code || code.length > 2048) {
-        return jumiaOAuthCallbackRedirect.clear(
-          jumiaOAuthCallbackRedirect.create(request, { error: 'no_code' })
-        );
-      }
-
-      const ticketId = request.cookies.get('jumia_ticket_id')?.value;
-      if (!ticketId || ticketId.length > 200) {
-        return jumiaOAuthCallbackRedirect.clear(
-          jumiaOAuthCallbackRedirect.create(request, {
-            error: 'ticket_invalid',
-          })
-        );
-      }
-
-      const response = jumiaOAuthCallbackRedirect.create(request, {
-        code,
-        ticketId,
-      });
-      return jumiaOAuthCallbackRedirect.clear(response);
+      return jumiaOAuthCallbackRedirect.mobileHandoff(request, code, safeError);
     }
 
     const auth = await authenticateApiRequest(request);
@@ -133,10 +105,7 @@ export async function GET(request: NextRequest) {
       });
     }
 
-    if (rawError) {
-      const safeError = KNOWN_OAUTH_ERRORS.has(rawError)
-        ? rawError
-        : 'oauth_error';
+    if (safeError) {
       logger.error({
         message: 'Jumia Callback OAuth error',
         error: safeError,
@@ -221,6 +190,26 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    const quotaSelected = isJumiaFreshOAuthShopQuotaSelected();
+    if (quotaSelected && cookieMerchantId !== merchantId) {
+      const response = jumiaOAuthCallbackRedirect.create(request, {
+        error: 'session_expired',
+      });
+      response.headers.set('Cache-Control', 'private, no-store');
+      return jumiaOAuthCallbackRedirect.clear(response);
+    }
+    // The selected path must never use the legacy implicit staging default.
+    const environment = quotaSelected
+      ? getExplicitJumiaEnvironment()
+      : undefined;
+    if (quotaSelected && !environment) {
+      const response = jumiaOAuthCallbackRedirect.create(request, {
+        error: 'oauth_not_configured',
+      });
+      response.headers.set('Cache-Control', 'private, no-store');
+      return jumiaOAuthCallbackRedirect.clear(response);
+    }
+
     let tokens: Awaited<ReturnType<typeof exchangeJumiaOAuthTokens>>;
     try {
       tokens = await exchangeJumiaOAuthTokens({
@@ -230,6 +219,7 @@ export async function GET(request: NextRequest) {
         merchantId,
         redirectUri: jumiaRedirectUri,
         variant,
+        ...(environment === undefined ? {} : { environment }),
       });
     } catch {
       return jumiaOAuthCallbackRedirect.create(request, {
@@ -237,10 +227,40 @@ export async function GET(request: NextRequest) {
       });
     }
 
+    let freshDiscovery:
+      | {
+          shops: JumiaShop[];
+          tokenExpiresAt: Date;
+        }
+      | undefined;
+    if (environment !== undefined) {
+      const now = Date.now();
+      const tokenExpiresAt = new Date(now + tokens.expires_in * 1000);
+      const shops =
+        tokenExpiresAt.getTime() > now
+          ? await discoverFreshJumiaOAuthShops({
+              accessToken: tokens.access_token,
+              environment,
+              signal: request.signal,
+              tokenExpiresAt,
+            })
+          : null;
+      if (!shops?.length) {
+        // A successful token exchange spent the code. Start a new flow.
+        const response = jumiaOAuthCallbackRedirect.create(request, {
+          error: 'shop_discovery_reconnect',
+        });
+        response.headers.set('Cache-Control', 'private, no-store');
+        return jumiaOAuthCallbackRedirect.clear(response);
+      }
+      freshDiscovery = { shops, tokenExpiresAt };
+    }
+
     const persistence = await persistJumiaOAuthConnection({
       merchantId,
       supabase: auth.supabase,
       tokens,
+      ...(freshDiscovery === undefined ? {} : { freshDiscovery }),
     });
     // VARIANT-TEST: REMOVE — append variant outcome to the browser URL.
     const variantResult = variant

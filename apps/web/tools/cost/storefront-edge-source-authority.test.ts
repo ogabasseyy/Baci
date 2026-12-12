@@ -94,6 +94,10 @@ describe('readStorefrontEdgeSourceAuthority', () => {
         }),
         expect.objectContaining({
           sourcePath:
+            'apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/orders/[orderId]/page.tsx',
+        }),
+        expect.objectContaining({
+          sourcePath:
             'apps/web/src/app/(storefront)/[slug]/(utility)/imei-check/[serviceSlug]/page.tsx',
         }),
         expect.objectContaining({

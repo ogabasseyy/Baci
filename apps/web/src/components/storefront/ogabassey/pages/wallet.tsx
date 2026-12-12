@@ -242,16 +242,19 @@ export function OgabasseyV2Wallet({
               <div className="flex-1 flex flex-col">
                 {transactions.length > 0 ? (
                   <div className="p-2 space-y-1">
-                    {transactions.map((tx) => (
+                    {transactions.map((tx) => {
+                      const addsToBalance =
+                        tx.type === 'credit' || tx.type === 'refund';
+                      return (
                       <div
                         key={tx.id}
                         className="wallet-transaction flex items-center justify-between gap-3 p-4 rounded-lg"
                       >
                         <div className="flex min-w-0 items-center gap-3">
                           <div
-                            className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center ${tx.type === 'credit' ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}
+                            className={`w-10 h-10 shrink-0 rounded-full flex items-center justify-center ${addsToBalance ? 'bg-green-100 text-green-600' : 'bg-red-100 text-red-600'}`}
                           >
-                            {tx.type === 'credit' ? (
+                            {addsToBalance ? (
                               <Plus size={18} />
                             ) : (
                               <History size={18} />
@@ -267,13 +270,14 @@ export function OgabasseyV2Wallet({
                           </div>
                         </div>
                         <span
-                          className={`shrink-0 font-bold text-sm tabular-nums ${tx.type === 'credit' ? 'text-green-600' : 'text-gray-900'}`}
+                          className={`shrink-0 font-bold text-sm tabular-nums ${addsToBalance ? 'text-green-600' : 'text-gray-900'}`}
                         >
-                          {tx.type === 'credit' ? '+' : '-'}{' '}
+                          {addsToBalance ? '+' : '-'}{' '}
                           {NGN_CURRENCY_FORMATTER.format(tx.amount)}
                         </span>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 ) : (
                   <div className="flex-1 flex items-center justify-center">

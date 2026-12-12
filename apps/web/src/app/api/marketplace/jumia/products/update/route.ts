@@ -115,14 +115,15 @@ export async function POST(request: NextRequest) {
       throw err;
     }
 
+    const mappingScope = {
+      supabase,
+      merchantId,
+      productId,
+      shopId: client.shopId,
+      marketplaceKey: client.marketplaceKey,
+    };
     const { mappings, error: mappingError } =
-      await loadIntegrationScopedMappings({
-        supabase,
-        merchantId,
-        productId,
-        shopId: client.shopId,
-        marketplaceKey: client.marketplaceKey,
-      });
+      await loadIntegrationScopedMappings(mappingScope);
     if (mappingError) {
       logger.error({
         message: 'Failed to load Jumia mappings',
@@ -199,22 +200,16 @@ export async function POST(request: NextRequest) {
       }
     }
     const updatedAt = new Date().toISOString();
-    // A timestamp alone would let same-tick saves pass the post-feed guard.
-    const updateToken = randomUUID();
-    const mappingIds = readyMappings.map((mapping) => mapping.id);
     const writeLocalMapping = (acceptedStatusFeedId?: string) =>
       persistJumiaLocalProductUpdate({
-        supabase,
-        merchantId,
-        mappingIds,
+        ...mappingScope,
+        mappings: readyMappings,
         updatedAt,
         isActive: overrides.is_active,
         acceptedStatusFeedId,
       });
-    if (!proof) {
-      const failure = await writeLocalMapping();
-      if (failure) return failure;
-    }
+    let local = proof ? null : await writeLocalMapping();
+    if (local && !local.ok) return local.response;
 
     const feedIds: string[] = [];
     const feedErrors: string[] = [];
@@ -229,8 +224,8 @@ export async function POST(request: NextRequest) {
         proof
       );
       if (proof && feedIds[0]) {
-        const failure = await writeLocalMapping(feedIds[0]);
-        if (failure) return failure;
+        local = await writeLocalMapping(feedIds[0]);
+        if (!local.ok) return local.response;
       }
     }
 
@@ -247,16 +242,17 @@ export async function POST(request: NextRequest) {
       ));
     }
 
-    // Persist only the accepted SKU subset. Preserve feed IDs on persistence
-    // failure so the caller can reconcile instead of blindly resubmitting.
+    const statusToken = local?.statusToken;
     const persistResult = await persistSubmittedJumiaPriceUpdate({
       supabase,
       merchantId,
-      mappings: readyMappings,
+      mappings: statusToken
+        ? readyMappings.map((m) => ({ ...m, update_token: statusToken }))
+        : readyMappings,
       overrides,
       submittedSkus,
       updatedAt,
-      updateToken,
+      updateToken: randomUUID(),
     });
     if (!persistResult.ok) {
       return NextResponse.json(

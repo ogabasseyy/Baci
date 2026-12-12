@@ -51,6 +51,25 @@ export function createJumiaWebOrderExpoSettlement(
         claim.expiresAt !== scope.expiresAt
       )
         return false;
+      // Read trusted server configuration only for a valid attempt, before
+      // binding its one send permit. Never put the credential on the frame.
+      if (signal.aborted) return false;
+      requireCurrent?.();
+      let accessToken: string | undefined;
+      try {
+        const { getExpoAccessToken } = await import('@/env');
+        if (signal.aborted) return false;
+        requireCurrent?.();
+        accessToken = getExpoAccessToken();
+        if (
+          accessToken &&
+          (accessToken.trim() !== accessToken ||
+            !/^[\w.~+/-]+=*$/.test(accessToken))
+        )
+          return false;
+      } catch {
+        return false;
+      }
       const snapshot = Object.freeze({
         ...prepared.frame,
         nonce: randomUUID(),
@@ -62,7 +81,7 @@ export function createJumiaWebOrderExpoSettlement(
       };
       if (!(await call('bind', snapshot)) || signal.aborted) return false;
       requireCurrent?.();
-      const proof = await prepared.sendOnce(signal);
+      const proof = await prepared.sendOnce(signal, accessToken);
       if (signal.aborted || proof.kind !== 'expo-no-reachable-devices')
         return false;
       requireCurrent?.();

@@ -19,7 +19,7 @@ OAUTH = (
     "20261203202000_jumia_native_oauth_order_manifest",
     "20261203203000_jumia_native_oauth_order_effect",
     "20261203204000_jumia_native_oauth_order_notification",
-    "20261203205000_jumia_native_oauth_order_finish",
+    "20261203205001_jumia_native_oauth_order_finish",
     "20261203206000_jumia_native_oauth_order_retained_selection",
     "20261203207000_jumia_native_oauth_order_manifest_readback",
 )

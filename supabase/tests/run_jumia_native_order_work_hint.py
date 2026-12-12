@@ -116,7 +116,7 @@ def main():
                 "20260627134638_preserve_imported_order_item_snapshots",
                 "20261203114545_jumia_order_scheduler_storage",
                 "20261203120000_jumia_order_scheduler_notification_receipt",
-                "20261203121500_jumia_order_scheduler_notification_writer",
+                "20261203121459_jumia_order_scheduler_notification_writer",
                 "20261203172000_jumia_operational_oauth_family",
                 "20261203180000_jumia_order_durable_window",
                 "20261203180500_jumia_order_durable_window_execution",

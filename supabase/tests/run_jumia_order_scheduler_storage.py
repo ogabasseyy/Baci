@@ -10,7 +10,7 @@ from uuid import uuid4
 HERE = Path(__file__).resolve().parent
 MIGRATION = HERE.parent / 'migrations/20261203114545_jumia_order_scheduler_storage.sql'
 NOTIFICATION_MIGRATION = HERE.parent / 'migrations/20261203120000_jumia_order_scheduler_notification_receipt.sql'
-WRITER_MIGRATION = HERE.parent / 'migrations/20261203121500_jumia_order_scheduler_notification_writer.sql'
+WRITER_MIGRATION = HERE.parent / 'migrations/20261203121459_jumia_order_scheduler_notification_writer.sql'
 
 
 def conflicting_sessions(psql, env):

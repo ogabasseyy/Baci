@@ -23,7 +23,11 @@ vi.mock('./jumia-single-https-attempt', () => ({
 
 beforeEach(() => send.mockReset());
 
-it('posts one exact immutable projection and correlates all accepted tickets in request order', async () => {
+const bearer = 'synthetic-expo-bearer';
+it.each([
+  undefined,
+  bearer,
+])('keeps the immutable payload and its ticket order unchanged with optional bearer %#', async (accessToken) => {
   const input = work();
   const original = { ...input.claim };
   const prepared = prepareJumiaWebOrderExpoAcceptance(
@@ -37,8 +41,8 @@ it('posts one exact immutable projection and correlates all accepted tickets in 
   const signal = new AbortController().signal;
   const payload = `[${bodyOne},${bodyTwo}]`;
   const results = await Promise.all([
-    prepared?.sendOnce(signal),
-    prepared?.sendOnce(signal),
+    prepared?.sendOnce(signal, accessToken),
+    prepared?.sendOnce(signal, accessToken),
   ]);
   expect(results).toEqual([
     {
@@ -57,9 +61,24 @@ it('posts one exact immutable projection and correlates all accepted tickets in 
     redirect: 'error',
     cache: 'no-store',
     signal: expect.any(AbortSignal),
-    headers: { accept: 'application/json', 'content-type': 'application/json' },
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      ...(accessToken ? { authorization: `Bearer ${bearer}` } : {}),
+    },
     body: payload,
   });
+});
+
+it('holds an otherwise valid ticket that reflects the configured bearer', async () => {
+  const signal = new AbortController().signal;
+  const prepared = prepareJumiaWebOrderExpoAcceptance(work(), signal);
+  send.mockResolvedValueOnce(
+    wire(JSON.stringify({ data: [one, { ...two, id: `echo.${bearer}.end` }] }))
+  );
+  await expect(prepared?.sendOnce(signal, bearer)).resolves.toEqual(held);
+  await expect(prepared?.sendOnce(signal, bearer)).resolves.toEqual(held);
+  expect(send).toHaveBeenCalledTimes(1);
 });
 
 it.each([
@@ -90,6 +109,7 @@ it.each<{
   body?: string;
 }>([
   { name: 'HTTP 201', status: 201 },
+  { name: 'Expo auth rejection', status: 401 },
   { name: 'HTTP 421', status: 421 },
   { name: 'redirect', status: 307, headers: { location: '/again' } },
   { name: 'foreign response URL', url: 'https://different.invalid' },
@@ -139,8 +159,8 @@ it.each<{
   const signal = new AbortController().signal;
   const prepared = prepareJumiaWebOrderExpoAcceptance(work(), signal);
   send.mockResolvedValueOnce(wire(body ?? goodBody, { status, headers }, url));
-  await expect(prepared?.sendOnce(signal)).resolves.toEqual(held);
-  await expect(prepared?.sendOnce(signal)).resolves.toEqual(held);
+  await expect(prepared?.sendOnce(signal, bearer)).resolves.toEqual(held);
+  await expect(prepared?.sendOnce(signal, bearer)).resolves.toEqual(held);
   expect(send).toHaveBeenCalledTimes(1);
 });
 

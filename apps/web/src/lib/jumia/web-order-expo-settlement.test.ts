@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   held,
   one,
+  URL,
   wire,
   work,
 } from './web-order-expo-acceptance.test-support';
@@ -13,8 +14,11 @@ import { native } from './web-order-native-oauth-effects.test-helpers';
 import { createJumiaWebNativeOAuthOrderNotification } from './web-order-native-oauth-notification';
 import { createJumiaWebOrderNotificationDelivery } from './web-order-notification-delivery';
 
-const send = vi.hoisted(() => vi.fn());
-vi.mock('@/env', () => ({}));
+const { send, getExpoAccessToken } = vi.hoisted(() => ({
+  send: vi.fn(),
+  getExpoAccessToken: vi.fn<() => string | undefined>(),
+}));
+vi.mock('@/env', () => ({ getExpoAccessToken }));
 vi.mock('./jumia-single-https-attempt', () => ({
   sendJumiaSingleHttpsAttempt: send,
 }));
@@ -22,7 +26,10 @@ const rejection = {
   status: 'error',
   details: { error: 'DeviceNotRegistered' },
 };
-beforeEach(() => send.mockReset());
+beforeEach(() => {
+  send.mockReset();
+  getExpoAccessToken.mockReset();
+});
 
 type Phase = 'bind' | 'read' | 'settle';
 function fixture(
@@ -39,7 +46,7 @@ function fixture(
   const signal = new AbortController().signal;
   const commands: string[] = [];
   let recorded = false;
-  const execute: ExecuteJumiaExpoSql = async (op, args) => {
+  const execute = vi.fn<ExecuteJumiaExpoSql>(async (op, args) => {
     if (op !== 'order_expo_terminal') throw Error('unexpected command');
     const { action, request } = args;
     commands.push(action);
@@ -56,7 +63,7 @@ function fixture(
       status: action === 'bind' ? 'bound' : status,
       nonce: options.mismatch ? attemptId : request.nonce,
     });
-  };
+  });
   const legacy = vi.fn(async () => true);
   const write = vi
     .fn()
@@ -80,8 +87,48 @@ function fixture(
     expect(legacy).not.toHaveBeenCalled();
     return outcome;
   }
-  return { run, claim, commands, input };
+  return { run, claim, commands, execute };
 }
+
+it('reads server Expo auth before binding and sends it only as a fixed-endpoint header', async () => {
+  const f = fixture();
+  const accessToken = 'synthetic-configured-expo-bearer';
+  getExpoAccessToken.mockImplementation(() => {
+    expect(f.commands).toEqual([]);
+    return accessToken;
+  });
+  expect(getExpoAccessToken).not.toHaveBeenCalled();
+
+  expect(await f.run([rejection, rejection])).toBe('no-reachable-devices');
+  expect(getExpoAccessToken).toHaveBeenCalledTimes(1);
+  expect(send).toHaveBeenCalledExactlyOnceWith(
+    URL,
+    expect.objectContaining({
+      headers: expect.objectContaining({
+        authorization: `Bearer ${accessToken}`,
+      }),
+      redirect: 'error',
+    })
+  );
+  expect(send.mock.calls[0]?.[1].body).not.toContain(accessToken);
+  expect(JSON.stringify(f.execute.mock.calls)).not.toContain(accessToken);
+  expect(f.commands).toEqual(['bind', 'settle']);
+});
+
+it.each([
+  'throws',
+  'malformed',
+] as const)('does not bind or POST if configured auth %s', async (failure) => {
+  const f = fixture();
+  getExpoAccessToken.mockImplementation(() => {
+    if (failure === 'throws') throw Error('synthetic credential load error');
+    return 'synthetic-expo-bearer\n';
+  });
+
+  expect(await f.run([rejection, rejection])).toBe(false);
+  expect(f.commands).toEqual([]);
+  expect(send).not.toHaveBeenCalled();
+});
 
 it('only acknowledges the exact committed negative outcome and reads it without a second send', async () => {
   const f = fixture();

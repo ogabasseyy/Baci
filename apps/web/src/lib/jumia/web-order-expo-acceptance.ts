@@ -94,7 +94,10 @@ type Prepared = Readonly<{
     payloadSha256: string;
     recipients: readonly Readonly<{ id: string; tokenSha256: string }>[];
   }>;
-  sendOnce: (signal: AbortSignal) => Promise<ExpoAcceptance>;
+  sendOnce: (
+    signal: AbortSignal,
+    accessToken?: string
+  ) => Promise<ExpoAcceptance>;
 }>;
 
 /** Only the future trusted scheduler prepares this with a single committed
@@ -123,7 +126,10 @@ export function prepareJumiaWebOrderExpoAcceptance(
         payloadSha256: prepared.payloadSha256,
         recipients: prepared.recipients,
       }),
-      async sendOnce(sendSignal: AbortSignal): Promise<ExpoAcceptance> {
+      async sendOnce(
+        sendSignal: AbortSignal,
+        accessToken?: string
+      ): Promise<ExpoAcceptance> {
         // Consumed even if cancelled or unacknowledged; never refresh/retry.
         if (used) return HELD;
         used = true;
@@ -151,6 +157,9 @@ export function prepareJumiaWebOrderExpoAcceptance(
             headers: {
               accept: 'application/json',
               'content-type': 'application/json',
+              ...(accessToken
+                ? { authorization: `Bearer ${accessToken}` }
+                : {}),
             },
             body: prepared.payload,
           });
@@ -171,6 +180,14 @@ export function prepareJumiaWebOrderExpoAcceptance(
           if (!decoded || !remaining()) return HELD;
           const projection = projectJumiaExpoTickets(decoded.body, prepared);
           if (!projection || !remaining()) return HELD;
+          if (
+            accessToken &&
+            projection.kind !== 'expo-no-reachable-devices' &&
+            projection.tickets.some(({ ticketId }) =>
+              ticketId.includes(accessToken)
+            )
+          )
+            return HELD;
           return Object.freeze({
             ...projection,
             claim: prepared.claim,

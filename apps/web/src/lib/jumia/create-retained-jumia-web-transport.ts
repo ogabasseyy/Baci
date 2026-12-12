@@ -1,5 +1,6 @@
 import 'server-only';
 import { Buffer } from 'node:buffer';
+import { createRetainedJumiaWebQuotaPacer } from './create-retained-jumia-web-quota-pacer';
 import {
   discardJumiaPreflightBody,
   readBoundedJumiaPreflightJson,
@@ -165,8 +166,7 @@ export function createRetainedJumiaWebTransport(
     AbortSignal.timeout(duration),
   ]);
   let closed = false;
-  const remaining = () => {
-    const now = performance.now();
+  const remaining = (now = performance.now()) => {
     const currentWall = Date.now();
     if (
       closed ||
@@ -185,24 +185,31 @@ export function createRetainedJumiaWebTransport(
     return Math.min(deadline - now, expiresAt - currentWall);
   };
   const current = () => remaining() > 0;
+  const takeLocalTurn = createRetainedJumiaWebQuotaPacer();
   const attempt = createJumiaRetainedTransport(
     loaded,
     {
       connection: loaded,
       signal,
       reserveVendorSlot: async ({ signal: attemptSignal }) => {
-        if (!current()) return null;
-        const permit = await options.reserve({
-          deadline,
-          signal: attemptSignal,
-          isCurrent: current,
-        });
-        return permit && current()
-          ? {
-              consume: () =>
-                current() && permit.consume() === true && current(),
-            }
-          : null;
+        const settle = await takeLocalTurn(attemptSignal, remaining);
+        if (!settle) return null;
+        try {
+          if (attemptSignal.aborted || !current()) return null;
+          const permit = await options.reserve({
+            deadline,
+            signal: attemptSignal,
+            isCurrent: current,
+          });
+          return permit && current()
+            ? {
+                consume: () =>
+                  current() && permit.consume() === true && current(),
+              }
+            : null;
+        } finally {
+          settle();
+        }
       },
       sendVendorAttempt: options.send,
     },

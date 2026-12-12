@@ -17,7 +17,7 @@ from run_jumia_order_cross_window_overlap import HERE, MIGRATIONS, VAT_SCHEMA, V
 
 EFFECT = "20261203203000_jumia_native_oauth_order_effect"
 NOTIFICATION = "20261203204000_jumia_native_oauth_order_notification"
-FINISH = "20261203205000_jumia_native_oauth_order_finish"
+FINISH = "20261203205001_jumia_native_oauth_order_finish"
 FIXTURE = HERE / "jumia_native_oauth_order_finish.sql"
 REGISTRY = HERE.parents[1] / "apps/web/tools/db/replay-registry"
 

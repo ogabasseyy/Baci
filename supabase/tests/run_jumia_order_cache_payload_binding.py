@@ -32,7 +32,7 @@ def main():
                 '-f', MIGRATIONS / '20260627134638_preserve_imported_order_item_snapshots.sql',
                 '-f', MIGRATIONS / '20261203114545_jumia_order_scheduler_storage.sql',
                 '-f', MIGRATIONS / '20261203120000_jumia_order_scheduler_notification_receipt.sql',
-                '-f', MIGRATIONS / '20261203121500_jumia_order_scheduler_notification_writer.sql',
+                '-f', MIGRATIONS / '20261203121459_jumia_order_scheduler_notification_writer.sql',
                 '-f', MIGRATIONS / '20261203180000_jumia_order_durable_window.sql',
                 '-f', MIGRATIONS / '20261203180500_jumia_order_durable_window_execution.sql',
                 '-f', MIGRATIONS / '20261203186000_jumia_order_cross_window_overlap.sql',

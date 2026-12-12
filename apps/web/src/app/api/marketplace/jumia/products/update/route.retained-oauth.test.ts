@@ -138,7 +138,6 @@ async function bindOAuthFixture({
     ok: true,
     currency: 'NGN',
   });
-  harness.mocks.mappingUpdate.mockResolvedValueOnce({ error: null, count: 1 });
 
   return {
     post: () => harness.post(request),
@@ -172,7 +171,7 @@ describe('combined retained OAuth product update', () => {
       success: true,
       feedIds: ['status-accepted', 'price-accepted'],
     });
-    expect(harness.mocks.mappingUpdate).toHaveBeenCalledBefore(
+    expect(harness.mocks.statusRpc).toHaveBeenCalledBefore(
       harness.mocks.updatePrice
     );
     expect(harness.mocks.rpc).toHaveBeenCalledOnce();
@@ -193,7 +192,7 @@ describe('combined retained OAuth product update', () => {
       feedIds: ['status-accepted'],
       errors: [expect.stringContaining('Price update was not sent')],
     });
-    expect(harness.mocks.mappingUpdate).toHaveBeenCalledOnce();
+    expect(harness.mocks.statusRpc).toHaveBeenCalledOnce();
     expect(harness.mocks.rpc).not.toHaveBeenCalled();
   });
 
@@ -204,11 +203,11 @@ describe('combined retained OAuth product update', () => {
   ] as const)('preserves the status acknowledgment without reserving for price after %s', async (stop) => {
     const f = await bindOAuthFixture();
     const clock = vi.spyOn(performance, 'now');
-    harness.mocks.mappingUpdate.mockReset().mockImplementationOnce(async () => {
+    harness.mocks.statusRpc.mockImplementationOnce(async () => {
       if (stop === 'abort') f.abort();
       else if (stop === 'destination change') f.changeDestination();
       else clock.mockReturnValue(performance.now() + 31_000);
-      return { error: null, count: 1 };
+      return { error: null, data: '00000000-0000-4000-8000-000000000123' };
     });
     try {
       const response = await f.post();
@@ -253,6 +252,7 @@ describe('combined retained OAuth product update', () => {
       feedIds: [],
     });
     expect(harness.mocks.mappingUpdate).not.toHaveBeenCalled();
+    expect(harness.mocks.statusRpc).not.toHaveBeenCalled();
     expect(harness.mocks.rpc).not.toHaveBeenCalled();
   });
 });

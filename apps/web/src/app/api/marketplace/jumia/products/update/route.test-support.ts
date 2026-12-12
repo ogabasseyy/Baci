@@ -7,6 +7,7 @@ const mockMappingsOrder = vi.fn();
 const mockMappingUpdate = vi.fn();
 const mockMappingUpdateIn = vi.fn();
 const mockRpc = vi.fn();
+const mockStatusRpc = vi.fn();
 const mockForIntegration = vi.fn();
 const mockRequireMerchantFeatureAccess = vi.fn();
 const mockPushStatusUpdates = vi.fn();
@@ -69,7 +70,10 @@ const mockSupabase = {
 
     return {};
   }),
-  rpc: (...args: unknown[]) => mockRpc(...args),
+  rpc: (name: string, payload: unknown) =>
+    name === 'apply_jumia_product_status_updates'
+      ? mockStatusRpc(name, payload)
+      : mockRpc(name, payload),
 };
 
 vi.mock('next/headers', () => ({ cookies: vi.fn().mockResolvedValue({}) }));
@@ -193,6 +197,10 @@ function reset() {
   mockPushPriceUpdates.mockResolvedValue(undefined);
   vi.mocked(updatePrice).mockReset();
   vi.mocked(updateStatus).mockReset();
+  mockStatusRpc.mockReset().mockResolvedValue({
+    data: '00000000-0000-4000-8000-000000000123',
+    error: null,
+  });
   mockRpc.mockResolvedValue({ error: null });
 }
 
@@ -210,6 +218,7 @@ export const updateRouteTestHarness = {
     mappingUpdate: mockMappingUpdate,
     mappingUpdateIn: mockMappingUpdateIn,
     rpc: mockRpc,
+    statusRpc: mockStatusRpc,
     forIntegration: mockForIntegration,
     requireMerchantFeatureAccess: mockRequireMerchantFeatureAccess,
     pushStatusUpdates: mockPushStatusUpdates,

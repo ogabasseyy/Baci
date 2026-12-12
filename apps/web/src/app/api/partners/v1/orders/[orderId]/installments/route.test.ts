@@ -22,7 +22,10 @@ import { usePartnerLifecycleTransport } from '../../../partner-lifecycle-transpo
 import { POST as quote } from '../../../quotes/route';
 import { POST as submit } from '../../route';
 import { GET as track } from '../route';
-import { verifyRollbackRetry } from './installment-finalizer.test-support';
+import {
+  verifyInstallmentValidity,
+  verifyRollbackRetry,
+} from './installment-finalizer.test-support';
 import { POST as requestInstallment } from './route';
 
 const reserve = vi.hoisted(() =>
@@ -182,7 +185,9 @@ describe.runIf(fixtureEnabled)('Ogabassey PiggyVest installments', () => {
     expect(reserve).toHaveBeenCalledTimes(1);
     expect((await installment(70000, deposit)).status).toBe(409);
     expect((await installment(balanceMinor, balance)).status).toBe(409);
+    verifyInstallmentValidity(orderId, depositMinor, 'requested');
     await attach(0, '1000000001');
+    verifyInstallmentValidity(orderId, depositMinor, 'active');
     expect(
       await expectJson(await installment(depositMinor, deposit), 200)
     ).toMatchObject({

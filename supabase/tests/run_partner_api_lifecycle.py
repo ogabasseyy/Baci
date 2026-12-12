@@ -145,6 +145,7 @@ def seed_fixture(directory):
         migration('20261212014900'),
         migration('20261212024500'),
         migration('20261212030500'),
+        migration('20261212062500'),
     ])
     subprocess.run(
         ['psql', '-Xq', '-v', 'ON_ERROR_STOP=1', '-h', str(directory), '-p', DATABASE_PORT,

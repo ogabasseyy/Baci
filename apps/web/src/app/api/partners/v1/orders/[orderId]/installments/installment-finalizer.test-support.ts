@@ -75,3 +75,22 @@ export function verifyRollbackRetry(orderId: string) {
       `)
   ).toBe('review');
 }
+
+export function verifyInstallmentValidity(
+  orderId: string,
+  amountMinor: number,
+  status: 'requested' | 'active'
+) {
+  expect(
+    fixtureSql(`
+    BEGIN;
+    UPDATE public.orders SET payment_status = 'partially_paid', amount_paid = 1 WHERE id = '${orderId}';
+    SELECT status FROM public.piggyvest_order_account_requests WHERE order_id = '${orderId}';
+    UPDATE public.orders SET amount_paid = total - ${amountMinor} / 100.0 WHERE id = '${orderId}';
+    SELECT status FROM public.piggyvest_order_account_requests WHERE order_id = '${orderId}';
+    UPDATE public.orders SET amount_paid = amount_paid + 0.01 WHERE id = '${orderId}';
+    SELECT status FROM public.piggyvest_order_account_requests WHERE order_id = '${orderId}';
+    ROLLBACK;
+  `)
+  ).toBe(`${status}\n${status}\nsuperseded`);
+}

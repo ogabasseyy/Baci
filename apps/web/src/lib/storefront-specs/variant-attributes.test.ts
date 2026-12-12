@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import {
   canonicalizeVariantAxis,
   getAvailableOptionsForAxis,
-  getRenderableAxesFromOptions,
   getRenderableVariantAxes,
   getVariantAttributeOptions,
   mergeVariantAxisOptions,
@@ -10,19 +9,6 @@ import {
 } from './variant-attributes';
 
 describe('storefront variant attribute helpers', () => {
-  it('applies priority and exclusions to already merged options', () => {
-    const options = {
-      color: ['black', 'red'],
-      storage: ['64GB', '128GB'],
-      condition: ['new', 'used'],
-      ram: ['4GB'],
-    };
-    expect(getRenderableAxesFromOptions(options)).toEqual([
-      'condition',
-      'storage',
-    ]);
-  });
-
   it('canonicalizes variant axis labels', () => {
     expect(canonicalizeVariantAxis(' SIM Type ')).toBe('sim_type');
     expect(canonicalizeVariantAxis('Color-Hex')).toBe('color_hex');

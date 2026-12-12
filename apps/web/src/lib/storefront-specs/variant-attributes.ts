@@ -4,7 +4,9 @@ import {
   normalizeCommerceVariantOption,
 } from '@baci/shared/lib/commerce-variant-axis';
 import { normalizeCanonicalProductCondition } from '@baci/shared/lib/product-condition';
-import { isRenderableVariantAxis } from './non-renderable-variant-axes';
+import { getRenderableAxesFromOptions } from './renderable-axes-from-options';
+
+export { getRenderableAxesFromOptions };
 
 interface VariantAttributeDefinition {
   options?: unknown;
@@ -277,30 +279,4 @@ export function getRenderableVariantAxes(
   return getRenderableAxesFromOptions(
     mergeVariantAxisOptions(variants, source, fallbackCondition)
   );
-}
-
-export function getRenderableAxesFromOptions(
-  options: Record<string, string[]>
-) {
-  const priorityOrder = [
-    'condition',
-    'storage',
-    'ram',
-    'sim_type',
-    'connectivity',
-    'size',
-    'platform',
-  ];
-
-  return Object.entries(options)
-    .filter(([axis, options]) => isRenderableVariantAxis(axis, options.length))
-    .sort(([leftAxis], [rightAxis]) => {
-      const leftPriority = priorityOrder.indexOf(leftAxis);
-      const rightPriority = priorityOrder.indexOf(rightAxis);
-      const priorityDifference =
-        (leftPriority === -1 ? priorityOrder.length : leftPriority) -
-        (rightPriority === -1 ? priorityOrder.length : rightPriority);
-      return priorityDifference || leftAxis.localeCompare(rightAxis);
-    })
-    .map(([axis]) => axis);
 }

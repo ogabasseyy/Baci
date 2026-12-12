@@ -1,4 +1,5 @@
 import {
+  act,
   CheckoutPage,
   continueToPaymentAfterPickupCheck,
   expect,
@@ -114,6 +115,9 @@ it('shows the capped savings and resumes the same Paystack attempt after expiry'
       .find((candidate) => !candidate.hasAttribute('disabled'));
     expect(button).toBeDefined();
     fireEvent.click(button as HTMLButtonElement);
+    // The first submission lazy-loads the checkout and gateway handlers.
+    // Keep their cold transform time outside the request assertion deadline.
+    await act(() => vi.dynamicImportSettled());
 
     await waitFor(() => {
       expect(createOrder).toHaveBeenCalledWith(

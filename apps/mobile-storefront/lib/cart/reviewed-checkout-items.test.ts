@@ -10,6 +10,7 @@ const cached = [
     slug: 'phone',
     quantity: 3,
     price: 100,
+    catalog_price: 100,
     negotiatedPrice: 80,
     negotiationStatus: 'accepted',
     hasAssurance: true,
@@ -66,6 +67,7 @@ it('uses the reviewed remaining lines, quantity and price while discarding inval
       id: 'line',
       quantity: 2,
       price: 120,
+      catalog_price: 120,
       negotiatedPrice: undefined,
       hasAssurance: true,
       variant_attributes: { color: 'Blue' },
@@ -85,10 +87,11 @@ it('keeps reviewed voucher prizes free despite a positive catalog price', () => 
       { ...review.lines[0], voucherToken: 'prize', voucherAwardId: 'award' },
     ],
   };
-  expect(reviewedCheckoutItems(cached, prize)[0].price).toBe(0);
-  expect(
-    reviewedCheckoutItems(cached, prize)[0].negotiatedPrice
-  ).toBeUndefined();
+  expect(reviewedCheckoutItems(cached, prize)[0]).toMatchObject({
+    price: 0,
+    catalog_price: 120,
+    negotiatedPrice: undefined,
+  });
 });
 
 it.each([
@@ -151,4 +154,16 @@ it.each([
     voucher_award_id: 'old-award',
   });
   expect(partial.lines[0]).toMatchObject({ voucherToken, voucherAwardId });
+});
+
+it('preserves canonical isSantaOffer one-unit bounds on reviewed checkout items', () => {
+  const santaReview = {
+    ...review,
+    lines: [{ ...review.lines[0], quantity: 1, isSantaOffer: true }],
+  };
+  expect(reviewedCheckoutItems(cached, santaReview)[0]).toMatchObject({
+    isSantaOffer: true,
+    max_quantity: 1,
+    quantity: 1,
+  });
 });

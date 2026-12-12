@@ -1,3 +1,7 @@
+import {
+  SANTA_WISH_OFFER_MEDIA_TYPE,
+  type SantaWishOffer,
+} from '@baci/shared/lib/santa-wish-offer';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SANTA_MERCHANT_SLUG_HEADER } from '@/lib/agentic/santa-merchant-slug-header';
 import {
@@ -25,6 +29,35 @@ function makeStreamingResponse(
   );
 }
 
+function makeStructuredResponse(
+  reply: string,
+  merchantSlug?: string,
+  offers: SantaWishOffer[] = []
+): Response {
+  return Response.json(
+    { reply, offers },
+    {
+      headers: {
+        'Content-Type': SANTA_WISH_OFFER_MEDIA_TYPE,
+        ...(merchantSlug ? { [SANTA_MERCHANT_SLUG_HEADER]: merchantSlug } : {}),
+      },
+    }
+  );
+}
+
+function freshOffer(): SantaWishOffer {
+  return {
+    santaOfferId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+    productId: '11111111-1111-4111-8111-111111111111',
+    slug: 'phone',
+    name: 'Phone',
+    catalogPrice: 450_000,
+    grantedPrice: 445_000,
+    currency: 'NGN',
+    expiresAt: new Date(Date.now() + 60_000).toISOString(),
+  };
+}
+
 const wishUnavailableNotice =
   'Santa is not taking wishes right now. You can still ask us a question.';
 
@@ -49,7 +82,6 @@ function makeOptions(
         { id: 'user-1', role: 'user', content: 'Hello' } as const,
       ],
       abortControllerRef: { current: null as AbortController | null },
-      processedActionsRef: { current: new Set<string>() },
       setMessages,
       onCartAction: vi.fn(async () => {}),
       onMerchantSlug: vi.fn(),
@@ -64,10 +96,10 @@ describe('streamSantaReply', () => {
     vi.restoreAllMocks();
   });
 
-  it('streams the assistant reply into messages', async () => {
+  it('renders a structured chat-only reply', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => makeStreamingResponse('Ho ho ho!', 'winter-store'))
+      vi.fn(async () => makeStructuredResponse('Ho ho ho!', 'winter-store'))
     );
     const { messages, options } = makeOptions();
 
@@ -82,7 +114,7 @@ describe('streamSantaReply', () => {
   });
 
   it('sends text and roles without image metadata to Santa', async () => {
-    const fetchMock = vi.fn(async () => makeStreamingResponse('Ho ho ho!'));
+    const fetchMock = vi.fn(async () => makeStructuredResponse('Ho ho ho!'));
     vi.stubGlobal('fetch', fetchMock);
     const { options } = makeOptions({
       updatedMessages: [
@@ -109,7 +141,7 @@ describe('streamSantaReply', () => {
 
   it('sends the expected storefront slug when one is known', async () => {
     const fetchMock = vi.fn(async () =>
-      makeStreamingResponse('Ho!', 'winter-store')
+      makeStructuredResponse('Ho!', 'winter-store')
     );
     vi.stubGlobal('fetch', fetchMock);
     const { options } = makeOptions({ expectedMerchantSlug: 'winter-store' });
@@ -126,40 +158,92 @@ describe('streamSantaReply', () => {
     );
   });
 
-  it('threads the attested reply slug into every cart action', async () => {
+  it('dispatches a structured offer exactly once for the attested merchant', async () => {
+    const offer = freshOffer();
+    const fetchMock = vi.fn(async () =>
+      makeStructuredResponse(
+        'Santa’s price for Phone is ₦445,000.',
+        'winter-store',
+        [offer, offer]
+      )
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const { messages, options } = makeOptions();
+
+    await streamSantaReply(options);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/chat/santa',
+      expect.objectContaining({
+        headers: expect.objectContaining({
+          Accept: SANTA_WISH_OFFER_MEDIA_TYPE,
+        }),
+      })
+    );
+    expect(options.onCartAction).toHaveBeenCalledExactlyOnceWith(
+      offer,
+      'winter-store'
+    );
+    expect(messages[0]?.content).toBe('Santa’s price for Phone is ₦445,000.');
+  });
+
+  it('suppresses structured offers issued without a server grant', async () => {
+    const offer = { ...freshOffer(), santaOfferId: undefined };
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        makeStructuredResponse('Phone for ₦445,000.', 'winter-store', [offer])
+      )
+    );
+    const { messages, options } = makeOptions();
+    await streamSantaReply(options);
+    expect(options.onCartAction).not.toHaveBeenCalled();
+    expect(messages[0]?.content).toContain('couldn’t verify an offer');
+  });
+
+  it('hides a legacy quote without dispatching an unverified directive', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
         makeStreamingResponse(
-          'ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000',
+          'I can give you Phone for ₦450,000.\nACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000',
           'winter-store'
         )
       )
     );
-    const { options } = makeOptions();
+    const { messages, options } = makeOptions();
 
     await streamSantaReply(options);
 
-    expect(options.onCartAction).toHaveBeenCalledWith(
-      'Phone',
-      450000,
-      'winter-store'
+    expect(options.onCartAction).not.toHaveBeenCalled();
+    expect(messages[0]?.content).toBe(
+      'Santa couldn’t verify an offer just now. Please try again in a moment.'
     );
   });
 
-  it('passes a null reply slug when the reply is unattested', async () => {
+  it.each([
+    undefined,
+    'other-store',
+  ])('refuses a structured offer with an unauthorized tenant (%s)', async (replyTenant) => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
-        makeStreamingResponse('ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000')
+        makeStructuredResponse(
+          'Santa’s price for Phone is ₦445,000.',
+          replyTenant,
+          [freshOffer()]
+        )
       )
     );
-    const { options } = makeOptions();
+    const { messages, options } = makeOptions({
+      expectedMerchantSlug: 'winter-store',
+    });
 
-    await streamSantaReply(options);
+    await expect(streamSantaReply(options)).rejects.toThrow();
 
+    expect(messages).toHaveLength(0);
     expect(options.onMerchantSlug).not.toHaveBeenCalled();
-    expect(options.onCartAction).toHaveBeenCalledWith('Phone', 450000, null);
+    expect(options.onCartAction).not.toHaveBeenCalled();
   });
 
   it('shows the server opening notice when a stale client submits a wish', async () => {
@@ -247,6 +331,45 @@ describe('streamSantaReply', () => {
 
     await expect(streamSantaReply(options)).rejects.toThrow(expected);
     expect(options.setMessages).not.toHaveBeenCalled();
+    expect(options.onCartAction).not.toHaveBeenCalled();
+    expect(options.onMerchantSlug).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      'truncated JSON',
+      () =>
+        new Response('{invalid json', {
+          status: 200,
+          headers: {
+            'Content-Type': `${SANTA_WISH_OFFER_MEDIA_TYPE}; charset=utf-8`,
+            'x-baci-storefront-slug': 'winter-store',
+          },
+        }),
+    ],
+    [
+      'schema-invalid JSON',
+      () =>
+        Response.json(
+          { reply: '', offers: [{ bad: true }] },
+          {
+            status: 200,
+            headers: {
+              'Content-Type': SANTA_WISH_OFFER_MEDIA_TYPE,
+              'x-baci-storefront-slug': 'winter-store',
+            },
+          }
+        ),
+    ],
+  ])('suppresses %s structured Santa responses gracefully', async (_name, makeResponse) => {
+    vi.stubGlobal('fetch', vi.fn(makeResponse));
+    const { messages, options } = makeOptions();
+
+    await expect(streamSantaReply(options)).resolves.toBeUndefined();
+
+    expect(messages[0]?.content).toBe(
+      'Santa couldn’t verify an offer just now. Please try again in a moment.'
+    );
     expect(options.onCartAction).not.toHaveBeenCalled();
     expect(options.onMerchantSlug).not.toHaveBeenCalled();
   });

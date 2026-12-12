@@ -26,6 +26,7 @@ export function isFixtureAssetRequest(request: FixtureRequest): boolean {
     '/payment-handoff',
     '/private-params',
     '/products/test-phone',
+    '/santa-wish-checkout',
     '/unlock-orders',
   ].includes(url.pathname);
   if (isPage)

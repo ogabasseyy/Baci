@@ -17,6 +17,7 @@ export type {
 
 import { createNativeCartAccountOps } from './controller-account';
 import {
+  committedHandoffId,
   isUnrecoverablePromotion,
   retireTerminalReference,
 } from './controller-terminal';
@@ -42,6 +43,12 @@ export function createNativeCartController(
   let incoming: CartSnapshot | null = null;
   let tail: Promise<unknown> = Promise.resolve();
   const receipts = options.receipts ?? pendingCartRequest;
+  const pinnedSantaLineIds = new Set(
+    options
+      .getLegacy()
+      .items.filter((i) => i.isSantaOffer)
+      .map((i) => i.id)
+  );
   const edits = createPendingEdits((items) => {
     if (options.isCurrent()) options.showItems?.(items);
   });
@@ -76,9 +83,7 @@ export function createNativeCartController(
     ...options,
     receipts,
     getActor: async () => (await options.client.context())?.actor ?? '',
-    onSnapshot: () => {
-      /* Publish only after tenant-scoped display hydration below. */
-    },
+    onSnapshot: () => undefined,
   });
   async function accept(
     next: CartSnapshot,
@@ -88,8 +93,7 @@ export function createNativeCartController(
     if (next.merchantId.toLowerCase() !== options.merchantId.toLowerCase())
       throw new NativeCartError('merchant_mismatch');
     if (TERMINAL_STATES.has(next.state)) {
-      // A finished generation is never offered for checkout or edits; the
-      // display clears and the next explicit write starts a fresh cart.
+      // Clear finished generations; the next explicit write starts a fresh cart.
       snapshot = null;
       terminal = true;
       terminalCartId = next.cartId;
@@ -105,7 +109,8 @@ export function createNativeCartController(
     const display = await hydrateNativeCart(
       next,
       options.getLegacy().items,
-      options.loadProduct
+      options.loadProduct,
+      pinnedSantaLineIds
     );
     assertCurrent();
     snapshot = next;
@@ -114,6 +119,15 @@ export function createNativeCartController(
       items: edits.confirm(display.items, acknowledges),
     });
     options.status('ready');
+  }
+  async function readLatest(): Promise<CartSnapshot> {
+    const current = await options.client.context();
+    assertCurrent();
+    if (!current?.cartId) throw new NativeCartError('refresh_required');
+    const latest = await options.client.read(current.cartId);
+    assertCurrent();
+    if (!latest.cart) throw new NativeCartError('temporarily_unavailable');
+    return latest.cart;
   }
   async function refresh(): Promise<void> {
     // A confirmed-empty cart re-checks silently; failures re-arm loading.
@@ -139,30 +153,11 @@ export function createNativeCartController(
     }
     assertCurrent();
     if (pending) {
-      const recovered = await coordinator.recover();
+      const recovered = await recoverPending(pending, accept);
       if (recovered) {
-        await accept(recovered);
-        // Idempotency receipts can describe an older version than another device now sees.
-        const current = await options.client.context();
-        assertCurrent();
-        if (!current?.cartId) throw new NativeCartError('refresh_required');
-        const latest = await options.client.read(current.cartId);
-        assertCurrent();
-        if (!latest.cart) throw new NativeCartError('temporarily_unavailable');
-        await accept(latest.cart);
-        const body = pending.body;
-        if (
-          body &&
-          typeof body === 'object' &&
-          'kind' in body &&
-          body.kind === 'handoff' &&
-          'input' in body &&
-          body.input &&
-          typeof body.input === 'object' &&
-          'handoffId' in body.input &&
-          typeof body.input.handoffId === 'string'
-        )
-          options.onHandoffCommitted?.(body.input.handoffId);
+        await accept(await readLatest());
+        const handoffId = committedHandoffId(pending.body);
+        if (handoffId) options.onHandoffCommitted?.(handoffId);
       }
     } else if (context?.cartId) {
       const result = await options.client.read(context.cartId);
@@ -232,18 +227,23 @@ export function createNativeCartController(
     serial,
   });
   const transmission = trackTransmission(coordinator);
-  const operations = createNativeCartWrite({
+  const { chooseLegacy, recoverPending, write } = createNativeCartWrite({
     accept: (next) => accept(next, true),
     coordinator: transmission.coordinator,
     ensureCart,
+    getSnapshot: () => snapshot,
     getTerminal: () => terminal,
     getIncoming: () => incoming,
     setIncoming: (next) => {
       incoming = next;
     },
     getLegacy: options.getLegacy,
+    merchantId: options.merchantId,
     newOperationId: options.newOperationId,
     onMergeConflicts: options.onMergeConflicts,
+    pinSantaLine: (lineId) => pinnedSantaLineIds.add(lineId),
+    pinnedSantaLineIds,
+    readLatest,
     refresh,
     status: options.status,
   });
@@ -254,7 +254,7 @@ export function createNativeCartController(
     serial,
     refresh,
     transmission,
-    write: (action) => operations.write(action),
+    write: (action) => write(action),
     state: () => ({ snapshot, terminal, incoming }),
   });
   return {
@@ -293,6 +293,6 @@ export function createNativeCartController(
     chooseLegacy: (
       choice: 'keep_server' | 'merge',
       resolutions: CartMergeResolution[] = []
-    ) => serial(() => operations.chooseLegacy(choice, resolutions)),
+    ) => serial(() => chooseLegacy(choice, resolutions)),
   };
 }

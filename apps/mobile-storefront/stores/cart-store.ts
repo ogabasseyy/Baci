@@ -74,9 +74,10 @@ export const useCartStore = create<CartState>()(
         }, 0);
       },
 
-      addItem: (item) => {
+      addItem: (item, options) => {
         const forwarded = forwardSharedCartWrite({ type: 'add', item });
         if (forwarded) return;
+        let inserted: CartItem | undefined;
         set((state) => {
           const itemToAdd =
             item.voucher_token || item.voucher_award_id
@@ -107,16 +108,14 @@ export const useCartStore = create<CartState>()(
             );
           } else {
             lineSequence = state.lineSequence + 1;
-            items = [
-              ...state.items,
-              {
-                ...itemToAdd,
-                hasAssurance: resolveNativeAddedLineAssurance(itemToAdd),
-                assurancePendingSetting:
-                  resolveNativeAddedLinePendingSetting(itemToAdd) || undefined,
-                id: createCartLineId(itemToAdd, lineSequence),
-              },
-            ];
+            inserted = {
+              ...itemToAdd,
+              hasAssurance: resolveNativeAddedLineAssurance(itemToAdd),
+              assurancePendingSetting:
+                resolveNativeAddedLinePendingSetting(itemToAdd) || undefined,
+              id: createCartLineId(itemToAdd, lineSequence),
+            };
+            items = [...state.items, inserted];
           }
 
           if (state.cartWideNegotiationActive) {
@@ -130,6 +129,7 @@ export const useCartStore = create<CartState>()(
 
           return { items, lineSequence, checkoutGeneration };
         });
+        return options?.returnLocalLine ? inserted : undefined;
       },
 
       removeItem: async (id) => {
@@ -184,6 +184,7 @@ export const useCartStore = create<CartState>()(
 
         const items = state.items.map((item) => {
           if (item.id !== id) return item;
+          if (item.isSantaOffer && quantity > 1) return item;
           const newQuantity = item.max_quantity
             ? Math.min(quantity, item.max_quantity)
             : quantity;

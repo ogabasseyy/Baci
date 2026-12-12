@@ -122,33 +122,39 @@ it('keeps displayed card references in the next request without retaining price 
   );
 });
 
-it('rejects oversized Santa replies before executing cart directives', async () => {
-  const reply = `${'x'.repeat(256_001)} ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000`;
-  const { messages } = await request(
-    'ogabassey',
-    false,
-    'Grant my wish',
-    reply
-  );
+const santaOffer = {
+  santaOfferId: '99999999-9999-4999-8999-999999999999',
+  productId: 'phone',
+  slug: 'phone',
+  name: 'Phone',
+  catalogPrice: 500_000,
+  grantedPrice: 450_000,
+  currency: 'NGN',
+  expiresAt: '2099-01-01T00:00:00Z',
+};
+
+it('rejects oversized Santa replies before redeeming offers', async () => {
+  const { messages } = await request('ogabassey', false, 'Grant my wish', {
+    reply: 'x'.repeat(256_001),
+    offers: [santaOffer],
+  });
   expect(messages[0]).toMatchObject({ id: 'error' });
   expect(fulfilSantaCartActions).not.toHaveBeenCalled();
 });
 
-it('shows verified Santa text and strips cart directives from the transcript', async () => {
+it('redeems only structured Santa offers and strips cart directives from the transcript', async () => {
   const reply =
     'Granted ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000 and ACTION:ADD_TO_CART|PRODUCT:Case|PRICE:12,000NGN.';
-  const { messages } = await request(
-    'ogabassey',
-    false,
-    'Grant two wishes',
-    reply
-  );
+  const { messages } = await request('ogabassey', false, 'Grant two wishes', {
+    reply,
+    offers: [santaOffer],
+  });
   expect(fulfilSantaCartActions).toHaveBeenCalledTimes(1);
   expect(fulfilSantaCartActions).toHaveBeenCalledWith({
     expectedMerchantSlug: 'ogabassey',
     resolvedMerchantSlug: 'ogabassey',
     signal: expect.any(AbortSignal),
-    text: reply,
+    offers: [santaOffer],
   });
   expect(messages[0].text).toBe('Granted and');
 });
@@ -157,15 +163,15 @@ it.each([
   'winter-store',
   undefined,
 ])('rejects Santa replies without the verified storefront (%s)', async (tenant) => {
-  const { body, messages } = await request(
-    tenant,
-    false,
-    'Add the phone',
-    'Your phone costs ₦450,000. ACTION:ADD_TO_CART|PRODUCT:Phone|PRICE:450000'
-  );
+  const { body, messages } = await request(tenant, false, 'Add the phone', {
+    reply: 'Your phone costs ₦450,000.',
+    offers: [santaOffer],
+  });
   expect(body).not.toHaveBeenCalled();
   expect(fulfilSantaCartActions).not.toHaveBeenCalled();
-  expect(messages[0]).toMatchObject({ id: 'error' });
+  expect(messages[0]?.text).toBe(
+    'Santa couldn’t confirm an offer. Please try your wish again.'
+  );
 });
 
 it('does not retry an empty reply after its original deadline has expired', async () => {
@@ -249,9 +255,38 @@ it('round trips the attested shopping selection during Santa conversations', asy
     'ogabassey',
     false,
     'Is my original choice available?',
-    'In stock.',
+    { reply: 'In stock.', offers: [] },
     { previous, next }
   );
   expect(send.mock.calls[0][1].headers['x-baci-shopping-state']).toBe(previous);
   expect(messages[0]?.shoppingState).toBe(next);
+});
+
+it('drops shopping state from rejected Santa responses', async () => {
+  const { messages } = await request(
+    'other-store',
+    false,
+    'Show my choice',
+    { reply: 'Foreign reply', offers: [santaOffer] },
+    { previous: 'old', next: 'foreign-state' }
+  );
+  expect(messages[0]?.shoppingState).toBeUndefined();
+  expect(messages[0]?.id).toBe('error');
+  expect(fulfilSantaCartActions).not.toHaveBeenCalled();
+});
+
+it('ignores oversized Santa shopping state without dropping the verified offer', async () => {
+  const { messages } = await request(
+    'ogabassey',
+    false,
+    'Grant my wish',
+    { reply: 'Verified offer.', offers: [santaOffer] },
+    { previous: 'old', next: 'x'.repeat(3501) }
+  );
+  expect(messages[0]?.shoppingState).toBeUndefined();
+  expect(mockWarn).toHaveBeenCalledWith(
+    'Shopping reply state exceeded the mobile limit',
+    { length: 3501 }
+  );
+  expect(fulfilSantaCartActions).toHaveBeenCalledTimes(1);
 });

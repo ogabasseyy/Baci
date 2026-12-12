@@ -36,3 +36,27 @@ it('preserves attachment conflicts for explicit resolution instead of dropping t
   expect(result.ok).toBe(false);
   if (!result.ok) expect(result.code).toBe('merge_conflict');
 });
+
+it('retains the grant for a local Santa line when merging into a different shared cart', () => {
+  const santaOfferId = '99999999-9999-4999-8999-999999999999';
+  const result = planNativeLegacyMerge({ ...saved, lines: [] }, [
+    {
+      ...legacy,
+      isSantaOffer: true,
+      santaOfferId,
+      negotiatedPrice: 0.98,
+      negotiationStatus: 'accepted',
+    },
+  ]);
+  expect(result).toMatchObject({
+    ok: true,
+    lines: [
+      {
+        isSantaOffer: true,
+        santaOfferId,
+        quantity: 1,
+        negotiatedUnitPriceMinor: 98,
+      },
+    ],
+  });
+});

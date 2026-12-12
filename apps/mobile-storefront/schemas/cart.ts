@@ -26,6 +26,7 @@ export const nativeCartSnapshotSchema = z.object({
         item: identity,
         quantity: z.number().int().min(1).max(10),
         unitPriceMinor: minor,
+        catalogUnitPriceMinor: minor.optional(),
         lineTotalMinor: minor,
         negotiatedUnitPriceMinor: minor.optional(),
         negotiationStatus: z
@@ -33,6 +34,8 @@ export const nativeCartSnapshotSchema = z.object({
           .optional(),
         voucherToken: z.string().optional(),
         voucherAwardId: z.string().optional(),
+        isSantaOffer: z.boolean().optional(),
+        santaOperationId: z.string().min(1).max(128).optional(),
         hasAssurance: z.boolean().optional(),
         assuranceRate: z.number().nonnegative().optional(),
       })

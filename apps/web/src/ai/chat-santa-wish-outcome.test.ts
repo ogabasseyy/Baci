@@ -29,7 +29,7 @@ describe('santaWishOutcome', () => {
     expect(outcome.reply.reply).toContain(
       "Santa's price for Demo Phone X: ₦98,000 (usual ₦100,000)."
     );
-    expect(outcome.reply.reply).toContain('Add to cart');
+    expect(outcome.reply.reply).toContain('Add to cart within 24 hours');
     expect(outcome.reply.reply).toContain("isn't already in your cart");
     expect(outcome.santaOffers).toEqual([offer]);
     expect(outcome.cards).toEqual([

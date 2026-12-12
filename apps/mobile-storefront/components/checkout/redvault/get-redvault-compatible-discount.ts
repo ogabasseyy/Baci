@@ -3,9 +3,12 @@ import type { AppliedDiscount } from '../DiscountCodeInput';
 
 export function getRedvaultCompatibleDiscount(
   paymentMethod: PaymentMethodType | null,
-  discount: AppliedDiscount | null
+  discount: AppliedDiscount | null,
+  hasNegotiatedItems = false
 ): AppliedDiscount | null {
-  return paymentMethod === 'uba_redvault' ? null : discount;
+  return paymentMethod === 'uba_redvault' || hasNegotiatedItems
+    ? null
+    : discount;
 }
 
 /** Displayed totals never drop below zero after the discount. */

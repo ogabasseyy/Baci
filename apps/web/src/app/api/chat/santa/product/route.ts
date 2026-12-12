@@ -1,4 +1,9 @@
+import {
+  isSantaGrantedPriceWithinCeiling,
+  requiresProductSelection,
+} from '@baci/shared/lib';
 import { type NextRequest, NextResponse } from 'next/server';
+import { loadSantaProductTerms } from '@/ai/chat-santa-offers';
 import { getCachedSantaProductList } from '@/ai/santa-data';
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { SANTA_MERCHANT_SLUG_HEADER } from '@/lib/agentic/santa-merchant-slug-header';
@@ -8,12 +13,16 @@ import { sanitizeForLog } from '@/lib/sanitize-core';
 import { createPublicClient } from '@/lib/supabase/public';
 import { santaProductLookupSchema } from '@/schemas/santa-product-lookup';
 
+import { validateSantaWishOffer } from '../wish-grants';
+
 const UNLIMITED_STOCK_QUANTITY = 9999;
 
 async function handleProductLookup(
   productName: string,
-  request: NextRequest
+  request: NextRequest,
+  grant?: Parameters<typeof validateSantaWishOffer>[1]
 ): Promise<NextResponse> {
+  const productId = grant?.productId;
   const safeProductName = sanitizeForLog(productName);
   const tenant = await resolveAgenticChatTenant(request);
   if (!tenant) {
@@ -27,22 +36,29 @@ async function handleProductLookup(
   // tenant so clients can verify which storefront answered the lookup.
   const responseHeaders = {
     [SANTA_MERCHANT_SLUG_HEADER]: tenant.merchantSlug,
+    ...(productId ? { 'Cache-Control': 'private, no-store' } : {}),
   };
 
   try {
-    const santaProducts = await getCachedSantaProductList(
-      tenant.merchantId,
-      tenant.priceNegotiationEnabled
-    );
     const normalizedSearch = productName.toLowerCase().trim();
-    const matchingProduct = santaProducts.find(
-      (product) =>
-        product.name.toLowerCase() === normalizedSearch ||
-        product.name.toLowerCase().includes(normalizedSearch) ||
-        normalizedSearch.includes(product.name.toLowerCase())
-    );
+    const legacyMatch = productId
+      ? undefined
+      : (
+          await getCachedSantaProductList(
+            tenant.merchantId,
+            tenant.priceNegotiationEnabled
+          )
+        ).find(
+          (product) =>
+            product.name.toLowerCase() === normalizedSearch ||
+            product.name.toLowerCase().includes(normalizedSearch) ||
+            normalizedSearch.includes(product.name.toLowerCase())
+        );
+    const selector = productId
+      ? { field: 'id', value: productId }
+      : legacyMatch && { field: 'name', value: legacyMatch.name };
 
-    if (!matchingProduct) {
+    if (!selector) {
       logger.info({
         message: 'Santa Product no match found',
         productName: safeProductName,
@@ -56,10 +72,10 @@ async function handleProductLookup(
     const { data: product, error } = await supabase
       .from('products')
       .select(
-        'id, name, slug, description, price, images, status, merchant_id, stock, stock_quantity, manage_stock, brand, sku, has_variants'
+        'id, name, slug, description, price, images, status, merchant_id, stock, stock_quantity, manage_stock, brand, sku, has_variants, variant_model, has_condition_offers, available_conditions'
       )
       .eq('merchant_id', tenant.merchantId)
-      .eq('name', matchingProduct.name)
+      .eq(selector.field, selector.value)
       .eq('status', 'active')
       .maybeSingle();
 
@@ -79,15 +95,59 @@ async function handleProductLookup(
       return NextResponse.json({ product: null }, { headers: responseHeaders });
     }
 
-    // Variant-bearing products need an explicit SKU choice that a chat wish
-    // cannot express. Refuse direct insertion rather than ordering the parent
-    // product at its base price without identifying the actual variant.
-    if (product.has_variants) {
+    // A verified offer adds one unit and must identify a purchasable SKU.
+    const requiresSelection = productId
+      ? requiresProductSelection(product) ||
+        ('minimum_order_quantity' in product &&
+          Number(product.minimum_order_quantity) > 1)
+      : product.has_variants;
+    if (requiresSelection) {
       logger.info({
-        message: 'Santa Product variant selection required',
+        message: 'Santa Product cannot be added directly',
         productName: safeProductName,
       });
       return NextResponse.json({ product: null }, { headers: responseHeaders });
+    }
+
+    const stock =
+      product.manage_stock === false
+        ? UNLIMITED_STOCK_QUANTITY
+        : getEffectiveStock(product);
+    let maxDiscount = legacyMatch?.max_discount_percentage ?? 0;
+    if (grant && productId) {
+      if (stock <= 0) {
+        return NextResponse.json(
+          { product: null },
+          { headers: responseHeaders }
+        );
+      }
+      const terms = await loadSantaProductTerms({
+        productId,
+        merchantId: tenant.merchantId,
+        priceNegotiationEnabled: tenant.priceNegotiationEnabled,
+        currency: tenant.currencyCode,
+      });
+      // An ID can remain valid while the product or its catalog price changes.
+      // Return terms and display details only when those reads still agree.
+      if (
+        !terms ||
+        terms.productId !== product.id ||
+        terms.slug !== product.slug ||
+        terms.catalogPrice !== Number(product.price) ||
+        terms.catalogPrice !== grant.catalogPrice ||
+        !isSantaGrantedPriceWithinCeiling(
+          terms.catalogPrice,
+          grant.grantedPrice,
+          terms.maxDiscountPercentage
+        ) ||
+        !(await validateSantaWishOffer(tenant, grant))
+      ) {
+        return NextResponse.json(
+          { product: null },
+          { headers: responseHeaders }
+        );
+      }
+      maxDiscount = terms.maxDiscountPercentage;
     }
 
     type ImageEntry = string | { url?: string };
@@ -95,20 +155,17 @@ async function handleProductLookup(
     const firstImage = images?.[0];
     const imageUrl =
       typeof firstImage === 'string' ? firstImage : firstImage?.url || '';
-    const stock =
-      product.manage_stock === false
-        ? UNLIMITED_STOCK_QUANTITY
-        : getEffectiveStock(product);
 
     return NextResponse.json(
       {
+        ...(productId ? { currency: tenant.currencyCode } : {}),
         product: {
           id: product.id,
           name: product.name,
           slug: product.slug || '',
           description: product.description || '',
           price: product.price,
-          max_discount_percentage: matchingProduct.max_discount_percentage ?? 0,
+          max_discount_percentage: maxDiscount,
           image: imageUrl,
           imageLarge: imageUrl,
           imageHint: product.name,
@@ -116,6 +173,12 @@ async function handleProductLookup(
           merchant_id: product.merchant_id,
           stock,
           manage_stock: product.manage_stock ?? true,
+          ...(productId
+            ? {
+                has_variants: product.has_variants ?? false,
+                minimum_order_quantity: 1,
+              }
+            : {}),
           brand: product.brand || '',
           sku: product.sku || '',
           gtin: '',
@@ -137,7 +200,7 @@ async function handleProductLookup(
   }
 }
 
-/** POST /api/chat/santa/product Body: { name: string } */
+/** Exact product lookups require a grant. Name-only requests support legacy catalog search. */
 export async function POST(request: NextRequest) {
   let body: unknown;
   try {
@@ -149,11 +212,40 @@ export async function POST(request: NextRequest) {
   const parsed = santaProductLookupSchema.safeParse(body);
   if (!parsed.success) {
     return NextResponse.json(
-      { error: 'Product name is required' },
+      {
+        error: parsed.error.issues.some(
+          (issue) => issue.path[0] === 'productId'
+        )
+          ? 'Invalid product ID'
+          : 'Product name is required',
+      },
       { status: 400 }
     );
   }
-  return handleProductLookup(parsed.data.name, request);
+  const { name, productId, santaOfferId, catalogPrice, grantedPrice } =
+    parsed.data;
+  if (
+    !productId &&
+    !santaOfferId &&
+    catalogPrice === undefined &&
+    grantedPrice === undefined
+  ) {
+    return handleProductLookup(name, request);
+  }
+  if (
+    !productId ||
+    !santaOfferId ||
+    catalogPrice === undefined ||
+    grantedPrice === undefined
+  ) {
+    return NextResponse.json({ error: 'Invalid Santa offer' }, { status: 400 });
+  }
+  return handleProductLookup(name, request, {
+    productId,
+    santaOfferId,
+    catalogPrice,
+    grantedPrice,
+  });
 }
 
 /** GET /api/chat/santa/product?name=ProductName */

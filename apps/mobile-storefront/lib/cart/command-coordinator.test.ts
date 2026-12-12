@@ -475,3 +475,231 @@ it('commits a keep_existing handoff with no destination cart without a snapshot'
   expect(s.receipts.clear).toHaveBeenCalledWith(merchantId, 'pair-keep-1');
   expect(s.onSnapshot).not.toHaveBeenCalled();
 });
+it('stages a remove command with santaCleanup metadata without transmitting', async () => {
+  const s = setup();
+  const productId = '44444444-4444-4444-8444-444444444444';
+  const cleanupInput = {
+    operationId: 'staged-cleanup',
+    expectedVersion: 4,
+    command: { type: 'remove' as const, lineId: 'offer-line' },
+  };
+  const santaCleanup = {
+    merchantId,
+    currency: 'NGN',
+    line: {
+      id: 'offer-line',
+      item: { productId },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 10_000_000,
+      negotiatedUnitPriceMinor: 9_800_000,
+      negotiationStatus: 'pending' as const,
+    },
+  };
+  await createCartCommandCoordinator(s.options).stageCommand(
+    cartId,
+    cleanupInput,
+    { santaCleanup }
+  );
+  expect(s.client.command).not.toHaveBeenCalled();
+  expect(s.receipts.save).toHaveBeenCalledWith(
+    merchantId,
+    expect.objectContaining({
+      operationId: 'staged-cleanup',
+      body: {
+        kind: 'command',
+        cartId,
+        input: cleanupInput,
+        santaCleanup,
+      },
+    })
+  );
+});
+it('refuses to transmit an expired exclusiveOffer command on recover and enforces session check first', async () => {
+  const s = setup();
+  const productId = '44444444-4444-4444-8444-444444444444';
+  const expiredBody = {
+    kind: 'command',
+    cartId,
+    input: {
+      operationId: 'expired-santa',
+      expectedVersion: 1,
+      command: { type: 'add', item: { productId }, quantity: 1 },
+    },
+    exclusiveOffer: {
+      productId,
+      currency: 'NGN',
+      catalogUnitPriceMinor: 10_000_000,
+      offeredUnitPriceMinor: 9_800_000,
+      discounted: true,
+      beforeLineIds: [],
+      expiresAt: '2020-01-01T00:00:00.000Z',
+    },
+  };
+  s.receipts.read.mockResolvedValue({
+    actor: 'guest-a',
+    operationId: 'expired-santa',
+    body: expiredBody,
+  });
+
+  await expect(
+    createCartCommandCoordinator(s.options).recover()
+  ).rejects.toMatchObject({ code: 'invalid_item' });
+  expect(s.client.command).not.toHaveBeenCalled();
+  expect(s.receipts.clear).not.toHaveBeenCalled();
+
+  await createCartCommandCoordinator(s.options).clearPending('expired-santa');
+  expect(s.receipts.clear).toHaveBeenCalledWith(merchantId, 'expired-santa');
+
+  s.receipts.clear.mockClear();
+  s.actor('guest-b');
+  await expect(
+    createCartCommandCoordinator(s.options).recover()
+  ).rejects.toMatchObject({ code: 'session_changed' });
+  expect(s.client.command).not.toHaveBeenCalled();
+  expect(s.receipts.clear).not.toHaveBeenCalled();
+});
+
+it('retains an exclusiveOffer receipt after acknowledged reply until cleared or atomically replaced by cleanup', async () => {
+  const s = setup();
+  const productId = '44444444-4444-4444-8444-444444444444';
+  const replace = jest.fn(async () => {});
+  const coordinator = createCartCommandCoordinator({
+    ...s.options,
+    receipts: { ...s.receipts, replace },
+  });
+  const exclusiveOffer = {
+    productId,
+    currency: 'NGN',
+    catalogUnitPriceMinor: 10_000_000,
+    offeredUnitPriceMinor: 9_800_000,
+    discounted: true,
+    beforeLineIds: [],
+    expiresAt: '2099-01-01T00:00:00.000Z',
+  };
+  const addInput = {
+    operationId: 'exclusive-add-1',
+    expectedVersion: 1,
+    command: { type: 'add' as const, item: { productId }, quantity: 1 },
+  };
+  await coordinator.command(cartId, addInput, { exclusiveOffer });
+  expect(s.receipts.clear).not.toHaveBeenCalled();
+  expect(s.onSnapshot).not.toHaveBeenCalled();
+
+  s.receipts.read.mockResolvedValueOnce({
+    actor: 'guest-a',
+    operationId: 'exclusive-add-1',
+    body: {
+      kind: 'command',
+      cartId,
+      input: addInput,
+      exclusiveOffer,
+    },
+  });
+  await coordinator.command(
+    cartId,
+    {
+      operationId: 'cleanup-replace-1',
+      expectedVersion: 2,
+      command: { type: 'remove', lineId: 'offer-line' },
+    },
+    { replaceOperationId: 'exclusive-add-1' }
+  );
+  expect(replace).toHaveBeenCalledWith(
+    merchantId,
+    'exclusive-add-1',
+    expect.objectContaining({ operationId: 'cleanup-replace-1' })
+  );
+  expect(s.receipts.clear).toHaveBeenCalledWith(
+    merchantId,
+    'cleanup-replace-1'
+  );
+
+  s.receipts.clear.mockClear();
+  s.client.command.mockClear();
+  s.receipts.read.mockResolvedValueOnce({
+    actor: 'guest-a',
+    operationId: 'exclusive-add-1',
+    body: {
+      kind: 'command',
+      cartId,
+      input: addInput,
+      exclusiveOffer,
+    },
+  });
+  await expect(
+    createCartCommandCoordinator(s.options).command(
+      cartId,
+      {
+        operationId: 'cleanup-replace-2',
+        expectedVersion: 2,
+        command: { type: 'remove', lineId: 'offer-line' },
+      },
+      { replaceOperationId: 'exclusive-add-1' }
+    )
+  ).rejects.toMatchObject({ code: 'temporarily_unavailable' });
+  expect(s.receipts.clear).not.toHaveBeenCalled();
+  expect(s.client.command).not.toHaveBeenCalled();
+});
+
+it('retains a santaCleanup receipt across version_conflict and clears it on non-conflict definitive errors', async () => {
+  const s = setup();
+  const productId = '44444444-4444-4444-8444-444444444444';
+  const santaCleanup = {
+    merchantId,
+    currency: 'NGN',
+    line: {
+      id: 'offer-line',
+      item: { productId },
+      quantity: 1,
+      catalogUnitPriceMinor: 10_000_000,
+      unitPriceMinor: 10_000_000,
+      lineTotalMinor: 10_000_000,
+      negotiatedUnitPriceMinor: 9_800_000,
+      negotiationStatus: 'pending' as const,
+      isSantaOffer: true,
+    },
+  };
+  const cleanupInput = {
+    operationId: 'cleanup-conflict-1',
+    expectedVersion: 2,
+    command: { type: 'remove' as const, lineId: 'offer-line' },
+  };
+  let stored = null as {
+    actor: string;
+    operationId: string;
+    body: unknown;
+  } | null;
+  s.receipts.read.mockImplementation(async () => stored);
+  s.receipts.save.mockImplementation(async (_m, req) => {
+    stored = req;
+  });
+  s.client.command.mockRejectedValueOnce(
+    new NativeCartError('version_conflict')
+  );
+  const coordinator = createCartCommandCoordinator(s.options);
+
+  await expect(
+    coordinator.command(cartId, cleanupInput, { santaCleanup })
+  ).rejects.toMatchObject({ code: 'version_conflict' });
+  expect(s.receipts.clear).not.toHaveBeenCalled();
+  expect(stored?.operationId).toBe('cleanup-conflict-1');
+
+  s.client.command.mockRejectedValueOnce(
+    new NativeCartError('version_conflict')
+  );
+  await expect(coordinator.recover()).rejects.toMatchObject({
+    code: 'version_conflict',
+  });
+  expect(s.receipts.clear).not.toHaveBeenCalled();
+
+  s.client.command.mockRejectedValueOnce(new NativeCartError('invalid_item'));
+  await expect(coordinator.recover()).rejects.toMatchObject({
+    code: 'invalid_item',
+  });
+  expect(s.receipts.clear).toHaveBeenCalledWith(
+    merchantId,
+    'cleanup-conflict-1'
+  );
+});

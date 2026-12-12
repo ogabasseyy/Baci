@@ -16,6 +16,7 @@ export function createDelegatedCartActions(
   shared: Pick<
     ReturnType<typeof useSharedCart>,
     | 'cart'
+    | 'cartCurrency'
     | 'ownCart'
     | 'repriceLine'
     | 'removeFromCart'
@@ -163,7 +164,8 @@ export function createDelegatedCartActions(
         product,
         quantity,
         options,
-        cartWideNegotiationActiveRef.current
+        cartWideNegotiationActiveRef.current,
+        shared.cartCurrency
       );
       if (sendQuantity <= 0) return 0;
       voidDelegatedGroupDeal();

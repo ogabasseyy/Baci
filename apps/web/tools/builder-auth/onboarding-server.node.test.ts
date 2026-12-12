@@ -11,6 +11,7 @@ import {
   BUILDER_PILOT_ISSUER as issuer,
   BUILDER_PILOT_RESOURCE as resource,
 } from '../../src/lib/builder-connector/resource.ts';
+import { verifyPilotRefresh } from './pilot-refresh.test-support.ts';
 import { createBuilderProvider } from './provider.ts';
 import { createBuilderAuthHandler } from './server.ts';
 import { createTestBrowser, requireString } from './test-browser.ts';
@@ -257,10 +258,7 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
         access_token: string;
         refresh_token: string;
       };
-      assert(
-        tokens.refresh_token,
-        'ChatGPT needs renewal after the five-minute access window'
-      );
+      assert(tokens.refresh_token, 'Pilot renewal requires a refresh token');
       assert(!tokenResult.text.includes('fixture-upstream'));
       const { payload } = await jwtVerify(
         tokens.access_token,
@@ -271,43 +269,24 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
       const connection = await db.storage.readConnection(
         String(payload.connectionId)
       );
-      assert.deepEqual(connection?.allowedMerchantIds, [enrolled.merchantId]);
-      assert.equal(connection?.allowCreateStore, false);
-      assert.equal(connection?.status, 'active');
-      assert.equal(connection?.revokedAt, null);
-      assert.notEqual(connection?.connectionId, previousConnectionId);
-      previousConnectionId = connection?.connectionId;
+      assert(connection);
+      assert.deepEqual(connection.allowedMerchantIds, [enrolled.merchantId]);
+      assert.equal(connection.allowCreateStore, false);
+      assert.equal(connection.status, 'active');
+      assert.equal(connection.revokedAt, null);
+      assert.notEqual(connection.connectionId, previousConnectionId);
+      previousConnectionId = connection.connectionId;
       if (reconnect) {
-        const refresh = (token: string, target?: string) =>
-          send('/token', {
-            client_id: clientId,
-            grant_type: 'refresh_token',
-            refresh_token: token,
-            ...(target ? { resource: target } : {}),
-          });
-        const result = await refresh(tokens.refresh_token);
-        assert.equal(result.status, 200);
-        const renewed = JSON.parse(result.text) as typeof tokens;
-        assert(renewed.refresh_token);
-        assert.notEqual(renewed.refresh_token, tokens.refresh_token);
-        const verified = await jwtVerify(
-          renewed.access_token,
-          signing.publicKey,
-          {
-            issuer,
-            audience: resource,
-          }
-        );
-        assert.equal(verified.payload.sub, enrolled.actorUserId);
-        assert.equal(verified.payload.connectionId, previousConnectionId);
-        assert.equal(verified.payload.scope, resourceOnlyScope);
-        assert(previousConnectionId);
-        const explicit = await refresh(renewed.refresh_token, resource);
-        assert.equal(explicit.status, 200);
-        const rotated = JSON.parse(explicit.text) as typeof tokens;
-        assert(rotated.refresh_token);
-        await db.storage.revoke(previousConnectionId);
-        assert.equal((await refresh(rotated.refresh_token)).status, 400);
+        await verifyPilotRefresh({
+          actorUserId: enrolled.actorUserId,
+          clientId,
+          connectionId: previousConnectionId,
+          publicKey: signing.publicKey,
+          refreshToken: tokens.refresh_token,
+          scope: resourceOnlyScope,
+          send,
+          storage: db.storage,
+        });
       }
     }
   } finally {

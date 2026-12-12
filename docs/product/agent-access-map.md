@@ -1,6 +1,12 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
+`a952bb0dec301ffebc3173406d56655e22df9368`. The category pagination rewrite applies
+to later listing pages on Ogabassey. The internal listing route only serves HTML.
+The existing Vary policy, API and MCP routes, and discovery rules are unchanged.
+This review makes no production rollout claim.
+
+Previously reviewed 12 December 2026 against source revision
 `aa82f0004184716d9a6843e2e7e2dc9e2bb445ba`. The [developer guide](../../apps/web/src/app/(platform)/developers/partner-api.tsx)
 describes merchant-scoped catalog reads, quotes, order submission, invoice
 installments and tracking. The public contract grants no API permissions.

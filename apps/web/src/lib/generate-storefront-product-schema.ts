@@ -1,4 +1,11 @@
 import { OGABASSEY_URL } from '@/config/ogabassey';
+import {
+  MAX_CAPACITY_INPUT_LENGTH,
+  MAX_VARIANT_DESCRIPTION_LENGTH,
+  MAX_VARIANT_OPTION_LENGTH,
+  optionPatterns,
+  touchDisplayPattern,
+} from '@/config/variant-description';
 import { getProductSchemaDescription } from './get-product-schema-description';
 import { getNormalizedVariantAttribute } from './product-schema-attribute';
 import type { Product, ProductVariant } from './products';
@@ -12,56 +19,16 @@ const conditionLabels = {
   refurbished: 'Refurbished',
 } as const;
 
-// Use option-specific formats rather than copying arbitrary catalog text into JSON-LD.
-const optionPatterns: [string, RegExp][] = [
-  [
-    'platform',
-    /^(?:(?:PlayStation |PS)[45]|(?:Nintendo )?Switch(?: 2)?|Xbox(?: Series [XS])?|Google Stadia)$/i,
-  ],
-  [
-    'connectivity',
-    /^(?:Wi-?Fi(?: \+ (?:Cellular|Ethernet))?|[45]G|LTE|GPS(?: \+ (?:Cellular|LTE))?|Bluetooth|Wired|USB-[AC])$/i,
-  ],
-  ['case_size', /^\d{2}mm$/i],
-  ['size', /^(?:\d{2}|\d{1,2}(?:\.\d)?(?:-inch|"|mm))$/i],
-  [
-    'band',
-    /^(?:[A-Za-z]{2,15} ){1,3}(?:Ocean Band|Alpine Loop|Trail Loop|Milanese Loop)$/i,
-  ],
-  [
-    'processor',
-    /^(?:(?:\d{1,2}th Gen )?(?:Intel )?(?:Core )?(?:i[3579](?:-\d{4,5}[a-z]{1,2}\d?)?|Ultra [579](?: \d{3}[a-z])?)(?:[ -]\d{1,2}th Gen)?|M[1-9](?: Pro| Max)?(?: \d{1,2}-core)?)$/i,
-  ],
-  ['band_size', /^(?:XS|S|M|L|XL)$/i],
-  ['region', /^(?:Japan|Europe|US|UK)$/i],
-  ['series', /^(?:Real|Crystal) UHD$/i],
-  ['generation', /^(?:1st|2nd|3rd|\d{1,2}th) Generation$/i],
-  ['model', /^(?:Lite|Standard - Extended Battery|Fat|Slim(?: Digital)?)$/i],
-  ['compatibility', /^Galaxy Z Fold\d{1,2}(?: Ultra)?$/i],
-  ['touchbar', /^(?:Non-)?TouchBar$/i],
-  ['keyboard', /^(?:With|Without|(?:RGB )?Backlit) Keyboard$/i],
-  ['chip_configuration', /^\d{1,2}-core CPU and \d{1,2}-core GPU$/i],
-  [
-    'display_type',
-    /^(?:\d{1,2}(?:\.\d)?(?:-inch|") )?(?:\d{2,3}Hz )?(?:FHD|UHD|QHD|WUXGA|WQXGA)\+?(?: IPS| Touchscreen| Non-Touch)?(?: Display)?$/i,
-  ],
-  [
-    'gpu',
-    /^(?:\d{1,2}GB (?:NVIDIA (?:GeForce )?)?RTX \d{4}(?: Ti)?|Integrated|Intel Iris Xe) Graphics$/i,
-  ],
-  ['wattage', /^\d{1,3}(?:\.\d)?W$/i],
-  ['plug_type', /^(?:UK 3-Pin|EU 2-Pin)$/i],
-  ['device_count', /^(?:1 Device|[2-9] Devices)$/i],
-  ['charging_case', /^(?:USB-C|Wireless) Charging Case$/i],
-  ['glass', /^(?:Nano-texture|Standard) glass$/i],
-  ['connector', /^(?:Lightning|USB-C)$/i],
-];
-
 function extraOptions(attributes: ProductVariant['attributes']) {
   const options = new Set<string>();
   for (const [key, pattern] of optionPatterns) {
     const value = getNormalizedVariantAttribute(attributes, [key]);
-    if (!value || value.length > 40 || !pattern.test(value)) continue;
+    if (
+      !value ||
+      value.length > MAX_VARIANT_OPTION_LENGTH ||
+      !pattern.test(value)
+    )
+      continue;
     if (key === 'band_size') options.add(`band size ${value}`);
     else if (key === 'size' && /^\d+$/.test(value))
       options.add(`size ${value}`);
@@ -71,16 +38,9 @@ function extraOptions(attributes: ProductVariant['attributes']) {
     for (const key of ['display_type', 'display']) {
       const display = getNormalizedVariantAttribute(attributes, [key]);
       // Only recognise known display formats. Prose can negate a touch claim.
-      if (display && /\bnon[- ]touch(?:screen)?(?: display)?$/i.test(display)) {
-        options.add('Non-touch');
-        break;
-      } else if (
-        display &&
-        /^(?:\d{1,2}(?:\.\d)?(?:-inch|") )?(?:(?:FHD|UHD|QHD|WUXGA|WQXGA)\+? )?(?:(?:4K|\d{3,4}[x×]\d{3,4}) )?touch(?:screen)?(?: display)?$/i.test(
-          display
-        )
-      ) {
-        options.add('Touchscreen');
+      const match = display?.match(touchDisplayPattern);
+      if (match) {
+        options.add(match[1] ? 'Non-touch' : 'Touchscreen');
         break;
       }
     }
@@ -89,13 +49,13 @@ function extraOptions(attributes: ProductVariant['attributes']) {
 }
 
 function singleCapacity(value: string | undefined, pattern: RegExp) {
-  if (!value || value.length > 180) return undefined;
+  if (!value || value.length > MAX_CAPACITY_INPUT_LENGTH) return undefined;
   const capacity = value.match(pattern)?.[1];
   if (!capacity) return undefined;
   // A module breakdown such as 16GB (2×8GB) still expresses one total.
   const remainder = value
     .slice(capacity.length)
-    .replace(/\(\d+[×x]\d+ ?GB\b[^)]{0,60}\)/gi, '');
+    .replace(/\(\d+[×x]\d+ ?GB(?:, (?:🧩 )?UPGRADABLE)?\)/i, '');
   return /\d ?(?:MB|GB|TB)\b/i.test(remainder) ? undefined : capacity;
 }
 
@@ -134,7 +94,7 @@ function describeVariant({ attributes, condition }: ProductVariant) {
   for (const option of extraOptions(attributes)) {
     if (parts.includes(option)) continue;
     const next = text ? `${text}, ${option}` : option;
-    if (next.length < 150) text = next;
+    if (next.length < MAX_VARIANT_DESCRIPTION_LENGTH) text = next;
   }
   return text ? `${text}.` : undefined;
 }

@@ -256,3 +256,14 @@ it('recognises a WQXGA touchscreen in the secondary display field', () => {
     descriptionsFor([{ display: '14" WQXGA Touchscreen Display' }])
   ).toEqual(['New, Touchscreen.']);
 });
+
+it('only describes complete display formats and unambiguous memory totals', () => {
+  expect(
+    descriptionsFor([
+      { display: 'Touchscreen, not a non-touch display' },
+      { ram: '16GB DDR5 (2x8GB or 2x16GB)' },
+      { ram: '16GB DDR5 (2x8GB)' },
+      { ram: '16GB DDR5 (2x8GB) or (2x16GB)' },
+    ])
+  ).toEqual(['New.', 'New.', 'New, 16GB RAM.', 'New.']);
+});

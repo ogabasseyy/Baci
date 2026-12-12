@@ -34,3 +34,19 @@ it('checks the configured order even while buying is disabled', async () => {
   expect(await response.json()).toEqual({ status: 'captured' });
   expect(reconcile).toHaveBeenCalledWith(id);
 });
+
+it('refuses to reconcile a malformed pilot order ID', async () => {
+  vi.stubEnv('CRON_SECRET', 'cron-test');
+  vi.stubEnv('GIFT_CARD_PILOT_ORDER_ID', 'invalid-id');
+  const response = await GET(
+    new Request('https://ogabassey.com/api/cron/reconcile-gift-card-pilot', {
+      headers: { authorization: 'Bearer cron-test' },
+    })
+  );
+
+  expect(response.status).toBe(503);
+  expect(await response.json()).toEqual({
+    status: 'configuration_unavailable',
+  });
+  expect(reconcile).not.toHaveBeenCalled();
+});

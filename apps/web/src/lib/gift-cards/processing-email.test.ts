@@ -35,3 +35,35 @@ it('sends one update for an eligible reminder under overlapping checks', async (
     'fake-token'
   );
 });
+
+it('rejects missing mail configuration before claiming a reminder', async () => {
+  vi.stubEnv('ZEPTOMAIL_TOKEN', ' ');
+  const store = { claimProcessingEmail: vi.fn() };
+
+  await expect(sendGiftCardProcessingEmail('order-id', store)).rejects.toThrow(
+    /^Processing email configuration is unavailable$/
+  );
+
+  expect(store.claimProcessingEmail).not.toHaveBeenCalled();
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('redacts the transport error after a claimed reminder', async () => {
+  send.mockRejectedValueOnce(new Error('transport body with private content'));
+  const store = {
+    claimProcessingEmail: vi.fn().mockResolvedValue({
+      recipient: 'buyer@example.test',
+      reminder_at: new Date('2026-12-12T02:17:42Z'),
+      needs_attention: false,
+    }),
+  };
+
+  await expect(sendGiftCardProcessingEmail('order-id', store)).rejects.toThrow(
+    /^Processing email dispatch could not be confirmed$/
+  );
+
+  expect(store.claimProcessingEmail).toHaveBeenCalledExactlyOnceWith(
+    'order-id'
+  );
+  expect(send).toHaveBeenCalledOnce();
+});

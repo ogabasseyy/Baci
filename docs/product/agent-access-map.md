@@ -1,14 +1,9 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
-`36b1c6e63b434013e1d79d798c9eeec36511ddf5`. The [pilot handoff](../../apps/web/tools/builder-pilot/build-handoff.ts)
-waits for a confirmed claim before returning a running operation. Poll
-`get_experience_operation` for the [owner-scoped result](../../apps/web/src/lib/experience/build-service.ts).
-The [dispatcher](../../apps/web/src/lib/experience/tool-dispatcher.ts) can include
-sanitized diagnostics for a failed job while retained. This changes no tool
-permissions or public availability.
+`004806f34d3a4dae40484019277fb5c346d492c8`. Reviewed the merchant order summary showing paid percentage and outstanding balance for partner invoices. Shipping remains a manual merchant decision. Live activation requires separate verification.
 
-Reviewed 12 December 2026 against source revision
+Previously reviewed 12 December 2026 against source revision
 `6dfe5e2776c78ffbae1eb7a9fd18f7344536978d`. Re-reviewed Jumia dashboard
 connection feedback and the existing order-sync and product-export routes.
 The retained manual quota transport and the replacement automatic order and

@@ -78,11 +78,14 @@ export async function POST(request: NextRequest, { params }: RouteParams) {
   }
 
   const sesConfig = getAwsSesConfig();
-  if (!sesConfig.configured) {
+  // Only the provisioned merchant can hand batches to the scoped VPS worker.
+  const workerOnlyBatch =
+    !parsedBody.data.testEmail &&
+    process.env.EMAIL_CAMPAIGN_WORKER_MERCHANT_ID?.trim() === access.merchantId;
+  if (!sesConfig.configured && !workerOnlyBatch) {
     return NextResponse.json(
       {
-        error:
-          'AWS SES is not configured yet. Add AWS_SES_ACCESS_KEY_ID and AWS_SES_SECRET_ACCESS_KEY first.',
+        error: 'Email sending is unavailable for this store.',
         code: 'ses_not_configured',
       },
       { status: 503 }

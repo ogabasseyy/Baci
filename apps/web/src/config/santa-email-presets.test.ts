@@ -30,3 +30,12 @@ describe('Santa email presets', () => {
     );
   });
 });
+
+it('labels the two warm-ups as alternatives for the same paid buyers', () => {
+  const options = SANTA_PRESETS_SUMMARY.filter(
+    (p) => p.segment === 'recent_buyers_2026'
+  );
+  expect(options).toHaveLength(2);
+  for (const option of options)
+    expect(option.label).toContain('2026 paid buyers');
+});

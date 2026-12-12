@@ -99,7 +99,9 @@ export async function ensureMerchantEmailTenant(
     }
     return existing;
   }
-
+  if (!sesConfig.configured) {
+    throw new Error('Worker delivery requires a preconfigured verified tenant');
+  }
   const [{ data: merchant }, { data: customDomain }] = await Promise.all([
     supabase
       .from('merchants')
@@ -136,20 +138,18 @@ export async function ensureMerchantEmailTenant(
     (typeof merchant?.email === 'string' && merchant.email.trim()) ||
     undefined;
 
-  if (sesConfig.configured) {
-    await createSesTenant({
-      config: sesConfig,
-      tenantName: awsTenantName,
-      fetchImpl,
-    });
-    await associateSesTenantSendingResources({
-      config: sesConfig,
-      tenantName: awsTenantName,
-      sendingDomain,
-      fallbackDomain,
-      fetchImpl,
-    });
-  }
+  await createSesTenant({
+    config: sesConfig,
+    tenantName: awsTenantName,
+    fetchImpl,
+  });
+  await associateSesTenantSendingResources({
+    config: sesConfig,
+    tenantName: awsTenantName,
+    sendingDomain,
+    fallbackDomain,
+    fetchImpl,
+  });
 
   const { data: created, error: insertError } = await supabase
     .from('email_tenants')

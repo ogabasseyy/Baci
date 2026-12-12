@@ -39,7 +39,7 @@ export interface SantaStampTicket {
 }
 
 export const TACTILE_BORDER =
-  'border-top: 2px solid #1F1210; border-left: 2px solid #1F1210; border-right: 4px solid #1F1210; border-bottom: 4px solid #1F1210;';
+  'border:2px solid #1F1210;border-width:2px 4px 4px 2px;';
 
 export function wrapGmailWhite(innerHtml: string): string {
   return `<span class="gmail-blend-screen"><span class="gmail-blend-difference">${innerHtml}</span></span>`;
@@ -102,26 +102,28 @@ export function renderHeaderBarHtml(params: {
   </tr>`;
 }
 
+// Keep both text lines and the date white under Gmail inversion. Clients
+// that drop gradients can recolor the neutral fallback and text together.
 export function renderHeroBannerHtml(_params: {
   brandName: string;
   assetsBaseUrl?: string;
 }): string {
   return `<tr>
-    <td class="dm-hero" bgcolor="#991B1B" style="background-color: #991B1B; background-image: linear-gradient(#991B1B, #991B1B); padding: 14px; border-bottom: 3px solid #1F1210;">
-      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#7F1D1D" class="dm-hero-inner" style="background-color: #7F1D1D; background-image: linear-gradient(#7F1D1D, #7F1D1D); border: 2px dashed #FFF7EB; border-radius: 12px; border-collapse: separate;">
+    <td class="dm-hero" bgcolor="#242424" style="background-color: #242424; background-image: linear-gradient(#991B1B, #991B1B); padding: 14px; border-bottom: 3px solid #1F1210;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" bgcolor="#181818" class="dm-hero-inner" style="background-color: #181818; background-image: linear-gradient(#7F1D1D, #7F1D1D); border: 2px dashed #FFF7EB; border-radius: 12px; border-collapse: separate;">
         <tr>
-          <td style="padding: 18px;">
+          <td class="hero-pad" style="padding: 18px;">
             <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
               <tr>
-                <td width="66%" valign="middle" class="stack-col" style="padding-right: 12px;">
-                  <span style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #1A110F; border: 1px solid #F7C948; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #F7C948; text-transform: uppercase;">&#9679; SANTA WORKSHOP &bull; 2026</span>
-                  <p style="margin: 12px 0 8px 0; font-size: 26px; line-height: 1.08; font-weight: 900; letter-spacing: -0.03em; color: #FFFFFF;">
+                <td width="66%" valign="middle" style="padding-right: 8px;">
+                  <span style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #1A110F; border: 1px solid #F7C948; font-size: 10px; font-weight: 800; letter-spacing: 0.08em; color: #F7C948; text-transform: uppercase;">&#9679; SANTA’S WORKSHOP &bull; 2026</span>
+                  <p class="hero-heading" style="margin: 12px 0 8px 0; font-size: 26px; line-height: 1.08; font-weight: 900; letter-spacing: -0.03em; color: #FFFFFF;">
                     ${wrapGmailWhite('Big wishes.')}<br />
-                    <span style="color: #F7C948;">Santa price tags.</span>
+                    ${wrapGmailWhite('Santa price tags.')}
                   </p>
-                  <p style="margin: 0; font-size: 12.5px; line-height: 1.45; font-weight: 600; color: #FDE8E8;">Dec 13&ndash;31 &bull; Savings Challenge &bull; 30% Cheer Plan</p>
+                  <p style="margin: 0; font-size: 12.5px; line-height: 1.45; font-weight: 600; color: #FFFFFF;">${wrapGmailWhite('December 13 to 25 &bull; 30% Cheer Plan')}</p>
                 </td>
-                <td width="34%" align="center" valign="middle" class="stack-col hero-right-col">
+                <td width="34%" align="center" valign="middle">
                   <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin: 0 auto 8px auto; border-collapse: separate;">
                     <tr>
                       <td align="center" valign="middle" bgcolor="#FFF7EB" class="dm-santa-tile" style="width: 84px; min-width: 84px; height: 84px; border-radius: 20px; background-color: #FFF7EB; ${TACTILE_BORDER} box-shadow: 3px 3px 0 #1F1210;">
@@ -129,7 +131,7 @@ export function renderHeroBannerHtml(_params: {
                       </td>
                     </tr>
                   </table>
-                  <span class="dm-ai-pill" style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #045736; color: #FFFFFF; font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; border: 1px solid #FFF7EB; white-space: nowrap;">${wrapGmailWhite('AI DEAL-MAKER')}</span>
+                  <span class="dm-ai-pill" style="display: inline-block; padding: 4px 10px; border-radius: 999px; background-color: #045736; background-image: linear-gradient(#045736, #045736); color: #FFFFFF; font-size: 9.5px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; border: 1px solid #FFF7EB; white-space: normal;">${wrapGmailWhite('AI DEAL-MAKER')}</span>
                 </td>
               </tr>
             </table>

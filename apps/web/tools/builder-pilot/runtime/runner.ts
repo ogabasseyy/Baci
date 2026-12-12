@@ -220,7 +220,9 @@ export async function startBuilderPilotRunner(settings: {
           ],
           input,
           resolveRunnerOutputLimit(kind),
-          root === 'browser' ? 45 : 60
+          // Cold gVisor captures can exceed 45s. Keep 15s of the 75s
+          // transport budget for cgroup teardown and response delivery.
+          root === 'browser' && kind !== 'capture' ? 45 : 60
         );
         const output: unknown = JSON.parse(stdout);
         if (!output || typeof output !== 'object' || Array.isArray(output))

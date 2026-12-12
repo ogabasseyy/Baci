@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T08:22:23+00:00",
-  "source_revision": "2bc83048f2e680ebc5cc19b3e1d24c394f2b7e07",
-  "evidence_digest": "1572da9dabd88a421dad9f7de15938336ba8962cd82d2c00a51fea817ea0035d",
-  "claims_digest": "ae80f561ac45a755419984982d5a2b51d8449e11692eba06a09b07557c941501",
-  "review_scope": "Source evidence only. Rechecked the merged private pilot admission, confirmed lease handoff, owner-scoped status polling, grant checks, shutdown and runner contention. Retained the existing Jumia, ACP/UCP, private enrollment, preview, payment and receipt reviews. No hosted rollout or general availability claim.",
+  "reviewed_at": "2026-12-12T09:32:20+00:00",
+  "source_revision": "c0f0041a6b986268ac92c5b8e725815a7539d45a",
+  "evidence_digest": "d4f373d21e16ad9f2f3898d09d437d1fd46d5e3ed2750227d90e0e07544e9196",
+  "claims_digest": "91e16aa771157287dc2a753751c48433c4940a02394ac8ccf11c46f3af9e431c",
+  "review_scope": "Source evidence only. Rechecked the private Contabo pilot capture deadline and offline startup budget against the signed runner transport, cgroup cleanup and verifier deadlines. The browser matrix and resource limits remain intact. No new tools or production readiness claims.",
   "capabilities": [
     {
       "id": "payments",

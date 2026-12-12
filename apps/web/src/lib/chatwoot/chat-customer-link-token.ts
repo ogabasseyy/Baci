@@ -34,10 +34,11 @@ const CHAT_CUSTOMER_LINK_TTL_SECONDS = 30 * 24 * 60 * 60;
 export type VerifiedChatCustomerLink = {
   merchantId: string;
   customerId: string;
+  continuitySubject?: string;
 };
 
 export async function issueChatCustomerLinkToken(
-  input: { merchantId: string; customerId: string },
+  input: { merchantId: string; customerId: string; continuitySubject?: string },
   options: { env?: NodeJS.ProcessEnv; now?: Date } = {}
 ): Promise<string | null> {
   const env = options.env ?? process.env;
@@ -52,6 +53,9 @@ export async function issueChatCustomerLinkToken(
     const issuedAt = Math.floor((options.now ?? new Date()).getTime() / 1000);
     return await new SignJWT({
       scope: CHAT_CUSTOMER_LINK_SCOPE,
+      ...(input.continuitySubject
+        ? { continuity: input.continuitySubject }
+        : {}),
       merchant_id: input.merchantId.toLowerCase(),
     })
       .setProtectedHeader({ alg: 'RS256', typ: 'JWT' })
@@ -113,7 +117,21 @@ export async function createChatCustomerLinkVerifier(
       ) {
         return null;
       }
-      return { merchantId: wanted, customerId: payload.sub };
+      // The inbox note has a longer lifetime than cross-channel access.
+      const age =
+        Math.floor((options.now ?? new Date()).getTime() / 1000) -
+        (payload.iat ?? 0);
+      const subject = payload.continuity;
+      return {
+        merchantId: wanted,
+        customerId: payload.sub,
+        ...(age >= 0 &&
+        age < 900 &&
+        typeof subject === 'string' &&
+        /^[a-f0-9]{64}$/.test(subject)
+          ? { continuitySubject: subject }
+          : {}),
+      };
     } catch {
       return null;
     }

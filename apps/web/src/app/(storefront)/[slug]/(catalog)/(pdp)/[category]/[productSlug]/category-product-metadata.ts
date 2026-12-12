@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { OGABASSEY_URL } from '@/config/ogabassey';
 import { getBrandMatchedTwitterHandle } from '@/lib/brand-matched-twitter-handle';
 import type { CachedMerchant } from '@/lib/cached-data';
 import { getDurableProductSeoText } from '@/lib/get-durable-product-seo-text';
@@ -11,7 +12,10 @@ import {
 import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { buildProductPriceSeoCopy } from '@/lib/storefront-product-price-seo';
-import { normalizeSeoProductText } from '@/lib/storefront-product-slug-disambiguation';
+import {
+  getSeoProductName,
+  normalizeSeoProductText,
+} from '@/lib/storefront-product-slug-disambiguation';
 import { getStorefrontProductSocialMetadata } from '@/lib/storefront-product-social-metadata';
 import { buildProductSeoDecision } from '@/lib/storefront-seo/build-product-seo-decision';
 import { toProductIndexingFacts } from '@/lib/storefront-seo/to-product-indexing-facts';
@@ -22,6 +26,31 @@ import {
 import { mergeStorefrontSmartAppBannerOther } from '@/lib/storefront-smart-app-banner-metadata';
 import type { LcpRouteProduct } from './category-product-lcp-projection';
 import { resolveServerPdpRouteSelectionStatus } from './critical-variant-selection';
+
+function buyingGuidance(category?: string | null) {
+  switch (category) {
+    case 'gift-cards':
+      return 'Check the denomination and match the card to your account region before buying.';
+    case 'nintendo-switch':
+    case 'nintendo-switch-2':
+    case 'playstation-4':
+    case 'playstation-5':
+      return 'Check the edition and confirm compatibility with your console before ordering.';
+    case 'accessories':
+    case 'memory-cards':
+      return 'Check the model number and confirm compatibility with your device before ordering.';
+    case 'laptops':
+    case 'desktops':
+      return 'Compare the processor, RAM, storage and condition for the exact model you need.';
+    case 'smartphones':
+    case 'tablets':
+      return 'Check the storage, network support and condition of your chosen model before buying.';
+    case 'cameras':
+      return 'Check the camera model and what comes in the box before comparing kit prices.';
+    default:
+      return undefined;
+  }
+}
 
 export function buildCategoryProductMetadata({
   baseUrl,
@@ -58,10 +87,14 @@ export function buildCategoryProductMetadata({
     text: product.meta_description,
     product,
   });
-  const generatedSeoDescription = normalizeSeoProductText(
-    priceSeoCopy.description,
-    product
-  );
+  const guidance =
+    baseUrl === OGABASSEY_URL && merchant.slug === 'ogabassey'
+      ? buyingGuidance(product.categories?.slug || product.category_slug)
+      : undefined;
+  const generatedSeoDescription =
+    guidance && priceSeoCopy.priceText
+      ? `${getSeoProductName(product)} price in Nigeria on ${merchantDisplayName} (${priceSeoCopy.priceText}). ${guidance}`
+      : normalizeSeoProductText(priceSeoCopy.description, product);
   const productDescriptionFallback = productDescription
     ? normalizeSeoProductText(productDescription, product)
     : generatedSeoDescription;

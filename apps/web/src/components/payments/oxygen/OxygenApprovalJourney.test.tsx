@@ -1,5 +1,5 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import {
   oxygenInvalidOtpCode,
   oxygenInvalidOtpMessage,
@@ -14,17 +14,9 @@ vi.mock('@/lib/posthog/capture-client-event', () => ({
 import { OxygenHostedOriginsContext } from './OxygenPaymentSurfaceContext';
 import { OxygenProviderFlow } from './OxygenProviderFlow';
 
-beforeAll(() =>
-  vi.stubGlobal(
-    'ResizeObserver',
-    class {
-      observe() {}
-      unobserve() {}
-      disconnect() {}
-    }
-  )
-);
-afterAll(() => vi.unstubAllGlobals());
+import { installOxygenOtpTestEnvironment } from './oxygen-otp-test-environment.test-support';
+
+installOxygenOtpTestEnvironment();
 beforeEach(() => {
   mocks.fetch.mockReset();
 });

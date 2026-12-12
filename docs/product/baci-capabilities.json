@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T06:57:34+00:00",
-  "source_revision": "32d850f194a76f1618629590ad96fb9f454fdef7",
-  "evidence_digest": "db0f4d086051c9d8f9916f170fa6673e4149d826ef14a8c689ef7a95e08fcc6e",
-  "claims_digest": "d9e0cc2900bfc41d50eb1fd12d56147a8e9d961c33f1b34c743e5b974881cbfc",
+  "reviewed_at": "2026-12-12T07:13:34+00:00",
+  "source_revision": "aa925b5d384cd0424838b83e1a1f802e0fe0c42e",
+  "evidence_digest": "3164628caae5219cd9417eed43df2d002d5a650f54802dc5bc259091dd32fd7e",
+  "claims_digest": "1bf4b9236176d6323cd32ebad539b3d23d86548ef54a0f21f7a5bb063d080d50",
   "review_scope": "Source evidence only. Re-reviewed private pilot admission, confirmed lease handoff, owner-scoped status polling, grant checks, shutdown and runner contention. Retained the existing Jumia, ACP/UCP, private enrollment, preview, payment and receipt reviews. No hosted rollout or general availability claim.",
   "capabilities": [
     {

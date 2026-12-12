@@ -173,6 +173,8 @@ describe('markdown content negotiation', () => {
       '/imei-check',
       '/compare',
       '/smartphones/compare',
+      '/smartphones/catalog',
+      '/smartphones/catalog/pages',
       '/smartphones/brands/apple',
       '/gaming-laptops/graphics/rtx-4070',
       '/blog/category/guides',

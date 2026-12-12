@@ -10,7 +10,7 @@ import {
   OPENAI_API_BASE_URL,
 } from './ogabassey-openai-failover-fetch';
 
-export const EKAETTE_OPENAI_MODEL_ID = 'gpt-6-sol';
+export const OGABASSEY_CHAT_MODEL_ID = 'gpt-6-sol';
 export const OGABASSEY_OPENAI_MODEL_ID = 'gpt-6-luna';
 
 export const OGABASSEY_NEGOTIATION =
@@ -115,7 +115,7 @@ export function getOgabasseyPreferredProviders(
   const modelId =
     options.purpose === 'quiz'
       ? OGABASSEY_OPENAI_MODEL_ID
-      : EKAETTE_OPENAI_MODEL_ID;
+      : OGABASSEY_CHAT_MODEL_ID;
   const openaiProvider = createOgabasseyOpenAIProvider(undefined, options);
   // Intentionally require Meta-scoped META_MODEL_API_KEY rather than Meta's
   // generic doc name (MODEL_API_KEY) so multi-provider deployments cannot

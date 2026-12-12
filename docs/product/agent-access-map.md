@@ -1,14 +1,6 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
-`d54cdbd89e005233255898aa1842025b79d23ae9`. The [pilot handoff](../../apps/web/tools/builder-pilot/build-handoff.ts)
-waits for a confirmed claim before returning a running operation. Poll
-`get_experience_operation` for the [owner-scoped result](../../apps/web/src/lib/experience/build-service.ts).
-The [dispatcher](../../apps/web/src/lib/experience/tool-dispatcher.ts) can include
-sanitized diagnostics for a failed job while retained. This changes no tool
-permissions or public availability.
-
-Reviewed 12 December 2026 against source revision
 `168131e1bbb7ab2e634cdd4f50df15784cf5ce50`. Rechecked the merged merchant order summary showing paid percentage and outstanding balance for partner invoices. Shipping remains a manual merchant decision. Live activation requires separate verification.
 
 Previously reviewed 12 December 2026 against source revision

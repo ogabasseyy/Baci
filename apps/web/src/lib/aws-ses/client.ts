@@ -173,7 +173,7 @@ export async function verifySesDomainIdentity({
   }>({
     config,
     method: 'POST',
-    path: '/v2/email/email-identities',
+    path: '/v2/email/identities',
     body: {
       EmailIdentity: domain.trim().toLowerCase(),
       ...(configurationSetName
@@ -206,7 +206,7 @@ export async function getSesDomainIdentityStatus({
   }>({
     config,
     method: 'GET',
-    path: `/v2/email/email-identities/${encodeURIComponent(normalizedDomain)}`,
+    path: `/v2/email/identities/${encodeURIComponent(normalizedDomain)}`,
     fetchImpl,
   });
 

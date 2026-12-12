@@ -1,5 +1,8 @@
 import type { OwnerRequestContext } from '@/lib/experience/authorization';
-import type { ExperienceDispatcherDependencies } from '@/lib/experience/tool-dispatcher';
+import {
+  type ExperienceDispatcherDependencies,
+  safeExperienceError,
+} from '@/lib/experience/tool-dispatcher';
 
 type Finalize = ExperienceDispatcherDependencies['finalizeBuild'];
 type Running = {
@@ -13,7 +16,15 @@ type Running = {
 export function createPilotBuildHandoff(finalize: Finalize) {
   const shutdown = new AbortController();
   let active: Promise<void> | undefined;
+  // Supplemental diagnostics only. Polling reauthorizes the owner and checks
+  // durable job status before looking up a failure on this single pilot host.
+  const failures = new Map<string, ReturnType<typeof safeExperienceError>>();
+  const key = (merchantId: string, jobId: string) =>
+    JSON.stringify([merchantId, jobId]);
   return {
+    readFailure(merchantId: string, jobId: string) {
+      return failures.get(key(merchantId, jobId));
+    },
     async start(ctx: OwnerRequestContext, input: Parameters<Finalize>[1]) {
       if (shutdown.signal.aborted) throw Error('UNAVAILABLE');
       ctx.signal?.throwIfAborted();
@@ -26,6 +37,8 @@ export function createPilotBuildHandoff(finalize: Finalize) {
       const detach = () => ctx.signal?.removeEventListener('abort', cancel);
       ctx.signal?.addEventListener('abort', cancel, { once: true });
       const signal = AbortSignal.any([admission.signal, shutdown.signal]);
+      let claimed = false;
+      const jobKey = key(ctx.merchantId, input.jobId);
       const run = async () => {
         try {
           signal.throwIfAborted();
@@ -35,6 +48,8 @@ export function createPilotBuildHandoff(finalize: Finalize) {
               signal,
               onPilotClaimed() {
                 detach();
+                failures.delete(jobKey);
+                claimed = !signal.aborted;
                 if (!signal.aborted)
                   response.resolve({
                     jobId: input.jobId,
@@ -46,11 +61,17 @@ export function createPilotBuildHandoff(finalize: Finalize) {
             input
           );
           // Existing finalized jobs can recover without claiming a new lease.
-          response.resolve(completed);
+          if (!claimed) response.resolve(completed);
         } catch (error) {
-          // The supervisor settles claimed attempts in the database. After
-          // acknowledgement clients read that outcome via the operation tool.
-          response.reject(error);
+          if (!claimed) {
+            response.reject(error);
+          } else {
+            if (failures.size >= 128) {
+              const oldest = failures.keys().next().value;
+              if (oldest !== undefined) failures.delete(oldest);
+            }
+            failures.set(jobKey, safeExperienceError(error));
+          }
         } finally {
           detach();
           active = undefined;

@@ -44,6 +44,10 @@ export interface ExperienceDispatcherDependencies {
     identity: BuilderIdentity,
     operation?: ExperienceToolName
   ): Promise<SupabaseClient>;
+  readPilotFailure?(
+    merchantId: string,
+    jobId: string
+  ): ExperienceToolResult | undefined;
   startPilotBuild?(
     ctx: OwnerRequestContext,
     input: { jobId: string; idempotencyKey: string }
@@ -108,29 +112,33 @@ export function createExperienceToolDispatcher(
         ? safe
         : experienceError('QUOTA_EXCEEDED');
     } catch (e) {
-      if (e instanceof z.ZodError) return experienceError('INVALID_REQUEST');
-      if (
-        e instanceof Error &&
-        (e.message === 'BUILD_BUSY' || e.message === 'RUNNER_BUSY')
-      )
-        return experienceError('RATE_LIMITED');
-      if (e instanceof CandidatePerformanceBudgetError)
-        return experiencePerformanceBudgetError(e.resource);
-      if (e instanceof CandidatePerformanceQualificationError)
-        return experiencePerformanceQualificationError(e.reason);
-      const code = experienceErrorCode.safeParse(
-        e instanceof Error ? e.message : null
-      );
-      return experienceError(
-        code.success &&
-          code.data !== 'PERFORMANCE_BUDGET_EXCEEDED' &&
-          code.data !== 'PERFORMANCE_NOT_QUALIFIED'
-          ? code.data
-          : 'UNAVAILABLE'
-      );
+      return safeExperienceError(e);
     }
   };
 }
+export function safeExperienceError(e: unknown) {
+  if (e instanceof z.ZodError) return experienceError('INVALID_REQUEST');
+  if (
+    e instanceof Error &&
+    (e.message === 'BUILD_BUSY' || e.message === 'RUNNER_BUSY')
+  )
+    return experienceError('RATE_LIMITED');
+  if (e instanceof CandidatePerformanceBudgetError)
+    return experiencePerformanceBudgetError(e.resource);
+  if (e instanceof CandidatePerformanceQualificationError)
+    return experiencePerformanceQualificationError(e.reason);
+  const code = experienceErrorCode.safeParse(
+    e instanceof Error ? e.message : null
+  );
+  return experienceError(
+    code.success &&
+      code.data !== 'PERFORMANCE_BUDGET_EXCEEDED' &&
+      code.data !== 'PERFORMANCE_NOT_QUALIFIED'
+      ? code.data
+      : 'UNAVAILABLE'
+  );
+}
+
 async function execute(
   ctx: OwnerRequestContext,
   name: ExperienceToolName,
@@ -222,11 +230,14 @@ async function execute(
         experienceToolInputs.read_experience_performance.parse(raw).buildId,
         deps.readPerformance
       );
-    case 'get_experience_operation':
-      return readExperienceOperation(
-        ctx,
-        experienceToolInputs.get_experience_operation.parse(raw).jobId
-      );
+    case 'get_experience_operation': {
+      const { jobId } =
+        experienceToolInputs.get_experience_operation.parse(raw);
+      const job = await readExperienceOperation(ctx, jobId);
+      if (job.status !== 'failed') return job;
+      const failure = deps.readPilotFailure?.(ctx.merchantId, jobId);
+      return failure ? { ...job, failure } : job;
+    }
     case 'finalize_experience_build': {
       const { storefrontId: _, ...input } =
         experienceToolInputs.finalize_experience_build.parse(raw);

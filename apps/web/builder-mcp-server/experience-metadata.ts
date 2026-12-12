@@ -41,7 +41,7 @@ export const experienceToolDescriptions: Record<
   get_experience_operation: {
     title: 'Read build operation',
     description:
-      'Read owner-bound operation status without creating a job or running a provider. A finalized job returns buildId and buildDigest for preview. If running, wait before polling again.',
+      'Read owner-bound operation status without creating a job or running a provider. A finalized job returns buildId and buildDigest for preview. If running, wait before polling again. For failed jobs inspect failure.code and any resource or reason when available.',
   },
   finalize_experience_build: {
     title: 'Qualify and finalize build',

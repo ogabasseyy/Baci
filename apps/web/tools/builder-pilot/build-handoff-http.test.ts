@@ -2,6 +2,7 @@
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import { expect, it, vi } from 'vitest';
+import { CandidatePerformanceBudgetError } from '@/lib/experience/candidate-performance-budget';
 import { claimPilotBuildLease } from '@/lib/experience/pilot-build-lease';
 import { createExperienceToolDispatcher } from '@/lib/experience/tool-dispatcher';
 import { isExperienceTool } from '@/schemas/experience-tools';
@@ -18,7 +19,11 @@ const identity = {
   allowCreateStore: false,
 };
 
-it('survives real MCP response cleanup and exposes the finalized build on a separate poll', async () => {
+it.each([
+  'success',
+  'budget',
+  'unknown',
+])('returns the scoped %s outcome over MCP after request cleanup', async (outcome) => {
   const finish = Promise.withResolvers<void>();
   const settled = Promise.withResolvers<void>();
   let status = 'running';
@@ -61,6 +66,12 @@ it('survives real MCP response cleanup and exposes the finalized build on a sepa
     status = lease.signal.aborted ? 'failed' : 'finalized';
     await lease.stop();
     settled.resolve();
+    if (outcome !== 'success') {
+      status = 'failed';
+      if (outcome === 'budget')
+        throw new CandidatePerformanceBudgetError('javascript', 987654, 123456);
+      throw Error('private runner detail');
+    }
     return { buildId: id, buildDigest: 'a'.repeat(64) };
   });
   const execute = createExperienceToolDispatcher({
@@ -68,6 +79,7 @@ it('survives real MCP response cleanup and exposes the finalized build on a sepa
     finalizeBuild: vi.fn(),
     preview: vi.fn(),
     startPilotBuild: builds.start,
+    readPilotFailure: builds.readFailure,
   });
   const cleanup = Promise.withResolvers<void>();
   const handler = createBuilderPilotMcpHttpHandler({
@@ -125,7 +137,20 @@ it('survives real MCP response cleanup and exposes the finalized build on a sepa
     });
     finish.resolve();
     await settled.promise;
-    expect(await call('get_experience_operation')).toMatchObject({
+    const response = await call('get_experience_operation');
+    if (outcome !== 'success') {
+      expect(response.value.failure).toEqual({
+        status: 'error',
+        error: 'Experience request unavailable.',
+        ...(outcome === 'budget'
+          ? { code: 'PERFORMANCE_BUDGET_EXCEEDED', resource: 'javascript' }
+          : { code: 'UNAVAILABLE' }),
+      });
+      expect(builds.readFailure('other', id)).toBeUndefined();
+      expect(builds.readFailure(id, 'other')).toBeUndefined();
+      return;
+    }
+    expect(response).toMatchObject({
       status: 'ok',
       value: { status: 'finalized', buildId: id, buildDigest: 'a'.repeat(64) },
     });

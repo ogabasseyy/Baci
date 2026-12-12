@@ -114,6 +114,7 @@ export async function startPilot() {
       gateway.createMcpDependencies({
         ...pilot.dispatcher,
         startPilotBuild: builds.start,
+        readPilotFailure: builds.readFailure,
       })
     );
     life.add(

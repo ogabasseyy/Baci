@@ -20,7 +20,7 @@
     "scope": "approved_pilot_hosts_and_complete_browser_automatic_traffic",
     "zeroDenominatorVerdict": "NOT_PROVEN"
   },
-  "originMainSha": "9f23e8e75397862553058e1e157332983bae7c98",
+  "originMainSha": "b6d6189a6dfba7ff017f033bc0d5361d52c21056",
   "pilotCandidateHostnameSha256": "6ecb417105cfa291c7286367f438872a3bf9e3d11bd6d32383aaf2a3e7c39705",
   "pilotCandidateHostnames": [
     "baci-edge-pilot.usebaci.com"
@@ -9777,5 +9777,5 @@
     }
   ],
   "schemaVersion": 6,
-  "inventorySha256": "01134db1064c6b0cd37192afe7193af5c2cf30982b8902109314c41f54c95653"
+  "inventorySha256": "21205e73e1bcdb6cc3ed73ed68cc57a9610cdf34b8de08eed1f2214cb3627c91"
 }

@@ -20,6 +20,12 @@ export const storedStorefrontLayoutJobInputSchema =
     starterConfig: z.unknown().refine((value) => value !== undefined),
   });
 
+// Only the worker accepts both persisted shapes during a coordinated release.
+export const queuedLayoutJobSchema = z.union([
+  storedStorefrontLayoutJobInputSchema,
+  storefrontLayoutJobInputSchema,
+]);
+
 export const createAiJobSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('price_list_processing'),

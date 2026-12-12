@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
-`a5cbb7625135a519e7431a7964cb34f0a2f17fb8`. The [pilot handoff](../../apps/web/tools/builder-pilot/build-handoff.ts)
+`36b1c6e63b434013e1d79d798c9eeec36511ddf5`. The [pilot handoff](../../apps/web/tools/builder-pilot/build-handoff.ts)
 waits for a confirmed claim before returning a running operation. Poll
 `get_experience_operation` for the [owner-scoped result](../../apps/web/src/lib/experience/build-service.ts).
 The [dispatcher](../../apps/web/src/lib/experience/tool-dispatcher.ts) can include

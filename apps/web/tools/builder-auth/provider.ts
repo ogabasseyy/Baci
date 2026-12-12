@@ -48,7 +48,8 @@ export function createBuilderProvider(
   const isPilotGrant = (clientId: string | undefined, scopes?: Set<string>) =>
     Boolean(pilot) &&
     clientId === settings.clientId &&
-    scopes?.size === builderPilotScopes.length &&
+    scopes !== undefined &&
+    scopes.size === builderPilotScopes.length + Number(scopes.has('openid')) &&
     builderPilotScopes.every((scope) => scopes.has(scope));
   const config: Configuration = {
     adapter: storage.providerAdapter,
@@ -67,9 +68,9 @@ export function createBuilderProvider(
     clientAuthMethods: ['none'],
     scopes: ['openid', 'offline_access', ...resourceScopes],
     pkce: { required: () => true },
-    // ChatGPT's OAuth-only pilot requests the two storefront scopes without
-    // OIDC offline_access. Both pilot consent screens disclose renewal.
-    // Keep the provider default for OIDC and non-pilot clients.
+    // ChatGPT may add openid to the two storefront scopes without requesting
+    // offline_access. Both pilot consent screens disclose renewal. Keep the
+    // provider default for every other client and scope combination.
     expiresWithSession: (ctx, source) =>
       !source.scopes.has('offline_access') &&
       !isPilotGrant(ctx.oidc.client?.clientId, source.scopes),

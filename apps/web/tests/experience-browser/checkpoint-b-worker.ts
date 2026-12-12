@@ -202,7 +202,8 @@ export async function runCheckpointB(input: {
         await button.click();
         await frame.getByRole('heading', { level: 1 }).first().waitFor();
       }
-      for (const img of await frame.getByRole('img').all()) {
+      // Accessible inline SVGs also have the img role but no HTML image decoder.
+      for (const img of await frame.locator('img').all()) {
         await img.evaluate((e: HTMLImageElement) => e.decode());
         assert.equal(
           await img.evaluate((e: HTMLImageElement) => e.naturalWidth > 0),

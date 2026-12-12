@@ -43,8 +43,12 @@ it('round trips 512KiB via bounded UTF8 pages and refuses mid-codepoint offsets'
   }
   expect(out).toBe(s);
   expect(() => sourcePage(s, 1, 32768)).toThrow('INVALID_REQUEST');
-  const escaped = sourcePage('\0'.repeat(32768), 0, 32768);
-  expect(Buffer.byteLength(JSON.stringify(escaped))).toBeLessThan(98304);
+  const baseDigest = 'a'.repeat(64);
+  const escaped = sourcePage('\0'.repeat(32768), 0, 32768, baseDigest);
+  expect(escaped.baseDigest).toBe(baseDigest);
+  expect(
+    Buffer.byteLength(JSON.stringify({ status: 'ok', value: escaped }))
+  ).toBeLessThanOrEqual(98304);
 });
 it('rejects unsafe paths, totals and oversized chunk descriptors', () => {
   expect(() =>

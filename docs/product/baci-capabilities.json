@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T02:04:43+00:00",
-  "source_revision": "6dfe5e2776c78ffbae1eb7a9fd18f7344536978d",
-  "evidence_digest": "fcec89d95e97fc5eecfb036819cbe2345ec1044ebc2c948def494c7cddfd92ab",
-  "claims_digest": "f307c800d52283af6656b0eade364b1ba2898d2b6c09fb1371fb39c42d778201",
-  "review_scope": "Source evidence only. Re-reviewed Jumia dashboard connection feedback, manual order sync and product export against the combined source revision. The retained manual quota transport and replacement automatic order and stock job remain disabled; no agent access or production capability was promoted. Retained main's review of ACP/UCP discovery, rate-limit and version headers, deprecation metadata, and the private storefront pilot (separate enrollment, verifier and runner schemas, linked owner checks, consent, build leases, retryable runner contention and private preview boundaries), and earlier Pay on Delivery, receipt and invoice evidence. Hosted activation and ChatGPT access require separate verification.",
+  "reviewed_at": "2026-12-12T06:15:45+00:00",
+  "source_revision": "004806f34d3a4dae40484019277fb5c346d492c8",
+  "evidence_digest": "210af3d5c559de09a302006776fc3018fe99d4f1834cb5a3d1e98f3d9c95cdc9",
+  "claims_digest": "1af3a44e5c71d49b681603d7507165fe6c7fdd04d1d24b9ad161a0117c6c72fe",
+  "review_scope": "Source evidence only. Reviewed the merchant order summary showing paid percentage and outstanding balance for partner invoices. Shipping remains a manual merchant decision. Live activation requires separate verification. Re-reviewed Jumia dashboard connection feedback, manual order sync and product export against the combined source revision. The retained manual quota transport and replacement automatic order and stock job remain disabled; no agent access or production capability was promoted. Retained main's review of ACP/UCP discovery, rate-limit and version headers, deprecation metadata, and the private storefront pilot (separate enrollment, verifier and runner schemas, linked owner checks, consent, build leases, retryable runner contention and private preview boundaries), and earlier Pay on Delivery, receipt and invoice evidence. Hosted activation and ChatGPT access require separate verification.",
   "capabilities": [
     {
       "id": "payments",

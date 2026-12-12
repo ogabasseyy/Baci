@@ -3,7 +3,7 @@
 import type { getSantaHolidayState } from '@baci/shared/lib/santa-holiday';
 import { Info } from 'lucide-react';
 import Link from 'next/link';
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { useChatwootOpenAvailable } from '@/components/storefront/chatwoot-widget';
 import { useSantaHolidayState } from '@/components/storefront/ogabassey/use-santa-holiday-state';
 import { requestChatwootOpen } from '@/components/storefront/request-chatwoot-open';
@@ -40,12 +40,22 @@ export function OgabasseySantaWishInfo({
 }) {
   const { phase } = useSantaHolidayState(true, initialState);
   const hasChatwootLauncher = useChatwootOpenAvailable();
+  const panelRef = useRef<HTMLElement>(null);
+
+  useEffect(() => {
+    // The app router can process the fragment before the streamed panel mounts.
+    const panel = panelRef.current;
+    if (panel && window.location.hash === `#${panel.id}`) {
+      panel.scrollIntoView({ block: 'center', behavior: 'instant' });
+    }
+  }, []);
 
   return (
     <section
       aria-labelledby="wishes-heading"
       className="mx-auto my-5 max-w-7xl scroll-mt-28 rounded-2xl border border-store-border bg-store-background p-5 text-store-background-text sm:p-7"
       id="wishes"
+      ref={panelRef}
     >
       <h2
         id="wishes-heading"

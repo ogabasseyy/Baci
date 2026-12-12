@@ -189,7 +189,7 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
           .digest('base64url'),
         code_challenge_method: 'S256',
         resource,
-        prompt: 'consent',
+        ...(scope.includes('openid') ? { prompt: 'consent' } : {}),
       })}`;
     const oidcScope = 'openid offline_access storefront.read storefront.write';
     const resourceOnlyScope = 'storefront.read storefront.write';
@@ -257,8 +257,10 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
         access_token: string;
         refresh_token: string;
       };
-      if (reconnect) assert.equal(tokens.refresh_token, undefined);
-      else assert(tokens.refresh_token);
+      assert(
+        tokens.refresh_token,
+        'ChatGPT needs renewal after the five-minute access window'
+      );
       assert(!tokenResult.text.includes('fixture-upstream'));
       const { payload } = await jwtVerify(
         tokens.access_token,
@@ -275,6 +277,38 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
       assert.equal(connection?.revokedAt, null);
       assert.notEqual(connection?.connectionId, previousConnectionId);
       previousConnectionId = connection?.connectionId;
+      if (reconnect) {
+        const refresh = (token: string, target?: string) =>
+          send('/token', {
+            client_id: clientId,
+            grant_type: 'refresh_token',
+            refresh_token: token,
+            ...(target ? { resource: target } : {}),
+          });
+        const result = await refresh(tokens.refresh_token);
+        assert.equal(result.status, 200);
+        const renewed = JSON.parse(result.text) as typeof tokens;
+        assert(renewed.refresh_token);
+        assert.notEqual(renewed.refresh_token, tokens.refresh_token);
+        const verified = await jwtVerify(
+          renewed.access_token,
+          signing.publicKey,
+          {
+            issuer,
+            audience: resource,
+          }
+        );
+        assert.equal(verified.payload.sub, enrolled.actorUserId);
+        assert.equal(verified.payload.connectionId, previousConnectionId);
+        assert.equal(verified.payload.scope, resourceOnlyScope);
+        assert(previousConnectionId);
+        const explicit = await refresh(renewed.refresh_token, resource);
+        assert.equal(explicit.status, 200);
+        const rotated = JSON.parse(explicit.text) as typeof tokens;
+        assert(rotated.refresh_token);
+        await db.storage.revoke(previousConnectionId);
+        assert.equal((await refresh(rotated.refresh_token)).status, 400);
+      }
     }
   } finally {
     if (server)

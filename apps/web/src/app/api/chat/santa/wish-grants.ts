@@ -1,23 +1,10 @@
 import 'server-only';
 import { exactSantaMinorUnits } from '@baci/shared/lib';
-import {
-  SANTA_MAX_OFFERS,
-  type SantaWishOffer,
-} from '@baci/shared/lib/santa-wish-offer';
-import { z } from 'zod';
+import type { SantaWishOffer } from '@baci/shared/lib/santa-wish-offer';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { createAgenticScopedSupabaseClient } from '@/lib/agentic/scoped-supabase';
 import type { ChatSantaOffer } from '@/schemas/chat-santa-offer';
-
-const issuedGrants = z
-  .array(
-    z.object({
-      productId: z.uuid(),
-      santaOfferId: z.uuid(),
-      expiresAt: z.iso.datetime({ offset: true }),
-    })
-  )
-  .max(SANTA_MAX_OFFERS);
+import { issuedSantaGrantsSchema } from '@/schemas/issued-santa-grants';
 
 function clientFor({ merchantId, merchantSlug }: AgenticChatTenant) {
   return createAgenticScopedSupabaseClient({ merchantId, merchantSlug });
@@ -50,7 +37,7 @@ export async function issueSantaWishOffers(
     'issue_santa_wish_offers',
     { p_offers: inputs }
   );
-  const grants = issuedGrants.safeParse(data);
+  const grants = issuedSantaGrantsSchema.safeParse(data);
   if (
     error ||
     !grants.success ||

@@ -30,8 +30,11 @@ export function ExperienceFrame({
     null
   );
   const frame = useRef<HTMLIFrameElement>(null);
-  const [expiredInstance, setExpiredInstance] = useState<string | null>(null);
-  const error = expiredInstance === launch.instanceId;
+  const [failure, setFailure] = useState<{
+    instanceId: string;
+    expired: boolean;
+  } | null>(null);
+  const error = failure?.instanceId === launch.instanceId;
   const readyInstance = useRef<string | null>(null);
   const [link, setLink] = useState<PresentedCanonicalLink | null>(null);
   const sameTab = useRef<((href: string) => void) | null>(null);
@@ -157,7 +160,10 @@ export function ExperienceFrame({
         routes.destroy();
         setLink(null);
         setConnectedInstance(null);
-        setExpiredInstance(launch.instanceId);
+        setFailure({
+          instanceId: launch.instanceId,
+          expired: Date.now() >= launch.expiresAt,
+        });
         host?.failed?.();
         element.removeAttribute('src');
       },
@@ -261,7 +267,9 @@ export function ExperienceFrame({
         <p role="alert">
           {host
             ? 'Custom storefront unavailable. Continue in the native store.'
-            : 'Preview expired. Create a fresh owner launch.'}
+            : failure?.expired
+              ? 'Preview expired. Create a fresh owner launch.'
+              : 'Preview unavailable. Reopen the preview to check access.'}
         </p>
       ) : (
         <iframe

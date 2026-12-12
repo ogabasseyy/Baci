@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AwsSesConfig, getAwsSesConfig } from '@/lib/aws-ses/config';
 import { isEmailSuppressed } from '@/lib/email-suppression';
-import * as batches from './campaign-batch';
+import type { readCampaignBatch } from './campaign-batch';
 import {
   claimCampaignDelivery,
   fetchAllProcessedRecipientEmails,
@@ -31,6 +31,8 @@ import {
   type SesFetchImplementation,
   sendSesEmail,
 } from './client';
+import { deferredBatch } from './deferred-batch';
+import { isSkipped } from './is-skipped';
 import { resolveSegmentRecipients } from './segment-recipients';
 import { ensureSenderDomainAssociated } from './tenant-resources';
 
@@ -62,7 +64,7 @@ export async function dispatchEmailCampaign({
   supabase: SupabaseClient;
   testEmail?: string;
   batchLimit?: number;
-  readBatch?: typeof batches.readCampaignBatch;
+  readBatch?: typeof readCampaignBatch;
   paceDelayMs?: number;
   returnOnQuotaReached?: boolean;
   config?: AwsSesConfig;
@@ -86,8 +88,7 @@ export async function dispatchEmailCampaign({
   const snapshot = testEmail
     ? undefined
     : await readBatch?.(supabase, campaignId, batchLimit);
-  if (snapshot?.deferred)
-    return batches.deferredBatch(campaignId, snapshot.remaining);
+  if (snapshot?.deferred) return deferredBatch(campaignId, snapshot.remaining);
   const fromAddress = await resolveAuthorizedFromAddress(
     supabase,
     merchantId,
@@ -138,8 +139,7 @@ export async function dispatchEmailCampaign({
     ? snapshot.recipients.length
     : await getRemainingQuota(supabase, merchantId, tenant, batchLimit);
   if (quota <= 0 && remaining > 0) {
-    if (returnOnQuotaReached)
-      return batches.deferredBatch(campaignId, remaining);
+    if (returnOnQuotaReached) return deferredBatch(campaignId, remaining);
     throw new Error(
       'Daily warm-up or monthly fair-use send limit reached for this tenant'
     );
@@ -197,7 +197,7 @@ export async function dispatchEmailCampaign({
     if (!sentAt) {
       if (
         snapshot &&
-        (await batches.isSkipped(supabase, campaignId, recipient.email))
+        (await isSkipped(supabase, campaignId, recipient.email))
       ) {
         processedInLoop += 1;
         continue;

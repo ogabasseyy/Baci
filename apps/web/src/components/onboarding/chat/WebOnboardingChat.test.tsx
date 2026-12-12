@@ -72,6 +72,7 @@ describe('WebOnboardingChat', () => {
       expect(screen.getByText(/Welcome to Baci, Ada!/)).toBeTruthy();
     });
 
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeEnabled();
     fireEvent.click(screen.getByRole('button', { name: /Nigeria/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }));
     fireEvent.click(screen.getByRole('button', { name: /Fashion/ }));

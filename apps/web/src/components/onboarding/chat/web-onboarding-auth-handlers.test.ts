@@ -61,6 +61,7 @@ describe('web-onboarding-auth-handlers', () => {
     expect(mockSignInWithOAuth).toHaveBeenCalledWith({
       provider: 'google',
       options: {
+        queryParams: { prompt: 'select_account' },
         redirectTo: expect.stringContaining('/auth/callback?next=/onboarding'),
       },
     });
@@ -251,6 +252,7 @@ describe('web-onboarding-auth-handlers', () => {
     expect(mockSignInWithOAuth).toHaveBeenCalledWith({
       provider: 'google',
       options: {
+        queryParams: { prompt: 'select_account' },
         redirectTo: expect.stringContaining(
           `/auth/callback?next=${expectedNext}`
         ),

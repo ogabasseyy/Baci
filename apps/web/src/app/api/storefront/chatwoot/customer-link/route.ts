@@ -1,6 +1,10 @@
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { authenticateApiRequest } from '@/lib/api-auth';
+import {
+  continuitySubject,
+  pairedPilotSubject,
+} from '@/lib/chatwoot/chat-continuity';
 import { issueChatCustomerLinkToken } from '@/lib/chatwoot/chat-customer-link-token';
 import { getChatwootTenantBinding } from '@/lib/chatwoot/commerce-context-config';
 import { checkCsrfProtection } from '@/lib/csrf';
@@ -73,7 +77,11 @@ export async function POST(request: NextRequest) {
   if (customerError) return reply(503, 'temporarily_unavailable');
   if (!customer) return reply(404, 'not_found');
 
+  const subject =
+    continuitySubject(merchant.id, auth.user) ??
+    pairedPilotSubject(merchant.id, auth.user, customer.id);
   const token = await issueChatCustomerLinkToken({
+    ...(subject ? { continuitySubject: subject } : {}),
     merchantId: merchant.id,
     customerId: customer.id,
   });

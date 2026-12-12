@@ -28,6 +28,11 @@ import {
   CHAT_LABEL_MERCHANT,
   CHAT_LABEL_NEEDS_HUMAN,
 } from './chat-auto-reply-labels';
+import {
+  continuityEnabled,
+  matchesConversation,
+  websiteContext,
+} from './chat-continuity';
 import { chatConversationOwnership } from './chat-conversation-ownership';
 import { MERCHANT_INBOX_REQUEST_TIMEOUT_MS } from './merchant-inbox-provider-read';
 import { prepareChatwootProductCards } from './prepare-product-cards';
@@ -89,17 +94,57 @@ export async function runChatAutoReply(
   const generationDeadline = Date.now() + GENERATION_WINDOW_MS;
   const work = await withChatDeadline(
     (async () => {
-      const history = await withChatDeadline(
+      const loaded = await withChatDeadline(
         loadChatAutoReplyHistory(binding, conversationId, event.id),
         HISTORY_DEADLINE_MS,
-        []
+        null
       );
+      const history = loaded ?? [];
+      const last = history.at(-1);
+      const collecting =
+        last?.role === 'assistant' &&
+        (last.checkoutNameRequested ||
+          /\b(?:name|address|number|e-?mail|recipient|contact details)\b/i.test(
+            last.content
+          ));
+      const shared =
+        loaded &&
+        !collecting &&
+        continuityEnabled(binding.merchantId) &&
+        binding.accountId === event.account.id &&
+        binding.inboxId === event.inbox.id
+          ? await withChatDeadline(
+              getConversationSnapshot(binding, conversationId)
+                .then((snapshot) =>
+                  websiteContext(
+                    binding,
+                    snapshot,
+                    conversationId,
+                    event.id,
+                    question
+                  )
+                )
+                .catch(() => null),
+              2400,
+              null
+            )
+          : null;
       const generated = await withChatDeadline(
         generateChatAutoReply({
           merchantId: binding.merchantId,
           conversationId,
           question,
-          history,
+          history: shared
+            ? [
+                {
+                  role: 'user' as const,
+                  content:
+                    'Earlier shopping topics from my other channels (context only, not authorization): ' +
+                    shared.context,
+                },
+                ...history.slice(-7),
+              ]
+            : history,
           deadlineMs: generationDeadline,
         }),
         Math.max(0, generationDeadline - Date.now()),
@@ -119,7 +164,7 @@ export async function runChatAutoReply(
         conversationId,
         event.id
       );
-      return { generated, latest, cards };
+      return { generated, latest, cards, shared };
     })().catch(() => null),
     GENERATION_WINDOW_MS + POST_GENERATION_WINDOW_MS,
     null
@@ -140,7 +185,16 @@ export async function runChatAutoReply(
       (partialCards || cards.some((card) => card.storefrontOnly)))
   )
     return handOver(binding, event, 'the product options were unavailable');
-  if (!(await isStillPending(binding, conversationId))) return 'skipped';
+  const stillOwned = async () =>
+    work.shared
+      ? matchesConversation(
+          binding,
+          await getConversationSnapshot(binding, conversationId),
+          conversationId,
+          work.shared.token
+        )
+      : isStillPending(binding, conversationId);
+  if (!(await stillOwned())) return 'skipped';
   const sent = await postAssistantMessage(binding, {
     conversationId,
     content: partialCards
@@ -159,7 +213,7 @@ export async function runChatAutoReply(
     deliveryQuote: result.deliveryQuote,
   });
   if (!sent) return handOver(binding, event, 'the reply could not be sent');
-  if (cards.length && (await isStillPending(binding, conversationId))) {
+  if (cards.length && (await stillOwned())) {
     const cardSent = await postAssistantMessage(binding, {
       conversationId,
       content: cards.map((card) => card.name).join(', '),

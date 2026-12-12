@@ -295,3 +295,60 @@ describe('recordMerchantTakeover', () => {
     expect(mocks.labels).not.toHaveBeenCalled();
   });
 });
+
+it('keeps a checkout name local and preserves the outstanding prompt', async () => {
+  const { generateKeyPairSync } = await import('node:crypto');
+  const { issueChatCustomerLinkToken } = await import(
+    './chat-customer-link-token'
+  );
+  vi.stubEnv(
+    'EKAETTE_CONTINUITY_KEYS',
+    JSON.stringify({ [binding.merchantId]: 'a'.repeat(48) })
+  );
+  vi.stubEnv('EKAETTE_CONTINUITY_ORIGIN', 'https://voice.example.org');
+  vi.stubEnv('EKAETTE_CHATWOOT_CHALLENGE_ISSUER', 'https://example.org');
+  vi.stubEnv(
+    'EKAETTE_CHATWOOT_CHALLENGE_PRIVATE_KEY',
+    generateKeyPairSync('rsa', { modulusLength: 2048 })
+      .privateKey.export({ format: 'pem', type: 'pkcs8' })
+      .toString()
+  );
+  const token = await issueChatCustomerLinkToken({
+    merchantId: binding.merchantId,
+    customerId: '22222222-2222-4222-8222-222222222222',
+    continuitySubject: 'a'.repeat(64),
+  });
+  const snapshot = {
+    status: 'pending',
+    id: 7,
+    labels: [],
+    inbox_id: 20,
+    account_id: 2,
+    custom_attributes: { baci_customer_link: token },
+  };
+  mocks.snapshot.mockResolvedValue(snapshot);
+  const send = vi
+    .fn()
+    .mockImplementation(async () => Response.json({ context: 'green' }));
+  vi.stubGlobal('fetch', send);
+  try {
+    mocks.history.mockResolvedValueOnce([
+      { role: 'assistant', content: '', checkoutNameRequested: true },
+    ]);
+    await runChatAutoReply(binding, event({ content: 'Sample Customer' }));
+    expect(send).not.toHaveBeenCalled();
+    expect(
+      mocks.generate.mock.calls[0][0].history.at(-1).checkoutNameRequested
+    ).toBe(true);
+    mocks.post.mockClear();
+    mocks.snapshot
+      .mockResolvedValueOnce(snapshot)
+      .mockResolvedValueOnce({ ...snapshot, custom_attributes: {} });
+    expect(await runChatAutoReply(binding, event())).toBe('skipped');
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(mocks.post).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
+  }
+});

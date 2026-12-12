@@ -50,6 +50,7 @@ export const shoppingPlanSchema = z.strictObject({
     'recheck',
     'orders',
     'checkout',
+    'checkout_help',
     'delivery',
     'payment_help',
     'handoff',

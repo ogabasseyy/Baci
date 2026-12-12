@@ -1,12 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { z } from 'zod';
 import type { BuilderIdentity } from '@/lib/builder-connector/types';
 import {
   type ExperienceToolResult,
   experienceError,
-  experienceErrorCode,
-  experiencePerformanceBudgetError,
-  experiencePerformanceQualificationError,
   experienceToolResult,
 } from '@/schemas/experience-tool-results';
 import {
@@ -18,10 +14,7 @@ import {
   requireExperienceOwner,
 } from './authorization';
 import { queueExperienceBuild, readExperienceOperation } from './build-service';
-import {
-  CandidatePerformanceBudgetError,
-  EXPERIENCE_STARTER_PERFORMANCE_BUDGET,
-} from './candidate-performance-budget';
+import { EXPERIENCE_STARTER_PERFORMANCE_BUDGET } from './candidate-performance-budget';
 import {
   CandidatePerformanceQualificationError,
   EXPERIENCE_PERFORMANCE_QUALIFICATION_POLICY,
@@ -33,6 +26,7 @@ import {
 } from './performance-read';
 import { requestExperiencePublication } from './publication-service';
 import { requestExperienceRollback } from './rollback-service';
+import { safeExperienceError } from './safe-experience-error';
 import { adoptSourceCandidate } from './source-candidate';
 import { patchSource, readSource } from './source-service';
 import { experienceToolPolicy } from './tool-policy';
@@ -44,6 +38,21 @@ export interface ExperienceDispatcherDependencies {
     identity: BuilderIdentity,
     operation?: ExperienceToolName
   ): Promise<SupabaseClient>;
+  readPilotFailure?(
+    merchantId: string,
+    jobId: string
+  ): ExperienceToolResult | undefined;
+  startPilotBuild?(
+    ctx: OwnerRequestContext,
+    input: { jobId: string; idempotencyKey: string }
+  ): Promise<
+    | { buildId: string; buildDigest: string }
+    | {
+        jobId: string;
+        status: 'running';
+        poll: 'get_experience_operation';
+      }
+  >;
   finalizeBuild(
     ctx: OwnerRequestContext,
     input: { jobId: string; idempotencyKey: string }
@@ -97,26 +106,7 @@ export function createExperienceToolDispatcher(
         ? safe
         : experienceError('QUOTA_EXCEEDED');
     } catch (e) {
-      if (e instanceof z.ZodError) return experienceError('INVALID_REQUEST');
-      if (
-        e instanceof Error &&
-        (e.message === 'BUILD_BUSY' || e.message === 'RUNNER_BUSY')
-      )
-        return experienceError('RATE_LIMITED');
-      if (e instanceof CandidatePerformanceBudgetError)
-        return experiencePerformanceBudgetError(e.resource);
-      if (e instanceof CandidatePerformanceQualificationError)
-        return experiencePerformanceQualificationError(e.reason);
-      const code = experienceErrorCode.safeParse(
-        e instanceof Error ? e.message : null
-      );
-      return experienceError(
-        code.success &&
-          code.data !== 'PERFORMANCE_BUDGET_EXCEEDED' &&
-          code.data !== 'PERFORMANCE_NOT_QUALIFIED'
-          ? code.data
-          : 'UNAVAILABLE'
-      );
+      return safeExperienceError(e);
     }
   };
 }
@@ -140,6 +130,7 @@ async function execute(
         performance: {
           evidenceTool: 'read_experience_performance',
           authoringRequirements: [
+            'Provide a React component as the entry file default export. Baci mounts it. Do not import react-dom/client or call createRoot.',
             'Keep initial server and browser renders deterministic; use effects for browser-only state.',
             'Reserve image, media and asynchronous section dimensions at every viewport width.',
             'Make the actual hero discoverable in initial HTML; avoid lazy-loading above-the-fold media.',
@@ -210,14 +201,18 @@ async function execute(
         experienceToolInputs.read_experience_performance.parse(raw).buildId,
         deps.readPerformance
       );
-    case 'get_experience_operation':
-      return readExperienceOperation(
-        ctx,
-        experienceToolInputs.get_experience_operation.parse(raw).jobId
-      );
+    case 'get_experience_operation': {
+      const { jobId } =
+        experienceToolInputs.get_experience_operation.parse(raw);
+      const job = await readExperienceOperation(ctx, jobId);
+      if (job.status !== 'failed') return job;
+      const failure = deps.readPilotFailure?.(ctx.merchantId, jobId);
+      return failure ? { ...job, failure } : job;
+    }
     case 'finalize_experience_build': {
       const { storefrontId: _, ...input } =
         experienceToolInputs.finalize_experience_build.parse(raw);
+      if (deps.startPilotBuild) return deps.startPilotBuild(ctx, input);
       return deps.finalizeBuild(ctx, input);
     }
     case 'preview_experience': {

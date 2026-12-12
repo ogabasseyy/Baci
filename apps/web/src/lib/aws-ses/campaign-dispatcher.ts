@@ -5,7 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AwsSesConfig, getAwsSesConfig } from '@/lib/aws-ses/config';
 import { isEmailSuppressed } from '@/lib/email-suppression';
-import { deferredBatch, type readCampaignBatch } from './campaign-batch';
+import * as batches from './campaign-batch';
 import {
   claimCampaignDelivery,
   fetchAllProcessedRecipientEmails,
@@ -62,7 +62,7 @@ export async function dispatchEmailCampaign({
   supabase: SupabaseClient;
   testEmail?: string;
   batchLimit?: number;
-  readBatch?: typeof readCampaignBatch;
+  readBatch?: typeof batches.readCampaignBatch;
   paceDelayMs?: number;
   returnOnQuotaReached?: boolean;
   config?: AwsSesConfig;
@@ -86,7 +86,8 @@ export async function dispatchEmailCampaign({
   const snapshot = testEmail
     ? undefined
     : await readBatch?.(supabase, campaignId, batchLimit);
-  if (snapshot?.deferred) return deferredBatch(campaignId, snapshot.remaining);
+  if (snapshot?.deferred)
+    return batches.deferredBatch(campaignId, snapshot.remaining);
   const fromAddress = await resolveAuthorizedFromAddress(
     supabase,
     merchantId,
@@ -137,7 +138,8 @@ export async function dispatchEmailCampaign({
     ? snapshot.recipients.length
     : await getRemainingQuota(supabase, merchantId, tenant, batchLimit);
   if (quota <= 0 && remaining > 0) {
-    if (returnOnQuotaReached) return deferredBatch(campaignId, remaining);
+    if (returnOnQuotaReached)
+      return batches.deferredBatch(campaignId, remaining);
     throw new Error(
       'Daily warm-up or monthly fair-use send limit reached for this tenant'
     );
@@ -193,6 +195,13 @@ export async function dispatchEmailCampaign({
       claimToken: claim.claimToken,
     });
     if (!sentAt) {
+      if (
+        snapshot &&
+        (await batches.isSkipped(supabase, campaignId, recipient.email))
+      ) {
+        processedInLoop += 1;
+        continue;
+      }
       quotaReachedInLoop = true;
       break;
     }

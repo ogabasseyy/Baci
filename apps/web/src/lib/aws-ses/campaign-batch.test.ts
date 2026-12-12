@@ -1,6 +1,6 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { expect, it, vi } from 'vitest';
-import { readCampaignBatch } from './campaign-batch';
+import { isSkipped, readCampaignBatch } from './campaign-batch';
 
 it('bounds the batch and uses the database snapshot', async () => {
   const data = {
@@ -26,4 +26,18 @@ it('fails closed on a malformed snapshot', async () => {
   await expect(
     readCampaignBatch({ rpc } as unknown as SupabaseClient, 'campaign', 100)
   ).rejects.toThrow();
+});
+
+it('distinguishes terminal suppression from a deferred claim', async () => {
+  const q = {
+    select: () => q,
+    eq: () => q,
+    maybeSingle: vi
+      .fn()
+      .mockResolvedValueOnce({ data: { status: 'suppressed' } })
+      .mockResolvedValueOnce({ data: { status: 'pending' } }),
+  };
+  const db = { from: () => q } as unknown as SupabaseClient;
+  expect(await isSkipped(db, 'one', 'a@example.com')).toBe(true);
+  expect(await isSkipped(db, 'one', 'b@example.com')).toBe(false);
 });

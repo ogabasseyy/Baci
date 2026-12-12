@@ -45,6 +45,7 @@ BEGIN
  UPDATE public.email_campaign_deliveries SET status='processing',claim_token=token WHERE campaign_id=c AND recipient_email='a@example.com';
  UPDATE public.newsletter_subscribers SET status='unsubscribed' WHERE merchant_id=m AND email='a@example.com';
  ASSERT public.email_worker_start_delivery(c,m,'a@example.com',token) IS NULL;
+ ASSERT (SELECT available_at<=clock_timestamp() FROM public.email_provider_budget);
  ASSERT (SELECT status='suppressed' FROM public.email_campaign_deliveries WHERE campaign_id=c AND recipient_email='a@example.com');
  BEGIN
    PERFORM public.email_worker_batch('62a00000-0000-4000-8000-000000000022',1);
@@ -55,5 +56,9 @@ BEGIN
  UPDATE public.email_campaign_deliveries SET status='processing',claim_token=token WHERE campaign_id=c AND recipient_email='b@example.com';
  ASSERT public.email_worker_start_delivery(c,m,'b@example.com',token) IS NULL;
  ASSERT (public.email_worker_batch(c,2)->>'deferred')::boolean;
+ UPDATE public.email_campaign_jobs SET next_run_at=now()+interval '1 day' WHERE campaign_id=c;
+ UPDATE public.email_campaign_deliveries SET status='processing',updated_at=now()-interval '10 minutes' WHERE campaign_id=c AND recipient_email='b@example.com';
+ UPDATE public.email_campaign_jobs SET next_run_at=now()+interval '1 month' WHERE campaign_id=c;
+ ASSERT (SELECT next_run_at BETWEEN now()+interval '5 minutes' AND now()+interval '6 minutes' FROM public.email_campaign_jobs WHERE campaign_id=c);
 END $$;
 ROLLBACK;

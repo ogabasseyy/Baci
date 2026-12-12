@@ -150,6 +150,7 @@ it.each([
     content: 'Earlier phone options',
     shoppingState: state,
   };
+  const hint = { role: 'user', content: 'Blue', continuityHint: true } as const;
   const boundary = { role: 'user' as const, content: 'Where is my order?' };
   const afterBoundary = fresh
     ? [
@@ -164,13 +165,13 @@ it.each([
   const latest = { role: 'user' as const, content: 'How much is that one?' };
   await tryChatwootPhoneShopping({
     tenant,
-    history: [earlier, boundary, ...afterBoundary],
+    history: [hint, earlier, boundary, ...afterBoundary],
     question: latest.content,
     deadlineMs: Date.now() + 15_000,
   });
   expect(mock.run).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      messages: [...afterBoundary, latest],
+      messages: [hint, ...afterBoundary, latest],
       prior: fresh ? state : undefined,
     })
   );

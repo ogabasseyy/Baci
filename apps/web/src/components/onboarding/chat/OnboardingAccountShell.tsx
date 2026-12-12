@@ -45,7 +45,9 @@ export function OnboardingAccountShell({
         <div className="min-w-0 text-xs text-muted-foreground">
           {user ? (
             <div className="flex flex-wrap items-center gap-x-3">
-              <span className="break-all">Signed in as {user.email}</span>
+              <span className="break-all">
+                {user.email ? `Signed in as ${user.email}` : 'Signed in'}
+              </span>
               <Button
                 type="button"
                 variant="outline"

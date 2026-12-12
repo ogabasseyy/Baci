@@ -1,12 +1,8 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { z } from 'zod';
 import type { BuilderIdentity } from '@/lib/builder-connector/types';
 import {
   type ExperienceToolResult,
   experienceError,
-  experienceErrorCode,
-  experiencePerformanceBudgetError,
-  experiencePerformanceQualificationError,
   experienceToolResult,
 } from '@/schemas/experience-tool-results';
 import {
@@ -18,10 +14,7 @@ import {
   requireExperienceOwner,
 } from './authorization';
 import { queueExperienceBuild, readExperienceOperation } from './build-service';
-import {
-  CandidatePerformanceBudgetError,
-  EXPERIENCE_STARTER_PERFORMANCE_BUDGET,
-} from './candidate-performance-budget';
+import { EXPERIENCE_STARTER_PERFORMANCE_BUDGET } from './candidate-performance-budget';
 import {
   CandidatePerformanceQualificationError,
   EXPERIENCE_PERFORMANCE_QUALIFICATION_POLICY,
@@ -33,6 +26,7 @@ import {
 } from './performance-read';
 import { requestExperiencePublication } from './publication-service';
 import { requestExperienceRollback } from './rollback-service';
+import { safeExperienceError } from './safe-experience-error';
 import { adoptSourceCandidate } from './source-candidate';
 import { patchSource, readSource } from './source-service';
 import { experienceToolPolicy } from './tool-policy';
@@ -116,29 +110,6 @@ export function createExperienceToolDispatcher(
     }
   };
 }
-export function safeExperienceError(e: unknown) {
-  if (e instanceof z.ZodError) return experienceError('INVALID_REQUEST');
-  if (
-    e instanceof Error &&
-    (e.message === 'BUILD_BUSY' || e.message === 'RUNNER_BUSY')
-  )
-    return experienceError('RATE_LIMITED');
-  if (e instanceof CandidatePerformanceBudgetError)
-    return experiencePerformanceBudgetError(e.resource);
-  if (e instanceof CandidatePerformanceQualificationError)
-    return experiencePerformanceQualificationError(e.reason);
-  const code = experienceErrorCode.safeParse(
-    e instanceof Error ? e.message : null
-  );
-  return experienceError(
-    code.success &&
-      code.data !== 'PERFORMANCE_BUDGET_EXCEEDED' &&
-      code.data !== 'PERFORMANCE_NOT_QUALIFIED'
-      ? code.data
-      : 'UNAVAILABLE'
-  );
-}
-
 async function execute(
   ctx: OwnerRequestContext,
   name: ExperienceToolName,

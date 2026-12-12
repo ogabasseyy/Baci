@@ -1,8 +1,6 @@
 import type { OwnerRequestContext } from '@/lib/experience/authorization';
-import {
-  type ExperienceDispatcherDependencies,
-  safeExperienceError,
-} from '@/lib/experience/tool-dispatcher';
+import { safeExperienceError } from '@/lib/experience/safe-experience-error';
+import type { ExperienceDispatcherDependencies } from '@/lib/experience/tool-dispatcher';
 
 type Finalize = ExperienceDispatcherDependencies['finalizeBuild'];
 type Running = {

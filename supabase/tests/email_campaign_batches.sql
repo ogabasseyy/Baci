@@ -1,5 +1,19 @@
 BEGIN;
 
+DO $$
+DECLARE internal_table text;
+BEGIN
+  FOREACH internal_table IN ARRAY ARRAY['email_provider_budget', 'email_campaign_jobs'] LOOP
+    ASSERT EXISTS (
+      SELECT 1 FROM pg_policies WHERE schemaname = 'public'
+      AND tablename = internal_table AND permissive = 'RESTRICTIVE'
+      AND cmd = 'ALL' AND roles = ARRAY['public']::name[]
+      AND qual = 'false' AND with_check = 'false'
+    ), 'Expected explicit deny-all policy on ' || internal_table;
+  END LOOP;
+END;
+$$;
+
 INSERT INTO auth.users (
   id, instance_id, aud, role, email, encrypted_password, email_confirmed_at,
   created_at, updated_at, raw_app_meta_data, raw_user_meta_data

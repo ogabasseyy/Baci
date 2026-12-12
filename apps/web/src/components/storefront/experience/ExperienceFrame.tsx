@@ -5,6 +5,7 @@ import type {
   PortBinding,
 } from '@baci/shared/experience';
 import { useEffect, useRef, useState } from 'react';
+import { ExperienceFrameFailure } from './ExperienceFrameFailure';
 import { ExperienceNavigationPresentation } from './ExperienceNavigationPresentation';
 import { ExperiencePreviewNavigation } from './ExperiencePreviewNavigation';
 import type { AdmissionStamp } from './experience-admission';
@@ -264,13 +265,7 @@ export function ExperienceFrame({
         />
       )}
       {error ? (
-        <p role="alert">
-          {host
-            ? 'Custom storefront unavailable. Continue in the native store.'
-            : failure?.expired
-              ? 'Preview expired. Create a fresh owner launch.'
-              : 'Preview unavailable. Reopen the preview to check access.'}
-        </p>
+        <ExperienceFrameFailure host={!!host} expired={!!failure?.expired} />
       ) : (
         <iframe
           ref={frame}

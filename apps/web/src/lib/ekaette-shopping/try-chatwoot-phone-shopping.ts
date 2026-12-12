@@ -40,10 +40,13 @@ export async function tryChatwootPhoneShopping(input: {
       !turn.shoppingState &&
       turn.content.trim()
   );
+  const hint = input.history[0]?.continuityHint ? input.history[0] : null;
   const messages = getOgabasseyShoppingHistory<ChatAutoReplyTurn>([
-    ...input.history.slice(cardBoundary + 1),
+    ...input.history.slice(Math.max(cardBoundary + 1, hint ? 1 : 0)),
     { role: 'user', content: input.question },
   ]);
+  // Only the current request's server hint is newer than the retained transcript.
+  if (hint) messages.unshift(hint);
   const history = messages.slice(0, -1);
   const latestAssistant = input.history.at(-1);
   const resume =

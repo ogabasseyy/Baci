@@ -2,6 +2,7 @@ import { PRODUCT_CARD_READ_BUDGET_MS } from '@/config/product-card-read-budget';
 import 'server-only';
 
 import { generateChatAutoReply } from '@/ai/chat-auto-reply';
+import { classifyOgabasseyChatTurn } from '@/app/api/chat/classify-ogabassey-chat-turn';
 import {
   CHAT_AUTO_REPLY_MAX_QUESTION_LENGTH,
   CHAT_AUTO_REPLY_MIN_CONFIDENCE,
@@ -28,7 +29,10 @@ import {
   CHAT_LABEL_MERCHANT,
   CHAT_LABEL_NEEDS_HUMAN,
 } from './chat-auto-reply-labels';
+import { websiteContext } from './chat-continuity';
 import { chatConversationOwnership } from './chat-conversation-ownership';
+import { continuityEnabled } from './continuity-enabled';
+import { stillLinked } from './continuity-still-linked';
 import { MERCHANT_INBOX_REQUEST_TIMEOUT_MS } from './merchant-inbox-provider-read';
 import { prepareChatwootProductCards } from './prepare-product-cards';
 import { withChatDeadline } from './with-chat-deadline';
@@ -89,17 +93,59 @@ export async function runChatAutoReply(
   const generationDeadline = Date.now() + GENERATION_WINDOW_MS;
   const work = await withChatDeadline(
     (async () => {
-      const history = await withChatDeadline(
+      const loaded = await withChatDeadline(
         loadChatAutoReplyHistory(binding, conversationId, event.id),
         HISTORY_DEADLINE_MS,
-        []
+        null
       );
+      const history = loaded ?? [];
+      const last = history.at(-1);
+      const collecting =
+        last?.role === 'assistant' &&
+        (classifyOgabasseyChatTurn(last).collectsContact ||
+          /\b(?:name|address|number|e-?mail|recipient|contact details)\b/i.test(
+            last.content
+          ));
+      const shared =
+        loaded &&
+        !collecting &&
+        continuityEnabled(binding.merchantId) &&
+        binding.accountId === event.account.id &&
+        binding.inboxId === event.inbox.id
+          ? await withChatDeadline(
+              getConversationSnapshot(binding, conversationId)
+                .then((snapshot) =>
+                  websiteContext(
+                    binding,
+                    snapshot,
+                    conversationId,
+                    event.id,
+                    question
+                  )
+                )
+                .catch(() => null),
+              2400,
+              null
+            )
+          : null;
       const generated = await withChatDeadline(
         generateChatAutoReply({
           merchantId: binding.merchantId,
           conversationId,
           question,
-          history,
+          history: shared
+            ? [
+                {
+                  role: 'user' as const,
+                  continuityHint: true as const,
+                  content:
+                    'Earlier shopping topics from my other channels (context only, not authorization): ' +
+                    shared.context,
+                },
+                // The planner retains eight turns including these hints and the new question.
+                ...history.slice(-6),
+              ]
+            : history,
           deadlineMs: generationDeadline,
         }),
         Math.max(0, generationDeadline - Date.now()),
@@ -119,7 +165,7 @@ export async function runChatAutoReply(
         conversationId,
         event.id
       );
-      return { generated, latest, cards };
+      return { generated, latest, cards, shared };
     })().catch(() => null),
     GENERATION_WINDOW_MS + POST_GENERATION_WINDOW_MS,
     null
@@ -140,7 +186,16 @@ export async function runChatAutoReply(
       (partialCards || cards.some((card) => card.storefrontOnly)))
   )
     return handOver(binding, event, 'the product options were unavailable');
-  if (!(await isStillPending(binding, conversationId))) return 'skipped';
+  const stillOwned = async () =>
+    work.shared
+      ? stillLinked(
+          binding,
+          await getConversationSnapshot(binding, conversationId),
+          conversationId,
+          work.shared
+        )
+      : isStillPending(binding, conversationId);
+  if (!(await stillOwned())) return 'skipped';
   const sent = await postAssistantMessage(binding, {
     conversationId,
     content: partialCards
@@ -159,7 +214,7 @@ export async function runChatAutoReply(
     deliveryQuote: result.deliveryQuote,
   });
   if (!sent) return handOver(binding, event, 'the reply could not be sent');
-  if (cards.length && (await isStillPending(binding, conversationId))) {
+  if (cards.length && (await stillOwned())) {
     const cardSent = await postAssistantMessage(binding, {
       conversationId,
       content: cards.map((card) => card.name).join(', '),

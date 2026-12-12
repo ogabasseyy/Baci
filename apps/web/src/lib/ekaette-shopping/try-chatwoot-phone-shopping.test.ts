@@ -114,12 +114,14 @@ it('hands control back to Chatwoot when the shared shopping turn fails', async (
   ).resolves.toBeNull();
 });
 
-it('discards the older phone context after an unrelated product card', async () => {
+it('discards old card history but keeps a fresh channel hint', async () => {
+  const hint = { role: 'user', content: 'Blue', continuityHint: true } as const;
   mock.run.mockResolvedValueOnce(null);
   const question = { role: 'user', content: 'How much is this?' };
   await tryChatwootPhoneShopping({
     tenant,
     history: [
+      hint,
       { role: 'user', content: 'Show me iPhone 15' },
       {
         role: 'assistant',
@@ -134,7 +136,7 @@ it('discards the older phone context after an unrelated product card', async () 
     deadlineMs: Date.now() + 15000,
   });
   expect(mock.run).toHaveBeenLastCalledWith(
-    expect.objectContaining({ prior: undefined, messages: [question] })
+    expect.objectContaining({ prior: undefined, messages: [hint, question] })
   );
 });
 
@@ -148,6 +150,7 @@ it.each([
     content: 'Earlier phone options',
     shoppingState: state,
   };
+  const hint = { role: 'user', content: 'Blue', continuityHint: true } as const;
   const boundary = { role: 'user' as const, content: 'Where is my order?' };
   const afterBoundary = fresh
     ? [
@@ -162,13 +165,13 @@ it.each([
   const latest = { role: 'user' as const, content: 'How much is that one?' };
   await tryChatwootPhoneShopping({
     tenant,
-    history: [earlier, boundary, ...afterBoundary],
+    history: [hint, earlier, boundary, ...afterBoundary],
     question: latest.content,
     deadlineMs: Date.now() + 15_000,
   });
   expect(mock.run).toHaveBeenLastCalledWith(
     expect.objectContaining({
-      messages: [...afterBoundary, latest],
+      messages: [hint, ...afterBoundary, latest],
       prior: fresh ? state : undefined,
     })
   );

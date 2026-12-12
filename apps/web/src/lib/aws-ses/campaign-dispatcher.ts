@@ -5,6 +5,7 @@ import { setTimeout as sleep } from 'node:timers/promises';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AwsSesConfig, getAwsSesConfig } from '@/lib/aws-ses/config';
 import { isEmailSuppressed } from '@/lib/email-suppression';
+import { deferredBatch, type readCampaignBatch } from './campaign-batch';
 import {
   claimCampaignDelivery,
   fetchAllProcessedRecipientEmails,
@@ -49,6 +50,7 @@ export async function dispatchEmailCampaign({
   supabase,
   testEmail,
   batchLimit,
+  readBatch,
   paceDelayMs = 0,
   returnOnQuotaReached = false,
   config = getAwsSesConfig(),
@@ -60,6 +62,7 @@ export async function dispatchEmailCampaign({
   supabase: SupabaseClient;
   testEmail?: string;
   batchLimit?: number;
+  readBatch?: typeof readCampaignBatch;
   paceDelayMs?: number;
   returnOnQuotaReached?: boolean;
   config?: AwsSesConfig;
@@ -80,6 +83,10 @@ export async function dispatchEmailCampaign({
     );
   }
 
+  const snapshot = testEmail
+    ? undefined
+    : await readBatch?.(supabase, campaignId, batchLimit);
+  if (snapshot?.deferred) return deferredBatch(campaignId, snapshot.remaining);
   const fromAddress = await resolveAuthorizedFromAddress(
     supabase,
     merchantId,
@@ -116,37 +123,21 @@ export async function dispatchEmailCampaign({
     );
   }
 
-  const eligibleRecipients = await resolveSegmentRecipients(
-    supabase,
-    merchantId,
-    campaign.segment
-  );
-  const alreadyProcessed = await fetchAllProcessedRecipientEmails(
-    supabase,
-    campaignId
-  );
+  const eligibleRecipients =
+    snapshot?.recipients ??
+    (await resolveSegmentRecipients(supabase, merchantId, campaign.segment));
+  const alreadyProcessed = snapshot
+    ? null
+    : await fetchAllProcessedRecipientEmails(supabase, campaignId);
   const pendingRecipients = eligibleRecipients.filter(
-    (r) => !alreadyProcessed.has(r.email)
+    (r) => !alreadyProcessed?.has(r.email)
   );
-  const quota = await getRemainingQuota(
-    supabase,
-    merchantId,
-    tenant,
-    batchLimit
-  );
-  if (quota <= 0 && pendingRecipients.length > 0) {
-    if (returnOnQuotaReached) {
-      return {
-        mode: 'batch',
-        campaignId,
-        attempted: 0,
-        sent: 0,
-        failed: 0,
-        remainingEligible: pendingRecipients.length,
-        status: 'sending',
-        quotaReached: true,
-      };
-    }
+  const remaining = snapshot?.remaining ?? pendingRecipients.length;
+  const quota = snapshot
+    ? snapshot.recipients.length
+    : await getRemainingQuota(supabase, merchantId, tenant, batchLimit);
+  if (quota <= 0 && remaining > 0) {
+    if (returnOnQuotaReached) return deferredBatch(campaignId, remaining);
     throw new Error(
       'Daily warm-up or monthly fair-use send limit reached for this tenant'
     );
@@ -167,7 +158,10 @@ export async function dispatchEmailCampaign({
 
     const recipient = batch[index];
 
-    if (await isEmailSuppressed(recipient.email, merchantId, supabase)) {
+    if (
+      !snapshot &&
+      (await isEmailSuppressed(recipient.email, merchantId, supabase))
+    ) {
       processedInLoop += 1;
       continue;
     }
@@ -176,7 +170,7 @@ export async function dispatchEmailCampaign({
       campaignId,
       merchantId,
       recipientEmail: recipient.email,
-      recipientName: recipient.name,
+      recipientName: recipient.name ?? undefined,
     });
     if (!claim.claimed) {
       if (claim.outcome === 'paused') {
@@ -198,7 +192,10 @@ export async function dispatchEmailCampaign({
       recipientEmail: recipient.email,
       claimToken: claim.claimToken,
     });
-    if (!sentAt) continue;
+    if (!sentAt) {
+      quotaReachedInLoop = true;
+      break;
+    }
     processedInLoop += 1;
     let sesMessageId: string | null = null;
     try {
@@ -208,7 +205,7 @@ export async function dispatchEmailCampaign({
         merchantId,
         storeName: fromName,
         recipientEmail: recipient.email,
-        recipientName: recipient.name,
+        recipientName: recipient.name ?? undefined,
       });
       const result = await sendSesEmail({
         config,
@@ -216,7 +213,7 @@ export async function dispatchEmailCampaign({
         fromName,
         replyTo: tenant.reply_to_email ?? undefined,
         to: recipient.email,
-        toName: recipient.name,
+        toName: recipient.name ?? undefined,
         subject: rendered.subject,
         html: rendered.html,
         text: rendered.text,
@@ -263,10 +260,7 @@ export async function dispatchEmailCampaign({
     }
   }
 
-  const remainingEligible = Math.max(
-    0,
-    pendingRecipients.length - processedInLoop
-  );
+  const remainingEligible = Math.max(0, remaining - processedInLoop);
   const nextStatus: EmailCampaignRow['status'] = stoppedForPause
     ? 'paused'
     : remainingEligible === 0 && failedNow === 0
@@ -277,7 +271,7 @@ export async function dispatchEmailCampaign({
     campaignId,
     tenantId: tenant.id,
     status: nextStatus,
-    totalRecipients: eligibleRecipients.length,
+    totalRecipients: snapshot?.total ?? eligibleRecipients.length,
   });
 
   if (sentNow > 0 || sentCount > campaign.sent_count) {

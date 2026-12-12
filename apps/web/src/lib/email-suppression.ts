@@ -24,8 +24,7 @@ function normalizeEmail(email: string): string {
 
 /**
  * Checks whether an email address is suppressed for a merchant (or globally).
- * Fails open (`false`) if no suppression client is provided or if the store
- * is unavailable so transient DB issues do not block outbound mail.
+ * Missing scope blocks delivery. A read failure interrupts the campaign.
  */
 export async function isEmailSuppressed(
   email: string,
@@ -34,7 +33,7 @@ export async function isEmailSuppressed(
 ): Promise<boolean> {
   const normalizedEmail = normalizeEmail(email);
   if (!normalizedEmail || !supabase) {
-    return false;
+    return true;
   }
 
   try {
@@ -50,15 +49,11 @@ export async function isEmailSuppressed(
     }
 
     const { data, error } = await query.limit(1);
-    if (error) {
-      console.error('Failed to check email suppression:', error.message);
-      return false;
-    }
-
-    return Array.isArray(data) && data.length > 0;
+    if (error || !Array.isArray(data))
+      throw new Error('Invalid suppression response');
+    return data.length > 0;
   } catch (error) {
-    console.error('Unexpected error checking email suppression:', error);
-    return false;
+    throw new Error('Unable to verify email suppression', { cause: error });
   }
 }
 

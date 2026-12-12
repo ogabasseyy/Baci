@@ -2,14 +2,12 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AwsSesConfig, getAwsSesConfig } from '@/lib/aws-ses/config';
-import { fetchAllProcessedRecipientEmails } from './campaign-delivery-store';
 import {
   type DispatchCampaignResult,
   EMAIL_CAMPAIGN_SELECT,
   type EmailCampaignRow,
   ensureMerchantEmailTenant,
 } from './campaign-tenant';
-import { resolveSegmentRecipients } from './segment-recipients';
 
 export async function queueEmailCampaignForWorker({
   campaignId,
@@ -50,28 +48,18 @@ export async function queueEmailCampaignForWorker({
     );
   }
 
-  const eligibleRecipients = await resolveSegmentRecipients(
-    supabase,
-    merchantId,
-    campaign.segment
+  // Membership is frozen by the scoped worker on first dispatch.
+  const remainingEligible = Math.max(
+    0,
+    campaign.total_recipients - campaign.sent_count
   );
-  const alreadyProcessed = await fetchAllProcessedRecipientEmails(
-    supabase,
-    campaignId
-  );
-  const remainingEligible = eligibleRecipients.filter(
-    (r) => !alreadyProcessed.has(r.email)
-  ).length;
-
-  const nextStatus: EmailCampaignRow['status'] =
-    remainingEligible === 0 && campaign.status === 'sent' ? 'sent' : 'sending';
+  const nextStatus = campaign.status === 'sent' ? 'sent' : 'sending';
 
   const { error: updateError } = await supabase
     .from('email_campaigns')
     .update({
       tenant_id: tenant.id,
       status: nextStatus,
-      total_recipients: eligibleRecipients.length,
       updated_at: new Date().toISOString(),
     })
     .eq('id', campaignId);

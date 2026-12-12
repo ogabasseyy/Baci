@@ -2,6 +2,7 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AwsSesConfig, getAwsSesConfig } from '@/lib/aws-ses/config';
+import { readCampaignBatch } from './campaign-batch';
 import {
   dispatchEmailCampaign,
   type EmailCampaignRow,
@@ -102,6 +103,7 @@ export async function processEmailCampaignQueue(
           merchantId: row.merchant_id,
           supabase,
           batchLimit: batchSize,
+          readBatch: readCampaignBatch,
           paceDelayMs,
           returnOnQuotaReached: true,
           config,

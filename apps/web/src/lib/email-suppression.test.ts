@@ -29,12 +29,23 @@ describe('email-suppression', () => {
     );
   });
 
-  it('fails open when no suppression client is provided', async () => {
+  it('blocks delivery when no suppression client is provided', async () => {
     const result = await isEmailSuppressed(
       'customer@example.com',
       'merchant-1'
     );
-    expect(result).toBe(false);
+    expect(result).toBe(true);
+  });
+
+  it('stops dispatch on a failed suppression read', async () => {
+    const db = {
+      from: () => {
+        throw new Error('offline');
+      },
+    } as unknown as SupabaseClient;
+    await expect(
+      isEmailSuppressed('test@example.org', 'merchant-1', db)
+    ).rejects.toThrow(/suppression/i);
   });
 
   it('inserts a new suppression row when none exists', async () => {

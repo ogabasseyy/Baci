@@ -169,7 +169,13 @@ export function CampaignListCard({
                 <p className="text-sm text-muted-foreground">{camp.subject}</p>
                 <p className="text-xs text-muted-foreground">
                   Segment: {camp.segment} • Sent: {camp.sent_count} • Delivered:{' '}
-                  {camp.delivered_count} • Bounced: {camp.bounce_count}
+                  {camp.delivered_count} • Bounced: {camp.bounce_count} •
+                  Complaints: {camp.complaint_count}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  Estimated SES usage $
+                  {((camp.sent_count * 0.105) / 1000).toFixed(2)} USD at $0.105
+                  per 1,000 sends, excluding fixed fees and extras.
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">

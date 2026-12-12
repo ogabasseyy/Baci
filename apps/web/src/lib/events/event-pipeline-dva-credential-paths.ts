@@ -8,6 +8,9 @@ const provisionCreditDva =
   'apps/web/src/app/api/orders/[id]/ship-on-credit/provision-credit-order-dva.ts';
 const shipOnCreditRoute =
   'apps/web/src/app/api/orders/[id]/ship-on-credit/route.ts';
+const partnerOrders = 'apps/web/src/app/api/partners/v1/orders/route.ts';
+const partnerInvoice =
+  'apps/web/src/app/api/partners/v1/orders/prepare-partner-invoice-payment.ts';
 const ordersRoute = 'apps/web/src/app/api/orders/route.ts';
 const initializeRoute = 'apps/web/src/app/api/payments/initialize/route.ts';
 
@@ -20,6 +23,8 @@ export const eventPipelineDvaCredentialPaths = [
   [generateTestSupport, generateRoute, reserve, env],
   [provisionCreditDva, persist, reserve, env],
   [shipOnCreditRoute, provisionCreditDva, persist, reserve, env],
+  [partnerInvoice, provisionCreditDva, persist, reserve, env],
+  [partnerOrders, partnerInvoice, provisionCreditDva, persist, reserve, env],
   [ordersRoute, persist, reserve, env],
   [initializeRoute, persist, reserve, env],
 ];

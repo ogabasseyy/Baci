@@ -60,6 +60,24 @@ function createHookOptions() {
 }
 
 describe('useCriticalCommerceQuerySync', () => {
+  it('reuses the default SKU on hydration and refreshes it for a new product', () => {
+    const options = { ...createHookOptions(), awaitingQuerySelectionSync: false };
+    const { result, rerender } = renderHook(useCriticalCommerceQuerySync, {
+      initialProps: options,
+    });
+    const initial = result.current.defaultVariantSelection;
+    expect(initial?.variant.id).toBe('var-256-new');
+    rerender({ ...options, awaitingQuerySelectionSync: true });
+    expect(result.current.defaultVariantSelection).toBe(initial);
+    const variants = options.variants.slice(1);
+    rerender({
+      ...options,
+      variants,
+      selectionCartProduct: { ...variantProduct, variants },
+    });
+    expect(result.current.defaultVariantSelection).not.toBe(initial);
+  });
+
   it('protects shopper interaction against duplicate initial sync and allows fresh query navigation overrides', () => {
     const { result } = renderHook(() =>
       useCriticalCommerceQuerySync(createHookOptions())

@@ -5,7 +5,7 @@ import {
   type ProductConditionLabelPreset,
   sortCanonicalProductConditionsByPreference,
 } from '@baci/shared/lib';
-import { useOptionalOgabasseyPdpCriticalCommerce } from './critical-commerce-state.client';
+import { useOptionalOgabasseyPdpCriticalCommerce } from './critical-commerce-state-context.client';
 import { getVariantAxisOptions } from './critical-variant-selector-options';
 
 function formatCriticalCondition(

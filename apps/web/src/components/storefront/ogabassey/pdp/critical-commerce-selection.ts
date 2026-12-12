@@ -11,11 +11,8 @@ import type {
 } from './critical-cart-product';
 import { canonicalizeVariantAxis } from '@/components/storefront/ogabassey/variant-attributes';
 import { isDisplayOnlyVariantAxis } from '@/lib/storefront-specs/non-renderable-variant-axes';
-import {
-  COMPACT_OPTIONS,
-  type CurrencyConfig,
-  formatCurrencyWithConfig,
-} from '@/lib/currency';
+import type { CurrencyConfig } from '@/lib/currency';
+import { COMPACT_OPTIONS, formatCurrencyWithConfig } from '@/lib/format-configured-currency';
 
 export { buildVariantCartProduct } from './build-variant-cart-product';
 

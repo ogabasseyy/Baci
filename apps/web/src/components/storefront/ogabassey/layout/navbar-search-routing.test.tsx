@@ -159,7 +159,7 @@ describe('OgabasseyNavbar', () => {
     const user = userEvent.setup();
     render(<><OgabasseyLayoutChrome section="header" basePath="/ogabassey" />{result}</>);
     expect(screen.queryByRole('form', { name: 'Edit search' })).toBeNull();
-    await user.click(screen.getByRole('searchbox', { name: /search products/i }));
+    await user.click(await screen.findByRole('searchbox', { name: /search products/i }));
     await screen.findByRole('button', { name: /select product/i });
     const input = screen.getByRole('searchbox', { name: /search products/i });
     await user.clear(input);

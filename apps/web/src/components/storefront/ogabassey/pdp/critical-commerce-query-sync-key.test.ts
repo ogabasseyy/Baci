@@ -82,3 +82,11 @@ describe('buildCriticalQuerySyncKey', () => {
     ).not.toBe(baseKey);
   });
 });
+
+it('uses a deterministic order even for different keys that collate equally', () => {
+  const attributes = { 'é': 'one', 'e\u0301': 'two' };
+  const reversed = Object.fromEntries(Object.entries(attributes).reverse());
+  expect(buildCriticalQuerySyncKey({ initialVariantSelection: { attributes } })).toBe(
+    buildCriticalQuerySyncKey({ initialVariantSelection: { attributes: reversed } })
+  );
+});

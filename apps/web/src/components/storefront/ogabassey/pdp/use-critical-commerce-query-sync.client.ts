@@ -22,7 +22,34 @@ interface ResolveCriticalVariantSelectionStateOptions {
   variants: CartProductVariants;
 }
 
-function resolveCriticalVariantSelectionState({
+// Reuse the immutable selection across cart and URL hydration. Keep one
+// snapshot per product, invalidated by changes in any of its inputs.
+const snapshots = new WeakMap<CriticalCartProduct, {
+  input: ResolveCriticalVariantSelectionStateOptions;
+  state: ReturnType<typeof buildSelectionSnapshot>;
+}>();
+
+function resolveCriticalVariantSelectionState(
+  input: ResolveCriticalVariantSelectionStateOptions
+) {
+  const cached = snapshots.get(input.selectionCartProduct);
+  if (
+    cached &&
+    cached.input.selection === input.selection &&
+    cached.input.renderableVariantAxes === input.renderableVariantAxes &&
+    cached.input.requiredVariantAxes === input.requiredVariantAxes &&
+    cached.input.variants === input.variants &&
+    cached.input.variantAxisOptions === input.variantAxisOptions
+  ) {
+    return cached.state;
+  }
+
+  const state = buildSelectionSnapshot(input);
+  snapshots.set(input.selectionCartProduct, { input, state });
+  return state;
+}
+
+function buildSelectionSnapshot({
   renderableVariantAxes,
   requiredVariantAxes,
   selection,

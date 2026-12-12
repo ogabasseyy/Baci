@@ -22,6 +22,18 @@ const subscribeToNothing = () => () => {
 };
 const getNoSnapshot = () => null;
 
+// Drawer visibility is independent of cart line changes and hydration.
+export function useCartOpen() {
+  const context = use(CartContext);
+  const store = context && 'kind' in context ? context : null;
+  const open = useSyncExternalStore(
+    store?.subscribe ?? subscribeToNothing,
+    () => store?.getSnapshot().isCartOpen === true,
+    () => store?.getServerSnapshot().isCartOpen === true
+  );
+  return context && !('kind' in context) ? context.isCartOpen === true : open;
+}
+
 export const useCart = (): CartContextType => {
   const context = useCartSafe();
   if (context === null) {

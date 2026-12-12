@@ -103,11 +103,12 @@ describe('OgabasseyLayoutChrome', () => {
     deferredShellActive = false;
   });
 
-  it('renders only header chrome for the header section', () => {
+  it('renders only header chrome for the header section', async () => {
     render(<OgabasseyLayoutChrome basePath="/ogabassey" section="header" />);
 
+    expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
     expect(
-      screen.getByRole('complementary', { name: /google ad manager/i })
+      await screen.findByRole('complementary', { name: /google ad manager/i })
     ).toBeInTheDocument();
     expect(
       screen.getByRole('navigation', { name: /ogabassey storefront/i })
@@ -235,21 +236,21 @@ describe('OgabasseyLayoutChrome', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  it('keeps the navbar visible on a normal storefront route', () => {
+  it('keeps the navbar visible on a normal storefront route', async () => {
     mockUsePathname.mockReturnValue('/ogabassey/products/some-item');
     render(<OgabasseyLayoutChrome basePath="/ogabassey" section="header" />);
 
     expect(
-      screen.getByRole('navigation', { name: /ogabassey storefront/i })
+      await screen.findByRole('navigation', { name: /ogabassey storefront/i })
     ).toBeInTheDocument();
   });
 
-  it('keeps the header visible on the cart route', () => {
+  it('keeps the header visible on the cart route', async () => {
     mockUsePathname.mockReturnValue('/ogabassey/cart');
     render(<OgabasseyLayoutChrome basePath="/ogabassey" section="header" />);
 
     expect(
-      screen.getByRole('navigation', { name: /ogabassey storefront/i })
+      await screen.findByRole('navigation', { name: /ogabassey storefront/i })
     ).toBeInTheDocument();
   });
 

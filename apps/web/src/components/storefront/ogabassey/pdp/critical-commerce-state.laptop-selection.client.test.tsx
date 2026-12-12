@@ -177,3 +177,35 @@ describe('laptop variant selection', () => {
   });
 
 });
+
+it('reuses normalized SKUs across cart updates and refreshes changed options and products', () => {
+  const snapshots: unknown[] = [];
+  function Probe() {
+    const { variants } = useOgabasseyPdpCriticalCommerce();
+    snapshots.push(variants);
+    return <output>{variants?.[0].attributes?.color}</output>;
+  }
+  function panel(product: CartProduct, options: Record<string, string[]>) {
+    return (
+      <OgabasseyPdpCriticalCommerceProvider
+        cartProduct={product}
+        variantAxisOptions={options}
+        variantCount={2}
+      >
+        <Probe />
+      </OgabasseyPdpCriticalCommerceProvider>
+    );
+  }
+  const black = { color: ['Black'] };
+  const { rerender } = render(panel(variantCartProduct, black));
+  const first = snapshots.at(-1);
+  cartMocks.cart = [{ quantity: 1, id: 'other' }];
+  rerender(panel(variantCartProduct, black));
+  expect(snapshots.at(-1)).toBe(first);
+  const blue = { color: ['Blue'] };
+  rerender(panel(variantCartProduct, blue));
+  expect(screen.getByRole('status')).toHaveTextContent('Blue');
+  const second = snapshots.at(-1);
+  rerender(panel({ ...variantCartProduct, id: 'other' }, blue));
+  expect(snapshots.at(-1)).not.toBe(second);
+});

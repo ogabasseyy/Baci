@@ -3,17 +3,23 @@
 import { usePathname } from 'next/navigation';
 import type React from 'react';
 import { lazy, Suspense, useRef, useState } from 'react';
-import { useCartSafe } from '@/hooks/cart';
+import { useCartOpen } from '@/hooks/cart';
 import type { MerchantData } from '@/hooks/merchant/types';
 import { DeferredShellFeature } from './components/deferred-shell-feature';
 import { GoogleAdManager } from './components/GoogleAdManager';
 import { OfflineNotice } from './components/OfflineNotice';
-import { OgabasseyNavbar as Navbar } from './layout/navbar';
 import type { SemanticFooterLink } from './storefront-semantic-footer-links';
 import {
   type OgabasseyChromeSection,
   shouldHideOgabasseyNavigation,
 } from './storefront-layout-utils';
+
+// The existing header Suspense boundary streams the server-rendered navbar.
+// Footer and overlay slots need no navigation code to hydrate.
+const Navbar = lazy(async () => {
+  const module = await import('./layout/navbar');
+  return { default: module.OgabasseyNavbar };
+});
 
 const StorefrontDeferredFooterChrome = lazy(async () => {
   const module = await import('./storefront-deferred-footer-chrome');
@@ -90,6 +96,57 @@ function StorefrontSemanticFooterFallback({
   );
 }
 
+function DeferredFooter({
+  basePath,
+  merchant,
+  semanticFooterLinks = [],
+}: Pick<OgabasseyLayoutChromeProps, 'basePath' | 'merchant' | 'semanticFooterLinks'>) {
+  const isCartOpen = useCartOpen();
+  const footerFallbackRef = useRef<HTMLElement | null>(null);
+
+  return (
+    <DeferredShellFeature
+      fallback={
+        <StorefrontSemanticFooterFallback
+          basePath={basePath}
+          footerRef={footerFallbackRef}
+          links={semanticFooterLinks}
+        />
+      }
+      timeoutMs={8000}
+      activateOnIdle={false}
+      activateOnInteraction
+      activateOnScroll
+      activateImmediately={isCartOpen}
+      deferTimeoutUntilLcp
+      deferInteractionActivationUntilNextPaint
+      viewportTargetRef={footerFallbackRef}
+    >
+      <Suspense
+        fallback={
+          <>
+            <StorefrontSemanticFooterFallback
+              basePath={basePath}
+              links={semanticFooterLinks}
+            />
+            {isCartOpen && (
+              <output
+                aria-label="Loading cart"
+                className="fixed inset-y-0 right-0 z-[60] w-screen max-w-md bg-[var(--store-background)] shadow-2xl"
+              />
+            )}
+          </>
+        }
+      >
+        <StorefrontDeferredFooterChrome
+          basePath={basePath}
+          merchant={merchant}
+        />
+      </Suspense>
+    </DeferredShellFeature>
+  );
+}
+
 export function OgabasseyLayoutChrome({
   merchant,
   basePath,
@@ -98,9 +155,6 @@ export function OgabasseyLayoutChrome({
   semanticFooterLinks = [],
 }: OgabasseyLayoutChromeProps) {
   const pathname = usePathname();
-  const cart = useCartSafe();
-  const isCartOpen = cart?.isCartOpen === true;
-  const footerFallbackRef = useRef<HTMLElement | null>(null);
   const [overlayActivatedByInteraction, setOverlayActivatedByInteraction] =
     useState(false);
   const resolvedHideNavigation = shouldHideOgabasseyNavigation(
@@ -125,45 +179,11 @@ export function OgabasseyLayoutChrome({
     }
 
     return (
-      <DeferredShellFeature
-        fallback={
-          <StorefrontSemanticFooterFallback
-            basePath={basePath}
-            footerRef={footerFallbackRef}
-            links={semanticFooterLinks}
-          />
-        }
-        timeoutMs={8000}
-        activateOnIdle={false}
-        activateOnInteraction
-        activateOnScroll
-        activateImmediately={isCartOpen}
-        deferTimeoutUntilLcp
-        deferInteractionActivationUntilNextPaint
-        viewportTargetRef={footerFallbackRef}
-      >
-        <Suspense
-          fallback={
-            <>
-              <StorefrontSemanticFooterFallback
-                basePath={basePath}
-                links={semanticFooterLinks}
-              />
-              {isCartOpen && (
-                <output
-                  aria-label="Loading cart"
-                  className="fixed inset-y-0 right-0 z-[60] w-screen max-w-md bg-[var(--store-background)] shadow-2xl"
-                />
-              )}
-            </>
-          }
-        >
-          <StorefrontDeferredFooterChrome
-            basePath={basePath}
-            merchant={merchant}
-          />
-        </Suspense>
-      </DeferredShellFeature>
+      <DeferredFooter
+        basePath={basePath}
+        merchant={merchant}
+        semanticFooterLinks={semanticFooterLinks}
+      />
     );
   }
 

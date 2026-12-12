@@ -154,3 +154,17 @@ describe('resolveBlogPostHeroShell', () => {
     ).rejects.toThrow('NEXT_CONTROL_FLOW');
   });
 });
+
+it('makes the smartphone answer available without waiting for the streamed body', async () => {
+  mockGetRequestScopedBlogPost.mockResolvedValue({
+    ...publishedPost,
+    post: {
+      ...publishedPost.post,
+      category: 'Smartphones',
+      excerpt: 'The 128GB model is sold out.',
+    },
+  });
+  expect(
+    (await resolveBlogPostHeroShell('ogabassey.com', 'spark'))?.header.summary
+  ).toBe('The 128GB model is sold out.');
+});

@@ -320,6 +320,16 @@
     }
   }
 
+  /* Hold room for the purchase note while the cart preference resolves. */
+  @media (width < 1024px) {
+    [data-ogabassey-pdp-commerce-controls]:has(
+        > [data-ogabassey-pdp-commerce-primary-action][aria-busy="true"]
+      ) {
+      align-content: start;
+      min-block-size: 7.25rem;
+    }
+  }
+
   @media (min-width: 1024px) {
     [data-ogabassey-pdp-critical-shell] {
       padding-left: 2rem;

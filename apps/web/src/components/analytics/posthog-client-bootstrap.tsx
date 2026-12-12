@@ -13,6 +13,7 @@ import {
 } from '@/lib/posthog/schedule-idle-boot';
 import { waitForLcpWindowEnd } from '@/lib/posthog/wait-for-lcp';
 import { waitForPostLcpTurn } from '@/lib/posthog/wait-for-post-lcp-turn';
+import { yieldToScheduler } from '@/lib/yield-to-scheduler';
 
 const postHogBrowserEnv = getPostHogBrowserEnv();
 const POSTHOG_POST_LCP_STAGGER_MS = 500;
@@ -54,6 +55,7 @@ async function bootPostHogForPathname(
     // navigations), the heavy chunk is cached and there is no LCP left to
     // protect on the settled document — re-waiting would only delay
     // instrumentation for the new route.
+    let yieldAfterImport = false;
     if (idleReason !== 'interaction' && !hasPostHogBrowserInitialized()) {
       let interactedDuringLcpWait = false;
       const markInteracted = () => {
@@ -81,6 +83,7 @@ async function bootPostHogForPathname(
       // bundle parse/init does not collide with them in the same frame —
       // unless the shopper already interacted (skip stagger immediately).
       if (!interactedDuringLcpWait) {
+        yieldAfterImport = true;
         await waitForPostLcpTurn(POSTHOG_POST_LCP_STAGGER_MS, {
           signal: abortSignal,
           useIdleCallback: true,
@@ -105,6 +108,11 @@ async function bootPostHogForPathname(
     }
 
     const { initializePostHogBrowser } = await import('@/lib/posthog/browser');
+
+    // Give input a turn between SDK evaluation and synchronous setup.
+    if (yieldAfterImport && !isCancelled() && !hasPostHogBrowserInitialized()) {
+      await yieldToScheduler();
+    }
 
     if (isCancelled()) {
       return;
@@ -174,6 +182,14 @@ export function PostHogClientBootstrap() {
   // blocks first paint. The boot reads the latest pathname from a ref, so it
   // never needs to be a dependency here.
   useEffect(() => {
+    // A production build without a token cannot send events. Avoid pulling
+    // the entire SDK into the browser just to discover that it is disabled.
+    if (
+      postHogBrowserEnv.NODE_ENV === 'production' &&
+      !postHogBrowserEnv.NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN?.trim()
+    ) {
+      return;
+    }
     cancelledRef.current = false;
     const abortController = new AbortController();
     const isCancelled = () => cancelledRef.current;

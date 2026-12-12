@@ -431,7 +431,7 @@ vi.mock(
   '@/components/storefront/ogabassey/pdp/critical-product-image',
   async () => {
     const fixtures = await vi.importMock<Record<string, unknown>>(
-      '@/components/storefront/ogabassey/pdp/critical-commerce.client'
+      '@/components/storefront/ogabassey/pdp/critical-commerce-entry.client'
     );
     return {
       OgabasseyPdpCriticalProductImage:
@@ -444,7 +444,7 @@ vi.mock(
   '@/components/storefront/ogabassey/pdp/critical-commerce-condition.client',
   async () => {
     const fixtures = await vi.importMock<Record<string, unknown>>(
-      '@/components/storefront/ogabassey/pdp/critical-commerce.client'
+      '@/components/storefront/ogabassey/pdp/critical-commerce-entry.client'
     );
     return {
       OgabasseyPdpCriticalConditionBadge:
@@ -454,7 +454,7 @@ vi.mock(
 );
 
 vi.mock(
-  '@/components/storefront/ogabassey/pdp/critical-commerce.client',
+  '@/components/storefront/ogabassey/pdp/critical-commerce-entry.client',
   () => ({
     OgabasseyPdpCriticalProductImage: ({
       alt,
@@ -2333,6 +2333,11 @@ describe('[category]/[productSlug] page render', () => {
           name: 'HP Laptop 14-ep0063nia',
         }),
       })
+    );
+    expect(
+      screen.getByTestId('critical-commerce-provider')
+    ).not.toContainElement(
+      screen.getByRole('region', { name: 'Product details' })
     );
     expect(mockOgabasseyPdpCriticalCommerceSummary).toHaveBeenCalled();
     expect(mockOgabasseyPdpDeferredDetailIsland).toHaveBeenCalledWith(

@@ -9,7 +9,7 @@ const commerceStateHolder = vi.hoisted(() => ({
   state: null as unknown,
 }));
 
-vi.mock('./critical-commerce-state.client', () => ({
+vi.mock('./critical-commerce-state-context.client', () => ({
   useOptionalOgabasseyPdpCriticalCommerce: () => commerceStateHolder.state,
 }));
 

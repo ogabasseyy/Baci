@@ -18,6 +18,21 @@ function readStorefrontFile(fileName: string): string {
 }
 
 describe('critical PDP description geometry', () => {
+  it('sizes the gallery grid from its available width on mobile', () => {
+    expect(readStorefrontFile('storefront-pdp-critical.css')).toMatch(
+      /\[data-ogabassey-pdp-grid\]\s*\{[^}]*grid-template-columns: minmax\(0, 1fr\)/
+    );
+  });
+  it('uses column layout before the PDP merchant theme binds', () => {
+    expect(readStorefrontFile('storefront-pdp-critical.css')).toMatch(
+      /\.storefront-pending-shell:has\(\[data-ogabassey-pdp-critical-shell\]\)\s*\{[^}]*flex-direction: column[^}]*line-height: 1\.5/
+    );
+  });
+  it('reserves the wrapped note while mobile purchase controls resolve', () => {
+    expect(readStorefrontFile('storefront-pdp-critical-commerce.css')).toMatch(
+      /@media \(width < 1024px\)[^{]*\{\s*\[data-ogabassey-pdp-commerce-controls\]:has\(\s*> \[data-ogabassey-pdp-commerce-primary-action\]\[aria-busy="true"\]\s*\)\s*\{[^}]*min-block-size: 7\.25rem/
+    );
+  });
   it('omits redundant visible-summary and selection-hint rules from critical summary CSS', () => {
     const summaryCss = [
       'storefront-pdp-critical-summary.css',

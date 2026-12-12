@@ -50,7 +50,7 @@ vi.mock('@/lib/storefront-product-variants', () => ({
 }));
 
 vi.mock(
-  '@/components/storefront/ogabassey/pdp/critical-commerce.client',
+  '@/components/storefront/ogabassey/pdp/critical-commerce-entry.client',
   () => ({
     OgabasseyPdpCriticalCommerceProvider: () => null,
     OgabasseyPdpCriticalCommerceSummary: () => null,

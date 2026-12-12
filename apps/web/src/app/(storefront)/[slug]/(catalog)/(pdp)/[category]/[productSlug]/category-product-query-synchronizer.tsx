@@ -1,7 +1,7 @@
 import { isOgabasseyStaticTenant } from '@/app/(storefront)/[slug]/ogabassey-static-params';
 import { hasStaticOgabasseyPdpCdnPreconnect } from '@/app/(storefront)/ogabassey/ogabassey-pdp-edge-link-header';
 import { preloadOgabasseyPdpProductResources } from '@/app/(storefront)/ogabassey/ogabassey-pdp-product-resource-hints';
-import { OgabasseyPdpCriticalQuerySync } from '@/components/storefront/ogabassey/pdp/critical-commerce.client';
+import { OgabasseyPdpCriticalQuerySync } from '@/components/storefront/ogabassey/pdp/critical-commerce-entry.client';
 import type { InitialCriticalVariantSelection } from '@/components/storefront/ogabassey/pdp/critical-commerce-selection';
 import type { Product } from '@/lib/products';
 import { redirectInvalidCategoryProductVariantParams } from './category-product-variant-redirect';
@@ -37,6 +37,16 @@ export async function CategoryProductQuerySynchronizer({
   slug,
 }: CategoryProductQuerySynchronizerProps) {
   const resolvedSearchParams = await searchParams;
+  // The shell has already resolved the price, selection and preload for
+  // this exact URL. Still reset a previous deep link on SPA navigation.
+  if (Object.keys(resolvedSearchParams).length === 0) {
+    return (
+      <OgabasseyPdpCriticalQuerySync
+        canonicalReset
+        initialVariantSelection={canonicalSelection}
+      />
+    );
+  }
   redirectInvalidCategoryProductVariantParams(
     slug,
     commerceProduct,

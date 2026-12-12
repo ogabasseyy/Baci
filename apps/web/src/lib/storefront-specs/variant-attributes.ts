@@ -23,6 +23,7 @@ export type VariantAttributeSource =
   | undefined;
 
 export function canonicalizeVariantAxis(axis: string) {
+  if (/^[a-z0-9_]+$/.test(axis)) return axis;
   return axis
     .trim()
     .replace(/([a-z0-9])([A-Z])/g, '$1_$2')
@@ -273,6 +274,14 @@ export function getRenderableVariantAxes(
   source: VariantAttributeSource,
   fallbackCondition?: string | null
 ) {
+  return getRenderableAxesFromOptions(
+    mergeVariantAxisOptions(variants, source, fallbackCondition)
+  );
+}
+
+export function getRenderableAxesFromOptions(
+  options: Record<string, string[]>
+) {
   const priorityOrder = [
     'condition',
     'storage',
@@ -283,9 +292,7 @@ export function getRenderableVariantAxes(
     'platform',
   ];
 
-  return Object.entries(
-    mergeVariantAxisOptions(variants, source, fallbackCondition)
-  )
+  return Object.entries(options)
     .filter(([axis, options]) => isRenderableVariantAxis(axis, options.length))
     .sort(([leftAxis], [rightAxis]) => {
       const leftPriority = priorityOrder.indexOf(leftAxis);

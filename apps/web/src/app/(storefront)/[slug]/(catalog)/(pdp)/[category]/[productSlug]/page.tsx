@@ -17,21 +17,22 @@ import { OgabasseyPdpCriticalCommerce } from '@/components/storefront/ogabassey/
 import {
   OgabasseyPdpCriticalCommerceProvider,
   OgabasseyPdpCriticalCommerceSummary,
-} from '@/components/storefront/ogabassey/pdp/critical-commerce.client';
+} from '@/components/storefront/ogabassey/pdp/critical-commerce-entry.client';
 import { buildOgabasseyPdpCriticalProduct } from '@/components/storefront/ogabassey/pdp/critical-product';
 import { OgabasseyPdpCriticalShell } from '@/components/storefront/ogabassey/pdp/critical-shell';
 import { GenericProductRouteSummary } from '@/components/storefront/ogabassey/pdp/generic-product-route-summary';
 import { OgabasseyPdpServerPrimaryDetails } from '@/components/storefront/ogabassey/pdp/server-primary-details';
 import { SemanticSectionsErrorBoundary } from '@/components/storefront/ogabassey/seo/semantic-sections-error-boundary';
 import type { VariantAttributeSource } from '@/components/storefront/ogabassey/variant-attributes';
-import {
-  getRenderableVariantAxes,
-  mergeVariantAxisOptions,
-} from '@/components/storefront/ogabassey/variant-attributes';
+import { mergeVariantAxisOptions } from '@/components/storefront/ogabassey/variant-attributes';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import type { MerchantData } from '@/hooks/merchant/types';
 import { getRequestScopedMerchant } from '@/lib/cached-data';
-import type { CurrencyConfig } from '@/lib/currency';
+import {
+  COMPACT_OPTIONS,
+  type CurrencyConfig,
+  formatCurrencyWithConfig,
+} from '@/lib/currency';
 import { experienceOwnsProductRoute } from '@/lib/experience/product-route-ownership';
 import { loadPublishedExperience } from '@/lib/experience/published-manifest';
 import { getExperienceStorefrontRuntime } from '@/lib/experience/storefront-runtime';
@@ -51,6 +52,7 @@ import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-se
 import { stripVolatileProductPriceSentences } from '@/lib/storefront-product-description';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
 import { evaluateStorefrontSlugSafety } from '@/lib/storefront-slug-safety';
+import { getRenderableAxesFromOptions } from '@/lib/storefront-specs/variant-attributes';
 import { buildMerchantTrustProfile } from '@/lib/storefront-trust/build-merchant-trust-profile';
 import {
   isDomainIdentifier,
@@ -92,14 +94,6 @@ function renderCategoryProductNotFoundContent(slug: string) {
   );
 }
 
-function getFirstViewportVariantAxes(
-  variants: Product['variants'],
-  variantAttributes: VariantAttributeSource,
-  condition?: Product['condition']
-) {
-  return getRenderableVariantAxes(variants, variantAttributes, condition);
-}
-
 type TemplateProductRenderMode = 'full' | 'belowFold';
 
 /**
@@ -108,6 +102,7 @@ type TemplateProductRenderMode = 'full' | 'belowFold';
  */
 async function renderTemplateProductPage({
   currency,
+  derivedSpecData,
   merchant,
   product,
   serverPrimaryDetails,
@@ -116,6 +111,9 @@ async function renderTemplateProductPage({
   templateId,
 }: {
   currency: CurrencyConfig;
+  derivedSpecData: ReturnType<
+    typeof buildCategoryProductStructuredData
+  >['derivedSpecData'];
   merchant?: MerchantData;
   product: Product;
   renderMode?: TemplateProductRenderMode;
@@ -126,10 +124,15 @@ async function renderTemplateProductPage({
 }) {
   // Ogabassey template
   if (templateId === OGABASSEY_TEMPLATE_ID) {
-    const ogabasseyProduct = toOgabasseyProduct(product, currency);
+    const ogabasseyProduct = toOgabasseyProduct(
+      product,
+      currency,
+      derivedSpecData
+    );
 
     return (
       <OgabasseyPdpBelowFoldIsland
+        currency={currency.code}
         product={ogabasseyProduct}
         semanticSections={semanticSections}
         serverPrimaryDetails={serverPrimaryDetails}
@@ -325,6 +328,7 @@ async function CategoryProductPageContent({
       }),
     });
   const productPage = await renderTemplateProductPage({
+    derivedSpecData,
     currency: currencyConfig,
     merchant: toTemplateMerchantData(merchant),
     product: renderableProduct,
@@ -530,18 +534,30 @@ export default async function CategoryProductPage({
           commerceProduct.condition
         );
 
+        const initialPrice =
+          commerceProduct.variants?.find(
+            (variant) =>
+              variant.id === criticalInitialVariantSelection?.variantId
+          )?.price_override ?? criticalProduct.price;
+
         return {
+          initialPrice: criticalCurrency
+            ? {
+                amount: initialPrice,
+                label: formatCurrencyWithConfig(
+                  initialPrice,
+                  criticalCurrency,
+                  COMPACT_OPTIONS
+                ),
+              }
+            : undefined,
           cartProduct: createCriticalCartProduct(commerceProduct),
           initialVariantSelection: criticalInitialVariantSelection,
           product: {
             ...criticalProduct,
             variantCount,
           },
-          variantAxes: getFirstViewportVariantAxes(
-            commerceProduct.variants,
-            rawVariantAttributes,
-            commerceProduct.condition
-          ),
+          variantAxes: getRenderableAxesFromOptions(variantAxisOptions),
           variantAxisOptions,
           variantCount,
         };
@@ -551,44 +567,52 @@ export default async function CategoryProductPage({
   return (
     <>
       {criticalCommerceContext ? (
-        <OgabasseyPdpCriticalCommerceProvider
-          awaitingQuerySelectionSync
-          cartProduct={criticalCommerceContext.cartProduct}
-          currency={criticalCurrency ?? undefined}
-          initialVariantSelection={
-            criticalCommerceContext.initialVariantSelection
-          }
-          initialOfferId={criticalRouteOffer.offerId}
-          routeOfferMissing={criticalRouteOffer.missing}
-          variantAxes={criticalCommerceContext.variantAxes}
-          variantAxisOptions={criticalCommerceContext.variantAxisOptions}
-          variantCount={criticalCommerceContext.variantCount}
-        >
-          <Suspense fallback={null}>
-            <CategoryProductQuerySynchronizer
-              basePreloadImage={pagePreloadProductImage}
-              canonicalSelection={criticalInitialVariantSelection}
-              commerceProduct={commerceProduct}
-              searchParams={searchParams}
-              slug={slug}
-            />
-          </Suspense>
-          <OgabasseyPdpCriticalShell
-            basePath={getCategoryProductBasePath(slug)}
-            basePathPromise={criticalBasePathPromise}
-            conditionPreset={resolveStorefrontConditionLabelPreset(merchant)}
+        <>
+          <OgabasseyPdpCriticalCommerceProvider
+            awaitingQuerySelectionSync
+            cartProduct={criticalCommerceContext.cartProduct}
             currency={criticalCurrency ?? undefined}
-            fallbackImage={criticalFallbackProductImage}
-            initialImage={pagePreloadProductImage}
-            product={criticalCommerceContext.product}
-            summaryCommerce={<OgabasseyPdpCriticalCommerceSummary />}
+            initialVariantSelection={
+              criticalCommerceContext.initialVariantSelection
+            }
+            initialOfferId={criticalRouteOffer.offerId}
+            routeOfferMissing={criticalRouteOffer.missing}
+            variantAxes={criticalCommerceContext.variantAxes}
+            variantAxisOptions={criticalCommerceContext.variantAxisOptions}
+            variantCount={criticalCommerceContext.variantCount}
           >
-            <OgabasseyPdpCriticalCommerce
-              cartBasePathPromise={criticalBasePathPromise}
+            <Suspense fallback={null}>
+              <CategoryProductQuerySynchronizer
+                basePreloadImage={pagePreloadProductImage}
+                canonicalSelection={criticalInitialVariantSelection}
+                commerceProduct={commerceProduct}
+                searchParams={searchParams}
+                slug={slug}
+              />
+            </Suspense>
+            <OgabasseyPdpCriticalShell
+              basePath={getCategoryProductBasePath(slug)}
+              basePathPromise={criticalBasePathPromise}
               conditionPreset={resolveStorefrontConditionLabelPreset(merchant)}
+              currency={criticalCurrency ?? undefined}
+              fallbackImage={criticalFallbackProductImage}
+              initialImage={pagePreloadProductImage}
               product={criticalCommerceContext.product}
-            />
-          </OgabasseyPdpCriticalShell>
+              summaryCommerce={
+                <OgabasseyPdpCriticalCommerceSummary
+                  initialPrice={criticalCommerceContext.initialPrice}
+                />
+              }
+            >
+              <OgabasseyPdpCriticalCommerce
+                cartBasePathPromise={criticalBasePathPromise}
+                conditionPreset={resolveStorefrontConditionLabelPreset(
+                  merchant
+                )}
+                product={criticalCommerceContext.product}
+              />
+            </OgabasseyPdpCriticalShell>
+          </OgabasseyPdpCriticalCommerceProvider>
           <Suspense fallback={null}>
             <CategoryProductPageContent
               renderMode="belowFold"
@@ -597,7 +621,7 @@ export default async function CategoryProductPage({
               productResultPromise={productResultPromise}
             />
           </Suspense>
-        </OgabasseyPdpCriticalCommerceProvider>
+        </>
       ) : (
         <Suspense
           fallback={

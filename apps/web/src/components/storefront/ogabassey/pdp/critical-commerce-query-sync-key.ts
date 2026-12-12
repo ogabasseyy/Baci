@@ -9,7 +9,9 @@ export function buildCriticalQuerySyncKey(
 ): string {
   const sortedAttributes = Object.entries(
     selection.initialVariantSelection?.attributes ?? {}
-  ).sort(([leftKey], [rightKey]) => leftKey.localeCompare(rightKey));
+  ).sort(([leftKey], [rightKey]) =>
+    leftKey < rightKey ? -1 : leftKey > rightKey ? 1 : 0
+  );
 
   return JSON.stringify({
     attributes: sortedAttributes,

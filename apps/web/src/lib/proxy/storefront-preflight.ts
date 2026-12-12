@@ -7,6 +7,7 @@ import { resolveStorefrontComparePageHardStatus } from '@/lib/proxy/compare-pref
 import {
   resolveStorefrontPdpCanonicalRedirect,
   resolveStorefrontPdpHardNotFound,
+  type StorefrontPdpCanonicalRedirectResolution,
 } from '@/lib/proxy/pdp-preflight';
 import {
   buildHardStatusStorefrontResponse,
@@ -40,6 +41,9 @@ type StorefrontPreflightParams = {
   userAgent: string;
   merchantIdentifier: string;
   homePathPrefix?: string;
+  pendingCanonical?: Promise<
+    StorefrontPdpCanonicalRedirectResolution | undefined
+  >;
   onPdpConfirmedLive?: () => void;
 };
 
@@ -221,6 +225,7 @@ export async function runStorefrontPreflight({
   userAgent,
   merchantIdentifier,
   homePathPrefix,
+  pendingCanonical,
   onPdpConfirmedLive,
 }: StorefrontPreflightParams): Promise<NextResponse | null> {
   // Every verdict below requires a document navigation. Reject router data,
@@ -270,13 +275,15 @@ export async function runStorefrontPreflight({
     );
   if (taxonomySubrouteHardStatus) return taxonomySubrouteHardStatus;
 
-  const canonical = await resolveStorefrontPdpCanonicalRedirect(
-    request,
-    pathname,
-    hostname,
-    merchantIdentifier,
-    homePathPrefix
-  );
+  const canonical =
+    (await pendingCanonical) ??
+    (await resolveStorefrontPdpCanonicalRedirect(
+      request,
+      pathname,
+      hostname,
+      merchantIdentifier,
+      homePathPrefix
+    ));
   if (canonical.response) return canonical.response;
   if (canonical.skipHardNotFound) {
     onPdpConfirmedLive?.();

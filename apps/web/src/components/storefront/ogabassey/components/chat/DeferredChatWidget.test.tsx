@@ -7,7 +7,7 @@ import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/app/(storefront)/storefront-chat-style-loader', () => ({
-  StorefrontChatStyleLoader: () => null,
+  StorefrontChatStyleLoader: ({ children }: ComponentProps<'div'>) => children,
 }));
 
 vi.mock('next/navigation', () => ({

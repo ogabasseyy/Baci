@@ -26,6 +26,7 @@ import {
   enqueuePostHogWebVital,
   type PostHogWebVitalsPayload,
 } from '@/lib/posthog/web-vitals-queue';
+import { yieldToScheduler } from '@/lib/yield-to-scheduler';
 
 const MISSING_TOKEN_WARNING =
   '[PostHog] NEXT_PUBLIC_POSTHOG_PROJECT_TOKEN is missing; web analytics and error capture are disabled.';
@@ -410,7 +411,39 @@ export function capturePostHogWebVitals(payload: PostHogWebVitalsPayload) {
 }
 
 function flushPendingPostHogWebVitals() {
-  for (const payload of drainPendingPostHogWebVitals()) {
-    capturePostHogWebVitals(payload);
+  const pending = drainPendingPostHogWebVitals();
+  // Keep the first capture synchronous. Separate subsequent SDK calls from
+  // startup, but never leave queued measurements behind on a page exit.
+  if (
+    pending.length < 2 ||
+    typeof window === 'undefined' ||
+    typeof document === 'undefined' ||
+    document.visibilityState === 'hidden'
+  ) {
+    for (const payload of pending) capturePostHogWebVitals(payload);
+    return;
   }
+  function removeListeners() {
+    window.removeEventListener('pagehide', flushOnExit);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+  }
+  function onVisibilityChange() {
+    if (document.visibilityState === 'hidden') flushOnExit();
+  }
+  function flushOnExit() {
+    removeListeners();
+    for (const payload of pending.splice(0)) capturePostHogWebVitals(payload);
+  }
+  window.addEventListener('pagehide', flushOnExit, { once: true });
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  function captureNext() {
+    const next = pending.shift();
+    if (next) capturePostHogWebVitals(next);
+    if (pending.length) {
+      void yieldToScheduler().then(captureNext);
+    } else {
+      removeListeners();
+    }
+  }
+  captureNext();
 }

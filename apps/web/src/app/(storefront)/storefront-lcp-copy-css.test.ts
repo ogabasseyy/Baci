@@ -9,6 +9,11 @@ import {
 } from './storefront-lcp-copy-css';
 
 describe('STOREFRONT_LCP_COPY_CSS', () => {
+  it('reserves the final product header height while navigation streams', () => {
+    expect(STOREFRONT_SHARED_LCP_COPY_CSS).toMatch(
+      /:has\(\[data-ogabassey-pdp-critical-shell\]\)[^{]*\.ogabassey-header-chrome-loading[^}]+min-height: calc\(7\.5rem \+ 1px\)/
+    );
+  });
   it('does not reserve an empty viewport below the IMEI heading', () => {
     expect(STOREFRONT_LCP_COPY_CSS).toMatch(
       /\[data-imei-lcp-hero\] \[data-cwv-lcp-fold\]/

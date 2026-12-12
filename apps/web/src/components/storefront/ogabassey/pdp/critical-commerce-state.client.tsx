@@ -31,18 +31,16 @@ export {
   useOptionalOgabasseyPdpCriticalCommerce,
 } from './critical-commerce-state-context.client';
 
-export function OgabasseyPdpCriticalCommerceProvider({
-  awaitingQuerySelectionSync = false,
-  cartProduct,
-  children,
-  currency = DEFAULT_CRITICAL_PRICE_CURRENCY,
-  initialVariantSelection,
-  initialOfferId,
-  routeOfferMissing = false,
-  variantAxes = [],
-  variantAxisOptions = {},
-  variantCount,
-}: OgabasseyPdpCriticalCommerceProviderProps) {
+type ProductInput = OgabasseyPdpCriticalCommerceProviderProps['cartProduct'];
+type AxisOptions = Record<string, string[]>;
+const emptyAxes: string[] = [];
+const emptyOptions: AxisOptions = {};
+
+function buildVariantModel(
+  cartProduct: ProductInput,
+  variantAxes: string[],
+  variantAxisOptions: AxisOptions
+) {
   const selectionCartProduct = normalizeCriticalVariantProduct(
     cartProduct,
     variantAxisOptions
@@ -57,6 +55,57 @@ export function OgabasseyPdpCriticalCommerceProvider({
   const hiddenRequiredVariantAxes = requiredVariantAxes.filter(
     (axis) => !renderableVariantAxes.includes(axis)
   );
+  return {
+    selectionCartProduct,
+    variants,
+    renderableVariantAxes,
+    requiredVariantAxes,
+    hiddenRequiredVariantAxes,
+  };
+}
+
+// Cart hydration and query updates share the same immutable product props.
+// Keep only the latest axis configuration per product object, never by SKU ID.
+const models = new WeakMap<
+  ProductInput,
+  {
+    axes: string[];
+    options: AxisOptions;
+    model: ReturnType<typeof buildVariantModel>;
+  }
+>();
+
+function getVariantModel(
+  product: ProductInput,
+  axes: string[],
+  options: AxisOptions
+) {
+  const entry = models.get(product);
+  if (entry?.axes === axes && entry.options === options) return entry.model;
+  const model = buildVariantModel(product, axes, options);
+  models.set(product, { axes, options, model });
+  return model;
+}
+
+export function OgabasseyPdpCriticalCommerceProvider({
+  awaitingQuerySelectionSync = false,
+  cartProduct,
+  children,
+  currency = DEFAULT_CRITICAL_PRICE_CURRENCY,
+  initialVariantSelection,
+  initialOfferId,
+  routeOfferMissing = false,
+  variantAxes = emptyAxes,
+  variantAxisOptions = emptyOptions,
+  variantCount,
+}: OgabasseyPdpCriticalCommerceProviderProps) {
+  const {
+    selectionCartProduct,
+    variants,
+    renderableVariantAxes,
+    requiredVariantAxes,
+    hiddenRequiredVariantAxes,
+  } = getVariantModel(cartProduct, variantAxes, variantAxisOptions);
   const {
     applyUserAttributeSelection,
     defaultVariantSelection,
@@ -90,20 +139,20 @@ export function OgabasseyPdpCriticalCommerceProvider({
         variantId: selectedVariantId,
       })
     : null;
-  const displayVariantSelection = selectionCartProduct.has_variants
-    ? (resolveVariantDisplaySelection(selectionCartProduct, {
-        attributes: resolverSelectedAttributes,
-        condition: selectedVariantCondition,
-        variantId: selectedVariantId,
-      }) ?? defaultVariantSelection)
-    : null;
   const requiresVariantSelection =
     renderableVariantAxes.length > 0 || hiddenRequiredVariantAxes.length > 0;
   const effectivePurchasableVariantSelection =
     purchasableVariantSelection ??
     (requiresVariantSelection ? null : defaultVariantSelection);
   const selectedVariantSelection =
-    effectivePurchasableVariantSelection ?? displayVariantSelection;
+    effectivePurchasableVariantSelection ??
+    (selectionCartProduct.has_variants
+      ? (resolveVariantDisplaySelection(selectionCartProduct, {
+          attributes: resolverSelectedAttributes,
+          condition: selectedVariantCondition,
+          variantId: selectedVariantId,
+        }) ?? defaultVariantSelection)
+      : null);
   const {
     activeRouteOffer,
     dismissRouteOffer,
@@ -280,6 +329,7 @@ export function OgabasseyPdpCriticalCommerceProvider({
           renderableVariantAxes,
           routeOfferMissingActive,
           selectedAttributes,
+          resolvedVariant: purchasableVariantSelection?.variant,
           setQuantity,
           variantAxisOptions,
           variantCount,

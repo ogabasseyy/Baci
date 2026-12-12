@@ -219,3 +219,19 @@ describe('SearchAutocompletePopup', () => {
     expect(action.className).not.toContain('gray-');
   });
 });
+
+it('positions results outside the header and keeps the submit action above async options', () => {
+  const { container } = renderPopup({ canSubmitSearch: true });
+  const button = screen.getByRole('button', { name: /See all results/i });
+  const list = screen.getByRole('listbox');
+  expect(list.parentElement).toHaveStyle({ position: 'absolute' });
+  expect(
+    button.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING
+  ).toBeTruthy();
+  const thumbnail = container.querySelector('img')?.parentElement;
+  expect(thumbnail).toHaveStyle({
+    position: 'relative',
+    width: '40px',
+    height: '40px',
+  });
+});

@@ -25,7 +25,6 @@ import {
   useCheckoutPodCartSession,
   useCheckoutPodLifecycle,
 } from './checkout/hooks/use-checkout-pod-lifecycle';
-import { useCheckoutScrollTop } from './checkout/hooks/use-checkout-scroll-top';
 import { useCheckoutUser } from './checkout/hooks/use-checkout-user';
 import type { OxygenCheckoutSlots } from './checkout/oxygen-checkout-slots';
 import { checkoutPaymentRails } from './checkout/payment-rail-availability';
@@ -160,7 +159,6 @@ export const CheckoutPage: React.FC<
         !checkoutCart.some((item) => item.negotiatedPrice !== undefined)
     ),
   });
-  useCheckoutScrollTop();
   const podLifecycle = useCheckoutPodLifecycle({
     checkoutCart,
     clearCart: cartState.clearCart,

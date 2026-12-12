@@ -19,6 +19,27 @@ describe('V2ThemeProvider seasonal hydration defaults', () => {
     document.cookie = 'storefront-theme-v2=; Max-Age=0; path=/';
   });
 
+  it('reads the saved preference once when enabled, not on provider rerenders', () => {
+    vi.useFakeTimers({ now: new Date('2026-12-10T12:00:00Z') });
+    document.cookie = 'storefront-theme-v2=standard;path=/';
+    const cookie = vi.spyOn(document, 'cookie', 'get');
+    try {
+      const view = (enabled: boolean) => (
+        <V2ThemeProvider enabled={enabled}>
+          <Probe />
+        </V2ThemeProvider>
+      );
+      const { rerender } = render(view(false));
+      expect(cookie).not.toHaveBeenCalled();
+      rerender(view(true));
+      rerender(view(true));
+      expect(cookie).toHaveBeenCalledTimes(1);
+      expect(screen.getByTestId('theme')).toHaveTextContent('standard');
+    } finally {
+      cookie.mockRestore();
+    }
+  });
+
   it.each([
     '2026-01-10T12:00:00',
     '2026-10-22T12:00:00',

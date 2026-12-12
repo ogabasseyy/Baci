@@ -63,7 +63,21 @@ export function extractWebVitalAttribution(
     }
   };
 
-  if (metric.name === 'LCP') {
+  if (metric.name === 'TTFB') {
+    // Only forward phase durations. The raw navigation entry includes the URL.
+    for (const phase of [
+      'waitingDuration',
+      'cacheDuration',
+      'dnsDuration',
+      'connectionDuration',
+      'requestDuration',
+    ]) {
+      const duration = source[phase];
+      if (typeof duration === 'number' && Number.isFinite(duration)) {
+        out[phase] = duration;
+      }
+    }
+  } else if (metric.name === 'LCP') {
     pickFirst(['target', 'element'], 'debugTarget');
     pick('url', 'lcpUrl');
     pick('timeToFirstByte', 'ttfb');

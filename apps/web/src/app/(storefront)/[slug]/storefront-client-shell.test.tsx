@@ -6,6 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react';
 import { Suspense } from 'react';
+import { flushSync } from 'react-dom';
 import { renderToString } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useV2Saved } from '@/components/storefront/ogabassey/providers/v2-saved-context';
@@ -67,6 +68,7 @@ vi.mock('@/lib/analytics/send-tracked-event', () => ({
 
 import { StorefrontClientShell } from './storefront-client-shell';
 import { StorefrontNativeChromeSlot } from './storefront-native-chrome-slot';
+import { StorefrontShellBridgeContext } from './storefront-shell-bridge-context';
 import { StorefrontShellBridgeSync } from './storefront-shell-bridge-sync';
 import { StorefrontShellUnpublishedSync } from './storefront-shell-unpublished-sync';
 
@@ -130,6 +132,64 @@ describe('StorefrontClientShell with real providers', () => {
     pathnameControl.chatwootProps.length = 0;
     pathnameControl.pendingPromise = null;
     pathnameControl.value = '/acme-gadgets';
+  });
+
+  it('allows only the initial Ogabassey binding to yield during hydration', async () => {
+    const appearance = { mode: 'light', variant: 'ogabassey' } as const;
+    render(
+      <StorefrontClientShell
+        fallbackAppearance={appearance}
+        headerSlot={null}
+        dynamicSlot={
+          <StorefrontShellBridgeContext.Consumer>
+            {(publish) =>
+              ['first', 'second'].map((slug) => (
+                <button
+                  key={slug}
+                  type="button"
+                  onClick={() =>
+                    publish?.({
+                      kind: 'ready',
+                      appearance,
+                      chatwootConfig: null,
+                      experienceState: { status: 'none' },
+                      shellSnapshot: {
+                        merchant: {
+                          id: slug,
+                          user_id: '',
+                          business_name: slug,
+                          business_type: 'electronics',
+                          slug,
+                          template_id: 'ogabassey',
+                          is_published: true,
+                        },
+                        routingMode: 'path',
+                        basePath: `/${slug}`,
+                        navigationCategories: [],
+                      },
+                    })
+                  }
+                >
+                  {slug}
+                </button>
+              ))
+            }
+          </StorefrontShellBridgeContext.Consumer>
+        }
+      >
+        <RealProviderProbe />
+      </StorefrontClientShell>
+    );
+
+    await act(async () => {
+      flushSync(() => screen.getByText('first').click());
+      expect(screen.getByTestId('cart-slug')).toHaveTextContent('unbound');
+    });
+    expect(screen.getByTestId('cart-slug')).toHaveTextContent('first');
+    await act(async () => {
+      flushSync(() => screen.getByText('second').click());
+      expect(screen.getByTestId('cart-slug')).toHaveTextContent('second');
+    });
   });
 
   it('keeps route children rendered when usePathname suspends and prevents cross-merchant cart writes until tenant bridge binds', async () => {

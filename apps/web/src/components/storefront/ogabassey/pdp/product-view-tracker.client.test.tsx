@@ -37,9 +37,10 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
     window.history.replaceState(null, '', '/');
   });
 
-  it('reports one product_view with the merchant currency', async () => {
+  it('reports one product_view with the price currency supplied by the server', async () => {
     render(
       <OgabasseyPdpProductViewTracker
+        currency="GHS"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -57,13 +58,14 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
         price: 1_250_000,
         category: 'Phones',
       },
-      'NGN'
+      'GHS'
     );
   });
 
   it('does not report again when the same product re-renders', async () => {
     const { rerender } = render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -74,6 +76,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     rerender(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -88,6 +91,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
   it('reports again when the shopper moves to a different product', async () => {
     const { rerender } = render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -98,6 +102,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     rerender(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-2"
         name="Galaxy S24"
         price={950_000}
@@ -121,6 +126,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
     try {
       render(
         <OgabasseyPdpProductViewTracker
+          currency="NGN"
           productId="prod-1"
           name="iPhone 15 Pro"
           price={1_250_000}
@@ -147,6 +153,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -178,6 +185,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     const { unmount } = render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -238,6 +246,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -268,6 +277,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-1"
         name="iPhone 15 Pro"
         price={1_250_000}
@@ -299,6 +309,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     const { unmount } = render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-nav"
         name="Pixel 9 Pro"
         price={980_000}
@@ -310,6 +321,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
     window.history.replaceState(null, '', '/ogabassey/phones/pixel-9-pro');
     const { unmount: unmountAfterUrl } = render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-nav-url"
         name="Pixel 9 Pro XL"
         price={1_080_000}
@@ -353,6 +365,7 @@ describe('bugfix: ogabassey product page never reported product_view', () => {
 
     const { unmount } = render(
       <OgabasseyPdpProductViewTracker
+        currency="NGN"
         productId="prod-prerender"
         name="iPad Air"
         price={750_000}

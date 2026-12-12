@@ -21,11 +21,9 @@ import {
   collectSemanticNodes,
   semanticEngine,
 } from '../../tools/experience-runner/semantic-snapshot';
-import {
-  routeOfflineHttps,
-  startCheckpointHost,
-} from './checkpoint-b-host-server';
+import { startCheckpointHost } from './checkpoint-b-host-server';
 
+import { routeOfflineHttps } from './route-offline-https';
 export async function runCheckpointB(input: {
   engine: 'chromium' | 'firefox' | 'webkit';
   width: number;

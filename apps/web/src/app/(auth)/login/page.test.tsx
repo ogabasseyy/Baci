@@ -32,27 +32,29 @@ describe('LoginPage', () => {
 
   afterEach(() => vi.unstubAllEnvs());
 
+  const preview = '/builder/experience/preview';
+  const destination = `${preview}?merchant=10000000-0000-4000-8000-000000000001&build=20000000-0000-4000-8000-000000000001&routeId=home`;
+  const fromChatGPT = `${destination}&utm_source=chatgpt.com`;
+
   it.each([
-    [
-      '/builder/experience/preview?merchant=10000000-0000-4000-8000-000000000001&build=20000000-0000-4000-8000-000000000001&routeId=home',
-      true,
-    ],
-    [
-      '/builder/experience/preview?merchant=10000000-0000-4000-8000-000000000001&build=20000000-0000-4000-8000-000000000001&routeId=home&routeId=other',
-      false,
-    ],
-    ['//elsewhere.test/builder/experience/preview', false],
-    ['/dashboard', false],
-    ['/builder/experience/preview?build=other', false],
-  ])('limits the pilot return path (%s)', async (redirect, valid) => {
+    [destination, destination],
+    [fromChatGPT, destination],
+    [`${fromChatGPT}&utm_source=chatgpt.com`, preview],
+    [`${fromChatGPT}&redirect=https://elsewhere.test`, preview],
+    [`${destination}&utm_source=other`, preview],
+    [`${destination}&routeId=other`, preview],
+    ['//elsewhere.test/builder/experience/preview', preview],
+    ['/dashboard', preview],
+    ['/builder/experience/preview?build=other', preview],
+  ])('preserves the pilot destination across ChatGPT sign-in only for valid return paths (%s)', async (redirect, expected) => {
     vi.stubEnv('BUILDER_PRIVATE_PILOT', '1');
     vi.stubEnv('NEXT_PUBLIC_ROOT_DOMAIN', 'builder-mcp.usebaci.com');
     render(
       await LoginPageContent({ searchParams: Promise.resolve({ redirect }) })
     );
     expect(
-      screen.getByRole('status', { name: 'pilot return' })
-    ).toHaveTextContent(valid ? redirect : '/builder/experience/preview');
+      screen.getByRole('status', { name: 'pilot return' }).textContent
+    ).toBe(expected);
     expect(mockLoginClient).not.toHaveBeenCalled();
   });
 

@@ -1,5 +1,6 @@
 'use client';
 
+import { useChatwootLauncherClearance } from '../../use-chatwoot-launcher-clearance';
 import { CartVariantDetails } from './cart-variant-details';
 
 import { ChevronDown, ChevronUp, ShoppingBag } from 'lucide-react';
@@ -49,6 +50,7 @@ export const MobileOrderSummary: React.FC<MobileOrderSummaryProps> = ({
 }) => {
     const [isExpanded, setIsExpanded] = useState(false);
     const summaryRef = useRef<HTMLElement>(null);
+    useChatwootLauncherClearance(summaryRef);
     useEffect(() => {
         if (!isExpanded) return;
         const closeOutside = (event: PointerEvent) => {

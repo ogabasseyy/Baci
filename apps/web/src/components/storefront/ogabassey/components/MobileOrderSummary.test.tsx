@@ -35,6 +35,35 @@ vi.mock('@/hooks/use-currency', () => ({
 }));
 
 describe('MobileOrderSummary', () => {
+  it('reserves room for the checkout total below the chat launcher only while mounted', () => {
+    const bounds = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      return this.tagName === 'ASIDE'
+        ? new DOMRect(0, window.innerHeight - 64, 390, 64)
+        : new DOMRect();
+    });
+    const style = document.documentElement.style;
+    try {
+      const { unmount } = render(
+        <MobileOrderSummary
+          cart={[]}
+          cartTotal={1000}
+          deliveryCost={0}
+          deliveryMethod={null}
+          giftWrappingCost={0}
+          payWithWallet={false}
+          remainingAmount={1000}
+          walletAmountUsed={0}
+          walletBalance={0}
+        />
+      );
+      expect(style.getPropertyValue('--cw-bubble-bottom-clearance')).toBe('52px');
+      unmount();
+      expect(style.getPropertyValue('--cw-bubble-bottom-clearance')).toBe('');
+    } finally {
+      bounds.mockRestore();
+    }
+  });
+
   it('uses the merchant contrast token for the wallet switch thumb', () => {
     render(<MobileOrderSummary cart={[]} cartTotal={1000} deliveryCost={0} deliveryMethod={null} giftWrappingCost={0} payWithWallet remainingAmount={0} walletAmountUsed={1000} walletBalance={1000} showWalletControl setPayWithWallet={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /view summary/i }));

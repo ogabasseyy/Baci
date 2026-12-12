@@ -69,7 +69,8 @@
     "./experience/private-preview-fetch-context": "./src/experience/private-preview-fetch-context.mts",
     "./experience/canonical-origin-key": "./src/experience/canonical-origin-key.mts",
     "./onboarding-chat": "./src/onboarding-chat/index.ts",
-    "./lib/is-product-variant-purchasable": "./src/lib/is-product-variant-purchasable.ts"
+    "./lib/is-product-variant-purchasable": "./src/lib/is-product-variant-purchasable.ts",
+    "./lib/mobile-update-policy": "./src/lib/mobile-update-policy.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

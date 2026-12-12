@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, it } from 'vitest';
 import { jumiaR3AuthorityFindings } from './jumia-r3-authority';
 
@@ -60,4 +61,28 @@ it('does not let a sibling borrow the retained discovery-claim authority', () =>
   expect(check(`${connect}sibling.ts`, source)).toContain(
     `${connect}sibling.ts: Jumia R3 unauthorized retained discovery claim import`
   );
+  expect(
+    check(
+      `${connect}self-authorization-connect-request.ts`,
+      source.replace('./', `@/${connect.slice('apps/web/src/'.length)}`)
+    )
+  ).toContain(
+    `${connect}self-authorization-connect-request.ts: Jumia R3 unauthorized retained discovery claim import`
+  );
+});
+
+it('keeps selection recovery independent of the retained discovery binder', () => {
+  const directory = 'apps/web/src/app/api/marketplace/jumia/connect/';
+  const path = `${directory}self-authorization-selection-recovery.ts`;
+  const source = readFileSync(
+    new URL(`../../../../${path}`, import.meta.url),
+    'utf8'
+  );
+  expect(check(path, source)).toEqual([]);
+  expect(
+    check(
+      path,
+      `${source}\nimport type { bindRetainedDiscoveryClaim } from './retained-discovery-claim';`
+    )
+  ).toContain(`${path}: Jumia R3 unauthorized retained discovery claim import`);
 });

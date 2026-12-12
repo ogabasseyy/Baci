@@ -6,7 +6,11 @@ import { JumiaApiError } from '@/lib/jumia/jumia-api-error';
 import { cleanupJumiaSelectionDiscovery } from './cleanup-jumia-selection-discovery';
 import { setJumiaDiscoveryRecoveryHeader } from './jumia-discovery-recovery-response';
 import { releaseJumiaDiscoveryClaim } from './release-jumia-discovery-claim';
-import type { bindRetainedDiscoveryClaim } from './retained-discovery-claim';
+
+type RetainedClaimRecovery = Readonly<{
+  retired: boolean;
+  cleanupCompleted(replacementId: string): Promise<void>;
+}>;
 
 export function createJumiaSelectionRecovery({
   supabase,
@@ -21,7 +25,7 @@ export function createJumiaSelectionRecovery({
   merchantId: string;
   clientKeyHash: string;
   claimToken: string;
-  retainedClaim?: ReturnType<typeof bindRetainedDiscoveryClaim>;
+  retainedClaim?: RetainedClaimRecovery;
 }) {
   const claim = { supabase, discoveryId, merchantId, claimToken };
   return {

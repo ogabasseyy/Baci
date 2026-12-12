@@ -2,6 +2,7 @@ import ts from '@typescript/typescript6';
 import { frozenEventPipelineAuthoritySources } from '../../src/lib/events/event-pipeline-frozen-authority-sources';
 import { parseEventPipelineTypeScriptSource } from '../../src/lib/events/event-pipeline-typescript-source';
 import { frozenRouteHashFinding } from './event-pipeline-boundary-hash';
+import { jumiaDormantWebReceipts } from './event-pipeline-jumia-dormant-web-receipts';
 import { eventPipelineJumiaLegacyRefreshReceipts } from './event-pipeline-jumia-legacy-refresh-receipts';
 import { findJumiaUnreviewedReceiptForks } from './event-pipeline-jumia-receipt-forks';
 import { eventPipelineJumiaWebMeterReceipts } from './event-pipeline-jumia-web-meter-receipts';
@@ -37,6 +38,7 @@ const admin = `${web}/lib/supabase/admin.ts`;
 // Exact already-reviewed chains. This receipt does not authorize a caller to
 // use any other env binding, an additional signer or an unpinned relay.
 const sourcePins = new Map<string, string | undefined>([
+  ...jumiaDormantWebReceipts.pins,
   ...eventPipelineJumiaLegacyRefreshReceipts.sourcePins,
   ...eventPipelineJumiaWebMeterReceipts.pins,
   [
@@ -121,6 +123,7 @@ const dormantCronPrefixes = [
   [coordinator, tick, worker],
 ];
 const dormantQuotaPrefixes = [
+  ...jumiaDormantWebReceipts.quotaPrefixes.map((prefix) => [...prefix, quota]),
   [coordinator, proofJob, quota],
   [coordinator, tick, quota],
 ];
@@ -170,6 +173,7 @@ for (const prefix of [
 }
 for (const prefix of [
   ...dormantCronPrefixes,
+  jumiaDormantWebReceipts.expoPrefix,
   ...eventPipelineJumiaWebMeterReceipts.originPrefixes,
 ]) {
   for (let start = 0; start < prefix.length; start++)
@@ -177,6 +181,10 @@ for (const prefix of [
 }
 
 function hasExactTerminalImport(path: string, source: string): boolean {
+  if (path === jumiaDormantWebReceipts.settlement)
+    return jumiaDormantWebReceipts.hasLazyExpoGetter(
+      parseEventPipelineTypeScriptSource(path, source)
+    );
   const expected = terminalBindings.get(path);
   if (!expected) return false;
   const file = parseEventPipelineTypeScriptSource(path, source);

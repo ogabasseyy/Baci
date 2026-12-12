@@ -84,6 +84,65 @@ it.each([
   expect(findings(graph(root, ...via, ...signerTail), root)).toEqual([]);
 });
 
+const nomination = `${lib}/web-stock-recovery-nomination.ts`;
+const dormantPaths = [
+  [
+    nomination,
+    `${lib}/web-operational-observation-store.ts`,
+    `${lib}/web-operational-shops-transport.ts`,
+    quota,
+    ...signerTail,
+  ],
+  [
+    nomination,
+    `${lib}/web-stock-lifecycle.ts`,
+    `${lib}/web-stock-authorized-reconciliation.ts`,
+    `${lib}/web-stock-read-transport.ts`,
+    quota,
+    ...signerTail,
+  ],
+  [
+    `${lib}/web-stock-target-issuance-store.ts`,
+    `${lib}/web-stock-target-proof.ts`,
+    quota,
+    ...signerTail,
+  ],
+  [
+    `${lib}/web-order-native-oauth-pass.ts`,
+    `${lib}/web-order-native-oauth-notification.ts`,
+    `${lib}/web-order-expo-settlement.ts`,
+    env,
+  ],
+];
+
+it.each(
+  dormantPaths
+)('pins the exact dormant path from %s via %s', (root, ...via) => {
+  const files = graph(root, ...via);
+  expect(findings(files, root)).toEqual([]);
+  for (const part of [root, ...via].filter((path) =>
+    path.startsWith(`${lib}/web-`)
+  )) {
+    const changed = new Map(files).set(part, `${readSource(part)}\n// drift`);
+    expect(findings(changed, root)).not.toEqual([]);
+  }
+  const sibling = `${lib}/unreviewed-sibling.ts`;
+  files.set(sibling, readSource(root));
+  expect(findings(files, sibling)).not.toEqual([]);
+});
+
+it('rejects extra env getters in the lazy Expo import', () => {
+  const settlement = `${lib}/web-order-expo-settlement.ts`;
+  const files = graph(settlement, env).set(
+    settlement,
+    readSource(settlement).replace(
+      '{ getExpoAccessToken }',
+      '{ getExpoAccessToken, getSupabaseServiceRoleKey }'
+    )
+  );
+  expect(findings(files, settlement)).not.toEqual([]);
+});
+
 it('keeps the two exact pre-existing CLI notification paths through the relocated Expo leaf', () => {
   expect(findings(graph(cli, orderSync, expo, admin, env), cli)).toEqual([]);
   expect(findings(graph(orderSync, expo, admin, env), orderSync)).toEqual([]);

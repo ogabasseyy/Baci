@@ -1,10 +1,10 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T17:17:33+00:00",
-  "source_revision": "a32de2b23abd0f1a795cfbccc16a98dcc59051fd",
-  "evidence_digest": "0b29ffc77aced6fd9472753fbaf88f78bd9d58b77f515429160c3cc110ecbaa7",
-  "claims_digest": "909f8aee14bffaabe8a50538ba03f22fe387f81cef4a10421b5411d5a0351659",
-  "review_scope": "Source evidence only. Reviewed partner API documentation and example payloads against the request schemas. Publishing a guide grants no new access. Rechecked the private Contabo pilot capture deadline and offline startup budget against the signed runner transport, cgroup cleanup and verifier deadlines. The browser matrix and resource limits remain intact. No new tools or production readiness claims.",
+  "reviewed_at": "2026-12-12T17:43:19+00:00",
+  "source_revision": "928d202e446968b70c502fe128d5603f0e646c8c",
+  "evidence_digest": "67b898b2872e4e9d04159157be6aa6299b6a8144b5a989c3075de48527b12dee",
+  "claims_digest": "207c1feb5f844258c84647008473d8e0d78c4514190f5e3a628d82b9a352b2b3",
+  "review_scope": "Source evidence only. Reviewed the developer portal, local documentation search, and partner API examples against the request schemas. Publishing a guide grants no new access. Rechecked the private Contabo pilot capture deadline and offline startup budget against the signed runner transport, cgroup cleanup and verifier deadlines. The browser matrix and resource limits remain intact. No new tools or production readiness claims.",
   "capabilities": [
     {
       "id": "payments",

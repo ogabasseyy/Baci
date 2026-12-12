@@ -10,6 +10,7 @@ export const mockGetCachedCategoryPageData = vi.fn();
 export const mockGetCachedCategoryProductCounts = vi.fn();
 export const mockGetBrandAuthorityCategory = vi.fn();
 export const mockGetCachedBrandAuthorityInventory = vi.fn();
+export const mockMaintainedManifest = vi.fn();
 export const mockBuildCommercialSupportDiscoveryLinks = vi.fn();
 export const mockQueryResults = new Map<
   string,
@@ -52,6 +53,16 @@ vi.mock(
     return {
       getCachedBrandAuthorityInventory: (...args: unknown[]) =>
         s.mockGetCachedBrandAuthorityInventory(...args),
+    };
+  }
+);
+vi.mock(
+  '@/lib/storefront-compare/load-maintained-compare-route-manifest-safely',
+  async () => {
+    const s = await import('./sitemap-data.test-setup');
+    return {
+      loadMaintainedCompareRouteManifestSafely: (...args: unknown[]) =>
+        s.mockMaintainedManifest(...args),
     };
   }
 );
@@ -193,6 +204,9 @@ export function registerSitemapDataTests() {
       latestUpdatedAt: null,
       productCount: 0,
     });
+    // Individual discovery fixtures already supply approved links unless
+    // the test sets a specific maintained manifest.
+    mockMaintainedManifest.mockReset().mockResolvedValue({ has: () => true });
     mockBuildCommercialSupportDiscoveryLinks.mockReset();
     mockBuildCommercialSupportDiscoveryLinks.mockReturnValue([]);
   });

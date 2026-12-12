@@ -2,14 +2,12 @@ import 'server-only';
 
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { type AwsSesConfig, getAwsSesConfig } from '@/lib/aws-ses/config';
-import { fetchAllProcessedRecipientEmails } from './campaign-delivery-store';
 import {
   type DispatchCampaignResult,
   EMAIL_CAMPAIGN_SELECT,
   type EmailCampaignRow,
   ensureMerchantEmailTenant,
 } from './campaign-tenant';
-import { resolveSegmentRecipients } from './segment-recipients';
 
 export async function queueEmailCampaignForWorker({
   campaignId,
@@ -43,6 +41,9 @@ export async function queueEmailCampaignForWorker({
   }
 
   const tenant = await ensureMerchantEmailTenant(supabase, merchantId, config);
+  if (!config.configured && tenant.verification_status !== 'verified') {
+    throw new Error('Worker delivery requires a verified tenant');
+  }
   if (tenant.reputation_status === 'paused') {
     throw new Error(
       tenant.reputation_pause_reason ||
@@ -50,34 +51,30 @@ export async function queueEmailCampaignForWorker({
     );
   }
 
-  const eligibleRecipients = await resolveSegmentRecipients(
-    supabase,
-    merchantId,
-    campaign.segment
+  // Membership is frozen by the scoped worker on first dispatch.
+  const remainingEligible = Math.max(
+    0,
+    campaign.total_recipients - campaign.sent_count
   );
-  const alreadyProcessed = await fetchAllProcessedRecipientEmails(
-    supabase,
-    campaignId
-  );
-  const remainingEligible = eligibleRecipients.filter(
-    (r) => !alreadyProcessed.has(r.email)
-  ).length;
+  const nextStatus = campaign.status === 'sent' ? 'sent' : 'sending';
 
-  const nextStatus: EmailCampaignRow['status'] =
-    remainingEligible === 0 && campaign.status === 'sent' ? 'sent' : 'sending';
-
-  const { error: updateError } = await supabase
+  const { data: updated, error: updateError } = await supabase
     .from('email_campaigns')
     .update({
       tenant_id: tenant.id,
       status: nextStatus,
-      total_recipients: eligibleRecipients.length,
       updated_at: new Date().toISOString(),
     })
-    .eq('id', campaignId);
+    .eq('id', campaignId)
+    .select('id, status')
+    .maybeSingle();
 
   if (updateError) {
     throw new Error(`Failed to queue campaign: ${updateError.message}`);
+  }
+
+  if (updated?.id !== campaignId || updated.status !== nextStatus) {
+    throw new Error('Campaign was not updated');
   }
 
   return {

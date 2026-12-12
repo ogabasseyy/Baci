@@ -66,7 +66,7 @@ export const POST_BLACK_FRIDAY_STICKERS: SantaStickerCard[] = [
   {
     stampCode: 'STAMP 01',
     title: 'Savings Challenge',
-    description: 'Starts Sun Dec 13 • 100% yours',
+    description: 'Save at your own pace',
     icon: 'shield',
     bgColor: '#EEF2FF',
     codeColor: '#1E40AF',
@@ -82,7 +82,7 @@ export const POST_BLACK_FRIDAY_STICKERS: SantaStickerCard[] = [
   {
     stampCode: 'STAMP 03',
     title: 'AI Deal Maker',
-    description: 'Name your wish Dec 22–31',
+    description: 'Make a wish on December 25',
     icon: 'phone',
     bgColor: '#FFF1F2',
     codeColor: '#D62027',
@@ -117,7 +117,7 @@ export const NEW_CUSTOMER_SANTA_STICKERS: SantaStickerCard[] = [
   {
     stampCode: 'STAMP 03',
     title: 'AI Deal Maker',
-    description: 'Negotiate phones & laptops Dec 22–31',
+    description: 'Make a wish on December 25',
     icon: 'phone',
     bgColor: '#FFF1F2',
     codeColor: '#D62027',

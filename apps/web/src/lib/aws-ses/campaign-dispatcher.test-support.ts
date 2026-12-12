@@ -2,6 +2,8 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { vi } from 'vitest';
 
 export function createDispatcherSupabaseMock(options?: {
+  noUpdate?: boolean;
+  unverified?: boolean;
   reputationStatus?: 'healthy' | 'paused';
   deliveriesCount?: number;
   subject?: string;
@@ -42,7 +44,7 @@ export function createDispatcherSupabaseMock(options?: {
     from_email: 'newsletter@ogabassey.com',
     from_name: 'Ogabassey',
     reply_to_email: 'support@ogabassey.com',
-    verification_status: 'verified',
+    verification_status: options?.unverified ? 'pending' : 'verified',
     reputation_status: options?.reputationStatus ?? 'healthy',
     reputation_pause_reason:
       options?.reputationStatus === 'paused' ? 'Bounce rate exceeded 5%' : null,
@@ -123,7 +125,13 @@ export function createDispatcherSupabaseMock(options?: {
                 maybeSingle: () => {
                   campaignUpdates.push(values);
                   return {
-                    data: { sent_count: 1, status: values.status },
+                    data: options?.noUpdate
+                      ? null
+                      : {
+                          id: campaign.id,
+                          sent_count: 1,
+                          status: values.status,
+                        },
                     error: null,
                   };
                 },

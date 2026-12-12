@@ -174,7 +174,7 @@ describe('dispatchEmailCampaign', () => {
     });
     expect(queued).toMatchObject({
       mode: 'queued',
-      remainingEligible: 1,
+      remainingEligible: 0,
       status: 'sending',
     });
     expect(sendSesEmailMock).not.toHaveBeenCalled();

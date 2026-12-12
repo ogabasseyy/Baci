@@ -62,7 +62,7 @@ describe('EmailCampaignsClient', () => {
     render(<EmailCampaignsClient />);
 
     expect(
-      await screen.findByText(/aws ses credentials are not configured yet/i)
+      await screen.findByText(/direct test emails are unavailable/i)
     ).toBeInTheDocument();
 
     fireEvent.click(

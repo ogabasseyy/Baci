@@ -1,5 +1,6 @@
 import 'server-only';
 
+import { setTimeout as sleep } from 'node:timers/promises';
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { EmailTenantRow } from './campaign-tenant';
 
@@ -178,12 +179,22 @@ export async function markCampaignDeliverySendStarted(
     claimToken: string;
   }
 ): Promise<string | null> {
-  const { data, error } = await supabase.rpc('email_worker_start_delivery', {
-    p_campaign_id: params.campaignId,
-    p_merchant_id: params.merchantId,
-    p_recipient_email: params.recipientEmail,
-    p_claim_token: params.claimToken,
-  });
+  const start = () =>
+    supabase.rpc('email_worker_start_delivery', {
+      p_campaign_id: params.campaignId,
+      p_merchant_id: params.merchantId,
+      p_recipient_email: params.recipientEmail,
+      p_claim_token: params.claimToken,
+    });
+  let { data, error } = await start();
+  // PES01 rolls back the marker transaction. Never retry an ambiguous transport error.
+  for (let attempt = 0; error?.code === 'PES01' && attempt < 3; attempt++) {
+    const delay = Number(error.details);
+    if (!Number.isInteger(delay) || delay < 1 || delay > 1000) break;
+    await sleep(delay + 10);
+    ({ data, error } = await start());
+  }
+  if (error?.code === 'PES01') return null;
   if (error) {
     throw new Error(`Failed to persist delivery send marker: ${error.message}`);
   }

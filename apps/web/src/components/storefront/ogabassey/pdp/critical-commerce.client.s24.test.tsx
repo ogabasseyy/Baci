@@ -8,8 +8,8 @@ import {
   OgabasseyPdpCriticalCommerceProvider,
   OgabasseyPdpCriticalCommerceSummary,
   OgabasseyPdpCriticalConditionBadge,
-  OgabasseyPdpCriticalProductImage,
 } from './critical-commerce.client';
+import { OgabasseyPdpCriticalProductImage } from './critical-product-image';
 
 const cartMocks = vi.hoisted(() => ({
   addToCart: vi.fn(),
@@ -23,7 +23,8 @@ vi.mock('@/hooks/cart', () => ({
   }),
 }));
 
-vi.mock('next/image', () => ({
+vi.mock('next/image', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('next/image')>()),
   default: ({
     alt,
     fetchPriority,
@@ -171,6 +172,7 @@ describe('Samsung Galaxy S24 critical PDP selection', () => {
           <OgabasseyPdpCriticalProductImage
             alt={samsungS24Product.name}
             fallbackImage={samsungS24Product.image}
+            initialImage={jadeImage}
           />
           <OgabasseyPdpCriticalConditionBadge
             fallbackCondition={samsungS24Product.condition}
@@ -189,7 +191,7 @@ describe('Samsung Galaxy S24 critical PDP selection', () => {
 
     expect(
       screen.getByRole('img', { name: samsungS24Product.name })
-    ).toHaveAttribute('src', jadeImage);
+    ).toHaveAttribute('src', expect.stringContaining(new URL(jadeImage).pathname));
     expect(screen.getByText('Multiple Conditions')).toBeInTheDocument();
     expect(screen.getByText(/600,000/)).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /add to cart/i })).toBeEnabled();
@@ -204,7 +206,7 @@ describe('Samsung Galaxy S24 critical PDP selection', () => {
     expect(screen.getByText(/680,000/)).toBeInTheDocument();
     expect(
       screen.getByRole('img', { name: samsungS24Product.name })
-    ).toHaveAttribute('src', jadeImage);
+    ).toHaveAttribute('src', expect.stringContaining(new URL(jadeImage).pathname));
 
     fireEvent.click(
       screen.getByRole('button', { name: /select used condition/i })

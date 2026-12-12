@@ -1,21 +1,35 @@
 import 'server-only';
 import type { OxygenProviderDiagnostic } from '@/schemas/oxygen-provider-diagnostic';
-import {
+import type {
   oxygenActiveLoanCode,
   oxygenStatementRequiredCode,
 } from './booking-rejection';
+import {
+  awaitOxygenTokenWithinBudget,
+  createOxygenBudgetFetchSignal,
+  getOxygenCallBudget,
+  isOxygenCallBudgetExhausted,
+  OxygenBudgetTimeoutError,
+} from './call-budget';
+import type { oxygenExistingBvnCode } from './existing-bvn';
 import { oxygenInvalidOtpCode } from './otp-rejection';
 import {
+  oxygenApprovalRejectionDiagnostic,
   oxygenDiagnostic,
   readOxygenFailureDiagnostic,
 } from './provider-diagnostic';
+import {
+  readApprovalOtpRejection,
+  readBoundedOxygenJsonBody,
+  recognizeOxygenHttpRejectionCode,
+} from './provider-response';
 import type { OxygenObservedResponse } from './response-evidence';
 import {
   type OxygenEnvironment,
   oxygenProviderOrigins,
 } from './runtime-configuration';
 import type { OxygenRuntimeRpc } from './runtime-service';
-import { oxygenStatementLinkSentCode } from './statement-linking';
+import type { oxygenStatementLinkSentCode } from './statement-linking';
 import { OxygenTransportError } from './transport';
 
 const paths = {
@@ -48,7 +62,8 @@ export class OxygenProviderFailure extends Error {
       | typeof oxygenActiveLoanCode
       | typeof oxygenStatementRequiredCode
       | typeof oxygenStatementLinkSentCode
-      | typeof oxygenInvalidOtpCode,
+      | typeof oxygenInvalidOtpCode
+      | typeof oxygenExistingBvnCode,
     public readonly diagnostic?: OxygenProviderDiagnostic
   ) {
     super('Oxygen request could not be confirmed');
@@ -71,6 +86,7 @@ export interface OxygenProvider {
     input: Record<string, unknown> | FormData
   ): Promise<unknown>;
 }
+
 /** Fixed deployment-selected origin and operation allowlist. No activation or settlement API. */
 export function createOxygenProvider(deps: {
   token(): Promise<string>;
@@ -91,16 +107,45 @@ export function createOxygenProvider(deps: {
       if (!Object.hasOwn(paths, operation))
         throw new Error('Unsupported Oxygen operation');
       const startedAt = Date.now();
-      let token: string;
-      try {
-        token = await deps.token();
-      } catch (failure) {
+      const budget = getOxygenCallBudget();
+      const throwBudgetTimeout = () => {
         const diagnostic = oxygenDiagnostic(
           operation,
-          'authentication',
+          'transport',
           'not_sent',
           startedAt
         );
+        diagnostic.providerCode = 'timeout';
+        throw new OxygenProviderFailure('not_sent', undefined, diagnostic);
+      };
+      if (isOxygenCallBudgetExhausted(budget, startedAt)) {
+        throwBudgetTimeout();
+      }
+      let token: string;
+      let tokenTimedOutOnBudget = false;
+      try {
+        token = await awaitOxygenTokenWithinBudget(
+          deps.token(),
+          budget,
+          startedAt
+        );
+      } catch (failure) {
+        if (failure instanceof OxygenBudgetTimeoutError) {
+          tokenTimedOutOnBudget = true;
+        }
+        const isTimeout =
+          tokenTimedOutOnBudget ||
+          (failure instanceof OxygenTransportError &&
+            failure.code === 'timeout');
+        const diagnostic = oxygenDiagnostic(
+          operation,
+          isTimeout ? 'transport' : 'authentication',
+          'not_sent',
+          startedAt
+        );
+        if (tokenTimedOutOnBudget) {
+          diagnostic.providerCode = 'timeout';
+        }
         if (failure instanceof OxygenTransportError) {
           diagnostic.httpStatus = failure.status ?? null;
           diagnostic.providerCode = failure.code;
@@ -108,8 +153,15 @@ export function createOxygenProvider(deps: {
         }
         throw new OxygenProviderFailure('not_sent', undefined, diagnostic);
       }
+      if (isOxygenCallBudgetExhausted(budget, Date.now())) {
+        throwBudgetTimeout();
+      }
       let receivedResponse = false;
       try {
+        const requestSignal = createOxygenBudgetFetchSignal(budget);
+        if (!requestSignal) {
+          throwBudgetTimeout();
+        }
         const multipart = input instanceof FormData;
         const response = await deps.fetch(
           `${oxygenProviderOrigins[environment]}${paths[operation]}`,
@@ -117,7 +169,7 @@ export function createOxygenProvider(deps: {
             method: operation === 'banks' ? 'GET' : 'POST',
             cache: 'no-store',
             redirect: 'error',
-            signal: AbortSignal.timeout(30_000),
+            signal: requestSignal,
             headers: {
               Authorization: `Bearer ${token}`,
               Accept: 'application/json',
@@ -188,82 +240,38 @@ export function createOxygenProvider(deps: {
             },
             eligibilityRawBytes
           );
-          const statementRequired =
-            operation === 'book' &&
-            diagnostic.httpStatus === 400 &&
-            diagnostic.outcome === 'rejected' &&
-            diagnostic.providerMessage ===
-              'User does not have a valid statement and user has option to add another bank';
-          const statementLinkSent =
-            operation === 'eligibility' &&
-            diagnostic.httpStatus === 400 &&
-            diagnostic.outcome === 'rejected' &&
-            diagnostic.providerMessage
-              ?.trim()
-              .replace(/\s+/g, ' ')
-              .replace(/[.!?]+$/, '')
-              .toLowerCase() ===
-              'we have sent the account linking details to link your account to your email';
-          const activeLoan =
-            operation === 'book' &&
-            diagnostic.httpStatus === 400 &&
-            diagnostic.outcome === 'rejected' &&
-            diagnostic.providerMessage === 'User has an active loan';
-          const invalidOtp =
-            (operation === 'validate_existing' ||
-              operation === 'validate_new') &&
-            diagnostic.httpStatus === 400 &&
-            diagnostic.outcome === 'rejected' &&
-            diagnostic.providerMessage ===
-              'OTP validation failed. Please try again';
           throw new OxygenProviderFailure(
             diagnostic.outcome,
-            activeLoan
-              ? oxygenActiveLoanCode
-              : statementRequired
-                ? oxygenStatementRequiredCode
-                : statementLinkSent
-                  ? oxygenStatementLinkSentCode
-                  : invalidOtp
-                    ? oxygenInvalidOtpCode
-                    : undefined,
+            recognizeOxygenHttpRejectionCode(operation, diagnostic),
             diagnostic
           );
         }
-        const reader = response.body?.getReader();
-        const chunks: Uint8Array[] = [];
-        let size = 0;
-        if (!reader) {
-          await observe('unavailable');
-          throw new Error('Missing body');
-        }
-        while (true) {
-          let next: ReadableStreamReadResult<Uint8Array>;
-          try {
-            next = await reader.read();
-          } catch (error) {
-            await observe('unavailable');
-            throw error;
+        if (operation !== 'approve' || response.status !== 200)
+          return await readBoundedOxygenJsonBody(response, observe);
+        return await readBoundedOxygenJsonBody(
+          response,
+          async (capture, body) => {
+            const rejection = readApprovalOtpRejection(body);
+            if (!rejection) return observe(capture, body);
+            const diagnostic = oxygenApprovalRejectionDiagnostic(
+              response,
+              rejection,
+              input,
+              [token, ...(deps.redactionSecrets ?? [])],
+              startedAt
+            );
+            await observe(capture, undefined, {
+              providerMessage: diagnostic.providerMessage,
+              providerCode: diagnostic.providerCode,
+              details: [],
+            });
+            throw new OxygenProviderFailure(
+              'rejected',
+              oxygenInvalidOtpCode,
+              diagnostic
+            );
           }
-          if (next.done) break;
-          size += next.value.byteLength;
-          if (size > 2_097_152) {
-            await reader.cancel();
-            await observe('oversized');
-            throw new Error('Too large');
-          }
-          chunks.push(next.value);
-        }
-        const bytes = Buffer.concat(chunks);
-        let raw: unknown;
-        try {
-          raw = JSON.parse(bytes.toString('utf8')) as unknown;
-        } catch {
-          await observe('non_json', undefined, undefined, bytes);
-          throw new Error('Invalid response');
-        }
-        await observe('parsed', raw, undefined, bytes);
-        return raw;
+        );
       } catch (error) {
         if (error instanceof OxygenProviderFailure) throw error;
         throw new OxygenProviderFailure(

@@ -6,6 +6,7 @@ import type {
   StorefrontHomeProduct,
 } from '@/lib/cached-data';
 import { resolveMerchantCurrencyConfig } from '@/lib/resolve-merchant-currency';
+import { resolveStorefrontConditionLabelPreset } from '@/lib/storefront-brand-settings';
 
 type OgabasseyMerchant = NonNullable<
   Awaited<ReturnType<typeof getRequestScopedMerchant>>
@@ -52,6 +53,7 @@ export async function OgabasseyHomeProductSection({
   return (
     <OgabasseyHomePage
       basePath={pathPrefix}
+      conditionPreset={resolveStorefrontConditionLabelPreset(merchant)}
       currency={merchantCurrency}
       homeSort="newest"
       merchantId={merchant.id}

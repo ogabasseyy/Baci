@@ -1,5 +1,6 @@
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mockRouterPush = vi.fn();
@@ -188,6 +189,31 @@ describe('ChatWidget - chat window when open', () => {
     });
   });
 
+  it('focuses the open panel and returns focus to the launcher on Escape', async () => {
+    const defaultState = vi.mocked(useOgabasseyChat).getMockImplementation();
+    vi.mocked(useOgabasseyChat).mockImplementation((options) => {
+      const [isOpen, setIsOpen] = useState(false);
+      return { ...defaultState!(options), isOpen, setIsOpen };
+    });
+
+    try {
+      const user = userEvent.setup();
+      render(<ChatWidget openOnMount />);
+      const dialog = screen.getByRole('dialog', { name: 'Ogabassey AI' });
+      expect(dialog).toContainElement(document.activeElement as HTMLElement);
+      await user.keyboard('{Escape}');
+
+      expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Toggle chat' })).toHaveFocus();
+      expect(screen.getByRole('button', { name: 'Toggle chat' })).toHaveAttribute(
+        'aria-expanded',
+        'false'
+      );
+    } finally {
+      vi.mocked(useOgabasseyChat).mockImplementation(defaultState!);
+    }
+  });
+
   it('deep-links to the storefront /repairs page when the repair-quote chip is clicked', async () => {
     const handleSend = vi.fn();
     const setIsOpen = vi.fn();
@@ -353,34 +379,6 @@ describe('ChatWidget - chat window when open', () => {
     expect(bouncingDots.length).toBeGreaterThan(0);
   });
 
-  it('renders "Santa AI" header in santa theme mode', () => {
-    vi.mocked(useV2Theme).mockReturnValue({
-      theme: 'santa',
-      setTheme: vi.fn(),
-      toggleTheme: vi.fn(),
-    });
-
-    vi.mocked(useOgabasseyChat).mockReturnValue({
-      isOpen: true,
-      setIsOpen: vi.fn(),
-      messages: [],
-      input: '',
-      setInput: vi.fn(),
-      isLoading: false,
-      proactiveMsg: null,
-      setProactiveMsg: vi.fn(),
-      messagesEndRef: { current: null },
-      handleSend: vi.fn(),
-      handleSubmit: vi.fn(),
-      handleAddSantaWishToCart: vi.fn(),
-    });
-
-    render(<ChatWidget />);
-    expect(screen.getByText(/Santa AI/)).toBeDefined();
-    const avatar = screen.getByRole('img', { name: 'Santa' });
-    expect(avatar).toHaveAttribute('width', '36');
-    expect(avatar).toHaveAttribute('height', '36');
-  });
 });
 
 describe('ChatWidget - proactive nudge bubble', () => {

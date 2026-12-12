@@ -66,6 +66,7 @@ export async function draftFixture(
       '20261023011500_builder_cutover_processing_drain.sql',
       '20261023011501_builder_draft_country_currency.sql',
       '20261023034500_builder_owned_platform_domain.sql',
+      '20261203144000_builder_pilot_create_only_enrollment.sql',
       ...(options.asyncEdits
         ? [
             '20261022103000_builder_async_edits.sql',
@@ -101,10 +102,10 @@ export async function draftFixture(
     throw error;
   }
 }
-export async function asActor(
+export async function asActor<T>(
   client: PoolClient,
   actor: string,
-  run: () => Promise<unknown>
+  run: () => Promise<T>
 ) {
   await client.query('BEGIN');
   try {

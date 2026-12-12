@@ -55,15 +55,6 @@ export function RepairsLabHero({ repairHref, swapHref }: RepairsLabHeroProps) {
           <div className="absolute -right-20 -bottom-20 size-96 rounded-full bg-store-primary opacity-20 blur-[120px]" />
         </div>
       </div>
-      <div className="mb-12 max-w-lg space-y-3 text-sm leading-6 text-store-background-text/70">
-        <p>
-          Extend the life of your devices. Expert repairs that save you money
-          and help the planet.
-        </p>
-        <p>
-          Confirm available parts and repair terms with our team before approving a repair.
-        </p>
-      </div>
     </>
   );
 }

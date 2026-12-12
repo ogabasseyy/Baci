@@ -9,7 +9,7 @@ describe('buildOAuthProtectedResourceMetadata', () => {
 
     expect(metadata).toEqual({
       resource: 'https://merchant.example/api',
-      resource_name: 'Ogabassey Agentic Commerce API',
+      resource_name: 'Storefront Agentic Commerce API',
       resource_documentation: 'https://merchant.example/auth.md',
       authorization_servers: ['https://merchant.example/agent-auth/v1'],
       scopes_supported: ['agent:catalog:read', 'agent:checkout:write'],
@@ -50,6 +50,21 @@ describe('buildOAuthProtectedResourceMetadata', () => {
         register_uri: 'https://merchant.example/.well-known/agent-auth',
       },
     });
+  });
+
+  it('uses explicit storeName or Ogabassey host branding when applicable', () => {
+    expect(
+      buildOAuthProtectedResourceMetadata({
+        baseUrl: 'https://ogabassey.com',
+      }).resource_name
+    ).toBe('Ogabassey Agentic Commerce API');
+
+    expect(
+      buildOAuthProtectedResourceMetadata({
+        baseUrl: 'https://acme.example',
+        storeName: 'Acme Store',
+      }).resource_name
+    ).toBe('Acme Store Agentic Commerce API');
   });
 
   it('rejects malformed discovery URLs', () => {

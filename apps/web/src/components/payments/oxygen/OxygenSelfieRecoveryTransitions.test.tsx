@@ -5,7 +5,7 @@ import {
   render,
   screen,
 } from '@testing-library/react';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 
@@ -31,7 +31,13 @@ vi.mock('./OxygenPhoneHandoff', () => ({
   ),
 }));
 vi.mock('./OxygenProviderFlow', () => ({
-  OxygenProviderFlow: ({ active }: { active: boolean }) => {
+  OxygenProviderFlow: ({
+    active,
+    onPhoneHandoffAvailableChange,
+  }: {
+    active: boolean;
+    onPhoneHandoffAvailableChange?: (available: boolean) => void;
+  }) => {
     const [snapshot, setSnapshot] = useState<OxygenRuntimeSnapshot>({
       workflowId: '60000000-0000-4000-8000-000000000001',
       stage: 'kyc_required',
@@ -81,6 +87,9 @@ vi.mock('./OxygenProviderFlow', () => ({
       return true;
     };
     useOxygenSelfieHandoff(snapshot, active, false, submit, async () => {});
+    useEffect(() => {
+      onPhoneHandoffAvailableChange?.(true);
+    }, [onPhoneHandoffAvailableChange]);
     return (
       <>
         <p>Saved application</p>

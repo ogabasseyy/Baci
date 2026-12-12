@@ -1,12 +1,15 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   approved: vi.fn(() => false),
+  deliverPush: vi.fn(),
   invalidateQuizProductCaches: vi.fn(),
   isQuizDeadlineClockHealthy: vi.fn(),
   phase: vi.fn(() => '1a'),
   resolveQuizSweepWatermarks: vi.fn(),
   rpc: vi.fn(),
+  publishToWeb: vi.fn(),
+  warn: vi.fn(),
 }));
 vi.mock('@/lib/quiz/quiz-runtime-env', () => ({
   getQuizPhaseEnv: mocks.phase,
@@ -19,13 +22,23 @@ vi.mock('@/lib/supabase/admin', () => ({
   createAdminClient: () => ({ rpc: mocks.rpc }),
 }));
 vi.mock('@/lib/logger', () => ({
-  logger: { error: vi.fn() },
+  logger: { error: vi.fn(), warn: mocks.warn },
 }));
 vi.mock('./quiz-sweep-watermarks', () => ({
   resolveQuizSweepWatermarks: mocks.resolveQuizSweepWatermarks,
 }));
 vi.mock('./quiz-product-cache-invalidation', () => ({
   invalidateQuizProductCaches: mocks.invalidateQuizProductCaches,
+}));
+
+vi.mock('./deliver-quiz-go-live-push', () => ({
+  deliverQuizGoLivePush: mocks.deliverPush,
+  QUIZ_PUSH_BATCH_SIZE: 50,
+}));
+
+vi.mock('./run-quiz-edge-web-publisher', () => ({
+  resetQuizEdgeWebPublisher: vi.fn(),
+  runQuizEdgeWebPublisher: mocks.publishToWeb,
 }));
 
 import {
@@ -54,6 +67,39 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     });
     mocks.invalidateQuizProductCaches.mockResolvedValue(true);
     mocks.rpc.mockResolvedValue({ data: {}, error: null });
+    mocks.publishToWeb.mockResolvedValue(undefined);
+  });
+
+  afterEach(() => vi.unstubAllEnvs());
+
+  it('keeps quiz push off by default and outside the authorized VPS modes', async () => {
+    vi.stubEnv('QUIZ_GO_LIVE_PUSH_ENABLED', '');
+    await finalizeDueQuizEvents({ deadlineMode: 'database-clock' });
+    expect(mocks.deliverPush).not.toHaveBeenCalled();
+
+    vi.stubEnv('QUIZ_GO_LIVE_PUSH_ENABLED', 'true');
+    await finalizeDueQuizEvents();
+    expect(mocks.deliverPush).not.toHaveBeenCalled();
+  });
+
+  it('forwards scheduled promotion to the enabled VPS push worker', async () => {
+    vi.stubEnv('QUIZ_GO_LIVE_PUSH_ENABLED', 'true');
+    mocks.deliverPush.mockResolvedValue({
+      claimed: 0,
+      failedCompletions: 0,
+      outcomes: { accepted: 0, rejected: 0, unknown: 0 },
+    });
+    mocks.rpc.mockImplementation(async (name) => ({
+      data:
+        name === 'process_due_quiz_deadlines_v2'
+          ? { scheduledPromoted: 1 }
+          : {},
+      error: null,
+    }));
+    await finalizeDueQuizEvents({ deadlineMode: 'vps-failover' });
+    expect(mocks.deliverPush).toHaveBeenCalledExactlyOnceWith({
+      rpc: mocks.rpc,
+    });
   });
 
   it('keeps worker maintenance and cache invalidation while the database owns deadlines', async () => {
@@ -107,7 +153,43 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     );
   });
 
-  it('does not answer a recovery request with an in-flight database-clock sweep', async () => {
+  it('awaits authenticated publication after VPS failover handles database deadlines', async () => {
+    let finishPublication = () => {};
+    mocks.publishToWeb.mockImplementationOnce(
+      () =>
+        new Promise<void>((resolve) => {
+          finishPublication = resolve;
+        })
+    );
+    const completed = vi.fn();
+    const run = finalizeDueQuizEvents({ deadlineMode: 'vps-failover' }).then(
+      completed
+    );
+
+    try {
+      await vi.waitFor(() => expect(mocks.publishToWeb).toHaveBeenCalledOnce());
+      expect(mocks.isQuizDeadlineClockHealthy).not.toHaveBeenCalled();
+      expect(mocks.rpc).toHaveBeenCalledWith(
+        'process_due_quiz_deadlines_v2',
+        expect.anything()
+      );
+      expect(completed).not.toHaveBeenCalled();
+    } finally {
+      finishPublication();
+      await run;
+    }
+    expect(completed).toHaveBeenCalledWith(
+      expect.objectContaining({ status: 200 })
+    );
+    expect(mocks.publishToWeb).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.any(Boolean),
+      expect.anything(),
+      true
+    );
+  });
+
+  it('serializes the three modes and joins only a matching in-flight sweep', async () => {
     const clockSweepRpcs = [
       'set_quiz_runtime_control_v2',
       'expire_unclaimed_ranked_quiz_awards_v2',
@@ -139,6 +221,12 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
       deadlineMode: 'database-clock',
     });
     const recoverySweep = finalizeDueQuizEvents();
+    const failoverSweep = finalizeDueQuizEvents({
+      deadlineMode: 'vps-failover',
+    });
+    expect(finalizeDueQuizEvents({ deadlineMode: 'vps-failover' })).toBe(
+      failoverSweep
+    );
 
     expect(duplicateClockSweep).toBe(clockSweep);
     expect(recoverySweep).not.toBe(clockSweep);
@@ -147,14 +235,31 @@ describe('finalizeDueQuizEvents with the database deadline clock', () => {
     expect(rpcNames()).toEqual(clockSweepRpcs);
 
     release();
-    await Promise.all([clockSweep, recoverySweep]);
+    await Promise.all([clockSweep, recoverySweep, failoverSweep]);
 
-    expect(rpcNames()).toEqual([
-      ...clockSweepRpcs,
+    const recoveryRpcs = [
       'set_quiz_runtime_control_v2',
       'process_due_quiz_deadlines_v2',
       'expire_unclaimed_ranked_quiz_awards_v2',
       'close_due_product_quiz_events',
+    ];
+    expect(rpcNames()).toEqual([
+      ...clockSweepRpcs,
+      ...recoveryRpcs,
+      ...recoveryRpcs,
     ]);
+    expect(mocks.publishToWeb).toHaveBeenCalledTimes(2);
+  });
+  it('keeps the deadline tick successful when the detached Edge task rejects', async () => {
+    mocks.publishToWeb.mockRejectedValueOnce(new Error('unexpected failure'));
+    const result = await finalizeDueQuizEvents({
+      deadlineMode: 'database-clock',
+    });
+
+    expect(result.status).toBe(200);
+    expect(mocks.publishToWeb).toHaveBeenCalledOnce();
+    expect(mocks.warn).toHaveBeenCalledWith({
+      message: 'Quiz Edge web publisher task failed',
+    });
   });
 });

@@ -1,5 +1,6 @@
 import {
   CheckoutPage,
+  continueToPaymentAfterPickupCheck,
   expect,
   fireEvent,
   it,
@@ -129,7 +130,7 @@ it('drops a stale merchant rate id when switching from a merchant rate to store 
   // the wrong fulfillment provider).
   fireEvent.click(screen.getByRole('button', { name: /delivery method/i }));
   fireEvent.click(screen.getByRole('button', { name: /store pickup/i }));
-  fireEvent.click(screen.getByRole('button', { name: /continue to payment/i }));
+  await continueToPaymentAfterPickupCheck();
   fireEvent.click(await screen.findByText(/pay on delivery/i));
   await waitFor(() => {
     const placeOrderButton = screen

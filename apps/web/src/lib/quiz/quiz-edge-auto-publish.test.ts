@@ -98,22 +98,18 @@ describe('syncFinalizedEdgeQuizShards', () => {
         String(url).includes('/materialize-shards') &&
         (init as RequestInit | undefined)?.method === 'POST'
     );
-    expect(postCalls).toHaveLength(2);
+    expect(postCalls).toHaveLength(1);
 
-    const stagedBody = JSON.parse(
+    const commitBody = JSON.parse(
       String((postCalls[0]?.[1] as RequestInit).body)
     );
-    const commitBody = JSON.parse(
-      String((postCalls[1]?.[1] as RequestInit).body)
-    );
-    expect(stagedBody.publishMetadata).toBe(false);
-    expect(stagedBody.markComplete).toBe(false);
-    expect(stagedBody.records[0].hasAward).toBe(true);
-    expect(stagedBody.records[0].userId).toBe('user-1');
-    expect(stagedBody.records[1].hasAward).toBe(false);
     expect(commitBody.publishMetadata).toBe(true);
     expect(commitBody.markComplete).toBe(true);
-    expect(commitBody.records).toEqual([]);
+    expect(commitBody.initializeEmptyShards).toBe(true);
+    expect(commitBody.skipEmptyAttemptShards).toBe(true);
+    expect(commitBody.records[0].hasAward).toBe(true);
+    expect(commitBody.records[0].userId).toBe('user-1');
+    expect(commitBody.records[1].hasAward).toBe(false);
     expect(commitBody.eventMeta.participantCount).toBe(2);
   });
 
@@ -160,10 +156,45 @@ describe('syncFinalizedEdgeQuizShards', () => {
       nowMs: Date.parse('2026-12-01T09:16:00.000Z'),
     });
 
-    expect(result).toEqual({ eventsPublished: 0, eventsFailed: 1 });
+    expect(result).toEqual({
+      eventsPublished: 0,
+      eventsFailed: 1,
+      pending: true,
+    });
     const postCalls = fetchMock.mock.calls.filter(
       ([, init]) => (init as RequestInit | undefined)?.method === 'POST'
     );
     expect(postCalls).toHaveLength(0);
+  });
+  it('clears a prior cursor and avoids a redundant write on an empty scan from the start', async () => {
+    const client = createMockQuizAutoPublishSupabase({
+      events: [],
+      results: [],
+      customers: [],
+      awards: [],
+    });
+    const fetchImpl = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ cursor: '2026-12-01T09:15:00.000Z|evt-9' })
+      )
+      .mockResolvedValueOnce(Response.json({ applied: true }))
+      .mockResolvedValueOnce(Response.json({ cursor: null }));
+    const options = {
+      fetchImpl,
+      nowMs: Date.parse('2026-12-01T09:17:00.000Z'),
+    };
+
+    expect(
+      (await syncFinalizedEdgeQuizShards(client, options)).pending
+    ).toBeUndefined();
+    expect(
+      (await syncFinalizedEdgeQuizShards(client, options)).pending
+    ).toBeUndefined();
+    expect(fetchImpl.mock.calls.map(([, init]) => init?.method)).toEqual([
+      'GET',
+      'POST',
+      'GET',
+    ]);
   });
 });

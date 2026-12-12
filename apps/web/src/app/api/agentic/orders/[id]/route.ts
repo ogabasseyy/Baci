@@ -1,5 +1,6 @@
 import { after, type NextRequest, NextResponse } from 'next/server';
 import { verifyAgenticRequestAccess } from '@/lib/agentic/agent-request-controls';
+import { withAgenticRestHeaders } from '@/lib/agentic/agentic-response-headers';
 import { verifyAgenticApiKey } from '@/lib/agentic/auth';
 import { resolveAgenticMerchantContext } from '@/lib/agentic/merchant-context';
 import { readAgenticQueryRequest } from '@/lib/agentic/mutation-request';
@@ -84,6 +85,13 @@ async function recordAgenticOrderReadOutcome({
 }
 
 export async function GET(
+  request: NextRequest,
+  props: { params: Promise<{ id: string }> }
+) {
+  return withAgenticRestHeaders(await handleOrderGet(request, props), request);
+}
+
+async function handleOrderGet(
   request: NextRequest,
   props: { params: Promise<{ id: string }> }
 ) {

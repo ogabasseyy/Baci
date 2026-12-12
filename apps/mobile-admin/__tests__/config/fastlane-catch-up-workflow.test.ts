@@ -3,6 +3,7 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { parse } from 'yaml';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const fastlaneDir = resolve(here, '../../fastlane');
@@ -90,10 +91,11 @@ describe('admin iOS catch-up workflow', () => {
   });
 
   it('cannot cancel or be cancelled by a release build', () => {
-    expect(catchUp).toMatch(
-      /^concurrency:\n {2}group: ios-admin-catch-up\n {2}cancel-in-progress: false$/m
-    );
-    expect(release).toContain('group: ios-release-');
+    expect(parse(catchUp).concurrency).toEqual({
+      group: 'ios-admin-catch-up',
+      'cancel-in-progress': false,
+    });
+    expect(parse(release).concurrency.group).toMatch(/^ios-release-/);
   });
 
   it('writes the same release notes as a normal release', () => {

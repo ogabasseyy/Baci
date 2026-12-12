@@ -1,6 +1,5 @@
 import { useState } from 'react';
 import { Text, View } from 'react-native';
-import { ModalSheet } from '@/components/ui/ModalSheet';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
 import { isHostedStagingTestPaymentsEnabled } from '@/lib/is-hosted-staging-wallet-top-up-blocked';
 import { handleSavingsActionError } from './handle-savings-action-error';
@@ -60,12 +59,7 @@ export function PlanTransferMode({ colors, controller }: TransferModalProps) {
   };
 
   return (
-    <ModalSheet
-      visible={controller.showTransferModal}
-      animationType="slide"
-      backdropStyle={styles.modalBackdrop}
-      cardStyle={[styles.modalCard, { backgroundColor: colors.background }]}
-    >
+    <>
       <Text style={[styles.modalTitle, { color: colors.text }]}>
         Fund your plan to continue
       </Text>
@@ -114,6 +108,6 @@ export function PlanTransferMode({ colors, controller }: TransferModalProps) {
         controller={controller}
         onContributeFromWallet={handleContributeFromWallet}
       />
-    </ModalSheet>
+    </>
   );
 }

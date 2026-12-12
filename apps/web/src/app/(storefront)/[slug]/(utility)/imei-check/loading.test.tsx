@@ -17,6 +17,6 @@ describe('IMEI check loading', () => {
     expect(
       screen.getByRole('heading', { name: /Don't Get Scammed/i })
     ).toBeInTheDocument();
-    expect(screen.getByText('Trusted by 10,000+ Buyers')).toBeInTheDocument();
+    expect(screen.getByText('Check before you buy')).toBeInTheDocument();
   });
 });

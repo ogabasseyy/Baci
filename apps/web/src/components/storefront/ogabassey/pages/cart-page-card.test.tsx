@@ -90,7 +90,7 @@ describe('CartPageCard', () => {
     );
 
     expect(screen.getByText('iPhone 15 Pro Max')).toBeInTheDocument();
-    expect(screen.getAllByText('New').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getAllByText('Brand New').length).toBeGreaterThanOrEqual(1);
     expect(screen.getByText('2')).toBeInTheDocument();
     expect(screen.getByText('₦3,000,000')).toBeInTheDocument();
   });

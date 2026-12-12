@@ -119,7 +119,7 @@ async function runProxyStages(
   );
   if (legacyResponse) return legacyResponse;
 
-  if (isPlatformSpecialRoutingEligible(pathname, hostname)) {
+  if (isPlatformSpecialRoutingEligible(pathname, hostname, request)) {
     const response = await timer.measure('platform', () =>
       runPlatformRoutingStage(request, pathname, hostname, userAgent)
     );

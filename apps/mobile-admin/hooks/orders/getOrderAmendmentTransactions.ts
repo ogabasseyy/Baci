@@ -21,9 +21,13 @@ const methodLabels = {
   pos: 'POS',
 } as const;
 
+// Legacy verified tender used the allocation's UUID as its ledger reference.
+const legacyTenderReference = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+
 export function getOrderAmendmentTransactions(transactions: Transaction[]) {
   const amendment_payments: OrderAmendmentPayment[] = [];
   const amendment_refunds: OrderAmendmentRefund[] = [];
+  // The payment summary is order-wide. The audit arrays only show item changes.
   let refundedMinor = 0;
 
   for (const transaction of transactions) {
@@ -46,18 +50,36 @@ export function getOrderAmendmentTransactions(transactions: Transaction[]) {
     const fields = metadata as Record<string, unknown>;
     const entry = { id, amount, recordedAt };
     const method = fields.payment_method;
-    // Top-up ledger rows come from bank evidence restricted to these three
-    // tenders. Credit Direct can fund the original payment or a verified refund.
+    const isOfflineMethod =
+      method === 'cash' || method === 'pos' || method === 'bank_transfer';
+    const amendmentId = fields.paid_order_amendment_id;
+    const isJournaledDelta =
+      transaction.gateway === 'manual' &&
+      typeof amendmentId === 'string' &&
+      transaction.gateway_reference === `amendment-delta:${amendmentId}`;
     if (
       transaction.transaction_type === 'payment' &&
       (transaction.status === 'success' ||
         transaction.status === 'completed') &&
-      typeof fields.paid_order_amendment_id === 'string' &&
-      (method === 'cash' || method === 'pos' || method === 'bank_transfer')
+      isOfflineMethod &&
+      (isJournaledDelta ||
+        (transaction.gateway === 'manual' &&
+          typeof amendmentId === 'string' &&
+          legacyTenderReference.test(transaction.gateway_reference ?? '')))
     ) {
       amendment_payments.push({ ...entry, method: methodLabels[method] });
     } else if (settledRefund) {
-      if (typeof fields.paid_order_amendment_refund_id === 'string') {
+      if (
+        transaction.status === 'completed' &&
+        isJournaledDelta &&
+        isOfflineMethod
+      ) {
+        amendment_refunds.push({
+          ...entry,
+          method: methodLabels[method],
+          merchantRecorded: true,
+        });
+      } else if (typeof fields.paid_order_amendment_refund_id === 'string') {
         amendment_refunds.push({
           ...entry,
           provider: transaction.gateway === 'paystack' ? 'Paystack' : undefined,

@@ -1,0 +1,140 @@
+import { render, screen } from '@testing-library/react';
+import type { ComponentProps, ReactElement } from 'react';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { OGABASSEY_MERCHANT_ID } from '@/config/ogabassey';
+import SantaSavingsPage, { generateMetadata } from './page';
+
+const mocks = vi.hoisted(() => ({
+  headers: vi.fn(),
+  merchant: vi.fn(),
+  category: vi.fn(),
+  categoryMetadata: vi.fn(),
+}));
+
+vi.mock('next/headers', () => ({ headers: mocks.headers }));
+vi.mock('next/link', () => ({
+  default: ({ children, href, className }: ComponentProps<'a'>) => (
+    <a href={href} className={className}>
+      {children}
+    </a>
+  ),
+}));
+vi.mock('@/lib/cached-data', () => ({
+  getRequestScopedMerchant: mocks.merchant,
+}));
+vi.mock('../(catalog)/(listing)/[category]/page', () => ({
+  default: mocks.category,
+  generateMetadata: mocks.categoryMetadata,
+}));
+
+const ogabassey = {
+  id: OGABASSEY_MERCHANT_ID,
+  slug: 'ogabassey',
+  custom_domain: 'ogabassey.com',
+  is_published: true,
+};
+
+function makePageProps(slug: string) {
+  return {
+    params: Promise.resolve({ slug }),
+    searchParams: Promise.resolve({ filter: 'example' }),
+  };
+}
+
+async function renderPage(props: ReturnType<typeof makePageProps>) {
+  // Resolve the async Server Component inside the request's Suspense boundary.
+  const runtime = SantaSavingsPage(props).props.children as ReactElement<
+    typeof props,
+    (input: typeof props) => Promise<ReactElement>
+  >;
+  render(await runtime.type(runtime.props));
+}
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.headers.mockResolvedValue(new Headers({ host: 'localhost:3000' }));
+  mocks.merchant.mockResolvedValue(ogabassey);
+  mocks.category.mockReturnValue(<h1>Store category</h1>);
+  mocks.categoryMetadata.mockResolvedValue({ title: 'Store category' });
+});
+
+it.each([
+  {
+    slug: 'ogabassey',
+    headers: new Headers({ host: 'localhost:3000' }),
+    enquiriesLink: '/ogabassey/black-friday#wishes',
+    canonical: 'http://localhost:3000/ogabassey/santa-savings',
+  },
+  {
+    slug: 'ogabassey.com',
+    headers: new Headers({ host: 'ogabassey.com' }),
+    enquiriesLink: '/black-friday#wishes',
+    canonical: 'https://ogabassey.com/santa-savings',
+  },
+  {
+    slug: 'ogabassey',
+    headers: new Headers({
+      host: 'ogabassey.com',
+      'x-custom-domain': 'ogabassey.com',
+    }),
+    enquiriesLink: '/black-friday#wishes',
+    canonical: 'https://ogabassey.com/santa-savings',
+  },
+])('serves published Ogabassey and preserves navigation for $slug', async ({
+  slug,
+  headers,
+  enquiriesLink,
+  canonical,
+}) => {
+  mocks.headers.mockResolvedValue(headers);
+  const props = makePageProps(slug);
+
+  await renderPage(props);
+
+  expect(mocks.merchant).toHaveBeenCalledWith(slug);
+  expect(
+    screen.getByRole('heading', { name: 'Santa Savings Challenge' })
+  ).toBeInTheDocument();
+  expect(
+    screen.getByRole('link', { name: 'Santa campaign enquiries' })
+  ).toHaveAttribute('href', enquiriesLink);
+  expect(await generateMetadata(props)).toMatchObject({
+    title: 'Santa Savings Challenge | Ogabassey',
+    alternates: { canonical },
+  });
+  expect(mocks.category).not.toHaveBeenCalled();
+  expect(mocks.categoryMetadata).not.toHaveBeenCalled();
+});
+
+it.each([
+  {
+    reason: 'another merchant',
+    merchant: { ...ogabassey, id: 'other-id', slug: 'another-shop' },
+  },
+  {
+    reason: 'an unpublished merchant',
+    merchant: { ...ogabassey, is_published: false },
+  },
+  { reason: 'an unknown merchant', merchant: null },
+])('preserves the category fallback for $reason', async ({ merchant }) => {
+  mocks.merchant.mockResolvedValue(merchant);
+  const props = makePageProps(merchant?.slug ?? 'unknown-store');
+
+  await renderPage(props);
+
+  expect(screen.getByRole('heading', { name: 'Store category' })).toBeVisible();
+  expect(
+    screen.queryByRole('heading', { name: 'Santa Savings Challenge' })
+  ).not.toBeInTheDocument();
+  expect(await generateMetadata(props)).toEqual({ title: 'Store category' });
+  const expectedParams = {
+    slug: merchant?.slug ?? 'unknown-store',
+    category: 'santa-savings',
+  };
+  const categoryProps = mocks.category.mock.calls[0]?.[0];
+  await expect(categoryProps.params).resolves.toEqual(expectedParams);
+  expect(categoryProps.searchParams).toBe(props.searchParams);
+  const categoryMetadataProps = mocks.categoryMetadata.mock.calls[0]?.[0];
+  await expect(categoryMetadataProps.params).resolves.toEqual(expectedParams);
+  expect(categoryMetadataProps.searchParams).toBe(props.searchParams);
+});

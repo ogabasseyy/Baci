@@ -150,7 +150,7 @@ export const EVENT_PIPELINE_BOUNDARY = {
     // biome-ignore format: compact spread preserves the 300-line runtime ceiling.
     credentialPaths: [...eventPipelineCartCredentialPaths, ...eventPipelineChatwootCartCredentialPaths, ...eventPipelineCredentialPaths, ...eventPipelineImmediateOrderCredentialPaths, ...eventPipelineJumiaCredentialPaths, ...eventPipelinePiggyvestCredentialPaths, ...eventPipelineRepairPickupCredentialPaths, ...eventPipelineRedvaultCredentialPaths, ...eventPipelineShippingCredentialPaths, ...eventPipelineChatCredentialPaths, ...eventPipelinePaystackRefundCredentialPaths, ...eventPipelineGatewayCronCredentialPaths, ...eventPipelineManualOrderDocumentCredentialPaths, ...eventPipelineFeedbackCredentialPaths, ...onboardingEmailWorkerAuthority.credentialPaths, ...eventPipelineChatPushCredentialPaths, ...eventPipelineChatDvaCredentialPaths, ...amendmentPaths.eventPipelinePaidOrderAmendmentCredentialPaths, ...vpsCronWorkerAuthority.credentialPaths],
     // biome-ignore format: compact spread preserves the 300-line runtime ceiling.
-    factoryModules: ['apps/web/src/lib/supabase/admin.ts', 'apps/web/src/lib/supabase/server.ts', 'apps/web/src/lib/supabase/service.ts'],
+    factoryModules: ['apps/web/src/lib/aws-ses/email-worker-client.ts', 'apps/web/src/lib/supabase/admin.ts', 'apps/web/src/lib/supabase/server.ts', 'apps/web/src/lib/supabase/service.ts'],
     legacySdkImporters: eventPipelineLegacySdkImporters,
     serverImporters: [
       ...Object.keys(eventPipelineFrozenRoutes),
@@ -165,7 +165,7 @@ export const EVENT_PIPELINE_BOUNDARY = {
     // biome-ignore format: compact reviewed authority allowlist preserves the 300-line module gate.
     serviceImporters: [
       'apps/web/src/app/api/cron/drain-cache-invalidations/route.ts',
-      'apps/web/src/app/api/cron/process-redvault-refunds/route.ts',
+      'apps/web/src/app/api/cron/process-redvault-refunds/route.ts', 'apps/web/src/lib/chatwoot/santa-savings-review-queue.ts',
       'apps/web/src/app/api/analytics/conversion/route.ts',
       'apps/web/src/app/api/events/route.ts',
       'apps/web/src/lib/events/event-pipeline-service-role-test-client.ts',

@@ -8,6 +8,7 @@ export * from './domain-event';
 export * from './ecommerce-analytics';
 export * from './get-builder-design-capability-hash';
 export * from './jumia-oauth';
+export * from './merchant-agent';
 export * from './merchant-settings';
 export * from './merchant-trust-profile';
 export * from './orders';

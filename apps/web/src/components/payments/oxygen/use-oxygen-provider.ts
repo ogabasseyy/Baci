@@ -1,29 +1,24 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
+import { oxygenExistingBvnMessage } from '@/lib/payments/oxygen/existing-bvn';
 import { trackOxygenJourney } from '@/lib/payments/oxygen/journey-events';
 import { OxygenPaymentOriginUnverifiedError } from '@/lib/payments/oxygen/payment-origin-error';
 import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
+import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import {
-  type OxygenRuntimeSnapshot,
-  oxygenRuntimeSnapshotSchema,
-} from '@/schemas/oxygen-runtime-view';
-import {
-  canReplaceQueuedAddress,
-  retireQueuedAddress,
-  selectOxygenActionKey,
-} from './oxygen-address-recovery';
+  dispatchOxygenWorkflowAction,
+  type OxygenLastActionKey,
+} from './dispatch-oxygen-workflow-action';
+import { canReplaceQueuedAddress } from './oxygen-address-recovery';
 import { mayRetryFailedSelfie } from './oxygen-failed-selfie-retry';
-import { isLegacyOfferRecoveryQueued } from './oxygen-legacy-offer-recovery-queued';
 import { oxygenPendingActionBlocked } from './oxygen-pending-action-blocked';
-import { retireQueuedPhoneVerification } from './oxygen-phone-recovery';
 import {
   decodeOxygenResponse as decode,
+  OxygenInvalidOtpError,
+  OxygenProviderRejectionError,
   SignInRequired,
 } from './oxygen-provider-response';
-import { pendingReadRecovery } from './oxygen-read-recovery';
-import { retireLegacyQueuedApproval } from './oxygen-retire-legacy-approval';
 import { oxygenSubmitErrorMessage } from './oxygen-submit-error-message';
-import { sendOxygenWorkflowAction } from './oxygen-workflow-action-request';
 
 export { oxygenRateLimitMessage } from './oxygen-provider-response';
 
@@ -33,11 +28,12 @@ import {
 } from './oxygen-workflow-initialization';
 import { rememberPhoneOtpSend } from './phone-otp-window';
 
-type LastKey = { action: string; version: number; key: string };
+type LastKey = OxygenLastActionKey;
 export function useOxygenProvider(orderId: string) {
   const [snapshot, setSnapshot] = useState<OxygenRuntimeSnapshot | null>(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState('');
+  const [providerRejected, setProviderRejected] = useState(false);
   const [safeSelfieRetry, setSafeSelfieRetry] = useState(false);
   const [errorAction, setErrorAction] = useState<
     OxygenRuntimeAction['action'] | null
@@ -70,6 +66,7 @@ export function useOxygenProvider(orderId: string) {
     ++scope.current;
     setSnapshot(null);
     setError('');
+    setProviderRejected(false);
     setSafeSelfieRetry(false);
     setNeedsSignIn(false);
     setBusy(true);
@@ -109,6 +106,15 @@ export function useOxygenProvider(orderId: string) {
       !canReplaceQueuedAddress(snapshot)
     )
       return false;
+    if (
+      command.action === 'selfie_link' &&
+      snapshot.selfieBlock === 'existing_bvn'
+    ) {
+      setSafeSelfieRetry(false);
+      setErrorAction('selfie_link');
+      setError(oxygenExistingBvnMessage);
+      return false;
+    }
     if (oxygenPendingActionBlocked(snapshot, command.action)) {
       setError('Complete the previous step first.');
       return false;
@@ -120,6 +126,7 @@ export function useOxygenProvider(orderId: string) {
     locked.current = lock;
     setBusy(true);
     setError('');
+    setProviderRejected(false);
     setSafeSelfieRetry(false);
     setErrorAction(null);
     trackOxygenJourney(
@@ -128,73 +135,16 @@ export function useOxygenProvider(orderId: string) {
       snapshot.stage,
       command.action
     );
-    const pending = snapshot.pending;
-    const key =
-      command.action === 'refresh_eligibility' &&
-      isLegacyOfferRecoveryQueued(snapshot)
-        ? crypto.randomUUID()
-        : selectOxygenActionKey(
-            command.action,
-            snapshot,
-            lastKey.current,
-            pendingReadRecovery(snapshot)
-          );
-    lastKey.current = {
-      action: command.action,
-      version: snapshot.version,
-      key,
-    };
     try {
-      if (
-        command.action === 'refresh_eligibility' &&
-        pending &&
-        isLegacyOfferRecoveryQueued(snapshot)
-      )
-        await retireLegacyQueuedApproval(snapshot);
-      if (command.action === 'submit_address' && pending)
-        await retireQueuedAddress(snapshot, command, file);
-      if (
-        command.action === 'resend_customer_otp' &&
-        pending?.action === 'validate_customer' &&
-        pending.status === 'queued'
-      ) {
-        await retireQueuedPhoneVerification(
-          snapshot.workflowId,
-          snapshot.version,
-          pending.idempotencyKey
-        );
-      }
-      const payload = {
-        workflowId: snapshot.workflowId,
-        version: snapshot.version,
-        idempotencyKey: key,
-        command,
-      };
-      let body: string | FormData = JSON.stringify(payload);
-      if (file) {
-        if (file.size > 1_572_864)
-          throw new Error('Use a document smaller than 1.5 MB.');
-        const form = new FormData();
-        form.set('payload', body);
-        form.set('file', file);
-        body = form;
-      }
-      const result = oxygenRuntimeSnapshotSchema.parse(
-        await decode(await sendOxygenWorkflowAction(body))
-      );
+      const { result, confirmed, nextLastKey } =
+        await dispatchOxygenWorkflowAction({
+          snapshot,
+          command,
+          lastKey: lastKey.current,
+          file,
+        });
+      lastKey.current = nextLastKey;
       if (!alive.current || requestScope !== scope.current) return false;
-      const confirmed =
-        result.workflowId === snapshot.workflowId &&
-        result.version > snapshot.version &&
-        !result.pending &&
-        result.stage !== 'reconciliation_required' &&
-        (command.action !== 'validate_customer' ||
-          result.state.validated === true) &&
-        (command.action !== 'approve_booking' ||
-          (result.state?.booking?.status === 'APPROVED' &&
-            result.state.bookingReference ===
-              snapshot.state?.bookingReference &&
-            result.stage === 'payment_required'));
       if (
         confirmed &&
         (command.action === 'start_application' ||
@@ -228,9 +178,14 @@ export function useOxygenProvider(orderId: string) {
       if (alive.current && requestScope === scope.current) {
         setSafeSelfieRetry(
           command.action === 'selfie_link' &&
-            mayRetryFailedSelfie(snapshot, recovered)
+            mayRetryFailedSelfie(snapshot, recovered, failure)
         );
         setErrorAction(command.action);
+        setProviderRejected(
+          failure instanceof OxygenProviderRejectionError ||
+            (command.action === 'approve_booking' &&
+              failure instanceof OxygenInvalidOtpError)
+        );
         setError(oxygenSubmitErrorMessage(failure, command.action, recovered));
       }
       return false;
@@ -260,6 +215,7 @@ export function useOxygenProvider(orderId: string) {
       if (alive.current && result) {
         setNeedsSignIn(false);
         setError('');
+        setProviderRejected(false);
         setErrorAction(null);
         setSafeSelfieRetry(false);
       }
@@ -281,9 +237,13 @@ export function useOxygenProvider(orderId: string) {
     snapshot,
     busy,
     error,
+    providerRejected,
     errorAction,
     safeSelfieRetry,
-    clearError: () => setError(''),
+    clearError: () => {
+      setError('');
+      setProviderRejected(false);
+    },
     submit,
     refresh,
     readSaved,

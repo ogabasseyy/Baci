@@ -66,6 +66,7 @@ function toCheckoutIdempotencyInput(
     discount_amount: asNumber(payload.discount_amount),
     discount_code: asString(payload.discount_code) || null,
     gift_wrapping_fee: asNumber(payload.gift_wrapping_fee),
+    invoice_due_days: asNumber(payload.invoice_due_days),
     items: Array.isArray(payload.items)
       ? (payload.items as OrderIdempotencyPayloadInput['items'])
       : [],

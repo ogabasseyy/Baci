@@ -1,16 +1,17 @@
+import type { ProductConditionLabelPreset } from '@baci/shared/lib/product-condition';
 import type { Route } from 'next';
 import { Suspense } from 'react';
-import {
-  type OgabasseyPdpCriticalProduct,
-} from './critical-product';
 import {
   OgabasseyPdpCriticalCommerceConditionFact,
   OgabasseyPdpCriticalCommerceControls,
 } from './critical-commerce.client';
+import type { OgabasseyPdpCriticalProduct } from './critical-product';
+import { ProductOwnershipLinks } from './product-ownership-links';
 
 interface OgabasseyPdpCriticalCommerceProps {
   cartBasePathPromise?: Promise<string>;
   cartHref?: Route;
+  conditionPreset?: ProductConditionLabelPreset;
   product: Pick<
     OgabasseyPdpCriticalProduct,
     | 'brand'
@@ -39,23 +40,30 @@ async function OgabasseyPdpResolvedCriticalCommerceControls({
   const cartHref = `${basePath}/cart` as Route;
 
   return (
-    <OgabasseyPdpCriticalCommerceControls
-      cartHref={cartHref}
-      productName={productName}
-    />
+    <>
+      <OgabasseyPdpCriticalCommerceControls
+        cartHref={cartHref}
+        productName={productName}
+      />
+      <ProductOwnershipLinks cartHref={cartHref} />
+    </>
   );
 }
 
 export function OgabasseyPdpCriticalCommerce({
   cartBasePathPromise,
   cartHref,
+  conditionPreset,
   product,
 }: OgabasseyPdpCriticalCommerceProps) {
   const controls = cartHref ? (
-    <OgabasseyPdpCriticalCommerceControls
-      cartHref={cartHref}
-      productName={product.name}
-    />
+    <>
+      <OgabasseyPdpCriticalCommerceControls
+        cartHref={cartHref}
+        productName={product.name}
+      />
+      <ProductOwnershipLinks cartHref={cartHref} />
+    </>
   ) : cartBasePathPromise ? (
     <Suspense fallback={null}>
       <OgabasseyPdpResolvedCriticalCommerceControls
@@ -66,15 +74,11 @@ export function OgabasseyPdpCriticalCommerce({
   ) : null;
 
   return (
-    <aside
-      data-ogabassey-pdp-commerce-panel
-      aria-label="Purchase options"
-    >
+    <aside data-ogabassey-pdp-commerce-panel aria-label="Purchase options">
       <div data-ogabassey-pdp-commerce-facts>
-        <p data-ogabassey-pdp-commerce-eyebrow>
-          Ready to buy
-        </p>
+        <p data-ogabassey-pdp-commerce-eyebrow>Ready to buy</p>
         <OgabasseyPdpCriticalCommerceConditionFact
+          conditionPreset={conditionPreset}
           fallbackCondition={product.condition}
         />
         <p data-ogabassey-pdp-commerce-fact>

@@ -13,6 +13,7 @@ export function clearChatwootCookies(): void {
   for (const entry of document.cookie.split(';')) {
     const name = entry.split('=')[0]?.trim();
     if (name && CHATWOOT_COOKIE_PATTERN.test(name)) {
+      // biome-ignore lint/suspicious/noDocumentCookie: expire SDK cookies before the next tenant can initialize its widget in this document.
       document.cookie = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
     }
   }

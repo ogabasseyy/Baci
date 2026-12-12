@@ -167,8 +167,8 @@ describe('llms markdown storefront builders', () => {
           '<script>alert(1)</script>Bad [Store](javascript:alert(1))',
         site_description: '<img src=x onerror=alert(1)> **unsafe**',
         business_type: '<b>Retail</b>',
-        phone: '<script>bad</script>+2348000000000',
-        email: '<b>hello@ogabassey.com</b>',
+        support_phone: '<script>bad</script>+2348000000000',
+        support_email: '<b>hello@ogabassey.com</b>',
       },
       'https://ogabassey.com'
     );
@@ -427,5 +427,122 @@ describe('llms markdown storefront builders', () => {
 
     expect(emptySpecsResult).not.toContain('## Key Specifications');
     expect(emptySpecsResult).toContain('## Summary');
+  });
+
+  it('prefers support_email and support_phone over personal account email and phone', () => {
+    const merchantWithSupport: CachedMerchant = {
+      ...merchant,
+      email: 'founder.personal@gmail.com',
+      phone: '+2348011111111',
+      support_email: 'support@ogabassey.com',
+      support_phone: '+2348146978921',
+    };
+
+    const home = buildStorefrontHomeMarkdown(
+      merchantWithSupport,
+      'https://ogabassey.com'
+    );
+    const contact = buildStorefrontContactMarkdown(
+      merchantWithSupport,
+      'https://ogabassey.com'
+    );
+
+    expect(home).toContain('- Email: support@ogabassey.com');
+    expect(home).toContain('- Phone: \\+2348146978921');
+    expect(home).not.toContain('founder.personal@gmail.com');
+    expect(home).not.toContain('2348011111111');
+
+    expect(contact).toContain('- Email: support@ogabassey.com');
+    expect(contact).toContain('- Phone: \\+2348146978921');
+    expect(contact).not.toContain('founder.personal@gmail.com');
+  });
+
+  it('omits personal account email and phone when support contacts are absent', () => {
+    const personalOnlyMerchant: CachedMerchant = {
+      ...merchant,
+      email: 'founder.personal@gmail.com',
+      phone: '+2348011111111',
+      support_email: null,
+      support_phone: null,
+    };
+
+    const home = buildStorefrontHomeMarkdown(
+      personalOnlyMerchant,
+      'https://ogabassey.com'
+    );
+    const contact = buildStorefrontContactMarkdown(
+      personalOnlyMerchant,
+      'https://ogabassey.com'
+    );
+
+    expect(home).not.toContain('founder.personal@gmail.com');
+    expect(home).not.toContain('2348011111111');
+    expect(home).not.toContain('- Email:');
+    expect(home).not.toContain('- Phone:');
+    expect(home).not.toContain('https://ogabassey.com/contact');
+
+    expect(contact).not.toContain('founder.personal@gmail.com');
+    expect(contact).not.toContain('2348011111111');
+    expect(contact).not.toContain('- Email:');
+    expect(contact).not.toContain('- Phone:');
+  });
+
+  it('emits Ogabassey approved FAQs in /faq.md when faq_items is empty for ogabassey template', () => {
+    const ogabasseyTemplateMerchant: CachedMerchant = {
+      ...merchant,
+      template_id: 'ogabassey',
+      faq_items: [],
+    };
+
+    const faq = buildStorefrontFaqMarkdown(
+      ogabasseyTemplateMerchant,
+      'https://ogabassey.com'
+    );
+
+    expect(faq).toContain('# FAQ');
+    expect(faq).toContain('## ');
+    expect(faq.length).toBeGreaterThan(500);
+  });
+
+  it('emits rich About content for Ogabassey template and general merchants without about_page rows', () => {
+    const ogabasseyAbout = buildStorefrontAboutMarkdown(
+      {
+        ...merchant,
+        template_id: 'ogabassey',
+        about_page: undefined,
+        pages: undefined,
+      },
+      'https://ogabassey.com'
+    );
+
+    expect(ogabasseyAbout).toContain('# Ogabassey');
+    expect(ogabasseyAbout).toContain('# About');
+    expect(ogabasseyAbout).toContain('## Mission');
+    expect(ogabasseyAbout).toContain('## Vision');
+    expect(ogabasseyAbout).toContain('## Values');
+    expect(ogabasseyAbout).toContain('## Store Facts');
+    expect(ogabasseyAbout).toContain('- Location: Lagos, Nigeria');
+
+    const genericAbout = buildStorefrontAboutMarkdown(
+      {
+        ...merchant,
+        business_name: 'Acme Store',
+        slug: 'acme-store',
+        template_id: 'default',
+        site_description: 'Quality home appliances delivered across Nigeria.',
+        business_address: '15 Admiralty Way, Lekki',
+        about_page: undefined,
+        pages: undefined,
+      },
+      'https://acmestore.example'
+    );
+
+    expect(genericAbout).toContain('# Acme Store');
+    expect(genericAbout).toContain('# About');
+    expect(genericAbout).toContain(
+      'Quality home appliances delivered across Nigeria.'
+    );
+    expect(genericAbout).toContain('15 Admiralty Way, Lekki');
+    expect(genericAbout).not.toContain('Ogabassey');
   });
 });

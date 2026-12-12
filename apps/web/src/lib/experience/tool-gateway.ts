@@ -12,11 +12,13 @@ import {
 } from '@/schemas/experience-tools';
 import { experienceToolPolicy } from './tool-policy';
 export function createExperienceGateway(deps: {
+  metadataUrl: string;
   authenticate(request: Request): Promise<BuilderIdentity>;
   execute(
     identity: BuilderIdentity,
     name: ExperienceToolName,
-    input: unknown
+    input: unknown,
+    signal?: AbortSignal
   ): Promise<unknown>;
 }) {
   const limit = createBuilderThrottle({ perUser: 60, perConnection: 30 });
@@ -28,7 +30,7 @@ export function createExperienceGateway(deps: {
           'Cache-Control': 'no-store',
           ...(status === 401 || status === 403
             ? {
-                'WWW-Authenticate': `Bearer resource_metadata="https://mcp.usebaci.com/.well-known/oauth-protected-resource/builder/mcp", scope="${isExperienceTool(name) ? experienceToolPolicy[name].scopes.join(' ') : 'storefront.read'}", error="${status === 403 ? 'insufficient_scope' : 'invalid_token'}"`,
+                'WWW-Authenticate': `Bearer resource_metadata="${deps.metadataUrl}", scope="${isExperienceTool(name) ? experienceToolPolicy[name].scopes.join(' ') : 'storefront.read'}", error="${status === 403 ? 'insufficient_scope' : 'invalid_token'}"`,
               }
             : {}),
         },
@@ -74,15 +76,22 @@ export function createExperienceGateway(deps: {
     if (!parsed.success) return send(experienceError('INVALID_REQUEST'), 400);
     try {
       const result = experienceToolResult.safeParse(
-        await deps.execute(identity, name, parsed.data)
+        await deps.execute(identity, name, parsed.data, request.signal)
       );
       if (
         !result.success ||
         Buffer.byteLength(JSON.stringify(result.data)) > 98304
       )
         return send(experienceError('UNAVAILABLE'), 502);
+      if (result.data.status === 'error' && result.data.code === 'RATE_LIMITED')
+        return send(result.data, 429);
       return send(result.data);
-    } catch {
+    } catch (error) {
+      if (
+        error instanceof Error &&
+        (error.message === 'BUILD_BUSY' || error.message === 'RUNNER_BUSY')
+      )
+        return send(experienceError('RATE_LIMITED'), 429);
       return send(experienceError('UNAVAILABLE'), 500);
     }
   };

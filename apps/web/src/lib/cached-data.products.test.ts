@@ -960,7 +960,7 @@ describe('cached-data product query projections', () => {
       },
       {
         slug: 'best-sellers',
-        primaryOrder: ['rating', { ascending: false }],
+        primaryOrder: ['average_rating', { ascending: false }],
       },
       {
         slug: 'featured',

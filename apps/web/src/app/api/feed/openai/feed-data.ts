@@ -16,11 +16,12 @@ const OPENAI_FEED_PRODUCTS_SELECT = `id, name, description, slug, canonical_url,
        weight_value, weight_unit, created_at, updated_at,
        categories:category_id(name, slug),
        product_categories(categories(name, slug)),
-       variants:product_variants!product_variants_product_id_fkey(id, attributes, price_override, stock_quantity, sku, primary_image)`;
+       variants:product_variants!product_variants_product_id_fkey(id, attributes, condition, price_override, stock_quantity, sku, primary_image)`;
 
 export interface OpenAIFeedVariant {
   id: string;
   attributes: Record<string, string>;
+  condition?: string | null;
   price_override?: number;
   stock_quantity?: number;
   sku?: string;

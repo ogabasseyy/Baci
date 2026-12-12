@@ -1,7 +1,40 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { mockLimit, mockOrder, mockSelect } = vi.hoisted(() => ({
+  mockLimit: vi.fn(),
+  mockOrder: vi.fn(),
+  mockSelect: vi.fn(),
+}));
+
+vi.mock('next/cache', () => ({
+  cacheLife: vi.fn(),
+  cacheTag: vi.fn(),
+}));
+
+vi.mock('@/lib/public-supabase-client', () => ({
+  getPublicSupabaseClient: () => {
+    const query = {
+      select: (...args: unknown[]) => {
+        mockSelect(...args);
+        return query;
+      },
+      eq: () => query,
+      in: () => query,
+      not: () => query,
+      or: () => query,
+      order: (...args: unknown[]) => {
+        mockOrder(...args);
+        return query;
+      },
+      limit: (...args: unknown[]) => mockLimit(...args),
+    };
+    return { from: () => query };
+  },
+}));
+
 import { categoryPageProductIdCache } from './category-page-product-id-cache';
 
 const source = readFileSync(
@@ -42,5 +75,29 @@ describe('category page product ID cache', () => {
     );
     expect(source).toContain('getCategoryPageDataCacheTag(merchantId)');
     expect(source).toContain('CATEGORY_PAGE_PRODUCT_ID_CAP');
+  });
+
+  describe('best-sellers collection ordering', () => {
+    beforeEach(() => {
+      vi.clearAllMocks();
+      mockLimit.mockResolvedValue({
+        data: [{ id: 'prod-1' }, { id: 'prod-2' }],
+        error: null,
+      });
+    });
+
+    it('orders best-sellers by existing products.average_rating rather than non-existent rating', async () => {
+      const ids = await categoryPageProductIdCache.getProductIds({
+        merchantId: 'merchant-1',
+        scope: { kind: 'collection', collectionSlug: 'best-sellers' },
+      });
+
+      expect(ids).toEqual(['prod-1', 'prod-2']);
+      expect(mockOrder).toHaveBeenNthCalledWith(1, 'average_rating', {
+        ascending: false,
+      });
+      expect(mockOrder).toHaveBeenNthCalledWith(2, 'id', { ascending: true });
+      expect(mockOrder).not.toHaveBeenCalledWith('rating', expect.anything());
+    });
   });
 });

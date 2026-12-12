@@ -62,8 +62,15 @@ export async function OgabasseyPdpSemanticSections({
   let priceBandDestinationPool: PriceBandDestinationProduct[] | null;
 
   try {
-    [seoLinkData, hubEligibilityInventory, priceBandDestinationPool] =
+    // Start the shortest-budget read first when the connection pool is cold.
+    [hubEligibilityInventory, seoLinkData, priceBandDestinationPool] =
       await Promise.all([
+        loadPdpBrandHubEligibilityInventorySafely({
+          merchantId: merchant.id,
+          categorySlug,
+          productBrand: product.brand,
+          timeoutMs: PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
+        }),
         getCachedProductSeoLinkData({
           blogEnabled: Boolean(merchant.feature_settings?.blog_enabled),
           categorySlug,
@@ -73,12 +80,6 @@ export async function OgabasseyPdpSemanticSections({
           productName: product.name,
           productSlug: product.slug || String(product.id || ''),
           storeSlug,
-        }),
-        loadPdpBrandHubEligibilityInventorySafely({
-          merchantId: merchant.id,
-          categorySlug,
-          productBrand: product.brand,
-          timeoutMs: PDP_BRAND_HUB_ELIGIBILITY_BELOW_FOLD_TIMEOUT_MS,
         }),
         loadPriceBandDestinationPoolSafely({
           merchantId: merchant.id,

@@ -8,6 +8,7 @@ export function createProductionPreviewDelivery(config: {
   vault: PreviewVault;
   executionOrigin: string;
   hostOrigins: readonly string[];
+  sandboxDocument?: boolean;
 }) {
   const { executionOrigin, hostOrigins } = productionDeliveryOrigins(config);
   if (config.vault.origin !== executionOrigin)
@@ -28,6 +29,8 @@ export function createProductionPreviewDelivery(config: {
     const origin = request.headers.get('origin');
     if (origin && origin !== 'null' && !hostOrigins.includes(origin))
       return new Response(null, { status: 404, headers });
+    const corsOrigin =
+      origin === 'null' || !config.sandboxDocument ? origin : null;
     if (
       url.origin !== executionOrigin ||
       request.method !== 'GET' ||
@@ -49,10 +52,16 @@ export function createProductionPreviewDelivery(config: {
         headers: {
           ...headers,
           'Content-Type': file.mime,
-          // Sandboxed module/font requests carry the opaque Origin: null.
-          // Documents never grant CORS read access; ordinary foreign origins are rejected.
-          ...(file.mime !== 'text/html' && origin
-            ? { 'Access-Control-Allow-Origin': origin }
+          ...(config.sandboxDocument && file.mime === 'text/html'
+            ? {
+                'Content-Security-Policy': `${headers['Content-Security-Policy']}; sandbox allow-scripts`,
+                'Cross-Origin-Embedder-Policy': 'credentialless',
+              }
+            : {}),
+          // Sandbox embedders can frame the document; only its opaque
+          // origin can read subresources. Legacy non-sandbox CORS is unchanged.
+          ...(file.mime !== 'text/html' && corsOrigin
+            ? { 'Access-Control-Allow-Origin': corsOrigin }
             : {}),
         },
       });

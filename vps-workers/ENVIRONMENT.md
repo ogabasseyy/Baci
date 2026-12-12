@@ -7,6 +7,10 @@ Variable purposes:
 
 - `NEXT_PUBLIC_SUPABASE_URL`: Supabase project URL used by web scripts and standalone workers.
 - `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Public Supabase key required by the web runtime configuration.
+- `EMAIL_MARKETING_WORKER_TOKEN`: Expiring PostgREST JWT with `role=email_marketing_worker` and the UUID of exactly one merchant in `merchant_id`. Provide it in the dedicated environment for the VPS campaign worker, webhook receiver, and contact importer. Use the production Supabase URL and its public key. Mint and rotate the token outside the VPS. The database migration must be applied before starting these workers.
+- `EMAIL_MARKETING_WEBHOOK_WORKER_TOKENS` (optional, webhook receiver only). A JSON array of additional expiring merchant-scoped JWTs. The receiver routes verified SES events and unsubscribe requests using the merchant ID, and checks persisted receipts for older untagged SES notifications. Configure one token for each merchant using the shared relay. Run a scoped timer for each merchant that needs scheduled and retry processing.
+- `NEWSLETTER_INTAKE_TOKEN`: Production web runtime only. An expiring PostgREST JWT with `role=newsletter_intake`, minted and rotated outside the web runtime. Configure it alongside the production Turnstile site key, secret, and allowed hostnames. Apply `20261211202800_add_newsletter_intake_role.sql` before deploying web. Verify a Turnstile-backed signup after deploying, then apply `20261211202900_require_verified_newsletter_intake.sql` to remove direct public RPC access.
+- `EMAIL_CAMPAIGN_WORKER_TRIGGER_SECRET`: Shared bearer for the web relay and the VPS receiver. Configure the web trigger URL to end in `/trigger` and route it and its `/webhook` suffix through the reverse proxy to the loopback receiver. The `baci-email-campaign.timer` unit drains queued and scheduled campaigns even if a wake-up is lost.
 - `SUPABASE_SERVICE_ROLE_KEY`: Server-only Supabase key for worker writes; never expose it to browsers or commit it.
 - `SUPABASE_JUMIA_CREDENTIAL_KEY`: Dedicated server-only Supabase key for the restricted Jumia credential RPC; it must be configured separately from the generic worker service-role key.
 - `IMEI_IDENTIFIER_ENCRYPTION_KEY`: Server-only key used to decrypt identifiers for claimed Petrock reconciliation work.
@@ -21,7 +25,8 @@ Variable purposes:
 - `JUMIA_CLIENT_ID`: Jumia application/client identifier used when refreshing integration credentials.
 - `JUMIA_AUTHORIZATION_ENCRYPTION_KEY`: Base64-encoded 32-byte server-only key used to decrypt and rotate self-authorized Jumia grants.
 - `BACI_WEB_BASE_URL`: HTTPS base URL for retained web cron endpoint calls and direct Petrock remediation URLs, for example `https://ogabassey.com`. Direct Petrock execution rejects credentials and non-HTTPS values.
-- `CRON_SECRET`: Shared secret that must match the web deployment and protect cron endpoints.
+- `CRON_SECRET`: Shared secret that must match the Web deployment. It authenticates cron endpoints and the VPS quiz publication POST.
+- `NEXT_PUBLIC_APP_URL`: Must be `https://usebaci.com` for the direct-worker deployment preflight. Quiz publication only sends its cron bearer to this origin.
 - `OLLAMA_STOREFRONT_BASE_URL`: Local/private Ollama base URL for async storefront generation. Use `http://localhost:11434` when Ollama runs on the same VPS.
 - `OLLAMA_STOREFRONT_MODEL`: Gemma model used for storefront layout generation.
 - `OLLAMA_STOREFRONT_TIMEOUT_MS`: Per-request Ollama timeout for the storefront worker.

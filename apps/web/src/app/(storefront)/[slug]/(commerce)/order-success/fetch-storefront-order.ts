@@ -13,6 +13,8 @@ export interface StorefrontOrderData {
   shipping_address?: Record<string, unknown>;
   payment_status?: string;
   payment_method?: string;
+  inventory_confirmed?: boolean;
+  source?: string | null;
   external_source?: string | null;
   import_job_id?: string | null;
   shipping_status?: string;

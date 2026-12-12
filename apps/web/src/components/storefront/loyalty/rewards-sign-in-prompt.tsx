@@ -2,6 +2,7 @@
 
 import { Award, Gift, Sparkles, Trophy } from 'lucide-react';
 import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import {
   Card,
   CardContent,
@@ -9,23 +10,29 @@ import {
   CardHeader,
   CardTitle,
 } from '@/components/ui/card';
+import { asRoute } from '@/lib/routes';
 
 // Signed-out state for the rewards page (split out: 300-line limit).
 export function RewardsSignInPrompt({ slug }: { slug: string }) {
+  const isDomainRoot = usePathname()?.replace(/\/$/, '') === '/pages/rewards';
+  const pathPrefix = isDomainRoot ? '' : `/${slug}`;
+
   return (
-    <div className="container mx-auto px-4 py-8 max-w-4xl">
-      <div className="text-center mb-8">
-        <div className="inline-flex items-center justify-center size-16 bg-store-primary/10 rounded-full mb-4">
-          <Sparkles className="size-8 text-store-primary" />
+    <div className="mx-auto w-full max-w-5xl px-4 py-10 text-store-background-text md:px-6 md:py-16">
+      <div className="mb-8 text-center">
+        <div className="inline-flex items-center justify-center mb-4 size-14 rounded-full bg-store-primary/10">
+          <Sparkles aria-hidden="true" className="size-7 text-store-primary" />
         </div>
-        <h1 className="text-3xl font-bold mb-2">Rewards Program</h1>
+        <h1 className="mb-3 text-4xl font-bold tracking-tight md:text-5xl">
+          Rewards Program
+        </h1>
         <p className="text-muted-foreground max-w-md mx-auto">
           Sign in to your account to view your rewards, earn points, and redeem
-          exclusive offers
+          available rewards.
         </p>
       </div>
 
-      <Card>
+      <Card className="border-store-border bg-store-background-text/[0.025] shadow-none">
         <CardHeader>
           <CardTitle>Sign in to access rewards</CardTitle>
           <CardDescription>
@@ -34,8 +41,10 @@ export function RewardsSignInPrompt({ slug }: { slug: string }) {
         </CardHeader>
         <CardContent>
           <Link
-            href={`/${slug}/account/login?redirect=/${slug}/pages/rewards`}
-            className="inline-flex items-center justify-center w-full px-4 py-2 bg-store-primary text-store-primary-text rounded-md hover:opacity-90"
+            href={asRoute(
+              `${pathPrefix}/account/login?redirect=${pathPrefix}/pages/rewards`
+            )}
+            className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-store-primary px-5 py-2 font-semibold text-store-primary-text hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-store-primary"
           >
             Sign In to Continue
           </Link>
@@ -68,11 +77,17 @@ export function RewardsSignInPrompt({ slug }: { slug: string }) {
               description: 'Early access to sales',
             },
           ].map((benefit) => (
-            <Card key={benefit.title}>
+            <Card
+              key={benefit.title}
+              className="border-store-border bg-store-background-text/[0.025] shadow-none"
+            >
               <CardContent className="pt-6">
                 <div className="flex flex-col items-center text-center">
                   <div className="p-3 bg-store-primary/10 rounded-full mb-3">
-                    <benefit.icon className="size-6 text-store-primary" />
+                    <benefit.icon
+                      aria-hidden="true"
+                      className="size-6 text-store-primary"
+                    />
                   </div>
                   <h3 className="font-medium mb-1">{benefit.title}</h3>
                   <p className="text-sm text-muted-foreground">

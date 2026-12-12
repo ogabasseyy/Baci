@@ -29,19 +29,29 @@ export function useOxygenHostedStep({
   paymentUrl?: string;
   selfieRetryAttempt?: number;
 }) {
-  const [hosted, setHosted] = useState<OxygenHostedKind | null>(null);
+  const [selectedHosted, setHosted] = useState<OxygenHostedKind | null>(null);
+  const state = snapshot.state;
+  // Pending commands need their own recovery controls before a hosted step can resume.
+  const selfieDone = state.kyc?.selfie_status === 'DONE';
+  const selfieBlocked = !selfieDone && snapshot.selfieBlock === 'existing_bvn';
+  const hosted =
+    snapshot.pending ||
+    selfieBlocked ||
+    (selectedHosted === 'selfie' && selfieDone)
+      ? null
+      : selectedHosted;
   const [approvedPayment, openApprovedPayment] =
     useState<ApprovedPayment | null>(null);
   const [paymentOpened, setPaymentOpened] = useState(false);
   const [requesting, setRequesting] = useState(false);
   const requestedAttempt = useRef<number | null>(null);
   const opened = useRef<string | null>(null);
+  const dismissedSelfie = useRef<string | null>(null);
   const lastStatus = useRef<string | null>(null);
   const latestRef = useRef({ hosted, snapshot });
   latestRef.current = { hosted, snapshot };
   const selfieSyncInFlight = useRef(false);
   const syncedSelfieWorkflow = useRef<string | null>(null);
-  const state = snapshot.state;
   useEffect(() => {
     if (
       !approvedPayment ||
@@ -73,9 +83,10 @@ export function useOxygenHostedStep({
       hosted === 'selfie' &&
       ready &&
       snapshot.executionEnabled &&
+      !selfieBlocked &&
       !state.bookingReference &&
       state.kyc?.selfie_status !== 'DONE',
-    blocked: disabled,
+    blocked: disabled || selfieBlocked,
     workflowId: snapshot.workflowId,
     client,
     controller,
@@ -83,6 +94,7 @@ export function useOxygenHostedStep({
   useEffect(() => {
     if (
       !disabled &&
+      !selfieBlocked &&
       ready &&
       !requesting &&
       snapshot.executionEnabled &&
@@ -104,6 +116,7 @@ export function useOxygenHostedStep({
     }
   }, [
     disabled,
+    selfieBlocked,
     ready,
     requesting,
     selfieRetryAttempt,
@@ -123,15 +136,18 @@ export function useOxygenHostedStep({
     ) {
       syncedSelfieWorkflow.current = null;
     }
-    if (hosted === 'selfie' && state.kyc?.selfie_status === 'DONE') {
+    if (selectedHosted === 'selfie' && (selfieDone || selfieBlocked)) {
       syncedSelfieWorkflow.current = snapshot.workflowId;
       setHosted(null);
     } else if (
       !disabled &&
+      !selfieBlocked &&
       ready &&
       state.validated &&
+      !state.bookingReference &&
       state.selfieUrl &&
       state.kyc?.selfie_status !== 'DONE' &&
+      dismissedSelfie.current !== snapshot.workflowId &&
       opened.current !== state.selfieUrl
     ) {
       opened.current = state.selfieUrl;
@@ -139,12 +155,15 @@ export function useOxygenHostedStep({
     }
   }, [
     disabled,
+    selfieBlocked,
     ready,
     snapshot.workflowId,
     state.validated,
+    state.bookingReference,
     state.selfieUrl,
     state.kyc?.selfie_status,
-    hosted,
+    selectedHosted,
+    selfieDone,
   ]);
 
   async function refresh() {
@@ -210,6 +229,7 @@ export function useOxygenHostedStep({
     await controller.pollHostedStatus();
   }
   function close() {
+    if (hosted === 'selfie') dismissedSelfie.current = snapshot.workflowId;
     setHosted(null);
     if (
       hosted === 'payment' &&
@@ -233,6 +253,9 @@ export function useOxygenHostedStep({
       if (kind === 'payment') {
         openApprovedPayment(null);
         setPaymentOpened(true);
+      } else {
+        // An explicit reopen overrides the previous Back action for this visit.
+        dismissedSelfie.current = null;
       }
       setHosted(kind);
     },

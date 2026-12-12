@@ -7,6 +7,7 @@ export function experienceSqlCommands(requested = []) {
           'private-foundation',
           'uploads',
           'jobs',
+          'pilot-qualification-lease',
           'publication',
           'edge-catalog-containment',
         ].includes(v)
@@ -27,6 +28,7 @@ export function experienceSqlCommands(requested = []) {
         'private-foundation',
         'upload',
         'jobs',
+        'pilot-qualification-lease',
         'fixture',
         'draft-approval',
         'edge-catalog-containment',

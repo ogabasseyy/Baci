@@ -1,9 +1,6 @@
 import { quizV2ActiveAttemptResponseSchema } from '@/schemas/quiz-schemas';
 import { requestQuizV2 } from './quiz';
-import {
-  clearQuizEdgeSession,
-  resolveQuizEdgeSessionForEvent,
-} from './quiz-edge-session';
+import { resolveQuizEdgeSessionForEvent } from './quiz-edge-session';
 import { recoverQuizEdgeAttempt } from './quiz-edge-transport';
 import {
   type QuizActiveAttemptResponse,
@@ -11,8 +8,6 @@ import {
   QuizServiceError,
   type QuizServiceOptions,
 } from './quiz-types';
-
-const EDGE_TICKET_POST_END_GRACE_MS = 60_000;
 
 export interface RecoverQuizAttemptInput extends QuizServiceOptions {
   backendMode?: QuizEventBackendMode;
@@ -33,26 +28,22 @@ export async function recoverActiveQuizAttempt({
     expectedUserId
   );
   if (edgeSession) {
-    const endsAtMs = Date.parse(edgeSession.endsAt);
-    const ticketExpiredAfterEvent =
-      Number.isFinite(endsAtMs) &&
-      Date.now() >= endsAtMs + EDGE_TICKET_POST_END_GRACE_MS;
-    if (ticketExpiredAfterEvent) {
-      clearQuizEdgeSession(eventId, expectedUserId);
-    } else {
-      try {
-        return await recoverQuizEdgeAttempt(edgeSession, eventId);
-      } catch (error) {
-        const isExpiredTicketError =
-          error instanceof QuizServiceError &&
-          (error.status === 401 || error.status === 403) &&
-          Number.isFinite(endsAtMs) &&
-          Date.now() >= endsAtMs;
-        if (!isExpiredTicketError) {
-          throw error;
-        }
-        clearQuizEdgeSession(eventId, expectedUserId);
-      }
+    try {
+      const recovered = await recoverQuizEdgeAttempt(
+        edgeSession,
+        eventId,
+        expectedUserId
+      );
+      if (recovered) return recovered;
+    } catch (error) {
+      const endsAtMs = Date.parse(edgeSession.endsAt);
+      const isExpiredTicketError =
+        error instanceof QuizServiceError &&
+        (error.status === 401 || error.status === 403) &&
+        Number.isFinite(endsAtMs) &&
+        Date.now() >= endsAtMs;
+      if (!isExpiredTicketError) throw error;
+      // Keep the attempt session for terminal result reads with a longer grace period.
     }
   }
   const query = new URLSearchParams({ eventId }).toString();

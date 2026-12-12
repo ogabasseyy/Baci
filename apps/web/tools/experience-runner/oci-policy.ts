@@ -5,7 +5,7 @@ export function makeOCISpec(
   kind: 'build' | 'capture'
 ) {
   if (
-    !/^\/var\/tmp\/baci-experience-checkpoint-a\/[a-z0-9-]+\/rootfs$/.test(
+    !/^\/var\/tmp\/baci-experience-(?:checkpoint-a\/[a-z0-9-]+|builder-pilot\/(?:node24|browser))\/rootfs$/.test(
       rootPath
     )
   )

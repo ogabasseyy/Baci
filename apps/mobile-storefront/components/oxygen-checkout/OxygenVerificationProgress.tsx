@@ -11,9 +11,11 @@ const labels = {
 export function OxygenVerificationProgress({
   operation,
   title,
+  description,
 }: {
   operation: keyof typeof labels;
   title?: string;
+  description?: string;
 }) {
   const { colors } = useTheme();
   return (
@@ -23,7 +25,8 @@ export function OxygenVerificationProgress({
         {title ?? labels[operation]}
       </Text>
       <Text style={{ color: colors.text }}>
-        Your progress is saved while Oxygen confirms this step.
+        {description ??
+          'Your progress is saved while Oxygen confirms this step.'}
       </Text>
     </View>
   );

@@ -70,10 +70,16 @@ function CheckoutSession({
     orderNumber?: string;
     orderPaymentStatus: string;
     prefill?: OxygenFields;
+    trackingToken?: string;
+    currency?: string;
+    customerEmail?: string;
+    customerName?: string;
+    customerPhone?: string;
   } | null>(null);
   const [zeroDueOrder, setZeroDueOrder] = useState<{
     orderId: string;
     orderNumber?: string;
+    trackingToken?: string;
   } | null>(null);
   const [error, setError] = useState('');
   const [attempt, setAttempt] = useState(0);
@@ -100,6 +106,28 @@ function CheckoutSession({
         customerId,
         session.profile.merchantId
       );
+      const linkedCustomer = useAuthStore.getState().customer;
+      const prefill = oxygenLinkedCustomerPrefill(
+        linkedCustomer,
+        {
+          userId: session.userId,
+          customerId,
+          merchantId: session.profile.merchantId,
+        },
+        order.prefill
+      );
+      const resolvedCustomerEmail =
+        (typeof order.customer_email === 'string' &&
+          order.customer_email.trim()) ||
+        prefill.email ||
+        linkedCustomer?.email ||
+        undefined;
+      const resolvedCustomerName =
+        order.customer_name?.trim() ||
+        [prefill.first_name, prefill.last_name].filter(Boolean).join(' ') ||
+        undefined;
+      const resolvedCustomerPhone =
+        order.customer_phone?.trim() || linkedCustomer?.phone || undefined;
       if (live)
         setContext({
           session,
@@ -107,15 +135,12 @@ function CheckoutSession({
           payableTotal: order.payableTotal,
           orderNumber: order.order_number ?? undefined,
           orderPaymentStatus: order.payment_status,
-          prefill: oxygenLinkedCustomerPrefill(
-            useAuthStore.getState().customer,
-            {
-              userId: session.userId,
-              customerId,
-              merchantId: session.profile.merchantId,
-            },
-            order.prefill
-          ),
+          prefill,
+          trackingToken: order.tracking_token ?? undefined,
+          currency: order.currency ?? undefined,
+          customerEmail: resolvedCustomerEmail,
+          customerName: resolvedCustomerName,
+          customerPhone: resolvedCustomerPhone,
         });
     })().catch((failure: unknown) => {
       if (!live) return;
@@ -123,6 +148,7 @@ function CheckoutSession({
         setZeroDueOrder({
           orderId: failure.orderId,
           orderNumber: failure.orderNumber,
+          trackingToken: failure.trackingToken,
         });
         return;
       }
@@ -186,6 +212,7 @@ function CheckoutSession({
                         orderId: zeroDueOrder.orderId,
                         orderNumber: zeroDueOrder.orderNumber,
                         paymentMethod: 'oxygen',
+                        trackingToken: zeroDueOrder.trackingToken,
                       },
                     })
                   }

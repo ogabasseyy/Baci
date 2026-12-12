@@ -16,9 +16,12 @@ import { runOgabasseyCatalogAgent } from './ogabassey-catalog-agent';
 const baseOptions = () => ({
   abortSignal: new AbortController().signal,
   chatProvider: 'auto' as const,
-  currencyCode: 'NGN',
-  merchantName: 'Ogabassey',
-  merchantSlug: 'ogabassey',
+  tenant: {
+    currencyCode: 'NGN',
+    businessName: 'Ogabassey',
+    merchantSlug: 'ogabassey',
+    merchantId: 'merchant-a',
+  },
   messages: [
     {
       role: 'user' as const,
@@ -159,11 +162,14 @@ describe('runOgabasseyCatalogAgent budget edge cases', () => {
     );
 
     const emptyRestatement = await runOgabasseyCatalogAgent(baseOptions());
-    expect(rawSearchExecute).toHaveBeenCalledWith({
-      maxPrice: 2_000_000,
-      minPrice: 2_500_000,
-      query: 'MacBook',
-    });
+    expect(rawSearchExecute).toHaveBeenCalledWith(
+      {
+        maxPrice: 2_000_000,
+        minPrice: 2_500_000,
+        query: 'MacBook',
+      },
+      undefined
+    );
     expect(emptyRestatement).toEqual({
       events: [],
       text: 'Sorry, nothing under ₦2,000,000 matched your search.',

@@ -32,6 +32,7 @@ const labels: Record<string, string> = {
   refund_preflight_cleared: 'Refund history review cleared',
   bank_funds_unapplied: 'Transfer awaiting return',
   top_up_recorded: 'Top-up recorded',
+  merchant_refund_recorded: 'Refund recorded',
   refund_submission_claimed: 'Refund submission claimed',
   refund_status_changed: 'Refund status updated',
   customer_refund_verified: 'Customer refund verified',

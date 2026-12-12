@@ -7,7 +7,10 @@ const MOCK_PROVIDER_OPTIONS = vi.hoisted(() => ({
   openai: { reasoningEffort: 'none', store: false, service_tier: 'default' },
 }));
 
-vi.mock('ai', () => ({ generateText: generateTextMock }));
+vi.mock('ai', () => ({
+  generateText: generateTextMock,
+  Output: { object: (options: unknown) => ({ kind: 'object', options }) },
+}));
 vi.mock('@/ai/copilot-provider-chain', () => ({
   getCopilotTextProviderChain: getCopilotTextProviderChainMock,
 }));
@@ -64,6 +67,7 @@ describe('quiz question provider chain preferred providers', () => {
     expect(generateTextMock).toHaveBeenCalledWith(
       expect.objectContaining({
         model: OPENAI_LUNA.model,
+        output: expect.objectContaining({ kind: 'object' }),
         providerOptions: MOCK_PROVIDER_OPTIONS,
       })
     );
@@ -95,5 +99,24 @@ describe('quiz question provider chain preferred providers', () => {
       2,
       expect.objectContaining({ model: CEREBRAS.model })
     );
+  });
+
+  it('reports a structured-output failure as invalid output, not a provider error', async () => {
+    getOgabasseyPreferredProvidersMock.mockReturnValue([OPENAI_LUNA]);
+    getCopilotTextProviderChainMock.mockReturnValue([]);
+    const sdkError = new Error('No object generated');
+    sdkError.name = 'AI_NoObjectGeneratedError';
+    generateTextMock.mockRejectedValueOnce(sdkError);
+
+    const { runQuizQuestionProviderChain } = await import(
+      './quiz-question-provider-chain'
+    );
+    const { QuizGenerationInvalidOutputError } = await import(
+      './quiz-generation-errors'
+    );
+
+    await expect(
+      runQuizQuestionProviderChain(runOptions())
+    ).rejects.toBeInstanceOf(QuizGenerationInvalidOutputError);
   });
 });

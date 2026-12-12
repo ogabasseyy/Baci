@@ -10,7 +10,7 @@ import {
   QUIZ_TEST_MIN_MAX_ATTEMPTS,
   QUIZ_TEST_MIN_VARIANTS_PER_QUESTION,
 } from '@baci/shared/constants';
-import { quizModeSchema } from '@baci/shared/schemas';
+import { quizModeSchema, quizTimerModeSchema } from '@baci/shared/schemas';
 import { z } from 'zod';
 import {
   quizIsoDatetimeSchema,
@@ -54,6 +54,9 @@ export const merchantQuizActivationV2RequestSchema = z
         .min(1)
         .max(QUIZ_MAX_LOGICAL_QUESTIONS),
     }),
+    admissionSettlementVersion: z
+      .enum(['v1_pg_admissions', 'v2_edge_manifest'])
+      .optional(),
     backendMode: z.enum(['postgres', 'edge_rooms']).optional(),
     confirmActivation: z.literal(true),
     edgeRoomCount: z.coerce.number().int().min(1).max(256).optional(),
@@ -72,6 +75,7 @@ export const merchantQuizActivationV2RequestSchema = z
       .int()
       .min(QUIZ_MIN_TIME_PER_QUESTION_SECONDS)
       .max(QUIZ_MAX_TIME_PER_QUESTION_SECONDS),
+    timerMode: quizTimerModeSchema.optional(),
     timeZone: z.string().trim().min(1).max(100),
     variantsPerQuestion: z.coerce
       .number()
@@ -80,6 +84,26 @@ export const merchantQuizActivationV2RequestSchema = z
       .max(QUIZ_TEST_MAX_VARIANTS_PER_QUESTION),
   })
   .superRefine((value, context) => {
+    if (
+      value.timerMode === 'total_time_only' &&
+      value.backendMode !== 'edge_rooms'
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['timerMode'],
+        message: 'Total-time-only quizzes require Edge Rooms.',
+      });
+    }
+    if (
+      value.mode === 'test' &&
+      value.admissionSettlementVersion === 'v2_edge_manifest'
+    ) {
+      context.addIssue({
+        code: 'custom',
+        path: ['admissionSettlementVersion'],
+        message: 'Invited test events use Postgres admissions.',
+      });
+    }
     const questionCount = value.answerKeyReview.questions.length;
     const windowSeconds =
       value.timing.kind === 'immediate'
@@ -135,6 +159,12 @@ export const merchantQuizActivationV2RequestSchema = z
         code: 'custom',
         message: 'endsAt must be after startsAt',
         path: ['timing', 'endsAt'],
+      });
+    if (value.admissionSettlementVersion && value.backendMode !== 'edge_rooms')
+      context.addIssue({
+        code: 'custom',
+        message: 'Settlement pin requires Edge Rooms',
+        path: ['admissionSettlementVersion'],
       });
     if (value.edgeRoomCount !== undefined && value.backendMode !== 'edge_rooms')
       context.addIssue({

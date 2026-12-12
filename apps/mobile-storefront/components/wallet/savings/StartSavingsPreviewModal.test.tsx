@@ -1,9 +1,44 @@
 import { fireEvent, render, screen } from '@testing-library/react-native';
+import { ModalSheet } from '@/components/ui/ModalSheet';
 import Colors from '@/constants/Colors';
+import { StartSavingsModals } from './StartSavingsModals';
 import { StartSavingsPreviewModal } from './StartSavingsPreviewModal';
+import { createStartSavingsController } from './start-savings-controller.test-support';
 import type { StartSavingsController } from './start-savings-controller.types';
 
 describe('savings preview display', () => {
+  it('shows wallet funding in the same sheet even if the review flag is still set', () => {
+    const openWalletFundingScreen = jest.fn();
+    const controller = createStartSavingsController({
+      openWalletFundingScreen,
+      requiredTopUpAmount: 5000,
+      santaTargetPercent: 80,
+      showPreviewModal: true,
+    });
+    const view = render(
+      <StartSavingsModals colors={Colors.light} controller={controller} />
+    );
+    const reviewSheet = view
+      .UNSAFE_getAllByType(ModalSheet)
+      .find((sheet) => sheet.props.visible);
+    expect(reviewSheet).toBeDefined();
+
+    view.rerender(
+      <StartSavingsModals
+        colors={Colors.light}
+        controller={{ ...controller, showTransferModal: true }}
+      />
+    );
+
+    expect(view.UNSAFE_getByType(ModalSheet)).toBe(reviewSheet);
+    expect(screen.queryByText('Check your plan')).toBeNull();
+    expect(screen.getByText('Add money to continue')).toBeOnTheScreen();
+    fireEvent.press(
+      screen.getByRole('button', { name: 'Open wallet funding screen' })
+    );
+    expect(openWalletFundingScreen).toHaveBeenCalledTimes(1);
+  });
+
   it('reviews the plan in one step before creating it', () => {
     const setShowPreviewModal = jest.fn();
     const setShowFundingModal = jest.fn();

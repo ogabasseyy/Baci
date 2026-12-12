@@ -7,80 +7,23 @@ import {
 } from '@baci/shared/contracts';
 
 import { ChevronRight, Loader2 } from 'lucide-react';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import {
   isBankTransferCheckoutAvailable,
   isKorapayCheckoutAvailable,
   isPaystackCheckoutAvailable,
 } from '@/lib/checkout/payment-gateway-availability';
 import { captureClientEvent } from '@/lib/posthog/capture-client-event';
-import type { PaymentMethod, PaymentTab } from '../types';
+import type { PaymentMethod } from '../types';
 import { CheckoutStepSection } from './CheckoutStepSection';
-import { PaymentOptionsPanel } from './PaymentOptionsPanel';
+import { DeferredPaymentOptionsPanel } from './DeferredPaymentOptionsPanel';
+import type { PaymentStepProps } from './payment-step.types';
 import {
-  type FeatureSettings,
   hasAnyInstallmentOption,
   isKlumpEligible,
   isNgnChargeCurrency,
   isPaymentMethodAvailable,
 } from './payment-step-availability';
-import type {
-  RedvaultPaymentStatus,
-  RedvaultQuoteSummary,
-} from './redvault/RedvaultPaymentOption';
-
-type StepName = 'contact' | 'delivery' | 'payment';
-
-interface CompletedSteps {
-  contact: boolean;
-  delivery: boolean;
-}
-
-interface PaymentStepProps {
-  currentStep: StepName;
-  focusOnActivate?: boolean;
-  completedSteps: CompletedSteps;
-  paymentTab: PaymentTab;
-  setPaymentTab: (v: PaymentTab) => void;
-  paymentMethod: PaymentMethod;
-  setPaymentMethod: (v: PaymentMethod) => void;
-  isProcessing: boolean;
-  isPayForMeValid: boolean;
-  isDeliveryValid: boolean;
-  payForMeDetails: { name: string; contact: string; note: string };
-  setPayForMeDetails: (v: {
-    name: string;
-    contact: string;
-    note: string;
-  }) => void;
-  billingCompanyName?: string;
-  setBillingCompanyName?: (v: string) => void;
-  dva: { isInitializingDva: boolean };
-  newsletterOptIn: boolean;
-  setNewsletterOptIn: (v: boolean) => void;
-  handlePlaceOrder: () => void;
-  setCurrentStep: (step: StepName) => void;
-  merchant:
-    | {
-        paystack_subaccount_code?: string | null;
-        paystack_subaccount_configured?: boolean | null;
-        feature_settings?: FeatureSettings | null;
-      }
-    | null
-    | undefined;
-  user: { id: string } | null | undefined;
-  oxygenAllowed?: boolean;
-  remainingAmount: number;
-  orderAmount: number;
-  currency?: string;
-  redvaultAvailable: boolean;
-  redvaultStatus: RedvaultPaymentStatus;
-  redvaultSummary: RedvaultQuoteSummary | null;
-  redvaultOrderReady: boolean;
-  podEligible?: boolean;
-  podLoading?: boolean;
-  podReasonMessage?: string | null;
-}
 
 export function PaymentStep({
   currentStep,
@@ -95,6 +38,8 @@ export function PaymentStep({
   isDeliveryValid,
   billingCompanyName,
   setBillingCompanyName,
+  invoiceDueDays,
+  setInvoiceDueDays,
   newsletterOptIn,
   setNewsletterOptIn,
   handlePlaceOrder,
@@ -194,6 +139,17 @@ export function PaymentStep({
     }
   };
 
+  const [hasOpenedPaymentStep, setHasOpenedPaymentStep] = useState(
+    currentStep === 'payment'
+  );
+  useEffect(() => {
+    if (currentStep === 'payment') {
+      setHasOpenedPaymentStep(true);
+    }
+  }, [currentStep]);
+  const shouldRenderPaymentOptions =
+    currentStep === 'payment' || hasOpenedPaymentStep;
+
   useEffect(() => {
     if (paymentMethod && !hasAvailableSelectedPaymentMethod) {
       setPaymentMethod('');
@@ -211,29 +167,33 @@ export function PaymentStep({
       disabled={!completedSteps.delivery}
       onOpen={() => setCurrentStep('payment')}
     >
-      <PaymentOptionsPanel
-        paymentTab={paymentTab}
-        setPaymentTab={setPaymentTab}
-        paymentMethod={paymentMethod}
-        setPaymentMethod={handlePaymentMethodChange}
-        paystackCheckoutAvailable={paystackCheckoutAvailable}
-        korapayCheckoutAvailable={korapayCheckoutAvailable}
-        bankTransferCheckoutAvailable={bankTransferCheckoutAvailable}
-        featureSettings={merchant?.feature_settings}
-        klumpEligible={klumpEligible}
-        creditDirectEligible={creditDirectEligible}
-        oxygenEligible={oxygenEligible}
-        hasInstallmentOptions={hasInstallmentOptions}
-        currency={currency}
-        redvaultAvailable={redvaultCheckoutAvailable}
-        redvaultStatus={redvaultStatus}
-        redvaultSummary={redvaultSummary}
-        podEligible={podEligible}
-        podLoading={podLoading}
-        podReasonMessage={podReasonMessage}
-        billingCompanyName={billingCompanyName}
-        setBillingCompanyName={setBillingCompanyName}
-      />
+      {shouldRenderPaymentOptions && (
+        <DeferredPaymentOptionsPanel
+          paymentTab={paymentTab}
+          setPaymentTab={setPaymentTab}
+          paymentMethod={paymentMethod}
+          setPaymentMethod={handlePaymentMethodChange}
+          paystackCheckoutAvailable={paystackCheckoutAvailable}
+          korapayCheckoutAvailable={korapayCheckoutAvailable}
+          bankTransferCheckoutAvailable={bankTransferCheckoutAvailable}
+          featureSettings={merchant?.feature_settings}
+          klumpEligible={klumpEligible}
+          creditDirectEligible={creditDirectEligible}
+          oxygenEligible={oxygenEligible}
+          hasInstallmentOptions={hasInstallmentOptions}
+          currency={currency}
+          redvaultAvailable={redvaultCheckoutAvailable}
+          redvaultStatus={redvaultStatus}
+          redvaultSummary={redvaultSummary}
+          podEligible={podEligible}
+          podLoading={podLoading}
+          podReasonMessage={podReasonMessage}
+          billingCompanyName={billingCompanyName}
+          setBillingCompanyName={setBillingCompanyName}
+          invoiceDueDays={invoiceDueDays}
+          setInvoiceDueDays={setInvoiceDueDays}
+        />
+      )}
 
       {/* Mobile/Inline Place Order Button for Payment Step */}
       <div className="pt-4 lg:hidden">

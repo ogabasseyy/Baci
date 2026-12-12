@@ -77,4 +77,23 @@ describe('requestGemmaQuestionCompletion', () => {
       think: false,
     });
   });
+
+  it('attaches the HTTP status to transport failures for classification', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(new Response('busy', { status: 503 }))
+    );
+
+    await expect(
+      requestGemmaQuestionCompletion({
+        llmServerBearer: 'quiz-token',
+        llmServerUrl: 'https://llm.example.com/v1',
+        maxTokens: 2400,
+        messages,
+        model: 'gemma4:e4b',
+        signal: new AbortController().signal,
+        temperature: 0.35,
+      })
+    ).rejects.toMatchObject({ statusCode: 503 });
+  });
 });

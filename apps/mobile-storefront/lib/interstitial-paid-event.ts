@@ -3,7 +3,8 @@ import { trackEvent } from '@/services/analytics-core';
 
 export type InterstitialPaidPlacement =
   | 'POST_ORDER_INTERSTITIAL'
-  | 'QUIZ_START_INTERSTITIAL';
+  | 'QUIZ_START_INTERSTITIAL'
+  | 'quiz_post_results_interstitial';
 
 /**
  * Report impression-level revenue for a full-screen placement. Uses the same

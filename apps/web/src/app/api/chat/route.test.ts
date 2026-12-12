@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CUSTOMER_CHAT_FALLBACK_TEXT } from './route-helpers';
 
 const { generateTextWithChainMock } = vi.hoisted(() => ({
   generateTextWithChainMock: vi.fn(),
@@ -30,6 +31,7 @@ let chatProvider: 'auto' | 'gemini' | 'llm' | 'ollama' = 'auto';
 let mockTenant: {
   agenticCheckoutEnabled: boolean;
   businessName: string;
+  chatFallbackCopy?: string;
   currencyCode: string;
   merchantId: string;
   merchantSlug: string;
@@ -225,8 +227,6 @@ vi.mock('@/lib/sanitize', () => ({
 
 // ---- Import handler AFTER mocks ----
 import { generateText } from 'ai';
-import { handleCreateVirtualAccount } from '@/ai/chat-tool-handlers';
-import { createVirtualAccountSchema } from '@/ai/chat-tools';
 import { getAiChatModel } from '@/env';
 import { createLlmChatResponse } from '@/lib/llm-chat';
 import { createOllamaAgenticChatResponse } from '@/lib/ollama-agentic-chat';
@@ -546,7 +546,7 @@ describe('POST /api/chat', () => {
     // Assert
     expect(response.status).toBe(200);
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
     expect(generateText).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
@@ -579,7 +579,7 @@ describe('POST /api/chat', () => {
     // Assert
     expect(response.status).toBe(200);
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
     expect(generateText).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
@@ -613,7 +613,7 @@ describe('POST /api/chat', () => {
     // Assert
     expect(response.status).toBe(200);
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
     expect(generateText).not.toHaveBeenCalled();
     expect(warnSpy).toHaveBeenCalledWith(
@@ -740,7 +740,7 @@ describe('POST /api/chat', () => {
       'text/plain; charset=utf-8'
     );
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
     expect(createOllamaAgenticChatResponse).toHaveBeenCalledOnce();
     expect(generateText).toHaveBeenCalledOnce();
     expect(warnSpy).toHaveBeenCalledWith(
@@ -984,7 +984,7 @@ describe('POST /api/chat', () => {
       'text/plain; charset=utf-8'
     );
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
     expect(errorSpy).toHaveBeenCalledWith(
       '[Agentic Chat] Cloud provider fallback failed; returning static response:',
       'Model unavailable'
@@ -1003,7 +1003,31 @@ describe('POST /api/chat', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
-    expect(text).toContain('AI assistant is temporarily busy');
+    expect(text).toBe(CUSTOMER_CHAT_FALLBACK_TEXT);
+  });
+
+  it('uses tenant chatFallbackCopy override when cloud providers return empty text', async () => {
+    generateTextResult = { text: '   ' };
+    mockTenant = {
+      agenticCheckoutEnabled: true,
+      businessName: 'Demo Store',
+      chatFallbackCopy: 'Custom store fallback copy via WhatsApp.',
+      currencyCode: 'NGN',
+      merchantId: 'merchant-1',
+      merchantSlug: 'demo-store',
+      priceNegotiationEnabled: true,
+    };
+
+    const response = await POST(
+      makeRequest({
+        messages: [{ role: 'user', content: 'Hello' }],
+      })
+    );
+    const text = await response.text();
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('x-baci-chat-fallback')).toBe('static');
+    expect(text).toBe('Custom store fallback copy via WhatsApp.');
   });
 
   it('preserves client abort handling when Gemini generation aborts', async () => {

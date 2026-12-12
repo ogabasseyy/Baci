@@ -1,19 +1,21 @@
+import '@/app/(storefront)/storefront-repairs.css';
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { connection } from 'next/server';
 import { Suspense } from 'react';
+import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import {
   getCachedMerchant,
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { getRepairDevicesForMerchant } from '@/lib/repairs/repairs-catalog-data';
+import { getStoreRepairProducts } from '@/lib/repairs/store-repair-products';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
-import {
-  getStorefrontOpenGraphImages,
-  getStorefrontTwitterImages,
-} from '@/lib/storefront-social-images';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -61,10 +63,16 @@ export async function generateMetadata({
   const baseUrl = buildStoreUrl(merchant);
   const canonicalUrl = `${baseUrl}/repairs`;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
-    title: `Device Repairs - ${merchant.business_name}`,
-    fallback: 'Device Repairs',
+    title: 'Repair Lab & Price Quotes',
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
+    suffix: merchant.business_name,
+    fallback: 'Repair Lab & Price Quotes',
   });
-  const description = `Explore phone, laptop, and gadget repair services from ${merchant.business_name} with expert technicians and genuine parts.`;
+  const description = `Compare phone, laptop, console, and gadget repair prices at ${merchant.business_name}. Browse device repair quotes and upfront turnaround details before booking.`;
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: metadataTitle,
@@ -80,12 +88,14 @@ export async function generateMetadata({
       siteName: merchant.business_name,
       images: getStorefrontOpenGraphImages(baseUrl, title, merchant.logo_url),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
       description,
-      images: getStorefrontTwitterImages(baseUrl, merchant.logo_url),
-    },
+      images: [merchant.logo_url],
+      socialMedia,
+      title,
+    }),
   };
 }
 
@@ -112,8 +122,19 @@ async function RepairsPageResolved(props: RepairsPageRouteProps) {
       })
     : undefined;
 
+  const storeDevices =
+    merchant.template_id === OGABASSEY_TEMPLATE_ID &&
+    groups &&
+    groups.length === 0
+      ? await getStoreRepairProducts(merchant.id).catch(() => {
+          console.warn('Storefront repair product catalogue unavailable');
+          return [];
+        })
+      : undefined;
+
   return (
     <RepairsPageContent
+      storeDevices={storeDevices}
       groups={groups}
       merchant={merchant}
       omitHero={isOgabasseyStaticTenant(slug)}

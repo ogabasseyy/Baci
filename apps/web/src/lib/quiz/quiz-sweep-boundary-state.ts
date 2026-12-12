@@ -178,7 +178,7 @@ function hasTableFloorChanged(
   return previousFloor !== currentFloor;
 }
 
-function hasTableWatermarkChanged(
+export function hasTableWatermarkChanged(
   previous: QuizTableSweepWatermark,
   current: QuizTableSweepWatermark
 ): boolean {

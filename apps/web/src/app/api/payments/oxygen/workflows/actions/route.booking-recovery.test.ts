@@ -25,6 +25,7 @@ vi.mock('@/lib/payments/oxygen/runtime-service', () => ({
   readOxygenSnapshot: vi.fn(),
 }));
 
+import { OxygenExistingBvnPreflightError } from '@/lib/payments/oxygen/existing-bvn';
 import { OxygenProviderFailure } from '@/lib/payments/oxygen/provider';
 import { POST } from './route';
 
@@ -293,4 +294,83 @@ it('keeps native plan booking and queued recovery compatible with a web-created 
   expect(response.status).toBe(200);
   expect(from).not.toHaveBeenCalled();
   expect(m.perform.mock.calls[0]?.[5]).toEqual(submission);
+});
+
+it('returns HTTP 409 OXYGEN_EXISTING_BVN with safe copy when selfie_link fails for existing BVN', async () => {
+  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    m.auth.mockResolvedValue({ user: { id: 'user' }, supabase: {} });
+    m.connect.mockReturnValue({
+      worker: vi.fn(),
+      provider: {},
+      partnerReference: 'partner',
+      hosts: new Set(),
+    });
+    m.perform.mockRejectedValue(
+      new OxygenProviderFailure('rejected', 'OXYGEN_EXISTING_BVN')
+    );
+    const response = await POST(
+      new NextRequest(
+        'http://localhost/api/payments/oxygen/workflows/actions',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            workflowId: '60000000-0000-4000-8000-000000000001',
+            version: 1,
+            idempotencyKey: '60000000-0000-4000-8000-000000000002',
+            command: { action: 'selfie_link' },
+          }),
+        }
+      )
+    );
+    expect(response.status).toBe(409);
+    const body = await response.json();
+    expect(body.code).toBe('OXYGEN_EXISTING_BVN');
+    expect(String(body.error).toLowerCase()).toContain(
+      'another payment method'
+    );
+    expect(String(body.error)).not.toMatch(/BVN already exists/i);
+    expect(body).not.toHaveProperty('dispatchState');
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    errorSpy.mockRestore();
+  }
+});
+
+it('returns HTTP 409 OXYGEN_EXISTING_BVN with dispatchState not_dispatched when blocked in preflight', async () => {
+  const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  try {
+    m.auth.mockResolvedValue({ user: { id: 'user' }, supabase: {} });
+    m.connect.mockReturnValue({
+      worker: vi.fn(),
+      provider: {},
+      partnerReference: 'partner',
+      hosts: new Set(),
+    });
+    m.perform.mockRejectedValue(new OxygenExistingBvnPreflightError());
+    const response = await POST(
+      new NextRequest(
+        'http://localhost/api/payments/oxygen/workflows/actions',
+        {
+          method: 'POST',
+          headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({
+            workflowId: '60000000-0000-4000-8000-000000000001',
+            version: 1,
+            idempotencyKey: '60000000-0000-4000-8000-000000000002',
+            command: { action: 'selfie_link' },
+          }),
+        }
+      )
+    );
+    expect(response.status).toBe(409);
+    expect(await response.json()).toMatchObject({
+      code: 'OXYGEN_EXISTING_BVN',
+      dispatchState: 'not_dispatched',
+    });
+    expect(errorSpy).toHaveBeenCalledTimes(1);
+  } finally {
+    errorSpy.mockRestore();
+  }
 });

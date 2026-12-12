@@ -1,8 +1,10 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { generateQuizQuestionsWithGemma } from '@/lib/quiz/gemma-question-generator';
+import { classifyQuizGenerationError } from '@/lib/quiz/quiz-generation-errors';
 import {
-  generateQuizQuestionsWithGemma,
-  QuizQuestionGenerationUnavailableError,
-} from '@/lib/quiz/gemma-question-generator';
+  generateQuizQuestionsInBatches,
+  type QuizMissingReason,
+} from '@/lib/quiz/quiz-question-batches';
 import {
   type GeneratedQuizQuestion,
   merchantQuizGenerationRequestSchema,
@@ -15,6 +17,7 @@ import {
   type MerchantAuthContext,
   slugifyTitle,
 } from './quiz-generate-helpers';
+import { resolveQuizProductContext } from './quiz-generation-facts-lookup';
 import { resolveQuizPrizeSelection } from './quiz-prize-selection';
 
 export const maxDuration = 120;
@@ -46,26 +49,52 @@ async function handleGeneration(
     );
   }
 
-  let questions: GeneratedQuizQuestion[];
-  try {
-    questions = await generateQuizQuestionsWithGemma({
-      difficulty: parsed.data.difficulty,
-      merchantName: context.merchantDisplayName,
-      questionCountPerTopic: parsed.data.questionCountPerTopic,
-      topics: parsed.data.topics,
-    });
-  } catch (error) {
-    if (error instanceof QuizQuestionGenerationUnavailableError) {
+  const customQuestions: GeneratedQuizQuestion[] = (
+    parsed.data.customQuestions ?? []
+  ).map((item) => ({
+    correctOptionId: item.correctOptionId,
+    difficulty: parsed.data.difficulty,
+    explanation: item.explanation ?? 'Brand-approved question.',
+    options: item.options,
+    prompt: item.prompt,
+    topic:
+      item.topic ?? (parsed.data.title.slice(0, 80).trim() || 'Brand question'),
+  }));
+
+  let aiQuestions: GeneratedQuizQuestion[] = [];
+  let missingCount = 0;
+  let missingReason: QuizMissingReason | undefined;
+  if (parsed.data.topics.length > 0) {
+    const productContext = await resolveQuizProductContext(
+      context.supabase,
+      context.merchantId,
+      parsed.data,
+      { name: prizeProduct.name, productId: prizeProduct.productId }
+    );
+    try {
+      const generated = await generateQuizQuestionsInBatches(
+        {
+          difficulty: parsed.data.difficulty,
+          merchantName: context.merchantDisplayName,
+          ...(productContext ? { productContext } : {}),
+          questionCountPerTopic: parsed.data.questionCountPerTopic,
+          topics: parsed.data.topics,
+        },
+        { generate: generateQuizQuestionsWithGemma }
+      );
+      aiQuestions = generated.questions;
+      missingCount = generated.missingCount;
+      missingReason = generated.missingReason;
+    } catch (error) {
+      const failure = classifyQuizGenerationError(error);
       return NextResponse.json(
-        { error: 'Gemma quiz generation is not configured' },
-        { status: 503 }
+        { code: failure.code, error: failure.error },
+        { status: failure.status }
       );
     }
-    return NextResponse.json(
-      { error: 'Failed to generate quiz questions' },
-      { status: 502 }
-    );
   }
+
+  const questions = [...customQuestions, ...aiQuestions];
 
   const slots = createSlotRows(questions);
   const variantRows = createVariantRows(questions, slots);
@@ -73,6 +102,10 @@ async function handleGeneration(
     .rpc('create_merchant_quiz_draft', {
       p_merchant_id: context.merchantId,
       p_settings: {
+        ...(parsed.data.audioTitle
+          ? { audio_title: parsed.data.audioTitle }
+          : {}),
+        ...(parsed.data.audioUrl ? { audio_url: parsed.data.audioUrl } : {}),
         prize_name: prizeProduct.name,
         prize_condition: prizeProduct.condition,
         prize_product_id: prizeProduct.productId,
@@ -80,7 +113,23 @@ async function handleGeneration(
         prize_product_name: prizeProduct.name,
         prize_variant_id: prizeProduct.variantId,
         quiz_mode: parsed.data.mode,
+        ...(parsed.data.sponsorLogoUrl
+          ? { sponsor_logo_url: parsed.data.sponsorLogoUrl }
+          : {}),
+        ...(parsed.data.sponsorName
+          ? { sponsor_name: parsed.data.sponsorName }
+          : {}),
+        ...(parsed.data.sponsorProductSlug
+          ? { sponsor_product_slug: parsed.data.sponsorProductSlug }
+          : {}),
+        ...(parsed.data.sponsorTagline
+          ? { sponsor_tagline: parsed.data.sponsorTagline }
+          : {}),
+        ...(parsed.data.studyNotes?.length
+          ? { study_notes: parsed.data.studyNotes }
+          : {}),
         time_limit_seconds: parsed.data.timeLimitSeconds,
+        ...(parsed.data.timerMode ? { timer_mode: parsed.data.timerMode } : {}),
       },
       p_slug: slugifyTitle(parsed.data.title),
       p_slots: slots,
@@ -100,7 +149,14 @@ async function handleGeneration(
   // admin can review it before deliberately opening the event via the separate
   // POST /api/merchant/quiz/activate route (kept off this expensive-generation
   // rate-limit bucket).
-  return NextResponse.json({ event, questions }, { status: 201 });
+  return NextResponse.json(
+    {
+      event,
+      ...(missingCount > 0 ? { missingCount, missingReason } : {}),
+      questions,
+    },
+    { status: 201 }
+  );
 }
 
 export async function POST(request: NextRequest) {

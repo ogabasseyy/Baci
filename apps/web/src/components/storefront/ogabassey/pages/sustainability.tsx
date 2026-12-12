@@ -267,10 +267,10 @@ export const OgabasseyV2Sustainability: React.FC = () => {
             </div>
 
             <div className="mt-8 pt-8 border-t border-gray-100 bg-gray-50 rounded-2xl p-6">
-              <h4 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
+              <h3 className="font-bold text-gray-900 mb-4 flex items-center gap-2">
                 <Recycle className="text-green-600" size={18} /> What happens to
                 the broken parts?
-              </h4>
+              </h3>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="flex items-start gap-3">
                   <div className="bg-white p-2 rounded-lg border border-gray-100 text-red-500 shrink-0">

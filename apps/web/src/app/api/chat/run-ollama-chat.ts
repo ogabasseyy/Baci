@@ -66,6 +66,7 @@ export async function runOllamaChat(
   messages: Array<{ role: 'user' | 'assistant' | 'system'; content: string }>,
   options: {
     agenticCheckoutEnabled: boolean;
+    cartCardsEnabled?: boolean;
     baseUrl: string;
     model: string;
     basicAuth?: string;
@@ -76,6 +77,7 @@ export async function runOllamaChat(
   }
 ): Promise<Response | null> {
   const presentationCollector = createChatPresentationEventCollector();
+  const cartCardsEnabled = options.cartCardsEnabled !== false;
   let ollamaSideEffectingToolExecuted = false;
   const sideEffectingOllamaToolsWithEffects = new Set<string>();
   try {
@@ -85,13 +87,21 @@ export async function runOllamaChat(
       basicAuth: options.basicAuth,
       messages: buildChatMessages(messages, options.model, {
         checkoutEnabled: options.agenticCheckoutEnabled,
+        cartCardsEnabled,
         currency: options.currency,
         merchantName: options.merchantName,
         toolsEnabled: true,
       }),
-      tools: getOllamaAgenticChatTools(options.agenticCheckoutEnabled),
+      tools: getOllamaAgenticChatTools(options.agenticCheckoutEnabled).filter(
+        (tool) => cartCardsEnabled || tool.function.name !== 'addToCart'
+      ),
       executeToolCall: async (call) => {
         const toolName = call.function.name;
+        if (!cartCardsEnabled && toolName === 'addToCart') {
+          return JSON.stringify({
+            error: 'Open the product page to add this item.',
+          });
+        }
         if (
           isSideEffectingOllamaToolCall(call) &&
           sideEffectingOllamaToolsWithEffects.has(toolName)

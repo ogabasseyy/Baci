@@ -1,4 +1,5 @@
 import { type NextRequest, NextResponse } from 'next/server';
+import { withAgenticRestHeaders } from '@/lib/agentic/agentic-response-headers';
 import { verifyAgenticApiKey } from '@/lib/agentic/auth';
 import { calculateCheckoutSession } from '@/lib/agentic/checkout';
 import { reserveAgenticIdempotencyKey } from '@/lib/agentic/idempotency';
@@ -27,6 +28,13 @@ const CANCEL_CART_ROUTE = 'carts.cancel';
 type RouteProps = { params: Promise<{ id: string }> };
 
 export async function POST(request: NextRequest, props: RouteProps) {
+  return withAgenticRestHeaders(
+    await handleCartCancelPost(request, props),
+    request
+  );
+}
+
+async function handleCartCancelPost(request: NextRequest, props: RouteProps) {
   if (!verifyAgenticApiKey(request)) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }

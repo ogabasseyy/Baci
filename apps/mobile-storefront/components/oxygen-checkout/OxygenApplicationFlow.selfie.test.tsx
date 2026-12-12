@@ -48,7 +48,7 @@ it('keeps the verified OTP screen while the selfie link loads, with one loading 
   await act(async () => {});
   expect(screen.getByText('Code verified')).toBeTruthy();
   expect(
-    screen.getByRole('button', { name: 'Opening camera…' }).props
+    screen.getByRole('button', { name: 'Preparing selfie…' }).props
       .accessibilityState
   ).toEqual({ busy: true, disabled: true });
   expect(screen.queryByText('Opening facial verification')).toBeNull();

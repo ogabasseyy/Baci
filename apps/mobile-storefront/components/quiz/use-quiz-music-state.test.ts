@@ -27,4 +27,19 @@ describe('useQuizMusicState', () => {
     );
     expect(result.current.shouldPlay).toBe(false);
   });
+
+  it('keeps music playing while pending results but hides the duplicate top timer', () => {
+    const now = new Date('2026-08-13T12:00:00.000Z');
+    jest.spyOn(Date, 'now').mockReturnValue(now.getTime());
+    const { result } = renderHook(() =>
+      useQuizMusicState({
+        eventEndsAt: '2026-08-13T12:01:00.000Z',
+        hasActiveAttempt: false,
+        lifecycle: 'pending_results',
+        serverNow: now.toISOString(),
+        status: 'result',
+      })
+    );
+    expect(result.current).toEqual({ gameEndsIn: undefined, shouldPlay: true });
+  });
 });

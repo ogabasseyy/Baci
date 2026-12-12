@@ -5,60 +5,15 @@ import {
   QuizBatchPacker,
   QuizBatchReassembler,
 } from '../src/batch-packer';
-import type {
-  QuizAttemptBundle,
-  QuizEventConfig,
-  QuizRoomSealManifest,
-} from '../src/contracts';
+import type { QuizAttemptBundle, QuizRoomSealManifest } from '../src/contracts';
 import {
   createEmptyControlState,
   QuizControlStateStore,
 } from '../src/control-state';
 import { EventCoordinatorEngine } from '../src/coordinator';
-import { quizAnswerKeyHash } from '../src/crypto';
 import { NodeSqliteAdapter } from '../src/node-sqlite-adapter';
 import { QuizRoomEngine } from '../src/room-do';
-
-async function buildConfig(endsAtMs: number): Promise<QuizEventConfig> {
-  const correctHash = await quizAnswerKeyHash('opt-a');
-  const slots = Array.from({ length: 10 }, (_, idx) => {
-    const slotNum = idx + 1;
-    const slotId = `00000000-0000-4000-8000-${String(slotNum).padStart(12, '0')}`;
-    return {
-      id: slotId,
-      slotIndex: slotNum,
-      active: true,
-      variants: [
-        {
-          id: `10000000-0000-4000-8000-${String(slotNum).padStart(12, '0')}`,
-          slotId,
-          prompt: `Q${slotNum}?`,
-          options: [
-            { id: 'opt-a', label: 'A' },
-            { id: 'opt-b', label: 'B' },
-          ],
-          answerKeyHash: correctHash,
-          active: true,
-        },
-      ],
-    };
-  });
-
-  return {
-    eventId: 'evt-closure-001',
-    merchantId: 'merch-ogabassey',
-    mode: 'live',
-    contractVersion: 2,
-    rulesVersion: 'live-v1',
-    questionCount: 10,
-    timePerQuestionSeconds: 10,
-    maxAttempts: 1,
-    startsAtMs: endsAtMs - 120_000,
-    endsAtMs,
-    status: 'active',
-    slots,
-  };
-}
+import { buildConfig } from './fixtures/room-closure-config';
 
 describe('BatchPacker (<64KB split/duplicate/underfilled) and Coordinator room closure', () => {
   it('packs < 64,000 byte messages, flushes underfilled tail, deduplicates, and deterministically splits oversized transcripts', async () => {
@@ -293,7 +248,7 @@ describe('BatchPacker (<64KB split/duplicate/underfilled) and Coordinator room c
       startRequestId: 'req-c',
       appVersion: '2.0.0',
       platform: 'web',
-      nowMs: endsAtMs - 5_000,
+      nowMs: endsAtMs - 10_000,
     });
 
     const roomMap = new Map<string, QuizRoomEngine>([

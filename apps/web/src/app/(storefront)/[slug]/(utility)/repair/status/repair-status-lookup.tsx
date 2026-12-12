@@ -46,6 +46,13 @@ async function fetchRepairStatus(
       message: 'Please enter a valid ticket number and email.',
     };
   }
+  if (response.status === 503) {
+    return {
+      kind: 'error',
+      message:
+        'Repair status is temporarily unavailable. Please try again shortly.',
+    };
+  }
   if (!response.ok) {
     return {
       kind: 'error',
@@ -105,6 +112,7 @@ export function RepairStatusLookup({
         <div className="space-y-2">
           <Label htmlFor="repair-ticket">Ticket number</Label>
           <Input
+            className="min-h-11 rounded-xl border-store-border bg-store-background text-store-background-text"
             autoComplete="off"
             id="repair-ticket"
             inputMode="numeric"
@@ -117,6 +125,7 @@ export function RepairStatusLookup({
         <div className="space-y-2">
           <Label htmlFor="repair-email">Email used to book</Label>
           <Input
+            className="min-h-11 rounded-xl border-store-border bg-store-background text-store-background-text"
             autoComplete="email"
             id="repair-email"
             onChange={(event) => setEmail(event.target.value)}
@@ -126,9 +135,16 @@ export function RepairStatusLookup({
             value={email}
           />
         </div>
-        <Button className="w-full" disabled={loading} type="submit">
+        <Button
+          className="w-full min-h-11 rounded-xl bg-store-primary text-store-primary-text hover:bg-store-primary/90"
+          disabled={loading}
+          type="submit"
+        >
           {loading ? (
-            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            <Loader2
+              className="h-4 w-4 motion-safe:animate-spin"
+              aria-hidden="true"
+            />
           ) : (
             <Search className="h-4 w-4" aria-hidden="true" />
           )}
@@ -137,13 +153,19 @@ export function RepairStatusLookup({
       </form>
 
       {error ? (
-        <p className="rounded-lg border border-red-100 bg-red-50 px-4 py-3 text-red-600 text-sm">
+        <p
+          role="alert"
+          className="repair-status-error rounded-xl border px-4 py-3 text-sm"
+        >
           {error}
         </p>
       ) : null}
 
       {notFound ? (
-        <p className="rounded-lg border border-store-border bg-store-background-text/5 px-4 py-3 text-sm text-store-background-text/70">
+        <p
+          role="status"
+          className="rounded-lg border border-store-border bg-store-background-text/5 px-4 py-3 text-sm text-store-background-text/70"
+        >
           We couldn't find a repair matching that ticket number and email.
           Double-check both and try again.
         </p>

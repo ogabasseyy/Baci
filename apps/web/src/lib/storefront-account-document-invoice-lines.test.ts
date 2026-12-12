@@ -19,6 +19,58 @@ function baseInput(overrides: Record<string, unknown> = {}) {
 }
 
 describe('buildInvoiceContent', () => {
+  it('keeps recorded VAT and payable fiscal totals in pinned merchant amendments', () => {
+    const result = buildInvoiceContent(
+      baseInput({
+        merchantRecordedPricing: true,
+        order: { tax_exclusive_amount: 150, fulfillment_details: null },
+        merchant: { vat_registration_status: 'registered', vat_rate: 7.5 },
+        orderItems: [
+          {
+            id: 'zero',
+            product_id: 'product-1',
+            name: 'Zero-rated item',
+            quantity: 1,
+            price: 50,
+            vat_category_code: 'Z',
+            vat_rate: 0,
+            vat_amount: 0,
+          },
+          {
+            id: 'standard',
+            product_id: 'product-2',
+            name: 'Standard item',
+            quantity: 1,
+            price: 100,
+            vat_category_code: 'S',
+            vat_rate: 7.5,
+            vat_amount: 7.5,
+          },
+        ],
+        taxRows: [
+          {
+            vat_category_code: 'S',
+            vat_rate: 7.5,
+            taxable_amount: 100,
+            tax_amount: 7.5,
+            exemption_reason: null,
+          },
+        ],
+        taxAmount: 7.5,
+        subtotal: 150,
+        shippingFee: 20,
+        discountAmount: 10,
+        preTaxTotal: 165,
+        taxInclusiveAmount: 172.5,
+      })
+    );
+    expect(result.invoiceItems.map((item) => item.vat_amount)).toEqual([
+      0, 7.5,
+    ]);
+    expect(result.documentTaxExclusive).toBe(165);
+    expect(result.documentTaxInclusive).toBe(172.5);
+  });
+
   it('falls back to a zero-rated bucket for non-VAT merchants', () => {
     const result = buildInvoiceContent(
       baseInput({ subtotal: 100, preTaxTotal: 90, taxInclusiveAmount: 90 })

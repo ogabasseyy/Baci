@@ -1,5 +1,9 @@
 import type { McpServer } from '@modelcontextprotocol/server';
 import { builderError } from '../src/lib/builder-connector/errors';
+import {
+  BUILDER_METADATA_URL,
+  BUILDER_PILOT_METADATA_URL,
+} from '../src/lib/builder-connector/resource';
 import { builderToolPolicy } from '../src/lib/builder-connector/tool-policy';
 import { experienceToolPolicy } from '../src/lib/experience/tool-policy';
 import { implementedBuilderTools } from '../src/schemas/builder-implemented-tools';
@@ -19,11 +23,14 @@ import { createExperienceEvidenceClient } from './experience-evidence-client';
 import { experienceToolDescriptions } from './experience-metadata';
 import { experienceMcpToolResult } from './experience-tool-result';
 import { builderToolDescriptions } from './metadata';
+import { pilotBuilderTools } from './pilot-builder-tools';
+import { pilotExperienceTools } from './pilot-experience-tools';
 import { builderPreviewToolMeta } from './preview-resource';
 import { builderToolResult } from './tool-result';
 export interface BuilderMcpDependencies {
   /** Request-local outer resource token. Never an upstream Supabase token or MCP session ID. */
   bearerToken?: string;
+  pilot?: true;
   experience?: {
     enabled: true;
     readImage?: ReturnType<typeof createExperienceEvidenceClient>;
@@ -41,7 +48,14 @@ export function registerBuilderTools(
   server: McpServer,
   deps: BuilderMcpDependencies
 ) {
-  for (const name of implementedBuilderTools) {
+  const metadataUrl = deps.pilot
+    ? BUILDER_PILOT_METADATA_URL
+    : BUILDER_METADATA_URL;
+  const builderTools = deps.pilot ? pilotBuilderTools : implementedBuilderTools;
+  const experienceTools = deps.pilot
+    ? pilotExperienceTools
+    : experienceToolNames;
+  for (const name of builderTools) {
     const policy = builderToolPolicy[name];
     server.registerTool(
       name,
@@ -57,7 +71,11 @@ export function registerBuilderTools(
       },
       async (input: unknown) => {
         if (!deps.bearerToken)
-          return builderToolResult(name, builderError('CONNECTION_REVOKED'));
+          return builderToolResult(
+            name,
+            builderError('CONNECTION_REVOKED'),
+            metadataUrl
+          );
         try {
           return builderToolResult(
             name,
@@ -66,17 +84,26 @@ export function registerBuilderTools(
               name,
               input,
               deps.signal
-            )
+            ),
+            metadataUrl
           );
         } catch {
-          return builderToolResult(name, builderError('OPERATION_FAILED'));
+          return builderToolResult(
+            name,
+            builderError('OPERATION_FAILED'),
+            metadataUrl
+          );
         }
       }
     );
   }
   if (deps.experience?.enabled)
-    for (const name of experienceToolNames) {
+    for (const name of experienceTools) {
       const policy = experienceToolPolicy[name];
+      const formatResult = (
+        result: unknown,
+        options?: Parameters<typeof experienceMcpToolResult>[3]
+      ) => experienceMcpToolResult(name, result, metadataUrl, options);
       server.registerTool(
         name,
         {
@@ -88,7 +115,7 @@ export function registerBuilderTools(
         },
         async (input: unknown) => {
           if (!deps.bearerToken)
-            return experienceMcpToolResult(name, {
+            return formatResult({
               status: 'error',
               code: 'CONNECTION_REVOKED',
               error: 'Experience request unavailable.',
@@ -107,7 +134,7 @@ export function registerBuilderTools(
               typeof input.evidenceId === 'string'
                 ? input.evidenceId
                 : undefined;
-            return experienceMcpToolResult(name, result, {
+            return formatResult(result, {
               token: deps.bearerToken,
               evidenceId,
               readImage:
@@ -115,7 +142,7 @@ export function registerBuilderTools(
               signal: deps.signal,
             });
           } catch {
-            return experienceMcpToolResult(name, {
+            return formatResult({
               status: 'error',
               code: 'UNAVAILABLE',
               error: 'Experience request unavailable.',
@@ -128,7 +155,7 @@ export function registerBuilderTools(
   // Mirror the same schema/policy metadata at the wire level for OpenAI discovery.
   server.server.setRequestHandler('tools/list', async () => ({
     tools: [
-      ...implementedBuilderTools.map((name) => ({
+      ...builderTools.map((name) => ({
         name,
         ...builderToolDescriptions[name],
         ...listedBuilderSchemas(name),
@@ -140,7 +167,7 @@ export function registerBuilderTools(
         },
       })),
       ...(deps.experience?.enabled
-        ? experienceToolNames.map((name) => ({
+        ? experienceTools.map((name) => ({
             name,
             ...experienceToolDescriptions[name],
             ...listedExperienceSchemas(name),

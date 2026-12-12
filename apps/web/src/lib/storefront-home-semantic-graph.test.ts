@@ -259,4 +259,82 @@ describe('buildStorefrontHomeSemanticGraph', () => {
       expect.arrayContaining([{ '@id': 'https://ogabassey.com/blog#blog' }])
     );
   });
+
+  it('orders in-stock products ahead of out-of-stock products in #featured-products and renumbers positions', () => {
+    const schema = buildStorefrontHomeSemanticGraph({
+      baseUrl: 'https://ogabassey.com',
+      categories: [],
+      collectionSchema: {
+        '@context': 'https://schema.org',
+        '@type': 'CollectionPage',
+        name: 'Ogabassey featured products',
+        url: 'https://ogabassey.com',
+        mainEntity: {
+          '@type': 'ItemList',
+          numberOfItems: 3,
+          itemListElement: [
+            {
+              '@type': 'ListItem',
+              position: 1,
+              item: {
+                '@type': 'Product',
+                name: 'Sold Out One',
+                offers: {
+                  '@type': 'Offer',
+                  availability: 'https://schema.org/OutOfStock',
+                },
+              },
+            },
+            {
+              '@type': 'ListItem',
+              position: 2,
+              item: {
+                '@type': 'Product',
+                name: 'Available Phone',
+                offers: {
+                  '@type': 'Offer',
+                  availability: 'https://schema.org/InStock',
+                },
+              },
+            },
+            {
+              '@type': 'ListItem',
+              position: 3,
+              item: {
+                '@type': 'Product',
+                name: 'Sold Out Two',
+                offers: {
+                  '@type': 'Offer',
+                  availability: 'https://schema.org/OutOfStock',
+                },
+              },
+            },
+          ],
+        },
+      },
+      description: 'Shop gadgets in Nigeria.',
+      identityGraph,
+      merchantName: 'Ogabassey',
+      products: [makeProduct()],
+    });
+
+    const homepage = schema['@graph'].find(
+      (node) => node['@id'] === 'https://ogabassey.com/#homepage'
+    ) as {
+      mainEntity?: {
+        itemListElement?: Array<{ position: number; item: { name: string } }>;
+      };
+    };
+
+    expect(
+      homepage.mainEntity?.itemListElement?.map((entry) => ({
+        position: entry.position,
+        name: entry.item.name,
+      }))
+    ).toEqual([
+      { position: 1, name: 'Available Phone' },
+      { position: 2, name: 'Sold Out One' },
+      { position: 3, name: 'Sold Out Two' },
+    ]);
+  });
 });

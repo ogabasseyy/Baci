@@ -1,0 +1,196 @@
+.oga-wishlist {
+  --wish-paper: var(--store-background);
+  --wish-soft: var(--store-secondary, var(--wish-paper));
+  --wish-card: var(--store-surface, var(--wish-paper));
+  --wish-ink: var(--store-background-text, var(--store-foreground));
+  --wish-muted: color-mix(in srgb, var(--wish-ink) 76%, var(--wish-paper));
+  --wish-line: var(--store-border, color-mix(in srgb, var(--wish-ink) 16%, var(--wish-paper)));
+  --wish-primary: var(--store-primary);
+  --wish-primary-ink: var(--store-primary-text, #fff);
+  --wish-accent: var(--store-accent, var(--wish-primary));
+  --wish-active: color-mix(in srgb, var(--wish-accent) 12%, var(--wish-paper));
+  min-height: min(44rem, 80svh);
+  padding: clamp(1rem, 3.5vw, 3rem) clamp(1rem, 3vw, 2.5rem)
+    clamp(3rem, 6vw, 6rem);
+  background: var(--wish-paper);
+  color: var(--wish-ink);
+}
+
+.oga-wishlist-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: end;
+  gap: 1rem;
+  padding: clamp(1.25rem, 4vw, 3rem);
+  border: 1px solid var(--wish-line);
+  border-radius: 1.5rem;
+  background: var(--wish-soft);
+}
+
+.oga-wishlist h1 {
+  margin: 0 0 0.5rem;
+  font-size: clamp(2.125rem, 5vw, 4.25rem);
+  font-weight: 800;
+  line-height: 1;
+  letter-spacing: -0.05em;
+}
+
+.oga-wishlist-heading p,
+.oga-wishlist-state p,
+.oga-wishlist-product-info p {
+  color: var(--wish-muted);
+}
+
+.oga-wishlist-count,
+.oga-wishlist-switch button,
+.oga-wishlist-remove {
+  border: 1px solid var(--wish-line);
+  border-radius: 999px;
+  background: var(--wish-card);
+}
+
+.oga-wishlist-count {
+  padding: 0.5rem 0.875rem;
+  color: var(--wish-muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.oga-wishlist-switch {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-block: 1.25rem;
+}
+
+.oga-wishlist-switch button,
+.oga-wishlist-remove,
+.oga-wishlist-cta {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  min-height: 2.75rem;
+  padding-inline: 0.875rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+}
+
+.oga-wishlist-switch button[aria-pressed="true"],
+.oga-wishlist-remove:hover {
+  border-color: var(--wish-accent);
+  background: var(--wish-active);
+  color: var(--wish-accent);
+}
+
+.oga-wishlist-state,
+.oga-wishlist-card,
+.oga-wishlist-account .glass-themed {
+  overflow: hidden;
+  border: 1px solid var(--wish-line);
+  border-radius: 1.25rem;
+  background: var(--wish-card);
+}
+
+.oga-wishlist-state {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  padding: clamp(2rem, 6vw, 4.5rem) 1.25rem;
+  text-align: center;
+}
+
+.oga-wishlist-state svg,
+.oga-wishlist-remove {
+  color: var(--wish-accent);
+}
+
+.oga-wishlist-state h2 {
+  font-size: 1.25rem;
+  font-weight: 750;
+}
+
+.oga-wishlist-cta {
+  border-radius: 999px;
+  background: var(--wish-primary);
+  color: var(--wish-primary-ink);
+}
+
+.oga-wishlist-cta svg {
+  color: inherit;
+}
+
+.oga-wishlist-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: clamp(0.625rem, 1.6vw, 1.5rem);
+}
+
+.oga-wishlist-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.oga-wishlist-product {
+  display: block;
+  flex: 1;
+}
+
+.oga-wishlist-image {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: light-dark(var(--wish-soft), var(--ogabassey-thumbnail-dark));
+}
+
+.oga-wishlist-image img {
+  padding: clamp(0.5rem, 2vw, 1.25rem);
+  object-fit: contain;
+}
+
+.oga-wishlist-product-info {
+  display: grid;
+  gap: 0.25rem;
+  padding: clamp(0.625rem, 1.5vw, 1.25rem);
+  overflow-wrap: anywhere;
+}
+
+.oga-wishlist-product-info p {
+  font-size: 0.8125rem;
+}
+
+.oga-wishlist-product-info h2 {
+  font-size: clamp(0.9375rem, 1.6vw, 1.25rem);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.oga-wishlist-product-info strong {
+  font-size: clamp(1rem, 1.7vw, 1.375rem);
+}
+
+.oga-wishlist-remove {
+  align-self: start;
+  margin: 0 clamp(0.625rem, 1.5vw, 1.25rem) 0.75rem;
+}
+
+.oga-wishlist :is(a, button):focus-visible {
+  outline: 2px solid var(--wish-accent);
+  outline-offset: 2px;
+}
+
+.oga-wishlist-product:focus-visible {
+  outline-offset: -3px;
+}
+
+@media (min-width: 48rem) {
+  .oga-wishlist-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 64rem) {
+  .oga-wishlist-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

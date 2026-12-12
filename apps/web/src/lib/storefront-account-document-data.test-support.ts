@@ -3,6 +3,7 @@ import { vi } from 'vitest';
 
 export function createStorefrontDocumentSupabaseMock(options?: {
   canCancelResult?: { data: unknown; error: unknown };
+  amendmentDocument?: unknown;
   orderPatch?: Record<string, unknown>;
   paymentAccounts?: unknown[];
   taxSubtotals?: unknown[];
@@ -10,6 +11,12 @@ export function createStorefrontDocumentSupabaseMock(options?: {
 }) {
   type QueryResult = { data: unknown; error: unknown };
   const rpc = vi.fn((fn: string) => {
+    if (fn === 'read_paid_order_amendment_document') {
+      return Promise.resolve({
+        data: options?.amendmentDocument ?? null,
+        error: null,
+      });
+    }
     if (fn === 'customer_order_can_cancel') {
       return Promise.resolve(
         options?.canCancelResult ?? { data: true, error: null }

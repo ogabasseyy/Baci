@@ -1,6 +1,7 @@
 import Link from 'next/link';
 import { asRoute } from '@/lib/routes';
 import { CompareHubIntro } from './compare-hub-intro';
+import { CompareRouteStyles } from './compare-route-styles';
 
 interface CompareIndexFallbackProps {
   hideChrome?: boolean;
@@ -18,8 +19,9 @@ export function CompareIndexFallback({
         aria-labelledby="compare-loading-status"
         aria-live="polite"
         aria-busy="true"
-        className="space-y-6 pt-4"
+        className="compare-route space-y-6 pt-4"
       >
+        <CompareRouteStyles />
         <span id="compare-loading-status" className="sr-only">
           Loading compare products
         </span>
@@ -27,7 +29,7 @@ export function CompareIndexFallback({
           {[1, 2].map((idx) => (
             <div
               key={idx}
-              className="rounded-3xl border border-store-background-text/10 bg-store-background p-5 shadow-xs md:p-6 animate-pulse"
+              className="compare-surface rounded-3xl border border-store-background-text/10 bg-store-background p-5 shadow-xs md:p-6 animate-pulse"
             >
               <div className="flex items-center justify-between border-b border-store-background-text/5 pb-4">
                 <div className="space-y-2">
@@ -56,9 +58,10 @@ export function CompareIndexFallback({
       role="status"
       aria-label="Loading compare products"
       aria-live="polite"
-      className="block min-h-screen bg-[color-mix(in_srgb,var(--store-background)_94%,var(--store-background-text)_6%)] pb-20 pt-6"
+      className="compare-route block min-h-screen pb-20 pt-6"
     >
-      <div className="mx-auto max-w-[1400px] px-4 md:px-6">
+      <CompareRouteStyles />
+      <div className="compare-wrap">
         <div data-compare-hub-chrome="">
           <nav
             aria-label="Breadcrumb"

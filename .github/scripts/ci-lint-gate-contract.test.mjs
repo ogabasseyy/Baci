@@ -58,11 +58,11 @@ test('routes lint to the private runner only for an opted-in private repository 
   }
 });
 
-test('Knip receives a step-scoped 5 GiB heap limit', () => {
+test('Knip receives a step-scoped 6 GiB heap limit', () => {
   const job = workflow.jobs['quality-misc'];
   const knip = job.steps.find((step) => step.name === 'Run Knip Dead Code Check');
   assert.ok(knip);
-  assert.equal(knip.env.NODE_OPTIONS, '--max-old-space-size=5120');
+  assert.equal(knip.env.NODE_OPTIONS, '--max-old-space-size=6144');
   assert.equal(knip.run, 'pnpm knip');
   assert.equal(job.env?.NODE_OPTIONS, undefined);
 });

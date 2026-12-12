@@ -272,4 +272,84 @@ describe('SocialMediaCard', () => {
     expect(mockToast).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
+
+  it('syncs updated Twitter handle from external save into state and autosave ref so later edits do not clobber it', async () => {
+    vi.useFakeTimers();
+    mockUpdateSocial.mockResolvedValueOnce({
+      merchant: {
+        id: 'merchant-1',
+        social_media: { twitter: '@newstore', instagram: '@newig' },
+      },
+    });
+    const rendered = render(
+      <SocialMediaCard
+        initialSocialMedia={{ twitter: '@oldstore', instagram: '@oldig' }}
+        merchantId="merchant-1"
+        onSocialMediaChange={vi.fn()}
+      />
+    );
+
+    expect(screen.getByLabelText(/twitter/i)).toHaveValue('@oldstore');
+
+    rendered.rerender(
+      <SocialMediaCard
+        initialSocialMedia={{ twitter: '@oldstore', instagram: '@oldig' }}
+        merchantId="merchant-1"
+        onSocialMediaChange={vi.fn()}
+        syncState={{
+          mode: 'replace',
+          values: { twitter: '@newstore', instagram: '@oldig' },
+          version: 1,
+        }}
+      />
+    );
+
+    expect(screen.getByLabelText(/twitter/i)).toHaveValue('@newstore');
+
+    const instagramInput = screen.getByLabelText(/instagram/i);
+    fireEvent.change(instagramInput, { target: { value: '@newig' } });
+    fireEvent.blur(instagramInput);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(500);
+    });
+
+    expect(mockUpdateSocial).toHaveBeenCalledWith(
+      'merchant-1',
+      expect.objectContaining({
+        twitter: '@newstore',
+        instagram: '@newig',
+      })
+    );
+    vi.useRealTimers();
+  });
+
+  it('preserves in-flight Instagram edits when syncState runs in twitter-only mode', () => {
+    const rendered = render(
+      <SocialMediaCard
+        initialSocialMedia={{ twitter: '@oldstore', instagram: '@oldig' }}
+        merchantId="merchant-1"
+        onSocialMediaChange={vi.fn()}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText(/instagram/i), {
+      target: { value: '@draft-ig' },
+    });
+
+    rendered.rerender(
+      <SocialMediaCard
+        initialSocialMedia={{ twitter: '@oldstore', instagram: '@oldig' }}
+        merchantId="merchant-1"
+        onSocialMediaChange={vi.fn()}
+        syncState={{
+          mode: 'twitter-only',
+          values: { twitter: '@newstore', instagram: '@oldig' },
+          version: 1,
+        }}
+      />
+    );
+
+    expect(screen.getByLabelText(/twitter/i)).toHaveValue('@newstore');
+    expect(screen.getByLabelText(/instagram/i)).toHaveValue('@draft-ig');
+  });
 });

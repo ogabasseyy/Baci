@@ -1,4 +1,9 @@
 import type { PayOnDeliveryCheckoutGroup } from '@baci/shared/contracts';
+import type { ProformaInvoiceDueDays } from '@baci/shared/lib';
+import type {
+  OpenOxygenCheckoutOrder,
+  OpenOxygenConflictChoice,
+} from '@baci/shared/oxygen';
 import type { RefObject } from 'react';
 import type {
   PaymentMethodType,
@@ -31,10 +36,12 @@ export interface UseCheckoutSubmitParams {
   onRedvaultOrder?: (
     input: import('./redvault/RedvaultOrderReview').RedvaultReviewInput
   ) => void;
-  onShippingQuoteRejected?: () => void;
+  onShippingQuoteAccepted?: () => void;
+  onShippingQuoteRejected?: () => boolean | undefined;
   accountPassword: string;
   appliedDiscountCode?: string | null;
   billingCompanyName?: string;
+  invoiceDueDays?: ProformaInvoiceDueDays;
   availablePaymentMethods: PaymentMethodType[];
   clearCart: () => void | Promise<void>;
   currentShippingQuoteContextKey: string;
@@ -77,4 +84,7 @@ export interface UseCheckoutSubmitParams {
   /** Why a held transfer fell back, judged from the same live reads. */
   walletTransferFallbackReason?: () => WalletTransferFallback;
   walletSelection: WalletSelection | undefined;
+  promptOpenOxygenChoice?: (
+    openOrder: OpenOxygenCheckoutOrder
+  ) => Promise<OpenOxygenConflictChoice>;
 }

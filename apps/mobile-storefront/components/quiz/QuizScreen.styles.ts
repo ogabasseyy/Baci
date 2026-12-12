@@ -106,10 +106,12 @@ export function createQuizStyles(colors: QuizThemeColors) {
       resultIcon: {
         alignItems: 'center',
         backgroundColor: colors.card,
-        borderRadius: 32,
-        height: 56,
+        borderColor: colors.border,
+        borderRadius: 34,
+        borderWidth: 1,
+        height: 64,
         justifyContent: 'center',
-        width: 56,
+        width: 64,
       },
       resultTitle: {
         color: colors.text,
@@ -162,8 +164,12 @@ export function createQuizStyles(colors: QuizThemeColors) {
         fontWeight: '700',
       },
       resultScore: { color: colors.text, fontSize: 20, fontWeight: '800' },
-      prizeWinText: { color: colors.success, fontSize: 16, fontWeight: '800' },
-      prizeClaimHint: { color: colors.textSecondary, fontSize: 14 },
+      prizeWinText: { color: colors.success, fontSize: 16, fontWeight: '900' },
+      prizeClaimHint: {
+        color: colors.textSecondary,
+        fontSize: 13,
+        lineHeight: 19,
+      },
       finalStandings: {
         alignSelf: 'stretch',
         backgroundColor: colors.card,

@@ -1,3 +1,4 @@
+import { BUILDER_METADATA_URL } from '@/lib/builder-connector/resource';
 import { validateExperienceProfile } from './profile-validation';
 
 export { validateExperienceProfile } from './profile-validation';
@@ -45,6 +46,7 @@ export function composeExperienceRuntime(
     if (settings.profile === 'production')
       cleanups.push(installExperienceExecutionOrigin(settings.runtimeBase));
     const experience = createExperienceGateway({
+      metadataUrl: BUILDER_METADATA_URL,
       authenticate: settings.authenticate,
       execute: createExperienceToolDispatcher(settings.dispatcher),
     });

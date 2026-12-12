@@ -57,7 +57,7 @@ function makeProduct(): Product {
 }
 
 describe('DefaultProductPageRenderer', () => {
-  it('renders the generic product client with semantic sections', () => {
+  it('renders the generic product client with semantic sections', async () => {
     const semanticSections: ReactNode = (
       <section aria-label="Semantic product sections">
         Crawlable details
@@ -71,20 +71,20 @@ describe('DefaultProductPageRenderer', () => {
       />
     );
 
+    expect(
+      await screen.findByRole('article', { name: 'Default product detail' })
+    ).toHaveTextContent('HP Laptop 14');
     expect(mockDefaultProductDetailClient).toHaveBeenCalledWith(
       expect.objectContaining({
         product: expect.objectContaining({ name: 'HP Laptop 14' }),
       })
     );
     expect(
-      screen.getByRole('article', { name: 'Default product detail' })
-    ).toHaveTextContent('HP Laptop 14');
-    expect(
       screen.getByRole('region', { name: 'Semantic product sections' })
     ).toHaveTextContent('Crawlable details');
   });
 
-  it('preserves non-NGN merchant currency and basePath when outer shell merchant snapshot is null during SSR', () => {
+  it('preserves non-NGN merchant currency and basePath when outer shell merchant snapshot is null during SSR', async () => {
     render(
       <StorefrontMerchantProvider loading shellSnapshot={null} slug="">
         <DefaultProductPageRenderer
@@ -105,7 +105,7 @@ describe('DefaultProductPageRenderer', () => {
       </StorefrontMerchantProvider>
     );
 
-    expect(screen.getByTestId('currency-code')).toHaveTextContent('USD');
+    expect(await screen.findByTestId('currency-code')).toHaveTextContent('USD');
     expect(screen.getByTestId('formatted-price')).toHaveTextContent(
       '$645,600.00'
     );

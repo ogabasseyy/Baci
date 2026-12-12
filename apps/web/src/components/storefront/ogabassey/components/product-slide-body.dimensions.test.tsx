@@ -25,7 +25,7 @@ const SLIDE: LaunchProductSlide = {
 };
 
 describe('ProductSlideBody dimensions and srcSet cap', () => {
-  it('emits integer 560x256 dimensions, high-DPR srcSet up to 1920w, and no same-origin /cdn-image/ preload mismatch', () => {
+  it('emits integer 560x256 dimensions, high-DPR srcSet up to 1920w, and matching AVIF preload with no /cdn-image/ mismatch', () => {
     const markup = renderToStaticMarkup(
       <ProductSlideBody priority slide={SLIDE} />
     );
@@ -33,11 +33,20 @@ describe('ProductSlideBody dimensions and srcSet cap', () => {
     const doc = new DOMParser().parseFromString(markup, 'text/html');
     const source = doc.querySelector('picture source[type="image/avif"]');
     const img = doc.querySelector('picture img');
+    const preloadLink = doc.querySelector('link[rel="preload"]');
 
     expect(markup).not.toContain('/cdn-image/');
-    expect(doc.querySelector('link[rel="preload"]')).toBeNull();
-
     expect(source).not.toBeNull();
+    expect(preloadLink).not.toBeNull();
+    expect(preloadLink?.getAttribute('as')).toBe('image');
+    expect(preloadLink?.getAttribute('type')).toBe('image/avif');
+    expect(preloadLink?.getAttribute('fetchpriority')).toBe('high');
+    expect(preloadLink?.getAttribute('imagesizes')).toBe(
+      source?.getAttribute('sizes')
+    );
+    expect(preloadLink?.getAttribute('imagesrcset')).toBe(
+      source?.getAttribute('srcset')
+    );
     expect(source?.getAttribute('width')).toBe('560');
     expect(source?.getAttribute('height')).toBe('256');
     expect(source?.getAttribute('srcset')).toContain('640w');

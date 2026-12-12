@@ -138,6 +138,7 @@ jobs:
           EXPO_PUBLIC_WEB_API_URL: https://usebaci.com
           EXPO_PUBLIC_API_URL: https://usebaci.com
           EXPO_PUBLIC_QUIZ_EDGE_URL: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_URL || 'https://baci-quiz-room-prototype.ogabassey-ai.workers.dev' }}
+          EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED: ${{ vars.EXPO_PUBLIC_QUIZ_EDGE_ADMISSION_ENABLED || 'false' }}
           EXPO_PUBLIC_GOOGLE_MAPS_API_KEY: ${{ secrets.EXPO_PUBLIC_GOOGLE_MAPS_API_KEY }}
           EXPO_PUBLIC_POSTHOG_API_KEY: ${{ secrets.EXPO_PUBLIC_POSTHOG_API_KEY }}
           EXPO_PUBLIC_POSTHOG_HOST: ${{ secrets.EXPO_PUBLIC_POSTHOG_HOST }}

@@ -12,25 +12,36 @@ import { isClosedOxygenShippingStatus } from './oxygen-order-status';
 const orderSchema = z.object({
   id: z.uuid(),
   order_number: z.string().nullish(),
+  currency: z.string().nullish(),
   total: z.coerce.number().positive(),
   amount_paid: z.coerce.number().finite().nonnegative().optional(),
   wallet_amount_used: z.coerce.number().finite().nonnegative().optional(),
   payment_method: z.string(),
   payment_status: z.string(),
   shipping_status: z.string(),
+  cancelled_at: z.string().nullish(),
   customer_email: z.unknown().optional(),
+  customer_name: z.string().nullish(),
+  customer_phone: z.string().nullish(),
   shipping_address: z.unknown().optional(),
   delivery_method: z.unknown().optional(),
+  tracking_token: z.string().nullish(),
 });
 export class ZeroBalanceOxygenOrderError extends Error {
   readonly orderId: string;
   readonly orderNumber?: string;
+  readonly trackingToken?: string;
 
-  constructor(orderId: string, orderNumber?: string | null) {
+  constructor(
+    orderId: string,
+    orderNumber?: string | null,
+    trackingToken?: string | null
+  ) {
     super('Choose another payment option for this zero-balance order.');
     this.name = 'ZeroBalanceOxygenOrderError';
     this.orderId = orderId;
     this.orderNumber = orderNumber ?? undefined;
+    this.trackingToken = trackingToken ?? undefined;
   }
 }
 
@@ -50,7 +61,7 @@ export async function readOwnedOxygenOrder(
     supabase
       .from('orders')
       .select(
-        'id,order_number,total,amount_paid,wallet_amount_used,payment_method,payment_status,shipping_status,customer_email,shipping_address,delivery_method'
+        'id,order_number,currency,total,amount_paid,wallet_amount_used,payment_method,payment_status,shipping_status,cancelled_at,customer_email,customer_name,customer_phone,shipping_address,delivery_method,tracking_token'
       )
       .eq('id', orderId)
       .eq('customer_id', customerId)
@@ -79,6 +90,7 @@ export async function readOwnedOxygenOrder(
       'This order uses another payment method. Open it from your order history.'
     );
   if (
+    order.cancelled_at ||
     isClosedOxygenShippingStatus(order.shipping_status) ||
     // Funded orders can be read back for the standard confirmation screen.
     !['unpaid', 'pending', 'paid', 'bnpl_approved'].includes(
@@ -102,7 +114,11 @@ export async function readOwnedOxygenOrder(
     walletReversedCredit: walletSummary.reversedCredit,
   });
   if (isPreGateway && payableTotal <= 0) {
-    throw new ZeroBalanceOxygenOrderError(order.id, order.order_number);
+    throw new ZeroBalanceOxygenOrderError(
+      order.id,
+      order.order_number,
+      order.tracking_token
+    );
   }
   const effectiveWalletCredit = walletSummary.hasCompletedReversal
     ? walletSummary.netCredit

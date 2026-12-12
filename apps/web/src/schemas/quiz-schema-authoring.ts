@@ -15,7 +15,7 @@ import {
   QUIZ_TEST_MIN_MAX_ATTEMPTS,
   QUIZ_TEST_MIN_VARIANTS_PER_QUESTION,
 } from '@baci/shared/constants';
-import { quizModeSchema } from '@baci/shared/schemas';
+import { quizModeSchema, quizTimerModeSchema } from '@baci/shared/schemas';
 import { z } from 'zod';
 import {
   quizDifficultySchema,
@@ -24,8 +24,54 @@ import {
   quizUuidSchema,
 } from './quiz-schema-primitives';
 
+const customQuizOptionSchema = z.strictObject({
+  id: z.string().trim().min(1).max(20),
+  label: z.string().trim().min(1).max(160),
+});
+
+export const customQuizQuestionInputSchema = z
+  .strictObject({
+    correctOptionId: z.string().trim().min(1).max(20),
+    explanation: z.string().trim().min(1).max(500).optional(),
+    options: z.array(customQuizOptionSchema).min(2).max(4),
+    prompt: z.string().trim().min(8).max(300),
+    topic: quizTopicSchema.optional(),
+  })
+  .superRefine((value, context) => {
+    const optionIds = value.options.map((option) => option.id.toLowerCase());
+    if (new Set(optionIds).size !== optionIds.length) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Option ids must be unique (case-insensitive)',
+        path: ['options'],
+      });
+    }
+    if (!value.options.some((option) => option.id === value.correctOptionId)) {
+      context.addIssue({
+        code: 'custom',
+        message: 'correctOptionId must match one of the option ids',
+        path: ['correctOptionId'],
+      });
+    }
+  });
+
+const optionalHttpsUrlSchema = z
+  .string()
+  .trim()
+  .url()
+  .refine((value) => /^https:\/\//i.test(value), {
+    message: 'Must be an https:// URL',
+  })
+  .optional();
+
 export const merchantQuizGenerationRequestSchema = z
   .strictObject({
+    audioTitle: z.string().trim().min(1).max(80).optional(),
+    audioUrl: optionalHttpsUrlSchema,
+    customQuestions: z
+      .array(customQuizQuestionInputSchema)
+      .max(QUIZ_MAX_LOGICAL_QUESTIONS)
+      .optional(),
     difficulty: quizDifficultySchema.prefault('standard'),
     maxAttempts: z.coerce
       .number()
@@ -48,14 +94,26 @@ export const merchantQuizGenerationRequestSchema = z
       .min(QUIZ_MIN_QUESTIONS_PER_TOPIC)
       .max(QUIZ_MAX_QUESTIONS_PER_TOPIC)
       .prefault(QUIZ_MIN_QUESTIONS_PER_TOPIC),
+    sponsorLogoUrl: optionalHttpsUrlSchema,
+    sponsorName: z.string().trim().min(1).max(80).optional(),
+    sponsorProductSlug: z
+      .string()
+      .trim()
+      .min(1)
+      .max(160)
+      .regex(/^[a-z0-9-]+$/i, 'Use a valid product slug')
+      .optional(),
+    sponsorTagline: z.string().trim().min(1).max(80).optional(),
+    studyNotes: z.array(z.string().trim().min(1).max(200)).max(6).optional(),
     timeLimitSeconds: z.coerce
       .number()
       .int()
       .min(QUIZ_MIN_TIME_PER_QUESTION_SECONDS)
       .max(QUIZ_MAX_TIME_PER_QUESTION_SECONDS)
       .prefault(QUIZ_DEFAULT_TIME_PER_QUESTION_SECONDS),
+    timerMode: quizTimerModeSchema.optional(),
     title: z.string().trim().min(3).max(120),
-    topics: z.array(quizTopicSchema).min(1).max(QUIZ_MAX_TOPICS),
+    topics: z.array(quizTopicSchema).max(QUIZ_MAX_TOPICS),
     variantsPerQuestion: z.coerce
       .number()
       .int()
@@ -64,10 +122,19 @@ export const merchantQuizGenerationRequestSchema = z
       .optional(),
   })
   .superRefine((value, context) => {
-    if (
-      value.questionCountPerTopic * value.topics.length >
-      QUIZ_MAX_LOGICAL_QUESTIONS
-    ) {
+    const customCount = value.customQuestions?.length ?? 0;
+    const aiCount =
+      value.topics.length > 0
+        ? value.questionCountPerTopic * value.topics.length
+        : 0;
+    if (customCount + aiCount < 1) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Add at least one topic or custom question',
+        path: ['topics'],
+      });
+    }
+    if (customCount + aiCount > QUIZ_MAX_LOGICAL_QUESTIONS) {
       context.addIssue({
         code: 'custom',
         message: `A quiz cannot exceed ${QUIZ_MAX_LOGICAL_QUESTIONS} logical questions`,
@@ -165,6 +232,8 @@ const generatedQuizQuestionBaseSchema = z.object({
   correctOptionId: z.string().trim().min(1).max(20),
   difficulty: quizDifficultySchema,
   explanation: z.string().trim().min(1).max(500),
+  // Optional so existing consumers and ungrounded questions keep working.
+  factIds: z.array(z.string().trim().min(1).max(20)).max(6).optional(),
   options: z.array(generatedQuizOptionSchema).min(2).max(6),
   prompt: z.string().trim().min(8).max(300),
   topic: quizTopicSchema,
@@ -198,6 +267,11 @@ const merchantQuizEventSummarySchema = z.object({
 
 export const merchantQuizGenerationResponseSchema = z.object({
   event: merchantQuizEventSummarySchema,
+  // AI questions that could not be generated or were filtered out.
+  missingCount: z.number().int().min(0).optional(),
+  missingReason: z
+    .enum(['generation_incomplete', 'insufficient_distinct_facts'])
+    .optional(),
   questions: z.array(generatedQuizQuestionBaseSchema).min(1),
 });
 
@@ -205,6 +279,9 @@ export const merchantQuizActivationResponseSchema = z.object({
   event: merchantQuizEventSummarySchema,
 });
 
+export type CustomQuizQuestionInput = z.infer<
+  typeof customQuizQuestionInputSchema
+>;
 export type MerchantQuizGenerationInput = z.infer<
   typeof merchantQuizGenerationRequestSchema
 >;

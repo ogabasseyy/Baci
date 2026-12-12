@@ -1,0 +1,31 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+group = 'expo.modules.baciquizappcheck'
+version = '1.0.0'
+android {
+  namespace 'expo.modules.baciquizappcheck'
+}
+// Use the same official Firebase BOM as the installed RNFBApp package.
+def firebaseBom
+try {
+  firebaseBom = providers.exec {
+    workingDir rootDir
+    commandLine 'node', '--print', "require('@react-native-firebase/app/package.json').sdkVersions?.android?.firebase ?? ''"
+  }.standardOutput.asText.get().trim()
+} catch (Exception cause) {
+  throw new GradleException(
+    'Quiz App Check could not read the Firebase BOM from @react-native-firebase/app. Ensure Node is available and install the locked JavaScript dependencies before building Android.',
+    cause
+  )
+}
+if (!(firebaseBom ==~ /[0-9]+\.[0-9]+\.[0-9]+/)) {
+  throw new GradleException(
+    'Quiz App Check requires an exact Firebase BOM version in @react-native-firebase/app package.json at sdkVersions.android.firebase.'
+  )
+}
+dependencies {
+  implementation platform("com.google.firebase:firebase-bom:${firebaseBom}")
+  implementation 'com.google.firebase:firebase-appcheck-playintegrity'
+}

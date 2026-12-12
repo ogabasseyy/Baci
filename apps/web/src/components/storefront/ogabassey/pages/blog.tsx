@@ -95,6 +95,8 @@ export function OgabasseyV2Blog({
   );
   const activeCategory = category || 'All';
   const isSearching = Boolean(searchQuery);
+  const isCategoryArchive = activeCategory !== 'All';
+  const archiveTitle = isCategoryArchive ? activeCategory : 'The Ogabassey Blog';
   const categories = getCategoryLabels(propCategories);
   const publishedCategories = (propCategories ?? [])
     .map((entry) => entry.name)
@@ -103,38 +105,39 @@ export function OgabasseyV2Blog({
     activeCategory === 'All'
       ? posts
       : posts.filter((post) => post.category === activeCategory);
-  const featuredPost = posts.find((post) => post.featured) || posts[0];
+  const featuredPost =
+    !hideFeaturedStory && !isSearching && !isCategoryArchive
+      ? posts.find((post) => post.featured) || posts[0]
+      : undefined;
   const gridPosts = filteredPosts.filter(
-    (post) =>
-      hideFeaturedStory ||
-      post.id !== featuredPost?.id ||
-      activeCategory !== 'All'
+    (post) => post.id !== featuredPost?.id
   );
 
   if (posts.length === 0) {
     return (
-      <div className="min-h-screen bg-gray-50 pb-20 pt-4">
+      <div className="ogabassey-blog-listing min-h-screen bg-gray-50 pt-4 pb-20">
         <div className="mb-8 border-gray-100 border-b bg-white pt-8 pb-10">
           <div className="mx-auto max-w-[1400px] px-4 text-center md:px-6">
             <h1 className="mb-4 font-extrabold text-3xl text-gray-900 tracking-tight md:text-5xl">
-              The Ogabassey Blog
+              {archiveTitle}
             </h1>
-            <p className="text-gray-500 text-lg">No posts found.</p>
           </div>
         </div>
         <div className="mx-auto max-w-[1400px] px-4 md:px-6">
           <div className="rounded-2xl border border-gray-100 bg-white p-12 text-center">
             <h2 className="mb-4 font-bold text-2xl text-gray-900">
-              No posts yet
+              {isSearching ? 'No posts match your search' : 'No posts yet'}
             </h2>
             <p className="mb-6 text-gray-500">
-              Check back soon for expert reviews, tips, and guides!
+              {isSearching
+                ? 'Try a different search or browse all articles.'
+                : 'Check back soon for reviews, tips, and guides.'}
             </p>
             <Link
-              href={asRoute(joinRouteBasePath(basePath, '/'))}
+              href={asRoute(blogHref(basePath))}
               className="inline-flex items-center gap-2 rounded-xl bg-red-600 px-6 py-3 font-bold text-white transition-colors hover:bg-red-700"
             >
-              Back to Store <ArrowRight size={20} />
+              Browse all articles <ArrowRight size={20} aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -143,7 +146,7 @@ export function OgabasseyV2Blog({
   }
 
   return (
-    <div className="min-h-screen bg-gray-50 pt-4 pb-20">
+    <div className="ogabassey-blog-listing min-h-screen bg-gray-50 pt-4 pb-20">
       <div className="mx-auto max-w-[1400px] px-4 pt-8 md:px-6 md:pt-12">
         <div className="mb-12 flex flex-col items-center justify-center text-center">
           {isSearching ? (
@@ -152,10 +155,13 @@ export function OgabasseyV2Blog({
                 <Search size={16} /> Search Results
               </div>
               <h1 className="mb-6 font-black text-4xl text-gray-900 leading-none tracking-tight md:text-6xl">
-                For &quot;{searchQuery}&quot;
+                {isCategoryArchive ? archiveTitle : <>For &quot;{searchQuery}&quot;</>}
               </h1>
+              {isCategoryArchive && (
+                <p className="mb-3 text-gray-600">For &quot;{searchQuery}&quot;</p>
+              )}
               <Link
-                href={asRoute(blogHref(basePath))}
+                href={asRoute(blogCategoryHref(basePath, activeCategory, publishedCategories))}
                 className="inline-flex items-center gap-2 border-gray-300 border-b pb-0.5 text-gray-500 transition-colors hover:border-gray-900 hover:text-gray-900"
               >
                 <ArrowRight size={16} className="rotate-180" />
@@ -165,20 +171,18 @@ export function OgabasseyV2Blog({
           ) : (
             <div className="w-full text-center">
               <h1 className="mb-4 font-black text-4xl text-gray-900 leading-[0.9] tracking-tight md:text-7xl">
-                The Ogabassey Blog
+                {archiveTitle}
               </h1>
-              <p className="mx-auto w-full text-gray-500 text-lg leading-relaxed md:text-xl">
-                Tech reviews, sustainability guides, and the latest from the
-                world of gadgets.
-              </p>
+              {!isCategoryArchive && (
+                <p className="mx-auto w-full text-gray-500 text-lg leading-relaxed md:text-xl">
+                  Tech reviews, sustainability guides, and the latest from the world of gadgets.
+                </p>
+              )}
             </div>
           )}
         </div>
 
-        {!hideFeaturedStory &&
-          !isSearching &&
-          activeCategory === 'All' &&
-          featuredPost && (
+        {featuredPost && (
             <BlogFeaturedStory
               basePath={basePath}
               featuredPost={featuredPost}
@@ -187,7 +191,7 @@ export function OgabasseyV2Blog({
             />
           )}
 
-        <div className="sticky top-20 z-30 -mx-4 mb-10 border-gray-200/50 border-b bg-gray-50/95 px-4 pt-2 pb-6 backdrop-blur-xs md:mx-0 md:px-0">
+        <div className="ogabassey-blog-filters sticky top-20 z-30 -mx-4 mb-10 border-gray-200/50 border-b bg-gray-50/95 px-4 pt-2 pb-6 backdrop-blur-xs md:mx-0 md:px-0">
           <div className="hide-scrollbar flex items-center gap-2 overflow-x-auto md:gap-3">
             <span className="mr-2 shrink-0 font-bold text-gray-400 text-xs uppercase tracking-widest">
               Filter By:
@@ -247,14 +251,14 @@ export function OgabasseyV2Blog({
           })}
         </div>
 
-        <div className="mb-16 flex flex-col items-center gap-8 rounded-3xl border border-green-100 bg-linear-to-br from-green-50 to-emerald-50 p-8 shadow-lg md:flex-row md:p-12">
+        <div className="ogabassey-blog-green mb-16 flex flex-col items-center gap-8 rounded-3xl border border-green-100 bg-linear-to-br from-green-50 to-emerald-50 p-8 shadow-lg md:flex-row md:p-12">
           <div className="shrink-0 rotate-3 transform rounded-2xl bg-white p-6 text-green-600 shadow-md">
             <Battery size={40} />
           </div>
           <div className="flex-1 text-center md:text-left">
-            <h3 className="mb-3 font-black text-2xl text-gray-900">
+            <h2 className="mb-3 font-black text-2xl text-gray-900">
               Extend Your Tech&apos;s Life
-            </h3>
+            </h2>
             <p className="text-gray-600 text-lg">
               Keeping your phone battery between 20% and 80% can double its
               lifespan. Read more tips in our{' '}

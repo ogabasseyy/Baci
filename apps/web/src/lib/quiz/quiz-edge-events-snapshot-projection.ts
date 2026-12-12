@@ -12,6 +12,7 @@ export interface SnapshotQuizEventRow {
   mode: string;
   status: string;
   backend_mode?: string | null;
+  edge_admission_enabled?: boolean | null;
   compliance_verified?: boolean | null;
   regulatory_basis?: string | null;
   regulatory_jurisdiction?: string | null;
@@ -61,6 +62,22 @@ export function projectRowToPublicV2Event(
     const val = settings[key];
     return typeof val === 'string' && val.trim().length > 0 ? val.trim() : null;
   };
+  const httpsUrl = (key: string): string | null => {
+    const val = str(key);
+    return val && /^https:\/\//i.test(val) ? val : null;
+  };
+  const studyNotesRaw = settings.study_notes;
+  const studyNotes = Array.isArray(studyNotesRaw)
+    ? studyNotesRaw
+        .filter((item): item is string => typeof item === 'string')
+        .map((item) => item.trim())
+        .filter((item) => item.length > 0 && item.length <= 200)
+        .slice(0, 6)
+    : undefined;
+  const timerMode =
+    settings.timer_mode === 'total_time_only'
+      ? 'total_time_only'
+      : 'per_question';
   const endsAtMs = row.ends_at ? Date.parse(row.ends_at) : Number.NaN;
   const effectiveStatus =
     Number.isFinite(endsAtMs) && endsAtMs <= nowMs && !row.results_published_at
@@ -68,9 +85,12 @@ export function projectRowToPublicV2Event(
       : row.status;
 
   const parsed = quizV2EventSchema.safeParse({
+    ...(str('audio_title') ? { audioTitle: str('audio_title') } : {}),
+    ...(httpsUrl('audio_url') ? { audioUrl: httpsUrl('audio_url') } : {}),
     ...(row.backend_mode === 'edge_rooms' || row.backend_mode === 'postgres'
       ? { backendMode: row.backend_mode }
       : {}),
+    ...(row.edge_admission_enabled ? { edgeAdmissionEnabled: true } : {}),
     contractVersion: 2,
     endsAt: row.ends_at,
     id: row.id,
@@ -89,10 +109,22 @@ export function projectRowToPublicV2Event(
     questionCount: row.question_count,
     resultsPublishedAt: row.results_published_at,
     rulesVersion: row.rules_version,
+    ...(httpsUrl('sponsor_logo_url')
+      ? { sponsorLogoUrl: httpsUrl('sponsor_logo_url') }
+      : {}),
+    ...(str('sponsor_name') ? { sponsorName: str('sponsor_name') } : {}),
+    ...(str('sponsor_product_slug')
+      ? { sponsorProductSlug: str('sponsor_product_slug') }
+      : {}),
+    ...(str('sponsor_tagline')
+      ? { sponsorTagline: str('sponsor_tagline') }
+      : {}),
     startsAt: row.starts_at,
     status: effectiveStatus,
+    ...(studyNotes && studyNotes.length > 0 ? { studyNotes } : {}),
     timePerQuestionSeconds: row.time_per_question_seconds,
     timeZone: row.time_zone,
+    timerMode,
     title: row.title,
   });
   return parsed.success ? (parsed.data as Record<string, unknown>) : null;

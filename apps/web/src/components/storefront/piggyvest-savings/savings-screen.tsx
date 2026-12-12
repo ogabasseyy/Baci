@@ -128,7 +128,7 @@ export function SavingsScreen({
   return (
     <section
       aria-label="Staging savings journey"
-      className="space-y-6 bg-store-background p-4 text-store-background-text"
+      className="wallet-savings space-y-6 bg-store-background p-4 text-store-background-text"
     >
       <h2 className="text-xl font-semibold">Staging savings</h2>
       <p>

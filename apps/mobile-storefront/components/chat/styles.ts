@@ -10,9 +10,11 @@ export const styles = StyleSheet.create({
   fab: {
     width: FAB_SIZE,
     height: FAB_SIZE,
-    borderRadius: FAB_SIZE / 2,
     justifyContent: 'center',
     alignItems: 'center',
+  },
+  standardFab: {
+    borderRadius: FAB_SIZE / 2,
     ...SHADOWS.xl,
   },
   fabEmoji: {

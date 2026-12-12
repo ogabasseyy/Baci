@@ -21,6 +21,9 @@ describe('storefront CSS partitioning (route layouts and delta sheets)', () => {
     expect(utilityLayout).not.toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-full\.css['"]/
     );
+    expect(utilityLayout).not.toMatch(
+      /import\s+['"]@\/app\/\(storefront\)\/storefront-utility\.css['"]/
+    );
     expect(blogLayout).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-blog\.css['"]/
     );
@@ -49,27 +52,23 @@ describe('storefront CSS partitioning (route layouts and delta sheets)', () => {
       '[slug]/(catalog)/(listing)/search/layout.tsx'
     );
     const contentLayout = readStorefrontFile('[slug]/(content)/layout.tsx');
-    const compareBackground = String.raw`bg-\[color-mix\(in_srgb,var\(--store-background,#ffffff\)_94%,var\(--store-background-text,#111827\)_6%\)\]`;
     expect(comparePage).toMatch(
-      new RegExp(
-        String.raw`return \(\s*<div className="${compareBackground} pb-20">[\s\S]*?<ComparePageContent`
-      )
+      /return \(\s*<div className="compare-route pb-20">[\s\S]*?<ComparePageContent/
     );
     expect(comparePage).toMatch(
-      new RegExp(
-        String.raw`const COMPARE_HUB_SHELL_CLASS =\s*'${compareBackground} pb-4 pt-6'`
-      )
+      /const COMPARE_HUB_SHELL_CLASS = 'compare-route pb-4 pt-6'/
     );
     expect(comparePage).toMatch(
-      new RegExp(
-        String.raw`fallback=\{\s*<div className="${compareBackground} pb-20">[\s\S]*?<CompareIndexFallback`
-      )
+      /fallback=\{\s*<div className="compare-route pb-20">[\s\S]*?<CompareIndexFallback/
+    );
+    expect(comparePage).toMatch(
+      /<main className=\{COMPARE_HUB_SHELL_CLASS\}>\s*<CompareRouteStyles \/>/
     );
     expect(comparePage).not.toContain('storefront-eager-full-css-layout');
     expect(compareLayout).toContain('StorefrontEagerListingCssLayout');
     expect(categoryLayout).toContain('StorefrontEagerListingCssLayout');
     expect(productsLayout).toContain('StorefrontEagerListingCssLayout');
-    expect(searchLayout).toContain('StorefrontEagerListingCssLayout');
+    expect(searchLayout).toContain('StorefrontEagerSearchCssLayout');
     expect(contentLayout).toMatch(
       /import\s+['"]@\/app\/\(storefront\)\/storefront-content\.css['"]/
     );
@@ -79,18 +78,35 @@ describe('storefront CSS partitioning (route layouts and delta sheets)', () => {
     expect(contentLayout).toContain('StorefrontFullStyleLoader');
 
     for (const utilityChildLayout of [
+      '[slug]/(utility)/imei-check/layout.tsx',
       '[slug]/(utility)/member-status/layout.tsx',
       '[slug]/(utility)/quiz/layout.tsx',
       '[slug]/(utility)/repair/status/layout.tsx',
       '[slug]/(utility)/repairs/[deviceSlug]/layout.tsx',
       '[slug]/(utility)/reviews/layout.tsx',
-      '[slug]/(utility)/swap/layout.tsx',
       '[slug]/(utility)/unlock-orders/layout.tsx',
     ]) {
       const childLayoutContent = readStorefrontFile(utilityChildLayout);
       expect(childLayoutContent).not.toContain('StorefrontEagerFullCssLayout');
       expect(childLayoutContent).toContain('StorefrontEagerUtilityCssLayout');
     }
+
+    const swapLayoutContent = readStorefrontFile(
+      '[slug]/(utility)/swap/layout.tsx'
+    );
+    expect(swapLayoutContent).toContain('StorefrontEagerSwapCssLayout');
+    const repairLayoutContent = readStorefrontFile(
+      '[slug]/(utility)/repair/layout.tsx'
+    );
+    expect(repairLayoutContent).toMatch(
+      /import\s+['"]@\/app\/\(storefront\)\/storefront-utility\.css['"]/
+    );
+    const repairsPageContent = readStorefrontFile(
+      '[slug]/(utility)/repairs/page.tsx'
+    );
+    expect(repairsPageContent).toMatch(
+      /import\s+['"]@\/app\/\(storefront\)\/storefront-repairs\.css['"]/
+    );
   });
 
   it('keeps blog post renderer CSS off the listing stylesheet and avoids duplicate foundation imports', () => {

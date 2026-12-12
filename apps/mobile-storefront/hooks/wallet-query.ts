@@ -52,6 +52,7 @@ export interface WalletActiveSavingsGoal {
   current_amount: number;
   id: string;
   maturity_date: string;
+  one_time_deposit?: true;
   /** Stored balance before projected interest; absent when no interest applies. */
   principal_amount?: number;
   /** The catalogue product and exact variant this goal saves for, when known. */

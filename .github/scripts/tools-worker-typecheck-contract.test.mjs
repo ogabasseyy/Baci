@@ -74,6 +74,8 @@ test('the Quality Gate generates route types and reaches the tools, worker, and 
     '../../tools/staging/prefunded-card/treasury-snapshot-cli.test.ts',
     'tools/events/**/*.ts',
     'tools/db/**/*.ts',
+    'tools/imei-vercel-prerender-bypass.ts',
+    'tools/imei-vercel-prerender-bypass.test.ts',
     'tools/piggyvest-capture-replay/**/*.ts',
     'tools/cost/**/*.ts',
     'tools/messaging/**/*.ts',
@@ -145,7 +147,7 @@ test('full web shards install the isolated builder auth lockfile before fixture 
   const workflow = await readFile('.github/workflows/ci.yml', 'utf8');
   const shard = workflow.split('  quality-test-web:')[1].split('  quality-db-replay:')[0];
   const typecheck = workflow.split('  quality-typecheck:')[1].split('  quality-test:')[0];
-  const install = 'pnpm --dir apps/web/tools/builder-auth install --ignore-workspace --frozen-lockfile';
+  const install = 'pnpm --dir apps/web/tools/builder-auth install --frozen-lockfile';
   assert.ok(shard.indexOf(install) >= 0);
   assert.ok(shard.indexOf(install) < shard.indexOf('Run web vitest shard'));
   assert.ok(typecheck.indexOf(install) >= 0);
@@ -153,9 +155,13 @@ test('full web shards install the isolated builder auth lockfile before fixture 
   const authTests = 'pnpm --dir apps/web/tools/builder-auth test';
   assert.ok(typecheck.indexOf(authTests) > typecheck.indexOf(install));
   assert.ok(typecheck.indexOf(authTests) < typecheck.indexOf('Run Typecheck'));
+  assert.ok(typecheck.includes('node --import tsx --test --test-concurrency=1 tools/builder-pilot/*.node.test.ts'));
   const pkg = JSON.parse(await readFile('apps/web/tools/builder-auth/package.json', 'utf8'));
   assert.ok(pkg.dependencies['oidc-provider']);
+  assert.equal(pkg.devDependencies.tsx, '4.22.4');
+  assert.match(pkg.scripts.test, /node --import tsx --test/);
   assert.match(await readFile('apps/web/tools/builder-auth/pnpm-lock.yaml', 'utf8'), /oidc-provider:/);
+  assert.match(await readFile('apps/web/tools/builder-auth/pnpm-workspace.yaml', 'utf8'), /esbuild: true/);
 });
 
 test('experience checks cover runner, authoring, commerce, durable and performance projects',async()=>{

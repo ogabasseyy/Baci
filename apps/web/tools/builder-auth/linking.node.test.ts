@@ -83,3 +83,25 @@ test('declined or unselected create consent cannot provision and owner target is
     null
   );
 });
+
+test('pilot consent can link the selected existing store without granting create permission', () => {
+  const state = {
+    actorUserId: 'synthetic-owner',
+    ownedMerchantId: 'synthetic-store',
+    requestedScopes: ['storefront.read', 'storefront.write'],
+    csrf: 'fixture',
+    resource: 'https://builder-mcp.usebaci.com/builder/mcp',
+    existingStoreOnly: true,
+  };
+  const form = new URLSearchParams({ csrf: state.csrf, decision: 'approve' });
+  assert.deepEqual(buildConsentDecision(state, form), {
+    scopes: ['storefront.read', 'storefront.write'],
+    allowedMerchantIds: ['synthetic-store'],
+    allowCreateStore: false,
+  });
+  form.set('create', 'yes');
+  assert.throws(
+    () => buildConsentDecision(state, form),
+    /Invalid create consent/
+  );
+});

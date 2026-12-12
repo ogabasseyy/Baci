@@ -1,5 +1,6 @@
 import { Suspense } from 'react';
 import { JsonLd } from '@/components/seo/json-ld';
+import { AccessHeroStyle } from '@/components/storefront/ogabassey/redesign/access-hero-style';
 import {
   OGABASSEY_DESCRIPTION,
   OGABASSEY_HOME_URL,
@@ -34,6 +35,7 @@ export const ogabasseyStaticHomepageSchema = {
 export function OgabasseyHomeStaticShellHead() {
   return (
     <Suspense fallback={null}>
+      <AccessHeroStyle />
       <JsonLd data={ogabasseyStaticHomepageSchema} />
       <OgabasseyHomeStyleLoader />
     </Suspense>

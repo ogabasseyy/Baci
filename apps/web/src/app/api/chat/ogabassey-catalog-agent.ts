@@ -1,11 +1,13 @@
-import type { StopCondition, ToolSet } from 'ai';
+import type { StopCondition, ToolExecutionOptions, ToolSet } from 'ai';
 import { generateTextWithChain } from '@/ai/generate-text-with-chain';
 import type { AiChatProvider } from '@/env';
+import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { buildStorefrontDisplayData } from '@/lib/agentic/storefront-display-data';
 import type { StorefrontAgentUiEvent } from '@/schemas/storefront-agent-ui-contract';
 import { createReadOnlyCatalogTools } from './chat-catalog-tools';
 import { createChatPresentationEventCollector } from './create-chat-presentation-event-collector';
 import { isBusinessFactRequest } from './fast-catalog-language';
+import { isIndependentTopic } from './is-ogabassey-independent-topic';
 import {
   type CatalogBudgetLimit,
   type CatalogChatMessage,
@@ -26,10 +28,7 @@ import {
   shouldAttemptCatalogAgent,
 } from './ogabassey-catalog-agent-lexicon';
 import { hasAlignedSearchForEmptyResult } from './ogabassey-catalog-agent-search-alignment';
-import {
-  isIndependentTopic,
-  resolveOgabasseyCommerceContext,
-} from './ogabassey-commerce-context';
+import { resolveOgabasseyCommerceContext } from './ogabassey-commerce-context';
 import {
   buildOgabasseyModelProviderOptions,
   getOgabasseyPreferredProviders,
@@ -54,6 +53,7 @@ export interface OgabasseyCatalogAgentResult {
 
 function buildBudgetEnforcedReadOnlyTools(
   sessionId: string,
+  scope: { tenant: Pick<AgenticChatTenant, 'merchantId'>; signal: AbortSignal },
   budgetLimit: CatalogBudgetLimit | undefined,
   onCapturedResult: (
     toolName: string,
@@ -63,6 +63,7 @@ function buildBudgetEnforcedReadOnlyTools(
   onSearchParams?: (params: { query?: string; category?: string }) => void
 ) {
   const readOnlyTools = createReadOnlyCatalogTools(sessionId, {
+    ...scope,
     onToolResult: (toolName, toolResult, context) => {
       onCapturedResult(
         toolName,
@@ -78,7 +79,8 @@ function buildBudgetEnforcedReadOnlyTools(
       ? {
           ...baseSearchTool,
           execute: async (
-            params: Parameters<typeof baseSearchTool.execute>[0]
+            params: Parameters<typeof baseSearchTool.execute>[0],
+            execution?: ToolExecutionOptions
           ) => {
             onSearchParams?.({
               query:
@@ -89,7 +91,8 @@ function buildBudgetEnforcedReadOnlyTools(
                   : undefined,
             });
             const rawJson = await baseSearchTool.execute(
-              constrainSearchParamsWithBudget(params, budgetLimit)
+              constrainSearchParamsWithBudget(params, budgetLimit),
+              execution
             );
             return filterSerializedSearchResultByBudget(rawJson, budgetLimit);
           },
@@ -102,9 +105,10 @@ function buildBudgetEnforcedReadOnlyTools(
       ? {
           ...baseDetailsTool,
           execute: async (
-            params: Parameters<typeof baseDetailsTool.execute>[0]
+            params: Parameters<typeof baseDetailsTool.execute>[0],
+            execution?: ToolExecutionOptions
           ) => {
-            const rawJson = await baseDetailsTool.execute(params);
+            const rawJson = await baseDetailsTool.execute(params, execution);
             return filterSerializedDetailsResultByBudget(rawJson, budgetLimit);
           },
         }
@@ -117,13 +121,15 @@ function buildBudgetEnforcedReadOnlyTools(
 export async function runOgabasseyCatalogAgent(options: {
   abortSignal: AbortSignal;
   chatProvider: AiChatProvider;
-  currencyCode: string;
-  merchantName: string;
-  merchantSlug: string;
+  tenant: Pick<
+    AgenticChatTenant,
+    'merchantId' | 'merchantSlug' | 'businessName' | 'currencyCode'
+  >;
   messages: CatalogChatMessage[];
   timeoutMs: number;
 }): Promise<OgabasseyCatalogAgentResult | null> {
-  if (options.merchantSlug !== 'ogabassey' || options.chatProvider !== 'auto') {
+  const { tenant } = options;
+  if (tenant.merchantSlug !== 'ogabassey' || options.chatProvider !== 'auto') {
     return null;
   }
 
@@ -148,13 +154,13 @@ export async function runOgabasseyCatalogAgent(options: {
 
   const providers = getOgabasseyPreferredProviders({ includeDeepSeek: true });
   if (providers.length === 0 || options.timeoutMs <= 0) return null;
-  if (hasInvalidLatestBudget(conversationMessages, options.currencyCode)) {
+  if (hasInvalidLatestBudget(conversationMessages, tenant.currencyCode)) {
     return null;
   }
 
   const budgetLimit = resolveConversationBudgetLimit(
     conversationMessages,
-    options.currencyCode
+    tenant.currencyCode
   );
 
   const sessionId = `catalog-readonly-${crypto.randomUUID()}`;
@@ -176,6 +182,7 @@ export async function runOgabasseyCatalogAgent(options: {
 
     return buildBudgetEnforcedReadOnlyTools(
       sessionId,
+      { tenant, signal: options.abortSignal },
       budgetLimit,
       (toolName, filteredResult, context) => {
         if (activeAttempt !== attempt) return;
@@ -217,8 +224,8 @@ export async function runOgabasseyCatalogAgent(options: {
       }),
       stopWhen: catalogAgentStopWhen,
       system:
-        `${buildStorefrontDisplayData(options.merchantName)} ` +
-        `You are a read-only product search assistant. Currency is ${options.currencyCode}. ` +
+        `${buildStorefrontDisplayData(tenant.businessName)} ` +
+        `You are a read-only product search assistant. Currency is ${tenant.currencyCode}. ` +
         'Always call searchProducts first before answering any product, availability, or price question. ' +
         'Pass singular search terms (e.g. "MacBook", not "MacBooks") and convert budget shorthand ("2m" -> 2000000, "500k" -> 500000) into maxPrice/minPrice. ' +
         'Never invent products, prices, or stock levels that were not returned by searchProducts or getProductDetails. ' +
@@ -245,7 +252,7 @@ export async function runOgabasseyCatalogAgent(options: {
           return (
             hasGroundedEmptyCatalogText(
               text,
-              options.currencyCode,
+              tenant.currencyCode,
               budgetLimit
             ) &&
             !OGABASSEY_UNVERIFIED_COMMERCE_ACTION.test(text) &&
@@ -255,7 +262,7 @@ export async function runOgabasseyCatalogAgent(options: {
         return hasGroundedCatalogResultText(
           text,
           events,
-          options.currencyCode,
+          tenant.currencyCode,
           budgetLimit
         );
       },

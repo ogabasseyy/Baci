@@ -52,8 +52,7 @@ export function PaidOrderChangeItemsSheet({
   const inFlight = useRef(false);
   const { pending, pendingUnreadable, pendingUnreadableReason } = amendment;
   const payment = usePaidOrderAmendmentPayment(preview);
-  const canInteractWithWorkspace =
-    amendment.canStart && amendment.workspaceFresh;
+  const canInteract = amendment.canStart && amendment.workspaceFresh;
 
   async function run(action: () => Promise<void>): Promise<boolean> {
     if (inFlight.current) return false;
@@ -101,7 +100,7 @@ export function PaidOrderChangeItemsSheet({
   }
 
   function selectReplacement(item: AmendmentReplacement) {
-    if (!canInteractWithWorkspace) return;
+    if (!canInteract) return;
     void run(async () => {
       resetPreview();
       setPreview(await paidOrderAmendment.preview(orderId, lineId, item));
@@ -109,7 +108,12 @@ export function PaidOrderChangeItemsSheet({
   }
 
   const hasTopUp = (preview?.adjustmentMinor ?? 0) > 0;
-  const isTopUpReview = hasTopUp && !showPayment;
+  const confirmationLabel =
+    payment.canRecordMerchantDelta && !hasTopUp
+      ? 'Record refund and confirm change'
+      : payment.canRecordMerchantDelta || payment.canRecordStaffTopUp
+        ? 'Record payment and confirm change'
+        : 'Confirm change';
   const inputStyle = paidOrderChangeInputStyle(colors);
   return (
     <AppSheetModal
@@ -188,7 +192,7 @@ export function PaidOrderChangeItemsSheet({
                 lineId={lineId}
                 search={search}
                 busy={busy}
-                disabled={!canInteractWithWorkspace}
+                disabled={!canInteract}
                 onLineChange={(id) => {
                   setLineId(id);
                   resetPreview();
@@ -225,28 +229,24 @@ export function PaidOrderChangeItemsSheet({
                     setReceiptReference: payment.setReceiptReference,
                   }}
                 />
-                {isTopUpReview ? (
+                {hasTopUp && !showPayment ? (
                   <PaidOrderChangeAction
                     label={`Continue to payment · ${formatPrice(preview.adjustmentMinor / 100)}`}
                     variant="primary"
                     onPress={() => setShowPayment(true)}
-                    disabled={busy || !canInteractWithWorkspace}
+                    disabled={busy || !canInteract}
                   />
                 ) : (
                   <>
                     <PaidOrderChangeReasonField
                       reason={reason}
                       onChange={setReason}
-                      disabled={busy || !canInteractWithWorkspace}
+                      disabled={busy || !canInteract}
                       customerAgreed={agreed}
                       onToggleAgreement={() => setAgreed(!agreed)}
                     />
                     <PaidOrderChangeAction
-                      label={
-                        payment.canRecordStaffTopUp
-                          ? 'Record payment and confirm change'
-                          : 'Confirm change'
-                      }
+                      label={confirmationLabel}
                       variant="primary"
                       onPress={() => {
                         if (!agreed) return;
@@ -264,7 +264,7 @@ export function PaidOrderChangeItemsSheet({
                       }}
                       disabled={
                         busy ||
-                        !canInteractWithWorkspace ||
+                        !canInteract ||
                         !agreed ||
                         !reason.trim() ||
                         !payment.paymentReady ||
@@ -285,7 +285,7 @@ export function PaidOrderChangeItemsSheet({
                       ? () => setShowPayment(false)
                       : resetPreview
                   }
-                  disabled={busy || !canInteractWithWorkspace}
+                  disabled={busy || !canInteract}
                 />
               </>
             )}

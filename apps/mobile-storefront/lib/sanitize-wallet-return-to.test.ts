@@ -13,6 +13,7 @@ describe('sanitizeWalletReturnTo', () => {
     '/imei-check',
     '/wallet/history',
     '/checkout',
+    '/wallet/savings/start?santaTarget=90',
     '/wallet?action=savings&savingsGoalId=goal-1',
     // Single-encoded paths keep working: one decode yields no
     // traversal, and there is no re-encodable `%` left to decode.
@@ -92,6 +93,7 @@ describe('sanitizeWalletReturnTo', () => {
       '/utilities/tv?returnTo=https://evil.com',
       '/utilities/tv?redirect=%2F%2Fevil.com',
       '/utilities/tv?repeatAmount=100&next=//evil.com',
+      '/wallet/savings/start?santaTarget=90&returnTo=https://evil.com',
       // Malformed query strings.
       '/utilities/tv?',
       '/utilities/tv?=100',

@@ -124,6 +124,13 @@ describe('event pipeline credential-path authority', () => {
         'apps/web/src/env.ts',
       ],
       [
+        'apps/web/src/app/api/partners/v1/orders/route.ts',
+        'apps/web/src/lib/checkout/storefront-order-rpc-client.ts',
+        'apps/web/src/lib/supabase/scoped-jwt.ts',
+        'apps/web/src/lib/agentic/jwt-signing-material.ts',
+        'apps/web/src/env.ts',
+      ],
+      [
         'apps/web/src/app/api/quiz/attempts/[attemptId]/answers/route.ts',
         'apps/web/src/app/api/quiz/attempts/[attemptId]/answers/legacy-route.ts',
         'apps/web/src/lib/quiz/quiz-award-rpc-client.ts',

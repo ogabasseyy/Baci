@@ -1,3 +1,4 @@
+import type { OxygenRuntimeSnapshot } from '@baci/shared/oxygen';
 import { act, fireEvent, render, screen } from '@testing-library/react-native';
 import { useState } from 'react';
 import { OxygenClientError } from '@/services/oxygen/errors';
@@ -64,6 +65,33 @@ describe('OxygenCheckoutScreen error recovery', () => {
     expect(refresh).not.toHaveBeenCalled();
   });
 
+  it('checks eligibility when the customer returns after following the bank-link email', async () => {
+    const execute = jest.fn().mockResolvedValue(undefined);
+    jest.mocked(useOxygenWorkflow).mockReturnValue({
+      snapshot: {
+        stage: 'eligibility_required',
+        executionEnabled: true,
+        state: {},
+      },
+      controller: { getState: () => ({}) },
+      capabilities: { mobileEnabled: true },
+      busy: false,
+      error: new OxygenClientError('statement_link_sent', 409),
+      refresh,
+      execute,
+    } as unknown as ReturnType<typeof useOxygenWorkflow>);
+    render(<OxygenCheckoutScreen orderId="order" />);
+    expect(await screen.findByText('Check your email')).toBeTruthy();
+    await act(async () =>
+      fireEvent.press(
+        screen.getByRole('button', { name: 'Check for an update' })
+      )
+    );
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(execute).toHaveBeenCalledWith({ action: 'refresh_eligibility' });
+    expect(refresh).not.toHaveBeenCalled();
+  });
+
   it('shows rate-limit recovery copy when a 429 error occurs', async () => {
     jest.mocked(useOxygenWorkflow).mockReturnValue({
       snapshot: null,
@@ -79,5 +107,39 @@ describe('OxygenCheckoutScreen error recovery', () => {
 
     expect(await screen.findByText('Please wait a moment')).toBeTruthy();
     expect(screen.getByText(/Wait a minute before checking/)).toBeTruthy();
+  });
+
+  it('renders terminal existing-BVN exit screen when selfieBlock recovery returns existing_bvn', async () => {
+    jest.mocked(useOxygenWorkflow).mockReturnValue({
+      snapshot: {
+        workflowId: '11111111-1111-4111-8111-111111111111',
+        stage: 'kyc_required',
+        version: 2,
+        environment: 'staging',
+        executionEnabled: true,
+        selfieBlock: 'existing_bvn',
+        state: { validated: true },
+        checkoutAddress: {},
+        checkoutPhone: '',
+        approvalOtpReady: false,
+        activationEnabled: false,
+        settlementEnabled: false,
+      } as unknown as OxygenRuntimeSnapshot,
+      controller: null,
+      capabilities: null,
+      busy: false,
+      error: null,
+      refresh,
+      execute: undefined,
+      recover: undefined,
+    });
+    render(<OxygenCheckoutScreen orderId="order" />);
+
+    expect(
+      await screen.findByText('Verification can’t be completed here')
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Check for an update' })
+    ).toBeNull();
   });
 });

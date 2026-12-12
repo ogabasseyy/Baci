@@ -1,5 +1,6 @@
 import type { AiChatProvider } from '@/env';
 import type { AgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
+import { storefrontAgentUiContract } from '@/schemas/storefront-agent-ui-contract';
 import { acceptsAgentUi } from './accepts-agent-ui';
 import { withChatTenantHeader } from './chat-tenant';
 import { tryFastCatalogChat } from './fast-catalog-flow';
@@ -18,6 +19,8 @@ export async function tryFastCatalogResponse(
     messages,
     signal: request.signal,
     tenant,
+    cartCardsEnabled:
+      request.headers.get(storefrontAgentUiContract.viewOnlyCartHeader) !== '1',
   });
   if (!reply) return null;
   if (request.signal.aborted)

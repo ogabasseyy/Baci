@@ -1,24 +1,21 @@
 import { router, useIsFocused } from 'expo-router';
 import { useEffect, useRef, useState } from 'react';
-import { AppState, View } from 'react-native';
+import { View } from 'react-native';
 import { OxygenClientError } from '@/services/oxygen/errors';
-import {
-  type OxygenJourneyStage,
-  trackOxygenJourney,
-} from '@/services/oxygen/journey-events';
 import type { oxygenNativeSession } from '@/services/oxygen/native-session';
 import { OxygenFooterVisibility } from './OxygenActionFooter';
 import { OxygenActivatedOrderStep } from './OxygenActivatedOrderStep';
 import { OxygenApplicationLoading } from './OxygenApplicationLoading';
+import { OxygenOrderPaymentSwitch } from './OxygenOrderPaymentSwitch';
 import { OxygenOtp } from './OxygenOtp';
 import { OxygenWorkflowBody } from './OxygenWorkflowBody';
 import { OxygenWorkflowError } from './OxygenWorkflowError';
 import type { OxygenFields } from './oxygen-form-utils';
 import { OxygenAction } from './oxygen-presentation';
 import { oxygenShowsInlineRecovery } from './oxygen-screen-layout';
-import { deriveOxygenJourneyStage } from './use-oxygen-journey-telemetry';
 import { useOxygenOtpCompletion } from './use-oxygen-otp-completion';
 import { useOxygenWorkflow } from './use-oxygen-workflow';
+import { useOxygenWorkflowLifecycleTelemetry } from './use-oxygen-workflow-lifecycle-telemetry';
 
 type NativeSession = ReturnType<typeof oxygenNativeSession>;
 export function OxygenCheckoutWorkflow({
@@ -33,6 +30,11 @@ export function OxygenCheckoutWorkflow({
     orderNumber?: string;
     orderPaymentStatus: string;
     prefill?: OxygenFields;
+    trackingToken?: string;
+    currency?: string;
+    customerEmail?: string;
+    customerName?: string;
+    customerPhone?: string;
   };
 }) {
   const focused = useIsFocused();
@@ -49,84 +51,45 @@ export function OxygenCheckoutWorkflow({
   );
   const { capabilities } = workflow;
   const [selfieRetryAttempt, setSelfieRetryAttempt] = useState(0);
+  const [switchingPayment, setSwitchingPayment] = useState(false);
   const capabilityUnavailable =
     Boolean(workflow.controller) && !capabilities && !workflow.busy;
+  const existingBvn =
+    workflow.error?.code === 'existing_bvn' ||
+    (workflow.snapshot?.selfieBlock === 'existing_bvn' &&
+      workflow.snapshot.state.kyc?.selfie_status !== 'DONE');
   const showRecovery =
     Boolean(workflow.error) ||
+    existingBvn ||
     capabilityUnavailable ||
     refreshing === 'recovery';
+  const statementLinkSent = workflow.error?.code === 'statement_link_sent';
   const activated = workflow.snapshot?.stage === 'activated';
-  const currentStage: OxygenJourneyStage = workflow.snapshot
-    ? deriveOxygenJourneyStage(workflow.snapshot)
-    : 'loading';
-  const latestStageRef = useRef<OxygenJourneyStage>(currentStage);
-  if (
-    !workflow.snapshot ||
-    !workflow.controller ||
-    workflow.snapshot.stage === 'activated'
-  ) {
-    latestStageRef.current = currentStage;
-  }
-  const lastTrackedStageRef = useRef<OxygenJourneyStage | null>(null);
-  const trackedLoadFailureRef = useRef(false);
-
-  const handleStageChange = (stage: OxygenJourneyStage) => {
-    latestStageRef.current = stage;
-    if (lastTrackedStageRef.current === stage) return;
-    lastTrackedStageRef.current = stage;
-    trackOxygenJourney('stage_reached', orderId, stage);
-  };
-
-  useEffect(() => {
-    trackOxygenJourney('opened', orderId, latestStageRef.current);
-    let previousState = AppState.currentState;
-    const subscription = AppState.addEventListener('change', (nextState) => {
-      if (
-        previousState === 'active' &&
-        (nextState === 'background' || nextState === 'inactive')
-      ) {
-        trackOxygenJourney('page_left', orderId, latestStageRef.current);
-      }
-      previousState = nextState;
-    });
-    return () => {
-      subscription.remove();
-      trackOxygenJourney('closed', orderId, latestStageRef.current);
-    };
-  }, [orderId]);
-
-  useEffect(() => {
-    const snapshot = workflow.snapshot;
-    if (!snapshot || (workflow.controller && snapshot.stage !== 'activated')) {
-      return;
-    }
-    const stage = deriveOxygenJourneyStage(snapshot);
-    latestStageRef.current = stage;
-    if (lastTrackedStageRef.current === stage) return;
-    lastTrackedStageRef.current = stage;
-    trackOxygenJourney('stage_reached', orderId, stage);
-  }, [orderId, workflow.snapshot, workflow.controller]);
-
-  useEffect(() => {
-    if (
-      workflow.error &&
-      !workflow.snapshot &&
-      !trackedLoadFailureRef.current
-    ) {
-      trackedLoadFailureRef.current = true;
-      trackOxygenJourney('load_failed', orderId, 'loading');
-    } else if (!workflow.error) {
-      trackedLoadFailureRef.current = false;
-    }
-  }, [orderId, workflow.error, workflow.snapshot]);
+  const handleStageChange = useOxygenWorkflowLifecycleTelemetry({
+    orderId,
+    snapshot: workflow.snapshot,
+    hasController: Boolean(workflow.controller),
+    error: workflow.error,
+  });
   const orderPaymentConfirmed = ['paid', 'bnpl_approved'].includes(
     context.orderPaymentStatus
   );
   const refresh = async () => {
-    if (refreshing || workflow.busy) return;
+    if (!focused || refreshing || workflow.busy) return;
     const previousError = workflow.error;
     setRefreshing(showRecovery ? 'recovery' : 'progress');
     try {
+      if (
+        statementLinkSent &&
+        capabilities &&
+        workflow.snapshot?.stage === 'eligibility_required' &&
+        workflow.snapshot.executionEnabled &&
+        !workflow.snapshot.pending &&
+        workflow.execute
+      ) {
+        await workflow.execute({ action: 'refresh_eligibility' });
+        return;
+      }
       await workflow.refresh?.();
       const state = workflow.controller?.getState();
       const previousErrorStatus =
@@ -135,6 +98,7 @@ export function OxygenCheckoutWorkflow({
           : undefined;
       const canRetrySelfieLink =
         showRecovery &&
+        !existingBvn &&
         previousErrorStatus !== 409 &&
         previousErrorStatus !== 429 &&
         Boolean(state?.capabilities) &&
@@ -153,6 +117,7 @@ export function OxygenCheckoutWorkflow({
           orderId,
           orderNumber: context.orderNumber,
           paymentMethod: 'oxygen',
+          paymentConfirmed: 'true',
         },
       });
     }
@@ -164,6 +129,25 @@ export function OxygenCheckoutWorkflow({
         orderNumber={context.orderNumber}
       />
     );
+  if (switchingPayment)
+    return (
+      <OxygenFooterVisibility value={false}>
+        <OxygenOrderPaymentSwitch
+          orderId={orderId}
+          merchantId={context.session.profile.merchantId}
+          userId={context.session.userId}
+          orderNumber={context.orderNumber}
+          total={context.total}
+          payableTotal={context.payableTotal ?? context.total}
+          currency={context.currency}
+          trackingToken={context.trackingToken}
+          customerEmail={context.customerEmail}
+          customerName={context.customerName}
+          customerPhone={context.customerPhone}
+          onBack={() => setSwitchingPayment(false)}
+        />
+      </OxygenFooterVisibility>
+    );
   return (
     <OxygenFooterVisibility value={!completion}>
       <View
@@ -173,16 +157,26 @@ export function OxygenCheckoutWorkflow({
           justifyContent: 'flex-start',
         }}
       >
-        {showRecovery ? (
+        {focused && showRecovery ? (
           <OxygenWorkflowError
             busy={workflow.busy || Boolean(refreshing)}
             capabilityUnavailable={capabilityUnavailable}
-            statementLinkSent={workflow.error?.code === 'statement_link_sent'}
+            statementLinkSent={statementLinkSent}
+            existingBvn={existingBvn}
+            providerMessage={
+              workflow.error instanceof OxygenClientError &&
+              workflow.error.code === 'provider_rejected'
+                ? workflow.error.providerMessage
+                : undefined
+            }
             rateLimited={
               workflow.error instanceof OxygenClientError &&
               workflow.error.status === 429
             }
             onRefresh={() => void refresh()}
+            onChooseAnotherPaymentMethod={() => setSwitchingPayment(true)}
+            onViewOrders={() => router.push('/orders')}
+            onContactSupport={() => router.push('/faq')}
           />
         ) : null}
         {completion ? (
@@ -237,14 +231,14 @@ export function OxygenCheckoutWorkflow({
         ) : !showRecovery ? (
           <OxygenApplicationLoading />
         ) : null}
-        {!showRecovery &&
+        {focused &&
+        !showRecovery &&
         !completion &&
         !workflow.busy &&
         !refreshing &&
         oxygenShowsInlineRecovery(workflow.snapshot) ? (
           <OxygenAction
             label="Check for an update"
-            disabled={workflow.busy}
             onPress={() => void refresh()}
           />
         ) : null}

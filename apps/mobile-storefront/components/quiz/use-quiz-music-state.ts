@@ -16,11 +16,10 @@ function formatCountdown(seconds: number): string {
 
 export function useQuizMusicState(input: QuizMusicStateInput) {
   const { offsetMs } = useQuizServerClock(input.serverNow ?? null);
-  const shouldTick =
-    Boolean(input.eventEndsAt) &&
-    ((input.hasActiveAttempt &&
-      (input.status === 'question' || input.status === 'submitting')) ||
-      (input.status === 'result' && input.lifecycle === 'pending_results'));
+  const isActiveQuestion =
+    input.hasActiveAttempt &&
+    (input.status === 'question' || input.status === 'submitting');
+  const shouldTick = Boolean(input.eventEndsAt) && isActiveQuestion;
   const timer = useQuizEventTimer({
     eventEndsAt: input.eventEndsAt ?? null,
     isActive: Boolean(input.eventEndsAt),
@@ -29,9 +28,14 @@ export function useQuizMusicState(input: QuizMusicStateInput) {
     serverClockOffsetMs: offsetMs,
   });
   const shouldPlay =
-    (input.hasActiveAttempt &&
-      (input.status === 'question' || input.status === 'submitting')) ||
+    isActiveQuestion ||
     (input.status === 'result' && input.lifecycle === 'pending_results');
 
-  return { gameEndsIn: formatCountdown(timer.remainingSeconds), shouldPlay };
+  return {
+    gameEndsIn:
+      input.status === 'result'
+        ? undefined
+        : formatCountdown(timer.remainingSeconds),
+    shouldPlay,
+  };
 }

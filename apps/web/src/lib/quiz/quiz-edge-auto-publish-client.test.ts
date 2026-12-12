@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getEdgeMaterializationStatus } from './quiz-edge-auto-publish-client';
+import {
+  getEdgeMaterializationStatus,
+  stageAndCommitShardPage,
+} from './quiz-edge-auto-publish-client';
 import {
   loadEventAttemptSets,
   postEdgeShardBatch,
@@ -115,5 +118,47 @@ describe('quiz-edge-auto-publish-client', () => {
     } as unknown as QuizFinalizationClient;
 
     expect(await loadEventAttemptSets(client, 'evt-1')).toEqual({ ok: false });
+  });
+
+  it('coalesces single-page events into one shard commit call with skipEmptyAttemptShards', async () => {
+    const requests: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const fetchMock = vi.fn<typeof fetch>(async (input, init) => {
+      const url = typeof input === 'string' ? input : input.toString();
+      const body = init?.body
+        ? (JSON.parse(String(init.body)) as Record<string, unknown>)
+        : {};
+      requests.push({ url, body });
+      return new Response('{"ok":true}', { status: 200 });
+    });
+
+    const outcome = await stageAndCommitShardPage({
+      workerUrl: 'https://edge.test',
+      coordinatorSecret: 'secret',
+      eventId: 'evt-single',
+      eventMeta: { publishedAtMs: 1_760_000_000_000 },
+      records: [{ attemptId: 'a-1' }],
+      isFirstPage: true,
+      isFinalPage: true,
+      nextOffset: 1,
+      retentionExpiresAtMs: 1_760_600_000_000,
+      publishedStatus: 'completed',
+      suppressedAttemptIds: [],
+      deletedCustomerIds: [],
+      fetchImpl: fetchMock,
+      remainingBudgetMs: () => 250,
+    });
+
+    expect(outcome).toBe('completed');
+    const shardCalls = requests.filter((r) =>
+      r.url.endsWith('/api/quiz/admin/materialize-shards')
+    );
+    expect(shardCalls).toHaveLength(1);
+    expect(shardCalls[0]?.body).toMatchObject({
+      initializeEmptyShards: true,
+      skipEmptyAttemptShards: true,
+      publishMetadata: true,
+      markComplete: true,
+      records: [{ attemptId: 'a-1' }],
+    });
   });
 });

@@ -412,5 +412,60 @@ describe('ProductGridItem', () => {
     completeSpy.mockRestore();
     naturalWidthSpy.mockRestore();
   });
+
+  it('matches Check Price CTA and Nigerian electronics condition preset with canonical styling by default', () => {
+    const { rerender } = render(
+      <ProductGridItem
+        product={{ ...baseProduct, condition: 'new' }}
+        onAddToCart={vi.fn()}
+        isAdded={false}
+        isWishlisted={false}
+        onToggleWishlist={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Check Price')).toBeInTheDocument();
+    expect(screen.queryByText('Details')).not.toBeInTheDocument();
+    expect(screen.getByText('Brand New')).toHaveClass('bg-gray-900');
+
+    rerender(
+      <ProductGridItem
+        product={{ ...baseProduct, condition: 'used' }}
+        onAddToCart={vi.fn()}
+        isAdded={false}
+        isWishlisted={false}
+        onToggleWishlist={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Tested UK Used')).toHaveClass('bg-stone-500');
+
+    rerender(
+      <ProductGridItem
+        product={{ ...baseProduct, condition: 'open_box' }}
+        onAddToCart={vi.fn()}
+        isAdded={false}
+        isWishlisted={false}
+        onToggleWishlist={vi.fn()}
+      />
+    );
+    expect(screen.getByText('Open Box')).toHaveClass('bg-indigo-600');
+  });
+
+  it('honors standard conditionPreset and custom ctaLabel overrides for generic merchants', () => {
+    render(
+      <ProductGridItem
+        conditionPreset="standard"
+        ctaLabel="View Item"
+        product={{ ...baseProduct, condition: 'used' }}
+        onAddToCart={vi.fn()}
+        isAdded={false}
+        isWishlisted={false}
+        onToggleWishlist={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Used')).toHaveClass('bg-stone-500');
+    expect(screen.getByText('View Item')).toBeInTheDocument();
+  });
 });
 

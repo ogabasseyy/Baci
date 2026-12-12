@@ -19,10 +19,10 @@ import { Form } from '@/components/ui/form';
 import { useMerchant } from '@/hooks/use-merchant-client';
 import { useToast } from '@/hooks/use-toast';
 import type { CachedMerchant, HeroSlide } from '@/lib/cached-data';
-import { logger } from '@/lib/logger';
-import type { BrandColors } from '@/types';
+import { BrandVoiceAgentFields } from './brand-voice-agent-fields';
 import { BrandingCard } from './branding-card';
 import { HeroCarouselCard } from './hero-carousel-card';
+import { createBrandColorHandlers } from './save-brand-colors';
 import { saveSettings } from './save-settings';
 import { uploadLogoWithColors } from './settings-logo-upload';
 import { buildSocialMediaDraft } from './settings-social-media-draft';
@@ -34,7 +34,15 @@ import {
 import { SocialMediaCard } from './social-media-card';
 import { StoreFeaturesCard } from './store-features-card';
 import { StorefrontProfileFields } from './storefront-profile-fields';
-import { getStorefrontProfileValues } from './storefront-profile-values';
+import {
+  applyPartialSaveToProfileForm,
+  createStorefrontProfileBaseline,
+  getEditedInFlightProfileFields,
+  getStorefrontProfileValues,
+  recordProfileFieldRevision,
+} from './storefront-profile-values';
+import { useBrandSettingsDraft } from './use-brand-settings-draft';
+import { useSocialMediaDraftSync } from './use-social-media-draft-sync';
 import {
   type StorefrontProfileBaseline,
   useStorefrontProfileBaselineRefresh,
@@ -55,8 +63,7 @@ export function SettingsFormContents({
   const [isDirty, setIsDirty] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const saveGenerationRef = useRef(0);
-  const profileDraftRevisionRef = useRef(0);
-  const socialDraftRevisionRef = useRef(0);
+  const profileFieldRevisionsRef = useRef(new Map<string, number>());
   const heroDraftRevisionRef = useRef(0);
   const profileBaselineMerchantIdRef = useRef(initialMerchant.id);
   const [isUploading, setIsUploading] = useState(false);
@@ -65,26 +72,24 @@ export function SettingsFormContents({
     initialMerchant.hero_slides || []
   );
   const [heroSlidesEdited, setHeroSlidesEdited] = useState(false);
-  const [socialMediaEdits, setSocialMediaEdits] = useState<Record<
-    string,
-    string
-  > | null>(null);
-  const profileBaselineRef = useRef<StorefrontProfileBaseline>({
-    ...getStorefrontProfileValues(initialMerchant),
-    updated_at: initialMerchant.updated_at,
-  });
+  const brandDraft = useBrandSettingsDraft(
+    initialMerchant.storefront_brand_settings
+  );
+  const socialSync = useSocialMediaDraftSync(initialMerchant);
+  const profileBaselineRef = useRef<StorefrontProfileBaseline>(
+    createStorefrontProfileBaseline(initialMerchant)
+  );
   const form = useForm<
     z.input<typeof settingsSchema>,
     unknown,
     SettingsFormValues
   >({
-    // Validates against the baseline the save compares with, read at
-    // validation time, so an untouched legacy phone never blocks a save.
-    resolver: (values, context, options) =>
+    // Validates against the live save baseline so untouched legacy phones pass.
+    resolver: (v, ctx, opts) =>
       zodResolver(createSettingsSchema(profileBaselineRef.current))(
-        values,
-        context,
-        options
+        v,
+        ctx,
+        opts
       ),
     defaultValues: getStorefrontProfileValues(initialMerchant),
   });
@@ -93,22 +98,25 @@ export function SettingsFormContents({
     form,
     profileBaselineRef,
   });
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       saveGenerationRef.current += 1;
-    };
-  }, []);
-  useEffect(() => {
-    const subscription = form.watch((_values, { name }) => {
-      if (name) profileDraftRevisionRef.current += 1;
-    });
-    return () => subscription.unsubscribe();
-  }, [form]);
+    },
+    []
+  );
+  useEffect(
+    () =>
+      form.watch((_values, { name }) =>
+        recordProfileFieldRevision(profileFieldRevisionsRef.current, name)
+      ).unsubscribe,
+    [form]
+  );
   const hasUnsavedDraftEdits =
     isDirty ||
     form.formState.isDirty ||
-    socialMediaEdits !== null ||
-    heroSlidesEdited;
+    socialSync.edits !== null ||
+    heroSlidesEdited ||
+    brandDraft.edited;
   const [prevInitialMerchant, setPrevInitialMerchant] =
     useState(initialMerchant);
   const selectedMerchantChanged = initialMerchant.id !== prevInitialMerchant.id;
@@ -121,15 +129,13 @@ export function SettingsFormContents({
     setIsDirty(false);
     setHeroSlides(initialMerchant.hero_slides || []);
     setHeroSlidesEdited(false);
-    setSocialMediaEdits(null);
-    profileDraftRevisionRef.current = 0;
-    socialDraftRevisionRef.current = 0;
+    brandDraft.reset(initialMerchant.storefront_brand_settings);
+    socialSync.resetForMerchant(initialMerchant);
+    profileFieldRevisionsRef.current.clear();
     heroDraftRevisionRef.current = 0;
     profileBaselineMerchantIdRef.current = initialMerchant.id;
-    profileBaselineRef.current = {
-      ...getStorefrontProfileValues(initialMerchant),
-      updated_at: initialMerchant.updated_at,
-    };
+    profileBaselineRef.current =
+      createStorefrontProfileBaseline(initialMerchant);
     form.reset(getStorefrontProfileValues(initialMerchant));
   }
   const handleLogoUpload = (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -151,54 +157,32 @@ export function SettingsFormContents({
     };
     reader.readAsDataURL(file);
   };
-  const saveColors = async (colors: BrandColors) => {
-    startTransition(() => {
-      setMerchantState((previous) =>
-        previous ? { ...previous, brand_colors: colors } : previous
-      );
-    });
-    setIsDirty(true);
-    try {
-      await updateMerchant(
-        { brand_colors: colors },
-        { merchantId: initialMerchant.id, skipReload: true }
-      );
-      await refreshProfileBaseline(initialMerchant.id);
-      setIsDirty(false);
-    } catch (error) {
-      logger.error({ error: error as Error, message: 'Color update failed' });
-      toast({
-        title: 'Color Update Failed',
-        description: 'Could not save color changes.',
-        variant: 'destructive',
-      });
-    }
-  };
-  const handleColorChange = (role: keyof BrandColors, newColor: string) => {
-    if (!merchantState.brand_colors) return;
-    void saveColors({ ...merchantState.brand_colors, [role]: newColor });
-  };
-  const handleShuffleColors = () => {
-    if (!merchantState.brand_colors) return;
-    const { primary, background, accent } = merchantState.brand_colors;
-    void saveColors({
-      primary: accent,
-      background: primary,
-      accent: background,
-    });
-  };
+  const { handleColorChange, handleShuffleColors } = createBrandColorHandlers({
+    brandColors: merchantState.brand_colors,
+    merchantId: initialMerchant.id,
+    updateMerchant,
+    refreshProfileBaseline,
+    setMerchantState,
+    setIsDirty,
+    startTransition,
+    toast,
+  });
   async function onSubmit(data: SettingsFormValues) {
+    if (!brandDraft.validateForSubmit()) return;
     const saveGeneration = ++saveGenerationRef.current;
-    const profileDraftRevision = profileDraftRevisionRef.current;
-    const socialDraftRevision = socialDraftRevisionRef.current;
+    const profileFieldRevisions = new Map(profileFieldRevisionsRef.current);
+    const socialRevisions = socialSync.captureRevisions();
     const heroDraftRevision = heroDraftRevisionRef.current;
+    const brandDraftRevision = brandDraft.getRevision();
     const result = await saveSettings({
+      brandSettings: brandDraft.value,
+      brandSettingsEdited: brandDraft.edited,
       data,
       heroSlides,
       heroSlidesEdited,
       merchantId: initialMerchant.id,
       profileBaseline: profileBaselineRef.current,
-      socialMedia: socialMediaEdits,
+      socialMedia: socialSync.edits,
       updateMerchant,
       reloadMerchant,
       isCurrentSave: () => saveGeneration === saveGenerationRef.current,
@@ -206,22 +190,38 @@ export function SettingsFormContents({
       setIsSaving,
     });
     if (result.snapshot && saveGeneration === saveGenerationRef.current) {
-      profileBaselineRef.current = result.snapshot;
+      const previousBaseline = profileBaselineRef.current;
+      const savedSnapshot = result.snapshot;
+      profileBaselineRef.current = savedSnapshot;
       if (
         result.heroSaved &&
         heroDraftRevision === heroDraftRevisionRef.current
       ) {
         setHeroSlidesEdited(false);
       }
-      if (
-        result.socialSaved &&
-        socialDraftRevision === socialDraftRevisionRef.current
-      ) {
-        setSocialMediaEdits(null);
+      if (result.brandSettingsSaved) {
+        brandDraft.adoptSaved(
+          savedSnapshot.storefront_brand_settings,
+          brandDraftRevision
+        );
       }
-      if (profileDraftRevision === profileDraftRevisionRef.current) {
-        form.reset(result.snapshot);
+      if (result.socialSaved) {
+        socialSync.adoptSavedSocial(
+          socialRevisions,
+          savedSnapshot.social_media,
+          savedSnapshot.social_media_twitter
+        );
       }
+      applyPartialSaveToProfileForm({
+        editedInFlightFields: getEditedInFlightProfileFields(
+          profileFieldRevisions,
+          profileFieldRevisionsRef.current
+        ),
+        form,
+        previousBaseline,
+        result: { ...result, snapshot: savedSnapshot },
+        submittedData: data,
+      });
     }
   }
   return (
@@ -245,6 +245,11 @@ export function SettingsFormContents({
           merchantId={merchantState.id}
         />
         <StorefrontProfileFields form={form} />
+        <BrandVoiceAgentFields
+          value={brandDraft.value}
+          errors={brandDraft.errors}
+          onChange={brandDraft.update}
+        />
         <Card className="glass">
           <CardHeader>
             <CardTitle>Favicon</CardTitle>
@@ -273,10 +278,8 @@ export function SettingsFormContents({
           initialSocialMedia={buildSocialMediaDraft(initialMerchant)}
           merchantId={initialMerchant.id}
           onMerchantMutationSaved={refreshProfileBaseline}
-          onSocialMediaChange={(socialMedia) => {
-            socialDraftRevisionRef.current += 1;
-            setSocialMediaEdits(socialMedia);
-          }}
+          onSocialMediaChange={socialSync.handleSocialMediaChange}
+          syncState={socialSync.syncState}
         />
         <div className="flex justify-end">
           <Button type="submit" disabled={isSaving}>

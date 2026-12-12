@@ -112,7 +112,7 @@ export function handleCheckoutSubmitError(
   // serialize behind order_created and join to the order instead of
   // arriving first with an undefined id.
   orderId?: string,
-  onShippingQuoteRejected?: () => void
+  onShippingQuoteRejected?: () => boolean | undefined
 ) {
   if (error instanceof OrderError) {
     const quoteCode =
@@ -120,15 +120,25 @@ export function handleCheckoutSubmitError(
         ? error.details.toUpperCase()
         : '';
     if (!orderId && REQUOTE_CODES.has(quoteCode)) {
+      const shouldRetryQuote = onShippingQuoteRejected?.() !== false;
       trackError(
         'checkout_shipping_quote_rejected',
-        'Delivery quote rejected before order creation',
-        { error_code: quoteCode, payment_method: selectedPayment }
+        shouldRetryQuote
+          ? 'Delivery quote rejected before order creation'
+          : 'Repeated delivery quote rejection stopped auto-requote loop',
+        {
+          error_code: quoteCode,
+          payment_method: selectedPayment,
+          ...(shouldRetryQuote ? {} : { requote_loop_blocked: true }),
+        }
       );
-      onShippingQuoteRejected?.();
       Alert.alert(
-        'Delivery quote changed',
-        'Review your delivery details and select a fresh shipping quote before placing your order.',
+        shouldRetryQuote
+          ? 'Delivery quote changed'
+          : 'Unable to verify delivery quote',
+        shouldRetryQuote
+          ? 'Review your delivery details and select a fresh shipping quote before placing your order.'
+          : 'Your delivery quote could not be verified after retrying. Please pick another delivery method or contact support.',
         [{ text: 'OK' }]
       );
       return;
@@ -195,7 +205,10 @@ export function handleCheckoutSubmitError(
         'Please sign in again to complete your order.',
         [
           { text: 'Cancel', style: 'cancel' },
-          { text: 'Sign In', onPress: () => router.push('/auth/login') },
+          {
+            text: 'Sign In',
+            onPress: () => router.push('/auth/login?reauth=1'),
+          },
         ]
       );
       return;

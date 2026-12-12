@@ -28,7 +28,9 @@ const renderRow = (isSelected: boolean) => {
 describe('ImeiCheckTierRow', () => {
   it('names the check and its price and selects on press', () => {
     const { onPress, onShowDetails } = renderRow(false);
-    const row = screen.getByRole('radio', { name: 'Stolen Check, ₦700' });
+    const row = screen.getByRole('radio', {
+      name: 'IMEI Blacklist Check, ₦700',
+    });
     expect(row).toHaveAccessibilityState({ selected: false });
     fireEvent.press(row);
     expect(onPress).toHaveBeenCalledTimes(1);
@@ -40,7 +42,9 @@ describe('ImeiCheckTierRow', () => {
     expect(screen.getByRole('radio')).toHaveAccessibilityState({
       selected: true,
     });
-    fireEvent.press(screen.getByLabelText('What Stolen Check includes'));
+    fireEvent.press(
+      screen.getByLabelText('What IMEI Blacklist Check includes')
+    );
     expect(onShowDetails).toHaveBeenCalledTimes(1);
     expect(onPress).not.toHaveBeenCalled();
   });
@@ -61,8 +65,10 @@ describe('ImeiCheckTierRow', () => {
 
   it('keeps the info button outside the selectable area (Muse)', () => {
     renderRow(false);
-    const row = screen.getByRole('radio', { name: 'Stolen Check, ₦700' });
-    const info = screen.getByLabelText('What Stolen Check includes');
+    const row = screen.getByRole('radio', {
+      name: 'IMEI Blacklist Check, ₦700',
+    });
+    const info = screen.getByLabelText('What IMEI Blacklist Check includes');
     expect(row).not.toContainElement(info);
   });
 });

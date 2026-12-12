@@ -57,6 +57,11 @@ it('rejects wrong, expired or revoked builder credentials and scope escalation b
     );
   for (const token of [
     await sign('https://wrong.invalid'),
+    await sign(
+      'https://builder-auth.usebaci.com',
+      'https://builder-mcp.usebaci.com/builder/mcp'
+    ),
+    await sign(undefined, 'https://builder-mcp.usebaci.com/builder/mcp'),
     await sign(undefined, 'authenticated'),
     await sign(undefined, undefined, 1),
   ])

@@ -21,11 +21,14 @@ export interface EditRunnerDependencies {
   /** Private auth storage enumerates connection IDs only; it has no operation/content grants. */
   listConnections: (after: string | null, limit: number) => Promise<string[]>;
   readConnection: (id: string) => Promise<unknown>;
-  resolveLinkedAccessToken: (identity: {
-    connectionId: string;
-    actorUserId: string;
-    grantVersion: number;
-  }) => Promise<string>;
+  resolveLinkedAccessToken: (
+    identity: {
+      connectionId: string;
+      actorUserId: string;
+      grantVersion: number;
+    },
+    minimumValidityMs?: number
+  ) => Promise<string>;
   resolveUser: (
     token: string
   ) => Promise<{ actorUserId: string; client: UserClient }>;
@@ -53,7 +56,7 @@ export function createLinkedEditRunner(deps: EditRunnerDependencies) {
           )
             continue;
           const row = parsed.data;
-          const token = await deps.resolveLinkedAccessToken(row);
+          const token = await deps.resolveLinkedAccessToken(row, 65000);
           const user = await deps.resolveUser(token);
           if (user.actorUserId !== row.actorUserId)
             throw new Error('Reconnect');
@@ -70,11 +73,15 @@ export function createLinkedEditRunner(deps: EditRunnerDependencies) {
             const operations = z.array(uuid).max(20).parse(data);
             for (const op of operations) {
               if (executed >= 20) break;
+              const operationToken = await deps.resolveLinkedAccessToken(
+                row,
+                65000
+              );
               const response = await (deps.fetchImpl ?? fetch)(
                 `https://usebaci.com/api/integrations/chatgpt/builder-operations/${op}/run`,
                 {
                   method: 'POST',
-                  headers: { Authorization: `Bearer ${token}` },
+                  headers: { Authorization: `Bearer ${operationToken}` },
                   redirect: 'error',
                   signal: AbortSignal.timeout(35000),
                 }

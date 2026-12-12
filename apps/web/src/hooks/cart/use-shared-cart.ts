@@ -3,15 +3,15 @@
 import { useRef } from 'react';
 import { DEFAULT_ASSURANCE_RATE } from '@/lib/checkout/constants';
 import { applyCartPeerPreview } from './cart-peer-preview';
+import { createDeferredCartProvisioning } from './deferred-cart-provisioning';
 import { createCartActions } from './shared-cart-actions';
-import { createExperiencePortForCart } from './shared-cart-experience-runtime';
+import type { ExperienceCartHostPort } from './shared-cart-experience-runtime';
 import {
   type EnsureCartResult,
   noop,
   type UseSharedCartOptions,
   type UseSharedCartResult,
 } from './shared-cart-hook-support';
-import { createCartProvisioning } from './shared-cart-provisioning';
 import { isTerminalCart } from './shared-cart-queue';
 import { createCartRecovery } from './shared-cart-recovery';
 import { deriveSyncStatus } from './shared-cart-reducer';
@@ -26,6 +26,34 @@ export type {
   UseSharedCartOptions,
   UseSharedCartResult,
 } from './shared-cart-hook-support';
+
+function createLazyExperiencePortForCart(
+  runtime: ReturnType<typeof useSharedCartRuntime>
+): ExperienceCartHostPort {
+  const loadPort = () =>
+    import('./shared-cart-experience-runtime').then(
+      ({ createExperiencePortForCart }) => createExperiencePortForCart(runtime)
+    );
+
+  return {
+    submit: async (input, operationId) =>
+      (await loadPort()).submit(input, operationId),
+    reconcile: async (operationId) => (await loadPort()).reconcile(operationId),
+    withAdmission: (admit, rebind, sameShopper, refreshAdmission) => {
+      const loadScoped = () =>
+        loadPort().then((port) =>
+          port.withAdmission(admit, rebind, sameShopper, refreshAdmission)
+        );
+      return {
+        submit: async (input, operationId) =>
+          (await loadScoped()).submit(input, operationId),
+        reconcile: async (operationId) =>
+          (await loadScoped()).reconcile(operationId),
+      };
+    },
+    readPublic: async (currency) => (await loadPort()).readPublic(currency),
+  };
+}
 export function useSharedCart(
   options: UseSharedCartOptions
 ): UseSharedCartResult {
@@ -67,7 +95,7 @@ export function useSharedCart(
     merchantSlug: string | null;
     promise: Promise<EnsureCartResult>;
   } | null>(null);
-  const provisioning = createCartProvisioning({
+  const provisioning = createDeferredCartProvisioning({
     ...runtime,
     ...snapshots,
     ensureCartFlightRef,
@@ -166,7 +194,7 @@ export function useSharedCart(
   }
 
   return {
-    experienceCommandPort: createExperiencePortForCart(runtime),
+    experienceCommandPort: createLazyExperiencePortForCart(runtime),
     addToCart,
     cart: visible,
     ownCart: state.display,

@@ -24,7 +24,7 @@ const page = {
   categoryName: 'Smartphones',
   categoryUrl: 'https://ogabassey.com/smartphones',
   brand: { displayName: 'Samsung' },
-  merchant: { country: 'NG', payout_currency: 'NGN' },
+  merchant: { country: 'NG', payout_currency: 'NGN', slug: 'ogabassey' },
   breadcrumbItems: [
     { name: 'Ogabassey', url: 'https://ogabassey.com' },
     { name: 'Smartphones', url: 'https://ogabassey.com/smartphones' },
@@ -76,6 +76,10 @@ describe('BrandAuthorityPageContent', () => {
     );
     const { container } = render(<BrandAuthorityPageContent page={page} />);
 
+    expect(screen.getByRole('main')).toHaveAttribute(
+      'data-ogabassey-index',
+      'brand'
+    );
     expect(
       screen.getByRole('heading', {
         level: 1,

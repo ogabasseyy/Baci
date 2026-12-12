@@ -50,6 +50,7 @@ type Props = {
     addressWaiting: boolean;
     comparingPlans: boolean;
     acceptedPlanReference?: string;
+    approvalRejection?: string;
   };
   actions: {
     submit: Provider['submit'];
@@ -58,6 +59,7 @@ type Props = {
     clearError: Provider['clearError'];
     setReplacingAddress: Dispatch<SetStateAction<boolean>>;
     setComparingPlans: Dispatch<SetStateAction<boolean>>;
+    onChooseAnotherPaymentMethod?: () => void;
   };
   approval: ReturnType<typeof useOxygenApprovedPayment>;
   bookingProgress: ReturnType<typeof useOxygenBookingProgress>;
@@ -96,6 +98,7 @@ export function OxygenProviderStages({
     addressWaiting,
     comparingPlans,
     acceptedPlanReference,
+    approvalRejection,
   } = view;
   const {
     submit,
@@ -137,6 +140,7 @@ export function OxygenProviderStages({
         busy={busy}
         error={error}
         submit={submit}
+        onChooseAnotherPaymentMethod={actions.onChooseAnotherPaymentMethod}
       />
       {showPlan && (
         <OxygenPlanStage
@@ -170,6 +174,8 @@ export function OxygenProviderStages({
                 : undefined
             }
             approvePlan={approval.approvePlan}
+            approvalRejection={approvalRejection}
+            onClearApprovalRejection={clearError}
             approvalBusy={disabled}
             approvalCodeStarted={snapshot.approvalOtpReady}
             cancelUnavailablePlan={() => submit({ action: 'cancel_booking' })}

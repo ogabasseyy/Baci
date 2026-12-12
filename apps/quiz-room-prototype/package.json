@@ -3,9 +3,21 @@
   "private": true,
   "version": "0.0.0",
   "type": "module",
+  "dependencies": {
+    "@baci/shared": "workspace:*",
+    "jose": "^5.10.0",
+    "zod": "4.6.6"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.1",
+    "miniflare": "4.20260722.1"
+  },
   "scripts": {
+    "bench:mixed": "node bench/local-mixed-burst.mjs",
     "lint": "biome check .",
-    "test": "vitest run --config vitest.config.ts",
+    "test:ranking-parity": "tsx --test sql-bench/archive-ranking-parity.test.ts",
+    "test:mixed-bench": "node --test bench/mixed-read-admission-burst.test.mjs bench/local-mixed-burst.test.mjs",
+    "test": "vitest run --config vitest.config.ts && pnpm run test:mixed-bench",
     "typecheck": "mkdir -p .wrangler-types && wrangler types .wrangler-types/worker-configuration.d.ts --config wrangler.jsonc && tsc -p tsconfig.json",
     "typecheck:ci": "mkdir -p .wrangler-types && wrangler types .wrangler-types/worker-configuration.d.ts --config wrangler.jsonc && tsc -p tsconfig.json"
   }

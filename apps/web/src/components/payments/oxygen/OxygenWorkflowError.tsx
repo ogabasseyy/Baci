@@ -1,4 +1,5 @@
 import { oxygenEligibilityPrerequisites } from '@/lib/payments/oxygen/eligibility-prerequisites';
+import { oxygenExistingBvnMessage } from '@/lib/payments/oxygen/existing-bvn';
 import type { OxygenRuntimeAction } from '@/schemas/oxygen-runtime';
 import type { OxygenRuntimeSnapshot } from '@/schemas/oxygen-runtime-view';
 import { OxygenApplicationError } from './OxygenApplicationError';
@@ -11,25 +12,36 @@ export function OxygenWorkflowError({
   snapshot,
   action,
   safeSelfieRetry = false,
+  providerRejected = false,
   activeLoan,
+  existingBvn = false,
   error,
   merchantSlug,
   busy,
   submit,
   refresh,
+  onChooseAnotherPaymentMethod,
 }: {
   snapshot: OxygenRuntimeSnapshot | null;
   action: OxygenRuntimeAction['action'] | null;
   safeSelfieRetry?: boolean;
+  providerRejected?: boolean;
   activeLoan: boolean;
+  existingBvn?: boolean;
   error: string;
   merchantSlug?: string;
   busy: boolean;
   submit: SubmitOxygenForm;
   refresh: () => Promise<unknown>;
+  onChooseAnotherPaymentMethod?: () => void;
 }) {
+  const existingBvnBlocked =
+    existingBvn ||
+    snapshot?.selfieBlock === 'existing_bvn' ||
+    error === oxygenExistingBvnMessage;
   const retryEligibility = Boolean(
-    !activeLoan &&
+    !existingBvnBlocked &&
+      !activeLoan &&
       action === 'refresh_eligibility' &&
       error !== oxygenRateLimitMessage &&
       snapshot?.executionEnabled &&
@@ -41,14 +53,17 @@ export function OxygenWorkflowError({
           ['eligibility_required', 'kyc_required'].includes(snapshot.stage)))
   );
   const retryNin = Boolean(
-    action === 'validate_nin' &&
+    !existingBvnBlocked &&
+      action === 'validate_nin' &&
       snapshot?.executionEnabled &&
       snapshot.ninAttemptStatus === 'safe_retry' &&
       !snapshot.pending
   );
-  const retryBreakdown = action === 'refresh_details' && !snapshot?.pending;
+  const retryBreakdown =
+    !existingBvnBlocked && action === 'refresh_details' && !snapshot?.pending;
   const retrySelfie = Boolean(
-    safeSelfieRetry &&
+    !existingBvnBlocked &&
+      safeSelfieRetry &&
       action === 'selfie_link' &&
       snapshot?.executionEnabled &&
       !snapshot.pending &&
@@ -57,16 +72,19 @@ export function OxygenWorkflowError({
   return (
     <OxygenApplicationError
       activeLoan={activeLoan}
+      existingBvn={existingBvnBlocked}
       action={action}
       retryBreakdown={retryBreakdown}
       retryNin={retryNin}
       retryEligibility={retryEligibility}
       retrySelfie={retrySelfie}
+      providerRejected={providerRejected}
       error={error}
       validated={snapshot?.state.validated}
       stage={snapshot?.stage}
       merchantSlug={merchantSlug}
       busy={busy}
+      onChooseAnotherPaymentMethod={onChooseAnotherPaymentMethod}
       refresh={
         retrySelfie
           ? () => submit({ action: 'selfie_link' })

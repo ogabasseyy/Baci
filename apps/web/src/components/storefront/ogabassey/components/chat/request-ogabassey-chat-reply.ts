@@ -1,4 +1,6 @@
+import { isStorefrontShoppingAcknowledgement } from '@baci/shared/storefront';
 import { readSantaMerchantSlug } from '@/components/storefront/santa-chat/read-santa-merchant-slug';
+import { readShoppingStateHeader } from '@/lib/ekaette-shopping/read-shopping-state-header';
 import {
   storefrontAgentUiContract,
   type StorefrontAgentUiEvent,
@@ -7,6 +9,7 @@ import { chatHistoryContent } from './chat-history-content';
 import type { ChatMessage } from './types';
 
 const OGABASSEY_CHAT_SESSION_STORAGE_KEY = 'ogabassey_chat_session_id';
+const SHOPPING_STATE_HEADER = 'x-baci-shopping-state';
 
 interface OgabasseyChatReply {
   action?: 'orders';
@@ -14,6 +17,7 @@ interface OgabasseyChatReply {
   text: string;
   /** Server-attested tenant slug, when the response carried a valid one. */
   merchantSlug?: string;
+  shoppingState?: string;
 }
 
 function createChatSessionId(): string {
@@ -64,6 +68,15 @@ export async function requestOgabasseyChatReply(
   storefrontSlug?: string
 ): Promise<OgabasseyChatReply> {
   const endpoint = isSanta ? '/api/chat/santa' : '/api/chat';
+  const expectedSlug = storefrontSlug?.trim();
+  const useShoppingState = !isSanta && expectedSlug === 'ogabassey';
+  const previous = useShoppingState ? history.findLast((message, index) => {
+    if (message.role !== 'model' || message.requestFailed) return false;
+    const preceding = history[index - 1];
+    return Boolean(message.shoppingState || message.uiEvents?.length ||
+      preceding?.role !== 'user' || !isStorefrontShoppingAcknowledgement(preceding.text));
+  }) : undefined;
+  const stateToSend = previous?.merchantSlug === expectedSlug ? previous?.shoppingState : undefined;
   const response = await fetch(endpoint, {
     method: 'POST',
     headers: {
@@ -71,14 +84,15 @@ export async function requestOgabasseyChatReply(
         ? { Accept: storefrontAgentUiContract.mediaType, 'x-baci-chat-order-actions': '1' }
         : {}),
       'Content-Type': 'application/json',
-      ...(storefrontSlug?.trim()
-        ? { 'x-baci-storefront-slug': storefrontSlug.trim() }
+      ...(expectedSlug
+        ? { 'x-baci-storefront-slug': expectedSlug }
         : {}),
+      ...(stateToSend ? { [SHOPPING_STATE_HEADER]: stateToSend } : {}),
     },
     body: JSON.stringify({
       ...(!isSanta ? { sessionId: getOrCreateChatSessionId() } : {}),
       messages: [
-        ...history.map((message) => ({
+        ...history.filter((message) => !message.requestFailed).map((message) => ({
           role: message.role === 'model' ? 'assistant' : 'user',
           content: isSanta ? message.text : chatHistoryContent(message),
         })),
@@ -90,6 +104,11 @@ export async function requestOgabasseyChatReply(
   if (!response.ok) throw new Error('Chat service unavailable');
 
   const merchantSlug = readSantaMerchantSlug(response);
+  if (!isSanta && expectedSlug && merchantSlug !== expectedSlug) {
+    throw new Error('Chat storefront could not be verified');
+  }
+  const stateHeader = useShoppingState && merchantSlug === expectedSlug ? response.headers.get(SHOPPING_STATE_HEADER) : null;
+  const shoppingState = stateHeader && readShoppingStateHeader(stateHeader) ? stateHeader : undefined;
   const action = !isSanta && storefrontSlug === 'ogabassey' && merchantSlug === storefrontSlug && response.headers.get('x-baci-chat-action') === 'orders' ? 'orders' as const : undefined;
   const responseText = await readResponseText(response);
   const contentType = response.headers?.get('content-type') ?? '';
@@ -99,6 +118,7 @@ export async function requestOgabasseyChatReply(
       text: responseText,
       ...(merchantSlug ? { merchantSlug } : {}),
       ...(action ? { action } : {}),
+      ...(shoppingState ? { shoppingState } : {}),
     };
   }
 
@@ -119,5 +139,6 @@ export async function requestOgabasseyChatReply(
     text: parsed.data.text,
     ...(merchantSlug ? { merchantSlug } : {}),
     ...(action ? { action } : {}),
+    ...(shoppingState ? { shoppingState } : {}),
   };
 }

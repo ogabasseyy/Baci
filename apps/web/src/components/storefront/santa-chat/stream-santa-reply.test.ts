@@ -25,6 +25,9 @@ function makeStreamingResponse(
   );
 }
 
+const wishUnavailableNotice =
+  'Santa is not taking wishes right now. You can still ask us a question.';
+
 function makeOptions(
   overrides: Partial<Parameters<typeof streamSantaReply>[0]> = {}
 ) {
@@ -76,6 +79,32 @@ describe('streamSantaReply', () => {
       content: 'Ho ho ho!',
     });
     expect(options.onMerchantSlug).toHaveBeenCalledWith('winter-store');
+  });
+
+  it('sends text and roles without image metadata to Santa', async () => {
+    const fetchMock = vi.fn(async () => makeStreamingResponse('Ho ho ho!'));
+    vi.stubGlobal('fetch', fetchMock);
+    const { options } = makeOptions({
+      updatedMessages: [
+        {
+          id: 'user-1',
+          role: 'user',
+          content: 'Hello',
+          imageUrl: 'https://example.test/santa-image.jpg',
+        },
+      ],
+    });
+
+    await streamSantaReply(options);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/chat/santa',
+      expect.objectContaining({
+        body: JSON.stringify({
+          messages: [{ role: 'user', content: 'Hello' }],
+        }),
+      })
+    );
   });
 
   it('sends the expected storefront slug when one is known', async () => {
@@ -133,16 +162,91 @@ describe('streamSantaReply', () => {
     expect(options.onCartAction).toHaveBeenCalledWith('Phone', 450000, null);
   });
 
-  it('throws without dispatching cart actions when Santa errors', async () => {
+  it('shows the server opening notice when a stale client submits a wish', async () => {
+    const openingNotice =
+      'Santa starts taking wishes on December 25. You can still ask us a question.';
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => new Response(null, { status: 500 }))
+      vi.fn(async () =>
+        Response.json(
+          { code: 'SANTA_WISHES_NOT_OPEN', message: openingNotice },
+          { status: 409 }
+        )
+      )
     );
-    const { options } = makeOptions();
+    const { messages, options } = makeOptions();
+
+    await streamSantaReply(options);
+
+    expect(messages[0]).toMatchObject({
+      role: 'assistant',
+      content: openingNotice,
+    });
+    expect(options.onCartAction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [
+      '200 characters after trimming',
+      { message: ` ${'x'.repeat(200)} ` },
+      'x'.repeat(200),
+    ],
+    ['201 characters', { message: 'x'.repeat(201) }, wishUnavailableNotice],
+    ['no message', {}, wishUnavailableNotice],
+    ['a non-text message', { message: 42 }, wishUnavailableNotice],
+  ])('handles a wish notice with %s', async (_case, payload, expected) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json(
+          { code: 'SANTA_WISHES_NOT_OPEN', ...payload },
+          { status: 409 }
+        )
+      )
+    );
+    const { messages, options } = makeOptions();
+
+    await streamSantaReply(options);
+
+    expect(messages[0]?.content).toBe(expected);
+    expect(options.onCartAction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['an unrelated conflict', { code: 'ANOTHER_ERROR', message: 'Conflict' }],
+    ['an untyped conflict', { message: 'Conflict' }],
+  ])('keeps the usual error handling for %s', async (_name, payload) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => Response.json(payload, { status: 409 }))
+    );
+    const { messages, options } = makeOptions();
 
     await expect(streamSantaReply(options)).rejects.toThrow(
       'Failed to get response from Santa'
     );
+    expect(messages).toHaveLength(0);
+    expect(options.onCartAction).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [429, 'Santa’s workshop is busy. Please try again in a moment.'],
+    [
+      503,
+      'Santa chat is unavailable right now. You can still ask a question on the campaign page.',
+    ],
+    [500, 'Failed to get response from Santa'],
+  ])('uses safe customer copy and dispatches no cart actions for status %s', async (status, expected) => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        Response.json({ message: 'Internal provider error' }, { status })
+      )
+    );
+    const { options } = makeOptions();
+
+    await expect(streamSantaReply(options)).rejects.toThrow(expected);
+    expect(options.setMessages).not.toHaveBeenCalled();
     expect(options.onCartAction).not.toHaveBeenCalled();
     expect(options.onMerchantSlug).not.toHaveBeenCalled();
   });

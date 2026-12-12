@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { isOxygenSelfieUrl, OxygenHostedSelfie } from './OxygenHostedSelfie';
 
@@ -43,12 +49,25 @@ it.each([
   expect(screen.getByRole('alert')).toBeVisible();
 });
 
-it('offers a prominent phone handoff below the camera, outside the compact header', () => {
-  render(
+it('hides the phone handoff button unless phone handoff is enabled', () => {
+  const { rerender } = render(
     <OxygenHostedSelfie
       url={url}
       selfieOrigins={selfieOrigins}
       workflowId="same-workflow"
+      onClose={vi.fn()}
+    />
+  );
+  expect(
+    screen.queryByRole('button', { name: /Continue on your phone/ })
+  ).toBeNull();
+
+  rerender(
+    <OxygenHostedSelfie
+      url={url}
+      selfieOrigins={selfieOrigins}
+      workflowId="same-workflow"
+      phoneHandoffAvailable
       onClose={vi.fn()}
     />
   );
@@ -79,4 +98,33 @@ it('uses configured nonlocal origins and fails closed when none are supplied', (
     'src',
     `${configured}/verify?token=fixture`
   );
+});
+
+it('offers a direct camera link when the embedded camera takes too long', () => {
+  vi.useFakeTimers();
+  try {
+    render(
+      <OxygenHostedSelfie
+        url={url}
+        selfieOrigins={selfieOrigins}
+        onClose={vi.fn()}
+      />
+    );
+    act(() => vi.advanceTimersByTime(12_000));
+    expect(
+      screen.getByText('Camera taking longer than expected?')
+    ).toBeVisible();
+    expect(
+      screen.getByRole('link', { name: 'Open camera in a new tab' })
+    ).toHaveAttribute('href', url);
+    const frame = screen.getByTitle('Oxygen selfie verification');
+    expect(frame).toHaveAttribute('aria-busy', 'true');
+    fireEvent.load(frame);
+    expect(frame).toHaveAttribute('aria-busy', 'false');
+    expect(
+      screen.queryByText('Camera taking longer than expected?')
+    ).toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -81,12 +81,20 @@ describe('readStorefrontEdgeSourceAuthority', () => {
       'apps/web/src/app/api/events/route.ts',
       'apps/web/src/app/api/orders/route.ts',
     ]);
-    expect(snapshot.routeSources).toHaveLength(111);
+    expect(snapshot.routeSources).toHaveLength(114);
     expect(snapshot.routeSources).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
           sourcePath:
             'apps/web/src/app/(storefront)/[slug]/(commerce)/gift-cards/buy/[giftCardSlug]/page.tsx',
+        }),
+        expect.objectContaining({
+          sourcePath:
+            'apps/web/src/app/(storefront)/[slug]/(utility)/imei-check/[serviceSlug]/page.tsx',
+        }),
+        expect.objectContaining({
+          sourcePath:
+            'apps/web/src/app/(storefront)/[slug]/santa-savings/page.tsx',
         }),
       ])
     );

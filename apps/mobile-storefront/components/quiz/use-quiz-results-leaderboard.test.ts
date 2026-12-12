@@ -40,6 +40,7 @@ describe('useQuizResultsLeaderboard', () => {
     expect(fetchQuizLiveLeaderboard).toHaveBeenCalledWith({
       eventId: 'event-1',
       expectedUserId: 'user-1',
+      onPacingHints: expect.any(Function),
     });
     expect(fetchQuizLeaderboard).not.toHaveBeenCalled();
   });

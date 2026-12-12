@@ -1,0 +1,122 @@
+builder-auth.usebaci.com {
+	log {
+		output discard
+	}
+	@broker path /.well-known/openid-configuration /.well-known/oauth-authorization-server /auth /token /jwks /token/revocation /session/end /interaction/* /upstream/callback
+	@resume {
+		method GET
+		path_regexp resume ^/auth/[A-Za-z0-9_-]{43}$
+	}
+	handle @resume {
+		reverse_proxy 127.0.0.1:18791 {
+			header_up -X-Baci-Execution-Origin-Key
+		}
+	}
+	@onboardingCancel {
+		method GET
+		path /onboarding/cancel
+	}
+	handle @onboardingCancel {
+		reverse_proxy 127.0.0.1:18791 {
+			header_up -X-Baci-Execution-Origin-Key
+		}
+	}
+	@onboardingReceipt {
+		method POST
+		path /onboarding/receipt
+	}
+	handle @onboardingReceipt {
+		request_body {
+			max_size 8KB
+		}
+		reverse_proxy 127.0.0.1:18791 {
+			header_up -Cookie
+			header_up -Authorization
+			header_up -X-Baci-Execution-Origin-Key
+		}
+	}
+	handle @broker {
+		reverse_proxy 127.0.0.1:18791 {
+			header_up -X-Baci-Execution-Origin-Key
+		}
+	}
+	handle {
+		respond 404
+	}
+	handle_errors {
+		respond "Service unavailable" 503
+	}
+}
+
+builder-mcp.usebaci.com {
+	log {
+		output discard
+	}
+	@mcp path /builder/mcp /.well-known/oauth-protected-resource/builder/mcp
+	@owner {
+		method GET HEAD
+		path /builder/experience/preview /api/builder-experience/preview /api/csrf /login /auth/callback
+	}
+	@ownerAction {
+		method POST
+		path /api/builder-experience/preview
+	}
+	@static {
+		method GET HEAD
+		path /_next/static/* /favicon.ico /baci-logo.svg /baci-logo-dark.svg
+	}
+	handle @mcp {
+		reverse_proxy 127.0.0.1:18790 {
+			header_up X-Baci-Pilot-Client-IP {http.request.remote.host}
+			header_up -X-Baci-Execution-Origin-Key
+		}
+	}
+	handle @owner {
+		reverse_proxy 127.0.0.1:18790 {
+			header_up -X-Baci-Execution-Origin-Key
+			header_down Cache-Control "private, no-store"
+		}
+	}
+	handle @ownerAction {
+		reverse_proxy 127.0.0.1:18790 {
+			header_up -X-Baci-Execution-Origin-Key
+			header_down Cache-Control "private, no-store"
+		}
+	}
+	handle @static {
+		reverse_proxy 127.0.0.1:18790 {
+			header_up -X-Baci-Execution-Origin-Key
+		}
+	}
+	handle {
+		respond 404
+	}
+	handle_errors {
+		respond "Service unavailable" 503
+	}
+}
+
+builder-output-origin.usebaci.com {
+	log {
+		output discard
+	}
+	@output {
+		method GET
+		path_regexp output ^/resource/[a-f0-9]{64}/
+		expression {http.request.uri.query} == ""
+	}
+	handle @output {
+		reverse_proxy 127.0.0.1:18792 {
+			header_up Host baci-builder-output.ogabassey-ai.workers.dev
+			header_up -Authorization
+			header_up -Cookie
+			header_down -Set-Cookie
+		}
+	}
+	handle {
+		respond 404
+	}
+	handle_errors {
+		respond "Service unavailable" 503
+	}
+}

@@ -164,4 +164,20 @@ describe('logSantaInteraction', () => {
       })
     ).rejects.toThrow('Santa interaction could not be recorded');
   });
+
+  it('persists customer_email when provided', async () => {
+    await logSantaInteraction({
+      clientIp: '1.2.3.4',
+      customerEmail: 'festive@example.com',
+      response: 'Ho ho ho!',
+      tenant,
+      userMessage: 'Hello Santa',
+    });
+
+    expect(mocks.insert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        customer_email: 'festive@example.com',
+      })
+    );
+  });
 });

@@ -2,6 +2,9 @@ import { COUNTER_NEGOTIATION_DISCOUNT_STEPS } from '@baci/shared/lib';
 import { CheckCircle2, HandCoins, Loader2, Upload } from 'lucide-react';
 import type { NegotiationStatus } from './use-negotiation-modal-controller';
 
+export const DEFAULT_NEGOTIATION_PROCESSING_COPY =
+  'Confirming the best desk price for you';
+
 interface NegotiationModalStatusContentProps {
   attemptCount: number;
   counterOffer: number | null;
@@ -10,6 +13,7 @@ interface NegotiationModalStatusContentProps {
   onClose: () => void;
   onNegotiateAgain: () => void;
   onShowUpload: () => void;
+  processingMessage?: string;
   status: NegotiationStatus;
 }
 
@@ -21,6 +25,7 @@ export function NegotiationModalStatusContent({
   onClose,
   onNegotiateAgain,
   onShowUpload,
+  processingMessage,
   status,
 }: NegotiationModalStatusContentProps) {
   if (status === 'processing') {
@@ -39,7 +44,7 @@ export function NegotiationModalStatusContent({
           Reviewing your offer…
         </p>
         <p className="text-xs text-[hsl(var(--muted-foreground))]/80 mt-2">
-          Checking with sales manager
+          {processingMessage?.trim() || DEFAULT_NEGOTIATION_PROCESSING_COPY}
         </p>
       </div>
     );

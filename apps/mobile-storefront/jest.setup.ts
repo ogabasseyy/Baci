@@ -210,6 +210,12 @@ jest.mock('react-native-reanimated', () => {
 
     return outputRange[previousIndex] + outputSpan * progress;
   };
+  const activeAnimatedReactions = new Set<() => void>();
+  const notifyAnimatedReactions = () => {
+    for (const runReaction of [...activeAnimatedReactions]) {
+      runReaction();
+    }
+  };
   const mock = {
     useSharedValue: (initVal: unknown) => {
       const sharedValueRef = React.useRef(null) as {
@@ -228,15 +234,51 @@ jest.mock('react-native-reanimated', () => {
           },
           set value(nextValue: unknown) {
             currentValue = nextValue;
+            notifyAnimatedReactions();
           },
           get: () => currentValue,
           set: (nextValue: unknown) => {
             currentValue = nextValue;
+            notifyAnimatedReactions();
           },
         };
       }
 
       return sharedValueRef.current;
+    },
+    useAnimatedReaction: (
+      prepare: () => unknown,
+      react: (next: unknown, prev: unknown) => void,
+      deps?: unknown[]
+    ) => {
+      const prepareRef = React.useRef(prepare);
+      const reactRef = React.useRef(react);
+      prepareRef.current = prepare;
+      reactRef.current = react;
+      const initializedRef = React.useRef(false);
+      const prevRef = React.useRef(null) as { current: unknown };
+
+      React.useEffect(() => {
+        const runReaction = () => {
+          const next = prepareRef.current();
+          if (!initializedRef.current) {
+            initializedRef.current = true;
+            prevRef.current = next;
+            return;
+          }
+          if (!Object.is(next, prevRef.current)) {
+            const prev = prevRef.current;
+            prevRef.current = next;
+            reactRef.current(next, prev);
+          }
+        };
+
+        runReaction();
+        activeAnimatedReactions.add(runReaction);
+        return () => {
+          activeAnimatedReactions.delete(runReaction);
+        };
+      }, deps ?? []);
     },
     useAnimatedStyle: (fn: () => unknown) => fn(),
     useDerivedValue: (fn: () => unknown) => ({ value: fn() }),

@@ -9,6 +9,7 @@ import { useCart } from '@/hooks/use-cart';
 import type { Product } from '@/lib/products';
 import { readSantaMerchantSlug } from './read-santa-merchant-slug';
 import {
+  SantaChatAvailabilityError,
   type SantaDialogMessage,
   streamSantaReply,
 } from './stream-santa-reply';
@@ -19,7 +20,10 @@ import type { ChatMessage as ChatMessageType } from './types';
  * tenant adoption, and tenant-scoped cart wishes. The dialog component
  * renders from this state.
  */
-export function useSantaChat() {
+export function useSantaChat(
+  storefrontSlug?: string,
+  customerEmail?: string | null
+) {
   const [showWelcome, setShowWelcome] = useState(true);
   const [messages, setMessages] = useState<SantaDialogMessage[]>([]);
   const [isLoading, setIsLoading] = useState(false);
@@ -200,17 +204,20 @@ export function useSantaChat() {
 
     streamSantaReply({
       updatedMessages,
+      customerEmail,
       abortControllerRef,
       processedActionsRef,
       setMessages,
       onCartAction: handleAddToCart,
-      expectedMerchantSlug: merchantSlug,
+      expectedMerchantSlug: storefrontSlug ?? merchantSlug,
       onMerchantSlug: handleMerchantSlug,
     })
-      .catch((err) => {
+      .catch((err: unknown) => {
         console.error('Santa chat error:', err);
         setError(
-          "Oh dear, my elves are telling me there's a bit of a snowstorm interfering with our connection."
+          err instanceof SantaChatAvailabilityError
+            ? err.message
+            : "Oh dear, my elves are telling me there's a bit of a snowstorm interfering with our connection."
         );
       })
       .finally(() => {

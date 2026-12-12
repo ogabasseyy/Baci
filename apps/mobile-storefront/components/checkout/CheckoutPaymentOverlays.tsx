@@ -1,10 +1,13 @@
 import type { ComponentProps } from 'react';
 import { CheckoutCryptoPaymentModal } from './CheckoutCryptoPaymentModal';
 import { CryptoSelectionModal } from './CryptoSelectionModal';
+import { OpenOxygenConflictModal } from './OpenOxygenConflictModal';
 import type { useCheckoutCryptoPayment } from './use-checkout-crypto-payment';
+import type { MobileOpenOxygenConflictDialogController } from './use-mobile-open-oxygen-conflict-dialog';
 
 interface Props {
   crypto: ReturnType<typeof useCheckoutCryptoPayment>;
+  oxygenConflict?: MobileOpenOxygenConflictDialogController;
   clearCart: ComponentProps<typeof CheckoutCryptoPaymentModal>['clearCart'];
   colors: ComponentProps<typeof CheckoutCryptoPaymentModal>['colors'];
   isProcessing: boolean;
@@ -12,6 +15,7 @@ interface Props {
 
 export function CheckoutPaymentOverlays({
   crypto,
+  oxygenConflict,
   clearCart,
   colors,
   isProcessing,
@@ -33,6 +37,11 @@ export function CheckoutPaymentOverlays({
           crypto.setShowCryptoSelection(true);
         }}
         onClosePayment={() => crypto.setCryptoPayment(null)}
+      />
+      <OpenOxygenConflictModal
+        colors={colors}
+        openOrder={oxygenConflict?.openOrder ?? null}
+        onResolve={(choice) => oxygenConflict?.resolveChoice(choice)}
       />
     </>
   );

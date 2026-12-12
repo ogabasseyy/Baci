@@ -61,7 +61,9 @@ describe('OgabasseyStaticHomePageContent hero preload ownership', () => {
 
     expect(mockPreloadHeroResources).toHaveBeenCalledTimes(1);
     expect(mockPreloadHeroResources).toHaveBeenCalledWith(
-      OGABASSEY_HOME_COMMITTED_HERO_IMAGE_URL
+      OGABASSEY_HOME_COMMITTED_HERO_IMAGE_URL,
+      'low',
+      900
     );
     expect(
       document.querySelector('link[data-ogabassey-home-hero-preload="true"]')
@@ -74,7 +76,9 @@ describe('OgabasseyStaticHomePageContent hero preload ownership', () => {
 
     expect(mockPreloadHeroResources).toHaveBeenCalledTimes(1);
     expect(mockPreloadHeroResources).toHaveBeenCalledWith(
-      ROTATED_SLIDE.imageUrl
+      ROTATED_SLIDE.imageUrl,
+      'low',
+      900
     );
     expect(
       document.querySelector('link[data-ogabassey-home-hero-preload="true"]')

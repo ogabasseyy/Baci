@@ -190,4 +190,27 @@ describe('QuoteRequestSchema supports_merchant_rates capability flag', () => {
 
     expect(result.success).toBe(false);
   });
+
+  it('accepts optional valid UUID product_id on quote items', () => {
+    const productId = '550e8400-e29b-41d4-a716-446655440000';
+    const result = QuoteRequestSchema.safeParse({
+      shipmentType: 'domestic',
+      receiver: domesticReceiver,
+      items: [{ ...item, product_id: productId }],
+    });
+
+    expect(result.success).toBe(true);
+    if (!result.success) return;
+    expect(result.data.items[0]?.product_id).toBe(productId);
+  });
+
+  it('rejects an invalid non-UUID product_id on quote items', () => {
+    const result = QuoteRequestSchema.safeParse({
+      shipmentType: 'domestic',
+      receiver: domesticReceiver,
+      items: [{ ...item, product_id: 'not-a-uuid' }],
+    });
+
+    expect(result.success).toBe(false);
+  });
 });

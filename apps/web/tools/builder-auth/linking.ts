@@ -5,6 +5,7 @@ export interface ConsentState {
   requestedScopes: string[];
   csrf: string;
   resource: string;
+  existingStoreOnly?: boolean;
 }
 export function validateConsentPost(
   origin: string | undefined,
@@ -45,7 +46,7 @@ export function buildConsentDecision(
   )
     throw new Error('Invalid consent request');
   const create = form.get('create');
-  if (create !== null && create !== 'yes')
+  if (create !== null && (create !== 'yes' || state.existingStoreOnly))
     throw new Error('Invalid create consent');
   return {
     scopes: [...new Set(state.requestedScopes)] as (

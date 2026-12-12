@@ -3,6 +3,11 @@ import { connection } from 'next/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { getCachedMerchant } from '@/lib/cached-data';
 import { getRepairDevicesForMerchant } from '@/lib/repairs/repairs-catalog-data';
+import { getStoreRepairProducts } from '@/lib/repairs/store-repair-products';
+
+vi.mock('@/lib/repairs/store-repair-products', () => ({
+  getStoreRepairProducts: vi.fn(async () => []),
+}));
 
 vi.mock('next/server', () => ({ connection: vi.fn() }));
 
@@ -37,7 +42,11 @@ vi.mock('@/lib/repairs/repairs-catalog-data', () => ({
   getRepairDevicesForMerchant: vi.fn(),
 }));
 
-const { default: RepairsPage, generateStaticParams } = await import('./page');
+const {
+  default: RepairsPage,
+  generateMetadata,
+  generateStaticParams,
+} = await import('./page');
 
 describe('RepairsPage static params', () => {
   beforeEach(() => {
@@ -48,6 +57,27 @@ describe('RepairsPage static params', () => {
       business_type: 'electronics',
       feature_settings: { repairs_catalog_enabled: true },
     } as Awaited<ReturnType<typeof getCachedMerchant>>);
+  });
+
+  it('loads store products only when the real Ogabassey repair catalogue is empty', async () => {
+    const merchant = await getCachedMerchant('ogabassey');
+    vi.mocked(getCachedMerchant).mockResolvedValue({
+      ...merchant,
+      template_id: 'ogabassey',
+    } as Awaited<ReturnType<typeof getCachedMerchant>>);
+    vi.mocked(getRepairDevicesForMerchant).mockResolvedValue([]);
+    const page = RepairsPage({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+    const child = page.props.children[1].props.children;
+    await child.type(child.props);
+    expect(getStoreRepairProducts).toHaveBeenCalledWith('merchant-1');
+    vi.mocked(getStoreRepairProducts).mockClear();
+    vi.mocked(getRepairDevicesForMerchant).mockResolvedValue([
+      { brand: 'Apple', devices: [] },
+    ]);
+    await child.type(child.props);
+    expect(getStoreRepairProducts).not.toHaveBeenCalled();
   });
 
   it('waits for a real request before reading the uncached catalog', async () => {
@@ -122,5 +152,33 @@ describe('RepairsPage static params', () => {
 
     expect(result).toBeNull();
     expect(getRepairDevicesForMerchant).not.toHaveBeenCalled();
+  });
+
+  it('builds Repair Lab price-quote metadata with pipe merchant suffix and twitter card', async () => {
+    vi.mocked(getCachedMerchant).mockResolvedValueOnce({
+      id: 'merchant-1',
+      slug: 'ogabassey',
+      business_name: 'Ogabassey',
+      business_type: 'electronics',
+      custom_domain: 'ogabassey.com',
+      logo_url: 'https://cdn.ogabassey.com/logo.png',
+      social_media: { twitter: '@ogabasseyy' },
+      feature_settings: { repairs_catalog_enabled: true },
+    } as unknown as Awaited<ReturnType<typeof getCachedMerchant>>);
+
+    const metadata = await generateMetadata({
+      params: Promise.resolve({ slug: 'ogabassey' }),
+    });
+
+    expect(metadata.title).toEqual({
+      absolute: 'Repair Lab & Price Quotes | Ogabassey',
+    });
+    expect(metadata.description).toContain('repair prices');
+    expect(metadata.twitter).toMatchObject({
+      card: 'summary_large_image',
+      title: 'Repair Lab & Price Quotes | Ogabassey',
+      site: '@ogabasseyy',
+      creator: '@ogabasseyy',
+    });
   });
 });

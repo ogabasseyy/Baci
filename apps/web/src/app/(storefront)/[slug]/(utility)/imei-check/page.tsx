@@ -3,18 +3,18 @@ import { notFound } from 'next/navigation';
 import { Suspense } from 'react';
 import { ImeiCheckerHero } from '@/components/storefront/ogabassey/pages/imei-checker-hero';
 import { OgabasseyImeiCheckerShell } from '@/components/storefront/ogabassey/pages/imei-checker-shell';
+import { hasImeiServicePages } from '@/config/has-imei-service-pages';
 import { OGABASSEY_TEMPLATE_ID } from '@/config/templates';
 import {
   getCachedMerchant,
   getCachedMerchantByDomain,
 } from '@/lib/cached-data';
 import { buildStoreUrl } from '@/lib/store-url';
+import { resolveStorefrontSeoTitleSeparator } from '@/lib/storefront-brand-settings';
 import { buildStorefrontMetadataTitle } from '@/lib/storefront-metadata-title';
 import { isStorefrontUnpublished } from '@/lib/storefront-published';
-import {
-  getStorefrontOpenGraphImages,
-  getStorefrontTwitterImages,
-} from '@/lib/storefront-social-images';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import {
   isDomainIdentifier,
   isValidMerchantIdentifier,
@@ -49,11 +49,17 @@ export async function generateMetadata({
   const baseUrl = buildStoreUrl(merchant);
   const canonicalUrl = `${baseUrl}/imei-check`;
   const { metadataTitle, title } = buildStorefrontMetadataTitle({
-    title: 'Free Phone IMEI Check & Verification',
-    fallback: 'Free Phone IMEI Check & Verification',
+    title: 'Phone IMEI Check & Verification',
+    separator: resolveStorefrontSeoTitleSeparator(merchant),
+    suffix: merchant.business_name,
+    fallback: 'Phone IMEI Check & Verification',
   });
   const description =
     'Check phone IMEI status, review verification requirements, and confirm device identity before buying, swapping, repairing or reselling a phone.';
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: metadataTitle,
@@ -67,12 +73,14 @@ export async function generateMetadata({
       siteName: merchant.business_name,
       images: getStorefrontOpenGraphImages(baseUrl, title, merchant.logo_url),
     },
-    twitter: {
-      card: 'summary_large_image',
-      title,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
       description,
-      images: getStorefrontTwitterImages(baseUrl, merchant.logo_url),
-    },
+      images: [merchant.logo_url],
+      socialMedia,
+      title,
+    }),
   };
 }
 
@@ -110,7 +118,15 @@ export async function ImeiCheckResolvedContent({
 
   const { ImeiCheckPageContent } = await import('./imei-check-page-content');
 
-  return <ImeiCheckPageContent merchantSlug={merchant.slug} omitHero />;
+  return (
+    <ImeiCheckPageContent
+      merchantSlug={merchant.slug}
+      servicePageBaseUrl={
+        hasImeiServicePages(merchant) ? buildStoreUrl(merchant) : undefined
+      }
+      omitHero
+    />
+  );
 }
 
 export default function ImeiCheckPage({

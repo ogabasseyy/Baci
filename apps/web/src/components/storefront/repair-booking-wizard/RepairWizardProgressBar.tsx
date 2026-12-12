@@ -14,9 +14,13 @@ export function RepairWizardProgressBar({
 }: RepairWizardProgressBarProps) {
   return (
     <div className="mb-8">
-      <div className="mb-2 flex justify-between">
+      <ol
+        aria-label="Booking progress"
+        className="mb-3 flex flex-wrap justify-between gap-3"
+      >
         {REPAIR_WIZARD_STEPS.map((step, index) => (
-          <div
+          <li
+            aria-current={index === currentStep ? 'step' : undefined}
             className={cn(
               'text-sm font-medium transition-colors',
               index <= currentStep ? '' : 'text-muted-foreground'
@@ -29,10 +33,13 @@ export function RepairWizardProgressBar({
             }
           >
             {step.title}
-          </div>
+          </li>
         ))}
-      </div>
-      <div className="h-2 overflow-hidden rounded-full bg-secondary">
+      </ol>
+      <div
+        aria-hidden="true"
+        className="h-2 overflow-hidden rounded-full bg-secondary"
+      >
         <motion.div
           animate={{
             width: `${((currentStep + 1) / REPAIR_WIZARD_STEPS.length) * 100}%`,

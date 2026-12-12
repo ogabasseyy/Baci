@@ -6,6 +6,7 @@ type QuizAdEventName = 'quiz_ad_failed' | 'quiz_ad_impression' | 'quiz_ad_paid';
 interface QuizAdEventProperties {
   currency?: string;
   errorCode?: string;
+  placement?: 'quiz_question_footer' | 'quiz_results_inline';
   precision?: string;
   valueMicros?: number;
 }
@@ -17,7 +18,7 @@ export function trackQuizAdEvent(
   trackEvent(eventName, {
     ...properties,
     format: 'banner',
-    placement: 'quiz_question_footer',
+    placement: properties.placement ?? 'quiz_question_footer',
     platform: Platform.OS === 'android' ? 'android' : 'ios',
   });
 }

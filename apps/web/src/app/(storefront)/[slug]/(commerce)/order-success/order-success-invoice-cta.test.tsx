@@ -139,32 +139,73 @@ describe('OrderSuccessInvoiceCta', () => {
     ).toHaveAttribute('href', '/test-store/receipts');
   });
 
-  it('gives guests a direct proforma PDF download link when a tracking token is present', () => {
-    render(
+  it('holds guest proforma PDF download while artifacts are preparing and unlocks once ready', () => {
+    const baseProps = {
+      archiveHref: asRoute('/test-store/receipts'),
+      isAuthed: false,
+      isInvoice: true,
+      merchantSlug: 'test-store',
+      order: paidOrder({
+        payment_status: 'unpaid',
+        tracking_token: 'track-token-123',
+      }),
+    };
+
+    const { rerender } = render(
+      <OrderSuccessInvoiceCta {...baseProps} isDelivered={false} />
+    );
+
+    const preparingBtn = screen.getByRole('button', {
+      name: /preparing proforma invoice pdf/i,
+    });
+    expect(preparingBtn).toBeDisabled();
+    expect(preparingBtn).toHaveAttribute('aria-busy', 'true');
+    expect(
+      screen.queryByRole('link', { name: /download proforma invoice pdf/i })
+    ).toBeNull();
+    expect(
+      screen.getByText(
+        /proforma invoice pdf is being prepared — we'll email it to buyer@example\.com/i
+      )
+    ).toBeInTheDocument();
+
+    // Unlocks as soon as a Paystack DVA / virtual account attaches
+    rerender(
       <OrderSuccessInvoiceCta
-        archiveHref={asRoute('/test-store/receipts')}
-        isAuthed={false}
+        {...baseProps}
         isDelivered={false}
-        isInvoice
-        merchantSlug="test-store"
         order={paidOrder({
           payment_status: 'unpaid',
           tracking_token: 'track-token-123',
+          virtual_account: {
+            account_name: 'OGABASSEY/BUYER',
+            account_number: '8208771281',
+            bank_name: 'Wema Bank',
+          },
         })}
       />
     );
-
     expect(
       screen.getByRole('link', { name: /download proforma invoice pdf/i })
     ).toHaveAttribute(
       'href',
       '/api/storefront/orders/order-123/invoice?merchant_slug=test-store&token=track-token-123'
     );
+
+    // Also unlocks if polling exhausts without delivery so a stalled email never locks out fallback PDF
+    rerender(
+      <OrderSuccessInvoiceCta
+        {...baseProps}
+        isDelivered={false}
+        isPreparationExhausted
+      />
+    );
     expect(
-      screen.getByText(
-        /proforma invoice pdf is being prepared — we'll email it to buyer@example\.com/i
-      )
-    ).toBeInTheDocument();
+      screen.getByRole('link', { name: /download proforma invoice pdf/i })
+    ).toHaveAttribute(
+      'href',
+      '/api/storefront/orders/order-123/invoice?merchant_slug=test-store&token=track-token-123'
+    );
   });
 
   it('gives guests the pending action without a download link when no tracking token is present', () => {

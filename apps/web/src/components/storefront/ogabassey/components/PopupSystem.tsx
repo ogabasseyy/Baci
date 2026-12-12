@@ -1,147 +1,258 @@
 'use client';
 
-import { Mail, X } from 'lucide-react';
-import type React from 'react';
-import { useEffect, useState } from 'react';
+import * as Dialog from '@radix-ui/react-dialog';
+import { Leaf, X } from 'lucide-react';
+import { type FormEvent, useEffect, useId, useRef, useState } from 'react';
+import { useCartSafe } from '@/hooks/cart';
+import { useMerchantSafe } from '@/hooks/use-merchant-client';
+import { subscribeSchema } from '@/schemas/newsletter';
+import { TurnstileWidget } from '@/components/storefront/turnstile-widget';
 import { useDeferredActivation } from './deferred-shell-feature';
+import { NewsletterPopupStyles } from './newsletter-popup-styles';
+
+const DISMISSAL_KEY = 'ogabassey-newsletter-dismissed';
+const DISMISSAL_DURATION = 7 * 24 * 60 * 60 * 1000;
+const PROMPT_DELAY = 4000;
+const INVALID_EMAIL = 'Enter a valid email address.';
+const OPEN_OVERLAY_SELECTOR =
+  '[role="dialog"], [role="alertdialog"], [role="menu"], dialog[open], [data-chat-loading="true"], .ogabassey-navbar [aria-expanded="true"], button[aria-haspopup][aria-expanded="true"]';
+
+function canShowPrompt() {
+  const active = document.activeElement;
+  if (
+    document.hidden ||
+    active?.matches('input, textarea, select, [contenteditable="true"]')
+  ) {
+    return false;
+  }
+
+  return !Array.from(document.querySelectorAll(OPEN_OVERLAY_SELECTOR)).some(
+    (element) =>
+      !element.closest('[hidden], [inert], [aria-hidden="true"]') &&
+      getComputedStyle(element).display !== 'none' &&
+      getComputedStyle(element).visibility !== 'hidden'
+  );
+}
 
 export interface PopupSystemProps {
-  /** True when an outer deferred gate was already activated by user engagement. */
+  /** True when the outer deferred shell was already activated by engagement. */
   initialEngaged?: boolean;
 }
 
-export const PopupSystem: React.FC<PopupSystemProps> = ({
-  initialEngaged = false,
-}) => {
-  const [showNewsletter, setShowNewsletter] = useState(false);
+export function PopupSystem({ initialEngaged = false }: PopupSystemProps) {
+  const merchantId = useMerchantSafe()?.merchant?.id;
   const hasEngaged = useDeferredActivation({
     timeoutMs: 0,
     activateOnIdle: false,
     activateImmediately: initialEngaged,
   });
+  return hasEngaged && merchantId ? (
+    <NewsletterPopup key={merchantId} merchantId={merchantId} />
+  ) : null;
+}
 
-  // Show the newsletter after 4 seconds, unless dismissed in the last 7 days.
-
-  const NEWSLETTER_STORAGE_KEY = 'ogabassey-newsletter-dismissed';
-  const NEWSLETTER_EXPIRY_DAYS = 7; // Re-show after 7 days
+function NewsletterPopup({ merchantId }: { merchantId: string }) {
+  const isCartOpen = useCartSafe()?.isCartOpen === true;
+  const [open, setOpen] = useState(false);
+  const hasPrompted = useRef(false);
+  const [email, setEmail] = useState('');
+  const [error, setError] = useState('');
+  const [subscribed, setSubscribed] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [turnstileToken, setTurnstileToken] = useState('');
+  const [turnstileResetNonce, setTurnstileResetNonce] = useState(0);
+  const submitting = useRef(false);
+  const closeButton = useRef<HTMLButtonElement>(null);
+  const doneButton = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const emailId = useId();
+  const errorId = useId();
+  const subscribedKey = `ogabassey-newsletter-subscribed:${merchantId}`;
 
   useEffect(() => {
-    if (!hasEngaged) {
+    if (isCartOpen || hasPrompted.current) return;
+
+    try {
+      const dismissedAt = localStorage.getItem(DISMISSAL_KEY);
+      if (
+        localStorage.getItem(subscribedKey) ||
+        (dismissedAt &&
+          Date.now() - Date.parse(dismissedAt) < DISMISSAL_DURATION)
+      ) {
+        return;
+      }
+    } catch {
+      // The prompt remains usable when storage is unavailable.
+    }
+
+    let timer: number;
+    function showWhenAvailable() {
+      if (!canShowPrompt()) {
+        timer = window.setTimeout(showWhenAvailable, PROMPT_DELAY);
+        return;
+      }
+      const active = document.activeElement;
+      previousFocus.current = active instanceof HTMLElement ? active : null;
+      hasPrompted.current = true;
+      setOpen(true);
+    }
+    timer = window.setTimeout(showWhenAvailable, PROMPT_DELAY);
+    return () => window.clearTimeout(timer);
+  }, [isCartOpen, subscribedKey]);
+
+  useEffect(() => {
+    if (subscribed) doneButton.current?.focus({ preventScroll: true });
+  }, [subscribed]);
+
+  function dismiss() {
+    setOpen(false);
+    if (subscribed) return;
+
+    try {
+      localStorage.setItem(DISMISSAL_KEY, new Date().toISOString());
+    } catch {
+      // Closing the prompt still works when storage is unavailable.
+    }
+  }
+
+  async function subscribe(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (submitting.current || subscribed) return;
+
+    const validation = subscribeSchema.safeParse({
+      email: email.trim(),
+      merchantId,
+      source: 'popup',
+      ...(turnstileToken ? { turnstileToken } : {}),
+    });
+    if (!validation.success) {
+      setError(INVALID_EMAIL);
       return;
     }
 
-    // Check if already dismissed within expiry period
+    submitting.current = true;
+    setPending(true);
+    setError('');
     try {
-      const dismissedAt = localStorage.getItem(NEWSLETTER_STORAGE_KEY);
-      if (dismissedAt) {
-        const dismissedDate = new Date(dismissedAt);
-        const now = new Date();
-        const daysSinceDismissed = (now.getTime() - dismissedDate.getTime()) / (1000 * 60 * 60 * 24);
-        if (daysSinceDismissed < NEWSLETTER_EXPIRY_DAYS) {
-          // Don't show - dismissed recently
-          return;
-        }
+      const response = await fetch('/api/newsletter/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(validation.data),
+      });
+      const result: unknown = response.ok ? await response.json() : null;
+      if (
+        typeof result !== 'object' ||
+        result === null ||
+        !('success' in result) ||
+        result.success !== true
+      ) {
+        throw new Error('Newsletter subscription failed');
+      }
+
+      setSubscribed(true);
+      setEmail('');
+      try {
+        localStorage.setItem(subscribedKey, 'true');
+      } catch {
+        // A successful subscription does not depend on browser storage.
       }
     } catch {
-      // localStorage not available, proceed with showing
+      setError('We couldn’t subscribe you. Please try again.');
+    } finally {
+      submitting.current = false;
+      setPending(false);
+      setTurnstileResetNonce((prev) => prev + 1);
     }
-
-    // Initial delay for newsletter
-    const timer = setTimeout(() => {
-      setShowNewsletter(true);
-    }, 4000);
-    return () => clearTimeout(timer);
-  }, [hasEngaged]);
-
-  const handleCloseNewsletter = () => {
-    setShowNewsletter(false);
-
-    // Save dismissal to localStorage
-    try {
-      localStorage.setItem(NEWSLETTER_STORAGE_KEY, new Date().toISOString());
-    } catch {
-      // Ignore if localStorage unavailable
-    }
-  };
+  }
 
   return (
-    <>
-      {/* --- 1. NEWSLETTER POPUP (Centered Overlay) --- */}
-      {showNewsletter && (
-        <div className="fixed inset-0 z-70 flex items-center justify-center px-4 animate-in fade-in duration-300">
-          <button
-            type="button"
-            aria-label="Dismiss newsletter popup backdrop"
-            tabIndex={-1}
-            className="absolute inset-0 border-0 bg-black/60 p-0 backdrop-blur-xs"
-            onClick={handleCloseNewsletter}
-          />
-          <div className="bg-[#1a1a1a] rounded-2xl shadow-2xl max-w-md w-full relative overflow-hidden z-10 animate-in zoom-in-95 duration-300 border border-white/10">
-            {/* Decorative Header */}
-            <div className="h-32 bg-[#1a1a1a] relative flex items-center justify-center overflow-hidden">
-              <div
-                className="absolute inset-0 opacity-20"
-                style={{
-                  backgroundImage: `url("data:image/svg+xml,%3Csvg width='60' height='60' viewBox='0 0 60 60' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' fill-rule='evenodd'%3E%3Cg fill='%23ffffff' fill-opacity='0.4'%3E%3Cpath d='M36 34v-4h-2v4h-4v2h4v4h2v-4h4v-2h-4zm0-30V0h-2v4h-4v2h4v4h2V6h4V4h-4zM6 34v-4H4v4H0v2h4v4h2v-4h4v-2H6zM6 4V0H4v4H0v2h4v4h2V6h4V4H6z'/%3E%3C/g%3E%3C/g%3E%3C/svg%3E")`,
-                }}
-              />
-              <div className="relative z-10 size-16 bg-white rounded-full flex items-center justify-center shadow-lg">
-                <Mail size={32} className="text-red-600" />
-              </div>
-              <button
-                type="button"
-                onClick={handleCloseNewsletter}
-                className="absolute top-4 right-4 text-white/60 hover:text-white transition-colors"
-                aria-label="Close newsletter"
-              >
-                <X size={24} />
-              </button>
-            </div>
-
-            {/* Content */}
-            <div className="p-8 text-center pt-2">
-              <h3 className="text-2xl font-bold text-white mb-2">
-                Join Ogabassey
-              </h3>
-              <p className="text-gray-400 mb-6 text-sm">
-                Subscribe to our newsletter and get exclusive access to flash
-                sales, new arrivals, and tech tips.
-              </p>
-
-              <form
-                className="space-y-4"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  handleCloseNewsletter();
-                }}
-              >
-                <input
-                  type="email"
-                  id="newsletter-email"
-                  name="email"
-                  autoComplete="email"
-                  aria-label="Email address"
-                  placeholder="Enter your email address"
-                  className="w-full px-4 py-3 bg-transparent border border-white/20 rounded-xl focus:outline-hidden focus:ring-2 focus:ring-red-600/20 focus:border-red-600 transition-all text-white placeholder:text-white/40 text-sm"
-                />
-                <button
-                  type="submit"
-                  className="w-full bg-red-600 hover:bg-red-700 text-white font-bold py-3 rounded-xl transition-all shadow-lg hover:shadow-red-200"
-                >
-                  Subscribe & Save
-                </button>
-              </form>
-              <button
-                type="button"
-                onClick={handleCloseNewsletter}
-                className="mt-4 text-xs text-gray-500 hover:text-gray-300 transition-colors"
-              >
-                No thanks, I prefer paying full price
-              </button>
-            </div>
-          </div>
+    <Dialog.Root
+      open={open}
+      onOpenChange={(nextOpen) => !nextOpen && dismiss()}
+    >
+      {open && <NewsletterPopupStyles />}
+      <Dialog.Overlay className="ogabassey-newsletter-backdrop" />
+      <Dialog.Content
+        aria-modal="true"
+        className="ogabassey-newsletter-card"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          closeButton.current?.focus();
+        }}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault();
+          if (previousFocus.current?.isConnected) {
+            previousFocus.current.focus({ preventScroll: true });
+          }
+        }}
+      >
+        <Dialog.Close
+          ref={closeButton}
+          className="ogabassey-newsletter-close"
+          aria-label="Close newsletter"
+        >
+          <X size={20} aria-hidden="true" />
+        </Dialog.Close>
+        <span className="ogabassey-newsletter-icon" aria-hidden="true">
+          <Leaf size={19} />
+        </span>
+        <Dialog.Title className="ogabassey-newsletter-title">
+          Join Ogabassey
+        </Dialog.Title>
+        <Dialog.Description className="ogabassey-newsletter-description">
+          Get updates on new arrivals, offers and tech tips.
+        </Dialog.Description>
+        <div role="status" className="ogabassey-newsletter-status">
+          {subscribed ? 'You’re subscribed.' : ''}
         </div>
-      )}
-    </>
+        {!subscribed && (
+          <form aria-busy={pending || undefined} onSubmit={subscribe}>
+            <label htmlFor={emailId}>Email address</label>
+            <input
+              className="ogabassey-newsletter-email"
+              type="email"
+              id={emailId}
+              name="email"
+              autoComplete="email"
+              placeholder="you@example.com"
+              value={email}
+              onChange={(event) => {
+                setEmail(event.target.value);
+                setError('');
+              }}
+              aria-invalid={error === INVALID_EMAIL || undefined}
+              aria-describedby={error ? errorId : undefined}
+              readOnly={pending}
+              required
+            />
+            {error && (
+              <p
+                id={errorId}
+                className="ogabassey-newsletter-error"
+                role="alert"
+              >
+                {error}
+              </p>
+            )}
+            <TurnstileWidget
+              action="newsletter_subscribe"
+              onTokenChange={setTurnstileToken}
+              resetNonce={turnstileResetNonce}
+              size="flexible"
+            />
+            <button
+              className="ogabassey-newsletter-submit"
+              type="submit"
+              disabled={pending}
+            >
+              {pending ? 'Subscribing…' : 'Subscribe'}
+            </button>
+          </form>
+        )}
+        <Dialog.Close ref={doneButton} className="ogabassey-newsletter-dismiss">
+          {subscribed ? 'Done' : 'Not now'}
+        </Dialog.Close>
+      </Dialog.Content>
+    </Dialog.Root>
   );
-};
+}

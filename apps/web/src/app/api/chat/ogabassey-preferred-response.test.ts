@@ -158,6 +158,23 @@ describe('Ogabassey preferred chat response', () => {
     );
   });
 
+  it('keeps a trusted account link for rich clients without order-action support', async () => {
+    const rich = await tryOgabasseyPreferredResponse(
+      new Request('https://ogabassey.com/api/chat', {
+        headers: { Accept: storefrontAgentUiContract.mediaType },
+      }),
+      [{ role: 'user', content: 'Track my order' }],
+      tenant,
+      'auto',
+      () => 30_000
+    );
+    expect(rich?.headers.get('x-baci-chat-action')).toBeNull();
+    expect(await rich?.json()).toMatchObject({
+      text: expect.stringContaining('https://ogabassey.com/account/orders'),
+      events: [],
+    });
+  });
+
   it('gives safe checkout guidance for a new purchase without falling back to Gemini', async () => {
     const request = new Request('https://ogabassey.com/api/chat');
     const result = await tryOgabasseyPreferredResponse(

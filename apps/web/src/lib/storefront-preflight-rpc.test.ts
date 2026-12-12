@@ -1,9 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  captureServerException: vi.fn().mockResolvedValue(true),
+}));
+
+vi.mock('@/lib/posthog/server', () => ({
+  captureServerException: mocks.captureServerException,
+}));
+
 import { createAbortSignalTimeout } from './abort-signal-timeout';
 import { resetStorefrontPreflightRpcForTests } from './storefront-preflight-rpc';
 import {
   callRpc,
-  context,
   expectFailOpenReason,
   expectSkipReason,
 } from './storefront-preflight-rpc.test-utils';
@@ -15,6 +23,7 @@ let consoleWarnSpy: ReturnType<typeof vi.spyOn>;
 describe('callStorefrontPreflightRpc', () => {
   beforeEach(() => {
     resetStorefrontPreflightRpcForTests();
+    mocks.captureServerException.mockClear();
     vi.unstubAllEnvs();
     consoleWarnSpy = vi
       .spyOn(console, 'warn')
@@ -22,6 +31,7 @@ describe('callStorefrontPreflightRpc', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     vi.restoreAllMocks();
     vi.unstubAllEnvs();
   });
@@ -249,5 +259,142 @@ describe('callStorefrontPreflightRpc', () => {
     expect(sixthResult).toBeNull();
     expect(rpcImpl).toHaveBeenCalledTimes(5);
     expectSkipReason(consoleWarnSpy, 'circuit-open');
+  });
+
+  it('captures only ONE PostHog exception on the tripping failure (not both timeout and circuit-open)', async () => {
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+    const rpcImpl = vi
+      .fn()
+      .mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
+
+    for (let i = 0; i < 5; i += 1) {
+      await callRpc('posthog_trip_fn', { p_slug: `slug-${i}` }, rpcImpl, {
+        surface: 'blog-post-status',
+      });
+    }
+    await callRpc('posthog_trip_fn', { p_slug: 'slug-after-open' }, rpcImpl, {
+      surface: 'blog-post-status',
+    });
+
+    await vi.waitFor(() =>
+      expect(mocks.captureServerException).toHaveBeenCalledTimes(5)
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // 4 'timeout' captures + 1 'circuit-open' capture (NOT 6!).
+    expect(mocks.captureServerException).toHaveBeenCalledTimes(5);
+    const reasons = mocks.captureServerException.mock.calls.map(
+      ([, props]) => (props as { reason?: string }).reason
+    );
+    expect(reasons).toEqual([
+      'timeout',
+      'timeout',
+      'timeout',
+      'timeout',
+      'circuit-open',
+    ]);
+    const fifthProps = mocks.captureServerException.mock.calls[4]?.[1] as {
+      outcome?: string;
+      attempt_id?: string;
+    };
+    expect(fifthProps.outcome).toBe('client-timeout');
+    expect(fifthProps.attempt_id).toMatch(/^[0-9a-f-]{36}$/i);
+  });
+
+  it('allows only ONE half-open probe across concurrent distinct slugs and emits ONE exception when it fails', async () => {
+    vi.useFakeTimers();
+    vi.stubEnv('NEXT_RUNTIME', 'nodejs');
+    let rejectProbe!: (reason: unknown) => void;
+    const rpcImpl = vi
+      .fn()
+      .mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
+
+    // Open the breaker with 5 consecutive timeouts.
+    for (let i = 0; i < 5; i += 1) {
+      await callRpc('stampede_fn', { p_slug: `init-${i}` }, rpcImpl, {
+        surface: 'blog-post-status',
+      });
+    }
+    await vi.waitFor(() =>
+      expect(mocks.captureServerException).toHaveBeenCalledTimes(5)
+    );
+    mocks.captureServerException.mockClear();
+    rpcImpl.mockClear();
+
+    // Advance past the 30s breaker cooldown.
+    await vi.advanceTimersByTimeAsync(30_000);
+
+    // Next RPC hangs until explicitly rejected so concurrent requests overlap.
+    rpcImpl.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectProbe = reject;
+        })
+    );
+
+    const concurrent = Array.from({ length: 10 }, (_, index) =>
+      callRpc('stampede_fn', { p_slug: `distinct-slug-${index}` }, rpcImpl, {
+        surface: 'blog-post-status',
+      })
+    );
+    await Promise.resolve();
+
+    // Only ONE half-open probe executed; the other 9 fast-failed as open.
+    expect(rpcImpl).toHaveBeenCalledTimes(1);
+
+    rejectProbe(new DOMException('timed out', 'TimeoutError'));
+    await expect(Promise.all(concurrent)).resolves.toEqual(
+      Array(10).fill(null)
+    );
+    await vi.waitFor(() =>
+      expect(mocks.captureServerException).toHaveBeenCalledTimes(1)
+    );
+    await Promise.resolve();
+    await Promise.resolve();
+
+    // Only 1 PostHog exception ('circuit-open'), NOT 'timeout' + 'circuit-open',
+    // and NOT 10x stampede exceptions.
+    expect(mocks.captureServerException).toHaveBeenCalledTimes(1);
+    expect(mocks.captureServerException.mock.calls[0]?.[1]).toMatchObject({
+      reason: 'circuit-open',
+      outcome: 'client-timeout',
+    });
+
+    // Breaker is re-opened immediately: another call right after skips without RPC.
+    await callRpc('stampede_fn', { p_slug: 'post-probe-skip' }, rpcImpl, {
+      surface: 'blog-post-status',
+    });
+    expect(rpcImpl).toHaveBeenCalledTimes(1);
+  });
+
+  it('closes the breaker after a successful half-open probe', async () => {
+    vi.useFakeTimers();
+    const rpcImpl = vi
+      .fn()
+      .mockRejectedValue(new DOMException('timed out', 'TimeoutError'));
+
+    for (let i = 0; i < 5; i += 1) {
+      await callRpc('recover_fn', { p_slug: `fail-${i}` }, rpcImpl);
+    }
+    expect(rpcImpl).toHaveBeenCalledTimes(5);
+
+    await vi.advanceTimersByTimeAsync(30_000);
+    rpcImpl.mockResolvedValue({ data: [{ ok: true }], error: null });
+
+    const probeResult = await callRpc(
+      'recover_fn',
+      { p_slug: 'probe-ok' },
+      rpcImpl
+    );
+    expect(probeResult).toMatchObject({ data: { ok: true } });
+
+    const followUp = await callRpc(
+      'recover_fn',
+      { p_slug: 'after-recovery' },
+      rpcImpl
+    );
+    expect(followUp).toMatchObject({ data: { ok: true } });
+    expect(rpcImpl).toHaveBeenCalledTimes(7);
   });
 });

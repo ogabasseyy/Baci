@@ -4,6 +4,7 @@ import {
   processSavingsGoal,
   type SavingsAutoDebitProcessDependencies,
 } from '@/lib/customer-savings-auto-debit-process';
+import { reconcileStaleSantaDebits } from '@/lib/customer-savings-auto-debit-reconciliation';
 import {
   getLagosParts,
   getSavingsAutoDebitPeriodKey,
@@ -25,20 +26,37 @@ interface ChargeDueInput {
   creditWalletTopUpFn?: typeof creditWalletTopUp;
   loadSavedPaymentMethodFn?: typeof getSavedPaymentMethodById;
   now?: Date;
+  readExecutionTime?: () => Date;
   supabase: SavingsAutoDebitDatabaseClient;
 }
 
 export interface ChargeDueCustomerSavingsGoalsResult {
-  /** Goals that threw unexpectedly (not ordinary declines): the cron fails. */
+  /** Due goals that hit unexpected errors. */
   errored: number;
   failed: number;
   processed: number;
   results: GoalChargeResult[];
+  santaPreparationSweepFailed?: true;
+  santaReconciliationClaimFailed?: true;
   skipped: number;
 }
 
-function getLagosDate(now: Date) {
-  return getLagosParts(now).date;
+async function sweepSantaPreparations(
+  supabase: SavingsAutoDebitDatabaseClient
+) {
+  try {
+    const { data, error } = await supabase.rpc(
+      'retire_expired_prior_day_santa_debits'
+    );
+    if (!error && data !== null && Number.isInteger(data) && data >= 0)
+      return true;
+  } catch {
+    // Report the sweep failure while allowing ordinary savings to proceed.
+  }
+  logger.error({
+    message: 'Could not retire expired Santa Savings debit preparations',
+  });
+  return false;
 }
 
 /**
@@ -123,25 +141,41 @@ export async function chargeDueCustomerSavingsGoals({
   creditWalletTopUpFn = creditWalletTopUp,
   loadSavedPaymentMethodFn = getSavedPaymentMethodById,
   now = new Date(),
+  readExecutionTime = () => new Date(),
   supabase,
 }: ChargeDueInput): Promise<ChargeDueCustomerSavingsGoalsResult> {
+  const santaPreparationSweepFailed = !(await sweepSantaPreparations(supabase));
+  let santaReconciliationClaimFailed = false;
+  try {
+    await reconcileStaleSantaDebits({ supabase, creditWalletTopUpFn });
+  } catch {
+    santaReconciliationClaimFailed = true;
+    logger.error({
+      message: 'Could not claim stale Santa Savings debit reviews',
+    });
+  }
   const fetchLimit = Math.max(
     batchSize * AUTO_DEBIT_FETCH_MULTIPLIER,
     batchSize
   );
   const dueGoals: DueSavingsGoalRow[] = [];
   const skippedResults: GoalChargeResult[] = [];
+  const lagosDate = getLagosParts(now).date;
   let pageStart = 0;
 
   while (dueGoals.length < batchSize) {
     const { data, error } = await supabase
       .from('customer_savings_goals')
       .select(
-        'id, merchant_id, customer_id, target_amount, current_amount, contribution_amount, contribution_frequency, preferred_debit_time, start_date, maturity_date, saved_payment_method_id'
+        'id, merchant_id, customer_id, target_amount, current_amount, contribution_amount, contribution_frequency, preferred_debit_time, start_date, maturity_date, saved_payment_method_id, metadata'
       )
       .eq('status', 'active')
       .eq('source_mode', 'auto_debit')
-      .lte('start_date', getLagosDate(now))
+      .lte('start_date', lagosDate)
+      // JSONB -> preserves an explicit null marker, which still marks Santa.
+      .or(
+        `metadata->santaSavingsTargetPercent.is.null,maturity_date.gte.${lagosDate}`
+      )
       .order('id', { ascending: true })
       .range(pageStart, pageStart + fetchLimit - 1);
 
@@ -190,6 +224,7 @@ export async function chargeDueCustomerSavingsGoals({
       creditWalletTopUpFn,
       loadSavedPaymentMethodFn,
       now,
+      readExecutionTime,
       supabase,
     },
     dueGoals
@@ -201,6 +236,8 @@ export async function chargeDueCustomerSavingsGoals({
     failed: results.filter((result) => result.status === 'failed').length,
     processed: results.filter((result) => result.status === 'charged').length,
     results,
+    ...(santaPreparationSweepFailed && { santaPreparationSweepFailed }),
+    ...(santaReconciliationClaimFailed && { santaReconciliationClaimFailed }),
     skipped: results.filter((result) => result.status === 'skipped').length,
   };
 }

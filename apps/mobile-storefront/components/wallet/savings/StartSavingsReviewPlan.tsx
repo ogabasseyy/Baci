@@ -4,6 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { formatDateTimeDisplay } from '@/components/ui/format-date-time-display';
 import { BRAND, palette } from '@/constants/Colors';
 import { formatNgnCurrency } from '@/lib/format-ngn-currency';
+import { formatSantaScheduleTime } from '@/lib/santa-savings-dates';
 import { daysUntil, localDay } from '../get-savings-pace';
 import { SavingsProductThumb } from './SavingsProductThumb';
 import { EARLY_CANCEL_INTEREST_NOTE } from './savings-interest-copy';
@@ -24,13 +25,23 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
   const product = controller.selectedProduct;
   // Counted from today to the plan's end date, so a later start is included.
   const daysToGo = daysUntil(controller.maturityDate, new Date());
+  const santa = Boolean(controller.santaTargetPercent);
   const auto = controller.sourceMode === 'auto_debit';
   // A head start that covers the whole price completes the plan today, so
   // the timeline runs today to today (never a later start before its end).
-  const completeToday = headStartShare(controller) === 'all';
+  const completeToday = !santa && headStartShare(controller) === 'all';
   const today = localDay(new Date());
   const startDate = completeToday ? today : controller.startDate;
   const phoneDate = completeToday ? today : controller.maturityDate;
+  const startLabel = formatDateTimeDisplay(startDate, 'date');
+  const endTitle = santa
+    ? 'Letter deadline'
+    : controller.isLumpSumMode && !completeToday
+      ? 'Goal date'
+      : "It's yours";
+  const endLabel =
+    (santa ? formatSantaScheduleTime(controller.santaClosesAt) : null) ??
+    formatDateTimeDisplay(phoneDate, 'date');
   return (
     <View style={styles.wrap}>
       <View style={styles.phoneCard}>
@@ -53,18 +64,32 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
       </View>
       <View>
         <Text style={[styles.headline, { color: colors.text }]}>
-          {formatNgnCurrency(controller.contributionValue)}{' '}
-          {savingsPaceWords(controller.frequency)}
+          {controller.isLumpSumMode
+            ? `${formatNgnCurrency(controller.effectiveInitialContribution || controller.contributionValue)} one-time deposit`
+            : `${formatNgnCurrency(controller.contributionValue)} ${savingsPaceWords(controller.frequency)}`}
         </Text>
         <Text style={[styles.sub, { color: colors.textSecondary }]}>
-          {yoursLine(
-            daysToGo,
-            controller.maturityDate,
-            headStartShare(controller)
-          )}
+          {controller.isLumpSumMode
+            ? santa
+              ? 'One-time deposit toward your Santa challenge goal.'
+              : 'Add more anytime from your wallet.'
+            : santa
+              ? 'Save toward your device through the Santa letter deadline.'
+              : yoursLine(
+                  daysToGo,
+                  controller.maturityDate,
+                  headStartShare(controller)
+                )}
         </Text>
       </View>
-      <View accessible accessibilityLabel={timelineLabel(startDate, phoneDate)}>
+      <View
+        accessible
+        accessibilityLabel={
+          santa
+            ? `From ${startLabel} to the letter deadline on ${endLabel}`
+            : `From ${startLabel} to about ${endLabel}`
+        }
+      >
         <View style={styles.barRow}>
           <Ionicons name="flag-outline" size={16} color={BRAND.primary} />
           <View style={styles.bar}>
@@ -73,8 +98,8 @@ export function StartSavingsReviewPlan({ colors, controller }: Props) {
           <Ionicons name="gift-outline" size={16} color={BRAND.primary} />
         </View>
         <View style={styles.barLabels}>
-          <DateLabel colors={colors} label="Start" date={startDate} />
-          <DateLabel colors={colors} label="It's yours" date={phoneDate} end />
+          <DateLabel colors={colors} label="Start" value={startLabel} />
+          <DateLabel colors={colors} label={endTitle} value={endLabel} end />
         </View>
       </View>
       <View style={[styles.rows, { borderColor: colors.border }]}>
@@ -142,19 +167,15 @@ function yoursLine(
   return `It's yours in about ${timeToGo(daysToGo)}`;
 }
 
-function timelineLabel(startDate: string, phoneDate: string) {
-  return `From ${formatDateTimeDisplay(startDate, 'date')} to about ${formatDateTimeDisplay(phoneDate, 'date')}`;
-}
-
 function DateLabel({
   colors,
   label,
-  date,
+  value,
   end = false,
 }: {
   colors: StartSavingsColors;
   label: string;
-  date: string;
+  value: string;
   end?: boolean;
 }) {
   return (
@@ -162,8 +183,10 @@ function DateLabel({
       <Text style={[styles.dateLabel, { color: colors.textSecondary }]}>
         {label}
       </Text>
-      <Text style={[styles.date, { color: colors.text }]}>
-        {formatDateTimeDisplay(date, 'date')}
+      <Text
+        style={[styles.date, end && styles.dateEnd, { color: colors.text }]}
+      >
+        {value}
       </Text>
     </View>
   );
@@ -240,11 +263,13 @@ const styles = StyleSheet.create({
   barLabels: {
     flexDirection: 'row',
     justifyContent: 'space-between',
+    gap: 12,
     marginTop: 8,
   },
-  labelEnd: { alignItems: 'flex-end' },
+  labelEnd: { alignItems: 'flex-end', flexShrink: 1 },
   dateLabel: { fontSize: 11 },
   date: { fontSize: 13, fontWeight: '600' },
+  dateEnd: { textAlign: 'right' },
   rows: { borderTopWidth: 1, paddingTop: 14, gap: 14 },
   iconRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   iconCircle: {

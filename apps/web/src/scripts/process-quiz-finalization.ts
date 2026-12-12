@@ -84,7 +84,7 @@ export async function runQuizFinalizationCli({
   }
 
   try {
-    const result = await runJob();
+    const result = await runJob({ deadlineMode: 'vps-failover' });
     logger.info('[quiz-finalization] completed', sanitizeQuizSummary(result));
     return result.status >= 500 ? 1 : 0;
   } catch {

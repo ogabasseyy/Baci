@@ -23,6 +23,7 @@ vi.mock('@/components/storefront/santa-chat/types', () => ({
   stripSantaActions: chatMocks.stripSantaActions,
 }));
 
+import { DEFAULT_OGABASSEY_CHAT_ERROR_FALLBACK } from './types';
 import { useOgabasseyChat } from './use-ogabassey-chat';
 
 describe('useOgabasseyChat - agent UI', () => {
@@ -44,7 +45,7 @@ describe('useOgabasseyChat - agent UI', () => {
     // Assert
     expect(result.current.messages.at(-1)).toMatchObject({
       role: 'model',
-      text: "I'm having trouble connecting right now. Please try again later.",
+      text: DEFAULT_OGABASSEY_CHAT_ERROR_FALLBACK,
     });
     expect(result.current.isLoading).toBe(false);
   });
@@ -90,5 +91,33 @@ describe('useOgabasseyChat - agent UI', () => {
     const responseMessage = result.current.messages.at(-1);
     expect(responseMessage?.text).toBe('Here is one phone.');
     expect(responseMessage?.uiEvents).toEqual([event]);
+  });
+
+  it('reuses a tenant-attested product ID over a neutral reply, then clears it when the reply changes context', async () => {
+    const state = encodeURIComponent(JSON.stringify({
+      version: 1,
+      targets: [{ model: 'iphone 15', storage: [256], colors: [], conditions: ['used'] }],
+      productIds: ['22222222-2222-4222-8222-222222222222'],
+      budget: null,
+    }));
+    const send = vi.mocked(global.fetch);
+    send.mockResolvedValueOnce(new Response('Here is the used iPhone 15.', {
+      headers: {
+        'x-baci-santa-merchant-slug': 'ogabassey',
+        'x-baci-shopping-state': state,
+      },
+    }));
+    const attestedReply = { headers: { 'x-baci-santa-merchant-slug': 'ogabassey' } };
+    send.mockResolvedValueOnce(new Response('You’re welcome.', attestedReply));
+    send.mockResolvedValueOnce(new Response('Here’s how to track your order.', attestedReply));
+    send.mockResolvedValueOnce(new Response('Which product?', attestedReply));
+    const { result } = renderHook(() => useOgabasseyChat({ isSanta: false, storefrontSlug: 'ogabassey' }));
+
+    for (const question of ['Show me a used iPhone 15.', 'Thanks', 'Track my order.', 'How much is it?']) {
+      await act(async () => { await result.current.handleSend(question); });
+    }
+
+    expect(send.mock.calls[2]?.[1]?.headers).toMatchObject({ 'x-baci-shopping-state': state });
+    expect(send.mock.calls[3]?.[1]?.headers).not.toHaveProperty('x-baci-shopping-state');
   });
 });

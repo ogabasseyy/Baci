@@ -1,4 +1,4 @@
-import type { Dispatch, SetStateAction } from 'react';
+import { type Dispatch, type SetStateAction, useEffect, useRef } from 'react';
 import type {
   FieldErrors,
   UseFormHandleSubmit,
@@ -19,9 +19,13 @@ import {
   type UseCheckoutSubmitParams,
   useCheckoutSubmit,
 } from './use-checkout-submit';
+import { useMobileOpenOxygenConflictDialog } from './use-mobile-open-oxygen-conflict-dialog';
 
 interface UseCheckoutStepActionsParams
-  extends Omit<UseCheckoutSubmitParams, 'onShippingQuoteRejected'> {
+  extends Omit<
+    UseCheckoutSubmitParams,
+    'onShippingQuoteAccepted' | 'onShippingQuoteRejected'
+  > {
   handleSubmit: UseFormHandleSubmit<ShippingAddressInput>;
   invalidateShippingQuote: () => void;
   isPrizeSimulation?: boolean;
@@ -49,15 +53,88 @@ export function useCheckoutStepActions({
   step,
   ...submitParams
 }: UseCheckoutStepActionsParams) {
+  const quoteRejectionStateRef = useRef<{
+    contextKey: string;
+    count: number;
+  } | null>(null);
+  const pendingAutoRequoteKeyRef = useRef<string | null>(null);
+  const prevResolvedKeyRef = useRef<string | undefined>(undefined);
+  const quoteRejectionContextKey = `${submitParams.currentShippingQuoteContextKey}::${submitParams.deliveryMethod}`;
+  const oxygenConflict = useMobileOpenOxygenConflictDialog();
+  const resetQuoteRejectionState = () => {
+    quoteRejectionStateRef.current = null;
+    pendingAutoRequoteKeyRef.current = null;
+  };
+
+  useEffect(
+    () => () => {
+      quoteRejectionStateRef.current = null;
+      pendingAutoRequoteKeyRef.current = null;
+    },
+    []
+  );
+
+  useEffect(() => {
+    const prevResolved = prevResolvedKeyRef.current;
+    const nextResolved = submitParams.resolvedShippingQuoteContextKey;
+    prevResolvedKeyRef.current = nextResolved;
+
+    if (prevResolved === undefined || prevResolved === nextResolved) {
+      return;
+    }
+    if (
+      nextResolved &&
+      nextResolved === submitParams.currentShippingQuoteContextKey
+    ) {
+      if (pendingAutoRequoteKeyRef.current === quoteRejectionContextKey) {
+        pendingAutoRequoteKeyRef.current = null;
+        return;
+      }
+      quoteRejectionStateRef.current = null;
+      pendingAutoRequoteKeyRef.current = null;
+    }
+  }, [
+    submitParams.resolvedShippingQuoteContextKey,
+    submitParams.currentShippingQuoteContextKey,
+    quoteRejectionContextKey,
+  ]);
+
   const onCheckoutSubmit = useCheckoutSubmit({
     ...submitParams,
+    clearCart: () => {
+      resetQuoteRejectionState();
+      return submitParams.clearCart();
+    },
+    onRedvaultOrder: submitParams.onRedvaultOrder
+      ? (input) => {
+          resetQuoteRejectionState();
+          submitParams.onRedvaultOrder?.(input);
+        }
+      : undefined,
+    onShippingQuoteAccepted: resetQuoteRejectionState,
     onShippingQuoteRejected: () => {
+      const previous = quoteRejectionStateRef.current;
+      const nextCount =
+        previous && previous.contextKey === quoteRejectionContextKey
+          ? previous.count + 1
+          : 1;
+      quoteRejectionStateRef.current = {
+        contextKey: quoteRejectionContextKey,
+        count: nextCount,
+      };
+      if (nextCount > 1) {
+        pendingAutoRequoteKeyRef.current = null;
+        return false;
+      }
+      pendingAutoRequoteKeyRef.current = quoteRejectionContextKey;
       setIsDeliveryCollapsed(false);
       setStep('address');
       invalidateShippingQuote();
+      return true;
     },
     selectedPayment,
     setStep,
+    promptOpenOxygenChoice: oxygenConflict.requestChoice,
   });
   const onAddressSubmit = (data: ShippingAddressInput) => {
     if (!isPrizeSimulation) {
@@ -177,5 +254,6 @@ export function useCheckoutStepActions({
     handleContinue,
     handlePlaceOrder,
     onAddressSubmit,
+    oxygenConflict,
   };
 }

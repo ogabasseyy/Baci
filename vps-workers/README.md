@@ -98,6 +98,7 @@ EXPO_ACCESS_TOKEN=... # optional; authenticated Expo delivery when configured
 JUMIA_CLIENT_ID=...
 JUMIA_AUTHORIZATION_ENCRYPTION_KEY=...
 BACI_WEB_BASE_URL=...
+NEXT_PUBLIC_APP_URL=https://usebaci.com
 # Same server-side credential as the web internal revalidation endpoint.
 INTERNAL_API_SECRET=...
 CRON_SECRET=...
@@ -199,14 +200,42 @@ Petrock reconciliation, GIGL tracking, and quiz finalization are deliberately
 absent from this allowlist. Their schedules
 invoke the matching `bin/process-*.sh` wrapper directly against the full Baci
 checkout. The GIGL poller uses its restricted database role rather than the
-Supabase service role. These scripts do not send `CRON_SECRET` or make HTTP
-calls to the web deployment. The GIGL tracking API route remains an
+Supabase service role. Petrock reconciliation and GIGL tracking do not send
+`CRON_SECRET` or make HTTP calls to Web. The quiz finalizer runs its database
+work locally and sends the existing `CRON_SECRET` only to
+`POST https://usebaci.com/api/quiz/finalize` for bounded Edge publication.
+The GIGL tracking API route remains an
 authenticated manual fallback, but Vercel Cron no longer schedules it. The
 notification route remains on Vercel until its legacy admin-client graph is
 capability-split. Removing the five-minute tracking schedule avoids 2,016
 scheduled function executions per week. A nonzero exit is retained in the
 matching persistent cron log, but no
 verified pager transport is configured.
+
+### Super Quiz go-live pushes
+
+Delivery is off unless `QUIZ_GO_LIVE_PUSH_ENABLED=true` is present in the quiz
+finalizer's worker environment. Apply the database migration and release the
+storefront app version that handles `quiz_live` before enabling it. Use the
+existing Expo project credential when required by that project. Enable delivery
+and restart the existing quiz finalizer before creating the first launch you
+intend to notify. Disable it and restart the same service to stop new claims.
+Turning delivery off cannot recall a push Expo has already accepted.
+
+The database queues new transitions to active, including scheduled promotions.
+It does not backfill historical launches. The finalizer uses its existing event
+watermark to wake push delivery and performs one recovery check per quiet
+minute. Busy runs handle 50 dispatches per batch, with at least one second
+between batches. On the minute fallback, each invocation drains one batch.
+Expiry is the earlier of ten minutes after activation and the last entry time.
+An interrupted or ambiguous send does not release its dispatch reservation,
+because Expo could have accepted it already. Check the existing receipt
+processing path for accepted tickets. The receipt poller shares a limit of
+1,000 pending tickets every 30 minutes across quiz and transactional pushes.
+Before enabling for a launch, verify available capacity after ordinary receipts
+and outstanding pending tickets. Use separate receipt capacity before exceeding
+that shared budget. Older storefront app builds can show the notification but
+ignore its tap, so verify the supported client versions before broad delivery.
 
 Merchant cancellation refund and email outbox work uses the trusted
 `/api/cron/process-settlements?cancellationsOnly=true` mode every five minutes;

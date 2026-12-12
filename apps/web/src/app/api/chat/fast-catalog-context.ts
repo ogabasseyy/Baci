@@ -17,6 +17,7 @@ export function resolveCatalogContext(
     isCompleteSearch?: (text: string) => boolean;
     getContinuationRequest?: (text: string) => {
       refinement?: string;
+      matchesAnchor?: (anchor: string) => boolean;
       requiresFreshSearch?: boolean;
     } | null;
   }
@@ -35,15 +36,19 @@ export function resolveCatalogContext(
       ? null
       : { text: '', priceFollowUp: false, requiresFreshSearch: true };
   const hasPendingFreshSearchBefore = (endIndex: number): boolean => {
+    const matches: Array<(anchor: string) => boolean> = [];
     for (let index = endIndex - 1; index >= windowStart; index--) {
       const previous = messages[index].trim();
       if (!previous || options.isBoundary(previous)) return false;
       if (isCatalogAcknowledgement(previous)) continue;
       const prior = options.getContinuationRequest?.(previous);
       if (prior?.requiresFreshSearch) return true;
+      if (prior?.matchesAnchor) matches.push(prior.matchesAnchor);
       if (prior) continue;
       if (options.isPriceFollowUp(previous)) continue;
       if (options.isShopping(previous)) {
+        if (matches.some((match) => !match(previous))) return true;
+        matches.length = 0;
         if (options.isCompleteSearch?.(previous)) return false;
         continue;
       }
@@ -71,6 +76,9 @@ export function resolveCatalogContext(
       : continuation
         ? []
         : [stripTerminalCatalogAlternative(latest)];
+  const matches = continuation?.matchesAnchor
+    ? [continuation.matchesAnchor]
+    : [];
   let requiresFreshSearch = continuation?.requiresFreshSearch ?? false;
   for (let index = messages.length - 2; index >= windowStart; index--) {
     const previous = messages[index].trim();
@@ -78,6 +86,8 @@ export function resolveCatalogContext(
     if (isCatalogAcknowledgement(previous)) continue;
     const priorContinuation = options.getContinuationRequest?.(previous);
     if (priorContinuation) {
+      if (priorContinuation.matchesAnchor)
+        matches.push(priorContinuation.matchesAnchor);
       if (priorContinuation.refinement)
         refinements.unshift(
           stripTerminalCatalogAlternative(priorContinuation.refinement)
@@ -89,6 +99,7 @@ export function resolveCatalogContext(
       continue;
     }
     if (options.isShopping(previous)) {
+      if (matches.some((match) => !match(previous))) requiresFreshSearch = true;
       if (
         hasPendingFreshSearchBefore(index) &&
         !options.isCompleteSearch?.(previous)

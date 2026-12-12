@@ -29,7 +29,7 @@ export function getProductSlugFallbackCandidates(slug: string): string[] {
   const normalized = slug.trim().toLowerCase();
   if (!normalized) return [];
 
-  const candidates: string[] = [];
+  const candidates = normalized === slug ? [] : [normalized];
   const seen = new Set<string>([normalized]);
   let current = normalized;
 

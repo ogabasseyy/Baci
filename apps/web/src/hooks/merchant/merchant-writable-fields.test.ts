@@ -116,6 +116,22 @@ describe('assertNoIdentityFields (fail-closed deny-list)', () => {
     expect(() => assertNoIdentityFields(data)).not.toThrow();
   });
 
+  it('throws when payload contains storefront_brand_settings (must use guarded OCC settings:edit RPC)', () => {
+    const data: Partial<MerchantData> = {
+      storefront_brand_settings: { allow_agent_discovery: false },
+    };
+
+    let caught: IdentityFieldWriteError | undefined;
+    try {
+      assertNoIdentityFields(data);
+    } catch (error) {
+      caught = error as IdentityFieldWriteError;
+    }
+
+    expect(caught).toBeInstanceOf(IdentityFieldWriteError);
+    expect(caught?.fields).toEqual(['storefront_brand_settings']);
+  });
+
   it('covers the full IDENTITY_FIELDS list', () => {
     // Arrange & Act & Assert — every declared identity field is rejected.
     for (const field of IDENTITY_FIELDS) {

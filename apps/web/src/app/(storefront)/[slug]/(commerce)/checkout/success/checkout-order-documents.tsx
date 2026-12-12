@@ -17,14 +17,14 @@ export function CheckoutOrderDocuments({
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay: 0.8 }}
-      className="bg-linear-to-br from-gray-900 to-gray-800 rounded-3xl p-6 text-white"
+      className="oga-post-document bg-linear-to-br from-gray-900 to-gray-800 rounded-3xl p-6 text-white"
     >
       <div className="flex items-start gap-4">
         <div className="size-12 bg-white/10 rounded-xl flex items-center justify-center shrink-0">
           <FileText className="size-6 text-white" />
         </div>
         <div className="flex-1">
-          <h3 className="font-semibold text-lg mb-1">Your Receipt & Invoice</h3>
+          <h2 className="font-semibold text-lg mb-1">Your Receipt & Invoice</h2>
           <p className="text-gray-300 text-sm mb-4">
             {isInvoice
               ? 'Your proforma invoice is ready to download and share with your company or procurement team.'

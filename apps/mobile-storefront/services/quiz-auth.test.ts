@@ -27,6 +27,21 @@ describe('quiz service authentication and transport errors', () => {
     jest.restoreAllMocks();
   });
 
+  it('normalizes the origin identity-mismatch response to the mobile session-change code', async () => {
+    mockFetch.mockResolvedValueOnce(
+      new Response(
+        JSON.stringify({
+          code: 'session_changed',
+          error: 'Your session changed.',
+        }),
+        { status: 409 }
+      )
+    );
+    await expect(
+      fetchQuizEvents({ baseUrl: 'https://example.com' })
+    ).rejects.toMatchObject({ code: 'quiz_session_changed', status: 409 });
+  });
+
   it('fails closed when the mobile bearer session is persistently missing', async () => {
     jest.useFakeTimers();
     mockGetSession.mockResolvedValue({ data: { session: null } });

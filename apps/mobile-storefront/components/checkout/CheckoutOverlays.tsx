@@ -1,6 +1,7 @@
 import { CheckoutLocationPickerOverlays } from './CheckoutLocationPickerOverlays';
 import { CheckoutPaymentOverlays } from './CheckoutPaymentOverlays';
 import { RedvaultOrderReview } from './redvault/RedvaultOrderReview';
+import type { MobileOpenOxygenConflictDialogController } from './use-mobile-open-oxygen-conflict-dialog';
 
 /** Modal/picker overlays rendered above the checkout step content. */
 export function CheckoutOverlays({
@@ -12,6 +13,7 @@ export function CheckoutOverlays({
   watchedCity,
   watchedState,
   crypto,
+  oxygenConflict,
   clearCart,
   isProcessing,
   removeClippedSubviews,
@@ -28,6 +30,7 @@ export function CheckoutOverlays({
     typeof CheckoutLocationPickerOverlays
   >[0]['watchedState'];
   crypto: Parameters<typeof CheckoutPaymentOverlays>[0]['crypto'];
+  oxygenConflict?: MobileOpenOxygenConflictDialogController;
   clearCart: Parameters<typeof CheckoutPaymentOverlays>[0]['clearCart'];
   isProcessing: boolean;
   removeClippedSubviews: boolean;
@@ -48,6 +51,7 @@ export function CheckoutOverlays({
       />
       <CheckoutPaymentOverlays
         crypto={crypto}
+        oxygenConflict={oxygenConflict}
         clearCart={clearCart}
         colors={colors}
         isProcessing={isProcessing}

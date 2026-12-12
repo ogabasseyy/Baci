@@ -6,6 +6,8 @@ import { getMerchantByIdentifier } from '@/lib/cached-data';
 import { hasPublishableFaqContent } from '@/lib/has-publishable-faq-content';
 import { getIndexableRobotsMetadata } from '@/lib/seo-utils';
 import { buildStoreUrl } from '@/lib/store-url';
+import { getStorefrontOpenGraphImages } from '@/lib/storefront-social-images';
+import { buildStorefrontTwitterMetadata } from '@/lib/storefront-twitter-metadata';
 import { FAQContent } from './faq-content';
 import { FAQJsonLd } from './faq-json-ld';
 
@@ -23,22 +25,42 @@ export async function generateMetadata({
     notFound();
   }
 
-  const canonicalUrl = `${buildStoreUrl(merchant)}/faq`;
+  const baseUrl = buildStoreUrl(merchant);
+  const canonicalUrl = `${baseUrl}/faq`;
+  const socialTitle = `FAQ | ${merchant.business_name}`;
+  const isElectronicsMerchant = merchant.business_type
+    ? merchant.business_type === 'electronics'
+    : merchant.slug === 'ogabassey';
+  const description = isElectronicsMerchant
+    ? `Get answers to common questions about orders, delivery, device warranty, swaps, repairs, and payments at ${merchant.business_name}.`
+    : `Get clear answers to common questions about ordering, delivery, returns, payments, and customer support at ${merchant.business_name}.`;
+  const socialMedia = merchant.social_media as Record<
+    string,
+    string | null | undefined
+  > | null;
 
   return {
     title: 'FAQ',
-    description: `Frequently asked questions about ${merchant.business_name}.`,
-    twitter: {
-      card: 'summary',
-      title: `FAQ | ${merchant.business_name}`,
-      description: `Frequently asked questions about ${merchant.business_name}.`,
-    },
+    description,
+    twitter: buildStorefrontTwitterMetadata({
+      baseUrl,
+      businessName: merchant.business_name,
+      description,
+      images: [merchant.logo_url],
+      socialMedia,
+      title: socialTitle,
+    }),
     openGraph: {
-      title: `FAQ | ${merchant.business_name}`,
-      description: `Find answers to common questions about ${merchant.business_name}.`,
+      title: socialTitle,
+      description,
       type: 'website',
       url: canonicalUrl,
-      ...(merchant.logo_url && { images: [{ url: merchant.logo_url }] }),
+      siteName: merchant.business_name,
+      images: getStorefrontOpenGraphImages(
+        baseUrl,
+        socialTitle,
+        merchant.logo_url
+      ),
     },
     alternates: {
       canonical: canonicalUrl,

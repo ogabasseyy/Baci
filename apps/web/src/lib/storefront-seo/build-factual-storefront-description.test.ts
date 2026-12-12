@@ -53,7 +53,8 @@ describe('buildFactualStorefrontDescription', () => {
 
     const result = buildFactualStorefrontDescription(input);
 
-    expect(result).toBe(`${'m'.repeat(120)} offers ${'c'.repeat(29)}...`);
+    expect(result.length).toBeLessThanOrEqual(160);
+    expect(result).toBe(`${'m'.repeat(120)} offers...`);
   });
 
   it('uses neutral factual fallback copy without unsupported commerce claims', () => {

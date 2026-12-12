@@ -13,6 +13,8 @@ export interface FastCatalogReply {
   events: StorefrontAgentUiEvent[];
   unavailable?: boolean;
   catalogChecked?: boolean;
+  verifiedSources?: string[];
+  targetProductIds?: string[];
 }
 
 export async function buildFastCatalogReply(

@@ -4,6 +4,7 @@ const NON_AGENTIC_WORKER_PROFILES = new Set([
   'cart-events',
   'cart-notice-health',
   'cleanup-checkout-shipping-recovery-previews',
+  'email-campaigns',
   'event-pipeline',
   'gigl-tracking',
   'import-jobs',

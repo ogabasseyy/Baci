@@ -266,11 +266,17 @@ SELECT * FROM (VALUES
    'public storefront/feed read; anon-safe POD catalog eligibility projection'),
   ('public.set_storefront_order_billing_company(uuid,uuid,text,text)',
    'guest or bearer flow; tracking token verified in the body, 10-minute invoice creation window'),
+  ('public.set_storefront_order_payment_due_date(uuid,uuid,text,integer)',
+   'guest or bearer flow; tracking token verified in the body, 10-minute invoice creation window'),
   ('public.request_storefront_piggyvest_invoice_account(uuid,text,jsonb)',
    'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body'),
   ('public.get_storefront_piggyvest_invoice_account_status(uuid,text,text)',
    'guest or bearer flow; Ogabassey invoice tracking token verified in the body'),
   ('public.fail_storefront_piggyvest_invoice_account_request(uuid,text,text,jsonb)',
-   'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body')
+   'guest or bearer flow; Ogabassey invoice tracking token + HMAC worker proof verified in the body'),
+  ('public.guest_order_has_pending_oxygen_release(uuid,text)',
+   'guest tracking-token boolean probe; token and order_id verified in the body before checking pending post-cancel Oxygen release'),
+  ('public.guest_oxygen_booked_workflow_id(uuid,text)',
+   'guest tracking-token uuid probe; token and order_id verified in the body before checking booked Oxygen workflow payment state')
 ) AS allowlist(signature, reason);
 ALTER TABLE definer_exposure_allowlist ADD PRIMARY KEY (signature);

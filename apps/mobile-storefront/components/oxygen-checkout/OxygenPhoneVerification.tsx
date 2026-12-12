@@ -56,9 +56,7 @@ export function OxygenPhoneVerification(props: Props) {
       />
       {props.selfieRequired ? (
         <OxygenButton
-          title={
-            props.selfieLoading ? 'Opening camera…' : 'Continue verification'
-          }
+          title={props.selfieLoading ? 'Preparing selfie…' : 'Start selfie'}
           loading={props.selfieLoading}
           disabled={busy}
           onPress={() => props.onContinueSelfie?.()}

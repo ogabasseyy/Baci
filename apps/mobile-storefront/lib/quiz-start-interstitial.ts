@@ -6,13 +6,16 @@ import { trackEvent } from '@/services/analytics-core';
 import { initializeQuizMobileAds } from '@/services/initialize-quiz-mobile-ads';
 import { trackInterstitialPaidEvent } from './interstitial-paid-event';
 import { isCurrentCustomerAgeVerified } from './is-current-customer-age-verified';
-import { isQuizRewardedFlowActive } from './quiz-fullscreen-ownership';
+import {
+  isQuizRewardedFlowActive,
+  setQuizInterstitialFlowActive,
+} from './quiz-fullscreen-ownership';
 import type { QuizStartInterstitialOptions } from './quiz-start-interstitial.types';
 
 export type { QuizStartInterstitialOptions } from './quiz-start-interstitial.types';
 
 /**
- * Pre-quiz interstitial shown when the waiting room opens. Capped to one
+ * Shared waiting-room and results interstitial. Capped to one
  * presentation per event and a 30-minute cross-event cooldown so lobby visits
  * never turn into an ad loop while multi-event daily players stay monetized.
  */
@@ -24,6 +27,9 @@ let attemptState: QuizStartAttemptState = 'idle';
 
 // Longest a host's pre-present notice may hold the attempt.
 const QUIZ_NOTICE_MAX_MS = 5_000;
+// Allow time for a video and its end card before recovering from a missing
+// native dismissal callback.
+const QUIZ_RESULTS_PRESENTATION_MAX_MS = 5 * 60_000;
 
 function isCappedForRequest(eventId?: string): boolean {
   if (
@@ -48,10 +54,15 @@ export function wasQuizStartInterstitialShown(eventId?: string): boolean {
 export async function maybeShowQuizStartInterstitial(
   options: QuizStartInterstitialOptions = {}
 ): Promise<'shown' | 'skipped'> {
-  if (isCappedForRequest(options.eventId) || attemptState !== 'idle') {
+  if (
+    isCappedForRequest(options.eventId) ||
+    attemptState !== 'idle' ||
+    (options.placement && isQuizRewardedFlowActive())
+  ) {
     return 'skipped';
   }
   attemptState = 'loading';
+  const placement = options.placement ?? 'QUIZ_START_INTERSTITIAL';
 
   if (Platform.OS !== 'android' && Platform.OS !== 'ios') {
     attemptState = 'idle';
@@ -100,29 +111,37 @@ export async function maybeShowQuizStartInterstitial(
     return 'skipped';
   }
 
-  if (isCappedForRequest(options.eventId)) {
+  if (
+    isCappedForRequest(options.eventId) ||
+    (options.placement &&
+      (options.isCancelled?.() || isQuizRewardedFlowActive()))
+  ) {
     attemptState = 'idle';
     return 'skipped';
   }
 
   return new Promise<'shown' | 'skipped'>((resolve) => {
     let settled = false;
+    let released = false;
+    let showRequested = false;
     let loadTimer: ReturnType<typeof setTimeout> | null = null;
+    let presentationTimer: ReturnType<typeof setTimeout> | undefined;
     const cleanups: Array<() => void> = [];
     const unsubscribeAll = () => {
       for (const unsubscribe of cleanups) unsubscribe();
       cleanups.length = 0;
     };
-    const abandon = () => {
-      if (settled) return;
-      settled = true;
-      if (loadTimer !== null) {
-        clearTimeout(loadTimer);
-        loadTimer = null;
-      }
+    const release = () => {
+      if (released) return;
+      released = true;
+      clearTimeout(presentationTimer);
       unsubscribeAll();
       attemptState = 'idle';
-      resolve('skipped');
+      setQuizInterstitialFlowActive(false);
+    };
+    const recordPresentation = () => {
+      lastShownAtMs = Date.now();
+      if (options.eventId) shownEventIds.add(options.eventId);
     };
     const finish = (outcome: 'shown' | 'skipped') => {
       if (settled) return;
@@ -131,21 +150,22 @@ export async function maybeShowQuizStartInterstitial(
         clearTimeout(loadTimer);
         loadTimer = null;
       }
-      attemptState = 'owned';
       if (outcome === 'shown') {
-        lastShownAtMs = Date.now();
-        if (options.eventId) shownEventIds.add(options.eventId);
+        recordPresentation();
         trackEvent('mobile_ad_impression', {
           format: 'interstitial',
-          placement: 'QUIZ_START_INTERSTITIAL',
+          placement,
         });
       }
       resolve(outcome);
     };
-    const failOwnedPresentation = () => {
-      unsubscribeAll();
+
+    const abandon = () => {
+      if (released) return;
+      const wasShown = settled;
+      release();
       finish('skipped');
-      attemptState = 'idle';
+      if (wasShown) options.onClosed?.();
     };
 
     try {
@@ -158,24 +178,32 @@ export async function maybeShowQuizStartInterstitial(
       }, 30_000);
       cleanups.push(
         interstitial.addAdEventListener(mobileAds.AdEventType.LOADED, () => {
-          if (settled) return;
+          if (settled || attemptState !== 'loading') return;
           if (options.isCancelled?.() || isQuizRewardedFlowActive()) {
             abandon();
             return;
           }
+          attemptState = 'owned';
+          setQuizInterstitialFlowActive(true);
           const present = () => {
-            attemptState = 'owned';
+            showRequested = true;
             if (loadTimer !== null) {
               clearTimeout(loadTimer);
               loadTimer = null;
             }
             try {
               options.onPresenting?.();
-              void interstitial
-                .show()
-                .then(() => finish('shown'), failOwnedPresentation);
+              if (placement === 'quiz_post_results_interstitial') {
+                presentationTimer = setTimeout(() => {
+                  // A missing bridge response cannot establish an impression,
+                  // but the ad may have displayed. Do not request it again.
+                  if (!settled) recordPresentation();
+                  abandon();
+                }, QUIZ_RESULTS_PRESENTATION_MAX_MS);
+              }
+              void interstitial.show().then(() => finish('shown'), abandon);
             } catch {
-              failOwnedPresentation();
+              abandon();
             }
           };
           if (!options.beforePresent) {
@@ -211,21 +239,15 @@ export async function maybeShowQuizStartInterstitial(
       );
       cleanups.push(
         interstitial.addAdEventListener(mobileAds.AdEventType.PAID, (payload) =>
-          trackInterstitialPaidEvent(
-            'QUIZ_START_INTERSTITIAL',
-            payload as unknown as PaidEvent
-          )
+          trackInterstitialPaidEvent(placement, payload as unknown as PaidEvent)
         )
       );
       cleanups.push(
         interstitial.addAdEventListener(mobileAds.AdEventType.CLOSED, () => {
-          const wasShown = options.eventId
-            ? shownEventIds.has(options.eventId)
-            : lastShownAtMs !== null;
-          unsubscribeAll();
+          if (released) return;
+          finish(showRequested ? 'shown' : 'skipped');
+          release();
           options.onClosed?.();
-          finish(wasShown ? 'shown' : 'skipped');
-          attemptState = 'idle';
         })
       );
       interstitial.load();

@@ -8,6 +8,41 @@ const categories = [
 ];
 
 describe('catalog budget corrections', () => {
+  it('does not apply a phone ceiling to a later laptop refinement', () => {
+    expect(
+      interpretFastCatalogIntent(
+        [
+          'Show phones with a budget of ₦400,000',
+          'Show me more laptops under my budget',
+          'For gaming',
+        ],
+        categories,
+        'NGN'
+      )
+    ).toMatchObject({ kind: 'clarify' });
+  });
+
+  it.each([
+    ['Show phones within my budget', false],
+    ['Show me more phones under my budget', true],
+    ['Show phones under my budget', true],
+    ['Show me more phones within my budget', false],
+  ] as const)('keeps the ceiling for a preference after %s', (reference, exclusiveMaxPrice) => {
+    expect(
+      interpretFastCatalogIntent(
+        ['Show phones with a budget of ₦400,000', reference, 'For gaming'],
+        categories,
+        'NGN'
+      )
+    ).toMatchObject({
+      kind: 'search',
+      categoryId: 'phones',
+      preference: 'gaming',
+      maxPrice: 400_000,
+      exclusiveMaxPrice,
+    });
+  });
+
   it('does not reuse an earlier naira budget after a foreign-currency follow-up', () => {
     expect(
       interpretFastCatalogIntent(

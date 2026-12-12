@@ -42,7 +42,7 @@ afterEach(() => {
 });
 
 describe('SnapchatPixel', () => {
-  it('defers pixel script injection on browsing routes until interaction or post-load idle', () => {
+  it('defers pixel script injection on browsing routes until interaction or post-load idle', async () => {
     vi.useFakeTimers();
     vi.spyOn(document, 'readyState', 'get').mockReturnValue('loading');
     mocks.pathname = '/blog/iphone-17-review';
@@ -69,6 +69,7 @@ describe('SnapchatPixel', () => {
       vi.advanceTimersByTime(1);
     });
 
+    await act(vi.dynamicImportSettled);
     const script = screen.getByTestId(
       'snapchat-pixel-11111111-1111-4111-8111-111111111111'
     );
@@ -80,7 +81,7 @@ describe('SnapchatPixel', () => {
     expect(script.textContent).not.toContain('user_email');
   });
 
-  it('loads the pixel immediately on user interaction', () => {
+  it('loads the pixel immediately on user interaction', async () => {
     render(<SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />);
     expect(
       screen.queryByTestId(
@@ -92,6 +93,7 @@ describe('SnapchatPixel', () => {
       window.dispatchEvent(new Event('pointerdown'));
     });
 
+    await act(vi.dynamicImportSettled);
     expect(
       screen.getByTestId('snapchat-pixel-11111111-1111-4111-8111-111111111111')
     ).toHaveAttribute('data-strategy', 'afterInteractive');
@@ -106,6 +108,7 @@ describe('SnapchatPixel', () => {
       <SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />
     );
 
+    await act(vi.dynamicImportSettled);
     const script = screen.getByTestId(
       'snapchat-pixel-11111111-1111-4111-8111-111111111111'
     );
@@ -117,6 +120,7 @@ describe('SnapchatPixel', () => {
     await act(async () => {});
     mocks.pathname = '/';
     rerender(<SnapchatPixel pixelId="11111111-1111-4111-8111-111111111111" />);
+    await act(vi.dynamicImportSettled);
     expect(
       screen.getByTestId('snapchat-pixel-11111111-1111-4111-8111-111111111111')
     ).toBeInTheDocument();

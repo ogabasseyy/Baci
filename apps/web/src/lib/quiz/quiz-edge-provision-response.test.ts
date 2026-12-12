@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  formatRollbackSuffix,
-  handleInitRoomsWorkerResponse,
-} from '@/lib/quiz/quiz-edge-provision-response';
+import { handleInitRoomsWorkerResponse } from '@/lib/quiz/quiz-edge-provision-response';
 
 const mapPrepareRpcError = (code: string | undefined) => ({
   code: code ?? 'QUIZ_EDGE_PROVISION_FAILED',
@@ -11,8 +8,7 @@ const mapPrepareRpcError = (code: string | undefined) => ({
 });
 
 describe('handleInitRoomsWorkerResponse', () => {
-  it('classifies HTTP 409 conflict variants without calling rollbackDraft', async () => {
-    const rollbackDraft = vi.fn().mockResolvedValue(true);
+  it('classifies HTTP 409 conflict variants', async () => {
     const rpc = vi.fn();
 
     const inProgress = await handleInitRoomsWorkerResponse({
@@ -24,7 +20,6 @@ describe('handleInitRoomsWorkerResponse', () => {
         JSON.stringify({ code: 'QUIZ_PROVISIONING_IN_PROGRESS' }),
         { status: 409 }
       ),
-      rollbackDraft,
       rpcArgs: { p_event_id: 'evt-1' },
       supabase: { rpc },
     });
@@ -42,7 +37,6 @@ describe('handleInitRoomsWorkerResponse', () => {
         JSON.stringify({ code: 'QUIZ_COORDINATOR_ALREADY_FROZEN' }),
         { status: 409 }
       ),
-      rollbackDraft,
       rpcArgs: { p_event_id: 'evt-1' },
       supabase: { rpc },
     });
@@ -57,7 +51,6 @@ describe('handleInitRoomsWorkerResponse', () => {
       mapPrepareRpcError,
       merchantId: 'merch-1',
       response: new Response('not json', { status: 409 }),
-      rollbackDraft,
       rpcArgs: { p_event_id: 'evt-1' },
       supabase: { rpc },
     });
@@ -66,12 +59,10 @@ describe('handleInitRoomsWorkerResponse', () => {
       ok: false,
     });
 
-    expect(rollbackDraft).not.toHaveBeenCalled();
     expect(rpc).not.toHaveBeenCalled();
   });
 
-  it('rolls back draft on non-409 HTTP error and on invalid acknowledgement', async () => {
-    const rollbackDraft = vi.fn().mockResolvedValue(false);
+  it('reports a definitive unauthorized response and treats an invalid acknowledgement as pending', async () => {
     const rpc = vi.fn();
 
     const httpFail = await handleInitRoomsWorkerResponse({
@@ -79,15 +70,13 @@ describe('handleInitRoomsWorkerResponse', () => {
       expectedRoomCount: 4,
       mapPrepareRpcError,
       merchantId: 'merch-1',
-      response: new Response('boom', { status: 503 }),
-      rollbackDraft,
+      response: new Response('Unauthorized', { status: 401 }),
       rpcArgs: { p_event_id: 'evt-1' },
       supabase: { rpc },
     });
     expect(httpFail.ok).toBe(false);
     if (!httpFail.ok) {
       expect(httpFail.code).toBe('QUIZ_EDGE_INIT_ROOMS_FAILED');
-      expect(httpFail.message).toContain(formatRollbackSuffix(false));
     }
 
     const badAck = await handleInitRoomsWorkerResponse({
@@ -98,19 +87,16 @@ describe('handleInitRoomsWorkerResponse', () => {
       response: new Response(JSON.stringify({ ok: true, roomCount: 2 }), {
         status: 200,
       }),
-      rollbackDraft,
       rpcArgs: { p_event_id: 'evt-1' },
       supabase: { rpc },
     });
     expect(badAck).toMatchObject({
-      code: 'QUIZ_EDGE_INIT_ROOMS_FAILED',
+      code: 'QUIZ_EDGE_RANK_PROJECTION_PENDING',
       ok: false,
     });
-    expect(rollbackDraft).toHaveBeenCalledTimes(2);
   });
 
   it('re-affirms expected_room_count on 200 ack, tolerates QZ061, and fails closed on other confirm errors', async () => {
-    const rollbackDraft = vi.fn();
     const rpcOk = vi.fn().mockResolvedValue({ data: null, error: null });
 
     const okRes = await handleInitRoomsWorkerResponse({
@@ -121,12 +107,11 @@ describe('handleInitRoomsWorkerResponse', () => {
       response: new Response(JSON.stringify({ ok: true, roomCount: 4 }), {
         status: 200,
       }),
-      rollbackDraft,
       rpcArgs: { p_event_id: 'evt-1', p_expected_room_count: 4 },
       supabase: { rpc: rpcOk },
     });
     expect(okRes).toEqual({ ok: true, roomCount: 4 });
-    expect(rpcOk).toHaveBeenCalledWith('prepare_quiz_edge_rooms_v2', {
+    expect(rpcOk).toHaveBeenCalledWith('prepare_quiz_edge_rooms_v3', {
       p_event_id: 'evt-1',
       p_expected_room_count: 4,
     });
@@ -143,7 +128,6 @@ describe('handleInitRoomsWorkerResponse', () => {
       response: new Response(JSON.stringify({ ok: true, roomCount: 4 }), {
         status: 200,
       }),
-      rollbackDraft,
       rpcArgs: { p_event_id: 'evt-1' },
       supabase: { rpc: rpcAlreadyLaunched },
     });
@@ -161,7 +145,6 @@ describe('handleInitRoomsWorkerResponse', () => {
       response: new Response(JSON.stringify({ ok: true, roomCount: 4 }), {
         status: 200,
       }),
-      rollbackDraft,
       rpcArgs: { p_event_id: 'evt-1' },
       supabase: { rpc: rpcFail },
     });

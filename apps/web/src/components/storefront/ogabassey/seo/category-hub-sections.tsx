@@ -49,7 +49,7 @@ export function CategoryHubSections({
   return (
     <section
       aria-label="Category hub sections"
-      className="max-w-[1400px] mx-auto px-4 md:px-6 mt-16 border-t border-store-background-text/10 pt-16 content-auto [contain-intrinsic-size:1400px_900px]"
+      className="max-w-[1400px] mx-auto px-4 md:px-6 mt-16 border-t border-store-background-text/10 pt-16"
     >
       <div className="space-y-8">
         {hasIntro ? (
@@ -188,14 +188,18 @@ export function CategoryHubSections({
               Frequently Asked Questions
             </h2>
             <CategoryHubFaqAccordion
-              items={hub.faqItems.map((faq, index) => ({
+              groupName={
+                headingIdPrefix
+                  ? `${headingIdPrefix}-category-hub-faq`
+                  : 'category-hub-faq'
+              }
+              items={hub.faqItems.map((faq) => ({
                 // Content-derived key (not index) so reordering duplicate-question
-                // items does not reuse a Radix item's open/closed state.
+                // items moves open/closed state with each <details> disclosure.
                 reactKey: `${faq.question}-${faq.answer}`,
-                value: `faq-${index}`,
                 question: faq.question,
                 // Sanitized on the server; only the sanitized element crosses
-                // into the client accordion, never `sanitize-html` itself.
+                // into the disclosure accordion, never `sanitize-html` itself.
                 answer: <SafeHtml html={faq.answer} />,
               }))}
             />

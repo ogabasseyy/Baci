@@ -26,6 +26,7 @@ describe('PostHog client config', () => {
       person_profiles: 'identified_only',
       capture_pageview: false,
       capture_pageleave: false,
+      disable_scroll_properties: true,
       // WEIGHT-B P1: dead-clicks + heatmaps are OFF on the storefront (LoAF
       // click-processing cost + dead-clicks bundle duplication).
       capture_dead_clicks: false,

@@ -54,7 +54,9 @@ const documentOrderSchema = z.object({
     .union([z.string(), z.record(z.string(), z.unknown())])
     .nullish(),
   tax_amount: money,
+  tax_basis: z.enum(['exclusive', 'inclusive']).nullish(),
   shipping_fee: money,
+  gift_wrapping_fee: money,
   discount_amount: money,
   tax_exclusive_amount: money,
   tax_inclusive_amount: money,
@@ -67,31 +69,68 @@ const documentOrderSchema = z.object({
   fulfillment_details: z.record(z.string(), z.unknown()).nullish(),
 });
 
+const pinnedPaymentFields = z.object({
+  id: text,
+  amount: z.number().positive(),
+  created_at: z.string().nullable(),
+  description: text,
+  gateway: text,
+  payment_method: text,
+});
+
+const pinnedMerchantPaymentSchema = z.discriminatedUnion('transaction_type', [
+  pinnedPaymentFields.extend({
+    status: z.enum(['completed', 'success']),
+    transaction_type: z.literal('payment'),
+  }),
+  pinnedPaymentFields.extend({
+    status: z.literal('completed'),
+    transaction_type: z.literal('refund'),
+  }),
+]);
+
+export type PinnedMerchantPayment = z.infer<typeof pinnedMerchantPaymentSchema>;
+
+const documentInputsSchema = z.object({
+  order: documentOrderSchema,
+  items: z.array(z.record(z.string(), z.unknown())),
+  sellerTax: z
+    .object({
+      registrationStatus: z.string().nullable(),
+      rate: z.number().nullable(),
+    })
+    .nullish(),
+  revisedTaxPinned: z.boolean().optional(),
+  taxSubtotals: z
+    .array(
+      z.object({
+        vat_category_code: z.string(),
+        vat_rate: z.number(),
+        taxable_amount: z.number(),
+        tax_amount: z.number(),
+        exemption_reason: z.string().nullable(),
+      })
+    )
+    .nullish(),
+});
+
 export const paidOrderDocumentProjectionSchema = z
   .object({
-    inputs: z.object({
-      order: documentOrderSchema,
-      items: z.array(z.record(z.string(), z.unknown())),
-      payments: z.array(z.record(z.string(), z.unknown())).optional(),
-      sellerTax: z
-        .object({
-          registrationStatus: z.string().nullable(),
-          rate: z.number().nullable(),
+    inputs: z.union([
+      documentInputsSchema
+        .extend({
+          merchantRecordedPricing: z.literal(true),
+          payments: z.array(pinnedMerchantPaymentSchema),
         })
-        .nullish(),
-      revisedTaxPinned: z.boolean().optional(),
-      taxSubtotals: z
-        .array(
-          z.object({
-            vat_category_code: z.string(),
-            vat_rate: z.number(),
-            taxable_amount: z.number(),
-            tax_amount: z.number(),
-            exemption_reason: z.string().nullable(),
-          })
-        )
-        .nullish(),
-    }),
+        .refine(({ order }) => {
+          const tax = order.tax_amount ?? 0;
+          return tax >= 0 && tax <= order.total;
+        }, 'Merchant-recorded VAT must be within the invoice total'),
+      documentInputsSchema.extend({
+        merchantRecordedPricing: z.literal(false).optional(),
+        payments: z.array(z.record(z.string(), z.unknown())).optional(),
+      }),
+    ]),
     amendment: paidOrderAmendmentStatusSchema.nullable(),
     documentNumber: z.number().int().positive().nullable(),
   })

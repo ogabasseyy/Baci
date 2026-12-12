@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { type generateKeyPair, jwtVerify } from 'jose';
+import type { Pool } from 'pg';
 import {
   BUILDER_PILOT_ISSUER as issuer,
   BUILDER_PILOT_RESOURCE as resource,
@@ -16,6 +17,7 @@ interface RefreshFixture {
   actorUserId: string;
   clientId: string;
   connectionId: string;
+  pool: Pool;
   publicKey: Awaited<ReturnType<typeof generateKeyPair>>['publicKey'];
   refreshToken: string;
   scope: string;
@@ -27,6 +29,7 @@ export async function verifyPilotRefresh({
   actorUserId,
   clientId,
   connectionId,
+  pool,
   publicKey,
   refreshToken,
   scope,
@@ -53,6 +56,12 @@ export async function verifyPilotRefresh({
   assert.equal(verified.payload.connectionId, connectionId);
   assert.equal(verified.payload.scope, scope);
 
+  // Expire only the isolated fixture's browser sessions after rotation.
+  // The connection and its current grant remain active.
+  const expired = await pool.query(
+    "UPDATE builder_authorization.provider_records SET expires_at=now() WHERE model='Session' AND expires_at>now()"
+  );
+  assert(expired.rowCount && expired.rowCount > 0);
   const explicit = await refresh(renewed.refresh_token, resource);
   assert.equal(explicit.status, 200);
   const rotated = JSON.parse(explicit.text) as TokenPair;

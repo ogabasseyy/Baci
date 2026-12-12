@@ -281,6 +281,7 @@ test('real OIDC server completes enrollment, decline, reconnect and bound code e
           actorUserId: enrolled.actorUserId,
           clientId,
           connectionId: previousConnectionId,
+          pool: db.pool,
           publicKey: signing.publicKey,
           refreshToken: tokens.refresh_token,
           scope: resourceOnlyScope,

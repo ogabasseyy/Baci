@@ -70,6 +70,9 @@ export function createBuilderProvider(
     // ChatGPT's OAuth-only pilot requests the two storefront scopes without
     // OIDC offline_access. Both pilot consent screens disclose renewal.
     // Keep the provider default for OIDC and non-pilot clients.
+    expiresWithSession: (ctx, source) =>
+      !source.scopes.has('offline_access') &&
+      !isPilotGrant(ctx.oidc.client?.clientId, source.scopes),
     issueRefreshToken: (_ctx, client, source) =>
       client.grantTypeAllowed('refresh_token') &&
       (source.scopes.has('offline_access') ||

@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T19:53:01+00:00",
-  "source_revision": "5a0d14b74967f6678b34183770d52cde1a2f27ee",
-  "evidence_digest": "335ffd0936a9fdedd3bd46015ddb1d750b93d73701726e596ec55bc46686b0f1",
-  "claims_digest": "6595a646f8e73d2fd1998f791adcbd6bae5967fe47dce9267f18954fef2d581a",
+  "reviewed_at": "2026-12-12T20:29:11+00:00",
+  "source_revision": "7866b217f4208673f521e58ae1c01479386c5ae6",
+  "evidence_digest": "e9421f73f375fb5aab7b4650356a1142f305949751f83f01de55b4f7a263a432",
+  "claims_digest": "6eca0116e661f447fc4443f9d12deb7de21d04196b421fca3c3b38d12ebf7fb3",
   "review_scope": "Source evidence only. Rechecked scoped pilot renewal with optional OpenID identity, blocked-account recovery, RLS-bound source digests, stylesheet guidance and HTML image checks for private builds. No new permissions or claims of public availability.",
   "capabilities": [
     {

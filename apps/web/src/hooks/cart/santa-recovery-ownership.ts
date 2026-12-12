@@ -49,6 +49,7 @@ function isProvenSentSantaLine(
 ): boolean {
   if (
     added.isSantaOffer !== true ||
+    added.santaOperationId !== record.operationId ||
     added.quantity !== 1 ||
     added.voucherToken !== undefined ||
     added.voucherAwardId !== undefined

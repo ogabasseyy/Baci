@@ -98,6 +98,7 @@ describe('reconcileExpiredExclusiveAdd', () => {
           negotiatedUnitPriceMinor: 9_800_000,
           negotiationStatus: 'accepted',
           isSantaOffer: true,
+          santaOperationId: 'op-exp',
         },
       ],
     } as unknown as CartSnapshot;
@@ -179,6 +180,7 @@ describe('reconcileExpiredExclusiveAdd', () => {
           negotiatedUnitPriceMinor: 9_800_000,
           negotiationStatus: 'pending',
           isSantaOffer: true,
+          santaOperationId: 'op-exp',
         },
       ],
     } as unknown as CartSnapshot;
@@ -236,6 +238,7 @@ describe('reconcileExpiredExclusiveAdd', () => {
           negotiatedUnitPriceMinor: 9_800_000,
           negotiationStatus: 'accepted',
           isSantaOffer: true,
+          santaOperationId: 'op-exp',
         },
       ],
     } as unknown as CartSnapshot;
@@ -325,6 +328,7 @@ describe('reconcileExpiredExclusiveAdd', () => {
           negotiatedUnitPriceMinor: 9_800_000,
           negotiationStatus: 'pending',
           isSantaOffer: true,
+          santaOperationId: 'op-exp',
         },
       ],
     } as unknown as CartSnapshot;
@@ -491,6 +495,31 @@ describe('acceptExclusiveSantaAdd', () => {
 
     expect(deps.accept).toHaveBeenCalledWith(accepted);
     expect(deps.coordinator.command).not.toHaveBeenCalled();
+  });
+
+  it('never removes a line explicitly attributed to another add on an immediate reply', async () => {
+    const next: CartSnapshot = {
+      ...before,
+      version: 4,
+      lines: [
+        ...before.lines,
+        {
+          id: 'another-client-line',
+          item: { productId: 'offered' },
+          quantity: 1,
+          unitPriceMinor: 10_000_000,
+          lineTotalMinor: 10_000_000,
+          isSantaOffer: true,
+          santaOperationId: 'other-add',
+        },
+      ],
+    };
+    const deps = makeDeps();
+    await expect(
+      acceptExclusiveSantaAdd(deps, offer, before, next, 'my-add')
+    ).rejects.toMatchObject({ code: 'invalid_item' });
+    expect(deps.coordinator.command).not.toHaveBeenCalled();
+    expect(deps.refresh).toHaveBeenCalledTimes(1);
   });
 
   it('removes a normalized offer line and rejects with invalid_item', async () => {

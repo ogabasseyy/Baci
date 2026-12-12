@@ -78,6 +78,32 @@ describe('reconcileSharedCartCommand', () => {
   });
 
   it.each([
+    acceptedLine,
+    added,
+  ])('leaves a conflicting add receipt untouched (%o)', async (line) => {
+    const { context, entry, onSettled } = setup();
+    const conflicting = {
+      ...after,
+      lines: [{ ...line, isSantaOffer: true, santaOperationId: 'other-add' }],
+    };
+    vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce({
+      ok: true,
+      warnings: [],
+      snapshot: conflicting,
+    });
+    await reconcileSharedCartCommand(
+      context,
+      1,
+      'epoch',
+      entry,
+      before,
+      conflicting
+    );
+    expect(sendSharedCartCommand).not.toHaveBeenCalled();
+    expect(onSettled).toHaveBeenCalledWith('rejected');
+  });
+
+  it.each([
     { grantedPrice: 98, line: acceptedLine },
     { grantedPrice: 100, line: makeProviderCartLine({ isSantaOffer: true }) },
   ])('confirms the exact price for the single new unit (%o)', async ({

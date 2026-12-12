@@ -64,6 +64,7 @@ it('requires a recent send even for a matching, reusable grant', () => {
   const line = makeProviderCartLine({
     isSantaOffer: true,
     santaOfferId: first,
+    santaOperationId: 'first-request',
     unitPriceMinor: 10000,
     catalogUnitPriceMinor: 10000,
     lineTotalMinor: 10000,
@@ -71,6 +72,14 @@ it('requires a recent send even for a matching, reusable grant', () => {
   const snapshot = makeProviderSnapshot({ cartId, version: 4, lines: [line] });
   const record = sent(1000, 60000);
   expect(resolveSentSantaRecovery(snapshot, record)).toBe(line);
+  for (const santaOperationId of [undefined, 'different-add']) {
+    expect(
+      resolveSentSantaRecovery(
+        { ...snapshot, lines: [{ ...line, santaOperationId }] },
+        record
+      )
+    ).toBeNull();
+  }
   expect(resolveSentSantaRecovery({ ...snapshot, version: 3 }, record)).toBe(
     'wait'
   );

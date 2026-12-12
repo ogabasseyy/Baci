@@ -198,6 +198,8 @@ describe('buildExclusiveOfferRecoveryMeta & extractPersistedExclusiveAdd', () =>
 describe('buildSantaCleanupRecoveryMeta & extractPersistedSantaCleanup', () => {
   const rejectedLine = {
     id: 'offer-line',
+    isSantaOffer: true,
+    santaOperationId: 'original-santa-add',
     item: { productId: offeredProductId },
     quantity: 1,
     catalogUnitPriceMinor: 10_000_000,

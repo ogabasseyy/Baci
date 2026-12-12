@@ -49,13 +49,15 @@ export async function reconcileSharedCartCommand(
     );
     const added = matches[0];
     const latest = context.stateRef.current.confirmed;
-    // Single-step advance from a cart without the item proves ownership.
+    // A direct add receipt can predate operation IDs, but must never contradict one.
     const ownAdd =
       sameCart(snapshot, before) &&
       snapshot.version === before.version + 1 &&
       !before.lines.some((line) => line.item.productId === offer.productId) &&
       matches.length === 1 &&
       added &&
+      (added.santaOperationId === undefined ||
+        added.santaOperationId === operationId) &&
       snapshot.lines.filter((line) => line.id === added.id).length === 1 &&
       !before.lines.some((line) => line.id === added.id);
     const priceOk = confirmedSantaPrice(snapshot, added, offer);

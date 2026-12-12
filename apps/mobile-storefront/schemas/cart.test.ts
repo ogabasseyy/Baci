@@ -36,6 +36,7 @@ it('keeps the catalog amount distinct from the effective amount in command repli
     unitPriceMinor: 98,
     lineTotalMinor: 98,
     isSantaOffer: true,
+    santaOperationId: 'original-santa-add',
   };
   const parsed = nativeCartReplySchema.parse({
     cart: { ...cart, lines: [pricedLine] },
@@ -50,6 +51,8 @@ it.each([
   { totalMinor: -1 },
   { lines: Array.from({ length: 21 }, () => line) },
   { lines: [{ ...line, quantity: 11 }] },
+  { lines: [{ ...line, santaOperationId: '' }] },
+  { lines: [{ ...line, santaOperationId: 'x'.repeat(129) }] },
   { lines: [{ ...line, catalogUnitPriceMinor: -1 }] },
   { lines: [{ ...line, catalogUnitPriceMinor: 1.25 }] },
   { lines: [{ ...line, item: { productId: id, condition: 'broken' } }] },

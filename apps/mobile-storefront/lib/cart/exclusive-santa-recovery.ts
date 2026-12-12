@@ -83,27 +83,34 @@ export function receiptMatchesExclusiveMeta(
   next: CartSnapshot,
   meta: ExclusiveOfferRecoveryMeta,
   before: ExclusiveSantaBeforeFence,
-  allowAdvancedVersion = false
+  evidence:
+    | { source: 'snapshot'; operationId: string }
+    | { source: 'receipt'; operationId?: string }
 ) {
   const matching = next.lines.filter(
     (line) => line.item.productId === meta.productId
   );
   const added = matching[0];
-  const versionMatches = allowAdvancedVersion
-    ? next.version > before.version
-    : next.version === before.version + 1;
-  const provenAtAdvancedVersion = allowAdvancedVersion
-    ? added?.isSantaOffer === true
-    : next.version === before.version + 1;
+  // A read after expiry is not an acknowledgement, even at version n+1.
+  // Only the server's original operation ID can link it to this request.
+  // Older direct command receipts may omit that field but cannot contradict it.
+  const ownsLine =
+    evidence.source === 'snapshot'
+      ? next.version > before.version &&
+        added?.isSantaOffer === true &&
+        added.santaOperationId === evidence.operationId
+      : next.version === before.version + 1 &&
+        (!added?.santaOperationId ||
+          !evidence.operationId ||
+          added.santaOperationId === evidence.operationId);
   if (
     next.cartId !== before.cartId ||
     next.merchantId !== before.merchantId ||
     next.currency !== meta.currency ||
-    !versionMatches ||
+    !ownsLine ||
     before.hasProduct ||
     matching.length !== 1 ||
     !added ||
-    !provenAtAdvancedVersion ||
     before.lineIds.includes(added.id) ||
     next.lines.some((line) => line !== added && line.id === added.id)
   ) {

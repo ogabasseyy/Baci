@@ -49,7 +49,7 @@ export async function reconcileExpiredExclusiveAdd(
     latest,
     meta,
     before,
-    true
+    { source: 'snapshot', operationId }
   );
   if (ownAdd && priceOk && added) {
     deps.pinSantaLine?.(added.id);
@@ -83,7 +83,8 @@ export async function acceptExclusiveSantaReceipt(
   const { added, ownAdd, priceOk } = receiptMatchesExclusiveMeta(
     next,
     meta,
-    before
+    before,
+    { source: 'receipt', operationId: pendingAddOperationId }
   );
   if (!ownAdd || !added) {
     if (pendingAddOperationId) {

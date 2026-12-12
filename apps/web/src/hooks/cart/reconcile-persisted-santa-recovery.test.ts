@@ -35,6 +35,7 @@ const verifiedLine = makeProviderCartLine({
   negotiatedUnitPriceMinor: 9800,
   negotiationStatus: 'accepted',
   isSantaOffer: true,
+  santaOperationId: 'op-sent',
 });
 const normalizedLine = makeProviderCartLine({
   catalogUnitPriceMinor: 10_000,
@@ -43,6 +44,7 @@ const normalizedLine = makeProviderCartLine({
   negotiatedUnitPriceMinor: 9800,
   negotiationStatus: 'pending',
   isSantaOffer: true,
+  santaOperationId: 'op-sent',
 });
 
 describe('reconcilePersistedWebSantaRecoveries', () => {

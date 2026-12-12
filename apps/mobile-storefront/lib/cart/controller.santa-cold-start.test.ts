@@ -405,6 +405,59 @@ it('rejects an uncommitted expired exclusive Santa add on cold-start without tra
   );
 });
 
+it.each([
+  { version: 4, santaOperationId: 'another-client', amount: 9_700_000 },
+  { version: 5, santaOperationId: 'another-client', amount: 9_800_000 },
+  { version: 5, santaOperationId: undefined, amount: 9_700_000 },
+])('preserves a fresh same-product Santa offer without proof of the expired add (%j)', async ({
+  version,
+  santaOperationId,
+  amount,
+}) => {
+  const freshCart = {
+    ...baseSnapshot,
+    version,
+    lines: [
+      baseLine,
+      {
+        id: 'another-santa-line',
+        item: { productId: offeredProductId },
+        quantity: 1,
+        isSantaOffer: true,
+        santaOperationId,
+        catalogUnitPriceMinor: 10_000_000,
+        unitPriceMinor: amount,
+        lineTotalMinor: amount,
+        negotiatedUnitPriceMinor: amount,
+        negotiationStatus: 'accepted' as const,
+      },
+    ],
+  };
+  const { client, controller, publish, receipts } = makeColdStartController({
+    actor: 'guest',
+    operationId: 'cold-santa-add',
+    body: persistedBody('2020-01-01T00:00:00.000Z'),
+  });
+  client.read.mockResolvedValueOnce({ cart: freshCart });
+  await expect(controller.refresh()).rejects.toMatchObject({
+    code: 'invalid_item',
+  });
+  expect(client.command).not.toHaveBeenCalled();
+  expect(receipts.clear).toHaveBeenCalledWith(merchant, 'cold-santa-add');
+  expect(receipts.replace).not.toHaveBeenCalled();
+  expect(publish).toHaveBeenLastCalledWith(
+    freshCart,
+    expect.objectContaining({
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          id: 'another-santa-line',
+          negotiatedPrice: amount / 100,
+        }),
+      ]),
+    })
+  );
+});
+
 it('adopts a pre-committed verified exclusive Santa add even if the add window expired before restart', async () => {
   const acceptedSnapshot = {
     ...baseSnapshot,
@@ -421,6 +474,7 @@ it('adopts a pre-committed verified exclusive Santa add even if the add window e
         negotiatedUnitPriceMinor: 9_800_000,
         negotiationStatus: 'accepted' as const,
         isSantaOffer: true,
+        santaOperationId: 'cold-santa-add',
       },
     ],
   };
@@ -461,6 +515,7 @@ it('removes a pre-committed normalized Santa line without re-sending add when ex
         negotiatedUnitPriceMinor: 9_800_000,
         negotiationStatus: 'pending' as const,
         isSantaOffer: true,
+        santaOperationId: 'cold-santa-add',
       },
     ],
   };
@@ -506,6 +561,7 @@ it('retains an expired recovery receipt across a transient read failure and clea
         negotiatedUnitPriceMinor: 9_800_000,
         negotiationStatus: 'pending' as const,
         isSantaOffer: true,
+        santaOperationId: 'cold-santa-add',
       },
     ],
   };
@@ -566,6 +622,7 @@ it('removes an expired pre-committed normalized Santa line even after another de
         negotiatedUnitPriceMinor: 9_800_000,
         negotiationStatus: 'pending' as const,
         isSantaOffer: true,
+        santaOperationId: 'cold-santa-add',
       },
     ],
   };
@@ -618,6 +675,7 @@ it('recovers and cleans up an acknowledged exclusive Santa add that crashed befo
         negotiatedUnitPriceMinor: 9_800_000,
         negotiationStatus: 'pending' as const,
         isSantaOffer: true,
+        santaOperationId: 'cold-santa-add',
       },
     ],
   };
@@ -669,6 +727,7 @@ it('retains a recently expired cold-start receipt across pre-send version during
         negotiatedUnitPriceMinor: 9_800_000,
         negotiationStatus: 'pending' as const,
         isSantaOffer: true,
+        santaOperationId: 'cold-santa-add',
       },
     ],
   };

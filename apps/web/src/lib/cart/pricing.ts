@@ -72,6 +72,9 @@ function priceLine(raw: RawCartLine): {
     hasAssurance: raw.hasAssurance || undefined,
     id: raw.id,
     ...(raw.isSantaOffer ? { isSantaOffer: true } : {}),
+    ...(raw.isSantaOffer && raw.santaOperationId
+      ? { santaOperationId: raw.santaOperationId }
+      : {}),
     item: {
       condition:
         raw.condition === 'new' ||

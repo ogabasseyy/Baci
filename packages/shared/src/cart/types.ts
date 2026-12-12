@@ -65,6 +65,8 @@ export interface CartLine {
   voucherToken?: string;
   voucherAwardId?: string;
   isSantaOffer?: boolean;
+  /** Snapshot-only proof of the original add, scoped to the issuing principal. */
+  santaOperationId?: string;
   /** Server-issued reference for new acquisitions and local imports only. */
   santaOfferId?: string;
   hasAssurance?: boolean;

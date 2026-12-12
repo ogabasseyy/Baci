@@ -59,6 +59,12 @@ const rejectedLine = makeProviderCartLine({
   isSantaOffer: true,
 });
 
+function rejectedAddReceipt() {
+  const command = vi.mocked(sendSharedCartCommand).mock.calls[0]?.[0];
+  if (command?.command.type !== 'add') throw new Error('Missing original add');
+  return { ...rejectedLine, santaOperationId: command.operationId };
+}
+
 const offer = () => {
   const product = { ...makeProviderProduct(), max_discount_percentage: 2 };
   return {
@@ -112,7 +118,7 @@ it('recovers and cleans up a normalized Santa add across a full provider reload'
 
   const normalizedV4 = makeProviderSnapshot({
     version: 4,
-    lines: [rejectedLine],
+    lines: [rejectedAddReceipt()],
   });
   const cleanedV5 = makeProviderSnapshot({ version: 5, lines: [] });
   vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce({
@@ -199,7 +205,7 @@ it('recovers and cleans up a normalized Santa add on reload even after another t
   });
   const advancedV5 = makeProviderSnapshot({
     version: 5,
-    lines: [otherLine, rejectedLine],
+    lines: [otherLine, rejectedAddReceipt()],
   });
   const cleanedV6 = makeProviderSnapshot({ version: 6, lines: [otherLine] });
   vi.mocked(fetchSharedCartSnapshot).mockResolvedValueOnce({

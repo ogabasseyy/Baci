@@ -129,6 +129,7 @@ const santaCleanupLineSchema = z.object({
   voucherToken: z.string().optional(),
   voucherAwardId: z.string().optional(),
   isSantaOffer: z.boolean().optional(),
+  santaOperationId: operationId.optional(),
   hasAssurance: z.boolean().optional(),
   assuranceRate: z.number().optional(),
 });

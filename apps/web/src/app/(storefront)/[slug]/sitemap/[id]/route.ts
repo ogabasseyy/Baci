@@ -1,4 +1,5 @@
 import { headers } from 'next/headers';
+import { createCommercialSitemapResponse } from '../../create-commercial-sitemap-response';
 import {
   createSitemapIndexResponse,
   createSitemapNotFoundResponse,
@@ -42,6 +43,9 @@ export async function GET(
     );
   }
 
+  if (id === 'commercial-support') {
+    return createCommercialSitemapResponse(sitemapContext);
+  }
   const entries = await getNamedSitemapEntries(sitemapContext, id);
   return createSitemapResponse(entries, sitemapContext.merchant.id);
 }

@@ -5,6 +5,7 @@ import {
   mockBuildCommercialSupportDiscoveryLinks,
   mockCategoriesQuery,
   mockGetCachedCategoryPageData,
+  mockMaintainedManifest,
   registerSitemapDataTests,
 } from './sitemap-data.test-setup';
 
@@ -16,6 +17,61 @@ describe('getCommercialSupportSitemapEntries', () => {
   beforeAll(async () => {
     const mod = await import('./get-commercial-support-sitemap-entries');
     getCommercialSupportSitemapEntries = mod.getCommercialSupportSitemapEntries;
+  });
+
+  it.each([
+    true,
+    false,
+  ])('omits unmaintained comparison URLs while keeping price bands (approved pair %s)', async (approved) => {
+    mockCategoriesQuery([{ slug: 'audio', updated_at: null }]);
+    mockGetCachedCategoryPageData.mockResolvedValue({
+      isCollection: false,
+      fallbackName: 'Audio',
+      products: [],
+    });
+    const root = 'https://ogabassey.com/audio';
+    const pair = `${root}/compare/a-vs-b`;
+    const price = `${root}/best-under/under-50k`;
+    mockBuildCommercialSupportDiscoveryLinks.mockReturnValue([
+      {
+        href: `${root}/compare/jbl-flip-6-vs-jbl-flip-7`,
+        label: 'Flip 6 vs Flip 7',
+      },
+      { href: pair, label: 'A vs B' },
+      { href: price, label: 'Under 50k' },
+    ]);
+    mockMaintainedManifest.mockResolvedValue(
+      new Set(approved ? ['a-vs-b'] : [])
+    );
+    const onUnavailable = vi.fn();
+    const entries = await getCommercialSupportSitemapEntries(
+      {
+        merchant: {
+          id: 'merchant-1',
+          slug: 'ogabassey',
+          is_published: true,
+          payout_currency: 'NGN',
+        },
+        storeUrl: 'https://ogabassey.com',
+        supabase: {
+          from: (table: string) => ({
+            select: () => ({ eq: createEq(table) }),
+          }),
+        },
+      } as unknown as StorefrontSitemapContext,
+      onUnavailable
+    );
+    expect(entries.map((e) => e.url)).toEqual(
+      approved ? [pair, price] : [price]
+    );
+    expect(mockMaintainedManifest).toHaveBeenCalledTimes(1);
+    expect(mockMaintainedManifest).toHaveBeenCalledWith({
+      merchantId: 'merchant-1',
+      storeSlug: 'ogabassey',
+      storeUrl: 'https://ogabassey.com',
+      categorySlug: 'audio',
+      onUnavailable,
+    });
   });
 
   it('threads merchantCurrency into buildCommercialSupportDiscoveryLinks', async () => {

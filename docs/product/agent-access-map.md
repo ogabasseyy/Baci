@@ -1,7 +1,7 @@
 # Baci capabilities and agent access
 
 Reviewed 12 December 2026 against source revision
-`bce3103602bb7714b6ae5e3c4151765e2aecc0ca`. The [pilot runner](../../apps/web/tools/builder-pilot/runtime/runner.ts)
+`c0f0041a6b986268ac92c5b8e725815a7539d45a`. The [pilot runner](../../apps/web/tools/builder-pilot/runtime/runner.ts)
 allows 60 seconds for browser captures. The [offline worker](../../apps/web/tests/experience-browser/checkpoint-b-worker.ts)
 shares 15 seconds between navigation and the first visible heading on virtual HTTPS
 verification runs. Later actions keep six seconds. The [signed transport](../../apps/web/tools/experience-runner/runner-transport.ts)

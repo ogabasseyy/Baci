@@ -1,9 +1,9 @@
 {
   "schema_version": 1,
-  "reviewed_at": "2026-12-12T09:27:49+00:00",
-  "source_revision": "bce3103602bb7714b6ae5e3c4151765e2aecc0ca",
-  "evidence_digest": "c00b239f07159d3c9497883b3e5d3b2e2e197612792012d98d2148d724f36c45",
-  "claims_digest": "9479ed060a6b8fbfeeb528e157c29daf900551352c39705df35bfce979b4df11",
+  "reviewed_at": "2026-12-12T09:32:20+00:00",
+  "source_revision": "c0f0041a6b986268ac92c5b8e725815a7539d45a",
+  "evidence_digest": "d4f373d21e16ad9f2f3898d09d437d1fd46d5e3ed2750227d90e0e07544e9196",
+  "claims_digest": "91e16aa771157287dc2a753751c48433c4940a02394ac8ccf11c46f3af9e431c",
   "review_scope": "Source evidence only. Rechecked the private Contabo pilot capture deadline and offline startup budget against the signed runner transport, cgroup cleanup and verifier deadlines. The browser matrix and resource limits remain intact. No new tools or production readiness claims.",
   "capabilities": [
     {

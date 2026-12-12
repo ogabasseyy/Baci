@@ -65,7 +65,10 @@ export function LaunchSlideItem({
         <Link
           aria-label={label}
           className="absolute inset-0"
-          href={asRoute(href)}
+          href={
+            // The resolved URL is already checked. Avoid re-inferring Next’s route union here.
+            asRoute(href) as never
+          }
           prefetch={false}
         >
           <span className="sr-only">{label}</span>

@@ -136,7 +136,7 @@ export async function BlogAuthorPageContent({
       >
         <div className="border-border border-b">
           <div className="mx-auto max-w-5xl px-4 py-3 md:px-6">
-            <Link
+            <Link<never>
               href={asRoute(blogRouteHref)}
               className="inline-flex min-h-11 items-center gap-2 rounded-md px-2 text-sm font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
             >
@@ -211,7 +211,7 @@ export async function BlogAuthorPageContent({
           <ul className="grid gap-4 sm:grid-cols-2">
             {posts.map((post) => (
               <li key={post.id}>
-                <Link
+                <Link<never>
                   href={asRoute(`../${post.slug}`)}
                   className="block h-full rounded-2xl border border-border bg-card p-4 text-card-foreground hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-store-primary"
                 >

@@ -42,6 +42,16 @@ export async function GET(
     );
   }
 
-  const entries = await getNamedSitemapEntries(sitemapContext, id);
-  return createSitemapResponse(entries, sitemapContext.merchant.id);
+  let degraded = false;
+  const entries = await getNamedSitemapEntries(sitemapContext, id, () => {
+    degraded = true;
+  });
+  const response = createSitemapResponse(entries, sitemapContext.merchant.id);
+  // Still serve price guides, but let the next request retry the manifest.
+  if (degraded) {
+    response.headers.set('cache-control', 'no-store');
+    response.headers.set('cdn-cache-control', 'no-store');
+    response.headers.set('vercel-cdn-cache-control', 'no-store');
+  }
+  return response;
 }

@@ -23,9 +23,14 @@ describe('loadMaintainedCompareRouteManifestSafely', () => {
   });
 
   it('returns an empty set instead of throwing on failure', async () => {
+    const onUnavailable = vi.fn();
+    mockGet.mockResolvedValueOnce([]);
+    await loadMaintainedCompareRouteManifestSafely({ ...args, onUnavailable });
+    expect(onUnavailable).not.toHaveBeenCalled();
     mockGet.mockRejectedValue(new Error('manifest unavailable'));
     await expect(
-      loadMaintainedCompareRouteManifestSafely(args)
+      loadMaintainedCompareRouteManifestSafely({ ...args, onUnavailable })
     ).resolves.toEqual(new Set());
+    expect(onUnavailable).toHaveBeenCalledOnce();
   });
 });

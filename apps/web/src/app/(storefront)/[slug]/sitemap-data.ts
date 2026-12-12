@@ -419,7 +419,8 @@ export function getSitemapIndexLinks(
 
 export function getNamedSitemapEntries(
   context: StorefrontSitemapContext,
-  id: string
+  id: string,
+  onUnavailable?: () => void
 ): MetadataRoute.Sitemap | Promise<MetadataRoute.Sitemap> {
   if (!isStorefrontSitemapPublished(context.merchant)) {
     return [];
@@ -435,7 +436,7 @@ export function getNamedSitemapEntries(
     case 'brand-authority':
       return getBrandAuthoritySitemapEntries(context);
     case 'commercial-support':
-      return getCommercialSupportSitemapEntries(context);
+      return getCommercialSupportSitemapEntries(context, onUnavailable);
     case 'repairs':
       return getRepairsSitemapEntries(context);
     default:

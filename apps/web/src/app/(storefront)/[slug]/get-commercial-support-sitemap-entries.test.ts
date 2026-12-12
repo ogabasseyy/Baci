@@ -43,18 +43,24 @@ describe('getCommercialSupportSitemapEntries', () => {
     mockMaintainedManifest.mockResolvedValue(
       new Set(approved ? ['a-vs-b'] : [])
     );
-    const entries = await getCommercialSupportSitemapEntries({
-      merchant: {
-        id: 'merchant-1',
-        slug: 'ogabassey',
-        is_published: true,
-        payout_currency: 'NGN',
-      },
-      storeUrl: 'https://ogabassey.com',
-      supabase: {
-        from: (table: string) => ({ select: () => ({ eq: createEq(table) }) }),
-      },
-    } as unknown as StorefrontSitemapContext);
+    const onUnavailable = vi.fn();
+    const entries = await getCommercialSupportSitemapEntries(
+      {
+        merchant: {
+          id: 'merchant-1',
+          slug: 'ogabassey',
+          is_published: true,
+          payout_currency: 'NGN',
+        },
+        storeUrl: 'https://ogabassey.com',
+        supabase: {
+          from: (table: string) => ({
+            select: () => ({ eq: createEq(table) }),
+          }),
+        },
+      } as unknown as StorefrontSitemapContext,
+      onUnavailable
+    );
     expect(entries.map((e) => e.url)).toEqual(
       approved ? [pair, price] : [price]
     );
@@ -64,6 +70,7 @@ describe('getCommercialSupportSitemapEntries', () => {
       storeSlug: 'ogabassey',
       storeUrl: 'https://ogabassey.com',
       categorySlug: 'audio',
+      onUnavailable,
     });
   });
 

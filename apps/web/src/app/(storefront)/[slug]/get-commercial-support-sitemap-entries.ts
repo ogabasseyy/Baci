@@ -98,7 +98,8 @@ function getRawProductCategorySlug(
 }
 
 export async function getCommercialSupportSitemapEntries(
-  context: StorefrontSitemapContext
+  context: StorefrontSitemapContext,
+  onUnavailable?: () => void
 ): Promise<MetadataRoute.Sitemap> {
   if (!isStorefrontSitemapPublished(context.merchant)) {
     return [];
@@ -207,6 +208,7 @@ export async function getCommercialSupportSitemapEntries(
               storeSlug: context.merchant.slug,
               storeUrl: context.storeUrl,
               categorySlug,
+              onUnavailable,
             })
           : null;
         return links

@@ -11,6 +11,7 @@ export async function loadMaintainedCompareRouteManifestSafely(args: {
   categorySlug: string;
   storeSlug: string;
   storeUrl: string;
+  onUnavailable?: () => void;
 }): Promise<ReadonlySet<string>> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -35,6 +36,7 @@ export async function loadMaintainedCompareRouteManifestSafely(args: {
       merchantId: args.merchantId,
       error,
     });
+    args.onUnavailable?.();
     return new Set();
   } finally {
     if (timer) {

@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react-native';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react-native';
 import {
   mockAlert,
   mockCreateOrder,
@@ -47,6 +47,8 @@ function enableBnplPaymentSettings() {
 
 describe('checkout retry identity', () => {
   beforeEach(() => {
+    // Also clear unconsumed one-shot rejections before installing defaults.
+    mockCreateOrder.mockReset();
     setupCheckoutTest();
   });
 
@@ -61,6 +63,7 @@ describe('checkout retry identity', () => {
       method: string | undefined;
       quoteId: string;
       address: string;
+      release: () => void;
     }> = [];
     global.fetch = jest.fn(async (input, init) => {
       if (!String(input).endsWith('/api/shipping/quotes')) {
@@ -70,10 +73,13 @@ describe('checkout retry identity', () => {
       const quoteId = quoteRequests.length
         ? '7a9db688-8c3b-41c4-8f16-7fc24a045c13'
         : '5ec1bd0e-7838-4379-a9e6-d47167f1d0c9';
-      quoteRequests.push({
-        method: init?.method,
-        quoteId,
-        address: receiver.address,
+      await new Promise<void>((release) => {
+        quoteRequests.push({
+          method: init?.method,
+          quoteId,
+          address: receiver.address,
+          release,
+        });
       });
       return {
         ok: true,
@@ -102,10 +108,18 @@ describe('checkout retry identity', () => {
       )
     );
 
-    const advanceAndSubmit = async () => {
-      fireEvent.press(
-        screen.getByRole('button', { name: 'Continue to payment' })
-      );
+    const advanceAndSubmit = async (requestIndex: number) => {
+      const request = quoteRequests[requestIndex];
+      if (!request) throw new Error('Expected a pending shipping quote');
+      const paymentButton = () =>
+        screen.getByRole('button', { name: 'Continue to payment' });
+      await waitFor(() => expect(paymentButton()).toBeDisabled());
+      await act(async () => {
+        request.release();
+      });
+      // Request start alone doesn't mean checkout has selected the new quote.
+      await waitFor(() => expect(paymentButton()).toBeEnabled());
+      fireEvent.press(paymentButton());
       fireEvent.press(
         await screen.findByRole('button', { name: 'Mock select Credit Direct' })
       );
@@ -127,7 +141,7 @@ describe('checkout retry identity', () => {
     fireEvent.press(screen.getByRole('button', { name: 'Mock select State' }));
     fireEvent.press(screen.getByRole('button', { name: 'Mock select City' }));
     await waitFor(() => expect(quoteRequests).toHaveLength(1));
-    await advanceAndSubmit();
+    await advanceAndSubmit(0);
 
     await waitFor(() => {
       expect(mockAlert).toHaveBeenCalledWith(
@@ -151,7 +165,7 @@ describe('checkout retry identity', () => {
       }
     );
 
-    await advanceAndSubmit();
+    await advanceAndSubmit(1);
     await waitFor(() =>
       expect(mockRouterPush).toHaveBeenCalledWith({
         pathname: '/bnpl-checkout',

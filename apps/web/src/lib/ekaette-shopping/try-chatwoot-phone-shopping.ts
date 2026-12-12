@@ -1,4 +1,3 @@
-import type { getOgabasseyPreferredProviders } from '@/app/api/chat/ogabassey-model-providers';
 import 'server-only';
 
 import { requiresProductSelection } from '@baci/shared/lib';
@@ -185,69 +184,5 @@ export async function tryChatwootPhoneShopping(input: {
             : turn.state,
         }
       : {}),
-  };
-}
-
-export async function prepareChatwootQuestion(
-  input: { question: string; history: readonly ChatAutoReplyTurn[] },
-  checkoutEnabled: boolean,
-  openAIProvider:
-    | ReturnType<typeof getOgabasseyPreferredProviders>[number]
-    | undefined,
-  overallTimeoutMs: number
-): Promise<
-  | ChatAutoReplyResult
-  | { shoppingQuestion: string; history: readonly ChatAutoReplyTurn[] }
-> {
-  const lastAssistantTurn = input.history.at(-1);
-  const awaitingCheckoutName =
-    lastAssistantTurn?.role === 'assistant' &&
-    lastAssistantTurn.checkoutNameRequested === true;
-
-  if (awaitingCheckoutName) {
-    if (
-      !openAIProvider ||
-      !checkoutEnabled ||
-      /@|(?:\d[\s().+-]*){7}/u.test(input.question)
-    )
-      return { ok: false, reason: 'unavailable' };
-    const extracted = await orchestrateEkaetteTurn({
-      kind: 'name',
-      openAIProvider,
-      question: input.question,
-      overallTimeoutMs,
-    });
-    if (extracted)
-      return lastAssistantTurn.shoppingState && !extracted.reply.needsHuman
-        ? { ...extracted, shoppingState: lastAssistantTurn.shoppingState }
-        : extracted;
-  }
-  // A pasted address is never part of a catalog query or a model prompt.
-  const shoppingQuestion = input.question
-    .split(/\s+/u)
-    .filter((word) => !word.includes('@'))
-    .join(' ')
-    .trim();
-  if (
-    !shoppingQuestion ||
-    classifyOgabasseyChatTurn({ role: 'user', content: shoppingQuestion })
-      .currentPersonal ||
-    (!awaitingCheckoutName &&
-      lastAssistantTurn &&
-      classifyOgabasseyChatTurn(lastAssistantTurn).collectsContact)
-  )
-    return { ok: false, reason: 'unavailable' };
-
-  return {
-    shoppingQuestion,
-    history: awaitingCheckoutName
-      ? [
-          {
-            role: 'assistant',
-            content: '',
-            shoppingState: lastAssistantTurn?.shoppingState,
-          },
-        ]
-      : input.history,
   };
 }

@@ -1,7 +1,3 @@
-import {
-  CHAT_AUTO_REPLY_MIN_CONFIDENCE,
-  type ChatAutoReply,
-} from '@/schemas/chat-auto-reply';
 import type { ChatWebhookMessageCreated } from '@/schemas/chat-webhook';
 
 export type ChatAutoReplyDecision =
@@ -60,12 +56,4 @@ export function isMerchantReply(
     event.sender?.type === 'user' &&
     !automated
   );
-}
-
-export function needsHandover(draft: ChatAutoReply): string | null {
-  if (draft.needsHuman) return 'the question needs a person';
-  if (draft.confidence < CHAT_AUTO_REPLY_MIN_CONFIDENCE) {
-    return 'the assistant was not confident enough';
-  }
-  return null;
 }

@@ -158,6 +158,9 @@ function validateCheckoutDecision(
       reply: reply ? formatEkaetteReplyText(reply) : unclear.reply,
     };
   }
+  // A bank correction only reopens the picker. No model result may verify an account.
+  if (step === 'account_number')
+    return intent === 'reject' ? { intent } : unclear;
   if (answer.includes('?')) return unclear;
   if (intent === 'select_option') {
     const selectedCode = decision.selectedCode?.trim();
@@ -229,7 +232,7 @@ const steps: Record<ChatwootCheckoutTurnStep, string> = {
   select_bank:
     'Select the exact matching bank code from the supplied options. Interpret local abbreviations.',
   account_number:
-    'Only answer side questions. Account numbers belong in the secure verification field.',
+    'Reject to return to bank selection when the shopper asks to change banks. Otherwise answer side questions only. Account numbers belong in the secure verification field.',
   confirm_account:
     'Confirm ownership of the displayed bank account or reject to change it.',
   employment_status:

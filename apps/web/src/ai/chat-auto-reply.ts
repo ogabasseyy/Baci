@@ -35,10 +35,8 @@ import { isOxygenStorefrontStagingEnabled } from '@/config/oxygen-storefront-sta
 import { resolveAgenticChatTenant } from '@/lib/agentic/agentic-chat-tenant';
 import { loadChatwootMerchantCurrency } from '@/lib/chatwoot/merchant-currency';
 import { isSantaModeActive } from '@/lib/chatwoot/santa-mode';
-import {
-  prepareChatwootQuestion,
-  tryChatwootPhoneShopping,
-} from '@/lib/ekaette-shopping/try-chatwoot-phone-shopping';
+import { prepareChatwootQuestion } from '@/lib/ekaette-shopping/prepare-chatwoot-question';
+import { tryChatwootPhoneShopping } from '@/lib/ekaette-shopping/try-chatwoot-phone-shopping';
 import { isChatOxygenMerchantAvailable } from '@/lib/payments/oxygen/chat-availability';
 import { createAnonClient } from '@/lib/supabase/anon';
 import {

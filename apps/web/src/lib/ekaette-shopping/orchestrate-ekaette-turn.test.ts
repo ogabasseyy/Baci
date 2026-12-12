@@ -44,3 +44,23 @@ it('rejects late confirmations from abandoned sessions', async () => {
     })
   ).rejects.toThrow();
 });
+
+it.each([
+  ['reject', 'I want to use a different bank', 'reject'],
+  ['reject', 'Can I change my bank?', 'reject'],
+  ['confirm', 'yes', 'unclear'],
+  ['select_option', 'choose one', 'unclear'],
+])('limits account-number turns to bank correction, never verification (%s, %s)', async (intent, answer, expected) => {
+  generate.mockResolvedValueOnce({
+    object: { intent, extractedValue: 'ignored', selectedCode: 'ignored' },
+  });
+  const result = await orchestrateEkaetteTurn({
+    ...turn,
+    step: 'account_number',
+    question: 'What is your account number?',
+    answer,
+  });
+  expect(result.intent).toBe(expected);
+  expect(result).not.toHaveProperty('extractedValue');
+  expect(result).not.toHaveProperty('selectedCode');
+});

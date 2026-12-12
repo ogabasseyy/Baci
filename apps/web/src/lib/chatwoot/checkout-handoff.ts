@@ -1,6 +1,6 @@
 import 'server-only';
-import { transferToStaff } from './chat-auto-reply';
 import type { ChatAutoReplyBinding } from './chat-auto-reply-config';
+import { chatConversationOwnership } from './chat-conversation-ownership';
 import type { ChatwootTenantBinding } from './commerce-context';
 
 // Called only with the server-loaded cart binding and verified conversation.
@@ -22,7 +22,7 @@ export function handOverCheckout(
     state.websiteToken !== store.websiteToken
   )
     return Promise.resolve('skipped' as const);
-  return transferToStaff(
+  return chatConversationOwnership.transferToStaff(
     binding,
     conversationId,
     'the shopper requested staff during checkout',
